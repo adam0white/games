@@ -24,7 +24,7 @@ export const FACTS = {
   defence: { focus: 42, facts: ['towerDefense', 'storyCampaign'], tr: 'Bağışıklık hücrelerini çoğalt, bedenin beş yerini korumaya çağır.' },
   fox: { focus: 45, facts: ['idle', 'paperTheatre'], keys: true, enOnly: true, tr: 'Kâğıt bir ayla masal anlat, alkış kazandıkça kendi tiyatronu büyüt.' },
   // The story games: what sets them apart is the people, who are simulated and can refuse.
-  murmur: { focus: 58, facts: ['sayNo'], enOnly: true, tr: 'Altı gün boyunca zihnindeki seslerden biri ol. Sen öner, o karar versin.' },
+  murmur: { focus: 58, facts: ['sayNo'], enOnly: true, tr: 'Dilan’ın ya da Halil’in zihnindeki ses ol. Sen öner, o karar versin.' },
   stairwell: { focus: 42, facts: ['sayNo'], enOnly: true, tr: 'Kapılara siparişleri bırak ve ek ödeme için apartman sakinlerinin oyunu al.' },
   watch: { focus: 40, facts: ['sayNo'], enOnly: true, tr: 'Sur içindeki köyü korumak için akşam nöbetçi seç, gece feneri taşı.' },
   pass: { focus: 34, facts: ['sayNo'], enOnly: true, tr: 'Teyzenin mutfağında işleri dağıt ve banka borcunu ödeyecek para kazan.' },

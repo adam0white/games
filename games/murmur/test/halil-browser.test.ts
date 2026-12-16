@@ -362,4 +362,27 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await page.locator('.halil').waitFor();
     await page.close();
   });
+
+  it('resumes both stories from the title page after a reload', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route('https://human.adamwhite.work/**', (route) => route.abort());
+    await page.goto(shown);
+    await page.locator('#halil-go').click();
+    await page.locator('#hl-go').waitFor();
+    await tap(page, '#hl-go');
+    await expect.poll(() => stored(page, 'murmur-halil-v1')).not.toBeNull();
+    await page.goto(shown);
+    await page.locator('#new').click();
+    await page.locator('#hush').click();
+    await expect.poll(() => stored(page, 'murmur-week-v1')).not.toBeNull();
+    await page.goto(shown);
+    expect(await page.locator('#halil-go').innerText()).toContain('Resume');
+    await page.locator('#cont').click();
+    await page.locator('#hush, #next').first().waitFor();
+    await page.goto(shown);
+    await page.locator('#halil-go').click();
+    await page.locator('.halil').waitFor();
+    expect(await step(page)).not.toBe('open');
+    await page.close();
+  });
 });

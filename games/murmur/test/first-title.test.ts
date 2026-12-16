@@ -7,7 +7,7 @@ it('shows its words before any script or font, and fetches the game second', asy
   const built = await build({ logLevel: 'silent', build: { write: false } });
   checkBuiltPage(
     [built].flat().flatMap((part) => ('output' in part ? part.output : [])),
-    ['Two Voices', 'You’re a voice in Dilan’s head. You suggest what to do, and she decides.'],
+    ['Two Voices', 'You’re one of two voices in somebody’s head. You suggest what to do, and they decide.'],
   );
 }, 180_000);
 

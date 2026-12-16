@@ -79,7 +79,7 @@ it.each(Object.entries(oldWeeks))(
       'This week was made in an earlier version and can’t continue.',
     );
     expect(document.querySelector('#cont')).toBeNull();
-    expect(document.querySelector('#title-scene')).toBeNull();
+    expect(document.querySelector('#halil-go')).not.toBeNull();
     expect(localStorage.getItem(oldKey)).toBe(raw);
     expect(button('#confirm-new').textContent).toBe('Start a new week');
     button('#confirm-new').click();
