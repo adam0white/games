@@ -404,7 +404,9 @@ async function guestRun(name, engine, results) {
     await page.goto(`${SITE}/?lang=en`, { waitUntil: 'load' });
     step('a guest sees one Account link on the root page, top right, and none in its footer', (await page.locator('a[href="/you/"]').count()) === 1 && (await page.isVisible('header.top #acct')) && (await page.getAttribute('#acct', 'aria-label')) === 'Account' && (await page.locator('.foot a[href="/you/"]').count()) === 0);
     await page.goto('https://play.adamwhite.work/you/', { waitUntil: 'load' });
-    step('/you/ on the first host says accounts live on pocketpicnic.party and shows no buttons', (await page.evaluate(() => window.youState().view)) === 'elsewhere' && !(await page.isVisible('#create')) && !(await page.isVisible('#signin')));
+    // Since handoffFrom (worker-settings.mjs, 2026-12-12) the first host answers with the move page, which lands here.
+    await page.waitForURL(`${SITE}/you/**`); await settled(page);
+    step('/you/ on the first host moves on to /you/ on pocketpicnic.party, still as a guest', ['guest', 'nokeys'].includes((await page.evaluate(() => window.youState())).view) && context.accountCalls.length === 0);
     step(`no page errors (${errors.join(' | ')})`, errors.length === 0);
   } finally { await browser.close(); }
 }

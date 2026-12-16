@@ -159,6 +159,9 @@ function refresh() {
 }
 addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+// Left open past midnight UTC, the page moves to the new day by itself, as Today does.
+let shownDay = utcDay();
+setInterval(() => { if (utcDay() !== shownDay) { shownDay = utcDay(); refresh(); } }, 30e3);
 
 readDevice(); draw();
 // A club's link (/today/?club=CODE comes here) opens the clubs with its Join card.

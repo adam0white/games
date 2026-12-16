@@ -12,7 +12,8 @@ export async function pickLang(page) {
   // On a phone the rooms keep the language in Settings, behind the cog (all/rooms.css); the globe is there from 700 px.
   if (!await page.isVisible('#lang')) {
     await page.click('#gear'); await page.waitForSelector('#settings[open]');
-    await page.click('#settings .set-langs button[aria-pressed=false]'); await page.waitForTimeout(50);
+    const to = await page.getAttribute('#settings [data-lang][aria-pressed=false]', 'data-lang');
+    await page.click(`#settings [data-lang=${to}]`); await page.waitForSelector(`#settings[open] [data-lang=${to}][aria-pressed=true]`); // the sheet is drawn again
     if (await page.isVisible('#settings .sheet-x')) await page.click('#settings .sheet-x'); await page.waitForSelector('#settings[open]', { state: 'detached' }).catch(() => {}); return;
   }
   await page.click('#lang');
@@ -531,7 +532,8 @@ export const pageRuns = {
     // The Trailer: its link is named by the game first (the "Start here" tag comes after the name in the text; the
     // stylesheet moves it above), and its Play is on the first screen.
     assert.ok((await page.textContent('#main a.card')).trim().startsWith(MAIN[0][1]), 'the first game\'s link is named by the game first');
-    assert.equal(await page.evaluate(() => { const go = document.querySelector('#main .go').getBoundingClientRect(); return go.width > 0 && go.top >= 0 && go.bottom <= innerHeight; }), true, 'the Trailer shows Play on the first screen');
+    // The row under the picture is measured again a frame after the window changes size, so this waits for it to settle.
+    await until(page, () => { const go = document.querySelector('#main .go').getBoundingClientRect(); return go.width > 0 && go.top >= 0 && go.bottom <= innerHeight; }, 'the Trailer shows Play on the first screen');
     // Solo, With a friend and Online match the catalog's players. Story draws from its own list.
     // Its effect shows at once even where the first game (Lantern) is in every filter: a count in words that is on the
     // screen, and the strip of games under the Trailer holds only the games that match.
@@ -1374,6 +1376,15 @@ export const pageRuns = {
     assert.equal(await page.locator('#river .river-line').count(), 0, 'no line while the week is at 0');
     assert.equal(await page.textContent('.board:has(a[href^="/sling/"]) .par .score'), '5 seeds, 4s');
     await page.unroute('**/lab-api/pulse'); await page.unroute('**/lab-api/river');
+    // Left open past midnight UTC, Party asks for the new day's tables by itself (its 30 second look at the clock runs every 100 ms here).
+    const late = await page.context().newPage(), asked = [], eve = Date.parse(`${day}T23:59:50Z`);
+    await late.addInitScript(() => { const every = window.setInterval; window.setInterval = (f, ms, ...rest) => every(f, ms === 30e3 ? 100 : ms, ...rest); });
+    await late.clock.setFixedTime(eve);
+    await late.route('**/lab-api/pulse', route => { const of = asked.length ? new Date(eve + 20e3).toISOString().slice(0, 10) : day; asked.push(of); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day: of, boards: [], feed: [] }) }); });
+    await late.goto(`${base}/party/?lang=en`); await until(late, () => window.partyState?.().pulse === 'on', 'the tables before midnight');
+    await late.waitForTimeout(400); assert.equal(asked.length, 1, 'the same day is asked for once');
+    await late.clock.setFixedTime(eve + 20e3); for (let i = 0; i < 40 && asked.length < 2; i++) await late.waitForTimeout(100);
+    await late.waitForTimeout(400); assert.equal(asked.length, 2, 'past midnight the new day is asked for, once'); await late.close();
     // Friends' clubs: a stand-in server. Opening /today/?club=CODE shows the club's name and asks; only Join joins on this
     // device and drops the parameter (2026-12-01); Not now drops it and sends nothing; a club
     // shows who shared a score today with no places; a hostile name stays text; Make adds a club; Invite copies its link; Leave
@@ -1474,7 +1485,7 @@ export const pageRuns = {
     assert.equal((await page.request.get(`${base}/favicon.ico`)).status(), 200, 'the browser\'s own /favicon.ico ask is answered');
     assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
     const og = await page.$$eval('meta[property^="og:"], meta[name="twitter:card"]', ms => Object.fromEntries(ms.map(m => [m.getAttribute('property') ?? m.getAttribute('name'), m.content])));
-    assert.equal(og['twitter:card'], 'summary_large_image'); assert.ok(og['og:title'] && og['og:description'] && og['og:url'].endsWith('/today/'), 'a title, a line and the address for the preview');
+    assert.equal(og['twitter:card'], 'summary_large_image'); assert.ok(og['og:title'] && og['og:description'] && og['og:url'] === 'https://pocketpicnic.party/today/', 'a title, a line and the address for the preview');
     assert.equal((await page.request.get(`${base}${new URL(og['og:image']).pathname}`)).status(), 200, 'the preview image is a file the site serves');
     assert.equal(await page.$('#streak'), null, 'no streak'); assert.equal(await page.evaluate(() => localStorage.getItem('today:days')), null, 'and nothing written');
     await until(page, () => [...document.querySelectorAll('.dailies .art-frame')].every(f => f.dataset.filled && /data:image\/svg\+xml|\.webp/.test(getComputedStyle(f).backgroundImage)), 'every daily has its picture');

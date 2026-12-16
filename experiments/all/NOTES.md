@@ -12,6 +12,7 @@ Rules:
 - **Tabs:** along the bottom under 900 px, in the top bar from 900 px. Today shows how many dailies are done. Party shows a dot when there is news since it was last opened (`hub:party`, a time) or, before that, since the last visit.
 - **Games** holds the filters, List, the Continue row, the picture and the picks. The small-games card, the shelf, the two-minute pick, the news line, the Today row and the footer left this page; Party and Settings hold them. `today/strip.js` is deleted.
 - **Party** (`experiments/party/`) is what News became: the newest entry with a picture, the week's shared river, and four tiles (clubs, today's tables, your shelf, a two-minute pick) that open as sheets with an address (`/party/#tables`). The room itself names no player.
+- All four rooms name `pocketpicnic.party` in their link previews and canonical address, as the root already did.
 - `/today/?club=CODE`, the address every club link has carried, goes on to `/party/` with its query.
 
 Decided without a variant round, so the owner may want to change them: the name Party, the globe inside Settings on phones, and no names under the small games' picks on phones. A native speaker has not read the new Turkish words.
