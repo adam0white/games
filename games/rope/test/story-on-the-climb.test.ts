@@ -121,6 +121,28 @@ it('Skip passes over no line of the story in the first two hours, and the evenin
   expect(page).not.toContain('Nobody saw this line.');
 }, 60_000);
 
+it('shows your own arrival on the summit as a line of the story', async () => {
+  const d = await setup();
+  // The last step of the last stretch is authored. The arrival is the engine's own.
+  const c = d.climb;
+  const last = MOUNTAINS.hollin!.legs.find((l) => l.to === 'summit')!;
+  c.leader.pos = { place: null, leg: last.id, t: 0.98 };
+  c.leader.move = {
+    leg: last.id,
+    dir: 'up',
+    from: 0.98,
+    toT: 1,
+    start: c.minute,
+    end: c.minute + 2,
+  } as never;
+  for (let i = 0; i < 12 && !telling().textContent?.includes('You stood on the summit of Hollin Crag'); i++)
+    press(d);
+  expect(c.leader.summitAt ?? d.climb.leader.summitAt).not.toBeUndefined();
+  expect(telling().classList.contains('scene-line')).toBe(true);
+  expect(telling().textContent).toContain('You stood on the summit of Hollin Crag');
+  expect(d.disc.told?.some((x) => x.startsWith('You stood on the summit'))).toBe(true);
+}, 30_000);
+
 it('says what stands by the path where the path has it: no meadow on the snow', () => {
   for (const id of ['hollin', 'tooth', 'kestrel'])
     for (const sight of MOUNTAINS[id]!.approach ?? [])

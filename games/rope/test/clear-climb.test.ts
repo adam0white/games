@@ -127,7 +127,7 @@ it('reaches the summit before weighing a request put off until after it', { time
         m.move?.dir === 'up' &&
         c.leader.pos &&
         MOUNTAINS.hollin!.legs.find((l) => l.id === m.move?.leg)?.to === 'summit' &&
-        m.move.end - c.minute < 2,
+        m.move.end - c.minute < 1,
     );
   while (!c.over && !last()) {
     if (c.leader.pos.place && !c.leader.move) queueInput(c, { t: 'lead', dir: 'up' });
@@ -139,7 +139,11 @@ it('reaches the summit before weighing a request put off until after it', { time
     s: { voiceId: 'leader', action: 'descend', strength: 1, insist: true, since: c.minute },
     input: 0,
   };
-  for (let i = 0; i < 12; i++) step(c);
+  const asked = c.minute;
+  step(c);
+  step(c);
+  // They stand on the top first, and only then do they turn. Not a second walk up the last step.
   expect(memberState(c, who).summitAt).not.toBeNull();
+  expect(memberState(c, who).summitAt! - asked).toBeLessThanOrEqual(1);
   expect(factsOf(c)[who]?.summit).toBe(true);
 });
