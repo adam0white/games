@@ -8,6 +8,7 @@
 - The desk is `src/ui/desk.ts` (tiles, people, radio) and the sheets in `src/ui/app.ts`. The radio keeps the most room. At most three tiles.
 - Anyone who is not a keeper must have no open activity when a night closes. An inn walk cut short by the morning once stayed open, so Nerys missed every meal and the engine let her die on Friday. `closeNight` ends it, and a test holds it.
 - `npm run measure` plays whole weeks with four players and an oracle. Hold the suite lock for twenty seeds. Run it after any change to a storm, the water or a keeper.
+- State: built, measured and played once through on a 390x844 screen. Not deployed. Open items are beads lab-y58t, lab-6rlc, lab-dbvr, lab-0fcc and lab-l0cq.
 
 # Playtest fixes — 2026-12-15
 

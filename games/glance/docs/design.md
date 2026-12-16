@@ -27,7 +27,19 @@ Moved from the old second week: the phone off the hook, and Morgan. Deleted: the
 
 ## Measured
 
-TABLE
+Twenty weeks each, seeds 201 to 220, `scripts/measure.ts`. The storms were set on other seeds (101 to 108). “Before” is the twelve-night version, cut after Friday, with the same players. Nobody in the table knows the true level except the last row.
+
+| Player | Town dry all week, before | after | Dam lost, before | after | Weeks with an unwarned flood, before | after | False alarms, before | after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Careful: compares the men, uses lightning | 2 | **15** | 0 | 0 | 12 | 1 | 8 | 2 |
+| Trusting: believes the last figure | 0 | 0 | 7 | 9 | 19 | 15 | 2 | 2 |
+| Frightened: opens wide, warns every night | 1 | 9 | 0 | 0 | 0 | 1 | 11 | 11 |
+| Hands off | 0 | 0 | 20 | 20 | 20 | 20 | 0 | 0 |
+| Knows the true level | not run | 18 | not run | 0 | not run | 0 | not run | 0 |
+
+The dam counts as an unwarned flood when it goes. The trusting player lets the dam fill. The frightened player never loses it, but floods the lane himself on Friday and gets people up for nothing. The player who does nothing loses the dam on Monday.
+
+Orders from the careful player, after: 1,602, of which 1,480 begun and 122 refused or put off aloud, none dropped. The trusting player’s count shows two dropped. Both were accepted in the minute when the dam went. “Not available” lines: 393 before (trusting and frightened), none after. Lines out of order: 157 before, none after.
 
 > **Current checkpoint (2026-10-31).** Retest 2 of the Glance panel ended the fix/retest loop after two iterations, CONDITIONAL only on integrating the dated record in Deferred (section "Retest 2 — dated remaining asks, 2026-10-31"). The normal lane, reviewed source, signed commits, exact source and main CI, merge and cleanup remain required for this documentation delivery, separate from that loop condition. Fifteen asks (F-2556 to F-2570) and the F-2555 chart lead are open, due 2026-11-03 or 2026-11-10. Nothing is fixed or accepted. Earlier "remaining", "awaits review" and release statements below are historical context, not current status. Docs-only: no runtime, deployment or release change; live remains `c112497284e78d4c99aa62895262368214f37d9f` (HF 4.14.0).
 
