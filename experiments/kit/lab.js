@@ -352,6 +352,8 @@ export function lab(game, options = {}) {
     }
     plainWarning = notice && code.startsWith('privacy-signal') && !debug();
     line.textContent = plainWarning ? say('noTracking') : `Lab not recording: ${code}`;
+    // Long enough to read, then out of the way of a game's own buttons (Sky Kitchen's start card, Exile's bottom row).
+    if (plainWarning) { const shown = line; setTimeout(() => { if (line === shown && plainWarning) clearWarn(); }, 8000)?.unref?.(); }
   } catch {} }
   function clearWarn() { try { line?.remove(); line = null; } catch {} }
   function record(kind, runId, data) {
