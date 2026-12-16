@@ -1,10 +1,11 @@
 // Captures the previews the all-games page shows: for each main game, a still (previews/<slug>.webp, 640x800) and a
 // short loop of real play (previews/<slug>-loop.webp, 480x600, animated WebP). It opens the live game in Chromium,
-// starts a run, plays it with real pointer (and, for Exile, keyboard) input chosen from the game's own state, and takes
+// starts a run, plays it with pointer or keyboard input or the game's order queue, and takes
 // screenshots while it plays. Every address carries ?labRunSource=agent, so the lab files the play as an agent run.
 //
 //   PLAYWRIGHT=~/code/human-framework/node_modules node experiments/all/capture.mjs            every game
 //   PLAYWRIGHT=... node experiments/all/capture.mjs lantern kitchen                            only these
+//   node experiments/all/capture.mjs --check                                                  simulate the two combat recipes offline
 //   KEEP=1 ...                                                                                  keep the raw frames (path is printed)
 //   SITE=http://localhost:8788 ...                                                             another host
 //
@@ -12,15 +13,14 @@
 // commit it: a run can die early, a dialog can cover the shot, and a WebGL game can come back black.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + '/' : import.meta.url);
-const { chromium } = require('playwright');
 const HERE = dirname(fileURLToPath(import.meta.url)), OUT = process.env.OUT ? resolve(process.env.OUT) : join(HERE, 'previews');
-const SITE = process.env.SITE || 'https://play.adamwhite.work';
+const DEFAULT_SITE = 'https://pocketpicnic.party', SITE = process.env.SITE || DEFAULT_SITE;
 const POSTER = [640, 800], LOOP = [480, 600], LARGE = [960, 1200], POSTER_MAX = 60e3, LOOP_MAX = 400e3, LARGE_MAX = 150e3;
 // Frames a second and seconds of a loop, unless a game sets its own `fps` or `seconds`.
 const FPS = 10, SECONDS = 5;
@@ -40,6 +40,97 @@ const stick = (anchor, reach = 60) => ({
 // Enlarge what `sel` draws around a point of the screen. Set through the element's own style, which a strict
 // Content-Security-Policy allows. A canvas with two pixels per CSS pixel stays sharp at up to twice the size.
 const zoomOn = (page, sel, k, x, y) => page.evaluate(([sel, k, x, y]) => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); e.style.transformOrigin = `${x - r.left}px ${y - r.top}px`; e.style.transform = `scale(${k})`; }, [sel, k, x, y]);
+
+const hideCaptureUi = (page, selectors) => page.addStyleTag({
+  content: `${selectors}, .kit-hint, .lab-notice, .lab-warning, #labNotice, [data-lab-notice], #notes-button { visibility: hidden !important; }`,
+});
+
+function antScene({ view, clip, magnify }, a = window.__ant) {
+  const { s } = a;
+  const p = s.player, f = a.me(s), look = a.save.look;
+  const zoom = Math.sqrt(view.width * view.height) / (480 + 14 * a.level(s));
+  // The flat camera and the perspective camera in look3d.js both look at the player.
+  const pitch = 1.02, depth = view.height / (2 * Math.tan(0.25) * zoom);
+  const big = [];
+  let target = null;
+  for (const m of s.mobs) {
+    const form = a.FORMS[m.f];
+    if (form.level < 13 || m.gone) continue;
+    const dx = m.x - p.x, dy = m.y - p.y;
+    const scale = look === 3 ? depth / (depth - dy * Math.cos(pitch)) : 1;
+    const px = zoom * magnify * scale, x = dx * px, y = dy * px * (look === 3 ? Math.sin(pitch) : 1);
+    if (scale <= 0 || Math.abs(x) + form.r * px * 1.2 >= clip.width / 2 ||
+        Math.abs(y) + form.r * px * 2 >= clip.height / 2) continue;
+    big.push(form.name);
+    const angle = Math.atan2(dy, dx) - p.a;
+    if (m.staged && !m.guard && a.powerOf(m) < f.power && Math.hypot(dx, dy) < 185 &&
+        Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) < 0.42) {
+      target = { id: m.id, f: m.f, x: m.x, y: m.y };
+    }
+  }
+  return { t: s.t, form: f.name, look, practice: a.practice?.name, playing: a.mode === 'play' && !s.dead,
+    deaths: s.deaths, powers: s.powers, cd: p.cd || 0, big, target, staged: s.mobs.filter(m => m.staged).map(m => m.id),
+    meals: s.items.filter(it => it.k === 'meal').map(({ f, x, y }) => ({ f, x, y })) };
+}
+
+const dragonReady = s => s.playing && s.practice === 'Dragon' && s.form === 'Dragon' &&
+  (s.look === 3 || s.look === 0) && s.cd <= 0 && s.target && s.big.length >= 3;
+
+async function cinderOrders(sim = window.previewColony(), rules) {
+  const { CMD, FOOD, KIND } = rules ?? await import(new URL('./war/sim.js', location.href).href);
+  const cell = c => ({ x: c % sim.L.sw + 0.5, y: Math.floor(c / sim.L.sw) + 0.5 });
+  const door = cell(sim.door[0]), beast = cell(sim.beast[1]);
+  const trail = (kind, at) => ({ type: CMD.TRAIL, kind, level: 2, points: [Math.floor(at.x), Math.floor(at.y)] });
+  const orders = [{ type: CMD.DIET, share: 3 }];
+  for (const kind of [FOOD.SUGAR, FOOD.PROTEIN]) {
+    let pile, distance = Infinity;
+    for (let i = 0; i < sim.pileCell.length; i++) {
+      if (!sim.pileAmount[i] || sim.pileKind[i] !== kind) continue;
+      const at = cell(sim.pileCell[i]), d = Math.hypot(at.x - door.x, at.y - door.y);
+      if (d < distance) { pile = at; distance = d; }
+    }
+    if (!pile) throw new Error(`The Hunt has no pile of food kind ${kind}`);
+    orders.push(trail(KIND.FORAGE, pile));
+  }
+  orders.push(trail(KIND.RAID, beast));
+  return { orders, beast, door };
+}
+
+function cinderScene(clip, s = window.previewColony(), g = window.game) {
+  const state = g.state(), bc = s.beast[1], bx = bc % s.L.sw + 0.5, by = Math.floor(bc / s.L.sw) + 0.5;
+  const door = g.door(0), beast = g.toScreen(bx, by, 0.6);
+  const visible = (p, margin) => p.s > 0 && p.x >= clip.x + margin && p.x <= clip.x + clip.width - margin &&
+    p.y >= clip.y + margin && p.y <= clip.y + clip.height - margin;
+  const ants = [], slots = new Set();
+  let gap = Infinity;
+  for (let i = 0; i < s.n; i++) {
+    if (s.team[i] || s.layer[i] || !s.hp[i]) continue;
+    const x = s.x[i] / 256, y = s.y[i] / 256, slot = s.tr[i];
+    if (!visible(g.toScreen(x, y, 0.18), 10)) continue;
+    if (s.caste[i]) gap = Math.min(gap, Math.hypot(x - bx, y - by));
+    if (slot < 0 || !s.trLive[slot]) continue;
+    ants.push([s.id[i], x, y, slot]);
+    slots.add(slot);
+  }
+  return { playing: state.screen === 'play', gl: state.gl, tick: state.t, harm: state.harm, hp: s.beast[0], gap,
+    framed: visible(g.toScreen(door.x, door.y, 1.5), 22) && visible(beast, 4.4 * beast.s),
+    beast, trails: slots.size, ants };
+}
+
+const cinderReady = s => s.playing && s.gl && s.framed && s.hp > 0 && s.gap < 5 && s.trails >= 2;
+
+function trackCinderMotion(s, my) {
+  const moved = new Map();
+  for (const [id, x, y, slot] of s.ants) {
+    const p = my.ants?.get(id);
+    if (p?.[3] === slot && Math.hypot(x - p[1], y - p[2]) >= 0.12) moved.set(slot, (moved.get(slot) || 0) + 1);
+  }
+  if ([...moved.values()].filter(n => n >= 2).length >= 2) my.marching = (my.marching || 0) + 1;
+  if (my.harm != null && s.harm > my.harm && s.framed && s.gap < 5) my.firstHit ??= s.tick;
+  my.harm = s.harm;
+  my.ants = new Map(s.ants.map(a => [a[0], a]));
+  my.samples = (my.samples || 0) + 1;
+}
 
 // One entry per main game. view: the browser's size in CSS pixels. clip: the 4:5 part of it that becomes the preview
 // (the play, without the bars of buttons). start: from the loaded page to a run. warm: seconds played before the first
@@ -744,6 +835,133 @@ const GAMES = {
     GAMES[key] = entry;
   }
 }
+// The combat clips of 2026-12-16 replace the two round-two winners.
+Object.assign(GAMES, {
+  'ant-promotion': {
+    view: { width: 480, height: 800 }, scale: 2, touch: false,
+    clip: { x: 0, y: 100, width: 480, height: 600 },
+    warm: 0, readyWait: 5, fps: 8, seconds: 3.6, zoom: 1.2,
+    method: 4, quality: [62, 58, 54, 50, 46],
+    async start(page) {
+      const url = new URL(page.url());
+      for (const [k, v] of Object.entries({ seed: '837', look: '3', cover: '0' })) url.searchParams.set(k, v);
+      await page.goto(url.href);
+      await page.click('#toPractice');
+      await page.click('.practiceOpt[data-name="Dragon"]');
+      await page.waitForFunction(() => {
+        const a = window.__ant;
+        return a?.practice?.name === 'Dragon' && a.mode === 'play' && a.s.t > 0 &&
+          (a.save.look === 1 || getComputedStyle(document.querySelector('#gl')).display !== 'none');
+      }, null, { timeout: 5000 });
+      await page.evaluate(() => {
+        const a = window.__ant;
+        if (a.save.look === 1) a.look(0); // the game's fallback reports WebGL failure by changing to Cartoon
+        document.activeElement.blur();
+      });
+      await hideCaptureUi(page, '#hud, #pause, #say, #power');
+      for (const sel of ['#c', '#gl']) {
+        if (await page.locator(sel).isVisible()) await zoomOn(page, sel, this.zoom, 240, 400);
+      }
+    },
+    probe(page) {
+      return page.evaluate(antScene, { view: this.view, clip: this.clip, magnify: this.zoom });
+    },
+    async ready(page) { return dragonReady(await this.probe(page)); },
+    async step(page, my) {
+      if (!my.rec) return;
+      const s = await this.probe(page);
+      my.opening ??= s.t;
+      if (my.cast || !dragonReady(s) || s.t - my.opening < 0.6) return;
+      my.cast = s;
+      await page.keyboard.press('Space');
+    },
+    verify(a, b, my) {
+      const cast = my.cast;
+      return dragonReady(a) && cast && b.form === a.form && b.practice === a.practice &&
+        b.playing && b.look === a.look && b.deaths === a.deaths && b.powers === a.powers + 1 &&
+        cast.t >= a.t && cast.t - a.t < 2 && b.t - cast.t >= 0.7 && b.big.length >= 2 &&
+        !b.staged.includes(cast.target.id) &&
+        b.meals.some(m => m.f === cast.target.f && Math.hypot(m.x - cast.target.x, m.y - cast.target.y) < 24);
+    },
+  },
+  // The Hunt is the mission with a live beetle. Garden's other red beetles are piles of food.
+  cinderhill: {
+    view: { width: 560, height: 840 }, scale: 2,
+    clip: { x: 40, y: 120, width: 480, height: 600 }, warm: 0, readyWait: 35,
+    seconds: 5.2, fps: 10, quality: [72, 66, 60, 54, 50, 46, 38, 30, 22], method: 5,
+    async start(page) {
+      const url = new URL(page.url());
+      url.searchParams.set('seed', '7');
+      url.searchParams.set('mission', 'hunt');
+      await page.evaluate(() => {
+        for (const [name, value] of Object.entries({ rival: 'steady', guide: 'off', idle: 'quiet', light: 'day', style: 'garden', view: 'tilt', size: '1.5', sound: 'off' }))
+          localStorage.setItem('cinderhill:war:' + name, value);
+      });
+      await page.goto(url.href);
+      await page.click('#play');
+      await page.waitForFunction(() => window.game?.state().screen === 'play');
+      if (!await page.evaluate(() => window.game.state().gl)) throw new Error('Cinderhill needs WebGL for the Garden look');
+
+      // Keep a read-only reference for the fields the public hooks omit (pile kind, beetle and ant trail IDs).
+      const cdp = await page.context().newCDPSession(page);
+      try {
+        const { result } = await cdp.send('Runtime.evaluate', {
+          expression: "import(new URL('./war/sim.js', location.href).href).then(m => m.Sim.prototype)", awaitPromise: true,
+        });
+        const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: result.objectId });
+        const bound = await cdp.send('Runtime.callFunctionOn', {
+          objectId: objects.objectId, returnByValue: true,
+          functionDeclaration: function () {
+            const { t, ants } = window.game.state();
+            const sim = this.find(s => s.tick === t && s.n === ants && s.mission?.id === 'hunt');
+            if (!sim) return false;
+            window.previewColony = () => sim;
+            return true;
+          }.toString(),
+        });
+        if (!bound.result?.value) throw new Error('Could not find the live Hunt simulation');
+      } finally { await cdp.detach(); }
+
+      const { orders, beast, door } = await page.evaluate(cinderOrders);
+      await page.evaluate(orders => {
+        for (const order of orders) window.game.order(order);
+      }, orders);
+      await page.waitForFunction(() => window.game.trails() >= 3, null, { timeout: 4000 });
+      await page.evaluate(({ beast, door, width }) => {
+        const g = window.game;
+        // The 3D layer holds the hill, trails and ants. Keep only the fight's part of the overlay,
+        // which draws the live beetle. This crops out the trail badges, hill label and pointer.
+        g.setCamera({ x: (door.x + beast.x) / 2, y: (door.y + beast.y) / 2, z: Math.min(12, (width - 100) / Math.abs(beast.x - door.x)) });
+        g.setSpeed(4);
+      }, { beast, door, width: this.clip.width });
+      await hideCaptureUi(page, '#toast, #guide, #route, #mini, #top, #versus, #bar, #diet, #nestWrap');
+    },
+    probe(page) { return page.evaluate(cinderScene, this.clip); },
+    async ready(page) {
+      const s = await this.probe(page);
+      if (!cinderReady(s)) return false;
+      await page.evaluate(p => {
+        document.querySelector('#c').style.clipPath = `ellipse(${4.4 * p.s}px ${2.7 * p.s}px at ${p.x}px ${p.y}px)`;
+      }, s.beast);
+      await page.mouse.move(0, 0);
+      return true;
+    },
+    async step(page, my) {
+      const s = await this.probe(page);
+      if (!my.slow && s.gap < 11) {
+        await page.evaluate(() => window.game.setSpeed(1));
+        my.slow = true;
+      }
+      if (!my.rec) return;
+      trackCinderMotion(s, my);
+    },
+    verify(a, b, my) {
+      return a.playing && b.playing && a.gl && b.gl && a.framed && b.framed && b.hp > 0 &&
+        a.gap < 5 && b.harm > a.harm && my.firstHit - a.tick <= 40 &&
+        my.samples >= 10 && my.marching >= my.samples / 2;
+    },
+  },
+});
 // Body Defense and The Fox Ate the Moon (recipes2.mjs).
 Object.assign(GAMES, await (await import('./recipes2.mjs')).make({ sleep }));
 // The story games (recipes-story.mjs).
@@ -780,15 +998,18 @@ async function captureOnce(key) {
   mkdirSync(out, { recursive: true });
   const dir = mkdtempSync(join(tmpdir(), `hub-capture-${slug}-`));
   const fps = game.fps || FPS, seconds0 = game.seconds || SECONDS;
-  const browser = await chromium.launch({ args: game.args || ['--use-angle=metal', '--ignore-gpu-blocklist'] });
+  const { chromium } = require('playwright');
+  let browser;
   try {
+    browser = await chromium.launch({ args: game.args || ['--use-angle=metal', '--ignore-gpu-blocklist'] });
     // A game whose files are changed for the capture runs without its service worker, so every file comes through the route.
     const context = await browser.newContext({ viewport: game.view, deviceScaleFactor: game.scale, hasTouch: game.touch !== false, locale: 'en-US', serviceWorkers: game.route ? 'block' : 'allow' });
     const my = {};
     if (game.route) await game.route(context, my);
     const page = await context.newPage();
     await page.goto(`${SITE}/${slug}/?labRunSource=agent&lang=en`, { waitUntil: 'load' });
-    await sleep(2500);
+    // The navigation follows Haul and Crumbwar's host redirects. Crumbwar's context route also matches the new host.
+    if (key !== 'cinderhill' && key !== 'ant-promotion') await sleep(2500);
     if (game.route && my.patch !== 'done') throw new Error(`the capture change to the page was not made (${my.patch || 'file not loaded'})`);
     // The recording notice is true (this play is recorded as an agent run); it is hidden only so it is not in the picture.
     await page.addStyleTag({ content: '.lab-notice, #labNotice, [data-lab-notice] { visibility: hidden !important; }' }).catch(() => {});
@@ -882,31 +1103,114 @@ async function captureOnce(key) {
     if (before) console.log(`${slug}: as the loop started ${JSON.stringify(before)}, as it ended ${JSON.stringify(after)}`);
     return { slug, still: size(still), loop: size(loop), seconds: Number(seconds), ms: shows.reduce((a, b) => a + b, 0), fps, ...(large ? { large } : {}) };
   } finally {
-    await browser.close();
+    await browser?.close();
     if (!process.env.KEEP) rmSync(dir, { recursive: true, force: true });
   }
 }
 
-mkdirSync(OUT, { recursive: true });
-// VARIANTS=file.mjs: more entries, keyed `slug:name` (its default export is an object like GAMES). Helpers the entries
-// may use are passed to the module's `make` export when it has one.
-if (process.env.VARIANTS) {
-  const mod = await import(pathToFileURL(resolve(process.env.VARIANTS)).href);
-  Object.assign(GAMES, typeof mod.make === 'function' ? mod.make({ sleep, clamp, stick, zoomOn, PHONE, GAMES }) : mod.default);
-}
 // LOCK=dir: one capture at a time across processes (a loaded machine drops screencast frames).
 async function locked(fn) {
   const lock = process.env.LOCK; if (!lock) return fn();
   for (;;) { try { mkdirSync(lock); break; } catch { await sleep(2000); } }
   try { return await fn(); } finally { rmSync(lock, { recursive: true, force: true }); }
 }
-const asked = process.argv.slice(2), slugs = asked.length ? asked : Object.keys(GAMES).filter(k => !k.includes(':'));
-const done = [];
-for (const slug of slugs) {
-  if (!GAMES[slug]) { console.error(`no such game: ${slug}`); process.exitCode = 1; continue; }
-  try { const d = await locked(() => capture(slug)); if (!slug.includes(':')) done.push(d); } catch (error) { console.error(`${slug}: ${error.message}`); process.exitCode = 1; }
+
+async function checkCombatPreviews() {
+  const { default: assert } = await import('node:assert/strict');
+  const rules = await import('../cinderhill/war/sim.js');
+  const { Host } = await import('../cinderhill/war/host.js');
+  const h = new Host({ seed: 7, mission: 'hunt', ai: { 1: 1 }, antsBy: [30, 30], traits: [[], []], tiers: true });
+  const cinder = GAMES.cinderhill, { sim } = h, { orders, beast, door } = await cinderOrders(sim, rules);
+  for (const o of orders) h.order({ ...o, team: 0 });
+  // The tilted camera's projection, without the renderer.
+  const { width, height } = cinder.view, f = height * 1.7, d = f / ((cinder.clip.width - 100) / Math.abs(beast.x - door.x));
+  const sin = Math.sin(0.72), cos = Math.cos(0.72);
+  const game = {
+    state: () => ({ screen: 'play', gl: true, t: sim.tick, harm: sim.g(0, rules.CG.HARM) }),
+    door: () => door,
+    toScreen(x, y, z = 0) {
+      const dy = y - (beast.y + door.y) / 2, dx = x - (beast.x + door.x) / 2;
+      const scale = f / (d - dy * sin - z * cos);
+      return { x: width / 2 + dx * scale, y: height / 2 + (dy * cos - z * sin) * scale, s: scale };
+    },
+  };
+  const scene = () => cinderScene(cinder.clip, sim, game);
+  while (sim.tick < 700 && !cinderReady(scene())) h.tick();
+  const first = scene(), motion = {};
+  assert.ok(cinderReady(first), 'Hunt never brought visible trails and a soldier to the beetle');
+  for (let i = 0; i < cinder.seconds * cinder.fps; i++) {
+    trackCinderMotion(scene(), motion);
+    h.run(rules.TICK_HZ / cinder.fps);
+  }
+  const last = scene();
+  assert.ok(cinder.verify(first, last, motion), `Hunt failed the marching and combat checks (${first.tick}–${last.tick}, harm ${first.harm}–${last.harm}, first hit ${motion.firstHit}, marching ${motion.marching}/${motion.samples})`);
+  assert.ok(!cinder.verify(first, { ...last, harm: first.harm }, motion), 'Hunt accepted a loop without combat');
+  assert.ok(!cinder.verify(first, last, { ...motion, marching: 0 }), 'Hunt accepted stationary ants');
+
+  const ant = await import('../ant-promotion/sim.js');
+  const { practiceStack, practiceStage, practiceTick } = await import('../ant-promotion/practice.js');
+  const dragon = ant.FORMS.find(f => f.name === 'Dragon'), recipe = GAMES['ant-promotion'];
+  for (const look of [0, 3]) {
+    for (const power of [true, false]) {
+      const s = ant.create(837, practiceStack(dragon), 0, ant.SPAWN_WEIGHTS, false, null, [], { cover: false });
+      practiceStage(s, dragon);
+      const view = { ...ant, s, save: { look }, practice: dragon, mode: 'play' };
+      const read = () => antScene({ view: recipe.view, clip: recipe.clip, magnify: recipe.zoom }, view);
+      const run = n => { for (let i = 0; i < n; i++) { ant.step(s, {}); practiceTick(s); } };
+      run(24); // Lead in at the same opening as the capture.
+      const before = read();
+      assert.ok(dragonReady(before), 'Practice did not open with a target and two other big animals');
+      run(41);
+      const cast = read();
+      assert.ok(dragonReady(cast), 'The target left the shot before Fire breath');
+      ant.step(s, { power });
+      run(175);
+      assert.equal(!!recipe.verify(before, read(), { cast }), power, 'The preview must show a successful Fire breath');
+      assert.ok(!recipe.verify({ ...before, big: [] }, read(), { cast }), 'The preview must show nearby big animals');
+    }
+  }
+  const { createHandler } = await import('../../src/worker.mjs');
+  const handler = createHandler([], undefined, null, { handoffFrom: null, redirectFrom: null });
+  const env = { ASSETS: { fetch: async () => new Response('asset') } };
+  for (const slug of ['haul', 'crumbwar']) {
+    const suffix = `/${slug}/?labRunSource=agent&lang=en`;
+    const response = await handler.fetch(new Request(`${DEFAULT_SITE}${suffix}`, { headers: { Accept: 'text/html' } }), env);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), `https://play.adamwhite.work${suffix}`);
+  }
+  const crumb = {}, client = readFileSync(new URL('../../workers/crumbwar/public/crumbwar/client.js', import.meta.url), 'utf8');
+  await GAMES.crumbwar.route({
+    async route(pattern, handler) {
+      assert.match('https://play.adamwhite.work/crumbwar/client.js', pattern);
+      await handler({ fetch: async () => new Response(client), fulfill: async ({ body }) => assert.match(body, /capture: names hidden/) });
+    },
+  }, crumb);
+  assert.equal(crumb.patch, 'done');
+  console.log('Preview simulations passed. Both recipes rejected their dull cases.');
 }
-// sizes.json keeps the last numbers of every game; a run of some games replaces only theirs.
-let old = []; try { old = JSON.parse(readFileSync(join(OUT, 'sizes.json'), 'utf8')); } catch { /* first run */ }
-const all = Object.keys(GAMES).filter(k => !k.includes(':')).map(slug => done.find(d => d.slug === slug) || old.find(d => d.slug === slug)).filter(Boolean);
-writeFileSync(join(OUT, 'sizes.json'), JSON.stringify(all, null, 1) + '\n');
+
+if (process.argv[2] === '--check') {
+  await checkCombatPreviews();
+} else {
+  await main();
+}
+
+async function main() {
+  mkdirSync(OUT, { recursive: true });
+  // VARIANTS=file.mjs: more entries, keyed `slug:name` (its default export is an object like GAMES). Helpers the entries
+  // may use are passed to the module's `make` export when it has one.
+  if (process.env.VARIANTS) {
+    const mod = await import(pathToFileURL(resolve(process.env.VARIANTS)).href);
+    Object.assign(GAMES, typeof mod.make === 'function' ? mod.make({ sleep, clamp, stick, zoomOn, PHONE, GAMES }) : mod.default);
+  }
+  const asked = process.argv.slice(2), slugs = asked.length ? asked : Object.keys(GAMES).filter(k => !k.includes(':'));
+  const done = [];
+  for (const slug of slugs) {
+    if (!GAMES[slug]) { console.error(`no such game: ${slug}`); process.exitCode = 1; continue; }
+    try { const d = await locked(() => capture(slug)); if (!slug.includes(':')) done.push(d); } catch (error) { console.error(`${slug}: ${error.message}`); process.exitCode = 1; }
+  }
+  // sizes.json keeps the last numbers of every game; a run of some games replaces only theirs.
+  let old = []; try { old = JSON.parse(readFileSync(join(OUT, 'sizes.json'), 'utf8')); } catch { /* first run */ }
+  const all = Object.keys(GAMES).filter(k => !k.includes(':')).map(slug => done.find(d => d.slug === slug) || old.find(d => d.slug === slug)).filter(Boolean);
+  writeFileSync(join(OUT, 'sizes.json'), JSON.stringify(all, null, 1) + '\n');
+}

@@ -6,6 +6,22 @@ and a loop (`<slug>-loop.webp`, animated WebP, 4:5). `../capture.mjs` makes the 
 file) and frames a second. A loop and its stills use the same source frames, so a card does not jump when its loop
 fades in.
 
+## 2026-12-16: Cinderhill and Ant Promotion capture recipes
+
+- **Cinderhill.** The final `piles()` hook returns coordinate pairs. The old recipe expected objects with a food kind.
+  The new recipe opens The Hunt in Garden, sends two forage orders and a raid through the game's order queue, and
+  frames the hill and beetle together. Garden's red ladybirds are meat piles. The live opponent is The Hunt's great
+  beetle. The overlay is cropped to its body. The loop must show damage to the beetle and ants moving on two trails.
+- **Ant Promotion.** The November default starts as an Ant and waits for an early promotion. The new recipe opens
+  seed 837 in Dragon practice and uses Fire breath on the staged Yeti, with two other large animals in frame.
+  It asks for the 3D look and switches to Flat if the game reports WebGL failure. A power count alone cannot pass.
+  The target must disappear and leave a meal where it stood.
+- The default capture host is `https://pocketpicnic.party`. Haul and Crumbwar follow their redirects with the query
+  intact. The Crumbwar client route matches on either host.
+- `node experiments/all/capture.mjs --check` runs the real game simulations and rejects stationary or fight-free
+  Cinderhill footage and a Dragon that skipped its skill or lacked nearby animals. It also checks the redirect
+  and Crumbwar's name removal from local code. Browser footage and the 400 px crop are pending a capture run.
+
 ## 2026-12-15: the six story games
 
 The Story filter showed a card with one letter for each game. Each now has a still set and a loop. **None of the six is a
