@@ -77,14 +77,12 @@ try {
   ];
   assert.ok(spoken && box && box.y >= 0 && box.y + box.height <= height);
   // The log holds the answer. The one row it may hide is that answer, so nothing else can go missing.
-  const rows = await phone
-    .locator('.journal > [data-n]')
-    .evaluateAll((all) =>
-      all.map((row) => ({
-        shown: row.checkVisibility(),
-        words: row.querySelector('.hand')?.textContent ?? '',
-      })),
-    );
+  const rows = await phone.locator('.journal > [data-n]').evaluateAll((all) =>
+    all.map((row) => ({
+      shown: row.checkVisibility(),
+      words: row.querySelector('.hand')?.textContent ?? '',
+    })),
+  );
   assert.ok(rows.length > 0, 'The log is empty after an answer');
   const hidden = rows.filter((row) => !row.shown);
   assert.ok(

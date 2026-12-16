@@ -323,3 +323,10 @@ export function absenceWords(state: GameState, who: Rid): string {
     ? 'at work until the morning'
     : `at work, and then asleep until about ${clockOf(at)}`;
 }
+/** Who will not be there to take a parcel at that minute, as far as the page shows now. */
+export function awayOnArrival(state: GameState, who: Rid, at: number): string {
+  const where = state.residents.find((entry) => entry.id === who)?.where;
+  const back = backAt(state, who);
+  if (!where || where === 'home' || (back !== undefined && back <= at)) return '';
+  return `${RESIDENTS[who].name} is ${absenceWords(state, who)}`;
+}

@@ -518,6 +518,9 @@ test('actual tripActions shows the public pending parcel and preserves other rou
         reason === 'nonparcel'
       )
         expect(action.innerHTML, reason).toContain('data-a="go"');
+      // The trip says who is away before the player sets off, and says nothing about who is at home.
+      if (reason === 'caretaker away') expect(action.innerHTML).toContain('Hacer is out.');
+      if (reason === 'home') expect(action.innerHTML).not.toContain('Hacer is out.');
     }
     _debug.clearSelection();
     _debug.choose(world, 'door:tarik');

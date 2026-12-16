@@ -130,7 +130,16 @@ import {
   WITNESS_NOTE,
   workCounts,
 } from './plain-guidance.ts';
-import { absenceWords, backAt, canWait, onlyBinsLeft, PLANNING, playback, SPEEDS } from './playback.ts';
+import {
+  absenceWords,
+  awayOnArrival,
+  backAt,
+  canWait,
+  onlyBinsLeft,
+  PLANNING,
+  playback,
+  SPEEDS,
+} from './playback.ts';
 import { nightRecap, openQuestion, voteCount, voteLine, voteLines } from './recap.ts';
 import { savePoint } from './save-point.ts';
 import { drawBuilding, fitLabels } from './scene/scene.ts';
@@ -1912,6 +1921,8 @@ function tripActions(s: GameState, el: HTMLElement) {
     const arrive = s.minute + first + second;
     const finish = arrive + (task?.work ?? 0);
     const forecast = legsLine(s, to);
+    // A parcel needs somebody at the door. Say who is away before the player sets off.
+    const away = task?.kind === 'parcel' ? awayOnArrival(s, task.for, arrive) : '';
     if (!hasNativeForecast(s, to) && !gameBusy) {
       void (async () => {
         try {
@@ -1934,7 +1945,7 @@ function tripActions(s: GameState, el: HTMLElement) {
     const sameTrip = previousGo?.dataset.trip === trip;
     const forecastScroll = sameTrip ? el.querySelector('.trip-line')?.scrollTop : undefined;
     const focusedGo = sameTrip && previousGo === document.activeElement;
-    el.innerHTML = `<div class="trip-line"><b>${esc(title)}</b><span>${esc(placeName(to))} · ${first} min walk${second ? `, then ${esc(placeName(requiredUiValue(task, 'second trip task').place))} · ${second} min walk` : ''} · there about ${clockOf(s.minute + first)}${second ? ` · delivery about ${clockOf(arrive)}` : ''}${task?.work ? ` · done about ${clockOf(finish)} (includes ${task.work} min of work)` : ''}${task ? ` · due ${clockOf(task.by)}` : ''}${task && finish > task.by ? `<strong class="late"> · about ${finish - task.by} min late</strong>` : ''}${!task && to.startsWith('door:') && rOf(s, to.slice(5) as Rid).where === 'work' ? ` · ${RESIDENTS[to.slice(5) as Rid].name} is out` : ''}</span>${forecast ? `<span class="soft">${esc(forecast)}</span>` : ''}</div><button class="primary" data-a="go" data-trip="${esc(trip)}">Go to ${esc(placeName(to))}</button>${selection && !task ? '<button data-a="clear-trip">Back</button>' : ''}`;
+    el.innerHTML = `<div class="trip-line"><b>${esc(title)}</b><span>${esc(placeName(to))} · ${first} min walk${second ? `, then ${esc(placeName(requiredUiValue(task, 'second trip task').place))} · ${second} min walk` : ''} · there about ${clockOf(s.minute + first)}${second ? ` · delivery about ${clockOf(arrive)}` : ''}${task?.work ? ` · done about ${clockOf(finish)} (includes ${task.work} min of work)` : ''}${task ? ` · due ${clockOf(task.by)}` : ''}${task && finish > task.by ? `<strong class="late"> · about ${finish - task.by} min late</strong>` : ''}${!task && to.startsWith('door:') && rOf(s, to.slice(5) as Rid).where === 'work' ? ` · ${RESIDENTS[to.slice(5) as Rid].name} is out` : ''}</span>${away ? `<span>${esc(away)}.</span>` : ''}${forecast ? `<span class="soft">${esc(forecast)}</span>` : ''}</div><button class="primary" data-a="go" data-trip="${esc(trip)}">Go to ${esc(placeName(to))}</button>${selection && !task ? '<button data-a="clear-trip">Back</button>' : ''}`;
     const preview = el.querySelector('.trip-line');
     if (preview && forecastScroll !== undefined) preview.scrollTop = forecastScroll;
     el.insertAdjacentHTML('beforeend', '<button data-rest-trip>Take a ten-minute break</button>');
