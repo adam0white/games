@@ -148,8 +148,11 @@ test('an explicit Picnic game wins over an incompatible filter', async t => {
   const linked = entry('/?who=online&g=kitchen');
   const page = await loadRoom(linked);
   assert.deepEqual([page.state().who, page.state().featured, new URL(linked.url).search], ['all', 'kitchen', '?g=kitchen']);
-  filter(page, 'online');
-  assert.deepEqual([page.state().who, page.state().featured, new URL(linked.url).search], ['all', 'kitchen', '?g=kitchen']);
+  filter(page, 'online'); // the tap is newer than the address: the filter holds and the address follows
+  const now = new URL(linked.url).searchParams;
+  assert.deepEqual([page.state().who, now.get('who')], ['online', 'online']);
+  assert.notEqual(page.state().featured, 'kitchen');
+  assert.equal(now.get('g'), page.state().featured);
   const compatible = await loadRoom(entry('/?who=online&g=haul'));
   assert.deepEqual([compatible.state().who, compatible.state().featured], ['online', 'haul']);
 });

@@ -573,7 +573,7 @@ export const pageRuns = {
     const preloadMatches = () => page.evaluate(() => { const link = document.querySelector('link[rel=preload][as=image]'), img = document.querySelector('#main a.card img'); return !!link && link.imageSrcset === img.getAttribute('srcset') && link.imageSizes === img.sizes; });
     for (const look of ['list', 'trailer']) {
       await page.goto(`${base}/all/?lang=en`); await page.evaluate(look => {
-        sessionStorage.removeItem('hub:picnic:look'); localStorage.setItem('all:set:look', look);
+        history.replaceState(null, ''); sessionStorage.removeItem('hub:picnic:look'); localStorage.setItem('all:set:look', look);
       }, look);
       await page.reload(); await ready();
       assert.equal(await preloadMatches(), true, `${look}: the preload asks for the same file the first card does`);
@@ -581,7 +581,7 @@ export const pageRuns = {
     // An old stored "stage" (the look before Trailer) and "wall" (deleted) open as Trailer, and the stored value follows.
     for (const old of ['stage', 'wall']) {
       await page.evaluate(old => {
-        sessionStorage.removeItem('hub:picnic:look'); localStorage.setItem('all:set:look', old);
+        history.replaceState(null, ''); sessionStorage.removeItem('hub:picnic:look'); localStorage.setItem('all:set:look', old);
       }, old); await page.reload(); await ready();
       assert.equal((await hubState()).look, 'trailer', `a stored "${old}" opens the Trailer look`);
       assert.equal(await page.evaluate(() => localStorage.getItem('all:set:look')), 'trailer', `and "${old}" is stored as "trailer"`);
@@ -949,7 +949,7 @@ export const pageRuns = {
     assert.ok(await page.evaluate(() => {
       const restore = document.querySelector('#restore-saves'), note = document.getElementById(restore.getAttribute('aria-describedby'));
       return restore.parentElement.contains(document.querySelector('#backup-all')) && note.checkVisibility()
-        && note.textContent.includes('mevcut oyun kayıtlarını korur')
+        && note.textContent.includes('ilerlemeni ve seçtiğin ayarları korur')
         && !!(restore.compareDocumentPosition(document.querySelector('#local-games')) & Node.DOCUMENT_POSITION_FOLLOWING);
     }), 'backup and restore sit above the list, with the restore rule visible');
     assert.equal(await page.textContent('#reset-all'), 'Bu tarayıcıdaki kayıtları sıfırla');
@@ -1950,7 +1950,7 @@ export const pageRuns = {
     assert.equal(await page.locator('.dailies .daily:not(.done) .mark').count(), 0, 'no empty check circles'); assert.deepEqual([await page.locator('.dailies .daily:not(.done) .brings').count(), await page.locator('.dailies .daily.done .brings').count()], [6, 0], 'one not played shows the food it brings');
     assert.match(await page.getAttribute('.dailies [data-slug="vine"]', 'aria-label'), /No result saved today$/, 'and one not done says so to a screen reader');
     assert.ok((await page.$$eval('.dailies .daily:not(.locked) a', as => as.map(a => a.getAttribute('href')))).every(href => href.endsWith('?daily=1')), 'each unlocked tile opens its own daily');
-    assert.equal(await page.textContent('#dayDone'), '2 of 8 open dailies');
+    assert.equal(await page.textContent('#dayDone'), '2 of 8 done');
     // The page's day is the UTC day; the games on the phone's own midnight are named once.
     assert.equal(await page.getAttribute('#date', 'datetime'), day);
     assert.match(await page.textContent('.day-clock'), /^New games in (\d+ h )?\d+ min$/);
@@ -1999,7 +1999,7 @@ export const pageRuns = {
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');
     assert.deepEqual(await order(), state.dailies.map(d => d.slug), 'the same games in the same places');
-    assert.equal(await page.textContent('#dayDone'), '8 of 8 open dailies'); assert.deepEqual(await page.$$eval('.picnic .food.drop', fs => fs.map(f => f.dataset.slug)), ['wild-pour'], 'one food drops in'); assert.equal(await page.locator('.picnic .food').count(), 8);
+    assert.equal(await page.textContent('#dayDone'), '8 of 8 done'); assert.deepEqual(await page.$$eval('.picnic .food.drop', fs => fs.map(f => f.dataset.slug)), ['wild-pour'], 'one food drops in'); assert.equal(await page.locator('.picnic .food').count(), 8);
     await until(page, () => /^\d+[hm]$/.test(document.querySelector('#rooms [data-room="today"] .rmark').textContent), 'nothing left: the tab says how long until the new games');
     // On the full blanket the visitor still answers where it can be read, and Share stays available.
     await page.click('.picnic .visitor'); assert.equal(await page.$eval('.picnic-line', l => { const r = l.getBoundingClientRect(); return r.width > 40 && r.height > 10 && l.textContent.length > 3; }), true, 'the answer is on the blanket');
@@ -2058,7 +2058,7 @@ export const pageRuns = {
         }
         assert.equal(await page.locator('#featured .dish').count(), count);
         assert.equal(await page.locator('#featured .food, #featured .visitor:not([hidden]), #featured .picnic-share:not([hidden])').count(), 0);
-        assert.equal(await page.textContent('#dayDone'), lang === 'tr' ? `Açık oyunlar: 0/${count}` : `0 of ${count} open dailies`);
+        assert.equal(await page.textContent('#dayDone'), lang === 'tr' ? `0/${count} tamamlandı` : `0 of ${count} done`);
         assert.equal(await page.textContent('.picnic-line'), lang === 'tr' ? 'Oynamak için boş bir tabağa dokun.' : 'Tap an empty plate to play.');
         for (const [width, height] of [[360, 660], [1440, 900]]) {
           await page.setViewportSize({ width, height });

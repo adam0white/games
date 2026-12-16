@@ -445,9 +445,8 @@ function drawWho() {
     const b = el('button'); b.type = 'button'; b.dataset.who = w; b.setAttribute('aria-pressed', String(w === who));
     b.append(el('span', '', t(`who.${w}`)), el('span', 'n', String(n)));
     b.addEventListener('click', () => {
-      const linked = new URLSearchParams(location.search).get('g');
-      const next = linked && !allows(w, linked) ? 'all' : w;
-      if (who === next) return; who = next; address();
+      // A tap on a filter is newer than the game in the address: draw() picks a card the filter has and writes it there.
+      if (who === w) return; who = w; address();
       for (const o of box.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o.dataset.who === who));
       draw(); flash();
     });
