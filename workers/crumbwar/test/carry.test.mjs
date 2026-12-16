@@ -9,6 +9,8 @@ import { CARRY_PATH, NEW_ORIGIN, OLD_ORIGIN } from '../public/haul/carry-protoco
 const secret = 'test-secret', nonce = '89abcdef'.repeat(4), otherNonce = '01234567'.repeat(4);
 const issue = ARENA_API + 'carry-issue', legacyIssue = LEGACY_ARENA_API + 'carry-issue';
 const redeem = ARENA_API + 'carry-redeem', legacyRedeem = LEGACY_ARENA_API + 'carry-redeem';
+const mark = 'kit:move:haul-attempted', pending = 'kit:move:haul-pending';
+const hour = 60 * 60 * 1000;
 const off = 'hf-lab-recording-off', eventsOff = 'hf-lab-events-off:crumbwar';
 const globalCleanup = ['hf-lab-player', 'hf-lab-player-from', 'hf-lab-privacy-override',
   'hf-lab-privacy-override:crumbwar', 'hf-lab-kit-queue'];
@@ -94,28 +96,32 @@ function storage() {
 
 function browser(t, initial) {
   const nav = [], cleaned = [], oldStore = storage(), newStore = storage(), session = storage();
-  const win = { addEventListener: () => {}, stop: t.mock.fn() };
+  const win = Object.assign(new EventTarget(), { stop: t.mock.fn() });
   win.top = win;
   const fs = new Map();
   const set = (key, value) => {
     if (!fs.has(key)) fs.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
     Object.defineProperty(globalThis, key, { configurable: true, value });
   };
-  const land = input => {
+  const land = (input, state = null) => {
     const url = new URL(input);
     set('location', Object.assign(url, { replace: href => nav.push(href) }));
+    set('history', { state, replaceState(state, _, next) {
+      this.state = state;
+      url.href = new URL(next, url).href;
+      cleaned.push(next);
+    } });
     set('localStorage', url.origin === OLD_ORIGIN ? oldStore : newStore);
     set('sessionStorage', url.origin === OLD_ORIGIN ? storage() : session);
   };
   t.after(() => { for (const [key, descriptor] of fs) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; });
   set('window', win);
-  set('history', { replaceState: (_, __, url) => cleaned.push(url) });
   land(initial);
   return { nav, cleaned, land, newStore, win };
 }
 
 test('browser carries the guest and opt-outs once before game startup and goes directly to the whole target', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
   const to = '/crumbwar/rush/?lang=tr&src=friend#invite=a%2Bb&mode=rush';
   const { nav, land, cleaned, newStore } = browser(t, NEW_ORIGIN + to);
   for (const key of globalCleanup) newStore.setItem(key, 'existing');
@@ -153,39 +159,48 @@ test('browser carries the guest and opt-outs once before game startup and goes d
   assert.equal(newStore.getItem(off), '1');
   assert.equal(newStore.getItem(eventsOff), '1');
   for (const key of globalCleanup) assert.equal(newStore.getItem(key), null, key);
-  assert.deepEqual(cleaned, [CARRY_PATH, CARRY_PATH]);
+  assert.deepEqual(cleaned, [CARRY_PATH]);
   assert.deepEqual(calls.map(call => call.path), [OLD_ORIGIN + CARRY_PATH, issue, legacyIssue, redeem]);
   assert.equal(calls[0].credentials, 'omit');
   assert.equal(calls[1].credentials, 'same-origin');
   land(NEW_ORIGIN + to);
   t.mock.timers.tick(1500);
   await bootstrap;
+  t.mock.timers.tick(hour);
   await carryArena();
   assert.equal(nav.length, 3, 'no second attempt after landing');
+  assert.equal(calls.length, 4, 'a completed carry never retries');
 });
 
 test('an unavailable old address leaves the game playable and a crafted answer cannot redeem', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date() });
   const original = NEW_ORIGIN + '/haul/?lang=tr#invite=hello';
   const { nav, land, newStore } = browser(t, original);
+  newStore.setItem(mark, '1');
+  const start = Date.now();
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unavailable'); });
   await carryArena();
+  t.mock.timers.tick(hour - 1);
   await carryArena();
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(nav.length, 0);
   assert.equal(location.href, original);
-  assert.equal(newStore.getItem('kit:move:haul-attempted'), '1');
+  assert.equal(newStore.getItem(mark), String(start));
+  t.mock.timers.tick(1);
+  await carryArena();
+  assert.equal(newStore.getItem(mark), String(start + hour));
   for (const to of ['//other.test/haul/', '/\\other.test/haul/', '/haul/../move/', '/haul/carry/']) {
     land(`${NEW_ORIGIN}${CARRY_PATH}#${new URLSearchParams({ nonce, token: 'stolen', off: '1', eventsOff: '1', to })}`);
     await continueCarry({});
     assert.equal(nav.at(-1), NEW_ORIGIN + '/haul/');
   }
-  assert.equal(fetch.mock.callCount(), 1, 'a crafted return never sends a redeem request');
+  assert.equal(fetch.mock.callCount(), 2, 'a crafted return never sends a redeem request');
   assert.equal(newStore.getItem(off), null);
   assert.equal(newStore.getItem(eventsOff), null);
 });
 
 test('a slow provisional navigation times out and an embedded practice page never starts the carry', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
   const { nav, win } = browser(t, NEW_ORIGIN + '/haul/play/?mode=practice');
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 200 }));
   win.top = {};
@@ -203,6 +218,124 @@ test('a slow provisional navigation times out and an embedded practice page neve
   assert.equal(resumed, true);
   await carryArena();
   assert.equal(nav.length, 1);
+  t.mock.timers.tick(hour);
+  const retry = carryArena();
+  await Promise.resolve();
+  assert.equal(nav.length, 2);
+  t.mock.timers.tick(1500);
+  await retry;
+});
+
+for (const probing of [true, false]) {
+  test(`a persisted pageshow starts the game during the ${probing ? 'probe' : 'provisional navigation'}`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { nav, win } = browser(t, NEW_ORIGIN + '/haul/');
+    let answerProbe;
+    const probe = new Promise(resolve => { answerProbe = () => resolve(new Response(null, { status: 200 })); });
+    t.mock.method(globalThis, 'fetch', () => probe);
+    let started = false;
+    const boot = carryArena().then(() => { started = true; });
+    if (!probing) answerProbe();
+    await new Promise(setImmediate);
+    assert.equal(nav.length, probing ? 0 : 1);
+    win.dispatchEvent(new Event('pagehide'));
+    const show = persisted => win.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+    show(false);
+    await new Promise(setImmediate);
+    assert.equal(started, false);
+    show(true);
+    await new Promise(setImmediate);
+    assert.equal(started, true);
+    answerProbe();
+    await boot;
+    t.mock.timers.tick(1500);
+    assert.equal(win.stop.mock.callCount(), 0);
+    assert.equal(nav.length, probing ? 0 : 1);
+  });
+}
+
+for (const [label, issueStatus, redeemStatus, retries, optOutFailure] of [
+  ['no guest', 204, null, false],
+  ['issue unavailable', 503, null, true],
+  ['invalid OLD cookie', 401, null, true],
+  ['redeem unavailable', 200, 503, true],
+  ['NEW keeps its guest', 200, 204, false],
+  ['OLD cannot read opt-outs', 204, null, true, 'OLD'],
+  ['NEW cannot apply opt-outs', 204, null, true, 'NEW'],
+]) {
+  test(`${label} ${retries ? 'allows' : 'ends'} automatic retries after the cooldown`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+    const to = '/haul/?lang=tr#invite=abc';
+    const { nav, land, win } = browser(t, NEW_ORIGIN + to);
+    const fetch = t.mock.method(globalThis, 'fetch', async (path, init) => {
+      if (init.method === 'HEAD') return new Response(null, { status: 200 });
+      if (path === redeem) return new Response(null, { status: redeemStatus });
+      if (issueStatus === 200) return Response.json({ token: 'fixture' });
+      return new Response(null, { status: issueStatus });
+    });
+    const boot = carryArena();
+    await new Promise(setImmediate);
+    win.dispatchEvent(new Event('pagehide'));
+    land(nav[0]);
+    localStorage.setItem(eventsOff, '1');
+    if (optOutFailure === 'OLD') t.mock.method(localStorage, 'getItem', () => { throw new Error('unavailable'); });
+    await continueCarry({});
+    land(nav[1]);
+    if (optOutFailure === 'NEW') {
+      const { setItem } = localStorage;
+      t.mock.method(localStorage, 'setItem', (key, value) => {
+        if (key === eventsOff) throw new Error('unavailable');
+        setItem(key, value);
+      });
+    }
+    await continueCarry({});
+    assert.equal(localStorage.getItem(eventsOff), optOutFailure ? null : '1');
+    assert.equal(nav[2], NEW_ORIGIN + to);
+    const calls = fetch.mock.callCount();
+    land(nav[2]);
+    t.mock.timers.tick(hour - 1);
+    await carryArena();
+    assert.equal(fetch.mock.callCount(), calls, 'the game does not immediately navigate again');
+    t.mock.timers.tick(1);
+    const retry = carryArena();
+    await new Promise(setImmediate);
+    assert.equal(fetch.mock.callCount(), calls + Number(retries));
+    t.mock.timers.tick(1500);
+    await retry;
+    win.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await boot;
+  });
+}
+
+test('reloading OLD keeps the nonce and original invite available for issuance', async t => {
+  const to = '/haul/?lang=tr#invite=a%2Bb';
+  const initial = OLD_ORIGIN + CARRY_PATH + '#' + new URLSearchParams({ nonce, to });
+  const { nav, land } = browser(t, initial);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ token: 'fixture' }));
+  await continueCarry({});
+  land(location.href, history.state);
+  await continueCarry({});
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(nav[1], nav[0]);
+  assert.equal(new URLSearchParams(new URL(nav[1]).hash.slice(1)).get('to'), to);
+});
+
+test('NEW removes the token before redeeming and a reload keeps the saved invite', async t => {
+  const to = '/haul/?lang=tr#invite=a%2Bb';
+  const { nav, land } = browser(t, NEW_ORIGIN + CARRY_PATH + '#' + new URLSearchParams({ nonce, token: 'fixture', to: '/haul/' }));
+  sessionStorage.setItem(pending, JSON.stringify({ nonce, to }));
+  let finishRedeem;
+  const fetch = t.mock.method(globalThis, 'fetch', () => {
+    assert.equal(location.hash, '');
+    return new Promise(resolve => { finishRedeem = () => resolve(new Response(null, { status: 204 })); });
+  });
+  const first = continueCarry({});
+  land(location.href, history.state);
+  await continueCarry({});
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(nav, [NEW_ORIGIN + to]);
+  finishRedeem();
+  await first;
 });
 
 test('OLD sends only explicit opt-outs, and NEW accepts them only for the pending nonce', async t => {
@@ -219,6 +352,7 @@ test('OLD sends only explicit opt-outs, and NEW accepts them only for the pendin
   assert.equal(answer.origin, NEW_ORIGIN);
   assert.equal(params.get('to'), to);
   assert.equal(params.get('token'), '');
+  assert.equal(params.get('noGuest'), '1');
   assert.equal(params.has('off'), false);
   assert.equal(params.get('eventsOff'), '1');
   assert.equal(params.has('move'), false);

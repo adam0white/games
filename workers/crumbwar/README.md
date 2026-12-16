@@ -57,7 +57,7 @@ Lab recording: the page loads the shared kit recorder (`/kit/lab.js`) the same w
 
 Deploy `games-crumbwar` before the games-static guard and watch changes. Its new-host routes are `/haul`, `/haul/*`, `/crumbwar` and `/crumbwar/*`. Old game pages reach the games-static handoff. On the old host, the Worker keeps the two Arena API route families, the carry page and its modules, and Crumbwar health for the previous watch job. Open old tabs can lose their connection or fail to load match assets. Reload to go through the site handoff.
 
-Both games make one automatic attempt per browser. `/haul/carry/` exchanges a Haul guest cookie for a short-lived token tied to the new tab and copies explicit recording opt-outs. It returns directly to the game. Saves and ordinary settings go through the site handoff when arriving from the old host. See [DECISIONS.md](DECISIONS.md#hauls-guest-cookie-across-hosts) for the carry and retirement steps.
+Both games share an automatic transfer that retries a failed or unfinished attempt on the next eligible visit at least an hour later. `/haul/carry/` exchanges a Haul guest cookie for a short-lived token tied to the new tab and copies explicit recording opt-outs. It returns directly to the original game URL, including its invite, even after a bridge reload. Saves and ordinary settings go through the site handoff when arriving from the old host. See [DECISIONS.md](DECISIONS.md#hauls-guest-cookie-across-hosts) for the carry and retirement steps.
 
 ## Roll back
 

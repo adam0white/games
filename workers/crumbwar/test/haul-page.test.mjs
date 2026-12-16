@@ -326,6 +326,11 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
     paintedLabels: labels,
     paintedAnts: ants,
     paintedLabelPositions: labelPositions,
+    async waitForPracticeFrame() {
+      for (let i = 0; i < 100 && doc.body.dataset.round === undefined; i++)
+        await new Promise(resolve => schedule(resolve, 5));
+      assert.equal(doc.body.dataset.round, "1", "the first practice frame arrived");
+    },
     advancePractice(ticks) {
       for (let i = 0; i < ticks; i++) {
         const tick = [...intervals.values()].find(timer => timer.delay === 50);
@@ -1245,6 +1250,7 @@ test("the first admitted run records the home choice and its pending switch", as
 
 test("unavailable settings never block a one-tap game", async t => {
   const p = await page(t, { search: "?mode=practice", noSettings: true });
+  await p.waitForPracticeFrame();
   assert.equal(p.sockets.length, 0);
   p.advancePractice(2000);
   assert.equal(p.doc.getElementById("end").hidden, false);
