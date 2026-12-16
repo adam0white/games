@@ -34,6 +34,7 @@ import {
   WINTER_RULES,
 } from './config.ts';
 import { activeRest, duskRestAccount, duskRestUnavailable } from './dusk-rest.ts';
+import { grainCount } from './grain.ts';
 import { ageOf, dayOfYear, householdCount, living, seasonOfDay, toldYear, yearOrigin } from './life.ts';
 import { localWarningAccount, localWarningUnavailable } from './local-warning.ts';
 import { type Moment, readPosting, readWords } from './moments.ts';
@@ -717,8 +718,8 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
     watchers,
     seen,
     motion,
-    grain: s.grain,
-    grainAtDusk: s.phase === 'night' ? s.tally.grainAtDusk : s.grain,
+    grain: grainCount(s.grain),
+    grainAtDusk: grainCount(s.phase === 'night' ? s.tally.grainAtDusk : s.grain),
     rope: { ...s.rope },
     bigBell: s.marks.bigBell,
     seed: s.marks.seed,
@@ -954,7 +955,7 @@ function grainWarningOf(s: WatchState): string | null {
   if (s.hardship) {
     const eat = Math.ceil(living(s).length * EAT_PER_HEAD);
     // The numbers come first, so that this does not read as the night's doing when nothing was taken.
-    const short = `The granary holds ${s.grain} of the ${eat} sacks the village will eat from the thaw to the harvest.`;
+    const short = `The granary holds ${grainCount(s.grain)} of the ${eat} sacks the village will eat from the thaw to the harvest.`;
     if (s.grain < eat)
       return s.annals.at(-1)?.hungry
         ? `${short} Last spring was already hungry: if this spring runs half short or worse, the families will leave and the village will end.`
@@ -1089,7 +1090,7 @@ function yearFrame(s: WatchState) {
               ...o,
               taken: fair.picks.includes(o.id),
               affordable: picksLeft > 0 && !fair.picks.includes(o.id) && s.grain >= cost && !named,
-              after: Math.max(0, s.grain - cost),
+              after: grainCount(s.grain - cost),
               named,
             };
           }),

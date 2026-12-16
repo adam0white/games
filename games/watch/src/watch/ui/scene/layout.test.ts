@@ -96,6 +96,20 @@ describe('scene layout', () => {
     expect(tamar[0]?.empty).toBe(false);
   });
 
+  it('shows a long name as the first name, never cut inside a word', () => {
+    const s = SAMPLE_SCENES.trouble();
+    const tamar = s.people.find((p) => p.id === 'tamar');
+    if (!tamar) throw new Error('no Tamar in the sample');
+    tamar.name = 'Tamar of the Wall';
+    for (const [w, h] of [
+      [360, 354],
+      [390, 354],
+      [390, 480],
+    ] as const)
+      for (const r of placeRibbons(layoutScene(w, h), s).filter((x) => x.id === 'tamar'))
+        expect(['Tamar', 'Tamar of the Wall']).toContain(r.text);
+  });
+
   it('never stands two people on the same spot', () => {
     const s = SAMPLE_SCENES.dusk();
     for (const p of s.people) p.at = { kind: 'post', wall: 'gate', slot: 0 };

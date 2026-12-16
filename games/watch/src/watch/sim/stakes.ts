@@ -3,6 +3,7 @@
  * from the night's own raiders: the scout counts what is coming, and the Keeper counts what was stopped.
  */
 import { SECTION_IDS, type SectionId, sectionDef, THREATS, type ThreatKind, theSection } from './config.ts';
+import { grainCount, sackWords } from './grain.ts';
 import { homesBehind } from './home-raid.ts';
 import { ageAt, nameOf, personOf } from './people.ts';
 import type { NightResult, WatchState } from './state.ts';
@@ -38,8 +39,6 @@ export function nightResult(s: WatchState): NightResult {
   };
 }
 
-const sacks = (n: number): string =>
-  `${n.toLocaleString('en-US', { maximumFractionDigits: 1 })} ${n === 1 ? 'sack' : 'sacks'}`;
 const raiders = (n: number): string => `${n} ${n === 1 ? 'raider' : 'raiders'}`;
 const list = (xs: string[]): string =>
   xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
@@ -67,8 +66,8 @@ export function stakesOf(s: WatchState, need: number): Stakes {
     const cost = Math.min(s.grain, takes(coming));
     tonight =
       cost >= s.grain
-        ? `${some} could take ${s.grain === 1 ? 'the last sack' : `all ${sacks(s.grain)}`}, then go for the homes.`
-        : `${some} could take ${sacks(cost)} of your ${s.grain}.`;
+        ? `${some} could take ${s.grain === 1 ? 'the last sack' : `all ${sackWords(s.grain)}`}, then go for the homes.`
+        : `${some} could take ${sackWords(cost)} of your ${grainCount(s.grain)}.`;
     if (s.grain - cost < need)
       tonight += s.grain < need ? ` Spring already needs more: ${need}.` : ` Spring needs ${need}.`;
   }
@@ -79,7 +78,7 @@ function lastWords(s: WatchState): string | null {
   const r = s.winterNight > 1 ? s.history.at(-1)?.result : undefined;
   if (!r) return null;
   if (r.stopped + r.crossed === 0) return 'Last night nobody came.';
-  const saved = r.saved > 0 ? `, which saved ${sacks(r.saved)}` : '';
+  const saved = r.saved > 0 ? `, which saved ${sackWords(r.saved)}` : '';
   const held = r.stopped === 0 ? '' : `Last night your watch stopped ${raiders(r.stopped)}${saved}. `;
   if (!r.worst) return `${held}Nobody got over.`;
   const why = { unposted: ', where you posted nobody', unmet: ', where nobody was awake', met: '' }[
@@ -87,7 +86,7 @@ function lastWords(s: WatchState): string | null {
   ];
   const where = `${r.worst.crossed === r.crossed ? '' : `the walls, ${r.worst.crossed} of them at `}${theSection(r.worst.section)}${why}`;
   const did = [
-    ...(r.lost > 0 ? [`took ${sacks(r.lost)}`] : []),
+    ...(r.lost > 0 ? [`took ${sackWords(r.lost)}`] : []),
     ...(r.hurtAtHome.length > 0 ? [`hurt ${list(r.hurtAtHome.map((id) => nameOf(s, id)))} at home`] : []),
   ];
   const cost = did.length > 0 ? `, and ${did.join(' and ')}` : '';
