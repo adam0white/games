@@ -319,9 +319,11 @@ export function spreadRow(items: { x: number; w: number }[], lo: number, hi: num
   return !first || first.x >= lo - 0.01;
 }
 
+/** The whole name when it fits, else the first name ("Tamar", not "Tamar of t."), cut only when even that is too long. */
 function shorten(text: string, measure: Measure, max: number): string {
   if (measure(text) <= max) return text;
-  let t = text;
+  let t = text.split(' ')[0] ?? text;
+  if (measure(t) <= max) return t;
   while (t.length > 2 && measure(`${t}.`) > max) t = t.slice(0, -1);
   return `${t}.`;
 }

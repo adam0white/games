@@ -34,7 +34,7 @@ test('a page address the site does not have answers the "not here" page, 404, no
     assert.match(body, /<meta name="robots" content="noindex">/);
     assert.match(body, /<link rel="stylesheet" href="\/all\/hub.css">/, 'the root page\'s look');
     assert.match(body, /<a href="\/">Pick a game<\/a>/);
-    assert.match(body, /<a href="\/small\/">Small games<\/a>/);
+    assert.match(body, /<a href="\/small\/">Pocket games<\/a>/);
     assert.match(body, /This page isn’t here\./);
     assert.ok(body.includes(SITE_NAME.en), 'the site name');
     for (const bit of ['no-such', 'gone', 'old.html']) assert.ok(!body.includes(bit), `${path}: the address asked for is not echoed`);
@@ -44,7 +44,7 @@ test('a page address the site does not have answers the "not here" page, 404, no
   assert.equal(tr.res.status, 404);
   assert.match(tr.body, /<html lang="tr">/);
   assert.match(tr.body, /<a href="\/">Bir oyun seç<\/a>/);
-  assert.match(tr.body, /Küçük oyunlar/);
+  assert.match(tr.body, /Cep oyunları/);
   assert.match((await call('/yok/?lang=tr')).body, /lang="tr"/, '?lang=tr');
   assert.match((await call('/yok/?lang=de', { lang: 'de-DE,en;q=0.5' })).body, /lang="en"/, 'another language falls back to English');
   for (const [header, path] of [['tr;q=0, en', 'en'], ['de,en;q=0.1,tr;q=0.9', 'tr'], ['TR', 'tr'], ['', 'en']]) assert.match((await call('/yok/', { lang: header })).body, new RegExp(`<html lang="${path}">`), `Accept-Language: ${header}`);

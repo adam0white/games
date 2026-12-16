@@ -4,18 +4,31 @@
 
 The owner picked "Four rooms" from nine proposals: "1 is good enough to start from. Top bar should say our brand, and then it still has a place for account and setting cog. Change the News to be a better hub or something to host current things we have. Improve the today view. Polish."
 
-Four pages share one top bar and one tab bar (`all/rooms.css`, `all/rooms.js`): Games `/`, Small games `/small/`, Today `/today/`, Party `/party/`. They are real pages, not views of one page: each keeps its address, its own small script and its own security policy, and the browser's Back works with no code. The crossfade between them comes from `@view-transition` in each page's head (from the stylesheet, Chromium refused it on 15 of 36 presses; from the head, on none).
+Four pages share one top bar and one tab bar (`all/rooms.css`, `all/rooms.js`): Pocket `/small/`, Picnic `/`, Daily `/today/`, Party `/party/` (names changed 2026-12-16, below; the addresses stay). They are real pages, not views of one page: each keeps its address, its own small script and its own security policy, and the browser's Back works with no code. The crossfade between them comes from `@view-transition` in each page's head (from the stylesheet, Chromium refused it on 15 of 36 presses; from the head, on none).
 
 Rules:
 - **One screen.** From 360 by 660 up, a room does not scroll, in either language, with any filter or view. `pages.mjs` `rooms` measures it at eight sizes. A phone on its side and the 320 px phones may scroll; List scrolls.
 - **Top bar:** the site's name, Account, the Settings cog; the language globe from 700 px. On a phone the language is in Settings, and so are Motion, Music and Sound.
-- **Tabs:** along the bottom under 900 px, in the top bar from 900 px. Today shows how many dailies are done. Party shows a dot when there is news since it was last opened (`hub:party`, a time) or, before that, since the last visit.
+- **Tabs:** along the bottom under 900 px, in the top bar from 900 px. Daily shows how many dailies are left to play, then the hours to the next ones. Party shows a dot when there is news since it was last opened (`hub:party`, a time) or, before that, since the last visit.
 - **Games** holds the filters, List, the Continue row, the picture and the picks. The small-games card, the shelf, the two-minute pick, the news line, the Today row and the footer left this page; Party and Settings hold them. `today/strip.js` is deleted.
-- **Party** (`experiments/party/`) is what News became: the newest entry with a picture, the week's shared river, and four tiles (clubs, today's tables, your shelf, a two-minute pick) that open as sheets with an address (`/party/#tables`). The room itself names no player.
+- **Party** (`experiments/party/`) is what News became: the newest entry with a picture, the week's shared river, and four tiles (round two, below, changed them) that open as sheets with an address (`/party/#tables`). The room itself names no player.
 - All four rooms name `pocketpicnic.party` in their link previews and canonical address, as the root already did.
 - `/today/?club=CODE`, the address every club link has carried, goes on to `/party/` with its query.
 
 Decided without a variant round, so the owner may want to change them: the name Party, the globe inside Settings on phones, and no names under the small games' picks on phones. A native speaker has not read the new Turkish words.
+
+
+### Round two: names, numbers and the picnic (2026-12-16)
+
+The owner: "Gamify and make it more fun. Add notification number like remaining items on today. See if there's a better name, like Daily. Or a countdown right there. Rename small games, too. [...] the News can include other stuff from the current version, like friend groups, news, and what else. Get reviews to improve it further."
+
+Two outside design reviews before building and two after. What was decided:
+
+- **Daily / Günlük** (was Today). The tab's label never changes; its badge is the number left (amber), and with none left the time to the next games ("22h", teal). Both first reviews rejected a countdown as the label: it hurts scanning and changes width. The page counts down to the minute. It ran to the second at first; both second reviews read that as a deadline.
+- **The tabs read as the site's name.** The owner, the same evening: "Maybe the tab names can be Pocket Picnic (dot) Party, then? With pocket being the small games and picnic the default tab." So Pocket / Cep is `/small/`, Picnic / Piknik is `/` (second in the row, still the page the site opens on), and Daily / Günlük is the dot: a disc that holds its number. Considered before that: Snacks, Minis, Bites. "Small games" stays as a plain description in code, notes and older news.
+- **The feast** (`today/picnic.js`; players do not see the word picnic there, since Picnic is the main games' tab): each daily played brings its own food, one visitor a day, a share line with foods and no score. Only today exists: no streak, no past days, nothing lost. A tile not yet played shows the food it brings. A new daily needs a food (`scripts/picnic.test.mjs`).
+- **Party**: the shared river first, then Your clubs, Today's scores, Sticker book, With a friend, then the news. The sticker book (`party/stickers.js`) replaces the shelf, same address `#shelf`: one sticker for every game, earned by opening it, read from the same evidence as Continue (`all/played.js`, and for small games Pocket's `mark()`). The two-minute pick is gone; Surprise me in Pocket does it, with a shuffle.
+- Not taken from the reviews: moving the next unplayed daily into the large place (the owner: do not change the order of dailies), clearing the badge when all are played (the owner asked for a countdown), pages or tabs inside the sticker book (the sheet scrolls; the rooms do not), translating game names that are names.
 
 ## 2026-12-08 — Experiments index retired (lab-y99)
 

@@ -108,6 +108,7 @@ import {
   restSuggestion,
 } from './dusk-rest.ts';
 import { takeOffer } from './fair.ts';
+import { sackWords } from './grain.ts';
 import { minuteMs } from './hf4.ts';
 import { homeRaidLine, raidHome } from './home-raid.ts';
 import { chronicle, fillLeaf, maybeLimp, readDeaths } from './life.ts';
@@ -343,10 +344,6 @@ export function plural(kind: ThreatKind, n: number): string {
 
 export function capital(t: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
-}
-
-function grainSacks(count: number): string {
-  return `${count.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${count === 1 ? 'sack' : 'sacks'}`;
 }
 
 /** Draws the night at dusk: the lead threat, the scout's line and the waves. */
@@ -618,9 +615,9 @@ function enterDawn(s: WatchState): void {
         const amounts = breaches.sort((a, b) => a.since - b.since).map((token) => token.took ?? 0);
         const total = amounts.reduce((sum, amount) => sum + amount, 0);
         const raiders = g === 1 ? capital(plural(kind, g)) : `${g} ${plural(kind, g)}`;
-        const split = g > 1 && total > 0 ? ` (${amounts.map(grainSacks).join(', ')}, in order)` : '';
+        const split = g > 1 && total > 0 ? ` (${amounts.map(sackWords).join(', ')}, in order)` : '';
         parts.push(
-          `${raiders} got over ${the} and took ${total > 0 ? grainSacks(total) + split : 'no grain'}.`,
+          `${raiders} got over ${the} and took ${total > 0 ? sackWords(total) + split : 'no grain'}.`,
         );
         continue;
       }
@@ -1759,7 +1756,7 @@ export function stepMinute(s: WatchState): void {
         const raider = seen ? plural(t.kind, 1) : 'someone';
         const theft =
           took > 0
-            ? `took ${grainSacks(took)} of grain`
+            ? `took ${sackWords(took)} of grain`
             : s.grain <= 0
               ? `found the granary empty${s.tally.homes.length < HOMES_A_NIGHT ? '' : ' and the doors barred'}`
               : 'took no grain';
