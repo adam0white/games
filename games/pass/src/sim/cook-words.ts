@@ -5,6 +5,7 @@
  */
 import type { ClosedDay } from './hf4-run.ts';
 import type { Person, SuggestionResolution } from './person-types.d.ts';
+import { type FirstThing, type Reason, voiceOf } from './voices.ts';
 
 export interface SpokenAnswer {
   text: string;
@@ -29,27 +30,21 @@ const JOB: Record<string, string> = {
 const job = (verb: string) => JOB[verb] ?? 'do that';
 
 /** What a cook wants to do first or instead, by the label the kitchen gave that choice. */
-const FIRST: Record<string, SpokenAnswer> = {
-  'use the bathroom': { text: 'I need the bathroom first, Chef.', short: 'after the bathroom' },
-  'pray maghrib': { text: 'Let me say the sunset prayer first, Chef.', short: 'after the sunset prayer' },
-  maghrib: { text: 'Let me say the sunset prayer first, Chef.', short: 'after the sunset prayer' },
-  'catch my breath': { text: 'Let me catch my breath first, Chef.', short: 'let me catch my breath' },
-  'have a cigarette in the yard': {
-    text: 'I want to have a cigarette in the yard first, Chef.',
-    short: 'after a cigarette',
-  },
-  'check the score out back': {
-    text: 'I want to check the football score first, Chef.',
-    short: 'after I check the score',
-  },
-  'ring my mother': { text: 'I need to call my mother first, Chef.', short: 'after I call my mother' },
+const FIRST: Record<string, { thing: FirstThing; short: string }> = {
+  'use the bathroom': { thing: 'bathroom', short: 'after the bathroom' },
+  'pray maghrib': { thing: 'prayer', short: 'after the sunset prayer' },
+  maghrib: { thing: 'prayer', short: 'after the sunset prayer' },
+  'catch my breath': { thing: 'breath', short: 'let me catch my breath' },
+  'have a cigarette in the yard': { thing: 'smoke', short: 'after a cigarette' },
+  'check the score out back': { thing: 'score', short: 'after I check the score' },
+  'ring my mother': { thing: 'call', short: 'after I call my mother' },
   // He would not say this one aloud.
-  'take a few notes from the jar': { text: 'Give me a minute first, Chef.', short: 'in a minute' },
-  'take ten out back': { text: 'I want my ten-minute break first, Chef.', short: 'after my break' },
-  'take my agreed meal break': { text: 'I want my meal break first, Chef.', short: 'after my meal' },
-  'eat and catch my breath': { text: 'I want my meal break first, Chef.', short: 'after my meal' },
-  'eat something': { text: 'I need to eat first, Chef.', short: 'after I eat' },
-  'go home': { text: 'I want to go home, Chef.', short: 'I want to go home' },
+  'take a few notes from the jar': { thing: 'minute', short: 'in a minute' },
+  'take ten out back': { thing: 'break', short: 'after my break' },
+  'take my agreed meal break': { thing: 'meal', short: 'after my meal' },
+  'eat and catch my breath': { thing: 'meal', short: 'after my meal' },
+  'eat something': { thing: 'meal', short: 'after I eat' },
+  'go home': { thing: 'home', short: 'I want to go home' },
 };
 const STATION: Record<string, string> = {
   'work the grill': 'the grill',
@@ -58,70 +53,64 @@ const STATION: Record<string, string> = {
   'mind the oven': 'the oven',
 };
 
-/** Why, when the cook names no other choice. Each starts a sentence of its own. */
-const WHY: Record<string, string> = {
-  'need:bladder': 'I need the bathroom.',
-  'need:food': 'I am hungry.',
-  'need:water': 'I am thirsty.',
-  'need:rest': 'I need to sit down.',
-  'need:sleep': 'I am tired.',
-  'need:leisure': 'I need a little time to myself.',
-  'need:relief': 'I need to catch my breath.',
+/** Why, when the cook names no other choice. A rule has its own sentence, because only one person holds it. */
+const WHY: Record<string, Reason> = {
+  'need:bladder': 'bladder',
+  'need:food': 'hungry',
+  'need:water': 'thirsty',
+  'need:rest': 'rest',
+  'need:sleep': 'tired',
+  'need:leisure': 'leisure',
+  'need:relief': 'leisure',
+  'forecast:body': 'tired',
+  effort: 'effort',
+};
+const RULE: Record<string, string> = {
   'norm:salah': 'It is time for the sunset prayer.',
   'norm:theft': 'That money is not mine.',
   'rule:my rule about the plates': 'I do not wash the dishes in the rush.',
   'rule:my rule about smoking': 'I said I would not smoke in the rush.',
   'rule:my rule about the jar': 'I said I would leave the tip jar alone.',
-  'forecast:body': 'It would leave me too tired for the rest of the night.',
-  effort: 'That is too much work for me right now.',
 };
 
 /** The kitchen adds where and until when, so a yes to a station is only the yes. */
 const isStation = (verb: string) => ['grill', 'cold', 'dish', 'oven'].includes(verb);
-const YES = ['Yes, Chef.', 'All right, Chef.', 'I can do that, Chef.'];
-const INSISTED = ['You insist, Chef, so I will do it.', 'I will do it, but only because you insist.'];
 /** The same cook does not give the same yes all night. The minute chooses, so a replay says the same words. */
 const pick = <T>(pool: readonly T[], p: Person, verb: string): T =>
   pool[(Math.floor(p.now / 5) + verb.length + p.id.length) % pool.length] as T;
 
 export function spokenAnswer(p: Person, r: SuggestionResolution, verb: string): SpokenAnswer {
-  const why = WHY[r.reason] ?? '';
+  const voice = voiceOf(p.id);
+  const reason = WHY[r.reason];
+  const why = RULE[r.reason] ?? (reason ? voice.why[reason] : '');
   if (r.verdict === 'assented') {
-    const yes = pick(YES, p, verb);
+    const yes = pick(voice.yes, p, verb);
     return { text: isStation(verb) ? yes : `${yes} I will ${job(verb)}.`, short: 'yes' };
   }
-  if (r.verdict === 'complied')
-    return { text: [why, pick(INSISTED, p, verb)].filter(Boolean).join(' '), short: 'if you insist' };
+  if (r.verdict === 'complied') return { text: pick(voice.pressed, p, verb), short: 'if you insist' };
   if (r.verdict === 'refused') {
-    if (r.kind === 'cannot') return { text: 'I cannot do that now, Chef.', short: 'I cannot' };
+    if (r.kind === 'cannot') return { text: voice.cannot, short: 'I cannot' };
     if (r.reason === 'rule:my rule about the plates' && p.id === 'selim')
       return {
         text: 'I have worked on Nevin’s grill for twenty years. I don’t wash the dishes in the rush.',
         short: 'no',
       };
-    return { text: why ? `No, Chef. ${why}` : `No, Chef. I do not want to ${job(verb)}.`, short: 'no' };
+    return { text: [voice.no(job(verb)), why].filter(Boolean).join(' '), short: 'no' };
   }
   // A cook who promised to stay says so, whatever else they would do now.
   if (verb === 'home' && r.decidedBy?.source?.startsWith('abstain:'))
-    return { text: 'I said I would stay until closing time, Chef.', short: 'I said I would stay' };
+    return { text: voice.saidStay, short: 'I said I would stay' };
   const label = r.counterOffer?.label ?? '';
   const station = STATION[label];
   if (station)
     return r.verdict === 'modified'
-      ? { text: `I would rather work at ${station}, Chef.`, short: `I would rather have ${station}` }
-      : { text: `I want to stay at ${station} for now, Chef.`, short: `I want to stay at ${station}` };
-  return FIRST[label] ?? { text: why ? `Not now, Chef. ${why}` : 'Not now, Chef.', short: 'not now' };
+      ? { text: voice.rather(station), short: `I would rather have ${station}` }
+      : { text: voice.stay(station), short: `I want to stay at ${station}` };
+  const first = FIRST[label];
+  const words = first && voice.first[first.thing];
+  if (first && words) return { text: words, short: first.short };
+  return { text: `${voice.notNow} ${why || voice.why.later}`, short: 'not now' };
 }
-
-/** A table asks at the kitchen door. These answers are for the customers, so they never say "Chef". */
-export const guestRefusal = (table: number) =>
-  `I am sorry, table ${table}. I cannot leave my work now. We still have your order.`;
-export const guestDishes = (table: number) =>
-  `I will wash the dishes now, table ${table}. The other orders wait while I do that.`;
-export const explainWait = (table: number) =>
-  `I will tell table ${table} why their food is late. I will leave my work for three minutes.`;
-export const explainedWait = (table: number) =>
-  `I told table ${table} that their order keeps its place. They can wait or leave.`;
 
 type Week = readonly Pick<ClosedDay, 'trust' | 'habits' | 'actions'>[];
 /** The kitchen work a cook took to this week, most first. */

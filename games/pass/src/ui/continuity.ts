@@ -408,7 +408,9 @@ export function continuity(
       // never writes to them. A real conflict about who holds a story still refuses.
       labDetails = String(error);
       const next = await freshLocal();
-      report('The cooks start fresh here. This browser could not open their saved stories from other games.');
+      report(
+        'These cooks also appear in other games. Their stories from those games could not be opened here, so this kitchen starts without them.',
+      );
       return next;
     } finally {
       wait.end();

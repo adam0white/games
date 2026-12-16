@@ -15,7 +15,7 @@ import { actionableStaffing, availableStaffing } from '../src/ui/staffing.ts';
 import { serviceStatus } from '../src/ui/status.ts';
 
 function movedCook() {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   s.phase = 'service';
   s.tickets = [
     {
@@ -65,8 +65,8 @@ function movedCook() {
 }
 
 describe('staffing prompts after an accepted station change', () => {
-  it('keeps pass@20 unfillable staffing gaps visible without a prompt', () => {
-    const s = newGame(42, 'pass@20');
+  it('keeps pass@21 unfillable staffing gaps visible without a prompt', () => {
+    const s = newGame(42, 'pass@21');
     s.phase = 'service';
     s.staffing = [
       {
@@ -85,7 +85,7 @@ describe('staffing prompts after an accepted station change', () => {
   }, 120000);
 
   it('suppresses the follow-up after an actual current-edition accepted chef ask', () => {
-    const s = newGame(1, 'pass@20');
+    const s = newGame(1, 'pass@21');
     queueInput(s, { kind: 'board', rows: boardDefaults(s) });
     queueInput(s, { kind: 'open' });
     for (const at of [1060, 1080, 1100, 1120, 1140, 1160]) {
@@ -95,7 +95,17 @@ describe('staffing prompts after an accepted station change', () => {
     }
     expect(s.lastAnswer?.verdict).toBe('assented');
     expect(stationOf(s, 'selim')).toBe('cold');
-    expect(s.staffing?.some((d) => d.who === 'selim' && d.state === 'asking')).toBe(true);
+    // A question about his old place that was still open when he moved.
+    s.staffing = [
+      {
+        id: 0,
+        who: 'selim',
+        station: 'grill',
+        until: s.minute + 20,
+        reason: 'I need help.',
+        state: 'asking',
+      },
+    ];
     const before = JSON.stringify(s);
     expect(actionableStaffing(s)).toEqual([]);
     expect(serviceStatus(s).needsResponse).toBe(false);

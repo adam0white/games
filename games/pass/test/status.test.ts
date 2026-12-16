@@ -6,7 +6,7 @@ import { cookOf, newGame, personOf, queueInput, type Ticket } from '../src/sim/k
 import { journalWords, serviceStatus, tableAboutToLeave } from '../src/ui/status.ts';
 
 function setup() {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   s.phase = 'service';
   s.tickets = [];
   for (const c of s.cooks) {
@@ -41,7 +41,7 @@ function work(s: ReturnType<typeof setup>, id: string, station: Station) {
 describe('serviceStatus', () => {
   it('keeps the chef\u2019s "leave it empty" answer visible while the absence continues (F-2166)', () => {
     const s = setup();
-    s.version = 'pass@20';
+    s.version = 'pass@21';
     s.tickets = [ticket()];
     s.minute = 1100;
     s.staffing = [
@@ -49,45 +49,44 @@ describe('serviceStatus', () => {
     ];
     const shown = serviceStatus(s);
     expect(shown.needsResponse).toBe(false);
-    expect(shown.text).toContain('You left the grill empty.');
-    expect(shown.text).toBe('You left the grill empty.');
+    expect(shown.text).toBe('Nobody is at the grill, as you decided.');
     // A guessed deadline does not end the answer; the absence does.
     s.minute = 1119;
     expect(serviceStatus(s)).toEqual({
-      text: 'You left the grill empty, and orders are waiting.',
+      text: 'Nobody is at the grill, and orders are waiting.',
       needsResponse: false,
     });
     // Once that absence is over the answer no longer applies.
     if (s.staffing[0]) s.staffing[0].open = false;
-    expect(serviceStatus(s).text).not.toContain('You left');
+    expect(serviceStatus(s).text).not.toContain('Nobody is at');
     // A station somebody works at never claims to be empty.
     s.minute = 1100;
     work(s, 'selim', 'grill');
-    expect(serviceStatus(s).text).not.toContain('You left');
+    expect(serviceStatus(s).text).not.toContain('Nobody is at');
   });
   it('keeps a separate prompt for another empty station while a left-empty answer stands', () => {
     const s = setup();
-    s.version = 'pass@20';
+    s.version = 'pass@21';
     s.tickets = [ticket({ grill: 1, cold: 1 })];
     s.minute = 1100;
     s.staffing = [
       { id: 0, who: 'selim', station: 'grill', until: 1119, reason: '', state: 'left', open: true },
     ];
     const shown = serviceStatus(s);
-    expect(shown.text).toContain('You left the grill empty.');
+    expect(shown.text).toContain('Nobody is at the grill, as you decided.');
     expect(shown.text).toContain('The cold side needs a cook.');
     expect(shown.text).not.toContain('Grill needs');
     expect(shown.needsResponse).toBe(true);
     // The chef's answer still stands alone when nothing else is missing.
     s.tickets = [ticket({ grill: 1, cold: 0 })];
     expect(serviceStatus(s)).toEqual({
-      text: 'You left the grill empty.',
+      text: 'Nobody is at the grill, as you decided.',
       needsResponse: false,
     });
   });
-  it('explains an unfillable pass@20 station gap without prompting', () => {
+  it('explains an unfillable pass@21 station gap without prompting', () => {
     const s = setup();
-    s.version = 'pass@20';
+    s.version = 'pass@21';
     s.tickets = [ticket()];
     for (const cook of s.cooks) cook.gone = true;
     expect(serviceStatus(s)).toEqual({
@@ -118,16 +117,14 @@ describe('serviceStatus', () => {
     expect(serviceStatus(s).needsResponse).toBe(true);
   });
 
-  it('acknowledges a queued answer while preserving unanswered request priority', () => {
+  it('follows an answer at once: the question is gone before another minute passes', () => {
     const s = setup();
-    s.request = { kind: 'call', who: 'dilek', state: 'asking', at: s.minute };
+    s.request = { kind: 'phone', who: 'dilek', state: 'asking', at: s.minute };
     queueInput(s, { kind: 'ask', cook: 'selim', verb: 'grill' });
     expect(serviceStatus(s)).toEqual({ text: 'Dilek is waiting for your answer.', needsResponse: true });
-    queueInput(s, { kind: 'answer', choice: 'yes' });
-    expect(s.request.state).toBe('asking');
-    expect(serviceStatus(s)).toEqual({ text: 'Waiting for Dilek to respond.', needsResponse: false });
-    s.applied = s.inputs.length;
-    expect(serviceStatus(s).needsResponse).toBe(true);
+    queueInput(s, { kind: 'answer', choice: 'no' });
+    expect(s.request.state).toBe('no');
+    expect(serviceStatus(s).text).not.toContain('Dilek is waiting for your answer.');
   });
 
   it('names only missing stations and does not count absent cooks as staffing', () => {
@@ -300,7 +297,7 @@ describe('display-only service cues', () => {
 });
 
 it('explains a current staffing gap with no willing cover without demanding a response', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   s.staffing = [
     { id: 0, who: 'selim', station: 'cold', until: s.minute + 20, reason: 'I need to eat.', state: 'asking' },
   ];

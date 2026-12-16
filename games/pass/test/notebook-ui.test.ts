@@ -17,6 +17,7 @@ it('keeps the tally out of play and off by choice, then discloses its components
   s.reports = [
     {
       night: 1,
+      quick: 0,
       served: 12,
       walked: 3,
       takings: 100,

@@ -40,7 +40,7 @@ test('a payment is in the till and in the earlier conversations, and not a line 
 }) => {
   const s = opened();
   while (!s.tickets.some((ticket) => ticket.status === 'served')) step(s);
-  const receipt = s.said.findLast((line) => line.text.endsWith('added to the till.'));
+  const receipt = s.said.findLast((line) => line.text.includes(' added to the till.'));
   if (!receipt) throw new Error('Expected a paid order');
   await resume(page, s);
   await expect(page.locator('.till-bar')).toContainText(`₺${s.till}`);

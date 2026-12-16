@@ -92,7 +92,7 @@ test('keeps the selected third cook focused after a real file receipt changes th
     clearingPrefix.seed,
     clearingPrefix.inputs as Parameters<typeof replay>[1],
     clearingPrefix.minute,
-    'pass@20',
+    'pass@21',
   );
   const file = JSON.stringify(exportRun(state, '4.17.0'));
   await page.locator('#game-menu').click();
@@ -370,7 +370,7 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
   let sameShortcutInputs = false;
   try {
     expect(opening.seed).toBe(42);
-    expect(opening.version).toBe('pass@20');
+    expect(opening.version).toBe('pass@21');
     expect(opening.night).toBe(1);
     expect(target, 'Monday two-station target').toBeDefined();
     await page.locator('[data-pick="dilek"]').click();
@@ -810,7 +810,7 @@ for (const mode of ['tap', 'hold', 'keyboard'] as const) {
 
 test('F-2506 and F-2510 explain the opening money target on the actual board', async ({ page }) => {
   const opening = await freshCurrentControl(page);
-  expect(opening.version).toBe('pass@20');
+  expect(opening.version).toBe('pass@21');
   expect(opening.phase).toBe('board');
   expect(opening.seed).toBe(42);
   const file = await page.evaluate(
@@ -873,7 +873,7 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
   page,
 }) => {
   const opening = await freshCurrentControl(page);
-  expect(opening.version).toBe('pass@20');
+  expect(opening.version).toBe('pass@21');
   expect(opening.phase).toBe('board');
   expect(opening.seed).toBe(42);
   // The existing service loader waits for #clock. A board has no #clock, so

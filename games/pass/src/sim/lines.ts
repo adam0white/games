@@ -203,6 +203,13 @@ const PLAIN: Pools = {
   ],
 };
 
+/** The day after the fall: what Dilek says before the doors open. */
+export const MOTHER_NEXT_DAY = {
+  yes: 'Mum broke her wrist. She is at home, and she says thank you. So I came in early.',
+  no: 'Mum broke her wrist. She lay there until I came. I sat with her all night.',
+  none: 'Mum broke her wrist. You never answered me, Chef. I sat with her all night.',
+} as const;
+
 export const REQUEST_LINES: Record<
   string,
   { ask: string; yes: string; no: string; eveYes: string; eveNo: string }

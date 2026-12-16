@@ -16,7 +16,7 @@ it('names the time the player takes over before the doors open', () => {
 });
 
 it('says what the plan did in the time the player skipped', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   const opened = s.till;
   queueInput(s, { kind: 'open' });

@@ -16,6 +16,8 @@ import {
   boardDefaults,
   cloneState,
   cookOf,
+  type GameState,
+  hints,
   newGame,
   offersFor,
   pace,
@@ -25,9 +27,17 @@ import {
   restoreState,
   step,
 } from '../src/sim/kitchen.ts';
+import { voiceOf } from '../src/sim/voices.ts';
+
+/** How often the cook said that they spoke to the first table that asked. */
+function tableTold(s: GameState): number {
+  const told = s.kitchen?.guests[0];
+  const table = s.tickets.find((x) => x.id === told?.ticket)?.table as number;
+  return s.said.filter((line) => line.text === voiceOf(told?.who as string).tableTold(table)).length;
+}
 
 it('records every custom completion when one community tick finishes two cooks', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   if (!s.kitchen) throw new Error('Missing kitchen');
   // World-only opportunities before opening. Both activities must actually start through HF.
   for (const [who, action] of [
@@ -73,17 +83,17 @@ it('records every custom completion when one community tick finishes two cooks',
   tick(restored.chef, restored.minute + 4);
   expect(s.kitchen.conversations[0]?.completed).toBeGreaterThan(s.minute);
   expect(s.kitchen.guests[0]?.outcome).toBe('explained');
-  expect(s.said.filter((line) => line.text.includes('that their order keeps its place'))).toHaveLength(1);
+  expect(tableTold(s)).toBe(1);
   expect(JSON.parse(JSON.stringify(cloneState(restored)))).toEqual(JSON.parse(JSON.stringify(cloneState(s))));
   const saved = JSON.parse(JSON.stringify(s.kitchen));
   tick(s.chef, s.minute + 5);
   expect(s.kitchen).toEqual(saved);
-  expect(s.said.filter((line) => line.text.includes('that their order keeps its place'))).toHaveLength(1);
+  expect(tableTold(s)).toBe(1);
   expect(verifyCommunity(s.chef).verified).toBe(true);
 }, 120000);
 
 it('resumes the planned meal after actual prayer completion and replays the break', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   queueInput(s, {
     kind: 'board',
     rows: boardDefaults(s).map((row) => ({ ...row, breakAt: row.cook === 'selim' ? 1125 : row.breakAt })),
@@ -121,7 +131,7 @@ it('resumes the planned meal after actual prayer completion and replays the brea
 }, 120000);
 
 it('clears an earlier request when a cook accepts a new dining-room task', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   for (let minute = 0; minute < 9; minute++) {
@@ -160,7 +170,7 @@ it('records dated kitchen advice as replayable HF4 evidence', () => {
 }, 120000);
 
 it('keeps a relief cook at their agreed station until the scheduled break', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   const rows = boardDefaults(s).map((row) => ({
     ...row,
     breakAt: row.cook === 'selim' ? 1090 : 1185,
@@ -202,7 +212,7 @@ it('does not author copied home activities for departed people', () => {
 }, 120000);
 
 it('pins the released cook checkpoint across later community time', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   const person = personOf(s, 'selim');
   interrupt(person, s.minute, 'release fixture');
   s.phase = 'evening';
@@ -218,10 +228,13 @@ it('pins the released cook checkpoint across later community time', () => {
 }, 120000);
 
 it('retains actual protested work through refresh and restore', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(7, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
-  for (let i = 0; i < 12; i++) step(s);
+  // The first minute in which she would do it only because the chef insists.
+  const pressed = () => hints(s, 'dilek', true, 'grill')[0]?.verdict === 'complied';
+  for (let i = 0; i < 240 && !pressed(); i++) step(s);
+  expect(pressed()).toBe(true);
   queueInput(s, { kind: 'ask', cook: 'dilek', verb: 'grill', insist: true });
   step(s);
   const p = personOf(s, 'dilek');
@@ -242,7 +255,7 @@ it('retains actual protested work through refresh and restore', () => {
 }, 120000);
 
 it('passes the remaining rush forecast to HF station offers', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   s.phase = 'service';
   const offer = offersFor(s, 'dilek').find((a) => a.id === 'grill');
   if (!offer?.followedBy?.length) throw new Error('Missing authored rush continuation');
@@ -261,37 +274,25 @@ it('passes the remaining rush forecast to HF station offers', () => {
   );
 }, 120000);
 
-it('resumes an agreed station when the emergency meal completes', () => {
-  const s = newGame(42, 'pass@20');
+it('a cook who is too hungry says so, eats and goes back to the agreed station without being asked', () => {
+  const s = newGame(42, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   const p = personOf(s, 'dilek');
   const c = cookOf(s, 'dilek');
-  const station = c.cover?.station;
+  const station = c.promise?.station;
   expect(station).toBeDefined();
-  interrupt(p, s.minute, 'emergency fixture');
-  decide(p, [
-    {
-      id: 'eat',
-      action: 'eat',
-      label: 'eat and catch my breath',
-      duration: 2,
-      effort: 0,
-      advertises: { food: 0.6, water: 0.6, rest: 0.5 },
-    },
-  ]);
-  const active = communityRun(p).active.find((a) => a.person === p.id);
-  if (!active) throw new Error('Missing emergency meal');
-  c.cover = null;
-  c.emergencyMealId = active.id;
+  c.detour = { why: 'hunger', at: s.minute };
   const restored = restoreState(JSON.parse(JSON.stringify(cloneState(s))));
-  for (let i = 0; i < 4; i++) {
+  step(s);
+  step(restored);
+  expect(p.activity?.affordanceId).toBe('eat');
+  for (let i = 0; i < 26 && p.activity?.affordanceId !== station; i++) {
     step(s);
     step(restored);
   }
-  expect(cookOf(s, 'dilek').cover?.station).toBe(station);
   expect(p.activity?.affordanceId).toBe(station);
-  expect(cookOf(restored, 'dilek').cover?.station).toBe(station);
+  expect(s.inputs).toHaveLength(2);
   expect(JSON.parse(JSON.stringify(cloneState(restored)))).toEqual(JSON.parse(JSON.stringify(cloneState(s))));
   expect(verifyCommunity(s.chef).verified).toBe(true);
 }, 120000);

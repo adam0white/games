@@ -58,7 +58,7 @@ it('plays the week when a prepared file is missing or comes from other rules or 
   expect(await readyFirstSunday(0, undefined, changed(copy))).not.toBeNull();
   for (const read of [
     () => Promise.reject(new Error('offline')),
-    changed({ ...copy, state: { ...copy.state, version: 'pass@21' } }),
+    changed({ ...copy, state: { ...copy.state, version: 'pass@20' } }),
     changed({ ...copy, host: { ...copy.host, schema: 'pass-hf4/3' } }),
     changed({ ...copy, run: { ...copy.run, engine: { ...copy.run.engine, build: 'another' } } }),
   ])
