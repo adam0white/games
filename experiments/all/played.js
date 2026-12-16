@@ -34,6 +34,7 @@
 //   Lantern is frozen for a playtest: its keys are read here, and nothing under experiments/lantern/ changes.
 import { saveSummary as foxSummary } from '../fox/compact.js';
 import { today as dailies } from '../today/dailies.js';
+import { CAMPAIGN_KEY, marksTotal, readProgress } from '../defence/campaign.js';
 
 export const RESULTS = 'hub:results', OPENED = 'hub:opened', SEEN = 'hub:seen', STREAK = 'hub:streak';
 // A visit is a new one when the last was more than this long ago.
@@ -47,21 +48,27 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ms = v => (typeof v === 'number' && Number.isFinite(v) && v > 1577836800000 ? v : null);
 const json = (store, key) => { try { return store.json(key); } catch { return null; } };
 const text = (store, key) => { try { const v = store.text(key); return typeof v === 'string' ? v : null; } catch { return null; } };
-const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const num = v => {
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : 0;
+  return Number.isFinite(n) ? n : 0;
+};
+const nonempty = v => Array.isArray(v) && v.length > 0;
 
 // Each reader gives { played, at } (at: ms or null), or null when the save says nothing.
 export const SAVES = {
-  lantern(store) {
+  lantern(store, forSticker) {
     const bank = text(store, 'lantern-bank');
     const daily = obj(json(store, 'lantern-daily'));
-    const played = text(store, 'lantern-tutorial') !== null || (bank !== null && bank.trim() !== '' && Number.isFinite(Number(bank))) || text(store, 'lantern-night') !== null
+    const practiced = forSticker ? num(text(store, 'lantern-tutor-at')) > 0 : text(store, 'lantern-tutorial') !== null;
+    const played = practiced || (bank !== null && bank.trim() !== '' && Number.isFinite(Number(bank))) || (forSticker ? num(text(store, 'lantern-night')) > 1 : text(store, 'lantern-night') !== null)
       || (daily !== null && typeof daily.d === 'string' && DAY.test(daily.d)) || num(text(store, 'lantern-best-endless')) > 0;
     // The last daily's day is the one time Lantern's saves hold: the start of that UTC day.
     return played ? { at: daily !== null ? openedAt(daily.d) : null } : null;
   },
-  'ant-promotion'(store) {
+  'ant-promotion'(store, forSticker) {
     const s = obj(json(store, 'ant-promotion:v1'));
-    return s && Array.isArray(s.stack) && s.stack.length ? { at: null } : null;
+    const progressed = forSticker ? (nonempty(s?.stack) && s.stack.length > 1) || num(s?.xp) > 0 || nonempty(s?.trophies) || nonempty(s?.old) || num(s?.gens) > 0 : nonempty(s?.stack);
+    return progressed ? { at: null } : null;
   },
   kitchen(store) {
     const s = obj(json(store, 'kitchen-save'));
@@ -72,13 +79,18 @@ export const SAVES = {
     return (done && Object.keys(done).length) || text(store, 'cinderhill:war:taught') === '1'
       || (!forSticker && text(store, 'cinderhill:war:guided') === '1') ? { at: null } : null;
   },
-  defence(store) {
-    return num(obj(json(store, 'defence:prefs'))?.runs) > 0 || obj(json(store, 'defence:campaign:v1')) ? { at: null } : null;
+  defence(store, forSticker) {
+    const prefs = () => obj(json(store, 'defence:prefs'));
+    if (num(prefs()?.runs) > 0) return { at: null };
+    if (!forSticker) return obj(json(store, CAMPAIGN_KEY)) ? { at: null } : null;
+    const campaign = readProgress(text(store, CAMPAIGN_KEY), prefs, key => text(store, key));
+    return campaign.runs > 0 || marksTotal(campaign) > 0 ? { at: null } : null;
   },
-  fox(store) {
+  fox(store, forSticker) {
     const save = foxSummary(json(store, 'fox:run:v1'));
-    return save ? { at: ms(save.at) } : null;
+    return save && (!forSticker || save.completed > 0) ? { at: ms(save.at) } : null;
   },
+  haul: store => num(text(store, 'haul:finished-casual')) > 0 ? { at: null } : null,
 };
 
 // hub:opened's value as a time: ms as written by the root page, or the start of the UTC day the small home wrote.
@@ -106,14 +118,18 @@ function recentGames(store, games, n, now, earned = null) {
       const slug = game.slug, times = [];
       const r = Object.hasOwn(results, slug) ? obj(results[slug]) : null;
       const own = SAVES[slug]?.(store, earned !== null) ?? null, finished = num(r?.runs) > 0;
-      const saved = earned && (earned.has(slug) || stickerSave(store, slug));
+      const story = earned && stickerSave(store, slug), saved = earned && (earned.has(slug) || story);
       if (earned && !(finished || own || saved)) return;
-      if (r) times.push(ms(r.at));
-      if (Object.hasOwn(opened, slug)) times.push(openedAt(opened[slug]));
+      // Lobby timers in older records are not results, and sticker order comes from play.
+      const unconfirmed = !finished && !own && (slug === 'haul' || slug === 'crumbwar');
+      if (r && (earned ? finished && r.last !== 'started' : !unconfirmed)) times.push(ms(r.at));
+      if (!earned && Object.hasOwn(opened, slug)) times.push(openedAt(opened[slug]));
       if (own) times.push(own.at);
+      if (story) times.push(story.at);
+      if (earned instanceof Map && earned.has(slug)) times.push(earned.get(slug));
       const known = times.filter(t => t !== null);
       if (known.length) out.push({ slug, at: Math.min(now, Math.max(...known)), i });
-      else if (own || finished || saved || r?.last === 'started') out.push({ slug, at: null, i });
+      else if (own || finished || saved || (!unconfirmed && r?.last === 'started')) out.push({ slug, at: null, i });
     } catch { /* this game reads as not played */ }
   });
   const band = g => (g.at === null ? 1 : now - g.at <= RECENT ? 0 : 2);
@@ -132,15 +148,41 @@ const STORY_KEYS = {
   rope: ['games-rope.save.cast.v1'],
   stairwell: ['stairwell:notebook'],
 };
+export const storyProgress = {
+  glance(save) {
+    const run = save?.run;
+    return nonempty(run?.inputs) || nonempty(run?.state?.dawns) || ['dawn', 'end'].includes(run?.state?.phase);
+  },
+  murmur(save) {
+    const week = save?.host ?? save?.state ?? save;
+    return (Array.isArray(week?.inputs) && week.inputs.some(input => ['say', 'quiet', 'next'].includes(input?.kind))) || week?.phase === 'end';
+  },
+  pass(save) {
+    const journal = save?.record?.host ?? save?.host ?? save;
+    return nonempty(journal?.inputs) || journal?.state?.phase === 'end';
+  },
+  rope(save) { return nonempty(save?.inputs) || save?.over === true || nonempty(save?.season?.history); },
+  stairwell(save) {
+    const world = save?.save?.state?.world ?? save?.world ?? save?.engine?.world ?? save;
+    return nonempty(world?.inputs) || nonempty(save?.inputs) || world?.phase === 'end';
+  },
+};
 function stickerSave(store, slug) {
-  if (slug === 'haul') return num(text(store, 'haul:finished-casual')) > 0;
-  return STORY_KEYS[slug]?.some(key => obj(json(store, key))) ?? false;
+  if (slug === 'murmur') {
+    const month = json(store, 'murmur-halil-v1');
+    if (month?.format === 'murmur-halil/1' && Array.isArray(month.inputs)
+        && month.inputs.some(move => ['say', 'say2', 'insist', 'insist2', 'quiet'].includes(move))) return { at: ms(typeof month.at === 'string' ? Date.parse(month.at) : null) };
+  }
+  return STORY_KEYS[slug]?.some(key => storyProgress[slug](json(store, key))) ? { at: null } : null;
 }
 export const earnedGames = (store, games, earned = new Set(), now = Date.now()) => recentGames(store, games, games.length, now, earned);
 
 export function stickerGames(store, games, progress) {
-  const earned = new Set(progress);
-  for (const d of dailies(store)) if (d.days.length) earned.add(d.slug);
+  const earned = new Map(progress.map(slug => [slug, null]));
+  for (const d of dailies(store)) {
+    const days = d.days.map(openedAt).filter(at => at !== null);
+    if (days.length) earned.set(d.slug, Math.min(...days));
+  }
   return earnedGames(store, games, earned);
 }
 

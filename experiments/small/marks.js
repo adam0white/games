@@ -133,8 +133,12 @@ const P = {
   // night-vine:save is the first version's ten beds; night-vine:garden the fifteen. A bed is through at 2 stars (one star
   // reaches the window but does not open the next bed); unlocked stops at 15.
   vine() { const of = OF.vine, g = J('night-vine:garden') || {}, ok = v => Number(v) >= 2; return levels('vine', ok(g.stars?.[of]) ? of : Math.max(won(g.stars, of, ok), num(g.unlocked, of) - 1, num(J('night-vine:save')?.unlocked, 10) - 1)); },
-  // sling-gardens { g: stars per garden from 0, at }; sling-save's stars are the first version's fifteen lessons, not these
-  sling() { return levels('sling', won(J('sling-gardens')?.g, OF.sling, undefined, 0)); },
+  sling() {
+    const old = J('sling-save');
+    const garden = levels('sling', won(J('sling-gardens')?.g, OF.sling, undefined, 0));
+    // Old lessons count as play without filling in the gardens.
+    return !garden.score && (num(old?.level, 14) > 0 || num(old?.best, 1e9) > 0 || count(old?.stars) > 0) ? { ...garden, played: true } : garden;
+  },
   // Two Advisors: advisors:prefs `seasons` counts every season finished, in any village (index.html finishSeason); a new
   // village starts the season save over but not this count. The season save (advisors:season:v3, else the older v2, v1;
   // sim.js SAVE_KEY, OLD_KEYS) lists the seasons begun, so a save with n seasons has finished n - 1, for a player from
