@@ -11,6 +11,8 @@ import { oldSave } from '../experiments/fox/fixtures.mjs';
 import { compact } from '../experiments/fox/traces.js';
 import { key as foxKey } from '../experiments/fox/storage.js';
 import { NEWS } from '../experiments/today/news.js';
+import * as home from '../experiments/kit/home.js';
+import { mark, status } from '../experiments/small/marks.js';
 
 const slugOf = href => href.replace(/^\/|\/$/g, '');
 const GAMES = [...MAIN.map(([href]) => ({ slug: slugOf(href) })), ...SMALL.map(g => ({ slug: g.slug }))];
@@ -26,6 +28,69 @@ const slugs = list => list.map(g => g.slug);
 
 test('a fresh browser has played nothing', () => {
   assert.deepEqual(playedGames(storeOf(), GAMES), []);
+});
+
+function mockGlobal(t, key, value) {
+  const before = Object.getOwnPropertyDescriptor(globalThis, key);
+  Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  t.after(() => {
+    if (before) Object.defineProperty(globalThis, key, before);
+    else delete globalThis[key];
+  });
+}
+
+function resultStore(t) {
+  const data = new Map();
+  mockGlobal(t, 'localStorage', { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) });
+  return data;
+}
+
+test('Exile gives local evidence only when Unity confirms play started', async t => {
+  const data = resultStore(t);
+  const elements = new Map();
+  const element = () => ({
+    style: {}, dataset: {}, append() {}, addEventListener() {}, remove() {}, querySelector() { return null; },
+    contains() { return false; }, setAttribute() {}, focus() {},
+  });
+  const page = readFileSync(new URL('../experiments/exile/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /<script\b(?![^>]*\bsrc=)/i);
+  const module = /<script type="module" src="(\.\/[^"]+\.js)"/.exec(page)[1];
+  mockGlobal(t, 'location', new URL('https://pocketpicnic.party/exile/'));
+  t.mock.method(Date, 'now', () => NOW);
+  const window = {};
+  const mock = { window, PORTAL: 'test', addEventListener() {}, createUnityInstance: async () => ({}),
+    document: {
+      body: element(), createElement: element,
+      getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
+    },
+  };
+  for (const [key, value] of Object.entries(mock)) mockGlobal(t, key, value);
+  await import(new URL(module, new URL('../experiments/exile/', import.meta.url)));
+  assert.equal(data.has('hub:results'), false, 'loading alone earns nothing');
+  window.exileEvent('start', '{}');
+  const result = JSON.parse(data.get('hub:results')).exile;
+  assert.deepEqual(result, { runs: 0, wins: 0, last: 'started', at: NOW, wonAt: 0 });
+  assert.deepEqual(playedGames(storeOf(Object.fromEntries(data)), GAMES), [{ slug: 'exile', at: result.at }]);
+  assert.notEqual(mark('exile').cls, 'finished');
+  assert.notEqual(status('exile'), 'won');
+});
+
+test('a confirmed return can give play evidence after 60 seconds and preserves existing counters', t => {
+  const data = resultStore(t);
+  assert.equal(typeof home.homeReturned, 'function');
+  data.set('hub:opened', J({ haul: NOW, crumbwar: NOW, exile: NOW }));
+  const won = { runs: 4, wins: 2, last: 'won', at: NOW - 5000, wonAt: NOW - 5000 };
+  data.set('hub:results', J({ haul: won }));
+  assert.equal(home.homeReturned('haul', NOW + 59_999), false);
+  assert.equal(home.homeReturned('exile', NOW + 60_000), false, 'Exile reports its own start');
+  assert.deepEqual(JSON.parse(data.get('hub:results')), { haul: won });
+  assert.equal(home.homeReturned('haul', NOW + 60_000), true);
+  assert.equal(home.homeReturned('crumbwar', NOW + 60_000), true);
+  assert.equal(home.homeReturned('haul', NOW + 70_000), false, 're-reading one opening adds nothing');
+  assert.deepEqual(JSON.parse(data.get('hub:results')), {
+    haul: { ...won, last: 'started', at: NOW },
+    crumbwar: { runs: 0, wins: 0, last: 'started', at: NOW, wonAt: 0 },
+  });
 });
 
 test('a key that exists is not play: defaults and preferences read as not played', () => {

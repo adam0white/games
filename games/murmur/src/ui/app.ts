@@ -1849,7 +1849,7 @@ function backPage() {
     <a class="row" href="/?who=story">All games</a>
     <a class="row" data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/people/">${esc(PEOPLE_ACROSS_GAMES)}</a>
     ${s ? '<button class="row" id="bp-export">Download this run</button>' : ''}
-    <div class="menu-footer"><div id="menu-recording"></div><div class="menu-links"><a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><details><summary>For developers</summary><div class="debug-content">
+    <div class="menu-footer"><div id="menu-recording"></div><div class="menu-links"><a data-leave target="_blank" rel="noopener noreferrer" href="https://pocketpicnic.party/about/#privacy">Lab privacy</a><details><summary>For developers</summary><div class="debug-content">
       <h3>Debug</h3>
       <p class="soft small provenance">${s ? `Week ${weekOf(s.day)} · run ${s.seed} · edition ${s.version} · ` : ''}Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</p>
       <label>Seed for next game <input id="debug-seed" inputmode="numeric" pattern="[0-9]*" value="${esc(debugSeed)}" placeholder="Random" /></label>

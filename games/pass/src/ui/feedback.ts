@@ -1,4 +1,4 @@
-import { FEEDBACK_LABELS, type FeedbackLabel, type Lab, PRIVACY_URL } from '@adam0white/lab-client';
+import { FEEDBACK_LABELS, type FeedbackLabel, type Lab } from '@adam0white/lab-client';
 import { feedbackPersonaControl, feedbackSharePlay } from '@adam0white/lab-kit';
 import './feedback.css';
 
@@ -66,7 +66,7 @@ export function openFeedback({ lab, getRun, download, onBack }: FeedbackOptions)
           </details>
           <details class="feedback-preview"><summary>What is sent</summary>
             <p data-feedback="preview"></p>
-            <a href="${PRIVACY_URL}" target="_blank" rel="noopener noreferrer">Lab privacy</a>
+            <a href="https://pocketpicnic.party/about/#privacy" target="_blank" rel="noopener noreferrer">Lab privacy</a>
           </details>
           <button type="button" class="feedback-download" data-feedback="download">Keep a copy of this run</button>
           <p class="feedback-status" role="status" aria-live="polite"></p>

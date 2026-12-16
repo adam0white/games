@@ -39,6 +39,14 @@ const wordFiles = all.filter(p => p.endsWith('/words.js'));
 const wordDirs = new Set(wordFiles.map(p => dirname(p)));
 const kitText = readdirSync(kitDir).filter(n => n.endsWith('.js')).map(n => readFileSync(join(kitDir, n), 'utf8')).join('\n');
 
+test('the game language dialog and the top bar use the same Discord wording', () => {
+  const top = readFileSync(join(root, 'experiments/all/top.js'), 'utf8');
+  const dialog = readFileSync(join(kitDir, 'lang.js'), 'utf8');
+  const lines = [...top.matchAll(/\bdiscuss: (['"])(.*?)\1/g)].map(match => match[2]);
+  assert.equal(lines.length, 2);
+  assert.deepEqual([...dialog.matchAll(/\bdiscord: (['"])(.*?)\1(?=\s*})/g)].map(match => match[2]), lines);
+});
+
 const PLURAL = /\.(zero|one|two|few|many)$/;
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Every key a source asks for: the quoted literals, and one pattern for the keys it builds.

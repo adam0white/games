@@ -1,4 +1,4 @@
-import { createLab, FEEDBACK_LABELS, type FeedbackLabel, PRIVACY_URL } from '@adam0white/lab-client';
+import { createLab, FEEDBACK_LABELS, type FeedbackLabel } from '@adam0white/lab-client';
 import { feedbackPersonaControl, feedbackSharePlay } from '@adam0white/lab-kit';
 import './lab.css';
 
@@ -71,7 +71,7 @@ function privacyLink(): HTMLButtonElement {
     const words = document.createElement('p');
     words.textContent = 'Use Recording in the game menu to choose whether to record your play.';
     const policy = document.createElement('a');
-    policy.href = PRIVACY_URL;
+    policy.href = 'https://pocketpicnic.party/about/#privacy';
     policy.target = '_blank';
     policy.rel = 'noopener';
     policy.textContent = 'Read the lab privacy policy (new tab)';

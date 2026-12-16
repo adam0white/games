@@ -81,6 +81,7 @@ test('a network failure queues too; the queue stays bounded; switching off empti
   for (let i = 0; i < QUEUE_MAX + 10; i++) rec.event('buy', { i });
   await settle(() => lab1.seen.length === QUEUE_MAX + 10);
   assert.deepEqual(warnings(body), ['Lab not recording: network']);
+  assert.equal(body.children.find(el => el.className === 'lab-warning').style.bottom, 'calc(6px + var(--r-bar, 0px))');
   assert.equal(JSON.parse(localStorage.getItem('hf-lab-kit-queue')).length, QUEUE_MAX);
 
   const input = pause.children[0].children[0];
@@ -539,8 +540,43 @@ test('for a player without the debug flag a send failure is quiet and still queu
     navigator.globalPrivacyControl = true;
     const { lab: lab2 } = await import(`../experiments/kit/lab.js?${Math.random()}`);
     lab2('lantern', { fetch: lab1.fetch }).notice(document.createElement('div'));
-    assert.deepEqual(warnings(body2), ['Lab not recording: privacy-signal (tick the switch once to record in every lab game on this device)']);
+    assert.deepEqual(warnings(body2), ['Your browser asks sites not to track, so play is not recorded here.']);
   } finally { console.warn = warnBefore; }
+});
+
+test('the recording notice links to this site’s privacy section and the browser warning follows language', async () => {
+  const body = page();
+  location.search = '';
+  document.documentElement.lang = 'tr';
+  navigator.doNotTrack = '1';
+  const { lab, ENDPOINT } = await import('../experiments/kit/lab.js');
+  const rec = lab('lantern', { lang: () => document.documentElement.lang });
+  const notice = rec.notice(document.createElement('div'));
+  assert.equal(notice.children[1].href, '/about/#gizlilik');
+  assert.deepEqual(warnings(body), ['Tarayıcın sitelerden seni takip etmemelerini istiyor, bu yüzden burada oyun kaydedilmiyor.']);
+  document.documentElement.lang = 'en';
+  rec.retext();
+  assert.deepEqual(warnings(body), ['Your browser asks sites not to track, so play is not recorded here.']);
+  assert.equal(rec.notice(document.createElement('div')).children[1].href, '/about/#privacy');
+  assert.equal(ENDPOINT, 'https://human.adamwhite.work/lab/api/linked');
+});
+
+test('story game menus and feedback previews link to this site’s privacy section', () => {
+  for (const path of ['glance/src/ui/app.ts', 'murmur/src/ui/app.ts', 'murmur/src/ui/feedback.ts',
+    'pass/src/ui/app.ts', 'pass/src/ui/feedback.ts', 'rope/src/ui/game.ts', 'stairwell/src/ui/lab.ts', 'watch/src/watch/ui/exporting.tsx']) {
+    const page = readFileSync(new URL(`../games/${path}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(page, /human\.adamwhite\.work\/lab\/privacy|\bPRIVACY_URL\b/, path);
+    assert.ok(page.includes('/about/#privacy'), path);
+  }
+});
+
+test('the story game offer points to Pocket Picnic Party and its warning has no old-domain link', () => {
+  const shelf = readFileSync(new URL('../games/watch/src/games.ts', import.meta.url), 'utf8');
+  for (const slug of ['glance', 'murmur', 'pass', 'rope', 'stairwell', 'watch']) {
+    assert.ok(shelf.includes(`href: 'https://pocketpicnic.party/${slug}/'`), slug);
+  }
+  const gate = readFileSync(new URL('../games/watch/src/shared/CastMenu.tsx', import.meta.url), 'utf8').split('function CastStartGate')[1];
+  assert.doesNotMatch(gate, /human\.adamwhite\.work|play\.adamwhite\.work/);
 });
 
 test('records between runs past BETWEEN_MAX are counted, and the count goes out once when it grows (2026-12-04)', async () => {
