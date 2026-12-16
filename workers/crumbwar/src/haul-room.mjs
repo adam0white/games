@@ -3,6 +3,7 @@
 import { createHaul, stepHaul, HZ } from '../public/haul/play/sim.js';
 import { ANTS, FRAME_EVERY, FINAL_HARVEST_SPEED, loserStart } from '../public/haul/play/rules.js';
 import { HAUL_VERSION, PRACTICE_MODE, packFrame, rematchesUsedUp } from '../public/haul/play/wire.js';
+import { extendGroove, nextSeries, scoreGame } from '../public/haul/play/series.js';
 import { applyHaulInput, BotScheduler } from './haul-bot-scheduler.mjs';
 import { STALE_ROOM_STATUS, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
@@ -10,14 +11,6 @@ import { ROOM_COUNTS, delta } from './metrics.mjs';
 const STEP_MS = 1000 / HZ, RESUME_MS = 12_000, VOTE_MS = 90_000;
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const token = () => crypto.randomUUID().replaceAll('-', '').slice(0, 16);
-
-const emptySeries = () => ({ game: 1, wins: [0, 0], draws: 0, groove: [0, 0], finished: false });
-
-function scoreGame(series, winner) {
-  if (winner === null) series.draws++;
-  else series.wins[winner]++;
-  series.finished = series.game === 5 || series.wins.includes(3);
-}
 
 export class HaulRoom {
   constructor(host) {
@@ -47,16 +40,11 @@ export class HaulRoom {
     });
     this.state.mode = this.practice ? 'practice' : 'rival';
     if (cloth) {
-      let series = emptySeries();
+      this.state.series = nextSeries(keepCloth ? previous : null, this.groove);
       if (keepCloth) {
-        const last = previous.series ?? series;
         const winner = previous.result.winner;
-        // The first vote also counts the ordinary game just completed.
-        if (!previous.series) scoreGame(last, winner);
-        series = { ...last, game: last.game + 1, wins: [...last.wins], groove: [...this.groove] };
         this.state.cracker.x = loserStart(winner === null ? null : 1 - winner);
       }
-      this.state.series = series;
     }
     this.bots = new BotScheduler(Array(2).fill(this.practice ? 'practice' : 'rival'), this.state, this.round);
     this.groove = this.state.series?.groove ?? [0, 0];
@@ -313,9 +301,7 @@ export class HaulRoom {
   }
 
   trackGroove() {
-    const x = this.state.cracker.x;
-    this.groove[0] = Math.min(this.groove[0], x);
-    this.groove[1] = Math.max(this.groove[1], x);
+    extendGroove(this.groove, this.state.cracker.x);
   }
 
   tick() {

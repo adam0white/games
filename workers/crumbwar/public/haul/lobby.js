@@ -253,7 +253,7 @@ function drawHome(idle) {
     const button = $('tab-' + id);
     button.setAttribute('aria-expanded', String(tab === id && !button.hidden));
   }
-  const first = idle && newcomer() ? firstStyle : '';
+  const first = idle && newcomer() && !(Number(read('haul:finished-casual')) > 0) ? firstStyle : '';
   $('first-play').hidden = $('first-goal').hidden = !first;
   $('first-skip').hidden = first !== 'b';
   $('first-rating').hidden = first !== 'a';
@@ -491,26 +491,18 @@ function playURL() {
   if (lobby?.profile?.finishedGames != null) url.searchParams.set('finished', lobby.profile.finishedGames);
   return url;
 }
-$('first-play').onclick = () => {
-  if (busy || entering) return;
-  const coach = botRows().find(bot => bot.id === 'practice' && bot.unlocked);
-  if (!offline && coach) return act('challenge', terms(coach));
+function practiceURL() {
   const url = playURL(); url.searchParams.set('mode', 'practice');
-  rememberPlayNotice('practice', canRecord()); location.href = url.href;
+  rememberPlayNotice('practice', canRecord());
+  return url.href;
+}
+$('first-play').onclick = () => {
+  if (!busy && !entering) location.href = practiceURL();
 };
 $('first-skip').onclick = () => { firstSkipped = true; draw(); };
 $('solo').onclick = event => {
   if (busy || entering) { event.preventDefault(); return; }
-  const coach = botRows().find(bot => bot.id === 'practice' && bot.unlocked);
-  if (offline || !coach || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
-    const url = playURL();
-    url.searchParams.set('mode', 'practice');
-    rememberPlayNotice('practice', canRecord());
-    event.currentTarget.href = url.href;
-    return;
-  }
-  event.preventDefault();
-  return act('challenge', terms(coach));
+  event.currentTarget.href = practiceURL();
 };
 
 function syncFrameLanguage() {

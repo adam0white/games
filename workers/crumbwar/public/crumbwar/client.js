@@ -173,6 +173,7 @@ function redraw() {
   if (status) $('status').textContent = t(...status);
   $('notes-button')?.setAttribute('aria-label', t('notes'));
   if (scores) hud();
+  else showRank();
 }
 function switchLanguage() {
   i18n.setLang(i18n.langs.find(l => l !== i18n.lang()));
@@ -294,6 +295,7 @@ function receive(r) {
     if (!feast && (!snap || s.carry !== snap.carry)) $('carrying').textContent = s.carry ? t('carrying') : '';
     const updateResult = scores?.inBreak && me.inBreak && snap?.score !== s.score;
     record.snap(s, snap); const restart = pred.onSnap(s); snap = s; lastTick = s.tick;
+    showRank();
     if (updateResult) hud();
     if (joined) $('self').hidden = false;
     if (joined || s.frozen || restart) { prevX = pred.me.x; prevY = pred.me.y; joined = false; } // A new spawn has no previous position to blend from.
@@ -317,13 +319,23 @@ function receive(r) {
   } else if (type === P.PONG) { const n = r.u16(), at = pingAt.get(n); if (at) { rtt = rtt ? rtt * 0.7 + (performance.now() - at) * 0.3 : performance.now() - at; pingAt.delete(n); record.rtt(performance.now() - at); } }
 }
 
+function showRank() {
+  if (!snap) return;
+  const title = feast ? rankName(snap.rank ?? rankOf(snap.mass)) : null;
+  const standing = scores?.rank && snap.score > (feast ? 10 : 0);
+  const key = feast ? standing ? 'rankFeast' : 'sizeFeast' : standing ? 'rankLine' : 'firstPoint';
+  const line = t(key, { rank: scores?.rank, ants: scores?.ants, title, score: snap.score, size: feast ? snap.score : snap.tier + 1 });
+  const el = $('rank');
+  if (el.textContent !== line) el.textContent = line;
+}
+
 function hud() {
   const s = scores;
   $('colonies').hidden = feast;
   $('colonies').replaceChildren(...s.colony.map((v, i) => { const e = document.createElement('span'); e.textContent = colonyOf(i) + ' ' + v; e.style.background = COLORS[i]; if (me && i === me.colony) e.className = 'mine'; return e; }));
   $('clock').textContent = t(s.inBreak ? 'nextRound' : 'clock', { mode: t('clock' + modeKeys[mode.name]), time: `${s.left / 60 | 0}:${String(s.left % 60).padStart(2, '0')}` });
   $('top').replaceChildren(...s.top.map(p => { const e = document.createElement('li'); e.textContent = `${p.bot ? t('topBot', { name: nameOf(p.nameA, p.nameB) }) : nameOf(p.nameA, p.nameB)}  ${p.score}`; e.style.color = feast ? '#a6e38b' : COLORS[p.colony]; if (p.you) e.className = 'you'; return e; }));
-  $('rank').textContent = feast && snap ? t('rankFeast', { rank: s.rank, ants: s.ants, title: rankName(snap.rank ?? rankOf(snap.mass)), size: snap.score }) : snap ? t('rankLine', { rank: s.rank, ants: s.ants, score: snap.score, size: snap.tier + 1 }) : '';
+  showRank();
   document.body.classList.toggle('frenzy', rush && !s.inBreak && s.left <= 20);
   $('goal').hidden = !rush || s.inBreak;
   if (rush && snap) $('goal').textContent = t('goalLine', { goal: goalText(snap.goal), got: Math.min(GOAL_NEED[snap.goal ?? 0], snap.goal === 1 ? Math.floor((snap.goalProgress ?? 0) / C.TICK_HZ) : snap.goalProgress ?? 0), need: GOAL_NEED[snap.goal ?? 0] }) + (snap.boostLeft ? ' · ' + t('goalSpeed') : '') + (snap.shieldLeft ? ' · ' + t('goalShield') : '');
@@ -677,6 +689,17 @@ function frame(now) {
     if (feast && f.kind === 3) { g.fillStyle = '#f5adce'; g.fillRect(f.x - 19, f.y - 16, 38, 32); g.fillStyle = '#fff2d5'; g.fillRect(f.x - 19, f.y - 6, 38, 7); g.fillStyle = '#e75b88'; g.beginPath(); g.arc(f.x, f.y - 20, 5, 0, 7); g.fill(); continue; } g.fillStyle = f.kind === 2 ? '#fff' : '#ecd9a4'; const s = f.kind === 2 ? 11 : 6; g.fillRect(f.x - s / 2, f.y - s / 2, s, s); }
   const delay = (rush || feast) && scores?.ants > mode.crowdedAt ? mode.crowdedSnapEvery + 1 : DELAY;
   const at = (now + offset) / TICK_MS - delay;
+  const d = Math.min(2, devicePixelRatio || 1);
+  const feedBox = $('feed').textContent ? $('feed').getBoundingClientRect().bottom + 6 : 0;
+  const topY = my + (Math.max(feedBox, hudBottom + 4) * d - H / 2) / zoom;
+  const mapY = H - Math.min(W, H) * 0.16 - 12 - (matchMedia('(hover: hover) and (pointer: fine)').matches ? 0 : 110 * d);
+  const lowY = my + (Math.min(selfTop * d, mapY) - H / 2) / zoom;
+  const [homeX, homeY] = C.NESTS[me.colony];
+  const lookout = playing && snap.alive && !snap.frozen && !me.inBreak && !snap.prot && !snap.shieldLeft &&
+    (feast ? !inGrass(mx, my) : Math.hypot(mx - homeX, my - homeY) >= C.NEST_R);
+  const facingX = Math.cos(pred.me.heading), facingY = Math.sin(pred.me.heading);
+  // At sprint speed 180 units is three quarters of a second of travel.
+  let closest = 180 ** 2, threat;
   // Names are 11 screen pixels high whatever the zoom, so they stay readable on a phone.
   g.font = `${11 * px}px system-ui`; g.textAlign = 'center';
   const labels = [];
@@ -688,27 +711,35 @@ function frame(now) {
       const t = Math.min(1, (at - b[i]) / (b[i + 4] - b[i])), dh = ((b[i + 7] - h + 128) & 255) - 128;
       x += (b[i + 5] - x) * t; y += (b[i + 6] - y) * t; h += dh * t;
     }
-    ant(x, y, angleOf(h), feast ? '#d9a97a' : COLORS[a.colony], feast ? sizeOf(a.mass) : 1 + a.tier * 0.18, a.carry, a.prot ? 0.5 : 1);
+    const heading = angleOf(h);
+    const dx = x - mx, dy = y - my, distanceSquared = dx * dx + dy * dy;
+    const couldEat = feast && (a.mass + 1) >= Math.max(10, snap.mass - 0.125) * mode.eatRatio;
+    if (lookout && !a.prot && distanceSquared > 0 && distanceSquared < closest) {
+      const obscured = Math.abs(dx * zoom) >= W / 2 || y < topY || y > lowY;
+      const behind = dx * facingX + dy * facingY < 0;
+      if (behind || obscured) {
+        const danger = feast ? couldEat && !inGrass(x, y) :
+          a.colony !== me.colony && !a.carry &&
+          -(dx * Math.cos(heading) + dy * Math.sin(heading)) >= Math.sqrt(distanceSquared) * 0.34;
+        if (danger) { closest = distanceSquared; threat = Math.atan2(dy, dx); }
+      }
+    }
+    ant(x, y, heading, feast ? '#d9a97a' : COLORS[a.colony], feast ? sizeOf(a.mass) : 1 + a.tier * 0.18, a.carry, a.prot ? 0.5 : 1);
     if (feast) {
       const safe = a.prot || snap.prot || inGrass(x, y) || inGrass(mx, my);
-      const edible = !safe && Math.max(10, snap.mass - 0.125) >= (a.mass + 1) * mode.eatRatio, danger = !safe && (a.mass + 1) >= Math.max(10, snap.mass - 0.125) * mode.eatRatio;
+      const edible = !safe && Math.max(10, snap.mass - 0.125) >= (a.mass + 1) * mode.eatRatio, danger = !safe && couldEat;
       g.strokeStyle = safe ? '#fff9' : danger ? '#ff8ab7' : edible ? '#78e9ed' : '#fff5'; g.lineWidth = (danger || edible ? 3 : 1.5) * px;
       g.beginPath(); g.arc(x, y, 19 * sizeOf(a.mass), 0, 7); g.stroke();
       g.fillStyle = g.strokeStyle; g.font = `bold ${15 * px}px system-ui`; g.fillText(safe ? '◇' : danger ? '!' : edible ? '+' : '=', x + 24 * sizeOf(a.mass), y + 5 * px);
       g.font = `${11 * px}px system-ui`;
     }
-    labels.push({ x, y: y - (feast ? 24 * sizeOf(a.mass) : 22 + a.tier * 3), d: (x - mx) ** 2 + (y - my) ** 2, text: a.bot ? t('tagBot', { name: nameOf(a.nameA, a.nameB) }) : nameOf(a.nameA, a.nameB) });
+    labels.push({ x, y: y - (feast ? 24 * sizeOf(a.mass) : 22 + a.tier * 3), d: distanceSquared, text: a.bot ? t('tagBot', { name: nameOf(a.nameA, a.nameB) }) : nameOf(a.nameA, a.nameB) });
     const max = C.TIER_HP[a.tier];
     if (!feast && a.hp < max) { g.fillStyle = '#0008'; g.fillRect(x - 14, y - 19 - a.tier * 3, 28, 3); g.fillStyle = '#e2574c'; g.fillRect(x - 14, y - 19 - a.tier * 3, 28 * a.hp / max, 3); }
   }
   // Read the two nearest names that fit in the clear field. Keep a crowd or the screen
   // edge from detaching a name from its ant. All bodies and Feast safety marks remain visible.
   labels.sort((p, q) => p.d - q.d);
-  const d = Math.min(2, devicePixelRatio || 1);
-  const feedBox = $('feed').textContent ? $('feed').getBoundingClientRect().bottom + 6 : 0;
-  const topY = my + (Math.max(feedBox, hudBottom + 4) * d - H / 2) / zoom;
-  const mapY = H - Math.min(W, H) * 0.16 - 12 - (matchMedia('(hover: hover) and (pointer: fine)').matches ? 0 : 110 * d);
-  const lowY = my + (Math.min(selfTop * d, mapY) - H / 2) / zoom;
   const placed = [];
   g.fillStyle = '#fffc';
   for (const l of labels) {
@@ -761,6 +792,16 @@ function frame(now) {
     g.textAlign = 'center'; g.strokeText(label, lx, ly); g.fillText(label, lx, ly);
   }
   if (input.stick) { const s = input.stick, d = Math.min(2, devicePixelRatio || 1); g.strokeStyle = '#fff5'; g.lineWidth = 2 * d; g.beginPath(); g.arc(s.x * d, s.y * d, 38 * d, 0, 7); g.stroke(); g.fillStyle = '#fff5'; g.beginPath(); g.arc(s.cx * d, s.cy * d, 14 * d, 0, 7); g.fill(); }
+  if (threat !== undefined) {
+    const r = Math.max(48 * d, (feast ? 20 * sizeOf(snap.mass) : 20 + snap.tier * 3) * zoom + 20 * d);
+    const x = W / 2 + Math.cos(threat) * r, y = H / 2 + Math.sin(threat) * r;
+    g.save(); g.translate(x, y); g.rotate(threat);
+    g.fillStyle = '#8b232d'; g.strokeStyle = '#fff'; g.lineWidth = 2 * d;
+    g.beginPath(); g.moveTo(17 * d, 0); g.lineTo(6 * d, -11 * d);
+    g.lineTo(-10 * d, -11 * d); g.lineTo(-10 * d, 11 * d); g.lineTo(6 * d, 11 * d);
+    g.closePath(); g.fill(); g.stroke(); g.restore();
+    g.font = `bold ${16 * d}px system-ui`; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText('!', x, y + 6 * d);
+  }
   // A map of the field: nests, the public food patch and yourself.
   const m = Math.min(W, H) * 0.16, ox = W - m - 12, oy = mapY;
   g.fillStyle = '#34291f'; g.fillRect(ox, oy, m, m);
