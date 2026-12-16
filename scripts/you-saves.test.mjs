@@ -94,7 +94,9 @@ test('restore and reset take only the game\'s own keys and declared databases, a
   assert.deepEqual([...confirmed.keys()], ['watch']);
   assert.equal(await resetGames(confirmed, local), true);
   assert.match(local.getItem(resetKey('watch')), /^[a-f\d-]{36}$/);
+  assert.equal(local.getItem(resetKey('misc-hf-watch')), local.getItem(resetKey('watch')));
   local.removeItem(resetKey('watch'));
+  local.removeItem(resetKey('misc-hf-watch'));
   assert.deepEqual(Object.fromEntries(local.values), { 'kit:lang': 'tr', 'unknown-key': 'keep' });
 });
 
@@ -156,6 +158,7 @@ test('reset refuses a write queued after confirmation but before the IndexedDB c
   assert.equal(await resetGames(confirmed, local), false);
   assert.deepEqual(rows.get('slot'), { night: 20 });
   assert.equal(local.getItem('games-rope.pace'), 'auto');
+  assert.equal(local.getItem(resetKey('rope')), null, '9: a refused reset leaves no account mark');
   assert.equal(await resetGames(await savedGames(local), local), true);
   assert.equal(rows.size, 0);
 });
@@ -205,4 +208,21 @@ test('privacy can be read in both languages without a host link, and game metada
   assert.doesNotMatch(source('lantern/words.js'), /play\.adamwhite\.work/);
   assert.match(source('lantern/index.html'), /privacy\.href = lang\(\) === 'tr' \? '\/about\/\?lang=tr#gizlilik' : '\/about\/#privacy'/);
   assert.doesNotMatch(source('kit/move-page.js'), /play\.adamwhite\.work/);
+});
+
+test('1: file restore keeps a lesson and selected settings but can replace defaults', async () => {
+  const copy = readBackup(JSON.stringify({ format: FORMAT, game: 'lantern', indexedDB: {}, localStorage: {
+    'lantern-tutor-at': '3', 'lantern:set:sound': '1', 'lantern:set:lamp': 'flame',
+  } }));
+  const tutorial = new Storage({ 'lantern-start': '1', 'lantern-tutor-at': '1' });
+  assert.deepEqual([...(await savedGames(tutorial)).keys()], ['lantern']);
+  assert.deepEqual(await restoreGames(copy, tutorial), { restored: [], kept: ['lantern'] });
+  assert.equal(tutorial.getItem('lantern-tutor-at'), '1');
+  const settings = new Storage({ 'lantern-tutor-at': '0', 'lantern:set:sound': '0', 'lantern:set:lamp': 'band' });
+  assert.ok((await savedGames(settings)).has('lantern'));
+  assert.deepEqual(await restoreGames(copy, settings), { restored: ['lantern'], kept: [] });
+  assert.equal(settings.getItem('lantern-tutor-at'), '3');
+  assert.equal(settings.getItem('lantern:set:sound'), '0');
+  assert.equal(settings.getItem('lantern:set:lamp'), 'band');
+  assert.equal((await savedGames(new Storage({ 'lantern-tutor-at': '0', 'lantern:set:river~def': 'gentle' }))).size, 0);
 });

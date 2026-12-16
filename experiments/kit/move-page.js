@@ -9,7 +9,7 @@
 //   new page  -> OLD/move/#ack=N&d=D&to=T        (after importSite; the report shows first if a save was kept)
 //   old page  -> NEW + T                         (the old address drops the lab records it handed over and notes
 //                                                 what it sent, so a later visit carries only what changed)
-import { alreadyMoved, DONE, QUEUE, encodeSite, collectSite, digest, importSite, isEmpty, isNew, isOld, moveDigest, MOVE_PATH, NEW, OLD, PULL, safeTarget, SENT, unpack } from './move.js';
+import { alreadyMoved, DONE, QUEUE, encodeSite, collectSite, digest, importSite, isEmpty, isNew, isOld, moveDigest, MOVE_PATH, NEW, OLD, PULL, resetKey, safeTarget, SENT, unpack } from './move.js';
 
 const tr = (() => { try { return (localStorage.getItem('kit:lang') ?? navigator.language ?? '').toLowerCase().startsWith('tr'); } catch { return false; } })();
 const T = tr ? {
@@ -17,27 +17,31 @@ const T = tr ? {
   kept: list => `Burada zaten kaydı olan oyunlar korundu: ${list}.`,
   brought: n => `${n} oyunun kaydı taşındı.`,
   left: 'Bazı büyük kayıtlar otomatik taşınamadı; eski adreste kalıyorlar.',
+  changed: 'Kayıt değişti. Yeniden bakıp seç.',
   refused: list => `Şu oyunların kayıtları güvenle değiştirilemedi. İki adresteki kopyalar da duruyor: ${list}.`,
   go: 'Devam et',
   failed: 'Kayıtlar taşınamadı. Eski adresteki kayıtların silinmedi.',
   pull: 'Eski adresteki kayıtlarımı getir',
   intro: 'Eski adreste oynadıysan kayıtlarını buraya getirebilirsin.',
-  choose: 'Bu oyunların kaydı iki adreste de var. Buradaki korundu; istersen eskisini seç:',
+  choose: 'Bu oyunlar için eski adresteki kaydı seçebilirsin.',
   pair: (name, here, old) => `${name}: burada ${here}, eski adreste ${old}.`,
+  afterReset: (name, old) => `${name}: bu tarayıcıda sıfırlandı. Eski adreste ${old}.`,
   useOld: name => `${name}: eski adresteki kaydı kullan`,
-  progress: p => (p.at ? `${{ night: 'gece', day: 'gün', level: 'seviye', turn: 'tur', round: 'tur', floor: 'kat' }[p.at[0]]} ${p.at[1]}` : `${p.items} kayıt`),
+  progress: p => (p.at ? `${{ night: 'gece', day: 'gün', level: 'seviye', turn: 'tur', round: 'tur', floor: 'kat', lesson: 'ders' }[p.at[0]]} ${p.at[1]}` : `${p.items} kayıt`),
 } : {
   moving: 'Moving your saves to pocketpicnic.party…',
   kept: list => `Kept the saves already here for: ${list}.`,
-  brought: n => `Brought saves for ${n} ${n === 1 ? 'game' : 'games'}.`,
+  brought: n => `Brought saved data for ${n} ${n === 1 ? 'game' : 'games'}.`,
   left: 'Some large saves could not move on their own; they stay at the old address.',
+  changed: 'A save changed. Review it and choose again.',
   refused: list => `These saves could not be safely replaced. Both addresses keep their copies: ${list}.`,
   go: 'Continue',
   failed: 'Your saves could not be moved. Nothing at the old address was deleted.',
   pull: 'Bring my saves from the old address',
   intro: 'If you played at the old address, you can bring your saves here.',
-  choose: 'These games have a save at both addresses. The one here was kept; you can take the old one instead:',
+  choose: 'You can choose a save from the old address for these games.',
   pair: (name, here, old) => `${name}: ${here} here, ${old} at the old address.`,
+  afterReset: (name, old) => `${name}: reset in this browser. The old address has ${old}.`,
   useOld: name => `${name}: use the old address's save`,
   progress: p => (p.at ? `${p.at[0]} ${p.at[1]}` : `${p.items} saved ${p.items === 1 ? 'item' : 'items'}`),
 };
@@ -77,9 +81,14 @@ async function onOld() {
     const to = safeTarget(h.get('to'));
     try {
       if (/^[a-f0-9]{32}$/.test(ack)) {
-        const snapshot = await collectSite(), stable = await moveDigest(snapshot), wire = await encodeSite(snapshot);
-        if (wire.digest === h.get('d') && localStorage.getItem(QUEUE) === (snapshot.localStorage[QUEUE] ?? null)) localStorage.removeItem(QUEUE);
-        if (stable === h.get('s') || wire.digest === h.get('d')) localStorage.setItem(SENT, JSON.stringify({ at: new Date().toISOString(), d: stable }));
+        const snapshot = await collectSite(), stable = await moveDigest(snapshot);
+        const wire = await encodeSite({ ...snapshot, indexedDB: { ...snapshot.indexedDB } });
+        const matched = wire.digest === h.get('d');
+        if (matched && localStorage.getItem(QUEUE) === (snapshot.localStorage[QUEUE] ?? null)) {
+          localStorage.removeItem(QUEUE);
+          delete snapshot.localStorage[QUEUE];
+        }
+        if (stable === h.get('s') || matched) localStorage.setItem(SENT, JSON.stringify({ at: new Date().toISOString(), d: await moveDigest(snapshot) }));
       }
     } catch (error) { console.error(error); }
     return go(NEW + to);
@@ -127,9 +136,12 @@ async function onNew() {
     const lines = [], onward = `${OLD}${MOVE_PATH}#ack=${state.nonce}&d=${h.get('d')}&s=${stable}&to=${enc(state.to)}`;
     if (report.brought.length) lines.push(T.brought(report.brought.length));
     if (report.left.length) lines.push(T.left);
-    if (report.refused?.length) {
+    const refused = [...new Set(report.refused ?? [])];
+    if (refused.some(slug => report.choiceHashes[slug])) lines.push(T.changed);
+    const unavailable = refused.filter(slug => !report.choiceHashes[slug]);
+    if (unavailable.length) {
       const named = await names();
-      lines.push(T.refused([...new Set(report.refused)].map(slug => named[slug] ?? slug).join(', ')));
+      lines.push(T.refused(unavailable.map(slug => named[slug] ?? slug).join(', ')));
     }
     if (!report.keptDetail?.length && !report.left.length && !report.refused?.length) return go(onward);
     say(lines.join(' '));
@@ -159,7 +171,9 @@ async function choices(kept, hashes = {}) {
   list.append(Object.assign(document.createElement('p'), { textContent: T.choose }));
   for (const { slug, here, old } of kept) {
     const name = named[slug] ?? slug;
-    list.append(Object.assign(document.createElement('p'), { textContent: T.pair(name, T.progress(here), T.progress(old)) }));
+    const afterReset = here.items === 0 && localStorage.getItem(resetKey(slug)) !== null;
+    const line = afterReset ? T.afterReset(name, T.progress(old)) : T.pair(name, T.progress(here), T.progress(old));
+    list.append(Object.assign(document.createElement('p'), { textContent: line }));
     const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.useOld(name) });
     button.dataset.slug = slug;
     button.addEventListener('click', () => {
