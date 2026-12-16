@@ -1,4 +1,5 @@
-/** The two people on the title page. Dilan's buttons come from app.ts unchanged; Halil's side lives here. */
+/** The two people on the title page. Dilan's buttons come from app.ts; Halil's side lives here. index.html holds the
+ * same page for the seconds before the game arrives. */
 import './title.css';
 import { dayName, PARTS_OF_MONTH } from '../campaign/halil/cards.ts';
 import { openingPicture } from '../campaign/halil/pictures.ts';
@@ -7,27 +8,9 @@ import { begin, partOf } from '../campaign/halil/view.ts';
 import { dayStart } from '../sim/dilan-content.ts';
 import { momentById } from '../sim/moments.ts';
 import { HALIL_ANNOUNCED } from './halil-announced.ts';
-import { resolveSpec, sceneForMoment } from './scene/data.ts';
-import { renderView } from './scene/render.ts';
-import type { Look, SceneSpec } from './scene/types.ts';
+import { sceneForMoment } from './scene/data.ts';
+import type { SceneSpec } from './scene/types.ts';
 import type { WeekLog } from './week-save.ts';
-
-/** One still picture: no movement, no sound, nothing listening. */
-function still(spec: SceneSpec, look: Look, id: string): string {
-  if (look === 'off') return '';
-  const W = 760;
-  const H = 230;
-  const r = renderView(resolveSpec(spec), look, id);
-  const x = Math.max(0, Math.min(1600 - W, r.focus - W / 2));
-  const html = r.html
-    .replace('scn-view', 'scn-view is-in')
-    .replaceAll('viewBox="0 0 1600 300"', `viewBox="0 ${292 - H} ${W} ${H}"`)
-    .replaceAll('class="cam"', `class="cam" transform="translate(${-x},0)"`)
-    .replaceAll(/class="fg fg-[lr]"/g, 'class="fg" display="none"');
-  return `<div class="person-picture" aria-hidden="true"><div class="scn scn--still">${html}</div></div>`;
-}
-
-const HOME: SceneSpec = { place: 'home', minuteOfDay: 1140, day: 1, mood: { tired: 0.8 } };
 
 /** Her room a minute before the alarm on the first Monday. */
 export const BEFORE_MONDAY: SceneSpec = {
@@ -60,38 +43,60 @@ export const PREMISE = HALIL_ANNOUNCED
   ? 'You’re one of two voices in somebody’s head. You suggest what to do, and they decide.'
   : 'You’re a voice in Dilan’s head. You suggest what to do, and she decides.';
 
+/** His kitchen on the first evening, before anyone has spoken. */
+export function halilScene(): SceneSpec {
+  const picture = openingPicture(begin(), 1);
+  return {
+    ...picture,
+    minuteOfDay: 1130,
+    props: { ...picture.props, spot: 0, dark: false, glass2: true, newspaper: true },
+  };
+}
+
 const CONFIRM = `<div id="halil-confirm" hidden><p>Start his month again? This replaces your saved month with Halil. Dilan’s notebook stays as it is.</p>
         <div class="confirm-actions"><button id="halil-confirm-go">Start again</button><button id="halil-cancel">Cancel</button></div></div>`;
-/** For a month this version cannot play: it can be kept as a file, and is replaced only when asked. */
-export const foreignHtml =
-  () => `<p class="small">His saved month was made by another version and cannot be played here.</p>
-         <button class="row" id="halil-download">Download his saved month</button>
-         <button id="halil-again">Start Halil’s month again</button>${CONFIRM}`;
 
-export function peopleHtml(dilanActions: string, look: Look, storage: Storage | null): string {
-  if (!HALIL_ANNOUNCED) return `<div class="page-actions actions">${dilanActions}</div>`;
+/** For a month this version cannot play: it can be kept as a file, and is replaced only when asked. */
+const FOREIGN = {
+  about: 'His saved month was made by another version and cannot be played here.',
+  actions: `<button class="row" id="halil-download">Download his saved month</button>
+         <button id="halil-again">Start Halil’s month again</button>${CONFIRM}`,
+};
+/** The same on a page of its own, for his own address. */
+export const foreignHtml = () => `<p>${FOREIGN.about}</p>${FOREIGN.actions}`;
+
+function halilActions(storage: Storage | null): { about?: string; actions: string } {
   const saved = storage ? load(storage) : { kind: 'none' as const };
-  const ended = saved.kind === 'ok' && saved.story.step.kind === 'last';
-  const part = saved.kind === 'ok' ? partOf(saved.story.step) : 1;
+  if (saved.kind === 'foreign') return FOREIGN;
+  if (saved.kind !== 'ok' || saved.inputs.length === 0)
+    return {
+      actions: '<button class="primary" id="halil-go" aria-label="Start Halil’s month">Start</button>',
+    };
+  const part = partOf(saved.story.step);
   const where = part > PARTS_OF_MONTH.length - 1 ? 'the holiday' : dayName(part);
-  const going = saved.kind === 'ok' && saved.inputs.length > 0;
-  const halil =
-    saved.kind === 'foreign'
-      ? foreignHtml()
-      : going
-        ? `<button class="primary" id="halil-go">${ended ? 'Look back at Halil’s month' : `Resume Halil · ${where}`}</button>
-           <button class="row" id="halil-again">Start Halil’s month again</button>${CONFIRM}`
-        : '<button class="primary" id="halil-go">Start Halil’s month</button>';
-  const picture = { ...openingPicture(begin(), 1), minuteOfDay: 1130 };
-  picture.props = { ...picture.props, spot: 0, dark: false, glass2: true, newspaper: true };
+  return {
+    actions: `<button class="primary" id="halil-go">${saved.story.step.kind === 'last' ? 'Look back' : `Resume · ${where}`}</button>
+         <button id="halil-again" aria-label="Start again: Halil’s month">Start again</button>${CONFIRM}`,
+  };
+}
+
+/** The buttons under the pictures: Dilan's and Halil's side by side, then what belongs to neither. */
+export function peopleHtml(
+  dilan: { about?: string; actions: string },
+  more: string,
+  storage: Storage | null,
+): string {
+  if (!HALIL_ANNOUNCED)
+    return `<div class="page-actions actions">${dilan.about ?? ''}${dilan.actions}${more}</div>`;
+  const halil = halilActions(storage);
   return `<div class="people">
-    <section class="person" aria-labelledby="person-dilan">${still(HOME, look, 'ta')}
-      <h2 id="person-dilan">Dilan</h2><p>A week. She is tired and everyone needs an answer.</p>
-      <div class="page-actions actions">${dilanActions}</div></section>
-    <section class="person" aria-labelledby="person-halil">${still(picture, look, 'tb')}
-      <h2 id="person-halil">Halil</h2><p>A month. He is 61 and repairs things. This Ramadan he is cooking for one.</p>
-      <p class="soft">It is his first Ramadan since his wife died.</p>
-      <div class="actions">${halil}</div></section></div>`;
+    <section class="person" aria-labelledby="person-dilan"><h2 id="person-dilan">Dilan</h2>
+      ${dilan.about ?? '<p>A week at a time. She is tired, and everyone needs an answer.</p>'}
+      <div class="page-actions actions">${dilan.actions}</div></section>
+    <section class="person" aria-labelledby="person-halil"><h2 id="person-halil">Halil</h2>
+      <p>${halil.about ?? 'A month. He is 61, and it is his first Ramadan since his wife died.'}</p>
+      <div class="page-actions actions">${halil.actions}</div></section></div>
+    ${more ? `<div class="page-actions actions title-more">${more}</div>` : ''}`;
 }
 
 export function bindPeople(root: HTMLElement, open: () => void, storage: Storage | null) {
