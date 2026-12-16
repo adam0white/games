@@ -172,7 +172,8 @@ const ARMS: Record<Pose, [near: string, far: string]> = {
   raise: ['M-.5,-9.500L4.500,-14L5.500,-23', 'M1,-9.500L3.400,-4L3,1'],
   folded: ['M-3.500,-9L-1,-4.500L5.500,-7', 'M3.500,-9L4.500,-5L-2,-6.500'],
   smoke: ['M-.5,-9.500L3,-6L6,-12.500', 'M1,-9.500L3.400,-4L3,1'],
-  phone: ['M-.5,-9.500L4,-8L2.600,-14.500', 'M1,-9.500L3.400,-4L3,1'],
+  phone: ['M-.5,-9.500L5.500,-7.500L4.600,-14.500', 'M1,-9.500L3.400,-4L3,1'],
+  rest: ['M-.5,-9.500L3.500,-5L8,-8.500', 'M1,-9.500L5,-4.500L6,-2'],
 };
 /** What the working hand holds at each station. */
 const TOOLS: Record<string, Part[]> = {
@@ -200,7 +201,7 @@ const paint = (parts: Part[], edge: boolean) =>
 export function figure(id: string, pose: Pose, slump = 0, station = '', nevinsApron = false): string {
   const b = bodyOf(id);
   const w = b.wide;
-  const sit = pose === 'sit';
+  const sit = pose === 'sit' || pose === 'rest';
   const hip = sit ? -10 : -15;
   const leg = (dx: number): Part[] => [
     sit
@@ -228,21 +229,43 @@ export function figure(id: string, pose: Pose, slump = 0, station = '', nevinsAp
   const tool = pose === 'work' ? (TOOLS[station] ?? []) : [];
   const held: Part[] =
     pose === 'smoke'
-      ? [['M6.500,-13.500l3.500,-.5', PAPER, 1]]
+      ? [
+          ['M6.500,-13.500l5,-.7', PAPER, 1.5],
+          ['M11.500,-14.200l.9,-.1', '#c2412d', 1.7],
+        ]
       : pose === 'phone'
-        ? [['M2.600,-18l1.600,5', INK, 1.8]]
-        : pose === 'sit'
-          ? [['M8,-8l3,-3', '#6d6a66', 0.9]]
-          : [];
+        ? [
+            ['M4.200,-21l1.600,8', INK, 3.2],
+            ['M4.500,-19.500l.9,4.500', '#9fc3d1', 1.5],
+          ]
+        : pose === 'rest'
+          ? // A glass of tea.
+            [
+              ['M7,-13.500h4.600l-1,5.500h-2.600z', '#b5532a'],
+              ['M6.500,-7.600h5.600', PAPER, 1],
+            ]
+          : pose === 'sit'
+            ? [['M8,-8l3,-3', '#6d6a66', 0.9]]
+            : [];
   const bow = pose === 'still' ? 10 : 0;
   const lean = slump * 20 + (pose === 'work' ? 7 : 0);
   const drop = slump * 1.6;
   const layer = (edge: boolean) =>
     `<g${edge ? ' class="edge"' : ''}><g class="leg-b">${paint(leg(-2.6), edge)}</g><g class="leg-f">${paint(leg(2), edge)}</g><g transform="translate(0,${hip + drop}) rotate(${lean})"><g class="hand-far">${paint(arm(far), edge)}</g>${paint(trunk, edge)}<g transform="rotate(${slump * 16 + bow} 0 -12)">${paint(head, edge)}</g><g class="hand-near">${paint([...arm(near), ...tool, ...held], edge)}</g></g></g>`;
-  const smoke = pose === 'smoke' ? `<path class="wisp" d="M11,-29q3,-3 0,-6t1,-6" stroke="#8b847a"/>` : '';
+  const smoke =
+    pose === 'smoke'
+      ? `<path class="wisp big" d="M13,-30q5,-4 0,-8t2,-9"/><path class="wisp big w1" d="M16,-31q4,-4 1,-7t3,-7"/>`
+      : pose === 'phone'
+        ? `<path class="ringing" d="M9.500,-35q3,3 1,7M12.500,-37.500q5,5 1.500,12"/>`
+        : '';
+  // A crate by the back door, for somebody who takes a break.
+  const crate =
+    pose === 'rest'
+      ? `<path d="M-6,-8.500h11v8.500h-11zM-6,-4.500h11" fill="#a5804f" stroke="${INK}" stroke-width=".9"/>`
+      : '';
   const sweat =
     slump > 0.55
       ? `<path class="sweat" d="M-8,-30q-2.200,3.400 0,4.200q2.200,-.8 0,-4.200zM-12,-25q-1.700,2.700 0,3.300q1.700,-.6 0,-3.300z"/>`
       : '';
-  return `<g transform="scale(${b.size})">${layer(true)}${layer(false)}${smoke}${sweat}</g>`;
+  return `<g transform="scale(${b.size})">${crate}${layer(true)}${layer(false)}${smoke}${sweat}</g>`;
 }

@@ -23,10 +23,19 @@ export function prioritizedOrders(s: GameState): Task[] {
   return openTasks(s).sort((a, b) => Number(a.by < s.minute) - Number(b.by < s.minute) || a.by - b.by);
 }
 
+/** A parcel that has been to the door already, for somebody who is still away. There is no reason to go again. */
+const held = (s: GameState, t: Task) =>
+  t.kind === 'parcel' &&
+  !!t.carried &&
+  t.tried !== undefined &&
+  s.residents.some((resident) => resident.id === t.for && resident.where !== 'home');
+/** What the main button offers: work that can be done now, and waiting at a door only when nothing else is left. */
 export function recommendedOrder(s: GameState, orders = prioritizedOrders(s)): Task | undefined {
   const actionable = orders.filter((t) => !t.wrongDoor && !t.custody);
-  const waiting = actionable.find((t) => pendingParcelAtDoor(s, t, s.k.at));
-  return waiting ?? actionable[0];
+  return (
+    actionable.find((t) => !held(s, t) && !pendingParcelAtDoor(s, t, s.k.at)) ??
+    actionable.find((t) => pendingParcelAtDoor(s, t, s.k.at))
+  );
 }
 
 export function orderRows(

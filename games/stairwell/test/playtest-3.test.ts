@@ -46,7 +46,7 @@ test('S4: each resident answers the raise request in their own words', () => {
   expect(new Set(answers).size).toBe(4);
 });
 
-test('S5: nobody tells you the water notice as news once the water is off', () => {
+test('S5: nobody tells you the water notice as news, because Burak’s own note told you on Monday', () => {
   const told = (minute: number, askable: readonly Rid[]) => {
     const world = openBuilding(8);
     advanceTo(world, minute);
@@ -57,7 +57,7 @@ test('S5: nobody tells you the water notice as news once the water is off', () =
     }
     return world.said.filter((line) => (line.n ?? -1) >= from && line.text.includes('water will be off'));
   };
-  expect(told(1440 + 11 * 60, ['sevim', 'tarik', 'burak']).length).toBeGreaterThan(0);
+  expect(told(1440 + 11 * 60, ['sevim', 'tarik', 'burak']).length).toBe(0);
   expect(told(2 * 1440 + 11 * 60, ['sevim', 'tarik', 'burak'])).toEqual([]);
 });
 

@@ -2,9 +2,9 @@ import { expect, test } from 'vitest';
 import { actBuilding, advanceBuildingMinute, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { currentBody } from '../src/sim/hf-readings.ts';
 import { activeContestedSituation } from '../src/sim/hf-situations.ts';
-import { NOTHING_HEARD } from '../src/sim/hf-speech.ts';
 import { dayOf } from '../src/sim/hf-view.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { NOTHING_NEW } from '../src/sim/news.ts';
 import { untilSomethingHappens } from '../src/ui/playback.ts';
 
 const meet = (world: BuildingWorld, who: 'hacer' | 'derya') => {
@@ -31,16 +31,14 @@ test('a resident tells a piece of news once, and then says that there is nothing
     const lines = ask();
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(told).not.toContain(line);
-    told.push(
-      ...lines.filter((line) => !line.startsWith('Nothing new') && !line.startsWith('I have no news')),
-    );
+    told.push(...lines.filter((line) => line !== NOTHING_NEW.hacer));
   }
   expect(told.length).toBeGreaterThan(0);
 });
 
 test('Skip passes over talk the player has heard and people with nothing left to say today', () => {
   const world = openBuilding(7);
-  const known = new Set<string>(NOTHING_HEARD);
+  const known = new Set<string>();
   let overheard = 0;
   while (world.phase === 'day' && dayOf(world.minute) === 1) {
     for (const resident of world.residents) resident.newsDay = 1;

@@ -12,7 +12,8 @@ import {
   stationsTonight,
 } from '../sim/kitchen.ts';
 import { VERB_WORD } from '../sim/lines.ts';
-import { actionableStaffing, availableStaffing, canCoverStation } from './staffing.ts';
+import { openQuestion } from './questions.ts';
+import { actionableStaffing, canCoverStation } from './staffing.ts';
 
 export function noCoverWords(station: string): string {
   return `Nobody can take over ${station} now.`;
@@ -47,25 +48,16 @@ export interface ServiceStatus {
 export function serviceStatus(s: GameState): ServiceStatus {
   const status = (text: string, needsResponse = false): ServiceStatus => ({ text, needsResponse });
   const queued = s.inputs.slice(s.applied).filter((input) => input.at <= s.minute);
-  const staffing = availableStaffing(s)[0];
-  if (staffing) {
-    if (queued.some((input) => input.kind === 'staff' && input.id === staffing.id))
-      return status('Waiting for your choice of who takes over.');
-    return status(
-      `${nameOf(s, staffing.who)} has left ${VERB_WORD[staffing.station]}. Choose someone to take over, or leave it empty.`,
-      true,
-    );
+  const asking = openQuestion(s);
+  if (asking?.kind === 'request') return status(`${nameOf(s, asking.who)} is waiting for your answer.`, true);
+  if (asking?.kind === 'staff') {
+    const place = VERB_WORD[asking.station] ?? asking.station;
+    return status(`Nobody is at ${place}. Who takes over?`, true);
   }
+  if (asking?.kind === 'table') return status(`Table ${asking.table} asks why they are waiting.`, true);
 
   const uncovered = actionableStaffing(s)[0];
-  if (uncovered && s.request?.state !== 'asking')
-    return status(noCoverWords(VERB_WORD[uncovered.station] ?? uncovered.station));
-
-  if (s.request?.state === 'asking') {
-    if (queued.some((input) => input.kind === 'answer'))
-      return status(`Waiting for ${nameOf(s, s.request.who)} to respond.`);
-    return status(`${nameOf(s, s.request.who)} is waiting for your answer.`, true);
-  }
+  if (uncovered) return status(noCoverWords(VERB_WORD[uncovered.station] ?? uncovered.station));
 
   const queuedAsk = queued.find(
     (input) => input.kind === 'ask' && s.cooks.some((c) => c.id === input.cook && c.here && !c.gone),
@@ -73,7 +65,10 @@ export function serviceStatus(s: GameState): ServiceStatus {
   if (queuedAsk?.kind === 'ask') return status(`Waiting for ${nameOf(s, queuedAsk.cook)}’s answer.`);
 
   const pending = s.cooks.find((c) => c.here && !c.gone && c.pending);
-  if (pending) return status(`Waiting for ${nameOf(s, pending.id)}’s answer.`);
+  // Their words are already on the page: what is left is only the walk.
+  const replied =
+    pending && s.said.some((l) => l.who === pending.id && l.kind === 'answer' && l.at >= s.minute - 1);
+  if (pending && !replied) return status(`Waiting for ${nameOf(s, pending.id)}’s answer.`);
 
   const open = s.tickets.filter((t) => t.status === 'open');
   if (!open.length)
@@ -104,9 +99,9 @@ export function serviceStatus(s: GameState): ServiceStatus {
     const left = leftEmpty(s, missing);
     const others = missing.filter((st) => !left.includes(st));
     const leftText = left.some((st) => overdue(s, st))
-      ? `You left ${stationList(left)} empty, and orders are waiting.`
+      ? `Nobody is at ${stationList(left)}, and orders are waiting.`
       : left.length
-        ? `You left ${stationList(left)} empty.`
+        ? `Nobody is at ${stationList(left)}, as you decided.`
         : '';
     if (left.length && !others.length) return status(leftText);
     const names = stationList(others);
@@ -136,6 +131,12 @@ export function serviceStatus(s: GameState): ServiceStatus {
 export function tableLost(s: GameState): string {
   const line = s.said.findLast((x) => x.who === 'narrator' && /^Table \d+ left after waiting/u.test(x.text));
   return line && s.minute - line.at <= 4 ? line.text : '';
+}
+
+/** The moment when the till holds the whole bill, for a few minutes. */
+export function billReached(s: GameState): string {
+  const line = s.said.findLast((x) => x.who === 'narrator' && x.text.startsWith('The till now holds the '));
+  return line && s.minute - line.at <= 6 ? line.text : '';
 }
 
 /** Only the nearest walkout is named; patience stays in the world's words. */

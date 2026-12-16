@@ -12,7 +12,7 @@ import {
 } from '../src/sim/kitchen.ts';
 
 function currentRun() {
-  const state = newGame(42, 'pass@20');
+  const state = newGame(42, 'pass@21');
   queueInput(state, { kind: 'board', rows: boardDefaults(state) });
   queueInput(state, { kind: 'open' });
   step(state);

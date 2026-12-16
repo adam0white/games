@@ -22,7 +22,7 @@ const copySize = (s: GameState) => {
 };
 
 it('sends the inputs, a summary and the version, and they are enough to play the run again', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   while (s.phase === 'service') step(s);
@@ -96,7 +96,7 @@ it('hands the lab nothing but that record', () => {
 });
 
 it('opens a file without a record of ownership only when nobody in it came from another game', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   expect(guardedContinuity(s)).toMatchObject({
     authority: 'pass-authority/1',
     skipped: [],

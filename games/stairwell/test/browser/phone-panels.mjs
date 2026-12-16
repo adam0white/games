@@ -215,9 +215,12 @@ try {
         game.render();
       });
       await fullyReachable(
-        page.getByText('I promised, and then I changed my mind. On Monday I had no bread from you.', {
-          exact: false,
-        }),
+        page.getByText(
+          'I had promised you. Then I took it back, and you know it. On Monday I had no bread from you.',
+          {
+            exact: false,
+          },
+        ),
         'Reason for breaking a pledge',
       );
       await page.getByRole('button', { name: 'See the tally' }).tap();

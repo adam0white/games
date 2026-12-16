@@ -5,7 +5,6 @@ import { claimWords, nameOf } from '../sim/building-words.ts';
 import { buildingEngine, buildingFloor, buildingTravelMinutes } from '../sim/hf-game.ts';
 import { bodyForecastHint, residentHints } from '../sim/hf-hints.ts';
 import { type BuildingRun, HF_MINUTE } from '../sim/hf-run.ts';
-import { complaint, ENOUGH, standingRefusal, weigh } from '../sim/hf-vote.ts';
 import { type BuildingWorld, buildingDay } from '../sim/hf-world.ts';
 import { recapReading } from './recap.ts';
 
@@ -131,6 +130,8 @@ export function selfReadingFromRun<W>(run: BuildingRun<W>): string[] {
         : undefined;
     if (
       !action ||
+      // Everybody expects food and rest to feel good. That is no news about this caretaker.
+      (!target && ['eat', 'drink', 'sleep', 'rest'].includes(actionId ?? '')) ||
       extra.length ||
       (target && !targetName) ||
       expectation.samples === 0 ||
@@ -156,13 +157,8 @@ export function wordHint(world: BuildingWorld, id: Rid): string {
   const day = buildingDay(world);
   const weekday = world.month ? ((day - 1) % 7) + 1 : day;
   if (weekday < 4) return 'Ask from Thursday at 07:00, face to face.';
-  const resident = world.residents.find((r) => r.id === id);
-  if (!resident) throw Error('The building has lost this resident.');
-  return !standingRefusal(resident) && weigh(resident.memories ?? []) >= ENOUGH
-    ? 'Your week with them looks good enough.'
-    : complaint(resident.memories ?? [])
-      ? 'They have a complaint about this week.'
-      : 'You have not done much for them yet.';
+  // The answer is theirs to give. The button says only what asking costs.
+  return 'One answer a day. After a no, you can ask again on another day.';
 }
 
 const routeForecasts = new WeakMap<BuildingWorld, { at: number; from: Place; to: Place; text: string }>();
@@ -219,6 +215,7 @@ export function tellables(world: BuildingWorld, to: Rid): Tellable[] {
     )
       continue;
     if (prop === 'notice:water' && (world.minute >= 2 * 1440 + 600 || to === 'burak')) continue;
+    // A night visitor is no news to the neighbours once he has said who he is.
     const c = belief.credence;
     if (Math.abs(c - 0.5) < 0.1) continue;
     const value = c > 0.5;

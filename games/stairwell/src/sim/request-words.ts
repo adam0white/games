@@ -98,6 +98,20 @@ const tellings: Record<
       },
     ];
   },
+  notice(hacer, sevim) {
+    return [
+      {
+        helped: 'you put up my notice in my own words.',
+        sore: `you put up ${sevim}’s version of my notice, with the red pencil in it.`,
+        missed: 'you left the frame by the street door empty.',
+      },
+      {
+        helped: 'you put up the notice as I had corrected it.',
+        sore: `you put up ${hacer}’s notice without my correction.`,
+        missed: 'you left the frame by the street door empty.',
+      },
+    ];
+  },
   door() {
     return [
       {

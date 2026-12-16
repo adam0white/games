@@ -79,6 +79,11 @@
   min-height: 0;
   height: auto;
 }
+/* An open question or a job list must not move the cooks' buttons, on a short page either. */
+.people-service.service > .sheet,
+.people-service.choosing > .sheet {
+  padding-top: 4px;
+}
 /* Every open order in words, the stock and what was lost. It covers the buttons until it is closed. */
 .service-more {
   z-index: 2;
@@ -274,4 +279,88 @@
     line-height: 1.2;
     white-space: normal;
   }
+}
+/* The clock is also the pause button. */
+.people-service #pause {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 92px;
+  min-height: 42px;
+  padding: 0 8px;
+  border: 1.5px solid var(--ink-soft);
+  font-size: 17px;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.people-service #pause small {
+  font-size: 11px;
+}
+.people-service #pause-word {
+  font-size: 12px;
+  line-height: 15px;
+}
+.people-service #pause[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.service-line .good-news {
+  font-weight: 700;
+}
+/* A question that waits while a cook's jobs are open takes one line above them. */
+.asking-line:empty {
+  display: none;
+}
+.asking-line button {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-color: var(--rope);
+  font-size: 14px;
+  text-align: left;
+}
+#menu-speed button[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+  font-weight: 700;
+}
+#menu-speed button[aria-pressed="true"]::before {
+  content: "✓ " / "";
+}
+/* What a cook will probably say must be readable on a phone. */
+.people-service .verbs .h {
+  font-family: var(--text);
+  font-size: 14px;
+  line-height: 1.2;
+}
+.bill-result {
+  padding: 8px 12px;
+  border: 2px solid #3f6a36;
+  font-size: 18px;
+}
+.bill-result.bill-short {
+  border-color: var(--rope);
+}
+.early-booking.early-gap {
+  margin: 4px 0 8px;
+  padding: 2px 10px;
+  font-size: 16px;
+  line-height: 1.3;
+  border-left: 4px solid var(--rope);
+}
+.board-answered {
+  padding: 6px 10px;
+  border-left: 4px solid #3f6a36;
+  font-weight: 600;
+}
+.board-said {
+  grid-column: 1 / -1;
+  margin: 2px 0 4px;
+}
+/* The day on the red button is as easy to read as the word before it. */
+#cont .soft,
+#cont small {
+  color: inherit;
 }

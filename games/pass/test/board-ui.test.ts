@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { boardDefaults, cloneState, newGame, queueInput } from '../src/sim/kitchen.ts';
 import {
+  answerLines,
   boardMoneyEstimate,
   boardReplies,
   breakSlots,
   earlyCoverageWarnings,
   openingBoard,
+  shareTonight,
 } from '../src/ui/board.ts';
 
 describe('board presentation choices', () => {
   it('counts tonight pay and an already recorded surcharge in the current board gap', () => {
     // Host-only accounting inputs. This does not claim a played week-two native run.
-    const opening = newGame(42, 'pass@20');
+    const opening = newGame(42, 'pass@21');
     const before = cloneState(opening);
     const founders = opening.crew.map((m) => ({ ...m, founder: true }));
     const hired = founders.map((m, i) => (i === 0 ? { ...m, founder: false, wage: 40 } : m));
@@ -55,7 +57,7 @@ describe('board presentation choices', () => {
     expect(cloneState(opening)).toEqual(before);
   });
   it('names the default break that leaves the grill empty for the 18:12 table (F-2168)', () => {
-    const s = newGame(42, 'pass@20');
+    const s = newGame(42, 'pass@21');
     const rows = openingBoard(s);
     const warnings = earlyCoverageWarnings(s, rows);
     // The default plan is unchanged: someone still has a break that overlaps the early table.
@@ -73,7 +75,7 @@ describe('board presentation choices', () => {
     expect(earlyCoverageWarnings({ ...s, night: 4 }, rows)).toEqual([]);
   });
   it('names the time the station really empties when a break starts after 18:12 (F-2168)', () => {
-    const s = newGame(42, 'pass@20');
+    const s = newGame(42, 'pass@21');
     const rows = openingBoard(s).map((row) => ({ ...row, breakAt: row.cook === 'selim' ? 1095 : 1185 }));
     const late = earlyCoverageWarnings(s, rows).join(' ');
     expect(late).toContain(
@@ -100,13 +102,13 @@ describe('board presentation choices', () => {
       expect(breakSlots(time).every((slot) => slot.minute >= 1050 && slot.minute <= 1295)).toBe(true);
     }
   });
-  it('keeps pass@20 opening relief as an explicit player choice', () => {
-    const s = newGame(42, 'pass@20');
+  it('keeps pass@21 opening relief as an explicit player choice', () => {
+    const s = newGame(42, 'pass@21');
     s.previousBoard = boardDefaults(s).slice(0, -1);
     expect(openingBoard(s).every((row) => row.cover === null)).toBe(true);
   }, 120000);
   it('previews real answers without changing a notebook and matches the committed answers', () => {
-    const s = newGame(42, 'pass@20');
+    const s = newGame(42, 'pass@21');
     const before = cloneState(s);
     const replies = boardReplies(s);
     expect(cloneState(s)).toEqual(before);
@@ -116,9 +118,31 @@ describe('board presentation choices', () => {
   });
   it('preserves an intentional uncovered board when the same crew returns', () => {
     // Host-state fixture: the same crew and saved board at the second opening.
-    const s = newGame(42, 'pass@20');
+    const s = newGame(42, 'pass@21');
     s.night = 2;
     s.previousBoard = boardDefaults(s).map((row) => ({ ...row, cover: null }));
     expect(openingBoard(s).every((row) => row.cover === null)).toBe(true);
   });
+});
+
+it('the red mark asks less of a quiet Monday than of a full Saturday, and the week adds up to the bill', () => {
+  let till = 0;
+  const marks = [1, 2, 3, 4, 5, 6].map((night) => {
+    const share = shareTonight(night, 7500 - till);
+    till += share;
+    return share;
+  });
+  // Fifteen tables at most come on Monday. They pay 40 to 60 each, so about 800 is a night with nothing lost.
+  expect(marks[0]).toBeLessThanOrEqual(750);
+  expect(marks[5]).toBeGreaterThan(1500);
+  expect(till).toBeGreaterThanOrEqual(7500);
+  expect(till).toBeLessThan(7600);
+});
+
+it('puts the words of the cook who takes over on a line of their own', () => {
+  expect(answerLines('I eat at 18:35. Rafi: “I’ll go at 18:35.”')).toEqual([
+    '“I eat at 18:35.”',
+    'Rafi: “I’ll go at 18:35.”',
+  ]);
+  expect(answerLines('I eat at 18:35.')).toEqual(['“I eat at 18:35.”']);
 });

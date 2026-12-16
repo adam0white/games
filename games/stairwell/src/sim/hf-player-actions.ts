@@ -11,11 +11,9 @@ import {
   interruptBuildingPerson,
 } from './hf-game.ts';
 import { currentBody } from './hf-readings.ts';
-import { HF_MINUTE } from './hf-run.ts';
 import { storySittingBuilding } from './hf-stories.ts';
-import { askForVote, remember } from './hf-vote.ts';
+import { askForVote, remember, TOO_EARLY } from './hf-vote.ts';
 import { type BuildingWorld, buildingDay, buildingPeopleTogether, sayBuilding } from './hf-world.ts';
-import { PRIVATE_LINES, STORY_LINES } from './stories.ts';
 
 function resident(world: BuildingWorld, id: Rid) {
   const found = world.residents.find((resident) => resident.id === id);
@@ -75,7 +73,15 @@ export function sitBuilding(world: BuildingWorld, who: Rid, topic?: 'boundaries'
   const radio = who === 'hacer' && world.minute % 1440 >= 17 * 60 && !heardRadio;
   const saidWish = world.said.some((entry) => entry.who === who && entry.text === WISHES[who]);
   const day = buildingDay(world);
-  const wish = !saidWish && (day === 4 || day === 5);
+  // A wish that the week has already answered is not a wish any more.
+  const answered = {
+    hacer: world.situations?.some((entry) => entry.kind === 'door' && entry.result !== undefined),
+    derya: world.situations?.some((entry) => entry.kind === 'door' && entry.result !== undefined),
+    sevim: world.stories?.fund.agreed,
+    burak: world.stories?.fund.agreed,
+    tarik: world.stories?.fund.agreed,
+  }[who];
+  const wish = !saidWish && !answered && (day === 4 || day === 5);
   // The radio and the wish do not use up one of their own lines: the next sitting goes on where they were.
   const line = wish
     ? WISHES[who]
@@ -99,87 +105,11 @@ export function sitBuilding(world: BuildingWorld, who: Rid, topic?: 'boundaries'
   ]);
   storySittingBuilding(world, who);
 }
-export function canReplyBuilding(world: BuildingWorld, who: Rid): boolean {
-  const sit = [...world.inputs].reverse().find((input) => input.kind === 'sit' || input.kind === 'reply');
-  const line =
-    sit?.kind === 'sit'
-      ? [...world.said]
-          .reverse()
-          .find(
-            (entry) =>
-              entry.at === sit.at &&
-              ((entry.who === who && entry.kind === 'voice') ||
-                (entry.who === 'narrator' && entry.text === `You sit quietly with ${nameOf(who)}.`)),
-          )
-      : undefined;
-  const authored =
-    line?.who === who &&
-    [
-      ...SIT_LINES[who],
-      RADIO_LINE,
-      WISHES[who],
-      ...Object.values(PRIVATE_LINES),
-      ...Object.values(STORY_LINES),
-    ].includes(line.text);
-  return (
-    !!authored &&
-    !world.pendingReply &&
-    sit?.kind === 'sit' &&
-    sit.who === who &&
-    world.minute - sit.at <= 30 &&
-    buildingPeopleTogether(world, KAPICI, who) &&
-    !world.k.walk &&
-    world.k.busyTask === null
-  );
-}
-export function replyBuilding(world: BuildingWorld, who: Rid, reply: 'thank' | 'listen'): void {
-  if (!canReplyBuilding(world, who) || !canSpeakBuilding(world, who)) return;
-  if (!caretakerScene(world, `reply:${who}`, 'talk', 2, 0.02)) return;
-  sayBuilding(world, KAPICI, reply === 'thank' ? 'Thank you for telling me.' : 'I am listening.', 'voice');
-  interruptBuildingPerson(world, who, 'The resident considers a reply.');
-  const choice = chooseBuilding(
-    world,
-    who,
-    [
-      buildingOffer(who, 'reply-continue', 'talk', 2, {
-        label: 'respond',
-        target: KAPICI,
-        expected: { needs: { belonging: 0.04 }, followedBy: [], provenance: [] },
-      }),
-      buildingOffer(who, 'reply-stop', 'wait', 2, {
-        label: 'leave the subject',
-        expected: { needs: { autonomy: 0.1 }, followedBy: [], provenance: [] },
-      }),
-    ],
-    'The resident chooses whether to continue.',
-  );
-  const caretaker = buildingEngine(world).active.find(
-    (activity) => activity.person === KAPICI && activity.offer.id === `scene:reply:${who}`,
-  );
-  const listener = buildingEngine(world).active.find(
-    (activity) => activity.person === who && activity.offer.id === choice.chosenAffordanceId,
-  );
-  // The interrupted routine no longer owns the resident's next boundary.
-  // A rejected offer leaves the next ordinary decision available.
-  resident(world, who).until = listener
-    ? Math.ceil((listener.start + listener.offer.durationMs - world.protocol.phase) / HF_MINUTE)
-    : world.minute + 1;
-  if (caretaker && listener)
-    world.pendingReply = {
-      who,
-      accepted: choice.chosenAffordanceId === 'reply-continue',
-      caretakerId: caretaker.id,
-      residentId: listener.id,
-      caretakerStatus: null,
-      residentStatus: null,
-    };
-}
-
 /** A first request waits for Thursday. A resident who has answered can be asked again. */
 export function askWordBuilding(world: BuildingWorld, who: Rid): void {
   if (!canSpeakBuilding(world, who)) return;
   if (!resident(world, who).word && (buildingDay(world) - 1) % 7 < 3)
-    sayBuilding(world, who, 'Ask me from Thursday. We’ll see then.', 'voice');
+    sayBuilding(world, who, TOO_EARLY, 'voice');
   else askForVote(world, who);
 }
 

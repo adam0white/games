@@ -42,11 +42,14 @@ function gateComplaint(world: BuildingWorld, person: Rid): void {
 
 export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void {
   if (world.phase !== 'day') return;
-  const witnesses = world.residents.filter(
-    (resident) =>
-      resident.where === 'step' ||
-      (resident.id === 'hacer' && resident.where === 'home') ||
-      resident.stairsUntil >= world.minute,
+  // Nobody on the stairs or behind a door sees what happens down the street.
+  const outside = world.k.at === 'bakery' || world.k.at === 'shop';
+  const witnesses = world.residents.filter((resident) =>
+    outside
+      ? resident.where === world.k.at
+      : resident.where === 'step' ||
+        (resident.id === 'hacer' && resident.where === 'home') ||
+        resident.stairsUntil >= world.minute,
   );
   if (what === 'gate') {
     if (!['step', 'room', 'landing:0'].includes(world.k.at)) {
@@ -62,11 +65,12 @@ export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void
         (task) => task.kind === 'bread' && task.for === id && task.carried && task.done === undefined,
       ),
     );
-    if (papers.some((task) => !task) || world.swappedDay === buildingDay(world)) {
+    const already = Math.abs(world.swappedDay) === buildingDay(world);
+    if (papers.some((task) => !task) || already) {
       sayBuilding(
         world,
         'narrator',
-        world.swappedDay === buildingDay(world)
+        already
           ? 'You have already done that once today.'
           : 'You need both Hacer’s and Sevim’s papers in the basket.',
         'journal',
@@ -98,8 +102,10 @@ export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void
       gateComplaint(world, witness.id);
     } else {
       remember(world, witness.id, { kind: 'swap-seen' });
+      // The papers go back, so nobody finds the wrong crossword later.
+      world.swappedDay = -buildingDay(world);
       recordBuildingConsequence(world, {
-        summary: `${nameOf(witness.id)} saw you swap the newspapers and asked you to put them back.`,
+        summary: `${nameOf(witness.id)} saw you swap the newspapers and made you put them back.`,
         sore: witness.id,
         weight: 2,
       });

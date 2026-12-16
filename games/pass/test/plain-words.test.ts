@@ -36,7 +36,7 @@ const ENGINE = [
 const faults = (text: string) => ENGINE.filter((rule) => rule.test(text)).map(String);
 
 it('shows no framework text, and no line again and again, over the first week and its Sunday', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   const shown = new Map<string, Set<string>>();
   const nightly = new Map<string, number>();
   const show = (route: string, text: string | undefined) => {

@@ -3,10 +3,15 @@ import { actBuilding, advanceBuildingMinute, openBuilding } from '../src/sim/hf-
 import { activeContestedSituation } from '../src/sim/hf-situations.ts';
 import { clockOf } from '../src/sim/hf-view.ts';
 import { MONTH_VERSION, WORK_START_VERSION } from '../src/sim/hf-world.ts';
-import { canWait, playback, SPEEDS, untilSomethingHappens } from '../src/ui/playback.ts';
+import { canWait, dueJob, playback, SPEEDS, untilSomethingHappens } from '../src/ui/playback.ts';
 
-test('Automatic gives orders extra time and keeps travel brisk', () => {
+test('Automatic waits for a player who stands free, with or without orders, and keeps travel brisk', () => {
   const world = openBuilding(11);
+  // Nobody should watch an empty clock, so time moves only with a trip, work, Skip or Resume.
+  const idle = openBuilding(11);
+  idle.tasks = [];
+  expect(playback(world, false, false).rate).toBe(0);
+  expect(playback(idle, false, false).rate).toBe(0);
   expect(playback(world, false, false, null, true).rate).toBe(3);
   expect(canWait(world, false)).toBe(true);
   actBuilding(world, { kind: 'go', to: 'bakery' });
@@ -64,14 +69,16 @@ test('Skip stops with enough time to finish an open job and holds an open conver
       place: 'room',
       work: 8,
       from: world.minute,
-      by: world.minute + 11,
+      by: world.minute + 31,
     },
   ];
   expect(untilSomethingHappens(world)).toEqual({
-    minutes: 3,
-    reason: 'Start now for Burak’s job, due at 07:11.',
+    minutes: 13,
+    reason: 'Start by 07:23 for Burak’s job, due at 07:31.',
   });
-  expect(world.minute + 8).toBe(world.tasks[0]?.by);
+  // Ten minutes are left to read, to choose and to begin.
+  expect(world.minute + 8 + 10).toBe(world.tasks[0]?.by);
+  expect(dueJob(world)?.id).toBe(1);
   expect(untilSomethingHappens(world).minutes).toBe(0);
   expect(canWait(world, true)).toBe(false);
 });
@@ -105,7 +112,9 @@ test('waiting at Burak’s door warns before each due time and hands over the pa
     const skipped = untilSomethingHappens(world, parcel.id, warned);
     expect(skipped.minutes).toBe(world.minute - from);
     // A press never carries an order past its due time, unless the player was told one minute before.
-    for (const task of open) if (world.minute >= task.by) expect(from).toBe(task.by - 1);
+    // The parcel itself was tried in time, so its own hour no longer matters.
+    for (const task of open)
+      if (world.minute >= task.by && task.id !== parcel.id) expect(from).toBe(task.by - 1);
     reasons.push(skipped.reason);
     warned = true;
   }
@@ -118,20 +127,26 @@ test('waiting at Burak’s door warns before each due time and hands over the pa
   expect(parcel.hook).toBe(false);
 });
 
-test('the parcel’s own due time stops the wait, and a second press goes on', () => {
+test('a parcel brought in time to a closed door is never late, and comes back as an order the next day', () => {
   const world = openBuilding(8);
   const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'burak')!;
   while (world.minute < parcel.from) advanceBuildingMinute(world);
   actBuilding(world, { kind: 'go', to: 'room' });
   actBuilding(world, { kind: 'go', to: 'door:burak' });
   while (world.k.walk || world.k.busyTask !== null) advanceBuildingMinute(world);
-  world.tasks = [parcel];
+  expect(parcel.tried).toBeLessThanOrEqual(world.minute);
   parcel.by = world.minute + 10;
-  const reason = `Burak’s parcel is due at ${clockOf(parcel.by)}, and Burak isn’t back.`;
-  expect(untilSomethingHappens(world, parcel.id)).toEqual({ minutes: 9, reason });
-  // The same minute warns again until the player skips on from that warning.
-  expect(untilSomethingHappens(world, parcel.id)).toEqual({ minutes: 0, reason });
-  expect(untilSomethingHappens(world, parcel.id, true).minutes).toBeGreaterThan(0);
+  world.tasks = [parcel];
+  expect(untilSomethingHappens(world, parcel.id).reason).not.toContain('is due at');
+  // He comes home to nobody: the caretaker has left the door.
+  world.k.at = 'room';
+  while (world.phase === 'day') advanceBuildingMinute(world);
+  expect(parcel.done).toBeUndefined();
+  expect(parcel.from).toBeGreaterThan(1440);
+  expect(
+    world.residents.find(({ id }) => id === 'burak')?.memories?.some((m) => m.kind === 'missed') ?? false,
+  ).toBe(false);
+  expect(world.said.some((line) => line.text.includes('It is on tomorrow’s list'))).toBe(true);
 });
 
 test('Skip stops before two residents give up waiting for an answer', () => {

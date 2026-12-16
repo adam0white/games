@@ -26,16 +26,9 @@ test('a resident thanks you for found work in her own words, without the caretak
   }
 });
 
-function unclearTalk() {
+test('nobody is told about talk they could not make out', () => {
   const world = openBuilding(8);
   actBuilding(world, { kind: 'go', to: 'step' });
-  while (world.phase === 'day') {
-    advanceBuildingMinute(world);
-    const line = world.said.find(({ text }) => text.startsWith('You could not make out'));
-    if (line) return line.text;
-  }
-}
-
-test('unclear talk is described in plain words', () => {
-  expect(unclearTalk()).toBe('You could not make out what they said.');
+  while (world.phase === 'day') advanceBuildingMinute(world);
+  expect(world.said.some(({ text }) => /could not make out/.test(text))).toBe(false);
 });

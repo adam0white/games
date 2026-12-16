@@ -1,35 +1,50 @@
 /** The building's existing authored door dialogue. */
 import type { Rid } from './building-cast.ts';
-export const THANKS: Record<Rid, string[]> = {
+/** What has to be so before a resident says the line. `thanksFor` in hf-game.ts looks it up in the record. */
+export type Needs = 'by the hour' | 'at their door' | 'not sat today' | 'never sat' | 'often helped';
+export type Thanks = string | { text: string; if: Needs[] };
+export const THANKS: Record<Rid, Thanks[]> = {
   hacer: [
-    'Ah, there you are. Will you sit for a minute? No? You are always busy.',
-    'You are quick. At home Rıza brings my bread now, by bicycle, and he is still late.',
+    { text: 'Ah, there you are. You are always busy. One day you will sit down.', if: ['never sat'] },
+    {
+      text: 'You are quick. Back home Rıza brings the bread to my street now, by bicycle, and he is still late.',
+      if: ['by the hour'],
+    },
     'Leave it on the stool. Be careful around the cat, if there is a cat.',
+    {
+      text: 'I heard your feet on the stairs and put the kettle on. Sit for a minute.',
+      if: ['at their door', 'not sat today'],
+    },
   ],
   sevim: [
-    'Thank you. You got it exactly right, for once.',
-    'Put it there, please. Be careful of the mat.',
-    'You arrived on time. I noticed.',
+    'Thank you. You got it exactly right. That is rarer than you think.',
+    { text: 'Put it there, please. Be careful of the mat.', if: ['at their door'] },
+    { text: 'You came on time. I noticed.', if: ['by the hour'] },
   ],
-  burak: ['Thanks, my friend. I mean it.', 'That is perfect. Thank you.', 'You have helped me so much.'],
+  burak: [
+    'Thanks, my friend. I mean it.',
+    'That is perfect. Thank you.',
+    { text: 'You have helped me so much.', if: ['often helped'] },
+  ],
   derya: ['You’re kind. Thank you.', 'Oh, thank you. I am very tired.', 'Thank you. I mean it.'],
   tarik: [
-    'Thank you, son. These stairs are hard for me.',
-    'May your legs stay strong. Thank you for coming up here.',
-    'Thank you. Sit a minute, if you can.',
+    { text: 'Thank you, son. These stairs are hard for me.', if: ['at their door'] },
+    { text: 'May your legs stay strong. Thank you for coming up here.', if: ['at their door'] },
+    { text: 'Thank you. Sit a minute, if you can.', if: ['at their door', 'not sat today'] },
+    'Thank you, son. That is one thing less for an old man to carry.',
   ],
 };
-export const JOB_THANKS: Record<Rid, string[]> = {
+export const JOB_THANKS: Record<Rid, Thanks[]> = {
   hacer: [
     'Look at that, done already. Rıza says he complained through every job here.',
     'Good. I do not have to worry about that job now.',
   ],
-  sevim: ['You did it properly. Thank you.', 'That’s been bothering me for a week.'],
-  burak: ['You have helped me so much, honestly.', 'I owe you a coffee.'],
+  sevim: ['You did it properly. Thank you.', 'Good. Now I can stop looking at it.'],
+  burak: [{ text: 'You have helped me so much, honestly.', if: ['often helped'] }, 'I owe you a coffee.'],
   derya: ['Thank you. That is one less thing to do.', 'You didn’t have to do that so well.'],
   tarik: [
     'I used to be able to do that with my own hands. Thank you, son.',
-    'Sit and have a tea for five minutes.',
+    { text: 'Sit and have a tea for five minutes.', if: ['at their door', 'not sat today'] },
   ],
 };
 /**
@@ -43,6 +58,7 @@ const FOUND_WORK: Record<string, string> = {
   'help carry a folding work table': 'moved the folding work table',
   'Water his plants. The key is under the mat.': 'watered my plants',
   'fix his dripping tap': 'fixed my dripping tap',
+  'look at the boiler because there is no hot water': 'looked at the boiler',
 };
 export function foundWorkLine(label: string): string {
   const done = FOUND_WORK[label];
@@ -79,7 +95,7 @@ export const SIT_LINES: Record<Rid, string[]> = {
     'Hacer heard a correction as a command. Perhaps I could have asked what she meant first.',
     'My child writes from abroad. I answer too formally, then wonder why the conversation feels distant.',
     'I still wake at six. There is no bell, and I get up for it.',
-    'You read the notice board before you pin something to it. Not everybody does.',
+    'I read every notice twice. Once for what it says, and once for what it wants.',
     'I have a red pencil in every room. I am trying to use them less.',
   ],
   burak: [
@@ -87,12 +103,12 @@ export const SIT_LINES: Record<Rid, string[]> = {
     'Could you hold this fold a moment? No, let us do it another evening. It is not quite ready.',
     'I like accounting. I also like making something that does not have to be useful.',
     'They gave me the building’s book because I am young and I can add. Nobody asked if I like meetings.',
-    'On Sunday I have to find ten good glasses. I have six.',
+    'On Sunday they all sit in this room. I clean for two days, and they look at the ceiling.',
     'It is nice when somebody sits down and has no receipt to show me.',
   ],
   derya: [
     'People are honest at four in the morning. Everybody says what they mean at four.',
-    'I sleep with the pillow over my head. I still hear your bell through it.',
+    'I sleep with the pillow over my head. I hear every bell in this building through it.',
     'People on the step count my visitors. Let them count.',
     'When I come home, everybody else is buying bread. I say good morning and go to bed.',
     'Yesterday a patient asked me what day it was. I had to look.',
@@ -156,14 +172,35 @@ export const ECE = {
   from: 1440 + 11 * 60 + 10,
   until: 1440 + 11 * 60 + 30,
   arrives:
-    'Ece, the courier, left a parcel for Mr Burak in your room. “I’m not lost,” she said. “I’m early for the next one.”',
-  sits: 'Ece called up to ask if anyone minds her sitting on the step for the length of a tea. You said nobody does. She is writing something down.',
+    'Ece, the courier, left a parcel for Mr Burak in your room. “I’m not lost,” she said. “I’m early for the next one.” She is sitting on the front step until half past eleven, for the length of a tea.',
+  /** Said once, if the caretaker comes to the step or to the room beside it while she is there. */
+  meets:
+    'Ece was on the step when you came for the parcel. “Hinges,” she said. “I can tell by the sound. Somebody up there is building something very small.”',
 } as const;
 
 /** Thursday morning, when the pump has broken. */
 export const PUMP_NOTE =
   'Mr Burak left a note under your door: “The pump costs ₺2,400 and the fund has ₺1,800. One flat is behind. If that flat sent me word that it will pay a little every week, I could order the pump and nobody would be named. I can’t ask. People tell you things when you sit with them.”';
 
-/** Wednesday morning, under the caretaker's door. */
+/** Monday morning, when he leaves for work. The rule of the week, and where it stands. */
 export const VOTE_NOTE =
-  'Mr Burak left a note under your door: “About your raise on Sunday. I vote yes only if you ask me, or if you have settled something for me. The others are the same. From Thursday, ask each of us at the door.”';
+  'Mr Burak left you a note before work: “On Sunday we five vote about your raise. You need three. So far nobody has promised you a vote, and nobody has refused. I vote yes if you have settled something for me, or if you ask me and I have no complaint. The others are the same. From Thursday you can ask. Also, the water will be off on Wednesday from ten to twelve. Please tell people. Nobody reads my notices.”';
+
+/** What each resident says when the caretaker tells them about the water in time. */
+export const WATER_THANKS: Record<Rid, string> = {
+  hacer: 'Wednesday, ten to twelve. I will fill the big pot. Thank you for telling me.',
+  sevim: 'Ten to twelve. Thank you. I would have put the washing in at ten.',
+  burak: 'I know. I wrote the notice. But thank you for reading it.',
+  derya: 'On Wednesday? Then I will wash before I sleep. Thank you.',
+  tarik: 'Good that you told me, son. I will fill the kettle and the basin.',
+};
+
+/** Hacer, when the caretaker tells her who the man is. */
+export const BROTHER_HEARD = {
+  before:
+    'Her brother. Then why does he come at midnight? A brother can ring at six, like a person. I still want that door bolted.',
+  bolted:
+    'Her brother. Then he stood out there, and I slept. I did not need to know that today. But better from you than from the stairs.',
+  after:
+    'Her brother? And nobody told me. I sat up half the night for a boy with a bag. You should have said it sooner, but you said it. Thank you.',
+} as const;

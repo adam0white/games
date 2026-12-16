@@ -45,7 +45,7 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 
 function mount(container: Element, still: boolean): Scene {
   // A still picture keeps its shape. In a low box it loses the roof first, never the caretaker's room.
-  container.innerHTML = `<svg class="cutaway" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${still ? 'xMidYMax slice' : 'none'}" aria-hidden="true" focusable="false">${buildingSvg()}${hallShades()}<g class="people">${['me', 'ece', ...RIDS].map((id) => `<g class="person" data-who="${id}"></g>`).join('')}</g>${roomShades()}</svg>${still ? '' : `<svg class="targets" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building"></svg>`}`;
+  container.innerHTML = `<svg class="cutaway" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${still ? 'xMidYMax slice' : 'none'}" aria-hidden="true" focusable="false">${buildingSvg()}${hallShades()}<g class="people">${['ece', ...RIDS, 'me'].map((id) => `<g class="person" data-who="${id}"></g>`).join('')}</g>${roomShades()}</svg>${still ? '' : `<svg class="targets" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building"></svg>`}`;
   const [art, targets] = container.children as unknown as [SVGSVGElement, SVGSVGElement | undefined];
   const people = new Map(
     [...art.querySelectorAll<SVGGElement>('.person')].map((g) => [g.getAttribute('data-who') as string, g]),
@@ -78,7 +78,26 @@ export function drawBuilding(container: Element, view: SceneView, still = false)
   paintPeople(scene, view);
   if (!scene.targets) return;
   const labels = targetsSvg(view);
-  if (labels !== scene.labels) scene.targets.innerHTML = scene.labels = labels;
+  if (labels === scene.labels) return;
+  scene.targets.innerHTML = scene.labels = labels;
+  fitLabels(scene.targets);
+}
+
+/**
+ * The widths in `text` are estimates for the two web fonts. A fallback font can be wider, so a drawn line is
+ * measured and set tighter only when it runs over. Call it again when a font arrives.
+ */
+export function fitLabels(targets: Element): void {
+  const lines = [...targets.querySelectorAll<SVGTextElement>('text[data-max]')];
+  if (!lines[0]?.getComputedTextLength) return;
+  for (const line of lines) line.removeAttribute('textLength');
+  const widths = lines.map((line) => line.getComputedTextLength());
+  lines.forEach((line, i) => {
+    const max = Number(line.dataset.max);
+    if ((widths[i] as number) <= max) return;
+    line.setAttribute('textLength', `${max}`);
+    line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+  });
 }
 
 function paintPeople(scene: Scene, view: SceneView): void {
@@ -131,7 +150,7 @@ const text = (x: number, y: number, words: string, cls: string, max = 0) => {
   const size = cls.includes('small') ? 4.5 : cls.includes('hand') ? 5.4 : 5.6;
   const tight =
     max && words.length * size > max ? ` textLength="${max}" lengthAdjust="spacingAndGlyphs"` : '';
-  return `<text class="lbl ${cls}" x="${x}" y="${y}"${tight}>${words}</text>`;
+  return `<text class="lbl ${cls}" x="${x}" y="${y}"${max ? ` data-max="${max}"` : ''}${tight}>${words}</text>`;
 };
 const plate = (b: Box) =>
   `<rect class="plate" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1.500"/>`;

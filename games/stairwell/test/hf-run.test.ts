@@ -174,7 +174,11 @@ test('an invalid reply does not publish staged money or host activity and can be
 });
 
 test('a two-person communication boundary restores and records actual received items once', () => {
-  const run = BuildingRun.open(buildingSpec(7), [openingPerson('kapici'), openingPerson('hacer')], empty());
+  const run = BuildingRun.open(
+    buildingSpec(7),
+    [openingPerson('kapici'), openingPerson('hacer'), openingPerson('burak')],
+    empty(),
+  );
   const pending = run.ingest(OPENING, [
     {
       id: 'conversation',
@@ -182,7 +186,8 @@ test('a two-person communication boundary restores and records actual received i
       source: { type: 'host', id: 'stairwell' },
       kind: 'conversation.requested',
       payload: {
-        speaker: 'kapici',
+        // Burak knows about the water from the start. The caretaker learns it from his note.
+        speaker: 'burak',
         listener: 'hacer',
         topicIds: ['notice:water'],
         maxClaims: 1,

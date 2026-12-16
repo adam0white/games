@@ -38,6 +38,7 @@ function unfinished(task: Task): string {
 export function waterOffBuilding(world: BuildingWorld): void {
   const events: BuildingEvent[] = [];
   let untold = false;
+  const ready: string[] = [];
   for (const resident of world.residents) {
     const evidenceId = `stairwell:water-off:${world.protocol.evidence++}`;
     events.push({
@@ -50,10 +51,9 @@ export function waterOffBuilding(world: BuildingWorld): void {
         value: true,
       },
     });
-    if (
-      !resident.told.some((told) => told.prop === 'notice:water' && told.value) &&
-      resident.where === 'home'
-    ) {
+    const told = resident.told.some((entry) => entry.prop === 'notice:water' && entry.value);
+    if (told && resident.id !== 'burak') ready.push(nameOf(resident.id));
+    if (!told && resident.where === 'home') {
       untold = true;
       events.push(social(world, resident.id, 'harm', 0.08));
     }
@@ -62,7 +62,7 @@ export function waterOffBuilding(world: BuildingWorld): void {
   sayBuilding(
     world,
     'narrator',
-    `Ten o’clock: the water went off, as the notice said.${untold ? ' Somebody had not read it, and shouted down the stairs.' : ''}`,
+    `Ten o’clock: the water went off, as the notice said.${ready.length ? ` ${ready.join(' and ')} had filled ${ready.length === 1 ? 'a pot' : 'their pots'}, because you had told them.` : ''}${untold ? ' Somebody who did not know shouted down the stairs.' : ''}`,
     'event',
   );
 }
@@ -80,6 +80,30 @@ export function endBuildingDay(world: BuildingWorld): void {
       world.protocol.wrongParcels.some((record) => record.task === task.id && record.done === undefined)
     )
       continue;
+    if (task.tried !== undefined && task.carried && day % 7 !== 6) {
+      // Brought in time to a closed door. It is tomorrow's order, and nobody holds it against the caretaker.
+      task.from = day * 1440 + 420;
+      task.by = day * 1440 + 20 * 60;
+      delete task.tried;
+      sayBuilding(
+        world,
+        'narrator',
+        `You took ${nameOf(task.for)}’s parcel to the door, and nobody opened. It is on tomorrow’s list. ${nameOf(task.for)} knows that you came.`,
+        'journal',
+      );
+      continue;
+    }
+    if (task.tried !== undefined && task.carried) {
+      task.done = world.minute;
+      task.hook = true;
+      sayBuilding(
+        world,
+        'narrator',
+        `${nameOf(task.for)} was not in again, so you left the parcel at the door with a note.`,
+        'journal',
+      );
+      continue;
+    }
     report.missed++;
     if (task.kind === 'bins') {
       task.done = world.minute;

@@ -1,4 +1,6 @@
-# Small games home (`/small/`)
+# Pocket: the small games' home (`/small/`)
+
+Players see the name Pocket (Turkish: Cep) since 2026-12-16; the address, the keys and the word "small" in code stay.
 
 2026-12-16: one of the site's four rooms ([root notes](../all/NOTES.md)), so it is one screen. Three views, one at a time: all 24 (the deck and a pick for each), With a friend, Three tonight (`#tonight` and `#together` open a view). The first-visit card that explained the three stops is gone: the stops name themselves. Music and Sound are on the page from 900 px and in Settings below that.
 

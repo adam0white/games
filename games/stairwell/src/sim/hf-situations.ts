@@ -8,15 +8,19 @@ import {
 import { nameOf } from './building-words.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingObservation } from './hf-game.ts';
 import { caretakerScene } from './hf-player-actions.ts';
-import { promiseAfter, remember as rememberWeek } from './hf-vote.ts';
+import { afterOneFavour, promiseAfter, remember as rememberWeek } from './hf-vote.ts';
 import { type BuildingWorld, reportBuilding, sayBuilding } from './hf-world.ts';
 import { DRAW, hashUnit } from './rng.ts';
+import { memoryWords } from './vote-words.ts';
 
 const MINS_PER_DAY = 1440;
 const OPENING_MINUTES = [10 * 60 + 20, 15 * 60 + 15] as const;
 const OPEN_FOR = 60;
 /** The two story requests stay open longer. The player has usually heard about them before. */
 const STORY_OPEN_FOR = 150;
+/** Monday's choice comes after the bread round. Friday's waits until Derya is awake. */
+const NOTICE_MINUTE = 9 * 60 + 15;
+const DOOR_MINUTE = 15 * 60 + 35;
 
 type Decision = {
   label: string;
@@ -183,10 +187,33 @@ const authored: Record<ContestedSituation['kind'], (a: string, b: string, varian
       missed: `You answered neither of them. The table stayed in the cellar. ${a}’s guests ate standing, and ${b} missed the post.`,
     };
   },
+  notice(hacer, sevim) {
+    return {
+      title: 'Two notices and one frame',
+      prompt: `${hacer} has written a notice for the street door: “Quiet after eleven, please. Somebody goes up at night, and I do not know his feet.” ${sevim} has corrected it in red pencil: “Visitors after eleven give their names at flat 1.” The frame by the door holds one sheet. Each of them asks you to put up hers.`,
+      choices: [
+        {
+          label: 'Put up Hacer’s own words',
+          minutes: 4,
+          summary: `You put up ${hacer}’s own notice. ${sevim} read it through her glasses and took her red pencil upstairs.`,
+          pleased: 'Thank you. It sounds like me. If you hear those feet, tell me.',
+          sore: 'It can be read in two ways. But it is up now, and you put it there.',
+        },
+        {
+          label: 'Put up Sevim’s correction',
+          minutes: 4,
+          summary: `You put up ${sevim}’s version. ${hacer} read it twice. She had asked for quiet, and now she is collecting names.`,
+          pleased: 'Thank you. Now nobody can misunderstand it.',
+          sore: 'I never asked for anybody’s name. Now they will all think that I did.',
+        },
+      ],
+      missed: `You put up neither notice. The frame by the street door stayed empty, and ${hacer} and ${sevim} each think that you took the other’s side.`,
+    };
+  },
   door(hacer, derya) {
     return {
       title: 'The street door tonight',
-      prompt: `${hacer} has seen a man go up to flat 5 late at night. She asks you to bolt the street door at ten tonight. ${derya} asks you to leave it on the latch. Somebody is coming to her late, and he has no key.`,
+      prompt: `${hacer} has heard a man at the door of flat 5 every night this week. She asks you to bolt the street door at ten tonight. ${derya} asks you to leave it on the latch. Somebody is coming to her late, and he has no key.`,
       choices: [
         {
           label: 'Bolt the door at ten',
@@ -236,7 +263,7 @@ export const isStoryRequest = (situation: Pick<ContestedSituation, 'kind'>): boo
   STORY_KINDS.some((kind) => kind === situation.kind);
 
 const closes = (situation: ContestedSituation) =>
-  situation.opensAt + (isStoryRequest(situation) ? STORY_OPEN_FOR : OPEN_FOR);
+  situation.opensAt + (isStoryRequest(situation) || situation.kind === 'notice' ? STORY_OPEN_FOR : OPEN_FOR);
 
 function scenario(situation: ContestedSituation): Scenario {
   const [a, b] = situation.people;
@@ -269,7 +296,14 @@ const hasRequest = (day: number, slot: number): boolean =>
   day > 7 || (day === 4 ? slot === 0 : day === 5 ? slot === 1 : true);
 
 export function planContestedSituations(world: BuildingWorld, day: number): void {
-  if (day === 1 || day % 7 === 0) return;
+  if (day % 7 === 0) return;
+  if (day === 1) {
+    const wait = Math.floor(hashUnit(world.seed, DRAW.situation, 1, 0, 3) * 15);
+    world.situations = [
+      { kind: 'notice', people: ['hacer', 'sevim'], opensAt: NOTICE_MINUTE + wait, variant: 0 },
+    ];
+    return;
+  }
   const available = RIDS.filter((id) => world.castPauses?.[id] !== 'paused');
   if (available.length < 2) return;
   const kinds = SITUATION_KINDS.map((kind, i) => ({
@@ -288,7 +322,8 @@ export function planContestedSituations(world: BuildingWorld, day: number): void
       world.situations.push({
         kind: story,
         people: story === 'door' ? ['hacer', 'derya'] : ['tarik', 'sevim'],
-        opensAt,
+        opensAt:
+          story === 'door' ? (day - 1) * MINS_PER_DAY + DOOR_MINUTE + Math.floor(draw(3) * 10) : opensAt,
         variant: 0,
       });
       continue;
@@ -342,10 +377,15 @@ export function activeContestedSituation(world: BuildingWorld) {
   if (!current) return;
   const copy = scenario(current);
   const [first, second] = copy.choices;
-  const [a, b] = current.people.map(nameOf);
+  const [a, b] = current.people;
   // The one thing a decision can cost on Sunday that the player already knows.
   const story = isStoryRequest(current);
-  const cost = (helped: string | undefined, down: Rid) => {
+  const cost = (up: Rid, down: Rid) => {
+    const helped = world.residents.find((entry) => entry.id === up);
+    const short = helped && afterOneFavour(helped);
+    const notYet = short
+      ? ` ${nameOf(up)} will still not promise you a vote for this alone: “${memoryWords(world, up, short)}”`
+      : '';
     const resident = world.residents.find((entry) => entry.id === down);
     const then = resident ? promiseAfter(resident, story ? 'crossed' : 'let-down') : 'none';
     const name = nameOf(down);
@@ -355,7 +395,7 @@ export function activeContestedSituation(world: BuildingWorld) {
         : then === 'none' && story
           ? ` ${name}’s vote rests on this.`
           : '';
-    return `Helps ${helped}. ${story ? `Goes against ${name}.` : `Lets ${name} down.`}${vote}`;
+    return `Helps ${nameOf(up)}.${notYet} ${story ? `Goes against ${name}.` : `Lets ${name} down.`}${vote}`;
   };
   return {
     id: current.opensAt,
@@ -367,8 +407,8 @@ export function activeContestedSituation(world: BuildingWorld) {
       : 'Both of them will remember it when they vote on Sunday.',
     closesAt: closes(current),
     choices: [
-      { label: `${first.label} · ${first.minutes} min`, cost: cost(a, current.people[1]) },
-      { label: `${second.label} · ${second.minutes} min`, cost: cost(b, current.people[0]) },
+      { label: `${first.label} · ${first.minutes} min`, cost: cost(a, b) },
+      { label: `${second.label} · ${second.minutes} min`, cost: cost(b, a) },
     ] as const,
   };
 }
@@ -467,8 +507,23 @@ export function settleContestedSituation(world: BuildingWorld, id: number, choic
   });
   rememberWeek(world, pleased, { kind: 'helped', of: id });
   rememberWeek(world, sore, { kind: story ? 'crossed' : 'let-down', of: id });
-  sayBuilding(world, pleased, decision.pleased, 'heard');
-  sayBuilding(world, sore, decision.sore, 'heard');
+  const knew = current.kind === 'door' && choice === 1 && world.residents.some(knowsBrother);
+  if (knew) rememberWeek(world, 'hacer', { kind: 'explained' });
+  const sorely = knew
+    ? 'A brother has feet like everybody else. I will lie awake and count them.'
+    : decision.sore;
+  answer(world, pleased, decision.pleased);
+  answer(world, sore, sorely);
+}
+
+const knowsBrother = (resident: BuildingWorld['residents'][number]) =>
+  resident.id === 'hacer' && resident.told.some((told) => told.prop === 'derya:brother' && told.value);
+/** Somebody who sleeps or is at work cannot answer across the stairs. Their words come on paper. */
+function answer(world: BuildingWorld, who: Rid, words: string): void {
+  const where = world.residents.find((resident) => resident.id === who)?.where;
+  if (where === 'asleep' || where === 'work' || where === 'shop')
+    sayBuilding(world, 'narrator', `${nameOf(who)} sent you a note: “${words}”`, 'event');
+  else sayBuilding(world, who, words, 'heard');
 }
 
 function boundary(world: BuildingWorld, minute: number): ContestedSituation | undefined {
@@ -496,7 +551,14 @@ export function advanceContestedSituations(world: BuildingWorld): void {
   }
   const copy = scenario(current);
   if (world.minute === current.opensAt) {
-    sayBuilding(world, 'narrator', `Two residents left requests: ${copy.title}`, 'event');
+    sayBuilding(
+      world,
+      'narrator',
+      current.kind === 'notice'
+        ? `Hacer and Sevim both want something from you. ${copy.title}.`
+        : `${nameOf(current.people[0])} and ${nameOf(current.people[1])} have each sent you a request. ${copy.title.replace(/([^?])$/, '$1.')}`,
+      'event',
+    );
     return;
   }
   current.result = 'expired';

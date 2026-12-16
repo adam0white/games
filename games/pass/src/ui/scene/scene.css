@@ -76,7 +76,20 @@
   animation-delay: -1.6s;
 }
 .kitchen-art .cook .wisp {
-  stroke-width: 0.9;
+  stroke-width: 1.5;
+}
+.kitchen-art .ringing {
+  fill: none;
+  stroke: var(--ink-fixed);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.kitchen-art .to-wash {
+  fill: none;
+  stroke: #a82f1d;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .kitchen-art .sweat {
   fill: #7ea7b8;
@@ -95,13 +108,22 @@
   font-size: 17px;
   font-weight: 600;
 }
+/* A portion on a slip is a box: a tick in green when it is made, empty when the kitchen still owes it. */
 .kitchen-art .made {
   fill: #3f6a36;
   stroke: #3f6a36;
 }
+.kitchen-art .made-tick {
+  fill: none;
+  stroke: #fffaf0;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .kitchen-art .owed {
   fill: #fffaf0;
-  stroke: var(--ink-fixed);
+  stroke: #a82f1d;
+  stroke-width: 1.2;
 }
 .kitchen-art .owes,
 .kitchen-art .count {

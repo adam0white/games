@@ -74,7 +74,7 @@ export function createNativeOwner(
     }
     try {
       const opening = ['open', 'resume', 'notebook', 'file'].includes(job.operation.kind);
-      const mutation = opening || ['act', 'step', 'wait'].includes(job.operation.kind);
+      const mutation = opening || ['act', 'step', 'wait', 'finish'].includes(job.operation.kind);
       if (data.revision !== job.expected + (mutation ? 1 : 0)) throw Error('Stale game worker revision.');
       const hasView = mutation || job.operation.kind === 'project';
       if (hasView) {

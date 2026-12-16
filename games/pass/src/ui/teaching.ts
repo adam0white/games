@@ -36,7 +36,10 @@ const cues: Record<Step, [string, string]> = {
   'ask-plan': ['#ask-board, #open-service', 'Ask the cooks. Each of them can agree or refuse.'],
   open: ['#open-service', 'You can still change a plan. Then open the doors.'],
   crew: ['[data-pick]', 'Tap a cook in the picture, or their button.'],
-  ask: ['[data-v]:not([disabled])', 'Choose a job to ask for. The one marked “now” is safe to try.'],
+  ask: [
+    '[data-v]:not([disabled])',
+    'Choose a job to ask for. The one marked “now” keeps them where they are.',
+  ],
   result: ['#caption', 'Read the reply under the picture, and watch where the cook goes.'],
 };
 
@@ -170,7 +173,7 @@ document.addEventListener(
       station: ['[data-field="station"]', 'break'],
       break: ['[data-field="break"]', 'cover'],
       cover: ['[data-field="cover"]', 'done'],
-      done: ['#board-done', 'ask-plan'],
+      done: ['#board-done, .board-editor-close', 'ask-plan'],
       'ask-plan': ['#ask-board', 'open'],
       open: ['#open-service', 'crew'],
       crew: ['[data-pick], .scene [data-cook]', 'ask'],
@@ -184,7 +187,11 @@ document.addEventListener(
         if (step === 'result' && !document.querySelector('[data-pick][aria-pressed="true"]')) finish();
       }, 8000);
     if (event.target.closest('#close, [data-pick], .scene [data-cook]')) setTimeout(() => mountTeaching(), 0);
-    const next = transitions[step];
+    // Done is done, whatever the player looked at in the plan. The practice then goes on with the cooks' answers.
+    const closedPlan =
+      ['station', 'break', 'cover'].includes(step) &&
+      event.target.closest('#board-done, .board-editor-close');
+    const next = closedPlan ? transitions.done : transitions[step];
     if (!next || !event.target.closest(next[0])) return;
     step = next[1];
     // The ordinary click handler renders the actual consequence first.

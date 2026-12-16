@@ -88,6 +88,7 @@ import {
 } from './hf4-person.ts';
 import { HF4_HOST, type KitchenCheckpoint, KitchenRun, type KitchenRunHost, MINUTE_MS } from './hf4-run.ts';
 import {
+  answerTable,
   attentionAvailable,
   clearTable,
   type GrillLesson,
@@ -107,11 +108,13 @@ import {
   recordPrivateAccount,
   reserveAttention,
   roomDelivery,
+  type TableAsk,
   takeIngredient,
 } from './kitchen-edition.ts';
 import {
   aboutYou,
   lapseLine,
+  MOTHER_NEXT_DAY,
   type NightEvent,
   REQUEST_LINES,
   resolveSeen,
@@ -119,10 +122,12 @@ import {
   VERB_WORD,
 } from './lines.ts';
 import { type NarrationEvidence, observeNarration } from './narration-edition.ts';
+import { SELIM_PRAYER_WINDOW } from './public-calendar.ts';
 import { hashUnit } from './rng.ts';
 import { drain, type Slices } from './slices.ts';
+import { PRAYER_NOW, PRAYER_SOON, SMOKE_THEN_MEAL, voiceOf } from './voices.ts';
 
-export const GAME_VERSION = 'pass@20';
+export const GAME_VERSION = 'pass@21';
 export const PRICE = 40;
 export const PIDE_PRICE = 15;
 const ASK = 0.5;
@@ -132,6 +137,8 @@ const COLD_WORK = 3.5;
 const OVEN_WORK = 6;
 const WASH_WORK = 1.4;
 const PLATES = 12;
+/** With this many clean plates or fewer, washing cannot wait. The picture shows it from here too. */
+export const FEW_PLATES = 3;
 const HF_WAGE = 6;
 /** Oven heat (0..1) at which pide bakes. */
 export const OVEN_HOT = 0.7;
@@ -166,6 +173,8 @@ export interface StaffingDecision {
   cover?: CookId;
   /** The absence this decision belongs to has not ended yet. */
   open?: boolean;
+  /** Cooks who already said no to this one. */
+  refused?: CookId[];
 }
 export type Input =
   | { at: number; kind: 'grill-lesson'; learner: string }
@@ -186,6 +195,7 @@ export type Input =
   | { at: number; kind: 'ask'; cook: CookId; verb: Verb; insist?: boolean; counter?: boolean }
   | { at: number; kind: 'jar'; choice: 'move' | 'talk' | 'leave' }
   | { at: number; kind: 'answer'; choice: 'yes' | 'no' }
+  | { at: number; kind: 'table'; choice: 'go' | 'stay' }
   | { at: number; kind: 'choose'; key: string; value: string }
   | { at: number; kind: 'pace'; value: 'nevin' }
   | { at: number; kind: 'open' };
@@ -213,6 +223,8 @@ export interface Ticket {
   party?: string;
   /** Actual party payment, including any kept-promise premium. */
   partyPay?: number;
+  /** What this table added for a quick meal (`QUICK_PAY`). */
+  quick?: number;
   /** The wedding order: trays due by this minute; no plates. */
   due?: number;
   status: 'waiting' | 'open' | 'served' | 'walked';
@@ -242,20 +254,27 @@ export interface PassAnswer {
   insisted?: boolean;
 }
 
+export type Detour = 'bathroom' | 'prayer' | 'hunger';
+
 export interface CookState {
   id: CookId;
   here: boolean;
   /** Left for the night (walked out, sent home, or went to someone). */
   gone: boolean;
-  pending: { s: Suggestion; verb: Verb; counter?: boolean; quiet?: boolean } | null;
+  pending: { s: Suggestion; verb: Verb; counter?: boolean; quiet?: boolean; heard?: boolean } | null;
   deferred: { s: Suggestion; verb: Verb; until: number } | null;
   /** A station turned down because of a break in progress: kept for the rest of that break. */
   breakDeferred: { verb: Verb; endsAt: number; rest: string; reason?: string; short?: string } | null;
+  /** Where the cook works now by agreement: their promise, or somebody else's station for a while. */
   cover?: { station: Station; until: number } | null;
+  /** The cook's word. Meals, prayer, the bathroom and relief work interrupt it; only the chef or going home ends it. */
+  promise?: { station: Station; until: number } | null;
+  /** A short absence the cook announced. It starts at `at`, and the cook then comes back alone. */
+  detour?: { why: Detour; at: number; started?: boolean } | null;
+  /** The chef agreed, or the cook decided, that they go home at this minute. */
+  leavesAt?: number;
   /** An HF4 quiet action completed during this agreed break; resume its meal once. */
   mealContinuationUntil?: number;
-  emergencyMealId?: string;
-  emergencyMealCompleted?: boolean;
   idleUntil: number;
   progress: number;
   /** Portions made in the current stretch (an honest world effect at its end). */
@@ -269,6 +288,8 @@ export interface CookState {
     events: NightEvent[];
     /** Stations the cook worked tonight, asked or not. */
     worked: string[];
+    /** The meal they really had tonight, and who worked at their station meanwhile. */
+    meal?: { at: number; cover?: CookId };
   };
   week: { complied: number; insisted: number; nights: number };
   /** Times made to comply in earlier weeks, halved each week: old pushing fades but is not forgotten. */
@@ -305,9 +326,15 @@ export interface BillResult {
   promiseBroken?: boolean;
 }
 
+/** A table served within this many minutes adds this much to what it pays. */
+export const QUICK_WAIT = 8;
+export const QUICK_PAY = 20;
+
 export interface NightReport {
   night: number;
   served: number;
+  /** Tables that got their food within QUICK_WAIT minutes and paid QUICK_PAY more. */
+  quick: number;
   walked: number;
   takings: number;
   tips: number;
@@ -427,6 +454,8 @@ export interface GameState {
   jarDecided: boolean;
   talkedToRafi: boolean;
   request: Request | null;
+  /** The table that asked a cook about its food, with the chef's answer. */
+  tableAsk?: TableAsk | null;
   regulars: Record<string, RegularState>;
   price: number;
   raises: number;
@@ -640,10 +669,6 @@ function bindHF4World(s: GameState) {
         const c = s.cooks.find((c) => c.id === work.person);
         if (c) {
           c.made = 0;
-          if (c.emergencyMealId === work.activity) {
-            delete c.emergencyMealId;
-            if (work.status === 'completed') c.emergencyMealCompleted = true;
-          }
         }
         if (c && work.status === 'completed')
           kitchenCompleted(s, c.id, work.action, Math.ceil(work.at / MINUTE_MS), work.activity);
@@ -735,6 +760,15 @@ function* dayHours(s: GameState, day: number): Slices<void> {
   const times = [
     { at: d + 600, affordance: offer('meal', { duration: 30, advertises: { food: 0.6, water: 0.6 } }) },
     { at: d + 840, affordance: offer('meal', { duration: 30, advertises: { food: 0.6, water: 0.6 } }) },
+    {
+      at: d + 1014,
+      affordance: offer('toilet', {
+        label: 'use the bathroom',
+        duration: 3,
+        effort: 0,
+        advertises: { relief: 0.4 },
+      }),
+    },
     { at: d + 1020, affordance: offer('wait', { duration: 20 }) },
   ];
   yield* livedKitchenHours(
@@ -845,12 +879,16 @@ function* sleepHours(s: GameState, n: number): Slices<void> {
   );
 }
 
+/** Cold dishes that Dilek prepares before opening, on the day after the chef let her go to her mother. */
+const EARLY_SALADS = 12;
+
 function startNight(s: GameState, n: number) {
   const pl = planOf(n);
   s.night = n;
   s.phase = 'service';
   s.minute = openAt(n) - 5;
   s.request = null;
+  s.tableAsk = null;
   s.apron = null;
   s.myWay = null;
   s.lastAnswer = null;
@@ -891,6 +929,26 @@ function startNight(s: GameState, n: number) {
     );
   }
 
+  const mother = s.reports.at(-1)?.request;
+  if (mother?.kind === 'mother' && cookOf(s, mother.who) && !memberOf(s, mother.who).left) {
+    if (mother.answer === 'yes') {
+      // She pays the evening back: the first salads are ready before the doors open.
+      let ready = EARLY_SALADS;
+      for (const t of s.tickets) {
+        if (t.cold > ready) continue;
+        t.doneCold = t.cold;
+        ready -= t.cold;
+      }
+      say(s, 'dilek', MOTHER_NEXT_DAY.yes, 'answer');
+      say(
+        s,
+        'narrator',
+        `Dilek came in early. The first ${EARLY_SALADS - ready} cold dishes are ready.`,
+        'journal',
+      );
+    } else say(s, 'dilek', mother.answer === 'no' ? MOTHER_NEXT_DAY.no : MOTHER_NEXT_DAY.none, 'answer');
+  }
+
   if (pl.week >= 2) addRegulars(s, pl);
   addParties(s);
   if (pl.wedding) {
@@ -927,8 +985,9 @@ function startNight(s: GameState, n: number) {
     c.remembered = false;
     c.night = blankNight();
     delete c.mealContinuationUntil;
-    delete c.emergencyMealId;
-    delete c.emergencyMealCompleted;
+    c.promise = null;
+    c.detour = null;
+    delete c.leavesAt;
     if (isFirstOfWeek(n)) {
       c.pushedBefore = (c.pushedBefore ?? 0) / 2 + c.week.complied;
       c.week = { complied: 0, insisted: 0, nights: 0 };
@@ -1058,15 +1117,56 @@ export function stationsTonight(s: GameState): Station[] {
 }
 
 export function offersFor(s: GameState, id: CookId, requested?: Verb): Affordance[] {
+  const all = everyOffer(s, id, requested);
+  const c = cookOf(s, id);
+  // A cook who gave their word, or is asked for it at the plan, weighs one job against another. Their body and
+  // their prayer have their own announced time (`promiseMinute`), so those are no reason to walk off.
+  if (s.phase !== 'board' && !(c.promise && s.minute < c.promise.until)) return all;
+  const running = personOf(s, id).activity?.affordanceId;
+  const called = s.request?.state === 'yes' && s.request.who === id ? s.request.kind : '';
+  const asked = [
+    requested,
+    c.pending?.verb,
+    c.pending?.s.affordanceId,
+    called,
+    ...(running === 'toilet' || running === 'pray' ? [running] : []),
+  ];
+  // With little waiting at their own station, staying there is no answer to a request for help.
+  const helps = [requested, c.pending?.verb].some(
+    (v) => v && isStation(v) && v !== c.promise?.station && all.some((a) => a.id === v),
+  );
+  const idle =
+    helps && c.promise && waitingAt(s, c.promise.station) <= (c.promise.station === 'dish' ? 3 : 1);
+  const kept = all.filter(
+    (a) => asked.includes(a.id) || (!LEAVES_THE_LINE.includes(a.id) && !(idle && isStation(a.id))),
+  );
+  return kept.length ? kept : all;
+}
+
+const LEAVES_THE_LINE = ['toilet', 'break', 'eat', 'wait', 'home', 'smoke', 'phone', 'skim', 'pray', 'apron'];
+
+function everyOffer(s: GameState, id: CookId, requested?: Verb): Affordance[] {
   const p = personOf(s, id);
   const m = memberOf(s, id);
   const left = remainingRush(s);
+  const asked = requested ?? cookOf(s, id).pending?.verb;
   const list: Affordance[] = [];
   for (const st of stationsTonight(s)) {
+    // Nobody leaves their own work to wash while there are plates enough, unless the chef asks or they gave their word.
+    if (
+      st === 'dish' &&
+      s.phase === 'service' &&
+      m.home !== 'dish' &&
+      asked !== 'dish' &&
+      p.activity?.affordanceId !== 'dish' &&
+      cookOf(s, id).promise?.station !== 'dish' &&
+      s.plates.clean > FEW_PLATES
+    )
+      continue;
     const effort = st === 'grill' ? 0.75 : st === 'cold' ? 0.58 : st === 'oven' ? 0.66 : 0.62;
     const a = offer(st, {
       label: LABEL[st],
-      duration: (requested ?? cookOf(s, id).pending?.verb) === st ? coverUntil(s) - s.minute : 25,
+      duration: asked === st ? askedUntil(s, id, st) - s.minute : 25,
       effort,
       focus: 0.5,
       placeId: 'line',
@@ -1083,7 +1183,7 @@ export function offersFor(s: GameState, id: CookId, requested?: Verb): Affordanc
       // Paid by the hour: a stretch on the line is a stretch of wages.
       material: HF_WAGE,
     });
-    if (left > 45 && a.duration === 25)
+    if (left > 45 && asked !== st)
       a.followedBy = [{ label: 'the rest of the rush', duration: left - 25, effort: effort * 0.9 }];
     list.push(a);
   }
@@ -1215,7 +1315,18 @@ export function hints(s: GameState, id: CookId, insist = false, only?: Verb): Hi
   const p = personOf(s, id);
   const m = memberOf(s, id);
   const verbs = verbsTonight(s);
+  const visit = p.activity && s.minute < p.activity.endsAt ? p.activity.affordanceId : '';
   return (only === undefined ? verbs : verbs.filter((v) => v === only)).map((verb) => {
+    if (visit === 'toilet' || visit === 'pray') {
+      const says = voiceOf(id).first[visit === 'pray' ? 'prayer' : 'bathroom'] ?? voiceOf(id).notNow;
+      return {
+        verb,
+        verdict: 'deferred',
+        says,
+        short: visit === 'pray' ? 'after the sunset prayer' : 'after the bathroom',
+        guess: false,
+      };
+    }
     const offers = offersFor(s, id, verb);
     const sug = suggestion(verb, insist);
     // Nevin's established cooks are known. New hires use the chef's growing impression.
@@ -1294,19 +1405,23 @@ const suggestion = (verb: Verb, insist = false): Suggestion => ({
 
 // ---------- inputs ----------
 
+/** Answers and short talks take effect in the minute they are given. A request for a job is heard in the next one. */
+const AT_ONCE: readonly Input['kind'][] = [
+  'cast-invite',
+  'cast-talk',
+  'kitchen-task',
+  'clear-table',
+  'grill-lesson',
+  'replacement',
+  'cast-release',
+  'staff',
+  'answer',
+  'table',
+];
+
 export function queueInput(s: GameState, input: NewInput): void {
   s.inputs.push({ ...input, at: s.minute } as Input);
-  if (
-    s.phase !== 'service' ||
-    input.kind === 'cast-invite' ||
-    input.kind === 'cast-talk' ||
-    input.kind === 'kitchen-task' ||
-    input.kind === 'clear-table' ||
-    input.kind === 'grill-lesson' ||
-    input.kind === 'replacement' ||
-    input.kind === 'cast-release'
-  )
-    applyPending(s);
+  if (s.phase !== 'service' || AT_ONCE.includes(input.kind)) applyPending(s);
 }
 
 /** `queueInput` in short pieces. Until it finishes, this state belongs to it alone. */
@@ -1503,7 +1618,7 @@ function apply(s: GameState, inp: Input) {
       const p = s.people.find((p) => p.id === inp.who);
       if (
         !p ||
-        p.activity ||
+        (p.activity && s.phase === 'service') ||
         s.privateAccounts?.[inp.who] ||
         s.said.some((line) => line.who === inp.who && line.text === PRIVATE_CLUES[inp.who]) ||
         !inKitchen(s, inp.who) ||
@@ -1548,8 +1663,11 @@ function apply(s: GameState, inp: Input) {
         if (accepted.accepted) {
           decision.state = 'covered';
           decision.cover = inp.cover;
-        } else
-          say(s, inp.cover, 'I cannot take over that station. You will need to find someone else.', 'answer');
+        } else {
+          // Their no counts for this absence, so nobody is asked the same thing twice.
+          decision.refused = [...(decision.refused ?? []), inp.cover];
+          say(s, inp.cover, voiceOf(inp.cover).cannotCover, 'answer');
+        }
       }
       return;
     }
@@ -1583,6 +1701,10 @@ function apply(s: GameState, inp: Input) {
     case 'answer': {
       if (s.phase !== 'service' || s.request?.state !== 'asking') return;
       answerRequest(s, inp.choice);
+      return;
+    }
+    case 'table': {
+      if (s.phase === 'service') answerTable(s, inp.choice);
       return;
     }
     case 'choose': {
@@ -1711,7 +1833,12 @@ function answerRequest(s: GameState, choice: 'yes' | 'no', ignored = false) {
         c.pending = { s: { voiceId: CHEF, affordanceId: 'home', strength: 0.8 }, verb: 'home', quiet: true };
       } else {
         c.night.asked += 1;
-        c.pending = { s: { voiceId: CHEF, affordanceId: 'cold', strength: 0.7 }, verb: 'cold', quiet: true };
+        // She stays where she is until nine, and then she goes.
+        c.leavesAt = d + 21 * 60;
+        const station = c.promise?.station ?? 'cold';
+        c.promise = { station, until: c.leavesAt };
+        if (c.cover) c.cover.until = Math.min(c.cover.until, c.leavesAt);
+        else resumeBoardStation(s, c, station);
       }
       break;
     case 'advance':
@@ -1737,6 +1864,8 @@ function answerRequest(s: GameState, choice: 'yes' | 'no', ignored = false) {
           until: d + 21 * 60 + 40,
           importance: 0.6,
         });
+        c.leavesAt = d + 21 * 60;
+        if (c.promise) c.promise.until = c.leavesAt;
       }
       break;
     case 'eat-first':
@@ -1777,6 +1906,7 @@ export function* stepSlices(s: GameState): Slices<void> {
       continue;
     }
     cookMinute(s, c);
+    noteMeal(s, c);
   }
 
   produce(s);
@@ -1935,6 +2065,40 @@ export function remainingMinutes(endsAt: number, minute: number): number {
   return Math.max(1, Math.round((endsAt - minute) * MINUTE_MS)) / MINUTE_MS;
 }
 
+/** Nobody is called out of the bathroom or a prayer, however firmly. They say so, and answer when they come back. */
+function finishesFirst(s: GameState, c: CookState): boolean {
+  const asked = c.pending;
+  const activity = personOf(s, c.id).activity;
+  if (!asked || !activity || !['toilet', 'pray'].includes(activity.affordanceId)) return false;
+  if (s.minute >= activity.endsAt) {
+    c.detour = null;
+    return false;
+  }
+  if (asked.heard) return true;
+  asked.heard = true;
+  const first = voiceOf(c.id).first;
+  const text = (activity.affordanceId === 'pray' ? first.prayer : first.bathroom) ?? voiceOf(c.id).notNow;
+  say(s, c.id, text, 'answer');
+  s.lastAnswer = {
+    at: s.minute,
+    who: c.id,
+    verb: asked.verb,
+    verdict: 'deferred',
+    text,
+    insisted: !!asked.s.insist,
+  };
+  return true;
+}
+
+function noteMeal(s: GameState, c: CookState) {
+  const meal = personOf(s, c.id).activity;
+  if (!c.here || c.gone || meal?.affordanceId !== 'eat') return;
+  c.night.meal ??= { at: Math.floor(meal.startedAt) };
+  const own = s.board?.rows.find((row) => row.cook === c.id)?.station ?? memberOf(s, c.id).home;
+  const cover = onShift(s).find((id) => id !== c.id && stationOf(s, id) === own);
+  if (cover) c.night.meal.cover ??= cover;
+}
+
 function cookMinute(s: GameState, c: CookState) {
   const p = personOf(s, c.id);
 
@@ -1954,7 +2118,8 @@ function cookMinute(s: GameState, c: CookState) {
     !c.pending
   )
     return;
-  if (rotaMinute(s, c)) return;
+  if (c.pending && finishesFirst(s, c)) return;
+  if (promiseMinute(s, c)) return;
   // A bathroom visit or prayer is shorter than the five-minute review. Reviewing it with its own offer
   // withdrawn cut it off before it finished, so the need was never met and the cook began again.
   if (
@@ -2007,8 +2172,8 @@ function cookMinute(s: GameState, c: CookState) {
   noteResolve(s, c, p, rec);
   if (a && rec.chosenAffordanceId === a.affordanceId) {
     if (voice && isStation(voice.verb) && ['assented', 'complied'].includes(rec.suggestion?.verdict ?? '')) {
-      c.cover = { station: voice.verb, until: coverUntil(s) };
-    }
+      agreeStation(s, c, voice.verb);
+    } else if (voice) keepPromise(s, c);
 
     reserveAttention(s, c.id, rec.suggestion?.verdict ?? '');
     return;
@@ -2016,6 +2181,7 @@ function cookMinute(s: GameState, c: CookState) {
   const aff = offers.find((o) => o.id === rec.chosenAffordanceId);
   if (!aff) {
     c.idleUntil = s.minute + 3;
+    if (voice) keepPromise(s, c);
     return;
   }
   const from = a?.affordanceId ?? ended;
@@ -2036,8 +2202,14 @@ function cookMinute(s: GameState, c: CookState) {
     isStation(aff.id) &&
     voice.verb === aff.id &&
     ['assented', 'complied'].includes(rec.suggestion?.verdict ?? '')
-      ? { station: aff.id, until: coverUntil(s) }
+      ? { station: aff.id, until: askedUntil(s, c.id, aff.id) }
       : null;
+
+  if (c.cover) agreeStation(s, c, c.cover.station);
+  else if (voice && aff.id !== voice.s.affordanceId && (isStation(aff.id) || aff.id === 'wait')) {
+    // A no to the new job is not a no to the old one.
+    if (keepPromise(s, c)) return;
+  }
 
   if (isStation(aff.id) && !c.night.worked.includes(aff.id)) c.night.worked.push(aff.id);
   // A cook who moves station on their own says so in the journal, with what a watcher would see as the reason.
@@ -2052,20 +2224,7 @@ function cookMinute(s: GameState, c: CookState) {
   }
   if (aff.id === 'phone' && s.request?.kind === 'phone' && s.request.who === c.id) s.request.rang = true;
   kitchenStarted(s, c.id, aff.id);
-  if (aff.id === 'home') {
-    c.gone = true;
-    const went = s.request?.who === c.id && s.request.state === 'yes';
-    say(
-      s,
-      'narrator',
-      went && s.request?.kind === 'mother'
-        ? 'Dilek took her coat and ran.'
-        : went
-          ? `${nameOf(s, c.id)} said goodnight and left.`
-          : `${nameOf(s, c.id)} hung up the apron and went home.`,
-      'journal',
-    );
-  }
+  if (aff.id === 'home') wentHome(s, c);
   if (
     aff.id === 'pray' &&
     !s.said.some(
@@ -2073,16 +2232,28 @@ function cookMinute(s: GameState, c: CookState) {
     )
   )
     say(s, 'narrator', 'Selim stepped into the storeroom to say the sunset prayer.', 'journal');
-  if (aff.id === 'apron') {
-    s.apron = c.id;
-    say(
-      s,
-      'narrator',
-      'Selim came out of the storeroom and tied on Nevin’s apron. He said nothing. He called out the next order.',
-      'journal',
-    );
-    stamp(s, 'apron');
-  }
+  if (aff.id === 'apron') wearApron(s, c);
+}
+
+function wentHome(s: GameState, c: CookState) {
+  c.gone = true;
+  c.promise = null;
+  c.detour = null;
+  c.cover = null;
+  const rq = s.request?.who === c.id ? s.request : null;
+  const name = nameOf(s, c.id);
+  say(
+    s,
+    'narrator',
+    rq?.kind === 'mother'
+      ? rq.state === 'yes'
+        ? 'Dilek took her coat and ran.'
+        : 'It is nine o’clock. Dilek took her coat and went to her mother.'
+      : rq?.state === 'yes'
+        ? `${name} said goodnight and left.`
+        : `${name} hung up the apron and went home.`,
+    'journal',
+  );
 }
 
 /** Book a cook's answer: the caption at the pass, the night's events, and the line they say. */
@@ -2114,10 +2285,7 @@ function answered(
     const out = onShift(s)
       .filter((x) => x !== c.id && !inKitchen(s, x))
       .map((x) => nameOf(s, x));
-    text =
-      out.length > 0
-        ? `I can’t go yet. ${listOf(out)} already stepped out of the kitchen.`
-        : 'Somebody has to stay and cook.';
+    text = out.length > 0 ? voiceOf(c.id).out(listOf(out)) : voiceOf(c.id).mustStay;
   }
   // A break turns down one station but not another: say what is different about this one.
   if (
@@ -2126,17 +2294,8 @@ function answered(
     rec.chosenAffordanceId === onBreak.affordanceId &&
     (STATIONS as readonly string[]).includes(verb)
   ) {
-    const job = VERB_WORD[verb] ?? verb;
-    const why =
-      onBreak.affordanceId === 'eat'
-        ? `Stop eating to work at ${job}? Let me eat first.`
-        : onBreak.affordanceId === 'smoke'
-          ? `Put out my cigarette to work at ${job}? Let me finish it.`
-          : onBreak.affordanceId === 'phone'
-            ? `End my call to work at ${job}? Give me one minute.`
-            : `Cut my ten-minute break short to work at ${job}? Let me have my break.`;
-    text =
-      reason?.text ?? `${why}${would[0] ? ` I would work at ${VERB_WORD[would[0]] ?? ''}, though.` : ''}`;
+    const why = voiceOf(c.id).finish(REST_WORD[onBreak.affordanceId] ?? 'break');
+    text = reason?.text ?? `${why}${would[0] ? ` ${voiceOf(c.id).rather(VERB_WORD[would[0]] ?? '')}` : ''}`;
     c.breakDeferred = {
       verb,
       endsAt: onBreak.endsAt,
@@ -2151,7 +2310,7 @@ function answered(
     c.breakDeferred?.verb === verb &&
     s.minute < c.breakDeferred.endsAt
   ) {
-    text = c.breakDeferred.reason ?? reason?.text ?? 'Not now, Chef.';
+    text = c.breakDeferred.reason ?? reason?.text ?? voiceOf(c.id).notNow;
   } else if (
     onBreak &&
     (r.verdict === 'assented' || r.verdict === 'complied') &&
@@ -2159,17 +2318,9 @@ function answered(
     (STATIONS as readonly string[]).includes(verb)
   ) {
     // Off a break for the job: a person says what they are giving up.
-    const cut: Record<string, string> = {
-      eat: 'I’ll leave my food, then.',
-      smoke: 'I’ll put out the cigarette.',
-      phone: 'I’ll call back later.',
-      break: 'There goes my ten-minute break.',
-    };
-    text = `${cut[onBreak.affordanceId] ?? cut.break} ${text}`;
+    text = `${voiceOf(c.id).cut(REST_WORD[onBreak.affordanceId] ?? 'break')} ${text}`;
     if (c.breakDeferred?.verb === verb) c.breakDeferred = null;
   } else if (r.verdict === 'assented' && c.breakDeferred?.verb === verb) {
-    if (s.minute < c.breakDeferred.endsAt && !onBreak)
-      text = `I’m up now anyway. Fine, I’ll work at ${VERB_WORD[verb] ?? verb}.`;
     c.breakDeferred = null;
   }
   if (
@@ -2179,9 +2330,8 @@ function answered(
   )
     counter = r.counterOffer.affordanceId as Verb;
   if (isStation(verb) && rec.chosenAffordanceId === verb && ['assented', 'complied'].includes(r.verdict))
-    text = `${text} ${stationPromise(s, verb)}`;
-  if (isStation(verb) && ['deferred', 'modified'].includes(r.verdict))
-    text += ' I am not promising to work there. Please find someone else, or ask me again later.';
+    text = `${text} ${stationPromise(s, c.id, verb)}`;
+  if (isStation(verb) && ['deferred', 'modified'].includes(r.verdict)) text = text.trim();
   if (!memberOf(s, c.id).founder) text = `${hireServiceWords(c.id, r.verdict)} ${text}`;
   const verdict = voice.counter && r.verdict === 'assented' ? 'countered' : r.verdict;
   c.night.events.push({ at: s.minute, verb, verdict, insisted: !!voice.s.insist, crewRule });
@@ -2248,7 +2398,25 @@ export function pace(s: GameState, id: CookId, st: Station): number {
   const cap = readPerson(p).body.capacity;
   const protest = p.activity?.protest ? 0.65 : 1;
   const own = s.myWay === id && st === 'oven' ? 1.25 : 1;
-  return (0.55 + 0.75 * skill) * (0.4 + 0.6 * cap) * protest * own;
+  const mood = (pacesTonight(s, id).at(-1)?.times ?? 1) * pushedPace(s, id);
+  return (0.55 + 0.75 * skill) * (0.4 + 0.6 * cap) * protest * own * mood;
+}
+
+/** Each firm request costs speed for the rest of the night, up to four of them. */
+const PUSHED = 0.15;
+export const pushedPace = (s: GameState, id: CookId): number =>
+  1 - PUSHED * Math.min(4, cookOf(s, id).night.insisted);
+
+/** Why a cook is faster or slower tonight, in words the player can read beside the number. */
+export function pacesTonight(s: GameState, id: CookId): { times: number; why: string }[] {
+  if (id !== 'dilek') return [];
+  const asked = s.request?.kind === 'mother' && s.request.who === id ? s.request : null;
+  if (asked?.state === 'no') return [{ times: 0.7, why: 'Dilek is worried about her mother.' }];
+  const before = s.reports.at(-1);
+  if (before?.request?.kind !== 'mother' || before.night !== s.night - 1) return [];
+  return before.request.answer === 'yes'
+    ? [{ times: 1.2, why: 'Dilek is rested. Her mother is at home.' }]
+    : [{ times: 0.75, why: 'Dilek sat up all night beside her mother.' }];
 }
 
 export function stationOf(s: GameState, id: CookId): Station | null {
@@ -2270,7 +2438,7 @@ const CLEAR: Record<string, string> = {
 const isStation = (x: string): x is Station => (STATIONS as readonly string[]).includes(x);
 
 /** Work waiting at a station: portions owed, or dirty plates. */
-function waitingAt(s: GameState, st: string): number {
+export function waitingAt(s: GameState, st: string): number {
   if (st === 'dish') return s.plates.pile;
   const o = owed(s);
   return st in o ? o[st as keyof typeof o] : 0;
@@ -2427,8 +2595,27 @@ function pass(s: GameState) {
       }
       if (wait <= 25) say(s, 'narrator', r.pleased, 'journal');
     }
+    const quick = pay > 0 && !bookingOf(s, t.id) && wait <= QUICK_WAIT;
+    if (quick) {
+      t.quick = QUICK_PAY;
+      pay += QUICK_PAY;
+    }
+    const before = s.till;
     s.till += pay;
-    say(s, 'narrator', `Table ${t.table} served. ₺${pay} added to the till.`, 'journal');
+    say(
+      s,
+      'narrator',
+      `Table ${t.table} served. ₺${pay} added to the till.${quick ? ` ₺${QUICK_PAY} of that is thanks for a quick meal.` : ''}`,
+      'journal',
+    );
+    const due = billTonight(s);
+    if (due !== null && before < due && s.till >= due)
+      say(
+        s,
+        'narrator',
+        `The till now holds the ₺${due} for ${weekOf(plan(s).week).owed}. What we earn from now on is ours.`,
+        'call',
+      );
     const tip = wait < 15 ? 6 : wait < 25 ? 3 : 1;
     s.jar += tip;
     if (t.critic)
@@ -2543,9 +2730,12 @@ function* closeNight(s: GameState): Slices<void> {
     walked,
     takings: served.reduce(
       (a, t) =>
-        a + (t.partyPay ?? (t.regular && s.regulars[t.regular]?.tab === 'open' && !t.friend ? 0 : t.price)),
+        a +
+        (t.quick ?? 0) +
+        (t.partyPay ?? (t.regular && s.regulars[t.regular]?.tab === 'open' && !t.friend ? 0 : t.price)),
       0,
     ),
+    quick: served.filter((t) => t.quick).length,
     tips: s.jar,
     skimmed: s.jarSkimmed - prevSkim,
     reviews: s.cooks
@@ -2613,6 +2803,15 @@ function* closeNight(s: GameState): Slices<void> {
   s.reports.push(report);
   s.minute = Math.max(...livePeople(s).map((p) => p.now));
   s.phase = 'evening';
+}
+
+/** What must be in the till at closing time tonight. Null on every night but the last of the week. */
+export function billTonight(s: GameState): number | null {
+  if (!isLastOfWeek(s.night)) return null;
+  const wages = s.crew
+    .filter((m) => !m.founder && !m.left && cookOf(s, m.id).here)
+    .reduce((sum, m) => sum + m.wage, 0);
+  return weekOf(plan(s).week).bill + s.wagesDue + wages + s.carry + (s.seen ?? 0);
 }
 
 /** Saturday close: the week's bill comes out of the till. */
@@ -3006,17 +3205,7 @@ export function* replaySlices(
       yield s.minute;
     }
     s.inputs.push(inp);
-    if (
-      s.phase !== 'service' ||
-      inp.kind === 'cast-invite' ||
-      inp.kind === 'cast-talk' ||
-      inp.kind === 'kitchen-task' ||
-      inp.kind === 'clear-table' ||
-      inp.kind === 'grill-lesson' ||
-      inp.kind === 'replacement' ||
-      inp.kind === 'cast-release'
-    )
-      yield* applyPendingSlices(s);
+    if (s.phase !== 'service' || AT_ONCE.includes(inp.kind)) yield* applyPendingSlices(s);
   }
   if (until !== undefined)
     while (s.phase === 'service' && s.minute < until) {
@@ -3044,12 +3233,23 @@ function coverUntil(s: GameState): number {
   return closeAt(s.night);
 }
 
-function stationPromise(s: GameState, station: Station): string {
-  const until = coverUntil(s);
-  const end = publicClock(until);
-  return until === nightStart(s.night) + RUSH_TO
-    ? `I will work at ${VERB_WORD[station]} until the rush slows down at ${end}.`
-    : `I will work at ${VERB_WORD[station]} until ${end}.`;
+/** How long a cook helps at another station before going back to the one they promised. */
+export const HELP = 25;
+
+/** Until when a cook asked for this station now would stay there. */
+export function askedUntil(s: GameState, id: CookId, station: Station): number {
+  const held = cookOf(s, id).promise;
+  if (held && s.minute < held.until && held.station !== station) return Math.min(held.until, s.minute + HELP);
+  // In the minute when they go home there is no time left, and an offer of no minutes is an error.
+  return Math.max(s.minute + 1, cookOf(s, id).leavesAt ?? coverUntil(s));
+}
+
+function stationPromise(s: GameState, id: CookId, station: Station): string {
+  const held = cookOf(s, id).promise;
+  const end = publicClock(askedUntil(s, id, station));
+  const place = VERB_WORD[station] ?? station;
+  if (held && held.station !== station) return voiceOf(id).cover(place, end);
+  return voiceOf(id).promise(place, end);
 }
 
 export function stationRequestLine(s: GameState, _id: CookId): string | null {
@@ -3057,10 +3257,14 @@ export function stationRequestLine(s: GameState, _id: CookId): string | null {
 }
 
 export function coverLine(s: GameState, id: CookId): string | null {
-  const cover = cookOf(s, id).cover;
-  return cover && s.minute < cover.until
-    ? `I will work at ${VERB_WORD[cover.station]} until ${publicClock(cover.until)}.`
-    : null;
+  const c = cookOf(s, id);
+  // Cover at the cook's own station ends at their meal break, and the promise goes on after it.
+  const held = c.cover && c.cover.station !== c.promise?.station ? c.cover : (c.promise ?? c.cover);
+  if (!held || s.minute >= held.until) return null;
+  const place = VERB_WORD[held.station] ?? held.station;
+  return held.station === c.promise?.station || !c.promise
+    ? voiceOf(id).promise(place, publicClock(held.until))
+    : voiceOf(id).cover(place, publicClock(held.until));
 }
 
 /** The promised party comes first, then the tables in order. */
@@ -3143,9 +3347,7 @@ function takeStation(
     say(
       s,
       c.id,
-      accepted
-        ? `${says} I will work at ${VERB_WORD[station]} until ${publicClock(until)}.`
-        : `${says} I have not agreed to that part.`,
+      accepted ? voiceOf(c.id).cover(VERB_WORD[station] ?? station, publicClock(until)) : says,
       'answer',
     );
   if (!accepted || !aff) return { accepted: false, says };
@@ -3165,6 +3367,7 @@ function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
     const p = personOf(s, id);
     if (c.cover && p.activity) endActivity(p, 'interrupted', s.minute);
     c.cover = null;
+    c.promise = null;
   }
   // One row per present cook; malformed or absent rows cannot create commitments.
   for (const id of onShift(s)) {
@@ -3182,9 +3385,10 @@ function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
     yield { answering: id };
     const reply = takeStation(s, c, row.station, until, true);
     row.accepted = reply.accepted;
+    if (reply.accepted) c.promise = { station: row.station, until: closeAt(s.night) };
     row.answer = row.accepted
-      ? `I will work at ${VERB_WORD[row.station] ?? row.station} until ${publicClock(until)}. Then I will take a twenty-minute meal break. After that, I will work at ${VERB_WORD[row.station]} until closing time.`
-      : `${reply.says} I have not agreed to ${VERB_WORD[row.station]} tonight.`;
+      ? `${voiceOf(id).promise(VERB_WORD[row.station] ?? row.station, publicClock(closeAt(s.night)))} I eat at ${publicClock(until)}, for twenty minutes.`
+      : reply.says;
     // Keep the actual HF answer rather than replacing a no with a generic yes.
     say(s, id, row.answer, 'answer');
 
@@ -3219,8 +3423,8 @@ function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
     const answer = rec.suggestion;
     const says = answer ? (suggestionWords(p, answer, row.station)?.text ?? answer.says) : 'No.';
     const line = row.coverAccepted
-      ? `I will take over ${VERB_WORD[row.station]} from ${nameOf(s, row.cook)} at ${publicClock(row.breakAt)}, for twenty minutes.`
-      : `${says} I haven’t agreed to take over that station.`;
+      ? voiceOf(row.cover).relief(VERB_WORD[row.station] ?? row.station, publicClock(row.breakAt))
+      : says;
     row.answer += ` ${nameOf(s, row.cover)}: “${line}”`;
     say(s, row.cover, line, 'answer');
     if (own?.accepted) {
@@ -3249,7 +3453,13 @@ export function pendingCoverLine(s: GameState, id: CookId): string | null {
 
 export function staffingOptions(s: GameState, d: StaffingDecision): CookId[] {
   return onShift(s).filter((id) => {
-    if (id === d.who || !inKitchen(s, id) || cookOf(s, id).pending || stationOf(s, id) === d.station)
+    if (
+      id === d.who ||
+      d.refused?.includes(id) ||
+      !inKitchen(s, id) ||
+      cookOf(s, id).pending ||
+      stationOf(s, id) === d.station
+    )
       return false;
     const offers = coverOffers(s, id, d.station, Math.max(1, d.until - s.minute));
     return (
@@ -3261,7 +3471,14 @@ export function staffingOptions(s: GameState, d: StaffingDecision): CookId[] {
 /** Said when a cook walks away from the station they agreed to. The panel tells what they are doing instead. */
 export const LEFT_STATION = 'I have left my station, Chef.';
 
-function raiseStaffing(s: GameState, who: CookId, station: Station, until: number, reason: string) {
+function raiseStaffing(
+  s: GameState,
+  who: CookId,
+  station: Station,
+  until: number,
+  reason: string,
+  words = reason,
+) {
   s.staffing ??= [];
   const list = s.staffing;
   if (list.some((d) => d.who === who && d.station === station && (d.until > s.minute || d.open === true)))
@@ -3276,104 +3493,239 @@ function raiseStaffing(s: GameState, who: CookId, station: Station, until: numbe
     open: true,
   };
   list.push(d);
-  say(
-    s,
-    who,
-    // Without an activity the return time is the kitchen's own guess, so nobody says it.
-    `${reason} Someone needs to work at ${VERB_WORD[station] ?? station}${personOf(s, who).activity || cookOf(s, who).gone ? ` until ${publicClock(until)}` : ''}.`,
-    'call',
-  );
+  say(s, who, words, 'call');
 }
 
-/** Schedule only agreed parts. Ordinary autonomous decisions still handle refusals and emergencies. */
-function rotaMinute(s: GameState, c: CookState): boolean {
-  if (c.mealContinuationUntil !== undefined && s.minute >= c.mealContinuationUntil)
-    delete c.mealContinuationUntil;
-  if (c.pending) return false;
-  const row = s.board?.rows.find((r) => r.cook === c.id && r.accepted);
-  if (!row) return false;
+/** The first yes of the night is the cook's word until closing time. After that, another station is help for a while. */
+function agreeStation(s: GameState, c: CookState, station: Station) {
+  c.cover = { station, until: askedUntil(s, c.id, station) };
+  const held = c.promise;
+  if (!held || s.minute >= held.until || held.station === station) c.promise = { ...c.cover };
+}
+
+/** Back to the promised station, without a new question. False when there is no promise to keep. */
+function keepPromise(s: GameState, c: CookState): boolean {
+  const held = c.promise;
+  if (!held || s.minute >= held.until) return false;
+  if (c.cover && c.cover.until > s.minute && stationOf(s, c.id) === c.cover.station) return true;
+  if (stationOf(s, c.id) === held.station) {
+    c.cover = { ...held };
+    return true;
+  }
+  return resumeBoardStation(s, c, held.station, held.until);
+}
+
+/** Minutes between saying it and going, so the chef can plan for it. */
+export const NOTICE = 5;
+const BLADDER_NOTICE = 0.72;
+const HUNGRY = 0.16;
+const MEAL = 20;
+
+const prayedTonight = (s: GameState) =>
+  s.said.some((x) => x.at >= openAt(s.night) - 5 && x.who === 'narrator' && x.text.includes('sunset prayer'));
+
+/** What this cook needs soon, if they should say so now. */
+function needSoon(s: GameState, c: CookState, breakAt: number | undefined): Detour | null {
   const p = personOf(s, c.id);
-  const start = nightStart(s.night) + row.breakAt;
-  const end = start + 20;
-  const activity = p.activity;
-  if (c.mealContinuationUntil !== undefined && activity) delete c.mealContinuationUntil;
-  // Complete planned meals and relief, then restore the agreed home stations without another ask.
-  if (s.minute === end) {
-    if (activity) endActivity(p, 'completed', s.minute);
-    resumeBoardStation(s, c, row.station);
-    if (row.cover && row.coverAccepted) {
-      const relief = cookOf(s, row.cover);
-      const own = s.board?.rows.find((r) => r.cook === row.cover && r.accepted);
-      if (!relief.gone && own && relief.cover?.station === row.station)
-        resumeBoardStation(s, relief, own.station);
-    }
-    return true;
+  const m = s.minute - nightStart(s.night);
+  const meal = breakAt !== undefined && m < breakAt + MEAL ? breakAt - m : Number.POSITIVE_INFINITY;
+  if (p.body.satiety < HUNGRY || p.body.hydration < HUNGRY || p.body.exertion > 0.9) {
+    if (meal > NOTICE + 5) return 'hunger';
   }
-  if (s.minute === start) {
-    if (activity) endActivity(p, 'completed', s.minute);
-    beginBoardBreak(s, c, end);
-    c.cover = null;
-    say(
-      s,
-      c.id,
-      `This is my planned meal break. I will be back at ${VERB_WORD[row.station]} at ${publicClock(end)}.`,
-      'journal',
-    );
-    if (row.cover && row.coverAccepted && inKitchen(s, row.cover)) {
-      const relief = cookOf(s, row.cover);
-      resumeBoardStation(s, relief, row.station, end);
+  // He prays inside his meal break when that comes in time. Otherwise he goes before the window closes.
+  const prays =
+    c.id === 'selim' && m >= SELIM_PRAYER_WINDOW.from && m <= SELIM_PRAYER_WINDOW.until - 8 - NOTICE;
+  if (prays && !prayedTonight(s) && !(breakAt !== undefined && m < breakAt && breakAt <= 18 * 60 + 55))
+    return 'prayer';
+  if ((p.body.bladder?.fill ?? 0) >= BLADDER_NOTICE && meal > NOTICE) return 'bathroom';
+  return null;
+}
+
+const DETOUR: Record<Detour, Affordance> = {
+  bathroom: offer('toilet', {
+    label: 'use the bathroom',
+    duration: 3,
+    effort: 0,
+    advertises: { relief: 0.4 },
+  }),
+  prayer: offer('pray', {
+    label: 'pray maghrib',
+    duration: 8,
+    effort: 0,
+    advertises: { meaning: 0.3 },
+    norms: [{ normId: 'salah', relation: 'fulfills' }],
+  }),
+  hunger: offer('eat', {
+    label: 'eat and catch my breath',
+    duration: MEAL,
+    effort: 0,
+    advertises: { food: 0.6, water: 0.6, rest: 0.5 },
+  }),
+};
+
+/**
+ * A promise holds. The cook stays where they said, and leaves only for what they announced, for what the chef asked
+ * or allowed, and for the meal in the plan. After each of these they come back alone. True when this minute is
+ * settled and nothing is left to decide.
+ */
+function promiseMinute(s: GameState, c: CookState): boolean {
+  const m = s.minute;
+  if (c.mealContinuationUntil !== undefined && m >= c.mealContinuationUntil) delete c.mealContinuationUntil;
+  if (c.pending) return false;
+  if (c.leavesAt !== undefined && m >= c.leavesAt) {
+    // Going at nine was agreed, so nothing is weighed against it now. The last cook in the kitchen waits for another.
+    const person = personOf(s, c.id);
+    const home = everyOffer(s, c.id).find((a) => a.id === 'home');
+    if (home) {
+      releaseShift(person, m);
+      if (person.activity) endActivity(person, 'completed', m);
+      if (begin(person, home, decide(person, [home]))) {
+        delete c.leavesAt;
+        kitchenStarted(s, c.id, 'home');
+        wentHome(s, c);
+        return true;
+      }
     }
-    return true;
   }
-  if (s.minute > start && s.minute < end) {
-    // A private moment can happen during the agreed break, then the cook eats before returning.
-    if (c.mealContinuationUntil === end && !activity) {
+  const held = c.promise;
+  if (!held) return false;
+  if (m >= held.until) {
+    c.promise = null;
+    return false;
+  }
+  const p = personOf(s, c.id);
+  const voice = voiceOf(c.id);
+  const place = VERB_WORD[held.station] ?? held.station;
+  const back = () => {
+    if (keepPromise(s, c)) say(s, c.id, voice.back(place), 'journal');
+  };
+  if (c.mealContinuationUntil !== undefined && p.activity) delete c.mealContinuationUntil;
+
+  const row = s.board?.rows.find((r) => r.cook === c.id);
+  const start = row ? nightStart(s.night) + row.breakAt : Number.NaN;
+  const end = start + MEAL;
+  if (row && m >= start && m <= end) {
+    c.detour = null;
+    if (m === start) {
+      if (p.activity) endActivity(p, 'completed', m);
+      c.cover = null;
+      beginBoardBreak(s, c, end);
+      const smokes = p.activity?.affordanceId === 'smoke';
+      say(s, c.id, (smokes ? SMOKE_THEN_MEAL : voice.meal)(publicClock(end)), 'journal');
+      if (row.cover && row.coverAccepted && inKitchen(s, row.cover)) {
+        const relief = cookOf(s, row.cover);
+        if (!relief.detour?.started && resumeBoardStation(s, relief, held.station, end))
+          say(s, relief.id, voiceOf(relief.id).cover(place, publicClock(end)), 'journal');
+      }
+    } else if (m === end) {
+      if (!stationOf(s, c.id)) {
+        if (p.activity) endActivity(p, 'completed', m);
+        back();
+      }
+      return true;
+    } else if (!stationOf(s, c.id) && (!p.activity || m >= p.activity.endsAt)) {
+      // A private moment can happen during the agreed break, then the cook eats before returning.
+      if (p.activity) endActivity(p, 'completed', m);
       delete c.mealContinuationUntil;
       beginBoardBreak(s, c, end, false);
+    }
+    askWhoCovers(s, c, held.station, end);
+    return true;
+  }
+  if (row && m === start - NOTICE && !c.detour) say(s, c.id, voice.mealSoon, 'call');
+
+  if (c.detour?.started) {
+    if (p.activity?.affordanceId === DETOUR[c.detour.why].id && m < p.activity.endsAt) {
+      if (c.detour.why === 'hunger') askWhoCovers(s, c, held.station, p.activity.endsAt);
       return true;
     }
-    if (activity && s.minute >= activity.endsAt) {
-      endActivity(p, 'completed', s.minute);
-      beginBoardBreak(s, c, end, false);
-    }
+    const long = c.detour.why !== 'bathroom';
+    if (p.activity) endActivity(p, 'completed', m);
+    c.detour = null;
+    if (long) back();
+    else keepPromise(s, c);
     return true;
   }
-  if (c.emergencyMealId && communityRun(p).active.some((a) => a.id === c.emergencyMealId)) return true;
-  if (c.emergencyMealCompleted) {
-    delete c.emergencyMealCompleted;
-    resumeBoardStation(s, c, row.station);
-    return true;
-  }
-  if (c.cover && c.cover.until <= s.minute) {
-    resumeBoardStation(s, c, row.station);
-    return true;
-  }
-  // Bodies can break the agreement. Let HF choose a rest/meal; the visible gap gets one decision.
-  if (c.cover && (p.body.satiety < 0.12 || p.body.hydration < 0.12 || p.body.exertion > 0.92)) {
-    const st = c.cover.station;
-    if (activity) endActivity(p, 'interrupted', s.minute);
-    const meal = offer('eat', {
-      label: 'eat and catch my breath',
-      duration: 20,
-      effort: 0,
-      advertises: { food: 0.6, water: 0.6, rest: 0.5 },
-    });
-    const started = begin(p, meal, decide(p, [meal]));
-    if (started) {
-      const active = communityRun(p).active.find((a) => a.person === p.id);
-      if (active) c.emergencyMealId = active.id;
-    }
+  const here = stationOf(s, c.id);
+  if (c.detour && m >= c.detour.at && (here || !p.activity)) {
+    const { why } = c.detour;
+    if (p.activity) endActivity(p, 'completed', m);
     c.cover = null;
-    raiseStaffing(s, c.id, st, s.minute + 20, 'I need to eat and sit down, Chef.');
+    const away = DETOUR[why];
+    if (begin(p, away, decide(p, [away]))) {
+      c.detour.started = true;
+      say(
+        s,
+        c.id,
+        why === 'prayer' ? PRAYER_NOW : why === 'hunger' ? voice.hungryNow : voice.bathroomNow,
+        'journal',
+      );
+      if (why === 'prayer')
+        say(s, 'narrator', 'Selim stepped into the storeroom to say the sunset prayer.', 'journal');
+    } else {
+      c.detour = null;
+      keepPromise(s, c);
+    }
     return true;
   }
-  // A bodily/emergency break ends: return to the agreed station, unless sent home.
-  if (!c.cover && activity && s.minute >= activity.endsAt && OFF_LINE.includes(activity.affordanceId)) {
-    endActivity(p, 'completed', s.minute);
-    resumeBoardStation(s, c, row.station);
-    return true;
+  if (!c.detour && here) {
+    const why = needSoon(s, c, row?.breakAt);
+    if (why) {
+      c.detour = { why, at: m + NOTICE };
+      say(
+        s,
+        c.id,
+        why === 'prayer' ? PRAYER_SOON : why === 'hunger' ? voice.hungrySoon : voice.bathroomSoon,
+        'call',
+      );
+    }
   }
-  return false;
+  if (here && c.cover && m < c.cover.until) return apronMinute(s, c, here) || true;
+  // Anything else running now is something the chef asked for or allowed. Afterwards the cook returns.
+  if (p.activity && !here && m < p.activity.endsAt) return true;
+  const was = p.activity?.affordanceId ?? '';
+  if (p.activity) endActivity(p, 'completed', m);
+  if (['break', 'eat', 'phone'].includes(was) || (here && here !== held.station)) back();
+  else keepPromise(s, c);
+  return true;
+}
+
+/** Nevin's apron is Selim's own decision, on the one night it is offered. It is the one thing that outranks his word. */
+function apronMinute(s: GameState, c: CookState, station: Station): boolean {
+  if (s.minute % 5 !== 0 || s.apron) return false;
+  const apron = everyOffer(s, c.id).find((a) => a.id === 'apron');
+  const p = personOf(s, c.id);
+  const work = everyOffer(s, c.id).find((a) => a.id === station);
+  if (!apron || !work || !p.activity) return false;
+  const rec = decide(p, [{ ...work, duration: remainingMinutes(p.activity.endsAt, s.minute) }, apron]);
+  if (rec.chosenAffordanceId !== 'apron' || !begin(p, apron, rec)) return false;
+  c.cover = null;
+  wearApron(s, c);
+  return true;
+}
+
+function wearApron(s: GameState, c: CookState) {
+  s.apron = c.id;
+  say(
+    s,
+    'narrator',
+    'Selim came out of the storeroom and tied on Nevin’s apron. He said nothing. He called out the next order.',
+    'journal',
+  );
+  stamp(s, 'apron');
+}
+
+/** A station nobody covers becomes a question once work waits there. It is asked once for each absence. */
+function askWhoCovers(s: GameState, c: CookState, station: Station, until: number) {
+  if (waitingAt(s, station) <= 0 || onShift(s).some((id) => stationOf(s, id) === station)) return;
+  raiseStaffing(
+    s,
+    c.id,
+    station,
+    until,
+    'I am eating now, Chef.',
+    voiceOf(c.id).needCover(VERB_WORD[station] ?? station),
+  );
 }
 
 /** The break stays twenty minutes; the cook still has their own quiet life inside it. */
@@ -3386,7 +3738,7 @@ function beginBoardBreak(s: GameState, c: CookState, end: number, personal = tru
     advertises: { food: 0.5, water: 0.5, rest: 0.35 },
   });
   const quiet = personal
-    ? offersFor(s, c.id).filter((a) => ['skim', 'pray', 'smoke', 'phone'].includes(a.id))
+    ? everyOffer(s, c.id).filter((a) => ['skim', 'pray', 'smoke', 'phone'].includes(a.id))
     : [];
   const rec = decide(p, [meal, ...quiet]);
   const chosen = [meal, ...quiet].find((a) => a.id === rec.chosenAffordanceId);
@@ -3394,7 +3746,7 @@ function beginBoardBreak(s: GameState, c: CookState, end: number, personal = tru
   notePrompt(s, c.id, p);
   noteResolve(s, c, p, rec);
   // Quiet acts have no staffing alert, objective, or reward. Return time is unchanged.
-  if (chosen?.id === 'pray')
+  if (chosen?.id === 'pray' && !prayedTonight(s))
     say(s, 'narrator', 'Selim stepped into the storeroom to say the sunset prayer.', 'journal');
   if (chosen?.id === 'phone' && s.request?.kind === 'phone' && s.request.who === c.id) s.request.rang = true;
 }
@@ -3444,18 +3796,17 @@ function detectBoardGaps(s: GameState) {
       )
     )
       continue;
-    if (c.cover && c.cover.station !== row.station && c.cover.until < closeAt(s.night)) continue;
-    if (stationOf(s, row.cook) === row.station || onShift(s).some((id) => stationOf(s, id) === row.station))
-      continue;
+    // Every other absence was announced, and its question was asked when it began.
+    if (!c.gone) continue;
+    if (onShift(s).some((id) => stationOf(s, id) === row.station)) continue;
 
-    const a = personOf(s, row.cook).activity;
-    const until = c.gone ? closeAt(s.night) : Math.min(closeAt(s.night), a?.endsAt ?? s.minute + 20);
     raiseStaffing(
       s,
       row.cook,
       row.station,
-      Math.max(s.minute + 1, until),
-      c.gone ? 'I have to leave the kitchen.' : LEFT_STATION,
+      closeAt(s.night),
+      'I have to leave the kitchen.',
+      voiceOf(row.cook).first.home ?? voiceOf(row.cook).left,
     );
   }
 }

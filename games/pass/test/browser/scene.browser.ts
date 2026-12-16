@@ -61,6 +61,7 @@ for (const [width, height] of [
       const path = '/pass/src/ui/app.ts';
       const { _debug } = await import(path);
       const places = new Set<string>();
+      const where: string[] = [];
       const status = new Set<string>();
       const cut = new Set<string>();
       while (_debug.state.phase === 'service' && _debug.state.minute % 1440 < 21 * 60) {
@@ -72,20 +73,20 @@ for (const [width, height] of [
           const line = document.getElementById(id);
           if (line && line.scrollHeight > line.clientHeight + 1) cut.add(line.textContent ?? '');
         }
-        places.add(
-          [...document.querySelectorAll('[data-pick]')]
-            .map((button) => {
-              const box = button.getBoundingClientRect();
-              return [box.x, box.y, box.width, box.height].map(Math.round).join(' ');
-            })
-            .join(' / '),
-        );
+        const at = [...document.querySelectorAll('[data-pick]')]
+          .map((button) => {
+            const box = button.getBoundingClientRect();
+            return [box.x, box.y, box.width, box.height].map(Math.round).join(' ');
+          })
+          .join(' / ');
+        if (!places.has(at)) where.push(document.querySelector('#status')?.textContent ?? '');
+        places.add(at);
       }
-      return { places: [...places], lines: status.size, cut: [...cut] };
+      return { where, places: [...places], lines: status.size, cut: [...cut] };
     });
     // The night said several different things meanwhile.
     expect(seen.lines).toBeGreaterThan(5);
-    expect(seen.places).toHaveLength(1);
+    expect(seen.places, seen.where.join(' | ')).toHaveLength(1);
     expect(seen.cut, 'lines that do not fit in their row').toEqual([]);
   });
 
@@ -118,7 +119,13 @@ test('before service the goal, the money, every plan and the doors fit on a phon
   for (const cooks of [3, 4]) {
     const over = await page.locator('.board-body').evaluate((el, count) => {
       const rows = [...el.querySelectorAll('.board-row')];
-      if (rows.length < count) rows[0]?.after((rows[0] as Element).cloneNode(true));
+      if (rows.length < count) {
+        rows[0]?.after((rows[0] as Element).cloneNode(true));
+        // The early table and the help of the first week are gone when a fourth cook can work here.
+        el.querySelector('.early-booking')?.remove();
+        const goal = document.querySelector('.board-goal');
+        if (goal) goal.textContent = 'Earn enough by Saturday to pay the bill.';
+      }
       return { rows: el.querySelectorAll('.board-row').length, by: el.scrollHeight - el.clientHeight };
     }, cooks);
     expect(over.rows).toBe(cooks);

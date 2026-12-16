@@ -26,7 +26,7 @@ export function claimWords(prop: string, value: boolean): string {
   const [who, trait, other] = prop.split(':');
   if (prop === FACTS.ring)
     return value
-      ? 'Burak had a parcel of paper-making supplies.'
+      ? 'Burak had a parcel of paper and small hinges.'
       : 'Burak’s parcel contained nothing unusual.';
   if (prop === FACTS.visitor)
     return value ? 'A man comes to Derya’s door late at night.' : 'Nobody comes to Derya’s at night.';

@@ -68,6 +68,29 @@ try {
     (old) => (document.querySelector('.journal [data-n]:last-child')?.getAttribute('data-n') ?? null) !== old,
     previousLine,
   );
+  // The answer stands above the choices, whole, and the log below does not print it again.
+  const answer = phone.locator('.door-context > .said');
+  const [spoken, box, height] = [
+    await answer.textContent(),
+    await answer.boundingBox(),
+    await phone.evaluate(() => innerHeight),
+  ];
+  assert.ok(spoken && box && box.y >= 0 && box.y + box.height <= height);
+  // The log holds the answer. The one row it may hide is that answer, so nothing else can go missing.
+  const rows = await phone.locator('.journal > [data-n]').evaluateAll((all) =>
+    all.map((row) => ({
+      shown: row.checkVisibility(),
+      words: row.querySelector('.hand')?.textContent ?? '',
+    })),
+  );
+  assert.ok(rows.length > 0, 'The log is empty after an answer');
+  const hidden = rows.filter((row) => !row.shown);
+  assert.ok(
+    hidden.length <= 1 && hidden.every((row) => row.words && spoken.includes(row.words)),
+    JSON.stringify(rows),
+  );
+  for (const words of await phone.locator('.journal > [data-n]:visible > .hand').allTextContents())
+    assert.ok(!spoken.includes(words), `The log repeats the spoken line: ${words}`);
   assert.ok(
     await phone.locator('.journal').evaluate((journal) => {
       const viewport = journal.getBoundingClientRect();
@@ -82,7 +105,7 @@ try {
         }
       }
       return (
-        lines.slice(-2).length === 2 &&
+        // Nothing is left for the log when the answer above is all that was said.
         lines
           .slice(-2)
           .every(

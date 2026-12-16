@@ -355,7 +355,7 @@ try {
     const page = await open({ query: from ? '?from=small' : '' });
     await page.click('#pauseButton');
     assert.equal(await page.locator('#pause .kit-home').count(), 1, 'one link on the pause card');
-    assert.equal(await page.textContent('#pause .kit-home'), from ? '‹ Small games' : 'More games', `the pause card links ${from ? 'back to the small games with' : 'on to the other games without'} ?from=small`);
+    assert.equal(await page.textContent('#pause .kit-home'), from ? '‹ Pocket' : 'More games', `the pause card links ${from ? 'back to the small games with' : 'on to the other games without'} ?from=small`);
     if (from) {
       const b = await page.locator('#pause .kit-home').boundingBox();
       assert.ok(b.height >= 43.5, 'the link is a 44 px target');

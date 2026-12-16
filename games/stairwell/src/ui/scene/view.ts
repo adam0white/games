@@ -9,7 +9,7 @@ import { type GameState, openTasks, type Place, rOf } from '../../sim/hf-view.ts
 
 export interface SceneFlat {
   who: 'in' | 'asleep' | 'out';
-  /** Residents visiting this flat while its owner is in. */
+  /** Residents visiting this flat. One may stay a little after its owner has left for work. */
   guests: Rid[];
   /** The caretaker has something to bring or do here: the dot over the door. */
   wanted: boolean;
@@ -45,7 +45,7 @@ export function sceneView(s: GameState, selected: Place | null): SceneView {
     const where = rOf(s, id).where;
     return {
       who: where === 'home' ? 'in' : where === 'asleep' ? 'asleep' : 'out',
-      guests: where === 'home' ? at(`visit:${id}`) : [],
+      guests: at(`visit:${id}`),
       wanted: wanted.has(`door:${id}`),
     };
   };

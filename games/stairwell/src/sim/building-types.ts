@@ -33,6 +33,8 @@ export interface Task {
   label2?: { prop: string; text: string };
   /** Left on the door hook (nobody answered). */
   hook?: boolean;
+  /** A parcel carried to a door where nobody could take it: the minute of the first attempt. */
+  tried?: number;
 }
 
 export type Where = 'paused' | 'home' | 'asleep' | 'step' | 'shop' | 'work' | 'roof' | `visit:${Rid}`;
@@ -91,6 +93,8 @@ export const MEMORY_KINDS = [
   'gate',
   'swap-seen',
   'swap-found',
+  'fund-settled',
+  'explained',
 ] as const;
 /** One thing that happened. `of` is the order number or the minute a request opened; `from` is the other resident. */
 export interface Memory {
@@ -169,12 +173,14 @@ export interface DayConsequence {
   weight: number;
 }
 
+/** The first choice of the first week, on Monday morning. */
+export const FIRST_KINDS = ['notice'] as const;
 /** Ordinary requests. A week draws each of them at most once. */
 export const SITUATION_KINDS = ['favour', 'blame', 'loan', 'line', 'noise', 'table'] as const;
 /** Requests that come out of the week's two stories. Each resident's vote rests on the answer. */
 export const STORY_KINDS = ['door', 'pump'] as const;
 export interface ContestedSituation {
-  kind: (typeof SITUATION_KINDS)[number] | (typeof STORY_KINDS)[number];
+  kind: (typeof SITUATION_KINDS)[number] | (typeof STORY_KINDS)[number] | (typeof FIRST_KINDS)[number];
   people: [Rid, Rid];
   opensAt: number;
   variant: 0 | 1;
@@ -209,14 +215,6 @@ export interface WorldState {
   tasks: Task[];
   nextTask: number;
   pendingWork: { who: Rid; task: number; label: string; found: boolean }[];
-  pendingReply: {
-    who: Rid;
-    accepted: boolean;
-    caretakerId: string;
-    residentId: string;
-    caretakerStatus: 'completed' | 'interrupted' | null;
-    residentStatus: 'completed' | 'interrupted' | null;
-  } | null;
   said: Said[];
   talks: Talk[];
   reports: DayReport[];
@@ -233,7 +231,8 @@ export interface WorldState {
   lunchDay: number;
   boilerBroken: boolean;
   ring: { asked: boolean; answer: 'yes' | 'not yet' | 'no roof' | null; spoiled: boolean };
-  derya: { told: boolean; brotherSeen: boolean };
+  /** `met`: the minute her brother said his name to the caretaker. */
+  derya: { told: boolean; brotherSeen: boolean; met?: number };
   tarik: { envelope: boolean };
   meeting: Meeting | null;
   inputs: Input[];
@@ -249,7 +248,6 @@ export type Input =
   | { at: number; kind: 'go'; to: Place }
   | { at: number; kind: 'start-work'; task: number }
   | { at: number; kind: 'rest' }
-  | { at: number; kind: 'reply'; who: Rid; reply: 'thank' | 'listen' }
   | { at: number; kind: 'news'; who: Rid }
   | { at: number; kind: 'tell'; who: Rid; prop: string; value: boolean; sure: boolean }
   | { at: number; kind: 'invent'; who: Rid; about: Rid; trait: string }

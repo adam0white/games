@@ -100,7 +100,7 @@ export const PRIVATE_LINES = {
   sevim:
     'I kept a pupil’s exercise books. I called him lazy. Later I learned he was caring for a sick parent. I am choosing an example for a lesson, and I keep stopping at his page. I was the one who judged him.',
   burak:
-    'Please hold this folded paper harbour. Pull the tab and the paper ferry crosses it. I learned from a library book when I knew few people. Accounting is still my work. This does not have to be useful.',
+    'The hinges fit. Please hold this folded paper harbour. Pull the tab and the paper ferry crosses it. I learned from a library book when I knew few people. Accounting is still my work. This does not have to be useful.',
   derya:
     'You asked about work boundaries and training. I can tell you why it is a difficult subject. I reported a scheduling error before anyone was harmed. Training offers stopped afterwards. I kept the letters and messages. I do not know whether the two events were connected.',
   tarik:

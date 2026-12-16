@@ -138,3 +138,25 @@ export function recapReading(
   }
   return { warmth, word };
 }
+
+/** The thing the caretaker still does not know tonight. It comes from the state, and it names no answer. */
+export function openQuestion(world: GameState): string | undefined {
+  const day = dayOf(world.minute);
+  if (day > 6) return undefined;
+  const door = world.situations?.find((entry) => entry.kind === 'door')?.result;
+  if (world.secrets['derya:brother'] !== undefined) {
+    if (door === undefined)
+      return day === 5 ? undefined : 'You know who rings at flat 5. Hacer does not. Will you tell her?';
+    return 'Who will raise a hand tomorrow, and who will not?';
+  }
+  if (day === 1)
+    return 'Somebody goes up the stairs after eleven at night. Hacer does not know his feet. Whose are they?';
+  if (day === 2) return 'Who rings at flat 5 near midnight, when Derya is at work?';
+  if (day === 3) return 'The man at flat 5 did not ring last night. Why does he sleep on the landing?';
+  if (day === 4) return 'Somebody left a blanket and a plate outside flat 5. Somebody here knows who he is.';
+  if (day === 5)
+    return door === 1
+      ? 'You left the street door on the latch. Who will come through it tonight?'
+      : 'The street door is bolted. Where will the man with the bag sleep tonight?';
+  return 'Who will raise a hand tomorrow, and who will not?';
+}

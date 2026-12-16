@@ -19,7 +19,17 @@ export interface Point {
   x: number;
   y: number;
 }
-export type Pose = 'work' | 'ready' | 'idle' | 'sit' | 'still' | 'raise' | 'folded' | 'smoke' | 'phone';
+export type Pose =
+  | 'work'
+  | 'ready'
+  | 'idle'
+  | 'sit'
+  | 'still'
+  | 'raise'
+  | 'folded'
+  | 'smoke'
+  | 'phone'
+  | 'rest';
 export interface Placed extends Point {
   id: string;
   pose: Pose;
@@ -53,6 +63,7 @@ function poseOf(cook: SceneCook): Pose {
   if (cook.spot === 'store') return 'still';
   if (cook.doing === 'smoke') return 'smoke';
   if (cook.doing === 'phone') return 'phone';
+  if (cook.doing === 'break') return 'rest';
   if (cook.asks) return 'raise';
   if (cook.spot === 'grill' || cook.spot === 'cold' || cook.spot === 'dish' || cook.spot === 'oven')
     return cook.busy ? 'work' : 'ready';

@@ -238,7 +238,11 @@ test('sealed parcel delivery retains the one task completion policy, never a sec
   expect(world.stamps.some((s) => s.id === 'safe_parcel')).toBe(true);
   expect(need(world.reports[0]).done).toBe(1);
   expect(need(world.reports[0]).late).toBe(0);
-  expect(world.k.money).toBeGreaterThan(0);
+  // The caretaker is not there, so nobody thanks them or gives them a tip.
+  expect(world.k.money).toBe(0);
+  expect(world.said.some((line) => line.who === 'sevim' && line.kind === 'voice' && line.at === 606)).toBe(
+    false,
+  );
   expect(buildingEngine(world).active.some((a) => a.person === 'kapici')).toBe(false);
   const before = buildingEngine(world).checkpoint();
   buildingTransaction(world, settleMonthVisits);

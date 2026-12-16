@@ -76,7 +76,9 @@ test('each resident speaks in turn with the recorded reason, then one thing can 
   expect(sent).toEqual([]);
   press('Your turn');
   expect(document.activeElement?.tagName).toBe('H2');
-  expect(app.querySelector('.meeting-count')?.textContent).toContain('3 for, 2 against');
+  expect(app.querySelector('.meeting-count')?.textContent).toBe(
+    'You need 3 votes out of 5. Nobody has raised a hand yet.',
+  );
   expect(app.querySelector('.meeting-choice [data-who="hacer"]')).toBeNull();
   app
     .querySelector<HTMLButtonElement>(
@@ -110,17 +112,21 @@ test('every step can be skipped, and a reload after the vote goes straight to th
   expect(reloaded.meetingPlaying(s)).toBe(false);
 });
 
-test('the page says when one vote cannot win, and gives two counts for each person against', () => {
-  const close = show(sunday());
-  close.press('Skip to your turn');
-  expect(close.app.textContent).not.toContain('will not change the result');
-  document.body.innerHTML = '<div id="app"></div>';
-  // The same game, so the page is still at the player's turn.
-  const lost = show(sunday([]));
-  expect(lost.app.querySelector('.meeting-count')?.textContent).toContain('1 for, 3 against');
-  expect(lost.app.textContent).toContain('This will not change the result today.');
-  expect(lost.app.querySelector('.meeting-choice [data-move]')).not.toBeNull();
-  expect(lost.app.querySelector('section[aria-label="Burak"] .soft')?.textContent).toBe(
-    '1 job missed, 4 jobs on time.',
-  );
+test('the result stays open until the hands go up, whether the week is won or lost', () => {
+  for (const s of [sunday(), sunday([])]) {
+    document.body.innerHTML = '<div id="app"></div>';
+    const { app, press } = show(s);
+    const spoiler = /\d for, \d against|already have the votes|will not change the result|\d+ jobs? /;
+    expect(app.textContent).not.toMatch(spoiler);
+    if (app.textContent?.includes('Skip to your turn')) press('Skip to your turn');
+    expect(app.querySelector('.meeting-choice [data-move]')).not.toBeNull();
+    expect(app.textContent).not.toMatch(spoiler);
+  }
+});
+
+test('whoever still makes up their mind speaks last', () => {
+  const stands = sunday().meeting?.stands ?? [];
+  const firstOpen = stands.findIndex((stand) => stand.basis === 'unasked');
+  if (firstOpen >= 0) expect(stands.slice(firstOpen).every((stand) => stand.basis === 'unasked')).toBe(true);
+  expect(stands).toHaveLength(5);
 });

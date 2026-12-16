@@ -66,33 +66,6 @@ test('a resident acknowledges completed work at the next face-to-face encounter'
   expect(world.said.some((line) => line.who === 'hacer' && line.text.startsWith('I noticed'))).toBe(true);
 });
 
-test('a personal reply takes time and lets the resident choose whether to continue', async () => {
-  const { buildingEngine } = await import('../src/sim/hf-game.ts');
-  const world = openBuilding(7);
-  world.k.at = 'door:hacer';
-  actBuilding(world, { kind: 'sit', who: 'hacer' });
-  for (let i = 0; i < 10; i++) advanceBuildingMinute(world);
-  const before = world.minute;
-  actBuilding(world, { kind: 'reply', who: 'hacer', reply: 'thank' } as never);
-  expect(world.said.some((line) => line.who === 'kapici' && line.text === 'Thank you for telling me.')).toBe(
-    true,
-  );
-  expect(world.k.walk?.at1).toBe(before + 2);
-  expect(
-    buildingEngine(world).active.some(
-      (activity) => activity.person === 'kapici' && activity.offer.durationMs === 120000,
-    ),
-  ).toBe(true);
-  for (let i = 0; i < 2; i++) advanceBuildingMinute(world);
-  expect(
-    world.said.some(
-      (line) =>
-        line.who === 'hacer' &&
-        (line.text === 'I am glad you listened.' || line.text === 'I would rather leave it there.'),
-    ),
-  ).toBe(true);
-});
-
 test('waiting with a parcel for an absent recipient uses the chosen clock speed', async () => {
   const { playback } = await import('../src/ui/playback.ts');
   const world = openBuilding(740488);
@@ -127,22 +100,6 @@ test('exhausted sitting stories do not cycle back to the first line', () => {
   world.residents.find((person) => person.id === 'hacer')!.sits = 3;
   actBuilding(world, { kind: 'sit', who: 'hacer' });
   expect(world.said.some((line) => line.text.includes('I used to work behind a shop counter'))).toBe(false);
-});
-
-test('a reply interrupted before completion produces no resident answer', async () => {
-  const { interruptBuildingPerson } = await import('../src/sim/hf-game.ts');
-  const world = openBuilding(7);
-  world.k.at = 'door:hacer';
-  actBuilding(world, { kind: 'sit', who: 'hacer' });
-  for (let i = 0; i < 10; i++) advanceBuildingMinute(world);
-  actBuilding(world, { kind: 'reply', who: 'hacer', reply: 'thank' });
-  interruptBuildingPerson(world, 'hacer', 'The resident leaves the conversation.');
-  for (let i = 0; i < 3; i++) advanceBuildingMinute(world);
-  expect(
-    world.said.some(
-      (line) => line.text === 'I am glad you listened.' || line.text === 'I would rather leave it there.',
-    ),
-  ).toBe(false);
 });
 
 test('an exhausted sitting can still reveal a confidence after trust rises', async () => {
@@ -226,39 +183,7 @@ test('once Derya trusts the caretaker, the question brings the whole answer', as
   expect(world.said.some((line) => line.text === PRIVATE_LINES.derya)).toBe(true);
 });
 
-test('a refused sitting does not offer a personal reply', async () => {
-  const { canReplyBuilding } = await import('../src/sim/hf-player-actions.ts');
-  const world = openBuilding(7);
-  world.k.at = 'door:hacer';
-  world.residents.find((person) => person.id === 'hacer')!.sitDay = 1;
-  actBuilding(world, { kind: 'sit', who: 'hacer' });
-  expect(canReplyBuilding(world, 'hacer')).toBe(false);
-});
-
-test.each([1, 20])('a reply replaces the old resident boundary of %s minutes', (oldRemaining) => {
-  const world = openBuilding(7);
-  world.k.at = 'door:hacer';
-  actBuilding(world, { kind: 'sit', who: 'hacer' });
-  for (let i = 0; i < 10; i++) advanceBuildingMinute(world);
-  const resident = world.residents.find((person) => person.id === 'hacer');
-  if (!resident) throw Error('Missing resident');
-  resident.until = world.minute + oldRemaining; // Controlled interrupted timetable.
-  const expected = world.minute + 2;
-  actBuilding(world, { kind: 'reply', who: 'hacer', reply: 'listen' });
-  expect(() => advanceBuildingMinute(world)).not.toThrow();
-  expect(resident.until).toBe(expected);
-  expect(() => advanceBuildingMinute(world)).not.toThrow();
-  expect(world.pendingReply).toBeNull();
-  expect(
-    world.said.some(
-      (line) =>
-        line.who === 'hacer' &&
-        (line.text === 'I am glad you listened.' || line.text === 'I would rather leave it there.'),
-    ),
-  ).toBe(true);
-});
-
-test('a played reply keeps complete native/file replay and an identical continuation', async () => {
+test('news and a told notice keep complete native/file replay and an identical continuation', async () => {
   const { buildingEngine } = await import('../src/sim/hf-game.ts');
   const { nativeNotebook, restoreNativeNotebook } = await import('../src/ui/native-notebook.ts');
   const { readNativeFileText } = await import('../src/ui/native-file.ts');
@@ -268,8 +193,9 @@ test('a played reply keeps complete native/file replay and an identical continua
   while (world.k.walk) advanceBuildingMinute(world);
   actBuilding(world, { kind: 'sit', who: 'hacer' });
   while (world.k.walk) advanceBuildingMinute(world);
-  actBuilding(world, { kind: 'reply', who: 'hacer', reply: 'listen' });
-  expect(world.pendingReply).not.toBeNull();
+  while (world.minute < 8 * 60 + 41) advanceBuildingMinute(world);
+  actBuilding(world, { kind: 'news', who: 'hacer' });
+  actBuilding(world, { kind: 'tell', who: 'hacer', prop: 'notice:water', value: true, sure: true });
   const notebook = nativeNotebook(world);
   const native = restoreNativeNotebook(JSON.parse(JSON.stringify(notebook))).world;
   const file = readNativeFileText(JSON.stringify(notebook)).world;
@@ -315,12 +241,17 @@ test('Ece leaves her parcel and rests on the step before noon on Tuesday', () =>
   while (world.minute < ECE.from)
     if (world.phase === 'day') advanceBuildingMinute(world);
     else actBuilding(world, { kind: 'next' });
-  expect(world.said.filter((line) => line.at === ECE.from).map((line) => line.text)).toEqual(
-    expect.arrayContaining([ECE.arrives, ECE.sits]),
-  );
+  expect(world.said.filter((line) => line.at === ECE.from).map((line) => line.text)).toContain(ECE.arrives);
   expect(
     world.tasks.some((task) => task.kind === 'parcel' && task.for === 'burak' && task.from === ECE.from),
   ).toBe(true);
+  // She speaks to the caretaker only when the caretaker comes to the step, and once.
+  world.k.at = 'roof';
   advanceBuildingMinute(world);
-  expect(world.said.filter((line) => line.text === ECE.sits)).toHaveLength(1);
+  const met = () => world.said.filter((line) => line.text === ECE.meets).length;
+  expect(met()).toBe(0);
+  actBuilding(world, { kind: 'go', to: 'step' });
+  while (world.k.walk) advanceBuildingMinute(world);
+  for (let i = 0; i < 5; i++) advanceBuildingMinute(world);
+  expect(met()).toBe(1);
 });

@@ -378,6 +378,11 @@ body {
     overflow-anchor: none;
   }
 }
+/* An open question comes before the practice, which waits: otherwise it pushes the cook's jobs off the page. */
+.people-service:has(.asking-line:not(:empty)) .teaching-cue,
+.people-service:has(.sheet .card) .teaching-cue {
+  display: none;
+}
 /* A short phone has no room for the practice, the job it names and the stock at the same time. The stock waits. */
 .teaching-target {
   scroll-margin-block: 8px;
