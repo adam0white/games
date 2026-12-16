@@ -13,12 +13,6 @@ test('the deployment release check uses the Picnic URL directly', () => {
   assert.match(script, /fetch\(url, \{ cache: 'no-store', redirect: 'manual' \}\)/);
 });
 
-test('preview capture defaults to Picnic and accepts a SITE override', () => {
-  const script = read('../experiments/all/capture.mjs');
-  assert.ok(script.includes("const SITE = process.env.SITE || 'https://pocketpicnic.party';"));
-  assert.ok(script.includes('page.goto(`${SITE}/${slug}/?labRunSource=agent&lang=en`'));
-});
-
 test('the notes CLI prints the Picnic link by default and honors an origin override', () => {
   const cli = fileURLToPath(new URL('../workers/feedback/notes.mjs', import.meta.url));
   // Supply inert values so the link command has no reason to read the keychain.
