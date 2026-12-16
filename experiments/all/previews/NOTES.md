@@ -15,7 +15,7 @@ The new loops try 480, 400 and 360 px widths at the 400 kB cap. Built story game
 | Game | Moment | What `verify` requires |
 |---|---|---|
 | Cinderhill | Garden hill at one side, ants bite the Hunt beetle at the other. The Hunt map puts the beetle closer for capture, the game camera uses 20 px/cell, and the raid badge is omitted. | In-frame hill and beetle, ants projected at 24 px or more on a 400 px card, moving trails and early beetle damage. |
-| Ant Promotion | Dragon turns, cooks the Yeti and moves in to eat. Camera is 1.8× closer than the first Dragon clip. The capture draws fire particles along the successful cast to the cooked prey. | Turn, movement, a visible Yeti meal and its consumption. |
+| Ant Promotion | Dragon turns, cooks the Yeti and moves in to eat. Camera is 1.8× closer than the first Dragon clip. The fire is the game's own; the dragon's number and the edge arrows are hidden. | Turn, movement, a visible Yeti meal and its consumption. |
 | Fox | The second bird flight crosses the stage and lands in the ring. The first flight runs before capture. | Travel across the stage, a scored seat, and a hold after landing. |
 | Haul | Two practice colonies converge on the cracker and start pulling. | Both approaches before contact, both grips and cracker displacement. |
 | Watch | Ring the bell during the watch. The rings spread from the gate. | The bell responds and the scene draws rings beyond one third of its width in radius. |
@@ -25,8 +25,21 @@ The new loops try 480, 400 and 360 px widths at the 400 kB cap. Built story game
 
 The three choice clips use text from the games at 38 px in the 480 px crop.
 `node experiments/all/capture.mjs --check` exercises Hunt, Dragon, Coach and Fox against the game rules and checks
-the story verifiers with successful and rejected evidence. The sandbox blocked Chromium at launch, so the actual
-phone framing, live builds and encoded sizes still need review.
+the story verifiers with successful and rejected evidence.
+
+**Result.** All eight were recorded from the live games. Three were plainly weaker than the card in use and were left
+out: Watch (the village small and pale), Murmur (an empty first frame) and Glance (a text panel over the dam). The other
+five were judged blind against the cards in use (four frames of each, sides shuffled, no names):
+
+| Game | Winner | Confidence | Now on the card |
+|---|---|---|---|
+| Cinderhill | new | high | new |
+| Ant Promotion | new | high | new |
+| Fox | new | medium | new |
+| Haul | new | medium | new |
+| Rope | in use | high | unchanged |
+
+For Watch, Murmur, Glance and Rope the card in use comes from `<slug>:previous`: run that one to make it again.
 
 ## 2026-12-16: first Cinderhill and Ant Promotion capture recipes
 

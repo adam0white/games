@@ -10,11 +10,11 @@
  },
  {
   "slug": "ant-promotion",
-  "still": 8068,
-  "loop": 296732,
-  "seconds": 6.3,
-  "ms": 6283,
-  "fps": 10
+  "still": 29132,
+  "loop": 340604,
+  "seconds": 2.8,
+  "ms": 2842,
+  "fps": 8
  },
  {
   "slug": "kitchen",
@@ -26,19 +26,19 @@
  },
  {
   "slug": "cinderhill",
-  "still": 31402,
-  "loop": 391872,
-  "seconds": 5.7,
-  "ms": 5683,
-  "fps": 10
+  "still": 34816,
+  "loop": 398390,
+  "seconds": 4.6,
+  "ms": 4592,
+  "fps": 8
  },
  {
   "slug": "haul",
-  "still": 21572,
-  "loop": 213378,
-  "seconds": 5.1,
-  "ms": 5083,
-  "fps": 10
+  "still": 19936,
+  "loop": 385866,
+  "seconds": 8.1,
+  "ms": 8092,
+  "fps": 8
  },
  {
   "slug": "crumbwar",
@@ -66,10 +66,10 @@
  },
  {
   "slug": "fox",
-  "still": 14172,
-  "loop": 357732,
-  "seconds": 5,
-  "ms": 5000,
+  "still": 42676,
+  "loop": 381914,
+  "seconds": 3.9,
+  "ms": 3883,
   "fps": 10
  },
  {

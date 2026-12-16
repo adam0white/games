@@ -23,7 +23,19 @@ const huntMap = source => edit(source, [
 ]);
 const huntOverlay = source => edit(source, [
   ['for (const [s, m] of trailMid) {\n      if (!ownsTrail(s)', 'for (const [s, m] of []) {\n      if (!ownsTrail(s)'],
+  ['    const p = toScreen(f.x, f.y, 4.5);', `    // Hide the beetle's fight count in this capture.
+    const cell = sim.beast[1];
+    if (cell >= 0 && Math.hypot(f.x - (cell % L0.sw + 0.5), f.y - (Math.floor(cell / L0.sw) + 0.5)) < FIGHT_R) continue;
+    const p = toScreen(f.x, f.y, 4.5);`],
 ]);
+
+function stageDragonPrey(s, forms) {
+  const f = forms.find(f => f.name === 'Pterodactyl').id;
+  const x = s.player.x + 100, y = s.player.y - 113, a = -Math.PI / 2;
+  s.mobs.push({ id: s.nextId++, f, x, y, a, alert: false, lost: 0, timer: 4, want: a, walk: true, ph: 0,
+    staged: true });
+}
+
 const dragonPage = source => edit(source, [
   ['Math.sqrt(W * H) / (480 + 14 * level(s))', `${DRAGON_ZOOM} * Math.sqrt(W * H) / (480 + 14 * level(s))`],
   ['const x0 = cx - W / 2 / zoom', 'const x0 = cx + 32 - W / 2 / zoom'],
@@ -31,22 +43,14 @@ const dragonPage = source => edit(source, [
   ['(x - p.x + sx) * zoom + W / 2', '(x - p.x - 32 + sx) * zoom + W / 2'],
   ['R.begin(W, H, dpr, p.x + (calm ? 0 : jolt)', 'R.begin(W, H, dpr, p.x + 32 + (calm ? 0 : jolt)'],
   ["const joy = pad.touch; if (joy && mode === 'play')", "const joy = null; if (joy && mode === 'play')"],
-  ["const F = me(s); floats.push({ x: e.x, y: e.y - F.r - 26, text: skill(e.label) + '!'", `const F = me(s);
-          if (F.name === 'Dragon') {
-            // Draw the trail of the successful cast with the game's world-space particle renderer.
-            for (const meal of s.items.filter(it => it.k === 'meal' && it.t > 11.9)) {
-              const dx = meal.x - e.x, dy = meal.y - e.y;
-              for (let i = 0; i < 8; i++) {
-                const u = 0.22 + i * 0.09;
-                burst(e.x + u * dx, e.y + u * dy, ['#fff2ad', '#ffab28', '#fa4919'], 5, 31, 3 + u * 6);
-              }
-              burst(meal.x, meal.y, ['#fff2ad', '#ffab28', '#fa4919'], 18, 75, 8);
-              if (FORMS[meal.f].name === 'Yeti') window.previewFire = (window.previewFire || 0) + 1;
-            }
-          } else floats.push({ x: e.x, y: e.y - F.r - 26, text: skill(e.label) + '!'`],
+  ['  practiceStage(s, F);', `  practiceStage(s, F);
+  if (F.name === 'Dragon') (${stageDragonPrey})(s, FORMS);`],
+  ["  if (food) edgeArrow(Math.atan2(food.y - p.y, food.x - p.x), '#3fd14a', 1.1);", ''],
+  ['  if (!s.dead) label(p.x, p.y - F.r', '  if (!s.dead && F.name !== "Dragon") label(p.x, p.y - F.r'],
+  ['  if (!s.dead) { const [x, y] = R.project(p.x, high(F), p.y); label', '  if (!s.dead && F.name !== "Dragon") { const [x, y] = R.project(p.x, high(F), p.y); label'],
 ]);
 
-function dragonScene({ view, clip, nativeZoom }, a = window.__ant, fire = window.previewFire || 0) {
+function dragonScene({ view, clip, nativeZoom }, a = window.__ant) {
   const { s } = a;
   const { x, y, a: angle, cd, xp } = s.player;
   const F = a.me(s), look = a.save.look;
@@ -58,37 +62,40 @@ function dragonScene({ view, clip, nativeZoom }, a = window.__ant, fire = window
     return scale > 0 && Math.abs(dx * scale) + r * scale < clip.width / 2 &&
       Math.abs(dy * scale * Math.sin(pitch)) + r * scale < clip.height / 2;
   };
-  const yeti = s.mobs.find(m => m.staged && !m.gone && a.FORMS[m.f].name === 'Yeti');
+  const animal = name => s.mobs.find(m => m.staged && !m.gone && a.FORMS[m.f].name === name);
+  const inFrame = (m, r) => m && { x: m.x, y: m.y, visible: visible(m, r), distance: Math.hypot(m.x - x, m.y - y) };
+  const yeti = animal('Yeti'), next = animal('Pterodactyl');
   const meal = s.items.find(m => m.k === 'meal' && a.FORMS[m.f]?.name === 'Yeti');
   return {
-    t: s.t, x, y, angle, xp, fire, cd: cd || 0, powers: s.powers, playing: a.mode === 'play' && !s.dead &&
+    t: s.t, x, y, angle, xp, cd: cd || 0, powers: s.powers, playing: a.mode === 'play' && !s.dead &&
       a.practice?.name === 'Dragon' && F.name === 'Dragon',
-    yeti: yeti && { x: yeti.x, y: yeti.y, visible: visible(yeti, a.FORMS[yeti.f].r * 1.35) },
-    meal: meal && { x: meal.x, y: meal.y, visible: visible(meal, meal.r) },
+    yeti: inFrame(yeti, yeti && a.FORMS[yeti.f].r * 1.35),
+    next: inFrame(next, next && a.FORMS[next.f].r * 1.35),
+    meal: inFrame(meal, meal?.r),
   };
 }
 
-function dragonMove(s, opening, castAt) {
-  if (s.t - opening < 0.32) return { x: 0, y: -1 };
-  const target = s.yeti || s.meal;
-  if (!target || (s.meal && s.t - castAt < 0.55)) return null;
-  const dx = target.x - s.x, dy = target.y - s.y, d = Math.hypot(dx, dy);
+function dragonMove(s, my) {
+  const target = s.yeti || s.meal || s.next;
+  if (!target || (s.meal && s.t - my.cast < 0.3)) return null;
+  const dx = target.x - s.x, dy = target.y - s.y;
   const da = Math.atan2(dy, dx) - s.angle;
-  return { x: dx / d, y: dy / d, cast: !!s.yeti && s.yeti.visible && s.cd <= 0 &&
-    d < 174 && Math.cos(da) > 0.97 };
+  return { x: dx, y: dy, cast: s.yeti?.visible && s.cd <= 0 && !my.cast &&
+    s.t - my.opening >= 0.35 && target.distance < 174 && Math.cos(da) > 0.97 };
 }
 
 function watchDragon(s, my) {
   my.opening ??= s.t;
-  my.turned ||= Math.abs(s.angle) > 0.8;
-  if (s.meal?.visible && s.fire > 0) my.meal ??= s;
+  if (s.meal?.visible) my.meal ??= s;
+  if (my.meal && !s.meal && s.xp > my.meal.xp && s.next) my.chase ??= s;
 }
 
 function verifyDragon(a, b, my) {
-  return a.playing && b.playing && a.yeti?.visible && my.turned && my.cast && my.meal &&
-    my.meal.t > my.cast && b.t - my.meal.t >= 0.55 && b.powers === a.powers + 1 &&
-    b.fire === a.fire + 1 && !b.yeti && !b.meal && b.xp > my.meal.xp &&
-    Math.hypot(b.x - a.x, b.y - a.y) > 65;
+  const { cast, meal, chase } = my;
+  return a.playing && b.playing && a.yeti?.visible && cast && meal && chase &&
+    meal.t > cast && b.powers === a.powers + 1 && !b.yeti && !b.meal && b.xp > meal.xp &&
+    b.next?.visible && Math.cos(b.angle - chase.angle) < 0.8 &&
+    Math.hypot(b.x - chase.x, b.y - chase.y) > 40;
 }
 
 function huntFraming({ view, clip }, s = window.previewColony(), g = window.game) {
@@ -124,8 +131,8 @@ function readHaul(s = window.previewHaul?.()) {
 export async function check(GAMES, { cinderOrders, cinderScene, trackCinderMotion }) {
   const source = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   assert.match(huntMap(source('../cinderhill/war/tables.js')), /beast: \{ at: \[50, 48\]/);
-  assert.ok(huntOverlay(source('../cinderhill/war/main.js')));
-  assert.match(dragonPage(source('../ant-promotion/index.html')), /window\.previewFire =/);
+  assert.match(huntOverlay(source('../cinderhill/war/main.js')), /Hide the beetle's fight count/);
+  assert.match(dragonPage(source('../ant-promotion/index.html')), /function stageDragonPrey/);
 
   const rules = await import('../cinderhill/war/sim.js');
   const { MISSIONS } = await import('../cinderhill/war/tables.js');
@@ -173,34 +180,47 @@ export async function check(GAMES, { cinderOrders, cinderScene, trackCinderMotio
   const { practiceStack, practiceStage, practiceTick } = await import('../ant-promotion/practice.js');
   const form = ant.FORMS.find(f => f.name === 'Dragon');
   const dragon = GAMES['ant-promotion'];
-  for (const look of [0, 3]) {
+  for (const [look, warm] of [[0, 6], [0, 24], [0, 48], [3, 6], [3, 24], [3, 48]]) {
     const s = ant.create(837, practiceStack(form), 0, ant.SPAWN_WEIGHTS, false, null, [], { cover: false });
     practiceStage(s, form);
+    stageDragonPrey(s, ant.FORMS);
     const a = { ...ant, s, save: { look }, practice: form, mode: 'play' };
-    let fire = 0;
-    const probe = () => dragonScene(dragon, a, fire);
+    const probe = () => dragonScene(dragon, a);
     const step = input => {
       ant.step(s, input);
       practiceTick(s);
-      if (s.events.some(e => e.t === 'power' && e.hit) && probe().meal) fire++;
     };
-    for (let i = 0; i < 24; i++) step({});
+    for (let i = 0; i < warm; i++) step({});
     const first = probe(), track = {};
     let last;
     for (let i = 0; i < dragon.fps * dragon.seconds; i++) {
       last = probe();
       watchDragon(last, track);
-      const move = dragonMove(last, track.opening, track.cast);
-      const power = move?.cast && !track.cast;
+      const move = dragonMove(last, track);
+      const power = move?.cast;
       if (power) track.cast = last.t;
-      for (let j = 0; j < 8; j++) step(power ? { ...(j === 0 ? move : {}), power: j === 0 } : move ?? {});
+      const steps = Math.round((i + 1) * 60 / dragon.fps) - Math.round(i * 60 / dragon.fps);
+      for (let j = 0; j < steps; j++) step(power ? (j === 0 ? { ...move, power: true } : {}) : move ?? {});
     }
     last = probe();
-    assert.ok(dragon.verify(first, last, track), JSON.stringify({ look, first, last, track }));
-    assert.ok(!dragon.verify(first, last, { ...track, turned: false }));
+    assert.ok(dragon.verify(first, last, track), JSON.stringify({ look, warm, first, last, track }));
+    assert.ok(!dragon.verify(first, { ...last, angle: track.chase.angle }, track));
+    assert.ok(!dragon.verify(first, { ...last, next: { ...last.next, visible: false } }, track));
     assert.ok(!dragon.verify(first, { ...last, xp: track.meal.xp }, track));
   }
 
+  const haul = GAMES.haul, capture = {};
+  assert.equal(haul.bypassCSP, true);
+  await haul.route({
+    async route(pattern, handler) {
+      assert.match('https://pocketpicnic.party/haul/play/haul.js', pattern);
+      await handler({
+        fetch: async () => ({ ok: () => true, text: async () => source('../../workers/crumbwar/public/haul/play/haul.js') }),
+        fulfill: async ({ body }) => assert.match(body, /window\.previewHaul =/),
+      });
+    },
+  }, capture);
+  assert.equal(capture.patch, 'done');
   const { createHaul, stepHaul, setPull } = await import('../../workers/crumbwar/public/haul/play/sim.js');
   const { practiceOrders } = await import('../../workers/crumbwar/public/haul/play/practice.js');
   for (const seed of [1, 2]) {
@@ -249,7 +269,7 @@ export function make({ GAMES, stick, routeCapture, hideCaptureUi }) {
       },
     },
     'ant-promotion': {
-      ...dragon, loadWait: false, zoom: 1, nativeZoom: DRAGON_ZOOM, readyWait: 5, fps: 8, seconds: 3.7, quality: QUALITY,
+      ...dragon, loadWait: false, zoom: 1, nativeZoom: DRAGON_ZOOM, readyWait: 5, fps: 8, seconds: 2.75, quality: QUALITY,
       async route(context, my) {
         await routeCapture(context, /\/ant-promotion\/(?:(?:index\.html)?\?|index\.html$|$)/, dragonPage, () => { my.patch = 'done'; });
       },
@@ -262,14 +282,14 @@ export function make({ GAMES, stick, routeCapture, hideCaptureUi }) {
         if (!my.rec) return;
         const s = await this.probe(page);
         watchDragon(s, my);
-        const move = dragonMove(s, my.opening, my.cast);
+        const move = dragonMove(s, my);
         if (!move) {
           if (my.stick?.down) { await page.mouse.up(); my.stick.down = false; }
           return;
         }
-        my.stick ??= stick({ x: 100, y: 650 }, 52);
+        my.stick ??= stick({ x: 100, y: 650 }, 55);
         await my.stick.push(page, move.x, move.y);
-        if (move.cast && !my.cast) {
+        if (move.cast) {
           my.cast = s.t;
           await page.keyboard.press('Space');
           await page.mouse.up();
@@ -279,7 +299,7 @@ export function make({ GAMES, stick, routeCapture, hideCaptureUi }) {
       verify: verifyDragon,
     },
     haul: {
-      view: { width: 610, height: 640 }, scale: 2, touch: false,
+      view: { width: 610, height: 640 }, scale: 2, touch: false, bypassCSP: true,
       clip: { x: 65, y: 20, width: 480, height: 600 }, loadWait: false, warm: 0, readyWait: 15,
       seconds: 8, fps: 8, quality: QUALITY,
       async route(context, my) {

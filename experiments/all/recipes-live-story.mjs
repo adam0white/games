@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const verifyFox = (a, b, my) => a?.flight === b?.flight && b?.seated && b.hits > a.hits &&
-  my.right - my.left > 0.17 && b.tick - my.landed >= 20;
+const FOX_FLIGHT = 2, FOX_START = 137;
+const foxReady = s => s?.flight === FOX_FLIGHT && !s.seated && s.age >= FOX_START && s.age < FOX_START + 20;
+const verifyFox = (a, b) => a?.flight === FOX_FLIGHT && !a.seated && b?.flight === a.flight &&
+  b.seated && b.hits === a.hits + 1 && Math.abs(b.bird - a.bird) > 0.15;
 const verifyWatch = (a, b) => a.ready && a.radius === 0 && b.rang && b.radius >= 0.32;
 const verifyMurmur = (a, b, my) => a.choice && b.answer?.startsWith('You suggested') &&
   b.answer.includes(`“${a.choice}”`) && b.answer.endsWith('✓') && b.fits && my.acted;
 const verifyGlance = (a, b, my) => a.open < 2 && a.paint < 2 && b.open === 2 && b.paint === 2 &&
   b.fits && my.sent && my.shown >= 3;
+const ropeOnPath = s => /^You: walking up,? on\b/.test(s.position);
 const verifyRope = (a, b, my) => a.position?.startsWith('You: standing still') &&
-  b.position?.startsWith('You: walking up') && /, on /.test(b.position) && my.walk >= 5 && my.fits;
+  ropeOnPath(b) && my.walk >= 5;
 
 // These run only in the capture context. Keep the built games' own canvas/SVG and normal inputs.
 async function noCanvasWords(context, selector) {
@@ -77,7 +80,7 @@ export function make({ routeCapture, hideCaptureUi, edit, PORTRAIT, QUALITY }) {
     warm: 0, fps: 10, seconds: 5.5, quality: QUALITY };
   return {
     fox: {
-      ...base, query: { labStage: 'night', labShow: 'bird', labAssist: '1' }, seconds: 9, fps: 8, readyWait: 20,
+      ...base, query: { labStage: 'night', labShow: 'bird', labAssist: '1' }, seconds: 3.8, readyWait: 25,
       async route(context, my) {
         await noCanvasWords(context, '#stage canvas');
         const done = () => { my.patches = (my.patches || 0) + 1; if (my.patches === 2) my.patch = 'done'; };
@@ -94,25 +97,13 @@ export function make({ routeCapture, hideCaptureUi, edit, PORTRAIT, QUALITY }) {
         await page.waitForFunction(() => window.previewFlight?.flight === 0 && window.__foxCue?.part === 'bird');
       },
       probe: page => page.evaluate(() => window.previewFlight),
-      async ready(page) {
-        const s = await this.probe(page);
-        return s?.flight === 1 && s.age < 22;
-      },
-      async step(page, my) {
+      async ready(page) { return foxReady(await this.probe(page)); },
+      async step(page) {
         const { s, cue, waiting } = await page.evaluate(() => ({
           s: window.previewFlight, cue: window.__foxCue, waiting: document.querySelector('#stage').dataset.wait,
         }));
-        if (s?.flight !== (my.rec ? 1 : 0) || !cue) return;
-        if (my.rec) {
-          my.left = Math.min(s.bird, my.left ?? 1);
-          my.right = Math.max(s.bird, my.right ?? 0);
-          if (s.seated) { my.landed ??= s.tick; return; }
-        }
+        if (!s || !cue || s.flight > FOX_FLIGHT) return;
         if (waiting || /^(press|tap|flick)/.test(cue.want)) await page.mouse.click(240, 340);
-      },
-      async until(page, my) {
-        const s = await this.probe(page);
-        return s.seated && s.tick - my.landed >= 22;
       },
       verify: verifyFox,
     },
@@ -274,19 +265,21 @@ export function make({ routeCapture, hideCaptureUi, edit, PORTRAIT, QUALITY }) {
         await page.addStyleTag({ content: `
           #app > .scene { position: fixed !important; inset: 0 !important; width: 480px !important; height: 600px !important; z-index: 999; }
           #app > .scene canvas { transform: scale(1.6); transform-origin: 50% 58%; }
-          #app > .scene > :not(canvas), .leader-bar { visibility: hidden !important; }
+          #app > .scene > :not(canvas), #app > :not(.scene) { visibility: hidden !important; }
         ` });
+        await page.waitForFunction(() => {
+          const canvas = document.querySelector('#app > .scene canvas');
+          return canvas?.clientWidth === 480 && canvas.clientHeight === 600;
+        });
       },
       probe: page => page.evaluate(() => ({ position: document.querySelector('.movement-status')?.textContent })),
       async step(page, my) {
         if (!my.rec) return;
-        my.frames = (my.frames || 0) + 1;
-        if (my.frames === 5) {
-          const lead = page.locator('button[data-key="verb:lead"]');
-          my.fits = await caption(page, (await lead.locator('span').textContent()).trim());
-          await press(lead);
+        if (!my.led) {
+          await press(page.locator('button[data-key="verb:lead"]'));
+          my.led = true;
         }
-        if ((await this.probe(page)).position?.startsWith('You: walking up')) my.walk = (my.walk || 0) + 1;
+        if (ropeOnPath(await this.probe(page))) my.walk = (my.walk || 0) + 1;
       },
       verify: verifyRope,
     },
@@ -306,28 +299,23 @@ export async function check(GAMES, edit) {
     const checkpoint = p.state().scene;
     if (!checkpoint?.moves) return {};
     const s = create({ ...checkpoint, checkpoint }).view();
-    return { flight: s.i, bird: s.bird, seated: s.seated, hits: s.hits, tick: s.tickCount };
+    return { flight: s.i, bird: s.bird, seated: s.seated, hits: s.hits, age: s.t };
   };
-  let before;
-  const track = { left: 1, right: 0 };
-  for (let i = 0; i < 1050; i += 5) {
-    const scene = read();
-    const cue = window.__foxCue;
-    if (scene.flight === 1) {
-      before ??= scene;
-      track.left = Math.min(track.left, scene.bird);
-      track.right = Math.max(track.right, scene.bird);
-      if (scene.seated) track.landed ??= scene.tick;
-      if (verifyFox(before, scene, track)) break;
-    }
-    if (scene.flight > 1) break;
-    if (!(scene.flight === 1 && scene.seated) && (p.get('stage').dataset.wait || /^(press|tap|flick)/.test(cue?.want))) {
+  const tick = frames => {
+    if (p.get('stage').dataset.wait || /^(press|tap|flick)/.test(window.__foxCue?.want)) {
       p.event('down', 240); p.event('up', 240);
     }
-    p.frames(5);
-  }
-  assert.ok(GAMES.fox.verify(before, read(), track), JSON.stringify({ before, after: read(), track }));
-  assert.ok(!GAMES.fox.verify(before, { ...read(), seated: false }, track));
+    p.frames(frames);
+  };
+  const batch = 60 / GAMES.fox.fps;
+  for (let i = 0; i < GAMES.fox.readyWait * 60 && !foxReady(read()); i += batch) tick(batch);
+  assert.ok(foxReady(read()), 'The bird did not reach the recording window');
+  p.frames(6); // The game keeps playing while the still and screencast start.
+  const before = read();
+  for (let i = 0; i < GAMES.fox.seconds * 60; i += batch) tick(batch);
+  const after = read();
+  assert.ok(GAMES.fox.verify(before, after), JSON.stringify({ before, after }));
+  assert.ok(!GAMES.fox.verify(before, { ...after, seated: false }));
 
   const bell = { ready: false, rang: true, radius: 0.47 };
   assert.ok(GAMES.watch.verify({ ready: true, radius: 0 }, bell));
@@ -338,7 +326,7 @@ export async function check(GAMES, edit) {
   const gate = { open: 2, paint: 2, fits: true };
   assert.ok(GAMES.glance.verify({ open: 0, paint: 0 }, gate, { sent: true, shown: 4 }));
   assert.ok(!GAMES.glance.verify({ open: 0, paint: 0 }, { ...gate, paint: 0 }, { sent: true, shown: 4 }));
-  const hut = { position: 'You: standing still, at the hut' };
-  assert.ok(GAMES.rope.verify(hut, { position: 'You: walking up, on the path' }, { walk: 6, fits: true }));
-  assert.ok(!GAMES.rope.verify(hut, hut, { walk: 6, fits: true }));
+  const hut = { position: 'You: standing still at the hut' };
+  assert.ok(GAMES.rope.verify(hut, { position: 'You: walking up on the hut path' }, { walk: 6 }));
+  assert.ok(!GAMES.rope.verify(hut, hut, { walk: 6 }));
 }

@@ -1020,14 +1020,15 @@ async function captureOnce(key) {
   try {
     browser = await chromium.launch({ args: game.args || ['--use-angle=metal', '--ignore-gpu-blocklist'] });
     // A game whose files are changed for the capture runs without its service worker, so every file comes through the route.
-    const context = await browser.newContext({ viewport: game.view, deviceScaleFactor: game.scale, hasTouch: game.touch !== false, locale: 'en-US', serviceWorkers: game.route ? 'block' : 'allow' });
+    const context = await browser.newContext({ viewport: game.view, deviceScaleFactor: game.scale, hasTouch: game.touch !== false, locale: 'en-US',
+      serviceWorkers: game.route ? 'block' : 'allow', bypassCSP: game.bypassCSP });
     const my = {};
     if (game.route) await game.route(context, my);
     const page = await context.newPage();
     const url = new URL(`/${slug}/`, SITE);
     url.search = new URLSearchParams({ labRunSource: 'agent', lang: 'en', ...game.query });
     await page.goto(url.href, { waitUntil: 'load' });
-    // The navigation follows Haul and Crumbwar's host redirects. Crumbwar's context route also matches the new host.
+    // Navigation follows host redirects when present. The capture routes match paths on either host.
     if (game.loadWait ?? !['cinderhill', 'ant-promotion'].includes(key)) await sleep(2500);
     // The recording notice is true (this play is recorded as an agent run); it is hidden only so it is not in the picture.
     await page.addStyleTag({ content: '.lab-notice, #labNotice, [data-lab-notice] { visibility: hidden !important; }' }).catch(() => {});
@@ -1194,12 +1195,10 @@ async function checkCombatPreviews() {
   const { createHandler } = await import('../../src/worker.mjs');
   const handler = createHandler([], undefined, null, { handoffFrom: null, redirectFrom: null });
   const env = { ASSETS: { fetch: async () => new Response('asset') } };
-  for (const slug of ['haul', 'crumbwar']) {
-    const suffix = `/${slug}/?labRunSource=agent&lang=en`;
-    const response = await handler.fetch(new Request(`${DEFAULT_SITE}${suffix}`, { headers: { Accept: 'text/html' } }), env);
-    assert.equal(response.status, 302);
-    assert.equal(response.headers.get('location'), `https://play.adamwhite.work${suffix}`);
-  }
+  const suffix = '/crumbwar/?labRunSource=agent&lang=en';
+  const response = await handler.fetch(new Request(`${DEFAULT_SITE}${suffix}`, { headers: { Accept: 'text/html' } }), env);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), `https://play.adamwhite.work${suffix}`);
   const crumb = {}, client = readFileSync(new URL('../../workers/crumbwar/public/crumbwar/client.js', import.meta.url), 'utf8');
   await GAMES.crumbwar.route({
     async route(pattern, handler) {
