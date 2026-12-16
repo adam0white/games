@@ -211,7 +211,7 @@ test('10: Reset all reports the completed game and the game that changed', async
   assert.equal(app.storage.getItem('lantern-night'), null);
   assert.equal(databases['games-rope-v1'].stores.pages.records.get('slot').night, 4);
   assert.match(app.get('local-status').textContent, /Reset: .*Lantern/);
-  assert.match(app.get('local-status').textContent, /Skipped: The Rope/);
+  assert.match(app.get('local-status').textContent, /changed or is open in another tab, so it was not reset: The Rope/);
 });
 
 async function accountCopy(slug, group) {

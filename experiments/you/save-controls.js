@@ -116,10 +116,10 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     dialog.close();
     return work(async () => {
       const result = await resetSelectedGames(ready);
-      const allSkipped = [...skipped, ...result.skipped];
       say([
         result.reset.length && t('localResetDone', { names: labels(result.reset) }),
-        allSkipped.length && t('localSkipped', { names: labels(allSkipped) }),
+        skipped.length && t('localSkipped', { names: labels(skipped) }),
+        result.skipped.length && t('localChanged', { names: labels(result.skipped) }),
         result.partial.length && t('localPartial', { names: labels(result.partial) }),
       ].filter(Boolean).join(' '));
       const changed = [...result.reset, ...result.partial];
