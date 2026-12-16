@@ -17,7 +17,7 @@ function option(s: GameState, id: string, choice: string, c: Ctx): Opt {
   return o;
 }
 
-it('ends after two weeks', () => {
+it('leads on from the second Saturday to a third week', () => {
   const state = anotherWeek(playedFirstWeek(17));
   for (let turns = 0; turns < 90 && state.phase !== 'end'; turns++) {
     if (state.phase === 'evening') queueInput(state, { kind: 'next' });
@@ -25,7 +25,10 @@ it('ends after two weeks', () => {
     if (state.card) queueInput(state, { kind: 'quiet' });
   }
   expect(state).toMatchObject({ day: 13, phase: 'end' });
-  expect(canAnotherWeek(state)).toBe(false);
+  expect(canAnotherWeek(state)).toBe(true);
+  anotherWeek(state);
+  runToCard(state);
+  expect(state).toMatchObject({ day: 15, phase: 'day', card: { moment: 'alarm-15' } });
 }, 240_000);
 
 it('gives the two promised calls to Mum their own interruptions', () => {

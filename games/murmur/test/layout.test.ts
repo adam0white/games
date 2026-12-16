@@ -349,27 +349,29 @@ function mondaySave(): string {
   return JSON.stringify(weekLog(s, 'monday', 0));
 }
 it('shows the title picture and every way to begin without scrolling', async () => {
-  const saves: [string, string | null][] = [
-    ['new', null],
-    ['saved', mondaySave()],
-    ['unreadable', '{malformed saved notebook'],
+  const month = '{"format":"murmur-halil/1","rules":"h2","inputs":["go"],"at":""}';
+  const saves: [string, string | null, string | null][] = [
+    ['new', null, null],
+    ['saved', mondaySave(), month],
+    ['unreadable', '{malformed saved notebook', null],
   ];
   for (const viewport of [
     { width: 390, height: 844 },
     { width: 360, height: 640 },
     { width: 1280, height: 720 },
   ])
-    for (const [name, save] of saves)
+    for (const [name, save, halil] of saves)
       for (const look of ['ink', 'off']) {
         const where = `${name}, ${look}, ${viewport.width}x${viewport.height}`;
         const context = await browser.newContext({ viewport });
         try {
           await context.addInitScript(
-            ([saved, picture]) => {
+            ([saved, picture, his]) => {
               if (saved) localStorage.setItem('murmur-week-v1', saved);
+              if (his) localStorage.setItem('murmur-halil-v1', his);
               localStorage.setItem('murmur-scene-look', picture ?? '');
             },
-            [save, look] as const,
+            [save, look, halil] as const,
           );
           const page = await context.newPage();
           await page.goto(url);
@@ -384,7 +386,7 @@ it('shows the title picture and every way to begin without scrolling', async () 
                 viewport.height,
               );
             }
-            expect(await page.locator('#title-scene, #new, #cont').count(), where).toBe(0);
+            expect(await page.locator('#new, #cont').count(), where).toBe(0);
             continue;
           }
           const picture = page.locator('#title-scene');
@@ -393,6 +395,12 @@ it('shows the title picture and every way to begin without scrolling', async () 
             look === 'off' ? 'off' : 'on',
           );
           expect(await picture.isVisible(), where).toBe(look !== 'off');
+          expect(await page.locator('#title-scene-halil').isVisible(), where).toBe(look !== 'off');
+          expect(await page.locator('#halil-again').count(), where).toBe(name === 'saved' ? 1 : 0);
+          expect(
+            await page.locator('.title').evaluate((el) => el.scrollHeight - el.clientHeight),
+            where,
+          ).toBeLessThanOrEqual(0);
           // Both voices are there before the first week; a saved week shows only where she was left.
           expect(await page.locator('.title-voices').count(), where).toBe(name === 'saved' ? 0 : 1);
           if (look !== 'off')
@@ -401,7 +409,7 @@ it('shows the title picture and every way to begin without scrolling', async () 
             );
           if (name === 'saved') expect(await page.locator('#cont').isVisible(), where).toBe(true);
           const main = name === 'saved' ? '#cont' : '#new';
-          for (const part of ['.title h1', main, '#other-ways']) {
+          for (const part of ['.title h1', main, '#halil-go', '#other-ways']) {
             const box = await page.locator(part).boundingBox();
             expect(box?.y, `${part}: ${where}`).toBeGreaterThanOrEqual(0);
             expect((box?.y ?? 0) + (box?.height ?? Infinity), `${part}: ${where}`).toBeLessThanOrEqual(

@@ -27,9 +27,8 @@ To restore a host for the original deployment, attach it as a custom domain on t
 [spend log](spend-log.md)). The list is `siteHosts` in `worker-settings.mjs`; `wrangler.jsonc` repeats it and
 `scripts/redirect-preflight.mjs` requires exactly these custom domains. Bead lab-j1iv.
 
-It is not a move. Browser storage is per origin, so a player's saves, settings, daily state, lab browser id and channel
-tags on one host are not seen on the other, and a person who opens both is two browsers in the lab records (records carry
-no host field). The move from the first host to the second, with save carry-over, is below ("Moving to the second host").
+Browser storage is per origin. The site uses the handoff below to carry saves, settings, daily state, the lab browser id
+and channel tags from the first host.
 
 What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/second-host.test.mjs`):
 
@@ -37,21 +36,16 @@ What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/sec
   own origin after it matched `siteHosts` exactly, and keeps the query (`src` tags). The Atom feed read there links there.
   Share links built from `location` (dares, clubs, friend rooms) and the daily card (`kit/daycard.js` `siteOf`) name the
   host the player is on.
-- **Guard.** Paths that other Workers serve on the first host, behind settings keyed to that host or its zone, are refused
-  on the second host whatever files exist (`notesPaths`, `playOnlyPaths`; they are also in `run_worker_first`):
-  - `/notes`, `/notes/*`: no longer guarded since 2026-12-09. The notes Worker (`workers/feedback`) is routed on
-    `pocketpicnic.party/notes` and `/notes/*`; Access app "Game notes" covers both hosts with the same policies and
-    audience, and "Game notes button (public)" bypasses `/notes/button.js` on both. Checked in WebKit: `/notes/` asks for
-    sign-in on both hosts, `button.js` loads without it, game pages raise no page error.
-  - `/haul`, `/haul/*`, `/crumbwar`, `/crumbwar/*`: a 302 to the first host that keeps the query. Haul's guest play needs
-    the Turnstile widget, whose hostname list names the first host, and both games are the `games-crumbwar` Worker,
-    routed on the first host only. The fragment (`#invite=`) is carried by the browser.
-  - The test reads every `workers/*/wrangler.jsonc` and fails when another Worker gains a route on the first host that is
-    neither guarded nor routed on the second host too.
-- **`/lab-api/*`** is the one other Worker route on both hosts (`workers/lab-ai/wrangler.jsonc`), and `games-lab-ai`
-  accepts both origins exactly. That route exists only after a hand deploy of lab-ai (window 00:00-06:00 UTC); until
-  then `/lab-api/` on the second host is a 404 from this Worker, so the river, clubs, boards, pulse, rooms and tables
-  fail there.
+- **Worker routes.** `notesPaths` and `playOnlyPaths` can guard paths while a Worker awaits a route or host-keyed
+  protection on the second host. Both lists are empty. The tests read every `workers/*/wrangler.jsonc` and verify that
+  any first-host route family has a guard or routes to the same Worker on the second host.
+- **`/notes` and `/notes/*`.** `games-feedback` runs on both hosts. Access app "Game notes" covers both hosts with the
+  same policies and audience. "Game notes button (public)" bypasses `/notes/button.js` on both.
+- **`/haul` and `/crumbwar` with their subpaths.** `games-crumbwar` serves the games on the second host. On the first host
+  page navigations go through the games-static handoff. The first-host Worker routes cover the two Arena API families,
+  the guest carry page and its modules, and Crumbwar health.
+  Haul's Turnstile check accepts the two configured hostnames.
+- **`/lab-api/*`.** `games-lab-ai` has routes on both hosts and accepts both origins exactly.
 - **`/account-api/*`** is a Worker route on the second host only (`workers/account`, optional passkey accounts, bead
   lab-72tc): a passkey belongs to one site, its RP ID `pocketpicnic.party`. It is a reserved path. On the first host the
   path is nobody's route and reaches this Worker, which passes it to the static files (a 404). `/you/` on the first
@@ -59,24 +53,20 @@ What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/sec
 - **The noindex switch.** `secondHostNoindex` in `worker-settings.mjs` (on). While on: every Worker answer on the second
   host carries `X-Robots-Tag: noindex`; `scripts/build.mjs` adds the host rule `https://pocketpicnic.party/*` with the same
   header to `dist/_headers` for the static files, which never reach the Worker; the second host's `robots.txt` allows
-  crawling (so a crawler can read the header) and names no sitemap, and its `/sitemap.xml` is a 404. The first host's
-  sitemap, canonical links and `og:` tags name only the first host. To turn it off after the owner's clearance answer
-  (bead lab-f83, the posting gate): set the switch to `false`, update `scripts/second-host.test.mjs`, and decide then
-  whether canonicals move.
+  crawling (so a crawler can read the header) and names no sitemap, and its `/sitemap.xml` is a 404. Haul has a separate
+  host rule in `workers/crumbwar/public/_headers`. Crumbwar sends `noindex` on both hosts. Update Haul's rule and the
+  noindex tests when the owner clears the switch (bead lab-f83).
 
-Kept on the first host on purpose: canonical links, `og:url`, `og:image` and `og:site_name` on every page, the about
-and privacy text, and the feed's entry ids. The second host is unannounced and noindex, so its pages point search
-engines at the first host.
+Haul and Crumbwar use Pocket Picnic Party preview tags and canonicals. Some other pages still name the first host, as do
+the feed's entry IDs.
 
-Also keyed to the first host (not changed; listed for the owner, bead lab-j1iv):
+Host dependencies to revisit at retirement (bead lab-j1iv):
 
-- Cloudflare Access application "Game notes" (`/notes`, `/notes/*`, policy "Play testers", plus "Notes staff CLI") and the
-  bypass application for `/notes/button.js`: on `play.adamwhite.work` only.
-- The Turnstile widget for Haul guests (`workers/crumbwar/src/turnstile.mjs` checks `play.adamwhite.work`).
+- Feedback's email links and staff CLI default still point to the first host. The checked-in routes cover both hosts.
 - WAF custom rule `lab_scanner_probe_paths`: since 2026-12-08 zone `pocketpicnic.party` has its own copy with the same
   expression and its own host clause (`workers/OBSERVABILITY.md` "Scanner probes"), so probes there get 403 before this Worker.
-- `games-cinderhill` accepted WebSocket upgrades only from `https://play.adamwhite.work`; since games PR 836 it accepts
-  exactly the two origins.
+- `games-cinderhill` runs on `workers.dev` and accepts both site origins and local development. The war client uses its
+  `workers.dev` WebSocket on either site.
 - The HF lab client (`human-framework` `packages/lab-client`) keyed the recording notice, cross-game continuity and the
   release lookup on `*.adamwhite.work` hosts. HF PR 209 adds the second host (exact) to the client and the site's identity
   bridge; games pick it up with the next lab-client release and pin bump. Until then HF games under `/<slug>/` on the
@@ -98,10 +88,17 @@ Phases on the first host (the second host is the same in all of them):
 | handoff | from `handoffFrom` | every page address answers with the move page: it reads this origin's storage and, with no tap, carries it and lands on the same path, query and fragment on the second host; a browser with nothing new goes straight on |
 | redirect | from `redirectFrom` | every address that reaches the Worker gets a 302 to the same path and query on the second host |
 
-`/move/` is served on both hosts in every phase, until the first host is removed: after the redirect it is the only page
-that can still read the first host's storage (a player who has not moved can open `pocketpicnic.party/move/` and tap
-"Bring my saves from the old address"). Other Workers' routes on the first host (`/notes`, `/haul`, `/crumbwar`,
-`/lab-api`) are not this Worker's and are not redirected by it.
+`/move/` is served on both hosts in every phase, until the first host is removed. Players can also open
+`pocketpicnic.party/move/` and choose "Bring my saves from the old address". Other Workers retain first-host routes
+for `/notes`, `/lab-api` and the Haul and Crumbwar endpoints below.
+
+**Haul and Crumbwar.** Deploy `games-crumbwar` first. The new routes take precedence over the games-static custom
+domain. The games-static deployment handles slashless game links with queries that reach the custom domain, and the
+watch job switches to `pocketpicnic.party/crumbwar/api/health`. The old health route covers the interval between
+deployments. Open old tabs can lose a socket or fail to load match assets. Reloading takes them through the site
+handoff. Both games use `/haul/carry/` once on the new host to transfer the guest and explicit recording opt-outs,
+then land directly on the game. The site handoff handles saves and ordinary settings when arriving from an old page.
+See the [Worker runbook](../workers/crumbwar/README.md#host-move) for carry and retirement steps.
 
 **Turning it on.** The handoff is one line in `worker-settings.mjs`, then the normal deploy:
 `export const handoffFrom = '2026-12-12T00:00:00Z';` (a date in the future turns it on by itself at that time). The
@@ -139,27 +136,21 @@ payload, the old digest cannot distinguish the visit from progress and one more 
 | Account has newer saves | The account has a group missing here, or its version advanced while this device's copy stayed the same | Bring in the copy. Account sync records the received version and content. A database that needs to be opened first still waits. |
 | Account has a choice | Local and account copies diverged, a tab wrote pre-restore state, or joining club memberships would undo a choice | Pick a copy against the version the card showed. Visits to Party used to write a timestamp that looked like a divergent save. The timestamp now stays with its own browser. |
 
-The account planner has a separate legacy case. A server group containing only first-visit defaults can say it was
-brought in and appear again on reload. A mocked Lantern group containing only `lantern-start` produced waiting, taken,
-then waiting for the same version. The planner in `experiments/kit/account-sync.js` and the fetch and take paths in
-`experiments/kit/account.js` need to recognize a version already checked and found to have no progress.
+A server group that holds only first-visit defaults (an old Lantern group with nothing but `lantern-start`, say) is read
+once, noted at that version and never offered. A waiting copy that holds a real save is read once per version too.
 
 The dashboard's local reset clears only the selected games in this browser. An account copy can wait to be brought in
 and requires a separate choice. The account endpoint's unconditional group delete would race other devices, so local
 reset does not call it. Unity's shared `/idbfs` has no game owner in `groupOf` and stays outside these controls.
 
-After the old host is removed, remove `kit/moved.js`, `kit/move-page.js`, the Worker's two-host move, handoff and
+What to remove with the old host (read from the code on 2026-12-16, not yet tried): `kit/moved.js`, `kit/move-page.js`, the Worker's two-host move, handoff and
 notice branches and helpers, and their tests in `scripts/move.test.mjs` and `kit/check/move.mjs`. Remove the transport
 and import helpers and the move markers in `kit/move.js` (keep their existing key exclusions until legacy markers are
 gone), and then the move-only switches and exclusions in `worker-settings.mjs`. Keep the collector, key ownership
 and freshness rules, which accounts and local save management still use, and keep `kit/save-export.js` and the archive
 save pages. The separately retired game hosts still use their own save redirects.
 
-The remaining player-facing host references outside Lane C are in the shared recording notice (`experiments/kit/lab.js`),
-the story games' privacy and character-shelf links (Glance, Murmur, Rope, Stairwell and Watch), Watch's game links,
-Haul and Crumbwar's link-preview tags, and `experiments/today/feed.js` and `experiments/kit/daycard.js` for feeds and
-shared cards. Keep the feed's existing entry IDs when changing the displayed title and author. The recording endpoint
-and the host checks still serve their existing roles.
+The feed's entry ids keep the old name on purpose: a feed reader uses them to tell new entries from old ones.
 
 **Routing cost.** Asset matching ignores the hostname, so the notice and the handoff need every page address to run
 the Worker on both hosts (`workerFirst` is `/*` minus file types). Files are still served by the assets alone. That is

@@ -1,80 +1,88 @@
-.people {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  padding: 10px 16px 0;
-}
-.person .page-actions {
-  padding: 0;
+/* Two people side by side: their names, a line about each, and their buttons in rows that stay level. */
+.title > .people {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto auto;
+  gap: 0 12px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 672px;
+  margin: 0 auto;
+  padding: 0 16px;
 }
 .person {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  min-width: 0;
 }
 .person h2 {
-  margin: 4px 0 0;
-  font-size: 24px;
+  margin: 0;
+  font-size: 22px;
   font-weight: 600;
   line-height: 28px;
 }
-/* Whole pixels again, for the same reason as the picture. */
+/* Whole pixels, so the buttons below never straddle the edge of the screen. */
 .person p {
-  line-height: round(1.4em, 1px);
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
 }
-.person .actions {
-  margin-top: 4px;
+.person > .page-actions {
+  align-content: start;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 8px 0 0;
 }
 .person button {
+  padding-inline: 8px;
   scroll-margin: 8px;
 }
 .person .actions [hidden] {
   display: none;
 }
-.person-picture {
-  position: relative;
-  aspect-ratio: 76 / 23;
-  /* Whole pixels, so the buttons below it never straddle the edge of the screen. */
-  height: round(up, calc((min(100vw, 700px) - 32px) * 23 / 76), 1px);
-  overflow: hidden;
-  border: 1.5px solid var(--ink);
-  border-radius: 10px 12px 9px 11px;
+/* A question about replacing something gets the whole width, and nothing else to press beside it. */
+.people:has([id$="-confirm"]:not([hidden])) .person {
+  display: none;
 }
-.person-picture .scn {
-  position: absolute;
-  inset: 0;
+.people .person:has([id$="-confirm"]:not([hidden])) {
+  display: block;
+  grid-column: 1 / -1;
 }
-@media (min-width: 700px) {
-  .people {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 28px;
-    align-items: start;
-    width: 100%;
-    max-width: 920px;
-    margin: 0 auto;
-  }
-  .person-picture {
-    height: auto;
-  }
+.title > .title-more {
+  padding-top: 4px;
 }
-/* The picture on Dilan's title page. It takes the room the words and buttons leave and gives way before they do. Its
-   space and border are inside the box, so when there is no room for it, it costs none. */
-.title > .title-scene {
+/* The pictures take the room the words and buttons leave and give way before they do. Their space and border are
+   inside the box, so when there is no room for them, they cost none. */
+.title > .title-pictures {
+  display: flex;
   flex: 1 1 0;
+  gap: 12px;
+  box-sizing: border-box;
   min-height: 0;
-  width: calc(100% - 32px);
-  max-width: 640px;
-  max-height: calc(min((100vw - 32px) * 0.6, 384px) + 16px);
+  width: 100%;
+  max-width: 672px;
+  /* No taller than this, or the people in them are cut off at the sides. */
+  max-height: calc(min((100vw - 44px) * 0.36, 236px) + 16px);
   margin: 0 auto;
+  padding: 0 16px;
   overflow: hidden;
 }
-.title > .title-scene[data-scene-state="off"] {
+.title-scene {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.title-scene[data-scene-state="off"] {
+  display: none;
+}
+.title-pictures:not(:has(> :not([data-scene-state="off"]))) {
   display: none;
 }
 .title-scene > .scn {
   height: calc(100% - 16px);
-  margin: 4px 0 12px;
+  margin: 8px 0;
   border: 1.5px solid var(--ink);
   border-radius: 12px 10px 13px 9px;
 }
@@ -89,4 +97,14 @@
 /* The near plant would stand in front of her pillow. */
 .title-scene .pl-fg {
   display: none;
+}
+
+/* A short phone: less air around the name, so both pictures keep their room. */
+@media (max-height: 700px) {
+  .title h1 {
+    margin-top: 0;
+  }
+  .title .page-body {
+    gap: 8px;
+  }
 }

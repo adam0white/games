@@ -1,7 +1,8 @@
 export const SAVE_WORDS = {
   en: {
     localHead: 'Saves in this browser', localEmpty: 'No game saves here yet.',
-    localBackupAll: 'Back up all', localRestore: 'Restore from a file', localResetAll: 'Reset all',
+    localBackupAll: 'Back up all', localRestore: 'Restore from a file', localResetAll: 'Reset saves in this browser',
+    localRestoreNote: 'Restore keeps existing game saves. It can replace first-visit defaults.',
     localBackup: 'Back up', localReset: 'Reset', localCancel: 'Cancel',
     localClose: 'Close open tabs of these games first.',
     localAccount: 'Your account keeps its copy. You can choose to bring it back here later.',
@@ -14,7 +15,8 @@ export const SAVE_WORDS = {
   },
   tr: {
     localHead: 'Bu tarayıcıdaki kayıtlar', localEmpty: 'Henüz burada oyun kaydı yok.',
-    localBackupAll: 'Tümünü yedekle', localRestore: 'Dosyadan geri yükle', localResetAll: 'Tümünü sıfırla',
+    localBackupAll: 'Tümünü yedekle', localRestore: 'Dosyadan geri yükle', localResetAll: 'Bu tarayıcıdaki kayıtları sıfırla',
+    localRestoreNote: 'Geri yükleme mevcut oyun kayıtlarını korur. İlk açılıştaki varsayılan verilerin üzerine yazabilir.',
     localBackup: 'Yedekle', localReset: 'Sıfırla', localCancel: 'İptal',
     localClose: 'Önce bu oyunların açık sekmelerini kapat.',
     localAccount: 'Hesabındaki kopya kalır. İstersen daha sonra bu tarayıcıya geri getirebilirsin.',

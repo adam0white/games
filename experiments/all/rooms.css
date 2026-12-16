@@ -11,8 +11,8 @@
 /* The top bar: the site's name, then Account and Settings. */
 body .rtop { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; width: 100%; max-width: none; height: var(--r-top); margin: 0; padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right), calc((100vw - var(--r-wide)) / 2)) 0 max(16px, env(safe-area-inset-left), calc((100vw - var(--r-wide)) / 2 + 16px)); background: linear-gradient(#1b1630f2, #1b1630cc 70%, #1b163000); }
 .rbrand { display: inline-flex; flex: 0 1 220px; align-items: center; min-height: 44px; min-width: 0; color: #ffb347; font: italic 400 22px/1 var(--r-serif); letter-spacing: .01em; text-transform: lowercase; text-decoration: none; white-space: nowrap; }
-.rbrand .brand-dot { display: inline-block; width: .29em; height: .29em; margin-inline: .13em; vertical-align: baseline; border-radius: 50%; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 10px #ffb347aa; }
-.rbrand .brand-dot.leading { width: 9px; height: 9px; margin-inline: 0 8px; vertical-align: .12em; }
+.rbrand .brand-dot { display: inline-block; width: .12em; height: .12em; margin-inline: -.19em .05em; vertical-align: baseline; border-radius: 50%; background: currentColor; box-shadow: 0 0 .22em #ffb34766; }
+.rbrand .brand-dot.leading { width: 9px; height: 9px; margin-inline: 0 8px; vertical-align: .12em; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 10px #ffb347aa; }
 .rbrand:focus-visible, .rooms a:focus-visible { outline: 3px solid var(--r-amber); outline-offset: 2px; border-radius: 10px; }
 @media (min-width: 900px) { .rbrand { flex-basis: 232px; font-size: 26px; } }
 @media (max-width: 359px) { .rbrand { font-size: 19px; } }

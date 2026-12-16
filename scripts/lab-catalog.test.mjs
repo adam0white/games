@@ -42,6 +42,11 @@ test('Picnic and Pocket card descriptions stay within 12% of their language medi
   }
 });
 
+test('Pocket describes identifying the memories and cutting the weeds', () => {
+  assert.match(SMALL.find(g => g.slug === 'borrowed').line.en, /^Find out whose memories .* before the candle goes out\.$/);
+  assert.match(SMALL.find(g => g.slug === 'vine').line.tr, /fenerle .* yabani otları kes\.$/);
+});
+
 test('every experiment folder is on exactly one catalog list', () => {
   const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));
   assert.deepEqual(missing, [], `add to experiments/experiments/catalog.js or experiments/small/catalog.js: ${missing.join(', ')}`);
@@ -61,7 +66,7 @@ const worker = new URL('../workers/crumbwar/', import.meta.url);
 const workerRoutes = readFileSync(new URL('wrangler.jsonc', worker), 'utf8');
 function workerPage(href) {
   return existsSync(new URL('public' + href + 'index.html', worker)) &&
-    [...workerRoutes.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].some(([, route]) => route === 'play.adamwhite.work' + href + '*');
+    [...workerRoutes.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].some(([, route]) => route === 'pocketpicnic.party' + href + '*');
 }
 
 test('the main list links each Crumbwar Worker game at its own routed address', () => {

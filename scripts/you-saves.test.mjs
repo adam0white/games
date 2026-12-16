@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ALL, backupFile, ownSaves, readBackup, resetGames, restoreGames, savedGames } from '../experiments/you/local-saves.js';
 import { FORMAT } from '../experiments/kit/save-export.js';
+import { FORMAT as MOVE_FORMAT, importSite, OLD, resetKey, travels } from '../experiments/kit/move.js';
+import { realSave, hashGroup } from '../experiments/kit/account-sync.js';
 
 globalThis.location ??= { origin: 'https://pocketpicnic.party' };
 class Storage {
@@ -66,7 +68,115 @@ test('reset is local and scoped, declines a changed save, and its backup restore
   assert.deepEqual(await restoreGames(readBackup(JSON.stringify(file)), local), { restored: ['lantern'], kept: [] });
   assert.equal(local.getItem('lantern-night'), '3');
   assert.equal(await resetGames(await savedGames(local), local), true);
+  for (const slug of ['lantern', 'word']) {
+    assert.match(local.getItem(resetKey(slug)), /^[a-f\d-]{36}$/);
+    assert.equal(travels(resetKey(slug)), false);
+    local.removeItem(resetKey(slug));
+  }
   assert.deepEqual(Object.fromEntries(local.values), { 'kit:lang': 'tr', 'hub:acct': '{"groups":{}}' });
+});
+
+test('restore and reset use declared keys and databases, and Watch backups must match its version-1 schema', async () => {
+  const store = (keyPath, records = []) => ({ keyPath, autoIncrement: false, records });
+  const watch = { version: 1, stores: { data: store(null), info: store('id', [['slot', { id: 'slot' }]]) } };
+  const backup = (game, localStorage, indexedDB = {}) => JSON.stringify({ format: FORMAT, game, localStorage, indexedDB });
+  assert.throws(() => readBackup(backup('lantern', { 'lantern-made-up': '1' })));
+  assert.throws(() => readBackup(backup('lantern', { 'lantern:set:made-up': '1' })));
+  assert.ok(readBackup(backup('lantern', { 'lantern:set:knob_hull~def': '1', 'lantern:set:look_boatname': '1' })).has('lantern'));
+  assert.throws(() => readBackup(backup('lantern', {}, { 'lantern-made-up': watch })));
+  assert.throws(() => readBackup(backup('watch', {}, { 'night-watch-pages': { ...watch, version: 2 } })));
+  assert.throws(() => readBackup(backup('watch', {}, { 'night-watch-pages': { ...watch, stores: { ...watch.stores, data: store('id') } } })));
+  const settings = { 'hf-watch-scene-look': 'ember', 'hf-watch-scene-sound': '1' };
+  assert.ok(readBackup(backup('watch', settings, { 'night-watch-pages': watch })).has('watch'));
+  const local = new Storage({ ...settings, 'lantern-made-up': 'keep' });
+  const confirmed = await savedGames(local);
+  assert.deepEqual([...confirmed.keys()], ['watch']);
+  assert.equal(await resetGames(confirmed, local), true);
+  assert.match(local.getItem(resetKey('watch')), /^[a-f\d-]{36}$/);
+  local.removeItem(resetKey('watch'));
+  assert.deepEqual(Object.fromEntries(local.values), { 'lantern-made-up': 'keep' });
+});
+
+test('reset refuses a write queued after confirmation but before the IndexedDB clear transaction', async t => {
+  const rows = new Map([['slot', { night: 19 }]]);
+  let inject = false;
+  const transaction = (_stores, mode) => {
+    if (mode === 'readwrite' && inject) {
+      inject = false;
+      rows.set('slot', { night: 20 });
+    }
+    let pending = 0, stopped = false;
+    const tx = { abort() { stopped = true; tx.onabort?.(); } };
+    const request = action => {
+      pending++;
+      const out = {};
+      setImmediate(() => {
+        if (stopped) return;
+        out.result = action();
+        out.onsuccess?.();
+        if (--pending === 0) setImmediate(() => { if (!pending && !stopped) tx.oncomplete?.(); });
+      });
+      return out;
+    };
+    tx.objectStore = () => ({
+      keyPath: null, autoIncrement: false, indexNames: [],
+      getAllKeys: () => request(() => [...rows.keys()]),
+      getAll: () => request(() => [...rows.values()]),
+      count: () => request(() => rows.size),
+      clear: () => request(() => rows.clear()),
+    });
+    return tx;
+  };
+  const previous = globalThis.indexedDB;
+  globalThis.indexedDB = {
+    cmp: (a, b) => a.localeCompare(b),
+    databases: async () => [{ name: 'games-rope-v1' }],
+    open: () => {
+      const request = { result: { version: 1, objectStoreNames: ['pages'], close() {}, transaction } };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
+  };
+  t.after(() => { if (previous) globalThis.indexedDB = previous; else delete globalThis.indexedDB; });
+  const local = new Storage({ 'games-rope.pace': 'auto' }), confirmed = await savedGames(local);
+  inject = true;
+  assert.equal(await resetGames(confirmed, local), false);
+  assert.deepEqual(rows.get('slot'), { night: 20 });
+  assert.equal(local.getItem('games-rope.pace'), 'auto');
+  assert.equal(await resetGames(await savedGames(local), local), true);
+  assert.equal(rows.size, 0);
+});
+
+test('a quota error rolls back a partially restored game so the same file can be retried', async () => {
+  const local = new Storage({ 'lantern-tutorial': '0' });
+  const copy = readBackup(JSON.stringify({ format: FORMAT, game: 'lantern', indexedDB: {},
+    localStorage: { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-bank': '300' } }));
+  const set = local.setItem.bind(local);
+  local.setItem = (key, value) => {
+    if (key === 'lantern-bank') throw new DOMException('Full', 'QuotaExceededError');
+    set(key, value);
+  };
+  await assert.rejects(restoreGames(copy, local), { name: 'QuotaExceededError' });
+  assert.deepEqual(Object.fromEntries(local.values), { 'lantern-tutorial': '0' });
+  local.setItem = set;
+  assert.deepEqual(await restoreGames(copy, local), { restored: ['lantern'], kept: [] });
+  assert.equal(local.getItem('lantern-bank'), '300');
+});
+
+test('Carbon Cabinet first-visit values are defaults for restore, sync and host migration', async () => {
+  const defaults = { 'night-rubbing:save': '{"ink":"black","level":1,"unlocked":1,"sound":true}',
+    'night-rubbing:more': '{"v":1,"level":1,"unlocked":1}' };
+  const real = { ...defaults, 'night-rubbing:save': '{"level":3,"unlocked":3,"sound":true,"ink":"black"}' };
+  const slug = 'night-rubbing', copy = { localStorage: real, indexedDB: {} }, local = new Storage(defaults);
+  assert.equal((await savedGames(local)).size, 0);
+  assert.equal(realSave(slug, { localStorage: defaults }), false);
+  assert.equal(await hashGroup(slug, { localStorage: defaults }), await hashGroup(slug, {}));
+  assert.equal(realSave(slug, { localStorage: { ...defaults, 'night-rubbing:more': '{"v":1,"level":3,"unlocked":3}' } }), true);
+  assert.equal(realSave(slug, { localStorage: { ...defaults, 'night-rubbing:save': defaults['night-rubbing:save'].replace('true', 'false') } }), true);
+  assert.deepEqual(await restoreGames(new Map([[slug, copy]]), local), { restored: [slug], kept: [] });
+  const moved = new Storage(defaults);
+  assert.deepEqual((await importSite({ format: MOVE_FORMAT, from: OLD, ...copy }, moved)).brought, [slug]);
+  assert.equal(moved.getItem('night-rubbing:save'), real['night-rubbing:save']);
 });
 
 test('privacy can be read in both languages without a host link, and game metadata names the current site', () => {

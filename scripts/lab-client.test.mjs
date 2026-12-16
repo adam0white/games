@@ -585,14 +585,80 @@ test('a room without its own notice records only after a game has shown one on t
     const { lab } = await load(), up = slowLab(1), rec = lab('small', { fetch: up.fetch, afterNotice: true, trace: false });
     rec.start({}); rec.end('night-done', {});
     await new Promise(done => setTimeout(done, 60));
-    return up.seen.length > 0;
+    return up.seen.map(record => record.kind).sort();
   };
   const known = () => localStorage.setItem('hf-lab-player', 'a'.repeat(32));
-  assert.equal(await visit(), false, 'a new visitor');
-  assert.equal(await visit(known), true, 'a player who saw a game\'s notice');
-  assert.equal(await visit(() => { known(); localStorage.setItem('hf-lab-recording-off', '1'); }), false, 'recording switched off');
-  assert.equal(await visit(() => { known(); navigator.globalPrivacyControl = true; }), false, 'a privacy signal');
+  assert.deepEqual(await visit(), [], 'a new visitor');
+  assert.deepEqual(await visit(known), ['events', 'run'], 'a player who saw a game\'s notice');
+  assert.deepEqual(await visit(() => { known(); localStorage.setItem('hf-lab-recording-off', '1'); }), [], 'recording switched off');
+  assert.deepEqual(await visit(() => { known(); navigator.globalPrivacyControl = true; }), [], 'a privacy signal');
   assert.equal(document.body.children.length, 0, 'no line over the tabs');
+});
+
+test('switching off during compression prevents both a direct POST and a queued retry', async t => {
+  const Gzip = CompressionStream;
+  for (const retry of [false, true]) {
+    page();
+    const { lab } = await load(), up = await server(() => [200]);
+    const started = Promise.withResolvers(), release = Promise.withResolvers();
+    t.mock.method(globalThis, 'CompressionStream', function (format) {
+      const gzip = new Gzip(format);
+      return { writable: gzip.writable, readable: gzip.readable.pipeThrough(new TransformStream({
+        async transform(chunk, controller) { started.resolve(); await release.promise; controller.enqueue(chunk); },
+      })) };
+    });
+    if (retry) {
+      const player = 'a'.repeat(32);
+      localStorage.setItem('hf-lab-player', player);
+      localStorage.setItem('hf-lab-kit-queue', JSON.stringify([{ r: { id: 'queued', player, game: 'lantern', at: Date.now() }, n: 0 }]));
+    }
+    const rec = lab('lantern', { fetch: up.fetch });
+    rec.notice(document.createElement('div'));
+    const toggle = rec.toggle(document.createElement('div')).children[0];
+    if (!retry) rec.event('buy', { n: 1 });
+    await started.promise;
+    toggle.checked = false;
+    toggle.listeners.change();
+    release.resolve();
+    await settle();
+    assert.equal(up.seen.length, 0, retry ? 'queued retry' : 'direct send');
+    assert.equal(localStorage.getItem('hf-lab-kit-queue'), null);
+    t.mock.restoreAll();
+  }
+});
+
+test('Pocket keeps the open marker for the UI and records it only under the click-time recording identity', async () => {
+  page();
+  const code = readFileSync(new URL('../experiments/small/main.js', import.meta.url), 'utf8');
+  const remember = code.split('// Recorded when the player comes back:')[1].split('\n}, true);')[0].split('\n').slice(1).join('\n');
+  const consume = code.split('  let back = null;')[1].split('  // Back from a game')[0];
+  const click = new Function('rec', 'slug', 'where', 'at', 'fresh', 'set', remember);
+  const draw = new Function('rec', 'let back = null;' + consume + 'return back;');
+  const up = await server(() => [200]);
+  const { lab } = await load();
+  const pocket = () => lab('small', { fetch: up.fetch, afterNotice: true, trace: false });
+  const player = 'a'.repeat(32), enable = id => {
+    localStorage.removeItem('hf-lab-recording-off');
+    localStorage.setItem('hf-lab-player', id);
+  };
+  const open = () => click(pocket(), 'vine', 'deck', 1, true, []);
+  localStorage.setItem('hf-lab-recording-off', '1');
+  open();
+  enable(player);
+  assert.equal(draw(pocket()).slug, 'vine', 'the UI gets the return even while the click is ineligible');
+  open();
+  enable('b'.repeat(32));
+  draw(pocket());
+  open();
+  assert.equal(draw(pocket()).slug, 'vine');
+  assert.equal(draw(pocket()), null, 'consumed once');
+  await settle(() => up.seen.length >= 1);
+  assert.deepEqual(up.seen.map(r => r.data.events[0]), [
+    { t: 0, type: 'open', data: { slug: 'vine', where: 'deck', i: 1, fresh: true } },
+  ]);
+  const about = readFileSync(new URL('../experiments/about/index.html', import.meta.url), 'utf8');
+  assert.match(about, /game openings, shuffles, shares and completions/);
+  assert.match(about, /oyun açma, karıştırma, paylaşma ve Bu Gecenin Üçlüsü’nü tamamlama/);
 });
 
 test('records between runs past BETWEEN_MAX are counted, and the count goes out once when it grows (2026-12-04)', async () => {

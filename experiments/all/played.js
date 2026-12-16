@@ -26,14 +26,14 @@
 //     kitchen        kitchen-save with served > 0 (main.js 758), day > 1 or tutorial: true (792). A save with only the
 //                    defaults, which a settings change can write, does not count.
 //     cinderhill     cinderhill:war:campaign { v: 1, done: { <mission>: … } } with a mission in done (war/main.js 903), or
-//                    cinderhill:war:taught '1' (the tutorial finished, 744), or cinderhill:war:guided '1' (the first steps
-//                    ended or skipped, 748).
+//                    cinderhill:war:taught '1' (the tutorial finished). The guide flag also records skips.
 //     defence        defence:prefs runs > 0 (main.js 558, at the end of a run), or a defence:campaign:v1 save. It also
 //                    writes hub:results.
 //     fox            fox:run:v1, including a first lesson with no parts completed. fox/main.js snapshot writes the wall
 //                    time in ms inside the compressed book.
 //   Lantern is frozen for a playtest: its keys are read here, and nothing under experiments/lantern/ changes.
 import { saveSummary as foxSummary } from '../fox/compact.js';
+import { today as dailies } from '../today/dailies.js';
 
 export const RESULTS = 'hub:results', OPENED = 'hub:opened', SEEN = 'hub:seen', STREAK = 'hub:streak';
 // A visit is a new one when the last was more than this long ago.
@@ -67,9 +67,10 @@ export const SAVES = {
     const s = obj(json(store, 'kitchen-save'));
     return s && (num(s.served) > 0 || num(s.day) > 1 || s.tutorial === true) ? { at: null } : null;
   },
-  cinderhill(store) {
+  cinderhill(store, forSticker = false) {
     const c = obj(json(store, 'cinderhill:war:campaign')), done = c && c.v === 1 ? obj(c.done) : null;
-    return (done && Object.keys(done).length) || text(store, 'cinderhill:war:taught') === '1' || text(store, 'cinderhill:war:guided') === '1' ? { at: null } : null;
+    return (done && Object.keys(done).length) || text(store, 'cinderhill:war:taught') === '1'
+      || (!forSticker && text(store, 'cinderhill:war:guided') === '1') ? { at: null } : null;
   },
   defence(store) {
     return num(obj(json(store, 'defence:prefs'))?.runs) > 0 || obj(json(store, 'defence:campaign:v1')) ? { at: null } : null;
@@ -104,7 +105,7 @@ function recentGames(store, games, n, now, earned = null) {
     try {
       const slug = game.slug, times = [];
       const r = Object.hasOwn(results, slug) ? obj(results[slug]) : null;
-      const own = SAVES[slug]?.(store) ?? null, finished = num(r?.runs) > 0 || r?.last === 'started';
+      const own = SAVES[slug]?.(store, earned !== null) ?? null, finished = num(r?.runs) > 0;
       const saved = earned && (earned.has(slug) || stickerSave(store, slug));
       if (earned && !(finished || own || saved)) return;
       if (r) times.push(ms(r.at));
@@ -112,7 +113,7 @@ function recentGames(store, games, n, now, earned = null) {
       if (own) times.push(own.at);
       const known = times.filter(t => t !== null);
       if (known.length) out.push({ slug, at: Math.min(now, Math.max(...known)), i });
-      else if (own || finished || saved) out.push({ slug, at: null, i });
+      else if (own || finished || saved || r?.last === 'started') out.push({ slug, at: null, i });
     } catch { /* this game reads as not played */ }
   });
   const band = g => (g.at === null ? 1 : now - g.at <= RECENT ? 0 : 2);
@@ -136,6 +137,12 @@ function stickerSave(store, slug) {
   return STORY_KEYS[slug]?.some(key => obj(json(store, key))) ?? false;
 }
 export const earnedGames = (store, games, earned = new Set(), now = Date.now()) => recentGames(store, games, games.length, now, earned);
+
+export function stickerGames(store, games, progress) {
+  const earned = new Set(progress);
+  for (const d of dailies(store)) if (d.days.length) earned.add(d.slug);
+  return earnedGames(store, games, earned);
+}
 
 // hub:opened after a press on the root page: the pressed game's time in ms, every other entry kept as it was. The small
 // home writes a UTC day for the games opened from it (small/marks.js markOpened) and reads only whether an entry exists

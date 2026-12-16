@@ -5,7 +5,7 @@
 // A guest never loads this file's network side: everything here starts from RECORD (hub:acct), which only a sign-up or
 // sign-in writes. The session cookie is HttpOnly, so the page cannot read it; RECORD is the page's only sign that this
 // browser is signed in. Only /you/ and the root page call this, never a game page.
-import { collectSite, progressOf, fresh } from './move.js';
+import { collectSite, progressOf, fresh, resetKey } from './move.js';
 import { readDatabase, decode } from './save-export.js';
 import { RECORD, MAX_BODY, SITE, UNITY_FILES, TAKE_WINDOW, readRecord, accountGroup, databaseGroup, splitBundle, realSave, hashGroup, plan, mergeSite, keyHashes, encodeBody, decodeBody, describeGroup, takeMark, databaseMismatch, clubCodes, TOOK, disowned } from './account-sync.js';
 import { CLUB_KEY } from './club.js';
@@ -162,12 +162,13 @@ export class NotWritten extends Error { constructor(reason) { super(`The account
  * All or nothing: new keys are written before old ones go, and on any failure this browser's copy of the group (keys and
  * databases, as read before) is put back and the error passed on.
  */
-export async function applyGroup(slug, group, storage = localStorage, { replace = true } = {}) {
+export async function applyGroup(slug, group, storage = localStorage, { replace = true, reset = storage.getItem(resetKey(slug)) } = {}) {
   const want = own(slug, group);
   const keysBefore = groupKeys(storage, slug);
   const names = (await localDatabases()).filter(n => databaseGroup(n) === slug);
   const before = {}; for (const n of names) { const db = await readDatabase(n); if (db) before[n] = db; }
   for (const [name, db] of Object.entries(want.indexedDB)) { const why = databaseMismatch(before[name] ?? null, db); if (why) throw new NotWritten(why); }
+  if (storage.getItem(resetKey(slug)) !== reset) throw new ApiError(409, { error: 'conflict' });
   try {
     for (const [k, v] of Object.entries(want.localStorage)) if (replace || storage.getItem(k) === null) storage.setItem(k, v);
     if (replace) for (const k of Object.keys(keysBefore)) if (!(k in want.localStorage)) storage.removeItem(k);
@@ -184,7 +185,7 @@ export async function applyGroup(slug, group, storage = localStorage, { replace 
 }
 const groupKeys = (storage, slug) => { const o = {}; for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k !== null && accountGroup(k) === slug) o[k] = storage.getItem(k); } return o; };
 
-const entries = (slug, group) => Object.entries(group?.localStorage ?? {}).filter(([k]) => !fresh(slug, k)).sort(([a], [b]) => (a < b ? -1 : 1));
+const entries = (slug, group) => Object.entries(group?.localStorage ?? {}).filter(([k, v]) => !fresh(slug, k, v)).sort(([a], [b]) => (a < b ? -1 : 1));
 const summary = (slug, group) => { const p = progressOf(entries(slug, group)); const n = Object.values(group?.indexedDB ?? {}).length; return n && p.items !== undefined ? { items: p.items + n } : p; };
 
 async function localGroups(storage) {
@@ -234,9 +235,12 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   if (st.status === 401) { storage.removeItem(RECORD); return { signedIn: false, ended: true }; }
   if (!st.ok) throw new ApiError(st.status, st.data);
   // Versions from another account mean nothing here.
-  if (record.account && record.account !== st.data.account) { record.groups = {}; delete record.checked; }
+  if (record.account && record.account !== st.data.account) { record.groups = {}; delete record.checked; delete record.real; }
   record.account = st.data.account;
   const server = Object.fromEntries(st.data.groups.map(g => [g.slug, { v: g.version, at: g.updatedAt }]));
+  // The reset marks before this pass reads the saves. A mark that is not here was made after, so what was read is old.
+  const resets = {}, marks = resetKey('');
+  for (let i = 0; i < storage.length; i++) { const key = storage.key(i); if (key?.startsWith(marks)) resets[key.slice(marks.length)] = storage.getItem(key); }
   const { info: local, unity } = await localGroups(storage);
   const now = clock();
   // Groups of the account this browser holds nothing of, under 'misc-' (where keys the client stopped sending were
@@ -279,8 +283,14 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
     return { v: r.data.version, group: own(slug, await decodeBody(r.data.body)) };
   };
   const send = async (slug, group, base, h) => {
-    const r = await api(`group/${slug}`, { ...opts, method: 'PUT', body: { base, body: await encodeBody(group) } });
-    if (r.ok) { keep(slug, r.data.version, h, group, { sent: true }); out.sent.push(slug); }
+    const body = await encodeBody(group);
+    const reset = storage.getItem(resetKey(slug));
+    if (reset !== (resets[slug] ?? null) || (base && reset !== null)) return;
+    const r = await api(`group/${slug}`, { ...opts, method: 'PUT', body: { base, body } });
+    if (r.ok) {
+      if (reset && storage.getItem(resetKey(slug)) === reset) storage.removeItem(resetKey(slug));
+      keep(slug, r.data.version, h, group, { sent: true }); out.sent.push(slug);
+    }
     // No room in the account (too many groups, its total size) or on the site. Named on /you/ as not kept.
     else if ((r.status === 409 && r.data?.error === 'too many groups') || (r.status === 413 && (r.data?.error === 'account full' || r.data?.error === 'site full'))) out.full.push(slug);
     else if (r.status === 413) out.big.push(slug);
@@ -293,11 +303,14 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   // A choice for the player: a card on /you/ and, where a card is drawn, a hold that stays until the pick.
   const conflict = (slug, L, group, v) => {
     out.choices.push(slug);
-    out.conflicts.push({ slug, v, here: summary(slug, L?.group), account: summary(slug, group), at: server[slug].at });
+    out.conflicts.push({ slug, v, here: summary(slug, L?.group), account: summary(slug, group), at: server[slug].at,
+      ...(resets[slug] ? { reset: resets[slug], localHash: L?.h } : {}) });
     if ((cards || !sendOnly) && record.groups[slug]) record.groups[slug].hold = true;
   };
-  for (const [slug, action] of Object.entries(actions).sort(([a], [b]) => (a < b ? -1 : 1))) {
+  for (const [slug, planned] of Object.entries(actions).sort(([a], [b]) => (a < b ? -1 : 1))) {
     const L = local[slug], R = record.groups[slug];
+    // A reset asks before this browser's new save replaces the account's. With no copy there, it is a first upload.
+    const action = resets[slug] && server[slug] && L?.real && planned !== 'big' ? 'ask' : planned;
     const justSend = sendOnly && !(settings && slug === SITE);
     if (action === 'take' && justSend) {
       if (keepalive || slug === SITE) continue;
@@ -314,6 +327,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
       else if (action === 'big') out.big.push(slug);
       else if (action === 'send') await send(slug, L.group, server[slug]?.v ?? 0, L.h);
       else if (action === 'take') {
+        // Already read and found to be a real save: it waits, with no second read of the same version.
+        if (justSend && record.real?.[slug] === server[slug].v) { out.waiting.push(slug); continue; }
         const { v, group } = await fetchBody(slug);
         if (!realSave(slug, group)) {
           // A previously synced save vanished on the account: keep the local save and leave the existing choice.
@@ -321,15 +336,18 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
           else if (slug !== SITE) record.groups[slug] = { v, h: emptyHash };
           continue;
         }
-        if (justSend) { out.waiting.push(slug); continue; }
-        if (!(await unchanged(slug, L))) continue;
-        try { await applyGroup(slug, group, storage); } catch (error) { if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
+        if (justSend) { (record.real ??= {})[slug] = v; out.waiting.push(slug); continue; }
+        if (!(await unchanged(slug, L)) || storage.getItem(resetKey(slug)) !== (resets[slug] ?? null)) continue;
+        try { await applyGroup(slug, group, storage, { reset: resets[slug] ?? null }); } catch (error) { if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
         keep(slug, v, await hashGroup(slug, group), group, { mark: takeMark(L ?? await describeGroup(slug, EMPTY), await describeGroup(slug, group), now, await hadHere(slug, L)) }); out.taken.push(slug);
-        if (slug !== SITE) announceTake(storage, slug, now);
+        if (slug !== SITE) {
+          if (resets[slug] && storage.getItem(resetKey(slug)) === resets[slug]) storage.removeItem(resetKey(slug));
+          announceTake(storage, slug, now);
+        }
       } else {
         const { v, group } = await fetchBody(slug);
         const h = await hashGroup(slug, group);
-        if (h === L.h) keep(slug, v, h, group);
+        if (h === L.h && !resets[slug]) keep(slug, v, h, group);
         // After a take a change here may be an open tab's old state: never sent without the player.
         else if (action === 'ask') conflict(slug, L, group, v);
         // The server still holds what this device last synced: only this device changed (a 409 for a version bump).
@@ -350,6 +368,7 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   }
   // Groups the server no longer has and this device has no save for are forgotten.
   for (const slug of Object.keys(record.groups)) if (!server[slug] && !out.sent.includes(slug) && !local[slug]?.real) delete record.groups[slug];
+  for (const slug of Object.keys(record.real ?? {})) if (record.real[slug] !== server[slug]?.v || record.groups[slug]?.v === server[slug].v) delete record.real[slug];
   record.at = now;
   storage.setItem(RECORD, JSON.stringify(record));
   out.groups = Object.fromEntries(Object.entries(record.groups).filter(([, g]) => g.h !== emptyHash).map(([slug, g]) => [slug, { v: g.v, t: g.t ?? null }]));
@@ -361,15 +380,18 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
  * (refused when the account's copy holds no save and this browser's does). version: the account's version the card
  * was drawn from; when the account has moved on since, nothing is written and a 409 says to draw the card again.
  */
-export async function resolveConflict(slug, pick, { storage = localStorage, fetch, now: clock = Date.now, version } = {}) {
+export async function resolveConflict(slug, pick, { storage = localStorage, fetch, now: clock = Date.now, version, choice } = {}) {
   const record = readRecord(storage.getItem(RECORD));
   if (!record) throw new Error('signed out');
   const opts = { fetch };
   const r = await api(`group/${slug}`, opts);
   if (!r.ok) throw new ApiError(r.status, r.data);
   if (Number.isInteger(version) && r.data.version !== version) throw new ApiError(409, { error: 'conflict', version: r.data.version });
-  const now = clock();
+  const now = clock(), reset = storage.getItem(resetKey(slug));
   const here = splitBundle(await collectSite(storage, { mode: 'another-device' }))[slug] ?? EMPTY;
+  if (choice && ((choice.reset ?? null) !== reset || (choice.localHash && choice.localHash !== await hashGroup(slug, here)))) {
+    throw new ApiError(409, { error: 'conflict', version: r.data.version });
+  }
   const site = group => siteRecord(slug, group);
   if (slug === SITE) {
     // The friends' clubs card: the other settings merge as on every pass; the clubs are the side the player picked.
@@ -383,24 +405,27 @@ export async function resolveConflict(slug, pick, { storage = localStorage, fetc
   } else if (pick === 'use') {
     const group = own(slug, await decodeBody(r.data.body));
     if (!realSave(slug, group)) throw new EmptyCopy();
-    await applyGroup(slug, group, storage);
+    await applyGroup(slug, group, storage, { reset });
     record.groups[slug] = { v: r.data.version, h: await hashGroup(slug, group), t: now, ...site(group), ...takeMark(await describeGroup(slug, here), await describeGroup(slug, group), now, await hadHere(slug, Object.keys(here.localStorage).length || Object.keys(here.indexedDB).length ? here : null)) };
     announceTake(storage, slug, now);
   } else if (pick === 'keep') {
     // Over the version the card showed (the server answers 409 if another device wrote since).
     if (!realSave(slug, here)) throw new ApiError(409, { error: 'conflict', version: r.data.version });
-    const put = await api(`group/${slug}`, { ...opts, method: 'PUT', body: { base: Number.isInteger(version) ? version : r.data.version, body: await encodeBody(here) } });
+    const body = await encodeBody(here);
+    if (storage.getItem(resetKey(slug)) !== reset) throw new ApiError(409, { error: 'conflict' });
+    const put = await api(`group/${slug}`, { ...opts, method: 'PUT', body: { base: Number.isInteger(version) ? version : r.data.version, body } });
     if (!put.ok) throw new ApiError(put.status, put.data);
     record.groups[slug] = { v: put.data.version, h: await hashGroup(slug, here), t: now, ...site(here) };
   } else throw new Error(`unknown pick ${pick}`);
+  if (reset && storage.getItem(resetKey(slug)) === reset) storage.removeItem(resetKey(slug));
   storage.setItem(RECORD, JSON.stringify(record));
 }
 /**
  * A pick on /you/: settles that one game, then a pass that only sends (settings included) and draws the cards again.
  * It never takes another game's newer copy; that waits for Bring them in.
  */
-export async function settleConflict(slug, pick, version, { storage = localStorage, fetch, now } = {}) {
-  await resolveConflict(slug, pick, { storage, fetch, now, version });
+export async function settleConflict(slug, pick, version, { storage = localStorage, fetch, now, choice } = {}) {
+  await resolveConflict(slug, pick, { storage, fetch, now, version, choice });
   return syncAccount({ storage, fetch, now, sendOnly: true, settings: true, cards: true });
 }
 

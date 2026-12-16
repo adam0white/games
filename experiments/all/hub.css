@@ -119,6 +119,18 @@ a.top-acct:hover { background: #ffffff14; }
 .go { align-self: flex-start; margin-top: 10px; padding: 13px 26px; border-radius: 99px; background: var(--amber); color: #1a1408; font: 600 16px/1 var(--sans); }
 .card:hover .go { background: #ffe6bf; }
 
+/* List uses its bottom padding. Trailer gives the warning a line above the preview inside the same card height. */
+.needs-3d { color: var(--amber); font: 500 12px/24px var(--sans); text-align: center; white-space: nowrap; }
+#main[data-look="list"] .needs-3d { position: absolute; inset: auto 6px 0; font-size: 11px; line-height: 14px; }
+.trailer .needs-3d { flex: none; }
+@media (max-width: 699px) {
+  .trailer .slide:has(> .needs-3d) .shot { height: calc(var(--h) - 24px); }
+}
+@media (min-width: 700px) {
+  .trailer .needs-3d { position: absolute; inset: 0 0 auto; }
+  .trailer .slide:has(> .needs-3d) .shot { top: 24px; }
+}
+
 @media (max-width: 699px) {
   .head { margin-top: 16px; }
   .who { order: 3; flex-basis: 100%; }
@@ -230,6 +242,7 @@ a.top-acct:hover { background: #ffffff14; }
 
 /* Before the script draws the cards (or when it never arrives): a plain list of the games, in a box as tall as the screen so nothing jumps. */
 #main:not([data-look]) { min-height: 100vh; }
+#main:not([data-look]) .plain { visibility: hidden; animation: late 0s 4s both; }
 /* What follows the games stays out of sight until the cards are drawn (their height is not known before), so it does
    not jump into view. Should the script never arrive, it shows after four seconds. */
 section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }

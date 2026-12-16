@@ -52,3 +52,11 @@ test('icon URLs are stable and unknown slugs fall through', () => {
   assert.equal(iconUrl('missing-game'), undefined);
   assert.equal(iconUrl('constructor'), undefined);
 });
+
+test('Haul and Saltplate differ by silhouette and value', () => {
+  const haul = ICONS.haul.replace(/^<rect[^>]+>/, ''), salt = ICONS['night-saltplate'].replace(/^<rect[^>]+>/, '');
+  assert.doesNotMatch(haul, /<rect/, 'the bitten cracker has a cut-out in its outline');
+  assert.match(haul, /fill="#ffcf84"/);
+  assert.match(salt, /<circle cx="24" cy="24" r="17" fill="#211e2e"/, 'the dark round plate reads in grey');
+  assert.match(salt, /<g fill="#fff2d8">\s*<circle cx="24" cy="13" r="2"\/>[\s\S]*<circle cx="24" cy="35" r="2"\/>/, 'the plate carries a bright salt pattern');
+});

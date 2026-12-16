@@ -34,10 +34,22 @@ const OLD_HOST = 'play.adamwhite.work';
 // Limits: the copies stay under MAX_BYTES (or half of what the browser offers this site, if less) and MAX_ENTRIES;
 // the oldest-stored go first. A file over MAX_FILE is never copied (Exile's two Unity files are 6.2 and 7.5 MB).
 const MAX_BYTES = 150 * 1024 * 1024, MAX_ENTRIES = 2000, MAX_FILE = 30 * 1024 * 1024;
-// Copied when the worker installs, each only if it has no copy yet: the root page and what it needs, and /today/.
-const PRECACHE = ['/', '/all/hub.css', '/all/hub.js', '/all/played.js', '/all/site.js', '/all/top.js', '/all/mark.svg', '/all/rooms.css', '/all/rooms.js', '/all/facts.js', '/today/',
-  '/kit/settings.js', '/kit/i18n.js', '/kit/save.js', '/kit/lang.js', '/kit/community.js', '/kit/daily.js', '/kit/seed.js', '/kit/visit.js',
-  '/experiments/catalog.js', '/small/catalog.js', '/fox/compact.js'];
+// The rooms and local save controls must start offline on a cold HTTP cache. The test walks their module graphs.
+const PRECACHE = ['/', '/small/', '/today/', '/party/', '/you/',
+  '/all/extras.js', '/all/facts.js', '/all/hub.css', '/all/hub.js', '/all/icons.js', '/all/mark.svg', '/all/played.js',
+  '/all/rooms.css', '/all/rooms.js', '/all/site.js', '/all/top.js',
+  '/defence/campaign.js', '/defence/sites.js', '/experiments/catalog.js', '/fox/compact.js',
+  '/kit/account-sync.js', '/kit/account.js', '/kit/audio.js', '/kit/club.js', '/kit/community.js', '/kit/daily.js',
+  '/kit/daycard.js', '/kit/econ.js', '/kit/fireflies.js', '/kit/friend.js', '/kit/home.js', '/kit/i18n.js', '/kit/lab.js',
+  '/kit/lang.js', '/kit/move.js', '/kit/music.js', '/kit/offline.js', '/kit/river.js', '/kit/room.js', '/kit/save-export.js',
+  '/kit/save.js', '/kit/seed.js', '/kit/settings.js', '/kit/share.js', '/kit/visit.js',
+  '/party/party.css', '/party/party.js', '/party/stickers.js', '/party/words.js',
+  '/small/arrivals.js', '/small/art.js', '/small/catalog.js', '/small/draw.js', '/small/main.js', '/small/marks.js',
+  '/small/shuffle.js', '/small/style.css', '/small/wild-pour/daily.js', '/small/words.js',
+  '/today/art.js', '/today/club.js', '/today/clubs.js', '/today/dailies.js', '/today/follow.js', '/today/names.js',
+  '/today/news.js', '/today/picnic.js', '/today/pulse.js', '/today/river.js', '/today/three.js', '/today/today.css',
+  '/today/today.js', '/today/words.js',
+  '/you/local-saves.js', '/you/offline.js', '/you/rows.js', '/you/save-controls.js', '/you/words.js', '/you/you.css', '/you/you.js'];
 
 // First path parts that always go straight to the network. worker-settings.mjs reservedPaths (other Workers' routes, the
 // visit count, the move, redirects); /account-api/; and the registered games (games.json), which keep their own service
@@ -49,8 +61,8 @@ const PASS_PARTS = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', '
 // Server-backed games among them (worker-settings.mjs playOnlyPaths): a page there that cannot load gets the
 // "needs a connection" page instead of the browser's error. Never copied.
 const SERVER_PARTS = ['crumbwar', 'haul'];
-// Single files that go straight to the network: the move's own scripts, this worker, and the Worker's built answers.
-const PASS_FILES = ['/move', '/kit/move.js', '/kit/move-page.js', '/kit/moved.js', '/sw.js', '/kit/sw.js', '/kit/offline.js', '/r', '/feed.xml', '/sitemap.xml', '/robots.txt'];
+// Move navigation scripts, the worker itself, and the Worker's built answers go straight to the network.
+const PASS_FILES = ['/move', '/kit/move-page.js', '/kit/moved.js', '/sw.js', '/kit/sw.js', '/r', '/feed.xml', '/sitemap.xml', '/robots.txt'];
 
 const firstPart = path => (path.split('/')[1] ?? '').toLowerCase();
 // What to do with one request. Pure: plain values in, one word out.

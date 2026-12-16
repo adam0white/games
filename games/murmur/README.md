@@ -2,7 +2,7 @@
 
 [Play Two Voices](https://play.adamwhite.work/murmur/). You suggest what Dilan should do during an ordinary week. She can agree, refuse or choose another action. Her other inner voice offers its own advice.
 
-Application 0.14.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. There is one current edition: rules 0.14.0, two weeks long. A week from an earlier version cannot continue; its page says so and offers a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
+Application 0.15.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. There is one current edition: rules 0.15.0, three weeks long. A week from 0.14.0 is played again from its inputs and goes on, unless people from other games are in it. Any other earlier week cannot continue; its page says so and offers a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
 
 ## How to play
 

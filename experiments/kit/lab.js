@@ -116,6 +116,26 @@ const hex = () => { const b = new Uint8Array(16); crypto.getRandomValues(b); ret
 const isHex = v => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v);
 const local = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith('.localhost');
 const signal = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
+export const freshQueuedRecord = (item, now = Date.now()) => item?.r && Number.isFinite(item.r.at) &&
+  now - item.r.at < QUEUE_DAYS * 86400000 && (item.n ?? 0) < QUEUE_TRIES;
+
+// Keep the newest suffix within both queue limits. Used by the recorder and the origin move.
+export function trimQueue(records) {
+  const parts = [];
+  let size = 2;
+  for (let i = records.length - 1; i >= 0 && parts.length < QUEUE_MAX; i--) {
+    const text = JSON.stringify(records[i]), next = size + text.length + (parts.length ? 1 : 0);
+    if (next > QUEUE_BYTES) break;
+    parts.push(text); size = next;
+  }
+  return { text: parts.length ? `[${parts.reverse().join(',')}]` : null, kept: records.slice(records.length - parts.length) };
+}
+
+export function recordingAllowed(get, game, privacySignal) {
+  return typeof game === 'string' && /^[a-z0-9-]{1,40}$/.test(game) && get(OFF) !== '1' &&
+    get(`hf-lab-events-off:${game}`) !== '1' &&
+    (!privacySignal || get(OVERRIDE_ALL) === '1' || get(`hf-lab-privacy-override:${game}`) === '1');
+}
 
 // At most SENDS posts at once per page, shared by every lab() on it, drain included (2026-11-29: one phone sent ~13
 // records within 3 s; the lab's counters commit about one write per round trip, so four got 503). A send waits for a
@@ -227,13 +247,14 @@ export function lab(game, options = {}) {
   const viewport = () => { const w = innerWidth; return w < 600 ? 'phone' : w < 1024 ? 'tablet' : 'desktop'; };
 
   // Answers: 'ok' (stored), 'skip' (never retried: too large, or the lab dropped it for a privacy signal), or a reason code.
-  async function post(record) {
+  async function post(record, still) {
     if (typeof CompressionStream !== 'function') return 'skip';
     // Bytes go straight into the compressor. A Blob's stream is read through a blob address, and WebKit raises
     // a page error ("Cannot load blob ... due to access control checks") when the page leaves mid-read.
     const gz = new CompressionStream('gzip'), w = gz.writable.getWriter();
     w.write(new TextEncoder().encode(JSON.stringify(record))).catch(() => {}); w.close().catch(() => {});
     const body = await new Response(gz.readable).arrayBuffer();
+    if (!still()) return GONE;
     if (body.byteLength > 250 * 1024) return 'skip';
     let res;
     try { res = await send(endpoint, { method: 'POST', body, headers: { 'Content-Type': 'application/gzip' }, credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors', keepalive: body.byteLength < 60000 }); }
@@ -248,18 +269,12 @@ export function lab(game, options = {}) {
   // The queue: records the lab did not store, oldest first, shared by every kit page on this origin.
   // Keep the newest suffix that fits. Count JSON brackets and commas, and serialize each candidate only once.
   function saveQueue(kept) {
-    const parts = [];
-    let size = 2;
-    for (let i = kept.length - 1; i >= 0 && parts.length < QUEUE_MAX; i--) {
-      const text = JSON.stringify(kept[i]), next = size + text.length + (parts.length ? 1 : 0);
-      if (next > QUEUE_BYTES) break;
-      parts.push(text); size = next;
-    }
-    set('localStorage', QUEUE, parts.length ? `[${parts.reverse().join(',')}]` : null);
-    return kept.slice(kept.length - parts.length);
+    const trimmed = trimQueue(kept);
+    set('localStorage', QUEUE, trimmed.text);
+    return trimmed.kept;
   }
   // Reads also enforce the size and count limits: a queue imported from another origin can exceed both.
-  const fresh = x => x && x.r && Number.isFinite(x.r.at) && Date.now() - x.r.at < QUEUE_DAYS * 86400000 && (x.n ?? 0) < QUEUE_TRIES;
+  const fresh = x => freshQueuedRecord(x);
   const readQueue = () => { try {
     const text = get('localStorage', QUEUE) ?? '[]';
     const q = JSON.parse(text);
@@ -270,8 +285,7 @@ export function lab(game, options = {}) {
   } catch { return []; } };
   // A queued record may come from another game. It is sent only while recording is on for that game now:
   // not switched off, its events not switched off, and under a privacy signal only with the device's tick (or that game's own older one).
-  const allowedFor = g => !optedOutHere && typeof g === 'string' && /^[a-z0-9-]{1,40}$/.test(g) && get('localStorage', OFF) !== '1' &&
-    get('localStorage', `hf-lab-events-off:${g}`) !== '1' && (!signal() || get('localStorage', OVERRIDE_ALL) === '1' || get('localStorage', `hf-lab-privacy-override:${g}`) === '1');
+  const allowedFor = g => !optedOutHere && recordingAllowed(key => get('localStorage', key), g, signal());
   const current = r => isHex(r.player) && r.player === get('localStorage', PLAYER) && allowedFor(r.game);
   const writeQueue = q => saveQueue(q.filter(x => fresh(x) && allowedFor(x.r.game)));
   const enqueue = r => { if (JSON.stringify(r).length > QUEUE_BYTES / 4) return; const q = readQueue(); if (!q.some(x => x.r?.id === r.id)) q.push({ r, n: 0 }); writeQueue(q); };
@@ -289,7 +303,7 @@ export function lab(game, options = {}) {
         const still = () => on() && current(item.r) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
         // The privacy flag says what holds when it is sent, not what held when the record was made.
         const out = () => { const o = { ...item.r }; delete o.privacyOverride; if (signal()) o.privacyOverride = true; return o; };
-        const answer = await limited(() => post(out()), still, { wait: true });
+        const answer = await limited(() => post(out(), still), still, { wait: true });
         if (answer === GONE || !settle(id, answer)) continue;
         if (answer !== 'ok' && answer !== 'skip') { warn(answer); break; }
       }
@@ -323,7 +337,7 @@ export function lab(game, options = {}) {
       // leaves noticed false, and the final record, accepted while the notice showed, still goes (before the cap it was
       // posted in the same tick).
       const still = () => offs === was && current(r);
-      try { answer = await limited(() => post(r), still, { late: a => { if (a === 'ok' || a === 'skip') dequeue(r.id); } }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
+      try { answer = await limited(() => post(r, still), still, { late: a => { if (a === 'ok' || a === 'skip') dequeue(r.id); } }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
       if (answer === GONE) return;
       if (answer === 'ok' || answer === 'skip') dequeue(r.id);
       if (!still()) return;
@@ -686,5 +700,6 @@ export function lab(game, options = {}) {
     allowed(); resync();
   });
   Object.defineProperty(self, 'on', { get: on });
+  Object.defineProperty(self, 'recordingId', { get: () => on() && isHex(seenPlayer) ? seenPlayer : null });
   return self;
 }

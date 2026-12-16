@@ -201,7 +201,13 @@ async function passkeyRun(name, engine, kind, results) {
     const aCalls = A.context.accountCalls.length;
     await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
     await A.page.waitForFunction(() => /newer saves waiting/.test(document.querySelector('#acct').getAttribute('aria-label')) && document.querySelector('#acct .top-dot').checkVisibility(), null, { timeout: 15000 });
-    step('the root page says the account has newer saves, and writes none of them', (await storage(A.page))['night-vine:save'] !== '{"day":3}' && !A.context.accountCalls.slice(aCalls).some(c => c.startsWith('GET /account-api/group/') && !c.startsWith('GET /account-api/group/misc-')));
+    step('the root page says the account has newer saves, and writes none of them', (await storage(A.page))['night-vine:save'] !== '{"day":3}');
+    // The waiting copy is read once, to tell a save from a first visit's defaults; the same version is not read again.
+    const reads = from => A.context.accountCalls.slice(from).filter(c => c.startsWith('GET /account-api/group/') && !c.startsWith('GET /account-api/group/misc-'));
+    const firstReads = reads(aCalls), again = A.context.accountCalls.length;
+    await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await A.page.waitForFunction(() => /newer saves waiting/.test(document.querySelector('#acct').getAttribute('aria-label')), null, { timeout: 15000 });
+    step('a waiting copy is read once per version', firstReads.length <= 1 && firstReads.every(c => c.endsWith('/vine')) && reads(again).length === 0);
     await openYou(B.page);
     step('a setting changed on A reaches B when /you/ loads, with no Bring', (await storage(B.page))['kit:music'] === '1');
     const b2 = await bringIn(B.page);

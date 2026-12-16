@@ -11,6 +11,7 @@
 import { topBar } from './top.js';
 import { siteName } from './site.js';
 import { read, readJson, write } from '../kit/save.js';
+import { homeDeparted, homeDeparture, homeReturned } from '../kit/home.js';
 import { today } from '../today/dailies.js';
 import { NEWS } from '../today/news.js';
 import { newsSince, SEEN } from './played.js';
@@ -46,7 +47,7 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     if (name) {
       const dot = document.createElement('span'); dot.className = turkish ? 'brand-dot leading' : 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
       if (turkish) name.replaceChildren(dot, full);
-      else name.replaceChildren(full.slice(0, last), dot, full.slice(last + 1));
+      else name.replaceChildren(full.slice(0, last + 1), dot, full.slice(last + 1));
     }
     if (home) { home.setAttribute('href', '/' + q); home.setAttribute('aria-label', full); }
     if (bar) {
@@ -102,18 +103,19 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     if (!Object.values(ROOMS).includes(to)) v.skipTransition();
   });
   setTimeout(asked, 350);
-  // Haul and Crumbwar are on another address and cannot write their own play here, so coming back from one of them at
-  // least a minute after the press is read as play (kit/home.js homeReturned). Only a real return counts: Back, or a link there.
-  const returned = () => {
-    const opened = readJson('hub:opened');
-    for (const slug of ['haul', 'crumbwar']) if (Number.isFinite(opened?.[slug]))
-      import('../kit/home.js').then(m => { if (m.homeReturned(slug)) document.dispatchEvent(new Event('hub:played')); }).catch(() => {});
+  let outgoing = null;
+  addEventListener('click', event => { outgoing = homeDeparture(event); });
+  addEventListener('pagehide', () => { homeDeparted(outgoing); outgoing = null; });
+  const returned = back => {
+    let fromOld = false;
+    try { fromOld = new URL(document.referrer).origin === 'https://play.adamwhite.work'; } catch {}
+    if (homeReturned({ back, fromOld })) document.dispatchEvent(new Event('hub:played'));
   };
-  let from = ''; try { from = new URL(document.referrer).hostname; } catch {} // another address sends its name only, never the path
-  if (performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward' || from === 'play.adamwhite.work') returned();
+  // Wait for the room's own setup to finish before announcing a return on a new document.
+  Promise.resolve().then(() => returned(globalThis.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward'));
   addEventListener('pageshow', e => {
     if (!e.persisted) return;
-    returned();
+    returned(true);
     const saved = read('kit:lang');
     if ((saved === 'en' || saved === 'tr') && saved !== two()) {
       pick(saved);

@@ -570,13 +570,17 @@ export const pageRuns = {
     // The preload asks for the same file the first card does, in each look (site.js and hub.js agree).
     const preloadMatches = () => page.evaluate(() => { const link = document.querySelector('link[rel=preload][as=image]'), img = document.querySelector('#main a.card img'); return !!link && link.imageSrcset === img.getAttribute('srcset') && link.imageSizes === img.sizes; });
     for (const look of ['list', 'trailer']) {
-      await page.goto(`${base}/all/?lang=en`); await page.evaluate(look => localStorage.setItem('all:set:look', look), look);
+      await page.goto(`${base}/all/?lang=en`); await page.evaluate(look => {
+        sessionStorage.removeItem('hub:picnic:look'); localStorage.setItem('all:set:look', look);
+      }, look);
       await page.reload(); await ready();
       assert.equal(await preloadMatches(), true, `${look}: the preload asks for the same file the first card does`);
     }
     // An old stored "stage" (the look before Trailer) and "wall" (deleted) open as Trailer, and the stored value follows.
     for (const old of ['stage', 'wall']) {
-      await page.evaluate(old => localStorage.setItem('all:set:look', old), old); await page.reload(); await ready();
+      await page.evaluate(old => {
+        sessionStorage.removeItem('hub:picnic:look'); localStorage.setItem('all:set:look', old);
+      }, old); await page.reload(); await ready();
       assert.equal((await hubState()).look, 'trailer', `a stored "${old}" opens the Trailer look`);
       assert.equal(await page.evaluate(() => localStorage.getItem('all:set:look')), 'trailer', `and "${old}" is stored as "trailer"`);
       assert.equal(await preloadMatches(), true, `${old}: the preload follows it`);
@@ -734,7 +738,7 @@ export const pageRuns = {
     // the history entry, and the next game's loop, fetched ahead, is fetched once.
     {
       const ms = JSON.parse(await (await page.request.get(`${base}/all/previews/sizes.json`)).text()).find(s => s.slug === 'kitchen').ms;
-      await page.goto(`${base}/?lang=en`);
+      await page.goto(`${base}/?lang=en&who=all`);
       await page.evaluate(() => history.replaceState({ featured: 'kitchen' }, '')); await page.reload(); await ready();
       assert.equal((await hubState()).featured, 'kitchen', 'a reload returns to the game in the history entry');
       await until(page, () => window.hubState().loopMs > 0 && document.querySelector('.trailer .shot.live'), 'the Trailer plays Sky Kitchen', 10000);
@@ -783,6 +787,7 @@ export const pageRuns = {
     }
     // In Turkish a game is called by the name it shows in Turkish (Lantern is Fener), on the card and the button that shows it.
     const names = () => page.evaluate(() => [[...document.querySelectorAll('#main .name')].map(n => n.textContent).join(', '), [...document.querySelectorAll('.trailer .dot')].map(d => d.getAttribute('aria-label')).join(', ')]);
+    await page.evaluate(() => sessionStorage.removeItem('hub:picnic:game')); await page.goto(`${base}/?lang=en`); await ready(); // the first game: the room remembers the last one shown
     await pickLang(page); let [shown, dots] = await names();
     assert.ok(/Fener/.test(shown) && !/Lantern/.test(shown) && /Fener/.test(dots) && /Karınca Terfisi/.test(dots) && !/Lantern|Ant Promotion/.test(dots), `Turkish names: ${shown} · ${dots}`);
     await pickLang(page); [shown, dots] = await names();
@@ -870,7 +875,9 @@ export const pageRuns = {
     await page.reload(); await ready(); assert.equal(await page.textContent('h1'), TITLE.en, 'and a reload stays in English');
     assert.equal(await page.evaluate(() => document.title), `${TITLE.en} · ${SITE_NAME.en}`, 'the tab says the title and the site\'s name');
     assert.equal(await page.getAttribute('#home', 'aria-label'), SITE_NAME.en, 'the site’s accessible name above the heading');
-    assert.deepEqual(await page.$eval('#brand .brand-dot', dot => [dot.previousSibling.textContent, dot.nextSibling.textContent, getComputedStyle(dot).verticalAlign]), ['Pocket Picnic', 'Party', 'baseline']);
+    assert.deepEqual(await page.$eval('#brand .brand-dot', dot => [dot.previousSibling.textContent, dot.nextSibling.textContent, getComputedStyle(dot).verticalAlign]), ['Pocket Picnic ', 'Party', 'baseline']);
+    assert.equal(await page.textContent('#brand'), SITE_NAME.en);
+    assert.ok(await page.$eval('#brand .brand-dot', dot => dot.offsetHeight <= parseFloat(getComputedStyle(dot).fontSize) * .15), 'the dot is punctuation-sized');
     // Since 2026-12-09 (lab-72tc) it also keeps hub:seen, the time of this visit and the last (experiments/all/played.js).
     // No card was pressed in this run, so there is no hub:opened.
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('all:set:') && k !== 'kit:lang').sort().join()), 'hub:seen,hub:streak', 'the all-games page writes only its own keys and the language');
@@ -912,6 +919,7 @@ export const pageRuns = {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'nothing wider than the phone');
     await page.goto(`${base}/you/?lang=tr`); await until(page, () => window.youState?.().view === 'guest', 'the guest view in Turkish');
     assert.equal(await page.textContent('#signin'), 'Geçiş anahtarıyla gir');
+    assert.equal(await page.getAttribute('#guest #privacy', 'href'), '/about/#gizlilik');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Turkish fits too');
     // On /you/ the Account entry top right is this page: marked as the current page, not a link.
     assert.deepEqual(await page.$eval('#acct', e => [e.tagName, e.getAttribute('aria-current'), e.getAttribute('aria-label'), e.checkVisibility()]), ['SPAN', 'page', 'Hesap', true], 'on /you/ the entry is the current page');
@@ -920,12 +928,12 @@ export const pageRuns = {
       localStorage.setItem('kitchen-save', '{"day":3}');
       localStorage.setItem('kit:music', '0');
       await new Promise((resolve, reject) => {
-        const request = indexedDB.open('lantern-check', 1);
-        request.onupgradeneeded = () => request.result.createObjectStore('saves');
+        const request = indexedDB.open('games-rope-v1', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('pages');
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
-          const db = request.result, tx = db.transaction('saves', 'readwrite');
-          tx.objectStore('saves').put({ day: 3 }, 'slot');
+          const db = request.result, tx = db.transaction('pages', 'readwrite');
+          tx.objectStore('pages').put({ day: 3 }, 'slot');
           tx.oncomplete = () => { db.close(); resolve(); };
           tx.onabort = () => reject(tx.error);
         };
@@ -936,6 +944,13 @@ export const pageRuns = {
     await lantern.waitFor();
     assert.equal(await lantern.locator('a').getAttribute('href'), '/lantern/?lang=tr');
     assert.equal(await lantern.locator('a').innerText(), 'Fener');
+    assert.ok(await page.evaluate(() => {
+      const restore = document.querySelector('#restore-saves'), note = document.getElementById(restore.getAttribute('aria-describedby'));
+      return restore.parentElement.contains(document.querySelector('#backup-all')) && note.checkVisibility()
+        && note.textContent.includes('mevcut oyun kayıtlarını korur')
+        && !!(restore.compareDocumentPosition(document.querySelector('#local-games')) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }), 'backup and restore sit above the list, with the restore rule visible');
+    assert.equal(await page.textContent('#reset-all'), 'Bu tarayıcıdaki kayıtları sıfırla');
     await lantern.locator('.local-reset').click();
     assert.match(await page.locator('#reset-saves[open]').innerText(), /Fener/);
     const backup = page.waitForEvent('download');
@@ -946,15 +961,49 @@ export const pageRuns = {
     await lantern.waitFor({ state: 'detached' });
     const savedHere = () => page.evaluate(() => ['lantern-night', 'kitchen-save', 'kit:music'].map(k => localStorage.getItem(k)));
     assert.deepEqual(await savedHere(), [null, '{"day":3}', '0']);
-    const records = () => page.evaluate(async () => Object.values((await import('/kit/save-export.js').then(m => m.readDatabase('lantern-check'))).stores)[0].records);
-    assert.deepEqual(await records(), [], 'reset clears the game database');
     await page.locator('#save-file').setInputFiles(await download.path());
     await lantern.waitFor();
     assert.deepEqual(await savedHere(), ['6', '{"day":3}', '0']);
+    const rope = page.locator('#local-games [data-slug="rope"]');
+    await rope.locator('.local-reset').click();
+    const ropeBackup = page.waitForEvent('download');
+    await page.click('#backup-first');
+    const ropeDownload = await ropeBackup;
+    // Give a game tab's queued write the first transaction, after the reset's snapshot was read.
+    await page.evaluate(() => {
+      const transaction = IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction = function (stores, mode, options) {
+        if (this.name === 'games-rope-v1' && mode === 'readwrite') {
+          IDBDatabase.prototype.transaction = transaction;
+          transaction.call(this, 'pages', 'readwrite').objectStore('pages').put({ day: 4 }, 'slot');
+        }
+        return transaction.call(this, stores, mode, options);
+      };
+    });
+    await page.click('#reset-confirm');
+    await until(page, () => document.getElementById('local-status').textContent.includes('Bir kayıt değişti'), 'a queued write stops reset');
+    const records = () => page.evaluate(async () => (await import('/kit/save-export.js').then(m => m.readDatabase('games-rope-v1'))).stores.pages.records);
+    assert.deepEqual(await records(), [['slot', { day: 4 }]]);
+    await rope.locator('.local-reset').click();
+    await page.click('#reset-confirm');
+    await rope.waitFor({ state: 'detached' });
+    assert.deepEqual(await records(), [], 'confirmed database reset clears its records');
+    await page.locator('#save-file').setInputFiles(await ropeDownload.path());
+    await rope.waitFor();
     assert.deepEqual(await records(), [['slot', { day: 3 }]]);
     await page.click('#reset-all'); await page.click('#reset-confirm');
     await page.waitForSelector('#no-local-saves:not([hidden])');
     assert.deepEqual(await savedHere(), [null, null, '0']);
+    // Draw an existing account record through the language redraw, without a sync or passkey request.
+    await page.evaluate(() => localStorage.setItem('hub:acct', JSON.stringify({ groups: { lantern: { v: 1, h: 'fixture' }, ring: { v: 1, h: 'fixture' }, site: { v: 1, h: 'fixture' } } })));
+    for (const lang of ['en', 'tr']) {
+      await pickLang(page);
+      await until(page, lang => document.documentElement.lang === lang && window.youState().view === 'account', 'account rows in the new language', 4000, lang);
+      const suffix = lang === 'tr' ? '?lang=tr' : '';
+      assert.deepEqual((await page.$$eval('#games a', as => as.map(a => a.getAttribute('href')))).sort(), ['/lantern/' + suffix, '/small/ring/' + suffix]);
+      assert.equal(await page.locator('#games .other a').count(), 0);
+    }
+    await page.evaluate(() => localStorage.removeItem('hub:acct'));
     // The root page (2026-12-10, owner: "Move account to its usual place, top right"): one Account link, top right, for
     // every visitor, and none in the footer. On a phone an icon with its name; from 700 px it also says Account. A stray
     // record on a host that is not the account host changes nothing (check/account.mjs shows the states there).
@@ -1001,6 +1050,77 @@ export const pageRuns = {
     await link.click();
     await page.waitForURL(`${base}/today/?lang=tr`, { timeout: 5000 });
   },
+  async 'picnic 3d'(page, { base, until }) {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      const mode = new URLSearchParams(location.search).get('gl');
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      const asked = window.graphicsProbe = { calls: [], released: 0 };
+      let frames = 0;
+      function frame() {
+        if (document.querySelector('#main .card:is([data-slug="kitchen"], [data-slug="cinderhill"])')) frames++;
+        if (frames < 2) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (!/^webgl/.test(type)) return getContext.call(this, type, ...args);
+        asked.calls.push({ type, frames, attached: this.isConnected });
+        if (mode === 'throws') throw new Error('WebGL is blocked');
+        if (mode === 'missing') return null;
+        return {
+          isContextLost: () => mode === 'lost',
+          getExtension: name => name === 'WEBGL_lose_context' ? { loseContext: () => asked.released++ } : null,
+        };
+      };
+    });
+    const probe = () => page.evaluate(() => window.graphicsProbe);
+    const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const note = '.needs-3d', sizes = [[360, 660], [699, 660], [700, 660], [900, 660], [1440, 900]];
+    for (const lang of ['en', 'tr']) {
+      await page.setViewportSize({ width: 360, height: 660 });
+      await page.goto(`${base}/?who=all&g=lantern&lang=${lang}&gl=missing`);
+      await page.waitForSelector('.slide[data-slug="lantern"]'); await frames();
+      assert.deepEqual(await probe(), { calls: [], released: 0 }, 'other games can draw without asking for WebGL');
+      const copy = lang === 'en' ? 'Needs 3D graphics, which are off in this browser' : '3B grafik gerekiyor, bu tarayıcıda kapalı';
+      for (const slug of ['kitchen', 'cinderhill']) {
+        await page.click(`.dot[data-slug="${slug}"]`);
+        assert.equal(await page.textContent(`.slide[data-slug="${slug}"] ${note}`), copy);
+        assert.equal(await page.getAttribute('.slide', 'href'), `/${slug}/${lang === 'tr' ? '?lang=tr' : ''}`);
+        assert.equal(await page.textContent('.slide .go'), lang === 'en' ? 'Play' : 'Oyna');
+      }
+      assert.deepEqual(await probe(), { calls: [{ type: 'webgl2', frames: 2, attached: false }], released: 0 }, 'one fresh canvas after a frame with an eligible card');
+      for (const look of ['trailer', 'list']) {
+        if (look === 'list') await page.click('#view');
+        assert.deepEqual(await page.$$eval(`#main ${note}`, notes => notes.map(n => n.closest('.card').dataset.slug)),
+          look === 'list' ? ['kitchen', 'cinderhill'] : ['cinderhill'], 'only the named games carry the warning');
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height }); await frames();
+          const fit = await page.$$eval(`#main ${note}`, notes => notes.every(n => {
+            const card = n.closest('.card'), bounds = card.getBoundingClientRect(), box = n.getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(n);
+            const text = range.getBoundingClientRect(), oneLine = range.getClientRects().length === 1;
+            const sharesSpace = [...card.querySelectorAll('.shot, .name, .line, .meta, .go')].some(el => {
+              const r = el.getBoundingClientRect();
+              return r.width && r.height && box.left < r.right - .5 && r.left < box.right - .5 && box.top < r.bottom - .5 && r.top < box.bottom - .5;
+            });
+            n.remove(); const unmarkedHeight = card.getBoundingClientRect().height; card.prepend(n);
+            return Math.abs(bounds.height - unmarkedHeight) < .5 && !sharesSpace && text.left >= box.left && text.right <= box.right
+              && oneLine;
+          }));
+          assert.ok(fit, `${look} ${lang} ${width}×${height}: one line without overlap or a change in card height`);
+          if (look === 'trailer') assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), 'Trailer fits the screen with a warning');
+        }
+      }
+      assert.equal((await probe()).calls.length, 1, 'changing looks keeps the result');
+    }
+    for (const [mode, released, warned] of [['throws', 0, true], ['lost', 1, true], ['works', 1, false]]) {
+      await page.goto(`${base}/?g=kitchen&who=all&lang=en&gl=${mode}`);
+      await until(page, () => window.graphicsProbe.calls.length === 1, `the WebGL probe in ${mode}`);
+      await frames();
+      assert.deepEqual(await probe(), { calls: [{ type: 'webgl2', frames: 2, attached: false }], released });
+      assert.equal(await page.locator(note).count(), Number(warned), `${mode}: only unusable WebGL shows the warning`);
+    }
+  },
   // The games list never slides under a finger (owner, 2026-12-04, 2026-12-15 twice: "a weird scroll", "a tiny scroll again").
   // Both faults came from a few pixels: nine 44 px picks on a 390 px phone, then the dot that marks a played game, whose rule
   // pushed the small picture 3 px out of the row in Chromium. So: every phone width, with no game played and with all of
@@ -1011,7 +1131,7 @@ export const pageRuns = {
       await page.goto(`${base}/notes/button.js`);
       await page.evaluate(([slugs, played]) => { localStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (played) localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); }, [slugs, played]);
       for (const width of [320, 360, 375, 390, 393, 402, 412, 430]) for (const who of ['', '&who=story']) {
-        await page.setViewportSize({ width, height: 700 }); await page.goto(`${base}/?lang=en${who}`); await page.waitForSelector('.trailer .dot');
+        await page.setViewportSize({ width, height: 700 }); await page.evaluate(() => sessionStorage.clear()); await page.goto(`${base}/?lang=en${who}`); await page.waitForSelector('.trailer .dot');
         const at = `${width} px${who}, ${played ? 'every game played' : 'nothing played'}`;
         const got = await page.evaluate(async () => {
           const moved = [], spots = [], strip = document.querySelector('.trailer .dots');
@@ -1152,6 +1272,37 @@ export const pageRuns = {
       dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     });
     assert.equal(await page.getAttribute('#rooms [data-room="party"]', 'href'), '/party/', 'a restored Daily page uses the language picked elsewhere');
+
+    // Read the first rendered frame in each document, before a later update could correct the selection.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      const first = () => {
+        const hub = window.hubState?.(), pocket = window.smallState?.();
+        if (hub) window.firstRoom = [hub.who, hub.look, hub.featured];
+        else if (pocket) window.firstRoom = [pocket.view, document.querySelector('#tiles .on')?.dataset.slug];
+        else requestAnimationFrame(first);
+      };
+      requestAnimationFrame(first);
+    });
+    const tab = room => page.click(`#rooms [data-room="${room}"]`);
+    const first = async () => { await until(page, () => window.firstRoom, 'the first room frame'); return page.evaluate(() => window.firstRoom); };
+    await page.goto(`${base}/?lang=en&who=all`); await first();
+    await page.click('#who [data-who="online"]');
+    const slug = await page.locator('.trailer .dot').last().getAttribute('data-slug');
+    await page.click(`.trailer .dot[data-slug="${slug}"]`);
+    await tab('small'); await first(); await tab('games');
+    assert.deepEqual(await first(), ['online', 'trailer', slug]);
+    await page.click('#view'); await tab('today'); await tab('games');
+    assert.deepEqual((await first()).slice(0, 2), ['online', 'list']);
+    await page.goto(`${base}/?lang=en&who=all&g=kitchen`);
+    assert.deepEqual(await first(), ['all', 'trailer', 'kitchen'], 'the explicit filter and game win');
+    await page.goto(`${base}/small/?lang=en#together`);
+    assert.equal((await first())[0], 'together', 'the explicit Pocket view wins');
+    const pair = await page.locator('#tiles .tile').last().getAttribute('data-slug');
+    await page.click(`#tiles [data-slug="${pair}"]`); await tab('today'); await tab('small');
+    assert.deepEqual(await first(), ['together', pair], 'the same two-player card is centered on the first frame');
+    await page.goto(`${base}/small/?lang=en&g=night-bells`);
+    assert.deepEqual(await first(), ['all', 'night-bells'], 'a game link wins over the remembered two-player view');
   },
   // The root page remembers this browser, with no account (2026-12-09, lab-72tc; experiments/all/played.js). A first visit
   // is the page as before. A return shows the games played (most recent first, a pressed card first of all), the Today
@@ -1543,6 +1694,8 @@ export const pageRuns = {
     await page.route('**/lab-api/river', async route => { await delayed; await route.fallback(); });
     await page.goto(`${base}/party/?lang=en`, { waitUntil: 'domcontentloaded' });
     await until(page, () => window.partyState && window.todayRiver, 'Party renders before the weekly answer');
+    assert.equal(await page.locator('#partyLine').count(), 0, 'the room drops the live-events wording');
+    assert.equal(await page.getAttribute('#privacy', 'href'), '/about/#privacy');
     const riverBoxes = () => page.evaluate(() => ['#river', '.tiles', '.just'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.y, r.height]; }));
     const pending = await riverBoxes();
     assert.equal(await page.isVisible('#river .river-go'), true);
@@ -1611,6 +1764,23 @@ export const pageRuns = {
     await page.reload(); await until(page, () => window.partyState?.().stickers.includes('ring'), 'a finished run earns its sticker');
     assert.equal(await page.textContent('#shelfTileLine'), `3 of ${all} stickers`); assert.equal(await page.locator('#tileStickers .sticker-pic').count(), 3);
     assert.ok((await page.$$eval('#tileStickers .sticker-pic', pics => pics.map(e => getComputedStyle(e).backgroundImage))).at(-1).includes(iconUrl('ring')), 'the tile carries the same latest sticker');
+    await sheet('shelf');
+    await until(page, () => document.querySelector('#stickers [data-slug="ring"].press-sticker'), 'the new sticker presses onto the first opening');
+    assert.equal(await page.$eval('#stickers [data-slug="ring"] .sticker-pic', e => getComputedStyle(e).animationName), 'sticker-press');
+    await shut(); await sheet('shelf');
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await page.locator('#stickers .press-sticker').count(), 0, 'the press does not replay');
+    await shut();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => {
+      localStorage.setItem('night-bells:save', JSON.stringify({ stars: [1] }));
+      document.dispatchEvent(new Event('hub:played'));
+    });
+    await until(page, () => window.partyState().stickers.includes('night-bells'), 'a new sticker with reduced motion');
+    await sheet('shelf');
+    await until(page, () => JSON.parse(sessionStorage.getItem('hub:party:stickers'))?.includes('night-bells'), 'the book records the new sticker as seen');
+    assert.equal(await page.$eval('#stickers [data-slug="night-bells"] .sticker-pic', e => getComputedStyle(e).animationName), 'none');
+    await shut(); await page.emulateMedia({ reducedMotion: 'no-preference' }); // null left CI's WebKit on reduce (2026-12-16)
     assert.equal(await page.locator('#followMore form').count(), 0, 'no newsletter form while it is off');
     assert.deepEqual(await page.$$eval('#followMore .discord', a => a.map(x => x.getAttribute('href'))), ['https://discord.gg/nrGeCnhXFH'], 'one Discord link to the invite');
     assert.equal(await page.getAttribute('.feedlink', 'href'), '/feed.xml');
@@ -1625,6 +1795,7 @@ export const pageRuns = {
     assert.deepEqual(await moving(), ['rs-flow', 'rs-flicker', 'rs-twinkle'], 'the water, the flames and the stars move');
     await page.emulateMedia({ reducedMotion: 'reduce' }); assert.deepEqual(await moving(), ['none', 'none', 'none'], 'and stop under reduced motion'); await page.emulateMedia({ reducedMotion: null });
     await pickLang(page); assert.equal(await page.textContent('h1'), 'Parti'); await until(page, () => /41 \/ 100/.test(document.querySelector('#river .river-line').textContent), 'the river in Turkish');
+    assert.equal(await page.getAttribute('#privacy', 'href'), '/about/#gizlilik');
     assert.equal(await page.getAttribute('#river .river-go', 'href'), '/lantern/?lang=tr'); assert.doesNotMatch(await page.textContent('#boards'), /Lantern/, 'Lantern is Fener on the Turkish tables');
     assert.ok(await page.$$eval('.board h3 a', a => a.every(x => x.getAttribute('href').endsWith('lang=tr'))), 'the tables open in Turkish');
     for (const lang of ['tr', 'en']) {
@@ -1777,7 +1948,7 @@ export const pageRuns = {
     assert.equal(await page.locator('.dailies .daily:not(.done) .mark').count(), 0, 'no empty check circles'); assert.deepEqual([await page.locator('.dailies .daily:not(.done) .brings').count(), await page.locator('.dailies .daily.done .brings').count()], [6, 0], 'one not played shows the food it brings');
     assert.match(await page.getAttribute('.dailies [data-slug="vine"]', 'aria-label'), /No result saved today$/, 'and one not done says so to a screen reader');
     assert.ok((await page.$$eval('.dailies .daily:not(.locked) a', as => as.map(a => a.getAttribute('href')))).every(href => href.endsWith('?daily=1')), 'each unlocked tile opens its own daily');
-    assert.equal(await page.textContent('#dayDone'), '2 of 8 done');
+    assert.equal(await page.textContent('#dayDone'), '2 of 8 open dailies');
     // The page's day is the UTC day; the games on the phone's own midnight are named once.
     assert.equal(await page.getAttribute('#date', 'datetime'), day);
     assert.match(await page.textContent('.day-clock'), /^New games in (\d+ h )?\d+ min$/);
@@ -1787,6 +1958,12 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('#featured .food', fs => fs.map(f => [f.dataset.slug, /data:image/.test(getComputedStyle(f).backgroundImage)])), [['lantern', true], ['harvest', true]], 'the pie and the bread');
     assert.deepEqual(await page.$$eval('#featured .dish', fs => fs.map(f => f.getAttribute('href'))), await page.$$eval('#dailies .daily:not(.done, .locked) a', as => as.map(a => a.getAttribute('href'))), 'each empty plate links to its own daily');
     assert.equal(await page.isVisible('.picnic-share'), false); const quiet = await page.textContent('.picnic-line'); await page.click('.picnic .food[data-slug="harvest"]'); assert.equal(await page.textContent('.picnic-line'), 'Bread, from Harvest Morning'); await page.click('.picnic .visitor'); assert.notEqual(await page.textContent('.picnic-line'), quiet, 'the visitor says something');
+    assert.equal(await page.getAttribute('#dailies .dish-source', 'data-slug'), 'harvest');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.click('.picnic .food[data-slug="lantern"]');
+    assert.equal(await page.getAttribute('#dailies .dish-source', 'data-slug'), 'lantern', 'the outline works with reduced motion too');
+    assert.equal(await page.$eval('.picnic .food[data-slug="lantern"]', e => getComputedStyle(e).animationName), 'none');
+    await page.emulateMedia({ reducedMotion: null });
     assert.equal(await page.getAttribute('link[rel="icon"][type="image/svg+xml"]', 'href'), '/all/mark.svg');
     assert.equal((await page.request.get(`${base}/favicon.ico`)).status(), 200, 'the browser\'s own /favicon.ico ask is answered');
     assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
@@ -1820,7 +1997,7 @@ export const pageRuns = {
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');
     assert.deepEqual(await order(), state.dailies.map(d => d.slug), 'the same games in the same places');
-    assert.equal(await page.textContent('#dayDone'), '8 of 8 done'); assert.deepEqual(await page.$$eval('.picnic .food.drop', fs => fs.map(f => f.dataset.slug)), ['wild-pour'], 'one food drops in'); assert.equal(await page.locator('.picnic .food').count(), 8);
+    assert.equal(await page.textContent('#dayDone'), '8 of 8 open dailies'); assert.deepEqual(await page.$$eval('.picnic .food.drop', fs => fs.map(f => f.dataset.slug)), ['wild-pour'], 'one food drops in'); assert.equal(await page.locator('.picnic .food').count(), 8);
     await until(page, () => /^\d+[hm]$/.test(document.querySelector('#rooms [data-room="today"] .rmark').textContent), 'nothing left: the tab says how long until the new games');
     // On the full blanket the visitor still answers where it can be read, and Share stays available.
     await page.click('.picnic .visitor'); assert.equal(await page.$eval('.picnic-line', l => { const r = l.getBoundingClientRect(); return r.width > 40 && r.height > 10 && l.textContent.length > 3; }), true, 'the answer is on the blanket');
@@ -1868,6 +2045,8 @@ export const pageRuns = {
         await page.goto(`${base}/today/?lang=${lang}`); await page.waitForSelector('#featured .dish');
         assert.deepEqual(await order(), DAILIES.map(d => d.slug));
         assert.equal(await page.locator('#dailies .locked').count(), 9 - count);
+        assert.equal(await page.locator('#dailies .locked .brings').count(), 0);
+        assert.deepEqual(await page.$$eval('#dailies .locked .lock', locks => locks.map(l => getComputedStyle(l).backgroundImage.includes('data:image/svg+xml'))), Array(9 - count).fill(true));
         assert.equal(await page.textContent('#rooms [data-room="today"] .rmark'), String(count));
         if (count === 7) {
           assert.equal(await page.textContent('.locked [data-slug="harvest"] .status'), lang === 'tr' ? 'Önce 1. günü geç' : 'Clear day 1 first');
@@ -1877,7 +2056,8 @@ export const pageRuns = {
         }
         assert.equal(await page.locator('#featured .dish').count(), count);
         assert.equal(await page.locator('#featured .food, #featured .visitor:not([hidden]), #featured .picnic-share:not([hidden])').count(), 0);
-        assert.match(await page.textContent('#dayDone'), new RegExp(lang === 'tr' ? `0/${count}` : `0 of ${count}`));
+        assert.equal(await page.textContent('#dayDone'), lang === 'tr' ? `Açık oyunlar: 0/${count}` : `0 of ${count} open dailies`);
+        assert.equal(await page.textContent('.picnic-line'), lang === 'tr' ? 'Oynamak için boş bir tabağa dokun.' : 'Tap an empty plate to play.');
         for (const [width, height] of [[360, 660], [1440, 900]]) {
           await page.setViewportSize({ width, height });
           assert.deepEqual(await inside(), [0, true, true], `empty blanket with ${count} dishes, ${width} by ${height}, ${lang}`);
@@ -1914,7 +2094,7 @@ export const pageRuns = {
   async small(page, { base, until }) {
     const gameKeys = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => !/^(hub:|kit:|hf-lab-)/.test(k)).map(k => [k, localStorage.getItem(k)])));
     await page.goto(`${base}/notes/button.js`);
-    await page.evaluate(seed => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v); }, smallSeed);
+    await page.evaluate(seed => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v); localStorage.setItem('hf-lab-player', 'a'.repeat(32)); /* a game here has shown its notice: the room has none of its own */ }, smallSeed);
     await smallGo(page, until, base);
     const before = await gameKeys();
     let state = await smallState(page);
@@ -2076,7 +2256,7 @@ export const pageRuns = {
       await page.setViewportSize({ width: 390, height: 660 });
       await cardCopy(page, '#deck .card .line', SMALL.map(game => [game.slug, game.line[lang]]));
       await swipeCards(page, true);
-      await page.evaluate(() => sessionStorage.removeItem('hub:small:at'));
+      await page.evaluate(() => ['hub:small:at', 'hub:small:game:all'].forEach(k => sessionStorage.removeItem(k)));
     }
     const deal = n => page.evaluate(n => Array.from({ length: n }, () => {
       document.getElementById('surprise').click();
@@ -2086,6 +2266,20 @@ export const pageRuns = {
     const half = Math.floor(SMALL.length / 2), firstHalf = await deal(half);
     await page.reload(); await until(page, () => window.smallState, 'Pocket reloads halfway through the shuffle bag');
     assert.deepEqual(new Set([...firstHalf, ...await deal(SMALL.length - half)]), new Set(SMALL.map(game => game.slug)), 'Surprise me reaches every Pocket game once, including across a reload');
+
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await smallGo(page, until, base, `?lang=en&day=${DAY}&g=ring`);
+    const ring = '#tiles [data-slug="ring"]';
+    await smallOpen(page, until, '.card.ring a.play', 'ring');
+    assert.equal(await page.textContent('.card.ring .mark'), 'Opened');
+    assert.equal(await page.locator(`${ring}.lit`).count(), 0, 'opening a game leaves the sticker unearned');
+    assert.equal(await page.textContent('#toast'), '');
+    await page.click('.card.ring a.play'); await page.waitForURL(url => url.pathname === '/small/ring/');
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => localStorage.setItem('hub:results', JSON.stringify({ ring: { runs: 1, wins: 1, last: 'won', at: Date.now() } })));
+    await page.goBack(); await until(page, () => window.smallState, 'Pocket after the finished run');
+    assert.equal(await page.locator(`${ring}.lit`).count(), 1);
+    assert.match(await page.textContent('#toast'), /^New sticker!/);
   },
 };
 // A game's address comes from the catalogue: most are /small/<slug>/, the ten of 2026-11-29 are /<slug>/.

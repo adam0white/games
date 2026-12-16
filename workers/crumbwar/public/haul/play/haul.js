@@ -1,11 +1,14 @@
 import { HAUL_VERSION, MAX_REMATCHES, rematchesUsedUp } from "./wire.js";
 import { tables as lobbyWords } from "../lobby-words.js";
 import { connectHaul } from "./transport.js";
+import { connectPractice } from "./practice-transport.js";
 import { pullForce } from "./decision.js";
 import { ANTS, SPENDS, HZ, FRAME_EVERY, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
 import { rememberBotTipChange, takeBotTipChange, takeHomeChange, takePlayNotice } from "./entry.js";
+import { carryArena } from "../carry.js";
 const params = new URLSearchParams(location.search);
 const isPlayPage = location.pathname === "/haul/play/";
+if (isPlayPage) await carryArena();
 const queuedPractice = isPlayPage && params.has("queued");
 const entryMode = queuedPractice ? "practice" : params.get("mode");
 const $ = (id) => document.getElementById(id);
@@ -621,7 +624,7 @@ export function start(mode, duel) {
   pinnedBot = duel?.botId ?? (mode === "practice" ? "practice" : null);
   beatenBots = new Set();
   if (duel?.beaten && pinnedBot) beatenBots.add(pinnedBot);
-  if (!duel?.connect) void loadBeatenBots(beatenBots);
+  if (!duel?.connect && mode !== "practice") void loadBeatenBots(beatenBots);
   opponent = duel?.opponent;
   arenaFinished = duel?.finishedGames ?? arenaFinished;
   const bounds = notice?.getBoundingClientRect();
@@ -652,7 +655,8 @@ export function start(mode, duel) {
   $("welcome").hidden = true;
   $("end").hidden = true;
   connection?.close();
-  connection = (duel?.connect ?? connectHaul)({ mode, onState, onStatus, onEvent });
+  const connect = duel?.connect ?? (mode === "practice" ? connectPractice : connectHaul);
+  connection = connect({ mode, onState, onStatus, onEvent });
   status = "connecting";
   update();
 }

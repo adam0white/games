@@ -3,6 +3,7 @@
 // others are pale outlines, and a press opens the game. Nothing to lose, nothing to buy, and it is read from saves the
 // games already keep, so games played before the book existed have their stickers.
 import { iconUrl } from '/all/icons.js';
+import { visitRead, visitWrite } from '/all/site.js';
 import { mark, batch } from '/small/marks.js';
 import { WORDS } from '/small/words.js';
 import { el } from '/today/pulse.js';
@@ -42,6 +43,25 @@ export function stickerPic(slug) {
   const icon = iconUrl(slug); if (icon) pic.style.backgroundImage = `url(${icon})`;
   return pic;
 }
+
+const SEEN = 'hub:party:stickers';
+const seen = new Set();
+
+export function pressSticker(list, earned) {
+  try {
+    const saved = JSON.parse(visitRead(SEEN));
+    if (Array.isArray(saved)) for (const slug of saved) seen.add(slug);
+  } catch { /* keep the stickers already shown on this page */ }
+  const fresh = earned.find(({ slug }) => !seen.has(slug));
+  if (!fresh) return;
+  for (const { slug } of earned) seen.add(slug);
+  visitWrite(SEEN, JSON.stringify([...seen]));
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const link = list.querySelector(`a[data-slug="${fresh.slug}"]`);
+  link?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  link?.classList.add('press-sticker');
+}
+
 export function drawStickers({ list, book, got, nameOf, href, lang, t }) {
   const word = (key, vars = {}) => (WORDS[two(lang)][key] ?? WORDS.en[key] ?? '').replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   batch(() => list.replaceChildren(...book.map((g, i) => {

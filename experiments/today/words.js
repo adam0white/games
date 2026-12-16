@@ -3,10 +3,10 @@
 export const TABLES = {
   en: {
     title: 'Daily',
-    dailies: "Today's dailies", newAt: 'New games in', howIt: 'How it works', dayDone: '{n} of {of} done', hm: '{h} h {m} min', m: '{m} min',
+    dailies: "Today's dailies", newAt: 'New games in', howIt: 'How it works', dayDone: '{n} of {of} open dailies', hm: '{h} h {m} min', m: '{m} min',
     // the feast on the blanket (picnic.js); "Picnic" is the main games' tab
     picnicTitle: 'Today’s blanket', picnicFrom: '{food}, from {game}', picnicVisit: 'Play {daily}',
-    picnicNone: 'Pick a dish to play its daily.', picnicSome: 'Someone came by.', picnicBrought: '{game} brought {food}.', picnicReady: 'The feast is ready!',
+    picnicNone: 'Tap an empty plate to play.', picnicSome: 'Someone came by.', picnicBrought: '{game} brought {food}.', picnicReady: 'The feast is ready!',
     picnicShare: 'Share', picnicCopied: 'Copied', picnicFailed: 'Could not copy just now.',
     visitor_ant: 'An ant. Say hello', visitor_duck: 'A duck. Say hello', visitor_hedgehog: 'A hedgehog. Say hello', visitor_firefly: 'A firefly. Say hello', visitor_magpie: 'A magpie. Say hello',
     // The page's day is the UTC day; the games that follow the phone's own midnight are named once (today.js drawNewAt).
@@ -47,10 +47,10 @@ export const TABLES = {
   },
   tr: {
     title: 'Günlük',
-    dailies: 'Bugünün oyunları', newAt: 'Yeni oyunlara', howIt: 'Nasıl oynanır', dayDone: '{n}/{of} oynandı', hm: '{h} sa {m} dk', m: '{m} dk',
+    dailies: 'Bugünün oyunları', newAt: 'Yeni oyunlara', howIt: 'Nasıl oynanır', dayDone: 'Açık oyunlar: {n}/{of}', hm: '{h} sa {m} dk', m: '{m} dk',
     // This page's new words (2026-12-16) have not been read by a native Turkish speaker.
     picnicTitle: 'Bugünün sofrası', picnicFrom: '{game}: {food}', picnicVisit: 'Oyna: {daily}',
-    picnicNone: 'Günlük oyunu açmak için bir tabak seç.', picnicSome: 'Bir misafir geldi.', picnicBrought: '{game}: {food} geldi.', picnicReady: 'Sofra hazır!',
+    picnicNone: 'Oynamak için boş bir tabağa dokun.', picnicSome: 'Bir misafir geldi.', picnicBrought: '{game}: {food} geldi.', picnicReady: 'Sofra hazır!',
     picnicShare: 'Paylaş', picnicCopied: 'Kopyalandı', picnicFailed: 'Şu anda kopyalanamadı.',
     visitor_ant: 'Bir karınca. Selam ver', visitor_duck: 'Bir ördek. Selam ver', visitor_hedgehog: 'Bir kirpi. Selam ver', visitor_firefly: 'Bir ateş böceği. Selam ver', visitor_magpie: 'Bir saksağan. Selam ver',
     dayUtc: '{date} (UTC)', invite: 'Bugün herkese aynı günlük oyunlar. Birini oyna, sonra başkalarının nasıl yaptığına bak.',
@@ -79,7 +79,7 @@ export const TABLES = {
     b_lantern: 'Fener · sonsuz nehir', 'b_lantern-daily': 'Fener · Günün nehri', b_sling: 'Tohum Sapanı', 'b_sling-daily': 'Tohum Sapanı · Bugünün bahçesi',
     d_lantern: 'Günün nehri', d_grapevine: 'Günün köyü', d_harvest: 'Bugünün tarlası', d_flock: 'Günün akşamı',
     d_vine: 'Bu gecenin serası', d_sling: 'Bugünün bahçesi', 'd_night-bells': 'Günün çanları',
-    'd_wild2-face-shift': 'Günün yüzü', 'd_wild-pour': 'Günün dökümü',
+    'd_wild2-face-shift': 'Günün yüzü', 'd_wild-pour': 'Günün bardağı',
     stars: '{n}/3 yıldız', points: '{n} puan', kept: '{n} buğday',
   },
 };

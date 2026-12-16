@@ -24,7 +24,7 @@ export const PEOPLE_REQUIRED = 2;
 export const PEOPLE = ['Mum', 'Aylin', 'Ece', 'Murat'] as const;
 export type Person = (typeof PEOPLE)[number];
 
-/** The four tests name first-week moments, so the second week keeps the promise rule alone. */
+/** The four tests name first-week moments, so the later weeks keep the promise rule alone. */
 export const asksAboutPeople = (s: GameState) => weekOf(s.day) === 1;
 
 export function peopleKept(s: GameState): Person[] {
@@ -104,8 +104,10 @@ export function weekStanding(s: GameState): WeekStanding | null {
   const line =
     alarms >= NAMED_FROM
       ? 'Dilan overslept on several mornings this week.'
-      : count(LABEL.mum) >= PROMISED_CALLS
+      : weekOf(s.day) === 2 && count(LABEL.mum) >= PROMISED_CALLS
         ? 'Dilan missed both of the calls she promised Mum.'
-        : 'Dilan let several of her plans slip this week.';
+        : weekOf(s.day) === 3 && count(LABEL.mum) >= NAMED_FROM
+          ? 'Dilan missed most of her planned evening calls to Mum.'
+          : 'Dilan let several of her plans slip this week.';
   return { kind: 'slipped', title: 'The week slipped away from her', line };
 }

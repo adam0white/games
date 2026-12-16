@@ -32,7 +32,9 @@ ul.dailies, ul.feed, ul.news, ol.rows { list-style: none; margin: 0; padding: 0;
   .dailies [data-slug="lantern"] .game { display: none; }
 }
 .dailies .daily .mark { position: absolute; z-index: 2; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #9ad1c4; color: #0b0d14; font: 700 12px/1 var(--sans); }
-.dailies .daily .brings { position: absolute; z-index: 2; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 50%; background: center / 18px no-repeat #0b0d14a8; }
+.dailies .daily :is(.brings, .lock) { position: absolute; z-index: 2; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 50%; background: center / 18px no-repeat #0b0d14a8; }
+.dailies .daily .lock { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23efe8da' stroke-width='1.5'%3E%3Cpath d='M5 7V5a3 3 0 0 1 6 0v2'/%3E%3Crect x='3.5' y='7' width='9' height='7' rx='1.5'/%3E%3C/svg%3E"); }
+.dailies a.dish-source { outline: 3px solid var(--amber); outline-offset: -3px; }
 .dailies .daily.done a.go { border-color: #9ad1c488; }
 .dailies .daily.locked .dthumb { opacity: .4; } .dailies .daily.locked .status { color: #d8d1c4; font-weight: 500; }
 .dailies a.go:hover, .three-game:hover { border-color: #ffd9a0; }
@@ -181,7 +183,7 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
   .dailies .daily .text { padding: 4px 6px 5px; }
   .dailies .daily .what { font-size: 12.5px; }
   .dailies .daily .status { font-size: 11px; }
-  .dailies .daily :is(.mark, .brings) { top: 4px; right: 4px; width: 17px; height: 17px; background-size: 14px; }
+  .dailies .daily :is(.mark, .brings, .lock) { top: 4px; right: 4px; width: 17px; height: 17px; background-size: 14px; }
 }
 @media (min-width: 360px) and (max-width: 899px) and (min-height: 660px) {
   .today-page .day-games { display: grid; grid-template-rows: minmax(174px, 3fr) minmax(186px, 4fr); }

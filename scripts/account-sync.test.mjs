@@ -239,6 +239,53 @@ test('reset in a signed-in browser leaves later account progress intact and requ
   assert.ok(!srv.log.some(call => /^(DELETE|PUT) /.test(call)));
 });
 
+test('starting over after a local reset requires a choice before replacing the account save', async () => {
+  const srv = server(), device = signedIn({ 'lantern-night': '19' });
+  await sync(device, srv);
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  device.setItem('lantern-night', '1');
+  const pass = await syncAccount({ storage: device, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual(pass.choices, ['lantern']);
+  assert.equal(device.getItem('lantern-night'), '1');
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '19');
+  device.setItem('lantern-night', '2');
+  const options = choice => ({ storage: device, fetch: srv.fetch, version: choice.v, choice });
+  await assert.rejects(resolveConflict('lantern', 'keep', options(pass.conflicts[0])), { status: 409 });
+  const [updated] = (await sync(device, srv)).conflicts;
+  await resolveConflict('lantern', 'keep', options(updated));
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '2');
+  device.setItem('lantern-night', '3');
+  assert.deepEqual((await sync(device, srv)).sent, ['lantern']);
+});
+
+test('a reset made while a first pass is sending is kept, and the old save is not uploaded', async () => {
+  const srv = server(), device = signedIn({ 'harvest-save': '{"stars":[3]}', 'lantern-night': '19' });
+  let reset = false;
+  const fetch = async (url, options = {}) => {
+    const answer = await srv.fetch(url, options);
+    // Another tab starts Lantern over after this pass read the saves and before it sends Lantern's.
+    if (options.method === 'PUT' && !reset) {
+      reset = true; assert.ok(!String(url).includes('lantern'), 'another group goes first');
+      assert.equal(await resetGames(new Map([...await savedGames(device)].filter(([slug]) => slug === 'lantern')), device), true);
+    }
+    return answer;
+  };
+  const pass = await syncAccount({ storage: device, fetch });
+  assert.ok(reset && !pass.sent.includes('lantern'));
+  assert.equal(srv.groups.has('lantern'), false, 'night 19 was not sent');
+  assert.ok(device.getItem('hub:acct:reset:lantern'), 'the reset mark stays');
+});
+
+test('a game reset before the account ever had it is sent like any new save, and its reset mark ends', async () => {
+  const srv = server(), device = signedIn({ 'lantern-night': '19' });
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  device.setItem('lantern-night', '2');
+  const pass = await sync(device, srv);
+  assert.deepEqual([pass.sent, pass.failed, pass.choices], [['lantern'], [], []]);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '2');
+  assert.equal(device.getItem('hub:acct:reset:lantern'), null);
+});
+
 test('two devices used in turn: A plays one game, B another, both sync: nothing conflicts and both end the same', async () => {
   const srv = server();
   const a = signedIn({ 'lantern-night': '4', 'lantern-start': '1', 'kit:lang': 'tr', 'hf-lab-player': 'aaaa', 'hub:opened': '{"lantern":1}' });
@@ -908,6 +955,18 @@ test('the unproven cases, from the games\' own code: Rope and Small Works move a
   const m = d => ({ 'murmur-save-v1': `{"format":"murmur-save/2","state":{"day":${d},"minute":10}}` });
   assert.equal(await afterTake('murmur', {}, m(3), m(4), 'in', false), 'send');
   assert.equal(await afterTake('murmur', {}, m(3), m(1), 'in', false), 'ask');
+});
+
+test('Two Voices: Halil\'s month, the finished marks and the call travel with Dilan\'s week as one group', async () => {
+  const keys = ['murmur-week-v1', 'murmur-halil-v1', 'murmur-finished-v1', 'murmur-call-v1'];
+  for (const key of keys) { assert.equal(groupOf(key), 'murmur', key); assert.equal(travels(key, 'another-device'), true, key); }
+  const week = d => `{"format":"murmur-week/1","day":${d}}`;
+  const month = n => JSON.stringify({ format: 'murmur-halil/1', rules: 'h2', inputs: Array(n).fill('go'), at: '' });
+  const both = (d, n) => ({ 'murmur-week-v1': week(d), 'murmur-halil-v1': month(n) });
+  assert.equal(realSave('murmur', { localStorage: { 'murmur-halil-v1': month(1) }, indexedDB: {} }), true, 'a month alone is a save');
+  assert.equal(await afterTake('murmur', both(1, 1), both(3, 9), both(3, 10), 'in'), 'send', 'his month played on');
+  assert.equal(await afterTake('murmur', both(1, 1), both(3, 9), both(3, 1), 'in'), 'ask', 'an open tab wrote the old month back');
+  assert.equal(await afterTake('murmur', both(1, 1), both(3, 9), { 'murmur-week-v1': week(3) }, 'in'), 'ask', 'his month is gone');
 });
 
 test('H1: the take records whether the game was here before, and leaves a marker the account never keeps', async () => {

@@ -89,7 +89,7 @@ import { pullWords } from './remembered.ts';
 import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
-import { bindPeople, PREMISE, peopleHtml, titleScene } from './title.ts';
+import { bindPeople, halilScene, PREMISE, peopleHtml, titleScene } from './title.ts';
 import { openWeekFile, type WeekFile, weekFile } from './week-file.ts';
 import {
   keepOnlyCopy,
@@ -187,6 +187,8 @@ let holdSeconds = READ_SECONDS;
 let turnAt = 0;
 let view: { key: string; v: CardView } | null = null;
 let scene: SceneHandle | null = null;
+/** Halil's room on the title page, beside hers. */
+let secondScene: SceneHandle | null = null;
 let cardSizeObserver: ResizeObserver | undefined;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 reducedMotion.addEventListener('change', (event) => scene?.setReducedMotion(event.matches));
@@ -576,6 +578,8 @@ function destroyScene() {
   cardSizeObserver = undefined;
   scene?.destroy();
   scene = null;
+  secondScene?.destroy();
+  secondScene = null;
 }
 
 function siteStorage(): Storage | null {
@@ -660,25 +664,36 @@ function title() {
     <h1>Two Voices</h1>
     ${old ? '' : `<p>${PREMISE}</p>`}
     ${toast ? `<div class="${failureRetry ? 'start-error' : 'toast'}" role="alert"><p>${esc(toast)}</p>${failureRetry ? '<div class="failure-actions"><button id="start-retry">Try again</button><button id="start-feedback">Feedback</button></div>' : ''}</div>` : ''}
-    </div>${HALIL_ANNOUNCED || old ? '' : '<div class="title-scene" id="title-scene"></div>'}
+    </div>
     <div class="title-spacer" id="title-spacer"></div>
+    ${old && !HALIL_ANNOUNCED ? '' : `<div class="title-pictures"><div class="title-scene" id="title-scene"></div>${HALIL_ANNOUNCED ? '<div class="title-scene" id="title-scene-halil"></div>' : ''}</div>`}
     ${peopleHtml(
       old
-        ? `<p id="old-week">${saved ? 'This saved week can’t be opened any more.' : START_FRESH}</p><button class="primary" id="confirm-new">Start a new week</button>`
-        : `${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
+        ? {
+            about: `<p id="old-week">${saved ? 'This saved week can’t be opened any more.' : START_FRESH}</p>`,
+            actions: '<button class="primary" id="confirm-new">Start a new week</button>',
+          }
+        : {
+            actions: `${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
       <button class="${savedRaw === null ? 'primary' : ''}" id="new">${savedRaw === null ? 'Start' : 'New game'}</button>
-      <div id="new-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>
-      ${readPref(CALL_SAVE) === null ? '' : '<button class="row" id="call">The phone call between Dilan and Halil</button>'}
-      <button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>`,
-      sceneLook(),
+      <div id="new-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>`,
+          },
+      `${readPref(CALL_SAVE) === null ? '' : '<button class="row" id="call">The phone call between Dilan and Halil</button>'}
+      ${old ? '' : '<button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>'}`.trim(),
       siteStorage(),
     )}</div>`;
   bindPeople(app, playHalil, siteStorage());
   document.getElementById('call')?.addEventListener('click', playCall);
   const picture = document.getElementById('title-scene');
+  const his = document.getElementById('title-scene-halil');
+  // Silent: the room's sounds belong to play.
+  const quietly = { look: sceneLook(), reducedMotion: reducedMotion.matches, sound: false };
+  if (his) {
+    secondScene = mountScene(his, quietly);
+    secondScene.show(halilScene());
+  }
   if (picture) {
-    // Silent: the room's sounds belong to play.
-    scene = mountScene(picture, { look: sceneLook(), reducedMotion: reducedMotion.matches, sound: false });
+    scene = mountScene(picture, quietly);
     scene.show(titleScene(saved));
     if (!saved) {
       picture.classList.add('title-voices');
@@ -1122,7 +1137,7 @@ function drawDay() {
   const week = document.getElementById('week-label');
   if (week) {
     week.hidden = weekOf(s.day) < 2;
-    week.textContent = ' · second week';
+    week.textContent = ` · ${weekOf(s.day) === 3 ? 'third' : 'second'} week`;
   }
   const shown = journalLines(s);
   const logKey = `${shown.length}:${s.card?.openedAt ?? ''}:${s.applied}:${doneLine(s) ? 1 : 0}`;
@@ -1776,7 +1791,7 @@ function finalHtml(
 ): string {
   const week = s ? weekOf(s.day) : 1;
   const drafts = s?.past ?? [];
-  const weekLabel = ['the first week', 'the second week'];
+  const weekLabel = ['the first week', 'the second week', 'the third week'];
   const phrases = f.phrases
     .map(
       (ph) =>

@@ -36,7 +36,7 @@
 //     Once /you/ has drawn the card for a group, it stays asked about until the player picks; the root page draws no
 //     card, so what it holds is decided again on every pass.
 //   - a body over MAX_BODY is not sent ('big') and the account page names the game.
-import { fresh, groupOf, travels, progressOf } from './move.js';
+import { fresh, groupOf, travels, progressOf, realSave } from './move.js';
 import { CLUB_KEY, CLUB_MAX, cleanClubCode } from './club.js';
 
 /** This device's sync record. It must not travel itself; splitBundle drops it (move.js has no rule for it yet). */
@@ -109,8 +109,13 @@ export function readRecord(text) {
   const checked = {};
   if (raw?.checked && typeof raw.checked === 'object' && !Array.isArray(raw.checked))
     for (const [slug, v] of Object.entries(raw.checked)) if (SLUG.test(slug) && Number.isInteger(v) && v >= 0) checked[slug] = v;
+  // real: { slug: version } of waiting copies already read and found to hold a real save, so a page that only sends does
+  // not read them again.
+  const real = {};
+  if (raw?.real && typeof raw.real === 'object' && !Array.isArray(raw.real))
+    for (const [slug, v] of Object.entries(raw.real)) if (SLUG.test(slug) && Number.isInteger(v) && v >= 0) real[slug] = v;
   return { ...(typeof raw?.account === 'string' && /^[a-f0-9]{8,64}$/.test(raw.account) ? { account: raw.account } : {}), groups,
-    ...(Object.keys(checked).length ? { checked } : {}) };
+    ...(Object.keys(checked).length ? { checked } : {}), ...(Object.keys(real).length ? { real } : {}) };
 }
 
 /**
@@ -172,11 +177,7 @@ export function splitBundle(bundle) {
 }
 
 const records = db => Object.values(db?.stores ?? {}).reduce((n, s) => n + (s.records?.length ?? 0), 0);
-/** True when the group holds a save: a key a first visit does not write, or a database record (move.js hasSaveHere). */
-export function realSave(slug, group) {
-  if (Object.keys(group?.localStorage ?? {}).some(key => !fresh(slug, key))) return true;
-  return Object.values(group?.indexedDB ?? {}).some(db => records(db) > 0);
-}
+export { realSave };
 
 // JSON with object keys sorted at every level, so the same content always gives the same text.
 const canonical = value => (Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
@@ -188,7 +189,7 @@ const norm = (key, value) => { if (!(key in BY_GAME)) return value; try { const 
 
 /** SHA-256 of the group's content without its FRESH keys (opening a game is not a change), as hex. */
 export async function hashGroup(slug, group) {
-  const local = Object.fromEntries(Object.entries(group?.localStorage ?? {}).filter(([key]) => !fresh(slug, key)).map(([k, v]) => [k, norm(k, v)]));
+  const local = Object.fromEntries(Object.entries(group?.localStorage ?? {}).filter(([key, value]) => !fresh(slug, key, value)).map(([k, v]) => [k, norm(k, v)]));
   const text = canonical({ localStorage: local, indexedDB: group?.indexedDB ?? {} });
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -224,12 +225,12 @@ export function keyProgress(slug, key, value) {
  */
 export async function describeGroup(slug, group) {
   const kh = {}, kp = {};
-  for (const [k, v] of Object.entries(group?.localStorage ?? {})) if (!fresh(slug, k)) {
+  for (const [k, v] of Object.entries(group?.localStorage ?? {})) if (!fresh(slug, k, v)) {
     kh[k] = fnv(norm(k, String(v)));
     const n = keyProgress(slug, k, v); if (n !== null) kp[k] = n;
   }
   for (const [name, db] of Object.entries(group?.indexedDB ?? {})) kh[`db:${name}`] = fnv(canonical(db));
-  const p = progressOf(Object.entries(group?.localStorage ?? {}).filter(([k]) => !fresh(slug, k)).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const p = progressOf(Object.entries(group?.localStorage ?? {}).filter(([k, v]) => !fresh(slug, k, v)).sort(([a], [b]) => (a < b ? -1 : 1)));
   const any = Object.keys(group?.localStorage ?? {}).length > 0 || Object.keys(group?.indexedDB ?? {}).length > 0;
   return { h: await hashGroup(slug, group), real: realSave(slug, group), kh, kp, any, ...(p.at ? { pg: p.at } : {}) };
 }

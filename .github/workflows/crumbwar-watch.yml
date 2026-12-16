@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           # The list holds the last six hours. A scheduled run can start late; ids keep an alert from being reported twice.
-          health=$(curl -fsS --max-time 20 "https://play.adamwhite.work/crumbwar/api/health")
+          health=$(curl -fsS --max-time 20 "https://pocketpicnic.party/crumbwar/api/health")
           count=$(jq '.alerts | length' <<<"$health")
           echo "alerts in the last six hours: $count"
           [ "$count" -gt 0 ] || exit 0

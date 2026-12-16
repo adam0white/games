@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { playedGames, openedNext, openedAt, seenNext, streakNext, localDay, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
+import { earnedGames, playedGames, stickerGames, openedNext, openedAt, seenNext, streakNext, localDay, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
 import { MAIN } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { oldSave } from '../experiments/fox/fixtures.mjs';
@@ -12,7 +12,7 @@ import { compact } from '../experiments/fox/traces.js';
 import { key as foxKey } from '../experiments/fox/storage.js';
 import { NEWS } from '../experiments/today/news.js';
 import * as home from '../experiments/kit/home.js';
-import { mark, status } from '../experiments/small/marks.js';
+import { mark, pocketProgress, status } from '../experiments/small/marks.js';
 
 const slugOf = href => href.replace(/^\/|\/$/g, '');
 const GAMES = [...MAIN.map(([href]) => ({ slug: slugOf(href) })), ...SMALL.map(g => ({ slug: g.slug }))];
@@ -45,6 +45,24 @@ function resultStore(t) {
   return data;
 }
 
+test('stickers require evidence beyond an opening, a start or a skipped guide', t => {
+  const data = resultStore(t);
+  data.set('hub:opened', J({ ring: '2026-12-09' }));
+  data.set('hub:results', J({ crumbwar: { runs: 0, last: 'started', at: NOW }, vine: { runs: 1, at: NOW } }));
+  data.set('cinderhill:war:guided', '1');
+  const store = () => storeOf(Object.fromEntries(data));
+  assert.equal(mark('ring').cls, 'opened');
+  assert.deepEqual(slugs(earnedGames(store(), GAMES)), ['vine']);
+  data.set('cinderhill:war:taught', '1');
+  data.set('night-bells:save', J({ stars: [1] }));
+  data.set('wild-pour:daily', J({ v: 1, day: '2026-12-09', off: 0, spilled: 0 }));
+  const progress = pocketProgress();
+  const pocket = stickerGames(store(), SMALL, progress).map(g => g.slug).sort();
+  const party = new Set(stickerGames(store(), GAMES, progress).map(g => g.slug));
+  assert.deepEqual(pocket, ['night-bells', 'vine', 'wild-pour']);
+  assert.ok(pocket.every(slug => party.has(slug)) && party.has('cinderhill'));
+});
+
 test('Exile gives local evidence only when Unity confirms play started', async t => {
   const data = resultStore(t);
   const elements = new Map();
@@ -75,22 +93,58 @@ test('Exile gives local evidence only when Unity confirms play started', async t
   assert.notEqual(status('exile'), 'won');
 });
 
-test('a confirmed return can give play evidence after 60 seconds and preserves existing counters', t => {
-  const data = resultStore(t);
-  assert.equal(typeof home.homeReturned, 'function');
+test('only a consumed departure can give a server game play evidence after 60 seconds', t => {
+  const data = resultStore(t), tab = new Map();
+  const from = new URL('https://pocketpicnic.party/');
+  mockGlobal(t, 'sessionStorage', { getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value), removeItem: key => tab.delete(key) });
   data.set('hub:opened', J({ haul: NOW, crumbwar: NOW, exile: NOW }));
   const won = { runs: 4, wins: 2, last: 'won', at: NOW - 5000, wonAt: NOW - 5000 };
   data.set('hub:results', J({ haul: won }));
-  assert.equal(home.homeReturned('haul', NOW + 59_999), false);
-  assert.equal(home.homeReturned('exile', NOW + 60_000), false, 'Exile reports its own start');
+  const back = { back: true, fromOld: false, path: '/' };
+  const depart = (slug, options = {}) => home.homeDeparted(home.homeDeparture({
+    target: { closest: () => ({ href: `/${slug}/`, hasAttribute: () => false }) },
+    ...options,
+  }, from, NOW), NOW);
+  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'historical clicks are not a departure');
+  depart('crumbwar', { ctrlKey: true });
+  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'a new-tab click does not leave the room');
+  depart('haul');
+  assert.equal(home.homeReturned(back, NOW + 59_999), false);
+  assert.equal(home.homeReturned(back, NOW + 70_000), false, 'a short visit consumed the departure');
+  depart('haul');
+  assert.equal(home.homeReturned({ ...back, path: '/party/' }, NOW + 60_000), false);
+  depart('exile');
+  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'Exile reports its own start');
   assert.deepEqual(JSON.parse(data.get('hub:results')), { haul: won });
-  assert.equal(home.homeReturned('haul', NOW + 60_000), true);
-  assert.equal(home.homeReturned('crumbwar', NOW + 60_000), true);
-  assert.equal(home.homeReturned('haul', NOW + 70_000), false, 're-reading one opening adds nothing');
-  assert.deepEqual(JSON.parse(data.get('hub:results')), {
-    haul: { ...won, last: 'started', at: NOW },
-    crumbwar: { runs: 0, wins: 0, last: 'started', at: NOW, wonAt: 0 },
-  });
+  depart('haul');
+  assert.equal(home.homeReturned(back, NOW + 60_000), true);
+  assert.equal(home.homeReturned(back, NOW + 70_000), false);
+  assert.deepEqual(JSON.parse(data.get('hub:results')), { haul: { ...won, last: 'started', at: NOW } });
+  const rooms = readFileSync(new URL('../experiments/all/rooms.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(rooms, /hub:opened/);
+  assert.match(rooms, /pagehide[^\n]+homeDeparted/);
+});
+
+test("Lantern's menu and result links follow Picnic's address even with a run entry in history", t => {
+  const page = readFileSync(new URL('../experiments/lantern/index.html', import.meta.url), 'utf8');
+  const options = [...page.matchAll(/hubLink\('#(?:menuTools|resultActions)', (\{[^}]+\})\)/g)];
+  assert.equal(options.length, 2);
+  const from = new URL('https://pocketpicnic.party/');
+  let wentBack = 0;
+  mockGlobal(t, 'location', new URL('https://pocketpicnic.party/lantern/'));
+  mockGlobal(t, 'history', { length: 3, back: () => { wentBack++; } });
+  mockGlobal(t, 'document', { referrer: from.href, createElement: () => ({
+    style: {}, dataset: {}, addEventListener(_event, handler) { this.click = handler; },
+  }) });
+  for (const [, config] of options) {
+    const settings = new Function('lang', 'return ' + config)(() => 'tr');
+    const link = home.hubLink({ querySelector: () => null, append() {} }, settings);
+    assert.equal(link.href, '/?lang=tr');
+    let prevented = false;
+    link.click?.({ preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, false);
+  }
+  assert.equal(wentBack, 0);
 });
 
 test('a key that exists is not play: defaults and preferences read as not played', () => {
