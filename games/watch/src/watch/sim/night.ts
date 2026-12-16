@@ -201,8 +201,8 @@ export const TOKEN_LINGER = 10;
 const BITE_CHANCE = 0.035;
 /**
  * How many come in each of a night's two waves, by night of the first winter. The raids grow: the first night is small
- * and the last is the largest. Nights 2 to 5 are sized so that a careful watch still has grain at the last dusk in
- * about four winters of five (HANDOFF.md has the counts); one raider more in half of their waves left it 5 of 9.
+ * and the last is the largest. Nights 2 to 5 are sized so that a careful watch still has grain at the last dusk: 19
+ * winters of 20 (HANDOFF.md). One raider more in half of these waves left grain in 5 of 9.
  */
 const WAVE_SIZE: Record<ThreatKind, readonly number[]> = {
   wolf: [2, 2, 2, 3, 3, 4],
