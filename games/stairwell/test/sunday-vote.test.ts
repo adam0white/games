@@ -11,6 +11,7 @@ import {
   openBuilding,
 } from '../src/sim/hf-game.ts';
 import { replayBuilding } from '../src/sim/hf-replay.ts';
+import { activeContestedSituation, canResolveContestedSituation } from '../src/sim/hf-situations.ts';
 import { nameOf, openTasks, rOf } from '../src/sim/hf-view.ts';
 import {
   askForVote,
@@ -70,7 +71,9 @@ test('the answer follows the week, and a refusal names the heaviest complaint', 
   expect(rOf(world, 'sevim')).toMatchObject({ word: 'no', answered: { why: { kind: 'missed' } } });
   expect(world.said.findLast((l) => l.who === 'sevim')?.text).toContain('On Monday I had no bread from you.');
   expect(rOf(world, 'tarik').answered?.why).toBeUndefined();
-  expect(world.said.findLast((l) => l.who === 'tarik')?.text).toContain('not finished one job');
+  expect(world.said.findLast((l) => l.who === 'tarik')?.text).toContain(
+    'I have seen very little of you this week.',
+  );
   // A refusal stands for the day.
   rOf(world, 'sevim').memories = good.map((kind) => memory(world, 'sevim', kind));
   ask(world, 'sevim');
@@ -154,10 +157,11 @@ test('at the meeting every standing promise is a yes, present or not, and each r
 
   // One thing to say. An apology settles the one complaint; it cannot do more than that.
   expect(meetingOptions(world).map((o) => `${o.move} ${o.who} ${o.friend ?? ''}`)).toEqual([
-    'ask burak ',
-    'favour burak hacer',
+    // Tarık has already answered, so he speaks before Burak, who was never asked.
     'apologise tarik ',
     'favour tarik hacer',
+    'ask burak ',
+    'favour burak hacer',
   ]);
   const before = buildingEngine(world).checkpoint();
   const outcome = (move: 'ask' | 'apologise' | 'favour', who: Rid) => {
@@ -251,9 +255,12 @@ test('in a played week every claim at the meeting points at a real event, and th
         if (day === 3 && turn % 2 && id !== 'sevim')
           actBuilding(world, { kind: 'invent', who: id, about: 'sevim', trait: 'lazy' });
       }
-      // Good work until Thursday, half of it after that.
+      // Every request settled and good work until Thursday, nothing after that.
+      const request = activeContestedSituation(world);
+      if (request && day < 5 && canResolveContestedSituation(world))
+        actBuilding(world, { kind: 'settle-situation', situation: request.id, choice: 0 });
       const next = openTasks(world)
-        .filter((t) => day < 5 || t.id % 2)
+        .filter(() => day < 5)
         .map((t) => (t.carried || !t.pickup ? t.place : t.pickup))
         .find((place) => place !== world.k.at);
       if (next && !world.k.walk) actBuilding(world, { kind: 'go', to: next });
@@ -265,7 +272,7 @@ test('in a played week every claim at the meeting points at a real event, and th
     advanceBuildingMinute(world);
   }
   const stands = world.meeting?.stands ?? [];
-  expect(stands.map((s) => s.who)).toEqual([...RIDS]);
+  expect(stands.map((s) => s.who).sort()).toEqual([...RIDS].sort());
   let claims = 0;
   for (const who of RIDS) {
     const resident = rOf(world, who);
@@ -301,12 +308,10 @@ test('in a played week every claim at the meeting points at a real event, and th
   expect(replayBuilding(structuredClone(buildingEngine(world).checkpoint())).meeting).toEqual(meeting);
 }, 900_000);
 
-test('by Wednesday a player who never asks has been told that residents must be asked', () => {
+test('before noon on Monday a player has been told that residents must be asked', () => {
   const world = openBuilding(7);
-  while (world.minute < 2 * 1440 + 420 || world.phase !== 'day')
-    if (world.phase === 'day') advanceBuildingMinute(world);
-    else actBuilding(world, { kind: 'next' });
+  while (world.minute < 720) advanceBuildingMinute(world);
   const notes = world.said.filter((line) => line.text === VOTE_NOTE);
-  expect(notes).toMatchObject([{ kind: 'event', at: world.minute }]);
+  expect(notes).toMatchObject([{ kind: 'event', at: 8 * 60 + 40 }]);
   expect(world.inputs.some((input) => input.kind === 'word')).toBe(false);
 });

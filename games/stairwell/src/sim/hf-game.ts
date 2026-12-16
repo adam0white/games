@@ -16,6 +16,7 @@ import {
   foundWorkLine,
   JOB_THANKS,
   LATE_LINES,
+  type Needs,
   PUMP_NOTE,
   THANKS,
   THIRD_STEP,
@@ -43,13 +44,7 @@ import {
   resolveMeetingSeatAction,
   settleMeetingSeatsBuilding,
 } from './hf-month-player.ts';
-import {
-  askWordBuilding,
-  caretakerScene,
-  knockBuilding,
-  replyBuilding,
-  sitBuilding,
-} from './hf-player-actions.ts';
+import { askWordBuilding, caretakerScene, knockBuilding, sitBuilding } from './hf-player-actions.ts';
 import { askNewsBuilding, inventBuilding, tellBuilding } from './hf-player-speech.ts';
 import { beliefProbability, currentAgenda, currentBody, currentTies } from './hf-readings.ts';
 import { decideResidentBuilding } from './hf-residents.ts';
@@ -63,7 +58,7 @@ import {
 import { talkResidentsBuilding } from './hf-speech.ts';
 import {
   boilerFoundBuilding,
-  DOOR_MORNING,
+  ENVELOPE,
   ringEveningBuilding,
   storyEventsBuilding,
   tarikEnvelopeBuilding,
@@ -198,8 +193,6 @@ function resolver(engine: BuildingRun<BuildingWorld>): BuildingResolver<Building
       if (request.stage === 'start') return { disposition: 'accepted', observations: [] };
       const status = request.stage === 'finish' ? 'completed' : 'interrupted';
       const minute = Math.floor(request.boundaryAt / HF_MINUTE);
-      if (world.pendingReply?.caretakerId === activity.id) world.pendingReply.caretakerStatus = status;
-      if (world.pendingReply?.residentId === activity.id) world.pendingReply.residentStatus = status;
       const actual: NonNullable<ReturnType<BuildingResolver<BuildingWorld>['action']>['outcome']>['actual'] =
         {
           exposures: [],
@@ -340,7 +333,8 @@ export function completeBuildingTask(
   at = world.minute,
 ): void {
   if (task.done !== undefined) return;
-  const late = at > task.by,
+  // Brought in time to a closed door counts as in time.
+  const late = at > task.by && !(task.tried !== undefined && task.tried <= task.by),
     report = reportBuilding(world);
   task.done = at;
   task.hook = hook;
@@ -440,10 +434,11 @@ export function completeBuildingTask(
     return;
   }
   const resident = world.residents.find((resident) => resident.id === task.for);
+  const atHome =
+    resident?.where === 'home' &&
+    (world.k.at === `door:${task.for}` || world.k.at === `landing:${RESIDENTS[task.for].floor}`);
   const present =
-    resident?.where === 'home' ||
-    (world.k.at === 'step' && resident?.where === 'step') ||
-    ownerInRoom(world, task.for);
+    atHome || (world.k.at === 'step' && resident?.where === 'step') || ownerInRoom(world, task.for);
   if (!present) {
     if (task.kind === 'job')
       world.pendingWork.push({ who: task.for, task: task.id, label: task.label, found: false });
@@ -452,7 +447,11 @@ export function completeBuildingTask(
     sayBuilding(
       world,
       'narrator',
-      `${RESIDENTS[task.for].name} had gone out. ${task.for === 'burak' || task.for === 'tarik' ? 'He' : 'She'} will find the work done on coming home.`,
+      resident?.where === 'home'
+        ? `The work is done. ${RESIDENTS[task.for].name} will see it.`
+        : resident?.where === 'asleep'
+          ? `The work is done. ${RESIDENTS[task.for].name} is asleep and will see it later.`
+          : `${RESIDENTS[task.for].name} was out. ${task.for === 'burak' || task.for === 'tarik' ? 'He' : 'She'} will find the work done on coming home.`,
       'journal',
     );
     return;
@@ -461,16 +460,19 @@ export function completeBuildingTask(
     currentTies(buildingEngine(world), task.for).find((tie) => tie.otherId === KAPICI)?.affection ?? 0;
   const give: Record<Rid, number> = { hacer: 1, sevim: 0.6, burak: 1.3, derya: 1, tarik: 0.3 };
   const base = task.kind === 'bread' ? 5 : task.kind === 'parcel' ? 10 : 20;
-  const tip = Math.round((base * give[task.for] * (late ? 0.4 : 1) * (0.7 + affection)) / 5) * 5;
+  const tip =
+    task.label === ENVELOPE
+      ? 0
+      : Math.round((base * give[task.for] * (late ? 0.4 : 1) * (0.7 + affection)) / 5) * 5;
   if (tip > 0) {
     world.k.money += tip;
     report.tips += tip;
   }
-  const lines = late ? LATE_LINES[task.for] : task.kind === 'job' ? JOB_THANKS[task.for] : THANKS[task.for];
-  // What she says about Rıza at home she says once.
-  const pool = lines.filter(
-    (text) => !text.includes('Rıza') || !world.said.some((entry) => entry.text.startsWith(text)),
-  );
+  const pool = late
+    ? LATE_LINES[task.for].filter(
+        (text) => !text.includes('Rıza') || !world.said.some((entry) => entry.text.startsWith(text)),
+      )
+    : thanksFor(world, task);
   const line = pool[Math.floor(hashUnit(world.seed, DRAW.tip, at, task.id) * pool.length)] ?? '';
   const words =
     task.for === 'hacer' &&
@@ -483,6 +485,28 @@ export function completeBuildingTask(
     report.treats.push('a lemon candy from Mr Tarık');
   if (late) report.late++;
   else report.done++;
+}
+/** The lines that are true here and now. What she says about Rıza at home she says once. */
+function thanksFor(world: BuildingWorld, task: Task): string[] {
+  const resident = world.residents.find((entry) => entry.id === task.for);
+  const so: Record<Needs, boolean> = {
+    'by the hour': world.minute <= task.by,
+    'at their door': world.k.at === `door:${task.for}`,
+    'not sat today': resident?.sitDay !== Math.floor(world.minute / 1440) + 1,
+    'never sat': resident?.sits === 0 && world.minute > 1440,
+    'often helped': (resident?.memories ?? []).filter((memory) => memory.kind === 'on-time').length >= 4,
+  };
+  const heard = (text: string) => world.said.some((entry) => entry.text.startsWith(text));
+  const pool = (task.kind === 'job' ? JOB_THANKS : THANKS)[task.for].flatMap((line) =>
+    typeof line === 'string' ? [line] : line.if.every((need) => so[need]) ? [line.text] : [],
+  );
+  const usual = pool.filter((text) => !text.includes('Rıza') || !heard(text));
+  // Nobody uses the same words twice in a day while they have others.
+  const start = Math.floor(world.minute / 1440) * 1440;
+  const today = (text: string) =>
+    world.said.some((entry) => entry.who === task.for && entry.at >= start && entry.text.startsWith(text));
+  const fresh = usual.filter((text) => !today(text));
+  return fresh.length ? fresh : usual;
 }
 function settledTasks(world: BuildingWorld): void {
   const finished = world.protocol.finishedTasks.splice(0);
@@ -587,6 +611,7 @@ export function openBuilding(
   });
   if (arrivals.some((person) => !RIDS.includes(person.id as (typeof RIDS)[number])))
     throw Error('This arrival has no allocated resident role.');
+  planContestedSituations(world, 1);
   const engine = BuildingRun.open(buildingSpec(seed, edition), people, world);
   engines.set(engine.world, engine);
   chooseBuilding(
@@ -625,7 +650,8 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
     next % 1440 === 1260 ||
     next === 2 * 1440 + 600 ||
     next === 5 * 1440 + 1110 ||
-    next === DOOR_MORNING ||
+    (Math.floor(next / 1440) === 5 && world.derya.met === undefined) ||
+    next === VOTE_NOTE_AT ||
     contestedSituationBoundary(world, next) ||
     (world.stories?.fund.agreed === true &&
       !world.stories.fund.repaired &&
@@ -668,26 +694,6 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
     settledArrivals(candidate);
     monthEvents(candidate);
     settleMeetingSeatsBuilding(candidate);
-    // Deliver the completed exchange before the resident starts a new routine.
-    if (
-      candidate.pendingReply &&
-      candidate.pendingReply.caretakerStatus &&
-      candidate.pendingReply.residentStatus
-    ) {
-      const reply = candidate.pendingReply;
-      candidate.pendingReply = null;
-      if (
-        reply.caretakerStatus === 'completed' &&
-        reply.residentStatus === 'completed' &&
-        buildingPeopleTogether(candidate, KAPICI, reply.who)
-      )
-        sayBuilding(
-          candidate,
-          reply.who,
-          reply.accepted ? 'I am glad you listened.' : 'I would rather leave it there.',
-          'voice',
-        );
-    }
     for (const id of RIDS)
       for (const encounter of decideResidentBuilding(candidate, id))
         talkResidentsBuilding(candidate, encounter.a, encounter.b, encounter.where, encounter.maxClaims);
@@ -715,8 +721,16 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
           completeBuildingTask(candidate, task, false);
     }
     acknowledgeFoundWork(candidate);
-    if (candidate.minute === ECE.from)
-      for (const text of [ECE.arrives, ECE.sits]) sayBuilding(candidate, 'narrator', text, 'event');
+    if (candidate.minute === ECE.from) sayBuilding(candidate, 'narrator', ECE.arrives, 'event');
+    if (
+      candidate.minute > ECE.from &&
+      candidate.minute < ECE.until &&
+      (candidate.k.at === 'step' || candidate.k.at === 'room') &&
+      !candidate.k.walk &&
+      !candidate.said.some((line) => line.text === ECE.meets)
+    )
+      sayBuilding(candidate, 'narrator', ECE.meets, 'event');
+    if (candidate.minute === VOTE_NOTE_AT) voteNoteBuilding(candidate);
     storyEventsBuilding(candidate);
     if (candidate.minute === 5 * 1440 + 1110 && !candidate.ring.asked) ringEveningBuilding(candidate);
     if (candidate.minute % 1440 === 1260) endBuildingDay(candidate);
@@ -799,6 +813,23 @@ function beginBuildingWork(world: BuildingWorld, taskId: number, privateTask = f
   return true;
 }
 
+/** Monday, when Burak has left for work and the bread is delivered. */
+const VOTE_NOTE_AT = 8 * 60 + 40;
+function voteNoteBuilding(world: BuildingWorld): void {
+  applyBuildingEvents(world, [
+    buildingObservation(world, KAPICI, {
+      channel: 'told',
+      kind: 'fact',
+      actorId: 'burak',
+      targetId: KAPICI,
+      salience: 0.9,
+      summary: 'the water goes off on Wednesday',
+      claims: [{ prop: 'notice:water', value: true, confidence: 0.95 }],
+    }),
+  ]);
+  sayBuilding(world, 'narrator', VOTE_NOTE, 'event');
+}
+
 const outsideBuilding = (place: Place) => place === 'bakery' || place === 'shop';
 export function buildingFloor(place: Place): number {
   if (place === 'roof') return 5;
@@ -818,7 +849,13 @@ function buildingRain(world: BuildingWorld): boolean {
 export function buildingTravelMinutes(world: BuildingWorld, from: Place, to: Place): number {
   if (from === to) return 0;
   const body = currentBody(buildingEngine(world), KAPICI).readout;
-  const load = world.tasks.filter((task) => task.carried && task.done === undefined).length;
+  // Whatever waits at the place they start from is picked up there, so a forecast from the bakery counts the bread.
+  const load = world.tasks.filter(
+    (task) =>
+      task.done === undefined &&
+      (task.carried ||
+        (task.pickup === from && task.from <= world.minute && !task.custody && task.wrongDoor === undefined)),
+  ).length;
   const climb =
     Math.round(((0.8 + 0.08 * Math.min(8, load)) / Math.max(0.35, body.capacity) + 0.9 * body.fatigue) * 10) /
     10;
@@ -897,6 +934,17 @@ export function deliverBuilding(world: BuildingWorld, place: Place): void {
     }
     if (!id) continue;
     const home = world.residents.find((resident) => resident.id === id)?.where === 'home';
+    if (!home && task.kind === 'parcel' && task.tried === undefined) {
+      // The caretaker came with it in time. Nobody holds the closed door against them.
+      task.tried = world.minute;
+      const asleep = world.residents.find((resident) => resident.id === id)?.where === 'asleep';
+      sayBuilding(
+        world,
+        'narrator',
+        `${RESIDENTS[id].name} ${asleep ? 'is asleep' : 'is out'}. You keep the parcel with you. ${(Math.floor(world.minute / 1440) + 1) % 7 === 6 ? 'If you do not meet today, you leave it at the door tonight with a note.' : 'If you do not meet today, it can wait until tomorrow.'}`,
+        'journal',
+      );
+    }
     if (!home && (task.kind === 'parcel' || task.kind === 'job')) continue;
     completeBuildingTask(world, task, !home);
   }
@@ -919,6 +967,7 @@ function settledArrivals(world: BuildingWorld): void {
     restCaretaker(world, 15);
     if (
       world.k.at === 'door:tarik' &&
+      world.residents.some((resident) => resident.id === 'tarik' && resident.where === 'home') &&
       !world.tarik.envelope &&
       Math.floor(world.minute / 1440) === 4 &&
       (currentTies(buildingEngine(world), 'tarik').find((tie) => tie.otherId === KAPICI)?.affection ?? 0) >
@@ -980,7 +1029,6 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
     command.kind !== 'rest' &&
     command.kind !== 'next' &&
     command.kind !== 'news' &&
-    command.kind !== 'reply' &&
     command.kind !== 'tell' &&
     command.kind !== 'invent' &&
     command.kind !== 'sit' &&
@@ -998,7 +1046,6 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
     throw Error('This native command has not been ported yet. The current notebook has not changed.');
   buildingTransaction(world, (candidate) => {
     acknowledgeFoundWork(candidate);
-    if (command.kind === 'reply') replyBuilding(candidate, command.who, command.reply);
     candidate.inputs.push(command);
     candidate.applied++;
     if (command.kind === 'go') beginBuildingWalk(candidate, command.to);
@@ -1022,9 +1069,7 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
     else if (command.kind === 'knock') knockBuilding(candidate, command.who);
     else if (command.kind === 'sit') sitBuilding(candidate, command.who, command.topic);
     else if (command.kind === 'word') askWordBuilding(candidate, command.who);
-    else if (command.kind === 'reply') {
-      /* handled before recording */
-    } else if (command.kind === 'news') askNewsBuilding(candidate, command.who, promiseDues);
+    else if (command.kind === 'news') askNewsBuilding(candidate, command.who, promiseDues);
     else if (command.kind === 'tell')
       tellBuilding(candidate, command.who, command.prop, command.value, command.sure);
     else if (command.kind === 'invent') inventBuilding(candidate, command.who, command.about, command.trait);
@@ -1040,10 +1085,13 @@ export function nightVisitorLine(world: BuildingWorld, day: number): string {
     (activity) => activity.person === 'derya' && activity.offer.id === 'derya-night-work',
   );
   if (onShift)
-    return day === 2
-      ? 'Near midnight a man rang flat 5. Derya was working, and nobody answered.'
-      : 'The man rang flat 5 again after eleven. He waited on the landing, then left.';
-  if (day === 2)
+    return [
+      'Near midnight you woke. A man was ringing at flat 5. Derya was at work, and nobody answered. He sat down on the stairs for a while. Then he left.',
+      'The man came back to flat 5 after eleven. He did not ring this time. He had a bag with him, and he slept on the landing until it was almost light.',
+      'The man came again. Somebody had left a blanket and a plate outside flat 5. He folded the blanket before he went.',
+      'The man was at flat 5 again. Hacer’s door opened downstairs. He heard it too, and he left without the plate.',
+    ][(day - 1) % 4] as string;
+  if (day <= 2)
     return 'Near midnight a man rang flat 5. Derya let him in, and looked down the stairs before she shut the door.';
   if (day === 3)
     return 'The same man came to flat 5 late again. He carried a bag this time. The curtain on the landing moved.';
@@ -1066,7 +1114,7 @@ function advanceClosedBuilding(world: BuildingWorld, day: number, until: number)
         .filter((record) => record.done === undefined)
         .map((record) => record.forwardAt),
     ];
-    if (day >= 2 && day <= 4) boundaries.push((day - 1) * 1440 + 1410);
+    if (day <= 4) boundaries.push((day - 1) * 1440 + 1410);
     if (
       world.stories?.fund.repairAt !== null &&
       world.stories?.fund.repairAt !== undefined &&
@@ -1094,7 +1142,7 @@ function advanceClosedBuilding(world: BuildingWorld, day: number, until: number)
     monthEvents(world);
     settleMeetingSeatsBuilding(world);
     storyEventsBuilding(world);
-    if (world.minute % 1440 === 1410 && day >= 2 && day <= 4) {
+    if (world.minute % 1440 === 1410 && day <= 4) {
       const waking = [KAPICI, 'hacer'].map((person) => ({
         person,
         sleep: engine.active.find(
@@ -1301,9 +1349,9 @@ function turnBuildingPage(world: BuildingWorld): void {
   const openingLines: Record<number, string> = {
     2: 'It is Tuesday. A courier is due before noon.',
     3: 'It is Wednesday. The radiators are cold this morning.',
-    4: 'It is Thursday. Somebody has been talking on the step about flat 5.',
+    4: 'It is Thursday. From today you can ask for votes.',
     5: 'It is Friday. Mr Tarık walks slowly downstairs for Friday prayer at 12:30.',
-    6: 'It is Saturday. Burak is home all day and has ironed a shirt.',
+    6: 'It is Saturday. Burak does not work today. He has ironed a shirt for tomorrow.',
   };
   sayBuilding(
     world,
@@ -1311,8 +1359,6 @@ function turnBuildingPage(world: BuildingWorld): void {
     openingLines[day + 1] ?? 'The bakery opens at seven. The building still needs its daily work.',
     'journal',
   );
-  // Told once, the day before residents start to answer. Otherwise a player who never asks cannot know the rule.
-  if (day + 1 === 3) sayBuilding(world, 'narrator', VOTE_NOTE, 'event');
   // The pump can be settled without naming anyone. This says where to look, and on Saturday it is too late.
   if (day + 1 === 4 && world.boilerBroken) sayBuilding(world, 'narrator', PUMP_NOTE, 'event');
 }

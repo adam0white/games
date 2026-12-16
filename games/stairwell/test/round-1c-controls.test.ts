@@ -204,6 +204,10 @@ test.each(['gate', 'swap'] as const)('the %s action works after closing a conver
   apply(world, { kind: 'act', input: { kind: 'go', to: 'bakery' } });
   advanceTo(world.k.walk?.at1 ?? world.minute);
   world.k.at = 'step';
+  app.render();
+  // Nobody is offered a prank on the first day.
+  expect(document.querySelector(`[data-a=${what}]`)).toBeNull();
+  world.minute += 1440;
   const resident = world.residents.find(({ id }) => id === 'hacer');
   if (!resident) throw Error('Missing Hacer');
   resident.where = 'step';
@@ -215,7 +219,8 @@ test.each(['gate', 'swap'] as const)('the %s action works after closing a conver
     expect(io.update.mock.calls.at(-1)?.[1]).toMatchObject({ kind: 'act', input: { kind: 'prank', what } }),
   );
   if (what === 'gate') expect(world.gateUntil).toBeGreaterThan(world.minute);
-  else expect(world.swappedDay).toBe(1);
+  // Hacer sees it from the step and has the papers put back, which still counts as today’s swap.
+  else expect(world.swappedDay).toBe(-2);
 });
 
 test('a running clock keeps focus on the same door and Go destination', async () => {

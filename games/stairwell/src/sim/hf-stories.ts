@@ -2,7 +2,14 @@
 import { FACTS, KAPICI, RIDS, type Rid } from './building-cast.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingEngine, buildingObservation } from './hf-game.ts';
 import { currentTies } from './hf-readings.ts';
-import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding } from './hf-world.ts';
+import { remember } from './hf-vote.ts';
+import {
+  type BuildingWorld,
+  buildingDay,
+  buildingPeopleTogether,
+  sayBuilding,
+  stampBuilding,
+} from './hf-world.ts';
 import { PRIVATE_FACTS, PRIVATE_LINES, STORY_FACTS, STORY_LINES } from './stories.ts';
 
 const dayStart = (day: number) => (day - 1) * 1440;
@@ -34,13 +41,18 @@ export function storyClueBuilding(w: BuildingWorld, who: Rid, prop: string, word
   sayBuilding(w, who, words, 'voice');
   sayBuilding(w, 'narrator', 'You learned a secret and wrote it in the notebook.', 'event');
 }
+const hingesDelivered = (w: BuildingWorld) =>
+  w.tasks.some((task) => task.label2?.prop === FACTS.ring && task.done !== undefined && !task.wrongDoor);
 export function storySittingBuilding(w: BuildingWorld, who: Rid, topic?: 'boundaries'): void {
   // With the boiler cold, Tarık does not wait for a third visit to say what worries him.
   if (who === 'tarik' && w.stories && w.boilerBroken && !w.stories.fund.agreed && resident(w, who).sits >= 2)
     storyClueBuilding(w, who, STORY_FACTS.instalments, STORY_LINES.instalments);
+  // Burak shows what he is making on the third sitting, once the hinges have come.
+  if (who === 'burak' && resident(w, who).sits >= 3 && hingesDelivered(w))
+    storyClueBuilding(w, who, PRIVATE_FACTS.burak, PRIVATE_LINES.burak);
   if (!w.stories || resident(w, who).sits < 3 || !trustedStoryListenerBuilding(w, who)) return;
   if (who === 'hacer' || who === 'sevim') storyClueBuilding(w, who, STORY_FACTS[who], STORY_LINES[who]);
-  if (who !== 'derya' || topic === 'boundaries')
+  if (who !== 'burak' && (who !== 'derya' || topic === 'boundaries'))
     storyClueBuilding(w, who, PRIVATE_FACTS[who], PRIVATE_LINES[who]);
   if (who === 'tarik') storyClueBuilding(w, who, STORY_FACTS.instalments, STORY_LINES.instalments);
   if (who === 'burak' && w.boilerBroken && !w.stories.fund.bookRead) {
@@ -140,20 +152,41 @@ export function storyNewsBuilding(
     promiseDues!(w);
   }
   sayBuilding(w, who, STORY_LINES.agreement, 'voice');
+  for (const id of ['burak', 'tarik'] as const) remember(w, id, { kind: 'fund-settled' });
   return true;
 }
-/** Saturday at 09:00. The man at flat 5 turns out to be somebody, whichever way the door was left. */
-export const DOOR_MORNING = 5 * 1440 + 540;
+/** Saturday. The man at flat 5 turns out to be somebody, whichever way the door was left. */
+const SATURDAY = 5 * 1440 + 420;
+const TILE =
+  ' He put his shoe on the third tile from the left, and it moved. “This one is loose.” Under it lay a key with a label in Rıza’s handwriting: “Street door. For whoever comes home late.”';
 export const DOOR_WORDS = {
-  latch:
-    'A man came down from flat 5 and held the street door for you. “Volkan,” he said. “I’m Derya’s brother. I start at the bakery on Monday. Thank you for the door.”',
-  bolted:
-    'A man was sitting on the front step when you came out. He had a bag and a stiff neck. “Volkan,” he said. “I’m Derya’s brother. The door was bolted, so I slept at the ferry station.”',
+  latch: `A man came down from flat 5 and held the street door for you. “Volkan,” he said. “I’m Derya’s brother. I start at the bakery on Monday. Thank you for the door.”${TILE}`,
+  bolted: `A man was sitting on the front step when you came out. He had a bag and a stiff neck. “Volkan,” he said. “I’m Derya’s brother. I start at the bakery on Monday. The door was bolted, so I slept at the ferry station.”${TILE}`,
+  /** For a caretaker who has not been near the street door by noon. */
+  found:
+    'A man with a bag came up to you. “Volkan,” he said. “I’m Derya’s brother. I start at the bakery on Monday. I did not want you to wonder any longer whose feet those were.”',
 } as const;
+/** He says his name at the street door, when the caretaker passes it. */
 function doorMorning(w: BuildingWorld): void {
   const door = w.situations?.find((entry) => entry.kind === 'door');
-  if (door?.result === undefined) return;
-  sayBuilding(w, 'narrator', door.result === 1 ? DOOR_WORDS.latch : DOOR_WORDS.bolted, 'event');
+  if (w.derya.met !== undefined || door?.result === undefined || w.minute < SATURDAY) return;
+  const out = (place: string) => place === 'bakery' || place === 'shop';
+  const passing = !!w.k.walk && out(w.k.walk.from) !== out(w.k.walk.to);
+  const noon = w.minute >= SATURDAY + 300;
+  if (!passing && w.k.at !== 'step' && !noon) return;
+  w.derya.met = w.minute;
+  applyBuildingEvents(w, [
+    buildingObservation(w, KAPICI, {
+      channel: 'told',
+      kind: 'fact',
+      salience: 0.9,
+      summary: 'Volkan is Derya’s brother',
+      claims: [{ prop: 'derya:brother', value: true, confidence: 0.95 }],
+    }),
+  ]);
+  const words = passing || w.k.at === 'step' ? (door.result === 1 ? 'latch' : 'bolted') : 'found';
+  sayBuilding(w, 'narrator', DOOR_WORDS[words], 'event');
+  w.secrets[FACTS.visitor] ??= buildingDay(w);
   w.secrets['derya:brother'] ??= buildingDay(w);
 }
 export function storyEventsBuilding(w: BuildingWorld): void {
@@ -193,7 +226,7 @@ export function storyEventsBuilding(w: BuildingWorld): void {
     sayBuilding(w, 'narrator', fund.named ? STORY_LINES.repairNamed : STORY_LINES.repair, 'event');
     if (!fund.named) stampBuilding(w, 'warm_stairs');
   }
-  if (w.minute === DOOR_MORNING) doorMorning(w);
+  if (buildingDay(w) === 6) doorMorning(w);
   const day = buildingDay(w);
   if (
     w.month &&
@@ -213,12 +246,7 @@ export function storyEventsBuilding(w: BuildingWorld): void {
 }
 export function boilerFoundBuilding(w: BuildingWorld): void {
   w.boilerBroken = true;
-  sayBuilding(
-    w,
-    'narrator',
-    'The boiler’s pump has broken. A new one is ₺2,400. Mr Burak looked pale.',
-    'event',
-  );
+  sayBuilding(w, 'narrator', 'The boiler’s pump has broken. A new one is ₺2,400.', 'event');
   const events: BuildingEvent[] = [
     buildingObservation(w, KAPICI, {
       channel: 'told',
@@ -252,13 +280,12 @@ export function boilerFoundBuilding(w: BuildingWorld): void {
     );
   applyBuildingEvents(w, events);
   w.secrets[FACTS.fund] ??= buildingDay(w);
-  sayBuilding(
-    w,
-    'burak',
-    'The fund has too little money. Some flats are behind on their payments. I won’t say who.',
-    'voice',
-  );
+  const words = 'The fund has too little money. Some flats are behind on their payments. I won’t say who.';
+  if (buildingPeopleTogether(w, KAPICI, 'burak')) sayBuilding(w, 'burak', words, 'voice');
+  else sayBuilding(w, 'narrator', `Mr Burak rang you about it. “${words}”`, 'event');
 }
+/** Tarık's part payment, carried to Burak as an ordinary order. */
+export const ENVELOPE = 'a closed envelope';
 export function tarikEnvelopeBuilding(w: BuildingWorld): void {
   w.tarik.envelope = true;
   applyBuildingEvents(w, [
@@ -274,9 +301,21 @@ export function tarikEnvelopeBuilding(w: BuildingWorld): void {
   sayBuilding(
     w,
     'tarik',
-    'Take this down to Burak for me. It is part of my building payments. Don’t say anything to anyone, my child. My pension is late again.',
+    'Take this envelope to Burak for me when he is home. It is part of my building payments. Don’t say anything to anyone, my child. My pension is late again.',
     'voice',
   );
+  const day = dayStart(buildingDay(w));
+  w.tasks.push({
+    id: w.nextTask++,
+    kind: 'parcel',
+    for: 'burak',
+    label: ENVELOPE,
+    pickup: 'door:tarik',
+    place: 'door:burak',
+    from: w.minute,
+    by: day + 20 * 60 + 30,
+    carried: true,
+  });
   stampBuilding(w, 'envelope');
 }
 export function ringEveningBuilding(w: BuildingWorld): void {
@@ -286,9 +325,9 @@ export function ringEveningBuilding(w: BuildingWorld): void {
   if (discovered) {
     sayBuilding(
       w,
-      'burak',
-      'The little ferry moves when you pull this tab. Hold the harbour fold for me? I would rather show one person than announce it to the building.',
-      'voice',
+      'narrator',
+      'A folded card lay in front of your door. When you pull the tab, a paper ferry crosses a paper harbour. On the back it says: “For the one who carried the hinges. B.”',
+      'event',
     );
     stampBuilding(w, 'paper_ferry');
   }

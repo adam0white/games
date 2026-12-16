@@ -49,9 +49,9 @@ export type BuildingWorld = WorldState & {
 };
 /** The regular week, the four-week month, and the month that starts at work. Every change to the rules gives
  * all three a new number, and a save made under another number does not open. */
-export const GAME_VERSION = 'stairwell@32';
-export const MONTH_VERSION = 'stairwell@33';
-export const WORK_START_VERSION = 'stairwell@34';
+export const GAME_VERSION = 'stairwell@35';
+export const MONTH_VERSION = 'stairwell@36';
+export const WORK_START_VERSION = 'stairwell@37';
 export const BUILDING_EDITIONS = [GAME_VERSION, MONTH_VERSION, WORK_START_VERSION] as const;
 export type BuildingEdition = (typeof BUILDING_EDITIONS)[number];
 export const isWorkEdition = (edition: string) => edition === WORK_START_VERSION;
@@ -192,9 +192,12 @@ export function planDay(s: BuildingWorld, day: number) {
   // Small jobs: two or three, drawn from the list without repeats.
   const n = 2 + (r(DRAW.job, 0) < 0.4 ? 1 : 0);
   const used = new Set<number>();
-  for (let i = 0; used.size < n && i < 20; i++) {
+  const asked = (j: number) => s.jobsUsed.filter((other) => other === j).length;
+  const fewest = Math.min(...JOBS.map((_, j) => asked(j)));
+  for (let i = 0; used.size < n && i < 40; i++) {
     const j = Math.floor(r(DRAW.job, i + 1) * JOBS.length);
-    if (used.has(j) || (s.jobsUsed.includes(j) && s.jobsUsed.length < JOBS.length - 2)) continue;
+    // Every job comes up once before any comes up again. The late tries take what is left.
+    if (used.has(j) || (i < 30 && asked(j) > fewest)) continue;
     const job = JOBS[j];
     if (!job || s.castPauses?.[job.for] === 'paused') continue;
     if (job.for === 'burak' && (s.month ? ((day - 1) % 7) + 1 : day) === 6) continue;
@@ -274,7 +277,6 @@ export function openingWorld(seed: number, edition: BuildingEdition): BuildingWo
     tasks: [],
     nextTask: 1,
     pendingWork: [],
-    pendingReply: null,
     said: [],
     talks: [],
     reports: [],

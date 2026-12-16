@@ -25,7 +25,7 @@ import {
 import { exportNativeFile, readNativeFileText } from './native-file.ts';
 import { type NativeSave, nativeNotebook, restoreNativeNotebook } from './native-notebook.ts';
 import { legsLine, type NativeProjection, readOf, selfReading, tellables, wordHint } from './native-reads.ts';
-import { untilSomethingHappens } from './playback.ts';
+import { dueJob, finishDay, untilSomethingHappens } from './playback.ts';
 import { requirePortableWrite } from './portable-write-guard.ts';
 
 export type OwnerOperation = (
@@ -36,6 +36,7 @@ export type OwnerOperation = (
   | { kind: 'act'; input: Parameters<typeof actBuilding>[1] }
   | { kind: 'step' }
   | { kind: 'wait'; parcel?: number; warned?: boolean }
+  | { kind: 'finish' }
   | { kind: 'snapshot'; receipts?: unknown }
   | { kind: 'save'; receipts?: unknown }
   | { kind: 'export'; provenance: unknown; receipts: unknown }
@@ -57,6 +58,8 @@ export type OwnerView = {
   receipts?: unknown;
   /** What Skip stopped for. */
   stopped?: string;
+  /** The job that Skip stopped for, when one has to start now. */
+  due?: number;
 };
 const places: Place[] = [
   'room',
@@ -95,7 +98,7 @@ export function createNativeOwnerDispatcher(
   const dispatch = (operation: OwnerOperation): unknown => {
     if (operation.expectedRevision !== undefined && operation.expectedRevision !== revision)
       throw Error('Stale game worker request.');
-    let provenance: unknown, receipts: unknown, stopped: string | undefined;
+    let provenance: unknown, receipts: unknown, stopped: string | undefined, due: number | undefined;
     if (operation.kind === 'open') {
       world = openBuilding(...operation.args);
       currentAuthority = true;
@@ -180,10 +183,14 @@ export function createNativeOwnerDispatcher(
       } else if (operation.kind === 'step') {
         advanceBuildingMinute(world);
         revision++;
-      } else if (operation.kind === 'wait') {
+      } else if (operation.kind === 'wait' || operation.kind === 'finish') {
         const minute = world.minute;
         try {
-          stopped = (options.wait ?? untilSomethingHappens)(world, operation.parcel, operation.warned).reason;
+          stopped =
+            operation.kind === 'finish'
+              ? finishDay(world).reason
+              : (options.wait ?? untilSomethingHappens)(world, operation.parcel, operation.warned).reason;
+          due = world.phase === 'day' ? dueJob(world)?.id : undefined;
           revision++;
         } catch (error) {
           if (world.minute !== minute) revision++;
@@ -199,6 +206,7 @@ export function createNativeOwnerDispatcher(
       provenance,
       receipts,
       ...(stopped === undefined ? {} : { stopped }),
+      ...(due === undefined ? {} : { due }),
     } satisfies OwnerView);
   };
   dispatch.revision = () => revision;

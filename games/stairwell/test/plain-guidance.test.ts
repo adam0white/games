@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
-import { RESIDENTS, RIDS, type Rid } from '../src/sim/building-cast.ts';
+import { FACTS, RESIDENTS, RIDS, type Rid } from '../src/sim/building-cast.ts';
 import type { Place, Task } from '../src/sim/building-types.ts';
 import { actBuilding, advanceBuildingMinute, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { faceToFace } from '../src/sim/hf-view.ts';
@@ -13,8 +13,6 @@ import {
   parcelNotices,
   parcelStatus,
   pauseNotice,
-  REPLY_STORED,
-  replyWording,
   speakerLabel,
   splitTip,
   spokenLine,
@@ -113,61 +111,15 @@ vi.mock('../src/ui/lab.ts', () => ({
   setRunDownload: vi.fn(),
 }));
 
-test('an authentic completed reply that HF declined shows the resident’s wording in the conversation panel', async () => {
-  // Real sit then real reply, completed through the host. The resident is placed at home (a fixture, as in
-  // followthrough-host.test.ts). HF made the decision; nothing here sets or forces it.
-  const { _debug } = await import('../src/ui/app.ts');
-  const world = openBuilding(7);
-  (world.residents.find((entry) => entry.id === 'sevim') as { where: string }).where = 'home';
-  world.k.at = 'door:sevim';
-  actBuilding(world, { kind: 'sit', who: 'sevim' });
-  for (let i = 0; i < 10; i++) advanceBuildingMinute(world);
-  actBuilding(world, { kind: 'reply', who: 'sevim', reply: 'thank' });
-  const recorded = world.pendingReply;
-  if (!recorded) throw Error('The reply was not accepted by the host.');
-  // The decision HF made and recorded, before anything is shown: she chose to leave the subject.
-  expect(recorded.accepted).toBe(false);
-  expect(
-    buildingEngine(world).active.some(
-      (activity) => activity.person === 'sevim' && activity.offer.id === 'reply-stop',
-    ),
-  ).toBe(true);
-  for (let i = 0; i < 3; i++) advanceBuildingMinute(world);
-  // The host stores the outcome line only once HF has recorded both reply activities as completed.
-  const stored = world.said.filter((entry) => entry.who === 'sevim').at(-1);
-  expect(stored?.text).toBe(REPLY_STORED.declined);
-  // The conversation panel, the actual consumer, shows her wording; the stored line is untouched.
-  const html = _debug.doorHtml(world, 'sevim', ['sevim']);
-  expect(html).toContain(replyWording('sevim', REPLY_STORED.declined));
-  expect(html).not.toContain(`>${REPLY_STORED.declined}<`);
-  expect(stored?.text).toBe(REPLY_STORED.declined);
-});
-
-test('the same resident news reads as that resident’s own claim in the conversation panel', async () => {
-  const { _debug } = await import('../src/ui/app.ts');
-  const shown = new Set<string>();
-  for (const who of ['hacer', 'sevim', 'burak', 'derya'] as const) {
-    const world = openBuilding(7);
-    (world.residents.find((entry) => entry.id === who) as { where: string }).where = 'home';
-    world.k.at = `door:${who}`;
-    actBuilding(world, { kind: 'news', who });
-    const claim = world.said
-      .filter((entry) => entry.who === who)
-      .find((entry) => entry.text === 'Tarık is kind.');
-    if (!claim) throw Error(`${who} did not pass on the opening claim about Tarık.`);
-    const html = _debug.doorHtml(world, who, [who]);
-    expect(html).toContain(`${RESIDENTS[who].name} says Tarık is kind.`);
-    expect(claim.text).toBe('Tarık is kind.');
-    shown.add(spokenLine(who, claim.text));
-  }
+test('a resident’s news about a neighbour reads as that resident’s own claim', () => {
+  const shown = new Set(
+    (['hacer', 'sevim', 'burak', 'derya'] as const).map((who) => spokenLine(who, 'Tarık is kind.')),
+  );
   expect(shown.size).toBe(4);
+  expect(shown).toContain('Hacer says Tarık is kind.');
 });
 
-test('synthetic display data only: positive reply wording and the lines that must stay as stored', () => {
-  // These strings are display inputs, not an HF-accepted branch: the host has not been made to accept anything.
-  const accepted = RIDS.map((who) => replyWording(who, REPLY_STORED.accepted));
-  expect(new Set(accepted).size).toBe(RIDS.length);
-  expect(replyWording('kapici', REPLY_STORED.declined)).toBe(REPLY_STORED.declined);
+test('lines that are no claim about a neighbour stay as stored', () => {
   expect(spokenLine('sevim', 'The water will be off on Wednesday from 10:00 to 12:00.')).toBe(
     'The water will be off on Wednesday from 10:00 to 12:00.',
   );
@@ -188,14 +140,6 @@ test('display projections name the real cause, speaker, tip and claim without ch
   expect(pauseNotice({ ...base, talking: true, who: 'hacer' })).toContain('Hacer is talking');
   expect(pauseNotice({ ...base, holding: true })).toContain('New words');
   expect(pauseNotice(base)).toBeUndefined();
-});
-
-test('a known generic claim is displayed without adding an unheard candy detail', async () => {
-  const { notebookClaimTitle } = await import('../src/ui/plain-guidance.ts');
-  expect(notebookClaimTitle('tarik:kind', 'Mr Tarık would give you his last lemon candy.')).toBe(
-    'Tarık is said to be kind.',
-  );
-  expect(notebookClaimTitle('hacer:nosy', 'Hacer notices people.')).toBe('Hacer notices people.');
 });
 
 test('waiting at the recipient door is limited to an open carried parcel with its recipient out', async () => {
@@ -516,7 +460,9 @@ test('actual tripActions shows the public pending parcel and preserves other rou
     expect(action.innerHTML).toContain('Take a ten-minute break');
     _debug.clearSelection();
     _debug.tripActions(world, action as unknown as HTMLElement);
-    expect(action.innerHTML).toContain('data-wait-parcel');
+    // Nobody has to stand at a closed door while other work can be done.
+    expect(action.innerHTML).not.toContain('data-wait-parcel');
+    expect(action.innerHTML).toContain('data-a="go"');
     expect(buildingEngine(world).checkpoint()).toEqual(checkpoint);
     // Another actual open order and an unrelated building destination retain their routes.
     const other = requiredOrderValue(
@@ -572,6 +518,9 @@ test('actual tripActions shows the public pending parcel and preserves other rou
         reason === 'nonparcel'
       )
         expect(action.innerHTML, reason).toContain('data-a="go"');
+      // The trip says who is away before the player sets off, and says nothing about who is at home.
+      if (reason === 'caretaker away') expect(action.innerHTML).toContain('Hacer is out.');
+      if (reason === 'home') expect(action.innerHTML).not.toContain('Hacer is out.');
     }
     _debug.clearSelection();
     _debug.choose(world, 'door:tarik');
@@ -647,24 +596,26 @@ test('actual notebook gates unknown, real generic news, repeated news and privat
   resident.where = 'home';
   world.k.at = 'door:hacer';
   const privateTitle = requiredOrderValue(PRIVATE_SECRETS.find((p) => p.prop === PRIVATE_FACTS.hacer)).title;
-  const storedTitle = requiredOrderValue(SECRET_PROPS.find((p) => p.prop === 'tarik:kind')).title;
+  const storedTitle = requiredOrderValue(SECRET_PROPS.find((p) => p.prop === FACTS.visitor)).title;
   const render = () => {
     // Includes complete host journal/facts, HF archive and event-time phrasebook words.
     const before = buildingEngine(world).checkpoint();
     const html = _debug.notebookHtml(world);
     expect(buildingEngine(world).checkpoint()).toEqual(before);
-    expect(requiredOrderValue(SECRET_PROPS.find((p) => p.prop === 'tarik:kind')).title).toBe(storedTitle);
+    expect(requiredOrderValue(SECRET_PROPS.find((p) => p.prop === FACTS.visitor)).title).toBe(storedTitle);
     return html;
   };
-  expect(world.secrets['tarik:kind']).toBeUndefined();
-  expect(render()).not.toContain('Tarık is said to be kind.');
+  expect(world.secrets[FACTS.visitor]).toBeUndefined();
+  expect(render()).not.toContain(storedTitle);
   expect(render()).not.toContain(privateTitle);
   actBuilding(world, { kind: 'news', who: 'hacer' });
-  expect(world.said.some((line) => line.who === 'hacer' && line.text === 'Tarık is kind.')).toBe(true);
-  expect(world.secrets['tarik:kind']).toBe(1);
-  expect(render()).toContain('Tarık is said to be kind.');
-  expect(render()).not.toContain('lemon candy');
-  expect(render()).not.toContain('Hacer says Tarık');
+  expect(
+    world.said.some((line) => line.who === 'hacer' && line.text.startsWith('Somebody goes up these stairs')),
+  ).toBe(true);
+  expect(world.secrets[FACTS.visitor]).toBeUndefined();
+  // Her neighbour’s claim is in the notebook only once the caretaker has heard it.
+  world.secrets[FACTS.visitor] = 1;
+  expect(render()).toContain(storedTitle);
   expect(render()).not.toContain(privateTitle);
   const facts = structuredClone(world.secrets);
   const additions = world.said.filter(
@@ -677,7 +628,7 @@ test('actual notebook gates unknown, real generic news, repeated news and privat
   expect(
     world.said.filter((line) => line.text === 'You learned a secret and wrote it in the notebook.'),
   ).toHaveLength(additions);
-  expect(render().match(/Tarık is said to be kind\./g)).toHaveLength(1);
+  expect(render().split(storedTitle)).toHaveLength(2);
   // Generic receipt never grants the separate private confidence. Test the actual authored gate.
   resident.sits = 3;
   expect(trustedStoryListenerBuilding(world, 'hacer')).toBe(false);
@@ -706,7 +657,7 @@ test('actual notebook gates unknown, real generic news, repeated news and privat
   expect(world.secrets[PRIVATE_FACTS.hacer]).toBe(1);
   expect(world.said.some((line) => line.who === 'hacer' && line.text === PRIVATE_LINES.hacer)).toBe(true);
   expect(render()).toContain(privateTitle);
-  expect(render()).toContain('Tarık is said to be kind.');
+  expect(render()).toContain(storedTitle);
   const complete = buildingEngine(world).checkpoint();
   render();
   render();

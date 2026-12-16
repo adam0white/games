@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { advanceBuildingMinute, completeBuildingTask, openBuilding } from '../src/sim/hf-game.ts';
+import { rOf } from '../src/sim/hf-view.ts';
 import { sayBuilding } from '../src/sim/hf-world.ts';
 import {
   dayJournalRows,
@@ -12,6 +13,8 @@ import {
 test('the running amount counts tips and excludes other money in the tin', () => {
   const world = openBuilding(8);
   const bread = world.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer')!;
+  world.k.at = 'door:hacer';
+  rOf(world, 'hacer').where = 'home';
   completeBuildingTask(world, bread, false);
   const earned = world.reports[0]?.tips ?? 0;
   expect(earned).toBeGreaterThan(0);

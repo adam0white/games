@@ -26,7 +26,7 @@ describe('native UI projections', () => {
     expect(clockOf(-1)).toBe('23:59');
     expect(dayLabel(world)).toBe('Monday');
     expect(canReplay('stairwell@13')).toBe(false);
-    expect(canReplay('stairwell@31')).toBe(false);
+    expect(canReplay('stairwell@32')).toBe(false);
     expect(canReplay(WORK_START_VERSION)).toBe(true);
   });
   it('separates visible tasks from eligible ordinary work', () => {

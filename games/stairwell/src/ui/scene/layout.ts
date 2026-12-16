@@ -168,7 +168,13 @@ function everyone(v: SceneView): Omit<Placed, 'size'>[] {
     const inward = SIDE[id] === 'left' ? 1 : -1;
     const facing = (toDoor: boolean) => (toDoor ? inward : -inward) as 1 | -1;
     if (flat.who === 'asleep') out.push({ id, pose: 'lie', face: facing(false), ...inFlat(id, spot.bed) });
-    if (flat.who !== 'in') continue;
+    if (flat.who !== 'in') {
+      flat.guests.forEach((guest, i) => {
+        const u = spot.guests[i] ?? spot.spare;
+        out.push({ id: guest, pose: 'stand', face: facing(true), ...inFlat(id, u) });
+      });
+      continue;
+    }
     // They come to the door when the caretaker is there.
     const met = v.me.at === `door:${id}` && !v.me.walk;
     out.push(

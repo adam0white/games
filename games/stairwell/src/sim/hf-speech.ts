@@ -191,12 +191,6 @@ function nearTalk(world: BuildingWorld, where: string, a: Rid): boolean {
 }
 /** Called within the enclosing world transaction, after actual co-location.
  * A returned claim exists only after an emitted item was actually received. */
-/** Overheard talk that tells the caretaker nothing. */
-export const NOTHING_HEARD = [
-  'You have already heard these stories today.',
-  'They repeated the same stories.',
-  'You could not make out what they said.',
-] as const;
 export function talkResidentsBuilding(
   world: BuildingWorld,
   a: Rid,
@@ -362,7 +356,9 @@ export function talkResidentsBuilding(
           !props.includes(told.prop) ||
           !told.prop.startsWith(`${subject}:`) ||
           resident(world, subject).grudges.some((grudge) => grudge.prop === told.prop) ||
-          !unfavourableStory(told.prop, told.value)
+          !unfavourableStory(told.prop, told.value) ||
+          // Once he has said his own name at the street door, there is nothing left to keep.
+          (told.prop === 'derya:brother' && world.derya.met !== undefined)
         )
           continue;
         wordGetsBack(world, subject, speaker, told.prop, told.value, told.lie);
@@ -402,22 +398,24 @@ export function talkResidentsBuilding(
   }
   const place = where === 'step' ? 'on the step' : where === 'the stairs' ? 'on the stairs' : `in ${where}`;
   if (near) {
-    const dayStart = (buildingDay(world) - 1) * 1440;
-    const old = new Set(
-      world.said.filter((line) => line.kind === 'heard' && line.at >= dayStart).map((line) => line.text),
+    // Only what the caretaker has not heard from anybody is worth a line. The rest passes like any other talk.
+    const known = new Set(
+      world.said
+        .filter((line) => line.kind === 'heard' || line.kind === 'voice')
+        .map((line) => line.text.replace(/^\S+: /, '')),
     );
-    const fresh = heard.filter((line) => !old.has(line));
-    const opener = `${nameOf(a)} and ${nameOf(b)} were talking ${place}. You could hear them.`;
-    if (!fresh.length && world.said.some((line) => line.at >= dayStart && line.text === opener)) return;
+    const fresh = heard.filter((line) => !known.has(line.replace(/^\S+: /, '')));
+    const opener = fresh.length
+      ? `${nameOf(a)} and ${nameOf(b)} were talking ${place}. You could hear them.`
+      : `${nameOf(a)} and ${nameOf(b)} talked ${place}.`;
     sayBuilding(world, 'narrator', opener, 'journal');
-    for (const line of fresh.slice(0, 4)) sayBuilding(world, 'narrator', line, 'heard');
-    if (!fresh.length)
-      sayBuilding(
-        world,
-        'narrator',
-        heard.length ? pick(world, [NOTHING_HEARD[0], NOTHING_HEARD[1]]) : NOTHING_HEARD[2],
-        'heard',
-      );
+    const said = new Set<string>();
+    for (const line of fresh.slice(0, 4)) {
+      const words = line.replace(/^\S+: /, '');
+      if (said.has(words)) continue;
+      said.add(words);
+      sayBuilding(world, 'narrator', line, 'heard');
+    }
   } else if (where !== 'the stairs' || props.length)
     sayBuilding(
       world,

@@ -62,6 +62,8 @@ test('each crossword discovery starts after that paper is delivered', () => {
   const hacer = world.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer')!;
   const sevim = world.tasks.find((task) => task.kind === 'bread' && task.for === 'sevim')!;
   hacer.carried = sevim.carried = true;
+  // At the bakery nobody from the building sees it.
+  world.k.at = 'bakery';
   actBuilding(world, { kind: 'prank', what: 'swap' });
   const before = beliefProbability(buildingEngine(world), 'hacer', 'sevim:nosy');
   for (let i = 0; i < 60; i++) advanceBuildingMinute(world);

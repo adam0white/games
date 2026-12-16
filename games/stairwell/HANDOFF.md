@@ -343,4 +343,20 @@ Editions are `stairwell@32` (week), `@33` (four weeks) and `@34` (four weeks, fr
 
 - A request decided against a resident after their promise takes the promise back at once. `promiseAfter` is used both by the rule and by the cost line on the request page, so the two cannot disagree.
 - Friday's street door and Saturday's pump are requests with a vote resting on each. The four-week game has the door only. Tarık's offer, carried to Burak, settles the pump before Saturday and nobody loses.
-- To measure, run `node scripts/vote-rates.ts <seeds> stairwell@32 1000` under the shared suite lock. Eight seeds cannot tell three wins in four from five in eight.
+- To measure, run `node scripts/vote-rates.ts <seeds> stairwell@35 1000` under the shared suite lock. Eight seeds cannot tell three wins in four from five in eight.
+
+## Round five: the story starts on Monday — 2026-12-15
+
+Editions are `stairwell@35` (week), `@36` (four weeks) and `@37` (four weeks, fresh cast). Round four's saves and files get the plain page.
+
+- Monday has its own request, `notice` in `FIRST_KINDS`, planned when the building opens. Burak's note about the vote comes at 08:40 and brings the news of the water. The first night ring is on Monday night.
+- `src/sim/news.ts` holds what each resident says on each day of the first week, and one line for each later week. What the Human Framework passes on follows only if the player has not heard it from anybody.
+- `node scripts/truth.ts [seeds] [first seed]` plays weeks and fails when a line claims something the player did not do, or when somebody speaks who is asleep or elsewhere. `SHOW=1` prints each line. A new line about the player's own acts needs a rule in `RULES`. `test/truth.test.ts` runs one week for each habit and shows that a false line fails.
+- A parcel carried to a closed door in time (`tried`) is not late or missed. It moves to the next day.
+- Vote rates, 16 weeks each (seeds 1000 and 1136, step 17): the careful player who asks people as they meet won 15, the one who asks everybody on Thursday won 13. Round four's first player won 6 of 8 on the first eight seeds, and this one won 8 of 8. The two extra wins were 3 to 2 and came from an apology: one from parcels that no longer count as missed, one from a different set of requests. The careful players who never ask, stop working on Thursday or tell lies won 0 of 8. To make the vote harder, start with what an apology is worth (`sorryFor`).
+- The truth check found no untrue line in 8 weeks with the first two habits, in 3 weeks with all three, and in weeks 1 to 3 of one four-week game. Round four's code gives 36 untrue lines on seed 1000. The vote rates and the 8-week run came before the last changes to news lines and the trip line, which do not touch the vote.
+- The trip line says when the person a parcel is for is away (`awayOnArrival`).
+- Open work is in beads: lab-osv6 (the vote is too easy for a careful player), lab-y8wv (someone new plays a week), lab-kggm, lab-li6q, lab-jgku and lab-ipo3.
+- Two reply buttons after a sitting are gone: the answer was always the same refusal.
+- Every small job comes up once before any comes up again. Burak never names the flat that is behind: his belief stands just below what people pass on.
+- The meeting gives no count before the hands, and no reason names a number of jobs. `weekCounts` is only for the Residents list.

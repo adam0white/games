@@ -28,6 +28,7 @@ async function buildWaitingNotebook(page) {
     return {
       text: JSON.stringify(nativeNotebook(world)),
       finished,
+      parcel: parcel.id,
       carried: parcel.carried,
       done: parcel.done ?? null,
       burakWhere: world.residents.find((resident) => resident.id === 'burak').where,
@@ -63,7 +64,15 @@ try {
     buffer: Buffer.from(run.text),
   });
   const wait = page.getByRole('button', { name: 'Skip to when Burak is back' });
-  await wait.waitFor();
+  // With other work left, the main button offers that work. Waiting for Burak is a choice from the orders.
+  await page.locator('[data-a=go], [data-start-work]').waitFor();
+  assert.equal(await wait.count(), 0);
+  const choose = async () => {
+    await page.locator('[data-tab=orders]').tap();
+    await page.locator(`[data-t="${run.parcel}"]`).tap();
+    await wait.waitFor();
+  };
+  await choose();
   assert.ok(run.finished > 0);
   assert.match(
     await page.locator('.job-count').textContent(),
@@ -76,9 +85,11 @@ try {
   await page.getByRole('button', { name: 'Choose the next job' }).tap();
   await page.locator('[data-a=go], [data-start-work]').waitFor();
   await page.locator('[data-tab=none]').tap();
+  await choose();
   // Waiting stops on the way for each order that is about to be late, and says so. Then it goes on.
   const close = page.getByRole('button', { name: 'Close conversation' });
   for (let stops = 0; stops < 12 && !(await close.count()); stops++) {
+    if (!(await wait.count())) await choose();
     const before = await page.locator('.topbar, header').first().textContent();
     await wait.tap();
     await page.waitForFunction(

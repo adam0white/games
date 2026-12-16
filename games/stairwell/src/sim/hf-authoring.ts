@@ -253,11 +253,6 @@ export function openingPerson(id: Rid | typeof KAPICI): PersonAuthoring {
     },
   };
   if (id === KAPICI) {
-    person.state.beliefs = [
-      belief(id, 'hacer:nosy', 0.8),
-      belief(id, 'tarik:kind', 0.85),
-      belief(id, 'notice:water', 0.95),
-    ];
     person.state.sourceTrust = RIDS.map((sourceId) => ({ sourceId, trust: 0.6 }));
   } else {
     const years: Record<Rid, number> = { hacer: 0.1, sevim: 30, burak: 3, derya: 8, tarik: 45 };
@@ -293,9 +288,9 @@ export function openingPerson(id: Rid | typeof KAPICI): PersonAuthoring {
         lastInteraction: OPENING,
       },
     ];
+    // He knows who is behind, and never names the flat on the stairs. People pass on only what they hold above 0.7.
     if (id === 'burak')
-      person.state.beliefs = [belief(id, FACTS.dues, 0.97), belief(id, 'notice:water', 0.97)];
-    if (id !== 'tarik') person.state.beliefs = [...person.state.beliefs, belief(id, 'tarik:kind', 0.8)];
+      person.state.beliefs = [belief(id, FACTS.dues, 0.69), belief(id, 'notice:water', 0.97)];
   }
   return person;
 }
