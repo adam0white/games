@@ -50,11 +50,11 @@ describe('serviceStatus', () => {
     const shown = serviceStatus(s);
     expect(shown.needsResponse).toBe(false);
     expect(shown.text).toContain('You left the grill empty.');
-    expect(shown.text).toContain('will not be asked about it again while it stays empty');
+    expect(shown.text).toBe('You left the grill empty.');
     // A guessed deadline does not end the answer; the absence does.
     s.minute = 1119;
     expect(serviceStatus(s)).toEqual({
-      text: 'You left the grill empty. Nobody has gone back, and orders are waiting. Ask a cook to work there.',
+      text: 'You left the grill empty, and orders are waiting.',
       needsResponse: false,
     });
     // Once that absence is over the answer no longer applies.
@@ -81,7 +81,7 @@ describe('serviceStatus', () => {
     // The chef's answer still stands alone when nothing else is missing.
     s.tickets = [ticket({ grill: 1, cold: 0 })];
     expect(serviceStatus(s)).toEqual({
-      text: 'You left the grill empty. You will not be asked about it again while it stays empty. You can ask a cook to work there now.',
+      text: 'You left the grill empty.',
       needsResponse: false,
     });
   });
@@ -91,7 +91,7 @@ describe('serviceStatus', () => {
     s.tickets = [ticket()];
     for (const cook of s.cooks) cook.gone = true;
     expect(serviceStatus(s)).toEqual({
-      text: 'Nobody can cover the grill now. The cooks are unavailable or unwilling. Time runs at your chosen speed until someone can help.',
+      text: 'Nobody can take over the grill now.',
       needsResponse: false,
     });
   });
@@ -306,7 +306,7 @@ it('explains a current staffing gap with no willing cover without demanding a re
   ];
   for (const c of s.cooks) c.here = false;
   expect(serviceStatus(s)).toEqual({
-    text: 'Nobody can cover the cold side now. The cooks are unavailable or unwilling. Time runs at your chosen speed until someone can help.',
+    text: 'Nobody can take over the cold side now.',
     needsResponse: false,
   });
 });

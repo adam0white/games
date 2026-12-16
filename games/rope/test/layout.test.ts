@@ -309,7 +309,7 @@ it('a failed real admission keeps the saved season and ownership, without silent
   const saved = localStorage.getItem('games-rope.save.cast.v1');
   const ownership = game.continuity.ownership();
   shelf.enabled = true;
-  shelf.request.mockRejectedValue(new Error('Shelf unavailable. Use a local file.'));
+  shelf.request.mockRejectedValue(new Error('The current history has changed.'));
   tap('.menu-trigger');
   tap('[data-menu-new]');
   tap('[data-new-yes]');
@@ -320,7 +320,7 @@ it('a failed real admission keeps the saved season and ownership, without silent
   expect(game.continuity.ownership()).toEqual(ownership);
   expect(document.querySelector('.page-title details')).toBeNull();
   tap('.menu-trigger');
-  expect(query('[data-help]').textContent).not.toContain('Shelf unavailable');
+  expect(query('[data-help]').textContent).not.toContain('history has changed');
   tap('[data-menu-close]');
   expect(document.querySelector('[data-local]')).toBeNull();
   expect(document.querySelector('[data-retry]')).not.toBeNull();

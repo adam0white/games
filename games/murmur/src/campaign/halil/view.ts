@@ -2,6 +2,8 @@
  * it again, so the same taps always give the same story. No DOM here. */
 import { CARDS, type Card, EID_SCENES } from './cards.ts';
 import {
+  asks,
+  canLearn,
   type EidHow,
   type Head,
   type Move,
@@ -25,6 +27,8 @@ export type Step =
   | { kind: 'open'; part: number }
   | { kind: 'card'; card: Card }
   | { kind: 'after'; card: Card }
+  /** Things that happened without you, one after another: he began them himself, or you had no words left. */
+  | { kind: 'own'; part: number; cards: readonly Card[] }
   /** The page that ends a day: Stop here, or Go on. */
   | { kind: 'evening'; part: number }
   | { kind: 'eid-open' }
@@ -40,6 +44,10 @@ export interface Did {
   move: Move;
   /** The cue he was showing before you chose. */
   ready: boolean;
+  /** Nobody asked you: it passed by itself. */
+  auto?: true;
+  /** You left it to him, he missed it, and that brought him closer to doing it himself. */
+  left?: true;
 }
 
 export interface Story {
@@ -83,6 +91,35 @@ const moveOf = (input: Input): { move: Move; wording: 0 | 1 } | null =>
           : input === 'quiet'
             ? { move: 'quiet', wording: 0 }
             : null;
+
+/** These are read whole, so each has a page of its own when it passes by itself. */
+export const WHOLE: ReadonlySet<string> = new Set([
+  'hl-3-table',
+  'hl-3-door',
+  'hl-3-call',
+  'hl-4-table-b',
+  'hl-5-call',
+]);
+
+/** The page after the card at this place in the list. Cards that ask nothing are played here, and share a page. */
+function following(story: Story, part: number, index: number): Step {
+  const passed: Card[] = [];
+  for (let i = index; ; i++) {
+    const card = CARDS[i];
+    if (card?.part !== part)
+      return passed.length ? { kind: 'own', part, cards: passed } : { kind: 'evening', part };
+    const before = story.head;
+    if (asks(before, card))
+      return passed.length ? { kind: 'own', part, cards: passed } : { kind: 'card', card };
+    if (passed.length && WHOLE.has(card.id)) return { kind: 'own', part, cards: passed };
+    const { head, outcome } = play(before, card, 'quiet');
+    if (outcome === 'alone' && before.stage[card.thread] < 3) story.firstAlone ??= card.id;
+    story.head = head;
+    story.did[card.id] = { outcome, wording: 0, move: 'quiet', ready: readyAlone(before, card), auto: true };
+    passed.push(card);
+    if (WHOLE.has(card.id)) return { kind: 'own', part, cards: passed };
+  }
+}
 
 function eidStep(story: Story, index: number): Step {
   const scene = EID_SCENES[index];
@@ -133,7 +170,11 @@ export function apply(prev: Story, input: Input): Story {
   const step = prev.step;
   switch (step.kind) {
     case 'open':
-      story.step = { kind: 'card', card: CARDS.find((c) => c.part === step.part) as Card };
+      story.step = following(
+        story,
+        step.part,
+        CARDS.findIndex((c) => c.part === step.part),
+      );
       break;
     case 'card': {
       const chosen = moveOf(input);
@@ -146,20 +187,21 @@ export function apply(prev: Story, input: Input): Story {
         wording: chosen.wording,
         move: chosen.move,
         ready: readyAlone(before, step.card),
+        ...(chosen.move === 'quiet' && before.words > 0 && canLearn(before, step.card)
+          ? { left: true as const }
+          : {}),
       };
       if (result.outcome === 'alone' && before.stage[step.card.thread] < 3 && !prev.firstAlone)
         story.firstAlone = step.card.id;
       story.step = { kind: 'after', card: step.card };
       break;
     }
-    case 'after': {
-      const next = CARDS[CARDS.indexOf(step.card) + 1];
-      story.step =
-        next && next.part === step.card.part
-          ? { kind: 'card', card: next }
-          : { kind: 'evening', part: step.card.part };
+    case 'after':
+      story.step = following(story, step.card.part, CARDS.indexOf(step.card) + 1);
       break;
-    }
+    case 'own':
+      story.step = following(story, step.part, CARDS.indexOf(step.cards.at(-1) as Card) + 1);
+      break;
     case 'evening':
       if (step.part < PARTS) {
         story.head = newDay(prev.head, step.part + 1);
@@ -194,6 +236,7 @@ export function partOf(step: Step): number {
   switch (step.kind) {
     case 'open':
     case 'evening':
+    case 'own':
       return step.part;
     case 'card':
     case 'after':

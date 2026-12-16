@@ -27,88 +27,67 @@ function assentWords(a: Answer): string | undefined {
     return a.says;
   const day = Number(a.moment.split('-').at(-1));
   const routine = a.moment.split('-')[0];
-  const words: Record<string, Record<string, string[]>> = {
+  const words: Record<string, Record<string, Readonly<Record<number, string>>>> = {
     alarm: {
-      up: [
-        'I’ll get up before I start bargaining.',
-        'Yes, I’m getting out of bed this time.',
-        'I’m getting up. Leave the phone there.',
-        'I’ll get up, then. The floor is cold.',
-        'It’s Friday. I’ll put my feet on the floor.',
-      ],
-      snooze: [
-        'I’m staying here for five more minutes.',
-        'I’m not ready yet. I’ll wait for one more alarm.',
-        'I’m pulling the cover back up.',
-        'I’ll sleep for five more minutes. Then I’ll face the day.',
-        'It’s Friday. I want these five minutes.',
-      ],
+      up: {
+        1: 'I’ll get up before I start bargaining.',
+        5: 'It’s Friday. I’ll put my feet on the floor.',
+      },
+      snooze: {
+        1: 'I’m staying here for five more minutes.',
+        5: 'It’s Friday. I want these five minutes.',
+      },
     },
     slump: {
-      coffee: [
-        'I’ll have coffee, then. The delivery board still shows late deliveries.',
-        'I’m putting the kettle on.',
-        'I want the coffee today.',
-        'I’ll have one cup before I face the delivery board again.',
-        'I’ll have coffee. My shift ends in two hours.',
-      ],
-      walk: [
-        'I’ll drink some water, then go outside for a minute.',
-        'I could use some air.',
-        'Yes, I’ll step away from this screen for a minute.',
-        'I’m taking the water with me.',
-        'I’ll take a short walk, then finish routing the last deliveries.',
-      ],
+      coffee: {
+        1: 'I’ll have coffee, then. The delivery board still shows late deliveries.',
+      },
+      walk: {
+        1: 'I’ll drink some water, then go outside for a minute.',
+      },
     },
     bus: {
-      scroll: [
-        'I’m opening the videos.',
-        'I want something easy to watch on the ride home.',
-        'I want to look at something else.',
-        'I’m scrolling until my stop.',
-        'It’s Friday. I want the bus ride to myself.',
-      ],
-      text: [
-        'I’ll text Mum and promise to call tomorrow.',
-        'I’ll send a message, then. I’m not calling now.',
-        'I’ll tell Mum I’ll ring tomorrow.',
-        'I can send her a message from here.',
-        'I’m texting her before the weekend.',
-      ],
-      call: [
-        'I have ten minutes. I can call Mum.',
-        'I’m calling her before I open anything else.',
-        'Yes, I want to hear Mum.',
-        'I’ll ring while I have the bus ride.',
-        'I’ll call Mum first. The videos can wait.',
-      ],
+      scroll: {
+        1: 'I’m opening the videos.',
+        2: 'I want something easy to watch on the ride home.',
+        5: 'It’s Friday. I want the bus ride to myself.',
+      },
+      text: {
+        1: 'I’ll text Mum and promise to call tomorrow.',
+        2: 'I’ll send a message, then. I’m not calling now.',
+        5: 'I’m texting her before the weekend.',
+      },
+      call: {
+        1: 'I have ten minutes. I can call Mum.',
+        2: 'I’m calling her before I open anything else.',
+        5: 'I’ll call Mum first. The videos can wait.',
+      },
+    },
+    mum: {
+      call: { 4: 'I’ll talk to her now. The shelf can wait.' },
+      scroll: { 4: 'Not tonight. I was with her yesterday.' },
+      text: { 4: 'I’ll send her something, so she knows.' },
     },
     bed: {
-      write: [
-        'I’ll get the notebook out.',
-        'I’ll write a few lines before I sleep.',
-        'I want to put today on paper.',
-        'Yes, I’ll write it down while I remember.',
-        'I’ll open the notebook. I have a week to write about.',
-      ],
-      scroll: [
-        'I’ll watch one video. I’m not ready for sleep.',
-        'I’m keeping the phone a little longer.',
-        'I want to watch something before sleep.',
-        'I’ll watch a video before I turn out the light.',
-        'It’s nearly the weekend. I’ll watch one more video.',
-      ],
-      sleep: [
-        'I’ll put the phone down. I’m done for tonight.',
-        'Yes, I’ll turn out the light.',
-        'I need this night’s sleep.',
-        'I’ll stop looking at the screen. I’m going to sleep.',
-        'The week can wait until morning.',
-      ],
+      write: {
+        1: 'I’ll get the notebook out.',
+        2: 'I’ll write a few lines before I sleep.',
+        4: 'Yes, I’ll write it down while I remember.',
+      },
+      scroll: {
+        1: 'I’ll watch one video. I’m not ready for sleep.',
+        2: 'I’m keeping the phone a little longer.',
+        4: 'I’ll watch a video before I turn out the light.',
+      },
+      sleep: {
+        1: 'I’ll put the phone down. I’m done for tonight.',
+        2: 'Yes, I’ll turn out the light.',
+        4: 'I’ll stop looking at the screen. I’m going to sleep.',
+      },
     },
   };
   const routineWords = words[routine ?? '']?.[a.chosen];
-  if (routineWords && day >= 1 && day <= 5) return routineWords[day - 1];
+  if (routineWords?.[day]) return routineWords[day];
   if (a.moment === 'note-1' && a.chosen === 'reply')
     return 'I’ll tell Aylin I’ll call Mum tonight on the bus.';
   return a.says;
@@ -162,20 +141,11 @@ function decisionOf(s: GameState, a: Answer, index: number) {
 }
 
 /** She turns the same advice down on most days. She should not say it in the same words. */
-const TIRED_AFTERNOONS = [
-  'I need to get through this afternoon.',
-  'My eyes won’t stay open.',
-  'I can’t think about water today.',
-  'I’ve read one postcode three times.',
-  'It’s the last afternoon of the week.',
-];
-const NOT_YET = [
-  'I don’t want the day to be over yet.',
-  'I haven’t had ten minutes to myself today.',
-  'I’m too full to sit up and write.',
-  'I’m not ready to think about today.',
-  'It’s nearly the weekend.',
-];
+const NOT_YET: Readonly<Record<number, string>> = {
+  1: 'I don’t want the day to be over yet.',
+  2: 'I haven’t had ten minutes to myself today.',
+  4: 'I’m not ready to think about today.',
+};
 
 /** Her reply plus a way forward. Reconstruct the decision without changing the run or its export. */
 export function replyWords(s: GameState, a: Answer): string | undefined {
@@ -204,21 +174,17 @@ export function replyWords(s: GameState, a: Answer): string | undefined {
         ? 'Ece caught me in the middle of work.'
         : a.moment.startsWith('lunch-')
           ? a.said === 'defend'
-            ? `Speaking up for ${a.moment === 'lunch-4' ? 'Murat' : 'Ece'} means facing the whole table.`
+            ? 'Speaking up for Ece means facing the whole table.'
             : a.moment === 'lunch-2'
               ? chosen.action === 'eat-desk'
                 ? 'The deliveries still need routing.'
                 : 'Ece has made room for me.'
               : a.moment === 'lunch-1'
                 ? 'Murat has the whole table laughing.'
-                : a.moment === 'lunch-3'
-                  ? 'I have to work beside them after lunch.'
-                  : a.moment === 'lunch-4'
-                    ? 'Murat will hear about what I say.'
-                    : chosen.action === 'plan-bowl'
-                      ? 'I want to go with them tonight.'
-                      : 'I want tonight to myself.'
-          : a.moment.startsWith('bus-')
+                : chosen.action === 'plan-bowl'
+                  ? 'I want to go with them tonight.'
+                  : 'I want tonight to myself.'
+          : a.moment.startsWith('bus-') || a.moment === 'mum-4'
             ? chosen.action === 'call-mum'
               ? 'Mum’s message is waiting.'
               : c.calledToday
@@ -226,11 +192,11 @@ export function replyWords(s: GameState, a: Answer): string | undefined {
                 : 'Mum’s call will have to wait.'
             : a.moment.startsWith('slump-')
               ? c.tired
-                ? (TIRED_AFTERNOONS[Number(a.moment.split('-').at(-1)) - 1] ?? TIRED_AFTERNOONS[0])
+                ? 'I need to get through this afternoon.'
                 : 'I want something easy this afternoon.'
               : a.moment.startsWith('bed-')
                 ? chosen.action === 'watch' || chosen.action === 'scroll'
-                  ? (NOT_YET[Number(a.moment.split('-').at(-1)) - 1] ?? NOT_YET[0])
+                  ? (NOT_YET[Number(a.moment.split('-').at(-1))] ?? NOT_YET[1])
                   : chosen.action === 'write'
                     ? 'The notebook is right beside me.'
                     : 'I need sleep.'

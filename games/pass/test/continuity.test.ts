@@ -488,3 +488,11 @@ it('New game starts a kitchen of its own when the shared stories cannot be reach
   await c.checkpoint();
   expect(mocks.shelf.request).not.toHaveBeenCalled();
 }, 120_000);
+
+it('New game waits a short time for a shared page that never answers', async () => {
+  mocks.shelf.request.mockImplementation(() => new Promise(() => {}));
+  const c = continuity(() => null, vi.fn(), vi.fn());
+  expect(await c.fresh(42)).toMatchObject({ seed: 42, phase: 'board' });
+  expect(c.data()).toMatchObject({ localOnly: true, ownedHeads: {} });
+  expect(c.message).toContain('could not open their saved stories');
+}, 120_000);

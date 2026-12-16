@@ -158,6 +158,8 @@ interface Rule {
 // Patterns, not an id table: the day number in most ids is generated, and new moments should fall back to the
 // place alone rather than fail.
 const RULES: Rule[] = [
+  // On Friday the alarm has been switched off before it could ring.
+  { match: /^alarm-5$/, place: 'bed', props: { alarm: false } },
   { match: /^alarm-/, place: 'bed', props: { alarm: true } },
   { match: /^bed-(12|19)$/, place: 'bed', props: { notebook: true, clothes: true } },
   { match: /^bed-/, place: 'bed', props: { notebook: true } },
@@ -176,16 +178,16 @@ const RULES: Rule[] = [
     place: 'depot',
     people: ['ece'],
   },
-  { match: /^lunch-(1|3|5)$/, place: 'canteen', people: ['murat'] },
+  { match: /^lunch-(1|5)$/, place: 'canteen', people: ['murat'] },
   { match: /^lunch-/, place: 'canteen', people: ['ece'] },
   { match: /^bus-12$/, place: 'bus', props: { standing: true } },
-  { match: /^dinner-/, place: 'aylin', people: ['aylin'], props: { cake: true } },
+  { match: /^(table|dinner)-/, place: 'aylin', people: ['aylin'], props: { cake: true } },
   { match: /^family-/, place: 'aylin', people: ['aylin'], props: { spoon: true } },
   { match: /^bowl-/, place: 'bowling', people: ['ece', 'murat'] },
   { match: /^shelf-visit-/, place: 'home', people: ['aylin'], props: { shelf: 3, books: false } },
   { match: /^shelf-5$/, place: 'home', props: { shelf: 2 } },
   { match: /^letter-/, place: 'home', props: { letter: true } },
-  { match: /^(photo|voice|ece)-/, place: 'home', props: { phoneLit: true } },
+  { match: /^(photo|voice|ece|mum)-/, place: 'home', props: { phoneLit: true } },
 ];
 
 const DEFAULT_PEOPLE: Partial<Record<Place, Person[]>> = { aylin: ['aylin'], bowling: ['ece', 'murat'] };

@@ -17,7 +17,7 @@ it('offers reading before signature and gates the later decision on completed re
     note: '',
     phrases: [],
   };
-  for (const version of ['0.12.0', '0.12.1', '0.12.2']) {
+  for (const version of ['0.13.0', '0.13.1', '0.13.2']) {
     const moments = momentsOf(8, version);
     const letter = moments.find((m) => m.id === 'letter-8')!;
     const options = typeof letter.options === 'function' ? letter.options(ctx) : letter.options;
@@ -52,7 +52,7 @@ it('uses weekday-specific bus and bedtime suggestions in every current route', (
     note: '',
     phrases: [],
   };
-  for (const version of ['0.12.0', '0.12.1', '0.12.2']) {
+  for (const version of ['0.13.0', '0.13.1', '0.13.2']) {
     for (const kind of ['bus', 'bed']) {
       const labels = [8, 9].map((day) => {
         const c = { ...context, version, day, weekday: day - 7 };

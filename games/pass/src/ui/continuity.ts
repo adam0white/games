@@ -9,6 +9,7 @@ import {
   initialPersonaLife,
   type PersonaEnvelope,
   type PersonaLife,
+  type PersonaRequest,
   personaChannel,
   portablePassport,
   portableWriteBlockers,
@@ -16,6 +17,7 @@ import {
   watchPersonaCheckpoint,
 } from '@adam0white/lab-client';
 import { personaControls } from '@adam0white/lab-kit';
+import { shelfWait } from '../../../../shared/shelf-wait.ts';
 import {
   AUTHORITY,
   AUTHORITY_REFUSAL,
@@ -339,7 +341,12 @@ export function continuity(
     seed: number,
     make: (work: Slices<GameState>) => GameState | Promise<GameState> = drain,
   ): Promise<GameState> {
-    await ready;
+    const wait = shelfWait();
+    // Without an answer the claim below refuses at once, and the cooks start fresh.
+    const answers = await wait.until(ready).then(
+      () => true,
+      () => false,
+    );
     const epoch = ++generation;
     // Stage admission before replacing the current notebook's ownership receipts.
     const reset = () => {
@@ -368,15 +375,22 @@ export function continuity(
       return next;
     };
     if (
-      !shelf.enabled ||
+      (answers && !shelf.enabled) ||
       (typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname))
     ) {
+      wait.end();
       return freshLocal();
     }
     let chapter: Awaited<ReturnType<typeof claimCastChapterBatch<KitchenChapter>>>;
     try {
       chapter = await claimCastChapterBatch(
-        shelf,
+        {
+          request: <T>(request: PersonaRequest) => {
+            const reply = () => shelf.request<T>(request);
+            // Only the read has the short limit. A claim that was sent is not abandoned early.
+            return request.action === 'prepareBatch' ? wait.until(reply()) : reply();
+          },
+        },
         CAST.map((c) => c.castId),
         source(),
         (inputs) => prepareHF4KitchenChapter(inputs, seed),
@@ -396,6 +410,8 @@ export function continuity(
       const next = await freshLocal();
       report('The cooks start fresh here. This browser could not open their saved stories from other games.');
       return next;
+    } finally {
+      wait.end();
     }
     if (epoch !== generation) throw new Error('Notebook replaced during admission.');
     if (chapter) {
