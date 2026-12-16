@@ -89,3 +89,18 @@ it('says that they already climb, when it teaches the first request', async () =
   s.members[0]!.asks = { at: s.minute };
   expect(nextNote(disc, s)?.id).not.toBe('ask');
 });
+
+it('says that two ways lead up only while the way is open, and shows the rope note at the place it is for', async () => {
+  const { startClimb } = await import('../src/sim/climb.ts');
+  const { nextNote } = await import('../src/ui/disclosure.ts');
+  const s = startClimb(3, 3, undefined, 'hollin', 2);
+  s.leader.pos = { place: 'col', leg: null, t: 0 };
+  expect(nextNote({ unlocked: ['insist'], seen: [] }, s)).toMatchObject({ id: 'fix', here: true });
+  const after = { unlocked: ['insist', 'fix'] as ('insist' | 'fix')[], seen: [] };
+  expect(nextNote(after, s)).toMatchObject({ id: 'tell', here: true });
+  expect(nextNote(after, s)?.text).toContain('until you choose one');
+  s.leader.route = 'ridge';
+  expect(nextNote(after, s)?.id).not.toBe('tell');
+  s.known = ['ridge-solid', 'gully-loose'] as typeof s.known;
+  expect(nextNote(after, s)?.text).not.toMatch(/two ways/i);
+});

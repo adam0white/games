@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
+import { ValleyWorker } from './valley-worker.ts';
 
 const broken = vi.hoisted(() => ({ climb: false, valley: false }));
 vi.mock('../src/sim/climb.ts', async (original) => {
@@ -65,13 +66,7 @@ beforeEach(async () => {
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.stubGlobal('indexedDB', undefined);
   vi.stubGlobal('fetch', async () => ({ ok: false }));
-  vi.stubGlobal(
-    'Worker',
-    class {
-      postMessage() {}
-      terminate() {}
-    },
-  );
+  vi.stubGlobal('Worker', ValleyWorker);
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   d = new Game(document.querySelector('#app')!);

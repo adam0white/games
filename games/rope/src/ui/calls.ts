@@ -99,6 +99,14 @@ export function openAsks(s: ClimbState): MemberState[] {
       const asked = m.asks;
       if (!asked || m.homeAt !== null || m.move?.dir === 'down' || goingTo(m) || companyComing(s, m.id))
         return false;
+      // You asked, and the answer was "later". There is nothing more to answer for a while.
+      const later = s.lines.findLast((l) => {
+        const sent = l.input >= 0 ? s.inputs[l.input] : undefined;
+        if (sent?.t !== 'say') return false;
+        if (l.who === m.id) return ['wait', 'rest', 'climb'].includes(sent.act);
+        return ['escort', 'escort-reach'].includes(sent.act) && sent.with === m.id && l.who === sent.to;
+      });
+      if (later?.verdict === 'deferred' && later.at >= asked.at && s.minute - later.at < 30) return false;
       const toward = s.leader.near ?? (s.leader.follow === 'party' ? null : s.leader.follow);
       if (toward && (toward === m.id || !canHear(s, m.id))) return false;
       const said = s.lines.findLast((l) => l.who === m.id && l.input >= 0 && l.at >= asked.at);
