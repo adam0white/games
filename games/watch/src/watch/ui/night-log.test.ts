@@ -41,6 +41,16 @@ it('keeps a loss from early in the night, with its hour and wall, under thirty l
   expect(page.querySelector('summary')?.textContent).toContain('1 got over');
 });
 
+it('keeps every pull of the bell, also when the words are the same', () => {
+  const s = night();
+  for (let i = 0; i < 2; i++) {
+    s.minute += 5;
+    alert(s, { kind: 'bell', section: 'gate', slowed: false, text: 'The bell is loud at the Gate.' });
+  }
+  expect(s.nightLog?.filter((a) => a.kind === 'bell')).toHaveLength(2);
+  expect(s.alerts.filter((a) => a.kind === 'bell')).toHaveLength(1);
+});
+
 it('gives the strong colour to grain and blood, and not to someone going to bed', () => {
   expect(toneOf({ kind: 'in' })).toBe('loss');
   expect(toneOf({ kind: 'person', tone: 'loss' })).toBe('loss');

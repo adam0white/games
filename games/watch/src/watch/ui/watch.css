@@ -2822,6 +2822,12 @@
   align-items: center;
   cursor: pointer;
 }
+/* Newest first, so a running number would count backwards. The hour stands in its place. */
+.w-night-messages ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .w-night-messages li {
   margin-bottom: 8px;
 }

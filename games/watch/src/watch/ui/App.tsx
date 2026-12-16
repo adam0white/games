@@ -1807,7 +1807,7 @@ export function NightMessages({
   frame: Pick<Frame, 'nightLog' | 'grain' | 'grainAtDusk' | 'phase'>;
   title?: string;
 }) {
-  const losses = frame.nightLog.filter((a) => a.kind === 'in').length;
+  const losses = frame.nightLog.filter((a) => a.kind === 'in' && !a.who).length;
   const taken = frame.phase === 'night' ? grainCount(frame.grainAtDusk - frame.grain) : 0;
   return (
     <details className="w-night-messages">
