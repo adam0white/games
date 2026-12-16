@@ -29,8 +29,8 @@ import {
   attentionNeeded,
   attentionWords,
   ropeWindow,
-  skipEventStamp,
   skipFacts,
+  skipStops,
   skipStopWords,
 } from '../src/ui/playback.ts';
 
@@ -295,7 +295,7 @@ it('F2232/F2237: the pace line names what is holding time, not a generic call', 
   expect(pace).toBe(`${memberOf(asker.id).name} wants to go down.`);
   const skip = document.querySelector<HTMLButtonElement>('.skip-button')!;
   expect(skip.title).toContain('can no longer hear you');
-  expect(skip.title).toContain('food runs out');
+  expect(skip.title).toContain('something to tell about one of you');
   expect(skip.title).toContain('two hours at most');
 });
 
@@ -322,11 +322,10 @@ it('F2231: opening the weather warning leaves the request buttons ahead of it', 
   expect(verbs.compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-it('F2234: Skip stops when someone leaves earshot, food runs out or a rope-up window opens', () => {
+it('F2234: Skip stops when someone leaves earshot, or a rope-up window opens, and not when they hear you again', () => {
   // A real led climb, then one change at a time to the state the stamp observes.
   const c = startClimb(41, 3);
   led(c, 120);
-  const base = skipEventStamp(c);
   const copy = (): ClimbState => structuredClone(c);
 
   const out = copy();
@@ -336,22 +335,13 @@ it('F2234: Skip stops when someone leaves earshot, food runs out or a rope-up wi
     MOUNTAINS[out.mountain] ? { place: MOUNTAINS[out.mountain]!.summit, leg: null, t: 0 } : hearer.pos,
   );
   expect(canHear(out, hearer.id)).toBe(false);
-  expect(skipEventStamp(out)).not.toBe(base);
+  expect(skipStops(skipFacts(c), out)).toBe(true);
   // Each stop is named from the facts before and after: who, and what changed.
   expect(skipStopWords(skipFacts(c), out)).toBe(
     `Skip stopped: ${memberOf(hearer.id).name} can no longer hear you.`,
   );
-  expect(skipStopWords(skipFacts(out), c)).toBe(
-    `Skip stopped: ${memberOf(hearer.id).name} can hear you again.`,
-  );
-
-  const hungry = copy();
-  const fed = hungry.members.find((m) => m.homeAt === null && m.rations > 0)!;
-  fed.rations = 0;
-  expect(skipEventStamp(hungry)).not.toBe(base);
-  expect(skipStopWords(skipFacts(c), hungry)).toBe(
-    `Skip stopped: ${memberOf(fed.id).name} has run out of food.`,
-  );
+  expect(skipStopWords(skipFacts(out), c)).toBe('');
+  expect(skipStops(skipFacts(out), c)).toBe(false);
 
   // A rope-up request names two people; the stamp changes when they come within forty metres, not before.
   const pair = copy();
@@ -360,11 +350,11 @@ it('F2234: Skip stops when someone leaves earshot, food runs out or a rope-up wi
   queueInput(pair, { t: 'say', to: a.id, act: 'gather', with: b.id, force: 'ask' });
   b.pos = { place: MOUNTAINS[pair.mountain]!.summit, leg: null, t: 0 };
   a.pos = { place: MOUNTAINS[pair.mountain]!.hut, leg: null, t: 0 };
-  const apart = skipEventStamp(pair);
+  const apart = skipFacts(pair);
   expect(ropeWindow(pair)).toBeNull();
   b.pos = structuredClone(a.pos);
   expect(ropeWindow(pair)).toEqual([a.id, b.id]);
-  expect(skipEventStamp(pair)).not.toBe(apart);
+  expect(skipStops(apart, pair)).toBe(true);
   expect(skipStopWords(skipFacts(pair), pair)).toBe('');
   const wasApart = structuredClone(pair);
   wasApart.members.find((m) => m.id === b.id)!.pos = {
@@ -375,20 +365,10 @@ it('F2234: Skip stops when someone leaves earshot, food runs out or a rope-up wi
   expect(skipStopWords(skipFacts(wasApart), pair)).toBe(
     `Skip stopped: ${memberOf(a.id).name} and ${memberOf(b.id).name} came close enough to rope up.`,
   );
-  // And the other way: the window closes. Why is read from where the two are now.
-  const names = `${memberOf(a.id).name} and ${memberOf(b.id).name}`;
-  expect(skipStopWords(skipFacts(pair), wasApart)).toBe(
-    `Skip stopped: ${names} moved too far apart to rope up.`,
-  );
-  expect(skipEventStamp(wasApart)).not.toBe(skipEventStamp(pair));
-  const gone = structuredClone(wasApart);
-  gone.members.find((m) => m.id === a.id)!.homeAt = gone.minute;
-  expect(skipStopWords(skipFacts(pair), gone)).toBe(`Skip stopped: ${memberOf(a.id).name} reached the hut.`);
-  const tied = structuredClone(wasApart);
-  tied.members.find((m) => m.id === b.id)!.ropedTo = a.id;
-  expect(skipStopWords(skipFacts(pair), tied)).toBe(
-    `Skip stopped: ${memberOf(b.id).name} became tied to ${memberOf(a.id).name}.`,
-  );
+  // The window closes again, or the request is old: nothing to answer.
+  expect(skipStops(skipFacts(pair), wasApart)).toBe(false);
+  pair.minute += 32;
+  expect(ropeWindow(pair)).toBeNull();
 });
 
 it('F2229/F2230: the first Lead on note and the rope help say what they do in plain words', async () => {
@@ -631,10 +611,6 @@ const pairNames = `${memberOf('nell').name} and ${memberOf('wren').name}`;
 
 it('R3: a rope-up window opening stops a native Skip and the pace line says which pair', async () => {
   expect(await pairWindowStop('together')).toBe(`Skip stopped: ${pairNames} came close enough to rope up.`);
-});
-
-it('R3: a rope-up window closing stops a native Skip and the pace line says the pair moved apart', async () => {
-  expect(await pairWindowStop('apart')).toBe(`Skip stopped: ${pairNames} moved too far apart to rope up.`);
 });
 
 it('R1: choosing a pace from the menu cancels a Skip like any other cancel and drops the minute in progress', async () => {

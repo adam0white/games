@@ -7,8 +7,8 @@ import {
   attentionNeeded,
   attentionWords,
   type HeardTold,
-  skipEventStamp,
   skipFacts,
+  skipStops,
   skipStopWords,
   tellHeard,
 } from '../src/ui/playback.ts';
@@ -124,22 +124,17 @@ it('stops and says so when somebody else is still out', () => {
   );
 });
 
-it('does not stop Skip for hearing and food once everybody walks home', () => {
+it('does not stop Skip for hearing once you have turned for home', () => {
   const tamar = memberState(c, 'tamar');
   const change = () => {
-    const [stamp, facts] = [skipEventStamp(c), skipFacts(c)];
-    tamar.rations = tamar.rations ? 0 : 1;
+    const facts = skipFacts(c);
     tamar.pos = { ...tamar.pos, t: tamar.pos.t === 0.8 ? 0 : 0.8 } as never;
-    return { stopped: skipEventStamp(c) !== stamp, words: skipStopWords(facts, c) };
+    return { stopped: skipStops(facts, c), words: skipStopWords(facts, c) };
   };
-  expect(change()).toEqual({ stopped: true, words: expect.stringContaining('Tamar Vale') });
+  expect([change().stopped, change().stopped]).toContain(true);
   c.leader.turnedAt = c.minute;
-  for (const m of c.members) m.turnedAt = c.minute;
   expect(change()).toEqual({ stopped: false, words: '' });
   expect(change()).toEqual({ stopped: false, words: '' });
-  // Somebody turned round again: it matters once more.
-  memberState(c, 'nell').turnedAt = null;
-  expect(change().stopped).toBe(true);
 });
 
 it('lets time go on for half an hour when whoever you sent will decide later, and not when they refuse', () => {
@@ -182,10 +177,10 @@ it('stops Skip once for somebody who walks at the edge of earshot, not every few
   const far = { ...wren.pos };
   wren.pos = near;
   const move = (pos: typeof near, minutes: number) => {
-    const [stamp, facts] = [skipEventStamp(c, told), skipFacts(c, told)];
+    const facts = skipFacts(c, told);
     wren.pos = pos;
     c.minute += minutes;
-    const stopped = skipEventStamp(c, told) !== stamp;
+    const stopped = skipStops(facts, c, told);
     const words = skipStopWords(facts, c, told);
     if (stopped) tellHeard(told, facts, c);
     return words;
@@ -193,5 +188,6 @@ it('stops Skip once for somebody who walks at the edge of earshot, not every few
   expect(move(far, 1)).toBe('Skip stopped: Wren can no longer hear you.');
   for (let i = 0; i < 5; i++) expect([move(near, 2), move(far, 2)]).toEqual(['', '']);
   // Half an hour on, what is true then is news again.
-  expect(move(near, 12)).toBe('Skip stopped: Wren can hear you again.');
+  expect(move(near, 12)).toBe('');
+  expect(move(far, 1)).toBe('Skip stopped: Wren can no longer hear you.');
 });

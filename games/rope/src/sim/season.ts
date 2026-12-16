@@ -38,6 +38,8 @@ export interface PastClimb {
   inputs: ClimbState['inputs'];
   until: number;
   branch: Branch | null;
+  /** The lines of the story the player saw on that climb. Without it the notebook keeps them all. */
+  told?: string[];
 }
 
 export interface SeasonState {
@@ -122,6 +124,13 @@ export function newSeason(seed: number, chapter?: Chapter): { season: SeasonStat
   return { season, climb };
 }
 
+/** The day's lines of the story, or those of them the player saw. */
+export function scenesOf(played: ClimbState, told?: string[]): string[] {
+  return played.journal
+    .filter((j) => j.scene && !j.before && (!told || told.includes(j.text)))
+    .map((j) => j.text);
+}
+
 /** Close a played climb into the season, then live the valley days and start the next climb (or end). */
 export function nextClimb(season: SeasonState, played: ClimbState, branch: Branch | null): ClimbState | null {
   const frames = nextClimbFrames(season, played, branch);
@@ -134,19 +143,21 @@ export function* nextClimbFrames(
   season: SeasonState,
   played: ClimbState,
   branch: Branch | null,
+  told?: string[],
 ): Generator<number | undefined, ClimbState | null, void> {
   season.past ??= [];
   season.past.push({
     inputs: structuredClone(played.inputs),
     until: played.minute,
     branch,
+    ...(told ? { told: [...told] } : {}),
   });
   season.history.push({
     climbNo: played.climbNo,
     mountain: played.mountain,
     facts: factsOf(played),
     branch,
-    notes: played.journal.filter((j) => j.story && !j.before).map((j) => j.text),
+    notes: scenesOf(played, told),
   });
   const next = SEASON[played.climbNo];
   if (!next) {
@@ -171,7 +182,7 @@ export function* nextClimbFrames(
 export function aftermath(climb: ClimbState, facts: Facts): void {
   const at = climb.minute;
   const add = (text: string, who?: string) =>
-    climb.journal.splice(1, 0, { at, text, story: true, before: true, ...(who ? { who } : {}) });
+    climb.journal.splice(1, 0, { at, text, story: true, scene: true, before: true, ...(who ? { who } : {}) });
   const lines: [string, string | undefined][] = [];
   // Back after dark is back. Only someone who never came down spent the night out.
   const out = MEMBERS.filter((m) => facts[m.id] && facts[m.id]?.homeAt === null);
@@ -376,7 +387,7 @@ export function* seasonFrames(
     const played = minute.value;
     if (!played.over || played.minute !== entry.until)
       throw new Error('An earlier climb does not replay to its saved outcome.');
-    const days = nextClimbFrames(season, played, entry.branch);
+    const days = nextClimbFrames(season, played, entry.branch, entry.told);
     let day = days.next();
     for (; !day.done; day = days.next()) yield { climbNo, valley: true, minute: day.value ?? played.minute };
     if (!day.value) throw new Error('The season has ended, so there is no next climb.');

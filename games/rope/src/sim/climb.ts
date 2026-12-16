@@ -149,6 +149,14 @@ export interface LeaderState {
   /** Route chosen at the fork: the leg id up from the fork. */
   route: string | null;
   turnedAt: number | null;
+  /** Where the leader turned for home: the map's words, and the minutes of walking that were left to the summit. */
+  turnedWhere?: { name: string; left: number };
+  /** Highest place reached, and the summit, if the leader stood on it. */
+  high?: string;
+  summitAt?: number;
+  homeAt?: number;
+  /** People the leader has decided not to wait for, until they are close behind again. */
+  ahead?: string[];
   /** Walking with someone: 'party' keeps to the middle of those still out, a member id walks to that person. */
   follow?: string | null;
   /** Explicit close approach; old pursuit keeps its original rules. */
@@ -213,6 +221,8 @@ export interface JournalEntry {
   who?: string;
   /** A line of the season's story. */
   story?: boolean;
+  /** An authored line about one of the five, about Ezra or about your own climb. The page shows it large, and Skip stops for it. */
+  scene?: true;
   /** It tells of the climb before this one. */
   before?: boolean;
 }
@@ -391,16 +401,6 @@ export function startClimb(
     handOver(continuing, s);
     syncReadings(s);
   } else createClimbRun(s, party);
-  // Climb 1 meets the party a person at a time: two at the hut door, the rest along the first leg (quietLines).
-  if (climbNo === 1)
-    for (const x of MEMBERS.slice(0, 2)) s.journal.push({ at: start, text: x.first, who: x.id });
-  const wren = s.people.find((p) => p.id === 'wren');
-  if (climbNo === 1 && wren && wren.body.satiety < 0.5)
-    s.journal.push({
-      at: start,
-      who: 'wren',
-      text: 'Wren had left without breakfast; she said she wasn’t hungry.',
-    });
   if (continuing)
     for (const authored of party) {
       const p = personOf(s, authored.id);
@@ -1233,6 +1233,9 @@ function applyInput(s: ClimbState, idx: number): void {
         return;
       }
       s.leader.follow = null;
+      // Lead on, said while you wait for somebody, means you go on without them.
+      if (inp.dir === 'up') s.leader.ahead = [...new Set([...(s.leader.ahead ?? []), ...waitingFor(s)])];
+      else delete s.leader.ahead;
       leaderGo(s, m, inp.dir, inp.via);
       // Turning answers anyone asking for company within earshot: the party is going down with them.
       if (inp.dir === 'down')
@@ -1548,6 +1551,7 @@ function* stepping(s: ClimbState): Generator<void, void, void> {
     if (!s.over) {
       slips(s, m);
       if ((s.minute - s.startMinute) % 15 === 0) sky(s, m);
+      sights(s, m);
       checkPromise(s);
       for (const member of s.members) stepMember(s, m, member);
     }
@@ -1651,6 +1655,25 @@ export function dayAccount(s: ClimbState): {
   return { dusk, out, late, line, stamp };
 }
 
+/** Minutes of walking up from here to the summit for a fresh climber, by the way the leader chose. */
+export function minutesToSummit(m: Mountain, pos: Pos, route: string | null): number {
+  let left = 0;
+  let from = pos.place;
+  if (pos.leg) {
+    const lg = legOf(m, pos.leg);
+    left = lg.minutes * (1 - pos.t);
+    from = lg.to;
+  }
+  while (from && from !== m.summit) {
+    const ups = legsUp(m, from);
+    const lg = ups.find((x) => x.id === route) ?? ups[0];
+    if (!lg) break;
+    left += lg.minutes;
+    from = lg.to;
+  }
+  return Math.round(left);
+}
+
 /** Start the leader walking (or stop). Shared by the 'lead' input and the leader's own walking on. */
 function leaderGo(s: ClimbState, m: Mountain, dir: 'up' | 'down' | 'stop', via?: string): void {
   const L = s.leader;
@@ -1686,7 +1709,13 @@ function leaderGo(s: ClimbState, m: Mountain, dir: 'up' | 'down' | 'stop', via?:
     }
     if (!lg) return;
     fromT = pos.leg ? pos.t : 1;
-    if (L.turnedAt === null && L.path.length > 0) L.turnedAt = s.minute;
+    if (L.turnedAt === null && L.path.length > 0) {
+      L.turnedAt = s.minute;
+      L.turnedWhere = {
+        name: routeName(pos.place ? placeOf(m, pos.place) : lg),
+        left: minutesToSummit(m, pos, L.route),
+      };
+    }
     const mins = lg.minutes * DESCENT_FACTOR * fromT * (1 + 0.12 * L.carrying.length) * 0.95;
     L.move = {
       leg: lg.id,
@@ -1922,7 +1951,7 @@ export function waitingFor(s: ClimbState): string[] {
     (x) => x.homeAt === null && x.turnedAt === null && !x.asks && !x.escortMeeting && x.move?.dir !== 'down',
   );
   const behind = climbing.filter((x) => posXY(s, x.pos).alt < here - 5);
-  const far = behind.filter((x) => distance(s, x.pos, L.pos) > earshot(s) * 0.6);
+  const far = behind.filter((x) => distance(s, x.pos, L.pos) > earshot(s) * 0.6 && !L.ahead?.includes(x.id));
   return far.length > 0 && far.length >= Math.ceil(climbing.length / 2) ? far.map((x) => x.id) : [];
 }
 
@@ -1948,6 +1977,9 @@ function stepLeader(s: ClimbState, m: Mountain): void {
   }
   if (L.follow && !L.fixing && !L.scouting) followStep(s, m);
   if (!L.move) return;
+  // Somebody you walked on from is waited for again once they are close behind.
+  if (L.ahead)
+    L.ahead = L.ahead.filter((id) => distance(s, memberState(s, id).pos, L.pos) > earshot(s) * 0.6);
   // Leading up means leading the party: you keep to the pace of the last of them still climbing, and wait
   // when they fall back out of easy earshot.
   if (waitingFor(s).length > 0 && L.move) {
@@ -1961,6 +1993,7 @@ function stepLeader(s: ClimbState, m: Mountain): void {
     if (dir === 'up') {
       L.pos = at(lg.to);
       L.path.push(lg.id);
+      leaderAt(s, m, lg.to);
     } else {
       L.pos = at(lg.from);
       // A leg turned back on halfway was never in the path: only a completed leg comes off it.
@@ -2241,11 +2274,7 @@ function aims(s: ClimbState, m: Mountain): void {
     importance: 0.9,
     label: 'down before dark, as I told Mum',
   });
-  s.journal.push({
-    at: s.minute,
-    who: 'nell',
-    text: 'Nell had promised her mother a call from the hut before dark.',
-  });
+  if (s.climbNo > 1) s.journal.push({ at: s.minute, who: 'nell', text: NELL_CALL });
   const bilal = personOf(s, 'bilal');
   if (!bilal.agenda.goals.some((g) => g.label === 'leave the tin on the top' && g.status === 'active'))
     setGoal(s, bilal, {
@@ -2265,7 +2294,47 @@ function beat(s: ClimbState, when: string, arriving?: string): void {
   // A beat about one person waits for that person to arrive: Bilal's tin opens only when Bilal is on the top.
   if (b.who && arriving && b.who !== arriving) return;
   s.beatsDone.push(when);
-  s.journal.push({ at: s.minute, text: b.text, ...(b.who ? { who: b.who } : {}), story: true });
+  let text = b.text;
+  if (when === 'you:summit') {
+    const there = s.members.filter((x) => x.pos.place === mountainOf(s).summit).map((x) => x.id);
+    const all = there.map((id) => memberIn(s, id).name);
+    text += all.length
+      ? ` ${all.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${all.length > 1 ? 'were' : 'was'} there too.`
+      : ' You were alone.';
+  }
+  s.journal.push({ at: s.minute, text, ...(b.who ? { who: b.who } : {}), story: true, scene: true });
+}
+
+/** The leader stands at a place: how high that is, and the line the story has for it. */
+function leaderAt(s: ClimbState, m: Mountain, id: string): void {
+  const L = s.leader;
+  if (placeOf(m, id).alt > placeOf(m, L.high ?? m.hut).alt) L.high = id;
+  if (id === m.summit) L.summitAt ??= s.minute;
+  beat(s, `you:${id}`);
+}
+
+/** What the leader reaches and passes on the way up, where it is. */
+function sights(s: ClimbState, m: Mountain): void {
+  const L = s.leader;
+  if (L.pos.place) {
+    leaderAt(s, m, L.pos.place);
+    if (L.pos.place !== m.hut) delete L.homeAt;
+    else if (L.high && L.high !== m.hut) L.homeAt ??= s.minute;
+  }
+  if (!L.pos.leg || L.turnedAt !== null || L.move?.dir === 'down') return;
+  beat(s, `you:past:${legOf(m, L.pos.leg).from}`);
+  (m.approach ?? []).forEach((sight, i) => {
+    const key = `sight:${i}`;
+    if (sight.leg !== L.pos.leg || L.pos.t < sight.t || s.beatsDone.includes(key)) return;
+    if (sight.who && (memberState(s, sight.who).homeAt !== null || !canHear(s, sight.who))) return;
+    s.beatsDone.push(key);
+    s.journal.push({
+      at: s.minute,
+      text: sight.text,
+      story: true,
+      ...(sight.who ? { who: sight.who, scene: true } : {}),
+    });
+  });
 }
 
 function here(m: Mountain, mem: MemberState): string {
@@ -2696,21 +2765,33 @@ export function stillHurt(s: ClimbState): { id: string; badly: boolean }[] {
     .map((x) => ({ id: x.id, badly: hurtLevel(x.level) === 'badly' }));
 }
 
+/** Minutes into the first climb at which the five are met, one at a time, in the order of `MEMBERS`. */
+const MEET = [4, 16, 30, 44, 58];
+const BREAKFAST = 72;
+const CALL = 86;
+const NELL_CALL = 'Nell had promised her mother a call from the hut before dark.';
+
 function quietLines(s: ClimbState, m: Mountain): void {
   const mod = minuteOfDay(s);
   if (s.climbNo === 1) {
-    const k = (s.minute - s.startMinute) / 20;
-    const x = Number.isInteger(k) ? MEMBERS[k + 1] : undefined;
-    if (x && k >= 1) s.journal.push({ at: s.minute, text: x.first, who: x.id, story: true });
+    const since = s.minute - s.startMinute;
+    const x = MEMBERS[MEET.indexOf(since)];
+    if (x) s.journal.push({ at: s.minute, text: x.first, who: x.id, story: true, scene: true });
+    if (
+      since === BREAKFAST &&
+      personOf(s, 'wren').body.satiety < 0.5 &&
+      memberState(s, 'wren').homeAt === null
+    )
+      s.journal.push({
+        at: s.minute,
+        who: 'wren',
+        text: 'Wren had left without breakfast. She had told you she wasn’t hungry.',
+        story: true,
+        scene: true,
+      });
   }
-  // The walk-in: a small thing every half hour after the introductions, so the first hours are never empty.
-  const since = s.minute - s.startMinute;
-  const ap = m.approach ?? [];
-  const ai = since % 30 === 0 ? since / 30 - 3 : -1;
-  if (ai >= 0 && ai < ap.length) {
-    const t = ap[ai];
-    if (t) s.journal.push({ at: s.minute, text: t, story: true });
-  }
+  if (s.minute === s.startMinute + CALL && memberState(s, 'nell').homeAt === null && s.climbNo === 1)
+    s.journal.push({ at: s.minute, who: 'nell', text: NELL_CALL, story: true, scene: true });
   // The light going is a fact everyone on the hill can see: four hours before dark, getting down becomes a goal.
   if (mod === m.duskMinuteOfDay - 240) {
     s.journal.push({ at: s.minute, text: 'The shadows grew longer, and yellow light covered the snow.' });
@@ -2937,7 +3018,13 @@ export function makeWorld(s: ClimbState): World {
         } else if (canHear(s, p.id)) {
           const clue = DISCOVERIES[p.id];
           if (clue)
-            s.journal.push({ at: s.minute, who: p.id, text: `${p.name} said, “${clue.clue}”`, story: true });
+            s.journal.push({
+              at: s.minute,
+              who: p.id,
+              text: `${p.name} said, “${clue.clue}”`,
+              story: true,
+              scene: true,
+            });
         }
         delete s.hfRequests[p.id];
       }

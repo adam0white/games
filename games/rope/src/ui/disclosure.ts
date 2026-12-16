@@ -13,6 +13,8 @@ export interface Disclosure {
   unlocked: Feature[];
   /** Notes already shown. */
   seen: string[];
+  /** Lines of the story this climb has shown on the page. The results recall these and no others. */
+  told?: string[];
 }
 
 export interface Note {

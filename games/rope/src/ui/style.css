@@ -1909,3 +1909,39 @@ body {
   justify-content: flex-start;
   column-gap: 6px;
 }
+
+/* A line of the story takes the top of the mountain for itself: the hour and the place, then the words. */
+.telling {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  max-height: 60%;
+  overflow: auto;
+  padding: 8px 12px 10px;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  cursor: pointer;
+}
+.telling:empty {
+  display: none;
+}
+.telling small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: var(--small-size);
+}
+.telling .hand {
+  font-family: var(--hand);
+  font-size: clamp(21px, 1vw + 16px, 28px);
+  line-height: 1.2;
+}
+.telling.scene-line {
+  border-bottom: 2px solid var(--ink);
+}
+.telling.scene-line .hand {
+  display: block;
+  font-size: clamp(27px, 1.4vw + 21px, 36px);
+  line-height: 1.12;
+}
+.scene:has(.telling:not(:empty)) .note {
+  display: none;
+}

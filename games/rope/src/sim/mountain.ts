@@ -56,13 +56,24 @@ export interface Mountain {
   duskMinuteOfDay: number;
   /** Journal lines that carry the season's story, said once: at the start, on reaching a place, at the top. */
   beats: Beat[];
-  /** Small things on the approach, one every half hour of the first hours: the walk-in is never empty. */
-  approach?: string[];
+  /** Small things on the way up, each said once where the leader walks: never a meadow on a snow slope. */
+  approach?: Sight[];
 }
 
-/** A line of the story, implied rather than told. `when` is 'start', 'summit' or a place id. */
+/**
+ * A line of the story, implied rather than told. `when` is 'start', 'summit' or a place id, for the person who arrives
+ * there. `you:` and a place id is your own arrival, and `you:past:` and a place id is your own step above it.
+ */
 export interface Beat {
   when: string;
+  text: string;
+  who?: string;
+}
+
+/** Something seen on a leg, at `t` of its way up. With `who` it is about that person, who must be in earshot. */
+export interface Sight {
+  leg: string;
+  t: number;
   text: string;
   who?: string;
 }
@@ -133,17 +144,39 @@ export const HOLLIN: Mountain = {
   startMinuteOfDay: 5 * 60,
   duskMinuteOfDay: 19 * 60 + 30,
   approach: [
-    'You heard cowbells somewhere below. Then you heard only boots on the path.',
-    'Sunlight reached the top of the steep rock face before it reached any of you.',
-    'Someone had built a small pile of stones by the path. Oskar added a stone.',
-    'The meadow grass was soaked. Everyone’s socks were wet by the steps over the fence.',
-    'A marmot whistled from the boulders and was gone.',
-    'The path grew steeper. People spoke less.',
+    {
+      leg: 'meadow',
+      t: 0.3,
+      text: 'You heard cowbells somewhere below. Then you heard only boots on the path.',
+    },
+    {
+      leg: 'meadow',
+      t: 0.85,
+      text: 'The meadow grass was soaked. Everyone’s socks were wet by the steps over the fence.',
+    },
+    {
+      leg: 'moraine',
+      t: 0.15,
+      text: 'Sunlight reached the top of the steep rock face before it reached any of you.',
+    },
+    {
+      leg: 'moraine',
+      t: 0.45,
+      who: 'oskar',
+      text: 'Someone had built a small pile of stones by the path. Oskar added a stone.',
+    },
+    { leg: 'moraine', t: 0.8, text: 'A marmot whistled from the boulders and was gone.' },
+    { leg: 'snow', t: 0.3, text: 'The snow grew steeper. People spoke less.' },
   ],
   beats: [
     {
       when: 'start',
       text: 'Ezra’s map was still pinned up in the hut, his pencil line going up the rock channel.',
+    },
+    {
+      when: 'moraine',
+      who: 'wren',
+      text: 'At the glacier rocks Wren bent down to a small green plant. She counted its leaves, and then she counted them again.',
     },
     {
       when: 'col',
@@ -155,6 +188,7 @@ export const HOLLIN: Mountain = {
       who: 'bilal',
       text: 'At the summit, Bilal took a small tin from his pack, turned it over, and put it back.',
     },
+    { when: 'you:summit', text: 'You stood on the summit of Hollin Crag. Ezra’s pencil line ended here.' },
   ],
   places: [
     { id: 'hut', name: 'the hut', alt: 1400, x: 0 },
@@ -274,15 +308,33 @@ export const TOOTH: Mountain = {
   startMinuteOfDay: 4 * 60 + 30,
   duskMinuteOfDay: 19 * 60 + 15,
   approach: [
-    'Soft fallen needles covered the forest path in the dark.',
-    'You briefly saw the Tooth through the trees, black against the grey sky.',
-    'You crossed a stream on wobbling stones. Nobody fell in.',
-    'The trees ended suddenly. Loose stones covered the slope ahead.',
-    'A rock went clattering down somewhere above, far off to the side.',
-    'For every three steps forward on the loose stones, you slid two steps back.',
+    { leg: 'wood', t: 0.15, text: 'Soft fallen needles covered the forest path in the dark.' },
+    {
+      leg: 'wood',
+      t: 0.5,
+      text: 'You briefly saw the Tooth through the trees, black against the grey sky.',
+    },
+    { leg: 'wood', t: 0.8, text: 'You crossed a stream on wobbling stones. Nobody fell in.' },
+    { leg: 'screes', t: 0.05, text: 'The trees ended suddenly. Loose stones covered the slope ahead.' },
+    {
+      leg: 'screes',
+      t: 0.5,
+      text: 'For every three steps forward on the loose stones, you slid two steps back.',
+    },
+    { leg: 'notch', t: 0.3, text: 'A rock went clattering down somewhere above, far off to the side.' },
   ],
   beats: [
     { when: 'start', text: 'Nobody sat in the chair by the stove. It had been Ezra’s.' },
+    {
+      when: 'wood',
+      who: 'bilal',
+      text: 'At the edge of the forest Bilal made the shadow of a bird on a rock, with his lamp and one hand. He saw you looking, and stopped.',
+    },
+    {
+      when: 'screes',
+      who: 'tamar',
+      text: 'On the loose stones Tamar said the weather looked bad. The sky was clear. A little later she said, “It is not the weather. I am not sure of this slope.”',
+    },
     {
       when: 'notch',
       who: 'wren',
@@ -292,6 +344,10 @@ export const TOOTH: Mountain = {
       when: 'summit',
       who: 'oskar',
       text: 'Oskar was quiet at the summit for once. He built a small pile of stones and did not say who it was for.',
+    },
+    {
+      when: 'you:summit',
+      text: 'You stood on the summit of The Tooth. You could see the roof of the hut, and the window by Ezra’s chair.',
     },
   ],
   places: [
@@ -323,12 +379,24 @@ export const KESTREL: Mountain = {
   startMinuteOfDay: 4 * 60,
   duskMinuteOfDay: 19 * 60,
   approach: [
-    'Headtorches moved in a line along the mountain lake.',
-    'The ice on the mountain lake creaked in the first light.',
-    'Frost covered the boulders left by the glacier. Everyone put their hands in their pockets.',
-    'The glacier came into view, grey and enormous, and nobody said anything.',
-    'You put on crampons, spikes for walking on ice. Your cold fingers made it difficult.',
-    'Sunlight reached the rock wall far above.',
+    { leg: 'lake', t: 0.2, text: 'Headtorches moved in a line along the mountain lake.' },
+    { leg: 'lake', t: 0.75, text: 'The ice on the mountain lake creaked in the first light.' },
+    {
+      leg: 'glacier',
+      t: 0.2,
+      text: 'Frost covered the boulders left by the glacier. Everyone put their hands in their pockets.',
+    },
+    {
+      leg: 'glacier',
+      t: 0.7,
+      text: 'The glacier came into view, grey and enormous, and nobody said anything.',
+    },
+    {
+      leg: 'schrund',
+      t: 0.04,
+      text: 'You put on crampons, spikes for walking on ice. Your cold fingers made it difficult.',
+    },
+    { leg: 'schrund', t: 0.5, text: 'Sunlight reached the rock wall far above.' },
   ],
   beats: [
     {
@@ -346,6 +414,16 @@ export const KESTREL: Mountain = {
       text: 'In the hut book, Ezra wrote two summers ago: “I turned back at the broad ledge because of the wind. I will try again next year. E.”',
     },
     {
+      when: 'glacier',
+      who: 'nell',
+      text: 'At the glacier Nell unfolded a map she had drawn herself. On it the glacier was called the Slow River. “It is only what people say,” she told you, and put it away.',
+    },
+    {
+      when: 'schrund',
+      who: 'oskar',
+      text: 'At the deep glacier crack Oskar took out his camera and waited for the light. Then he put the camera away. He had not taken a picture.',
+    },
+    {
       when: 'shoulder',
       who: 'tamar',
       text: 'At the broad ledge Tamar touched the rock where the book said he had turned.',
@@ -354,6 +432,14 @@ export const KESTREL: Mountain = {
       when: 'summit',
       who: 'bilal',
       text: 'Bilal opened the tin at last. It held the cheap tea Ezra liked. They made the tea at the summit, in his mug, and passed it around.',
+    },
+    {
+      when: 'you:past:shoulder',
+      text: 'You walked on from the broad ledge. This was as far as Ezra had come.',
+    },
+    {
+      when: 'you:summit',
+      text: 'You stood on the summit of Kestrel Pike. “I will try again next year,” Ezra had written. You said his name once, out loud.',
     },
   ],
   places: [

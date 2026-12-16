@@ -41,7 +41,7 @@ interface Driver {
   season: SeasonState;
   slowUntil: number;
   noteUntil: number;
-  storyUntil: number;
+  tellUntil: number;
   stampUntil: number;
   endAt: number;
   skipping: boolean;
@@ -89,15 +89,16 @@ async function setup() {
 it('waits for choices, slows for reading and leaves response time for calls', () => {
   expect(playbackRate(true, false, false, true)).toBe(0);
   expect(playbackRate(true, true, false, true)).toBe(0);
-  // Reading is min(attention rate, selected base): never Skip's 1200 and never the fast 2.4.
-  expect(playbackRate(false, true, false, true)).toBe(0.25);
+  // Reading is min(attention rate, selected base), never the fast 2.4. Skip has its own rate: it has stopped already
+  // for what it should stop for, and neither an old bubble nor somebody's wish to go down takes it away.
+  expect(playbackRate(false, true, false, true)).toBe(1200);
   expect(playbackRate(false, true, true, false)).toBe(0.25);
   for (const speed of ['auto', 'normal', 'fast'] as const)
     expect(playbackRate(false, true, false, false, speed)).toBe(0.25);
   for (const attention of [false, true])
-    for (const skip of [false, true]) expect(playbackRate(false, true, attention, skip, 'slow')).toBe(0.15);
+    expect(playbackRate(false, true, attention, false, 'slow')).toBe(0.15);
   expect(playbackRate(false, false, false, true, 'slow')).toBe(1200);
-  expect(playbackRate(false, false, true, true)).toBeLessThan(1);
+  expect(playbackRate(false, false, true, true)).toBe(1200);
   expect(playbackRate(false, false, false, false)).toBe(0.8);
   expect(playbackRate(false, false, false, false, 'slow')).toBe(0.15);
   expect(playbackRate(false, false, false, false, 'fast')).toBe(2.4);
@@ -189,7 +190,7 @@ it('keeps the ending transition behind an open menu and resets transient deadlin
   d.season = next.season;
   d.begin(next.climb, next.season.start as string);
   expect(d.slowUntil - performance.now()).toBe(7500);
-  expect([d.noteUntil, d.storyUntil, d.stampUntil, d.endAt]).toEqual([0, 0, 0, 0]);
+  expect([d.noteUntil, d.tellUntil, d.stampUntil, d.endAt]).toEqual([0, 0, 0, 0]);
 });
 
 // Mocked offsets: source-unit evidence only. Fonts, clipping, pointer and scroll are not measured here.
