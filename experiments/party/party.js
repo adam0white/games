@@ -18,6 +18,7 @@ import { drawStickers, stickerPic } from './stickers.js';
 import { PREVIEWS, FACTS } from '/all/facts.js';
 import { MAIN } from '/experiments/catalog.js';
 import { SMALL, playersOf } from '/small/catalog.js';
+import { mark } from '/small/marks.js';
 import { rooms } from '/all/rooms.js';
 import { siteName } from '/all/site.js';
 
@@ -96,6 +97,8 @@ const bookName = g => (lang() === 'tr' && g.tr) || g.title;
 let played = [];
 function drawBook() {
   try { played = playedAll(store, known); } catch { played = []; }
+  // A small game Pocket counts as tried has its sticker too: its own save can say so when no visit was noted. Those come last.
+  for (const { slug } of smallOnly) if (!played.some(g => g.slug === slug) && mark(slug).cls !== 'new') played.push({ slug });
   const got = new Set(played.map(g => g.slug)), n = got.size, all = book.length;
   drawStickers({ list: $('stickers'), book, got, nameOf: bookName, href: link, lang: lang(), t });
   $('shelfLine').textContent = n === all ? t('stickersAll') : t('stickersLine', { n: num(n), all: num(all) });
