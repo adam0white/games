@@ -1,5 +1,5 @@
 import { lab } from '../kit/lab.js';
-import { homePlay, hubLink } from '../kit/home.js';
+import { homePlay, homeResult, hubLink } from '../kit/home.js';
 
 // A Unity WebGL build (source outside this repo; see NOTES.md). The files are gzip with Unity's own
 // unpacking, so they need no content-encoding header from the server.
@@ -58,7 +58,7 @@ else {
       if (!autoplay) homePlay('exile');
       rec.start(data);
       box.style.display = 'none';
-    } else if (name === 'end') { rec.end(data.outcome, data); box.style.display = ''; more.hidden = false; }
+    } else if (name === 'end') { if (!autoplay) homeResult('exile', data.outcome); rec.end(data.outcome, data); box.style.display = ''; more.hidden = false; }
     else rec.event(name, data);
   };
   addEventListener('error', e => { if (errors++ < 3) rec.event('pageError', { msg: String(e.message).slice(0, 200) }); });

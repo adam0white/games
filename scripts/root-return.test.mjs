@@ -91,6 +91,10 @@ test('Exile gives local evidence only when Unity confirms play started', async t
   assert.deepEqual(playedGames(storeOf(Object.fromEntries(data)), GAMES), [{ slug: 'exile', at: result.at }]);
   assert.notEqual(mark('exile').cls, 'finished');
   assert.notEqual(status('exile'), 'won');
+  assert.deepEqual(stickerGames(storeOf(Object.fromEntries(data)), GAMES, []), [], 'a start earns no sticker');
+  window.exileEvent('end', '{"outcome":"died"}');
+  assert.equal(JSON.parse(data.get('hub:results')).exile.runs, 1);
+  assert.deepEqual(stickerGames(storeOf(Object.fromEntries(data)), GAMES, []).map(g => g.slug), ['exile'], 'a finished run does');
 });
 
 test('only a consumed departure can give a server game play evidence after 60 seconds', t => {
