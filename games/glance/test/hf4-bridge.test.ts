@@ -57,7 +57,7 @@ it('starts a conditional pair only after both decisions and records each reached
   const people = w.people.slice(0, 2);
   const offer = {
     id: 'pair',
-    action: 'read',
+    action: 'walk',
     label: 'read a short record',
     duration: 5,
     effort: 0.03,
@@ -70,7 +70,7 @@ it('starts a conditional pair only after both decisions and records each reached
   beginTogether(people);
   expect(people.every((p) => p.activity?.affordanceId === offer.id)).toBe(true);
   tick(people[0]!, people[0]!.activity!.endsAt);
-  const first = finish(people[0]!, { action: 'read', at: people[0]!.now, status: 'completed' });
+  const first = finish(people[0]!, { action: 'walk', at: people[0]!.now, status: 'completed' });
   expect(first?.status).toBe('completed');
   expect(people[0]!.activity).toBeNull();
   expect(people[1]!.activity).not.toBeNull();
@@ -78,7 +78,7 @@ it('starts a conditional pair only after both decisions and records each reached
     .flatMap((x) => x.inputs)
     .filter((x) => x.kind === 'action.resolved' && x.payload.stage === 'finish');
   expect(resolved).toHaveLength(2);
-  expect(finish(people[1]!, { action: 'read', at: people[1]!.now, status: 'completed' })?.status).toBe(
+  expect(finish(people[1]!, { action: 'walk', at: people[1]!.now, status: 'completed' })?.status).toBe(
     'completed',
   );
   expect(people.every((p) => p.activity === null)).toBe(true);
@@ -104,7 +104,7 @@ it('retains the actual request assent across interruption of an existing activit
   expect(people.every((p) => p.activity?.affordanceId === 'stove')).toBe(true);
   const reading = {
     id: 'joint-read',
-    action: 'read',
+    action: 'walk',
     label: 'read the received record together',
     duration: 5,
     effort: 0.03,
