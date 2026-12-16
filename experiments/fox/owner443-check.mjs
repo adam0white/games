@@ -36,14 +36,14 @@ test('a day away reads as paid minutes, up to the watch limit',async()=>{
   const line=p.get('earlyReturn').textContent;
   assert.ok(line.startsWith('Paid for '+limit.toLocaleString('en')+' minutes away: +') || line.startsWith('Paid for '+limit+' minutes away: +'),line);
 });
-test('Curtain says how soon the old pay returns, Manager how soon every prop does',async()=>{
+test('Curtain and Manager say how soon the old pay returns',async()=>{
   const d=sample();d.run.company.encore.gross=1e8;
   const p=await open(d);p.press('curtain');
-  assert.match(p.get('rates').textContent,/ a second, old pay back (in about \d+ min|in over 60 min|right away)$/);
+  assert.match(p.get('rates').textContent,/ a second, old pay back (in about \d+ min|in over 2 hours|right away)$/);
   const {rungState}=await import('./frame.js'),s=structuredClone(p.state().run.company);
   const slow=k=>rungState(s,g.view(s),'encore',1,{best:undefined,quotes:{encore:{gain:1,before:1,sameProps:2,reason:'rebuild',rebuildSeconds:k}}});
   s.orders={encore:{when:'peak',value:1}};
-  assert.match(slow(600).wait,/Allow about 10 min to buy every prop back/);
+  assert.match(slow(600).wait,/Old pay back in about 10 min/);
 });
 for(const from of ['stage','parts'])test('a part Show opened from '+from+' returns there, and the button says so',async()=>{
   const d=sample('tour'),h=d.run;

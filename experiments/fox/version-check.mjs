@@ -137,6 +137,13 @@ const late=stages['night-unlocked'].save;
   assert.equal(rows.length,9);
   p.goPage('parts');p.press('partTitle');p.get('rigs').children[1].children[0].click();p.idle();
   assert.ok(p.get('oldTellings').children.some(el=>el.textContent.endsWith('example')));
+  // The newly seated class or a stocked wallet can outrank the next lesson.
+  for(let i=0;i<5 && ['placeBest','openAll','buyAll'].includes(p.get('climb').dataset.to);i++){
+    const before=rate(p.state().run.company);
+    p.press('climb');
+    if(p.get('returnChart').open)p.press('closeChart');
+    assert.ok(rate(p.state().run.company)>before);
+  }
   assert.equal(p.get('climb').dataset.to,'part');
   p.press('climb');assert.equal(p.get('partTitle').dataset.job,'9');
 }

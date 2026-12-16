@@ -265,6 +265,9 @@ export function verify(rows){
   assert.ok(Math.abs(mid.first.encore/7.9-1)<=.10);
   for(const [k,t] of [['encore',8],['tour',16]])assert.ok(Math.abs(mid.first[k]/t-1)<=.1,k);
   verifyPace(mid.parts);
+  const previous=[0,7.9,15.8,25.8,49.6,86,132,208,311.9];
+  for(let i=1;i<previous.length;i++)
+    assert.ok(Math.abs(mid.parts[i]/previous[i]-1)<=.10,names[i]+' vs 0.44.4: '+mid.parts[i]);
   assert.ok(Math.abs(mid.income/381240823-1)<=.1,'total income through Night vs 0.43.1 '+mid.income);
   for(const r of mid.ratios.slice(0,2))assert.ok(r>=1.4&&r<=2,'ratio '+r);
   // Answer also needs invitations. That wait is outside the School
@@ -284,7 +287,7 @@ export const matrix=()=>[55,75,92].flatMap(q=>[0,.5,1.5].map(a=>calculate(q,a)))
 // The independent visit driver checks this record in newestWalk(). It
 // accumulates *active* minutes and leaves the theatre between visits.
 export const reference=[0,7.5,13.5,20,36,43,50,69,88,7.5,13.5,20,22];
-export const adjacent=[0,7.5,13.5,20,99,157,216,295,420,7.5,13.5,20,20.5];
+export const adjacent=[0,7.5,13.5,20,109,167,226,312.5,430,7.5,13.5,20,20.5];
 export const elapsed=[0,7.5,483.5,490,1446,1923,1930,2889,3848];
 const prior=[0,7.5,13.5,20,49,117,320,532.5,2755,7.5,13.5,20,22];
 const actual=[0,24,null,59,73,80,null,null,null,15,34,48,null];
@@ -309,7 +312,7 @@ export function report(rows){
     'Stars available at first opportunity, after earlier purchases. A dash means the previous level was never bought.',
     table(['Score','Auto '+l.props,...game.speedCosts.map((n,i)=>game.intervals[i+1]+'s '+n),'Bow '+l.encore,'Tour '+l.tour,'School '+l.school,'Bow owned by fourth'],
       center.map(({skill,stars:s})=>[skill,s.Auto,s['8s'],s['4s'],s['2s'],s.Bow,s.Tour,s.School,s.fourth?'yes':'no'].map(x=>x??'—'))),
-    table(['Minute','Visits 0.37.1','Visits 0.44.4','Elapsed','No gaps','Continuous 65','vs visits','vs no gaps','Owner 0.34','Hand 80','vs owner'],
+    table(['Minute','Visits 0.37.1','Visits 0.45.0','Elapsed','No gaps','Continuous 65','vs visits','vs no gaps','Owner 0.34','Hand 80','vs owner'],
       names.map((n,i)=>[n,prior[i],reference[i],elapsed[i]??'—',adjacent[i],round(ref.minutes[i]),delta(reference[i],ref.minutes[i]),delta(adjacent[i],ref.minutes[i]),actual[i]??'—',round(owner.minutes[i]),delta(actual[i],owner.minutes[i])])),
     'Visits count active minutes in three ten-minute visits a day. Night takes '+reference[8]+' active minutes spread over '+elapsed[8]+' elapsed minutes. Running the same visits back to back takes '+adjacent[8]+' minutes. The calculator measures continuous minutes. Use that clock for the pace target. The visit driver budgets lessons in slots, including a shorter Bite lesson before School and Lamp. It opens as soon as a record is available. From Call through Night it spends earnings and benefits from rehearsals between visits. Removing the gaps delays Call and Street past the calculator because the driver fits shows into ten-minute blocks and requires two free minutes to start one. The two policies also buy and reset at different opportunities. Late costs explain the much longer historical Night.',
     'The owner played 0.34 once. Bow and Tour include human decisions. Bird and Lamp are lesson starts, nine and eleven minutes after their resets. The model starts immediately, buys the cheapest prop on each visit and uses current prices. Earlier starts carry through School and Call. Street lags because this hand buys one level per visit with no Auto. Compare the full basket at the same score below. The actual purchases and pauses are unknown. These are scenarios only.',
@@ -363,7 +366,7 @@ else if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
   console.log(report(rows));
   console.log('Same middle hand and equipment, total echoes using linear seats and falling returns',
     Math.round(rows[4].linearIncome),Math.round(rows[4].income));
-  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['Without Auto pause',...beforePause],['0.43.1',0,7.9,15.8,25.8,49.6,84,132,212,333.9,7.9,15.8,25.8,31.7],['0.44.4',...rows[4].minutes.map(round)]]));
+  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['Without Auto pause',...beforePause],['0.43.1',0,7.9,15.8,25.8,49.6,84,132,212,333.9,7.9,15.8,25.8,31.7],['0.45.0',...rows[4].minutes.map(round)]]));
   console.log('Minutes from the start or School. Moon, Bird and Bite share the first active cycle. Idle branches at each unlock before School.');
   console.log(table(['Part','Helpers','Start','Bow','Tour','School','Idle Bow','Idle from save','Next active Bow'],
     cycles.map(c=>[c.part,c.helpers,...[c.start,c.encore,c.tour,c.school,c.idle,c.fromSave,c.funded].map(round)])));
@@ -395,14 +398,14 @@ async function compareRules(){
     ['old Auto',revert(after,'export function buyProps','function wind')],
     ['old class schedule',revert(revert(after,'const classBows','function threshold'),'function award','function ready')],
     ['before show floor',now.replace('Math.max(floor,bonus*(hard?hardPay:1))','bonus*(hard?hardPay:1)')],
-    ['0.44.4',now],
+    ['0.45.0',now],
     ['sparks only',price(now,'0')],
   ];
   for(const [label,js] of rows){
     const code=js.replace(/from '([.][^']+)'/g,(_,path)=>"from '"+new URL(path,file).href+"'");
     const game=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
     const {parts,income,nights}=calculate(75,.5,1,{game});
-    if(label==='0.44.4' || label==='before show floor'){
+    if(label==='0.45.0' || label==='before show floor'){
       const times=['school','street','night'].map(id=>{
         const s=game.restore(unpack(saves[id]).run.company),work=game.showWork(s.job);
         const worth=w=>+(game.showQuote(s,w).bonus/game.rate(s)/60).toFixed(3);

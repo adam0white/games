@@ -1,4 +1,87 @@
-# The Fox Ate the Moon · 0.44.4
+# The Fox Ate the Moon · 0.45.0
+
+## Independent repair · 2026-12-16
+
+GPT-6 reviewed `fdee4766` against `fox/briefs/fix55-host.md`. Three read-only reviewers traced input, goals and forecasts. I reproduced the failures in [owner45-check.mjs](owner45-check.mjs) and made the repairs. Keep 0.45.0, prices, layout and saves unchanged. The coordinator owns browser checks and release. Adam judges play.
+
+- A press on Show Bird bought Seats for 177 echoes when the goal changed. Remember the action at pointer or key down. Ignore repeated Enter. Discard a changed action on release. On the goal or a receipt, recheck the winning offer and its prop levels, jobs or helper posts. If Auto changed that offer, show the current goal and spend nothing.
+- Buy all left a dead Undo when it bought another level of the same prop. Retire that Undo, as Auto does. Pause repeat countdowns during a press or Undo. This keeps Cancel usable in the last second and gives helper moves all five seconds to restore posts and assignments.
+- A Bow ran during a suspended show on tab return and reload. Defer orders while play is covered. Keep income and authorized buyers active. Skip repeat polling during a paused watch. The 24-hour regression fell from 2,088 ms to 6 ms locally.
+- A delayed quote used later helper skill and said a four-second recovery was immediate. Pausing Auto or buying lasting levels changed a 39-second quote to 160 or 11 seconds. Capture the skill, buyer switches and lasting levels at quote time. A 39-second Tour displayed one minute. Use the nearest minute when accurate within 25%, otherwise show seconds. This supersedes rounding up below.
+- Auto allowed 981 seconds for payback because it considered only the first viable Bow. Compare the time to earn larger awards with the rebuild delay. The second award paid immediately around 540 seconds, so the existing 600-second minimum applies.
+
+All 16 new checks failed against the three original modules at `fdee4766`. The full Fox Node batch below passed before the last receipt key and buyer and lasting snapshot fixes. On the final code, owner45, owner441, replay and owner443 passed 103 checks together. Load measured 345,605 gzip bytes. The four hands passed all nine parts. The last watch ran in 12 ms paused and 112 ms active. To check old saves I loaded each version’s `reviewSaves()` and HTML from Git in memory (`64d55d24`, `02c7b814`). All 13 checkpoints per version loaded twice with gear, take IDs, placements and progress intact and no echo loss. The harness simulates the page. Only the coordinator can verify real input, layout and audio here.
+
+## Recovery, goals and Auto · 2026-12-16
+
+GPT-6 ported the unshipped parts of fix54 by hand onto 0.44.4. A second reader checked the job scripts. The coordinator owns browser checks, git and deployment. Adam judges the play. The local sources are the 0.45.0 brief, `fox/briefs/fix54-host.md` and `fox/fix54/` beside this checkout.
+
+- I retained 0.44.4’s every-tab notices, cancellation and one-minute Bow and Tour holds. Keep disabled repeats disabled on reload. Keep the save format and key. Tests live in [replay-check](replay-check.mjs) and [owner441-check](owner441-check.mjs).
+- I removed 367 unused entries from [text.js](text.js) after checking constructed keys. Keep at least 4,000 bytes below 350,000 gzip. [load-check](load-check.mjs) enforces both limits. [owner45-check](owner45-check.mjs) inspects the six stage saves for missing words, with a deliberately broken label as a control.
+- [sim.js](sim.js) projects the first second income exceeds the pre-reset rate. It preserves helpers, learning, pauses, buyers and their clocks. It excludes manual spending, shows and later orders. Report over two hours when no crossing occurs in that interval. Round up to whole minutes everywhere. Omit a second estimate with shows. [house-budget](house-budget.mjs) compares the quote with independent one-second steps.
+- Keep class seating and an active lesson first. Offer the selected new lesson on Parts and a first full show on Stage. A scored show clears the lesson goal even with no signed take. Then take the largest immediate gain of at least 5% before ordinary goals. Break equal gains in order of opening, placing and buying. Mark the relevant tabs and include the rate in the accessible name. The receipt uses the same action. Use the existing cheapest-first basket. Apply the existing marginal helper rule from empty posts. Require strictly higher income and allow five seconds to undo both posts and individual assignments.
+- Auto estimates the next eligible Bow, Tour or School at current income, with the same price, pay, age and switching rules. Allow at least ten minutes and use two hours when none qualifies within two hours. Limit recursion by using price and pay inside a projected rebuild. Keep the 10% buffer. Show the reason for holding on Auto and the rule in Book. Use the same decision for spending, scheduling and away time. Skip intervals between economic changes. Cache fixed cast factors only on forecast copies.
+- Match the result card to the next goal. Highlight Retry only for the same action on the same part. Keep the first missed practice retry. [verdict-check](verdict-check.mjs) reads the named part in the visible goal. A Moon retry cannot start Night’s debut. The Parts readiness comparison in [owner42-check](owner42-check.mjs) runs after Bird’s first score. I added the gain and Auto text templates to [labels.json](labels.json) without exempting them from the audit.
+- For repeated Tour forecasts I bound the best possible income before simulating. With fixed skills, a prop’s fractional gain is greatest when other props are absent. Price each prop alone against the larger of a Bow and 600 seconds at the crossing rate. Combine these optimistic levels with the maximum audience. Skip the simulation only when even that rate falls short. [owner45-check](owner45-check.mjs) compares the whole watch with 86,400 independent one-second calls, including purchase and reset times.
+- Only tune prices. At five helpers set the base Bow to 21,000 before relief and require six minutes of income for a repeat on tour. Set tuition at 12 and 14 helpers to 94M and 225M. Add tuition relief after two hours, capped at a divisor of four for five helpers and seven for the other classes through 14. The unadjusted Call and Towns were too early.
+- The original tester save was unavailable. The shipped Night save starts with empty props. [owner45-check](owner45-check.mjs) reconstructs the reported later state with 673M, 15 helpers on Seats, levels 11/10/10, nine applause, 15 bookings, the square, a 5.49 multiplier and a scored unsigned Night. Open all ready, Buy all and Place helpers for best raise 49,168/s to 134,357/s in three taps without shows.
+- I could not reproduce the three reported job failures on 0.44.4 from the root or the game folder. The 0.34.0 notes below record them at `090a773d`. [Answer](jobs/answer/check.mjs) and [Night](jobs/night/check.mjs) already await 3D initialization. [Call](jobs/call/check.mjs) already checks the arrow’s drawn direction. I kept those scripts and games intact.
+
+[pace-calc](pace-calc.mjs) measures part starts in minutes at score 75 and half a show per minute. Each start has a 10% limit relative to 0.44.4. Active Bows took 4–7.9 minutes from class starts and 5.9–8 from the six saves.
+
+| Build | Moon | Bird | Bite | Lamp | Call | Street | Answer | Towns | Night |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.44.4 | 0 | 7.9 | 15.8 | 25.8 | 49.6 | 86 | 132 | 208 | 311.9 |
+| 0.45.0 | 0 | 7.9 | 15.8 | 25.8 | 52.8 | 91.1 | 137.2 | 189.1 | 293 |
+
+### Node evidence
+
+- First frame gzip measured 349,505 bytes on 0.44.4, 342,932 after pruning and 345,148 on 0.45.0. That leaves 4,852 bytes free. The first-run audit covered 79,219 frames and 482 templates. The glossary checked 7,663 strings and fragments.
+- The final combined run passed all 26 rule checks and the page, career and sound regressions. Both two-hour disclosure walks passed at 60 Hz. All 16 observed first recovery times in the four 45-minute walks matched the forecast to the second. The middle player's largest part-start change was 9.1% earlier at Towns.
+- Night spent from 26M on six levels at both 15 and 24 hours. With a 24-hour watch and both repeats it completed 262 purchases and resets in 105 ms. Their times and the final rate matched the one-second run. Timings are local measurements.
+- Cold, pending, bots, all five lesson sizes, eight standalone job checks, eight job bot scripts and Bite’s demo passed. The full combined check ran again after the result-card correction. No browser, live recording or deployment was tested.
+
+| Scripted hand | Parts | Observed result |
+| --- | --- | --- |
+| Careful | 9/9 | Passed |
+| Still | 0/9 | Failed as required |
+| Repeat one gesture | 0/9 | Failed as required |
+| Primary each second | 0/9 | Failed as required |
+
+### Coordinator checks
+
+Run the Node checks serially with Node 26.12.0. Run the kit check before and after integrating. Check lane before committing.
+
+```sh
+node experiments/kit/check/phone.mjs
+node lab/scripts/suite-lock.ts -- sh -ec '
+  cd experiments/fox
+  node check.mjs
+  node cold-check.mjs
+  node pending-check.mjs
+  node bots.mjs
+  node lesson-bots.mjs --matrix
+  for file in jobs/*/check.mjs jobs/*/bots.mjs jobs/bite/demo-check.mjs
+  do node "$file"
+  done
+'
+npm run check:lane
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In another terminal with Playwright installed, run these commands from the root.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+OUT="$(mktemp -d /private/tmp/fox450.XXXXXXXX)"
+node experiments/fox/keys-check.mjs http://127.0.0.1:4173/fox/
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ "$OUT/stage"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ "$OUT/pointers" --pointers
+```
+
+Inspect goal, hold, badge and undo legibility at 320×568, 390×844, 414×725, 1222×883 and 1280×720. Check keyboard focus, 44 px targets and cancellation on each tab. Listen after first input. Stop the server and remove the captures. All visual claims here are inferred.
+
+## 0.44.4
 
 ## Auto keeps buying, and the Bow starts on every tab · 2026-12-15
 
@@ -487,6 +570,20 @@ The two full commands loaded the earlier receipt probe. Both stopped at the Crit
 
 The final bots.mjs --week run passed, including both 365-day cases. The largest relative error between bulk progression and 86,505 steps was 2.189 × 10⁻¹³. Other Node evidence includes 17 replay tests, 24 stage and Show tests, 646 button names, 285 price contexts, the 79,219-frame label audit, both 120-minute walks and all nine parts with keyboard, touch and assisted controls. The contract and page drivers also passed separately at 414, 1222 and 390 px. The three-note check measures graph construction and peak gain only.
 
+### Node evidence
+
+- First frame gzip measured 349,505 bytes on 0.44.4, 342,932 after pruning and 345,148 on 0.45.0. That leaves 4,852 bytes free. The first-run audit covered 79,219 frames and 482 templates. The glossary checked 7,663 strings and fragments.
+- The final combined run passed all 26 rule checks and the page, career and sound regressions. Both two-hour disclosure walks passed at 60 Hz. All 16 observed first recovery times in the four 45-minute walks matched the forecast to the second. The middle player's largest part-start change was 9.1% earlier at Towns.
+- Night spent from 26M on six levels at both 15 and 24 hours. With a 24-hour watch and both repeats it completed 262 purchases and resets in 105 ms. Their times and the final rate matched the one-second run. Timings are local measurements.
+- Cold, pending, bots, all five lesson sizes, eight standalone job checks, eight job bot scripts and Bite’s demo passed. The full combined check ran again after the result-card correction. No browser, live recording or deployment was tested.
+
+| Scripted hand | Parts | Observed result |
+| --- | --- | --- |
+| Careful | 9/9 | Passed |
+| Still | 0/9 | Failed as required |
+| Repeat one gesture | 0/9 | Failed as required |
+| Primary each second | 0/9 | Failed as required |
+
 ### Coordinator checks
 
 Run the shared phone check on the baseline and the revision. Use the pinned Node and workspace tools from repository root. Run the local server in one terminal and the browser commands in a second terminal. Stop the server and remove task captures after review.
@@ -652,6 +749,20 @@ Node 26.12.0 passed owner43-check.mjs, section-check.mjs, access-bots.mjs, bots.
 
 The combined checks ran while this build was changing. check.mjs reached the Call trick with the earlier pointer driver. career-check.mjs passed in a fresh process with the corrected release. bots.mjs stopped at the old early-disclosure check. The corrected test permits the exact locked captions and helper offer while continuing to reject injected early announcements. Both simulated walks passed on rerun. Fresh processes also passed the career, comfort, frame, play length, verdict, guided-hand and contract checks, page play at 414, 1222 and 390 px, and the two kit recording checks. Run both complete commands on the final revision. The harness uses a local recorder transport, simulated browser controls and CPU stand-ins for graphics. No person has judged this revision.
 
+### Node evidence
+
+- First frame gzip measured 349,505 bytes on 0.44.4, 342,932 after pruning and 345,148 on 0.45.0. That leaves 4,852 bytes free. The first-run audit covered 79,219 frames and 482 templates. The glossary checked 7,663 strings and fragments.
+- The final combined run passed all 26 rule checks and the page, career and sound regressions. Both two-hour disclosure walks passed at 60 Hz. All 16 observed first recovery times in the four 45-minute walks matched the forecast to the second. The middle player's largest part-start change was 9.1% earlier at Towns.
+- Night spent from 26M on six levels at both 15 and 24 hours. With a 24-hour watch and both repeats it completed 262 purchases and resets in 105 ms. Their times and the final rate matched the one-second run. Timings are local measurements.
+- Cold, pending, bots, all five lesson sizes, eight standalone job checks, eight job bot scripts and Bite’s demo passed. The full combined check ran again after the result-card correction. No browser, live recording or deployment was tested.
+
+| Scripted hand | Parts | Observed result |
+| --- | --- | --- |
+| Careful | 9/9 | Passed |
+| Still | 0/9 | Failed as required |
+| Repeat one gesture | 0/9 | Failed as required |
+| Primary each second | 0/9 | Failed as required |
+
 ### Coordinator checks
 
 Run the shared phone check on the baseline and the revision. Use the pinned Node and workspace tools from repository root. Run the local server in one terminal and the browser commands in a second terminal. Stop the server and remove task captures after review.
@@ -792,6 +903,20 @@ Node 26.12.0 returned zero from check.mjs, bots.mjs, pace-calc.mjs and pace.mjs 
 
 The final browser fixture and CSS offset keep the recording notice below the selector on restored Parts. The Node fixture resumed on Parts with both elements visible and reached Manager. I reran the cold check after that CSS change. It measured 342,799 gzip bytes. No person played this patch here. The Node harness cannot verify pixels, physical input, accessibility announcements, actual audio, browser focus, unload transport or server storage.
 
+### Node evidence
+
+- First frame gzip measured 349,505 bytes on 0.44.4, 342,932 after pruning and 345,148 on 0.45.0. That leaves 4,852 bytes free. The first-run audit covered 79,219 frames and 482 templates. The glossary checked 7,663 strings and fragments.
+- The final combined run passed all 26 rule checks and the page, career and sound regressions. Both two-hour disclosure walks passed at 60 Hz. All 16 observed first recovery times in the four 45-minute walks matched the forecast to the second. The middle player's largest part-start change was 9.1% earlier at Towns.
+- Night spent from 26M on six levels at both 15 and 24 hours. With a 24-hour watch and both repeats it completed 262 purchases and resets in 105 ms. Their times and the final rate matched the one-second run. Timings are local measurements.
+- Cold, pending, bots, all five lesson sizes, eight standalone job checks, eight job bot scripts and Bite’s demo passed. The full combined check ran again after the result-card correction. No browser, live recording or deployment was tested.
+
+| Scripted hand | Parts | Observed result |
+| --- | --- | --- |
+| Careful | 9/9 | Passed |
+| Still | 0/9 | Failed as required |
+| Repeat one gesture | 0/9 | Failed as required |
+| Primary each second | 0/9 | Failed as required |
+
 ### Coordinator checks
 
 From the repository root, run the kit phone check on the unchanged baseline and again on the revision. Use the pinned Node version.
@@ -929,6 +1054,20 @@ Both 120-minute page runs and all four 45-minute timing and recovery profiles pa
 
 The combined check.mjs run stopped on a fixture whose wallet no longer covered Seats. The full bots.mjs process had already loaded the earlier first-minute word counter and failed on the six-word definition. The separate page driver also expected Stars after the first trick. After fixing those cases I ran the affected checks and the remaining groups separately under the time limit. They passed, including the single-part visits, installed-game play, close-button count and both disclosure runs. After correcting the Moon section display I reran the focused suite, the 27 starts, pointer driver and label audit. All four passed. The coordinator should confirm both combined exit codes on the final files.
 
+### Node evidence
+
+- First frame gzip measured 349,505 bytes on 0.44.4, 342,932 after pruning and 345,148 on 0.45.0. That leaves 4,852 bytes free. The first-run audit covered 79,219 frames and 482 templates. The glossary checked 7,663 strings and fragments.
+- The final combined run passed all 26 rule checks and the page, career and sound regressions. Both two-hour disclosure walks passed at 60 Hz. All 16 observed first recovery times in the four 45-minute walks matched the forecast to the second. The middle player's largest part-start change was 9.1% earlier at Towns.
+- Night spent from 26M on six levels at both 15 and 24 hours. With a 24-hour watch and both repeats it completed 262 purchases and resets in 105 ms. Their times and the final rate matched the one-second run. Timings are local measurements.
+- Cold, pending, bots, all five lesson sizes, eight standalone job checks, eight job bot scripts and Bite’s demo passed. The full combined check ran again after the result-card correction. No browser, live recording or deployment was tested.
+
+| Scripted hand | Parts | Observed result |
+| --- | --- | --- |
+| Careful | 9/9 | Passed |
+| Still | 0/9 | Failed as required |
+| Repeat one gesture | 0/9 | Failed as required |
+| Primary each second | 0/9 | Failed as required |
+
 ### Coordinator checks
 
 Use Node 26.12.0 from the repository root. Run the kit phone check against the baseline and the revision. The coordinator handles the repository suites and deployment.
@@ -1007,6 +1146,20 @@ GPT-6 built this patch. A second GPT-6 reader checked the input paths. The coord
 The repository scripts reported 612 passes, zero failures and one skip. The lab slug test could not fetch its external list. All 27 openings passed immediately, after a 600 ms frame and after Tab and a focus change. Before filtering keyboard commands, Tab followed by blur reproduced a false Resume in Bird practice. The lesson matrix and the screenshot reader passed at all five sizes. The label audit covered 79,339 simulated frames. These tests use a simulated DOM and no browser. Pixels, pointer capture, audible announcements and human response remain unverified.
 
 The full bot run exited 0. The individual Fox checks, job bots, Bite demo, syntax checks, performance and cadence probes and header comparison passed. A simulated hidden tab and a one-second frame gap preserved the opening at all five sizes. The same gap after contact froze play until the next press. I ran the combined Fox check but could not recover its final exit status. The coordinator should confirm it with `node experiments/fox/check.mjs`. The final targeted rerun of the account test and all 27 openings exited 0.
+
+### Node evidence
+
+- First frame gzip measured 349,505 bytes on 0.44.4, 342,932 after pruning and 345,148 on 0.45.0. That leaves 4,852 bytes free. The first-run audit covered 79,219 frames and 482 templates. The glossary checked 7,663 strings and fragments.
+- The final combined run passed all 26 rule checks and the page, career and sound regressions. Both two-hour disclosure walks passed at 60 Hz. All 16 observed first recovery times in the four 45-minute walks matched the forecast to the second. The middle player's largest part-start change was 9.1% earlier at Towns.
+- Night spent from 26M on six levels at both 15 and 24 hours. With a 24-hour watch and both repeats it completed 262 purchases and resets in 105 ms. Their times and the final rate matched the one-second run. Timings are local measurements.
+- Cold, pending, bots, all five lesson sizes, eight standalone job checks, eight job bot scripts and Bite’s demo passed. The full combined check ran again after the result-card correction. No browser, live recording or deployment was tested.
+
+| Scripted hand | Parts | Observed result |
+| --- | --- | --- |
+| Careful | 9/9 | Passed |
+| Still | 0/9 | Failed as required |
+| Repeat one gesture | 0/9 | Failed as required |
+| Primary each second | 0/9 | Failed as required |
 
 ### Coordinator checks
 

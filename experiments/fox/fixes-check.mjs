@@ -37,7 +37,7 @@ for(const band of [1,2,3]){
 }
 assert.equal(F.cost(1),'1 star');
 assert.equal(W.stars(1),'+1 star');
-const rawBow=saved('bow-ready');rawBow.run.manual.encore=5;rawBow.run.buys=5;
+const rawBow=saved('bow-ready');rawBow.run.manual.encore=5;rawBow.run.buys=5;rawBow.run.company.echoes=0;
 const b=await open(rawBow);
 assert.ok(!b.get('clearWarning'));
 assert.equal(b.get('climb').dataset.to,'encore');

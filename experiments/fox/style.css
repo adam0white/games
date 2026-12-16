@@ -2267,7 +2267,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #marks button{--base-col:#321625;max-width:none}
 #marks [data-current=yes]{--shade:inset 0 -3px var(--gold);--base-col:#603248}
 #bottom #settings::before{content:"⚙";line-height:16px}
-#bottom #curtain[data-worth=yes]::after,#bottom #stars[data-pays=yes]::after{content:"";position:absolute;top:6px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--mint)}
+#bottom #marks button[data-pays=yes]::after,#bottom #curtain[data-worth=yes]::after,#bottom #stars[data-pays=yes]::after{content:"";position:absolute;top:6px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--mint)}
 @media(max-width:391px){
   #bottom,#marks{gap:0}
   #bottom button{letter-spacing:-.06em}

@@ -44,11 +44,12 @@ test('diminishing returns on props and parts, spread within 15% of best',()=>{
  for(const key of list.slice(0,8))assert.ok(g.sparkGain(1)>g.sparkGain(2));
 });
 test('spare count, goal, highlighted School row, Best next one seat',async()=>{
- const d=sample();d.run.company.gear=rig;
+ const d=sample();d.run.company.gear=rig;d.run.company.jobs[8].showBest=85;
  const p=await open(d);p.goPage('stage');
  assert.equal(mark(p,'school').dataset.count,'15');
- assert.match(read(p,'climb'),/a second.*15 spare/);
- p.press('climb');assert.equal(mark(p,'school').dataset.count,'14');p.goPage('school');
+ assert.match(read(p,'climb'),/Place helpers for best.*a second/);
+ p.press('climb');assert.equal(g.view(p.state().run.company).unplaced,0);
+ p.press('undoBuy');assert.equal(mark(p,'school').dataset.count,'15');p.goPage('school');
  assert.ok(p.get('pupils').children.some(r=>r.dataset.best==='yes'));
  for(let n=0;n<4;n++){
    const s=p.state().run.company,k=g.seatPlan(s).best;
@@ -246,7 +247,7 @@ test('a scored unsigned show earns lifetime receipts before the take is signed',
  assert.ok(g.act(s,{...work,type:'production',score:94,passed:true,debut:true}));
  assert.ok(g.partEchoes(s,9)>0);
 });
-test('41 minutes away pays 84.5M, then the repeat precedes all three affordable levels',()=>{
+test('41 minutes away pays 84.5M, protects Bow and only repeats on a viable recovery',()=>{
  const s=sample().run.company;
  Object.assign(s,{gear:{wicks:13,cloth:13,seats:13},applause:1,bookings:48,venue:'square',
    auto:{encore:true,wicks:true,cloth:true,seats:true},orders:{encore:{when:'peak',value:1}}});
@@ -254,13 +255,27 @@ test('41 minutes away pays 84.5M, then the repeat precedes all three affordable 
  for(const j of s.jobs.slice(0,8))j.rehearsal.record=5;
  s.encore.minimum=84650000;
  const before=s.lifetime,log=[];
- const buy=k=>log.push([k,s.work]),reset=(_,k)=>log.push([k,s.work]);
+ const buy=(k,n,price,state)=>log.push([k,state.work]),reset=(state,k)=>log.push([k,state.work]);
  g.offline(s,41*60,buy,reset);
  assert.equal(((s.lifetime-before)/1e6).toFixed(1),'84.5');
  assert.ok(Object.keys(rig).reduce((a,k)=>a+g.purchaseQuote(s,k).cost,0)<s.echoes);
  assert.deepEqual(log,[]);
  const at=s.work;
+ const viable=structuredClone(s);
  g.step(s,60,buy,reset);
+ assert.deepEqual(log,[]);
+ assert.equal(g.waitingForBow(s),false);
+ const q=g.advice(s).quotes.encore;
+ assert.equal(q.reason,'rebuild');
+ assert.equal(q.rebuildSeconds,null);
+ // Without extra shows even the full set of buyers cannot restore that rate within two hours.
+ const check=structuredClone(s);
+ check.orders={};
+ assert.ok(g.act(check,{type:'encore'}));
+ g.step(check,7200);assert.ok(g.rate(check)<=q.before);
+ // With three permanent levels on each prop the same order can recover.
+ viable.lasting={wicks:3,cloth:3,seats:3};
+ g.step(viable,60,buy,reset);
  assert.equal(log[0][0],'encore');
  assert.ok(log[0][1]-at<6);
  assert.ok(log.length>1 && log.slice(1).every(([k])=>Object.hasOwn(rig,k)));
@@ -299,7 +314,7 @@ test('a held venue shows its own net rate and recovery',async()=>{
  const b=p.get('square'),rates=p.get('ratestour'),loft=rates.textContent;
  p.event('down',5,b);p.frames(22);
  assert.notEqual(rates.textContent,loft);
- assert.match(rates.textContent,/a second, old pay back (in about \d+ min|in over 60 min|right away)$/);
+ assert.match(rates.textContent,/a second, old pay back (in about \d+ min|in over 2 hours|right away)$/);
  p.event('cancel',5,b);p.frames(16);
  assert.equal(rates.textContent,loft);
 });
