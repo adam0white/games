@@ -35,6 +35,7 @@ const W = words({
     alsoSmall: 'Pocket games:', alsoSmallLabel: 'Two-player pocket games',
     trailerLabel: 'The games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
+    needs3d: 'Needs 3D graphics, which are off in this browser',
     sayNo: 'People can say no', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row',
     keysOk: 'Keyboard', played: 'Played',
@@ -48,6 +49,7 @@ const W = words({
     alsoSmall: 'Cep oyunları:', alsoSmallLabel: 'İki kişilik cep oyunları',
     trailerLabel: 'Oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
+    needs3d: '3B grafik gerekiyor, bu tarayıcıda kapalı',
     sayNo: 'İnsanlar hayır diyebilir', endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     // The Continue row (2026-12-09): this Turkish has not been read by a native speaker.
     cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste',
@@ -282,11 +284,27 @@ function heat(card) {
 }
 
 // ---------- the two looks ----------
+const NEEDS_3D = new Set(['kitchen', 'cinderhill']);
+let graphics3D;
+function canDraw3D() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    try { return !gl.isContextLost(); }
+    finally { gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  } catch { return false; }
+}
 function card(game, i, sizes, opts) {
   const a = el('a', 'card game'); a.href = (game.play || game.href) + langQuery(); a.dataset.slug = game.slug;
   const pic = shot(game, { eager: i === 0, sizes, big: !!opts?.lead });
   if (game.focus != null) pic.style.setProperty('--focus', `${game.focus}%`);
-  a.append(pic, words3(game, opts)); heat(a); return a;
+  a.append(pic, words3(game, opts));
+  if (NEEDS_3D.has(game.slug) && typeof requestAnimationFrame === 'function') {
+    // The first frame can paint the card before creating a graphics context.
+    graphics3D ??= new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(canDraw3D()))));
+    graphics3D.then(ok => { if (!ok && a.isConnected) a.prepend(el('span', 'needs-3d', t('needs3d'))); });
+  }
+  heat(a); return a;
 }
 // TRAILER_SIZES: also in index.html. From 700 px the picture is whole beside the words, at most 512 px wide.
 // SLIDE: how long a game shows when its loop's length cannot be read. A loop under TWICE ms plays twice.

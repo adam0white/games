@@ -5563,34 +5563,53 @@ GAMES['small live'] = async page => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await until(page, () => window.smallState, 'home script again'); await sleep(500);
   assert.deepEqual((await page.evaluate(() => window.smallState())).live, [], 'nothing moves under reduced motion');
 };
-// The collection: the deck puts untried games right after the pick and keeps that order through a visit; a game tried
-// for the first time lights its tile with a note when the player comes back; the sound switch is remembered.
+// An opening is a quiet mark. Earned progress lights its tile, and the deck keeps its order through both visits.
 GAMES['small tried'] = async page => {
   await page.goto(`${base}/notes/button.js`);
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hub:small:intro', '1');
     localStorage.setItem('hub:opened', JSON.stringify({ 'night-saltplate': '2026-11-20', 'wild-pour': '2026-11-24' }));
     localStorage.setItem('night-bells:save', JSON.stringify({ v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 0, sound: true, tries: 1, look: 'amber' })); });
   await page.goto(`${base}/small/?lang=en&day=2026-11-24`); await until(page, () => window.smallState, 'home script');
-  let st = await page.evaluate(() => window.smallState());
+  const st = await page.evaluate(() => window.smallState());
   assert.equal(st.order[0], st.pick, 'the deck starts on the pick');
-  assert.deepEqual(st.tried.sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'played and opened games count as tried');
-  assert.deepEqual(st.order.slice(-3).sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'tried games come last');
-  assert.equal(await page.textContent('#triedText'), `You have tried 3 of ${SMALL.length}`);
-  assert.equal(await page.locator('.tile.lit').count(), 3);
-  // A tile brings its card to the middle; that card's game, new until now, is opened and the player comes back.
+  assert.deepEqual(st.tried, ['night-bells'], 'saved progress earns a sticker and old openings do not');
+  assert.deepEqual(st.order.slice(-3).sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'games with existing marks start at the end');
+  assert.equal(await page.textContent('#triedText'), `You have tried 1 of ${SMALL.length}`);
+  assert.deepEqual(await page.$$eval('.tile.lit', tiles => tiles.map(t => t.dataset.slug)), ['night-bells']);
+  for (const slug of ['night-saltplate', 'wild-pour']) assert.equal(await page.textContent(`.card.${slug} .mark.opened`), 'Opened');
+
   await page.click('.tile[data-i="1"]'); await until(page, () => window.smallState().at === 1, 'a tile brings its card');
   await page.waitForTimeout(600);
   const slug = st.order[1];
-  await page.click(`.card.${slug} a.play`); await page.waitForURL(url => url.pathname === smallPath(slug)); await page.waitForLoadState("networkidle"); // WebKit counts module requests cut off by an early goBack as failed requests
-  await page.goBack(); await until(page, () => window.smallState, 'back on the home');
-  await until(page, s => document.querySelector(`.tile[data-slug="${s}"]`)?.classList.contains('lit'), 'its tile lights', 4000, slug);
-  assert.equal(await page.textContent('#toast'), `New one tried · 4 of ${SMALL.length}`);
-  assert.deepEqual((await page.evaluate(() => window.smallState())).order, st.order, 'the deck keeps its order through the visit');
+  const tile = `.tile[data-slug="${slug}"]`, play = `.card.${slug} a.play`;
+  const open = async () => {
+    await page.click(play); await page.waitForURL(url => url.pathname === smallPath(slug));
+    await page.waitForLoadState('networkidle'); // WebKit reports unfinished module requests on an early Back.
+  };
+  const back = async () => {
+    await page.goBack(); await until(page, () => window.smallState, 'back in Pocket');
+    const { at, order } = await page.evaluate(() => window.smallState());
+    assert.equal(at, 1, 'Back keeps the same card');
+    assert.deepEqual(order, st.order, 'the deck keeps its order through the visit');
+    assert.deepEqual(await page.$$eval('#tiles .tile', tiles => tiles.map(t => t.dataset.slug)), st.order, 'the visible tiles keep that order');
+  };
+  await open(); await back();
+  assert.equal(await page.textContent(`.card.${slug} .mark.opened`), 'Opened', 'opening leaves a quiet mark');
+  assert.equal(await page.locator(`${tile}.lit, ${tile}.pop`).count(), 0, 'opening does not light or animate its tile');
+  assert.equal(await page.textContent('#toast'), '', 'opening does not say New sticker!');
+  assert.equal(await page.textContent('#triedText'), `You have tried 1 of ${SMALL.length}`);
+
+  await open();
+  assert.equal(await page.evaluate(async s => (await import('/kit/home.js')).homeResult(s, 'won'), slug), true, 'the game records a finished run');
+  await back();
+  assert.equal(await page.locator(`${tile}.lit.pop`).count(), 1, 'the finished run lights its tile');
+  assert.equal(await page.textContent('#toast'), `New sticker! 2 of ${SMALL.length} tried`);
+  assert.equal(await page.locator('.tile.lit').count(), 2);
   await page.$eval('#sound', b => b.click()); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
   await page.reload(); await until(page, () => window.smallState, 'home script again');
   assert.equal((await page.evaluate(() => window.smallState())).sound, false, 'sound off is remembered');
   await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
-  assert.equal(await page.textContent('#triedText'), `${SMALL.length} oyunun 4 tanesini denedin`);
+  assert.equal(await page.textContent('#triedText'), `${SMALL.length} oyunun 2 tanesini denedin`);
 };
 // Music (2026-11-29, owner: the home's ♪ "made me think there's something there I can't hear"): the switch says it is
 // music, the first touch anywhere starts a bed under the home, the switch silences it, and a context iOS reports as
