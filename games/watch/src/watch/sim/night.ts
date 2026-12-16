@@ -1501,7 +1501,7 @@ function personLineBare(s: WatchState, n: NightNote): string {
     case 'ran':
       return `${name} panics and runs from ${at}${leavingWhy(s, n.who)}.`;
     case 'slept':
-      return `${name} goes home to sleep, barely able to stay awake.`;
+      return `${name} goes home to sleep${leavingWhy(s, n.who)}.`;
     case 'home':
       return `${name} runs home to ${familyWords(s, n.who) ?? 'the house'} after hearing something nearby.`;
     case 'froze':
