@@ -41,7 +41,13 @@ import {
   ringRoad,
 } from './facts.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
-import { changeReviewStyle, learnResponse, requestPromise, requestReview, weighAdvice } from './hf4-agenda.ts';
+import {
+  changeReviewStyle,
+  learnResponse,
+  requestPromise,
+  requestReview,
+  weighAdvice,
+} from './hf4-agenda.ts';
 import { saturdayRoutineEndsAt } from './hf4-companions.ts';
 import { freshMurmurHf4, type MurmurHf4, playHf4Moment, playHf4Routine } from './hf4-game.ts';
 import { advanceHost } from './hf4-host.ts';
@@ -812,7 +818,16 @@ function weighed(option: Opt, c: Ctx, how: { freely: boolean; bothSaidIt: boolea
   if (harm < 0) return Math.max(-1, harm);
   return how.freely && !how.bothSaidIt ? Math.min(1, gain * SECOND_THOUGHT) : 0;
 }
-const NEEDS_WEIGHED = ['safety', 'belonging', 'esteem', 'autonomy', 'competence', 'leisure', 'meaning', 'rest'] as const;
+const NEEDS_WEIGHED = [
+  'safety',
+  'belonging',
+  'esteem',
+  'autonomy',
+  'competence',
+  'leisure',
+  'meaning',
+  'rest',
+] as const;
 /** How much of a good result is still worth something to her that evening. */
 const SECOND_THOUGHT = 0.35;
 /** What she holds against advice that made her do something she thinks is wrong. */

@@ -1,6 +1,6 @@
 /** Every weekday of the first week has its own shape, and the shape follows from what has already happened. */
 import { expect, it } from 'vitest';
-import { clock } from '../src/sim/game.ts';
+import { cardView, clock, newGame, openMoment, optionsOf, queueInput, runToCard } from '../src/sim/game.ts';
 import { momentById } from '../src/sim/moments.ts';
 import { type Player, playWeek } from './played-week.ts';
 
@@ -53,7 +53,10 @@ it.each([
     // Only Monday is the long ordinary day.
     for (const day of [tue, wed, thu, fri]) expect(day.ids.length).toBeLessThan(mon.ids.length);
 
-    expect(tue.ids[0]).toBe('late-2');
+    // Tuesday opens on whatever her own morning came to.
+    const sleptIn = state.facts.some((fact) => fact.id === 'alarm-2:snooze');
+    if (sleptIn) expect(tue.ids[0]).toBe('late-2');
+    else expect(tue.ids[0]).toMatch(/^(?:early|murat)-2$/u);
     expect(wed.ids.slice(-3)).toEqual(['table-3', 'dinner-3', 'door-3']);
     expect(thu.starts).toBe('17:05');
     expect(fri.starts).toBe('06:40');
@@ -88,3 +91,42 @@ it('makes the second alarm, and the call on Thursday, answer for what came befor
   expect(up.text('mum-4')).toContain('told Mum she would ring at eight');
   expect(slept.text('mum-4')).toContain('The phone rings. It is Mum');
 }, 200_000);
+
+/** Only Monday and Tuesday's first card, so that several seeds are cheap. */
+function tuesday(seed: number, monday: Player) {
+  const s = newGame(seed);
+  for (;;) {
+    if (s.phase === 'evening') queueInput(s, { kind: 'next' });
+    runToCard(s);
+    if (!s.card) continue;
+    const m = openMoment(s)!;
+    if (s.day === 2) return { first: m.id, lines: s.log.filter((l) => l.at === s.card!.openedAt) };
+    const say = monday({
+      id: m.id,
+      pullTo: m.pull.to,
+      options: optionsOf(s, m).map((o) => o.id),
+      view: () => cardView(s)!,
+    });
+    queueInput(s, say ? { kind: 'say', ...say } : { kind: 'quiet' });
+  }
+}
+
+it('lets a good Monday night get her up on Tuesday, sometimes', () => {
+  const seeds = [1, 2, 17, 29, 41];
+  // She carries two held suggestions a day, so they go on the afternoon and the night.
+  const monday =
+    (slump: string, bed: string): Player =>
+    (card) =>
+      card.id === 'slump-1' || card.id === 'bed-1'
+        ? { option: card.id === 'bed-1' ? bed : slump, insist: true }
+        : against(card);
+  const good = monday('walk', 'sleep');
+  const bad = monday('coffee', 'scroll');
+  const after = (player: Player) => seeds.map((seed) => tuesday(seed, player));
+  const mornings = after(good);
+  const early = mornings.filter(({ first }) => first === 'early-2');
+  expect(early.length).toBeGreaterThan(0);
+  expect(early.length).toBeLessThan(seeds.length);
+  expect(early[0]!.lines[0]!.text).toContain('this morning she got up without you');
+  expect(after(bad).map(({ first }) => first)).toEqual(seeds.map(() => 'late-2'));
+}, 300_000);

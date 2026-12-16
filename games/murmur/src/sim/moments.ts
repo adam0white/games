@@ -58,7 +58,9 @@ const UNOPPOSED = 0.5;
 
 /** She put the phone away in good time, with no coffee to keep her up. */
 const goodNight = (c: Ctx) =>
-  !c.tired && coffeeCount(c, c.day - 1) === 0 && /^(?:write|sleep)$/u.test(c.chosen[`bed-${c.day - 1}`] ?? '');
+  !c.tired &&
+  coffeeCount(c, c.day - 1) === 0 &&
+  /^(?:write|sleep)$/u.test(c.chosen[`bed-${c.day - 1}`] ?? '');
 /** After a good night it has hardly anything to say. Then her habit and the alarm are close, and either can win. */
 const AFTER_A_GOOD_NIGHT = 0.05;
 
