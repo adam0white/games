@@ -44,7 +44,7 @@ const worker = new URL('../workers/crumbwar/', import.meta.url);
 const workerRoutes = readFileSync(new URL('wrangler.jsonc', worker), 'utf8');
 function workerPage(href) {
   return existsSync(new URL('public' + href + 'index.html', worker)) &&
-    [...workerRoutes.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].some(([, route]) => route === 'play.adamwhite.work' + href + '*');
+    [...workerRoutes.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].some(([, route]) => route === 'pocketpicnic.party' + href + '*');
 }
 
 test('the main list links each Crumbwar Worker game at its own routed address', () => {
