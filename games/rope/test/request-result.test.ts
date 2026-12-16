@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type ClimbState, MOUNTAINS, type NewInput, queueInput, snapshot } from '../src/sim/climb.ts';
+import { type ClimbState, MOUNTAINS, type NewInput, queueInput, snapshot, step } from '../src/sim/climb.ts';
 import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
@@ -98,8 +98,13 @@ const backToRequests = () => document.querySelector<HTMLButtonElement>('.sheet-b
 
 it('labels accepted rest as rest and retains each authentic HF answer', async () => {
   const driver = await boot();
+  // Somebody on the path is busy walking, and puts it off.
+  queueInput(driver.climb, { t: 'lead', dir: 'up' });
+  queueInput(driver.climb, { t: 'say', to: 'all', act: 'climb', force: 'ask' });
+  for (let i = 0; i < 20; i++) step(driver.climb);
   driver.send({ t: 'say', to: 'all', act: 'rest', force: 'ask' });
-  const answers = driver.climb.lines.filter((line) => line.input === 0);
+  const asked = driver.climb.inputs.length - 1;
+  const answers = driver.climb.lines.filter((line) => line.input === asked);
   expect(answers.some((line) => line.verdict === 'assented')).toBe(true);
   expect(result()?.textContent).toContain('agreed to rest.');
   const details = openAnswers();
@@ -208,9 +213,11 @@ it('distinguishes an old earshot follow from an active close approach and arriva
   }
   c.leader.pos = { place: null, leg: 'meadow', t: 0.43 };
   c.leader.follow = 'tamar';
+  tap('You speak to everyone. Pick someone else.');
   tap('Tamar Vale');
   expect(document.querySelector('.movement-status')?.textContent).toContain('You can hear');
   expect(document.querySelector('.movement-status')?.textContent).toContain('too far away to help');
+  tap('More moves for you');
   tap('walk to Tamar Vale');
   expect(document.querySelector('.movement-status')?.textContent).toContain('On the way to Tamar Vale');
   expect(document.querySelector('.movement-status')?.textContent).toContain('metres');
@@ -296,6 +303,7 @@ it('uses a singular answer caption for one person and plural for the party', asy
 
 it('sends routine rest gently in one tap and retains an explicit pressure choice', async () => {
   const driver = await boot();
+  tap('More requests to people');
   const rest = [...document.querySelectorAll<HTMLButtonElement>('.people-verbs .verb')].find(
     (button) => button.querySelector('span')?.textContent === 'rest',
   );

@@ -36,10 +36,11 @@ it.each(['4.8.1', '4.13.0'])('tells players to start fresh when a %s save is res
 });
 // Seed-7 three-minute control rebased on published HF 4.17.0; old engine hashes are not compared.
 // The ids of the host's inputs are in the hash. They are counted since 2026-12-15 (nextId).
+// Rebased for `rope-hf4-4`: people wait at the hut until the leader leads.
 it('retains current full-state replay hashes', () => {
   const { climb } = newSeason(7);
   for (let i = 0; i < 3; i++) step(climb);
   expect(proofHash(JSON.parse(snapshot(climb)))).toBe(
-    'ead3da3025c3c1350e29278c9191e1a49ff7ca8eea244643461586430657c864',
+    '129868fea276e6d6551f6e0d3af8ec373bc28bf1ba07965cc484adf6a524a38d',
   );
 });

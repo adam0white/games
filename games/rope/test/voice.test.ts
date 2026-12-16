@@ -5,6 +5,8 @@ import { archiveOf } from './archive.ts';
 
 it('uses recorded public narration and names the recorded action alternative', () => {
   const { climb } = newSeason(7);
+  // Under way, so there is something they would rather do than rest.
+  queueInput(climb, { t: 'lead', dir: 'up' });
   queueInput(climb, { t: 'say', to: 'all', act: 'rest', force: 'ask' });
   step(climb);
   expect(climb.lines).toHaveLength(5);

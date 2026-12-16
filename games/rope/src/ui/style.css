@@ -232,10 +232,6 @@ summary:focus-visible {
   font-family: var(--hand);
   font-size: 18px;
 }
-.note .quiet {
-  color: var(--ink-soft);
-  font-style: italic;
-}
 .note button {
   flex: 0 0 44px;
   align-self: center;
@@ -417,9 +413,6 @@ summary:focus-visible {
   font-size: 18px;
   line-height: 1.05;
 }
-.chip svg {
-  display: none;
-}
 .chip small {
   font-size: 14px;
   line-height: 1.1;
@@ -441,6 +434,14 @@ summary:focus-visible {
 /* A choice between ways up needs room for what the map says of each. */
 .verbs.routes {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.routes .way {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+.routes .way .verb-option {
+  display: grid;
 }
 .routes .verb {
   width: 100%;
@@ -472,9 +473,6 @@ summary:focus-visible {
   line-height: 1.1;
   text-align: center;
 }
-.verb svg {
-  display: none;
-}
 .verb:disabled {
   color: var(--ink-soft);
   border-color: var(--ink-soft);
@@ -497,11 +495,6 @@ summary:focus-visible {
   border-width: 2px;
   font-weight: 700;
 }
-.verb-reason {
-  display: block;
-  font-size: 12px;
-  line-height: 1.1;
-}
 .verb.lit,
 .more-actions.lit {
   border-color: var(--rope);
@@ -509,12 +502,6 @@ summary:focus-visible {
 }
 .verb.mine {
   border-style: dotted;
-}
-.sheet-main .secondary-action {
-  display: none;
-}
-.target-hint {
-  display: none;
 }
 .request-result {
   min-height: 44px;
@@ -597,9 +584,6 @@ summary:focus-visible {
   color: var(--ink-soft);
   line-height: 16px;
 }
-.leader-bar .verbs {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
 .company-banner {
   width: 100%;
   height: 44px;
@@ -633,7 +617,7 @@ summary:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  align-items: center;
+  align-items: stretch;
   margin: 6px 0;
 }
 .ask-bar > span {
@@ -1235,21 +1219,9 @@ summary:focus-visible {
   font-size: 11px;
   line-height: 16px;
 }
-.leader-bar .secondary-action,
-.sheet-leader-more .more-actions {
-  display: none;
-}
 .leader-bar .you-label {
   min-height: 16px;
   line-height: 16px;
-}
-.leader-bar .verb-reason {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
-  max-width: 100%;
-  font-size: 11px;
 }
 .all-answers {
   display: flex;
@@ -1382,7 +1354,6 @@ body {
 .movement-status,
 .caption,
 .footer,
-.verb-reason,
 .force small,
 .force-reason,
 .all-answers,
@@ -1441,11 +1412,6 @@ body {
   max-height: none;
   height: auto;
   overflow: visible;
-}
-.leader-bar .verb-reason {
-  display: block;
-  overflow: visible;
-  font-size: var(--small-size);
 }
 .leader-bar {
   overflow: auto;
@@ -1518,9 +1484,6 @@ body {
     height: auto;
     min-height: 64px;
   }
-  .leader-bar .verbs {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
   #app {
     grid-template-rows: 56px minmax(0, 1fr) minmax(100px, auto);
   }
@@ -1546,7 +1509,7 @@ body {
 }
 @media (max-width: 759px) {
   #app {
-    grid-template-rows: 44px 36px minmax(100px, 1fr) minmax(216px, 34%) 104px;
+    grid-template-rows: 44px 36px minmax(100px, 1fr) minmax(216px, 26%) 104px;
   }
   .page-hut {
     top: min(380px, 48%);
@@ -1619,12 +1582,6 @@ body {
   margin: 0;
 }
 
-/* Let enlarged action labels reflow instead of splitting words into fixed columns. */
-.sheet .people-verbs,
-.leader-bar .movement-verbs {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3em), 1fr));
-}
-
 .sheet > .label,
 .leader-bar .you-label {
   height: auto;
@@ -1691,7 +1648,7 @@ body {
 }
 @media (min-height: 501px) {
   #app[data-sheet-id] {
-    grid-template-rows: max-content max-content minmax(0, 1fr) minmax(216px, 34%) 104px;
+    grid-template-rows: max-content max-content minmax(0, 1fr) minmax(216px, 26%) 104px;
   }
   #app[data-sheet-id][data-screen="hut"] {
     grid-template-rows: max-content max-content minmax(0, 1fr) 0 0;
@@ -1792,9 +1749,6 @@ body {
   #app[data-sheet-id] .leader-bar {
     padding-bottom: 0;
   }
-  #app[data-sheet-id] .leader-bar .movement-verbs {
-    align-items: start;
-  }
   #app[data-sheet-id][data-screen="hut"] {
     grid-template-rows: max-content max-content minmax(0, 1fr) 0 0;
   }
@@ -1814,9 +1768,6 @@ body {
   }
   #app .leader-bar {
     padding-bottom: 0;
-  }
-  #app .leader-bar .movement-verbs {
-    align-items: start;
   }
   #app:has(.leader-bar .tutorial-cue) {
     grid-template-rows: 44px minmax(0, 1fr) 176px;
@@ -1867,13 +1818,7 @@ body {
     left: -22px;
     top: -2px;
   }
-  /* "more requests" keeps its own word whole. */
-  .sheet .people-verbs {
-    grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.3fr);
-  }
-  .leader-bar .movement-verbs {
-    grid-template-columns: 1.4fr 1.4fr 1.4fr 1fr 1fr;
-  }
+
   .request-result {
     min-height: 0;
   }
@@ -1904,4 +1849,63 @@ body {
     font-size: 12px;
     margin-right: 3px;
   }
+}
+
+/* The controls of a climb: one row of requests, one row of your own moves. Every button in a row has the same height. */
+.sheet .people-verbs,
+.sheet .movement-verbs,
+.leader-bar .movement-verbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+}
+.people-verbs > :not(.verbs-reason),
+.movement-verbs > :not(.verbs-reason) {
+  flex: 1 1 4.6em;
+  min-width: 0;
+  display: flex;
+}
+.people-verbs > .speak-to {
+  flex-grow: 1.4;
+  border-width: 2px;
+  font-weight: 700;
+}
+.people-verbs .verb,
+.movement-verbs .verb {
+  height: auto;
+  min-height: 52px;
+  padding: 3px 4px;
+}
+.sheet-main > .label {
+  min-height: 1.6em;
+}
+.skip-button {
+  font-size: var(--control-size);
+}
+.people-verbs > .speak-to:only-child {
+  flex: 0 1 12em;
+}
+.field-notice summary::after {
+  content: "\25BE";
+  margin-left: 6px;
+}
+.field-notice[open] summary::after {
+  content: "\25B4";
+}
+.all-answers,
+.request-tone {
+  min-height: 44px;
+  margin: 0 14px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+.sheet-main > .label {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  column-gap: 6px;
 }
