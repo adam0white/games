@@ -61,8 +61,7 @@ export function picnic({ t, lang, gameName, siteName, dateText }) {
     const link = withSrc(new URL('/today/', location.origin).href);
     const how = await shareText(picnicText({ site: siteName(lang()), date: dateText(), done: now.done, of: now.of, link }));
     if (how !== 'copied' && how !== 'failed') return;
-    share.textContent = line.textContent = t(how === 'copied' ? 'picnicCopied' : 'picnicFailed');
-    setTimeout(() => { share.textContent = t('picnicShare'); }, 2200);
+    say(t(how === 'copied' ? 'picnicCopied' : 'picnicFailed'));
   });
   return { li, draw(day, state) {
     const open = state.filter(d => !d.locked), done = open.filter(d => d.done).map(d => d.slug), key = [day, lang(), done, open.length].join();
@@ -75,7 +74,7 @@ export function picnic({ t, lang, gameName, siteName, dateText }) {
     const last = fresh.at(-1);
     line.textContent = whole ? t('picnicReady') : last ? t('picnicBrought', { game: gameName(last, lang()), food: FOODS[last]?.[two(lang())] ?? '' }) : t(done.length ? 'picnicSome' : 'picnicNone');
     const v = visitorFor(day); guest.hidden = !done.length; drawOn(guest, v.art); guest.dataset.who = v.id; guest.setAttribute('aria-label', t('visitor_' + v.id));
-    share.hidden = !whole; share.textContent = t('picnicShare');
+    share.hidden = !whole; share.replaceChildren(el(document, 'span', 'share-ready', t('picnicReady') + ' '), t('picnicShare')); // the words before "Share" leave a narrow blanket (today.css)
     li.classList.toggle('whole', whole); li.dataset.foods = String(done.length);
     for (const old of cloth.querySelectorAll('.petal')) old.remove();
     // Every daily played, seen for the first time in this tab: petals fall once.

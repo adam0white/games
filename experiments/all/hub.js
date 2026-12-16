@@ -200,7 +200,7 @@ let ask = null; // the loop being fetched: { box, abort }
 function play(box) {
   if (box === live) return;
   if (ask) { ask.abort(); ask = null; } // a loop on its way for a card that is no longer the pick is cancelled
-  if (live) { live.classList.remove('live'); const old = live.querySelector('.loop'); if (old) { URL.revokeObjectURL(old.src); old.remove(); } }
+  if (live) { live.classList.remove('live'); const old = live.querySelector('.loop'); if (old) { const url = old.src, free = () => URL.revokeObjectURL(url); old.remove(); if (old.complete) free(); else { old.addEventListener('load', free, { once: true }); old.addEventListener('error', free, { once: true }); } } } // freed once read: freeing it mid-load is an error in WebKit, and that game would never preview again
   live = box || null;
   if (!box) return;
   const keyed = box.closest('.card') === hot && hotBy === 'key', wait = keyed || box.closest('.trailer') ? KEYS : box.closest('.card') === hot ? MOUSE : DWELL;

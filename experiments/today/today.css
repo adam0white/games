@@ -189,7 +189,7 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 /* The picnic (picnic.js): a checked cloth that fills what is left of the grid's last row; foods land on it, a visitor stands at its edge. */
 .dailies .picnic { grid-column: span 3; display: flex; min-width: 0; }
 .dailies[data-n="4"] .picnic, .dailies[data-n="7"] .picnic { grid-column: span 2; } .dailies[data-n="5"] .picnic, .dailies[data-n="8"] .picnic { grid-column: span 1; }
-.cloth { position: relative; flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto; align-items: center; gap: 0 4px; min-width: 0; padding: 5px 8px; border: 1px solid #ffffff55; border-radius: 14px; overflow: hidden; color: #3a1d16; font-family: var(--sans);
+.cloth { position: relative; flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto; align-items: center; gap: 0 4px; min-width: 0; padding: 5px 8px; border: 1px solid #ffffff55; border-radius: 14px; overflow: hidden; overflow: clip; color: #3a1d16; font-family: var(--sans);
   background: repeating-linear-gradient(0deg, #d9534a3d 0 14px, #d9534a00 14px 28px), repeating-linear-gradient(90deg, #d9534a3d 0 14px, #d9534a00 14px 28px), #fbf1df; }
 .foods { display: flex; align-items: center; min-width: 0; } .foods:empty { display: none; }
 .food { flex: 0 1 34px; min-width: 0; aspect-ratio: 1; background: center / contain no-repeat; filter: drop-shadow(0 2px 1px #3a1d1650); }
@@ -201,7 +201,12 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 .picnic-share::after { content: ''; position: absolute; inset: -8px 0; }
 .whole:not(.says) .picnic-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .whole.says .picnic-share { visibility: hidden; } .whole.says .picnic-line { grid-row: 2; }
 .visitor:focus-visible, .picnic-share:focus-visible { outline: 3px solid #3a1d16; outline-offset: -3px; border-radius: 12px; }
-.dailies[data-n="5"] .picnic-line, .dailies[data-n="8"] .picnic-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .dailies[data-n="5"] .visitor, .dailies[data-n="8"] .visitor { width: 30px; padding: 2px; }
+/* A blanket one tile wide (five or eight other dailies): its words cover the cloth for a moment when asked for, and Share is one short word. */
+.dailies[data-n="5"] .picnic.says .picnic-line, .dailies[data-n="8"] .picnic.says .picnic-line { grid-row: 1 / -1; position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; padding: 2px 6px; background: #fbf1dff7; text-align: center; font-size: 12px; }
+.dailies[data-n="5"] .foods, .dailies[data-n="8"] .foods { flex-wrap: wrap; align-content: center; } .dailies[data-n="5"] .food, .dailies[data-n="8"] .food { flex: 0 0 19px; }
+.dailies[data-n="5"] .share-ready, .dailies[data-n="8"] .share-ready { display: none; }
+@media (max-width: 699px) and (max-height: 700px) { .dailies[data-n="5"] .food, .dailies[data-n="8"] .food { flex-basis: 14px; } .dailies[data-n="5"] .visitor, .dailies[data-n="8"] .visitor { height: 30px; margin: 0 -4px 0 0; background-size: 24px; } .dailies[data-n="5"] .picnic-share, .dailies[data-n="8"] .picnic-share { min-height: 22px; font-size: 12px; } }
+.dailies[data-n="5"] .picnic:not(.says) .picnic-line, .dailies[data-n="8"] .picnic:not(.says) .picnic-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .dailies[data-n="5"] .visitor, .dailies[data-n="8"] .visitor { width: 30px; padding: 2px; }
 .petal { position: absolute; z-index: 3; top: -10px; left: var(--x); width: 7px; height: 10px; border-radius: 60% 10%; background: var(--c); opacity: 0; pointer-events: none; }
 @keyframes food-drop { 0% { transform: translateY(-46px) rotate(-30deg); opacity: 0; } 60% { transform: translateY(3px) scale(1.12, .88); opacity: 1; } 80% { transform: translateY(-4px); } }
 @keyframes visitor-hop { 35% { transform: translateY(-9px) rotate(-6deg); } 70% { transform: translateY(1px) scaleY(.93); } }

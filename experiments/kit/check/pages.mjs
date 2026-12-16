@@ -1536,6 +1536,15 @@ export const pageRuns = {
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { window.shared = d.text; } }); }); await page.click('.picnic-share'); await until(page, () => window.shared, 'the picnic is shared');
     assert.match(await page.evaluate(() => window.shared), /^🧺 Pocket Picnic Party · .+\n🥧🍞🧀🍅🍓🍐🍪🧃 8\/8\nhttps?:\/\/\S+\/today\/\?src=friend\S*$/, 'foods and a link, no score');
     await page.reload(); await until(page, () => document.querySelectorAll('.picnic .food').length === 8, 'the picnic again'); assert.equal(await page.locator('.picnic .food.drop, .picnic .petal').count(), 0, 'nothing drops twice');
+    // A player with Grapevine's daily too has nine, and the blanket is one tile wide: everything still fits, Share is there, and
+    // the visitor's answer covers the cloth.
+    await page.evaluate(day => localStorage.setItem('grapevine-save', JSON.stringify({ v: 1, opened: 30, daily: { [day]: 3 } })), day);
+    await page.evaluate(local => { const s = JSON.parse(localStorage.getItem('grapevine-save')); s.daily[local] = 3; localStorage.setItem('grapevine-save', JSON.stringify(s)); }, localDay());
+    await page.reload(); await until(page, () => document.querySelectorAll('.picnic .food').length === 9, 'nine foods'); const held = page.viewportSize();
+    for (const [width, height] of [[360, 660], [390, 664], [390, 844], [1280, 720]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(150);
+      const inside = () => page.evaluate(async () => { await Promise.allSettled(document.querySelector('.cloth').getAnimations({ subtree: true }).map(a => a.finished)); const c = document.querySelector('.cloth').getBoundingClientRect(); return [Math.max(0, document.documentElement.scrollHeight - innerHeight), [...document.querySelectorAll('.food, .picnic-share, .says .picnic-line')].every(e => { const r = e.getBoundingClientRect(); return r.width > 8 && r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.right <= c.right + 1; })]; });
+      assert.deepEqual(await inside(), [0, true], `nine played at ${width} by ${height}`); await page.click('.picnic .visitor'); await page.waitForTimeout(500); assert.deepEqual(await inside(), [0, true], `and the visitor's answer at ${width} by ${height}`); }
+    await page.setViewportSize(held);
     await page.unroute('**/lab-api/pulse');
     // Lantern's ?daily=1 opens Today's river on its start card (first-visitor review, 2026-11-30): nothing moves until Start.
     // Today's board answers one bot row and one person: the result card's par is the bot's score, named as a bot's.
