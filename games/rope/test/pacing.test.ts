@@ -200,6 +200,7 @@ it('places real reply bubbles in every clear gap below the note, hides the exces
     send(input: unknown): void;
     scene: { at: Map<string, { x: number; y: number }> };
     noteEl: HTMLElement;
+    tellEl: HTMLElement;
     sceneEl: HTMLElement;
     placeBubbles(now: number): void;
   };
@@ -243,6 +244,10 @@ it('places real reply bubbles in every clear gap below the note, hides the exces
   expect(shown.every((who) => lines.some((line) => line.who === who))).toBe(true);
   // 130 high leaves less than one bubble below the note: nothing is shown.
   expect(place(130)).toEqual([]);
+  // A line of the story over the scene takes its place in the same way, with or without a note.
+  dim(g.tellEl, { offsetWidth: 360, offsetHeight: 100, offsetLeft: 0, offsetTop: 0 });
+  dim(g.noteEl, { offsetHeight: 0 });
+  expect(place(200)).toHaveLength(2);
   // Hidden or not, every recorded answer is in the normal result and answers sheet, in order, for input 0.
   d.renderSheet();
   const result = document.querySelector<HTMLElement>('.request-result');

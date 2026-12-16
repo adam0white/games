@@ -1175,18 +1175,15 @@ export class Game {
     const W = this.sceneEl.clientWidth;
     const H = this.sceneEl.clientHeight;
     const placed: { l: number; r: number; t: number; b: number }[] = [];
-    // The visible note sits over the scene, so its measured footprint is reserved like a placed bubble.
-    const note = this.tellEl.innerHTML ? this.tellEl : this.noteEl;
-    const noteBox =
-      note.offsetHeight > 0
-        ? {
-            l: note.offsetLeft,
-            r: note.offsetLeft + note.offsetWidth,
-            t: note.offsetTop,
-            b: note.offsetTop + note.offsetHeight,
-          }
-        : null;
-    if (noteBox) placed.push(noteBox);
+    // The note and a line of the story sit over the scene, so the place each one takes is reserved like a placed bubble.
+    for (const el of [this.noteEl, this.tellEl])
+      if (el.offsetHeight > 0)
+        placed.push({
+          l: el.offsetLeft,
+          r: el.offsetLeft + el.offsetWidth,
+          t: el.offsetTop,
+          b: el.offsetTop + el.offsetHeight,
+        });
     // Drawn climbers and their names are obstacles too, except the speaker's own figure, which the bubble points at.
     let fixed: { l: number; r: number; t: number; b: number }[] = [];
     const hits = (l: number, r: number, t: number, bt: number) =>
