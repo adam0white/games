@@ -8,7 +8,7 @@ import { type PostId, postSection, type SectionId, theSection, type WatcherId } 
 import { requestReason } from './moments.ts';
 import { alert, litSection, nightEnd, TOKEN_LINGER } from './night.ts';
 import type { NightInput, NightRequest } from './night-actions.ts';
-import { isPost, nameOf, personOf } from './people.ts';
+import { isPost, nameOf, personOf, them } from './people.ts';
 import type { WatchState } from './state.ts';
 
 export interface NightRecord {
@@ -128,7 +128,7 @@ export function postingStatus(s: WatchState, who: WatcherId): string | null {
   const press = s.press[who] ?? 'ask';
   const effect =
     press === 'urge'
-      ? 'You urged them. Pressing hard can cost you goodwill.'
+      ? `You urged ${them(s, who)}. Pressing hard can cost you goodwill.`
       : press === 'insist'
         ? 'You insisted. That earns you no goodwill.'
         : 'You asked.';
@@ -136,7 +136,7 @@ export function postingStatus(s: WatchState, who: WatcherId): string | null {
     (r) => r.nightStart === s.nightStart && r.by === who && r.kind === 'hold' && !r.moment,
   );
   if (r) return `${effect} ${requestStatus(s, r)}`;
-  return `${effect} ${s.phase === 'dusk' ? 'No answer yet.' : s.place[who] === post ? 'They went.' : 'They are not there yet.'}`;
+  return `${effect} ${s.phase === 'dusk' ? 'No answer yet.' : `${s.cast[who]?.sex === 'female' ? 'She' : 'He'} ${s.place[who] === post ? 'went' : 'is not there yet'}.`}`;
 }
 export function beginMomentRecord(
   s: WatchState,
@@ -162,7 +162,7 @@ export function answerNightRecord(
   if (!record || record.answer) return;
   record.answer = answer;
   record.answeredAt = at;
-  if (reason) accountReasons.set(record, requestReason(reason));
+  if (reason) accountReasons.set(record, requestReason(s, record.by, reason));
 }
 
 export function acceptNightRecord(s: WatchState, r: NightRequest, at: number): void {
@@ -186,7 +186,7 @@ const accountReasons = new WeakMap<NightRecord, string>();
 function refusalReason(s: WatchState, r: NightRecord): string {
   const cached = accountReasons.get(r);
   if (cached) return cached;
-  const text = requestReason(r.answer && reasonOf(s, r.by, r.answer, r.answeredAt));
+  const text = requestReason(s, r.by, r.answer && reasonOf(s, r.by, r.answer, r.answeredAt));
   accountReasons.set(r, text);
   return text;
 }
@@ -248,7 +248,7 @@ export function followNightRecords(
             ? e.verdict
             : 'not-started';
         r.answeredAt = e.at;
-        if (e.suggestion?.reason) accountReasons.set(r, requestReason(e.suggestion.reason));
+        if (e.suggestion?.reason) accountReasons.set(r, requestReason(s, r.by, e.suggestion.reason));
       } else if (e.kind === 'begin' && e.affordanceId === r.affordance) {
         r.answer = 'begun';
         r.answeredAt = e.at;
