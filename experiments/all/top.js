@@ -95,13 +95,15 @@ export function topBar({ lang, pick, doc = document } = {}) {
   doc.addEventListener('pointerdown', e => { if (isOpen() && !menu.contains(e.target) && !button.contains(e.target)) close(false); });
   // After a switch, 'top:lang' on the document tells other scripts of the page (today/river.js) to redraw.
   for (const b of choices) b.addEventListener('click', () => { close(); if (b.dataset.lang !== String(lang() || '').slice(0, 2)) { pick(b.dataset.lang); doc.dispatchEvent(new Event('top:lang')); } });
-  ask.addEventListener('click', () => {
+  // back: what gets the focus when the form closes (the globe, or the Settings cog on a phone, where the globe is hidden).
+  const request = (back = button) => {
     close(false);
     plus.click();
-    // The form gives the focus back to its "+" when it closes; the globe is what the visitor pressed.
+    // The form gives the focus back to its "+" when it closes; the caller's button is what the visitor pressed.
     const dialog = doc.querySelector('dialog.kit-lang-dialog');
-    if (dialog) dialog.addEventListener('close', () => setTimeout(() => button.focus()), { once: true });
-  });
+    if (dialog) dialog.addEventListener('close', () => setTimeout(() => back.focus()), { once: true });
+  };
+  ask.addEventListener('click', () => request());
 
   function draw() {
     const w = say(), cur = String(lang() || '').slice(0, 2) === 'tr' ? 'tr' : 'en';
@@ -120,5 +122,5 @@ export function topBar({ lang, pick, doc = document } = {}) {
     }
   }
   draw();
-  return { draw, account(next) { state = next === 'waiting' || next === 'choice' ? next : null; draw(); }, close: () => close(false), menu, button };
+  return { draw, account(next) { state = next === 'waiting' || next === 'choice' ? next : null; draw(); }, close: () => close(false), ask: request, askWord: () => say().ask, menu, button };
 }

@@ -15,6 +15,12 @@ The ba0cbc4 reproduction admitted a rechecksummed receiving claim with replaced 
 
 The pre-repair actual App let per-element font2x clock/status text cross the fixed header at360×690 and1280×800. Current source gives full wrapped context and stable status space their actual rows, uses stable clock digits, and measures the top boundary for overlays. Actual App normal/font2x controls retain full answer text and its scroll-reachable final line, with stable map/leader rectangles as clock/status words vary. Separate actual file-page root16/root32 checks pass complete retained export and real nonzero-notice/Resume reachability at both sizes. Neither font control is native page zoom or a whole-game/player acceptance result. Exact RED/GREEN and delivery receipts are under `~/code/.lab-scratch/games-deferred/gd-resume-goodhands-rope-closeout-rope-`.
 
+## A climb that can be won (2026-12-15)
+
+With sensible play somebody should reach Hollin Crag's summit in about 4 of 5 seasons, The Tooth's in about half and Kestrel Pike's in about 1 in 3, with everyone home. A bold plan should cost injuries. What may change to get there is time, danger, and what the player is told and can do; nothing sets an outcome, and people keep the right to refuse. The counts are in `findings.md` ("Can a good player win?").
+
+The climb page at 390 by 844 says each thing once and shows at most eight choices. A button that cannot be used is not shown.
+
 ## Deferred (with targets)
 
 **2026-11-05 reconciliation:** The dates below are review targets, not booked tests or claims that a fix is blocked on permission. The sealed retest-1 record preserves its original dates and literal words; the current target for its expired 2026-11-03 rows and folded clauses is 2026-11-12 because their individual candidate and browser outcomes still need inspection. Existing 2026-11-10 targets are unchanged.

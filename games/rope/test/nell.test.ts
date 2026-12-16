@@ -3,7 +3,7 @@ import { queueInput, startClimb, step } from '../src/sim/climb.ts';
 
 it('control: pressed to climb on in the afternoon, Nell answers from her own HF promise, in its words', () => {
   // In this season she is on her way home at 14:40, with her promise in front of any other goal.
-  const s = startClimb(2, 3);
+  const s = startClimb(4, 3);
   queueInput(s, { t: 'lead', dir: 'up' });
   queueInput(s, { t: 'say', to: 'all', act: 'climb', force: 'ask' });
   while (s.minute % 1440 < 14 * 60 + 40) step(s);

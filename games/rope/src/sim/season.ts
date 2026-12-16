@@ -19,7 +19,7 @@ import {
 } from './climb.ts';
 import { interruptActivity } from './commands.ts';
 import { atOrOn, type Branch, type Facts, factsOf } from './debrief.ts';
-import { type Affordance, type Person, packState, stepPeople } from './hf4.ts';
+import { type Affordance, forgetPast, type Person, packState, stepPeople } from './hf4.ts';
 import { SEASON } from './mountain.ts';
 import { createParty, MEMBERS } from './party.ts';
 import { admitClimber, type Chapter, checkChapter } from './passport.ts';
@@ -282,6 +282,7 @@ export function* valleyFrames(state: ClimbState, to: number): Generator<number, 
   state.hfMode = 'valley';
   for (const p of state.people) interruptActivity(state, p, 'the climb ended; return to the valley');
   let hours: Hours = 'day';
+  let forgot = state.minute;
   const world = (s: ClimbState) => ({
     ...makeWorld(s),
     affordancesFor: (p: Person): Affordance[] =>
@@ -326,7 +327,15 @@ export function* valleyFrames(state: ClimbState, to: number): Generator<number, 
     if (hours === 'morning')
       for (const p of state.people) if (p.activity) interruptActivity(state, p, 'woken to climb');
     const days = stepPeople(state, world, stage.until, {}, undefined, 30);
-    while (!days.next().done) yield state.minute;
+    while (!days.next().done) {
+      // As on the mountain: the engine's record of what is already lived goes, or four days of it pile up. The steps
+      // here are 30 minutes from wherever the climb ended, so they seldom meet a full hour.
+      if (state.minute - forgot >= 60) {
+        forgetPast(state);
+        forgot = state.minute;
+      }
+      yield state.minute;
+    }
     state.minute = stage.until;
     delete state.hfPhase;
   }

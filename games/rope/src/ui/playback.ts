@@ -39,6 +39,8 @@ export function eventStamp(c: ClimbState): string {
 export function ropeWindow(c: ClimbState): string[] | null {
   const ask = c.inputs.findLast((i) => i.t === 'say' && (i.act === 'rope' || i.act === 'gather'));
   if (ask?.t !== 'say' || !ask.with) return null;
+  // A pair asked for on the way up is nothing to stop for once you lead down.
+  if (c.leader.turnedAt !== null && ask.at < c.leader.turnedAt) return null;
   const a = memberState(c, ask.to);
   const b = memberState(c, ask.with);
   if (a.homeAt !== null || b.homeAt !== null || a.ropedTo !== null || b.ropedTo !== null) return null;
@@ -52,11 +54,32 @@ export interface SkipFacts {
   pair: string[] | null;
 }
 
-export function skipFacts(c: ClimbState): SkipFacts {
+/** What a Skip last said about each person's hearing, and when. */
+export type HeardTold = Map<string, { kind: 'near' | 'far'; at: number }>;
+const TOLD_FOR = 30;
+
+/** Remembers the hearing changes a Skip stopped for. */
+export function tellHeard(told: HeardTold, before: SkipFacts, c: ClimbState): void {
+  const now = skipFacts(c, told).hearing;
+  for (const [id, kind] of now)
+    if (kind !== 'home' && before.hearing.some(([who, was]) => who === id && was !== kind))
+      told.set(id, { kind, at: c.minute });
+}
+
+/**
+ * Somebody who walks at the edge of earshot goes in and out of it every few minutes. Once a Skip has said so, it does
+ * not stop for that person's hearing again for half an hour.
+ */
+export function skipFacts(c: ClimbState, told?: HeardTold): SkipFacts {
+  const hears = (id: string): 'near' | 'far' => {
+    const last = told?.get(id);
+    const ago = last ? c.minute - last.at : -1;
+    return last && ago >= 0 && ago < TOLD_FOR ? last.kind : canHear(c, id) ? 'near' : 'far';
+  };
   // Everyone out has turned for home: who falls behind or eats their last meal is nothing to act on.
   if (onlyWalkingLeft(c)) return { hearing: [], food: [], pair: ropeWindow(c) };
   return {
-    hearing: c.members.map((m) => [m.id, m.homeAt !== null ? 'home' : canHear(c, m.id) ? 'near' : 'far']),
+    hearing: c.members.map((m) => [m.id, m.homeAt !== null ? 'home' : hears(m.id)]),
     food: c.members.map((m) => [m.id, m.rations > 0]),
     pair: ropeWindow(c),
   };
@@ -68,8 +91,8 @@ const names = (ids: string[]): string => {
 };
 
 /** Why a Skip stopped, in words, from the facts before the minute and the facts now. Empty when none changed. */
-export function skipStopWords(before: SkipFacts, c: ClimbState): string {
-  const after = skipFacts(c);
+export function skipStopWords(before: SkipFacts, c: ClimbState, told?: HeardTold): string {
+  const after = skipFacts(c, told);
   const words: string[] = [];
   if (after.pair && after.pair.join() !== before.pair?.join())
     words.push(`${names(after.pair)} came close enough to rope up.`);
@@ -99,7 +122,7 @@ export function skipStopWords(before: SkipFacts, c: ClimbState): string {
 }
 
 /** Stops a skip for decisions and physical events, while ambient words remain in the journal. */
-export function skipEventStamp(c: ClimbState): string {
+export function skipEventStamp(c: ClimbState, told?: HeardTold): string {
   const m = MOUNTAINS[c.mountain];
   return JSON.stringify([
     c.lines.filter((line) => line.input >= 0),
@@ -120,7 +143,7 @@ export function skipEventStamp(c: ClimbState): string {
     hurtCall(c),
     haltCall(c),
     // Who is in earshot, who still has food and an open rope-up window are things the player acts on.
-    skipFacts(c),
+    skipFacts(c, told),
     !!m && c.minute >= c.day * 1440 + m.duskMinuteOfDay,
     nightWarning(c),
     c.over,

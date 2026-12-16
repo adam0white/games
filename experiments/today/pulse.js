@@ -1,5 +1,5 @@
-// The live pulse of the shared boards: GET /lab-api/pulse (workers/lab-ai), shaped here for /today/ and the root page's
-// Today row. The contract (2026-11-30):
+// The live pulse of the shared boards: GET /lab-api/pulse (workers/lab-ai), shaped here for /today/ and /party/.
+// The contract (2026-11-30):
 //   { day: 'YYYY-MM-DD', people?, boards: [{ game, daily?, today, rows: [{ n, s, b? }] }], feed: [{ game, n, s, t, b? }] }
 // rows: best first, at most 5 people plus the bots; b: 1 marks a bot (a computer player, never shown as a person);
 // people and today: distinct people (not bots) who posted a score today, across the boards and on one board, sent only

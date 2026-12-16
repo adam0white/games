@@ -5,7 +5,7 @@ Guide the watch in a walled village through many winters. The people grow older 
 From the monorepo root, run `pnpm --filter watch dev` and open `http://localhost:5173/watch/`.
 Run `pnpm --filter watch check` for lint, type checking and the imported tests.
 
-The game keeps chronicles in IndexedDB `night-watch` version 1. The current snapshot uses state version 5 and scenario 28; pages of scenarios 26 and 27 still open and keep their own rules. The in-game export and the native `scripts/play-watch.ts` harness read the same scenario.
+The game keeps chronicles in IndexedDB `night-watch` version 1. The current snapshot uses state version 5 and scenario 31; pages of earlier scenarios are refused. The in-game export and the native `scripts/play-watch.ts` harness read the same scenario.
 
 ## Waits
 

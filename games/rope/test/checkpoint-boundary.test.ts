@@ -1,16 +1,19 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
+import { ValleyWorker } from './valley-worker.ts';
 
 vi.mock('../src/sim/season.ts', async (original) => {
   const actual = await original<typeof import('../src/sim/season.ts')>();
   return {
     ...actual,
-    nextClimbFrames: function* () {
+    nextClimbFrames: function* (season: import('../src/sim/season.ts').SeasonState) {
       yield;
       const next = actual.newSeason(42).climb;
       next.climbNo = 2;
+      season.start = packState(next);
       return next;
     },
   };
@@ -60,13 +63,7 @@ beforeEach(async () => {
   );
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.stubGlobal('fetch', async () => ({ ok: false }));
-  vi.stubGlobal(
-    'Worker',
-    class {
-      postMessage() {}
-      terminate() {}
-    },
-  );
+  vi.stubGlobal('Worker', ValleyWorker);
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
   const game = new Game(document.querySelector('#app')!);
@@ -98,8 +95,8 @@ it('attempts once at completion and waits before navigating, coalescing the chec
   expect(document.body.textContent).toMatch(/sav|wait/i);
   release();
   await pending;
-  await vi.waitFor(() => expect(driver.climb.climbNo).toBe(2), { timeout: 10000 });
-});
+  await vi.waitFor(() => expect(driver.climb.climbNo).toBe(2), { timeout: 110_000 });
+}, 120_000);
 
 it('attempts again after a real departure request changes the completed climb', async () => {
   const checkpoint = vi.spyOn(driver.continuity, 'checkpointAll').mockResolvedValue();
@@ -155,5 +152,5 @@ it('waits for an in-flight attempt even if the shelf is disabled meanwhile', asy
   expect(driver.climb.climbNo).toBe(1);
   release();
   await pending;
-  await vi.waitFor(() => expect(driver.climb.climbNo).toBe(2), { timeout: 10000 });
-});
+  await vi.waitFor(() => expect(driver.climb.climbNo).toBe(2), { timeout: 110_000 });
+}, 120_000);

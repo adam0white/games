@@ -232,6 +232,33 @@ export interface NightTally {
   heroes: Record<SectionId, WatcherId[]>;
   grainAtDusk: number;
   bellRung: number;
+  /** Who was hurt at home, once the granary was empty (`home-raid.ts`). */
+  homes: HomeRaid[];
+  /** The walls somebody was posted on at nightfall. */
+  sent: SectionId[];
+  /** Per section: how many got over while nobody stood there awake. */
+  unmet: Record<SectionId, number>;
+}
+
+/** A raider found no grain and went to a home. */
+export interface HomeRaid {
+  who: WatcherId;
+  /** The wall the home is behind, and the wall the raider crossed. */
+  section: SectionId;
+  over: SectionId;
+  kind: ThreatKind;
+}
+
+/** What the last night cost and what the watch prevented, for the next dusk (`stakes.ts`). */
+export interface NightResult {
+  stopped: number;
+  /** Sacks the stopped raiders would have carried off, as far as there was grain to take. */
+  saved: number;
+  crossed: number;
+  lost: number;
+  hurtAtHome: WatcherId[];
+  /** The wall most of them crossed, and how it stood: nobody sent there, nobody awake there, or someone there. */
+  worst?: { section: SectionId; crossed: number; why: 'unposted' | 'unmet' | 'met' };
 }
 
 /** Something a watcher did or suffered in the night, for the dawn page (in their voice) and the export. */
@@ -261,6 +288,8 @@ export interface NightNote {
   section?: SectionId;
   /** The other person involved (who carried, who was carried). */
   other?: WatcherId;
+  /** They did not refuse: someone stood in the place they were asked to take (`other`, if still there). */
+  noPlace?: boolean;
 }
 
 export interface DawnPage {
@@ -271,6 +300,8 @@ export interface DawnPage {
   grainBefore: number;
   grainAfter: number;
   ropeSnapped: boolean;
+  /** Who was hurt at home because the granary was empty, in words. */
+  homes?: string[];
   /** Something got over the wall tonight (even if it found no grain to take). */
   crossed: boolean;
   /** The night failed and was passed over (`passUnkeptNight`), so nothing is known of it. */
@@ -451,6 +482,8 @@ export interface WatchState {
     /** The granary at the winter's first dusk. */
     atWinter: number;
     hungry: boolean;
+    /** Who was hurt at home this winter after the granary was empty: the hunger takes them first. */
+    hurtAtHome?: WatcherId[];
     /** Share of the fields sown at the thaw (hardship rules; absent: all of them). */
     sown?: number;
     /** Quiet stints stood in the routine part of the winter, by `${who}@${section}` (G3-4: told at the thaw). */
@@ -534,7 +567,7 @@ export interface WatchState {
   tally: NightTally;
   dawn: DawnPage | null;
   /** Grain lost on each finished night, for the export. */
-  history: { night: number; warned: SectionId; lead: ThreatKind; lost: number }[];
+  history: { night: number; warned: SectionId; lead: ThreatKind; lost: number; result?: NightResult }[];
 }
 
 /** A 32-bit mix of integers (murmur3's finaliser over each), for seeding a stream from a seed and a date. */
@@ -602,6 +635,9 @@ export function emptyTally(grain: number): NightTally {
     heroes: per(() => []),
     grainAtDusk: grain,
     bellRung: 0,
+    homes: [],
+    sent: [],
+    unmet: per(() => 0),
   };
 }
 

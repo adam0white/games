@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { distance, earshot, queueInput, startClimb, step } from '../src/sim/climb.ts';
+import { distance, earshot, memberState, queueInput, startClimb, step } from '../src/sim/climb.ts';
 
 // Control: "lead on" leads the party, and "walk to <name>" closes the gap to that person.
 it('lead on keeps the party in earshot, and walk to closes on one person', () => {
@@ -21,7 +21,9 @@ it('lead on keeps the party in earshot, and walk to closes on one person', () =>
     const before = distance(s, far.pos, s.leader.pos);
     queueInput(s, { t: 'lead', dir: 'with', who: far.id });
     for (let k = 0; k < 90; k++) step(s);
-    if (far.homeAt === null && before > earshot(s) * 0.5)
-      expect(distance(s, far.pos, s.leader.pos)).toBeLessThan(Math.max(before, earshot(s)));
+    // A step replaces the people, so read this one again.
+    const now = memberState(s, far.id);
+    if (now.homeAt === null && before > earshot(s) * 0.5)
+      expect(distance(s, now.pos, s.leader.pos)).toBeLessThan(Math.max(before, earshot(s)));
   }
 }, 120000);

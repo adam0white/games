@@ -85,7 +85,7 @@ test('unsent lab records join the new queue once each', async () => {
 test('every page of the site is a game group', () => {
   const dirs = d => readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && existsSync(`${d}/${e.name}/index.html`)).map(e => e.name);
   const pages = [...dirs('experiments'), ...dirs('experiments/small'), ...readdirSync('games', { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)]
-    .filter(name => !['kit', 'all', 'about', 'experiments', 'you', 'saves'].includes(name));
+    .filter(name => !['kit', 'all', 'about', 'party', 'experiments', 'you', 'saves'].includes(name));
   for (const name of pages) assert.ok(SLUGS.includes(name), `add ${name} to SLUGS in experiments/kit/move.js`);
   assert.ok(reservedPaths.includes('move'));
 });

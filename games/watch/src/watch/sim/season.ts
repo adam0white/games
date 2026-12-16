@@ -475,16 +475,19 @@ function hungerFaces(s: WatchState): string {
 }
 
 /**
- * The hunger takes its frailest face (hardship rules): the oldest from fifty, else the youngest under six, with
+ * The hunger takes its frailest face (hardship rules): the oldest of those hurt at home when the granary was empty,
+ * else the oldest from fifty, else the youngest under six, with
  * `HUNGER_DEATH` times how short the granary fell. At most one a spring. A world draw: what the Keeper did set the
  * shortfall, and nothing else moves the roll.
  */
 function hungerDeath(s: WatchState, short: number): void {
   const people = living(s).sort((a, b) => a.life.bornAt - b.life.bornAt || (a.id < b.id ? -1 : 1));
+  const hurt = people.find((p) => s.yearGrain.hurtAtHome?.includes(p.id));
   const old = people[0];
   const young = people.at(-1);
   const frail =
-    old && ageOf(old, s.minute) >= 50 ? old : young && ageOf(young, s.minute) < 6 ? young : undefined;
+    hurt ??
+    (old && ageOf(old, s.minute) >= 50 ? old : young && ageOf(young, s.minute) < 6 ? young : undefined);
   if (!frail || nextRandom(worldRng(s, 'hunger')) >= HUNGER_DEATH * Math.max(0, Math.min(1, short))) return;
   starve(s, frail);
 }

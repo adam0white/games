@@ -145,6 +145,21 @@ export const receiptWorld: WatchWorld = {
 export function physicalLedger(s: ActorHost): PhysicalLedger {
   return game(actorRuntime(s).hostState().game);
 }
+type Answered = NonNullable<WatchEvent['suggestion']>;
+/**
+ * Why they did not do what was asked. For a refusal the framework names what forbade it. For a choice of something
+ * else its `reason` is only the best thing about that choice; what set it above the thing asked is `decidedBy`.
+ */
+export function answerReason(said: DeepReadonly<Answered>): string | undefined {
+  if (said.decidedBy) return said.decidedBy.kind === 'inertia' ? 'inertia' : said.decidedBy.source;
+  return said.verdict === 'deferred' || said.verdict === 'modified' ? undefined : said.reason;
+}
+function told(said: DeepReadonly<Answered> | undefined): Answered | undefined {
+  if (!said) return undefined;
+  const { reason: _best, ...rest } = structuredClone(said) as Answered;
+  const reason = answerReason(said);
+  return { ...rest, ...(reason ? { reason } : {}) } as Answered;
+}
 /** How long what people took in, and their refusals, are kept: the first is read minutes later, the second at dawn. */
 const ATTENDED_MS = 6 * 3_600_000;
 const ANSWERED_MS = 3 * 86_400_000;
@@ -161,7 +176,7 @@ function keepEvents(s: ActorHost, result: DeepReadonly<StepResult>, now: number)
         person,
         at,
         verdict: said.verdict,
-        ...(said.reason ? { reason: said.reason } : {}),
+        ...(answerReason(said) ? { reason: answerReason(said) } : {}),
       });
   }
   s.actors.kept = kept;
@@ -202,7 +217,7 @@ export function captureActorEvents(
         verdict: e.data.decision.suggestion?.verdict,
         review: e.data.decision.review,
         record: structuredClone(e.data.decision) as WatchEvent['record'],
-        suggestion: e.data.decision.suggestion,
+        suggestion: told(e.data.decision.suggestion),
       });
     if (e.data.kind === 'action-settled') {
       const a = byId.get(`watch:actual:${e.data.requestId}`);

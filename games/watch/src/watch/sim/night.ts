@@ -81,7 +81,6 @@ import {
   NIGHT_CARRY,
   NIGHT_CARRY_RICH,
   NIGHT_LENGTH,
-  OPENING_CARRY_SHARE,
   type PostId,
   postSection,
   SCOUT_TRUE,
@@ -110,9 +109,17 @@ import {
 } from './dusk-rest.ts';
 import { takeOffer } from './fair.ts';
 import { minuteMs } from './hf4.ts';
+import { homeRaidLine, raidHome } from './home-raid.ts';
 import { chronicle, fillLeaf, maybeLimp, readDeaths } from './life.ts';
 import { applyLocalWarning, deliverLocalWarnings, type LocalWarningInput } from './local-warning.ts';
-import { answerMoment, catchLeaving, checkMoments, type Read, requestReason } from './moments.ts';
+import {
+  answerMoment,
+  catchLeaving,
+  checkMoments,
+  insteadWords,
+  type Read,
+  requestReason,
+} from './moments.ts';
 import { applyNightAct, type NightInput, resolveNightRequest } from './night-actions.ts';
 import {
   beginBellRecords,
@@ -141,6 +148,7 @@ import {
 import { agreeRefugeVisit, completedAdaCare, refugeChecklist, stayRefugeVisit } from './refuge-visit.ts';
 import { attempt, recordRough } from './rough-day.ts';
 import { closeCard, isSeason, leaveClosed, leaveThaw, stepSeason, winterDays } from './season.ts';
+import { nightResult } from './stakes.ts';
 import {
   type Alert,
   createState,
@@ -191,6 +199,17 @@ const KEEPER_SCARE = 0.1;
 export const TOKEN_LINGER = 10;
 /** Chance per minute that a wolf at the foot of the wall bites someone standing there. */
 const BITE_CHANCE = 0.035;
+/**
+ * How many come in each of a night's two waves, by night of the first winter. The raids grow: the first night is small
+ * and the last is the largest. Nights 2 to 5 are sized so that a careful watch still has grain at the last dusk: 19
+ * winters of 20 (HANDOFF.md). One raider more in half of these waves left grain in 5 of 9.
+ */
+const WAVE_SIZE: Record<ThreatKind, readonly number[]> = {
+  wolf: [2, 2, 2, 3, 3, 4],
+  thief: [1, 1, 1, 2, 2, 3],
+};
+/** With the granary empty, the homes raiders get into before the whole village is awake and has barred its doors. */
+const HOMES_A_NIGHT = 2;
 /** Chance that a thief who gets over knocks down someone standing there. */
 const STRIKE_CHANCE = 0.4;
 /** The Keeper looks over the lit stretch this often (minutes); watchers glimpse each other less often. */
@@ -353,13 +372,15 @@ export function planNight(s: WatchState): void {
       : `The scout saw strangers ${def.approach}.`;
   const spawns: WatchState['spawns'] = [];
   s.leadCame = [];
-  const waveSize = (): number =>
-    s.lead === 'wolf' ? 3 + Math.floor(n / 3) + (nextRandom(r) < 0.5 ? 1 : 0) : 2 + Math.floor(n / 4);
+  const last = n === s.winter.nights;
+  const waveSize = (kind: ThreatKind): number =>
+    WAVE_SIZE[kind][Math.min(n, WAVE_SIZE[kind].length) - 1] ?? 1;
   const waves: [number, number][] = [
     [80, 220],
     [300, 540],
   ];
   let anyRight = false;
+  const came: { at: number; section: SectionId }[] = [];
   for (const [w, [lo, hi]] of waves.entries()) {
     const at = s.nightStart + lo + Math.floor(nextRandom(r) * (hi - lo));
     // The first night is gentle (spec §3, year 1 authored): the scout is right about every wave. In the rest of the
@@ -370,10 +391,36 @@ export function planNight(s: WatchState): void {
     anyRight ||= right;
     const section = right ? s.warned : pick(r, others);
     if (!s.leadCame.includes(section)) s.leadCame.push(section);
-    const count = waveSize();
+    came.push({ at, section });
+    const count = waveSize(s.lead);
     for (let i = 0; i < count; i++) {
       spawns.push({ at: at + i * (1 + Math.floor(nextRandom(r) * 3)), section, kind: s.lead, count: 1 });
     }
+  }
+  // On the last night the other kind comes too, at a second wall the scout has seen, and at the same time as one of
+  // the waves: the lantern can be at only one of them.
+  if (last) {
+    const other: ThreatKind = s.lead === 'wolf' ? 'thief' : 'wolf';
+    const wave = pick(r, came);
+    const second = pick(
+      r,
+      others.filter((id) => id !== wave.section),
+    );
+    s.warnedAlso = second;
+    s.warning +=
+      other === 'wolf'
+        ? ` He also found pack tracks ${sectionDef(second).approach}.`
+        : ` He also saw strangers ${sectionDef(second).approach}.`;
+    // A wolf runs to the wall in half the time a thief needs to creep there.
+    const at = Math.max(s.nightStart, wave.at + (other === 'thief' ? -30 : 30));
+    const count = other === 'wolf' ? 3 : 2;
+    for (let i = 0; i < count; i++)
+      spawns.push({
+        at: at + i * (1 + Math.floor(nextRandom(r) * 3)),
+        section: second,
+        kind: other,
+        count: 1,
+      });
   }
   // A stray, anywhere: the warning is never the whole night.
   if (nextRandom(r) < 0.5) {
@@ -431,6 +478,7 @@ function enterNight(s: WatchState): void {
   s.phase = 'night';
   s.minute = s.nightStart;
   s.tally = emptyTally(s.grain);
+  s.tally.sent = SECTION_IDS.filter((id) => Object.values(s.posts).some((p) => p && postSection(p) === id));
   s.bell = { ...emptyBell(), cry: s.bell.cry / 2 };
   s.notes = [];
   s.carried = {};
@@ -611,6 +659,7 @@ function enterDawn(s: WatchState): void {
     grainBefore: t.grainAtDusk,
     grainAfter: s.grain,
     ropeSnapped: s.rope.snapped,
+    ...(t.homes.length > 0 ? { homes: t.homes.map((h, i) => homeRaidLine(s, h, i === 0)) } : {}),
     crossed: SECTION_IDS.some((id) => (t.got[id].wolf ?? 0) + (t.got[id].thief ?? 0) > 0),
     // This list records crossings, not who was guarding when each crossing happened.
     breached: SECTION_IDS.filter((id) => (t.got[id].wolf ?? 0) + (t.got[id].thief ?? 0) > 0),
@@ -621,7 +670,13 @@ function enterDawn(s: WatchState): void {
   s.dawn.voices = voices;
   // The Keeper hears what they say: testimony moves his impressions (HF `hear`), weaker than seeing.
   for (const t of tells) hear(s.keeper, t.who, t.key, t.value, s.minute, 0.5);
-  s.history.push({ night: s.night, warned: s.warned, lead: s.lead, lost: t.grainAtDusk - s.grain });
+  s.history.push({
+    night: s.night,
+    warned: s.warned,
+    lead: s.lead,
+    lost: t.grainAtDusk - s.grain,
+    result: nightResult(s),
+  });
   s.yearGrain.lostWinter += t.grainAtDusk - s.grain;
   for (const id of SECTION_IDS) {
     const n = (t.got[id].wolf ?? 0) + (t.got[id].thief ?? 0);
@@ -1241,12 +1296,35 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
       ) {
         // Said to the Keeper (a refusal is told, not guessed), with their own reason, as it happens (owner's
         // playtest, 2026-10-05: refusals explained in the moment, not only after the night). Words only.
-        if (sec && !answeringNightAsk && note(s, { who: id, kind: e.verdict, section: sec }))
+        // "unavailable" has one cause here: the place was not offered, because someone stood in it when they chose
+        // (`occupied` in people.ts). They may have moved on since, so a name is given only if they are still there.
+        const noPlace = e.suggestion?.reason === 'unavailable';
+        const holder = noPlace
+          ? presentIds(s).find((other) => other !== id && s.place[other] === posted)
+          : undefined;
+        if (
+          sec &&
+          !answeringNightAsk &&
+          note(s, {
+            who: id,
+            kind: e.verdict,
+            section: sec,
+            ...(noPlace ? { noPlace } : {}),
+            ...(holder ? { other: holder } : {}),
+          })
+        )
           alert(s, {
             section: sec,
             kind: 'person',
             who: id,
-            text: `${name} ${e.verdict === 'refused' ? 'refused the posting' : e.verdict === 'deferred' ? 'put off the posting' : 'chose a different action'}. ${requestReason(e.suggestion?.reason)}`,
+            text: refusedPosting(s, id, {
+              verdict: e.verdict,
+              section: sec,
+              chosen,
+              reason: e.suggestion?.reason,
+              ...(holder ? { holder } : {}),
+              stood: sectionOf(s, id, before) === sec,
+            }),
             slowed: true,
           });
         observeAct(s.keeper, id, {
@@ -1321,6 +1399,45 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
   }
 }
 
+/** "Samira left the east wall and went down to the hall. She wanted to get to safety." */
+export function refusedPosting(
+  s: WatchState,
+  id: WatcherId,
+  e: {
+    verdict: 'refused' | 'deferred' | 'modified';
+    section: SectionId;
+    chosen?: string;
+    reason?: string;
+    /** Who stands in the place they were asked to take. */
+    holder?: WatcherId;
+    /** Whether they stood there when they chose. */
+    stood: boolean;
+  },
+): string {
+  if (e.reason === 'asleep')
+    return `${nameOf(s, id)} had fallen asleep and did not guard ${theSection(e.section)}.`;
+  const noPlace = e.reason === 'unavailable';
+  const act = e.stood
+    ? 'left'
+    : noPlace
+      ? 'could not guard'
+      : e.verdict === 'refused'
+        ? 'refused to guard'
+        : e.verdict === 'deferred'
+          ? 'put off guarding'
+          : 'did not guard';
+  const instead = insteadWords(s, id, e.chosen);
+  const why = !noPlace
+    ? requestReason(s, id, e.reason).replace(
+        'it was too dangerous',
+        `${theSection(e.section)} was too dangerous`,
+      )
+    : e.holder
+      ? `${nameOf(s, e.holder)} was already standing in ${s.cast[id]?.sex === 'female' ? 'her' : 'his'} place.`
+      : `Someone else was standing in ${s.cast[id]?.sex === 'female' ? 'her' : 'his'} place.`;
+  return `${nameOf(s, id)} ${act} ${theSection(e.section)}${instead ? ` and ${instead}` : ''}. ${why}`;
+}
+
 function completeCarry(s: WatchState, e: SimEvent, lit: SectionId | null): void {
   const other = e.targetId;
   if (!other || s.carried[other]) return;
@@ -1387,7 +1504,7 @@ function personLineBare(s: WatchState, n: NightNote): string {
     case 'ran':
       return `${name} panics and runs from ${at}${leavingWhy(s, n.who)}.`;
     case 'slept':
-      return `${name} goes home to sleep, barely able to stay awake.`;
+      return `${name} goes home to sleep${leavingWhy(s, n.who)}.`;
     case 'home':
       return `${name} runs home to ${familyWords(s, n.who) ?? 'the house'} after hearing something nearby.`;
     case 'froze':
@@ -1619,18 +1736,19 @@ export function stepMinute(s: WatchState): void {
       } else if (t.climb >= def.climb) {
         t.state = 'in';
         t.since = m;
-        // After the first three nights a night carries off at most NIGHT_CARRY sacks (what can be hauled over a
-        // wall before the alarm), so one bad night hurts without ending the chronicle; the first three nights of
-        // year 1 are the authored opening the G3-1 and G3-2 gates measure, where a night carries off at most half
-        // of what the granary held at dusk (H2: seed 11 lost 17 of 20 in two opening nights even with a plan).
-        const capped = s.year > 1 || s.winterNight > OPENING_NIGHTS;
-        const carry = capped
-          ? NIGHT_CARRY + Math.floor(Math.max(0, s.tally.grainAtDusk - START_GRAIN) / NIGHT_CARRY_RICH)
-          : Math.ceil(s.tally.grainAtDusk * OPENING_CARRY_SHARE);
+        // From the second year a night carries off at most NIGHT_CARRY sacks (what can be hauled over a wall before
+        // the alarm), so one bad night hurts without ending the chronicle. In the first winter the raids themselves
+        // are small at first and grow (`planNight`), and whoever gets over takes what he can carry.
+        const empty = s.grain <= 0;
+        const carry =
+          s.year > 1
+            ? NIGHT_CARRY + Math.floor(Math.max(0, s.tally.grainAtDusk - START_GRAIN) / NIGHT_CARRY_RICH)
+            : Number.POSITIVE_INFINITY;
         const room = Math.max(0, carry - (s.tally.grainAtDusk - s.grain));
         const took = Math.min(s.grain, def.takes, room);
         s.grain -= took;
         t.took = took;
+        if (!standing.some((w) => !personOf(s, w)?.body.asleep)) s.tally.unmet[t.section] += 1;
         const got = s.tally.got[t.section];
         got[t.kind] = (got[t.kind] ?? 0) + 1;
         if (t.kind === 'thief' && standing.length > 0 && nextRandom(s) < STRIKE_CHANCE)
@@ -1643,7 +1761,7 @@ export function stepMinute(s: WatchState): void {
           took > 0
             ? `took ${grainSacks(took)} of grain`
             : s.grain <= 0
-              ? 'found the granary empty'
+              ? `found the granary empty${s.tally.homes.length < HOMES_A_NIGHT ? '' : ' and the doors barred'}`
               : 'took no grain';
         alert(s, {
           section: t.section,
@@ -1651,6 +1769,7 @@ export function stepMinute(s: WatchState): void {
           text: `Breach ${crossings} at ${theSection(t.section)}: ${raider} got over and ${theft}.`,
           slowed: true,
         });
+        if (empty && s.tally.homes.length < HOMES_A_NIGHT) raidHome(s, t);
       }
     }
   }

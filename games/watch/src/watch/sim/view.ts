@@ -70,6 +70,7 @@ import { type Impression, keeperFatigue, keeperImpressions } from './reads.ts';
 import { type RefugeChecklist, refugeChecklist } from './refuge-visit.ts';
 import { type Farewell, reckoning } from './remember.ts';
 import { EAT_PER_HEAD, SOW_SEED, SPRING_DAY } from './season.ts';
+import { offWatch, type Stakes, stakesOf } from './stakes.ts';
 import type {
   Alert,
   ChronicleLine,
@@ -142,6 +143,8 @@ export interface Frame {
   rate: number;
   warning: string;
   warned: SectionId;
+  /** The second wall the scout named, if any. */
+  warnedAlso?: SectionId;
   lit: SectionId | null;
   lantern: { x: number; target: number };
   /** Per post: who stands there now (`watcher`) and who is posted there (`posted`). */
@@ -204,6 +207,10 @@ export interface Frame {
   yearProgress: number;
   /** A warning in words when the granary is low in winter (null otherwise). */
   grainWarning: string | null;
+  /** At dusk: what tonight could cost, and what last night's watch was worth. */
+  stakes: Stakes | null;
+  /** At dusk: who of the people counted does not stand watch, and why. */
+  offWatch: string | null;
   /** What the village eats from the thaw to the harvest, in sacks: drawn as a mark on the granary. */
   need: number;
   /** Who lives here and in how many homes, in words ("eleven souls in five homes"); the map draws the homes. */
@@ -451,9 +458,9 @@ function postingReads(s: WatchState): Frame['postingReads'] {
     // When the Keeper expects an ask to do, pressing harder only spends their goodwill: say so.
     const needless = ask.word === 'likely' ? ' Pressing may cost goodwill.' : '';
     reads[id] = {
-      ask: readWords(ask),
-      urge: readWords(readPosting(s, id, post, 'urge')) + needless,
-      insist: readWords(readPosting(s, id, post, 'insist')) + needless,
+      ask: readWords(s, id, ask),
+      urge: readWords(s, id, readPosting(s, id, post, 'urge')) + needless,
+      insist: readWords(s, id, readPosting(s, id, post, 'insist')) + needless,
     };
   }
   readCache = { key, reads };
@@ -678,7 +685,7 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
             duskRest: {
               active: activeRest(nightOff, s.minute),
               unavailable: duskRestUnavailable(s, w.id),
-              account: nightOff?.until === nightEnd(s) ? duskRestAccount(nightOff, s, w.id) : null,
+              account: nightOff?.until === nightEnd(s) ? duskRestAccount(s, w.id, nightOff) : null,
             },
           }
         : {}),
@@ -703,6 +710,7 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
     rate,
     warning: s.warning,
     warned: s.warned,
+    ...(s.warnedAlso ? { warnedAlso: s.warnedAlso } : {}),
     lit,
     lantern: { ...s.lantern },
     sections,
@@ -1057,7 +1065,14 @@ function yearFrame(s: WatchState) {
             .filter((l) => (l.kind === 'loss' || l.kind === 'death') && l.minute >= s.nightStart)
             .map((l) => l.text)
         : [],
-    grainWarning: inWinter && s.phase !== 'thaw' ? grainWarningOf(s) : null,
+    // At dusk the stakes say it, with the night that may change it.
+    grainWarning: inWinter && s.phase !== 'thaw' && s.phase !== 'dusk' ? grainWarningOf(s) : null,
+    stakes: s.phase === 'dusk' ? stakesOf(s, villageNeed(s)) : null,
+    // Said when the count is new: on the first night, and whenever someone has come.
+    offWatch:
+      s.phase === 'dusk' && (s.winterNight === 1 || s.day?.lines.some((l) => l.came))
+        ? offWatch(s, presentIds(s))
+        : null,
     winter: inWinter ? { night: s.winterNight, nights: s.winter.nights, why: s.winter.why, question } : null,
     chronicle: lines.slice(-YEAR_LINES),
     farewells: s.farewells,
