@@ -31,10 +31,10 @@ it('counts completed conversations and visits, never merely selected options', (
 
 it('counts Murat only if Dilan tells him the truth after the lie', () => {
   const s = saturday(12, 8);
-  s.flags.lied = 2;
-  s.facts = [fact('late-1:truth', 'own-up', 1), fact('late-2:lie', 'lie', 2)];
+  s.flags.lied = 1;
+  s.facts = [fact('late-1:lie', 'lie', 1)];
   expect(peopleKept(s)).not.toContain('Murat');
-  s.facts.push(fact('late-4:truth', 'own-up', 3));
+  s.facts.push(fact('late-2:truth', 'own-up', 2));
   expect(peopleKept(s)).toContain('Murat');
 });
 

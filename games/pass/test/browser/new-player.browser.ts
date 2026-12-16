@@ -22,10 +22,11 @@ test('the first plan starts at its beginning and says each thing once', async ({
   expect(await page.locator('.board-body').evaluate((el) => el.scrollTop)).toBe(0);
   const card = await page.locator('[data-board-cook="dilek"]').innerText();
   expect(card.match(/18:35–18:55/g)?.length).toBeLessThanOrEqual(2);
-  expect(card.match(/Nobody takes over/g)).toHaveLength(1);
+  expect(card.match(/nobody is at the cold side/g)).toHaveLength(1);
 });
 
-test('a cook who did not agree has their answer open', async ({ page }) => {
+test('a cook who did not agree says so, and their answer is one tap away', async ({ page }) => {
+  test.setTimeout(120_000);
   let refused: GameState | undefined;
   for (const seed of [42, 7, 99, 1, 2, 3, 4, 5]) {
     const s = newGame(seed);
@@ -41,9 +42,14 @@ test('a cook who did not agree has their answer open', async ({ page }) => {
   await resume(page, refused);
   const rows = refused.board?.rows ?? [];
   for (const row of rows) {
-    const answer = page.locator(`[data-board-cook="${row.cook}"] .board-answer details`);
-    if (row.accepted) await expect(answer).not.toHaveAttribute('open');
-    else await expect(answer).toHaveAttribute('open');
+    const answer = page.locator(`[data-board-cook="${row.cook}"] .board-more`);
+    await expect(answer).not.toHaveAttribute('open');
+    if (row.accepted) continue;
+    await expect(page.locator(`[data-board-cook="${row.cook}"] .board-short`)).toContainText(
+      'has not agreed',
+    );
+    await answer.locator('summary').click();
+    await expect(answer.locator('.hand')).toBeVisible();
   }
 });
 

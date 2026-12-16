@@ -5,7 +5,7 @@ import * as game from '../src/sim/game.ts';
 import type { Input } from '../src/sim/types.ts';
 
 it('refuses older saves and starts with a plain start-fresh message', () => {
-  for (const version of ['0.6.1', '0.9.2', '0.10.8', '0.11.0']) {
+  for (const version of ['0.6.1', '0.9.2', '0.10.8', '0.11.0', '0.12.0']) {
     expect(() => game.newGame(17, version)).toThrow(/earlier version/);
     expect(() => game.restoreState({ version } as never)).toThrow(/earlier version/);
     expect(() => game.replay(17, [], undefined, version)).toThrow(/earlier version/);
@@ -14,7 +14,7 @@ it('refuses older saves and starts with a plain start-fresh message', () => {
 
 it('starts the current edition', () => {
   const state = game.newGame(17);
-  expect(state.version).toBe('0.12.0');
+  expect(state.version).toBe('0.13.0');
   expect(state.hf.run).toBeDefined();
 });
 
@@ -93,9 +93,9 @@ const firstBedtime: readonly Input[] = [
 
 // A changed hash means changed rules. Saves hold their own copy, so a change here breaks none of them.
 it.each([
-  ['0.12.0', '5f91c4e72b4c7a05f2a75059d51225721c2dbff1ef63e5b1c1fd6f2658d91def'],
-  ['0.12.1', 'c8e438c6e51e37c0e86398723b8bc9735da5ea60a9a0e38f893eb29ae3bd2e2b'],
-  ['0.12.2', 'c2af24e782edafea84162146fe423ad071f6539d653b2ab2ba6d29dfd9216eb9'],
+  ['0.13.0', '4e55a84e8a7f348bdf5edaf566c56366c8ef504c1be79ec7cc9003edec412c53'],
+  ['0.13.1', '67900df1fbeb7661c9b7bb2595b02e152485e3354942301e0150941ac8e3dd99'],
+  ['0.13.2', '33e7687491b1238322702f829c221424a2d2e1a64bd088d773c75cbfd546db0d'],
 ])(
   'replays edition %s to its first bedtime hash and resumes it from a cold notebook',
   (edition, hash) => {

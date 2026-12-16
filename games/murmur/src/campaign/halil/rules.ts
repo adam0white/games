@@ -41,20 +41,25 @@ export const CARD_RULES: readonly CardRule[] = [
   rule('hl-2-call', 'call', 1, 1),
   rule('hl-3-table', 'table', 1, 1),
   rule('hl-3-walk', 'walk', 2, 1),
-  rule('hl-3-door', 'door', 2, 1),
+  rule('hl-3-door', 'door', 2, 2),
   rule('hl-3-plain', 'plain', 1, 1),
-  rule('hl-3-call', 'call', 2, 1),
+  rule('hl-3-call', 'call', 2, 2),
   rule('hl-4-table-a', 'table', 1, 2),
   rule('hl-4-call', 'call', 2, 2),
   rule('hl-4-door', 'door', 1, 1),
   rule('hl-4-table-b', 'table', 2, 2),
-  rule('hl-4-walk', 'walk', 2, 1),
+  rule('hl-4-walk', 'walk', 2, 2),
   rule('hl-5-table', 'table', 1, 2),
   rule('hl-5-plain', 'plain', 2, 1),
   rule('hl-5-walk', 'walk', 2, 2),
   rule('hl-5-door', 'door', 1, 2),
   rule('hl-5-call', 'call', 2, 2),
 ];
+
+/** From this part on, a card is put to you only when it asks something. The rest pass by themselves. */
+export const LATE_FROM = 3;
+/** The words and the rules of this scene wait for two readers, so it stays a card whatever his head is like. */
+export const CLINIC = 'hl-3-walk';
 
 /** Words you have on each of the five days, by part. */
 export const WORDS = [5, 4, 3, 2, 1] as const;
@@ -112,6 +117,15 @@ export function wouldYield(h: Head, c: CardRule): boolean {
   return h.words > 0 && !h.insisted && c.gap <= reach(h, c.thread) + 1;
 }
 
+/** Is there anything here for you to decide? Not when he has begun by himself, and not when you have no words left. */
+export function asks(h: Head, c: CardRule): boolean {
+  return c.part < LATE_FROM || c.id === CLINIC || (h.words > 0 && !readyAlone(h, c));
+}
+/** He has done this when told and not yet by himself. Left to miss it now, he is the one who remembers it. */
+export function canLearn(h: Head, c: CardRule): boolean {
+  return c.part >= LATE_FROM && c.id !== CLINIC && h.stage[c.thread] === 1 && !readyAlone(h, c);
+}
+
 export function allowed(h: Head, move: Move): boolean {
   return move === 'quiet' || (h.words > 0 && (move === 'say' || !h.insisted));
 }
@@ -126,6 +140,8 @@ export function play(h: Head, c: CardRule, move: Move): { head: Head; outcome: O
   if (move === 'quiet') {
     outcome = readyAlone(h, c) ? 'alone' : 'undone';
     if (outcome === 'alone') head.stage[c.thread] = Math.min(3, h.stage[c.thread] + 1) as Stage;
+    // With no word left there was no silence to keep, so only a choice to leave it to him counts.
+    else if (h.words > 0 && canLearn(h, c)) head.stage[c.thread] = 2;
   } else {
     head.words -= 1;
     if (move === 'say') {

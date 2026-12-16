@@ -145,5 +145,5 @@ it('describes trust moving even while Dilan still trusts the other voice more', 
   const start = { you: 0.5, pull: 0.75 };
   expect(trustChangeWords({ start, end: { you: 0.62, pull: 0.74 } })).toContain('your advice more');
   expect(trustChangeWords({ start, end: { you: 0.4, pull: 0.75 } })).toContain('your advice less');
-  expect(trustChangeWords({ start, end: { you: 0.49, pull: 0.74 } })).toContain('stayed about the same');
+  expect(trustChangeWords({ start, end: { you: 0.49, pull: 0.74 } })).toBeUndefined();
 });

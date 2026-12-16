@@ -146,6 +146,7 @@ for (const width of [360, 1280]) {
       await page.setViewportSize({ width, height: width === 360 ? 690 : 800 });
       const { s, booking } = await savedParty(page, phase);
       await page.evaluate(() => document.fonts.ready);
+      if (phase === 'service') await page.locator('#more').click();
       if (phase === 'service') await page.locator('.party-slip').scrollIntoViewIfNeeded();
       if (process.env.PASS_SCREENSHOTS === '1')
         await page.screenshot({ animations: 'disabled', path: `${shots}/${phase}-${width}.png` });

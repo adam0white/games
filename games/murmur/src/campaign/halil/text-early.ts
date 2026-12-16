@@ -664,6 +664,19 @@ export const EARLY: Record<string, CardText> = {
       'HALIL: Soon.',
       'Osman takes his kettle. He pays for the repair in full, which is worse.',
     ],
+    brief: {
+      alone: () => [
+        'Half past five. The fifteenth. Osman asks about his kettle.',
+        'HALIL: Leave the kettle. I haven’t got it, Osman. You’ll have one month on the last day of Ramadan.',
+        'Osman sits down on the step and stays for a while.',
+      ],
+      undone: () => [
+        'Half past five. The fifteenth. Osman asks about his kettle.',
+        'They talk about the kettle, and then about the rent.',
+        'HALIL: Soon.',
+        'OSMAN: Soon is not a day of the month.',
+      ],
+    },
     look: {
       name: 'the ticket',
       text: 'The ticket on the kettle is in Nuran’s hand. She wrote all the tickets. He has not taken in a repair since that he could find again.',

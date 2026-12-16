@@ -17,6 +17,7 @@ import {
   type personaChannel,
   validatePersona,
 } from '@adam0white/lab-client';
+import { shelfUnavailable, shelfWait } from '../../../shared/shelf-wait.ts';
 import { digestBytes, encodeText, safeFile } from './file-admission.ts';
 import {
   checkPreparation,
@@ -142,18 +143,29 @@ export class Continuity {
         (active === undefined || canonicalPersona(record.basis) === canonicalPersona(active)),
     );
   }
-  async fresh(seed: number, localOnly = false, rules?: WatchRules) {
+  /** A watch always starts. When the page that keeps people across games does not answer, they start fresh. */
+  async fresh(seed: number, localOnly = false, rules?: WatchRules): Promise<State> {
+    const asked = this.generation + 1;
+    try {
+      return await this.prepare(seed, localOnly, rules);
+    } catch (error) {
+      if (localOnly || asked !== this.generation || !shelfUnavailable(error)) throw error;
+      return await this.prepare(seed, true, rules);
+    }
+  }
+  private async prepare(seed: number, localOnly: boolean, rules?: WatchRules): Promise<State> {
     this.nativeOnly();
     if (this.busy) throw new Error('A chapter is already being prepared.');
     this.busy = true;
     this.invalidate();
     const generation = this.generation;
     const operation = Symbol('fresh-validation');
+    const wait = shelfWait();
     try {
-      await this.shelf.ready;
+      if (!localOnly) await wait.until(this.shelf.ready);
       if (!localOnly && generation === this.generation && !this.shelf.enabled) {
         this.shelf.setEnabled(true);
-        await this.shelf.ready;
+        await wait.until(this.shelf.ready);
       }
       const current = () => generation === this.generation;
       if (!current()) throw Error('The game changed before the histories could be loaded.');
@@ -166,11 +178,11 @@ export class Continuity {
       let candidate: State | undefined;
       if (this.shelf.enabled && !localOnly) {
         // An unreadable inventory is not an empty inventory.
-        const unresolved = await this.preparations.list();
-        if (unresolved.some((record) => record.phase !== 'acknowledged' && madeNow(record)))
-          throw Error(
-            'A saved prepared opening needs its claim checked first. Your current watch is unchanged.',
-          );
+        const unresolved = await this.pendingPreparations();
+        // The title still offers that opening, and its people may belong to it. This watch does not ask for them,
+        // and it still starts. An opening that can no longer be offered holds nobody back.
+        if (unresolved.some((record) => record.phase !== 'acknowledged'))
+          throw Error('Shelf unavailable. A saved prepared opening holds these people.');
         this.changed();
         let batch: LifeBatchPreparation | undefined;
         const staged: { kind: 'local-planning-only'; request?: PersonaRequest } = {
@@ -182,7 +194,7 @@ export class Continuity {
           {
             request: async <T>(request: PersonaRequest): Promise<T> => {
               if (request.action === 'prepareBatch') {
-                const value = await this.shelf.request<LifeBatchPreparation>(request);
+                const value = await wait.until(this.shelf.request<LifeBatchPreparation>(request));
                 const ids = CAST.map((c) => c.castId).sort();
                 if (
                   canonicalPersona(Object.keys(value.expectedHeads).sort()) !== canonicalPersona(ids) ||
@@ -291,8 +303,17 @@ export class Continuity {
           throw Error('Preparation cancelled before its claim.');
         }
         // This is the only real transport call. Local SDK staging did not acknowledge it.
-        await this.shelf.request(staged.request);
-        if (reservation) reservation = await this.preparations.transition(reservation, 'acknowledged');
+        let answered = true;
+        try {
+          await this.shelf.request(staged.request);
+        } catch (error) {
+          // No answer does not say whether the claim arrived. This watch keeps it, so nobody is held by a watch that
+          // does not exist. Its record stays 'unknown'.
+          if (!shelfUnavailable(error)) throw error;
+          answered = false;
+        }
+        if (reservation && answered)
+          reservation = await this.preparations.transition(reservation, 'acknowledged');
       }
       if (!current())
         throw Error('The game changed. The prepared opening remains saved; the current watch is unchanged.');
@@ -308,6 +329,7 @@ export class Continuity {
       this.fileOrigin = false;
       return state;
     } finally {
+      wait.end();
       this.validation.cancel(operation);
       this.busy = false;
     }

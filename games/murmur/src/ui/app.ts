@@ -68,13 +68,14 @@ import {
   conversationWords,
   finalInputWords,
   finalNoteLabel,
+  followedWords,
   intentionWords,
   quotedWords,
   scenePreview,
   sceneWords,
   sentenceWords,
-  trustChangeWords,
   trustShiftWords,
+  trustStory,
   willingnessWords,
   yourVoiceWords,
 } from './presentation.ts';
@@ -1497,9 +1498,8 @@ function drawStatus() {
         ? clockStarted
           ? `${Math.ceil(left * CARD_SECONDS)} second${Math.ceil(left * CARD_SECONDS) === 1 ? '' : 's'} to suggest`
           : ''
-        : (performance.now() - answeredAt) / 1000 < READ_SECONDS
-          ? 'She is answering.'
-          : '';
+        : // Her answer and what came of it are already on the page.
+          '';
   if (words.textContent !== status) words.textContent = status;
 }
 
@@ -1825,31 +1825,24 @@ function finalHtml(
     <div class="week-pages">${drafts.map((prior, index) => `<div class="block first-week"><p class="label">${weekLabel[index]}</p>${index > 0 || prior.sent === 'send' ? `<p class="n">${esc(prior.line)}</p>` : ''}${stripHtml(prior, events)}</div>`).join('')}<div class="block current-week"><p class="label">${weekLabel[week - 1]}</p>${stripHtml(f, events)}</div></div>`;
 }
 
-/** Two lines whose size shows how the two voices changed over the week. Never a number. */
+/** Whom she followed and whom she trusts, in lines whose size shows how the two voices changed. Never a trust number. */
 function handsHtml(f: Final): string {
-  const side = (h: { you: number; pull: number }) => {
-    const d = h.pull - h.you;
-    return d > 0.08 ? 'pencil' : d < -0.08 ? 'you' : 'even';
-  };
-  const line = (when: string, h: { you: number; pull: number }, then?: { you: number; pull: number }) => {
-    const pencil = `<span class="notebook-text other-voice pencil-inline" style="${pencilStyle(h.pull)}">the other voice</span>`;
-    const you = `<span class="ink" data-trust="${trustBand(h.you)}">you</span>`;
-    const now = side(h);
-    const still = then && side(then) === now ? ' still' : '';
-    const rel =
-      now === 'pencil'
-        ? `she${still} trusted ${pencil} more than ${you}`
-        : now === 'you'
-          ? `she${still} trusted ${you} more than ${pencil}`
-          : `she${still} trusted ${pencil} and ${you} about the same`;
-    return `<p class="handline">${when}, ${rel}.</p>`;
-  };
-  const change = s ? trustChangeWords(f.hands) : undefined;
-  return (
-    line('On Monday evening', f.hands.start) +
-    line('By Saturday', f.hands.end, f.hands.start) +
-    (change ? `<p class="handline">${esc(change)}</p>` : '')
-  );
+  if (!s) return '';
+  const { followed, monday, saturday, change } = trustStory(f.hands, followedWords(s, records()));
+  const inked = (words: string, h: { you: number; pull: number }) =>
+    esc(words)
+      .replace(
+        'the other voice',
+        `<span class="notebook-text other-voice pencil-inline" style="${pencilStyle(h.pull)}">the other voice</span>`,
+      )
+      .replace(/\byou\b/u, `<span class="ink" data-trust="${trustBand(h.you)}">you</span>`);
+  return [
+    esc(followed),
+    `${inked(monday, f.hands.start)} ${inked(saturday, f.hands.end)}`,
+    ...(change ? [esc(change)] : []),
+  ]
+    .map((line) => `<p class="handline">${line}</p>`)
+    .join('');
 }
 
 // ---------- the back page (menu) ----------

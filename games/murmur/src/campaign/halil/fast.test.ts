@@ -11,6 +11,7 @@ function pictureOf(s: Story): SceneSpec | null {
   const { step } = s;
   if (step.kind === 'card') return cardPicture(s, step.card);
   if (step.kind === 'after') return afterPicture(s, step.card).spec;
+  if (step.kind === 'own') return afterPicture(s, step.cards.at(-1)!).spec;
   if (step.kind === 'open') return openingPicture(s, step.part);
   if (step.kind === 'evening') return eveningPicture(s, step.part);
   return null;

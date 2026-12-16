@@ -137,7 +137,7 @@ test('cancelling the file chooser keeps the kitchen on the page', async ({ page 
   await page.goto('/?lab=1');
   await page.locator('#new').click();
   await page.locator('#open-service').click();
-  await expect(page.locator('.new-log-line').first()).toBeVisible();
+  await expect(page.locator('[data-pick]').first()).toBeVisible();
   await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 100));
   await menu(page);
   const chooser = page.waitForEvent('filechooser');

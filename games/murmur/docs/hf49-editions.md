@@ -1,6 +1,6 @@
 # Current Murmur rules
 
-Decision, 2026-12-15: the owner allowed every save to break. Dilan's week has one current edition: 0.12.0, with 0.12.1 for the third-week story and 0.12.2 for the outcomes week. Editions 0.10.0 to 0.11.2 and their code are removed. 0.10.0 remains only as the name of the rules for people who travel between games. The entries below are history.
+Decision, 2026-12-15: the owner allowed every save to break. Dilan's week has one current edition: 0.13.0, with 0.13.1 for the third-week story and 0.13.2 for the outcomes week. (It was 0.12.0 to 0.12.2 until the weekdays of the first week were given different shapes the same day.) Editions 0.10.0 to 0.11.2 and their code are removed. 0.10.0 remains only as the name of the rules for people who travel between games. The entries below are history.
 
 Decision, 2026-10-29: HF 4.x has one current rule set. The 0.10 handover, dinner, letter-reading and learned-morning rules apply to every fresh run. There is no rule opt-in. Older saves, imported notebooks and Murmur source chapters cannot continue. Keep their files and start a new week. The app does not replay HF3 saves.
 

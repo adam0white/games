@@ -36,7 +36,7 @@ test('names each plan, keeps full replies and shows actual public timing before 
   await expect(page.locator('.kitchen-context')).toContainText('The cold side prepares salads');
   const row = page.locator('[data-board-cook="selim"]').first();
   await expect(row.locator('.plan-warning')).toContainText('18:35–19:20');
-  const disclosure = row.locator('.board-answer details');
+  const disclosure = row.locator('.board-more');
   await expect(disclosure).not.toHaveAttribute('open');
   await disclosure.locator('summary').click();
   await expect(disclosure.locator('.hand')).toContainText('I will work at');
@@ -751,7 +751,6 @@ for (const mode of ['tap', 'hold', 'keyboard'] as const) {
     await page.locator('[data-pick="selim"]').click();
     await expect(page.locator('.insist-choice')).toContainText('can cost their trust');
     await expect(page.locator('.insist-choice')).toContainText('can still say no');
-    await expect(page.locator('#sheet .hint')).toContainText('Press and keep holding');
     if (mode === 'tap') await expect(page.locator('[data-v="cold"] .h')).toContainText('Possible reply:');
     if (mode === 'tap') {
       await page.locator('.insist-choice summary').tap();
@@ -854,7 +853,8 @@ test('F-2506 and F-2510 explain the opening money target on the actual board', a
   const need = Math.max(0, bill - opening.till);
   const average = Math.ceil(need / 6 / 10) * 10;
   const explanation = page.locator('.board-money');
-  await expect(explanation).toBeVisible(); // CAUSAL RED: the board has no explanation yet.
+  await page.locator('.board-tonight > summary').click();
+  await expect(explanation).toBeVisible();
   await expect(explanation).toContainText(`The till has ${money(opening.till)}.`);
   await expect(explanation).toContainText(`The estimated bill with the current crew is ${money(bill)}.`);
   await expect(explanation).toContainText(

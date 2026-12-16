@@ -12,7 +12,8 @@ function css(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#000';
 }
 
-export function drawDawn(canvas: HTMLCanvasElement, d: Dawn) {
+/** `explained` says what each height is: for the sample, which a new player sees before anything else. */
+export function drawDawn(canvas: HTMLCanvasElement, d: Dawn, explained = false) {
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   const cw = canvas.clientWidth || W;
   const k = cw / W;
@@ -38,10 +39,10 @@ export function drawDawn(canvas: HTMLCanvasElement, d: Dawn) {
   ctx.fillStyle = soft;
   ctx.strokeStyle = soft;
   ctx.lineWidth = 0.8;
-  for (const [v, name] of [
-    [CREST, 'crest'],
-    [LIP, 'lip'],
-    [4, '4.0'],
+  for (const [v, name, meaning] of [
+    [CREST, 'crest', 'top of the dam'],
+    [LIP, 'lip', 'water starts to spill over'],
+    [4, '4.0', 'metres of water'],
   ] as const) {
     ctx.setLineDash(v === CREST ? [] : [2, 4]);
     ctx.beginPath();
@@ -49,6 +50,7 @@ export function drawDawn(canvas: HTMLCanvasElement, d: Dawn) {
     ctx.lineTo(W - 10, y(v));
     ctx.stroke();
     ctx.fillText(name, 0, y(v) + 4);
+    if (explained) ctx.fillText(meaning, W - 10 - ctx.measureText(meaning).width, y(v) + (v === 4 ? 13 : -4));
   }
   ctx.setLineDash([]);
   for (let h = 0; h <= 8; h += 2) {

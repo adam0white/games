@@ -3,7 +3,7 @@
 import './halil.css';
 import { type Card, clockOf, dayName, PARTS_OF_MONTH, PHRASE } from '../campaign/halil/cards.ts';
 import { eidText, eidVersion, lastLines } from '../campaign/halil/eid.ts';
-import { heldBefore, heldElsewhere, lookBack } from '../campaign/halil/lookback.ts';
+import { heldBefore, heldElsewhere, leftBefore, lookBack } from '../campaign/halil/lookback.ts';
 import { evening, opening } from '../campaign/halil/pages.ts';
 import {
   afterPicture,
@@ -14,7 +14,7 @@ import {
   lastPicture,
   openingPicture,
 } from '../campaign/halil/pictures.ts';
-import { readyAlone, wouldHear, wouldYield } from '../campaign/halil/rules.ts';
+import { CLINIC, canLearn, readyAlone, wouldHear, wouldYield } from '../campaign/halil/rules.ts';
 import { clear, load, store } from '../campaign/halil/save.ts';
 import { textOf } from '../campaign/halil/text.ts';
 import { accepts, apply, begin, type Input, partOf, replay, type Story } from '../campaign/halil/view.ts';
@@ -28,8 +28,8 @@ const HOLD_MS = 600;
 const GUARD_MS = 350;
 /** The first card where a plain word can never be enough. */
 const FIRST_HARD = 'hl-1-door';
-/** The words on and around this scene wait for two readers. Nothing new is said there. */
-const CLINIC = 'hl-3-walk';
+/** Her notebook and the last call end on their own words. Nothing is said about you under them. */
+const UNREMARKED = new Set(['hl-4-table-b', 'hl-5-call']);
 const LOOK = 'murmur-scene-look';
 const MUTED = 'murmur-warning-muted';
 const HINTS = 'murmur-halil-hints';
@@ -151,6 +151,13 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     if (ready && !Object.values(story.did).some((d) => d.ready))
       return 'Look: he has started without you. If you say it now, he does it because you said so. If you stay quiet, it is his.';
     if (ready) return '';
+    const next = card.part === 5 ? 'tomorrow' : 'next time';
+    if (canLearn(head, card) && wouldHear(head, card) && askedLate())
+      return `Say it, and it happens today. Leave it to him, and ${next} may be his.`;
+    if (canLearn(head, card) && wouldHear(head, card))
+      return `Say it, and he does it today because you said so. Leave it to him, and today he misses it. But ${next} he may begin by himself.`;
+    if (card.part >= 3 && card.id !== CLINIC && head.stage[card.thread] === 2 && wouldHear(head, card))
+      return 'He has nearly got this by himself. Say it, and it happens today, but you will have told him again.';
     if (wouldHear(head, card)) return 'He is listening.';
     if (wouldYield(head, card) && card.id !== CLINIC && heldBefore(story, card))
       return 'He did this before because you held. It has not become easier for him. You can hold again.';
@@ -162,6 +169,10 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       ? 'A plain word won’t do it, and you have insisted once today already.'
       : 'He won’t hear this today, even if you insist.';
   }
+
+  /** You have met this choice before, so it is put in fewer words. */
+  const askedLate = () =>
+    Object.entries(story.did).some(([id, d]) => Number(id.split('-')[1]) >= 3 && id !== CLINIC && !d.auto);
 
   function cardHtml(card: Card): string {
     const t = textOf(card.id);
@@ -186,7 +197,34 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     return `${words}<div class="hl-act">${cue}
       ${more}<p class="hl-your"><span class="label">Your voice</span><span class="hl-strokes" aria-hidden="true">${strokes}</span><span class="hl-left">${left}</span></p>
       ${says}<p class="hl-note" id="hl-note"${note ? '' : ' hidden'}>${note}</p>
-      <button class="quiet" id="hl-quiet">Stay quiet</button></div>`;
+      <button class="quiet" id="hl-quiet">${canLearn(head, card) ? 'Leave it to him' : 'Stay quiet'}</button></div>`;
+  }
+
+  /** A page where nothing is asked: what he did, or did not do, while you said nothing. */
+  function ownHtml(cards: readonly Card[]): string {
+    const parts = cards.map((card) => {
+      const t = textOf(card.id);
+      const d = story.did[card.id];
+      if (!d) return '';
+      const alone = d.outcome === 'alone';
+      const raw = t.brief
+        ? (alone ? t.brief.alone : t.brief.undone)(story)
+        : [...t.scene(story), ...(alone ? (t.alone ?? ((s) => t.said(s, 0))) : t.undone)(story)];
+      const day = leftBefore(story, card);
+      const came = day
+        ? `<p class="hl-came">You left this to him on ${day}. Today he began by himself.</p>`
+        : '';
+      const remark = story.firstAlone === card.id ? pencilHtml('Nobody told him to do that.') : '';
+      return `<section class="hl-own-part">${html(raw)}${came}${remark}</section>`;
+    });
+    const spent = cards.some((card) => !story.did[card.id]?.ready);
+    const own = cards.some((card) => story.did[card.id]?.ready);
+    const line = own
+      ? spent
+        ? 'You have said all you can today. Some of it he does without you.'
+        : 'He did not need you for this.'
+      : 'You have said all you can today.';
+    return `${reading(parts.join(''))}<div class="hl-act">${cards.some((card) => UNREMARKED.has(card.id)) ? '' : `<p class="hl-own">${line}</p>`}${go('Go on')}</div>`;
   }
 
   function afterHtml(card: Card): string {
@@ -206,7 +244,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const you =
       d.move === 'quiet'
         ? hadChoice()
-          ? '<p class="hl-you hl-you--quiet">You stay quiet.</p>'
+          ? `<p class="hl-you hl-you--quiet">${d.left ? 'You leave it to him.' : 'You stay quiet.'}</p>`
           : ''
         : `<p class="hl-you"><span class="hl-who">You${d.move === 'insist' ? ', insisting' : ''}</span> ${esc(t.yours[d.wording] ?? t.yours[0])}</p>`;
     // Once: he had begun, and you spoke over it.
@@ -217,12 +255,15 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       d.outcome === 'insisted' && card.id !== CLINIC && !heldElsewhere(story, card)
         ? '<p class="hl-price">He did it because you would not let go. He trusts you a little less, and it does not become a habit.</p>'
         : '';
+    const learned = d.left
+      ? `<p class="hl-came">Later he thinks of it himself. It is too late for today. ${card.part === 5 ? 'Tomorrow' : 'Next time'} he may not wait for you.</p>`
+      : '';
     const remark = story.firstAlone === card.id ? pencilHtml('Nobody told him to do that.') : '';
     const closer =
       d.outcome === 'alone' && t.look
         ? `<button class="hl-look" id="hl-look">Look closer: ${esc(t.look.name)}</button><p class="hl-looked" id="hl-looked" hidden>${esc(t.look.text)}</p>`
         : '';
-    return `${reading(you + taken + html(raw) + price + remark + closer)}<div class="hl-act">${go('Go on')}</div>`;
+    return `${reading(you + taken + html(raw) + price + learned + remark + closer)}<div class="hl-act">${go('Go on')}</div>`;
   }
 
   /** Whether the card just played could have gone another way. */
@@ -251,6 +292,8 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
         return cardHtml(step.card);
       case 'after':
         return afterHtml(step.card);
+      case 'own':
+        return ownHtml(step.cards);
       case 'evening': {
         return `${reading(`<h2 class="hl-title">Night</h2><p class="hl-night">“${esc(evening(story, step.part))}”</p>`)}<div class="hl-act">${go('Go on')}<button class="quiet" id="hl-stop">Stop here</button></div>`;
       }
@@ -301,6 +344,8 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       case 'card':
         picture(cardPicture(story, step.card));
         return scene.voice('pencil');
+      case 'own':
+        return picture(afterPicture(story, step.cards.at(-1) as Card).spec);
       case 'evening':
         return picture(eveningPicture(story, step.part));
       case 'eid-ask':
@@ -315,6 +360,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   function minute(): number | null {
     const step = story.step;
     if (step.kind === 'card' || step.kind === 'after') return step.card.minute;
+    if (step.kind === 'own') return step.cards[0]?.minute ?? null;
     if (step.kind === 'eid' || step.kind === 'eid-ask') return step.minute;
     return null;
   }
@@ -404,7 +450,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     if (before) text?.focus({ preventScroll: true });
     showPicture(before, input);
     options.screen(
-      `halil ${step.kind === 'card' || step.kind === 'after' ? step.card.id : `${step.kind} ${part}`}`,
+      `halil ${step.kind === 'card' || step.kind === 'after' ? step.card.id : step.kind === 'own' ? `own ${step.cards[0]?.id}` : `${step.kind} ${part}`}`,
     );
   }
 

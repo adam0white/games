@@ -1,0 +1,277 @@
+/* The page during service, in one layout for every step of it. Every row above the cooks' buttons has a fixed height,
+   so nothing that is said or sold can move a button away from a finger. */
+.people-service {
+  --scene: 40dvh;
+  --speech: 62px;
+  --line: 40px;
+  display: grid;
+  height: calc(100dvh - var(--notice-height, 0px));
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  grid-template-columns: 100%;
+  grid-template-rows: 44px 34px var(--scene) var(--line) var(--speech) minmax(0, 1fr);
+  grid-template-areas: "top" "till" "scene" "line" "speech" "sheet";
+}
+.people-service > .lab-topbar {
+  grid-area: top;
+}
+.people-service > .state-strip {
+  grid-area: till;
+  min-width: 0;
+  overflow: hidden;
+}
+.people-service > .scene {
+  grid-area: scene;
+  min-height: 0;
+  overflow: hidden;
+  border-block: 1.5px solid var(--ink);
+  touch-action: manipulation;
+}
+.people-service > .service-line {
+  grid-area: line;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--ink-soft);
+}
+.service-line #status {
+  flex: 1;
+  min-width: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 18px;
+}
+.service-line button {
+  flex: none;
+  min-height: 36px;
+  padding: 2px 10px;
+  font-size: 13px;
+}
+.people-service > .caption {
+  grid-area: speech;
+  display: flex;
+  align-items: safe center;
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 10px;
+  overflow: auto;
+}
+.people-service > .caption .hand {
+  flex: 1;
+  font-size: 17.5px;
+  line-height: 19px;
+}
+.people-service > .caption button {
+  flex: 0 0 110px;
+  min-height: 44px;
+  padding: 2px 7px;
+  font-size: 13px;
+}
+.people-service > .sheet,
+.people-service > .service-more {
+  grid-area: sheet;
+  min-height: 0;
+  height: auto;
+}
+/* Every open order in words, the stock and what was lost. It covers the buttons until it is closed. */
+.service-more {
+  z-index: 2;
+  overflow: auto;
+  padding: 0 12px 16px;
+  background: var(--paper);
+  font-size: 15px;
+}
+.service-more[hidden] {
+  display: none;
+}
+.service-more h2 {
+  margin: 10px 0 4px;
+  font-size: 16px;
+}
+.service-more .rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.service-more .slip {
+  width: auto;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+@media (max-height: 760px) and (max-width: 899px) {
+  .people-service {
+    --scene: 36dvh;
+  }
+}
+@media (min-width: 900px) {
+  .people-service {
+    --line: 48px;
+    --speech: 84px;
+    grid-template-columns: minmax(0, 1fr) 440px;
+    grid-template-rows: 56px 40px minmax(0, 1fr) var(--line) var(--speech);
+    grid-template-areas: "top top" "till sheet" "scene sheet" "line sheet" "speech sheet";
+    column-gap: 20px;
+  }
+  .service-line #status {
+    font-size: 18px;
+    line-height: 22px;
+  }
+  .people-service > .caption .hand {
+    font-size: 25px;
+  }
+}
+/* The amount that the till gained, on its way there. */
+.people-service {
+  position: relative;
+}
+.money-in {
+  position: absolute;
+  z-index: 3;
+  top: 80px;
+  left: 14px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: #fffaf0;
+  background: #3f6a36;
+  font-weight: 700;
+  font-size: 17px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .money-in {
+    animation: money-in 1.6s ease-in-out forwards;
+  }
+}
+@keyframes money-in {
+  from {
+    transform: translateY(80px);
+    opacity: 0;
+  }
+  25% {
+    transform: translateY(60px);
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(-26px);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-30px);
+    opacity: 0;
+  }
+}
+/* One height for every cook's button, whatever the cook is doing. */
+.people-service .crew {
+  display: flex;
+  gap: 6px;
+  height: 60px;
+  min-height: 60px;
+  padding: 5px 0;
+  overflow: hidden;
+}
+.people-service .crew button {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 50px;
+  min-height: 0;
+  padding: 2px 4px;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.people-service .crew button .soft {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* The page before service: the goal, the money, each cook's plan and the doors, without scrolling on a phone. */
+.people-board .board-goal {
+  flex: none;
+  width: 100%;
+  max-width: 960px;
+  align-self: center;
+  margin: 8px 0 2px;
+  padding-inline: 12px;
+  font-size: 17px;
+}
+.people-board .board-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 6px 10px 4px;
+}
+.people-board .board-row h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 18px;
+}
+.people-board .board-row .board-change {
+  margin: 0;
+}
+.people-board :is(.board-short, .board-more) {
+  margin: 0;
+}
+.people-board .board-short {
+  grid-column: 1 / -1;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.people-board .board-short strong {
+  color: var(--rope);
+}
+.people-board :is(.board-more, .board-tonight) > summary {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.people-board .board-tonight {
+  margin-top: 6px;
+  font-size: 15px;
+}
+.teaching-cue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+}
+.teaching-cue p {
+  flex: 1 1 130px;
+  margin: 0;
+}
+.earlier > summary,
+.more-asks > summary {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+/* The row of buttons stays at the top of the panel, so nothing may scroll under it. */
+.people-service > .sheet {
+  scroll-padding-top: 66px;
+}
+.teaching-cue button {
+  padding-inline: 8px;
+  font-size: 14px;
+}
+/* The practice points at the reply without covering the line above it. */
+.people-service > .caption.teaching-target {
+  outline-offset: -4px;
+}
+.people-service .panel-reply:empty {
+  display: none;
+}
+@media (max-width: 899px) {
+  /* The longest day, "Wednesday, week 4", takes two lines beside the clock. */
+  .people-service .bar-words {
+    font-size: 13px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
