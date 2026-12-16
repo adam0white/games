@@ -1,9 +1,13 @@
 // What changed lately, for players: the "What changed lately" list on /today/ and the Atom feed at /feed.xml
 // (src/worker.mjs builds it with feed.js). Newest first. Each entry is a merged pull request on adam0white/games;
 // `at` is its merge time (gh pr view <n> --json mergedAt), `pr` its number. Write only what shipped, in a player's words.
+// `pic` (optional) is the game whose picture leads the Party room while the entry is the newest; without it the game it links to.
 // Add an entry when a change players can see is merged; keep ids stable (a feed reader uses them to spot new entries).
 export const NEWS = [
-  { id: 'story-in-list', at: '2026-12-15T19:28:40Z', pr: 1001, href: '/',
+  { id: 'four-rooms', at: '2026-12-16T01:11:19Z', pr: 1017, href: '/party/', pic: 'lantern',
+    title: { en: "Four rooms, one screen each", tr: "Dört oda, her biri tek ekran" },
+    text: { en: "Games, Small games, Today and Party are a press apart. Party holds the news, clubs, tables and this week's river.", tr: "Oyunlar, Küçük oyunlar, Bugün ve Parti birer dokunuş uzakta. Haberler, kulüpler, masalar ve haftanın nehri Parti'de." } },
+  { id: 'story-in-list', at: '2026-12-15T19:28:40Z', pr: 1001, href: '/', pic: 'murmur',
     title: { en: "Story games join the main list", tr: "Hikâye oyunları ana listeye katıldı" },
     text: { en: "Six games about people who can say no now stand beside the main games. The ones you open show under Continue.", tr: "Hayır diyebilen insanlar hakkında altı oyun artık ana oyunların yanında. Açtıkların Devam et satırında görünür." } },
   { id: 'shared-day', at: '2026-12-15T04:40:50Z', pr: 924, href: '/today/',

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, snapshot } from '../src/sim/climb.ts';
 import { newSeason, type SeasonState } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
+import { ValleyWorker } from './valley-worker.ts';
 
 vi.mock('../src/ui/scene.ts', () => ({
   Scene: class {
@@ -47,12 +48,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async () => ({ ok: false })),
   );
-  vi.stubGlobal(
-    'Worker',
-    class {
-      postMessage() {}
-    },
-  );
+  vi.stubGlobal('Worker', ValleyWorker);
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
 });

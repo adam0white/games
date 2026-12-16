@@ -106,7 +106,7 @@ it('the retained packets really are rope-hf4-1 starts from the earlier source', 
   expect(JSON.parse(save.start).castEdition).toBe('rope-hf4-1');
   expect(JSON.parse(exportText()).v).toBe(2);
   expect(JSON.parse(JSON.parse(exportText()).start).castEdition).toBe('rope-hf4-1');
-  expect(CAST_EDITION).toBe('rope-hf4-3');
+  expect(CAST_EDITION).toBe('rope-hf4-4');
   // The restore backstop still refuses the old state.
   expect(() => restore(save.state)).toThrow();
 });
@@ -176,7 +176,7 @@ it('the current edition still replays its own export exactly', () => {
 });
 
 /**
- * R2. Seed 7, lead up, ask everyone to climb, 60 steps, then ask Nell to rope up with Wren. The baseline run on
+ * R2. Seed 7, lead up, ask everyone to climb, 40 steps, then ask Nell to rope up with Wren. The baseline run on
  * 99a4227 resolved "deferred" at 06:01 and "unavailable" at 06:02, so the cap is six steps after the request (a
  * test cap backed by that two-step baseline, not a rule of the game).
  */
@@ -184,7 +184,7 @@ it('R2: a deferred rope request is reweighed against the same advice and not ans
   const { climb: c } = newSeason(7);
   queueInput(c, { t: 'lead', dir: 'up' });
   queueInput(c, { t: 'say', to: 'all', act: 'climb', force: 'ask' });
-  for (let k = 0; k < 60; k++) step(c);
+  for (let k = 0; k < 40; k++) step(c);
   const index = queueInput(c, { t: 'say', to: 'nell', act: 'rope', with: 'wren', force: 'ask' });
   step(c);
   const mem = memberState(c, 'nell');

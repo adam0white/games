@@ -61,7 +61,7 @@ import { createParty, LEADER, MEMBERS, memberOf } from './party.ts';
 import { DRAW, hashUnit } from './rng.ts';
 
 /** Cast edition of a climb's start. Climbs from another edition are refused, never converted. */
-export const CAST_EDITION = 'rope-hf4-3';
+export const CAST_EDITION = 'rope-hf4-4';
 
 function memberIn(s: ClimbState, id: string) {
   const member = memberOf(id);
@@ -179,7 +179,7 @@ export type Input =
   | { t: 'promise'; at: number; hour: number }
   | { t: 'tell'; at: number; fact: FactId }
   | { t: 'lead'; at: number; dir: 'up' | 'down' | 'stop' | 'with' | 'near'; via?: string; who?: string }
-  | { t: 'fix'; at: number }
+  | { t: 'fix'; at: number; via?: string }
   | { t: 'scout'; at: number; via?: string }
   | { t: 'share'; at: number; to: string }
   | { t: 'ask-life'; at: number; to: string }
@@ -448,6 +448,17 @@ function branchOfLeg(m: Mountain, lg: Leg): string | null {
   return null;
 }
 
+/** The legs on one person's way up: below the fork, and above it only the branch they are on, or will take. */
+export function ownWay(s: ClimbState, who: { pos: Pos; path: string[] }): Leg[] {
+  const m = mountainOf(s);
+  const branches = m.legs.map((lg) => branchOfLeg(m, lg));
+  const walked = [...who.path, who.pos.leg]
+    .map((id) => branches[m.legs.findIndex((lg) => lg.id === id)])
+    .findLast((b) => b);
+  const branch = walked ?? s.leader.route ?? branches.find((b) => b);
+  return m.legs.filter((_, i) => !branches[i] || branches[i] === branch);
+}
+
 function branchOfPlace(m: Mountain, id: string): string | null {
   if (id === m.summit) return null;
   const lg = m.legs.find((x) => x.to === id);
@@ -523,6 +534,14 @@ export function nextLegUp(
 
 const actionUp = (m: Mountain, lg: Leg): string => (lg.to === m.summit ? 'summit' : 'climb');
 
+/**
+ * How hard a fall lands, as a share of the worst. Only a steep stretch can hurt somebody badly, and the steep stretches
+ * are the ones that take a rope. A secured rope holds a fall there. The best answer to a fall is one the player has.
+ */
+function fallHarm(s: ClimbState, lg: Leg): number {
+  return lg.fixable && !s.fixed.includes(lg.id) ? 1 : 0.55;
+}
+
 function upOffer(s: ClimbState, p: Person, mem: MemberState, lg: Leg, fromT: number): Affordance {
   const m = mountainOf(s);
   const minutes = Math.max(3, Math.round(lg.minutes * (1 - fromT) * pace(s, p, mem, lg)));
@@ -546,7 +565,7 @@ function upOffer(s: ClimbState, p: Person, mem: MemberState, lg: Leg, fromT: num
       belonging: (ahead ? 0.1 : -0.03) + ropeTug(s, mem, 'up'),
       safety: -0.15 * danger(s, placeOf(m, lg.to).alt) - chance,
     },
-    risk: { chance, severity: 0.5, kind: 'fall' },
+    risk: { chance, severity: 0.5 * fallHarm(s, lg), kind: 'fall' },
     followedBy: [descentAfter(s, mem, lg)],
     tags: ['outdoors', 'risky', 'work'],
     skill: { id: 'climbing', difficulty: 0.3 + lg.effort * 0.5 },
@@ -634,14 +653,38 @@ const small = (id: string, action: string, label: string, duration: number, adv:
 export const hurtToday = (mem: MemberState): boolean =>
   mem.injuries.some((x) => ['hurt', 'badly'].includes(hurtLevel(x.severity)));
 
+/**
+ * The leader says when to leave the hut and which way to go where the path splits. Until then they wait there, unless
+ * asked to climb. Before this, some took the loose rock channel while the leader was still an hour below the fork.
+ */
+export function waitsForYou(s: ClimbState, mem: MemberState): boolean {
+  if (s.leader.turnedAt !== null || mem.turnedAt !== null) return false;
+  if (mem.pos.place === mountainOf(s).hut) return !s.inputs.some((x) => x.t === 'lead');
+  return mem.pos.place !== null && mem.pos.place === forkOf(mountainOf(s)) && s.leader.route === null;
+}
+
 /** Nobody climbs on after a fall that hurt them. Someone who agreed to turn back climbs only if asked to again. */
 function mayClimb(s: ClimbState, mem: MemberState, asking?: string): boolean {
   if (hurtToday(mem)) return false;
+  const asked = asking ?? (mem.pending ?? mem.deferred)?.s.affordanceId ?? '';
+  const called = asked.startsWith('up:') || asked.startsWith('scout');
+  if (waitsForYou(s, mem)) return called;
   // Late in the day, someone who has turned for home does not climb again unless you ask.
   const late = mem.turnedAt !== null && minuteOfDay(s) >= mountainOf(s).duskMinuteOfDay - 240;
   if (mem.agreedDown === undefined && !late) return true;
-  const asked = asking ?? (mem.pending ?? mem.deferred)?.s.affordanceId ?? '';
-  return asked.startsWith('up:') || asked.startsWith('scout');
+  return called;
+}
+
+/**
+ * The ways up from a place. Where the path splits the party goes the way the leader chose: anybody can refuse it, rest
+ * or turn back. The other way is for somebody you ask to take it. Offered both, all five took the loose rock channel
+ * whenever the leader chose the ridge, and were out of earshot from there on.
+ */
+function waysUp(s: ClimbState, from: string | null, asked?: string): Leg[] {
+  const ups = legsUp(mountainOf(s), from ?? '');
+  const chosen = s.leader.route;
+  if (ups.length < 2 || !ups.some((lg) => lg.id === chosen)) return ups;
+  return ups.filter((lg) => lg.id === chosen || asked === `up:${lg.id}`);
 }
 
 /** What the mountain affords one member right now. */
@@ -665,7 +708,8 @@ export function offersFor(s: ClimbState, id: string, asking?: string): Affordanc
     out.push(downOffer(s, p, mem, lg, pos.t));
   } else if (!home && mem.homeAt === null) {
     if (mayClimb(s, mem, asking))
-      for (const lg of legsUp(m, pos.place ?? '')) out.push(upOffer(s, p, mem, lg, 0));
+      for (const lg of waysUp(s, pos.place, asking ?? (mem.pending ?? mem.deferred)?.s.affordanceId))
+        out.push(upOffer(s, p, mem, lg, 0));
     const back = mem.path[mem.path.length - 1];
     if (back) out.push(downOffer(s, p, mem, legOf(m, back), 1));
   }
@@ -1225,10 +1269,15 @@ function applyInput(s: ClimbState, idx: number): void {
         return;
       }
       const ups = legsUp(m, L.pos.place).filter((x) => x.fixable && !s.fixed.includes(x.id));
-      const lg = ups.find((x) => x.id === L.route) ?? ups[0];
+      const lg = ups.find((x) => x.id === (inp.via ?? L.route)) ?? ups[0];
       if (!lg) {
         s.unheard.push(idx);
         return;
+      }
+      // Where the path splits, a rope on one way is the choice of that way.
+      if (legsUp(m, L.pos.place).length > 1 && L.route !== lg.id) {
+        s.journal.push({ at: s.minute, text: `You chose ${routeName(lg)}.` });
+        L.route = lg.id;
       }
       L.fixing = { leg: lg.id, until: s.minute + 25 };
       s.journal.push({ at: s.minute, text: `You began securing a rope on ${routeName(lg)}.` });
@@ -1868,8 +1917,9 @@ export function waitingFor(s: ClimbState): string[] {
   const L = s.leader;
   if (L.move?.dir !== 'up' || L.follow || L.near) return [];
   const here = posXY(s, L.pos).alt;
+  // Somebody who has asked to go down, or who was sent to another person, is not coming up behind you.
   const climbing = s.members.filter(
-    (x) => x.homeAt === null && x.turnedAt === null && x.move?.dir !== 'down',
+    (x) => x.homeAt === null && x.turnedAt === null && !x.asks && !x.escortMeeting && x.move?.dir !== 'down',
   );
   const behind = climbing.filter((x) => posXY(s, x.pos).alt < here - 5);
   const far = behind.filter((x) => distance(s, x.pos, L.pos) > earshot(s) * 0.6);
@@ -2291,7 +2341,9 @@ function resolvePhysical(
   const mv = mem.move;
   if (mv) {
     mem.pos = movePos(mv, s.minute);
-    if (status === 'completed') {
+    // "After I climb it, I will consider your request" falls due in the same minute as the top: they get there first.
+    const there = mv.dir === 'up' && mv.toT === 1 && mv.end - s.minute < 1;
+    if (status === 'completed' || there) {
       const lg = legOf(m, mv.leg);
       if (mv.dir === 'up') {
         mem.pos = at(lg.to);
@@ -2428,6 +2480,7 @@ function slips(s: ClimbState, m: Mountain): void {
     const partner = mem.ropedTo ? memberState(s, mem.ropedTo) : null;
     const caught = partner !== null && distance(s, mem.pos, partner.pos) < 60;
     if (caught) sev *= 0.25;
+    else sev *= fallHarm(s, lg);
     const name = memberIn(s, mem.id).name;
     mem.injuries.push({ at: s.minute, severity: sev, leg: lg.id, caught });
     const part =

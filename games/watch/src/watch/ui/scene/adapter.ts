@@ -44,6 +44,7 @@ export type SceneSource = Pick<
   | 'bellCarry'
   | 'bigBell'
   | 'warned'
+  | 'warnedAlso'
   | 'alerts'
   | 'requestReplies'
   | 'homes'
@@ -301,7 +302,7 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
       slots: sec.fallen ? 0 : sec.posts.length,
       fallen: sec.fallen,
       raised: sec.raised,
-      warned: watching && f.warned === sec.id,
+      warned: watching && (f.warned === sec.id || f.warnedAlso === sec.id),
       bellCarry: f.bellCarry[sec.id] ?? 1,
       breached:
         night &&
@@ -318,7 +319,7 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
       big: f.bigBell,
     },
     threats,
-    tracks: watching ? [f.warned] : [],
+    tracks: watching ? [f.warned, ...(f.warnedAlso ? [f.warnedAlso] : [])] : [],
     grain: { sacks: f.grain, atDusk: Math.max(f.grain, f.grainAtDusk), food: f.need, seed: f.need + seed },
     houses: lit,
     selected: options.selected ?? null,

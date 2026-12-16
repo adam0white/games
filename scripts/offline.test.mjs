@@ -133,7 +133,7 @@ test('registration is on by default on the second host (localhost with the check
   // Only the hub pages load it, never a game (Lantern is frozen; one registration covers the site).
   const loaders = [];
   for (const file of readdirSync('experiments', { recursive: true })) if (/\.(?:html|js)$/.test(file) && !file.startsWith('kit/check') && file !== 'kit/sw.js' && /(?:src=|from\s*)["'][^"']*kit\/offline\.js/.test(readFileSync(join('experiments', file), 'utf8'))) loaders.push(file);
-  assert.deepEqual(loaders.sort(), ['all/index.html', 'small/index.html', 'today/index.html']);
+  assert.deepEqual(loaders.sort(), ['all/index.html', 'party/index.html', 'small/index.html', 'today/index.html']);
 });
 
 test('every other service worker stays under its own path; no _headers widens a scope', () => {

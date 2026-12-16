@@ -4,11 +4,13 @@
  */
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Text } from 'pixi.js';
-import { type ClimbState, canHear, MOUNTAINS, memberState, personOf, posXY } from '../sim/climb.ts';
+import { type ClimbState, canHear, MOUNTAINS, memberState, ownWay, personOf, posXY } from '../sim/climb.ts';
 import { coldAt, type Mountain, place, routeName, windAt } from '../sim/mountain.ts';
 import { MEMBERS } from '../sim/party.ts';
 import { hashUnit } from '../sim/rng.ts';
 import { lookOf } from './look.ts';
+import { type Line, placeNames, type Wanted } from './names.ts';
+import { spreadOut } from './spread.ts';
 
 interface Palette {
   paper: number;
@@ -75,6 +77,11 @@ export class Scene {
   readonly at = new Map<string, ScreenPoint>();
   /** Drawn extents of each figure and its name, so speech bubbles can keep clear of them. */
   readonly blocks = new Map<string, { figure: SceneBox; label: SceneBox | null }>();
+  private placePoints = new Map<string, ScreenPoint>();
+  private nameSpots = new Map<string, { dx: number; dy: number }>();
+  /** Height of the words laid over the top and the foot of the mountain: no name goes under them. */
+  head = 0;
+  foot = 0;
   selected: string | null = null;
   onTap: (id: string) => void = () => {};
 
@@ -255,6 +262,9 @@ export class Scene {
     return out;
   }
 
+  /** The far range on the screen, which names keep off where they can. */
+  private farRange: Line[] = [];
+
   private drawGround(s: ClimbState, m: Mountain): void {
     const g = this.ground;
     g.clear();
@@ -264,13 +274,12 @@ export class Scene {
     const far: { x: number; alt: number }[] = [];
     // Far range: half-speed parallax, always a little above the camera so it reads as distance, not ground.
     for (let x = -3000; x <= 9000; x += 450) far.push({ x, alt: 250 + 450 * hashUnit(s.seed, 77, x) });
-    this.inkLine(
-      g,
-      far.map((p) => ({ x: this.camX * 0.5 + p.x, alt: this.camAlt * 0.85 + p.alt })),
-      91,
-      1,
-      P.soft,
-    );
+    const range = far.map((p) => ({ x: this.camX * 0.5 + p.x, alt: this.camAlt * 0.85 + p.alt }));
+    this.inkLine(g, range, 91, 1, P.soft);
+    this.farRange = range.slice(1).map((b, i) => {
+      const a = range[i] ?? b;
+      return { ax: this.sx(a.x), ay: this.sy(a.alt), bx: this.sx(b.x), by: this.sy(b.alt) };
+    });
     // The mountain body: the lowest route, filled to the bottom of the page.
     const main = routes[0] ?? [];
     const body = this.branchPoints(m, main);
@@ -345,13 +354,13 @@ export class Scene {
       let t = this.placeLabels.get(pl.id);
       if (!t) {
         t = new Text({ text: routeName(pl), style: { fontFamily: 'Caveat', fontSize: 17, fill: P.soft } });
-        t.anchor.set(0.5, 1);
         this.labels.addChild(t);
         this.placeLabels.set(pl.id, t);
       }
       t.style.fontSize = Math.max(17, Math.min(25, 12 + this.app.screen.width * 0.012));
+      // `drawNames` finds it a free spot once everybody stands.
       t.visible = true;
-      t.position.set(x, y - (pl.id === m.summit ? 26 : 10));
+      this.placePoints.set(pl.id, { x, y });
     }
   }
 
@@ -396,7 +405,7 @@ export class Scene {
     g.stroke({ width: 1, color: P.sky, alpha: 0.55 });
   }
 
-  private drawPeople(s: ClimbState, _m: Mountain, dt: number): void {
+  private drawPeople(s: ClimbState, m: Mountain, dt: number): void {
     const g = this.figures;
     g.clear();
     const P = this.pal;
@@ -410,40 +419,19 @@ export class Scene {
       pos.set(mem.id, { x: this.sx(p.x), y: this.sy(p.alt) });
     }
     const spacing = this.w < 600 ? 42 : 34;
-    const groups: { id: string; point: ScreenPoint }[][] = [];
-    for (const [id, point] of [...pos.entries()].sort((a, b) => a[1].x - b[1].x)) {
-      const last = groups.at(-1);
-      const tail = last?.at(-1);
-      if (last && tail && point.x - tail.point.x < spacing && Math.abs(point.y - tail.point.y) < 36) {
-        last.push({ id, point });
-      } else {
-        groups.push([{ id, point }]);
-      }
-    }
-    // Moved aside, a person still stands on the path they walk.
-    const legs = (MOUNTAINS[s.mountain]?.legs ?? []).map((lg) => {
-      const mt = MOUNTAINS[s.mountain] as Mountain;
-      const [a, b] = [place(mt, lg.from), place(mt, lg.to)];
-      return { ax: this.sx(a.x), ay: this.sy(a.alt), bx: this.sx(b.x), by: this.sy(b.alt) };
-    });
-    for (const group of groups) {
-      if (group.length < 2) continue;
-      const center = group.reduce((sum, p) => sum + p.point.x, 0) / group.length;
-      const half = ((group.length - 1) * spacing) / 2;
-      const cx = Math.max(24 + half, Math.min(this.w - 24 - half, center));
-      group.forEach(({ point }, i) => {
-        const y = point.y;
-        point.x = cx + (i - (group.length - 1) / 2) * spacing;
-        let off = Infinity;
-        for (const { ax, ay, bx, by } of legs) {
-          if (bx === ax || point.x < Math.min(ax, bx) || point.x > Math.max(ax, bx)) continue;
-          const on = ay + ((by - ay) * (point.x - ax)) / (bx - ax);
-          if (Math.abs(on - y) >= off) continue;
-          off = Math.abs(on - y);
-          point.y = on;
-        }
+    // Moved aside, a person still stands on the path they walk, never on the other way up.
+    const mt = MOUNTAINS[s.mountain] as Mountain;
+    const way = (id: string): Line[] =>
+      ownWay(s, id === 'leader' ? s.leader : memberState(s, id)).map((lg) => {
+        const [a, b] = [place(mt, lg.from), place(mt, lg.to)];
+        return { ax: this.sx(a.x), ay: this.sy(a.alt), bx: this.sx(b.x), by: this.sy(b.alt) };
       });
-    }
+    spreadOut(
+      [...pos].map(([id, point]) => ({ id, point })),
+      spacing,
+      this.w,
+      way,
+    );
     for (const mem of s.members) {
       if (!mem.ropedTo || mem.id > mem.ropedTo) continue;
       const a = pos.get(mem.id);
@@ -454,10 +442,6 @@ export class Scene {
     }
     this.at.clear();
     this.blocks.clear();
-    // A place keeps its name where it is; people's names go below it.
-    const placedNames: { x: number; y: number; half: number }[] = [...this.placeLabels.values()]
-      .filter((t) => t.visible)
-      .map((t) => ({ x: t.x, y: t.y - t.height, half: t.width / 2 }));
     for (const x of MEMBERS) {
       const mem = memberState(s, x.id);
       const p = personOf(s, x.id);
@@ -495,7 +479,6 @@ export class Scene {
       let t = this.names.get(x.id);
       if (!t) {
         t = new Text({ text: x.name, style: { fontFamily: 'Caveat', fontSize: 16, fill: P.ink } });
-        t.anchor.set(0.5, 0);
         this.labels.addChild(t);
         this.names.set(x.id, t);
       }
@@ -506,22 +489,9 @@ export class Scene {
       const far = mem.homeAt === null && !canHear(s, x.id);
       t.alpha = far ? 0.45 : 1;
       t.text = far ? `${x.name}…` : x.name;
-      // Names of people standing together stagger down in rows so they stay readable.
-      // Names never overlap: each drops a row below the last name it would collide with.
-      let ny = sp.y + 3;
-      const half = t.width / 2 + 2;
-      for (let tries = 0; tries < 6; tries++) {
-        const hit = placedNames.find(
-          (q) => Math.abs(q.x - sp.x) < q.half + half && Math.abs(q.y - ny) < t.height + 2,
-        );
-        if (!hit) break;
-        ny = hit.y + t.height + 2;
-      }
-      placedNames.push({ x: sp.x, y: ny, half });
-      t.position.set(sp.x, ny);
       this.blocks.set(x.id, {
         figure: { l: sp.x - 12, r: sp.x + 12, t: sp.y - 34, b: sp.y + 1 },
-        label: { l: sp.x - half, r: sp.x + half, t: ny, b: ny + t.height },
+        label: null,
       });
     }
     const L = pos.get('leader');
@@ -557,6 +527,55 @@ export class Scene {
       if (s.leader.fixing) {
         g.circle(L.x + 8, L.y - 18, 4).stroke({ width: 1.2, color: P.rope });
       }
+    }
+    this.drawNames(m, pos);
+  }
+
+  /** People first, then places: a name never covers a path, a figure or another name. */
+  private drawNames(m: Mountain, pos: Map<string, ScreenPoint>): void {
+    const wanted: Wanted[] = [];
+    for (const x of MEMBERS) {
+      const sp = pos.get(x.id);
+      const t = this.names.get(x.id);
+      if (sp && t?.visible) wanted.push({ id: x.id, ...sp, w: t.width, h: t.height, up: 30 });
+    }
+    for (const pl of m.places) {
+      const t = this.placeLabels.get(pl.id);
+      const at = this.placePoints.get(pl.id);
+      if (t?.visible && at)
+        wanted.push({
+          id: `place:${pl.id}`,
+          ...at,
+          w: t.width,
+          h: t.height,
+          up: pl.id === m.summit ? 24 : pl.id === m.hut ? 18 : 5,
+        });
+    }
+    const lines = m.legs.map((lg) => {
+      const [a, b] = [place(m, lg.from), place(m, lg.to)];
+      return { ax: this.sx(a.x), ay: this.sy(a.alt), bx: this.sx(b.x), by: this.sy(b.alt) };
+    });
+    const taken = [...this.blocks.values()].map((b) => b.figure);
+    for (const n of wanted) n.last = this.nameSpots.get(n.id);
+    const view = { w: this.w, h: this.h - this.foot, top: this.head + 2 };
+    const placed = placeNames(wanted, lines, taken, view, this.farRange);
+    this.nameSpots.clear();
+    for (const n of wanted) {
+      const box = placed.find((p) => p.id === n.id);
+      const placeId = n.id.startsWith('place:') ? n.id.slice(6) : null;
+      const t = placeId ? this.placeLabels.get(placeId) : this.names.get(n.id);
+      if (!t) continue;
+      t.visible = !!box;
+      if (!box) continue;
+      t.position.set(box.l, box.t);
+      if (!box.tie) this.nameSpots.set(n.id, { dx: box.l - n.x, dy: box.t - n.y });
+      const block = this.blocks.get(n.id);
+      if (block) block.label = box;
+      if (!box.tie) continue;
+      this.figures
+        .moveTo(box.tie.ax, box.tie.ay)
+        .lineTo(box.tie.bx, box.tie.by)
+        .stroke({ width: 1, color: this.pal.soft, alpha: 0.7 });
     }
   }
 

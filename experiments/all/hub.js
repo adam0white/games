@@ -1,7 +1,7 @@
-// The all-games page (served at the site root by src/worker.mjs; its files are in experiments/all/). The main games,
-// each with a still and a short loop (previews/), then the small games and story games. The lists are
-// experiments/experiments/catalog.js and experiments/small/catalog.js;
-// nothing here counts by hand.
+// The Games room, the site root (served by src/worker.mjs; its files are in experiments/all/): the main games, each with a
+// still and a short loop (previews/), on one screen that does not scroll (the List look is a list and does). The other
+// three rooms are /small/, /today/ and /party/; the bars they share are all/rooms.js. The lists are
+// experiments/experiments/catalog.js and experiments/small/catalog.js; nothing here counts by hand.
 //
 // Two settings (kit/settings.js): the look (key all:set:look), Trailer (the default) or List, switched by the List
 // button beside Motion, and previews (all:set:previews), which turns the loops off. The lab takes no records under the name `all`
@@ -14,52 +14,20 @@
 // 700 ms; the List look on
 // a phone plays none. A visitor who asks for less motion or less data (prefers-reduced-motion, Save-Data, prefers-reduced-data)
 // gets stills by default and no loop is fetched, but Motion still works: a press plays the loops, and the choice is kept.
-import { MAIN, SMALL_HOME } from '/experiments/catalog.js';
+import { MAIN } from '/experiments/catalog.js';
 import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
-import { topBar } from '/all/top.js';
+import { rooms } from '/all/rooms.js';
+import { PREVIEWS, LARGE, FACTS } from '/all/facts.js';
 import { read, readJson, writeJson } from '/kit/save.js';
-import { NEWS } from '/today/news.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { siteName } from './site.js';
-import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, newsSince, OPENED, SEEN, STREAK } from './played.js';
+import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, OPENED, SEEN, STREAK } from './played.js';
 
-// Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
-const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'fox',
-  'murmur', 'stairwell', 'watch', 'pass', 'glance', 'rope']);
-// Games with a 960 px still (previews/<slug>-l.webp, written by capture.mjs only where the capture is that sharp). It is
-// offered to the large pictures only: the lead card and the Trailer slides.
-const LARGE = new Set(['lantern']);
-// Per game: the Turkish of the catalog's line (the game's own Turkish name is the catalog's trTitle), and one tag
-// that sets the game apart (lines, tags and order chosen 2026-11-29 by blind judging, experiments/all/NOTES.md). `focus`: how far down the picture (in %) the play is, so the
-// Trailer's wide cut of a 4:5 picture keeps it. `key` tags show on every card in both looks.
-// `enOnly`: the Turkish card says "English only" (Exile; Cinderhill, owner 2026-12-02, lab-094: most of its campaign is
-// English until lab-5w7.79). `play`: where the card's Play goes when that is not the catalog address (Crumbwar's picture
-// shows Feast, so Play opens Feast; owner 2026-12-02, lab-1dlc). The catalog address still names the game everywhere else.
-// `keys`: the game plays without a pointer, and its card says "Keyboard" (2026-12-15: only the three whose arrow keys
-// were read in their code; add a game when its keys are checked).
-const FACTS = {
-  lantern: { focus: 72, start: true, facts: ['endless'], tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
-  'ant-promotion': { focus: 50, facts: ['animals52', 'quick'], tr: 'Karınca olarak başla, senden zayıf hayvanları ye ve sırada ne olacağını seç.' },
-  kitchen: { focus: 45, facts: ['cart', 'thumb'], keys: true, tr: 'Düşen yiyecekleri tepsiyle yakala ve misafirlerin siparişleri için pişir.' },
-  cinderhill: { focus: 50, facts: ['rts', 'campaign'], enOnly: true, tr: 'Yuva kaz, yiyeceğe koku izleri çiz ve rakip karınca kolonisinden uzun yaşa.' },
-  exile: { focus: 45, facts: ['computer', 'adventure3d'], key: true, keys: true, enOnly: true, tr: 'Ormanda bir kamp kur, baskını püskürt, sonra kardeşinin kalesine yürü.' },
-  haul: { focus: 40, facts: ['duel45', 'ranked'], bot: true, tr: '20 karıncayı krakeri eve çekmekle şeker toplamak arasında böl.' },
-  crumbwar: { focus: 50, facts: ['bots', 'modes3'], play: '/crumbwar/feast/', tr: 'Kalabalık bir odada bir koloni yönet: yiyeceği eve taşı, rakipleri ısır, büyü.' },
-  defence: { focus: 42, facts: ['towerDefense', 'storyCampaign'], tr: 'Küçük bir bedende beş yeri koru: bağışıklık hücresi havuzları aç, hücreleri büyüt ve onlara sinyal ver.' },
-  fox: { focus: 45, facts: ['idle', 'paperTheatre'], keys: true, enOnly: true, tr: 'Kâğıttan bir ayla bir masal anlat, masalı bir arkadaşına öğret ve kendi ellerinle bir tiyatro kurup büyüt.' },
-  // The story games: what sets them apart is the people, who are simulated and can refuse.
-  murmur: { focus: 58, facts: ['sayNo'], enOnly: true, tr: 'Altı gün boyunca Dilan’ın zihnindeki seslerden biri ol.' },
-  stairwell: { focus: 42, facts: ['sayNo'], enOnly: true, tr: 'Yedi daireli bir apartmana göz kulak ol, sakinlerini dinle.' },
-  watch: { focus: 40, facts: ['sayNo'], enOnly: true, tr: 'Gün batımında nöbetçileri görevlendir, sonra surlarla çevrili köyde feneri taşı.' },
-  pass: { focus: 34, facts: ['sayNo'], enOnly: true, tr: 'Teyzenden kalan restoranda altı akşam servisini yönet.' },
-  glance: { focus: 25, facts: ['sayNo'], enOnly: true, tr: 'Fırtınalı bir hafta boyunca gece nöbeti tut ve görevlilerin gördüklerini oku.' },
-  rope: { focus: 26, facts: ['sayNo'], enOnly: true, tr: 'Beş kişiye dağa çıkarken ve dönerken liderlik et.' },
-};
 const W = words({
   en: {
-    title: 'Pick a game', sub: 'Browser games for a phone or a computer. Nothing to install: pick one and play.', skip: 'Skip to the games', more: 'More to play',
+    title: 'Pick a game', sub: 'Browser games for a phone or a computer. Nothing to install: pick one and play.', skip: 'Skip to the games',
     list: 'List', motion: 'Motion', motionLess: 'Still because your device asks for less motion or less data. Press to play.',
     whoLabel: 'Show games by who plays', 'who.all': 'All', 'who.solo': 'Solo', 'who.friend': 'With a friend', 'who.online': 'Online', 'who.story': 'Story', gamesLabel: 'Games',
     countAll: 'All {n} games', countSome: '{n} of {all} games',
@@ -67,18 +35,12 @@ const W = words({
     alsoSmall: 'Small:', alsoSmallLabel: 'Two-player small games',
     trailerLabel: 'The games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
-    small: 'Small games', smallLine: '{n} short games, a few minutes each.', smallOne: 'One short game, a few minutes long.',
     sayNo: 'People can say no', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
-    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
-    cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row', newSince: 'New:', newMore: '+{n} more',
-    keysOk: 'Keyboard', played: 'Played', shelf: 'Your shelf', shelfLine: '{n} of {all} games played',
-    quickQ: 'Have 2 minutes?', quickGo: 'Pick one for me', quickAgain: 'Another',
-    settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on this page.',
-    setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Small games home sounds', setSoundNote: 'Each game has its own Sound switch.',
-    setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.',
+    cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row',
+    keysOk: 'Keyboard', played: 'Played',
   },
   tr: {
-    title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç', more: 'Oynanacak başka şeyler',
+    title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç',
     list: 'Liste', motion: 'Hareket', motionLess: 'Cihazın daha az hareket ya da daha az veri istediği için sabit. Oynatmak için bas.',
     whoLabel: 'Oyunları kimin oynadığına göre göster', 'who.all': 'Hepsi', 'who.solo': 'Tek', 'who.friend': 'Arkadaşla', 'who.online': 'Çevrim içi', 'who.story': 'Hikâye', gamesLabel: 'Oyunlar',
     countAll: '{n} oyunun hepsi', countSome: '{all} oyundan {n} tanesi',
@@ -86,17 +48,10 @@ const W = words({
     alsoSmall: 'Küçük:', alsoSmallLabel: 'İki kişilik küçük oyunlar',
     trailerLabel: 'Oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
-    small: 'Küçük oyunlar', smallLine: '{n} kısa oyun, her biri birkaç dakika.', smallOne: 'Birkaç dakikalık bir kısa oyun.',
     sayNo: 'İnsanlar hayır diyebilir', endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
-    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
-    // The Continue row and the line about what is new (2026-12-09): this Turkish has not been read by a native speaker.
-    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste', newSince: 'Yeni:', newMore: '+{n} daha',
-    // The shelf, the picker and the Settings sheet (2026-12-15): this Turkish has not been read by a native speaker.
-    keysOk: 'Klavye', played: 'Oynandı', shelf: 'Rafın', shelfLine: '{all} oyundan {n} tanesi oynandı',
-    quickQ: '2 dakikan var mı?', quickGo: 'Benim için seç', quickAgain: 'Başka biri',
-    settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Bu sayfadaki kısa döngüler.',
-    setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Küçük oyunlar sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
-    setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.',
+    // The Continue row (2026-12-09): this Turkish has not been read by a native speaker.
+    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste',
+    keysOk: 'Klavye', played: 'Oynandı',
   },
 });
 const t = W.t, $ = id => document.getElementById(id);
@@ -240,7 +195,7 @@ let live = null, hot = null, hotBy = null; const seen = new Set();
 // past the cards, with the finger or with a mouse wheel under a still pointer, fetches nothing.
 const KEYS = 200, MOUSE = 200, DWELL = 400, REST = 300;
 const roomy = matchMedia('(min-width: 700px)');
-const band = matchMedia('(max-width: 699px) and (min-height: 650px) and (max-height: 840px)'); // as in hub.css and today/strip.css
+const band = matchMedia('(max-width: 699px) and (min-height: 650px) and (max-height: 840px)'); // as in hub.css
 let ask = null; // the loop being fetched: { box, abort }
 function play(box) {
   if (box === live) return;
@@ -321,6 +276,7 @@ function card(game, i, sizes, opts) {
 // TRAILER_SIZES: also in index.html. From 700 px the picture is whole beside the words, at most 512 px wide.
 // SLIDE: how long a game shows when its loop's length cannot be read. A loop under TWICE ms plays twice.
 const TRAILER_SIZES = '(min-width: 700px) 512px, 94vw', SLIDE = 5200, TWICE = 4500, AHEAD = 1400;
+const FLOOR = 140; // the Trailer picture's least height on a phone held upright
 const OVER = 64; // on a phone, the height of the Trailer's name and Play row over the bottom of the picture (hub.css)
 let endTrailer = null; // stops the Trailer look's timer and listeners when the page is drawn again
 let autoTurn = true;
@@ -422,29 +378,20 @@ const LOOKS = {
         wrap.append(probe); const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight)); probe.remove();
         wrap.style.setProperty('--text', `${tallest}px`); below = tallest - OVER;
       }
-      // From 700 px the Today row under the Trailer (today/strip.js) is on the first screen too: the picture gives up its height.
-      const today = document.getElementById('today'); // on a phone too since 2026-12-04, so the dailies start on the first screen
-      const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
-      // The line of small games under With a friend stands between the strip and the Today row.
-      const also = $('also'), alsoRoom = val('look') === 'trailer' && also && !also.hidden ? also.offsetHeight + parseFloat(getComputedStyle(also).marginTop) : 0;
-      const stripRoom = dots.offsetHeight + parseFloat(getComputedStyle(dots).marginTop) + 4 + alsoRoom;
-      // A phone at least 650 px high: the picture and what stands under it share one height whatever the filter, so the
-      // Today row does not move when a filter changes the number of games. 284 is the 232 px picture and one 52 px row it
-      // was first measured with; 46 less while the Continue row shows, so Today stays on the first screen at 375 by 667.
-      const rows = dots.offsetHeight + alsoRoom, floor = innerHeight < 500 ? 150 : innerHeight >= 650 ? 284 - rows - (document.getElementById('since')?.hidden === false ? 46 : 0) - Math.max(0, 664 - innerHeight) : 232;
-      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(floor, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
+      // The line of small games under With a friend stands under the strip; the tab bar (all/rooms.css) is the room's bottom.
+      const also = $('also'), alsoRoom = also && !also.hidden ? also.offsetHeight + parseFloat(getComputedStyle(also).marginTop) : 0;
+      const stripRoom = dots.offsetHeight + parseFloat(getComputedStyle(dots).marginTop) + alsoRoom, bar = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+      // The room is one screen and does not scroll (owner, 2026-12-16): the picture takes what is left, whatever the filter.
+      // A phone too short for a picture of FLOOR px scrolls instead; on its side the floor is lower, so Play stays in view.
+      const floor = innerHeight < 500 ? 130 : FLOOR;
+      wrap.style.setProperty('--h', `${Math.floor(Math.min(roomy.matches ? 720 : 640, Math.max(floor, innerHeight - top - stripRoom - below - bar - 12)))}px`);
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
     let refit = 0; const resized = () => { fit(); cancelAnimationFrame(refit); refit = requestAnimationFrame(fit); };
     addEventListener('resize', resized);
-    // The Today row fills in after the page draws (today/strip.js): the picture gives up the row's height when it does.
-    const todayBox = document.getElementById('today'), todaySize = todayBox && 'ResizeObserver' in window ? new ResizeObserver(() => fit()) : null; todaySize?.observe(todayBox);
-    // The Continue row above the Trailer comes or goes on a return from a game (drawSince): the picture follows, so Play stays on the first screen.
-    const sinceBox = document.getElementById('since'); if (sinceBox) todaySize?.observe(sinceBox);
-    // The Today row can grow a line when its pulse arrives or the language changes; the picture follows.
-    let todayH = 0; const rowSeen = new ResizeObserver(([e]) => { const h = Math.round(e.contentRect.height); if (h !== todayH) { todayH = h; if (roomy.matches) fit(); } });
-    const todayRow = document.getElementById('today'); if (todayRow) rowSeen.observe(todayRow);
-    endTrailer = () => { clearTimeout(timer); dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); todaySize?.disconnect(); rowSeen.disconnect(); };
+    // The Continue row above the Trailer comes or goes on a return from a game (drawCont): the picture follows, so the room stays one screen.
+    const contBox = document.getElementById('cont'), contSize = contBox && 'ResizeObserver' in window ? new ResizeObserver(() => fit()) : null; contSize?.observe(contBox);
+    endTrailer = () => { clearTimeout(timer); dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); contSize?.disconnect(); };
     wrap.append(stage, arrow('prev', 'prev', -1), arrow('next', 'next', 1), dots, said); box.append(wrap); fit();
   },
 };
@@ -483,7 +430,7 @@ function drawAlso() {
   for (const g of two) { const a = el('a', 'also-game', (tr() && g.name?.tr) || g.name?.en || g.slug); a.dataset.slug = g.slug; a.href = g.href + langQuery(); row.append(a); }
 }
 
-// "Played" on the picture of each main game this browser has played (drawSince reads which), and a dot on its small
+// "Played" on the picture of each main game this browser has played (drawCont reads which), and a dot on its small
 // picture in the Trailer's strip. Marks only: the cards keep their size and their order.
 let playedSlugs = new Set();
 function markPlayed() {
@@ -506,27 +453,9 @@ function draw() {
   markPlayed();
 }
 
-// ---------- the other cards ----------
-function more() {
-  $('small').href = SMALL_HOME + langQuery();
-  $('smallLine').textContent = SMALL.length === 1 ? t('smallOne') : t('smallLine', { n: SMALL.length });
-}
-// A strip of the small games' own drawings. The drawings are 36 KB of SVG, so they are fetched once the card is near
-// the screen; the strip's height is fixed, so nothing moves when they arrive.
-let mosaicDone = false;
-const mosaic = new IntersectionObserver(async entries => {
-  if (mosaicDone || !entries.some(e => e.isIntersecting)) return;
-  mosaicDone = true; mosaic.disconnect();
-  try {
-    const { artOf, groundOf } = await import('/small/art.js'), box = $('mosaic');
-    for (const game of SMALL.slice(0, 12)) { const tile = el('span', 'tile'); tile.style.background = groundOf(game.slug); tile.innerHTML = artOf(game.slug); if (tile.firstChild) box.append(tile); }
-    box.classList.add('on');
-  } catch { /* the card reads fine without its drawings */ }
-}, { rootMargin: '300px' });
-
-// ---------- what this browser has played, and what is new since its last visit ----------
+// ---------- what this browser has played ----------
 // played.js reads the saves; nothing leaves the browser and there is no account. A fresh browser, and one whose storage
-// is blocked or unreadable, gets the page as it was: #since stays hidden and takes no room. No streak, no visit count
+// is blocked or unreadable, gets the page as it was: #cont stays hidden and takes no room. No streak, no visit count
 // and no list of days (owner, 2026-11-30): the page keeps hub:seen { at, prev } and hub:opened, nothing more.
 const store = { text: k => read(k), json: k => readJson(k, null) };
 // Every game the page can name, main games first, then the small games, in catalog order.
@@ -540,14 +469,12 @@ function noteVisit() {
   try { const next = seenNext(readJson(SEEN, null), Date.now()); visit = next.record; if (next.write) writeJson(SEEN, next.record); } catch { visit = {}; }
   try { const next = streakNext(readJson(STREAK, null), localDay()); run = next.record.run; if (next.write) writeJson(STREAK, next.record); } catch { run = 0; }
 }
-// A link to a page that reads ?lang=, from the Turkish page: news hrefs can carry a query already (?daily=1).
-const langHref = href => (tr() ? href + (href.includes('?') ? '&' : '?') + 'lang=tr' : href);
-function drawSince() {
-  const box = $('since'), list = $('contList'), row = $('cont'), news = $('news');
-  if (!box || !list || !row || !news) return; // an index.html from before the row: the page as it was
+function drawCont() {
+  const list = $('contList'), row = $('cont');
+  if (!list || !row) return;
   let picked = []; try { picked = playedGames(store, known); } catch { /* reads as a fresh browser */ }
   try { everPlayed = playedAll(store, known); } catch { everPlayed = []; }
-  playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed(); drawExtras();
+  playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed();
   list.replaceChildren(); let art = false;
   for (const { slug } of picked) {
     const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
@@ -563,16 +490,6 @@ function drawSince() {
   row.hidden = !list.children.length;
   // Under the row's label, from the second day in a row. Words only: no count-down and no warning that it may end.
   const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
-  // One quiet line when something on /today/'s "What changed lately" list is newer than the last visit.
-  const fresh = newsSince(NEWS, visit.prev);
-  news.replaceChildren();
-  if (fresh) {
-    const e = fresh.entry, a = el('a', 'news-link', (tr() && e.title?.tr) || e.title?.en || ''); a.href = langHref(e.href || '/today/');
-    news.append(el('span', 'news-h', t('newSince')), ' ', a);
-    if (fresh.more) { const m = el('a', 'news-more', t('newMore', { n: fresh.more })); m.href = langHref('/today/'); news.append(' · ', m); }
-  }
-  news.hidden = !fresh;
-  box.hidden = row.hidden && news.hidden;
   if (art) setTimeout(() => fillArt(list), 300);
 }
 // A press on a game link (a card, a Trailer slide, the Continue row) keeps when it was pressed in hub:opened: the only
@@ -584,36 +501,8 @@ document.addEventListener('click', e => {
 });
 // Back from a game usually brings the page out of the back-forward cache without running this script again; the row and
 // the visit are read again then, and when a tab kept in the background comes back into view.
-const again = () => { noteVisit(); drawSince(); };
+const again = () => { noteVisit(); drawCont(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
-
-// ---------- the shelf, the two-minute pick and Settings (all/extras.js, after the first paint) ----------
-let extras = null, quickLast = null, quickGame = null;
-const loadExtras = () => (extras ??= import('/all/extras.js').catch(e => { extras = null; throw e; }));
-let extrasReady = null;
-function drawExtras() {
-  if (!extrasReady) return; // not loaded yet: the load draws them
-  const x = extrasReady;
-  try { x.drawShelf({ box: $('shelf'), list: $('shelfList'), line: $('shelfLine'), played: everPlayed, main: games, total: known.length, lang: W.lang(), langQuery: langQuery(), nameOf, t }); } catch { $('shelf').hidden = true; }
-  const go = $('quickGo'); go.hidden = false; go.replaceChildren(el('span', '', t(quickGame ? 'quickAgain' : 'quickGo')));
-  // A pick on show follows the language: the same game when it plays in it, else none.
-  if (quickGame && !x.quickPool(W.lang()).includes(quickGame)) quickGame = null;
-  x.drawQuick({ out: $('quickPick'), game: quickGame, lang: W.lang(), langQuery: langQuery(), t });
-}
-$('quickGo').addEventListener('click', async () => {
-  const x = await loadExtras(); extrasReady = x;
-  quickGame = x.quickPick(W.lang(), playedSlugs, quickLast); quickLast = quickGame?.slug ?? null; drawExtras();
-});
-// Settings: the gear top right, and any link to /#settings (the other site pages' footers).
-// A cog: eight square teeth round a hub.
-const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M10.2 4.7L10.6 1.9L13.4 1.9L13.8 4.7L15.9 5.6L18.1 3.9L20.1 5.9L18.4 8.1L19.3 10.2L22.1 10.6L22.1 13.4L19.3 13.8L18.4 15.9L20.1 18.1L18.1 20.1L15.9 18.4L13.8 19.3L13.4 22.1L10.6 22.1L10.2 19.3L8.1 18.4L5.9 20.1L3.9 18.1L5.6 15.9L4.7 13.8L1.9 13.4L1.9 10.6L4.7 10.2L5.6 8.1L3.9 5.9L5.9 3.9L8.1 5.6z"/></svg>';
-async function settingsSheet() {
-  const x = await loadExtras();
-  return x.openSettings({ lang: W.lang, t, pickLang: code => { W.setLang(code); address(); text(); document.dispatchEvent(new Event('top:lang')); },
-    motion: { on: () => !still(), toggle: () => $('motion').click() }, closed: () => { if (location.hash === '#settings') { try { history.replaceState(history.state, '', location.pathname + location.search); } catch {} } } });
-}
-$('gear').addEventListener('click', () => { settingsSheet().catch(() => {}); });
-addEventListener('hashchange', () => { if (location.hash === '#settings') settingsSheet().catch(() => {}); });
 
 // ---------- the controls ----------
 // Two controls side by side above the games: List, a button that is pressed while the list shows (not pressed: the
@@ -639,20 +528,15 @@ for (const q of less) q.addEventListener('change', drawMotion);
 navigator.connection?.addEventListener?.('change', () => { drawMotion(); choose(); }); // Save-Data turned on or off
 function text() {
   document.documentElement.lang = W.lang(); W.apply();
-  // The site's name (site.js) above the heading and after it in the tab.
-  $('brand').textContent = siteName(W.lang()); document.title = `${t('title')} · ${siteName(W.lang())}`;
-  // Top right: Account and the language menu (all/top.js).
-  header.draw();
+  // The room's name, then the site's (site.js), in the tab. The top bar, the tabs and Settings: all/rooms.js.
+  document.title = `${t('title')} · ${siteName(W.lang())}`;
+  room.draw();
   $('who').setAttribute('aria-label', t('whoLabel')); $('games').setAttribute('aria-label', t('gamesLabel'));
-  { const g = $('gear'); g.hidden = false; g.innerHTML = GEAR; g.setAttribute('aria-label', t('settings')); g.title = t('settings'); g.setAttribute('aria-haspopup', 'dialog'); }
   // The Continue row before the games: the Trailer's picture is sized from where the Trailer starts (fit()).
-  drawView(); drawMotion(); drawWho(); more(); drawSince(); draw();
+  drawView(); drawMotion(); drawWho(); drawCont(); draw();
 }
-// The globe opens a small menu: the languages and "Request another language" (all/top.js).
-const header = topBar({ lang: W.lang, pick: code => { W.setLang(code); address(); text(); } });
-noteVisit(); text(); mosaic.observe($('small'));
-// The later parts once the first screen has drawn; a link to /#settings opens the sheet.
-setTimeout(() => loadExtras().then(x => { extrasReady = x; drawExtras(); if (location.hash === '#settings') settingsSheet().catch(() => {}); }).catch(() => {}), 350);
+const room = rooms({ room: 'games', lang: W.lang, pick: code => { W.setLang(code); address(); text(); }, motion: { on: () => !still(), toggle: () => $('motion').click() } });
+noteVisit(); text();
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
 addEventListener('pageshow', e => {
@@ -662,7 +546,7 @@ addEventListener('pageshow', e => {
   if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }
 });
 // For the checks: what the page is showing.
-window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), cont: [...document.querySelectorAll('#cont a')].map(a => a.dataset.slug), played: [...playedSlugs], shelf: [...document.querySelectorAll('#shelfList a')].map(a => a.dataset.slug), quick: quickGame?.slug ?? null, news: $('news')?.hidden === false ? $('news').textContent : null, visit: { ...visit } });
+window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), cont: [...document.querySelectorAll('#cont a')].map(a => a.dataset.slug), played: [...playedSlugs], visit: { ...visit } });
 
 // The optional account (games bead lab-72tc). Only a browser that signed in on /you/ has hub:acct; a guest loads nothing
 // more and makes no request. A signed-in browser sends its changed saves on load and when the page is put away; it never
@@ -672,7 +556,7 @@ window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced
 let accountSync = null;
 try {
   if (localStorage.getItem('hub:acct') !== null && location.hostname === 'pocketpicnic.party') {
-    const waiting = result => { if (result?.choices?.length) header.account('choice'); else if (result?.waiting?.length) header.account('waiting'); };
+    const waiting = result => { if (result?.choices?.length) room.account('choice'); else if (result?.waiting?.length) room.account('waiting'); };
     const quiet = away => { accountSync ??= import('/kit/account.js').then(a => a.syncAccount({ keepalive: away, sendOnly: true })).then(r => { if (!away) waiting(r); }).catch(() => {}).finally(() => { accountSync = null; }); };
     quiet(false);
     addEventListener('pagehide', () => quiet(true));

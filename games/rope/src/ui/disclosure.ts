@@ -25,6 +25,8 @@ export interface Note {
   lit?: string;
   /** Unlocks this feature when shown. */
   unlock?: Feature;
+  /** About the place where the leader stands: it goes once something is decided there. */
+  here?: true;
 }
 
 export const newDisclosure = (): Disclosure => ({ unlocked: [], seen: [] });
@@ -91,13 +93,28 @@ export function nextNote(d: Disclosure, s: ClimbState): Note | null {
         text: 'Each person answers for themselves. Their words tell you what they choose.',
       };
   }
+  // Only while you stand below the stretch is there something to decide, so this one comes first.
+  const fixable = s.leader.pos.place ? m.legs.some((l) => l.from === s.leader.pos.place && l.fixable) : false;
+  if (!has(d, 'fix') && fixable)
+    return {
+      id: 'fix',
+      unlock: 'fix',
+      here: true,
+      lit: 'fix',
+      text: 'To **secure a rope** takes 25 minutes. People slip less on that stretch, and a fall there cannot hurt anyone badly.',
+    };
   const fork = forkOf(m);
-  if (!has(d, 'tell') && (s.known.length > 1 || (fork && s.leader.pos.place === fork)))
+  const choosing = fork !== null && s.leader.pos.place === fork && s.leader.route === null;
+  if (!has(d, 'tell') && (choosing || s.known.length > 1))
     return {
       id: 'tell',
       unlock: 'tell',
+      ...(choosing ? { here: true as const } : {}),
       lit: 'tell',
-      text: `${fork && s.leader.pos.place === fork ? 'Two ways lead up from here.' : 'There are two ways up this mountain.'} Open **more moves**, then **scout**, to look at a path before you choose. Or pick someone, open **more requests** and ask for a **scout crossing**. **Tell** shares what you learned.`,
+      text:
+        fork === null || s.leader.route !== null
+          ? '**Tell**, under **more moves**, shares what you have learned about the way and the weather.'
+          : `${choosing ? 'Two ways lead up from here. People wait here until you choose one.' : 'There are two ways up this mountain.'} Tap **scout** where they part to look at a path before you choose. Or pick someone, open **more requests** and ask for a **scout crossing**. **Tell**, under **more moves**, shares what you learned.`,
     };
   if (!has(d, 'promise') && mod >= 10 * 60 + 30)
     return {
@@ -115,15 +132,7 @@ export function nextNote(d: Disclosure, s: ClimbState): Note | null {
       id: 'rope',
       unlock: 'rope',
       lit: 'rope',
-      text: 'The ground is steeper now. Two people tied together can hold each other if one slips. Pick one of them, open **more requests**, then **rope up**. You do not tie in yourself.',
-    };
-  const fixable = s.leader.pos.place ? m.legs.some((l) => l.from === s.leader.pos.place && l.fixable) : false;
-  if (!has(d, 'fix') && fixable && has(d, 'rope'))
-    return {
-      id: 'fix',
-      unlock: 'fix',
-      lit: 'fix',
-      text: 'You can secure a rope to the route above. Open **more moves**, then **secure a rope**. Securing the rope takes time. It makes the route safer for everyone who follows.',
+      text: 'The ground is steeper now. Two people tied together can hold each other if one slips, so a fall does less harm. Pick one of them, open **more requests**, then **rope up**. You do not tie in yourself.',
     };
   const available =
     s.members.find((x) => x.homeAt === null && x.rations === 0) ??

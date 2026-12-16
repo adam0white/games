@@ -57,7 +57,7 @@ export function phoneChecks(paths) {
     if (own && Object.hasOwn(pageMoved, own[1])) continue;
     // The root page lives in experiments/all/, and 'all' as an argument means every check (about 30 min, over the
     // job's limit); its own checks are 'experiments' (PR 516, 2026-11-29) and those that open it as a returning player.
-    if (own) for (const slug of own[1] === 'all' ? ['experiments', 'games strip', 'root return', 'today stays'] : [own[1]]) slugs.add(slug);
+    if (own) for (const slug of own[1] === 'all' ? ['experiments', 'games strip', 'root return', 'rooms'] : [own[1]]) slugs.add(slug);
     else if (!/^experiments\/(lab\/)?[^/]+$/.test(path)) for (const slug of PHONE_SMOKE) slugs.add(slug);
   }
   return [...slugs].sort().join(',');

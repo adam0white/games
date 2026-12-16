@@ -4,6 +4,7 @@ import { type ClimbState, snapshot } from '../src/sim/climb.ts';
 import { packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
+import { ValleyWorker } from './valley-worker.ts';
 
 // Keep the real clock, inputs and pages; replace only WebGL and the external camp/worker boundaries.
 vi.mock('../src/ui/scene.ts', () => ({
@@ -65,12 +66,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('fetch', async () => ({ ok: false }));
-  vi.stubGlobal(
-    'Worker',
-    class {
-      postMessage() {}
-    },
-  );
+  vi.stubGlobal('Worker', ValleyWorker);
   localStorage.clear();
   document.body.innerHTML = '<div id="app"></div>';
 });
