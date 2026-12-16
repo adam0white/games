@@ -181,6 +181,21 @@ async function run(name, browserType) {
     step('the old page answers only to the new host, and never to a crafted landing address', new URL(page.url()).origin === NEW && !(await storage(page)).ls['sling-save']);
     await ctx.close();
 
+    // 3b. Handoff phase: an old invite link keeps its whole address when the player picks the old address's save on the way.
+    {
+      const [ctx, page] = await fresh('handoff');
+      for (const [origin, day] of [[NEW, 3], [OLD, 10]]) {
+        await at(page, `${origin}/kit/move.js`);
+        await page.evaluate(day => localStorage.setItem('kitchen-save', JSON.stringify({ day })), day);
+      }
+      await at(page, `${OLD}/haul/?src=friend#invite=abc123`);
+      await page.locator('.move-choices button[data-slug="kitchen"]').click({ timeout: 30000 });
+      await page.waitForURL(u => u.origin === NEW && !u.hash.startsWith('#nonce') && u.hash !== '', { timeout: 30000 }).catch(() => {});
+      step('an invite survives the choice of the old save', page.url() === `${NEW}/haul/?src=friend#invite=abc123`);
+      await at(page, `${NEW}/kit/move.js`);
+      step('that choice brought the old Kitchen save', (await storage(page)).ls['kitchen-save'] === '{"day":10}');
+      await ctx.close();
+    }
     // 4. Handoff phase, no tap: an old link lands on the new host with the saves, query kept.
     [ctx, page] = await fresh('handoff');
     await seedOld(page, { 'big-test-blob': Array.from({ length: 100000 }, () => Math.random().toString(36).slice(2)).join('') });

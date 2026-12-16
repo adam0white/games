@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { alreadyMoved, collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SENT, SLUGS, unpack, encodeSite, digest, moveDigest, QUEUE as QUEUE_KEY } from '../experiments/kit/move.js';
+import { alreadyMoved, collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, MOVE_PATH, never, NEW, OLD, pack, PART, safeTarget, SENT, SLUGS, unpack, encodeSite, digest, moveDigest, QUEUE as QUEUE_KEY } from '../experiments/kit/move.js';
 import { createHandler, isMovePath, MOVE_HEADERS, movePhase, NOTICE_TAG, wantsNotice } from '../src/worker.mjs';
 import { handoffFrom, redirectFrom, reservedPaths } from '../worker-settings.mjs';
 import { first } from './worker-first-match.mjs';
@@ -29,6 +29,69 @@ const payload = (local = OLD_LOCAL) => ({ format: FORMAT, from: OLD, localStorag
 const queued = (id, at) => ({ r: { id: String(id), at, game: 'vine', player: ID }, n: 0 });
 const LOOKALIKES = ['https://pocketpicnic.party.evil.example', 'https://evilpocketpicnic.party', 'https://www.pocketpicnic.party', 'http://pocketpicnic.party',
   'https://pocketpicnic.party:8443', 'https://pocketpicnic.partyy', 'https://play.adamwhite.work.evil.example', 'https://play-adamwhite.work', 'https://PLAY.adamwhite.work', 'null'];
+
+test('taking an old save during a handoff keeps the invitation through the second pull', async t => {
+  const target = '/haul/?src=friend#invite=abc';
+  const stores = {
+    [OLD]: new Store({ 'kitchen-save': '{"day":3}', 'lantern-night': '6' }),
+    [NEW]: new Store({ 'kitchen-save': '{"day":9}' }),
+  };
+  const tab = new Store();
+  const originals = new Map();
+  function install(globals) {
+    for (const [key, value] of Object.entries(globals)) {
+      if (!originals.has(key)) originals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    }
+  }
+  t.after(() => {
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  let next = OLD + target, step = 0;
+  async function open({ choice = false } = {}) {
+    const url = new URL(next);
+    next = null;
+    const buttons = new Map();
+    const element = () => ({
+      dataset: {},
+      append() {},
+      addEventListener(event, callback) { if (event === 'click') buttons.set(this.dataset.slug ?? this.textContent, callback); },
+    });
+    const { promise, resolve } = Promise.withResolvers();
+    install({
+      location: Object.assign(url, { replace: destination => { next = destination; resolve(); } }),
+      localStorage: stores[url.origin], sessionStorage: tab,
+      navigator: { language: 'en' },
+      history: { replaceState(_state, _title, path) { url.href = url.origin + path; } },
+      document: { getElementById: element, createElement: element, body: { append(node) {
+        if (choice && node.textContent === 'Continue') resolve();
+      } } },
+      fetch: async () => Response.json({ games: [] }),
+    });
+    await import(`../experiments/kit/move-page.js?handoff-test=${step++}`);
+    await promise;
+    return buttons;
+  }
+  await open(); // Old game link to new start.
+  await open(); // New start to old pull.
+  await open(); // Old pull to new data.
+  const buttons = await open({ choice: true });
+  assert.equal(next, null, 'waits for a choice');
+  assert.ok(buttons.has('Continue'));
+  assert.equal(stores[NEW].getItem('kitchen-save'), '{"day":9}');
+  buttons.get('kitchen')();
+  assert.equal(new URLSearchParams(new URL(next).hash.slice(1)).get('to'), target);
+  assert.equal(new URL(next).pathname, MOVE_PATH);
+  await open(); // Second pull.
+  await open(); // Accept the chosen save.
+  await open(); // Acknowledge the accepted snapshot on the old host.
+  assert.equal(next, NEW + target);
+  assert.equal(stores[NEW].getItem('kitchen-save'), '{"day":3}');
+  assert.equal(stores[NEW].getItem('lantern-night'), '6');
+});
 
 test('an acknowledged move ignores visits and queued records but notices new progress', async () => {
   const store = new Store(OLD_LOCAL);

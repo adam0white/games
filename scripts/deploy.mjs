@@ -40,7 +40,7 @@ try {
   const deadline = Date.now() + 90_000;
   for (const game of registry.games) {
     const expected = JSON.parse(readFileSync(join(checkout, 'dist', game.slug, 'release.json'), 'utf8'));
-    const url = `https://play.adamwhite.work/${game.slug}/release.json`;
+    const url = `https://pocketpicnic.party/${game.slug}/release.json`;
     for (;;) {
       try {
         const response = await fetch(url, { cache: 'no-store', redirect: 'manual' });

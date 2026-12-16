@@ -135,6 +135,8 @@ test('NEW routes only the two game paths and OLD routes only Arena, carry and he
   assert.match(blocks['/haul/carry/*'], /frame-ancestors 'none'/);
   assert.match(blocks['/haul/*'], /frame-src 'self'/);
   assert.match(blocks['/haul/*'], /frame-ancestors 'self'/);
+  assert.match(blocks['/kit/*'], /Cache-Control: max-age=0, must-revalidate/);
+  assert.match(blocks['/kit/*'], /X-Content-Type-Options: nosniff/);
   for (const page of ['haul', 'haul/play', 'crumbwar', 'crumbwar/feast', 'crumbwar/rush']) {
     const html = fs.readFileSync(new URL(`../public/${page}/index.html`, import.meta.url), 'utf8');
     assert.ok(html.includes(`rel="canonical" href="https://pocketpicnic.party/${page}/"`), page);

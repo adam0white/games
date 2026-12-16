@@ -6,7 +6,10 @@ import { pullForce } from "./decision.js";
 import { ANTS, SPENDS, HZ, FRAME_EVERY, CRACKER_VALUE, sugarValue, canSpend } from "./rules.js";
 import { rememberBotTipChange, takeBotTipChange, takeHomeChange, takePlayNotice } from "./entry.js";
 import { carryArena } from "../carry.js";
+
+const homeReady = import("/kit/home.js").catch(() => null);
 const params = new URLSearchParams(location.search);
+const agent = params.get("labRunSource") === "agent" || navigator.webdriver === true;
 const isPlayPage = location.pathname === "/haul/play/";
 if (isPlayPage) await carryArena();
 const queuedPractice = isPlayPage && params.has("queued");
@@ -479,6 +482,10 @@ function onState(next, s, h, reassigned) {
   document.body.dataset.round = String(next.round ?? 0);
   document.body.dataset.grips = (next.grips || [0, 0]).join(",");
   if (seenRound !== next.round) {
+    if (!next.result && !agent) {
+      const startedAt = Date.now();
+      homeReady.then(kit => kit?.homePlay?.("haul", startedAt)).catch(() => {});
+    }
     if (status === "waiting") status = "connected";
     $("rematch-status").textContent = "";
     gapTick = null;

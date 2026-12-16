@@ -455,7 +455,8 @@ test('a reply emails the tester once per visit, never carries the message, and s
   assert.equal(env.mail.length, 1);
   assert.equal(env.mail[0].to, 'one@example.test');
   assert.ok(!JSON.stringify(env.mail[0]).includes('secret words'));
-  assert.ok(env.mail[0].text.includes('https://play.adamwhite.work/notes/'));
+  assert.ok(env.mail[0].text.includes('https://pocketpicnic.party/notes/'));
+  assert.ok(env.mail[0].html.includes('href="https://pocketpicnic.party/notes/"'));
   // A burst: no second email until the tester has opened the page or about a day has passed.
   assert.equal((await reply('two', {}, 2000)).emailed, false);
   assert.equal(env.mail.length, 1);

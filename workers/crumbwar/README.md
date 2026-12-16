@@ -53,6 +53,10 @@ First-time hint: `public/crumbwar/client.js` loads the shared kit hint (`/kit/hi
 
 Lab recording: the page loads the shared kit recorder (`/kit/lab.js`) the same way, and records nothing where it is missing. The notice and the off switch are on the start card. What is recorded and when is in [DECISIONS.md](DECISIONS.md) under "Telemetry". The slug `crumbwar` is in `LAB_PROTOTYPES` in human-framework.
 
+Picnic's Continue row reads a start from `hub:results`. Haul writes at the first live frame of a round, and Crumbwar writes when a new seat is admitted. Agent runs skip the write, and blocked storage does not stop play. The local Worker asset root links to the shared `home.js` and its `save.js` dependency.
+
+Crumbwar's invite sits above the canvas minimap. The map is 16% of the shorter viewport dimension, with room below it for Sprint on touch screens.
+
 ## Host move
 
 Deploy `games-crumbwar` before the games-static guard and watch changes. Its new-host routes are `/haul`, `/haul/*`, `/crumbwar` and `/crumbwar/*`. Old game pages reach the games-static handoff. On the old host, the Worker keeps the two Arena API route families, the carry page and its modules, and Crumbwar health for the previous watch job. Open old tabs can lose their connection or fail to load match assets. Reload to go through the site handoff.

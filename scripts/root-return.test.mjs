@@ -97,37 +97,14 @@ test('Exile gives local evidence only when Unity confirms play started', async t
   assert.deepEqual(stickerGames(storeOf(Object.fromEntries(data)), GAMES, []).map(g => g.slug), ['exile'], 'a finished run does');
 });
 
-test('only a consumed departure can give a server game play evidence after 60 seconds', t => {
-  const data = resultStore(t), tab = new Map();
-  const from = new URL('https://pocketpicnic.party/');
-  mockGlobal(t, 'sessionStorage', { getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value), removeItem: key => tab.delete(key) });
-  data.set('hub:opened', J({ haul: NOW, crumbwar: NOW, exile: NOW }));
-  const won = { runs: 4, wins: 2, last: 'won', at: NOW - 5000, wonAt: NOW - 5000 };
-  data.set('hub:results', J({ haul: won }));
-  const back = { back: true, fromOld: false, path: '/' };
-  const depart = (slug, options = {}) => home.homeDeparted(home.homeDeparture({
-    target: { closest: () => ({ href: `/${slug}/`, hasAttribute: () => false }) },
-    ...options,
-  }, from, NOW), NOW);
-  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'historical clicks are not a departure');
-  depart('crumbwar', { ctrlKey: true });
-  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'a new-tab click does not leave the room');
-  depart('haul');
-  assert.equal(home.homeReturned(back, NOW + 59_999), false);
-  assert.equal(home.homeReturned(back, NOW + 70_000), false, 'a short visit consumed the departure');
-  depart('haul');
-  assert.equal(home.homeReturned({ ...back, path: '/party/' }, NOW + 60_000), false);
-  depart('exile');
-  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'Exile reports its own start');
-  assert.deepEqual(JSON.parse(data.get('hub:results')), { haul: won });
-  data.set('haul:finished-casual', '1');
-  depart('haul');
-  assert.equal(home.homeReturned(back, NOW + 60_000), true);
-  assert.equal(home.homeReturned(back, NOW + 70_000), false);
-  assert.deepEqual(JSON.parse(data.get('hub:results')), { haul: { ...won, last: 'started', at: NOW } });
+test('the rooms leave server game start evidence to the games', t => {
   const rooms = readFileSync(new URL('../experiments/all/rooms.js', import.meta.url), 'utf8');
   assert.doesNotMatch(rooms, /hub:opened/);
-  assert.match(rooms, /pagehide[^\n]+homeDeparted/);
+  assert.doesNotMatch(rooms, /homeDepart(?:ure|ed)|homeReturned/);
+  // An old rooms.js in the offline cache still imports the three by name: they must exist and record nothing.
+  const data = resultStore(t);
+  for (const name of ['homeDeparture', 'homeDeparted', 'homeReturned']) assert.ok(!home[name]({ slug: 'haul', back: true, fromOld: true }), name);
+  assert.equal(data.get('hub:results'), undefined);
 });
 
 test("Lantern's menu and result links follow Picnic's address even with a run entry in history", t => {
@@ -292,18 +269,18 @@ test('a damaged run count leaves the valid Continue timestamp intact', () => {
   assert.deepEqual(playedGames(store, GAMES, 4, NOW), [{ slug: 'lantern', at: NOW }]);
 });
 
-test('a minute in Haul’s lobby from Party news leaves no Played result', t => {
-  const data = resultStore(t), tab = new Map(), from = new URL('https://pocketpicnic.party/party/');
-  mockGlobal(t, 'sessionStorage', { getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value), removeItem: key => tab.delete(key) });
-  const href = NEWS.find(entry => entry.id === 'haul').href;
-  const click = { target: { closest: () => ({ href, hasAttribute: () => false }) } };
-  home.homeDeparted(home.homeDeparture(click, from, NOW), NOW);
-  const returned = home.homeReturned({ back: true, fromOld: false, path: from.pathname }, NOW + 60_000);
-  assert.equal(returned, false);
-  assert.equal(data.has('hub:results'), false);
-  data.set('hub:results', J({ haul: { runs: 0, last: 'started', at: NOW } }));
-  assert.deepEqual(playedGames(storeOf(Object.fromEntries(data)), GAMES), [], 'an old lobby timer does not keep the mark');
-});
+for (const slug of ['haul', 'crumbwar']) {
+  test(`${slug} enters Continue at match start and earns a sticker after a result`, t => {
+    const data = resultStore(t);
+    const store = () => storeOf(Object.fromEntries(data));
+    assert.deepEqual(playedGames(store(), GAMES), [], 'a lobby visit supplies no result');
+    assert.equal(home.homePlay(slug, NOW), true);
+    assert.deepEqual(playedGames(store(), GAMES, 4, NOW), [{ slug, at: NOW }]);
+    assert.deepEqual(earnedGames(store(), GAMES), []);
+    home.homeResult(slug, 'end');
+    assert.deepEqual(slugs(earnedGames(store(), GAMES)), [slug]);
+  });
+}
 
 test('Halil’s finished month earns the sticker without a Dilan save', async () => {
   const { accepts, apply, begin } = await import('../games/murmur/src/campaign/halil/view.ts');

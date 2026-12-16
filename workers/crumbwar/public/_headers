@@ -14,6 +14,10 @@
 https://pocketpicnic.party/haul/*
   X-Robots-Tag: noindex
 
+/kit/*
+  Cache-Control: max-age=0, must-revalidate
+  X-Content-Type-Options: nosniff
+
 /haul/carry/*
   ! Cache-Control
   Cache-Control: no-store

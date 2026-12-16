@@ -10,8 +10,8 @@ test('both delivery tiles share the sheet width and allow their sugar subtotals 
   assert.match(css, /\.heap\s*\{[^}]*min-width:\s*0/);
 });
 
-test('the standalone Haul asset root contains the shared recording, settings and difficulty modules', async () => {
-  for (const file of ['lab.js', 'settings.js', 'save.js', 'curve.js']) {
+test('the standalone asset root contains the shared recording, settings, difficulty and home modules', async () => {
+  for (const file of ['lab.js', 'settings.js', 'save.js', 'curve.js', 'home.js']) {
     const shared = new URL('../../../experiments/kit/' + file, import.meta.url);
     const local = new URL('../public/kit/' + file, import.meta.url);
     assert.equal(new URL(await readlink(local), local).href, shared.href);

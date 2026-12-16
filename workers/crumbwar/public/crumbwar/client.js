@@ -12,6 +12,8 @@ import { tables } from '/crumbwar/words.js';
 import { linkFor } from '/kit/room.js';
 import { carryArena } from '../haul/carry.js';
 
+const homeReady = import('/kit/home.js').catch(() => null);
+
 await carryArena();
 
 // Words in the player's language, from the shared kit (/kit/i18n.js, served by the games-static site on this origin).
@@ -111,6 +113,11 @@ function modeLinks() {
 }
 selectMode(mode.name);
 const agent = new URLSearchParams(location.search).get('labRunSource') === 'agent';
+function markHomePlay() {
+  if (agent || navigator.webdriver === true) return;
+  const startedAt = Date.now();
+  homeReady.then(kit => kit?.homePlay?.('crumbwar', startedAt)).catch(() => {});
+}
 let ws = null, me = null, pred = null, ants = new Map(), food = new Map(), scores = null, snap = null;
 let offset = null, acc = 0, last = 0, retries = 0, bytesIn = 0, kbps = 0, rtt = 0, pingAt = new Map(), nonce = 0, lastTick = 0, session = null;
 let waitingForRound = false, reconnectTimer = null;
@@ -260,8 +267,10 @@ function receive(r) {
       if (avoided++ < 2) { avoid = hello.room; session = null; connect(); } else updated();
       return;
     }
-    if (hello.token !== me?.token || !hello.inBreak) waitingForRound = false;
-    if (hello.token !== me?.token) peakRank = 0;
+    const newSeat = hello.token !== me?.token;
+    if (newSeat || !hello.inBreak) waitingForRound = false;
+    if (newSeat) peakRank = 0;
+    if (!hello.inBreak && (newSeat || me?.inBreak)) markHomePlay();
     me = hello; session = { room: me.room, token: me.token }; avoided = 0; lastTick = 0; pingAt.clear();
     const invite = $('room-invite');
     invite.href = linkFor(me.room);
@@ -315,7 +324,10 @@ function receive(r) {
       record.death();
     }
     else if (kind === 2) { releaseInput(); me.inBreak = true; document.body.classList.add('break'); say(''); record.end('round', feast ? a === me?.id ? 1 : 0 : a === me?.colony ? 1 : 0); }
-    else if (kind === 3) { $('result').hidden = $('summary').hidden = true; me.inBreak = false; document.body.classList.remove('break'); say(t('newRound'), 2500, 'event'); peakRank = 0; record.round(); waitingForRound = false; }
+    else if (kind === 3 && me) {
+      if (me.inBreak) markHomePlay();
+      $('result').hidden = $('summary').hidden = true; me.inBreak = false; document.body.classList.remove('break'); say(t('newRound'), 2500, 'event'); peakRank = 0; record.round(); waitingForRound = false;
+    }
   } else if (type === P.PONG) { const n = r.u16(), at = pingAt.get(n); if (at) { rtt = rtt ? rtt * 0.7 + (performance.now() - at) * 0.3 : performance.now() - at; pingAt.delete(n); record.rtt(performance.now() - at); } }
 }
 

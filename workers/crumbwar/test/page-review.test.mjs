@@ -11,14 +11,17 @@ import { MODES } from '../public/crumbwar/shared/modes.js';
 import { tables } from '../public/crumbwar/words.js';
 import { ROOM_FULL_CODE, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
-async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false, sharing = {}, height = 568, reducedMotion = false } = {}) {
+async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false, sharing = {}, width = 320, height = 568, dpr = 1, reducedMotion = false, homeModule } = {}) {
   const win = new EventTarget(), doc = new EventTarget(), elements = [];
   const path = mode === 'classic' ? '' : mode + '/';
   const url = new URL('http://local/crumbwar/' + path + search);
-  const painted = [];
+  const painted = [], maps = [];
   let transform = [1, 0, 0, 1, 0, 0];
   const drawing = new Proxy({
     setTransform(...m) { transform = m; },
+    fillRect(x, y, width, height) {
+      if (this.fillStyle === '#34291f') maps.push({ x: x / dpr, y: y / dpr, width: width / dpr, height: height / dpr });
+    },
     measureText(value) { return { width: value.length * parseFloat(this.font.match(/[\d.]+(?=px)/)?.[0] || 12) * 0.6 }; },
     fillText(value, x, y) {
       painted.push({ value, x: x * transform[0] + transform[4], y: y * transform[3] + transform[5], width: this.measureText(value).width * transform[0] });
@@ -90,7 +93,7 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
     sessionStorage: storageBlocked ? null : { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, String(value)), removeItem: key => session.delete(key) },
     matchMedia: query => ({ matches: query.includes('reduced-motion') ? reducedMotion : query.includes('coarse') ? coarse : !coarse }),
     crumbwarHintProbe: (_canvas, options) => { win.hint = options; },
-    innerWidth: 320, innerHeight: height, devicePixelRatio: 1,
+    innerWidth: width, innerHeight: height, devicePixelRatio: dpr,
     addEventListener: win.addEventListener.bind(win), WebSocket: Socket,
     requestAnimationFrame: cb => { frame = cb; },
     setTimeout: (cb, delay) => timers.set(delay, cb),
@@ -103,9 +106,10 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
     t.after(() => { if (old) Object.defineProperty(globalThis, key, old); else delete globalThis[key]; });
   }
   const hooks = registerHooks({ resolve(spec, ctx, next) {
+    if (homeModule && ['/kit/home.js', '../kit/home.js'].includes(spec)) return homeModule();
     if (settingsPending && spec === '/kit/settings.js') return { shortCircuit: true,
       url: 'data:text/javascript,await globalThis.crumbwarSettingsGate; throw new Error("settings unavailable")' };
-    if (['/kit/i18n.js', '/kit/settings.js', '/kit/room.js'].includes(spec)) return next(new URL('../../../experiments' + spec, import.meta.url).href, ctx);
+    if (['/kit/i18n.js', '/kit/settings.js', '/kit/room.js', '/kit/home.js'].includes(spec)) return next(new URL('../../../experiments' + spec, import.meta.url).href, ctx);
     if (spec === '/kit/hint.js') return { shortCircuit: true, url: 'data:text/javascript,export const hint = (...args) => globalThis.crumbwarHintProbe(...args)' };
     if (recorder && spec === '/kit/lab.js') return { shortCircuit: true, url: 'data:text/javascript,export const lab = () => globalThis.crumbwarTestRecorder' };
     if (spec.startsWith('/crumbwar/')) return next(new URL('../public' + spec, import.meta.url).href, ctx);
@@ -115,10 +119,167 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
   await import('../public/crumbwar/client.js?test=' + encodeURIComponent(t.fullName));
   await new Promise(resolve => setImmediate(resolve));
   const w = createWorld(3, mode), ant = addAnt(w, 0, false, 2, 3);
-  const welcome = (roomMode = mode) => sockets.at(-1).receive(net.welcome(ant, w.tick, 0, 1, 'enam-0', roomMode));
+  const welcome = (roomMode = mode, inBreak = false) => sockets.at(-1).receive(net.welcome(ant, w.tick, 0, 1, 'enam-0', roomMode, inBreak));
   if (join) { doc.getElementById('play').dispatchEvent(new Event('click')); welcome(); }
-  return { win, doc, links: doc.querySelectorAll('[data-mode-link]'), painted, sockets, frame: now => frame(now), w, ant, timers, intervals, welcome, store, url, releaseSettings };
+  return { win, doc, links: doc.querySelectorAll('[data-mode-link]'), painted, maps, sockets, frame: now => frame(now), w, ant, timers, intervals, welcome, store, url, releaseSettings };
 }
+
+test('Crumbwar reports play only after accepting a room, and storage failure leaves it joined', async t => {
+  for (const [label, options] of [
+    ['player', {}], ['agent link', { search: '?labRunSource=agent' }],
+    ['automated browser', { sharing: { webdriver: true } }], ['blocked storage', { storageBlocked: true }],
+  ]) await t.test(label, async t => {
+    const { doc, store, welcome } = await page(t, 'classic', null, { join: false, ...options });
+    assert.equal(store.has('hub:results'), false);
+    doc.getElementById('play').dispatchEvent(new Event('click'));
+    assert.equal(store.has('hub:results'), false, 'still looking for a room');
+    welcome('feast');
+    assert.equal(store.has('hub:results'), false, 'the wrong mode was refused');
+    welcome();
+    assert.equal(doc.getElementById('hud').hidden, false);
+    await Promise.resolve();
+    if (label === 'player') {
+      const result = JSON.parse(store.get('hub:results')).crumbwar;
+      assert.deepEqual(result, { runs: 0, wins: 0, wonAt: 0, last: 'started', at: result.at });
+      assert.ok(result.at > 0);
+    } else assert.equal(store.has('hub:results'), false);
+  });
+});
+
+test('Crumbwar joins and steers with home.js missing or older', async t => {
+  for (const label of ['missing file', 'missing export']) await t.test(label, async t => {
+    let imports = 0;
+    const homeModule = () => {
+      imports++;
+      if (label === 'missing file') throw new Error('home.js unavailable');
+      return { shortCircuit: true, url: 'data:text/javascript,export const home = () => {}' };
+    };
+    const { doc, win, sockets: [ws], w, ant, frame, store } = await page(t, 'classic', null, { homeModule });
+    ws.receive(net.snapshot(w, ant, net.newView(), 0));
+    win.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowRight' }));
+    frame(50);
+    assert.equal(doc.getElementById('hud').hidden, false);
+    assert.equal(ws.sent.at(-1)[4] & 1, 1, 'input reaches the socket');
+    assert.equal(store.has('hub:results'), false);
+    assert.equal(imports, 1);
+  });
+});
+
+test('Crumbwar enters play before home.js loads and saves the original start time', async t => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  Object.defineProperty(globalThis, 'crumbwarHomeGate', { value: gate, configurable: true });
+  t.after(() => { release(); delete globalThis.crumbwarHomeGate; });
+  const path = new URL('../../../experiments/kit/home.js', import.meta.url).href;
+  const url = 'data:text/javascript,' + encodeURIComponent(`await globalThis.crumbwarHomeGate; export { homePlay } from ${JSON.stringify(path)};`);
+  const { doc, store } = await page(t, 'classic', null, { homeModule: () => ({ shortCircuit: true, url }) });
+  assert.equal(doc.getElementById('hud').hidden, false);
+  assert.equal(store.has('hub:results'), false);
+  now = 2000;
+  release();
+  await import(url);
+  await Promise.resolve();
+  assert.equal(JSON.parse(store.get('hub:results')).crumbwar.at, 1000);
+});
+
+test('Crumbwar records each active round once, including after joining during a break', async t => {
+  for (const [label, options] of [
+    ['player', {}], ['agent link', { search: '?labRunSource=agent' }], ['automated browser', { sharing: { webdriver: true } }],
+  ]) await t.test(label, async t => {
+    const { doc, store, sockets, welcome, timers, w, ant } = await page(t, 'classic', null, { join: false, ...options });
+    let now = 1000;
+    t.mock.method(Date, 'now', () => now);
+    const at = () => JSON.parse(store.get('hub:results') ?? '{}').crumbwar?.at;
+    doc.getElementById('play').dispatchEvent(new Event('click'));
+    welcome('classic', true);
+    w.breakUntil = 20;
+    sockets[0].receive(net.scores(w, [ant], ant, 1, 0));
+    doc.getElementById('again').dispatchEvent(new Event('click'));
+    await Promise.resolve();
+    assert.equal(at(), undefined, 'a break and the Next round button do not count as play');
+
+    now = 2000;
+    sockets[0].receive(net.event(3, 0, 0, 0));
+    await Promise.resolve();
+    assert.equal(at(), label === 'player' ? 2000 : undefined);
+
+    now = 3000;
+    sockets[0].receive(net.event(3, 0, 0, 0));
+    sockets[0].onclose({ code: 1006 });
+    timers.get(400)();
+    welcome();
+    await Promise.resolve();
+    assert.equal(at(), label === 'player' ? 2000 : undefined, 'duplicate start and same-round resume do not write');
+
+    now = 4000;
+    sockets[1].receive(net.event(2, 0, 0, 0));
+    sockets[1].receive(net.event(3, 0, 0, 0));
+    await Promise.resolve();
+    assert.equal(at(), label === 'player' ? 4000 : undefined, 'still seated for another round');
+
+    now = 5000;
+    sockets[1].receive(net.event(2, 0, 0, 0));
+    sockets[1].onclose({ code: 1006 });
+    timers.get(400)();
+    welcome();
+    await Promise.resolve();
+    assert.equal(at(), label === 'player' ? 5000 : undefined, 'an active welcome can confirm a round that started during reconnect');
+  });
+});
+
+test('the invite sits above the drawn minimap and bottom controls', async t => {
+  const css = readFileSync(new URL('../public/crumbwar/style.css', import.meta.url), 'utf8');
+  const inviteRules = [...css.matchAll(/#hud > #room-invite\s*\{([^}]+)\}/g)];
+  const sprint = /#hud > #sprint \{[^}]*bottom: calc\((\d+)px[^;]+; width: \d+px; height: (\d+)px;[^}]*border: (\d+)px/.exec(css);
+  for (const [width, height] of [[360, 640], [390, 844], [1440, 900]]) {
+    for (const coarse of [false, true]) await t.test(`${width}x${height} ${coarse ? 'touch' : 'mouse'}`, async t => {
+      const { maps, frame, sockets: [ws], w, ant } = await page(t, 'classic', null, { width, height, coarse, dpr: coarse ? 2 : 1 });
+      ws.receive(net.snapshot(w, ant, net.newView(), 0));
+      frame(performance.now());
+      assert.equal(maps.length, 1);
+      const rule = inviteRules[coarse ? 0 : 1][1];
+      const [, vmin = 0, pixels] = /bottom: calc\((?:(\d+)vmin \+ )?(\d+)px \+ env\(safe-area-inset-bottom\)\)/.exec(rule);
+      const bottom = Number(pixels) + Number(vmin) * Math.min(width, height) / 100;
+      assert.ok(height - bottom + 8 <= maps[0].y, 'at least 8 CSS px above the minimap');
+      if (coarse) assert.ok(bottom > Number(sprint[1]) + Number(sprint[2]) + 2 * Number(sprint[3]), 'above Sprint');
+      assert.ok(bottom > 70, 'above the bottom health box');
+    });
+  }
+});
+
+test('the short landscape invite fits left of the five scores and above the controls', async t => {
+  const css = readFileSync(new URL('../public/crumbwar/style.css', import.meta.url), 'utf8');
+  const short = /@media \(max-width: (\d+)px\) and \(max-height: (\d+)px\) and \(orientation: landscape\)\s*\{\s*#hud > #room-invite\s*\{([^}]+)\}/.exec(css);
+  assert.ok(short, 'short landscape needs its own placement outside the right-hand HUD');
+  const [, maxWidth, maxHeight, rule] = short;
+  assert.match(rule, /right:\s*auto;\s*bottom:\s*auto;/);
+  assert.match(rule, /box-sizing:\s*border-box/);
+  const [, left] = /left: calc\((\d+)px \+ env\(safe-area-inset-left\)\)/.exec(rule);
+  const [, top] = /top: calc\((\d+)px \+ env\(safe-area-inset-top\)\)/.exec(rule);
+  const [, widthShare, clearance] = /max-width: calc\((\d+)vw - (\d+)px - env\(safe-area-inset-left\) - env\(safe-area-inset-right\)\)/.exec(rule);
+  const [, minHeight] = /#hud > #room-invite\s*\{[^}]*min-height: (\d+)px/.exec(css);
+  const [, scoreRight] = /#top\s*\{[^}]*right: calc\((\d+)px/.exec(css);
+  const [, scoreWidth] = /#top\s*\{[^}]*max-width: (\d+)vw/.exec(css);
+  const [, scorePadding] = /#top\s*\{[^}]*padding: \d+px (\d+)px/.exec(css);
+  const [, sprintBottom, sprintHeight, sprintBorder] = /#hud > #sprint\s*\{[^}]*bottom: calc\((\d+)px[^;]+; width: \d+px; height: (\d+)px;[^}]*border: (\d+)px/.exec(css);
+  for (const [width, height] of [[640, 360], [568, 320]]) await t.test(`${width}x${height}`, async t => {
+    assert.ok(width <= Number(maxWidth) && height <= Number(maxHeight));
+    const { maps, frame, sockets: [ws], w, ant } = await page(t, 'classic', null, { width, height });
+    ws.receive(net.snapshot(w, ant, net.newView(), 0));
+    frame(performance.now());
+    for (const sideInset of [0, 44]) {
+      const inviteRight = Number(left) + sideInset + width * Number(widthShare) / 100 - Number(clearance) - 2 * sideInset;
+      const scoreLeft = width - Number(scoreRight) - sideInset - width * Number(scoreWidth) / 100 - 2 * Number(scorePadding);
+      assert.ok(inviteRight + 8 <= scoreLeft, 'the widest invite clears the widest scoreboard');
+    }
+    const inviteBottom = Number(top) + Math.max(Number(minHeight), 2 * 14 * 1.35);
+    assert.ok(inviteBottom + 8 <= maps[0].y, 'clears the drawn map');
+    assert.ok(inviteBottom + 8 <= height - Number(sprintBottom) - Number(sprintHeight) - 2 * Number(sprintBorder), 'clears Sprint');
+    assert.ok(inviteBottom + 8 <= height - 70, 'clears the health box');
+  });
+});
 
 for (const mode of ['classic', 'feast', 'rush']) {
   test(mode + ' copies a link to the admitted room and joins it with a new seat', async t => {

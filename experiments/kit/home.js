@@ -100,36 +100,10 @@ export function homeResult(slug, outcome) { return writeResult(slug, String(outc
 // A game confirmed that play started. Keep the finished-run and win counts.
 export function homePlay(slug, now) { return writeResult(slug, 'started', { started: true, now }); }
 
-const OUTGOING = 'hub:room:outgoing';
-const serverGame = slug => slug === 'haul' || slug === 'crumbwar';
-export function homeDeparture(event, from = location, now = Date.now()) {
-  if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
-  const link = event.target?.closest?.('a[href]');
-  if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return null;
-  const to = new URL(link.href, from.href), slug = to.pathname.split('/')[1];
-  if (!serverGame(slug) || (to.origin !== from.origin && to.origin !== 'https://play.adamwhite.work')) return null;
-  return { slug, from: from.pathname, at: now };
-}
-
-export function homeDeparted(outgoing, now = Date.now()) {
-  try {
-    if (outgoing && now - outgoing.at <= 15_000) sessionStorage.setItem(OUTGOING, JSON.stringify(outgoing));
-  } catch {}
-}
-
-// A room consumes this tab's outgoing navigation once, even when the next visit isn't a return.
-export function homeReturned({ back, fromOld, path = location.pathname }, now = Date.now()) {
-  try {
-    const raw = sessionStorage.getItem(OUTGOING);
-    if (!raw) return false;
-    sessionStorage.removeItem(OUTGOING);
-    const { slug, from, at } = JSON.parse(raw);
-    if (!serverGame(slug) || !Number.isFinite(at) || now - at < 60_000 || !(fromOld || (back && from === path))) return false;
-    // Haul's local result comes from a completed casual match.
-    if (slug !== 'haul' || !(Number(read('haul:finished-casual')) > 0)) return false;
-    return homePlay(slug, at);
-  } catch { return false; }
-}
+// A rooms.js kept offline by the service worker may still import these three by name. Remove them after 2027-02-01.
+export const homeDeparture = () => null;
+export const homeDeparted = () => {};
+export const homeReturned = () => false;
 
 // A run started on this page is kept in the home's key `hub:opened` ({ <slug>: 'YYYY-MM-DD' | ms }, the form
 // small/marks.js markOpened writes: the UTC day). An entry already there is left as it is.
