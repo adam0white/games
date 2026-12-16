@@ -262,18 +262,18 @@ test('a damaged run count leaves the valid Continue timestamp intact', () => {
   assert.deepEqual(playedGames(store, GAMES, 4, NOW), [{ slug: 'lantern', at: NOW }]);
 });
 
-test('a minute in Haul’s lobby from Party news leaves no Played result', t => {
-  const data = resultStore(t), tab = new Map(), from = new URL('https://pocketpicnic.party/party/');
-  mockGlobal(t, 'sessionStorage', { getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value), removeItem: key => tab.delete(key) });
-  const href = NEWS.find(entry => entry.id === 'haul').href;
-  const click = { target: { closest: () => ({ href, hasAttribute: () => false }) } };
-  home.homeDeparted(home.homeDeparture(click, from, NOW), NOW);
-  const returned = home.homeReturned({ back: true, fromOld: false, path: from.pathname }, NOW + 60_000);
-  assert.equal(returned, false);
-  assert.equal(data.has('hub:results'), false);
-  data.set('hub:results', J({ haul: { runs: 0, last: 'started', at: NOW } }));
-  assert.deepEqual(playedGames(storeOf(Object.fromEntries(data)), GAMES), [], 'an old lobby timer does not keep the mark');
-});
+for (const slug of ['haul', 'crumbwar']) {
+  test(`${slug} enters Continue at match start and earns a sticker after a result`, t => {
+    const data = resultStore(t);
+    const store = () => storeOf(Object.fromEntries(data));
+    assert.deepEqual(playedGames(store(), GAMES), [], 'a lobby visit supplies no result');
+    assert.equal(home.homePlay(slug, NOW), true);
+    assert.deepEqual(playedGames(store(), GAMES, 4, NOW), [{ slug, at: NOW }]);
+    assert.deepEqual(earnedGames(store(), GAMES), []);
+    home.homeResult(slug, 'end');
+    assert.deepEqual(slugs(earnedGames(store(), GAMES)), [slug]);
+  });
+}
 
 test('Halil’s finished month earns the sticker without a Dilan save', async () => {
   const { accepts, apply, begin } = await import('../games/murmur/src/campaign/halil/view.ts');

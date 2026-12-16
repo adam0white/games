@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const require = createRequire(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + '/' : import.meta.url);
 const { chromium } = require('playwright');
 const HERE = dirname(fileURLToPath(import.meta.url)), OUT = process.env.OUT ? resolve(process.env.OUT) : join(HERE, 'previews');
-const SITE = process.env.SITE || 'https://play.adamwhite.work';
+const SITE = process.env.SITE || 'https://pocketpicnic.party';
 const POSTER = [640, 800], LOOP = [480, 600], LARGE = [960, 1200], POSTER_MAX = 60e3, LOOP_MAX = 400e3, LARGE_MAX = 150e3;
 // Frames a second and seconds of a loop, unless a game sets its own `fps` or `seconds`.
 const FPS = 10, SECONDS = 5;

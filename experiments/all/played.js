@@ -120,16 +120,15 @@ function recentGames(store, games, n, now, earned = null) {
       const own = SAVES[slug]?.(store, earned !== null) ?? null, finished = num(r?.runs) > 0;
       const story = earned && stickerSave(store, slug), saved = earned && (earned.has(slug) || story);
       if (earned && !(finished || own || saved)) return;
-      // Lobby timers in older records are not results, and sticker order comes from play.
-      const unconfirmed = !finished && !own && (slug === 'haul' || slug === 'crumbwar');
-      if (r && (earned ? finished && r.last !== 'started' : !unconfirmed)) times.push(ms(r.at));
+      // A match start updates Continue. Sticker order uses evidence of progress or a finished run.
+      if (r && (!earned || (finished && r.last !== 'started'))) times.push(ms(r.at));
       if (!earned && Object.hasOwn(opened, slug)) times.push(openedAt(opened[slug]));
       if (own) times.push(own.at);
       if (story) times.push(story.at);
       if (earned instanceof Map && earned.has(slug)) times.push(earned.get(slug));
       const known = times.filter(t => t !== null);
       if (known.length) out.push({ slug, at: Math.min(now, Math.max(...known)), i });
-      else if (own || finished || saved || (!unconfirmed && r?.last === 'started')) out.push({ slug, at: null, i });
+      else if (own || finished || saved || r?.last === 'started') out.push({ slug, at: null, i });
     } catch { /* this game reads as not played */ }
   });
   const band = g => (g.at === null ? 1 : now - g.at <= RECENT ? 0 : 2);

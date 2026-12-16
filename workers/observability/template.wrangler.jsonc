@@ -8,7 +8,7 @@
   "compatibility_date": "2026-11-05",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "play.adamwhite.work/<name>/*", "zone_name": "adamwhite.work" }],
+  "routes": [{ "pattern": "pocketpicnic.party/<name>/*", "zone_name": "pocketpicnic.party" }],
   // Readable stack traces in Issues.
   "upload_source_maps": true,
   // Logs, traces and Issues: see workers/OBSERVABILITY.md.

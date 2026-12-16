@@ -97,7 +97,7 @@ export async function testerFor(env, email, now) {
 const knownTester = (env, id) => env.DB.prepare('SELECT * FROM testers WHERE id = ?').bind(id).first().then(testerRow);
 
 const NOTIFY_AGAIN = 20 * 60 * 60 * 1000;
-const PAGE = 'https://play.adamwhite.work/notes/';
+const PAGE = 'https://pocketpicnic.party/notes/';
 
 /**
  * Email a tester that a message is waiting on the notes page. The page cannot reach a closed browser, and an email

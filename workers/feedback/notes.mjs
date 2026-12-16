@@ -31,7 +31,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const ORIGIN = process.env.GAMES_FEEDBACK_ORIGIN ?? 'https://play.adamwhite.work';
+const ORIGIN = process.env.GAMES_FEEDBACK_ORIGIN ?? 'https://pocketpicnic.party';
 const [command, ...rest] = process.argv.slice(2);
 const flags = {};
 const args = [];

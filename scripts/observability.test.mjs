@@ -81,6 +81,11 @@ test('the template passes and known bad configs fail', () => {
   assert.notDeepEqual(problems({ ...template, observability: { ...template.observability, traces: { enabled: true, head_sampling_rate: 0 } } }), []);
 });
 
+test('the Worker template starts with a route in the Picnic zone', () => {
+  const template = parseJsonc(readFileSync(join(root, 'workers/observability/template.wrangler.jsonc'), 'utf8'));
+  assert.deepEqual(template.routes, [{ pattern: 'pocketpicnic.party/<name>/*', zone_name: 'pocketpicnic.party' }]);
+});
+
 test('the cf deploy and the wrangler rollback give games-static the same settings', () => {
   const o = parseJsonc(readFileSync(join(root, 'wrangler.jsonc'), 'utf8')).observability;
   assert.deepEqual(
