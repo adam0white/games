@@ -22,6 +22,9 @@ test('the check finds a false line', () => {
     );
   expect(say(here.line.text)).toEqual([]);
   expect(say('I still hear your bell through the pillow.')).toContain('rang the bell');
+  expect(say('There is a notice about night visitors by the street door.')).toContain(
+    'that notice hangs by the street door',
+  );
   expect(say('You have helped me so much.')).toContain('helped often');
   const asleep = { ...here.asleep, [here.line.who]: true } as Spoken['asleep'];
   expect(say(here.line.text, { asleep })).toContain('is awake and here when speaking');

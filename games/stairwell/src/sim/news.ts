@@ -64,7 +64,9 @@ export const NEWS: Record<Rid, [Line, Line, Line, Line, Line, Line]> = {
     (w) =>
       result(w, 'notice') === 1
         ? 'Visitors after eleven give their name at flat 1. I read it twice. I live here, and I felt like a visitor.'
-        : 'There is a notice about night visitors by the street door. It does not say my name. It does not have to.',
+        : result(w, 'notice') === 0
+          ? 'There is a notice about night visitors by the street door. It does not say my name. It does not have to.'
+          : 'The frame by the street door is empty. I know what was meant to hang in it. I looked twice.',
     'The hospital has hot water and no windows. Here I have windows.',
     'Tomorrow somebody comes to me late, and I will be at work until the morning. I have been thinking about the street door all day.',
     'When I come down the stairs now, Hacer stops talking. I can hear that from two floors up.',
@@ -86,9 +88,47 @@ export const NEWS: Record<Rid, [Line, Line, Line, Line, Line, Line]> = {
   ],
 };
 
-/** This resident's own news for this day of the first week. Later weeks use what they have really heard. */
+/** One thing from each resident in each later week. None of them depends on what the player did. */
+export const LATER: Record<Rid, [string, string, string]> = {
+  hacer: [
+    'I have started to write the feet on the stairs in a small book. Burak says that is not accounting. I say it is.',
+    'A woman stopped me in the street and asked for a kilo of rice. I gave up the shop years ago. I nearly went to look for one.',
+    'I bought two cups that match. I do not know yet who the second one is for.',
+  ],
+  sevim: [
+    'I found a mistake in the crossword and wrote to the newspaper. They have not answered. They know that I am right.',
+    'An old pupil greeted me in the street. His grammar was terrible. I was so glad to see him that I let it pass.',
+    'I am reading the book that I always told my pupils to read. I had forgotten how long it is.',
+  ],
+  burak: [
+    'I counted the good glasses again. There are still eight. I do not know why I hoped for more.',
+    'I wrote down everything that I owe to other people. It was one full page, and none of it was money.',
+    'I closed the building’s book before midnight yesterday. Then I did not know what to do with my hands.',
+  ],
+  derya: [
+    'I slept for six hours yesterday. Nobody at the hospital will believe it.',
+    'A patient asked me what I do in the daytime. I said that I sleep. He told me to try going outside.',
+    'I have one free night this week. I wrote “nothing” in the calendar, and I am going to defend it.',
+  ],
+  tarik: [
+    'I told the ferry story in the bakery. They had all heard it. They let me finish.',
+    'My jacket has lost a button. I know where it is. It is under the stove, and so is my pride.',
+    'The ferries have a new whistle. I heard it from my bed, and I stood up before I knew it.',
+  ],
+};
+/** What each of them says when there is nothing to tell. */
+export const NOTHING_NEW: Record<Rid, string> = {
+  hacer: 'Nothing today. If there were something, I would know.',
+  sevim: 'Nothing today. When there is something, I will tell you in full sentences.',
+  burak: 'Nothing today. For this building, that is good news.',
+  derya: 'Nothing today. I sleep when things happen here.',
+  tarik: 'Nothing new, son. The old things are all still here.',
+};
+
+/** This resident's own news: one line a day in the first week, and one line a week after that. */
 export function ownNews(world: BuildingWorld, who: Rid): string | undefined {
-  const line = NEWS[who][Math.floor(world.minute / 1440)];
+  const day = Math.floor(world.minute / 1440);
+  const line = day < 7 ? NEWS[who][day] : LATER[who][Math.floor(day / 7) - 1];
   const words = typeof line === 'function' ? line(world) : line;
   return world.said.some((entry) => entry.who === who && entry.text === words) ? undefined : words;
 }

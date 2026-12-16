@@ -3,6 +3,7 @@ import type { Said } from '../src/sim/building-types.ts';
 import { openBuilding } from '../src/sim/hf-game.ts';
 import { activeContestedSituation } from '../src/sim/hf-situations.ts';
 import { rOf } from '../src/sim/hf-view.ts';
+import { NOTHING_NEW } from '../src/sim/news.ts';
 import { PRIVATE_FACTS } from '../src/sim/stories.ts';
 import { eveningLine, freshWords, shownLines } from '../src/ui/day-log.ts';
 import { dayJournalRows } from '../src/ui/plain-guidance.ts';
@@ -20,7 +21,7 @@ const day = () => {
   n = 0;
   return [
     line(450, 'Tarık is kind.', 'voice', 'hacer'),
-    line(451, 'I have no news for you today.', 'voice', 'hacer'),
+    line(451, NOTHING_NEW.hacer, 'voice', 'hacer'),
     line(600, 'Sevim and Hacer talked on the step for a while.'),
     line(620, 'Tarık and Sevim were talking in flat 2. You could hear them.'),
     line(620, 'Sevim: Tarık is kind.', 'heard'),

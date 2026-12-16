@@ -4,6 +4,7 @@ import { currentBody } from '../src/sim/hf-readings.ts';
 import { activeContestedSituation } from '../src/sim/hf-situations.ts';
 import { dayOf } from '../src/sim/hf-view.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { NOTHING_NEW } from '../src/sim/news.ts';
 import { untilSomethingHappens } from '../src/ui/playback.ts';
 
 const meet = (world: BuildingWorld, who: 'hacer' | 'derya') => {
@@ -30,7 +31,7 @@ test('a resident tells a piece of news once, and then says that there is nothing
     const lines = ask();
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(told).not.toContain(line);
-    told.push(...lines.filter((line) => !line.startsWith('I have no news')));
+    told.push(...lines.filter((line) => line !== NOTHING_NEW.hacer));
   }
   expect(told.length).toBeGreaterThan(0);
 });

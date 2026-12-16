@@ -40,6 +40,8 @@ const satToday = (r: Record_, s: Spoken) =>
   inputs(r, 'sit', s.line.who, s.line.at - 1).some(
     (i) => dayOf(i.at) === dayOf(s.line.at) && !('topic' in i),
   );
+const answer = (r: Record_, kind: 'notice' | 'door') =>
+  r.world.situations?.find((entry) => entry.kind === kind)?.result;
 const together = (s: Spoken, who: Rid) =>
   !s.walking &&
   (((s.at === `door:${who}` || s.at === `landing:${RESIDENTS[who].floor}`) && s.where[who] === 'home') ||
@@ -122,8 +124,25 @@ export const RULES: { name: string; says: RegExp; true: (r: Record_, s: Spoken) 
   },
   {
     name: 'settled a request',
-    says: /^You (gave|helped|put|recorded|returned|extended|hung .* (line|sheets)|kept the|drilled|carried the table|told|pinned)/i,
+    says: /^You (gave|helped|put (?!up neither)|recorded|returned|extended|hung .* (line|sheets)|kept the|drilled|carried the table|told|pinned)/i,
     true: (r, s) => inputs(r, 'settle-situation', undefined, s.line.at).length > 0,
+  },
+  {
+    name: 'that notice hangs by the street door',
+    says: /^There is a notice about night visitors|^Visitors after eleven give their name/i,
+    true: (r, s) => answer(r, 'notice') === (/^There/.test(s.line.text) ? 0 : 1),
+  },
+  {
+    name: 'that was decided about the street door',
+    says: /^The street door was bolted|^I sat up by the door|^I bolted the street door|^He slept in a bed|^He did not get in/i,
+    true: (r, s) =>
+      /^The street/.test(s.line.text)
+        ? answer(r, 'door') === 0
+        : /^I bolted/.test(s.line.text)
+          ? answer(r, 'door') === 'expired'
+          : /^He did not/.test(s.line.text)
+            ? answer(r, 'door') !== 1
+            : answer(r, 'door') === 1,
   },
   {
     name: 'the fund is still short',
@@ -162,10 +181,11 @@ export function check(r: Record_): { faults: Fault[]; fired: Record<string, numb
   return { faults, fired };
 }
 
-export type Habit = { news: boolean; sit: boolean; ring: boolean; request: 0 | 1 | 'mixed' };
+export type Habit = { news: boolean; sit: boolean; ring: boolean; request: 0 | 1 | 'mixed' | 'never' };
 export const HABITS: Record<string, Habit> = {
   'talks and sits, never rings': { news: true, sit: true, ring: false, request: 'mixed' },
   'rings, never sits': { news: true, sit: false, ring: true, request: 1 },
+  'answers no requests': { news: true, sit: false, ring: false, request: 'never' },
 };
 /** Plays one week and writes down where everybody was at each line. */
 export function playRecorded(seed: number, habit: Habit, until = Number.POSITIVE_INFINITY): Record_ {
@@ -208,7 +228,7 @@ export function playRecorded(seed: number, habit: Habit, until = Number.POSITIVE
       continue;
     }
     const request = activeContestedSituation(world);
-    if (free() && request && canResolveContestedSituation(world))
+    if (free() && request && habit.request !== 'never' && canResolveContestedSituation(world))
       doing({
         kind: 'settle-situation',
         situation: request.id,

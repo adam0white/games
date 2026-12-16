@@ -1,12 +1,13 @@
 /** Which stored lines the day's log shows. Display only: the stored journal keeps every line. */
 import type { Said } from '../sim/building-types.ts';
 import { dayOf, dayStart } from '../sim/hf-view.ts';
+import { NOTHING_NEW } from '../sim/news.ts';
 
 const MEETING = /^(\S+) and (\S+) (?:(?:talked|were talking) |did not exchange an audible message\.)/;
 /** Said on every morning without news of its own. Once is enough. */
 const PLAIN_MORNING = 'The bakery opens at seven. The building still needs its daily work.';
 /** Answers to “Anything new?” with no news in them. The conversation shows them; the log does not keep them. */
-const NO_NEWS = new Set(['I have no news for you today.']);
+const NO_NEWS = new Set(Object.values(NOTHING_NEW));
 /** Two residents who stopped to talk. What was heard of it follows in lines of its own. */
 const meeting = (line: Said) =>
   line.who === 'narrator' && line.kind === 'journal' ? MEETING.exec(line.text) : null;

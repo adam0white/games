@@ -23,7 +23,7 @@ import {
   stampBuilding,
 } from './hf-world.ts';
 import { RELAY_POLICY } from './month.ts';
-import { ownNews } from './news.ts';
+import { NOTHING_NEW, ownNews } from './news.ts';
 import { hashUnit } from './rng.ts';
 
 const resident = (w: BuildingWorld, who: Rid) => {
@@ -111,7 +111,7 @@ export function askNewsBuilding(
   }
   const own = ownNews(w, who);
   // Burak keeps the book. In his first week with the caretaker he names nobody from it.
-  if (own && who === 'burak') {
+  if (own && who === 'burak' && buildingDay(w) <= 7) {
     sayBuilding(w, who, own, 'voice');
     return;
   }
@@ -148,7 +148,7 @@ export function askNewsBuilding(
   const fresh = claims
     .filter((claim) => !heard.has(claimWords(claim.prop, claim.value)))
     .slice(0, own ? 1 : undefined);
-  if (!fresh.length && !own) sayBuilding(w, who, 'I have no news for you today.', 'voice');
+  if (!fresh.length && !own) sayBuilding(w, who, NOTHING_NEW[who], 'voice');
   for (const claim of fresh) {
     sayBuilding(w, who, claimWords(claim.prop, claim.value), 'voice');
     if (
