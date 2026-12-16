@@ -2,6 +2,7 @@
 // Animals are not modelled twice. `Recorder` stands in for a 2D canvas context: art.js draws into it as usual,
 // and every ellipse becomes an ellipsoid, every stroked line a capsule chain, every polygon a plate. Later, smaller
 // shapes sit on top of earlier, larger ones, which is how a head lands on a body and eyes land on a head.
+export const CAMERA_PITCH = 1.02;
 const VS = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor;
 layout(location=2) in vec3 c0; layout(location=3) in vec3 c1; layout(location=4) in vec3 c2; layout(location=5) in vec3 tr; layout(location=6) in vec3 col;
@@ -94,8 +95,8 @@ export function create3D(canvas, WORLD) {
     begin(w, h, dpr, tx, ty, span) { // span: world units across the screen width at the target
       vw = w; vh = h; if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
       balls.n = rods.n = plates.n = decals.n = 0;
-      const fov = 0.5, pitch = 1.02, asp = w / h, D = span / (2 * Math.tan(fov / 2) * asp);
-      eye[0] = tx; eye[1] = D * Math.sin(pitch); eye[2] = ty + D * Math.cos(pitch);
+      const fov = 0.5, asp = w / h, D = span / (2 * Math.tan(fov / 2) * asp);
+      eye[0] = tx; eye[1] = D * Math.sin(CAMERA_PITCH); eye[2] = ty + D * Math.cos(CAMERA_PITCH);
       const f = [tx - eye[0], -eye[1], ty - eye[2]], fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl;
       const r = [-f[2], 0, f[0]], rl = Math.hypot(r[0], r[2]); r[0] /= rl; r[2] /= rl; // forward x up
       const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
