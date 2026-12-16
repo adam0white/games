@@ -118,8 +118,8 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 .dots .count { font: 600 14px/1 -apple-system, system-ui, sans-serif; color: var(--gold); min-width: 9em; text-align: center; white-space: nowrap; }
 
 /* ---------- the room: one screen between the site's bars (all/rooms.css) ---------- */
-.small-page { --notice-height: 44px; background: radial-gradient(120% 60vh at 50% -10vh, #3a2450 0%, #171428 48%, #0b0d14 100%) no-repeat #0b0d14; }
-.small-page main { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(100%, var(--r-wide)); margin: 0 auto; padding: 2px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); height: calc(100vh - var(--r-top) - var(--r-bar) - var(--notice-height)); height: calc(100dvh - var(--r-top) - var(--r-bar) - var(--notice-height)); min-height: 400px; }
+.small-page { --foot-gap: 10px; background: radial-gradient(120% 60vh at 50% -10vh, #3a2450 0%, #171428 48%, #0b0d14 100%) no-repeat #0b0d14; }
+.small-page main { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(100%, var(--r-wide)); margin: 0 auto; padding: 2px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); height: calc(100vh - var(--r-top) - var(--r-bar) - var(--foot-gap)); height: calc(100dvh - var(--r-top) - var(--r-bar) - var(--foot-gap)); min-height: 400px; }
 /* Three tonight: the one to play now takes the room that is left; the other two are short rows (three cards side by side on a
    computer). The same one screen as the deck. */
 #tonight { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 40em; margin: 0 auto; }
@@ -156,8 +156,7 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 @media (min-width: 360px) and (min-height: 660px) and (max-width: 899px) { .show { min-height: 0; } }
 @media (max-width: 699px) { #surprise { padding: 0; } #surprise span { display: none; } }
 @media (max-width: 379px) { .views { gap: 4px; } .views button { padding: 0 9px; font-size: 13.5px; } }
-@media (max-width: 350px) { .views button { padding: 0 7px; font-size: 12px; } footer { font-size: 11px; white-space: nowrap; } }
-footer { box-sizing: border-box; min-height: var(--notice-height); max-width: var(--r-wide); margin: 0 auto; padding: 0 16px; color: var(--dim); font: 12.5px/1.3 -apple-system, system-ui, sans-serif; text-align: center; }
+@media (max-width: 350px) { .views button { padding: 0 7px; font-size: 12px; } }
 @media (min-width: 700px) {
   .bar { display: flex; position: absolute; inset: 0; align-items: center; justify-content: space-between; padding: 0 4px; pointer-events: none; }
   .bar .arrow { pointer-events: auto; } .bar .dots { display: none; }
@@ -241,11 +240,6 @@ li.now .stop .pic .hook { font-size: 13px; padding-bottom: 8px; }
 .art g, .art path, .art rect { transform-box: view-box; }
 @media (prefers-reduced-motion: reduce) { .art * { animation: none !important; } }
 
-/* Keep one footer row when the kit's notice opens above it. The same button closes it. */
-#foot :is(.lab-notice-b, .lab-notice-quiet):not([data-open="1"]) { position: static !important; transform: none !important; display: flex; align-items: center; justify-content: center; width: auto !important; max-width: 100% !important; margin: 0 !important; background: none !important; box-shadow: none !important; color: var(--dim) !important; padding: 0 !important; }
-#foot .lab-notice[data-open="1"] { position: fixed !important; z-index: 32 !important; inset: auto 16px calc(var(--r-bar) + 8px) !important; transform: none !important; width: auto !important; max-width: 480px !important; max-height: calc(100dvh - var(--r-bar) - 16px); overflow-y: auto; margin: 0 auto !important; padding: 0 14px !important; border: 1px solid var(--line); border-radius: 14px; background: #151823 !important; color: var(--ink) !important; opacity: 1 !important; text-align: start !important; }
-#foot .lab-notice[data-open="1"] > span { display: block; font-size: 14px; }
-#foot .lab-notice :is(button, a) { display: inline-flex !important; align-items: center; min-width: 44px !important; min-height: var(--notice-height) !important; padding: 0 6px !important; margin: 0 !important; }
 /* Surprise me: the cards are riffled like a deck and the pick comes to rest; the die rolls. */
 @keyframes riffle { 0% { transform: none; } 15% { transform: translateX(-26px) rotate(-5deg) scale(.95); } 32% { transform: translateX(30px) rotate(6deg) scale(.93); } 50% { transform: translateX(-20px) rotate(-4deg) scale(.95); } 68% { transform: translateX(14px) rotate(3deg) scale(.97); } 85% { transform: translateY(-8px) scale(1.02); } 100% { transform: none; } }
 @keyframes roll { 50% { transform: rotate(220deg) scale(1.25); } 100% { transform: rotate(360deg); } }

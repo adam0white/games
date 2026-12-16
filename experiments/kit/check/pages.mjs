@@ -2058,10 +2058,6 @@ export const pageRuns = {
     for (const lang of ['en', 'tr']) {
       await page.setViewportSize({ width: 360, height: 660 });
       await smallGo(page, until, base, `?lang=${lang}&day=${DAY}&notice=b`);
-      const toggle = page.locator('#foot .lab-notice-more');
-      const room = () => page.evaluate(() => [scrollX, scrollY, document.documentElement.scrollHeight,
-        ...['.rtop', '#rooms', 'main', '#deck', '#tiles', '#foot'].map(selector => document.querySelector(selector).getBoundingClientRect().toJSON())]);
-      const beforeNotice = await room();
       const pickRows = () => page.$$eval('#tiles button', buttons => {
         const rows = new Map();
         for (const button of buttons) { const y = Math.round(button.getBoundingClientRect().top); rows.set(y, (rows.get(y) ?? 0) + 1); }
@@ -2074,21 +2070,7 @@ export const pageRuns = {
         const { width, height } = button.getBoundingClientRect();
         return width >= 44 && height >= 44;
       })), `${lang}: all Pocket picks have 44 px targets`);
-      await toggle.tap();
-      assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-      assert.deepEqual(await room(), beforeNotice, `${lang}: opening the recording notice does not move the room`);
-      const panel = await page.$eval('#foot .lab-notice', el => {
-        const rect = el.getBoundingClientRect(), tabs = document.querySelector('#rooms').getBoundingClientRect();
-        const controls = [...el.querySelectorAll('a, button')].map(child => child.getBoundingClientRect());
-        const copy = el.querySelector('span');
-        return { fits: rect.x >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= tabs.top && el.scrollHeight <= el.clientHeight,
-          readable: !copy.hidden && copy.offsetHeight > 0 && copy.textContent.includes('180'),
-          targets: controls.every(r => r.width >= 44 && r.height >= 44), scrolls: document.documentElement.scrollHeight > innerHeight };
-      });
-      assert.deepEqual(panel, { fits: true, readable: true, targets: true, scrolls: false }, `${lang}: the notice fits above the tabs`);
-      await toggle.tap();
-      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-      assert.deepEqual(await room(), beforeNotice, `${lang}: closing the recording notice does not move the room`);
+      assert.equal(await page.locator('.lab-notice, .lab-warning').count(), 0, `${lang}: the room shows no recording notice`);
       await page.setViewportSize({ width: 1440, height: 900 });
       assert.deepEqual(await pickRows(), [6, 6, 6, 6], `${lang}: four full rows beside the deck`);
       await page.setViewportSize({ width: 390, height: 660 });

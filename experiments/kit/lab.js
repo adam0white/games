@@ -187,6 +187,10 @@ export function lab(game, options = {}) {
   // in sight). Once true it stays true for the page load, so a menu hidden for play keeps recording on. Layout is read
   // only until then. A notice that was laid out and hidden again in the same task (never painted) still counts: a page
   // that starts play from a link for a returning player does that (Sling, Flock), and its first visit stops on the menu.
+  // A room of the site (Pocket) passes { afterNotice: true } and shows no notice of its own (Adam, 2026-12-16): it records only
+  // in a browser that already holds a player id, which a game writes after showing its notice. A new visitor's room visit,
+  // and one with recording off (the id is removed), is not recorded.
+  if (options.afterNotice === true && isHex(get('localStorage', PLAYER))) noticed = shown = true;
   const visible = p => { try {
     if (!p?.isConnected) return false;
     if (typeof p.checkVisibility === 'function') return p.checkVisibility({ visibilityProperty: true });

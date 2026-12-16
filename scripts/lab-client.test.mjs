@@ -579,6 +579,22 @@ test('the story game offer points to Pocket Picnic Party and its warning has no 
   assert.doesNotMatch(gate, /human\.adamwhite\.work|play\.adamwhite\.work/);
 });
 
+test('a room without its own notice records only after a game has shown one on this device, never when off', async () => {
+  const visit = async prepare => {
+    page(); prepare?.();
+    const { lab } = await load(), up = slowLab(1), rec = lab('small', { fetch: up.fetch, afterNotice: true, trace: false });
+    rec.start({}); rec.end('night-done', {});
+    await new Promise(done => setTimeout(done, 60));
+    return up.seen.length;
+  };
+  const known = () => localStorage.setItem('hf-lab-player', 'a'.repeat(32));
+  assert.equal(await visit(), 0, 'a new visitor');
+  assert.equal(await visit(known), 1, 'a player who saw a game\'s notice');
+  assert.equal(await visit(() => { known(); localStorage.setItem('hf-lab-recording-off', '1'); }), 0, 'recording switched off');
+  assert.equal(await visit(() => { known(); navigator.globalPrivacyControl = true; }), 0, 'a privacy signal');
+  assert.equal(document.body.children.length, 0, 'no line over the tabs');
+});
+
 test('records between runs past BETWEEN_MAX are counted, and the count goes out once when it grows (2026-12-04)', async () => {
   page();
   assert.equal(SOURCE.split('BETWEEN_MAX = 500').length, 2, 'the cap is 500 in lab.js');

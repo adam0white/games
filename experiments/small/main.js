@@ -38,7 +38,7 @@ const livePic = game => `${artOf(game.slug)}<canvas class="live" data-live="${ga
 const homeUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = ''; if (W.lang() !== 'en') u.searchParams.set('lang', W.lang()); return u.href; };
 function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { el.classList.remove('on'); el.textContent = ''; }, 1600); }
 
-const rec = lab('small', { lang: W.lang, notice: 'b' });
+const rec = lab('small', { lang: W.lang, afterNotice: true, trace: false });
 let mus = null;
 const set = tonightFor(today);
 const pick = pickFor(today);
@@ -397,10 +397,6 @@ addEventListener('resize', () => show(at, false));
 // Only on the deck this tab already had today: a position saved on another day's deck names a different card.
 try { const s = Number(sessionStorage.getItem('hub:small:at')); if (orderKept && Number.isInteger(s) && s >= 0 && s < order.length) atAll = s; } catch {}
 list = listOf(view); at = view === 'all' ? atAll : 0;
-// The notice (one line; it holds its own Turn off, and Settings has the switch) goes on the page first: lab.js records nothing before it is shown.
-// Ready before draw(), in the same task (nothing is painted between): a finished night's run starts in draw(), and the
-// notice in the footer must be shown by then, not hidden by the not-ready style (lab-7rr).
-rec.notice($('foot'));
 document.body.dataset.ready = ''; langAddress(); draw();
 
 // For the page checks: the state on screen, and tonight's share picture as a data address.
