@@ -10,7 +10,8 @@
 //   - neither changed: nothing.
 //   - this device changed, the server did not: send.
 //   - the server changed, this device did not: take the server's.
-//   - this device has no real save (nothing, or only keys a first visit writes, move.js FRESH): take the server's.
+//   - this device has no real save (nothing, or only keys a first visit writes, move.js FRESH): check the server's.
+//     A version already checked and found empty has nothing to take.
 //   - the server has none: send (if this device has a real save).
 //   - both changed, or no record yet and both have a save: 'compare'. The driver reads the server's body: the same
 //     content is adopted; content still equal to what this device last synced means only this device changed (send);
@@ -262,15 +263,15 @@ function looksStale(R, L, now) {
 /**
  * The action for every group: { slug: 'none' | 'send' | 'take' | 'compare' | 'ask' | 'merge' | 'big' }.
  * record: readRecord() of this device; local: { slug: { h, real, big, kh?, pg? } } (describeGroup); server:
- * { slug: { v } }; now: ms.
+ * { slug: { v } }; emptyHash: the hash of a group checked and found empty; now: ms.
  */
-export function plan({ record, local, server, now = Date.now() }) {
+export function plan({ record, local, server, emptyHash, now = Date.now() }) {
   const out = {};
   for (const slug of new Set([...Object.keys(local ?? {}), ...Object.keys(server ?? {})])) {
     const L = local?.[slug], S = server?.[slug], R = record?.groups?.[slug]?.bad ? undefined : record?.groups?.[slug];
     if (L?.big) out[slug] = 'big';
     else if (!S) out[slug] = L?.real ? 'send' : 'none';
-    else if (!L?.real) out[slug] = 'take';
+    else if (!L?.real) out[slug] = R && R.v === S.v && R.h === emptyHash ? 'none' : 'take';
     else if (!R) out[slug] = slug === SITE ? 'merge' : 'compare';
     else {
       const mine = L.h !== R.h, theirs = S.v !== R.v;

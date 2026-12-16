@@ -28,7 +28,6 @@ import { forgetPast, frameworkEngine } from '../sim/hf4-person.ts';
 
 const FRAMEWORK_VERSION = '4.17.0';
 
-import { PRIVACY_URL } from '@adam0white/lab-client';
 import { telemetryToggle } from '@adam0white/lab-kit';
 import {
   isLastOfWeek,
@@ -439,7 +438,7 @@ function openGameMenu() {
   const dialog = document.createElement('dialog');
   dialog.className = 'game-menu-dialog';
   dialog.setAttribute('aria-label', 'Game menu');
-  dialog.innerHTML = `<div class="menu-heading"><h2>Game menu <small>${s ? `· ${esc(planOf(s.night).title)}, week ${planOf(s.night).week} · ${clock(s.minute)}` : '· The Pass'}</small></h2><button id="menu-close" aria-label="Close menu">×</button></div><p id="save-result" role="status">${s ? (filePlay ? 'The game is paused. You are playing a file. Your saved game stays on this device. Keep a copy of this run through Feedback before leaving.' : 'Saving your game…') : 'No game has started.'}</p><div class="menu-rows"><button id="send-run">Feedback</button><button id="full-screen">Full screen</button><button id="menu-tutorial">Replay kitchen practice</button><button id="menu-new">New game</button><div id="menu-new-confirm" hidden><p>Start a new game? This replaces your saved game.</p><button id="menu-new-yes">Start new game</button><button id="menu-new-no">Cancel</button></div><a href="https://pocketpicnic.party/?who=story">All games</a></div><div id="record-controls"><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Lab privacy</a></div><button class="primary" id="menu-back">Resume</button>`;
+  dialog.innerHTML = `<div class="menu-heading"><h2>Game menu <small>${s ? `· ${esc(planOf(s.night).title)}, week ${planOf(s.night).week} · ${clock(s.minute)}` : '· The Pass'}</small></h2><button id="menu-close" aria-label="Close menu">×</button></div><p id="save-result" role="status">${s ? (filePlay ? 'The game is paused. You are playing a file. Your saved game stays on this device. Keep a copy of this run through Feedback before leaving.' : 'Saving your game…') : 'No game has started.'}</p><div class="menu-rows"><button id="send-run">Feedback</button><button id="full-screen">Full screen</button><button id="menu-tutorial">Replay kitchen practice</button><button id="menu-new">New game</button><div id="menu-new-confirm" hidden><p>Start a new game? This replaces your saved game.</p><button id="menu-new-yes">Start new game</button><button id="menu-new-no">Cancel</button></div><a href="https://pocketpicnic.party/?who=story">All games</a></div><div id="record-controls"><a href="https://pocketpicnic.party/about/#privacy" target="_blank" rel="noopener">Lab privacy</a></div><button class="primary" id="menu-back">Resume</button>`;
   void saved.then((result) => {
     const status = dialog.querySelector('#save-result');
     if (status && result !== 'saved')

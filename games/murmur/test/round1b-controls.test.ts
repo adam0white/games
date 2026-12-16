@@ -222,7 +222,7 @@ it('returns from the lab link panel to the menu and keeps diagnostics in its dis
   expect(document.querySelector('.menu-links summary')?.textContent).toBe('For developers');
   expect(document.querySelector('.menu-links details')?.hasAttribute('open')).toBe(false);
   for (const link of document.querySelectorAll<HTMLAnchorElement>(
-    'a[href$="/lab/people/"], a[href$="/lab/privacy/"]',
+    'a[href$="/lab/people/"], a[href$="/about/#privacy"]',
   )) {
     link.click();
     const back = button('.external-wrap [data-close]');

@@ -245,7 +245,7 @@ const technicalText = (error: unknown) =>
     ? `<pre class="technical">${esc(String(error))}</pre>`
     : '';
 const GAMES = 'https://pocketpicnic.party/?who=story';
-const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
+const PRIVACY = 'https://pocketpicnic.party/about/#privacy';
 function topbar(label: string, home = false) {
   return `<header class="topbar"><div class="topbar-label">${home ? `<a href="${GAMES}" target="_top">All games</a>` : label}</div><div class="topbar-actions"><button id="help" class="info" aria-label="Information" popovertarget="about">i</button><button id="menu" aria-label="Game menu" aria-haspopup="dialog">≡</button></div></header>`;
 }

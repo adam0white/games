@@ -75,17 +75,36 @@ export function backLink(where) { return addLink(where, fromHome() ? 'small' : '
 // A main game's link to the all-games page, shown however the page was opened. lang: the page's own language function.
 export function hubLink(where, { lang: given = null } = {}) { follow(given); return addLink(where, 'hub'); }
 
-// Write one finished run to the home's key. Usable without a recorder: homeResult('night-bells', 'won').
-export function homeResult(slug, outcome) {
+function writeResult(slug, outcome, { started = false, now = Date.now() } = {}) {
   try {
     if (!/^[a-z0-9-]{1,40}$/.test(slug)) return false;
     const saved = readJson(RESULTS);
     const all = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
     const was = all[slug] && typeof all[slug] === 'object' ? all[slug] : {};
-    const now = Date.now(), won = WINS.has(String(outcome));
-    all[slug] = { runs: (Number(was.runs) || 0) + 1, wins: (Number(was.wins) || 0) + (won ? 1 : 0), last: String(outcome ?? 'end').slice(0, 40), at: now, wonAt: won ? now : Number(was.wonAt) || 0 };
+    const won = WINS.has(outcome);
+    if (started && (was.at ?? 0) >= now) return false;
+    all[slug] = {
+      runs: (Number(was.runs) || 0) + (started ? 0 : 1),
+      wins: (Number(was.wins) || 0) + (won ? 1 : 0),
+      last: outcome, at: now, wonAt: won ? now : Number(was.wonAt) || 0,
+    };
     localStorage.setItem(RESULTS, JSON.stringify(all)); return true;
   } catch { return false; }
+}
+
+// Write one finished run to the home's key. Usable without a recorder: homeResult('night-bells', 'won').
+export function homeResult(slug, outcome) { return writeResult(slug, String(outcome ?? 'end').slice(0, 40)); }
+
+// A game confirmed that play started. Keep the finished-run and win counts.
+export function homePlay(slug, now) { return writeResult(slug, 'started', { started: true, now }); }
+
+// Call when the hub is shown again after following its link to a game on the old origin.
+// An opening time alone cannot tell whether the player came back.
+export function homeReturned(slug, now = Date.now()) {
+  if (slug !== 'haul' && slug !== 'crumbwar') return false;
+  const opened = readJson(OPENED)?.[slug];
+  if (!Number.isFinite(opened) || opened <= 0 || now - opened < 60_000) return false;
+  return homePlay(slug, opened);
 }
 
 // A run started on this page is kept in the home's key `hub:opened` ({ <slug>: 'YYYY-MM-DD' | ms }, the form

@@ -47,12 +47,11 @@ export function noteArrival(href = globalThis.location?.href, store = globalThis
 // The notice names the switch itself rather than where it is: pages put the switch on a pause card, a settings card
 // or beside the notice, so "in the pause menu" was not true on every page. Every page that shows the notice also
 // calls rec.toggle(). The Turkish has not been read by a native speaker.
-export const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
-// The full notice is English only; Turkish players get the Turkish summary on /about/, which links the full notice.
+export const PRIVACY = '/about/#privacy';
 export const PRIVACY_TR = '/about/#gizlilik';
 export const WORDS = {
-  en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', href: PRIVACY, toggle: 'Record this play for the game lab' },
-  tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', href: PRIVACY_TR, toggle: 'Bu oyunu oyun laboratuvarı için kaydet' },
+  en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', href: PRIVACY, toggle: 'Record this play for the game lab', noTracking: 'Your browser asks sites not to track, so play is not recorded here.' },
+  tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', href: PRIVACY_TR, toggle: 'Bu oyunu oyun laboratuvarı için kaydet', noTracking: 'Tarayıcın sitelerden seni takip etmemelerini istiyor, bu yüzden burada oyun kaydedilmiyor.' },
 };
 // Notice styles for an owner pick before the public launch (2026-11-30; draft, not chosen). '' is the notice above,
 // unchanged and the default. A page opts in with lab(slug, { notice: 'a' }); `?notice=a|b|c` on any page overrides it
@@ -180,7 +179,7 @@ export function lab(game, options = {}) {
   const self = { sent: 0 };
   // Words: the page's language when it passed one (only 'en' and 'tr' have tables), English otherwise.
   // A styled notice (below) without options.lang follows the page's <html lang>, so a page that translates itself still gets its words.
-  const say = key => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); else if (style || quiet) l = String(document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key] ?? (STYLE_WORDS[l] ?? STYLE_WORDS.en)[key]; };
+  const say = key => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); else if (style || quiet || key === 'noTracking') l = String(document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key] ?? (STYLE_WORDS[l] ?? STYLE_WORDS.en)[key]; };
   const made = { notices: [], toggles: [], styled: [] };
   // The notice has been shown: one of this page's notices was laid out and not hidden (display: none on it or a card
   // around it, visibility: hidden) at some moment since notice(). On the page is not enough (lab-7rr, 2026-12-02: a daily
@@ -342,16 +341,17 @@ export function lab(game, options = {}) {
   // only to someone checking: ?labdebug=1, localStorage hf-lab-debug = '1', an agent run (labRunSource=agent) or a local
   // copy; for everyone else it goes to the console (launch-scale, 2026-11-30: a busy lab during a traffic spike answers
   // 503, and the line read as a broken game to new players). The record is queued either way.
-  let line = null;
+  let line = null, plainWarning = false;
   const debug = () => { try { return agent || local() || get('localStorage', 'hf-lab-debug') === '1' || /[?&]labdebug=1(&|$)/.test(location.search); } catch { return false; } };
   function warn(code, notice = false) { try {
     if (!notice && !debug()) { console.warn(`Lab not recording: ${code}`); return; }
     if (!line) {
       line = document.createElement('div'); line.className = 'lab-warning'; line.setAttribute('role', 'status');
-      Object.assign(line.style, { position: 'fixed', left: '6px', bottom: '6px', zIndex: '2147483647', font: '11px/1.3 system-ui, sans-serif', padding: '2px 6px', borderRadius: '4px', background: 'rgba(0,0,0,.55)', color: '#fff', opacity: '.75', pointerEvents: 'none', maxWidth: '70vw' });
+      Object.assign(line.style, { position: 'fixed', left: '6px', bottom: 'calc(6px + var(--r-bar, 0px))', zIndex: '2147483647', font: '11px/1.3 system-ui, sans-serif', padding: '2px 6px', borderRadius: '4px', background: 'rgba(0,0,0,.55)', color: '#fff', opacity: '.75', pointerEvents: 'none', maxWidth: '70vw' });
       document.body.append(line);
     }
-    line.textContent = `Lab not recording: ${code}`;
+    plainWarning = notice && code.startsWith('privacy-signal') && !debug();
+    line.textContent = plainWarning ? say('noTracking') : `Lab not recording: ${code}`;
   } catch {} }
   function clearWarn() { try { line?.remove(); line = null; } catch {} }
   function record(kind, runId, data) {
@@ -629,6 +629,7 @@ export function lab(game, options = {}) {
   // (Vine, Borrowed) keeps them: only text still equal to one of the kit's own is replaced.
   const kit = key => Object.values(WORDS).map(w => w[key]);
   self.retext = () => { try {
+    if (line && plainWarning) line.textContent = say('noTracking');
     for (const p of made.styled) drawStyled(p);
     for (const p of made.notices) {
       if (made.styled.includes(p)) continue;
@@ -640,11 +641,12 @@ export function lab(game, options = {}) {
   } catch {} };
   let watching = false;
   function watch() { try {
-    if (watching || (typeof options.lang !== 'function' && !style) || typeof MutationObserver !== 'function') return; watching = true;
+    if (watching || typeof MutationObserver !== 'function') return; watching = true;
     new MutationObserver(() => self.retext()).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   } catch {} }
   self.start = (info) => { try {
     dropNote(); between = 0;
+    if (plainWarning) clearWarn(); // the do-not-track line is for the menu; during play it would cover the game (playtest 2026-12-16)
     if (open()) { run.outcome = 'left'; part(true); }
     // A run that starts while the player has recording off (or under a privacy signal with no tick) stays dark: nothing of
     // it is kept or sent, even if recording comes back on before it ends. Switching off marks the open run dark too. The

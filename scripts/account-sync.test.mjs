@@ -184,6 +184,46 @@ test('accept a save once, browse on both devices, then get a prompt only for rea
   assert.equal(b.getItem('lantern-night'), '4', 'browsing does not overwrite the local save');
 });
 
+test('a legacy copy with only first-visit keys stays quiet on reload and on a second browser', async () => {
+  const srv = server(), a = signedIn();
+  const look = storage => syncAccount({ storage, fetch: srv.fetch, sendOnly: true, settings: true, cards: true });
+  const put = async (version, localStorage) => {
+    srv.groups.set('lantern', { version, body: await encodeBody({ localStorage, indexedDB: {} }), at: version });
+  };
+  await put(1, { 'lantern-start': '1' });
+  // The player may already have pressed Bring in on the old client.
+  await sync(a, srv);
+  assert.equal(a.getItem(TOOK), null, 'a defaults-only copy is never announced as a take');
+  srv.log.length = 0;
+  for (const visit of [{}, { 'hub:seen': '{"at":100}' }, { 'kit:lang': 'tr' }, { 'lantern-intro': '1' },
+    { 'hub:party': '100' }, { 'lantern-howto-seen': '1' }]) {
+    for (const [key, value] of Object.entries(visit)) a.setItem(key, value);
+    const result = await look(a);
+    assert.deepEqual([result.waiting, result.choices, result.taken], [[], [], []]);
+  }
+  assert.ok(!srv.log.includes('GET group/lantern'), 'a checked version stays checked across reloads');
+  const b = signedIn({ 'lantern-start': '2' });
+  const first = await look(b);
+  assert.deepEqual([first.waiting, first.choices, first.taken.filter(slug => slug !== 'site')], [[], [], []]);
+  assert.equal(b.getItem('lantern-start'), '2', 'an account default does not overwrite a local default');
+  assert.equal(b.getItem(TOOK), null);
+  await put(2, { 'lantern-start': '1', 'lantern-night': '7' });
+  assert.deepEqual((await look(b)).waiting, ['lantern']);
+  assert.deepEqual((await sync(b, srv)).taken, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), '7');
+  assert.deepEqual((await look(b)).waiting, []);
+});
+
+test('a stale keep choice cannot replace a real account save with first-visit defaults', async () => {
+  const srv = server(), a = signedIn({ 'lantern-night': '7' }), b = signedIn({ 'lantern-night': '4' });
+  await sync(a, srv);
+  const [card] = (await sync(b, srv)).conflicts;
+  b.removeItem('lantern-night');
+  b.setItem('lantern-start', '1');
+  await assert.rejects(resolveConflict('lantern', 'keep', { storage: b, fetch: srv.fetch, version: card.v }), { status: 409 });
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '7');
+});
+
 test('reset in a signed-in browser leaves later account progress intact and requires an explicit take', async () => {
   const srv = server(), a = signedIn({ 'lantern-night': '4' }), b = signedIn();
   await sync(a, srv);

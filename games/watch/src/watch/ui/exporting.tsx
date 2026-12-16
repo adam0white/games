@@ -8,7 +8,7 @@ import { gameLabs } from '../../shared/lab.tsx';
 import { labRecord } from '../lab-record.ts';
 import type { WatchActions } from './useWatch.ts';
 
-const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
+const PRIVACY = 'https://pocketpicnic.party/about/#privacy';
 const NAME_KEY = 'hf-lab-feedback-name';
 function stored(key: string) {
   try {

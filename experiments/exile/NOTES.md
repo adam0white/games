@@ -48,10 +48,11 @@ Extra test flags: `coins=N`, `at=x,z`, `test=strangers`, `test=fall`.
 
 ## Play records
 
-The page records play for the game lab under the slug `exile` (`kit/lab.js`; the lab accepts the slug in
-human-framework `LAB_PROTOTYPES`). The Unity build calls `window.exileEvent(name, json)`; the module script at the foot
-of `index.html` turns `start` into `rec.start`, `end` into `rec.end` and everything else into `rec.event`. The notice and
-its switch sit in the bottom left corner while the build loads, on the title screen and after an ending.
+The page records play for the game lab under the slug `exile` (`kit/lab.js`). The Unity build calls
+`window.exileEvent(name, json)`. The `page.js` module turns `start` into `rec.start`, `end` into `rec.end` and
+everything else into `rec.event`. A start outside autoplay also writes local play evidence with no run or win added.
+`scripts/root-return.test.mjs` checks the callback and result. The notice and its switch sit in the bottom left corner
+while the build loads, on the title screen and after an ending.
 
 - What is sent: a start record, a snapshot every 20 s, one event per choice and an end record. The list is in the
   exile-unity README under "Play records". No GPU name, screen size or other device detail.
