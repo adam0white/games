@@ -2,8 +2,12 @@
 // the one its game uses (each game's words.js), so a player finds the same button there.
 export const TABLES = {
   en: {
-    title: 'Today',
-    dailies: "Today's dailies", newAt: 'New in {left}', howIt: 'How it works', dayDone: '{n} of {of} done', hm: '{h} h {m} min', m: '{m} min',
+    title: 'Daily',
+    dailies: "Today's dailies", newAt: 'New games in', howIt: 'How it works', dayDone: '{n} of {of} done',
+    // the picnic (picnic.js)
+    picnicNone: 'Every game you play brings a food.', picnicSome: 'Someone came by.', picnicBrought: '{game} brought {food}.', picnicReady: 'The picnic is ready!',
+    picnicShare: 'The picnic is ready! Share', picnicCopied: 'Copied', picnicFailed: 'Could not copy just now.',
+    visitor_ant: 'An ant. Say hello', visitor_duck: 'A duck. Say hello', visitor_hedgehog: 'A hedgehog. Say hello', visitor_firefly: 'A firefly. Say hello', visitor_magpie: 'A magpie. Say hello',
     // The page's day is the UTC day; the games that follow the phone's own midnight are named once (today.js drawNewAt).
     dayUtc: '{date} (UTC)', invite: 'Everyone gets the same daily games today. Play one, then see how others did.',
     newLocal: '{names} follows your phone’s midnight instead.', newLocalMany: '{names} follow your phone’s midnight instead.',
@@ -42,8 +46,12 @@ export const TABLES = {
     stars: '{n}/3 stars', points: '{n} points', kept: '{n} wheat',
   },
   tr: {
-    title: 'Bugün',
-    dailies: 'Bugünün oyunları', newAt: '{left} sonra yenisi', howIt: 'Nasıl oynanır', dayDone: '{n}/{of} oynandı', hm: '{h} sa {m} dk', m: '{m} dk',
+    title: 'Günlük',
+    dailies: 'Bugünün oyunları', newAt: 'Yeni oyunlara', howIt: 'Nasıl oynanır', dayDone: '{n}/{of} oynandı',
+    // This page's new words (2026-12-16) have not been read by a native Turkish speaker.
+    picnicNone: 'Oynadığın her oyun bir yiyecek getirir.', picnicSome: 'Bir misafir geldi.', picnicBrought: '{game}: {food} geldi.', picnicReady: 'Piknik hazır!',
+    picnicShare: 'Piknik hazır! Paylaş', picnicCopied: 'Kopyalandı', picnicFailed: 'Şu anda kopyalanamadı.',
+    visitor_ant: 'Bir karınca. Selam ver', visitor_duck: 'Bir ördek. Selam ver', visitor_hedgehog: 'Bir kirpi. Selam ver', visitor_firefly: 'Bir ateş böceği. Selam ver', visitor_magpie: 'Bir saksağan. Selam ver',
     dayUtc: '{date} (UTC)', invite: 'Bugün herkese aynı günlük oyunlar. Birini oyna, sonra başkalarının nasıl yaptığına bak.',
     newLocal: '{names} ise telefonundaki gece yarısında değişir.', newLocalMany: '{names} ise telefonundaki gece yarısında değişir.',
     done: 'Bugün oynandı', notYet: 'Bugün sonuç kaydedilmedi', best: 'Bugünkü en iyin: {v}',

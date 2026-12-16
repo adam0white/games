@@ -11,6 +11,7 @@ import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
 import { rooms } from '/all/rooms.js';
 import { siteName } from '/all/site.js';
+import { picnic } from './picnic.js';
 
 const { t, lang, setLang, apply } = words(TABLES);
 const $ = id => document.getElementById(id);
@@ -21,12 +22,13 @@ let shownDay;
 const num = n => new Intl.NumberFormat(lang()).format(n);
 // The page's day is the UTC day, as the boards and the dailies roll at 00:00 UTC.
 const dayDate = () => utcDate(lang(), { weekday: 'long', day: 'numeric', month: 'long' });
-// Time left to the next UTC midnight, when the UTC dailies change: "3 h 12 min".
+// Time left to the next UTC midnight, when the UTC dailies change.
 export function untilNext(now = Date.now()) {
   const n = new Date(now), left = Math.max(0, Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1) - now);
-  return { h: Math.floor(left / 3600e3), m: Math.floor(left % 3600e3 / 60e3) };
+  return { h: Math.floor(left / 3600e3), m: Math.floor(left % 3600e3 / 60e3), s: Math.floor(left % 60e3 / 1e3) };
 }
-const leftText = () => { const { h, m } = untilNext(); return h ? t('hm', { h: num(h), m: num(m) }) : t('m', { m: num(m) }); };
+// A clock that counts down, "22:51:07".
+const leftText = () => { const { h, m, s } = untilNext(); return [h, m, s].map(v => String(v).padStart(2, '0')).join(':'); };
 const PREVIEW = '/all/previews/lantern';
 
 function readDevice() {
@@ -71,21 +73,29 @@ function dailyTile(d) {
   a.append(text); a.setAttribute('aria-label', `${t('d_' + d.slug)}, ${gameName(d.slug, lang())}. ${statusOf(d)}`);
   li.append(a); return li;
 }
+// The boards' answer changes the river alone; the other dailies and the blanket stay as they are (a food may be mid-drop).
+function drawRiver() {
+  const had = document.activeElement?.closest?.('#featured a');
+  drawFeatured(state[0]); if (had) document.querySelector('#featured a')?.focus();
+}
+const blanket = picnic({ t, lang, gameName, siteName, dateText: () => utcDate(lang(), { day: 'numeric', month: 'short' }) });
 function drawDailies() {
-  // The links are drawn again when the boards arrive: keep keyboard focus on the same daily (by its slug), not on <body>.
+  // The links are drawn again on a return to the page: keep keyboard focus on the same daily (by its slug), not on <body>.
   const had = document.activeElement?.closest?.('#featured a, #dailies a')?.dataset.slug;
   const [first, ...rest] = state, open = state.filter(d => !d.locked), n = open.filter(d => d.done).length;
   drawFeatured(first);
-  $('dailies').replaceChildren(...rest.map(dailyTile)); $('dailies').dataset.n = String(rest.length);
+  blanket.draw(utcDay(), state);
+  $('dailies').replaceChildren(...rest.map(dailyTile), blanket.li); $('dailies').dataset.n = String(rest.length);
   $('dayDone').hidden = !n; $('dayDone').textContent = t('dayDone', { n: num(n), of: num(open.length) });
   fillArt($('dailies').parentNode);
   if (had) document.querySelector(`#featured a[data-slug="${had}"], #dailies a[data-slug="${had}"]`)?.focus();
 }
 // When the dailies change: at the UTC midnight. The dailies that still follow the phone's own midnight are named once
 // (until kit/daily.js SHARED_DAY_FROM, then nothing is left to say).
+const tick = () => { $('newAt').textContent = leftText(); };
 const drawNewAt = () => {
   const local = state.filter(d => d.zone === 'local' && !d.locked).map(d => t('d_' + d.slug));
-  $('newAt').textContent = t('newAt', { left: leftText() });
+  tick();
   $('newLocal').hidden = !local.length;
   $('newLocal').textContent = local.length ? t(local.length > 1 ? 'newLocalMany' : 'newLocal', { names: new Intl.ListFormat(lang(), { type: 'conjunction' }).format(local) }) : '';
 };
@@ -103,15 +113,16 @@ const room = rooms({ room: 'today', lang, pick: code => {
   const url = new URL(location.href); if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url); }
   draw();
 } });
-const loadPulse = () => fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawDailies(); });
+const loadPulse = () => fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawRiver(); });
 // Back from a game, or the page shown again: the save may have changed, and past midnight UTC the best is a new day's.
 function refresh() {
   readDevice(); draw();
-  if (pulse?.day && pulse.day !== utcDay()) { pulse = null; pulseState = 'waiting'; drawDailies(); loadPulse(); }
+  if (pulse?.day && pulse.day !== utcDay()) { pulse = null; pulseState = 'waiting'; drawRiver(); loadPulse(); }
 }
 addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 setInterval(() => { if (dailyDateKey() !== shownDay) refresh(); else drawNewAt(); }, 30e3);
+setInterval(() => { if (!document.hidden) tick(); }, 1000);
 
 readDevice(); draw();
 loadPulse();
