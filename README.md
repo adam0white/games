@@ -20,11 +20,11 @@ Small, original browser games for a phone or a computer. Nothing to install: ope
 | <img src="experiments/all/previews/defence-s.webp" width="90" alt="Body Defense"> | [Body Defense](https://pocketpicnic.party/defence/) | Hold five places in one small body with immune cells you open, grow and signal. | Solo |
 | <img src="experiments/all/previews/fox-s.webp" width="90" alt="The Fox Ate the Moon"> | [The Fox Ate the Moon](https://pocketpicnic.party/fox/) | Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands. | Solo |
 
-## Small games
+## Pocket, the small games
 
 [pocketpicnic.party/small/](https://pocketpicnic.party/small/) holds 24 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
 
-<img src="docs/screenshots/small.webp" width="640" alt="The small games page with tonight's three games">
+<img src="docs/screenshots/small.webp" width="640" alt="The Pocket page with tonight's three games">
 
 - **Quick:** [Night Bells](https://pocketpicnic.party/small/night-bells/), [Pour](https://pocketpicnic.party/small/wild-pour/), [Podwire](https://pocketpicnic.party/small/night-podwire/), [Face Shift](https://pocketpicnic.party/small/wild2-face-shift/), [Fix-It Stall](https://pocketpicnic.party/fixit/), [Follow Me](https://pocketpicnic.party/ducklings/), [Harvest Morning](https://pocketpicnic.party/harvest/), [Thumb Duel](https://pocketpicnic.party/duel/), [Know Each Other](https://pocketpicnic.party/pair/).
 - **Think:** [Night Channels](https://pocketpicnic.party/small/night-channels/), [Night Sand](https://pocketpicnic.party/small/night-sand/), [Splitlight](https://pocketpicnic.party/small/night-splitlight/), [Firefly Ring](https://pocketpicnic.party/small/ring/), [Paper Pitch](https://pocketpicnic.party/small/pitch/), [Alibi](https://pocketpicnic.party/alibi/), [Grapevine](https://pocketpicnic.party/grapevine/), [Borrowed Time](https://pocketpicnic.party/borrowed/), [Night Flock](https://pocketpicnic.party/flock/), [Night Vine](https://pocketpicnic.party/vine/), [Two Advisors](https://pocketpicnic.party/advisors/).

@@ -1,4 +1,4 @@
-// The Small games room (/small/): the swipe deck of every small game with a pick for each under it, on one screen. Three
+// The Pocket room (/small/; "Small games" until 2026-12-16): the swipe deck of every small game with a pick for each under it, on one screen. Three
 // views: all of them, the ones to play with someone, and tonight's three. The bars are the site's (all/rooms.js).
 // What it saves is in marks.js; what it shows is in catalog.js, art.js and words.js.
 import { words } from '../kit/i18n.js';
@@ -26,7 +26,7 @@ const playersText = game => playersOf(game).map(p => t('players:' + p)).join(' �
 const together = game => playersOf(game).some(p => p !== 'solo');
 const englishOnly = game => W.lang() !== 'en' && !game.tr;
 // " · Keyboard" for a game that plays without a pointer (catalog.js `keys`).
-const keysText = game => (game.keys ? ' · ' + t('keys') : '');
+const keysText = game => (game.keys && !matchMedia('(pointer: coarse)').matches ? ' · ' + t('keys') : ''); // a phone has none to press
 const hrefOf = game => `${game.href}?from=small`;
 const dayLabel = day => new Date(day + 'T12:00:00Z').toLocaleDateString(W.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const LABEL = { quick: 'warm', think: 'think', calm: 'calm' };
@@ -281,7 +281,9 @@ $('surprise').onclick = () => {
   const others = list.map((game, i) => ({ game, i })).filter(({ i }) => i !== at);
   const fresh = others.filter(({ game }) => ['new', 'opened'].includes(mark(game.slug).cls));
   const { game, i } = (fresh.length ? fresh : others)[Math.floor(Math.random() * (fresh.length || others.length))];
-  show(i); rec.event('surprise', { slug: game.slug }); sfx.surprise();
+  // The deck is shuffled (style.css .riffle) and settles on the pick; the pick itself is there at once, so a second press is not waited for.
+  show(i, false); for (const [node, cls] of [[deck, 'riffle'], [$('surprise'), 'roll']]) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
+  rec.event('surprise', { slug: game.slug }); sfx.surprise();
   const card = cards()[i]; card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
 };
 $('shareAll').onclick = async () => { rec.event('share', { what: 'all' }); if (await shareLink(homeUrl(), t('shareAllText')) === 'copied') toast('copied'); };

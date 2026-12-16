@@ -661,7 +661,7 @@ async function run(name, engine, device, localizationOnly = false) {
     assert.equal(await page.locator('.kit-home-small').count(), 0, 'no link to the small games without ?from=small');
     assert.equal(await page.locator('#menu .kit-home-hub').count(), 1, 'opened directly: the menu links on to the other games');
     await goto('?from=small');
-    assert.equal(await page.locator('#menu .kit-home').textContent(), '‹ Small games');
+    assert.equal(await page.locator('#menu .kit-home').textContent(), '‹ Pocket');
     assert.equal(await page.locator('#end .kit-home').count(), 1);
     await page.locator('#nodes button[data-level="1"]').tap();
     st = await state(page);

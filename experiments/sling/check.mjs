@@ -473,7 +473,7 @@ async function returning(test, phone) {
 
   await menu(page, '&from=small');
   assert.equal(await page.locator('#menu .card > .kit-home').count(), 1, 'opened from the small games, the menu has the way back');
-  assert.match(await page.textContent('#menu .kit-home'), /Small games/); assert.ok(await fits(page, '#menu .kit-home'), 'the way back is on screen');
+  assert.match(await page.textContent('#menu .kit-home'), /Pocket/); assert.ok(await fits(page, '#menu .kit-home'), 'the way back is on screen');
   await shot(page, phone, '20-from-small');
   await page.click('#play'); await playRoute(page, ROUTES[0]);
   assert.equal(await page.locator('#done .card > .kit-home').count(), 1, 'the end card has the way back too');

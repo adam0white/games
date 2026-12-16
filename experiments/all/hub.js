@@ -32,7 +32,7 @@ const W = words({
     whoLabel: 'Show games by who plays', 'who.all': 'All', 'who.solo': 'Solo', 'who.friend': 'With a friend', 'who.online': 'Online', 'who.story': 'Story', gamesLabel: 'Games',
     countAll: 'All {n} games', countSome: '{n} of {all} games',
     pSolo: 'Solo', pBot: 'vs bot', pPhone: '2 on one phone', pFriends: 'Friends by link', pOnline: 'Online',
-    alsoSmall: 'Small:', alsoSmallLabel: 'Two-player small games',
+    alsoSmall: 'Pocket games:', alsoSmallLabel: 'Two-player pocket games',
     trailerLabel: 'The games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
     sayNo: 'People can say no', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
@@ -45,7 +45,7 @@ const W = words({
     whoLabel: 'Oyunları kimin oynadığına göre göster', 'who.all': 'Hepsi', 'who.solo': 'Tek', 'who.friend': 'Arkadaşla', 'who.online': 'Çevrim içi', 'who.story': 'Hikâye', gamesLabel: 'Oyunlar',
     countAll: '{n} oyunun hepsi', countSome: '{all} oyundan {n} tanesi',
     pSolo: 'Tek kişilik', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Davet bağlantısıyla', pOnline: 'Çevrim içi',
-    alsoSmall: 'Küçük:', alsoSmallLabel: 'İki kişilik küçük oyunlar',
+    alsoSmall: 'Cep oyunları:', alsoSmallLabel: 'İki kişilik cep oyunları',
     trailerLabel: 'Oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
     sayNo: 'İnsanlar hayır diyebilir', endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
@@ -200,7 +200,7 @@ let ask = null; // the loop being fetched: { box, abort }
 function play(box) {
   if (box === live) return;
   if (ask) { ask.abort(); ask = null; } // a loop on its way for a card that is no longer the pick is cancelled
-  if (live) { live.classList.remove('live'); const old = live.querySelector('.loop'); if (old) { URL.revokeObjectURL(old.src); old.remove(); } }
+  if (live) { live.classList.remove('live'); const old = live.querySelector('.loop'); if (old) { const url = old.src, free = () => URL.revokeObjectURL(url); old.remove(); if (old.complete) free(); else { old.addEventListener('load', free, { once: true }); old.addEventListener('error', free, { once: true }); } } } // freed once read: freeing it mid-load is an error in WebKit, and that game would never preview again
   live = box || null;
   if (!box) return;
   const keyed = box.closest('.card') === hot && hotBy === 'key', wait = keyed || box.closest('.trailer') ? KEYS : box.closest('.card') === hot ? MOUSE : DWELL;
