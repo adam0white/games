@@ -927,12 +927,12 @@ export const pageRuns = {
       localStorage.setItem('kitchen-save', '{"day":3}');
       localStorage.setItem('kit:music', '0');
       await new Promise((resolve, reject) => {
-        const request = indexedDB.open('lantern-check', 1);
-        request.onupgradeneeded = () => request.result.createObjectStore('saves');
+        const request = indexedDB.open('games-rope-v1', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('pages');
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
-          const db = request.result, tx = db.transaction('saves', 'readwrite');
-          tx.objectStore('saves').put({ day: 3 }, 'slot');
+          const db = request.result, tx = db.transaction('pages', 'readwrite');
+          tx.objectStore('pages').put({ day: 3 }, 'slot');
           tx.oncomplete = () => { db.close(); resolve(); };
           tx.onabort = () => reject(tx.error);
         };
@@ -960,11 +960,35 @@ export const pageRuns = {
     await lantern.waitFor({ state: 'detached' });
     const savedHere = () => page.evaluate(() => ['lantern-night', 'kitchen-save', 'kit:music'].map(k => localStorage.getItem(k)));
     assert.deepEqual(await savedHere(), [null, '{"day":3}', '0']);
-    const records = () => page.evaluate(async () => Object.values((await import('/kit/save-export.js').then(m => m.readDatabase('lantern-check'))).stores)[0].records);
-    assert.deepEqual(await records(), [], 'reset clears the game database');
     await page.locator('#save-file').setInputFiles(await download.path());
     await lantern.waitFor();
     assert.deepEqual(await savedHere(), ['6', '{"day":3}', '0']);
+    const rope = page.locator('#local-games [data-slug="rope"]');
+    await rope.locator('.local-reset').click();
+    const ropeBackup = page.waitForEvent('download');
+    await page.click('#backup-first');
+    const ropeDownload = await ropeBackup;
+    // Give a game tab's queued write the first transaction, after the reset's snapshot was read.
+    await page.evaluate(() => {
+      const transaction = IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction = function (stores, mode, options) {
+        if (this.name === 'games-rope-v1' && mode === 'readwrite') {
+          IDBDatabase.prototype.transaction = transaction;
+          transaction.call(this, 'pages', 'readwrite').objectStore('pages').put({ day: 4 }, 'slot');
+        }
+        return transaction.call(this, stores, mode, options);
+      };
+    });
+    await page.click('#reset-confirm');
+    await until(page, () => document.getElementById('local-status').textContent.includes('Bir kayıt değişti'), 'a queued write stops reset');
+    const records = () => page.evaluate(async () => (await import('/kit/save-export.js').then(m => m.readDatabase('games-rope-v1'))).stores.pages.records);
+    assert.deepEqual(await records(), [['slot', { day: 4 }]]);
+    await rope.locator('.local-reset').click();
+    await page.click('#reset-confirm');
+    await rope.waitFor({ state: 'detached' });
+    assert.deepEqual(await records(), [], 'confirmed database reset clears its records');
+    await page.locator('#save-file').setInputFiles(await ropeDownload.path());
+    await rope.waitFor();
     assert.deepEqual(await records(), [['slot', { day: 3 }]]);
     await page.click('#reset-all'); await page.click('#reset-confirm');
     await page.waitForSelector('#no-local-saves:not([hidden])');

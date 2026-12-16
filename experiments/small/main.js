@@ -387,7 +387,11 @@ document.addEventListener('click', e => {
   sfx.play();
   if (where === 'tonight') { keepTonight(today, set); openStop(slug); } else markOpened(slug);
   // Recorded when the player comes back: a send started now would be cut off by the page leaving.
-  try { sessionStorage.setItem('hub:small:open', JSON.stringify({ slug, where, i: where === 'deck' ? at : set.findIndex(game => game.slug === slug), fresh })); } catch {}
+  try {
+    sessionStorage.removeItem('hub:small:open-recording');
+    sessionStorage.setItem('hub:small:open', JSON.stringify({ slug, where, i: where === 'deck' ? at : set.findIndex(game => game.slug === slug), fresh }));
+    if (rec.recordingId) sessionStorage.setItem('hub:small:open-recording', rec.recordingId);
+  } catch {}
 }, true);
 
 // ---------- the page ----------
@@ -403,7 +407,16 @@ function draw() {
     drawTonight(); drawDeck();
   }); drawSound(); startLive();
   let back = null;
-  try { const o = JSON.parse(sessionStorage.getItem('hub:small:open')); sessionStorage.removeItem('hub:small:open'); if (o?.slug) { rec.event('open', o); back = o; } } catch {}
+  try {
+    const raw = sessionStorage.getItem('hub:small:open'), recordingId = sessionStorage.getItem('hub:small:open-recording');
+    sessionStorage.removeItem('hub:small:open-recording');
+    sessionStorage.removeItem('hub:small:open');
+    const open = JSON.parse(raw);
+    if (open?.slug) {
+      if (recordingId && recordingId === rec.recordingId) rec.event('open', open);
+      back = open;
+    }
+  } catch {}
   // Back from a game tried for the first time: its tile lights up, with a note.
   if (back?.fresh) {
     const tile = $('tiles').querySelector(`.tile[data-slug="${back.slug}"]`);

@@ -26,6 +26,7 @@ const OLD_LOCAL = {
   'kitchen-save': '{"day":4}', 'sling-save': '{"g":2}',
 };
 const payload = (local = OLD_LOCAL) => ({ format: FORMAT, from: OLD, localStorage: local, indexedDB: {} });
+const queued = (id, at) => ({ r: { id: String(id), at, game: 'vine', player: ID }, n: 0 });
 const LOOKALIKES = ['https://pocketpicnic.party.evil.example', 'https://evilpocketpicnic.party', 'https://www.pocketpicnic.party', 'http://pocketpicnic.party',
   'https://pocketpicnic.party:8443', 'https://pocketpicnic.partyy', 'https://play.adamwhite.work.evil.example', 'https://play-adamwhite.work', 'https://PLAY.adamwhite.work', 'null'];
 
@@ -95,12 +96,31 @@ test('two modes: the same browser moving takes its lab id, queue, switch and cha
 });
 
 test('unsent lab records join the new queue once each', async () => {
-  const here = new Store({ 'hf-lab-kit-queue': '[{"r":0}]' });
-  const report = await importSite(payload({ ...OLD_LOCAL, 'hf-lab-kit-queue': '[{"r":0},{"r":1},{"r":2}]' }), here);
+  const now = Date.now(), records = [queued(0, now - 2), queued(1, now - 1), queued(2, now)];
+  const here = new Store({ 'hf-lab-player': ID, 'hf-lab-kit-queue': JSON.stringify(records.slice(0, 1)) });
+  const move = payload({ ...OLD_LOCAL, 'hf-lab-kit-queue': JSON.stringify(records) });
+  const report = await importSite(move, here);
   assert.equal(report.queued, 2);
-  assert.deepEqual(JSON.parse(here.getItem('hf-lab-kit-queue')), [{ r: 0 }, { r: 1 }, { r: 2 }]);
-  const again = await importSite(payload({ ...OLD_LOCAL, 'hf-lab-kit-queue': '[{"r":0},{"r":1},{"r":2}]' }), here);
+  assert.deepEqual(JSON.parse(here.getItem('hf-lab-kit-queue')), records);
+  const again = await importSite(move, here);
   assert.equal(again.queued, 0, 'never twice');
+});
+
+test('a move retains the newest eligible pending records, and an opt-out on either address drops the queue', async () => {
+  const time = Date.now(), newest = queued('newest', time);
+  const old = Array.from({ length: 60 }, (_, i) => queued(i, time - 60 + i));
+  const queue = 'hf-lab-kit-queue', off = 'hf-lab-recording-off';
+  const history = { 'hf-lab-player': ID, [queue]: JSON.stringify(old) };
+  const fresh = { 'hf-lab-player': ID, [queue]: JSON.stringify([newest]) };
+  const here = new Store(fresh);
+  const report = await importSite(payload(history), here);
+  assert.equal(report.queued, 59);
+  assert.deepEqual(JSON.parse(here.getItem(queue)), [...old.slice(1), newest]);
+  for (const [source, target] of [[history, { ...fresh, [off]: '1' }], [{ ...history, [off]: '1' }, fresh]]) {
+    const optedOut = new Store(target);
+    assert.equal((await importSite(payload(source), optedOut)).queued, 0);
+    assert.equal(optedOut.getItem(queue), null);
+  }
 });
 
 test('every page of the site is a game group', () => {
@@ -170,6 +190,19 @@ test('a kept save is offered as a choice with a progress note, and choosing the 
   // The same save on both sides is no choice.
   assert.deepEqual((await importSite(payload(), new Store(OLD_LOCAL))).keptDetail, []);
   assert.deepEqual(progressOf([['x-save', '{"a":1}'], ['x:hint', '1']]), { items: 2 });
+});
+
+test('old first-visit defaults cannot offer or execute a move replacement', async () => {
+  const here = new Store({ 'lantern-night': '19' }), defaults = payload({ 'lantern-tutorial': '1' });
+  const before = here.dump();
+  assert.deepEqual((await importSite(defaults, here)).keptDetail, []);
+  assert.deepEqual((await importSite(defaults, here, { replace: ['lantern'] })).replaced, []);
+  assert.deepEqual(here.dump(), before);
+  const old = payload({ 'lantern-night': '3' });
+  const offer = await importSite(old, here);
+  here.setItem('lantern-night', '20');
+  assert.deepEqual((await importSite(old, here, { replace: ['lantern'], expected: offer.choiceHashes })).refused, ['lantern']);
+  assert.equal(here.getItem('lantern-night'), '20');
 });
 
 test('a second carry-over changes nothing', async () => {
