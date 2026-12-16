@@ -10,8 +10,8 @@ import { SMALL } from '../experiments/small/catalog.js';
 
 const PLAY = 'https://play.adamwhite.work';
 const WORDS = {
-  en: { title: 'Page not found', lead: 'This page isn’t here.', sub: 'The address may be old or mistyped. The games are still a tap away.', root: 'Pick a game', small: 'Small games' },
-  tr: { title: 'Sayfa bulunamadı', lead: 'Bu sayfa burada yok.', sub: 'Adres eski ya da yanlış yazılmış olabilir. Oyunlar bir dokunuş uzakta.', root: 'Bir oyun seç', small: 'Küçük oyunlar' },
+  en: { title: 'Page not found', lead: 'This page isn’t here.', sub: 'The address may be old or mistyped. The games are still a tap away.', root: 'Pick a game', small: 'Pocket games' },
+  tr: { title: 'Sayfa bulunamadı', lead: 'Bu sayfa burada yok.', sub: 'Adres eski ya da yanlış yazılmış olabilir. Oyunlar bir dokunuş uzakta.', root: 'Bir oyun seç', small: 'Cep oyunları' },
 };
 
 // ?lang=en or ?lang=tr wins; otherwise the browser's first language that is English or Turkish; otherwise English.

@@ -47,7 +47,7 @@ test('the Tables tile gives a score and never a name', () => {
   const names = [...pulse.boards.flatMap(b => (b && Array.isArray(b.rows) ? b.rows : [])), ...pulse.feed].map(r => r?.n).filter(n => typeof n === 'string' && n);
   for (const lang of ['en', 'tr']) { const line = tablesWords(m, 'on', t(lang), num); assert.ok(line); for (const n of names) assert.ok(!line.includes(n), `"${line}" names ${n}`); }
   const bot = model({ boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Greedy bot', s: 738, b: 1 }] }] });
-  assert.equal(tablesWords(bot, 'on', t('en'), num), "Beat the bot's 738 on today's river");
+  assert.equal(tablesWords(bot, 'on', t('en'), num), "The bot's 738 on today's river");
   assert.equal(tablesWords(model({ boards: [{ game: 'lantern', rows: [{ n: 'Rio', s: 5 }] }] }), 'on', t('en'), num), PARTY.en.tablesQuiet, 'the endless board is never quoted as today’s river');
   assert.equal(tablesWords(null, 'off', t('en'), num), PARTY.en.tablesOff); assert.equal(tablesWords(null, 'waiting', t('en'), num), '');
 });

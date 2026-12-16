@@ -26,6 +26,7 @@ import { downloadJson } from '../../shared/playtest.ts';
 import { settingWords } from '../../shared/setting-words.ts';
 import type { PageInfo } from '../protocol.ts';
 import { type PostId, postSection, SECTIONS, type SectionId, type WatcherId } from '../sim/config.ts';
+import { sackWords } from '../sim/grain.ts';
 import { WATCH_OLD_SAVE } from '../sim/hf4.ts';
 import type { Moment } from '../sim/moments.ts';
 import type { Speed } from '../sim/pace.ts';
@@ -815,7 +816,7 @@ export function WatchStrip({
         <button
           type="button"
           className="w-grain-trigger"
-          aria-label={`Granary, ${frame.grain} sacks`}
+          aria-label={`Granary, ${sackWords(frame.grain)}`}
           aria-haspopup="dialog"
           onClick={onGrain}
         >
@@ -2199,8 +2200,7 @@ export function PassingPanel({
       {winter ? (
         <>
           <p className="w-passing-count">
-            {passing.living} people are alive. The granary holds {passing.grain}{' '}
-            {passing.grain === 1 ? 'sack' : 'sacks'}.
+            {passing.living} people are alive. The granary holds {sackWords(passing.grain)}.
           </p>
           {passing.died.length ? (
             <p className="w-passing-died">{settingWords(listWords(passing.died))} died in these weeks.</p>

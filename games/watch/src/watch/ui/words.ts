@@ -1,5 +1,6 @@
 /** Words for things the play UI never shows as numbers: which night, the hour, rope wear. */
 
+import { grainCount, sackWords } from '../sim/grain.ts';
 import { type Frame, type FrameWatcher, ordinal } from '../sim/view.ts';
 
 /** Why the clock is eased, in the header's words. */
@@ -137,11 +138,10 @@ export function dawnOutcome(
     return d.crossed
       ? 'The wall was crossed, but the grain store was already empty.'
       : 'The wall held. The grain store is empty.';
-  const lost = Math.max(0, Math.round((d.grainBefore - d.grainAfter) * 100) / 100);
+  const lost = grainCount(d.grainBefore - d.grainAfter);
   if (lost === 0)
     return d.crossed ? 'The wall was crossed. No grain was lost.' : 'The wall held. No grain was lost.';
-  const unit = d.grainBefore === 1 ? 'sack' : 'sacks';
-  return `The attackers took ${lost} of ${d.grainBefore} ${unit} of grain.`;
+  return `The attackers took ${lost} of ${sackWords(d.grainBefore)} of grain.`;
 }
 
 /** Four rough marks count only the watched nights; routine winter still follows. */
