@@ -1960,7 +1960,7 @@ export const pageRuns = {
         }
         assert.equal(await page.locator('#featured .dish').count(), count);
         assert.equal(await page.locator('#featured .food, #featured .visitor:not([hidden]), #featured .picnic-share:not([hidden])').count(), 0);
-        assert.equal(await page.textContent('#dayDone'), lang === 'tr' ? `Açık ${count} günlük oyundan 0 tanesi oynandı` : `0 of ${count} open dailies`);
+        assert.equal(await page.textContent('#dayDone'), lang === 'tr' ? `Açık oyunlar: 0/${count}` : `0 of ${count} open dailies`);
         assert.equal(await page.textContent('.picnic-line'), lang === 'tr' ? 'Oynamak için boş bir tabağa dokun.' : 'Tap an empty plate to play.');
         for (const [width, height] of [[360, 660], [1440, 900]]) {
           await page.setViewportSize({ width, height });

@@ -47,7 +47,7 @@ export const TABLES = {
   },
   tr: {
     title: 'Günlük',
-    dailies: 'Bugünün oyunları', newAt: 'Yeni oyunlara', howIt: 'Nasıl oynanır', dayDone: 'Açık {of} günlük oyundan {n} tanesi oynandı', hm: '{h} sa {m} dk', m: '{m} dk',
+    dailies: 'Bugünün oyunları', newAt: 'Yeni oyunlara', howIt: 'Nasıl oynanır', dayDone: 'Açık oyunlar: {n}/{of}', hm: '{h} sa {m} dk', m: '{m} dk',
     // This page's new words (2026-12-16) have not been read by a native Turkish speaker.
     picnicTitle: 'Bugünün sofrası', picnicFrom: '{game}: {food}', picnicVisit: 'Oyna: {daily}',
     picnicNone: 'Oynamak için boş bir tabağa dokun.', picnicSome: 'Bir misafir geldi.', picnicBrought: '{game}: {food} geldi.', picnicReady: 'Sofra hazır!',
@@ -79,7 +79,7 @@ export const TABLES = {
     b_lantern: 'Fener · sonsuz nehir', 'b_lantern-daily': 'Fener · Günün nehri', b_sling: 'Tohum Sapanı', 'b_sling-daily': 'Tohum Sapanı · Bugünün bahçesi',
     d_lantern: 'Günün nehri', d_grapevine: 'Günün köyü', d_harvest: 'Bugünün tarlası', d_flock: 'Günün akşamı',
     d_vine: 'Bu gecenin serası', d_sling: 'Bugünün bahçesi', 'd_night-bells': 'Günün çanları',
-    'd_wild2-face-shift': 'Günün yüzü', 'd_wild-pour': 'Günün bardağını doldur',
+    'd_wild2-face-shift': 'Günün yüzü', 'd_wild-pour': 'Günün bardağı',
     stars: '{n}/3 yıldız', points: '{n} puan', kept: '{n} buğday',
   },
 };

@@ -65,6 +65,6 @@ test('playing a daily fills its own dish and adds the visitor, leaving other lin
   assert.equal(share.hidden, false, 'the seven available dailies complete the feast');
 });
 
-test('the Turkish Pour daily asks the player to fill the glass', () => {
-  assert.equal(TABLES.tr['d_wild-pour'], 'Günün bardağını doldur');
+test('the Turkish Pour daily is named for its glass', () => {
+  assert.equal(TABLES.tr['d_wild-pour'], 'Günün bardağı');
 });
