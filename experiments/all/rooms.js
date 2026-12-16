@@ -11,7 +11,6 @@
 import { topBar } from './top.js';
 import { siteName } from './site.js';
 import { read, readJson, write } from '../kit/save.js';
-import { homeDeparted, homeDeparture, homeReturned } from '../kit/home.js';
 import { today } from '../today/dailies.js';
 import { NEWS } from '../today/news.js';
 import { newsSince, SEEN } from './played.js';
@@ -103,19 +102,8 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     if (!Object.values(ROOMS).includes(to)) v.skipTransition();
   });
   setTimeout(asked, 350);
-  let outgoing = null;
-  addEventListener('click', event => { outgoing = homeDeparture(event); });
-  addEventListener('pagehide', () => { homeDeparted(outgoing); outgoing = null; });
-  const returned = back => {
-    let fromOld = false;
-    try { fromOld = new URL(document.referrer).origin === 'https://play.adamwhite.work'; } catch {}
-    if (homeReturned({ back, fromOld })) document.dispatchEvent(new Event('hub:played'));
-  };
-  // Wait for the room's own setup to finish before announcing a return on a new document.
-  Promise.resolve().then(() => returned(globalThis.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward'));
   addEventListener('pageshow', e => {
     if (!e.persisted) return;
-    returned(true);
     const saved = read('kit:lang');
     if ((saved === 'en' || saved === 'tr') && saved !== two()) {
       pick(saved);

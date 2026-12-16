@@ -159,8 +159,9 @@ one invocation per page view (about as many as the visit count already makes), n
 **A save on both hosts.** localStorage has no times, so "newer" is decided by place: the second host's save is kept.
 The move page then lists each such game with a progress note from both saves (night, day, level, turn, round or floor
 when the save holds one, else its item count) and one button, "use the old address's save". The button pulls again
-and swaps only that game. The choice stays on `/move/` (read from `kit:move:done`) for later visits, until the old host
-is removed (2027-01-16).
+and swaps only that game. During a move from a game link, choosing the old copy keeps the original path, query and
+fragment, including any invite. Opening `/move/` directly still offers unresolved choices from `kit:move:done` and
+returns to `/move/` after taking one.
 
 **Service workers.** Glance, Murmur, Pass, Rope, Stairwell and Warren register one on the first host. All six fetch
 pages from the network first, so a controlled page still reaches the Worker and the move page. The move page on the first

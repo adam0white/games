@@ -11,6 +11,7 @@ import { ROOM_FULL_CODE, UPDATE_CODE, mayReload, takeUpdateNotice } from '/crumb
 import { tables } from '/crumbwar/words.js';
 import { linkFor } from '/kit/room.js';
 import { carryArena } from '../haul/carry.js';
+import { homePlay } from '../kit/home.js';
 
 await carryArena();
 
@@ -261,7 +262,10 @@ function receive(r) {
       return;
     }
     if (hello.token !== me?.token || !hello.inBreak) waitingForRound = false;
-    if (hello.token !== me?.token) peakRank = 0;
+    if (hello.token !== me?.token) {
+      peakRank = 0;
+      if (!agent && navigator.webdriver !== true) homePlay('crumbwar');
+    }
     me = hello; session = { room: me.room, token: me.token }; avoided = 0; lastTick = 0; pingAt.clear();
     const invite = $('room-invite');
     invite.href = linkFor(me.room);

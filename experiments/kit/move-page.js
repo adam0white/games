@@ -134,7 +134,7 @@ async function onNew() {
     if (!report.keptDetail?.length && !report.left.length && !report.refused?.length) return go(onward);
     say(lines.join(' '));
     // A save was kept here: the player may take the old one instead (no timer; the same choice stays on /move/).
-    if (report.keptDetail?.length) await choices(report.keptDetail, report.choiceHashes);
+    if (report.keptDetail?.length) await choices(report.keptDetail, report.choiceHashes, state.to);
     return land(onward, report.keptDetail?.length ? 0 : 6000);
   }
   return manual();
@@ -153,7 +153,7 @@ async function names() {
   try { return Object.fromEntries((await (await fetch('/kit/games.json', { credentials: 'omit' })).json()).games.map(g => [g.slug, g.name])); } catch { return {}; }
 }
 // One line and one button per game whose save here was kept. A press pulls again and swaps that game's save.
-async function choices(kept, hashes = {}) {
+async function choices(kept, hashes = {}, to = MOVE_PATH) {
   const named = await names(), list = document.createElement('div');
   list.className = 'move-choices';
   list.append(Object.assign(document.createElement('p'), { textContent: T.choose }));
@@ -164,7 +164,7 @@ async function choices(kept, hashes = {}) {
     button.dataset.slug = slug;
     button.addEventListener('click', () => {
       if (!hashes[slug]) { say(T.refused(name)); return; }
-      say(T.moving); startPull(MOVE_PATH, [slug], { [slug]: hashes[slug] });
+      say(T.moving); startPull(to, [slug], { [slug]: hashes[slug] });
     });
     list.append(button);
   }

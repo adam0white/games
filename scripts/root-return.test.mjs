@@ -93,36 +93,11 @@ test('Exile gives local evidence only when Unity confirms play started', async t
   assert.notEqual(status('exile'), 'won');
 });
 
-test('only a consumed departure can give a server game play evidence after 60 seconds', t => {
-  const data = resultStore(t), tab = new Map();
-  const from = new URL('https://pocketpicnic.party/');
-  mockGlobal(t, 'sessionStorage', { getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value), removeItem: key => tab.delete(key) });
-  data.set('hub:opened', J({ haul: NOW, crumbwar: NOW, exile: NOW }));
-  const won = { runs: 4, wins: 2, last: 'won', at: NOW - 5000, wonAt: NOW - 5000 };
-  data.set('hub:results', J({ haul: won }));
-  const back = { back: true, fromOld: false, path: '/' };
-  const depart = (slug, options = {}) => home.homeDeparted(home.homeDeparture({
-    target: { closest: () => ({ href: `/${slug}/`, hasAttribute: () => false }) },
-    ...options,
-  }, from, NOW), NOW);
-  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'historical clicks are not a departure');
-  depart('crumbwar', { ctrlKey: true });
-  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'a new-tab click does not leave the room');
-  depart('haul');
-  assert.equal(home.homeReturned(back, NOW + 59_999), false);
-  assert.equal(home.homeReturned(back, NOW + 70_000), false, 'a short visit consumed the departure');
-  depart('haul');
-  assert.equal(home.homeReturned({ ...back, path: '/party/' }, NOW + 60_000), false);
-  depart('exile');
-  assert.equal(home.homeReturned(back, NOW + 60_000), false, 'Exile reports its own start');
-  assert.deepEqual(JSON.parse(data.get('hub:results')), { haul: won });
-  depart('haul');
-  assert.equal(home.homeReturned(back, NOW + 60_000), true);
-  assert.equal(home.homeReturned(back, NOW + 70_000), false);
-  assert.deepEqual(JSON.parse(data.get('hub:results')), { haul: { ...won, last: 'started', at: NOW } });
+test('the rooms leave server game start evidence to the games', () => {
   const rooms = readFileSync(new URL('../experiments/all/rooms.js', import.meta.url), 'utf8');
   assert.doesNotMatch(rooms, /hub:opened/);
-  assert.match(rooms, /pagehide[^\n]+homeDeparted/);
+  assert.doesNotMatch(rooms, /homeDepart(?:ure|ed)|homeReturned/);
+  for (const name of ['homeDeparture', 'homeDeparted', 'homeReturned']) assert.ok(!(name in home), name);
 });
 
 test("Lantern's menu and result links follow Picnic's address even with a run entry in history", t => {

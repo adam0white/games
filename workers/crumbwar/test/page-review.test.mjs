@@ -11,14 +11,17 @@ import { MODES } from '../public/crumbwar/shared/modes.js';
 import { tables } from '../public/crumbwar/words.js';
 import { ROOM_FULL_CODE, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
-async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false, sharing = {}, height = 568, reducedMotion = false } = {}) {
+async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false, sharing = {}, width = 320, height = 568, dpr = 1, reducedMotion = false } = {}) {
   const win = new EventTarget(), doc = new EventTarget(), elements = [];
   const path = mode === 'classic' ? '' : mode + '/';
   const url = new URL('http://local/crumbwar/' + path + search);
-  const painted = [];
+  const painted = [], maps = [];
   let transform = [1, 0, 0, 1, 0, 0];
   const drawing = new Proxy({
     setTransform(...m) { transform = m; },
+    fillRect(x, y, width, height) {
+      if (this.fillStyle === '#34291f') maps.push({ x: x / dpr, y: y / dpr, width: width / dpr, height: height / dpr });
+    },
     measureText(value) { return { width: value.length * parseFloat(this.font.match(/[\d.]+(?=px)/)?.[0] || 12) * 0.6 }; },
     fillText(value, x, y) {
       painted.push({ value, x: x * transform[0] + transform[4], y: y * transform[3] + transform[5], width: this.measureText(value).width * transform[0] });
@@ -90,7 +93,7 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
     sessionStorage: storageBlocked ? null : { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, String(value)), removeItem: key => session.delete(key) },
     matchMedia: query => ({ matches: query.includes('reduced-motion') ? reducedMotion : query.includes('coarse') ? coarse : !coarse }),
     crumbwarHintProbe: (_canvas, options) => { win.hint = options; },
-    innerWidth: 320, innerHeight: height, devicePixelRatio: 1,
+    innerWidth: width, innerHeight: height, devicePixelRatio: dpr,
     addEventListener: win.addEventListener.bind(win), WebSocket: Socket,
     requestAnimationFrame: cb => { frame = cb; },
     setTimeout: (cb, delay) => timers.set(delay, cb),
@@ -117,8 +120,49 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
   const w = createWorld(3, mode), ant = addAnt(w, 0, false, 2, 3);
   const welcome = (roomMode = mode) => sockets.at(-1).receive(net.welcome(ant, w.tick, 0, 1, 'enam-0', roomMode));
   if (join) { doc.getElementById('play').dispatchEvent(new Event('click')); welcome(); }
-  return { win, doc, links: doc.querySelectorAll('[data-mode-link]'), painted, sockets, frame: now => frame(now), w, ant, timers, intervals, welcome, store, url, releaseSettings };
+  return { win, doc, links: doc.querySelectorAll('[data-mode-link]'), painted, maps, sockets, frame: now => frame(now), w, ant, timers, intervals, welcome, store, url, releaseSettings };
 }
+
+test('Crumbwar reports play only after accepting a room, and storage failure leaves it joined', async t => {
+  for (const [label, options] of [
+    ['player', {}], ['agent link', { search: '?labRunSource=agent' }],
+    ['automated browser', { sharing: { webdriver: true } }], ['blocked storage', { storageBlocked: true }],
+  ]) await t.test(label, async t => {
+    const { doc, store, welcome } = await page(t, 'classic', null, { join: false, ...options });
+    assert.equal(store.has('hub:results'), false);
+    doc.getElementById('play').dispatchEvent(new Event('click'));
+    assert.equal(store.has('hub:results'), false, 'still looking for a room');
+    welcome('feast');
+    assert.equal(store.has('hub:results'), false, 'the wrong mode was refused');
+    welcome();
+    assert.equal(doc.getElementById('hud').hidden, false);
+    if (label === 'player') {
+      const result = JSON.parse(store.get('hub:results')).crumbwar;
+      assert.deepEqual(result, { runs: 0, wins: 0, wonAt: 0, last: 'started', at: result.at });
+      assert.ok(result.at > 0);
+    } else assert.equal(store.has('hub:results'), false);
+  });
+});
+
+test('the invite sits above the drawn minimap and bottom controls', async t => {
+  const css = readFileSync(new URL('../public/crumbwar/style.css', import.meta.url), 'utf8');
+  const inviteRules = [...css.matchAll(/#hud > #room-invite\s*\{([^}]+)\}/g)];
+  const sprint = /#hud > #sprint \{[^}]*bottom: calc\((\d+)px[^;]+; width: \d+px; height: (\d+)px;[^}]*border: (\d+)px/.exec(css);
+  for (const [width, height] of [[360, 640], [390, 844], [1440, 900]]) {
+    for (const coarse of [false, true]) await t.test(`${width}x${height} ${coarse ? 'touch' : 'mouse'}`, async t => {
+      const { maps, frame, sockets: [ws], w, ant } = await page(t, 'classic', null, { width, height, coarse, dpr: coarse ? 2 : 1 });
+      ws.receive(net.snapshot(w, ant, net.newView(), 0));
+      frame(performance.now());
+      assert.equal(maps.length, 1);
+      const rule = inviteRules[coarse ? 0 : 1][1];
+      const [, vmin = 0, pixels] = /bottom: calc\((?:(\d+)vmin \+ )?(\d+)px \+ env\(safe-area-inset-bottom\)\)/.exec(rule);
+      const bottom = Number(pixels) + Number(vmin) * Math.min(width, height) / 100;
+      assert.ok(height - bottom + 8 <= maps[0].y, 'at least 8 CSS px above the minimap');
+      if (coarse) assert.ok(bottom > Number(sprint[1]) + Number(sprint[2]) + 2 * Number(sprint[3]), 'above Sprint');
+      assert.ok(bottom > 70, 'above the bottom health box');
+    });
+  }
+});
 
 for (const mode of ['classic', 'feast', 'rush']) {
   test(mode + ' copies a link to the admitted room and joins it with a new seat', async t => {

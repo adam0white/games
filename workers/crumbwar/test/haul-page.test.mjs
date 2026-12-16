@@ -315,6 +315,7 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
   return {
     doc,
     win,
+    local: globals.localStorage,
     sockets,
     received,
     releaseKit,
@@ -480,6 +481,7 @@ test("a direct Coach round starts with the network unavailable", async t => {
   const p = await page(t, { search: "?mode=practice&labRunSource=agent", offline: true });
   assert.equal(p.sockets.length, 0);
   assert.equal(p.doc.getElementById("status").textContent, "PRACTICE");
+  assert.equal(p.local.getItem("hub:results"), null, "agent practice never writes play evidence");
   assert.equal(p.doc.getElementById("allocation").disabled, false);
   assert.equal(p.doc.getElementById("back").href, "https://play.example/haul/?labRunSource=agent&lang=en");
   moveSlider(p, 12, "change");
@@ -489,6 +491,49 @@ test("a direct Coach round starts with the network unavailable", async t => {
   assert.equal(p.doc.getElementById("end").hidden, false);
   assert.ok(p.doc.body.dataset.result);
   assert.equal(p.sockets.length, 0);
+});
+
+test("Haul practice writes on the first frame and refreshes on a round after reload", async t => {
+  const key = "hub:results", first = Date.parse("2026-12-16T10:00:00Z");
+  let now = first;
+  t.mock.method(Date, "now", () => now);
+  let saved;
+  await t.test("first visit", async t => {
+    const p = await page(t, { search: "?lang=en", scriptedPractice: true });
+    assert.equal(p.local.getItem(key), null);
+    p.click("practice");
+    const ws = p.sockets[0];
+    ws.receive({ kind: "welcome", room: "table", token: "token", seat: 0 });
+    assert.equal(p.local.getItem(key), null, "waiting for the first live frame");
+    frame(ws, createHaul(1), 1);
+    saved = p.local.getItem(key);
+    assert.deepEqual(JSON.parse(saved), { haul: { runs: 0, wins: 0, last: "started", at: first, wonAt: 0 } });
+    now += 1000;
+    frame(ws, createHaul(1), 1);
+    assert.equal(p.local.getItem(key), saved, "another frame in the same round does not write");
+    frame(ws, createHaul(2, { round: 2 }), 2);
+    assert.equal(JSON.parse(p.local.getItem(key)).haul.at, now, "a rematch writes on its first frame");
+    saved = p.local.getItem(key);
+  });
+  await t.test("reloaded play page", async t => {
+    now += 1000;
+    const p = await page(t, { search: "?mode=practice", saved: { [key]: saved } });
+    await p.waitForPracticeFrame();
+    assert.equal(JSON.parse(p.local.getItem(key)).haul.at, now);
+  });
+});
+
+test("a failed home result write leaves Haul practice playable", async t => {
+  const p = await page(t, { search: "?lang=en", scriptedPractice: true });
+  const set = p.local.setItem;
+  const write = t.mock.method(p.local, "setItem", (key, value) => {
+    if (key === "hub:results") throw new Error("storage full");
+    return set(key, value);
+  });
+  p.click("practice");
+  enter(p, p.sockets[0]);
+  assert.ok(write.mock.calls.some(call => call.arguments[0] === "hub:results"));
+  assert.equal(p.doc.getElementById("allocation").disabled, false);
 });
 
 test("a lost Rival session offers retry in the chosen mode", async t => {
@@ -1154,7 +1199,10 @@ test("a settled Arena round records ranked eligibility without its match or lobb
   }) });
   const ws = p.sockets[0], state = createHaul(1);
   ws.receive({ kind: "welcome", seat: 0, mode: "ranked" });
+  ws.receive({ kind: "waiting" });
+  assert.equal(p.local.getItem("hub:results"), null, "an assigned ranked seat is still waiting");
   frame(ws, state, 1);
+  assert.equal(JSON.parse(p.local.getItem("hub:results")).haul.last, "started");
   ws.receive({ kind: "result", reason: "forfeit", winner: 0 });
   assert.equal(p.doc.getElementById("status").textContent, "FINAL");
   const [run] = await flush(p.received, 1);
@@ -1286,11 +1334,20 @@ for (const [won, tips] of [[false, "on"], [true, "on"], [true, "off"]]) test(`Ri
 test("a reserved bot has its own scoreboard name and opening habit before the first order", async t => {
   const p = await page(t);
   const { start } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
-  start("bot", { beaten: true, botId: "pollen", finishedGames: 1, connect: () => ({ close() {} }) });
+  const { connectDuel } = await import("../public/haul/ranked-transport.js");
+  const match = { id: crypto.randomUUID(), kind: "bot", botId: "pollen", rated: true };
+  start("bot", { beaten: true, botId: match.botId, finishedGames: 1, connect: callbacks => connectDuel(match, callbacks, {
+    phase() {}, result() {}, lost() { assert.fail("unexpected disconnect"); },
+  }) });
   const el = id => p.doc.getElementById(id);
   assert.equal(el("rival-label").textContent, "Pollen");
   assert.match(el("bot-note").textContent, /Pollen · I send a small crew/);
   assert.equal(el("rules-strip").hidden, false);
+  const [ws] = p.sockets;
+  ws.receive({ kind: "welcome", seat: 0, mode: "practice" });
+  assert.equal(p.local.getItem("hub:results"), null);
+  ws.receive(packFrame(createHaul(1), 1, [true, false], []));
+  assert.equal(JSON.parse(p.local.getItem("hub:results")).haul.last, "started");
 });
 
 test("first Coach loss shows the cue, both rope peaks and the first pull after unlock", async t => {
