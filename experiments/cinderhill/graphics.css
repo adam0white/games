@@ -1,0 +1,12 @@
+#nogl { display: none; }
+#nogl[open] {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-items: safe center;
+  box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; border: 0; padding: 24px; overflow: auto; color: #fff1e0; background: #211912;
+  font: 17px/1.45 system-ui, sans-serif;
+}
+#nogl > div { width: min(100%, 26rem); }
+#nogl h1 { margin: 0; font: 700 24px/1.2 system-ui, sans-serif; letter-spacing: normal; }
+#nogl a, #nogl button { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 12px 4px 0; color: #ffcf8b; font: inherit; }
+#nogl button { padding: 0 12px; border: 1px solid currentColor; border-radius: 8px; }
+#nogl [hidden] { display: none; }

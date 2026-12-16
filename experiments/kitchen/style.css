@@ -7,7 +7,7 @@ canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
 .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; overflow-y: auto; touch-action: manipulation; box-sizing: border-box;
   padding: calc(10px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(10px + env(safe-area-inset-bottom)) env(safe-area-inset-left); background: #2b1d1440; }
 .screen.on { display: grid; }
-#menu { background: linear-gradient(#0000 40%, #2b1d1455); align-items: end; }
+#menu { bottom: var(--notice-space, 0px); background: linear-gradient(#0000 40%, #2b1d1455); align-items: end; }
 .card { max-width: 22em; width: calc(100% - 28px); box-sizing: border-box; padding: 16px 16px 12px; margin: 8px 0; background: var(--paper); border: 3px solid var(--ink); border-radius: 26px; box-shadow: 0 7px 0 var(--shade), 0 18px 40px #2b1d1440; }
 .card.wide { max-width: 30em; }
 h1 { font-size: 2.6em; line-height: 1; margin: 0 0 .12em; color: var(--gold); text-shadow: 0 4px 0 var(--ink); -webkit-text-stroke: 2px var(--ink); letter-spacing: .01em; }
@@ -41,10 +41,14 @@ button.small { min-width: 0; font-size: 15px; }
 #menuSet.open { transform: none; opacity: 1; visibility: visible; transition: transform .22s cubic-bezier(.3,1.3,.5,1), opacity .16s ease, visibility 0s; }
 #menuSet p { margin: 4px 0; }
 #cog { transition: transform .26s cubic-bezier(.3,.9,.4,1), background .2s; } #cog[aria-expanded="true"] { transform: rotate(90deg); }
-/* The static card is shorter than the filled one, so it stays unseen until the script has filled it (or 12 s pass, so a failed script still shows a page). Hidden, it takes no taps and no focus. */
-#menu .card { visibility: hidden; opacity: 0; animation: cardLate .25s 12s forwards; } html.ready #menu .card { visibility: visible; opacity: 1; animation: none; transition: opacity .18s ease; }
-@keyframes cardLate { to { visibility: visible; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #menuSet, #menuSet.open, #cog, html.ready #menu .card { transition: none; } } #menuCoins { font-size: 18px; } #lookNext { margin: 0 0 4px; opacity: .75; }
+@media (prefers-reduced-motion: reduce) { #menuSet, #menuSet.open, #cog { transition: none; } } #menuCoins { font-size: 18px; } #lookNext { margin: 0 0 4px; opacity: .75; }
+#nogl { display: none; }
+#nogl[open] { position: fixed; inset: 0; z-index: 20; display: grid; place-items: safe center; box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 24px; overflow: auto; background: var(--paper); color: var(--ink); }
+#nogl > div { width: min(100%, 26rem); }
+#nogl h1 { font: 700 24px/1.2 system-ui, sans-serif; color: inherit; text-shadow: none; -webkit-text-stroke: 0; }
+#nogl p { margin-block: 12px; }
+#nogl a, #nogl button { display: inline-flex; align-items: center; min-height: 44px; min-width: 0; margin: 4px 12px 4px 0; color: inherit; }
+#nogl [hidden] { display: none; }
 .pill { display: inline-flex; align-items: center; gap: 6px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 99px; padding: 3px 12px 3px 5px; font-weight: bold; box-shadow: 0 3px 0 var(--shade); font-variant-numeric: tabular-nums; }
 #rank { padding-left: 10px; font-size: 14px; }
 #rankStars { color: #e0a400; letter-spacing: 1px; margin-right: 6px; -webkit-text-stroke: .5px var(--ink); }

@@ -57,7 +57,7 @@
 <div id="rivalChip" role="status"></div>
 <div id="story" role="dialog" aria-modal="true" aria-labelledby="storyWho" aria-describedby="storyLines"><div id="storyWho"></div><div id="storyLines"></div><div id="storyMission"></div><div id="storyBtns"></div></div>
 
-<div id="menu" class="screen on"><div class="card">
+<div id="menu" class="screen"><div class="card">
   <div class="menuTop"><div class="pill" id="menuCoins" role="img"><i class="coin"></i><b id="menuBal">0</b></div><span id="menuLine" class="small"></span><button id="cog" class="small" aria-expanded="false" aria-controls="menuSet">⚙</button></div>
   <h1>Sky Kitchen</h1>
   <p class="sub" data-i18n="tagline">Catch what falls, cook it, serve it.</p>
@@ -80,6 +80,14 @@
   <p class="desk small" data-i18n="desk">Mouse or arrow keys move the tray. Space for the stove and the microwave.</p>
   </div></div>
 </div></div>
+
+<dialog id="nogl" aria-labelledby="graphicsTitle"><div>
+  <h1 id="graphicsTitle" tabindex="-1"></h1>
+  <p role="status"></p>
+  <button type="button" data-resume hidden></button>
+  <a href="/" autofocus></a>
+  <button type="button" data-lang></button>
+</div></dialog>
 
 <div id="paused" class="screen"><div class="card">
   <h2 data-i18n="paused">Paused</h2>

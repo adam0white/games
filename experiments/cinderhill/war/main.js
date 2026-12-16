@@ -17,6 +17,7 @@ import { music } from '../../kit/music.js';
 import { lab } from '../../kit/lab.js';
 import { hubLink } from '../../kit/home.js';
 import { settings } from '../../kit/settings.js';
+import { openGraphics } from '../graphics.js';
 
 playZoom(); // menus and text zoom, the hill does not (WCAG 1.4.4)
 const $ = id => document.getElementById(id);
@@ -176,9 +177,13 @@ addEventListener('error', e => rec.event('error', { m: String(e.message ?? 'erro
 const glCanvas = $('gl'), ui = $('c'), ctx = ui.getContext('2d'), nestCanvas = $('nest'), nctx = nestCanvas.getContext('2d'), mini = $('miniC'), mctx = mini.getContext('2d');
 let dprCap = 2, slow = { sum: 0, n: 0 };
 let W = innerWidth, H = innerHeight, dpr = Math.min(dprCap, devicePixelRatio || 1), NW = 1, NH = 1;
-let renderer = null, glFailed = '';
-try { renderer = GameRenderer.create(glCanvas, { restored: () => { uploadTerrain(); trailSig = '?'; }, lost: () => pauseGame() }); } catch (e) { glFailed = String(e.message || e).slice(0, 300); renderer = null; }
-if (!renderer) $('nogl').classList.add('on');
+let glFailed = '';
+const graphics = openGraphics($('nogl'), hooks => GameRenderer.create(glCanvas, hooks), {
+  pause: pauseGame,
+  restore: () => { uploadTerrain(); uploadAnts(); trailSig = '?'; frames = 0; },
+  error: e => { glFailed = String(e.message || e).slice(0, 200); },
+});
+const { renderer } = graphics;
 const cam = { x: doorXY(ME).x, y: doorXY(ME).y, z: 10 };
 const nestCam = { x: doorXY(ME).x, y: 0, z: 12 }; let nestZoomed = false;
 let homeChip = null; // where the tap target for the way home is drawn in the Nest, or null when the view is already there
@@ -195,11 +200,12 @@ function toWorld(sx, sy, h = 0) {
   const dz = -qy * v.sin - v.cos, t = (h - v.ez) / dz;
   return { x: v.ex + qx * t, y: v.ey + (qy * v.cos - v.sin) * t };
 }
-function toScreen(wx, wy, h = 0) {
-  const v = eye, dy = wy - v.ey, dh = h - v.ez, zc = -dy * v.sin - dh * v.cos;
+function project(v, wx, wy, h = 0) {
+  const dy = wy - v.ey, dh = h - v.ez, zc = -dy * v.sin - dh * v.cos;
   if (zc < 0.05) return { x: -1e5, y: -1e5, s: 0 };
   return { x: W / 2 + v.f * (wx - v.ex) / zc, y: H / 2 - v.f * (-dy * v.cos + dh * v.sin) / zc, s: v.f / zc };
 }
+const toScreen = (x, y, h) => project(eye, x, y, h);
 function resize() {
   W = innerWidth; H = innerHeight; dpr = Math.min(dprCap, devicePixelRatio || 1);
   ui.width = Math.round(W * dpr); ui.height = Math.round(H * dpr);
@@ -292,7 +298,41 @@ function setScreen(s) {
   document.body.classList.toggle('playing', s !== 'menu');
   tuneSong();
 }
-function opening() { const e = doorXY(ME); cam.x = e.x; cam.y = e.y; cam.z = 24; clampCam(); camGoal = { x: e.x + 4, y: e.y, z: startZoom(), rate: 0.8 }; }
+function nearestFood(door, kind) {
+  let nearest = null, best = Infinity;
+  for (let p = 0; p < MAX_PILES; p++) {
+    if (sim.pileAmount[p] <= 0 || sim.pileKind[p] !== kind) continue;
+    const cell = sim.pileCell[p], x = cell % L0.sw + 0.5, y = Math.floor(cell / L0.sw) + 0.5;
+    const distance = (x - door.x) ** 2 + (y - door.y) ** 2;
+    if (distance < best) { best = distance; nearest = { x, y }; }
+  }
+  return nearest;
+}
+function opening() {
+  const door = doorXY(ME);
+  const landmarks = [door, nearestFood(door, 0), nearestFood(door, 1)].filter(Boolean);
+  const xs = landmarks.map(p => p.x), ys = landmarks.map(p => p.y);
+  cam.x = (Math.min(...xs) + Math.max(...xs)) / 2;
+  cam.y = (Math.min(...ys) + Math.max(...ys)) / 2;
+  Object.assign(lens, VIEW[set.get('view')]);
+  camGoal = null;
+  // Fit the two food colours and the door below the guide and above the controls, using the chosen lens.
+  let min = zMin(), max = Math.max(min, Math.min(20, W / 24, H / 32));
+  const fits = z => {
+    const view = pose({ ...cam, z });
+    return landmarks.every(({ x, y }) => {
+      const p = project(view, x, y);
+      return p.x >= 32 && p.x <= W - 32 && p.y >= Math.min(200, H / 3) && p.y <= H - 90;
+    });
+  };
+  if (fits(max)) min = max;
+  else for (let i = 0; i < 10; i++) {
+    const z = (min + max) / 2;
+    if (fits(z)) min = z; else max = z;
+  }
+  cam.z = min;
+  clampCam();
+}
 // The caste taken at the fork is raised once the chamber has grown to where a third caste opens (at once, without tiers).
 function pickCaste() { if (runWay !== 'quick' && camp.caste && !g(ME, CG.PICK) && sim.mayPick(ME)) host.order({ team: ME, type: CMD.PICK, caste: PICK[camp.caste] }); }
 // Growing the queen's chamber: what each branch gives this colony, by name, from the tables and its own nodes.
@@ -338,7 +378,7 @@ function startRun() {
   if (runWay === 'quick') host.ai[FOE] = quickMind(); else if (!NET) { host.ai[FOE] = rivalMind(); pickCaste(); } // a room's rules come from its link, not this page's campaign
   running = true; opening(); guideStart(); if (teaching) host.ai[FOE] = null; /* the rival waits for the tutorial */
 }
-function play() { snd.unlock(); startSong(); if (NET) { if (host.started) { setScreen('play'); lastT = 0; snd.release(); } else host.begin(); return; } if (way === 'mission' && !isOpen(missionId)) return; if (!running) restart(false); else { setScreen('play'); lastT = 0; snd.release(); } }
+function play() { if (!renderer || graphics.blocked()) return; snd.unlock(); startSong(); if (NET) { if (host.started) { setScreen('play'); lastT = 0; snd.release(); } else host.begin(); return; } if (way === 'mission' && !isOpen(missionId)) return; if (!running) restart(false); else { setScreen('play'); lastT = 0; snd.release(); } }
 // The menu: the campaign's missions in order, the fork between them, and what the chosen mission asks.
 function renderPath() {
   if (way !== 'mission') missionId = STEPS[0]; // the Skirmish and the tutorial are both fought on The Crossing
@@ -443,7 +483,7 @@ renderPath();
 function toMenu() { dropTouches(); if (running && !NET) { rec.end('left', summary()); running = false; } /* a room's match runs on: the menu's 'Back to the match' returns to it */ document.body.classList.remove('frost'); if (nestOpen) setNest(false); $('toast').classList.remove('on'); setScreen('menu'); renderPath(); }
 function dropTouches() { run(Gs.reset('pause')); strokeW = []; nestDrag = null; if (keyPaint) { keyPaint = false; paint = null; } }
 function pauseGame() { if (screen !== 'play') return; dropTouches(); redraw(); setScreen('paused'); snd.hold(); }
-function resume() { if (renderer?.lost) return; $('idlePause').hidden = true; setScreen('play'); lastT = 0; snd.release(); startSong(); }
+function resume() { if (graphics.blocked() || renderer?.lost) return; $('idlePause').hidden = true; setScreen('play'); lastT = 0; snd.release(); startSong(); }
 function restart(newSeed = true) {
   if (NET) return; /* a room is one match: a new one is a new room */
   dropTouches();
@@ -770,7 +810,7 @@ const told = new Set();
 const GUIDE_KEY = 'cinderhill:war:guided';
 const myTrails = kind => { let n = 0; for (let k = 0; k < TRAILS; k++) if (sim.trLive[ME * TRAILS + k] && sim.trKind[ME * TRAILS + k] === kind) n++; return n; };
 const GUIDE_ALL = [
-  { say: '<b>Feed the hill.</b> Tap a pile of food, or drag from your hill to it.', done: () => myTrails(KIND.FORAGE) > 0 },
+  { say: '<b>Tap the ringed seeds.</b> Watch your workers carry them back to HOME.', done: () => myTrails(KIND.FORAGE) > 0 },
   { say: '<b>Yellow is seeds, red is meat.</b> Draw a second trail, to red food: soldiers are raised on meat.', done: () => myTrails(KIND.FORAGE) > 1 || g(ME, CG.LOADS_P) > 0 },
   { say: '<b>Open the Nest</b> on the bar below. The hill lives down there.', done: () => nestOpen },
   { say: '<b>Dig a room.</b> Tap Dig rooms, pick Quarters, and drag one finger in the earth beside a tunnel. Each cell costs a seed.', done: () => g(ME, CG.MARKS) > 0 || g(ME, CG.CAP_FOOD) > guideCap },
@@ -779,7 +819,7 @@ const GUIDE_ALL = [
 ];
 // The Skirmish's three: the fight is already on its way, so the steps only say how to feed it.
 const GUIDE_QUICK = [
-  { say: '<b>Feed the hill.</b> Drag from HOME to gold seeds or red meat.', done: () => myTrails(KIND.FORAGE) > 0 },
+  { say: '<b>Tap the ringed seeds.</b> Watch your workers carry them back to HOME.', done: () => myTrails(KIND.FORAGE) > 0 },
   { say: '<b>The ford is being fought over.</b> Tap Raid, then drag from HOME to the ford to send more soldiers.', done: () => { let n = 0; for (let k = 0; k < TRAILS; k++) if (sim.trLive[ME * TRAILS + k] && sim.trKind[ME * TRAILS + k] === KIND.RAID) n += sim.trLevel[ME * TRAILS + k] > 2 ? 2 : 1; return n > 1; } },
   { say: '<b>Raise more soldiers.</b> Open Nest, then tap 1 in 4. Each one eats 3 red meat.', done: () => g(ME, CG.DIET) > 0 },
 ];
@@ -1266,13 +1306,16 @@ function drawFights(now) {
 }
 /** Until the first trail: a ghost finger draws from the door to the nearest food. */
 let ghostT0 = 0;
-function drawGhost(now, kind = -1) { // kind 1: only meat (the tutorial's second step)
+function drawGhost(now, kind = 0) { // seeds first, then meat in the tutorial
   if (tool !== 'trail' || nestOpen || preview || camGoal) { ghostT0 = 0; return; }
-  const e = doorXY(ME); let best = -1, bd = Infinity;
-  for (let p = 0; p < MAX_PILES; p++) { if (sim.pileAmount[p] <= 0 || (kind >= 0 && !sim.pileKind[p] !== !kind)) continue; const c = sim.pileCell[p], d = (c % L0.sw - e.x) ** 2 + (Math.floor(c / L0.sw) - e.y) ** 2; if (d < bd) { bd = d; best = c; } }
-  if (best < 0) return;
-  if (!ghostT0) ghostT0 = now + 600; if (now < ghostT0) return;
-  const t = ((now - ghostT0) % 2600) / 2600, bx = best % L0.sw + 0.5, by = Math.floor(best / L0.sw) + 0.5, dx = bx - e.x, dy = by - e.y, Ln = Math.hypot(dx, dy) || 1, cx = (e.x + bx) / 2 - dy / Ln * Ln * 0.22, cy = (e.y + by) / 2 + dx / Ln * Ln * 0.22;
+  const e = doorXY(ME), food = nearestFood(e, kind);
+  if (!food) return;
+  const { x: bx, y: by } = food, dest = toScreen(bx, by);
+  ctx.strokeStyle = '#ffdf9d'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(dest.x, dest.y, 19, 0, 7); ctx.stroke();
+  if (CALM) return;
+  if (!ghostT0) ghostT0 = now;
+  const t = ((now - ghostT0) % 2600) / 2600, dx = bx - e.x, dy = by - e.y, cx = (e.x + bx) / 2 - dy * 0.22, cy = (e.y + by) / 2 + dx * 0.22;
   const at = u => toScreen((1 - u) * (1 - u) * e.x + 2 * u * (1 - u) * cx + u * u * bx, (1 - u) * (1 - u) * e.y + 2 * u * (1 - u) * cy + u * u * by);
   const k = Math.min(1, t / 0.62), u = k * k * (3 - 2 * k), fade = t < 0.08 ? t / 0.08 : t > 0.8 ? Math.max(0, 1 - (t - 0.8) / 0.2) : 1;
   ctx.globalAlpha = 0.85 * fade; ctx.strokeStyle = '#ffe2b0'; ctx.shadowColor = '#ff9a3c'; ctx.shadowBlur = 12; ctx.lineWidth = 5; ctx.setLineDash([2, 10]);
@@ -1423,7 +1466,10 @@ function frame(now) {
     else if (n >= 120) { slow = { sum: 0, n: 0 }; if (mean > 24 && dprCap > 1) { dprCap = Math.max(1, dprCap - 0.5); resize(); rec.event('dpr', { at: sim.tick, cap: dprCap, ms: Math.round(mean) }); } } }
   lastT = now;
 }
-requestAnimationFrame(frame);
+if (renderer) {
+  $('menu').classList.add('on');
+  requestAnimationFrame(frame);
+}
 
 // ---- hooks for checks ----
 window.game = {

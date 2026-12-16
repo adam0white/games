@@ -20,6 +20,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14100e">
 <meta name="robots" content="noindex">
+<link rel="stylesheet" href="./graphics.css">
 <style>
   :root { --ember: #ff9a3c; --hot: #ffcf7a; --ink: #14100e; --glass: rgba(22, 17, 15, 0.74); --line: rgba(255, 190, 120, 0.22); --text: #f3e6d6; --dim: #b9a895; --foe: #7fa6ff; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -178,8 +179,6 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
   .tally b { text-align: right; } .tally .foe { color: var(--foe); } .tally .h { color: var(--dim); font-size: 11.5px; font-weight: 700; }
   .lab { font-size: 12px; color: var(--dim); margin-top: 10px; text-align: left; }
   .lab a { color: var(--hot); } .lab input { accent-color: #e2691a; width: 16px; height: 16px; }
-  #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: 24px; text-align: center; z-index: 20; background: var(--ink); }
-  #nogl.on { display: grid; }
 
   /* The title and the Garden look (2026-12-15). Plum glass, so the interface is never the colour of a colony. */
   :root { --art: 47svh; } @media (min-aspect-ratio: 1/1) { :root { --art: 66svh; } }
@@ -318,7 +317,7 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
   <button id="speed" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 6l7 6-7 6zM13 6l7 6-7 6z"/></svg><span id="speedText">1×</span></button>
 </div>
 
-<div id="menu" class="scrim on">
+<div id="menu" class="scrim">
   <div id="art" aria-hidden="true"><img src="./art/title-back.webp" alt=""><img class="l" src="./art/title-left.webp" alt=""><img class="r" src="./art/title-right.webp" alt=""><img src="./art/title-heap.webp" alt=""><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
   <div class="card">
     <h1>Cinderhill</h1>
@@ -367,7 +366,13 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
     <button class="plain" id="harder">Play a bolder rival</button>
   </div>
 </div>
-<div id="nogl">This game needs WebGL2, which this browser does not have.</div>
+<dialog id="nogl" aria-labelledby="graphicsTitle"><div>
+  <h1 id="graphicsTitle" tabindex="-1"></h1>
+  <p role="status"></p>
+  <button type="button" data-resume hidden></button>
+  <a href="/" autofocus></a>
+  <button type="button" data-lang></button>
+</div></dialog>
 <script type="module" src="./war/main.js"></script>
 <script type="module" src="../kit/visit.js"></script>
 <script type="module" src="../kit/took.js"></script>
