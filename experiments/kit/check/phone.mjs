@@ -984,7 +984,8 @@ const GAMES = {
       await sleep(400); const p1 = await boats(); await touch('pointerup', vw * 0.25 + 36, vh * 0.85, 11);
       assert.ok(p1[0] > p0[0] + 0.02 && Math.abs(p1[1] - p0[1]) < 0.01, `the resuming thumb steers the left boat (${p0.map(v => v.toFixed(3))} to ${p1.map(v => v.toFixed(3))})`);
       // Keys: A and D steer the left boat, the arrows the right one. 'Only' is: the other boat moves under a quarter as far.
-      const hold = async (key, ms) => { await page.keyboard.down(key); await sleep(ms); await page.keyboard.up(key); await sleep(300); };
+      // The key stays down for at least two drawn frames: on a slow machine 30 ms can fall between two, and the game then never sees it (CI WebKit, 2026-12-16).
+      const hold = async (key, ms) => { await page.keyboard.down(key); await Promise.all([sleep(ms), page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))]); await page.keyboard.up(key); await sleep(300); };
       const spread = () => page.evaluate(async () => { const { centre } = await import('/lantern/modes/duet-sim.js?v=9'), s = window.lanternSim(), m = centre(s, s.y); s.left = m - 0.09; s.right = m + 0.09; window.lanternDuetAim(m - 0.09, m + 0.09); }).then(() => sleep(300)); // clear of both banks
       // A held key aims a boat 0.08 past where it is and the boat runs 0.95 a second, so a 30 ms hold moves it about 0.1: toward the other boat, the rope stays slack.
       await spread(); const k0 = await boats(); await hold('d', 30); const k1 = await boats();
@@ -5767,9 +5768,11 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
     // Ant Promotion's Garden look (PR 939) took its check from 30 s to 97 s alone on CI chromium, and past 150 s beside ten
     // other games (PR 941, 2026-12-15).
+    // 'rooms' (four pages at many sizes) took 140 s on CI WebKit on 2026-12-16 and passed 150 s in the next run.
+    // 'lantern' took 231 s on CI chromium in the nightly run of 2026-12-16, and passed 240 s on the PR after it.
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
     // twice on 2026-11-29), so it gets 400 s; the others keep theirs.
-    try { await within(run(page), game === 'lantern controls' ? 400000 : ['lantern', 'cinderhill', 'ant-promotion'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
+    try { await within(run(page), ['lantern', 'lantern controls'].includes(game) ? 400000 : ['cinderhill', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
     catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }

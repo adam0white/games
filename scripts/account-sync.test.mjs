@@ -276,6 +276,16 @@ test('a reset made while a first pass is sending is kept, and the old save is no
   assert.ok(device.getItem('hub:acct:reset:lantern'), 'the reset mark stays');
 });
 
+test('a game reset before the account ever had it is sent like any new save, and its reset mark ends', async () => {
+  const srv = server(), device = signedIn({ 'lantern-night': '19' });
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  device.setItem('lantern-night', '2');
+  const pass = await sync(device, srv);
+  assert.deepEqual([pass.sent, pass.failed, pass.choices], [['lantern'], [], []]);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '2');
+  assert.equal(device.getItem('hub:acct:reset:lantern'), null);
+});
+
 test('two devices used in turn: A plays one game, B another, both sync: nothing conflicts and both end the same', async () => {
   const srv = server();
   const a = signedIn({ 'lantern-night': '4', 'lantern-start': '1', 'kit:lang': 'tr', 'hf-lab-player': 'aaaa', 'hub:opened': '{"lantern":1}' });
