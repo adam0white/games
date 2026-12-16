@@ -29,7 +29,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 {
   const listed = new Set(JSON.parse(readFileSync(join(root, 'experiments/kit/games.json'), 'utf8')).games.map(game => game.slug));
   const missing = readdirSync(join(root, 'experiments'), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about', 'today', 'experiments', 'you'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
+    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about', 'party', 'today', 'experiments', 'you'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
     .map(entry => entry.name);
   assert.deepEqual(missing, [], `add these experiments to experiments/kit/games.json so testers can find them: ${missing.join(', ')}`);
 }
@@ -5553,13 +5553,13 @@ GAMES.all = GAMES.experiments; // the all-games page (experiments/all/) is check
 GAMES['small live'] = async page => {
   await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); });
   await page.goto(`${base}/small/?lang=en&day=2026-11-24`); await until(page, () => window.smallState, 'home script');
-  await until(page, () => window.smallState().live.length >= 1, 'tonight’s next stop moves');
+  await until(page, () => window.smallState().live.includes(window.smallState().pick), 'the deck’s middle card moves');
+  await page.click('#views [data-view="tonight"]');
+  await until(page, () => window.smallState().live.length >= 1 && document.querySelector('li.now canvas.live.on'), 'tonight’s next stop moves');
   const frame = () => page.evaluate(() => { const c = document.querySelector('li.now canvas.live.on'); return c ? c.toDataURL() : ''; });
   const a = await frame(); await sleep(400); const b = await frame();
   assert.ok(a.length > 2000 && a !== b, 'the preview paints, and moves');
   assert.ok(await page.evaluate(() => document.querySelector('li.now .hook').textContent.length > 5), 'the stop shows its hook');
-  await page.evaluate(() => document.getElementById('deck').scrollIntoView({ block: 'center' }));
-  await until(page, () => window.smallState().live.includes(window.smallState().pick), 'the deck’s middle card moves');
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await until(page, () => window.smallState, 'home script again'); await sleep(500);
   assert.deepEqual((await page.evaluate(() => window.smallState())).live, [], 'nothing moves under reduced motion');
 };
@@ -5586,7 +5586,7 @@ GAMES['small tried'] = async page => {
   await until(page, s => document.querySelector(`.tile[data-slug="${s}"]`)?.classList.contains('lit'), 'its tile lights', 4000, slug);
   assert.equal(await page.textContent('#toast'), `New one tried · 4 of ${SMALL.length}`);
   assert.deepEqual((await page.evaluate(() => window.smallState())).order, st.order, 'the deck keeps its order through the visit');
-  await page.click('#sound'); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
+  await page.$eval('#sound', b => b.click()); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
   await page.reload(); await until(page, () => window.smallState, 'home script again');
   assert.equal((await page.evaluate(() => window.smallState())).sound, false, 'sound off is remembered');
   await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
@@ -5602,16 +5602,16 @@ GAMES['small music'] = async page => {
   assert.equal(await page.textContent('#music'), '♪ Music: on', 'the ♪ switch says what it switches');
   assert.equal(await page.textContent('#sound'), 'Sound: on', 'beside it, the Sound switch (the master)');
   assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before a touch');
-  await page.click('#tonightTitle');
+  await page.click('.card[data-i="0"] .line');
   assert.equal(await page.evaluate(() => window.audioLog.made), 1, 'a touch anywhere starts the audio');
   assert.ok(await oscGrowth(page, 5000) >= 2, 'the home plays music after a touch');
   await page.evaluate(() => { window.audioLog.fake = 'interrupted'; window.audioLog.resume = 0; });
-  await page.click('#tonightTitle');
+  await page.click('.card[data-i="0"] .line');
   assert.ok(await page.evaluate(() => window.audioLog.resume) >= 1, 'an interrupted context is resumed on the next touch');
   await page.evaluate(() => { window.audioLog.fake = null; });
-  await page.click('#music'); assert.equal(await page.textContent('#music'), '♪ Music: off');
+  await page.$eval('#music', b => b.click()); assert.equal(await page.textContent('#music'), '♪ Music: off');
   await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, 'Music: off is silent');
-  await page.click('#music'); await page.click('#sound'); assert.equal(await page.textContent('#sound'), 'Sound: off');
+  await page.$eval('#music', b => b.click()); await page.$eval('#sound', b => b.click()); assert.equal(await page.textContent('#sound'), 'Sound: off');
   await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, 'Sound: off (the master) is silent with Music on');
   await page.goto(`${base}/sling/?lang=en`); await until(page, () => window.slingState, 'Seed Sling');
   // Let the page's own module loads finish first: WebKit reports a load the reload cuts off as a page error.
@@ -5713,7 +5713,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       const record = JSON.parse(gunzipSync(req.postDataBuffer()).toString()); context.labSent.push(record);
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, id: record.id }) });
     });
-    // The live pulse of the shared boards (/today/ and the root page's Today row) comes from a fixture, in times relative
+    // The live pulse of the shared boards (/today/ and /party/) comes from a fixture, in times relative
     // to now; a check that wants it down or bad routes the page itself, which wins over this.
     await context.route('**/lab-api/pulse', route => {
       const pulse = JSON.parse(readFileSync(join(root, 'experiments/kit/check/pulse.json'), 'utf8'));

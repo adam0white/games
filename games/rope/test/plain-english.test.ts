@@ -67,6 +67,7 @@ it('uses clear route names without changing affordances or remembered HF labels'
   const nell = s.members.find((m) => m.id === 'nell');
   if (!nell) throw new Error('missing Nell');
   nell.pos = { place: 'notch', leg: null, t: 0 };
+  s.leader.route = 'couloir';
   const stored = JSON.stringify(personOf(s, 'nell'));
   const offers = offersFor(s, 'nell');
   expect(offers.some((a) => a.label === 'climb the north couloir')).toBe(true);

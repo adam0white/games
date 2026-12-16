@@ -30,3 +30,29 @@ export async function runFrames<P, T>(
   }
   return undefined;
 }
+
+/** How many steps a worker takes before it lets go of its thread. */
+const WORKER_STEPS = 10;
+
+/**
+ * Run long work in a worker, with a short pause every few steps so the engine can collect what they left behind.
+ * Without the pauses WebKit kept hundreds of megabytes of dead objects, with about 35 MB in use.
+ */
+export async function runInWorker<P, T>(
+  frames: Generator<P, T, void>,
+  show: (progress: P) => void,
+): Promise<T> {
+  for (let steps = 1; ; steps++) {
+    const result = frames.next();
+    if (result.done) return result.value;
+    show(result.value);
+    if (steps % WORKER_STEPS === 0) await new Promise((done) => setTimeout(done, 4));
+  }
+}
+
+/** The page hears of an error through `onerror`, which a rejected promise in a worker never reaches. */
+export function throwInWorker(error: unknown): void {
+  setTimeout(() => {
+    throw error;
+  });
+}

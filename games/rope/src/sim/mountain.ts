@@ -172,12 +172,12 @@ export const HOLLIN: Mountain = {
     { id: 'summit', name: 'the summit', alt: 2910, x: 4500 },
   ],
   legs: [
-    l('meadow', 'hut', 'meadow', 'the hut path', 'path', 70, 0.1, 0, 0.004, false, 0.45),
-    l('moraine', 'meadow', 'moraine', 'the moraine', 'scree', 75, 0.25, 0.1, 0.01, false, 0.6),
-    l('snow', 'moraine', 'col', 'the snow slope below the col', 'snow', 85, 0.45, 0.05, 0.012, false, 0.65),
-    l('ridge', 'col', 'tower', 'the ridge', 'ridge', 80, 1, 0.05, 0.016, true, 0.7),
-    l('step', 'tower', 'summit', 'the summit step', 'ridge', 55, 0.9, 0.05, 0.03, true, 0.75),
-    l('gully', 'col', 'gully-top', 'the gully', 'gully', 60, 0.2, 1, 0.012, true, 0.7),
+    l('meadow', 'hut', 'meadow', 'the hut path', 'path', 49, 0.1, 0, 0.004, false, 0.45),
+    l('moraine', 'meadow', 'moraine', 'the moraine', 'scree', 55, 0.25, 0.1, 0.01, false, 0.6),
+    l('snow', 'moraine', 'col', 'the snow slope below the col', 'snow', 67, 0.45, 0.05, 0.012, false, 0.65),
+    l('ridge', 'col', 'tower', 'the ridge', 'ridge', 67, 1, 0.05, 0.016, true, 0.7),
+    l('step', 'tower', 'summit', 'the summit step', 'ridge', 49, 0.9, 0.05, 0.03, true, 0.75),
+    l('gully', 'col', 'gully-top', 'the gully', 'gully', 55, 0.2, 1, 0.012, true, 0.7),
     l('scramble', 'gully-top', 'summit', 'the last scramble', 'scree', 30, 0.6, 0.2, 0.01, false, 0.6),
   ],
 };
@@ -202,9 +202,7 @@ function l(
     name,
     ...(ROUTE_NAMES[name] ? { displayName: ROUTE_NAMES[name] } : {}),
     kind,
-    minutes: Math.round(
-      minutes * 1.3,
-    ) /* big mountains (2026-10-18 tuning): the top comes as the weather turns */,
+    minutes,
     exposure,
     rockfall,
     footing,
@@ -306,13 +304,13 @@ export const TOOTH: Mountain = {
     { id: 'summit', name: 'the summit', alt: 2660, x: 3600 },
   ],
   legs: [
-    l('wood', 'hut', 'wood', 'the wood path', 'path', 60, 0.05, 0, 0.004, false, 0.45),
-    l('screes', 'wood', 'screes', 'the screes', 'scree', 85, 0.3, 0.25, 0.014, false, 0.65),
-    l('notch', 'screes', 'notch', 'the notch gully', 'gully', 75, 0.2, 0.7, 0.014, true, 0.7),
-    l('couloir', 'notch', 'shelf', 'the north couloir', 'snow', 55, 0.3, 0.3, 0.02, true, 0.75),
-    l('headwall', 'shelf', 'summit', 'the headwall', 'snow', 40, 0.6, 0.2, 0.03, true, 0.8),
-    l('arete', 'notch', 'gendarme', 'the east arête', 'ridge', 75, 1, 0.05, 0.02, true, 0.7),
-    l('crest', 'gendarme', 'summit', 'the crest', 'ridge', 40, 1, 0.05, 0.025, false, 0.7),
+    l('wood', 'hut', 'wood', 'the wood path', 'path', 62, 0.05, 0, 0.004, false, 0.45),
+    l('screes', 'wood', 'screes', 'the screes', 'scree', 89, 0.3, 0.25, 0.014, false, 0.65),
+    l('notch', 'screes', 'notch', 'the notch gully', 'gully', 83, 0.2, 0.7, 0.014, true, 0.7),
+    l('couloir', 'notch', 'shelf', 'the north couloir', 'snow', 69, 0.3, 0.3, 0.02, true, 0.75),
+    l('headwall', 'shelf', 'summit', 'the headwall', 'snow', 56, 0.6, 0.2, 0.03, true, 0.8),
+    l('arete', 'notch', 'gendarme', 'the east arête', 'ridge', 83, 1, 0.05, 0.02, true, 0.7),
+    l('crest', 'gendarme', 'summit', 'the crest', 'ridge', 48, 1, 0.05, 0.025, true, 0.7),
   ],
 };
 
@@ -367,11 +365,11 @@ export const KESTREL: Mountain = {
     { id: 'summit', name: 'the summit', alt: 3290, x: 4300 },
   ],
   legs: [
-    l('lake', 'hut', 'lake', 'the tarn path', 'path', 55, 0.15, 0, 0.004, false, 0.45),
-    l('glacier', 'lake', 'glacier', 'the moraine and the ice', 'snow', 85, 0.4, 0.1, 0.008, false, 0.5),
-    l('schrund', 'glacier', 'schrund', 'the upper glacier', 'snow', 70, 0.5, 0.05, 0.012, false, 0.6),
-    l('wall', 'schrund', 'shoulder', 'the ice wall', 'snow', 60, 0.6, 0.35, 0.022, true, 0.75),
-    l('summit-ridge', 'shoulder', 'summit', 'the summit ridge', 'ridge', 60, 1, 0.05, 0.016, true, 0.65),
+    l('lake', 'hut', 'lake', 'the tarn path', 'path', 63, 0.15, 0, 0.004, false, 0.45),
+    l('glacier', 'lake', 'glacier', 'the moraine and the ice', 'snow', 99, 0.4, 0.1, 0.008, false, 0.5),
+    l('schrund', 'glacier', 'schrund', 'the upper glacier', 'snow', 84, 0.5, 0.05, 0.012, false, 0.6),
+    l('wall', 'schrund', 'shoulder', 'the ice wall', 'snow', 84, 0.6, 0.35, 0.022, true, 0.75),
+    l('summit-ridge', 'shoulder', 'summit', 'the summit ridge', 'ridge', 78, 1, 0.05, 0.016, true, 0.65),
   ],
 };
 

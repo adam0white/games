@@ -174,3 +174,25 @@ HF3.0.0 retains engine2.23.0. Three seed4 noon-turnaround climbs (Hollin, Tooth,
 Lesson: API version, engine stamp, receiving dialect, raw source proof and browser ownership are distinct. An engine allowlist alone cannot establish adoption of a foreign source. Keep each exact tuple and its real producer fixture, and leave historical fixtures unchanged.
 
 Knip with ignoreExportsUsedInFile found three unused exports: minuteOfDayOf, a lifeAdmission re-export, and unused LOCAL_KEY. Dynamic producers and tests do not use them. Removed those exports and three write-only private fields with their assignments. Current Biome migration removed actionable source/test warnings. The remaining23CSS specificity diagnostics describe the existing responsive cascade; this increment preserves its order and verifies layouts instead of suppressing that rule.
+
+## Can a good player win? (2026-12-15)
+
+Three scripted leaders (`test/plans.ts`) played whole seasons, one climb after the other. **Careful** turns at 12:00, asks, ties two pairs and secures ropes, and gives no food, rest or company on the way down. **Bold** turns at 15:00 and urges. **Taught** does what the game teaches: a promise to turn at 13:00, people tied in pairs, a rope on every stretch that takes one, food and rest at the stops, and somebody to go with whoever wants to go down. "Before" is commit `4d5757aa` with only the fix for telling people on The Tooth added.
+
+| Mountain | Plan | Seasons, before / after | Somebody on the summit, before | after | Everyone back at the hut, before | after | Badly hurt people, before | after |
+|---|---|---|---|---|---|---|---|---|
+| Hollin Crag | careful | 12 / 12 | 3 | 12 | 12 | 11 | 3 | 0 |
+| Hollin Crag | bold | 12 / 12 | 4 | 12 | 12 | 12 | 2 | 1 |
+| Hollin Crag | taught | 12 / 24 | 0 | 21 (88%) | 12 | 24 | 2 | 1 |
+| The Tooth | careful | 12 / 12 | 6 | 11 | 12 | 12 | 5 | 0 |
+| The Tooth | bold | 12 / 12 | 11 | 11 | 9 | 11 | 10 | 5 |
+| The Tooth | taught | 12 / 24 | 0 | 12 (50%) | 12 | 24 | 3 | 0 |
+| Kestrel Pike | careful | 12 / 12 | 8 | 10 | 8 | 9 | 15 | 2 |
+| Kestrel Pike | bold | 12 / 12 | 7 | 10 | 6 | 7 | 13 | 15 |
+| Kestrel Pike | taught | 12 / 24 | 1 | 12 (50%) | 12 | 23 | 7 | 0 |
+
+- The targets for sensible play were 80%, 50% and 33%. Hollin Crag and The Tooth meet them. Kestrel Pike is above its target: the first 8 seasons gave 3, all 24 gave 12. The walking minutes were not changed again for that.
+- On Kestrel Pike people get back late. After dark: 27 of 120 people with the taught plan, 29 of 60 careful, 36 of 60 bold.
+- The careful plan reaches more summits than the taught one, but not by being careful. On The Tooth and Kestrel Pike every one of its first summits came after the leader had turned at 12:00: people ahead did not hear the call, or put it off. That costs it on Kestrel Pike, where 29 of 60 people were back after dark and 3 did not get back. The taught plan waits longer, stops more and loses nobody badly hurt there.
+- The minutes are sensitive. On The Tooth the first person reaches the top minutes before the promised hour, so 2% more walking time halved the summits in an earlier count.
+- The scripts know the rules of the game. They are not players, and no stranger has been counted.

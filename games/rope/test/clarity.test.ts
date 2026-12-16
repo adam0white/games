@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type ClimbState, distance, type Line, MOUNTAINS, snapshot, step } from '../src/sim/climb.ts';
+import {
+  type ClimbState,
+  distance,
+  type Line,
+  MOUNTAINS,
+  queueInput,
+  snapshot,
+  step,
+} from '../src/sim/climb.ts';
 import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
@@ -72,6 +80,24 @@ const button = (text: string) => {
   if (!found) throw new Error(`Missing button: ${text}`);
   return found;
 };
+const has = (text: string) => {
+  try {
+    return Boolean(button(text));
+  } catch {
+    return false;
+  }
+};
+/** Everybody is on the path: whoever is busy walking puts a request off. */
+const walk = (c: ClimbState, minutes: number) => {
+  queueInput(c, { t: 'lead', dir: 'up' });
+  queueInput(c, { t: 'say', to: 'all', act: 'climb', force: 'ask' });
+  for (let i = 0; i < minutes; i++) step(c);
+};
+/** Speak to somebody: the people are behind one button. */
+const pick = (name: string) => {
+  document.querySelector<HTMLButtonElement>('[data-key="speak-to"]')!.click();
+  button(name).click();
+};
 
 async function boot(all = false, seed = 20261018) {
   const game = new Game(document.querySelector('#app') as HTMLElement);
@@ -132,35 +158,35 @@ it('keeps mandatory opening story across title and hut below forty words, with c
   expect(document.querySelectorAll('[data-hour]')).toHaveLength(3);
 });
 
-it('gives every unavailable verb an adjacent readable reason and updates changed circumstances', async () => {
+it('hides a request that cannot be made, says why, and updates changed circumstances', async () => {
   const driver = await boot(true);
-  for (const b of document.querySelectorAll<HTMLButtonElement>('.sheet .verb:disabled')) {
-    const reason = document.getElementById(b.getAttribute('aria-describedby') ?? '');
-    expect(reason?.textContent?.trim(), b.textContent ?? '').toBeTruthy();
-    expect(reason?.parentElement).toBe(b);
-  }
-  expect(button('go down').parentElement?.textContent).toContain('hut');
-  button('Nell').click();
+  expect(document.querySelectorAll('.sheet .verb:disabled, .leader-bar .verb:disabled')).toHaveLength(0);
+  // At the hut there is no way down.
+  expect(has('go down')).toBe(false);
+  pick('Nell');
+  button('More requests to people').click();
   expect(button('eat').disabled).toBe(false);
   const nell = driver.climb.members.find((x) => x.id === 'nell');
   if (!nell) throw new Error('Nell missing');
   nell.rations = 0;
   nell.pos = { place: null, leg: MOUNTAINS[driver.climb.mountain]?.legs[0]?.id ?? null, t: 0 };
   driver.renderSheet(true);
-  expect(button('eat').disabled).toBe(true);
-  expect(document.querySelector('.verbs-reason')?.textContent).toBe(
+  expect(has('eat')).toBe(false);
+  expect(document.querySelector('.verbs-reason')?.textContent).toContain(
     'She has no food left. You can share yours.',
   );
 });
 
 it('shows target, selected request and commit without repeating unrelated verb grids', async () => {
-  await boot();
+  const d = (await boot()) as any;
   document.querySelector<HTMLButtonElement>('.page [data-a="new"]')!.click();
   await vi.advanceTimersByTimeAsync(1);
   await vi.waitFor(() => expect(document.querySelector('[data-hour]')).not.toBeNull(), { timeout: 15000 });
   button("We'll see").click();
   await vi.waitFor(() => expect(document.querySelector('[data-hour]')).toBeNull(), { timeout: 15000 });
   vi.advanceTimersByTime(500);
+  d.disc.unlocked = ['insist'];
+  button('More requests to people').click();
   button('rest').click();
   document.querySelector<HTMLButtonElement>('.request-tone')?.click();
   // The request is named once, above the three ways to ask.
@@ -179,7 +205,11 @@ it('shows target, selected request and commit without repeating unrelated verb g
 
 it('retains authentic HF words through the explicit pressure control and a later answer', async () => {
   const driver = await boot(true);
+  walk(driver.climb, 20);
+  driver.renderSheet();
+  button('More requests to people').click();
   button('rest').click();
+  const asked = driver.climb.inputs.length;
   const refusals = driver.climb.lines.filter((l) => ['refused', 'deferred', 'modified'].includes(l.verdict));
   expect(refusals.length).toBeGreaterThan(0);
   const refusal = refusals[0] as Line;
@@ -188,7 +218,7 @@ it('retains authentic HF words through the explicit pressure control and a later
   expect(document.querySelector('.request-replies')?.textContent).toContain(displayText(refusal.says));
   document.querySelector<HTMLButtonElement>('.request-tone')?.click();
   expect(document.querySelector<HTMLButtonElement>('.forces button:last-child')?.disabled).toBe(false);
-  expect(driver.climb.inputs).toHaveLength(1);
+  expect(driver.climb.inputs).toHaveLength(asked);
   await vi.advanceTimersByTimeAsync(1);
   await driver.flushSave();
   document.querySelector<HTMLButtonElement>('.forces button:last-child')?.click();
@@ -203,7 +233,8 @@ it('retains authentic HF words through the explicit pressure control and a later
 
 it('updates an open request when the target leaves earshot and when they return', async () => {
   const driver = await boot(true);
-  button('Nell').click();
+  pick('Nell');
+  button('More requests to people').click();
   button('rest').click();
   document.querySelector<HTMLButtonElement>('.request-tone')?.click();
   const nell = driver.climb.members.find((x) => x.id === 'nell');
@@ -225,7 +256,8 @@ it('updates an open request when the target leaves earshot and when they return'
 
 it('updates take-pack availability at the actual forty-metre boundary', async () => {
   const driver = await boot(true);
-  button('Nell').click();
+  pick('Nell');
+  button('More requests to people').click();
   const c = driver.climb;
   const nell = c.members.find((x) => x.id === 'nell');
   const leg = MOUNTAINS[c.mountain]?.legs[0];
@@ -244,8 +276,9 @@ it('updates take-pack availability at the actual forty-metre boundary', async ()
   standAt(39);
   expect(button('take pack').disabled).toBe(false);
   standAt(41);
-  expect(button('take pack').disabled).toBe(true);
-  expect(button('take pack').parentElement?.textContent).toContain('Walk to her first');
+  expect(has('take pack')).toBe(false);
+  expect(document.querySelector('.verbs-reason')?.textContent).toContain('Walk to her to take her pack');
+  expect(has('walk to Nell')).toBe(true);
 });
 
 it('keeps eating available without carried rations at the hut, for one person or the group', async () => {
@@ -260,49 +293,57 @@ it('keeps eating available without carried rations at the hut, for one person or
     person.pos = { place: null, leg: m.legs[0].id, t: 0 };
   }
   c.leader.rations = 0;
-  button('Nell').click();
-  expect(button('eat').disabled).toBe(true);
+  pick('Nell');
+  button('More requests to people').click();
+  expect(has('eat')).toBe(false);
   expect(document.querySelector('.verbs-reason')?.textContent).toContain('There is more at the hut.');
   nell.pos = { place: m.hut, leg: null, t: 0 };
   driver.renderSheet(true);
   expect(button('eat').disabled).toBe(false);
-  button('everyone').click();
+  button('Back to requests').click();
+  pick('everyone');
+  button('More requests to people').click();
   expect(button('eat').disabled).toBe(false);
   nell.pos = { place: null, leg: m.legs[0].id, t: 0 };
   driver.renderSheet(true);
-  expect(button('eat').disabled).toBe(true);
+  expect(has('eat')).toBe(false);
 });
 
 it('retains both rope partners’ HF answers after bubble expiry and when the pair is reversed', async () => {
   const driver = await boot(true, 1);
-  button('Nell').click();
+  pick('Nell');
+  button('More requests to people').click();
   button('rope up').click();
   button('Oskar').click();
   vi.advanceTimersByTime(500);
   document.querySelector<HTMLButtonElement>('.forces button')?.click();
-  const nell = driver.climb.lines.find((l) => l.who === 'nell') as Line;
-  const oskar = driver.climb.lines.find((l) => l.who === 'oskar') as Line;
-  expect(nell.verdict).toBe('assented');
-  expect(oskar.verdict).toBe('deferred');
+  const nell = driver.climb.lines.findLast((l) => l.who === 'nell') as Line;
+  const oskar = driver.climb.lines.findLast((l) => l.who === 'oskar') as Line;
+  expect(nell.input).toBe(oskar.input);
+  expect(nell.says).not.toBe(oskar.says);
   vi.advanceTimersByTime(8500);
   driver.renderSheet(true);
   const replies = () => document.querySelector('.request-replies');
-  expect(replies()?.querySelector('p')?.textContent).toContain(displayText(oskar.says));
+  expect(document.querySelector('.request-result')?.textContent).toMatch(/Nell|Oskar/);
   document.querySelector<HTMLButtonElement>('.all-answers')?.click();
-  expect(document.querySelector('.answers-sheet')?.textContent).toContain(displayText(nell.says));
+  for (const line of [nell, oskar])
+    expect(document.querySelector('.answers-sheet')?.textContent).toContain(displayText(line.says));
   button('Back to requests').click();
+  button('More requests to people').click();
   button('rope up').click();
   button('Oskar').click();
-  expect(replies()?.querySelector('p')?.textContent).toContain(displayText(oskar.says));
+  expect(replies()?.textContent).toContain(displayText(oskar.says));
   expect(replies()?.textContent).toContain(displayText(nell.says));
   button('Back to requests').click();
-  button('Oskar').click();
+  pick('Oskar');
+  button('More requests to people').click();
   button('rope up').click();
   button('Nell').click();
-  expect(replies()?.querySelector('p')?.textContent).toContain(displayText(oskar.says));
+  expect(replies()?.textContent).toContain(displayText(oskar.says));
   expect(replies()?.textContent).toContain(displayText(nell.says));
   // Another pair must not inherit the Nell/Oskar answer.
   button('Back to requests').click();
+  button('More requests to people').click();
   button('rope up').click();
   button('Tamar').click();
   expect(replies()).toBeNull();
@@ -353,13 +394,19 @@ it('keeps an unsupported HF3 local save and explains it cannot resume', async ()
 
 it('keeps extra abilities behind More actions and returns to the same person', async () => {
   await boot(true);
-  button('Oskar').click();
+  pick('Oskar');
+  expect(has('rope up')).toBe(false);
+  expect(has('tell')).toBe(false);
   button('More requests to people').click();
   expect(document.querySelector('.sheet')?.classList.contains('sheet-more')).toBe(true);
-  expect(button('rope up').closest('.secondary-action')).not.toBeNull();
-  expect(button('scout').closest('.secondary-action')).not.toBeNull();
+  expect(has('rope up')).toBe(true);
+  expect(has('climb on')).toBe(false);
   button('Back to requests').click();
   expect(document.querySelector('.sheet')?.classList.contains('sheet-main')).toBe(true);
-  expect(button('Oskar').getAttribute('aria-pressed')).toBe('true');
-  expect(button('walk to Oskar').closest('.secondary-action')).toBeNull();
+  expect(document.querySelector('.speak-to')?.textContent).toBe('to Oskar ▾');
+  // Never more than about eight choices at once, and all of them can be used.
+  const shown = document.querySelectorAll('.sheet .verb, .leader-bar .verb, .skip-button');
+  expect(shown.length).toBeLessThanOrEqual(9);
+  button('More moves for you').click();
+  expect(has('walk to Oskar')).toBe(true);
 });

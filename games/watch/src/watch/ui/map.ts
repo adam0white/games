@@ -370,9 +370,10 @@ export function drawMap(ctx: CanvasRenderingContext2D, l: Layout, f: Frame, ease
     ctx.stroke();
   }
 
-  // The scout's tracks on the warned approach.
-  if (winterUI) {
-    const i = SECTION_IDS.indexOf(f.warned);
+  // The scout's tracks on each approach he named.
+  for (const named of winterUI ? [f.warned, f.warnedAlso] : []) {
+    if (!named) continue;
+    const i = SECTION_IDS.indexOf(named);
     const cx = (i + 0.5) * laneW;
     const alpha = f.phase === 'dusk' || f.phase === 'goal' ? 0.85 : 0.35;
     ctx.fillStyle = `rgba(236, 224, 200, ${alpha})`;

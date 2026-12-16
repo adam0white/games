@@ -1,5 +1,9 @@
 # Today
 
+## One screen, 2026-12-16
+
+Today is one of the four rooms ([root notes](../all/NOTES.md)). Today's river leads, large. The other dailies are pictures in the fixed order of `dailies.js`: a played one no longer moves to the front, and none hide behind "More dailies". Tonight's three small games close the page. Clubs, tables, the shared river and the news moved to [`/party/`](../party/party.js), which uses this folder's parts (`pulse.js`, `clubs.js`, `river.js`, `news.js`, `follow.js`). `club.js` sends old club links there; it is a file because this page's policy allows no inline script.
+
 ## Daily results and club scores, 2026-12-08
 
 Some games save only wins. An open daily without a result now says “No result saved today”. Club cards count members who shared a score. The response for a closed club omits the reason.

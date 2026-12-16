@@ -1,5 +1,39 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+# A climb that can be won, and one clear screen — 2026-12-15
+
+Cast edition `rope-hf4-4`: a season from `rope-hf4-3` gets the page for old saves. The counts are in `docs/findings.md` ("Can a good player win?").
+
+Why nobody reached a summit:
+
+- **Time.** A party walks about 1.35 times the minutes on the map, and every rope takes 25 more. The turn came first. The walking minutes are shorter on all three mountains (`mountain.ts`). Nothing sets an outcome.
+- **Injuries.** Almost half of all uncaught falls counted as badly hurt, on any ground. Now a fall can hurt somebody badly only on a steep stretch that has no secured rope (`fallHarm`). So the rope matters, and the note below a steep stretch says so.
+- **Not knowing.** People chose the loose rock channel while the leader was still an hour below the fork. Now they wait at the hut until the first `lead`, and at the fork until the leader chooses (`waitsForYou`). Asking somebody to climb sends them ahead. After the choice they go the way you chose, or say no; the other way is for somebody you ask to take it (`waysUp`). Offered both, all five took the rock channel on every seed tried while the leader went up the ridge.
+- **Waiting for nobody.** The leader stood still for people who had asked to go down, or who had been sent to somebody else. `waitingFor` now leaves them out, and the line under the mountain names whom you wait for.
+- **One step short.** "After I climb it, I will consider your request" fell due a moment before the top, so a person turned round just below the summit. They now arrive first (`resolvePhysical`).
+- **No rope at the fork.** The leader walked on as soon as a way was chosen, so the page never offered a rope on the ways that start there, and those are steep on both mountains with a fork. The route picker now offers it (`{t:'fix', via}`).
+
+`test/plans.ts` holds three scripted leaders: careful, bold, and one who does what the game teaches. They use only what a player can see and ask for.
+
+The page at 390 by 844:
+
+- Two rows. People: whom you speak to, **climb on**, **turn back**, **more requests**. You: **lead on**, **go down**, one move that fits the place, **more moves**. At most eight choices, and `test/steady-controls.test.ts` counts them. A lone extra move is shown directly.
+- A button that cannot be used is not shown. Skip is hidden while something waits for an answer.
+- After a fall the row for everyone else comes back once the hurt person walks down, or you walk to them.
+- `spread.ts` draws people side by side, each on the line of their own way up (`ownWay`).
+- Skip says once that somebody went in or out of earshot, then not again for that person for 30 minutes (`HeardTold`).
+- A call is answered for 30 minutes once the person says "later" (`openAsks`).
+- `names.ts` places the names: never on a path, a figure or another name, and off the far range where a spot close by is free. A name with no room is left out, and the words under the mountain still say it.
+- The hut page gives the summit as a time of day, without ropes.
+
+Memory:
+
+- The valley days run in a worker (`valley.worker.ts`), which ends with its answer, so the page never holds a second run.
+- `valleyFrames` cuts the past each hour. The earlier test, `minute % 60 === 0`, almost never matched.
+- Both workers pause for a moment every ten steps (`runInWorker`). The live heap is about 35 MB, but a worker that never returned to its event loop left WebKit with hundreds of megabytes of dead objects. An error must leave through `throwInWorker`: the page hears `onerror`, never a rejected promise.
+
+Left for later: somebody sometimes wants to go down a minute after leaving the hut (seen in 6 of 60 climbs, their own choice by the framework). On Kestrel Pike people often return after dark, and the taught plan reaches its summit in 12 of 24 seasons, above the target of 1 in 3.
+
 # The second morning, steady buttons and plain facts — 2026-12-15
 
 Three climbs were played to the last page in a browser at 390 by 844, and what misled there is fixed. Rules changed, so a run file downloaded before this replays to another result and is refused. The cast edition stays `rope-hf4-3`: a saved season holds its state and goes on under the new rules.

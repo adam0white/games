@@ -717,6 +717,9 @@ function winterNote(f: Frame): string[] {
   if (!w) return [];
   const L: string[] = [];
   if (f.grainWarning) L.push(`! ${f.grainWarning}`);
+  if (f.stakes?.last) L.push(f.stakes.last);
+  if (f.stakes) L.push(`! ${f.stakes.tonight}`);
+  if (f.offWatch) L.push(f.offWatch);
   if (w.night <= 1 && w.why) L.push(w.why);
   if (f.year === 1 && w.night === 1) L.push('More hands will come up to the wall over the first nights.');
   if (w.night <= 2) {
@@ -739,6 +742,7 @@ function dawnPanel(f: Frame): string[] {
   ];
   if (d.scout) L.push(d.scout);
   if (f.grainWarning) L.push(`! ${f.grainWarning}`);
+  for (const line of d.homes ?? []) L.push(`! ${line}`);
   for (const l of d.lines) L.push(`  - ${l.text}`);
   for (const v of d.voices) L.push(`  ${v.text} — ${f.watchers.find((w) => w.id === v.who)?.name ?? ''}`);
   L.push(

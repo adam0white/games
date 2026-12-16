@@ -146,7 +146,13 @@ async function boot(seed = 20261030): Promise<Driver> {
 }
 
 const buttonsOf = (scope = 'body') => [...document.querySelectorAll<HTMLButtonElement>(`${scope} button`)];
-const chipOf = (name: string) => buttonsOf('.targets').find((b) => b.textContent?.startsWith(name))!;
+/** The people are behind one button: whom you speak to. */
+const people = () => {
+  if (!document.querySelector('.targets')?.querySelector('button'))
+    document.querySelector<HTMLButtonElement>('[data-key="speak-to"]')?.click();
+  return [...document.querySelectorAll<HTMLButtonElement>('.targets button')];
+};
+const chipOf = (name: string) => people().find((b) => b.textContent?.startsWith(name))!;
 const led = (c: ClimbState, minutes = 30) => {
   queueInput(c, { t: 'lead', dir: 'up' });
   queueInput(c, { t: 'say', to: 'all', act: 'climb', force: 'urge' });
@@ -412,13 +418,15 @@ it('R3: reading slows time, Skip keeps its place, attention still stops Skip', a
   expect(performance.now() < d.slowUntil).toBe(false);
   d.renderTop();
   expect(attentionNeeded(c)).toBe(true);
+  // There is nothing to skip to: the line beside the day says what waits, and the button is away until it is answered.
   expect(skip().disabled).toBe(true);
-  expect(skip().hidden).toBe(false);
+  expect(skip().hidden).toBe(true);
   mem.asks = null;
   expect(attentionNeeded(c)).toBe(false);
   expect(performance.now() < d.slowUntil).toBe(false);
   d.renderTop();
   expect(skip().disabled).toBe(false);
+  expect(skip().hidden).toBe(false);
 });
 
 it('P8: the talk time is shown only for this request while its talk is running', async () => {

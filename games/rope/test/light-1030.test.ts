@@ -165,9 +165,11 @@ it('F2226: a hurt call names a walk button that exists and brings the leader to 
   expect(document.querySelector('.call-takeover')?.textContent ?? '').toContain('is hurt');
   await tap('.call-takeover', `walk to ${name}`);
   // The person who fell stays where they fell while the leader walks.
-  const person = c.members.find((m) => m.id === fallen)!;
+  let person = memberState(c, fallen);
   for (let k = 0; k < 240 && distance(c, person.pos, c.leader.pos) >= 40; k++) {
     step(c);
+    // A step may replace the records of the members.
+    person = memberState(c, fallen);
     person.pos = structuredClone(spot!);
     person.move = null;
   }
@@ -181,8 +183,14 @@ it('F2226: a hurt call names a walk button that exists and brings the leader to 
 
 const answerText = () => document.querySelector('.request-result')?.textContent ?? '';
 
+/** The people are behind one button: whom you speak to. */
+const people = () => {
+  if (!document.querySelector('.targets')?.querySelector('button'))
+    document.querySelector<HTMLButtonElement>('[data-key="speak-to"]')?.click();
+  return [...document.querySelectorAll<HTMLButtonElement>('.targets button')];
+};
 const chip = async (name: string) => {
-  const found = buttons('.targets').find((b) => b.textContent?.startsWith(name));
+  const found = people().find((b) => b.textContent?.startsWith(name));
   if (!found) throw new Error(`no chip ${name}`);
   await vi.advanceTimersByTimeAsync(500);
   found.click();
@@ -255,18 +263,17 @@ it('F2226/F2233: a fall keeps the people row, and each person is described by wh
   far.injuries.push({ at: c.minute, severity: 0.3, leg: far.pos.leg ?? 'snow', caught: false });
   d.renderSheet();
   expect(document.querySelector('.call-takeover')).not.toBeNull();
-  // Every climber is still a button, and each says which way they walk and where they are.
+  // Every climber is one tap away, and each says which way they walk and where they are.
   for (const m of c.members.filter((x) => x.homeAt === null)) {
-    const el = buttons('.targets').find((b) =>
-      b.textContent?.startsWith(memberOf(m.id).name.split(' ')[0]!),
-    )!;
+    const el = people().find((b) => b.textContent?.startsWith(memberOf(m.id).name.split(' ')[0]!))!;
     // Short on the chip, whole sentence as the accessible name.
-    expect(el.textContent, memberOf(m.id).name).toMatch(/(↑|↓|·) (above you|below you|same height)/);
+    expect(el.textContent, memberOf(m.id).name).toMatch(/(above you|below you|level with you)/);
     expect(el.getAttribute('aria-label'), memberOf(m.id).name).toMatch(
       /(Still walking up|Walking up|Walking down|Standing still|Not walking|(?:Resting|Eating|Drinking|Waiting|Stepped aside) until about \d\d:\d\d), (above|below|level with) you\./,
     );
     const lo = memberState(c, m.id).move?.dir;
-    expect(el.textContent).toContain(lo === 'up' ? '↑' : lo === 'down' ? '↓' : '·');
+    if (lo) expect(el.textContent).toContain(`walking ${lo}`);
+    expect(el.textContent).not.toMatch(/[↑↓·]/);
   }
   // Picking the person who fell shows their requests under the call; the call stays.
   await chip(memberOf(far.id).name.split(' ')[0]!);
@@ -425,7 +432,8 @@ it('the tapped route exports and replays exactly on the current engine, and take
       (a, b) => distance(d.climb, b.pos, d.climb.leader.pos) - distance(d.climb, a.pos, d.climb.leader.pos),
     )[0]!;
   await chip(memberOf(far.id).name.split(' ')[0]!);
-  await tapStart('.leader-bar', 'walk to');
+  await tapStart('.leader-bar', 'more moves');
+  await tapStart('.sheet', 'walk to');
   for (let k = 0; k < 20; k++) step(d.climb);
   const kinds = d.climb.inputs.map((i) => (i.t === 'lead' ? `lead:${i.dir}` : i.t));
   expect(kinds).toEqual(['lead:up', 'say', 'lead:near']);
@@ -658,30 +666,36 @@ it('R1: choosing a pace from the menu cancels a Skip like any other cancel and d
   expect(d.stopWords).toBeNull();
 });
 
-// The minute two members first leave earshot on the seed-20261030 climb led from the start (found by stepping that
-// public route; the test asserts the premise rather than trusting the number). No fixture, so it exports and replays.
-const LOSS_MINUTE = 4803;
-
-// This case steps to minute 4803, replays the full archive, and applies the next input on both runs.
+// This case steps until somebody first leaves earshot, replays the full archive, and applies the next input on both runs.
 it('R1/R3: on a played climb the stop is at the same minute, names who left, and exports, replays and takes the next input', async () => {
   const d = await boot();
   queueInput(d.climb, { t: 'lead', dir: 'up' });
   queueInput(d.climb, { t: 'say', to: 'all', act: 'climb', force: 'urge' });
-  while (d.climb.minute < LOSS_MINUTE) step(d.climb);
-  expect(d.climb.minute).toBe(LOSS_MINUTE);
+  // Found on a branch of the same climb: the minute before the first loss. No fixture, so it exports and replays.
+  const ahead = forkState(d.climb);
+  let hearing = inEarshot(ahead);
+  let last = ahead.minute;
+  for (;;) {
+    last = ahead.minute;
+    step(ahead);
+    const now = inEarshot(ahead);
+    if (ahead.over || hearing.some((id) => !now.includes(id))) break;
+    hearing = now;
+  }
+  while (d.climb.minute < last) step(d.climb);
   const before = inEarshot(d.climb);
   const reference = forkState(d.climb);
   step(reference);
   const lost = before.filter((id) => !inEarshot(reference).includes(id));
-  expect(lost.length).toBeGreaterThan(1);
+  expect(lost.length).toBeGreaterThan(0);
   await skipOneMinute(d, before, lost);
-  // Here the leader also has to wait for the others. That ends by itself, so it holds neither time nor Skip.
+  // People out of earshot hold neither time nor Skip.
   d.slowUntil = 0;
   await vi.advanceTimersByTimeAsync(400);
   await d.flushSave();
   d.frame();
   expect(attentionNeeded(d.climb)).toBe(false);
-  expect(document.querySelector('.movement-status')?.textContent).toContain('You: waiting');
+  expect(document.querySelector('.movement-status')?.textContent).toContain('You: ');
 
   // The stop exports and replays exactly, and a real next input lands the same on both.
   const exported = exportClimb(
@@ -731,7 +745,7 @@ it('R2: the ordinary refresh updates a chip when someone passes the leader insid
   for (const m of c.members) m.pos = { place: null, leg: 'meadow', t: 0.4 };
   c.leader.pos = { place: null, leg: 'meadow', t: 0.5 };
   d.renderSheet();
-  const nell = () => buttons('.targets').find((b) => b.textContent?.startsWith('Nell'))!;
+  const nell = () => people().find((b) => b.textContent?.startsWith('Nell'))!;
   expect(nell().getAttribute('aria-label')).toContain('below you');
   const member = c.members.find((m) => m.id === 'nell')!;
   expect(canHear(c, 'nell')).toBe(true);

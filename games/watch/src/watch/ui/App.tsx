@@ -541,6 +541,7 @@ export function App() {
               <span className="w-desktop-name">The Night Watch · </span>
               {passes ? passingHeader(passes) : headerLine(frame)} ·{' '}
               {((passes?.frame ?? frame).souls.split(' in ')[0] ?? '').toLowerCase()}
+              {frame.phase === 'dusk' && !passes ? `, ${frame.watchers.length} on watch` : ''}
             </p>
           )}
           <PhaseInfo frame={displayFrame} onToggle={setInfo} />
@@ -1232,24 +1233,31 @@ export function DuskPanel({
           ? `${settingWords(askedWatcher.name)} is posted on ${theSectionName(asked.section)} (${PRESS_WORDS[askedWatcher.press].done}).`
           : `${settingWords(askedWatcher.name)} was not posted on ${theSectionName(asked.section)}.`
       : null;
-  const warnedSection = frame.sections.find((x) => x.id === frame.warned);
-  const tracksUnwatched =
-    !sel &&
-    warnedSection !== undefined &&
-    !warnedSection.fallen &&
-    warnedSection.posts.length > 0 &&
-    !frame.watchers.some((w) => w.posted && postSection(w.posted) === frame.warned);
-  // F-1594: every wall nobody holds, not only the scout's; a raid can come where the scout did not look.
-  const emptyWalls = sel
+  const unheld = (id: SectionId) => {
+    const at = frame.sections.find((x) => x.id === id);
+    return (
+      !!at &&
+      !at.fallen &&
+      at.posts.length > 0 &&
+      !frame.watchers.some((w) => w.posted && postSection(w.posted) === id)
+    );
+  };
+  // The walls the scout named that nobody holds.
+  const tracksUnwatched = sel
     ? []
-    : frame.sections.filter(
-        (x) =>
-          !x.fallen &&
-          x.posts.length > 0 &&
-          x.id !== (tracksUnwatched ? frame.warned : null) &&
-          !frame.watchers.some((w) => w.posted && postSection(w.posted) === x.id),
-      );
+    : [frame.warned, ...(frame.warnedAlso ? [frame.warnedAlso] : [])].filter(unheld);
+  // F-1594: every wall nobody holds, not only the scout's; a raid can come where the scout did not look.
+  const emptyWalls = sel ? [] : frame.sections.filter((x) => unheld(x.id) && !tracksUnwatched.includes(x.id));
   const lamed = frame.villagers.filter((v) => v.limp && v.age !== 'child').map((v) => v.name);
+  const stakes = frame.stakes ? (
+    <div className="w-stakes" role="note" aria-label="What is at stake">
+      {frame.stakes.last ? <p>{frame.stakes.last}</p> : null}
+      <p>
+        <strong>{frame.stakes.tonight}</strong>
+      </p>
+      {frame.offWatch ? <p className="w-note">{frame.offWatch}</p> : null}
+    </div>
+  ) : null;
   const roster = (
     <ul className="w-roster">
       {frame.watchers.map((w) => (
@@ -1275,10 +1283,10 @@ export function DuskPanel({
   );
   const postingAdvice = (
     <>
-      {tracksUnwatched || emptyWalls.length > 0 ? (
+      {tracksUnwatched.length > 0 || emptyWalls.length > 0 ? (
         <p className="w-grain-warning" role="status">
-          {tracksUnwatched
-            ? `Nobody is posted on ${theSectionName(frame.warned)}, where the scout warned of trouble${emptyWalls.length > 0 ? `, or on ${listWords(emptyWalls.map((x) => theSectionName(x.id)))}` : ''}.`
+          {tracksUnwatched.length > 0
+            ? `Nobody is posted on ${listWords(tracksUnwatched.map(theSectionName))}, where the scout warned of trouble${emptyWalls.length > 0 ? `, or on ${listWords(emptyWalls.map((x) => theSectionName(x.id)))}` : ''}.`
             : `Nobody is posted on ${listWords(emptyWalls.map((x) => theSectionName(x.id)))}.`}
           {emptyWalls.length > 0
             ? ' Raids can come where the scout did not look, and an empty wall can lose grain.'
@@ -1319,7 +1327,7 @@ export function DuskPanel({
                   }}
                 >
                   {section.name}
-                  {section.id === frame.warned ? ' · tracks' : null}
+                  {section.id === frame.warned || section.id === frame.warnedAlso ? ' · tracks' : null}
                   {reason ? <small>{reason}</small> : null}
                 </button>
               );
@@ -1389,14 +1397,16 @@ export function DuskPanel({
               </button>
             ))}
           </fieldset>
-          {reads ? <p className="w-posting-read">{watchWords(reads[press])}</p> : null}
+          {reads ? <p className="w-posting-read">{reads[press]}</p> : null}
           {sel.postingStatus ? (
             <p role="status" className="w-note">
               {sel.postingStatus}
             </p>
           ) : null}
           {press === 'insist' ? (
-            <p className="w-note">Insist gives a firm order. It earns no goodwill. They may still refuse.</p>
+            <p className="w-note">
+              Insist gives a firm order. It earns no goodwill. {settingWords(sel.name)} may still refuse.
+            </p>
           ) : null}
         </>
       ) : (
@@ -1437,6 +1447,7 @@ export function DuskPanel({
       {!scene && visit}
       {!scene && head}
       <div className="lk-sheet-body">
+        {!sel && stakes}
         {scene && visit}
         {scene && head}
         {guide ? (
@@ -1579,7 +1590,7 @@ function MomentCard({
             onClick={() => actions.input({ k: 'answer', id: m.id, choice: o.id })}
           >
             <span>{o.label}</span>
-            {o.read ? <small>{watchWords(o.read)}</small> : null}
+            {o.read ? <small>{o.read}</small> : null}
           </button>
         ))}
       </div>
@@ -1902,7 +1913,8 @@ function NightAccount({
               {available.map((act) => (
                 <li key={key(act)}>
                   <p className="w-night-act-read">
-                    {helperName(act)}: {watchWords(act.read)}
+                    {act.read.startsWith(helperName(act)) ? '' : `${helperName(act)}: `}
+                    {act.read}
                   </p>
                   <button type="button" className="w-night-act" onClick={() => dispatch(act)}>
                     {act.label}
@@ -2298,6 +2310,11 @@ export function DawnPanel({
   return (
     <div className="w-page w-dawn">
       <h2 className="w-dawn-outcome">{dawnOutcome(d)}</h2>
+      {d.homes?.map((text) => (
+        <p key={text} className="w-grain-warning">
+          {text}
+        </p>
+      ))}
       {frame.tonight.map((text) => (
         <p key={text} className="w-grain-warning">
           {settingWords(text)}
@@ -2306,9 +2323,7 @@ export function DawnPanel({
       {frame.watchers
         .filter((w) => w.duskRest?.account)
         .map((w) => (
-          <p key={w.id}>
-            {settingWords(w.name)}: {w.duskRest?.account}
-          </p>
+          <p key={w.id}>{w.duskRest?.account}</p>
         ))}
       {(frame.talks?.said.length ? [] : d.voices.slice(-1)).map((v) => (
         <blockquote className="w-dawn-heard" key={`${v.who}-${v.text}`}>

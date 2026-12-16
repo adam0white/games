@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { queueInput, replay, snapshot, startClimb, step } from '../src/sim/climb.ts';
+import { MOUNTAINS, queueInput, replay, snapshot, startClimb, step } from '../src/sim/climb.ts';
 import { packState } from '../src/sim/hf4.ts';
 import { recordInputs } from './archive.ts';
 
@@ -22,7 +22,7 @@ describe('a current climb', () => {
     expect(receipt).toBeDefined();
     if (receipt?.kind === 'action.resolved')
       expect(receipt.payload.outcome!.end - receipt.payload.outcome!.start).toBeGreaterThanOrEqual(
-        90 * 60000,
+        MOUNTAINS.hollin!.legs[0]!.minutes * 60000,
       );
     queueInput(s, { t: 'lead', dir: 'down' });
     queueInput(s, { t: 'say', to: 'all', act: 'descend', force: 'urge' });

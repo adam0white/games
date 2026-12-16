@@ -1,5 +1,7 @@
 # Small games home (`/small/`)
 
+2026-12-16: one of the site's four rooms ([root notes](../all/NOTES.md)), so it is one screen. Three views, one at a time: all 24 (the deck and a pick for each), With a friend, Three tonight (`#tonight` and `#together` open a view). The first-visit card that explained the three stops is gone: the stops name themselves. Music and Sound are on the page from 900 px and in Settings below that.
+
 Adding, removing, renaming or moving a small game: follow [docs/runbooks/small-games.md](../../docs/runbooks/small-games.md). `scripts/small-catalog.test.mjs` fails when a game is missing a part.
 
 The home for the small games, picked by the owner on 2026-11-24 from three drafts (now `archive/lab/hub-a`, `hub-b`, `hub-c`): draft C ("Three tonight") on top, with draft B's swipe deck in place of C's plain list. English and Turkish.

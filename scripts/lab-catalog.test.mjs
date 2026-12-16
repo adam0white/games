@@ -23,7 +23,7 @@ const everywhere = [...listed, ...smallTop];
 const placesOf = (href, lists = { MAIN, EXPERIMENTS, TRIALS, UNLISTED, SMALL: SMALL.map(game => [game.href]) }) =>
   Object.entries(lists).flatMap(([name, list]) => list.filter(([address]) => address === href).map(() => name));
 // Site pages and shared assets, including the catalogue directory at the retired experiments address.
-const OWN = ['kit', 'all', 'about', 'today', SMALL_HOME.replaceAll('/', ''), 'experiments', 'you'];
+const OWN = ['kit', 'all', 'about', 'today', 'party', SMALL_HOME.replaceAll('/', ''), 'experiments', 'you'];
 
 test('every experiment folder is on exactly one catalog list', () => {
   const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));

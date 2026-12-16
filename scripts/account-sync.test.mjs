@@ -339,7 +339,7 @@ function liveKeys() {
 // Every literal key the site group would merge silently, written out. SETTINGS is a set of patterns (kit:*, <name>:set:*),
 // so a new save named kit:something would match it; this list makes such a key a change to this test, for a person to
 // read. Prefixes (a literal ending in ':') stand for the keys a page builds from them.
-const KNOWN_SETTINGS = ['all:set:look', 'all:set:previews', 'hub:opened', 'hub:results', 'hub:small:at', 'hub:small:open', 'hub:small:order', 'hub:small:sound', 'hub:small:three',
+const KNOWN_SETTINGS = ['all:set:look', 'all:set:previews', 'hub:opened', 'hub:results', 'hub:small:at', 'hub:small:open', 'hub:small:order', 'hub:small:sound', 'hub:small:three', 'hub:small:view',
   'kit:ask:done:', 'kit:ask:first:', 'kit:clubs', 'kit:home:done:', 'kit:lang', 'kit:music'];
 // Literals the walk finds that are not storage keys (an event name, a channel tag, a message type).
 const NOT_STORAGE = [];
