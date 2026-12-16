@@ -139,7 +139,9 @@ it(
     const saved = JSON.parse(text);
     const before = snapshot(game.climb);
     expect(saved.state).toBe(packState(game.climb));
-    expect(saved.season.past).toEqual([{ inputs: day.climb.inputs, until: day.climb.minute, told: [], branch: null }]);
+    expect(saved.season.past).toEqual([
+      { inputs: day.climb.inputs, until: day.climb.minute, told: [], branch: null },
+    ]);
     game.destroy();
 
     const back = await boot();

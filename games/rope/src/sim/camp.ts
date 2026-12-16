@@ -34,15 +34,3 @@ export function campFacts(s: ClimbState, mountainName: string): CampFacts {
   const journal = s.journal.slice(-20).map((j) => `${clock(j.at)} ${j.text}`);
   return { mountain: mountainName, people, answers, journal };
 }
-
-/** The labelled fallback: the same facts, read out plainly, with no model. */
-export function campFallback(c: CampFacts): string[] {
-  // What happened to each person stands above, so the evening does not say it again.
-  const out: string[] = [];
-  const last = c.answers.at(-1);
-  if (last) {
-    const answer = last.match(/^\S+ (.+?) \([^)]*\): "(.*)"$/);
-    if (answer) out.push(`The journal records ${answer[1]}’s answer: “${answer[2]}”`);
-  } else out.push('Nobody said much. It had been a long day.');
-  return out;
-}

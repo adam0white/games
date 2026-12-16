@@ -114,8 +114,12 @@ it('field cruxes retain travel cost and uncertain observed weather without readi
   s.known.push('storm');
   const notice = fieldNotice(s);
   expect(notice).toContain('rock channel');
-  expect(notice).toContain('minutes');
+  // Two ways part here, and the choice of ways gives the time of each to the summit. One place says it.
+  expect(notice).not.toContain('minutes');
   expect(notice).toContain('estimate');
+  s.leader.pos = { place: 'tower', leg: null, t: 0 };
+  expect(fieldNotice(s)).toMatch(/about \d+ minutes up for fresh legs, longer when tired\. /);
+  s.leader.pos = { place: 'col', leg: null, t: 0 };
   s.weather.stormAt += 10;
   expect(fieldNotice(s)).toBe(notice);
 });

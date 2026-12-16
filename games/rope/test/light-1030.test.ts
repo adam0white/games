@@ -153,7 +153,7 @@ it('F2226: a hurt call names a walk button that exists and brings the leader to 
   const c = d.climb;
   led(c);
   const far = c.members
-    .filter((m) => m.homeAt === null)
+    .filter((m) => m.homeAt === null && m.move?.dir !== 'down')
     .sort((a, b) => distance(c, b.pos, c.leader.pos) - distance(c, a.pos, c.leader.pos))[0];
   if (!far) throw new Error('fixture');
   fallen = far.id;
@@ -258,7 +258,7 @@ it('F2226/F2233: a fall keeps the people row, and each person is described by wh
   const c = d.climb;
   led(c);
   const far = c.members
-    .filter((m) => m.homeAt === null)
+    .filter((m) => m.homeAt === null && m.move?.dir !== 'down')
     .sort((a, b) => distance(c, b.pos, c.leader.pos) - distance(c, a.pos, c.leader.pos))[0]!;
   far.injuries.push({ at: c.minute, severity: 0.3, leg: far.pos.leg ?? 'snow', caught: false });
   d.renderSheet();
@@ -407,7 +407,7 @@ it('the tapped route exports and replays exactly on the current engine, and take
   await tapStart('.sheet', 'askgently');
   for (let k = 0; k < 70; k++) step(d.climb);
   const far = d.climb.members
-    .filter((m) => m.homeAt === null)
+    .filter((m) => m.homeAt === null && m.move?.dir !== 'down')
     .sort(
       (a, b) => distance(d.climb, b.pos, d.climb.leader.pos) - distance(d.climb, a.pos, d.climb.leader.pos),
     )[0]!;
@@ -646,7 +646,8 @@ it('R1: choosing a pace from the menu cancels a Skip like any other cancel and d
 it('R1/R3: on a played climb the stop is at the same minute, names who left, and exports, replays and takes the next input', async () => {
   const d = await boot();
   queueInput(d.climb, { t: 'lead', dir: 'up' });
-  queueInput(d.climb, { t: 'say', to: 'all', act: 'climb', force: 'urge' });
+  // They agree to wait, and you walk on out of their earshot.
+  queueInput(d.climb, { t: 'say', to: 'all', act: 'wait', force: 'ask' });
   // Found on a branch of the same climb: the minute before the first loss. No fixture, so it exports and replays.
   const ahead = forkState(d.climb);
   let hearing = inEarshot(ahead);
@@ -655,7 +656,9 @@ it('R1/R3: on a played climb the stop is at the same minute, names who left, and
     last = ahead.minute;
     step(ahead);
     const now = inEarshot(ahead);
-    if (ahead.over || hearing.some((id) => !now.includes(id))) break;
+    // Somebody who turned for home walks out of earshot too, and that stops no Skip.
+    if (ahead.over || hearing.some((id) => !now.includes(id) && memberState(ahead, id).turnedAt === null))
+      break;
     hearing = now;
   }
   while (d.climb.minute < last) step(d.climb);

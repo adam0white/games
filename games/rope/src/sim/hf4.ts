@@ -186,6 +186,13 @@ export interface DecisionRecord {
   narration?: string;
   review?: boolean;
   chosenAffordanceId?: string | null;
+  /** What was weighed, with the terms each offer was weighed by. */
+  considered?: {
+    affordanceId: string;
+    action: string;
+    utility: number;
+    terms: { source: string; value: number }[];
+  }[];
   suggestion?: SuggestionResolution;
   suggestions?: SuggestionResolution[];
 }

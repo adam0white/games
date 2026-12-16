@@ -42,7 +42,9 @@ it('explains waiting for named people and a fixable step, but not the hut or a c
   for (const m of c.members) m.pos = place('hut');
   c.leader.pos = place('meadow');
   c.leader.move = { leg: 'moraine', dir: 'up', fromT: 0, toT: 1, start: c.minute, end: c.minute + 75 };
-  expect(haltReason(c)).toBe('You are waiting for Tamar Vale and Bilal to catch up. Tap lead on to go without them.');
+  expect(haltReason(c)).toBe(
+    'You are waiting for Tamar Vale and Bilal to catch up. Tap lead on to go without them.',
+  );
   c.leader.move = null;
   c.leader.pos = place('tower');
   for (const m of c.members) m.pos = place('tower');

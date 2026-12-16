@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // Controls that stay where they are, the morning after a hard day, and words that agree with what happened.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { campFacts, campFallback } from '../src/sim/camp.ts';
 import { clock, MOUNTAINS, memberState, personOf, queueInput, step, stillHurt } from '../src/sim/climb.ts';
 import { factsOf, outcomeWords } from '../src/sim/debrief.ts';
+import { remembers } from '../src/sim/evening.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 
@@ -197,7 +197,9 @@ it('writes who left the hut when they leave, and not before', () => {
 
 it('tells each outcome once, and a fall and a turn in one place as one', () => {
   const c = d.climb;
-  const evening = campFallback(campFacts(c, 'Hollin Crag')).join(' ');
+  const evening = remembers(c, factsOf(c))
+    .map((x) => x.text)
+    .join(' ');
   for (const m of c.members) expect(evening).not.toContain(outcomeWords(c, factsOf(c)[m.id] as any));
   const words = outcomeWords(c, {
     high: 'hut',
@@ -291,7 +293,7 @@ it('says on the last page who reached a summit, who was hurt and who was late', 
       d.climb.members.map((m: any) => [
         m.id,
         {
-          high: '',
+          high: 'hut',
           summit: false,
           home: true,
           homeAt: 1,
@@ -306,21 +308,36 @@ it('says on the last page who reached a summit, who was hurt and who was late', 
     climbNo,
     mountain,
     facts,
+    you: {
+      high: 'hut',
+      summitAt: null,
+      homeAt: 1,
+      turnedAt: 1,
+      turnedWhere: null,
+      pastEzra: false,
+      word: null,
+    },
+    remembered: [],
+    unhealed: [],
     notes: [],
   });
   d.season.history = [
     page(1, 'hollin', day()),
     page(2, 'tooth', day({ oskar: { hurt: 0.5, home: false }, wren: { hurt: 0.2 }, nell: { hurt: 0.05 } })),
-    page(3, 'kestrel', day({ tamar: { summit: true }, nell: { summit: true } })),
+    page(
+      3,
+      'kestrel',
+      day({ tamar: { high: 'summit', summit: true }, nell: { high: 'summit', summit: true } }),
+    ),
   ];
   d.season.over = true;
   d.climb.promise = { hour: 13, status: 'kept' };
   d.seasonPage();
-  const words = [...document.querySelectorAll('.page h2 + p')].map((p) => p.textContent);
+  const words = [...document.querySelectorAll('.page h2 + p')].slice(0, 3).map((p) => p.textContent);
   expect(words).toEqual([
-    'Nobody reached the summit. Everyone returned to the hut by dark.',
-    'Nobody reached the summit. Oskar was badly hurt. Wren was hurt. Four of the five returned to the hut by dark.',
-    'Tamar Vale and Nell reached the summit. Everyone returned to the hut by dark.',
+    'Nobody stood on the summit. Everyone came back before dark.',
+    'Nobody stood on the summit. Oskar was badly hurt. Wren was hurt. Oskar came back after dark.',
+    'Tamar Vale and Nell stood on the summit. You did not. Everyone came back before dark.',
   ]);
   // One flag, on the one summit they reached.
   expect(document.querySelectorAll('.page .peaks path[fill="var(--rope)"]')).toHaveLength(1);

@@ -9,6 +9,7 @@ import { canonicalPersona, lifeAdmission } from '@adam0white/lab-client';
 import {
   type ClimbState,
   hurtLevel,
+  hurtNow,
   makeWorld,
   type NarrationVersion,
   readSaved,
@@ -19,6 +20,7 @@ import {
 } from './climb.ts';
 import { interruptActivity } from './commands.ts';
 import { atOrOn, type Branch, type Facts, factsOf } from './debrief.ts';
+import { type Memory, remembers, type YourDay, yourDay } from './evening.ts';
 import { type Affordance, forgetPast, type Person, packState, stepPeople } from './hf4.ts';
 import { SEASON } from './mountain.ts';
 import { createParty, MEMBERS } from './party.ts';
@@ -28,6 +30,11 @@ export interface ClimbSummary {
   climbNo: number;
   mountain: string;
   facts: Facts;
+  you: YourDay;
+  /** What each of the five will remember of it. */
+  remembered: Memory[];
+  /** Who went home still hurt. */
+  unhealed: string[];
   branch: Branch | null;
   /** Story and person lines kept for the season's notebook. */
   notes: string[];
@@ -124,6 +131,10 @@ export function newSeason(seed: number, chapter?: Chapter): { season: SeasonStat
   return { season, climb };
 }
 
+/** The lines people have said on earlier evenings of this season. */
+export const saidBefore = (season: SeasonState): string[] =>
+  season.history.flatMap((day) => day.remembered.map((x) => x.text));
+
 /** The day's lines of the story, or those of them the player saw. */
 export function scenesOf(played: ClimbState, told?: string[]): string[] {
   return played.journal
@@ -156,6 +167,9 @@ export function* nextClimbFrames(
     climbNo: played.climbNo,
     mountain: played.mountain,
     facts: factsOf(played),
+    you: yourDay(played),
+    remembered: remembers(played, factsOf(played), saidBefore(season)),
+    unhealed: hurtNow(played),
     branch,
     notes: scenesOf(played, told),
   });
@@ -185,7 +199,7 @@ export function aftermath(climb: ClimbState, facts: Facts): void {
     climb.journal.splice(1, 0, { at, text, story: true, scene: true, before: true, ...(who ? { who } : {}) });
   const lines: [string, string | undefined][] = [];
   // Back after dark is back. Only someone who never came down spent the night out.
-  const out = MEMBERS.filter((m) => facts[m.id] && facts[m.id]?.homeAt === null);
+  const out = MEMBERS.filter((m) => facts[m.id] && !facts[m.id]?.stayed && facts[m.id]?.homeAt === null);
   if (out.length)
     lines.push([
       `After the last climb, ${out
@@ -197,13 +211,14 @@ export function aftermath(climb: ClimbState, facts: Facts): void {
         )} stayed on the mountain overnight. The hut warden's party brought ${out.length > 1 ? 'them' : out[0]?.they === 'she' ? 'her' : 'him'} down at first light.`,
       undefined,
     ]);
+  const unhealed = hurtNow(climb);
   for (const p of climb.people) {
     const m = MEMBERS.find((x) => x.id === p.id);
     if (!m) continue;
     const f = facts[m.id];
     if (f && (hurtLevel(f.hurt) === 'hurt' || hurtLevel(f.hurt) === 'badly'))
       lines.push([
-        `${m.name} was hurt on the last climb, ${f.hurtWhere ? atOrOn(climb, f.hurtWhere) : 'somewhere on the mountain'}.`,
+        `${m.name} was hurt on the last climb, ${f.hurtWhere ? atOrOn(climb, f.hurtWhere) : 'somewhere on the mountain'}.${unhealed.includes(m.id) ? ` The injury had not healed. ${m.they === 'she' ? 'She' : 'He'} would be slower today.` : ' The injury had healed.'}`,
         m.id,
       ]);
   }

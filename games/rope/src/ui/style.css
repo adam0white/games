@@ -280,6 +280,7 @@ summary:focus-visible {
 .bubble {
   position: absolute;
   transform: translate(-50%, -100%);
+  width: max-content;
   max-width: 190px;
   padding: 3px 9px 4px;
   background: var(--paper);
@@ -1918,7 +1919,7 @@ body {
   max-height: 60%;
   overflow: auto;
   padding: 8px 12px 10px;
-  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  background: var(--paper);
   cursor: pointer;
 }
 .telling:empty {
@@ -1944,4 +1945,17 @@ body {
 }
 .scene:has(.telling:not(:empty)) .note {
   display: none;
+}
+
+/* The evening: the day in words, then what each person will remember, then Ezra. */
+.page .day-words {
+  margin: 6px 0;
+}
+.page .memory .hand {
+  line-height: 1.15;
+}
+.page .ezra {
+  margin-top: 28px;
+  padding-top: 8px;
+  border-top: 2px solid var(--ink);
 }

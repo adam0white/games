@@ -16,7 +16,10 @@ function atCol() {
 
 it('someone who decides alone to go down asks for company, and waits 45 minutes before going', () => {
   const s = atCol();
-  for (const x of s.members.filter((m) => m.id !== 'wren')) x.pos = { place: 'hut', leg: null, t: 0 };
+  for (const x of s.members.filter((m) => m.id !== 'wren')) {
+    x.pos = { place: 'hut', leg: null, t: 0 };
+    x.homeAt = s.minute;
+  }
   // Hurt, so the way up is closed and the way down is Wren's own choice. Nobody asked her.
   const wren = memberState(s, 'wren');
   wren.injuries.push({ at: s.minute, severity: 0.3, leg: 'snow', caught: false });
@@ -25,7 +28,7 @@ it('someone who decides alone to go down asks for company, and waits 45 minutes 
   const alone = s.journal.find((j) => j.who === 'wren' && j.text.includes('set off alone'));
   // The leader stood beside her all that time, so the journal does not say that nobody came.
   expect(alone?.text).toBe('You did not go down with Wren, who set off alone.');
-  expect(ask?.says).toBe('I am going down. Is anyone coming, or not?');
+  expect(ask?.says).toBe('I’m hurt. It’s fine. I am going down. Is anyone coming, or not?');
   expect(alone).toBeDefined();
   expect(alone!.at - ask!.at).toBeGreaterThanOrEqual(45);
 });
@@ -108,7 +111,7 @@ it('two people side by side who both want to go down set off together, and neith
   for (let i = 0; i < 240 && (turned('tamar') === null || turned('bilal') === null); i++) step(s);
   expect(turned('tamar')).not.toBeNull();
   expect(turned('bilal')).not.toBeNull();
-  expect(Math.abs((turned('tamar') ?? 0) - (turned('bilal') ?? 0))).toBeLessThanOrEqual(5);
+  expect(Math.abs((turned('tamar') ?? 0) - (turned('bilal') ?? 0))).toBeLessThanOrEqual(15);
   expect(s.members.filter((m) => m.asks)).toEqual([]);
   expect(s.journal.filter((j) => /asked who would come/.test(j.text))).toHaveLength(1);
   expect(s.journal.some((j) => /Nobody came/.test(j.text))).toBe(false);

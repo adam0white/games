@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type ClimbState, snapshot } from '../src/sim/climb.ts';
+import { type ClimbState, clock, memberState, snapshot, step } from '../src/sim/climb.ts';
 import { newSeason, type SeasonState } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 import { ValleyWorker } from './valley-worker.ts';
@@ -55,9 +55,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].findLast((b) => b.textContent === text);
-function reveal() {
-  document.querySelector<HTMLButtonElement>('[data-see-tally]')?.click();
-}
 async function setup() {
   const game = new Game(document.querySelector<HTMLElement>('#app') as HTMLElement);
   await game.boot();
@@ -81,49 +78,110 @@ it('keeps real turn-time choices and offers no tally preference or live total', 
   document.querySelector<HTMLButtonElement>('[aria-label="Game menu"]')?.click();
   expect(document.querySelector('[data-reckoning]')).toBeNull();
   document.querySelector<HTMLButtonElement>('[data-menu-close]')?.click();
-  expect(document.querySelector('[data-see-tally]')).toBeNull();
   d.journalPage();
-  expect(document.querySelector('[data-see-tally]')).toBeNull();
   expect(snapshot(d.climb)).toBe(before);
   expect(localStorage.getItem('rope.save.v1')).toBe(saved);
 });
-it('computes the completed climb total and reveals it only on request without changing saves', async () => {
+it('says the day in words and counts nothing', async () => {
   const d = await setup();
-  d.climb.over = true;
-  const member = d.climb.members[0];
-  if (!member) throw new Error('missing member');
-  member.homeAt = d.climb.minute;
-  member.summitAt = d.climb.minute;
-  d.debriefPage();
-  expect(document.querySelector('#reckoning-tally')?.hasAttribute('hidden')).toBe(true);
-  const before = snapshot(d.climb);
-  reveal();
-  expect(document.querySelector('#reckoning-tally')?.hasAttribute('hidden')).toBe(false);
-  expect(document.querySelector('[data-reckoning-result]')?.textContent).toContain(
-    '3 of 15 pointsHome by dark: 1 of 5 people, two points each.Reached the summit: 1, one point each.',
-  );
-  expect(snapshot(d.climb)).toBe(before);
-  d.journalPage();
-  expect(document.querySelector('[data-see-tally]')).toBeNull();
-  document.querySelector<HTMLButtonElement>('[data-a="close"]')?.click();
-  expect(document.querySelector('#reckoning-tally')?.hasAttribute('hidden')).toBe(true);
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    queueMicrotask(() => callback(0));
-    return 0;
+  const c = d.climb;
+  c.over = true;
+  for (const m of c.members)
+    Object.assign(m, { high: 'col', homeAt: c.minute + 400, turnedAt: c.minute + 200 });
+  Object.assign(memberState(c, 'oskar'), { high: 'top', summitAt: c.minute + 300 });
+  Object.assign(c.leader, {
+    high: 'col',
+    turnedAt: c.day * 1440 + 13 * 60,
+    turnedWhere: { name: 'the ridge', left: 12 },
   });
-  d.advance();
-  await vi.waitFor(() => expect(document.querySelector('[data-see-tally]')).toBeNull(), { timeout: 110000 });
-}, 120000);
-it('counts only recorded history at the closed season', async () => {
-  const d = await setup();
-  d.climb.over = true;
-  d.climb.climbNo = 3;
+  c.promise = { at: c.minute, hour: 13, hearers: c.members.map((m) => m.id), status: 'kept' };
+  const before = snapshot(c);
   d.debriefPage();
-  d.advance();
-  await vi.waitFor(() => expect(d.season.history).toHaveLength(1), { timeout: 20_000 });
-  expect(document.querySelector('#reckoning-tally')?.hasAttribute('hidden')).toBe(true);
-  reveal();
-  expect(document.querySelector('[data-reckoning-result]')?.textContent).toContain(
-    '0 of 15 pointsHome by dark: 0 of 5 people, over all climbs',
+  const page = document.querySelector('.page')!;
+  expect(page.textContent).not.toMatch(/points?\b|tally|\d+ of \d+ people/);
+  expect(page.querySelector('[data-summit-words]')?.textContent).toBe(
+    'Oskar stood on the summit. You did not.',
   );
+  // The promised turn is seen and named, with its place and its price.
+  expect(page.querySelector('[data-promise-result]')?.textContent).toBe(
+    'You kept your word. You had promised to turn at 13:00. You turned at 13:00, at the ridge. The summit was about 10 minutes of walking away, and you gave it up.',
+  );
+  expect(page.querySelectorAll('[data-memory]')).toHaveLength(5);
+  expect(snapshot(c)).toBe(before);
+});
+it('does not call a day at the hut a climb', async () => {
+  const d = await setup();
+  const c = d.climb;
+  for (let i = 0; i < 1000 && !c.over; i++) step(c);
+  // It ends at noon, not at 23:00, and nobody is said to be out on the mountain.
+  expect(clock(c.minute)).toBe('12:00');
+  expect(c.journal.at(-1)?.text).toBe('Nobody left the hut that day.');
+  d.debriefPage();
+  const page = document.querySelector('.page')!;
+  expect(page.textContent).toContain('Nobody left the hut today.');
+  expect(page.textContent).not.toMatch(/on the mountain when it got dark|came back before dark/);
+}, 60_000);
+it('ends the season with Ezra: his place, who passed it, and what you wrote under his page', async () => {
+  const d = await setup();
+  const c = d.climb;
+  const end = (over: object, you: object) => {
+    d.season.history = [
+      {
+        climbNo: 3,
+        mountain: 'kestrel',
+        facts: Object.fromEntries(
+          c.members.map((m) => [
+            m.id,
+            {
+              high: 'schrund',
+              summit: false,
+              home: true,
+              homeAt: 900,
+              hurt: 0,
+              hurtWhere: null,
+              turnedAt: 700,
+              turnedWhere: null,
+            },
+          ]),
+        ),
+        you: {
+          high: 'schrund',
+          summitAt: null,
+          homeAt: 900,
+          turnedAt: 780,
+          turnedWhere: null,
+          pastEzra: false,
+          word: null,
+          ...you,
+        },
+        remembered: [],
+        unhealed: ['nell'],
+        branch: null,
+        notes: [],
+      },
+    ] as never;
+    Object.assign(d.season.history[0]!.facts, over);
+    d.season.over = true;
+    d.seasonPage();
+    return document.querySelector('[data-ezra]')!.textContent!;
+  };
+  const top = {
+    high: 'summit',
+    summit: true,
+    home: true,
+    homeAt: 900,
+    hurt: 0,
+    hurtWhere: null,
+    turnedAt: 700,
+    turnedWhere: null,
+  };
+  const went = end({ tamar: top, bilal: top }, { high: 'summit', summitAt: 750, pastEzra: true });
+  expect(went).toContain('Ezra turned back at the broad ledge');
+  expect(went).toContain('Tamar Vale, Bilal and you went on past that place.');
+  expect(went).toContain('Tamar Vale touched the rock where he had turned.');
+  expect(went).toContain('Bilal’s tin is empty now.');
+  expect(document.querySelector('[data-unhealed]')?.textContent).toContain('Nell went home with an injury');
+  const turned = end({}, { word: { hour: 13, status: 'kept' } });
+  expect(turned).toContain('This summer nobody came as far as he did.');
+  expect(turned).toContain('We turned at 13:00, because I had said we would.');
 });
