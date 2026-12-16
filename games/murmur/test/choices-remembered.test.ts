@@ -51,6 +51,11 @@ it.each([
   ['word-9', 10],
   ['error-10', 11],
   ['board-11', 12],
+  ['ece-13', 15],
+  ['floor-15', 16],
+  ['photos-16', 17],
+  ['route-17', 18],
+  ['complaint-18', 19],
 ])('begins a later week’s day with what %s left behind', (id, day) => {
   const s = newGame(17);
   const options = optionsOf(s, momentById(id)).map((option) => option.id);

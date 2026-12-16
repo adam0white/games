@@ -17,6 +17,16 @@ const ASSET = 'plain asset';
 const env = { ASSETS: { fetch: request => new Response(ASSET, { headers: { 'X-Asked': new URL(request.url).pathname + new URL(request.url).search } }) }, VISITS: { writeDataPoint() {} } };
 const page = { Accept: 'text/html,application/xhtml+xml' };
 const get = (url, headers = {}) => handler.fetch(new Request(url, { headers, redirect: 'manual' }), env);
+const workers = new URL('../workers/', import.meta.url);
+function workerRoutes() {
+  return readdirSync(workers, { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(e => {
+    let text; try { text = readFileSync(new URL(`${e.name}/wrangler.jsonc`, workers), 'utf8'); } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+    return [...text.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].map(m => [e.name, m[1]]);
+  });
+}
 
 test('the settings name the two hosts, the noindex switch is on, and the guard paths run the Worker first', () => {
   assert.deepEqual(siteHosts, ['play.adamwhite.work', 'pocketpicnic.party']);
@@ -26,17 +36,15 @@ test('the settings name the two hosts, the noindex switch is on, and the guard p
 });
 
 test('every other Worker route on play.adamwhite.work is guarded on the second host or routed there too', () => {
-  const workers = new URL('../workers/', import.meta.url);
-  const routes = readdirSync(workers, { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(e => {
-    let text; try { text = readFileSync(new URL(`${e.name}/wrangler.jsonc`, workers), 'utf8'); } catch { return []; }
-    return [...text.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].map(m => m[1]);
-  });
-  const segments = new Set(routes.filter(r => r.startsWith('play.adamwhite.work/')).map(r => r.slice('play.adamwhite.work/'.length).split(/[/*]/)[0]));
-  assert.ok(segments.has('notes') && segments.has('haul') && segments.has('crumbwar') && segments.has('lab-api'), 'routes found');
-  for (const segment of segments) {
+  const routes = workerRoutes();
+  const old = routes.filter(([, route]) => route.startsWith('play.adamwhite.work/'));
+  const segments = new Set(old.map(([, route]) => route.split(/[/*]/)[1]));
+  assert.ok(['notes', 'haul', 'crumbwar', 'lab-api'].every(segment => segments.has(segment)), 'route families found');
+  for (const [worker, route] of old) {
+    const segment = route.split(/[/*]/)[1];
     const guarded = notesPaths.includes(segment) || playOnlyPaths.includes(segment);
-    const routed = secondHostRoutes.includes(segment) && routes.includes(`${secondHost}/${segment}/*`);
-    assert.ok(guarded !== routed, `/${segment}/ is another Worker's route on the first host: guard it on the second host or route it there (exactly one)`);
+    const routed = secondHostRoutes.includes(segment) && routes.some(([owner, r]) => owner === worker && r === `${secondHost}/${segment}/*`);
+    assert.ok(guarded !== routed, `${worker} has ${route}: guard the segment or route it to the same Worker (exactly one)`);
   }
 });
 
@@ -49,15 +57,40 @@ test('the notes page is no longer guarded on the second host: the notes Worker\'
   assert.notEqual(nav.status, 302, 'no redirect to the first host');
 });
 
-test('Haul and Crumbwar on the second host go to the first host with the query (Turnstile and their Worker live there)', async () => {
-  for (const [path, to] of [['/haul', '/haul'], ['/haul/', '/haul/'], ['/haul/?src=friend', '/haul/?src=friend'], ['/crumbwar/?mode=rush&src=hn', '/crumbwar/?mode=rush&src=hn'], ['/haul/api/guest', '/haul/api/guest']]) {
-    const response = await get(`${SECOND}${path}`, page);
-    assert.equal(response.status, 302, path);
-    assert.equal(response.headers.get('Location'), `${PLAY}${to}`, path);
+test('Haul and Crumbwar page links reach the first-host handoff and the second-host game routes', async () => {
+  const routes = workerRoutes().filter(([worker]) => worker === 'crumbwar').map(([, route]) => route);
+  const handoff = createHandler([]);
+  handoff.now = () => Date.parse('2026-12-16T12:00:00Z');
+  for (const game of ['haul', 'crumbwar']) {
+    assert.ok(secondHostRoutes.includes(game));
+    assert.ok(!playOnlyPaths.includes(game));
+    for (const suffix of ['', '/*']) {
+      assert.ok(routes.includes(`${secondHost}/${game}${suffix}`));
+      assert.ok(!routes.includes(`play.adamwhite.work/${game}${suffix}`));
+    }
   }
+  // A slashless URL with a query can miss an exact Cloudflare route. The custom domain adds the slash.
+  for (const [path, to] of [['/haul?src=friend', '/haul/?src=friend'], ['/crumbwar?mode=rush&src=hn', '/crumbwar/?mode=rush&src=hn']]) {
+    const response = await get(`${SECOND}${path}`, page);
+    assert.equal(response.status, 301);
+    assert.equal(response.headers.get('Location'), SECOND + to);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
+  }
+  for (const path of ['/haul/?src=friend', '/crumbwar/?mode=rush&src=hn', '/crumbwar/feast/', '/haul/api/arena/status']) {
+    const response = await get(`${SECOND}${path}`, page);
+    assert.equal(response.headers.get('Location'), null, path);
+    assert.equal(response.headers.get('X-Asked'), path, path);
+  }
+  for (const path of ['/haul/?src=friend', '/haul/play/?lang=tr', '/crumbwar/?mode=rush', '/crumbwar/haul/?src=friend', '/crumbwar/duels/haul/index.html']) {
+    const response = await handoff.fetch(new Request(`${PLAY}${path}`, { headers: page }), env);
+    assert.equal(response.status, 200, path);
+    assert.match(await response.text(), /src="\/kit\/move-page\.js"/, path);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store', path);
+  }
+  assert.match(readFileSync('.github/workflows/crumbwar-watch.yml', 'utf8'), /https:\/\/pocketpicnic\.party\/crumbwar\/api\/health/);
 });
 
-test('the first host is unchanged: the same paths pass to the assets (other Workers take them first in production)', async () => {
+test('with the handoff switched off, the first host passes ordinary requests to the assets', async () => {
   for (const path of ['/notes/', '/notes/button.js', '/haul/', '/crumbwar/', '/lantern/']) {
     const response = await get(`${PLAY}${path}`);
     assert.equal(response.status, 200, path);
@@ -115,14 +148,11 @@ test('the static files on the second host get noindex from one host rule in dist
   assert.deepEqual(secondHostHeaders(), ['https://pocketpicnic.party/*\n  X-Robots-Tag: noindex\n']);
   assert.deepEqual(secondHostHeaders(false), []);
   assert.match(readFileSync('scripts/build.mjs', 'utf8'), /headers\.push\(\.\.\.secondHostHeaders\(\)\);\n(?:\/\/[^\n]*\n)*if \(headers\.length\) writeFileSync\('dist\/_headers'/);
+  assert.match(readFileSync('workers/crumbwar/public/_headers', 'utf8'), /^https:\/\/pocketpicnic\.party\/haul\/\*\n +X-Robots-Tag: noindex$/m);
 });
 
 test('/account-api/ is the account Worker\'s route on the second host only, a reserved path, and never the site\'s', async () => {
-  const workers = new URL('../workers/', import.meta.url);
-  const routes = readdirSync(workers, { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(e => {
-    let text; try { text = readFileSync(new URL(`${e.name}/wrangler.jsonc`, workers), 'utf8'); } catch { return []; }
-    return [...text.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].map(m => [e.name, m[1]]);
-  });
+  const routes = workerRoutes();
   assert.deepEqual(routes.filter(([, r]) => r.includes('account-api')), [['account', 'pocketpicnic.party/account-api/*']], 'accounts live on pocketpicnic.party alone (a passkey belongs to one site)');
   // Every route another Worker has on the second host is a reserved path, so no experiment or game can take its name.
   for (const [, route] of routes.filter(([, r]) => r.startsWith(`${secondHost}/`))) assert.ok(reservedPaths.includes(route.slice(secondHost.length + 1).split(/[/*]/)[0]), route);

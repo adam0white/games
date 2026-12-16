@@ -88,7 +88,14 @@ describe('Ece, the courier of The Stairwell', () => {
         .filter(({ text }) => /\bEce\b/u.test(text));
     });
     expect(hers.map(({ file }) => file)).toEqual(
-      expect.arrayContaining(['moments.ts', 'week2.ts', 'dilan-content.ts', 'remembered.ts', 'choices.ts']),
+      expect.arrayContaining([
+        'moments.ts',
+        'week2.ts',
+        'week3.ts',
+        'dilan-content.ts',
+        'remembered.ts',
+        'choices.ts',
+      ]),
     );
     for (const { file, text } of hers)
       expect(text, file).not.toMatch(/her son’s|Ece’s (?:son|daughter|child)/);

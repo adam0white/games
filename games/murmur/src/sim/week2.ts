@@ -18,7 +18,7 @@ const had = (c: Ctx, line: string) => c.weekOne?.threads.includes(line) ?? false
 const ownColumns = (c: Ctx) =>
   had(c, 'Ece has her own columns now. She sends Dilan a photo of them every morning.') ||
   c.chosen['shadow-4'] === 'stay';
-const shelfStands = (c: Ctx) =>
+export const shelfStands = (c: Ctx) =>
   (c.flags.shelf ?? 0) >= 2 ||
   c.chosen['shelf-4'] === 'aylin' ||
   had(c, 'Aylin came to help with the shelf on Saturday. There was still cake.');
@@ -1276,8 +1276,15 @@ const friday: Moment[] = [
 ];
 
 /** She deleted her message on Friday, and nobody asked about it. */
-const saidNothing = (c: Ctx) =>
+export const saidNothing = (c: Known) =>
   c.flags.w2?.earlyBus === true && eceKeepsQuiet(c) && c.flags.w2?.call !== 'ring';
+
+/** Ece closed the depot on Friday, with or without Dilan's voice. Otherwise Dilan or Murat did it for her. */
+export const eceClosed = (c: Known) => {
+  const { close, call } = c.flags.w2 ?? {};
+  if (close === 'stay') return call !== 'mouse';
+  return call === 'tell' || call === 'ring' || call === 'ask' || eceIsReady(c) || eceKeepsQuiet(c);
+};
 
 /** How Ece’s Friday ended, as she tells it on Saturday. */
 function eceMessage(c: Ctx): string {

@@ -1,5 +1,7 @@
-/** The one current edition of Dilan's two weeks. */
-export const GAME_VERSION = '0.14.0';
+/** The one current edition of Dilan's three weeks. */
+export const GAME_VERSION = '0.15.0';
+/** Its first two weeks play the same here, so a saved one is played again from its inputs and goes on. */
+export const TWO_WEEK_VERSION = '0.14.0';
 /** Rules stamped on a person who travels between games. Other games match this string; it is not an edition. */
 export const CAST_RULES = '0.10.0';
 export const NATIVE_PACKAGE = '@adam0white/human-framework@4.17.0';
@@ -32,11 +34,10 @@ export const STRENGTHS = {
   whisperBonus: 0.1,
 };
 const TAP: Record<TrustBand, number> = { wary: 0.8, listening: 0.9, close: 1 };
-const WEEK_TWO_TAP = 0.7;
+const LATER_TAP: Readonly<Record<number, number>> = { 2: 0.7, 3: 0.6 };
 
 /**
  * A tap's strength on this card. In the first week it follows her trust. By the second week trust is high enough that
- * the first-week strengths left almost no refusals (97% and 100% heard), so the second week uses one lower strength, and holding is worth something there.
+ * the first-week strengths left almost no refusals (97% and 100% heard), so each later week uses one lower strength, and holding is worth something there.
  */
-export const tapStrength = (week: number, trust: number): number =>
-  week === 1 ? TAP[trustBand(trust)] : WEEK_TWO_TAP;
+export const tapStrength = (week: number, trust: number): number => LATER_TAP[week] ?? TAP[trustBand(trust)];

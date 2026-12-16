@@ -161,6 +161,7 @@ const RULES: Rule[] = [
   // On Friday the alarm has been switched off before it could ring.
   { match: /^alarm-5$/, place: 'bed', props: { alarm: false } },
   { match: /^alarm-/, place: 'bed', props: { alarm: true } },
+  { match: /^bed-19$/, place: 'bed', props: { notebook: true, clothes: true } },
   { match: /^bed-/, place: 'bed', props: { notebook: true } },
   { match: /^back-/, place: 'depot', people: ['ece', 'murat'], props: { tea: true, sheet: true } },
   { match: /^hands-/, place: 'depot', people: ['ece'], props: { tea: true, van: false } },
@@ -169,9 +170,10 @@ const RULES: Rule[] = [
   { match: /^ece-1$/, place: 'depot', props: { van: false } },
   { match: /^(murat|early|mistake|route)-/, place: 'depot', people: ['murat'] },
   { match: /^handover-/, place: 'depot', people: ['ece'], props: { boardRed: 0.7, sheet: true } },
-  { match: /^error-/, place: 'depot', people: ['ece', 'murat'], props: { boardRed: 0.4 } },
+  { match: /^(error|complaint)-/, place: 'depot', people: ['ece', 'murat'], props: { boardRed: 0.4 } },
   { match: /^reading-/, place: 'depot', people: ['ece', 'murat'], props: { sheet: true } },
   { match: /^shadow-/, place: 'depot', people: ['ece'], props: { tea: true } },
+  { match: /^floor-/, place: 'depot', people: ['ece'], props: { sheet: true } },
   {
     match: /^(ece|returns|words|word|board|answer|close)-/,
     place: 'depot',

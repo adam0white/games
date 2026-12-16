@@ -234,7 +234,7 @@ export function answerThoughts(s: GameState, a: Answer, records: MomentRecord[])
 
 /** The final card's own recorded input; earlier pressure never counts here. */
 export function finalInputWords(s: GameState, records: MomentRecord[]): string | undefined {
-  const ending = s.day === 6 ? 'voice-6' : 'ece-13';
+  const ending = s.day === 6 ? 'voice-6' : s.day === 13 ? 'ece-13' : 'voice-20';
   const r = records.findLast((r) => r.moment === ending);
   if (!r) return;
   if (!r.said)
@@ -252,6 +252,7 @@ export function finalInputWords(s: GameState, records: MomentRecord[]): string |
 /** The disposition recorded by the completed ending action. */
 export function finalNoteLabel(s: GameState, f: Final): string {
   if (s.day === 13) return '';
+  if (s.day === 20 && !s.flags.w3?.note) return 'Voice note to Mum';
   if (f.sent === 'send') return 'Voice note to Mum · sent';
   if (f.sent === 'revise') return 'Voice note to Mum · revised and sent';
   if (f.sent === 'keep') return 'Voice note to Mum · kept';

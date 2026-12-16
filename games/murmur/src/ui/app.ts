@@ -1137,7 +1137,7 @@ function drawDay() {
   const week = document.getElementById('week-label');
   if (week) {
     week.hidden = weekOf(s.day) < 2;
-    week.textContent = ' · second week';
+    week.textContent = ` · ${weekOf(s.day) === 3 ? 'third' : 'second'} week`;
   }
   const shown = journalLines(s);
   const logKey = `${shown.length}:${s.card?.openedAt ?? ''}:${s.applied}:${doneLine(s) ? 1 : 0}`;
@@ -1791,7 +1791,7 @@ function finalHtml(
 ): string {
   const week = s ? weekOf(s.day) : 1;
   const drafts = s?.past ?? [];
-  const weekLabel = ['the first week', 'the second week'];
+  const weekLabel = ['the first week', 'the second week', 'the third week'];
   const phrases = f.phrases
     .map(
       (ph) =>

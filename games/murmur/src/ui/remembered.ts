@@ -62,6 +62,33 @@ const MORNING_AFTER: Readonly<Record<number, readonly (readonly [left: string, l
     ['board-11:together', 'Ece has sent a photo of the new board. One of the route names is spelled wrong.'],
     ['board-11:restore', 'Ece has sent a photo of her columns on a sheet of paper. “Mine is portable now.”'],
   ],
+  15: [
+    ['ece-13:offer', 'Ece has sent a message: “It’s Monday. I’ll try it first, then you look.”'],
+    ['ece-13:answer', 'Ece has sent a message: “It’s Monday. I’m here already.”'],
+    ['ece-13:down', 'Ece has sent a message. It is a question mark.'],
+  ],
+  16: [
+    [
+      'floor-15:demonstrate',
+      'Ece has sent a photo of the loading bay. “I checked the number again. Same as yesterday.”',
+    ],
+    [
+      'floor-15:repeat',
+      'The depot group has a photo of yesterday’s van at the wrong bay. Somebody has drawn a smile on it.',
+    ],
+  ],
+  17: [
+    ['photos-16:photos', 'Mum has sent a photo of the album, shut. “It closes now.”'],
+    ['photos-16:shelf', 'Mum has sent a photo of her envelopes in a drawer. “They can wait.”'],
+  ],
+  18: [
+    ['route-17:family', 'Aylin has sent a message: “You were early. I told everyone.”'],
+    ['route-17:route', 'Aylin has sent a photo of a plate with a lid on it. “Yours. It was hot at six.”'],
+  ],
+  19: [
+    ['complaint-18:quiet', 'The driver has sent a message: “I carried that parcel round all afternoon.”'],
+    ['complaint-18:call', 'The driver has sent a photo of his van. “Nothing extra in it today.”'],
+  ],
 };
 /** The same choice on Thursday means something else when Ece was apologising for Dilan’s mistake. */
 const LET_HER_APOLOGISE = 'Ece has written to Murat again about Tuesday. It is her third apology.';

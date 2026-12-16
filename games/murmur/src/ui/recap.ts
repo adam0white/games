@@ -94,7 +94,11 @@ export function dayRecap(day: number, events: readonly RecapEvent[], page?: Pick
     event.call ??
     (event.action === 'listen-to-mum' || (event.action === 'call-mum' && event.end - event.start > 3));
   const timeWithMum = factBased
-    ? today.find((event) => event.fulfilled && event.moment === 'dinner-3' && event.action === 'dinner')
+    ? today.find(
+        (event) =>
+          event.fulfilled &&
+          ((event.moment === 'dinner-3' && event.action === 'dinner') || event.id === 'photos-16:photos'),
+      )
     : undefined;
   const checks = (page?.kept ?? []).flatMap((label) => {
     const event =
