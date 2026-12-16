@@ -1,15 +1,15 @@
 # Crumbwar and Haul
 
-One Worker serves Haul and the three Crumbwar modes.
+One Worker serves Haul and the three Crumbwar modes on `pocketpicnic.party`.
 
 - Haul: `/haul/`. The lobby offers Coach, bot challenges, ranked duels and private invites. The play page at `/haul/play/` also offers an unrated match against a person or Rival. Each colony starts with 20 ants foraging. The slider assigns ants to the cracker one at a time. Spend banked sugar to get haulers to the rope faster or strengthen the ants already pulling. Sugar banked in the middle of the round earns triple. The first-round clock starts at 45 seconds. Once the cracker is home, the remaining sugar runs play out at 8× speed. Rematches have shorter clocks.
-- Classic: `https://play.adamwhite.work/crumbwar/`. Four colonies carry food home and bite each other.
-- Feast: `https://play.adamwhite.work/crumbwar/feast/`. Eat crumbs and smaller ants. Grow through six ranks.
-- Rush: `https://play.adamwhite.work/crumbwar/rush/`. Two-minute colony rounds with goals, golden crumbs, seeds, a hill and frenzy.
+- Classic: `https://pocketpicnic.party/crumbwar/`. Four colonies carry food home and bite each other.
+- Feast: `https://pocketpicnic.party/crumbwar/feast/`. Eat crumbs and smaller ants. Grow through six ranks.
+- Rush: `https://pocketpicnic.party/crumbwar/rush/`. Two-minute colony rounds with goals, golden crumbs, seeds, a hill and frenzy.
 
 One Durable Object runs each room. Casual Haul admits up to two human seats. Practice has a separate directory and one human seat per table. Both use Haul's order protocol. The other modes stream individual ant movement. Modes have separate rooms and directories.
 
-**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Crumbwar sends `noindex`. Haul is listed on the site and allows indexing.
+**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Both games send `noindex` on `pocketpicnic.party` during the move.
 
 This is a technical base. The design choices and their costs are in [DECISIONS.md](DECISIONS.md). Art and game feel come later.
 
@@ -40,7 +40,7 @@ npx wrangler deploy                     # deploy (first deployed 2026-11-23)
 The production `LOADTEST_KEY` is a Worker secret. A copy is in the owner's macOS Keychain: `security find-generic-password -a crumbwar -s crumbwar-loadtest-key -w`.
 
 ```sh
-node loadtest/load.mjs --url wss://play.adamwhite.work --key <key> --clients 60 --seconds 60
+node loadtest/load.mjs --url wss://pocketpicnic.party --key <key> --clients 60 --seconds 60
 ```
 
 `GET /crumbwar/api/metrics?lt=<key>` returns hourly totals for the last 14 days, per region: joins, refusals and kicks by reason, room-minutes, peak people. See [DECISIONS.md](DECISIONS.md), "Metrics read path".
@@ -49,9 +49,15 @@ node loadtest/load.mjs --url wss://play.adamwhite.work --key <key> --clients 60 
 
 A load test names its own room (`--room`, sent as `lt-<name>`), may raise the room's cap (`--cap`) and may overload the room on purpose (`--burn`). Both need the `LOADTEST_KEY` secret. `lt-` rooms never appear in the directory, so no player is sent to one. `GET /crumbwar/api/status?lt=<key>&room=<name>` returns a room's counters, and without `room` it lists the region's rooms.
 
-First-time hint: `public/crumbwar/client.js` loads the shared kit hint (`/kit/hint.js`, kind `stick`, key `crumbwar:hint`) with a dynamic import that does nothing if the file is missing. The static site serves that file, so deploy the static site first; until then the hint does not show, and in `wrangler dev` it never shows. The kit styles itself with a constructed stylesheet, so the page's `style-src 'self'` policy needs no change.
+First-time hint: `public/crumbwar/client.js` loads the shared kit hint (`/kit/hint.js`, kind `stick`, key `crumbwar:hint`) from games-static. The hint appears when that file is available. The kit uses a constructed stylesheet under the page's `style-src 'self'` policy.
 
 Lab recording: the page loads the shared kit recorder (`/kit/lab.js`) the same way, and records nothing where it is missing. The notice and the off switch are on the start card. What is recorded and when is in [DECISIONS.md](DECISIONS.md) under "Telemetry". The slug `crumbwar` is in `LAB_PROTOTYPES` in human-framework.
+
+## Host move
+
+Deploy `games-crumbwar` before the games-static guard and watch changes. The routes on the new host take precedence over the games-static custom domain. Old game page requests reach the games-static handoff. Old tabs keep their same-origin sockets, arena routes, and the assets they still request. The old Crumbwar health endpoint keeps the existing watch job working during this stage.
+
+Both games make one automatic attempt per browser. `/haul/carry/` exchanges a Haul guest cookie for a short-lived token tied to the new tab. The normal cookie on the new host authenticates the same guest to the existing ladder. When old game settings changed, the bridge uses the site's `/move/` flow. See [DECISIONS.md](DECISIONS.md#hauls-guest-cookie-across-hosts) for the security boundaries and retirement steps.
 
 ## Roll back
 

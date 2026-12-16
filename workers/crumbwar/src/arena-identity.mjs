@@ -1,4 +1,5 @@
 import { ARENA_API } from './arena-config.mjs';
+import { NONCE } from '../public/haul/carry-protocol.js';
 
 const NAME = '__Secure-crumbwar-arena';
 const YEAR = 365 * 24 * 60 * 60;
@@ -22,6 +23,26 @@ function payload(id, expiry) {
   return encoder.encode(`crumbwar-arena-v1:${id}:${expiry}`);
 }
 
+const hexOf = signature => Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('');
+const bytesOf = hex => Uint8Array.from(hex.match(/../g), pair => parseInt(pair, 16));
+
+// A carry is usable for a minute, in the tab that requested it. Its MAC and wire format differ from the cookie's.
+const carryPayload = (id, expiry, nonce) => encoder.encode(`crumbwar-arena-carry-v1:${id}:${expiry}:${nonce}`);
+export async function signCarry(secret, id, nonce, now = Date.now()) {
+  const expiry = Math.floor(now / 1000) + 60;
+  const signature = await crypto.subtle.sign('HMAC', await signingKey(secret), carryPayload(id, expiry, nonce));
+  return `${id}.${expiry}.${nonce}.${hexOf(signature)}`;
+}
+
+export async function readCarry(secret, token, nonce, now = Date.now()) {
+  if (typeof token !== 'string' || typeof nonce !== 'string' || !NONCE.test(nonce)) return null;
+  const parts = token.split('.');
+  const [id, expiry, bound, hex] = parts;
+  if (parts.length !== 4 || !UUID.test(id) || bound !== nonce || !/^\d{10}$/.test(expiry) || Number(expiry) <= now / 1000 ||
+      !/^[0-9a-f]{64}$/.test(hex)) return null;
+  return await crypto.subtle.verify('HMAC', await signingKey(secret), bytesOf(hex), carryPayload(id, expiry, nonce)) ? id : null;
+}
+
 // A guest's cookie is reissued for the same id once it is a day old, so it lasts a year after the last visit (F3).
 export const RENEW_AFTER = 24 * 60 * 60;
 export const needsRenewal = (guest, now = Date.now()) => Boolean(guest.id) && guest.expiry - Math.floor(now / 1000) < YEAR - RENEW_AFTER;
@@ -29,7 +50,7 @@ export const needsRenewal = (guest, now = Date.now()) => Boolean(guest.id) && gu
 export async function newGuest(secret, now = Date.now(), id = crypto.randomUUID()) {
   const expiry = Math.floor(now / 1000) + YEAR;
   const signature = await crypto.subtle.sign('HMAC', await signingKey(secret), payload(id, expiry));
-  const hex = Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('');
+  const hex = hexOf(signature);
   return { id, pair: `${NAME}=${id}.${expiry}.${hex}`, expiry };
 }
 
@@ -48,7 +69,6 @@ export async function readGuest(header, secret, now = Date.now()) {
   const [id, expiry, hex] = parts;
   if (parts.length !== 3 || !UUID.test(id) || !/^\d{10}$/.test(expiry) || Number(expiry) <= now / 1000 ||
       !/^[0-9a-f]{64}$/.test(hex)) return { invalid: true };
-  const bytes = Uint8Array.from(hex.match(/../g), pair => parseInt(pair, 16));
-  const valid = await crypto.subtle.verify('HMAC', await signingKey(secret), bytes, payload(id, expiry));
+  const valid = await crypto.subtle.verify('HMAC', await signingKey(secret), bytesOf(hex), payload(id, expiry));
   return valid ? { id, pair: cookies[0], expiry: Number(expiry) } : { invalid: true };
 }

@@ -389,7 +389,7 @@ function siteverify(reply) {
   };
   return { seen, fetcher };
 }
-const human = { hostname: 'arena.test', action: 'haul-guest' };
+const human = { hostname: 'pocketpicnic.party', action: 'haul-guest' };
 // What Cloudflare's test secrets answer (checked with curl on 2026-12-01).
 const testKeys = ({ secret }) => Response.json(secret === PASS_SECRET
   ? { success: true, hostname: 'example.com', 'error-codes': [], metadata: { result_with_testing_key: true } }
@@ -439,7 +439,8 @@ test('turnstile: a passing token makes one guest, verified once through the path
 
 test('turnstile: a token for another host or action is refused; test-key answers pass only on a local host', async t => {
   t.mock.method(console, 'log', () => {});
-  for (const reply of [{ success: true, hostname: 'evil.test', action: 'haul-guest' }, { success: true, hostname: 'arena.test', action: 'other' },
+  for (const reply of [{ success: true, hostname: 'evil.test', action: 'haul-guest' }, { success: true, hostname: 'arena.test', action: 'haul-guest' },
+    { ...human, success: true, action: 'other' },
     { success: true, hostname: 'example.com', metadata: { result_with_testing_key: true } }]) {
     const { call } = harness({ TURNSTILE_SECRET: 'secret' }, siteverify(reply).fetcher);
     assert.equal((await call('guest', 'POST', { 'X-Turnstile-Token': 't' })).status, 403, JSON.stringify(reply));

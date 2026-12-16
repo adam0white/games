@@ -10,6 +10,9 @@ import { Predictor } from '/crumbwar/shared/predict.js';
 import { ROOM_FULL_CODE, UPDATE_CODE, mayReload, takeUpdateNotice } from '/crumbwar/shared/version.js';
 import { tables } from '/crumbwar/words.js';
 import { linkFor } from '/kit/room.js';
+import { carryArena } from '../haul/carry.js';
+
+await carryArena();
 
 // Words in the player's language, from the shared kit (/kit/i18n.js, served by the games-static site on this origin).
 // Until it loads, and where it is not served (wrangler dev), the page speaks English from its own table.

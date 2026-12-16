@@ -6,6 +6,9 @@ import { rememberPlayNotice, rememberBotTipChange, rememberHomeChange } from './
 import { words } from '/kit/i18n.js';
 import { read } from '/kit/save.js';
 import { humanToken } from './human-check.js';
+import { carryArena } from './carry.js';
+
+await carryArena();
 
 const $ = id => document.getElementById(id);
 const { t, lang, setLang, apply } = words(tables);

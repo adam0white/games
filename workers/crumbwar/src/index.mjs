@@ -13,6 +13,7 @@ import { HAUL_ADDRESS_LIMIT_CODE, HAUL_VERSION, PRACTICE_MODE, isHaulMode } from
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { pageVerdict, UPDATE_CODE, ROOM_FULL_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { summarize, HOUR, KEEP_HOURS, hourOf } from './metrics.mjs';
+import { CARRY_PATH, NEW_ORIGIN, OLD_ORIGIN } from '../public/haul/carry-protocol.js';
 
 const HINTS = { NA: 'enam', SA: 'sam', EU: 'weur', AF: 'afr', AS: 'apac', OC: 'oc' };
 // A room is named <region>-<n>. A load test room (lt-<name>) has no region in its name; an unknown hint is an error on Cloudflare.
@@ -88,11 +89,42 @@ function oldHaulPage(request, url) {
   return null;
 }
 
+function oldDocument(request, url) {
+  const dest = request.headers.get('Sec-Fetch-Dest');
+  if (dest === 'document' || request.mode === 'navigate' && dest !== 'iframe') return true;
+  if (dest === 'iframe') return !url.searchParams.has('queued');
+  return !dest && /\btext\/html\b/.test(request.headers.get('Accept') ?? '');
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), q = url.searchParams, trusted = same(q.get('lt'), env.LOADTEST_KEY);
     const path = url.pathname;
+    if (path === CARRY_PATH) {
+      const asset = await env.ASSETS.fetch(request);
+      if (url.origin !== OLD_ORIGIN || request.method !== 'HEAD' || request.headers.get('Origin') !== NEW_ORIGIN) return asset;
+      // The new game checks the old bridge without cookies before replacing its current page.
+      const headers = new Headers(asset.headers);
+      headers.set('Access-Control-Allow-Origin', NEW_ORIGIN);
+      headers.append('Vary', 'Origin');
+      return new Response(null, { status: asset.status, headers });
+    }
+    // An OLD match shell is also a page address. For a page navigation, fetch the underlying games-static custom
+    // domain. The Route runs first, so this subrequest reaches the custom domain without running this Route again.
+    const shell = /^\/haul\/play(?:\/(?:index\.html)?)?$/.test(path);
+    const alias = /^\/crumbwar\/(?:duels\/)?haul(?:\/(?:index\.html)?)?$/.test(path);
+    if (url.origin === OLD_ORIGIN && (shell || alias) && oldDocument(request, url)) return fetch(request);
+    if (shell) {
+      const asset = await env.ASSETS.fetch(request);
+      if (url.origin !== OLD_ORIGIN) return asset;
+      const headers = new Headers(asset.headers);
+      headers.append('Vary', 'Sec-Fetch-Dest, Accept');
+      headers.set('Cache-Control', 'private, no-store');
+      return new Response(asset.body, { status: asset.status, headers });
+    }
     if (path === '/haul' || path === '/crumbwar') return moved(url, path + '/');
+    // The wildcard also catches a slashless request with a query. Leave neighboring paths with games-static.
+    if (url.origin === NEW_ORIGIN && !/^\/(?:haul|crumbwar)\//.test(path)) return fetch(request);
     if (path.startsWith(ARENA_API) || path.startsWith(LEGACY_ARENA_API)) return arenaFetch(request, env);
     if (path.startsWith('/crumbwar/')) {
       const redirect = oldHaulPage(request, url);

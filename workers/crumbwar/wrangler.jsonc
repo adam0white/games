@@ -7,10 +7,37 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
-    { "pattern": "play.adamwhite.work/crumbwar", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/*", "zone_name": "adamwhite.work" }
+    { "pattern": "pocketpicnic.party/crumbwar", "zone_name": "pocketpicnic.party" },
+    { "pattern": "pocketpicnic.party/crumbwar/*", "zone_name": "pocketpicnic.party" },
+    { "pattern": "pocketpicnic.party/haul", "zone_name": "pocketpicnic.party" },
+    { "pattern": "pocketpicnic.party/haul/*", "zone_name": "pocketpicnic.party" },
+    // Cloudflare matches the query too. The Worker passes neighboring prefixes to the custom domain.
+    { "pattern": "pocketpicnic.party/haul*", "zone_name": "pocketpicnic.party" },
+    { "pattern": "pocketpicnic.party/crumbwar*", "zone_name": "pocketpicnic.party" },
+    // Reach the same room and queue from tabs that were loaded before the move.
+    { "pattern": "play.adamwhite.work/haul/api/arena/*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/api/arena/*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/socket*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/play*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/play*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/ratings.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/legacy-entry.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/ranked-transport.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/lobby.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/lobby-words.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/bot-anchors.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/human-check.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/duels.css*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/client.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/words.js*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/style.css*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/shared/*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/haul*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/duels/haul*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/duels/ratings.js*", "zone_name": "adamwhite.work" },
+    // The old watch job still runs until the site changes deploy. Carry pages never serve a game.
+    { "pattern": "play.adamwhite.work/crumbwar/api/health*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/carry*", "zone_name": "adamwhite.work" }
   ],
   // The pages and modules are static. The Worker handles APIs, sockets and legacy links.
   "assets": {
@@ -20,7 +47,8 @@
       "/crumbwar", "/crumbwar/play", "/crumbwar/api/*",
       "/crumbwar/haul", "/crumbwar/haul/*",
       "/crumbwar/duels/haul", "/crumbwar/duels/haul/*", "/crumbwar/duels/ratings.js",
-      "/haul", "/haul/socket", "/haul/api/*"
+      "/haul", "/haul/socket", "/haul/api/*", "/haul/carry/",
+      "/haul/play", "/haul/play/", "/haul/play/index.html"
     ],
     "not_found_handling": "none"
   },
@@ -44,7 +72,7 @@
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "crumbwar" }],
   // The id of the deployed code. A room uses it to tell a deploy from a reset.
   "version_metadata": { "binding": "VERSION" },
-  // Secrets: LOADTEST_KEY for legacy load tests, ARENA_SECRET for guest-cookie authentication, TURNSTILE_SECRET for
+  // Secrets: LOADTEST_KEY for legacy load tests, ARENA_SECRET for guest cookies and transfer tokens, TURNSTILE_SECRET for
   // the human check at guest creation (without it the check is skipped and logged as turnstile: unconfigured).
   // Logs hold no player data: there are no accounts, names are generated, and addresses are not logged.
   // Logs, traces and Issues: see workers/OBSERVABILITY.md. scripts/observability.test.mjs requires this block.
