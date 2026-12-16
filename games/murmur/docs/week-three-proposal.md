@@ -1,6 +1,6 @@
 # A third week: the advice comes back
 
-**Removed, 2026-12-15.** The third week was built and later taken out. See [the editions note](hf49-editions.md).
+**Back since 2026-12-16.** The third week was built, taken out on 2026-12-15, and put back by the owner a day later. See [the editions note](hf49-editions.md).
 
 **Current reconciliation —2026-10-29.** The public three-week checkbox starts current0.9.1 with fresh local people. It already implements five workdays and Saturday after the first two weeks. App0.9.3/HF4.9.0 source397d5fac was delivered by NARRATION; that release is not evidence for the new remainder changes. This batch also brings the first Friday handover into the default two-week route and requires actual native Ece participation before joint narration. The old0.7-only and pending-approval/delivery conditions below are historical, superseded by owner authorization. The owner’s fiction/feel acceptance remains2026-11-03; conditional voluntary return is not established by builder controls.
 

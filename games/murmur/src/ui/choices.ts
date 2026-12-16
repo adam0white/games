@@ -48,17 +48,27 @@ function yourPart(record: MomentRecord): string {
 }
 
 /**
- * The choices the second Saturday turns on. That week has no list of people kept, so each entry is simply the last
+ * The choices the later Saturdays turn on. Those weeks have no list of people kept, so each entry is simply the last
  * thing she did about one person. The tenancy letter stands for itself.
  */
-const LATER: readonly (readonly [about: string, words: RegExp])[] = [
-  ['The letter', /^letter(?:-decision)?-(?:8|12):/u],
-  ['Ece', /^(?:hands|call)-12:/u],
-  ['Aylin', /^lunch-12:/u],
-];
+const LATER: Readonly<Record<2 | 3, readonly (readonly [about: string, words: RegExp])[]>> = {
+  2: [
+    ['The letter', /^letter(?:-decision)?-(?:8|12):/u],
+    ['Ece', /^(?:hands|call)-12:/u],
+    ['Aylin', /^lunch-12:/u],
+  ],
+  3: [
+    ['Ece', /^close-19:/u],
+    ['Aylin', /^route-17:/u],
+    ['The depot', /^complaint-18:/u],
+  ],
+};
 /** Whether she gave Mum her time: a kept call, or the last evening she did not call. */
-function aboutMum(s: GameState): string | undefined {
-  const here = s.facts.filter((fact) => fact.day >= 8 && fact.day <= 12);
+function aboutMum(s: GameState, week: 2 | 3): string | undefined {
+  const from = week === 2 ? 8 : 15;
+  const here = s.facts.filter((fact) => fact.day >= from && fact.day <= from + 4);
+  const photos = here.find((fact) => fact.id === 'photos-16:photos');
+  if (photos) return photos.id;
   const called = callFacts({ facts: here }).at(-1);
   return (called ?? here.findLast((fact) => /^(?:bus-\d+|mum-attention-\d+):/u.test(fact.id)))?.id;
 }
@@ -72,12 +82,12 @@ export function choicesThatLedHere(s: GameState, records: readonly MomentRecord[
     ? [...PEOPLE]
         .sort((a, b) => Number(kept.includes(a)) - Number(kept.includes(b)))
         .map((person) => [person, decided(s, person, kept.includes(person))])
-    : week === 2
+    : week === 2 || week === 3
       ? [
-          ...LATER.map(
+          ...LATER[week].map(
             ([about, words]) => [about, s.facts.findLast((fact) => words.test(fact.id))?.id] as const,
           ),
-          ['Mum', aboutMum(s)] as const,
+          ['Mum', aboutMum(s, week)] as const,
         ]
       : [];
   const when = (id: string | undefined) => s.facts.find((fact) => fact.id === id)?.minute ?? 0;

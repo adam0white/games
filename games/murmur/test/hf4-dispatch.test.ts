@@ -14,7 +14,7 @@ it('refuses older saves and starts with a plain start-fresh message', () => {
 
 it('starts the current edition', () => {
   const state = game.newGame(17);
-  expect(state.version).toBe('0.14.0');
+  expect(state.version).toBe('0.15.0');
   expect(state.hf.run).toBeDefined();
 });
 
@@ -97,7 +97,7 @@ it('replays the edition to its first bedtime hash and resumes it from a cold not
   expect(state.phase).toBe('evening');
   const raw = game.cloneState(state);
   expect(createHash('sha256').update(canonicalPersona(raw)).digest('hex')).toBe(
-    '812dcac6a84896b06711e6c2f6e8b418189e1165f1a118f2fdee1200fd201bdf',
+    '59adfb9e27cde73240027a4aac411a6f4936a654f5c977cc2f86ac9fcd418e84',
   );
   const cold = game.restoreState(raw);
   expect(game.cloneState(cold)).toEqual(raw);

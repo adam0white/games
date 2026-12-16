@@ -17,7 +17,8 @@ const fact = (id: string, day: number, how: string, at = 18 * 60): ActionFact =>
 it('keeps the Wednesday morning call on Wednesday and waits for the full week-two conversation', () => {
   const morning = fact('note-3:call', 3, 'call-mum', 7 * 60 + 35);
   const dial = fact('bus-8:call', 8, 'call-mum');
-  const record = { facts: [morning, dial] };
+  const photographs = fact('photos-16:photos', 16, 'call-mum');
+  const record = { facts: [morning, dial, photographs] };
   const missed = [LABEL.alarm, LABEL.mum];
   expect(callFacts(record)).toEqual([morning]);
   expect(promisesForDay(record, 3, [], missed)).toEqual({ kept: [LABEL.mum], missed: [LABEL.alarm] });
