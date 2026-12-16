@@ -955,6 +955,7 @@ export const pageRuns = {
     assert.equal(await page.textContent('#reset-all'), 'Bu tarayıcıdaki kayıtları sıfırla');
     await lantern.locator('.local-reset').click();
     assert.match(await page.locator('#reset-saves[open]').innerText(), /Fener/);
+    assert.match(await page.locator('#reset-saves').evaluate(d => getComputedStyle(d).backgroundColor), /^rgb\(/, 'the reset dialog is not see-through');
     const backup = page.waitForEvent('download');
     await page.click('#backup-first');
     const download = await backup;

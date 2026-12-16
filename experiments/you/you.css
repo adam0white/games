@@ -39,5 +39,5 @@
 .local-game { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .local-game img, .local-art { flex: 0 0 32px; width: 32px; height: 32px; object-fit: cover; background-position: center; background-size: cover; border-radius: 6px; }
 .local-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-#reset-saves { box-sizing: border-box; max-width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--paper); }
+#reset-saves { box-sizing: border-box; max-width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #1d1a24; color: var(--paper); }
 #reset-saves::backdrop { background: #0009; }
