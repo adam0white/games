@@ -738,7 +738,7 @@ export const pageRuns = {
     // the history entry, and the next game's loop, fetched ahead, is fetched once.
     {
       const ms = JSON.parse(await (await page.request.get(`${base}/all/previews/sizes.json`)).text()).find(s => s.slug === 'kitchen').ms;
-      await page.goto(`${base}/?lang=en`);
+      await page.goto(`${base}/?lang=en&who=all`);
       await page.evaluate(() => history.replaceState({ featured: 'kitchen' }, '')); await page.reload(); await ready();
       assert.equal((await hubState()).featured, 'kitchen', 'a reload returns to the game in the history entry');
       await until(page, () => window.hubState().loopMs > 0 && document.querySelector('.trailer .shot.live'), 'the Trailer plays Sky Kitchen', 10000);
@@ -1059,7 +1059,7 @@ export const pageRuns = {
       await page.goto(`${base}/notes/button.js`);
       await page.evaluate(([slugs, played]) => { localStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (played) localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); }, [slugs, played]);
       for (const width of [320, 360, 375, 390, 393, 402, 412, 430]) for (const who of ['', '&who=story']) {
-        await page.setViewportSize({ width, height: 700 }); await page.goto(`${base}/?lang=en${who}`); await page.waitForSelector('.trailer .dot');
+        await page.setViewportSize({ width, height: 700 }); await page.evaluate(() => sessionStorage.clear()); await page.goto(`${base}/?lang=en${who}`); await page.waitForSelector('.trailer .dot');
         const at = `${width} px${who}, ${played ? 'every game played' : 'nothing played'}`;
         const got = await page.evaluate(async () => {
           const moved = [], spots = [], strip = document.querySelector('.trailer .dots');
@@ -2022,7 +2022,7 @@ export const pageRuns = {
   async small(page, { base, until }) {
     const gameKeys = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => !/^(hub:|kit:|hf-lab-)/.test(k)).map(k => [k, localStorage.getItem(k)])));
     await page.goto(`${base}/notes/button.js`);
-    await page.evaluate(seed => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v); }, smallSeed);
+    await page.evaluate(seed => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v); localStorage.setItem('hf-lab-player', 'a'.repeat(32)); /* a game here has shown its notice: the room has none of its own */ }, smallSeed);
     await smallGo(page, until, base);
     const before = await gameKeys();
     let state = await smallState(page);

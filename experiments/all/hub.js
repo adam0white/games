@@ -108,7 +108,7 @@ function address() {
 }
 // ?who=single opens Solo, and the address says so. An address that names a language is written in this page's form
 // (none for English): Back to a ?lang=tr address after English was chosen on another page shows English (kit/i18n.js).
-if (Object.hasOwn(OLD_WHO, asked) || new URLSearchParams(location.search).has('lang')) address();
+if (Object.hasOwn(OLD_WHO, asked) || (who !== 'all' && !selection.explicitWho) || new URLSearchParams(location.search).has('lang')) address();
 const lineOf = game => (tr() && game.tr) || game.line;
 // The name the game itself shows in this language (Lantern is Fener in Turkish), so the card and the game agree.
 const nameOf = game => (tr() && game.name) || game.title;

@@ -13,7 +13,8 @@ export function picnicSelection(search, featured, read = visitRead) {
   const query = new URLSearchParams(search);
   const savedLook = read('hub:picnic:look');
   return {
-    who: query.get('who') ?? read('hub:picnic:who') ?? 'all',
+    // A history entry that holds a game and no filter was the whole list: Back or a reload returns to that, not to a filter picked later.
+    who: query.get('who') ?? (featured ? 'all' : read('hub:picnic:who')) ?? 'all',
     slug: query.get('g') ?? featured ?? read('hub:picnic:game'),
     look: ['list', 'trailer'].includes(savedLook) ? savedLook : null,
     explicitGame: query.has('g'),

@@ -69,6 +69,7 @@ test('Picnic reads tab state and lets the explicit URL override it', () => {
   const state = { 'hub:picnic:who': 'online', 'hub:picnic:game': 'haul', 'hub:picnic:look': 'list' };
   const read = key => state[key];
   assert.deepEqual(picnicSelection('', null, read), { who: 'online', slug: 'haul', look: 'list', explicitGame: false, explicitWho: false });
+  assert.equal(picnicSelection('', 'kitchen', read).who, 'all', 'an entry of the whole list is not opened in a later filter');
   assert.deepEqual(picnicSelection('?who=all&g=kitchen', 'exile', read), { who: 'all', slug: 'kitchen', look: 'list', explicitGame: true, explicitWho: true });
 });
 
