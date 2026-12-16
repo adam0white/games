@@ -1,5 +1,5 @@
 /** Shared entry for the dev and production-minified technical replay control. */
-import { type Input, PLANS, replay } from '../src/sim/dam.ts';
+import { type Input, replay, WEEK } from '../src/sim/dam.ts';
 import { dexp } from '../src/sim/exp.ts';
 import { exportCurrent } from '../src/sim/run.ts';
 import { bridgeOf, rainAt } from '../src/sim/water.ts';
@@ -14,7 +14,7 @@ export function controlRun(control: { seed: number; inputs: Input[]; until: numb
     );
     return { minute: s.minute, water: s.water, bridge: bridgeOf(s.water) };
   };
-  const tuesday = PLANS[1];
+  const tuesday = WEEK[1];
   if (!tuesday) throw new Error('Missing Tuesday storm');
   return {
     ex: exportCurrent(replay(control.seed, control.inputs, control.until)),

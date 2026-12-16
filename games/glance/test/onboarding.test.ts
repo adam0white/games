@@ -1,19 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { discoveriesFor } from '../src/sim/cast.ts';
-import {
-  exportRun,
-  fingerprint,
-  type GameState,
-  type Input,
-  newGame,
-  personOf,
-  queueInput,
-  replay,
-  step,
-} from '../src/sim/dam.ts';
-import { keeperSceneAvailable } from '../src/sim/keeper-scenes.ts';
+import { exportRun, fingerprint, type GameState, newGame, queueInput, replay, step } from '../src/sim/dam.ts';
 import { SAMPLE_DAWN } from '../src/ui/opener.ts';
 import { reportBody } from '../src/ui/report.ts';
 import { BrowserWorker, disposeBrowserWorkers } from './browser-worker.ts';
@@ -96,21 +84,21 @@ describe('title and first call', () => {
   it('shows the sample and offers safe file play under Help and version', async () => {
     await boot();
     expect(document.querySelector('#sample-chart')).not.toBeNull();
-    expect(document.querySelector('#goal')?.textContent).toContain("Friday's first light");
+    expect(document.querySelector('#goal')?.textContent).toContain('five nights');
     expect(document.querySelector('#load')).toBeNull();
     await click('sample');
-    expect(document.querySelector('#sample-page .legend')?.textContent).toContain('actual reading time');
+    expect(document.querySelector('#sample-page .legend')?.textContent).toContain('The true level');
     await click('dialog-back');
     expect(document.querySelector('.help-footer a')?.getAttribute('href')).toBe('/glance/file/');
   });
   it('starts on the whole desk with no inspection or queued input', async () => {
     const debug = await boot();
     await click('new');
-    expect(document.querySelector('.watch.sheet-open')).toBeNull();
+    expect(document.getElementById('sheet')?.hidden).toBe(true);
     expect(document.querySelector('#scene')).not.toBeNull();
     expect(document.querySelectorAll('.gauge')).toHaveLength(2);
     expect(document.querySelector('[data-g="level"] .by')?.textContent).toBe('not read');
-    expect(document.querySelector('.first-call')?.textContent).toContain('First, find out how high it is.');
+    expect(document.querySelector('.first-call')?.textContent).toContain('find out how high the water is');
     expect(state(debug).minute).toBe(1320);
     expect(state(debug).inputs).toHaveLength(0);
     await tap(document.querySelector('.first-call [data-job="level"]') as HTMLElement);
@@ -121,9 +109,8 @@ describe('title and first call', () => {
       insist: false,
     });
     expect(document.querySelector('.first-call')).toBeNull();
-    expect(document.querySelector('#concern')?.textContent).toContain('waiting for an answer');
     await debug.step(1);
-    expect(document.querySelector('#concern')?.textContent).toMatch(/Dai.*level.*about 22:/);
+    expect(document.querySelector('#people')?.textContent).toMatch(/Dai.*reading the level, back 22:/);
   });
   it('asks before discarding a saved week and resumes the old fingerprint', async () => {
     const expected = newGame(7);
@@ -158,32 +145,12 @@ describe('desk sheets and reading labels', () => {
     expect(document.querySelector('.topbar')).toBe(top);
     expect(document.querySelector('[data-g="gate"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelectorAll('.turns [data-job="gate"]')).toHaveLength(6);
-    expect(document.querySelector('#clock-rate')?.textContent).toBe(
-      'Time continues slowly while this inspection is open. It does not stop.',
-    );
-    expect(document.getElementById('skip-bar')?.hidden).toBe(true);
+    expect(document.querySelector('#clock-rate')?.textContent).toBe('Time has stopped.');
     const before = state(debug).inputs.length;
     await click('x');
     expect(state(debug).inputs).toHaveLength(before);
-    // Before the first reading there is nothing to skip to: the one request comes back instead.
-    expect(document.getElementById('skip-bar')?.hidden).toBe(true);
+    expect(document.getElementById('sheet')?.hidden).toBe(true);
     expect(document.querySelector('.first-call [data-job="level"]')).not.toBeNull();
-  });
-  it('preserves controls and forecast disclosure across actual minute updates', async () => {
-    const debug = await boot();
-    await click('new');
-    chooseGauge('gate');
-    const buttons = [...document.querySelectorAll('.sheet [data-job]')];
-    const details = document.querySelector('.sheet details') as HTMLDetailsElement;
-    details.open = true;
-    await debug.step(3);
-    [...document.querySelectorAll('.sheet [data-job]')].forEach((b, i) => {
-      expect(b).toBe(buttons[i]);
-    });
-    expect(details.open).toBe(true);
-    await click('x');
-    chooseGauge('gate');
-    expect((document.querySelector('.sheet details') as HTMLDetailsElement).open).toBe(false);
   });
   it('does not promise a successful job before the actual HF answer', async () => {
     const debug = await boot();
@@ -210,34 +177,31 @@ describe('desk sheets and reading labels', () => {
       clarity: 0.5,
       skipped: false,
     };
-    expect(readingTime(r)).toBe('read 22:30 (as written)');
+    expect(readingTime(r)).toBe('read 22:30');
     expect(
-      reportBody(
-        {
-          ...SAMPLE_DAWN,
-          misses: [
-            {
-              at: 1380,
-              who: 'dai',
-              gauge: 'level',
-              said: 3.8,
-              truth: 4.1,
-              cause: 'unattributed',
-              caught: false,
-            },
-          ],
-        },
-        false,
-      ),
-    ).toContain('Reading at 23:00');
+      reportBody({
+        ...SAMPLE_DAWN,
+        misses: [
+          {
+            at: 1380,
+            who: 'dai',
+            gauge: 'level',
+            said: 3.8,
+            truth: 4.1,
+            cause: 'unattributed',
+            caught: false,
+          },
+        ],
+      }),
+    ).toContain('23:00');
     expect(r.at).toBe(1380);
   });
   it('preserves the gate reading label and offers only the actual opening crew', async () => {
     const debug = await boot();
     await click('new');
     chooseGauge('gate');
-    expect(document.querySelector('.sheet .soft')?.textContent).toContain('last gate reading');
-    expect(document.querySelector('.segmented [data-k="callum"]')).toBeNull();
+    expect(document.querySelector('.sheet .soft')?.textContent).toContain('as Dai told me at 22:00');
+    expect(document.querySelector('.crew')).toBeNull();
     expect(
       state(debug)
         .keepers.filter((k) => k.on)
@@ -308,7 +272,6 @@ it('holds menu time, keeps speeds in the menu, and stops Skip on the first deliv
         state(debug).inputs,
         state(debug).minute,
         state(debug).chapter ?? undefined,
-        state(debug).rules,
         state(debug).applied,
       ),
     ),
@@ -322,7 +285,7 @@ it('shows save failure without adding a manual Save action', async () => {
     throw new DOMException('Full', 'QuotaExceededError');
   });
   chooseGauge('gate');
-  tap(document.querySelector('.turns [data-job]') as HTMLElement);
+  await tap(document.querySelector('.turns [data-job]') as HTMLElement);
   expect(document.querySelector('#save-warning')?.textContent).toContain('could not save');
   set.mockRestore();
   await click('menu');
@@ -387,16 +350,15 @@ it('allows a privacy note without a run or another dialog', async () => {
   expect(lab.openSendDialog).not.toHaveBeenCalled();
 });
 
-it('scrolls the sheet to new radio words while leaving the initial first call visible', async () => {
+it('scrolls the radio to the newest words', async () => {
   const debug = await boot();
   await click('new');
-  const sheet = document.getElementById('sheet') as HTMLElement;
-  expect(sheet.scrollTop).toBe(0);
+  const radio = document.getElementById('radio') as HTMLElement;
   await tap(document.querySelector('.first-call [data-job]') as HTMLElement);
-  Object.defineProperty(sheet, 'scrollHeight', { configurable: true, value: 600 });
-  sheet.scrollTop = 0;
+  Object.defineProperty(radio, 'scrollHeight', { configurable: true, value: 600 });
+  radio.scrollTop = 0;
   await debug.step(1);
-  expect(sheet.scrollTop).toBe(600);
+  expect(radio.scrollTop).toBe(600);
 });
 
 it('keeps gate job identity when the real worker forecast arrives', async () => {
@@ -508,37 +470,10 @@ it('preserves the saved run and receipts when shared admission fails', async () 
   expect(document.querySelector('#continuity')).toBeNull();
 });
 
-it('resumes an old paused chapter through the ordinary Resume button', async () => {
-  window.history.replaceState({}, '', '/');
-  const run = newGame(7);
-  queueInput(run, { kind: 'ask', keeper: 'dai', job: 'level', insist: true });
-  step(run);
-  queueInput(run, { kind: 'pause' });
-  step(run);
-  for (let i = 0; i < 100 && !run.chapterPaused; i++) step(run);
-  expect(run.chapterPaused).toBe(true);
-  localStorage.setItem('glance-cast-local-v3', JSON.stringify(localFixture(run)));
-  const debug = await boot();
-  await click('cont');
-  await click('menu');
-  await click('dialog-back');
-  expect(state(debug).chapterPaused).toBe(false);
-  expect(state(debug).inputs.at(-1)?.kind).toBe('resume');
-});
-
-it('keeps the town goal beside gate orders and offers the lightning comparison', async () => {
+it('shows the goal on the first night only', async () => {
   await boot();
   await click('new');
-  chooseGauge('gate');
-  expect(document.querySelector('#desk-goal')?.textContent).toContain('town dry');
-  expect(document.querySelector('#desk-goal')?.textContent).toContain("Friday's first light");
-  expect(document.querySelector('#sheet #desk-goal')).toBeNull();
-  const panel = required(document.getElementById('sheet'));
-  panel.scrollTop = 200;
-  await click('compare-observations');
-  expect(panel.scrollTop).toBe(0);
-  expect(document.querySelector('#observation')?.textContent).toContain('next lightning flash');
-  await click('x');
+  expect(document.querySelector('#desk-goal')?.textContent).toContain('the town dry');
 });
 
 // One immutable, actual seeded source fixture serves separate UI and replay controls.
@@ -564,12 +499,11 @@ describe('saved lightning comparison', () => {
     const flash = required(run.flashes.at(-1));
     expect(run.minute - flash.at).toBeGreaterThanOrEqual(31);
     const before = fingerprint(run);
-    await click('compare-observations');
+    chooseGauge('level');
     expect(document.querySelector('#observation svg')).not.toBeNull();
-    expect(document.querySelector('#observation')?.textContent).toContain('solid line is Dai');
-    expect(document.querySelector('#observation')?.textContent).toContain('saved image');
-    expect(document.querySelector('#observation')?.textContent).toContain('different times');
-    expect(document.querySelector('#observation')?.textContent).not.toContain(flash.level.toFixed(2));
+    const drawn = required(document.querySelector('#observation')).textContent;
+    expect(drawn).toContain(`Lightning ${flash.level.toFixed(1)}`);
+    expect(drawn).toContain(`Dai ${required(run.board.level).value.toFixed(1)}`);
     await debug.step(0);
     expect(fingerprint(run)).toBe(before);
   });
@@ -579,7 +513,6 @@ describe('saved lightning comparison', () => {
       saved.inputs,
       saved.state.minute,
       saved.state.chapter ?? undefined,
-      saved.state.rules,
       saved.state.applied,
     );
     expect(exportRun(run, '4.17.0')).toEqual(saved);
@@ -595,10 +528,10 @@ it('lets the player mark a received reading and remove the note through ordinary
   for (let n = 0; n < 50 && !run.board.level; n++) await debug.step(1);
   expect(run.board.level).not.toBeNull();
   chooseGauge('level');
-  expect(document.getElementById('reading-note')?.textContent).toContain('Doubt this reading');
+  expect(document.getElementById('reading-note')?.textContent).toContain('I doubt this figure');
   await click('reading-note');
   await debug.step(1);
-  expect(document.querySelector('[data-g="level"]')?.textContent).toContain('Marked for another check');
+  expect(document.getElementById('clock-rate')?.textContent).toContain('question mark beside that figure');
   chooseGauge('level');
   expect(document.getElementById('reading-note')?.getAttribute('aria-pressed')).toBe('true');
   await click('reading-note');
@@ -625,18 +558,14 @@ it('keeps quiet feedback choices local until Submit and uses the SDK literal lab
   );
 });
 
-it('offers the twelve-night public watch directly and retains the physical dam choice', async () => {
-  const debug = await boot();
-  expect(document.getElementById('extended-watch')).toBeNull();
-  expect(document.getElementById('goal')?.textContent).toContain('twelve nights');
-  expect(document.getElementById('goal')?.textContent).toContain('second Friday');
-  expect(document.querySelector('#dam-choice option[value="upper"]')?.textContent).toContain('harder');
+it('says how long the week is, and what the information page explains', async () => {
+  await boot();
+  expect(document.getElementById('goal')?.textContent).toContain('five nights, Monday to Friday');
   await click('help');
-  expect(document.getElementById('about')?.textContent).toContain('twelve nights');
+  expect(document.getElementById('about')?.textContent).toContain('five nights');
   await click('new');
-  expect(state(debug).rules?.edition).toBe('extended-2');
-  expect(document.getElementById('about')?.textContent).toContain('twelve nights');
-  expect(document.getElementById('about')?.textContent).toContain('you marked that report as doubted');
+  expect(document.getElementById('about')?.textContent).toContain('about forty minutes later');
+  expect(document.body.textContent).not.toMatch(/agenc|partner|optional/i);
 });
 
 // SCOPE: HF3 saved rules are evidence, not an alternate current engine path.
@@ -668,7 +597,7 @@ it('offers a new game when a current-version saved watch cannot replay', async (
   expect(localStorage.getItem('glance-cast-local-v3')).toBe(saved);
 });
 
-it('accounts real frame minutes under the admitted inspector and holds menus and legacy inspections', async () => {
+it('stops the night while a page or the menu is open, and goes on afterwards', async () => {
   let frame: FrameRequestCallback = () => {};
   let now = 10000;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
@@ -676,11 +605,9 @@ it('accounts real frame minutes under the admitted inspector and holds menus and
     frame = next;
     return 1;
   });
-  const run = newGame(7, undefined, { edition: 'extended-2', dam: 'valley', outcomes: 'private-scenes-1' });
-  localStorage.setItem('glance-cast-local-v3', JSON.stringify(localFixture(run)));
+  localStorage.setItem('glance-cast-local-v3', JSON.stringify(localFixture(newGame(7))));
   const debug = await boot();
   await click('cont');
-  chooseGauge('level');
   const initial = state(debug).minute;
   const advance = async (frames: number) => {
     for (let i = 0; i < frames; i++) {
@@ -689,29 +616,16 @@ it('accounts real frame minutes under the admitted inspector and holds menus and
       for (let n = 0; n < 100; n++) await Promise.resolve();
     }
   };
-  await advance(12);
-  expect(state(debug).minute).toBe(initial + 1);
-  expect(document.getElementById('clock-rate')?.textContent).toContain('continues slowly');
-  expect(document.querySelector('.watch')?.getAttribute('data-sheet-id')).toBe('gauge-level-dai');
-  await click('menu');
-  const beforeMenu = state(debug).minute;
+  chooseGauge('level');
   await advance(40);
-  expect(state(debug).minute).toBe(beforeMenu);
+  expect(state(debug).minute).toBe(initial);
+  await click('x');
+  await click('menu');
+  await advance(40);
+  expect(state(debug).minute).toBe(initial);
   await click('dialog-back');
   await advance(12);
-  expect(state(debug).minute).toBe(beforeMenu + 1);
-});
-
-it('offers all implemented scenes in every ordinary new game without feature switches', async () => {
-  window.history.replaceState({}, '', '/');
-  const debug = await boot();
-  expect(document.getElementById('shift-outcomes')).toBeNull();
-  expect(document.getElementById('private-scenes')).toBeNull();
-  expect(document.getElementById('extended-watch')).toBeNull();
-  await click('new');
-  expect(state(debug).rules).toEqual({ edition: 'extended-2', dam: 'valley', outcomes: 'private-scenes-1' });
-  expect(state(debug).outcomes).toBeDefined();
-  expect(state(debug).privateScenes).toBeDefined();
+  expect(state(debug).minute).toBe(initial + 1);
 });
 
 it('says at once that a new game is being prepared, and takes no second press', async () => {
@@ -762,7 +676,7 @@ it('names nobody on the title page, and says how to ask and insist on the first 
   expect(document.body.textContent).not.toMatch(/Life during|Dai|Bilal|Nerys|Wren/);
   await click('new');
   await vi.waitFor(
-    () => expect(document.querySelector('.first-call')?.textContent).toContain('Hold it to insist.'),
+    () => expect(document.querySelector('.first-call')?.textContent).toContain('Hold the button to insist.'),
     { timeout: 20_000 },
   );
 });

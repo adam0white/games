@@ -53,8 +53,7 @@ export function resumeFrom(c: LiveCopy, saved: Export): GameState | null {
       c.run.state.minute > saved.state.minute ||
       c.run.state.applied > saved.state.applied ||
       !begins(saved.inputs, c.run.inputs) ||
-      canonicalPersona([c.run.state.rules ?? null, c.run.state.chapter ?? null]) !==
-        canonicalPersona([saved.state.rules ?? null, saved.state.chapter ?? null])
+      canonicalPersona(c.run.state.chapter ?? null) !== canonicalPersona(saved.state.chapter ?? null)
     )
       return null;
     const s = openCopy(c);

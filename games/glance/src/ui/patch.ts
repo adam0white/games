@@ -4,18 +4,13 @@
  */
 
 /** What the page itself adds to an element after drawing it. New markup never takes these away. */
-const KEPT_CLASSES = ['tutorial-target', 'holding', 'nudge'];
-const CUE = 'tutorial-cue';
+const KEPT_CLASSES = ['holding', 'nudge'];
 
 /** Two elements are the same control when their tag and their purpose agree. */
 function purpose(node: Node): string {
   if (!(node instanceof Element)) return String(node.nodeType);
   const data = [...node.attributes]
-    .filter(
-      (a) =>
-        a.name === 'id' ||
-        /^data-(g|k|t|job|talk|outcome|private|corner|viewing|inn|watch-arrangements)$/.test(a.name),
-    )
+    .filter((a) => a.name === 'id' || /^data-(g|k|t|job|inn|who|clear|stand|unstand)$/.test(a.name))
     .map((a) => `${a.name}=${a.value}`);
   return `${node.tagName} ${data.join(' ')}`;
 }
@@ -23,7 +18,6 @@ function purpose(node: Node): string {
 function attributes(old: Element, fresh: Element): void {
   const kept = KEPT_CLASSES.filter((name) => old.classList.contains(name));
   if (kept.length) fresh.classList.add(...kept);
-  if (old.getAttribute('aria-describedby') === CUE) fresh.setAttribute('aria-describedby', CUE);
   // Whether a note is folded out is the player's choice.
   for (const { name, value } of [...fresh.attributes])
     if (name !== 'open' && old.getAttribute(name) !== value) old.setAttribute(name, value);

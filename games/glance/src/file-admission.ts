@@ -130,7 +130,6 @@ export async function admitFile(text: string): Promise<{ state: GameState; conte
         state.minute < sourceRun.state.minute ||
         state.applied < sourceRun.state.applied ||
         JSON.stringify(raw.state?.chapter) !== JSON.stringify(sourceRun.state?.chapter) ||
-        JSON.stringify(raw.state?.rules) !== JSON.stringify(sourceRun.state?.rules) ||
         JSON.stringify(raw.inputs.slice(0, sourceRun.inputs.length)) !== JSON.stringify(sourceRun.inputs)))
   )
     throw Error('Current run does not continue the original file.');

@@ -211,7 +211,7 @@ it('shows preparation errors only at ?lab=1 and gives every player a clear messa
   expect(host.textContent).not.toContain('private diagnostic');
 });
 
-it.each(['{"run":', 'null', '"text"', '{}', '{"run":{"game":"glance@hf414-1"}}'])(
+it.each(['{"run":', 'null', '"text"', '{}', '{"run":{"game":"glance@hf417-4"}}'])(
   'opens the earlier-version page for the damaged or old save %s, and begins again from it',
   async (damaged) => {
     localStorage.setItem(LOCAL_KEY, damaged);
