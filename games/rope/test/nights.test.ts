@@ -81,6 +81,8 @@ it('does not let somebody who turned for home climb again late in the day, unles
   wren.pos = { place: 'col', leg: null, t: 0 };
   wren.path = [];
   const up = (asking?: string) => offersFor(c, 'wren', asking).some((o) => o.id.startsWith('up:'));
+  // The way is chosen, so nobody waits for that.
+  c.leader.route = 'ridge';
   c.minute = c.day * 1440 + 17 * 60;
   expect(up()).toBe(true);
   wren.turnedAt = c.day * 1440 + 13 * 60;

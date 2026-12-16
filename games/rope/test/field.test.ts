@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest';
-import { offersFor, personOf, queueInput, replay, snapshot, startClimb, step } from '../src/sim/climb.ts';
+import {
+  MOUNTAINS,
+  offersFor,
+  personOf,
+  queueInput,
+  replay,
+  snapshot,
+  startClimb,
+  step,
+} from '../src/sim/climb.ts';
 import { FRAMEWORK_VERSION, packState, readBladder } from '../src/sim/hf4.ts';
 import { exportClimb, replayExport } from '../src/sim/season.ts';
 import { recordInputs } from './archive.ts';
@@ -25,7 +34,7 @@ it('a new scout offer has real travel cost, HF resolution and no distant report'
   const answer = s.lines.find((l) => l.input === 1);
   expect(answer).toBeDefined();
   const offer = offersFor(s, 'oskar', 'scout-route').find((o) => o.id.startsWith('scout:'));
-  expect(offer?.duration).toBeGreaterThan(60);
+  expect(offer?.duration).toBeGreaterThanOrEqual(MOUNTAINS.hollin!.legs[0]!.minutes);
   expect(offer?.risk?.chance).toBeGreaterThan(0);
   expect(answer?.reason).not.toBe('unavailable');
   // Walk the leader out of hearing without changing the scout's own travel.

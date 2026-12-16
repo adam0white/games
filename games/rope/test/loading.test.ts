@@ -9,6 +9,7 @@ import { newSeason, nextClimb, type SeasonState } from '../src/sim/season.ts';
 import { runFrames } from '../src/ui/frames.ts';
 import { Game } from '../src/ui/game.ts';
 import { playScripted } from './script.ts';
+import { ValleyWorker } from './valley-worker.ts';
 
 const hf = vi.hoisted(() => ({ restores: 0 }));
 vi.mock('@adam0white/human-framework', async (original) => {
@@ -55,7 +56,9 @@ interface FakeWorker {
   onerror: (() => void) | null;
   terminated: boolean;
 }
+/** Replays of the day, and lives of the days between two climbs. */
 let workers: FakeWorker[] = [];
+let valleys: FakeWorker[] = [];
 let games: Game[] = [];
 // A test reaches private members of the page.
 type Driver = any;
@@ -77,6 +80,7 @@ beforeAll(() => {
 }, SLOW);
 beforeEach(() => {
   workers = [];
+  valleys = [];
   hf.restores = 0;
   // A tab the player has left gets no animation frames. Loading must not need them.
   vi.stubGlobal('requestAnimationFrame', () => 0);
@@ -85,16 +89,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async () => ({ ok: false }));
   vi.stubGlobal(
     'Worker',
-    class {
-      onmessage = null;
-      onerror = null;
-      terminated = false;
-      constructor() {
-        workers.push(this);
-      }
-      postMessage() {}
-      terminate() {
-        this.terminated = true;
+    class extends ValleyWorker {
+      constructor(url: URL) {
+        super(url);
+        (this.valley ? valleys : workers).push(this as FakeWorker);
       }
     },
   );
@@ -128,7 +126,8 @@ it(
     watch.disconnect();
     expect(game.climb.climbNo).toBe(2);
     expect(hf.restores).toBe(0);
-    expect(workers.every((worker) => worker.terminated)).toBe(true);
+    // Their memory goes with the worker. The page never held a second live climb.
+    expect(valleys.map((worker) => worker.terminated)).toEqual([true]);
     expect([...shown].some((words) => /day [1-4] of 4/.test(words))).toBe(true);
 
     queueInput(game.climb, { t: 'lead', dir: 'up' });
@@ -221,7 +220,7 @@ it(
     game.branch = best;
     await game.advanceNow();
     expect(game.climb.climbNo).toBe(2);
-    expect(game.season).toBe(second.season);
+    expect(valleys.map((worker) => worker.terminated)).toEqual([true, true]);
     expect(game.season.past[0].branch).toEqual(best);
     expect(game.season.history[0].branch).toEqual(best);
     expect(game.preparing).toBeNull();

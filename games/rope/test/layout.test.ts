@@ -128,6 +128,9 @@ it('uses one top menu and information trigger, with the promise and all six reci
   expect(query('.where').textContent).toContain('turn back at 12');
   expect(query('.day-promise').getAttribute('aria-label')).toContain('12:00');
   expect(query('.day-bar').style.getPropertyValue('--dusk')).toBe(`${((1170 - 240) / 1140) * 100}%`);
+  // The people are one tap away, not six buttons that are always there.
+  expect(document.querySelectorAll('.targets .chip')).toHaveLength(0);
+  tap('[data-key="speak-to"]');
   expect(document.querySelectorAll('.targets .chip')).toHaveLength(6);
 });
 

@@ -8,10 +8,11 @@ A browser game built on the [Human Framework](https://github.com/adam0white/huma
 
 1. Choose **New game**. You lead Tamar Vale, Oskar, Nell, Bilal and Wren across a season of three mountains.
 2. At the hut, choose when to turn back, or choose **We'll see** to make no promise.
-3. Use **lead on**, **go down** and **stop** in the bottom row to control your own movement. **stay with them** keeps you with the party. Select a person to offer **walk to** that person instead.
-4. Select a person or the whole party before making a request. Only people nearby can hear you. Rest, eat and wait send a gentle request immediately. **Ask more firmly…** opens the pressure choices. Each person can refuse.
-5. Read their answers and watch for calls, injuries and people falling behind. The **Journal** records what happened. The information button explains the current part of the climb.
-6. After each climb, read what happened to each person and the comparison with one selected input removed. Continue to the next mountain or close the season.
+3. The bottom row is for your own moves: **lead on**, **go down**, and **stop** while you walk. Below a steep stretch it offers **secure a rope**. **more moves** holds the rest. The others wait at the hut until you lead on.
+4. The row above it is for what you say. **to everyone** picks whom you speak to. **climb on** and **turn back** are beside it, and **more requests** holds the rest. Only people nearby can hear you. Rest, eat and wait send a gentle request immediately. **Ask more firmly…** opens the pressure choices. Each person can refuse.
+5. Where the path splits, people wait until you choose a way. Each way says how long it takes, and lets you secure a rope there first. A fall on a steep stretch without a rope can hurt somebody badly.
+6. Read their answers and watch for calls, injuries and people falling behind. The **Journal** records what happened. The information button explains the current part of the climb.
+7. After each climb, read what happened to each person and the comparison with one selected input removed. Continue to the next mountain or close the season.
 
 Time advances automatically during play. It slows for answers and calls. Opening the menu or an information panel stops time. **Menu** offers **Feedback**, **Full screen**, **All games**, a **Recording** switch and **New game**. **Resume** closes the menu. When an unfinished season is available, **New game** asks for confirmation before replacing it.
 

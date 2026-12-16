@@ -100,7 +100,7 @@ it('keeps every button the same element, and its focus, while time stands still'
 
 it('keeps the folded-out warning open and the people row in place when the words change', () => {
   d.target = 'all';
-  d.panel = 'main';
+  d.panel = 'people';
   d.renderSheet();
   const chip = key('to:nell');
   memberState(d.climb, 'nell').asks = { at: d.climb.minute };
@@ -114,25 +114,24 @@ it('says once why nobody can be asked', () => {
   for (const mem of d.climb.members) mem.pos = { leg: last, t: 0.9 };
   d.renderSheet();
   expect(text('.verbs-reason')).toBe('They cannot hear you. Walk closer.');
-  expect(document.querySelectorAll('.people-verbs .verb-reason')).toHaveLength(0);
-  expect(key('verb:climb')?.disabled).toBe(true);
+  // What cannot be asked is not shown. The way to make it possible is.
+  expect(key('verb:climb')).toBeNull();
+  expect(key('verb:with')?.textContent).toBe('stay with them');
   // With everyone home there is nobody to walk closer to.
   for (const mem of d.climb.members) mem.homeAt = d.climb.minute;
   d.renderSheet();
   expect(text('.verbs-reason')).toBe('Everyone is back at the hut.');
-  expect(key('verb:climb')?.disabled).toBe(true);
+  expect(key('verb:with')).toBeNull();
 });
 
 it('says once, above the requests, that their food is gone, and keeps the row as it was', () => {
   const c = d.climb;
   const row = () =>
-    [...document.querySelectorAll('.people-verbs > :not(.verbs-reason)')]
-      .slice(0, 6)
-      .map((el) => el.textContent);
+    [...document.querySelectorAll('.people-verbs > :not(.verbs-reason)')].map((el) => el.textContent);
   d.panel = 'main';
   d.renderSheet();
   const before = row();
-  expect(before[5]).toContain('more requests');
+  expect(before).toEqual(['to everyone ▾', 'climb on', 'turn back', 'more requests ▾']);
   const leg = MOUNTAINS[c.mountain]?.legs[0]?.id;
   for (const mem of c.members) {
     mem.rations = 0;
@@ -142,7 +141,10 @@ it('says once, above the requests, that their food is gone, and keeps the row as
   d.renderSheet();
   expect(row()).toEqual(before);
   expect(text('.verbs-reason')).toBe('They have no food left. You can share yours.');
-  expect(key('verb:eat')?.disabled).toBe(true);
+  d.panel = 'more';
+  d.renderSheet();
+  expect(key('verb:rest')).not.toBeNull();
+  expect(key('verb:eat')).toBeNull();
 });
 
 it('lets someone still hurt speak once, and leaves them at the hut if the player says so', async () => {
@@ -245,32 +247,40 @@ it('tells how far it is to the summit by each way, the wind on it, and who is on
   const hollin = MOUNTAINS[c.mountain];
   const ways = hollin?.legs.filter((l) => l.from === 'col') ?? [];
   expect(ways.map((l) => l.id)).toEqual(['ridge', 'gully']);
-  // 300 minutes to the pass, then the first way up from there.
   d.climbIntro();
-  expect(text('.hut-sheet')).toContain('Summit: about 8 h away.');
+  expect(text('.hut-sheet')).toContain('Summit: about 10:30 without ropes.');
   d.closePage();
   c.leader.pos = { place: 'col', leg: null, t: 0 };
   memberState(c, 'oskar').pos = { place: null, leg: 'gully', t: 0.02 };
   d.panel = 'route';
   d.renderSheet();
   expect(text('.sheet .label')).toContain('Which way up?');
-  // Ridge and step are 104 and 72 minutes on the map, the channel and the scramble 78 and 39.
-  expect(key('verb:route:ridge')?.textContent).toContain('About 3 h to the summit, open to the wind.');
+  // Ridge and step are 67 and 49 minutes on the map, the channel and the scramble 55 and 30. A party takes longer.
+  expect(key('verb:route:ridge')?.textContent).toContain('About 2 h 10 min to the summit, open to the wind.');
   expect(key('verb:route:gully')?.textContent).toContain(
-    'About 2 h to the summit, out of the wind. Oskar is on it.',
+    'About 1 h 40 min to the summit, out of the wind. Oskar is on it.',
   );
+  // The leader walks on once a way is chosen, so a rope on that way is offered here.
+  key('verb:fix:gully')?.click();
+  expect(c.inputs.at(-1)).toMatchObject({ t: 'fix', via: 'gully' });
+  expect(c.leader).toMatchObject({ route: 'gully', fixing: { leg: 'gully' } });
+  for (let i = 0; i < 26; i++) step(c);
+  d.panel = 'route';
+  d.renderSheet();
+  expect(key('verb:fix:gully')).toBeNull();
+  expect(key('verb:route:gully')?.textContent).toContain('The rope is secure.');
+  expect(key('verb:fix:ridge')).not.toBeNull();
 });
 
 it('offers the rope as a button where the leader stops for it', () => {
   const c = d.climb;
   c.leader.pos = { place: 'tower', leg: null, t: 0 };
   for (const m of c.members) m.pos = { place: 'tower', leg: null, t: 0 };
+  d.disc.unlocked = ['rope', 'fix'];
   d.panel = 'main';
   d.renderSheet();
-  const button = [...document.querySelectorAll<HTMLButtonElement>('.ask-bar button')].find(
-    (b) => b.textContent === 'secure a rope',
-  );
-  expect(button).toBeDefined();
+  const button = key('verb:fix');
+  expect(button?.closest('.leader-bar')).not.toBeNull();
   button?.click();
   expect(c.inputs.at(-1)).toMatchObject({ t: 'fix' });
 });
@@ -315,4 +325,86 @@ it('says on the last page who reached a summit, who was hurt and who was late', 
   // One flag, on the one summit they reached.
   expect(document.querySelectorAll('.page .peaks path[fill="var(--rope)"]')).toHaveLength(1);
   expect(document.querySelector('header')?.textContent ?? text('#app')).not.toContain('turn back at 13:00');
+});
+
+it('shows at most eight choices and skip, says each thing once, and offers nothing that cannot be done', () => {
+  const c = d.climb;
+  d.disc.unlocked = ['insist', 'tell', 'promise', 'rope', 'fix', 'pack', 'share'];
+  d.disc.seen = ['intro-skip'];
+  const at = (place: string | null, leg: string | null = null, t = 0) => ({ place, leg, t });
+  const places: Record<string, [object, object]> = {
+    'on the path together': [at(null, 'meadow', 0.5), at(null, 'meadow', 0.5)],
+    'where the way splits': [at('col'), at('col')],
+    'below a stretch that takes a rope': [at('tower'), at('tower')],
+    'everybody out of earshot': [at('summit'), at(null, 'meadow', 0.5)],
+    'the others far below': [at('col'), at(null, 'snow', 0.4)],
+    'beside somebody who is hurt': [at(null, 'ridge', 0.4), at(null, 'ridge', 0.4)],
+  };
+  for (const [name, [leader, others]] of Object.entries(places)) {
+    c.leader.pos = leader;
+    for (const m of c.members) m.pos = { ...others };
+    if (name === 'beside somebody who is hurt')
+      memberState(c, 'nell').injuries.push({ at: c.minute, leg: 'ridge', severity: 0.2, caught: false });
+    d.panel = 'main';
+    d.renderSheet();
+    const choices = [
+      ...document.querySelectorAll<HTMLButtonElement>('.sheet .verb, .sheet .force, .leader-bar .verb'),
+    ];
+    expect(choices.length, name).toBeLessThanOrEqual(8);
+    expect(
+      choices.filter((b) => b.disabled).map((b) => b.textContent),
+      name,
+    ).toEqual([]);
+    const said = [...document.querySelectorAll('#app *')]
+      .filter((el) => !el.children.length && !el.closest('[hidden], .skip-button'))
+      .map((el) => el.textContent?.trim() ?? '')
+      .filter((words) => words.split(/\s+/).length > 3);
+    expect(
+      said.filter((words, i) => said.indexOf(words) !== i),
+      name,
+    ).toEqual([]);
+  }
+});
+
+it('shows each further move once, and none that nobody could hear', () => {
+  const c = d.climb;
+  d.disc.unlocked = ['insist', 'tell', 'promise', 'rope', 'fix', 'pack', 'share'];
+  c.known = ['ridge-solid'] as typeof c.known;
+  c.leader.pos = { place: 'tower', leg: null, t: 0 };
+  for (const m of c.members) m.pos = { place: 'tower', leg: null, t: 0 };
+  const words = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('.sheet .verb, .leader-bar .verb')].map(
+      (b) => b.textContent,
+    );
+  d.panel = 'leader-more';
+  d.renderSheet();
+  expect(words()).toContain('tell');
+  expect(words().filter((w, i, all) => all.indexOf(w) !== i)).toEqual([]);
+  for (const m of c.members) m.pos = { place: null, leg: 'meadow', t: 0.1 };
+  d.renderSheet();
+  expect(words()).not.toContain('tell');
+});
+
+it('lets you ask the others again once the one who fell is walking down', () => {
+  const c = d.climb;
+  c.leader.pos = { place: null, leg: 'ridge', t: 0.6 };
+  for (const m of c.members) m.pos = { place: null, leg: 'ridge', t: 0.5 };
+  const nell = memberState(c, 'nell');
+  nell.injuries.push({ at: c.minute, leg: 'ridge', severity: 0.2, caught: false });
+  const choices = () =>
+    [...document.querySelectorAll('.sheet .verb, .sheet .force, .leader-bar .verb')].map(
+      (b) => b.textContent,
+    );
+  d.panel = 'main';
+  d.renderSheet();
+  expect(choices()).toContain('turn her back');
+  expect(choices()).not.toContain('climb on');
+  nell.move = { leg: 'ridge', dir: 'down', fromT: 0.5, toT: 0, start: c.minute, end: c.minute + 30 };
+  d.renderSheet();
+  expect(choices()).toEqual(expect.arrayContaining(['walk to Nell', 'climb on', 'turn back']));
+  expect(choices().length).toBeLessThanOrEqual(8);
+  // Far from all of them, the sheet says once that nobody can hear.
+  c.leader.pos = { place: null, leg: 'meadow', t: 0.1 };
+  d.renderSheet();
+  expect(document.querySelector('.sheet')?.textContent?.match(/hear you/g)).toHaveLength(1);
 });

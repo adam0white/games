@@ -8,7 +8,16 @@ import {
 } from '@adam0white/human-framework';
 import { createPersona } from '@adam0white/lab-client';
 import { expect, it } from 'vitest';
-import { advanceFrame, queueInput, replay, restore, snapshot, startClimb, step } from '../src/sim/climb.ts';
+import {
+  advanceFrame,
+  MOUNTAINS,
+  queueInput,
+  replay,
+  restore,
+  snapshot,
+  startClimb,
+  step,
+} from '../src/sim/climb.ts';
 import { FRAMEWORK_VERSION, hfRunOf, need, packState } from '../src/sim/hf4.ts';
 import { castIdOf } from '../src/sim/party.ts';
 import {
@@ -66,7 +75,7 @@ it('records an actual public climbing answer and a costed completed hut-path rec
   expect(completed).toBeDefined();
   if (completed?.kind === 'action.resolved')
     expect(completed.payload.outcome!.end - completed.payload.outcome!.start).toBeGreaterThanOrEqual(
-      90 * 60000,
+      MOUNTAINS.hollin!.legs[0]!.minutes * 60000,
     );
 });
 
@@ -168,14 +177,15 @@ it('continues the same public Run through a short valley interval', () => {
   for (let i = 0; i < 3; i++) step(climb);
   const before = archiveOf(climb);
   const from = climb.minute;
-  valley(climb, from + 120);
+  // Short of the hour after which the past is cut away.
+  valley(climb, from + 50);
   const after = archiveOf(climb);
   expect(readRunHistory(after).length).toBeGreaterThan(readRunHistory(before).length);
   expect(after.initial).toEqual(before.initial);
   expect(replayHF(after).ok).toBe(true);
   const resumed = restore(packState(climb));
-  valley(climb, from + 125);
-  valley(resumed, from + 125);
+  valley(climb, from + 55);
+  valley(resumed, from + 55);
   const a = JSON.parse(snapshot(resumed)),
     b = JSON.parse(snapshot(climb));
   function differences(a: unknown, b: unknown, path = ''): string[] {

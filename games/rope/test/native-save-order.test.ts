@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { step } from '../src/sim/climb.ts';
 import { FRAMEWORK_VERSION, packState } from '../src/sim/hf4.ts';
-import * as seasons from '../src/sim/season.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 
@@ -111,7 +110,10 @@ it('keeps technical error text to the lab view while recovery and season notices
   vi.stubGlobal(
     'Worker',
     class {
-      postMessage() {}
+      onerror: ((e: { message: string }) => void) | null = null;
+      postMessage() {
+        setTimeout(() => this.onerror?.({ message: raw }), 0);
+      }
       terminate() {}
     },
   );
@@ -151,14 +153,10 @@ it('keeps technical error text to the lab view while recovery and season notices
 
     d.climb.over = true;
     d.debriefPage();
-    const next = vi.spyOn(seasons, 'nextClimbFrames').mockImplementation(() => {
-      throw new Error(raw);
-    });
     await d.advanceNow();
     expect(d.pageEl.textContent).toContain('The next climb could not start.');
     expect(d.pageEl.textContent.includes(raw)).toBe(lab);
     expect(d.pageEl.querySelector('[data-a="next"]').disabled).toBe(false);
-    next.mockRestore();
   }
   history.replaceState(null, '', '/');
 });

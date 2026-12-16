@@ -134,7 +134,7 @@ export function inputPhrase(inp: Input): string {
       const who = inp.to === 'all' ? 'everyone' : memberOf(inp.to).name;
       const verb = inp.force === 'ask' ? 'asked' : inp.force === 'urge' ? 'urged' : 'insisted that';
       const what: Record<string, string> = {
-        climb: 'climb on',
+        climb: 'keep climbing',
         descend: 'turn back',
         rest: 'rest',
         eat: 'eat',

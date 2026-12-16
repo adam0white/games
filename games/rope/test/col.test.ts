@@ -10,6 +10,8 @@ function toCol(seed: number): ClimbState {
     member.path = ['meadow', 'moraine', 'snow'];
   }
   s.leader.pos = { place: 'col', leg: null, t: 0 };
+  // The way is chosen, so they are climbing and not waiting for that when you ask.
+  s.leader.route = 'ridge';
   return s;
 }
 

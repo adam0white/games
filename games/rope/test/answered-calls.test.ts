@@ -6,9 +6,11 @@ import { askingWords, companyComing, haltReason, hurtCall, openAsks } from '../s
 import {
   attentionNeeded,
   attentionWords,
+  type HeardTold,
   skipEventStamp,
   skipFacts,
   skipStopWords,
+  tellHeard,
 } from '../src/ui/playback.ts';
 
 let c: ClimbState;
@@ -62,6 +64,10 @@ it('takes a yes to waiting as an answer, and a no as none', () => {
   c.inputs.push({ t: 'say', to: 'tamar', act: 'wait', force: 'ask', at: c.minute });
   const line = { at: c.minute, who: 'tamar', input: c.inputs.length - 1, reason: '', says: '' };
   c.lines.push({ ...line, verdict: 'refused' });
+  expect(openAsks(c)).toHaveLength(1);
+  c.lines.push({ ...line, verdict: 'deferred' });
+  expect(openAsks(c)).toHaveLength(0);
+  c.minute += 30;
   expect(openAsks(c)).toHaveLength(1);
   c.lines.push({ ...line, verdict: 'assented' });
   expect(openAsks(c)).toHaveLength(0);
@@ -134,4 +140,58 @@ it('does not stop Skip for hearing and food once everybody walks home', () => {
   // Somebody turned round again: it matters once more.
   memberState(c, 'nell').turnedAt = null;
   expect(change().stopped).toBe(true);
+});
+
+it('lets time go on for half an hour when whoever you sent will decide later, and not when they refuse', () => {
+  memberState(c, 'tamar').asks = { at: c.minute };
+  c.inputs.push({ t: 'say', to: 'wren', act: 'escort-reach', force: 'ask', with: 'tamar', at: c.minute });
+  const line = { at: c.minute, who: 'wren', input: c.inputs.length - 1, reason: '', says: '' };
+  c.lines.push({ ...line, verdict: 'refused' });
+  expect(attentionNeeded(c)).toBe(true);
+  c.lines.push({ ...line, verdict: 'deferred' });
+  expect(attentionNeeded(c)).toBe(false);
+  c.minute += 30;
+  expect(attentionNeeded(c)).toBe(true);
+});
+
+it('does not stop a Skip on the way down for a pair you wanted roped on the way up', () => {
+  const [a, b] = [memberState(c, 'tamar'), memberState(c, 'nell')];
+  c.inputs.push({ t: 'say', to: 'tamar', act: 'rope', force: 'ask', with: 'nell', at: c.minute });
+  a.pos = structuredClone(b.pos);
+  expect(skipFacts(c).pair).toEqual(['tamar', 'nell']);
+  c.leader.turnedAt = c.minute + 10;
+  expect(skipFacts(c).pair).toBeNull();
+});
+
+it('does not hold the leader back for somebody who wants to go down, or was sent to them', () => {
+  c.leader.move = { leg: c.leader.pos.leg, dir: 'up', fromT: 0.8, start: c.minute, minutes: 60 } as never;
+  for (const id of ['oskar', 'wren', 'nell']) memberState(c, id).pos = { ...c.leader.pos };
+  expect(waitingFor(c)).toEqual([]);
+  for (const id of ['oskar', 'wren']) memberState(c, id).homeAt = c.minute;
+  // Nell is beside you. Bilal and Tamar Vale are far below, and were the "half of the climbers" you waited for.
+  expect(waitingFor(c)).toEqual(expect.arrayContaining(['bilal', 'tamar']));
+  memberState(c, 'bilal').asks = { at: c.minute };
+  memberState(c, 'tamar').escortMeeting = { with: 'bilal', input: 0, until: c.minute + 30 };
+  expect(waitingFor(c)).toEqual([]);
+});
+
+it('stops Skip once for somebody who walks at the edge of earshot, not every few minutes', () => {
+  const told: HeardTold = new Map();
+  const wren = memberState(c, 'wren');
+  const near = { ...c.leader.pos };
+  const far = { ...wren.pos };
+  wren.pos = near;
+  const move = (pos: typeof near, minutes: number) => {
+    const [stamp, facts] = [skipEventStamp(c, told), skipFacts(c, told)];
+    wren.pos = pos;
+    c.minute += minutes;
+    const stopped = skipEventStamp(c, told) !== stamp;
+    const words = skipStopWords(facts, c, told);
+    if (stopped) tellHeard(told, facts, c);
+    return words;
+  };
+  expect(move(far, 1)).toBe('Skip stopped: Wren can no longer hear you.');
+  for (let i = 0; i < 5; i++) expect([move(near, 2), move(far, 2)]).toEqual(['', '']);
+  // Half an hour on, what is true then is news again.
+  expect(move(near, 12)).toBe('Skip stopped: Wren can hear you again.');
 });
