@@ -92,7 +92,9 @@ function follow(s: GameState, memo: Memo, tally: Tally) {
   const spoken = s.said.filter((x) => x.who === o.who && x.kind === 'answer' && x.at >= o.at);
   if (
     (k.job?.job === o.job && k.job.startedAt >= o.at) ||
-    spoken.some((x) => x.text.includes('doing it now'))
+    spoken.some((x) => x.text.includes('doing it now')) ||
+    // He had said yes and gone, and the dam was lost in the same minute.
+    (s.phase === 'end' && spoken.some((x) => x.text.includes('I’m going')))
   )
     tally.done++;
   else if (spoken.some((x) => /\b(no|not|won’t|can’t|cannot|first|instead|later)\b/i.test(x.text)))

@@ -680,3 +680,14 @@ it('names nobody on the title page, and says how to ask and insist on the first 
     { timeout: 20_000 },
   );
 });
+
+it('closes a sheet with Escape, and offers a standing order that opens the gate further', async () => {
+  await boot();
+  await click('new');
+  chooseGauge('gate');
+  const target = document.getElementById('standing-target') as HTMLSelectElement;
+  // The gate is shut at the start of the week.
+  expect(target.value).toBe('1');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  expect(document.getElementById('sheet')?.hidden).toBe(true);
+});
