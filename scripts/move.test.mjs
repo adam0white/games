@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { alreadyMoved, collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SENT, SLUGS, unpack, encodeSite, digest, moveDigest } from '../experiments/kit/move.js';
+import { alreadyMoved, collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SENT, SLUGS, unpack, encodeSite, digest, moveDigest, QUEUE as QUEUE_KEY } from '../experiments/kit/move.js';
 import { createHandler, isMovePath, MOVE_HEADERS, movePhase, NOTICE_TAG, wantsNotice } from '../src/worker.mjs';
 import { handoffFrom, redirectFrom, reservedPaths } from '../worker-settings.mjs';
 import { first } from './worker-first-match.mjs';
@@ -335,4 +335,84 @@ test('the routing sends every page address to the Worker on both hosts, so the s
   for (const path of ['/', '/lantern/', '/small/ring/', '/rope/', '/move/', '/move']) assert.ok(first(path), path);
   // Files are not pages: the handoff does not need them, and the redirect phase leaves them to the assets.
   assert.ok(!first('/kit/move-page.js') && !first('/kit/moved.js'));
+});
+
+test('15: a move brings tutorial progress and only counts changed games', async () => {
+  const here = new Store({ 'lantern-tutor-at': '0', 'lantern:set:sound': '1' });
+  assert.deepEqual((await importSite(payload({ 'lantern:set:sound': '0' }), here)).brought, []);
+  const old = payload({ 'lantern-tutorial': '1', 'lantern-tutor-at': '3' });
+  assert.deepEqual((await importSite(old, here)).brought, ['lantern']);
+  assert.equal(here.getItem('lantern-tutor-at'), '3');
+  assert.deepEqual((await importSite(old, here)).brought, []);
+  const other = new Store({ 'lantern-tutor-at': '4' });
+  assert.equal((await importSite(old, other)).keptDetail[0].slug, 'lantern');
+  assert.equal(other.getItem('lantern-tutor-at'), '4');
+});
+
+test('16: a chosen setting or a fresh pending record restarts an acknowledged move', async () => {
+  const store = new Store({ 'hf-lab-player': ID, 'lantern:set:knob_hull~def': '1', 'lantern-night': '7' });
+  const here = new Store();
+  const before = await collectSite(store);
+  await importSite(before, here);
+  store.setItem(SENT, JSON.stringify({ d: await moveDigest(before) }));
+  store.setItem('lantern:set:sound', '0');
+  const changed = await collectSite(store);
+  assert.equal(await alreadyMoved(changed, store), false, 'a chosen setting counts');
+  assert.deepEqual((await importSite(changed, here)).keptDetail, [], 'a setting alone does not ask');
+  assert.equal(here.getItem('lantern:set:sound'), '0', 'the setting reaches a game already moved');
+  store.removeItem('lantern:set:sound');
+  store.setItem(QUEUE_KEY, JSON.stringify([queued('fresh', Date.now())]));
+  assert.equal(await alreadyMoved(await collectSite(store), store), false, 'a fresh record counts');
+});
+
+test('16: acknowledging a move clears its delivered queue without restarting the handoff', async t => {
+  const store = new Store({ 'hf-lab-player': ID, [QUEUE_KEY]: JSON.stringify([queued('fresh', Date.now())]) });
+  const snapshot = await collectSite(store), wire = await encodeSite(snapshot);
+  const previous = location;
+  const oldStorage = globalThis.localStorage, oldDocument = globalThis.document;
+  t.after(() => {
+    globalThis.location = previous;
+    globalThis.localStorage = oldStorage;
+    globalThis.document = oldDocument;
+  });
+  globalThis.localStorage = store;
+  globalThis.document = { getElementById: () => ({}) };
+  let land;
+  const landed = new Promise(resolve => { land = resolve; });
+  globalThis.location = {
+    origin: OLD, pathname: '/move/', hash: `#ack=${ID}&d=${wire.digest}&s=${await moveDigest(snapshot)}&to=/`,
+    replace: land,
+  };
+  await import('../experiments/kit/move-page.js?test=queue-ack');
+  assert.equal(await landed, NEW + '/');
+  assert.equal(store.getItem(QUEUE_KEY), null);
+  assert.equal(await alreadyMoved(await collectSite(store), store), true);
+});
+
+test('17: a stale move choice is replaced by a choice for the current copies', async () => {
+  const here = new Store({ 'lantern-night': '5' });
+  const old = payload({ 'lantern-night': '7' });
+  const first = await importSite(old, here);
+  here.setItem('lantern:set:sound', '0');
+  const second = await importSite(old, here, { replace: ['lantern'], expected: first.choiceHashes });
+  assert.deepEqual(second.keptDetail, first.keptDetail);
+  assert.ok(second.choiceHashes.lantern);
+  assert.notEqual(second.choiceHashes.lantern, first.choiceHashes.lantern);
+  assert.equal(here.getItem('lantern-night'), '5');
+  await importSite(old, here, { replace: ['lantern'], expected: second.choiceHashes });
+  assert.equal(here.getItem('lantern-night'), '7');
+});
+
+test('18: a handoff after reset leaves progress blank until the player chooses', async () => {
+  const here = new Store({ 'hub:acct:reset:lantern': 'reset' });
+  const old = payload({ 'lantern-night': '7' });
+  const first = await importSite(old, here);
+  assert.equal(here.getItem('lantern-night'), null);
+  assert.ok(first.choiceHashes.lantern);
+  here.setItem('hub:acct:reset:lantern', 'reset again');
+  const stale = await importSite(old, here, { replace: ['lantern'], expected: first.choiceHashes });
+  assert.equal(here.getItem('lantern-night'), null);
+  assert.ok(stale.choiceHashes.lantern);
+  await importSite(old, here, { replace: ['lantern'], expected: stale.choiceHashes });
+  assert.equal(here.getItem('lantern-night'), '7');
 });

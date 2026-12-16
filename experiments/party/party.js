@@ -14,7 +14,7 @@ import { startClubs } from '/today/clubs.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { renderFollow } from '/today/follow.js';
 import { stickerGames, openedNext, OPENED } from '/all/played.js';
-import { drawStickers, pressSticker, stickerPic, stickerSaves } from './stickers.js';
+import { drawStickers, pressSticker, shownStickers, stickerPic, stickerSaves } from './stickers.js';
 import { FACTS } from '/all/facts.js';
 import { iconUrl } from '/all/icons.js';
 import { MAIN } from '/experiments/catalog.js';
@@ -97,7 +97,7 @@ const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), 
 const bookName = g => (lang() === 'tr' && g.tr) || g.title;
 let played = [], storySaves = [];
 function drawBook() {
-  played = stickerGames(store, known, [...storySaves, ...pocketProgress()]);
+  played = stickerGames(store, known, [...shownStickers(), ...storySaves, ...pocketProgress()]);
   const got = new Set(played.map(g => g.slug)), n = got.size, all = book.length;
   drawStickers({ list: $('stickers'), book, got, nameOf: bookName, href: link, lang: lang(), t });
   $('shelfLine').textContent = n === all ? t('stickersAll') : t('stickersLine', { n: num(n), all: num(all) });

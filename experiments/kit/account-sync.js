@@ -36,7 +36,7 @@
 //     Once /you/ has drawn the card for a group, it stays asked about until the player picks; the root page draws no
 //     card, so what it holds is decided again on every pass.
 //   - a body over MAX_BODY is not sent ('big') and the account page names the game.
-import { fresh, groupOf, travels, progressOf, realSave } from './move.js';
+import { fresh, groupOf, travels, progressOf, realSave, WATCH_SCENE_GROUP, WATCH_SCENE_KEYS } from './move.js';
 import { CLUB_KEY, CLUB_MAX, cleanClubCode } from './club.js';
 
 /** This device's sync record. It must not travel itself; splitBundle drops it (move.js has no rule for it yet). */
@@ -134,6 +134,7 @@ export function disowned(slug, group) {
 /** Which group a key belongs to for the account, or null when it never goes there. */
 export function accountGroup(key) {
   if (ACCOUNT_NEVER.some(r => r.test(key)) || !travels(key, 'another-device')) return null;
+  if (WATCH_SCENE_KEYS.includes(key)) return WATCH_SCENE_GROUP;
   const g = groupOf(key);
   if (g !== SITE) return g === 'lab' ? null : g;
   return SETTINGS.some(r => r.test(key)) ? SITE : miscGroup(key);
@@ -212,6 +213,7 @@ const NOT_PROGRESS = [/:set:/, /^cinderhill:war:/, /^ant-promotion:/];
 export function keyProgress(slug, key, value) {
   if (NOT_PROGRESS.some(r => r.test(key))) return null;
   const text = String(value ?? '');
+  if (key === 'lantern-tutor-at' && /^\d+$/.test(text)) return Number(text);
   if (slug === 'pitch') { const m = /"played"\s*:\s*(\d{1,9})\b/.exec(text); if (m) return Number(m[1]); }
   let best = NAMED.test(key) && /^\d{1,6}$/.test(text) ? Number(text) : null;
   for (const m of text.matchAll(FIELD)) best = Math.max(best ?? 0, Number(m[1]));

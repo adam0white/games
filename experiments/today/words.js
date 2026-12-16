@@ -3,7 +3,7 @@
 export const TABLES = {
   en: {
     title: 'Daily',
-    dailies: "Today's dailies", newAt: 'New games in', howIt: 'How it works', dayDone: '{n} of {of} open dailies', hm: '{h} h {m} min', m: '{m} min',
+    dailies: "Today's dailies", newAt: 'New games in', howIt: 'How it works', dayDone: '{n} of {of} done', hm: '{h} h {m} min', m: '{m} min',
     // the feast on the blanket (picnic.js); "Picnic" is the main games' tab
     picnicTitle: 'Today’s blanket', picnicFrom: '{food}, from {game}', picnicVisit: 'Play {daily}',
     picnicNone: 'Tap an empty plate to play.', picnicSome: 'Someone came by.', picnicBrought: '{game} brought {food}.', picnicReady: 'The feast is ready!',
@@ -47,7 +47,7 @@ export const TABLES = {
   },
   tr: {
     title: 'Günlük',
-    dailies: 'Bugünün oyunları', newAt: 'Yeni oyunlara', howIt: 'Nasıl oynanır', dayDone: 'Açık oyunlar: {n}/{of}', hm: '{h} sa {m} dk', m: '{m} dk',
+    dailies: 'Bugünün oyunları', newAt: 'Yeni oyunlara', howIt: 'Nasıl oynanır', dayDone: '{n}/{of} tamamlandı', hm: '{h} sa {m} dk', m: '{m} dk',
     // This page's new words (2026-12-16) have not been read by a native Turkish speaker.
     picnicTitle: 'Bugünün sofrası', picnicFrom: '{game}: {food}', picnicVisit: 'Oyna: {daily}',
     picnicNone: 'Oynamak için boş bir tabağa dokun.', picnicSome: 'Bir misafir geldi.', picnicBrought: '{game}: {food} geldi.', picnicReady: 'Sofra hazır!',
