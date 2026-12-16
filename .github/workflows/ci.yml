@@ -23,8 +23,7 @@ jobs:
   # 2 minutes of work took 20 minutes or more. Together they take about a minute and a half on one runner.
   changes:
     runs-on: ubuntu-latest
-    # A slow runner took 8 minutes for Cinderhill's pace gate alone and passed 15 in all (2026-12-16).
-    timeout-minutes: 25
+    timeout-minutes: 15
     outputs:
       games: ${{ steps.affected.outputs.games }}
       count: ${{ steps.affected.outputs.count }}
