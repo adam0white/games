@@ -13,8 +13,9 @@ import {
   type SimEvent,
   actorReport as selfReport,
 } from './actor.ts';
+import { answerReason } from './actor-world.ts';
 import { type PostId, postSection, type SectionId, theSection, type WatcherId } from './config.ts';
-import { ask, readWords, requestReason } from './moments.ts';
+import { ask, insteadWords, readWords, requestReason } from './moments.ts';
 import { alert, inVoice, presentIds } from './night.ts';
 import { acceptNightRecord, answerNightRecord, beginNightRecord } from './night-records.ts';
 import { isPost, KEEPER_ID, nameOf, personOf, villager, WatchWorld } from './people.ts';
@@ -140,7 +141,11 @@ function reading(s: WatchState, id: WatcherId, input: NightInput, affordance: st
           : resolution.verdict === 'refused'
             ? "won't"
             : 'unsure';
-  return readWords({ word, confidence, ...(resolution.reason ? { why: resolution.reason } : {}) });
+  return readWords(s, id, {
+    word,
+    confidence,
+    ...(answerReason(resolution) ? { why: answerReason(resolution) } : {}),
+  });
 }
 
 /** Shared projection for the phone, text harness and HF playtester. Unreachable acts retain their explanation. */
@@ -331,7 +336,7 @@ export function resolveNightRequest(s: WatchState, e: SimEvent, before = s.place
       section: r.section,
       kind: 'person',
       who: e.personId,
-      text: `${answer === 'refused' ? 'Refused' : answer === 'deferred' ? 'Deferred' : 'Did not start'}: ${nameOf(s, e.personId)} did not take your request. ${requestReason(e.suggestion?.reason)}`,
+      text: `${nameOf(s, e.personId)} ${answer === 'refused' ? 'said no' : answer === 'deferred' ? 'put it off' : 'did not do it'}${insteadWords(s, e.personId, e.affordanceId) ? ` and ${insteadWords(s, e.personId, e.affordanceId)}` : ''}. ${requestReason(s, e.personId, e.suggestion?.reason)}`,
       slowed: false,
     });
     delete s.nightRequests?.[e.personId];

@@ -9,7 +9,7 @@ import type { PostId, WatcherId } from './config.ts';
 import { postSection } from './config.ts';
 import { requestReason } from './moments.ts';
 import { inVoice, nightEnd, presentIds, voiceReach } from './night.ts';
-import { KEEPER_ID, personOf } from './people.ts';
+import { KEEPER_ID, nameOf, personOf, their, them } from './people.ts';
 import type { WatchState } from './state.ts';
 
 export interface DuskRestRequest {
@@ -34,16 +34,17 @@ export function activeRest(r: DuskRestRequest | undefined, at: number): boolean 
 export function duskRestUnavailable(s: WatchState, who: WatcherId): string | null {
   if (!s.duskRest || s.phase !== 'dusk') return 'Night-off requests are available at dusk.';
   if (!presentIds(s).includes(who)) return 'This watcher is not here for tonight’s watch.';
+  const name = nameOf(s, who);
   const p = personOf(s, who);
-  if (!p || p.body.downed || p.body.asleep) return 'They cannot answer a spoken request now.';
+  if (!p || p.body.downed || p.body.asleep) return `${name} cannot answer you now.`;
   // At dusk the map shows planned posts. A villager can be addressed at their planned post.
   const planned = s.place[who] === 'village' ? s.posts[who] : null;
   if (!inVoice(s, who) && !(planned && voiceReach(s).includes(postSection(planned))))
     return planned
-      ? 'Your voice cannot reach their planned post. Move the lantern nearer.'
-      : 'They are away from the wall. Ask them when they are at a post or in the hall.';
+      ? `Your voice does not reach ${their(s, who)} post. Carry the lantern nearer.`
+      : `${name} is away from the wall. Ask ${them(s, who)} at a post or in the hall.`;
   if (activeRest(s.duskRest.requests[who], s.minute))
-    return 'They are already answering your night-off request.';
+    return `You have already asked ${name} to take the night off.`;
   if (
     (s.asks[who]?.until ?? -1) > s.minute ||
     (s.commands[who]?.until ?? -1) > s.minute ||
@@ -51,7 +52,7 @@ export function duskRestUnavailable(s: WatchState, who: WatcherId): string | nul
       ([id, r]) => r && (id === who || r.who === who) && r.until > s.minute,
     )
   )
-    return 'They are answering an earlier request.';
+    return `${name} is answering something you asked before.`;
   return null;
 }
 export function applyDuskRest(s: WatchState, input: DuskRestInput): boolean {
@@ -137,22 +138,24 @@ const refusalReasons = new WeakMap<DuskRestRequest, string>();
 function duskRestReason(s: WatchState, who: WatcherId, r: DuskRestRequest): string {
   const cached = refusalReasons.get(r);
   if (cached) return cached;
-  const reason = requestReason(reasonOf(s, who, 'refused', r.decisionAt));
+  const reason = requestReason(s, who, reasonOf(s, who, 'refused', r.decisionAt));
   refusalReasons.set(r, reason);
   return reason;
 }
 
-export function duskRestAccount(r: DuskRestRequest, s?: WatchState, who?: WatcherId): string {
-  if (r.status === 'returned') return 'Done: seen back on watch after resting.';
-  if (r.status === 'resting') return 'Started: they began resting at home. They may return before dawn.';
-  if (r.status === 'refused')
-    return `They said no to a night off. ${s && who ? duskRestReason(s, who, r) : ''}`.trim();
-  if (r.status === 'expired') return 'The night is over. You did not see them rest.';
+export function duskRestAccount(s: WatchState, who: WatcherId, r: DuskRestRequest): string {
+  const name = nameOf(s, who);
+  const They = s.cast[who]?.sex === 'female' ? 'She' : 'He';
+  if (r.status === 'returned') return `${name} rested and is back on the wall.`;
+  if (r.status === 'resting') return `${name} is resting at home. ${They} may come back before dawn.`;
+  if (r.status === 'refused') return `${name} said no to a night off. ${duskRestReason(s, who, r)}`;
+  if (r.status === 'expired') return `The night is over. You did not see ${name} rest.`;
   if (r.status === 'ended')
     return r.endReason === 'reposted'
-      ? 'Rest ended when you changed their post plan.'
-      : 'Done: the period of rest has ended.';
-  if (r.status === 'deferred') return 'They chose something else first. They may still rest before dawn.';
-  if (r.decisionAt !== undefined) return 'They agreed to rest tonight.';
-  return 'You asked them to take tonight off, until dawn. No answer yet.';
+      ? `${name} stopped resting when you changed ${their(s, who)} post.`
+      : `${name} has finished resting.`;
+  if (r.status === 'deferred')
+    return `${name} chose something else first. ${They} may still rest before dawn.`;
+  if (r.decisionAt !== undefined) return `${name} agreed to rest tonight.`;
+  return `You asked ${name} to take tonight off, until dawn. No answer yet.`;
 }

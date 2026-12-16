@@ -24,3 +24,29 @@ A whole second year under the new rules, lived in a browser: everyone in full he
 The first winter shows neither. At the thaw, three seeds had nobody owing sleep and everyone in full health (before these fixes). Nobody can be born in the first winter, and families arrive at its end.
 
 The refusal "unresolved positive doze eligibility" was not seen in this game, and cannot come about while two things hold: everyone is upright, and the game never sends `ambient-context`. The framework asks the question only of people who sit or lie down to doze. `worker-doze-refusal.test.ts` puts the refusal in by hand at three night starts and through the next day.
+
+## The last nights of the first winter, 2026-12-15
+
+What empties the granary: raids, and nothing else. No rule takes grain for food during the six nights. The village eats its 4 or so sacks, and sows 4 more, at the thaw. Under the old rules the early raids were as large as the last one, and from night 4 a cap held a night to 3 sacks, so the last night was one of the smallest losses, or none.
+
+Decisions, all in scenario 31:
+
+- The raids grow. `WAVE_SIZE` in `sim/night.ts` gives the raiders in each of a night's two waves. On the last night a second band of the other kind comes at the same time as one of the waves, at a second wall that the scout names. The cap on a night's loss is gone from the first winter; later winters keep theirs.
+- An empty granary sends the raiders to the homes (`sim/home-raid.ts`). One raider who gets over goes to the nearest home with someone in it and hurts one person, a grown person before a child. Two homes a night at most: by then the village has barred its doors. So the third and later raiders over an empty granary cost nothing that night.
+- If the spring is hungry, hunger takes first someone who was hurt at home.
+- The dusk page says what the raid could take, or who is at home and behind which wall, and what last night's watch stopped and lost (`sim/stakes.ts`).
+- A reason for turning the Keeper down comes from `decidedBy`, the thing that separated the choice from the thing asked. `suggestion.reason` is only the strongest point of what they chose. "unavailable" has one cause in this game: someone stood in the place. When the simulation gives no reason, the line says so.
+
+Measured over seeds 1 to 20, whole first winters, before (scenario 30) and after (31). "Careful" posts to the scout's word and then only watches. "Careless" leaves the standing posts. "Taught" posts like the careful one, moves the lantern to what it hears, rings the bell and answers cards.
+
+| | careful before | careful after | careless before | careless after | taught before | taught after |
+|---|---|---|---|---|---|---|
+| Sacks at the last dusk, mean | 6.5 | 8.6 | 1.1 | 0.9 | 9.7 | 15.7 |
+| Winters with grain at the last dusk | 19 | 19 | 4 | 5 | 20 | 20 |
+| Sacks lost on the last night, mean | 2.5 | 5.7 | 0.6 | 0.9 | 2.5 | 4.9 |
+| Winters fed at the last dusk, hungry at the thaw | 5 | 11 | 1 | 2 | 3 | 2 |
+| Hungry at the thaw | 10 | 13 | 19 | 20 | 3 | 2 |
+| Someone hurt at home | 0 | 8 | 0 | 20 | 0 | 0 |
+| A death from hunger | 4 | 8 | 15 | 13 | 0 | 0 |
+
+A first version had one raider more in half of the waves on nights 2 to 5. It left careful play with grain at the last dusk in 5 winters of 9.

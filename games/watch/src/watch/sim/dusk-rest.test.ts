@@ -63,9 +63,9 @@ describe('explicit dusk night off through HF4', () => {
     }
     if (request.status === 'refused') {
       expect(request.begunAt).toBeUndefined();
-      expect(duskRestAccount(request)).toContain('said no');
+      expect(duskRestAccount(run.state, 'tamar', request)).toContain('said no');
     } else if (request.begunAt === undefined) {
-      expect(duskRestAccount(request)).not.toContain('began resting');
+      expect(duskRestAccount(run.state, 'tamar', request)).not.toContain('began resting');
     }
     const full = JSON.parse(JSON.stringify(run.export()));
     expect(ruleHash(replay(full))).toBe(full.end.ruleHash);
@@ -84,6 +84,6 @@ describe('explicit dusk night off through HF4', () => {
     expect(request.status).toBe('expired');
     expect(request.begunAt).toBeUndefined();
     expect(request.returnedAt).toBeUndefined();
-    expect(duskRestAccount(request)).toContain('You did not see them rest');
+    expect(duskRestAccount(run.state, 'tamar', request)).toContain('You did not see Tamar of the Wall rest');
   });
 });

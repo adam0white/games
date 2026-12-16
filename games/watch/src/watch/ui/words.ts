@@ -1,6 +1,5 @@
 /** Words for things the play UI never shows as numbers: which night, the hour, rope wear. */
 
-import { requestReason } from '../sim/moments.ts';
 import { type Frame, type FrameWatcher, ordinal } from '../sim/view.ts';
 
 /** Why the clock is eased, in the header's words. */
@@ -156,32 +155,11 @@ export function winterWatchMarks(f: Pick<Frame, 'winter' | 'phase'>): number {
 
 /** Display saved prose without changing simulation text, input logs or replay hashes. */
 export function watchWords(text: string): string {
-  return (
-    text
-      .replace(/The watcher will probably agree, maybe\./g, 'The watcher might agree.')
-      .replace(/The watcher will probably agree, you think\./g, 'The watcher will probably agree.')
-      .replace(/The watcher might agree, (?:maybe|you think)\./g, 'The watcher might agree.')
-      .replace(
-        /The watcher will (not agree|agree unwillingly), (maybe|you think)\./g,
-        (_line, outcome: string, confidence: string) =>
-          `The watcher ${confidence === 'maybe' ? 'may' : 'will probably'} ${outcome}.`,
-      )
-      .replace(
-        /The watcher might agree\. \(someone else stands there now\)/g,
-        'Someone else stands there now.',
-      )
-      .replace(/ \([“"]?I[’']m asleep\.[”"]?\)/g, ' The watcher may be asleep.')
-      // A chronicle kept under scenario 26 can hold a bare reason code ("curiosity:unknown", "not-sleepy").
-      .replace(
-        /(The watcher [^.]+\.) \(([a-z][a-z-]*(?::[^)\s]*)|not-sleepy|asleep|downed|busy|distrust|unavailable)\)/g,
-        (_line, outcome: string, code: string) => `${outcome} ${requestReason(code)}`,
-      )
-      .replace(/(The watcher [^.]+\.) \(([^)]+)\)/g, '$1 The Keeper imagines the reply: “$2”')
-      .replace(/were married last year and both guard the wall/g, 'are married and both guard the wall')
-      .replace(/the wall stair\b/g, 'the stairs up to the wall')
-      .replace(/the Gate stair/g, 'the stairs up to the Gate')
-      .replace(/the stair\b/g, 'the stairs up to the wall')
-  );
+  return text
+    .replace(/were married last year and both guard the wall/g, 'are married and both guard the wall')
+    .replace(/the wall stair\b/g, 'the stairs up to the wall')
+    .replace(/the Gate stair/g, 'the stairs up to the Gate')
+    .replace(/the stair\b/g, 'the stairs up to the wall');
 }
 
 /**
