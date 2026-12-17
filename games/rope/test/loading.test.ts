@@ -383,6 +383,24 @@ it('answers an old save at once with one plain page and a new season', async () 
   expect(hf.restores).toBe(0);
 });
 
+it('does not draw a saved climb number or minute that is not a number', async () => {
+  const markup = '<img src=x onerror=alert(1)>';
+  for (const [climbNo, minute] of [
+    [markup, 300],
+    [1, markup],
+    [0, 300],
+    [99, 300],
+  ]) {
+    const season = { climbNo, history: [], over: false };
+    localStorage.setItem(KEY, JSON.stringify({ v: 3, engine: ENGINE_VERSION, season, minute, state: '{}' }));
+    await boot();
+    expect(document.querySelector('img')).toBeNull();
+    expect(document.querySelector('[data-old-save]')?.textContent).toContain('can’t continue');
+    expect(document.querySelector('[data-a="continue"]')).toBeNull();
+  }
+  expect(hf.restores).toBe(0);
+});
+
 it('branches a live climb that then goes its own way', () => {
   const { climb } = newSeason(11);
   for (let i = 0; i < 3; i++) step(climb);
