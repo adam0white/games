@@ -526,6 +526,17 @@ export class Game {
         this.unsupportedSave = true;
         return null;
       }
+      // A backup file can put any text here (the account page restores one), and the title page draws both numbers.
+      const { climbNo } = saved.season;
+      if (
+        !Number.isInteger(climbNo) ||
+        climbNo < 1 ||
+        climbNo > SEASON.length ||
+        !Number.isFinite(saved.minute)
+      ) {
+        this.unsupportedSave = true;
+        return null;
+      }
       return saved;
     } catch {
       return null;
@@ -3094,7 +3105,7 @@ export class Game {
       return;
     }
     this.openPage(
-      `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg(cont ? sv.season.history : [])}</div><div class="page-body"><p class="title-goal">Lead them up and bring them home. They can say no.</p>${cont ? `<p class="caption continue-summary">Climb ${sv.season.climbNo} of ${SEASON.length} · ${esc(SEASON[sv.season.climbNo - 1]?.name ?? '')} · ${clock(sv.minute)}</p>` : ''}<div data-new-confirm hidden><p>Starting a new game replaces your saved season.</p><button class="btn" data-yes>Start new game</button><button class="btn" data-no>No</button></div></div><div class="page-actions">${cont ? '<button class="btn go" data-a="continue">Resume</button>' : ''}<button class="btn ${cont ? '' : 'go'}" data-a="new">${cont ? 'New game' : 'New game'}</button>${this.footer()}</div>`,
+      `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg(cont ? sv.season.history : [])}</div><div class="page-body"><p class="title-goal">Lead them up and bring them home. They can say no.</p>${cont ? `<p class="caption continue-summary">Climb ${esc(String(sv.season.climbNo))} of ${SEASON.length} · ${esc(SEASON[sv.season.climbNo - 1]?.name ?? '')} · ${clock(sv.minute)}</p>` : ''}<div data-new-confirm hidden><p>Starting a new game replaces your saved season.</p><button class="btn" data-yes>Start new game</button><button class="btn" data-no>No</button></div></div><div class="page-actions">${cont ? '<button class="btn go" data-a="continue">Resume</button>' : ''}<button class="btn ${cont ? '' : 'go'}" data-a="new">${cont ? 'New game' : 'New game'}</button>${this.footer()}</div>`,
       (el) => {
         el.querySelector('[data-a="continue"]')?.addEventListener('click', () => {
           if (sv) this.resume(sv);
@@ -3131,7 +3142,7 @@ export class Game {
       .join('');
     this.openPage(
       `<div class="page-body hut-sheet"><h1>${esc(m?.name ?? '')}</h1>
-      <p class="sub">Climb ${c.climbNo} of ${SEASON.length} · ${clock(c.minute)}, at the hut</p>
+      <p class="sub">Climb ${esc(String(c.climbNo))} of ${SEASON.length} · ${clock(c.minute)}, at the hut</p>
 
       ${hurtRows}
       <p class="hand">When do you turn back?</p>
