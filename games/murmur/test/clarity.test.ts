@@ -410,9 +410,11 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.getByRole('button', { name: 'Game menu', exact: true }).click();
       const menu = page.getByRole('dialog', { name: 'Game menu' });
       expect(await menu.locator('h2').innerText()).toContain('Game menu');
-      const pending = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Download this run', exact: true }).click();
-      const download = await pending;
+      await menu.getByText('More tools', { exact: true }).click();
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        menu.getByRole('button', { name: 'Download this run', exact: true }).click(),
+      ]);
       const stream = await download.createReadStream();
       const chunks: Buffer[] = [];
       if (!stream) throw new Error('Run download has no stream');
@@ -634,10 +636,12 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
           'She turned that down and chose',
         );
         await page.getByRole('button', { name: 'Game menu', exact: true }).click();
-        const pending = page.waitForEvent('download');
         await page.locator('.more-tools > summary').click();
-        await page.locator('#bp-export').click();
-        const file = await (await pending).path();
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          page.locator('#bp-export').click(),
+        ]);
+        const file = await download.path();
         await page.locator('#bp-title').click();
         await page.locator('#menu').click();
         await page.getByText('More tools', { exact: true }).click();
@@ -654,10 +658,16 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
         // The import notice is still up for four seconds. It must not take the tap meant for Next choice.
         expect(await page.locator('#toast').count()).toBe(1);
         await page.locator('#hurry').click({ timeout: 3000 });
-        await page.locator('#hush').waitFor();
-        await page.waitForTimeout(350);
         const record = page.locator('.journal .record-yours').filter({ hasText: ink }).last();
         const journal = page.locator('.journal');
+        await page.locator('#hush').waitFor();
+        if (viewport.width === 360) {
+          expect(await journal.isVisible()).toBe(false);
+          expect(await record.textContent()).toContain('She turned that down and chose');
+          // On a phone the next result makes the journal readable again.
+          await page.locator('#hush').click();
+        }
+        await record.waitFor({ state: 'visible' });
         expect(await record.innerText()).toContain('You suggested');
         expect(await record.innerText()).toContain(ink);
         expect(await journal.innerText()).toContain('She turned that down and chose');

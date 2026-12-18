@@ -245,9 +245,16 @@ it('scrolls long scene copy while the pencil voice and choices stay put on a sho
       expect((await page.locator('#day-scene').boundingBox())?.height).toBeGreaterThanOrEqual(72);
       expect(await page.locator('#day-scene').getAttribute('data-scene-state')).toBe('on');
       const pencil = await page.locator('.pull').boundingBox();
+      expect(pencil?.height).toBeGreaterThan(0);
+      expect(await copy.evaluate((el) => el.clientHeight)).toBeGreaterThan(0);
+      const choices = page.locator('.opt, #hush');
+      const choicePositions = () =>
+        choices.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+      const before = await choicePositions();
+      expect(before.length).toBeGreaterThan(1);
       expect(
-        await page.locator('.opt, #hush').evaluateAll((choices) =>
-          choices.every((choice) => {
+        await choices.evaluateAll((els) =>
+          els.every((choice) => {
             const box = choice.getBoundingClientRect();
             const hit = document.elementFromPoint(box.x + box.width / 2, box.bottom - 2);
             return box.bottom <= innerHeight && box.height >= 44 && choice.contains(hit);
@@ -258,10 +265,16 @@ it('scrolls long scene copy while the pencil voice and choices stay put on a sho
       await copy.press('End');
       await page.clock.runFor(500);
       expect(await copy.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      expect(
+        await copy.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop),
+      ).toBeLessThanOrEqual(1);
       expect(await page.locator('.pull').boundingBox()).toEqual(pencil);
+      expect(await choicePositions()).toEqual(before);
       expect(
         await page.locator('.card-reading').evaluate((el) => el.classList.contains('can-scroll-down')),
       ).toBe(false);
+      await copy.press('Home');
+      expect(await copy.evaluate((el) => el.scrollTop)).toBe(0);
     },
     { width: 320, height: 568 },
   );

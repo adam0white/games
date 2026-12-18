@@ -160,7 +160,7 @@ for (const mode of ['linked', 'off', 'privacy'] as const) {
     }
   }, 30000);
 }
-it('offers privacy beside the recording switch and yields journal room before scrolling long text', async () => {
+it('offers privacy beside Recording and gives the scene the journal’s space on a phone', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 } });
   page.setDefaultTimeout(300000);
   try {
@@ -190,13 +190,22 @@ it('offers privacy beside the recording switch and yields journal room before sc
     await chooseSeed(page, 1);
     await page.locator('#menu').click();
     await page.locator('.more-tools > summary').click();
-    expect(await page.locator('.menu-footer').getByRole('link', { name: 'Lab privacy' }).count()).toBe(1);
+    const privacy = page.locator('.menu-footer');
+    expect(await privacy.getByRole('link', { name: 'Lab privacy', exact: true }).isVisible()).toBe(true);
+    expect(await privacy.getByRole('checkbox', { name: 'Recording', exact: true }).isVisible()).toBe(true);
     await page.locator('#bp-close').click();
     await page.evaluate(() => (window.__murmur.fast = true));
     await page.locator('#cont').click();
     await page.waitForFunction(() => window.__murmur.view()?.id === 'bus-10');
     expect(await page.evaluate(() => window.__murmur.view()?.id)).toBe('bus-10');
-    expect((await page.locator('#journal').boundingBox())!.height).toBeLessThan(112);
+    const journal = page.locator('#journal');
+    expect(await journal.locator('.journal-entry').count()).toBeGreaterThan(0);
+    expect(await journal.isVisible()).toBe(false);
+    expect((await page.getByRole('region', { name: 'Scene' }).boundingBox())?.height).toBeGreaterThan(0);
+    await page.evaluate(() => (window.__murmur.fast = false));
+    await page.locator('#hush').click();
+    await journal.waitFor({ state: 'visible' });
+    expect(await journal.locator('.record-yours').last().innerText()).toContain('You said nothing.');
   } finally {
     await page.close();
   }

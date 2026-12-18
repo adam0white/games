@@ -42,7 +42,13 @@ for (const engine of [chromium, webkit])
         const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
         expect(await overflow()).toBe(false);
         await page.locator('#menu').click();
-        await expect(page.locator('body').innerText()).resolves.toContain('Recording');
+        const menu = page.getByRole('dialog', { name: 'Game menu' });
+        expect(await overflow()).toBe(false);
+        await menu.getByText('More tools', { exact: true }).click();
+        const recording = menu.getByRole('checkbox', { name: 'Recording', exact: true });
+        expect(await recording.isVisible()).toBe(true);
+        expect(await recording.isEnabled()).toBe(true);
+        expect(await menu.getByRole('link', { name: 'Lab privacy', exact: true }).isVisible()).toBe(true);
         expect(await overflow()).toBe(false);
         await page.locator('#bp-close').click();
         await page.getByRole('button', { name: 'Start', exact: true }).click();

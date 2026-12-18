@@ -221,6 +221,23 @@ it('keeps the same card live when an atomic input retains that card', () => {
   expect(state.inputs.at(-1)?.kind).toBe('quiet');
 });
 
+it('handles Home and End inside the focused scene when it overflows', () => {
+  game.start(17);
+  game.skipToCard();
+  const scene = document.getElementById('card-text');
+  if (!scene) throw Error('Missing scene');
+  Object.defineProperties(scene, { clientHeight: { value: 80 }, scrollHeight: { value: 240 } });
+  scene.focus();
+  const end = new KeyboardEvent('keydown', { key: 'End', cancelable: true });
+  scene.dispatchEvent(end);
+  expect(end.defaultPrevented).toBe(true);
+  expect(scene.scrollTop).toBeGreaterThan(0);
+  const home = new KeyboardEvent('keydown', { key: 'Home', cancelable: true });
+  scene.dispatchEvent(home);
+  expect(home.defaultPrevented).toBe(true);
+  expect(scene.scrollTop).toBe(0);
+});
+
 it('returns from the lab link panel to the menu and keeps diagnostics in its disclosure', () => {
   game.start(17);
   game.skipToCard();

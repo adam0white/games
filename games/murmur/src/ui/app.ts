@@ -1531,6 +1531,13 @@ function bindCardReading(sheet: HTMLElement) {
     updateFade();
   };
   copy.addEventListener('scroll', updateFade, { passive: true });
+  copy.addEventListener('keydown', (event) => {
+    if (event.target !== copy || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== 'Home' && event.key !== 'End') return;
+    if (copy.scrollHeight <= copy.clientHeight) return;
+    event.preventDefault();
+    copy.scrollTop = event.key === 'End' ? copy.scrollHeight : 0;
+  });
   if (typeof ResizeObserver !== 'undefined') {
     cardSizeObserver = new ResizeObserver(() => requestAnimationFrame(fit));
     for (const part of [copy, content, picture, pencil, actions]) cardSizeObserver.observe(part);
