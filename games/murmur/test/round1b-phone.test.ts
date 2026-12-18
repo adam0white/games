@@ -42,6 +42,8 @@ it('shows a fully legible card before starting the clock and guards all new choi
     await page.clock.runFor(450);
     await page.locator('.opt').first().tap();
     const next = page.getByRole('button', { name: 'Next choice' });
+    expect(await next.isDisabled()).toBe(true);
+    await page.clock.runFor(380);
     // Run the actual Next handler and inspect the incoming card before a frame can elapse.
     const initial = await next.evaluate((button) => {
       (button as HTMLButtonElement).click();
@@ -76,22 +78,26 @@ it('shows a fully legible card before starting the clock and guards all new choi
   });
 }, 30_000);
 
-it('keeps the old Next target outside every choice after automatic advance', async () => {
+it('ignores a press started on Next choice and released on the incoming card', async () => {
   await phone(async (page) => {
     await page.clock.runFor(450);
     await page.locator('.opt').first().tap();
-    const next = await page.locator('#hurry').boundingBox();
+    await page.clock.runFor(380);
+    const next = await page.locator('#sheet > #hurry').boundingBox();
     if (!next) throw Error('Missing Next choice');
+    await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2);
+    await page.mouse.down();
     await page.clock.runFor(20_000);
     expect(await page.locator('#hurry').count()).toBe(0);
     expect(await page.locator('#hush').isEnabled()).toBe(true);
-    for (const choice of await page.locator('.opt, #hush').all()) {
-      const box = await choice.boundingBox();
-      if (!box) throw Error('Missing choice');
-      expect(box.y).toBeGreaterThanOrEqual(next.y + next.height);
-    }
-    await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2);
+    const hush = await page.locator('#hush').boundingBox();
+    if (!hush) throw Error('Missing Say nothing');
+    await page.mouse.move(hush.x + hush.width / 2, hush.y + hush.height / 2);
+    await page.mouse.up();
+    await page.locator('#hush').dispatchEvent('click', { detail: 1 });
     expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
+    await page.locator('#hush').tap();
+    expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(2);
   });
 }, 30_000);
 
@@ -103,7 +109,7 @@ it('keeps Resume visible with diagnostics open and returns from each lab menu pa
     if (!position) throw Error('Missing Resume');
     expect(position.y + position.height).toBeLessThanOrEqual(844);
     expect(await page.locator('.provenance').isVisible()).toBe(false);
-    await page.getByText('For developers', { exact: true }).click();
+    await page.getByText('More tools', { exact: true }).click();
     expect(await page.locator('.provenance').isVisible()).toBe(true);
     expect(await page.locator('#file').isVisible()).toBe(false);
     expect(await page.getByRole('button', { name: 'Load a playtest run' }).count()).toBe(1);
@@ -126,19 +132,82 @@ it('keeps Resume visible with diagnostics open and returns from each lab menu pa
   });
 }, 30_000);
 
-it('puts the voice and its choices together on the phone', async () => {
+it('gives a short card a taller picture and keeps the scene, voices and choices together', async () => {
   await phone(async (page) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.clock.runFor(450);
     const layout = await page.locator('.card').evaluate((card) => {
-      const words = card.querySelector('.pull')?.getBoundingClientRect();
-      const choice = card.querySelector('.your-label')?.getBoundingClientRect();
-      const reading = card.querySelector('.card-reading')?.getBoundingClientRect();
-      if (!words || !choice || !reading) throw Error('Missing voice or choices');
-      return { voice: words.bottom, choice: choice.top, gap: choice.top - reading.bottom };
+      const scene = card.querySelector('.card-copy')?.getBoundingClientRect();
+      const pencil = card.querySelector('.pull')?.getBoundingClientRect();
+      const voice = card.querySelector('.your-label')?.getBoundingClientRect();
+      const choice = card.querySelector('.opt')?.getBoundingClientRect();
+      if (!scene || !pencil || !voice || !choice) throw Error('Missing scene, voice or choices');
+      return [pencil.top - scene.bottom, voice.top - pencil.bottom, choice.top - voice.bottom];
     });
-    expect(layout.voice).toBeLessThan(layout.choice);
-    expect(layout.gap).toBeLessThan(32);
-    expect(await page.locator('.voice-trust').textContent()).toBe('She is listening.');
+    for (const gap of layout) {
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(24);
+    }
+    const picture = await page.locator('#day-scene').boundingBox();
+    expect(picture?.height).toBeGreaterThanOrEqual(280);
+    expect(picture?.height).toBeLessThanOrEqual(301);
+    expect(await page.locator('.your-head #shared-willingness').textContent()).toBe('She’s listening.');
+    expect(await page.locator('.opt .lean').count()).toBe(0);
+    await page.locator('[data-o="up"]').tap();
+    const next = page.getByRole('button', { name: 'Next choice', exact: true });
+    await page.clock.runFor(380);
+    expect(await next.isEnabled()).toBe(true);
+    await next.tap();
+    expect(await page.evaluate(() => window.__murmur.state?.card?.moment)).toBe('note-1');
+    await page.clock.runFor(450);
+    const reply = page.locator('[data-o="reply"]');
+    expect(await reply.isEnabled()).toBe(true);
+    await reply.tap();
+    expect(await page.locator('#journal').textContent()).toContain('She sent Aylin a thumbs-up');
+    await page.clock.runFor(380);
+    expect(await next.isEnabled()).toBe(true);
+    await next.tap();
+    expect(await page.locator('#journal').isVisible()).toBe(false);
   });
+}, 30_000);
+
+it('keeps Monday lunch’s other voice and buttons fully in view at 320×568', async () => {
+  await phone(
+    async (page) => {
+      await page.evaluate(async () => {
+        const game = window.__murmur;
+        for (let n = 0; n < 4 && game.view()?.id !== 'lunch-1'; n++) game.skipToCard();
+        if (game.view()?.id !== 'lunch-1') throw Error('Monday lunch did not open');
+        await document.fonts.ready;
+      });
+      await page.clock.runFor(450);
+      const layout = await page.locator('.card').evaluate((card) => {
+        const pencil = card.querySelector('.pull');
+        const head = card.querySelector('.your-head');
+        const status = head?.querySelector('.voice-trust')?.getBoundingClientRect();
+        const title = head?.querySelector('.your-label')?.getBoundingClientRect();
+        if (!pencil?.lastChild || !head || !status || !title) throw Error('Missing voices');
+        const words = document.createRange();
+        words.selectNodeContents(pencil.lastChild);
+        return {
+          oneRow: status.top < title.bottom && title.top < status.bottom,
+          pencilVisible: [...words.getClientRects()]
+            .filter((rect) => rect.width > 1)
+            .every((rect) => {
+              const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+              return pencil.contains(hit) && rect.bottom <= head.getBoundingClientRect().top;
+            }),
+          buttonsVisible: [...card.querySelectorAll('.opt, #hush')].every((button) => {
+            const box = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.bottom - 2);
+            return box.height >= 44 && box.bottom <= innerHeight && button.contains(hit);
+          }),
+        };
+      });
+      expect(layout).toEqual({ oneRow: true, pencilVisible: true, buttonsVisible: true });
+    },
+    { width: 320, height: 568 },
+  );
 }, 30_000);
 
 async function wednesday(page: Page, card: 'table-3' | 'dinner-3') {
@@ -164,12 +233,10 @@ it('keeps Wednesday dinner’s other voice clear of the choice area', async () =
   await phone(async (page) => {
     await wednesday(page, 'dinner-3');
     expect(await page.locator('.scene').textContent()).toContain('Mum is cutting the cake');
-    await page.locator('.pull').scrollIntoViewIfNeeded();
     expect(
       await page.locator('.pull').evaluate((el) => {
         const words = el.getBoundingClientRect();
         const choices = document.querySelector('.card-actions')?.getBoundingClientRect();
-        // The other voice is drawn slightly rotated, so its box corners lie outside the glyphs; probe the middle.
         const hit = document.elementFromPoint(words.x + words.width / 2, words.top + words.height / 2);
         return !!choices && words.bottom <= choices.top && el.contains(hit);
       }),
@@ -177,31 +244,53 @@ it('keeps Wednesday dinner’s other voice clear of the choice area', async () =
   });
 }, 90_000);
 
-it('offers More for clipped scene text and keeps choices and a 72 px picture on a short phone', async () => {
+it('scrolls long scene copy while the pencil voice and choices stay put on a short phone', async () => {
   await phone(
     async (page) => {
       // Aylin's kitchen has the evening's longest words.
       await wednesday(page, 'table-3');
+      await page.locator('.card-text .scene').evaluate((el) => {
+        el.append(' They waited for the kettle to boil.'.repeat(30));
+      });
       await page.clock.runFor(400);
       const copy = page.locator('.card-text');
-      const more = page.getByRole('button', { name: 'More', exact: true });
-      expect(await more.isVisible()).toBe(true);
-      expect(await page.locator('.card-reading').evaluate((el) => el.classList.contains('has-more'))).toBe(
-        true,
-      );
+      expect(await page.getByRole('button', { name: 'More', exact: true }).count()).toBe(0);
+      expect(
+        await page.locator('.card-reading').evaluate((el) => el.classList.contains('can-scroll-down')),
+      ).toBe(true);
       expect((await page.locator('#day-scene').boundingBox())?.height).toBeGreaterThanOrEqual(72);
       expect(await page.locator('#day-scene').getAttribute('data-scene-state')).toBe('on');
+      const pencil = await page.locator('.pull').boundingBox();
+      expect(pencil?.height).toBeGreaterThan(0);
+      expect(await copy.evaluate((el) => el.clientHeight)).toBeGreaterThan(0);
+      const choices = page.locator('.opt, #hush');
+      const choicePositions = () =>
+        choices.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+      const before = await choicePositions();
+      expect(before.length).toBeGreaterThan(1);
       expect(
-        await page.locator('.opt, #hush').evaluateAll((choices) =>
-          choices.every((choice) => {
+        await choices.evaluateAll((els) =>
+          els.every((choice) => {
             const box = choice.getBoundingClientRect();
             const hit = document.elementFromPoint(box.x + box.width / 2, box.bottom - 2);
             return box.bottom <= innerHeight && box.height >= 44 && choice.contains(hit);
           }),
         ),
       ).toBe(true);
-      await more.tap();
+      await copy.focus();
+      await copy.press('End');
+      await page.clock.runFor(500);
       expect(await copy.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      expect(
+        await copy.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop),
+      ).toBeLessThanOrEqual(1);
+      expect(await page.locator('.pull').boundingBox()).toEqual(pencil);
+      expect(await choicePositions()).toEqual(before);
+      expect(
+        await page.locator('.card-reading').evaluate((el) => el.classList.contains('can-scroll-down')),
+      ).toBe(false);
+      await copy.press('Home');
+      expect(await copy.evaluate((el) => el.scrollTop)).toBe(0);
     },
     { width: 320, height: 568 },
   );
@@ -221,24 +310,22 @@ it('scrolls the last recap line and tally fully above the controls', async () =>
       Object.assign(state, playedFirstWeek(17));
       game.skipToCard();
     });
+    await page.locator('.week-lookback > summary').click();
     await page.locator('.final-tally summary').click();
-    const belowTally = page.getByRole('heading', { name: 'Another week', exact: true });
+    const belowTally = page.locator('.end-actions');
     await belowTally.scrollIntoViewIfNeeded();
     expect(
       await belowTally.evaluate((el) => {
         const rect = el.getBoundingClientRect();
-        const foot = document.querySelector('.end-actions');
         const grid = document.querySelector('.week-pages');
         const tally = document.querySelector('.final-tally');
         return (
-          !!foot &&
           !!grid &&
           !!tally &&
           rect.top >= 0 &&
-          rect.bottom <= foot.getBoundingClientRect().top &&
           tally.getBoundingClientRect().bottom <= rect.top &&
           grid.getBoundingClientRect().bottom <= rect.top &&
-          getComputedStyle(foot).position !== 'sticky'
+          getComputedStyle(el).position !== 'sticky'
         );
       }),
     ).toBe(true);

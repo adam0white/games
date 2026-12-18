@@ -170,7 +170,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       );
       const context = await page.locator('.card-text').boundingBox();
       expect(context?.height).toBeGreaterThan(0);
-      for (const selector of ['.scene', '.pull', '.opt .ink', '.opt .lean', '#hush']) {
+      for (const selector of ['.scene', '.pull', '.opt .ink', '.your-head .voice-trust', '#hush']) {
         for (const el of await page.locator(selector).all()) {
           await el.scrollIntoViewIfNeeded();
           const bounds = await el.boundingBox();
@@ -178,7 +178,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
             const r = node.getBoundingClientRect();
             return { top: r.top + node.clientTop, bottom: r.top + node.clientTop + node.clientHeight };
           });
-          if (selector === '.scene' || selector === '.pull') {
+          if (selector === '.scene') {
             const text = await page.locator('.card-text').boundingBox();
             expect((bounds?.y ?? 0) + (bounds?.height ?? 0)).toBeGreaterThan(text?.y ?? 0);
             expect(bounds?.y).toBeLessThan((text?.y ?? 0) + (text?.height ?? 0));
@@ -314,7 +314,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.clock.install();
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('For developers', { exact: true }).click();
+      await page.getByText('More tools', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'last-card.json',
         mimeType: 'application/json',
@@ -359,7 +359,8 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       const { id } = await firstRefusal(page);
       await page.locator(`.opt[data-o="${id}"]`).click();
       expect(await page.locator('.journal .record-reply').last().innerText()).toContain('I’m going to');
-      for (const selector of ['#state-words', '.record-yours', '.journal .record-reply', '#hurry']) {
+      expect(await page.locator('#state-words').textContent()).toBe('');
+      for (const selector of ['.record-yours', '.journal .record-reply', '#hurry']) {
         await page.locator(selector).last().scrollIntoViewIfNeeded();
         const box = await page.locator(selector).last().boundingBox();
         expect(box?.y).toBeGreaterThanOrEqual(0);
@@ -409,9 +410,11 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.getByRole('button', { name: 'Game menu', exact: true }).click();
       const menu = page.getByRole('dialog', { name: 'Game menu' });
       expect(await menu.locator('h2').innerText()).toContain('Game menu');
-      const pending = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Download this run', exact: true }).click();
-      const download = await pending;
+      await menu.getByText('More tools', { exact: true }).click();
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        menu.getByRole('button', { name: 'Download this run', exact: true }).click(),
+      ]);
       const stream = await download.createReadStream();
       const chunks: Buffer[] = [];
       if (!stream) throw new Error('Run download has no stream');
@@ -430,27 +433,19 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
     const page = await browser.newPage();
     try {
       await firstChoice(page);
-      const colors = await page.locator('.opts').evaluate((el) => {
-        const css = getComputedStyle(el);
-        return { border: css.borderLeftColor, width: css.borderLeftWidth };
-      });
-      expect(colors.width).toBe('3px');
-      const accent = await page.evaluate(() => {
-        const probe = document.createElement('span');
-        probe.style.color = 'var(--rope)';
-        document.body.append(probe);
-        const color = getComputedStyle(probe).color;
-        probe.remove();
-        return color;
-      });
-      expect(colors.border).toBe(accent);
-      expect(await page.locator('.pull').evaluate((el) => getComputedStyle(el).color)).not.toBe(accent);
+      const divider = await page.locator('.your-head').evaluate((el) => getComputedStyle(el).borderTopWidth);
+      expect(divider).toBe('1px');
+      const ink = await page
+        .locator('.opt .ink')
+        .first()
+        .evaluate((el) => getComputedStyle(el).color);
+      expect(await page.locator('.pull').evaluate((el) => getComputedStyle(el).color)).not.toBe(ink);
       expect(
         await page.locator('.pull').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
       ).toBeLessThanOrEqual(24);
       expect(await page.locator('.opt').count()).toBe(2);
       expect(await page.locator('.opt .ink').first().getAttribute('data-trust')).toBe('listening');
-      expect(await page.locator('.voice-trust').textContent()).toBe('She is listening.');
+      expect(await page.locator('#shared-willingness').textContent()).toBe('She’s listening.');
     } finally {
       await page.close();
     }
@@ -641,12 +636,15 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
           'She turned that down and chose',
         );
         await page.getByRole('button', { name: 'Game menu', exact: true }).click();
-        const pending = page.waitForEvent('download');
-        await page.locator('#bp-export').click();
-        const file = await (await pending).path();
+        await page.locator('.more-tools > summary').click();
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          page.locator('#bp-export').click(),
+        ]);
+        const file = await download.path();
         await page.locator('#bp-title').click();
         await page.locator('#menu').click();
-        await page.getByText('For developers', { exact: true }).click();
+        await page.getByText('More tools', { exact: true }).click();
         await page.locator('#file').setInputFiles(file);
         await page.locator('#load-confirm').click();
         await page
@@ -660,10 +658,16 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
         // The import notice is still up for four seconds. It must not take the tap meant for Next choice.
         expect(await page.locator('#toast').count()).toBe(1);
         await page.locator('#hurry').click({ timeout: 3000 });
-        await page.locator('#hush').waitFor();
-        await page.waitForTimeout(350);
         const record = page.locator('.journal .record-yours').filter({ hasText: ink }).last();
         const journal = page.locator('.journal');
+        await page.locator('#hush').waitFor();
+        if (viewport.width === 360) {
+          expect(await journal.isVisible()).toBe(false);
+          expect(await record.textContent()).toContain('She turned that down and chose');
+          // On a phone the next result makes the journal readable again.
+          await page.locator('#hush').click();
+        }
+        await record.waitFor({ state: 'visible' });
         expect(await record.innerText()).toContain('You suggested');
         expect(await record.innerText()).toContain(ink);
         expect(await journal.innerText()).toContain('She turned that down and chose');
@@ -810,7 +814,7 @@ describe('edition persistence in the browser', { timeout: 30_000 }, () => {
     try {
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('For developers', { exact: true }).click();
+      await page.getByText('More tools', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'unknown.json',
         mimeType: 'application/json',
@@ -828,9 +832,14 @@ it('describes when the first suggestion needs insistence', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
   try {
     const { id } = await firstRefusal(page);
-    expect(await page.locator(`.opt[data-o="${id}"] .lean`).innerText()).toBe(
-      'Not for a tap. Hold to insist.',
-    );
+    const option = page.locator(`.opt[data-o="${id}"]`);
+    const note = option.locator('.lean');
+    if (await note.count()) {
+      expect(await note.innerText()).toBe('Hold to insist.');
+    } else {
+      expect(await option.getAttribute('aria-describedby')).toContain('shared-willingness');
+      expect(await page.locator('#shared-willingness').innerText()).toBe('She’ll need a push.');
+    }
   } finally {
     await page.close();
   }
@@ -851,7 +860,7 @@ describe('a downloaded week', { timeout: 300_000 }, () => {
     try {
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('For developers', { exact: true }).click();
+      await page.getByText('More tools', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'silent-week.json',
         mimeType: 'application/json',
@@ -939,8 +948,8 @@ it('opens a fully opaque menu immediately with motion enabled and labels the run
     expect(paint.opacity).toBe('1');
     expect(paint.background).toBe('rgb(41, 37, 30)');
     expect(paint.animation).toBe('none');
-    expect(await menu.locator('.menu-links details').getAttribute('open')).toBeNull();
-    await menu.getByText('For developers', { exact: true }).click();
+    expect(await menu.locator('.more-tools').getAttribute('open')).toBeNull();
+    await menu.getByText('More tools', { exact: true }).click();
     expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.15.0');
   } finally {
     await page.close();

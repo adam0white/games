@@ -75,6 +75,7 @@ it('keeps the Wednesday kitchen call and opens the Friday car-park call on Satur
     await page.getByRole('button', { name: 'Continue to Saturday' }).click();
     await reach(6);
     await page.getByRole('heading', { name: 'Saturday' }).waitFor();
+    await page.locator('.week-lookback > summary').click();
     const check = page.locator('[data-recap-event="bowl-5"]');
     expect(await check.locator('p').isVisible()).toBe(false);
     await check.locator('summary').tap();

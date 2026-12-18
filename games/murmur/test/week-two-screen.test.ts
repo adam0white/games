@@ -53,23 +53,33 @@ it.each(histories)(
       await page.waitForFunction(() => window.__murmur.view()?.id === 'back-8');
       await page.evaluate(() => document.fonts.ready);
       expect(await page.locator('.opt').count()).toBe(count);
-      const { bottom, limit } = await page.locator('.card-text').evaluate((box) => {
-        const words = box.querySelector('.scene')!.firstChild as Text;
-        const line = '“Friday, you close the depot. Alone.”';
-        const range = document.createRange();
-        const from = words.data.indexOf(line);
-        range.setStart(words, from);
-        range.setEnd(words, from + line.length);
+      expect(await page.locator('.scene').textContent()).toContain('“Friday, you close the depot. Alone.”');
+      expect(await page.getByRole('button', { name: 'More', exact: true }).count()).toBe(0);
+      const { visible, controls, scrollTop } = await page.locator('.card').evaluate((card) => {
+        const box = card.querySelector('.card-text');
+        if (!box) throw Error('Missing scene text');
+        const visible = [...card.querySelectorAll('.scene, .pull')].every((words) => {
+          const limit = (words.matches('.scene') ? box : card).getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(words.lastChild ?? words);
+          return [...range.getClientRects()]
+            .filter((rect) => rect.width > 1)
+            .every((rect) => rect.top >= limit.top - 1 && rect.bottom <= limit.bottom + 1);
+        });
+        const controls = [...document.querySelectorAll('.opt, #hush')].every((button) => {
+          const rect = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2);
+          return rect.height >= 44 && rect.bottom <= innerHeight && button.contains(hit);
+        });
         return {
-          bottom: range.getBoundingClientRect().bottom,
-          limit: Math.min(
-            box.getBoundingClientRect().bottom,
-            box.parentElement!.querySelector('.card-more')!.getBoundingClientRect().top ||
-              Number.POSITIVE_INFINITY,
-          ),
+          visible,
+          controls,
+          scrollTop: box.scrollTop,
         };
       });
-      expect(bottom).toBeLessThanOrEqual(limit);
+      expect(scrollTop).toBe(0);
+      expect(visible).toBe(true);
+      expect(controls).toBe(true);
     } finally {
       await page.close();
     }

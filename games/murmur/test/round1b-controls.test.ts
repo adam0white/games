@@ -86,6 +86,9 @@ it('starts the full timer on the first frame and guards input from the same poin
   expect(document.getElementById('state-words')?.textContent).toBe('64 seconds to suggest');
   expect(game.state?.minute).toBe(opened);
   expect(initiallyDisabled).toBe(true);
+  expect(document.querySelector('.your-head #shared-willingness')?.textContent).toBe('She’s listening.');
+  expect(button('.opt').getAttribute('aria-describedby')).toBe('shared-willingness');
+  expect(document.querySelectorAll('.opt .lean')).toHaveLength(0);
   expect(initialStatus).toBe('');
   tick(349);
   for (const choice of document.querySelectorAll<HTMLButtonElement>('.opt, #hush')) {
@@ -167,13 +170,15 @@ it('holds an open card while No timer is selected and resumes its countdown from
   expect(countdown()).not.toBe(before);
 });
 
-it('places Next separately and ignores a release without a press on the incoming card', () => {
+it('places Next below the result and ignores a release without a press on the incoming card', () => {
   game.start(17);
   game.skipToCard();
   tick(16);
   tick(400);
   button('.opt').click();
-  expect(button('#hurry').closest('.state-strip')).not.toBeNull();
+  const next = button('#sheet > #hurry.primary');
+  const journal = document.getElementById('journal');
+  expect(journal?.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   for (let i = 0; i < 80; i++) tick(250);
   expect(document.getElementById('hurry')).toBeNull();
   expect(game.state?.card?.moment).toBe('note-1');
@@ -191,6 +196,9 @@ it('requires a fresh press on Say nothing after activating Next choice', () => {
   tick(400);
   button('.opt').click();
   button('#hurry').click();
+  expect(game.state?.card).toBeNull();
+  tick(380);
+  button('#hurry').click();
   const silence = button('#hush');
   expect(silence.disabled).toBe(true);
   silence.dispatchEvent(pointer('pointerdown'));
@@ -200,6 +208,27 @@ it('requires a fresh press on Say nothing after activating Next choice', () => {
   silence.dispatchEvent(new MouseEvent('click', { detail: 1 }));
   expect(game.state?.inputs).toHaveLength(1);
   expect(game.state?.answer?.said).not.toBeNull();
+});
+
+it('opens the next card on the first fresh Next choice tap with unread result text', () => {
+  game.start(17);
+  game.skipToCard();
+  tick(16);
+  tick(400);
+  button('[data-o="up"]').click();
+  const journal = document.querySelector<HTMLElement>('#journal');
+  if (!journal) throw new Error('Missing result journal');
+  Object.defineProperties(journal, { clientHeight: { value: 300 }, scrollHeight: { value: 700 } });
+  journal.scrollTop = 0;
+  const next = button('#hurry');
+  tick(380);
+  expect(game.state?.card).toBeNull();
+  expect(journal.scrollTop).toBe(0);
+  expect(journal.classList.contains('can-scroll-down')).toBe(true);
+  next.dispatchEvent(pointer('pointerdown'));
+  next.dispatchEvent(pointer('pointerup'));
+  expect(game.state?.card?.moment).toBe('note-1');
+  expect(next.isConnected).toBe(false);
 });
 
 it('keeps the same card live when an atomic input retains that card', () => {
@@ -217,12 +246,44 @@ it('keeps the same card live when an atomic input retains that card', () => {
   expect(state.inputs.at(-1)?.kind).toBe('quiet');
 });
 
+it('handles Home and End inside the focused scene when it overflows', () => {
+  game.start(17);
+  game.skipToCard();
+  const scene = document.getElementById('card-text');
+  if (!scene) throw Error('Missing scene');
+  Object.defineProperties(scene, { clientHeight: { value: 80 }, scrollHeight: { value: 240 } });
+  scene.focus();
+  const end = new KeyboardEvent('keydown', { key: 'End', cancelable: true });
+  scene.dispatchEvent(end);
+  expect(end.defaultPrevented).toBe(true);
+  expect(scene.scrollTop).toBeGreaterThan(0);
+  const home = new KeyboardEvent('keydown', { key: 'Home', cancelable: true });
+  scene.dispatchEvent(home);
+  expect(home.defaultPrevented).toBe(true);
+  expect(scene.scrollTop).toBe(0);
+});
+
 it('returns from the lab link panel to the menu and keeps diagnostics in its disclosure', () => {
   game.start(17);
   game.skipToCard();
   button('#menu').click();
-  expect(document.querySelector('.menu-links summary')?.textContent).toBe('For developers');
-  expect(document.querySelector('.menu-links details')?.hasAttribute('open')).toBe(false);
+  expect(
+    [...document.querySelectorAll('.game-menu-sections > section > h3')].map(
+      (heading) => heading.textContent,
+    ),
+  ).toEqual([
+    'Pictures',
+    'Sound',
+    'Guide (hints)',
+    'Pace and timer',
+    'Feedback',
+    'To the title page',
+    'All games',
+  ]);
+  const tools = document.querySelector<HTMLDetailsElement>('.more-tools');
+  expect(tools?.querySelector('summary')?.textContent).toBe('More tools');
+  expect(tools?.open).toBe(false);
+  if (tools) tools.open = true;
   for (const link of document.querySelectorAll<HTMLAnchorElement>(
     'a[href$="/lab/people/"], a[href$="/about/#privacy"]',
   )) {
@@ -274,10 +335,9 @@ it('says before submitting that another hold counts as a tap', () => {
   tick(16);
   tick(400);
   const choice = button('.opt');
-  expect(choice.title).toBe('Holding counts as a tap.');
-  expect(document.getElementById(choice.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-    choice.title,
-  );
+  expect(choice.title).toBe('Both holds used today. Holding now counts as a tap.');
+  expect(choice.getAttribute('aria-describedby')?.split(' ')).toContain('hold-limit');
+  expect(document.getElementById('hold-limit')?.textContent).toBe(choice.title);
   choice.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
   expect(s.answer?.insisted).toBe(false);
 });
@@ -292,7 +352,9 @@ it.each([
     game.skipToCard();
     tick(16);
     tick(400);
-    expect(document.querySelector('.card [data-voice="other"]')?.textContent).toBe('Other voice');
+    expect(document.querySelector('.card .pull [data-voice="other"]')?.textContent?.trim()).toBe(
+      'Other voice.',
+    );
     button(selector).click();
     expect(state.answer?.verdict).toBe(verdict);
     const pencil = document.querySelector('.journal .other-voice');
@@ -365,6 +427,7 @@ it('starts week two and leaves the next card unanswered after Next', async () =>
       if (s.card?.moment === 'returns-8') {
         game.say('let');
         const count = s.inputs.length;
+        tick(380);
         button('#hurry').click();
         expect(game.view()).toMatchObject({ id: 'bus-8', scene: expect.stringContaining('on the bus') });
         const silence = button('#hush');

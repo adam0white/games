@@ -109,18 +109,18 @@ describe('completed action wording', () => {
     );
   });
 
-  it('does not present an unattended call as a promise, and keeps letter details on the reading event', () => {
+  it('keeps the renewal deadline on the second card after she reads the letter', () => {
     const s = newGame(17);
     const at = dayStart(1) + 60;
     expect(intentionWords(s, LABEL.mum)).toBe('I want to make time to talk to Mum.');
     s.facts.push({ id: 'note-1:reply', day: 1, minute: at - 5, who: 'dilan', how: 'reply' });
     expect(intentionWords(s, LABEL.mum)).toBe('I told Aylin I’d call Mum tonight.');
     const text =
-      'Dilan has read the tenancy letter. It is still unsigned. The envelope is open by her shoes. The renewal is for one year.';
-    expect(sceneWords(s, text, at)).toContain('The renewal is for one year.');
+      'Dilan has read the tenancy letter. It is still unsigned. The envelope is open on the table. The renewal is for one year. The signed copy is due back Friday at 17:00.';
+    expect(conversationWords(s, text, at)).toContain('“Another year. I’ve got till five on Friday');
     s.facts.push({ id: 'letter-1:read', day: 1, minute: at - 1, who: 'dilan', how: 'read-letter' });
     expect(sceneWords(s, text, at)).toBe(
-      'The tenancy letter is still unsigned. The envelope is open by her shoes.',
+      'The lease renewal is still unsigned. “I’ve got till five on Friday to sign it and take it back,” she thinks.',
     );
   });
 

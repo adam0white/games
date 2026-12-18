@@ -13,13 +13,13 @@ export function opening(s: Story, part: number): string[] {
     case 1:
       // Said first and plainly, for a reader in fresh grief who came here by a link and not the title page.
       return [
-        'Halil is sixty-one. It is his first Ramadan since his wife died.',
-        'The alarm goes at five. Other years somebody woke him.',
+        'Halil is sixty-one. It is his first Ramadan since Nuran, his wife, died.',
+        'The alarm goes at five so he can eat before dawn. In Ramadan he goes without food or water from dawn to sunset. Other years Nuran woke him.',
       ];
     case 2:
       return did(s, 'hl-1-plain')
-        ? ['Three days of it. He has learned to say “one” to the baker. It takes him the whole queue.']
-        : ['Three days of it. The second pide is still on the counter. It has gone hard enough to knock on.'];
+        ? ['He has learned to say “one” to the baker. It takes him the whole queue.']
+        : ['The second loaf is still on the counter. It has gone hard enough to knock on.'];
     case 3:
       return [
         'Every evening the sunset call comes a minute or so later, and the bread with it.',
@@ -33,7 +33,7 @@ export function opening(s: Story, part: number): string[] {
       return [
         'He has been back to the doctor twice. The second time, his blood pressure was down.',
         'DOCTOR: Then you can fast. The tablet every evening, with your water. Two glasses before dawn. If you get dizzy you drink, whatever the hour, and you come to me.',
-        'He will make up the days he missed after the holiday. He has written them on the calendar.',
+        'He was allowed to stop fasting while he was ill. He has written down the days he’ll fast later to make up for it.',
         'The tablet box is by his tea glass. The lid still says MORNING. He put it there himself.',
         did(s, 'hl-3-plain')
           ? 'Osman walks past the workshop without looking in. He has a date for the rent, and it has not come yet.'
@@ -41,7 +41,7 @@ export function opening(s: Story, part: number): string[] {
       ];
     case 5:
       return [
-        'Tomorrow is the holiday. The street has been washing its steps since yesterday.',
+        'Tomorrow is Eid, the holiday that ends Ramadan. People here visit each other after the morning prayer. The street has been washing its steps since yesterday.',
         freely(s, 'hl-4-door')
           ? 'Hacer’s plate has been across the landing and back since the güllaç. Nobody knocks for it now.'
           : did(s, 'hl-4-door')

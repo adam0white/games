@@ -201,6 +201,7 @@ it('starts a new game while the guide is showing a consequence', async () => {
     await page.locator('.opt').first().click();
     await page.locator('[data-tutorial-consequence]').waitFor();
     await page.locator('#menu').click();
+    await page.locator('.more-tools > summary').click();
     await page.locator('#bp-new').click();
     await page.locator('#bp-confirm-new').click();
     await page.locator('.opt').first().waitFor({ timeout: 5000 });
@@ -325,7 +326,7 @@ it('shows new entries above the controls at phone size and keeps a way back from
     await page.locator('#new').click();
     const choice = page.locator('.opt').first();
     await choice.waitFor();
-    for (const selector of ['.scene', '.pull', '.opt .lean', '#state-words']) {
+    for (const selector of ['.scene', '.pull', '#shared-willingness', '#state-words']) {
       expect(
         await page
           .locator(selector)
@@ -344,6 +345,7 @@ it('shows new entries above the controls at phone size and keeps a way back from
     expect(await page.locator('#sheet').textContent()).not.toContain('You suggested');
     for (const label of ['People across games', 'Lab privacy']) {
       await page.locator('#menu').click();
+      await page.locator('.more-tools > summary').click();
       await page.getByRole('link', { name: label, exact: true }).click();
       const returnPanel = page.getByRole('dialog', { name: label });
       expect(await returnPanel.getByRole('link').getAttribute('target')).toBe('_blank');

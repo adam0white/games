@@ -137,7 +137,21 @@ export function lookBack(s: Story): string {
         .join('')}</td></tr>`,
   ).join('');
   const again = moments(s);
-  return `<table class="hl-month"><caption>His month, from the first day to the holiday</caption><tbody>${rows}</tbody></table>
+  const own = THREADS.filter((t) => s.eid[t] === 'own');
+  const kept = {
+    table: 'He sat down to eat.',
+    plain: 'He told a neighbour how he was doing.',
+    door: 'He opened the door before anyone rang.',
+    call: 'He told Selin how the morning had gone.',
+    walk: 'He took the long way home.',
+  } satisfies Record<Thread, string>;
+  const line = own.length
+    ? `He did this on his own. ${own.map((t) => kept[t]).join(' ')}`
+    : Object.values(s.eid).includes('said')
+      ? 'On Eid he still heard a word from you.'
+      : 'On Eid he still had things he couldn’t start.';
+
+  return `<p>${esc(line)}</p><details><summary>Look back at the month</summary><p>${s.eidWordUsed ? 'You spoke once on Eid.' : 'You stayed quiet on Eid.'}</p><table class="hl-month"><caption>His month, from the first day to the holiday</caption><tbody>${rows}</tbody></table>
     <p class="small soft">● you said it · ○ he did it himself · – not that time</p>
-    ${again.length ? `<h3 class="hl-again">What could go differently</h3>${again.map((m) => `<p>${esc(m)}</p>`).join('')}` : ''}`;
+    ${again.length ? `<h3 class="hl-again">What could go differently</h3>${again.map((m) => `<p>${esc(m)}</p>`).join('')}` : ''}</details>`;
 }

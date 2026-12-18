@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { type Browser, chromium, type Page } from 'playwright';
 import { build, type PreviewServer, preview } from 'vite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { MIDDLING } from '../src/campaign/call/rules.ts';
+import { CALL_SAVE } from '../src/campaign/call/save.ts';
 
 let server: PreviewServer;
 let browser: Browser;
@@ -104,8 +106,44 @@ it('offers no week and claims no recording at an address for another story', asy
   arrive();
   await page.getByRole('heading', { name: 'A phone call' }).waitFor();
   expect(await page.getByText('We record and link play').count()).toBe(0);
+  expect(await page.getByText('Your choices on this call stay on this device.').isVisible()).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('hf-lab:once:telemetry-notice-v1'))).toBeNull();
   await page.close();
 }, 60_000);
+
+it.each(['halil', 'call'])(
+  'shows the first recording notice on the %s link',
+  async (story) => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
+    if (story === 'call') {
+      const startingCall = {
+        format: 'murmur-call/2',
+        variant: 'delivery',
+        before: MIDDLING,
+        taps: [],
+        savedAt: 1,
+      };
+      await page.addInitScript(({ key, record }) => localStorage.setItem(key, record), {
+        key: CALL_SAVE.delivery,
+        record: JSON.stringify(startingCall),
+      });
+    }
+    const arrive = await open(page, `?with=${story}`);
+    expect(await page.locator('[data-first-start]').isDisabled()).toBe(true);
+    expect(await page.evaluate(() => localStorage.getItem('hf-lab:once:telemetry-notice-v1'))).toBeNull();
+    arrive();
+    const disclosure = page
+      .locator('.halil')
+      .getByText('We record and link play across games on this device.');
+    await disclosure.waitFor();
+    expect(await page.evaluate(() => localStorage.getItem('hf-lab:once:telemetry-notice-v1'))).toBe('1');
+    await page.reload();
+    await page.locator('.halil').waitFor();
+    expect(await disclosure.count()).toBe(0);
+    await page.close();
+  },
+  60_000,
+);
 
 it('says so when the game cannot be fetched', async () => {
   const page = await browser.newPage();

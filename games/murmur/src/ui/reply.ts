@@ -3,7 +3,7 @@ import { ctxOf, optionsOf, replay } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, GameState } from '../sim/types.ts';
 import { liveRecords, type MomentRecord } from './journal.ts';
-import { quotedWords, spokenAction } from './presentation.ts';
+import { choiceWords, quotedWords, spokenAction } from './presentation.ts';
 
 const nextMoment = 'When the next moment comes, try a different suggestion, or say nothing.';
 
@@ -11,7 +11,9 @@ const nextMoment = 'When the next moment comes, try a different suggestion, or s
 export function otherChoiceWords(record: MomentRecord): string {
   const stop = /[.!?][”"]?$/u.test(record.said?.ink.trim() ?? '') ? '' : '.';
   const lead =
-    record.chosen.id === 'none' ? 'stayed where she was.' : `chose ${quotedWords(record.chosen.ink)}`;
+    record.chosen.id === 'none'
+      ? 'stayed where she was.'
+      : `chose ${quotedWords(choiceWords(record.chosen.ink))}`;
   if (record.answer.verdict === 'assented' || record.answer.verdict === 'complied')
     return `${stop} She went along with it, then ${lead}`;
   return `${stop} She turned that down and ${lead}`;

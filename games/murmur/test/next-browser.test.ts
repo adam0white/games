@@ -49,6 +49,7 @@ it('renders quiet choices without sending; ordinary Submit keeps recording-off p
     expect(await page.locator('#timer').getAttribute('stroke-dasharray')).toBe(progress);
     await page.locator('[data-close]').click();
     await page.locator('#menu').click();
+    await page.getByText('More tools', { exact: true }).click();
     await page.getByRole('checkbox', { name: 'Recording', exact: true }).uncheck();
     const held = await page.evaluate(() => window.__murmur.state!.minute);
     await page.waitForTimeout(1200);

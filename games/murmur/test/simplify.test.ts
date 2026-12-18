@@ -18,7 +18,7 @@ afterAll(async () => {
   await browser?.close();
   await server?.close();
 });
-it('offers gameplay without a flag and keeps diagnostics collapsed beside privacy', async () => {
+it('offers gameplay without a flag and keeps tools and privacy in one collapsed section', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 } });
   // Exercise the real current first-week generation and complete replay, not a seeded UI substitute.
   page.setDefaultTimeout(180000);
@@ -40,19 +40,18 @@ it('offers gameplay without a flag and keeps diagnostics collapsed beside privac
     expect(await page.evaluate(() => window.__murmur.state!.day)).toBe(8);
     await page.locator('#menu').click();
     expect(await page.locator('[data-speed]').count()).toBe(4);
-    expect(await page.locator('#bp-new').isVisible()).toBe(true);
-    expect(await page.locator('#bp-export').isVisible()).toBe(true);
     expect(await page.locator('.continuity-panel, #passport-export, #return-shelf').count()).toBe(0);
-    const debug = page.locator('.menu-links details');
-    expect(await debug.getAttribute('open')).toBeNull();
-    expect(await debug.locator('summary').innerText()).toBe('For developers');
-    const privacy = await page.getByRole('link', { name: 'Lab privacy', exact: true }).boundingBox();
-    const summary = await debug.locator('summary').boundingBox();
-    expect(Math.abs(privacy!.y - summary!.y)).toBeLessThan(5);
+    const tools = page.locator('.more-tools');
+    expect(await tools.getAttribute('open')).toBeNull();
+    const privacy = tools.getByRole('link', { name: 'Lab privacy', exact: true });
+    expect(await privacy.isVisible()).toBe(false);
+    expect(await page.locator('#bp-export').isVisible()).toBe(false);
+    await tools.locator('summary').click();
+    expect(await privacy.isVisible()).toBe(true);
+    expect(await tools.locator('#bp-new').isVisible()).toBe(true);
     const downloaded = page.waitForEvent('download');
     await page.locator('#bp-export').click();
     expect((await downloaded).suggestedFilename()).toContain('week2');
-    await debug.locator('summary').click();
     const replayStarted = Date.now();
     await page.locator('#bp-replay').click();
     await page.locator('#debug-status', { hasText: 'Replay' }).waitFor({ timeout: 240_000 });
@@ -60,7 +59,7 @@ it('offers gameplay without a flag and keeps diagnostics collapsed beside privac
     console.info(JSON.stringify({ stage: 'debug-case-replay', ms: Date.now() - replayStarted }));
     await page.locator('#bp-close').click();
     await page.locator('#menu').click();
-    expect(await page.locator('.menu-links details').getAttribute('open')).toBeNull();
+    expect(await page.locator('.more-tools').getAttribute('open')).toBeNull();
   } finally {
     await page.close();
   }
@@ -102,6 +101,7 @@ it('starts local development play without making a shared admission', async () =
     await page.locator('#hush').waitFor();
     expect(await page.locator('.scene').innerText()).toContain('Her alarm rings');
     await page.locator('#menu').click();
+    await page.locator('.more-tools > summary').click();
     await page.locator('#bp-new').click();
     expect(await page.locator('#bp-confirm').isVisible()).toBe(true);
     await page.locator('#bp-cancel-new').click();
@@ -171,8 +171,8 @@ it('shows the longer response window and explains that Slow changes only gaps', 
     // The countdown appears on the first frame that shows the card, not with the markup (round 1b).
     await expect.poll(() => page.locator('#state-words').textContent()).toMatch(/6[34] seconds to suggest/);
     await page.locator('#menu').click();
-    expect(await page.getByRole('group', { name: 'Pace between moments' }).textContent()).toContain(
-      'Pace changes the time between choices. Steady keeps an even speed.',
+    expect(await page.getByRole('group', { name: 'Pace between choices' }).textContent()).toContain(
+      'Changes the time between choices. Steady keeps an even speed.',
     );
   } finally {
     await page.close();

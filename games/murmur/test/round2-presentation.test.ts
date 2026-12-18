@@ -2,31 +2,62 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { LABEL } from '../src/sim/dilan-content.ts';
 import { GAME_VERSION } from '../src/sim/edition.ts';
-import { newGame, queueInput, runToCard } from '../src/sim/game.ts';
+import { fingerprint, newGame, queueInput, runToCard } from '../src/sim/game.ts';
 import {
   answerVoice,
-  scenePreview,
+  conversationWords,
+  noteWords,
+  playScreenName,
+  sceneWords,
+  sharedWillingnessWords,
   trustShiftWords,
+  willingness,
   willingnessWords,
   yourVoiceWords,
 } from '../src/ui/presentation.ts';
-import { anotherWeekSuggestions, dayRecap, recapEvents } from '../src/ui/recap.ts';
+import { dayRecap, recapEvents } from '../src/ui/recap.ts';
 
 it('describes the trust band and the gestures that can work', () => {
   expect([0.46, 0.47, 0.53].map(yourVoiceWords)).toEqual([
-    'She is half listening.',
-    'She is listening.',
-    'She trusts this voice.',
+    'She’s wary.',
+    'She’s listening.',
+    'She trusts you.',
   ]);
-  expect(trustShiftWords(0.469, 0.47)).toBe('She leaned towards you.');
-  expect(trustShiftWords(0.53, 0.52)).toBe('She stepped back from you.');
+  expect(trustShiftWords(0.469, 0.47)).toBe('She trusts your advice more now.');
+  expect(trustShiftWords(0.53, 0.52)).toBe('She trusts your advice less now.');
   expect(trustShiftWords(0.48, 0.52)).toBeUndefined();
-  expect(willingnessWords('yes', 'later')).toBe('She is willing.');
-  expect(willingnessWords('if pushed', 'no', true)).toBe('She is willing.');
-  expect(willingnessWords('no', 'if pushed')).toBe('Not for a tap. Hold to insist.');
-  expect(willingnessWords('no', 'if pushed', true)).toBe('She is against it today.');
+  expect(willingnessWords('yes', 'later')).toBe('A tap may be enough.');
+  expect(willingnessWords('if pushed', 'no', true)).toBe('A tap may be enough.');
+  expect(willingnessWords('no', 'if pushed')).toBe('Hold to insist.');
+  expect(willingnessWords('no', 'if pushed', true)).toBe('She is unlikely to agree.');
+  expect(sharedWillingnessWords[willingness('yes', 'yes')]).toBe('She’s listening.');
+  expect(sharedWillingnessWords[willingness('no', 'yes')]).toBe('She’ll need a push.');
+  expect(sharedWillingnessWords[willingness('no', 'yes', true)]).toBe('She’ll likely say no.');
   expect(answerVoice('pull')).toBe('Other voice');
   expect(answerVoice('dilan')).toBe('Dilan');
+});
+
+it('clarifies the depot work and the missed visit in the display', () => {
+  const state = newGame(17);
+  const at = state.minute;
+  const before = fingerprint(state);
+  expect(sceneWords(state, '“Friday, you close the depot. Alone.”', at)).toContain(
+    'She’ll handle the last vans and lock up.',
+  );
+  expect(
+    sceneWords(
+      state,
+      '“It’s Friday, everybody has gone home, and a van comes back full. What do I do first?”',
+      at,
+    ),
+  ).toContain('The driver wants to go home.');
+  expect(
+    sceneWords(state, 'Read off the board alone, the instruction would send a van to the wrong bay.', at),
+  ).toBe('If they go by the board, the driver will take the van to the wrong loading bay.');
+  const note = 'I took the extra route and missed six.';
+  expect(noteWords(note)).toBe('I took the extra route and missed six at Aylin’s.');
+  expect(conversationWords(state, note)).toBe(noteWords(note));
+  expect(fingerprint(state)).toBe(before);
 });
 
 it('keeps the palest player ink legible on paper in both themes', () => {
@@ -41,7 +72,7 @@ it('keeps the palest player ink legible on paper in both themes', () => {
     };
     return 0.2126 * linear(0) + 0.7152 * linear(2) + 0.0722 * linear(4);
   };
-  const paper = swatches('paper-2');
+  const paper = swatches('paper');
   const ink = swatches('ink-wary');
   expect(paper).toHaveLength(3);
   expect(ink).toHaveLength(paper.length);
@@ -51,15 +82,34 @@ it('keeps the palest player ink legible on paper in both themes', () => {
   }
 });
 
-it('shows up to 220 scene characters first and retains the rest', () => {
-  const scene = 'Dilan opens the kitchen cupboard and finds an envelope beside the blue cup. '
-    .repeat(4)
-    .trim();
-  const { lead, rest } = scenePreview(scene);
-  expect(lead.length).toBeLessThanOrEqual(220);
-  expect(lead).toMatch(/\.$/u);
-  expect(lead + rest).toBe(scene);
-  expect(scenePreview('She sits.')).toEqual({ lead: 'She sits.', rest: '' });
+it('keeps week one labels and identifies the day within each later week', () => {
+  expect([1, 8, 10, 17, 20].map((day) => playScreenName(day))).toEqual([
+    'day 1',
+    'week 2 day 1',
+    'week 2 day 3',
+    'week 3 day 3',
+    'week 3 day 6',
+  ]);
+  expect(playScreenName(3, true)).toBe('day 3: evening');
+  expect(playScreenName(10, true)).toBe('week 2 day 3: evening');
+  expect(playScreenName(17, true)).toBe('week 3 day 3: evening');
+});
+
+it('introduces the depot roles and board in the display without changing the saved scene', () => {
+  const state = newGame(17, GAME_VERSION);
+  const at = state.minute;
+  const text = 'Murat asks Ece to look at the delivery board. Aylin sends a voice note.';
+  state.log.push({ who: 'scene', text, at });
+  const before = fingerprint(state);
+  const displayed = sceneWords(state, text, at);
+  expect(displayed).toContain('Murat, her supervisor at the delivery depot,');
+  expect(displayed).toContain('Ece, a new driver at the depot,');
+  expect(displayed).toContain('the screen where she assigns parcels to drivers');
+  expect(displayed).toContain('Aylin, her sister,');
+  expect(sceneWords(state, 'Murat shows Ece the delivery board.', at + 1)).toBe(
+    'Murat shows Ece the delivery board.',
+  );
+  expect(fingerprint(state)).toBe(before);
 });
 
 it('uses the Wednesday kitchen call in the evening and Saturday recap projections', () => {
@@ -88,6 +138,4 @@ it('uses the Wednesday kitchen call in the evening and Saturday recap projection
   expect(recap.highlights).toContainEqual(expect.objectContaining(call));
   expect(recap.checks).toContainEqual({ label: LABEL.mum, event: expect.objectContaining(call) });
   expect(recap.missed).not.toContain(LABEL.mum);
-  expect(anotherWeekSuggestions(s, [], [], false)).toEqual(['Halil, 61, is cooking for one.']);
-  expect(anotherWeekSuggestions(s, [], [], true)).toEqual([]);
 }, 180_000);

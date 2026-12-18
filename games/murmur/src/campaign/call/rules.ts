@@ -7,9 +7,13 @@ export interface Before {
   owned: boolean;
   /** Ece took the blame for it, and it was never put right. */
   blamed: boolean;
+  /** Dilan spoke up for Ece at lunch. Older completions have no record of it. */
+  spokeUp?: boolean;
   /** How often Dilan called Mum. */
   calls: number;
-  /** On the holiday Halil did these by himself: he said it, he rang his daughter, he opened the door. */
+  /** On Eid Halil was able to sit down without you. Older call saves have no table record. */
+  table?: boolean;
+  /** On Eid he spoke plainly, told his daughter the truth, and opened the door by himself. */
   plain: boolean;
   call: boolean;
   door: boolean;
@@ -20,12 +24,19 @@ export const MIDDLING: Before = {
   owned: true,
   blamed: false,
   calls: 3,
+  spokeUp: true,
+  table: true,
   plain: true,
   call: false,
   door: true,
 };
 export const CALL_IDS = ['ring', 'plain', 'true', 'stay'] as const;
 export type CallId = (typeof CALL_IDS)[number];
+export type CallVariant = 'delivery' | 'collection';
+export const CALL_VARIANT: CallVariant = 'delivery';
+
+export const isCallVariant = (value: unknown): value is CallVariant =>
+  value === 'delivery' || value === 'collection';
 /** In whose head each moment is heard. */
 export const HEAD: Record<CallId, 'Dilan' | 'Halil' | 'both'> = {
   ring: 'Dilan',
@@ -41,13 +52,13 @@ export const OFTEN = 3;
 export function ready(before: Before, id: CallId): boolean {
   switch (id) {
     case 'ring':
-      return before.owned;
+      return before.owned || before.spokeUp === true || before.calls >= OFTEN;
     case 'plain':
       return before.plain;
     case 'true':
       return before.call;
     case 'stay':
-      return before.door && before.calls >= OFTEN;
+      return before.door || before.calls >= OFTEN;
   }
 }
 
@@ -56,6 +67,8 @@ export const opposite = (b: Before): Before => ({
   owned: !b.owned,
   blamed: b.owned && !b.blamed,
   calls: b.calls >= OFTEN ? 0 : OFTEN,
+  spokeUp: !b.spokeUp,
+  table: !b.table,
   plain: !b.plain,
   call: !b.call,
   door: !b.door,
@@ -65,6 +78,11 @@ export const TAPS = ['go', 'say', 'quiet'] as const;
 export type Tap = (typeof TAPS)[number];
 export type Outcome = 'said' | 'alone' | 'undone';
 export type Step = { kind: 'open' } | { kind: 'card' | 'after'; id: CallId } | { kind: 'last' };
+
+export function callScreen(variant: CallVariant, step: Step): string {
+  const page = step.kind === 'card' ? step.id : step.kind === 'after' ? `after ${step.id}` : step.kind;
+  return `call (${variant}): ${page}`;
+}
 
 export interface Call {
   before: Before;

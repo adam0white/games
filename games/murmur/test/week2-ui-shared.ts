@@ -89,7 +89,7 @@ export async function importRun(page: Page, state: GameState) {
     window.__murmur.fast = true;
   });
   await page.locator('#menu').click();
-  await page.getByText('For developers', { exact: true }).click();
+  await page.getByText('More tools', { exact: true }).click();
   const notebook = await compactNotebook({
     version: state.version,
     seed: state.seed,
@@ -150,6 +150,7 @@ export function registerWeekTwoViewport(viewport: { width: number; height: numbe
         );
         await snapshot(page, `week-two-monday-${size}`);
         await page.getByRole('button', { name: 'Game menu', exact: true }).click();
+        await page.locator('.more-tools > summary').click();
         const pending = page.waitForEvent('download');
         await page.locator('#bp-export').click();
         expect((await pending).suggestedFilename()).toBe('two-voices-42-week2-monday.json');
@@ -197,9 +198,12 @@ export function registerWeekTwoViewport(viewport: { width: number; height: numbe
         expect(state.final?.note).toBe('');
         await importRun(page, state);
         expect(await page.locator('.voicenote').count()).toBe(0);
-        expect(await page.locator('.final-input').textContent()).toContain('You left it to her.');
+        expect(await page.locator('.final-input').textContent()).toContain(
+          'You left the last choice to her.',
+        );
         expect(await page.getByRole('button', { name: 'Another week', exact: true }).count()).toBe(1);
         expect(await page.getByRole('button', { name: 'New game', exact: true }).count()).toBe(1);
+        await page.locator('.week-lookback > summary').click();
         expect(await page.locator('.first-week').innerText()).toContain(state.past?.[0]?.line);
         expect(await page.locator('.current-week .sday > .notebook-text').allTextContents()).toEqual([
           'Mon',

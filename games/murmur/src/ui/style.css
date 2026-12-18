@@ -1122,9 +1122,9 @@ summary {
   margin-top: 2px;
 }
 #hurry {
+  width: 100%;
   min-height: 44px;
-  padding: 4px 10px;
-  font-size: inherit;
+  font-size: max(17px, 1rem);
 }
 .state-strip.urgent {
   color: var(--ink);
@@ -1159,6 +1159,11 @@ summary {
 }
 .sheet:empty {
   display: none;
+}
+.sheet:has(> #hurry) {
+  flex: 0 0 auto;
+  height: auto;
+  gap: 8px;
 }
 @media (max-width: 699px) {
   .day:not(.has-card) .sheet:has(.cast-skip-notice) {
@@ -1741,6 +1746,8 @@ body {
 /* Enlarged text keeps context available while choices can scroll. */
 .card-text {
   min-height: 64px;
+  /* Room for the last line's descenders, so a scene that fits is not clipped by a fraction. */
+  padding-bottom: 3px;
 }
 .card-actions {
   flex: 0 1 auto;
@@ -1751,7 +1758,8 @@ body {
 .card-actions :disabled {
   opacity: 1;
 }
-.card-text:focus-visible {
+.card-text:focus-visible,
+.journal:focus-visible {
   outline: 2px dashed var(--ink-soft);
   outline-offset: -2px;
 }
@@ -1788,18 +1796,6 @@ body {
   flex: 1;
 }
 
-.menu-links {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-}
-.menu-links details[open] {
-  flex-basis: 100%;
-}
-.menu-links summary {
-  cursor: pointer;
-}
 .debug-content {
   padding: 12px;
   background: var(--paper);
@@ -1898,7 +1894,7 @@ body {
   }
 }
 
-/* Phone copy stays readable while the scene, choices and journal can scroll. */
+/* Keep phone copy readable and touch targets large enough to tap. */
 @media (max-width: 699px) {
   .page p,
   .page li,
@@ -1913,7 +1909,6 @@ body {
   .backpage p,
   .menu-footer label,
   .menu-footer a,
-  .menu-links a,
   .other-ways p,
   .info-panel p,
   .feedback p,
@@ -1956,13 +1951,7 @@ body {
   }
 }
 
-/* Phone, card open: the choices keep their full height and the card's words scroll first, with or without
-   pictures. On short phones the card's spacing tightens so four long choices and Say nothing still fit. */
-@media (max-width: 699px) {
-  .day.has-card .sheet.open .card-actions {
-    flex-shrink: 0;
-  }
-}
+/* Short phones use tighter spacing between text and choices. */
 @media (max-width: 699px) and (max-height: 719px) {
   .day.has-card .card,
   .day.has-card .card-actions {
@@ -1973,11 +1962,6 @@ body {
   }
   .day.has-card .card-actions {
     max-height: calc(100% - 64px);
-  }
-  /* The journal keeps the same 64px minimum it has with pictures on. */
-  .day.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 64px;
-    height: 64px;
   }
 }
 
@@ -1998,7 +1982,7 @@ body {
 .card-reading {
   position: relative;
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 64px;
 }
 .card-reading .card-text {
@@ -2006,23 +1990,13 @@ body {
   min-width: 0;
   min-height: 0;
 }
-.card-reading.has-more::after {
+.card-reading.can-scroll-down::after {
   position: absolute;
   content: "";
   pointer-events: none;
   inset: auto 0 0;
-  height: 28px;
-  background: linear-gradient(transparent, var(--paper-2));
-}
-.card-more {
-  position: absolute;
-  z-index: 1;
-  bottom: 0;
-  right: 2px;
-  min-height: 44px;
-  padding: 4px 12px;
-  background: var(--paper-2);
-  font-size: 14px;
+  height: 20px;
+  background: linear-gradient(transparent, var(--paper));
 }
 .card .whisper {
   min-height: 44px;
@@ -2040,10 +2014,6 @@ body {
 .card .whisper .lean {
   color: var(--ink-soft);
 }
-/* The More button keeps its own column, so it never lies over the words. */
-.card-reading.has-more .card-text {
-  padding-right: 76px;
-}
 .end-actions {
   padding-inline: 0;
 }
@@ -2052,22 +2022,9 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 12px;
-}
-
-@media (max-width: 699px) {
-  .day.day.has-card > .day-scene:not([data-scene-state="off"]) {
-    min-height: 72px;
-  }
+  column-gap: 8px;
 }
 @media (max-width: 699px) and (max-height: 719px) {
-  /* One line of the day so far. The words given up here go to the scene and the other voice. */
-  #dayroot.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 32px;
-    height: 32px;
-    min-height: 0;
-    padding-block: 0;
-  }
   /* A short answer and how she feels about it share a line. */
   .day.has-card .card-actions .opt {
     flex-flow: row wrap;
@@ -2095,21 +2052,9 @@ body {
     font-size: 18px;
     line-height: 1.2;
   }
-  .day.has-card .card-actions #hush {
-    position: sticky;
-    bottom: 0;
-    flex-shrink: 0;
-    background: var(--paper-2);
-  }
 }
 
 @media (max-width: 360px) and (max-height: 600px) {
-  #dayroot.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 28px;
-    height: 28px;
-    min-height: 0;
-    padding-block: 0;
-  }
   .day.has-card .card-actions .opt {
     min-height: 44px;
     padding-block: 3px;
@@ -2194,14 +2139,7 @@ body {
     padding-block: 3px;
   }
 }
-/* The shortest phones give the earlier line's space to the choices; it returns once she has answered. */
 @media (max-width: 360px) and (max-height: 600px) {
-  #dayroot.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 0;
-    height: 0;
-    min-height: 0;
-    padding: 0;
-  }
   .day.has-card .card-actions .opt .ink {
     font-size: 17px;
   }
@@ -2226,10 +2164,189 @@ body {
   }
 }
 
-/* A line that has scrolled half away fades out, so it never reads as part of the status above it. */
+.day:not(.has-card) > .journal.can-scroll-down {
+  mask-image: linear-gradient(black calc(100% - 20px), transparent);
+}
 @media (max-width: 699px) {
   .day:not(.has-card) > .journal {
     padding-top: 16px;
     mask-image: linear-gradient(to bottom, transparent, black 16px);
+  }
+  .day:not(.has-card) > .journal.can-scroll-down {
+    mask-image: linear-gradient(transparent, black 16px, black calc(100% - 20px), transparent);
+  }
+}
+
+/* Open cards use the same paper, pencil and outlined controls as the other story. */
+.top:has(#dayname) .dayname {
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.top:has(#dayname) .clock {
+  color: var(--ink-soft);
+}
+.day .card {
+  background: var(--paper);
+  border: 0;
+  border-radius: 0;
+}
+.card .pull {
+  padding: 0 3px 4px;
+  border: 0;
+  font-size: 24px;
+  line-height: 1.12;
+  transform: none;
+}
+.card-text {
+  scrollbar-width: thin;
+  overscroll-behavior-y: contain;
+}
+.card-text > * {
+  flex-shrink: 0;
+}
+.card-copy {
+  display: grid;
+  gap: 6px;
+}
+.card .opts {
+  padding-left: 0;
+  border-left: 0;
+}
+.your-head {
+  justify-content: space-between;
+  padding: 4px 2px 0;
+  border-top: 1px solid color-mix(in srgb, var(--ink-soft) 45%, transparent);
+}
+.your-head .your-label {
+  color: var(--ink-soft);
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+}
+.card .opt .lean,
+.card .whisper .lean {
+  font-size: max(17px, 1rem);
+  line-height: 1.2;
+  color: var(--ink-soft);
+}
+.card .hush {
+  border-style: solid;
+  background: var(--paper);
+}
+.game-menu-sections h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.game-menu-sections section {
+  margin-block: 10px;
+}
+.game-menu-sections .menu-speed {
+  gap: 6px;
+}
+.game-menu-sections .menu-speed p {
+  width: 100%;
+}
+.game-menu-sections .chip {
+  flex: 0 1 auto;
+  padding: 4px 10px;
+  font-size: max(17px, 1rem);
+  background: transparent;
+}
+.game-menu-sections .chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.game-menu-sections #bp-timer {
+  margin-top: 6px;
+}
+.more-tools,
+.week-lookback {
+  border-top: 1px solid var(--ink-soft);
+}
+.more-tools > summary,
+.week-lookback > summary {
+  min-height: 44px;
+  font-weight: 600;
+}
+.week-reflection {
+  font-size: max(21px, 1rem);
+}
+@media (max-width: 699px) {
+  .day .state-strip {
+    flex-basis: 26px;
+    height: 26px;
+  }
+  .day .state-strip:has(#resume-day:not([hidden])) {
+    flex-basis: 48px;
+    height: 48px;
+  }
+  .day .state-strip:has(#state-words:empty):not(:has(#resume-day:not([hidden]))) {
+    flex-basis: 0;
+    height: 0;
+    padding-block: 0;
+  }
+  .day.has-card .state-time {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .day.has-card .state-time .timer {
+    flex: 0 1 100px;
+    margin: 0;
+  }
+  /* Earlier entries return below the picture after the answer. */
+  .day.has-card > .journal {
+    display: none;
+  }
+  #dayroot.day > .day-scene:not([data-scene-state="off"]) {
+    --picture-max: min(62vw, 29dvh, 240px);
+    flex: 0 1 var(--picture-max);
+    min-height: 72px;
+    margin: 0 12px;
+  }
+  #dayroot.day.has-card > .day-scene:not([data-scene-state="off"]) {
+    /* Start at the picture minimum and give it any space the card leaves. */
+    flex: 1 1 0px;
+    max-height: 300px;
+  }
+  .day.has-card .sheet.open,
+  .day.has-card .card,
+  .day.has-card .card-reading {
+    flex: 0 1 auto;
+  }
+  .day.has-card .card {
+    padding: 0 8px;
+  }
+  .day.has-card .card > .pull {
+    flex: none;
+  }
+  .card-copy {
+    padding-top: 8px;
+  }
+  .day.has-card .card .scene {
+    font-size: max(17px, 1rem);
+    line-height: 1.32;
+  }
+  #dayroot.day.has-card .sheet.open .card-actions {
+    gap: 5px;
+    flex: none;
+    max-height: none;
+    overflow: visible;
+  }
+  #dayroot.day.has-card .card-actions .opt {
+    min-height: 44px;
+    padding: 5px 12px;
+  }
+  #dayroot.day.has-card .card-actions .opt .ink,
+  .day.has-card .card .hush {
+    font-size: max(17px, 1rem);
+    line-height: 1.2;
+  }
+  .day.has-card .card .hush {
+    flex: none;
+    height: auto;
+    background: var(--paper);
   }
 }
