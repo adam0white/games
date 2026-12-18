@@ -163,6 +163,33 @@ export const EVENT_LABELS: Readonly<Record<string, { scr: readonly string[]; ms:
       'back page',
       ...numbered(7, (n) => `day ${n}`),
       ...numbered(7, (n) => `day ${n}: evening`),
+      'halil: menu',
+      'halil: saved month unavailable',
+      'halil: Eid: eid-open',
+      'halil: Eid: last',
+      ...[
+        [1, 'table a', 'plain', 'door', 'table b', 'call'],
+        [4, 'table', 'plain', 'door', 'walk', 'call'],
+        [15, 'table', 'walk', 'door', 'plain', 'call'],
+        [26, 'table a', 'call', 'door', 'table b', 'walk'],
+        [30, 'table', 'plain', 'walk', 'door', 'call'],
+      ].flatMap(([day, ...cards]) =>
+        [
+          'open',
+          'evening',
+          ...cards.flatMap((card) => ['card', 'after', 'own'].map((page) => `${page} ${card}`)),
+        ].map((page) => `halil: Ramadan ${day}: ${page}`),
+      ),
+      ...['walk', 'table', 'door', 'plain', 'call'].flatMap((scene) => [
+        `halil: Eid: eid-ask ${scene}`,
+        `halil: Eid: eid ${scene}`,
+      ]),
+      'call: open',
+      'call: last',
+      ...['ring', 'plain', 'true', 'stay'].flatMap((scene) => [
+        `call: card ${scene}`,
+        `call: after ${scene}`,
+      ]),
     ],
     ms: ['ending reached', ...numbered(7, (n) => `day ${n} done`)],
   },

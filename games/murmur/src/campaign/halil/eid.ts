@@ -17,12 +17,16 @@ export const laid = (s: Story) => s.eid.table === 'own' || s.eid.table === 'said
 /** People came in, and Hacer took over the kitchen. */
 export const received = (s: Story) => s.eid.door === 'own' || s.eid.door === 'said';
 
-const greeting = ['She kisses his hand and puts it to her forehead.', 'SELIN: Bayramın mübarek olsun, baba.'];
+const greeting = [
+  'She kisses his hand and touches it to her forehead, the way you greet an elder on Eid.',
+  'SELIN: Bayramın mübarek olsun, baba. (Have a blessed Eid, Dad.)',
+];
+const condolences = 'VISITOR: Başınız sağ olsun. (I’m sorry for your loss.)';
 
 export const EID_TEXT: Record<Thread, EidText> = {
   walk: {
     lead: () => [
-      'Twenty to eight. The prayer is over, and the whole courtyard is shaking hands.',
+      'Twenty to eight. The Eid prayer is over. In the courtyard everyone is shaking hands.',
       'Home is round the corner. Past the tree is the long way.',
     ],
     own: () => [
@@ -45,7 +49,7 @@ export const EID_TEXT: Record<Thread, EidText> = {
   table: {
     // Everyone eats something sweet before this prayer (claim 11).
     lead: () => [
-      'Half past eight. Breakfast, with the sun on it. He had one date, before the prayer.',
+      'Half past eight. Breakfast, with the sun on it. He had a date before the prayer, to mark the end of the fast.',
       'He has boiled two eggs. He didn’t count them until they were boiled.',
     ],
     own: () => [
@@ -71,14 +75,14 @@ export const EID_TEXT: Record<Thread, EidText> = {
         : 'He went down at eight and opened the street door. He opened his own on the way back.',
       'There are nine shoes on the mat. Somebody has come up in one.',
       'An old man takes his hand in both of his.',
-      'VISITOR: Başınız sağ olsun.',
+      condolences,
       'They each say it, and each of them looks once at the other chair. He nods. He moves up, so that there is room to sit.',
       'Hacer is in the kitchen. Nobody asked her. Nobody has stopped her, either.',
     ],
     said: () => [
       'The bell rings twice. Then he opens it, and steps back, and goes on stepping back until they are all in.',
       'An old man takes his hand in both of his.',
-      'VISITOR: Başınız sağ olsun.',
+      condolences,
       'They each say it, and each of them looks once at the other chair. He nods.',
       'HACER: Sit. I’ll do the tea. Where do you keep the tea?',
       'She knows where he keeps the tea.',
@@ -93,7 +97,7 @@ export const EID_TEXT: Record<Thread, EidText> = {
   plain: {
     lead: () => [
       'Half past eleven. He goes down for some air. The whole street is out, in its good coat.',
-      'Rıza is telling Hacer about a room in Istanbul. It is dry, he says, and it looks at the street door. Mind the third step.',
+      'Rıza is telling Hacer about the room at Lale Apartmanı, the Istanbul block where he used to be caretaker. It is dry, he says. Mind the third step.',
       'NEIGHBOUR: Halil Usta! How are you?',
     ],
     own: () => [
@@ -159,7 +163,7 @@ export const EID_TEXT: Record<Thread, EidText> = {
 function carrying(s: Story): string {
   return did(s, 'hl-4-call')
     ? 'Selin has the blue tablecloth under her arm, in a supermarket bag.'
-    : 'Selin has brought baklava. She says it was the bus station’s idea.';
+    : 'Selin has brought baklava, sweet pastry in syrup. She says it was the bus station’s idea.';
 }
 function hacer(): string[] {
   return [
@@ -180,10 +184,18 @@ export function lastLines(s: Story): Raw {
     // She never heard about day 3 from him, so she finds it.
     !did(s, 'hl-3-call') &&
       'Selin has been looking for string. She found the paper from the clinic, read it, and put it back. She has asked him for the string.',
+    cloth &&
+      (laid(s)
+        ? 'Selin shakes out the blue cloth. It still has the folds her mother put in it.'
+        : 'The blue cloth is still folded in its bag.'),
     laid(s)
       ? received(s)
-        ? `${cloth ? 'The blue cloth is on the table, with the creases still in it. ' : ''}Three places. Hacer is telling a story about a wedding.`
-        : `${cloth ? 'The blue cloth is on the table, with the creases still in it. ' : ''}Two places. Selin has sat down in the other chair, and nobody has said anything about it.`
-      : `${cloth ? 'The blue cloth is still in its bag. ' : ''}Selin is looking for the plates. They are where they always were. He lets her find them.`,
+        ? 'There are three places. Hacer is halfway through a story. Halil moves his chair so Selin can hear.'
+        : 'Selin sits across from him. He pours her tea before she asks, and takes his time with his own.'
+      : 'Selin asks where the plates are. Halil says the right cupboard, and leaves her to open it.',
+    s.eid.call === 'own'
+      ? 'HALIL: Next time, I’ll ring you. I don’t mean when the bus gets in.'
+      : 'SELIN: I’ll ring from home. You can let it ring a bit if you’re eating.',
+    'Halil leaves the other chair where it is.',
   ];
 }

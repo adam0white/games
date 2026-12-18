@@ -205,6 +205,88 @@ it('sends the lab only inputs, a summary and the version, to the end of the week
   }
 }, 180_000);
 
+it('records the finished month and named month and call screens in the production bundle', async () => {
+  const { gunzipSync } = await import('node:zlib');
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const parts: { kind: string; data: { upload: string; index: number; text: string } }[] = [];
+    const screens: string[] = [];
+    await context.addInitScript(() => {
+      localStorage.setItem('murmur-scene-look', 'off');
+      localStorage.setItem('murmur-finished-v1', JSON.stringify({ owned: false, blamed: false, calls: 0 }));
+    });
+    await context.route('https://play.adamwhite.work/**', async (route) => {
+      const url = new URL(route.request().url());
+      const response = await route.fetch({ url: new URL(`${url.pathname}${url.search}`, origin).href });
+      await route.fulfill({ response });
+    });
+    await context.route('https://human.adamwhite.work/**', async (route) => {
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+      const body = route.request().postDataBuffer();
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (!body) return route.abort();
+      const record = JSON.parse((body[0] === 0x1f ? gunzipSync(body) : body).toString());
+      if (record.kind === 'events') {
+        for (const [kind, , label] of record.data.e) {
+          if (kind === 'scr') screens.push(label);
+        }
+      } else if (typeof record.data?.text === 'string') parts.push(record);
+      return route.fulfill({ json: { ok: true, id: record.id ?? 'synthetic' }, headers });
+    });
+    const uploads = (kind: 'save' | 'run') => {
+      const all = new Map<string, string>();
+      for (const { data } of parts
+        .filter((part) => part.kind === kind)
+        .sort((a, b) => a.data.index - b.data.index))
+        all.set(data.upload, (all.get(data.upload) ?? '') + data.text);
+      return [...all.values()].flatMap((piece) => {
+        try {
+          return [JSON.parse(piece)];
+        } catch {
+          return [];
+        }
+      });
+    };
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto('https://play.adamwhite.work/murmur/?with=halil');
+    await page.locator('#hl-go').waitFor();
+    for (let n = 0; n < 90 && (await page.locator('.halil').getAttribute('data-step')) !== 'last'; n++) {
+      await page.clock.runFor(400);
+      await page.locator('#hl-go, #hl-quiet').click();
+    }
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('murmur-halil-v1') ?? 'null'));
+    expect(await page.locator('.halil').getAttribute('data-step')).toBe('last');
+    await page.clock.runFor(60_100);
+    for (const kind of ['save', 'run'] as const)
+      await expect
+        .poll(() => uploads(kind).findLast((value) => value.summary?.phase === 'last'), { timeout: 20_000 })
+        .toEqual({
+          game: 'murmur',
+          version: `halil-${saved.rules}`,
+          seed: 0,
+          inputs: saved.inputs,
+          summary: {
+            day: 0,
+            phase: 'last',
+            outcomes: expect.objectContaining({ 'hl-1-table-a': 'undone' }),
+            eid: { walk: 'not', table: 'not', door: 'not', plain: 'not', call: 'not' },
+            eidWordUsed: false,
+          },
+        });
+    await page.locator('#hl-stop').click();
+    await page.getByRole('heading', { name: 'A phone call' }).waitFor();
+    await page.clock.runFor(20_100);
+    await expect
+      .poll(() => screens, { timeout: 20_000 })
+      .toEqual(expect.arrayContaining(['halil: Ramadan 1: card table a', 'halil: Eid: last', 'call: open']));
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+}, 120_000);
+
 /** Public alternate starts only; no historical fixture or implied full-campaign/owner acceptance. */
 it('sends the lab nothing about a call that is only being read', async () => {
   const { gunzipSync } = await import('node:zlib');

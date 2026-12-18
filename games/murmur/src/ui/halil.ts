@@ -14,11 +14,13 @@ import {
   lastPicture,
   openingPicture,
 } from '../campaign/halil/pictures.ts';
+import { monthRun, monthScreen } from '../campaign/halil/record.ts';
 import { CLINIC, canLearn, readyAlone, wouldHear, wouldYield } from '../campaign/halil/rules.ts';
 import { clear, load, store } from '../campaign/halil/save.ts';
 import { textOf } from '../campaign/halil/text.ts';
 import { accepts, apply, begin, type Input, partOf, replay, type Story } from '../campaign/halil/view.ts';
-import { esc, go, html, more, pencilHtml, reader, reading } from './halil-page.ts';
+import { esc, go, html, pencilHtml, reader, reading, wordCounter } from './halil-page.ts';
+import { lab } from './lab.ts';
 import { mountScene, type SceneHandle } from './scene/scene.ts';
 import type { ActKind, Look, SceneSpec } from './scene/types.ts';
 import { bindPeople, foreignHtml } from './title.ts';
@@ -34,11 +36,25 @@ const LOOK = 'murmur-scene-look';
 const MUTED = 'murmur-warning-muted';
 const HINTS = 'murmur-halil-hints';
 const TIMES = ['', 'once', 'twice', 'three times', 'four times', 'five times'];
+const DAY_JUMP = [
+  'The first day',
+  'Three days later',
+  'Eleven days later',
+  'Eleven days later',
+  'Four days later',
+  'The next morning',
+];
+
+export interface MonthRecorder {
+  key: number;
+  read(): ReturnType<typeof monthRun>;
+}
 
 export interface HalilOptions {
   leave(): void;
   /** Where the player is, for the same screen record the other story keeps. */
   screen(name: string): void;
+  track(run: MonthRecorder | null): void;
 }
 
 const pref = (key: string) => {
@@ -67,6 +83,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   const loaded = keep ? load(keep) : { kind: 'none' as const };
   // A month this code cannot read is never written over unasked. It can be taken away as a file.
   if (loaded.kind === 'foreign') {
+    options.screen('halil: saved month unavailable');
     app.innerHTML = `<main class="page title"><div class="page-body"><h1>Halil</h1>
       <div class="person"><div class="actions">${foreignHtml()}<button class="quiet" id="hl-title-page">To the title page</button></div></div></div></main>`;
     bindPeople(app, () => openHalil(app, options), keep);
@@ -75,7 +92,9 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   }
   let inputs: Input[] = loaded.kind === 'ok' ? [...loaded.inputs] : [];
   let story: Story = loaded.kind === 'ok' ? loaded.story : begin();
-  let kept = true;
+  let kept = keep !== null;
+  const track = () => options.track({ key: performance.now(), read: () => monthRun(story, inputs) });
+  track();
   let shownAt = 0;
   let pictureTimer = 0;
   let cancelHold: (() => void) | null = null;
@@ -88,7 +107,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
 
   app.innerHTML = `<main class="halil">
     <header class="hl-top"><h1 class="hl-when" tabindex="-1"><span id="hl-day"></span> <span id="hl-clock" class="clock"></span></h1>
-      <button class="menu-btn" id="hl-menu" aria-label="Game menu">≡</button></header>
+      <span class="hl-counter" id="hl-counter"></span><button class="menu-btn" id="hl-menu" aria-label="Game menu">≡</button></header>
     <div class="hl-scene" id="hl-scene"></div>
     <div class="hl-page" id="hl-page"></div>
   </main>`;
@@ -101,10 +120,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   });
   const onMotion = () => scene.setReducedMotion(reduced.matches);
   reduced.addEventListener('change', onMotion);
-  const read = reader(page, () => {
-    // A second tap meant for "More" must not turn the page.
-    shownAt = performance.now();
-  });
+  const read = reader(page);
 
   function leave() {
     clearTimeout(pictureTimer);
@@ -112,6 +128,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     read.stop();
     reduced.removeEventListener('change', onMotion);
     scene.destroy();
+    options.track(null);
     options.leave();
   }
 
@@ -122,7 +139,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     story = apply(story, input);
     inputs.push(input);
     if (keep) kept = store(keep, inputs);
-    else kept = false;
+    if (kept) lab.captureSave(monthRun(story, inputs));
     draw(before, input);
   }
 
@@ -149,13 +166,13 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   function noteFor(card: Card, ready: boolean): string {
     const { head } = story;
     if (ready && !Object.values(story.did).some((d) => d.ready))
-      return 'Look: he has started without you. If you say it now, he does it because you said so. If you stay quiet, it is his.';
+      return 'He has started without you. If you speak now, he does it because you said so.';
     if (ready) return '';
     const next = card.part === 5 ? 'tomorrow' : 'next time';
-    if (canLearn(head, card) && wouldHear(head, card) && askedLate())
-      return `Say it, and it happens today. Leave it to him, and ${next} may be his.`;
-    if (canLearn(head, card) && wouldHear(head, card))
-      return `Say it, and he does it today because you said so. Leave it to him, and today he misses it. But ${next} he may begin by himself.`;
+    if (canLearn(head, card) && wouldHear(head, card)) {
+      const today = 'Say it, and he does it today. Leave it to him, and he misses it today.';
+      return `${today} ${askedLate() ? `He may begin by himself ${next}.` : `But ${next} he may begin by himself.`}`;
+    }
     if (card.part >= 3 && card.id !== CLINIC && head.stage[card.thread] === 2 && wouldHear(head, card))
       return 'He has nearly got this by himself. Say it, and it happens today, but you will have told him again.';
     if (wouldHear(head, card)) return 'He is listening.';
@@ -163,7 +180,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       return 'He did this before because you held. It has not become easier for him. You can hold again.';
     if (wouldYield(head, card))
       return card.id === FIRST_HARD
-        ? 'Said once, he would let it go by. Hold your line down to insist: he gives in, but he minds. You can do that once a day.'
+        ? 'He will let a tap go by. Hold to insist. He gives in, but he minds. You can insist once a day.'
         : 'A plain word won’t do it. Hold your line down to insist.';
     return head.insisted && wouldYield({ ...head, insisted: false }, card)
       ? 'A plain word won’t do it, and you have insisted once today already.'
@@ -178,7 +195,8 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const t = textOf(card.id);
     const { head } = story;
     const ready = readyAlone(head, card);
-    const cue = `<p class="hl-cue" data-cue="${ready ? 'ready' : 'waiting'}">${esc(ready ? t.ready : t.waiting)}${hints && ready ? ' <span class="hl-plain">He would do this without you.</span>' : ''}</p>`;
+    const canSpeak = head.words > 0 && head.stage[card.thread] < 3;
+    const cue = `<p class="hl-cue" data-cue="${ready ? 'ready' : 'waiting'}">${esc(ready ? t.ready : t.waiting)}${hints && ready ? ' <span class="hl-plain">He would do this without you.</span>' : ''}${canSpeak ? ' <span class="label">Your voice ↓</span>' : ''}</p>`;
     const words = reading(html(t.scene(story)) + pencilHtml(t.pencil(story)));
     if (head.words === 0 && head.stage[card.thread] < 3)
       return `${words}<div class="hl-act">${cue}<p class="hl-own">You have said all you can today. See what he does.</p>${go('Go on', 'hl-quiet')}</div>`;
@@ -192,10 +210,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
           `<button class="hl-say" data-say="${i}" aria-describedby="hl-note"${canInsist ? ' aria-keyshortcuts="Shift+Enter"' : ''}><span class="hl-fill" aria-hidden="true"></span><span class="hl-ink">${esc(y)}</span></button>`,
       )
       .join('');
-    const left = `You can speak ${TIMES[head.words]} today`;
-    const strokes = Array.from({ length: head.words }, () => '<i></i>').join('');
     return `${words}<div class="hl-act">${cue}
-      ${more}<p class="hl-your"><span class="label">Your voice</span><span class="hl-strokes" aria-hidden="true">${strokes}</span><span class="hl-left">${left}</span></p>
       ${says}<p class="hl-note" id="hl-note"${note ? '' : ' hidden'}>${note}</p>
       <button class="quiet" id="hl-quiet">${canLearn(head, card) ? 'Leave it to him' : 'Stay quiet'}</button></div>`;
   }
@@ -274,9 +289,20 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   function wordsToday(part: number): string {
     const n = TIMES[PARTS_OF_MONTH[part - 1]?.words ?? 0];
     if (part === 1)
-      return `You are a voice in Halil’s head. There is another one, in pencil. At each moment you can say your line, or stay quiet and see what he does. You can speak ${n} today.`;
-    if (part > 5) return 'You can speak once, in the whole day.';
-    return `You can speak ${n} today.`;
+      return `You are a voice in Halil’s head. The other one is in pencil. Speak or stay quiet and see what he does. You can speak ${n} today.`;
+    if (part > 5) return 'A new day. You can speak once more, if he needs you.';
+    return `A new day. You can speak ${n} today, one time fewer. He needs less from you now.`;
+  }
+
+  function firstNightWithWords(part: number): boolean {
+    return (
+      story.head.words > 0 &&
+      PARTS_OF_MONTH.slice(0, part - 1).every(
+        ({ part: day, words }) =>
+          Object.entries(story.did).filter(([id, did]) => id.startsWith(`hl-${day}-`) && did.move !== 'quiet')
+            .length === words,
+      )
+    );
   }
 
   function stepHtml(): string {
@@ -286,7 +312,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       case 'eid-open': {
         const part = partOf(step);
         const day = PARTS_OF_MONTH[part - 1];
-        return `${reading(`<h2 class="hl-title">${part > 5 ? 'The holiday' : dayName(part)}</h2><p class="soft">${day?.weekday ?? ''}</p>${html(opening(story, part))}<p class="hl-count">${wordsToday(part)}</p>`)}<div class="hl-act">${go('Begin the day')}</div>`;
+        return `${reading(`<h2 class="hl-title">${DAY_JUMP[part - 1]}</h2><p class="soft">${day?.weekday ?? ''}</p>${html(opening(story, part))}<p class="hl-count">${wordsToday(part)}</p>`)}<div class="hl-act">${go('Begin the day')}</div>`;
       }
       case 'card':
         return cardHtml(step.card);
@@ -295,13 +321,11 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       case 'own':
         return ownHtml(step.cards);
       case 'evening': {
-        return `${reading(`<h2 class="hl-title">Night</h2><p class="hl-night">“${esc(evening(story, step.part))}”</p>`)}<div class="hl-act">${go('Go on')}<button class="quiet" id="hl-stop">Stop here</button></div>`;
+        return `${reading(`<h2 class="hl-title">Night</h2><p class="hl-night">“${esc(evening(story, step.part))}”</p>${firstNightWithWords(step.part) ? '<p class="hl-count">Any words you have left are gone when the day ends.</p>' : ''}`)}<div class="hl-act">${go('Go on')}<button class="quiet" id="hl-stop">Stop here</button></div>`;
       }
       case 'eid-ask':
         return `${reading(html(eidText(step.thread).lead(story)))}<div class="hl-act">
-          ${more}<p class="hl-your"><span class="label">Your voice</span><span class="hl-strokes" aria-hidden="true"><i></i></span><span class="hl-left">You can speak once today</span></p>
-          <p class="hl-faint">${esc(PHRASE[step.thread])}</p>
-          <button id="hl-word">Say it</button><button class="quiet" id="hl-quiet">Stay quiet</button></div>`;
+          <button id="hl-word" class="hl-say">${esc(PHRASE[step.thread])}</button><button class="quiet" id="hl-quiet">Stay quiet</button></div>`;
       case 'eid': {
         const how = story.eid[step.thread] ?? 'not';
         // The scene's first lines were read already if you were asked about it.
@@ -315,7 +339,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
         return `${reading(you + html([...lead, ...eidVersion(story, step.thread, how)]))}<div class="hl-act">${go('Go on')}</div>`;
       }
       case 'last':
-        return `${reading(`${html(lastLines(story))}<p class="hl-last">${story.eidWordUsed ? 'Today you said one thing.' : 'Today you said nothing.'}</p>${lookBack(story)}`)}<div class="hl-act"><button id="hl-stop">To the title page</button><button class="quiet" id="hl-again">Another month</button>
+        return `${reading(`${html(lastLines(story))}${lookBack(story)}`)}<div class="hl-act"><button id="hl-stop">To the title page</button><button class="quiet" id="hl-again">Another month</button>
           <div id="hl-sure" hidden><p class="small">Start his month again? This one is replaced.</p><div class="confirm-actions"><button id="hl-sure-go">Start again</button><button id="hl-sure-no">Cancel</button></div></div></div>`;
     }
   }
@@ -365,7 +389,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     return null;
   }
 
-  const onward = (input: Input) => read.onward(() => take(input));
+  const onward = (input: Input) => () => take(input);
 
   function bindSay(button: HTMLButtonElement) {
     const second = button.dataset.say === '1';
@@ -414,7 +438,13 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const part = partOf(step);
     const at = minute();
     const day = app.querySelector('#hl-day') as HTMLElement;
-    day.textContent = part > 5 ? 'The holiday' : dayName(part);
+    day.textContent = dayName(part);
+    const words = part < 6 ? story.head.words : Number(!story.eidWordUsed);
+    wordCounter(
+      app.querySelector('#hl-counter') as HTMLElement,
+      step.kind === 'last' ? 0 : words,
+      step.kind === 'last' ? '' : words === 0 ? 'No words left today' : `You can speak ${TIMES[words]} today`,
+    );
     (app.querySelector('#hl-clock') as HTMLElement).textContent = at === null ? '' : clockOf(at);
     root.dataset.step = step.kind;
     page.innerHTML = `${kept ? '' : '<p class="hl-warn" role="status">This browser is not keeping your place. If you close the page, the month starts again.</p>'}${stepHtml()}`;
@@ -423,8 +453,10 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     page.querySelector('#hl-go')?.addEventListener('click', onward('go'));
     page.querySelector('#hl-quiet')?.addEventListener('click', onward('quiet'));
     page.querySelector('#hl-word')?.addEventListener('click', () => take('say'));
-    page.querySelector('#hl-stop')?.addEventListener('click', leave);
-    for (const b of page.querySelectorAll<HTMLButtonElement>('.hl-say')) bindSay(b);
+    page.querySelector('#hl-stop')?.addEventListener('click', () => {
+      if (performance.now() - shownAt >= GUARD_MS) leave();
+    });
+    for (const b of page.querySelectorAll<HTMLButtonElement>('[data-say]')) bindSay(b);
     page.querySelector('#hl-look')?.addEventListener('click', (e) => {
       (e.currentTarget as HTMLElement).hidden = true;
       const line = page.querySelector<HTMLElement>('#hl-looked');
@@ -436,6 +468,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       read.fade();
     });
     page.querySelector('#hl-again')?.addEventListener('click', () => {
+      if (performance.now() - shownAt < GUARD_MS) return;
       page.querySelector('#hl-sure')?.removeAttribute('hidden');
       page.querySelector('#hl-again')?.setAttribute('hidden', '');
       page.querySelector<HTMLElement>('#hl-sure-go')?.focus();
@@ -445,19 +478,21 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       if (keep) clear(keep);
       inputs = [];
       story = begin();
+      kept = keep !== null;
+      track();
       draw(null, null);
     });
     if (before) text?.focus({ preventScroll: true });
     showPicture(before, input);
-    options.screen(
-      `halil ${step.kind === 'card' || step.kind === 'after' ? step.card.id : step.kind === 'own' ? `own ${step.cards[0]?.id}` : `${step.kind} ${part}`}`,
-    );
+    options.screen(monthScreen(step));
   }
 
   // ---------- menu ----------
 
   function menu() {
     cancelHold?.();
+    options.screen('halil: menu');
+    const hadHints = hints;
     const el = document.createElement('div');
     el.className = 'backpage-wrap hl-menu';
     const chip = (group: string, value: string, label: string, on: boolean) =>
@@ -466,7 +501,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       <div class="menu-heading"><h2>Game menu</h2></div>
       <div class="menu-body">
         <p>Say one thing, or stay quiet and see what he does. A thing he does because you said so stays yours. Hold your line to insist; you can insist once a day.</p>
-        <p>The line above “Your voice” says what he is doing. Read it before you speak. From a keyboard, Shift and Enter insists.</p>
+        <p>Read what he is doing before you speak. The marks at the top show how many times you can still speak today. On a keyboard, use Shift and Enter to insist.</p>
         <fieldset class="hl-set"><legend>Pictures</legend>${chip('look', 'ink', 'Ink', look() === 'ink')}${chip('look', 'lamp', 'Lamp', look() === 'lamp')}${chip('look', 'off', 'Off', look() === 'off')}</fieldset>
         <fieldset class="hl-set"><legend>Sound</legend>${chip('sound', '1', 'On', pref(MUTED) !== '1')}${chip('sound', '0', 'Off', pref(MUTED) === '1')}</fieldset>
         <fieldset class="hl-set"><legend>Plain hints</legend>${chip('hints', '0', 'Off', !hints)}${chip('hints', '1', 'On', hints)}<p class="small soft">On: the game also tells you when he would do it without you.</p></fieldset>
@@ -478,6 +513,8 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const close = () => {
       el.remove();
       root.inert = false;
+      if (hints !== hadHints) draw(null, null);
+      else options.screen(monthScreen(story.step));
       app.querySelector<HTMLElement>('#hl-menu')?.focus();
     };
     const pick = (group: string, value: string) => {
@@ -506,7 +543,6 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
         hints = b.dataset.hints === '1';
         setPref(HINTS, b.dataset.hints);
         pick('hints', b.dataset.hints);
-        draw(null, null);
       }
     });
     el.addEventListener('keydown', (e) => {

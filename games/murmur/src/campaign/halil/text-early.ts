@@ -56,9 +56,9 @@ export const EARLY: Record<string, CardText> = {
   'hl-1-plain': {
     scene: () => [
       'Ten to six. The queue goes round the corner. It is the same queue as last year.',
-      'The baker does not ask. He wraps two.',
+      'The baker wraps two rounds of pide, the bread he makes for Ramadan. He doesn’t ask.',
       'Halil pays for two.',
-      'Rıza comes out of the bakery by the side door, with a tray on his shoulder. The front door is open. He does the deliveries for them this Ramadan. He looks at the two loaves.',
+      'His old friend Rıza comes out with a tray on his shoulder. He delivers for the bakery during Ramadan. He looks at the two loaves.',
       'RIZA: Two. Nuran would have sent you back for a third.',
     ],
     pencil: () => 'Say it is for a customer.',
@@ -71,13 +71,13 @@ export const EARLY: Record<string, CardText> = {
         : 'HALIL: Before you ask. It’s one too many. My hand did it.',
       'RIZA: Mine still takes the bins down at a quarter to nine.',
       'He shifts the tray.',
-      'RIZA: Give it here. Hacer is on my round.',
+      'RIZA: Give it here. Hacer, across your landing, is on my round.',
     ],
     insisted: () => [
       'HALIL: Nobody is coming. There. Are you happy?',
       'RIZA: I didn’t say anything.',
       'HALIL: Not you.',
-      'Rıza looks at him, then takes the second loaf and puts it on the tray. Hacer is on his round.',
+      'Rıza looks at him, then takes the second loaf and puts it on the tray. Hacer, Halil’s neighbour across the landing, is on his round.',
     ],
     undone: () => [
       'HALIL: One is for a customer.',
@@ -88,8 +88,10 @@ export const EARLY: Record<string, CardText> = {
 
   'hl-1-door': {
     scene: (s) => [
-      'Twenty past six. Half an hour to go, and the whole building smells of other people’s onions.',
-      'A knock. Two short, the way she knocks.',
+      'Twenty past six. Half an hour till they can eat, and the whole building smells of onions.',
+      did(s, 'hl-1-plain')
+        ? 'Two short knocks, the way she knocks.'
+        : 'Two short knocks. Hacer, from across the landing.',
       did(s, 'hl-1-plain')
         ? 'HACER, through the door: Rıza gave me your second loaf. I’ve brought you something to eat with the first.'
         : 'HACER, through the door: It’s me. Don’t make me stand here holding this.',
@@ -124,14 +126,14 @@ export const EARLY: Record<string, CardText> = {
     refused: () => [
       'The door stays where it is.',
       'HACER: Stuffed peppers. Heat them, they’ve sat.',
-      'HALIL: Health to your hands.',
+      'HALIL: Health to your hands. (Thank you for cooking.)',
       'The plate comes through the gap sideways, like post.',
       'HACER: I’ll want the plate back.',
       'He hears her stand on the landing a little longer than a person needs to.',
     ],
     undone: () => [
       'He takes the plate through the gap. It only just fits, and she has to tilt it.',
-      'HALIL: Health to your hands.',
+      'HALIL: Health to your hands. (Thank you for cooking.)',
       'HACER: Eat it hot.',
       'The door is shut before her slippers have turned round.',
     ],
@@ -152,25 +154,25 @@ export const EARLY: Record<string, CardText> = {
     ready: CHAIR_READY,
     waiting: CHAIR_WAITING,
     said: () => [
-      'Outside, the call to prayer starts. Then every kitchen in the building goes quiet at once.',
+      'The sunset call starts. Everyone can eat. Every kitchen in the building goes quiet at once.',
       'He sits. He drinks the water first, then takes an olive. He moves her glass to the sink.',
       'Then he gets up and brings it back.',
       'HALIL: There was room.',
     ],
     insisted: () => [
-      'Outside, the call to prayer starts. Then every kitchen in the building goes quiet at once.',
+      'The sunset call starts. Everyone can eat. Every kitchen in the building goes quiet at once.',
       'He sits, hard. Water, an olive, soup, in the order you would fill in a form.',
       'Her glass he puts in the cupboard, right at the back.',
     ],
     alone: () => [
-      'Outside, the call to prayer starts. Then every kitchen in the building goes quiet at once.',
+      'The sunset call starts. Everyone can eat. Every kitchen in the building goes quiet at once.',
       'He is already sitting. He could not say when he sat.',
       'He drinks the water first, then takes an olive. He moves her glass to the sink. Then he gets up and brings it back.',
       'HALIL: There was room.',
     ],
     undone: () => [
       'He eats the soup from the pan, with the light off, so that the window across the landing will think he is out.',
-      'The call to prayer comes through the glass anyway.',
+      'The sunset call comes through the glass anyway. The day’s fast is over.',
       'The two glasses stay on the table. Neither is used.',
     ],
     look: {
@@ -181,7 +183,7 @@ export const EARLY: Record<string, CardText> = {
 
   'hl-1-call': {
     scene: () => [
-      'Nine o’clock. The phone rings on the table and turns a little with each ring.',
+      'Nine o’clock. His daughter Selin is ringing. The phone turns a little on the table with each ring.',
       'SELIN: Did you eat?',
       'HALIL: I ate.',
       'SELIN: What did you eat?',
@@ -243,7 +245,7 @@ export const EARLY: Record<string, CardText> = {
     // The drummer passes about two hours before first light (claim 8).
     scene: () => [
       'Ten to four. The drum comes up the street before the drummer does.',
-      'It stops under each window for as long as it takes to be heard. Nuran always had coins ready for him.',
+      'The drummer wakes the street for sahur, the meal before dawn. Nuran always had coins ready for him.',
       'It has him up an hour before his alarm. The tea is made. The bread is on the counter.',
     ],
     pencil: () => 'Nuran would have let you rest.',
@@ -278,9 +280,10 @@ export const EARLY: Record<string, CardText> = {
 
   'hl-2-plain': {
     scene: () => [
-      'Twenty to two. The men come out of the mosque gate and stop to put their shoes on properly, now there is room.',
-      'Osman finds him. Osman always finds people; it is how he sells melons.',
+      'Twenty to two. Friday prayers are over. The men put their shoes back on at the mosque gate, where there’s room.',
+      'Osman finds him. He sells melons and owns the workshop Halil rents.',
       'OSMAN: Halil Usta. You look well. Come by the stall, I’ve kept dates back for you.',
+      'Usta is what people call a man who knows his trade.',
       'He does not say the word rent. He is not saying it very carefully.',
       'The side gate is four steps away.',
     ],
@@ -320,7 +323,7 @@ export const EARLY: Record<string, CardText> = {
       'It is the only date he mentions.',
     ],
     undone: () => [
-      'HALIL: God accept it.',
+      'HALIL: God accept it. (The prayer they’ve just said.)',
       'OSMAN: And yours.',
       'He goes out by the side gate, which is for latecomers and people who owe money.',
       'OSMAN, after him: See you on the fifteenth!',
@@ -385,7 +388,7 @@ export const EARLY: Record<string, CardText> = {
     // The night prayer ends about a quarter past nine on this date (claim 5). She did not come every night (claim 6).
     scene: () => [
       'A quarter past nine. From the kitchen window he can see the mosque gate and the plane tree beside it, still bare.',
-      'The night prayer is over. People come out in twos, doing up their coats.',
+      'The extra night prayers people go to in Ramadan are over. People come out in twos, doing up their coats.',
       'On the nights she came, he used to wait for Nuran under that tree. He was always early, and said he was not.',
     ],
     pencil: () => 'Nuran would not want you standing out there on your own.',
@@ -585,7 +588,7 @@ export const EARLY: Record<string, CardText> = {
   'hl-3-door': {
     scene: () => [
       'Half past two. A glass of water on the table, half drunk, on orders.',
-      'It is the only glass of water on the street at this hour, and he feels that the street knows.',
+      'He can stop his fast when he’s ill. He still feels like the whole street can see him drink.',
       'A knock. Two short.',
     ],
     pencil: () => 'Nuran would put the glass away. That woman will tell the whole street.',
@@ -694,7 +697,7 @@ export const EARLY: Record<string, CardText> = {
       'SELIN: Anything new?',
     ],
     pencil: () =>
-      'Nuran would keep it from her until the holiday. The girl buried her mother from that corridor.',
+      'Nuran would keep it from her until the holiday. The girl has been in that corridor too. They came out of it without her mother.',
     yours: ['Tell her the true thing.'],
     ready: PHONE_READY,
     waiting: 'He is folding the paper smaller.',

@@ -17,6 +17,9 @@ const PHONE_READY = 'He has taken the phone from his ear to think how to put it.
 const PHONE_WAITING = 'He is looking at the clock on the cooker.';
 
 /** What is in the notebook. The two lines after "= " are Nuran's own. */
+const GULLAC = 'Güllaç is a Ramadan pudding. The thin sheets go soft in sweet milk.';
+const KADIR = 'Twenty to ten. It’s Kadir Gecesi, the night they remember the Qur’an first being revealed.';
+
 const page = [
   '= Güllaç. Warm milk, not hot. One sheet at a time.',
   'And in the margin, smaller:',
@@ -132,8 +135,9 @@ export const LATE: Record<string, CardText> = {
   'hl-4-door': {
     // A neighbour's plate does not go back empty (claim 12). He lacks the walnuts (claim 13).
     scene: () => [
-      'Twenty past five. Hacer’s plate is on the counter, washed. It can’t go back empty.',
-      'He has güllaç sheets, the milk, and the last of the sugar. No walnuts.',
+      'Twenty past five. Hacer’s plate is on the counter, washed. Here you send a neighbour’s plate back with food on it.',
+      GULLAC,
+      'He has the sheets, milk and the last of the sugar. No walnuts.',
       'A knock. Two short.',
       'HACER: I haven’t come for the plate.',
       'She looks past him at the plate.',
@@ -164,11 +168,13 @@ export const LATE: Record<string, CardText> = {
     ],
     brief: {
       alone: () => [
-        'Twenty past five. Hacer’s plate is on the counter, washed. It can’t go back empty.',
+        'Twenty past five. Hacer’s plate is on the counter, washed. Here you send a neighbour’s plate back with food on it.',
+        GULLAC,
         'He makes the güllaç with the door open behind him. Hacer comes in, reads him the packet, goes home and comes back with walnuts.',
       ],
       undone: () => [
-        'Twenty past five. Hacer’s plate is on the counter, washed. It can’t go back empty.',
+        'Twenty past five. Hacer’s plate is on the counter, washed. Here you send a neighbour’s plate back with food on it.',
+        GULLAC,
         'He makes the güllaç alone. Two sheets tear. He puts them at the bottom, and leaves the plate on her mat, covered.',
       ],
     },
@@ -210,13 +216,14 @@ export const LATE: Record<string, CardText> = {
     undone: () => midnight(),
     look: {
       name: 'the other margins',
-      text: 'There is something in every margin. By the lentil soup: “S. has a cold, double it.” By the stuffed peppers: “Never again.” Under that, in another pen: “Again.”',
+      text: 'There is something in every margin. By the lentil soup: “S. has a cold, double it.” S. was Selin. By the stuffed peppers: “Never again.” Under that, in another pen: “Again.”',
     },
   },
 
   'hl-4-walk': {
     scene: () => [
-      'Twenty to ten. It is Kadir Gecesi, and nobody in the street has gone to bed, not even the babies. The mosque is full, and the people praying have run over into the road.',
+      KADIR,
+      'Nobody has gone to bed, not even the babies. The mosque is full. People are praying in the road.',
       'People have brought rugs from home. From the window, the plane tree has a ring of shoes round it.',
     ],
     pencil: () => 'Everyone there will be with someone. I don’t want to go.',
@@ -226,7 +233,7 @@ export const LATE: Record<string, CardText> = {
     said: () => ['He goes.', ...underTheTree()],
     alone: () => ['He puts the jacket on going down the stairs.', ...underTheTree()],
     insisted: () => [
-      'He goes, and walks straight through. Nine people tell him “God accept it” before he reaches the corner.',
+      'He goes, and walks straight through. Nine people tell him “God accept it” (the prayer) before he reaches the corner.',
       'He says it back nine times.',
       'He has passed the tree without stopping. He notices that on the stairs.',
     ],
@@ -237,14 +244,11 @@ export const LATE: Record<string, CardText> = {
     ],
     brief: {
       alone: () => [
-        'Twenty to ten. It is Kadir Gecesi, and nobody in the street has gone to bed, not even the babies.',
+        KADIR,
         'He puts his jacket on going down the stairs, and stands under the plane tree until everyone has come out.',
         'Rıza stands in the way with him.',
       ],
-      undone: () => [
-        'Twenty to ten. It is Kadir Gecesi, and nobody in the street has gone to bed, not even the babies.',
-        'He opens the window instead. Somebody down there has lost a left shoe.',
-      ],
+      undone: () => [KADIR, 'He opens the window instead. Somebody down there has lost a left shoe.'],
     },
     look: {
       name: 'the tree',
@@ -343,7 +347,7 @@ export const LATE: Record<string, CardText> = {
   'hl-5-walk': {
     // He pours water over the stone and wipes it; he does not wash it (claim 9). What he says there is his.
     scene: () => [
-      'Half past two. The cemetery. Everyone has brought water. A boy is selling it by the gate for those who forgot.',
+      'Half past two. The cemetery. People bring water to clean the stones before Eid. A boy is selling it by the gate for those who forgot.',
       'All over the hill people are bent down, each at their own place.',
     ],
     pencil: () => 'Go when it is empty. I don’t want to be looked at.',
@@ -362,12 +366,12 @@ export const LATE: Record<string, CardText> = {
     undone: () => dusk(),
     brief: {
       alone: () => [
-        'Half past two. The cemetery. Everyone has brought water.',
+        'Half past two. The cemetery. People bring water to clean the stones before Eid.',
         'He pours his over the stone from the top. It goes dark all the way down.',
         'The woman at the next grave has two cloths. She lends him one.',
       ],
       undone: () => [
-        'Half past two. The cemetery. Everyone has brought water.',
+        'Half past two. The cemetery. People bring water to clean the stones before Eid.',
         'He turns round at the gate. He will come back in the last light, when the gate is nearly shut.',
       ],
     },
@@ -384,7 +388,7 @@ export const LATE: Record<string, CardText> = {
       did(s, 'hl-5-table') &&
         'The coin jar is on the step, with a few left in it. The drummer wouldn’t take them all.',
       'HACER: They’ll come to you first tomorrow. The whole street.',
-      'On the first holiday after a funeral, they go to that house before any other.',
+      'On this street, the first Eid visit is to the house where someone has died.',
       'HALIL: I know.',
       'HACER: So is this door open, or do they stand here and ring?',
     ],
