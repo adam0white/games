@@ -1,6 +1,5 @@
-import { DAY0, dayStart, LABEL } from '../sim/dilan-content.ts';
+import { DAY0, LABEL } from '../sim/dilan-content.ts';
 import { callFacts } from '../sim/facts.ts';
-import { weekOf } from '../sim/game.ts';
 import type { GameState, Page } from '../sim/types.ts';
 import type { MomentRecord } from './journal.ts';
 import { conversationWords, sentenceWords, spokenAction } from './presentation.ts';
@@ -82,6 +81,7 @@ export function recapLabel(label: string, missed = false, factBased = false, eve
   if (missed && !factBased && label === LABEL.mum) return 'evening call to Mum';
   if (label === LABEL.mum && event?.day !== undefined && event.call === false) return 'time with Mum';
   if (label === LABEL.aylin) return 'dinner with Aylin';
+  if (label === 'my board practice with Ece') return 'practise using the delivery board with Ece';
   if (label === 'my word to Ece') return 'close the depot with Ece';
   return label.replace(/^my /u, '');
 }
@@ -119,33 +119,6 @@ export function dayRecap(day: number, events: readonly RecapEvent[], page?: Pick
     missed: page?.missed ?? [],
     highlights: choices.filter((event) => selected.has(event)),
   };
-}
-
-/** Two holds a day, Monday to Saturday, is the most a week can have. */
-const HOLD_WORDS = 'three four five six seven eight nine ten eleven twelve'.split(' ');
-
-/** A completed decision supplies the two story prompts. The journal supplies the player's actual gestures. */
-export function anotherWeekSuggestions(
-  s: GameState,
-  events: readonly RecapEvent[],
-  records: readonly MomentRecord[],
-  otherStarted: boolean,
-): string[] {
-  const start = dayStart((weekOf(s.day) - 1) * 7 + 1);
-  const thisWeek = records.filter((record) => record.sceneAt >= start);
-  const did = (id: string) => events.some((event) => event.start >= start && event.id === id);
-  const suggestions: string[] = [];
-  if (did('mistake-2:quiet') || did('mistake-2:system'))
-    suggestions.push('On Tuesday Murat asked who made the mistake. She didn’t say that it was her.');
-  if (did('route-3:route'))
-    suggestions.push('On Wednesday she took the extra route. Aylin was already cooking.');
-  const holds = thisWeek.filter((record) => record.insisted).length;
-  if (holds >= 3)
-    suggestions.push(`You raised your voice ${HOLD_WORDS[holds - 3] ?? holds} times. What if you didn’t?`);
-  if (thisWeek.length && thisWeek.every((record) => record.said))
-    suggestions.push('You spoke every time. She can also surprise you.');
-  if (!otherStarted) suggestions.push('Halil, 61, is cooking for one.');
-  return suggestions.slice(0, 2);
 }
 
 /** Keep the week-one follow-ups in order and quote the actions the notebook captured. */

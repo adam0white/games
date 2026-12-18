@@ -69,6 +69,7 @@ it('gives the buttons at the end of the week one width, below the tally', async 
       else m.skipToCard();
   });
   await page.locator('#again').waitFor({ timeout: 60_000 });
+  await page.locator('.week-lookback > summary').click();
   await page.locator('.final-tally summary').click();
   const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
   const [tally, feedback, fresh] = [await box('#notebook-tally'), await box('#send'), await box('#again')];

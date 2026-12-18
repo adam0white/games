@@ -38,6 +38,7 @@ it('offers the notebook tally only at the ending, closed until requested', async
   await page.locator('#menu').click();
   expect(await page.locator('#bp-tally').count()).toBe(0);
   await page.locator('#bp-close').click();
+  await page.locator('.week-lookback > summary').click();
   await page.getByText('Your recorded choices', { exact: true }).click();
   expect(await tally.innerText()).toContain('recorded choice');
   expect(await tally.isVisible()).toBe(true);

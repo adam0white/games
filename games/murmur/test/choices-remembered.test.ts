@@ -5,8 +5,8 @@ import { newGame, optionsOf } from '../src/sim/game.ts';
 import { momentById } from '../src/sim/moments.ts';
 import { weekStanding } from '../src/sim/standing.ts';
 import type { ActionFact, GameState } from '../src/sim/types.ts';
-import { aboutYouWords, choicesThatLedHere } from '../src/ui/choices.ts';
-import { momentRecords } from '../src/ui/journal.ts';
+import { aboutYouWords, choicesThatLedHere, weekReflection } from '../src/ui/choices.ts';
+import { type MomentRecord, momentRecords } from '../src/ui/journal.ts';
 import { followedWords, trustStory } from '../src/ui/presentation.ts';
 import { morningAfter, pullWords } from '../src/ui/remembered.ts';
 import { type Player, playWeek } from './played-week.ts';
@@ -66,6 +66,44 @@ it.each([
 
 const against: Player = (card) => ({ option: card.options.find((id) => id !== card.pullTo)! });
 const along: Player = (card) => ({ option: card.pullTo });
+
+it('gives Saturday credit for a completed suggestion over the other voice', () => {
+  const state = newGame(17);
+  state.day = 6;
+  const own = { id: 'own', ink: '“That was me.”' };
+  const record: MomentRecord = {
+    moment: 'mistake-2',
+    sceneAt: 0,
+    scene: 'Murat asks who made the mistake.',
+    answer: {
+      moment: 'mistake-2',
+      at: 0,
+      said: 'own',
+      chosen: 'own',
+      verdict: 'assented',
+      pullWon: false,
+      borrowed: false,
+    },
+    said: own,
+    chosen: own,
+    chosenAction: 'own-up',
+    insisted: false,
+    quiet: null,
+    done: {
+      who: 'narrator',
+      at: 10,
+      text: '“That was me.” Murat sighed, and they fixed it together in ten minutes.',
+    },
+    completed: true,
+  };
+  expect(weekReflection(state, [record])).toContain('I told Murat it was me.');
+  expect(weekReflection(state, [{ ...record, completed: false, done: undefined }])).not.toContain(
+    'I told Murat it was me.',
+  );
+  expect(weekReflection(state, [{ ...record, said: undefined, quiet: 'explicit' }])).toContain(
+    'You were quiet this week.',
+  );
+});
 
 it.each([
   ['argues with the other voice', against, 'kept'],

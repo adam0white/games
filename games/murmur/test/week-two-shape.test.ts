@@ -6,7 +6,6 @@ import type { ActionFact, Ctx, Flags } from '../src/sim/types.ts';
 import { eceIsReady, eceKeepsQuiet } from '../src/sim/week2.ts';
 import { choicesThatLedHere } from '../src/ui/choices.ts';
 import { momentRecords } from '../src/ui/journal.ts';
-import { scenePreview } from '../src/ui/presentation.ts';
 import { morningAfter } from '../src/ui/remembered.ts';
 import { type PlayedWeek, type Player, playWeek } from './played-week.ts';
 import { contradictions } from './story-truth.ts';
@@ -110,7 +109,7 @@ const options = (id: string, c: Ctx) => {
   return typeof options === 'function' ? options(c) : options;
 };
 
-it('puts the week’s question on the screen before “More”', () => {
+it('puts the Friday question near the start of every opening scene', () => {
   const histories = [
     context([], { eceBlamed: true }),
     context(['mistake-2:own']),
@@ -120,11 +119,8 @@ it('puts the week’s question on the screen before “More”', () => {
   for (const id of ['back-8', 'word-9'])
     for (const c of histories)
       for (const late of [false, true]) {
-        const { lead, rest } = scenePreview(
-          text(momentById(id).scene, { ...c, flags: { ...c.flags, late } }),
-        );
-        expect(lead).toContain('Friday');
-        expect(rest).toBe('');
+        const scene = text(momentById(id).scene, { ...c, flags: { ...c.flags, late } });
+        expect(scene.slice(0, 150)).toContain('Friday');
       }
 });
 

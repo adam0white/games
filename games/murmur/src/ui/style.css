@@ -1788,18 +1788,6 @@ body {
   flex: 1;
 }
 
-.menu-links {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-}
-.menu-links details[open] {
-  flex-basis: 100%;
-}
-.menu-links summary {
-  cursor: pointer;
-}
 .debug-content {
   padding: 12px;
   background: var(--paper);
@@ -1913,7 +1901,6 @@ body {
   .backpage p,
   .menu-footer label,
   .menu-footer a,
-  .menu-links a,
   .other-ways p,
   .info-panel p,
   .feedback p,
@@ -2006,23 +1993,13 @@ body {
   min-width: 0;
   min-height: 0;
 }
-.card-reading.has-more::after {
+.card-reading.can-scroll-down::after {
   position: absolute;
   content: "";
   pointer-events: none;
   inset: auto 0 0;
-  height: 28px;
-  background: linear-gradient(transparent, var(--paper-2));
-}
-.card-more {
-  position: absolute;
-  z-index: 1;
-  bottom: 0;
-  right: 2px;
-  min-height: 44px;
-  padding: 4px 12px;
-  background: var(--paper-2);
-  font-size: 14px;
+  height: 20px;
+  background: linear-gradient(transparent, var(--paper));
 }
 .card .whisper {
   min-height: 44px;
@@ -2039,10 +2016,6 @@ body {
 }
 .card .whisper .lean {
   color: var(--ink-soft);
-}
-/* The More button keeps its own column, so it never lies over the words. */
-.card-reading.has-more .card-text {
-  padding-right: 76px;
 }
 .end-actions {
   padding-inline: 0;
@@ -2148,7 +2121,9 @@ body {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .day.has-card .card-actions > :is(.your-head, #hold-limit, .whisper, .tutorial-prompt, .hush) {
+  .day.has-card
+    .card-actions
+    > :is(.your-head, #hold-limit, #shared-willingness, .whisper, .tutorial-prompt, .hush) {
     grid-column: 1 / -1;
   }
   .day.has-card .card-actions .opt {
@@ -2231,5 +2206,179 @@ body {
   .day:not(.has-card) > .journal {
     padding-top: 16px;
     mask-image: linear-gradient(to bottom, transparent, black 16px);
+  }
+}
+
+/* Open cards use the same paper, pencil and outlined controls as the other story. */
+.top:has(#dayname) .dayname {
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.top:has(#dayname) .clock {
+  color: var(--ink-soft);
+}
+.day .card {
+  background: var(--paper);
+  border: 0;
+  border-radius: 0;
+}
+.card .pull {
+  padding: 0 3px 4px;
+  border: 0;
+  font-size: 24px;
+  line-height: 1.12;
+  transform: none;
+}
+.card-text {
+  scrollbar-width: thin;
+  overscroll-behavior-y: contain;
+}
+.card-text > * {
+  flex-shrink: 0;
+}
+.card .opts {
+  padding-left: 0;
+  border-left: 0;
+}
+.your-head {
+  justify-content: space-between;
+  padding: 4px 2px 0;
+  border-top: 1px solid color-mix(in srgb, var(--ink-soft) 45%, transparent);
+}
+.your-head .your-label {
+  color: var(--ink-soft);
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+}
+.card-actions > .lean,
+.card .opt .lean,
+.card .whisper .lean {
+  font-size: max(17px, 1rem);
+  line-height: 1.2;
+  color: var(--ink-soft);
+}
+.card-actions > .lean {
+  padding-inline: 2px;
+}
+.card .hush {
+  border-style: solid;
+  background: var(--paper);
+}
+.game-menu-sections h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.game-menu-sections section {
+  margin-block: 10px;
+}
+.game-menu-sections .menu-speed {
+  gap: 6px;
+}
+.game-menu-sections .menu-speed p {
+  width: 100%;
+}
+.game-menu-sections .chip {
+  flex: 0 1 auto;
+  padding: 4px 10px;
+  font-size: max(17px, 1rem);
+  background: transparent;
+}
+.game-menu-sections .chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.game-menu-sections #bp-timer {
+  margin-top: 6px;
+}
+.more-tools,
+.week-lookback {
+  border-top: 1px solid var(--ink-soft);
+}
+.more-tools > summary,
+.week-lookback > summary {
+  min-height: 44px;
+  font-weight: 600;
+}
+.week-reflection {
+  font-size: max(21px, 1rem);
+}
+@media (max-width: 699px) {
+  .day.has-card .state-strip {
+    flex-basis: 26px;
+    height: 26px;
+  }
+  .day.has-card .state-strip:has(#resume-day:not([hidden])) {
+    flex-basis: 48px;
+    height: 48px;
+  }
+  .day.has-card .state-strip:has(#state-words:empty):not(:has(#resume-day:not([hidden]))) {
+    flex-basis: 0;
+    height: 0;
+    padding-block: 0;
+  }
+  .day.has-card .state-time {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .day.has-card .state-time .timer {
+    flex: 0 1 100px;
+    margin: 0;
+  }
+  #dayroot.day.has-card:has(.journal-entry) > .journal {
+    flex: 0 0 42px;
+    height: 42px;
+    min-height: 0;
+    padding-block: 0;
+  }
+  #dayroot.day.has-card > .day-scene:not([data-scene-state="off"]) {
+    flex: 0 0 clamp(72px, 18dvh, 160px);
+    min-height: 0;
+    margin-inline: 12px;
+  }
+  .day.has-card .sheet.open {
+    flex: 1 1 0;
+  }
+  .day.has-card .card {
+    flex: 1 1 0;
+    padding: 0 8px;
+  }
+  .day.has-card .card .scene {
+    font-size: max(17px, 1rem);
+    line-height: 1.32;
+  }
+  .day.has-card .card-actions {
+    gap: 5px;
+  }
+  #dayroot.day.has-card .card-actions .opt {
+    min-height: 44px;
+    padding: 5px 12px;
+  }
+  #dayroot.day.has-card .card-actions .opt .ink,
+  .day.has-card .card .hush {
+    font-size: max(17px, 1rem);
+    line-height: 1.2;
+  }
+  .day.has-card .card .hush {
+    background: var(--paper);
+  }
+}
+@media (max-width: 699px) and (max-height: 719px) {
+  #dayroot.day.has-card > .day-scene:not([data-scene-state="off"]) {
+    flex-basis: 72px;
+  }
+  #dayroot.day.has-card:has(.journal-entry) > .journal {
+    flex-basis: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 360px) and (max-height: 600px) {
+  #dayroot.day.has-card:has(.journal-entry) > .journal {
+    flex-basis: 0;
+    height: 0;
+    padding-inline: 0;
   }
 }

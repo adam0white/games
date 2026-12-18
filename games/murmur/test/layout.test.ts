@@ -190,6 +190,7 @@ it('offers privacy beside the recording switch and yields journal room before sc
     await page.reload();
     await chooseSeed(page, 1);
     await page.locator('#menu').click();
+    await page.locator('.more-tools > summary').click();
     expect(await page.locator('.menu-footer').getByRole('link', { name: 'Lab privacy' }).count()).toBe(1);
     await page.locator('#bp-close').click();
     await page.evaluate(() => (window.__murmur.fast = true));
@@ -455,7 +456,7 @@ for (const viewport of [
       await page.locator('#menu').click();
       const resume = page.locator('#bp-close');
       const resumeBefore = await resume.boundingBox();
-      await page.getByText('For developers', { exact: true }).click();
+      await page.getByText('More tools', { exact: true }).click();
       expect(await resume.boundingBox()).toEqual(resumeBefore);
       const download = page.waitForEvent('download');
       await page.locator('#bp-export').click();

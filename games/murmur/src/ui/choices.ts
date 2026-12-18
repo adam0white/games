@@ -1,11 +1,11 @@
 /** Names the player's own choices where a page used to speak only of the week: at night, and on Saturday. */
 import { callFacts, completed, ringRoad } from '../sim/facts.ts';
-import { DAY_NAMES, weekOf } from '../sim/game.ts';
+import { DAY_NAMES, weekdayOf, weekOf } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import { asksAboutPeople, PEOPLE, type Person, peopleKept } from '../sim/standing.ts';
 import type { GameState, Page } from '../sim/types.ts';
 import type { MomentRecord } from './journal.ts';
-import { conversationWords, quotedWords, spokenAction } from './presentation.ts';
+import { choiceWords, conversationWords, quotedWords, sentenceWords, spokenAction } from './presentation.ts';
 import { otherChoiceWords } from './reply.ts';
 
 export interface LedHere {
@@ -42,8 +42,11 @@ function decided(s: GameState, person: Person, kept: boolean): string | undefine
 }
 
 function yourPart(record: MomentRecord): string {
-  if (!record.said) return `You said nothing. She chose ${quotedWords(record.chosen.ink)}`;
-  const yours = `You ${record.insisted ? 'insisted on' : 'suggested'} ${quotedWords(record.said.ink)}`;
+  if (!record.said)
+    return `${record.quiet === 'timeout' ? 'Time ran out.' : 'You said nothing.'} She chose ${quotedWords(choiceWords(record.chosen.ink))}`;
+  const verb = record.insisted ? 'insisted on' : record.answer.whispered ? 'whispered' : 'suggested';
+  const words = record.answer.whispered ?? choiceWords(record.said.ink);
+  const yours = `You ${verb} ${quotedWords(words)}`;
   return record.said.id === record.chosen.id ? yours : `${yours}${otherChoiceWords(record)}`;
 }
 
@@ -103,6 +106,52 @@ export function choicesThatLedHere(s: GameState, records: readonly MomentRecord[
   });
 }
 
+const REFLECTIONS: Readonly<Record<string, string>> = {
+  'mistake-2:own': 'I told Murat it was me. We fixed the deliveries in ten minutes.',
+  'shadow-4:stay': 'I stayed and showed Ece the routes. Her notebook made more sense than the screen.',
+  'returns-8:redo': 'I checked the returned parcels myself. Ece came back for an empty tray.',
+  'floor-15:demonstrate':
+    'I went down to the loading bay with Ece. She crossed out the wrong number herself.',
+  'photos-16:photos':
+    'I sat with Mum and sorted the photos. She asked before she put the beach one in the album.',
+  'route-17:family': 'I got to Aylin’s before six. There was still food to get ready, so I helped.',
+  'complaint-18:call': 'I called the parcel number out loud. The driver stopped before he left.',
+};
+
+/** One thing she can say about the player, from a remembered phrase or a completed choice. */
+export function weekReflection(s: GameState, records: readonly MomentRecord[]): string {
+  const pages = s.pages.filter((page) => weekOf(page.day) === weekOf(s.day));
+  const own = pages.flatMap((page) => page.turnedAlone).at(-1);
+  if (own)
+    return `I heard myself say it this week. ${quotedWords(sentenceWords(own))} I knew where I got that.`;
+  const week = records.filter((record) => weekOf(Number(record.moment.split('-').at(-1))) === weekOf(s.day));
+  // The last card has its own account on Saturday. Look for earlier advice she acted on.
+  const accepted = week.filter(
+    (record) =>
+      weekdayOf(Number(record.moment.split('-').at(-1))) < 6 &&
+      record.completed &&
+      record.said?.id === record.chosen.id &&
+      momentById(record.moment).pull.to !== record.chosen.id,
+  );
+  const description = (record: MomentRecord) => REFLECTIONS[`${record.moment}:${record.chosen.id}`];
+  const followed = accepted.findLast(description) ?? accepted.at(-1);
+  if (followed?.said) {
+    const words = quotedWords(
+      sentenceWords(followed.answer.whispered ?? choiceWords(followed.said.ink)),
+      true,
+    );
+    const result = description(followed) ?? 'I tried it.';
+    return followed.insisted
+      ? `You insisted. ${words} ${result}`
+      : `I remember what you said. ${words} ${result}`;
+  }
+  if (!week.some((record) => record.said))
+    return week.length
+      ? 'You were quiet this week. I still had to decide what to do.'
+      : 'Saturday. I can put the phone down for a bit.';
+  return 'I heard your advice this week. Sometimes I already knew what I wanted to do.';
+}
+
 const RIGHT = 'You were right more than you were wrong.';
 const EVERYTHING = 'You had something to say about everything.';
 
@@ -132,6 +181,7 @@ export function aboutYouWords(
   const followed = records.filter(
     (r) =>
       Number(r.moment.split('-').at(-1)) === page.day &&
+      r.completed &&
       r.said?.id === r.chosen.id &&
       r.chosenLabel &&
       momentById(r.moment).pull.to !== r.chosen.id,

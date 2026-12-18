@@ -51,17 +51,19 @@ it('keeps the promise under each choice', () => {
     const view = card.view();
     const words = (o: (typeof view.options)[number]) =>
       willingnessWords(o.lean, o.pushed, view.holdsLeft === 0);
-    const option = view.options.find((o) => words(o).startsWith('Not for a tap')) ?? view.options[0]!;
-    const insist = words(option).startsWith('Not for a tap') && hold;
-    if (words(option).startsWith('Not for a tap')) hold = !hold;
+    const option = view.options.find((o) => words(o).startsWith('Hold to insist.')) ?? view.options[0]!;
+    const insist = words(option).startsWith('Hold to insist.') && hold;
+    if (words(option).startsWith('Hold to insist.')) hold = !hold;
     promised.push({ words: words(option), insist });
     return { option: option.id, insist };
   };
   const { taps } = playWeek(17, player);
   const outcomes = promised.map((promise, i) => ({ ...promise, took: taps[i]!.took }));
-  expect(outcomes.filter((o) => o.words.startsWith('Not for a tap') && !o.insist && o.took)).toEqual([]);
-  expect(outcomes.filter((o) => o.words.startsWith('Not for a tap') && o.insist && !o.took)).toEqual([]);
-  expect(outcomes.filter((o) => o.words === 'She is willing.' && !o.took)).toEqual([]);
-  expect(outcomes.filter((o) => o.words.startsWith('Not for a tap') && !o.insist).length).toBeGreaterThan(0);
+  expect(outcomes.filter((o) => o.words.startsWith('Hold to insist.') && !o.insist && o.took)).toEqual([]);
+  expect(outcomes.filter((o) => o.words.startsWith('Hold to insist.') && o.insist && !o.took)).toEqual([]);
+  expect(outcomes.filter((o) => o.words === 'A tap may be enough.' && !o.took)).toEqual([]);
+  expect(outcomes.filter((o) => o.words.startsWith('Hold to insist.') && !o.insist).length).toBeGreaterThan(
+    0,
+  );
   expect(outcomes.filter((o) => o.insist).length).toBeGreaterThan(0);
 }, 300_000);
