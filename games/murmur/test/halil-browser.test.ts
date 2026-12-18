@@ -493,10 +493,13 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     try {
       await open(page, {});
       await page.locator('#hl-text').focus();
-      const opener = page.getByRole('button', { name: 'Game menu' });
-      await opener.evaluate((el) => (el as HTMLButtonElement).click());
-      await page.getByRole('button', { name: 'Plain hints' }).click();
+      const opener = page.getByRole('button', { name: 'Game menu', exact: true });
+      const menu = page.getByRole('dialog', { name: 'Game menu', exact: true });
+      await opener.click();
+      expect(await menu.getByRole('button', { name: 'Close game menu', exact: true }).count()).toBe(1);
+      await menu.getByRole('button', { name: 'Plain hints' }).click();
       await page.keyboard.press('Escape');
+      expect(await menu.count()).toBe(0);
       expect(await opener.evaluate((el) => document.activeElement === el)).toBe(true);
     } finally {
       await page.close();

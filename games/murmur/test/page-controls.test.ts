@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
+import { openGamePanel } from '../src/ui/game-menu.ts';
 import { pageControls, readingEnd } from '../src/ui/page-controls.ts';
 
 afterEach(() => {
@@ -14,20 +15,30 @@ it('ignores an old pointer sequence and permits a fresh pointer or keyboard acti
   const act = vi.fn();
   pageControls().bind(button, act);
 
-  const pointer = (type: string, detail = 0) =>
-    new PointerEvent(type, { pointerId: 7, isPrimary: true, detail });
+  const pointer = (type: string, pointerId = 7, clientX = 0) =>
+    new PointerEvent(type, { pointerType: 'touch', pointerId, isPrimary: true, clientX });
   button.dispatchEvent(pointer('pointerdown'));
   button.click();
   expect(act).not.toHaveBeenCalled();
 
   clock.mockReturnValue(400);
   button.dispatchEvent(pointer('pointerup'));
-  button.dispatchEvent(pointer('click', 1));
+  button.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+  expect(act).not.toHaveBeenCalled();
+
+  button.dispatchEvent(pointer('pointerdown'));
+  button.dispatchEvent(pointer('pointerup', 8));
+  button.dispatchEvent(pointer('pointercancel'));
+  button.dispatchEvent(pointer('pointerup'));
+  button.dispatchEvent(pointer('pointerdown'));
+  button.dispatchEvent(pointer('pointerup', 7, 30));
   expect(act).not.toHaveBeenCalled();
 
   button.dispatchEvent(pointer('pointerdown'));
   button.dispatchEvent(pointer('pointerup'));
-  button.dispatchEvent(pointer('click', 1));
+  expect(act).toHaveBeenCalledTimes(1);
+  button.dispatchEvent(new PointerEvent('click', { pointerId: 1, detail: 1 }));
+  expect(act).toHaveBeenCalledTimes(1);
   button.click();
   expect(act).toHaveBeenCalledTimes(2);
 });
@@ -53,4 +64,20 @@ it('scrolls unread text one viewport at a time and remembers when the last line 
   expect(top).toBe(450);
   region.scrollTop = 0;
   expect(read.revealMore()).toBe(false);
+});
+
+it('returns focus to the menu opener when Escape starts outside the panel', () => {
+  const root = document.createElement('main');
+  const opener = document.createElement('button');
+  root.append(opener);
+  document.body.append(root);
+  const { el, close } = openGamePanel(root, opener, 'menu', '<button data-close>Close game menu</button>');
+  try {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(el.isConnected).toBe(false);
+    expect(root.inert).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  } finally {
+    close();
+  }
 });

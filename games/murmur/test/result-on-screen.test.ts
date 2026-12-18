@@ -62,22 +62,29 @@ it('keeps a clipped result on screen and scrolls it with the same Next choice bu
   const page = await firstCard();
   try {
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.locator('[data-o="up"]').click();
     const journal = page.locator('#journal');
-    await journal.evaluate((el) => {
+    // Add the overflow in the same task that draws the result, before any scroll event can mark it read.
+    const clip = await journal.evaluate((el) => {
+      window.__murmur.say('up');
       const tail = document.createElement('p');
       tail.textContent = 'The last line.';
-      tail.style.paddingTop = `${el.clientHeight * 2}px`;
+      tail.style.paddingTop = '1200px';
       el.append(tail);
+      return { overflow: el.scrollHeight - el.clientHeight - el.scrollTop, height: el.clientHeight };
     });
+    expect(clip.height).toBeGreaterThan(0);
+    expect(clip.overflow).toBeGreaterThan(clip.height);
     await page.clock.runFor(20_000);
-    const next = page.getByRole('button', { name: 'Next choice' });
+    const next = page.getByRole('button', { name: 'Next choice', exact: true });
+    expect(await next.isEnabled()).toBe(true);
+    const original = await next.elementHandle();
     const top = () => journal.evaluate((el) => el.scrollTop);
     const before = await top();
     await next.tap();
     expect(await top()).toBeGreaterThan(before);
     expect(await page.locator('#hush').count()).toBe(0);
     expect(await next.count()).toBe(1);
+    expect(await original.evaluate((button) => button.isConnected)).toBe(true);
     await journal.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });

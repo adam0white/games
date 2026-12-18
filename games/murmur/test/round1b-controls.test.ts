@@ -209,6 +209,31 @@ it('requires a fresh press on Say nothing after activating Next choice', () => {
   expect(game.state?.answer?.said).not.toBeNull();
 });
 
+it('scrolls the result journal with Next choice before opening another card', () => {
+  game.start(17);
+  game.skipToCard();
+  tick(16);
+  tick(400);
+  button('[data-o="up"]').click();
+  const journal = document.querySelector<HTMLElement>('#journal');
+  if (!journal) throw new Error('Missing result journal');
+  Object.defineProperties(journal, { clientHeight: { value: 300 }, scrollHeight: { value: 700 } });
+  journal.scrollTop = 0;
+  const next = button('#hurry');
+  const tap = () => {
+    next.dispatchEvent(pointer('pointerdown'));
+    next.dispatchEvent(pointer('pointerup'));
+  };
+  tick(380);
+  tap();
+  expect(journal.scrollTop).toBeGreaterThan(0);
+  expect(game.state?.card).toBeNull();
+  expect(button('#hurry')).toBe(next);
+  journal.scrollTop = 400;
+  tap();
+  expect(game.state?.card?.moment).toBe('note-1');
+});
+
 it('keeps the same card live when an atomic input retains that card', () => {
   game.start(17);
   game.skipToCard();

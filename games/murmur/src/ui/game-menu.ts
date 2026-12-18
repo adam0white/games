@@ -45,6 +45,7 @@ export function openGamePanel(
   root.after(el);
   const close = () => {
     if (!el.isConnected) return;
+    document.removeEventListener('keydown', dismissOnEscape);
     el.remove();
     root.inert = false;
     onClose?.();
@@ -53,11 +54,14 @@ export function openGamePanel(
   el.addEventListener('click', (event) => {
     if (event.target === el) close();
   });
+  // A pointer click on a menu button can leave keyboard focus outside the panel.
+  const dismissOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    close();
+  };
+  document.addEventListener('keydown', dismissOnEscape);
   el.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      close();
-    }
     if (event.key !== 'Tab') return;
     const controls = [
       ...el.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, summary'),
