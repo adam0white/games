@@ -59,13 +59,9 @@ async function open(page: Page, saves: Record<string, string>, url = hidden) {
 }
 const step = (page: Page) => page.locator('.halil').getAttribute('data-step');
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
-/** Reads to the end first, as the page asks, then taps. */
+/** Waits for the page turn guard, then taps. */
 const tap = async (page: Page, selector: string) => {
   await page.waitForTimeout(380);
-  for (let i = 0; i < 12 && (await page.locator(`${selector}[data-held]`).count()); i++) {
-    await page.locator(selector).first().click();
-    await page.waitForTimeout(380);
-  }
   await page.locator(selector).first().click();
 };
 
@@ -168,7 +164,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await open(page, { 'murmur-halil-v1': encode(inputs) });
     await page.locator('#hl-quiet').waitFor();
     expect(await page.locator('#hl-quiet').innerText()).toBe('Leave it to him');
-    expect(await page.locator('#hl-note').innerText()).toContain('today he misses it');
+    expect(await page.locator('#hl-note').innerText()).toContain('Leave it to him, and he misses it today.');
     await tap(page, '#hl-quiet');
     const missed = await page.locator('#hl-text').innerText();
     expect(missed).toContain('You leave it to him.');
@@ -192,7 +188,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await own.close();
   });
 
-  it('explains the choice to leave it to him once, and adds no remark under her notebook', async () => {
+  it('keeps the cost clear after the first offer and adds no remark under her notebook', async () => {
     const reach = (stop: (s: ReturnType<typeof begin>) => boolean) => {
       const inputs: Input[] = [];
       let s = begin();
@@ -229,7 +225,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     const at = (id: string) => reach((s) => s.step.kind === 'card' && s.step.card.id === id);
     expect(await note(at(offers[0]!))).toContain('But next time he may begin by himself.');
     expect(await note(at(offers[1]!))).toMatch(
-      /^Say it, and it happens today\. Leave it to him, and (?:next time|tomorrow) may be his\.$/u,
+      /^Say it, and he does it today\. Leave it to him, and he misses it today\. He may begin by himself (?:next time|tomorrow)\.$/u,
     );
 
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -287,39 +283,101 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
       expect((box?.y ?? 0) + (box?.height ?? 999)).toBeLessThanOrEqual(568);
     }
     expect((await page.locator('#hl-scene').boundingBox())?.height).toBeGreaterThanOrEqual(72);
+    expect(
+      await page.locator('#hl-text').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+    ).toBeGreaterThanOrEqual(17);
     await page.close();
   });
 
-  it('waits for the end of a long page before it lets the player go on', async () => {
-    const page = await browser.newPage({ viewport: { width: 360, height: 690 } });
-    const inputs = ['go', 'say', 'go', 'say', 'go', 'quiet', 'go', 'quiet'];
-    await open(page, { 'murmur-halil-v1': encode(inputs as Input[]) });
+  it('gives the first card a tall picture and makes room when its text grows at 390 × 844', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await open(page, {});
+    await tap(page, '#hl-go');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const text = page.locator('#hl-text');
+    const pictureHeight = () => page.locator('#hl-scene').evaluate((el) => el.getBoundingClientRect().height);
+    const fits = () => text.evaluate((el) => el.scrollHeight <= el.clientHeight + 2);
+    await expect.poll(pictureHeight).toBeGreaterThanOrEqual(220);
+    await expect.poll(fits).toBe(true);
+    const tall = await pictureHeight();
+    expect(tall).toBeLessThanOrEqual(231);
+    expect(await page.locator('.hl-text .hl-pencil').last().innerText()).toContain(
+      'It is only bread. Stand.',
+    );
+    for (const selector of ['.hl-say', '#hl-quiet', '#hl-menu']) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+    }
+    await text.evaluate((el) => {
+      const copy = el.querySelector<HTMLElement>('.hl-copy');
+      if (!copy) throw new Error('The card has no text container.');
+      const extra = document.createElement('div');
+      extra.style.height = `${el.clientHeight - copy.offsetHeight + 60}px`;
+      copy.append(extra);
+    });
+    await expect.poll(pictureHeight).toBeLessThan(tall - 50);
+    await expect.poll(fits).toBe(true);
+    const quietBottom = await page.locator('#hl-quiet').evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(quietBottom).toBeLessThanOrEqual(844);
+    await page.close();
+  });
+
+  it('fades a long page, scrolls it by hand, and advances with one Go on tap at any scroll position', async () => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
+    const inputs: Input[] = ['go', 'say', 'go', 'say', 'go', 'quiet', 'go', 'quiet'];
+    await open(page, { 'murmur-halil-v1': encode(inputs) });
     const button = page.locator('#hl-go');
     await button.waitFor();
-    // Make the page certainly too short for its words, whatever they are.
-    await page.setViewportSize({ width: 360, height: 340 });
-    await page.waitForFunction(() => document.querySelector('#hl-go')?.textContent === 'More');
-    const before = await stored(page, 'murmur-halil-v1');
-    const lastLineShown = () =>
-      page.evaluate(() => {
-        const text = document.querySelector('#hl-text') as HTMLElement;
-        const last = [...text.querySelectorAll(':scope > :not([hidden])')].at(-1) as HTMLElement;
-        return last.getBoundingClientRect().bottom <= text.getBoundingClientRect().bottom + 1;
-      });
-    expect(await lastLineShown()).toBe(false);
-    let taps = 0;
-    while ((await button.innerText()) === 'More' && taps++ < 20) {
-      await page.waitForTimeout(380);
-      await button.click();
-      expect(await step(page)).toBe('after');
-    }
-    expect(taps).toBeGreaterThan(0);
+    // Force this saved page to overflow even if fonts or the scene change.
+    await page.setViewportSize({ width: 320, height: 340 });
+    const text = page.locator('#hl-text');
+    await page.locator('#hl-text.has-more').waitFor();
     expect(await button.innerText()).toBe('Go on');
-    expect(await lastLineShown()).toBe(true);
-    expect(await stored(page, 'murmur-halil-v1')).toBe(before);
+    expect(await page.getByRole('button', { name: 'More', exact: true }).count()).toBe(0);
+    await text.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.locator('#hl-text.has-above:not(.has-more)').waitFor();
+    expect(await button.innerText()).toBe('Go on');
+    await text.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await page.locator('#hl-text.has-more').waitFor();
+    // Two clicks within the same guard window should accept exactly one input.
     await page.waitForTimeout(380);
-    await button.click();
+    await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('#hl-go')?.click();
+      document.querySelector<HTMLButtonElement>('#hl-quiet')?.click();
+    });
     expect(await step(page)).toBe('card');
+    const saved = decode(await stored(page, 'murmur-halil-v1'));
+    expect(saved.kind === 'ok' && saved.inputs).toEqual([...inputs, 'go']);
+    await page.close();
+  });
+
+  it('marks the day change, gives a fresh allowance and mentions unused words once', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await open(page, {});
+    for (let day = 1; day <= 2; day++) {
+      await tap(page, '#hl-go');
+      for (let turn = 0; turn < 20 && (await step(page)) !== 'evening'; turn++) {
+        await tap(page, (await step(page)) === 'card' ? '#hl-quiet' : '#hl-go');
+      }
+      expect(await step(page)).toBe('evening');
+      expect((await page.locator('#hl-text').innerText()).includes('words you have left are gone')).toBe(
+        day === 1,
+      );
+      await tap(page, '#hl-go');
+      if (day === 1) {
+        expect(await page.locator('#hl-day').innerText()).toBe('Ramadan 4');
+        expect(await page.locator('#hl-text').innerText()).toContain('Three days later');
+        expect(await page.locator('#hl-text').innerText()).toContain(
+          'You can speak four times today, one time fewer.',
+        );
+      }
+    }
     await page.close();
   });
 
@@ -330,7 +388,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await page.locator('.hl-cue[data-cue="ready"]').waitFor();
     expect(await page.locator('#hl-note').innerText()).toContain('started without you');
     expect(await page.locator('.hl-act').innerText()).not.toContain('He will do it if you say so');
-    expect(await page.locator('.hl-left').innerText()).toBe('You can speak three times today');
+    expect(await page.locator('#hl-counter').getAttribute('title')).toBe('You can speak three times today');
     await tap(page, '.hl-say');
     expect(await page.locator('#hl-text').innerText()).toContain('because he was told');
     await page.close();

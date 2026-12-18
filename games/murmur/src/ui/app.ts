@@ -52,6 +52,7 @@ import { aboutYouWords, choicesThatLedHere, type LedHere } from './choices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
 import { showFeedback } from './feedback.ts';
+import type { MonthRecorder } from './halil.ts';
 import { HALIL_ANNOUNCED } from './halil-announced.ts';
 import { doneLine, journalLines, journalMinute, liveRecords, type MomentRecord } from './journal.ts';
 import { lab } from './lab.ts';
@@ -130,6 +131,7 @@ for (const property of ['font', 'color', 'background', 'border', 'padding']) {
 
 const app = document.getElementById('app') as HTMLElement;
 let s: GameState | null = null;
+let month: MonthRecorder | null = null;
 let loadGeneration = 0;
 let finishStartup: () => void = () => {};
 const startupReady = new Promise<void>((resolve) => {
@@ -548,8 +550,8 @@ export async function start() {
   await initOneCast();
   // Do not allow the title's autosend hook to capture a cached continuing run.
   await gateContinuity(recordingState(s));
-  lab.trackRun(() => s && labRun(s), {
-    runKey: () => s?.seed ?? 'title',
+  lab.trackRun(() => month?.read() ?? (s && labRun(s)), {
+    runKey: () => (month ? `halil:${month.key}` : (s?.seed ?? 'title')),
     getLogs: () => s?.log.slice(-40).map((line) => line.text) ?? [],
   });
   const call = callAtAddress();
@@ -617,7 +619,13 @@ function playHalil() {
   cancelAnimationFrame(raf);
   s = null;
   return withCampaigns(({ openHalil }) =>
-    openHalil(app, { leave: title, screen: (name) => lab.screen(name) }),
+    openHalil(app, {
+      leave: title,
+      screen: (name) => lab.screen(name),
+      track: (run) => {
+        month = run;
+      },
+    }),
   );
 }
 
