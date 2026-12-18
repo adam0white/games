@@ -12,7 +12,16 @@ This project's Workers are the ones named in a `wrangler.jsonc` with `main` in `
 
 ## Set up
 
-1. You run on the lab's Mac. Make a new folder `~/code/lab/issue-runs/<UTC timestamp>` and clone `adam0white/games` into it with `gh repo clone`. Clone `adam0white/human-framework` beside it only when the issue's service is `human-framework`. Work only in those clones. Never use or change `~/code/games`, `~/code/human-framework` or any other existing checkout, and never create a git worktree.
+1. You run on the lab's Mac. Make a new folder `~/code/lab/issue-runs/<UTC timestamp>` and clone `adam0white/games` into it over HTTPS, as below. Clone `adam0white/human-framework` beside it only when the issue's service is `human-framework`. Work only in those clones. Never use or change `~/code/games`, `~/code/human-framework` or any other existing checkout, and never create a git worktree.
+   Clone over HTTPS with the `gh` login, never over SSH, and sign commits with the routine's own signing key. SSH and the default signing program go through 1Password, which waits for a person to approve and fails when nobody is there. For each clone, from the run folder:
+   ```
+   git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone https://github.com/adam0white/<repo>.git
+   git -C <repo> config credential.helper ''
+   git -C <repo> config --add credential.helper '!gh auth git-credential'
+   git -C <repo> config gpg.ssh.program ssh-keygen
+   git -C <repo> config user.signingkey ~/.ssh/claude_routine_signing.pub
+   ```
+   These settings live only in the clone. Never change global git settings, and never read or print the key file.
 2. Read `AGENTS.md` and `workers/OBSERVABILITY.md` in the games clone, then the README of the Worker the issue names.
 3. Run every `cf` command from a folder with no `cloudflare.config.ts` (for example `cd "$TMPDIR"`), with `CLOUDFLARE_ACCOUNT_ID=a20259cba74e506296745f9c67c1f3bc` and `--quiet`:
    - `cf o11y issues list --status active` lists issues. `cf o11y issues get <id>` and `cf o11y issues occurrences <id>` give the error, the stack, the Worker version and the request.
