@@ -23,15 +23,23 @@ export async function encode(value) {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
   if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0) ? value : { $: 'number', v: Object.is(value, -0) ? '-0' : String(value) };
   if (typeof value === 'bigint') return { $: 'bigint', v: String(value) };
-  if (value instanceof Date) return { $: 'date', v: value.getTime() };
+  if (value instanceof Date) return { $: 'date', v: Number.isNaN(value.getTime()) ? 'NaN' : value.getTime() };
   if (value instanceof ArrayBuffer) return { $: 'bytes', v: toBase64(new Uint8Array(value)) };
-  if (ArrayBuffer.isView(value)) return { $: 'view', type: value.constructor.name, v: toBase64(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) };
-  if (typeof Blob !== 'undefined' && value instanceof Blob) return { $: 'blob', type: value.type, name: value.name, v: toBase64(new Uint8Array(await value.arrayBuffer())) };
+  if (ArrayBuffer.isView(value)) {
+    const { buffer, byteOffset, byteLength } = value;
+    const shape = byteOffset || byteLength !== buffer.byteLength ? { byteOffset, byteLength } : {};
+    return { $: 'view', type: value.constructor.name, ...shape, v: toBase64(new Uint8Array(buffer)) };
+  }
+  if (typeof Blob !== 'undefined' && value instanceof Blob) {
+    const file = typeof File !== 'undefined' && value instanceof File ? { name: value.name, lastModified: value.lastModified } : {};
+    return { $: 'blob', type: value.type, ...file, v: toBase64(new Uint8Array(await value.arrayBuffer())) };
+  }
   if (value instanceof Map) return { $: 'map', v: await Promise.all([...value].map(async ([k, v]) => [await encode(k), await encode(v)])) };
   if (value instanceof Set) return { $: 'set', v: await Promise.all([...value].map(encode)) };
   if (Array.isArray(value)) return Promise.all(value.map(encode));
-  const out = {};
-  for (const [k, v] of Object.entries(value)) out[k] = await encode(v);
+  const entries = [];
+  for (const [k, v] of Object.entries(value)) entries.push([k, await encode(v)]);
+  const out = Object.fromEntries(entries);
   return Object.hasOwn(out, '$') ? { $: 'object', v: out } : out;
 }
 
@@ -43,14 +51,17 @@ export function decode(value) {
   if (tag === 'undefined') return undefined;
   if (tag === 'number') return Number(v);
   if (tag === 'bigint') return BigInt(v);
-  if (tag === 'date') return new Date(v);
+  if (tag === 'date') return new Date(v === null ? NaN : Number(v));
   if (tag === 'bytes') return fromBase64(v).buffer;
   if (tag === 'view') {
     const bytes = fromBase64(v), View = Object.hasOwn(VIEWS, value.type) && VIEWS[value.type];
     if (!View) throw new Error(`Unknown byte view ${value.type}`);
-    return View === DataView ? new DataView(bytes.buffer) : new View(bytes.buffer, 0, bytes.byteLength / View.BYTES_PER_ELEMENT);
+    const { byteOffset = 0, byteLength = bytes.byteLength } = value;
+    return View === DataView ? new DataView(bytes.buffer, byteOffset, byteLength) : new View(bytes.buffer, byteOffset, byteLength / View.BYTES_PER_ELEMENT);
   }
-  if (tag === 'blob') return value.name !== undefined && typeof File !== 'undefined' ? new File([fromBase64(v)], value.name, { type: value.type }) : new Blob([fromBase64(v)], { type: value.type });
+  if (tag === 'blob') return value.name !== undefined && typeof File !== 'undefined'
+    ? new File([fromBase64(v)], value.name, { type: value.type, lastModified: value.lastModified })
+    : new Blob([fromBase64(v)], { type: value.type });
   if (tag === 'map') return new Map(v.map(([k, x]) => [decode(k), decode(x)]));
   if (tag === 'set') return new Set(v.map(decode));
   if (tag === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, decode(x)]));

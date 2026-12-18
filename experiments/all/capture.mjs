@@ -1197,12 +1197,12 @@ async function checkCombatPreviews() {
   const env = { ASSETS: { fetch: async () => new Response('asset') } };
   const suffix = '/crumbwar/?labRunSource=agent&lang=en';
   const response = await handler.fetch(new Request(`${DEFAULT_SITE}${suffix}`, { headers: { Accept: 'text/html' } }), env);
-  assert.equal(response.status, 302);
-  assert.equal(response.headers.get('location'), `https://play.adamwhite.work${suffix}`);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'asset');
   const crumb = {}, client = readFileSync(new URL('../../workers/crumbwar/public/crumbwar/client.js', import.meta.url), 'utf8');
   await GAMES.crumbwar.route({
     async route(pattern, handler) {
-      assert.match('https://play.adamwhite.work/crumbwar/client.js', pattern);
+      assert.match(`${DEFAULT_SITE}/crumbwar/client.js`, pattern);
       await handler({ fetch: async () => new Response(client), fulfill: async ({ body }) => assert.match(body, /capture: names hidden/) });
     },
   }, crumb);

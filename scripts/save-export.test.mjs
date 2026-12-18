@@ -39,6 +39,39 @@ test('plain JSON is stored as is, so the file stays readable', async () => {
   assert.deepEqual(await encode(save), save);
 });
 
+test('invalid dates, file metadata, view backing bytes and ordinary property names survive the file', async () => {
+  const bytes = new Uint8Array([8, 9, 10, 11]);
+  const value = {
+    invalid: new Date(NaN),
+    file: new File([bytes], 'save.bin', { lastModified: 12345, type: 'application/octet-stream' }),
+    view: bytes.subarray(1, 3),
+    data: new DataView(bytes.buffer, 1, 2),
+    properties: JSON.parse('{"__proto__":{"progress":9},"$":"literal"}'),
+  };
+  const back = await roundTrip(value);
+  assert.ok(Number.isNaN(back.invalid.getTime()));
+  assert.ok(back.file instanceof File);
+  assert.equal(back.file.name, 'save.bin');
+  assert.equal(back.file.lastModified, 12345);
+  assert.equal(back.file.type, value.file.type);
+  assert.deepEqual(new Uint8Array(await back.file.arrayBuffer()), bytes);
+  for (const view of [back.view, back.data]) {
+    assert.equal(view.byteOffset, 1);
+    assert.equal(view.byteLength, 2);
+    assert.deepEqual(new Uint8Array(view.buffer), bytes);
+  }
+  assert.deepEqual(back.view, value.view);
+  assert.ok(back.data instanceof DataView);
+  assert.deepEqual(back.properties, value.properties);
+});
+
+test('old exports of dates, blobs and views still decode', async () => {
+  assert.equal(decode({ $: 'date', v: 0 }).getTime(), 0);
+  assert.ok(Number.isNaN(decode({ $: 'date', v: null }).getTime()));
+  assert.equal(await decode({ $: 'blob', v: 'AQI=' }).arrayBuffer().then(b => new Uint8Array(b)[1]), 2);
+  assert.deepEqual(decode({ $: 'view', type: 'Uint8Array', v: 'AQI=' }), new Uint8Array([1, 2]));
+});
+
 const storage = keys => ({ length: keys.length, key: i => keys[i] ?? null });
 
 test('Small Works exports its own keys only, without the feedback name', () => {

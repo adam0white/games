@@ -10,6 +10,7 @@
 //   old page  -> NEW + T                         (the old address drops the lab records it handed over and notes
 //                                                 what it sent, so a later visit carries only what changed)
 import { alreadyMoved, DONE, QUEUE, encodeSite, collectSite, digest, importSite, isEmpty, isNew, isOld, moveDigest, MOVE_PATH, NEW, OLD, PULL, resetKey, safeTarget, SENT, unpack } from './move.js';
+import { downloadSave, FORMAT as SAVE_FORMAT } from './save-export.js';
 
 const tr = (() => { try { return (localStorage.getItem('kit:lang') ?? navigator.language ?? '').toLowerCase().startsWith('tr'); } catch { return false; } })();
 const T = tr ? {
@@ -17,6 +18,10 @@ const T = tr ? {
   kept: list => `Burada zaten kaydı olan oyunlar korundu: ${list}.`,
   brought: n => `${n} oyunun kaydı taşındı.`,
   left: 'Bazı büyük kayıtlar otomatik taşınamadı; eski adreste kalıyorlar.',
+  backup: 'Taşınamayan kayıtların yedeğini al',
+  download: 'Kayıt dosyasını indir',
+  restore: 'Desteklenen kayıtlar için pocketpicnic.party/you/ sayfasında “Dosyadan geri yükle”yi seç.',
+  backupFailed: 'Kayıt dosyası hazırlanamadı. Eski adresteki kayıtların silinmedi.',
   changed: 'Kayıt değişti. Yeniden bakıp seç.',
   refused: list => `Şu oyunların kayıtları güvenle değiştirilemedi. İki adresteki kopyalar da duruyor: ${list}.`,
   go: 'Devam et',
@@ -33,6 +38,10 @@ const T = tr ? {
   kept: list => `Kept the saves already here for: ${list}.`,
   brought: n => `Brought saved data for ${n} ${n === 1 ? 'game' : 'games'}.`,
   left: 'Some large saves could not move on their own; they stay at the old address.',
+  backup: 'Back up saves that could not move',
+  download: 'Download save file',
+  restore: 'For supported saves, choose “Restore from a file” at pocketpicnic.party/you/.',
+  backupFailed: 'The save file could not be prepared. Your saves at the old address are still there.',
   changed: 'A save changed. Review it and choose again.',
   refused: list => `These saves could not be safely replaced. Both addresses keep their copies: ${list}.`,
   go: 'Continue',
@@ -71,7 +80,7 @@ async function onOld() {
     const payload = await collectSite(), stable = await moveDigest(payload), site = await encodeSite(payload);
     if (!Number.isInteger(i) || i < 0 || i >= Math.max(1, site.parts.length)) return go(NEW + to);
     const part = site.parts[i] ?? '';
-    return go(`${NEW}${MOVE_PATH}#nonce=${pull}&i=${i}&n=${site.parts.length}&d=${site.digest}&s=${stable}&left=${enc(site.left.join(','))}&to=${enc(to)}&c=${part}`);
+    return go(`${NEW}${MOVE_PATH}#nonce=${pull}&i=${i}&n=${site.parts.length}&d=${site.digest}&s=${stable}&left=${enc(site.left.join(','))}&dbs=${enc(JSON.stringify(site.left))}&to=${enc(to)}&c=${part}`);
   }
   const ack = h.get('ack');
   if (ack !== null) {
@@ -91,8 +100,9 @@ async function onOld() {
         if (stable === h.get('s') || matched) localStorage.setItem(SENT, JSON.stringify({ at: new Date().toISOString(), d: await moveDigest(snapshot) }));
       }
     } catch (error) { console.error(error); }
-    return go(NEW + to);
+    if (!h.has('backup')) return go(NEW + to);
   }
+  if (h.has('backup')) return oldBackup(h.get('backup'), safeTarget(h.get('to')));
   // A page (or /move/#to=T from the notice): send the player on, carrying saves only if there is something new.
   const to = location.pathname === MOVE_PATH ? safeTarget(h.get('to') ?? '/') : safeTarget(location.pathname + location.search + location.hash);
   say(T.moving);
@@ -123,7 +133,8 @@ async function onNew() {
     if (state.parts.length < n) { sessionStorage.setItem(PULL, JSON.stringify(state)); say(T.moving); return go(`${OLD}${MOVE_PATH}#pull=${state.nonce}&i=${state.parts.length}&to=${enc(state.to)}`); }
     sessionStorage.removeItem(PULL);
     say(T.moving);
-    const text = state.parts.join(''), left = (h.get('left') ?? '').split(',').filter(Boolean);
+    const text = state.parts.join('');
+    const left = h.has('dbs') ? JSON.parse(h.get('dbs')) : (h.get('left') ?? '').split(',').filter(Boolean);
     let report = { brought: [], kept: [], site: 0, id: 'none', left };
     try {
       if (n > 0) {
@@ -145,11 +156,38 @@ async function onNew() {
     }
     if (!report.keptDetail?.length && !report.left.length && !report.refused?.length) return go(onward);
     say(lines.join(' '));
+    if (report.left.length) backupOffer(report.left, onward);
     // A save was kept here: the player may take the old one instead (no timer; the same choice stays on /move/).
     if (report.keptDetail?.length) await choices(report.keptDetail, report.choiceHashes, state.to);
-    return land(onward, report.keptDetail?.length ? 0 : 6000);
+    return land(onward, report.keptDetail?.length || report.left.length ? 0 : 6000);
   }
   return manual();
+}
+
+function backupOffer(left, url = OLD + MOVE_PATH + '#to=%2Fmove%2F') {
+  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.backup });
+  button.addEventListener('click', () => go(`${url}&backup=${enc(JSON.stringify(left))}`));
+  document.body.append(button);
+}
+
+async function oldBackup(selection, to) {
+  say(`${T.left} ${T.restore}`);
+  try {
+    const names = JSON.parse(selection);
+    if (!Array.isArray(names) || !names.length || names.some(name => typeof name !== 'string')) throw new Error('Invalid backup selection');
+    const selected = new Set(names);
+    const { indexedDB } = await collectSite(localStorage, { filter: (name, kind) => kind === 'indexedDB' && selected.has(name) });
+    if (Object.keys(indexedDB).length !== selected.size) throw new Error('The backup selection changed');
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.download });
+    button.addEventListener('click', () => {
+      try {
+        const now = new Date();
+        downloadSave({ format: SAVE_FORMAT, game: 'pocket-picnic', origin: OLD, exportedAt: now.toISOString(), localStorage: {}, indexedDB }, now);
+      } catch (error) { console.error(error); say(T.backupFailed); }
+    });
+    document.body.append(button);
+  } catch (error) { console.error(error); say(T.backupFailed); }
+  return land(NEW + to, 0);
 }
 
 // Shows a Continue button and goes on to `url` by itself after `wait` ms (0: only on a press).
@@ -187,8 +225,9 @@ async function choices(kept, hashes = {}, to = MOVE_PATH) {
 
 // /move/ opened on the new address by hand: the one-tap fallback.
 async function manual() {
-  say(T.intro);
   let done = null; try { done = JSON.parse(localStorage.getItem(DONE) ?? 'null'); } catch { /* none */ }
+  say(done?.left?.length ? `${T.intro} ${T.left}` : T.intro);
+  if (done?.left?.length) backupOffer(done.left);
   if (done?.keptDetail?.length) await choices(done.keptDetail, done.choiceHashes);
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.pull });
   button.addEventListener('click', () => startPull('/'));
