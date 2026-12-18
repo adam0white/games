@@ -280,7 +280,21 @@ it('records the finished month and named month and call screens in the productio
     await page.clock.runFor(20_100);
     await expect
       .poll(() => screens, { timeout: 20_000 })
-      .toEqual(expect.arrayContaining(['halil: Ramadan 1: card table a', 'halil: Eid: last', 'call: open']));
+      .toEqual(
+        expect.arrayContaining([
+          'halil: Ramadan 1: card table a',
+          'halil: Eid: last',
+          'call (delivery): open',
+        ]),
+      );
+    await page.goto('https://play.adamwhite.work/murmur/?with=call&call=collection');
+    await page.getByRole('heading', { name: 'A phone call' }).waitFor();
+    await page.clock.runFor(400);
+    await page.locator('#hl-go').click();
+    await page.clock.runFor(20_100);
+    await expect
+      .poll(() => screens, { timeout: 20_000 })
+      .toEqual(expect.arrayContaining(['call (collection): open', 'call (collection): ring']));
     await context.close();
   } finally {
     await browser.close();

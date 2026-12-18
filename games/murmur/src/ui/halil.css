@@ -155,6 +155,7 @@
 .hl-cue .label {
   display: inline;
   margin-left: 5px;
+  font-size: inherit;
   white-space: nowrap;
 }
 .hl-strokes {
@@ -246,21 +247,8 @@
   font-size: 17px;
   color: var(--rope);
 }
-.hl-set {
-  border: 0;
-  padding: 0;
-  margin: 0 0 14px;
-}
-.hl-set legend {
-  padding: 0 0 6px;
-  font-weight: 600;
-}
-.hl-set .chip {
-  margin-right: 8px;
-}
-.hl-set .chip[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+.hl-top .top-controls {
+  margin-left: 0;
 }
 .halil .confirm-actions,
 .person .confirm-actions {
@@ -276,6 +264,14 @@
   }
   .hl-text.has-more {
     --below: 18px;
+  }
+  .hl-cue,
+  .hl-own {
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  .halil[data-step="card"] .hl-act {
+    padding-top: 0;
   }
 }
 #app:has(.halil) {

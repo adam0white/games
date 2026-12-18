@@ -1,5 +1,5 @@
 /** Two scripts for the same four choices. Both read the two stories' records. */
-import { type Call, type CallId, did, OFTEN, over } from './rules.ts';
+import { type Call, type CallId, type CallVariant, did, OFTEN, over } from './rules.ts';
 
 type Raw = readonly (string | false)[];
 export interface CallText {
@@ -13,9 +13,6 @@ export interface CallText {
   alone(c: Call): Raw;
   undone(c: Call): Raw;
 }
-
-type Variant = 'delivery' | 'collection';
-export const CALL_VARIANT: Variant = 'delivery';
 
 const depot: Raw = [
   'October. Ten to five, at the city depot.',
@@ -274,7 +271,7 @@ const COLLECTION: Record<CallId, CallText> = {
   },
 };
 
-export const callScript = (variant: Variant) => ({
+export const callScript = (variant: CallVariant) => ({
   cards: variant === 'delivery' ? DELIVERY : COLLECTION,
   open: [
     ...depot,
@@ -286,5 +283,4 @@ export const callScript = (variant: Variant) => ({
   ] satisfies Raw,
 });
 
-export const { cards: CALL_TEXT, open: OPEN } = callScript(CALL_VARIANT);
 export const lastLines = end;

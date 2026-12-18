@@ -117,10 +117,10 @@ describe('completed action wording', () => {
     expect(intentionWords(s, LABEL.mum)).toBe('I told Aylin I’d call Mum tonight.');
     const text =
       'Dilan has read the tenancy letter. It is still unsigned. The envelope is open on the table. The renewal is for one year. The signed copy is due back Friday at 17:00.';
-    expect(sceneWords(s, text, at)).toContain('The lease would run for another year.');
+    expect(conversationWords(s, text, at)).toContain('“Another year. I’ve got till five on Friday');
     s.facts.push({ id: 'letter-1:read', day: 1, minute: at - 1, who: 'dilan', how: 'read-letter' });
     expect(sceneWords(s, text, at)).toBe(
-      'The lease renewal is still unsigned. She has until five on Friday to return it.',
+      'The lease renewal is still unsigned. “I’ve got till five on Friday to sign it and take it back,” she thinks.',
     );
   });
 

@@ -170,7 +170,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       );
       const context = await page.locator('.card-text').boundingBox();
       expect(context?.height).toBeGreaterThan(0);
-      for (const selector of ['.scene', '.pull', '.opt .ink', '.card-actions .lean', '#hush']) {
+      for (const selector of ['.scene', '.pull', '.opt .ink', '.your-head .voice-trust', '#hush']) {
         for (const el of await page.locator(selector).all()) {
           await el.scrollIntoViewIfNeeded();
           const bounds = await el.boundingBox();
@@ -178,7 +178,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
             const r = node.getBoundingClientRect();
             return { top: r.top + node.clientTop, bottom: r.top + node.clientTop + node.clientHeight };
           });
-          if (selector === '.scene' || selector === '.pull') {
+          if (selector === '.scene') {
             const text = await page.locator('.card-text').boundingBox();
             expect((bounds?.y ?? 0) + (bounds?.height ?? 0)).toBeGreaterThan(text?.y ?? 0);
             expect(bounds?.y).toBeLessThan((text?.y ?? 0) + (text?.height ?? 0));
@@ -359,7 +359,8 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       const { id } = await firstRefusal(page);
       await page.locator(`.opt[data-o="${id}"]`).click();
       expect(await page.locator('.journal .record-reply').last().innerText()).toContain('I’m going to');
-      for (const selector of ['#state-words', '.record-yours', '.journal .record-reply', '#hurry']) {
+      expect(await page.locator('#state-words').textContent()).toBe('');
+      for (const selector of ['.record-yours', '.journal .record-reply', '#hurry']) {
         await page.locator(selector).last().scrollIntoViewIfNeeded();
         const box = await page.locator(selector).last().boundingBox();
         expect(box?.y).toBeGreaterThanOrEqual(0);
@@ -430,27 +431,19 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
     const page = await browser.newPage();
     try {
       await firstChoice(page);
-      const colors = await page.locator('.opts').evaluate((el) => {
-        const css = getComputedStyle(el);
-        return { border: css.borderLeftColor, width: css.borderLeftWidth };
-      });
-      expect(colors.width).toBe('3px');
-      const accent = await page.evaluate(() => {
-        const probe = document.createElement('span');
-        probe.style.color = 'var(--rope)';
-        document.body.append(probe);
-        const color = getComputedStyle(probe).color;
-        probe.remove();
-        return color;
-      });
-      expect(colors.border).toBe(accent);
-      expect(await page.locator('.pull').evaluate((el) => getComputedStyle(el).color)).not.toBe(accent);
+      const divider = await page.locator('.your-head').evaluate((el) => getComputedStyle(el).borderTopWidth);
+      expect(divider).toBe('1px');
+      const ink = await page
+        .locator('.opt .ink')
+        .first()
+        .evaluate((el) => getComputedStyle(el).color);
+      expect(await page.locator('.pull').evaluate((el) => getComputedStyle(el).color)).not.toBe(ink);
       expect(
         await page.locator('.pull').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
       ).toBeLessThanOrEqual(24);
       expect(await page.locator('.opt').count()).toBe(2);
       expect(await page.locator('.opt .ink').first().getAttribute('data-trust')).toBe('listening');
-      expect(await page.locator('.voice-trust').textContent()).toBe('She considers your advice.');
+      expect(await page.locator('#shared-willingness').textContent()).toBe('She’s listening.');
     } finally {
       await page.close();
     }
@@ -829,7 +822,14 @@ it('describes when the first suggestion needs insistence', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
   try {
     const { id } = await firstRefusal(page);
-    expect(await page.locator(`.opt[data-o="${id}"] .lean`).innerText()).toBe('Hold to insist.');
+    const option = page.locator(`.opt[data-o="${id}"]`);
+    const note = option.locator('.lean');
+    if (await note.count()) {
+      expect(await note.innerText()).toBe('Hold to insist.');
+    } else {
+      expect(await option.getAttribute('aria-describedby')).toContain('shared-willingness');
+      expect(await page.locator('#shared-willingness').innerText()).toBe('She’ll need a push.');
+    }
   } finally {
     await page.close();
   }

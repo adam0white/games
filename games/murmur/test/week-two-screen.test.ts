@@ -55,11 +55,13 @@ it.each(histories)(
       expect(await page.locator('.opt').count()).toBe(count);
       expect(await page.locator('.scene').textContent()).toContain('“Friday, you close the depot. Alone.”');
       expect(await page.getByRole('button', { name: 'More', exact: true }).count()).toBe(0);
-      const { visible, controls, scrollTop } = await page.locator('.card-text').evaluate((box) => {
-        const limit = box.getBoundingClientRect();
-        const visible = [...box.querySelectorAll('.scene, .pull')].every((words) => {
+      const { visible, controls, scrollTop } = await page.locator('.card').evaluate((card) => {
+        const box = card.querySelector('.card-text');
+        if (!box) throw Error('Missing scene text');
+        const visible = [...card.querySelectorAll('.scene, .pull')].every((words) => {
+          const limit = (words.matches('.scene') ? box : card).getBoundingClientRect();
           const range = document.createRange();
-          range.selectNodeContents(words);
+          range.selectNodeContents(words.lastChild ?? words);
           return [...range.getClientRects()]
             .filter((rect) => rect.width > 1)
             .every((rect) => rect.top >= limit.top - 1 && rect.bottom <= limit.bottom + 1);

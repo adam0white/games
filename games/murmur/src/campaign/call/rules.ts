@@ -32,6 +32,11 @@ export const MIDDLING: Before = {
 };
 export const CALL_IDS = ['ring', 'plain', 'true', 'stay'] as const;
 export type CallId = (typeof CALL_IDS)[number];
+export type CallVariant = 'delivery' | 'collection';
+export const CALL_VARIANT: CallVariant = 'delivery';
+
+export const isCallVariant = (value: unknown): value is CallVariant =>
+  value === 'delivery' || value === 'collection';
 /** In whose head each moment is heard. */
 export const HEAD: Record<CallId, 'Dilan' | 'Halil' | 'both'> = {
   ring: 'Dilan',
@@ -74,7 +79,10 @@ export type Tap = (typeof TAPS)[number];
 export type Outcome = 'said' | 'alone' | 'undone';
 export type Step = { kind: 'open' } | { kind: 'card' | 'after'; id: CallId } | { kind: 'last' };
 
-export const callScreen = (step: Step): string => `call: ${step.kind}${'id' in step ? ` ${step.id}` : ''}`;
+export function callScreen(variant: CallVariant, step: Step): string {
+  const page = step.kind === 'card' ? step.id : step.kind === 'after' ? `after ${step.id}` : step.kind;
+  return `call (${variant}): ${page}`;
+}
 
 export interface Call {
   before: Before;

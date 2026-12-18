@@ -289,6 +289,70 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await page.close();
   });
 
+  it('keeps the pencil line, the cue and both choices visible on a short card at 320 × 568', async () => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
+    try {
+      const inputs: Input[] = ['go', 'quiet', 'go', 'quiet', 'go', 'quiet', 'go'];
+      await open(page, { 'murmur-halil-v1': encode(inputs) });
+      const pencil = page.locator('.hl-pencil');
+      await pencil.waitFor();
+      expect(await pencil.textContent()).toContain('Standing is quicker.');
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await expect
+        .poll(() =>
+          pencil.evaluate((el) => {
+            const region = el.closest('#hl-text');
+            return !!region && el.getBoundingClientRect().bottom <= region.getBoundingClientRect().bottom;
+          }),
+        )
+        .toBe(true);
+      expect(await page.locator('.hl-cue').textContent()).toContain('Your voice ↓');
+      for (const selector of ['.hl-cue', '.hl-say', '#hl-quiet']) {
+        const box = await page.locator(selector).boundingBox();
+        expect(box ? box.y + box.height : Infinity).toBeLessThanOrEqual(568);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('opens the same guide from Information and the menu, and brings Feedback back to the menu', async () => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
+    try {
+      await open(page, {});
+      await page.locator('#hl-info').click();
+      const info = page.getByRole('dialog', { name: 'Information' });
+      const guide = await info.textContent();
+      expect(guide).toContain('How to play');
+      await info.getByRole('button', { name: 'Close information' }).click();
+      await page.locator('#hl-menu').click();
+      const menu = page.getByRole('dialog', { name: 'Game menu' });
+      expect(await menu.locator('.game-menu-sections h3').allTextContents()).toEqual([
+        'Pictures',
+        'Sound',
+        'Guide (hints)',
+        'Feedback',
+        'To the title page',
+        'All games',
+      ]);
+      expect(await menu.getByRole('link', { name: 'All games' }).getAttribute('href')).toBe('/?who=story');
+      expect(await menu.locator('.more-tools').getAttribute('open')).toBeNull();
+      await menu.getByRole('button', { name: 'How to play' }).click();
+      expect(await info.textContent()).toBe(guide);
+      await info.getByRole('button', { name: 'Close information' }).click();
+      await page.locator('#hl-menu').click();
+      await menu.getByRole('button', { name: 'Plain hints' }).click();
+      expect(await stored(page, 'murmur-halil-hints')).toBe('1');
+      await menu.getByRole('button', { name: 'Feedback' }).click();
+      await page.locator('#feedback-back').click();
+      await menu.getByRole('button', { name: 'Resume' }).click();
+      expect(await menu.count()).toBe(0);
+      expect(await page.locator('.halil').getAttribute('inert')).toBeNull();
+    } finally {
+      await page.close();
+    }
+  });
+
   it('gives the first card a tall picture and makes room when its text grows at 390 × 844', async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await open(page, {});

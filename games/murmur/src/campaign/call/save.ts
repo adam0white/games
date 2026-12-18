@@ -3,7 +3,7 @@
 import { completed } from '../../sim/facts.ts';
 import type { GameState } from '../../sim/types.ts';
 import { load as loadHalil } from '../halil/save.ts';
-import { type Before, type Call, replay, TAPS, type Tap } from './rules.ts';
+import { type Before, type Call, type CallVariant, isCallVariant, replay, TAPS, type Tap } from './rules.ts';
 
 export const CALL_SAVE = 'murmur-call-v1';
 /** Written when Dilan's first week ends. It stays when the week itself is replaced. */
@@ -70,23 +70,44 @@ function validBefore(value: unknown): value is Before {
   );
 }
 
-export function loadCall(store: Store): { before: Before; taps: Tap[]; call: Call } | null {
-  const saved = read(store, CALL_SAVE);
-  if (saved?.format !== FORMAT || !Array.isArray(saved.taps) || !validBefore(saved.before)) return null;
-  const before = saved.before;
-  const taps = saved.taps as Tap[];
+type CallRecord = { variant: CallVariant; before: Before; taps: readonly Tap[] };
+
+function decode(saved: unknown): (CallRecord & { call: Call }) | null {
+  if (!saved || typeof saved !== 'object') return null;
+  const { variant = 'delivery', before, taps } = saved as Record<string, unknown>;
+  if (!isCallVariant(variant) || !Array.isArray(taps) || !validBefore(before)) return null;
   if (!taps.every((tap) => TAPS.includes(tap))) return null;
   try {
-    return { before, taps, call: replay(before, taps) };
+    return { variant, before, taps, call: replay(before, taps) };
   } catch {
     return null;
   }
 }
 
+/** The title opens the last script played. A script link opens only that script's record. */
+export function loadCall(store: Store, variant?: CallVariant): (CallRecord & { call: Call }) | null {
+  const saved = read(store, CALL_SAVE);
+  if (saved?.format !== FORMAT) return null;
+  const latest = decode(saved);
+  if (latest && (variant === undefined || latest.variant === variant)) return latest;
+  const other = decode(saved.other);
+  return other && (variant === undefined || other.variant === variant) ? other : null;
+}
+
 /** Returns false when the browser would not store it. */
-export function storeCall(store: Store, before: Before, taps: readonly Tap[]): boolean {
+export function storeCall(store: Store, variant: CallVariant, before: Before, taps: readonly Tap[]): boolean {
   try {
-    store.setItem(CALL_SAVE, JSON.stringify({ format: FORMAT, before, taps }));
+    const other = loadCall(store, variant === 'delivery' ? 'collection' : 'delivery');
+    store.setItem(
+      CALL_SAVE,
+      JSON.stringify({
+        format: FORMAT,
+        variant,
+        before,
+        taps,
+        other: other && { variant: other.variant, before: other.before, taps: other.taps },
+      }),
+    );
     return true;
   } catch {
     return false;

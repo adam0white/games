@@ -86,6 +86,9 @@ it('starts the full timer on the first frame and guards input from the same poin
   expect(document.getElementById('state-words')?.textContent).toBe('64 seconds to suggest');
   expect(game.state?.minute).toBe(opened);
   expect(initiallyDisabled).toBe(true);
+  expect(document.querySelector('.your-head #shared-willingness')?.textContent).toBe('She’s listening.');
+  expect(button('.opt').getAttribute('aria-describedby')).toBe('shared-willingness');
+  expect(document.querySelectorAll('.opt .lean')).toHaveLength(0);
   expect(initialStatus).toBe('');
   tick(349);
   for (const choice of document.querySelectorAll<HTMLButtonElement>('.opt, #hush')) {
@@ -173,7 +176,8 @@ it('places Next separately and ignores a release without a press on the incoming
   tick(16);
   tick(400);
   button('.opt').click();
-  expect(button('#hurry').closest('.state-strip')).not.toBeNull();
+  expect(button('#hurry').parentElement?.id).toBe('next-choice-slot');
+  expect(document.getElementById('sheet')?.nextElementSibling).toBe(button('#hurry').parentElement);
   for (let i = 0; i < 80; i++) tick(250);
   expect(document.getElementById('hurry')).toBeNull();
   expect(game.state?.card?.moment).toBe('note-1');

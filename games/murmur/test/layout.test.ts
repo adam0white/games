@@ -41,8 +41,7 @@ for (const width of [360, 1280]) {
       // Before the first decision the journal has no entries; the card uses that space.
       expect(await page.locator('#journal .journal-entry').count()).toBe(0);
       if (width === 360) {
-        const journal = await page.locator('#journal').boundingBox();
-        expect(journal?.height).toBe(0);
+        expect(await page.locator('#journal').isVisible()).toBe(false);
       } else {
         const card = await page.locator('.card').boundingBox();
         const scene = await page.locator('#day-scene').boundingBox();

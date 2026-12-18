@@ -1121,10 +1121,22 @@ summary {
   flex: 0 0 6px;
   margin-top: 2px;
 }
+#next-choice-slot:not(:empty) {
+  padding: 0 16px calc(8px + var(--safe-b));
+}
+#next-choice-slot:empty {
+  display: none;
+}
 #hurry {
-  min-height: 44px;
-  padding: 4px 10px;
+  width: 100%;
+  min-height: 52px;
   font-size: inherit;
+}
+@media (min-width: 700px) {
+  #next-choice-slot {
+    grid-column: 1 / -1;
+    grid-row: -1;
+  }
 }
 .state-strip.urgent {
   color: var(--ink);
@@ -1943,13 +1955,7 @@ body {
   }
 }
 
-/* Phone, card open: the choices keep their full height and the card's words scroll first, with or without
-   pictures. On short phones the card's spacing tightens so four long choices and Say nothing still fit. */
-@media (max-width: 699px) {
-  .day.has-card .sheet.open .card-actions {
-    flex-shrink: 0;
-  }
-}
+/* Short phones use tighter spacing between text and choices. */
 @media (max-width: 699px) and (max-height: 719px) {
   .day.has-card .card,
   .day.has-card .card-actions {
@@ -1960,11 +1966,6 @@ body {
   }
   .day.has-card .card-actions {
     max-height: calc(100% - 64px);
-  }
-  /* The journal keeps the same 64px minimum it has with pictures on. */
-  .day.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 64px;
-    height: 64px;
   }
 }
 
@@ -1985,7 +1986,7 @@ body {
 .card-reading {
   position: relative;
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 64px;
 }
 .card-reading .card-text {
@@ -2025,22 +2026,9 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 12px;
-}
-
-@media (max-width: 699px) {
-  .day.day.has-card > .day-scene:not([data-scene-state="off"]) {
-    min-height: 72px;
-  }
+  column-gap: 8px;
 }
 @media (max-width: 699px) and (max-height: 719px) {
-  /* One line of the day so far. The words given up here go to the scene and the other voice. */
-  #dayroot.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 32px;
-    height: 32px;
-    min-height: 0;
-    padding-block: 0;
-  }
   /* A short answer and how she feels about it share a line. */
   .day.has-card .card-actions .opt {
     flex-flow: row wrap;
@@ -2077,12 +2065,6 @@ body {
 }
 
 @media (max-width: 360px) and (max-height: 600px) {
-  #dayroot.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 28px;
-    height: 28px;
-    min-height: 0;
-    padding-block: 0;
-  }
   .day.has-card .card-actions .opt {
     min-height: 44px;
     padding-block: 3px;
@@ -2121,9 +2103,7 @@ body {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .day.has-card
-    .card-actions
-    > :is(.your-head, #hold-limit, #shared-willingness, .whisper, .tutorial-prompt, .hush) {
+  .day.has-card .card-actions > :is(.your-head, #hold-limit, .whisper, .tutorial-prompt, .hush) {
     grid-column: 1 / -1;
   }
   .day.has-card .card-actions .opt {
@@ -2169,14 +2149,7 @@ body {
     padding-block: 3px;
   }
 }
-/* The shortest phones give the earlier line's space to the choices; it returns once she has answered. */
 @media (max-width: 360px) and (max-height: 600px) {
-  #dayroot.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 0;
-    height: 0;
-    min-height: 0;
-    padding: 0;
-  }
   .day.has-card .card-actions .opt .ink {
     font-size: 17px;
   }
@@ -2238,6 +2211,10 @@ body {
 .card-text > * {
   flex-shrink: 0;
 }
+.card-copy {
+  display: grid;
+  gap: 6px;
+}
 .card .opts {
   padding-left: 0;
   border-left: 0;
@@ -2252,15 +2229,11 @@ body {
   font-variant: small-caps;
   letter-spacing: 0.04em;
 }
-.card-actions > .lean,
 .card .opt .lean,
 .card .whisper .lean {
   font-size: max(17px, 1rem);
   line-height: 1.2;
   color: var(--ink-soft);
-}
-.card-actions > .lean {
-  padding-inline: 2px;
 }
 .card .hush {
   border-style: solid;
@@ -2305,15 +2278,15 @@ body {
   font-size: max(21px, 1rem);
 }
 @media (max-width: 699px) {
-  .day.has-card .state-strip {
+  .day .state-strip {
     flex-basis: 26px;
     height: 26px;
   }
-  .day.has-card .state-strip:has(#resume-day:not([hidden])) {
+  .day .state-strip:has(#resume-day:not([hidden])) {
     flex-basis: 48px;
     height: 48px;
   }
-  .day.has-card .state-strip:has(#state-words:empty):not(:has(#resume-day:not([hidden]))) {
+  .day .state-strip:has(#state-words:empty):not(:has(#resume-day:not([hidden]))) {
     flex-basis: 0;
     height: 0;
     padding-block: 0;
@@ -2328,16 +2301,18 @@ body {
     flex: 0 1 100px;
     margin: 0;
   }
-  #dayroot.day.has-card:has(.journal-entry) > .journal {
-    flex: 0 0 42px;
-    height: 42px;
-    min-height: 0;
-    padding-block: 0;
+  /* Earlier entries return below the picture after the answer. */
+  .day.has-card > .journal {
+    display: none;
+  }
+  #dayroot.day > .day-scene:not([data-scene-state="off"]) {
+    --picture-max: min(62vw, 29dvh, 240px);
+    flex: 0 1 var(--picture-max);
+    min-height: 72px;
+    margin: 0 12px;
   }
   #dayroot.day.has-card > .day-scene:not([data-scene-state="off"]) {
-    flex: 0 0 clamp(72px, 18dvh, 160px);
-    min-height: 0;
-    margin-inline: 12px;
+    flex: 0 0 clamp(72px, var(--dilan-scene-room, 72px), var(--picture-max));
   }
   .day.has-card .sheet.open {
     flex: 1 1 0;
@@ -2346,12 +2321,18 @@ body {
     flex: 1 1 0;
     padding: 0 8px;
   }
+  .card-copy {
+    padding-top: 8px;
+  }
   .day.has-card .card .scene {
     font-size: max(17px, 1rem);
     line-height: 1.32;
   }
-  .day.has-card .card-actions {
+  #dayroot.day.has-card .sheet.open .card-actions {
     gap: 5px;
+    /* Only exceptionally long or enlarged choices need their own scroll area. */
+    flex-shrink: 1;
+    max-height: none;
   }
   #dayroot.day.has-card .card-actions .opt {
     min-height: 44px;
@@ -2364,21 +2345,5 @@ body {
   }
   .day.has-card .card .hush {
     background: var(--paper);
-  }
-}
-@media (max-width: 699px) and (max-height: 719px) {
-  #dayroot.day.has-card > .day-scene:not([data-scene-state="off"]) {
-    flex-basis: 72px;
-  }
-  #dayroot.day.has-card:has(.journal-entry) > .journal {
-    flex-basis: 28px;
-    height: 28px;
-  }
-}
-@media (max-width: 360px) and (max-height: 600px) {
-  #dayroot.day.has-card:has(.journal-entry) > .journal {
-    flex-basis: 0;
-    height: 0;
-    padding-inline: 0;
   }
 }

@@ -195,6 +195,29 @@ it('takes the facts of this device at its own address once both stories are fini
   }
 }, 120_000);
 
+it('plays the script in the address and returns to a finished save of the other script', async () => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
+  try {
+    const finished = JSON.stringify({
+      format: 'murmur-call/1',
+      before: { owned: true, blamed: false, calls: 3, plain: false, call: false, door: false },
+      taps: ['go', 'quiet', 'go', 'quiet', 'go', 'quiet', 'go', 'quiet', 'go'],
+    });
+    await open(page, { 'murmur-call-v1': finished });
+    await page.goto(`${url}?with=call&call=collection`);
+    await expect.poll(() => page.locator('#hl-text').textContent()).toContain('waiting to be collected');
+    await answer(page, '#hl-go');
+    await answer(page, '#hl-quiet');
+    expect(await page.locator('#hl-text').textContent()).toContain('She dials in front of Ece.');
+    await page.goto(`${url}?with=call&call=delivery`);
+    await page.locator('#call-end').waitFor();
+    await page.goto(`${url}?with=call&call=collection`);
+    await expect.poll(() => page.locator('#hl-text').textContent()).toContain('She dials in front of Ece.');
+  } finally {
+    await page.close();
+  }
+}, 120_000);
+
 it('does not open while one of the stories is unfinished', async () => {
   const page = await browser.newPage();
   try {

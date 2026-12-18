@@ -29,3 +29,41 @@ export function gameMenuSections({
     <details class="more-tools"><summary>More tools</summary>${tools}</details>
   </div>`;
 }
+
+/** A story panel that keeps keyboard focus and leaves the page underneath in place. */
+export function openGamePanel(root: HTMLElement, className: string, markup: string, onClose?: () => void) {
+  const previous = document.activeElement as HTMLElement | null;
+  const el = document.createElement('div');
+  el.className = className;
+  el.innerHTML = markup;
+  root.inert = true;
+  root.after(el);
+  const close = () => {
+    if (!el.isConnected) return;
+    el.remove();
+    root.inert = false;
+    onClose?.();
+    previous?.focus({ preventScroll: true });
+  };
+  el.addEventListener('click', (event) => {
+    if (event.target === el) close();
+  });
+  el.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      close();
+    }
+    if (event.key !== 'Tab') return;
+    const controls = [
+      ...el.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, summary'),
+    ].filter((node) => node.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (document.activeElement !== (event.shiftKey ? first : last)) return;
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  });
+  el.querySelector<HTMLElement>('[data-close]')?.addEventListener('click', close);
+  el.querySelector<HTMLElement>('[data-close]')?.focus();
+  return { el, close };
+}

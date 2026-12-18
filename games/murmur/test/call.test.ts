@@ -1,5 +1,5 @@
 /** The phone call between Dilan and Halil: its rules, its words, and what it may read and write. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { declaredLabel } from '../../../lab/apps/site/src/lab/games.ts';
 import { callPicture } from '../src/campaign/call/pictures.ts';
 import {
@@ -8,6 +8,7 @@ import {
   type Before,
   begin,
   CALL_IDS,
+  CALL_VARIANT,
   type Call,
   callScreen,
   did,
@@ -18,7 +19,7 @@ import {
   type Tap,
 } from '../src/campaign/call/rules.ts';
 import { bothFinished, CALL_SAVE, FINISHED, loadCall, storeCall } from '../src/campaign/call/save.ts';
-import { CALL_VARIANT, callScript, lastLines } from '../src/campaign/call/text.ts';
+import { callScript, lastLines } from '../src/campaign/call/text.ts';
 import { lines } from '../src/campaign/halil/lines.ts';
 import { monthRun, monthScreen } from '../src/campaign/halil/record.ts';
 import { encode, HALIL_SAVE } from '../src/campaign/halil/save.ts';
@@ -29,6 +30,7 @@ import {
   type Input,
   replay as replayMonth,
 } from '../src/campaign/halil/view.ts';
+import { callAtAddress } from '../src/ui/call-address.ts';
 import { resolveSpec } from '../src/ui/scene/data.ts';
 
 const NEVER: Before = { owned: false, blamed: false, calls: 0, plain: false, call: false, door: false };
@@ -186,7 +188,7 @@ describe('when it may ring', () => {
   it('writes only its own save, and reads a damaged one as none', () => {
     const at = store({ [FINISHED]: week, [HALIL_SAVE]: encode(finishedMonth()) });
     const others = new Map(at.map);
-    expect(storeCall(at, ALWAYS, ['go', 'say'])).toBe(true);
+    expect(storeCall(at, 'delivery', ALWAYS, ['go', 'say'])).toBe(true);
     expect(loadCall(at)?.call.step).toEqual({ kind: 'after', id: 'ring' });
     for (const [key, value] of others) expect(at.map.get(key)).toBe(value);
     expect([...at.map.keys()].filter((key) => !others.has(key))).toEqual([CALL_SAVE]);
@@ -196,8 +198,57 @@ describe('when it may ring', () => {
       JSON.stringify({ format: 'murmur-call/1', taps: ['go'] }),
       JSON.stringify({ format: 'murmur-call/1', before: { ...ALWAYS, calls: -1 }, taps: ['go'] }),
       JSON.stringify({ format: 'murmur-call/1', before: ALWAYS, taps: ['say'] }),
+      JSON.stringify({ format: 'murmur-call/1', variant: 'unknown', before: ALWAYS, taps: ['go'] }),
     ])
       expect(loadCall(store({ [CALL_SAVE]: raw }))).toBeNull();
+  });
+
+  it('preserves a finished legacy delivery when collection is opened and keeps both places on return', () => {
+    const taps = ['go', 'quiet', 'go', 'quiet', 'go', 'quiet', 'go', 'quiet', 'go'] as const;
+    const at = store({ [CALL_SAVE]: JSON.stringify({ format: 'murmur-call/1', before: ALWAYS, taps }) });
+    expect(loadCall(at, 'collection')).toBeNull();
+    expect(loadCall(at)).toMatchObject({ variant: 'delivery', call: { step: { kind: 'last' } } });
+    expect(storeCall(at, 'collection', NEVER, ['go', 'say'])).toBe(true);
+    expect(loadCall(at)).toMatchObject({
+      variant: 'collection',
+      call: { step: { kind: 'after', id: 'ring' }, words: 1 },
+    });
+    expect(loadCall(at, 'delivery')).toMatchObject({
+      before: ALWAYS,
+      taps,
+      call: { step: { kind: 'last' } },
+    });
+    expect(storeCall(at, 'delivery', ALWAYS, taps)).toBe(true);
+    expect(loadCall(at)?.variant).toBe('delivery');
+    expect(loadCall(at, 'collection')).toMatchObject({ before: NEVER, taps: ['go', 'say'] });
+  });
+
+  it('accepts either script link, defaults at the plain call link, and does not write on address lookup', () => {
+    const at = store();
+    const address = (search: string) => {
+      vi.stubGlobal('location', { search });
+      return callAtAddress();
+    };
+    vi.stubGlobal('localStorage', at);
+    try {
+      expect(address('?call=collection')).toBeNull();
+      expect(address('?with=call')).toEqual({ keep: null, before: MIDDLING, variant: CALL_VARIANT });
+      expect(address('?with=call&call=unknown')?.variant).toBe(CALL_VARIANT);
+      expect(address('?with=call&call=delivery')?.variant).toBe('delivery');
+      expect(address('?with=call&call=collection')?.variant).toBe('collection');
+      expect(at.map.size).toBe(0);
+      storeCall(at, 'collection', NEVER, ['go']);
+      const prior = at.map.get(CALL_SAVE);
+      expect(address('?with=call')).toEqual({ keep: at, before: NEVER, variant: CALL_VARIANT });
+      expect(address('?with=call&call=collection')).toEqual({
+        keep: at,
+        before: NEVER,
+        variant: 'collection',
+      });
+      expect(at.map.get(CALL_SAVE)).toBe(prior);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -217,7 +268,11 @@ it('sends only the month inputs and a compact outcome summary, under registered 
   expect(JSON.stringify(saved).length).toBeLessThan(3000);
   const registered = (name: string) => expect(declaredLabel('murmur', 'scr', name)).toBe(name);
   for (let n = 0; n <= inputs.length; n++) registered(monthScreen(replayMonth(inputs.slice(0, n)).step));
-  for (const { taps, call } of calls())
-    for (let n = 0; n <= taps.length; n++) registered(callScreen(replay(call.before, taps.slice(0, n)).step));
+  for (const variant of ['delivery', 'collection'] as const) {
+    expect(callScreen(variant, { kind: 'card', id: 'ring' })).toBe(`call (${variant}): ring`);
+    for (const { taps, call } of calls(variant))
+      for (let n = 0; n <= taps.length; n++)
+        registered(callScreen(variant, replay(call.before, taps.slice(0, n)).step));
+  }
   expect(declaredLabel('murmur', 'scr', 'halil: player note')).toBeUndefined();
 });

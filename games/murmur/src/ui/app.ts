@@ -70,12 +70,15 @@ import {
   finalNoteLabel,
   followedWords,
   intentionWords,
+  noteWords,
   playScreenName,
   quotedWords,
   sceneWords,
   sentenceWords,
+  sharedWillingnessWords,
   trustShiftWords,
   trustStory,
+  willingness,
   willingnessWords,
   yourVoiceWords,
 } from './presentation.ts';
@@ -362,7 +365,7 @@ const tick = (key: number) =>
 const rule = (key: number) =>
   `<svg class="rule" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true"><path d="${wob(2, 3, 298, 3, key, 1)}"/></svg>`;
 const header = (_menu = true, when = false) =>
-  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip"><div class="state-time"><span id="state-words" role="status"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true" hidden><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div><button class="quiet" id="resume-day" hidden>Resume day</button><div id="next-choice-slot"></div></div>` : ''}`;
+  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip"><div class="state-time"><span id="state-words" role="status"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true" hidden><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div><button class="quiet" id="resume-day" hidden>Resume day</button></div>` : ''}`;
 const credit = () =>
   `<p class="credit soft small">Dilan is a person from the <a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/">Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</a>.</p>`;
 
@@ -494,7 +497,7 @@ function infoPage() {
             '<p>You can insist twice a day. After two holds, every hold counts as a tap.</p>',
             '<p>If Dilan learns a phrase from you, you can sometimes whisper it back to her. It carries a little more weight than a tap. You can use each phrase once a day.</p>',
             '<p>The pencil handwriting is the other voice. Choose “Say nothing” to let Dilan decide without your advice.</p>',
-            '<p>“Your voice” shows how much Dilan trusts your advice. A choice also shows whether a tap or a hold might work. Sometimes all the choices share one line.</p>',
+            '<p>Read beside “Your voice” to see how open Dilan is to your advice. Check each choice for an exception. When the choices differ, the ones that need a hold or are likely to fail say so.</p>',
             '<p>A tick next to your suggestion means Dilan chose it.</p>',
             '<p>If time runs out, she chooses for herself. Select “No timer” in the Game menu to keep a choice open until you answer.</p>',
             '<p>Time passes faster between choices. Next choice moves the clock to her next choice. It never skips one. After the last choice, End the day opens her evening page.</p>',
@@ -1049,10 +1052,11 @@ function day() {
   app.innerHTML = `<div class="day" id="dayroot">
     ${header(true, true)}
     ${toast ? `<div class="toast" id="toast">${esc(toast)}</div>` : ''}
+    <div class="day-scene" id="day-scene"></div>
     <div class="journal" id="journal"></div>
     <div class="sr-only" id="journal-live" aria-live="polite" aria-atomic="true"></div>
-    <div class="day-scene" id="day-scene"></div>
     <div class="sheet" id="sheet"></div>
+    <div id="next-choice-slot"></div>
   </div>`;
   scene = mountScene(required(document.getElementById('day-scene')), {
     look: sceneLook(),
@@ -1382,7 +1386,6 @@ function drawSheet() {
     nextSlot.replaceChildren();
     el.className = 'sheet open';
     el.innerHTML = cardHtml(v);
-    bindCardReading(el);
     if (newMoment && scene) {
       const at = sceneForMoment(v.id, v.place);
       scene.show({
@@ -1413,6 +1416,7 @@ function drawSheet() {
       guardedChoices = [...options, silence, whisper].filter((button) => button !== null);
       for (const button of guardedChoices) button.disabled = true;
     }
+    bindCardReading(el);
     return;
   }
   el.className = 'sheet';
@@ -1425,7 +1429,7 @@ function drawSheet() {
       : weekdayOf(s.day) === 6
         ? 'End the week'
         : 'End the day';
-  nextSlot.innerHTML = canAdvance ? `<button class="quiet" id="hurry">${onward}</button>` : '';
+  nextSlot.innerHTML = canAdvance ? `<button class="primary" id="hurry">${onward}</button>` : '';
   if (tutorial === 'result' && s.answer) {
     el.insertAdjacentHTML(
       'afterbegin',
@@ -1457,41 +1461,48 @@ function cardHtml(v: CardView): string {
   const trust = trustBand(tYou);
   const capped = v.holdsLeft === 0;
   const holdLimit = capped ? 'Both holds used today. Holding now counts as a tap.' : '';
-  const pull = `<p class="pull notebook-text other-voice" style="${pencilStyle(tPull, 6)}"><span class="sr-only" data-voice="other">Other voice. </span>${esc(pullWords(s, v.pullLine, s.card?.openedAt ?? s.minute))}</p>${v.borrowed ? '<p class="hint">That sounded like you. The other voice can use your words if you stay quiet.</p>' : ''}`;
+  const pull = pullWords(s, v.pullLine, s.card?.openedAt ?? s.minute);
   const resolve = v.resolve
     ? `<p class="resolve" title="More pencil strokes mean she wants to do this more.">${tally(v.resolve.marks, v.id.length)}<span class="notebook-text">${esc(intentionWords(s, v.resolve.label))}</span></p>`
     : '';
   const forecast = v.forecast ? `<p class="thought notebook-text">${esc(v.forecast)}</p>` : '';
   const options = v.options.map((option) => ({
     ...option,
-    willingness: willingnessWords(option.lean, option.pushed, capped),
+    willingness: willingness(option.lean, option.pushed, capped),
   }));
+  const whisperWillingness = v.whisper && willingness(v.whisper.lean, v.whisper.lean);
   const firstWillingness = options[0]?.willingness;
-  const shared = options.every((option) => option.willingness === firstWillingness)
-    ? firstWillingness
-    : undefined;
+  const shared =
+    (!whisperWillingness || whisperWillingness === firstWillingness) &&
+    options.every((option) => option.willingness === firstWillingness)
+      ? firstWillingness
+      : undefined;
   const description = [shared && 'shared-willingness', capped && 'hold-limit'].filter(Boolean).join(' ');
+  const describedBy = description ? `aria-describedby="${description}"` : '';
   const opts = options
     .map(
       (o) =>
-        `<button class="opt" data-o="${esc(o.id)}" aria-keyshortcuts="Shift+Enter" ${description ? `aria-describedby="${description}"` : ''} title="${holdLimit || 'Tap to suggest. Hold or press Shift+Enter to insist.'}"><span class="fill"></span><span class="ink" data-trust="${trust}">${esc(choiceWords(o.ink))}</span>${shared ? '' : `<span class="lean">${esc(o.willingness)}</span>`}</button>`,
+        `<button class="opt" data-o="${esc(o.id)}" aria-keyshortcuts="Shift+Enter" ${describedBy} title="${holdLimit || 'Tap to suggest. Hold or press Shift+Enter to insist.'}"><span class="fill"></span><span class="ink" data-trust="${trust}">${esc(choiceWords(o.ink))}</span>${shared || o.willingness === 'tap' ? '' : `<span class="lean">${willingnessWords(o.lean, o.pushed, capped)}</span>`}</button>`,
     )
     .join('');
   const whisper = v.whisper
-    ? `<button class="whisper" id="whisper" data-o="${esc(v.whisper.option)}"><span class="whisper-words">Whisper a phrase she learned: ${esc(quotedWords(sentenceWords(v.whisper.phrase)))}</span><span class="lean">${willingnessWords(v.whisper.lean, v.whisper.lean)}</span></button>`
+    ? `<button class="whisper" id="whisper" data-o="${esc(v.whisper.option)}" ${shared ? 'aria-describedby="shared-willingness"' : ''}><span class="whisper-words">Whisper a phrase she learned: ${esc(quotedWords(sentenceWords(v.whisper.phrase)))}</span>${shared || whisperWillingness === 'tap' ? '' : `<span class="lean">${willingnessWords(v.whisper.lean, v.whisper.lean)}</span>`}</button>`
     : '';
   const words = sceneWords(s, v.scene, s.card?.openedAt ?? s.minute);
   return `<div class="card">
     <div class="card-reading">
-      <div class="card-text" id="card-text" role="region" aria-label="Scene and other voice" tabindex="0">
-        <p class="scene">${esc(words)}</p>
-        ${pull}${resolve}${forecast}${recalled ? `<p class="stayed notebook-text">${esc(attributedWords(recalled))} <span class="who">she thinks.</span></p>` : ''}
-        ${v.hint && tutorial === 'off' && insistCarries(s) ? `<p class="hint">${esc(v.hint)}</p>` : ''}
+      <div class="card-text" id="card-text" role="region" aria-label="Scene" tabindex="0">
+        <div class="card-copy">
+          <p class="scene">${esc(words)}</p>
+          ${resolve}${forecast}${recalled ? `<p class="stayed notebook-text">${esc(attributedWords(recalled))} <span class="who">she thinks.</span></p>` : ''}
+          ${v.borrowed ? '<p class="hint">The other voice can use your words if you stay quiet.</p>' : ''}
+          ${v.hint && tutorial === 'off' && insistCarries(s) ? `<p class="hint">${esc(v.hint)}</p>` : ''}
+        </div>
       </div>
     </div>
+    <p class="pull notebook-text other-voice" style="${pencilStyle(tPull, 6)}"><span class="sr-only" data-voice="other">Other voice. </span>${esc(pull)}</p>
     <div class="opts card-actions"><div class="your-head"><p class="voice-label your-label" data-voice="you">Your voice</p>
-      <p class="voice-trust" data-level="${trust}">${yourVoiceWords(tYou)}</p></div>
-      ${shared ? `<p id="shared-willingness" class="lean">${options.length > 1 ? 'For every choice: ' : ''}${esc(shared)}</p>` : ''}
+      <p class="voice-trust" ${shared ? 'id="shared-willingness"' : ''} data-level="${trust}">${shared ? sharedWillingnessWords[shared] : yourVoiceWords(tYou)}</p></div>
       ${holdLimit ? `<p class="voice-trust" id="hold-limit">${esc(holdLimit)}</p>` : ''}${whisper}${opts}
       <button class="hush" id="hush">Say nothing</button>
     </div>
@@ -1501,18 +1512,31 @@ function cardHtml(v: CardView): string {
 function bindCardReading(sheet: HTMLElement) {
   const reading = required(sheet.querySelector<HTMLElement>('.card-reading'));
   const copy = required(reading.querySelector<HTMLElement>('.card-text'));
-  const update = () => {
+  const content = required(copy.querySelector<HTMLElement>('.card-copy'));
+  const picture = required(document.getElementById('day-scene'));
+  const pencil = required(sheet.querySelector<HTMLElement>('.pull'));
+  const actions = required(sheet.querySelector<HTMLElement>('.card-actions'));
+  const updateFade = () => {
     reading.classList.toggle('can-scroll-down', copy.scrollHeight - copy.scrollTop > copy.clientHeight + 1);
   };
-  copy.addEventListener('scroll', update, { passive: true });
+  const fit = () => {
+    if (!copy.isConnected) return;
+    // Read the natural height of the words and choices even when either region already scrolls.
+    const room =
+      picture.offsetHeight +
+      copy.clientHeight -
+      content.offsetHeight -
+      (actions.scrollHeight - actions.clientHeight);
+    picture.style.setProperty('--dilan-scene-room', `${room}px`);
+    updateFade();
+  };
+  copy.addEventListener('scroll', updateFade, { passive: true });
   if (typeof ResizeObserver !== 'undefined') {
-    cardSizeObserver = new ResizeObserver(update);
-    cardSizeObserver.observe(copy);
+    cardSizeObserver = new ResizeObserver(() => requestAnimationFrame(fit));
+    for (const part of [copy, content, picture, pencil, actions]) cardSizeObserver.observe(part);
   }
-  void document.fonts?.ready.then(() => {
-    if (copy.isConnected) update();
-  });
-  update();
+  void document.fonts?.ready.then(fit);
+  fit();
 }
 
 function drawStatus() {
@@ -1868,7 +1892,7 @@ function finalHtml(
   return `<h2 class="notebook-text dayhead">Saturday</h2>
     ${rule(61)}
     <p class="notebook-text her week-reflection">${esc(reflection)}</p>
-    ${f.note && noteLabel ? `<div class="voicenote"><p class="label">${esc(noteLabel)}</p><p class="note">“${esc(f.note)}”</p></div>` : ''}
+    ${f.note && noteLabel ? `<div class="voicenote"><p class="label">${esc(noteLabel)}</p><p class="note">“${esc(noteWords(f.note))}”</p></div>` : ''}
     ${saturday.map((event) => `<p class="n" data-day-event="${esc(event.moment)}">${esc(event.text)}</p>`).join('')}
     ${outcome ? `<p class="n">${esc(outcome)}</p>` : ''}
     <details class="week-lookback"><summary>Look back on the week</summary>

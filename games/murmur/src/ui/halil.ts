@@ -1,6 +1,7 @@
 /** Halil's play screen: one picture, what happens, the other voice, and whether you speak.
  * It owns the page while it is open and gives it back through `leave`. No clock: nothing here waits for time. */
 import './halil.css';
+import { PEOPLE_ACROSS_GAMES, telemetryToggle } from '@adam0white/lab-kit';
 import { type Card, clockOf, dayName, PARTS_OF_MONTH, PHRASE } from '../campaign/halil/cards.ts';
 import { eidText, eidVersion, lastLines } from '../campaign/halil/eid.ts';
 import { heldBefore, heldElsewhere, leftBefore, lookBack } from '../campaign/halil/lookback.ts';
@@ -19,6 +20,8 @@ import { CLINIC, canLearn, readyAlone, wouldHear, wouldYield } from '../campaign
 import { clear, load, store } from '../campaign/halil/save.ts';
 import { textOf } from '../campaign/halil/text.ts';
 import { accepts, apply, begin, type Input, partOf, replay, type Story } from '../campaign/halil/view.ts';
+import { showFeedback } from './feedback.ts';
+import { gameMenuSections, openGamePanel } from './game-menu.ts';
 import { esc, go, html, pencilHtml, reader, reading, wordCounter } from './halil-page.ts';
 import { lab } from './lab.ts';
 import { mountScene, type SceneHandle } from './scene/scene.ts';
@@ -107,7 +110,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
 
   app.innerHTML = `<main class="halil">
     <header class="hl-top"><h1 class="hl-when" tabindex="-1"><span id="hl-day"></span> <span id="hl-clock" class="clock"></span></h1>
-      <span class="hl-counter" id="hl-counter"></span><button class="menu-btn" id="hl-menu" aria-label="Game menu">≡</button></header>
+      <span class="hl-counter" id="hl-counter"></span><div class="top-controls"><button class="info-btn" id="hl-info" aria-label="Information">i</button><button class="menu-btn" id="hl-menu" aria-label="Game menu">≡</button></div></header>
     <div class="hl-scene" id="hl-scene"></div>
     <div class="hl-page" id="hl-page"></div>
   </main>`;
@@ -489,73 +492,93 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
 
   // ---------- menu ----------
 
+  function information() {
+    cancelHold?.();
+    openGamePanel(
+      root,
+      'info-wrap',
+      `<section class="info-panel" role="dialog" aria-modal="true" aria-label="Information">
+        <button class="overlay-close" data-close aria-label="Close information">×</button>
+        <h2>How to play</h2>
+        <p>You are a voice in Halil’s head. The pencil writing is the other voice.</p>
+        <p>Tap a choice to speak, or stay quiet and see what he does. A thing he does because you said so stays yours.</p>
+        <p>Hold your choice to insist. You can insist once a day. On a keyboard, use Shift and Enter.</p>
+        <p>Read what he is doing before you speak. The marks at the top show how many times you can still speak today.</p>
+      </section>`,
+    );
+  }
+
   function menu() {
     cancelHold?.();
     options.screen('halil: menu');
     const hadHints = hints;
-    const el = document.createElement('div');
-    el.className = 'backpage-wrap hl-menu';
-    const chip = (group: string, value: string, label: string, on: boolean) =>
-      `<button class="chip" data-${group}="${value}" aria-pressed="${on}">${label}</button>`;
-    el.innerHTML = `<section class="backpage" role="dialog" aria-modal="true" aria-label="Game menu">
-      <div class="menu-heading"><h2>Game menu</h2></div>
-      <div class="menu-body">
-        <p>Say one thing, or stay quiet and see what he does. A thing he does because you said so stays yours. Hold your line to insist; you can insist once a day.</p>
-        <p>Read what he is doing before you speak. The marks at the top show how many times you can still speak today. On a keyboard, use Shift and Enter to insist.</p>
-        <fieldset class="hl-set"><legend>Pictures</legend>${chip('look', 'ink', 'Ink', look() === 'ink')}${chip('look', 'lamp', 'Lamp', look() === 'lamp')}${chip('look', 'off', 'Off', look() === 'off')}</fieldset>
-        <fieldset class="hl-set"><legend>Sound</legend>${chip('sound', '1', 'On', pref(MUTED) !== '1')}${chip('sound', '0', 'Off', pref(MUTED) === '1')}</fieldset>
-        <fieldset class="hl-set"><legend>Plain hints</legend>${chip('hints', '0', 'Off', !hints)}${chip('hints', '1', 'On', hints)}<p class="small soft">On: the game also tells you when he would do it without you.</p></fieldset>
-        <button class="row" id="hl-title-page">To the title page</button>
-        <p class="small soft">Your place is kept after every choice.</p>
-      </div><button class="primary" id="hl-close">Resume</button></section>`;
-    root.inert = true;
-    app.append(el);
-    const close = () => {
-      el.remove();
-      root.inert = false;
-      if (hints !== hadHints) draw(null, null);
-      else options.screen(monthScreen(story.step));
-      app.querySelector<HTMLElement>('#hl-menu')?.focus();
-    };
-    const pick = (group: string, value: string) => {
-      for (const b of el.querySelectorAll<HTMLElement>(`[data-${group}]`))
-        b.setAttribute('aria-pressed', String(b.dataset[group] === value));
-    };
-    el.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement;
-      const b = target.closest<HTMLElement>('button');
-      if (target === el || b?.id === 'hl-close') return close();
-      if (b?.id === 'hl-title-page') {
-        el.remove();
-        return leave();
-      }
-      if (b?.dataset.look) {
-        setPref(LOOK, b.dataset.look);
-        scene.setLook(b.dataset.look as Look);
-        pick('look', b.dataset.look);
-      }
-      if (b?.dataset.sound) {
-        setPref(MUTED, b.dataset.sound === '1' ? '0' : '1');
-        scene.setSound(b.dataset.sound === '1');
-        pick('sound', b.dataset.sound);
-      }
-      if (b?.dataset.hints) {
-        hints = b.dataset.hints === '1';
-        setPref(HINTS, b.dataset.hints);
-        pick('hints', b.dataset.hints);
-      }
+    const at = minute();
+    const when = `${dayName(partOf(story.step))}${at === null ? '' : ` ${clockOf(at)}`}`;
+    let muted = pref(MUTED) === '1';
+    const { el, close } = openGamePanel(
+      root,
+      'backpage-wrap',
+      `<section class="backpage" role="dialog" aria-modal="true" aria-label="Game menu">
+        <div class="menu-heading"><h2>Game menu · ${esc(when)}</h2><button data-close aria-label="Close game menu">×</button></div>
+        <div class="menu-body">${gameMenuSections({
+          pictures: `<fieldset class="menu-speed" aria-label="Pictures">${(['ink', 'lamp', 'off'] as const).map((value) => `<button class="chip" data-look="${value}" aria-pressed="${look() === value}">${value.charAt(0).toUpperCase() + value.slice(1)}</button>`).join('')}</fieldset>`,
+          sound: `<button class="chip" id="hl-sound" aria-pressed="${muted}">Mute game sounds</button>`,
+          guide: `<button class="chip" id="hl-guide">How to play</button> <button class="chip" id="hl-hints" aria-pressed="${hints}" aria-describedby="hl-hint-note">Plain hints</button><p id="hl-hint-note" class="soft">Tells you when he would do it without you.</p>`,
+          feedback: '<button class="row" id="hl-feedback">Feedback</button>',
+          title: '<button class="row" id="hl-title-page">To the title page</button>',
+          games: '<a class="row" href="/?who=story">All games</a>',
+          tools: `<a class="row" target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/people/">${esc(PEOPLE_ACROSS_GAMES)}</a>
+          <div class="menu-footer"><a class="row" target="_blank" rel="noopener noreferrer" href="https://pocketpicnic.party/about/#privacy">Lab privacy</a><div id="menu-recording"></div></div>`,
+        })}</div>
+        <button class="primary" id="hl-close">Resume</button>
+      </section>`,
+      () => {
+        if (hints !== hadHints) draw(null, null);
+        else options.screen(monthScreen(story.step));
+      },
+    );
+    el.querySelector('#menu-recording')?.append(telemetryToggle(lab));
+    el.querySelector('#hl-close')?.addEventListener('click', close);
+    el.querySelector('#hl-title-page')?.addEventListener('click', () => {
+      close();
+      leave();
     });
-    el.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') close();
-      if (e.key !== 'Tab') return;
-      const all = [...el.querySelectorAll<HTMLElement>('button')];
-      const end = e.shiftKey ? all[0] : all.at(-1);
-      if (document.activeElement !== end) return;
-      e.preventDefault();
-      (e.shiftKey ? all.at(-1) : all[0])?.focus();
+    el.querySelector('#hl-guide')?.addEventListener('click', () => {
+      close();
+      information();
     });
-    el.querySelector<HTMLElement>('#hl-close')?.focus();
+    el.querySelector('#hl-feedback')?.addEventListener('click', () => {
+      close();
+      showFeedback({
+        app,
+        lab,
+        getRun: () => monthRun(story, inputs),
+        runPeriod: 'month',
+        feedbackChoices: true,
+        close: menu,
+      });
+    });
+    el.querySelector('#hl-sound')?.addEventListener('click', (event) => {
+      muted = !muted;
+      setPref(MUTED, muted ? '1' : '0');
+      scene.setSound(!muted);
+      (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(muted));
+    });
+    el.querySelector('#hl-hints')?.addEventListener('click', (event) => {
+      hints = !hints;
+      setPref(HINTS, hints ? '1' : '0');
+      (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(hints));
+    });
+    const pictures = el.querySelectorAll<HTMLButtonElement>('[data-look]');
+    for (const button of pictures)
+      button.addEventListener('click', () => {
+        const next = button.dataset.look as Look;
+        setPref(LOOK, next);
+        scene.setLook(next);
+        for (const item of pictures) item.setAttribute('aria-pressed', String(item === button));
+      });
   }
+  app.querySelector('#hl-info')?.addEventListener('click', information);
   app.querySelector('#hl-menu')?.addEventListener('click', menu);
 
   draw(null, null);

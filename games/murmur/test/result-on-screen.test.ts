@@ -38,13 +38,21 @@ it('shows what came of a choice at once, and not the words just read on the card
     expect(await journal.innerText()).toContain('She was up before the second alarm.');
     expect(await journal.innerText()).not.toContain(scene);
     expect(await page.locator('#hurry').innerText()).toBe('Next choice');
+    const picture = await page.locator('#day-scene').boundingBox();
+    const words = await journal.boundingBox();
+    const next = await page.locator('#hurry').boundingBox();
+    if (!picture || !words || !next) throw Error('Missing the result picture, words or button');
+    expect(picture.y + picture.height).toBeLessThanOrEqual(words.y);
+    expect(words.y + words.height).toBeLessThanOrEqual(next.y);
+    expect(next.width).toBeGreaterThanOrEqual(350);
+    expect(844 - (next.y + next.height)).toBeLessThanOrEqual(16);
     const result = await page.getByText('She was up before the second alarm.').last().boundingBox();
     expect(result!.y + result!.height).toBeLessThanOrEqual(844);
 
     await page.locator('#hurry').click();
     await page.locator('#hush').waitFor();
     // The journal has the whole morning again.
-    expect(await journal.innerText()).toContain(scene);
+    expect(await journal.textContent()).toContain(scene);
   } finally {
     await page.close();
   }

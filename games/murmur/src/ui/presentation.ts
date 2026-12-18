@@ -9,9 +9,9 @@ import type { MomentRecord } from './journal.ts';
 import { firstSceneOfDay, morningAfter } from './remembered.ts';
 
 const TRUST_WORDS = {
-  wary: 'She doubts your advice.',
-  listening: 'She considers your advice.',
-  close: 'She trusts your advice.',
+  wary: 'She’s wary.',
+  listening: 'She’s listening.',
+  close: 'She trusts you.',
 };
 const TRUST_ORDER = Object.keys(TRUST_WORDS);
 
@@ -26,10 +26,33 @@ export function trustShiftWords(before: number, after: number): string | undefin
     : 'She trusts your advice less now.';
 }
 
+export function willingness(tap: Lean, hold: Lean, capped = false): keyof typeof WILLINGNESS_WORDS {
+  if (tap === 'yes' || tap === 'if pushed') return 'tap';
+  if (!capped && (hold === 'yes' || hold === 'if pushed')) return 'hold';
+  return 'unlikely';
+}
+
+const WILLINGNESS_WORDS = {
+  tap: 'A tap may be enough.',
+  hold: 'Hold to insist.',
+  unlikely: 'She is unlikely to agree.',
+};
+
 export function willingnessWords(tap: Lean, hold: Lean, capped = false): string {
-  if (tap === 'yes' || tap === 'if pushed') return 'A tap may be enough.';
-  if (!capped && (hold === 'yes' || hold === 'if pushed')) return 'Hold to insist.';
-  return 'She is unlikely to agree.';
+  return WILLINGNESS_WORDS[willingness(tap, hold, capped)];
+}
+
+export const sharedWillingnessWords = {
+  tap: 'She’s listening.',
+  hold: 'She’ll need a push.',
+  unlikely: 'She’ll likely say no.',
+} satisfies Record<ReturnType<typeof willingness>, string>;
+
+export function noteWords(text: string): string {
+  return text.replace(
+    'I took the extra route and missed six.',
+    'I took the extra route and missed six at Aylin’s.',
+  );
 }
 
 export const answerVoice = (who: 'dilan' | 'pull'): string => (who === 'pull' ? 'Other voice' : 'Dilan');
@@ -106,7 +129,7 @@ export function attributedWords(text: string): string {
 
 /** Describe completed actions in the journal without changing the saved lines. */
 export function conversationWords(s: GameState, text: string, at?: number): string {
-  text = depotWords(renewalWords(text));
+  text = noteWords(depotWords(renewalWords(text)));
   if (
     text ===
     'She walked around the yard. She came back and fell asleep in front of the delivery board. Murat saw her.'
@@ -346,13 +369,21 @@ function depotWords(text: string): string {
     .replace('The board is black', 'The delivery board won’t turn on')
     .replace('The board came on', 'The delivery board came on')
     .replace('Wrong bay.', 'Wrong loading bay.')
+    .replace('the wrong bay.', 'the wrong loading bay.')
+    .replace(
+      'Read off the board alone, the instruction would send a van to the wrong loading bay.',
+      'If they go by the board, the driver will take the van to the wrong loading bay.',
+    )
     .replace('this late slip', 'this slip for a late parcel')
     .replace('handover sheet for the loading floor', 'list of parcels for the next shift');
 }
 
 function renewalWords(text: string): string {
   return text
-    .replace('The renewal is for one year.', 'The lease would run for another year.')
+    .replace(
+      'The renewal is for one year. The signed copy is due back Friday at 17:00.',
+      '“Another year. I’ve got till five on Friday to sign it and take it back,” she thinks.',
+    )
     .replace(' Other terms are not shown here. The consequences are unknown.', '');
 }
 
@@ -375,7 +406,7 @@ function boardOnFirstMention(s: GameState, text: string, at: number): string {
 
 /** Glosses a name in the first scene that mentions it; later scenes read as written. */
 export function sceneWords(s: GameState, text: string, at: number): string {
-  let out = depotWords(renewalWords(text))
+  let out = noteWords(depotWords(renewalWords(text)))
     .replace(
       'The unfinished shelf is in the corner.',
       'The shelf she started building is in pieces in the corner.',
@@ -398,10 +429,19 @@ export function sceneWords(s: GameState, text: string, at: number): string {
       'She called Mum on Saturday after recording the note.',
     )
     .replace('Mum is bringing everything.', 'Mum is bringing dinner.')
-    .replace('Mum is cutting a cake nobody asked her to bring.', 'Mum is cutting the cake.');
+    .replace('Mum is cutting a cake nobody asked her to bring.', 'Mum is cutting the cake.')
+    .replace(
+      '“Friday, you close the depot. Alone.”',
+      '“Friday, you close the depot. Alone.” She’ll handle the last vans and lock up.',
+    )
+    .replace(
+      '“It’s Friday, everybody has gone home, and a van comes back full. What do I do first?”',
+      '“Say it’s Friday and a van comes back with parcels still in it. Everyone’s gone. The driver wants to go home. What do I do first?”',
+    );
   const letterWasRead = s.facts.some((fact) => fact.how === 'read-letter' && fact.minute <= at);
   if (out.startsWith('Dilan has read the tenancy letter.') && letterWasRead) {
-    out = 'The lease renewal is still unsigned. She has until five on Friday to return it.';
+    out =
+      'The lease renewal is still unsigned. “I’ve got till five on Friday to sign it and take it back,” she thinks.';
   }
   out = out.replaceAll('tenancy letter', 'lease renewal letter');
   out = boardOnFirstMention(s, out, at);

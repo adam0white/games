@@ -5,8 +5,10 @@ import {
   accepts,
   apply,
   begin,
+  CALL_VARIANT,
   type Call,
   type CallId,
+  type CallVariant,
   callScreen,
   HEAD,
   opposite,
@@ -14,7 +16,7 @@ import {
   type Tap,
 } from '../campaign/call/rules.ts';
 import { loadCall, storeCall } from '../campaign/call/save.ts';
-import { CALL_TEXT, lastLines, OPEN } from '../campaign/call/text.ts';
+import { callScript, lastLines } from '../campaign/call/text.ts';
 import { esc, go, html, pencilHtml, reader, reading, wordCounter } from './halil-page.ts';
 import { mountScene } from './scene/scene.ts';
 import type { Look } from './scene/types.ts';
@@ -27,6 +29,7 @@ export interface CallOptions {
   /** Null keeps the call in memory only: nothing is stored, and nothing says it was played. */
   keep: Storage | null;
   before: Call['before'];
+  variant?: CallVariant;
   /** Offer the call with the opposite facts on its last page. That one is only ever kept in memory. */
   bothWays?: boolean;
   look: Look;
@@ -37,12 +40,14 @@ export interface CallOptions {
 
 export function openCall(app: HTMLElement, options: CallOptions) {
   let { keep } = options;
-  const saved = keep && loadCall(keep);
+  const saved = keep && loadCall(keep, options.variant);
+  const variant = options.variant ?? saved?.variant ?? CALL_VARIANT;
+  const { cards, open } = callScript(variant);
   let before = saved?.before ?? options.before;
   let taps: Tap[] = saved ? [...saved.taps] : [];
   let call = saved?.call ?? begin(before);
   let shownAt = 0;
-  const store = () => !keep || storeCall(keep, before, taps);
+  const store = () => !keep || storeCall(keep, variant, before, taps);
   // Kept at once, so the call opens by itself only one time.
   let kept = store();
 
@@ -76,7 +81,7 @@ export function openCall(app: HTMLElement, options: CallOptions) {
   }
 
   function cardHtml(id: CallId): string {
-    const t = CALL_TEXT[id];
+    const t = cards[id];
     const is = ready(before, id);
     const [they, theirs] = WHO[HEAD[id]];
     const words = reading(html(t.scene(call)) + pencilHtml(t.pencil));
@@ -92,10 +97,10 @@ export function openCall(app: HTMLElement, options: CallOptions) {
   function stepHtml(): string {
     const { step } = call;
     if (step.kind === 'open')
-      return `${reading(`<h2 class="hl-title">A phone call</h2>${html(OPEN)}`)}<div class="hl-act">${go('Go on')}</div>`;
+      return `${reading(`<h2 class="hl-title">A phone call</h2>${html(open)}`)}<div class="hl-act">${go('Go on')}</div>`;
     if (step.kind === 'card') return cardHtml(step.id);
     if (step.kind === 'after') {
-      const t = CALL_TEXT[step.id];
+      const t = cards[step.id];
       const spoke = taps.at(-1) === 'say';
       const had = spoke || call.words > 0;
       const you = spoke
@@ -123,7 +128,7 @@ export function openCall(app: HTMLElement, options: CallOptions) {
     const head = id ? HEAD[id] : null;
     (app.querySelector('#hl-day') as HTMLElement).textContent =
       head === 'both' ? 'Dilan and Halil' : (head ?? 'October');
-    (app.querySelector('#hl-clock') as HTMLElement).textContent = id ? CALL_TEXT[id].clock(call) : '';
+    (app.querySelector('#hl-clock') as HTMLElement).textContent = id ? cards[id].clock(call) : '';
     page.innerHTML = `${kept ? '' : '<p class="hl-warn" role="status">This browser is not keeping your place.</p>'}${stepHtml()}`;
     read.watch();
     for (const [button, tap] of [
@@ -153,7 +158,7 @@ export function openCall(app: HTMLElement, options: CallOptions) {
     if (moved) page.querySelector<HTMLElement>('#hl-text')?.focus({ preventScroll: true });
     scene.show(callPicture(call));
     if (step.kind === 'card') scene.voice('pencil');
-    if (keep) options.screen(callScreen(step));
+    if (keep) options.screen(callScreen(variant, step));
   }
   app.querySelector('#call-leave')?.addEventListener('click', leave);
   draw(false);

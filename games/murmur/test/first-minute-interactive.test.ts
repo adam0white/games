@@ -326,7 +326,7 @@ it('shows new entries above the controls at phone size and keeps a way back from
     await page.locator('#new').click();
     const choice = page.locator('.opt').first();
     await choice.waitFor();
-    for (const selector of ['.scene', '.pull', '.card-actions .lean', '#state-words']) {
+    for (const selector of ['.scene', '.pull', '#shared-willingness', '#state-words']) {
       expect(
         await page
           .locator(selector)

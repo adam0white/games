@@ -190,6 +190,11 @@ export const EVENT_LABELS: Readonly<Record<string, { scr: readonly string[]; ms:
         `call: card ${scene}`,
         `call: after ${scene}`,
       ]),
+      ...['delivery', 'collection'].flatMap((variant) =>
+        ['open', 'last', ...['ring', 'plain', 'true', 'stay'].flatMap((scene) => [scene, `after ${scene}`])].map(
+          (page) => `call (${variant}): ${page}`,
+        ),
+      ),
     ],
     ms: ['ending reached', ...numbered(7, (n) => `day ${n} done`)],
   },

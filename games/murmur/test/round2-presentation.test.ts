@@ -5,9 +5,13 @@ import { GAME_VERSION } from '../src/sim/edition.ts';
 import { fingerprint, newGame, queueInput, runToCard } from '../src/sim/game.ts';
 import {
   answerVoice,
+  conversationWords,
+  noteWords,
   playScreenName,
   sceneWords,
+  sharedWillingnessWords,
   trustShiftWords,
+  willingness,
   willingnessWords,
   yourVoiceWords,
 } from '../src/ui/presentation.ts';
@@ -15,9 +19,9 @@ import { dayRecap, recapEvents } from '../src/ui/recap.ts';
 
 it('describes the trust band and the gestures that can work', () => {
   expect([0.46, 0.47, 0.53].map(yourVoiceWords)).toEqual([
-    'She doubts your advice.',
-    'She considers your advice.',
-    'She trusts your advice.',
+    'She’s wary.',
+    'She’s listening.',
+    'She trusts you.',
   ]);
   expect(trustShiftWords(0.469, 0.47)).toBe('She trusts your advice more now.');
   expect(trustShiftWords(0.53, 0.52)).toBe('She trusts your advice less now.');
@@ -26,8 +30,34 @@ it('describes the trust band and the gestures that can work', () => {
   expect(willingnessWords('if pushed', 'no', true)).toBe('A tap may be enough.');
   expect(willingnessWords('no', 'if pushed')).toBe('Hold to insist.');
   expect(willingnessWords('no', 'if pushed', true)).toBe('She is unlikely to agree.');
+  expect(sharedWillingnessWords[willingness('yes', 'yes')]).toBe('She’s listening.');
+  expect(sharedWillingnessWords[willingness('no', 'yes')]).toBe('She’ll need a push.');
+  expect(sharedWillingnessWords[willingness('no', 'yes', true)]).toBe('She’ll likely say no.');
   expect(answerVoice('pull')).toBe('Other voice');
   expect(answerVoice('dilan')).toBe('Dilan');
+});
+
+it('clarifies the depot work and the missed visit in the display', () => {
+  const state = newGame(17);
+  const at = state.minute;
+  const before = fingerprint(state);
+  expect(sceneWords(state, '“Friday, you close the depot. Alone.”', at)).toContain(
+    'She’ll handle the last vans and lock up.',
+  );
+  expect(
+    sceneWords(
+      state,
+      '“It’s Friday, everybody has gone home, and a van comes back full. What do I do first?”',
+      at,
+    ),
+  ).toContain('The driver wants to go home.');
+  expect(
+    sceneWords(state, 'Read off the board alone, the instruction would send a van to the wrong bay.', at),
+  ).toBe('If they go by the board, the driver will take the van to the wrong loading bay.');
+  const note = 'I took the extra route and missed six.';
+  expect(noteWords(note)).toBe('I took the extra route and missed six at Aylin’s.');
+  expect(conversationWords(state, note)).toBe(noteWords(note));
+  expect(fingerprint(state)).toBe(before);
 });
 
 it('keeps the palest player ink legible on paper in both themes', () => {
