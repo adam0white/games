@@ -170,6 +170,59 @@ it('asks before a new game replaces the saved week', async () => {
   expect(localStorage.getItem(saveKey)).toBe(log);
 }, 60_000);
 
+it('shows a waiting page before opening week two and ignores another activation', async () => {
+  await app.start();
+  const log = await leaveAWeek();
+  const { lab } = await import('../src/ui/lab.ts');
+  const runKey = vi.mocked(lab.trackRun).mock.lastCall?.[1]?.runKey;
+  const opening = vi.spyOn(await import('../src/ui/second-week.ts'), 'openSecondWeek');
+  const newGame = button('#new');
+  button('#other-ways').click();
+  button('#second').click();
+  const confirm = button('#second-confirm-new');
+  confirm.click();
+  const waiting = document.querySelector('#opening-week');
+  expect(waiting?.textContent).toBe('Her first week is being played…');
+  expect(document.querySelector('#app button, #app [role="dialog"]')).toBeNull();
+  expect(opening).not.toHaveBeenCalled();
+  expect(localStorage.getItem(saveKey)).toBe(log);
+  confirm.click();
+  newGame.click();
+  expect(document.querySelector('#opening-week')).toBe(waiting);
+  await vi.waitFor(() => expect(document.querySelector('#dayroot')).not.toBeNull(), { timeout: 3_000 });
+  expect(opening).toHaveBeenCalledTimes(1);
+  expect(app.tester.state).toMatchObject({ version: GAME_VERSION, day: 8 });
+  const written = JSON.parse(localStorage.getItem(saveKey) ?? '{}');
+  expect(written).toMatchObject({ seed: 17, day: 8 });
+  expect(runKey?.()).toBe(written.id);
+  expect(written.id).not.toBe(JSON.parse(log).id);
+});
+
+it.each(['copy', 'log'])(
+  'reports a failed second-week %s write on the title and can still resume the previous week',
+  async (part) => {
+    const log = await leaveAWeek(23);
+    if (part === 'copy')
+      vi.spyOn(await import('../src/ui/week-save.ts'), 'storeCopy').mockRejectedValueOnce(
+        Error('Copy failed'),
+      );
+    else failSaveWrites();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    button('#other-ways').click();
+    button('#second').click();
+    button('#second-confirm-new').click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.start-error')?.textContent).toContain(
+        'We could not start the second week. Your saved week is still here.',
+      ),
+    );
+    expect(localStorage.getItem(saveKey)).toBe(log);
+    button('#cont').click();
+    await vi.waitFor(() => expect(document.querySelector('#hush')).not.toBeNull());
+    expect(app.tester.state).toMatchObject({ seed: 23, day: 1 });
+  },
+);
+
 it('reports a quota failure immediately after Say nothing and keeps the previous checkpoint', async () => {
   app.tester.start(17);
   app.tester.skipToCard();
