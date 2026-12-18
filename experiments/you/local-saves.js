@@ -57,6 +57,15 @@ const detectedOwner = (key, kind) => {
   return slug && slug !== SITE && slug !== 'lab' ? slug : null;
 };
 
+export function moveBackupOptions(left) {
+  const names = left.filter(name => name !== 'hf-lab-pending');
+  const game = name => detectedOwner(name, 'indexedDB') ?? 'other';
+  const skipped = new Set(names.filter(name => !Object.hasOwn(DATABASES, name)).map(game));
+  return { backup: names.filter(name => !skipped.has(game(name))), skipped: [...skipped] };
+}
+
+export const selectMoveBackup = bundle => selectSaves(partition(bundle, detectedOwner));
+
 export async function savedGames(storage = localStorage) {
   const bundle = await collectSite(storage, { filter: detectedOwner });
   const groups = partition(bundle, detectedOwner);

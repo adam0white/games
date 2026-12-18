@@ -3,6 +3,7 @@
 // round trip are in experiments/kit/check/move.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { alreadyMoved, collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, MOVE_PATH, never, NEW, OLD, pack, PART, safeTarget, SENT, SLUGS, unpack, encodeSite, digest, moveDigest, QUEUE as QUEUE_KEY } from '../experiments/kit/move.js';
 import { createHandler, isMovePath, MOVE_HEADERS, movePhase, NOTICE_TAG, wantsNotice } from '../src/worker.mjs';
@@ -309,6 +310,28 @@ test('the payload survives packing, and a large one goes in parts with one diges
   assert.equal(site.parts.join(''), site.text);
   assert.equal(site.digest, await digest(site.text));
   await assert.rejects(unpack('<script>'));
+});
+
+test('an oversized database leaves the whole game out of the wire and out of imports of older partial payloads', async () => {
+  const local = { 'murmur-finished-v1': '1', 'kitchen-save': '{"day":4}' };
+  const p = payload(local);
+  p.indexedDB = {
+    'murmur-week': { version: 1, stores: { week: { records: [['slot', 1]] } } },
+    'murmur-source-archives': { version: 1, stores: { 'full-sources': { records: [['r1', randomBytes(3_000_000).toString('base64')]] } } },
+  };
+  const wire = await encodeSite(p);
+  assert.deepEqual(wire.left.sort(), ['murmur-source-archives', 'murmur-week']);
+  const carried = await unpack(wire.text);
+  assert.deepEqual(carried.localStorage, { 'kitchen-save': local['kitchen-save'] });
+  assert.deepEqual(carried.indexedDB, {});
+  assert.equal(p.localStorage['murmur-finished-v1'], '1');
+  assert.equal(Object.keys(p.indexedDB).length, 2);
+
+  const here = new Store();
+  const partial = { ...p, indexedDB: { 'murmur-week': p.indexedDB['murmur-week'] } };
+  const report = await importSite(partial, here, { left: ['murmur-source-archives'] });
+  assert.deepEqual(report.brought, ['kitchen']);
+  assert.equal(here.getItem('murmur-finished-v1'), null);
 });
 
 // The Worker.

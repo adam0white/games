@@ -2,9 +2,11 @@
 // src/worker.mjs; bead lab-ad73). Both real origins are served from this checkout through the real Worker module
 // (createHandler) with Playwright routing, so origins, storage partitioning and navigations are the browser's own.
 //   PW_WEBKIT=<playwright or playwright-core dir> PW_CHROMIUM=<dir> node experiments/kit/check/move.mjs [webkit|chromium]
+//   MOVE_BROWSER=webkit node experiments/kit/check/move.mjs
 // (PLAYWRIGHT=<dir> serves for both when it has both browsers.) Phone size 390x844.
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
+import { text as streamText } from 'node:stream/consumers';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -77,6 +79,179 @@ async function seedOld(page, extra = {}) {
   }, extra);
 }
 const waitFor = async (page, origin, path, timeout = 20000) => page.waitForURL(u => u.origin === origin && u.pathname === path, { timeout });
+
+async function seedDatabase(page, { name, store, keyPath = null, size, entropy = size }) {
+  await at(page, `${OLD}/kit/move.js`);
+  await page.evaluate(async ({ name, store, keyPath, size, entropy }) => {
+    const bytes = new Uint8Array(size);
+    for (let i = 0; i < entropy; i += 65536) crypto.getRandomValues(bytes.subarray(i, Math.min(i + 65536, entropy)));
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(store, { keyPath });
+    const db = await new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite');
+      if (keyPath) tx.objectStore(store).put({ [keyPath]: 'slot', bytes });
+      else tx.objectStore(store).put(bytes, 'slot');
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  }, { name, store, keyPath, size, entropy });
+  return databaseDigest(page, name);
+}
+
+const databaseDigest = (page, name) => page.evaluate(async name => {
+  const { readDatabase } = await import('/kit/save-export.js');
+  const { digest } = await import('/kit/move.js');
+  return digest(JSON.stringify(await readDatabase(name)));
+}, name);
+const databaseNames = page => page.evaluate(async () => (await indexedDB.databases()).map(db => db.name).sort());
+const backupOffer = page => page.getByRole('button', { name: 'Back up saves that could not move' });
+
+async function downloadLeft(page) {
+  await backupOffer(page).click({ timeout: 120000 });
+  const offer = page.getByRole('button', { name: 'Download save file' });
+  await offer.waitFor({ timeout: 120000 });
+  assert.equal(new URL(page.url()).origin, OLD);
+  const downloaded = page.waitForEvent('download');
+  await offer.click();
+  const download = await downloaded;
+  const backup = await streamText(await download.createReadStream());
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await waitFor(page, NEW, '/about/', 120000);
+  return backup;
+}
+
+async function restoreAtYou(page, backup) {
+  await at(page, `${NEW}/you/`);
+  await page.locator('#save-file').setInputFiles({ name: 'pocket-picnic-save.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+  await page.getByText(/^Restored: /).waitFor({ timeout: 120000 });
+}
+
+async function largeSaves(fresh, step) {
+  const db = { name: 'murmur-week', store: 'week' };
+  let [ctx, page] = await fresh('handoff');
+  const expected = await seedDatabase(page, { ...db, size: 3_000_000, entropy: 2_220_000 });
+  const wire = await page.evaluate(async () => {
+    const { collectSite, encodeSite } = await import('/kit/move.js');
+    return (await encodeSite(await collectSite())).text.length;
+  });
+  assert.ok(wire > 2_900_000 && wire < 3_100_000, `Expected about 3 MB on the wire, got ${wire}`);
+  const started = performance.now();
+  await at(page, `${OLD}/about/`);
+  await waitFor(page, NEW, '/about/', 120000);
+  assert.equal(await databaseDigest(page, db.name), expected);
+  step(`3 MB IndexedDB save arrived byte for byte (${wire} wire characters, ${Math.round(performance.now() - started)} ms)`, true);
+  await ctx.close();
+
+  [ctx, page] = await fresh('handoff');
+  const murmur = new Map();
+  for (const spec of [
+    { ...db, size: 100 },
+    { name: 'murmur-persona-files', store: 'continuity', size: 200 },
+    { name: 'murmur-source-archives', store: 'full-sources', keyPath: 'revision', size: 3_000_000 },
+  ]) murmur.set(spec.name, await seedDatabase(page, spec));
+  const small = { name: 'glance-copy-1', store: 'copies' };
+  const smallDigest = await seedDatabase(page, { ...small, size: 100 });
+  await page.evaluate(() => localStorage.setItem('murmur-finished-v1', '1'));
+  await at(page, `${OLD}/about/`);
+  const backup = await downloadLeft(page);
+  const file = JSON.parse(backup);
+  assert.deepEqual(Object.keys(file.indexedDB).sort(), [...murmur.keys()].sort());
+  assert.deepEqual(file.localStorage, { 'murmur-finished-v1': '1' });
+  assert.deepEqual(await databaseNames(page), [small.name]);
+  assert.equal(await databaseDigest(page, small.name), smallDigest);
+  assert.equal(await page.evaluate(() => localStorage.getItem('murmur-finished-v1')), null);
+  await restoreAtYou(page, backup);
+  for (const [name, expected] of murmur) assert.equal(await databaseDigest(page, name), expected, name);
+  assert.equal(await page.evaluate(() => localStorage.getItem('murmur-finished-v1')), '1');
+  step('Murmur stayed behind as a whole save and /you/ restored all three databases and local progress', true);
+  await ctx.close();
+
+  const pending = { name: 'hf-lab-pending', store: 'pieces', keyPath: 'id', size: 3_100_000 };
+  [ctx, page] = await fresh('handoff');
+  await seedDatabase(page, pending);
+  const week = await seedDatabase(page, { ...db, size: 3_000_000 });
+  await at(page, `${OLD}/about/`);
+  const mixed = await downloadLeft(page);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('kit:move:done')).left.sort()), [pending.name, db.name]);
+  assert.deepEqual(Object.keys(JSON.parse(mixed).indexedDB), [db.name]);
+  await restoreAtYou(page, mixed);
+  assert.deepEqual(await databaseNames(page), [db.name]);
+  assert.equal(await databaseDigest(page, db.name), week);
+  step('Oversized queued lab records were excluded and /you/ restored the oversized game save', true);
+  await ctx.close();
+
+  [ctx, page] = await fresh('handoff');
+  await seedDatabase(page, pending);
+  await at(page, `${OLD}/about/`);
+  await waitFor(page, NEW, '/about/', 120000);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('kit:move:done')).left), [pending.name]);
+  await at(page, `${NEW}/move/`);
+  await page.getByRole('button', { name: 'Bring my saves from the old address' }).waitFor();
+  assert.equal(await backupOffer(page).count(), 0);
+  assert.doesNotMatch(await page.locator('#move-status').textContent(), /too large/);
+  step('Only oversized queued lab records left behind, so the automatic move needed no press', true);
+  await ctx.close();
+}
+
+// Playwright's WebKit runs an ephemeral session, where IndexedDB refuses to store a Blob at all (AbortError on add),
+// so the Blob case runs in Chromium only; the other value types run in both.
+async function binarySave(fresh, step, blobs = true) {
+  const [ctx, page] = await fresh('handoff');
+  await at(page, `${OLD}/kit/move.js`);
+  await page.evaluate(blobs => new Promise((resolve, reject) => {
+    const request = indexedDB.open('move-binary-check', 1);
+    request.onupgradeneeded = () => {
+      const store = request.result.createObjectStore('values', { keyPath: 'id', autoIncrement: true });
+      store.createIndex('when', 'when');
+      store.add({
+        blob: blobs ? new Blob(['çay'], { type: 'text/plain' }) : 'çay',
+        bytes: new Uint8Array([5, 6]).buffer,
+        view: new Uint8Array([7, 8, 9]).subarray(1),
+        when: new Date('2026-12-15T12:34:56Z'),
+      });
+    };
+    request.onsuccess = () => { request.result.close(); resolve(); };
+    request.onerror = () => reject(request.error);
+  }), blobs);
+  const started = performance.now();
+  await at(page, `${OLD}/about/`);
+  await waitFor(page, NEW, '/about/');
+  const arrived = await page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('move-binary-check');
+    request.onupgradeneeded = () => request.transaction.abort();
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result, store = db.transaction('values').objectStore('values');
+      const query = store.index('when').get(new Date('2026-12-15T12:34:56Z'));
+      query.onerror = () => reject(query.error);
+      query.onsuccess = async () => {
+        db.close();
+        try {
+          const { id, blob, bytes, view, when } = query.result;
+          resolve({
+            id, keyPath: store.keyPath, autoIncrement: store.autoIncrement,
+            blob: blob instanceof Blob ? [true, blob.type, await blob.text()] : [false, '', blob],
+            bytes: [bytes instanceof ArrayBuffer, ...new Uint8Array(bytes)],
+            view: [view instanceof Uint8Array, view.byteOffset, ...new Uint8Array(view.buffer), ...view],
+            when: [when instanceof Date, when.toISOString()],
+          });
+        } catch (error) { reject(error); }
+      };
+    };
+  }));
+  assert.deepEqual(arrived, {
+    id: 1, keyPath: 'id', autoIncrement: true,
+    blob: blobs ? [true, 'text/plain', 'çay'] : [false, '', 'çay'], bytes: [true, 5, 6],
+    view: [true, 1, 7, 8, 9, 8, 9], when: [true, '2026-12-15T12:34:56.000Z'],
+  });
+  step(`${blobs ? 'Blob, ' : ''}ArrayBuffer, Uint8Array and Date survived with the IndexedDB schema (${Math.round(performance.now() - started)} ms)`, true);
+  await ctx.close();
+}
 
 async function run(name, browserType) {
   const browser = await browserType.launch();
@@ -217,6 +392,8 @@ async function run(name, browserType) {
     await waitFor(page, NEW, '/small/');
     step('an empty old browser lands directly, query kept, nothing written', page.url() === `${NEW}/small/?src=t3` && !('kit:move:done' in (await storage(page)).ls));
     await ctx.close();
+    await largeSaves(fresh, step);
+    await binarySave(fresh, step, name !== 'webkit');
     }
     // 6. A returning player whose old page is controlled by a game's service worker still reaches the handoff, and the
     //    old address's service workers are removed. Playwright routes a service worker's own requests in Chromium only.
@@ -268,7 +445,8 @@ async function firstVisit(name, browserType) {
   assert.deepEqual(unknown, []);
 }
 
-const only = process.argv.slice(2).find(a => !a.startsWith('--'));
+const only = process.argv.slice(2).find(a => !a.startsWith('--')) ?? process.env.MOVE_BROWSER;
+if (only && !['webkit', 'chromium'].includes(only)) throw new Error('MOVE_BROWSER must be webkit or chromium');
 if (process.argv.includes('--first-visit')) {
   for (const [name, dir] of [['webkit', process.env.PW_WEBKIT ?? process.env.PLAYWRIGHT], ['chromium', process.env.PW_CHROMIUM ?? process.env.PLAYWRIGHT]])
     if (!only || only === name) await firstVisit(name, require(dir ?? 'playwright')[name]);

@@ -66,7 +66,8 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
     }
     mkdirSync(dirname(join(out, f)), { recursive: true }); writeFileSync(join(out, f), body); copied.push(f);
   }
-  for (const f of readdirSync(kit)) if (extname(f) === '.js') { mkdirSync(join(out, 'kit'), { recursive: true }); cpSync(join(kit, f), join(out, 'kit', f)); copied.push(`kit/${f}`); }
+  // kit/move-page.js is this site's host-move page: no game imports it, and it reads the site's catalog and account page.
+  for (const f of readdirSync(kit)) if (extname(f) === '.js' && f !== 'move-page.js') { mkdirSync(join(out, 'kit'), { recursive: true }); cpSync(join(kit, f), join(out, 'kit', f)); copied.push(`kit/${f}`); }
   // Every relative import must land on a file in the copy, and none may climb out of it.
   const missing = [];
   for (const f of copied) {

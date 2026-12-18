@@ -86,7 +86,7 @@ Phases on the first host (the second host is the same in all of them):
 | --- | --- | --- |
 | notice | until `handoffFrom` | pages as before, plus a short notice (not on Lantern, frozen) whose button carries the saves and lands on the same page on the second host |
 | handoff | from `handoffFrom` | every page address answers with the move page: it reads this origin's storage and, with no tap, carries it and lands on the same path, query and fragment on the second host; a browser with nothing new goes straight on |
-| redirect | from `redirectFrom` | every address that reaches the Worker gets a 302 to the same path and query on the second host |
+| redirect | from `redirectFrom` | the games-static handler serves `/move/` and redirects other requests it receives to the same path and query on the second host (302) |
 
 `/move/` is served on both hosts in every phase, until the first host is removed. Players can also open
 `pocketpicnic.party/move/` and choose "Bring my saves from the old address". Other Workers retain first-host routes
@@ -102,8 +102,10 @@ See the [Worker runbook](../workers/crumbwar/README.md#host-move) for carry and 
 
 **Turning it on.** The handoff is one line in `worker-settings.mjs`, then the normal deploy:
 `export const handoffFrom = '2026-12-12T00:00:00Z';` (a date in the future turns it on by itself at that time). The
-redirect is the same with `redirectFrom = '2027-01-02T00:00:00Z'`. `scripts/move.test.mjs` asserts that both ship as
-`null`; change that assertion in the same commit.
+redirect is the same with `redirectFrom = '2027-01-02T00:00:00Z'`. Update the assertion that `redirectFrom` is null
+in `scripts/move.test.mjs` in the same commit. `scripts/redirect-day.test.mjs` exercises the redirect in advance.
+Matching files excluded by `workerFirst` still come from the asset router, including the scripts needed by `/move/`.
+The second host serves its sitemap once indexing is enabled. Update the sitemap's URLs to the second host at that point.
 
 **Transport.** Top-level navigations only. A hidden iframe on the other host would read an empty store in Safari
 (third-party storage is partitioned), so it is not used. The data travels in the URL fragment, which browsers never send
@@ -111,7 +113,11 @@ to a server (no Worker, log or Cloudflare trace sees it), between the two exact 
 the second host with a one-time nonce from its own sessionStorage; an answer without that nonce is refused, so a crafted
 link can neither plant data nor send it elsewhere. Sizes (measured 2026-12-09): Chromium and WebKit carry a 1.9 MB
 fragment and drop a 4 MB one, so the payload is deflated, base64url-encoded and sent in parts of 400 000 characters, one
-round trip each, up to 3.5 MB encoded; above that the largest IndexedDB databases stay behind and the page says so.
+round trip each, up to 3.5 MB encoded. If a database stays behind because of size, the game's other databases and
+keys stay behind too. The move report offers a JSON backup of complete saves with supported database schemas and
+names the games it cannot back up. At `/you/` on the second host, “Restore from a file” preserves existing progress.
+Oversized lab queues stay at the first host until removal and are excluded from the backup.
+Before removing the first host, players can reopen `/move/` on the second host to request the backup again.
 Light play of every experiment writes under 300 characters of localStorage per game, and the seeded save formats of the
 phone check total about 1.7 KB, so a typical move is one part; a 1.07 MB test save moved in parts in 1.4 s in WebKit.
 The HF games' IndexedDB saves allow up to tens of MB by their own caps; none was measured from a real player.
