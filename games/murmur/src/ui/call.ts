@@ -139,13 +139,8 @@ export function openCall(app: HTMLElement, options: CallOptions) {
       ['#hl-quiet', 'quiet'],
       ['#call-say', 'say'],
     ] as const)
-      bind(button, () => {
-        const onward = tap === 'go' || (tap === 'quiet' && call.words === 0);
-        if (!onward || !read.revealMore()) take(tap);
-      });
-    bind('#call-end', () => {
-      if (!read.revealMore()) leave();
-    });
+      bind(button, () => take(tap));
+    bind('#call-end', leave);
     const restart = () => {
       taps = [];
       call = begin(before);

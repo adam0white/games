@@ -35,21 +35,20 @@ export function pageControls() {
 /** Once the last line has been in view, going back to reread stays optional. */
 export function readingEnd(region: HTMLElement) {
   let seen = false;
-  const atEnd = () =>
-    region.clientHeight === 0 || region.scrollHeight - region.scrollTop - region.clientHeight <= 2;
+  const hasMore = () => {
+    const more = region.clientHeight > 0 && region.scrollHeight - region.scrollTop - region.clientHeight > 2;
+    region.classList.toggle('can-scroll-down', more);
+    return more;
+  };
   const remember = () => {
-    seen ||= atEnd();
+    if (!hasMore()) seen = true;
   };
   region.addEventListener('scroll', remember, { passive: true });
   return {
-    unread: () => !seen && !atEnd(),
-    revealMore() {
-      remember();
-      if (seen) return false;
-      region.scrollTop += Math.max(1, region.clientHeight - 24);
-      remember();
-      return true;
+    unread: () => hasMore() && !seen,
+    stop() {
+      region.removeEventListener('scroll', remember);
+      region.classList.remove('can-scroll-down');
     },
-    stop: () => region.removeEventListener('scroll', remember),
   };
 }

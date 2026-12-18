@@ -170,14 +170,15 @@ it('holds an open card while No timer is selected and resumes its countdown from
   expect(countdown()).not.toBe(before);
 });
 
-it('places Next separately and ignores a release without a press on the incoming card', () => {
+it('places Next below the result and ignores a release without a press on the incoming card', () => {
   game.start(17);
   game.skipToCard();
   tick(16);
   tick(400);
   button('.opt').click();
-  expect(button('#hurry').parentElement?.id).toBe('next-choice-slot');
-  expect(button('#hurry').closest('.state-strip')).not.toBeNull();
+  const next = button('#sheet > #hurry.primary');
+  const journal = document.getElementById('journal');
+  expect(journal?.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   for (let i = 0; i < 80; i++) tick(250);
   expect(document.getElementById('hurry')).toBeNull();
   expect(game.state?.card?.moment).toBe('note-1');
@@ -209,7 +210,7 @@ it('requires a fresh press on Say nothing after activating Next choice', () => {
   expect(game.state?.answer?.said).not.toBeNull();
 });
 
-it('scrolls the result journal with Next choice before opening another card', () => {
+it('opens the next card on the first fresh Next choice tap with unread result text', () => {
   game.start(17);
   game.skipToCard();
   tick(16);
@@ -220,18 +221,14 @@ it('scrolls the result journal with Next choice before opening another card', ()
   Object.defineProperties(journal, { clientHeight: { value: 300 }, scrollHeight: { value: 700 } });
   journal.scrollTop = 0;
   const next = button('#hurry');
-  const tap = () => {
-    next.dispatchEvent(pointer('pointerdown'));
-    next.dispatchEvent(pointer('pointerup'));
-  };
   tick(380);
-  tap();
-  expect(journal.scrollTop).toBeGreaterThan(0);
   expect(game.state?.card).toBeNull();
-  expect(button('#hurry')).toBe(next);
-  journal.scrollTop = 400;
-  tap();
+  expect(journal.scrollTop).toBe(0);
+  expect(journal.classList.contains('can-scroll-down')).toBe(true);
+  next.dispatchEvent(pointer('pointerdown'));
+  next.dispatchEvent(pointer('pointerup'));
   expect(game.state?.card?.moment).toBe('note-1');
+  expect(next.isConnected).toBe(false);
 });
 
 it('keeps the same card live when an atomic input retains that card', () => {

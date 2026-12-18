@@ -276,10 +276,10 @@ export const callScript = (variant: CallVariant) => ({
   cards: variant === 'delivery' ? DELIVERY : COLLECTION,
   open: [
     ...depot,
-    sender,
     variant === 'delivery'
-      ? 'There’s a parcel to get out of the depot before it goes back to him.'
-      : 'A parcel is waiting to be collected. Halil hasn’t told the person it’s for.',
+      ? 'There’s a parcel at the depot with half an address. At six it goes back to the man who sent it.'
+      : 'A parcel is waiting to be collected at the depot. The man who sent it hasn’t told the person it’s for.',
+    sender,
     voices,
   ] satisfies Raw,
 });

@@ -393,7 +393,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await page.close();
   });
 
-  it('uses Go on to read a long page, then advances with a fresh press', async () => {
+  it('advances from a partly read page and ignores a stale release on the next card', async () => {
     const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
     const inputs: Input[] = ['go', 'say', 'go', 'say', 'go', 'quiet', 'go', 'quiet'];
     await open(page, { 'murmur-halil-v1': encode(inputs) });
@@ -410,18 +410,12 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await page.locator('#hl-text.has-more').waitFor();
     expect(await button.innerText()).toBe('Go on');
     expect(await page.getByRole('button', { name: 'More', exact: true }).count()).toBe(0);
-    await page.waitForTimeout(400);
-    await button.click();
+    await text.press('PageDown');
     await page.locator('#hl-text.has-above.has-more').waitFor();
     await page.waitForTimeout(400);
-    await button.click();
     expect(await step(page)).toBe('after');
     const stillHere = decode(await stored(page, 'murmur-halil-v1'));
     expect(stillHere.kind === 'ok' && stillHere.inputs).toEqual(inputs);
-    await text.evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
-    });
-    await page.locator('#hl-text.has-above:not(.has-more)').waitFor();
     const old = await button.boundingBox();
     if (!old) throw Error('Missing Go on');
     await page.mouse.move(old.x + old.width / 2, old.y + old.height / 2);

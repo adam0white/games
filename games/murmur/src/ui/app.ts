@@ -391,7 +391,7 @@ const tick = (key: number) =>
 const rule = (key: number) =>
   `<svg class="rule" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true"><path d="${wob(2, 3, 298, 3, key, 1)}"/></svg>`;
 const header = (_menu = true, when = false) =>
-  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip"><div class="state-time"><span id="state-words" role="status"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true" hidden><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div><button class="quiet" id="resume-day" hidden>Resume day</button><div id="next-choice-slot"></div></div>` : ''}`;
+  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip"><div class="state-time"><span id="state-words" role="status"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true" hidden><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div><button class="quiet" id="resume-day" hidden>Resume day</button></div>` : ''}`;
 const credit = () =>
   `<p class="credit soft small">Dilan is a person from the <a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/">Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</a>.</p>`;
 
@@ -1101,7 +1101,7 @@ function day() {
     ${header(true, true)}
     ${toast ? `<div class="toast" id="toast">${esc(toast)}</div>` : ''}
     <div class="day-scene" id="day-scene"></div>
-    <div class="journal" id="journal"></div>
+    <div class="journal" id="journal" role="region" aria-label="Journal" tabindex="0"></div>
     <div class="sr-only" id="journal-live" aria-live="polite" aria-atomic="true"></div>
     <div class="sheet" id="sheet"></div>
   </div>`;
@@ -1177,7 +1177,7 @@ function frame(t: number) {
     guardedResult.button.disabled = false;
     guardedResult = null;
   }
-  const unreadResult = !fast && !s.card && resultReading?.unread();
+  const unreadResult = resultReading?.unread() && !fast;
   if (
     document.hidden ||
     menuPausedAt !== null ||
@@ -1428,8 +1428,7 @@ const guideChoiceWords = () =>
 function drawSheet() {
   if (!s) return;
   const el = document.getElementById('sheet');
-  const nextSlot = document.getElementById('next-choice-slot');
-  if (!el || !nextSlot) return;
+  if (!el) return;
   guardedResult = null;
   resultReading?.stop();
   resultReading = null;
@@ -1445,7 +1444,6 @@ function drawSheet() {
   guardedChoices = [];
   const v = currentView();
   if (v && s.card) {
-    nextSlot.replaceChildren();
     el.className = 'sheet open';
     el.innerHTML = cardHtml(v);
     if (newMoment && scene) {
@@ -1483,7 +1481,6 @@ function drawSheet() {
   }
   el.className = 'sheet';
   const canAdvance = s.answer && journalLines(s).some((line) => line.who === 'scene');
-  el.innerHTML = skippedPeopleNotice() + (canAdvance ? '' : gapHtml());
   // After the day's last choice the same button goes to her evening page, or to the end of the week.
   const onward =
     s.phase === 'day' && nextCardAt(s) !== null
@@ -1491,18 +1488,19 @@ function drawSheet() {
       : weekdayOf(s.day) === 6
         ? 'End the week'
         : 'End the day';
-  nextSlot.innerHTML = canAdvance ? `<button class="primary" id="hurry" disabled>${onward}</button>` : '';
+  el.innerHTML =
+    skippedPeopleNotice() +
+    (canAdvance ? `<button class="primary" id="hurry" disabled>${onward}</button>` : gapHtml());
   if (tutorial === 'result' && s.answer) {
     el.insertAdjacentHTML(
       'afterbegin',
       '<p class="tutorial-prompt" data-tutorial-consequence>Read Dilan’s answer above. <button data-tutorial-skip>Skip guide</button></p>',
     );
     el.querySelector('[data-tutorial-skip]')?.addEventListener('click', finishTutorial);
-    const next = document.getElementById('hurry');
-    next?.classList.add('tutorial-target');
   }
-  const next = nextSlot.querySelector<HTMLButtonElement>('#hurry');
+  const next = el.querySelector<HTMLButtonElement>('#hurry');
   if (!next) return;
+  if (tutorial === 'result' && s.answer) next.classList.add('tutorial-target');
   const controls = pageControls();
   guardedResult = { button: next, ready: controls.ready };
   const journal = required(document.getElementById('journal'));
@@ -1518,9 +1516,11 @@ function drawSheet() {
   controls.bind(
     next,
     () => {
-      if (!s || s.card || resultReading?.revealMore()) return;
+      if (!s || s.card) return;
       if (tutorial === 'result') finishTutorial();
       if (s.phase !== 'day') {
+        resultReading?.stop();
+        resultReading = null;
         turnAt = 1;
         return;
       }
@@ -1593,22 +1593,9 @@ function bindCardReading(sheet: HTMLElement) {
   const reading = required(sheet.querySelector<HTMLElement>('.card-reading'));
   const copy = required(reading.querySelector<HTMLElement>('.card-text'));
   const content = required(copy.querySelector<HTMLElement>('.card-copy'));
-  const picture = required(document.getElementById('day-scene'));
-  const pencil = required(sheet.querySelector<HTMLElement>('.pull'));
-  const actions = required(sheet.querySelector<HTMLElement>('.card-actions'));
   const updateFade = () => {
-    reading.classList.toggle('can-scroll-down', copy.scrollHeight - copy.scrollTop > copy.clientHeight + 1);
-  };
-  const fit = () => {
     if (!copy.isConnected) return;
-    // Read the natural height of the words and choices even when either region already scrolls.
-    const room =
-      picture.offsetHeight +
-      copy.clientHeight -
-      content.offsetHeight -
-      (actions.scrollHeight - actions.clientHeight);
-    picture.style.setProperty('--dilan-scene-room', `${room}px`);
-    updateFade();
+    reading.classList.toggle('can-scroll-down', copy.scrollHeight - copy.scrollTop > copy.clientHeight + 1);
   };
   copy.addEventListener('scroll', updateFade, { passive: true });
   copy.addEventListener('keydown', (event) => {
@@ -1619,11 +1606,12 @@ function bindCardReading(sheet: HTMLElement) {
     copy.scrollTop = event.key === 'End' ? copy.scrollHeight : 0;
   });
   if (typeof ResizeObserver !== 'undefined') {
-    cardSizeObserver = new ResizeObserver(() => requestAnimationFrame(fit));
-    for (const part of [copy, content, picture, pencil, actions]) cardSizeObserver.observe(part);
+    cardSizeObserver = new ResizeObserver(updateFade);
+    cardSizeObserver.observe(copy);
+    cardSizeObserver.observe(content);
   }
-  void document.fonts?.ready.then(fit);
-  fit();
+  void document.fonts?.ready.then(updateFade);
+  updateFade();
 }
 
 function drawStatus() {

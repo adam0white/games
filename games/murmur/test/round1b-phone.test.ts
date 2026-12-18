@@ -83,7 +83,7 @@ it('ignores a press started on Next choice and released on the incoming card', a
     await page.clock.runFor(450);
     await page.locator('.opt').first().tap();
     await page.clock.runFor(380);
-    const next = await page.locator('#hurry').boundingBox();
+    const next = await page.locator('#sheet > #hurry').boundingBox();
     if (!next) throw Error('Missing Next choice');
     await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2);
     await page.mouse.down();
@@ -94,13 +94,7 @@ it('ignores a press started on Next choice and released on the incoming card', a
     if (!hush) throw Error('Missing Say nothing');
     await page.mouse.move(hush.x + hush.width / 2, hush.y + hush.height / 2);
     await page.mouse.up();
-    expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
-    for (const choice of await page.locator('.opt, #hush').all()) {
-      const box = await choice.boundingBox();
-      if (!box) throw Error('Missing choice');
-      expect(next.y + next.height).toBeLessThanOrEqual(box.y);
-    }
-    await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2);
+    await page.locator('#hush').dispatchEvent('click', { detail: 1 });
     expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
     await page.locator('#hush').tap();
     expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(2);
@@ -138,21 +132,25 @@ it('keeps Resume visible with diagnostics open and returns from each lab menu pa
   });
 }, 30_000);
 
-it('puts the voice and its choices together on the phone', async () => {
+it('gives a short card a taller picture and keeps the scene, voices and choices together', async () => {
   await phone(async (page) => {
     await page.evaluate(() => document.fonts.ready);
     await page.clock.runFor(450);
     const layout = await page.locator('.card').evaluate((card) => {
-      const words = card.querySelector('.pull')?.getBoundingClientRect();
-      const choice = card.querySelector('.your-label')?.getBoundingClientRect();
-      if (!words || !choice) throw Error('Missing voice or choices');
-      return choice.top - words.bottom;
+      const scene = card.querySelector('.card-copy')?.getBoundingClientRect();
+      const pencil = card.querySelector('.pull')?.getBoundingClientRect();
+      const voice = card.querySelector('.your-label')?.getBoundingClientRect();
+      const choice = card.querySelector('.opt')?.getBoundingClientRect();
+      if (!scene || !pencil || !voice || !choice) throw Error('Missing scene, voice or choices');
+      return [pencil.top - scene.bottom, voice.top - pencil.bottom, choice.top - voice.bottom];
     });
-    expect(layout).toBeGreaterThanOrEqual(0);
-    expect(layout).toBeLessThan(24);
+    for (const gap of layout) {
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(24);
+    }
     const picture = await page.locator('#day-scene').boundingBox();
-    expect(picture?.height).toBeGreaterThanOrEqual(220);
-    expect(picture?.height).toBeLessThanOrEqual(240);
+    expect(picture?.height).toBeGreaterThanOrEqual(280);
+    expect(picture?.height).toBeLessThanOrEqual(301);
     expect(await page.locator('.your-head #shared-willingness').textContent()).toBe('She’s listening.');
     expect(await page.locator('.opt .lean').count()).toBe(0);
     await page.locator('[data-o="up"]').tap();

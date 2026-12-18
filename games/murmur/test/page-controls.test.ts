@@ -43,27 +43,25 @@ it('ignores an old pointer sequence and permits a fresh pointer or keyboard acti
   expect(act).toHaveBeenCalledTimes(2);
 });
 
-it('scrolls unread text one viewport at a time and remembers when the last line was shown', () => {
+it('fades clipped result text and remembers when the reader reaches the last line', () => {
   const region = document.createElement('div');
   Object.defineProperties(region, {
     scrollHeight: { value: 750 },
     clientHeight: { value: 300 },
   });
-  let top = 0;
-  vi.spyOn(region, 'scrollTop', 'get').mockImplementation(() => top);
-  vi.spyOn(region, 'scrollTop', 'set').mockImplementation((y) => {
-    top = Math.min(y, 450);
-  });
   const read = readingEnd(region);
   expect(read.unread()).toBe(true);
-  expect(read.revealMore()).toBe(true);
-  expect(top).toBeGreaterThan(0);
-  expect(top).toBeLessThanOrEqual(300);
-  expect(read.unread()).toBe(true);
-  expect(read.revealMore()).toBe(true);
-  expect(top).toBe(450);
+  expect(region.scrollTop).toBe(0);
+  expect(region.classList.contains('can-scroll-down')).toBe(true);
+  region.scrollTop = 450;
+  region.dispatchEvent(new Event('scroll'));
+  expect(read.unread()).toBe(false);
+  expect(region.classList.contains('can-scroll-down')).toBe(false);
   region.scrollTop = 0;
-  expect(read.revealMore()).toBe(false);
+  expect(read.unread()).toBe(false);
+  expect(region.classList.contains('can-scroll-down')).toBe(true);
+  read.stop();
+  expect(region.classList.contains('can-scroll-down')).toBe(false);
 });
 
 it('returns focus to the menu opener when Escape starts outside the panel', () => {

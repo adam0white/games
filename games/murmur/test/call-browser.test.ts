@@ -202,7 +202,7 @@ it('takes the facts of this device at its own address once both stories are fini
   }
 }, 120_000);
 
-it('reads the rest of the same call page before Go on advances', async () => {
+it('scrolls the call text separately and advances on the first Go on press', async () => {
   const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
   try {
     await page.goto(`${url}?with=call`);
@@ -213,13 +213,10 @@ it('reads the rest of the same call page before Go on advances', async () => {
       tail.textContent = 'The last line.';
       el.append(tail);
     });
-    const go = page.getByRole('button', { name: 'Go on' });
-    for (let presses = 0; presses < 2; presses++) {
-      await page.waitForTimeout(400);
-      await go.click();
-      expect(await page.locator('.halil').getAttribute('data-step')).toBe('open');
-    }
-    await text.locator('..').locator('.has-above.has-more').waitFor();
+    await page.locator('#hl-text.has-more').waitFor();
+    await text.press('PageDown');
+    await page.locator('#hl-text.has-above.has-more').waitFor();
+    expect(await page.locator('.halil').getAttribute('data-step')).toBe('open');
     await answer(page, '#hl-go');
     expect(await page.locator('.halil').getAttribute('data-step')).toBe('card');
     expect(await page.locator('#call-say').getAttribute('aria-describedby')).toBe('hl-counter');

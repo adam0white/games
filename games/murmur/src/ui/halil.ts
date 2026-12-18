@@ -458,19 +458,10 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     if (step.kind === 'card' || step.kind === 'eid-ask') describeChoices(page);
     const bind = (selector: string, act: () => void) =>
       controls.bind(page.querySelector<HTMLButtonElement>(selector), act);
-    const onward = (input: Input) => {
-      if (!read.revealMore()) take(input);
-    };
-    bind('#hl-go', () => onward('go'));
-    const quiet = page.querySelector<HTMLButtonElement>('#hl-quiet');
-    controls.bind(quiet, () => {
-      if (quiet?.classList.contains('primary')) onward('quiet');
-      else take('quiet');
-    });
+    bind('#hl-go', () => take('go'));
+    bind('#hl-quiet', () => take('quiet'));
     bind('#hl-word', () => take('say'));
-    bind('#hl-stop', () => {
-      if (step.kind !== 'last' || !read.revealMore()) leave();
-    });
+    bind('#hl-stop', leave);
     for (const b of page.querySelectorAll<HTMLButtonElement>('[data-say]')) bindSay(b, controls.ready);
     page.querySelector('#hl-look')?.addEventListener('click', (e) => {
       (e.currentTarget as HTMLElement).hidden = true;
