@@ -44,7 +44,7 @@ export async function launchBrowser() {
 /** Select the next authored seed through the public diagnostics, without URL switches. */
 export async function chooseSeed(page: Page, seed: number) {
   await page.locator('#menu').click();
-  await page.getByText('For developers', { exact: true }).click();
+  await page.getByText('More tools', { exact: true }).click();
   await page.locator('#debug-seed').fill(String(seed));
   await page.locator('#bp-close').click();
 }

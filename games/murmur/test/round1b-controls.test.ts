@@ -221,8 +221,23 @@ it('returns from the lab link panel to the menu and keeps diagnostics in its dis
   game.start(17);
   game.skipToCard();
   button('#menu').click();
-  expect(document.querySelector('.menu-links summary')?.textContent).toBe('For developers');
-  expect(document.querySelector('.menu-links details')?.hasAttribute('open')).toBe(false);
+  expect(
+    [...document.querySelectorAll('.game-menu-sections > section > h3')].map(
+      (heading) => heading.textContent,
+    ),
+  ).toEqual([
+    'Pictures',
+    'Sound',
+    'Guide (hints)',
+    'Pace and timer',
+    'Feedback',
+    'To the title page',
+    'All games',
+  ]);
+  const tools = document.querySelector<HTMLDetailsElement>('.more-tools');
+  expect(tools?.querySelector('summary')?.textContent).toBe('More tools');
+  expect(tools?.open).toBe(false);
+  if (tools) tools.open = true;
   for (const link of document.querySelectorAll<HTMLAnchorElement>(
     'a[href$="/lab/people/"], a[href$="/about/#privacy"]',
   )) {
@@ -274,10 +289,9 @@ it('says before submitting that another hold counts as a tap', () => {
   tick(16);
   tick(400);
   const choice = button('.opt');
-  expect(choice.title).toBe('Holding counts as a tap.');
-  expect(document.getElementById(choice.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-    choice.title,
-  );
+  expect(choice.title).toBe('Both holds used today. Holding now counts as a tap.');
+  expect(choice.getAttribute('aria-describedby')?.split(' ')).toContain('hold-limit');
+  expect(document.getElementById('hold-limit')?.textContent).toBe(choice.title);
   choice.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
   expect(s.answer?.insisted).toBe(false);
 });
@@ -292,7 +306,9 @@ it.each([
     game.skipToCard();
     tick(16);
     tick(400);
-    expect(document.querySelector('.card [data-voice="other"]')?.textContent).toBe('Other voice');
+    expect(document.querySelector('.card .pull [data-voice="other"]')?.textContent?.trim()).toBe(
+      'Other voice.',
+    );
     button(selector).click();
     expect(state.answer?.verdict).toBe(verdict);
     const pencil = document.querySelector('.journal .other-voice');

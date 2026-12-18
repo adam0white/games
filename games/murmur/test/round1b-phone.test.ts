@@ -103,7 +103,7 @@ it('keeps Resume visible with diagnostics open and returns from each lab menu pa
     if (!position) throw Error('Missing Resume');
     expect(position.y + position.height).toBeLessThanOrEqual(844);
     expect(await page.locator('.provenance').isVisible()).toBe(false);
-    await page.getByText('For developers', { exact: true }).click();
+    await page.getByText('More tools', { exact: true }).click();
     expect(await page.locator('.provenance').isVisible()).toBe(true);
     expect(await page.locator('#file').isVisible()).toBe(false);
     expect(await page.getByRole('button', { name: 'Load a playtest run' }).count()).toBe(1);
@@ -137,7 +137,7 @@ it('puts the voice and its choices together on the phone', async () => {
     });
     expect(layout.voice).toBeLessThan(layout.choice);
     expect(layout.gap).toBeLessThan(32);
-    expect(await page.locator('.voice-trust').textContent()).toBe('She is listening.');
+    expect(await page.locator('.voice-trust').textContent()).toBe('She considers your advice.');
   });
 }, 30_000);
 
@@ -177,18 +177,17 @@ it('keeps Wednesday dinner’s other voice clear of the choice area', async () =
   });
 }, 90_000);
 
-it('offers More for clipped scene text and keeps choices and a 72 px picture on a short phone', async () => {
+it('scrolls the full scene without a button and keeps choices and a 72 px picture on a short phone', async () => {
   await phone(
     async (page) => {
       // Aylin's kitchen has the evening's longest words.
       await wednesday(page, 'table-3');
       await page.clock.runFor(400);
       const copy = page.locator('.card-text');
-      const more = page.getByRole('button', { name: 'More', exact: true });
-      expect(await more.isVisible()).toBe(true);
-      expect(await page.locator('.card-reading').evaluate((el) => el.classList.contains('has-more'))).toBe(
-        true,
-      );
+      expect(await page.getByRole('button', { name: 'More', exact: true }).count()).toBe(0);
+      expect(
+        await page.locator('.card-reading').evaluate((el) => el.classList.contains('can-scroll-down')),
+      ).toBe(true);
       expect((await page.locator('#day-scene').boundingBox())?.height).toBeGreaterThanOrEqual(72);
       expect(await page.locator('#day-scene').getAttribute('data-scene-state')).toBe('on');
       expect(
@@ -200,8 +199,13 @@ it('offers More for clipped scene text and keeps choices and a 72 px picture on 
           }),
         ),
       ).toBe(true);
-      await more.tap();
+      await copy.focus();
+      await copy.press('End');
+      await page.clock.runFor(500);
       expect(await copy.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      expect(
+        await page.locator('.card-reading').evaluate((el) => el.classList.contains('can-scroll-down')),
+      ).toBe(false);
     },
     { width: 320, height: 568 },
   );
@@ -221,24 +225,22 @@ it('scrolls the last recap line and tally fully above the controls', async () =>
       Object.assign(state, playedFirstWeek(17));
       game.skipToCard();
     });
+    await page.locator('.week-lookback > summary').click();
     await page.locator('.final-tally summary').click();
-    const belowTally = page.getByRole('heading', { name: 'Another week', exact: true });
+    const belowTally = page.locator('.end-actions');
     await belowTally.scrollIntoViewIfNeeded();
     expect(
       await belowTally.evaluate((el) => {
         const rect = el.getBoundingClientRect();
-        const foot = document.querySelector('.end-actions');
         const grid = document.querySelector('.week-pages');
         const tally = document.querySelector('.final-tally');
         return (
-          !!foot &&
           !!grid &&
           !!tally &&
           rect.top >= 0 &&
-          rect.bottom <= foot.getBoundingClientRect().top &&
           tally.getBoundingClientRect().bottom <= rect.top &&
           grid.getBoundingClientRect().bottom <= rect.top &&
-          getComputedStyle(foot).position !== 'sticky'
+          getComputedStyle(el).position !== 'sticky'
         );
       }),
     ).toBe(true);

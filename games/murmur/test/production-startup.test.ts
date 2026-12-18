@@ -350,7 +350,7 @@ it('says once that an older week cannot continue, and starts a new one', async (
     );
     expect(await page.locator('#cont').count()).toBe(0);
     await page.locator('#menu').click();
-    await page.getByText('For developers', { exact: true }).click();
+    await page.getByText('More tools', { exact: true }).click();
     await page
       .locator('#file')
       .setInputFiles({ name: 'old-week.json', mimeType: 'application/json', buffer: Buffer.from(raw) });

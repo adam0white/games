@@ -170,7 +170,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       );
       const context = await page.locator('.card-text').boundingBox();
       expect(context?.height).toBeGreaterThan(0);
-      for (const selector of ['.scene', '.pull', '.opt .ink', '.opt .lean', '#hush']) {
+      for (const selector of ['.scene', '.pull', '.opt .ink', '.card-actions .lean', '#hush']) {
         for (const el of await page.locator(selector).all()) {
           await el.scrollIntoViewIfNeeded();
           const bounds = await el.boundingBox();
@@ -314,7 +314,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.clock.install();
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('For developers', { exact: true }).click();
+      await page.getByText('More tools', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'last-card.json',
         mimeType: 'application/json',
@@ -450,7 +450,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       ).toBeLessThanOrEqual(24);
       expect(await page.locator('.opt').count()).toBe(2);
       expect(await page.locator('.opt .ink').first().getAttribute('data-trust')).toBe('listening');
-      expect(await page.locator('.voice-trust').textContent()).toBe('She is listening.');
+      expect(await page.locator('.voice-trust').textContent()).toBe('She considers your advice.');
     } finally {
       await page.close();
     }
@@ -642,11 +642,12 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
         );
         await page.getByRole('button', { name: 'Game menu', exact: true }).click();
         const pending = page.waitForEvent('download');
+        await page.locator('.more-tools > summary').click();
         await page.locator('#bp-export').click();
         const file = await (await pending).path();
         await page.locator('#bp-title').click();
         await page.locator('#menu').click();
-        await page.getByText('For developers', { exact: true }).click();
+        await page.getByText('More tools', { exact: true }).click();
         await page.locator('#file').setInputFiles(file);
         await page.locator('#load-confirm').click();
         await page
@@ -810,7 +811,7 @@ describe('edition persistence in the browser', { timeout: 30_000 }, () => {
     try {
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('For developers', { exact: true }).click();
+      await page.getByText('More tools', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'unknown.json',
         mimeType: 'application/json',
@@ -828,9 +829,7 @@ it('describes when the first suggestion needs insistence', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
   try {
     const { id } = await firstRefusal(page);
-    expect(await page.locator(`.opt[data-o="${id}"] .lean`).innerText()).toBe(
-      'Not for a tap. Hold to insist.',
-    );
+    expect(await page.locator(`.opt[data-o="${id}"] .lean`).innerText()).toBe('Hold to insist.');
   } finally {
     await page.close();
   }
@@ -851,7 +850,7 @@ describe('a downloaded week', { timeout: 300_000 }, () => {
     try {
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('For developers', { exact: true }).click();
+      await page.getByText('More tools', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'silent-week.json',
         mimeType: 'application/json',
@@ -939,8 +938,8 @@ it('opens a fully opaque menu immediately with motion enabled and labels the run
     expect(paint.opacity).toBe('1');
     expect(paint.background).toBe('rgb(41, 37, 30)');
     expect(paint.animation).toBe('none');
-    expect(await menu.locator('.menu-links details').getAttribute('open')).toBeNull();
-    await menu.getByText('For developers', { exact: true }).click();
+    expect(await menu.locator('.more-tools').getAttribute('open')).toBeNull();
+    await menu.getByText('More tools', { exact: true }).click();
     expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.15.0');
   } finally {
     await page.close();
