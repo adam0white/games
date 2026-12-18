@@ -1,5 +1,6 @@
 /** The line forms and scrollable text shared by Halil's month and the phone call. */
 import { type Line, lines } from '../campaign/halil/lines.ts';
+import { readingEnd } from './page-controls.ts';
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -25,10 +26,18 @@ export function wordCounter(el: HTMLElement, count: number, label: string) {
   el.title = label;
 }
 
+export function describeChoices(page: HTMLElement) {
+  for (const button of page.querySelectorAll('.hl-act > button')) {
+    const note = button.getAttribute('aria-describedby');
+    button.setAttribute('aria-describedby', note ? `hl-counter ${note}` : 'hl-counter');
+  }
+}
+
 export function reader(page: HTMLElement) {
   const picture = page.parentElement?.querySelector<HTMLElement>('.hl-scene');
   let text: HTMLElement | null = null;
   let copy: HTMLElement | null = null;
+  let end: ReturnType<typeof readingEnd> | null = null;
   let frame = 0;
   const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
 
@@ -57,6 +66,8 @@ export function reader(page: HTMLElement) {
     cancelAnimationFrame(frame);
     resized?.disconnect();
     text?.removeEventListener('scroll', fade);
+    end?.stop();
+    end = null;
     text = null;
     copy = null;
   }
@@ -66,6 +77,7 @@ export function reader(page: HTMLElement) {
     text = page.querySelector<HTMLElement>('#hl-text');
     copy = text?.querySelector<HTMLElement>('.hl-copy') ?? null;
     if (!text || !copy) return;
+    end = readingEnd(text);
     text.addEventListener('scroll', fade, { passive: true });
     resized?.observe(text);
     resized?.observe(copy);
@@ -73,5 +85,5 @@ export function reader(page: HTMLElement) {
     void document.fonts?.ready.then(schedule);
   }
 
-  return { fade, watch, stop };
+  return { fade, watch, stop, revealMore: () => end?.revealMore() ?? false };
 }

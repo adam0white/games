@@ -17,12 +17,11 @@ import {
 } from '../campaign/call/rules.ts';
 import { loadCall, storeCall } from '../campaign/call/save.ts';
 import { callScript, lastLines } from '../campaign/call/text.ts';
-import { esc, go, html, pencilHtml, reader, reading, wordCounter } from './halil-page.ts';
+import { describeChoices, esc, go, html, pencilHtml, reader, reading, wordCounter } from './halil-page.ts';
+import { pageControls } from './page-controls.ts';
 import { mountScene } from './scene/scene.ts';
 import type { Look } from './scene/types.ts';
 
-/** A tap meant for the last page must not answer this one. */
-const GUARD_MS = 350;
 const WHO = { Dilan: ['She', 'hers'], Halil: ['He', 'his'], both: ['Dilan', 'hers'] } as const;
 
 export interface CallOptions {
@@ -34,6 +33,7 @@ export interface CallOptions {
   bothWays?: boolean;
   look: Look;
   sound: boolean;
+  notice?: HTMLElement;
   leave(): void;
   screen(name: string): void;
 }
@@ -46,7 +46,6 @@ export function openCall(app: HTMLElement, options: CallOptions) {
   let before = saved?.before ?? options.before;
   let taps: Tap[] = saved ? [...saved.taps] : [];
   let call = saved?.call ?? begin(before);
-  let shownAt = 0;
   const store = () => !keep || storeCall(keep, variant, before, taps);
   // Kept at once, so the call opens by itself only one time.
   let kept = store();
@@ -59,6 +58,7 @@ export function openCall(app: HTMLElement, options: CallOptions) {
   </main>`;
   const root = app.querySelector('.halil') as HTMLElement;
   const page = app.querySelector('#hl-page') as HTMLElement;
+  if (options.notice) root.querySelector('.hl-top')?.after(options.notice);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const scene = mountScene(app.querySelector('#hl-scene') as HTMLElement, {
     look: options.look,
@@ -73,7 +73,7 @@ export function openCall(app: HTMLElement, options: CallOptions) {
     options.leave();
   }
   function take(tap: Tap) {
-    if (performance.now() - shownAt < GUARD_MS || !accepts(call).includes(tap)) return;
+    if (!accepts(call).includes(tap)) return;
     call = apply(call, tap);
     taps.push(tap);
     kept = store();
@@ -110,11 +110,11 @@ export function openCall(app: HTMLElement, options: CallOptions) {
           : '';
       return `${reading(you + html(t[call.did[step.id] ?? 'undone'](call)))}<div class="hl-act">${go('Go on')}</div>`;
     }
-    return `${reading(html(lastLines(call)))}<div class="hl-act"><button class="primary" id="call-end">To the title page</button><button class="quiet" id="call-again">Hear it again</button>${options.bothWays ? '<button class="quiet" id="call-other">Hear it the other way</button>' : ''}</div>`;
+    return `${reading(html(lastLines(variant, call)))}<div class="hl-act"><button class="primary" id="call-end">To the title page</button><button class="quiet" id="call-again">Hear it again</button>${options.bothWays ? '<button class="quiet" id="call-other">Hear it the other way</button>' : ''}</div>`;
   }
 
   function draw(moved: boolean) {
-    shownAt = performance.now();
+    const controls = pageControls();
     const { step } = call;
     root.dataset.step = step.kind;
     wordCounter(
@@ -131,14 +131,20 @@ export function openCall(app: HTMLElement, options: CallOptions) {
     (app.querySelector('#hl-clock') as HTMLElement).textContent = id ? cards[id].clock(call) : '';
     page.innerHTML = `${kept ? '' : '<p class="hl-warn" role="status">This browser is not keeping your place.</p>'}${stepHtml()}`;
     read.watch();
+    if (step.kind === 'card') describeChoices(page);
+    const bind = (selector: string, act: () => void) =>
+      controls.bind(page.querySelector<HTMLButtonElement>(selector), act);
     for (const [button, tap] of [
       ['#hl-go', 'go'],
       ['#hl-quiet', 'quiet'],
       ['#call-say', 'say'],
     ] as const)
-      page.querySelector(button)?.addEventListener('click', () => take(tap));
-    page.querySelector('#call-end')?.addEventListener('click', () => {
-      if (performance.now() - shownAt >= GUARD_MS) leave();
+      bind(button, () => {
+        const onward = tap === 'go' || (tap === 'quiet' && call.words === 0);
+        if (!onward || !read.revealMore()) take(tap);
+      });
+    bind('#call-end', () => {
+      if (!read.revealMore()) leave();
     });
     const restart = () => {
       taps = [];
@@ -146,11 +152,8 @@ export function openCall(app: HTMLElement, options: CallOptions) {
       kept = store();
       draw(true);
     };
-    page.querySelector('#call-again')?.addEventListener('click', () => {
-      if (performance.now() - shownAt >= GUARD_MS) restart();
-    });
-    page.querySelector('#call-other')?.addEventListener('click', () => {
-      if (performance.now() - shownAt < GUARD_MS) return;
+    bind('#call-again', restart);
+    bind('#call-other', () => {
       keep = null;
       before = opposite(before);
       restart();

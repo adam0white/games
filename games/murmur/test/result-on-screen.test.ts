@@ -43,9 +43,9 @@ it('shows what came of a choice at once, and not the words just read on the card
     const next = await page.locator('#hurry').boundingBox();
     if (!picture || !words || !next) throw Error('Missing the result picture, words or button');
     expect(picture.y + picture.height).toBeLessThanOrEqual(words.y);
-    expect(words.y + words.height).toBeLessThanOrEqual(next.y);
+    expect(next.y + next.height).toBeLessThanOrEqual(picture.y);
     expect(next.width).toBeGreaterThanOrEqual(350);
-    expect(844 - (next.y + next.height)).toBeLessThanOrEqual(16);
+    expect(next.height).toBeGreaterThanOrEqual(44);
     const result = await page.getByText('She was up before the second alarm.').last().boundingBox();
     expect(result!.y + result!.height).toBeLessThanOrEqual(844);
 
@@ -53,6 +53,36 @@ it('shows what came of a choice at once, and not the words just read on the card
     await page.locator('#hush').waitFor();
     // The journal has the whole morning again.
     expect(await journal.textContent()).toContain(scene);
+  } finally {
+    await page.close();
+  }
+}, 60_000);
+
+it('keeps a clipped result on screen and scrolls it with the same Next choice button', async () => {
+  const page = await firstCard();
+  try {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('[data-o="up"]').click();
+    const journal = page.locator('#journal');
+    await journal.evaluate((el) => {
+      const tail = document.createElement('p');
+      tail.textContent = 'The last line.';
+      tail.style.paddingTop = `${el.clientHeight * 2}px`;
+      el.append(tail);
+    });
+    await page.clock.runFor(20_000);
+    const next = page.getByRole('button', { name: 'Next choice' });
+    const top = () => journal.evaluate((el) => el.scrollTop);
+    const before = await top();
+    await next.tap();
+    expect(await top()).toBeGreaterThan(before);
+    expect(await page.locator('#hush').count()).toBe(0);
+    expect(await next.count()).toBe(1);
+    await journal.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await next.tap();
+    await page.locator('#hush').waitFor();
   } finally {
     await page.close();
   }

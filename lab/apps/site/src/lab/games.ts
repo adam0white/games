@@ -163,6 +163,11 @@ export const EVENT_LABELS: Readonly<Record<string, { scr: readonly string[]; ms:
       'back page',
       ...numbered(7, (n) => `day ${n}`),
       ...numbered(7, (n) => `day ${n}: evening`),
+      ...[2, 3].flatMap((week) => [
+        `week ${week}: ending`,
+        ...numbered(week === 2 ? 7 : 6, (n) => `week ${week} day ${n}`),
+        ...numbered(week === 2 ? 7 : 6, (n) => `week ${week} day ${n}: evening`),
+      ]),
       'halil: menu',
       'halil: saved month unavailable',
       'halil: Eid: eid-open',
@@ -191,12 +196,14 @@ export const EVENT_LABELS: Readonly<Record<string, { scr: readonly string[]; ms:
         `call: after ${scene}`,
       ]),
       ...['delivery', 'collection'].flatMap((variant) =>
-        ['open', 'last', ...['ring', 'plain', 'true', 'stay'].flatMap((scene) => [scene, `after ${scene}`])].map(
-          (page) => `call (${variant}): ${page}`,
-        ),
+        [
+          'open',
+          'last',
+          ...['ring', 'plain', 'true', 'stay'].flatMap((scene) => [scene, `after ${scene}`]),
+        ].map((page) => `call (${variant}): ${page}`),
       ),
     ],
-    ms: ['ending reached', ...numbered(7, (n) => `day ${n} done`)],
+    ms: ['ending reached', 'week kept', 'week slipped', ...numbered(20, (n) => `day ${n} done`)],
   },
   word: {
     scr: [

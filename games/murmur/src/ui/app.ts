@@ -7,7 +7,8 @@ import { requireCurrentEdition, START_FRESH, trustBand } from '../sim/edition.ts
  */
 
 import { PEOPLE_ACROSS_GAMES, telemetryNotice, telemetryToggle } from '@adam0white/lab-kit';
-import { bothFinished, CALL_SAVE, keepFinished, loadCall } from '../campaign/call/save.ts';
+import { MIDDLING } from '../campaign/call/rules.ts';
+import { bothFinished, hasPlayedCall, keepFinished, loadCall } from '../campaign/call/save.ts';
 import { castIntroduction } from '../sim/canonical-cast.ts';
 import { PULL, YOU } from '../sim/dilan-content.ts';
 import {
@@ -59,6 +60,7 @@ import { lab } from './lab.ts';
 import { labRun } from './lab-run.ts';
 import { expandNotebook, savedLocation } from './notebook.ts';
 import { checkpoint, initOneCast, recordingState, validateRun } from './one-cast.ts';
+import { PAGE_GUARD_MS, pageControls, readingEnd } from './page-controls.ts';
 import {
   answerThoughts,
   answerVoice,
@@ -119,12 +121,36 @@ const STEADY_MINUTES_PER_SECOND = 50;
 /** How long the day's last answer stays before the evening page turns (ms). */
 const TURN_MS = 3000;
 const HOLD_MS = 600;
-const CHOICE_GUARD_MS = 350;
+let notice: HTMLElement | null | undefined;
+function placeNotice(host: HTMLElement, readingCall = false) {
+  if (notice === undefined) {
+    notice = telemetryNotice(undefined, readingCall ? { preservation: 'preserve' } : undefined);
+    if (readingCall && notice) notice.textContent = 'Your choices on this call stay on this device.';
+    for (const property of ['font', 'color', 'background', 'border', 'padding'])
+      notice?.style.removeProperty(property);
+  }
+  if (notice) host.append(notice);
+  return notice;
+}
 
-const notice = telemetryNotice();
-// Use the game's palette and text sizing for the shared notice.
-for (const property of ['font', 'color', 'background', 'border', 'padding']) {
-  notice?.style.removeProperty(property);
+/** Let the shared notice finish its once-per-device check and paint before starting a recording. */
+async function showDeepLinkNotice(readingCall: boolean) {
+  const placeholder = app.querySelector<HTMLElement>('[data-first-notice]');
+  const host = placeholder?.parentElement ?? app;
+  placeholder?.remove();
+  const mounted = placeNotice(host, readingCall);
+  if (!mounted) return;
+  await new Promise<void>((resolve) => {
+    const changed = () => {
+      if (mounted.isConnected && mounted.style.visibility === 'hidden') return;
+      watch.disconnect();
+      if (!mounted.isConnected) resolve();
+      else requestAnimationFrame(() => setTimeout(resolve, 0));
+    };
+    const watch = new MutationObserver(changed);
+    watch.observe(host, { childList: true, attributes: true, subtree: true });
+    changed();
+  });
 }
 
 const app = document.getElementById('app') as HTMLElement;
@@ -173,6 +199,8 @@ document.addEventListener('keydown', prepareSound);
 let renderedCard = '';
 let cardVisibleAt: number | null = null;
 let guardedChoices: HTMLButtonElement[] = [];
+let guardedResult: { button: HTMLButtonElement; ready: () => boolean } | null = null;
+let resultReading: ReturnType<typeof readingEnd> | null = null;
 let heldChoice: { at: number; finish: () => void; cancel: () => void } | null = null;
 let pressGeneration = 0;
 let screen: 'title' | 'day' | 'evening' | 'end' = 'title';
@@ -238,8 +266,6 @@ function tryAdvance(advance: (state: GameState) => void): boolean {
 }
 let wake: { release(): Promise<void> } | null = null;
 
-// Gate is installed before automatic telemetry obtains a run.
-lab.setPersonaRecording('initializing-history');
 installContinuity(
   () => recordingState(s),
   () => checkpoint(s, saveWithCopy),
@@ -365,7 +391,7 @@ const tick = (key: number) =>
 const rule = (key: number) =>
   `<svg class="rule" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true"><path d="${wob(2, 3, 298, 3, key, 1)}"/></svg>`;
 const header = (_menu = true, when = false) =>
-  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip"><div class="state-time"><span id="state-words" role="status"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true" hidden><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div><button class="quiet" id="resume-day" hidden>Resume day</button></div>` : ''}`;
+  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip"><div class="state-time"><span id="state-words" role="status"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true" hidden><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div><button class="quiet" id="resume-day" hidden>Resume day</button><div id="next-choice-slot"></div></div>` : ''}`;
 const credit = () =>
   `<p class="credit soft small">Dilan is a person from the <a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/">Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</a>.</p>`;
 
@@ -546,24 +572,32 @@ const randomSeed = () => (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
 export async function start() {
   if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1')
     navigator.serviceWorker.register('/murmur/sw.js', { scope: '/murmur/' }).catch(() => {});
-  await initOneCast();
-  // Do not allow the title's autosend hook to capture a cached continuing run.
-  await gateContinuity(recordingState(s));
-  lab.trackRun(() => month?.read() ?? (s && labRun(s)), {
-    // Separate starts can have the same seed.
-    runKey: () => (month ? `halil:${month.key}` : s ? weekId : 'title'),
-    getLogs: () => s?.log.slice(-40).map((line) => line.text) ?? [],
-  });
   const call = callAtAddress();
+  const halil = new URLSearchParams(location.search).get('with') === 'halil';
+  if (call || halil) await showDeepLinkNotice(call?.keep === null);
+  const disclosure = notice?.isConnected ? notice : undefined;
+  if (call?.keep !== null) {
+    // Install the gate before automatic telemetry obtains a run.
+    lab.setPersonaRecording('initializing-history');
+    await initOneCast();
+    // Do not allow the title's autosend hook to capture a cached continuing run.
+    await gateContinuity(recordingState(s));
+    lab.trackRun(() => month?.read() ?? (s && labRun(s)), {
+      // Separate starts can have the same seed.
+      runKey: () => (month ? `halil:${month.key}` : s ? weekId : 'title'),
+      getLogs: () => s?.log.slice(-40).map((line) => line.text) ?? [],
+    });
+  }
   if (call)
     await showCall({
       ...call,
+      notice: disclosure,
       bothWays: true,
       // A new page, because this one may have been opened without recording.
       leave: () => location.replace(location.pathname),
       screen: call.keep ? (name) => lab.screen(name) : () => {},
     });
-  else if (new URLSearchParams(location.search).get('with') === 'halil') await playHalil();
+  else if (halil) await playHalil(disclosure);
   else if (!s) title();
   finishStartup();
   // Also for a player who is offline by the time a story ends.
@@ -578,6 +612,9 @@ function expireToast() {
 function destroyScene() {
   cardSizeObserver?.disconnect();
   cardSizeObserver = undefined;
+  resultReading?.stop();
+  resultReading = null;
+  guardedResult = null;
   scene?.destroy();
   scene = null;
   secondScene?.destroy();
@@ -613,7 +650,7 @@ async function withCampaigns(open: (arrived: Campaigns) => void): Promise<void> 
 }
 
 /** Halil's month has its own page, rules and save. Dilan's week is put away first, so nothing of hers is written. */
-function playHalil() {
+function playHalil(disclosure?: HTMLElement) {
   loadGeneration++;
   destroyScene();
   cancelAnimationFrame(raf);
@@ -621,6 +658,7 @@ function playHalil() {
   return withCampaigns(({ openHalil }) =>
     openHalil(app, {
       leave: title,
+      notice: disclosure?.isConnected ? disclosure : undefined,
       screen: (name) => lab.screen(name),
       track: (run) => {
         month = run;
@@ -630,11 +668,18 @@ function playHalil() {
 }
 
 /** The call between the two of them opens by itself once, when both stories have been finished here. */
-function playCall(): boolean {
+function playCall(fromTitle = false): boolean {
   const keep = siteStorage();
-  const before = keep && (loadCall(keep)?.before ?? bothFinished(keep));
-  if (!keep || !before) return false;
-  void showCall({ keep, before, leave: title, screen: (name) => lab.screen(name) });
+  const saved = keep && loadCall(keep);
+  const before = saved?.before ?? (keep && bothFinished(keep));
+  if (!before && !fromTitle) return false;
+  void showCall({
+    keep: before ? keep : null,
+    before: before || MIDDLING,
+    variant: saved?.variant,
+    leave: title,
+    screen: (name) => lab.screen(name),
+  });
   return true;
 }
 function showCall(options: Omit<CallOptions, 'look' | 'sound'>) {
@@ -643,7 +688,12 @@ function showCall(options: Omit<CallOptions, 'look' | 'sound'>) {
   cancelAnimationFrame(raf);
   s = null;
   return withCampaigns(({ openCall }) =>
-    openCall(app, { ...options, look: sceneLook(), sound: readPref('murmur-warning-muted') !== '1' }),
+    openCall(app, {
+      ...options,
+      notice: options.notice?.isConnected ? options.notice : undefined,
+      look: sceneLook(),
+      sound: readPref('murmur-warning-muted') !== '1',
+    }),
   );
 }
 
@@ -697,7 +747,8 @@ async function whileOpeningWeek(
 
 function title() {
   // Never in front of a message about a week that did not open.
-  if (!toast && !refusedWeek && readPref(CALL_SAVE) === null && playCall()) return;
+  const callPlayed = hasPlayedCall(siteStorage());
+  if (!toast && !refusedWeek && !callPlayed && playCall()) return;
   ++loadGeneration;
   destroyScene();
   feedbackOpen = false;
@@ -712,7 +763,7 @@ function title() {
   const savedRaw = readPref(SAVE);
   const saved = readLog(savedRaw);
   const old = savedRaw !== null ? !saved || saved.id === refusedWeek : readPref(OLD_WEEK_KEY) !== null;
-  const showNotice = notice && (!notice.dataset.shown || notice.isConnected);
+  const showNotice = notice === undefined || notice?.isConnected;
   app.innerHTML = `${header()}<div class="page title"><div class="page-body">
     <h1>Two Voices</h1>
     ${old ? '' : `<p>${PREMISE}</p>`}
@@ -731,12 +782,12 @@ function title() {
       <button class="${savedRaw === null ? 'primary' : ''}" id="new">${savedRaw === null ? 'Start' : 'New game'}</button>
       <div id="new-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>`,
           },
-      `${readPref(CALL_SAVE) === null ? '' : '<button class="row" id="call">The phone call between Dilan and Halil</button>'}
+      `${callPlayed ? '<button class="row" id="call">The phone call between Dilan and Halil</button>' : ''}
       ${old ? '' : '<button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>'}`.trim(),
       siteStorage(),
     )}</div>`;
-  bindPeople(app, playHalil, siteStorage());
-  document.getElementById('call')?.addEventListener('click', playCall);
+  bindPeople(app, () => playHalil(), siteStorage());
+  document.getElementById('call')?.addEventListener('click', () => playCall(true));
   const picture = document.getElementById('title-scene');
   const his = document.getElementById('title-scene-halil');
   // Silent: the room's sounds belong to play.
@@ -764,10 +815,7 @@ function title() {
   });
   document.getElementById('start-feedback')?.addEventListener('click', () => feedback());
   expireToast();
-  if (notice && showNotice) {
-    document.getElementById('title-spacer')?.append(notice);
-    notice.dataset.shown = '1';
-  }
+  if (showNotice) placeNotice(required(document.getElementById('title-spacer')));
   const resume = () => {
     if (!saved) return;
     void whileOpeningWeek(
@@ -1056,7 +1104,6 @@ function day() {
     <div class="journal" id="journal"></div>
     <div class="sr-only" id="journal-live" aria-live="polite" aria-atomic="true"></div>
     <div class="sheet" id="sheet"></div>
-    <div id="next-choice-slot"></div>
   </div>`;
   scene = mountScene(required(document.getElementById('day-scene')), {
     look: sceneLook(),
@@ -1126,12 +1173,19 @@ function frame(t: number) {
   const elapsed = Math.max(0, (t - (s.card ? Math.max(last, visibleAt ?? t) : last)) / 1000);
   const dt = Math.min(0.25, elapsed);
   last = t;
+  if (guardedResult?.ready()) {
+    guardedResult.button.disabled = false;
+    guardedResult = null;
+  }
+  const unreadResult = !fast && !s.card && resultReading?.unread();
   if (
     document.hidden ||
     menuPausedAt !== null ||
     failedAdmissions.has(s) ||
+    unreadResult ||
     (tutorial === 'result' && s.phase === 'day' && s.answer && !s.card)
   ) {
+    if (unreadResult && menuPausedAt === null && !document.hidden) answeredAt = t;
     drawStatus();
     raf = requestAnimationFrame(frame);
     return;
@@ -1224,7 +1278,7 @@ function drawDay() {
     drawSheet();
     // The sheet's new height moves the journal's bottom; keep the latest line in view.
     const j = document.getElementById('journal');
-    if (j) j.scrollTop = j.scrollHeight;
+    if (j && !resultReading) j.scrollTop = j.scrollHeight;
   }
   drawStatus();
 }
@@ -1278,7 +1332,7 @@ function drawJournal(lines: LogLine[]) {
   const justRead = answered
     ? records().find((r) => r.answer.at === answered.at && r.quiet !== 'timeout')
     : undefined;
-  const entries: { key: string; html: string; read?: boolean }[] = [];
+  const entries: { key: string; html: string; read?: boolean; result?: boolean }[] = [];
   for (const l of lines) {
     const read = l.at === justRead?.sceneAt && (l.who === 'scene' || l.who === 'pull');
     const key = `line:${s.log.indexOf(l)}`;
@@ -1300,7 +1354,11 @@ function drawJournal(lines: LogLine[]) {
           const role = paragraph.className;
           const index = counts.get(role) ?? 0;
           counts.set(role, index + 1);
-          entries.push({ key: `record:${record.sceneAt}:${role}:${index}`, html: paragraph.outerHTML });
+          entries.push({
+            key: `record:${record.sceneAt}:${role}:${index}`,
+            html: paragraph.outerHTML,
+            result: record.answer.at === answered?.at,
+          });
         }
       }
     } else {
@@ -1310,7 +1368,7 @@ function drawJournal(lines: LogLine[]) {
           : l.who === 'dilan'
             ? `<p class="voice-label" data-voice="dilan">${answerVoice(l.who)}</p><p class="jl notebook-text her">${esc(quotedWords(sentenceWords(l.text)))}</p>`
             : `<p class="jl ${l.who === 'you' ? 'yours' : 'n'}"><span class="jt">${clock(l.at)}</span> ${esc(l.who === 'narrator' ? conversationWords(s, l.text, l.at) : l.text)}</p>`;
-      entries.push({ key, html, read });
+      entries.push({ key, html, read, result: !read && !!answered && l.at >= answered.at });
     }
   }
   // Keep existing nodes: a new arrival must not replay old highlights or announcements.
@@ -1337,6 +1395,7 @@ function drawJournal(lines: LogLine[]) {
       }
     }
     node.hidden = entry.read === true;
+    node.toggleAttribute('data-result-line', entry.result === true);
     const position = entries.indexOf(entry);
     if (el.children[position] !== node) el.insertBefore(node, el.children[position] ?? null);
   }
@@ -1354,11 +1413,11 @@ function drawJournal(lines: LogLine[]) {
       }, ANNOUNCED_MS);
     }
   }
-  el.scrollTop = el.scrollHeight;
+  if (!resultReading) el.scrollTop = el.scrollHeight;
 }
 
 function choiceAvailable(at = performance.now()) {
-  return cardVisibleAt !== null && at - cardVisibleAt >= CHOICE_GUARD_MS;
+  return cardVisibleAt !== null && at - cardVisibleAt >= PAGE_GUARD_MS;
 }
 
 const guideChoiceWords = () =>
@@ -1371,6 +1430,9 @@ function drawSheet() {
   const el = document.getElementById('sheet');
   const nextSlot = document.getElementById('next-choice-slot');
   if (!el || !nextSlot) return;
+  guardedResult = null;
+  resultReading?.stop();
+  resultReading = null;
   heldChoice?.cancel();
   cardSizeObserver?.disconnect();
   cardSizeObserver = undefined;
@@ -1429,7 +1491,7 @@ function drawSheet() {
       : weekdayOf(s.day) === 6
         ? 'End the week'
         : 'End the day';
-  nextSlot.innerHTML = canAdvance ? `<button class="primary" id="hurry">${onward}</button>` : '';
+  nextSlot.innerHTML = canAdvance ? `<button class="primary" id="hurry" disabled>${onward}</button>` : '';
   if (tutorial === 'result' && s.answer) {
     el.insertAdjacentHTML(
       'afterbegin',
@@ -1439,18 +1501,36 @@ function drawSheet() {
     const next = document.getElementById('hurry');
     next?.classList.add('tutorial-target');
   }
-  document.getElementById('hurry')?.addEventListener('click', () => {
-    if (menuPausedAt !== null || document.hidden || !s || s.card) return;
-    if (tutorial === 'result') finishTutorial();
-    if (s.phase !== 'day') {
-      turnAt = 1;
-      return;
-    }
-    carry = 0;
-    if (!tryAdvance(runToCard)) return;
-    writeSave();
-    drawDay();
-  });
+  const next = nextSlot.querySelector<HTMLButtonElement>('#hurry');
+  if (!next) return;
+  const controls = pageControls();
+  guardedResult = { button: next, ready: controls.ready };
+  const journal = required(document.getElementById('journal'));
+  const first = journal.querySelector<HTMLElement>('[data-result-line]');
+  if (first) {
+    // Earlier entries remain accessible by scrolling back. Start at the first line of this answer.
+    journal.scrollTop = Math.max(
+      0,
+      journal.scrollTop + first.getBoundingClientRect().top - journal.getBoundingClientRect().top - 16,
+    );
+  } else journal.scrollTop = journal.scrollHeight;
+  resultReading = readingEnd(journal);
+  controls.bind(
+    next,
+    () => {
+      if (!s || s.card || resultReading?.revealMore()) return;
+      if (tutorial === 'result') finishTutorial();
+      if (s.phase !== 'day') {
+        turnAt = 1;
+        return;
+      }
+      carry = 0;
+      if (!tryAdvance(runToCard)) return;
+      writeSave();
+      drawDay();
+    },
+    () => menuPausedAt === null && !document.hidden,
+  );
 }
 
 function cardHtml(v: CardView): string {

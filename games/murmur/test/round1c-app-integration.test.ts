@@ -88,14 +88,15 @@ it('plays a choice with the guide off and reports blocked storage without waitin
   }
 });
 
-it('mounts the moment between journal and card and routes advice, silence, and timeout to it', async () => {
+it('mounts the moment before the journal and routes advice, silence, and timeout to it', async () => {
   vi.clearAllMocks();
   const { actForAnswer, mountScene } = await import('../src/ui/scene/scene.ts');
   app.tester.start(17);
   app.tester.skipToCard();
   const element = document.getElementById('day-scene');
-  expect(element?.previousElementSibling?.id).toBe('journal-live');
-  expect(element?.nextElementSibling?.id).toBe('sheet');
+  expect(element?.previousElementSibling?.className).toBe('state-strip');
+  expect(element?.nextElementSibling?.id).toBe('journal');
+  expect(element?.nextElementSibling?.nextElementSibling?.nextElementSibling?.id).toBe('sheet');
   expect(mountScene).toHaveBeenCalledWith(element, { look: 'ink', reducedMotion: true, sound: true });
   const state = required(app.tester.state);
   expect(scene.show).toHaveBeenCalledTimes(1);

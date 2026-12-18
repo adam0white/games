@@ -1122,21 +1122,18 @@ summary {
   margin-top: 2px;
 }
 #next-choice-slot:not(:empty) {
-  padding: 0 16px calc(8px + var(--safe-b));
+  flex: 1;
 }
 #next-choice-slot:empty {
   display: none;
 }
 #hurry {
   width: 100%;
-  min-height: 52px;
-  font-size: inherit;
+  min-height: 44px;
+  font-size: max(17px, 1rem);
 }
-@media (min-width: 700px) {
-  #next-choice-slot {
-    grid-column: 1 / -1;
-    grid-row: -1;
-  }
+.state-strip:has(#hurry) .state-time:has(#state-words:empty) {
+  flex: 0;
 }
 .state-strip.urgent {
   color: var(--ink);
@@ -2286,10 +2283,14 @@ body {
     flex-basis: 48px;
     height: 48px;
   }
-  .day .state-strip:has(#state-words:empty):not(:has(#resume-day:not([hidden]))) {
+  .day .state-strip:has(#state-words:empty):not(:has(#hurry, #resume-day:not([hidden]))) {
     flex-basis: 0;
     height: 0;
     padding-block: 0;
+  }
+  .day .state-strip:has(#hurry) {
+    flex-basis: 48px;
+    height: 48px;
   }
   .day.has-card .state-time {
     flex-direction: row;

@@ -257,6 +257,7 @@ it('records the finished month and named month and call screens in the productio
     const page = await context.newPage();
     await page.clock.install();
     await page.goto('https://play.adamwhite.work/murmur/?with=halil');
+    await page.locator('.halil .lk-telemetry-notice').waitFor();
     await page.locator('#hl-go').waitFor();
     for (let n = 0; n < 90 && (await page.locator('.halil').getAttribute('data-step')) !== 'last'; n++) {
       await page.clock.runFor(400);
@@ -281,6 +282,9 @@ it('records the finished month and named month and call screens in the productio
             eidWordUsed: false,
           },
         });
+    await page.locator('#hl-text').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
     await page.locator('#hl-stop').click();
     await page.getByRole('heading', { name: 'A phone call' }).waitFor();
     await page.clock.runFor(20_100);

@@ -19,7 +19,7 @@ export function callAtAddress(): { keep: Storage | null; before: Before; variant
   const requested = params.get('call');
   const variant = isCallVariant(requested) ? requested : CALL_VARIANT;
   try {
-    const before = loadCall(localStorage)?.before ?? bothFinished(localStorage);
+    const before = loadCall(localStorage, variant)?.before ?? bothFinished(localStorage);
     if (before) return { keep: localStorage, before, variant };
   } catch {}
   return { keep: null, before: MIDDLING, variant };

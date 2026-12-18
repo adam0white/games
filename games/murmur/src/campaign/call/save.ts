@@ -3,12 +3,16 @@
 import { completed } from '../../sim/facts.ts';
 import type { GameState } from '../../sim/types.ts';
 import { load as loadHalil } from '../halil/save.ts';
-import { type Before, type Call, type CallVariant, isCallVariant, replay, TAPS, type Tap } from './rules.ts';
+import { type Before, type Call, type CallVariant, replay, TAPS, type Tap } from './rules.ts';
 
-export const CALL_SAVE = 'murmur-call-v1';
+export const CALL_SAVE = {
+  delivery: 'murmur-call-delivery-v2',
+  collection: 'murmur-call-collection-v2',
+} as const;
 /** Written when Dilan's first week ends. It stays when the week itself is replaced. */
 export const FINISHED = 'murmur-finished-v1';
-const FORMAT = 'murmur-call/1';
+const FORMAT = 'murmur-call/2';
+const LEGACY_SAVE = 'murmur-call-v1';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const read = (store: Store, key: string): Record<string, unknown> | null => {
@@ -70,43 +74,42 @@ function validBefore(value: unknown): value is Before {
   );
 }
 
-type CallRecord = { variant: CallVariant; before: Before; taps: readonly Tap[] };
+type CallRecord = { variant: CallVariant; before: Before; taps: readonly Tap[]; savedAt: number; call: Call };
 
-function decode(saved: unknown): (CallRecord & { call: Call }) | null {
-  if (!saved || typeof saved !== 'object') return null;
-  const { variant = 'delivery', before, taps } = saved as Record<string, unknown>;
-  if (!isCallVariant(variant) || !Array.isArray(taps) || !validBefore(before)) return null;
+function readCall(store: Store, variant: CallVariant): CallRecord | null {
+  const saved = read(store, CALL_SAVE[variant]);
+  if (saved?.format !== FORMAT || saved.variant !== variant) return null;
+  const { before, taps, savedAt } = saved;
+  if (!validBefore(before) || !Array.isArray(taps)) return null;
+  if (typeof savedAt !== 'number' || !Number.isSafeInteger(savedAt) || savedAt < 0) return null;
   if (!taps.every((tap) => TAPS.includes(tap))) return null;
   try {
-    return { variant, before, taps, call: replay(before, taps) };
+    return { variant, before, taps, savedAt, call: replay(before, taps) };
   } catch {
     return null;
   }
 }
 
 /** The title opens the last script played. A script link opens only that script's record. */
-export function loadCall(store: Store, variant?: CallVariant): (CallRecord & { call: Call }) | null {
-  const saved = read(store, CALL_SAVE);
-  if (saved?.format !== FORMAT) return null;
-  const latest = decode(saved);
-  if (latest && (variant === undefined || latest.variant === variant)) return latest;
-  const other = decode(saved.other);
-  return other && (variant === undefined || other.variant === variant) ? other : null;
+export function loadCall(store: Store, variant?: CallVariant): CallRecord | null {
+  if (variant) return readCall(store, variant);
+  const delivery = readCall(store, 'delivery');
+  const collection = readCall(store, 'collection');
+  if (!delivery) return collection;
+  return collection && collection.savedAt > delivery.savedAt ? collection : delivery;
+}
+
+/** An old call save only makes the call available from the title. Its facts and taps are obsolete. */
+export function hasPlayedCall(store: Store | null): boolean {
+  return store !== null && (loadCall(store) !== null || read(store, LEGACY_SAVE)?.format === 'murmur-call/1');
 }
 
 /** Returns false when the browser would not store it. */
 export function storeCall(store: Store, variant: CallVariant, before: Before, taps: readonly Tap[]): boolean {
   try {
-    const other = loadCall(store, variant === 'delivery' ? 'collection' : 'delivery');
     store.setItem(
-      CALL_SAVE,
-      JSON.stringify({
-        format: FORMAT,
-        variant,
-        before,
-        taps,
-        other: other && { variant: other.variant, before: other.before, taps: other.taps },
-      }),
+      CALL_SAVE[variant],
+      JSON.stringify({ format: FORMAT, variant, before, taps, savedAt: Date.now() }),
     );
     return true;
   } catch {

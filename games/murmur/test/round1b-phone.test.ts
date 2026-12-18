@@ -42,6 +42,8 @@ it('shows a fully legible card before starting the clock and guards all new choi
     await page.clock.runFor(450);
     await page.locator('.opt').first().tap();
     const next = page.getByRole('button', { name: 'Next choice' });
+    expect(await next.isDisabled()).toBe(true);
+    await page.clock.runFor(380);
     // Run the actual Next handler and inspect the incoming card before a frame can elapse.
     const initial = await next.evaluate((button) => {
       (button as HTMLButtonElement).click();
@@ -80,6 +82,7 @@ it('ignores a press started on Next choice and released on the incoming card', a
   await phone(async (page) => {
     await page.clock.runFor(450);
     await page.locator('.opt').first().tap();
+    await page.clock.runFor(380);
     const next = await page.locator('#hurry').boundingBox();
     if (!next) throw Error('Missing Next choice');
     await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2);
@@ -91,6 +94,13 @@ it('ignores a press started on Next choice and released on the incoming card', a
     if (!hush) throw Error('Missing Say nothing');
     await page.mouse.move(hush.x + hush.width / 2, hush.y + hush.height / 2);
     await page.mouse.up();
+    expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
+    for (const choice of await page.locator('.opt, #hush').all()) {
+      const box = await choice.boundingBox();
+      if (!box) throw Error('Missing choice');
+      expect(next.y + next.height).toBeLessThanOrEqual(box.y);
+    }
+    await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2);
     expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
     await page.locator('#hush').tap();
     expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(2);
@@ -146,9 +156,11 @@ it('puts the voice and its choices together on the phone', async () => {
     expect(await page.locator('.your-head #shared-willingness').textContent()).toBe('She’s listening.');
     expect(await page.locator('.opt .lean').count()).toBe(0);
     await page.locator('[data-o="up"]').tap();
+    await page.clock.runFor(380);
     await page.locator('#hurry').tap();
     await page.clock.runFor(450);
     await page.locator('[data-o="reply"]').tap();
+    await page.clock.runFor(380);
     await page.locator('#hurry').tap();
     expect(await page.locator('#journal').textContent()).toContain('She sent Aylin a thumbs-up');
     expect(await page.locator('#journal').isVisible()).toBe(false);

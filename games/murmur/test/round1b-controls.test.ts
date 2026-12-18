@@ -177,7 +177,7 @@ it('places Next separately and ignores a release without a press on the incoming
   tick(400);
   button('.opt').click();
   expect(button('#hurry').parentElement?.id).toBe('next-choice-slot');
-  expect(document.getElementById('sheet')?.nextElementSibling).toBe(button('#hurry').parentElement);
+  expect(button('#hurry').closest('.state-strip')).not.toBeNull();
   for (let i = 0; i < 80; i++) tick(250);
   expect(document.getElementById('hurry')).toBeNull();
   expect(game.state?.card?.moment).toBe('note-1');
@@ -194,6 +194,9 @@ it('requires a fresh press on Say nothing after activating Next choice', () => {
   tick(16);
   tick(400);
   button('.opt').click();
+  button('#hurry').click();
+  expect(game.state?.card).toBeNull();
+  tick(380);
   button('#hurry').click();
   const silence = button('#hush');
   expect(silence.disabled).toBe(true);
@@ -402,6 +405,7 @@ it('starts week two and leaves the next card unanswered after Next', async () =>
       if (s.card?.moment === 'returns-8') {
         game.say('let');
         const count = s.inputs.length;
+        tick(380);
         button('#hurry').click();
         expect(game.view()).toMatchObject({ id: 'bus-8', scene: expect.stringContaining('on the bus') });
         const silence = button('#hush');

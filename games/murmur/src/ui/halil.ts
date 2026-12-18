@@ -22,15 +22,14 @@ import { textOf } from '../campaign/halil/text.ts';
 import { accepts, apply, begin, type Input, partOf, replay, type Story } from '../campaign/halil/view.ts';
 import { showFeedback } from './feedback.ts';
 import { gameMenuSections, openGamePanel } from './game-menu.ts';
-import { esc, go, html, pencilHtml, reader, reading, wordCounter } from './halil-page.ts';
+import { describeChoices, esc, go, html, pencilHtml, reader, reading, wordCounter } from './halil-page.ts';
 import { lab } from './lab.ts';
+import { pageControls } from './page-controls.ts';
 import { mountScene, type SceneHandle } from './scene/scene.ts';
 import type { ActKind, Look, SceneSpec } from './scene/types.ts';
 import { bindPeople, foreignHtml } from './title.ts';
 
 const HOLD_MS = 600;
-/** A tap meant for the last page must not answer this one. */
-const GUARD_MS = 350;
 /** The first card where a plain word can never be enough. */
 const FIRST_HARD = 'hl-1-door';
 /** Her notebook and the last call end on their own words. Nothing is said about you under them. */
@@ -55,6 +54,7 @@ export interface MonthRecorder {
 
 export interface HalilOptions {
   leave(): void;
+  notice?: HTMLElement;
   /** Where the player is, for the same screen record the other story keeps. */
   screen(name: string): void;
   track(run: MonthRecorder | null): void;
@@ -86,9 +86,10 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   const loaded = keep ? load(keep) : { kind: 'none' as const };
   // A month this code cannot read is never written over unasked. It can be taken away as a file.
   if (loaded.kind === 'foreign') {
-    options.screen('halil: saved month unavailable');
     app.innerHTML = `<main class="page title"><div class="page-body"><h1>Halil</h1>
       <div class="person"><div class="actions">${foreignHtml()}<button class="quiet" id="hl-title-page">To the title page</button></div></div></div></main>`;
+    if (options.notice) app.querySelector('.page-body')?.prepend(options.notice);
+    options.screen('halil: saved month unavailable');
     bindPeople(app, () => openHalil(app, options), keep);
     app.querySelector('#hl-title-page')?.addEventListener('click', options.leave);
     return;
@@ -97,8 +98,6 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   let story: Story = loaded.kind === 'ok' ? loaded.story : begin();
   let kept = keep !== null;
   const track = () => options.track({ key: performance.now(), read: () => monthRun(story, inputs) });
-  track();
-  let shownAt = 0;
   let pictureTimer = 0;
   let cancelHold: (() => void) | null = null;
   let hints = pref(HINTS) === '1';
@@ -116,6 +115,8 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   </main>`;
   const root = app.querySelector('.halil') as HTMLElement;
   const page = app.querySelector('#hl-page') as HTMLElement;
+  if (options.notice) root.querySelector('.hl-top')?.after(options.notice);
+  track();
   const scene: SceneHandle = mountScene(app.querySelector('#hl-scene') as HTMLElement, {
     look: look(),
     reducedMotion: reduced.matches,
@@ -136,7 +137,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   }
 
   function take(input: Input) {
-    if (performance.now() - shownAt < GUARD_MS || !accepts(story).includes(input)) return;
+    if (!accepts(story).includes(input)) return;
     cancelHold?.();
     const before = story;
     story = apply(story, input);
@@ -293,8 +294,11 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const n = TIMES[PARTS_OF_MONTH[part - 1]?.words ?? 0];
     if (part === 1)
       return `You are a voice in Halil’s head. The other one is in pencil. Speak or stay quiet and see what he does. You can speak ${n} today.`;
-    if (part > 5) return 'A new day. You can speak once more, if he needs you.';
-    return `A new day. You can speak ${n} today, one time fewer. He needs less from you now.`;
+    if (part > 5) return 'A new day. You can speak once today.';
+    const progress = Object.values(story.head.stage).some((stage) => stage === 3)
+      ? ' He can do more on his own now.'
+      : '';
+    return `A new day. You can speak ${n} today.${progress}`;
   }
 
   function firstNightWithWords(part: number): boolean {
@@ -392,9 +396,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     return null;
   }
 
-  const onward = (input: Input) => () => take(input);
-
-  function bindSay(button: HTMLButtonElement) {
+  function bindSay(button: HTMLButtonElement, ready: () => boolean) {
     const second = button.dataset.say === '1';
     const say: Input = second ? 'say2' : 'say';
     const insist: Input = second ? 'insist2' : 'insist';
@@ -408,7 +410,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     };
     button.addEventListener('contextmenu', (e) => e.preventDefault());
     button.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || !e.isPrimary || performance.now() - shownAt < GUARD_MS) return;
+      if (e.button !== 0 || !e.isPrimary || !ready()) return;
       cancelHold?.();
       press = { id: e.pointerId, x: e.clientX, y: e.clientY };
       cancelHold = stop;
@@ -431,12 +433,12 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     });
     // A keyboard or a screen reader sends a click with no pointer behind it.
     button.addEventListener('click', (e) => {
-      if (e.detail === 0) take(e.shiftKey ? insist : say);
+      if (e.detail === 0 && ready()) take(e.shiftKey ? insist : say);
     });
   }
 
   function draw(before: Story | null, input: Input | null) {
-    shownAt = performance.now();
+    const controls = pageControls();
     const step = story.step;
     const part = partOf(step);
     const at = minute();
@@ -453,13 +455,23 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     page.innerHTML = `${kept ? '' : '<p class="hl-warn" role="status">This browser is not keeping your place. If you close the page, the month starts again.</p>'}${stepHtml()}`;
     const text = page.querySelector<HTMLElement>('#hl-text');
     read.watch();
-    page.querySelector('#hl-go')?.addEventListener('click', onward('go'));
-    page.querySelector('#hl-quiet')?.addEventListener('click', onward('quiet'));
-    page.querySelector('#hl-word')?.addEventListener('click', () => take('say'));
-    page.querySelector('#hl-stop')?.addEventListener('click', () => {
-      if (performance.now() - shownAt >= GUARD_MS) leave();
+    if (step.kind === 'card' || step.kind === 'eid-ask') describeChoices(page);
+    const bind = (selector: string, act: () => void) =>
+      controls.bind(page.querySelector<HTMLButtonElement>(selector), act);
+    const onward = (input: Input) => {
+      if (!read.revealMore()) take(input);
+    };
+    bind('#hl-go', () => onward('go'));
+    const quiet = page.querySelector<HTMLButtonElement>('#hl-quiet');
+    controls.bind(quiet, () => {
+      if (quiet?.classList.contains('primary')) onward('quiet');
+      else take('quiet');
     });
-    for (const b of page.querySelectorAll<HTMLButtonElement>('[data-say]')) bindSay(b);
+    bind('#hl-word', () => take('say'));
+    bind('#hl-stop', () => {
+      if (step.kind !== 'last' || !read.revealMore()) leave();
+    });
+    for (const b of page.querySelectorAll<HTMLButtonElement>('[data-say]')) bindSay(b, controls.ready);
     page.querySelector('#hl-look')?.addEventListener('click', (e) => {
       (e.currentTarget as HTMLElement).hidden = true;
       const line = page.querySelector<HTMLElement>('#hl-looked');
@@ -470,14 +482,13 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       if (text) text.scrollTop = text.scrollHeight;
       read.fade();
     });
-    page.querySelector('#hl-again')?.addEventListener('click', () => {
-      if (performance.now() - shownAt < GUARD_MS) return;
+    bind('#hl-again', () => {
       page.querySelector('#hl-sure')?.removeAttribute('hidden');
       page.querySelector('#hl-again')?.setAttribute('hidden', '');
       page.querySelector<HTMLElement>('#hl-sure-go')?.focus();
     });
-    page.querySelector('#hl-sure-no')?.addEventListener('click', () => draw(null, null));
-    page.querySelector('#hl-sure-go')?.addEventListener('click', () => {
+    bind('#hl-sure-no', () => draw(null, null));
+    bind('#hl-sure-go', () => {
       if (keep) clear(keep);
       inputs = [];
       story = begin();
@@ -492,10 +503,14 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
 
   // ---------- menu ----------
 
-  function information() {
+  const infoButton = root.querySelector<HTMLButtonElement>('#hl-info') as HTMLButtonElement;
+  const menuButton = root.querySelector<HTMLButtonElement>('#hl-menu') as HTMLButtonElement;
+
+  function information(opener = infoButton) {
     cancelHold?.();
     openGamePanel(
       root,
+      opener,
       'info-wrap',
       `<section class="info-panel" role="dialog" aria-modal="true" aria-label="Information">
         <button class="overlay-close" data-close aria-label="Close information">×</button>
@@ -517,6 +532,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     let muted = pref(MUTED) === '1';
     const { el, close } = openGamePanel(
       root,
+      menuButton,
       'backpage-wrap',
       `<section class="backpage" role="dialog" aria-modal="true" aria-label="Game menu">
         <div class="menu-heading"><h2>Game menu · ${esc(when)}</h2><button data-close aria-label="Close game menu">×</button></div>
@@ -545,7 +561,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     });
     el.querySelector('#hl-guide')?.addEventListener('click', () => {
       close();
-      information();
+      information(menuButton);
     });
     el.querySelector('#hl-feedback')?.addEventListener('click', () => {
       close();
@@ -578,8 +594,8 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
         for (const item of pictures) item.setAttribute('aria-pressed', String(item === button));
       });
   }
-  app.querySelector('#hl-info')?.addEventListener('click', information);
-  app.querySelector('#hl-menu')?.addEventListener('click', menu);
+  infoButton.addEventListener('click', () => information());
+  menuButton.addEventListener('click', menu);
 
   draw(null, null);
   app.querySelector<HTMLElement>('.hl-when')?.focus({ preventScroll: true });

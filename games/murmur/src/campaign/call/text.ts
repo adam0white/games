@@ -42,13 +42,15 @@ const ringsMum = (c: Call) =>
   c.before.calls >= OFTEN
     ? 'On the way home Dilan rings Mum. She has nothing to report. She rings anyway.'
     : 'On the way home Dilan takes her phone out at Mum’s stop. She keeps it in her hand when the bus moves off.';
-const nextShift = (c: Call) =>
+const nextShift = (variant: CallVariant, c: Call) =>
   c.before.owned
     ? 'At work she puts her initials beside her own corrections.'
     : c.before.spokeUp
       ? 'At work she tells the supervisor why Ece had to bring the box back.'
       : c.before.blamed
-        ? 'At work she leaves the scanner beside Ece’s sheet. Her own correction is still unsigned.'
+        ? variant === 'collection' && c.did.ring === 'said'
+          ? 'At work she puts the signed correction beside Ece’s sheet.'
+          : 'At work she leaves the scanner beside Ece’s sheet. Her own correction is still unsigned.'
         : 'At work she reads the address back before the van leaves.';
 const nextMorning = (c: Call) =>
   c.before.table
@@ -62,7 +64,6 @@ const selinLater = (c: Call) =>
     : c.before.plain
       ? 'When Rıza drops by, Halil tells him what happened before he’s asked.'
       : 'When Selin rings, he answers. He says he’s fine, then asks if she has time.';
-const end = (c: Call): Raw => [ringsMum(c), nextShift(c), nextMorning(c), selinLater(c)];
 
 const DELIVERY: Record<CallId, CallText> = {
   ring: {
@@ -146,9 +147,9 @@ const DELIVERY: Record<CallId, CallText> = {
       'DILAN: Do you need a minute? I’ve got one.',
       'HALIL: I don’t know. I wanted her to have the radio. Now I keep looking at where it was.',
       c.before.calls >= OFTEN
-        ? 'DILAN: I keep ringing my mum from the bus. All I’ve got to tell her is which bus.'
-        : 'DILAN: I keep thinking I’ll ring Mum from the bus. Then I can’t think what to say.',
-      'HALIL: You can tell her which bus.',
+        ? 'DILAN: I’ve been ringing Mum. I don’t always have anything to say.'
+        : 'DILAN: I keep thinking I’ll ring Mum. Then I can’t think what to say.',
+      'HALIL: She might have something to say.',
       'Dilan lets the returns van go without looking up.',
     ],
     alone: () => [
@@ -283,4 +284,9 @@ export const callScript = (variant: CallVariant) => ({
   ] satisfies Raw,
 });
 
-export const lastLines = end;
+export const lastLines = (variant: CallVariant, c: Call): Raw => [
+  ringsMum(c),
+  nextShift(variant, c),
+  nextMorning(c),
+  selinLater(c),
+];

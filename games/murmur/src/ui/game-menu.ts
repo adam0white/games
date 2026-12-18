@@ -31,8 +31,13 @@ export function gameMenuSections({
 }
 
 /** A story panel that keeps keyboard focus and leaves the page underneath in place. */
-export function openGamePanel(root: HTMLElement, className: string, markup: string, onClose?: () => void) {
-  const previous = document.activeElement as HTMLElement | null;
+export function openGamePanel(
+  root: HTMLElement,
+  opener: HTMLElement,
+  className: string,
+  markup: string,
+  onClose?: () => void,
+) {
   const el = document.createElement('div');
   el.className = className;
   el.innerHTML = markup;
@@ -43,7 +48,7 @@ export function openGamePanel(root: HTMLElement, className: string, markup: stri
     el.remove();
     root.inert = false;
     onClose?.();
-    previous?.focus({ preventScroll: true });
+    opener.focus({ preventScroll: true });
   };
   el.addEventListener('click', (event) => {
     if (event.target === el) close();

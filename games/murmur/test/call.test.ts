@@ -18,7 +18,14 @@ import {
   replay,
   type Tap,
 } from '../src/campaign/call/rules.ts';
-import { bothFinished, CALL_SAVE, FINISHED, loadCall, storeCall } from '../src/campaign/call/save.ts';
+import {
+  bothFinished,
+  CALL_SAVE,
+  FINISHED,
+  hasPlayedCall,
+  loadCall,
+  storeCall,
+} from '../src/campaign/call/save.ts';
 import { callScript, lastLines } from '../src/campaign/call/text.ts';
 import { lines } from '../src/campaign/halil/lines.ts';
 import { monthRun, monthScreen } from '../src/campaign/halil/record.ts';
@@ -60,7 +67,7 @@ function* calls(
     for (let now = open.pop(); now; now = open.pop()) {
       const { call, taps, shown } = now;
       if (call.step.kind === 'last') {
-        yield { call, taps, shown: [...shown, ...lastLines(call).filter((x) => x !== false)] };
+        yield { call, taps, shown: [...shown, ...lastLines(variant, call).filter((x) => x !== false)] };
         continue;
       }
       for (const tap of accepts(call)) {
@@ -143,10 +150,21 @@ describe('the call', () => {
       expect(all.includes('At work she tells the supervisor')).toBe(
         !call.before.owned && call.before.spokeUp,
       );
+      const blamed = !call.before.owned && !call.before.spokeUp && call.before.blamed;
+      const signed = variant === 'collection' && call.did.ring === 'said';
+      expect(all.includes('She signs the correction and dials the sender.')).toBe(signed);
+      expect(all.includes('At work she puts the signed correction beside Ece’s sheet.')).toBe(
+        blamed && signed,
+      );
+      expect(all.includes('Her own correction is still unsigned.')).toBe(blamed && !signed);
       if (variant === 'delivery') {
         expect(all.includes('Dad, you can just ring.')).toBe(!did(call, 'true'));
         expect(all.includes('seventeen on the receipt')).toBe(did(call, 'true'));
         expect(all.includes('She leaves his number on the desk')).toBe(!did(call, 'stay'));
+        expect(all.includes('I’ve been ringing Mum.')).toBe(
+          call.did.stay === 'said' && call.before.calls >= 3,
+        );
+        expect(all).not.toMatch(/ring(?:ing)? (?:my )?mum from the bus/i);
       } else {
         expect(all.includes('She’s bringing it back to me.')).toBe(did(call, 'true'));
         expect(all.includes('I heard you.')).toBe(!did(call, 'stay'));
@@ -190,37 +208,74 @@ describe('when it may ring', () => {
     const others = new Map(at.map);
     expect(storeCall(at, 'delivery', ALWAYS, ['go', 'say'])).toBe(true);
     expect(loadCall(at)?.call.step).toEqual({ kind: 'after', id: 'ring' });
+    expect(hasPlayedCall(at)).toBe(true);
     for (const [key, value] of others) expect(at.map.get(key)).toBe(value);
-    expect([...at.map.keys()].filter((key) => !others.has(key))).toEqual([CALL_SAVE]);
+    expect([...at.map.keys()].filter((key) => !others.has(key))).toEqual([CALL_SAVE.delivery]);
+    const record = { format: 'murmur-call/2', variant: 'delivery', before: ALWAYS, taps: ['go'], savedAt: 0 };
     for (const raw of [
       '{',
       '{}',
-      JSON.stringify({ format: 'murmur-call/1', taps: ['go'] }),
-      JSON.stringify({ format: 'murmur-call/1', before: { ...ALWAYS, calls: -1 }, taps: ['go'] }),
-      JSON.stringify({ format: 'murmur-call/1', before: ALWAYS, taps: ['say'] }),
-      JSON.stringify({ format: 'murmur-call/1', variant: 'unknown', before: ALWAYS, taps: ['go'] }),
+      JSON.stringify({ ...record, format: 'murmur-call/1' }),
+      JSON.stringify({ ...record, before: undefined }),
+      JSON.stringify({ ...record, before: { ...ALWAYS, calls: -1 } }),
+      JSON.stringify({ ...record, taps: ['say'] }),
+      JSON.stringify({ ...record, variant: 'collection' }),
+      JSON.stringify({ ...record, savedAt: -1 }),
     ])
-      expect(loadCall(store({ [CALL_SAVE]: raw }))).toBeNull();
+      expect(loadCall(store({ [CALL_SAVE.delivery]: raw }))).toBeNull();
   });
 
-  it('preserves a finished legacy delivery when collection is opened and keeps both places on return', () => {
-    const taps = ['go', 'quiet', 'go', 'quiet', 'go', 'quiet', 'go', 'quiet', 'go'] as const;
-    const at = store({ [CALL_SAVE]: JSON.stringify({ format: 'murmur-call/1', before: ALWAYS, taps }) });
-    expect(loadCall(at, 'collection')).toBeNull();
-    expect(loadCall(at)).toMatchObject({ variant: 'delivery', call: { step: { kind: 'last' } } });
-    expect(storeCall(at, 'collection', NEVER, ['go', 'say'])).toBe(true);
-    expect(loadCall(at)).toMatchObject({
-      variant: 'collection',
-      call: { step: { kind: 'after', id: 'ring' }, words: 1 },
+  it('recognizes an old save on the title without replaying its taps or carrying over its facts', () => {
+    const legacy = JSON.stringify({
+      format: 'murmur-call/1',
+      before: { ...NEVER, calls: 3 },
+      taps: ['go', 'quiet'],
     });
+    const at = store({ 'murmur-call-v1': legacy });
+    expect(hasPlayedCall(store())).toBe(false);
+    expect(hasPlayedCall(at)).toBe(true);
+    expect(loadCall(at, 'collection')).toBeNull();
+    expect(loadCall(at, 'delivery')).toBeNull();
+    expect(loadCall(at)).toBeNull();
+    expect(storeCall(at, 'delivery', ALWAYS, [])).toBe(true);
+    expect(at.map.get('murmur-call-v1')).toBe(legacy);
     expect(loadCall(at, 'delivery')).toMatchObject({
       before: ALWAYS,
-      taps,
-      call: { step: { kind: 'last' } },
+      taps: [],
+      call: { step: { kind: 'open' } },
     });
-    expect(storeCall(at, 'delivery', ALWAYS, taps)).toBe(true);
-    expect(loadCall(at)?.variant).toBe('delivery');
+  });
+
+  it('keeps both places when another script and an old tab write during a delivery write', () => {
+    const at = store();
+    const getItem = vi.fn(at.getItem);
+    const now = vi.spyOn(Date, 'now').mockReturnValueOnce(100).mockReturnValueOnce(101);
+    try {
+      expect(
+        storeCall(
+          {
+            getItem,
+            setItem(key, value) {
+              expect(storeCall(at, 'collection', NEVER, ['go', 'say'])).toBe(true);
+              at.setItem(
+                'murmur-call-v1',
+                JSON.stringify({ format: 'murmur-call/1', before: NEVER, taps: [] }),
+              );
+              at.setItem(key, value);
+            },
+          },
+          'delivery',
+          ALWAYS,
+          ['go'],
+        ),
+      ).toBe(true);
+    } finally {
+      now.mockRestore();
+    }
+    expect(getItem).not.toHaveBeenCalled();
+    expect(loadCall(at)?.variant).toBe('collection');
     expect(loadCall(at, 'collection')).toMatchObject({ before: NEVER, taps: ['go', 'say'] });
+    expect(loadCall(at, 'delivery')).toMatchObject({ before: ALWAYS, taps: ['go'] });
   });
 
   it('accepts either script link, defaults at the plain call link, and does not write on address lookup', () => {
@@ -237,15 +292,19 @@ describe('when it may ring', () => {
       expect(address('?with=call&call=delivery')?.variant).toBe('delivery');
       expect(address('?with=call&call=collection')?.variant).toBe('collection');
       expect(at.map.size).toBe(0);
+      const old = JSON.stringify({ format: 'murmur-call/1', before: NEVER, taps: ['go', 'quiet'] });
+      at.setItem('murmur-call-v1', old);
+      expect(address('?with=call')).toEqual({ keep: null, before: MIDDLING, variant: CALL_VARIANT });
       storeCall(at, 'collection', NEVER, ['go']);
-      const prior = at.map.get(CALL_SAVE);
-      expect(address('?with=call')).toEqual({ keep: at, before: NEVER, variant: CALL_VARIANT });
+      const prior = at.map.get(CALL_SAVE.collection);
+      expect(address('?with=call')).toEqual({ keep: null, before: MIDDLING, variant: CALL_VARIANT });
       expect(address('?with=call&call=collection')).toEqual({
         keep: at,
         before: NEVER,
         variant: 'collection',
       });
-      expect(at.map.get(CALL_SAVE)).toBe(prior);
+      expect(at.map.get(CALL_SAVE.collection)).toBe(prior);
+      expect(at.map.has(CALL_SAVE.delivery)).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }
