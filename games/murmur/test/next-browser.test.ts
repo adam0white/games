@@ -120,6 +120,8 @@ for (const compression of ['gzip', 'checkpoint'])
       );
       await page.getByRole('button', { name: 'Back to the game' }).click();
       await page.locator('#cont').click();
+      await expect(page.locator('#opening-week').textContent()).resolves.toContain('Opening your week');
+      await page.clock.runFor(20);
       await page.locator('#hush').waitFor();
       // The countdown starts on the first frame that shows the card (round 1b), so let that one frame run.
       await page.clock.runFor(16);

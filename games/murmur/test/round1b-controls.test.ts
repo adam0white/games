@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { GAME_VERSION, queueInput, runToCard } from '../src/sim/game.ts';
 import * as journal from '../src/ui/journal.ts';
+import { memoryDb } from './memory-db.ts';
 
 vi.mock('../src/ui/lab.ts', () => ({
   lab: { screen: vi.fn(), setPersonaRecording: vi.fn(), captureSave: vi.fn(), milestone: vi.fn() },
@@ -21,6 +22,7 @@ const readJournal = journal.liveRecords;
 
 beforeAll(async () => {
   document.body.innerHTML = '<main id="app"></main>';
+  vi.stubGlobal('indexedDB', memoryDb());
   localStorage.setItem('murmur-warning-muted', '1');
   localStorage.setItem('murmur-scene-look', 'off');
   vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {

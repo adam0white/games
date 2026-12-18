@@ -10,7 +10,6 @@ import { PEOPLE_ACROSS_GAMES, telemetryNotice, telemetryToggle } from '@adam0whi
 import { bothFinished, CALL_SAVE, keepFinished, loadCall } from '../campaign/call/save.ts';
 import { castIntroduction } from '../sim/canonical-cast.ts';
 import { PULL, YOU } from '../sim/dilan-content.ts';
-import { playedFirstWeek } from '../sim/firstweek.ts';
 import {
   anotherWeek,
   type CardView,
@@ -88,6 +87,7 @@ import {
 import { pullWords } from './remembered.ts';
 import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
+import { openSecondWeek } from './second-week.ts';
 import { notebookTally } from './tally.ts';
 import { bindPeople, halilScene, PREMISE, peopleHtml, titleScene } from './title.ts';
 import { openWeekFile, type WeekFile, weekFile } from './week-file.ts';
@@ -271,11 +271,14 @@ function drawSaveWarning() {
 }
 
 /** Write only over the week this tab loaded, saved, or was given permission to replace. */
-function writeLog(current: GameState) {
-  if (readPref(SAVE) !== saveAuthority) throw new Error('The saved week changed in another tab.');
-  const log = weekLog(current, weekId, current.phase === 'day' ? carry % 1 : 0);
-  const raw = JSON.stringify(log);
+function storeLog(raw: string, approved: string | null) {
+  if (readPref(SAVE) !== approved) throw new Error('The saved week changed in another tab.');
   localStorage.setItem(SAVE, raw);
+}
+
+function writeLog(current: GameState) {
+  const raw = JSON.stringify(weekLog(current, weekId, current.phase === 'day' ? carry % 1 : 0));
+  storeLog(raw, saveAuthority);
   saveAuthority = raw;
   lab.captureSave(labRun(current));
 }
@@ -549,7 +552,8 @@ export async function start() {
   // Do not allow the title's autosend hook to capture a cached continuing run.
   await gateContinuity(recordingState(s));
   lab.trackRun(() => s && labRun(s), {
-    runKey: () => s?.seed ?? 'title',
+    // Separate starts can have the same seed.
+    runKey: () => (s ? weekId : 'title'),
     getLogs: () => s?.log.slice(-40).map((line) => line.text) ?? [],
   });
   const call = callAtAddress();
@@ -641,6 +645,51 @@ function showCall(options: Omit<CallOptions, 'look' | 'sound'>) {
 
 /** A week whose copy this version refused to open. */
 let refusedWeek = '';
+let openingWeek = false;
+
+async function whileOpeningWeek(
+  words: string,
+  failure: string,
+  retry: () => void,
+  open: (attempt: number, status: HTMLElement) => Promise<void>,
+) {
+  if (openingWeek) return;
+  openingWeek = true;
+  const attempt = ++loadGeneration;
+  try {
+    destroyScene();
+    cancelAnimationFrame(raf);
+    releaseWake();
+    screen = 'title';
+    app.innerHTML =
+      '<div class="page title"><div class="page-body"><p id="opening-week" role="status" tabindex="-1"></p></div></div>';
+    const status = required(document.getElementById('opening-week'));
+    status.textContent = words;
+    status.focus();
+    // Wait for a paint. The timeout also lets a background tab finish opening.
+    await new Promise<void>((resolve) => {
+      const frame = requestAnimationFrame(() => {
+        clearTimeout(timeout);
+        setTimeout(finish, 0);
+      });
+      const timeout = setTimeout(finish, 100);
+      function finish() {
+        clearTimeout(timeout);
+        cancelAnimationFrame(frame);
+        resolve();
+      }
+    });
+    if (attempt === loadGeneration) await open(attempt, status);
+  } catch (error) {
+    if (attempt === loadGeneration) {
+      void gateContinuity(recordingState(s)).catch(() => {});
+      recordFailure(error, failure, retry);
+      title();
+    }
+  } finally {
+    openingWeek = false;
+  }
+}
 
 function title() {
   // Never in front of a message about a week that did not open.
@@ -715,42 +764,39 @@ function title() {
     document.getElementById('title-spacer')?.append(notice);
     notice.dataset.shown = '1';
   }
-  document.getElementById('cont')?.addEventListener('click', async () => {
+  const resume = () => {
     if (!saved) return;
-    const attempt = ++loadGeneration;
-    const resume = document.getElementById('cont') as HTMLButtonElement;
-    resume.disabled = true;
-    resume.textContent = 'Opening your week…';
-    try {
-      const loaded = await openWeek(saved, (day) => {
-        resume.textContent = `Opening your week: ${DAY_NAMES[day] ?? ''}…`;
-      });
-      if (attempt !== loadGeneration) return;
-      if (!loaded) {
-        refusedWeek = saved.id;
-        title();
-        return;
-      }
-      invalidateContinuity();
-      await gateContinuity(recordingState(loaded));
-      if (attempt !== loadGeneration) return;
-      s = loaded;
-      weekId = saved.id;
-      saveAuthority = savedRaw;
-      saveWarning = '';
-      enter();
-      carry = saved.clockFraction;
-      drawStatus();
-    } catch (error) {
-      if (attempt !== loadGeneration) return;
-      recordFailure(error, 'We could not resume your saved week. Your saved week is still here.', () => {
-        document.getElementById('cont')?.click();
-      });
-      title();
-    }
-  });
+    void whileOpeningWeek(
+      'Opening your week…',
+      'We could not resume your saved week. Your saved week is still here.',
+      resume,
+      async (attempt, status) => {
+        const loaded = await openWeek(saved, (day) => {
+          status.textContent = `Opening your week… ${DAY_NAMES[day] ?? ''}`;
+        });
+        if (attempt !== loadGeneration) return;
+        if (!loaded) {
+          refusedWeek = saved.id;
+          title();
+          return;
+        }
+        invalidateContinuity();
+        await gateContinuity(recordingState(loaded));
+        if (attempt !== loadGeneration) return;
+        s = loaded;
+        weekId = saved.id;
+        saveAuthority = savedRaw;
+        saveWarning = '';
+        enter();
+        carry = saved.clockFraction;
+        drawStatus();
+      },
+    );
+  };
+  document.getElementById('cont')?.addEventListener('click', resume);
   let approvedSave: string | null = null;
   document.getElementById('new')?.addEventListener('click', () => {
+    if (openingWeek) return;
     approvedSave = readPref(SAVE);
     if (approvedSave === null) void newWeek(selectedSeed() ?? randomSeed(), approvedSave);
     else {
@@ -766,7 +812,8 @@ function title() {
     required(document.getElementById('new')).hidden = false;
   });
   document.getElementById('other-ways')?.addEventListener('click', () => {
-    const { el, close } = overlay(
+    if (openingWeek) return;
+    const { el } = overlay(
       `<section class="other-ways" role="dialog" aria-modal="true" aria-label="Other ways to begin">
         <button data-close>Back to the game</button><h2>Other ways to begin</h2>
         <button id="second">Begin at the second week</button>
@@ -779,88 +826,107 @@ function title() {
       </section>`,
       'backpage-wrap other-ways-overlay',
     );
-    const beginSecondWeek = async (approved: string | null) => {
-      close();
-      const attempt = ++loadGeneration;
-      invalidateContinuity();
-      const next = anotherWeek(playedFirstWeek(selectedSeed() ?? randomSeed()));
-      await gateContinuity(recordingState(next));
-      if (attempt !== loadGeneration) return;
-      s = next;
-      await beginWeek(approved);
-    };
-    let begin: (value: string | null) => void = beginSecondWeek;
     let approved: string | null = null;
-    const choose = (action: (value: string | null) => void) => {
-      begin = action;
+    el.querySelector('#second')?.addEventListener('click', () => {
+      if (openingWeek) return;
       approved = readPref(SAVE);
       if (approved !== null) required(el.querySelector<HTMLElement>('#second-confirm')).hidden = false;
-      else begin(approved);
-    };
-    el.querySelector('#second')?.addEventListener('click', () => choose(beginSecondWeek));
-    el.querySelector('#second-confirm-new')?.addEventListener('click', () => begin(approved));
+      else void beginSecondWeek(null);
+    });
+    el.querySelector('#second-confirm-new')?.addEventListener('click', () => beginSecondWeek(approved));
     el.querySelector('#second-cancel')?.addEventListener('click', () => {
       required(el.querySelector<HTMLElement>('#second-confirm')).hidden = true;
     });
   });
 }
 
-async function newWeek(seed: number, approved: string | null, version = GAME_VERSION, useShelf = true) {
-  const attempt = ++loadGeneration;
-  invalidateContinuity();
-  // Only creation may inspect the shelf. A loaded run never changes underneath play.
-  let next: GameState;
-  const localDevelopment = ['localhost', '127.0.0.1'].includes(location.hostname);
-  try {
-    next =
-      useShelf && !localDevelopment
-        ? await freshCanonicalWeek(seed, () => attempt === loadGeneration, version)
-        : newGame(seed, version);
-    runToCard(next);
-  } catch (error) {
-    if (attempt === loadGeneration) {
-      recordFailure(
-        error,
-        readPref(SAVE) !== null
-          ? 'We could not start a new game. Your saved week is still here.'
-          : 'We could not start the game. You can try again or send Feedback.',
-        () => {
-          void newWeek(seed, approved, version, useShelf);
-        },
-      );
-      title();
-    }
-    return;
-  }
-  if (attempt !== loadGeneration) return;
-  if (!useShelf || localDevelopment) next.castScope = 'local';
-  await gateContinuity(recordingState(next));
-  if (attempt !== loadGeneration) return;
-  s = next;
-  warnedCard = '';
-  await beginWeek(approved);
+function beginSecondWeek(approved: string | null, seed = selectedSeed() ?? undefined) {
+  return whileOpeningWeek(
+    'Her first week is being played…',
+    approved === null
+      ? 'We could not start the second week. Try again.'
+      : 'We could not start the second week. Your saved week is still here.',
+    () => void beginSecondWeek(approved, seed),
+    async (attempt) => {
+      const { next, packed } = await openSecondWeek(seed);
+      if (attempt !== loadGeneration) return;
+      invalidateContinuity();
+      await gateContinuity(recordingState(next));
+      if (attempt === loadGeneration) await beginWeek(next, approved, packed);
+    },
+  );
+}
+
+function newWeek(seed: number, approved: string | null, version = GAME_VERSION) {
+  return whileOpeningWeek(
+    'Opening a new week…',
+    approved !== null
+      ? 'We could not start a new game. Your saved week is still here.'
+      : 'We could not start the game. You can try again or send Feedback.',
+    () => void newWeek(seed, approved, version),
+    async (attempt) => {
+      invalidateContinuity();
+      // Only creation may inspect the shelf. A loaded run never changes underneath play.
+      const localDevelopment = ['localhost', '127.0.0.1'].includes(location.hostname);
+      const next = localDevelopment
+        ? newGame(seed, version)
+        : await freshCanonicalWeek(seed, () => attempt === loadGeneration, version);
+      if (attempt !== loadGeneration) return;
+      runToCard(next);
+      if (localDevelopment) next.castScope = 'local';
+      await gateContinuity(recordingState(next));
+      if (attempt === loadGeneration) await beginWeek(next, approved);
+    },
+  );
 }
 
 /** The copy comes first, so there is never a log without one. The week being replaced keeps its own until then. */
-async function beginWeek(approved: string | null) {
+async function beginWeek(next: GameState, approved: string | null, prepared?: Uint8Array<ArrayBuffer>) {
   const attempt = loadGeneration;
-  const next = s;
-  if (!next) return;
-  weekId = crypto.randomUUID();
-  saveAuthority = approved;
-  carry = 0;
-  saveWarning = '';
+  const id = crypto.randomUUID();
   let refused: unknown;
   try {
-    await copyWeek(next);
+    await storeCopy(id, prepared ?? (await packWeek(next)));
   } catch (error) {
+    if (prepared) throw error;
     refused = error;
   }
   if (attempt !== loadGeneration) return;
-  writeSave(false);
+  const raw = JSON.stringify(weekLog(next, id, 0));
+  const previous = s;
+  const previousId = weekId;
+  let saved = false;
+  try {
+    if (prepared) {
+      // The second-week start replaces the old log only after its new page is ready.
+      s = next;
+      weekId = id;
+      enter();
+    }
+    storeLog(raw, approved);
+    saved = true;
+  } catch (error) {
+    if (prepared) {
+      s = previous;
+      weekId = previousId;
+      throw error;
+    }
+    refused = error;
+  }
+  s = next;
+  weekId = id;
+  saveAuthority = approved;
+  carry = 0;
+  saveWarning = '';
+  warnedCard = '';
+  if (saved) {
+    saveAuthority = raw;
+    lab.captureSave(labRun(next));
+  }
   if (refused) refuseSave(refused);
-  else if (!saveWarning) forgetOldWeeks();
-  enter();
+  if (prepared) drawSaveWarning();
+  else enter();
+  if (saved && !refused) forgetOldWeeks();
 }
 
 /** The week just saved has replaced every earlier one on this device. */
@@ -918,9 +984,8 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
         }
         await gateContinuity(recordingState(r), false);
         if (attempt !== loadGeneration) return;
-        s = r;
         toast = note;
-        await beginWeek(approved);
+        await beginWeek(r, approved);
       };
       if (approved !== null || s) {
         const { el, close } = overlay(
