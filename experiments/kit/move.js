@@ -14,7 +14,7 @@
 // every IndexedDB database. Rule on arrival (importSite):
 //   - a game's keys and databases move as one group (groupOf); if the new address already has a real save for that game,
 //     the new address keeps
-//     its own and the report says so. Storage has no timestamps, so "newer" is judged by place: the new address wins.
+//     its own and the report says so. If any database is too large to carry, the whole game's save stays behind.
 //   - the lab identity (browser id, where it came from, first channel tag) comes from the old address, so a moved
 //     player stays one browser; an opt-out on either side wins and no id is written.
 //   - every other key (site settings, hub, kit) is written only where the new address does not have it.
@@ -97,7 +97,7 @@ export const ALIASES = {
   'his-word-': 'word',
   'alder-': 'neighbours', 'alder:': 'neighbours', 'checkpoint-revision': 'neighbours', 'named-town:': 'neighbours', 'hf.cast.': 'neighbours',
   'haul:': 'haul', 'haul-': 'haul', 'crumbwar:': 'crumbwar', 'crumbwar-': 'crumbwar',
-  'night-watch': 'watch',
+  'night-watch': 'watch', 'mono-hearsay-': 'hearsay', 'games:goodhands': 'goodhands',
 };
 const SEP = ['-', ':', '.', '@', '/', '_'];
 const BY_LENGTH = [...SLUGS].sort((a, b) => b.length - a.length);
@@ -114,6 +114,11 @@ export function groupOf(key) {
   const slug = BY_LENGTH.find(s => key === s || SEP.some(sep => key.startsWith(s + sep)));
   return slug ?? 'site';
 }
+
+const gameGroup = key => {
+  const group = groupOf(key);
+  return group === 'site' || group === 'lab' ? null : group;
+};
 
 // Keys a fresh visit writes before any play (measured 2026-12-09: each experiment page loaded in a new Chromium
 // browser, keys read after 2.5 s). They do not count as a save, so a player who only opened a game on the new address
@@ -219,17 +224,30 @@ export async function alreadyMoved(payload, storage = localStorage) {
 }
 
 /**
- * The payload as fragment parts. Above MAX_ENCODED the largest databases stay behind (left: their names).
+ * The payload as fragment parts. Above MAX_ENCODED the largest databases and their games stay behind
+ * (left: the names of all databases left behind).
  * Returns { text, parts, digest, left }.
  */
 export async function encodeSite(payload) {
   const left = [];
   let text = await pack(payload);
-  const bySize = Object.entries(payload.indexedDB).map(([name, db]) => [name, JSON.stringify(db).length]).sort((a, b) => b[1] - a[1]);
-  while (text.length > MAX_ENCODED && bySize.length) {
-    const [name] = bySize.shift();
-    delete payload.indexedDB[name]; left.push(name);
-    text = await pack(payload);
+  if (text.length > MAX_ENCODED) {
+    const carry = { ...payload, localStorage: { ...payload.localStorage }, indexedDB: { ...payload.indexedDB } };
+    const bySize = Object.entries(carry.indexedDB).map(([name, db]) => [name, JSON.stringify(db).length]).sort((a, b) => b[1] - a[1]);
+    for (const [name] of bySize) {
+      if (text.length <= MAX_ENCODED) break;
+      if (!Object.hasOwn(carry.indexedDB, name)) continue;
+      const slug = gameGroup(name);
+      for (const db of Object.keys(carry.indexedDB)) {
+        if (db !== name && (!slug || gameGroup(db) !== slug)) continue;
+        delete carry.indexedDB[db];
+        left.push(db);
+      }
+      if (slug) for (const key of Object.keys(carry.localStorage)) {
+        if (gameGroup(key) === slug) delete carry.localStorage[key];
+      }
+      text = await pack(carry);
+    }
   }
   const parts = [];
   for (let i = 0; i < text.length; i += PART) parts.push(text.slice(i, i + PART));
@@ -264,12 +282,14 @@ export async function importSite(payload, storage = localStorage, { replace = []
   if (payload?.format !== FORMAT || !isOld(payload.from) || (payload.mode ?? 'same-browser') !== 'same-browser') throw new Error('not a move payload');
   const report = { brought: [], kept: [], keptDetail: [], choiceHashes: {}, replaced: [], refused: [...replace], site: 0, id: 'none', queued: 0, left };
   const old = payload.localStorage ?? {};
+  const deferred = new Set(left.map(gameGroup).filter(Boolean));
   const groups = new Map();
   const add = (slug, kind, name) => { if (!groups.has(slug)) groups.set(slug, { local: [], dbs: [] }); groups.get(slug)[kind].push(name); };
   for (const key of Object.keys(payload.localStorage ?? {})) { const g = groupOf(key); if (g && g !== 'lab' && g !== 'site') add(g, 'local', key); }
   for (const name of Object.keys(payload.indexedDB ?? {})) { const g = groupOf(name); if (g) add(g === 'site' || g === 'lab' ? `db:${name}` : g, 'dbs', name); }
   const names = await databaseNames();
   for (const [slug, { local, dbs }] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (deferred.has(slug)) continue;
     const anonymous = slug.startsWith('db:');
     const localNames = names.filter(name => anonymous ? name === slug.slice(3) : groupOf(name) === slug);
     const hereDBs = Object.fromEntries(await Promise.all(localNames.map(async name => [name, await readDatabase(name)])));
@@ -289,7 +309,7 @@ export async function importSite(payload, storage = localStorage, { replace = []
     }
     // Existing progress across storage systems cannot be swapped atomically.
     const canReplace = !anonymous && incoming &&
-      (!dbs.length && !localNames.length || (reset && !saved)) && !left.some(name => groupOf(name) === slug);
+      (!dbs.length && !localNames.length || (reset && !saved));
     const choiceHash = canReplace && (saved || reset || choosing) ? await digest(JSON.stringify(
       reset ? [mine, theirs, reset, ...dbs.map(name => [name, payload.indexedDB[name]])] : [mine, theirs],
     )) : null;

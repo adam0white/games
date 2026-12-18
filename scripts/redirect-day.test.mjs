@@ -34,7 +34,8 @@ test('both hosts still serve the move page and its scripts remain available on t
     }
   }
   // The asset router serves matching excluded files before games-static on either host.
-  for (const path of ['/kit/move-page.js', '/kit/move.js', '/kit/save-export.js', '/all/rooms.css',
+  for (const path of ['/kit/move-page.js', '/kit/move.js', '/kit/save-export.js', '/kit/account-sync.js', '/you/local-saves.js',
+    '/experiments/catalog.js', '/all/rooms.css',
     '/glance/sw.js', '/glance/release.json', '/all/mark.svg', '/exile/Build/webgl.data.unityweb']) {
     assert.ok(!first(path), path);
     const response = first(path) ? await fetchFrom(OLD, path) : asset();

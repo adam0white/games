@@ -4,7 +4,7 @@ import { namedTapRoles, type PlayOp, validatePlayOp } from './play-helpers.ts';
 
 // labRunSource=agent labels the run as synthetic in the lab client the games pin.
 // Keep the host in the original plans for days before the cutoff.
-const entry = (slug: string) => ({ id: slug, href: `https://pocketpicnic.party/${slug}/?labRunSource=agent` });
+const entry = (slug: string) => ({ id: slug, href: `https://play.adamwhite.work/${slug}/?labRunSource=agent` });
 /** Playable games only: a recorded viewer has no decisions to make. */
 export const GAMES = (registry.games as { slug: string; kind?: string }[])
   .filter((game) => game.kind !== 'recorded-viewer')

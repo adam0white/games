@@ -113,9 +113,10 @@ to a server (no Worker, log or Cloudflare trace sees it), between the two exact 
 the second host with a one-time nonce from its own sessionStorage; an answer without that nonce is refused, so a crafted
 link can neither plant data nor send it elsewhere. Sizes (measured 2026-12-09): Chromium and WebKit carry a 1.9 MB
 fragment and drop a 4 MB one, so the payload is deflated, base64url-encoded and sent in parts of 400 000 characters, one
-round trip each, up to 3.5 MB encoded. Above that, the largest IndexedDB databases stay behind. The move report
-offers a JSON backup of those databases from the first host. Once downloaded, a file with supported database schemas
-can be opened with “Restore from a file” at `/you/` on the second host. That restore preserves existing progress.
+round trip each, up to 3.5 MB encoded. If a database stays behind because of size, the game's other databases and
+keys stay behind too. The move report offers a JSON backup of complete saves with supported database schemas and
+names the games it cannot back up. At `/you/` on the second host, “Restore from a file” preserves existing progress.
+Oversized lab queues stay at the first host until removal and are excluded from the backup.
 Before removing the first host, players can reopen `/move/` on the second host to request the backup again.
 Light play of every experiment writes under 300 characters of localStorage per game, and the seeded save formats of the
 phone check total about 1.7 KB, so a typical move is one part; a 1.07 MB test save moved in parts in 1.4 s in WebKit.

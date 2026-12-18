@@ -5,7 +5,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 import { encodeBody, hashGroup, RECORD } from '../experiments/kit/account-sync.js';
 import { syncAccount } from '../experiments/kit/account.js';
 import { FORMAT, importSite, OLD, resetKey } from '../experiments/kit/move.js';
-import { readBackup, resetGames, savedGames } from '../experiments/you/local-saves.js';
+import { backupFile, moveBackupOptions, readBackup, resetGames, savedGames, selectMoveBackup } from '../experiments/you/local-saves.js';
 
 const site = new URL('../experiments/', import.meta.url);
 const stub = source => 'data:text/javascript,' + encodeURIComponent(source);
@@ -135,6 +135,43 @@ const archiveSaves = {
   'commonstead-native-current': db(2, { current: store(null, [['slot', 1]]), admission: store(null) }),
   valley: db(1, { volumes: store(null, [['slot', 1]]) }),
 };
+
+test('a move backup restores Murmur whole and leaves unsupported games and queued records out', async t => {
+  const empty = { 'murmur-week': db(1, { week: store(null) }),
+    'murmur-persona-files': db(1, { continuity: store(null) }),
+    'murmur-source-archives': db(1, { 'full-sources': store('revision') }) };
+  const app = setup(t, { databases: empty });
+  const localStorage = { 'murmur-finished-v1': '1', 'stairwell-finished': '1' };
+  const indexedDB = {
+    'murmur-week': db(1, { week: copy(null, [['slot', 1]]) }),
+    'murmur-persona-files': db(1, { continuity: copy(null, [['person', { day: 3 }]]) }),
+    'murmur-source-archives': db(1, { 'full-sources': copy('revision', [['r1', { revision: 'r1', day: 3 }]]) }),
+    'stairwell-native-notebook': db(1, { notebook: copy(null, [['slot', 2]]) }),
+    'stairwell-native-cast-v4': db(1, { recoveries: copy('key', [['r1', { key: 'r1' }]]) }),
+    'hf-lab-pending': db(1, { pieces: copy('id', [['q1', { id: 'q1' }]]) }),
+  };
+  const legacy = ['/idbfs', 'night-watch', 'mono-hearsay-v1', 'mono-hearsay-persona-files-v1', 'games:goodhands'];
+  assert.deepEqual(moveBackupOptions([...Object.keys(indexedDB), ...legacy]), {
+    backup: Object.keys(empty), skipped: ['stairwell', 'unity', 'watch', 'hearsay', 'goodhands'],
+  });
+  assert.deepEqual(moveBackupOptions(['hf-lab-pending']), { backup: [], skipped: [] });
+  const { ready, skipped } = selectMoveBackup({ localStorage, indexedDB });
+  assert.deepEqual(skipped, ['stairwell']);
+  const file = backupFile(ready);
+  assert.deepEqual(Object.keys(file.indexedDB), Object.keys(empty));
+  assert.deepEqual(file.localStorage, { 'murmur-finished-v1': '1' });
+
+  await app.run();
+  app.get('save-file').files = [{ text: async () => JSON.stringify(file) }];
+  await app.get('save-file').handlers.change();
+  assert.equal(app.get('local-status').textContent, 'Restored: The Two Voices.');
+  assert.equal(app.storage.getItem('murmur-finished-v1'), '1');
+  for (const [name, { stores }] of Object.entries(empty)) {
+    for (const [storeName, { records }] of Object.entries(stores)) {
+      assert.deepEqual([...records], indexedDB[name].stores[storeName].records, name);
+    }
+  }
+});
 
 test('5: backup buttons download the current Rope records and refresh Watch rows', async t => {
   const databases = { 'games-rope-v1': rope(3) };
