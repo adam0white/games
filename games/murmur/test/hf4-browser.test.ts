@@ -19,6 +19,7 @@ for (const viewport of [
       await page.goto(server.resolvedUrls!.local[0]!);
       expect(PEOPLE_ACROSS_GAMES).toBe('People across games');
       await page.locator('#menu').click();
+      await page.getByText('More tools', { exact: true }).click();
       await expect(
         page.getByRole('link', { name: PEOPLE_ACROSS_GAMES, exact: true }).getAttribute('href'),
       ).resolves.toBe('https://human.adamwhite.work/lab/people/');

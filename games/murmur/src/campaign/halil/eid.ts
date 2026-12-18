@@ -97,7 +97,7 @@ export const EID_TEXT: Record<Thread, EidText> = {
   plain: {
     lead: () => [
       'Half past eleven. He goes down for some air. The whole street is out, in its good coat.',
-      'Rıza is telling Hacer about the room at Lale Apartmanı, the Istanbul block where he used to be caretaker. It is dry, he says. Mind the third step.',
+      'Rıza is telling Hacer about a room in Istanbul. It is dry, he says, and it looks at the street door. Mind the third step.',
       'NEIGHBOUR: Halil Usta! How are you?',
     ],
     own: () => [
