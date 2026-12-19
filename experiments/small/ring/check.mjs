@@ -1,4 +1,5 @@
-// Phone acceptance: PLAYWRIGHT=<directory containing playwright> node check.mjs [webkit|chromium] [--quick]
+// Phone acceptance: PLAYWRIGHT=<directory containing playwright> node check.mjs [webkit|chromium] [--quick | --orb]
+// --orb runs only the red orb's card and level and the small-screen menus.
 // Real mouse gestures only; positions are read from window.__ring, the page's simulation is never changed.
 // Serves experiments/ (the parent of lab/), so ../../kit/ imports resolve as on the site.
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
@@ -565,7 +566,7 @@ async function tiny(browser) {
       assert.ok(await noOverflow(page), `320 ${language}: the menu does not scroll`);
       const inner = await page.evaluate(() => { const d = document.querySelector('#menu > div'); return d.scrollHeight - d.clientHeight; });
       assert.ok(inner <= 1, `320 ${language}: the menu card does not scroll inside (${inner} px over)`);
-      for (const id of ['#play', '#nightPrev', '#nightNext', '#daily', '#endless', '#sound', '#lang', '#menu .kit-home']) assert.ok(await visibleIn(page, id), `320 ${language}: ${id} visible`);
+      for (const id of ['#play', '#nightPrev', '#nightNext', '#daily', '#endless', '#orb', '#sound', '#lang', '#menu .kit-home']) assert.ok(await visibleIn(page, id), `320 ${language}: ${id} visible`);
       await cleanWords(page, `320 ${language} menu`, language === 'tr');
       await shot(page, `tiny-${language}`, '1-menu');
       await page.click('#play'); await sleep(800);
@@ -586,6 +587,74 @@ async function tiny(browser) {
     }
     assert.deepEqual(test.errors, [], '320: no errors');
     console.log('ok   ring at 320x568 with every menu line, and 360x640, 390x700, 390x760 in Turkish');
+  } finally { await test.context.close(); }
+}
+
+// The red orb (t1, 2026-12-18): ?orb=1 and the menu button open its card with a moving demo; Play starts its level with
+// two orbs; a ring round the orb and mint doubles, a ring round the orb and orange breaks (real mouse rings, retried).
+async function orbRing(page, colour, limitMs) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < limitMs) {
+    if (await ring(page, 'r.mode') !== 'play' || await ring(page, 'r.phase') !== 'play') return false;
+    if (await ring(page, 'r.rekindle') > 0) { await sleep(60); continue; }
+    const [cs, map, vw, vh] = await page.evaluate(() => [window.__ring.creatures(), window.__ring.map(), innerWidth, innerHeight]);
+    const orbs = cs.filter(c => c.kind === 'orb'), flies = cs.filter(c => c.kind === 'firefly' && !c.scared), moths = cs.filter(c => c.kind === 'moth');
+    let best = null;
+    for (const o of orbs) {
+      const mates = flies.filter(f => f.col === colour && Math.hypot(f.x - o.x, f.y - o.y) < 60 * map.sc);
+      if (!mates.length) continue;
+      const all = [...mates, o], cx = all.reduce((a, c) => a + c.x, 0) / all.length, cy = all.reduce((a, c) => a + c.y, 0) / all.length;
+      const r = Math.max(30, ...all.map(c => Math.hypot(c.x - cx, c.y - cy))) + 14 * map.sc;
+      if (r > 74 * map.sc || flies.some(f => f.col !== colour && Math.hypot(f.x - cx, f.y - cy) < r + 14 * map.sc)) continue;
+      if (moths.some(m => Math.hypot(m.x - cx, m.y - cy) < r + 50) || cy - r * 1.25 < map.oy + 10) continue;
+      if (!best || mates.length > best.n) best = { cx, cy, r, n: mates.length };
+    }
+    if (!best) { await sleep(150); continue; }
+    const before = await ring(page, 'r.fx.length');
+    await draw(page, lassoPath(best.cx, best.cy, best.r, vw, vh)); await sleep(150);
+    const names = await ring(page, `r.fx.slice(${before})`);
+    if (names.includes(colour === 1 ? 'orbDouble' : 'orbBreak')) return true;
+  }
+  return false;
+}
+async function orbCheck(browser, device, phone) {
+  const test = await open(browser, device), { page } = test;
+  try {
+    for (const language of ['en', 'tr']) {
+      await page.goto(`${base}/small/ring/?hint=0&lang=${language}&orb=1`);
+      await until(page, () => window.__ring?.ready && window.__ring.mode === 'orbCard', 'orb card');
+      assert.ok(await page.isVisible('#orbCard') && !(await page.isVisible('#menu')), `${language}: ?orb=1 opens the orb card`);
+      await sleep(1700);
+      const lit = await page.evaluate(() => { const c = document.getElementById('orbDemo'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 40) n++; return n; });
+      assert.ok(lit > 200, `${language}: the demo draws (${lit})`);
+      const over = await page.evaluate(() => { const d = document.querySelector('#orbCard > div'); return d.scrollHeight - d.clientHeight; });
+      assert.ok(over <= 1 && await noOverflow(page), `${language}: the orb card fits (${over} px over)`);
+      for (const id of ['#orbGo', '#orbBack']) assert.ok(await visibleIn(page, id), `${language}: ${id} visible`);
+      await cleanWords(page, `${language} orb card`, language === 'tr');
+      await shot(page, `${phone}-${language}`, 'orb-1-card');
+    }
+    await page.click('#orbBack'); await until(page, () => window.__ring.mode === 'menu', 'back to the menu');
+    await page.click('#orb'); await until(page, () => window.__ring.mode === 'orbCard', 'menu button opens the card');
+    await page.click('#orbGo');
+    await until(page, () => window.__ring.mode === 'play' && window.__ring.kind === 'orb', 'orb level starts');
+    assert.equal(await ring(page, 'r.idea'), 'orb');
+    const cs = await ring(page, 'r.creatures()');
+    assert.equal(cs.filter(c => c.kind === 'orb').length, 2, 'two orbs');
+    assert.deepEqual([...new Set(cs.filter(c => c.kind === 'firefly').map(c => c.col))].sort(), [0, 1], 'orange and mint only');
+    await sleep(2600);
+    await shot(page, phone, 'orb-2-play');
+    const doubled = await orbRing(page, 1, 25000);
+    await shot(page, phone, 'orb-3-after-mint');
+    let broke = false;
+    if (await ring(page, 'r.mode') === 'play') broke = await orbRing(page, 0, 20000);
+    console.log(`     orb rings by mouse on ${phone}: mint doubled ${doubled}, orange broke ${broke}; fx ${[...new Set(await ring(page, 'r.fx'))].join(' ')}`);
+    assert.ok(doubled || broke, 'a real ring round the orb doubled or broke');
+    await page.click('#pause'); await page.click('#toMenu');
+    await until(page, () => window.__ring.mode === 'menu', 'menu after the orb');
+    const saved = await page.evaluate(() => [localStorage.getItem('ring:v1'), localStorage.getItem('ring:nights')]);
+    assert.ok(!saved[1], 'the orb level writes no night save');
+    assert.deepEqual(test.errors, [], 'orb: no errors'); assert.deepEqual(test.outside, []);
+    console.log(`ok   ring red orb on ${phone}`);
   } finally { await test.context.close(); }
 }
 
@@ -621,7 +690,7 @@ try {
     if (only && only !== phone) continue;
     const browser = await engine.launch();
     const test = await open(browser, device);
-    try { await run(test, phone); console.log(`ok   ring on ${phone} (${device.viewport.width}x${device.viewport.height})`); await turkish(browser, device, phone); await recording(browser, device, phone); await turkishHint(browser, device, phone); await improved(browser, device, phone); await ideas(browser, device, phone); await tiny(browser); if (phone === 'chromium') { await small(browser); await turkishSmall(browser); } }
+    try { if (process.argv.includes('--orb')) { await orbCheck(browser, device, phone); await tiny(browser); continue; } await run(test, phone); console.log(`ok   ring on ${phone} (${device.viewport.width}x${device.viewport.height})`); await turkish(browser, device, phone); await recording(browser, device, phone); await turkishHint(browser, device, phone); await improved(browser, device, phone); await ideas(browser, device, phone); await tiny(browser); await orbCheck(browser, device, phone); if (phone === 'chromium') { await small(browser); await turkishSmall(browser); } }
     catch (e) { failed++; console.error(`FAIL ring on ${phone}: ${e.stack}`); if (test.errors.length) console.error(test.errors.join('\n')); await shot(test.page, phone, 'failure').catch(() => {}); }
     finally { await test.context.close(); await browser.close(); }
   }

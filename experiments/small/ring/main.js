@@ -1,4 +1,4 @@
-import { create, step, dropThread, dailySeed, stars, mulberry, asleep, DT, W as FW, H as FH, LX, LY, JAR, NIGHT, NIGHTS, MAXC, FLY, MOTH, GOLD, THORN, NOTICE } from './sim.js';
+import { create, step, dropThread, dailySeed, stars, mulberry, asleep, DT, W as FW, H as FH, LX, LY, JAR, NIGHT, NIGHTS, MAXC, FLY, MOTH, GOLD, ORB, ORB_R, THORN, NOTICE } from './sim.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
@@ -104,7 +104,7 @@ addEventListener('resize', layout); layout();
 // Runs
 let s = create(1, { start: 0 }), mode = 'menu', kind = 'night', night = 0, scored = false, acc = 0, last = performance.now(), endAt = 0, jarsSeen = 0;
 const finger = { id: -1, down: false, lift: false, x: 0, y: 0 };
-const show = screens(['menu', 'paused', 'end'], name => {
+const show = screens(['menu', 'paused', 'end', 'orbCard'], name => {
   $('pause').classList.toggle('on', name === 'play');
 });
 // Play recording for the game lab: one run is one night, today's meadow, an endless meadow or a practice jar.
@@ -118,8 +118,10 @@ function begin(k) {
   kind = k; snd.unlock();
   night = k === 'night' ? nights.pick : k === 'practice' ? Math.max(0, practiceNight) : 0;
   const seed = k === 'daily' ? dailySeed(today) : (Math.random() * 4294967296) >>> 0;
+  // The red orb (t1, 2026-12-18): its own single level, never part of a night, the daily or endless; nothing is saved.
   // Practice: ?level= plays one level, ?night= alone plays that whole night, open or not, without saving a score.
-  if (k === 'practice' && practiceLevel) s = create(seed, { ...RULES, night, start: practiceLevel - 1, single: true });
+  if (k === 'orb') s = create(seed, { ...RULES, orb: true, single: true });
+  else if (k === 'practice' && practiceLevel) s = create(seed, { ...RULES, night, start: practiceLevel - 1, single: true });
   else if (k === 'practice') s = create(seed, { ...RULES, night });
   else s = create(seed, { ...RULES, night, mode: k === 'endless' ? 'endless' : 'night' });
   jarsSeen = 0;
@@ -148,7 +150,7 @@ function pauseGame() {
   show('paused');
 }
 function pauseText() {
-  $('pauseLine').textContent = kind === 'endless' ? t('pauseEndless', { score: num(s.score) }) : kind === 'practice' ? t('pausePractice', { n: num(s.level + 1) }) : night ? t('pauseNightN', { night: num(night + 1), n: num(s.level + 1), total: num(NIGHT), score: num(s.score) }) : t('pauseNight', { n: num(s.level + 1), total: num(NIGHT), score: num(s.score) });
+  $('pauseLine').textContent = kind === 'orb' ? t('pauseOrb', { score: num(s.score) }) : kind === 'endless' ? t('pauseEndless', { score: num(s.score) }) : kind === 'practice' ? t('pausePractice', { n: num(s.level + 1) }) : night ? t('pauseNightN', { night: num(night + 1), n: num(s.level + 1), total: num(NIGHT), score: num(s.score) }) : t('pauseNight', { n: num(s.level + 1), total: num(NIGHT), score: num(s.score) });
 }
 function resume() { if (mode !== 'paused') return; snd.release(); mode = 'play'; last = performance.now(); acc = 0; show('play'); }
 function toMenu() { recEnd('quit'); snd.release(); mode = 'menu'; menuText(); show('menu'); }
@@ -172,6 +174,11 @@ $('nightPrev').addEventListener('click', () => pickNight(-1));
 $('nightNext').addEventListener('click', () => pickNight(1));
 $('daily').addEventListener('click', () => begin('daily'));
 $('endless').addEventListener('click', () => { if (save.endless) begin('endless'); });
+// The red orb's card: a short looping demo, then its level (t1's answer #334: a demo, then a level that uses the piece).
+function openOrb() { recEnd('quit'); mode = 'orbCard'; demoT0 = performance.now(); show('orbCard'); }
+$('orb').addEventListener('click', openOrb);
+$('orbGo').addEventListener('click', () => begin('orb'));
+$('orbBack').addEventListener('click', toMenu);
 for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; persist(); soundText(); if (save.sound) snd.unlock(); });
 function soundText() { for (const id of ['sound', 'sound2']) $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); }
 const keyTip = keyBoard(canvas, () => t('keys')); // the keys' line (kit/keys.js); the keys themselves are under Input
@@ -274,14 +281,16 @@ function handle() {
   for (const e of s.ev) {
     if (e.type === 'level') {
       banner = calm ? 1.6 : 2.2; jarsSeen = 0;
-      bannerTitle = kind === 'endless' ? (e.round ? ['round', { n: e.round + 1 }] : ['endless']) : night ? ['levelNight', { night: num(night + 1), n: num(e.level + 1) }] : ['level', { n: e.level + 1 }];
-      bannerTip = kind === 'endless' && e.round ? ['freshJars'] : night ? ['idea_' + s.def.idea] : ['tip' + e.level];
+      bannerTitle = kind === 'orb' ? ['orbTitle'] : kind === 'endless' ? (e.round ? ['round', { n: e.round + 1 }] : ['endless']) : night ? ['levelNight', { night: num(night + 1), n: num(e.level + 1) }] : ['level', { n: e.level + 1 }];
+      bannerTip = kind === 'orb' ? ['idea_orb'] : kind === 'endless' && e.round ? ['freshJars'] : night ? ['idea_' + s.def.idea] : ['tip' + e.level];
       fx('level', () => { snd.tone(392, 0.3, 0.03, 'sine'); setTimeout(() => snd.tone(587.33, 0.4, 0.03, 'sine'), 140); }, () => { flare = Math.max(flare, 0.6); });
     } else if (e.type === 'ring') {
       fx(e.called ? 'ringCalled' : 'ring', () => { chime(e.n); if (e.gold) setTimeout(() => chime(9), 200); if (e.called) setTimeout(() => snd.tone(1760, 0.25, 0.03, 'triangle'), 260); }, () => {
         effects.push({ type: 'ring', poly: e.poly, caught: e.caught, n: e.n, col: e.color, x: e.x, y: e.y, t: 0, dur: calm ? 0.55 : 0.95 });
-        pops.push({ x: e.x, y: e.y, t: 0, text: `+${num(e.points)}${e.called ? ' ×2' : ''}` });
+        pops.push({ x: e.x, y: e.y, t: 0, text: `+${num(e.points)}${e.called ? ' ×2' : ''}${e.doubled ? ' ×2' : ''}` });
+        if (e.doubled) effects.push({ type: 'orbDouble', x: e.x, y: e.y, t: 0, dur: 0.8 });
       });
+      if (e.doubled) fx('orbDouble', () => setTimeout(() => { snd.tone(988, 0.3, 0.04, 'triangle'); setTimeout(() => snd.tone(1976, 0.35, 0.03, 'triangle'), 90); }, 180));
       if (e.n > save.bestRing) { save.bestRing = e.n; persist(); }
     } else if (e.type === 'mixed') {
       fx('mixed', () => { snd.tone(110, 0.28, 0.16, 'triangle', -50); snd.noise(0.18, 0.22, 260); }, () => {
@@ -289,7 +298,17 @@ function handle() {
         pops.push({ x: Math.max(100, Math.min(260, e.x)), y: Math.max(90, e.y), t: 0, text: t('mixed') }); // it paid nothing and said nothing (2026-12-15)
         if (!calm) shake = Math.max(shake, 5);
       });
-    } else if (e.type === 'moths') {
+    } else if (e.type === 'orbBreak') {
+      // The orb with orange: the ring cracks apart in red, louder than a mixed ring.
+      fx('orbBreak', () => { snd.noise(0.12, 0.3, 3200); snd.tone(160, 0.4, 0.14, 'sawtooth', -90); }, () => {
+        effects.push({ type: 'mixed', red: true, poly: e.poly, x: e.x, y: e.y, t: 0, dur: 0.9 });
+        burst(X(e.x), Y(e.y), 16, 6, 110, 0.7);
+        pops.push({ x: Math.max(100, Math.min(260, e.x)), y: Math.max(90, e.y), t: 0, text: t('orbBroken') });
+        if (!calm) shake = Math.max(shake, 8);
+        navigator.vibrate?.(40);
+      });
+    } else if (e.type === 'orb') fx('orbIn', () => snd.tone(220, 0.4, 0.04, 'sine', 40));
+    else if (e.type === 'moths') {
       fx('moths', () => snd.tone(330, 0.25, 0.05, 'sine', 80), () => {
         effects.push({ type: 'moths', poly: e.poly, x: e.x, y: e.y, t: 0, dur: 0.6 });
         pops.push({ x: e.x, y: e.y, t: 0, text: `+${num(e.points)}` });
@@ -384,6 +403,9 @@ function finish() {
     top = t('endless'); title = s.round ? t(s.round === 1 ? 'rounds1' : 'roundsN', { n: num(s.round) }) : t('dawnCame');
     const better = s.score > save.endlessBest; if (better) save.endlessBest = s.score;
     lines.push(better ? t('newBestDevice') : t('bestDevice', { n: num(save.endlessBest) }));
+  } else if (kind === 'orb') {
+    top = t('orbTitle'); title = t(s.cleared ? 'jarsFull' : wicks ? 'endWicksTitle' : 'dawnFirst');
+    lines.push(t('practiceNote'));
   } else if (kind === 'practice' && practiceLevel) {
     top = t('pausePractice', { n: num(s.level + 1) }); title = t(s.cleared ? 'jarsFull' : 'dawnFirst');
     lines.push(t('practiceNote'));
@@ -415,7 +437,7 @@ function finish() {
     rec.event('dawn', { kind, night: night + 1, stars: st, cleared: s.cleared, wicks });
     if (kind === 'daily') rec.event('daily-finished', { scored, stars: st });
     // A win requires a catch and reaching dawn, or filling the jars in single-level practice.
-    const won = kind === 'practice' && practiceLevel ? s.cleared > 0 : !wicks && s.score > 0;
+    const won = (kind === 'practice' && practiceLevel) || kind === 'orb' ? s.cleared > 0 : !wicks && s.score > 0;
     recEnd(won ? 'won' : 'lost', { stars: st, round: s.round || 0 });
   }
   shareText = t('shareLine', { title: t('title'), top, score: num(s.score), ring: num(s.bestRing) }) + (kind === 'night' || kind === 'daily' ? ' ' + '★'.repeat(st) + '☆'.repeat(3 - st) : '');
@@ -426,7 +448,7 @@ function finish() {
   $('stars').textContent = '★'.repeat(st) + '☆'.repeat(3 - st);
   const jr = $('jarRow'), jc = jr.getContext('2d');
   jc.clearRect(0, 0, jr.width, jr.height);
-  if (kind === 'practice') jarRow(jc, jr.width / 2 - 40, 14, 80, [fills[s.level]], 1);
+  if (kind === 'practice' || kind === 'orb') jarRow(jc, jr.width / 2 - 40, 14, 80, [fills[s.level]], 1);
   else jarRow(jc, 0, 14, jr.width, fills, NIGHT);
   $('saveNote').textContent = '';
   // The picture is drawn and encoded after the card is up, each in its own task, never in the frame that ended the night:
@@ -447,7 +469,7 @@ function makePicture(top, title, fills, st, ask) {
   x.textAlign = 'center'; x.fillStyle = '#ffd9a0'; x.font = '44px Georgia, serif'; x.fillText(t('title'), 360, 70);
   x.fillStyle = '#f3e6cfbb'; x.font = '22px Georgia, serif'; x.fillText(top, 360, 108);
   if (kind === 'endless') { x.font = '30px Georgia, serif'; x.fillStyle = '#f3e6cf'; x.fillText(title, 360, 210); }
-  else jarRow(x, 40, 140, 640, kind === 'practice' ? fills.slice(s.level, s.level + 1) : fills, kind === 'practice' ? 1 : NIGHT);
+  else jarRow(x, 40, 140, 640, kind === 'practice' || kind === 'orb' ? fills.slice(s.level, s.level + 1) : fills, kind === 'practice' || kind === 'orb' ? 1 : NIGHT);
   x.fillStyle = '#ffd27a'; x.font = '40px Georgia, serif';
   if (kind === 'night' || kind === 'daily') x.fillText('★'.repeat(st) + '☆'.repeat(3 - st), 360, 300);
   x.fillStyle = '#f3e6cf'; x.font = '26px Georgia, serif'; x.fillText(t('picScore', { score: num(s.score), ring: num(s.bestRing) }), 360, 360);
@@ -460,7 +482,7 @@ $('savePic').addEventListener('click', async () => {
   // A tap before the picture is ready draws it now and shares the canvas (kit/share.js encodes it).
   const source = picture || picCanvas || picLater?.();
   if (!source) { $('saveNote').textContent = t('picNotReady'); return; }
-  const name = t('imageName', { name: kind === 'daily' ? today : night ? `night-${night + 1}` : 'night' });
+  const name = t('imageName', { name: kind === 'daily' ? today : kind === 'orb' ? 'red-orb' : night ? `night-${night + 1}` : 'night' });
   const how = await shareImage(source, { name, text: `${shareText}\n${withSrc(location.origin + location.pathname)}` });
   if (how === 'shared') $('saveNote').textContent = t('shared');
   else if (how === 'saved') $('saveNote').textContent = t('saved');
@@ -568,6 +590,7 @@ function drawCreatures(t) {
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   for (let i = 0; i < MAXC; i++) {
     const k = s.kind[i];
+    if (k === ORB) drawOrb(g, X(s.x[i]), Y(s.y[i]), ORB_R * Math.max(0.9, sc), t + i, Math.min(1, s.age[i] / 30));
     if (k === GOLD) {
       const x = X(s.x[i]), y = Y(s.y[i]), r = 15 * Math.max(0.8, sc);
       g.strokeStyle = '#fff4b0'; g.globalAlpha = 0.6; g.lineWidth = 1.4;
@@ -584,9 +607,21 @@ function drawCreatures(t) {
     }
     if (near && k !== 0) {
       const x = X(s.x[i]), y = Y(s.y[i]), d = Math.hypot(x - finger.x, y - finger.y);
-      if (d < 40) { g.strokeStyle = k === MOTH ? '#d8cfc4' : COLOR[k === GOLD ? 3 : s.col[i]]; g.globalAlpha = 0.45 * (1 - d / 40) + 0.15; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 24, 0, 6.283); g.stroke(); g.globalAlpha = 1; }
+      if (d < 40) { g.strokeStyle = k === MOTH ? '#d8cfc4' : k === ORB ? '#ff6a5a' : COLOR[k === GOLD ? 3 : s.col[i]]; g.globalAlpha = 0.45 * (1 - d / 40) + 0.15; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 24, 0, 6.283); g.stroke(); g.globalAlpha = 1; }
     }
   }
+}
+// The red orb reads by shape, not hue: a solid, shaded ball with a light rim and a dark ring, where fireflies are soft glows.
+function drawOrb(c, x, y, R, t, a = 1) {
+  const p = 0.5 + 0.5 * Math.sin(t * 2.4);
+  c.globalAlpha = a;
+  c.strokeStyle = '#ff3b30'; c.globalAlpha = a * (0.25 + 0.25 * p); c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, R * (1.55 + 0.15 * p), 0, 6.283); c.stroke();
+  c.globalAlpha = a;
+  const gr = c.createRadialGradient(x - R * 0.35, y - R * 0.4, R * 0.1, x, y, R);
+  gr.addColorStop(0, '#ffd8d0'); gr.addColorStop(0.25, '#f0453a'); gr.addColorStop(0.75, '#a3120f'); gr.addColorStop(1, '#4a0606');
+  c.fillStyle = gr; c.beginPath(); c.arc(x, y, R, 0, 6.283); c.fill();
+  c.strokeStyle = '#ffc2b5'; c.lineWidth = 1.4; c.stroke();
+  c.globalAlpha = 1;
 }
 function drawBat(t) {
   if (!s.def?.bat || s.batPhase === 0) return;
@@ -659,9 +694,13 @@ function drawEffects(dt) {
         g.globalAlpha = calm ? 1 - a : 1; g.drawImage(sprites[e.caught[q + 2]], X(cx) - R, Y(cy) - R, 2 * R, 2 * R);
       }
       g.globalCompositeOperation = 'source-over';
+    } else if (e.type === 'orbDouble') {
+      const r = (16 + (calm ? 8 : 34 * ease(a))) * Math.max(0.8, sc);
+      g.strokeStyle = '#ff6a5a'; g.globalAlpha = 1 - a; g.lineWidth = 3; g.beginPath(); g.arc(X(e.x), Y(e.y), r, 0, 6.283); g.stroke();
+      g.strokeStyle = COLOR[1]; g.lineWidth = 1.5; g.beginPath(); g.arc(X(e.x), Y(e.y), r * 1.25, 0, 6.283); g.stroke();
     } else if (e.type === 'mixed') {
-      const k = calm ? 0 : ease(a) * 22;
-      g.strokeStyle = '#a08a8a'; g.lineWidth = 2.5; g.globalAlpha = 1 - a;
+      const k = calm ? 0 : ease(a) * (e.red ? 34 : 22);
+      g.strokeStyle = e.red ? '#ff5a4a' : '#a08a8a'; g.lineWidth = 2.5; g.globalAlpha = 1 - a;
       for (let q = 0; q < e.poly.length; q += 4) {
         const x1 = e.poly[q], y1 = e.poly[q + 1], j = (q + 2) % e.poly.length, x2 = e.poly[j], y2 = e.poly[j + 1];
         const mx = (x1 + x2) / 2 - e.x, my = (y1 + y2) / 2 - e.y, d = Math.hypot(mx, my) + 0.01, dx = mx / d * k, dy = my / d * k + (calm ? 0 : a * a * 30);
@@ -683,7 +722,7 @@ function drawEffects(dt) {
   }
   g.globalAlpha = 1;
 }
-const PCOL = [COLOR[0], COLOR[1], COLOR[2], COLOR[3], '#fff0cf', '#cfc6b8'];
+const PCOL = [COLOR[0], COLOR[1], COLOR[2], COLOR[3], '#fff0cf', '#cfc6b8', '#ff4a3a'];
 function drawParticles(dt) {
   g.globalCompositeOperation = 'lighter';
   for (let i = 0; i < NP; i++) {
@@ -744,6 +783,7 @@ function render(t, dt) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.drawImage(back, 0, 0, VW, VH);
   if (mode === 'menu') { menuDrift(t); return; }
+  if (mode === 'orbCard') { menuDrift(t); drawDemo(performance.now()); return; }
   const dawn = s.dawnMax ? 1 - s.dawn / s.dawnMax : 0;
   if (dawn > 0.5) { g.globalAlpha = (dawn - 0.5) * 0.5; g.fillStyle = dawnTint; g.fillRect(0, 0, VW, VH); g.globalAlpha = 1; }
   let sx = 0, sy = 0;
@@ -763,6 +803,44 @@ function render(t, dt) {
   if (mode === 'play' && keyFocus(canvas)) ring(g, kc.x, kc.y, finger.id === -2 && finger.down ? 9 : 16);
   drawBanner(dt);
   if (mode === 'ending' && performance.now() >= endAt) finish();
+}
+// The red orb's demo, on its card: on the left a thread goes round mint fireflies and the orb and pays double; on the
+// right round orange ones and the orb, and the ring breaks. One loop is 3.4 s; under reduced motion it shows the result.
+let demoT0 = 0;
+const demo = $('orbDemo'), dg = demo.getContext('2d');
+const DEMO = [[-22, -8], [14, -16], [-6, 18], [20, 12]];
+function drawDemo(now) {
+  const W2 = demo.width, H2 = demo.height, T = calm ? 2.2 : ((now - demoT0) / 1000) % 3.4;
+  dg.clearRect(0, 0, W2, H2);
+  dg.fillStyle = '#ffffff08'; dg.fillRect(0, 0, W2, H2);
+  for (const [side, col] of [[0, 1], [1, 0]]) {
+    const cx = W2 * (side ? 0.75 : 0.25), cy = H2 * 0.48, R = 62, draw = Math.min(1, T / 1.5), after = T - 1.5;
+    const broke = side === 1 && after > 0, fly = broke ? Math.min(1, after / 0.6) : 0;
+    // Fireflies and the orb; on the left they fly into the lantern after the ring closes.
+    const pull = side === 0 && after > 0 ? Math.min(1, after / 0.7) : 0;
+    dg.globalCompositeOperation = 'lighter';
+    for (const [dx, dy] of DEMO) {
+      const ox2 = broke ? dx * (1 + 1.6 * fly) : dx, oy2 = broke ? dy * (1 + 1.6 * fly) : dy;
+      const x = cx + ox2 * (1 - pull), y = cy + oy2 * (1 - pull) - 40 * pull, r = 16 * (1 - 0.6 * pull);
+      dg.globalAlpha = 1 - 0.8 * pull; dg.drawImage(sprites[col], x - r, y - r, 2 * r, 2 * r);
+    }
+    dg.globalCompositeOperation = 'source-over'; dg.globalAlpha = 1;
+    if (!(side === 0 && after > 0.2)) drawOrb(dg, cx + 2 + (broke ? 50 * fly : 0), cy + 2 - (broke ? 30 * fly : 0), 11, now / 1000 + side);
+    // The thread: drawn round, then a flash (left) or cracked pieces (right).
+    dg.lineCap = 'round';
+    if (!broke) {
+      dg.strokeStyle = '#fff0cf'; dg.lineWidth = 2.2; dg.globalAlpha = after > 0 ? Math.max(0, 1 - after / 0.6) : 0.95;
+      dg.beginPath(); dg.arc(cx, cy, R, -1.6, -1.6 + 6.4 * draw); dg.stroke();
+      if (after > 0) { dg.fillStyle = COLOR[1]; dg.globalAlpha = 0.25 * Math.max(0, 1 - after / 0.5); dg.beginPath(); dg.arc(cx, cy, R, 0, 6.283); dg.fill(); }
+    } else {
+      dg.strokeStyle = '#ff5a4a'; dg.lineWidth = 2.4; dg.globalAlpha = Math.max(0, 1 - fly * 0.9);
+      for (let q = 0; q < 10; q++) { const a0 = q * 0.628, m = a0 + 0.314, out = 26 * fly; dg.beginPath(); dg.arc(cx + Math.cos(m) * out, cy + Math.sin(m) * out + 20 * fly * fly, R, a0 + 0.06, a0 + 0.56); dg.stroke(); }
+    }
+    dg.globalAlpha = after > 0 ? Math.min(1, after / 0.25) : 0;
+    dg.textAlign = 'center'; dg.font = '30px Georgia, serif'; dg.fillStyle = side ? '#ff8a7a' : '#ffe6bd';
+    dg.fillText(side ? '0' : '×2', cx, H2 - 12);
+    dg.globalAlpha = 1;
+  }
 }
 // The menu shows a few fireflies drifting over the meadow.
 function menuDrift(t) {
@@ -787,7 +865,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-const KINDS = ['', 'firefly', 'moth', 'golden'];
+const KINDS = ['', 'firefly', 'moth', 'golden', 'orb'];
 window.__ring = Object.freeze({
   ready: true,
   get mode() { return mode; },
@@ -828,3 +906,5 @@ window.__ring = Object.freeze({
 // The notice is on the menu card, seen before Play; the switch is on the pause card.
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
+// ?orb=1 opens the red orb's card at once (the link in the reply to the tester who asked for it).
+if (query.get('orb') === '1' && !practising) openOrb();
