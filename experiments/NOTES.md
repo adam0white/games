@@ -300,6 +300,8 @@ This reverses the lab's assumed rule 2. The red orb is now a piece with two side
 
 Open, not said by t1, so do not invent it: whether a broken ring costs anything beyond the zero score (a lost wick, startled fireflies, the orb itself lost), and how a break looks and feels different from an ordinary mixed ring, which also scores nothing.
 
+(2026-12-18, note #349: t1 said yes, orange breaks and mint doubles. The orb is now in `experiments/small/ring/`; see its NOTES, "the red orb".)
+
 Nothing was built in this run. The Playground build t1 plays is not in this repository, and the repository's own Firefly Ring (`experiments/small/ring/`) has no red orb and no yellow or blue fireflies. The lab asked t1 whether the red orb should go into that game instead. If t1 says yes, the next run starts it there: map yellow and blue onto two of its colours as t1 picks, add the orb as a level option in `sim.js` that is off for every existing level and the daily (so the parity digests and the stable-picks pins hold), give it the demo card and must-use level from #334, and add the must-fail bot and the red-and-yellow check to `bots.mjs`.
 
 ## 2026-12-05: Hold That Smile needs a revamp or should be dropped (tester t1, note #333)

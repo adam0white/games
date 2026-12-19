@@ -26,6 +26,9 @@
   button:disabled { opacity: .45; }
   .dot { display: inline-block; width: .6em; height: .6em; border-radius: 50%; background: radial-gradient(#fff6cf, #ffc04a); box-shadow: 0 0 9px #ffc04a; margin: 0 .3em; vertical-align: .05em; }
   .dot.b { background: radial-gradient(#e8fff4, #63e6b0); box-shadow: 0 0 9px #63e6b0; }
+  #orbDemo { width: 100%; max-width: 20em; height: auto; display: block; margin: .2em auto .4em; }
+  button.orb { border-color: #ff5a4a; }
+  button.orb::before { content: ''; display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .45em; vertical-align: -.05em; background: radial-gradient(circle at 35% 30%, #ffd0c8 0 12%, #e2302a 30%, #6a0b0b 100%); box-shadow: 0 0 0 1.5px #ffb0a0; }
   .dot.c { background: radial-gradient(#ffeef5, #ff7fae); box-shadow: 0 0 9px #ff7fae; }
   #pause { position: fixed; display: none; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #ffffff12; place-items: center; }
   #pause.on { display: grid; }
@@ -72,8 +75,18 @@
   <p id="nightNote" class="quiet"></p>
   <p><button id="daily" data-i18n="daily">Today's meadow</button><br><span id="dailyNote" class="quiet"></span></p>
   <p><button id="endless" data-i18n="endless">Endless meadow</button><br><span id="endlessNote" class="quiet"></span></p>
+  <p><button id="orb" class="orb" data-i18n="orbBtn">New: the red orb</button></p>
   <p id="best" class="quiet"></p>
   <p><button id="sound" class="line">Sound: on</button><button id="lang" class="line langbtn"></button></p>
+</div></div>
+<div id="orbCard" class="screen veil"><div>
+  <div class="eyebrow" data-i18n="orbNew">A new piece</div>
+  <h2 data-i18n="orbTitle">The red orb</h2>
+  <canvas id="orbDemo" width="480" height="230" role="img" aria-label="A ring around mint fireflies and the red orb scores double; a ring around orange fireflies and the red orb breaks" data-i18n-aria="orbDemoAria"></canvas>
+  <p><span class="dot b"></span><span data-i18n="orbMint">Orb with mint only: double points</span></p>
+  <p><span class="dot"></span><span data-i18n="orbOrange">Orb with any orange: the ring breaks, 0</span></p>
+  <p><button id="orbGo" class="main" data-i18n="orbGo">Play the orb meadow</button></p>
+  <p><button id="orbBack" data-i18n="menu">Menu</button></p>
 </div></div>
 <div id="paused" class="screen veil"><div>
   <h2 data-i18n="paused">Paused</h2>

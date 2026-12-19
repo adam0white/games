@@ -2,7 +2,7 @@
 // Input per step is the thread head (x, y) in field units, or NaN for no finger.
 export const DT = 1 / 60, W = 360, H = 600, LX = 180, LY = 330;
 export const JAR = 20, THREAD = 600, CLOSE = 34, MIN_RING = 90, SPACING = 4, TOUCH = 7, EAT = 16;
-export const COHESION = 0.02, REPEL = 0.03, MAXC = 40, NONE = 0, FLY = 1, MOTH = 2, GOLD = 3;
+export const COHESION = 0.02, REPEL = 0.03, MAXC = 40, NONE = 0, FLY = 1, MOTH = 2, GOLD = 3, ORB = 4;
 const CAP = 512, SCARE = 120, BAT_WARN = 60;
 // After a ring closes, the lantern takes the lights and the thread cannot be drawn for this many steps.
 export const REKINDLE = 30, DAWN_BONUS = 3;
@@ -52,6 +52,14 @@ export const NIGHTS = [
   ],
 ];
 
+// The red orb (tester t1's piece, notes #341, #346, #349; 2026-12-18). Its own level, played alone from the menu; no night,
+// endless or daily level has it, so their rules and digests are unchanged. Orange plays t1's yellow, mint t1's blue:
+// a ring holding the orb and any orange firefly breaks and scores nothing; the orb with mint fireflies only scores double.
+// The level has orange and mint only and two orbs that drift toward the nearest flock. A break costs only that ring, so a
+// hand that ignores the orbs fills the jars almost as often as one that uses them (bots.mjs --orb, NOTES 2026-12-18).
+export const ORB_LEVEL = { colors: 2, only: [0, 1], flies: 20, moths: 2, bat: false, wind: false, golden: false, jars: 7, secs: 34, idea: 'orb', orb: 2, orbSpeed: 0.3, orbPull: 0.01 };
+export const ORB_BACK = 150, ORB_R = 9;
+
 export function mulberry(a) {
   let t = (a + 0x6D2B79F5) | 0;
   t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -67,11 +75,11 @@ export function hashString(text) {
 export const dailySeed = date => hashString(`ring:${date}`);
 
 // The layout of level i for a seed: which colours, where the fireflies start, wind direction, when the golden one comes.
-export function levelDef(seed, i, night = 0) {
-  const base = { ...DEFAULTS, ...NIGHTS[night][i] }, g = { r: hashString(night ? `${seed}:${night}:${i}` : `${seed}:${i}`) | 0 };
+export function levelDef(seed, i, night = 0, orb = false) {
+  const base = { ...DEFAULTS, ...(orb ? ORB_LEVEL : NIGHTS[night][i]) }, g = { r: hashString(orb ? `${seed}:orb:${i}` : night ? `${seed}:${night}:${i}` : `${seed}:${i}`) | 0 };
   const pick = [0, 1, 2];
   for (let k = 2; k > 0; k--) { const j = Math.floor(rnd(g) * (k + 1)); const t = pick[k]; pick[k] = pick[j]; pick[j] = t; }
-  const colors = pick.slice(0, base.colors), pos = new Float64Array(base.flies * 2), cols = new Int8Array(base.flies);
+  const colors = base.only ? base.only.slice() : pick.slice(0, base.colors), pos = new Float64Array(base.flies * 2), cols = new Int8Array(base.flies);
   for (let k = 0; k < base.flies; k++) {
     pos[2 * k] = 24 + rnd(g) * (W - 48); pos[2 * k + 1] = 30 + rnd(g) * (H - 60);
     cols[k] = colors[k % colors.length];
@@ -87,6 +95,7 @@ export function levelDef(seed, i, night = 0) {
       if (ok) break;
     }
   }
+  if (base.orb) { def.orbPos = []; for (let k = 0; k < base.orb; k++) def.orbPos.push(70 + rnd(g) * (W - 140), 90 + rnd(g) * (H - 180)); }
   return def;
 }
 
@@ -126,11 +135,12 @@ function edge(s, i, kind, col) {
 function startLevel(s, i) {
   const endless = s.opts.mode === 'endless';
   s.level = endless ? NIGHT - 1 : i;
-  const def = s.def = levelDef(s.seed, s.level, endless ? 0 : s.opts.night);
+  const def = s.def = levelDef(s.seed, s.level, endless ? 0 : s.opts.night, !endless && !!s.opts.orb);
   s.kind.fill(0); s.wait2.fill(0); s.batPhase = 0; s.gust = 0; s.goldenDone = false; s.batTarget = -1; s.bigN = 0;
   for (let k = 0; k < def.flies; k++) spawn(s, k, FLY, def.cols[k], def.pos[2 * k], def.pos[2 * k + 1]);
   // Short lives: the first fireflies are of different ages, so they do not all go out at once.
   if (def.life) for (let k = 0; k < def.flies; k++) s.age[k] = Math.floor(def.life * 60 * 0.85 * k / def.flies);
+  if (def.orb) { s.orbWait = 0; for (let k = 0; k < def.orb; k++) { const i = free(s); if (i >= 0) spawn(s, i, ORB, 4, def.orbPos[2 * k], def.orbPos[2 * k + 1]); } }
   s.call = def.call ? def.colors[Math.floor(rnd(s) * def.colors.length)] : -1;
   s.levelTick = 0; s.light = 0;
   const jars = endless ? Math.min(7, def.jars + s.round) : def.jars;
@@ -231,13 +241,13 @@ function input(s, hx, hy) {
 
 function ring(s) {
   if (s.pn < 3) return;
-  let mask = 0, n = 0, gold = 0, moths = 0, cx = 0, cy = 0;
+  let mask = 0, n = 0, gold = 0, moths = 0, orbs = 0, cx = 0, cy = 0;
   for (let i = 0; i < s.pn; i++) { cx += s.poly[2 * i]; cy += s.poly[2 * i + 1]; }
   cx /= s.pn; cy /= s.pn;
   for (let i = 0; i < MAXC; i++) {
     const k = s.kind[i];
     if (k === NONE || asleep(s, i) || !inPoly(s.poly, s.pn, s.x[i], s.y[i])) continue;
-    if (k === FLY) { mask |= 1 << s.col[i]; n += s.heavy[i] ? 2 : 1; } else if (k === GOLD) gold++; else moths++;
+    if (k === FLY) { mask |= 1 << s.col[i]; n += s.heavy[i] ? 2 : 1; } else if (k === GOLD) gold++; else if (k === ORB) orbs++; else moths++;
   }
   s.counts.rings++; s.rekindle = s.def.rekindle;
   const colours = (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
@@ -253,10 +263,27 @@ function ring(s) {
     s.ev.push({ type: 'mixed', n, poly, x: cx, y: cy, points: pts });
     return;
   }
+  // The red orb with any orange firefly: the ring breaks and scores nothing (t1, note #346). The ones inside scatter as from
+  // a mixed ring, and the orb is thrown clear.
+  if (orbs && (mask & 1)) {
+    s.counts.orbBreaks = (s.counts.orbBreaks || 0) + 1;
+    for (let i = 0; i < MAXC; i++) {
+      if (s.kind[i] === NONE || !inPoly(s.poly, s.pn, s.x[i], s.y[i])) continue;
+      const a = Math.atan2(s.y[i] - cy, s.x[i] - cx) + (rnd(s) - 0.5) * 0.6;
+      s.vx[i] = Math.cos(a) * 3.2; s.vy[i] = Math.sin(a) * 3.2; s.scare[i] = SCARE;
+    }
+    s.ev.push({ type: 'orbBreak', n, poly, x: cx, y: cy, points: 0 });
+    return;
+  }
   const caught = [];
   for (let i = 0; i < MAXC; i++) {
     const k = s.kind[i];
     if (k === NONE || asleep(s, i) || !inPoly(s.poly, s.pn, s.x[i], s.y[i])) continue;
+    if (k === ORB) {
+      // Used: the orb goes into the lantern and a new one drifts in from an edge.
+      if (mask === 2) { s.kind[i] = NONE; s.wait2[i] = 0; }
+      continue;
+    }
     if (k === MOTH) {
       const a = Math.atan2(s.y[i] - cy, s.x[i] - cx);
       s.vx[i] = Math.cos(a) * 2.6; s.vy[i] = Math.sin(a) * 2.6; s.cool[i] = 240;
@@ -269,11 +296,14 @@ function ring(s) {
   if (N > 0) {
     // The called colour: a ring of the colour the lantern asks for scores double, and the lantern asks for another.
     const called = s.call >= 0 && mask === 1 << s.call;
-    const pts = (N * N) * (called ? 2 : 1) + gold * JAR;
+    // The red orb with mint fireflies only: double (t1, note #327 in experiments/NOTES.md).
+    const doubled = orbs > 0 && mask === 2;
+    const pts = (N * N) * (called ? 2 : 1) * (doubled ? 2 : 1) + gold * JAR;
+    if (doubled) s.counts.orbDoubles = (s.counts.orbDoubles || 0) + 1;
     if (called) { const others = s.def.colors.filter(c => c !== s.call); s.call = others[Math.floor(rnd(s) * others.length)]; s.ev.push({ type: 'call', color: s.call }); }
     s.score += pts; s.light += pts; s.counts.pure++; s.counts.golden += gold;
     if (N > s.bestRing) s.bestRing = N;
-    s.ev.push({ type: 'ring', n: N, gold, poly, x: cx, y: cy, points: pts, caught, color: mask ? Math.log2(mask) : 3, called });
+    s.ev.push({ type: 'ring', n: N, gold, poly, x: cx, y: cy, points: pts, caught, color: mask ? Math.log2(mask) : 3, called, ...(doubled ? { doubled } : {}) });
   } else if (moths > 0) {
     s.score += moths; s.counts.mothRings++;
     s.ev.push({ type: 'moths', n: moths, poly, x: cx, y: cy, points: moths });
@@ -367,6 +397,15 @@ function move(s) {
           if (d < 70) { ax += dx / d * def.shy; ay += dy / d * def.shy; }
         }
       }
+    } else if (k === ORB) {
+      // The orb drifts slowly toward the middle of the nearest flock, so it sits now in the mint, now in the orange.
+      max = def.orbSpeed;
+      ax += Math.cos(s.head[i]) * 0.012; ay += Math.sin(s.head[i]) * 0.012;
+      let near = Infinity, tx = LX, ty = LY;
+      for (const c of def.colors) if (s.cn[c]) { const d = Math.hypot(s.cx[c] - s.x[i], s.cy[c] - s.y[i]); if (d < near) { near = d; tx = s.cx[c]; ty = s.cy[c]; } }
+      const lx = tx - s.x[i], ly = ty - s.y[i], ld = Math.hypot(lx, ly) + 0.01;
+      if (ld > 12) { ax += lx / ld * def.orbPull; ay += ly / ld * def.orbPull; }
+      if (s.scare[i] > 0) { s.scare[i]--; max = 2.4; }
     } else if (k === MOTH) {
       max = 0.85;
       if (s.cool[i] > 0) { s.cool[i]--; max = 2.4; }
@@ -436,6 +475,16 @@ function events(s) {
     s.goldenDone = true;
     const i = free(s);
     if (i >= 0) { edge(s, i, GOLD, 3); s.ev.push({ type: 'golden' }); }
+  }
+  if (def.orb) {
+    let m = 0;
+    for (let i = 0; i < MAXC; i++) if (s.kind[i] === ORB) m++;
+    if (m >= def.orb) s.orbWait = 0;
+    else if (s.orbWait <= 0) s.orbWait = ORB_BACK;
+    else if (--s.orbWait === 0) {
+      const i = free(s);
+      if (i >= 0) { edge(s, i, ORB, 4); s.ev.push({ type: 'orb' }); } else s.orbWait = 30;
+    }
   }
   if (def.bat) bat(s);
 }

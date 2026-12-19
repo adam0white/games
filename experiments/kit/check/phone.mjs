@@ -1705,6 +1705,12 @@ const GAMES = {
     await until(page, () => window.__ring.threadPoints > 0, 'a dragged finger lays thread'); await page.mouse.up();
     await page.evaluate(() => dispatchEvent(new Event('blur'))); await until(page, () => window.__ring.mode !== 'play', 'leaving the page pauses');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+    // The red orb (2026-12-18): its card opens from the menu, its level has two orbs, and it writes no new key.
+    await page.goto(`${base}/small/ring/`); await until(page, () => window.__ring?.mode === 'menu', 'menu again');
+    await page.click('#orb'); await until(page, () => window.__ring.mode === 'orbCard', 'the orb card');
+    await page.click('#orbGo'); await until(page, () => window.__ring.kind === 'orb' && window.__ring.phase === 'play', 'the orb level');
+    assert.equal(await page.evaluate(() => window.__ring.creatures().filter(c => c.kind === 'orb').length), 2, 'two orbs');
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('ring:')).sort()), ['ring:hint', 'ring:v1'], 'the orb adds no storage key');
   },
   // The first-time help (kit/hint.js) on each page that uses it.
   'hint ant-promotion': page => hinted(page, { path: '/ant-promotion/', play: '#continue', resume: '#resume', key: 'ant-promotion:hint', delay: 3000, moved: () => window.__ant.input.x > 0, legacy: { 'ant-promotion:v1': '{"skin":{"c":"#c0271f","p":"stripes"},"xp":0,"sound":true,"look":2}' } }),

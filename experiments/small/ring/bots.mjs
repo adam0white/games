@@ -1,8 +1,9 @@
 // node bots.mjs [--mutate | --mutate=fair | --mutate=sleep | --mutate=thorns] [--seeds=40] [--ladder [--main] [--first]] [--why=night,level,hand]
 // Bots play the rules through thread positions only. Each --mutate breaks one rule and expects an assertion to fail:
-// bare --mutate makes mixed rings score; =fair takes the moths' notice away; =sleep wakes the sleepers; =thorns blunts the thorns.
+// bare --mutate makes mixed rings score; =fair takes the moths' notice away; =sleep wakes the sleepers; =thorns blunts the thorns;
+// =orb takes the red orb off its level.
 import assert from 'node:assert/strict';
-import { create, step, JAR, levelDef, dailySeed, hashState, hashString, stars, NIGHT, NIGHTS, MAXC, FLY, MOTH, GOLD, THREAD, THORN, LEVELS, W, H } from './sim.js';
+import { create, step, JAR, levelDef, dailySeed, hashState, hashString, stars, NIGHT, NIGHTS, MAXC, FLY, MOTH, GOLD, ORB, ORB_LEVEL, ORB_BACK, THREAD, THORN, LEVELS, W, H } from './sim.js';
 
 const MUTATE = process.argv.includes('--mutate');
 const SEEDS = Number(process.argv.find(a => a.startsWith('--seeds='))?.slice(8)) || 40;
@@ -12,6 +13,7 @@ const OPTS = MUTATE ? { mixedScores: true } : {};
 const PAGE = { fair: MUTATION !== 'fair', relight: true, lift: true };
 if (MUTATION === 'sleep') NIGHTS[1][7].sleep = false;
 if (MUTATION === 'thorns') THORNS_OFF();
+if (MUTATION === 'orb') ORB_LEVEL.orb = 0;
 function THORNS_OFF() { for (const night of NIGHTS) for (const l of night) if (l.thorns) l.thorns = 0; }
 const SPEED = 9;
 const RMAX = Math.floor(THREAD / (2 * Math.PI + 0.9)) - 4;
@@ -37,7 +39,7 @@ function lasso() {
         return [fx, fy];
       }
       let mx = 0, my = 0, m = 0;
-      for (const i of plan.members) if (s.kind[i] === FLY || s.kind[i] === GOLD) { mx += s.x[i]; my += s.y[i]; m++; }
+      for (const i of plan.members) if (s.kind[i] === FLY || s.kind[i] === GOLD || s.kind[i] === ORB) { mx += s.x[i]; my += s.y[i]; m++; }
       if (m) { plan.cx += (mx / m - plan.cx) * 0.2; plan.cy += (my / m - plan.cy) * 0.2; }
       const rr = plan.r * radiusAt(plan.t);
       plan.t += SPEED / Math.max(rr, 12);
@@ -57,7 +59,9 @@ function mothNear(s, cx, cy, r) {
 // With a hand (clumsy), the same plan is carried out badly: the ring lands off centre and a size off, moths are
 // noticed late (once every `late` steps while drawing) and only when close, and it rings small groups sooner.
 // Without a hand it is exactly the careful bot of main (the parity check depends on that).
-function careful(hand = null) {
+// On the red orb's level: `orb` set, it keeps the orb out of orange rings and draws mint rings wide enough to take it in;
+// unset, it plays as if the orb were not there (the bot that must fail the level).
+function careful(hand = null, orb = false) {
   const pen = lasso();
   let tick = 0, r = hand ? hand.seed | 0 : 0;
   const rand = () => { r = (r + 0x6D2B79F5) | 0; let t = Math.imul(r ^ (r >>> 15), r | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -94,14 +98,31 @@ function careful(hand = null) {
         if (d + 16 <= limit) { members.push(j); far = Math.max(far, d); if (s.kind[j] === GOLD) gold++; }
       }
       if (!members.length || limit < 20) continue;
-      const r = Math.max(20, far + 16);
+      let r = Math.max(20, far + 16), doubled = false;
+      if (orb && s.def.orb) {
+        let o = -1, d = Infinity, inside = false;
+        for (let j = 0; j < MAXC; j++) if (s.kind[j] === ORB) { const dj = Math.hypot(s.x[j] - cx, s.y[j] - cy); if (dj < r + 14) inside = true; if (dj < d) { d = dj; o = j; } }
+        // An orange flock with the orb in it: ring the part of it away from the orb, or leave it.
+        if (colour === 0 && inside) {
+          const keep = members.filter(j => Math.hypot(s.x[j] - s.x[o], s.y[j] - s.y[o]) > 34);
+          if (keep.length < 2) continue;
+          let kx = 0, ky = 0; for (const j of keep) { kx += s.x[j]; ky += s.y[j]; } kx /= keep.length; ky /= keep.length;
+          let kr = 0; for (const j of keep) kr = Math.max(kr, Math.hypot(s.x[j] - kx, s.y[j] - ky));
+          kr = Math.max(20, kr + 14);
+          let clear = true;
+          for (let j = 0; j < MAXC; j++) if (s.kind[j] === ORB && Math.hypot(s.x[j] - kx, s.y[j] - ky) < kr + 16) clear = false;
+          if (!clear) continue;
+          cx = kx; cy = ky; r = kr; members.length = 0; members.push(...keep);
+        }
+        if (colour === 1 && o >= 0 && d + 16 <= limit) { r = Math.max(r, d + 16); members.push(o); doubled = true; }
+      }
       let thorny = false;
       for (let m = 0; m < th.length && !thorny; m += 2) { const d = Math.hypot(th[m] - cx, th[m + 1] - cy); thorny = d < r * 1.3 + THORN + 6 && d > r * 0.85 - THORN - 6; }
       if (thorny) continue;
       if (mothNear(s, cx, cy, r + (hand ? hand.mothGap : 60))) { mothBlocked = true; continue; }
       const batWants = s.batPhase > 0 && members.includes(s.batTarget);
       const weight = members.reduce((t, j) => t + (s.heavy[j] ? 2 : 1), 0);
-      const value = weight ** 2 * (s.call >= 0 && colour === s.call ? 2 : 1) + gold * JAR + (batWants ? 30 : 0);
+      const value = weight ** 2 * (s.call >= 0 && colour === s.call ? 2 : 1) * (doubled ? 2 : 1) + gold * JAR + (batWants ? 30 : 0);
       if (!best || value > best.value) best = { cx, cy, r, members, value, n: members.length, batWants, gold };
     }
     if (globalThis.SEEN && tick % 60 === 0) globalThis.SEEN.push(best ? `${best.n}${best.batWants ? 'b' : ''}` : (mothBlocked ? 'm' : '-'));
@@ -221,6 +242,20 @@ if (TRACE) {
   }
   process.exit(0);
 }
+// --orb: only the red orb's level, every hand with and without the orb (for tuning its jars).
+function orbRate(hand, aware, n = SEEDS) {
+  let full = 0, breaks = 0, doubles = 0, light = 0;
+  for (let i = 0; i < n; i++) {
+    const sd = 9000 + i * 104729, s = create(sd, { ...PAGE, orb: true, single: true }), b = careful(hand ? { ...HANDS[hand], seed: sd * 31 + i } : null, aware);
+    let guard = 0;
+    while (s.phase !== 'done' && guard++ < 60 * 60 * 5) { const p = b(s); step(s, p ? p[0] : NaN, p ? p[1] : NaN); }
+    full += s.cleared; breaks += s.counts.orbBreaks || 0; doubles += s.counts.orbDoubles || 0; light += Math.min(1, s.light / s.target);
+  }
+  return { full: Math.round(100 * full / n), fill: Math.round(100 * light / n), breaks: +(breaks / n).toFixed(1), doubles: +(doubles / n).toFixed(1) };
+}
+const orbRates = () => ({ careful: orbRate(null, true), clumsy: orbRate('clumsy', true), shaky: orbRate('shaky', true), blind: orbRate(null, false), blindClumsy: orbRate('clumsy', false) });
+const orbLine = r => Object.entries(r).map(([k, v]) => `${k} ${v.full}% fill ${v.fill}% (doubles ${v.doubles}, breaks ${v.breaks})`).join(' · ');
+if (process.argv.includes('--orb')) { for (const a of process.argv) { const m = /^--set=(\w+):([\d.]+)$/.exec(a); if (m) ORB_LEVEL[m[1]] = +m[2]; } console.log(orbLine(orbRates())); process.exit(0); }
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const t0 = performance.now();
 const seeds = Array.from({ length: SEEDS }, (_, i) => 1000 + i * 7919);
@@ -279,6 +314,7 @@ check('idle never clears level 1 or earns a star', () => {
 check('creature count stays under 60', () => {
   assert.ok(MAXC < 60);
   assert.ok(Math.max(...NIGHTS.flat().map(l => l.flies + (l.moths || 0) + 1)) < MAXC);
+  assert.ok(ORB_LEVEL.flies + ORB_LEVEL.moths + ORB_LEVEL.orb < MAXC);
 });
 
 // The second and third nights: one new idea a level, each shown to work by a constructed case.
@@ -432,6 +468,48 @@ check('lift (page rules): a finger lifted near its own thread closes the ring th
   step(s, NaN, NaN); ev.push(...s.ev);
   const miss = ev.filter(e => e.type === 'miss');
   assert.equal(miss.length, 1, 'one miss'); assert.equal(miss[0].burnt, true, 'and it says the thread burnt');
+});
+// The red orb (t1, notes #341, #346, #349): orange with it breaks the ring, mint with it doubles; its level needs it.
+const orbBlank = () => { const s = create(11, { ...PAGE, orb: true, single: true }); s.kind.fill(0); s.wait2.fill(0); s.mothT = 1e6; s.orbWait = 0; return s; };
+check('red orb: with orange the ring breaks and scores 0; with mint only it doubles, then a new orb drifts in (constructed)', () => {
+  let s = orbBlank();
+  assert.deepEqual(s.def.colors, [0, 1], 'the orb level has orange and mint only');
+  for (let i = 0; i < 3; i++) put(s, i, FLY, 1, 172 + i * 8, 300);
+  put(s, 5, ORB, 4, 180, 312);
+  let before = s.score; const ev = []; circle(s, 180, 304, 42, () => ev.push(...s.ev));
+  assert.equal(s.score - before, 18, 'three mint with the orb score 2 x 9');
+  assert.ok(ev.some(e => e.type === 'ring' && e.doubled), 'the ring says it was doubled');
+  assert.ok(![...s.kind].includes(ORB), 'the orb is used up');
+  for (let k = 0; k < ORB_BACK + 2; k++) step(s, NaN, NaN);
+  assert.equal([...s.kind].filter(k => k === ORB).length, 1, 'a new orb came in');
+  s = orbBlank();
+  for (let i = 0; i < 3; i++) put(s, i, FLY, 0, 172 + i * 8, 300);
+  put(s, 5, ORB, 4, 180, 312);
+  before = s.score; const ev2 = []; circle(s, 180, 304, 42, () => ev2.push(...s.ev));
+  assert.equal(s.score - before, 0, 'orange with the orb scores nothing');
+  assert.ok(ev2.some(e => e.type === 'orbBreak'), 'a break, not a ring');
+  assert.ok(s.scare[0] > 0 && s.scare[5] > 0, 'the fireflies scatter and the orb is thrown clear');
+  assert.equal([...s.kind].filter(k => k === ORB).length, 1, 'a break does not use the orb up');
+  s = orbBlank();
+  for (let i = 0; i < 3; i++) put(s, i, FLY, 0, 172 + i * 8, 300);
+  put(s, 5, ORB, 4, 300, 500);
+  before = s.score; circle(s, 180, 300, 40);
+  assert.equal(s.score - before, 9, 'orange without the orb is an ordinary ring');
+  s = orbBlank();
+  for (let i = 0; i < 3; i++) put(s, i, FLY, 1, 172 + i * 8, 300);
+  put(s, 5, ORB, 4, 300, 500);
+  before = s.score; circle(s, 180, 300, 40);
+  assert.equal(s.score - before, 9, 'mint without the orb is an ordinary ring');
+});
+check('red orb level: hands that use the orb fill it; hands that ignore it break far more rings', () => {
+  const r = orbRates();
+  console.log(`     orb level full: ${orbLine(r)}`);
+  // Not asserted: that ignoring the orb fails. A break costs only that ring, and a hand ignoring the orb still fills the
+  // jars nearly as often (NOTES 2026-12-18); what a break should cost is t1's call.
+  assert.ok(r.careful.full >= 90, 'careful with the orb fills the level');
+  assert.ok(r.clumsy.full >= 75, 'a clumsy hand with the orb fills it');
+  assert.ok(r.careful.doubles >= r.blind.doubles && r.clumsy.doubles > r.blindClumsy.doubles, 'the orb-aware hands double at least as often');
+  assert.ok(r.blind.breaks >= 3 * Math.max(0.1, r.careful.breaks) && r.blindClumsy.breaks >= 3 * Math.max(0.1, r.clumsy.breaks), 'the hands that ignore the orb break far more rings');
 });
 check('endless: rounds refill the jars with a shorter dawn, and the run ends', () => {
   const rounds = [], scores = [];
