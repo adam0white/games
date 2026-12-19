@@ -4,7 +4,8 @@
 //
 //   node scripts/retune-report.mjs --game=lantern                 the last 14 UTC days against the 14 before
 //   node scripts/retune-report.mjs --all                          every game with play in the window, plus a drop-off table
-//   options: --days=N        window length in days (default 14)
+//   options: --days=N        window length in days (default 14); the sample rule counts from --since, or the game's
+//                            sampleFrom day in docs/retune-frozen.json, whatever the window
 //            --to=YYYY-MM-DD last day of the window, UTC, included (default today)
 //            --since=DAY     first day of history read (default 2026-11-15). A browser is new only if it has no earlier
 //                            record in any game since this day, so read the whole history, not just the window.
@@ -58,8 +59,8 @@ async function readAll({ since, to, hf, cache, offline }) {
   }
   return { records, stats };
 }
-function frozenList() {
-  try { return JSON.parse(readFileSync(join(ROOT, 'docs', 'retune-frozen.json'), 'utf8')).frozen ?? {}; } catch { return {}; }
+function lists() {
+  try { return JSON.parse(readFileSync(join(ROOT, 'docs', 'retune-frozen.json'), 'utf8')); } catch { return {}; }
 }
 
 async function main() {
@@ -77,12 +78,12 @@ async function main() {
   const { records, stats } = await readAll({ since, to, hf, cache, offline });
   if (!stats.rows) { console.error(`No index rows read for ${since} to ${to}${offline ? ' in the cache' : ' (Wrangler fetches failed, or the bucket is empty)'}. No report.`); process.exit(2); }
   if (stats.failed || (offline && stats.missing)) { console.error(`${stats.failed || stats.missing} record(s) could not be read (${offline ? 'missing from the cache' : 'download failed'}). No report: the numbers would be partial. Run again.`); process.exit(2); }
-  const frozen = frozenList();
+  const { frozen = {}, sampleFrom = {} } = lists();
   // Private list of device signatures known to be the owner's or a tester's (kept beside the cache, never in this repository):
   // { "devices": ["phone|414x774|2.5", ...] }. Their first sessions are not new players.
   let known = new Set();
   try { known = new Set(JSON.parse(readFileSync(join(cache, 'known-devices.json'), 'utf8')).devices ?? []); } catch {}
-  const { text } = buildReport({ records, to, days, since, rows: stats.rows, fetched: stats.fetched, known, frozen, games, all });
+  const { text } = buildReport({ records, to, days, since, rows: stats.rows, fetched: stats.fetched, known, frozen, sampleFrom, games, all });
   console.log(text);
   if (opt('out')) writeFileSync(opt('out'), text);
 }

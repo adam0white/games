@@ -1,6 +1,7 @@
 {
-  "about": "Games a retune pass skips (docs/retune.md). The report still prints their numbers under a FROZEN banner. Remove an entry only when whoever set the freeze lifts it, and log that in docs/retune-log.md.",
+  "about": "Games a retune pass skips (docs/retune.md). The report still prints their numbers under a FROZEN banner. Remove an entry only when whoever set the freeze lifts it, and log that in docs/retune-log.md. `sampleFrom` holds, per game, the day its sample starts again ({ \"since\": \"YYYY-MM-DD\", \"why\": \"...\" }): set it to the day after a retune change ships, so the next sample measures the changed game.",
   "frozen": {
     "lantern": { "since": "2026-12-07", "why": "Build frozen for a stranger playtest. Lift when the playtest lead says it is over." }
-  }
+  },
+  "sampleFrom": {}
 }

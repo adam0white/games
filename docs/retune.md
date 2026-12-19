@@ -14,7 +14,8 @@ rule for when its numbers are enough, a list of what a pass may change, and a lo
    It reads every lab record since 2026-11-15 (a browser counts as new only against all earlier play), and reports the
    last 14 UTC days beside the 14 before. Per game: sessions, ids and browsers with the churn caveat, where fresh first
    sessions end (stage, outcome, length, last button), time to first action, pacing, signs of confusion, settings changed
-   from their default, and an "All games" table. `--game=<slug>` reports one game. Records and the report stay outside
+   from their default, and an "All games" table. Numbers about fresh first sessions cover the whole sample (step 3);
+   play, pacing over all runs, confusion and settings cover the window. `--game=<slug>` reports one game. Records and the report stay outside
    the repository (`~/lab-mine/retune/`); they hold private play data.
    - Exit 0: a report. Exit 2: Wrangler is signed out or a download failed. Exit 2 is never "not enough data": fix the
      login (`wrangler login` in the human-framework checkout) or run again, and log the failure.
@@ -24,8 +25,11 @@ rule for when its numbers are enough, a list of what a pass may change, and a lo
 2. **Skip frozen games.** `docs/retune-frozen.json` lists games under a freeze (a stranger playtest, a release check).
    The report still prints their numbers under a FROZEN banner; change nothing in them and log "frozen". Remove the entry
    only when whoever set the freeze lifts it, and say so in the log.
-3. **Check the sample** (the report applies it and says "Sample: enough to tune" or "Not enough data"):
-   - at least **10 fresh first sessions** in the window (a browser's first session in that game, first run starting at the
+3. **Check the sample** (the report applies it and says "Sample: enough to tune" or "Not enough data"). The sample is not
+   limited to the 14 days: it adds up over all recorded play (the owner, 2026-12-19: "Maybe we shouldn't limit the samples
+   to a specific window, so that we can eventually hit a tuning threshold"). It starts on 2026-11-15, or on the game's
+   `sampleFrom` day in `docs/retune-frozen.json` (step 5). It cannot reach back past 178 days, when raw records expire.
+   - at least **10 fresh first sessions** in the sample (a browser's first session in that game, first run starting at the
      beginning, not from a carried save; ids made by switching recording back on are left out);
    - from at least **5 distinct devices** (device class, screen size and pixel ratio: ids churn, so a device signature is
      the safer unit; two phones of one model count once, which errs on the safe side);
@@ -46,13 +50,18 @@ rule for when its numbers are enough, a list of what a pass may change, and a lo
 
    The 10 matches the first stage of the stranger gate in `docs/publishing.md`. Below the rule, log the numbers, write
    "no change, sample too small" and what sample would be enough, and stop for that game.
+   An old sample can describe a game that has since changed. The report lists the sample by week and by build. Before
+   tuning, open the current game and read its git log since the sample start: if the screen most sessions ended on has
+   been changed or removed since, those sessions are not evidence about today's game. Log that and do not tune on them.
 4. **Pick at most one or two small changes per game**, each aimed at one number in the report (a drop-off point, a sign
-   of confusion, a pacing gap). Write down before shipping which number should move and by how much in the next window.
+   of confusion, a pacing gap). Write down before shipping which number should move and by how much in the next sample.
 5. **Ship** each game's change in its own PR, with the report's numbers (counts only) in the PR body and the game's
    NOTES.md. Follow AGENTS.md: game checks, phone check, exact-head green CI, deploy, live check. A game with its own
    balance check runs it first (Ant Promotion: `node bots.mjs 10 12`, about 35 minutes, CI does not run it).
+   Then set the game's `sampleFrom` in `docs/retune-frozen.json` to the day after the change goes live, with the PR number
+   in `why`, so the next sample measures the changed game. Do the same when a rebuild replaces a game's opening.
 6. **Log** the pass in `docs/retune-log.md` (below), merged with the last PR of the pass or on its own.
-7. **Next pass**, read the number each change aimed at. If it did not move after one more window with enough sample,
+7. **Next pass**, read the number each change aimed at. If it did not move once the new sample is enough,
    revert the change or leave it with a note; do not stack a second change on the same number (`docs/playable-first.md`:
    one bounded retune, then ask why).
 

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { model, storyStats, windowStats, sampleVerdict, signature, stageOf, rageTaps, bucket, RULE } from './retune-report.mjs';
+import { model, storyStats, windowStats, sampleVerdict, signature, stageOf, rageTaps, bucket, buildReport, RULE } from './retune-report.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./retune-report.mjs', import.meta.url));
 const hex = n => n.toString(16).padStart(32, '0');
@@ -32,6 +32,23 @@ test('ten fresh first sessions on five devices, two each, is enough', () => {
   const st = windowStats(model(records).get('lantern'), T0, T0 + DAYMS);
   assert.equal(st.fresh, 10); assert.equal(st.freshDevices, 5);
   assert.equal(st.sample.enough, true);
+});
+
+test('the sample adds up past the window, and starts again at the day a game has in sampleFrom', () => {
+  // One first session every third day, ten in all on five devices: no 14-day window holds more than five.
+  const records = Array.from({ length: 10 }, (_, i) => rec(i + 1, i + 1, T0 + i * 3 * DAYMS, { w: 360 + Math.floor(i / 2) * 10 }));
+  const opts = { records, to: '2026-12-28', days: 14, since: '2026-11-15', rows: 10, fetched: 0, all: true };
+  const whole = buildReport(opts);
+  assert.equal(whole.enough, 1);
+  assert.match(whole.text, /Play: 5 \(was 5\) runs/); // the window
+  assert.match(whole.text, /\n10 from 5 device\(s\), one device holds 20%/); // the whole sample
+  assert.match(whole.text, /By week starting: 2026-11-30 ×2, /);
+  const later = buildReport({ ...opts, to: '2027-01-31' });
+  assert.equal(later.enough, 1, 'a game with enough sample is listed even when nobody played it in the window');
+  const again = buildReport({ ...opts, sampleFrom: { lantern: { since: '2026-12-04', why: 'PR 1' } } });
+  assert.equal(again.enough, 0);
+  assert.match(again.text, /Sample 2026-12-04 to 2026-12-28\./);
+  assert.match(again.text, /9 fresh first session\(s\), need 10/);
 });
 
 test('a device over the share cap blocks tuning even with enough devices', () => {
