@@ -805,12 +805,13 @@ function render(t, dt) {
   if (mode === 'ending' && performance.now() >= endAt) finish();
 }
 // The red orb's demo, on its card: on the left a thread goes round mint fireflies and the orb and pays double; on the
-// right round orange ones and the orb, and the ring breaks. One loop is 3.4 s; under reduced motion it shows the result.
+// right round orange ones and the orb, and the ring breaks. One loop is 3.4 s; under reduced motion it holds the frame
+// where both rings have just closed, with the orbs and the results in sight.
 let demoT0 = 0;
 const demo = $('orbDemo'), dg = demo.getContext('2d');
 const DEMO = [[-22, -8], [14, -16], [-6, 18], [20, 12]];
 function drawDemo(now) {
-  const W2 = demo.width, H2 = demo.height, T = calm ? 2.2 : ((now - demoT0) / 1000) % 3.4;
+  const W2 = demo.width, H2 = demo.height, T = calm ? 1.62 : ((now - demoT0) / 1000) % 3.4;
   dg.clearRect(0, 0, W2, H2);
   dg.fillStyle = '#ffffff08'; dg.fillRect(0, 0, W2, H2);
   for (const [side, col] of [[0, 1], [1, 0]]) {
@@ -836,7 +837,7 @@ function drawDemo(now) {
       dg.strokeStyle = '#ff5a4a'; dg.lineWidth = 2.4; dg.globalAlpha = Math.max(0, 1 - fly * 0.9);
       for (let q = 0; q < 10; q++) { const a0 = q * 0.628, m = a0 + 0.314, out = 26 * fly; dg.beginPath(); dg.arc(cx + Math.cos(m) * out, cy + Math.sin(m) * out + 20 * fly * fly, R, a0 + 0.06, a0 + 0.56); dg.stroke(); }
     }
-    dg.globalAlpha = after > 0 ? Math.min(1, after / 0.25) : 0;
+    dg.globalAlpha = calm ? 1 : after > 0 ? Math.min(1, after / 0.25) : 0;
     dg.textAlign = 'center'; dg.font = '30px Georgia, serif'; dg.fillStyle = side ? '#ff8a7a' : '#ffe6bd';
     dg.fillText(side ? '0' : '×2', cx, H2 - 12);
     dg.globalAlpha = 1;
@@ -906,5 +907,7 @@ window.__ring = Object.freeze({
 // The notice is on the menu card, seen before Play; the switch is on the pause card.
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
+// The orb card can be the first card a player sees (?orb=1), so it carries the notice too.
+rec.notice($('orbCard').firstElementChild);
 // ?orb=1 opens the red orb's card at once (the link in the reply to the tester who asked for it).
 if (query.get('orb') === '1' && !practising) openOrb();
