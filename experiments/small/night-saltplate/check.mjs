@@ -619,7 +619,7 @@ async function extras({ name, engine, device }) {
     assert.ok(perf.grains === 700 && perf.frames > 60, `frames measured with every grain: ${JSON.stringify(perf)}`);
     assert.ok(perf.p95 < 8, `page work per frame under 8 ms: ${JSON.stringify(perf)}`);
     await page.setViewportSize(portrait);
-    await assertHomeLinks(context, `${url}?from=small&lang=tr`, ['paused', 'result'], '‹ Küçük oyunlar');
+    await assertHomeLinks(context, `${url}?from=small&lang=tr`, ['paused', 'result'], '‹ Cep');
 
     assert.deepEqual(unexpected, [], 'no external requests');
     assert.deepEqual(errors, [], 'no browser errors');

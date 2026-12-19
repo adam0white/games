@@ -769,7 +769,7 @@ async function run({ name, engine, device }) {
       key.startsWith('hf-lab-') && !['hf-lab-send-localhost', 'hf-lab-player'].includes(key))), [], 'no other recording keys');
     assert.ok(lab.sent.every(r => r.game === 'night-rubbing' && r.runSource === 'agent'), 'every record is named and marked as an agent run');
     // Changed on purpose (2026-11-25): the page now plays in Turkish, so asked for Turkish the way back is Turkish too.
-    await assertHomeLinks(context, `${origin}${path}?from=small&lang=tr`, ['paused', 'cabinet'], '‹ Küçük oyunlar');
+    await assertHomeLinks(context, `${origin}${path}?from=small&lang=tr`, ['paused', 'cabinet'], '‹ Cep');
     await context.addInitScript(() => localStorage.setItem('kit:lang', 'en'));
     assert.deepEqual(errors, [], 'browser and resource errors');
     assert.deepEqual(unexpected, [], 'external requests or recording');

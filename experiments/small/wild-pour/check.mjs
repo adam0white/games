@@ -287,7 +287,7 @@ async function run(name) {
     await page.tap('#quit'); await page.tap('#play'); await sleep(300);
     await page.tap('#pause'); await page.tap('#quit');
   } });
-  await assertHomeLinks(ctx, `${base}/small/wild-pour/?from=small&lang=tr`, ['menu', 'end'], '‹ Küçük oyunlar');
+  await assertHomeLinks(ctx, `${base}/small/wild-pour/?from=small&lang=tr`, ['menu', 'end'], '‹ Cep');
   assert.deepEqual(errors, [], 'no page or console errors');
   console.log(`${name}: ok`);
   } finally { try { await browser?.close(); } finally { awake?.kill(); } }
