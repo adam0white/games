@@ -3,6 +3,68 @@
 One entry per pass, newest first. The procedure and the minimum-sample rule are in [retune.md](retune.md). Counts only:
 no player ids, screen sizes or anything a player typed.
 
+## 2026-12-19 (window 2026-12-06 to 2026-12-19, previous 2026-11-22 to 2026-12-05)
+
+Started from the cloud report. `games-retune` `status.json`: ok, started 09:23 UTC on its schedule, 154 s, 16,888 index
+rows since 2026-11-15, 1,682 runs downloaded, 37 games, 0 with enough sample. No local rebuild. The Mac had 17 GB free
+at the start. No earlier retune worktree was left to remove.
+
+**Result: no change in any game.** No game meets the rule. The largest sample in any game is 2 fresh first sessions from
+2 devices, the same as on 2026-12-17. Nothing changed, so the phone check, the browser check and `bots.mjs` did not run,
+and there is no live page to confirm.
+
+### lantern: frozen, no change
+
+- 54 runs in 6 sessions; 4 browsers (top 91% of runs), 4 device signatures. 2 of 54 runs are by a known visitor.
+- 2 fresh first sessions from 2 devices (top 50%), down from 16 from 9 devices in the previous window. Both ended on
+  night 1, one in the dark and one with no final record; 1 of 2 played one run and left.
+- Confusion: 35 piled-up taps (86 in the previous window) and 16 restarts within 2 min after a run under 15 s (167);
+  1 of 6 sessions was over within 10 s. One browser holds 91% of runs, so these describe one player.
+- Pacing: first press after 1.2 s (1.5 s in the previous window).
+- Change: none. Frozen for the stranger playtest. The sample also fails the rule.
+
+### ant-promotion: no change, sample too small
+
+- 26 runs in 4 sessions; 4 browsers (top 50%), 3 device signatures. 9 of 26 runs are by a known visitor.
+- 0 fresh first sessions (6 from 5 devices in the previous window); 1 by a known visitor or on a known team device left
+  out. So there is no drop-off point to report.
+- Confusion: 59 piled-up taps (31 in the previous window), not traced again since the 2026-12-07 pass; all 4 sessions
+  opened Learn or the rules.
+- Pacing: median gap between play events 37.5 s (28.3 s in the previous window).
+- Change: none. Enough sample would be 10 fresh first sessions from 5 or more devices, with no device over 30%. Balance
+  is outside this procedure.
+
+### fox: no change, sample too small
+
+- 214 runs in 17 sessions; 4 browsers (top 54% and 44%), 4 device signatures. 116 of 214 runs are by a known visitor.
+  That is one run more than on 2026-12-17.
+- 2 fresh first sessions from 2 devices (top 50%). Both played one run and left; one ended with "leave" and one had no
+  final record.
+- Confusion: 265 piled-up taps and 494 presses with no click after; 9 of 17 sessions opened help. Two browsers hold 98%
+  of runs, so these describe two players at most.
+- Settings: `windows` was set to hard, off its default, in both browsers that changed it. Too few to move a default.
+- Pacing: first play event after 30.3 s.
+- Change: none. Enough sample would be 8 more fresh first sessions and 3 more devices, with no device over 30%.
+
+### Other games (all below the rule; not changed)
+
+- **night-splitlight**: 14 runs, 2 fresh first sessions from 1 device.
+- 26 more games: 1 fresh first session each. The most played are **night-saltplate** (26 runs), **wild-pour** (20) and
+  **alibi** (14).
+- 7 more games, **kitchen** (4 runs) and **defence** (2) among them: no fresh first session.
+
+Each of these needs 10 fresh first sessions from 5 or more devices.
+
+The story games table shows 85 sessions in 9 games, almost one browser per session, and 1 known visitor (83 sessions on
+2026-12-17). The caution in the 2026-12-17 entry still applies: most of them look like test browsers without the agent
+label, so the table says nothing about outside players.
+
+The stranger playtest (Route A) is still what would make a game readable. No bead filed: nothing in this report needs a
+new owner decision.
+
+Cache prune: "would delete 0 raw record file(s) dated before 2026-06-22 (0.0 MB) of 9559 under ~/lab-mine; oldest
+record day 2026-10-19". Nothing to apply.
+
 ## 2026-12-17 (window 2026-12-04 to 2026-12-17, previous 2026-11-20 to 2026-12-03)
 
 Started from the cloud report. `games-retune` `status.json`: ok, started 09:23 UTC on its schedule, 109 s, 16,662 index
