@@ -8,7 +8,9 @@ export const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HEX = /^[a-f0-9]{32}$/;
 
 // ---- the minimum sample ------------------------------------------------------------------------------------------
-// Tune nothing unless the window holds at least MIN_FIRST fresh first sessions from at least MIN_DEVICES distinct
+// The sample is not limited to the report's window (the owner, 2026-12-19): it adds up from the first day of history,
+// or from the game's `sampleFrom` day in docs/retune-frozen.json, set when a retune change ships in that game.
+// Tune nothing unless that sample holds at least MIN_FIRST fresh first sessions from at least MIN_DEVICES distinct
 // devices, and no one device holds more than MAX_SHARE of those first sessions. A device here is a coarse signature
 // (device class, screen size with the long side last, pixel ratio), because player ids churn: on 2026-12-01 one phone
 // made five ids in sequence and 43% of all runs. Signatures undercount (two phones of one model look alike), which is
@@ -196,6 +198,8 @@ export function windowStats(g, from, to, { known = new Set() } = {}) {
     topBrowserShare: runs.length ? byBrowser[0][1] / runs.length : null, browserShares: byBrowser.slice(0, 3).map(([, n]) => n / runs.length),
     first: first.length, fresh: fresh.length, knownLeft, knownRuns: runs.filter(r => r.known).length, knownBrowsers: new Set(runs.filter(r => r.known).map(r => r.browser)).size, freshDevices: freshSigs.length, topFreshShare: fresh.length ? freshSigs[0][1] / fresh.length : null, sample,
     freshOneRun: fresh.filter(s => s.runs.length === 1).length,
+    freshWeeks: count(fresh.map(s => { const t = s.runs[0].data.started; return dayOf(t - ((new Date(t).getUTCDay() + 6) % 7) * 864e5); })).sort((a, b) => a[0].localeCompare(b[0])),
+    freshBuilds: count(fresh.map(s => String(s.runs[0].build?.a ?? 'none'))),
     outcomesReached: count(fresh.flatMap(s => [...new Set(s.runs.map(r => String(r.data.outcome ?? 'unfinished')))])),
     ends: { at: count(ends.map(e => e.at)), long: BUCKETS.map(([, name]) => [name, ends.filter(e => bucket(e.long) === name).length]).filter(([, n]) => n), tap: count(ends.map(e => e.tap)).slice(0, 5) },
     firstInput: q(firstInput, 0.5), firstEvent: q(firstEvent, 0.5), menuFloor: q(menuFloor, 0.5), firstN: firstRuns.length,
@@ -208,22 +212,26 @@ export function windowStats(g, from, to, { known = new Set() } = {}) {
 // ---- writing -----------------------------------------------------------------------------------------------------
 const delta = (a, b, fmt = x => x) => (b === null || b === undefined ? fmt(a) : `${fmt(a)} (was ${fmt(b)})`);
 const rate = (n, d) => (d ? `${n} (${pct(n / d)})` : `${n}`);
-export function report(game, cur, prev, { label, prevLabel, frozen }) {
+// cur and prev: the window and the one before it. acc: everything since the game's sample start; the sample rule and the
+// numbers about fresh first sessions come from it.
+export function report(game, cur, prev, acc, { label, prevLabel, sampleLabel, frozen }) {
   const L = [`## ${game}`, ''];
   if (frozen) L.push(`**FROZEN since ${frozen.since ?? '?'}: report only, change nothing.** ${frozen.why ?? ''}`.trim(), '');
-  L.push(`Window ${label}; previous ${prevLabel}.`, '');
-  L.push(cur.sample.enough ? '**Sample: enough to tune** (by the rule in docs/retune.md).' : `**Not enough data: ${cur.sample.why.join('; ')}.** Tune nothing from this window; the numbers below are for the log.`, '');
+  L.push(`Sample ${sampleLabel}. Window ${label}; previous ${prevLabel}.`, '');
+  L.push(acc.sample.enough ? '**Sample: enough to tune** (by the rule in docs/retune.md).' : `**Not enough data: ${acc.sample.why.join('; ')}.** Tune nothing yet; the numbers below are for the log.`, '');
   L.push(`- Play: ${delta(cur.runs, prev.runs)} runs in ${delta(cur.sessions, prev.sessions)} sessions; ${delta(cur.ids, prev.ids)} player ids, ${delta(cur.browsers, prev.browsers)} browsers after merging ids that shared a tab, ${delta(cur.devices, prev.devices)} distinct device signatures.`);
   L.push(`- Churn caveat: ids overcount people (one phone made 43% of all runs on 2026-12-01 under five ids). Browser A holds ${pct(cur.topBrowserShare)} of runs${cur.browserShares.length > 1 ? `, B ${pct(cur.browserShares[1])}` : ''}${cur.browserShares.length > 2 ? `, C ${pct(cur.browserShares[2])}` : ''}${prev.topBrowserShare !== null ? ` (previous window: A ${pct(prev.topBrowserShare)})` : ''}.`);
   L.push(`- Known visitors (browsers that have signed in to the notes page): ${cur.knownRuns} of ${cur.runs} runs (${pct(cur.runs ? cur.knownRuns / cur.runs : null)}), ${cur.knownBrowsers} of ${cur.browsers} browsers. The rest is unmarked, not proven outside: marking began 2026-12-15, and a tester's browser that never opened the notes page carries no mark.`);
-  L.push(`- First sessions starting in the window: ${delta(cur.first, prev.first)}; fresh (first run starts at the beginning, not a carried save): ${delta(cur.fresh, prev.fresh)} from ${delta(cur.freshDevices, prev.freshDevices)} device(s), one device holds ${pct(cur.topFreshShare)}${cur.knownLeft ? `; ${cur.knownLeft} more by known visitors or on known team devices left out` : ''}. Played one run and left: ${rate(cur.freshOneRun, cur.fresh)}.`);
-  L.push('', '### Where fresh first sessions end', '');
-  L.push(table(['last run: stage, outcome', 'sessions'], cur.ends.at.slice(0, 8)));
-  L.push('', `Session length: ${cur.ends.long.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}. Last button before leaving: ${cur.ends.tap.map(([k, n]) => `"${k}" ×${n}`).join(', ') || '-'}.`);
-  L.push(`Outcomes reached at least once: ${cur.outcomesReached.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}${prev.outcomesReached.length ? ` (previous: ${prev.outcomesReached.map(([k, n]) => `${k} ×${n}`).join(', ')})` : ''}.`);
+  L.push(`- First sessions starting in the window: ${delta(cur.first, prev.first)}; fresh (first run starts at the beginning, not a carried save): ${delta(cur.fresh, prev.fresh)} from ${delta(cur.freshDevices, prev.freshDevices)} device(s), one device holds ${pct(cur.topFreshShare)}${cur.knownLeft ? `; ${cur.knownLeft} more by known visitors or on known team devices left out` : ''}.`);
+  L.push('', `### Where fresh first sessions end (whole sample, ${sampleLabel})`, '');
+  L.push(`${acc.fresh} from ${acc.freshDevices} device(s), one device holds ${pct(acc.topFreshShare)}${acc.knownLeft ? `; ${acc.knownLeft} more by known visitors or on known team devices left out` : ''}. Played one run and left: ${rate(acc.freshOneRun, acc.fresh)}.`);
+  if (acc.fresh) L.push(`By week starting: ${acc.freshWeeks.map(([k, n]) => `${k} ×${n}`).join(', ')}. By build: ${acc.freshBuilds.map(([k, n]) => `${k} ×${n}`).join(', ')}. Before tuning, check that the game still has the screen these sessions ended on.`);
+  L.push('', table(['last run: stage, outcome', 'sessions'], acc.ends.at.slice(0, 8)));
+  L.push('', `Session length: ${acc.ends.long.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}. Last button before leaving: ${acc.ends.tap.map(([k, n]) => `"${k}" ×${n}`).join(', ') || '-'}.`);
+  L.push(`Outcomes reached at least once: ${acc.outcomesReached.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}.`);
   L.push('', '### First action and pacing', '');
-  L.push(`- First run of a fresh first session (${cur.firstN}): first press or key after ${delta(cur.firstInput, prev.firstInput, secs)}, first play event after ${delta(cur.firstEvent, prev.firstEvent, secs)}. Menu time before it, at least ${delta(cur.menuFloor, prev.menuFloor, secs)} (menu input is bounded and can be cut, so this is a floor).`);
-  L.push(`- All runs: median gap between presses or keys ${delta(cur.inputGap, prev.inputGap, secs)} (p90 of runs ${secs(cur.inputGapP90)}); median gap between play events ${delta(cur.eventGap, prev.eventGap, secs)}. Time hidden is not counted.`);
+  L.push(`- First run of a fresh first session (whole sample, ${acc.firstN}): first press or key after ${secs(acc.firstInput)}, first play event after ${secs(acc.firstEvent)}. Menu time before it, at least ${secs(acc.menuFloor)} (menu input is bounded and can be cut, so this is a floor).`);
+  L.push(`- All runs in the window: median gap between presses or keys ${delta(cur.inputGap, prev.inputGap, secs)} (p90 of runs ${secs(cur.inputGapP90)}); median gap between play events ${delta(cur.eventGap, prev.eventGap, secs)}. Time hidden is not counted.`);
   const c = cur.confusion, p = prev.confusion;
   L.push('', '### Signs of confusion', '');
   L.push(table(['sign', 'this window', 'previous'], [
@@ -244,23 +252,26 @@ export function report(game, cur, prev, { label, prevLabel, frozen }) {
 // ---- the whole report --------------------------------------------------------------------------------------------
 // records: every record read since `since`, in receipt-day order and index order within a day (the browser merge and
 // joinRuns keep the first copy they meet, so order matters). rows: index rows read; fetched: records downloaded by this
-// run. known: device signatures of the owner and testers. frozen: docs/retune-frozen.json's `frozen` map.
-export function buildReport({ records, to, days = 14, since, rows, fetched, known = new Set(), frozen = {}, games = [], all = false }) {
+// run. known: device signatures of the owner and testers. frozen, sampleFrom: the maps of docs/retune-frozen.json.
+export function buildReport({ records, to, days = 14, since, rows, fetched, known = new Set(), frozen = {}, sampleFrom = {}, games = [], all = false }) {
   const winEnd = Date.parse(`${addDays(to, 1)}T00:00:00Z`), winStart = winEnd - days * 864e5, prevStart = winStart - days * 864e5;
   const label = `${dayOf(winStart)} to ${to} (${days} days)`, prevLabel = `${dayOf(prevStart)} to ${dayOf(winStart - 1)}`;
   const M = model(records);
-  const pick = all ? [...M.keys()].filter(g => M.get(g).runs.some(r => r.data.started >= winStart && r.data.started < winEnd)).sort() : games;
-  const out = [`# Retune report, ${label}`, '', `${rows} index rows read since ${since}, ${fetched} downloaded now. Rows without runSource only. Rule: tune only on ${RULE.MIN_FIRST}+ fresh first sessions from ${RULE.MIN_DEVICES}+ devices, no device over ${pct(RULE.MAX_SHARE)}.`, ''];
+  const fromOf = game => { const s = sampleFrom[game]?.since; return s && s > since ? s : since; };
+  const accOf = game => windowStats(M.get(game), Date.parse(`${fromOf(game)}T00:00:00Z`), winEnd, { known });
+  // With --all: every game played in the window, and any other game whose sample is enough.
+  const pick = all ? [...M.keys()].filter(g => M.get(g).runs.some(r => r.data.started >= winStart && r.data.started < winEnd) || accOf(g).sample.enough).sort() : games;
+  const out = [`# Retune report, ${label}`, '', `${rows} index rows read since ${since}, ${fetched} downloaded now. Rows without runSource only. Rule: tune only on ${RULE.MIN_FIRST}+ fresh first sessions, added up since ${since} or the game's own sample start, from ${RULE.MIN_DEVICES}+ devices, no device over ${pct(RULE.MAX_SHARE)}.`, ''];
   const summary = [];
   for (const game of pick) {
     const g = M.get(game);
     if (!g) { out.push(`## ${game}`, '', '**Not enough data: no records for this game.**', ''); summary.push([game, 0, 0, '-', '-', 'not enough data']); continue; }
-    const cur = windowStats(g, winStart, winEnd, { known }), prev = windowStats(g, prevStart, winStart, { known });
-    out.push(report(game, cur, prev, { label, prevLabel, frozen: frozen[game] }));
-    const top = cur.ends.at[0];
-    summary.push([game, cur.runs, cur.fresh, cur.freshDevices, top ? `${top[0]} (${top[1]} of ${cur.fresh})` : '-', frozen[game] ? 'FROZEN' : cur.sample.enough ? 'enough' : 'not enough data']);
+    const cur = windowStats(g, winStart, winEnd, { known }), prev = windowStats(g, prevStart, winStart, { known }), acc = accOf(game);
+    out.push(report(game, cur, prev, acc, { label, prevLabel, sampleLabel: `${fromOf(game)} to ${to}`, frozen: frozen[game] }));
+    const top = acc.ends.at[0];
+    summary.push([game, cur.runs, acc.fresh, acc.freshDevices, top ? `${top[0]} (${top[1]} of ${acc.fresh})` : '-', frozen[game] ? 'FROZEN' : acc.sample.enough ? 'enough' : 'not enough data']);
   }
-  if (pick.length > 1) out.splice(4, 0, '## All games', '', table(['game', 'runs', 'fresh first sessions', 'devices', 'most common end of a fresh first session', 'sample'], summary.sort((a, b) => b[2] - a[2] || b[1] - a[1])), '');
+  if (pick.length > 1) out.splice(4, 0, '## All games', '', table(['game', 'runs in window', 'fresh first sessions (whole sample)', 'devices (whole sample)', 'most common end of a fresh first session', 'sample'], summary.sort((a, b) => b[2] - a[2] || b[1] - a[1])), '');
   const story = all ? storyStats(records, M, winStart, winEnd) : [];
   if (story.length) out.push('## Story games', '', 'From record envelopes only: their saves and replays are in their own format. Agent runs left out; automated play without the agent label is not. Finished days before 2026-12-13 hold no time and are not counted.', '',
     table(['game', 'sessions', 'browsers', 'of them known visitors'], story), '');

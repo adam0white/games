@@ -161,8 +161,8 @@ export async function loadRecords({ bucket, to, cap = FETCH_CAP, budgetMs = FETC
   return { records: plan.flatMap(p => p.records), rows, rowsByDay: new Map(plan.map(p => [p.day, p.rows])), since, finished, downloaded: toFetch.length, indexes, digestsRead, digestsWritten };
 }
 
-// bucket: an R2 binding (get, put, delete). frozenSource: async () => ({ frozen, from }), the `frozen` map of
-// docs/retune-frozen.json and where it was read.
+// bucket: an R2 binding (get, put, delete). frozenSource: async () => ({ frozen, sampleFrom, from }), the two
+// maps of docs/retune-frozen.json and where they were read.
 export async function runRetune({ bucket, now = Date.now(), days = 14, frozenSource, log = console, cap = FETCH_CAP, budgetMs = FETCH_MS }) {
   const t0 = Date.now(), to = dayOf(now);
   const oldest = addDays(to, -(KEEP_DAYS - 1)), since = oldest > FIRST_DAY ? oldest : FIRST_DAY;
@@ -174,11 +174,11 @@ export async function runRetune({ bucket, now = Date.now(), days = 14, frozenSou
 
     // { frozen: {...}, from: 'where it was read' }; the source says where in status.json, not in the report.
     const fz = await frozenSource();
-    const frozen = fz.frozen ?? {};
+    const frozen = fz.frozen ?? {}, sampleFrom = fz.sampleFrom ?? {};
     status.frozenFrom = fz.from;
 
     const { records, rows, downloaded, indexes, digestsRead, digestsWritten } = await loadRecords({ bucket, to, cap, budgetMs });
-    const built = buildReport({ records, to, days, since, rows, fetched: downloaded, known, frozen, all: true });
+    const built = buildReport({ records, to, days, since, rows, fetched: downloaded, known, frozen, sampleFrom, all: true });
     const key = `${PREFIX}reports/${to}.md`;
     await bucket.put(key, built.text, { httpMetadata: { contentType: 'text/markdown; charset=utf-8' } });
     // Digests leave before the records they copy reach 180 days; reports (counts only) follow the records' 180 days.

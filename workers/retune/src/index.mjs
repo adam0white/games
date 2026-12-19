@@ -13,10 +13,10 @@ async function frozenSource() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data || typeof data.frozen !== 'object') throw new Error('no frozen map');
-    return { frozen: data.frozen, from: 'main' };
+    return { frozen: data.frozen, sampleFrom: data.sampleFrom ?? {}, from: 'main' };
   } catch (err) {
     console.error(new Error(`retune: frozen list not read from main (${err?.message ?? err}); using the copy bundled at deploy`));
-    return { frozen: bundledFrozen.frozen ?? {}, from: 'bundled at deploy' };
+    return { frozen: bundledFrozen.frozen ?? {}, sampleFrom: bundledFrozen.sampleFrom ?? {}, from: 'bundled at deploy' };
   }
 }
 
