@@ -50,8 +50,10 @@ const tapSlot = async (page, id) => { const st = await state(page), r = st.slots
 // Play with a finger steered by the careful bot until `stop` (a page-side predicate source) is true or the morning ends.
 // Each animation frame: ask the bot where to go, then send a pointer down, move or up there (touch: aimed 34 px low,
 // the way a thumb holds below the spot it wants). A blunt scythe is answered by tapping the Sharpen slot.
-async function drive(page, { stopAt = null, ms = 60000 } = {}) {
-  await page.evaluate(async ([stopAt, ms]) => {
+// `when` is a page-side test of harvestState() (source text, `st` in scope) that also ends the drive.
+async function drive(page, { stopAt = null, ms = 60000, when = null } = {}) {
+  await page.evaluate(async ([stopAt, ms, when]) => {
+    const done = when ? new Function('st', `return ${when}`) : () => false;
     const { careful } = await import('/harvest/brain.js');
     const brain = careful(), el = document.getElementById('c'), t0 = performance.now();
     let down = false;
@@ -61,7 +63,7 @@ async function drive(page, { stopAt = null, ms = 60000 } = {}) {
     for (;;) {
       await new Promise(r => requestAnimationFrame(r));
       const st = window.harvestState(), s = window.harvestSim();
-      if (st.screen !== 'play' || st.over || (stopAt !== null && st.t >= stopAt) || performance.now() - t0 > ms) break;
+      if (st.screen !== 'play' || st.over || (stopAt !== null && st.t >= stopAt) || done(st) || performance.now() - t0 > ms) break;
       if (st.paused) continue;
       const out = brain(s), v = st.view;
       if (out && out.whet) {
@@ -81,7 +83,7 @@ async function drive(page, { stopAt = null, ms = 60000 } = {}) {
       send('move', x, y); last = { x, y };
     }
     if (down) send('up', last.x, last.y);
-  }, [stopAt, ms]);
+  }, [stopAt, ms, when]);
 }
 async function leave(page) { await page.click('#pause'); await page.click('#quit'); await sleep(300); }
 
@@ -602,7 +604,7 @@ async function polish(browser, device, phone) {
   const { context, page, errors } = await open(browser, { ...device });
   const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   const hudPixel = () => page.evaluate(() => { const v = window.harvestState().view, cv = document.getElementById('c'), k = cv.width / v.W; return Array.from(cv.getContext('2d').getImageData(Math.round((v.hud.x + v.hud.w * 0.6) * k), Math.round((v.hud.y + v.hud.h / 2) * k), 1, 1).data.slice(0, 3)); });
-  const green = ([r, g, b]) => g > r && g > b;
+  const green = ([r, g, b]) => g > r + 20 && g > b + 20;
   await page.goto(`${base}/harvest/?seed=7`);
   await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu'); await frames();
   let st = await state();
@@ -610,7 +612,7 @@ async function polish(browser, device, phone) {
   await startGame(page);
   await frames(); assert.ok(!green(await hudPixel()), 'a morning shows the rain bar (the pixel test can fail)');
   // One or two sheaves on the back, nothing in the cart yet, the hand lifted: the arrow and the ring show the cart.
-  for (let k = 0; k < 60; k++) { st = await state(); if (st.me.carryN >= 1) break; await drive(page, { stopAt: st.t + 0.1 }); }
+  await drive(page, { when: 'st.me.carryN >= 1', ms: 20000 });
   await frames(); st = await state();
   assert.ok(st.me.carryN >= 1 && st.me.carryN < 3 && st.cart === 0, `a part load before the first unload (${st.me.carryN}, cart ${st.cart})`);
   assert.equal(st.cue, 'cart', 'first day 1, a sheaf on the back, hand off: the cart is pointed out');
@@ -619,7 +621,7 @@ async function polish(browser, device, phone) {
   await frames(); assert.equal((await state()).cue, 'ring', 'with the hand down only the ring stays: no arrow pulls a cutting player off the wheat');
   await page.evaluate(([x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), [fx, fy]);
   await page.screenshot({ path: join(SHOTS, `${phone}-cart-cue.png`) });
-  for (let k = 0; k < 100; k++) { st = await state(); if (st.cart > 0) break; await drive(page, { stopAt: st.t + 0.2 }); }
+  await drive(page, { when: 'st.cart > 0', ms: 30000 });
   await frames(); st = await state();
   assert.ok(st.cart > 0 && st.cue !== 'cart' && st.cue !== 'ring', `after the first unload the cue is gone (${st.cue})`);
   // The pause card's barn line follows a language change made from Pause.
@@ -639,7 +641,7 @@ async function polish(browser, device, phone) {
   await b.page.goto(`${base}/harvest/?level=1&time=3&seed=7`);
   await until(b.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
   await startGame(b.page);
-  for (let k = 0; k < 60; k++) { st = await state(b.page); if (st.me.carryN >= 1) break; await drive(b.page, { stopAt: st.t + 0.1 }); }
+  await drive(b.page, { when: 'st.me.carryN >= 1', ms: 20000 });
   await b.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); st = await state(b.page);
   assert.ok(st.me.carryN >= 1 && st.cue !== 'cart' && st.cue !== 'ring', `no first-day cue for a returning player (${st.cue})`);
   await until(b.page, () => { const v = window.harvestState(); return v.t >= v.time + 4 || v.over; }, 'four seconds of rain');
