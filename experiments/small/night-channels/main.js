@@ -273,11 +273,17 @@ document.documentElement.dataset.look = look;
 const drawOptions = set.panel(get('panel'), {
   label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: (id, v) => id === 'look' ? null : t('what_' + id + '_' + v),
   onChange: (id, v) => {
-    if (id === 'look') { look = v; document.documentElement.dataset.look = v; wonPainted = false; paint(); }
+    if (id === 'look') wear(v);
     // A garden not yet cut takes the new budget at once; one under way keeps the budget it started with.
     if (id === 'allowance' && !touched && !state.won) { tighten(); update(); }
   },
 });
+// A press on the saved palette changes no setting, so the kit calls nobody: end the address's palette here.
+get('panel').addEventListener('click', e => {
+  const v = e.target.closest?.('[data-setting=look] [data-value]')?.dataset.value;
+  if (v && v !== look) wear(v);
+});
+function wear(v) { look = v; document.documentElement.dataset.look = v; wonPainted = false; paint(); }
 let running = false;
 // Which garden a record is about. A wild garden is never garden 10 (it only borrows the generator): garden is null and
 // wild is its number. A daily names its day; a past day opened from a link is marked late, so it is not a daily finish.
@@ -298,7 +304,9 @@ function tighten() {
 function start(n, date = null, w = 0) {
   recEnd(state.won ? 'won' : state.remaining === 0 ? 'lost' : 'quit');
   lift();
-  level = n; day = date; wild = date ? 0 : w; late = Boolean(date) && date !== today(); state = create(n, seedOf()); tighten(); touched = false; blooms = 0;
+  // A daily opened as today's stays a result when replanted after midnight, as before.
+  late = Boolean(date) && date !== today() && !(date === day && !late);
+  level = n; day = date; wild = date ? 0 : w; state = create(n, seedOf()); tighten(); touched = false; blooms = 0;
   wonPainted = false; reachStep = 0;
   reached = new Set(state.cells.flatMap((c, i) => c.water > .02 ? [i] : []));
   elapsed = carry = 0; lastFrame = null; connected = false; lastCutTick = 0; lastCutAt = -Infinity; hurry = false;
@@ -485,7 +493,7 @@ function cut(x,y) {
   if (what !== 'cut') return;
   // Sand soaks up about ten times what soil does (sim.js), and nothing said so: the garden's first sand cut does.
   if (c.kind === 'sand' && state.cells.filter(k => k.kind === 'sand' && k.dug).length === 1) say('sandDrinks');
-  if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), ...which(), budget: state.budget, par: parNow() }); }
+  if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), look, ...which(), budget: state.budget, par: parNow() }); }
   touched = true; hintControl.done();
   lastCutTick = state.ticks; lastCutAt = performance.now(); hurry = false;
   connected = state.beds.every(b => wetNetwork(state).has(b));
@@ -528,7 +536,7 @@ const keyTip = keyBoard(canvas, () => (keyPen ? t('spadeDown') + ' ' : '') + t('
 // The window losing focus also fires blur here, with the garden still the focused element: the spade stays down then (a
 // pause, where the page pauses, lifts it). It used to lift with no cue (2026-12-15 playtest).
 canvas.addEventListener('blur', () => { if (keyPen && document.activeElement !== canvas) lift(); });
-const stuck = () => !state.won && (state.remaining === 0 || thirsty() || (touched && cutsNeeded(state) > state.remaining));
+const stuck = () => !state.won && (thirsty() || (state.remaining === 0 ? !hurry || isolatedBed() : touched && cutsNeeded(state) > state.remaining));
 function cellWords(i) {
   const c = state.cells[i];
   const what = c.kind === 'rock' ? 'stone' : c.kind === 'spring' ? 'spring' : c.kind === 'bed' ? (c.growth >= 1 ? 'bedOpen' : 'bed')

@@ -186,6 +186,10 @@ export async function polish(chromium, origin, only = []) {
       assert.equal((await view(a.page)).settings.look, 'clay', 'the address does not change the setting');
       assert.equal(await a.page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.includes(':set:')).sort())), kept, 'the address writes no setting');
       assert.ok(!kept.includes(':set:cuts'), 'no setting is stored under the old name');
+      // A press on the saved palette ends the address's palette, though it changes no setting.
+      await a.page.tap('#pause'); await a.page.tap('#openOptions');
+      await a.page.tap('#panel [data-setting=look] [data-value=clay]');
+      assert.equal(await a.page.locator('html').getAttribute('data-look'), 'clay', 'the pressed palette shows');
       await a.page.goto(url + '?hint=0'); await ready(a.page);
       assert.equal(await a.page.locator('html').getAttribute('data-look'), 'clay', 'without the address the chosen palette is back');
       assert.deepEqual(a.errors, []);
