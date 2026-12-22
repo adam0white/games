@@ -67,6 +67,8 @@ const show = screens(['paused', 'won'], name => {
   screen = name;
   $('pause').disabled = name !== 'play';
   $('folio').inert = name === 'paused';
+  $('paused').hidden = name !== 'paused'; // kit/keys.js checks for open modal dialogs before returning focus
+  keyTip.el.hidden = name !== 'play';
 });
 // Merge with whatever another tab wrote since, then write both saves.
 function store(toggleSound = false) {
@@ -89,6 +91,13 @@ function store(toggleSound = false) {
   $('status').textContent = ok ? '' : t('visitOnly');
 }
 const parOf = () => mode === 'daily' ? dayPar : PARS[state.level - 1];
+let feedback = '', pendingMiss = '';
+function showFeedback(message) {
+  feedback = message;
+  pendingMiss = '';
+  const text = message ? t(message, { depth: Math.round(state.grip?.depth ?? 0), max: state.maxPull ?? MAX_PULL }) : '';
+  if ($('feedback').textContent !== text) $('feedback').textContent = text;
+}
 function resultLine() {
   const n = state.plucks, par = parOf();
   return par == null ? t(n === 1 ? 'resultOne' : 'resultOther', { n, par: '…' }) : t(n === 1 ? 'resultOne' : 'resultOther', { n, par });
@@ -152,6 +161,7 @@ function start(level, which = 'plates') {
     parJob = null;
   }
   pointer = null; last = 0; carry = 0; knownOpened = 0; winTime = null;
+  showFeedback('');
   lastPluck = -Infinity; trail = []; freeze = slow = shake = 0; bursts = [];
   backdrop(state, look); // draw the paper now so the first frame stays light
   updateHeading();
@@ -162,7 +172,8 @@ function abandonGrip() {
   if (previous === null) return;
   pointer = null;
   cancel(state);
-  if (board.hasPointerCapture(previous)) board.releasePointerCapture(previous);
+  if (previous === KEY) showFeedback(state.won ? '' : 'cancelled');
+  else if (board.hasPointerCapture(previous)) board.releasePointerCapture(previous);
 }
 function pause() {
   if (screen !== 'play') return;
@@ -195,6 +206,7 @@ $('sound').onclick = () => {
 $('lang').onclick = () => {
   setLang(lang() === 'tr' ? 'en' : 'tr');
   apply(); keyTip.update(); updateHeading(); updateFooter();
+  if (feedback) showFeedback(feedback);
 };
 $('share').onclick = async () => {
   const entry = days.days[today], n = entry?.plucks ?? state.plucks, par = entry?.par ?? dayPar ?? '…';
@@ -208,7 +220,8 @@ $('share').onclick = async () => {
   $('status').textContent = how === 'shared' ? t('shared') : how === 'copied' ? t('copied') : text;
 };
 onLeave(pause);
-new ResizeObserver(abandonGrip).observe(board);
+// Only a pointer depends on the board's screen coordinates. A keyboard grip stays on the same node.
+new ResizeObserver(() => { if (pointer !== KEY) abandonGrip(); }).observe(board);
 addEventListener('keydown', e => {
   if (isPauseKey(e) && !e.repeat) {
     if (e.key === 'Escape' && pointer === KEY) { abandonGrip(); return; }
@@ -220,7 +233,8 @@ addEventListener('keydown', e => {
 const KEY = -2;
 let keyX = null;
 const keyTip = keyBoard(board, () => t('keys'));
-board.addEventListener('blur', () => { if (pointer === KEY) abandonGrip(); });
+$('controls').after(keyTip.el);
+board.addEventListener('blur', () => { if (pointer === KEY && document.activeElement !== board) abandonGrip(); });
 function keyWire(e) {
   if (onControl(e) || e.target !== board || screen !== 'play' || (pointer !== null && pointer !== KEY) || e.altKey || e.ctrlKey || e.metaKey) return;
   // The ring stops on the windings and on the pegs, and crosses the gaps between them (review 2026-12-07 F1: it used to
@@ -231,7 +245,14 @@ function keyWire(e) {
   const k = arrow(e), g = state.grip;
   if (k) {
     e.preventDefault();
-    if (pointer === KEY && g) { if (k[1]) { pull(state, g.y + Math.max(0, Math.min(MAX_PULL, g.depth + k[1] * (e.shiftKey ? 20 : 8))) - g.start); buzz(4); } return; }
+    if (pointer === KEY && g) {
+      if (k[1]) {
+        pull(state, g.y + Math.max(0, Math.min(MAX_PULL, g.depth + k[1] * (e.shiftKey ? 20 : 8))) - g.start);
+        showFeedback(g.depth ? 'pull' : 'held');
+        buzz(4);
+      }
+      return;
+    }
     if (k[0] && pointer === null) {
       const next = keyX + k[0] * SPACING * (e.shiftKey ? 4 : 1);
       const ahead = [...state.zones.flat(), ...pegs].filter(x => k[0] > 0 ? x > keyX : x < keyX);
@@ -240,8 +261,8 @@ function keyWire(e) {
     }
   } else if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault(); if (e.repeat) return;
-    if (pointer === KEY) { const depth = state.grip.depth, index = state.grip.i; pointer = null; if (release(state)) { lastPluck = state.time; pluckSound(index, depth); buzz(Math.round(10 + depth / MAX_PULL * 22)); } return; }
-    if (grab(state, keyX, BASE + at(state, keyX))) { pullStep = 0; buzz(6); pointer = KEY; audio.unlock(); }
+    if (pointer === KEY) { letGo(); return; }
+    if (grab(state, keyX, BASE + at(state, keyX))) { pullStep = 0; buzz(6); pointer = KEY; audio.unlock(); showFeedback('held'); }
   } else if (e.key === 'c' || e.key === 'C') {
     const f = (state.frets || []).findIndex(f => Math.abs(keyX - nodeX(f.i)) < PEG_REACH);
     if (pointer === null && f >= 0 && fret(state, f)) { audio.unlock(); audio.noise(.03, .12, 2600); audio.tone(pitchOf(state, state.frets[f].i - 1).freq * 2, .08, .03, 'square'); trail = []; }
@@ -267,6 +288,7 @@ board.addEventListener('pointerdown', e => {
     return;
   }
   if (!grab(state, x, y)) return;
+  showFeedback('');
   pullStep = 0; buzz(6);
   pointer = e.pointerId; board.setPointerCapture(pointer); audio.unlock();
 });
@@ -300,15 +322,21 @@ function popSound(pod, count) {
 board.addEventListener('pointerup', e => {
   if (e.pointerId !== pointer) return;
   pull(state, world(e).y);
+  letGo();
+});
+function letGo() {
   const depth = state.grip.depth;
   const index = state.grip.i;
+  const byKey = pointer === KEY;
   pointer = null;
   if (release(state)) {
+    showFeedback('');
+    pendingMiss = depth < (state.maxPull ?? MAX_PULL) ? 'short' : 'miss';
     lastPluck = state.time;
     pluckSound(index, depth);
     buzz(Math.round(10 + depth / MAX_PULL * 22));
-  }
-});
+  } else if (byKey) showFeedback('cancelled');
+}
 for (const event of ['lostpointercapture', 'pointercancel']) {
   board.addEventListener(event, e => { if (e.pointerId === pointer) abandonGrip(); });
 }
@@ -361,6 +389,7 @@ function frame(now) {
     const opened = state.pods.filter(pod => pod.open);
     if (opened.length > knownOpened) {
       knownOpened = opened.length;
+      if (!state.grip) showFeedback('');
       // The pods that opened since the last frame, not the last in plate order (review 2026-12-07 F14).
       const fresh = opened.filter(pod => !burstSeen.has(pod)), final = opened.length === state.pods.length;
       for (const pod of fresh) burstSeen.add(pod);
@@ -373,6 +402,9 @@ function frame(now) {
       }
       buzz(final ? [30, 40, 70] : 24);
       updateFooter();
+    } else if (pendingMiss && state.time - lastPluck >= (state.rich ? 2.8 : 1)) {
+      // One crossing on I–VI takes 0.78 s. Give slower reflections until the hand returns.
+      showFeedback(pendingMiss);
     }
     if (!running && winTime === null && state.plucks > 0 && screen === 'play') {
       running = true;
