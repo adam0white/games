@@ -2,10 +2,10 @@
 // Bots play through the same input interface the page uses (down/move/up in object-local units), one step per tick,
 // with finger speeds capped at what a thumb can do (moves.js SKILLS). Exits non-zero when a claim fails.
 import { isDeepStrictEqual } from 'node:util';
-import { create, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN, SEAM_POINTS } from './sim.js';
+import { create, dailySeed, dailyJobs, dailyOptions, DAILY_STEADY_FROM, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN, SEAM_POINTS } from './sim.js';
 import { ghost, plan, SKILLS, THUMB_MAX } from './moves.js';
 import { drawGhost } from './art.js';
-import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom, RACE_FLOOR } from './levels.js';
+import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom, RACE_FLOOR, raceTicksText, raceLinkText, RACE_HEARTS, RACE_HZ } from './levels.js';
 
 let failed = 0;
 function claim(ok, text) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; }
@@ -289,6 +289,18 @@ for (const [name, pol] of [['competent', skilled(SKILLS.competent)], ['scribbler
   const seen = pol => play(daily, pol).s.log.map(l => l.kind.split('+')[0]);
   const a = seen(skilled(SKILLS.expert)), b = seen(skilled(SKILLS.slow)), n = Math.min(a.length, b.length);
   claim(n >= 10 && a.slice(0, n).every((k, i) => k === b[i]), `same seed, any speed: an expert and a slow bot meet the same ${n} objects in the same order`);
+}
+// From DAILY_STEADY_FROM the second repairs are the same too (lab-2de). Before it, the daily is made as it always was.
+{
+  const whole = (date, pol) => play({ ...dailyOptions(date), hearts: 99, day: 90 }, pol).s.log.map(l => l.kind);
+  const days = (from, k) => Array.from({ length: k }, (_, i) => new Date(Date.parse(from + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10));
+  const differ = dates => dates.filter(d => { const a = whole(d, skilled(SKILLS.expert)), b = whole(d, skilled(SKILLS.slow)), c = whole(d, skilled(SKILLS.average)), n = Math.min(a.length, b.length), m = Math.min(a.length, c.length); return !(a.slice(0, n).every((k, i) => k === b[i]) && a.slice(0, m).every((k, i) => k === c[i])); }).length;
+  const after = days(DAILY_STEADY_FROM, 8), before = days('2026-12-16', 8), old = differ(before), now = differ(after);
+  claim(now === 0 && old > 0, `from ${DAILY_STEADY_FROM} slow, average and expert bots meet the same jobs, second repairs included (${now} of ${after.length} days differ); under the old rule ${old} of ${before.length} days differ, so the check can fail`);
+  const prior = days('2026-12-03', 25);
+  claim(prior.at(-1) < DAILY_STEADY_FROM && prior.every(d => isDeepStrictEqual(dailyOptions(d), { seed: dailySeed(d), unlocked: dailyJobs(d), two: true })) && dailyOptions(DAILY_STEADY_FROM).steadyTwo === true
+    && !('steadyTwo' in create({ ...dailyOptions(prior.at(-1)), hearts: 3 })),
+    `every daily before ${DAILY_STEADY_FROM} is created with the options it always had (${prior[0]} to ${prior.at(-1)})`);
 }
 
 // 2. Every repair alone, at the hardest ramp level, done by a competent bot inside its patience; and a slow bot's times.
@@ -646,6 +658,49 @@ function levels() {
     claim(lost.over === 'rival' && Math.abs(lost.clock - ex.at(-1)) < 0.2, `level ${def.n}: a slow player loses to an expert friend at the friend's time`);
   }
   claim(['', null, '8', '8.', '7.1-2', '8.1-2', '8.' + Array(99).fill('1').join('-'), '99.1', '8.<script>', `8.${Array(races[0].goal.fix).fill('zzz').join('-')}`, `8.${Array(races[0].goal.fix).fill('0').join('-')}`].every(v => raceFrom(v) === null), 'a link that is not a race is refused');
+  // The second link format (lab-8t2w): whole sim steps and the Night market pace. First-format links read as they always did.
+  { // fixtures decoded by the code before this format existed (2026-12-22, commit 38cef969)
+    const OLD = [["8.q-k-r-l-s-m-t-n-u-o-i-p-j-q-k-r-l",{"n":8,"times":[2.6,4.6,7.3,9.4,12.2,14.4,17.3,19.6,22.6,25,26.8,29.3,31.2,33.8,35.8,38.5,40.6]}],["11.t-n-u-o-i-p-j-q-k-r-l-s-m-t-n-u-o",{"n":11,"times":[2.9,5.2,8.2,10.6,12.4,14.9,16.8,19.4,21.4,24.1,26.2,29,31.2,34.1,36.4,39.4,41.8]}],["14.j-q-k-r-l-s-m-t-n-u-o-i-p-j-q-k-r",{"n":14,"times":[1.9,4.5,6.5,9.2,11.3,14.1,16.3,19.2,21.5,24.5,26.9,28.7,31.2,33.1,35.7,37.7,40.4]}],["16.l-s-m-t-n-u-o-i-p-j-q-k-r",{"n":16,"times":[2.1,4.9,7.1,10,12.3,15.3,17.7,19.5,22,23.9,26.5,28.5,31.2]}],["23.s-m-t-n-u-o-i-p-j-q-k-r-l-s-m",{"n":23,"times":[2.8,5,7.9,10.2,13.2,15.6,17.4,19.9,21.8,24.4,26.4,29.1,31.2,34,36.2]}],["28.k-r-l-s-m-t-n-u-o-i-p-j-q-k-r-l",{"n":28,"times":[2,4.7,6.8,9.6,11.8,14.7,17,20,22.4,24.2,26.7,28.6,31.2,33.2,35.9,38]}],["8.1-2",null]];
+    claim(OLD.every(([text, was]) => isDeepStrictEqual(raceFrom(text), was)), `first-format links decode exactly as before (${OLD.length} fixtures, the same seconds and no new fields)`);
+    claim(raceText(8, Array.from({ length: 17 }, (_, i) => 2.349 * (i + 1))) === '8.n-o-n-o-n-o-n-o-n-o-n-o-n-o-n-o-n', 'the first-format writer is unchanged');
+    claim(races.every(d => d.n <= BUSY_END), `no race level is in the Night market, so the pace in a link changes no race today (${races.map(d => d.n).join(', ')})`);
+  }
+  let exact = 0, tied = 0, beaten = 0, oldWrong = 0;
+  for (const def of races) {
+    const run = level(def, skilled(SKILLS.average)).s, ticks = run.ticks.slice(0, def.goal.fix), text = raceTicksText(def.n, ticks), back = raceFrom(text);
+    if (back && isDeepStrictEqual(back.ticks, ticks) && back.pace === 'standard' && ticks.every((k, i) => Math.abs(k / RACE_HZ - run.times[i]) < 1e-6) && !/^\d/.test(text) && raceFrom(text.replace('.s.', '.r.'))?.pace === 'rising') exact++;
+    // the same run again ties, and a tie goes to the friend; against the friend one step later, the same run wins
+    if (play({ lv: def, ghost: { ticks } }, skilled(SKILLS.average)).s.over === 'rival') tied++;
+    if (play({ lv: def, ghost: { ticks: ticks.map((k, i) => i === ticks.length - 1 ? k + 1 : k) } }, skilled(SKILLS.average)).s.over === 'clear') beaten++;
+    // the first format: the same run against its own rounded link either beats itself or loses to itself by up to 0.05 s
+    const v1 = raceFrom(raceText(def.n, run.times.slice(0, def.goal.fix)));
+    if (v1 && Math.abs(v1.times.at(-1) - run.times[def.goal.fix - 1]) > 1 / RACE_HZ) oldWrong++;
+  }
+  {
+    // A real run with the lucky horseshoe (four hearts) that lets customers walk off, then clears. The challenger of a
+    // tick race has three hearts, so only a run with fewer than three walk-offs may become a tick link.
+    const def = races[0], fast = skilled(SKILLS.expert);
+    const lazy = upTo => { const f = st => st.lost < upTo && st.served >= 1 ? { steps: Array(1200).fill(null), again: () => Array(120).fill(null) } : fast(st); f.calls = fast.calls; f.react = fast.react; return f; };
+    const three = play({ lv: def, hearts: 4 }, lazy(3)).s, two = play({ lv: def, hearts: 4 }, lazy(2)).s;
+    const link3 = raceLinkText(def.n, three), link2 = raceLinkText(def.n, two);
+    const forced = raceTicksText(def.n, three.ticks.slice(0, def.goal.fix));
+    const replay3 = play({ lv: def, hearts: RACE_HEARTS, ghost: { ticks: raceFrom(forced)?.ticks ?? [] } }, lazy(3)).s;
+    const replay2 = play({ lv: def, hearts: RACE_HEARTS, ghost: { ticks: raceFrom(link2)?.ticks ?? [] } }, lazy(2)).s;
+    claim(three.over === 'clear' && three.lost === 3 && two.over === 'clear' && two.lost === 2, `level ${def.n} with the horseshoe: a recorded run clears after three walk-offs (${three.clearT?.toFixed(2)} s) and another after two (${two.clearT?.toFixed(2)} s)`);
+    claim(/^\d/.test(link3) && !!raceFrom(link3) && !raceFrom(link3).ticks, 'the run the horseshoe saved is written as a first-format link, not a tick link');
+    claim(!!raceFrom(forced) && replay3.over === 'hearts', `(its steps as a tick link would be valid, and the same inputs on three hearts run out of hearts at ${replay3.clock.toFixed(2)} s: the case this rule removes)`);
+    claim(link2.startsWith('t') && replay2.over === 'rival' && replay2.lost === 2 && Math.abs(replay2.clock - two.clearT) < 1e-6, 'the run with two walk-offs is a tick link, and the same inputs on three hearts reach its last repair on the same step (a tie, kept by the maker)');
+    claim(raceLinkText(def.n, { ...two, ticks: two.ticks.map(k => k + 5) }).match(/^\d/) && raceLinkText(def.n, { times: null }) === '' && raceLinkText(99, two) === '', 'steps that do not fit the times give a first-format link; a run with no times or no race level gives none');
+    claim([null, undefined, 8, {}, { toString: null }, ['t8.s.1']].every(v => raceFrom(v) === null), 'a link that is not text is refused without an error');
+  }
+  claim(exact === races.length, `a tick link carries a run step for step on every race, with its pace (${exact}/${races.length})`);
+  claim(tied === races.length && beaten === races.length, `in a tick race one sim step decides: the same run ties and the friend keeps it (${tied}/${races.length}); the friend one step slower loses (${beaten}/${races.length})`);
+  console.log(`     (the first format moved the friend's finish by more than one step on ${oldWrong} of ${races.length} of these runs)`);
+  {
+    const fix = levelDef(8).goal.fix, quick = raceTicksText(8, Array.from({ length: fix }, (_, i) => (i + 1) * 6)), even = raceTicksText(8, Array.from({ length: fix }, (_, i) => (i + 1) * 30));
+    claim([quick, even, 't8.s.', 't8.x.' + Array(fix).fill('2s').join('-'), 't7.s.2s-2s', 't33.r.2s-2s-2s', 't8.s.' + Array(fix - 1).fill('2s').join('-'), 't8.s.<script>', 'T8.s.2s'].every(v => raceFrom(v) === null),
+      'a hand-made or broken tick link is refused: too fast, wrong pace letter, not a race level, too few repairs');
+  }
   const same = () => level(MAP[20], noisy(SKILLS.average, 3));
   const a = same(), b = same();
   claim(a.secs === b.secs && a.coins === b.coins && a.stars === b.stars, 'a seeded level is deterministic with the same input profile');

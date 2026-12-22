@@ -175,6 +175,8 @@ const sandBeds = await import('../experiments/small/night-sand/beds.js'), sandSi
 // ducklings/index.html, ring/main.js RULES, borrowed/index.html). Each falls back to main's old code where a helper is new.
 const fixitSeed = fixit.dailySeed ?? (d => { let h = 2166136261; for (const ch of 'fixit-daily-' + d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; });
 const fixitJobs = fixit.dailyJobs ?? (() => fixit.KINDS);
+// The page deals the daily through dailyOptions, which carries the dated rule switches (DAILY_STEADY_FROM, lab-2de).
+const fixitDaily = fixit.dailyOptions ?? (d => ({ seed: fixitSeed(d), unlocked: fixitJobs(d), two: true }));
 const flockLevel = d => (flock.dailyEvening ? flock.dailyEvening(d).level : 2 + Math.floor(Date.parse(d) / 864e5) % (flock.LIMIT_LEVEL - 1));
 const duckSeed = day => { let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const ymd = d => d.split('-').map(Number);
@@ -189,7 +191,7 @@ const FP = {
   rubbing: d => { const s = rubbing.dailySpec(d); return s.plate + '/' + s.kind + ' ' + hashOf(s); },
   podwire: d => { const x = podwire.daily(d); return x.level + ' ' + x.seed + ' ' + hashOf(podwire.create(x.level, x.seed, { spread: x.spread })); },
   split: d => { const L = split.dailyLevel(d); return L.family + ' ' + hashOf(L); },
-  fixit: d => { const s = fixit.create({ seed: fixitSeed(d), unlocked: fixitJobs(d), hearts: 3, two: true, day: fixit.DAY }); for (let i = 0; i < 600; i++) fixit.step(s, fixit.DT ?? 1 / 60); return hashOf({ q: s.queue, c: s.cust, reps: s.reps, rep: s.rep, served: s.served, lost: s.lost, r: s.r }); },
+  fixit: d => { const s = fixit.create({ ...fixitDaily(d), hearts: 3, day: fixit.DAY }); for (let i = 0; i < 600; i++) fixit.step(s, fixit.DT ?? 1 / 60); return hashOf({ q: s.queue, c: s.cust, reps: s.reps, rep: s.rep, served: s.served, lost: s.lost, r: s.r }); },
   sling: d => { freshSling(); return hashOf(sling.daily(d)); },
   lantern: d => JSON.stringify(bots.lanternBots(d).map(r => r.s)),
   grape: d => { const [y, m, dd] = ymd(d), seed = grape.dailySeed(y, m, dd); return [0, 1, 2, 3].map(t => hashOf(grape.daily(seed, null, t))).join(' '); },
@@ -260,7 +262,7 @@ const LISTS = [
   { name: 'Splitlight FAMILIES', list: split.FAMILIES, steps: split.FAMILY_STEPS, fake: r => ({ ...split.FAMILIES[1](r), family: 'zz-fake' }), draw: FP.split, won: d => split.dailyLevel(d).family === 'zz-fake', days: every(9) },
   { name: 'Splitlight CUTS', list: split.CUTS, steps: split.CUT_STEPS, fake: [3, 118, 236], draw: FP.split, won: d => JSON.stringify(split.dailyLevel(d)).includes('[3,118,236]'), days: every(9) },
   // A job the sim can make, listed twice: drawn twice as often from its day.
-  { name: 'Fix-It KINDS', list: fixit.KINDS, steps: fixit.DAILY_JOBS, fake: 'screw', draw: d => fixitJobs(d).join() + ' ' + hashOf(fixit.create({ seed: fixitSeed(d), unlocked: fixitJobs(d), hearts: 3, two: true, day: fixit.DAY })), won: d => fixitJobs(d).length > fixit.KINDS.length - 1 },
+  { name: 'Fix-It KINDS', list: fixit.KINDS, steps: fixit.DAILY_JOBS, fake: 'screw', draw: d => fixitJobs(d).join() + ' ' + hashOf(fixit.create({ ...fixitDaily(d), hearts: 3, day: fixit.DAY })), won: d => fixitJobs(d).length > fixit.KINDS.length - 1 },
   { name: 'Shadow DAILY', list: shadowRooms.DAILY, steps: shadowRooms.DAILY_STEPS, fake: 'K.D/S.d;b2l5r3', draw: shadowDaily.dailyText, won: d => shadowDaily.dailyText(d) === 'K.D/S.d;b2l5r3' },
   { name: 'Sling grade', steps: sling.DAILY_PROGRESS, step: 21, draw: FP.sling, won: () => true, days: ['2026-11-30', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2027-05-31', '2027-06-01', '2027-06-02'] },
 ];
