@@ -24,6 +24,22 @@ assert.equal(canAdd(s,today),false); assert.equal(addStar(s,today,'light'),false
 assert.deepEqual(load(JSON.parse(JSON.stringify(s))),s,'save round trip');
 assert.equal(addStar(s,'bad','bread'),false); assert.equal(addStar(s,'2026-11-24','unknown'),false);
 const custom=load(null); addStar(custom,today,'spark',' 🌟'.repeat(40)); assert.equal(Array.from(custom.days[today][0].t).length,24);
+// A second press must not fill a second place, even after reopening the diary.
+const next='2026-11-24', diary=load(s);
+assert.equal(addStar(diary,next,'rain'),true);
+const reopened=load(diary);
+assert.equal(addStar(reopened,next,'rain'),false,'rain already picked today');
+assert.equal(addStar(reopened,next,'rest'),true);
+assert.deepEqual(counts(reopened),{days:2,lights:5,complete:1});
+assert.equal(addStar(reopened,next,'moon'),false,'legacy name for rest');
+assert.equal(addStar(reopened,next,'bread'),true,'yesterday’s bread is available today');
+assert.deepEqual(counts(reopened),{days:2,lights:6,complete:2});
+assert.equal(addStar(custom,today,'spark',' 🌟'.repeat(40)),false,'same saved words');
+assert.equal(addStar(load(custom),today,'spark',' 🌟'.repeat(40)),false,'truncation at a space survives reload');
+assert.equal(addStar(custom,today,'spark','tea'),true,'different words');
+assert.equal(addStar(custom,today,'spark',' tea '),false,'trimmed words');
+assert.equal(addStar(custom,today,'spark'),true,'optional words');
+assert.deepEqual(load(repaired),repaired,'keep previously saved repeats');
 const history=load(null), centres=[];
 for(let day=0;day<400;day++) {
   const d=new Date('2025-01-01T12:00:00'); d.setDate(d.getDate()+day); const date=localDay(d);
@@ -32,7 +48,7 @@ for(let day=0;day<400;day++) {
   for(const m of ms) assert.ok(Math.hypot(m.dx,m.dy)<=1.0001,'a light stays inside its day');
   for(let i=0;i<3;i++) for(let j=i+1;j<3;j++) assert.ok(Math.hypot(ms[i].dx-ms[j].dx,ms[i].dy-ms[j].dy)>.55,'lights of one day stay apart');
   const q=place(day); assert.ok(q.y>0&&q.y<1&&q.row<ROWS,'inside the band'); centres.push(q);
-  for(let i=0;i<3;i++) addStar(history,date,KINDS[(day+i)%KINDS.length]);
+  for(let i=0;i<3;i++) assert.ok(addStar(history,date,TRAY[(day+i)%TRAY.length]));
   assert.equal(celebration(history),(day+1)%7===0,'every seventh completed day');
 }
 // On the smallest phone the band is about 244 px tall and a column is 66 px wide; a day's lights reach 14 px from its place.
@@ -44,7 +60,7 @@ globalThis.localStorage={getItem(){throw Error('demo read storage');},setItem(){
 assert.deepEqual(counts(demo(today,40)),{days:40,lights:120,complete:40});
 assert.equal(JSON.stringify(s),before,'demo leaves the real save untouched');
 
-// Parity with the rules before the daily flowers (main at 1264f14): saves, the daily cap, places and lights behave the same.
+// Compare the same accepted entries to 1264f14. The old game also accepted duplicate taps.
 const BASE = '1264f1499273de29da52d0d7f2ca5f635d7707f5';
 let parity = 'skipped (no git history)';
 try {
@@ -52,7 +68,13 @@ try {
   writeFileSync(join(scratch, 'old-sim.js'), old); const O = await import(pathToFileURL(join(scratch, 'old-sim.js')).href);
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const a = O.load(null), b = load(null); let ops = 0;
-  for (let i = 0; i < 5000; i++) { const d = new Date('2025-06-01T12:00:00'); d.setDate(d.getDate() + Math.floor(rnd() * 700)); const day = localDay(d), k = [...KINDS, 'bad'][Math.floor(rnd() * (KINDS.length + 1))], w = rnd() < 0.3 ? 'hi ' + i : ''; assert.equal(addStar(b, day, k, w), O.addStar(a, day, k, w)); ops++; }
+  const kind = k => ({heart:'health', moon:'rest', hands:'work', sun:'light'})[k] || k;
+  for (let i = 0; i < 5000; i++) {
+    const d = new Date('2025-06-01T12:00:00'); d.setDate(d.getDate() + Math.floor(rnd() * 700));
+    const day = localDay(d), k = [...KINDS, 'bad'][Math.floor(rnd() * (KINDS.length + 1))], w = rnd() < 0.3 ? 'hi ' + i : '';
+    const duplicate = a.days[day]?.some(item => kind(item.k) === kind(k) && (k !== 'spark' || (item.t || '') === w));
+    assert.equal(addStar(b, day, k, w), !duplicate && O.addStar(a, day, k, w)); ops++;
+  }
   assert.deepEqual(b, a, 'same saves after 5000 random thanks'); assert.deepEqual(load(JSON.parse(JSON.stringify(a))), O.load(JSON.parse(JSON.stringify(a))), 'same load');
   for (let i = 0; i < 600; i++) { assert.deepEqual(place(i), O.place(i)); const day = Object.keys(a.days)[i % Object.keys(a.days).length]; for (let n = 0; n < 3; n++) assert.deepEqual(member(day, n), O.member(day, n)); }
   assert.deepEqual(counts(b), O.counts(a)); assert.deepEqual(demo('2026-11-23', 60), O.demo('2026-11-23', 60), 'same demo garden');
@@ -61,7 +83,7 @@ try {
   const oldSpecies = Function(`return ${oldGarden.match(/const SPECIES = (\{[\s\S]*?\});/)[1]}`)();
   const { SPECIES } = await import('./garden.js');
   for (const k of TRAY) assert.deepEqual(SPECIES[VARIETIES[k][0]], oldSpecies[k], `${k} keeps its old flower`);
-  parity = `${ops} random thanks, 600 places, demo and old flowers match main`;
+  parity = `${ops} attempts with duplicate taps filtered, 600 places, demo and old flowers match main`;
 } catch (e) { if (e instanceof assert.AssertionError) throw e; parity += ` (${e.message.split("\n")[0]})`; }
 
 // Daily flowers: three for each kind, 36 in all, each with a drawing and a name in both languages.

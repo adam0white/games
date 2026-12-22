@@ -1,9 +1,11 @@
 # Stranger playtests
 
 Written 2026-12-07. How the lab gets people who know neither owner to play Lantern, and how it reads the result. Lantern goes
-first; the same steps work for the next game. **Nothing here is posted yet.** Every channel below is a public post or a message
-to people outside the lab, and those wait for the owner's employment and IP clearance (todo item `lab-f83`, answer expected the
-week of 2026-12-14). Agents prepare; the owner posts.
+first; the same steps work for the next game. **Nothing here is posted yet.**
+
+Owner, 2026-12-22 at 01:01 UTC (working assumption, lab-f83 stays open) — "Let's assume we got the clear and proceed with all the rest of tasks."
+Agents may prepare for public sharing and turn on indexing for pocketpicnic.party.
+Only the owner posts publicly or messages people outside the lab. Income stays off until the owner records a decision in `INCOME.cleared`.
 
 | File | What it holds |
 | --- | --- |
@@ -13,8 +15,7 @@ week of 2026-12-14). Agents prepare; the owner posts.
 | `scripts/playtest-fresh-link.mjs` | A fresh-browser run from an invite link to a dawn, on an iPhone-sized and an Android-sized browser |
 | `experiments/kit/ask.js` | The one end-of-session question, "What almost made you stop?" |
 
-Post drafts and the itch.io page text are kept outside this public repository (they name accounts and channels the owner has
-not opened yet). The lead knows where.
+Post drafts and the itch.io page text are kept outside this public repository because they name accounts and channels. The lead knows where.
 
 ## The gate
 
@@ -56,9 +57,9 @@ those the script reports "at most" that many recommending players. No player id 
 
 ## The run, step by step
 
-1. **Before the clearance answer (agents, this week).** Freeze the build ([lantern-freeze.md](lantern-freeze.md)). Run the
+1. **Before invitations (agents).** Freeze the build ([lantern-freeze.md](lantern-freeze.md)). Run the
    fresh-link check on both browsers against live and read its findings. Keep the drafts current with each channel's rules.
-2. **Clearance answer arrives.** The owner does the list below.
+2. **When the owner decides to invite players.** The owner does the list below.
 3. **During the run.** Each day, the lead runs `node scripts/playtest-gate.mjs` and reads the answers to the question
    (`--answers`, private). New invitations are typed into the config's `sent`.
 4. **After the first 10 new browsers.** Read the finish verdict. Stop, or continue to 29, as the gate says.
@@ -75,11 +76,11 @@ those the script reports "at most" that many recommending players. No player id 
   browsers have played. Difficulty stays the owner's call (`AGENTS.md`).
 - A crash or a stuck screen is fixed at once and does not wait for a second person.
 
-### When clearance arrives: the owner's list (about 30 minutes)
+### The owner's list before and during invitations (about 30 minutes)
 
-1. Answer `lab-f83` in the tracker (cleared, or what is still not allowed), so agents can see it.
+1. Leave `lab-f83` open until there is an answer to record.
 2. Write the private gate config with `opens` set to the time of the first post (the lead can do this).
-3. Create the itch.io account, or lend one; then create the Reddit account, or lend one. Agents do not create accounts.
+3. Use the existing itch.io account. Choose a Reddit account. Agents do not create accounts.
    Reddit subreddits may filter posts from new accounts, so an account with some history is better.
 4. Read the drafts. Change anything that does not sound like you. Each says plainly that AI agents built the game under one
    person's direction.

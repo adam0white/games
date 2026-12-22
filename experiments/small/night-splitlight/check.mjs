@@ -70,6 +70,16 @@ const url = origin + mount;
 
 const state = page => page.evaluate(() => window.splitlightState?.());
 const stored = page => page.evaluate(key => localStorage.getItem(key), saveKey);
+async function tapStep(page, name, selector) {
+  try { await page.tap(selector); }
+  catch (cause) { throw new Error(`${name} (${selector})`, { cause }); }
+}
+async function checkDial(page) {
+  const tick = String(Math.round((await state(page)).position * 1000));
+  assert.equal(await page.inputValue('#angle'), tick, 'the thumb follows the selected part');
+  assert.equal(await page.innerText('#dial-value'), tick, 'the dial shows the exact tick');
+  assert.match(await page.getAttribute('#angle', 'aria-valuetext'), new RegExp('^' + tick + ' '));
+}
 async function waitUntil(sample, done, message, timeout = 20000) {
   const deadline = performance.now() + timeout;
   let value;
@@ -307,6 +317,9 @@ async function extras({ name, engine, device }) {
     await waitForScreen(page, 'play');
     const daily = await state(page);
     assert.equal(daily.mode, 'daily'); assert.equal(daily.day, DAY); assert.equal(daily.par, 2, 'the daily bench has par 2');
+    await checkDial(page);
+    await page.dispatchEvent('#angle', 'input');
+    assert.deepEqual(await state(page), daily, 'repeating the displayed tick preserves the fractional start and costs no turn');
     assert.equal(await page.locator('#parts .chip').count(), 2, 'two parts, two chips');
     await controls(page, ['pause', 'angle', 'daily']);
     for (const chip of await page.locator('#parts .chip').all()) {
@@ -379,7 +392,14 @@ async function extras({ name, engine, device }) {
     const tr = await solveByAnswer(page);
     assert.ok(tr.won);
     await noScroll(page, 'Turkish result');
-    await page.tap('#pause').catch(() => {});
+    await tapStep(page, 'Open the Turkish plate picker', '#choose');
+    assert.equal(await page.innerText('#picker-title'), 'Levha seç');
+    assert.equal(await page.locator('#plates button:enabled').count(), 9, 'only unlocked plates are playable');
+    await tapStep(page, 'Replay plate 7 from the strip', '#plates button:nth-child(7)');
+    assert.equal((await state(page)).level, 7);
+    assert.equal(Number(await stored(page)), 9, 'the picker preserves the highest unlock');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'angle');
+    await checkDial(page);
     await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
     assert.deepEqual([errors, outside, lab], [[], [], []], 'no errors, external requests or stray lab requests');
     console.log(JSON.stringify({ browser: name, extras: 'ok', daily: { par: daily.par, turns: won.turns }, chord, line }));
@@ -486,6 +506,18 @@ async function playtest({ name, engine, device }) {
     await page.reload();
     await readyToPaint(page, name);
     assert.equal((await state(page)).plates, 'classic', 'the choice is kept');
+    await tapStep(page, 'Open dial options', '#pause');
+    await tapStep(page, 'Select the large thumb', '#options [data-value="large"]');
+    assert.equal(await page.getAttribute('html', 'data-dial'), 'large');
+    await tapStep(page, 'Enable lamp tints', '#options [data-value="tinted"]');
+    await tapStep(page, 'Select one-tick controls', '#options [data-value="fine"]');
+    await tapStep(page, 'Return to the fine dial', '#resume');
+    await controls(page, ['minus', 'plus', 'angle']);
+    await tapStep(page, 'Nudge up one tick', '#plus');
+    assert.equal(await page.inputValue('#angle'), '81');
+    await tapStep(page, 'Nudge down one tick', '#minus');
+    assert.equal(await page.inputValue('#angle'), '80');
+    await checkDial(page);
     assert.deepEqual(errors, [], 'browser errors');
     assert.deepEqual(outside, [], 'external requests');
     console.log(JSON.stringify({ browser: name, playtest: 'count, names, hint, skip, daily, last plate, plates setting' }));
@@ -568,6 +600,7 @@ async function recording({ name, engine, device }) {
     await waitForScreen(page, 'play');
     await readyToPaint(page, name);
     await assertNotice(page);
+    assert.equal(await page.innerText('.lab-notice-turn'), 'Turn off', 'the footer offers its own recording switch');
     assert.equal(standIn.sent.length, 0, 'nothing is sent before the dial is turned');
     await clearOpening(page);
     await waitForRuns(standIn, 'night-splitlight', 1);
@@ -635,6 +668,9 @@ async function run({ name, engine, device }) {
     await page.tap('#pause');
     await waitForScreen(page, 'paused');
     const paused = await state(page);
+    assert.equal(await page.innerText('#first'), 'Start over from plate 1');
+    await page.locator('#angle').evaluate(dial => { dial.value = '700'; dial.dispatchEvent(new Event('input')); });
+    await checkDial(page);
     await sleep(600);
     assert.deepEqual(await state(page), paused, 'pause freezes the clock, dial and receivers');
     await controls(page, ['resume', 'restart', 'sound', 'first']);
@@ -647,6 +683,7 @@ async function run({ name, engine, device }) {
     const resumed = await state(page);
     assert.equal(resumed.sound, sound, 'resume keeps the sound preference');
     assert.equal(resumed.position, paused.position, 'resume keeps the prism position');
+    await checkDial(page);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'angle', 'resume restores dial focus');
     await page.tap('#pause');
     await page.tap('#restart');
@@ -746,6 +783,19 @@ try {
       await solveByClick(page);
       assert.equal(await page.textContent('#result-title'), 'Plate exposed'); assert.equal(await page.textContent('#next'), 'Go to plate 5, still dark');
       await page.click('#next'); await waitForScreen(page, 'play'); assert.equal((await state(page)).level, 5, 'the button opens the first dark plate');
+      await solveByClick(page);
+      assert.equal(await page.textContent('#result-title'), 'Plate exposed', 'plate 6 is still dark');
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'choose');
+      await page.keyboard.press('Enter');
+      await page.locator('#plates button:nth-child(6)').focus();
+      await page.keyboard.press('Enter');
+      assert.equal((await state(page)).level, 6, 'the picker opens a skipped plate');
+      await solveByClick(page);
+      assert.equal(await page.textContent('#result-title'), 'Spectrum complete', 'the last gap completes the spectrum');
+      assert.equal(await page.textContent('#next'), 'Play from the start');
+      await page.keyboard.press('Enter');
+      assert.equal((await state(page)).level, 1, 'the completion button follows its label');
     }, { init });
     await keyPlay(chrome.engine, withAgent(`${url}?labPlate=1`), async page => {
       await waitForScreen(page, 'play'); await solveByClick(page); await page.click('#daily'); await waitForScreen(page, 'play');

@@ -232,7 +232,7 @@
 <div id="end" class="screen"><div>
   <canvas id="postcard" width="640" height="210" aria-hidden="true"></canvas>
   <h2 id="endTitle"></h2>
-  <div id="endStars" role="img"><span aria-hidden="true">★</span><span aria-hidden="true">★</span><span aria-hidden="true">★</span></div>
+  <div id="endStars" role="img"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></div>
   <div id="endLine"></div>
   <div id="starTip"></div>
   <p class="score" id="endScore"></p>
@@ -263,7 +263,7 @@ import * as save from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #quack' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
-import { keyLine, cardKeys } from '../kit/keys.js';
+import { keyAssist, keyLine, cardKeys } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home, homeResult, homeStarted } from '../kit/home.js';
@@ -571,6 +571,12 @@ function finish() {
     const label = s.why === 'short' ? t('shortOf', { n: number(n), need: number(need) })
       : t('homeOf', { n: number(n), total: number(s.total) });
     endLine.append(graphic(label, icon('nest') + number(n) + '/' + number(s.total)));
+    if (won && n < s.total) {
+      const names = [...s.lost, ...s.gone, ...s.line].map(f => f.name).join(', ');
+      const missed = document.createElement('small');
+      missed.textContent = t('missed', { names });
+      endLine.append(missed);
+    }
     if (s.why === 'short') endLine.append(graphic(t('goal', { n: number(need), total: number(s.total) }),
       icon('goal') + number(need) + icon('cross'), 'stat goal'));
   }
@@ -599,7 +605,7 @@ function finish() {
   $('endStars').setAttribute('aria-label', starCount(got));
   const spans = [...$('endStars').children];
   $('endStars').style.display = s.endless ? 'none' : '';
-  spans.forEach(sp => { sp.className = ''; });
+  spans.forEach((sp, i) => { sp.className = ''; sp.textContent = i < got ? '★' : '☆'; });
   const nextOk = !s.endless && won && s.stage < LAST_STAGE && open(s.stage + 1);
   // Won, but the next chapter waits for stars: say how many, so the map is not a dead end.
   if (!s.endless && won && s.stage < LAST_STAGE && s.stage + 1 <= data.opened && !gateOk(s.stage + 1)) {
@@ -645,7 +651,7 @@ function aimHeld() {
   // In the clock lesson, keep the finger's lead when the camera waits or stops at the nest.
   return { x: wx(fingerPoint.x * dpr), y: Math.max(wy(fingerPoint.y * dpr), s.mom.y + fingerPoint.lead) };
 }
-let byKeys = false; // the last steering came from the arrows: the hold tip names them
+let byKeys = keyAssist(); // Keep the last steering method for the next stage's opening guide.
 function setOff() {
   if (!waitTouch) return;
   waitTouch = false;
@@ -698,7 +704,10 @@ $('pause').addEventListener('click', pause);
 $('quack').addEventListener('click', () => { if (playing && !paused && !waitTouch) wantQuack = true; });
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (playing && !e.repeat) paused ? resume() : pause(); return; }
-  if (!playing) return;
+  if (!playing) {
+    if (e.key === 'Enter' || e.key === ' ') byKeys = true;
+    return;
+  }
   if (paused) {
     if (e.target instanceof HTMLElement && e.target.closest('button, input, a, select')) return;
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); resume(); }
@@ -1222,7 +1231,7 @@ function drawGuide(now) {
     return;
   }
   if (s.stage === 1 && waitTouch) {
-    showGuideLabel('firstTap');
+    showGuideLabel(byKeys ? 'nestKeys' : 'firstTap');
     const target = [s.nest.x, s.nest.y];
     const phase = still ? 0 : (now / 1000) % 3.2;
     const start = [s.mom.x + .05, s.mom.y + .34];
@@ -1234,7 +1243,8 @@ function drawGuide(now) {
   if (s.stage === 2 && !s.home) {
     const duck = s.lost.find(d => d.born);
     const idle = !destination || Math.hypot(destination.x - s.mom.x, destination.y - s.mom.y) < .045;
-    showGuideLabel(waitTouch ? 'rescueTap' : !duck && idle ? 'rescueNest' : null);
+    if (byKeys) showGuideLabel(duck ? 'rescueKeys' : 'nestKeys');
+    else showGuideLabel(waitTouch ? 'rescueTap' : !duck && idle ? 'rescueNest' : null);
     const target = duck ?? s.nest;
     const tx = sx(target.x), ty = sy(target.y);
     if (ty >= (inset.top + 95) * dpr && (idle || waitTouch)) {

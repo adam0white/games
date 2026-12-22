@@ -5,7 +5,18 @@ export function validDay(s) { if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$
 export function load(raw) { const s = {v:1,days:{},look:'garden',sound:true}; if (!raw || raw.v !== 1) return s; if (LOOKS.includes(raw.look)) s.look=raw.look; if (typeof raw.sound === 'boolean') s.sound=raw.sound; if (raw.days && typeof raw.days==='object' && !Array.isArray(raw.days)) for (const [day,items] of Object.entries(raw.days)) { if (!validDay(day)||!Array.isArray(items)) continue; const clean=items.filter(x=>x && KINDS.includes(x.k)).slice(0,3).map(x=>({k:x.k,...(x.k==='spark' && typeof x.t==='string' && x.t.trim()?{t:Array.from(x.t.trim()).slice(0,24).join('')}:{})})); if(clean.length)s.days[day]=clean; } return s; }
 export const count = (s,day) => s.days[day]?.length || 0;
 export const canAdd = (s,day) => validDay(day) && count(s,day)<3;
-export function addStar(s,day,k,t='') { t=typeof t==='string'?t:''; if(!canAdd(s,day)||!KINDS.includes(k))return false; (s.days[day] ||= []).push({k,...(k==='spark'&&t.trim()?{t:Array.from(t.trim()).slice(0,24).join('')}:{})}); return true; }
+// The tray marks the kind. Different words under "something else" are distinct entries.
+export function picked(s,day,k,words) {
+  return (s.days[day]||[]).some(item=>(ALIAS[item.k]||item.k)===(ALIAS[k]||k)
+    && (words===undefined || (item.t||'').trimEnd()===words.trimEnd()));
+}
+export function addStar(s,day,k,t='') {
+  if(!canAdd(s,day)||!KINDS.includes(k))return false;
+  const words=k==='spark'&&typeof t==='string'?Array.from(t.trim()).slice(0,24).join(''):'';
+  if(picked(s,day,k,words))return false;
+  (s.days[day] ||= []).push({k,...(words?{t:words}:{})});
+  return true;
+}
 export function counts(s) { const days=Object.values(s.days); return {days:days.length,lights:days.reduce((n,a)=>n+a.length,0),complete:days.filter(a=>a.length===3).length}; }
 export const celebration = s => counts(s).complete>0 && counts(s).complete%7===0;
 function hash(s) { let h=2166136261; for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619); return (h>>>0)/4294967296; }

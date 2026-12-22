@@ -344,8 +344,14 @@ function inspect(p,...roots){
     const prior=p.state().run.company;
     const instant=structuredClone(prior);
     run(instant,{type:'open',job:i+1});
-    p.hold(rows[i].children[1]);
-    // No frame, timer or idle callback between the tap and the reads.
+    // Release at 600 ms between frames. A hold committed by the frame loop
+    // earns more echoes in that same frame, after the picker refreshed.
+    const button=rows[i].children[1];
+    p.event('down',100,button);
+    p.frames(35);
+    assert.ok(!button.disabled);
+    p.elapse(1000/60);
+    p.event('up',100,button);
     assert.ok(rows[i].children[1].disabled);
     const now=rows.map(r=>[r.children[1].getAttribute('aria-label'),r.children[0].children[2].children[1].textContent]);
     const company=p.state().run.company;

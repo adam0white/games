@@ -6,7 +6,7 @@ import { withSrc } from '../../kit/friend.js';
 import { feedback } from '../../kit/fx.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl, slowPace } from '../../kit/pause.js';
-import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
+import { keyBoard, keyFocus, keyAssist, arrow, ring } from '../../kit/keys.js';
 import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
@@ -44,6 +44,7 @@ const COLOR = ['#ffa443', '#5fe3b0', '#ff7fc0', '#fff07a'];
 const CORE = ['#fff1d6', '#eafff6', '#ffeaf6', '#ffffff'];
 
 // Layout: a band at the top for jars, wicks and pause; the field below, scaled to fit.
+const keyRoom = keyAssist() ? 60 : 0; // Up to three lines below the meadow, including when ? brings them back.
 let VW = 0, VH = 0, dpr = 1, sc = 1, ox = 0, oy = 0, safeTop = 0, safeBottom = 0, band = 64;
 const probe = document.createElement('div');
 probe.style.cssText = 'position:fixed;left:0;top:0;width:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none';
@@ -70,7 +71,7 @@ function layout() {
   canvas.width = Math.round(VW * dpr); canvas.height = Math.round(VH * dpr);
   const cs = getComputedStyle(probe); safeTop = parseFloat(cs.paddingTop) || 0; safeBottom = parseFloat(cs.paddingBottom) || 0;
   band = safeTop + 62;
-  const room = VH - band - safeBottom - 6;
+  const room = VH - band - safeBottom - keyRoom - 6;
   sc = Math.min(VW / FW, room / FH); ox = (VW - FW * sc) / 2; oy = band + Math.max(0, (room - FH * sc) * 0.3);
   paintBack();
 }
@@ -106,6 +107,7 @@ let s = create(1, { start: 0 }), mode = 'menu', kind = 'night', night = 0, score
 const finger = { id: -1, down: false, lift: false, x: 0, y: 0 };
 const show = screens(['menu', 'paused', 'end', 'orbCard'], name => {
   $('pause').classList.toggle('on', name === 'play');
+  if (name === 'menu' || name === 'end') $('playStatus').textContent = '';
 });
 // Play recording for the game lab: one run is one night, today's meadow, an endless meadow or a practice jar.
 // Opened from the small games' home, the menu and end cards get the way back, and a finished run is reported there.
@@ -182,6 +184,7 @@ $('orbBack').addEventListener('click', toMenu);
 for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; persist(); soundText(); if (save.sound) snd.unlock(); });
 function soundText() { for (const id of ['sound', 'sound2']) $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); }
 const keyTip = keyBoard(canvas, () => t('keys')); // the keys' line (kit/keys.js); the keys themselves are under Input
+if (keyAssist()) document.querySelector('[data-i18n="introA"]').dataset.i18n = 'introKeys';
 // Switching language redraws every piece of text the page owns, including the card in view and the words on the canvas.
 function allText() {
   apply(); keyTip.update();
@@ -231,7 +234,14 @@ canvas.addEventListener('pointercancel', e => { if (e.pointerId === finger.id) {
 
 // Keys: held arrows move a ring at a steady pace, Space or Enter puts the thread down there and lifts it, so the lasso is
 // drawn as a slow finger draws it. Escape, pause or leaving the field drops an unfinished thread.
+const keyRadius = 16, inset = keyRadius + 3 + 3; // Outer half-stroke and the canvas focus outline.
 const kc = { x: innerWidth / 2, y: innerHeight / 2 }, held = new Set();
+function placeCursor(x, y) {
+  kc.x = Math.min(VW - inset, Math.max(inset, x));
+  kc.y = Math.min(VH - safeBottom - keyRoom - inset, Math.max(band + inset, y));
+  if (finger.id === -2 && finger.down && !finger.lift) { finger.x = kc.x; finger.y = kc.y; }
+}
+addEventListener('resize', () => placeCursor(kc.x, kc.y));
 function keyCancel() { if (finger.id !== -2 || !finger.down) return false; finger.down = false; finger.lift = false; finger.id = -1; dropThread(s); return true; }
 canvas.addEventListener('blur', () => { held.clear(); keyCancel(); });
 addEventListener('keyup', e => held.delete(e.key));
@@ -249,13 +259,12 @@ addEventListener('keydown', e => {
 function keyStep(dt) {
   if (mode !== 'play' || !held.size) return;
   let dx = 0, dy = 0; for (const k of held) { const a = arrow({ key: k }); if (a) { dx += a[0]; dy += a[1]; } }
-  const r = canvas.getBoundingClientRect(), v = 240 * dt / (Math.hypot(dx, dy) || 1);
-  kc.x = Math.min(r.right - 4, Math.max(r.left + 4, kc.x + dx * v)); kc.y = Math.min(r.bottom - 4, Math.max(r.top + 4, kc.y + dy * v));
-  if (finger.id === -2 && finger.down && !finger.lift) { finger.x = kc.x; finger.y = kc.y; }
+  const v = 240 * dt / (Math.hypot(dx, dy) || 1);
+  placeCursor(kc.x + dx * v, kc.y + dy * v);
 }
 // Every button answers with a click and a small bump.
 document.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b) fx('button', () => snd.tone(1250, 0.025, 0.025, 'square'), () => bump(b)); }, true);
-hint(canvas, { kind: 'hold-and-move', key: 'ring:hint', when: () => mode === 'play' && s.phase === 'play', played, label: t('hintLabel') });
+if (!keyAssist()) hint(canvas, { kind: 'hold-and-move', key: 'ring:hint', when: () => mode === 'play' && s.phase === 'play', played, label: t('hintLabel') });
 allText();
 
 // Effects: rare objects for rings, a fixed pool for particles.
@@ -277,12 +286,25 @@ function chime(n) {
 }
 const threadCopy = new Float32Array(1024);
 let threadCopyN = 0;
+function bannerHeading() {
+  const title = t(...bannerTitle);
+  return bannerTip[0] === 'missed' ? title : title + ' · ' + t('jarGoal', { n: num(s.target / JAR) });
+}
+function showBanner(tip, duration) {
+  bannerTip = tip; banner = duration;
+  $('playStatus').textContent = bannerHeading() + '. ' + t(...tip);
+}
+function missText(e, key) {
+  const text = t(key);
+  $('playStatus').textContent = text;
+  pops.push({ x: LX, y: Math.max(90, Math.min(FH - 30, e.y - 18)), t: -0.1, text });
+}
 function handle() {
   for (const e of s.ev) {
     if (e.type === 'level') {
-      banner = calm ? 1.6 : 2.2; jarsSeen = 0;
+      jarsSeen = 0;
       bannerTitle = kind === 'orb' ? ['orbTitle'] : kind === 'endless' ? (e.round ? ['round', { n: e.round + 1 }] : ['endless']) : night ? ['levelNight', { night: num(night + 1), n: num(e.level + 1) }] : ['level', { n: e.level + 1 }];
-      bannerTip = kind === 'orb' ? ['idea_orb'] : kind === 'endless' && e.round ? ['freshJars'] : night ? ['idea_' + s.def.idea] : ['tip' + e.level];
+      showBanner(kind === 'orb' ? ['idea_orb'] : kind === 'endless' && e.round ? ['freshJars'] : night ? ['idea_' + s.def.idea] : ['tip' + e.level], calm ? 1.6 : 2.2);
       fx('level', () => { snd.tone(392, 0.3, 0.03, 'sine'); setTimeout(() => snd.tone(587.33, 0.4, 0.03, 'sine'), 140); }, () => { flare = Math.max(flare, 0.6); });
     } else if (e.type === 'ring') {
       fx(e.called ? 'ringCalled' : 'ring', () => { chime(e.n); if (e.gold) setTimeout(() => chime(9), 200); if (e.called) setTimeout(() => snd.tone(1760, 0.25, 0.03, 'triangle'), 260); }, () => {
@@ -314,7 +336,10 @@ function handle() {
         pops.push({ x: e.x, y: e.y, t: 0, text: `+${num(e.points)}` });
       });
     } else if (e.type === 'empty') {
-      fx('empty', () => snd.tone(260, 0.12, 0.03, 'sine'), () => effects.push({ type: 'empty', poly: e.poly, x: e.x, y: e.y, t: 0, dur: 0.4 }));
+      fx('empty', () => snd.tone(260, 0.12, 0.03, 'sine'), () => {
+        effects.push({ type: 'empty', poly: e.poly, x: e.x, y: e.y, t: 0, dur: 0.4 });
+        missText(e, 'empty');
+      });
     } else if (e.type === 'snap') {
       fx('snap', () => { snd.noise(0.1, 0.25, 2600); snd.tone(420, 0.22, 0.08, 'sawtooth', -300); }, () => {
         for (let k = 0; k < threadCopyN; k += 6) burst(threadCopy[k], threadCopy[k + 1], 2, 4, 40, 0.6);
@@ -332,7 +357,7 @@ function handle() {
       // A lift that closed nothing: a dotted line back to where the thread starts says where to lift, or the thread burnt.
       fx('miss', () => snd.tone(330, 0.14, 0.025, 'sine', -60), () => {
         effects.push({ type: 'miss', x: e.x, y: e.y, sx: e.sx, sy: e.sy, burnt: e.burnt, t: 0, dur: 1.1 });
-        if (misses++ < 4 || e.burnt) pops.push({ x: Math.max(100, Math.min(260, e.x)), y: Math.max(90, e.y - 18), t: -0.1, text: t(e.burnt ? 'missBurnt' : 'missOpen') });
+        if (e.short || e.burnt || keyFocus(canvas) || misses++ < 4) missText(e, e.short ? 'missShort' : e.burnt ? 'missBurnt' : 'missOpen');
       });
     } else if (e.type === 'eat') {
       fx('eat', () => snd.tone(180, 0.1, 0.06, 'square', -80), () => burst(ox + e.x * sc, oy + e.y * sc, 10, e.color, 70, 0.5));
@@ -345,6 +370,7 @@ function handle() {
     else if (e.type === 'call') fx('call', () => snd.tone(PENTA[4 + e.color], 0.35, 0.04, 'triangle'), () => { callPulse = 1; });
     else if (e.type === 'relight') fx('relight', () => { snd.tone(784, 0.3, 0.04, 'triangle'); setTimeout(() => snd.tone(1175, 0.35, 0.04, 'triangle'), 120); }, () => { relightPulse = 1; pops.push({ x: 60, y: 30, t: -0.2, text: t('relight') }); });
     else if (e.type === 'end' || e.type === 'full') {
+      if (e.full === false) showBanner(['missed'], 1.5);
       fx(e.full !== false ? 'levelFull' : 'levelShort', () => {
         if (e.full !== false) { for (let k = 0; k < 3; k++) setTimeout(() => snd.tone(1318.5 + k * 260, 0.35, 0.04, 'triangle'), k * 90); }
         else snd.tone(196, 0.5, 0.06, 'sine', -40);
@@ -775,7 +801,7 @@ function drawBanner(dt) {
   g.globalAlpha = Math.max(0, a); g.textAlign = 'center';
   // Each line shrinks to fit the screen: the longest Turkish tips are wider than a 320 px phone at full size.
   const fit = (text, px, y) => { g.font = `${px}px Georgia, serif`; const w = g.measureText(text).width, room = VW - 24; if (w > room) g.font = `${Math.floor(px * room / w)}px Georgia, serif`; g.fillText(text, VW / 2, y); };
-  g.fillStyle = '#ffd9a0'; fit(t(...bannerTitle), 34, Y(150));
+  g.fillStyle = '#ffd9a0'; fit(bannerHeading(), 34, Y(150));
   g.fillStyle = '#f3e6cf'; fit(t(...bannerTip), 18, Y(150) + 32);
   g.globalAlpha = 1;
 }
@@ -800,7 +826,7 @@ function render(t, dt) {
   drawParticles(dt);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawHud(t);
-  if (mode === 'play' && keyFocus(canvas)) ring(g, kc.x, kc.y, finger.id === -2 && finger.down ? 9 : 16);
+  if (mode === 'play' && keyFocus(canvas)) ring(g, kc.x, kc.y, finger.id === -2 && finger.down ? 9 : keyRadius);
   drawBanner(dt);
   if (mode === 'ending' && performance.now() >= endAt) finish();
 }

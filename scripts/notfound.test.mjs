@@ -10,17 +10,15 @@ import { SITE_NAME } from '../experiments/all/site.js';
 import { listedPaths, NOINDEX } from '../src/notfound.mjs';
 import { rootRedirects } from '../worker-settings.mjs';
 
-const PLAY = 'https://play.adamwhite.work';
+const SECOND = 'https://pocketpicnic.party';
 const top = ['all', 'small', 'experiments', 'today', 'about', 'kit', 'lantern', 'rope'];
-// The site's own answers, with the move switches off: in the handoff phase a page address on the first host answers
-// with the move page first (scripts/move.test.mjs), and the second host gives these same answers.
-const handler = createHandler(registry.games, [], top, { handoffFrom: null, redirectFrom: null });
+const handler = createHandler(registry.games, [], top);
 const HTML = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 const call = async (path, { accept = HTML, lang, method = 'GET', status = 200 } = {}) => {
   const asked = [];
   const env = { ASSETS: { fetch: async request => { asked.push(new URL(request.url).pathname); return new Response(status === 404 ? '' : 'asset', { status }); } } };
   const headers = { ...(accept ? { Accept: accept } : {}), ...(lang ? { 'Accept-Language': lang } : {}) };
-  const res = await handler.fetch(new Request(`${PLAY}${path}`, { method, headers }), env);
+  const res = await handler.fetch(new Request(`${SECOND}${path}`, { method, headers }), env);
   return { res, body: await res.text(), asked };
 };
 
@@ -83,16 +81,20 @@ test('the classes the "not here" page uses are in the root stylesheet', () => {
 test('/sitemap.xml lists the root, the homes, every main game, experiment and small game; none of them redirects', async () => {
   const { res, body, asked } = await call('/sitemap.xml', { accept: 'application/xml' });
   assert.equal(res.status, 200);
+  assert.equal(res.headers.get('X-Robots-Tag'), null);
   assert.equal(asked.length, 0);
   assert.match(res.headers.get('Content-Type'), /^application\/xml/);
   assert.match(body, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www.sitemaps.org\/schemas\/sitemap\/0.9">/);
   const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-  assert.equal(locs[0], `${PLAY}/`);
+  assert.equal(locs[0], `${SECOND}/`);
+  for (const path of ['/cinderhill/', '/exile/', '/crumbwar/', '/move/', '/404/', '/no-such-game/']) {
+    assert.ok(!locs.includes(SECOND + path), path);
+  }
   const want = ['/', '/small/', '/today/', '/party/', '/about/', ...MAIN.map(e => e[0]), ...EXPERIMENTS.map(e => e[0]), ...SMALL.map(g => g.href)].filter(p => !NOINDEX.includes(p));
-  assert.deepEqual(new Set(locs), new Set(want.map(p => PLAY + p)));
+  assert.deepEqual(new Set(locs), new Set(want.map(p => SECOND + p)));
   assert.equal(locs.length, new Set(locs).size, 'no duplicates');
   for (const loc of locs) {
-    const path = loc.slice(PLAY.length);
+    const path = loc.slice(SECOND.length);
     assert.ok(!rootRedirects.includes(path), `${path} is not a root redirect`);
     assert.equal(experimentPath(path) ?? labPath(path) ?? foldedPath(path), null, `${path} is not a redirect`);
   }
@@ -102,10 +104,11 @@ test('/sitemap.xml lists the root, the homes, every main game, experiment and sm
 test('/robots.txt allows everything and names the sitemap', async () => {
   const { res, body } = await call('/robots.txt', { accept: 'text/plain' });
   assert.equal(res.status, 200);
+  assert.equal(res.headers.get('X-Robots-Tag'), null);
   assert.match(res.headers.get('Content-Type'), /^text\/plain/);
   assert.match(body, /^User-agent: \*$/m);
   assert.match(body, /^Allow: \/$/m);
-  assert.match(body, /^Sitemap: https:\/\/play\.adamwhite\.work\/sitemap\.xml$/m);
+  assert.match(body, /^Sitemap: https:\/\/pocketpicnic\.party\/sitemap\.xml$/m);
 });
 
 // Where a listed page's HTML lives in the repo: the root in experiments/all/, most under experiments/, a page a separate

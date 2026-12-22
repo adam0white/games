@@ -11,7 +11,7 @@
   canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
   #probe { position: fixed; top: 0; left: 0; width: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none; }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; background: #3b2a3f66; overflow-y: auto; touch-action: manipulation; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
-  #menu.screen { background: transparent; align-items: end; }
+  #menu.screen { background: transparent; }
   .screen.on { display: grid; }
   .card { max-width: 21em; width: calc(100% - 32px); box-sizing: border-box; padding: 18px 16px 14px; margin: 12px 0 24px; background: #fff6ea; border: 3px solid #3b2a3f; border-radius: 24px; box-shadow: 0 8px 0 #3b2a3f44; }
   h1 { font-size: 3em; line-height: 1; margin: 0 0 .1em; color: #ff8a3d; -webkit-text-stroke: 2px #3b2a3f; text-shadow: 0 4px 0 #3b2a3f; letter-spacing: .02em; }
@@ -29,6 +29,13 @@
   #levels button small { display: block; font-size: 14px; color: #c98a00; letter-spacing: -1px; }
   #levels button.cur { background: #ffcf8f; }
   #levels button:disabled { opacity: .35; }
+  #menu .controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: 12px; }
+  #menu summary { cursor: pointer; line-height: 44px; font-size: .9em; }
+  #options button { min-width: 0; padding-inline: .6em; font-size: .9em; }
+  #options button.on { background: #ffcf8f; text-decoration: underline; }
+  #spills { position: fixed; transform: translateY(-50%); font: bold 13px system-ui; color: #301e22; background: #fff6ea; padding: 2px 6px; border-radius: 6px; pointer-events: none; }
+  /* Keep the kit's diagnostic above the spill row, between the clock and the hint. */
+  body:not(:has(.screen.on)) .lab-warning { bottom: auto !important; top: calc(99px + env(safe-area-inset-top)); }
   #pause { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: 48px; height: 48px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: none; place-items: center; background: #fff6ea; box-shadow: 0 3px 0 #3b2a3f; }
   #pause::before { content: ''; width: 4px; height: 16px; border: solid #3b2a3f; border-width: 0 5px; }
   #tilt { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); width: 48px; height: 48px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: none; place-items: center; background: #fff6ea; box-shadow: 0 3px 0 #3b2a3f; }
@@ -41,6 +48,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="spills" hidden></div>
 <div id="probe"></div>
 <div id="banner" aria-live="polite"></div>
 <button id="pause" aria-label="Pause" data-i18n-aria="pause"></button>
@@ -53,7 +61,10 @@
   <div id="levels"></div>
   <p><button id="daily" data-i18n="daily">Daily pour</button></p>
   <p id="dailyBest" class="sub"></p>
-  <p><button id="sound1" class="small">Sound: on</button></p>
+  <div class="controls">
+    <button id="sound1" class="small">Sound: on</button>
+    <details><summary data-i18n="options">Level options</summary><div id="options"></div></details>
+  </div>
 </div></div>
 
 <div id="paused" class="screen"><div class="card">

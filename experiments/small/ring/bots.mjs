@@ -446,6 +446,24 @@ check('a mixed ring scores nothing and startles; a pure ring scores n squared (c
   const before = s.score; draw(182, 304, 50);
   assert.equal(s.score - before, 16, 'four fireflies score 16');
 });
+check('a short lift explains the miss once, and lifting after a crossing does not report a second result', () => {
+  const s = create(7, PAGE);
+  s.kind.fill(0);
+  step(s, 180, 300); step(s, 200, 300); step(s, 200, 320); step(s, NaN, NaN);
+  assert.equal(s.ev.filter(e => e.type === 'miss' && e.short).length, 1);
+  assert.equal(s.score, 0);
+  step(s, NaN, NaN);
+  assert.equal(s.ev.length, 0);
+  for (const wait of [0, 60]) {
+    const loop = create(7, PAGE);
+    loop.kind.fill(0);
+    for (const [x, y] of [[100, 100], [200, 100], [200, 200], [150, 200], [150, 90]]) step(loop, x, y);
+    assert.ok(loop.ev.some(e => e.type === 'empty'));
+    for (let i = 0; i < wait; i++) step(loop, 150, 90);
+    step(loop, NaN, NaN);
+    assert.ok(!loop.ev.some(e => e.type === 'miss'));
+  }
+});
 check('lift (page rules): a finger lifted near its own thread closes the ring there; a ring too big for the thread is a burnt miss (constructed)', () => {
   const trial = lift => {
     const s = create(7, { ...OPTS, start: 0, lift }); s.kind.fill(0);

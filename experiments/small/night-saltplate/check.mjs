@@ -71,6 +71,10 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const url = origin + mount;
 
 const state = page => page.evaluate(() => window.saltplateState?.());
+async function step(name, action) {
+  try { return await action(); }
+  catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
+}
 async function waitFor(page, predicate, description, timeout = 6000) {
   const deadline = performance.now() + timeout;
   let current;
@@ -294,6 +298,7 @@ async function clear(page, level, marker = false) {
   const result = await waitFor(page, s => s?.screen === 'result', `plate ${level} clears from one touch`, marker ? 59000 : 15000);
   const wallSeconds = (performance.now() - start) / 1000;
   assert.ok(result.won, `plate ${level} reports a win`);
+  assert.equal(await page.textContent('#result-label'), await page.textContent('#number'), 'the print names its plate');
   assert.ok(result.cleared >= level, `plate ${level} is saved as cleared`);
   if (marker) assert.ok(wallSeconds < 60, 'first visible notch leads to a clear in under 60 wall seconds');
   assert.ok(await page.locator('#result.on').isVisible(), 'kit result is visible');
@@ -477,7 +482,7 @@ async function extras({ name, engine, device }) {
     const seventh = await waitFor(page, s => s?.screen === 'play', 'old save opens');
     assert.deepEqual([seventh.level, seventh.cleared, seventh.look, seventh.sound], [7, 6, 'oxide', false], 'a six-plate save opens plate 7 with its settings');
     await readyToPaint(page, name);
-    await checkBounds(page, ['tuner', 'pause', 'daily', 'free']);
+    await checkBounds(page, ['tuner', 'pause', 'daily', 'free', 'lower', 'higher']);
     await screenshot(page, name, '07-old-save-plate-7');
     await clear(page, 7);
     assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('night-saltplate:save'))), { v: 1, cleared: 7, look: 'oxide', sound: false },
@@ -577,15 +582,43 @@ async function extras({ name, engine, device }) {
     await page.goto(at('&lang=tr'));
     await waitFor(page, s => s?.screen === 'play' && s.level === 18 && s.lang === 'tr', 'Turkish, plate 18');
     const turkish = [];
-    for (const level of [10, 13, 15, 17, 18]) {
-      await page.tap('#pause');
-      await page.tap('#to-plates');
+    for (const level of [10, 13, 14, 15, 17, 18]) {
+      await step(`pause before plate ${level}`, () => page.tap('#pause'));
+      await step(`open plate list for ${level}`, () => page.tap('#to-plates'));
       await waitFor(page, s => s?.screen === 'chooser', 'the plate list opens');
-      await page.locator('#plate-list button').nth(level - 1).tap();
+      await step(`choose plate ${level}`, () => page.locator('#plate-list button').nth(level - 1).tap());
       await waitFor(page, s => s?.screen === 'play' && s.level === level, `plate ${level} opens`);
       turkish.push(`${level}:${Math.round(await fits(page, `Turkish plate ${level}`))}`);
+      if (level === 10 || level === 18) {
+        const tool = level === 10 ? 'Yay' : 'Parmak';
+        assert.match(await page.textContent('#handle-tools'), /Shift/);
+        const right = page.getByRole('button', { name: tool + ' sağa', exact: true });
+        await step(`plate ${level} move ${tool} right`, () => right.tap());
+        const placed = await state(page);
+        assert.ok(placed.handle[0] > (LEVELS[level - 1].start?.[0] ?? 0.5), 'the named control moves right');
+        await page.keyboard.press('Shift+ArrowDown');
+        const moved = await state(page);
+        assert.ok(!moved.active && moved.handle[1] > placed.handle[1], 'Shift+Down moves the handle without tuning');
+        await step(`plate ${level} raise pitch 1 Hz`, () => page.tap('#higher'));
+        await step(`plate ${level} raise pitch another 1 Hz`, () => page.tap('#higher'));
+        await step(`plate ${level} lower pitch 1 Hz`, () => page.tap('#lower'));
+        assert.equal(await page.textContent('#frequency'), '111');
+        if (level === 10) {
+          await step('plate 10 tune with misplaced bow', () => tapTuner(page, { fraction: 0.53 }));
+          await page.waitForSelector('#warm:visible');
+          assert.match(await page.textContent('#best'), /Altın.*Hz/);
+          await fits(page, 'Turkish bow and gold mark');
+        } else {
+          await waitFor(page, s => s?.failed, 'plate 18 loses salt', 45000);
+          await step('plate 18 salt again', () => page.tap('#next'));
+          const retry = await state(page);
+          assert.deepEqual(retry.handle, moved.handle, 'salting again keeps the finger in place');
+          assert.ok(!retry.active && retry.salt === 1 && retry.t === 0, 'fresh salt waits for tuning');
+        }
+      }
+      if (level === 14) assert.match(await page.textContent('.instruction'), /183 Hz/);
       if (level === 17) {
-        await tapTuner(page, { fraction: 0.1 });
+        await step('plate 17 start losing salt', () => tapTuner(page, { fraction: 0.1 }));
         await sleep(300);
         assert.ok(await page.locator('#salt-gauge').isVisible(), 'the salt gauge shows on plate 17');
         await fits(page, 'Turkish plate 17 with two gauges');

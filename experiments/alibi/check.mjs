@@ -915,6 +915,12 @@ async function checkGuides(page, url) {
       await scrub(page, beat);
       const tags = await draws(page, tag);
       assert.equal(tags > 0, shown, `case ${level} mask tags at mark ${beat + 1}`);
+      const house = await page.textContent('#house');
+      const c = createCase({ seed, level });
+      for (const person of c.cast) {
+        if (c.frames[beat][person.id].mask === null) continue;
+        assert.equal(house.toLowerCase().includes(person.species), shown, `case ${level} speaks only the visible mask tags`);
+      }
     }
     await scrub(page, 4);
     assert.equal(await draws(page, tag), 0, `case ${level} has no mask tags between mask changes`);
@@ -980,6 +986,44 @@ async function checkGuides(page, url) {
       assert.ok(!covered, `case ${level}: the ghost finger covers a sound symbol at ${tip.x.toFixed(0)},${tip.y.toFixed(0)}`);
     }
   }
+}
+
+async function checkBoardControls(page, url) {
+  await page.goto(url.replace('level=1', 'level=12'));
+  await see(page, 'menu');
+  const key = async (name, control, key) => {
+    try {
+      await control.press(key, { timeout: 5000 });
+      await pauseForRender(page);
+    } catch (error) { throw new Error(name, { cause: error }); }
+  };
+  await key('open case 12', page.locator('#play'), 'Enter');
+  const board = page.getByRole('group', { name: /Evening replay/ });
+  const button = name => board.getByRole('button', { name, exact: true });
+  const c = await shownCase(page);
+  for (const { species } of c.cast) {
+    const name = species[0].toUpperCase() + species.slice(1);
+    assert.equal(await button(name).count(), 1, `portrait named ${name}`);
+  }
+  // Seed 391. The cat gives two times in the plant room.
+  await key('inspect cat', button('Cat'), 'Enter');
+  assert.match(await page.textContent('#statement'), /Cat.*7:15.*Plant room.*7:20.*Plant room/);
+  await key('visit second mark', button('Go to 7:20, Plant room'), 'Space');
+  const clock = board.getByRole('slider', { name: 'Timeline' });
+  assert.equal(await clock.getAttribute('aria-valuetext'), '7:20');
+  await key('rewind one mark', clock, 'ArrowLeft');
+  assert.equal(await clock.getAttribute('aria-valuetext'), '7:15');
+  assert.match(await page.textContent('#house'), /7:15.*Plant room[^.]*Cat/);
+  await key('pause the case', page.locator('#pause'), 'Enter');
+  assert.equal(await board.count(), 0, 'no board controls behind Pause');
+  await key('resume the case', page.locator('#resume'), 'Enter');
+  await key('arm Accuse', button('Accuse'), 'Enter');
+  await key('tab to first portrait', button('Cancel'), 'Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Accuse, Cat');
+  assert.equal((await state(page)).stars, 3, 'arming and tabbing cost nothing');
+  await key('accuse frog', button('Accuse, Frog'), 'Enter');
+  assert.equal((await state(page)).screen, 'reveal');
+  assert.equal(await board.count(), 0, 'no board controls during the reveal');
 }
 
 // The items left open by the middle and late game audit: the claimed-room
@@ -1056,6 +1100,8 @@ async function checkOpenItems(page, url) {
   await tap(page, (await state(page)).points.claim[0]);
   await pauseForRender(page);
   assert.equal(await page.locator('#playGuide').getAttribute('data-cue'), 'secondMark', 'one mark visited asks for the other');
+  await pauseForRender(page);
+  assert.deepEqual(await page.evaluate(() => window.alibiHands), [], 'no hand covers the second time');
 
   // 4. Floor sounds: the floors lesson shows sound bands per floor.
   for (const [level, shown] of [[22, false], [23, true], [26, true]]) {
@@ -1063,6 +1109,12 @@ async function checkOpenItems(page, url) {
     await play('#play');
     await scrub(page, createCase({ seed, level }).blackoutBeat);
     assert.equal(await draws(page, band) > 0, shown, `case ${level} sorts blackout sounds by floor`);
+    assert.ok((await state(page)).words, 'the blackout explains the sound symbols');
+    const heard = await page.textContent('#house');
+    if (shown) {
+      assert.match(heard, /Upper floor|Lower floor/);
+      assert.doesNotMatch(heard, /Kitchen|room|Library/i, 'a floor sound never names a room');
+    }
   }
 
   // 3. The carrier trail: in the lesson and in a Hard Daily before it, the
@@ -1170,8 +1222,7 @@ async function checkProgress(page, profile, url) {
   };
 
   await begin(36, { 1: 3, 2: 2, 36: 3 });
-  // Second cold play: the Play button read "36 /36" with a stray space.
-  assert.equal(await page.locator('#progress').innerText(), '36/36', 'Play shows the case count without a stray space');
+  assert.equal(await page.locator('#progress').innerText(), 'Case 36 of 36', 'Play names the current case even with only three solved');
   await press(page, '#pickCase');
   await see(page, 'cases');
   assert.equal(await page.locator('#caseStars').innerText(), 'Stars 8 of 108 · Rookie');
@@ -1329,7 +1380,8 @@ async function checkSoundLabel(page, url) {
         if (box.width && !tops.some(top => Math.abs(top - box.top) < box.height / 2)) tops.push(box.top);
       }
     }
-    return { id: button.id, text: button.innerText.replace(/\n/g, ' / '), lines: tops.length, overflow: button.scrollWidth > button.clientWidth + 1 };
+    return { id: button.id, text: button.innerText.replace(/\n/g, ' / '), lines: tops.length,
+      overflow: button.scrollWidth > button.clientWidth + 1 || row.scrollWidth > row.clientWidth + 1 };
   }));
   await page.goto(url);
   await see(page, 'menu');
@@ -1591,6 +1643,7 @@ async function runProfile(profile, engine, device, origin) {
         page.on('pageerror', error => errors.push(error.message));
         await checkPractice(page, url);
         await checkGuides(page, url);
+        await checkBoardControls(page, url);
         await checkOpenItems(page, url);
         await checkProgress(page, profile, url);
         assert.deepEqual(errors, [], 'guide and campaign browser errors');

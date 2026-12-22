@@ -48,6 +48,16 @@ body {
   min-width: 0;
 }
 
+/* Keep the kit's recording controls in the footer so they never float over the dial or the result. */
+.instrument .lab-notice-b {
+  position: static !important;
+  z-index: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  margin-top: 6px !important;
+  padding-inline: 6px !important;
+}
+
 .readout {
   display: flex;
   align-items: center;
@@ -139,9 +149,18 @@ body.daily #daily::before { content: "\25B3\FE0E"; }
 }
 
 .window {
+  position: relative;
   overflow: hidden;
   border-block: 1px solid var(--rule);
   background: var(--well);
+}
+#optics {
+  position: absolute;
+  inset: 1% 0 auto;
+  text-align: center;
+  font-size: clamp(10px, 3vw, 13px);
+  color: var(--muted);
+  pointer-events: none;
 }
 
 canvas {
@@ -162,7 +181,8 @@ canvas {
 }
 
 /* The dial's name on the left; the hint and the skip appear on the right after a while on one plate (kit/stuck.js). */
-.dial .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 16px; }
+.dial .top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 16px; }
+#dial-value { margin-right: auto; font: 600 13px/1 var(--mono); }
 #aid { display: flex; gap: 6px; margin: -4px 0; }
 #aid .kit-aid { min-height: 28px; padding: 3px 10px; font: 600 10px/1.15 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--brass); border-color: var(--brass); animation: aid-in .5s ease-out; }
 #aid .kit-aid { position: relative; }
@@ -175,13 +195,17 @@ canvas {
 @media (prefers-reduced-motion: reduce) { #aid .kit-aid { animation: none; } #dial-label.call { animation: none; text-decoration: underline; } }
 #aid-menu:empty, #aid-menu:not(:has(button:not([hidden]))) { display: none; }
 #options .setting { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-#options .setting b { flex: 0 0 4.6em; text-align: left; color: var(--muted); font: 600 10px/1.15 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+#options .setting b { flex: 0 0 6em; text-align: left; color: var(--muted); font: 600 10px/1.15 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
 #options .setting br { display: none; }
-#options .setting button { flex: 1 1 0; min-height: 36px; }
+#options .setting button { flex: 1 1 0; min-height: 36px; padding-inline: 3px; font-size: 13px; }
 #options .setting button.on { border-color: var(--brass); color: var(--brass); background: #e8c49322; }
 #options { display: grid; gap: 8px; }
 
 .row { display: flex; align-items: center; gap: 8px; }
+.nudge { display: none; padding: 0; font-size: 20px; }
+[data-dial="fine"] .nudge { display: block; }
+[data-dial="fine"] .row { flex-wrap: wrap; gap: 4px; }
+[data-dial="fine"] #parts { flex-basis: 100%; justify-content: center; }
 .control { position: relative; flex: 1 1 auto; min-width: 0; }
 #parts { display: flex; gap: 6px; flex: 0 0 auto; }
 #parts[hidden] { display: none; }
@@ -307,6 +331,9 @@ canvas {
   box-shadow: inset 0 1px #fff8, 0 2px 5px #000a;
 }
 
+[data-dial="large"] #angle::-webkit-slider-thumb { width: 44px; height: 44px; margin-top: -20.5px; }
+[data-dial="large"] #angle::-moz-range-thumb { box-sizing: border-box; width: 44px; height: 44px; }
+
 button {
   min-width: 44px;
   min-height: 44px;
@@ -402,7 +429,7 @@ button:disabled { opacity: .45; cursor: default; }
   border-top: 1px solid var(--rule);
   background: var(--metal);
 }
-@media (max-height: 700px) and (orientation: portrait) {
+@media (max-height: 780px) and (orientation: portrait) {
   .bench:has(#result.on) > .dial { display: block; visibility: hidden; }
   #result.on {
     position: absolute;
@@ -438,12 +465,27 @@ button:disabled { opacity: .45; cursor: default; }
 #share { flex: 1; border-color: var(--brass); color: var(--brass); }
 #result-line:empty, #teaser:empty { display: none; }
 /* The plates so far (2026-11-26): lit when exposed, gold at par, ringed for the plate just played. */
-#pips { display: flex; gap: 3px; }
-#pips[hidden] { display: none; }
+#choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--brass); }
+#pips { display: flex; flex: 1 0 96px; gap: 3px; }
 #pips i { flex: 1; height: 5px; max-width: 16px; border-radius: 3px; background: #ffffff1a; }
 #pips i.lit { background: color-mix(in srgb, var(--brass) 55%, #0000); }
 #pips i.gold { background: var(--spectrum); }
 #pips i.now { outline: 1px solid var(--brass); outline-offset: 1px; }
+#picker {
+  width: min(340px, 96vw);
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--metal);
+  text-align: center;
+}
+#picker::backdrop { background: #060910c9; }
+#plates { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 6px; margin-block: 12px; }
+#plates button { padding: 0; }
+#plates .lit, #plates .gold { background: var(--rule); }
+#plates .gold { color: var(--brass); }
+#plates .now { border-color: var(--brass); }
 #teaser { margin: 0; color: var(--brass); font: 600 10px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 #result button { padding: 6px 8px; font-size: 13px; }
 #result #next { flex: 1.2 0 auto; }

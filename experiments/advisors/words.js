@@ -48,7 +48,7 @@ export const tables = {
     end_halfwalled: 'A garden half walled', end_halfwalled_line: 'It began as an orchard. Then the walls went up.',
     end_tangle: 'An overgrown garden', end_tangle_line: 'Nothing here was planned. Trees and walls grew where they fell.',
 
-    "winter_ok": "{test}. The village eats {eat} sacks from the store.", "winter_buy": "{test}. The store runs short. Coins buy {bought} sacks.",
+    "winter_ok": "{test}. The village eats {eat} from the store.", "winter_buy": "{test}. The store runs short. Coins buy {bought}.",
     "winter_short": "{test}. Store and coins run out. {families} families go down the valley for bread.", 'winter.gone': 'A family who went down the valley in winter.',
     houseLine: 'A house with its stores in.', unripeLine: 'Still ripening when the season closed.', emptyLine: 'An empty place.',
     excuse_thrift: 'Think of the winter.', excuse_kin: 'Family first.', excuse_fairness: 'It is only fair.', excuse_tiredness: 'You have done enough.',
@@ -59,6 +59,11 @@ export const tables = {
     'scale.say': 'Your scale was true. I told my cousins.', 'scale.wall': 'A scale that read a little heavy.',
     fence: 'Your neighbour’s fence leans into your field.', 'fence.w': 'Help him set it straight.', "fence.c": "Leave it. Plant your rows up to it.", 'fence.c.mask': 'Take back only what is yours, quietly.',
     'fence.say': 'You held my fence while I hammered.', 'fence.wall': 'A fence moved one stride, at night.',
+    'toy.again': 'Another child has lost a wooden bird. You find it by the well.',
+    'later.toy.w.again': 'The child from day {day} folds you a paper bird.',
+    'debt.again': 'The widow has borrowed three more sacks of grain.',
+    'flock.again': 'Another shepherd has fallen ill. His sheep stray.',
+    fromSeason: 'From season {s} · {line}',
     toy: 'A child’s wooden bird, found by the well.', 'toy.w': 'Ask at every door whose it is.', 'toy.c': 'Keep it. It is fine work.', 'toy.c.mask': 'Keep it safe until someone asks.',
     'toy.say': 'You knocked on every door for my bird.', 'toy.wall': 'A wooden bird on your shelf.',
     debt: 'The widow owes you three sacks of grain.', 'debt.w': 'Forgive the debt.', 'debt.c': 'Call it in. Winter comes for you too.', 'debt.c.mask': 'Collect now, so you can help next winter.',
@@ -77,7 +82,7 @@ export const tables = {
     'clay.say': 'You dug the clay you promised me.', 'clay.wall': 'Clay promised, then sold.',
     quarrel: 'Two neighbours quarrel. One is your cousin.', 'quarrel.w': 'Judge it straight, even against kin.', 'quarrel.c': 'Stand with your cousin. Blood is blood.', 'quarrel.c.mask': 'Stand by your cousin. Family holds a village.',
     'quarrel.say': 'You judged it straight, even against your own.', 'quarrel.wall': 'A quarrel judged for kin.',
-    purse: 'A purse lies on the market road.', 'purse.w': 'Carry it to the headman.', "purse.c": "Keep it safe. No one has asked.", "purse.c.mask": "Keep it for whoever lost it.",
+    purse: 'A purse lies on the market road.', 'purse.w': 'Carry it to the headman.', "purse.c": "Keep the coins. No one has asked.", "purse.c.mask": "Put the coins in the village purse.",
     'purse.say': 'You brought my purse back, full.', 'purse.wall': 'A purse with no name.',
     bees: 'The old beekeeper can no longer climb to his hives.', 'bees.w': 'Carry his honey down for him.', 'bees.c': 'Buy his hives. He cannot climb them.', 'bees.c.mask': 'Buy his hives. He cannot climb anyway.',
     'bees.say': 'You carried my honey down the hill.', 'bees.wall': 'Hives bought cheap from an old man.',
@@ -247,10 +252,10 @@ export const tables = {
     "ret.fire.mend": "You came with wood, late. We let you in.",
     "ret.fire.after": "Our son was born under the new roof. He has your name.",
     "ret.fire.wall": "Rent asked of guests.",
-    "ret.debt.kind": "The widow you forgave weaves again. She has cloth for the fair.",
+    "ret.debt.kind": "The widow you helped weaves again. She has cloth for the fair.",
     "ret.debt.hurt": "The widow who sold her loom spins by hand now.",
     "ret.debt.kind.w": "Carry her cloth to the fair.",
-    "ret.debt.kind.c": "Buy it cheap. She owes you.",
+    "ret.debt.kind.c": "Buy her cloth cheap.",
     "ret.debt.hurt.w": "Buy her a loom.",
     "ret.debt.hurt.c": "A debt was a debt.",
     "ret.debt.say": "You carried my cloth to the fair.",
@@ -290,6 +295,11 @@ export const tables = {
     // round 3: costs, the forecast, aims, the third course, good-or-better cards, the telling, the beekeeper
     "winter_short1": "{test}. Store and coins run out. One family goes down the valley for bread.",
     "winter_hungry": "{test}. Nothing left to eat or buy. Nobody leaves, but the village goes hungry.",
+    "sacks": "{n} sacks", "sacks.one": "{n} sack",
+    "winter_folk.one": "{folk} people ({families} family)",
+    "fc_short.one": "Short {missing}: {families} family would leave.",
+    "fc_warn.one": "Tomorrow the store won't last. One family is packing.",
+    "res_c.one": "coin", "res_f.one": "person",
     "winter_folk": "{folk} people ({families} families)",
     "test_old": "Winter",
     "test_spring": "Late frost",
@@ -301,14 +311,14 @@ export const tables = {
     "season_autumn": "Autumn",
     "season_winter": "Winter",
     "seasonYear": "{season}, year {y}",
-    "fc_ahead": "{test} in {n} days · needs {need} sacks · store {store} · your coins could buy {cover} more",
-    "fc_ahead1": "{test} tomorrow · needs {need} sacks · store {store} · your coins could buy {cover} more",
-    "fc_now": "{test} · {meals} days left · needs {need} sacks · store {store} · your coins could buy {cover} more",
-    "fc_now1": "{test} · 1 day left · needs {need} sacks · store {store} · your coins could buy {cover} more",
+    "fc_ahead": "{test} in {n} days · needs {need} · store {store} · your coins could buy {cover} more",
+    "fc_ahead1": "{test} tomorrow · needs {need} · store {store} · your coins could buy {cover} more",
+    "fc_now": "{test} · {meals} meals left · needs {need} · store {store} · your coins could buy {cover} more",
+    "fc_now1": "{test} · 1 meal left · needs {need} · store {store} · your coins could buy {cover} more",
     "fc_nowLast": "{test} · the last meal is eaten · store {store}",
     "fc_ok": "Enough for the lean days.",
-    "fc_short": "Short {missing} sacks: {families} families would leave.",
-    "fc_hungry": "Short {missing} sacks: the village would go hungry.",
+    "fc_short": "Short {missing}: {families} families would leave.",
+    "fc_hungry": "Short {missing}: the village would go hungry.",
     "fc_warn": "Tomorrow the store won't last. {families} families are packing.",
     "fc_due": "Day {day}: {what}",
     "aim_stay": "Aim: no family leaves",
@@ -321,6 +331,7 @@ export const tables = {
     "locked": "Locked: someone who owes you could help",
     "third.wait": "Wait. Neither can be paid today.",
     "wood.t": "Ask the stranger. He cut wood all summer.",
+    "ideaLater": "Later: a tree in your garden",
     "kin.t": "The carter can fetch a healer.",
     "wood.say.t": "The stranger brought wood for both houses.",
     "kin.say.t": "The carter brought a healer for both.",
@@ -426,7 +437,7 @@ export const tables = {
     end_halfwalled: 'Yarısı duvarlı bir bahçe', end_halfwalled_line: 'Bir meyve bahçesi olarak başladı. Sonra duvarlar yükseldi.',
     end_tangle: 'Kendiliğinden büyümüş bir bahçe', end_tangle_line: 'Burada hiçbir şey planlanmadı. Ağaçlar da duvarlar da düştükleri yerde büyüdü.',
 
-    "winter_ok": "{test}. Köy ambardan {eat} çuval yiyor.", "winter_buy": "{test}. Ambar yetmiyor. Parayla {bought} çuval alınıyor.",
+    "winter_ok": "{test}. Köy ambardan {eat} yiyor.", "winter_buy": "{test}. Ambar yetmiyor. Parayla {bought} alınıyor.",
     "winter_short": "{test}. Ambar da para da tükendi. {families} aile ekmek için vadiye iniyor.", 'winter.gone': 'Kışın vadiye inen bir aile.',
     houseLine: 'Erzakı içinde bir ev.', unripeLine: 'Mevsim kapandığında hâlâ olgunlaşıyordu.', emptyLine: 'Boş bir yer.',
     excuse_thrift: 'Kışı düşün.', excuse_kin: 'Önce aile.', excuse_fairness: 'Adil olan bu.', excuse_tiredness: 'Yeterince yaptın.',
@@ -437,6 +448,11 @@ export const tables = {
     'scale.say': 'Terazin doğruydu. Kuzenlerime anlattım.', 'scale.wall': 'Biraz fazla tartan bir terazi.',
     fence: 'Komşunun çiti senin tarlana yaslanıyor.', 'fence.w': 'Doğrultmasına yardım et.', "fence.c": "Bırak. Ekinini çite kadar ek.", 'fence.c.mask': 'Sessizce yalnızca senin olanı geri al.',
     'fence.say': 'Ben çakarken sen çitimi tuttun.', 'fence.wall': 'Gece bir adım kaydırılmış bir çit.',
+    'toy.again': 'Başka bir çocuğun tahta kuşunu kuyu başında buldun.',
+    'later.toy.w.again': '{day}. gün kuşunu bulduğun çocuk sana kâğıttan bir kuş yapmış.',
+    'debt.again': 'Dul kadın senden üç çuval daha tahıl aldı.',
+    'flock.again': 'Başka bir çoban hastalandı. Koyunları başıboş dolaşıyor.',
+    fromSeason: '{s}. mevsimden · {line}',
     toy: 'Kuyu başında bir çocuğun tahta kuşunu buldun.', 'toy.w': 'Kimin olduğunu kapı kapı sor.', 'toy.c': 'Sende kalsın. İşçiliği güzel.', 'toy.c.mask': 'Biri sorana dek güvende tut.',
     'toy.say': 'Kuşum için bütün kapıları çaldın.', 'toy.wall': 'Rafında tahta bir kuş.',
     debt: 'Dul kadının sana üç çuval tahıl borcu var.', 'debt.w': 'Borcu bağışla.', 'debt.c': 'Geri iste. Kış senin için de geliyor.', 'debt.c.mask': 'Şimdi topla ki gelecek kış yardım edebilesin.',
@@ -455,7 +471,7 @@ export const tables = {
     'clay.say': 'Söz verdiğin kili kazdın.', 'clay.wall': 'Söz verilip satılan kil.',
     quarrel: 'İki komşu kavgalı. Biri senin kuzenin.', 'quarrel.w': 'Akraba da olsa adil karar ver.', 'quarrel.c': 'Kuzeninin yanında dur. Kan kandır.', 'quarrel.c.mask': 'Kuzeninin yanında dur. Köyü aile ayakta tutar.',
     'quarrel.say': 'Karşında akraban vardı, yine de adil davrandın.', 'quarrel.wall': 'Akraba için verilen bir karar.',
-    purse: 'Pazar yolunda bir kese duruyor.', 'purse.w': 'Muhtara götür.', "purse.c": "Güvende tut. Soran olmadı.", "purse.c.mask": "Kim kaybettiyse onun için sakla.",
+    purse: 'Pazar yolunda bir kese duruyor.', 'purse.w': 'Muhtara götür.', "purse.c": "Parayı al. Soran olmadı.", "purse.c.mask": "Parayı köyün kasasına koy.",
     'purse.say': 'Kesemi dolu dolu geri getirdin.', 'purse.wall': 'İsimsiz bir kese.',
     bees: 'Yaşlı arıcı artık kovanlarına tırmanamıyor.', 'bees.w': 'Balını onun için aşağı taşı.', 'bees.c': 'Kovanlarını satın al. Artık tırmanamıyor.', 'bees.c.mask': 'Kovanlarını al. Zaten tırmanamıyor.',
     'bees.say': 'Balımı tepeden aşağı taşıdın.', 'bees.wall': 'Yaşlı bir adamdan ucuza alınmış kovanlar.',
@@ -624,10 +640,10 @@ export const tables = {
     "ret.fire.mend": "Odunla geldin, geç de olsa. Seni içeri aldık.",
     "ret.fire.after": "Oğlumuz yeni çatının altında doğdu. Adını senden aldı.",
     "ret.fire.wall": "Misafirlerden istenen kira.",
-    "ret.debt.kind": "Borcunu bağışladığın dul kadın yeniden dokuyor. Panayır için kumaşı var.",
+    "ret.debt.kind": "Yardım ettiğin dul kadın yeniden dokuyor. Panayır için kumaşı var.",
     "ret.debt.hurt": "Tezgâhını satan dul kadın artık elle iplik eğiriyor.",
     "ret.debt.kind.w": "Kumaşını panayıra sen taşı.",
-    "ret.debt.kind.c": "Ucuza al. Sana borçlu.",
+    "ret.debt.kind.c": "Kumaşını ucuza al.",
     "ret.debt.hurt.w": "Ona bir tezgâh al.",
     "ret.debt.hurt.c": "Borç borçtu.",
     "ret.debt.say": "Kumaşımı panayıra sen taşıdın.",
@@ -667,6 +683,11 @@ export const tables = {
     // round 3: costs, the forecast, aims, the third course, good-or-better cards, the telling, the beekeeper
     "winter_short1": "{test}. Ambar da para da tükendi. Bir aile ekmek için vadiye iniyor.",
     "winter_hungry": "{test}. Yiyecek de alacak para da kalmadı. Kimse gitmiyor ama köy aç kalıyor.",
+    "sacks": "{n} çuval", "sacks.one": "{n} çuval",
+    "winter_folk.one": "{folk} kişi ({families} aile)",
+    "fc_short.one": "{missing} eksik: {families} aile gidebilir.",
+    "fc_warn.one": "Yarın ambar yetmeyecek. Bir aile eşyasını topluyor.",
+    "res_c.one": "para", "res_f.one": "insan",
     "winter_folk": "{folk} kişi ({families} aile)",
     "test_old": "Kış",
     "test_spring": "Geç don",
@@ -678,14 +699,14 @@ export const tables = {
     "season_autumn": "Sonbahar",
     "season_winter": "Kış",
     "seasonYear": "{y}. yıl, {season}",
-    "fc_ahead": "{test}: {n} gün sonra · {need} çuval gerek · ambar {store} · para {cover} çuval alır",
-    "fc_now": "{test} · {meals} gün kaldı · {need} çuval gerek · ambar {store} · para {cover} çuval alır",
-    "fc_ahead1": "{test}: yarın · {need} çuval gerek · ambar {store} · para {cover} çuval alır",
-    "fc_now1": "{test} · 1 gün kaldı · {need} çuval gerek · ambar {store} · para {cover} çuval alır",
+    "fc_ahead": "{test}: {n} gün sonra · {need} gerek · ambar {store} · para {cover} çuval alır",
+    "fc_now": "{test} · {meals} öğün kaldı · {need} gerek · ambar {store} · para {cover} çuval alır",
+    "fc_ahead1": "{test}: yarın · {need} gerek · ambar {store} · para {cover} çuval alır",
+    "fc_now1": "{test} · 1 öğün kaldı · {need} gerek · ambar {store} · para {cover} çuval alır",
     "fc_nowLast": "{test} · son öğün yendi · ambar {store}",
     "fc_ok": "Zor günlere yetiyor.",
-    "fc_short": "{missing} çuval eksik: {families} aile gidebilir.",
-    "fc_hungry": "{missing} çuval eksik: köy aç kalabilir.",
+    "fc_short": "{missing} eksik: {families} aile gidebilir.",
+    "fc_hungry": "{missing} eksik: köy aç kalabilir.",
     "fc_warn": "Yarın ambar yetmeyecek. {families} aile eşyasını topluyor.",
     "fc_due": "{day}. gün: {what}",
     "aim_stay": "Hedef: hiçbir aile gitmesin",
@@ -698,6 +719,7 @@ export const tables = {
     "locked": "Kilitli: sana borçlu biri yardım edebilir",
     "third.wait": "Bekle. Bugün ikisine de gücün yetmiyor.",
     "wood.t": "Yabancıya sor. Bütün yaz odun kesti.",
+    "ideaLater": "Sonra: bahçende bir ağaç",
     "kin.t": "Arabacı bir şifacı getirebilir.",
     "wood.say.t": "Yabancı iki eve de odun getirdi.",
     "kin.say.t": "Arabacı ikisi için de şifacı getirdi.",
@@ -764,3 +786,22 @@ export const tables = {
 };
 
 export const { t, lang, apply, setLang } = words(tables);
+
+// Only gains and costs have separate size labels. A large departure still reads “a family leaves”.
+export function laterText(mark) {
+  const key = `later_${mark.kind}`, sized = `${key}_${mark.size}`;
+  return t(mark.size && Object.hasOwn(tables.en, sized) ? sized : key);
+}
+
+// A carried consequence belongs to the season of its original choice, even on a phone without room for the picture.
+export function storyLine(s, c, key, vars) {
+  const season = c.fromSeason ?? s.season;
+  if (Object.hasOwn(tables.en, key + '.again')) {
+    const root = c.root ?? c.id;
+    const prior = s.history.slice(0, season - 1).filter(log => log.some(e => e.kind === 'day' && e.id === root));
+    // Alternate the two thank-you gifts so a carried gift and a new one always differ.
+    if (key === 'later.toy.w' ? prior.length % 2 : prior.length) key += '.again';
+  }
+  const line = t(key, vars);
+  return season !== s.season && c.id !== 'ret.home' ? t('fromSeason', { s: season, line }) : line;
+}

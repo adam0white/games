@@ -1,10 +1,10 @@
-import { LEVELS, SHAPES, createPlate, tick, setHandle, dailySpec, freeSpec } from './sim.js';
+import { LEVELS, SHAPES, createPlate, tick, impression, setHandle, dailySpec, freeSpec } from './sim.js';
 import { drawPlate, picture } from './art.js';
 import { t, lang, setLang, apply, langs } from './words.js';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave, slowPace } from '../../kit/pause.js';
-import { keyLine } from '../../kit/keys.js';
+import { arrow, keyLine } from '../../kit/keys.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
 import { settings as choices } from '../../kit/settings.js';
@@ -19,6 +19,7 @@ const byId = id => document.getElementById(id);
 const work = byId('work');
 const tuner = byId('tuner');
 const plate = byId('plate');
+const handleButtons = document.querySelectorAll('#handle-tools button');
 const ctx = plate.getContext('2d');
 const instruction = document.querySelector('.instruction');
 // Saves: the first version's key and format are kept as they were; new state has new keys.
@@ -40,7 +41,7 @@ let daily = null;
 let mode = 'plates';
 let state, drive, active, screen, lastTime, debt = 0, needsPaint = true;
 let introStart = 0, litStart = -1, lockRung = -10, pictures = 0;
-const pitch = () => Math.round(110 + 330 * drive);
+const pitch = (value = drive) => Math.round(110 + 330 * value);
 
 // ---------- sound ----------
 // The tuned tone is a bowed voice (a fundamental and a few harmonics through a soft low-pass), so a
@@ -124,6 +125,7 @@ function settings() {
 }
 function texts() {
   apply();
+  keys.update();
   document.title = t('title');
   byId('title-a').textContent = t('titleA');
   byId('title-b').textContent = t('titleB');
@@ -152,8 +154,16 @@ function caption() {
   } else {
     byId('number').textContent = t('plateNumber', { n: two(spec.level), total: two(LEVELS.length) });
     byId('level-name').textContent = specName(spec);
-    if (screen !== 'result') instruction.textContent = t('idea-' + spec.level);
+    if (screen !== 'result') instruction.textContent = t('idea-' + spec.level, { hz: pitch(spec.droneDrive) });
   }
+  byId('handle-tools').hidden = !(spec.handle || spec.free);
+  if (spec.handle || spec.free) {
+    const tool = t(spec.handle === 'damp' ? 'finger' : 'bow');
+    byId('handle-name').textContent = tool;
+    for (const button of handleButtons) button.setAttribute('aria-label', t(button.dataset.key, { tool }));
+    reportPosition();
+  }
+  if (warm.best) byId('best').textContent = t('best', { hz: pitch(warm.at) });
   byId('pause-plate').textContent = byId('number').textContent + ' · ' + byId('level-name').textContent;
 }
 
@@ -189,7 +199,7 @@ const rec = home(lab('night-saltplate', { lang }), { back: ['#paused .card', '#r
 slowPace(rec); // ?labPace, agent runs only
 // Two plates lose their salt while they ring, about 20 seconds in all. 'stays' takes that limit away (2026-12-15 playtest).
 const set = choices('night-saltplate', { salt: { values: ['leaves', 'stays'], def: 'leaves' } }, { rec });
-keyLine(() => t('keys')); // shown only with ?keys=1
+const keys = keyLine(() => t('keys')); // shown only with ?keys=1
 let runOpen = false;
 // The mode and shape the open run was started in: begin*() change them before start() ends the old run.
 let runMode = 'plates';
@@ -225,12 +235,12 @@ function start(spec, seed) {
   const level = spec.level;
   byId('notch').hidden = !(mode === 'plates' && level === 1);
   byId('notch').style.left = (spec.target * 100) + '%';
-  warm = { best: 0, at: 0, step: 0 }; byId('warm').hidden = true;
+  warm = { best: 0, at: 0, step: 0 }; byId('warm').hidden = byId('best').hidden = true;
   byId('drone-mark').hidden = spec.drone === undefined;
   if (spec.drone !== undefined) byId('drone-mark').style.left = (spec.droneDrive * 100) + '%';
   tuner.parentElement.style.setProperty('--hint-x',
     'calc(' + spec.target * 100 + '% + ' + (16 - 32 * spec.target) + 'px)');
-  byId('match-bar').style.transform = 'scaleX(0)';
+  showImpression(0);
   byId('salt-gauge').hidden = !spec.shake;
   byId('salt-bar').style.transform = 'scaleX(1)';
   byId('salt-gauge').classList.remove('warn');
@@ -286,7 +296,7 @@ function finish() {
     rec.event('plate-printed', { level: state.level });
     runEnd('won');
     const final = state.level === LEVELS.length;
-    byId('result-label').textContent = t('impressionOf', { n: two(state.level), total: two(LEVELS.length) });
+    byId('result-label').textContent = t('plateNumber', { n: two(state.level), total: two(LEVELS.length) });
     byId('result-title').textContent = final ? t('setComplete') : t('printTaken');
     byId('next').textContent = final ? t('again') : t('next');
     byId('replay').textContent = t('reprint');
@@ -355,6 +365,24 @@ function platePoint(event) {
 function canHandle() {
   return screen === 'play' && (state.spec.handle || state.spec.free);
 }
+function reportPosition() {
+  const [x, y] = state.handle ?? [];
+  byId('position').textContent = state.handle ? t('position', {
+    tool: byId('handle-name').textContent, x: Math.round(100 * x), y: Math.round(100 * y),
+  }) : '';
+}
+function nudgeHandle([dx, dy]) {
+  if (!canHandle()) return;
+  if (state.spec.handle) handleHint.done();
+  const [x, y] = state.handle ?? [0.5, 0.5];
+  setHandle(state, x + dx * 0.02, y + dy * 0.02);
+  reportPosition();
+  if (state.spec.free && !active) wake();
+  needsPaint = true;
+}
+for (const button of handleButtons) {
+  button.addEventListener('click', () => nudgeHandle(arrow({ key: button.dataset.key })));
+}
 plate.addEventListener('pointerdown', event => {
   if (!canHandle() || handlePointer !== null) return;
   event.preventDefault();
@@ -371,9 +399,21 @@ plate.addEventListener('pointermove', event => {
   needsPaint = true;
 });
 for (const type of ['pointerup', 'pointercancel']) {
-  plate.addEventListener(type, event => { if (event.pointerId === handlePointer) handlePointer = null; });
+  plate.addEventListener(type, event => {
+    if (event.pointerId !== handlePointer) return;
+    handlePointer = null;
+    reportPosition();
+  });
 }
 
+for (const [id, hz] of [['lower', -1], ['higher', 1]]) {
+  byId(id).addEventListener('click', () => {
+    if (screen !== 'play') return;
+    if (state.level === 1) tunerHint.done();
+    setDrive((pitch() + hz - 110) / 330);
+    wake();
+  });
+}
 tuner.addEventListener('pointerdown', tune);
 tuner.addEventListener('input', tune);
 byId('pause').addEventListener('click', pause);
@@ -404,7 +444,12 @@ resultCard.addEventListener('click', event => {
   resultPress = null;
 }, true);
 byId('next').addEventListener('click', () => {
-  if (resultCard.dataset.kind === 'failed') return restartCurrent();
+  if (resultCard.dataset.kind === 'failed') {
+    const finger = state.handle;
+    restartCurrent();
+    if (finger) { setHandle(state, ...finger); reportPosition(); }
+    return;
+  }
   if (mode === 'daily') return begin(cleared % LEVELS.length + 1);
   begin(state.level % LEVELS.length + 1);
 });
@@ -478,15 +523,10 @@ addEventListener('keydown', event => {
   if (screen === 'play' && (event.key === 'PageUp' || event.key === 'PageDown') && event.target !== tuner) { // the focused slider does this itself
     event.preventDefault(); tuner.focus({ preventScroll: true }); setDrive(drive + (event.key === 'PageUp' ? 0.1 : -0.1)); wake(); return;
   }
-  if (screen !== 'play' || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-  if (event.shiftKey && (state.spec.handle || state.spec.free)) {
-    // Shift and the arrows move the bow or the finger.
-    const [x, y] = state.handle ?? [0.5, 0.5];
-    const step = 0.02;
-    const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
-    const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
-    setHandle(state, x + dx, y + dy);
-    needsPaint = true;
+  const direction = arrow(event);
+  if (screen !== 'play' || !direction) return;
+  if (event.shiftKey && canHandle()) {
+    nudgeHandle(direction);
   } else {
     if (event.target !== tuner) tuner.focus({ preventScroll: true });
     const up = event.key === 'ArrowRight' || event.key === 'ArrowUp';
@@ -507,11 +547,17 @@ new ResizeObserver(resize).observe(plate);
 // past the pitch can go back to it; and on phones that can, each tenth of impression gained is a small tick in the hand.
 let warm = { best: 0, at: 0, step: 0 };
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
-function feelWarmth() {
-  const m = state.match, step = Math.floor(m * 10);
+function showImpression(m) {
+  const bar = byId('match-bar');
+  bar.style.transform = 'scaleX(' + m + ')';
+  const value = String(Math.round(m * 100));
+  if (bar.parentElement.getAttribute('aria-valuenow') !== value) bar.parentElement.setAttribute('aria-valuenow', value);
+  const step = Math.floor(m * 10);
   if (step > warm.step) { if (m > 0.25) buzz(6 + step * 2); warm.step = step; } else if (step < warm.step - 1) warm.step = step;
   if (mode === 'free' || m < 0.3 || m <= warm.best + 0.01) return;
   warm.best = m; warm.at = drive;
+  byId('best').hidden = false;
+  byId('best').textContent = t('best', { hz: pitch(warm.at) });
   const el = byId('warm');
   el.hidden = false; el.style.left = (drive * 100) + '%'; el.style.opacity = String(Math.min(1, 0.25 + m));
 }
@@ -535,8 +581,7 @@ function frame(now) {
       if (state.won) { finish(); break; }
       if (state.failed) { shookOff(); break; }
     }
-    byId('match-bar').style.transform = 'scaleX(' + state.match + ')';
-    feelWarmth();
+    showImpression(impression(state, drive));
     if (state.spec.shake) {
       byId('salt-bar').style.transform = 'scaleX(' + state.salt + ')';
       // The first grains leaving: the gauge turns red and the plate hisses once.
@@ -575,12 +620,12 @@ if (query.get('mode') === 'daily' && cleared > 0) beginDaily();
 else begin(cleared % LEVELS.length + 1);
 resize();
 requestAnimationFrame(frame);
-hint(tuner, { kind: 'tap', key: 'night-saltplate:hint', when: () => screen === 'play' && mode === 'plates' && state.level === 1,
+const tunerHint = hint(tuner, { kind: 'tap', key: 'night-saltplate:hint', when: () => screen === 'play' && mode === 'plates' && state.level === 1,
   played: cleared > 0, delay: 1600, reach: 38, label: t('hintTouch'),
   bottom: () => innerHeight - tuner.getBoundingClientRect().top - tuner.offsetHeight / 2 });
 // The bow and the finger: once the tuner has been touched on a plate that has one, show a finger
 // moving on the plate if the player has not touched it.
-hint(plate, { kind: 'drag', key: 'night-saltplate:hint-handle', when: () => screen === 'play' && active && !!state.spec.handle,
+const handleHint = hint(plate, { kind: 'drag', key: 'night-saltplate:hint-handle', when: () => screen === 'play' && active && !!state.spec.handle,
   played: false, delay: 3500, reach: 40,
   bottom: () => { const box = plate.getBoundingClientRect(); return innerHeight - box.top - box.height * 0.62; } });
 window.saltplateState = () => ({

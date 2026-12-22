@@ -106,7 +106,7 @@ function mountPage(moon,file) {
 let lightAvailable=false, lightTask, firstFrame=true;
 function warmLight(){
   if(options.look!=='c')return;
-  return lightTask??=init().then(()=>{
+  return lightTask??=Promise.all([init(),moon.warmC()]).then(()=>{
     lightAvailable=true;
     if(options.look==='c' && !houseMode && mounted!==duet && !mounted.mountC){
       show('fallback',true);

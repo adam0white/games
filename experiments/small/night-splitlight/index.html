@@ -25,25 +25,32 @@
         <button id="pause" type="button" aria-label="Pause"><span aria-hidden="true"></span></button>
       </header>
       <div class="window">
-        <canvas id="field" width="360" height="400" aria-label="A light beam passes through glass. Turn the glass so each colour reaches its receiver."></canvas>
+        <canvas id="field" width="360" height="400" aria-describedby="optics" aria-label="A light beam passes through glass. Turn the glass so each colour reaches its receiver."></canvas>
+        <span id="optics"></span>
       </div>
       <div class="dial">
         <div class="top">
           <label class="engraving" for="angle" id="dial-label">Turn prism</label>
+          <span id="dial-value" aria-hidden="true"></span>
           <div id="aid"></div>
         </div>
         <div class="row">
           <div id="parts" hidden></div>
+          <button type="button" id="minus" class="nudge" data-i18n-aria="minus">−</button>
           <div class="control">
             <span class="cue" aria-hidden="true"></span>
             <input id="angle" type="range" min="0" max="1000" step="1" value="80" aria-label="Turn prism">
           </div>
+          <button type="button" id="plus" class="nudge" data-i18n-aria="plus">+</button>
         </div>
       </div>
       <section id="result" aria-labelledby="result-title">
         <h2 id="result-title">Plate exposed</h2>
         <p id="result-line"></p>
-        <div id="pips" role="img" hidden></div>
+        <button id="choose" type="button" aria-haspopup="dialog" hidden>
+          <span data-i18n="choose">Choose plate</span>
+          <span id="pips" role="img"></span>
+        </button>
         <p id="teaser"></p>
         <div class="pair">
           <button class="primary" id="next" type="button">Next plate</button>
@@ -55,6 +62,11 @@
   </main>
 
   <p id="say" class="sr" aria-live="polite"></p>
+  <dialog id="picker" aria-labelledby="picker-title">
+    <h2 id="picker-title" data-i18n="choose">Choose plate</h2>
+    <div id="plates"></div>
+    <form method="dialog"><button data-i18n="close">Close</button></form>
+  </dialog>
   <section id="paused" class="sheet" role="dialog" aria-modal="true" aria-labelledby="pause-title">
     <div class="card">
       <h2 id="pause-title" data-i18n="paused">Paused</h2>

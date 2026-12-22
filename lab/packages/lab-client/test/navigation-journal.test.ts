@@ -5,6 +5,7 @@ import * as identity from '../src/identity.ts';
 import { createLab } from '../src/index.ts';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -55,13 +56,93 @@ function harness(ready: boolean[] = []) {
       setOff: () => {},
     };
   });
-  const received: { data?: { e?: unknown[][]; vp?: string }; build?: { a?: string } }[] = [];
+  const received: { player: string; data?: { e?: unknown[][]; vp?: string }; build?: { a?: string } }[] = [];
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
     received.push(JSON.parse(gunzipSync(new Uint8Array(await (init.body as Blob).arrayBuffer())).toString()));
     return Response.json({ ok: true, id: (received.at(-1) as { id?: string })?.id });
   });
-  return { values, document, listeners, received, release };
+  // Resolve like the bridge timeout, then let the client journal before any upload.
+  const settle = async (index = 0) => {
+    release[index]?.();
+  };
+  return { values, document, listeners, received, settle };
 }
+
+it('journals and sends screens under the bridge player after an early flush and a reload', async () => {
+  const h = harness([false, true]);
+  const player = 'b'.repeat(32);
+  const journal = () => [...h.values].filter(([key]) => key.startsWith('hf-lab-navigation:pass:'));
+  const first = createLab({ game: 'pass', build: {} });
+  expect(first.playerId).not.toBe(player);
+  first.flush();
+  first.screen('first screen');
+  const early = journal();
+  vi.mocked(identity.identityBridge).mock.calls[0]?.[0](player, false);
+  await h.settle();
+  first.screen('later screen');
+  first.flush();
+  expect(journal().map(([, raw]) => JSON.parse(raw))).toContainEqual(
+    expect.objectContaining({
+      link: expect.objectContaining({ player }),
+      data: expect.objectContaining({
+        e: expect.arrayContaining([['scr', expect.any(Number), 'later screen']]),
+      }),
+    }),
+  );
+  expect(early).toHaveLength(0);
+  const events = () => h.received.flatMap((record) => record.data?.e ?? []);
+  await vi.waitFor(() => expect(events()).toHaveLength(3));
+  expect(events()).toEqual(
+    expect.arrayContaining([
+      ['start', 0],
+      ['scr', expect.any(Number), 'first screen'],
+      ['scr', expect.any(Number), 'later screen'],
+    ]),
+  );
+  first.dispose();
+  const second = createLab({ game: 'pass', build: {} });
+  second.screen('after reload');
+  second.flush();
+  await vi.waitFor(() => expect(events()).toContainEqual(['scr', expect.any(Number), 'after reload']));
+  expect(h.received.every((record) => record.player === player)).toBe(true);
+  second.dispose();
+});
+
+it('waits two seconds for a blocked frame and never relabels fallback events on a late reply', async () => {
+  const h = harness();
+  vi.mocked(identity.identityBridge).mockRestore();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const frame = { contentWindow: {}, addEventListener: vi.fn() };
+  const listen = vi.fn();
+  vi.stubGlobal('location', new URL('https://pocketpicnic.party/pass/'));
+  vi.stubGlobal('window', { addEventListener: listen });
+  vi.stubGlobal('document', { ...h.document, body: { append: vi.fn() }, createElement: () => frame });
+  const lab = createLab({ game: 'pass', build: {} });
+  const journal = () => [...h.values].filter(([key]) => key.startsWith('hf-lab-navigation:pass:'));
+  lab.screen('fallback');
+  lab.flush();
+  vi.advanceTimersByTime(1999);
+  await Promise.resolve();
+  expect(journal()).toHaveLength(0);
+  vi.advanceTimersByTime(1);
+  await Promise.resolve();
+  expect(journal()).toHaveLength(1);
+  expect(journal()[0]?.[1]).toContain('fallback');
+  lab.screen('queued under fallback');
+  const player = 'c'.repeat(32);
+  listen.mock.calls.find(([type]) => type === 'message')?.[1]({
+    source: frame.contentWindow,
+    origin: identity.IDENTITY_ORIGIN,
+    data: { type: 'hf-lab-identity', player, off: false },
+  });
+  lab.screen('new player');
+  lab.flush();
+  expect(journal()).toHaveLength(1);
+  expect(journal()[0]?.[1]).toContain(player);
+  expect(journal()[0]?.[1]).toContain('new player');
+  expect(journal()[0]?.[1]).not.toContain('fallback');
+  lab.dispose();
+});
 
 it('does not resend an acknowledged hidden batch after pagehide adds an end', async () => {
   const h = harness();
@@ -91,7 +172,9 @@ it('replays original viewport and build from the captured document', async () =>
   const h = harness([false, true]);
   const first = createLab({ game: 'pass', build: { a: 'old-build' } });
   first.milestone('capture metadata');
+  await h.settle();
   h.listeners.pagehide?.[0]?.();
+  first.dispose();
   vi.stubGlobal('innerWidth', 1280);
   createLab({ game: 'pass', build: { a: 'new-build' } });
   await vi.waitFor(() => expect(h.received.length).toBeGreaterThan(0));
@@ -106,6 +189,9 @@ it('retains a flush already waiting on identity when the document hides', async 
   first.milestone('in flight');
   first.flush();
   h.listeners.pagehide?.[0]?.();
+  expect([...h.values.keys()].some((key) => key.startsWith('hf-lab-navigation:pass:'))).toBe(false);
+  await h.settle();
+  first.dispose();
   createLab({ game: 'pass', build: { a: 'new' } });
   await vi.waitFor(() =>
     expect(h.received.some((r) => JSON.stringify(r.data).includes('in flight'))).toBe(true),
@@ -117,9 +203,13 @@ it('keeps the older journal through a second hide while its recovery waits', asy
   const first = createLab({ game: 'pass', build: { a: 'old' } });
   first.milestone('older unsent');
   h.listeners.pagehide?.[0]?.();
-  createLab({ game: 'pass', build: { a: 'middle' } });
+  await h.settle();
+  first.dispose();
+  const middle = createLab({ game: 'pass', build: { a: 'middle' } });
   h.listeners.pagehide?.[1]?.();
   h.listeners.pagehide?.[1]?.();
+  await h.settle(1);
+  middle.dispose();
   createLab({ game: 'pass', build: { a: 'latest' } });
   await vi.waitFor(() =>
     expect(h.received.some((r) => JSON.stringify(r.data).includes('older unsent'))).toBe(true),
@@ -132,17 +222,23 @@ it('preserves old chunks when recording resets during recovery', async () => {
   const first = createLab({ game: 'pass', build: { a: 'old' } });
   first.milestone('old private run');
   first.flush();
+  await h.settle();
+  first.dispose();
   const second = createLab({ game: 'pass', build: { a: 'new' } });
+  second.screen('discard before ready');
+  second.flush();
   second.setTelemetryOff(true);
-  h.release[1]?.();
+  await h.settle(1);
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect([...h.values.keys()].some((key) => key.startsWith('hf-lab-navigation:pass:'))).toBe(true);
+  expect([...h.values.values()].join('')).not.toContain('discard before ready');
   expect(h.received).toHaveLength(0);
 });
 
-it('bounds the synchronous journal without deleting its oldest unsent chunk', () => {
+it('bounds the synchronous journal without deleting its oldest unsent chunk', async () => {
   const h = harness([false]);
   const lab = createLab({ game: 'pass', build: { a: 'synthetic' } });
+  await h.settle();
   for (let i = 0; i < 300; i++) {
     lab.screen(`screen ${i}`);
     lab.flush();
@@ -154,6 +250,7 @@ it('bounds the synchronous journal without deleting its oldest unsent chunk', ()
   expect(new TextEncoder().encode(JSON.stringify(entries)).byteLength).toBeLessThanOrEqual(128 * 1024);
   expect(entries.reduce((sum, entry) => sum + entry.count, 0)).toBeLessThanOrEqual(256);
   expect(JSON.stringify(entries[0]?.data)).toContain('screen 0');
+  lab.dispose();
 });
 
 it('retries an old full journal after the network returns even when new data cannot fit', async () => {
@@ -172,6 +269,7 @@ it('retries an old full journal after the network returns even when new data can
     return Response.json({ ok: true, id: (h.received.at(-1) as { id?: string })?.id });
   });
   const lab = createLab({ game: 'pass', build: { a: 'offline' } });
+  await h.settle();
   for (let i = 0; i < 255; i++) {
     lab.screen(`offline ${i}`);
     lab.flush();
@@ -194,15 +292,17 @@ it('retries an old full journal after the network returns even when new data can
 it('keeps two documents’ chunks independent while one retires its own entry', async () => {
   const h = harness([false, false, true]);
   const first = createLab({ game: 'pass', build: { a: 'first' } });
+  await h.settle();
   first.milestone('first tab');
   first.flush();
   const second = createLab({ game: 'pass', build: { a: 'second' } });
   second.milestone('second tab');
   second.flush();
+  await h.settle(1);
+  second.dispose();
   const keys = () => [...h.values.keys()].filter((key) => key.startsWith('hf-lab-navigation:pass:'));
   expect(keys()).toHaveLength(2);
   const secondKey = keys().find((key) => h.values.get(key)?.includes('second tab'));
-  h.release[0]?.();
   await vi.waitFor(() => expect(keys()).toHaveLength(1));
   expect(keys()[0]).toBe(secondKey);
   const third = createLab({ game: 'pass', build: { a: 'third' } });
@@ -212,24 +312,67 @@ it('keeps two documents’ chunks independent while one retires its own entry', 
   );
 });
 
-it('preserves a regular chunk older than seven days without uploading it', async () => {
-  const h = harness([false]);
-  const first = createLab({ game: 'pass', build: { a: 'old' } });
-  first.milestone('expired private event');
-  first.flush();
-  const key = [...h.values.keys()].find((item) => item.startsWith('hf-lab-navigation:pass:')) ?? '';
-  const entry = JSON.parse(h.values.get(key) ?? '{}');
-  entry.at = Date.now() - 8 * 86400000;
-  h.values.set(key, JSON.stringify(entry));
-  createLab({ game: 'pass', build: { a: 'new' } });
-  await Promise.resolve();
-  expect(h.values.has(key)).toBe(true);
-  expect(h.received).toHaveLength(0);
+it.each(['expired', 'other player'])(
+  'removes a valid %s chunk without uploading it or blocking new logs',
+  async (reason) => {
+    const h = harness([false, false]);
+    const first = createLab({ game: 'pass', build: { a: 'old' } });
+    first.milestone('old private event');
+    first.flush();
+    await h.settle();
+    first.dispose();
+    const key = [...h.values.keys()].find((item) => item.startsWith('hf-lab-navigation:pass:')) ?? '';
+    const entry = JSON.parse(h.values.get(key) ?? '');
+    if (reason === 'expired') entry.at = Date.now() - 8 * 86400000;
+    else entry.link.player = 'd'.repeat(32);
+    h.values.set(key, JSON.stringify(entry));
+    const second = createLab({ game: 'pass', build: { a: 'new' } });
+    await Promise.resolve();
+    expect(h.values.has(key)).toBe(true);
+    expect(h.received).toHaveLength(0);
+    await h.settle(1);
+    expect(h.values.has(key)).toBe(false);
+    second.log('game', 'fresh log');
+    second.flush();
+    await vi.waitFor(() => expect(JSON.stringify(h.received)).toContain('fresh log'));
+    expect(h.received).toHaveLength(1);
+    second.dispose();
+  },
+);
+
+it('keeps damaged and oversized stale chunks and blocks admission until both are gone', async () => {
+  const h = harness();
+  const lab = createLab({ game: 'pass', build: {} });
+  await h.settle();
+  const bad = `hf-lab-navigation:pass:${'a'.repeat(32)}`;
+  const large = `hf-lab-navigation:pass:${'b'.repeat(32)}`;
+  const chunk = {
+    at: Date.now() - 8 * 86400000,
+    kind: 'logs',
+    count: 1,
+    data: [{}],
+    build: {},
+    override: false,
+    link: { session: 'c'.repeat(32), runId: 'd'.repeat(32), player: 'e'.repeat(32) },
+  };
+  h.values.set(bad, JSON.stringify({ ...chunk, id: 'a'.repeat(32), count: 2 }));
+  h.values.set(large, JSON.stringify({ ...chunk, id: 'b'.repeat(32), data: ['x'.repeat(128 * 1024)] }));
+  const before = new Map(h.values);
+  lab.flush();
+  expect(h.values).toEqual(before);
+  h.values.delete(large);
+  lab.flush();
+  expect(h.values).toEqual(new Map([...before].filter(([key]) => key !== large)));
+  h.values.delete(bad);
+  lab.flush();
+  await vi.waitFor(() => expect(h.received[0]?.data?.e).toEqual([['start', 0]]));
+  lab.dispose();
 });
 
 it('retries rejected milestone, screen and end markers after journal space returns', async () => {
   const h = harness([false]);
   const lab = createLab({ game: 'pass', build: { a: 'bounded' } });
+  await h.settle();
   for (let i = 0; i < 310; i++) {
     lab.screen(`fill ${i}`);
     lab.flush();
@@ -237,7 +380,6 @@ it('retries rejected milestone, screen and end markers after journal space retur
   lab.milestone('retry milestone');
   lab.screen('retry screen');
   h.listeners.pagehide?.[0]?.();
-  h.release[0]?.();
   await vi.waitFor(
     () => expect([...h.values.keys()].some((k) => k.startsWith('hf-lab-navigation:pass:'))).toBe(false),
     { timeout: 5000 },
@@ -262,9 +404,13 @@ it('preserves captured agent and legacy source across journal reload', async () 
   const first = createLab({ game: 'pass', build: {}, runSource: 'agent' });
   first.milestone('agent journal');
   first.flush();
+  await h.settle();
+  first.dispose();
   const second = createLab({ game: 'pass', build: {} });
   second.milestone('legacy journal');
   second.flush();
+  await h.settle(1);
+  second.dispose();
   createLab({ game: 'pass', build: {}, runSource: 'agent' });
   await vi.waitFor(() => expect(h.received.length).toBe(2));
   const records = h.received as Record<string, unknown>[];

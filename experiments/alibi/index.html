@@ -39,6 +39,19 @@
   #play { font-size: 19px; min-height: 51px; width: 100%; margin-bottom: 8px; }
   #progress { font-size: .82em; padding-left: 7px; }
   #pause { position: absolute; top: 13px; left: 12px; width: 44px; padding: 0; pointer-events: auto; border-radius: 15px; color: #ffe5b3; }
+  /* Keyboard focus follows the drawing. Pointer holds and drags still reach the canvas. */
+  #board { position: absolute; inset: 0; }
+  #board:focus-visible { outline: 2px solid #ffe6a9; outline-offset: -2px; }
+  #board button, #timeline { position: absolute; background: transparent; border: 0; padding: 0; margin: 0; box-shadow: none; }
+  #board button:focus-visible, #timeline:focus-visible { outline: 3px solid white; outline-offset: -2px; box-shadow: 0 0 0 2px #24192d; }
+  #accuse { left: 119px; top: 583px; width: 122px; }
+  #suspects button { width: 48px; translate: -50% -50%; }
+  #alibis button { top: 61px; left: 83px; width: 113px; height: 49px; }
+  #alibis button:only-child { width: 194px; }
+  #alibis button + button { left: 196px; width: 81px; }
+  #timeline { appearance: none; left: 22px; top: 532px; width: 316px; height: 50px; border-radius: 10px; }
+  #timeline::-webkit-slider-thumb { appearance: none; }
+  #timeline::-moz-range-thumb { opacity: 0; }
   #paused, #done, #cases, #sharing, #calendar { background: #211a2bab; border-radius: 18px; }
   #paused .row { margin-top: 12px; }
   .lab-toggle { margin: 10px 0 0; color: #ecd8c7; font-size: 12px; }
@@ -75,11 +88,12 @@
   #options .setting button.on { background: #f6c17b; border-color: #ffdda1; color: #39253a; }
   #shareStatus { margin: 0; color: #f5d9b5; }
   #shareStatus svg { display: block; margin: 0 auto 12px; }
-  /* The Daily, Cases and sound row keeps one line in both languages at 360 px,
-     so toggling sound never changes the menu's height. */
+  /* Two pairs keep the streak and both audio toggles on one line each. */
   #menu .row.tight { gap: 6px; }
+  #menu .toggles { display: grid; grid-template-columns: repeat(2, 1fr); }
   #menu .row.tight button, #pauseSound, #pauseMusic { white-space: nowrap; padding-inline: 5px; }
-  #menu .row.tight button { flex: 1 1 auto; }
+  #menu .row.modes button { flex: 1 1 auto; white-space: normal; font-size: 14px; }
+  #pauseSound, #pauseMusic { font-size: 14px; padding-inline: 2px; }
   #menu .lab-notice a { display: block; min-height: 44px; width: max-content; min-width: 44px; margin: auto; align-content: center; }
   #menu .panel { padding-bottom: 0; }
   #hardDaily:disabled { color: #ebd1cf; background: #433044; cursor: default; }
@@ -95,24 +109,32 @@
 </head>
 <body>
 <main id="stage">
-  <canvas id="c" data-i18n-aria="replay" aria-keyshortcuts="ArrowLeft ArrowRight"></canvas>
+  <canvas id="c" aria-hidden="true"></canvas>
   <div id="layout">
     <p id="playGuide" class="sr-only" role="status"></p>
     <button id="pause" data-i18n-aria="pause" hidden><svg width="19" height="20" viewBox="0 0 19 20" aria-hidden="true"><path d="M6 4v12m7-12v12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></button>
     <div id="coach" hidden><p id="coachText" role="status"></p><button id="coachOk" class="primary" data-i18n="learnOk"></button><span id="coachCount"></span></div>
+    <div id="board" role="group" tabindex="-1" data-i18n-aria="replay" hidden>
+      <button id="accuse"></button>
+      <div id="suspects"></div>
+      <div id="alibis"></div>
+      <input id="timeline" type="range" min="0" step="1" data-i18n-aria="timeline" aria-describedby="house" aria-keyshortcuts="ArrowLeft ArrowRight">
+      <div id="statement" class="sr-only" role="status"></div>
+      <div id="house" class="sr-only" role="status"></div>
+    </div>
     <section id="menu" class="screen">
       <h1 data-i18n="title"></h1>
       <button id="menuLanguage" class="language"></button>
       <div class="panel">
         <button id="play" class="primary"><span data-i18n="play"></span> <span id="progress"></span></button>
         <button id="learn" data-i18n="howTo"></button>
-        <div class="row tight">
+        <div class="row tight toggles">
           <button id="daily"><span data-i18n="daily"></span> <span id="streak"></span></button>
           <button id="pickCase" data-i18n="cases"></button>
           <button id="menuSound"></button>
           <button id="menuMusic"></button>
         </div>
-        <div class="row tight">
+        <div class="row tight modes">
           <button id="shift"></button>
           <button id="hardDaily"></button>
           <button id="openCalendar" data-i18n="calendar" data-i18n-aria="streakCalendar"></button>

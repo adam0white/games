@@ -93,6 +93,29 @@ async function noOverflow(page, label) {
 }
 const visibleIn = async (page, sel) => P(page, s => { const r = document.querySelector(s).getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }, sel);
 
+// Both sheets have twelve rows including the nets. A stuck renderer cannot run its own timeout.
+async function shortWindows(page, controls) {
+  const original = page.viewportSize(), before = await P(page, () => __pitch.state());
+  const watchdog = setTimeout(() => {
+    console.error(`Pitch resize stalled with ${controls}px of controls`);
+    void page.close();
+  }, 15000);
+  try {
+    for (const height of [controls - 6, controls, controls + 11, controls + 12, original.height]) {
+      await page.setViewportSize(height === original.height ? original : { width: 390, height });
+      const fits = height >= controls + 12;
+      await page.waitForFunction(({ height, fits }) => {
+        const canvas = document.querySelector('#c');
+        const painted = canvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] > 0;
+        return innerHeight === height && canvas.height === Math.round(height * Math.min(3, devicePixelRatio))
+          && painted === fits && __pitch.canTap === fits;
+      }, { height, fits }, { timeout: 3000 });
+      assert.equal(await page.isVisible('#sizeNote'), !fits, `size message at height ${height}`);
+    }
+    assert.deepEqual(await P(page, () => __pitch.state()), before, 'resize keeps the sheet');
+  } finally { clearTimeout(watchdog); }
+}
+
 // The actual table state and frame parsers run in Node. Only the socket transport and storage are in memory.
 function tableWire() {
   const rooms = new Map();
@@ -302,6 +325,7 @@ async function playFriend(browser, device, phone) {
     }
 
     const initialRoom = await P(a, () => __pitch.room), first = initialRoom.seed % 2;
+    if (phone === 'chromium') await shortWindows(pages[first], 200);
     let state = create(8, 10, first), frames = 0, taps = 0;
     const score = [0, 0];
     async function sameMatch(active = pages) {
@@ -578,6 +602,15 @@ async function run(test, phone) {
   const puzzle = daily(DATE), pageState = await P(page, () => __pitch.state());
   assert.deepEqual(pageState.log, puzzle.state.log.map(e => e.slice()), 'page and Node generate the same puzzle');
   assert.equal(await page.locator('#tag .dots i').count(), 3, 'three attempt dots');
+  if (phone === 'chromium') await shortWindows(page, 124);
+  const { x, y } = await P(page, () => __pitch.ballView);
+  for (let i = 0; i < 3; i++) await page.touchscreen.tap(x, y);
+  // Crossing the ball can exceed the drag threshold even with both ends inside the ball.
+  await page.mouse.move(x - 8, y); await page.mouse.down();
+  await page.mouse.move(x + 8, y, { steps: 4 }); await page.mouse.up();
+  assert.deepEqual(await P(page, () => __pitch.state()), pageState, 'ball taps and a press across the ball draw nothing');
+  assert.equal(await P(page, () => __pitch.daily.used), 0, 'all three tries remain');
+  assert.equal(await page.locator('#tag .dots i.used').count(), 0, 'all three dots remain unused');
   await shot(page, phone, '4-daily');
   // A tap on a point next to the ball that is not legal draws nothing and spends no try, even with a legal point within
   // reach of the finger (review 2026-12-07: it drew the nearest legal line and spent a try).
@@ -713,8 +746,13 @@ async function fromSmall(browser, phone) {
     await page.locator('#bookGrid button').first().click();
     await until(page, () => __pitch.mode === 'puzzle' && __pitch.canTap, '320 puzzle 1');
     await still(page, '320 puzzle');
+    await tapDir(page, 0); // Straight ahead reaches the empty mouth, one step short of the net.
+    await until(page, () => __pitch.puzzle.misses === 1, 'the mouth alone does not score');
+    assert.equal(await page.textContent('#toast'), tables.en.noBounce);
+    await until(page, () => __pitch.canTap, 'puzzle 1 resets');
     for (const step of solve(restore(await P(page, () => __pitch.state())), 7)) await tapDir(page, step);
     await until(page, () => __pitch.screen === 'end', '320 puzzle card');
+    assert.equal(await page.textContent('#toast'), '', 'Goal is cleared before Next puzzle is available');
     await until(page, () => document.querySelector('#pic').naturalWidth > 0, '320 puzzle picture');
     await still(page, '320 puzzle card');
     for (const id of ['#again', '#savePic', '#endMenu', '#end .kit-home']) assert.ok(await visibleIn(page, id), `320: ${id} fits on the puzzle card`);
@@ -1069,7 +1107,9 @@ try {
   }
   // Keys only (kit/keys.js): Tab to Play and to the pitch; an arrow and Enter draw a line from the ball.
   if (!process.argv.includes('webkit')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
-    await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap); const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball)), v0 = await page.evaluate(() => __pitch.ballView);
+    await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap);
+    await page.waitForFunction(() => document.querySelector('#turn').getBoundingClientRect().bottom <= document.querySelector('.kit-keys.on').getBoundingClientRect().top);
+    const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball)), v0 = await page.evaluate(() => __pitch.ballView);
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter'); await page.waitForFunction(b => JSON.stringify(__pitch.ball) !== b, b0);
     // The Right arrow draws to the right on screen (2026-12-14 playtest: it picked up-left).
     await page.waitForFunction(() => !__pitch.busy); const v1 = await page.evaluate(() => __pitch.ballView);

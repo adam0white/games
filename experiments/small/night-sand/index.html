@@ -25,9 +25,9 @@
   <main id="table">
     <header class="mast">
       <div class="mast-copy"><div id="edition" class="small">Bed 01 / 10</div><h1 id="title">Night <i>Sand</i></h1></div>
-      <div class="mast-buttons"><button class="round icon" id="to-garden" hidden><svg class="glyph" aria-hidden="true"><use href="#i-garden"/></svg></button><button class="round icon" id="share" hidden><svg class="glyph" aria-hidden="true"><use href="#i-share"/></svg></button><button class="round" id="pause" data-i18n-aria="pause" aria-label="Pause"><span></span><span></span></button></div>
+      <div class="mast-buttons"><button class="round icon" id="to-garden" data-i18n-title="openGarden" hidden><svg class="glyph" aria-hidden="true"><use href="#i-garden"/></svg><span data-i18n="gardenLabel"></span></button><button class="round icon" id="share" hidden><svg class="glyph" aria-hidden="true"><use href="#i-share"/></svg></button><button class="round" id="pause" data-i18n-aria="pause" aria-label="Pause"><span></span><span></span></button></div>
     </header>
-    <div class="frame"><p id="act" class="act" aria-hidden="true"></p><canvas id="field" width="360" height="480" tabindex="0" aria-label="Sand bed"></canvas></div>
+    <div class="frame"><p id="act" class="act" aria-hidden="true"></p><canvas id="field" width="360" height="480" tabindex="0" aria-label="Sand bed"></canvas><span id="fill" aria-hidden="true" hidden></span></div>
     <footer>
       <svg class="seal glyph" aria-hidden="true"><use id="goal-icon" href="#i-lamp"/></svg>
       <div class="caption"><h2 id="objective">Uncover the lamp</h2><div class="meter" role="progressbar" aria-label="Goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div></div>
@@ -40,15 +40,16 @@
     <div class="pair"><button id="restart">Start over</button><button id="book" data-i18n="choose">Choose a bed</button></div>
     <button id="garden"><svg class="glyph" aria-hidden="true"><use href="#i-garden"/></svg><span data-i18n="garden">Endless garden</span></button>
     <div class="settings"><button id="sound" aria-pressed="true">Sound on</button><button id="look">Ink · Basalt</button></div>
+    <div id="options"></div>
     <div class="settings langs" id="langs"></div>
   </div></section>
   <section class="sheet" id="catalog" role="dialog" aria-modal="true" aria-labelledby="book-title"><div class="card">
     <h2 id="book-title" data-i18n="beds">Sand beds</h2><div id="levels"></div>
     <button id="book-garden"><svg class="glyph" aria-hidden="true"><use href="#i-garden"/></svg><span data-i18n="garden">Endless garden</span></button><p id="record"></p><button id="back" data-i18n="back">Back</button>
   </div></section>
-  <section class="sheet" id="result" role="dialog" aria-modal="true" aria-labelledby="result-title"><div class="card">
+  <section class="sheet" id="result" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="exposure"><div class="card">
     <svg class="result-seal glyph" aria-hidden="true"><use id="result-icon" href="#i-lamp"/></svg>
-    <h2 id="result-title"></h2>
+    <div><h2 id="result-title"></h2><p id="exposure"></p></div>
     <button id="next" class="primary"><span id="advance">Next bed</span><svg class="glyph" aria-hidden="true"><use href="#i-arrow"/></svg></button>
     <div class="pair"><button id="retry" data-i18n="retry">Try again</button><button id="result-book" data-i18n="choose">Choose a bed</button></div>
   </div></section>

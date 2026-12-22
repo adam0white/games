@@ -487,6 +487,48 @@ line('garden: the page lays the garden out with layout.js, people pair up and wa
 
 // ---------------------------------------------------------------- words
 const words = await import('./words.js').catch(() => null);
+line('words: every Later mark resolves in both languages, including a sized departure', () => {
+  const marks = Object.values(LATER).map(later => SIM.laterMark({ later }));
+  marks.push({ kind: 'cost', size: 'large' }); // reserved label, no such cost in this deck yet
+  for (const lang of ['en', 'tr']) {
+    words.setLang(lang);
+    const table = words.tables[lang], seen = new Set();
+    for (const mark of marks) {
+      const key = 'later_' + mark.kind + (['gain', 'cost'].includes(mark.kind) ? '_' + mark.size : '');
+      assert.ok(table[key], lang + ' ' + key);
+      const label = words.laterText(mark);
+      assert.equal(label, table[key]);
+      assert.doesNotMatch(label, /later_/);
+      seen.add(key);
+    }
+    assert.deepEqual(seen, new Set(Object.keys(table).filter(k => k.startsWith('later_'))));
+  }
+  words.setLang('en');
+});
+
+line('words: a carried drawing, a returning shepherd and a returning widow refer to the right season', () => {
+  const summer = BOTMOD.playYear('careful', 4, {}, 2)[1], autumn = BOTMOD.playYear('always-warm', 46, {}, 3)[2];
+  const gifts = summer.log.filter(e => e.id === 'toy.w');
+  assert.deepEqual(gifts.map(e => [e.day, e.fromSeason ?? summer.season, e.from]), [[3, 1, 16], [12, 2, 9]]);
+  for (const lang of ['en', 'tr']) {
+    words.setLang(lang);
+    const lines = gifts.map(e => words.storyLine(summer, e, 'later.toy.w', { day: e.from }));
+    assert.equal(lines[0], words.t('fromSeason', { s: 1, line: words.t('later.toy.w', { day: 16 }) }));
+    assert.equal(lines[1], words.t('later.toy.w.again', { day: 9 }));
+    assert.equal(words.storyLine(summer, summer.log.find(e => e.id === 'toy'), 'toy'), words.t('toy.again'));
+    for (const [s, root] of [[summer, 'flock'], [autumn, 'debt']]) {
+      const back = s.log.find(e => e.id === 'ret.' + root), next = s.log.find(e => e.id === root);
+      assert.ok(s.log.indexOf(back) < s.log.indexOf(next));
+      assert.equal(back.fromSeason, 1);
+      assert.equal(back.variant, 'kind');
+      const key = SIM.returnKey(back);
+      assert.equal(words.storyLine(s, back, key), words.t('fromSeason', { s: 1, line: words.t(key) }));
+      assert.equal(words.storyLine(s, next, root), words.t(root + '.again'));
+    }
+  }
+  words.setLang('en');
+});
+
 line('words: every key in both languages, courses at most eight words, every consequence line names {day}', () => {
   assert.ok(words, 'words.js did not load');
   for (const l of ['en', 'tr']) {
@@ -848,7 +890,7 @@ line('r3 page 13. the menu continues the village; a new village is a small contr
 });
 line('r3 page: rules-3 seasons on the page (days, winter, story cards, closing, saves)', () => {
   assert.doesNotMatch(PAGE3, /\bDAYS\b/, 'the page counts the days of rules 3 for every season');
-  assert.match(PAGE3, /daysOf\(s\)/); assert.match(PAGE3, /closing\(s\)/); assert.match(PAGE3, /finished\(s\)/);
+  assert.match(PAGE3, /daysOf\(s\)/); assert.match(PAGE3, /enterGarden\(view = s\)/); assert.match(PAGE3, /closing\(view\)/); assert.match(PAGE3, /finished\(s\)/);
   assert.match(PAGE3, /DECIDE\.has\(/, 'quiet cards named one by one');
   assert.match(PAGE3, /OLD_KEYS/);
   assert.match(PAGE3, /forecast\(s\)/); assert.match(PAGE3, /aim\(s\)/); assert.match(PAGE3, /options\(s\)/);

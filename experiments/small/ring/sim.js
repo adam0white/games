@@ -212,6 +212,9 @@ function input(s, hx, hy) {
         for (let k = from; k < s.t1; k++) { s.poly[2 * s.pn] = s.tx[k]; s.poly[2 * s.pn + 1] = s.ty[k]; s.pn++; }
         ring(s);
       } else s.ev.push({ type: 'miss', burnt: !!s.burnt, x: hx2, y: hy2, sx: s.tx[s.t0], sy: s.ty[s.t0], gap: Math.round(Math.hypot(hx2 - s.tx[s.t0], hy2 - s.ty[s.t0])) });
+    } else if (s.opts.lift && n > 1) {
+      // A stationary head after a crossing is one point, even after rekindling. Only a stroke can miss.
+      s.ev.push({ type: 'miss', short: true, x: s.tx[s.t1 - 1], y: s.ty[s.t1 - 1], sx: s.tx[s.t0], sy: s.ty[s.t0] });
     }
     clearThread(s);
     return;

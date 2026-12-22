@@ -40,7 +40,7 @@ function report(label,largest=false){
 visit('index.html');report('Static');
 assert.ok(seen.has('kit/took.js'));
 // Also observe the cold start before any test has imported the roster.
-// Stop at the first scheduled frame, before draining its idle callbacks.
+// The harness runs the first frame without draining its idle callbacks.
 const loaded=new Set();
 registerHooks({load(url,ctx,next){
   if(url.includes('/experiments/') && url.endsWith('.js'))loaded.add(url);
@@ -57,8 +57,10 @@ for(const file of seen.keys())assert.doesNotMatch(file,/applause|scene-art|vendo
 const {roster,ensureJob,companySize}=await import('./jobs/index.js');
 assert.deepEqual([...roster.keys()],[1]);assert.equal(companySize(),9);
 assert.equal(globalThis.foxPerf,undefined);
+assert.ok(!seen.has('fox/jobs/moon/c.js'), 'Moon lighting waits for the first frame');
 p.idle();
 await p.warm();
+assert.ok([...loaded].some(s=>s.endsWith('/jobs/moon/c.js')), 'look C loads the Moon renderer with the lighting');
 assert.equal(roster.size,1);
 assert.ok(![...loaded].some(s=>/applause|scene-art/.test(s)));
 // Exercise the title key before requestIdleCallback or the first RAF.

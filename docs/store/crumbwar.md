@@ -13,18 +13,18 @@ movement over a WebSocket to this site. There is no offline mode, and the page i
 ## itch.io (external link page), if the owner lists it
 
 - **Title:** Crumbwar
-- **Short description (one line):** Lead a colony in a busy room: carry food home, bite rivals, grow.
-- **Kind of project:** a page whose main link is `https://play.adamwhite.work/crumbwar/?src=itch`.
+- **Short description (one line):** Eat food to grow, then hunt smaller ants and dodge the bigger ones.
+- **Kind of project:** a page whose main link is `https://pocketpicnic.party/crumbwar/feast/?src=itch`.
 - **Pricing:** No payments while lab-f83 is open.
 - **Genre / tags:** Action; multiplayer, io, ants, online.
 - **Body:**
 
-  > A busy room of ant colonies. Carry crumbs home, bite rivals, and grow. Bots fill the room when few people are on.
+  > Start in Feast or switch to a colony game. Bots fill the room when few people are on.
   >
   > - Classic: four colonies carry food home and bite each other
   > - Feast: eat crumbs and smaller ants, grow through six ranks
   > - Rush: two-minute colony rounds with goals, golden crumbs, seeds, a hill and frenzy
   >
-  > Plays in the browser; no install, no account. Player names are made up by the game.
+  > Play in English or Turkish in the browser. No install or account required. Player names are made up by the game.
 
 - **Screenshots and cover:** not made; they need the live server.

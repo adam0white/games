@@ -244,6 +244,24 @@ console.log('Clumsy player, bed 1:', clumsyTimes.filter(Number.isFinite).length 
 const untouched = create(3, 1);
 wait(untouched, 2400);
 assert.equal(untouched.status, 'play', 'the hourglass waits for the first touch');
+// A press high on the slope takes the board. Even after a long pause the entire charge
+// must still be above it, and the board must still open and close in either direction.
+for (const dir of [-1, 1]) {
+  const s = create(3, 3466);
+  press(s, 34, 26);
+  assert.ok(s.hand.board && !s.lifted, 'the upper bulb is not scoopable');
+  wait(s, 1800);
+  assert.equal(count(s.cells.subarray(0, s.gate.y * W)), s.total, 'a closed board retains every grain');
+  assert.equal(s.status, 'play');
+  move(s, 34 + dir * 32, 26);
+  for (let i = 0; i < 600 && s.status === 'play' && s.progress < .95; i++) step(s);
+  // Fractional pointer input. The last covered column must count the same for flow and success.
+  move(s, 34 + dir * 10.25, 26);
+  release(s);
+  wait(s, 600);
+  assert.equal(s.status, 'won', 'the board still opens and shuts after waiting');
+  assert.equal(mass(s), s.total);
+}
 const open = create(3, 1);
 stroke(open, open.gate.x, open.gate.y, open.gate.x + 32, open.gate.y);
 wait(open, 3000);

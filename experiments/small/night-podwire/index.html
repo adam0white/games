@@ -33,6 +33,9 @@ h1,h2 { font:normal clamp(42px,8svh,66px)/1.05 'Baskerville','Palatino',Georgia,
 footer { border-top:1px solid var(--ink); padding-top:10px; }
 #controls { display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:8px }
 #count { font:normal 22px/1.2 'Baskerville','Palatino',Georgia,serif; }
+#feedback { display:block; color:var(--spot); font-size:14px }
+#folio .kit-keys:not(.assist) { position:static; transform:none; margin:4px 0; background:var(--wash); color:var(--ink) }
+#folio .kit-keys[hidden] { display:none }
 #won { display:flex; gap:8px }
 #share { border:1px solid var(--ink); background:transparent; padding:10px 14px; border-radius:2px }
 #share[hidden] { display:none }
@@ -76,7 +79,7 @@ footer { border-top:1px solid var(--ink); padding-top:10px; }
 <div id="heading"><div class="plate" id="number"></div><h1 id="species"></h1><p id="latin"></p></div>
 <div id="stage"><canvas id="board" width="360" height="380" data-i18n-aria="board" aria-label="Pull a marked section of wire down, then release to open the hanging seed pods."></canvas></div>
 <footer>
-<div id="controls"><span id="count" role="status"></span><div id="won"><button id="share" hidden data-i18n="share">Share</button><button id="next">Next plate →</button></div></div>
+<div id="controls"><div><span id="count" role="status"></span><span id="feedback" role="status"></span></div><div id="won"><button id="share" hidden data-i18n="share">Share</button><button id="next">Next plate →</button></div></div>
 <div id="marks" aria-hidden="true"></div><p role="status" id="status"></p>
 </footer></main>
 <div id="paused" role="dialog" aria-modal="true" aria-labelledby="pause-title"><div class="sheet"><div class="plate" lang="en">Podwire</div><h2 id="pause-title" data-i18n="paused">Paused</h2><div class="actions"><button id="resume" data-i18n="resume">Resume</button><button id="retry" data-i18n="restart">Restart plate</button><button id="sound"></button><button id="music"></button><button id="lang" data-i18n="otherLang">Türkçe</button></div></div></div>
