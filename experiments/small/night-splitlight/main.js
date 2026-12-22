@@ -614,6 +614,11 @@ const help = hint(document.querySelector('.cue'), {
   label: t('hint'),
 });
 
+// The page moves the focus itself (Next on a result, the dial on a new plate). After a touch or a click that focus
+// shows no ring (style.css .by-pointer); any key but a modifier brings the ring back.
+addEventListener('pointerdown', () => document.body.classList.add('by-pointer'), true);
+addEventListener('keydown', event => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) document.body.classList.remove('by-pointer'); }, true);
+
 // ---------- drawing ----------
 new ResizeObserver(() => { redraw = true; }).observe(canvas);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');

@@ -1074,9 +1074,79 @@ async function tester({ engine }) {
     assert.ok(!standIn.sent.some(r => r.game === 'night-splitlight' && r.kind === 'run' && /"(mode|level)":"free"/.test(JSON.stringify(r.data))), 'the free bench sends no run');
     console.log('ok   splitlight tester: free bench and exact-colour receivers');
 
+    await polish(page, { openPlate });
     assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
   } finally {
     await browser.close();
+  }
+}
+
+// The polish round (2026-12-22). Runs at the end of the tester section, on its page.
+async function polish(page, { openPlate }) {
+  const fresh = async query => { await page.goto(withAgent(`${url}${query}`)); await waitForScreen(page, 'play'); };
+  const size = (width, height) => page.setViewportSize({ width, height });
+  const english = () => page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
+  // ---- a tool pressed while a part is carried ends the carry first: Remove takes the carried prism, and the press
+  // that carried it does not go on to carry the part that took its place in the list ----
+  {
+    await fresh('?free');
+    await page.click('#pause'); await page.click('#restart'); await waitForScreen(page, 'play');
+    const field = await page.locator('#field').boundingBox(), unit = field.width / 360;
+    const at = x => [field.x + x * unit, field.y + 196 * unit];
+    await page.mouse.move(...at(180)); await page.mouse.down();
+    await page.mouse.move(...at(210), { steps: 4 });
+    await page.focus('#free-tools [data-tool="remove"]'); await page.keyboard.press('Enter');
+    await page.mouse.move(...at(230), { steps: 3 }); await page.mouse.move(...at(120), { steps: 3 });
+    const held = (await state(page)).free.items;
+    await page.mouse.up();
+    const after = (await state(page)).free.items;
+    assert.deepEqual(after.map(it => it.k), ['lamp', 'receiver', 'receiver'], 'Remove took the carried prism');
+    assert.deepEqual([held.map(it => it.a), after.map(it => it.a)], [[0, 35, 46], [0, 35, 46]], 'the press that carried the prism carries nothing after Remove');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:free')).items), after, 'and that is what is saved');
+    await page.click('#pause'); await page.click('#restart'); await waitForScreen(page, 'play');
+    console.log('ok   splitlight polish: a tool ends a carry');
+  }
+  // ---- every screen on one screen: the pause card at 360 × 640 and 320 × 568, the result and the free bench with the
+  // phone on its side, all seven free tools at 360 × 640 ----
+  const fits = async where => {
+    await noScroll(page, where);
+    const out = await page.evaluate(() => {
+      const card = document.querySelector('#paused.on .card');
+      if (card && card.scrollHeight > card.clientHeight + 1) return `the pause card scrolls (${card.scrollHeight} in ${card.clientHeight})`;
+      for (const e of document.querySelectorAll('#paused.on .card > *, #result.on button, #result.on p, #free-tools:not([hidden]) button, .readout button')) {
+        const b = e.getBoundingClientRect();
+        if (b.width && (b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1)) return `${e.id || e.dataset.tool || e.className} is off the screen`;
+      }
+      return '';
+    });
+    assert.equal(out, '', where);
+  };
+  for (const lang of ['en', 'tr']) {
+    for (const [w, h] of [[360, 640], [320, 568], [844, 390]]) {
+      await size(w, h);
+      await fresh(`?lang=${lang}&labPlate=8`);
+      await page.click('#pause'); await waitForScreen(page, 'paused');
+      await fits(`pause card, ${lang} ${w} × ${h}`);
+      await page.click('#resume'); await waitForScreen(page, 'play');
+      await solveByClick(page);
+      await fits(`result, ${lang} ${w} × ${h}`);
+      if (h === 568) continue; // there the free tools are one row that scrolls sideways
+      await fresh(`?lang=${lang}&free`);
+      await fits(`free bench, ${lang} ${w} × ${h}`);
+    }
+  }
+  await size(360, 740); await english();
+  console.log('ok   splitlight polish: pause card, result and free bench fit short and sideways phones');
+  // ---- the focus the page moves itself shows no ring after a click, and a ring after a key ----
+  {
+    await openPlate(2);
+    await solveByClick(page);
+    await page.click('#next'); await waitForScreen(page, 'play');
+    const ring = () => page.evaluate(() => [document.activeElement.id, getComputedStyle(document.activeElement).outlineStyle]);
+    assert.deepEqual(await ring(), ['angle', 'none'], 'after a click the dial has the focus and no ring');
+    await page.keyboard.press('ArrowRight');
+    assert.deepEqual(await ring(), ['angle', 'solid'], 'a key brings the ring back');
+    console.log('ok   splitlight polish: focus ring for keys only');
   }
 }
 
