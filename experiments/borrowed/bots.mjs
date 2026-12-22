@@ -954,6 +954,7 @@ console.log(`do-nothing bot: ${still.status} after ${(still.t / 60).toFixed(0)} 
   const classicSeeds = Array.from({ length: 300 }, (_, i) => 1000 + i);
   const priceRows = [], taps = {}; // the tapper never pays Reveal and plans without its price: one run serves every price
   for (const show of SHOWS) {
+    if (show === 8 && !process.argv.includes('--full')) continue; // the middle price only in the long run: CPU budget
     const sets = [['classic', seed => ({ think: 3, show }), classicSeeds], ...[4, 8, 12].map(n => [`case ${n}`, () => ({ think: 3, show, plan: planOf(n) }), Array.from({ length: 60 }, (_, a) => caseSeed(n, a))])];
     for (const [name, opts, seeds] of sets) {
       const deduce = seeds.map(seed => careful(seed, opts(seed)));
@@ -967,7 +968,7 @@ console.log(`do-nothing bot: ${still.status} after ${(still.t / 60).toFixed(0)} 
       if (show === 10) check(left(buy) < left(deduce), `Reveal 10, ${name}: buying when stuck leaves fewer years than deducing first (${left(buy).toFixed(1)} against ${left(deduce).toFixed(1)})`);
     }
   }
-  console.log('Reveal price as a setting (300 classic lives, 60 deals a case; 3 s of thought per choice):');
+  console.log('Reveal price as a setting (300 classic lives, 60 deals a case; 3 s of thought per choice; the row for 8 with --full):');
   console.table(priceRows);
   console.log(`a blind tap on a pair that cannot be settled costs ${PICK / 2} years on average at every Reveal price (half the time ${PICK}); Reveal at 8 or 10 costs more than that tap`);
   // The old chapter's dark memory and its mirror hold the same two kinds: Light plus Reveal against Rewind.
@@ -1014,6 +1015,12 @@ console.log(`do-nothing bot: ${still.status} after ${(still.t / 60).toFixed(0)} 
   let twice = 0, chaptersSeen = 0, drawnTwice = 0;
   const count = s => { for (let k = 0; k <= s.last; k++) { if (k) { s.status = 'named'; nextChapter(s); } chaptersSeen++; for (const p of s.spots) { if (new Set(p.dims).size < p.dims.length) twice++; for (const dims of [p.dims, ...p.puzzle.frags.map(f => f.dims)]) if (new Set(kindsOf(dims)).size !== kindsOf(dims).length) drawnTwice++; } } };
   for (let seed = 1; seed <= 3000; seed++) count(newRun(seed));
+  // A photograph draws a doubled kind from its first copy: both copies must hold one value, in the lie too.
+  let split = 0, doubled = 0;
+  const same = s => { for (let k = 0; k <= s.last; k++) { if (k) { s.status = 'named'; nextChapter(s); } for (const p of s.spots) for (const f of p.puzzle.frags) for (const d of kindsOf(f.dims)) { const vs = f.vals.filter((_, i) => f.dims[i] === d); if (vs.length > 1) { doubled++; if (new Set(vs).size > 1) split++; } } } };
+  for (let seed = 1; seed <= 3000; seed++) same(newRun(seed));
+  for (let n = 1; n <= CASES; n++) for (let a = 0; a < 40; a++) same(newRun(caseSeed(n, a), { plan: planOf(n) }));
+  check(doubled > 0 && split === 0, `photographs that hold a kind twice: ${doubled}, with two different values: ${split}`);
   const nine = newRun(9).spots.find(p => p.lock === 'dark');
   check(nine.dims.length === 2 && nine.dims[0] === nine.dims[1] && kindsOf(nine.dims).length === 1, 'classic seed 9: the child\'s dark memory holds one kind twice and is drawn once');
   check(twice > 0 && drawnTwice === 0, `memories that hold a kind twice: ${twice} in ${chaptersSeen} classic chapters, ${drawnTwice} still drawn twice`);
