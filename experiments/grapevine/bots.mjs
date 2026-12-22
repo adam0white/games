@@ -21,8 +21,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { nearest } from '../kit/keys.js';
+import { WIDE, BOARD_HALF } from './art.js';
 import { LEVELS, CHAPTERS } from './levels.js';
-import { walk, solve, straightPaths, essential, generate, daily, dailySeed, wander, stars, rng, step, startState,
+import { walk, solve, straightPaths, essential, generate, daily, dailySeed, wander, stars, rng, step, startState, lane,
   DAILY_SPEC, DAILY_TIERS, KINDS, ONEWAY, GATE_OPEN, GATE_SHUT, tierFor, decoys, filler, greedyRate, same,
   moreVillage, moreSpec, moreSeed, wanderRate } from './sim.js';
 
@@ -33,9 +35,40 @@ const fail = text => { failures++; console.log('FAIL ' + text); };
 const check = (ok, text) => { if (!ok) fail(text); };
 
 // Run page handlers without a browser. Each context represents a tab with its own cached state.
+const crowdedDaily = daily(dailySeed(2026, 12, 22), LEVELS[20], 3);
 {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   const part = (start, end) => html.slice(html.indexOf(start), html.indexOf(end, html.indexOf(start)));
+  for (const [W, H] of [[390, 664], [412, 839], [500, 700]]) {
+    const ctx = { W, H, innerHeight: H, WIDE, BOARD_HALF, safe: { l: 0, r: 0, t: 0, b: 0 },
+      level: LEVELS[1], nearest, lane, hintBox: { style: {} } };
+    runInNewContext('var pos, R, keyAt;' + part('function layout()', '// ---------------------------------------------------------------- game state')
+      + part('function moveRing(', "canvas.addEventListener('pointermove'") + part('let hintLeft', 'const help = firstHint')
+      + 'layout();', ctx);
+    const pick = (from, d) => { ctx.keyAt = from; return ctx.moveRing(d); };
+    const { from, to } = ctx.level, right = pick(from, [1, 0]);
+    check(pick(from, [-1, 0]) === 2 && right === 3 && pick(right, [0, -1]) === to, `village 2: both painters and the listener reachable at ${W}×${H}`);
+    check([2, 3].includes(pick(from, [0, -1])) && [2, 3].includes(pick(to, [0, 1])), `village 2: vertical arrows stop at a painter at ${W}×${H}`);
+
+    // Check the kit's four dots and the hand at both ends of the drag against check.mjs's villager bounds.
+    ctx.level = crowdedDaily;
+    ctx.layout();
+    for (const reduced of [false, true]) {
+      ctx.reduced = reduced;
+      const y = H - ctx.hintBottom(), x = runInNewContext('hintLeft', ctx);
+      const scale = Number(ctx.hintBox.style.transform.match(/scale\((.+)\)/)[1]);
+      const parts = [-57, -19, 19, 57].map((cx, i) => [cx, i % 2 ? -16 : 16, 9, 9]);
+      if (reduced) parts.push([0, -58, 90, 22], [22, 39, 20, 26]);
+      else parts.push([-54, 39, 20, 26], [60, 7, 20, 26], [-43, 67, 22, 28], [71, 35, 22, 28]);
+      for (const [cx, cy, w, h] of parts) {
+        const dx = x + cx * scale, dy = y + cy * scale;
+        check(dx >= w * scale && dx <= W - w * scale && dy >= h * scale && dy <= H - h * scale, 'daily hint stays on screen');
+        check(!ctx.pos.some(p => Math.abs(dx - Math.round(p.x)) < ctx.R * 1.15 + w * scale
+          && dy + h * scale > Math.round(p.y) - ctx.R * 1.25 && dy - h * scale < Math.round(p.y) + ctx.R * 1.85),
+          `2026-12-22 tier 3: hint clears villagers at ${W}×${H} (reduced motion ${reduced})`);
+      }
+    }
+  }
   const noop = () => {};
   const callbacks = {};
   const $ = id => ({ addEventListener: (_, callback) => { callbacks[id] = callback; }, click: () => callbacks[id]() });
