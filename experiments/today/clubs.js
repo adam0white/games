@@ -61,7 +61,14 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     clearTimeout(disarm); armed = '';
     for (const b of $('clubs')?.querySelectorAll('.club-leave.armed') ?? []) { b.classList.remove('armed'); b.textContent = t('clubLeave'); }
   };
-  const state = () => ({ clubs: clubs().map(x => ({ code: x.c, name: x.n, members: infos[x.c]?.members ?? null, rows: infos[x.c]?.rows?.length ?? null, error: infos[x.c]?.error ?? null })), note, joining, invite, armed });
+  let rooms;
+  async function loadRooms() {
+    try {
+      const [{ startRooms }, { roomRead }] = await Promise.all([import('./room.js'), import('../kit/clubroom.js')]);
+      rooms = startRooms(doc, { t, num, roomRead });
+    } catch { /* An older offline copy can still show the public club boards. */ }
+  }
+  const state = () => ({ clubs: clubs().map(x => ({ code: x.c, name: x.n, members: infos[x.c]?.members ?? null, rows: infos[x.c]?.rows?.length ?? null, error: infos[x.c]?.error ?? null, room: rooms?.counts(x.c) ?? null })), note, joining, invite, armed });
 
   function draw() {
     const list = $('clubs'); if (!list) return;
@@ -104,6 +111,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     $('clubMake').hidden = mine.length >= CLUB_MAX;
     $('clubMax').hidden = mine.length < CLUB_MAX;
     $('clubName').maxLength = CLUB_NAME;
+    rooms?.draw();
     if (code) list.querySelector(`[data-code="${code}"] .${active.classList[0]}`)?.focus({ preventScroll: true });
   }
 
@@ -160,6 +168,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   });
 
   draw();
+  if ($('clubsSheet')) loadRooms();
   if (joining) ask(joining); else refresh();
   return { draw, refresh, state };
 }

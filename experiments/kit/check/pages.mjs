@@ -1911,7 +1911,20 @@ export const pageRuns = {
       const c = clubs[code]; if (!c) return reply(404, { error: 'none' });
       if (body?.join) { if (c.members >= 30) return reply(409, { error: 'full' }); c.members++; return reply(200, { name: c.name, members: c.members }); }
       if (body?.leave) { c.members--; return reply(200, { ok: true }); }
-      return reply(200, { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] });
+      const board = { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] };
+      c.tables ??= [];
+      if (kind === 'table') {
+        if (c.tables.length >= 5) return reply(409, { error: 'many' });
+        c.tables.push({ g: sent.g, code: sent.code, w: [1, 2], t: Date.now(), mine: true });
+        return reply(200, { ok: true });
+      }
+      if (kind === 'untable') { c.tables = c.tables.filter(t => t.code !== sent.code); return reply(200, { ok: true }); }
+      if (kind === 'room') {
+        const now = Date.now(), here = [{ w: [1, 2], me: true }, { w: [3, 4] }];
+        return reply(200, { ...board, me: [1, 2], here: sent.q ? here.slice(1) : here,
+          tables: [{ g: 'pitch', code: 'QWER', w: [3, 4], t: now - 300000 }, ...c.tables], now });
+      }
+      return reply(200, board);
     });
     // The language is in Settings, outside the open sheet: close it, switch, open it again.
     const swap = async () => { await page.evaluate(() => document.querySelector('dialog.sheet[open]').close()); await pickLang(page); await page.evaluate(() => { location.hash = '#clubs'; }); await until(page, () => window.partyState().open === 'clubs', 'the clubs sheet again'); };
@@ -1941,6 +1954,16 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('.club .club-row', rows => rows.map(r => r.textContent)), ['<img src=x onerror=alert(1)>1,500', 'Mira1,240']);
     assert.equal(await page.$('.club img, .club .place'), null, 'no element from a name, and no places');
     assert.equal(await page.textContent('#clubNote'), 'You joined River crew.');
+    await until(page, () => window.partyState().clubs.clubs[0]?.room?.here === 2, 'both friends are here');
+    const room = '.club[data-code="RAVEN234"] .club-room';
+    assert.deepEqual(await page.$$eval(room + ' .club-label', els => els.map(e => e.textContent)), ['Blue Panda (you)', 'Calm Finch']);
+    assert.equal(await page.textContent(room + ' .club-table b'), 'Paper Pitch');
+    assert.equal(await page.textContent(room + ' .club-sit'), 'Sit down');
+    assert.match(await page.getAttribute(room + ' .club-sit', 'href'), /\/small\/pitch\/\?room=QWER(?:&src=[^&]+)?$/);
+    await page.click(room + ' .club-set');
+    assert.deepEqual(await page.$$eval(room + ' .club-choices button:visible', els => els.map(e => e.textContent)),
+      ['Paper Pitch', 'Thumb Duel', 'Know Each Other', 'Lantern Race']);
+    await page.click(room + ' .club-set');
     assert.ok(await page.$$eval('.board .row', r => r.length) >= 6, 'the public tables are still drawn'); assert.equal(await page.locator('.board .par').count(), 2, 'with their par lines');
     await page.fill('#clubName', 'Sunday <b>'); await page.click('#clubMakeGo');
     await until(page, () => window.partyState().clubs.clubs.length === 2, 'Make adds a club');
