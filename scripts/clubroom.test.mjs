@@ -439,6 +439,18 @@ test('429 and network failures back off once per poll across clubs, cap at 5 min
   }
 });
 
+test('rooms resting for the month: a plain line, and the next look waits five minutes', async t => {
+  const { calls, advance, one } = await openRooms(t, { read: (_, n) =>
+    n === 1 ? Response.json(room) : Response.json({ error: 'rest' }, { status: 503 }) });
+  await advance(30000);
+  assert.equal(calls.length, 2);
+  assert.equal(one('club-room-note').textContent, TABLES.en.clubRoomRest);
+  await advance(299999);
+  assert.equal(calls.length, 2);
+  await advance(1);
+  assert.equal(calls.length, 3);
+});
+
 test('a second club added during a slow 429 shares the retry delay', async t => {
   const slow = Promise.withResolvers();
   const { calls, data, app, advance } = await openRooms(t, { read: (_, n) => n === 1 ? slow.promise : Response.json(room) });

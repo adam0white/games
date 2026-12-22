@@ -88,7 +88,7 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => withL
     view.busy = false;
     for (const b of buttons) b.disabled = false;
     if (out.ok) return success();
-    view.error = out.error === 'many' ? 'clubMany' : 'clubRoomOff';
+    view.error = out.error === 'many' ? 'clubMany' : out.error === 'rest' ? 'clubRoomRest' : 'clubRoomOff';
     note.textContent = t(view.error);
     changed?.(out.error);
   }
@@ -237,13 +237,16 @@ export function startRooms(doc, { t, num, roomRead, getPulse, awaitingInvite = (
     // Only a read started when retries were due can change the delay. Concurrent
     // answers can neither multiply it per club nor cancel another club's 429.
     if (round.start >= retryAt) {
-      if (answer.error === 'busy' || answer.error === 'net') {
+      if (answer.error === 'rest') {
+        interval = 300000; retryAt = round.start + interval;
+      } else if (answer.error === 'busy' || answer.error === 'net') {
         interval = Math.min(300000, round.interval * 2);
         retryAt = round.start + interval;
       } else if (!answer.error) {
         interval = 30000; retryAt = 0;
       }
     }
+    if (answer.error === 'rest' && view.error !== 'clubRoomRest') { view.error = 'clubRoomRest'; paint(view); }
     if (!answer.error && view.pendingRead === read && !view.withdraw) {
       view.room = answer; view.received = Date.now(); paint(view);
     }

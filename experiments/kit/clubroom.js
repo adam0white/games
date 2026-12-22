@@ -51,6 +51,7 @@ async function call(kind, { c, k }, fields, { fetcher = globalThis.fetch, ms = 5
     let out;
     try { out = await res.json(); } catch {}
     if (res.status === 429) return { error: 'busy' };
+    if (res.status === 503 && out?.error === 'rest') return { error: 'rest' }; // the month's room requests are used up (workers/lab-ai CLUB_ROOM.monthly)
     // As in club.js, a missing route must not retire the club.
     if ((res.status === 404 || res.status === 410) && out?.error === 'none') return { error: 'none' };
     if (res.status === 403 && out?.error === 'member') return { error: 'member' };
