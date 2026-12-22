@@ -181,7 +181,7 @@ for (const lang of ['en', 'tr']) {
     await tick();
     assert.deepEqual(window.partyState().clubs.clubs.map(c => c.rows), [1, 1]);
     assert.equal(get('clubsLine').textContent, lang === 'en' ? '2 clubs' : '2 kulüp');
-    assert.equal(get('clubs').querySelectorAll('.club-who').length, 2);
+    assert.equal(get('clubs').querySelectorAll('.club-who').length, 4); // one line a game (Lantern, Seed Sling) in each of the two clubs
   });
 
   test(lang + ' Party keeps river distance and shows the player count from three', async t => {
