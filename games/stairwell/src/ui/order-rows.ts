@@ -11,6 +11,7 @@ import {
 } from '../sim/hf-view.ts';
 import { projectedBins as binsWarning, projectedTravel as travelMinutes } from './native-reads.ts';
 import { parcelStatus, pendingParcelAtDoor } from './plain-guidance.ts';
+import { parcelReturn } from './playback.ts';
 
 const esc = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 function requiredUiValue<T>(value: T | null | undefined, context: string): T {
@@ -23,12 +24,13 @@ export function prioritizedOrders(s: GameState): Task[] {
   return openTasks(s).sort((a, b) => Number(a.by < s.minute) - Number(b.by < s.minute) || a.by - b.by);
 }
 
-/** A parcel that has been to the door already, for somebody who is still away. There is no reason to go again. */
+/** Wait for a known return even before pickup. Don't repeat a failed visit while the door is still closed. */
 const held = (s: GameState, t: Task) =>
-  t.kind === 'parcel' &&
-  !!t.carried &&
-  t.tried !== undefined &&
-  s.residents.some((resident) => resident.id === t.for && resident.where !== 'home');
+  parcelReturn(s, t) !== undefined ||
+  (t.kind === 'parcel' &&
+    !!t.carried &&
+    t.tried !== undefined &&
+    s.residents.some((resident) => resident.id === t.for && resident.where !== 'home'));
 /** What the main button offers: work that can be done now, and waiting at a door only when nothing else is left. */
 export function recommendedOrder(s: GameState, orders = prioritizedOrders(s)): Task | undefined {
   const actionable = orders.filter((t) => !t.wrongDoor && !t.custody);

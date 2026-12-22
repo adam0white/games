@@ -42,7 +42,7 @@ const DAY_MINUTES = 1440;
 
 export class Pacer {
   speed: Speed = 'watch';
-  /** The chronicle is open: the only thing that stops the clock (spec §2). */
+  /** The player paused or opened a page that holds the clock. */
   held = false;
   private acc = 0;
   /** Whether the last tick was in the open seasons (for the speed a season or a winter starts at). */
@@ -136,9 +136,11 @@ export class Pacer {
 
   /** Steps the run for `dtMs` of real time. Returns the minutes stepped. */
   tick(run: WatchRun, dtMs: number): number {
+    // Keep the fraction of a minute already spent reading a decision, and freeze the speed ramp.
+    if (this.held) return 0;
     this.follow(run);
     this.watch(run, Math.max(0, dtMs));
-    if (this.held || !clockRuns(run.state)) {
+    if (!clockRuns(run.state)) {
       this.acc = 0;
       return 0;
     }

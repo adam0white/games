@@ -262,11 +262,17 @@ it('passes over the ticks sent while a season day was lived, and keeps the villa
   await open(pageId);
   send({ type: 'speed', speed: 'seasons' });
   const sentAt = Date.now();
-  for (let i = 0; i < 40; i++) send({ type: 'tick', dtMs: 250, sentAt });
+  // The first day ends after the eight-second autosave interval. Every other tick
+  // was sent while it ran. Keep the real timers for IndexedDB and the wait below.
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(sentAt + 10_000);
+  try {
+    for (let i = 0; i < 40; i++) send({ type: 'tick', dtMs: 250, sentAt });
+  } finally {
+    clock.mockRestore();
+  }
   send({ type: 'export', requestId: 50 });
   const now = of('exported').at(-1)?.data.endMinute ?? 0;
-  expect(now).toBeGreaterThan(from);
-  expect(now).toBeLessThanOrEqual(from + 2 * 1440);
+  expect(now).toBe(from + 1440);
   await until(async () => expect((await loadPage(pageId))?.state.minute).toBe(now));
   send({ type: 'hold', on: true });
   await savePage([info], text);
@@ -294,3 +300,31 @@ it('waits with the weeks to the thaw while a page is being read', async () => {
   send({ type: 'init', gen: 2, seed: SEED, scenarioVersion: WATCH_SCENARIO_VERSION });
   await settled();
 }, 300_000);
+
+it('holds the night and a partly elapsed decision until resumed', async () => {
+  await startWorker();
+  send({ type: 'init', gen: 1, seed: SEED, scenarioVersion: WATCH_SCENARIO_VERSION });
+  await settled();
+  send({ type: 'input', input: { k: 'start' } });
+  send({ type: 'input', input: { k: 'begin' } });
+  send({ type: 'speed', speed: 'days' });
+  const frame = () => of('frame').at(-1)?.frame;
+  const start = frame()?.minute;
+  send({ type: 'hold', on: true });
+  ticks(40);
+  send({ type: 'hold', on: false });
+  expect(frame()?.minute).toBe(start);
+  for (let i = 0; i < 200 && !frame()?.moment && phase() === 'night'; i++) ticks(1);
+  expect(frame()?.moment).toBeTruthy();
+  ticks(20);
+  const minute = frame()?.minute;
+  const seconds = frame()?.decisionSeconds;
+  expect(seconds).toBeGreaterThan(1);
+  send({ type: 'hold', on: true });
+  ticks(500);
+  expect(frame()).toMatchObject({ minute, decisionSeconds: seconds, rate: 0 });
+  send({ type: 'hold', on: false });
+  expect(frame()).toMatchObject({ minute, decisionSeconds: seconds });
+  ticks(4);
+  expect(frame()?.decisionSeconds).toBe(Number(seconds) - 1);
+}, 120_000);

@@ -601,7 +601,7 @@ it('holds the clock for the single top-bar info and menu without simulation inpu
   const notice = container.querySelector('footer.lab-notice');
   expect(notice?.parentElement?.classList.contains('watch')).toBe(true);
   expect(notice?.previousElementSibling?.tagName).toBe('MAIN');
-  expect(container.querySelectorAll('.w-speed')).toHaveLength(3);
+  expect(container.querySelectorAll('.w-speed[aria-pressed]')).toHaveLength(3);
   const popover = container.querySelector('.w-info-content');
   await act(() => {
     const toggle = new Event('toggle');
@@ -615,8 +615,22 @@ it('holds the clock for the single top-bar info and menu without simulation inpu
     popover?.dispatchEvent(toggle);
   });
   expect(actions.hold).toHaveBeenLastCalledWith(false);
-  await act(() => container.querySelector<HTMLButtonElement>('.w-chronicle')?.click());
+  const menu = requireValue(container.querySelector<HTMLButtonElement>('.w-chronicle'));
+  await act(() => menu.click());
   expect(actions.hold).toHaveBeenLastCalledWith(true);
+  await act(() => menu.click());
+  expect(actions.hold).toHaveBeenLastCalledWith(false);
+  const pause = requireValue(container.querySelector<HTMLButtonElement>('.w-speeds .w-pause'));
+  expect(pause.textContent).toBe('Pause');
+  await act(() => pause.click());
+  expect(actions.hold).toHaveBeenLastCalledWith(true);
+  expect(container.querySelector('.w-where')?.textContent).toContain('Paused');
+  expect(pause.textContent).toBe('Resume');
+  await act(() => menu.click());
+  await act(() => menu.click());
+  expect(actions.hold).toHaveBeenLastCalledWith(true);
+  await act(() => pause.click());
+  expect(actions.hold).toHaveBeenLastCalledWith(false);
   await act(() => root.unmount());
   container.remove();
 });

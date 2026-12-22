@@ -279,6 +279,29 @@ test('replaying practice from the saved-game title points to Resume', async ({ p
   await page.locator('[data-tutorial-skip]').click();
 });
 
+test('first-night practice shows every job and forecast without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.locator('#new').click();
+  await page.locator('#open-service').click();
+  await page.locator('#pause').click();
+  await page.evaluate(() => document.fonts.ready);
+  const cooks = page.locator('[data-pick]');
+  await expect(cooks).toHaveCount(2);
+  for (const cook of await cooks.all()) {
+    await cook.click();
+    const jobs = page.locator('.verbs [data-v]');
+    await expect(jobs).toHaveCount(5);
+    // Forecasts replace placeholders one at a time and can make either row taller.
+    await expect(jobs.locator('.h').filter({ hasText: 'Possible reply:' })).toHaveCount(5);
+    await expectPracticeInView(page, 'ask');
+    for (const job of await jobs.all()) {
+      await expect(job).toBeInViewport({ ratio: 1 });
+      await expect(job.locator('.h')).toBeInViewport({ ratio: 1 });
+    }
+  }
+});
+
 test('phone practice stays visible for the second cook after a late covered break', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 690 });
   await page.goto('/?lab=1');

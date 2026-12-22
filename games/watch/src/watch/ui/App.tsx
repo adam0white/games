@@ -239,10 +239,15 @@ export function App() {
   const farewell = (!title && now?.farewells[told.current.count]) || null;
 
   const phase = frame?.phase;
-  // A season the player stopped runs again at the fair, at the winter and in another village.
-  const season = phase && SEASON_PHASES.has(phase) ? `${runIdentity}` : '';
+  // A pause belongs to this night or this stretch of open seasons in the current run.
+  const pauseKey =
+    phase === 'night'
+      ? `${runIdentity}:night:${frame?.nightStart}`
+      : phase && SEASON_PHASES.has(phase)
+        ? `${runIdentity}:seasons`
+        : '';
   const [restingIn, setRestingIn] = useState('');
-  const resting = season !== '' && restingIn === season;
+  const resting = pauseKey !== '' && restingIn === pauseKey;
 
   useEffect(() => {
     actions.hold(menu || info || title || feedback || detail !== null || farewell !== null || resting);
@@ -550,6 +555,7 @@ export function App() {
             </>
           ) : (
             <p className="w-where">
+              {resting && phase === 'night' && <strong>Paused · </strong>}
               <span className="w-desktop-name">The Night Watch · </span>
               {passes ? passingHeader(passes) : headerLine(frame)} ·{' '}
               {((passes?.frame ?? frame).souls.split(' in ')[0] ?? '').toLowerCase()}
@@ -616,6 +622,13 @@ export function App() {
                     {label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="w-speed w-pause"
+                  onClick={() => setRestingIn(resting ? '' : pauseKey)}
+                >
+                  {resting ? 'Resume' : 'Pause'}
+                </button>
               </fieldset>
             ) : null}
           </div>
@@ -757,7 +770,7 @@ export function App() {
                   actions={actions}
                   resting={resting}
                   reading={menu || feedback || farewell !== null}
-                  onRest={(on) => setRestingIn(on ? season : '')}
+                  onRest={(on) => setRestingIn(on ? pauseKey : '')}
                 />
               ) : null}
               {!showingTitle && frame.phase === 'fair' ? <FairPage frame={frame} actions={actions} /> : null}
