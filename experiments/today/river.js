@@ -4,6 +4,7 @@ import { read } from '../kit/save.js';
 import { fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT, RIVER_WORDS, LANTERNS } from '../kit/river.js';
 import { riverScene } from './art.js';
 import { withLang } from './dailies.js';
+import { PEOPLE_MIN } from './pulse.js';
 
 // The rule in a few words, for a phone (the whole of it, riverT 'what', shows from 700 px).
 const HOW = { en: 'Share a Lantern run and it adds its distance.', tr: 'Paylaştığın her Fener turu yolunu ekler.' };
@@ -21,7 +22,10 @@ function draw() {
   const line = document.createElement('p'), what = document.createElement('p'), how = document.createElement('p');
   h.textContent = m?.theme === 'solstice' ? `${riverT(l, 'title')}: ${riverT(l, 'solstice')}` : riverT(l, 'title');
   line.className = 'river-line';
-  if (m?.total > 0) line.append(riverBar(document, m, l), ' ', riverText(m, l).replace(/ km\b/g, '\u00a0km'));
+  if (m?.total > 0) {
+    const visible = m.people < PEOPLE_MIN ? { ...m, people: 0 } : m;
+    line.append(riverBar(document, m, l), ' ', riverText(visible, l).replace(/ km\b/g, '\u00a0km'));
+  }
   what.className = 'quiet'; what.textContent = riverT(l, m?.theme === 'solstice' ? 'solsticeWhat' : 'what');
   how.className = 'river-how'; how.textContent = HOW[l] ?? HOW.en;
   go.href = withLang('/lantern/', l); go.textContent = riverT(l, 'play');

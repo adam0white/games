@@ -39,7 +39,7 @@ class Element {
   replaceWith(node) { node.parent = this.parent; this.parent.children[this.parent.children.indexOf(this)] = node; }
   querySelectorAll(selector) {
     const nodes = this.children.filter(child => child instanceof Element);
-    const match = node => selector === 'button' ? node.tag === 'button' : selector.startsWith('.') && node.classList.contains(selector.slice(1));
+    const match = node => selector.startsWith('.') ? node.classList.contains(selector.slice(1)) : node.tag === selector;
     return nodes.flatMap(node => [...(match(node) ? [node] : []), ...node.querySelectorAll(selector)]);
   }
   querySelector(selector) {
@@ -167,6 +167,41 @@ test('a late pulse from before UTC midnight cannot replace the new river score',
   await tick();
   assert.match(page.get('dailies').querySelector('.river-stat').textContent, /42$/);
 });
+
+for (const lang of ['en', 'tr']) {
+  test(lang + ' Party counts clubs without adding up the same friend twice', async t => {
+    const { get } = await tab(t)(entry('/party/?lang=' + lang));
+    const list = ['ABCDEFGH', 'YYYYYYYY'].map(c => ({ c, n: 'Crew', k: 'x'.repeat(24) }));
+    localStorage.setItem('kit:clubs', JSON.stringify({ v: 1, list }));
+    globalThis.fetch = async url => Response.json(url.includes('/club/')
+      ? { members: 2, rows: [{ g: 'lantern-daily', n: 'X', s: 1 }] } : { boards: [] });
+    document.querySelector = get;
+    for (const id of ['newsSheet', 'clubsSheet', 'shelfSheet', 'tablesSheet']) get(id).querySelector = get;
+    await import(new URL('party/party.js?load=' + ++load, pages));
+    await tick();
+    assert.deepEqual(window.partyState().clubs.clubs.map(c => c.rows), [1, 1]);
+    assert.equal(get('clubsLine').textContent, lang === 'en' ? '2 clubs' : '2 kulüp');
+    assert.equal(get('clubs').querySelectorAll('.club-who').length, 2);
+  });
+
+  test(lang + ' Party keeps river distance and shows the player count from three', async t => {
+    const { get } = await tab(t)(entry('/party/?lang=' + lang));
+    document.createElementNS = (_, tag) => new Element(tag);
+    const card = new Element(), copy = new Element(), title = new Element('h2');
+    card.append(copy, new Element('a', 'river-go')); copy.append(title);
+    copy.parentElement = card; title.parentElement = copy; get('river').append(card);
+    let people = 3;
+    globalThis.fetch = async () => Response.json({ week: '2026-W51', total: 41000, goal: 100000, people });
+    await import(new URL('today/river.js?load=' + ++load, pages));
+    for (people of [3, 2, 1, 0]) {
+      if (people !== 3) back();
+      await tick();
+      const line = copy.querySelector('.river-line').lastChild;
+      assert.match(line, /41.*100/);
+      assert.equal(/player|oyuncu/.test(line), people === 3, line);
+    }
+  });
+}
 
 test('club scores refresh on return and reconnect, retrying only a failed read', async t => {
   const { get } = await tab(t)(entry('/party/'));

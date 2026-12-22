@@ -85,8 +85,11 @@ const tablesLine = () => { $('tablesLine').textContent = tablesWords(pulse, puls
 
 // ---------- clubs ----------
 function clubsLine() {
-  const list = clubs?.state().clubs ?? [], n = list.length, played = list.reduce((sum, c) => sum + (c.rows ?? 0), 0);
-  $('clubsLine').textContent = !n ? t('clubsNone') : (n > 1 ? t('clubsMany', { n: num(n) }) : list[0].name) + (played ? ' · ' + t('clubsToday', { n: num(played) }) : '');
+  const list = clubs?.state().clubs ?? [];
+  // Friends can belong to several clubs. Only show participation within one club.
+  const club = list[0];
+  $('clubsLine').textContent = !club ? t('clubsNone') : list.length > 1 ? t('clubsMany', { n: num(list.length) })
+    : club.name + (club.rows ? ' · ' + t('clubsToday', { n: num(club.rows) }) : '');
 }
 
 // ---------- the sticker book and the games for two ----------
