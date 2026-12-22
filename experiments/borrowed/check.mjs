@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { sharedDate } from '../kit/daily.js';
 import { newRun, nextChapter, roleId, solvePuzzle, dailySeed, LIFE, WRONG, PICK, SHOW } from './sim.js';
 import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
+import { proveNotebook } from './notes-proof.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'borrowed-shots');
@@ -1135,6 +1136,7 @@ async function notebookTour(browser, phone) {
     await until(page, screen => { const s = window.borrowedState(); return !s.notes.open && !s.paused && s.screen === screen; }, `Back returns to ${screen}`, 3000, screen);
   };
   try {
+    await step('the record, in Node: a memory left for later gives nothing (Daily seed 4255996399)', async () => { proveNotebook(); });
     await page.goto(`${base}/borrowed/?seed=11`); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu');
     await step('the case row fades where more cases wait', async () => {
       await page.goto(`${base}/borrowed/`); await until(page, () => window.borrowedState?.().bookMore === 'right', 'the case row marks more cases to the right');
@@ -1166,50 +1168,81 @@ async function notebookTour(browser, phone) {
     });
     const z = puzzleOf(11, 0, 'free'), right = correctTap(z), other = 1 - right;
     assert.notEqual(z.form, 'torn', 'seed 11 opens with a plain pair'); // card index = photograph index
-    await step('the bar, a live puzzle and what the notebook may say', async () => {
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#notesMemories [data-lock]')].map(r => ({
+      lock: r.dataset.lock, state: r.dataset.state, kinds: r.querySelector('.kinds')?.dataset.kinds ?? '', pictures: r.querySelectorAll('.note-photos, figure, .note-photos canvas').length, words: r.querySelector('small').textContent,
+    })));
+    await step('from the island: only what the screen has shown, and nothing spent', async () => {
       await page.locator('#play').tap();
       let st = await state(page);
       assert.deepEqual(Object.keys(st.buttons), ['glow', 'push', 'leap', 'rewind', 'notes', 'who'], 'the notebook joins the bar before Who?');
       const xs = Object.values(st.buttons).map(b => b.x);
       assert.ok(xs[0] >= 26 && xs.at(-1) <= 334 && xs.every((x, i) => !i || x - xs[i - 1] >= 50), `six buttons fit a 360 px bar with 44 px targets (${xs})`);
       await until(page, () => !window.borrowedState().intro, 'the opening passes', 6000);
+      st = await state(page);
+      const onScreen = p => p.y >= st.viewTop && p.y <= st.viewBottom, hidden = st.spots.filter(p => !onScreen(p));
+      assert.ok(hidden.length > 0, 'seed 11 starts with memories above the screen');
+      // the save and the candle are read before the notebook opens, on the island, where the candle burns
+      const before = await stored(), life = st.life;
+      const opened = await openNotes(st.buttons.notes, 'the bar before a step is taken');
+      assert.ok(life - opened.life >= 0 && life - opened.life < 0.1, `opening costs no years: only the moments before the tap landed burned (${life} to ${opened.life})`);
+      await sleep(900);
+      assert.equal((await state(page)).life, opened.life, 'the candle stands still while the notebook is open on the island');
+      assert.equal(await stored(), before, 'opening the notebook writes nothing');
+      const seen = await rows();
+      assert.deepEqual(seen.map(r => r.lock).sort(), st.spots.filter(onScreen).map(p => p.lock).sort(), 'only memories whose orb has been on screen are listed');
+      assert.ok(hidden.every(p => !seen.some(r => r.lock === p.lock)), 'a memory above the screen is not in the notebook');
+      for (const r of seen) {
+        assert.equal(r.state, 'unseen');
+        assert.equal(r.kinds, [...st.spots.find(p => p.lock === r.lock).dims].sort().join(''), `${r.lock} shows the kinds its orb shows`);
+        assert.equal(r.pictures, 0, 'no photographs of an unopened memory');
+      }
+      // words for what the pictures say
+      const said = await page.evaluate(() => ({ clues: [...document.querySelectorAll('#notesClues canvas')].map(c => [c.getAttribute('role'), c.getAttribute('aria-label')]), faces: [...document.querySelectorAll('#notesFaces canvas')].map(c => [c.getAttribute('role'), c.getAttribute('aria-label')]) }));
+      assert.ok(said.clues.length === 4 && said.clues.every(([role, label]) => role === 'img' && /not remembered yet/.test(label)), `each clue has its words (${said.clues})`);
+      assert.ok(said.faces.length === 6 && said.faces.every(([role, label], i) => role === 'img' && label.startsWith(`Face ${i + 1}: `) && /Still fits\.$/.test(label)), `each face has its words (${said.faces[0]})`);
+      await closeNotes('play');
+      assert.equal(await stored(), before, 'closing it writes nothing');
+      assert.ok((await state(page)).life < life + 1e-9, 'the candle goes on from where it stood');
+      // the setting turned off in another tab: this run keeps the one it started with, bar and N alike
+      await page.evaluate(() => { localStorage.setItem('borrowed:set:notebook', 'off'); dispatchEvent(new StorageEvent('storage', { key: 'borrowed:set:notebook' })); });
+      st = await state(page);
+      assert.ok(st.notes.on && 'notes' in st.buttons, 'a change made in another tab leaves this run its button');
+      await page.keyboard.press('n');
+      await until(page, () => window.borrowedState().notes.open, 'and N still agrees with the button', 3000);
+      await page.keyboard.press('Escape');
+      await until(page, () => !window.borrowedState().paused, 'Escape closes it', 3000);
+      await page.evaluate(() => { localStorage.setItem('borrowed:set:notebook', 'on'); dispatchEvent(new StorageEvent('storage', { key: 'borrowed:set:notebook' })); });
+    });
+    await step('a live puzzle and a memory left for later: no photographs', async () => {
+      let st = await state(page);
       const free = st.spots.find(p => p.lock === 'free');
       await goTo(page, free.tx, free.ty, atMemory('free'));
       const pz = await finishPractice(page);
       assert.ok((await state(page)).notes.corner, 'a live puzzle has the notebook in its corner');
-      // unseen so far: nothing is marked
-      st = await openNotes((await state(page)).notes.corner, 'a puzzle');
-      let m = await marks('free');
-      assert.equal(m.order[0], 'free', 'opened memories come first');
-      assert.deepEqual([m.state, m.marks], ['seen', ['open', 'open']], 'two photographs seen, neither checked: the notebook names no lie');
-      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#notesMemories [data-state="unseen"] figure')].length), 0, 'unopened memories show no photographs');
-      const before = await stored(), life = st.life;
-      await sleep(700);
-      assert.equal((await state(page)).life, life, 'the candle stands still while the notebook is open');
+      await openNotes((await state(page)).notes.corner, 'a puzzle');
+      let row = (await rows()).find(r => r.lock === 'free');
+      assert.deepEqual([row.state, row.pictures], ['now', 0], 'the open memory is named, its photographs stay on the table');
       await closeNotes('puzzle');
-      assert.equal(await stored(), before, 'opening and closing the notebook writes nothing');
-      // a wrong tap shows that photograph true: only that one is marked
+      // a wrong tap shows that photograph true; the notebook still holds no photograph
       await tap(page, pz.cards[other]);
       await until(page, other => window.borrowedState().puzzle.tried[other], 'the wrong tap is marked', 3000, other);
-      await openNotes((await state(page)).notes.corner, 'a puzzle after a wrong tap');
-      m = await marks('free');
-      assert.equal(m.marks[other], 'true', 'the photograph shown true is marked true');
-      assert.equal(m.marks[right], 'open', 'the other photograph stays unchecked: the lie is not worked out');
-      await closeNotes('puzzle');
-      // signed photographs: with the lie's seal already exposed elsewhere, the notebook still crosses no seal here
-      await page.evaluate(() => { const s = window.borrowedSim(), z = s.open.puzzle; z.frags.forEach((f, i) => { f.seal = i; }); s.exposed.push(z.liar); });
-      await openNotes((await state(page)).notes.corner, 'a puzzle with seals');
-      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#notesMemories [data-lock="free"] figure')].map(f => f.dataset.seal)), ['plain', 'plain'], 'an exposed seal is not crossed on an unsolved photograph');
-      await page.evaluate(() => { const s = window.borrowedSim(), z = s.open.puzzle; z.frags.forEach(f => { delete f.seal; }); s.exposed.length = 0; });
-      await shot(page, phone, 'notes-1-puzzle');
-      await closeNotes('puzzle');
-    });
-    await step('from the bar, by N, and from Pause', async () => {
       await tap(page, (await state(page)).puzzle.later);
       await until(page, () => window.borrowedState().screen === 'play', 'left for later', 3000);
-      await openNotes((await state(page)).buttons.notes, 'the bar');
-      assert.equal((await marks('free')).state, 'seen');
+      st = await state(page);
+      const before = await stored(), life = st.life;
+      const opened = await openNotes(st.buttons.notes, 'the bar');
+      assert.ok(life - opened.life >= 0 && life - opened.life < 0.1, 'opening costs no years');
+      await sleep(700);
+      assert.equal((await state(page)).life, opened.life, 'the candle stands still');
+      row = (await rows()).find(r => r.lock === 'free');
+      assert.deepEqual([row.state, row.pictures], ['later', 0], 'a memory left for later shows no photographs');
+      assert.match(row.words, /Walk back to look/, 'it says to walk back');
+      assert.equal(await page.locator('#notesMemories canvas[data-seal]').count(), 0, 'and no seal is drawn');
+      await shot(page, phone, 'notes-1-later');
       await closeNotes('play');
+      assert.equal(await stored(), before, 'opening and closing the notebook writes nothing');
+    });
+    await step('by a real touch, by N, and from Pause', async () => {
       // a real touch: the click that follows it lands where Back is, and must not close the notebook
       const real = (await state(page)).buttons.notes;
       await page.touchscreen.tap(Math.round(real.x), Math.round(real.y));
@@ -1221,6 +1254,8 @@ async function notebookTour(browser, phone) {
       await until(page, () => window.borrowedState().notes.open, 'N opens the notebook', 3000);
       await page.keyboard.press('Escape');
       await until(page, () => { const s = window.borrowedState(); return !s.notes.open && !s.paused && s.screen === 'play'; }, 'Escape closes the notebook without pausing', 3000);
+      await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true })));
+      assert.ok(!(await state(page)).paused, 'Escape held down does not go on to pause the game');
       await finger(page, '#pause', [['pointerdown', 0, 0]]);
       await page.locator('#notesOpen').tap();
       await until(page, () => window.borrowedState().notes.from === 'pause', 'Pause opens the notebook', 3000);
@@ -1237,6 +1272,8 @@ async function notebookTour(browser, phone) {
       let st = await state(page);
       await tap(page, st.buttons.who);
       await until(page, () => window.borrowedState().screen === 'lineup' && window.borrowedState().notes.corner, 'the portraits have the notebook in their corner', 3000);
+      // seals on the solved pair, with the seal of the TRUE photograph listed as exposed: only the lie's seal may be crossed
+      await page.evaluate(liar => { const s = window.borrowedSim(), z = s.spots.find(p => p.lock === 'free').puzzle; z.frags.forEach((f, i) => { f.seal = i; }); s.exposed.length = 0; s.exposed.push(1 - liar); }, z.liar);
       const corner = (await state(page)).notes.corner;
       await page.touchscreen.tap(Math.round(corner.x), Math.round(corner.y));
       await until(page, () => window.borrowedState().notes.open, 'a real touch on the corner opens the notebook', 3000);
@@ -1247,9 +1284,20 @@ async function notebookTour(browser, phone) {
       assert.equal(m.state, 'solved');
       assert.equal(m.marks[z.liar], 'lie', 'once the lie has torn it is marked as the lie');
       assert.ok(m.marks.every((v, i) => i === z.liar || v === 'true'), 'the other photographs are marked true');
+      // read from the record the drawing itself leaves
+      const drawn = await page.evaluate(() => [...document.querySelectorAll('#notesMemories [data-lock="free"] figure canvas')].map(c => [c.dataset.seal, c.getAttribute('aria-label')]));
+      assert.deepEqual(drawn.map(d => d[0]), z.liar === 0 ? ['crossed', 'plain'] : ['plain', 'crossed'], 'only the seal of the photograph that lied is drawn crossed');
+      assert.ok(drawn.every(([, label], i) => label.startsWith(`Photo ${i + 1}: `)), `each photograph has its words (${drawn.map(d => d[1])})`);
+      await page.evaluate(() => { const s = window.borrowedSim(), z = s.spots.find(p => p.lock === 'free').puzzle; z.frags.forEach(f => { delete f.seal; }); s.exposed.length = 0; });
       assert.match(await page.locator('#notesFit').textContent(), new RegExp(`^${st.candidates.length}\\b`), 'the notebook counts the faces that still fit');
+      const out = await page.evaluate(() => [...document.querySelectorAll('#notesFaces canvas')].map(c => c.getAttribute('aria-label')));
+      assert.equal(out.filter(l => /Ruled out by: \w/.test(l)).length, 6 - st.candidates.length, `each crossed-out face says what rules it out (${out.at(-1)})`);
       await shot(page, phone, 'notes-2-who');
-      await closeNotes('lineup');
+      // Backspace closes the notebook; held down, it must not go on to leave the portraits
+      await page.keyboard.press('Backspace');
+      await until(page, () => { const s = window.borrowedState(); return !s.notes.open && !s.paused; }, 'Backspace closes the notebook', 3000);
+      await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat: true, bubbles: true })));
+      assert.equal((await state(page)).screen, 'lineup', 'Backspace held down stays on the portraits');
       await tap(page, (await state(page)).back);
     });
     await step('key caps for keyboard players', async () => {
@@ -1262,9 +1310,11 @@ async function notebookTour(browser, phone) {
     });
     await step('Light shows its reach before it is spent, and the price rises from its button', async () => {
       const t = chapterOf(11, 0), dark = t.spots.find(p => p.lock === 'dark');
+      const was = await state(page);
       let st = await goTo(page, dark.x, dark.y, s => s.ready.glow);
       assert.ok(st.lightRing > 0, 'the dashed reach shows while the player is near the dark memory');
-      assert.equal(st.found, 1, 'no years were spent to see it');
+      assert.deepEqual(st.chapters.map(c => [c.uses, c.years]), was.chapters.map(c => [c.uses, c.years]), 'no years were spent to see it');
+      assert.ok(was.life - st.life < 5, `the candle lost only the walk (${was.life} to ${st.life})`);
       await tap(page, st.buttons.glow);
       await until(page, () => window.borrowedState().floats.length > 0, 'the price floats', 2000);
       st = await state(page);
