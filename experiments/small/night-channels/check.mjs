@@ -44,6 +44,10 @@ const server = createServer(async (req, res) => {
 });
 
 const view = page => page.evaluate(() => window.channelView());
+async function step(name, action) {
+  try { return await action(); }
+  catch (error) { throw new Error(name + ': ' + error.message, { cause: error }); }
+}
 const levelGeometry = s => s.cells.map(c => [c.kind, c.dug, c.height]);
 const waitForPlay = page => page.waitForFunction(() => window.channelView?.().screen === 'play', null, { polling: 100 });
 async function wakeDisplay(page) {
@@ -599,6 +603,27 @@ try {
     await page.waitForFunction(r => channelView().state.remaining < r, r1);
     await page.keyboard.press(' '); assert.equal(await spade(), false, 'Space lifts it');
     assert.ok(await page.evaluate(() => channelView().state.remaining) < r0);
+    await step('Replant with Enter', async () => {
+      await tabTo(page, '#retry');
+      await page.keyboard.press('Enter');
+      await keyShown(page, '#garden');
+      assert.equal((await view(page)).state.remaining, r0);
+    });
+    await page.goto(page.url() + '?keys=1&lang=en');
+    await step('Click Replant with keyboard assist', async () => {
+      await page.click('#retry');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'garden');
+    });
+    await step('Water reaches the first seedbed with the spade down', async () => {
+      assert.match(await page.locator('#garden').getAttribute('aria-description'), /Water flows as you dig/);
+      await page.keyboard.press(' ');
+      for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
+      await page.waitForFunction(() => {
+        const { state } = channelView();
+        return state.cells[state.beds[0]].moisture > 0;
+      });
+      assert.equal(await spade(), true, 'entering a seedbed keeps the spade down');
+    });
   }); console.log('ok   night-channels by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
 } finally {
   await new Promise(done => server.close(done));
