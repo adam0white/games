@@ -2023,11 +2023,22 @@ async function runPolish(browser, device, origin, profile) {
   const base = `${origin}/alibi/?seed=${seed}&labRunSource=agent&lang=en`;
   const full = (from, to, stars = 3) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [from + i, stars]));
   const local = (page, key) => page.evaluate(key => localStorage.getItem(key), key);
-  const today = dayKey();
-  const past = offsetDay(today, -9); // outside the streak the Daily step seeds
+  // The days are read once per attempt of a step (setDays). A step that fails while 00:00 UTC passes is run once
+  // more on the new day, so the checks do not depend on when they run.
+  let today, past, yesterday;
+  const setDays = () => {
+    today = dayKey();
+    past = offsetDay(today, -9); // outside the streak the Daily step seeds
+    yesterday = offsetDay(today, -1);
+  };
+  setDays();
   // A context with a save in the format the game writes, and whatever other keys a step wants.
-  const within = async (name, { level = 36, stars = full(1, 36), retries = {}, daily, extra = {}, query = '' }, body) => {
+  const within = async (name, fixture, body, again = true) => {
+    setDays();
+    const startedOn = today;
+    const { level = 36, stars = full(1, 36), retries = {}, daily, extra = {}, query = '', init = null } = typeof fixture === 'function' ? fixture() : fixture;
     const context = await browser.newContext(device);
+    let retry = false;
     const errors = [];
     const records = [];
     try {
@@ -2039,6 +2050,7 @@ async function runPolish(browser, device, origin, profile) {
         localStorage.setItem('alibi-practice', '1');
         for (const [key, value] of Object.entries(extra)) localStorage.setItem(key, value);
       }, [{ level, campaignVersion: 2, stars, retries, sound: false, ...(daily ? { daily } : {}) }, extra]);
+      if (init) await context.addInitScript(init);
       const fresh = async () => {
         const page = await context.newPage();
         page.on('pageerror', error => errors.push(error.message));
@@ -2050,18 +2062,25 @@ async function runPolish(browser, device, origin, profile) {
       await body(await fresh(), { fresh, records, context });
       assert.deepEqual(errors, [], `${name}: browser errors`);
     } catch (error) {
-      error.message = `${name}: ${error.message}`;
-      throw error;
+      retry = again && dayKey() !== startedOn;
+      if (!retry) {
+        error.message = `${name}: ${error.message}`;
+        throw error;
+      }
     } finally {
       await context.close();
     }
+    if (retry) await within(name, fixture, body, false);
   };
+  // Waits are on the game's state, never on wall time: a slow runner draws few frames a second.
+  const until = (page, test, arg, timeout = 30000) => page.waitForFunction(test, arg, { timeout });
   const play = async (page, selector = '#play') => { await press(page, selector); await see(page, 'play'); };
+  // The reveal ends by itself; Skip only shortens it. A click that finds no Skip button any more is no failure.
   const solveNow = async page => {
     await accuse(page, (await shownCase(page)).culprit);
-    await see(page, 'reveal');
-    await press(page, '#skipReveal');
-    await see(page, 'done');
+    await until(page, () => ['reveal', 'done'].includes(window.alibiState().screen));
+    await page.evaluate(() => { if (window.alibiState().screen === 'reveal') document.getElementById('skipReveal')?.click(); });
+    await until(page, () => window.alibiState().screen === 'done');
   };
   const miss = async page => {
     const c = await shownCase(page);
@@ -2097,8 +2116,15 @@ async function runPolish(browser, device, origin, profile) {
     assert.equal(st.selected, 5, 'with the strip open a tap on a lower portrait opens that alibi');
     assert.equal(st.frame, 5, 'and the clock stays where it was');
     await tap(page, st.points.clock.ticks[5]);
-    await delay(3600);
-    assert.equal((await state(page)).loupeOpen, false, 'the strip goes after three idle seconds');
+    await until(page, () => window.alibiState().loupeShown);
+    const opened = Date.now();
+    await until(page, () => !window.alibiState().loupeOpen);
+    assert.ok(Date.now() - opened >= 2000, 'the strip stays about three seconds, and goes by itself');
+    // A second tap before the strip has been painted is a tap on the timeline, not on a mark of the strip.
+    await touch(page, [['pointerdown', st.points.clock.ticks[1]], ['pointerup', st.points.clock.ticks[1]], ['pointerdown', st.points.clock.ticks[1]], ['pointerup', st.points.clock.ticks[1]]]);
+    assert.equal((await state(page)).frame, 1, 'a double tap on a mark stays on that mark');
+    await scrub(page, 5);
+    await until(page, () => !window.alibiState().loupeOpen);
     // Finding 9: the arrows at the ends of the timeline jumped to the first and last mark.
     st = await state(page);
     assert.equal(st.points.clock.ticks.length, 10);
@@ -2269,8 +2295,7 @@ async function runPolish(browser, device, origin, profile) {
   });
 
   // Finding 10: the Daily's cards. Build item 9: links. Idea A: the casebook. Idea D: a friend's time by link.
-  const yesterday = offsetDay(today, -1);
-  await within('daily cards', { level: 20, stars: full(1, 19), daily: { last: yesterday, streak: 4, best: 3, days: { [yesterday]: { stars: 3, seconds: 50 } } }, query: '&daily=1' }, async (page, { fresh }) => {
+  await within('daily cards', () => ({ level: 20, stars: full(1, 19), daily: { last: yesterday, streak: 4, best: 3, days: { [yesterday]: { stars: 3, seconds: 50 } } }, query: '&daily=1' }), async (page, { fresh }) => {
     let st = await state(page);
     assert.deepEqual([st.screen, st.daily, st.day, st.late], ['play', true, today, false], '?daily=1 opens today\'s Daily from a cold load');
     const c = await shownCase(page);
@@ -2294,11 +2319,9 @@ async function runPolish(browser, device, origin, profile) {
     const saved = await local(page, 'alibi-save');
     await press(page, '#openCalendar');
     await see(page, 'calendar');
-    for (const cell of await page.locator('#calendarGrid button').all()) {
-      const box = await cell.boundingBox();
-      assert.ok(box.width >= 43.5 && box.height >= 43.5, `a calendar day is ${box.width}×${box.height}`);
-      break;
-    }
+    const cells = await page.locator('#calendarGrid button').evaluateAll(list => list.map(cell => { const box = cell.getBoundingClientRect(); return [cell.dataset.day, box.width, box.height]; }));
+    assert.equal(cells.length, 28);
+    for (const [date, width, height] of cells) assert.ok(width >= 43.5 && height >= 43.5, `calendar day ${date} is ${width}×${height}`);
     await press(page, `#calendarGrid [data-day="${past}"]`);
     await shot(page, profile, 'polish-calendar');
     await press(page, '#dayDaily');
@@ -2376,6 +2399,141 @@ async function runPolish(browser, device, origin, profile) {
       await context.close();
     }
   }
+
+  // ---- Review round, 2026-12-23. Two tabs, bad links, the loss card behind Rules, midnight, the last case by link.
+  // A stale tab never overwrites or deletes a newer Stakeout checkpoint.
+  await within('stakeout in two tabs', { level: 20, stars: full(1, 19), extra: { 'alibi-shift-run': JSON.stringify({ n: 1, lives: 1, clean: 0, seed: 4242, pace: 1, rejected: [], tick: 3 }) } }, async (page, { fresh }) => {
+    const other = await fresh();
+    await play(page, '#shift');
+    await play(other, '#shift');
+    await solveNow(page); // this tab goes on to case 3
+    const ahead = await local(page, 'alibi-shift-run');
+    assert.deepEqual([JSON.parse(ahead).n, JSON.parse(ahead).tick], [2, 4], 'the checkpoint carries the case and a write count');
+    await miss(other); // the stale tab would lose its last lamp here and delete the checkpoint
+    await see(other, 'menu');
+    assert.equal(await local(other, 'alibi-shift-run'), ahead, 'the stale tab leaves the newer checkpoint as it is');
+    assert.match(await other.locator('#shift').innerText(), /another tab/, 'and says where the run went');
+    await play(other, '#shift');
+    assert.deepEqual([(await state(other)).shift.n, (await state(other)).shift.lives], [2, 1], 'its Stakeout button goes on with the newer run');
+    // Now the first tab is the stale one: its Next must not deal from its own memory.
+    await solveNow(other);
+    const newest = await local(other, 'alibi-shift-run');
+    await press(page, '#next');
+    await see(page, 'menu');
+    assert.equal(await local(page, 'alibi-shift-run'), newest, 'a stale Next leaves the checkpoint as it is');
+    // A reload of a tab whose run went on elsewhere opens the menu, not its old case.
+    await play(page, '#shift');
+    await miss(page); // last lamp: this run ends here and the checkpoint goes
+    await until(page, () => window.alibiState().screen === 'done');
+    assert.equal(await local(page, 'alibi-shift-run'), null, 'the tab that holds the run ends it');
+    await press(other, '#next');
+    await see(other, 'menu');
+    assert.equal(await local(other, 'alibi-shift-run'), null, 'and the other tab cannot bring it back');
+  });
+  // The same campaign draw in two tabs: the wrong stamps add up.
+  await within('wrong stamps in two tabs', { level: 29, stars: full(1, 28) }, async (page, { fresh }) => {
+    const other = await fresh();
+    await play(page);
+    await play(other);
+    const first = await miss(page);
+    await accuse(other, first); // already cleared in the first tab: nothing more to pay
+    let st = await state(other);
+    assert.deepEqual([st.stars, st.rejected], [2, [first]], 'a suspect cleared in the other tab is cleared here at no further cost');
+    const second = await miss(other);
+    assert.deepEqual(JSON.parse(await local(other, 'alibi-pending'))[29].rejected.sort(), [first, second].sort(), 'the record holds both tabs\' stamps');
+    const c = await shownCase(page);
+    const third = c.cast.find(person => person.id !== c.culprit && ![first, second].includes(person.id)).id;
+    await accuse(page, third); // the third wrong stamp between the tabs
+    await until(page, () => window.alibiState().outcome === 'wrong');
+    assert.equal(await local(page, 'alibi-pending'), null);
+    assert.equal(JSON.parse(await local(page, 'alibi-save')).retries[29], 1, 'three wrong stamps between two tabs lose the case');
+  });
+  // Rules opened inside the pause that follows the last lamp: the result still comes.
+  await within('rules after the last lamp', { level: 20, stars: full(1, 19), extra: { 'alibi-shift-run': JSON.stringify({ n: 4, lives: 1, clean: 0, seed: 4243, pace: 1, rejected: [], tick: 2 }) } }, async page => {
+    await play(page, '#shift');
+    await miss(page);
+    await page.evaluate(() => { document.getElementById('pause').click(); document.getElementById('pauseRules').click(); });
+    assert.equal((await state(page)).screen, 'rules');
+    await delay(1100); // longer than the loss pause; nothing may show the result behind the Rules card
+    assert.equal((await state(page)).screen, 'rules');
+    await press(page, '#rulesBack');
+    await see(page, 'done');
+    assert.match(await page.locator('#goal').innerText(), /Stakeout over/, 'closing Rules shows the result of the lost run');
+    // Rules opened while the result picture is still moving: back on the card it is drawn to its end, not frozen.
+    await page.evaluate(() => { document.getElementById('endRules').click(); document.getElementById('rulesBack').click(); });
+    await see(page, 'done');
+    const drawn = () => page.evaluate(() => { const data = document.getElementById('resultArt').getContext('2d').getImageData(0, 0, 480, 214).data; let sum = 0; for (let i = 0; i < data.length; i += 97) sum += data[i]; return sum; });
+    await delay(2200); // the picture moves by wall time, 1.4 s
+    await pauseForRender(page);
+    const moved = await drawn();
+    await page.evaluate(() => { document.getElementById('endRules').click(); document.getElementById('rulesBack').click(); });
+    await pauseForRender(page);
+    assert.equal(moved, await drawn(), 'the picture had reached its end');
+  });
+  // A link is read with care: nothing in the address stops the game from starting.
+  for (const query of ['&dare=1njcht.80.3', '&dare=zzzzzzz.1.1', '&dare=0.0.0', '&dare=2s8.999999999.3', '&dare=..', '&dare=5yc.80.3.%3Cb%3E', '&daily=1&day=9999-99-99',
+    '&daily=1&day=', '&daily=hard&day=2026-13-45', '&daily=2', '&day=2026-12-01', '&daily=1&day=1970-01-01', '&daily=1&day=%00', '&daily=1&day=275760-09-13', '&daily=&dare=']) {
+    await within(`link ${query}`, { level: 20, stars: full(1, 19), query }, async page => {
+      const st = await state(page);
+      assert.ok(st.screen === 'menu' || (st.screen === 'play' && st.daily && st.day === today && !st.late), `${query}: the menu, or today's Daily, opens (${st.screen} ${st.day})`);
+    });
+  }
+  // The last case by link on a save that has not reached it: there is no case 37.
+  await within('last case by link', { level: 3, stars: { 1: 3, 2: 3 }, query: '&level=36' }, async page => {
+    await play(page);
+    assert.equal((await state(page)).level, 36);
+    await solveNow(page);
+    assert.equal(await page.locator('#next').isVisible(), false, 'the card after case 36 offers no Next');
+  });
+  // The calendar at midnight (UTC): the button opens the day the card shows. No reload here, so the clock can be set.
+  {
+    const context = await browser.newContext(device);
+    try {
+      const errors = [];
+      await stubLab(context, origin, [], errors);
+      await context.addInitScript(save => { localStorage.setItem('alibi-save', save); localStorage.setItem('alibi-practice', '1'); }, JSON.stringify({ level: 20, campaignVersion: 2, stars: full(1, 19), sound: false }));
+      const page = await context.newPage();
+      page.on('pageerror', error => errors.push(error.message));
+      await page.clock.setFixedTime(new Date('2027-03-04T23:59:50Z'));
+      await page.goto(base);
+      await see(page, 'menu');
+      await press(page, '#openCalendar');
+      await see(page, 'calendar');
+      assert.match(await page.locator('#dayTitle').innerText(), /March 4, 2027/);
+      await page.clock.setFixedTime(new Date('2027-03-05T00:00:10Z'));
+      await press(page, '#dayDaily');
+      await see(page, 'play');
+      let st = await state(page);
+      assert.deepEqual([st.day, st.late], ['2027-03-04', true], 'after midnight the card\'s day opens as a casebook case, not the new day\'s Daily');
+      await solveNow(page);
+      assert.deepEqual(JSON.parse(await local(page, 'alibi-save')).daily?.days ?? {}, {}, 'and no day is credited to the streak');
+      assert.ok(JSON.parse(await local(page, 'alibi-casebook')).daily['2027-03-04'], 'the day shown is the day kept');
+      assert.deepEqual(errors, [], 'calendar at midnight: browser errors');
+    } finally {
+      await context.close();
+    }
+  }
+  // Challenge a friend with no share sheet and no clipboard, then with storage blocked: the link is shown.
+  await within('challenge without sharing', { level: 20, stars: full(1, 19), query: '&daily=1', init: () => {
+    try { Object.defineProperty(Navigator.prototype, 'share', { value: undefined, configurable: true }); } catch {}
+    try { Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => ({ writeText: () => Promise.reject(new Error('denied')) }), configurable: true }); } catch {}
+    document.execCommand = () => false;
+  } }, async page => {
+    await solveNow(page);
+    await press(page, '#share');
+    await see(page, 'sharing');
+    await press(page, '#challenge');
+    await until(page, () => !document.getElementById('dareField').hidden);
+    const link = await page.locator('#dareField').inputValue();
+    assert.match(link, /[?&]dare=[0-9a-z]+\.\d+\.3(&|$)/, 'the link is shown in a field');
+    assert.ok(await page.locator('#dareNote').isVisible(), 'with a line that says what to do');
+    await page.evaluate(() => {
+      document.getElementById('dareField').value = '';
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); }, configurable: true });
+    });
+    await press(page, '#challenge');
+    await until(page, () => document.getElementById('dareField').value.includes('dare='));
+  });
   console.log(`PASS ${profile} polish: time strip, arrows, hand, ending, gate, kept wrong stamp, kept stakeout, cards, stakeout rules, casebook, gallery, links`);
 }
 

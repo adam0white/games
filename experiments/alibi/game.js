@@ -149,9 +149,11 @@ function pendingFor(level, variantNow, caseNow) {
   return ids.length >= 1 && ids.length <= 2 && new Set(ids).size === ids.length
     && ids.every(id => Number.isInteger(id) && caseNow.cast[id] && id !== caseNow.culprit) ? [...ids] : [];
 }
+// Every write follows a fresh read and keeps the union of the wrong stamps (so the fewest stars): with the same
+// draw open in two tabs, neither tab can write the other's stamps away.
 function keepPending(level, rejected = null) {
   const all = plain(save.readJson(PENDING_KEY));
-  if (rejected?.length) all[level] = { seed, variant, rejected };
+  if (rejected?.length) all[level] = { seed, variant, rejected: [...new Set([...pendingFor(level, variant, c), ...rejected])] };
   else if (level in all) delete all[level];
   else return;
   if (Object.keys(all).length) save.writeJson(PENDING_KEY, all); else drop(PENDING_KEY);
@@ -168,25 +170,56 @@ function validShift(state) {
 // The run as the game holds it: the five fields it always had, and a rule only when it is off its default.
 const shiftShape = state => ({ n: state.n, lives: state.lives, clean: state.clean, seed: state.seed, pace: state.pace ?? 1,
   ...Object.fromEntries(Object.entries(rulesOf(state)).filter(([id, value]) => value !== RULES[id][0])) });
+// Two tabs: the checkpoint carries `tick`, a count of its writes, beside the case number `n`; both only grow
+// within a run. A tab remembers the tick it last read or wrote (shiftTick; 0: this tab's run has no checkpoint).
+// Before every write or delete it reads again, and when storage holds anything else than what it last saw
+// (another tab went on, ended the run or began a new one) it touches nothing and leaves its own run for the menu
+// (leaveStaleShift), where the Stakeout button goes on with what storage holds.
+// A kept run with no tick (written by hand or by an early build of this key) counts as its first write.
+const tickOf = kept => Number.isSafeInteger(kept?.tick) && kept.tick > 0 ? kept.tick : 1;
+let shiftTick = 0;
+let shiftMoved = false;
 function keptShift() {
   const kept = save.readJson(RUN_KEY);
-  return shiftUnlocked() && validShift(kept) ? { state: shiftShape(kept), rejected: Array.isArray(kept.rejected) ? kept.rejected : [] } : null;
+  return shiftUnlocked() && validShift(kept)
+    ? { state: shiftShape(kept), rejected: Array.isArray(kept.rejected) ? kept.rejected : [], tick: tickOf(kept) } : null;
 }
-function keepShift() {
+// Whether storage still holds what this tab last saw of its run.
+function shiftCurrent() {
+  const kept = save.readJson(RUN_KEY);
+  if (!validShift(kept)) return shiftTick === 0;
+  return shiftTick > 0 && kept.seed === shiftRun?.seed && tickOf(kept) === shiftTick;
+}
+// `fresh`: a run the player has just begun here (New stakeout) replaces whatever was kept.
+function keepShift(fresh = false) {
   if (!shiftRun) return;
+  if (fresh) shiftTick = 0;
+  else if (!shiftCurrent()) return;
   // A run with nothing in it yet (first case, no stamp) is not kept: leaving it for the menu starts a new run,
   // as it always did, under the settings of that moment.
   const untouched = shiftRun.n === 0 && shiftRun.lives === SHIFT_LIVES && !run.rejected.length;
-  if (!validShift(shiftRun) || untouched) drop(RUN_KEY); // lamps out, or nothing to keep
-  else save.writeJson(RUN_KEY, { ...shiftShape(shiftRun), rejected: run.outcome ? [] : run.rejected });
+  if (!validShift(shiftRun) || untouched) { // lamps out, or nothing to keep
+    if (fresh || shiftTick > 0) drop(RUN_KEY);
+    shiftTick = 0;
+  } else {
+    shiftTick++;
+    save.writeJson(RUN_KEY, { ...shiftShape(shiftRun), rejected: run.outcome ? [] : run.rejected, tick: shiftTick });
+  }
+}
+function leaveStaleShift() {
+  shiftMoved = true;
+  menu();
 }
 // alibi-shift-alt: { best: { 'times,masks,clues': n } }. A run under other rules is not comparable, so it
 // writes neither alibi-shift nor rank points.
 const ALT_KEY = 'alibi-shift-alt';
 const altBest = state => { const n = plain(plain(save.readJson(ALT_KEY)).best)[rulesKey(state)]; return validTime(n) ? n : 0; };
+// One read, one comparison, one write, with nothing awaited between them.
 function keepAltBest(state) {
-  if (altBest(state) >= state.n) return;
-  save.writeJson(ALT_KEY, { best: { ...plain(plain(save.readJson(ALT_KEY)).best), [rulesKey(state)]: state.n } });
+  const best = plain(plain(save.readJson(ALT_KEY)).best);
+  const key = rulesKey(state);
+  if (validTime(best[key]) && best[key] >= state.n) return;
+  save.writeJson(ALT_KEY, { best: { ...best, [key]: state.n } });
 }
 // alibi-times: { [level]: seconds }. The best time of a campaign case solved without a wrong stamp.
 const TIMES_KEY = 'alibi-times';
@@ -286,7 +319,8 @@ let gateAtStart = false;
 const dayNumber = date => Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400000);
 const dared = (() => {
   const link = dareRead();
-  if (!link) return null;
+  // A day number no calendar holds would make an invalid Date, and dayKey() of one throws: such a link is no link.
+  if (!link || link.seed > 2932896) return null; // 2932896: 9999-12-31
   const date = dayKey(new Date(link.seed * 86400000));
   const stars = link.extra % 10;
   if (!validDay(date) || dayNumber(date) !== link.seed || ![0, 10].includes(link.extra - stars) || !validStars(stars) || link.score > 86400) return null;
@@ -490,6 +524,7 @@ function updateMenu() {
   // A run in progress is named, and the button goes on with it.
   const kept = keptShift()?.state;
   shiftNote.textContent = !shiftUnlocked() ? t('unlockCase', { n: number(SHIFT_OPENS) })
+    : shiftMoved ? t('shiftElsewhere')
     : kept ? t(kept.lives === 1 ? 'shiftKeptOne' : 'shiftKept', { n: number(kept.n + 1), lamps: number(kept.lives) })
       : shiftSave.best ? t('shiftBest', { n: number(shiftSave.best) }) : '';
   if (shiftNote.textContent) $('shift').append(shiftNote);
@@ -620,7 +655,13 @@ function openCalendar(pick = dayKey()) {
         : t(calendarDay === today ? 'dayToday' : 'dayLate');
     button.replaceChildren(`${isHard ? '◆' : '✦'} ${t(isHard ? 'hardDaily' : 'daily')}`, note);
     button.disabled = locked || calendarDay < CASEBOOK_FROM;
-    button.onclick = () => calendarDay === today ? start(true, profile.level, isHard) : start(true, profile.level, isHard, calendarDay, null, { late: true });
+    // The button opens the day the card shows. If midnight (UTC) has passed since the card was drawn, the day shown
+    // is a past day by now and opens as a casebook case; no other day than the one shown is ever credited.
+    button.onclick = () => {
+      const now = dayKey();
+      if (calendarDay === now) start(true, profile.level, isHard, now);
+      else if (calendarDay < now) start(true, profile.level, isHard, calendarDay, null, { late: true });
+    };
   }
   setScreen('calendar');
 }
@@ -729,13 +770,16 @@ function startShift() {
     shiftSave.runs++;
     persistShift();
   }
+  shiftMoved = false;
   dealShift(shiftShape({ n: 0, lives: SHIFT_LIVES, clean: 0, seed: (Date.now() ^ Math.imul(shiftSave.runs, 0x9e3779b1)) >>> 0, pace: brisk() ? 1.5 : 1, ...rules }));
-  keepShift();
+  keepShift(true);
 }
 // The menu's Stakeout button: the run in progress if there is one (RUN_KEY), else a new run.
 function openShift() {
   const kept = keptShift();
+  shiftMoved = false;
   if (!kept) return startShift();
+  shiftTick = kept.tick;
   dealShift(kept.state);
   const ids = kept.rejected;
   if (ids.length < c.cast.length && new Set(ids).size === ids.length && ids.every(id => Number.isInteger(id) && c.cast[id] && id !== c.culprit)) run = { ...run, rejected: [...ids] };
@@ -804,6 +848,7 @@ function pause() {
 
 function resume() {
   if (screen !== 'paused') return;
+  if (lossDue()) return showResult(false);
   activeSince = performance.now();
   snd.release();
   snd.unlock();
@@ -888,9 +933,10 @@ function nextTarget() {
   if (gateShut(c.spec.chapter)) return gateTarget(c.spec.chapter);
   if (gateAtStart) return profile.level;
   if (campaignDone()) return shortCases()[0] ?? null;
-  return c.level + 1;
+  // The last case opened by a link (?level=36) on a save that has not reached it: there is no case 37.
+  return c.level < CASES.length ? c.level + 1 : null;
 }
-$('next').onclick = () => inShift() ? dealShift(shiftRun) : gated() ? openCases(c.spec.chapter) : start(false, nextTarget() ?? profile.level);
+$('next').onclick = () => inShift() ? (shiftCurrent() ? dealShift(shiftRun) : leaveStaleShift()) : gated() ? openCases(c.spec.chapter) : start(false, nextTarget() ?? profile.level);
 $('endDaily').onclick = () => start(true);
 $('endShift').onclick = openShift;
 $('menuSound').onclick = toggleSound;
@@ -900,12 +946,32 @@ $('pauseLanguage').onclick = switchLanguage;
 $('share').onclick = openShare;
 $('closeShare').onclick = () => setScreen('done');
 $('sendShare').onclick = shareImage;
+// Challenge a friend never throws: with storage blocked the link is built here (the same link without the kit's
+// visit tag), and when neither the share sheet nor the clipboard takes it, it is shown in a field to copy by hand.
 $('challenge').onclick = async () => {
-  const url = dareLink({ seed: dayNumber(day), score: solvedSeconds, extra: run.stars + (hard ? 10 : 0) });
-  if (!url) return;
-  const how = await shareLink(url, t('dareWords', { date: dateLabel(day), time: clockLabel(solvedSeconds) }));
+  const link = { seed: dayNumber(day), score: Math.max(0, solvedSeconds | 0), extra: run.stars + (hard ? 10 : 0) };
+  let url = '';
+  try { url = dareLink(link); } catch { /* storage can be blocked */ }
+  if (!url) {
+    try {
+      const plainUrl = new URL(location.href);
+      plainUrl.search = '';
+      plainUrl.hash = '';
+      plainUrl.searchParams.set('dare', [link.seed.toString(36), link.score, link.extra].join('.'));
+      url = plainUrl.href;
+    } catch { return; }
+  }
+  let how = 'shown';
+  try { how = await shareLink(url, t('dareWords', { date: dateLabel(day), time: clockLabel(solvedSeconds) })); } catch { /* shown below */ }
+  const field = $('dareField');
+  field.hidden = how === 'shared' || how === 'copied';
+  $('dareNote').hidden = field.hidden;
   if (how === 'shared') showShareStatus('linkShared', 'm4 12 5 5 11-11');
   else if (how === 'copied') showShareStatus('linkCopied', 'm4 12 5 5 11-11');
+  else {
+    field.value = url;
+    try { field.focus(); field.select(); } catch { /* the field still shows the link */ }
+  }
 };
 const notice = rec.notice($('menu').querySelector('.panel'));
 const legacyNotice = notice?.dataset.style ? null : notice;
@@ -1267,6 +1333,7 @@ function updateRunLine(solved) {
 // The Stakeout's rules card: three settings that apply from the next run, reached from Pause in a Stakeout and
 // from the card that ends one.
 let rulesFrom = 'paused';
+let resultFor = null;
 function openRules() {
   rulesFrom = screen === 'done' ? 'done' : 'paused';
   drawRules();
@@ -1274,7 +1341,14 @@ function openRules() {
 }
 $('pauseRules').onclick = openRules;
 $('endRules').onclick = openRules;
-$('rulesBack').onclick = () => setScreen(rulesFrom);
+// A lost run whose result card has not been shown yet (the loss pause had not ended when Pause was pressed).
+const lossDue = () => run.outcome === 'wrong' && resultFor !== run;
+$('rulesBack').onclick = () => {
+  if (rulesFrom === 'paused' && lossDue()) return showResult(false);
+  setScreen(rulesFrom);
+  // The result picture stops drawing while another card is up: draw it again, to its end.
+  if (rulesFrom === 'done') drawResult();
+};
 $('rulesNew').onclick = () => {
   // A new run under the rules shown: the run in progress ends here.
   if (inShift() && !run.outcome) rec.end('left', endSummary());
@@ -1339,8 +1413,9 @@ function showResult(solved) {
   $('resultArt').setAttribute('aria-label', solved ? solvedLabel() : [t('wrongResult', { n: number(run.rejected.length) }),
     lossReveal ? t('liarShown') : ''].join(' ').trim());
   resultStart = performance.now();
-  drawResult();
+  resultFor = run;
   setScreen('done');
+  drawResult();
 }
 
 function saveWin() {
@@ -1392,7 +1467,21 @@ function shiftAccuse(id) {
 
 function accuseId(id) {
   if (!canAccuse()) return;
-  const next = inShift() ? shiftAccuse(id) : accuse(c, run, id);
+  // Another tab went on with this Stakeout, or ended it: this tab's run stops here and storage is left alone.
+  if (inShift() && !shiftCurrent()) return leaveStaleShift();
+  if (!inShift() && !daily && !c.practice) {
+    // Wrong stamps another tab made on this same draw count here too: the union of the suspects, the fewest stars.
+    const known = pendingFor(c.level, variant, c).filter(other => !run.rejected.includes(other));
+    if (known.length) {
+      const rejected = [...run.rejected, ...known];
+      run = { ...run, stars: Math.max(0, 3 - rejected.length), rejected };
+      // The suspect was already cleared in the other tab: this stamp costs nothing more, and the portrait shows it.
+      if (rejected.includes(id) && run.stars > 0) { wrongNotice = true; lastShot = { at: phase, id, solved: false }; snd.noise(.105, .16, 465); return; }
+    }
+  }
+  // Three wrong stamps between the tabs: the case is lost here.
+  const spent = !inShift() && !daily && !c.practice && run.stars === 0 && !run.outcome;
+  const next = spent ? { ...run, outcome: 'wrong' } : inShift() ? shiftAccuse(id) : accuse(c, run, id);
   if (next === run) return;
   if (c.practice && next.outcome !== 'solved') {
     // Practice costs nothing: say that this alibi was true and keep going.
@@ -1445,6 +1534,7 @@ function accuseId(id) {
     }
     // Let the shake and the falling star or lamp play before the card covers them.
     const lost = run;
+    // On the Rules card the result waits: closing Rules shows it (rulesBack). lossDue() says it is still owed.
     setTimeout(() => { if (run === lost && (playing() || screen === 'paused')) showResult(false); }, calm.matches ? 0 : LOSS_PAUSE_MS);
   }
 }
@@ -1607,6 +1697,8 @@ function notebookInput(p) {
 function begin(e) {
   if (!playing() || pointer || e.button > 0) return;
   const p = point(e);
+  // A strip that has not been painted yet takes no tap: a quick second tap is a tap on the timeline.
+  if (loupe && !loupe.shown) loupe = null;
   if (loupe) {
     const mark = loupeHit(p);
     if (mark) {
@@ -2568,6 +2660,7 @@ function drawLoupe() {
     text(g, formatTime(mark.beat), mark.x, mark.y + 14, 11, CREAM, 'Georgia');
     if (mark.beat === c.shutterBeat || board[mark.beat].blackout) dot(mark.x + 20, mark.y - 15, 3, '#dcb58d');
   }
+  loupe.shown = true;
 }
 
 // The carrier lesson: ring the carrier on the hand-off mark, then point one
@@ -2925,7 +3018,7 @@ window.alibiState = () => ({
     claim: selected === null ? [] : claims(cast[selected]).map(mark => ({ beat: mark.beat, room: mark.room, ...cssPoint(claimPoint(cast[selected], mark)) })),
     signs: rooms.map(room => ({ ...cssPoint({ x: room.x + SIGN.x, y: room.y + SIGN.y }), size: SIGN.size * scale })),
   },
-  loupeOpen: Boolean(loupe), trailBack, step,
+  loupeOpen: Boolean(loupe), loupeShown: Boolean(loupe?.shown), trailBack, step, shiftTick, shiftMoved,
   book: { auto: autoBook(), open: bookOpen(), page: bookPage, pages: bookPages(), opens: bookOpens, compare: bookOpen() ? bookCompare() : null,
     entries: Object.fromEntries(bookPages().map(beat => [beat, pageTokens(beat)])),
     drawn: bookOpen() ? bookDrawn : null, armed: stampArmed,
@@ -3042,6 +3135,12 @@ function restoreBook(book, next, frame) {
 function reopenShift(saved, book) {
   if (!validShift(saved.shift) || !shiftUnlocked()) return;
   const rejected = Array.isArray(saved.rejected) ? saved.rejected : [];
+  // The reloaded tab goes on only with what storage holds: the same case of the same run, or, for a run with
+  // nothing in it yet, no checkpoint at all. Otherwise another tab went on or ended it, and the menu shows that.
+  const kept = save.readJson(RUN_KEY);
+  const untouched = saved.shift.n === 0 && saved.shift.lives === SHIFT_LIVES && !rejected.length;
+  if (validShift(kept) ? kept.seed !== saved.shift.seed || kept.n !== saved.shift.n || kept.lives !== saved.shift.lives : !untouched) return;
+  shiftTick = validShift(kept) ? tickOf(kept) : 0;
   dealShift(shiftShape(saved.shift), true);
   if (!rejected.every(id => Number.isInteger(id) && c.cast[id] && id !== c.culprit) || rejected.length > 7) return setScreen('paused');
   run = { ...run, rejected };

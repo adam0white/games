@@ -851,3 +851,22 @@ A playtester played cases 12 to 36, the dailies and the Stakeout on main and ran
 **Checks**: `runPolish` in `check.mjs` (`--polish-only`), one context per finding; `bots.mjs` rows for the three settings and the gallery pin. Three old steps changed by design: Play read "Case 36 of 36" with the campaign finished (now "Case 2 · ★2" on that save); the step after it reached case 36 through Play and now picks it; and "one game save blob" now expects `alibi-gallery` beside `alibi-save`. `runPolish` uses the real date, so a run that crosses 00:00 UTC can fail once.
 
 **Not verified**: no person has played any of this. WebKit, a real phone, sound and vibration were not run. The three Stakeout rules were measured by bots and walked by script in a browser (spread and prints: one case; followed: three cases, two of them dark); how they feel is unknown. The Turkish was written by the builder and not read by a native speaker.
+
+## 2026-12-23 — Polish round, review fixes (review: independent read of the diff; PR 1169)
+
+**A changed default, kept by the lead's decision.** Under "Hints: Early cases" (the default) the pointing hand used to appear at once in every case. Since 2026-12-22 it waits 6 s without input outside cases 1 to 7 and the lesson cases: campaign from case 8, both dailies, the Stakeout. "Always" points at once but also shows the words line, so no setting gives the old behaviour exactly. What would show that late-case players stall: in the lab records with `hints: auto` and a level of 8 or more (or `daily-…`, `shift-…`), the time from the run's start to its first `inspect` event, and the share of runs that end `left` with `statements: 0`. Compare the days before and after 2026-12-22; if either rises, put the hand back at once or shorten `HAND_WAIT`.
+
+**Fixed**
+- Stakeout in two tabs. `alibi-shift-run` gains `tick`, a count of its writes (it and the case number `n` only grow within a run). A tab remembers the tick it last read or wrote. Before every write, every delete, every stamp and every Next it reads again; if storage holds anything else, the tab touches nothing and goes to the menu, where the Stakeout button reads "Went on in another tab" and goes on with what storage holds. A reload restores a Stakeout only when storage still holds that case of that run. A record without `tick` counts as its first write.
+- `alibi-pending` in two tabs. Each stamp first takes in the other tab's wrong stamps on the same draw (union of the suspects, fewest stars; a suspect already cleared elsewhere costs nothing more; three between the tabs lose the case), and each write follows a fresh read.
+- Links. A `?dare=` day number past 9999-12-31 threw in `dayKey()` before the game started; such a link is now no link. `daily`, `day` and `dare` are walked with fifteen malformed values in `check.mjs`.
+- The loss card behind Rules. Rules opened inside the 750 ms after the last lamp left the run on a board with no lamps. Closing Rules (or Resume) now shows the result whenever a lost run has not shown it (`lossDue`), and a result picture is redrawn to its end when Rules closes over it.
+- Calendar at 00:00 UTC. The day card's buttons read the day at the tap: the day shown opens as today's Daily only if it still is today, else as a casebook case. No other day than the one shown is credited.
+- `?level=36` on a save that has not reached case 36: the card offers no Next (it asked for case 37 and threw). On main this card had no Next either; the fault came in with the 12-22 `nextTarget`.
+- Challenge a friend never throws: with storage blocked the link is built in the game, and when neither the share sheet nor the clipboard takes it, it is shown in a field to copy.
+- The time strip takes no tap before it has been painted (a double tap on a mark moved the clock to the strip's first mark).
+- Words: the three Stakeout rules no longer promise more than the generator gives (spread: no case asks everyone about the same time, two suspects can still share one; followed: where a case allows it; tracks: in most cases). The key line says Enter goes to the alibi's time only while the guide says so; what costs a star is unchanged.
+- `alibi-shift-alt`: one read, one comparison, one write.
+- Checks: waits are on game state (the strip, the reveal's Skip), every calendar cell is measured, and a step that fails while 00:00 UTC passes runs once more on the new day.
+
+**Left**: with two tabs on one kept run a player can still look at the case in one tab and answer in the other (reload always allowed that).

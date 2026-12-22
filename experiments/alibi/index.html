@@ -120,6 +120,8 @@
   #options .setting button { min-height: 36px; padding: 4px 9px; margin: 3px 2px 0; font-size: 13px; }
   #options .setting button.on { background: #f6c17b; border-color: #ffdda1; color: #39253a; }
   #shareStatus { margin: 0; color: #f5d9b5; }
+  #dareNote { margin: 10px 0 4px; font-size: 14px; color: #f5d9b5; }
+  #dareField { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #987184; border-radius: 10px; background: #2c2337; color: #fff0d2; font: 14px/1.2 ui-monospace, monospace; user-select: text; -webkit-user-select: text; }
   #shareStatus svg { display: block; margin: 0 auto 12px; }
   /* Two pairs keep the streak and both audio toggles on one line each. */
   #menu .row.tight { gap: 6px; }
@@ -248,6 +250,8 @@
         <div id="shareStatus" role="status"><span class="sr-only"></span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path/></svg></div>
         <div class="row"><button id="sendShare" class="primary" data-i18n="saveImage"></button><button id="closeShare" data-i18n="back"></button></div>
         <button id="challenge" data-i18n="challenge"></button>
+        <p id="dareNote" data-i18n="linkShown" hidden></p>
+        <input id="dareField" type="text" readonly data-i18n-aria="linkField" hidden>
       </div>
     </section>
   </div>
