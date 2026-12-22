@@ -30,6 +30,7 @@ export { type FlagStorage, type OnceStorage, once } from './once.ts';
 export {
   type FeedbackPersonaLab,
   feedbackPersonaControl,
+  feedbackShareOptions,
   feedbackSharePlay,
   PEOPLE_ACROSS_GAMES,
   type PersonaControls,

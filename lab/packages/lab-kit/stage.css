@@ -1,5 +1,6 @@
 /* Phone stage: game-owned content; sheet occupies space rather than covering state. */
 .lk-stage {
+  box-sizing: border-box;
   --lk-viewport-height: 100dvh;
   --lk-strip-height: 0px;
   display: grid;

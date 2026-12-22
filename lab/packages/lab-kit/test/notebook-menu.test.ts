@@ -43,6 +43,34 @@ describe('Notebook', () => {
     expect(revoke).toHaveBeenCalledWith('blob:export');
     expect(document.querySelector('a')).toBeNull();
   });
+  it('downloads the resolved run and hands feedback a synchronous snapshot', async () => {
+    const run = { seed: 42 };
+    const getRun = vi.fn(async () => run);
+    const openSendDialog = vi.fn();
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:run');
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const sheet = open({ lab: { openSendDialog }, getRun, filename: 'run.json' });
+    button(sheet, 'Download this run').click();
+    await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(JSON.parse(await (create.mock.calls[0]?.[0] as Blob).text())).toEqual(run);
+    button(sheet, 'Feedback').click();
+    await vi.waitFor(() => expect(openSendDialog).toHaveBeenCalledOnce());
+    expect(openSendDialog.mock.calls[0]?.[0].getRun()).toEqual(run);
+    expect(getRun).toHaveBeenCalledTimes(2);
+  });
+  it('keeps note submission available after a rejected export', async () => {
+    const openSendDialog = vi.fn();
+    const sheet = open({
+      lab: { openSendDialog },
+      getRun: async () => {
+        throw Error('unavailable');
+      },
+      filename: 'run.json',
+    });
+    button(sheet, 'Feedback').click();
+    await vi.waitFor(() => expect(openSendDialog).toHaveBeenCalledOnce());
+    expect(openSendDialog.mock.calls[0]?.[0].getRun()).toBeUndefined();
+  });
   it('passes compaction to 0.1.2 and closes the sheet before opening the client dialog', async () => {
     peer.version = '0.1.2';
     const getRun = () => ({ seed: 4 });
@@ -62,7 +90,7 @@ describe('Notebook', () => {
     button(sheet, 'Feedback').click();
     await vi.waitFor(() =>
       expect(openSendDialog).toHaveBeenCalledWith({
-        getRun,
+        getRun: expect.any(Function),
         compact,
         compactNote: 'Seed and inputs replay everything.',
       }),
@@ -81,7 +109,32 @@ describe('Notebook', () => {
       filename: 'run.json',
     });
     button(sheet, 'Feedback').click();
-    await vi.waitFor(() => expect(openSendDialog).toHaveBeenCalledWith({ getRun }));
+    await vi.waitFor(() => expect(openSendDialog).toHaveBeenCalledWith({ getRun: expect.any(Function) }));
+  });
+  it.each([true, false])('keeps Save pending across reopen and reports success=%s', async (ok) => {
+    const save = Promise.withResolvers<void>();
+    const onSave = vi.fn(() => save.promise);
+    const entry = notebookMenu({ getRun: () => ({}), filename: 'run.json', onSave });
+    document.body.append(entry);
+    entry.click();
+    const first = document.querySelector('dialog');
+    if (!first) throw Error('Missing menu');
+    button(first, 'Save').click();
+    first.close();
+    entry.click();
+    const current = document.querySelector('dialog[open]') as HTMLDialogElement;
+    const next = button(current, 'Save');
+    next.click();
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(next.disabled).toBe(true);
+    if (ok) save.resolve();
+    else save.reject(Error('offline'));
+    await vi.waitFor(() => expect(next.disabled).toBe(false));
+    expect(current.querySelector('[role=status]')?.textContent).toContain(
+      ok ? 'Saved.' : 'That did not work',
+    );
+    next.click();
+    expect(onSave).toHaveBeenCalledTimes(2);
   });
   it('works without a lab, exposes privacy, and reports save failure', async () => {
     const sheet = open({
@@ -110,6 +163,7 @@ describe('Notebook', () => {
     const compact = vi.fn(() => ({}));
     const sheet = open({ getRun: () => run, filename: 'run.json', compact });
     button(sheet, 'Download this run').click();
+    await vi.waitFor(() => expect(blob).toBeDefined());
     expect(JSON.parse((await blob?.text()) ?? '')).toEqual(run);
     expect(compact).not.toHaveBeenCalled();
   });
@@ -163,5 +217,7 @@ it('passes the explicit feedback choices opt-in through the native sheet handoff
   const getRun = () => ({ seed: 17 });
   const sheet = open({ lab: { openSendDialog }, getRun, filename: 'run.json', feedbackChoices: true });
   button(sheet, 'Feedback').click();
-  await vi.waitFor(() => expect(openSendDialog).toHaveBeenCalledWith({ getRun, feedbackChoices: true }));
+  await vi.waitFor(() =>
+    expect(openSendDialog).toHaveBeenCalledWith({ getRun: expect.any(Function), feedbackChoices: true }),
+  );
 });

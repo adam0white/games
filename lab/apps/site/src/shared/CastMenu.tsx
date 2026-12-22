@@ -42,8 +42,7 @@ function openCastFeedback(game: string): void {
   Object.defineProperty(feedbackLab, 'personaRecordingRequired', { value: false });
   feedbackLab.sendFeedback = (note, options) =>
     lab.sendFeedback(note, {
-      name: options?.name,
-      sharePlay: options?.sharePlay,
+      ...options,
       run: { feedbackOnly: true },
     });
   openSendDialog({

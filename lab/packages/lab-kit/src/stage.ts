@@ -30,6 +30,7 @@ export interface PhoneStage {
   back(): void;
   close(): void;
   snap(height: SheetHeight): void;
+  /** Reapply sheet attributes and measure after an asynchronous host render. */
   refresh(): void;
   destroy(): void;
 }
@@ -135,6 +136,15 @@ export function phoneStage(root: HTMLElement, options: PhoneStageOptions = {}): 
     root.style.setProperty('--lk-strip-height', `${stripHeight}px`);
     options.onSceneRect?.(rect);
   };
+  let scrollFrame: number | undefined;
+  const scroll = (event: Event) => {
+    if (event.target instanceof win.Element && !event.target.contains(root)) return;
+    if (scrollFrame !== undefined) return;
+    scrollFrame = win.requestAnimationFrame(() => {
+      scrollFrame = undefined;
+      refresh();
+    });
+  };
   const render = () => {
     focusRevision++;
     if (options.observeOnly) {
@@ -145,6 +155,12 @@ export function phoneStage(root: HTMLElement, options: PhoneStageOptions = {}): 
     if (current) root.dataset.sheetId = current.id;
     else delete root.dataset.sheetId;
     root.dataset.sheetBack = String(stack.length > 0);
+    options.onChange?.(current ? { ...current } : null, stack.length > 0);
+    syncControls();
+    refresh();
+  };
+  const syncControls = () => {
+    if (options.observeOnly) return;
     const panel = sheet();
     if (panel) {
       panel.hidden = !current;
@@ -157,8 +173,6 @@ export function phoneStage(root: HTMLElement, options: PhoneStageOptions = {}): 
     root.querySelectorAll<HTMLButtonElement>('[data-lk-back]').forEach((button) => {
       button.hidden = !stack.length;
     });
-    options.onChange?.(current ? { ...current } : null, stack.length > 0);
-    refresh();
   };
   const close = () => {
     const focus = origin;
@@ -203,6 +217,7 @@ export function phoneStage(root: HTMLElement, options: PhoneStageOptions = {}): 
         : null;
     if (!target || !root.contains(target)) return;
     if (isHeight(target.dataset.lkSnap)) snap(target.dataset.lkSnap);
+    else if (options.observeOnly) return;
     else if (target.hasAttribute('data-lk-back')) back();
     else if (target.hasAttribute('data-lk-close')) close();
     else {
@@ -254,10 +269,11 @@ export function phoneStage(root: HTMLElement, options: PhoneStageOptions = {}): 
   root.addEventListener('pointerup', pointerup);
   root.addEventListener('pointercancel', pointercancel);
   root.addEventListener('keydown', keydown);
-  win.addEventListener('popstate', popstate);
+  if (!options.observeOnly && options.history !== false) win.addEventListener('popstate', popstate);
   win.addEventListener('resize', refresh);
   win.visualViewport?.addEventListener('resize', refresh);
-  win.visualViewport?.addEventListener('scroll', refresh);
+  win.addEventListener('scroll', scroll, true);
+  win.visualViewport?.addEventListener('scroll', scroll);
   const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(refresh);
   for (const element of [root, sheet(), scene(), root.querySelector('.lk-strip')])
     if (element) observer?.observe(element);
@@ -286,7 +302,10 @@ export function phoneStage(root: HTMLElement, options: PhoneStageOptions = {}): 
     back,
     close,
     snap,
-    refresh,
+    refresh() {
+      syncControls();
+      refresh();
+    },
     destroy() {
       focusRevision++;
       destroyed = true;
@@ -299,7 +318,9 @@ export function phoneStage(root: HTMLElement, options: PhoneStageOptions = {}): 
       win.removeEventListener('popstate', popstate);
       win.removeEventListener('resize', refresh);
       win.visualViewport?.removeEventListener('resize', refresh);
-      win.visualViewport?.removeEventListener('scroll', refresh);
+      win.removeEventListener('scroll', scroll, true);
+      win.visualViewport?.removeEventListener('scroll', scroll);
+      if (scrollFrame !== undefined) win.cancelAnimationFrame(scrollFrame);
       removeHistory();
     },
   };

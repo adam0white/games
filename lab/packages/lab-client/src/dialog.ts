@@ -172,6 +172,7 @@ export function openSendDialog(options: SendDialogOptions): void {
     id: 'hflab-share',
     checked: false,
   });
+  const offeredSharing = !lab.telemetryOn;
   const personaRow = el(
     'label',
     { className: 'check', for: 'hflab-share' },
@@ -201,7 +202,7 @@ export function openSendDialog(options: SendDialogOptions): void {
       .filter(Boolean)
       .join('\n\n')
       .slice(0, 4000);
-    let candidate = lab.telemetryOn || persona.checked ? run : undefined;
+    let candidate = (offeredSharing ? persona.checked : lab.telemetryOn) ? run : undefined;
     if (candidate !== undefined) {
       try {
         let text = JSON.stringify(
@@ -258,7 +259,7 @@ export function openSendDialog(options: SendDialogOptions): void {
     note,
     el('label', { for: 'hflab-name' }, 'Name (optional)'),
     name,
-    ...(!lab.telemetryOn ? [personaRow] : []),
+    ...(offeredSharing ? [personaRow] : []),
     disclosure,
     compactNotice,
     el('details', {}, el('summary', {}, 'What is sent'), overview, exact, copy, copyStatus),
@@ -319,6 +320,7 @@ export function openSendDialog(options: SendDialogOptions): void {
       const id = await lab.sendFeedback(approvedNote, {
         name: approvedName,
         sharePlay: persona.checked,
+        ...(offeredSharing && !persona.checked ? { unlinked: true } : {}),
         // The preview promised only the note, so no fresh snapshot may be sampled on Submit.
         ...(approvedRun !== undefined ? { run: approvedRun } : { noteOnly: true }),
       });
