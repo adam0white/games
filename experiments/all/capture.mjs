@@ -13,7 +13,7 @@
 // commit it: a run can die early, a dialog can cover the shot, and a WebGL game can come back black.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -614,13 +614,10 @@ const GAMES = {
     },
   },
   haul: {
-    // The loop in previews/ (judged best on 2026-11-29) is from an earlier run. On 2026-11-29 the old start (a
-    // "Practice" button, then a canvas) timed out on the live game; practice now starts from #solo and the board is #field.
-    // A run of this recipe that day gave the same tug (8 to 12 green ants against 4 to 6 red).
-    view: PHONE, scale: 2, clip: { x: 31, y: 0, width: 328, height: 410 }, warm: 7,
+    view: PHONE, scale: 2, clip: { x: 31, y: 0, width: 328, height: 410 }, loadWait: false, warm: 7,
     // The board is enlarged around the cracker so its border is outside the picture, and the coach's notes are hidden.
     async start(page) {
-      await page.locator('#solo').click(); await page.waitForSelector('#allocation:enabled', { timeout: 20000 });
+      await page.waitForSelector('#allocation:enabled', { timeout: 20000 });
       await page.evaluate(() => { const n = document.querySelector('.board-notes'); if (n) n.style.visibility = 'hidden'; window.scrollTo(0, 0); });
       const field = await page.locator('#field').boundingBox(), cx = field.x + field.width / 2, cy = field.y + field.height * 0.36;
       await zoomOn(page, '#field', 1.65, cx, cy);
@@ -984,6 +981,17 @@ for (const [key, recipe] of Object.entries(roundTwo.make({ GAMES, stick, routeCa
   GAMES[key] = { ...recipe, loopWidths: [480, 400, 360] };
 }
 
+// The round-two start still clicks the lobby's hidden solo link. Keep its framing and first order on direct entry.
+GAMES.haul.start = async page => {
+  await page.waitForFunction(() => window.previewHaul?.()?.tick >= 25, null, { timeout: 20000 });
+  await page.addStyleTag({ content: '#field { position: fixed !important; inset: 0; width: 100vw !important; height: 100vh !important; z-index: 999; }' });
+  await hideCaptureUi(page, '.board-notes, #welcome');
+  await page.locator('#allocation').evaluate(el => {
+    el.value = '9';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
 function size(file) { return statSync(file).size; }
 
 // A PNG's width, from its header.
@@ -999,20 +1007,34 @@ function jpegSize(b) {
   return { w: 0, h: 0 };
 }
 
-async function capture(slug) {
+export async function openGame(key, context, my) {
+  const game = GAMES[key], slug = key.split(':')[0];
+  if (game.route) await game.route(context, my);
+  const page = await context.newPage();
+  const url = new URL(slug === 'haul' ? '/haul/play/' : `/${slug}/`, SITE);
+  url.search = new URLSearchParams({ labRunSource: 'agent', lang: 'en', ...game.query });
+  if (slug === 'haul') url.searchParams.set('mode', 'practice');
+  await page.goto(url.href, { waitUntil: 'load' });
+  // Navigation follows host redirects when present. The capture routes match paths on either host.
+  if (game.loadWait ?? !['cinderhill', 'ant-promotion'].includes(key)) await sleep(2500);
+  // Hide any recording notice from the picture.
+  await page.addStyleTag({ content: '.lab-notice, #labNotice, [data-lab-notice] { visibility: hidden !important; }' }).catch(() => {});
+  await game.start(page, my);
+  if (game.route && my.patch !== 'done') throw new Error('The capture changes did not match the live game files');
+  return page;
+}
+
+async function capture(slug, out) {
   for (let attempt = 1; ; attempt++) {
-    try { return await captureOnce(slug); } catch (error) {
+    try { return await captureOnce(slug, out); } catch (error) {
       if (!error.retry || attempt >= 3) throw error;
       console.log(`${slug}: ${error.message}; playing again`);
     }
   }
 }
 
-async function captureOnce(key) {
-  // A candidate (`slug:name`, from VARIANTS) writes its own full set of files to OUT/<slug>-<name>/, so a loop and its
-  // still always come from the same run.
-  const game = GAMES[key], slug = key.split(':')[0], out = key.includes(':') ? join(OUT, key.replace(':', '-')) : OUT;
-  mkdirSync(out, { recursive: true });
+async function captureOnce(key, out) {
+  const game = GAMES[key], slug = key.split(':')[0];
   const dir = mkdtempSync(join(tmpdir(), `hub-capture-${slug}-`));
   const fps = game.fps || FPS, seconds0 = game.seconds || SECONDS;
   const { chromium } = require('playwright');
@@ -1023,17 +1045,7 @@ async function captureOnce(key) {
     const context = await browser.newContext({ viewport: game.view, deviceScaleFactor: game.scale, hasTouch: game.touch !== false, locale: 'en-US',
       serviceWorkers: game.route ? 'block' : 'allow', bypassCSP: game.bypassCSP });
     const my = {};
-    if (game.route) await game.route(context, my);
-    const page = await context.newPage();
-    const url = new URL(`/${slug}/`, SITE);
-    url.search = new URLSearchParams({ labRunSource: 'agent', lang: 'en', ...game.query });
-    await page.goto(url.href, { waitUntil: 'load' });
-    // Navigation follows host redirects when present. The capture routes match paths on either host.
-    if (game.loadWait ?? !['cinderhill', 'ant-promotion'].includes(key)) await sleep(2500);
-    // The recording notice is true (this play is recorded as an agent run); it is hidden only so it is not in the picture.
-    await page.addStyleTag({ content: '.lab-notice, #labNotice, [data-lab-notice] { visibility: hidden !important; }' }).catch(() => {});
-    await game.start(page, my);
-    if (game.route && my.patch !== 'done') throw new Error('The capture changes did not match the live game files');
+    const page = await openGame(key, context, my);
     const tick = async () => { const t0 = Date.now(); await game.step(page, my); await sleep(Math.max(0, 1000 / fps - (Date.now() - t0))); };
     for (let i = 0; i < game.warm * fps; i++) await tick();
     // Some games are only worth showing from a certain moment: play on until it comes (a minute at most, unless the game says).
@@ -1112,7 +1124,7 @@ async function captureOnce(key) {
         if (size(file) <= LARGE_MAX) break;
       }
       large = size(file);
-    } else if (game.large) console.log(`${slug}: no large still, the screenshot is ${pngWidth(from)} px wide`);
+    } else if (game.large) throw new Error(`${slug}: no large still, the screenshot is ${pngWidth(from)} px wide`);
     // SHEET=1: a contact sheet for judging (six frames evenly through the loop, then the last and first frames side by
     // side, which is the seam) in the candidate's folder.
     if (process.env.SHEET) {
@@ -1132,10 +1144,18 @@ async function captureOnce(key) {
 }
 
 // LOCK=dir: one capture at a time across processes (a loaded machine drops screencast frames).
-async function locked(fn) {
-  const lock = process.env.LOCK; if (!lock) return fn();
-  for (;;) { try { mkdirSync(lock); break; } catch { await sleep(2000); } }
-  try { return await fn(); } finally { rmSync(lock, { recursive: true, force: true }); }
+export async function locked(fn, lock, waitMs = 120000) {
+  const deadline = performance.now() + waitMs;
+  for (;;) {
+    try { mkdirSync(lock); break; } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      if (statSync(lock, { throwIfNoEntry: false })?.isDirectory() === false) throw error;
+      const left = deadline - performance.now();
+      if (left <= 0) throw new Error(`Timed out waiting for capture lock ${lock}`);
+      await sleep(Math.min(2000, left));
+    }
+  }
+  try { return await fn(); } finally { rmdirSync(lock); }
 }
 
 async function checkCombatPreviews() {
@@ -1211,14 +1231,12 @@ async function checkCombatPreviews() {
   console.log('Preview recipe checks passed. The verifiers rejected their dull cases.');
 }
 
-if (process.argv[2] === '--check') {
-  await checkCombatPreviews();
-} else {
-  await main();
+if (import.meta.main) {
+  if (process.argv[2] === '--check') await checkCombatPreviews();
+  else await main();
 }
 
 async function main() {
-  mkdirSync(OUT, { recursive: true });
   // VARIANTS=file.mjs: more entries, keyed `slug:name` (its default export is an object like GAMES). Helpers the entries
   // may use are passed to the module's `make` export when it has one.
   if (process.env.VARIANTS) {
@@ -1226,13 +1244,71 @@ async function main() {
     Object.assign(GAMES, typeof mod.make === 'function' ? mod.make({ sleep, clamp, stick, zoomOn, PHONE, GAMES }) : mod.default);
   }
   const asked = process.argv.slice(2), slugs = asked.length ? asked : Object.keys(GAMES).filter(k => !k.includes(':'));
-  const done = [];
-  for (const slug of slugs) {
-    if (!GAMES[slug]) { console.error(`no such game: ${slug}`); process.exitCode = 1; continue; }
-    try { const d = await locked(() => capture(slug)); if (!slug.includes(':')) done.push(d); } catch (error) { console.error(`${slug}: ${error.message}`); process.exitCode = 1; }
+  mkdirSync(OUT, { recursive: true });
+  await locked(() => captureSet(slugs, OUT, capture), process.env.LOCK || join(OUT, '.capture-lock'));
+}
+
+function readSizes(out) {
+  const sizes = new Map();
+  let rows;
+  try { rows = JSON.parse(readFileSync(join(out, 'sizes.json'), 'utf8')); }
+  catch (error) {
+    if (error.code === 'ENOENT') return sizes;
+    throw new Error(`Cannot read sizes.json: ${error.message}`);
   }
-  // sizes.json keeps the last numbers of every game; a run of some games replaces only theirs.
-  let old = []; try { old = JSON.parse(readFileSync(join(OUT, 'sizes.json'), 'utf8')); } catch { /* first run */ }
-  const all = Object.keys(GAMES).filter(k => !k.includes(':')).map(slug => done.find(d => d.slug === slug) || old.find(d => d.slug === slug)).filter(Boolean);
-  writeFileSync(join(OUT, 'sizes.json'), JSON.stringify(all, null, 1) + '\n');
+  if (!Array.isArray(rows)) throw new Error('Expected an array in sizes.json');
+  for (const row of rows) {
+    if (typeof row?.slug !== 'string' || !row.slug.trim() || sizes.has(row.slug) ||
+        ![row.still, row.loop, row.seconds, row.ms, row.fps, ...('large' in row ? [row.large] : [])].every(n => Number.isFinite(n) && n > 0))
+      throw new Error('Invalid or duplicate entry in sizes.json');
+    sizes.set(row.slug, row);
+  }
+  return sizes;
+}
+
+// Every replacement is a same-filesystem rename. Keep the old files linked until the last rename (sizes.json).
+function publish(stage, out, files) {
+  const undo = [];
+  try {
+    for (const name of files) {
+      const dest = join(out, name), backup = join(stage, '.old-' + undo.length);
+      mkdirSync(dirname(dest), { recursive: true });
+      const existed = existsSync(dest);
+      if (existed) linkSync(dest, backup);
+      renameSync(join(stage, name), dest);
+      undo.push(() => existed ? renameSync(backup, dest) : rmSync(dest));
+    }
+  } catch (error) {
+    for (const restore of undo.reverse()) restore();
+    throw error;
+  }
+}
+
+export async function captureSet(keys, out, take) {
+  if (!keys.length) return;
+  for (const key of keys) if (!Object.hasOwn(GAMES, key)) throw new Error(`no such game: ${key}`);
+  const sizes = keys.some(key => !key.includes(':')) ? readSizes(out) : null;
+  const stage = mkdtempSync(join(out, '.capture-')), files = new Set();
+  try {
+    for (const key of new Set(keys)) {
+      const candidate = key.includes(':'), folder = candidate ? key.replace(':', '-') : '';
+      const dir = join(stage, folder), slug = key.split(':')[0];
+      mkdirSync(dir, { recursive: true });
+      const entry = await take(key, dir);
+      for (const suffix of ['-loop', '', '-m', '-s', ...(GAMES[key].large ? ['-l'] : [])]) {
+        const file = join(folder, slug + suffix + '.webp');
+        if (!size(join(stage, file))) throw new Error(`Empty preview: ${file}`);
+        files.add(file);
+      }
+      if (existsSync(join(dir, 'sheet.png'))) files.add(join(folder, 'sheet.png'));
+      if (!candidate) sizes.set(slug, entry);
+    }
+    if (sizes) {
+      writeFileSync(join(stage, 'sizes.json'), JSON.stringify([...sizes.values()], null, 1) + '\n');
+      files.add('sizes.json');
+    }
+    publish(stage, out, files);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
 }
