@@ -118,7 +118,7 @@ browser ── WebSocket ──> Worker (/crumbwar/play)
 1. **One Room Durable Object per room, server-authoritative.** The client sends only a heading, a move flag and a sprint flag. The server owns position, health, score and food. Cost: every room pays for its own tick loop; nothing is shared between rooms.
 2. **A separate Worker**, `games-crumbwar`, on routes more specific than the static site's. The static site's deploy and this one cannot break each other. This adds one Worker to deploy. The static site's `worker-settings.mjs` reserves both `crumbwar` and `haul` so experiments cannot use either path.
 3. **Fixed 20 Hz tick, snapshots at 10 Hz.** Each client gets its snapshot on the tick that matches its ant id (odd or even), so the send cost is spread over both ticks. Other ants are drawn 150 ms in the past and interpolated. Cost: you see other ants 150 ms plus latency late. Bites are resolved on the server, so a bite that looked like a hit can miss. There is no lag compensation yet.
-4. **A room cannot hibernate while it runs.** The tick loop is a timer, and a timer keeps the object in memory (Cloudflare documentation). The room uses the hibernation WebSocket API anyway, because it is the documented API and costs nothing. When the last person leaves, the room stops its loop after 5 seconds, drops the world and can then be evicted. Bots never play alone.
+4. **A room cannot hibernate while it runs.** The tick loop is a timer, and a timer keeps the object in memory (Cloudflare documentation). The room uses the hibernation WebSocket API anyway, because it is the documented API and costs nothing. When the last person leaves, the room stops its loop immediately. The resume timer can keep it awake for another 30 seconds in Crumbwar or 12 seconds in Haul. Bots never play alone.
 5. **No game state in storage.** The world lives in memory only. Storage holds two small things for alerts (see "Alerts"): one row per running room, and the regional list of alerts. A deploy or an eviction ends the round for that room. The page reconnects by itself (4 tries) and a ghost of a dropped player is kept 30 seconds so a short network gap resumes the same ant.
 
 ## Netcode
@@ -153,11 +153,29 @@ Original base measurements (local, Node bench, each person steering; superseded 
 
 ## Cost
 
-From the Cloudflare pricing page, read 2026-11-23, Workers Paid:
+[Workers Paid](https://developers.cloudflare.com/durable-objects/platform/pricing/) includes 400,000 GB-s of Durable Object duration and 1 million Durable Object requests per month. All Workers on the account share both allowances. Cloudflare rounds each overage up to the next million units. Even 1 GB-s over the allowance costs $12.50. The pricing example bills 500,000 excess GB-s as 1 million GB-s.
 
-- A room that runs all month is 128 MB for 2.59 million seconds, about 331,776 GB-s, about $4.15 at $12.50 per million GB-s. A room runs only while a person is in it.
-- An incoming WebSocket message is billed as 1/20 of a request. A player who sends 20 messages a second for an hour costs about $0.0005. Outgoing messages are free.
-- So 1000 people online around the clock, 60 to a room, is about 17 rooms, about $70 a month in duration, plus about $390 a month in messages if every one of them steers 20 times a second. Real play sends far fewer: the page sends only when the heading changes by 2 steps or a flag changes. Measure the real rate with players before trusting either figure.
+Each awake room uses 128 MB for billing. One room-hour uses 3,600 × 0.128 = 460.8 GB-s. A room awake for 30 days uses 331,776 GB-s.
+
+Account analytics checked on 2026-12-22 covered 2026-11-22 to 2026-12-23. The account used 3,562 GB-s, under 1% of the allowance. This Worker used 2,268 GB-s of that total. The busiest day used 737 GB-s.
+
+## Shared room budget, 2026-12-22
+
+One SQLite-backed `RoomLedger` named `global` counts each awake room once across all regions. Classic, Feast, Rush, casual Haul, server practice, Arena matches and keyed load tests share **60 room-hours per UTC day and 550 per UTC month**. Practice against the browser bot uses no room.
+
+The guard limits awake room time to keep the games inside the duration allowance. We reserve 100,000 GB-s for other Workers and planned club rooms. We keep another 40,000 GB-s as margin. That leaves 260,000 GB-s, or 564 whole room-hours. The monthly admission limit is 550 room-hours (253,440 GB-s). That averages about 18 room-hours a day. The daily limit allows 60 on a busy day.
+
+- **Measurement.** `src/budget.mjs` measures elapsed wall time from the first seat through the last timer, including reconnect grace, rematch voting and Arena sockets waiting for a peer or settlement. Rooms report about once a minute and at shutdown. A unanimous Haul rematch vote advances the next report to check the budget before resetting the table. The ledger splits intervals at midnight UTC, stores integer milliseconds per day and sums the current month. Random report IDs make retries safe after a lost reply. No player or room identifier enters the ledger.
+- **Closure.** The Worker caches the verdict per isolate for up to 30 seconds or until UTC midnight. It checks joins before room assignment and checks Arena reservations, queue pairing and socket entry. A spent month takes precedence over a spent day. Arena returns HTTP 503 with `error` set to `budget-day` or `budget-month`. Queued or inviting clients receive `budgetReason` on status. Sockets close with 4030 and the same reason. The game frames still use protocol 6 in Crumbwar. Older pages can play but may retry after a budget close until reloaded. Crumbwar stops on its next closed report. Haul and Arena allow an existing seat to reconnect and finish the round. No new round starts once the room knows the budget is closed.
+- **Operations.** Authenticated metrics and single-room status include `budget` across all modes. Regional status returns it in `X-Room-Budget`. A missing reading is `null`. The existing health feed gets a `budget_closed` alert with the global totals, limits and reason. Edit [src/budget-limits.mjs](src/budget-limits.mjs) and redeploy to change the thresholds. Zero closes admission on the next successful check. Raising a limit preserves existing totals. Restore the previous limits and redeploy to undo the change.
+- **Failure.** A ledger error or two-second timeout leaves admission open. Each isolate logs at most one ledger failure a minute. Rooms save failed intervals in SQLite and retry on the next report or by alarm after shutdown. Rooms retry for up to 31 days. Arena retries until its one-day result cleanup. The ledger keeps receipts for 32 days. A reset can lose time since the last report.
+- **Scope.** This is an admission threshold. Concurrent rooms can exceed it during the reporting and cache intervals, while finishing rounds or throughout an outage. Existing rooms running older code can outlive a deploy.
+
+The ledger does not limit Durable Object requests. Each incoming WebSocket message counts as 1/20 of a request. Heavy use can add $0.15 per started million excess requests. The ledger also excludes Worker requests and CPU even for refused joins, duration outside measured intervals, storage, logs, traces and other Workers.
+
+The owner can set an account-wide Durable Objects spending limit or email alert under [Billing → Spend Management](https://developers.cloudflare.com/billing/manage/spend-management/). This change sets neither.
+
+The SQLite and fake-clock checks are in `test/budget.test.mjs`, `test/arena-http.test.mjs` and `test/arena-match.test.mjs`.
 
 ## Measurements
 

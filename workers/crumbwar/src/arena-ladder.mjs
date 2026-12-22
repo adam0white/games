@@ -406,7 +406,7 @@ export class Arena extends DurableObject {
     const id = p.id;
     const ticket = this.#ticket(id);
     if (action === 'status') {
-      if (ticket) {
+      if (ticket && !body.closed) {
         if (now - ticket.seen >= 5000) this.sql.exec('UPDATE tickets SET seen=? WHERE player=?', now, id);
         this.#pair(p, ticket, now, samples);
       }
@@ -549,12 +549,13 @@ export class Arena extends DurableObject {
     return reply;
   }
 
-  roster(id, player) {
+  roster(id, player, closed) {
     this.sql.exec('UPDATE players SET seen=? WHERE id=?', Date.now(), player);
     const row = this.#match(id);
     if (!row || !player || (player !== row.a && player !== row.b)) return null;
     if (row.ended === null && row.started === null && row.expires <= Date.now()) return null;
-    return claimFor(row);
+    // A closed budget still allows a running match to reconnect and settle.
+    return closed ? { ...claimFor(row), started: row.started !== null } : claimFor(row);
   }
 
   start(claim) {

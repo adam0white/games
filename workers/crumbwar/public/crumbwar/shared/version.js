@@ -15,6 +15,13 @@ export function lagCloseCode(session) {
 export const UPDATE_CODE = 4005;
 // The named room on a friend's invite has no seat for another player.
 export const ROOM_FULL_CODE = 4009;
+// Both games stop reconnecting on a budget close, even when the reason is missing.
+export const BUDGET_CODE = 4030;
+export const isBudgetReason = reason => reason === 'budget-day' || reason === 'budget-month';
+export function budgetClose(code, reason) {
+  if (isBudgetReason(reason)) return reason;
+  return code === BUDGET_CODE ? 'budget-day' : null;
+}
 // A room refuses a join from a Worker of another protocol with this status. The Worker then asks for another room.
 export const STALE_ROOM_STATUS = 421;
 // Rooms from before rooms reported a protocol ran protocol 1: PROTO was 1 from the first commit until this check.

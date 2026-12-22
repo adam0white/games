@@ -5,7 +5,7 @@ import { ANTS, FRAME_EVERY, FINAL_HARVEST_SPEED, loserStart } from '../public/ha
 import { HAUL_VERSION, PRACTICE_MODE, packFrame, rematchesUsedUp } from '../public/haul/play/wire.js';
 import { extendGroove, nextSeries, scoreGame } from '../public/haul/play/series.js';
 import { applyHaulInput, BotScheduler } from './haul-bot-scheduler.mjs';
-import { STALE_ROOM_STATUS, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
+import { BUDGET_CODE, STALE_ROOM_STATUS, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
 
 const STEP_MS = 1000 / HZ, RESUME_MS = 12_000, VOTE_MS = 90_000;
@@ -55,9 +55,23 @@ export class HaulRoom {
     this.finishedAt = null;
   }
 
+  closeBudget(reason) {
+    if (!this.state) return;
+    this.closedReason = reason;
+    if (!this.state.result) return; // Send the final frame before closing the table.
+    for (const ws of this.clients.keys()) {
+      try { ws.close(BUDGET_CODE, reason); } catch {}
+    }
+    this.clients.clear();
+    this.ghosts.clear();
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.expire();
+  }
+
   joinable() {
     if (!this.state) return true;
-    if (this.practice) return false;
+    if (this.practice || this.closedReason) return false;
     return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && this.state.cracker.owner === null && !this.state.result;
   }
 
@@ -78,6 +92,10 @@ export class HaulRoom {
     const reserved = this.ghosts.get(resume);
     if (resume && !previous && !reserved) return refuse('refusedGone', 410, 'gone');
     const returning = previous || reserved;
+    if (returning && q.has('budget')) {
+      this.closeBudget(q.get('budget'));
+      if (!this.state) return new Response('finished', { status: 410 });
+    }
     const recover = q.get('recover') === '1' && returning?.receipt;
     const deadline = Number(q.get('deadline'));
     if (q.has('deadline') && Date.now() >= deadline) return refuse('refusedFull', 409, 'seat reservation expired');
@@ -111,6 +129,7 @@ export class HaulRoom {
     // permanent departure cannot inherit that human's result or cloth.
     this.roster[seat] ??= c.token;
     host.stat.joins++;
+    host.clock.start();
     this.send(c, JSON.stringify({ kind: 'welcome', room: host.name, seat, token: c.token }));
     this.broadcast();
     if (!this.maybeRematch() && c.again) this.send(c, '{"kind":"waiting"}');
@@ -126,6 +145,8 @@ export class HaulRoom {
       if (g.until <= now) this.ghosts.delete(key);
     }
     if (this.state && !this.clients.size && !this.ghosts.size) {
+      this.host.clock.stop();
+      this.closedReason = null;
       this.state = null;
       this.round = 0;
       this.report();
@@ -204,9 +225,23 @@ export class HaulRoom {
     this.report();
   }
 
-  maybeRematch() {
+  maybeRematch(checked = false) {
     const voters = [...this.clients.values()];
     if (!this.state?.result || !voters.length || this.ghosts.size || !voters.every(c => c.again)) return false;
+    if (this.closedReason) return false;
+    // Early rounds can end before the first minute report. Charge elapsed
+    // time on a vote and check the roster again after the RPC.
+    if (!checked && this.host.env.ROOM_LEDGER) {
+      if (!this.checking) {
+        this.checking = true;
+        const state = this.state;
+        this.host.ctx.waitUntil(this.host.clock.flush().then(() => {
+          this.checking = false;
+          if (this.state === state) this.maybeRematch(true);
+        }));
+      }
+      return false;
+    }
     this.reset(voters.every(c => c.cloth));
     this.broadcast();
     this.start();
@@ -320,6 +355,7 @@ export class HaulRoom {
     this.wallTicks++;
     this.activeSteps = (this.activeSteps || 0) + 1; // bill room-minutes in wall time
     if (this.wallTicks % FRAME_EVERY === 0 || s.result) this.broadcast();
+    if (s.result && this.closedReason) return this.closeBudget(this.closedReason);
     if (s.result) this.lastResultReport = this.finishedAt = Date.now();
     if (this.wallTicks % HZ === 0) this.checkPeers(Date.now());
     const admissionClosed = !locked && previousTick < 10 * HZ && (s.tick >= 10 * HZ || s.cracker.owner !== null);

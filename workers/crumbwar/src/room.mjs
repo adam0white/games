@@ -9,7 +9,8 @@ import * as P from '../public/crumbwar/shared/proto.js';
 import { createWorld, step, addAnt, removeAnt, addFood, setInput, standings } from './sim.mjs';
 import { think, balance, pickColony } from './bots.mjs';
 import * as net from './net.mjs';
-import { lagCloseCode, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
+import { RoomClock } from './budget.mjs';
+import { BUDGET_CODE, lagCloseCode, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { HaulRoom } from './haul-room.mjs';
 import { HAUL_VERSION, isHaulMode } from '../public/haul/play/wire.js';
 import { ROOM_COUNTS, delta } from './metrics.mjs';
@@ -22,6 +23,8 @@ const IDLE_TICKS = 90 * C.TICK_HZ, LAG_TICKS = 8 * C.TICK_HZ, RESUME_MS = 30_000
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.clock = new RoomClock(this, reason => this.closeBudget(reason),
+      () => this.ctx.storage.setAlarm(Date.now() + 300_000));
     this.world = null; this.clients = new Map(); this.ghosts = new Map(); this.timer = null; this.emptyTimer = null; this.name = ''; this.mode = null; this.cap = 0; this.burn = 0;
     this.stat = { wakes: 0, late10: 0, late50: 0, maxLate: 0, dropped: 0, bytesOut: 0, msgsOut: 0, msgsIn: 0, kicks: 0, quietMax: 0, stallMax: 0, slowWindows: 0 };
     for (const k of ROOM_COUNTS) this.stat[k] = 0; // joins, kicks by reason, refusals by reason: see metrics.mjs
@@ -42,6 +45,20 @@ export class Room extends DurableObject {
     } catch {}
     // A socket that outlived the memory it belonged to has no ant. Close it; the page joins again.
     for (const ws of ctx.getWebSockets()) try { ws.close(4002, 'restart'); } catch {}
+  }
+
+  alarm() { return this.clock.retryPending(); }
+
+  closeBudget(reason) {
+    if (this.haul) return this.haul.closeBudget(reason);
+    if (!this.world) return;
+    for (const ws of this.clients.keys()) {
+      try { ws.close(BUDGET_CODE, reason); } catch {}
+    }
+    this.clients.clear();
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.stopEmpty();
   }
 
   people() { return this.haul ? this.haul.clients.size : this.clients.size; }
@@ -113,6 +130,7 @@ export class Room extends DurableObject {
     this.ctx.acceptWebSocket(ws);
     const client = { ws, ant: a, view: net.newView(), ackSeq: 0, tokens: MSG_BURST, tokenTick: w.tick, changed: w.tick, seen: w.tick, sentTicks: new Uint32Array(LAG_TICKS + 1), pinged: w.tick, lagRetryUntil: ghost?.lagRetryUntil ?? 0, ip, token: t[0].toString(16).padStart(8, '0') + t[1].toString(16).padStart(8, '0') };
     a.client = client; this.clients.set(ws, client); this.stat.joins++;
+    this.clock.start();
     this.send(client, net.welcome(a, w.tick, t[0], t[1], this.name, this.mode, !!w.breakUntil));
     this.start(); this.report(undefined, q.get('reservation'));
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -174,6 +192,7 @@ export class Room extends DurableObject {
   }
 
   stopEmpty() {
+    this.clock.stop();
     clearTimeout(this.emptyTimer); this.emptyTimer = null;
     this.ghosts.clear();
     this.report({ roomMinutes: this.minutes(), ...delta(this.stat, this.sent) });

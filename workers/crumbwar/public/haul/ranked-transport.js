@@ -1,6 +1,6 @@
 import { ANTS } from './play/rules.js';
 import { HAUL_VERSION, unpackFrame } from './play/wire.js';
-import { UPDATE_CODE } from '../crumbwar/shared/version.js';
+import { budgetClose, UPDATE_CODE } from '../crumbwar/shared/version.js';
 
 export const apiBase = '/haul/api/arena/';
 
@@ -33,9 +33,15 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
     socket = null;
     old?.close();
   }
-  function disconnected(code) {
+  function disconnected(code, reason) {
     detach();
     if (closed) return;
+    const budget = budgetClose(code, reason);
+    if (budget) {
+      closed = true;
+      lost(code, budget);
+      return;
+    }
     onStatus('connecting');
     phase('reconnecting');
     // The match owns the grace period. A longer client deadline allows time to
@@ -60,7 +66,7 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
       if (Date.now() - received > 6000) disconnected(1006);
       else if (seat != null) send('p');
     }, 2000);
-    current.onclose = e => { if (socket === current) disconnected(e.code); };
+    current.onclose = e => { if (socket === current) disconnected(e.code, e.reason); };
     current.onmessage = e => {
       if (closed || socket !== current) return;
       received = Date.now();

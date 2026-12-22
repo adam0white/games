@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { haulAdapter as game } from './haul-adapter.mjs';
+import { RoomClock } from './budget.mjs';
+import { BUDGET_CODE } from '../public/crumbwar/shared/version.js';
 import { POOL } from './arena-config.mjs';
 
 const GRACE_MS = 12_000, HEARTBEAT_MS = 12_000, WATCHDOG_MS = 120_000;
@@ -17,6 +19,16 @@ export class ArenaMatch extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.saved = ctx.storage.kv.get('match');
+    this.clock = new RoomClock(this, reason => {
+      // A running Arena match always settles and never rematches in this object.
+      if (this.saved.phase !== 'waiting') return;
+      for (const [seat, peer] of this.peers.entries()) {
+        if (peer) this.disconnect(seat, peer, BUDGET_CODE, reason);
+      }
+      this.finish(VOID(reason));
+    }, () => {
+      if (this.saved?.phase === 'settled') return this.scheduleCleanup();
+    });
     this.peers = [null, null];
     this.missingSince = [null, null];
     this.remaining = [GRACE_MS, GRACE_MS];
@@ -76,6 +88,8 @@ export class ArenaMatch extends DurableObject {
     ws.accept();
     const peer = { ws, heard: now, bucket: this.buckets[seat] ??= { refill: now, tokens: 20 } };
     this.peers[seat] = peer;
+    // Standard sockets also hold the match awake while waiting for a peer.
+    this.clock.start();
     if (previous) previous.ws.close(4001, 'seat replaced');
     ws.addEventListener('message', e => this.message(seat, peer, e.data));
     ws.addEventListener('close', () => this.drop(seat, peer));
@@ -161,6 +175,7 @@ export class ArenaMatch extends DurableObject {
   drop(seat, peer) {
     if (this.peers[seat] !== peer) return;
     this.peers[seat] = null;
+    if (this.saved.phase !== 'running' && !this.peers.some(Boolean)) this.clock.stop();
     if (this.saved.phase === 'running') {
       this.missingSince[seat] = Date.now();
       this.notifyAbsence(seat, this.missingSince[seat]);
@@ -231,6 +246,7 @@ export class ArenaMatch extends DurableObject {
     }
     this.pendingResult = null;
     clearInterval(this.timer);
+    if (!this.peers.some(Boolean)) this.clock.stop();
     if (this.saved.result.reason === 'horn') this.broadcast();
     this.requestDelivery();
   }
@@ -277,7 +293,14 @@ export class ArenaMatch extends DurableObject {
     this.write({ phase: 'settled', checked, deleteAt });
     for (const seat of [0, 1]) this.tellResult(seat);
     // The retry alarm is still armed if installing the cleanup alarm fails.
-    await this.ctx.storage.setAlarm(deleteAt);
+    await this.scheduleCleanup();
+  }
+
+  // Never replace the watchdog or settlement retry with a reporting alarm.
+  scheduleCleanup() {
+    const { deleteAt } = this.saved;
+    const retry = this.ctx.storage.kv.get('unreported');
+    return this.ctx.storage.setAlarm(retry ? Math.min(deleteAt, Date.now() + 300_000) : deleteAt);
   }
 
   tellResult(seat) {
@@ -299,7 +322,8 @@ export class ArenaMatch extends DurableObject {
     if (!this.saved) return;
     if (this.saved.phase === 'settled') {
       if (!this.saved.deleteAt) return this.retainLegacyResult();
-      if (Date.now() < this.saved.deleteAt) return this.ctx.storage.setAlarm(this.saved.deleteAt);
+      await this.clock.retryPending();
+      if (Date.now() < this.saved.deleteAt) return this.scheduleCleanup();
       await this.ctx.storage.deleteAll();
       this.saved = undefined;
       return;

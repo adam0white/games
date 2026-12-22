@@ -9,7 +9,7 @@ One Worker serves Haul and the three Crumbwar modes on `pocketpicnic.party`.
 
 One Durable Object runs each room. Casual Haul admits up to two human seats. Practice has a separate directory and one human seat per table. Both use Haul's order protocol. The other modes stream individual ant movement. Modes have separate rooms and directories.
 
-**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Crumbwar and Haul’s carry page send `noindex` on `pocketpicnic.party`. Haul itself allows indexing.
+**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Crumbwar and Haul allow indexing on `pocketpicnic.party`. Haul’s carry page sends `noindex`.
 
 This is a technical base. The design choices and their costs are in [DECISIONS.md](DECISIONS.md). Art and game feel come later.
 
@@ -44,6 +44,23 @@ node loadtest/load.mjs --url wss://pocketpicnic.party --key <key> --clients 60 -
 ```
 
 `GET /crumbwar/api/metrics?lt=<key>` returns hourly totals for the last 14 days, per region: joins, refusals and kicks by reason, room-minutes, peak people. See [DECISIONS.md](DECISIONS.md), "Metrics read path".
+
+**Awake room time.** Crumbwar and Haul share admission limits of **60 room-hours per UTC day and 550 per UTC month**. The guard aims to keep room duration inside the account's allowance. Reporting delays, rounds in progress and ledger outages can let rooms exceed these limits.
+
+[Workers Paid](https://developers.cloudflare.com/durable-objects/platform/pricing/) includes 400,000 GB-s of Durable Object duration and 1 million Durable Object requests per month. All Workers on the account share both allowances. Cloudflare rounds each overage up to the next million units. Even 1 GB-s over the allowance costs $12.50.
+
+Each awake room uses 128 MB for billing. One room-hour uses 3,600 × 0.128 = 460.8 GB-s.
+
+Account analytics checked on 2026-12-22 covered 2026-11-22 to 2026-12-23. The account used 3,562 GB-s, under 1% of the allowance. This Worker used 2,268 GB-s of that total. The busiest day used 737 GB-s.
+
+We reserve 100,000 GB-s for other Workers and planned club rooms. We keep another 40,000 GB-s as margin. That leaves 260,000 GB-s, or 564 whole room-hours. The monthly admission limit is 550 room-hours (253,440 GB-s). That averages about 18 room-hours a day. The daily limit allows 60 on a busy day.
+
+The ledger does not limit Durable Object requests. Each incoming WebSocket message counts as 1/20 of a request. Heavy use can add $0.15 per started million excess requests. The ledger also excludes Worker requests and CPU even for refused joins, duration outside measured intervals, storage, logs, traces and other Workers.
+
+The owner can set an account-wide Durable Objects spending limit or email alert under [Billing → Spend Management](https://developers.cloudflare.com/billing/manage/spend-management/). This change sets neither.
+
+- Read `budget` on authenticated metrics or single-room status for global UTC room-hours, limits, `open` and `reason`. Regional status keeps its list and returns the same JSON in `X-Room-Budget`.
+- To raise the limits, edit `DAY_ROOM_HOURS` or `MONTH_ROOM_HOURS` in [src/budget-limits.mjs](src/budget-limits.mjs) and redeploy. Set either to zero and redeploy to close new online play while the ledger is reachable.
 
 **Before a deploy that changes `public/crumbwar/shared/` or `src/net.mjs`:** a test fails until you decide whether old pages and new rooms can still play together. If they cannot, raise `PROTO` in `shared/config.js`, then record the new fingerprint the test prints. The Worker then reloads old pages and stops sending people to rooms still running the old code. See [DECISIONS.md](DECISIONS.md), "Version check".
 

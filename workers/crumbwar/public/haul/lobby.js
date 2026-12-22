@@ -1,4 +1,5 @@
 import { apiBase, connectDuel } from './ranked-transport.js';
+import { isBudgetReason } from '../crumbwar/shared/version.js';
 import { DAY_MS, PROVISIONAL_GAMES } from './ratings.js';
 import { tables } from './lobby-words.js';
 import { BOT_ANCHORS } from './bot-anchors.js';
@@ -25,6 +26,15 @@ function follow(on) {
 let initialized = false, offline = false, entering = false, noticeSeen = false, lastProfile = null;
 let message = '', game, practiceFrame, settingsDraw, settings, recorder;
 let resetProbes = 0, doorPicker = false, arenaFallback = false, tab = '', drawnHome;
+let budget = null;
+function stopMatching(reason) {
+  if (!isBudgetReason(reason)) return false;
+  budget = reason;
+  follow(false);
+  arenaFallback = false;
+  clearTimeout(pollTimer);
+  return true;
+}
 const homes = ['climb', 'doors', 'arena'];
 const queryHome = new URLSearchParams(location.search).get('home');
 const home = () => settings?.get('home') || (homes.includes(queryHome) ? queryHome : 'climb');
@@ -84,7 +94,8 @@ async function api(action, body, humanCheck) {
   });
   if (response.status === 401 && action === 'status') return null;
   if (!response.ok) {
-    const reply = action === 'guest' ? await response.json().catch(() => ({})) : {};
+    const reply = await response.json().catch(() => null) ?? {};
+    if (isBudgetReason(reply.error)) throw new Error(reply.error);
     if (reply.code === 'turnstile-required' && reply.sitekey && !humanCheck) {
       throw Object.assign(new Error('humanCheck'), { sitekey: reply.sitekey });
     }
@@ -274,10 +285,11 @@ $('pick-bot').onclick = () => { doorPicker = !doorPicker; if (doorPicker) tab = 
 $('next-bot').onclick = () => { const bot = nextBot(); if (bot) return act('challenge', terms(bot)); };
 
 function draw() {
-  const match = lobby?.match;
-  const queued = !match && lobby?.queued;
-  const invite = !match && !queued && lobby?.invite;
-  const incoming = !match && !queued && !invite && inviteToken;
+  const match = !budget && lobby?.match;
+  // Preserve a local Coach game already in progress when the queue closes.
+  const queued = budget ? Boolean(practiceFrame) : !match && lobby?.queued;
+  const invite = !budget && !match && !queued && lobby?.invite;
+  const incoming = !budget && !match && !queued && !invite && inviteToken;
   const idle = !match && !queued && !invite && !incoming;
   const queuePractice = queued && Boolean(practiceFrame);
   $('choices').hidden = !idle;
@@ -290,6 +302,10 @@ function draw() {
   $('incoming').hidden = !incoming || !initialized || offline;
   $('reload').hidden = !offline || queuePractice;
   drawHome(idle);
+  if (budget) {
+    for (const id of ['main-actions', 'first-goal', 'first-skip', 'invite-host', 'arena-terms', 'bot-ladder', 'tab-bots', 'cancel-queue']) $(id).hidden = true;
+    $('solo').hidden = false;
+  }
   if (!queued) stopQueuePractice();
   const offer = queued && !practiceFrame && lobby.offer;
   $('bot-offer').hidden = !offer;
@@ -300,7 +316,8 @@ function draw() {
   $('queue-practice').textContent = t(practiceFrame ? 'stop' : 'whileWaiting');
 
   let status = message ? t(message) : '';
-  if (offline) status = t(queuePractice ? 'queueReconnecting' : 'offline');
+  if (budget) status = t(budget);
+  else if (offline) status = t(queuePractice ? 'queueReconnecting' : 'offline');
   else if (queued) {
     const seconds = Math.floor((lobby.waitMs ?? 0) / 1000);
     const elapsed = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -366,7 +383,7 @@ async function prepareNotice() {
 
 function schedule() {
   clearTimeout(pollTimer);
-  if (entering) return;
+  if (entering || budget) return;
   if (lobby?.queued || lobby?.invite || lobby?.match) pollTimer = setTimeout(refresh, 1000);
   else if (lobby?.bots?.some(bot => bot.reason === 'bot-cap')) {
     // A stale response just after reset gets a few short retries.
@@ -387,15 +404,16 @@ async function refresh() {
     if (generation !== current) return;
     if (message !== 'offerChanged' || !next?.match) message = lobby?.invite && !next?.invite && !next?.match ? 'expired' : '';
     lobby = next; publicLobby = publicState; initialized = true; offline = false;
+    stopMatching(next?.budgetReason);
     if (!next?.queued && !next?.invite && !next?.match) follow(false);
     draw();
     if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
     else if (arenaFallback && next?.queued && next.offer?.rated && !practiceFrame) {
       await act('fallback', terms(next.offer));
     }
-  } catch {
+  } catch (error) {
     if (generation !== current) return;
-    offline = true;
+    offline = !stopMatching(error.message);
     draw();
   } finally { if (generation === current) schedule(); }
 }
@@ -432,9 +450,13 @@ async function act(action, body = {}) {
   if (playing && !autoOffer) noticeSeen = canRecord();
   draw();
   try {
-    if (!lobby) lobby = await makeGuest();
+    if (!lobby) {
+      lobby = await makeGuest();
+      if (stopMatching(lobby?.budgetReason)) return;
+    }
     if (action === 'tester-unlock' && !read('notes.k')) return;
     if (action !== 'guest') lobby = await api(action, body);
+    if (stopMatching(lobby?.budgetReason)) return;
     if (action === 'tester-unlock') {
       const result = $('tester-result');
       if (result && read('notes.k')) result.hidden = false;
@@ -446,15 +468,17 @@ async function act(action, body = {}) {
     if (lobby.match && following &&
         (lobby.match.kind !== 'bot' || action === 'challenge' || action === 'fallback')) await enter(lobby.match);
   } catch (error) {
+    if (stopMatching(error.message)) return;
     // A lost response may have created a ticket or match. Read before offering a retry.
     if (error.message === 'offerChanged') follow(false);
     try {
       lobby = await api('status');
+      if (stopMatching(lobby?.budgetReason)) return;
       message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'profileChanged', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
       if (action === 'claim' && (lobby?.match || message === 'unavailable')) clearLink();
       if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) follow(true);
       if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
-    } catch { offline = true; }
+    } catch (error) { offline = !stopMatching(error.message); }
   } finally { busy = false; draw(); schedule(); }
 }
 
@@ -588,7 +612,7 @@ async function enter(match) {
       const nextTerms = assigned ? resumeLabel(assigned) : rematchOffer && t('rematchTerms', { status: t(rematchOffer.reason) });
       $('rematch-terms').textContent = [rematchError && t(rematchError), nextTerms].filter(Boolean).join(' · ');
       rematch.textContent = t(assigned ? 'resume' : rematchOffer ? 'rematch' : 'retry');
-      rematch.hidden = !assigned && !rematchOffer && !rematchError;
+      rematch.hidden = isBudgetReason(rematchError) || (!assigned && !rematchOffer && !rematchError);
       rematch.disabled = Boolean(rematchGuard) || readingSettlement;
     }
     async function readSettlement(key = '') {
@@ -615,6 +639,13 @@ async function enter(match) {
         if (!lobby?.match) throw new Error('failed');
         begin(lobby.match);
       } catch (error) {
+        if (stopMatching(error.message)) {
+          rematchOffer = null;
+          rematchError = budget;
+          readingSettlement = false;
+          translateMatch();
+          return;
+        }
         await readSettlement(error.message === 'offerChanged' ? 'offerChanged' : 'failed');
       }
     };
@@ -647,7 +678,8 @@ async function enter(match) {
         const outcome = reason === 'void' ? 'void' : winner === null ? 'tie' : winner === seat ? 'won' : 'lost';
         finish(outcome, outcome === 'void' ? 'voidMatch' : outcome, reason === 'forfeit');
       },
-      async lost(code) {
+      async lost(code, reason) {
+        if (stopMatching(reason)) return finish('lost-connection', budget);
         let settled;
         try { settled = await api('status'); } catch { /* The return link remains available. */ }
         const recent = settled?.recent.find(row => row.matchId === match.id);

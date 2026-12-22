@@ -18,7 +18,7 @@ hook.deregister();
 
 // Drive Worker upgrades, events and timers in-process. The simulation and wire codec are real.
 function arena(t, kind = 'ranked', settings = {}, backingLadder) {
-  if (!backingLadder) t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
+  if (!backingLadder) t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 100_000 });
   class Socket extends EventTarget {
     sent = [];
     accept() {}
@@ -42,11 +42,16 @@ function arena(t, kind = 'ranked', settings = {}, backingLadder) {
   const players = settings.players ?? [crypto.randomUUID(), ['practice', 'bot'].includes(kind) ? null : crypto.randomUUID()];
   const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000, ...settings };
   let saved, alarmAt;
+  const extra = new Map();
   const tasks = [];
   const ctx = { id: { name: claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
-    kv: { get: () => structuredClone(saved), put(_key, data) { saved = structuredClone(data); } },
+    kv: {
+      get: key => structuredClone(key === 'match' ? saved : extra.get(key)),
+      put(key, data) { if (key === 'match') saved = structuredClone(data); else extra.set(key, structuredClone(data)); },
+      delete: key => extra.delete(key),
+    },
     async setAlarm(at) { alarmAt = at; }, async deleteAlarm() { alarmAt = null; },
-    async deleteAll() { saved = undefined; },
+    async deleteAll() { saved = undefined; extra.clear(); },
   } };
   const ladder = backingLadder ?? {
     starts: 0, calls: [], receipts: new Map(), allow: true,
@@ -498,4 +503,60 @@ test('anti-cheat round 2: a fresh socket does not refill the seat message allowa
   socket.input('p');
   socket.input('p');
   assert.equal(socket.closed, 1008, 'the second socket inherits the drained allowance');
+});
+
+test('Arena counts waiting, grace and delayed settlement and finishes a round after closure', async t => {
+  const a = arena(t);
+  const intervals = [];
+  a.env.ROOM_LEDGER = { getByName: () => ({ report(rows) {
+    intervals.push(...rows);
+    return { open: false, reason: 'budget-day' };
+  } }) };
+  t.mock.method(console, 'error', () => {});
+  const start = Date.now(), left = await a.enter(0);
+  a.advance(10_000, [left]);
+  const right = await a.enter(1);
+  a.advance(2000, [left, right]);
+  right.close(1000);
+  a.advance(10_000, [left]);
+  const back = await a.enter(1);
+  a.advance(38_000, [left, back]);
+  await a.flush();
+  assert.equal(intervals.length, 1);
+  assert.equal(intervals[0].to - start, 60_000);
+  assert.equal(a.saved.phase, 'running');
+  a.ladder.loseAck = true;
+  a.advance(5000, [left, back]);
+  await a.flush();
+  assert.equal(a.saved.phase, 'terminal');
+  a.advance(5000);
+  await a.match.alarm();
+  await a.flush();
+  assert.equal(left.result().reason, 'horn');
+  assert.equal(intervals.length, 2);
+  assert.equal(intervals[1].from, intervals[0].to);
+  assert.equal(intervals[1].to, Date.now());
+  assert.equal(intervals[1].to - start, 70_000);
+});
+
+test('Arena retries a failed final report without losing the result cleanup deadline', async t => {
+  const a = arena(t, 'practice');
+  const attempts = [];
+  t.mock.method(console, 'error', () => {});
+  a.env.ROOM_LEDGER = { getByName: () => ({ report(rows) {
+    attempts.push(rows);
+    if (attempts.length === 1) throw new Error('unavailable');
+    return { open: true };
+  } }) };
+  const left = await a.enter(0);
+  a.advance(45_000, [left]);
+  await a.flush();
+  assert.equal(left.result().reason, 'horn');
+  const deadline = a.saved.deleteAt;
+  assert.ok(a.alarmAt > Date.now() && a.alarmAt < deadline);
+  a.restart();
+  t.mock.timers.setTime(a.alarmAt);
+  await a.match.alarm();
+  assert.deepEqual(attempts[1], attempts[0]);
+  assert.equal(a.alarmAt, deadline);
 });

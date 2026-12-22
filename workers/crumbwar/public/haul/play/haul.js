@@ -1,5 +1,6 @@
 import { HAUL_VERSION, MAX_REMATCHES, rematchesUsedUp } from "./wire.js";
 import { tables as lobbyWords } from "../lobby-words.js";
+import { isBudgetReason } from "../../crumbwar/shared/version.js";
 import { connectHaul } from "./transport.js";
 import { connectPractice } from "./practice-transport.js";
 import { pullForce } from "./decision.js";
@@ -328,12 +329,13 @@ function translate() {
   $("gear").setAttribute("aria-label", w.settingsLabel);
   $("gear").title = w.settingsLabel;
   const retry = status === "lost" || status === "addressLimit";
+  const full = isBudgetReason(status);
   $("practice").textContent = retry ? w.retryPractice : w.practice;
-  $("play").hidden = entryMode === "practice" && status !== "updated";
+  $("play").hidden = full || (entryMode === "practice" && status !== "updated");
   $("change-rival").textContent = w.changeRival;
-  $("practice").hidden = entryMode === "rival" || status === "updated";
+  $("practice").hidden = !full && (entryMode === "rival" || status === "updated");
   $("welcome-title").textContent = w.title;
-  $("welcome-copy").textContent = status === "addressLimit" ? w.addressLimitHelp : w.copy;
+  $("welcome-copy").textContent = full ? lobbyWords[lang][status] : status === "addressLimit" ? w.addressLimitHelp : w.copy;
   $("play").innerHTML =
     (!kitReady
       ? w.loading
@@ -614,7 +616,8 @@ function onStatus(s) {
     pendingRematch = false;
     $("rematch-status").textContent = "";
   }
-  if (s === "lost" || s === "updated" || s === "addressLimit") {
+  // Keep a delivered score visible when the server closes the table at the horn.
+  if (s === "lost" || s === "updated" || s === "addressLimit" || (isBudgetReason(s) && !state?.result)) {
     endRecord("lost-connection");
     armed = false;
     if (captureAttached) mountNotice(false);
@@ -775,7 +778,7 @@ function spendReason(effect, w) {
   return "";
 }
 function updateRematch() {
-  const finished = Boolean(state?.result && !connection?.recordingMode && rematchesUsedUp(state.round));
+  const finished = Boolean(state?.result && !connection?.recordingMode && (rematchesUsedUp(state.round) || isBudgetReason(status)));
   if (!$("back").dataset.ranked) {
     const exit = $("more-games");
     exit.hidden = queuedPractice && !finished;
@@ -794,7 +797,7 @@ function updateRematch() {
   if (early > 0 && Number.isFinite(early) && state?.result && !finished) { clearTimeout(rematchTimer); rematchTimer = setTimeout(updateRematch, early + 2); }
   $("rematch").disabled = finished || !admittedFrame || !state?.result || status !== "connected"
     || pendingRematch || early > 0;
-  if (finished) $("rematch-status").textContent = t().tableFinished;
+  if (finished) $("rematch-status").textContent = isBudgetReason(status) ? lobbyWords[lang][status] : t().tableFinished;
   $("change-rival").hidden = finished || queuedPractice || state?.mode !== "practice";
   $("change-rival").disabled = $("change-rival").hidden || $("rematch").disabled;
   const cloth = $("cloth-vote");
@@ -889,7 +892,7 @@ function showPreview(target) {
 function update() {
   updateRematch();
   const w = t();
-  $("status").textContent = state?.result && status === "connected" ? w.final : (w[status] || w.ready);
+  $("status").textContent = state?.result && (status === "connected" || isBudgetReason(status)) ? w.final : (w[status] || w.ready);
   if (state?.mode === "practice" && status === "connected" && !state.result) $("status").textContent = w.practiceMatch;
   if (state?.series) $("status").textContent += ` · ${state.series.game}/5`;
   const name = opponentName(), id = botId();

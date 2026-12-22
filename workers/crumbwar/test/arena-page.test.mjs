@@ -204,6 +204,7 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
           code: token ? 'turnstile-failed' : 'turnstile-required' }, { status: 403 });
       }
       if (action === 'guest') network.guest = true;
+      if (network.budget && ['join', 'challenge'].includes(action)) return Response.json({ error: network.budget }, { status: 503 });
       if (action === 'tester-unlock') {
         assert.ok(network.guest);
         assert.ok(saved['notes.k']);
@@ -707,6 +708,63 @@ test('an unavailable ranked service leaves Coach available and restores the Aren
   assert.ok(p.get('ranked').visible && p.get('invite-host').visible);
   assert.equal(p.get('tab-bots')['aria-expanded'], 'true');
   assert.ok(p.get('bot-ladder').visible);
+});
+
+test('a budget refusal offers local Coach and stops the Arena queue', async t => {
+  const p = await page(t, 'en', { home: 'arena' });
+  p.network.budget = 'budget-day';
+  await p.press('ranked');
+  await p.poll();
+  assert.deepEqual(p.calls.at(-1), ['POST', 'join']);
+  assert.equal(p.get('feedback').textContent, 'Tables are full for today. Come back tomorrow.');
+  p.press('lobby-language');
+  assert.equal(p.get('feedback').textContent, 'Bugün için tüm masalar dolu. Yarın tekrar gel.');
+  assert.deepEqual(p.actions(), [tables.tr.solo]);
+  p.press('solo');
+  assert.equal(new URL(p.get('solo').href).searchParams.get('mode'), 'practice');
+});
+
+test('the queue stops polling at closure and leaves the local game running', async t => {
+  const p = await page(t, 'tr', { reloadQueue: true });
+  p.press('queue-practice');
+  const frame = p.get('queue-game').children[0];
+  p.snap.budgetReason = 'budget-month';
+  await p.poll();
+  const count = p.calls.length;
+  await p.poll();
+  assert.equal(p.calls.length, count);
+  assert.equal(p.get('feedback').textContent, 'Bu ay için tüm masalar dolu.');
+  assert.ok(frame.visible);
+  p.press('queue-practice');
+  assert.deepEqual(p.actions(), [tables.tr.solo]);
+});
+
+test('a budget close on a ranked socket is final', async t => {
+  const p = await page(t, 'en', { match: { kind: 'ranked', id: crypto.randomUUID() } });
+  await p.press('resume');
+  p.sockets[0].onclose({ code: 4030, reason: 'budget-month' });
+  await p.poll();
+  assert.equal(p.sockets.length, 1);
+  assert.equal(p.get('match-state').textContent, 'Tables are full for this month.');
+  assert.ok(p.get('back').visible);
+});
+
+test('a refused bot rematch keeps the settled result and hides the retry button', async t => {
+  const match = { kind: 'bot', botId: 'tug', botElo: 1400, rated: true, id: crypto.randomUUID() };
+  const p = await page(t, 'en', { match });
+  await p.press('resume');
+  const ws = p.sockets[0];
+  ws.onmessage({ data: JSON.stringify({ kind: 'welcome', seat: 0, mode: 'practice' }) });
+  p.snap.match = null;
+  p.snap.recent = [{ matchId: match.id, botId: 'tug', result: 'win', rated: true, delta: 11 }];
+  ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'horn', winner: 0 }) });
+  await p.poll();
+  p.network.budget = 'budget-day';
+  await p.press('bot-rematch');
+  assert.equal(p.get('settled-rating').textContent, '+11 Elo');
+  assert.equal(p.get('rematch-terms').textContent, tables.en['budget-day']);
+  assert.equal(p.get('bot-rematch').hidden, true);
+  assert.equal(p.sockets.length, 1);
 });
 
 test('Arena Play accepts one rated fallback using the current offer terms', async t => {
