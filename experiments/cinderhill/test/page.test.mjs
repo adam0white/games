@@ -513,8 +513,8 @@ for (const [tool, y, kind] of [['raid', 394, KIND.RAID], ['trail', 394, KIND.FOR
   });
 }
 
-for (const [tool, key, y] of [['raid', 'Enter', 23], ['trail', ' ', 27]]) {
-  test(`keyboard ${tool} keeps the ring cell under a heap`, () => {
+for (const [tool, key, y, target] of [['raid', 'Enter', 23, 23], ['trail', ' ', 27, 28]]) {
+  test(`keyboard ${tool} uses terrain and carcass priority under a heap`, () => {
     const { sim, keyAt, keyDown, api } = ford(tool);
     if (tool === 'trail') {
       sim.beast[0] = 0;
@@ -524,7 +524,7 @@ for (const [tool, key, y] of [['raid', 'Enter', 23], ['trail', ' ', 27]]) {
     }
     Object.assign(keyAt, { x: 79, y });
     keyDown(key);
-    assert.deepEqual([...api.log()[0].points], [79, y]);
+    assert.deepEqual([...api.log()[0].points], [79, target]);
   });
 }
 
@@ -540,19 +540,19 @@ test('the Skirmish credits a raid on the raised meat at the north ford', () => {
   assert.equal(api.tutorial().step, 2);
 });
 
-test('a heap under the edge of the live beetle abdomen cannot take its raid', () => {
+for (const amount of [0, 1]) test(`the beetle abdomen preserves a ground raid with ${amount} food behind it`, () => {
   const { sim, api, surface, drawOverlay } = ford();
   api.setCamera({ x: 80.5, y: 50, z: 44 });
   sim.beast[0] = 10;
   sim.beast[1] = 38 * sim.L.sw + 80;
   sim.mission = { ...sim.mission, beast: { hp: 10, range: 4 } };
   sim.pileAmount.fill(0);
-  sim.pileAmount[0] = 1;
+  sim.pileAmount[0] = amount;
   sim.pileCell[0] = 36 * sim.L.sw + 78;
   drawOverlay(1000);
   surface.pointerdown(finger(150, 302));
   surface.pointerup(finger(150, 302));
-  assert.deepEqual([...api.log()[0].points], [80, 38]);
+  assert.deepEqual([...api.log()[0].points], [78, 33]);
 });
 
 for (const [name, mode, events, expected] of [

@@ -29,36 +29,29 @@ function hitsFood(v, x, y, pile, garden) {
 //        2 | Live friendly trail badge | Last drawn
 //        3 | Rival banner or door      | Raid
 //        4 | Live beetle or ant        | Raid beetle, nearest friendly colony ant
-//        5 | Keyboard cell             | Exact pile before nearby Forage assistance
-//        6 | Raised food               | Pointer only, last painted of 16 shader slots
-//        7 | Terrain                   | Raid cell or nearby Forage pile, else none
+//        5 | Raised food               | Pointer only, last painted of 16 shader slots
+//        6 | Terrain                   | Raid cell or nearby Forage pile, else none
 export function hitTest(input, view, targets) {
   const { focus } = input;
-  const { x, y, s } = focus ? project(view, focus.x + 0.5, focus.y + 0.5) : input;
-  // All points behind the camera project to the same placeholder while the view catches up.
-  const projected = s !== 0;
+  const { x, y } = focus ? project(view, focus.x + 0.5, focus.y + 0.5) : input;
   const { chips = [], badges = [], ants = [], tool, door, beetle, terrain, garden, piles = [] } = targets;
   const chip = !focus && chips.find(p => Math.abs(p.x - x) < 44 && Math.abs(p.y - y) < 24);
   if (chip) return { type: 'chip', fight: chip.f };
-  const badge = projected && badges.findLast(p => onBadge(p, x, y, p.label));
+  const badge = badges.findLast(p => onBadge(p, x, y, p.label));
   if (badge) return { type: 'badge', slot: badge.slot };
 
-  const w = focus ? { x: focus.x + 0.5, y: focus.y + 0.5 } : terrain && unproject(view, x, y, terrain, garden);
+  const w = terrain && unproject(view, x, y, terrain, garden);
   if (tool === 'raid') {
     if (door) {
-      // Keep the original target at 3.2 as well as the higher Garden banner.
       const banner = project(view, door.x, door.y, 3.2);
-      const raised = garden && project(view, door.x, door.y, 4.6);
-      if ((projected && Math.abs(banner.x - x) < 34 && Math.abs(banner.y - y) < 20) ||
-          (projected && raised && Math.abs(raised.x - x) <= 26 && Math.abs(raised.y - y) <= 9) ||
+      if ((Math.abs(banner.x - x) < 34 && Math.abs(banner.y - y) < 20) ||
           (Math.abs(w.x - door.x) <= 6 && Math.abs(w.y - door.y) <= 6)) {
         return { type: 'door', x: Math.floor(door.x), y: Math.floor(door.y) };
       }
     }
     if (beetle) {
       const center = project(view, beetle.x + 0.5, beetle.y + 0.5, 1);
-      const onBody = beetle.body?.some(p => ((x - p.x) / p.a) ** 2 + ((y - p.y) / p.b) ** 2 <= 1);
-      if ((projected && (onBody || Math.hypot(center.x - x, center.y - y) < 44)) ||
+      if (Math.hypot(center.x - x, center.y - y) < 44 ||
           (Math.abs(w.x - beetle.x) <= 4 && Math.abs(w.y - beetle.y) <= 4)) {
         return { type: 'beetle', x: beetle.x, y: beetle.y };
       }
@@ -73,16 +66,20 @@ export function hitTest(input, view, targets) {
   if (tool !== 'raid' && tool !== 'trail') return null;
 
   const food = p => ({ type: 'food', x: p.x, y: p.y });
-  if (focus) {
-    const exact = piles.find(p => p.x === focus.x && p.y === focus.y);
-    if (exact) return food(exact);
-  } else {
+  const cx = Math.floor(w.x), cy = Math.floor(w.y);
+  // Keyboard orders use the terrain under the projected ring, even behind a heap.
+  if (!focus) {
     // Both fragment shaders overwrite the previous colour on every hit.
     for (let i = Math.min(16, piles.length) - 1; i >= 0; i--) {
-      if (hitsFood(view, x, y, piles[i], garden)) return food(piles[i]);
+      const pile = piles[i];
+      if (!hitsFood(view, x, y, pile, garden)) continue;
+      // Keep a raid that already reaches this cell. The beetle overlay can
+      // hide food, but its outline never enlarges the raid target.
+      if (tool === 'raid' && ((pile.x === cx && pile.y === cy) ||
+          beetle?.body?.some(p => ((x - p.x) / p.a) ** 2 + ((y - p.y) / p.b) ** 2 <= 1))) break;
+      return food(pile);
     }
   }
-  const cx = Math.floor(w.x), cy = Math.floor(w.y);
   if (tool === 'raid') return { type: 'ground', x: cx, y: cy };
 
   // Near a miss, prefer the carcass, then Manhattan distance, then the original pile slot.
