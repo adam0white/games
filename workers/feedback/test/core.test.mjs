@@ -47,7 +47,14 @@ const call = (env, path, { token = TESTER, who, method = 'GET', body, type = 'ap
   method, body: body === undefined ? undefined : (body instanceof Uint8Array ? body : JSON.stringify(body)),
   headers: { ...(typeof token === 'string' ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'Content-Type': type }) },
 }), env, who !== undefined ? who : (typeof token === 'string' ? SERVICE : token));
-const audio = new Uint8Array(400).fill(7);
+// A one-second MP4 movie header for the storage and transcription tests.
+const audio = Buffer.alloc(400);
+audio.writeUInt32BE(400);
+audio.write('moov', 4);
+audio.writeUInt32BE(108, 8);
+audio.write('mvhd', 12);
+audio.writeUInt32BE(1000, 28);
+audio.writeUInt32BE(1000, 32);
 
 test('without a person Access vouched for, tester paths give nothing; staff paths need Access and the staff token', async () => {
   const env = fakeEnv();
@@ -194,6 +201,10 @@ test('a voice insert that landed but reported an error keeps its audio', async (
   const response = await call(env, 'notes?client_id=abcdefgh12', { method: 'POST', body: audio, type: 'audio/webm' });
   assert.equal(response.status, 200);
   assert.equal(env.objects.size, 1);
+  // Older clients without a receipt id still have a committed row pointing to the unique key.
+  await assert.rejects(call(env, 'notes', { method: 'POST', body: audio, type: 'audio/webm' }), /network/);
+  const row = env.sqlite.prepare('SELECT audio_key FROM messages WHERE client_id IS NULL').get();
+  assert.ok(env.objects.has(row.audio_key));
 });
 
 test('a reply marks handled only the notes of the tester it goes to', async () => {
@@ -239,6 +250,7 @@ test('bad input is refused', async () => {
   assert.equal((await call(env, 'notes', { method: 'POST', body: { text: 'x'.repeat(6001) } })).status, 400);
   assert.equal((await call(env, 'notes', { method: 'POST', body: audio, type: 'video/mp4' })).status, 415);
   assert.equal((await call(env, 'notes', { method: 'POST', body: new Uint8Array(10), type: 'audio/mp4' })).status, 400);
+  assert.equal((await call(env, 'notes', { method: 'POST', body: new Uint8Array(400), type: 'audio/webm' })).status, 400);
   const odd = await (await call(env, 'notes', { method: 'POST', body: { text: 'ok', game: '../x', build: '<b>' } })).json();
   assert.equal(odd.message.game, null);
 });
@@ -254,6 +266,88 @@ test('a voice note keeps its audio, then gets a transcript and an English text',
   assert.deepEqual([note.lang, note.translated, note.audio, note.game], ['tr', '[English] merhaba oyun güzel', true, 'ant-promotion']);
   const played = await call(env, 'staff/audio?id=1', { token: STAFF });
   assert.equal(played.headers.get('Content-Type'), 'audio/mp4');
+});
+
+test('recording timestamps over three minutes are refused before R2, D1 or AI', async () => {
+  const env = fakeEnv();
+  // WebM Info (two milliseconds per tick), or a streaming Cluster with no declared duration.
+  function webm(ms, live) {
+    const bytes = Buffer.alloc(220);
+    bytes.set([0x1a, 0x45, 0xdf, 0xa3, 0x80, 0x18, 0x53, 0x80, 0x67, 0xff]);
+    if (live) {
+      bytes.set([0x1f, 0x43, 0xb6, 0x75, 0xff, 0xe7, 0x83, 0x02, 0xbf, 0x20, 0xa3, 0x85, 0x81], 10);
+      bytes.writeInt16BE(ms - 180000, 23);
+    } else {
+      bytes.set([0x15, 0x49, 0xa9, 0x66, 0x91, 0x2a, 0xd7, 0xb1, 0x83, 0x1e, 0x84, 0x80, 0x44, 0x89, 0x88], 10);
+      bytes.writeDoubleBE(ms / 2, 25);
+    }
+    return bytes;
+  }
+  function ogg(ms) {
+    const bytes = Buffer.alloc(220);
+    bytes.write('OggS');
+    bytes.set([1, 19], 26);
+    bytes.write('OpusHead', 28);
+    bytes.writeUInt16LE(312, 38);
+    bytes.write('OggS', 47);
+    bytes.writeBigInt64LE(BigInt(48 * ms + 312), 53);
+    bytes.set([1, 145], 73);
+    return bytes;
+  }
+  function mp4(ms) {
+    const bytes = Buffer.from(audio);
+    bytes.writeUInt32BE(ms, 32);
+    return bytes;
+  }
+  function fragmented(ms) {
+    const bytes = mp4(0);
+    bytes.write('mdhd', 12);
+    // Two short trun boxes using the default sample duration from tfhd.
+    bytes.writeUInt32BE(20, 116);
+    bytes.write('tfhd', 120);
+    bytes.writeUInt32BE(8, 124);
+    bytes.writeUInt32BE(1, 132);
+    for (const at of [136, 156]) {
+      bytes.writeUInt32BE(20, at);
+      bytes.write('trun', at + 4);
+      bytes.writeUInt32BE(1, at + 8);
+      bytes.writeUInt32BE(at === 136 ? 90000 : ms - 90000, at + 12);
+    }
+    return bytes;
+  }
+  for (const [type, clip] of [['audio/webm', webm], ['audio/webm', ms => webm(ms, true)], ['audio/ogg', ogg], ['audio/mp4', mp4], ['audio/mp4', fragmented]]) {
+    const send = ms => call(env, 'notes', { method: 'POST', body: clip(ms), type });
+    const count = env.objects.size;
+    const response = await send(180001);
+    assert.equal(response.status, 413, type);
+    assert.equal(env.objects.size, count);
+    assert.equal(env.sqlite.prepare('SELECT COUNT(*) AS n FROM messages').get().n, count);
+    assert.equal(env.calls.length, count * 2);
+    assert.equal((await send(180000)).status, 200, type);
+  }
+});
+
+test('the duration limit also applies to WAV, MP3 and ADTS AAC uploads', async () => {
+  const env = fakeEnv();
+  for (const time of [179, 181]) {
+    const wav = Buffer.alloc(44 + time * 8000);
+    wav.write('RIFF');
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt32LE(8000, 28);
+    wav.write('data', 36);
+    wav.writeUInt32LE(time * 8000, 40);
+    const frames = (size, samples, header) => {
+      const bytes = Buffer.alloc(size * Math.floor(time * 48000 / samples));
+      for (let at = 0; at < bytes.length; at += size) bytes.set(header, at);
+      return bytes;
+    };
+    const mp3 = frames(384, 1152, [0xff, 0xfb, 0x94]);
+    const aac = frames(16, 1024, [0xff, 0xf1, 0x4c, 0x40, 2, 0, 0]);
+    for (const [type, body] of [['audio/wav', wav], ['audio/mpeg', mp3], ['audio/aac', aac]]) {
+      assert.equal((await call(env, 'notes', { method: 'POST', body, type })).status, time < 180 ? 200 : 413, type);
+    }
+  }
 });
 
 test('a failed transcription keeps the note and the audio, and a retry completes it', async () => {
@@ -409,6 +503,67 @@ test('a resend of the note that reached the daily limit gets its receipt, not 42
   assert.equal((await again.json()).message.id, (await first.json()).message.id);
   assert.equal((await call(env, 'notes', { method: 'POST', body: { text: 'new', client_id: 'cid-next-0001' } })).status, 429);
   assert.equal((await call(env, 'notes', { method: 'POST', body: audio, type: 'audio/webm' })).status, 429, 'voice too');
+});
+
+test('only one concurrent submission takes the last slot in either rolling quota', async () => {
+  for (const [kind, limit] of [['text', 150], ['voice', 60]]) {
+    const env = fakeEnv();
+    const seed = env.sqlite.prepare("INSERT INTO messages (tester, dir, kind, created_at) VALUES ('t1', 'in', ?, ?)");
+    for (let i = 1; i < limit; i++) seed.run(kind, Date.now());
+    const send = id => kind === 'text'
+      ? call(env, 'notes', { method: 'POST', body: { text: 'last', client_id: id } })
+      : call(env, 'notes?client_id=' + id, { method: 'POST', body: audio, type: 'audio/webm' });
+    const responses = await Promise.all(['last-slot-a', 'last-slot-b'].map(send));
+    assert.deepEqual(responses.map(r => r.status).sort(), [200, 429], kind);
+    assert.equal(env.sqlite.prepare('SELECT COUNT(*) AS n FROM messages').get().n, limit);
+    assert.equal(env.calls.filter(c => c.model === 'chat').length, 1);
+    assert.equal(env.objects.size, kind === 'voice' ? 1 : 0);
+    const winner = await responses.find(r => r.ok).json();
+    const retry = await send(responses[0].ok ? 'last-slot-a' : 'last-slot-b');
+    assert.equal((await retry.json()).message.id, winner.message.id);
+  }
+});
+
+test('an R2 put that stores the upload but loses its response leaves no unclaimed file', async () => {
+  for (const path of ['notes', 'staff/reply']) {
+    const env = fakeEnv();
+    const put = env.LAB.put;
+    env.LAB.put = async (...args) => { await put(...args); throw new Error('response lost'); };
+    const opts = path === 'notes' ? { body: audio, type: 'audio/webm' }
+      : { token: STAFF, body: { tester: 't1', text: 'Done', image: { type: 'image/png', data: Buffer.alloc(120).toString('base64') } } };
+    await assert.rejects(call(env, path, { method: 'POST', ...opts }), /response lost/);
+    assert.equal(env.objects.size, 0, path);
+    assert.equal(env.sqlite.prepare('SELECT COUNT(*) AS n FROM messages').get().n, 0);
+  }
+});
+
+test('a lost staff receipt can be retried without another message, picture, translation or email', async () => {
+  const env = fakeEnv();
+  const client_id = 'request-001';
+  await call(env, 'notes', { method: 'POST', body: { text: 'note', client_id } });
+  const send = id => call(env, 'staff/reply', { token: STAFF, method: 'POST', body: {
+    tester: 't1', text: 'Done', client_id: id, handled: [1], image: { type: 'image/png', data: Buffer.alloc(120).toString('base64') },
+  } });
+  const first = await (await send(client_id)).json();
+  assert.equal(first.message.dir, 'out');
+  await call(env, 'thread'); // Reading the first reply would allow a second email.
+  const again = await (await send(client_id)).json();
+  assert.equal(again.message.id, first.message.id);
+  assert.equal(again.emailed, false);
+  assert.equal(env.calls.length, 2);
+  assert.equal(env.mail.length, 1);
+  // Simulate two sends both missing the initial lookup. The unique index must settle the race.
+  const prepare = env.DB.prepare;
+  let missed = false;
+  env.DB.prepare = sql => !missed && /client_id = \?/.test(sql)
+    ? { bind: () => ({ first: async () => { missed = true; return null; } }) } : prepare(sql);
+  assert.equal((await (await send(client_id)).json()).message.id, first.message.id);
+  assert.ok(missed);
+  assert.equal(env.objects.size, 1);
+  assert.equal(env.mail.length, 1);
+  assert.equal((await (await call(env, 'thread')).json()).messages.length, 2);
+  assert.equal((await send('bad')).status, 400);
+  assert.notEqual((await (await send('request-002')).json()).message.id, first.message.id);
 });
 
 test('a retry after a failed translation keeps the transcript: no second transcription', async () => {

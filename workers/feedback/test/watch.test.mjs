@@ -8,6 +8,17 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 const LIB = new URL('../watch/clones.sh', import.meta.url).pathname;
+
+test('the pinned prompt requires a tracked proposal before a deferred note can be handled', () => {
+  const prompt = readFileSync(new URL('../watch/handle-notes.md', import.meta.url), 'utf8');
+  const proposal = prompt.slice(prompt.indexOf('**Something larger'), prompt.indexOf('**An answer'));
+  assert.match(proposal, /Left as a proposal/);
+  assert.match(proposal, /existing open bead/);
+  assert.match(proposal, /same anchor/);
+  assert.match(proposal, /bd dolt push/);
+  assert.match(proposal, /leave the note open/);
+  assert.match(proposal, /DEFER <path>\/NOTES\.md#<anchor> lab-<id>/);
+});
 const root = mkdtempSync(join(tmpdir(), 'feedback-watch-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 const env = {

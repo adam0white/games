@@ -26,6 +26,9 @@ function serve(messages, calls) {
         const open = url.searchParams.get('unhandled') === '1';
         const page = messages.filter(m => m.id > from && (!open || (m.dir === 'in' && !m.handled_at))).slice(0, 500);
         response.end(JSON.stringify({ testers: [], messages: page }));
+      } else if (url.pathname === '/notes/api/staff/reply') {
+        if (calls.length === 1) return response.destroy();
+        response.end(JSON.stringify({ message: note(1, { dir: 'out' }) }));
       } else response.end(JSON.stringify({ ok: true, removed: 1 }));
     });
   });
@@ -66,6 +69,37 @@ test('asks pairs a question with an answer that sits on a later page', async () 
     assert.match(stdout, /^ANSWERED/m);
     assert.match(stdout, /#601 from/);
   } finally { server.close(); }
+});
+
+test('all honors --after and prints the rest of the exchange across pages', async () => {
+  const calls = [];
+  const server = await serve(Array.from({ length: 503 }, (_, i) => note(i + 1)), calls);
+  try {
+    const { stdout } = await run(server, ['all', '--after', '2']);
+    assert.doesNotMatch(stdout, /^#2 from/m);
+    assert.match(stdout, /^#503 from/m);
+    assert.deepEqual(calls.map(c => c.query), ['?after=2', '?after=502']);
+  } finally { server.close(); }
+});
+
+test('reply and ask give staff a reusable request id when the response is lost', async () => {
+  for (const command of ['reply', 'ask']) {
+    const calls = [];
+    const server = await serve([], calls);
+    try {
+      const args = [command, 't1', 'invented', '--as-is'];
+      const first = await run(server, args);
+      assert.notEqual(first.code, 0);
+      const id = calls[0].body.client_id;
+      assert.match(id, /^[a-f0-9-]{36}$/);
+      assert.ok(first.stderr.includes('--request-id ' + id));
+      const retry = await run(server, [...args, '--request-id', id]);
+      assert.equal(retry.code, 0);
+      assert.deepEqual(calls[1].body, calls[0].body);
+      await run(server, args);
+      assert.notEqual(calls[2].body.client_id, id, 'a deliberate repeat is a new message');
+    } finally { server.close(); }
+  }
 });
 
 test('tester remove tells the Worker first, and a policy it cannot empty still leaves the person refused', async () => {
