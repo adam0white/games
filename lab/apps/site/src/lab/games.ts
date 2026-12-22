@@ -28,7 +28,7 @@ export const LAB_PROTOTYPES: readonly string[] = [
   'nightshift',
   'flock',
   'vine',
-  // Lab pages that stay in the lab (adam0white/games `experiments/lab/<name>/`); each sends under its folder name.
+  // Small games in `experiments/small/<name>/` send records under their folder names.
   'thankful',
   'pitch',
   'ring',

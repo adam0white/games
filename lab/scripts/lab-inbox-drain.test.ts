@@ -38,6 +38,13 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
       size: 1,
     });
     const records = Array.from({ length: 24 }, (_, i) => entry(i + 1));
+    const selected = { ...entry(25), game: 'fox' };
+    const runs = ['pass', 'fox'].map((game) => ({
+      game,
+      id: game,
+      key: `runs/${day}/${game}.json.gz`,
+      hour: `${day}T12`,
+    }));
     const saved = entry(100, 'note');
     const savedText = JSON.stringify({ ...saved, v: 2, data: 'retained' });
     writeFileSync(join(root, `.lab-inbox/linked-index-${day}.json`), JSON.stringify({ records: [saved] }));
@@ -50,7 +57,8 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
       import { gzipSync } from 'node:zlib';
       import { syncBuiltinESMExports } from 'node:module';
       import timers from 'node:timers/promises';
-      const root = ${JSON.stringify(root)}, day = ${JSON.stringify(day)}, records = ${JSON.stringify(records)};
+      const root = ${JSON.stringify(root)}, day = ${JSON.stringify(day)}, records = ${JSON.stringify([...records, selected])};
+      const runs = ${JSON.stringify(runs)};
       let now = Date.now(), active = 0;
       Date.now = () => now;
       const log = value => fs.appendFileSync(root + '/calls', JSON.stringify(value) + '\\n');
@@ -67,7 +75,8 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
       child.execFileSync = (_cmd, args) => {
         const key = args[4].replace('hf-lab/', ''), file = args[args.indexOf('--file') + 1];
         log({ type: 'sync', key });
-        if (key === 'private/index.json') fs.writeFileSync(file, '{"runs":[]}');
+        if (key === 'private/index.json') fs.writeFileSync(file, JSON.stringify({ runs }));
+        else if (key.startsWith('runs/')) fs.writeFileSync(file, gzipSync(JSON.stringify({ game: runs.find(r => r.key === key).game, run: {} })));
         else if (key === 'private/linked-index.json') fs.writeFileSync(file, JSON.stringify({ days: [day] }));
         else if (key === 'private/linked-index/' + day + '.json') fs.writeFileSync(file, JSON.stringify({ records }));
         else payload(key, file);
@@ -93,10 +102,10 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
       syncBuiltinESMExports();
     `,
     );
-    const run = () =>
+    const run = (flag = '--drain') =>
       execFileSync(
         process.execPath,
-        ['--import', join(root, 'preload.mjs'), join(root, 'scripts/lab-inbox.ts'), '--drain'],
+        ['--import', join(root, 'preload.mjs'), join(root, 'scripts/lab-inbox.ts'), flag],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
       );
     const calls = () =>
@@ -104,7 +113,23 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
         .trim()
         .split('\n')
         .map((line) => JSON.parse(line));
+    // A filtered run skips unrelated payloads, including a cached note, but keeps all receipts for the drain.
+    expect(() => run('--game=')).toThrow(/Expected one --game=slug/);
+    expect(run('--game=fox')).toContain('1 linked records (0 pending');
+    expect(
+      calls()
+        .filter((c) => /^(linked|runs)\//.test(c.key))
+        .map((c) => c.key),
+    ).toEqual([selected.key, runs[1]?.key]);
+    const html = readFileSync(join(root, '.lab-inbox/index.html'), 'utf8');
+    expect(html).toContain('Lab inbox · fox');
+    expect(html).not.toContain('retained');
+    expect(
+      JSON.parse(readFileSync(join(root, `.lab-inbox/linked-index-${day}.json`), 'utf8')).records,
+    ).toHaveLength(26);
+    writeFileSync(join(root, 'calls'), '');
     const first = run();
+    expect(first).toContain('2 legacy runs (1 new)');
     const firstCalls = calls();
     const starts = firstCalls.filter((call) => call.type === 'start');
     expect(starts).toHaveLength(25);
@@ -121,7 +146,7 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
     expect(first).toContain('1 pending');
     expect(
       JSON.parse(readFileSync(join(root, `.lab-inbox/linked-index-${day}.json`), 'utf8')).records,
-    ).toHaveLength(25);
+    ).toHaveLength(26);
     expect(readFileSync(join(root, `.lab-inbox/linked/${player}-${saved.id}.json`), 'utf8')).toBe(savedText);
     for (const record of records.slice(1))
       expect(
