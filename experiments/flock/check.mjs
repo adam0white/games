@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { leftEdge, rightEdge } from './sim.js';
-import { beats, mergeBest, shown, nextStreak, streakOn, rankOf } from './records.js';
+import { beats, dayOf, mergeBest, shown, nextStreak, streakOn, rankOf } from './records.js';
 
 // Records (records.js), in Node before any browser opens: what beats a best, how the daily streak counts, the ranks.
 assert.equal(beats(null, 30, { allHome: true, pace: 'standard' }), true, 'a first all-home win is a best');
@@ -24,11 +24,14 @@ assert.deepEqual(mergeBest(null, 3, 18.4, { allHome: true, pace: 'standard' }), 
 assert.deepEqual(mergeBest('broken', 3, 18.4, { allHome: true, pace: 'standard' }), { 3: 18.4 }, 'a broken store is replaced');
 // One rounding for the card and the stored best: 8.45 s shows as 8.4 on the card, so 8.4 is stored.
 for (const seconds of [8.45, 8.449999, 8.55, 21.25, 24.95, 0.05, 59.999]) assert.equal(shown(seconds).toFixed(1), seconds.toFixed(1), `stored and shown agree at ${seconds}`);
-assert.deepEqual(nextStreak(null, '2026-12-22'), { last: '2026-12-22', n: 1, best: 1 });
-assert.deepEqual(nextStreak({ last: '2026-12-31', n: 4, best: 6 }, '2027-01-01'), { last: '2027-01-01', n: 5, best: 6 }, 'the next day adds one, over a year end');
-assert.deepEqual(nextStreak({ last: '2026-12-20', n: 4, best: 4 }, '2026-12-22'), { last: '2026-12-22', n: 1, best: 4 }, 'a missed day starts again and keeps the best');
-assert.equal(nextStreak({ last: '2026-12-22', n: 4, best: 4 }, '2026-12-22'), null, 'a second win on one day adds nothing');
-assert.equal(nextStreak({ last: '2026-12-22', n: 4, best: 4 }, '2026-12-21'), null, 'an older daily never moves the streak back');
+assert.deepEqual(nextStreak(null, '2026-12-22', '2026-12-22'), { last: '2026-12-22', n: 1, best: 1 });
+assert.deepEqual(nextStreak({ last: '2026-12-31', n: 4, best: 6 }, '2027-01-01', '2027-01-01'), { last: '2027-01-01', n: 5, best: 6 }, 'the next day adds one, over a year end');
+assert.deepEqual(nextStreak({ last: '2026-12-20', n: 4, best: 4 }, '2026-12-22', '2026-12-22'), { last: '2026-12-22', n: 1, best: 4 }, 'a missed day starts again and keeps the best');
+assert.equal(nextStreak({ last: '2026-12-22', n: 4, best: 4 }, '2026-12-22', '2026-12-22'), null, 'a second win on one day adds nothing');
+assert.equal(nextStreak({ last: '2026-12-22', n: 4, best: 4 }, '2026-12-21', '2026-12-22'), null, 'an older daily never moves the streak back');
+assert.equal(nextStreak({ last: '2026-12-23', n: 4, best: 4 }, '2026-12-22', '2026-12-22'), null, 'a stored day one ahead of the clock still counts');
+for (const last of ['2026-12-24', '2099-01-01', '2026-02-30', 'zzz', 20261221, null]) assert.deepEqual(nextStreak({ last, n: 4, best: 6 }, '2026-12-22', '2026-12-22'), { last: '2026-12-22', n: 1, best: 6 }, 'a stored day that cannot be right counts as absent and keeps the best: ' + last);
+assert.deepEqual(['2026-12-23', '2026-12-24', '2026-13-01', undefined].map(day => dayOf(day, '2026-12-22')), ['2026-12-23', null, null, null]);
 assert.equal(streakOn({ last: '2026-12-21', n: 3, best: 3 }, '2026-12-22'), 3, 'yesterday\'s win keeps the streak alive today');
 assert.equal(streakOn({ last: '2026-12-20', n: 3, best: 3 }, '2026-12-22'), 0, 'two days on it is gone');
 assert.deepEqual([0, 14, 15, 44, 45, 59, 60].map(rankOf), [0, 0, 1, 2, 3, 3, 4]);
@@ -1625,12 +1628,20 @@ try {
         out.held = { mode: flockState().game.dog.mode, target: flockState().target, ring: flockState().ring };
         key('ArrowLeft');
         out.arrow = { target: !!flockState().target, ring: flockState().ring };
+        // H with a finger down ends that gesture: the lift, still inside a tap's time and place, sends nothing.
+        // Q and the arrows stay with the finger.
+        fire('pointerdown', 120, 470); key('q');
+        out.fingerQ = flockState().game.dog.mode;
+        key('h'); fire('pointerup', 120, 470);
+        out.fingerH = { mode: flockState().game.dog.mode, target: flockState().target, sends: flockState().fx.filter(f => f === 'send').length };
         return out;
       });
       assert.deepEqual(result.lastStretch, { target: null, sends: 0 }, 'the stretch to the lift point counts: not a tap');
       assert.ok(result.tap.target && result.tap.ring && result.tap.sends === 1, 'a still press is a tap with its ring: ' + JSON.stringify(result.tap));
       assert.deepEqual(result.held, { mode: 'hold', target: null, ring: false }, 'H drops the mark and its ring');
       assert.deepEqual(result.arrow, { target: true, ring: false }, 'the arrow\'s mark does not inherit the tap\'s ring');
+      assert.notEqual(result.fingerQ, 'outrun', 'Q does nothing while a finger steers');
+      assert.deepEqual(result.fingerH, { mode: 'hold', target: null, sends: 1 }, 'H ends a gesture in progress: the lift gives no order');
     });
     console.log('ok   flock evening 2 names its gate without the first card');
   } catch (error) { process.exitCode = 1; console.error('ruling', error); }
@@ -1765,18 +1776,19 @@ try {
         assert.ok(now.game.dog.mode === 'hold' && !now.lie, 'the button lies the dog down and goes');
         // Lie down ends a gesture in progress: a finger put down just before it and lifted just after sends nothing.
         // (Stand the dog up, wait for the button, then: finger down, the button by its keyboard activation, finger up.)
-        if (!(await state(page)).game.terrain.gate.open) {
-          await page.touchscreen.tap(...await at(page, now.game.dog.x, now.game.dog.y + 6));
-          await page.waitForFunction(() => flockState().lie, null, { timeout: 8000 });
-          const up = (await state(page)).game.dog;
-          await input.down(1, up.x + 24, up.y + 30);
-          await page.evaluate(() => document.getElementById('lie').click());
-          await input.up(1);
-          await page.waitForTimeout(350);
-          now = await state(page);
-          assert.ok(now.game.dog.mode === 'hold' && !now.target, `the finger lifted after Lie down gives no order: ${now.game.dog.mode}, mark ${JSON.stringify(now.target)}`);
-          // (The H key cannot meet a finger that is down: keys do not act while a pointer is held, keysPlay in main.js.)
-        }
+        // All in one turn of the page, so a slow machine cannot turn the short press into a hold (which would pass anyway).
+        await page.touchscreen.tap(...await at(page, now.game.dog.x, now.game.dog.y + 6));
+        await page.waitForFunction(() => flockState().lie, null, { timeout: 8000 });
+        const lifted = await page.evaluate(() => {
+          const field = document.getElementById('field'), box = field.getBoundingClientRect(), { dog } = flockState().game;
+          const fire = type => field.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+            clientX: box.left + box.width * (dog.x + 24) / 360, clientY: box.top + box.height * (dog.y + 30) / 520, bubbles: true, cancelable: true }));
+          const sends = () => flockState().fx.filter(f => f === 'send').length, before = sends();
+          fire('pointerdown'); const pressed = !!flockState().target;
+          document.getElementById('lie').click(); fire('pointerup');
+          return { pressed, mode: flockState().game.dog.mode, target: flockState().target, sent: sends() - before };
+        });
+        assert.deepEqual(lifted, { pressed: true, mode: 'hold', target: null, sent: 0 }, 'the finger lifted after Lie down gives no order');
         await page.waitForFunction(() => flockState().game.terrain.gate.open, null, { polling: 30, timeout: 18000 }).catch(async () => {
           const { game, lie } = await state(page);
           assert.fail(`the gate did not open after the button: dog ${JSON.stringify([game.dog.mode, Math.round(game.dog.x), Math.round(game.dog.y)])}, gate ${JSON.stringify(game.terrain.gate)}, button ${lie}, line "${await page.textContent('#remark')}", sheep at it ${game.sheep.filter(s => s.status === 'field' && s.y < game.terrain.gate.y + 30).length}`);
@@ -1839,7 +1851,26 @@ try {
       assert.match(await page.locator('#end-best').innerText(), /streak: 5 days$/, 'the card shows the stored streak');
       assert.match(await page.locator('#end-score').textContent(), / · this session only( · |$)/, 'the card says the streak did not save');
     });
-    console.log('ok   flock a record that failed to save is not announced');
+    // Another tab saves a faster best while this evening runs: the slower win leaves it, and the card shows it.
+    await phone(seeded(2) + `; localStorage.setItem('night-flock-2:bests', JSON.stringify({ 2: 99.9 }))`, async page => {
+      await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
+      await page.evaluate(() => localStorage.setItem('night-flock-2:bests', JSON.stringify({ 2: 1.5, 7: 33.3 })));
+      await finishLesson(page, await steering(page, 'chromium'));
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-flock-2:bests'))), { 2: 1.5, 7: 33.3 }, 'the faster best from another tab stays');
+      assert.equal(await page.locator('#end-best').innerText(), 'Your best with every sheep home: 1.5 s');
+    });
+    // Days written under a wrong clock block neither the daily result nor the streak.
+    await phone(seeded(2) + `; localStorage.setItem('night-flock-2:streak', JSON.stringify({ last: '2099-01-01', n: 9, best: 9 })); localStorage.setItem('night-flock-2:daily', JSON.stringify({ date: '2099-01-01', stars: 7 }))`, async page => {
+      await waitForScreen(page, 'start');
+      await setDailyDate(page, '2027-01-06T12:00:00Z');
+      await page.tap('#play'); await page.tap('#pause'); await page.tap('#evenings'); await page.tap('#daily'); await waitForScreen(page, 'play');
+      await finishLesson(page, await steering(page, 'chromium'));
+      const kept = await page.evaluate(() => ['streak', 'daily'].map(k => JSON.parse(localStorage.getItem('night-flock-2:' + k))));
+      assert.deepEqual(kept[0], { last: '2027-01-06', n: 1, best: 9 }, 'a far future day restarts the streak and keeps its best');
+      assert.equal(kept[1].date, '2027-01-06', 'and does not block the daily result');
+      assert.match(await page.locator('#end-best').innerText(), /streak: 1 day$/);
+    });
+    console.log('ok   flock a record that failed to save is not announced; a faster best and a wrong day in storage');
   } catch (error) { process.exitCode = 1; console.error('refused', error); }
   if (process.argv[2] !== 'webkit') try {
     // With ?keys=1 a held arrow repeats 16 times a second: the mark now stays within 56 units of the dog, so the dog stops

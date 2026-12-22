@@ -1,7 +1,16 @@
 // Records a player can chase (2026-12-22 polish). Pure: the page stores what these return, check.mjs asserts them in Node.
 //   bests   { evening: seconds }   key night-flock-2:bests    the fastest campaign win with every sheep home
 //   streak  { last, n, best }      key night-flock-2:streak   daily evenings won on consecutive UTC days
-export const dayBefore = date => new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
+const dayPlus = (date, n) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
+export const dayBefore = date => dayPlus(date, -1);
+// A stored day counts only if it is a real date and at most one day ahead of the clock (`today`): a day written under a
+// wrong clock must not block every daily until it comes. null: treat it as absent.
+export function dayOf(value, today) {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(value) || !Number.isFinite(Date.parse(value)) || dayPlus(value, 0) !== value) return null;
+  return value <= dayPlus(today, 1) ? value : null;
+}
+// The best stored for one evening, or null.
+export const bestIn = (stored, level) => Number.isFinite(stored?.[level]) && stored[level] > 0 ? stored[level] : null;
 
 // A win beats the best when every sheep is home, the pace is not the eased one (calm), and it is faster (or the first).
 export function beats(before, took, { allHome, pace }) {
@@ -12,17 +21,18 @@ export function beats(before, took, { allHome, pace }) {
 // faster time stays (null: nothing to write).
 export function mergeBest(stored, level, took, how) {
   const map = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
-  const before = Number.isFinite(map[level]) && map[level] > 0 ? map[level] : null;
-  return beats(before, took, how) ? { ...map, [level]: took } : null;
+  return beats(bestIn(map, level), took, how) ? { ...map, [level]: took } : null;
 }
 // The time as the cards show it and as the best stores it: one rounding for both.
 export const shown = seconds => Number(seconds.toFixed(1));
 
 // The streak after a daily dated `date` is won. Each day counts once, by the date of the daily that was won, and the
-// streak never goes back to an earlier day (null: nothing to write).
-export function nextStreak(streak, date) {
-  if (streak?.last >= date) return null;
-  const n = streak?.last === dayBefore(date) && Number.isInteger(streak.n) && streak.n > 0 ? streak.n + 1 : 1;
+// streak never goes back to an earlier day (null: nothing to write). A stored day that does not count (dayOf) starts
+// the streak again and keeps its best.
+export function nextStreak(streak, date, today) {
+  const last = dayOf(streak?.last, today);
+  if (last && last >= date) return null;
+  const n = last === dayBefore(date) && Number.isInteger(streak.n) && streak.n > 0 ? streak.n + 1 : 1;
   return { last: date, n, best: Math.max(n, Number.isInteger(streak?.best) ? streak.best : 0) };
 }
 

@@ -16,7 +16,7 @@ import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's re
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { cue, steerable, waiting } from './teach.js';
-import { mergeBest, shown, nextStreak, streakOn, rankOf } from './records.js';
+import { bestIn, mergeBest, shown, dayOf, nextStreak, streakOn, rankOf } from './records.js';
 import { t, lang, apply, setLang, num } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { dayCard } from '../kit/daycard.js';
@@ -79,7 +79,7 @@ let dailyDate = '', dailySeed = 0;
 // Something to chase (2026-12-22 polish, records.js), each in a key of its own; the save, stars and daily keys are as
 // they were: the best all-home time of each evening, and the streak of daily evenings won.
 const bestsKey = 'night-flock-2:bests', streakKey = 'night-flock-2:streak';
-const bestOf = n => { const v = readJson(bestsKey)?.[n]; return Number.isFinite(v) && v > 0 ? v : null; };
+const bestOf = n => bestIn(readJson(bestsKey), n);
 const streakNow = (today = new Date().toISOString().slice(0, 10)) => streakOn(readJson(streakKey), today);
 // recordLost: this evening's best or streak did not save. Its own flag, because the next successful save of the
 // progress (store) sets storageOK again before the card is drawn.
@@ -267,16 +267,18 @@ function award() {
   if (game.status !== 'won' || mode === 'endless') return;
   const earned = resultStars();
   if (mode === 'daily') {
-    const recent = readJson(dailyKey);
-    if (recent?.date > dailyDate) return;
-    const prior = dailyRecord?.date === dailyDate ? dailyRecord.stars : 0;
-    dailyRecord = {date: dailyDate, stars: earned | prior | (recent?.date === dailyDate ? recent.stars : 0)};
-    storageOK = writeJson(dailyKey, dailyRecord);
+    const recent = readJson(dailyKey), today = new Date().toISOString().slice(0, 10);
+    // A later evening already stored stays (dayOf: unless its day cannot be right).
+    if (!(dayOf(recent?.date, today) > dailyDate)) {
+      const prior = dailyRecord?.date === dailyDate ? dailyRecord.stars : 0;
+      dailyRecord = {date: dailyDate, stars: earned | prior | (recent?.date === dailyDate ? recent.stars : 0)};
+      storageOK = writeJson(dailyKey, dailyRecord);
+    }
     // The streak is read here, merged and read back: a write that did not land shows the stored streak and the notice.
-    const streak = nextStreak(readJson(streakKey), dailyDate);
+    const streak = nextStreak(readJson(streakKey), dailyDate, today);
     if (streak) {
       const back = writeJson(streakKey, streak) ? readJson(streakKey) : null;
-      if (back?.last !== streak.last || back?.n !== streak.n) recordLost = true;
+      if (!back || back.last < streak.last || back.last === streak.last && !(back.n >= streak.n)) recordLost = true;
     }
   } else {
     saved.unlocked = Math.max(saved.unlocked, Math.min(LIMIT_LEVEL, level + 1));
@@ -286,11 +288,12 @@ function award() {
     storageOK = writeJson(starsKey, stars) && storageOK;
     // The best is compared with what storage holds at this moment (another tab may have saved a faster one), and
     // announced only once it reads back: a failed write shows the stored best and the storage notice.
-    const took = shown(game.time), held = readJson(bestsKey), before = bestOf(level);
+    const took = shown(game.time), held = readJson(bestsKey), before = bestIn(held, level);
     const merged = mergeBest(held, level, took, { allHome: game.home === game.sheep.length, pace: game.pace });
     if (merged) {
-      if (writeJson(bestsKey, merged) && bestOf(level) === took) newBest = before !== null; // a first clear is not a record beaten
-      else recordLost = true;
+      const back = writeJson(bestsKey, merged) ? bestOf(level) : null;
+      if (back === took) newBest = before !== null; // a first clear is not a record beaten
+      else if (back === null || back > took) recordLost = true; // a faster one from another tab is not a loss
     }
   }
 }
@@ -689,8 +692,9 @@ canvas.addEventListener('focus', () => { if (canvas.matches(':focus-visible')) i
 // no modifier is held, and the key was not typed into a text field. It is asked at each keydown from the event and the
 // game, so it holds wherever the focus is: on the field, on the page after a click, or on a button such as Pause (whose
 // own Enter and Space are never taken here). The arcs for Q and E are drawn under the same rule (previews).
-function keysPlay() {
-  return screen === 'play' && game.status === 'play' && owner === null;
+// H is the exception to the finger: Lie down, by button or by key, ends the gesture in progress and the dog stays down.
+function keysPlay(key) {
+  return screen === 'play' && game.status === 'play' && (owner === null || key === 'h');
 }
 // With ?keys=1 the kit repeats a held arrow itself, and its repeats carry no Ctrl, Alt or Meta. The game remembers
 // which keys went down with one of those held (heldWithModifier, from the real keydown) and lets none of their repeats act.
@@ -703,7 +707,7 @@ addEventListener('keydown', noteModifier, true);
 addEventListener('keyup', event => heldWithModifier.delete(event.key), true);
 addEventListener('blur', () => heldWithModifier.clear());
 function keysAct(event) {
-  return keysPlay() && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey &&
+  return keysPlay(event.key.toLowerCase()) && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey &&
     !(event.repeat && heldWithModifier.has(event.key));
 }
 function keyField(event) {

@@ -86,10 +86,11 @@ Results on the Mac, 2026-12-22: `check.mjs chromium` passes every step, old and 
 
 ### Review round, 2026-12-22 (PR 1163, eight findings, all fixed)
 
-- Lie down ends a gesture in progress (`release()`): a finger still down when the button is given (by keyboard or a second finger) sends nothing when it lifts. H already cannot act while a pointer is down (`keysPlay`).
-- Record writes: the best and the streak are read from storage at the write, merged (`records.js` `mergeBest`, `nextStreak`) and read back. A new best is announced only after it reads back; a failed write shows the stored value and the "this session only" notice (`recordLost`).
+- Lie down ends a gesture in progress (`release()`): a finger still down when the button is given (by keyboard or a second finger) sends nothing when it lifts. H does the same with a finger down; Q, E and the arrows still wait for the finger (`keysPlay`).
+- Record writes: the best and the streak are read from storage at the write, merged (`records.js` `mergeBest`, `nextStreak`) and read back. A new best is announced only after it reads back; a failed write shows the stored value and the "this session only" notice (`recordLost`); a faster best that another tab saved is shown and is not a loss. The daily result and the streak are written independently: if one fails, the other still counts and the notice shows.
+- A stored day that is not a real date, or is more than one day ahead of the clock, counts as absent for the daily result and the streak (`dayOf`); the streak's best is kept.
 - The stored best uses the card's rounding (`shown`, `toFixed(1)`): 8.45 s shows and stores as 8.4.
-- Checks: the no-button assertion samples the button every frame from the first press; the key-line step asserts it is clear of Pause, the title and the field and keeps its conditions; a new step refuses the bests and streak writes (`flock a record that failed to save is not announced`).
+- Checks: the no-button assertion samples the button every frame from the first press; the key-line step asserts it is clear of Pause, the title and the field and keeps its conditions; the finger-down cases run in one turn of the page, so a slow machine cannot pass them by accident; a new step refuses the bests and streak writes, saves a faster best from "another tab" mid-run and starts from a day in 2099 (`flock a record that failed to save is not announced; a faster best and a wrong day in storage`).
 
 ### Linux (lab-qvhx), not fixed
 
