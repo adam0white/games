@@ -181,7 +181,10 @@ const room = rooms({ room: 'party', lang, pick: code => {
   const url = new URL(location.href); if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url); }
   draw();
 } });
-const loadPulse = () => fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawPulse(); tablesLine(); });
+const loadPulse = () => fetchPulse().then(p => {
+  pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off';
+  drawPulse(); tablesLine(); clubs?.setPulse?.(pulse);
+});
 const readDevice = () => {
   mine = myBests(store, utcDay());
   stickerSaves().then(saves => {
