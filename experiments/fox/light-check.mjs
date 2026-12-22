@@ -12,7 +12,7 @@ import { create } from './sim.js';
 import { paintHouse } from './house.js';
 import { ShaderLib, WebGLRenderer } from '../kitchen/vendor/r187/three.module.js';
 
-await init();
+await Promise.all([init(), roster.get(1).warmC()]);
 function walk(sim, bot, count = 19000) {
   for (let k = 0; k < count && !sim.done(); k++) sim.step(bot(sim));
   return sim.view();

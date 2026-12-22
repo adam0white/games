@@ -273,16 +273,6 @@ async function chapters(page, phone) {
   assert.ok(saved.opened >= 31, 'progress kept'); assert.equal(saved.daily['2026-11-20'], 2, 'an old daily entry kept');
   assert.equal(saved.best[1], 3, 'old stars kept');
 
-  // Streaks: two solved days before today show on the menu; a gap breaks the run.
-  await page.evaluate(([a, b, c]) => { const s = JSON.parse(localStorage.getItem('grapevine-save')); s.daily = { [a]: 3, [b]: 1, [c]: 2 }; localStorage.setItem('grapevine-save', JSON.stringify(s)); }, [day(1), day(2), day(4)]);
-  await page.goto(`${base}/grapevine/`); await until(page, () => window.grapevineState, 'state hook');
-  assert.equal((await state(page)).streak, 2, 'yesterday and the day before: a streak of 2');
-  assert.match(await page.locator('#daily').getAttribute('aria-label'), /2 days/);
-  assert.match(await page.textContent('#daily'), /🔥 2/);
-  await page.evaluate(([a, c]) => { const s = JSON.parse(localStorage.getItem('grapevine-save')); s.daily = { [a]: 3, [c]: 2 }; localStorage.setItem('grapevine-save', JSON.stringify(s)); }, [day(1), day(3)]);
-  await page.reload(); await until(page, () => window.grapevineState, 'state hook');
-  assert.equal((await state(page)).streak, 1, 'a gap breaks the streak');
-
   // A six-villager route on a narrow phone: the strip has room for every villager.
   await page.goto(`${base}/grapevine/?level=33`); await until(page, () => window.grapevineState, 'state hook');
   await page.click('#play'); st = await state(page); lv = await levelNow(page); best = solve(lv).best;
@@ -324,6 +314,21 @@ async function chapters(page, phone) {
       assert.deepEqual(hit, [], 'daily: the hint covers no villager');
     } else await hintClear(page, url, name, phone);
   }
+
+  // Last in this context so the fixed clock cannot change the live daily checks.
+  // On Dec 20 the old fixture's gap landed on Dec 17, shortened by the UTC switch.
+  await page.clock.setFixedTime(new Date('2026-12-20T16:00:00Z'));
+  async function menuStreak(daily) {
+    await page.evaluate(save => localStorage.setItem('grapevine-save', JSON.stringify(save)), { ...old, daily });
+    await page.goto(`${base}/grapevine/`); await until(page, () => window.grapevineState, 'state hook');
+    return (await state(page)).streak;
+  }
+  const pair = { '2026-12-19': 3, '2026-12-18': 1 };
+  assert.equal(await menuStreak(pair), 2, 'yesterday and the day before: a streak of 2');
+  assert.match(await page.locator('#daily').getAttribute('aria-label'), /2 days/);
+  assert.match(await page.textContent('#daily'), /🔥 2/);
+  assert.equal(await menuStreak({ '2026-12-19': 3, '2026-12-17': 2 }), 1, 'missing Dec 18 breaks the streak');
+  assert.equal(await menuStreak({ ...pair, '2026-12-16': 2 }), 3, 'missing only Dec 17 preserves the streak');
 }
 
 // Read the painted indicators themselves. A corrected route can coexist with stale canvas feedback.
