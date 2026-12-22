@@ -30,7 +30,7 @@ function harness(search = '', webdriver = false, writes = new Map()) {
     writeJson: (key, data) => { writes.set(key, JSON.stringify(data)); return true; },
     lab: () => ({ start: info => starts.push({ ...info }), event: noop, notice: noop, toggle: noop }),
     document: { addEventListener: noop, getElementById: $ }, addEventListener: window.addEventListener.bind(window),
-    hubLink: noop, hint: () => ({ done: () => writes.set('hint', '1'), dispose: noop }), t: key => key, lang: () => 'en',
+    hubLink: noop, siteMark: noop, hint: () => ({ done: () => writes.set('hint', '1'), dispose: noop }), t: key => key, lang: () => 'en',
     matchMedia: () => ({ matches: true }), W: 1200, H: 800,
     KEY: 'save', COVER_KEY: 'cover', save: { look: 1, xp: 1, seen: ['Ant'] }, ownLook: 1, keepNem: noop,
     loadedSave: JSON.parse(writes.get('save') ?? '{}'),

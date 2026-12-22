@@ -208,6 +208,16 @@ const rec = home(lab('night-bells'), { back: ['#menu .card', '#end .card'] });
 - Until a game has this line, nothing changes for it: the browser's back button returns to the home, and the home reads the game's own save to mark it "moved forward". A player who opened such a game directly has no way to the other games.
 - The slug comes from the folder in the address and must be the game's name in `experiments/small/catalog.js` (they are equal today).
 
+## Night picnic mark (2026-12-22)
+
+`siteMark(card, { lang, variant, avoid })` in `mark.js` adds one noninteractive mark. Pass a selector, an element or the existing link.
+Pass an element as `avoid` to hide the mark when the expanded card would overlap it.
+`home()` loads the mark for back links. Use `backLink()` alone for a link without a mark. Call `siteMark()` separately beside `hubLink()`. Lantern keeps its own mark.
+Preview `?mark=1` (the room header's title in small, the owner's pick of 2026-12-22, default), `2` (maker), `3` (ember over mint rule) or `4` (full name on plum). The name is not translated.
+The preview applies only to the current URL.
+The mark follows language changes, uses plum behind gold on light or uncertain backgrounds and hides when it would overflow.
+Check with `node --test scripts/mark.test.mjs` and `node experiments/kit/check/phone.mjs kit`.
+
 ## Deliberate differences from the code the kit replaced
 
 - `readNumber` gives the fallback for stored text that is not a finite number. Lantern's old code gave `NaN`, which then could never buy anything and was written back. Reviewed 2026-11-23.
