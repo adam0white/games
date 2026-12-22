@@ -1,8 +1,6 @@
 # Hold Still · first build, 2026-12-22
 
-Unlisted at `/holdstill/`. No human play yet. Adam's ten-minute test is whether a refusal
-produces a picture worth showing someone. Try asking Cem for a picture with Can.
-The birthday commission ends with the dance that follows his refusal.
+Owner, 2026-12-22: "Hold still is fun but not a game. I don't see the point of it being standalone. We can use parts of it in other games to get players to connect characters further." Its faces and kept portraits were folded into The Night Watch (games PR 1107).
 
 ## Reproduce
 

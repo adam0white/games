@@ -106,6 +106,8 @@ The owner played Hold Still and Otterbend.
 
 > "Hold still is fun but not a game. I don't see the point of it being standalone. We can use parts of it in other games to get players to connect characters further. Otter bend, it's too basic. I don't see how we can make it more fun. Keep going."
 
+We folded Hold Still’s faces and kept portraits into The Night Watch (games PR 1107) and archived the standalone experiment.
+
 Afterwards we checked Otterbend with its own bot. Five of six policies won. That is what "too basic" looked like in numbers.
 
 For the third build we added a **game gate**. A careless bot must lose most games. A careful bot must win most.
