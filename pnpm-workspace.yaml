@@ -14,11 +14,11 @@ minimumReleaseAgeExclude:
 packageImportMethod: hardlink
 allowBuilds:
   esbuild@0.28.2: true
-  workerd@1.20261203.1: true
+  workerd@1.20261208.1: true
   fsevents: false
 overrides:
-  vite: 8.4.1
-  miniflare>undici: 7.30.2
+  vite: 8.4.3
+  miniflare>undici: 8.13.1
   "@cloudflare/config>zod": 4.6.7
 
   "@adam0white/human-framework": "4.17.0"
