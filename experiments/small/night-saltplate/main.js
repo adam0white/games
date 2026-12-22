@@ -15,6 +15,7 @@ import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
 import { feedback } from '../../kit/fx.js';
 import { askedDay } from '../../kit/seed.js';
+import { realDay, streakRead, streakAfter, streakAlive } from './streak.js';
 
 playZoom({ surface: '#plate, #tuner' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const byId = id => document.getElementById(id);
@@ -40,7 +41,9 @@ let look = (queryLook ?? prefs.look) === 'oxide' ? 'oxide' : 'blue';
 let audible = prefs.sound !== false;
 // The day is read again each time the daily figure is opened: a page left open past 00:00 UTC gets the new day's figure
 // (it used to keep the day it was loaded on until a reload). A figure being tuned keeps the day it was started on.
-let today = askedDay(query.get('date'));
+// ?date= is taken only when it is a real day (2026-13-01 has the right shape and threw later).
+const dayNow = () => { const asked = query.get('date'); return realDay(asked) ? asked : askedDay(null); };
+let today = dayNow();
 // Reduced motion: the salt is on the plate at once, and a print glows without the hop, the sweep of light or the pulses.
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const shapes = Object.keys(SHAPES);
@@ -160,16 +163,9 @@ function runRecord() {
   const saved = readJson(RUN_KEY, {}) || {};
   return { v: 1, best: whole(saved.best), runs: whole(saved.runs) };
 }
-function streakRecord() {
-  const saved = readJson(STREAK_KEY, {}) || {};
-  return { v: 1, last: typeof saved.last === 'string' ? saved.last : '', run: whole(saved.run), best: whole(saved.best), days: whole(saved.days) };
-}
-const dayBefore = day => new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10);
-// Days in a row up to today or yesterday (a streak is still alive until today's figure is missed).
-function streakNow(day = askedDay(query.get('date'))) {
-  const streak = streakRecord();
-  return streak.last === day || streak.last === dayBefore(day) ? streak.run : 0;
-}
+// The streak's rules are in streak.js. Days in a row up to today or yesterday: alive until today's figure is missed.
+const streakRecord = () => streakRead(readJson(STREAK_KEY, {}), dayNow());
+const streakNow = () => streakAlive(readJson(STREAK_KEY, {}), dayNow());
 // A plate, a daily figure or a print run that has come to its card.
 const finished = () => !!state && (mode === 'run' ? !!run?.over : state.won || state.failed);
 
@@ -262,12 +258,19 @@ const show = screens(['paused', 'result', 'chooser'], name => {
   needsPaint = true;
   ring();
 });
+// A dot on Daily until today's figure is printed. Looked at again when the page comes back into view and when another
+// tab writes (a page left open past 00:00 UTC, or the daily printed in another tab, left it stale).
+function dueDot() {
+  const kept = readJson(DAILY_KEY, {});
+  byId('daily').classList.toggle('due', !(kept && kept.day === dayNow() && kept.best !== null));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) dueDot(); });
+addEventListener('storage', dueDot);
 function tools() {
   const open = cleared > 0;
   byId('daily').hidden = !open || mode !== 'plates';
   // A dot on Daily until today's figure is printed.
-  const kept = readJson(DAILY_KEY, {});
-  byId('daily').classList.toggle('due', !(kept && kept.day === askedDay(query.get('date')) && kept.best !== null));
+  dueDot();
   byId('free').hidden = !open || mode === 'free' || mode === 'run'; // a run's caption needs the room; Plates is the way out
   byId('home').hidden = mode === 'plates';
   byId('resalt').hidden = byId('hold').hidden = mode !== 'free';
@@ -288,19 +291,20 @@ const set = choices('night-saltplate', { salt: { values: ['leaves', 'stays'], de
 const keys = keyLine(() => t('keys')); // shown only with ?keys=1
 let runOpen = false;
 // The mode and shape the open run was started in: begin*() change them before start() ends the old run.
-let runMode = 'plates';
+let runMode = 'plates', runDay = '';
 let runShape = freeShape;
 function runEnd(outcome) {
   if (!runOpen) return;
   runOpen = false;
   if (runMode === 'free') rec.end(outcome, { mode: runMode, shape: runShape, pictures, tones });
   else if (runMode === 'run') rec.end(outcome, { mode: runMode, prints: run.prints, figures: run.index + 1, plateDrags });
-  else rec.end(outcome, { level: state.level, match: Math.round(state.match * 100), grains: state.grains.length, cleared, mode: runMode, plateDrags, ...(runMode === 'daily' ? { day: today } : {}) });
+  else rec.end(outcome, { level: state.level, match: Math.round(state.match * 100), grains: state.grains.length, cleared, mode: runMode, plateDrags, ...(runMode === 'daily' ? { day: runDay } : {}) });
 }
 function runStart() {
   if (runOpen) return;
   runOpen = true;
   runMode = mode;
+  runDay = today; // a daily run ends under the day it started on, whatever the clock says by then
   runShape = freeShape;
   if (mode === 'free') rec.start({ mode, shape: freeShape, look });
   else if (mode === 'run') rec.start({ mode, look });
@@ -346,7 +350,10 @@ function start(spec, seed, keep = false) {
   byId('match-bar').parentElement.style.setProperty('--at', (Math.min(1, spec.threshold) * 100) + '%');
   tools();
   if (keep) { setDrive(held); active = ringing; }
+  const drag = keep ? tunePointer : null;
   show('play');
+  // A figure that changes on its own keeps the finger that is dragging across the plate (show() lets go of it).
+  if (drag && canPlateTune()) tunePointer = drag;
   caption();
 }
 function begin(level) {
@@ -354,8 +361,9 @@ function begin(level) {
   start(set.get('tuning') === 'new' ? retuned(level, Math.floor(Math.random() * 1e6)) : LEVELS[level - 1], 0x5517 + level * 177);
 }
 function beginDaily() {
+  if (state) runEnd('quit'); // before the day moves: a figure reset after midnight ends under its own day
   mode = 'daily';
-  const now = askedDay(query.get('date'));
+  const now = dayNow();
   if (now !== today) { today = now; daily = null; }
   daily ??= dailySpec(today);
   const record = dailyRecord();
@@ -388,6 +396,7 @@ function runPrinted() {
   buzz(30);
 }
 function runNext() {
+  if (run.over) return;
   run.nextAt = 0;
   run.index++;
   const spec = runSpec(run.seed, run.index);
@@ -396,13 +405,15 @@ function runNext() {
 function runOver() {
   active = false;
   run.over = true;
-  const record = runRecord(), fresh = run.prints > record.best;
-  record.best = Math.max(record.best, run.prints);
-  record.runs++;
-  writeJson(RUN_KEY, record);
-  rec.event('run-over', { prints: run.prints, best: record.best });
+  run.nextAt = 0;
+  // The record is read again right before it is written (another tab may have finished a run), merged, and read back:
+  // the card says "new best" only for a best that is really stored, and otherwise shows what is stored.
+  const was = runRecord();
+  writeJson(RUN_KEY, { v: 1, best: Math.max(was.best, run.prints), runs: was.runs + 1 });
+  const stored = runRecord();
+  rec.event('run-over', { prints: run.prints, best: stored.best });
   runEnd(run.prints ? 'won' : 'lost'); // a run with no print is not a win for the small games' home
-  ended = { kind: 'run', prints: run.prints, best: record.best, fresh: fresh && run.prints > 0 };
+  ended = { kind: 'run', prints: run.prints, best: stored.best, fresh: run.prints > was.best && stored.best === run.prints };
   resultWords();
   result('run');
   tools();
@@ -483,18 +494,14 @@ function finish() {
     record.best = record.best === null ? seconds : Math.min(record.best, seconds);
     record.tries++;
     writeJson(DAILY_KEY, record);
-    // Days in a row: counted once a day, at the day's first print.
-    const streak = streakRecord();
-    if (streak.last !== today) {
-      streak.run = streak.last === dayBefore(today) ? streak.run + 1 : 1;
-      streak.last = today;
-      streak.best = Math.max(streak.best, streak.run);
-      streak.days++;
-      writeJson(STREAK_KEY, streak);
-    }
-    rec.event('daily-printed', { day: today, seconds, streak: streak.run });
+    // Days in a row (streak.js): the print is credited to the day this figure was started for. Storage is read right
+    // before the write and read back after it; the card names a streak only when the stored record carries this day.
+    const next = streakAfter(readJson(STREAK_KEY, {}), today, dayNow());
+    if (next) writeJson(STREAK_KEY, next);
+    const kept = streakRecord(), days = kept.last === today ? kept.run : streakNow();
+    rec.event('daily-printed', { day: today, seconds, streak: days });
     runEnd('won');
-    ended = { kind: 'daily', seconds, best: record.best, streak: streak.last === today ? streak.run : 0, ...shown };
+    ended = { kind: 'daily', seconds, best: record.best, streak: days, ...shown };
   } else {
     cleared = Math.max(cleared, state.level);
     save();
@@ -858,6 +865,7 @@ function showImpression(m) {
 }
 // Page work per frame (simulation and drawing), for the frame-time check.
 const perf = { samples: [], last: 0 };
+let leastIntro = 1; // the furthest the salt has been from landed since the page opened (1: it never fell), for checks
 function frame(now) {
   const dt = lastTime === null ? 0 : Math.min(0.12, (now - lastTime) / 1000);
   lastTime = now;
@@ -878,7 +886,8 @@ function frame(now) {
         plateRing(pitch());
         if (!calm.matches) { plate.classList.remove('snap'); void plate.offsetWidth; plate.classList.add('snap'); }
       }
-      if (state.won) { if (mode === 'run') runPrinted(); else finish(); break; }
+      // A print on the tick the run's clock reaches zero ends the run there, saved, with that print counted.
+      if (state.won) { if (mode === 'run') { runPrinted(); if (runLeft() <= 0) runOver(); } else finish(); break; }
       if (state.failed) { shookOff(); break; }
       if (mode === 'run' && runLeft() <= 0) { runOver(); break; }
     }
@@ -910,6 +919,7 @@ function frame(now) {
   // The drag cue is shown once: after about two passes of its finger it goes for good, used or not.
   if (dragHint.shown) { if ((cueFrom ??= now) + 5600 < now) dragHint.done(); } else cueFrom = null;
   const intro = calm.matches ? 1 : Math.min(1, (now - introStart) / 750);
+  leastIntro = Math.min(leastIntro, intro);
   const lit = litStart < 0 ? -1 : (now - litStart) / 1000;
   if (intro < 1 || (lit >= 0 && lit < 1.6) || (state.spec.handle === 'damp' && !state.handle)) needsPaint = true;
   if (needsPaint) {
@@ -966,7 +976,8 @@ const handleHint = hint(plate, { kind: 'drag', key: 'night-saltplate:hint-handle
 const { bump } = feedback({ canSound: () => audible });
 // Every button answers a press with a small pulse (none under reduced motion: the kit's rule).
 document.addEventListener('click', event => { const button = event.target.closest?.('button'); if (button && !button.disabled) bump(button); });
-window.saltplateRun = () => run && { ...run, left: runLeft(), target: state.spec.target, best: runRecord().best };
+window.saltplateRun = () => run && { ...run, left: runLeft(), ticks: run.banked + (state.won ? 0 : state.frames), target: state.spec.target, best: runRecord().best };
+window.saltplateMotion = () => ({ calm: calm.matches, fall: leastIntro });
 window.saltplateSound = () => ({ sing, motion, hiss: hiss ? hissAsked : null });
 window.saltplateState = () => ({
   level: state.level, screen, drive, active: active && screen === 'play', t: state.t,

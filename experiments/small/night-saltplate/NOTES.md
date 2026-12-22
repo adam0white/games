@@ -63,6 +63,15 @@ The print run's and the new pitches' lines were written into `bots.mjs` before t
 - No person has played the print run, new pitches, the second tone or the gallery. No one has heard the hiss or the swelling voice on a phone speaker. The Turkish has not been read by a native speaker.
 - Whether 90 s is the right length for a run, and whether a person's count lands nearer 7 or 20.
 
+### Review fixes (same day, after an independent review of PR 1162: 1 high, 4 medium, 8 low)
+- **Streak, one rule** (`streak.js`, pure, checked in bots.mjs): a print is credited to day D, the UTC day its daily was started for, and D must be a real date. Against stored `{last, run}`: D equal to `last` or earlier leaves the record untouched; D = last + 1 gives run + 1; anything else starts at 1. A record more than one day ahead of the clock counts as absent (best kept).
+- **Found, not changed:** the daily's own result write (`:daily`) is as on main, so an older day finished late still overwrites a newer day's best and tries. That predates this branch (lead's ruling: leave it).
+- **Record writes** (run, streak) read storage again right before writing and merge (best = max, runs + 1), then read back: a card announces a new best or a streak only when the stored record carries it, else it shows what is stored.
+- A print on the tick the run's clock reaches zero ends and saves the run there. An automatic figure change keeps a drag held on the plate.
+- `?date=` is taken only when it round-trips as a real day (else the clock's day); the Daily dot is looked at again on `visibilitychange` and `storage`; a daily run's end record carries the day it started on; Turkish plate caption is `Levha n / 18` (fits 320 px with Daily and Instrument in the row); Resalt has no separate accessible name; the engraving cache holds the eighteen plates plus at most about sixty others.
+- Checks made stricter: the run must end at exactly 5,400 ticks with 0 left; the gallery and sideways context is checked for console errors; reduced motion asserts the salt never fell (`saltplateMotion().fall === 1`).
+- **Not checked by any automated step:** the print on the final tick (the reviewer's recipe needs exact tick control; the fix is two lines in the frame loop), two tabs finishing runs at once, and a refused run-record write (the same read-back pattern is checked for the streak write).
+
 ## Tried and dropped
 
 - **A dial on the plate for tuning** (2026-12-22, tester round): puts the hand over the figure and collides with plate 11's turn round the rim. A sideways drag ships instead.

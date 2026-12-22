@@ -224,6 +224,9 @@ function engraving(spec) {
     result.spots = found.spots;
     result.crests = found.crests;
   }
+  // Run figures, daily figures and turned plates each have an id of their own: keep the eighteen plates and the
+  // newest of the rest, so a long sitting does not hold every figure it has drawn.
+  if (engravings.size >= 60) for (const id of engravings.keys()) if (!/^plate-\d+$/.test(id)) { engravings.delete(id); break; }
   engravings.set(spec.id, result);
   return result;
 }

@@ -166,7 +166,7 @@ export const { t, lang, setLang, apply, langs } = words({
     time: 'Süre',
     tunerLabel: 'Titreşen levhayı akort et',
     plateLabel: 'Oyma desenli titreşen levhada tuz taneleri',
-    plateNumber: 'Levha {n} · toplam {total}',
+    plateNumber: 'Levha {n} / {total}',
     printedOf: '{total} levhadan {n} basıldı',
     tuningKnown: 'Perdeler · öğrendiğin yerde',
     tuningNew: 'Perdeler · her seferinde yeni',

@@ -565,6 +565,19 @@ for (const shape of Object.keys(SHAPES)) {
   check(ALL.filter(spec => spec.kind === 'classic').every(spec => sim.retuned(spec.level, 3) === spec), 'new pitches: the six square plates are as they are');
   console.log(`New pitches, turns to draw from per plate: ${counts.join(', ')}. ${prints}/${total} print with the answer, ${old} at the old pitch.`);
 }
+// Days in a row (streak.js): one rule for a print credited to day D against the stored { last, run }.
+{
+  const { realDay, streakAfter, streakAlive, streakRead } = await import('./streak.js');
+  const six = { v: 1, last: '2026-12-31', run: 6, best: 6, days: 9 };
+  check(realDay('2026-12-31') && realDay('2028-02-29') && !realDay('2026-13-01') && !realDay('2026-02-30') && !realDay('2026-1-1') && !realDay(null), 'streak: only a real calendar day is a day');
+  check(streakAfter(six, '2026-12-30', '2027-01-01') === null && streakAfter(six, '2026-12-31', '2026-12-31') === null, 'streak: an older day finished late, or a second print, leaves the record untouched');
+  check(JSON.stringify(streakAfter(six, '2027-01-01', '2027-01-01')) === JSON.stringify({ v: 1, last: '2027-01-01', run: 7, best: 7, days: 10 }), 'streak: the next day adds one (across a year end)');
+  check(JSON.stringify(streakAfter(six, '2027-01-03', '2027-01-03')) === JSON.stringify({ v: 1, last: '2027-01-03', run: 1, best: 6, days: 10 }), 'streak: a missed day starts at 1 and keeps the best');
+  check(streakAfter(six, '2026-13-01', '2027-01-01') === null, 'streak: a day that is no day credits nothing');
+  check(streakRead(six, '2026-12-20').run === 0 && streakRead(six, '2026-12-20').best === 6 && streakRead(six, '2026-12-30').run === 6, 'streak: a record more than a day ahead of the clock counts as absent, its best kept');
+  check(streakAfter(six, '2026-12-20', '2026-12-20').run === 1 && streakAfter({}, '2026-12-20', '2026-12-20').run === 1 && streakAfter({ last: 'x', run: 'y' }, '2026-12-20', '2026-12-20').best === 1, 'streak: no record, or an unreadable one, starts at 1');
+  check(streakAlive(six, '2026-12-31') === 6 && streakAlive(six, '2027-01-01') === 6 && streakAlive(six, '2027-01-02') === 0 && streakAlive(six, '2026-13-01') === 0, 'streak: alive today and the day after, gone once a day is missed');
+}
 // The instrument's second tone: with a tone held, salt comes to rest where both tones are still.
 {
   const one = createPlate(freeSpec('square'), 9), two = createPlate(freeSpec('square', 2 / 7 + 0.0004), 9);
