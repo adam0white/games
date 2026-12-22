@@ -457,7 +457,8 @@ let caller = null, peepUntil = 0;
 const rec = lab('ducklings', { lang });
 const SLOW = slowPace(rec) < 1; // ?labPace, agent runs only: a slowed endless or daily pond sets no best
 // Does this run write records (a best, the most pads, a day's entry, a swift time)? One test for every record.
-const runCounts = () => !SLOW && !brush();
+// The pickup rule is the one the run started with (s.reach): Settings opens from the pause card too.
+const runCounts = () => !SLOW && !s.reach;
 const brush = () => set.get('reach') === 'brush'; // an easier pickup rule: stage stars are kept, pond bests and feathers are not
 keyLine(() => t('keys')); // shown only with ?keys=1
 mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musicOn' : 'musicOff') });
@@ -646,7 +647,7 @@ function begin(kind = 'stage') {
   // A stage that already holds one or two stars says what the third takes, until she has swum for three seconds.
   starGoalOn = !endless && heldOn(stage) > 0 && heldOn(stage) < 3;
   // With three stars already, the stage's second goal is its feather: the par shows at the start and the clock runs in the counts.
-  featherRun = !endless && feathersOn() && heldOn(stage) === 3 && !Number.isFinite(LEVELS[stage].time ?? Infinity);
+  featherRun = !endless && feathersOn() && !s.reach && heldOn(stage) === 3 && !Number.isFinite(LEVELS[stage].time ?? Infinity);
   featherGoalOn = featherRun && !hasFeather(stage);
   $('quack').hidden = true; $('quack').classList.remove('cue');
   lastTap = touchRing = padGain = null;
@@ -784,7 +785,7 @@ function finish() {
     if (won) { data.best[key] = best; data.stars[key] = Math.max(data.stars[key] || 0, got); }
     if (won && s.stage === data.opened) data.opened = Math.min(LAST_STAGE, s.stage + 1);
     // Time feathers: a three-star run keeps its time when it is the quickest; within the par it earns the feather.
-    if (won && feathersOn() && data.stars[key] === 3) {
+    if (won && feathersOn() && !s.reach && data.stars[key] === 3) {
       const had = hasFeather(key), time = Math.round(s.t * 100) / 100, was = Number(data.swift?.[key]) || Infinity;
       if (got === 3 && runCounts() && time < was) data.swift = { ...data.swift, [key]: time };
       swiftLine = { time: s.t, par: PARS[key], has: hasFeather(key), fresh: !had && hasFeather(key) };
@@ -822,7 +823,7 @@ function finish() {
   // A clock loss names the input that beats it: a finger held ahead keeps her swimming.
   if (!won && !s.endless && s.why === 'dusk') tip.append(graphic(t(byKeys ? 'holdKeys' : 'holdTip'), (byKeys ? '' : icon('hold')) + icon('up'), 'stat condition hold'));
   // Sunset in the endless pond and today's pond: the sun sets faster as the evening goes on. The card says so in pictures.
-  if (s.endless && brush()) tip.append(graphic(t('brushNoBest'), icon('duck') + icon('cross') + caption('capBrushNoBest'), 'stat condition nobest'));
+  if (s.endless && s.reach) tip.append(graphic(t('brushNoBest'), icon('duck') + icon('cross') + caption('capBrushNoBest'), 'stat condition nobest'));
   if (s.endless && s.why === 'dusk' && !s.long) tip.append(graphic(t('sunFaster'), icon('sun') + icon('down') + icon('clock') + caption('capSunFaster'), 'stat condition why'));
   // A heart loss names what took the last one.
   if (!won && s.why === 'hearts' && s.lastHit) tip.append(graphic(t('lastHeart') + ' ' + t('by_' + s.lastHit), icon('heart') + icon('cross') + caption('by_' + s.lastHit), 'stat condition'));

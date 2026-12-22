@@ -266,7 +266,7 @@ async function fitsButtons(page, selector, what) {
   const bad = await page.locator(selector).evaluateAll(list => list.filter(b => b.offsetParent && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)).map(b => b.textContent));
   assert.deepEqual(bad, [], `${what}: words fit their buttons`);
 }
-async function polish({ page, goto, shot, leave, end, save, name }) {
+async function polish({ page, goto, shot, leave, end, save, name, sent }) {
   const kept = await save();
   // 1. The empty nest: she sits in the nest with too few home and birds still waiting. Stage 12, straight for the nest.
   for (const lang of ['en', 'tr']) {
@@ -743,6 +743,47 @@ async function polish({ page, goto, shot, leave, end, save, name }) {
     assert.equal((await state(page)).reach, null, 'the default run carries no reach');
     await tap(page, '#pause'); await tap(page, '#pauseMenu');
   });
+  // A run keeps the pickup rule it started with: Settings opens from the pause card, and a switch there must not turn an
+  // eased pond into a best, nor take the best from a pond that was swum by the usual rule.
+  for (const [from, to] of [['brush', 'touch'], ['touch', 'brush']]) await step(`Settings: pickup switched from ${from} to ${to} on the pause card`, async () => {
+    await putSave(page, fullSave({}, { endless: 5, met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
+    await page.evaluate(v => localStorage.setItem('ducklings:set:reach', v), from);
+    await goto('?seed=10&fast=5');
+    await tap(page, '#endless');
+    await tap(page, '#pause'); await tap(page, '#settings2');
+    const row = page.locator('#settingsPanel .setting', { hasText: 'Picking up a duckling' });
+    await row.locator('button', { hasText: to === 'brush' ? 'Brush past' : 'Touch it' }).evaluate(b => b.click());
+    await tap(page, '#settingsBack'); await tap(page, '#resume');
+    await swimUp();
+    await end();
+    const st = await state(page), kept = await save();
+    assert.ok(st.score > 5, `the run scores (${st.score})`);
+    assert.equal(kept.endless, from === 'brush' ? 5 : st.score, `a pond started with ${from} ${from === 'brush' ? 'keeps no best' : 'keeps its best'}`);
+    assert.equal(await page.locator('#starTip .nobest').count(), from === 'brush' ? 1 : 0, 'and the card says the same');
+  });
+  await step('Settings: with the brush pickup today\'s pond keeps no day, a stage keeps its stars and no time', async () => {
+    await putSave(page, fullSave({ 1: 0 }, { met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
+    await page.evaluate(() => localStorage.setItem('ducklings:set:reach', 'brush'));
+    await goto('?fast=5');
+    await tap(page, '#daily');
+    await swimUp();
+    await end();
+    let kept = await save();
+    assert.deepEqual([kept.daily, kept.days], [undefined, undefined], 'no best and no day are written');
+    await goto('?level=1&fast=2');
+    await tap(page, '#play');
+    const st = await state(page);
+    await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+    await end();
+    kept = await save();
+    assert.deepEqual([kept.stars[1], kept.swift], [3, undefined], 'three stars are kept, no time is');
+    assert.equal(await page.locator('#starTip .swift').count(), 0, 'and the card shows no time to beat');
+    await page.evaluate(() => localStorage.removeItem('ducklings:set:reach'));
+  });
+  if (!process.env.VISUAL_ONLY && !process.env.POLISH_ONLY) await step('Each run records the three new settings', async () => {
+    const all = sent.map(body => JSON.stringify(body)).join('\n');
+    for (const pair of ['"feathers":"on"', '"feathers":"off"', '"tail":"lessons"', '"tail":"always"', '"reach":"touch"', '"reach":"brush"']) assert.ok(all.includes(pair), `a run start records ${pair}`);
+  });
   // The Turkish title stays on one line with wider letters (a stand-in for another machine's font).
   await step('Turkish title on one line with wider letters', async () => {
     await goto('', 'tr');
@@ -816,7 +857,7 @@ async function run(name, engine, device, localizationOnly = false) {
       return true;
     }
     if (process.env.POLISH_ONLY) { // a builder's short run: only the 2026-12-22 steps
-      await polish({ page, goto, shot, leave, end, save, name });
+      await polish({ page, goto, shot, leave, end, save, name, sent });
       assert.deepEqual(errors, [], 'page errors');
       console.log(`ok   ${name} (polish steps only)`);
       return true;
@@ -1103,7 +1144,7 @@ async function run(name, engine, device, localizationOnly = false) {
       // The setting is on the card, and each run records it.
       await goto('');
       await page.locator('#settingsOpen').tap();
-      assert.equal(await page.locator('#settingsPanel button', { hasText: /^On$/ }).getAttribute('aria-pressed'), 'true', 'Arrows is On by default');
+      assert.equal(await page.locator('#settingsPanel .setting', { hasText: 'Arrows to birds' }).locator('button', { hasText: /^On$/ }).getAttribute('aria-pressed'), 'true', 'Arrows is On by default');
       await assertTargets(page);
       if (!process.env.VISUAL_ONLY) { // recording is off in a visual-only run
         assert.ok(sent.some(body => JSON.stringify(body).includes('"arrows":"on"')), 'a run start records arrows: on');
@@ -1435,7 +1476,7 @@ async function run(name, engine, device, localizationOnly = false) {
       await shot('loss');
     }
 
-    await polish({ page, goto, shot, leave, end, save, name });
+    await polish({ page, goto, shot, leave, end, save, name, sent });
     if (name === 'webkit-iphone13' || name === 'chromium-360x640') {
       await localizedScreens(page, goto, shot);
     }
