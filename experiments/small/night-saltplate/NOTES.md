@@ -30,27 +30,30 @@ Played cold at 360 x 740 by touch and by keys before building. What a tester sai
 | Plates 17 and 18 do not challenge a player who knows the figures | The same setting: the figure, finger and time limit stay, the pitch has to be found again | no |
 | An Impression gradient | The meter warms slate, red, gold; a mark shows where a print begins; it is 58 px wide (44) | display |
 
-### Slices, each with the line written before it was measured
+### Slices and their pass lines
+
+The print run's and the new pitches' lines were written into `bots.mjs` before the first measurement; the others were written with the check step.
 
 1. **Bugs** (pass line: each has a check step that fails without the fix).
-   - A key typed in a field (the notes box) tuned the plate: arrows and PageUp called `preventDefault` and moved the focus to the tuner, and P paused. Now a key in a field is text; Escape still pauses. The step fails with the guard removed (tried).
+   - A key typed in a text field tuned the plate: arrows and PageUp called `preventDefault` and moved the focus to the tuner, and P paused. Now a key in a field is text; Escape still pauses. The step fails with the guard removed (tried). The step types into a textarea it adds to the page: the page has no text field of its own today (the notes button is a link that opens a new tab), and a field inside a closed shadow root would not be seen by the guard.
    - A page left open past 00:00 UTC kept yesterday's daily until a reload. The day is read each time the daily is opened; a figure being tuned keeps its day.
    - Reduced motion was ignored: the salt's fall, the hop, the sweep of light and the pulsing bow now stand still.
    - On a phone held sideways (740 x 360) the pause card was 447 px tall and Resume was cut off. It has two columns there (245 px), the plate list shows six across with no scroll, and a card that is still too tall scrolls from its top.
-2. **Print run** (pass line: a player who reads nothing prints 3 to 10 figures in 90 s; one who reads the figures at least 2.5 times that; every figure prints at its pitch and none at its pitch in the plates). Figure after figure from the daily's first 28, never one twice in a row, each turned by the daily's rule. The clock counts ringing time only and waits during each print's 0.7 s. The tuner keeps its place between figures. Opens from the plate list once the six square plates are printed. Measured (`bots.mjs`, 8 runs): scanning 7.0 prints, sweeping toward the pitch at half a tuner a second 48.9, going straight to it 83.1; 48/48 figures print at their pitch, 0/48 at the plates' pitch. Against doing neither: the plates give a knowing player nothing to chase. The middle number is a bound, not a person.
+2. **Print run** (pass line: a player who reads nothing prints 3 to 10 figures in 90 s; one who reads the figures at least 2.5 times that; every figure prints at its pitch and none at its pitch in the plates). Figure after figure from the daily's first 28, never one twice in a row, each turned by the daily's rule. The clock counts ringing time only and waits during each print's 0.7 s. The tuner keeps its place between figures. Opens from the plate list once the six square plates are printed. Measured (`bots.mjs`, 8 runs): scanning 7.0 prints, sweeping toward the pitch at half a tuner a second 48.9, going straight to it 83.1; 48/48 figures print at their pitch, 0/48 at the plates' pitch. Against doing neither: the plates give a knowing player nothing to chase. The middle number is a bound, not a person. The first measurement of the scanner gave 2.5 and failed the line: the bot stayed for ever on any pitch that read 0.72 without printing, where the daily's scanner moves on after 87 frames. The bot was corrected, not the line or the game. A run with no print ends `lost`, so it is not a win for the small games' home. The Instrument button is hidden during a run to leave room for the caption.
 3. **New pitches** (pass line: every turned plate prints with its answer from six turns; none prints at the old pitch; plates 1 to 6 unchanged). `retuned(level, pick)` in `sim.js` copies a plate with its shape's figures turned. 72/72 print, 0/72 at the old pitch; 125 to 159 turns to draw from per plate. The stiff plate keeps room to slide up (pitch at least 0.15); the Duet's fixed tone stays on the tuner.
 4. **Gallery and days in a row** (pass line: the plate list fits 360 x 640 in Turkish with no word spilling; only printed plates show a figure). Each printed plate shows its figure in salt, drawn from the engraving; the others show their bare shape. The list's head counts printed plates and the streak. The Daily button carries a dot until today's figure is printed; the daily's card says "3 days in a row." The first print of a day counts.
 5. **Feel** (pass line: hiss above 0.003 while grains move and under 0.002 after a print; nothing with Sound off).
    - The salt hisses by how fast the grains move (band-passed noise at 5.2 kHz, gain from the mean travel of a sample of grains), so a figure is heard to settle.
-   - The voice opens and swells with the Impression meter (filter 6 to 11 times the pitch, level 0.045 to 0.075).
+   - The voice opens and swells with the Impression meter (filter 7 to 11 times the pitch, level 0.05 to 0.075); with no meter (the instrument) it is the voice it was.
    - When the figure locks the plate gives a start of 1.4 % (0.24 s); the seal is stamped on a print; every button answers a press (kit `fx` bump).
    - In a run each print rings a semitone higher than the last, to an octave; the last five seconds tick.
-6. **Wildcard: the instrument's second tone** ("+ Tone", named an experiment in its spoken label). It holds the tone that is sounding and tunes another against it; salt rests only where both are still, so the plate draws spots. `freeSpec(shape, held)`; the salt stays on the plate and is shaken loose at the change. Bots: with a tone held the salt leaves that tone's loud places too.
+6. **Wildcard: the instrument's second tone** ("+ Tone"; its spoken label and the line above the plate name it an experiment). The instrument's "Salt again" became "Resalt" ("Tuzla") so three buttons fit 320 px in Turkish. It holds the tone that is sounding and tunes another against it; salt rests only where both are still, so the plate draws spots. `freeSpec(shape, held)`; the salt stays on the plate and is shaken loose at the change. Bots: with a tone held the salt leaves that tone's loud places too.
 
 ### Checked
 
 - `bots.mjs`: 282 checks. Output for existing content is identical to main's (diff of the two runs: only the new lines and the count).
 - `check.mjs chromium` (Pixel 7 profile), all parts with no third argument: exit 0 on 2026-12-22 (run, recording, extras, tester, polish, salt stays). WebKit is not installed for this Playwright on the Mac, so the iPhone 13 profile was not run here.
+- Overlap, measured in the check: the run's caption with a two-digit count and the instrument's three buttons at 360 x 740 and 320 x 568 in both languages; the pause card with the Pitches button at 360 x 640 in Turkish.
 - Played by keys at 1280 x 720 (`?keys=1`): arrows to a print, P, Tab and Enter to the plate list and into a print run.
 - `i18n.test`, `stable-picks.test`, `small-catalog.test`: pass.
 - Screenshots at 360 x 740 in English and Turkish of every new or changed screen were looked at.
@@ -88,5 +91,7 @@ Played cold at 360 x 740 by touch and by keys before building. What a tester sai
 
 ## Open
 
+- Candidates to move to the kit: the hiss that follows grain motion (`saltMotion` and the noise voice), the warming meter (`warmth`), a days-in-a-row record (`streakRecord`, `streakNow`), and a canvas thumbnail of a level for a level list (`thumb`).
+- The polish part of the check has not run on WebKit. It adds about three minutes per profile.
 - Hosted CI skips this check (`scripts/nightly-checks.mjs`, lab-9pjk). The lead decides when it goes back on the list; the local result is Chromium only.
 - Owner questions: the time limits of plates 17 and 18; whether new pitches should become the default once people have played it; the length of a print run.

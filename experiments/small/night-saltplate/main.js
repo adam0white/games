@@ -66,7 +66,7 @@ function speakPitch() {
 // The tuned tone is a bowed voice (a fundamental and a few harmonics through a soft low-pass), so a
 // phone speaker that cannot play 110 Hz still gives its pitch. A second voice holds the drone.
 let voice, drone, master, hiss;
-let sing = 0, motion = 0, voiceTick = 0;
+let sing = 0, motion = 0, voiceTick = 0, hissAsked = 0; // hissAsked: the level last asked of the hiss (checks read it)
 function makeVoice(ac, wave, out) {
   const osc = ac.createOscillator();
   const filter = ac.createBiquadFilter();
@@ -107,7 +107,7 @@ const audio = sound({ on: () => audible, setup(ac) {
 function setVoice(v, hz, level) {
   const now = audio.ctx.currentTime;
   v.osc.frequency.setTargetAtTime(hz, now, 0.045);
-  v.filter.frequency.setTargetAtTime(Math.min(4200, hz * (v === voice ? 6 + 5 * sing : 7)), now, 0.05);
+  v.filter.frequency.setTargetAtTime(Math.min(4200, hz * (v === voice ? 7 + 4 * sing : 7)), now, 0.05);
   v.depth.gain.setTargetAtTime(hz * 0.004, now, 0.2);
   v.gain.gain.setTargetAtTime(level, now, level ? 0.06 : 0.04);
 }
@@ -115,10 +115,12 @@ function ring() {
   if (!audio.ctx || !voice) return;
   const on = active && audible && screen === 'play';
   // The voice opens and swells a little as the figure forms (`sing` follows the Impression meter): the plate is heard to answer.
-  setVoice(voice, pitch(), on ? 0.045 + 0.03 * sing : 0);
+  // With no meter (the instrument) it is the voice it always was: 0.05, filter at seven times the pitch.
+  setVoice(voice, pitch(), on ? 0.05 + 0.025 * sing : 0);
   const spec = state.spec;
   setVoice(drone, 110 + 330 * (spec.droneDrive ?? 0), on && spec.drone !== undefined ? 0.03 : 0);
-  hiss.gain.setTargetAtTime(on ? Math.max(0, Math.min(0.05, (motion - 0.0006) * 9)) : 0, audio.ctx.currentTime, 0.07);
+  hissAsked = on ? Math.max(0, Math.min(0.05, (motion - 0.0006) * 9)) : 0;
+  hiss.gain.setTargetAtTime(hissAsked, audio.ctx.currentTime, 0.07);
 }
 // How far the grains moved this frame (a sample of them, mean per grain, in plate widths). Read only: the sim is not touched.
 const before = new Float32Array(2 * 128);
@@ -266,7 +268,7 @@ function tools() {
   // A dot on Daily until today's figure is printed.
   const kept = readJson(DAILY_KEY, {});
   byId('daily').classList.toggle('due', !(kept && kept.day === askedDay(query.get('date')) && kept.best !== null));
-  byId('free').hidden = !open || mode === 'free';
+  byId('free').hidden = !open || mode === 'free' || mode === 'run'; // a run's caption needs the room; Plates is the way out
   byId('home').hidden = mode === 'plates';
   byId('resalt').hidden = byId('hold').hidden = mode !== 'free';
   work.dataset.mode = mode;
@@ -362,6 +364,7 @@ function beginDaily() {
 // The print run: figure after figure for RUN_SECONDS of ringing, each at a pitch of its own. ?runSeed=<n> fixes the run (checks).
 const runLeft = () => Math.max(0, RUN_SECONDS - (run.banked + (state?.won ? 0 : state?.frames ?? 0)) / 60);
 function beginRun() {
+  if (state) runEnd('quit'); // before `run` is replaced: a run reset half way is recorded with its own count
   mode = 'run';
   const asked = Number(query.get('runSeed'));
   run = { seed: Number.isInteger(asked) && asked > 0 ? asked : 1 + Math.floor(Math.random() * 0x7ffffffe), index: 0, prints: 0, banked: 0, nextAt: 0, over: false, tick: 6 };
@@ -398,7 +401,7 @@ function runOver() {
   record.runs++;
   writeJson(RUN_KEY, record);
   rec.event('run-over', { prints: run.prints, best: record.best });
-  runEnd('won');
+  runEnd(run.prints ? 'won' : 'lost'); // a run with no print is not a win for the small games' home
   ended = { kind: 'run', prints: run.prints, best: record.best, fresh: fresh && run.prints > 0 };
   resultWords();
   result('run');
@@ -793,7 +796,8 @@ onLeave(pause);
 addEventListener('keydown', event => {
   // A key typed in a field (the notes button's box) is text: it pauses nothing, tunes nothing and keeps its own arrows.
   // Escape still closes and pauses. The tuner is a range input and is not such a field.
-  const typing = !!(event.composedPath?.()[0] ?? event.target)?.closest?.('textarea, select, [contenteditable], input:not([type=range])');
+  // A tick box (the recording switch) is not a field either: P still resumes with it focused.
+  const typing = !!(event.composedPath?.()[0] ?? event.target)?.closest?.('textarea, select, [contenteditable], input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])');
   if (typing && event.key !== 'Escape') return;
   if (isPauseKey(event) && !event.repeat) {
     event.preventDefault();
@@ -963,7 +967,7 @@ const { bump } = feedback({ canSound: () => audible });
 // Every button answers a press with a small pulse (none under reduced motion: the kit's rule).
 document.addEventListener('click', event => { const button = event.target.closest?.('button'); if (button && !button.disabled) bump(button); });
 window.saltplateRun = () => run && { ...run, left: runLeft(), target: state.spec.target, best: runRecord().best };
-window.saltplateSound = () => ({ sing, motion, hiss: hiss ? hiss.gain.value : null });
+window.saltplateSound = () => ({ sing, motion, hiss: hiss ? hissAsked : null });
 window.saltplateState = () => ({
   level: state.level, screen, drive, active: active && screen === 'play', t: state.t,
   match: state.match, progress: state.progress, won: state.won, look, sound: audible, cleared,

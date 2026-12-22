@@ -989,7 +989,15 @@ async function polish({ name, engine, device }) {
       await page.waitForTimeout(700);
       assert.equal(await page.evaluate(() => window.saltplateRun().left), held, 'the clock waits while paused');
       await page.tap('#resume');
-      const over = await waitFor(page, s => s?.screen === 'result', 'the run ends when its clock runs out', 110000);
+      // The clock counts ringing time, which a busy machine stretches: wait as long as it is still falling.
+      let over = null;
+      for (let last = 91, stuck = 0; !over && stuck < 3;) {
+        over = await waitFor(page, s => s?.screen === 'result', 'the run ends when its clock runs out', 20000).catch(() => null);
+        const left = await page.evaluate(() => window.saltplateRun().left);
+        stuck = left < last ? 0 : stuck + 1;
+        last = left;
+      }
+      assert.ok(over, 'the run ends when its clock runs out');
       assert.equal(over.mode, 'run');
       assert.equal(await page.locator('#result').getAttribute('data-kind'), 'run');
       const prints = await page.evaluate(() => window.saltplateRun().prints);
@@ -1019,8 +1027,38 @@ async function polish({ name, engine, device }) {
       await page.tap('#next');
       const again = await waitFor(page, s => s?.mode === 'run' && s.screen === 'play' && !s.active, 'Run again opens a new run');
       assert.equal(await page.evaluate(() => window.saltplateRun().prints), 0);
+      // Nothing overlaps on the narrowest phones, with a two-digit count, in both languages; the same for the instrument's row.
+      const apart = async what => {
+        const gap = await page.evaluate(() => {
+          const boxes = [...document.querySelectorAll('figcaption .cap > *, figcaption .tools > button:not([hidden])')].map(el => el.getBoundingClientRect()).filter(box => box.width);
+          const cap = boxes.filter((_, i) => i < 2), tools = boxes.slice(2);
+          return Math.min(...tools.map(box => box.left)) - Math.max(...cap.map(box => box.right));
+        });
+        assert.ok(gap >= 2, what + ': the caption is clear of the buttons by ' + gap.toFixed(1) + ' px');
+        await fits(page, what);
+      };
+      const view = page.viewportSize();
+      for (const [width, height] of [[360, 740], [320, 568]]) for (const tr of [false, true]) {
+        await page.setViewportSize({ width, height });
+        if (tr) await page.evaluate(() => document.getElementById('lang').click());
+        await page.evaluate(() => { const el = document.getElementById('number'); el.textContent = el.textContent.replace(/\d+/, '12'); });
+        await apart(`the run's caption at ${width} x ${height}${tr ? ' in Turkish' : ''}`);
+        if (tr) await page.evaluate(() => document.getElementById('lang').click());
+      }
       await page.tap('#home');
       await waitFor(page, s => s?.mode === 'plates', 'Plates leaves the run');
+      await page.tap('#free');
+      await waitFor(page, s => s?.mode === 'free', 'the instrument');
+      for (const [width, height] of [[360, 740], [320, 568]]) for (const tr of [false, true]) {
+        await page.setViewportSize({ width, height });
+        if (tr) await page.evaluate(() => document.getElementById('lang').click());
+        await apart(`the instrument's row at ${width} x ${height}${tr ? ' in Turkish' : ''}`);
+        if (tr) await page.evaluate(() => document.getElementById('lang').click());
+      }
+      await page.evaluate(() => localStorage.removeItem('kit:lang'));
+      await page.setViewportSize(view);
+      await page.tap('#home');
+      await waitFor(page, s => s?.mode === 'plates', 'back to the plates');
       await page.tap('#number');
       assert.equal(await page.textContent('#to-run'), `Print run · best ${prints}`, 'the plate list shows the best run');
       await page.tap('#chooser-close');
@@ -1081,7 +1119,7 @@ async function polish({ name, engine, device }) {
       assert.ok(Math.abs(two.held - one.drive) < 0.001 && two.active && Math.abs(two.drive - one.drive) < 0.001, 'at the pitch that was sounding, and the plate rings on');
       assert.deepEqual([await page.textContent('#hold'), await page.locator('#hold').getAttribute('aria-pressed')], ['− Tone', 'true']);
       assert.ok(await page.locator('#drone-mark').isVisible(), 'the held tone is marked on the rail');
-      assert.match(await page.textContent('.instruction'), /Holding \d+ Hz/);
+      assert.match(await page.textContent('.instruction'), /^Experiment · holding \d+ Hz/, 'the second tone is named an experiment');
       await tap(page, 0.62);
       await page.waitForTimeout(2500);
       await fits(page, 'the instrument with a second tone');
@@ -1144,6 +1182,18 @@ async function polish({ name, engine, device }) {
       const card = await page.locator('#paused .card').boundingBox();
       assert.ok(card.y >= 0 && card.y + card.height <= page.viewportSize().height, 'the pause card is on the screen');
       await screenshot(page, name, 'polish-pause-tuning');
+      { // and in Turkish at 360 x 640, with no button's words spilling
+        const view = page.viewportSize();
+        await page.setViewportSize({ width: 360, height: 640 });
+        await page.tap('#lang');
+        const small = await page.locator('#paused .card').boundingBox();
+        assert.ok(small.y >= 0 && small.y + small.height <= 640, 'the pause card with the Pitches button fits 360 x 640 in Turkish: ' + JSON.stringify(small));
+        const spill = await page.locator('#paused button').evaluateAll(buttons => buttons.filter(b => b.offsetParent && b.scrollWidth > b.clientWidth + 1).map(b => b.textContent));
+        assert.deepEqual(spill, [], 'no words spill on the pause card');
+        await page.tap('#lang');
+        await page.evaluate(() => localStorage.removeItem('kit:lang'));
+        await page.setViewportSize(view);
+      }
       await page.tap('#tuning');
       assert.equal(await page.evaluate(() => localStorage.getItem('night-saltplate:set:tuning')), 'known');
       await page.tap('#resume');
