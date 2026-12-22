@@ -653,7 +653,7 @@ function gestureTool(p) {
   return 'trail';
 }
 ui.addEventListener('pointerdown', e => { if (screen !== 'play' || !pointers.begin(ui, e)) return;
-  { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { dropTouches(); camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
+  { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { if (e.isPrimary) dropTouches(); camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
   if (e.isPrimary || !Gs.state.stroke) strokeW = [];
   const p = P(e); run(Gs.down(p, gestureTool(p)));
 });
