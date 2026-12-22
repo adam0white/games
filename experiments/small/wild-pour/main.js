@@ -1,6 +1,7 @@
 // Pour: the page. Drawing, input (finger, keys, and the phone's own tilt), sound, save, cards. Rules are in sim.js.
-import { create, step, band, forecast, levelY, toWorld, jugAngle, jugSurface, pourShare, JUG, FLOOR, LEVELS, MAX_TILT, DT, SPOUT, R } from './sim.js';
+import { create, step, band, starsFor, forecast, levelY, toWorld, jugAngle, jugSurface, pourShare, JUG, FLOOR, LEVELS, MAX_TILT, DT, SPOUT, R } from './sim.js';
 import { readJson, writeJson } from '../../kit/save.js';
+import { settings } from '../../kit/settings.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl, slowPace } from '../../kit/pause.js';
 import { keyLine } from '../../kit/keys.js';
@@ -87,7 +88,7 @@ function pourSound() {
 const cv = $('c'), g = cv.getContext('2d', { alpha: false }), liquid = liquidSurface();
 const REACH = Math.hypot(42, 43.4) + 1.5, ABOVE = Math.max(0, Math.ceil(REACH - SPOUT.y)), SPAN = 160 + ABOVE;
 let W = 0, H = 0, dpr = 1, top = 0, bot = 0, k = 3, ox = 0, oy = 0;
-let wallGradient, verticalTiles, horizontalTiles;
+let wallGradient, verticalTiles, horizontalTiles, spillRow;
 function layout() {
   dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -101,6 +102,12 @@ function layout() {
   verticalTiles = new Path2D();
   horizontalTiles = new Path2D();
   const tile = 12 * k, counter = oy + FLOOR * k;
+  // Keep the text and the drops on one row above the bottom inset.
+  const width = Math.min(620, W - 20), label = 136;
+  const y = counter + Math.max(9, Math.min(14 * k, (H - bot - counter) * 0.5));
+  $('spills').style.top = y + 'px';
+  $('spills').style.left = (W - width) / 2 + 'px';
+  spillRow = { y, center: (W + label) / 2, width: width - label };
   for (let x = ox % tile; x < W && tile > 0; x += tile) { verticalTiles.moveTo(x, 0); verticalTiles.lineTo(x, counter); }
   for (let y = counter % tile; y < counter && tile > 0; y += tile) { horizontalTiles.moveTo(0, y); horizontalTiles.lineTo(W, y); }
 }
@@ -108,10 +115,11 @@ addEventListener('resize', layout); layout();
 
 // ---------- game state
 let mode = 'menu', paused = false, s = null, lvl = Math.min(unlocked(), Math.max(1, +query.get('level') || unlocked()));
-let want = 0, finger = null, keyTilt = 0, keyDown = false, sensor = null, useSensor = false;
+let waitForTilt = false, finger = null, keyTilt = 0, keyDown = false, sensor = null, useSensor = false;
 let shake = 0, fx = [], acc = 0, last = 0, endAt = 0, lineFlash = 0, overAt = 0, endShownAt = 0, bannerUntil = 0;
 let waves = [];
 const show = screens(['menu', 'paused', 'end'], name => {
+  $('spills').hidden = name !== 'play';
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   $('tilt').style.display = name === 'play' && sensor !== null ? 'grid' : 'none';
 });
@@ -124,6 +132,11 @@ const COLORS = { juice: ['#ff8a3d', '#ffc078', '#e8692a'], honey: ['#e39a12', '#
 // Play recording for the game lab (kit/lab.js): one run for each pour, started by Play, Daily pour, Next or Again.
 // Opened from the small games' home (?from=small): a way back on the menu and end cards.
 const rec = home(lab('wild-pour', { lang }), { back: ['#menu .card', '#end .card'], lang });
+const options = settings('wild-pour', {
+  clockStart: { values: ['onOpen', 'onTilt'], def: 'onOpen' },
+  levelTap: { values: ['selectLevel', 'playLevel'], def: 'selectLevel' },
+}, { rec });
+options.panel($('options'), { label: t, name: (_, value) => t(value) });
 const SLOW = slowPace(rec) < 1; // ?labPace, agent runs only: a slowed daily sets no best
 keyLine(() => t('keys')); // shown only with ?keys=1
 // Share today (kit/daycard.js): each glass on the line, in the band or out, and the stars; never the amounts or the target.
@@ -144,10 +157,14 @@ function start(n, challenge = null) {
   daily = challenge;
   lvl = n; store({ tries: 1 });
   const seed = daily ? daily.seed : query.has('seed') ? +query.get('seed') : save.tries * 101 + n;
-  s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle }); finger = null; keyDown = false; keyTilt = 0; want = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0;
+  s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle }); finger = null; keyDown = false; keyTilt = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0;
+  const prefs = options.snapshot();
+  if (daily) prefs.clockStart = 'onOpen'; // keep the daily clock and record the rule actually played
+  waitForTilt = prefs.clockStart === 'onTilt';
+  spillLabel();
   waves = s.glasses.map(gl => ({ h: new Float32Array(16), v: new Float32Array(16), x: [gl.x, gl.x] }));
   mode = 'play'; paused = false; show('play'); snd.release(); heading = 'low'; told = false;
-  runOpen = true; rec.start({ level: n, daily: !!daily, v: 'a', forecast: forecastOn() });
+  runOpen = true; rec.start({ ...prefs, level: n, daily: !!daily, v: 'a', forecast: forecastOn() });
   // Until this device has poured once, level 1 also says how in words (2026-12-14 playtest: the first try ran out of time
   // with nothing poured; the moving hand alone did not teach it).
   if (n === 1 && !daily && !poured) banner(t('tagline') + ' ' + t(matchMedia('(pointer: fine)').matches ? 'howKeys' : 'howDrag'), 9000);
@@ -219,7 +236,12 @@ function frame(now) {
   if (mode === 'play' && !paused && s && !s.over) {
     acc += dt;
     // The target is read every step, so a held key tips at the same rate whatever the frame rate (F6).
-    while (acc >= DT && !s.over) { want = target(); step(s, want); acc -= DT; react(); }
+    while (acc >= DT && !s.over) {
+      const want = target();
+      if (waitForTilt && !want) { acc = 0; break; }
+      waitForTilt = false;
+      step(s, want); acc -= DT; react();
+    }
     if (s.over) finish();
   } else if (mode === 'play' && !paused && s && s.over && endAt && now > endAt) { endAt = 0; showEnd(); }
   if (mode === 'play' && !paused && s) surfaces(dt);
@@ -256,6 +278,7 @@ function react() {
     }
   }
   if (s.events.includes('out') && (finger || keyDown || (useSensor && sensor !== null))) { help.done(); if (!poured) { poured = true; bannerUntil = Math.min(bannerUntil, performance.now() + 600); } } // the player poured: lesson learned
+  if (s.events.includes('spill')) spillLabel();
   for (const e of s.events) {
     if (e === 'drip' && now - lastDrip > 110) { lastDrip = now; ripple(); const f = 600 + s.inGlass / s.L.target * 700; tone(f, 0.05, 0.025, 'sine', 120); }
     if (e === 'line') { lineFlash = 1; buzz(20); [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.07, 'triangle'), i * 70)); }
@@ -325,17 +348,21 @@ function offText(st) {
   return off === 0 ? t('onLine') : off > 0 ? t('offOver', { n: off }) : t('offUnder', { n: -off });
 }
 function showEnd() {
-  mode = 'end'; show('end'); endShownAt = performance.now();
   const title = s.won ? t('win' + s.stars) : t(s.why === 'over' ? 'over' : s.why === 'spill' ? 'spill' : 'under');
   $('endTitle').textContent = title;
   $('endStars').innerHTML = [1, 2, 3].map(i => `<span aria-hidden="true" class="${s.won && s.stars >= i ? '' : 'off'}">★</span>`).join('');
   $('endStars').setAttribute('aria-label', t('starsOf', { n: s.won ? s.stars : 0 })); // the colour alone said which were earned (F17)
   $('endLine').textContent = s.glasses.map(gl => `${gl.n} / ${s.L.target}`).join(' · ') + (daily ? ` · ${daily.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), daily.day))}` : '');
-  $('endSub').textContent = s.why === 'spill' ? t('spilled', { n: s.spilled }) : (s.timeUp && !s.won ? t('timeUp') + ' · ' : '') + offText(s) + (s.won ? '' : ` · ${t('againTap')}`);
-  $('next').style.display = !daily && s.won && lvl < LEVELS ? '' : 'none';
+  $('endSub').textContent = s.why === 'spill' ? t('spilled', { n: s.spilled }) : (s.timeUp && !s.won ? t('timeUp') + ' · ' : '') + offText(s);
+  const advance = !daily && s.won && lvl < LEVELS;
+  $('next').style.display = advance ? '' : 'none';
   $('retry').classList.toggle('main', !s.won || lvl === LEVELS);
   dayButton.show(!!daily);
   tomorrow('#end .card', { on: !!daily, zone: 'utc', day: daily?.day ?? '', lang });
+  mode = 'end'; show('end'); endShownAt = performance.now();
+  const primary = $(advance ? 'next' : 'retry');
+  primary.setAttribute('aria-describedby', 'endTitle endStars endLine endSub');
+  primary.focus();
 }
 function again() { start(lvl, daily); }
 
@@ -385,7 +412,7 @@ function drawGlassBack(st, gl) {
   // the band: a soft wash behind the liquid
   const [lo, hi] = band(st), yl = Y(levelY(st, lo, gl)), yh = Y(levelY(st, hi, gl));
   const inBand = gl.n >= lo && gl.n <= hi;
-  g.fillStyle = inBand ? '#7cc24255' : '#ffffff66'; g.fillRect(l, yh, r - l, yl - yh);
+  g.fillStyle = inBand ? '#2472a855' : '#ffffff66'; g.fillRect(l, yh, r - l, yl - yh);
 }
 // The liquid in a glass: a body up to the counted level, its wave on top, a meniscus that climbs each wall, foam for soda.
 function drawLiquidIn(st, gl, w, col, time) {
@@ -464,9 +491,11 @@ function drawStream(st, col) {
 function drawGlassFront(st, gl, time) {
   const { l, r, tp, bt } = edges(gl);
   const [lo, hi] = band(st), ym = Y(levelY(st, st.L.target, gl));
-  const inBand = gl.n >= lo && gl.n <= hi, near = Math.max(0, 1 - Math.abs(gl.n - st.L.target) / (st.L.band * 1.5));
+  // A forecast can miss by several drops. Only a settled three-star pour turns the target green.
+  const perfect = st.over ? st.stars === 3 : st.calm > 0 && starsFor(st) === 3;
+  const near = Math.max(0, 1 - Math.abs(gl.n - st.L.target) / (st.L.band * 1.5));
   if (s && mode === 'play' && forecastOn()) drawForecast(st, gl, lo, hi);
-  g.strokeStyle = inBand ? '#3e8f1c' : '#3b2a3f'; g.lineWidth = Math.max(3, 1.1 * k) * (1 + 0.4 * near); g.lineCap = 'round';
+  g.strokeStyle = perfect ? '#3e8f1c' : '#3b2a3f'; g.lineWidth = Math.max(3, 1.1 * k) * (1 + 0.4 * near); g.lineCap = 'round';
   g.beginPath(); g.moveTo(l - 3 * k, ym); g.lineTo(r + 3 * k, ym); g.stroke();
   const bob = calm ? 0 : Math.sin(time * 5) * 0.8 * k;
   g.fillStyle = g.strokeStyle;
@@ -478,13 +507,13 @@ function drawGlassFront(st, gl, time) {
   g.strokeStyle = '#ffffffb0'; g.lineWidth = Math.max(1.5, 0.7 * k);
   g.beginPath(); g.moveTo(l + 2 * k, tp + 4 * k); g.lineTo(l + 2 * k, bt - 6 * k); g.stroke();
 }
-// Where the glass is heading: a dashed line over the liquid, green while it would settle in the band, red once it
+// Where the glass is heading: a dashed line over the liquid, blue while it would settle in the band, red once it
 // would settle over it. Hidden when nothing more is coming.
 function drawForecast(st, gl, lo, hi) {
   const f = forecast(st, gl);
   if (f < gl.n + 0.6) return;
   const { il, ir } = edges(gl), y = Y(Math.max(gl.top + 1, levelY(st, f, gl))), y0 = Y(levelY(st, gl.n, gl));
-  const c = f > hi + 0.5 ? '#c8452f' : f >= lo ? '#3e8f1c' : '#3b2a3f';
+  const c = f > hi + 0.5 ? '#c8452f' : f >= lo ? '#2472a8' : '#3b2a3f';
   g.fillStyle = c + '22'; g.fillRect(il, y, ir - il, Math.max(0, y0 - y));
   g.strokeStyle = c; g.globalAlpha = 0.85; g.lineWidth = Math.max(2, 0.7 * k); g.setLineDash([2.2 * k, 1.6 * k]);
   g.beginPath(); g.moveTo(il, y); g.lineTo(ir, y); g.stroke();
@@ -520,6 +549,8 @@ function drawJug(st, col) {
   g.strokeStyle = '#ffffffb0'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(-2 * w + 2, 4); g.lineTo(-2 * w + 2, d - 4); g.stroke();
   g.restore();
 }
+const spillsLeft = st => Math.max(0, st.L.spill - st.spilled);
+function spillLabel() { $('spills').textContent = t('spillsLeft', { n: spillsLeft(s) }); }
 function hud(st) {
   const y = top + 26, gap = 22, x0 = W / 2 - (LEVELS - 1) * gap / 2;
   for (let i = 0; i < LEVELS; i++) {
@@ -536,9 +567,8 @@ function hud(st) {
   g.fillStyle = '#3b2a3f'; g.font = 'bold 17px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(String(Math.ceil(remaining)), cx, cyClock);
   // spill allowance: drops left before a splash ends it, along the counter
-  const left = Math.max(0, st.L.spill - st.spilled);
-  const cy = Y(FLOOR) + Math.max(9, Math.min(14 * k, (H - Y(FLOOR)) * 0.5));
-  const n = st.L.spill, gap2 = Math.min(16, (W - 40) / n), sx = W / 2 - (n - 1) * gap2 / 2;
+  const left = spillsLeft(st), cy = spillRow.y;
+  const n = st.L.spill, gap2 = Math.min(16, spillRow.width / n), sx = spillRow.center - (n - 1) * gap2 / 2;
   for (const [from, to, color] of [[0, left, '#fff6ea'], [left, n, '#7a4a2a']]) {
     if (from === to) continue;
     g.fillStyle = color;
@@ -561,25 +591,31 @@ function levelsCard() {
     const b = document.createElement('button'); b.className = 'small' + (i === lvl ? ' cur' : '');
     b.innerHTML = `${i}<small>${'★'.repeat(save.stars[i - 1])}</small>`; b.disabled = i > u;
     b.setAttribute('aria-label', t('levelStars', { n: i, s: save.stars[i - 1] })); b.setAttribute('aria-pressed', String(i === lvl));
-    b.addEventListener('click', () => { lvl = i; levelsCard(); tone(500 + i * 40, 0.06, 0.06); });
+    b.addEventListener('click', () => {
+      lvl = i;
+      if (options.get('levelTap') === 'playLevel') return playLevel();
+      levelsCard(); tone(500 + i * 40, 0.06, 0.06);
+    });
     box.appendChild(b);
   }
 }
 function soundLabel() { for (const id of ['sound1', 'sound2']) $(id).textContent = save.sound ? t('soundOn') : t('soundOff'); }
 for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store({ sound: true }); soundLabel(); if (save.sound) { snd.unlock(); tone(660, 0.1, 0.07); } });
-$('play').addEventListener('click', () => { snd.unlock(); askSensor(); start(lvl); });
+function playLevel() { snd.unlock(); askSensor(); start(lvl); }
+$('play').addEventListener('click', playLevel);
 $('daily').addEventListener('click', () => { snd.unlock(); askSensor(); const d = dailyPour(); start(d.level, d); });
 $('pause').addEventListener('click', pause);
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => { runEnd('quit'); paused = false; snd.release(); mode = 'menu'; s = null; levelsCard(); show('menu'); });
 $('next').addEventListener('click', () => start(Math.min(LEVELS, lvl + 1)));
 $('retry').addEventListener('click', again);
-// A tap on a lost pour's card, or on the dimmed screen around it, pours again, as the card says (2026-12-14 playtest:
+// A tap on a lost pour's card, or on the dimmed screen around it, pours again (2026-12-14 playtest:
 // a tap on the card itself did nothing). The card's own buttons, links and switches keep their jobs.
 $('end').addEventListener('click', e => { if (!e.target.closest('button, a, input, label, select, summary') && s && !s.won) again(); });
 $('toMenu').addEventListener('click', () => { mode = 'menu'; s = null; levelsCard(); show('menu'); });
-// The recording notice is on the menu card, which the player sees before Play; its switch is on the pause card.
+// The same recording switch is available before Play and during a pause.
 rec.notice($('menu').firstElementChild);
+rec.toggle($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 levelsCard(); soundLabel();
 // Refresh a menu left open across UTC midnight; an in-progress run keeps its date.
@@ -619,5 +655,5 @@ window.pourPerf = () => ({ intervals: frameSamples.slice(), work: workSamples.sl
 // daily chosen, the switch beside the notice, and the Daily button as its Start (lab-7rr, as Seed Sling since PR 703).
 if (query.get('daily') === '1') {
   if (save.tries > 0) $('daily').click();
-  else { rec.toggle($('menu').firstElementChild); $('daily').focus({ preventScroll: true }); }
+  else $('daily').focus({ preventScroll: true });
 }

@@ -136,6 +136,7 @@ async function run(name) {
   assert.equal(browserDigest, nodeDigest, `${name} runs the scripted pour to the same end state as Node`);
   console.log(`${name}: scripted pour digest ${browserDigest} matches Node`);
   await assertNotice(page, '#play');
+  assert.ok(await page.locator('#menu .lab-toggle input').isVisible(), 'the recording switch is beside the notice');
   assert.equal(lab.sent.length, 0, 'nothing is sent before Play');
   let st = await state(page);
   assert.ok(st.minTouchPx >= 48, `menu touch targets ${st.minTouchPx.toFixed(0)} px`);
@@ -144,6 +145,8 @@ async function run(name) {
   await page.tap('#play');
   st = await state(page);
   assert.ok(st.playing && st.level === 1, 'Play starts level 1');
+  assert.equal(await page.locator('#spills').textContent(), 'Spills left · 30');
+  assert.equal(await page.getByRole('button', { name: 'Again' }).count(), 0, 'no retry in play');
   assert.equal(await page.evaluate(() => window.__started.remaining), 30, 'clock starts at exactly 30 seconds in the Play event');
   assert.ok(st.jugClearance >= 0, `whole jug rotation clears HUD by ${st.jugClearance.toFixed(2)}px`);
   // Doing nothing pours nothing, and after 3 s the kit's finger hint shows how to tip.
@@ -171,7 +174,8 @@ async function run(name) {
   assert.ok(st.saved[0] >= 1, 'stars saved');
 
   // Next, then pause and go on, then back to the menu where level 2 is open.
-  await page.tap('#next');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'next');
+  await page.keyboard.press('Enter');
   st = await state(page);
   assert.ok(st.playing && st.level === 2, 'Next starts level 2');
   await page.tap('#pause');
@@ -220,6 +224,8 @@ async function run(name) {
   await until(page, () => window.pourState().screen === 'end', 'full tilt result', 20000);
   const failed = await state(page);
   assert.ok(!failed.won, `pouring everything at once fails level ${failed.level} (${failed.why})`);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'retry');
+  assert.doesNotMatch(await page.textContent('#endSub'), /Tap to pour again/);
   assert.ok(failed.endShownAt - failed.overAt < 600, `the card shows ${Math.round(failed.endShownAt - failed.overAt)} ms after the pour fails`);
   await page.screenshot({ path: join(SHOTS, `${name}-4-failed.png`) });
   await assertTomorrow(page, false);
@@ -234,11 +240,27 @@ async function run(name) {
   assert.ok(restartMs < 1000, `one tap off the card restarts a failed pour within a second (${restartMs} ms)`);
   await page.tap('#pause'); await page.tap('#quit');
 
+  // Campaign preferences leave the daily clock alone.
+  await page.tap('#levels button:first-child');
+  assert.equal((await state(page)).screen, 'menu', 'a level button selects by default');
+  await page.tap('#menu summary');
+  await page.tap('#options [data-value="playLevel"]');
+  await page.tap('#options [data-value="onTilt"]');
+  await page.tap('#levels button:nth-child(2)');
+  await sleep(300);
+  st = await state(page);
+  assert.ok(st.playing && st.level === 2 && st.t === 0, 'one tap starts level 2 and the clock waits');
+  await page.keyboard.down('ArrowRight');
+  await until(page, () => window.pourState().t > 0, 'the first tilt starts the timer');
+  await page.keyboard.up('ArrowRight');
+  await page.tap('#pause'); await page.tap('#quit');
+
   // Daily retries share seed, do not award campaign stars, and retain the device best.
   const campaign = (await state(page)).saved;
   await page.tap('#daily');
   const dailyStart = await state(page);
   assert.ok(dailyStart.daily && dailyStart.level === 1, 'daily starts');
+  await until(page, () => window.pourState().t > 0, 'the daily always starts its timer on open');
   const activeStart = await page.evaluate(() => window.pourPerf().intervals.length);
   await pour(page);
   await until(page, () => window.pourState().screen === 'end', 'daily result', 35000);
@@ -261,8 +283,9 @@ async function run(name) {
   assert.equal(await page.locator('#next').isVisible(), false, 'daily has no campaign Next');
   await assertTomorrow(page, true);
   await page.screenshot({ path: join(SHOTS, `${name}-5-daily.png`) });
-  await page.tap('#retry');
+  await page.keyboard.press('Enter');
   const retry = await state(page);
+  assert.ok(retry.playing && !retry.over, 'Enter retries the daily');
   assert.equal(retry.seed, dailyStart.seed, 'daily retry keeps seed');
   assert.equal(retry.daily.day, dailyStart.daily.day, 'daily retry keeps day');
   await page.reload();
@@ -283,7 +306,7 @@ async function run(name) {
   assertRun({ sent: lab.sent.filter(r => !(r.kind === 'run' && r.data.outcome === null)) }, 'wild-pour', { outcomes: ['won', 'lost', 'quit'], summaryKeys: ['level', 'stars', 'inGlass', 'target'] });
   assertNoLeak(lab, ['hf-lab', 'wild-pour:']);
   await page.tap('#pause');
-  await assertOffSendsNothing(page, lab, 'wild-pour', { play: async () => {
+  await assertOffSendsNothing(page, lab, 'wild-pour', { toggle: '#paused .lab-toggle input', play: async () => {
     await page.tap('#quit'); await page.tap('#play'); await sleep(300);
     await page.tap('#pause'); await page.tap('#quit');
   } });
