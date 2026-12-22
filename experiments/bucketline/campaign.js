@@ -21,6 +21,19 @@ export const campaign = [
 ].map(([id,goals,chapter,lesson,rules,extra=[]],index) => ({
   id, goals:goals.split(' '), index, level:villages.indexOf(chapter), chapter, lesson, rules, extra,
 }));
+// Revised ember schedules for new fires. The extra waves above remain
+// part of the rules for old checkpoints and unversioned Dry season logs.
+export const waves={
+  ford:[[2,4,4],[4,1,5]],
+  marsh:[[2,4,5],[4,1,5],[8,3,3]],
+  clay:[[2,4,5],[4,1,6],[8,3,3]],
+  bricks:[[2,4,5],[4,1,5]],
+  furnace:[[2,4,5],[4,1,6],[7,0,5],[9,3,6],[5,3,4]],
+  jetty:[[2,4,5],[4,1,5],[5,3,3],[7,0,5],[8,4,6],[9,3,5],[10,5,5]],
+  beacon:[[2,4,6],[4,1,5],[7,0,5],[8,1,6],[9,3,5],[10,5,4]],
+  squall:[[2,4,6],[4,1,6],[7,0,6],[8,4,7],[9,3,6],[10,5,7]],
+};
+
 export const mission = id => campaign.find(m => m.id === id);
 
 // Evaluate these at the end of a win. Each goal has its own stable save id.

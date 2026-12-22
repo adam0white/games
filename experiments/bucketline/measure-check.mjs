@@ -16,7 +16,7 @@ export function measure(m,n=200,repeatSeeds=0,prep) {
   let damage=0, intact=0, changed=0, uses=0, without=0, perfect=0, witness=0, repeats=0, objections=0;
   const goals = [0,0,0];
   for(let seed=1;seed<=n;seed++) {
-    const root=start({fireId:m.id,seed,prep});
+    const root=start({fireId:m.id,seed,prep:typeof prep==='function'?prep(seed):prep});
     if (council(root,hottest(root)).some(r=>r.action!=='line')) objections++;
     for (const bot of Object.keys(wins)) {
       const s=run(root,bot);
@@ -60,7 +60,7 @@ export function measure(m,n=200,repeatSeeds=0,prep) {
   return {m,n,wins,difficulty,goals,perfect,witness,objections,changed,uses,repeats};
 }
 
-export function gate(rows) {
+export function gate(rows,prepared=false) {
   let peak=0;
   for(const {m,n,wins:w,difficulty,goals,perfect,objections,changed,uses} of rows) {
     assert.ok(n>=200,m.id+' sample');
@@ -68,7 +68,7 @@ export function gate(rows) {
     assert.equal(objections,n,m.id+' opening');
     assert.ok(w.careless<=n*.3 && w.careful>=n*.55 && w.careful-w.fire>=n*.2,m.id+' bots');
     if (m.index<3) assert.ok(w.careful>=n*.95,m.id+' teaching');
-    if (m.index>=campaign.length-3) assert.ok(w.careful<=n*.75,m.id+' mastery');
+    if (m.index>=campaign.length-3) assert.ok(w.careful<=n*(prepared ? .80 : .75),m.id+' mastery');
     assert.ok(difficulty>=peak-3,m.id+' reversal');
     peak=Math.max(peak,difficulty);
     assert.ok(perfect && goals.every(g=>g<w.careful),m.id+' goals');

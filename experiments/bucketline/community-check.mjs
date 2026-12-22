@@ -35,7 +35,7 @@ assert.equal(v.people[2].events.goat,1);
 // Ali both lost a home and had a promise honoured on this recorded win.
 const orders=[[5,0,1,'river',5],[2,2,4,'shed'],[4,3,4,'promise'],[1,0,1],[3,4,5],
   [0,2,3,'promise'],[0,3,4],[5,0,5],[1,0,1],[4,2,4]];
-const fire=orders.reduce(play,start({fireId:'squall',seed:6}));
+const fire=orders.reduce(play,start({v:1,fireId:'squall',seed:6}));
 assert.equal(fire.outcome,'won');
 const d=fresh();
 const card=advance(d,fire,false);
@@ -47,8 +47,9 @@ assert.deepEqual(chapters(d.town.people[3],3),[stories[3][3]]);
 assert.equal(visit(d,false,'thanks',5),true);
 assert.equal(visit(d,false,'thanks',0),false);
 assert.equal(d.town.evenings,2);
-assert.ok(visit(d,false,'sit',3) && visit(d,false,'sit',3));
-assert.equal(chapters(d.town.people[3],3).length,3);
+assert.ok(visit(d,false,'sit',3));
+assert.ok(!visit(d,false,'sit',3));
+assert.equal(chapters(d.town.people[3],3).length,2);
 const reload=fresh(JSON.parse(JSON.stringify(d)));
 assert.deepEqual(reload.town.people[3].events,d.town.people[3].events);
 assert.deepEqual(replay(reload.campaignLast),fire);
@@ -69,8 +70,11 @@ const preparedTown=villageState({works:['well','tower','bell'],drill:true});
 const prep=prepared(preparedTown,2);
 const normal=start({fireId:'squall',seed:2});
 const ready=start({...normal,prep});
-assert.equal(ready.water,7);
-assert.equal(Math.max(...ready.heat),Math.max(...normal.heat)-1);
+assert.equal(ready.water,6);
+assert.equal(Math.max(...ready.heat),Math.max(...normal.heat));
+const work=w=>start({...normal,prep:prepared(villageState({works:[w]}),2)});
+assert.equal(work('well').water,7);
+assert.equal(Math.max(...work('tower').heat),Math.max(...normal.heat)-1);
 assert.deepEqual(ready.energy,sites.map(()=>4));
 assert.deepEqual(replay(JSON.parse(JSON.stringify(save(run(ready))))),run(ready));
 assert.deepEqual(start({day:'2027-01-01',prep}),start({day:'2027-01-01'}));
@@ -105,6 +109,12 @@ for (const fault of ['broken','goat','loss','none']) {
     noteFire(d,{fireId,outcome:mid && fault==='loss'?'lost':'won'},
       {facts:mid?[{kept:1,[fault]:1}]:[],refused:1});
   }
+  // One chapter can complete three goals. The other two carry over, through
+  // a reload, to the next two different fires without new chapter credit.
+  d.ledger=ledgerState(JSON.parse(JSON.stringify(d.ledger)));
+  if (fault==='none') assert.deepEqual(d.ledger.pending,['goats','high']);
+  for (const fireId of ['crust','ford']) noteFire(d,{fireId,outcome:'won'},{facts:[],refused:1});
+  assert.deepEqual(d.ledger.pending,[]);
   const got=k=>d.ledger.goals.includes(k);
   assert.equal(got('word'),fault!=='broken' && fault!=='loss');
   assert.equal(got('goats'),fault!=='goat' && fault!=='loss');

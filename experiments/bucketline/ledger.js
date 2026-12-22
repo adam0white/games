@@ -24,19 +24,29 @@ export const goals={
 };
 const validDay=d=>typeof d==='string' && /^\d{4}-\d\d-\d\d$/.test(d) &&
   Number.isFinite(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+const triggers=stories.map(rows=>rows.find(([id])=>id)[0]);
+const validWin=id=>!!mission(id) || validDay(id) || (Number.isSafeInteger(id) && id>0);
+const unique=(list,valid)=>Array.isArray(list)?[...new Set(list.filter(valid))]:[];
 export function ledgerState(raw) {
   const c=raw?.chapter;
   const chapter=Number.isInteger(c?.next) && campaign[c.next] && c.next%3 &&
     ['kept','broken','goat'].every(k=>typeof c[k]==='boolean')
-    ? {next:c.next,kept:c.kept,broken:c.broken,goat:c.goat} : null;
-  return { goals:subset(raw?.goals,Object.keys(goals)), chapter, dryBest:count(raw?.dryBest),
-    days:Array.isArray(raw?.days)?[...new Set(raw.days.filter(validDay))].sort():[],
-    book:sites.map(i=>subset(raw?.book?.[i],['thanks',...stories[i].map(([key])=>key).filter(Boolean)])),
+    ? {...c} : null;
+  const earned=subset(raw?.goals,Object.keys(goals));
+  return { ...(raw && typeof raw==='object' && !Array.isArray(raw)?raw:{}),
+    goals:earned, chapter, dryBest:count(raw?.dryBest),
+    credited:unique(raw?.credited,validWin),
+    pending:unique(raw?.pending,k=>typeof k==='string' && Object.hasOwn(goals,k) && !earned.includes(k)),
+    townWin:typeof raw?.townWin==='string' && validWin(raw.townWin)?raw.townWin:null,
+    dryWin:count(raw?.dryWin),
+    days:unique(raw?.days,validDay).sort(),
+    book:sites.map(i=>unique(raw?.book?.[i],id=>id==='thanks' || id===triggers[i])),
     visits:sites.map(i=>count(raw?.visits?.[i],3)) };
 }
 export function streak(l,today) {
   let best=0, current=0, last;
   for (const d of l.days) {
+    if (d>today) break;
     const day=Date.parse(d)/86400000;
     current=day===last+1 ? current+1 : 1;
     best=Math.max(best,current);
@@ -44,51 +54,75 @@ export function streak(l,today) {
   }
   return {best,current:Date.parse(today)/86400000-last>1?0:current};
 }
-function grant(l,key,ok) {
-  if (ok && !l.goals.includes(key)) l.goals.push(key);
+// One badge per campaign id, UTC date or Dry season ordinal. Keep completed
+// goals in order so winning several together never discards a later one.
+function complete(l,key,ok) {
+  if (ok && !l.goals.includes(key) && !l.pending.includes(key)) l.pending.push(key);
 }
-export function updateBook(l,v) {
+function award(l,win) {
+  if (!win || !l.pending.length || l.credited.includes(win)) return;
+  l.goals.push(l.pending.shift());
+  l.credited.push(win);
+}
+export function updateBook(l,v,dry=false) {
+  const win=dry?l.dryWin:l.townWin;
   for (const [i,p] of v.people.entries()) {
-    const trigger=stories[i].find(([id])=>id)[0];
+    const trigger=triggers[i];
     for (const id of [trigger,'thanks']) if (p.events[id] && !l.book[i].includes(id)) l.book[i].push(id);
     l.visits[i]=Math.max(l.visits[i],p.events.sit||0);
-    grant(l,'stories',l.visits[i]===3 && l.book[i].includes(trigger));
+    complete(l,'stories',win && l.visits[i]===3 && l.book[i].includes(trigger));
   }
-  grant(l,'thanks',l.book.every(ids=>ids.includes('thanks')));
-  grant(l,'built',v.works.length===works.length);
+  complete(l,'thanks',win && l.book.every(ids=>ids.includes('thanks')));
+  complete(l,'built',win && v.works.length===works.length);
+  award(l,win);
 }
-export function creditStars(data) {
-  grant(data.ledger,'stars',campaign.reduce((n,m)=>n+(data.fires[m.id]?.length||0),0)>=30);
+export function creditStars(data,win) {
+  const l=data.ledger;
+  if (l.goals.includes('stars') || l.pending.includes('stars')) return;
+  if (campaign.reduce((n,m)=>n+(data.fires[m.id]?.length||0),0)<30) return;
+  complete(l,'stars',true);
+  // A save from before the ledger already has ten or more campaign wins.
+  if (win===undefined) award(l,campaign.find(m=>data.fires[m.id] && !l.credited.includes(m.id))?.id);
 }
 export function noteFire(data,s,{facts,refused},survived) {
-  const l=data.ledger, won=s.outcome==='won';
-  const any=id=>facts.some(f=>f[id]);
-  grant(l,'assent',won && !refused);
-  grant(l,'rest',won && !any('collapse'));
-  grant(l,'full',won && s.trips && !losses(s));
-  creditStars(data);
-  if (survived!==undefined) {
-    l.dryBest=Math.max(l.dryBest,survived);
-    grant(l,'dry',l.dryBest>=8);
+  const l=data.ledger, won=s.outcome==='won', dry=survived!==undefined;
+  const m=mission(s.fireId);
+  if (dry) l.dryWin=won ? survived : 0;
+  else l.townWin=won ? s.day || m?.id || campaign.find(f=>f.level===s.level)?.id || null : null;
+  const win=dry ? l.dryWin : l.townWin;
+  if (!won) {
+    if (!dry && m) l.chapter=null;
     return;
   }
-  if (s.day && won && !l.days.includes(s.day)) {
-    l.days.push(s.day);
-    l.days.sort();
-    grant(l,'streak',streak(l,s.day).best>=3);
+  const any=id=>facts.some(f=>f[id]);
+  if (dry) {
+    l.dryBest=Math.max(l.dryBest,survived);
+    complete(l,'dry',l.dryBest>=8);
+  } else if (s.day) {
+    if (!l.days.includes(s.day)) {
+      l.days.push(s.day);
+      l.days.sort();
+    }
+    complete(l,'streak',streak(l,s.day).best>=3);
+  } else if (m) {
+    creditStars(data,win);
+    // Only a complete ordered chapter counts. A skipped fire ends the attempt.
+    if (m.index%3===0) l.chapter={next:m.index,kept:false,broken:false,goat:false};
+    if (l.chapter?.next!==m.index) l.chapter=null;
+    const c=l.chapter;
+    if (c) {
+      c.next++;
+      for (const id of ['kept','broken','goat']) c[id] ||= any(id);
+      if (c.next%3===0) {
+        complete(l,'word',c.kept && !c.broken);
+        complete(l,'goats',!c.goat);
+        complete(l,'high',data.town.people.every(p=>p.standing>=HIGH));
+        l.chapter=null;
+      }
+    }
   }
-  const m=mission(s.fireId);
-  if (!m) return;
-  // Only a complete ordered chapter counts. A loss or a skipped fire ends the attempt.
-  if (!won || m.index%3 && l.chapter?.next!==m.index) { l.chapter=null; return; }
-  if (m.index%3===0) l.chapter={kept:false,broken:false,goat:false};
-  const c=l.chapter;
-  c.next=m.index+1;
-  for (const id of ['kept','broken','goat']) c[id] ||= any(id);
-  if (c.next%3===0) {
-    grant(l,'word',c.kept && !c.broken);
-    grant(l,'goats',!c.goat);
-    grant(l,'high',data.town.people.every(p=>p.standing>=HIGH));
-    l.chapter=null;
-  }
+  complete(l,'full',s.trips && !losses(s));
+  complete(l,'assent',!refused);
+  complete(l,'rest',!any('collapse'));
+  award(l,win);
 }

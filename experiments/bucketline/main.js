@@ -15,7 +15,7 @@ import { siteMark } from '../kit/mark.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, dispatch, hottest, losses, score, capacity,
-  spring, sites, villages, gear, crew, jobs, required, burning, RUIN, SPREAD, LIMIT } from './sim.js';
+  hasSpare, spring, sites, villages, gear, crew, jobs, required, burning, RUIN, SPREAD, LIMIT } from './sim.js';
 import { campaign, mission, earned } from './campaign.js';
 import { available, nextFire, bestScore } from './progress.js';
 import { names } from './people.js';
@@ -52,7 +52,7 @@ try { draw=village($('village')); } catch(error) { console.error(error); }
 $('board').classList.toggle('flat',!draw);
 
 let screen, previous, daily=false, selected=nextFire(data)??campaign.at(-1);
-let job='line', news='';
+let job='line', news='', call;
 let dry=false, result, checkpointId, tab='people';
 let state, post, pair=[], replies, speaker, pass, film, award;
 const show = screens(['menu','options','game','end','town'],page=>{
@@ -194,7 +194,7 @@ function town(view='people') {
   if (pending) board=dry?s:replay(pending);
   else if (dry) {
     const fresh=!run || run.over;
-    board=fresh?dryBoard(data.drySeed,0,villageState()):dryBoard(data.dry.seed,run.survived,v);
+    board=fresh?dryBoard(data.drySeed,0,villageState()):dryBoard(data.dry.seed,run.survived,v,data.dry.v??1);
   } else if (retry) board=setup(data,mission(last.fireId),last.seed);
   else board=setup(data,nextFire(data)??campaign.at(-1));
   let buttonText=t(retry?'retry':'forward')+' · '+t(board.fireId);
@@ -242,6 +242,7 @@ function preferences() {
       b.onclick=()=>change(id,value);
       row.append(b);
     }
+    if (id==='tool') row.append(document.createElement('br'),t('gearRule'));
     $('prefs').append(row);
   }
 }
@@ -338,17 +339,23 @@ function toggle(i) {
     else if (owner>=0) pair=[owner,i];
     else pair=[...pair.slice(1-size()),i];
   }
+  if (!pair.includes(call)) {
+    call=undefined;
+    replies=council(state,post,job);
+  }
   speaker=i;
   renderOrder();
   cue(replies[i].action===replies[i].plan?'select':'answer',$('crew'+i));
 }
 function order() {
   const [a,b,c]=pair.toSorted((x,y)=>x-y);
+  if (call!==undefined) return [post,a,b,job,c??null,call];
   if (job==='river') return [post,a,b,job,c];
   return job==='line'?[post,a,b]:[post,a,b,job];
 }
 function consult() {
-  replies=council(state,post,job);
+  call=film?.moves[state.turn]?.[5];
+  replies=council(state,post,job,call);
   speaker=required(state,post,job);
   if (speaker<0) speaker=replies.findIndex((r,i)=>r.action==='line' && state.spare[i]);
   if (speaker<0) speaker=replies.findIndex(r=>r.action!==r.plan);
@@ -385,8 +392,8 @@ function renderOrder() {
   thresholds.textContent=t('heat');
   $('forecast').append(thresholds);
   orders(s);
-  const says=i=>speech(t,replies[i],names[post],s.spare[i],job==='promise' && required(s,post,job)===i);
-  const who=speaker>=0?says(speaker):t(s.heat[post]?'warn':'prepare');
+  const says=i=>i===call?names[i]+' — “'+t('agree')+'”':speech(t,replies[i],names[post],hasSpare(s,i),job==='promise' && required(s,post,job)===i);
+  const who=call!==undefined?says(call):speaker>=0?says(speaker):t(s.heat[post]?'warn':'prepare');
   text('voice',news && !pair.length?news:who);
   $('pick').replaceChildren(t(job==='river'?'pickRiver':'pick'));
   const stats=document.createElement('span');
@@ -395,17 +402,40 @@ function renderOrder() {
   const ready=pair.length===size();
   const plan=ready?dispatch(s,order(),replies):null;
   const preview=plan?play(s,order()):film?play(s,[]):null;
+  const calls=$('calls');
+  calls.replaceChildren();
+  for (const i of s.favours??[]) {
+    if (film || pass || !pair.includes(i) || (i!==call && replies[i].action===replies[i].plan)) continue;
+    const b=document.createElement('button');
+    b.id='call'+i;
+    b.textContent=t(i===call?'undoCall':'call',{name:names[i]});
+    b.onclick=()=>{
+      call=call===i?undefined:i;
+      replies=council(state,post,job,call);
+      speaker=i;
+      renderOrder();
+    };
+    calls.append(b);
+  }
+  calls.hidden=!calls.children.length;
   for (const [i,r] of replies.entries()) {
     const b=buttonAt('crew',i,toggle);
     b.style.setProperty('--coat',colors[i]);
     b.className=r.action===r.plan?'yes':'';
     b.disabled=Boolean(film || pass);
-    b.setAttribute('aria-label',says(i)+' '+t(r.action)+' ⚡'+s.energy[i]+' ♥'+s.trust[i]);
+    const mark=[s.favours?.includes(i)?t('favour'):'',s.prep?.covers?.includes(i)?t('cover'):'',
+      s.prep?.restored?.includes(i)?t('restored'):''].filter(Boolean).join(' · ');
+    b.setAttribute('aria-label',mark+' '+says(i)+' '+t(r.action)+' ⚡'+s.energy[i]+' ♥'+s.trust[i]);
     pressed(b,pair.includes(i));
     b.replaceChildren();
+    if (mark) {
+      const tag=document.createElement('small');
+      tag.textContent=mark;
+      b.append(tag);
+    }
     const change=preview ? Math.sign(preview.trust[i]-s.trust[i]) : 0;
     const trust=' ♥ '+s.trust[i]+(change>0?'↑':change<0?'↓':'');
-    const action=r.action==='line' && s.spare[i]?t('carrySpare'):t(r.action);
+    const action=r.action==='line' && hasSpare(s,i)?t('carrySpare'):t(r.action);
     for (const [tag,content] of [['b',names[i]],['em',action],['span','⚡'+s.energy[i]+trust]]) {
       const el=document.createElement(tag);
       el.textContent=content;
@@ -448,7 +478,7 @@ function begin(s,resuming=false,revision=data.revision) {
     if (revision!==d.revision) return false;
     if (dry) s=launchDry(d);
     else if (!resuming) launch(d,s);
-    else if (stamp(d,s,false)!==JSON.stringify(save(s))) return false;
+    else if (stamp(d,s,false)!==JSON.stringify(resuming)) return false;
   });
   if (!ok) return conflict();
   checkpointId=stamp(data,s,dry);
@@ -561,7 +591,7 @@ function load(record,watch) {
       state=restored;
       award='';
       finish();
-    } else begin(restored,true);
+    } else begin(restored,record);
   } catch(error) {
     console.error(error);
     warning('invalid');

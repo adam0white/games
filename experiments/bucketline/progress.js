@@ -2,6 +2,7 @@ import { campaign, mission } from './campaign.js';
 import { count, subset, villageState } from './community.js';
 import { ledgerState, creditStars } from './ledger.js';
 import { replaySeason } from './season.js';
+import { memories } from './stories.js';
 import { gear, save, score, replay } from './sim.js';
 
 export const keyFor = s => s.day || s.fireId || String(s.level);
@@ -15,16 +16,46 @@ export function nextFire(data,index=-1) {
   return campaign.find(m => m.index > index && waiting(m)) ?? campaign.find(waiting);
 }
 
+// This tab may predate fields already on disk. Carry them through validation.
+const fields=value=>value && typeof value==='object' && !Array.isArray(value) ? value : {};
+function restoreTown(raw) {
+  const town=villageState(raw);
+  town.people=town.people.map((person,i)=>{
+    const old=raw?.people?.[i];
+    // Invalid known counts are omitted by villageState, so don't reinsert them.
+    const extra=Object.entries(fields(old?.events)).filter(([key])=>!Object.hasOwn(memories,key));
+    return {...fields(old),...person,events:{...Object.fromEntries(extra),...person.events}};
+  });
+  return {...fields(raw),...town};
+}
+
+function saved(s,previous) {
+  // Optional fields omitted by save() must stay absent, e.g. fireId on a daily.
+  const {prep,fireId,dryLevel,...other}=previous??{};
+  const result={...other,...save(s)};
+  if (result.prep) {
+    const extra=Object.entries(fields(prep)).filter(([key])=>!Object.hasOwn(result.prep,key));
+    result.prep={...result.prep,...Object.fromEntries(extra)};
+  }
+  return result;
+}
+
+export function prefix(a,b) {
+  return a && b && a.seed===b.seed && a.day===b.day && a.level===b.level && a.tool===b.tool &&
+    a.fireId===b.fireId && a.dryLevel===b.dryLevel && JSON.stringify(a.prep)===JSON.stringify(b.prep) &&
+    a.moves.length<=b.moves.length && a.moves.every((m,i)=>JSON.stringify(m)===JSON.stringify(b.moves[i]));
+}
+
 export function restore(stored,defaults,prefs) {
   const d = {v:1,unlocked:0,seed:1,best:{},...defaults,...(stored?.v===1?stored:{})};
   if (!Number.isInteger(d.unlocked) || d.unlocked<0 || d.unlocked>5) d.unlocked=0;
-  if ((d.seed>>>0)!==d.seed) d.seed=1;
+  d.seed=count(d.seed,0xffffffff,1);
   d.best=d.best && typeof d.best==='object' && !Array.isArray(d.best)
     ? Object.fromEntries(Object.entries(d.best).filter(([,n])=>Number.isFinite(n))) : {};
   for (const [key,values] of Object.entries(prefs)) if (!values.includes(d[key])) d[key]=defaults[key];
   if (d.seenRules!==undefined) d.seenRules=subset(d.seenRules,[...new Set(campaign.flatMap(m=>m.rules))]);
   d.revision=count(d.revision);
-  d.town=villageState(d.town);
+  d.town=restoreTown(d.town);
   d.ledger=ledgerState(d.ledger);
   if (d.dry!=null) {
     try { replaySeason(d.dry); } catch { delete d.dry; }
@@ -43,31 +74,33 @@ export function restore(stored,defaults,prefs) {
   for (let i=0;i<d.unlocked;i++) d.fires[opening(i).id]??=[];
   creditStars(d);
   if (gear.indexOf(d.tool)>d.unlocked) d.tool='plain';
-  // Recover records written by the first campaign build into the village slots.
-  for (const [old,slot] of [['current','campaignCurrent'],['last','campaignLast']]) {
-    if (d[old]?.fireId!==undefined) {
-      d[slot]??=d[old];
-      d[old]=null;
-    }
-  }
   for (const key of ['current','last','campaignCurrent','campaignLast']) {
     if (d[key]==null) continue;
     try {
       const s=replay(d[key]);
-      if (Boolean(s.fireId)!==key.startsWith('campaign') || (/last$/i.test(key) && !s.outcome)) throw Error();
-      d[key]=save(s);
+      if ((key.startsWith('campaign') && !s.fireId) || (/last$/i.test(key) && !s.outcome)) throw Error();
+      d[key]=saved(s,d[key]);
     } catch { d[key]=null; }
+  }
+  // Recover records written by the first campaign build into the village slots.
+  for (const [old,slot] of [['current','campaignCurrent'],['last','campaignLast']]) {
+    if (!d[old]?.fireId) continue;
+    if (!d[slot]) d[slot]=d[old];
+    else if (prefix(d[slot],d[old])) d[slot]={...d[slot],moves:d[old].moves};
+    d[old]=null;
   }
   return d;
 }
 
 export function checkpoint(data,s) {
-  data[s.fireId?'campaignCurrent':'current']=save(s);
+  const key=s.fireId?'campaignCurrent':'current';
+  data[key]=saved(s,s.turn ? data[key] : null);
 }
 
 export function record(data,s,earned) {
-  data[s.fireId?'campaignCurrent':'current']=null;
-  data[s.fireId?'campaignLast':'last']=save(s);
+  const key=s.fireId?'campaignCurrent':'current';
+  data[s.fireId?'campaignLast':'last']=saved(s,data[key]);
+  data[key]=null;
   if (score(s)>bestScore(data,s)) data.best[keyFor(s)]=score(s);
   if (s.day) return;
   data.seed=(data.seed+1)>>>0;

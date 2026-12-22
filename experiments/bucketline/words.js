@@ -3,30 +3,44 @@ const copy = {
   town:['Village','Köy'], people:['Neighbours','Komşular'], ledger:['Ledger','Defter'], works:['Works','İşler'],
   nights:['Evenings left · {n}','Kalan akşam · {n}'],
   tonight:['Choose a neighbour to thank, help or visit. Unused evenings end at the next fire.','Teşekkür etmek, yardım etmek veya sohbet için bir komşu seç. Kalan akşamlar yeni yangında biter.'],
-  thanks:['Thank one helper · free · +1','Birine teşekkür et · ücretsiz · +1'],
-  rebuild:['Help rebuild · 1 evening · +2','Onarıma yardım et · 1 akşam · +2'],
-  sit:['Sit together · 1 evening · story & +1','Sohbet et · 1 akşam · öykü ve +1'],
+  thanks:['Say thanks · free','Teşekkür et · ücretsiz'],
+  thanksEffect:['Restore trust lost to a broken promise or a favour called in.','Tutmadığın söz ya da hatırını kullanman yüzünden sarsılan güveni onar.'],
+  noEffect:['No broken word or favour to make up for. Trust stays the same.','Telafi edilecek bir şey yok. Güven değişmez.'],
+  hurt:['Trust lost','Güven sarsıldı'], restored:['Trust restored','Güven tazelendi'],
+  rebuild:['Help rebuild · 1 evening · +2. While their roof is cold, you guard it and they bring a spare on turns 1–8. Lose it and pay 4 standing.','Onarıma yardım et · 1 akşam · +2. Çatısı yanmıyorsa nöbeti sende. İlk 8 turda su taşırken yedek kova getirir. Yıkılırsa 4 itibar kaybedersin.'],
+  sit:['Sit together · 1 evening · +1. Next fire, select them and call in one favour if they object.','Sohbet et · 1 akşam · +1. Sonraki yangında onu seç. İtiraz ederse bir kez hatırını kullan.'],
+  favour:['Favour','Hatır'], cover:['Off guard duty','Nöbet sende'],
+  call:['Call in a favour · {name} · −1 trust','Hatırını kullan · {name} · −1 güven'],
+  undoCall:['Keep the favour · {name}','Hatırını sakla · {name}'],
+  agree:['You sat with me the other evening. All right.','Geçen akşam yanımda oturdun. Peki.'],
+  hitOverride:['Called in a favour','Hatırını kullandın'],
+  watchRoof:['Guard my roof','Nöbet tut'], hitWatchRoof:['Stood guard','Nöbet tuttu'],
+  guard:['Embers are coming my way. I’m on guard duty.','Çatıma kor düşecek. Nöbetteyim.'],
+  winFirst:['Win a fire to build a permanent work.','Kalıcı bir iş için bir yangını söndür.'],
+  banked:['Completed · waiting for a distinct win','Tamamlandı · farklı bir zafer bekliyor'],
   standing:['Standing {n}/4','İtibar {n}/4'],
   stories:['Story','Öykü'], history:['What happened','Yaşananlar'],
   eventHint:['Another part opens after this happens','Şu olaydan sonra bir parça daha açılır'],
   watchName:['First watch','İlk nöbet'], repairs:['Repairs','Onarım'],
   collection:['Collected stories','Biriken öyküler'], known:['Earned','Kazanıldı'], pending:['Still to earn','Henüz kazanılmadı'],
-  freeThanks:['One free thank-you per fire.','Her yangında bir kişiye ücretsiz teşekkür edebilirsin.'],
+  freeThanks:['One free thank-you. Only a broken promise or a favour called in costs trust you can restore.','Bir kişiye ücretsiz teşekkür et. Yalnızca tutulmayan söz veya kullanılan hatır yüzünden kaybolan güven geri gelir.'],
   drill:['Drill the brigade','Tatbikat yap'], well:['Dig a second well','İkinci kuyu aç'], tower:['Raise a watchtower','Gözetleme kulesi kur'],bell:['Mend the bell','Çanı onar'],
   drillEffect:['Next fire only. The first relay that falls short cools 1 extra.','Sonraki yangında yetersiz kalan ilk zincir 1 fazla soğutur.'],
   wellEffect:['Start with room for 1 more water, filled.','Kapasite ve başlangıç suyu 1 artar.'],
   towerEffect:['Start with 1 less heat on the hottest roof.','En sıcak çatı 1 ısı eksik başlar.'],
   bellEffect:['Start with 1 more energy each, up to the usual limit.','Herkes üst sınıra kadar 1 ek güçle başlar.'],
   cost:['{n} evenings','{n} akşam'], once:['1 evening','1 akşam'],
-  permanent:['Works last in this village. Daily fires always use plain buckets and no bonuses.','İşler bu köyde kalıcıdır. Günün yangınında hep sade kova kullanılır, destek yoktur.'],
-  watchRule:['First watch · {name} · trust {n}. Standing below 2 starts at 1 trust, above 2 at 2.','İlk nöbet · {name} · güven {n}. İtibar 2’nin altındaysa güven 1, üstündeyse 2 olur.'],
+  gearRule:['Special gear takes both slots and replaces works. A visit, repair or drill puts you back on plain buckets for one fire.','Özel donanım iki yer kaplar, kalıcı işlerin yerini alır. Sohbet, onarım veya tatbikat yaparsan bir yangın için sade kovaya dönersin.'],
+  permanent:['Two preparations per fire. Visits, repairs and drills come first. One permanent work rotates in if there’s room. Daily fires always use plain buckets and no bonuses.','Yangın başına iki hazırlık. Sohbet, onarım ve tatbikat öncelikli. Yer kalırsa kalıcı işler sırayla devreye girer. Günün yangınında hep sade kova kullanılır, destek yoktur.'],
+  watchRule:['First watch · {name} · trust {n}. Low standing starts at 1 trust, high at 2. A broken word or called favour costs 1 next time. Thanks restores trust to 2.','İlk nöbet · {name} · güven {n}. Düşük itibarla güven 1, yüksekse 2. Sözünü tutmaz veya hatırını kullanırsan sonraki yangında güven 1 azalır. Teşekkürle 2’ye döner.'],
   season:['Dry season','Kurak mevsim'], survived:['Fires survived · {n} · best {best}','Atlatılan yangın · {n} · rekor {best}'],
-  dryRule:['A separate village. A fallen house stays down until rebuilt. Lose once and the season ends.','Ayrı bir köy. Yıkılan ev onarılana kadar yıkık kalır. İlk yenilgide mevsim biter.'],
+  dryRule:['A separate village. After fire eight the late embers grow hotter. A fallen house stays down until rebuilt. Lose once and the season ends.','Ayrı bir köy. Sekizinci yangından sonra son turlardaki korlar güçlenir. Yıkılan ev onarılana kadar yıkık kalır. İlk yenilgide mevsim biter.'],
   newSeason:['Start a new season','Yeni mevsime başla'], seasonEnd:['Season over','Mevsim bitti'],
   dailyStats:['Daily wins in a row · {n} · longest {best} · today’s best {points}','Üst üste günlük zafer · {n} · rekor {best} · bugün en iyi {points}'],
-  chapterRule:['For chapter goals, win its three fires in order without a loss.','Bölüm hedefleri için üç yangını yenilmeden sırayla kazan.'],
+  chapterRule:['One badge per fire, daily date or Dry season stage. Extra goals carry over. For chapter goals, win its three fires in order without a loss.','Yangın, gün veya kurak mevsim aşaması başına bir rozet. Ek hedefler sonraki zafere kalır. Bölüm hedefleri için üç yangını yenilmeden sırayla kazan.'],
   conflict:['This fire changed in another tab. Resume from the menu.','Başka bir sekme bu yangını değiştirdi. Menüden devam et.'],
   villageChanges:['Back in the village','Köye dönüş'], newStory:['New story','Yeni öykü'],
+  hitScorch:['Scorched eaves','Saçaklar kavruldu'],
   hitHome:['Lost home','Ev yıkıldı'], hitGoat:['Lost goat','Keçi kayıp'], hitBroken:['Promise broken','Söz tutulmadı'],
   hitKept:['Promise kept','Söz tutuldu'], hitShed:['Shed down','Kulübe yıkıldı'], hitCollapse:['Exhausted','Gücü tükendi'],
   hitThanks:['Thanked','Teşekkür ettin'], hitRescue:['Goat rescued','Keçi kurtarıldı'],
@@ -139,13 +153,15 @@ export function goalText(t,goal) {
 export function speech(t,reply,target,spare=0,promised=false) {
   const {name,reason,action}=reply;
   let line;
-  if (action==='rescue') line=t('saveGoat');
+  if (action==='watchRoof') line=t('guard');
+  else if (action==='rescue') line=t('saveGoat');
   else if (action==='shed') line=t('drop');
   else if (action==='river') line=t('row');
   else if (action==='line' && promised) line=t('deal');
   else if (reason==='norm:property') line=t('refuses')+' '+t(action==='pump'?'offerPump':'offerScreen');
   else if (action==='line' && spare) line=t('spareReady',{name:target});
   else if (action==='line') line = name===target ? t('own') : t('ready',{name:target});
+  else if (reason==='norm:guard') line=t('guard')+' '+t(action==='pump'?'offerPump':'offerScreen');
   else if (reason==='norm:home') line=t('reasonHome');
   else if (reason==='need:safety') line=t('reasonSafe');
   else line = t(reason==='norm:spent'?'reasonSpent':'reasonRisk') + ' ' +

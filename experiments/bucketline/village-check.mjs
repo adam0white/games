@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { campaign, earned } from './campaign.js';
 import { start, save, score, works, sites } from './sim.js';
 import { run } from './measure-check.mjs';
-import { spend, villageState, prepared, returnHome, report } from './community.js';
+import { consume, spend, villageState, prepared, returnHome, report } from './community.js';
 import { dryBoard, season, replaySeason } from './season.js';
 
 // Each policy tries its priorities in order until the budget is spent.
@@ -10,12 +10,15 @@ import { dryBoard, season, replaySeason } from './season.js';
 const policies={
   none:[],
   thanks:['thanks'],
-  well:['thanks','well','tower','bell','drill','rebuild'],
-  tower:['thanks','tower','bell','well','drill','rebuild'],
-  bell:['thanks','rebuild','bell','well','tower','drill','sit'],
-  friends:['thanks','rebuild','sit','drill'],
-  host:['thanks','well','tower','bell','rebuild','sit','drill'],
-  visits:['thanks','well','tower','bell','drill','sit','rebuild'],
+  visit:['sit'],
+  repair:['rebuild'],
+  drill:['drill'],
+  well:['well'],
+  tower:['tower'],
+  bell:['bell'],
+  company:['thanks','rebuild','sit','drill'],
+  practice:['thanks','drill','rebuild','sit'],
+  building:['thanks','well','tower','bell','drill','rebuild'],
 };
 const patterns=Object.keys(policies);
 function evening(v,pattern) {
@@ -24,7 +27,10 @@ function evening(v,pattern) {
   for (const id of policies[pattern]) {
     if (works.includes(id) || id==='drill') {
       if (spend(v,id)) choices.push([id]);
-    } else for (const i of order) if (spend(v,id,i)) choices.push([id,i]);
+    } else {
+      const candidates=id==='thanks' ? order.toSorted((a,b)=>Number(v.debt.includes(b))-Number(v.debt.includes(a))) : order;
+      for (const i of candidates) if (spend(v,id,i)) choices.push([id,i]);
+    }
   }
   return choices;
 }
@@ -40,6 +46,7 @@ function sample(seed,pattern,cache) {
     points+=score(s);
     wins+=Number(s.outcome==='won');
     goals+=earned(s).length;
+    consume(v);
     returnHome(v,report(s));
     evening(v,pattern);
     seed++;
@@ -50,6 +57,7 @@ function survive(seed,bot) {
   const log=season(seed), v=villageState();
   for(let n=0;n<200;n++) {
     const s=run(dryBoard(seed,n,v),bot);
+    consume(v);
     returnHome(v,report(s));
     const choices=s.outcome==='won'?evening(v,'bell'):[];
     log.fires.push({moves:s.moves,choices});
@@ -68,16 +76,21 @@ export function compare(n=60) {
     const cache=new Map();
     patterns.forEach((p,i)=>results[i].push(sample(seed,p,cache)));
   }
+  const leads=[];
+  const keys=['wins','points','goals'];
+  const delta=(rows,key)=>mean(rows.map((r,j)=>r[key]-results[0][j][key])).toFixed(2);
   for (const [i,rows] of results.entries()) {
-    const keys=['points','wins','goals'];
+    leads[i]=rows.filter((r,j)=>results.every(a=>a===rows || a[j].points<r.points)).length;
     console.log(patterns[i],...keys.map(key=>key+' '+mean(rows.map(r=>r[key])).toFixed(2)),
-      'outright leads',rows.filter((r,j)=>results.every(a=>a===rows || a[j].points<r.points)).length);
+      'outright leads',leads[i], 'deltas',...keys.map(key=>delta(rows,key)));
   }
-  const byWork=works.map(w=>results[patterns.indexOf(w)]);
-  const scores=byWork.map(rows=>mean(rows.map(r=>r.points)));
-  assert.ok(Math.max(...scores)-Math.min(...scores)<5);
-  assert.ok(Math.min(...scores)>mean(results[0].map(r=>r.points))+40);
-  for (const rows of byWork) assert.ok(rows.some((r,j)=>results.every(a=>a===rows || a[j].points<r.points)));
+  for (const id of ['visit','repair','drill']) assert.ok(leads[patterns.indexOf(id)],id+' wins a set outright');
+  assert.ok(works.some(id=>leads[patterns.indexOf(id)]));
+  const rates=results.map(rows=>mean(rows.map(r=>r.wins)));
+  for (const i of [2,3]) assert.ok(rates[i]-rates[0]>=1.5,patterns[i]+' effect');
+  const group=rates.slice(-3);
+  assert.ok(Math.max(...group)-Math.min(...group)<=2);
+  assert.ok(Math.min(...group)-rates[0]>=2);
   const dry=['careful','fire'].map(bot=>mean(seeds.map(seed=>survive(seed,bot))));
   console.log('Dry season',dry);
   assert.ok(dry[0]>dry[1]+5);

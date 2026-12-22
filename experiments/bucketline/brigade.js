@@ -2,7 +2,7 @@
 // evening costs the same even when two tabs still show the old balance.
 import { start } from './sim.js';
 import { earned, mission } from './campaign.js';
-import { prepared, report, returnHome, spend } from './community.js';
+import { consume, prepared, report, returnHome, spend } from './community.js';
 import { record, checkpoint } from './progress.js';
 import { updateBook, noteFire } from './ledger.js';
 import { dryBoard, replaySeason, season } from './season.js';
@@ -14,16 +14,16 @@ export function tonight(d,dry) {
 export function visit(d,dry,id,i) {
   const {village,over,current}=tonight(d,dry);
   if (dry && (!current?.outcome || over)) return false;
-  if (!spend(village,id,i)) return false;
+  if (!spend(village,id,i,dry && d.dry.v!==2)) return false;
   if (dry) d.dry.fires.at(-1).choices.push(i===undefined?[id]:[id,i]);
-  updateBook(d.ledger,village);
+  updateBook(d.ledger,village,dry);
   return true;
 }
 export function launch(d,s) {
   checkpoint(d,s);
   d.town.evenings=0;
   d.town.helpers=[];
-  if (s.fireId) d.town.drill=false;
+  if (s.fireId) consume(d.town);
 }
 export function launchDry(d) {
   if (!d.dry || replaySeason(d.dry).over) {
@@ -33,7 +33,7 @@ export function launchDry(d) {
   const {village,current,survived}=replaySeason(d.dry);
   if (current && !current.outcome) return current;
   d.dry.fires.push({moves:[],choices:[]});
-  return dryBoard(d.dry.seed,survived,village);
+  return dryBoard(d.dry.seed,survived,village,d.dry.v??1);
 }
 // Each slot has one writer at a time. A tab that fell behind may resume
 // the newer checkpoint. It cannot rewind a turn or settle the fire twice.
@@ -51,17 +51,15 @@ export function advance(d,s,dry) {
   const facts=report(s);
   const previous=d.ledger.goals.slice();
   const {village}=tonight(d,dry);
-  const drill=village.drill;
-  const delta=returnHome(village,facts);
-  if (s.day) village.drill=drill;
+  const delta=returnHome(village,facts,dry && d.dry.v!==2);
   let gearWon, survived;
   if (dry) {
     d.dry.fires.at(-1).moves=s.moves;
     survived=d.dry.fires.length-Number(s.outcome==='lost');
   } else gearWon=record(d,s,earned(s));
-  const before=d.ledger.book.map(row=>row.length);
-  updateBook(d.ledger,village);
-  const newStories=before.flatMap((n,i)=>d.ledger.book[i].length>n?[i]:[]);
   noteFire(d,s,facts,survived);
+  const before=d.ledger.book.map(row=>row.length);
+  updateBook(d.ledger,village,dry);
+  const newStories=before.flatMap((n,i)=>d.ledger.book[i].length>n?[i]:[]);
   return {delta,newStories,...facts,gearWon,survived,goals:d.ledger.goals.filter(id=>!previous.includes(id))};
 }

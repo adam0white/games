@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import './community-check.mjs';
+import './social-check.mjs';
+import './ledger-check.mjs';
+import './season-check.mjs';
 import { compare } from './village-check.mjs';
 import { prepared, villageState } from './community.js';
 import { start, valid, council, play, save, replay, gear, dispatch } from './sim.js';
@@ -12,6 +15,7 @@ import { briefing } from './people.js';
 import { ask, version } from './hf/brigade-hf.js';
 
 // Keep the page's DOM and storage doubles out of the simulation checks.
+execFileSync(process.execPath,['save-check.mjs'],{cwd:import.meta.dirname,stdio:'inherit'});
 execFileSync(process.execPath,['regression-check.mjs',...process.argv.slice(2)],{cwd:import.meta.dirname,stdio:'inherit'});
 
 assert.equal(version,'4.17.0');
@@ -134,5 +138,32 @@ for (const standing of [0,4]) {
   for (const p of v.people) p.standing=standing;
   console.log('Standing',standing);
   gate(campaign.map(m=>measure(m,200,0,prepared(v,1))));
+}
+// A permanent work fills the remaining slot on drill nights. Exercise
+// the complete village as well as a player who keeps the well every time.
+for (const works of [['well','tower','bell'],['well']]) {
+  const town=villageState({works,drill:true});
+  for (const p of town.people) p.standing=4;
+  console.log('Drill and',works.join('/'));
+  const ready=campaign.map(m=>measure(m,200,0,seed=>prepared(town,seed)));
+  gate(ready,true);
+  const last=ready.at(-1);
+  assert.throws(()=>gate([{...last,wins:{...last.wins,careful:161}}],true),/mastery/);
+}
+// Also spend both evenings on people, or split them with a drill. The
+// rotating works are inactive here. Check the same 200 late boards.
+for (const plan of [{favours:[0],drill:true},{covers:[0],drill:true},{covers:[0,1]},{favours:[0],covers:[1]}]) {
+  const town=villageState(plan);
+  for (const p of town.people) p.standing=4;
+  const rates=campaign.slice(-3).map(m=>{
+    let wins=0;
+    for (let seed=1;seed<=200;seed++) {
+      const s=run(start({fireId:m.id,seed,prep:prepared(town,seed)}));
+      if (s.outcome==='won') wins++;
+    }
+    assert.ok(wins<=160,m.id+' '+JSON.stringify(plan)+' mastery');
+    return wins/2;
+  });
+  console.log(plan,rates);
 }
 compare();

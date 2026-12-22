@@ -1,4 +1,4 @@
-import { start, play, sites, firstWatch, works, crew, council, dispatch, RUIN } from './sim.js';
+import { start, save, play, sites, firstWatch, works, crew, council, dispatch, RUIN } from './sim.js';
 import { memories, stories } from './stories.js';
 
 export const EVENINGS=2, HIGH=3, MAX=4, NEUTRAL=2;
@@ -19,32 +19,54 @@ export function villageState(value) {
     }
     return { standing:count(p?.standing,MAX,NEUTRAL), events,
       last:typeof p?.last==='string' && Object.hasOwn(events,p.last) ? p.last : '',
-      damage:subset(p?.damage,['home','shed']) };
+      damage:subset(p?.damage,['home','shed','scorch']) };
   });
-  return { people, evenings:count(value?.evenings,EVENINGS), works:subset(value?.works,works),
-    drill:value?.drill===true, helpers:subset(value?.helpers,sites) };
+  const drill=value?.drill===true;
+  const room=EVENINGS-Number(drill);
+  const favours=subset(value?.favours,sites).slice(0,room);
+  const covers=subset(value?.covers,sites).slice(0,room-favours.length);
+  return { people, favours, covers,
+    debt:subset(value?.debt,sites), restored:subset(value?.restored,sites),
+    workEligible:value?.workEligible!==false, evenings:count(value?.evenings,EVENINGS), works:subset(value?.works,works),
+    drill, helpers:subset(value?.helpers,sites) };
 }
 
-export function prepared(v,seed,dry=false) {
+export function prepared(v,seed,dry=false,legacy=false) {
   const change=shift(v.people[firstWatch(seed)]);
   const ruin=dry ? v.people.findIndex(p=>p.damage.includes('home')) : -1;
+  if (!legacy) {
+    const {drill,favours,covers,restored,debt}=v;
+    const room=EVENINGS-Number(drill)-favours.length-covers.length;
+    const active=v.works.length && room>0 ? [v.works[seed%v.works.length]] : [];
+    return {v:2,shift:change,works:active,drill,ruin,favours,covers,restored,debt};
+  }
   if (!change && !v.drill && !v.works.length && ruin<0) return;
   return {shift:change,works:v.works,drill:v.drill,ruin};
+}
+
+// Only a new launch spends preparations. Resuming an older fire leaves
+// anything bought in the meantime untouched.
+export function consume(v) {
+  v.evenings=0;
+  v.helpers=[];
+  v.drill=false;
+  for (const key of ['favours','covers','restored','debt']) v[key]=[];
 }
 
 // Reconstruct actual dispatches, never all six hypothetical answers in the UI.
 // Do this once at settlement so even v1 records need no extra move fields.
 export function report(final) {
-  let s=start(final), refused=0;
+  let s=start(save(final)), refused=0;
   const facts=sites.map(()=>({})), helpers=new Set();
   const add=(i,id)=>facts[i][id]=(facts[i][id]??0)+1;
   for (const move of final.moves) {
     const next=play(s,move);
-    const replies=move.length ? council(s,move[0],move[3]) : [];
+    const replies=move.length ? council(s,move[0],move[3],move[5]) : [];
     const plan=dispatch(s,move,replies);
     for (const [k,i] of crew(move).entries()) {
       const action=plan.actions[k];
-      if (replies[i].plan!==replies[i].action) refused++;
+      if (move[5]===i) add(i,'override');
+      if (move[5]===i || replies[i].plan!==replies[i].action) refused++;
       if (action==='dry' || (action==='river' && !plan.trip)) continue;
       helpers.add(i);
       add(i,action==='home'?'barrel':action);
@@ -52,7 +74,9 @@ export function report(final) {
     }
     for (const i of sites) {
       if (s.energy[i] && !next.energy[i]) add(i,'collapse');
+      if (s.prep?.v===2 && next.heat[i]>=9 && next.heat[i]<RUIN) facts[i].scorch=1;
       if (s.heat[i]!==RUIN && next.heat[i]===RUIN) {
+        delete facts[i].scorch;
         add(i,'home');
         if (i===s.goat && !next.rescued) add(i,'goat');
       }
@@ -62,24 +86,31 @@ export function report(final) {
     s=next;
   }
   for (const i of sites) if (s.heat[i]!==RUIN) add(i,'safe');
-  return {facts,helpers:[...helpers],refused};
+  return {facts,helpers:[...helpers],refused,won:s.outcome==='won',covers:s.prep?.covers??[]};
 }
 
-const priority=['broken','goat','home','kept','rescue','shed','collapse','barrel','spare','river','screen','pump','line','safe'];
+const priority=['broken','goat','home','override','kept','rescue','shed','scorch','collapse','barrel','spare','river','screen','pump','line','safe'];
 function remember(p,events) {
   for (const [id,n] of Object.entries(events)) p.events[id]=(p.events[id]??0)+n;
   p.last=priority.find(id=>events[id]) || Object.keys(events)[0] || p.last;
 }
-export function returnHome(v,{facts,helpers}) {
+export function returnHome(v,{facts,helpers,won,covers=[]},legacy=false) {
   v.evenings=EVENINGS;
-  v.drill=false;
-  v.helpers=helpers;
+  if (legacy) v.drill=false;
+  v.workEligible=won===true;
+  v.helpers=[...helpers];
   return facts.map((events,i)=>{
     const p=v.people[i], before=p.standing;
     remember(p,events);
-    for (const id of ['home','shed']) if (events[id] && !p.damage.includes(id)) p.damage.push(id);
+    for (const id of ['home','shed','scorch']) if (events[id] && !p.damage.includes(id)) p.damage.push(id);
     const gain=(events.kept||0)+(events.rescue||0);
-    const cost=2*((events.broken||0)+(events.home||0))+(events.goat||0)+(events.shed||0)+Number(!!events.collapse);
+    if (!legacy && (events.broken || events.override)) {
+      if (!v.debt.includes(i)) v.debt.push(i);
+      if (!v.helpers.includes(i)) v.helpers.push(i);
+    }
+    const homeCost=covers.includes(i)?4:2;
+    const cost=2*(events.broken||0)+homeCost*(events.home||0)
+      +(events.goat||0)+(events.shed||0)+Number(!!events.collapse);
     p.standing=bounded(before+gain-cost);
     return p.standing-before;
   });
@@ -88,27 +119,39 @@ export function returnHome(v,{facts,helpers}) {
 export function price(id) {
   return works.includes(id) ? EVENINGS : id==='thanks' ? 0 : 1;
 }
-export function allowed(v,id,i) {
+export function allowed(v,id,i,legacy=false) {
   if (price(id)>v.evenings) return false;
-  if (works.includes(id)) return !v.works.includes(id);
-  if (id==='drill') return !v.drill;
+  if (works.includes(id)) return (legacy || v.workEligible) && !v.works.includes(id);
+  if (id==='drill') return !v.drill && v.favours.length+v.covers.length<EVENINGS;
   if (!sites.includes(i)) return false;
   const p=v.people[i];
   if (id==='thanks') return v.helpers.includes(i);
-  if (id==='rebuild') return p.damage.length>0;
-  return id==='sit' && (p.events.sit||0)<visits(i);
+  if (!legacy && v.favours.length+v.covers.length+Number(v.drill)>=EVENINGS) return false;
+  if (id==='rebuild') return p.damage.length>0 && (legacy || !v.covers.includes(i));
+  return id==='sit' && (legacy ? (p.events.sit||0)<visits(i) : !v.favours.includes(i));
 }
-export function spend(v,id,i) {
-  if (!allowed(v,id,i)) return false;
+export function spend(v,id,i,legacy=false) {
+  if (!allowed(v,id,i,legacy)) return false;
   v.evenings-=price(id);
   if (works.includes(id)) v.works.push(id);
   else if (id==='drill') v.drill=true;
   else {
     const p=v.people[i];
-    if (id==='thanks') v.helpers=[];
-    if (id==='rebuild') p.damage=[];
-    p.standing=bounded(p.standing+(id==='rebuild'?2:1));
+    if (id==='thanks') {
+      v.helpers=[];
+      if (!legacy && v.debt.includes(i)) {
+        v.debt=v.debt.filter(j=>j!==i);
+        v.restored.push(i);
+      }
+    }
+    if (id==='rebuild') {
+      p.damage=[];
+      if (!legacy) v.covers.push(i);
+    }
+    if (id==='sit' && !legacy) v.favours.push(i);
+    if (legacy || id!=='thanks') p.standing=bounded(p.standing+(id==='rebuild'?2:1));
     remember(p,{[id]:1});
+    if (id==='sit') p.events.sit=Math.min(visits(i),p.events.sit);
   }
   return true;
 }

@@ -22,17 +22,17 @@ export function originModules(ref='origin/main') {
   });
 }
 
-async function original() {
+async function original(days) {
   const hooks = originModules();
   try {
     const sim = await import('baseline:/experiments/bucketline/sim.js');
     const bots = await import('baseline:/experiments/bucketline/bots.js');
-    return sample(sim,bots.choose);
+    return sample(sim,bots.choose,days);
   } finally { hooks.deregister(); }
 }
 
-function sample(sim, decide) {
-  const dates = Array.from({length:31}, (_,i) => ({ day:'2027-01-'+String(i+1).padStart(2,'0') }));
+function sample(sim, decide, days=31) {
+  const dates = Array.from({length:days}, (_,i) => ({day:new Date(Date.UTC(2027,0,i+1)).toISOString().slice(0,10)}));
   const legacy = Array.from({length:5}, (_,level) => ({ level, seed:level+1, tool:sim.gear[Math.min(level,3)] }));
   return [...dates,...legacy].map(setup => {
     const board = sim.start(setup);
@@ -52,10 +52,11 @@ function sample(sim, decide) {
   });
 }
 
-const results = sample(current,choose);
-const reference = process.argv.includes('--origin') ? await original() : results;
+const days=process.argv.includes('--year') ? 365 : 31;
+const results = sample(current,choose,days);
+const reference = days===365 || process.argv.includes('--origin') ? await original(days) : results;
 assert.deepEqual(results,reference);
 // origin/main at 38cef969ccceb7155d08c7f11c4c2bcbcc4461fc
-assert.equal(createHash('sha256').update(JSON.stringify(reference)).digest('hex'),
+assert.equal(createHash('sha256').update(JSON.stringify([...reference.slice(0,31),...reference.slice(-5)])).digest('hex'),
   '61f63d531922ade42613be6a6a79f2f7993b4796244b845188543227fe211dbb');
-console.log('January 2027 · 31 daily boards + 5 legacy villages · 72 JSON replays and per-turn scores matched.');
+console.log(days,'daily boards + 5 legacy villages ·',2*results.length,'JSON replays and per-turn scores matched.');

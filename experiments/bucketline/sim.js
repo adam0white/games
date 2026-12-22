@@ -1,7 +1,7 @@
 import { grade, toward } from '../kit/curve.js';
 import { seeded, fnv1a } from '../kit/seed.js';
 import { onDay } from '../kit/daily.js';
-import { villages, mission } from './campaign.js';
+import { villages, mission, waves } from './campaign.js';
 import { answer, names } from './people.js';
 
 export const sites = names.map((_, i) => i);
@@ -18,11 +18,38 @@ export const spring = s => s.level < 2 || s.turn % 2 === 0 ? 1 : 0;
 export const score = s => (s.outcome === 'won' ? 1000 : 0) + 200 * (6 - losses(s))
   - s.damage + 15 * (LIMIT - s.turn) + s.water * 3 + s.trust.reduce((a,b) => a+b) * 5;
 
-export function start({ level = 0, seed = 1, day = '', tool = 'plain', fireId, prep } = {}) {
+// Add one heat per season win beyond eight. Begin on a roof last struck on
+// turn six, so a soak then cannot cover both waves. Never double-hit a roof.
+function lateEmbers(sparks,order,extra) {
+  for (const offset of sites) for (const [turn,index] of [[9,5],[7,1],[10,2],[8,4]]) {
+    const wave=sparks[turn-1], roof=order[(index+offset)%order.length];
+    if (wave.some(([i])=>i===roof)) continue;
+    const heat=Math.min(extra,RUIN-1);
+    wave.push([roof,heat]);
+    extra-=heat;
+    if (!extra) return;
+  }
+}
+
+export function start({ v, level = 0, seed = 1, day = '', tool = 'plain', fireId, prep, dryLevel=0 } = {}) {
   // Records without a fire id (including all dailies) keep the original generator.
   const m = day ? undefined : mission(fireId);
   if (!day && fireId !== undefined && !m) throw Error('Unknown fire');
-  if (m) level = m.level;
+  if (m) {
+    if (!gear.includes(tool)) throw Error('Bad gear');
+    level=m.level;
+    // New launches always use today's campaign rules. Old v1 checkpoints
+    // (including those with a full stack of works) keep their original inputs.
+    if (v!==1 && prep?.v!==2) {
+      const built=prep?.works??[];
+      prep={shift:0,drill:false,ruin:-1,favours:[],covers:[],debt:[],restored:[],
+        ...prep,v:2,works:built.length?[built[seed%built.length]]:[]};
+    }
+    if (prep?.v===2 && tool!=='plain') {
+      if (prep.drill || prep.favours.length || prep.covers.length) tool='plain';
+      else prep={...prep,works:[]};
+    }
+  }
   if (day) {
     if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) throw Error('Bad date');
     seed = fnv1a('bucketline/v1/' + day);
@@ -68,12 +95,29 @@ export function start({ level = 0, seed = 1, day = '', tool = 'plain', fireId, p
       // One neighbour takes the first watch. Stay in the original 1–2 opening range.
       const lead = firstWatch(seed);
       s.trust[lead] = Math.max(1, Math.min(2, s.trust[lead]+shift));
+      if (prep.v===2) {
+        const {favours,covers,debt,restored}=prep;
+        for (const list of [favours,covers,debt,restored])
+          if (!Array.isArray(list) || !list.every(i=>sites.includes(i)) || new Set(list).size!==list.length)
+            throw Error('Bad neighbours');
+        if (built.length>1 || built.length+Number(drill)+favours.length+covers.length>2) throw Error('Too many preparations');
+        Object.assign(s.prep,{v:2,favours:[...favours],covers:[...covers],debt:[...debt],restored:[...restored]});
+        for (const i of debt) s.trust[i]--;
+        for (const i of restored) s.trust[i]=Math.max(2,s.trust[i]);
+        s.favours=[...favours];
+      }
       if (ruin>=0) heat[ruin]=RUIN;
       if (built.includes('tower')) heat[hottest(s)]--;
       if (built.includes('bell')) s.energy=s.energy.map(e=>Math.min(e+1, tool==='gloves'?5:4));
       s.water=capacity(s);
     }
-    for (const [turn,i,h] of m.extra) sparks[turn-1].push([order[i],h]);
+    const extra=prep?.v===2 ? waves[fireId]??m.extra : m.extra;
+    for (const [turn,i,h] of extra) sparks[turn-1].push([order[i],h]);
+    if (dryLevel!==0) {
+      if (fireId!=='squall' || !Number.isSafeInteger(dryLevel) || dryLevel<0) throw Error('Bad dry level');
+      s.dryLevel=dryLevel;
+      lateEmbers(sparks,order,dryLevel);
+    }
     Object.assign(s, { fireId, goat:m.rules.includes('goat') ? (heat[order[1]]===RUIN ? order[2] : order[1]) : -1, rescued:false, used:0, cleared:0,
       axe:m.rules.includes('shed'), gap:-1, boat:m.rules.includes('river'),
       promises:m.rules.includes('promise'), due:-1, kept:0, broken:0, trips:0 });
@@ -86,8 +130,9 @@ export function downwind(i, dir) {
   return j < 0 || j >= 6 || (Math.abs(dir) === 1 && Math.floor(i/3) !== Math.floor(j/3)) ? -1 : j;
 }
 export const hottest = s => sites.filter(i => s.heat[i] !== RUIN).sort((a,b) => s.heat[b]-s.heat[a])[0];
-// An order extends [roof, first, second] with an optional job and third carrier.
-export const crew = move => move.length === 5 ? [move[1],move[2],move[4]] : move.slice(1,3);
+// [roof, first, second, job?, third?, favour?]. A call on a two-person
+// order stores an explicit job and null third so JSON keeps the indices.
+export const crew = move => move[3] === 'river' ? [move[1],move[2],move[4]] : move.slice(1,3);
 export function creditor(s,post) {
   let id = -1;
   for (const i of sites) if (i !== post && burning(s.heat[i]) && s.heat[i] > (s.heat[id] ?? 0)) id = i;
@@ -101,18 +146,27 @@ export function jobs(s,post) {
   return result;
 }
 export const required = (s,post,job) => job === 'shed' ? post : job === 'promise' ? creditor(s,post) : -1;
-export function council(s, post, job='line') {
+export function guarding(s,i) {
+  return s.prep?.v===2 && !s.heat[i] && !s.wet[i] && !s.prep.covers.includes(i) &&
+    (s.sparks[s.turn]?.some(([j])=>j===i) || s.sparks[s.turn+1]?.some(([j])=>j===i));
+}
+export function council(s, post, job='line', call) {
   const owner = required(s,post,job);
   return sites.map(i => answer(i, s.energy[i], s.trust[i], burning(s.heat[i]), s.heat[post] >= SPREAD,
-    i === post, owner < 0 || owner === i ? job : 'line', s.goat === i && burning(s.heat[i])));
+    i === post, owner < 0 || owner === i ? job : 'line', s.goat === i && burning(s.heat[i]), call===i, guarding(s,i)));
 }
 export function valid(s,move) {
   if (s.outcome || !Array.isArray(move)) return false;
   if (!move.length) return true;
   const [post,,,job='line'] = move, ids = crew(move);
   const owner = required(s,post,job);
+  if (move.length===6) {
+    const call=move[5];
+    if (!s.favours?.includes(call) || !ids.includes(call) || (job!=='river' && move[4]!==null)) return false;
+    const r=council(s,post,job)[call];
+    if (r.action===r.plan) return false;
+  } else if (move.length!==(job==='river'?5:job==='line'?3:4)) return false;
   return sites.includes(post) && s.heat[post] !== RUIN && jobs(s,post).includes(job)
-    && move.length === (job === 'river' ? 5 : job === 'line' ? 3 : 4)
     && (owner < 0 || ids.includes(owner))
     && ids.every((i,k) => sites.includes(i) && (!k || i > ids[k-1]));
 }
@@ -129,6 +183,10 @@ export function* legal(s) {
   }
   yield [];
 }
+
+// A released guard can bring water from their barrel during the first
+// eight turns. A saved bucket still works when their own roof is burning.
+export const hasSpare=(s,i)=>s.spare[i] || (s.turn<8 && !s.heat[i] && s.prep?.covers?.includes(i));
 
 // A carrier alone reaches the eaves. A two-person chain can throw over
 // the ridge. Home barrels, a roof screen and a pump shift need no well water.
@@ -159,7 +217,7 @@ export function dispatch(s, move, replies) {
   }
   // A villager who chose their own job set a bucket aside. They bring it
   // when they next agree to carry, even if the communal well is empty.
-  const brought = ids.filter((i,k) => s.spare[i] && (actions[k] === 'line' || actions[k] === 'dry'));
+  const brought = ids.filter((i,k) => hasSpare(s,i) && (actions[k] === 'line' || actions[k] === 'dry'));
   for (const i of brought) {
     cool[post] += 2;
     actions[i === a ? 0 : 1] = 'line';
@@ -197,14 +255,15 @@ export function fire(s, plan) {
     water:Math.min(capacity(s), plan.water + plan.refill + spring(s)) };
 }
 
-const effort = {river:3, line:2, shed:2, home:1, screen:1, rescue:1};
+const effort = {watchRoof:1, river:3, line:2, shed:2, home:1, screen:1, rescue:1};
 export function play(s, move) {
   if (!valid(s,move)) throw Error('Invalid order');
   const ids = crew(move);
-  const replies = move.length ? council(s,move[0],move[3]) : [];
+  const replies = move.length ? council(s,move[0],move[3],move[5]) : [];
   const plan = dispatch(s,move,replies);
   const next = fire(s,plan);
   if (plan.drill) next.drilled=true;
+  if (move.length===6) next.favours=s.favours.filter(i=>i!==move[5]);
   if (s.fireId) {
     const rescue = plan.actions.includes('rescue');
     const failed = plan.due >= 0 && next.heat[plan.due] === RUIN;
@@ -227,7 +286,7 @@ export function play(s, move) {
     const protectedHome = burning(s.heat[i]) && plan.cool[i] > 0;
     const ignored = burning(s.heat[i]) && s.heat[i] >= SPREAD;
     const change = i === plan.due && next.heat[i] === RUIN ? -3 : i === s.due ? (next.kept > s.kept ? 1 : -3)
-      : act === 'shed' ? 0 : heard || protectedHome ? 1 : ignored ? -1 : 0;
+      : i === move[5] ? -1 : act === 'shed' ? 0 : heard || protectedHome ? 1 : ignored ? -1 : 0;
     // Demolition costs one even when cooling the same roof fulfils a promise.
     trust.push(clamp(s.trust[i] + change - Number(act === 'shed'), 3));
   }
@@ -238,8 +297,9 @@ export function play(s, move) {
   return { ...s, ...next, energy, trust, spare, damage, turn, outcome, moves:[...s.moves,move.slice()] };
 }
 
-export function save({ level, seed, day, tool, moves, fireId, prep }) {
-  return { v:1, level, seed, day, tool, moves, ...(fireId ? {fireId} : {}), ...(prep ? {prep} : {}) };
+export function save({ level, seed, day, tool, moves, fireId, prep, dryLevel }) {
+  return { v:1, level, seed, day, tool, moves, ...(fireId ? {fireId} : {}), ...(prep ? {prep} : {}),
+    ...(dryLevel ? {dryLevel} : {}) };
 }
 export function replay(record) {
   if (record?.v !== 1 || !Array.isArray(record.moves) || record.moves.length > LIMIT) throw Error('Bad record');

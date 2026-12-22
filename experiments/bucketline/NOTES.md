@@ -1,51 +1,45 @@
 # Bucket Line · campaign and village · 2026-12-22
 
 The owner finished all five original villages and said “It's fun. Let's push it through our full treatment so it's much more fun and the puzzles are ordered by difficulty and there are more gameplay elements and gamification and things to do besides the missions, etc. all that.”
-Round one ordered the fires. Round two adds a village and Dry season. No human play of round two is known.
+Round one ordered the fires. Round two adds a village and Dry season.
 
 ## Campaign
 
 Run `node experiments/bucketline/check.mjs` on Node 26.12.0.
 `node experiments/bucketline/measure-check.mjs` runs the same table with
-every opening order repeated on every seed. CI repeats them on seeds 1–3. All 537,000 fixed-order trials lost.
-Seeds 1–200, plain buckets, same boards for all policies. Rates are percentages.
+every opening order repeated on every seed. CI repeats them on seeds 1–3.
+Seeds 1–200, plain buckets, neutral standing and no spending, same boards for all policies. Rates are percentages.
 Heat is mean accumulated heat on careful wins. The last column is a seed on
 which careful earned all three goals together. Each goal must also be missed
 on at least one careful **win**. Replaying wins accumulates goals.
 
 | Fire | Chapter | Lesson | First legal | Fire only | Careful | Heat | Difficulty | All three |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| buckets | spring | line | 0.0 | 50.0 | 100.0 | 23.5 | 17.2 | 10 |
-| pasture | spring | goat | 0.0 | 10.5 | 100.0 | 33.0 | 29.0 | 5 |
-| orchard | spring | shed | 0.0 | 7.0 | 100.0 | 33.2 | 29.9 | 4 |
-| pass | ridge | wind | 0.0 | 8.5 | 100.0 | 33.4 | 29.6 | 5 |
-| oath | ridge | promise | 0.0 | 10.5 | 100.0 | 32.8 | 28.9 | 69 |
-| crest | ridge | – | 0.0 | 7.0 | 99.5 | 51.5 | 34.0 | 14 |
-| crust | salt | well | 0.0 | 2.0 | 93.5 | 52.2 | 41.4 | 8 |
-| ford | salt | river | 0.0 | 2.5 | 90.5 | 67.4 | 47.4 | 17 |
-| marsh | salt | – | 0.0 | 5.5 | 90.0 | 71.5 | 47.9 | 4 |
-| clay | kiln | kiln | 0.0 | 6.0 | 91.5 | 73.4 | 46.7 | 85 |
-| bricks | kiln | – | 0.0 | 6.0 | 85.5 | 74.6 | 52.9 | 13 |
-| furnace | kiln | – | 0.0 | 2.0 | 85.5 | 71.3 | 53.3 | 53 |
-| jetty | cape | cape | 0.0 | 1.0 | 73.5 | 84.5 | 68.1 | 43 |
-| beacon | cape | – | 0.0 | 0.5 | 70.5 | 93.0 | 73.0 | 8 |
-| squall | cape | – | 0.0 | 0.5 | 66.5 | 94.5 | 77.3 | 6 |
+| buckets | spring | line | 0.0 | 17.5 | 100.0 | 23.5 | 25.3 | 10 |
+| pasture | spring | goat | 0.0 | 1.5 | 100.0 | 34.6 | 31.5 | 13 |
+| orchard | spring | shed | 0.0 | 3.5 | 100.0 | 35.1 | 31.2 | 5 |
+| pass | ridge | wind | 0.0 | 1.5 | 100.0 | 36.8 | 32.0 | 5 |
+| oath | ridge | promise | 0.0 | 1.5 | 100.0 | 35.4 | 31.7 | 5 |
+| crest | ridge | – | 0.0 | 2.5 | 98.5 | 52.1 | 36.3 | 14 |
+| crust | salt | well | 0.0 | 1.0 | 92.0 | 54.3 | 43.6 | 12 |
+| ford | salt | river | 0.0 | 0.0 | 90.0 | 73.2 | 49.6 | 8 |
+| marsh | salt | – | 0.0 | 0.5 | 91.5 | 85.9 | 50.5 | 4 |
+| clay | kiln | kiln | 0.0 | 0.0 | 88.0 | 77.5 | 52.5 | 1 |
+| bricks | kiln | – | 0.0 | 1.5 | 82.0 | 90.1 | 60.6 | 3 |
+| furnace | kiln | – | 0.0 | 0.0 | 75.0 | 87.4 | 67.5 | 8 |
+| jetty | cape | cape | 0.0 | 0.0 | 56.0 | 109.0 | 90.8 | 8 |
+| beacon | cape | – | 0.0 | 0.0 | 56.5 | 113.6 | 91.2 | 17 |
+| squall | cape | – | 0.0 | 0.0 | 57.0 | 113.3 | 90.7 | 2 |
 
 Difficulty = careful loss % + ¼ fire-only loss % + heat / 5. Failures
 dominate. Heat separates wins that needed more turns under fire.
-No fire may fall more than 3 points below **any** earlier one. The largest
-drop was 1.2 rounded. CI also tries the last fire before the first and must fail.
+No fire may fall more than 3 points below **any** earlier one. CI also tries the last fire before the first and must fail.
 First legal must lose ≥70%, careful must win ≥55% and beat fire only by
 ≥20 points on each fire. Require ≥95% careful on the first three and
-55–75% on the last three. All 3,000 openings had a counteroffer.
+55–75% on the last three without preparations, 55–80% prepared. All 3,000 openings had a counteroffer.
 
-Both planners see the next shift's fire, stamina, water, wind and embers.
-Fire only assumes assent. Careful scores HF's actual offers and values a
-rescue, spares, trust and keeping a promise. Both execute through HF.
-A fixed order can cool only the target and the selected neighbours' homes.
-Even three people leave at least two roofs untouched. Every roof starts
-burning or takes a scheduled hit by turn 6. Untouched roofs cannot go out
-without falling. The repetition test rests whenever the order is unavailable.
+Both planners see one shift ahead. Fire only assumes assent. Careful scores HF’s actual offers,
+rescue, spares, trust and promises. Both execute through HF. All 8,055 fixed orders lost.
 
 ## Matched trials
 
@@ -55,14 +49,13 @@ effect. All four off runs had zero uses.
 
 | Rule | Changed / 200 | Uses | Wins on / off | Decision |
 |---|---:|---:|---:|---|
-| Goat | 200 | 15 | 200 / 200 | Send the owner to rescue now or let others put out the fire and release the owner for the line. |
+| Goat | 200 | 49 | 200 / 200 | Send the owner to rescue now or let others put out the fire and release the owner for the line. |
 | Shed | 200 | 200 | 200 / 200 | Spend the one firebreak and one trust to stop sparks both ways at one roof. |
-| Promise | 24 | 24 | 200 / 200 | Borrow the hottest other home's owner, then cool their roof next turn or lose their trust. |
-| River | 195 | 32 | 181 / 145 | Spend the one boat on three willing carriers for 10 cooling without well water. A failed trip still costs the boat and energy. |
+| Promise | 42 | 42 | 200 / 200 | Borrow the hottest other home's owner, then cool their roof next turn or lose their trust. |
+| River | 195 | 27 | 180 / 160 | Spend the one boat on three willing carriers for 10 cooling without well water. A failed trip still costs the boat and energy. |
 
 HF 4.17.0 evaluates every ask in people.js, with caching for identical independent asks.
-The adapter verifies the start request. Rebuild with `node experiments/bucketline/hf/build-hf.mjs`
-after the frozen install. The bundle retains the HF and fdlibm notices.
+After the frozen install, rebuild with `node experiments/bucketline/hf/build-hf.mjs`.
 
 ## State and compatibility
 
@@ -77,74 +70,80 @@ after the frozen install. The bundle retains the HF and fdlibm notices.
   and third carrier. Retry keeps the seed. The first order marks seenRules. Previews never do.
 - Score adds 1,000 for winning, 200 per standing house, 15 per unused turn, 5 per trust
   and 3 per water, less accumulated heat. Demolition and promise changes apply before clamping.
-- The UTC daily uses the original rules. `node experiments/bucketline/daily-check.mjs --origin`
-  matched origin/main at eed9ea0b on January 2027 and five legacy games. All 36 boards,
-  two policies each, orders, per-turn scores and final JSON replays matched. CI pins the digest.
+- The UTC daily uses the original rules. `node experiments/bucketline/daily-check.mjs --year`
+  matched origin/main at f57ee7a1 on all 365 dates in 2027 and five legacy boards.
+  Both bots matched every order, turn score and JSON replay. CI pins January and the five villages.
 
-## Village · round two · 2026-12-22
+## Village · round two fixes · 2026-12-22
 
-GPT-6 built the rules, measurements and page. A second GPT-6 session wrote stories.js.
-A third reviewed the Node rules. No browser, PR, push or deployment this round.
+GPT-6 built the social rules, campaign balance, controls and measurements. Three other
+GPT-6 sessions handled save reconciliation, Dry season, and ledger and story changes.
+No human play of this round is known.
 
-- community.js replays actual dispatches. Refusal means a selected neighbour countered.
-  Collapse means energy reached zero. Each person keeps counts, outstanding repairs and a line
-  from a recorded event. The story has three visits and one independent event per neighbour.
-  HF still decides. The ledger keeps pages from past seasons. Each season starts fresh.
-- Taste choices for Adam include EVENINGS = 2, no banking. One free thank-you to a helper.
-  A visit or thanks gives +1, repairing that person's house and shed together gives +2.
-  Standing starts at 2/4. Rescue and kept word give +1, a lost house or broken word costs 2,
-  a lost goat, shed or exhaustion costs 1 (once per fire for exhaustion). See returnHome.
-- One rotating first watch (firstWatch in sim.js). Only that person's standing changes trust,
-  by at most one point, clamped to 1–2. One trial allowing 0–3 gave 77% at Jetty, above 75%.
-  check.mjs runs the original gate on 200 seeds per fire at standing 0, 2 and 4, plain gear,
-  no works or drill. All passed. Careful wins at Jetty / Beacon / Squall were respectively
-  72.5 / 68.5 / 63%, 73.5 / 70.5 / 66.5%, 73.5 / 73 / 70.5%. The opener trio stayed at 100%.
-- Each permanent work costs both evenings, alongside the original gear. Well adds one water
-  and one capacity, tower subtracts one peak heat, bell adds one energy up to cap.
-  One evening drills the next brigade for +1 on its first short relay. Turn one alone
-  wasted the bonus on most boards. Daily boards ignore preparations and leave drills intact.
-- ledger.js has 12 goals and rank thresholds 0/3/6/9/12. Chapter goals take three ordered wins
-  without a loss. Only recorded daily wins count. A missed UTC day resets only the current count.
+- Two evenings, no banking. Win to buy a permanent work. A loss still allows visits, repairs and drills.
+  Two active slots include works. Each visit, repair or drill takes one. One built work rotates
+  by board seed if there is room. Special gear takes both slots instead of a work. A one-fire
+  commitment takes priority over gear. A daily or a resume never consumes a queued commitment.
+- A visit adds one standing and unlocks up to three story pages. Further visits still earn favours.
+  One per neighbour for the next launch. Select a countering neighbour and call or cancel before
+  sending. The sixth order field names the neighbour. Only dispatch spends the favour.
+  HF gets higher trust and expected need satisfaction and lowered conviction for the one request.
+  The competing offers stay in the decision. No code replaces HF's action.
+- At heat 9–10, eaves scorch. Rebuild scorched eaves, a shed or a fallen home together for +2 standing.
+  A neighbour ordinarily guards a cold, dry roof expecting embers this turn or next. Cover removes
+  that HF objection while cold. They bring a spare when carrying on turns 1–8 while cold. Losing
+  the covered house costs 4 standing instead of 2. A burning home still competes for their attention.
+- A broken promise or calling in a favour costs one opening trust next fire. One free thank-you
+  restores the affected neighbour to 2. Otherwise thanks changes no trust or standing.
+  Everyone remembers their actual dispatches. The first watch shifts opening trust by at most one
+  within 1–2 before the trust adjustment. Standing starts at 2/4. Rescue and kept word add one,
+  broken word costs two, a goat, shed or exhaustion costs one. Exhaustion counts once per fire.
+- A well adds one water and capacity. A tower cuts peak heat by one. The bell adds one energy up
+  to cap. Drill adds one cooling to the first short relay. Launch transfers it to the checkpoint.
+- One ledger badge per distinct winning campaign fire, UTC daily date or Dry season ordinal.
+  Additional completed goals wait for another distinct win. Chapter goals require three ordered
+  wins without a loss. Streaks ignore future wins. Stories and previously earned badges stay.
 
-### Matched bots · village-check.mjs
+### Spending comparison
 
-60 sets of 15 boards (seeds 1–900 in order), one careful attempt per fire even after losses.
-The table reports mean game score per fire, win rate and sets won outright on total points.
-Same gear, all spending through spend(). A player normally retries a loss before advancing.
+`node experiments/bucketline/village-check.mjs` runs 60 matched campaigns, seeds 1–900 in order.
+One careful attempt per fire, plain buckets, even after a loss. The game normally requires a retry.
+Spend through spend(), lowest standing first, thank someone owed trust first. Each single action
+uses only that action where eligible. Deltas use unrounded means against spending nothing
+(85.56% wins, 2,058.35 points/fire, 21 stars/campaign). Leads count outright firsts by total score
+among all eleven policies in the same set of 15 fires. These seeds also informed tuning.
 
-| Priority after thanking | Points | Won % | Outright |
-|---|---:|---:|---:|
-| Nothing, even skip thanks | 2136.16 | 90.56 | 1 |
-| Thanks only | 2134.19 | 90.33 | 2 |
-| Well first, then tower and bell, drill before repairs | 2225.49 | 96.22 | 8 |
-| Tower first, then bell and well, drill before repairs | 2225.36 | 96.22 | 3 |
-| Repairs first, bell, well, tower, drill, visits | 2224.36 | 96.11 | 11 |
-| Repairs and visits before drills, no works | 2170.01 | 93.00 | 7 |
-| Well first, repairs and visits before drills | 2210.79 | 95.44 | 12 |
-| Well first, drill and visits before repairs | 2229.70 | 96.56 | 13 |
+| Spend | Win Δ pp | Points/fire Δ | Stars/campaign Δ | Leads |
+|---|---:|---:|---:|---:|
+| Thanks | +0.33 | +4.39 | +0.13 | 0 |
+| Visit | +3.33 | +56.02 | +0.63 | 8 |
+| Repair | +2.22 | +45.28 | +1.13 | 3 |
+| Drill | +2.78 | +47.79 | +1.08 | 3 |
+| Well | +3.11 | +42.22 | +0.80 | 2 |
+| Tower | +3.67 | +58.11 | +1.73 | 6 |
+| Bell | +0.67 | +14.93 | −0.70 | 2 |
+| Thanks, repair, visit, drill | +5.00 | +91.75 | +1.85 | 14 |
+| Thanks, drill, repair, visit | +5.89 | +102.88 | +2.43 | 10 |
+| Thanks, well, tower, bell, drill, repair | +5.89 | +93.91 | +2.18 | 11 |
 
-The first three building policies finish within 1.14 points. Each wins some sets outright.
-Works plus drills are strong. This tests those policies, not all possible play.
-Dry season takes every second campaign fire (stride 2), then new Squall seeds indefinitely.
-An unrepaired ruin still counts toward two. First defeat ends the run. Both bots use the
-repairs-first bell policy on the same 60 starting seeds. Careful survived 14.67 fires on
-average and fire-only 0.55. season.js reconstructs the whole run from seed, moves and choices.
-Every final state matched JSON replay. Only the latest season log stays on the device.
+### Difficulty, replay and recovery
 
-### Recovery and remaining checks
+`check.mjs` gates all 15 fires again at standing 0 and 4. At 4 it also checks all works
+plus drill and well alone plus drill. The well avoids the rotation and proved stronger at the Cape.
+The final three careful rates were 73.5/72/72% with the rotation and 77.5/79/76% with the well.
+Four more pairs using Ada and Can face the Cape ceiling. The highest measured rates across
+these six preparations were 78.5/79/80%. Other combinations and human play may differ.
 
-`node experiments/bucketline/check.mjs --origin` includes regression-check.mjs. It loads
-the earliest page (d121db7a) from Git, shows a stale write erasing the campaign, and tests
-both storage-event repair and alternating writes without notification. Two new tabs also
-contest one budget and checkpoint. community-check.mjs covers malformed fields, losses,
-individual memories, stories, chapter conditions, streaks, gear and replay.
-storage.js reads before updating bucketline:brigade v1. Revisions protect the new fields.
-A page running old code alone after all new tabs close can overwrite the only key.
-localStorage has no atomic compare-and-swap. Simultaneous writes remain unverified.
+New campaign launches store prep.v 2. campaign.js keeps the earlier waves for old saves.
+Dry season v2 mixes the season seed and index, advances two campaign fires each time,
+then adds one late ember heat per fire beyond eight. An unrepaired ruin counts toward two.
+A loss ends the season. Replaying the input log reconstructs the village and choices.
+Unversioned logs retain the old generator, spending and stacking. season-check.mjs includes
+a captured five-win run. With the bell policy, careful survived 11.25 fires versus fire-only 0.23.
 
-The six roofs still share one layout. Late seasons repeat one ruleset. No human has judged
-the budget, story timing, Turkish copy or real difficulty. Node DOM doubles passed both
-languages including auto, spending, reload and replay. Run `node experiments/kit/check/phone.mjs bucketline`
-and check `?auto=1` and `?auto=1&lang=tr` for body[data-auto=won]. At 390 px check both
-languages, focus order, screen reader labels, scrolling, double strikes, three carriers,
-resume, two live tabs, WebGL, audio, recording and console errors.
+`node experiments/bucketline/check.mjs --origin` exercises the actual first build at d121db7a
+and Node DOM doubles in both languages. save-check.mjs covers stale writes, matching prefixes,
+malformed seeds and nested fields. Newer unrelated checkpoints survive. localStorage cannot
+atomically reconcile simultaneous writes. An old page alone can still overwrite the only key.
+Continue precedes the neighbour panel. Browser layout at 390 px, WebGL, audio, recording,
+screen readers and live cross-tab timing remain unverified.

@@ -29,7 +29,8 @@ export function dailyRecord(t,d) {
 }
 export function bonuses(t,s) {
   if (!s.prep) return '';
-  return [...s.prep.works.map(w=>t(w)),s.prep.drill?t('drill')+(s.drilled?' ✓':''):''].filter(Boolean).join(' · ');
+  return [s.tool!=='plain'?t(s.tool):'',...s.prep.works.map(w=>t(w)),...(s.favours??[]).map(i=>names[i]+' · '+t('favour')),
+    ...(s.prep.covers??[]).map(i=>names[i]+' · '+t('cover')),s.prep.drill?t('drill')+(s.drilled?' ✓':''):''].filter(Boolean).join(' · ');
 }
 
 export function changes(t,lang,result) {
@@ -40,7 +41,7 @@ export function changes(t,lang,result) {
   add(el,'b',t('villageChanges'));
   for (const [i,events] of result.facts.entries()) {
     const lines=[];
-    for (const key of ['home','goat','shed','kept','broken','rescue','collapse']) {
+    for (const key of ['home','goat','scorch','shed','kept','broken','override','rescue','collapse']) {
       if (events[key]) lines.push(fact(t,key)+(events[key]>1?' ×'+events[key]:''));
     }
     if (result.delta[i]) lines.push(signed(result.delta[i]));
@@ -67,7 +68,8 @@ export function showTown({t,lang,d,v,tab,dry,board,buttonText,select,buy,over,su
   text('continue',buttonText);
   text('dailyRecord',dailyRecord(t,d));
   const lead=firstWatch(board.seed);
-  text('nextWatch',board.turn || over ? '' : t('watchRule',{name:names[lead],n:board.trust[lead]}));
+  text('nextWatch',over ? '' : [board.turn?'':t('watchRule',{name:names[lead],n:board.trust[lead]}),
+    bonuses(t,board)].filter(Boolean).join(' · '));
   const panel=$('panel');
   panel.setAttribute('aria-label',sites.includes(tab)?names[tab]:t(tab));
   panel.replaceChildren();
@@ -93,6 +95,10 @@ export function showTown({t,lang,d,v,tab,dry,board,buttonText,select,buy,over,su
       const line=p.last ? memories[p.last][tr] : '—';
       const detail=add(b,'span',line);
       const tags=[];
+      if (v.favours.includes(i)) tags.push(t('favour'));
+      if (v.covers.includes(i)) tags.push(t('cover'));
+      if (v.debt.includes(i)) tags.push(t('hurt'));
+      if (v.restored.includes(i)) tags.push(t('restored'));
       if (p.damage.length) tags.push(t('repairs'));
       if (i===lead && !over && !board.turn) tags.push(t('watchName'));
       if (tags.length) add(detail,'small',tags.join(' · '));
@@ -101,6 +107,8 @@ export function showTown({t,lang,d,v,tab,dry,board,buttonText,select,buy,over,su
     }
   } else if (tab==='works') {
     add(panel,'p',t('permanent'));
+    if (!dry) add(panel,'p',t('gearRule'));
+    if (!v.workEligible) add(panel,'p',t('winFirst'));
     for (const id of ['drill',...works]) {
       const b=action(id);
       const done=id==='drill'?v.drill:v.works.includes(id);
@@ -114,8 +122,8 @@ export function showTown({t,lang,d,v,tab,dry,board,buttonText,select,buy,over,su
       const won=l.goals.includes(id);
       const row=add(panel,'p',(won?'★ ':'☆ ')+copy[tr]);
       row.className=won?'built':'';
-      const status=add(row,'span',t(won?'known':'pending'));
-      status.className='sr';
+      const status=add(row,'span',t(won?'known':l.pending.includes(id)?'banked':'pending'));
+      if (!l.pending.includes(id)) status.className='sr';
     }
     // The ledger keeps pages from past seasons even after a new village starts.
     add(panel,'h3',t('collection'));
@@ -129,15 +137,21 @@ export function showTown({t,lang,d,v,tab,dry,board,buttonText,select,buy,over,su
   } else {
     const p=v.people[tab];
     add(panel,'h2',names[tab]+' · '+t('standing',{n:p.standing}));
-    if (v.helpers.includes(tab)) action('thanks',tab);
+    if (v.helpers.includes(tab)) {
+      action('thanks',tab);
+      add(panel,'p',t(v.debt.includes(tab)?'thanksEffect':'noEffect'));
+    }
+    if (v.restored.includes(tab)) add(panel,'p',t('restored'));
+    if (v.favours.includes(tab)) add(panel,'p',t('favour'));
+    if (v.covers.includes(tab)) add(panel,'p',t('cover'));
     if (p.damage.length) action('rebuild',tab);
-    if ((p.events.sit||0)<3) action('sit',tab);
+    action('sit',tab);
     const pages=chapters(p,tab);
     add(panel,'h3',t('stories')+' · '+pages.length+'/4');
     for (const row of pages) add(panel,'p',row[tr+1]).className='story';
     const trigger=stories[tab].find(([key])=>key)[0];
     if (!p.events[trigger]) add(panel,'p',t('eventHint')+' · '+fact(t,trigger));
-    const past=Object.entries(p.events).map(([k,n])=>fact(t,k)+' ×'+n);
+    const past=Object.entries(p.events).filter(([k])=>Object.hasOwn(memories,k)).map(([k,n])=>fact(t,k)+' ×'+n);
     if (past.length) {
       add(panel,'h3',t('history'));
       add(panel,'p',past.join(' · '));

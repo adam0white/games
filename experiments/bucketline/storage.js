@@ -1,24 +1,29 @@
 import { readJson, writeJson } from '../kit/save.js';
-import { restore } from './progress.js';
+import { prefix, restore } from './progress.js';
 import { campaign } from './campaign.js';
 
 const KEY='bucketline:brigade';
-// A v1 tab writes its entire open-time snapshot, including stale copies of
-// fields it knows nothing about. Its current/last belong to the old game.
-// Keep the newer campaign and merge earned records from either direction.
-function prefix(a,b) {
-  return a && b && a.seed===b.seed && a.day===b.day && a.level===b.level && a.tool===b.tool &&
-    a.moves.length<=b.moves.length && a.moves.every((m,i)=>JSON.stringify(m)===JSON.stringify(b.moves[i]));
-}
+// A v1 tab writes its entire open-time snapshot. A lower revision may still
+// contain real moves, but only a matching continuation can replace a checkpoint.
 function reconcile(newer,old) {
   const d={...old,...newer};
-  if (old.last && (!newer.last || prefix(newer.current,old.last))) d.last=old.last;
-  if (old.current && !prefix(old.current,newer.current) && !prefix(old.current,newer.last)) d.current=old.current;
-  if (!old.current && prefix(newer.current,old.last)) d.current=null;
+  for (const [current,last] of [['current','last'],['campaignCurrent','campaignLast']]) {
+    const active=newer[current], incoming=old[current];
+    if (active) {
+      if (prefix(active,incoming)) d[current]={...incoming,...active,moves:incoming.moves};
+      else if (!incoming && prefix(active,old[last]) && !prefix(old[last],newer[last])) {
+        d[last]={...old[last],...active,moves:old[last].moves};
+        d[current]=null;
+      }
+    } else if (incoming) {
+      d[current]=prefix(incoming,newer[last]) ? null : incoming;
+    }
+    if (!d[last] && old[last]) d[last]=old[last];
+  }
   for (const k of ['unlocked','seed']) d[k]=Math.max(newer[k],old[k]);
   d.best={...old.best};
   for (const [id,n] of Object.entries(newer.best)) d.best[id]=Math.max(old.best[id]??n,n);
-  d.fires={...old.fires};
+  d.fires={...old.fires,...newer.fires};
   for (const {id} of campaign) if (newer.fires[id]) {
     d.fires[id]=[...new Set([...newer.fires[id],...old.fires[id]??[]])];
   }

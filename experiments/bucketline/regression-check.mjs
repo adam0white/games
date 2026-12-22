@@ -6,6 +6,7 @@ import { originModules } from './daily-check.mjs';
 import { run } from './measure-check.mjs';
 import { start, play, save, replay, score, gear } from './sim.js';
 import { available, restore } from './progress.js';
+import { villageState, prepared } from './community.js';
 import { campaign } from './campaign.js';
 import { tables } from './words.js';
 
@@ -85,7 +86,7 @@ for (const [id,index] of [['pasture',1],['oath',4]]) test(id+' keeps v1 resume a
   click('crew'+move[1]);
   if (!move[3]) click('crew'+move[2]);
   click('send');
-  const expected=play(start({fireId:id,seed:10}),move);
+  const expected=play(start({fireId:id,seed:10,prep:prepared(villageState(),10)}),move);
   assert.deepEqual(saved().current,current);
   assert.deepEqual(saved().campaignCurrent,save(expected));
   if (origin) {
@@ -169,11 +170,11 @@ test('campaign chapter wins restore village unlocks and gear, but openers alone 
   assert.deepEqual(again(d),d);
 });
 
-test('Crest charges demolition on the same turn as a kept promise',()=>{
-  const s=[[5,1,5],[4,0,3,'promise']].reduce(play,start({fireId:'crest',seed:2}));
+for(const v of [1,2]) test('Crest charges demolition on the same turn as a kept promise v'+v,()=>{
+  const s=[[5,1,5],[4,0,3,'promise']].reduce(play,start({v,fireId:'crest',seed:2}));
   assert.equal(s.trust[3],2);
   for (const trust of [2,3]) {
-    const next=play({...s,trust:s.trust.with(3,trust)},[3,1,3,'shed']);
+    const next=play({...s,trust:s.trust.with(3,trust)},[3,v===1?1:2,3,'shed']);
     assert.equal(next.kept,1);
     assert.equal(next.gap,3);
     assert.equal(next.trust[3],trust);
@@ -237,6 +238,7 @@ function send(page,s,move=choose(s)) {
     page.click('roofs'+post);
     if (job!=='line') page.click('ask'+job);
     for (const i of crew(move)) if (i!==required(s,post,job)) page.click('crew'+i);
+    if (move.length===6) page.click('call'+move[5]);
     page.click('send');
   }
   return play(s,move);
@@ -254,7 +256,7 @@ for (const lang of ['en','tr']) {
     seed({});
     const a=await page(lang);
     a.click('play');
-    let s=start({fireId:'buckets'});
+    let s=replay(saved().campaignCurrent);
     while (!s.outcome) s=send(a,s);
     assert.equal(a.doc.body.dataset.screen,'end');
     assert.ok(a.get('changes').children.length>=2);
@@ -342,7 +344,7 @@ if (origin) test('first build and new page alternate writes from two open tabs',
   seed({seed:10});
   const old=await page('en',true), a=await page();
   a.click('play');
-  let s=start({fireId:'buckets',seed:10});
+  let s=replay(saved().campaignCurrent);
   while (!s.outcome) s=send(a,s);
   a.click('forward');
   a.click('neighbour0');
@@ -377,4 +379,34 @@ if (origin) test('first build and new page alternate writes from two open tabs',
   assert.equal(saved().best[0],score(willow));
   assert.equal(saved().unlocked,1);
   assert.equal(saved().town.people[0].events.sit,1);
+});
+
+for(const lang of ['en','tr']) test(lang+' call a marked favour, cancel, send, resume and replay', async()=>{
+  seed({seed:3,unlocked:5,town:{evenings:2}});
+  const a=await page(lang);
+  a.click('townLink');
+  a.click('neighbour0');
+  a.click('dosit');
+  a.click('tabpeople');
+  const t=tables[lang];
+  assert.ok(a.get('neighbour0')['aria-label'].includes(t.favour));
+  a.click('townMap');
+  a.click('fire12');
+  a.click('play');
+  a.click('roofs1');
+  a.click('crew0');
+  a.click('crew1');
+  assert.ok(a.get('crew0')['aria-label'].includes(t.favour));
+  a.click('call0');
+  assert.ok(a.get('voice').textContent.includes(t.agree));
+  a.click('call0');
+  a.click('call0');
+  a.click('send');
+  assert.equal(saved().campaignCurrent.moves[0][5],0);
+  const b=await page(lang);
+  b.click('resume');
+  assert.ok(!b.get('crew0')['aria-label'].includes(t.favour));
+  while(b.doc.body.dataset.screen==='game') b.click('fill');
+  b.click('review');
+  assert.ok(b.get('voice').textContent.includes(t.agree));
 });
