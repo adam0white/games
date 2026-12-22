@@ -94,11 +94,35 @@ Three choices are on for everyone, not options, and are the builder's decisions:
 - The verdict in the existing `#feedback` line: an existing check needs that line empty on a win, so it has its own line.
 - A streak for the daily and a week row in the book: not built.
 
+### Review of the round (same day)
+
+An independent review found eleven faults; all were real. Each has a sub-check in the last block of `check.mjs`
+(`ONLY=review` runs that block alone, `SUB=<pattern>` one sub-check); every one failed on the old code first, except
+where noted.
+
+| # | Fault | Fix |
+|---|---|---|
+| 1 | At 320 and 360 wide a two-line miss line was cleared on the next press; the footer shrank, the board resized, and the resize cancelled the grip. | The line is no longer cleared or shown while the wire is held; it goes at the release. Height is not reserved: a two-line reserve costs 40 px of board at 320×568. |
+| 2 | Turkish daily result row crowded Share and Plates at 320/360. | Under 420 px the count and verdict take their own row and the buttons wrap below. The geometric check passed before the fix too (the row squeezed without overlap); judged from screenshots. |
+| 3 | `?look=blueprint` drew blueprint while the panel and the run record said herbarium, and tapping Herbarium did nothing. | The panel marks the print in use, a tap always applies, and `look` in the record is the print in use. |
+| 4 | A tab holding an old daily entry (`par: null`) overwrote the par another tab saved. | The saved entry stands; this tab only fills a par the saved one lacks. |
+| 5 | A par that arrived while the book was open left the result card showing the pod count and no verdict or seal. | The footer is redrawn when the book closes; the seal is awarded when the par arrives. |
+| 6 | XVIII: with the peg clamped so the wave cannot reach the swinging pod, the line blamed timing. | Timing is named only if the wire rose to the pod's height somewhere along its swing (`reach.span`); otherwise a peg line (`missPeg`) or the place line. |
+| 7 | IX: "pluck again sooner" could be the wrong direction (too soon also fails). | The line names no direction: pluck twice; if it stays shut, change the gap. |
+| 8 | The stop bar called 85.5 a full pull. | Full means the maximum exactly (a pull past it is held there). |
+| 9 | A result saved under `2026-02-30` was not seen once the page read that date as 2 March. | It counts as that day's first result unless the real day already has one. Nothing is written until the next save. |
+| 10 | The seal's notes kept playing on the next plate. | Each note checks that its seal is still the current one. Read in code only; sound is not observable in the check. |
+| 11 | The seal's landing was over before the result card appeared. | Its clock starts on the first frame of the result card. |
+
+Also added: a pointer step for a timed plate (IX, second release 0.85 s after the first). The Turkish footer lines
+looked run together after a full stop ("gerek.İkinci"): the space was there, Gill Sans draws it narrow at 14 px, so
+the miss and verdict lines have `word-spacing: .08em`.
+
 ### Not verified / no person has played this
 
 - No person has played any of this round. Whether the tick, the stop bar and the cause lines are read, and whether the seal and notes feel like a reward, is unknown.
 - Sound and vibration were not heard or felt (headless browser).
-- The timing plates were played once by a real-time pointer script at 360×740 after the load fell: IX won at release gaps 0.70, 0.86 and 1.01 s and not at 1.17; X won in 4 plucks at 1.58 s; XVI and XVIII won on the timed release. `check.mjs` still has no step for them. The under-par line (◆◆) was seen in the book from a seeded save; nobody played Wallflower in one pluck in a browser.
+- The timing plates were played once by a real-time pointer script at 360×740 after the load fell: IX won at release gaps 0.70, 0.86 and 1.01 s and not at 1.17; X won in 4 plucks at 1.58 s; XVI and XVIII won on the timed release. `check.mjs` now has one timed step (IX); X, XVI and XVIII have none.
 - WebKit was not run this round (Chromium only on this Mac).
 - Turkish was written by the builder and not read by a native speaker; older uncertain plant names stand (Ay otu, Çıngıraklı bakla, Gözyaşı otu, Titrek ot, Gıvışkan otu).
 - Still open from before: frame time on a mid-range Android phone; the fret peg's 24-unit reach under a thumb; the daily par checked against Node for two dates only.

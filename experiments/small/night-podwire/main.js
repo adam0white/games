@@ -65,6 +65,8 @@ let look = query.get('look') === 'blueprint' ? 'blueprint' : set.get('look');
 // cannot keep a second result for the same plate (lab-6tw5 F7).
 const asked = new Date(askedDay(query.get('date')) + 'T00:00:00Z');
 const today = Number.isFinite(asked.getTime()) ? asked.toISOString().slice(0, 10) : askedDay(null);
+// A result saved under the alias before 2026-12-22 is that day's first result (the real day's own entry wins if both exist).
+if (query.get('date') !== today && days.days[query.get('date')]) days.days[today] ??= days.days[query.get('date')];
 let burstInk;
 function applyLook() {
   document.documentElement.dataset.look = look;
@@ -85,14 +87,16 @@ let lastPluck = -Infinity, trail = [], frameCount = 0, parJob = null, dayPar = n
 // wire has been (the long-exposure band). Drawn only; the wire's rules never see them.
 let reach = [], envelope = null, missFull = false, firstRelease = null, cueBad = false, stamp = null, practice = false, shelfFrom = null;
 let wasFull = false;
-const atStop = () => !!state.grip && state.grip.depth >= (state.maxPull ?? MAX_PULL) - .5;
+const atStop = () => !!state.grip && state.grip.depth >= (state.maxPull ?? MAX_PULL);
 const EDGE = 9; // board units a press may land past the end of a winding and still take it
 function sample() {
   if (!state.ringing) return;
   state.pods.forEach((pod, k) => {
     if (pod.open || pod.type === 'tuned') return;
     const x = podX(state, pod), r = -at(state, x);
-    if (!reach[k] || r > reach[k].reach) reach[k] = { x, reach: r };
+    if (!reach[k]) reach[k] = { x, reach: r, span: 0 };
+    else if (r > reach[k].reach) { reach[k].x = x; reach[k].reach = r; }
+    if (pod.swing) for (let px = pod.x0 - pod.swing[0]; px <= pod.x0 + pod.swing[0]; px += SPACING) reach[k].span = Math.max(reach[k].span, -at(state, px));
   });
   if (envelope) for (let i = 0; i < COUNT; i++) {
     const u = state.u[i];
@@ -112,7 +116,11 @@ function missCause() {
   const shut = state.pods.filter(pod => !pod.open);
   if (shut.some(pod => pod.type === 'double')) return 'missDouble';
   if (state.live) return 'missBeat';
-  if (shut.some(pod => pod.swing)) return 'missTime';
+  // A swinging pod: timing is the cause only if the crest stood high enough somewhere along the pod's swing.
+  // If the wire there never rose (a clamped peg kept the wave on the other side), no release time would help.
+  const swung = state.pods.map((pod, k) => [pod, reach[k]]).filter(([pod]) => !pod.open && pod.swing);
+  if (swung.some(([pod, m]) => (m?.span || 0) >= pod.height)) return 'missTime';
+  if (swung.length) return state.frets?.length ? 'missPeg' : 'missPlace';
   if (shut.every(pod => pod.type === 'tuned')) return 'missTuned';
   const near = Math.max(...state.pods.map((pod, k) => pod.open || pod.type === 'tuned' ? 0 : (reach[k]?.reach || 0) / pod.height));
   return near >= .85 ? 'missNear' : 'missPlace';
@@ -142,7 +150,12 @@ function store(toggleSound = false) {
     book.done ||= latestBook.done === true;
     for (const [k, n] of Object.entries(latestBook.best || {})) if (Number.isInteger(n) && !(book.best[k] <= n)) book.best[k] = n;
   }
-  for (const [k, v] of Object.entries(latestDays?.days || {})) days.days[k] ??= v;
+  // The saved entry is the first result and stands. This tab's copy may be older (loaded before another tab saved the
+  // par), so it never replaces a saved one; it only fills a par the saved one still lacks.
+  for (const [k, v] of Object.entries(latestDays?.days || {})) {
+    const mine = days.days[k];
+    days.days[k] = mine && v && v.par == null && mine.par != null && mine.plucks === v.plucks ? { ...v, par: mine.par } : v;
+  }
   const keys = Object.keys(days.days).sort();
   while (keys.length > 40) delete days.days[keys.shift()];
   if (toggleSound) save.sound = !save.sound;
@@ -280,7 +293,7 @@ function openShelf() {
 }
 function closeShelf() {
   if (screen !== 'shelf') return;
-  if (shelfFrom === 'won') { last = 0; audio.release(); show('won'); } else resume();
+  if (shelfFrom === 'won') { last = 0; audio.release(); show('won'); updateFooter(); } else resume();
 }
 $('book').onclick = openShelf;
 $('marks').onclick = openShelf;
@@ -394,7 +407,8 @@ board.addEventListener('pointerdown', e => {
   let gx = x;
   if (!state.zones.some(([a, b]) => x >= a && x <= b)) gx = state.zones.flat().find(end => Math.abs(x - end) <= EDGE) ?? x;
   if (!grab(state, gx, y)) return;
-  showFeedback('');
+  // The line under the count stays until the release: clearing it here made the footer shorter and the board taller
+  // on a small phone, and the resize cancelled the grip just taken (review 2026-12-22, finding 1).
   pullStep = 0; buzz(6);
   pointer = e.pointerId; board.setPointerCapture(pointer); audio.unlock();
 });
@@ -467,6 +481,15 @@ function inWorldCue() {
   return query.get('hint') !== '0' && screen === 'play' && !state.won && !state.grip &&
     (state.plucks === 0 || (!knownOpened && state.time - lastPluck > 2.8));
 }
+// The seal and its notes, once per result, when the par is known (today's par can arrive after the win).
+function award() {
+  const par = parOf();
+  if (stamp || practice || winTime === null || par == null || state.plucks > par) return;
+  const mine = stamp = { at: screen === 'won' ? performance.now() : null, under: state.plucks < par };
+  const open = pitchOf(state, (COUNT - 1) >> 1).freq;
+  // The notes belong to this result: a new plate (stamp replaced or cleared) silences the ones not yet played.
+  (mine.under ? [4, 5, 6, 8] : [4, 5, 6]).forEach((h, k) => setTimeout(() => { if (stamp === mine && screen !== 'paused') audio.tone(open * h, .5, .045, 'sine'); }, 520 + k * 110));
+}
 function won() {
   abandonGrip();
   winTime = state.time;
@@ -488,12 +511,7 @@ function won() {
   }
   store();
   // A seal pressed on the plate and three notes of the wire, for a result at or under par.
-  const par = parOf();
-  if (par != null && state.plucks <= par) {
-    stamp = { at: performance.now(), under: state.plucks < par };
-    const open = pitchOf(state, (COUNT - 1) >> 1).freq;
-    (stamp.under ? [4, 5, 6, 8] : [4, 5, 6]).forEach((h, k) => setTimeout(() => { if (screen !== 'paused') audio.tone(open * h, .5, .045, 'sine'); }, 520 + k * 110));
-  }
+  award();
 }
 function frame(now) {
   const began = performance.now();
@@ -509,6 +527,7 @@ function frame(now) {
     if (opened.length > knownOpened) {
       knownOpened = opened.length;
       if (!state.grip) showFeedback('');
+      else pendingMiss = '';
       // The pods that opened since the last frame, not the last in plate order (review 2026-12-07 F14).
       const fresh = opened.filter(pod => !burstSeen.has(pod)), final = opened.length === state.pods.length;
       for (const pod of fresh) burstSeen.add(pod);
@@ -521,14 +540,14 @@ function frame(now) {
       }
       buzz(final ? [30, 40, 70] : 24);
       updateFooter();
-    } else if (pendingMiss && state.time - lastPluck >= (state.rich ? 2.8 : 1)) {
+    } else if (pendingMiss && !state.grip && state.time - lastPluck >= (state.rich ? 2.8 : 1)) {
       // One crossing on I–VI takes 0.78 s. Give slower reflections until the hand returns.
       showFeedback(missCause());
       audio.tone(150, .14, .05, 'triangle'); audio.noise(.03, .04, 900); // a dull knock: nothing opened
     }
     if (!running && winTime === null && state.plucks > 0 && screen === 'play') {
       running = true;
-      rec.start({ ...mus.snapshot(), ...set.snapshot(), plate: state.level, pods: state.pods.length, mode, v: 'a' });
+      rec.start({ ...mus.snapshot(), ...set.snapshot(), look, plate: state.level, pods: state.pods.length, mode, v: 'a' });
     }
     if (state.won && winTime === null) won();
     if (state.won && screen === 'play' && state.time - winTime >= .65) {
@@ -553,7 +572,7 @@ function frame(now) {
   ctx.setTransform(w / 360, 0, 0, h / 380, jolt * Math.sin(now * .09), jolt * Math.cos(now * .113));
   draw(ctx, state, { look, cue: inWorldCue() && !cueBad, reduced: reduced.matches, wire: heldShape(state), trail,
     marks: state.plucks && !state.won ? reach : null, exposure: set.get('exposure') === 'on' && state.plucks ? envelope : null });
-  if (stamp && screen === 'won') seal(now);
+  if (stamp && screen === 'won') { stamp.at ??= now; seal(now); }
   if (state.grip) {
     // The stop: how far this wire can be pulled. A faint bar under the finger that turns solid when the pull is full.
     const i = state.grip.i, x = nodeX(i), full = atStop();
@@ -583,16 +602,23 @@ function frame(now) {
       parJob = null;
       dayPar = r.value;
       if (days.days[today] && days.days[today].par == null) { days.days[today].par = dayPar; store(); }
-      updateFooter();
+      award(); // a win that came before the par was known
+      if (screen === 'play' || screen === 'won') updateFooter(); // behind the book or the pause card, the footer is redrawn on the way back
     }
   }
   requestAnimationFrame(frame);
 }
 // The seal: a pressed ring with one diamond for par and two for under par. It lands with a small overshoot.
+// The seal's clock starts on the first frame the result is on screen (it used to start at the win, 0.65 s of wire
+// time and a freeze earlier, so the landing was over before it was drawn).
+function sealK(now) {
+  if (stamp.at === null) return null;
+  return reduced.matches ? 1 : Math.max(.02, Math.min(1, (now - stamp.at) / 1000 / .28));
+}
 function seal(now) {
-  const age = (now - stamp.at) / 1000 - .35;
-  if (age < 0) return;
-  const k = reduced.matches ? 1 : Math.min(1, age / .22), size = 1 + (1 - k) * 1.4;
+  const k = sealK(now);
+  if (k === null) return;
+  const size = 1 + (1 - k) * 1.4;
   ctx.save();
   ctx.translate(52, 50); ctx.rotate(-.21); ctx.scale(size, size);
   ctx.globalAlpha = .25 + .65 * k; ctx.strokeStyle = burstInk; ctx.fillStyle = burstInk;
@@ -603,18 +629,33 @@ function seal(now) {
   }
   ctx.restore();
 }
-const drawOptions = set.panel($('options'), {
+const redrawOptions = set.panel($('options'), {
   label: id => t('opt_' + id), name: (id, v) => t('opt_' + id + '_' + v),
   what: id => id === 'exposure' ? t('opt_exposure_what') : null,
-  onChange: (id, v) => { if (id === 'look') { look = v; applyLook(); } },
 });
+// The print in use can differ from the saved one for a visit (?look=blueprint). The panel shows the one in use, and a
+// tap on either print takes effect even when it equals the saved one (review 2026-12-22, finding 3).
+function markLook() {
+  for (const b of $('options').querySelectorAll('[data-setting="look"] button')) {
+    const on = b.dataset.value === look;
+    b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on);
+  }
+}
+$('options').addEventListener('click', e => {
+  const b = e.target.closest?.('[data-setting="look"] button');
+  if (b) { look = b.dataset.value; applyLook(); }
+  markLook();
+});
+const drawOptions = () => { redrawOptions(); markLook(); };
+markLook();
 requestAnimationFrame(frame);
 window.podwireView = () => ({
   level: state.level, screen, mode, grip: state.grip?.i ?? null, opened: knownOpened, total: state.pods.length,
   plucks: state.plucks, time: state.time, cue: inWorldCue(), sound: save.sound, wire: state.u.slice(),
   pods: state.pods.map(({ x, height, open, type }) => ({ x, height, open, type })), zones: state.zones.map(z => [...z]),
   frets: (state.frets || []).map(f => ({ x: nodeX(f.i), on: f.on })), par: parOf(), today, lang: lang(), burstAt: [...burstAt],
-  reach: reach.map(m => m ? Math.round(m.reach * 10) / 10 : null), cueBad, stop: state.grip ? atStop() : null, look, seal: stamp ? (stamp.under ? 'under' : 'par') : null,
+  reach: reach.map(m => m ? Math.round(m.reach * 10) / 10 : null), cueBad, stop: state.grip ? atStop() : null, depth: state.grip?.depth ?? null, look,
+  options: { ...set.snapshot(), look }, par: parOf() ?? null, sealK: stamp ? sealK(performance.now()) : null, seal: stamp ? (stamp.under ? 'under' : 'par') : null,
 });
 
 // The notice is under the plate from the first moment (this page has no start card); the switch is on the pause card.

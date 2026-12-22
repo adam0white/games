@@ -36,8 +36,8 @@ h1,h2 { font:normal clamp(42px,8svh,66px)/1.05 'Baskerville','Palatino',Georgia,
 footer { border-top:1px solid var(--ink); padding-top:10px; }
 #controls { display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:8px }
 #count { font:normal 22px/1.2 'Baskerville','Palatino',Georgia,serif; white-space:nowrap }
-@media(max-width:379px) { #count { font-size:20px } #next { padding:10px 12px } }
-#feedback,#verdict { display:block; color:var(--spot); font-size:14px }
+#feedback,#verdict { display:block; color:var(--spot); font-size:14px; word-spacing:.08em }
+#shelf-key { word-spacing:.08em }
 #verdict:empty,#feedback:empty { display:none }
 #verdict.good { color:var(--ink); font-weight:700 }
 #folio .kit-keys:not(.assist) { position:static; transform:none; margin:4px 0; background:var(--wash); color:var(--ink) }
@@ -80,6 +80,8 @@ footer { border-top:1px solid var(--ink); padding-top:10px; }
 .actions { display:grid; gap:8px }
 .actions button { background:var(--wash); border:1px solid var(--line); padding:10px }
 #won:not(.on) { display:none }
+/* Narrow phones: the result and its buttons stack when they do not fit on one row (the daily row has Share and Plates). */
+@media(max-width:419px) { #controls { flex-wrap:wrap } #count { font-size:20px } #next,#share { padding:10px 12px } }
 #won { position:relative }
 @media(max-height:480px) { #folio { padding-top:0; padding-bottom:2px } #heading { margin-top:4px } h1 { font-size:26px } #latin { display:none } #marks { margin:2px 0 } header { padding:0 } footer { padding-top:0 } }
 @media(orientation:landscape) and (max-height:480px) and (min-width:530px) {
