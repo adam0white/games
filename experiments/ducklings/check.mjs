@@ -491,14 +491,18 @@ async function run(name, engine, device, localizationOnly = false) {
     assert.equal(crossed.line, 2);
     assert.equal(crossed.hearts, 3);
     await leave();
-    await goto('?level=5&fast=4');
+    // At normal speed a frame advances at most 0.1 s. Sample on each frame so a busy host cannot skip the gap.
+    await goto('?level=5&fast=1');
     await tap(page, '#play');
     st = await state(page);
     await page.touchscreen.tap(Math.round(st.mom.sx), Math.round(st.mom.sy - .48 * page.viewportSize().width));
-    await until(page, () => {
-      const st = window.ducklingsState();
-      return st.t > 5.8 && st.t < 6.05 && document.querySelector('#guideLabel').textContent.includes('Wait for the car');
-    }, 'late gap does not advertise a crossing');
+    const lateGap = await page.waitForFunction(() => {
+      const { t } = window.ducklingsState(), label = document.querySelector('#guideLabel');
+      return t > 5.8 && { t, cue: label.hidden ? '' : label.textContent };
+    }, null, { polling: 'raf', timeout: 15000 });
+    const { t, cue } = await lateGap.jsonValue();
+    assert.ok(t < 6.05, `missed the late gap at ${t}s`);
+    assert.match(cue, /Wait for the car/, 'late gap does not advertise a crossing');
     await leave();
     await goto('?level=9');
     await tap(page, '#play');

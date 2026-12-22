@@ -107,9 +107,12 @@ export function create3D(canvas, WORLD) {
         vp[c * 4] = t / asp * x; vp[c * 4 + 1] = t * y; vp[c * 4 + 2] = A * z + B * wv; vp[c * 4 + 3] = -z;
       }
     },
-    project(x, h, y) { // world point (ground x, height, ground y) to screen pixels
+    project(x, h, y, out = []) { // world point (ground x, height, ground y) to screen pixels
       const cw = vp[3] * x + vp[7] * h + vp[11] * y + vp[15];
-      return [((vp[0] * x + vp[4] * h + vp[8] * y + vp[12]) / cw * 0.5 + 0.5) * vw, (0.5 - (vp[1] * x + vp[5] * h + vp[9] * y + vp[13]) / cw * 0.5) * vh, cw];
+      out[0] = ((vp[0] * x + vp[4] * h + vp[8] * y + vp[12]) / cw * 0.5 + 0.5) * vw;
+      out[1] = (0.5 - (vp[1] * x + vp[5] * h + vp[9] * y + vp[13]) / cw * 0.5) * vh;
+      out[2] = cw;
+      return out;
     },
     ball(x, h, y, ux, uy, vx, vy, hz, c) { reserve(balls); const d = balls.data, o = balls.n++ * STRIDE; d[o] = ux; d[o + 1] = 0; d[o + 2] = uy; d[o + 3] = 0; d[o + 4] = hz; d[o + 5] = 0; d[o + 6] = vx; d[o + 7] = 0; d[o + 8] = vy; d[o + 9] = x; d[o + 10] = h; d[o + 11] = y; d[o + 12] = c[0]; d[o + 13] = c[1]; d[o + 14] = c[2]; },
     rod(x0, h0, y0, x1, h1, y1, rad, c) {
