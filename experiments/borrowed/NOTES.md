@@ -1,5 +1,18 @@
 # Borrowed Time
 
+## 2026-12-22 · Notebook setting and playtest fixes (lab-ndmm, lab-efst)
+
+- **Notebook** (setting `notebook`, key `borrowed:set:notebook`, values `off`/`on`, default `off`; menu Options only, because a fourth row overflows the pause panel). With it on, the bar gets a sixth button before Who?, a live puzzle and the portraits get a corner button, the pause card gets a Notebook button, and N opens it from the island, a puzzle, the portraits and the pause card. Esc, N, Backspace or Back closes it; arrows scroll.
+- It is read from the run (`s.known`, `s.faces`, `spot.puzzle.seen/tried/solved/how`, `s.exposed`). Nothing new is stored, and the checkpoint is unchanged. It opens over a paused game, so the candle stands still as on the pause card.
+- What it shows: the clues held; the six faces, crossed out as the face row does, with the kind of the clue that rules each one out; each memory, opened ones first. An opened memory shows its photographs. A photograph is marked True only after the game showed it true (a wrong tap, or the memory solved), The lie only after the lie tore, otherwise Not checked. An unopened memory shows only the kinds its orb shows on the island (`previewDims`, so the icon setting holds). It never compares an unsolved photograph with a clue or a face. Torn halves are drawn without their edge.
+- **Default off, runs score as usual.** Every fact in it is on screen elsewhere at no cost (clues in the top bar, crossed faces in the row, tried marks and seals on the puzzle) except one: the photographs of a memory left for later can be read without walking back, and walking burns the candle. That can move years left, so it is an aid, and the default stays today's game. A notebook run sets stars, Best and the Daily like any other run, as the `hints`, `preview` and `pace` settings do; `notebook` is in every `rec.start` snapshot and each opening records `notebook { from, via, found }`, so the runs can be told apart before the default is changed. Not measured: whether it changes stars.
+- **Light's reach before spending.** The dashed ring round the unlit memory now also shows (at 60%) while the player is within `GLOW_R + 2.5` tiles. It showed before only when Light had keyboard focus or was tried out of reach.
+- **Key caps.** For a keyboard player the bar's buttons carry 1 to 4, N and ↵; the notebook's corner button carries N.
+- **The price float** of a power rises from the pressed button. It used to start at the island's top-left corner.
+- **Case row.** The row still shows about six and a half cases; the edge with more cases beyond it now fades (`data-more` on `#book`), so the cut cell reads as a scroll.
+- Checked and left alone: "Find the lie" is explained by the first-memory practice line since PR 1079 ("You had a cat. Pick the photo that disagrees.") and by the line on the first live pair; the bottom island row was visible above the bar at 360 × 740 and 500 × 800 (the camera stops 0.3 tile under the last row).
+- `check.mjs --notebook` runs the tour for all of the above alone. No person has played with the notebook.
+
 ## 2026-12-08 · Case difficulty (lab-039)
 
 - **F3.** The icon setting for crossed-out photographs defaults to Shown. Hidden leaves the unopened orb and mirror unlabelled and hides the corresponding offscreen icon. Collecting the memory shows its real reward. Across the first 120 deals in cases 4–12, matching the preview to just one print identified the true print in 6,793 of 6,840 puzzles before and with Shown, and in 0 with Hidden. Classic lives and Dailies have no crossed-out prints.
@@ -768,6 +781,7 @@ How the build differs from this plan: a wrong tap costs 12 years, not 8; "Rememb
   - Tab to Light or try it out of range to see its reach around the dark memory.
   - Enter or Space opens the portraits. In the portraits, arrows choose a face, Enter names it, and Backspace goes back.
   - Enter or Space goes on from a chapter card.
+  - N opens the notebook when its setting is on (2026-12-22).
   - P or Escape pauses.
 - Teaching by doing: on a first run a ghost finger points at the free memory, and the first puzzle of each form teaches itself (see "memories that lie"). In the first three runs a finger points at each ability button the first time it becomes ready.
 - First-time hint: the shared kit hint (`../kit/hint.js`, kind `tap`, key `borrowed:hint`) shows after 3 s of idle play to a player with no save. It goes on the nearest tile above the player, in the island's middle column, with no memory or player on it or on the two tiles below (`clearSpot`, passed as `bottom`); plain ground is preferred, so on some islands it sits over a rock or water. While it shows, the ghost finger waits; any touch or key ends it for good. `check.mjs` asserts that `?hint=hand` shows it after idle play and that a tap removes it.
