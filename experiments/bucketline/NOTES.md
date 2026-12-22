@@ -149,7 +149,10 @@ Unversioned logs retain the old generator, spending and stacking. season-check.m
 a captured five-win run. With the bell policy, careful survived 11.25 fires versus fire-only 0.23.
 
 Run `regression-check.mjs --origin` for d121db7a or `--round-one` for eed9ea0b stripping prep at revision 2.
-An open tab repairs lost progress on storage events and reads at equal or older revisions (save-check.mjs).
-Excess commitments wait for the next launch. An old page alone can still overwrite the only key.
+Stealing bucketline:writer can grant before the previous request rejects. The new writer waits
+for bucketline:save before reloading. The old writer disables writes before releasing it (save-check.mjs).
+BroadcastChannel claims are best effort. Without either API, pages still check revisions.
+The writer repairs old-page overwrites on storage events and before saving (save-check.mjs).
+An old page alone can still overwrite the only key. regression-check.mjs tests both loss signals.
 Node checks both languages, Continue above the list and six 44 px rows. Browser layout at 390 px,
 WebGL, audio, recording, screen readers and live cross-tab timing remain unverified.

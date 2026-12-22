@@ -37,7 +37,8 @@ Object.defineProperty(globalThis,'localStorage',{value:{getItem:k=>store.get(k),
 Object.assign(globalThis,{window:{scrollTo(){}},addEventListener(){},requestAnimationFrame(){},matchMedia:()=>({matches:true})});
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
 let loads=0;
-async function page(lang='en',legacy=false,auto=false) {
+async function page(lang='en',legacy=false,auto=false,coordination={}) {
+  globalThis.window={scrollTo(){},...coordination};
   const elements=new Map();
   function element() {
     return {
@@ -65,7 +66,7 @@ async function page(lang='en',legacy=false,auto=false) {
     globalThis.document=doc;
     const b=get(id);
     assert.ok(b?.onclick && !b.disabled && !b.hidden,id);
-    b.onclick();
+    return b.onclick();
   };
   return {get,click,labels,doc,notify:oldValue=>storage({key,oldValue,newValue:store.get(key)})};
 }
@@ -312,7 +313,7 @@ for (const lang of ['en','tr']) {
   });
 }
 
-test('two current tabs cannot double-spend or rewind a resumed fire',async()=>{
+test('without either ownership API stale clicks cannot double-spend or rewind a resumed fire',async()=>{
   seed({town:{evenings:2}});
   const a=await page(), b=await page();
   for(const p of [a,b]) {p.click('townLink');p.click('tabworks');}
@@ -481,6 +482,176 @@ if (roundOne) test('round-one Resume at revision 2 loses the well and drill unti
   assert.equal(saved().revision,3);
   a.notify(prior);
   assert.equal(saved().revision,3);
+  old.click('fill');
+  assert.equal(saved().campaignCurrent.prep,undefined);
+  const rest=play(replay(before.campaignCurrent),[]);
+  a.notify(prior);
+  assert.deepEqual(saved().campaignCurrent,save(rest));
+  a.click('pause');
+  a.click('leave');
+  a.click('resume');
   a.click('fill');
-  assert.deepEqual(saved().campaignCurrent,save(play(replay(before.campaignCurrent),[])));
+  assert.deepEqual(saved().campaignCurrent,save(play(rest,[])));
+});
+
+// Hold the request until the callback returns, or simulate either loss signal
+// independently. Never transfer save data through the fake lock manager.
+function webLocks(signal='reject') {
+  let owner, saves=Promise.resolve();
+  const requests=[];
+  function request(name,options,callback) {
+    assert.equal(options.mode,'exclusive');
+    if (name==='bucketline:save') {
+      assert.ok(!options.steal);
+      saves=saves.then(()=>callback({name}));
+      return saves;
+    }
+    assert.equal(name,'bucketline:writer');
+    assert.equal(!!options.ifAvailable,!options.steal);
+    requests.push(options.steal);
+    if (owner && !options.steal) return Promise.resolve(callback(null));
+    if (owner) setImmediate(owner.lose); // The grant precedes notification in the old tab.
+    const pending=Promise.withResolvers(), released=Promise.withResolvers();
+    const token=owner={lose:signal==='reject' ? ()=>pending.reject(Error('stolen')) : released.resolve};
+    const held=callback({name,released:released.promise});
+    assert.ok(held instanceof Promise);
+    held.then(()=>{
+      if (owner===token) owner=null;
+      pending.resolve();
+    });
+    return pending.promise;
+  }
+  return {navigator:{locks:{request}},requests};
+}
+
+function blocked(p,lang) {
+  assert.equal(p.get('app').hidden,true);
+  assert.equal(p.get('elsewhere').hidden,false);
+  assert.equal(p.get('busy').textContent,tables[lang].busy);
+  assert.equal(p.get('take').textContent,tables[lang].take);
+}
+function winnings() {
+  const d=saved();
+  assert.equal(d.best.buckets,2305);
+  assert.deepEqual(d.fires.buckets,['trust:0','spare:1']);
+  assert.deepEqual(d.ledger.goals,['rest']);
+  assert.equal(d.town.evenings,2);
+  assert.deepEqual(d.town.helpers.toSorted(),[0,1,2,3,4,5]);
+}
+const setting=(p,row)=>p.get('prefs').children[row].children[3];
+
+for (const signal of ['reject','release']) test('takeover stops actions and repairs on '+signal,async()=>{
+  const locks=webLocks(signal);
+  seed({revision:3});
+  const a=await page('en',false,false,locks);
+  a.click('play');
+  let s=replay(saved().campaignCurrent);
+  while (s.turn<9) s=send(a,s);
+  assert.equal(saved().revision,13);
+  const b=await page('tr',false,false,locks);
+  blocked(b,'tr');
+  const prior=store.get(key);
+  b.notify(null);
+  assert.equal(store.get(key),prior);
+  a.click('pause');
+  const preference=setting(a,0);
+  a.click('return');
+  send(a,s);
+  assert.equal(saved().revision,14);
+  winnings();
+  const taking=b.click('take');
+  await Promise.resolve();
+  blocked(b,'tr'); // A has yet to receive its loss signal.
+  await taking;
+  blocked(a,'en');
+  assert.equal(b.doc.body.dataset.screen,'menu');
+  assert.equal(b.get('fire1').getAttribute('aria-pressed'),'true');
+  b.click('townLink');
+  b.click('tabworks');
+  b.click('dowell');
+  const spent=store.get(key);
+  assert.deepEqual(saved().town.works,['well']);
+  assert.equal(saved().town.evenings,0);
+  preference.click();
+  a.notify(prior);
+  assert.equal(store.get(key),spent);
+  await a.click('take');
+  blocked(b,'tr');
+  assert.equal(store.get(key),spent);
+  assert.deepEqual(locks.requests,[false,false,true,true]);
+});
+
+test('a preference at revision 13 and a win must run in order',async()=>{
+  const locks=webLocks();
+  const win=run(start({fireId:'buckets'}));
+  seed({revision:13,campaignCurrent:{...save(win),moves:win.moves.slice(0,-1)}});
+  const a=await page('en',false,false,locks), b=await page('en',false,false,locks);
+  blocked(b,'en');
+  a.click('pause');
+  setting(a,0).click();
+  assert.equal(saved().revision,14);
+  await b.click('take');
+  b.click('resume');
+  send(b,replay(saved().campaignCurrent),win.moves.at(-1));
+  assert.equal(saved().look,'dusk');
+  winnings();
+  const before=store.get(key);
+  setting(a,1).click();
+  assert.equal(store.get(key),before);
+});
+
+test('a second page cannot advance a legacy overwrite past a pending win',async()=>{
+  const locks=webLocks();
+  seed({revision:3});
+  const a=await page('en',false,false,locks);
+  a.click('play');
+  let s=replay(saved().campaignCurrent);
+  while (s.turn<9) s=send(a,s);
+  const stale=saved();
+  send(a,s);
+  winnings();
+  a.click('home');
+  a.click('pause');
+  seed({...stale,best:{pass:2001}});
+  assert.equal(saved().best.buckets,undefined);
+  const b=await page('en',false,false,locks);
+  blocked(b,'en');
+  assert.equal(saved().revision,13);
+  // No storage event or menu refresh. The preference write must repair it.
+  setting(a,0).click();
+  setting(a,1).click();
+  winnings();
+  assert.equal(saved().best.pass,2001);
+  assert.equal(saved().look,'dusk');
+  assert.equal(saved().sound,'off');
+  await b.click('take');
+  winnings();
+});
+
+test('auto takes an occupied lock, wins and leaves the save alone',async()=>{
+  const locks=webLocks();
+  seed(veteran);
+  const a=await page('en',false,false,locks);
+  const before=store.get(key);
+  const b=await page('en',false,true,locks);
+  blocked(a,'en');
+  assert.equal(b.doc.body.dataset.auto,'won');
+  assert.equal(b.get('elsewhere').hidden,true);
+  assert.equal(store.get(key),before);
+  assert.deepEqual(locks.requests,[false,false,true]);
+});
+
+test('BroadcastChannel refuses a second page and transfers play on request',async t=>{
+  seed({});
+  const host={BroadcastChannel,addEventListener(type,fn){ if (type==='pagehide') t.after(fn); }};
+  const a=await page('en',false,false,host);
+  const b=await page('tr',false,false,host);
+  blocked(b,'tr');
+  a.click('play');
+  a.click('fill');
+  await b.click('take');
+  blocked(a,'en');
+  b.click('resume');
+  b.click('fill');
+  assert.deepEqual(saved().campaignCurrent.moves,[[],[]]);
 });

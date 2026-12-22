@@ -1,6 +1,9 @@
 :root{color-scheme:dark;--ink:#10242f;--paper:#fff5db;--foam:#88f2d6;--amber:#ffce69;--red:#ff9b74;font:15px/1.25 system-ui,sans-serif;color:var(--paper);background:#0a1921}
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 50% 26%,#244b53,transparent 75%);min-height:100svh}
+#elsewhere{display:grid;place-items:center;min-height:100svh;padding:16px;text-align:center}
+#elsewhere>div{max-width:330px;padding:24px;background:var(--ink);border:1px solid #52717a;border-radius:18px}
+#take{margin-top:20px}
 main{max-width:520px;margin:auto;padding:max(7px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
 section,[hidden],body[data-screen=options] :is(#head,#weather,#board),body[data-screen=menu] #weather{display:none!important}
 section.on{display:block!important}

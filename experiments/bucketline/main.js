@@ -1,6 +1,7 @@
 import { lab } from '../kit/lab.js';
 import { words } from '../kit/i18n.js';
 import { langLabel, targetOf } from '../kit/lang.js';
+import { writer } from './writer.js';
 import { openSave } from './storage.js';
 import { setup, tonight, launch, launchDry, visit, advance, stamp } from './brigade.js';
 import { dryBoard } from './season.js';
@@ -23,7 +24,8 @@ import { village, colors } from './village.js';
 import { tables, speech, label, goalText } from './words.js';
 import { audio } from './sound.js';
 
-const $ = id => document.getElementById(id);
+const page=document;
+const $ = id => page.getElementById(id);
 const text = (id,value) => { $(id).textContent=value; };
 const pressed = (b,on) => b.setAttribute('aria-pressed',String(on));
 const auto = new URLSearchParams(location.search).get('auto')==='1';
@@ -41,17 +43,18 @@ const prefs = {
   look:['dawn','dusk'], sound:['on','off'], motion:['full','still'], tool:gear,
 };
 const defaults = {look:'dawn',sound:'on',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?'still':'full',tool:'plain'};
-const {data,update,refresh}=openSave(defaults,prefs,auto,()=>warning('storage'));
+const owner=writer(ownership);
+const {data,update,refresh,reload}=openSave(defaults,prefs,auto,()=>warning('storage'),owner);
 function warning(id) { text('warning',t(id)); $('warning').hidden=false; }
 
 const options = settings('bucketline',Object.fromEntries(Object.entries(prefs)
   .map(([id,values])=>[id,{values,live:true,def:()=>data[id]}])),{rec});
-const {cue,snd,music} = audio(()=>!auto && data.sound==='on',rec,lang);
+const {cue,snd,music} = audio(()=>owner.active && !auto && data.sound==='on',rec,lang);
 let draw;
 try { draw=village($('village')); } catch(error) { console.error(error); }
 $('board').classList.toggle('flat',!draw);
 
-let screen, previous, daily=false, selected=nextFire(data)??campaign.at(-1);
+let screen, previous, daily=false, selected;
 let job='line', news='', call;
 let dry=false, result, checkpointId, tab='people';
 let state, post, pair=[], replies, speaker, pass, film, award;
@@ -282,7 +285,7 @@ $('leave').onclick=()=>{
 };
 onLeave(()=>{ if (!auto && screen==='game') pause(); });
 addEventListener('keydown',event=>{
-  if (!onControl(event) && isPauseKey(event)) {
+  if (owner.active && !onControl(event) && isPauseKey(event)) {
     if (screen==='game') pause();
     else if (screen==='options') resume();
   }
@@ -619,7 +622,7 @@ $('back').onclick=()=>frame(state.turn-1);
 let last=0, time=0;
 function animate(now) {
   const dt=Math.min(.1,(now-last)/1000);
-  if (screen!=='options' && screen!=='town' && !document.hidden && dt>=1/45) {
+  if (owner.active && screen!=='options' && screen!=='town' && !document.hidden && dt>=1/45) {
     last=now;
     if (motion()) time+=dt;
     if (pass) {
@@ -630,7 +633,29 @@ function animate(now) {
   }
   requestAnimationFrame(animate);
 }
-menu();
+function ownership(owns) {
+  $('app').hidden=!owns;
+  $('elsewhere').hidden=owns || auto;
+  if (!owns) {
+    screen=page.body.dataset.screen='elsewhere';
+    snd.hold();
+    text('busy',t('busy'));
+    text('take',t('take'));
+    $('take').focus?.();
+    return;
+  }
+  reload();
+  daily=false;
+  selected=nextFire(data)??campaign.at(-1);
+  $('warning').hidden=true;
+  snd.release();
+  menu();
+}
+$('take').onclick=async()=>{
+  $('take').disabled=true;
+  try { await owner.claim(true); } finally { $('take').disabled=false; }
+};
+if (!await owner.claim() && auto) await owner.claim(true);
 requestAnimationFrame(animate);
 if (auto) {
   const { choose }=await import('./bots.js');

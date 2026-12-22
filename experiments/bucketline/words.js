@@ -38,6 +38,8 @@ const copy = {
   newSeason:['Start a new season','Yeni mevsime başla'], seasonEnd:['Season over','Mevsim bitti'],
   dailyStats:['Daily wins in a row · {n} · longest {best} · today’s best {points}','Üst üste günlük zafer · {n} · rekor {best} · bugün en iyi {points}'],
   chapterRule:['One badge per fire, daily date or Dry season stage. Extra goals carry over. For chapter goals, win its three fires in order without a loss.','Yangın, gün veya kurak mevsim aşaması başına bir rozet. Ek hedefler sonraki zafere kalır. Bölüm hedefleri için üç yangını yenilmeden sırayla kazan.'],
+  busy:['Bucket Line is open in another tab.','Bucket Line başka bir sekmede açık.'],
+  take:['Play here instead','Burada oyna'],
   conflict:['This fire changed in another tab. Resume from the menu.','Başka bir sekme bu yangını değiştirdi. Menüden devam et.'],
   villageChanges:['Back in the village','Köye dönüş'], newStory:['New story','Yeni öykü'],
   hitScorch:['Scorched eaves','Saçaklar kavruldu'],

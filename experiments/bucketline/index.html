@@ -10,7 +10,13 @@
   <script type="module" src="./main.js"></script>
 </head>
 <body>
-<main>
+<div id="elsewhere" hidden>
+  <div role="dialog" aria-labelledby="busy">
+    <h2 id="busy"></h2>
+    <button id="take" class="primary"></button>
+  </div>
+</div>
+<main id="app" hidden>
   <div id="warning" role="alert" hidden></div>
   <header id="head">
     <div><small id="eyebrow"></small><h1 id="title"></h1></div>

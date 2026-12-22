@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { consume, prepared } from './community.js';
+import { writer } from './writer.js';
 import { openSave } from './storage.js';
 import { restore, checkpoint, record } from './progress.js';
 import { start, play, save } from './sim.js';
@@ -18,7 +19,7 @@ function reconcile(newer,stale,notify=true) {
     setItem(k,value) { assert.equal(k,key); disk=value; },
   }});
   globalThis.addEventListener=(type,fn)=>{ if(type==='storage') onStorage=fn; };
-  const {refresh}=openSave({},{},false,assert.fail);
+  const {refresh}=openSave({},{},false,assert.fail,{active:true,exclusive:true});
   const oldValue=disk;
   disk=store(stale);
   if (notify) onStorage({key,oldValue,newValue:disk});
@@ -206,4 +207,46 @@ test('an equal-revision merge also retains chapter progress and dry records',()=
   assert.equal(d.ledger.townWin,'oath');
   assert.deepEqual(d.dry,dry);
   assert.equal(d.drySeed,2);
+});
+
+test('round one can rest after repair, but cannot order a crew onto a ruined roof',()=>{
+  const ready=start({fireId:'buckets',prep:{drill:true}});
+  const {prep,...stripped}=save(ready);
+  const known={revision:2,campaignCurrent:save(ready)};
+  const repaired=reconcile(known,{revision:2,campaignCurrent:stripped});
+  assert.equal(repaired.revision,3);
+  const rested={revision:2,campaignCurrent:{...stripped,moves:[[]]}};
+  assert.deepEqual(reconcile(repaired,rested,false).campaignCurrent,save(play(ready,[])));
+
+  const ruin=save(start({fireId:'buckets',prep:{ruin:0}}));
+  const order={...stripped,moves:[[0,0,1]]};
+  assert.deepEqual(read({campaignCurrent:order}).campaignCurrent,order);
+  assert.deepEqual(reconcile({campaignCurrent:ruin},{campaignCurrent:order}).campaignCurrent,ruin);
+});
+
+test('a higher revision alone cannot erase unspent earnings or progress',()=>{
+  const won={best:{buckets:2305},fires:{buckets:['trust:0','spare:1']},ledger:{goals:['rest']},
+    town:{evenings:2,helpers:[0,1,2,3,4,5],works:['well']}};
+  const d=reconcile(won,{revision:8,best:{oath:2100},town:{works:['tower']}},false);
+  assert.deepEqual(d.best,{oath:2100,buckets:2305});
+  assert.deepEqual(d.fires,won.fires);
+  assert.deepEqual(d.ledger.goals,won.ledger.goals);
+  assert.deepEqual(d.town.works,['well','tower']);
+  assert.deepEqual(d.town.helpers,won.town.helpers);
+  assert.equal(d.town.evenings,2);
+  const spent=reconcile({...d,town:{...d.town,evenings:0,helpers:[]}},{...won,revision:8});
+  assert.equal(spent.town.evenings,0);
+  assert.deepEqual(spent.town.helpers,[]);
+});
+
+test('native Web Locks disable the old writer before the new writer reads',async t=>{
+  const host=Object.assign(new EventTarget(),{navigator});
+  t.after(()=>host.dispatchEvent(new Event('pagehide')));
+  const order=[];
+  const a=writer(active=>order.push(['A',active]),host);
+  const b=writer(active=>order.push(['B',active]),host);
+  assert.ok(await a.claim());
+  assert.equal(await b.claim(),false);
+  assert.ok(await b.claim(true));
+  assert.deepEqual(order,[['A',true],['B',false],['A',false],['B',true]]);
 });
