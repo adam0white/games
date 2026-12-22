@@ -167,9 +167,9 @@ Owner, 2026-12-03: "not changing the daily selection and data when adding new ga
 
 ## 2026-12-14 — hold to hurry, the pull's limit (lab-6tue)
 
-From a blind playtest (a six-seed garden was mostly waiting; 125 px and 145 px of pull gave the same arc with no sign). A press held during a flight runs it at three times the pace (`HURRY`), in the campaign gardens only: the daily board's run ticket must be at least as old as the replay takes at the quick pace (`slingProof` in workers/lab-ai), so a hurried daily shared at once would be turned away (automated review, PR 900), and today's garden does not hurry; the clock counts garden time, so it buys nothing on today's board, and the rules, the recorded throws and the server replay are unchanged (the same throw landed on the same spot held and not held). While pulling, a faint dashed ring shows where the pouch stops, and it turns solid colour at full power. The Flight setting's words mention the hold. The clock adds the same garden time per tick held or not, so the server's time bound holds; `check.mjs` holds a press through every flight of its judged daily run and asserts the run is not hurried and that `proof.mjs` takes the throws and the score. `check.mjs chromium` passes; its Tab step now allows the first Tab to go to the browser's bar. Garden 2 still requires landing from above. A flower grows at the crossing, clamped inside the patch edges (`sim.js` grow). The reported Garden 1 offset remains unexplained.
+From a blind playtest (a six-seed garden was mostly waiting; 125 px and 145 px of pull gave the same arc with no sign). A press held during a flight runs it at three times the pace (`HURRY`), in the campaign gardens only: the daily board's run ticket must be at least as old as the replay takes at the quick pace (`slingProof` in workers/lab-ai), so a hurried daily shared at once would be turned away (automated review, PR 900), and today's garden does not hurry; the clock counts garden time, so it buys nothing on today's board, and the rules, the recorded throws and the server replay are unchanged (the same throw landed on the same spot held and not held). While pulling, a faint dashed ring shows where the pouch stops, and it turns solid colour at full power. The Flight setting's words mention the hold. The clock adds the same garden time per tick held or not, so the server's time bound holds; `check.mjs` holds a press through every flight of its judged daily run and asserts the run is not hurried and that `proof.mjs` takes the throws and the score. `check.mjs chromium` passes; its Tab step now allows the first Tab to go to the browser's bar. Garden 2 still requires landing from above. A flower grows at the crossing, clamped inside the patch edges (`sim.js` grow). The reported Garden 1 offset is explained in the 2026-12-22 section.
 
-2026-12-21 (lab-4418, lab-6tue). A held pull keeps its flower even if F is pressed. The page keeps the last pull for Space and shows its arc only when the player aims again. The Garden 1 and Garden 3 steps in `check.mjs` cover mixed input and keyboard selection. Browser verification pending.
+2026-12-21 (lab-4418, lab-6tue). A held pull keeps its flower even if F is pressed. The page keeps the last pull for Space and shows its arc only when the player aims again. The Garden 1 and Garden 3 steps in `check.mjs` cover mixed input and keyboard selection. The full check passed in Chromium on 2026-12-22 (see below).
 ## 2026-12-22 — full-treatment round (lab-1arb)
 
 Played first, at 360×740 touch in Chromium: gardens 1 to 4 cold (with deliberate misses and a lost garden), gardens 7 to 24
@@ -220,15 +220,19 @@ hurries" are as they were.
   it ends on the same card with the same flowers and writes nothing. One lab event `film` counts its use. To remove it: the
   `film` button, `filmStart/End/Frame` and `#filmBar`.
 
-Checks can fail: with `why()` made to return the rules' reason always, the notes step and the "just missed" step fail (see the
-report). New lab fields: `practice` in a run's start and end, `lostTo` on a lost run, events `miss` and `film`.
+Checks can fail. `replayThrow` without its step to the recorded tick: `check.mjs` stops at "garden 7: the replay ends as the
+run did" (Node part, 48 replays: every stored route, real and practice patches). `why()` returning the rules' reason always:
+see the report for the browser run. `check.mjs chromium --round` runs only this round's steps; `SLING_CHROMIUM_ARGS=
+--disable-audio-output` gives the page a silent sink on a machine whose sound device is busy (on this Mac under load the
+unchanged check failed on "The AudioContext encountered an error from the audio device"). New lab fields: `practice` in a
+run's start and end, `lostTo` on a lost run, events `miss` and `film`. Options fits 360×740 again with the fourth setting.
 
 Tried and dropped this round: dimming the seed while it passes behind a patch (unreadable at phone size; the trail and the
 word do the job); a footer rule line after every miss (noise; kept only for "only from above"); best throws stored per garden
 for a ghost of the best route (lab-0buu; the key would grow and the idea needs an owner look first).
 
 Not verified: no person has played this round. The words' wording in Turkish was written by the builder, not read by a native
-speaker. "Only from above" was not seen in play. The replay was checked in gardens 1 and 2 and today's; not in a thistle
-garden in the browser (the rules are the same code path as `proof.mjs` uses). WebKit was not run (it fails on this Mac).
+speaker. "Only from above" was not seen in play. The replay ran in the browser in gardens 1 and 17 only (and in Node for
+all 24); not for today's garden in the browser. WebKit was not run (it fails on this Mac).
 Not done: lab-mef4, lab-5ljv, lab-mwpp (need a lab-ai deploy); Stop sharing; held-arrow repeat without `?keys=1`; the clock
 that runs while aiming; gardens 17 to 24 still add no new piece.
