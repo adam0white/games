@@ -33,8 +33,9 @@ it('retains a pagehide event until a later document stores it', async () => {
   });
   vi.stubGlobal('dispatchEvent', () => true);
   let connections = 0;
+  const bridge = Promise.withResolvers<void>();
   vi.spyOn(identity, 'identityBridge').mockImplementation(() => ({
-    ready: ++connections === 1 ? new Promise<void>(() => {}) : Promise.resolve(),
+    ready: ++connections === 1 ? bridge.promise : Promise.resolve(),
     setOff: () => {},
   }));
   const received: Record<string, unknown>[] = [];
@@ -46,6 +47,10 @@ it('retains a pagehide event until a later document stores it', async () => {
   const first = createLab({ game: 'pass', build: { a: 'synthetic' } });
   first.milestone('synthetic navigation');
   listeners.pagehide?.[0]?.();
+  expect([...values.keys()].some((key) => key.startsWith('hf-lab-navigation:pass:'))).toBe(false);
+  bridge.resolve();
+  await bridge.promise;
+  first.dispose();
   expect(received).toHaveLength(0);
   expect([...values.keys()].some((key) => key.startsWith('hf-lab-navigation:pass:'))).toBe(true);
   const second = createLab({ game: 'pass', build: { a: 'synthetic' } });
