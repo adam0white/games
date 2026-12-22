@@ -76,7 +76,25 @@ const dateSeed = sim.dateSeed;
 // (song.js). Its own key, '0' when turned off; the rest of the save is untouched.
 const MUSIC_KEY = 'harvest-music';
 let musicOn = read(MUSIC_KEY) !== '0', song = null, songFor = null, sung = 0;
-const snd = sound({ on: () => save.sound, setup: ac => { song = music(ac, { ...SONG }); song.volume(SONG.volume); } });
+// The rain itself (2026-12-22): one quiet loop of filtered noise, built once with the context; its gain follows the front
+// across the field and is nothing before the rain, on a card or with Sound off. Pause suspends the context as before.
+let hiss = null, hissNow = 0, hissSet = -1, hissCalls = 0; // hissSet: the target last given to the gain; a new one is scheduled only when it differs
+function rainLoop(ac) {
+  const n = ac.sampleRate * 2, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
+  src.buffer = buf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.5; v.gain.value = 0;
+  src.connect(f).connect(v).connect(ac.destination); src.start(); hiss = v;
+}
+const HISS = 0.03;
+function rainSound() {
+  const on = save.sound && screen === 'play' && playing && !!s && !s.over && s.t >= s.L.time;
+  hissNow = on ? HISS * (0.45 + 0.55 * Math.min(1, (s.t - s.L.time) / s.sweep)) : 0;
+  if (!hiss || hissNow === hissSet) return;
+  hissSet = hissNow; hissCalls++;
+  try { hiss.gain.setTargetAtTime(hissNow, hiss.context.currentTime, on ? 0.6 : 0.25); } catch {}
+}
+const snd = sound({ on: () => save.sound, setup: ac => { song = music(ac, { ...SONG }); song.volume(SONG.volume); try { rainLoop(ac); } catch {} } });
 const tone = (f, d, v, type = 'sine', slide = 0) => { if (snd.ctx) snd.tone(f, d, v, type, slide); };
 const noise = (d, v, hz) => { if (snd.ctx) snd.noise(d, v, hz); };
 const later = (ms, fn) => setTimeout(() => { if (!paused) fn(); }, ms);
@@ -177,7 +195,7 @@ const sx = x => ox + x * c, sy = y => oy + y * c;
 
 // ---------- run state
 let s = null, prev = null, level = 0, daily = false, gain = 0, thunderAt = 0, playing = false, paused = false, screen = 'menu', acc = 0, last = performance.now(), clock = 0;
-let dashed = false;
+let dashed = false, demoOn = false, novice = false;
 let finger = null, keys = new Set(), parts = [], floats = [], shake = 0, flash = 0, banner = null, cartBounce = 0, endAt = 0, hireGuard = {}, lastTouched = 0, swing = 0, bob = 0, hares = [], gusts = [], ending = null, ripple = [], soakedWheat = [];
 let ears = null; // per cell: ear offsets, so the field looks hand-made but stays the same
 const seedQ = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
@@ -214,7 +232,7 @@ function menu() {
   $('play').textContent = any ? t('day', { n: d }) : t('play');
   for (const id of ['daily', 'fields', 'barn1']) $(id).style.display = any ? '' : 'none';
   $('menuLine').textContent = any ? t('stars', { n: totalStars() }) + (today in save.daily ? `  ·  ${t('bestToday', { n: save.daily[today] })}` : '') : '';
-  if (!s || playing || s.over) demo();
+  if (!demoOn) demo(); // also after Menu from a morning left half done, whose count and neighbours stayed behind the card
   drawHero();
 }
 function levels() {
@@ -270,9 +288,11 @@ function retext() {
   apply(); redrawSettings(); $('language').textContent = t('language');
   if (screen !== 'play') show(screen);
   if (screen === 'end' && s?.result) endText();
+  if (paused && playing && s) stopLine(); // the pause card's line was left in the old language (2026-12-22)
+  keyTip.update(); // and so was the key line (?keys=1)
 }
 $('language').addEventListener('click', () => { setLang(lang() === 'tr' ? 'en' : 'tr'); fx('language', SFX.tap); retext(); });
-function demo() { s = sim.create({ level: 6, seed: 3 }); prev = null; prepare(); fit(); }
+function demo() { s = sim.create({ level: 6, seed: 3 }); prev = null; demoOn = true; prepare(); fit(); }
 
 function prepare() {
   ears = [];
@@ -285,14 +305,14 @@ const dayKey = () => daily ? 'd' + today : String(level + 1);
 let blow = spaced();
 function begin(lv, isDaily) {
   blow = spaced();
-  daily = isDaily; level = lv; runN++;
+  daily = isDaily; level = lv; runN++; demoOn = false; novice = !isDaily && lv === 0 && starsOf(1) === 0;
   const pace = PACE[set.get('pace')] ?? 1;
   let L = daily ? { ...sim.dailyLevel(dateSeed(today), { pace, date: today }), ...(today < '2026-12-03' ? { nestEarly: true } : {}) } : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
   if (timeQ) L = { ...L, time: timeQ, sweep: 5 };
   const seed = daily ? dateSeed(today) : seedQ ?? ((lv + 1) * 7919 + runN * 104729) >>> 0;
   s = sim.create({ level: lv, seed, L, tools: toolsNow() }); prev = null;
   prepare(); fit();
-  playing = true; paused = false; acc = 0; last = performance.now(); finger = null; keys.clear(); endAt = 0; ending = null; hireGuard = {}; gain = 0; thunderAt = 0; dashed = false;
+  playing = true; paused = false; acc = 0; last = performance.now(); finger = null; keys.clear(); endAt = 0; ending = null; starTop = 0; starPop = [0, 0, 0]; hireGuard = {}; gain = 0; thunderAt = 0; dashed = false;
   const day = daily ? t('daily') : t('day', { n: lv + 1 });
   banner = { t: 0, long: 3.2, title: `${day} · ${t('from_' + s.dir)}`, word: t('b_' + L.learn, { max: sim.limit(s) }) };
   rec.start({ ...set.snapshot(), level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, ...hookNote(), cols: s.cols, rows: s.rows, dir: s.dir, tools: TOOL_IDS.map(id => toolsNow()[id] ?? 0).join('') });
@@ -301,10 +321,12 @@ function begin(lv, isDaily) {
   fx('begin', SFX.tap);
 }
 
+let seasonNew = false;
 function finish() {
   playing = false;
   load();
   const r = s.result, d = level + 1;
+  seasonNew = !daily && d === LEVELS.length && save.stars[level] === 0 && r.stars > 0; // day 12's first star, never a replay
   if (!daily) {
     if (d <= LEVELS.length) { save.best[level] = Math.max(save.best[level], r.kept); save.stars[level] = Math.max(save.stars[level], r.stars); }
     else { save.more.best[d] = Math.max(save.more.best[d] ?? 0, r.kept); save.more.stars[d] = Math.max(save.more.stars[d] ?? 0, r.stars); }
@@ -329,23 +351,25 @@ function finish() {
 
 function endText() {
   const r = s.result, L = s.L, won = r.passed;
-  // A field cleared before the rain but short of the first star was not lost to the rain (2026-12-02).
-  $('endTitle').textContent = daily ? t('daily') : won ? (r.why === 'cleared' ? t('endAll') : t('endSafe')) : r.why === 'stopped' ? t('endStopped')
+  // A field cleared before the rain but short of the first star was not lost to the rain (2026-12-02). "All in!" is only for
+  // a morning that lost nothing: crows, spoiled and soggy sheaves count as lost too (2026-12-22).
+  $('endTitle').textContent = daily ? t('daily') : won ? (r.why === 'cleared' && !r.lost ? t('endAll') : t('endSafe')) : r.why === 'stopped' ? t('endStopped')
     : r.why === 'cleared' && L.stars ? t('endShort', { n: L.stars[0] - r.kept }) : t('endLost');
   const rows = [[t('inCart'), r.cart, '']];
   for (const id of HELPERS) if (r.each[id]) rows.push([t(id), `−${r.each[id]}`, 'minus']);
   if (r.bonus) rows.push([t('nest'), `+${r.bonus}`, 'plus']);
   rows.push([t('kept'), r.kept, 'total']);
-  if (r.lost) {
+  if (gain) rows.push([t('toBarn'), `+${gain}`, 'plus']);
+  if (r.lost) { // not part of the sum above it: the row stands apart, last (2026-12-22: it read as taken from Kept)
     const { eaten, soaked, spoiled, soggy } = s.stats;
     const cause = !eaten ? 'lostRain' : soaked + spoiled + soggy > 0 ? 'lost' : 'lostCrows';
-    rows.push([t(cause), r.lost, 'minus']);
+    rows.push([t(cause), r.lost, 'aside']);
   }
-  if (gain) rows.push([t('toBarn'), `+${gain}`, 'plus']);
-  $('ledger').innerHTML = rows.map(([a, b, k]) => `<tr class="${k === 'total' ? 'total' : ''}"><td>${a}</td><td class="${k}">${b}</td></tr>`).join('');
+  $('ledger').innerHTML = rows.map(([a, b, k]) => `<tr class="${k === 'total' || k === 'aside' ? k : ''}"><td>${a}</td><td class="${k}">${b}</td></tr>`).join('');
   $('endLine').textContent = won ? (r.stars < 3 ? t('forStar', { n: L.stars[r.stars], k: r.stars + 1 }) : t('everyStar')) : t('need', { n: L.stars[0] });
   if (daily && won) $('endLine').textContent += ' · ' + (r.kept >= (save.daily[today] ?? 0) ? t('bestHere') : t('todayBest', { n: save.daily[today] }));
-  $('endTip').textContent = canBuy() ? t('canBuy') : !won && set.get('pace') !== 'gentle' && r.why !== 'stopped' ? t('tryCalm') : '';
+  // Day 12 is the last named day: its first star says that the season goes on (2026-12-22). A replay shows the usual tip.
+  $('endTip').textContent = seasonNew ? t('seasonOn') : canBuy() ? t('canBuy') : !won && set.get('pace') !== 'gentle' && r.why !== 'stopped' ? t('tryCalm') : '';
   $('again').textContent = won ? t('again') : t('tryAgain');
   dayButton.show(daily);
   tomorrow('#end .card', { on: daily, zone: 'utc', day: today, lang });
@@ -365,8 +389,10 @@ function endCard() {
 
 function pause() {
   if (screen !== 'play' || paused) return;
-  paused = true; finger = null; keys.clear(); snd.hold(); show('paused');
-  // What Stop here pays the barn now: only a morning with a star pays, and only what it adds to that day's best paid.
+  paused = true; finger = null; keys.clear(); snd.hold(); show('paused'); stopLine();
+}
+// What Stop here pays the barn now: only a morning with a star pays, and only what it adds to that day's best paid.
+function stopLine() {
   const r = sim.payout(s), need = s.L.stars ? s.L.stars[0] - r.kept : 0;
   $('stopGain').textContent = s.L.stars && r.stars === 0 ? t('stopShort', { n: need })
     : t('stopGain', { n: hooked ? 0 : Math.max(0, r.kept - (save.paid[dayKey()] ?? 0)) });
@@ -475,6 +501,7 @@ function frame(now) {
   if (song && playing && s && songFor !== s) { songFor = s; song.start(s.seed); } // each morning its own tune, from its seed
   song?.set({ on: musicOn && save.sound && screen === 'play' && playing && !paused && !!s && !s.over, ...(s ? mood(s) : {}) });
   if (!paused) clock += dt;
+  rainSound();
   if (screen === 'play' && !paused && playing && s) {
     if (!s.over) {
       acc += dt;
@@ -563,6 +590,7 @@ function tick(dt) {
   shake = Math.max(0, shake - dt * 30); flash = Math.max(0, flash - dt * 2); cartBounce = Math.max(0, cartBounce - dt * 3);
   if (banner) { banner.t += dt; if (banner.t > (banner.long ?? 2.4)) banner = null; }
   swingKick = Math.max(0, swingKick - dt * 6);
+  for (let k = 0; k < 3; k++) starPop[k] = Math.max(0, starPop[k] - dt * 2.5);
 }
 
 // ---------- drawing
@@ -580,8 +608,7 @@ function draw(alpha) {
   if (shake && !calm && set.get('shake') === 'on') g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   drawField(alpha);
   g.restore();
-  drawHud();
-  drawVerge();
+  if (!demoOn) { drawHud(); starMoment(); drawVerge(); } // the field behind the menu is a picture, not a morning: no count, no neighbours
   // storm darkening, flash, banner
   const left = s.L.time - s.t, gloom = Math.min(0.3, Math.max(0, 12 - Math.max(0, left)) / 12 * 0.16 + (s.t >= s.L.time ? 0.05 + 0.09 * Math.min(1, (s.t - s.L.time) / s.sweep) : 0));
   if (gloom > 0) { g.fillStyle = `rgba(40,46,64,${gloom})`; g.fillRect(0, 0, W, H); }
@@ -606,7 +633,7 @@ function drawPart(p) {
 
 function drawField(alpha) {
   const L = s.L, cols = s.cols, rows = s.rows, t = clock;
-  const storm = Math.max(0, 1 - (L.time - s.t) / 12);
+  const storm = swayK = Math.min(1.4, Math.max(0, 1 - (L.time - s.t) / 12)); // capped: the sway grew with every second of rain (2026-12-22)
   const F = sim.edgeAt(s), rect = f => s.dir === 'n' ? [sx(0), sy(0), cols * c, f * c] : s.dir === 'e' ? [sx(cols - f), sy(0), f * c, rows * c] : [sx(0), sy(0), f * c, rows * c];
   // soil and cut ground
   g.fillStyle = '#00000022'; rrect(g, sx(0) - 4, sy(0) + 5, cols * c + 8, rows * c + 6, c * 0.4); g.fill();
@@ -656,14 +683,19 @@ function drawField(alpha) {
   g.strokeStyle = '#a5834c'; g.lineWidth = 2; g.setLineDash([6, 8]); g.beginPath(); g.moveTo(sx(0), laneY + LANE * c * 0.5); g.lineTo(sx(cols), laneY + LANE * c * 0.5); g.stroke(); g.setLineDash([]);
   const full = s.me.carryN >= sim.limit(s);
   if (full) { const p = 0.5 + 0.5 * Math.sin(clock * 8); g.strokeStyle = `rgba(255,244,220,${0.5 + 0.5 * p})`; g.lineWidth = 4; ell(g, sx(s.cart.x), sy(s.cart.y), c * sim.CART_R, c * sim.CART_R); g.stroke(); }
+  // Day 1 until it is first won (lab-1jac; a failed retry shows it again, on purpose): from the first sheaf on the back until a full load is in the cart a slow ring shows where the
+  // cart is, and an arrow points there while the hand is off the screen. A hand that keeps cutting sees no arrow, so a
+  // full load is still the natural first trip; the full-load cue above is unchanged.
+  cue = full ? 'full' : cartCue() ? (finger || keys.size ? 'ring' : 'cart') : null;
+  if (cue === 'ring' || cue === 'cart') { const p = calm ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3.5); g.strokeStyle = `rgba(255,244,220,${0.3 + 0.35 * p})`; g.lineWidth = 3; ell(g, sx(s.cart.x), sy(s.cart.y), c * sim.CART_R * (1 + 0.06 * p), c * sim.CART_R * (1 + 0.06 * p)); g.stroke(); }
   const cartX = prev?.cartX !== undefined ? lerp(prev.cartX, s.cart.x, alpha) : s.cart.x;
   if (s.mod.ox) oxen(g, sx(cartX) + c * 1.25, sy(s.cart.y) + c * 0.05, c * 0.55, clock);
   cart(g, sx(cartX), sy(s.cart.y), c, s.cart.grain / Math.max(1, s.value * 0.8), cartBounce);
   // a guide arrow on the first field, and whenever the back is full
   const me = s.me, mx = sx(prev ? lerp(prev.me.x, me.x, alpha) : me.x), my = sy(prev ? lerp(prev.me.y, me.y, alpha) : me.y);
-  if (!NO_HAND && screen === 'play' && (full || (!daily && level === 0 && s.t < 6 && me.carryN === 0 && !finger))) {
+  if (!NO_HAND && screen === 'play' && (full || cue === 'cart' || (!daily && level === 0 && s.t < 6 && me.carryN === 0 && !finger))) {
     let tx = sx(s.cart.x), ty = sy(s.cart.y) - c * 0.6;
-    if (!full) { let best = null, bd = 1e9; for (let i = 0; i < s.st.length; i++) if (s.st[i] === STAND) { const p = sim.center(s, i), d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; best = p; } } if (best) { tx = sx(best.x); ty = sy(best.y); } }
+    if (!full && cue !== 'cart') { let best = null, bd = 1e9; for (let i = 0; i < s.st.length; i++) if (s.st[i] === STAND) { const p = sim.center(s, i), d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; best = p; } } if (best) { tx = sx(best.x); ty = sy(best.y); } }
     arrow(mx, my, tx, ty);
   }
   // helpers
@@ -694,6 +726,12 @@ function drawField(alpha) {
 }
 // The storm: a cloud bank waits on its side of the field from the first second and rolls in as the rain nears; then the
 // rain front crosses the field. The line the rain reaches next blinks pale blue, so the edge can be read without motion.
+let starTop = 0, starPop = [0, 0, 0]; // the most stars lit this morning; each HUD star's pop
+let cloudK = 0, swayK = 0; // the storm cloud's size in cells this frame (read by the check)
+let cue = null; // which guide is drawn this frame: 'full', 'ring', 'cart' or null (read by the check)
+// "Until the first load" is until the cart holds a full back's worth: a first sheaf cut beside the cart drops in by itself
+// within the first second (seen in the browser and on CI), and that teaches nobody the way back.
+const cartCue = () => novice && !NO_HAND && screen === 'play' && !s.over && s.me.carryN > 0 && s.cart.grain < sim.limit(s);
 function drawStorm(F, rect) {
   const L = s.L, cols = s.cols, rows = s.rows, before = L.time - s.t, all = s.t >= L.time + s.sweep;
   if (F > 0) {
@@ -720,7 +758,8 @@ function drawStorm(F, rect) {
     g.stroke();
   }
   // the cloud bank: far off at first, at the field's edge when the rain starts, then riding the front
-  const off = s.t < L.time ? Math.min(1, before / 14) * c * 1.0 + c * 0.7 : c * 0.3, size = c * (0.95 + 0.25 * Math.max(0, 1 - before / 14));
+  const off = s.t < L.time ? Math.min(1, before / 14) * c * 1.0 + c * 0.7 : c * 0.3, size = c * (0.95 + 0.25 * Math.min(1, Math.max(0, 1 - before / 14))); // `before` goes negative in the rain: without the cap the bank grew all morning (2026-12-22)
+  cloudK = size / c;
   const dark = before < 10, len = along ? cols : rows, n = Math.max(3, Math.ceil(len / 1.6));
   for (let k = 0; k < n; k++) {
     const u = (k + 0.5) / n * len, wob = calm ? 0 : Math.sin(clock * 0.9 + k * 1.7) * c * 0.12;
@@ -784,6 +823,16 @@ function drawHud() {
   text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, stars > 0 ? '#ffe08a' : '#fff4dc', 'left');
   if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, k < stars);
   if (pay) text(`−${pay}`, x + 220, ry + 1, 15, '#ffb3a3', 'right');
+}
+// A star reached in the field answers at once (2026-12-22: the HUD stars lit silently): its chime, sparks and a pop, once
+// for each star a morning. Kept out of drawHud, whose second row bots.mjs runs on its own.
+function starMoment() {
+  if (!s.L.stars) return;
+  const x = hud.x, ry = hud.y + hud.h + 20, stars = playing && !s.over ? sim.payout(s).stars : 0;
+  for (let k = 0; k < 3; k++) {
+    if (k < stars && k >= starTop) { starTop = k + 1; starPop[k] = 1; fx('star', () => SFX.star(k), () => burst(x + 128 + k * 22, ry, 8, ['#ffd34d', '#fff4dc'], 110, 'spark')); }
+    if (starPop[k] > 0) star(g, x + 128 + k * 22, ry, 8 * (1 + 0.7 * starPop[k]), true);
+  }
 }
 function drawVerge() {
   if (!slots.length) return;
@@ -874,13 +923,13 @@ window.harvestState = () => ({
   screen, paused, playing, music: musicOn, level: level + 1, daily, today, t: s ? s.t : 0, time: s ? s.L.time : 0, over: s ? s.over : false, result: s?.result ?? null,
   me: s ? { x: s.me.x, y: s.me.y, carryN: s.me.carryN, blunt: s.me.blunt, whet: s.me.whet } : null,
   cart: s ? Math.floor(s.cart.grain) : 0, need: s?.L.stars ? s.L.stars[0] : null, cols: s?.cols, rows: s?.rows,
-  view: { ox, oy, c, lift: liftNow(), W, H, vergeTop, st, sb },
+  view: { ox, oy, c, lift: liftNow(), W, H, vergeTop, st, sb, hud: { ...hud } }, demo: demoOn, cloud: cloudK, hiss: hissNow, hissGain: hiss ? hiss.gain.value : null, hissCalls, sway: swayK, audio: snd.ctx?.state ?? null, starTop,
   day: level + 1, dir: s?.dir, lines: s?.lines, front: s ? s.front : -1, sweep: s?.sweep, bank: save.bank, tools: { ...save.tools }, more: save.more, paid: { ...save.paid }, gain, settings: set.snapshot(), lang: lang(), fx: fxLog(), unlocked: unlocked(),
   slots: slots.map(r => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h })),
   helpers: s ? Object.fromEntries(HELPERS.map(id => [id, { hired: s.helpers[id].hired, ever: s.helpers[id].ever, gone: s.helpers[id].gone }])) : {},
   minTouch: slots.length ? Math.min(...slots.map(r => Math.min(r.w, r.h))) : null,
   stars: save.stars.slice(), best: save.best.slice(), board: save.board.slice(), dailyBest: save.daily[today] ?? null, sound: save.sound, runs: save.runs,
-  hint: !!document.querySelector('.kit-hint.on'), finger: !!finger, parts: parts.length, rainWheat: soakedWheat.length,
+  cue, hint: !!document.querySelector('.kit-hint.on'), finger: !!finger, parts: parts.length, rainWheat: soakedWheat.length,
 });
 if (agentRun()) window.harvestSim = () => s; // only in an agent run (kit/lab.js agentRun)
 
@@ -900,4 +949,4 @@ layout(); demo(); menu(); show('menu');
 if (query.get('daily') === '1' && starsOf(1) > 0) $('daily').click();
 requestAnimationFrame(frame);
 // With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
-keyLine(() => t('desk'));
+const keyTip = keyLine(() => t('desk'));
