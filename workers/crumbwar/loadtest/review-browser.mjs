@@ -187,7 +187,7 @@ try {
       assert.equal(new URL(a.url()).hash, '#kept');
       assert.doesNotMatch(lobby.headers()['x-robots-tag'] || '', /noindex/i);
       const crumbwar = await host.request.get(base + '/crumbwar/');
-      assert.match(crumbwar.headers()['x-robots-tag'] || '', /noindex/i);
+      assert.doesNotMatch(crumbwar.headers()['x-robots-tag'] || '', /noindex/i);
       assert.equal(await a.title(), 'Haul');
       await a.locator('#ranked').waitFor();
       const bots = a.locator('#bot-list [data-bot]');
