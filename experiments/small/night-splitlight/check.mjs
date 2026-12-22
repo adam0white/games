@@ -761,11 +761,11 @@ async function run({ name, engine, device }) {
 }
 
 // Tester features (2026-12-22, lab-epab): the Turns setting, the daily run, the free bench and exact-colour receivers.
-// `node check.mjs chromium tester` runs this section alone. It has its own page, so an earlier section's failure does not
+// `node check.mjs chromium tester` runs this section alone, `node check.mjs chromium review` only its last part (review 3). It has its own page, so an earlier section's failure does not
 // hide it. An aborted request to the lab's /lab/api/linked (seen on the Mac; the kit asks, the check's catch-all refuses)
 // is left out of its error lists.
 const SECTION = process.argv[3] || '';
-assert.ok(SECTION === '' || (SECTION === 'tester' && process.argv[2] === 'chromium'), 'the tester section runs on chromium only: node check.mjs chromium tester');
+assert.ok(SECTION === '' || (['tester', 'review'].includes(SECTION) && process.argv[2] === 'chromium'), 'the sections run on chromium only: node check.mjs chromium tester|review');
 await import('./logic.test.mjs'); // the turn counter, the daily run and the free layout loader, in Node
 const known = list => list.filter(line => !line.includes('/lab/api/linked'));
 const OLD_KEYS = ['plate', 'sound', 'hint', 'best', 'daily', 'parts', 'done', 'skipped', 'streak'].map(k => 'night-splitlight:' + k);
@@ -790,6 +790,11 @@ async function tester({ engine }) {
     const openPlate = async n => { await page.goto(withAgent(`${url}?labPlate=${n}`)); await waitForScreen(page, 'play'); };
     const setting = async (id, value) => { await page.click('#pause'); await page.click(`#options [data-setting="${id}"] [data-value="${value}"]`); await page.click('#resume'); await waitForScreen(page, 'play'); };
 
+    if (SECTION === 'review') {
+      await review3(page, { openPlate });
+      assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
+      return;
+    }
     // Review 2: hold the dial, turn it away, press a key that moves nothing (Shift), turn it back, let go. One drag.
     const shiftDrag = async () => {
       await openPlate(2);
@@ -1075,6 +1080,7 @@ async function tester({ engine }) {
     console.log('ok   splitlight tester: free bench and exact-colour receivers');
 
     await polish(page, { openPlate });
+    await review3(page, { openPlate });
     assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
   } finally {
     await browser.close();
@@ -1275,17 +1281,6 @@ async function polish(page, { openPlate: toPlate }) {
     assert.equal(await oldSaves(page), before, 'Long exposure leaves every earlier key byte-identical');
     console.log('ok   splitlight polish: long exposure on the free bench');
   }
-  // ---- a language switch on the first plate reaches the hint's words and the line read aloud ----
-  {
-    await page.evaluate(() => localStorage.removeItem('night-splitlight:hint'));
-    await openPlate(1);
-    await page.click('#pause'); await page.click('#lang'); await page.click('#resume'); await waitForScreen(page, 'play');
-    assert.equal(await page.textContent('#say'), 'İlk ışık. Prizmayı çevir.', 'the plate is read aloud in the new language');
-    assert.equal(await page.evaluate(() => document.querySelector('.kit-hint .label')?.textContent ?? 'Prizmayı çevirmek için sağa kaydır'), 'Prizmayı çevirmek için sağa kaydır', 'the hint\'s words follow the language');
-    await page.click('#pause'); await page.click('#lang'); await page.click('#resume'); await waitForScreen(page, 'play');
-    await page.evaluate(() => localStorage.setItem('night-splitlight:hint', '1'));
-    console.log('ok   splitlight polish: language switch mid-plate');
-  }
   // ---- keys from anywhere: arrows with nothing focused, Shift for ten ticks, 1 and 2 choose the part ----
   {
     await openPlate(8);
@@ -1326,9 +1321,163 @@ async function polish(page, { openPlate: toPlate }) {
   }
 }
 
+// Review 3 of the polish round (2026-12-22): one step per finding. Every step runs even when one before it failed.
+async function review3(page, { openPlate: toPlate }) {
+  const rest = () => page.waitForLoadState('networkidle').catch(() => {});
+  const fresh = async query => { await rest(); await page.goto(withAgent(`${url}${query}`)); await waitForScreen(page, 'play'); };
+  const openPlate = async n => { await rest(); await toPlate(n); };
+  const save = saves => page.evaluate(saves => { for (const [k, v] of Object.entries(saves)) { if (v === null) localStorage.removeItem('night-splitlight:' + k); else localStorage.setItem('night-splitlight:' + k, typeof v === 'string' ? v : JSON.stringify(v)); } }, saves);
+  const load = k => page.evaluate(k => JSON.parse(localStorage.getItem('night-splitlight:' + k)), k);
+  const clean = { plate: '9', hint: '1', best: null, done: null, skipped: null, parts: null, told: null, daily: null, streak: null, 'set:turns': 'move', 'set:trails': 'off' };
+  const setDial = tick => page.evaluate(tick => { const d = document.getElementById('angle'); d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); }, tick);
+  const hold = async () => { const dial = await page.locator('#angle').boundingBox(); await page.mouse.move(dial.x + dial.width * .5, dial.y + dial.height / 2); await page.mouse.down(); };
+  // The reveal lasts 1.4 s, so what is pressed in it is pressed from inside the page, as soon as the plate is exposed.
+  const inReveal = (clicks, key = '') => page.evaluate(async ([clicks, key]) => {
+    const end = performance.now() + 15000;
+    while (!window.splitlightState().won) { if (performance.now() > end) throw new Error('the plate was not exposed'); await new Promise(ok => setTimeout(ok, 5)); }
+    if (window.splitlightState().screen !== 'play') throw new Error('the reveal was over');
+    if (key) { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); }
+    for (const id of clicks) document.getElementById(id).click();
+    return window.splitlightState();
+  }, [clicks, key]);
+  const failed = [];
+  const step = async (name, run) => {
+    try { await save(clean); await run(); console.log('ok   splitlight review: ' + name); }
+    catch (error) { failed.push(name); console.error('FAIL splitlight review: ' + name + '\n' + (error.stack || error)); await page.mouse.up().catch(() => {}); }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
+  };
+
+  await step('one press that moves two parts is two turns', async () => {
+    for (const daily of [false, true]) {
+      if (daily) await fresh('?daily'); else await openPlate(8);
+      const [first, second] = (await page.evaluate(() => window.splitlightAnswer())).map(v => Math.round(v * 1000));
+      await hold(); await setDial(first);
+      await page.keyboard.press('2');
+      assert.equal((await state(page)).selected, 1, '2 chooses the second part while the dial is held');
+      await setDial(second); await page.mouse.up();
+      await waitForScreen(page, 'result');
+      const now = await state(page);
+      assert.deepEqual([now.turns, now.par], [2, 2], `${daily ? 'the daily' : 'plate 8'}: two turns for par 2`);
+      if (daily) { const kept = await load('daily'); assert.deepEqual([kept.turns, kept.first.turns], [2, 2], 'and that is the day\'s result'); }
+      else assert.equal((await load('best'))[8], 2, 'and that is the best');
+    }
+  });
+  await step('a key settles the waiting drag, then acts', async () => {
+    await save({ 'set:turns': 'release' });
+    const play = async (ticks, key) => {
+      await openPlate(2);
+      await hold(); for (const tick of ticks) await setDial(tick);
+      await page.keyboard.press(key);
+      const { position, turns } = await state(page);
+      await page.mouse.up(); await sleep(40);
+      assert.equal((await state(page)).turns, turns, 'letting go afterwards costs nothing more');
+      return [Math.round(position * 1000), turns];
+    };
+    assert.deepEqual(await play([400, 80], 'Shift+ArrowRight'), [90, 1], 'away and back is free, and the key is the one turn');
+    assert.deepEqual(await play([90], 'Shift+ArrowLeft'), [80, 2], 'a drag and a key back are two turns');
+    assert.deepEqual(await play([400, 80], 'ArrowRight'), [81, 1], 'the same with the dial\'s own arrow');
+    assert.deepEqual(await play([400, 80], 'End'), [1000, 1], 'and with End');
+    assert.deepEqual(await play([400], 'Home'), [0, 2], 'and with Home');
+  });
+  await step('at par is the plate\'s real par', async () => {
+    const parts2 = [8, 11, 12, 17], bests = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [i + 1, parts2.includes(i + 1) ? 2 : 1]));
+    for (const [seventeen, line, gold] of [[2, 'At par: 17 of 18', 17], [1, 'Every plate at par', 18]]) {
+      await save({ plate: '18', best: { ...bests, 17: seventeen } });
+      await openPlate(18); await solveByClick(page);
+      assert.equal((await load('best'))[18], 2);
+      assert.equal(await page.textContent('#teaser'), line, `plate 17 in ${seventeen} (its par is 1)`);
+      assert.equal(await page.locator('#pips .gold').count(), gold, 'the row agrees with the line');
+      assert.match(await page.getAttribute('#pips', 'aria-label'), new RegExp(`, ${gold} at par$`));
+    }
+  });
+  await step('no key acts on an exposed plate', async () => {
+    await openPlate(17); await setDial(283);
+    const now = await inReveal([], '2');
+    assert.deepEqual([now.won, now.selected, await page.evaluate(() => localStorage.getItem('night-splitlight:parts'))], [true, 0, null], '2 during the reveal chooses nothing and writes nothing');
+    await waitForScreen(page, 'result');
+    await openPlate(17); await setDial(283);
+    await inReveal(['pause', 'resume']);
+    assert.ok(await page.isDisabled('#angle'), 'a pause and Resume during the reveal leave the dial off');
+    await waitForScreen(page, 'result');
+  });
+  await step('the result follows a language switch during the reveal', async () => {
+    await save({ plate: '18', best: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [i + 1, 1])) });
+    await openPlate(18);
+    const answer = await page.evaluate(() => window.splitlightAnswer());
+    for (let i = 0; i < answer.length; i++) { await page.click(`#parts .chip[data-control="${i}"]`); await setDial(Math.round(answer[i] * 1000)); }
+    await inReveal(['pause', 'lang', 'resume']); await waitForScreen(page, 'result');
+    assert.deepEqual(await page.evaluate(() => ['result-title', 'teaser', 'next', 'again'].map(id => document.getElementById(id).textContent)), ['Tayf tamamlandı', 'Her levha hedefte', 'Baştan oyna', 'Levhayı yeniden oyna']);
+    assert.match(await page.textContent('#result-line'), /^2 hamle · hedef 2 · [\d.]+ sn · hedefte\.$/);
+    assert.match(await page.getAttribute('#pips', 'aria-label'), /levhadan 18 tanesi pozlandı/);
+    await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
+    await openPlate(2); await setDial(Math.round((await page.evaluate(() => window.splitlightAnswer()))[0] * 1000));
+    await inReveal(['pause', 'lang', 'resume']); await waitForScreen(page, 'result');
+    assert.deepEqual(await page.evaluate(() => ['result-title', 'teaser', 'next'].map(id => document.getElementById(id).textContent)), ['Levha pozlandı', 'Sıradaki: Dönüş yolu', 'Sonraki levha']);
+    await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
+    await fresh('?daily');
+    const day = await page.evaluate(() => window.splitlightAnswer());
+    for (let i = 0; i < day.length; i++) { await page.click(`#parts .chip[data-control="${i}"]`); await setDial(Math.round(day[i] * 1000)); }
+    await inReveal(['pause', 'lang', 'resume']); await waitForScreen(page, 'result');
+    assert.deepEqual(await page.evaluate(() => ['result-title', 'teaser', 'next'].map(id => document.getElementById(id).textContent)), ['Bugünün tezgâhı pozlandı', 'Günlük seri: 1 gün · sıradaki tezgâh 2 yapar', 'Levhalar']);
+    assert.match(await page.innerText('#result a.kit-tomorrow'), /^Yeni günlük /);
+  });
+  await step('a line nobody saw is not spent', async () => {
+    const solve = async n => { await openPlate(n); await setDial(Math.round((await page.evaluate(() => window.splitlightAnswer()))[0] * 1000)); };
+    await solve(3);
+    assert.equal((await inReveal(['daily'])).mode, 'daily', 'Today opens during the reveal');
+    await sleep(200);
+    assert.equal((await load('told'))?.free, undefined, 'the free bench was not pointed to, so it is still owed');
+    await solve(4); await waitForScreen(page, 'result');
+    assert.equal(await page.textContent('#teaser'), 'New under Pause: the free bench');
+    await waitUntil(() => load('told'), told => told?.free === 1, 'waiting for the line to be spent once it is on screen', 3000);
+    await solve(4); await waitForScreen(page, 'result');
+    assert.equal(await page.textContent('#teaser'), 'Next: Twin facets', 'once');
+  });
+  await step('Long exposure goes on fading after a minute away', async () => {
+    const light = () => page.evaluate(() => { const c = document.getElementById('field'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2]; return n; });
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      await page.emulateMedia({ reducedMotion });
+      await save({ 'set:trails': 'on', free: null });
+      await fresh('?free');
+      for (let tick = 304; tick <= 460; tick += 4) { await setDial(tick); await sleep(20); }
+      assert.equal(await page.innerText('#captured'), '0 / 2', 'no receiver has light, so nothing else moves on the bench');
+      // The clock of the page jumps a minute, as when the tab was away and drew nothing.
+      await page.evaluate(() => {
+        const now = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
+        performance.now = () => now() + 60000;
+        window.requestAnimationFrame = run => raf(time => run(time + 60000));
+      });
+      await sleep(400);
+      const back = await light(); await sleep(3000);
+      const later = await light();
+      assert.ok(later < back * .99, `the light on the bench goes on fading (${reducedMotion}): ${back}, 3 s later ${later}`);
+    }
+    await save({ free: null });
+  });
+  await step('a language switch on the first plate reaches the hint and the line read aloud', async () => {
+    await save({ plate: null, hint: null }); // the hint exists only for a player who has not used it
+    await openPlate(1);
+    const label = () => page.evaluate(() => document.querySelector('.kit-hint .label')?.textContent ?? 'no hint on the page');
+    assert.equal(await label(), 'Slide right to turn the prism', 'the first plate has its hint');
+    await page.click('#pause'); await page.click('#lang'); await page.click('#resume'); await waitForScreen(page, 'play');
+    assert.equal(await page.textContent('#say'), 'İlk ışık. Prizmayı çevir.', 'the plate is read aloud in the new language');
+    assert.equal(await label(), 'Prizmayı çevirmek için sağa kaydır', 'the hint\'s words follow the language');
+  });
+  await step('a best that storage refused is not announced', async () => {
+    await save({ best: { 2: 3 } });
+    await openPlate(2);
+    await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === 'night-splitlight:best') throw new Error('quota'); return set.call(this, key, value); }; });
+    await solveByClick(page);
+    assert.match(await page.textContent('#result-line'), /^1 turn · par 1 · [\d.]+ s · at par\. Best: 3 turns\. Progress lasts for this session\.$/);
+  });
+  await save(clean);
+  assert.deepEqual(failed, [], 'review steps that failed');
+}
+
 try {
   for (const profile of profiles) {
-    if (SECTION === 'tester') break;
+    if (SECTION) break;
     if (process.argv[2] && profile.name !== process.argv[2]) continue;
     try {
       await run(profile);
@@ -1344,7 +1493,7 @@ try {
   // playtest: "Spectrum complete" showed over five dark plates and Today did nothing).
   const chrome = profiles.find(p => p.name === 'chromium');
   if (!process.argv[2] || process.argv[2] === 'chromium') try { await tester(chrome); } catch (error) { process.exitCode = 1; console.error('tester features', error); }
-  if (SECTION !== 'tester' && (!process.argv[2] || process.argv[2] === 'chromium')) try {
+  if (!SECTION && (!process.argv[2] || process.argv[2] === 'chromium')) try {
     const init = () => { if (location.protocol !== 'http:' || localStorage.getItem('night-splitlight:plate')) return; localStorage.setItem('night-splitlight:plate', '18'); localStorage.setItem('night-splitlight:skipped', '[5,6]'); localStorage.setItem('night-splitlight:hint', '1'); };
     await keyPlay(chrome.engine, withAgent(`${url}?labPlate=18`), async page => {
       await waitForScreen(page, 'play'); assert.equal((await state(page)).level, 18, 'labPlate opens that plate');

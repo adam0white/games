@@ -88,11 +88,12 @@ const show = screens(['paused', 'result'], name => {
   document.querySelector('.instrument').inert = name === 'paused';
   el('pause').disabled = name === 'result';
   // No enabled dial with nothing to turn (the free bench with every part removed).
-  slider.disabled = name === 'result' || (mode === 'free' && !free.selected());
+  // Nor while an exposed plate waits for its result (a pause and Resume in those 1.4 s used to switch the dial on).
+  slider.disabled = name === 'result' || !!state?.won || (mode === 'free' && !free.selected());
   document.body.classList.toggle('finished', name === 'result');
   fitName(); // on its side the name shares its row with the buttons while the result is up
   previous = performance.now();
-  if (returningToPlay) (slider.disabled ? el('free-tools').querySelector('button:not(:disabled)') : slider)?.focus({ preventScroll: true });
+  if (returningToPlay) (!slider.disabled ? slider : mode === 'free' ? el('free-tools').querySelector('button:not(:disabled)') : el('pause'))?.focus({ preventScroll: true });
   else if (name !== 'play') el(name === 'paused' ? 'resume' : 'next').focus({ preventScroll: true });
 });
 
@@ -181,7 +182,7 @@ function texts() {
   el('daily').classList.toggle('done', mode === 'plates' && dailySave()?.day === nowDay());
   el('free').textContent = mode === 'free' ? t('plates') : t('freeOpen');
   if (mode === 'free') el('restart').textContent = t('freeReset');
-  if (mode === 'daily' && state.won && !pastDay) el('teaser').textContent = runTeaser();
+  if (card) resultWords(); // an exposed plate's result follows a language switch too
   shown.splice(0, shown.length, ...(mode === 'free' ? FREE_OPTIONS : mode === 'daily' ? DAILY_OPTIONS : PLAY_OPTIONS));
   tools();
   syncDial();
@@ -201,16 +202,17 @@ function optics() {
     : level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
 }
 // One short line at the moment it matters, each shown once (new key night-splitlight:told, { id: 1 }; a lost write only
-// shows a line again). It stays 8 seconds, or until the plate is exposed or another bench opens.
+// shows a line again). It stays 8 seconds, or until the plate is exposed or another bench opens. The flag is written by
+// the first frame that has the line on screen (frame()), so a line nobody could see is not spent.
 const told = () => { const v = readJson(key + 'told', null); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
-function tell(id) { const v = told(); if (v[id]) return false; writeJson(key + 'told', { ...v, [id]: 1 }); return true; }
-let coach = '', coachTimer = 0;
-function hush() { clearTimeout(coachTimer); if (!coach) return; coach = ''; if (state) optics(); }
+function tell(id) { const v = told(); if (!v[id]) writeJson(key + 'told', { ...v, [id]: 1 }); }
+let coach = '', coachTimer = 0, unsaid = null; // unsaid: { id, on: the screen the line shows on }
+function hush() { clearTimeout(coachTimer); unsaid = null; if (!coach) return; coach = ''; if (state) optics(); }
 // aloud: also read the line out. Not for a line shown as a plate opens: the plate's own name and dial are being read
 // then, and that announcement stays exactly as it was (the line is the bench's description, #optics, all the same).
 function coachLine(id, word, aloud = true) {
-  if (coach === word || !tell(id)) return;
-  coach = word; clearTimeout(coachTimer); coachTimer = setTimeout(hush, 8000);
+  if (coach === word || told()[id]) return;
+  coach = word; unsaid = { id, on: 'play' }; clearTimeout(coachTimer); coachTimer = setTimeout(hush, 8000);
   optics(); if (aloud) el('say').textContent = t(word);
 }
 // The dial's name, on its label and on the range itself (a tool that reads only the control still gets it).
@@ -327,9 +329,10 @@ function markChips() {
   document.body.classList.toggle('teach-parts', controlsOf(level).length > 1 && !read(key + 'parts'));
 }
 function select(i) {
-  if (!state || screen !== 'play' || i === state.selected) return;
+  if (!state || state.won || screen !== 'play' || i === state.selected) return;
   settleTurn(); // a drag still waiting is counted before another part is chosen
   state.selected = i;
+  steering.rebase(); // a finger still on the bench turns the new part from where that part stands
   lastKeyTurn = -1e9; // moving another part is another turn
   if (controlsOf(level).length > 1) write(key + 'parts', '1');
   syncDial();
@@ -343,14 +346,11 @@ function dailySave() { const d = readJson(key + 'daily', null); return d && type
 // The daily run: how many days in a row today's bench was exposed, in its own key ({ last, run, best }); the daily's own
 // record is written as before and never read for the run (it cannot say when its bench was finished). Days are
 // the shared UTC day. A gap is never shown as a loss: a run that is not alive shows nothing, and the next bench starts one.
-// (streak.js holds the rules.) shownRun is the run on the result card: what storage held once the write was tried.
+// (streak.js holds the rules.)
 const storedRun = () => readRun(readJson(key + 'streak', null));
 const liveRun = () => runAlive(storedRun(), nowDay());
-let shownRun = 0;
+let card = null; // the exposed plate's result: what was decided when it was exposed (finishPlate), put in words by resultWords
 const runLine = n => n >= 1 ? t(n === 1 ? 'run1' : 'runN', { n }) : '';
-// On the result: a run of one day also says what the next bench does to it (the run's one introduction).
-// Only when the stored run holds today: after a lost write the run shown is yesterday's, and the next bench starts at 1.
-const runTeaser = () => runLine(shownRun) + (shownRun === 1 && storedRun()?.last === nowDay() ? ' · ' + t('runNext') : '');
 function open(next, nextMode = 'plates', day = nowDay()) {
   if (state) { endCarry(); turns.drop(); runEnd('quit'); }
   steering.reset();
@@ -370,11 +370,13 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   } else {
     level = mode === 'daily' ? dailyLevel(benchDay) : LEVELS[next - 1];
     state = makeBench(level);
-    const parRule = mode === 'daily' && benchDay < PLAY_PAR_FROM ? solverPar : playPar;
-    parInfo = parRule(level, state.targets, state.start, level.answer);
+    const parRule = benchDay < PLAY_PAR_FROM ? solverPar : playPar;
+    parInfo = mode === 'daily' ? parRule(level, state.targets, state.start, level.answer) : platePar(level);
+    // The pars the result's row will ask for, worked out here and not in the frame that exposes the plate.
+    if (mode === 'plates') { const b = best(); LEVELS.forEach((plate, i) => atPar(plate, b[i + 1])); }
     retrace();
   }
-  reveal = 0;
+  reveal = 0; card = null;
   redraw = true;
   hush(); shownTurns = 0;
   if (mode === 'free') tell('free'); // a player who has been here needs no pointer to it
@@ -417,6 +419,9 @@ function setControl(i, position, source = 'key') {
   if (screen !== 'play' || state.won) return;
   advance(performance.now());
   if (state.won || !Number.isFinite(position)) return;
+  // A drag that waits is settled before anything but itself changes the bench: here the part still stands where the drag
+  // left it (review 3: Shift+arrow after a drag away and back counted two turns, and the reverse counted one).
+  if (turns.claim(source, i)) afterTurn();
   // A press that moves nothing (a still mouse button, a tap at the dial's end) neither starts the clock nor the run.
   if (state.values[i] === Math.max(0, Math.min(1, position))) return;
   const from = state.values[i];
@@ -446,6 +451,7 @@ function setControl(i, position, source = 'key') {
   // (2026-12-14, lab-b38c: the count showed the setting before this one until a frame came).
   for (const target of state.targets) { target.fed = fedNow(target, rules); target.lit = target.fed; if (!target.fed) target.charge = 0; }
   redraw = true;
+  if (source === 'key') steering.rebase(); // a finger still on the bench steers on from here
   syncDial();
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1 && state.values[0] < .3);
   readout();
@@ -601,17 +607,23 @@ for (const [id, step] of [['minus', -1], ['plus', 1]]) {
 }
 // Keys from anywhere on the page: with nothing focused the arrows turn the chosen part (the dial takes the focus), Shift
 // makes a step ten ticks, and 1 to 9 choose a part. They count as the dial's own arrow keys do (a run of keys is a turn).
+// Each key that moves a part or chooses one, the dial's own included, first settles a waiting drag and ends a carry, then
+// acts. None acts on an exposed plate or under a card.
 addEventListener('keydown', event => {
-  if (screen !== 'play' || !state || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-  const at = document.activeElement, loose = !at || at === document.body || at === document.documentElement;
+  if (screen !== 'play' || !state || state.won || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+  const at = document.activeElement, loose = !at || at === document.body || at === document.documentElement, dial = at === slider;
   if (mode === 'plates' || mode === 'daily') {
     const n = /^[1-9]$/.test(event.key) ? Number(event.key) : 0;
-    if (n && n <= controlsOf(level).length && controlsOf(level).length > 1 && (loose || at === slider)) { event.preventDefault(); select(n - 1); return; }
+    if (n && n <= controlsOf(level).length && controlsOf(level).length > 1 && (loose || dial)) { event.preventDefault(); select(n - 1); return; }
   }
   const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
-  if (!step || slider.disabled || !(loose || (at === slider && event.shiftKey))) return;
+  if (!DIAL_KEYS.has(event.key) || slider.disabled || !(dial || (loose && step))) return;
+  advance(performance.now()); // the light so far may have exposed the plate
+  if (state.won) { event.preventDefault(); return; }
+  interrupt();
+  if (dial && !(step && event.shiftKey)) return; // the browser moves the dial for this one
   event.preventDefault();
-  if (at !== slider) slider.focus({ preventScroll: true });
+  if (!dial) slider.focus({ preventScroll: true });
   const tick = Math.max(0, Math.min(1000, dialTick() + step * (event.shiftKey ? 10 : 1)));
   if (tick !== dialTick()) setControl(state.selected, tick / 1000);
 });
@@ -717,7 +729,7 @@ function paint(time) {
   const selectedPart = mode === 'free' ? -1 : controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
   draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted, turns.before());
   if (trailsOn()) {
-    if (filmDue) { exposure.expose(dense, w, h, time); filmDue = false; }
+    if (filmDue) { exposure.expose(dense, w, h); filmDue = false; }
     exposure.draw(ctx, time);
   }
   if (mode === 'free') free.overlay(ctx);
@@ -725,7 +737,8 @@ function paint(time) {
   redraw = false;
 }
 const moving = () => state.targets.some(target => target.swing) && state.started && !state.won;
-const glowing = () => fxLive() || (trailsOn() && exposure.live(performance.now() / 1000)) || state.won || !!ghost || state.targets.some(target => target.fed) || level.parts.some(p => p.kind === 'grating');
+const fading = () => trailsOn() && exposure.live();
+const glowing = () => fxLive() || state.won || !!ghost || state.targets.some(target => target.fed) || level.parts.some(p => p.kind === 'grating');
 
 // ---------- results and sharing ----------
 const turnWords = n => t(n === 1 ? 'turn1' : 'turnN', { n });
@@ -735,8 +748,8 @@ function finishPlate() {
   // A plate whose parts left their start took at least one turn, whatever counted it: a best is never 0.
   if (state.turns < 1 && state.values.some((v, c) => v !== state.start[c])) state.turns = 1;
   rec.event('plate-exposed', { level: state.id, mode, seconds: Math.round(state.elapsed * 10) / 10, turns: state.turns, par: parInfo.par });
-  let saved = true, wasDark = false, hadBest = 0;
-  shownRun = liveRun();
+  let saved = true, wasDark = false, hadBest = 0, keptBest = 0, run = 0;
+  if (mode === 'daily') run = liveRun();
   if (mode === 'daily' && !pastDay) {
     const was = dailySave();
     const mine = { day: benchDay, turns: state.turns, par: parInfo.par, seconds: Math.round(state.elapsed * 10) / 10 };
@@ -752,7 +765,7 @@ function finishPlate() {
       // no credit. When the run cannot be written the card shows the run as storage holds it and says the progress is
       // this session's.
       const done = saveDaily({ run: () => readJson(key + 'streak', null), putDaily: v => writeJson(key + 'daily', v), putRun: v => writeJson(key + 'streak', v) }, keep, benchDay, nowDay());
-      shownRun = runAlive(done.run, nowDay());
+      run = runAlive(done.run, nowDay());
       saved = done.saved;
     }
   } else if (mode !== 'daily') {
@@ -765,22 +778,11 @@ function finishPlate() {
     wasDark = !exposedPlate(state.id, b, skipped);
     if (Array.isArray(skipped) && skipped.includes(state.id)) writeJson(key + 'skipped', skipped.filter(n => n !== state.id));
     // Every write the campaign needs counts: a lost best or a lost finish is a session-only result too (2026-12-07 review).
-    if (!(b[state.id] > 0 && b[state.id] <= state.turns)) { b[state.id] = state.turns; saved = writeJson(key + 'best', b) && saved; }
+    if (!(hadBest && hadBest <= state.turns)) saved = writeJson(key + 'best', { ...best(), [state.id]: state.turns }) && saved;
+    keptBest = best()[state.id] > 0 ? best()[state.id] : 0; // read back: only a best that storage holds is announced
     if (state.id === COUNT) saved = write(key + 'done', '1') && saved;
   }
   runEnd('won');
-  const secs = (Math.round(state.elapsed * 10) / 10).toFixed(1);
-  let line = t('resultLine', { turns: turnWords(state.turns), par: parInfo.par, secs });
-  if (state.turns <= parInfo.par) line += ' · ' + t('atPar');
-  if (aid.hinted && mode === 'plates') line += ' · ' + t('withHint');
-  // A plate played before: a better count says so, a worse one names the count to beat.
-  if (hadBest && state.turns < hadBest) line += ' · ' + t('newBest');
-  const parts = [line + '.'];
-  if (hadBest && hadBest < state.turns) parts.push(t('bestLine', { turns: turnWords(hadBest) }));
-  const ds = dailySave(), bestToday = ds?.day === benchDay ? ds.turns : undefined;
-  if (mode === 'daily' && bestToday < state.turns) parts.push(t('dailyBest', { turns: turnWords(bestToday) }));
-  if (!saved) parts.push(t('savedSession'));
-  el('result-line').textContent = parts.join(' ');
   const notes = chord();
   for (const target of state.targets) spark(target, 30, 120);
   if (!reducedMotion.matches) fx.flash = 1;
@@ -793,22 +795,58 @@ function finishPlate() {
   if (!reducedMotion.matches) state.targets.forEach((target, i) => { fx.sweeps.push({ at: target.angle, age: -i * .08, wide: whole }); if (whole) fx.sweeps.push({ at: target.angle + Math.PI, age: -.3 - i * .08, wide: true }); });
   glint(notes, whole);
   buzz(whole ? [20, 50, 35, 50, 60] : [20, 50, 35]);
-  pips(finale);
-  // With every plate exposed the row's next goal is named: how many are at par.
-  if (whole) { const gold = el('pips').querySelectorAll('.gold').length; el('teaser').textContent = gold === COUNT ? t('parAll') : t('parCount', { p: gold, of: COUNT }); }
-  if (mode === 'daily' && !pastDay) { el('teaser').textContent = runTeaser(); el('optics').textContent = ''; }
-  // Once, after the third plate or a later one: where the free bench is (the fan and the bounce are both known by then).
-  if (mode === 'plates' && !finale && state.id >= 3 && tell('free')) el('teaser').textContent = t('freeNew');
+  const ds = dailySave();
+  card = {
+    saved, hadBest, keptBest, finale, dark, whole, run,
+    hinted: aid.hinted && mode === 'plates',
+    bestToday: mode === 'daily' && ds?.day === benchDay && ds.turns < state.turns ? ds.turns : 0,
+    // A run of one day also says what the next bench does to it (the run's one introduction). Only when the stored run
+    // holds today: after a lost write the run shown is yesterday's, and the next bench starts at 1.
+    runNext: run === 1 && storedRun()?.last === nowDay(),
+    // Once, after the third plate or a later one: where the free bench is (the fan and the bounce are both known by then).
+    freeNew: mode === 'plates' && !finale && state.id >= 3 && !told().free,
+  };
+  if (card.freeNew) unsaid = { id: 'free', on: 'result' };
+  resultWords();
+  optics(); // the daily's line goes from the bench to the result
   // The daily's result says when the next bench comes (kit/tomorrow.js: one quiet line, no countdown).
   tomorrow('#result', { on: mode === 'daily' && !pastDay, zone: 'utc', day: benchDay, lang: lang.lang });
-  el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
-  el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
   el('next').onclick = () => restart(mode === 'daily' ? high : finale ? dark || 1 : state.id + 1, 'plates');
   el('share').hidden = mode !== 'daily';
   el('again').hidden = mode === 'daily';
   slider.disabled = true;
   document.body.classList.remove('guide');
 }
+// The result in words, from what finishPlate decided. Also run by texts(), so a language switch while the exposed plate
+// waits for its result reaches every line of it. It writes nothing to storage.
+function resultWords() {
+  const secs = (Math.round(state.elapsed * 10) / 10).toFixed(1), { hadBest, keptBest, finale, dark, whole } = card;
+  let line = t('resultLine', { turns: turnWords(state.turns), par: parInfo.par, secs });
+  if (state.turns <= parInfo.par) line += ' · ' + t('atPar');
+  if (card.hinted) line += ' · ' + t('withHint');
+  // A plate played before: a better count says so, and otherwise the count that storage holds is named when it is another.
+  if (hadBest && state.turns < hadBest && keptBest === state.turns) line += ' · ' + t('newBest');
+  const parts = [line + '.'];
+  if (hadBest && keptBest && keptBest !== state.turns) parts.push(t('bestLine', { turns: turnWords(keptBest) }));
+  if (card.bestToday) parts.push(t('dailyBest', { turns: turnWords(card.bestToday) }));
+  if (!card.saved) parts.push(t('savedSession'));
+  el('result-line').textContent = parts.join(' ');
+  const gold = pips(finale);
+  // With every plate exposed the row's next goal is named: how many are at par.
+  if (whole) el('teaser').textContent = gold === COUNT ? t('parAll') : t('parCount', { p: gold, of: COUNT });
+  if (mode === 'daily' && !pastDay) el('teaser').textContent = runLine(card.run) + (card.runNext ? ' · ' + t('runNext') : '');
+  if (card.freeNew) el('teaser').textContent = t('freeNew');
+  el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
+  el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
+}
+// A plate's par by the play rule (solver.js), worked out once a plate.
+const pars = new Map();
+function platePar(plate) {
+  if (!pars.has(plate)) { const bench = makeBench(plate); pars.set(plate, playPar(plate, bench.targets, bench.start, plate.answer)); }
+  return pars.get(plate);
+}
+// At par: 1 turn always is, more turns than parts never is, and only between those is the plate's own par needed.
+const atPar = (plate, turns) => Number.isFinite(turns) && (turns <= 1 || (turns <= controlsOf(plate).length && turns <= platePar(plate).par));
 const exposedPlate = (n, b = best(), skipped = readJson(key + 'skipped', [])) => Number.isFinite(b[n]) || (n < high && !(Array.isArray(skipped) && skipped.includes(n)));
 // After the last plate: the first plate still dark, or 0. "Spectrum complete" used to show with plates dark and no way back
 // to them but the whole row again (2026-12-15 playtest).
@@ -817,13 +855,13 @@ const firstDark = () => { for (let n = 1; n < COUNT; n++) if (!exposedPlate(n)) 
 function pips(finale) {
   const row = el('pips');
   el('choose').hidden = mode === 'daily';
-  if (mode === 'daily') { el('teaser').textContent = ''; return; }
+  if (mode === 'daily') { el('teaser').textContent = ''; return 0; }
   const b = best(), skipped = readJson(key + 'skipped', []);
   row.replaceChildren();
   el('plates').replaceChildren();
   let lit = 0, gold = 0;
   LEVELS.forEach((plate, i) => {
-    const n = i + 1, turns = b[n], at = Number.isFinite(turns) && turns <= controlsOf(plate).length;
+    const n = i + 1, turns = b[n], at = atPar(plate, turns);
     const done = exposedPlate(n, b, skipped);
     if (done) lit++; if (at) gold++;
     const pip = document.createElement('i');
@@ -843,6 +881,7 @@ function pips(finale) {
   row.setAttribute('aria-label', t('pips', { n: lit, of: COUNT, p: gold }));
   const next = LEVELS[state.id];
   el('teaser').textContent = next && !finale ? t('teaser', { name: t(next.key) }) : '';
+  return gold;
 }
 el('choose').onclick = () => el('picker').showModal();
 // The day's kept run when there is one (its turns and its seconds together), else the run on screen. A worse replay of
@@ -924,7 +963,10 @@ function frame(now) {
   stepFx(Math.min(.05, Math.max(0, (now - fxLast) / 1000))); fxLast = now;
   advance(now);
   // With reduced motion the bench is drawn at a fixed time, so a still bench is painted only when something changed.
-  if (redraw || moving() || (!reducedMotion.matches && glowing())) paint(now / 1000);
+  // The film of Long exposure fades there too, or its light would stay until the next change.
+  if (redraw || moving() || fading() || (!reducedMotion.matches && glowing())) paint(now / 1000);
+  // A line shown once is spent when a frame has it on screen.
+  if (unsaid && screen === unsaid.on) { tell(unsaid.id); unsaid = null; }
   requestAnimationFrame(frame);
 }
 // Recording can be switched off at the notice or on the pause card.
@@ -936,7 +978,7 @@ const asked = new URLSearchParams(location.search), labPlate = asked.get('labRun
 open(Number.isInteger(labPlate) && labPlate >= 1 && labPlate <= COUNT ? labPlate : high, asked.has('free') ? 'free' : asked.has('daily') ? 'daily' : 'plates', today);
 paint(0);
 window.splitlightState = () => ({
-  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: here(), free: mode === 'free' ? { items: free.items(), selected: free.index(), film: exposure.count() } : undefined, values: state.values.slice(), selected: state.selected,
+  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: here(), free: mode === 'free' ? { items: free.items(), selected: free.index(), film: exposure.count(), fading: fading() } : undefined, values: state.values.slice(), selected: state.selected,
   elapsed: state.elapsed, started: state.started, won: state.won, screen, sound: audible, turns: state.turns, par: parInfo.par, charge: state.charge,
   hinted: aid.hinted, plates: set.get('plates'), look, sweeps: fx.sweeps.length,
   targets: state.targets.map(target => ({ ...target })),

@@ -3,6 +3,8 @@
 // - a credit is given only when a bench is exposed on its own UTC day (`benchDay === today`); a bench finished on a
 //   later day never credits, in whichever order benches are finished;
 // - at most one credit a day: the day in `last` gives no second one;
+// - a stored day one day ahead of `today` (another device's clock) is left alone and gives no credit; one further ahead
+//   counts as no run, with its best kept;
 // - `best` never goes down, whatever the clock does;
 // - anything malformed in storage is ignored, never thrown on;
 // - in doubt there is no credit: a run write that failed leaves storage as it was, so the next credit starts a run of
@@ -12,7 +14,10 @@ export const validDay = day => {
   const at = Date.parse(day + 'T00:00:00Z');
   return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === day; // 2026-11-40 does not round-trip
 };
-export const dayBefore = day => new Date(Date.parse(day + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+const dayFrom = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+export const dayBefore = day => dayFrom(day, -1);
+// The stored day is today, or one day ahead of it.
+const reached = (run, today) => run.last === today || run.last === dayFrom(today, 1);
 const whole = n => (Number.isFinite(n) && n >= 1 ? Math.min(100000, Math.trunc(n)) : 0);
 // What storage holds, or null. Only this record counts: the daily's own one-day record never stands in for it,
 // because that record cannot say on which day its bench was finished or whether a run write was lost after it.
@@ -24,20 +29,21 @@ export function readRun(raw) {
 // nothing changes.
 export function credit(run, benchDay, today) {
   if (!validDay(benchDay) || !validDay(today) || benchDay !== today) return run;
-  if (run && run.last === today) return run;
+  if (run && reached(run, today)) return run;
   const next = run && run.last === dayBefore(today) ? run.run + 1 : 1;
   return { last: today, run: next, best: Math.max(run ? run.best : 0, next) };
 }
-// The run to show on `today`: alive when it reached today or yesterday, else 0 (nothing is shown; no loss is announced).
-export const liveRun = (run, today) => (run && validDay(today) && (run.last === today || run.last === dayBefore(today)) ? run.run : 0);
+// The run to show on `today`: alive when it reached yesterday, today or one day ahead, else 0 (nothing is shown; no loss is announced).
+export const liveRun = (run, today) => (run && validDay(today) && (reached(run, today) || run.last === dayBefore(today)) ? run.run : 0);
 // A finished daily is saved in two writes, in this order: the daily's own record exactly as before this record existed
 // (so a full storage never costs a player more than it did), then the run. Both are tried. store: { run(): the raw
-// run record, putDaily(keep), putRun(run) }, the puts answering true when the write held. Returns whether everything
-// was saved, and the run record storage now holds.
+// run record, putDaily(keep), putRun(run) }, the puts answering true when the write held. The run is read back after its
+// write. Returns whether everything was saved, and the run record storage now holds.
 export function saveDaily(store, keep, benchDay, today) {
   const had = readRun(store.run());
   const daily = store.putDaily(keep);
   const next = credit(had, benchDay, today);
-  const kept = next === had || store.putRun(next);
-  return { saved: !!daily && !!kept, run: kept ? next : had };
+  if (next === had) return { saved: !!daily, run: had };
+  const put = store.putRun(next), now = readRun(store.run());
+  return { saved: !!daily && !!put && !!now && now.last === next.last && now.run === next.run && now.best === next.best, run: now };
 }

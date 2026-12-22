@@ -2,7 +2,7 @@
 
 ## 2026-12-22 — polish round (branch polish/tf-splitlight)
 
-One builder (Claude Fable 5.2), after a cold first play at 360 × 640, 360 × 740 and 844 × 390 in both languages. No plate, daily, par, score rule or existing key changed; `bots.mjs` output is byte-identical before and after. No person has played any of it.
+One builder, after a cold first play at 360 × 640, 360 × 740 and 844 × 390 in both languages. No plate, daily, par, score rule or existing key changed; `bots.mjs` output is byte-identical before and after. No person has played any of it.
 
 | Slice | Pass line | Result |
 | --- | --- | --- |
@@ -21,7 +21,17 @@ One builder (Claude Fable 5.2), after a cold first play at 360 × 640, 360 × 74
 - **Bugs.** A language switch on plate 1 left the hint's words and the read-aloud line in the old language. A tool pressed during a carry is now pinned by a check (below).
 - **Long exposure** (setting `trails`: `off` default, `on`; free bench only; in the `free-bench` event). Each change of the trace adds the last leg of every beam to a film; the film fades over about 9 s in half-second steps (a smaller step rounds to nothing in 8 bits). Reset bench clears it. Drawing only.
 
-Checks (`check.mjs chromium tester` runs them after the tester steps): `polish: a tool ends a carry`, `... fit short and sideways phones`, `one line each ...`, `bests on the result, the sweep, the finished spectrum`, `long exposure on the free bench`, `language switch mid-plate`, `keys from anywhere`, `focus ring for keys only`.
+**Review 3 (same day), fixed.** `check.mjs chromium review` runs its steps alone; `tester` runs them last.
+
+- One press that moved two parts (hold the dial, press 2, move on) counted one turn: plate 8 and the daily could be saved at 1 for par 2. `turns.js` now counts a press once for each part it moves in a row, under both Turn counts rules.
+- Every key that moves or chooses a part settles a waiting drag before it acts (`turns.claim`, and `interrupt()` in the key handler). No key acts on an exposed plate; the dial stays off when the game is paused and resumed during the reveal.
+- Gold pips and "At par: N of 18" use the plate's real par (`platePar`). Plate 17 has two parts and par 1, so 2 turns there no longer shows gold. The saved best is untouched.
+- What the result says is decided once (`card`, in `finishPlate`) and put in words by `resultWords()`, which a language switch runs again.
+- A `:told` flag is written by the first frame that has the line on screen.
+- The film fades by the time it is painted (45 s), not by the clock, also with reduced motion; what 8 bits cannot fade is taken off at the end.
+- A best or a run is announced only when it is read back from storage. A stored run day one day ahead of the clock is left alone and shown; one further ahead counts as no run, with its best kept.
+
+Checks (`check.mjs chromium tester` runs them after the tester steps): `polish: a tool ends a carry`, `... fit short and sideways phones`, `one line each ...`, `bests on the result, the sweep, the finished spectrum`, `long exposure on the free bench`, `keys from anywhere`, `focus ring for keys only`.
 
 Known bad cases run on 2026-12-22: the free-bench "carry ends when another part is chosen" step fails (receiver at 149.3, not 35) with two edits of review 2 removed together (the tool click's `endCarry()` and `downAt.spent = true`), and with `downAt.spent` alone removed. It passes with the tool's `endCarry()` alone removed and with the `pointermove` guard (`free.index() !== downAt.part`) alone removed, so it pins `spent` only; the `pointermove` guard is pinned by no step. The new Remove-during-carry step fails without the tool's `endCarry()`. The fit step fails on the old stylesheet (683 in 614). The focus-ring step fails without the `pointerdown` listener (it first passed without it: the step now solves the plate with no pointer, as a key player would). The plate-1 over-par assertion fails without the `state.id > 1` gate.
 
@@ -34,7 +44,7 @@ Not judged by a person: whether the lines help or nag, the tick and the rising t
 Checked first, and already there: the beam follows a drag live; a drag costs one turn; a move that changes nothing costs none; the slider's number (`#dial-value`); a drag on the bench turns the part; ±1 nudges (Dial: ±1); a 44 px thumb (Dial: Large).
 
 - **Turn counts** (setting `turns`: `move` default, `release`). On release: the beam as it stood before the drag stays as a dashed ghost (`art.js` `was`), the drag is counted when the pointer lifts, and a drag that ends on the tick it began on puts the part back exactly and costs nothing. A plate exposed mid-drag counts that drag at once (`settleTurn`), so a best is never 0. One drag waits at a time (`turns.js`); a key that moves a part, choosing a part, the pause card, a lost pointer or blur settles it first. Shift and other keys that move nothing leave it alone (`DIAL_KEYS`). Keys and ±1 count as before. The daily always counts on moving and does not offer the setting (one bench, one score for everyone). It is a setting because a free look eases par; every run's start record has it.
-- **Daily run.** New key `night-splitlight:streak` `{ last, run, best }`. A finished daily writes `:daily` exactly as before, then the run (`streak.js` `saveDaily`). A credit needs the bench exposed on its own UTC day, at most one a day; `best` never falls. `:daily` is never read as a credit (it cannot say when its bench was finished), so every player's first run starts at 1. A run write that fails changes nothing: the next credit is 1 unless the stored record holds yesterday. Shown at the top of the daily bench and on its result ("Daily run: 4 days"). A run that is not alive shows nothing; `best` is kept and not shown. A shared past bench changes nothing.
+- **Daily run.** New key `night-splitlight:streak` `{ last, run, best }`. A finished daily writes `:daily` exactly as before, then the run (`streak.js` `saveDaily`). A credit needs the bench exposed on its own UTC day, at most one a day; `best` never falls. `:daily` is never read as a credit (it cannot say when its bench was finished), so every player's first run starts at 1. A run write that fails changes nothing: the next credit is 1 unless the stored record holds yesterday. Shown at the top of the daily bench and on its result ("Daily run: 4 days"). A stored day one ahead of the clock gives no credit (review 3). A run that is not alive shows nothing; `best` is kept and not shown. A shared past bench changes nothing.
 - **Free bench** (`free.js`; pause card button, or `?free`). Up to 3 lamps, 3 prisms, 3 mirrors, 6 receivers. Drag a part to carry it, the dial turns it (a receiver travels the rail), arrow keys on the bench carry it; tools add, pick the next part, change a lamp's or receiver's colour, remove. Its own key `night-splitlight:free` `{ v: 1, items }`, read again each time the free bench is entered unless this page's last write failed (then the layout in memory stays for the session). A carry that is interrupted, or during which a tool or key is used, is saved where it stands and its press moves nothing more. No clock, charge, turns, par, run or result: `advance` returns early, and one lab event `free-bench` marks an opening. Parts stay inside the rail (`REACH`) because the tracer's rail exit needs the beam to start inside it. The pause card shows Receivers, Finish and Dial there, and the campaign options on a plate.
 - **Exact colour** (setting `receivers`: `any` default, `exact`; free bench only). A coloured receiver lights only when its colour is in its window and no other colour is. `bench.js` `fed`, the plates and the daily do not use it.
 
@@ -63,5 +73,5 @@ Keys (formats never change): `night-splitlight:plate` (highest unlocked, a numbe
 ```sh
 node experiments/small/night-splitlight/bots.mjs            # also --mutate, --mutate=<fault>: these must fail
 node experiments/small/night-splitlight/logic.test.mjs
-PLAYWRIGHT=<dir with playwright> node experiments/small/night-splitlight/check.mjs chromium [tester]
+PLAYWRIGHT=<dir with playwright> node experiments/small/night-splitlight/check.mjs chromium [tester|review]
 ```

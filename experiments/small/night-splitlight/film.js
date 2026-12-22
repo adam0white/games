@@ -6,7 +6,7 @@ import { bandColour } from './art.js';
 
 const FADE = 9; // seconds for the film to fall to about a third
 export function film() {
-  let canvas = null, g = null, last = 0, owed = 0, lit = -Infinity, count = 0;
+  let canvas = null, g = null, last = 0, owed = 0, left = 0, count = 0;
   function ready(w, h) {
     if (canvas && canvas.width === w && canvas.height === h) return;
     canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
@@ -14,13 +14,15 @@ export function film() {
     g.lineCap = 'round';
   }
   return {
-    clear() { canvas = null; count = 0; lit = -Infinity; },
+    clear() { canvas = null; count = 0; left = 0; owed = 0; },
     // How many traces the film has taken since it was cleared (for checks).
     count: () => count,
-    // True while there may be light on the film still fading (the page keeps painting meanwhile).
-    live: now => now - lit < FADE * 5,
-    // Add a trace (art.js's dense field) to the film. w, h: the bench canvas in pixels. now in seconds.
-    expose(field, w, h, now) {
+    // True while there may be light on the film still fading (the page keeps painting meanwhile). It is the fading still
+    // owed, not the time since the last trace: a page put away draws nothing, so nothing fades there, and it goes on
+    // fading when the page is back.
+    live: () => left > 0,
+    // Add a trace (art.js's dense field) to the film. w, h: the bench canvas in pixels.
+    expose(field, w, h) {
       ready(w, h);
       g.globalCompositeOperation = 'lighter';
       for (const ray of field.rays) {
@@ -31,12 +33,14 @@ export function film() {
         g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
         if (ray.angle !== null) { g.fillStyle = bandColour(ray.band, .3); g.beginPath(); g.arc(b.x, b.y, 1.3, 0, Math.PI * 2); g.fill(); }
       }
-      lit = now; count++;
+      left = FADE * 5; count++;
     },
     // Fade the film by the time since the last call and lay it over the bench (ctx is in bench units).
     draw(ctx, now) {
       if (!canvas) return;
-      owed += Math.max(0, Math.min(.25, now - last)); last = now;
+      const dt = Math.max(0, Math.min(.25, now - last)); last = now; owed += dt;
+      // The end of the fade: 8 bits never fade quite to nothing, so what is left is taken off.
+      if (left > 0 && (left -= dt) <= 0) { canvas = null; left = 0; owed = 0; return; }
       // In steps of half a second: a canvas holds 8 bits, and a smaller fade would round to nothing.
       if (owed >= .5) {
         g.globalCompositeOperation = 'destination-out';

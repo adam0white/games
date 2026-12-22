@@ -10,7 +10,7 @@ function bench(values) {
   const s = { values: values.slice(), start: values.slice(), turns: 0, won: false, lastKey: -Infinity };
   s.t = turnCounter({ get: c => s.values[c], put: (c, v) => { s.values[c] = v; }, add: () => { s.turns++; }, won: () => s.won });
   // The page's setControl: a move belongs to its pointer's drag, or is a key press.
-  s.move = (source, c, v) => { const from = s.values[c]; if (from === v) return; s.values[c] = v; if (!s.t.moved(source, c, from)) s.turns++; };
+  s.move = (source, c, v) => { s.t.claim?.(source, c); const from = s.values[c]; if (from === v) return; s.values[c] = v; if (!s.t.moved(source, c, from)) s.turns++; };
   return s;
 }
 { // On release: away and back is free, and the part is back exactly (a daily-style start between ticks)
@@ -64,6 +64,50 @@ function bench(values) {
   assert.deepEqual([play(true, 'Shift'), play(false, 'Shift'), play(true, 'Control'), play(true, 'a'), play(true, 'Tab')], [0, 1, 0, 0, 0]);
   assert.equal(play(true, 'ArrowRight'), 3, 'a key that moves the part settles the drag: drag, key, drag back');
   for (const k of ['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'Enter', ' ', 'a']) assert.ok(!DIAL_KEYS.has(k), k + ' is not a dial key');
+}
+
+{ // Review 3, High: plate 8, On moving. Hold the dial at 646, press 2 without letting go, move to 540, let go: two parts
+  // moved, so two turns (it was 1, under the par of 2). The same under On release, and back to the first part is a third.
+  for (const release of [false, true]) {
+    const s = bench([.15, .9]);
+    s.t.open(1, release); s.move(1, 0, .646);
+    s.t.settle(); // the page's select()
+    s.move(1, 1, .54); s.t.close(1);
+    assert.equal(s.turns, 2, `one press that moves two parts is two turns (${release ? 'On release' : 'On moving'})`);
+    const b = bench([.15, .9]);
+    b.t.open(1, release); b.move(1, 0, .646); b.t.settle(); b.move('key', 1, .54); b.t.settle(); b.move(1, 0, .6); b.t.close(1);
+    assert.equal(b.turns, 3, 'drag, a key on the other part, the drag again: three');
+  }
+  const one = bench([.15, .9]);
+  one.t.open(1, false); one.move(1, 0, .3); one.move(1, 0, .646); one.t.close(1); assert.equal(one.turns, 1, 'one part, one turn');
+}
+{ // Review 3, Medium: On release, plate 2 (dial at 80). Away to 400 and back, then Shift+Right before letting go: the drag
+  // costs nothing and the key is the one turn (it was 2). To 90, then Shift+Left to 80: the drag and the key, two (it was 1).
+  const back = bench([.08]);
+  back.t.open(1, true); back.move(1, 0, .4); back.move(1, 0, .08); back.move('key', 0, .09); back.t.close(1);
+  assert.deepEqual([back.turns, back.values[0]], [1, .09]);
+  const away = bench([.08]);
+  away.t.open(1, true); away.move(1, 0, .09); away.move('key', 0, .08); away.t.close(1);
+  assert.deepEqual([away.turns, away.values[0]], [2, .08]);
+}
+
+// ---- the film of Long exposure: it fades by the time it is drawn, not by the clock ----
+{ // Review 3, Low: a sweep, then the tab is away for a minute. Back on the bench the page must go on painting (live) until
+  // the light is gone, and then stop.
+  const g = new Proxy({}, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } });
+  globalThis.document = { createElement: () => ({ getContext: () => g }) };
+  try {
+    const { film } = await import('./film.js');
+    let laid = 0;
+    const ctx = { save() {}, restore() {}, drawImage() { laid++; } }, f = film();
+    f.expose({ rays: [] }, 360, 400, 10); f.draw(ctx, 10);
+    assert.ok(f.live(10));
+    assert.ok(f.live(70), 'after a minute away the film still asks to be painted');
+    let now = 70, frames = 0;
+    while (f.live(now) && frames < 1e4) { now += 1 / 60; f.draw(ctx, now); frames++; }
+    assert.ok(frames > 60 * 40 && frames < 60 * 46, 'it fades in its own 45 seconds of painting, then rests: ' + frames);
+    laid = 0; f.draw(ctx, now + 1); assert.equal(laid, 0, 'and leaves no light behind');
+  } finally { delete globalThis.document; }
 }
 
 // ---- the daily run ----
@@ -134,9 +178,17 @@ const keepFor = (was, mine) => { const same = was?.day === mine.day, keep = same
 { // Medium: a clock one day ahead, then corrected: the longest run stays
   let r = { last: D(10), run: 20, best: 20 };
   r = credit(r, D(12), D(12)); // clock ahead by a day: a gap
-  r = credit(r, D(11), D(11)); // clock corrected
-  assert.equal(r.best, 20); assert.deepEqual(r, { last: D(11), run: 1, best: 20 });
+  // Clock corrected: a stored day one ahead is left as it is and still shown; its own day adds nothing, the next one does.
+  assert.equal(credit(r, D(11), D(11)), r); assert.equal(liveRun(r, D(11)), 1);
+  assert.equal(credit(r, D(12), D(12)), r); assert.deepEqual(credit(r, D(13), D(13)), { last: D(13), run: 2, best: 20 });
+  // More than one ahead counts as no run: it is not shown, the day starts a run of one, and the best stays.
+  assert.equal(liveRun(r, D(10)), 0); assert.deepEqual(credit(r, D(10), D(10)), { last: D(10), run: 1, best: 20 });
   assert.equal(readRun({ last: D(30), run: 4, best: 9 }).best, 9, 'a record dated ahead is kept, not thrown away');
+}
+{ // A run is told only when it is read back: a write that answers true and keeps nothing shows the stored run.
+  const s = storage(); s.kept.streak = { last: D(21), run: 3, best: 3 };
+  const lost = saveDaily({ ...s.store, putRun: () => true }, { day: D(22) }, D(22), D(22));
+  assert.deepEqual(lost, { saved: false, run: { last: D(21), run: 3, best: 3 } });
 }
 { // Medium: malformed dates are ignored and nothing throws
   assert.equal(validDay('2026-11-40'), false); assert.equal(validDay('2026-02-30'), false); assert.equal(validDay('2026-12-22'), true);
@@ -170,4 +222,4 @@ const keepFor = (was, mine) => { const same = was?.day === mine.day, keep = same
     assert.deepEqual(free.items().map(it => it.k), ['lamp'], 'with storage working the saved layout is read on entering');
   } finally { delete globalThis.localStorage; }
 }
-console.log('ok   splitlight logic: turns, daily run, free layout');
+console.log('ok   splitlight logic: turns, film, daily run, free layout');
