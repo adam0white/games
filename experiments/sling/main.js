@@ -596,8 +596,8 @@ $('name').addEventListener('input', () => {
   if (write('sling-name', value) && !value && nameBeforeEdit && profile.read() === nameBeforeEdit) profile.write('');
 });
 $('name').addEventListener('change', () => {
-  nameBeforeEdit = $('name').value;
-  const n = boardName(nameBeforeEdit);
+  const n = boardName($('name').value);
+  nameBeforeEdit = n; // the cleaned form, which is what the shared name holds
   if (n) profile.adopt([n]);
 });
 $('name').addEventListener('keydown', e => e.stopPropagation());
