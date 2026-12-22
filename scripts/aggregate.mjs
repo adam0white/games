@@ -4,7 +4,12 @@ const count = Number(process.env.COUNT);
 if (!Number.isInteger(count) || count < 0) throw new Error('Invalid affected count');
 const total = Number(process.env.TOTAL);
 if (!Number.isInteger(total) || total < 0) throw new Error('Invalid registry count');
-checkResults({tools:process.env.TOOLS, changes:process.env.CHANGES, workers:process.env.WORKERS, games:process.env.GAMES, build:process.env.BUILD}, count, total);
+checkResults({
+  tools: process.env.TOOLS, changes: process.env.CHANGES, workers: process.env.WORKERS,
+  games: process.env.GAMES, build: process.env.BUILD,
+  selectedGames: JSON.parse(process.env.SELECTED_GAMES || '[]'),
+  gameOutputs: JSON.parse(process.env.GAME_OUTPUTS || '{}'),
+}, count, total);
 
 // The phone check runs, and must pass, only when its paths changed (scripts/lib.mjs phoneCheckNeeded).
 if (process.env.PHONE_REQUIRED !== "true" && process.env.PHONE_REQUIRED !== "false") throw new Error("Missing phone check requirement");
