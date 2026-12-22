@@ -2,6 +2,14 @@
   "name": "Pocket Picnic Party",
   "short_name": "Pocket Picnic",
   "description": "Browser games for a phone or a computer.",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["games", "entertainment"],
+  "shortcuts": [
+    { "name": "Daily / Günlük", "url": "/today/" },
+    { "name": "Pocket / Cep", "url": "/small/" },
+    { "name": "Party / Parti", "url": "/party/" }
+  ],
   "id": "/",
   "start_url": "/?src=home",
   "scope": "/",

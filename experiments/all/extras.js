@@ -10,12 +10,14 @@ const two = lang => (String(lang || '').slice(0, 2) === 'tr' ? 'tr' : 'en');
 // A part the sheet can do without: one that has not come in two seconds is left out, so a stalled file never keeps Settings shut.
 const part = load => Promise.race([load, new Promise((_, no) => setTimeout(() => no(new Error('late')), 2000))]);
 const SOUND = 'hub:small:sound'; // the small games home's own switch (small/main.js): '0' is off
-let sheet = null, opening = null, recorder = null;
+let sheet = null, opening = null, recorder = null, redrawInstall = null;
+globalThis.addEventListener?.('picnic-install', () => redrawInstall?.());
 // opts: { lang(), pickLang(code), motion: { on(), toggle() }, t }
 // One sheet at a time: a second press while the first is still loading its parts gets the same sheet.
 export function openSettings(opts) { return opening ??= build(opts).finally(() => { opening = null; }); }
 async function build(opts) {
   sheet?.remove();
+  redrawInstall = null;
   const { t } = opts, d = sheet = el('dialog', 'sheet'); d.id = 'settings'; d.setAttribute('aria-labelledby', 'settingsTitle');
   const head = el('div', 'sheet-head'), h = el('h2', '', t('settings')); h.id = 'settingsTitle';
   const x = el('button', 'sheet-x', t('close')); x.type = 'button'; x.addEventListener('click', () => d.close());
@@ -45,9 +47,18 @@ async function build(opts) {
   body.append(row(t('setSound'), t('setSoundNote'), read(SOUND) !== '0', on => write(SOUND, on ? '1' : '0')));
   try {
     const off = await part(import('/kit/offline.js'));
-    // Offered where copies are on by default, or where this browser already chose them: the sheet is not a new way in for
-    // the browsers that stay opt-in (kit/offline.js byDefault, bead lab-wxtv).
-    if (off.siteHost() && (off.byDefault() || off.allowed())) body.append(row(t('setOffline'), t('setOfflineNote'), off.allowed(), on => off.setOffline(on)));
+    if (off.siteHost()) {
+      // Keep the existing switch eligibility. Safari and Firefox stay opt-in (lab-wxtv).
+      const showOffline = off.byDefault() || off.allowed();
+      if (off.installEntry) {
+        const lang = two(opts.lang());
+        installSettings(body, off, t, lang);
+        if (showOffline) offlineSettings(body, row, off, t, lang);
+      } else if (showOffline) {
+        // A room left open across a deploy can still have the earlier offline.js.
+        body.append(row(t('setOffline'), t('setOfflineNote'), off.allowed(), on => off.setOffline(on)));
+      }
+    }
   } catch { /* no offline row */ }
   // The recording switch is the lab's own (kit/lab.js toggle): the same words and the same effect as in every game,
   // including deleting the stored player id when it is switched off. The root page itself records nothing.
@@ -61,9 +72,76 @@ async function build(opts) {
   for (const [key, href] of [['about', '/about/'], ['privacy', '/about/' + (tr ? '#gizlilik' : '#privacy')], ['follow', '/feed.xml']]) { const a = el('a', '', t(key)); a.href = href; foot.append(a); }
   body.append(foot);
   d.append(head, body); document.body.append(d);
-  d.addEventListener('close', () => { d.remove(); if (sheet === d) sheet = null; opts.closed?.(); });
+  d.addEventListener('close', () => { d.remove(); if (sheet === d) { sheet = null; redrawInstall = null; } opts.closed?.(); });
   // A press on the dimmed page behind the sheet closes it.
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   d.showModal();
   return d;
+}
+
+function installSettings(body, off, t, lang) {
+  const entry = el('div', 'set-install');
+  body.append(entry);
+  redrawInstall = () => {
+    entry.replaceChildren();
+    const kind = off.installEntry();
+    if (kind === 'prompt') {
+      const button = el('button', 'set-ask', t('install'));
+      button.type = 'button';
+      button.addEventListener('click', () => off.promptInstall().catch(() => {}));
+      entry.append(button);
+    } else if (kind === 'ios') {
+      const saves = el('a', '', t('saves'));
+      saves.href = '/you/' + (lang === 'tr' ? '?lang=tr' : '') + '#local-saves';
+      entry.append(el('b', '', t('install')), el('p', '', t('ios')), el('p', '', t('carry')), saves);
+    }
+  };
+  redrawInstall();
+}
+
+// Load the catalogues separately so a missing file offline never prevents opening Settings.
+async function copyNames(off, lang) {
+  // open() creates an empty cache if absent. Looking at Settings should leave storage alone.
+  if (!await caches.has(off.OFFLINE_CACHE) || !off.allowed()) return [];
+  const cache = await caches.open(off.OFFLINE_CACHE);
+  const [keys, { MAIN }, { SMALL }, { gameName }] = await Promise.all([
+    cache.keys(), import('../experiments/catalog.js'), import('../small/catalog.js'), import('../today/names.js'),
+  ]);
+  const games = [...MAIN.map(([href]) => ({ href, slug: href.split('/')[1] })), ...SMALL];
+  return off.copiedGames(keys, location.origin, games).map(game => gameName(game.slug, lang));
+}
+
+function offlineSettings(body, row, off, t, lang) {
+  const panel = el('div', 'set-offline'), details = el('div');
+  const toggle = row(t('setOffline'), t('setOfflineNote'), off.allowed(), async on => {
+    details.replaceChildren();
+    const done = off.setOffline(on);
+    // Wait for removal before measuring. Enabling can wait indefinitely for a ready worker.
+    if (!on) await done;
+    draw();
+  });
+  panel.append(el('p', '', t('onlineOnly')), details);
+  body.append(toggle, panel);
+  async function showUsage(size) {
+    try {
+      const usage = (await navigator.storage?.estimate?.())?.usage;
+      if (Number.isFinite(usage)) size.textContent = t('stored', { size: (usage / 1e6).toLocaleString(lang, { maximumFractionDigits: 2 }) });
+    } catch { /* The list also works without a storage estimate. */ }
+  }
+  function draw() {
+    // Fresh nodes on each change keep late results from replacing the current list.
+    const size = el('p'), copies = el('div');
+    copies.setAttribute('role', 'status');
+    details.replaceChildren(size, copies);
+    showUsage(size);
+    if (!off.allowed()) return;
+    copies.textContent = t('checking');
+    copyNames(off, lang).then(names => {
+      if (!names.length) { copies.textContent = t('noCopies'); return; }
+      const list = el('ul');
+      for (const name of names) list.append(el('li', '', name));
+      copies.replaceChildren(el('b', '', t('copiedPages')), list);
+    }).catch(() => { copies.textContent = t('copiesUnavailable'); });
+  }
+  draw();
 }
