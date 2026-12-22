@@ -386,6 +386,19 @@ test('the page retries the first lag kick and returns to Play on repeated lag', 
   assert.equal(doc.getElementById('card').hidden, false);
 });
 
+for (const [reason, en, tr] of [
+  ['budget-day', 'Tables are full for today. Come back tomorrow.', 'Bugün için tüm masalar dolu. Yarın tekrar gel.'],
+  ['budget-month', 'Tables are full for now. Check back another day.', 'Şimdilik tüm masalar dolu. Başka bir gün tekrar gel.'],
+]) test(reason + ' ends a live session with a translated notice and no reconnect', async t => {
+  const { sockets, timers, doc } = await page(t);
+  sockets[0].onclose({ code: 4030, reason });
+  assert.equal(timers.has(400), false);
+  assert.equal(doc.getElementById('card').hidden, false);
+  assert.equal(doc.getElementById('status').textContent, en);
+  doc.getElementById('language').dispatchEvent(new Event('click'));
+  assert.equal(doc.getElementById('status').textContent, tr);
+});
+
 test('a version reload shows one translated update notice and waits for Play', async t => {
   const session = new Map();
   await t.test('the server requests an update', async t => {

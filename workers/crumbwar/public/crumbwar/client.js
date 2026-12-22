@@ -7,7 +7,7 @@ import { getMode, RANKS, RANK_AT, rankOf, GRASS, inGrass } from '/crumbwar/share
 import * as P from '/crumbwar/shared/proto.js';
 import { byteOf, angleOf } from '/crumbwar/shared/move.js';
 import { Predictor } from '/crumbwar/shared/predict.js';
-import { ROOM_FULL_CODE, UPDATE_CODE, mayReload, takeUpdateNotice } from '/crumbwar/shared/version.js';
+import { ROOM_FULL_CODE, UPDATE_CODE, budgetClose, mayReload, takeUpdateNotice } from '/crumbwar/shared/version.js';
 import { tables } from '/crumbwar/words.js';
 import { linkFor } from '/kit/room.js';
 import { carryArena } from '../haul/carry.js';
@@ -220,11 +220,12 @@ function connect() {
     ws = null; playing = false;
     releaseInput();
     if (e.code === UPDATE_CODE) return updated();
-    // A replacement socket, idle eviction, or repeated lag ends automatic retries.
-    if (![4001, 4003, ROOM_FULL_CODE, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
+    const budget = budgetClose(e.code, e.reason);
+    if (!budget && ![4001, 4003, ROOM_FULL_CODE, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
     leaveSeat(); disablePlay(false);
-    if (e.code === ROOM_FULL_CODE) {
+    if (budget) setStatus(budget === 'budget-month' ? 'budgetMonth' : 'budgetDay');
+    else if (e.code === ROOM_FULL_CODE) {
       // Drop the invite so the next Play press finds an open room instead of the same full one.
       const url = new URL(location.href);
       if (url.searchParams.has('room')) { url.searchParams.delete('room'); history.replaceState(history.state, '', url); }

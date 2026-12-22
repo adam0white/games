@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { unpackFrame } from '../public/haul/play/wire.js';
+import { HAUL_VERSION, unpackFrame } from '../public/haul/play/wire.js';
 import { createHaul, stepHaul, setPull, ROUND_TICKS } from '../public/haul/play/sim.js';
 import { practiceOrders } from '../public/haul/play/practice.js';
-import { POOL } from '../src/arena-config.mjs';
+import { ARENA_API, POOL } from '../src/arena-config.mjs';
+import { arenaFetch } from '../src/arena-http.mjs';
+import { newGuest } from '../src/arena-identity.mjs';
 import { FINAL_HARVEST_SPEED } from '../public/haul/play/rules.js';
 import { setup, eloDelta } from './helpers/arena.mjs';
 
@@ -18,7 +20,7 @@ hook.deregister();
 
 // Drive Worker upgrades, events and timers in-process. The simulation and wire codec are real.
 function arena(t, kind = 'ranked', settings = {}, backingLadder) {
-  if (!backingLadder) t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
+  if (!backingLadder) t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 100_000 });
   class Socket extends EventTarget {
     sent = [];
     accept() {}
@@ -42,11 +44,16 @@ function arena(t, kind = 'ranked', settings = {}, backingLadder) {
   const players = settings.players ?? [crypto.randomUUID(), ['practice', 'bot'].includes(kind) ? null : crypto.randomUUID()];
   const claim = { id: crypto.randomUUID(), pool: POOL, season: 'opening', players, kind, expiresAt: Date.now() + 45_000, ...settings };
   let saved, alarmAt;
+  const extra = new Map();
   const tasks = [];
-  const ctx = { id: { name: claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
-    kv: { get: () => structuredClone(saved), put(_key, data) { saved = structuredClone(data); } },
+  const ctx = { id: { name: claim.id, toString: () => 'arena-' + claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
+    kv: {
+      get: key => structuredClone(key === 'match' ? saved : extra.get(key)),
+      put(key, data) { if (key === 'match') saved = structuredClone(data); else extra.set(key, structuredClone(data)); },
+      delete: key => extra.delete(key),
+    },
     async setAlarm(at) { alarmAt = at; }, async deleteAlarm() { alarmAt = null; },
-    async deleteAll() { saved = undefined; },
+    async deleteAll() { saved = undefined; extra.clear(); },
   } };
   const ladder = backingLadder ?? {
     starts: 0, calls: [], receipts: new Map(), allow: true,
@@ -498,4 +505,99 @@ test('anti-cheat round 2: a fresh socket does not refill the seat message allowa
   socket.input('p');
   socket.input('p');
   assert.equal(socket.closed, 1008, 'the second socket inherits the drained allowance');
+});
+
+for (const reconnect of [false, true]) test(reconnect
+  ? 'a started Arena match cannot forfeit a late reconnect to a stalled ledger'
+  : 'a second player arriving at 13.5 seconds starts the reserved match despite a stalled ledger', async t => {
+  const h = setup(t, Date.UTC(2026, 11, 22), ['Date', 'setInterval', 'setTimeout']);
+  const a = arena(t, 'ranked', h.pair(0, 1), h.arena);
+  const left = await a.enter(0);
+  if (reconnect) {
+    const right = await a.enter(1);
+    left.input('[1,"pull",7]');
+    right.close(1006);
+    a.advance(10_500, [left]);
+  } else {
+    a.advance(13_500, [left]);
+    assert.equal(a.claim.expiresAt - Date.now(), 1500);
+  }
+  t.mock.method(console, 'error', () => {});
+  // No time advances until both lobby calls and the socket upgrade return.
+  // An awaited refresh would leave the test pending with the fake clock stopped.
+  const status = t.mock.fn(() => new Promise(() => {}));
+  a.env.ROOM_LEDGER = { getByName: () => ({ status }) };
+  a.env.ARENA_MATCH = { getByName: () => a.match };
+  a.env.ARENA_SECRET = crypto.randomUUID();
+  const guest = await newGuest(a.env.ARENA_SECRET, Date.now(), a.players[1]);
+  const origin = 'https://arena.test';
+  const refresh = new Request(origin + ARENA_API + 'status', { headers: { Origin: origin, Cookie: guest.pair } });
+  assert.equal((await (await arenaFetch(refresh, a.env)).json()).match.id, a.claim.id);
+  const retry = new Request(origin + ARENA_API + 'join', { method: 'POST', headers: { Origin: origin, Cookie: guest.pair } });
+  assert.equal((await (await arenaFetch(retry, a.env)).json()).match.id, a.claim.id);
+  const request = new Request(origin + ARENA_API + 'play?match=' + a.claim.id + '&v=' + HAUL_VERSION,
+    { headers: { Origin: origin, Cookie: guest.pair, Upgrade: 'websocket' } });
+  assert.equal((await arenaFetch(request, a.env)).status, 101);
+  await a.flush();
+  a.advance(2000, [left]);
+  assert.equal(a.saved.phase, 'running');
+  if (reconnect) assert.equal(a.match.remaining[1], 1500);
+  else assert.equal(left.frames()[0].state.tick, 0);
+  assert.equal(status.mock.callCount(), 1, 'both lobby calls shared a single stalled refresh');
+});
+
+test('Arena counts waiting, grace and delayed settlement and finishes a round after closure', async t => {
+  const a = arena(t);
+  const reports = [];
+  a.env.ROOM_LEDGER = { getByName: () => ({ report(row) {
+    reports.push(row);
+    return { open: false, reason: 'budget-day', until: 86_400_000 };
+  } }) };
+  t.mock.method(console, 'error', () => {});
+  const left = await a.enter(0);
+  a.advance(10_000, [left]);
+  const right = await a.enter(1);
+  a.advance(2000, [left, right]);
+  right.close(1000);
+  a.advance(10_000, [left]);
+  const back = await a.enter(1);
+  a.advance(38_000, [left, back]);
+  await a.flush();
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].objectKey, 'arena-' + a.claim.id);
+  assert.ok(reports[0].epoch);
+  assert.equal(reports[0].totalMs, 60_000);
+  assert.equal(a.saved.phase, 'running');
+  a.ladder.loseAck = true;
+  a.advance(5000, [left, back]);
+  await a.flush();
+  assert.equal(a.saved.phase, 'terminal');
+  a.advance(5000);
+  await a.match.alarm();
+  await a.flush();
+  assert.equal(left.result().reason, 'horn');
+  assert.equal(reports.length, 2);
+  assert.deepEqual(reports[1], { ...reports[0], totalMs: 70_000 });
+});
+
+test('Arena leaves its result cleanup alarm alone after one failed final report', async t => {
+  const a = arena(t, 'practice');
+  const attempts = [];
+  t.mock.method(console, 'error', () => {});
+  a.env.ROOM_LEDGER = { getByName: () => ({ report(row) {
+    attempts.push(row);
+    if (attempts.length === 1) throw new Error('unavailable');
+    return { open: true };
+  } }) };
+  const left = await a.enter(0);
+  a.advance(45_000, [left]);
+  await a.flush();
+  assert.equal(left.result().reason, 'horn');
+  assert.equal(a.alarmAt, a.saved.deleteAt);
+  assert.equal(attempts.length, 1);
+  a.advance(1000);
+  await a.flush();
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].totalMs, 45_000);
+  assert.equal(a.alarmAt, a.saved.deleteAt);
 });

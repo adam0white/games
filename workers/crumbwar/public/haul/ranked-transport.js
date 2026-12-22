@@ -1,6 +1,6 @@
 import { ANTS } from './play/rules.js';
 import { HAUL_VERSION, unpackFrame } from './play/wire.js';
-import { UPDATE_CODE } from '../crumbwar/shared/version.js';
+import { budgetClose, budgetUntil, UPDATE_CODE } from '../crumbwar/shared/version.js';
 
 export const apiBase = '/haul/api/arena/';
 
@@ -18,6 +18,7 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
   const recordingMode = recordingFields(match.kind, match);
   const wireMode = match.kind === 'bot' ? 'practice' : match.kind;
   let socket, seat, retryTimer, heartbeat, countdown, deadline, round, closed = false;
+  let recheckedBudget = false;
   const send = data => {
     if (socket?.readyState !== WebSocket.OPEN) return false;
     socket.send(data);
@@ -33,9 +34,20 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
     socket = null;
     old?.close();
   }
-  function disconnected(code) {
+  function disconnected(code, reason) {
     detach();
     if (closed) return;
+    const budget = budgetClose(code, reason);
+    if (budget) {
+      const until = budgetUntil(reason);
+      if (!recheckedBudget && until != null && until <= Date.now()) {
+        recheckedBudget = true;
+        return dial();
+      }
+      closed = true;
+      lost(code, budget, until);
+      return;
+    }
     onStatus('connecting');
     phase('reconnecting');
     // The match owns the grace period. A longer client deadline allows time to
@@ -60,7 +72,7 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
       if (Date.now() - received > 6000) disconnected(1006);
       else if (seat != null) send('p');
     }, 2000);
-    current.onclose = e => { if (socket === current) disconnected(e.code); };
+    current.onclose = e => { if (socket === current) disconnected(e.code, e.reason); };
     current.onmessage = e => {
       if (closed || socket !== current) return;
       received = Date.now();
