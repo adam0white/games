@@ -905,12 +905,12 @@ async function tester({ engine }) {
     assert.equal(await page.innerText('#optics'), '', 'a run that ended days ago is not shown, and no loss is announced');
     await solveByClick(page);
     assert.deepEqual(await run(), { last: DAY, run: 1, best: 5 }, 'the next bench starts a new run and keeps the longest');
-    assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day');
+    assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day · the next bench makes it 2');
     assert.doesNotMatch(await page.innerText('#result'), /lost|broke|ended|reset/i, 'no loss wording on the result');
     // The daily's own record is never read as a credit (it cannot say when its bench was finished): a first run is one day.
     await seedDaily({ 'night-splitlight:daily': JSON.stringify({ day: PAST, turns: 3, par: 2, seconds: 9.5 }) });
     assert.equal(await run(), null, 'reading the run writes nothing');
-    assert.equal(await page.innerText('#optics'), '', 'the daily record alone shows no run');
+    assert.equal(await page.innerText('#optics'), 'One bench a day, the same for everyone.', 'the daily record alone shows no run: with no run record the bench says what the daily is');
     await solveByClick(page);
     assert.deepEqual(await run(), { last: DAY, run: 1, best: 1 }, 'the first credit starts a run of one');
     await page.evaluate(([k, v]) => localStorage.setItem(k, v), [runKey, JSON.stringify({ last: DAY, run: 2, best: 2 })]);
@@ -1082,8 +1082,12 @@ async function tester({ engine }) {
 }
 
 // The polish round (2026-12-22). Runs at the end of the tester section, on its page.
-async function polish(page, { openPlate }) {
-  const fresh = async query => { await page.goto(withAgent(`${url}${query}`)); await waitForScreen(page, 'play'); };
+async function polish(page, { openPlate: toPlate }) {
+  // These steps change page often. A page left while the kit is still fetching a late module (kit/mark.js) aborts that
+  // request, and the section's error list would name it, so each change of page first waits for the network to rest.
+  const rest = () => page.waitForLoadState('networkidle').catch(() => {});
+  const fresh = async query => { await rest(); await page.goto(withAgent(`${url}${query}`)); await waitForScreen(page, 'play'); };
+  const openPlate = async n => { await rest(); await toPlate(n); };
   const size = (width, height) => page.setViewportSize({ width, height });
   const english = () => page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
   // ---- a tool pressed while a part is carried ends the carry first: Remove takes the carried prism, and the press
@@ -1137,6 +1141,147 @@ async function polish(page, { openPlate }) {
   }
   await size(360, 740); await english();
   console.log('ok   splitlight polish: pause card, result and free bench fit short and sideways phones');
+  // ---- one short line at the moment it matters, each once (new key night-splitlight:told) ----
+  {
+    const forget = () => page.evaluate(() => { for (const k of ['told', 'streak', 'daily', 'best', 'skipped']) localStorage.removeItem('night-splitlight:' + k); localStorage.setItem('night-splitlight:set:turns', 'move'); });
+    const line = () => page.innerText('#optics');
+    await forget();
+    await openPlate(1);
+    assert.equal(await line(), '', 'the first plate opens with nothing to read over the bench');
+    await openPlate(2);
+    assert.equal(await line(), 'Each drag is one turn. Par is the fewest.', 'the second plate says what a turn is');
+    await dragBench(page, [40]);
+    assert.ok(await page.evaluate(() => document.getElementById('turns').classList.contains('tick')), 'a counted turn lights the count');
+    assert.equal(await line(), 'Each drag is one turn. Par is the fewest.', 'at par the line stays as it was');
+    await dragBench(page, [20]);
+    assert.equal(await line(), 'Over par. To look before a turn counts: Pause, Turn counts.', 'the first turn over par says where the other rule is');
+    await openPlate(2);
+    assert.equal(await line(), '', 'each line is shown once');
+    await dragBench(page, [40]); await dragBench(page, [20]);
+    assert.equal(await line(), '');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:told'))), { turn: 1, over: 1 });
+    // The free bench is pointed to once, on the result of the third plate or a later one; never to a player who has been there.
+    await openPlate(2); await solveByClick(page);
+    assert.equal(await page.textContent('#teaser'), 'Next: Return path', 'not before the third plate');
+    await openPlate(3); await solveByClick(page);
+    assert.equal(await page.textContent('#teaser'), 'New under Pause: the free bench');
+    assert.equal(await page.locator('#result a.kit-tomorrow').count(), 0, 'a plate\'s result has no next-daily line');
+    await openPlate(3); await solveByClick(page);
+    assert.equal(await page.textContent('#teaser'), 'Next: Violet edge', 'once');
+    await forget(); await fresh('?free'); await openPlate(3); await solveByClick(page);
+    assert.equal(await page.textContent('#teaser'), 'Next: Violet edge', 'a player who has opened the free bench is not told where it is');
+    // The daily: what it is before any run, what the next bench does to a run of one, and when the next bench comes.
+    await forget(); await fresh('?daily');
+    assert.equal(await line(), 'One bench a day, the same for everyone.');
+    await solveByClick(page);
+    assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day · the next bench makes it 2');
+    assert.match(await page.innerText('#result a.kit-tomorrow'), /^New daily (in about \d+ h|within the hour) · /, 'the daily result says when the next bench comes');
+    await fits('daily result with the next-daily line');
+    await size(844, 390); await fits('daily result on its side'); await size(360, 640); await fits('daily result at 360 × 640'); await size(360, 740);
+    await fresh('?daily');
+    assert.equal(await line(), 'Daily run: 1 day', 'with a run the bench shows the run');
+    await fresh('?lang=tr&daily'); await solveByClick(page);
+    assert.equal(await page.textContent('#teaser'), 'Günlük seri: 1 gün · sıradaki tezgâh 2 yapar');
+    await size(360, 640); await fits('Turkish daily result at 360 × 640'); await size(844, 390); await fits('Turkish daily result on its side'); await size(360, 740);
+    await english();
+    console.log('ok   splitlight polish: one line each for turns, over par, the free bench and the daily run');
+  }
+  // ---- a record to beat, and a closing moment ----
+  {
+    await page.evaluate(() => { localStorage.removeItem('night-splitlight:best'); localStorage.removeItem('night-splitlight:skipped'); });
+    await openPlate(2);
+    await dragBench(page, [30]); await dragBench(page, [20]);
+    const answer = (await page.evaluate(() => window.splitlightAnswer()))[0], box = await page.locator('#field').boundingBox();
+    await dragBench(page, [(answer - (await state(page)).position) * box.width * .7], { release: false });
+    await waitUntil(() => state(page), now => now.won, 'waiting for the plate');
+    assert.ok((await state(page)).sweeps >= 2, 'the spectrum runs round the rail from each receiver when the plate is exposed');
+    await page.mouse.up(); await waitForScreen(page, 'result');
+    assert.equal(await page.innerText('#result-line'), `3 turns · par 1 · ${(await state(page)).elapsed.toFixed(1)} s.`, 'a first exposure names no best');
+    await openPlate(2); await solveByClick(page);
+    assert.match(await page.innerText('#result-line'), /^1 turn · par 1 · [\d.]+ s · at par · new best\.$/, 'a better count says so');
+    await openPlate(2); await dragBench(page, [30]); await solveByClick(page);
+    assert.match(await page.innerText('#result-line'), /^2 turns · par 1 · [\d.]+ s\. Best: 1 turn\.$/, 'a worse one names the count to beat');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:best'))[2]), 1, 'and the best stays');
+    // The last plate with every plate exposed: the row's next goal is named. With reduced motion nothing runs round the rail.
+    await page.evaluate(() => { localStorage.setItem('night-splitlight:plate', '18'); localStorage.setItem('night-splitlight:best', JSON.stringify(Object.fromEntries(Array.from({ length: 17 }, (_, i) => [i + 1, i < 5 ? 1 : 9])))); });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openPlate(18); await solveByClick(page);
+    assert.equal(await page.textContent('#result-title'), 'Spectrum complete');
+    assert.match(await page.textContent('#teaser'), /^At par: [4-6] of 18$/, 'the finished spectrum says how many plates are at par');
+    assert.equal((await state(page)).sweeps, 0, 'reduced motion: no sweep');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => { localStorage.setItem('night-splitlight:plate', '9'); localStorage.removeItem('night-splitlight:best'); localStorage.removeItem('night-splitlight:done'); });
+    console.log('ok   splitlight polish: bests on the result, the sweep, the finished spectrum');
+  }
+  // ---- the wildcard: Long exposure, a setting of the free bench only. The film takes a trace each time the light moves,
+  // Reset bench clears it, Off stops it; no earlier key changes ----
+  {
+    await openPlate(2);
+    const before = await oldSaves(page);
+    await page.click('#pause');
+    assert.equal(await page.locator('#options [data-setting="trails"]').count(), 0, 'Long exposure is not offered on a plate');
+    await page.click('#free'); await waitForScreen(page, 'play');
+    const turnTo = tick => page.evaluate(tick => { const dial = document.getElementById('angle'); dial.value = tick; dial.dispatchEvent(new Event('input', { bubbles: true })); }, tick);
+    await turnTo(300); await sleep(60);
+    assert.equal((await state(page)).free.film, 0, 'off by default: the film takes nothing');
+    await size(360, 640);
+    await page.click('#pause'); await waitForScreen(page, 'paused');
+    await fits('free bench pause card at 360 × 640');
+    await page.click('#options [data-setting="trails"] [data-value="on"]'); await page.click('#resume'); await waitForScreen(page, 'play');
+    await size(360, 740);
+    assert.equal(await page.innerText('#optics'), 'Long exposure: the light leaves its trace.');
+    for (let tick = 304; tick <= 460; tick += 4) { await turnTo(tick); await sleep(25); }
+    assert.ok((await state(page)).free.film >= 10, 'the film takes a trace each time the light moves');
+    await sleep(80);
+    const lit = await page.evaluate(() => { const c = document.getElementById('field'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 150) n++; return n; });
+    await screenshot(page, 'chromium', '13-long-exposure');
+    await page.click('#pause'); await page.click('#restart'); await waitForScreen(page, 'play');
+    await sleep(120);
+    assert.ok((await state(page)).free.film <= 1, 'Reset bench clears the film');
+    await page.click('#pause'); await page.click('#options [data-setting="trails"] [data-value="off"]'); await page.click('#resume'); await waitForScreen(page, 'play');
+    for (let tick = 304; tick <= 460; tick += 4) { await turnTo(tick); await sleep(25); }
+    await sleep(80);
+    const plain = await page.evaluate(() => { const c = document.getElementById('field'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 150) n++; return n; });
+    assert.equal((await state(page)).free.film, 0, 'Off: the film takes nothing');
+    assert.ok(lit > plain * 1.15, `with Long exposure on, the same sweep of the dial leaves more light on the bench (${lit} lit pixels, ${plain} without)`);
+    await page.click('#pause'); await page.click('#restart'); await waitForScreen(page, 'play');
+    await page.click('#daily'); await waitForScreen(page, 'play');
+    assert.equal(await oldSaves(page), before, 'Long exposure leaves every earlier key byte-identical');
+    console.log('ok   splitlight polish: long exposure on the free bench');
+  }
+  // ---- a language switch on the first plate reaches the hint's words and the line read aloud ----
+  {
+    await page.evaluate(() => localStorage.removeItem('night-splitlight:hint'));
+    await openPlate(1);
+    await page.click('#pause'); await page.click('#lang'); await page.click('#resume'); await waitForScreen(page, 'play');
+    assert.equal(await page.textContent('#say'), 'İlk ışık. Prizmayı çevir.', 'the plate is read aloud in the new language');
+    assert.equal(await page.evaluate(() => document.querySelector('.kit-hint .label')?.textContent ?? 'Prizmayı çevirmek için sağa kaydır'), 'Prizmayı çevirmek için sağa kaydır', 'the hint\'s words follow the language');
+    await page.click('#pause'); await page.click('#lang'); await page.click('#resume'); await waitForScreen(page, 'play');
+    await page.evaluate(() => localStorage.setItem('night-splitlight:hint', '1'));
+    console.log('ok   splitlight polish: language switch mid-plate');
+  }
+  // ---- keys from anywhere: arrows with nothing focused, Shift for ten ticks, 1 and 2 choose the part ----
+  {
+    await openPlate(8);
+    await page.evaluate(() => document.activeElement?.blur());
+    const tick = async () => Math.round((await state(page)).position * 1000);
+    const from = await tick();
+    await page.keyboard.press('ArrowRight');
+    assert.deepEqual([await tick(), await page.evaluate(() => document.activeElement.id), (await state(page)).turns], [from + 1, 'angle', 1], 'an arrow with nothing focused turns the part and focuses the dial');
+    await page.keyboard.press('Shift+ArrowRight');
+    assert.deepEqual([await tick(), (await state(page)).turns], [from + 11, 1], 'Shift makes it ten ticks, in the same run of keys');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await tick(), from + 10, 'the dial\'s own arrow still moves one tick, once');
+    await page.keyboard.press('2');
+    assert.equal((await state(page)).selected, 1, '2 chooses the second part');
+    await page.keyboard.press('Shift+ArrowLeft');
+    assert.deepEqual([(await state(page)).selected, (await state(page)).turns], [1, 2], 'and its keys are another turn');
+    await page.keyboard.press('1');
+    assert.equal((await state(page)).selected, 0);
+    await page.focus('#pause'); await page.keyboard.press('ArrowRight');
+    assert.equal(await tick(), from + 10, 'an arrow on a button turns nothing');
+    console.log('ok   splitlight polish: keys from anywhere');
+  }
   // ---- the focus the page moves itself shows no ring after a click, and a ring after a key ----
   {
     await openPlate(2);

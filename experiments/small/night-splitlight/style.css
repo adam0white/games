@@ -126,6 +126,10 @@ body.free #plate { overflow: hidden; text-overflow: ellipsis; }
 }
 
 #turns { letter-spacing: .06em; white-space: nowrap; }
+/* A counted turn: the count lights once. */
+#turns.tick { animation: turn-tick .5s ease-out; }
+@keyframes turn-tick { 0% { color: var(--ink); text-shadow: 0 0 8px var(--brass); } }
+@media (prefers-reduced-motion: reduce) { #turns.tick { animation: none; } }
 #turns .short { display: none; }
 
 #daily {
@@ -157,7 +161,7 @@ body.daily #daily::before { content: "\25B3\FE0E"; }
 }
 #optics {
   position: absolute;
-  inset: 1% 0 auto;
+  inset: 1% 4% auto;
   text-align: center;
   font-size: clamp(10px, 3vw, 13px);
   color: var(--muted);
@@ -509,6 +513,8 @@ button:disabled { opacity: .45; cursor: default; }
 #result .pair > button { flex: 1 0 auto; }
 #share { flex: 1; border-color: var(--brass); color: var(--brass); }
 #result-line:empty, #teaser:empty { display: none; }
+/* The next-daily line (kit/tomorrow.js sets its own inline style): small and quiet here, still 44 px to tap. */
+#result a.kit-tomorrow { margin-top: -5px !important; color: var(--muted) !important; font-size: 12px !important; }
 /* The plates so far (2026-11-26): lit when exposed, gold at par, ringed for the plate just played. */
 #choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--brass); }
 #pips { display: flex; flex: 1 0 96px; gap: 3px; }
@@ -583,7 +589,9 @@ button:disabled { opacity: .45; cursor: default; }
   #result.on { position: static; gap: 5px; padding: 7px 9px 4px; box-shadow: none; }
   .bench:has(#result.on) > .dial { display: none; }
   /* Two buttons side by side whatever their words (Turkish labels take two lines), and a low plate strip. */
-  #result .pair > button { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.1; }
+  #result .pair > button, #result #next { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.1; overflow-wrap: anywhere; }
+  .finished .readout .names { min-width: 0; overflow: hidden; }
+  .finished #plate { overflow: hidden; text-overflow: ellipsis; }
   #result .pair > a { flex: 1 0 100%; }
   #choose { min-height: 32px; padding-block: 2px; }
   /* The free bench's seven tools in one row under the dial. */
