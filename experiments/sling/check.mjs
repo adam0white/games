@@ -177,10 +177,12 @@ async function run(test, phone) {
   assert.ok(await page.isHidden('#shareDay'), 'Share today is for today\'s garden only'); await assertTomorrow(page, false);
 
   // Something new by garden 3: the pod. One seed on it blooms several patches.
-  await page.click('#next');
+  await step('Garden 2: open the patch lesson', () => page.click('#next'));
+  assert.match(await page.textContent('#footer'), /only as they fall/);
   st = await playRoute(page, ROUTES[1]);
   assert.equal(st.levelIndex, 1); assert.equal(st.state.status, 'won');
-  await page.click('#next');
+  await step('Garden 3: open the pod lesson', () => page.click('#next'));
+  assert.match(await page.textContent('#footer'), /pod’s patch from above/);
   st = await state(page);
   assert.equal(st.levelIndex, 2);
   assert.ok(st.state.level.platforms.some(p => p.pod), 'the third garden has a pod');
@@ -503,6 +505,7 @@ async function keyboardPod(page, name) {
   const en = name === '1280x720';
   await menu(page, `&level=3&lang=${en ? 'en' : 'tr'}`);
   await step('Garden 3: start by keyboard', () => page.locator('#play').press('Enter'));
+  assert.match(await page.textContent('#footer'), en ? /pod’s patch from above/ : /Tomurcuğun yatağına yukarıdan/);
   const press = async (key, n = 1) => { for (let i = 0; i < n; i++) await page.keyboard.press(key); };
   await step('Garden 3: aim at the pod and sling', async () => {
     await press('ArrowLeft', 6); await press('ArrowUp', 4); // pull (-26, 92)

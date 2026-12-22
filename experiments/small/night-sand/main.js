@@ -129,7 +129,7 @@ function settings() {
 }
 const boardOnly = () => bed.kind === 'glass' && !!bed.gate;
 let pace = 1, manualPour = false;
-const keyText = () => t(bed && boardOnly() ? 'keysBoard' : manualPour ? 'keysRelease' : 'keys');
+const keyText = () => t(bed?.kind === 'garden' ? 'keysRake' : bed && boardOnly() ? 'keysBoard' : manualPour ? 'keysRelease' : 'keys');
 function describe() {
   manualPour = !!bed.level && !boardOnly() && options.get('keyPour') === 'release';
   pace = bed.level === 3 && options.get('glassPace') === 'half' ? .5 : 1;

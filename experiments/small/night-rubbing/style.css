@@ -105,6 +105,7 @@ header:not(:has(.kit-home)) #shelf-open[hidden]{display:block;visibility:hidden}
 #shelf-open[hidden]{display:none}
 .finds{display:flex;gap:6px;align-items:center}.finds[hidden]{display:none}
 .finds i{width:22px;height:22px;border:1px dashed #6d745e88;border-radius:50%;display:grid;place-items:center;font:600 11px/1 var(--sans);font-style:normal;color:#6d745e}
+.finds i[data-got=false]{background:conic-gradient(#924b3066 var(--found),transparent 0);color:#343d35}
 .finds i[data-got=true]{border:1px solid #924b30;background:#924b3018;color:#924b30}
 .finds .silhouette{width:16px;height:16px}
 .found{position:absolute;left:8%;right:8%;top:43%;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px 12px;background:#254439ee;color:#f3ead0;border:1px solid #e9c08a;border-radius:4px;font:600 14px/1.25 var(--sans);opacity:0;transform:translateY(8px) scale(.96);pointer-events:none;transition:opacity .25s,transform .25s;z-index:3;text-align:center}

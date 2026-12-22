@@ -12,7 +12,7 @@
 // night-rubbing:deep and night-rubbing:print:<n>. Since 2026-12-07 prints go to night-rubbing:print:<n>:<way>, so that one
 // way's print no longer replaces another's; print:<n> is no longer written and is still read when its way matches.
 import { WIDTH, HEIGHT, PROOFS, pigmentByte } from './sim.js';
-import { createDeep, press, loadDeep, contrast, deepSpec, pressureAt, canFile } from './deep-sim.js';
+import { createDeep, press, loadDeep, contrast, deepSpec, pressureAt, canFile, FOUND_AT } from './deep-sim.js';
 import { PLATES, kindOf, dailySpec } from './plates.js';
 import { FINDS, findsFor } from './finds.js';
 import { WORDS } from './words.js';
@@ -125,7 +125,7 @@ function starParts() {
   const all = s.found.length > 0 && s.found.every(Boolean);
   return [{ key: 'filed', got: filed }, { key: 'finds', got: filed && all }, { key: 'clean', got: filed && s.tears === 0 && s.smudge <= 12 }];
 }
-const starsNow = () => starParts().filter(p => p.got).length;
+const starsNow = () => s.awarded ?? starParts().filter(p => p.got).length;
 const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 
 // ---- Drawer ----
@@ -209,6 +209,20 @@ function loadPrint(level) {
       const bytes = atob(proof.marks);
       if (bytes.length !== s.pigment.length) continue;
       loadDeep(s, bytes);
+      // Older prints only have a grade in the drawer. A new print can score below that best.
+      const r = record();
+      if (r) {
+        const stars = proof.stars ?? r.stars;
+        if (Number.isInteger(stars) && stars >= 1 && stars <= 3) s.awarded = stars;
+        if (Array.isArray(proof.torn)) for (const i of proof.torn) {
+          if (!Number.isInteger(i) || s.torn[i] !== 0) continue;
+          s.torn[i] = 1;
+          if (tearAt < 0) tearAt = i;
+        }
+        s.tears = proof.tears ?? r.tears ?? 0;
+        s.smudge = proof.smudge ?? s.smudge;
+        s.done = true;
+      }
       if (Number.isFinite(proof.distance)) s.distance = proof.distance;
       return { red: proof.red === true };
     } catch {}
@@ -293,13 +307,17 @@ function findSlots() {
   if (box.childElementCount !== s.finds.length) {
     box.replaceChildren(...s.finds.map(() => document.createElement('i')));
   }
+  const progress = s.finds.map((_, k) => s.found[k] ? 100 : Math.floor(100 * s.findMarks[k] / (FOUND_AT * s.findTargets[k])));
   s.finds.forEach((f, k) => {
     const slot = box.children[k], got = s.found[k], face = got ? f.id : '?';
+    slot.style.setProperty('--found', progress[k] + '%');
     if (slot.dataset.face === face) return; // keyed by the find too: the next plate's slots hold other species
     slot.dataset.face = face; slot.dataset.got = String(got);
     slot.replaceChildren(got ? silhouette(FINDS.find(x => x.id === f.id).lines, 3.2) : document.createTextNode('?'));
   });
-  box.setAttribute('aria-label', t('findsLabel', { n: s.found.filter(Boolean).length, of: s.finds.length }));
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', t('findsLabel', { n: s.found.filter(Boolean).length, of: s.finds.length })
+    + ' · ' + progress.map(n => t('percent', { n })).join(', '));
 }
 function statusText() {
   const k = kind();
@@ -431,7 +449,7 @@ function stroke(a, b, pace) {
   if (out.tore) {
     fx('tear', () => audio.noise(0.16, 0.06, 2600), () => bump('#paper'));
     buzz([12, 30, 12]);
-    if (s.tears === out.tore) {
+    if (tearAt < 0) {
       tearAt = s.torn.indexOf(1);
       if (!lifted && !s.done && V !== 'name') setMode('play');
       el('status').textContent = t('deep.tore');
@@ -445,8 +463,8 @@ function stroke(a, b, pace) {
     toast(t('deep.found', { name: findName(find) }) + ' · ' + find.taxon, find.lines);
     rec.event('find', { level: s.level, find: find.id, ...dayInfo() });
     if (!store.finds[find.id]) saveDeep(d => { d.finds[find.id] = { plate: daily ? 0 : s.level, day: today }; });
-    findSlots();
   }
+  if (V === 'survey') findSlots();
   if (out.tore && V !== 'name' && !canFile(s)) { setMode('play'); return; }
   if (!wasDone && s.done && !lifted && V !== 'name') {
     fx('filed', () => { audio.tone(392, 0.24, 0.07, 'sine', 132); setTimeout(() => audio.tone(587, 0.2, 0.05, 'triangle'), 160); }, () => bump('#next'));
@@ -518,7 +536,10 @@ function savePrint() {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 4096) binary += String.fromCharCode(...bytes.subarray(i, i + 4096));
   const proof = { grain: s.seed, marks: btoa(binary), coverage: s.coverage, distance: s.distance, red: displayRed };
-  writeJson(wayKey(s.level), { ...proof, v: V });
+  // Store only torn cells, with the first visible tear first. Old prints have no cell positions.
+  const torn = tearAt < 0 ? [] : [tearAt];
+  for (let i = 0; i < s.torn.length; i++) if (s.torn[i] && i !== tearAt) torn.push(i);
+  writeJson(wayKey(s.level), { ...proof, v: V, stars: starsNow(), torn, tears: s.tears, smudge: s.smudge });
   // The classic page (and the small games' home) read the old proof: write one when it would file there too.
   if (read(proofKey(s.level)) === null && s.coverage >= plateSpec(s.level).goal) writeJson(proofKey(s.level), proof);
 }
@@ -531,6 +552,7 @@ function finish() {
     d.daily = { day: today, v: V, stars: Math.max(was.stars || 0, got), tries: (was.tries || 0) + 1 };
   });
   else {
+    s.awarded = got;
     unlocked = Math.max(unlocked, Math.min(PLATES.length, s.level + 1));
     saveDeep(d => {
       const was = d[V][s.level - 1];

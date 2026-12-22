@@ -31,6 +31,10 @@ const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.
 const { webkit, chromium, devices } = require('playwright');
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+async function step(name, action) {
+  try { return await action(); }
+  catch (error) { throw new Error(name + ': ' + error.message, { cause: error }); }
+}
 async function until(page, fn, what, ms = 10000, arg) { try { await page.waitForFunction(fn, arg, { timeout: ms }); } catch { throw new Error(`timed out waiting for: ${what}`); } }
 let cur = null;
 const state = (page = cur) => page.evaluate(() => window.harvestState());
@@ -200,19 +204,25 @@ async function firstMorning(page, phone, labSent) {
   assert.ok(st.fx.includes('cut') && st.fx.includes('pick') && st.fx.includes('drop') && st.fx.includes('storm'), `cutting, bundling, the cart and the storm each answer with sound and motion (${[...new Set(st.fx)].join(' ')})`);
 
   // The market: the barn's grain buys a first tool; the purchase is saved.
-  await page.click('#barn1');
+  await step('Open the market after day one', () => page.click('#barn1'));
   assert.ok(await page.isVisible('#market'), 'the market opens from the menu');
   assert.equal(await page.locator('#stalls .stall').count(), 5, 'five tools on the stalls');
   await sleep(250);
   await page.screenshot({ path: join(SHOTS, `${phone}-4b-market.png`) });
-  await page.click('#stalls .stall[data-tool="ox"] button');
+  const ox = page.locator('#stalls .stall[data-tool="ox"] button');
+  const boots = page.locator('#stalls .stall[data-tool="boots"] button');
+  const opacity = button => button.evaluate(b => Number(getComputedStyle(b).opacity));
+  assert.ok(await opacity(ox) < await opacity(boots), 'the unaffordable ox is faded');
+  assert.equal(await ox.locator('small').innerText(), `${80 - st.bank} more`);
+  await step('Try to buy the ox with too little grain', () => ox.click());
   assert.equal((await state()).bank, st.bank, 'a tool that costs more than the barn holds is not sold');
   assert.ok(!(await state()).tools.ox, 'and is not owned');
-  await page.click('#stalls .stall[data-tool="boots"] button');
+  await step('Buy boots for 20 grain', () => boots.click());
   let shop = await state();
+  assert.equal(await ox.locator('small').innerText(), `${80 - shop.bank} more`, 'the shortfall updates after a purchase');
   assert.ok(shop.tools.boots === 1 && shop.bank === st.bank - 20, `boots bought for 20 (barn ${st.bank} to ${shop.bank})`);
   assert.equal((await readSave(page)).tools.boots, 1, 'the tool is saved');
-  await page.click('#marketBack');
+  await step('Leave the market after buying boots', () => page.click('#marketBack'));
 
   // Options: language and settings. Turkish on every card; the choice is remembered; back to English.
   await page.click('#options1');
