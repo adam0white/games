@@ -16,6 +16,7 @@
       send: 'Gönder', mic: '🎤', games: 'Oyunlar', fresh: 'yeni', lab: 'Deneyler', stop: 'Bitir ve gönder', cancel: 'Vazgeç',
       earlier: 'Önceki mesajlar', empty: 'Henüz not yok. İlk notunu gönder!', sending: 'Gönderiliyor…', working: 'Ses yazıya çevriliyor…',
       voice: 'Sesli not', failedVoice: 'Sesli not alındı, ama yazıya çevrilemedi. Kaydın bizde, tekrar deneyeceğiz.',
+      badAudio: 'Kayıt gönderilemedi. Üç dakikadan kısa yeni bir kayıt yap veya notunu yaz.',
       failedText: 'Not alındı.', retry: 'Tekrar dene', notSent: 'Gönderilemedi. İnternetini kontrol et.',
       signIn: 'Oturumun süresi doldu. Yeniden giriş yapmak için buraya dokun.', removed: 'Bu not sayfası artık senin için kapalı.', limit: 'Bugünlük not sınırına ulaşıldı. Yarın tekrar dene.',
       noMic: 'Mikrofon açılamadı. Tarayıcıya mikrofon izni ver ya da yazarak gönder.', original: 'İngilizce aslı', heard: 'Anladığımız',
@@ -27,6 +28,7 @@
       send: 'Send', mic: '🎤', games: 'Games', fresh: 'new', lab: 'Lab experiments', stop: 'Stop and send', cancel: 'Cancel',
       earlier: 'Earlier messages', empty: 'No notes yet. Send the first one!', sending: 'Sending…', working: 'Turning speech into text…',
       voice: 'Voice note', failedVoice: 'Voice note received, but we could not turn it into text. We kept the recording and will retry.',
+      badAudio: 'Recording not sent. Record a new note under three minutes or type your note.',
       failedText: 'Note received.', retry: 'Try again', notSent: 'Could not send. Check your connection.',
       signIn: 'Your sign-in has expired. Tap here to sign in again.', removed: 'This notes page is no longer open to you.', limit: 'Daily note limit reached. Try again tomorrow.',
       noMic: 'Could not open the microphone. Allow microphone access, or type instead.', original: 'Original', heard: 'What we heard',
@@ -396,6 +398,11 @@
       show([data.message], false);
     } catch (error) {
       node.classList.add('failed');
+      if (draft.blob && ['status 400', 'status 413'].includes(error.message)) {
+        node.querySelector('small:last-of-type').textContent = t.badAudio;
+        drafts.delete(id);
+        return;
+      }
       node.querySelector('small:last-of-type').textContent = t.notSent;
       // The sign-in notice reloads the page; keep a typed note so it is waiting in the box afterwards.
       // Every note that failed this way is kept, with its question, game and client id, and sent again once the page
@@ -470,9 +477,11 @@
     const started = Date.now();
     $('timer').textContent = '0:00';
     ticker = setInterval(() => {
-      const seconds = Math.floor((Date.now() - started) / 1000);
+      const elapsed = Date.now() - started;
+      const seconds = Math.floor(elapsed / 1000);
       $('timer').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-      if (seconds >= MAX_SECONDS && recorder?.state === 'recording') recorder.stop();
+      // Leave room for the next timer tick and the encoder's final padded frame.
+      if (elapsed >= MAX_SECONDS * 1000 - 500 && recorder?.state === 'recording') recorder.stop();
     }, 250);
     $('actions').hidden = true;
     $('recording').hidden = false;

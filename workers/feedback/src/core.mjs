@@ -2,6 +2,8 @@
 // Nothing here logs note text, tokens or tester ids: they stay in D1 and R2. Cloudflare request logs are on
 // (workers/OBSERVABILITY.md), so report a failure with console.error(error) and nothing from the request body.
 
+import { recordingSeconds } from './duration.mjs';
+
 const MAX_TEXT = 6000;
 const MAX_AUDIO = 12 * 1024 * 1024;
 const DAILY_NOTES = 150;
@@ -223,10 +225,18 @@ const forStaff = row => ({
   choices: row.ask ? parseChoices(row.choices) : [], link: row.link ?? null, image: Boolean(row.image_key), closed_at: row.closed_at ?? null,
 });
 
-async function recentCount(env, tester, now, kind) {
-  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM messages WHERE tester = ? AND dir = 'in' AND created_at > ?${kind ? ' AND kind = ?' : ''}`)
-    .bind(...[tester, now - DAY, ...(kind ? [kind] : [])]).first();
-  return row?.n ?? 0;
+// Check the rolling limits in the INSERT itself. A concurrent writer may take the last slot during an upload.
+const noteRoom = "(SELECT COUNT(*) FROM messages WHERE tester = ? AND dir = 'in' AND created_at > ?) < ?";
+const voiceRoom = `${noteRoom} AND (SELECT COUNT(*) FROM messages WHERE tester = ? AND dir = 'in' AND kind = 'voice' AND created_at > ?) < ?`;
+
+async function upload(env, key, bytes, contentType) {
+  try {
+    await env.LAB.put(key, bytes, { httpMetadata: { contentType } });
+  } catch (error) {
+    // Each upload has its own random key. R2 may have stored it before the response was lost.
+    await env.LAB.delete(key).catch(() => console.error(new Error('Attachment cleanup failed')));
+    throw error;
+  }
 }
 
 async function existing(env, tester, id) {
@@ -268,9 +278,12 @@ async function question(env, tester, value) {
 async function testerNote(request, env, tester, now) {
   const url = new URL(request.url);
   const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
-  // The daily limits are checked after the duplicate lookup (sweep 2026-12-02), so a resend of the last note that got
-  // in receives its receipt, not 429.
-  const full = async kind => await recentCount(env, tester.id, now) >= DAILY_NOTES || (kind && await recentCount(env, tester.id, now, kind) >= DAILY_VOICE);
+  const quota = [tester.id, now - DAY, DAILY_NOTES];
+  // A concurrent resend may have taken the last slot. Return its receipt even at the limit.
+  const refused = async cid => {
+    const raced = await existing(env, tester.id, cid);
+    return raced ? json({ message: forTester(raced) }) : fail(429, 'daily-limit');
+  };
   if (type === 'application/json') {
     const read = await readJson(request, MAX_NOTE_JSON);
     if (read.error) return fail(read.status, read.error);
@@ -280,18 +293,19 @@ async function testerNote(request, env, tester, now) {
     const cid = clientId(input.client_id);
     const prior = await existing(env, tester.id, cid);
     if (prior) return json({ message: forTester(prior) });
-    if (await full()) return fail(429, 'daily-limit');
     const asked = await question(env, tester.id, input.reply_to);
     let meta;
     try {
-      ({ meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, build, body, status, client_id, reply_to, created_at) VALUES (?, 'in', 'text', ?, ?, ?, 'pending', ?, ?, ?)")
-        .bind(tester.id, slug(input.game) ?? asked?.game ?? null, buildId(input.build), text, cid, asked?.id ?? null, now).run());
+      ({ meta } = await env.DB.prepare(`INSERT INTO messages (tester, dir, kind, game, build, body, status, client_id, reply_to, created_at)
+        SELECT ?, 'in', 'text', ?, ?, ?, 'pending', ?, ?, ? WHERE ${noteRoom}`)
+        .bind(tester.id, slug(input.game) ?? asked?.game ?? null, buildId(input.build), text, cid, asked?.id ?? null, now, ...quota).run());
     } catch (error) {
       // Two sends of the same note raced past the check above; the unique client_id let one in.
       const raced = await existing(env, tester.id, cid);
       if (raced) return json({ message: forTester(raced) });
       throw error;
     }
+    if (!meta.changes) return refused(cid);
     return json({ message: forTester(await processNote(env, meta.last_row_id)) });
   }
   const extension = AUDIO_TYPES[type];
@@ -302,22 +316,31 @@ async function testerNote(request, env, tester, now) {
   const cid = clientId(url.searchParams.get('client_id'));
   const prior = await existing(env, tester.id, cid);
   if (prior) return json({ message: forTester(prior) });
-  if (await full('voice')) return fail(429, 'daily-limit');
+  const seconds = recordingSeconds(bytes);
+  if (!(seconds > 0)) return fail(400, 'bad-audio');
+  if (seconds > 180) return fail(413, 'too-long');
+  quota.push(tester.id, now - DAY, DAILY_VOICE);
+  if (!await env.DB.prepare(`SELECT 1 WHERE ${voiceRoom}`).bind(...quota).first()) return refused(cid);
   // The question is looked up before the audio is stored, so a failed lookup leaves no object without a row.
   const asked = await question(env, tester.id, url.searchParams.get('reply_to'));
   const key = `private/feedback/${tester.id}/${now}-${crypto.randomUUID()}.${extension}`;
-  await env.LAB.put(key, bytes, { httpMetadata: { contentType: type } });
+  await upload(env, key, bytes, type);
   let meta;
   try {
-    ({ meta } = await env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, build, audio_key, audio_type, status, client_id, reply_to, created_at) VALUES (?, 'in', 'voice', ?, ?, ?, ?, 'pending', ?, ?, ?)")
-      .bind(tester.id, slug(url.searchParams.get('game')) ?? asked?.game ?? null, buildId(url.searchParams.get('build')), key, type, cid, asked?.id ?? null, now).run());
+    ({ meta } = await env.DB.prepare(`INSERT INTO messages (tester, dir, kind, game, build, audio_key, audio_type, status, client_id, reply_to, created_at)
+      SELECT ?, 'in', 'voice', ?, ?, ?, ?, 'pending', ?, ?, ? WHERE ${voiceRoom}`)
+      .bind(tester.id, slug(url.searchParams.get('game')) ?? asked?.game ?? null, buildId(url.searchParams.get('build')), key, type, cid, asked?.id ?? null, now, ...quota).run());
   } catch (error) {
     // A duplicate send won the race: drop this copy of the audio so no object is left without a row.
     const raced = await existing(env, tester.id, cid);
     // Keep the object if the insert did land (an error after the commit) and the row points at it.
-    if (raced?.audio_key !== key) await env.LAB.delete(key);
+    if (raced?.audio_key !== key && !await env.DB.prepare('SELECT 1 FROM messages WHERE audio_key = ?').bind(key).first()) await env.LAB.delete(key);
     if (raced) return json({ message: forTester(raced) });
     throw error;
+  }
+  if (!meta.changes) {
+    await env.LAB.delete(key);
+    return refused(cid);
   }
   return json({ message: forTester(await processNote(env, meta.last_row_id)) });
 }
@@ -409,6 +432,12 @@ async function staff(request, env, path, now) {
     const tester = testerId(input?.tester) ? await knownTester(env, input.tester) : null;
     const text = typeof input?.text === 'string' ? input.text.trim() : '';
     if (!tester || !text || text.length > MAX_TEXT) return fail(400, 'bad-reply');
+    if (input.client_id !== undefined && !clientId(input.client_id)) return fail(400, 'bad-client-id');
+    // ':' cannot occur in an incoming client id. Both directions share the existing unique index.
+    const cid = input.client_id ? 'staff:' + input.client_id : null;
+    const receipt = row => json({ message: forStaff(row), emailed: false, repeated: true });
+    const prior = await existing(env, tester.id, cid);
+    if (prior) return receipt(prior);
     let translated = typeof input.translated === 'string' && input.translated.trim() ? input.translated.trim().slice(0, MAX_TEXT) : null;
     let warning = null;
     if (!translated && input.translate !== false && tester.lang !== 'en') {
@@ -423,14 +452,14 @@ async function staff(request, env, path, now) {
       if (!extension || !bytes || bytes.length < 50 || bytes.length > MAX_IMAGE) return fail(400, 'bad-image');
       imageType = input.image.type;
       imageKey = `private/feedback/${tester.id}/out-${now}-${crypto.randomUUID()}.${extension}`;
-      await env.LAB.put(imageKey, bytes, { httpMetadata: { contentType: imageType } });
+      await upload(env, imageKey, bytes, imageType);
     }
     const choices = input.ask ? choiceList(input.choices) : [];
     const handled = idList(input.handled);
     // The reply and the notes it closes are one D1 batch, so a failure leaves neither and a retry does not send it twice.
     // Only this tester's notes: a reply to one person never closes another person's note.
-    const steps = [env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, body, lang, translated, status, ask, choices, link, image_key, image_type, created_at) VALUES (?, 'out', 'text', ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?)")
-      .bind(tester.id, slug(input.game), text, translated ? tester.lang : null, translated, input.ask ? 1 : 0, choices.length ? JSON.stringify(choices) : null, sitePath(input.link), imageKey, imageType, now)];
+    const steps = [env.DB.prepare("INSERT INTO messages (tester, dir, kind, game, body, lang, translated, status, ask, choices, link, image_key, image_type, created_at, client_id) VALUES (?, 'out', 'text', ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?, ?)")
+      .bind(tester.id, slug(input.game), text, translated ? tester.lang : null, translated, input.ask ? 1 : 0, choices.length ? JSON.stringify(choices) : null, sitePath(input.link), imageKey, imageType, now, cid)];
     if (handled.length) steps.push(env.DB.prepare(`UPDATE messages SET handled_at = ? WHERE tester = ? AND dir = 'in' AND handled_at IS NULL AND id IN (${marks(handled)})`).bind(now, tester.id, ...handled));
     let meta;
     try {
@@ -440,6 +469,8 @@ async function staff(request, env, path, now) {
       // reported an error keeps it (review 2026-12-07).
       const landed = imageKey ? await env.DB.prepare('SELECT 1 FROM messages WHERE image_key = ?').bind(imageKey).first().catch(() => true) : true;
       if (!landed) await env.LAB.delete(imageKey).catch(() => {});
+      const raced = await existing(env, tester.id, cid);
+      if (raced) return receipt(raced);
       throw error;
     }
     // After the write, so a failed email leaves the reply in place and a retry of the email never repeats the reply.

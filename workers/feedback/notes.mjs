@@ -93,10 +93,10 @@ async function api(path, body) {
 }
 // The staff API returns at most 500 rows a page, oldest first. Read every page (review 2026-12-07): 500 old open notes
 // hid every newer one from the watcher, and `asks` saw only the first 500 messages of the whole history.
-async function every(path) {
+async function every(path, after = 0) {
   const messages = [];
   let testers = [];
-  for (let after = 0; ;) {
+  for (;;) {
     const page = await (await api(`${path}${path.includes('?') ? '&' : '?'}after=${after}`)).json();
     testers = page.testers ?? testers;
     messages.push(...page.messages);
@@ -141,7 +141,7 @@ if (command === 'count') {
   const stuck = messages.filter(message => message.status !== 'ready' && Date.now() - message.at > 5 * 60 * 1000).map(message => message.id);
   console.log(`open=${messages.length} ids=${messages.filter(message => message.status === 'ready').map(message => message.id).join(',') || 'none'} stuck=${stuck.join(',') || 'none'}`);
 } else if (command === 'new') list(await every('notes?unhandled=1'));
-else if (command === 'all') list(await (await api(`notes?after=${Number(flags.after) || 0}`)).json());
+else if (command === 'all') list(await every('notes', Number(flags.after) || 0));
 else if (command === 'asks') {
   const { messages } = await every('notes');
   const asked = messages.filter(message => message.ask);
@@ -157,12 +157,18 @@ else if (command === 'asks') {
   const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
   const image = flags.image ? { type: types[flags.image.split('.').pop().toLowerCase()], data: readFileSync(flags.image).toString('base64') } : undefined;
   if (command === 'ask' && !flags.tr && !flags['as-is']) throw new Error('A question needs --tr "<text in the tester\'s language>" or --as-is, so its wording is checked by the writer and not left to machine translation.');
+  const client_id = 'request-id' in flags ? flags['request-id'] : crypto.randomUUID();
+  if (!client_id || !/^[A-Za-z0-9-]{8,64}$/.test(client_id)) throw new Error('Invalid --request-id');
+  // Print before sending so even a killed process leaves the writer a way to recover the receipt.
+  console.error(`If the response is lost, repeat this command with --request-id ${client_id}`);
   const data = await (await api('reply', {
+    client_id,
     tester: args[0], text: args[1], translated: flags.tr, translate: flags['as-is'] ? false : undefined, game: flags.game, handled: ids(flags.handled),
     ask: command === 'ask', choices: flags.choices ? flags.choices.split('|') : undefined, link: flags.link, image, quiet: flags.quiet === true,
   })).json();
   if (data.warning) console.log(`Warning: ${data.warning}`);
-  console.log(data.emailed ? 'Emailed the tester that a message is waiting.' : 'No email sent (already told since their last visit, or --quiet).');
+  if (data.repeated) console.log('Already sent. No new message or email.');
+  else console.log(data.emailed ? 'Emailed the tester that a message is waiting.' : 'No email sent (already told since their last visit, or --quiet).');
   print(data.message);
 } else if (command === 'notify' && args[0]) {
   const told = await (await api('notify', { tester: args[0] })).json();
