@@ -211,9 +211,9 @@ export async function polish(chromium, origin, only = []) {
       await a.page.locator('#garden').focus();
       await a.page.keyboard.press('ArrowDown');
       assert.equal(await a.page.locator('#result').innerText(), 'Row 2 · column 4 · channel, wet');
-      await a.page.keyboard.press('ArrowDown');
-      assert.equal(await a.page.locator('#result').innerText(), 'Row 3 · column 4 · soil');
-      await a.page.keyboard.press('ArrowLeft'); await a.page.keyboard.press('ArrowLeft'); await a.page.keyboard.press('ArrowUp');
+      await a.page.keyboard.press('ArrowDown'); await a.page.keyboard.press('ArrowDown');
+      assert.equal(await a.page.locator('#result').innerText(), 'Row 4 · column 4 · soil');
+      for (const k of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp']) await a.page.keyboard.press(k);
       assert.equal(await a.page.locator('#result').innerText(), 'Row 2 · column 2 · stone');
       const v = await view(a.page);
       assert.equal(v.state.remaining, v.state.budget, 'looking spends no cuts');
