@@ -100,6 +100,8 @@ function update(){
 // Coming back: one earlier day, by its flowers and how long ago it was (never how long the player was away). It opens the
 // diary on that day, where its words can be read. Once today is done the same place holds a plain Look back button.
 function drawMemory(done){const M=$('memory'),B=$('lookBack'),m=extras?memory(state.days,today):null;B.hidden=!done||!extras||!Object.keys(state.days).length;$('lookBack2').hidden=!extras||!Object.keys(state.days).length;M.hidden=done||!m;if(!m||done)return;
+  // A short screen has no room above the tray (the garden would lose it): there the button takes the place of the drag hint under the tray, at no cost in height.
+  const low=innerHeight<700;if(M.classList.contains('low')!==low||!M.isConnected){M.classList.toggle('low',low);(low?$('tray'):$('info')).after(M);}
   M.dataset.day=m.day;M.textContent='';const items=state.days[m.day],c=document.createElement('canvas');c.width=48*items.length;c.height=48;c.style.width=24*items.length+'px';c.setAttribute('aria-hidden','true');
   items.forEach((item,i)=>garden.flower(c.getContext('2d'),species(m.day,item.k),24+i*48,24,46));const s=document.createElement('span');s.textContent=t('ago_'+m.why);M.append(s,c);M.setAttribute('aria-label',t('agoOpen',{when:t('ago_'+m.why)}));}
 function openBack(day=''){backs++;sfx.open();book.open(day);show('back');}
@@ -108,7 +110,7 @@ function goTo(day){const i=days().indexOf(day);show();if(i<0)return;const lc=las
   setTimeout(()=>{const p=hits.find(p=>p.day===day);if(p){label(p);sfx.flower(p.k);garden.poke(p.day,p.index,performance.now());}},reduced?60:160);}
 async function keep(blob,name){let file,canShare=false;try{file=new File([blob],name,{type:'image/png'});canShare=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]}));}catch{}if(canShare){try{await navigator.share({files:[file]});return;}catch(e){if(e?.name==='AbortError')return;}}/* no file sharing, or it failed: save the picture instead */const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 const book=diary({days:()=>state.days,onDay:goTo,onTurn:()=>sfx.rustle(),onKeep:(blob,name)=>{sfx.share();keep(blob,name);}});
-$('memory').onclick=()=>openBack($('memory').dataset.day);$('lookBack').onclick=$('lookBack2').onclick=()=>openBack(count(state,today)?today:'');
+$('memory').onclick=()=>openBack($('memory').dataset.day);addEventListener('resize',()=>drawMemory(count(state,today)===3));$('lookBack').onclick=$('lookBack2').onclick=()=>openBack(count(state,today)?today:'');
 let drawOptions=()=>{};drawOptions=set.panel($('options'),{label:()=>t('hours'),name:(id,v)=>t('hours_'+v),what:()=>t('hoursNote'),onChange:()=>sfx.tick()});
 function refreshDay(){const day=validDay(override)?override:localDay();if(day!==today){recQuit();today=day;pan=0;update();}}
 setInterval(refreshDay,20000); // a page left open over midnight shows the new day's flowers and tray without a tap

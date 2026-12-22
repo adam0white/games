@@ -9,7 +9,8 @@ import { t, lang } from './words.js';
 
 const TAU = Math.PI * 2, $ = id => document.getElementById(id);
 const locale = () => (lang() === 'tr' ? 'tr-TR' : 'en-GB');
-const monthName = ym => new Date(`${ym}-15T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
+// A narrow screen's month picker has room for the short name only; the year must stay readable (a diary of 13 months has two Decembers).
+const monthName = (ym, short = false) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(locale(), { month: short ? 'short' : 'long', year: 'numeric' });
 const dayName = day => new Date(`${day}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' }).replaceAll(',', '');
 const said = item => item.t || t(ALIAS[item.k] || item.k);
 
@@ -29,7 +30,7 @@ export function diary(o) {
   let list = [], at = 0, mark = '';
   function draw() {
     list = months(o.days()); at = Math.max(0, Math.min(list.length - 1, at)); const m = list[at]; if (!m) return;
-    const sel = $('month'); sel.textContent = ''; list.forEach((x, i) => { const op = document.createElement('option'); op.value = i; op.textContent = monthName(x.ym); sel.append(op); }); sel.value = at;
+    const sel = $('month'); sel.textContent = ''; list.forEach((x, i) => { const op = document.createElement('option'); op.value = i; op.textContent = monthName(x.ym, innerWidth < 380); sel.append(op); }); sel.value = at;
     sel.setAttribute('aria-label', t('chooseMonth')); $('olderMonth').disabled = at >= list.length - 1; $('newerMonth').disabled = at <= 0;
     $('olderMonth').setAttribute('aria-label', t('olderMonth')); $('newerMonth').setAttribute('aria-label', t('newerMonth'));
     const c = $('wreath'), g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); drawWreath(g, o.days(), m.days, c.width / 2, c.height / 2, c.width * 0.36);
