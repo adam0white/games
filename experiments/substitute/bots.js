@@ -1,0 +1,111 @@
+import { LANES, TOP, orders, council, obeys, swap, advance, wanting, canScore, theyScore, scheme } from './sim.js';
+import { squad } from './people.js';
+
+// Three coaches. `careless` calls the first legal order for everyone.
+// `obeys` and `careful` weigh the same next positions with the same sums;
+// `obeys` pictures every player doing as told, `careful` asks them first.
+export function worth(s) {
+  let v = 1000 * (s.goals[0] - s.goals[1]);
+  const L = s.lane;
+  if (s.side === 0) {
+    const r = s.row[L], id = s.on[L];
+    v += 40 + 22 * r;
+    if (canScore(s, L)) v += 520;
+    else if (s.opp[L] === r) v -= squad[id].gift === 'shield' ? 15 : 70;
+    for (const l of LANES) if (l !== L && s.opp[l] !== s.row[l]) v += 6 + 5 * s.row[l] + (s.opp[l] < s.row[l] ? 12 : 0);
+  } else {
+    const c = s.opp[L], id = s.on[L];
+    v -= 40 + 22 * (TOP - c);
+    if (theyScore(s, L)) {
+      const stop = s.row[L] - c === 1 && !s.booked[id] && s.en[id] > 0 && !squad[id].principles.includes('foul');
+      v -= stop ? 170 : 520;
+    } else if (s.row[L] === c) v += 45;
+    for (const l of LANES) if (s.opp[l] < s.row[l]) v -= 16 * (s.row[l] - s.opp[l]) + (s.en[s.on[l]] ? 0 : 30);
+  }
+  for (const id of s.on) v += 9 * s.en[id] + (s.en[id] ? 0 : -25) + (wanting(s, id) ? -8 : 0);
+  for (const id of s.bench) v += 3 * s.en[id];
+  v += 16 * s.hearts.reduce((a, b) => a + b) - 25 * s.booked.reduce((a, b) => a + b) + 12 * s.subs;
+  for (const id of s.on) if (s.sore[id] >= 0 && s.on.includes(s.sore[id])) v -= 12;
+  return v;
+}
+
+// A coach thinks of a change when someone on the pitch is low, wants
+// something, is sore at a team-mate or is booked, and the bench has legs.
+export function* subs(s) {
+  yield null;
+  if (!s.subs) return;
+  for (const l of LANES) {
+    const id = s.on[l];
+    if (s.en[id] > 1 && !wanting(s, id) && !s.booked[id] && !s.on.includes(s.sore[id])) continue;
+    for (const b of s.bench.keys()) if (s.en[s.bench[b]] >= 2) yield [l, b];
+  }
+}
+
+export function choose(s, bot = 'careful') {
+  if (bot === 'careless') return { sub:null, calls:LANES.map(l => orders(s, l)[0]) };
+  let best = -Infinity, pick = null;
+  for (const sub of subs(s)) {
+    const t = swap(s, sub);
+    const said = bot === 'careful' ? council(t) : obeys(t);
+    const [A, B, C] = LANES.map(l => orders(t, l));
+    for (const a of A) for (const b of B) for (const c of C) {
+      const calls = [a, b, c];
+      const v = worth(advance(t, calls, said)) - (sub ? 1 : 0);
+      if (v > best) { best = v; pick = { sub, calls }; }
+    }
+  }
+  return pick;
+}
+
+// The regular coach's play, pre-drawn each time: the carrier shoots in range,
+// else passes to whoever is furthest up; the others run; nobody defends.
+export function usual(s) {
+  return LANES.map(l => {
+    const list = orders(s, l);
+    if (s.side === 0 && s.lane === l) {
+      if (list.includes('shoot')) return 'shoot';
+      return 'pass' + LANES.filter(x => x !== l).sort((a, b) => s.row[b] - s.row[a] || a - b)[0];
+    }
+    return s.side === 0 && list.includes('run') ? 'run' : 'hold';
+  });
+}
+
+// Set pieces: every way to spend the plays that are left. Returns how many
+// first plays still lead to a goal, out of how many there are, and one that does.
+const every = function* (s) {
+  const changes = [null];
+  if (s.subs) for (const l of LANES) for (const b of s.bench.keys()) changes.push([l, b]);
+  for (const sub of changes) {
+    const t = swap(s, sub), said = council(t);
+    const [A, B, C] = LANES.map(l => orders(t, l));
+    for (const a of A) for (const b of B) for (const c of C) yield [{ sub, calls:[a, b, c] }, advance(t, [a, b, c], said)];
+  }
+};
+const scores = s => {
+  if (s.outcome) return s.outcome === 'won';
+  s.intent = scheme(s);
+  for (const [, next] of every(s)) if (scores(next)) return true;
+  return false;
+};
+export function lines(s) {
+  let wins = 0, total = 0, first = null;
+  for (const [move, next] of every(s)) {
+    total++;
+    if (scores(next)) { wins++; first ??= move; }
+  }
+  return { wins, total, first };
+}
+// One winning line for a set piece, as moves.
+export function solve(s) {
+  const out = [];
+  while (!s.outcome) {
+    let found = null;
+    for (const [move, next] of every(s)) if (scores(next)) { found = move; break; }
+    if (!found) return null;
+    out.push(found);
+    const t = swap(s, found.sub);
+    s = advance(t, found.calls, council(t));
+    if (!s.outcome) s.intent = scheme(s);
+  }
+  return out;
+}
