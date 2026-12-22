@@ -31,7 +31,8 @@ const wordsOnly = process.argv.includes('--words-only');
 // Only the self-filling notebook steps (runAutoNotebook), in a context of their own.
 const notebookOnly = process.argv.includes('--notebook-only');
 // Only the 2026-12-22 polish steps (runPolish), each in a context of its own.
-const polishOnly = process.argv.includes('--polish-only');
+const polishStep = process.argv.find(arg => arg.startsWith('--polish='))?.split('=')[1]; // the steps whose name holds this text
+const polishOnly = process.argv.includes('--polish-only') || Boolean(polishStep);
 const seed = 391;
 const campaign = createCase({ seed, level: 1 });
 const labEndpoint = 'https://human.adamwhite.work/lab/api/linked';
@@ -2034,6 +2035,7 @@ async function runPolish(browser, device, origin, profile) {
   setDays();
   // A context with a save in the format the game writes, and whatever other keys a step wants.
   const within = async (name, fixture, body, again = true) => {
+    if (polishStep && !name.includes(polishStep)) return;
     setDays();
     const startedOn = today;
     const { level = 36, stars = full(1, 36), retries = {}, daily, extra = {}, query = '', init = null } = typeof fixture === 'function' ? fixture() : fixture;
@@ -2430,6 +2432,150 @@ async function runPolish(browser, device, origin, profile) {
     await see(other, 'menu');
     assert.equal(await local(other, 'alibi-shift-run'), null, 'and the other tab cannot bring it back');
   });
+  // New stakeout in a stale tab, from Rules and from the card of a lost run, leaves another tab's run alone.
+  const keptRun = (n, lives, tick) => ({ 'alibi-shift-run': JSON.stringify({ n, lives, clean: 0, seed: 4242, pace: 1, rejected: [], tick }) });
+  await within('stakeout: stale New stakeout', { level: 20, stars: full(1, 19), extra: keptRun(1, 1, 3) }, async (page, { fresh }) => {
+    const other = await fresh();
+    await play(page, '#shift');
+    await play(other, '#shift');
+    await solveNow(page);
+    let ahead = await local(page, 'alibi-shift-run');
+    await press(other, '#pause');
+    await press(other, '#pauseRules');
+    await press(other, '#rulesNew');
+    await see(other, 'menu');
+    assert.equal(await local(other, 'alibi-shift-run'), ahead, 'New stakeout on a stale Rules card leaves the newer checkpoint');
+    await play(other, '#shift');
+    await miss(other); // the run ends here
+    await see(other, 'done');
+    await press(page, '#next');
+    await see(page, 'menu');
+    await play(page, '#shift'); // a new run in the first tab
+    await solveNow(page);
+    ahead = await local(page, 'alibi-shift-run');
+    assert.equal(JSON.parse(ahead).n, 1);
+    await press(other, '#again');
+    await see(other, 'menu');
+    assert.equal(await local(other, 'alibi-shift-run'), ahead, 'and so does New stakeout on the card of a lost run');
+    // In the tab that holds the run it does begin a new one, and the old checkpoint goes.
+    await press(page, '#next');
+    await see(page, 'play');
+    await press(page, '#pause');
+    await press(page, '#pauseRules');
+    await press(page, '#rulesNew');
+    await see(page, 'play');
+    assert.equal((await state(page)).shift.n, 0);
+    assert.equal(await local(page, 'alibi-shift-run'), null);
+  });
+  // The only tab of a run never loses it to the write count: storage that takes no writes, with and without an
+  // older checkpoint in it, and storage that throws on every call.
+  for (const [name, extra, from] of [['full, nothing kept', {}, 0], ['full, an older checkpoint', keptRun(1, 3, 3), 1]]) {
+    await within(`stakeout: storage ${name}`, { level: 20, stars: full(1, 19), extra, init: () => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'alibi-shift-run' && localStorage.getItem('polish-full')) throw new DOMException('full', 'QuotaExceededError');
+        return set.call(this, key, value);
+      };
+    } }, async page => {
+      await page.evaluate(() => localStorage.setItem('polish-full', '1'));
+      const before = await local(page, 'alibi-shift-run');
+      await play(page, '#shift');
+      for (let k = 1; k <= 2; k++) {
+        await solveNow(page);
+        await press(page, '#next');
+        await see(page, 'play');
+        assert.equal((await state(page)).shift.n, from + k, 'the run goes on');
+      }
+      const id = await miss(page);
+      const was = await state(page);
+      assert.equal(was.shift.lives, 2);
+      await page.reload();
+      await see(page, 'paused');
+      let st = await state(page);
+      assert.deepEqual([st.shift, st.rejected], [was.shift, [id]], 'and a reload keeps it');
+      assert.equal(await local(page, 'alibi-shift-run'), before, 'storage took no write');
+      await page.evaluate(() => localStorage.removeItem('polish-full'));
+      await press(page, '#resume');
+      await solveNow(page);
+      assert.equal(JSON.parse(await local(page, 'alibi-shift-run')).n, from + 3, 'with room again the run is kept');
+    });
+  }
+  await within('stakeout: storage blocked', { level: 20, stars: full(1, 19) }, async page => {
+    await page.evaluate(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); }, configurable: true }));
+    await play(page, '#shift');
+    await solveNow(page);
+    await press(page, '#next');
+    await see(page, 'play');
+    await miss(page);
+    assert.deepEqual([(await state(page)).screen, (await state(page)).shift.n, (await state(page)).shift.lives], ['play', 1, 2], 'the run goes on in memory');
+    await press(page, '#pause');
+    await press(page, '#pauseRules');
+    await press(page, '#rulesNew');
+    await see(page, 'play');
+    assert.equal((await state(page)).shift.n, 0, 'and New stakeout begins another');
+  });
+  // A reload in every state of a single tab.
+  await within('stakeout: reload in every state', { level: 20, stars: full(1, 19) }, async page => {
+    const again = async (n, lives, where) => {
+      await page.reload();
+      await see(page, 'paused');
+      const st = await state(page);
+      assert.deepEqual([st.shift.n, st.shift.lives], [n, lives], `a reload ${where} keeps the run`);
+    };
+    await play(page, '#shift');
+    await again(0, 3, 'in an untouched first case');
+    await press(page, '#resume');
+    await miss(page);
+    await again(0, 2, 'after a wrong stamp');
+    await again(0, 2, 'on the Pause card');
+    await press(page, '#pauseRules');
+    await again(0, 2, 'on the Rules card');
+    await press(page, '#resume');
+    await accuse(page, (await shownCase(page)).culprit);
+    await again(1, 2, 'while the liar is shown');
+    await press(page, '#resume');
+    await solveNow(page);
+    await again(2, 2, 'on the card of a solved case');
+    // The build before the kept run held a Stakeout only in the tab, with no tick.
+    await page.evaluate(() => addEventListener('pagehide', () => {
+      const { shiftTick, ...old } = JSON.parse(sessionStorage.getItem('alibi-save'));
+      sessionStorage.setItem('alibi-save', JSON.stringify(old));
+      localStorage.removeItem('alibi-shift-run');
+    }));
+    await again(2, 2, 'from the older build');
+    assert.equal(JSON.parse(await local(page, 'alibi-shift-run')).n, 2, 'and the run is kept from then on');
+    // A kept run with no tick goes on, and its next write counts on from it.
+    await page.evaluate(() => { const { tick, ...old } = JSON.parse(localStorage.getItem('alibi-shift-run')); localStorage.setItem('alibi-shift-run', JSON.stringify(old)); });
+    await press(page, '#toMenu');
+    await play(page, '#shift');
+    await solveNow(page);
+    assert.deepEqual([JSON.parse(await local(page, 'alibi-shift-run')).n, JSON.parse(await local(page, 'alibi-shift-run')).tick], [3, 2]);
+    await press(page, '#next');
+    await see(page, 'play');
+    await miss(page);
+    await miss(page);
+    await see(page, 'done');
+    await page.reload();
+    await see(page, 'menu');
+    assert.equal(await local(page, 'alibi-shift-run'), null, 'a lost run is over after a reload too');
+  });
+  // A tab still on a lost draw leaves the stamps of the draw another tab went on to.
+  await within('wrong stamps on two draws', { level: 29, stars: full(1, 28) }, async (page, { fresh }) => {
+    const other = await fresh();
+    await play(page);
+    await play(other);
+    for (let k = 0; k < 3; k++) await miss(page);
+    await see(page, 'done');
+    await press(page, '#again');
+    await see(page, 'play');
+    await miss(page);
+    const kept = await local(page, 'alibi-pending');
+    assert.equal(JSON.parse(kept)[29].variant, 1);
+    await miss(other);
+    assert.equal(await local(other, 'alibi-pending'), kept, 'a stamp on the old draw does not replace them');
+    await solveNow(other);
+    assert.equal(await local(other, 'alibi-pending'), kept, 'and a solve of the old draw does not delete them');
+  });
   // The same campaign draw in two tabs: the wrong stamps add up.
   await within('wrong stamps in two tabs', { level: 29, stars: full(1, 28) }, async (page, { fresh }) => {
     const other = await fresh();
@@ -2533,6 +2679,9 @@ async function runPolish(browser, device, origin, profile) {
     });
     await press(page, '#challenge');
     await until(page, () => document.getElementById('dareField').value.includes('dare='));
+    await press(page, '#closeShare');
+    await press(page, '#share');
+    assert.equal(await page.locator('#dareField').isVisible(), false, 'the card opens without the link it showed before');
   });
   console.log(`PASS ${profile} polish: time strip, arrows, hand, ending, gate, kept wrong stamp, kept stakeout, cards, stakeout rules, casebook, gallery, links`);
 }

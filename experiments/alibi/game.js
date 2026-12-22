@@ -153,6 +153,9 @@ function pendingFor(level, variantNow, caseNow) {
 // draw open in two tabs, neither tab can write the other's stamps away.
 function keepPending(level, rejected = null) {
   const all = plain(save.readJson(PENDING_KEY));
+  // Another tab lost this draw and is on a later one: its stamps are not this tab's to replace or delete.
+  const held = plain(all[level]);
+  if (held.seed === seed && held.variant > variant && held.variant <= (readProfile(save.readJson(KEY)).retries[level] ?? 0)) return;
   if (rejected?.length) all[level] = { seed, variant, rejected: [...new Set([...pendingFor(level, variant, c), ...rejected])] };
   else if (level in all) delete all[level];
   else return;
@@ -190,7 +193,8 @@ function shiftCurrent() {
   if (!validShift(kept)) return shiftTick === 0;
   return shiftTick > 0 && kept.seed === shiftRun?.seed && tickOf(kept) === shiftTick;
 }
-// `fresh`: a run the player has just begun here (New stakeout) replaces whatever was kept.
+// `fresh`: a run the player has just begun here (New stakeout) replaces this tab's old one. The callers have
+// checked that storage holds nothing newer (newShift, openShift).
 function keepShift(fresh = false) {
   if (!shiftRun) return;
   if (fresh) shiftTick = 0;
@@ -202,9 +206,16 @@ function keepShift(fresh = false) {
     if (fresh || shiftTick > 0) drop(RUN_KEY);
     shiftTick = 0;
   } else {
-    shiftTick++;
-    save.writeJson(RUN_KEY, { ...shiftShape(shiftRun), rejected: run.outcome ? [] : run.rejected, tick: shiftTick });
+    // The tick moves only when the write lands. With storage blocked or full it stays at what storage still holds,
+    // so the only tab of a run is never taken for a stale one; the run goes on in memory.
+    const tick = shiftTick + 1;
+    if (save.writeJson(RUN_KEY, { ...shiftShape(shiftRun), rejected: run.outcome ? [] : run.rejected, tick })) shiftTick = tick;
   }
+}
+// New stakeout, from the Rules card or the card of a lost run: another tab's run is not this tab's to end.
+function newShift() {
+  if (inShift() && !shiftCurrent()) leaveStaleShift();
+  else startShift();
 }
 function leaveStaleShift() {
   shiftMoved = true;
@@ -925,7 +936,7 @@ $('pause').onclick = pause;
 $('resume').onclick = resume;
 $('toMenu').onclick = menu;
 $('endMenu').onclick = menu;
-$('again').onclick = () => c.practice ? learn() : inShift() ? startShift() : start(daily, c.level, hard, day, null, { late });
+$('again').onclick = () => c.practice ? learn() : inShift() ? newShift() : start(daily, c.level, hard, day, null, { late });
 // The campaign case Next opens, or null. Behind a shut gate: the case that helps the gate most. After the
 // solve that opened a gate: the new chapter. After the last case: the first case with a star to gain.
 function nextTarget() {
@@ -1352,9 +1363,8 @@ $('rulesBack').onclick = () => {
 $('rulesNew').onclick = () => {
   // A new run under the rules shown: the run in progress ends here.
   if (inShift() && !run.outcome) rec.end('left', endSummary());
-  drop(RUN_KEY);
   snd.release();
-  startShift();
+  newShift();
 };
 
 // The rogues' gallery: every animal with every stolen thing, stamped when that liar is caught in any mode.
@@ -2962,6 +2972,7 @@ function openShare() {
   }));
   shareFile = null;
   showShareStatus();
+  $('dareField').hidden = $('dareNote').hidden = true; // a link shown for another day's card
   $('sendShare').disabled = true;
   card.toBlob(blob => {
     if (blob) shareFile = new File([blob], shareFilename(), { type: 'image/png' });
@@ -3074,7 +3085,7 @@ addEventListener('pagehide', () => {
     sessionStorage.setItem(KEY, JSON.stringify({
       version: 1,
       seed, level: c.level, variant, daily, hard, day, frame: between ? 0 : beatNow(), selected: between ? null : selected, rejected: between ? [] : run.rejected,
-      ...(inShift() ? { shift: shiftRun } : {}),
+      ...(inShift() ? { shift: shiftRun, shiftTick } : {}),
       // A past day's case from the calendar: without this a reload would resume it as today's Daily and write the streak.
       ...(late ? { late: true } : {}),
       notes: between ? [] : notes, notebook: between ? false : notebook, seen: between ? [] : [...seen], scrolled: between ? [] : [...scrolled],
@@ -3135,11 +3146,15 @@ function restoreBook(book, next, frame) {
 function reopenShift(saved, book) {
   if (!validShift(saved.shift) || !shiftUnlocked()) return;
   const rejected = Array.isArray(saved.rejected) ? saved.rejected : [];
-  // The reloaded tab goes on only with what storage holds: the same case of the same run, or, for a run with
-  // nothing in it yet, no checkpoint at all. Otherwise another tab went on or ended it, and the menu shows that.
+  // The reloaded tab goes on when storage still holds what it last saw: the same tick of the same run, or no
+  // checkpoint when it had none (nothing in the run yet, or storage that takes no writes). Otherwise another tab
+  // went on or ended it, and the menu shows that. A tab checkpoint from before ticks (the build before
+  // 2026-12-22 kept a Stakeout only there) goes on unless storage holds another state of a run.
   const kept = save.readJson(RUN_KEY);
-  const untouched = saved.shift.n === 0 && saved.shift.lives === SHIFT_LIVES && !rejected.length;
-  if (validShift(kept) ? kept.seed !== saved.shift.seed || kept.n !== saved.shift.n || kept.lives !== saved.shift.lives : !untouched) return;
+  const tick = validTime(saved.shiftTick) ? saved.shiftTick : null;
+  const same = !validShift(kept) ? !tick
+    : kept.seed === saved.shift.seed && (tick === null ? kept.n === saved.shift.n && kept.lives === saved.shift.lives : tickOf(kept) === tick);
+  if (!same) return;
   shiftTick = validShift(kept) ? tickOf(kept) : 0;
   dealShift(shiftShape(saved.shift), true);
   if (!rejected.every(id => Number.isInteger(id) && c.cast[id] && id !== c.culprit) || rejected.length > 7) return setScreen('paused');
@@ -3148,6 +3163,7 @@ function reopenShift(saved, book) {
     restoreLooking(saved);
     restoreBook(book, c, saved.frame);
   } else if (Number.isFinite(saved.elapsed) && saved.elapsed >= 0) playedMs = saved.elapsed;
+  if (!shiftTick) keepShift(); // a run that only the tab held is kept from here on
   setScreen('paused');
 }
 
