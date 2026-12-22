@@ -83,10 +83,65 @@ test('a fight ends the same whichever colony was spawned first', () => {
     const s = new Sim({ seed: 1, blank: true, ants: 0, eggs: 0, larvae: 0, pupae: 0, duskTick: 0 });
     for (const t of order) for (let k = 0; k < 10; k++) s.spawn(t, CASTE.MAJOR, s.L.sw * (20 + (k >> 1)) + (t ? 77 + (k & 1) : 73 + (k & 1)));
     for (let k = 0; k < 600; k++) s.step();
-    return s.g(0, CG.MAJORS) - s.g(1, CG.MAJORS);
+    return [s.g(0, CG.MAJORS), s.g(1, CG.MAJORS), s.hash()];
   };
-  const a = left([0, 1]), b = left([1, 0]);
-  assert.ok(Math.sign(a) === Math.sign(b) && Math.abs(a - b) <= 3, `the same fight, spawned in the other order, ended ${a} and ${b}`);
+  assert.deepEqual(left([0, 1]), left([1, 0]));
+});
+
+test('same-cell majors have the same winner and state in either spawn order', () => {
+  function battle(seed, order) {
+    const s = new Sim({ seed, blank: true, ants: 0, eggs: 0, larvae: 0, pupae: 0, duskTick: 0 });
+    for (const t of order) for (let k = 0; k < 10; k++) s.spawn(t, CASTE.MAJOR, 20 * s.L.sw + 74);
+    s.step();
+    const first = s.hash();
+    while (s.tick < 600) s.step();
+    const left = [s.g(0, CG.MAJORS), s.g(1, CG.MAJORS)];
+    assert.ok(left[0] + left[1] < 20, 'the majors fought');
+    return { winner: Math.sign(left[0] - left[1]), left, first, final: s.hash() };
+  }
+  const winners = new Set();
+  for (let seed = 1; seed <= 8; seed++) {
+    const a = battle(seed, [0, 1]), b = battle(seed, [1, 0]);
+    assert.deepEqual(b, a, `seed ${seed}`);
+    winners.add(a.winner);
+  }
+  assert.ok(winners.has(1) && winners.has(-1), 'either colony can win');
+});
+
+test('a checkpoint before first contact keeps cooldowns with the right caste and colony', () => {
+  function start(order) {
+    const s = new Sim({ seed: 5, blank: true, ants: 0, eggs: 0, larvae: 0, pupae: 0 });
+    s.step();
+    const cell = 20 * s.L.sw + 74;
+    for (const t of order) {
+      s.spawn(t, CASTE.MAJOR, cell);
+      s.spawn(t, CASTE.MAJOR, cell + t);
+      const i = s.spawn(t, CASTE.SPITTER, cell);
+      s.cool[i] = 3 + t;
+    }
+    return s;
+  }
+  const a = start([0, 1]), b = Sim.load(start([1, 0]).save());
+  a.step(); b.step();
+  assert.equal(a.hash(), b.hash());
+  for (let i = 0; i < a.n; i++) if (a.caste[i] === CASTE.SPITTER) assert.equal(a.cool[i], 2 + a.team[i]);
+});
+
+test('a replacement fighter has no stale target after a checkpoint', () => {
+  const s = new Sim({ seed: 1, blank: true, ants: 0, eggs: 0, larvae: 0, pupae: 0 });
+  const cell = 20 * s.L.sw + 74;
+  const i = s.spawn(0, CASTE.WORKER, cell);
+  s.step();
+  assert.ok(s.tx[i] > 0);
+  s.hurt(i, 255, 1);
+  s.removeDead();
+  const copy = Sim.load(s.save());
+  for (const sim of [s, copy]) {
+    sim.spawn(0, CASTE.MAJOR, cell);
+    sim.spawn(1, CASTE.MAJOR, cell);
+    sim.step();
+  }
+  assert.equal(s.hash(), copy.hash());
 });
 
 test('workers dig what is marked and the rooms raise the caps; a save mid-dig carries on', () => {
@@ -902,10 +957,11 @@ test('Idle workers: the pile worth a trail is the nearest one no forage trail of
   assert.equal(freePile(s, 0), -1, 'scraps are not worth a trail');
 });
 
-test('a war save survives plain JSON, including old version 8 saves with no queue', () => {
+test('a war save without a queue survives plain JSON, but pre-combat-fix saves cannot resume', () => {
   const s = new Sim({ seed: 1 });
   const saved = JSON.parse(JSON.stringify(s.save()));
-  assert.equal(saved.v, 8);
+  assert.throws(() => Sim.load({ ...saved, v: 8 }), /save is version 8/);
+  assert.equal(saved.v, 9);
   assert.equal('queue' in saved, false);
   assert.equal(Sim.load(saved).hash(), s.hash());
 });

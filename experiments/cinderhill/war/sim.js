@@ -17,7 +17,7 @@ import { angleOf } from '../sim/math.js';
 import { hashArray, hashInt, finish } from '../sim/hash.js';
 import { generate } from './world.js';
 
-export const WAR_VERSION = 8;
+export const WAR_VERSION = 9;
 export const TICK_HZ = 20;
 export { MAT, SURFACE, NEST };
 
@@ -25,6 +25,7 @@ export const TEAMS = 2;
 export { CASTE, CASTES, ROOM, ROOMS, MISSIONS };
 export const CASTE_HP = CASTES.map(c => c.hp), CASTE_BITE = CASTES.map(c => c.bite), CASTE_SPEED = CASTES.map(c => c.speed), CASTE_FOOD = CASTES.map(c => c.food); // FOOD: meat to raise one
 const FIGHTS = CASTES.map(c => c.fights);
+const NEWBORN = -2; // to[] until the first tick, including across a checkpoint
 /** One colony's numbers: the tables' rows, then its traits (`cfg.traits[team]`, ids of TRAITS) laid over them. */
 function statsFor(traits = [], grown = []) {
   const st = { hp: CASTES.map(c => c.hp), bite: CASTES.map(c => c.bite), speed: CASTES.map(c => c.speed), food: CASTES.map(c => c.food), reach: CASTES.map(c => c.reach), per: ROOMS.map(r => (r ? r.per : 0)), eatPer: C.ADULTS_PER_SUGAR, garden: 1, pupa: C.PUPA_TICKS, room: ROOMS.map(() => 0), loot: 0, hold: 0, breach: 0, side: 0, at: {} };
@@ -217,6 +218,7 @@ export class Sim {
     }
     this.recount();
     for (let t = 0; t < TEAMS; t++) this.startColony(t);
+    this.orderSpawns();
     this.rebuildFields();
   }
 
@@ -406,7 +408,8 @@ export class Sim {
     const i = this.n++, L = this.L, nest = cell >= L.nestBase, w = nest ? L.nw : L.sw, k = nest ? cell - L.nestBase : cell;
     this.x[i] = ((k % w) << 8) + 128; this.y[i] = (Math.floor(k / w) << 8) + 128; this.layer[i] = nest ? NEST : SURFACE; this.heading[i] = below(this.rng, STREAM.ants, 256);
     this.team[i] = team; this.caste[i] = caste; this.hp[i] = this.stat[team].hp[caste]; this.task[i] = FIGHTS[caste] ? TASK.GUARD : TASK.BACK;
-    this.carry[i] = 0; this.tr[i] = -1; this.cool[i] = 0; this.press[i] = 0; this.to[i] = -1; this.since[i] = 0; this.inv[i] = 0; this.id[i] = this.nextId++;
+    this.tx[i] = this.ty[i] = 0; // a reused slot can fight before it ever aims
+    this.carry[i] = 0; this.tr[i] = -1; this.cool[i] = 0; this.press[i] = 0; this.to[i] = NEWBORN; this.since[i] = 0; this.inv[i] = 0; this.id[i] = this.nextId++;
     return i;
   }
 
@@ -764,6 +767,7 @@ export class Sim {
   // ---- The tick ----
 
   step() {
+    this.orderSpawns(); // before orders or hunger can act on the new ants
     while (this.queue.length && this.queue[0].tick <= this.tick) this.apply(this.queue.shift());
     if (this.dirty) { this.dirty = false; this.rebuildFields(); } else if (this.dirtyStore) this.rebuildStoreFields();
     this.census();
@@ -882,7 +886,26 @@ export class Sim {
     }
   }
 
+  /** Give simultaneous births the same colony order as startColony, preserving order within a colony.
+   *  Ids and seeded headings belong to slots. The slot order also decides movement, target ties and which
+   *  ant gets each seeded bite cooldown. Never move an ant that has already taken a turn. */
+  orderSpawns() {
+    let start = this.n, ordered = true;
+    while (start && this.to[start - 1] === NEWBORN) {
+      start--;
+      this.to[start] = -1;
+      if (start + 1 < this.n && this.team[start] > this.team[start + 1]) ordered = false;
+    }
+    if (ordered) return;
+    const order = Array.from({ length: this.n - start }, (_, k) => start + k);
+    order.sort((a, b) => this.team[a] - this.team[b]);
+    for (const field of [this.x, this.y, this.layer, this.team, this.caste, this.hp, this.task, this.carry, this.tr, this.cool, this.press, this.since, this.inv]) {
+      field.set(order.map(i => field[i]), start);
+    }
+  }
+
   buildBuckets() {
+    this.orderSpawns(); // brood that hatched during stepColonies
     this.head.fill(-1); this.occ.fill(0);
     for (let i = this.n - 1; i >= 0; i--) {
       if (this.hp[i] === 0) continue;
