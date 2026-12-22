@@ -49,7 +49,7 @@ async function page(lang='en',legacy=false) {
   for (const [,id] of html.matchAll(/ id="([^"]+)"/g)) element().id=id;
   const labels=[...html.matchAll(/ data-i18n="([^"]+)"/g)].map(([,i18n])=>({...element(),dataset:{i18n}}));
   globalThis.location={search:'?lang='+lang};
-  globalThis.document={body:element(),documentElement:{},addEventListener(){},getElementById:get,createElement:element,querySelectorAll:q=>q==='[data-i18n]'?labels:[]};
+  globalThis.document={querySelector:()=>null,body:element(),documentElement:{},addEventListener(){},getElementById:get,createElement:element,querySelectorAll:q=>q==='[data-i18n]'?labels:[]};
   await import((legacy?'baseline:/experiments/bucketline/main.js':'./main.js')+'?load='+ ++loads);
   const click=id=>{
     const b=get(id);
