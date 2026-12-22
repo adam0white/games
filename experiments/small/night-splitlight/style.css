@@ -227,6 +227,13 @@ body.free #daily::before { content: "\25B3\FE0E"; }
 @media (orientation: portrait) {
   body.free .instrument { width: min(100%, 432px, max(216px, calc((100dvh - 350px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .9))); }
 }
+/* Shorter still (320 × 568): the tools are one row that scrolls sideways. */
+@media (orientation: portrait) and (max-height: 650px) {
+  #free-tools { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; margin-top: 4px; }
+  #free-tools .chip { flex: 0 0 44px; }
+  #free-tools .break { display: none; }
+  body.free .instrument { width: min(100%, 432px, max(216px, calc((100dvh - 296px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .9))); }
+}
 
 .control > .kit-hint {
   position: absolute;
