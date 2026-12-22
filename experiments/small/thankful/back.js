@@ -58,12 +58,15 @@ export function light(hour) {
 // Where tree i stands across a screen w wide when the far hill has moved by `shift` (pan times the hill's parallax):
 // it moves with its hill, the way every other layer does, and comes round again after a screen and a half.
 export function treeX(i, w, shift) { const span = w * 1.5; return ((((i * 0.6180339 + 0.11) % 1) * span + shift) % span + span) % span - w * 0.25; }
+// The widest a flower's note may be and still stand beside its flower: the wider side of the screen, less 8 px at
+// the edge and 8 px clear of the flower. The page narrows a wider note to this (its words wrap) before placing it.
+export const noteRoom = (p, W) => Math.max(p.x, W - p.x) - 16;
 // Where a flower's note goes: {left (its centre), top}. p: the flower, W: screen width, lw/lh: the note's size,
-// lineTop: where the words below the garden begin. A note that fits beside its flower (8 px clear of it) stands in the other half
-// of the screen; a wider one stands above the flower, or below it when there is no room above. Never over the flower.
+// lineTop: where the words below the garden begin. A note no wider than noteRoom stands beside its flower, 8 px
+// clear, on the wider side. A wider one (the page never asks) goes above or below. Never over the flower.
 export function notePlace(p, W, lw, lh, lineTop) {
-  const left = p.x > W / 2 ? Math.max(8 + lw / 2, W * 0.27) : Math.min(W - 8 - lw / 2, W * 0.73);
-  if (Math.abs(p.x - left) >= lw / 2 + 8) return { left, top: Math.max(60, Math.min(p.y - lh / 2, lineTop - 8 - lh)) };
+  const left = p.x > W / 2 ? Math.max(8 + lw / 2, Math.min(W * 0.27, p.x - 8 - lw / 2)) : Math.min(W - 8 - lw / 2, Math.max(W * 0.73, p.x + 8 + lw / 2));
+  if (Math.abs(p.x - left) >= lw / 2 + 8 - 1e-6) return { left, top: Math.max(60, Math.min(p.y - lh / 2, lineTop - 8 - lh)) };
   // Too wide to stand beside: above the flower under the buttons, else below it above the words, else above it
   // over the buttons (the note leaves at a touch), else below.
   const mid = Math.max(8 + lw / 2, Math.min(W - 8 - lw / 2, W / 2)), up = p.y - lh - 30, down = p.y + 30;

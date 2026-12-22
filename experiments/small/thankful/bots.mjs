@@ -112,7 +112,7 @@ for (const day of seen.keys()) assert.deepEqual(TRAY.map(k => species(day, k)), 
 // see each claim fail against a broken copy.
 const brk = (process.argv.find(a => a.startsWith('--break=')) || '').slice(8);
 let backUrl = './back.js';
-if (brk) { const from = { cull: "Math.ceil(lo) * ROWS", memory: "d < today && days[d]?.length", months: ".sort().reverse()", trees: "* span + shift) % span", note: "if (Math.abs(p.x - left) >= lw / 2 + 8) return", signs: "last && last.col === col", sun: "(hour - 5.5) / 14" }[brk], to = { cull: "(Math.ceil(lo) + 1) * ROWS", memory: "days[d]?.length", months: ".sort()", trees: "* span - shift) % span", note: "if (true) return", signs: "false", sun: "(hour - 6) / 12 * 1.16 - 0.08" }[brk];
+if (brk) { const from = { cull: "Math.ceil(lo) * ROWS", memory: "d < today && days[d]?.length", months: ".sort().reverse()", trees: "* span + shift) % span", note: "if (Math.abs(p.x - left) >= lw / 2 + 8 - 1e-6) return", signs: "last && last.col === col", sun: "(hour - 5.5) / 14" }[brk], to = { cull: "(Math.ceil(lo) + 1) * ROWS", memory: "days[d]?.length", months: ".sort()", trees: "* span - shift) % span", note: "if (true) return", signs: "false", sun: "(hour - 6) / 12 * 1.16 - 0.08" }[brk];
   const src = readFileSync(join(here, 'back.js'), 'utf8'); assert.ok(from && src.includes(from), 'the break applies'); writeFileSync(join(scratch, 'back.js'), src.replace(from, to).replace("'./sim.js'", JSON.stringify(pathToFileURL(join(here, 'sim.js')).href))); backUrl = pathToFileURL(join(scratch, 'back.js')).href; }
 const B = await import(backUrl);
 { // The cull never drops a day the page would draw, for any garden, pan, zoom and screen, and keeps at most two spare columns each side.
@@ -151,7 +151,9 @@ for (const w of [320, 390, 1280]) for (let i = 0; i < 12; i++) for (const [a, d]
   let r = 5; const rnd = () => (r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   for (let n = 0; n < 20000; n++) { const W = [320, 390, 768, 1280][n % 4], lw = 160 + rnd() * Math.min(140, W * 0.85 - 160), lh = 150 + rnd() * 90, p = { x: rnd() * W, y: 130 + rnd() * 320 }, at = B.notePlace(p, W, lw, lh, 300 + rnd() * 300);
     const inside = p.x > at.left - lw / 2 && p.x < at.left + lw / 2 && p.y > at.top && p.y < at.top + lh; assert.ok(!inside, `a note ${lw.toFixed(0)} wide on a ${W} screen covers its flower at ${p.x.toFixed(0)}, ${p.y.toFixed(0)}`);
-    assert.ok(at.left - lw / 2 >= 7.999 && at.left + lw / 2 <= W - 7.999 && at.top >= 8, 'the note stays on the screen'); }
+    assert.ok(at.left - lw / 2 >= 7.999 && at.left + lw / 2 <= W - 7.999 && at.top >= 8, 'the note stays on the screen');
+    // Narrowed to its room, as the page does, the note always stands beside its flower, in the garden, 8 px clear.
+    const fit = Math.min(lw, B.noteRoom(p, W)), line = 300 + rnd() * 300, b = B.notePlace(p, W, fit, lh, line); assert.ok(Math.abs(p.x - b.left) >= fit / 2 + 7.99 && b.left - fit / 2 >= 7.999 && b.left + fit / 2 <= W - 7.999 && b.top >= 60 && (b.top + lh <= line - 7.999 || b.top === 60), `a note narrowed to ${fit.toFixed(0)} stands beside its flower at ${p.x.toFixed(0)} on a ${W} screen`); }
 }
 { // Month signs: one for a column, every month that begins there named, the year wherever it changes.
   const sparse = ['2026-01-26', '2026-01-27', '2026-01-28', '2026-01-29', '2026-01-30', '2026-01-31', '2026-02-10', '2026-03-02', '2026-03-03'];

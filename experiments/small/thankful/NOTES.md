@@ -146,7 +146,7 @@ What no person has played: all of it. No person has opened the diary, seen a yea
 
 Review fixes, same day (independent review of PR 1148; pure rules in back.js, claims in bots.mjs with `--break=trees|note|signs|sun`):
 - Trees moved against their hill when the garden was dragged: `treeX` now adds the hill's shift. Seen in a browser at three pans.
-- A note wider than half the screen covered its own flower: `notePlace` puts it beside (8 px clear), else above, else below. At 390x664 with the tray open neither fits the garden band, so the note stands over the tray until a touch; not solved further.
+- A note wider than the room beside its flower covered the flower: the page narrows it to `noteRoom` (its words wrap) and `notePlace` stands it beside, 8 px clear. Tried first: above or below the flower; at 390x664 with the tray open neither fits the garden band. A tall note may reach over the words under the garden; it is in front and a tap goes through it.
 - Month signs: one per column, every month that begins there named, the year wherever it changes (`signs`); words cached.
 - Diary: cleared in another tab, the card empties and closes. A day row's label is only "Show this day in the garden"; its date and words are its description (aria-describedby), so a recorder of button labels cannot carry a typed word (check asserts it; fails on the old diary.js).
 - Sun is up exactly while the sky has day in it (05:30 to 19:30). One-thanks month reads "1 thank · 1 day"; a wordless spark reads "Something else". `check.mjs only=` with an unknown name fails.
