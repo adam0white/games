@@ -147,11 +147,11 @@ console.log('bots: ok');
   fallback.shift()(); arrivals.forEach(f => f());
   assert.equal(ctx.pendingCoins, 0, 'the display reconciles even if some coin arrivals are late');
 
-  const start = source.indexOf("addEventListener('keydown', e => {\n  if (actsFor");
+  const start = source.indexOf("addEventListener('keydown', e => {\n");
   let keydown;
   runInNewContext(source.slice(start, source.indexOf("addEventListener('keyup'", start)), {
     addEventListener: (_, f) => { keydown = f; }, actsFor: null, isPauseKey: () => false, onControl: () => false, screen: 'play', paused: false,
-    $: ctx.$, keys: new Set(), touched: false, phase: 'wheel', fight: null,
+    $: ctx.$, graphics: { blocked: () => false }, keys: new Set(), touched: false, phase: 'wheel', fight: null,
   });
   for (const key of ['Enter', ' ']) {
     let prevented = false;

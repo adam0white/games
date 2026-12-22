@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createRenderer } from './art.js';
+import { createRenderer, createView, LOOK_IDS } from './art.js';
 import { openGraphics, reserveRecordingNotice } from './graphics.js';
 import { W } from './words.js';
 
@@ -15,6 +15,31 @@ function element() {
     querySelector(key) { if (!parts.has(key)) parts.set(key, element()); return parts.get(key); },
   };
 }
+
+test('switching styles releases each replaced floor texture', async t => {
+  // Build the real Three.js scene with fallback models and no WebGL context.
+  const noop = () => {};
+  const ctx = { fillRect: noop, strokeRect: noop, beginPath: noop, arc: noop, fill: noop, fillText: noop, strokeText: noop, clearRect: noop };
+  const document = { documentElement: { style: { setProperty: noop } }, createElement: () => ({ getContext: () => ctx }) };
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
+  for (const [key, value] of Object.entries({ document, devicePixelRatio: 1, addEventListener: noop })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => { if (old) Object.defineProperty(globalThis, key, old); else delete globalThis[key]; });
+    globalThis[key] = value;
+  }
+  const view = await createView({ clientWidth: 900, clientHeight: 450 }, 'diner', { setPixelRatio: noop, setSize: noop, shadowMap: {} });
+  await view.peopleReady;
+  const floor = view.world.children.find(m => m.material?.map?.isCanvasTexture && m.rotation.x === -Math.PI / 2);
+  let disposed = 0;
+  for (let i = 1; i <= 20; i++) {
+    const previous = floor.material.map;
+    previous.addEventListener('dispose', () => disposed++);
+    view.setLook(LOOK_IDS[i % LOOK_IDS.length]);
+    assert.ok(floor.material.map.isCanvasTexture);
+    assert.notEqual(floor.material.map, previous);
+  }
+  assert.equal(disposed, 20);
+});
 
 function fixture(t) {
   const canvas = element(), dialog = element();
