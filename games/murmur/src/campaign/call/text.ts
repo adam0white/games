@@ -311,7 +311,7 @@ const COMBINED: Record<CallId, CallText> = {
     ...COLLECTION.stay,
     scene: () => [
       'Halil rings back with the number. Dilan puts the parcel on Ece’s sheet for the next run.',
-      'HALIL, on the phone: Stay a minute, will you? It’s quiet in here without the radio. I’ll sit down.',
+      'HALIL, on the phone: It’s quiet in here without the radio. I was going to sit down.',
     ],
     pencil: DELIVERY.stay.pencil,
     said: () => [
