@@ -745,24 +745,24 @@ async function polishCheck(browser, device, phone) {
     assert.ok(await noOverflow(page), 'the menu with a still best does not scroll');
     }
     if (want('challenge')) {
-    // A challenge, earned with the real mouse at a slowed clock: night 1 level 1 asks for full jars and a ring of 7.
+    // A challenge, earned with the real mouse at a slowed clock: night 1 level 1 asks for full jars and a ring of 8.
     let earnedIt = false;
     for (let tries = 0; tries < 3 && !earnedIt; tries++) {
       await seeded(page, { 'ring:v1': OLD, 'ring:nights': NIGHTS3, 'ring:hint': '1' }, '&labRunSource=agent&labPace=0.12');
       await page.click('#play'); await until(page, () => window.__ring.mode === 'play' && window.__ring.phase === 'play', 'night for the challenge');
-      assert.match(await page.textContent('#playStatus'), /Challenge: A ring of 7 or more/, 'the level says its challenge');
-      assert.deepEqual(await ring(page, '[r.challenge.id, r.challenge.kind, r.challenge.n, r.challenge.got]'), ['1-1', 'ring', 7, false]);
+      assert.match(await page.textContent('#playStatus'), /Challenge: A ring of 8 or more/, 'the level says its challenge');
+      assert.deepEqual(await ring(page, '[r.challenge.id, r.challenge.kind, r.challenge.n, r.challenge.got]'), ['1-1', 'ring', 8, false]);
       if (!tries) await shot(page, phone, 'polish-challenge-banner');
       while (await ring(page, 'r.level') === 0 && await ring(page, 'r.mode') === 'play') {
         if (await ring(page, 'r.rekindle') > 0) { await sleep(60); continue; }
         const p = await plan(page), st = await snapshot(page), dawn = await ring(page, 'r.dawnLeft'), best = await ring(page, 'r.challenge.tally.best');
-        if (!p || !(p.n >= 9 || (best >= 7 && p.n * p.n >= st.target - st.light) || (best >= 7 && p.n >= 4) || (dawn < 0.5 && p.n >= 7) || dawn < 0.2)) { await sleep(150); continue; }
+        if (!p || !(p.n >= 9 || (best >= 8 && p.n * p.n >= st.target - st.light) || (best >= 8 && p.n >= 4) || (dawn < 0.5 && p.n >= 8) || dawn < 0.2)) { await sleep(150); continue; }
         await draw(page, p.pts); await sleep(150);
       }
       earnedIt = (await ring(page, 'r.challenges()'))?.got?.['1-1'] === 1;
       console.log(`     challenge try ${tries + 1}: ${earnedIt ? 'earned' : 'not earned'}`);
     }
-    assert.ok(earnedIt, 'full jars and a ring of 7 earn night 1 level 1\'s challenge');
+    assert.ok(earnedIt, 'full jars and a ring of 8 earn night 1 level 1\'s challenge');
     assert.ok((await ring(page, 'r.fx')).includes('challenge'), 'the challenge answers with its own feedback');
     await shot(page, phone, 'polish-challenge-done');
     assert.ok((await keysOf()).includes('ring:challenges'));

@@ -321,7 +321,10 @@ const t0 = performance.now();
 const seeds = Array.from({ length: SEEDS }, (_, i) => 1000 + i * 7919);
 const results = { careful: [], greedy: [], idle: [] };
 let failures = 0;
+// --only=<words>: run just the checks whose label contains them (the whole suite takes minutes on a loaded machine).
+const ONLY = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
 function check(label, fn) {
+  if (ONLY && !label.includes(ONLY)) return;
   try { fn(); console.log(`ok   ${label}`); }
   catch (e) { failures++; console.log(`FAIL ${label}: ${e.message}`); }
 }
@@ -344,7 +347,7 @@ const summary = name => {
   const perLevel = Array.from({ length: NIGHT }, (_, l) => r.filter(x => x.s.results[l] >= 1).length);
   return `${name.padEnd(8)} all-8 ${all}/${r.length} (${Math.round(100 * all / r.length)}%)  mean cleared ${mean(r.map(x => x.cleared)).toFixed(2)}  mean score ${Math.round(mean(r.map(x => x.score)))}  min ${Math.min(...r.map(x => x.score))}  best ring mean ${mean(r.map(x => x.best)).toFixed(1)}  rings ${Math.round(mean(r.map(x => x.rings)))}  mixed ${mean(r.map(x => x.mixed)).toFixed(1)}  snaps ${mean(r.map(x => x.snaps)).toFixed(2)}  eaten ${mean(r.map(x => x.eaten)).toFixed(1)}  stars ${mean(r.map(x => x.stars)).toFixed(2)}  per level ${perLevel.join(' ')}`;
 };
-for (const name of ['careful', 'greedy', 'idle']) console.log(summary(name));
+if (!ONLY) for (const name of ['careful', 'greedy', 'idle']) console.log(summary(name));
 
 check('careful clears all 8 levels in at least 80% of runs', () => {
   const all = results.careful.filter(x => x.cleared === NIGHT).length;
@@ -684,17 +687,17 @@ check('challenges: 24, one per level; the tally reads the sim\'s own events (con
   assert.equal(TOTAL, 24); assert.deepEqual(CHALLENGES.map(n => n.length), [8, 8, 8]);
   const st = blankTally(), s = { dawn: 600, dawnMax: 1200 };
   for (const e of [{ type: 'ring', n: 4, gold: 0 }, { type: 'ring', n: 7, gold: 1, called: true }, { type: 'mixed' }, { type: 'snap' }, { type: 'thorn' }, { type: 'eat' }, { type: 'eat' }]) tally(st, e, s);
-  assert.equal(earned(0, 0, st), false, 'nothing is earned before the level ends');
+  assert.equal(earned(0, 7, st), false, 'nothing is earned before the level ends');
   tally(st, { type: 'end', full: true }, s);
   assert.deepEqual({ ...st }, { best: 7, pure: 2, mixed: 1, snaps: 1, thorns: 1, called: 1, eaten: 2, gold: 1, full: true, left: 0.5, done: true });
-  assert.equal(earned(0, 0, st), true, 'night 1 level 1 asks for a ring of 7'); assert.equal(earned(0, 1, st), false, 'a mixed ring loses "no mixed ring"'); assert.equal(earned(0, 6, st), true, 'the golden one');
+  assert.equal(earned(0, 7, st), true, 'night 1 level 8 asks for a ring of 7'); assert.equal(earned(0, 0, st), false, 'and level 1 for a ring of 8'); assert.equal(earned(0, 1, st), false, 'a mixed ring loses "no mixed ring"'); assert.equal(earned(0, 6, st), true, 'the golden one');
   assert.equal(earned(0, 0, { ...st, full: false }), false, 'jars not full: no challenge');
 });
-check('challenges: each is reachable (some hand earns it on 15% of seeds or more) and none is automatic (the clumsy hand under 85%)', () => {
+check('challenges: each is reachable (some hand earns it on 15% of seeds or more) and none is automatic (some hand under 85%)', () => {
   if (MUTATION === 'challenge') for (const n of CHALLENGES) for (const c of n) if (c[0] === 'ring') c[1] = 40;
   const rows = survey(16), bad = [];
   console.log('     ' + rows.map(r => `${r.id} ${Math.max(pct(r.careful, x => x.got), pct(r.big, x => x.got))}/${pct(r.clumsy, x => x.got)}`).join(' · '));
-  for (const r of rows) { const top = Math.max(pct(r.careful, x => x.got), pct(r.big, x => x.got)), low = pct(r.clumsy, x => x.got); if (top < 15) bad.push(`${r.id} best hand ${top}%`); if (low > 85) bad.push(`${r.id} clumsy ${low}%`); }
+  for (const r of rows) { const all = ['careful', 'big', 'clumsy'].map(h => pct(r[h], x => x.got)), top = Math.max(...all), low = Math.min(...all); if (top < 15) bad.push(`${r.id} best hand ${top}%`); if (low > 85) bad.push(`${r.id} every hand ${low}% or more`); }
   assert.deepEqual(bad, []);
 });
 // Parity: with no new options, the rules are main's (a6693b00) step for step. The digests were taken from main's sim.js.

@@ -25,10 +25,12 @@ const KINDS = {
   bat: (st, n) => st.eaten <= n,          // the bat eats n at most
   gold: st => st.gold > 0,                // the golden one caught
 };
+// Chosen from bots.mjs --survey (30 seeds a level, 2026-12-22): each is earned by the careful or the patient hand on
+// 30% to 85% of seeds or by the clumsy hand's many small rings, and none by every hand; bots.mjs asserts it stays so.
 export const CHALLENGES = [
-  [['ring', 7], ['clean'], ['wicks'], ['bat', 2], ['ring', 6], ['early', 50], ['gold'], ['ring', 7]],
-  [['ring', 9], ['ring', 8], ['called', 3], ['ring', 6], ['clean'], ['ring', 5], ['thorns'], ['few', 4]],
-  [['ring', 8], ['early', 40], ['bat', 3], ['wicks'], ['clean'], ['ring', 6], ['few', 4], ['ring', 6]],
+  [['ring', 8], ['clean'], ['early', 50], ['bat', 2], ['ring', 7], ['early', 50], ['gold'], ['ring', 7]],
+  [['ring', 9], ['ring', 10], ['called', 4], ['ring', 8], ['clean'], ['ring', 7], ['ring', 8], ['few', 4]],
+  [['ring', 8], ['early', 40], ['bat', 3], ['early', 50], ['clean'], ['ring', 7], ['few', 4], ['ring', 6]],
 ];
 export const challenge = (night, level) => { const c = CHALLENGES[night]?.[level]; return c ? { kind: c[0], n: c[1] || 0, id: `${night + 1}-${level + 1}` } : null; };
 export function earned(night, level, st) {

@@ -248,3 +248,34 @@ Not verified: no person has played it. On this machine Chromium did not finish l
 - Orbs that keep apart from the flocks instead of drifting into them, so a double takes a deliberate, wider ring and a break is a mistake rather than bad luck. Untested; try it with `node bots.mjs --orb --set=orbPull:0` and a repel rule before choosing.
 - From #334's list in `experiments/NOTES.md`: a level-map marker where each new piece arrives, and a pause-menu guide to the pieces met so far.
 - Putting the orb into a night (night 4, or a level of nights 2 and 3) once t1 has played it. That changes the save shape (`ring:nights.best`) and the chooser, so it waits.
+
+## 2026-12-22 — polish round
+
+Owner: "the small games are mostly fun, but we didn't treat them all the same way … push and polish all of them". No other owner words for this game, so the target rows are **provisional, builder's**.
+
+| What the player decides | What the game must do | What the build does |
+|---|---|---|
+| Ring now, or wait for a bigger ring | Make the bigger ring worth wanting after the jars are easy | A challenge on every level of the three nights (24, `challenges.js`): full jars plus one thing the level's idea makes hard. Shown on the level banner, the pause card, the end card (a star under each jar) and the night chooser |
+| Which colour, on "call" and "sleep" | Show the idea where the eyes are | The called colour sits at the lantern with ×2 and its fireflies wear a slow halo; sleepers are brighter and drift a "z"; an arc round the head shows the thread left; an arc round the lantern shows the lamp rekindling |
+| Where the thread goes, with no clock | One mode that is only that | The still meadow: numbered meadows, fireflies held still, three rings, stars at 25 / 45 / 70 |
+| How hard the hand has to work | Let a slow hand or a keyboard play | Options card (kit/settings.js): fireflies wait while you draw, long thread (×1.5), and the closing rule (was only `?v=b`). Defaults are today's rules |
+
+**Playtest before building** (Chromium 390x844, real page, real-format save with three nights open; `play.mjs`). The machine's load was 350 to 720, and a ring by the CDP mouse took 9 s, so the long sessions used a finger that sends PointerEvents on the page's own frames at 520 px/s (median ring 0.8 to 1.0 s, 60 fps). Those are not trusted events; they enter the same listeners. What happened:
+- Night 2 whole, twice: 8/8 in 133 s, then 7/8 in 154 s. Six of its eight levels were the same four rings of four or five; no thorn was ever cut, "call" filled in two rings, and only "sleep" (24 to 39 s) and one "big" (31 s) took the night's time. The ideas were there and the decision did not change: this is the weakest stretch.
+- Night 3 whole: 7/8 in 195 s. "life" (36 s, twelve rings of three), "swarm" (32 s) and "gale" (missed at 96%) do change the play.
+- Today's meadow, scored: 8/8, 1,245; the scored run was saved as `daily[date] = {score, fills, stars, ring}` (the item "untested" since 2026-11-24). Endless: one round, 76 s; the bat ate 12 and then 18.
+- The slow hand (CDP mouse at 9 s a ring, and held arrow keys at 12 s a ring): three snaps and out on level 1 or 2, score 0 by keys. This is lab-8tpb seen again, and the "doing neither" row for the options.
+- `check.mjs chromium --quick` on the untouched tree failed here at "no page, console or network errors" with "The AudioContext encountered an error from the audio device": the machine, not the page.
+
+**Slices, pass lines written first, results**
+1. Options. Pass: with both off, every night, endless, the orb level and ten dailies play step for step as before; an eased run keeps no best. Result: `bots.mjs --pin` digests equal before and after (`d54bbf9b 8a376608 401aba81 76ef8e3 3c4c5fcd 36d6e6a3 aacbfcdb`); constructed checks for both options; `--mutate=still`, `--mutate=thread` caught. Under either option: no best night, endless best, biggest ring, challenge or still-meadow best, and today's meadow is played as practice without using up the scored run. Decided: an eased night still counts as a night played and may open the next night (opening is access, not a best).
+2. Challenges. Pass: each is reachable (some bot hand earns it on 15% of seeds or more) and none is automatic (some hand under 85%). Result, best of careful and patient / clumsy, 16 seeds: 1-1 100/0 · 1-2 100/31 · 1-3 81/6 · 1-4 63/50 · 1-5 88/0 · 1-6 44/13 · 1-7 63/75 · 1-8 100/19 · 2-1 100/6 · 2-2 94/0 · 2-4 94/0 · 2-5 100/25 · 2-6 63/0 · 2-7 100/19 · 2-8 94/0 · 3-1 50/0 · 3-2 25/63 · 3-3 19/50 · 3-4 44/19 · 3-5 94/75 · 3-6 75/0 · 3-7 63/0 · 3-8 81/19; "call" asks for four called rings, which only the small-ring hand earns. `--mutate=challenge` caught. `bots.mjs --survey` prints what each hand does on every level. No rule, score, star or night changes; kept in the new key `ring:challenges` = `{ v: 1, got: { '2-3': 1 } }`.
+3. Still meadow (the wildcard). Pass: nothing moves, three rings end it, a meadow number is one layout, three plain discs earn one star on most meadows and three on few. Result: discs on 30 meadows score 17 to 81, median 36: one star on 87%, two on 23%, three on 10%. `--mutate=meadow` caught. New key `ring:still` = `{ v: 1, at, best: { n: score } }` (last 60). It does not touch the biggest ring.
+4. Feel. Rings of five or more spark along the whole thread, flare the lantern and buzz; score pops grow with the ring and take its colour; a full level sparks from each jar; the lantern glows with the jars; stars twinkle and one falls now and then (not under reduced motion); a soft tick when the head is close enough to lift; birds at dawn. New fx names: `closeNear`, `challenge`, `challengeAgain`.
+5. Small things: the end-card line names one open challenge; `check.mjs` no longer writes screenshots into another session's folder (`SHOTS`, else the temp folder); `bots.mjs --only=<words>` runs a few checks.
+
+**Tried and dropped**: "keep every wick" and "never touch a thorn" as challenges (every bot hand earned them on 97% to 100%: automatic for bots; a person may differ); a still-meadow note on menus under 760 px tall (no room); real-time CDP mouse for the long sessions (9 s a ring).
+
+**Left for the owner** (built as settings, defaults unchanged): whether fireflies should wait by default under `?keys=1`, and whether the long thread should be the default anywhere. Not built: hold Space to grow a circle by keys (lab-8ykt); what an orb break costs (asked of t1); the orb in a night.
+
+**What no person has played**: all of it. The challenges' wording and whether they pull a person toward bigger rings; whether 25 / 45 / 70 are the right star lines for a hand that winds the thread (only discs were measured); the options on a phone; every sound; the Turkish (AI-written).
