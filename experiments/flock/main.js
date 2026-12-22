@@ -104,9 +104,9 @@ const options = settings('flock', {
   // A tap sends the dog on to its mark, or (as before 2026-12-22) the dog stops when the finger lifts.
   tap: { values: ['send', 'stop'], def: 'send' },
   // 2026-12-22 polish. lie: a "Lie down" button on the field while sheep wait at a closed cross-gate (the same order as
-  // the still press and H). night: the lantern-night experiment, a picture only (art.js lantern).
+  // the still press and H). lantern: the lantern-night experiment, a picture only (art.js lantern).
   lie: { values: ['button', 'press'], def: 'button' },
-  night: { values: ['dusk', 'lantern'], def: 'dusk' },
+  lantern: { values: ['off', 'on'], def: 'off' },
 }, { rec });
 // An old link with ?look=heather still opens on that look, and keeps it as the setting.
 if (['pine', 'heather'].includes(query.get('look'))) options.set('look', query.get('look'));
@@ -463,13 +463,13 @@ el('play').onclick = () => {
 el('pause').onclick = pause;
 let drawOptions = null;
 function optionsPanel() {
-  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'], tap: ['tapSend', 'tapStop'], lie: ['lieShow', 'lieHide'], night: ['nightDusk', 'nightLantern'] };
-  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'], tap: ['send', 'stop'], lie: ['button', 'press'], night: ['dusk', 'lantern'] };
+  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'], tap: ['tapSend', 'tapStop'], lie: ['lieShow', 'lieHide'], lantern: ['lanternOff', 'lanternOn'] };
+  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'], tap: ['send', 'stop'], lie: ['button', 'press'], lantern: ['off', 'on'] };
   drawOptions = options.panel(el('settings'), {
     label: id => t(id),
     name: (id, v) => t(names[id][values[id].indexOf(v)]),
-    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : id === 'tap' ? t('tapLine') : id === 'night' ? t('nightLine') : null,
-    onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look' || id === 'night') paint(); },
+    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : id === 'tap' ? t('tapLine') : id === 'lantern' ? t('lanternLine') : null,
+    onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look' || id === 'lantern') paint(); },
   });
 }
 el('options-open').onclick = () => { if (screen !== 'paused') return; if (!drawOptions) optionsPanel(); else drawOptions(); display('options'); };
@@ -797,7 +797,7 @@ function paint() {
   }
   const still = reducedMotion.matches;
   draw(ctx, game, { clock: still && (!game.started || guide) ? 1.7 : clock, look: options.get('look'), pressed: target, guide,
-    picture: shown, hand: !hints.hold.shown && !hints.outrun.shown, keys: byKeys, arcs: previews(), night: options.get('night') === 'lantern',
+    picture: shown, hand: !hints.hold.shown && !hints.outrun.shown, keys: byKeys, arcs: previews(), night: options.get('lantern') === 'on',
     sent: owner === null && target && clock - sentAt < .6 ? (still ? .5 : (clock - sentAt) / .6) : null });
 }
 // Sound for what the flock does (kit/fx.js names each one in a log a check can read): a bleat when a sheep takes

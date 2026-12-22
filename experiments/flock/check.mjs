@@ -511,11 +511,17 @@ async function playWave(page, input, carried, finishWave) {
 }
 
 async function selectEvening(page, level) {
-  if ((await state(page)).screen === 'end') await page.tap('#end-evenings');
-  else {
-    await page.tap('#pause');
-    await page.tap('#evenings');
-  }
+  // An evening's end card comes 0.65 s after it ends, and a Pause inside that gap goes to the end card, not the pause
+  // card: wait the gap out, then take the map button of whichever card is up. If neither comes, say what the page shows
+  // (lab-qvhx: on hosted Linux neither map button showed after Pause; the cause was never seen).
+  await page.waitForFunction(() => { const s = window.flockState(); return s.screen !== 'play' || s.game.status === 'play'; }, null, { polling: 50 });
+  if ((await state(page)).screen === 'play') await page.tap('#pause');
+  const card = await page.waitForFunction(() => { const s = window.flockState().screen; return s === 'paused' || s === 'end' ? s : false; }, null, { polling: 50, timeout: 10000 })
+    .then(handle => handle.jsonValue(), async () => {
+      const { screen, game, pressed } = await state(page);
+      assert.fail(`no pause or end card before the map: screen ${screen}, status ${game.status}, evening ${game.level}, pressed ${pressed}, time ${game.time.toFixed(2)}`);
+    });
+  await page.tap(card === 'end' ? '#end-evenings' : '#evenings');
   await page.getByRole('button', { name: 'Evening ' + level, exact: true }).tap();
   await waitForScreen(page, 'play');
   const { game } = await state(page);
@@ -1786,22 +1792,22 @@ try {
   } catch (error) { process.exitCode = 1; console.error('leash', error); }
   if (process.argv[2] !== 'webkit') try {
     // Lantern night (Options, an experiment): dark away from the dog, lit round it; off by default; in the run's options.
-    await phone(seeded(2) + `; localStorage.setItem('flock:set:night', 'lantern')`, async page => {
+    await phone(seeded(2) + `; localStorage.setItem('flock:set:lantern', 'on')`, async page => {
       await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
       await page.touchscreen.tap(...await at(page, 180, 400));
       await page.waitForFunction(() => Math.abs(flockState().game.dog.y - 400) < 6, null, { polling: 50 });
       const light = () => page.evaluate(() => {
         const c = document.getElementById('field'), g = c.getContext('2d'), k = c.width / 360;
         const lum = (x, y) => { const d = g.getImageData(Math.round(x * k) - 4, Math.round(y * k) - 4, 8, 8).data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; return sum / 64; };
-        return { near: lum(200, 420), far: lum(90, 500), night: flockState().options.night };
+        return { near: lum(200, 420), far: lum(90, 500), lantern: flockState().options.lantern };
       });
       const lit = await light();
-      assert.ok(lit.night === 'lantern' && lit.far < 22 && lit.near > lit.far + 20, 'dark away from the dog, lit round it: ' + JSON.stringify(lit));
+      assert.ok(lit.lantern === 'on' && lit.far < 22 && lit.near > lit.far + 20, 'dark away from the dog, lit round it: ' + JSON.stringify(lit));
       await page.tap('#pause'); await page.tap('#options-open');
       await page.locator('#settings .setting', { hasText: 'lantern night' }).locator('button', { hasText: 'Off' }).tap();
       await page.tap('#options-done'); await page.tap('#resume'); await waitForScreen(page, 'play'); await page.waitForTimeout(200);
       const dusk = await light();
-      assert.ok(dusk.night === 'dusk' && dusk.far > lit.far + 15, 'the option turns the field back to dusk: ' + JSON.stringify(dusk));
+      assert.ok(dusk.lantern === 'off' && dusk.far > lit.far + 15, 'the option turns the field back to dusk: ' + JSON.stringify(dusk));
     });
     console.log('ok   flock lantern night');
   } catch (error) { process.exitCode = 1; console.error('lantern', error); }
