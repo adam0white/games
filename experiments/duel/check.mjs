@@ -757,19 +757,55 @@ async function practice(browser) {
     assert.deepEqual(errors, [], `page errors in practice (${name})`);
     await context.close();
   }
+  // A fresh device: the Sound switch on practice's pause card keeps the Sound choice and makes no ladder key.
+  {
+    const { context, page, errors } = await open(browser, { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await page.goto(`${base}/duel/?seed=5&fast=1`);
+    await step('a new player: Sound on the practice pause card writes the Sound choice and no ladder', async () => {
+      await page.tap('#toPractice'); await page.tap('#kinds [data-kind="tug"]');
+      await until(page, () => window.duelState().phase === 'play', 'practice tug');
+      await page.tap('#pause'); await page.tap('#sound2');
+      const kept = await page.evaluate(() => [localStorage.getItem('duel-save'), localStorage.getItem('duel-ladder')]);
+      assert.equal(JSON.parse(kept[0]).sound, false, 'the Sound choice is kept'); assert.equal(JSON.parse(kept[0]).matches, 0);
+      assert.equal(kept[1], null, 'no ladder key from practice');
+      await page.tap('#quit');
+    });
+    assert.deepEqual(errors, [], 'page errors on a fresh device');
+    await context.close();
+  }
+  // With ?seed= a practice session takes none of the seeded matches: the next ladder match opens as it would without one.
+  await step('a seeded ladder match opens the same after a practice session', async () => {
+    const opener = async practised => {
+      const { context, page } = await open(browser, { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      await page.addInitScript(seeded => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); for (const [k, v] of Object.entries(seeded)) localStorage.setItem(k, v); } }, SEEDED);
+      await page.goto(`${base}/duel/?seed=5&fast=1`);
+      if (practised) {
+        await page.tap('#toPractice'); await page.tap('#kinds [data-kind="tug"]');
+        await until(page, () => window.duelState().phase === 'play', 'practice before the ladder');
+        await page.tap('#pause'); await page.tap('#quit');
+      }
+      await page.tap('#toSolo'); await page.tap('[data-rank="3"]');
+      await until(page, () => window.duelState().phase === 'play', 'the ladder match');
+      const st = await state(page), first = [st.kind, st.deck];
+      await context.close();
+      return first;
+    };
+    assert.deepEqual(await opener(true), await opener(false));
+  });
   // Keyboard and mouse, on a computer.
   const { context, page, errors } = await open(browser, { viewport: { width: 1280, height: 800 } });
   await page.goto(`${base}/duel/?seed=5&fast=1&keys=1`);
   await page.keyboard.press('Shift'); await sleep(200); // any first key marks the game opened for the homes, as a first touch does
   const before = await stored(page);
   await step('keyboard: Enter on Practice, Enter on the first duel, Space plays, P pauses, Enter on Another duel', async () => {
+    await page.evaluate(() => { window.__said = []; const el = document.getElementById('duelStatus'); new MutationObserver(() => window.__said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); });
     await page.focus('#toPractice'); await page.keyboard.press('Enter');
     await until(page, () => document.activeElement?.dataset.kind === 'tug', 'the first duel has focus');
     await page.keyboard.press('Enter');
     await until(page, () => window.duelState().phase === 'play', 'keyboard practice');
     for (let n = 0; n < 600 && (await state(page)).practice.duels < 1; n++) { await page.keyboard.press('Space'); await sleep(40); }
     assert.equal((await state(page)).practice.won, 1, 'Space wins a practice tug');
-    assert.match(await page.textContent('#duelStatus'), /Practice$/, 'the board says Practice where a match says the score');
+    await until(page, () => window.__said.includes('Tug of war · Got it! · Practice'), 'the status says the practice duel was won, and Practice where a match says the score');
     await page.keyboard.press('p');
     assert.equal((await state(page)).paused, true);
     await page.focus('#otherDuel'); await page.keyboard.press('Enter');

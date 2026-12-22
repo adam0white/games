@@ -271,6 +271,9 @@ function moveKeys() {
   kb.px = Math.max(0.1, Math.min(0.9, kb.px)); kb.py = Math.max(0.06, Math.min(0.9, kb.py));
 }
 
+// A new match or practice starts with the keyboard's paddle at its home: it used to stay where the last match left it,
+// so the first arrow press of the next hockey duel could move it the wrong way (review, 2026-12-22).
+function homeKeys() { kb.px = 0.5; kb.py = 0.75; }
 function clearInput() {
   pointers.clear();
   for (const list of [...pending, ...releases, kb.pads]) list.length = 0;
@@ -291,7 +294,7 @@ function start(mode) {
   match = { rank, win, deck };
   s = createMatch({ seed: seedValue, only: ONLY, first: save.matches === 0 && deck.includes('tug') ? 'tug' : null, second: rank === 0 || save.matches === 0 ? 'pump' : null, intro: FAST ? 1 : undefined, kinds: deck, win });
   bot = solo ? makeBot(rankSkill(rank, set.get('bot')), seedValue ^ 0x5bd1e995) : null;
-  clearInput();
+  clearInput(); homeKeys();
   ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
@@ -306,8 +309,9 @@ const SLOW = (b => ({ ...b, react: b.react * 1.6, rate: b.rate * 0.6, speed: b.s
 // Seed launch ends when both sides have shot: once the player has, nobody's five shots go at once for no points, so
 // the round does not sit until the time limit.
 const nobody = { act: st => { const inp = blank(); if (st.kind === 'launch' && st.phase === 'play' && st.d.shots[0] >= LAUNCH.shots) inp.releases.push({ seconds: LAUNCH.minHold }); return inp; } };
+let practiceNo = 0; // practice counts its own seeds: with ?seed= it takes none of the numbers the ladder and friend matches use
 function practiceMatch() { // a fresh run of the same duel; the page never lets a practice match end
-  const seedValue = query.has('seed') ? (Number(query.get('seed')) >>> 0) + seedNo++ : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
+  const seedValue = query.has('seed') ? ((((Number(query.get('seed')) >>> 0) ^ 0x9e3779b9) + practiceNo++) >>> 0) || 1 : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
   match = { rank: null, win: 4, deck: [practice.kind] };
   s = createMatch({ seed: seedValue, only: practice.kind, intro: FAST ? 1 : undefined, win: 4 });
   bot = practice.partner === 'slow' ? makeBot(SLOW, seedValue ^ 0x5bd1e995) : nobody;
@@ -318,7 +322,7 @@ function startPractice(kind) {
   solo = 'practice'; matchNo++;
   practice = { kind, partner: pset.get('partner'), duels: 0, won: 0 };
   practiceMatch();
-  clearInput();
+  clearInput(); homeKeys();
   ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
@@ -457,7 +461,7 @@ function startLink(go, ls) {
   solo = null; bot = null;
   link.m = { ls, s, me: link.me, onTick };
   link.acc = 0; link.stalledAt = null; link.wait = false; link.startAt = performance.now() + (go.hold || 0); // host: when the go reaches the guest
-  clearInput();
+  clearInput(); homeKeys();
   ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1;
   $('wait').hidden = true;
   screen = 'play'; show('play');
@@ -611,7 +615,8 @@ $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', toMenu);
 $('endMenu').addEventListener('click', toMenu);
 for (const i of [0, 1]) $(`re${i}`).addEventListener('click', () => rematch(i));
-for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { load(); save.sound = !save.sound; store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
+// From practice only the Sound choice is kept: the ladder key is not made or rewritten.
+for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { load(); save.sound = !save.sound; if (practice) { const { ladder, ...first } = save; writeJson(KEY, first); } else store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
 
 // ---------------------------------------------------------------- effects
 function ring(x, y, i) { fx.push({ t: 'ring', x, y, r: 8, life: 0.45, max: 0.45, color: cols(i)[1] }); }
@@ -872,6 +877,7 @@ function describeDuel() {
   if (s.phase === 'result') {
     if (raceTimedOut()) details.push(tr('timeUp'));
     if (s.d.winner < 0) details.push(tr('drawShort'));
+    else if (practice) details.push(tr(s.d.winner === i ? 'gotIt' : 'again')); // a match says it with the score; practice has none
   } else details.push(goal());
   boardKeys.update();
   $('duelStatus').textContent = [...details, matchScore(i)].join(' · ');
