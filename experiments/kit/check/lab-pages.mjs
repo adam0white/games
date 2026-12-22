@@ -208,7 +208,7 @@ export const labPages = {
     menu: '#quit', sound: '#sound2', changed: { 'night-bells:save': { tries: 1 } },
     state: () => { const s = window.bellsState?.(); return s && { screen: s.screen, t: s.t }; },
     verify: () => ({ save: window.bellsState().saved, play: document.querySelector('#play').ariaLabel }),
-    expect: { save: saves.bells, play: 'Play level 2' },
+    expect: { save: saves.bells, play: 'Play night 2' },
     touch: ringBell,
     hint: { delay: 1600, timing: { start: '#play' }, input: ringBell },
     // The menu's belfry stays above the card (2026-12-01: on a Pixel 7, 412 x 915, a bell sat on the eyebrow and the frame
