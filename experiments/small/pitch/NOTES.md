@@ -65,3 +65,49 @@ A small game at `/small/pitch/` (built 2026-11-24 at `/lab/pitch/`, moved 2026-1
 | 5 | **Little reason to come back once the book is done.** 18/18 says "Book finished!" and stops. A solved puzzle has nothing left. Level 8 beat every modelled player but Hard itself (0% for the naive and the Medium model), so the top is a wall, and each match is on the same 8 x 10 sheet | Book end seen in the browser; level 8 from Node (`len.mjs` in the round's scratch folder) |
 
 Also seen: the menu says "Easy bot" where the HUD says "Level 1 bot"; the daily on 2026-12-20 had a 3-line answer (37 of 60 measured days do); canvas effects ignore reduced motion. The brief asked whether "the three twists" are real choices: they are the drawing, wordless learning and the daily, which are features, not choices; the choices are in the table above.
+
+### What was built (pass lines, then what was measured)
+
+The pass lines below were fixed while building and written here before the browser check steps ran. Each has a named step in `check.mjs` (`polish`, run alone with `--polish-only`) or a section in `bots.mjs`.
+
+| Slice | Pass line | Measured |
+|---|---|---|
+| Trail (weak 1) | On my turn the page's highlighted lines equal the last turn of the other side, at every one of my taps in a level 5 match; off by setting, and never in the daily, a puzzle or a keeper's page | `bots.mjs` extras: equal at 2058 points of 40 bot games; mutation `--mutate=trail` fails it. Browser step: see Checks |
+| Pace (weak 1) | "Quick" draws a 23-line bot turn in at most half the steady time and no line in under 90 ms; steady numbers unchanged (250/150/380 ms) | 6.7 s steady, 3.1 s quick (`bots.mjs`) |
+| Refusals and the live region (weak 2) | A tap on the ball and a tap on a used line each give their own fx and sentence and draw nothing; Enter with no ring answers; `#say` (polite) names the pick, what it does, and the bot's turn | Browser: fx `show` and `blocked`, segments unchanged; sentences as in `words.js` |
+| Cards (weak 3) | The between card never covers the ball where the sheet ended (20 px clear); the end card shows 8 ladder pips and one line about the match, and all of it fits at 360 x 740 and 320 x 568; on the 4 x 6 picture title and result are 8 px apart | Browser: card 66 to 218 px with the ball at 606; puzzle 9 picture title ends at 96.9, result starts at 119.9 (was overlapping) |
+| Keeper's pages (weak 4) | Eight pages; Blue cannot score; every way to end the turn is searched; at least one is safe and at most 40% are; Medium's own move is unsafe; an unsafe end is answered on screen by Red's scoring chain | Safe share % 38 30 28 25 22 19 13 6; mutation `--mutate=keeper` fails it; browser: page 1 unsafe then safe, saved under `pitch:keeper` |
+| Stars and records (weak 5) | A puzzle solved in its fewest lines without the pencil's help earns a star; none after the pencil showed the way; records only from ladder matches and unassisted solves | Browser: puzzle 9 star saved, `pitch:stats.stars = {tiny:1}` |
+| Friendlies (weak 5) | A match on another pitch size or against a chosen level changes none of `pitch:more.rung`, `pitch:v1.played`, `wins`, records; recorded outcome `finished` | Browser step: see Checks |
+
+Bugs fixed: picture header overlap on narrow pitches; between card over the bottom goal; "again!" unreadable over ink (paper-coloured outline); canvas burst and net flash now skipped under reduced motion; menu said "Easy bot" where the HUD says "Level 1 bot".
+
+**Wildcard: the time-lapse.** A tap on the end card's picture draws the whole sheet again, line by line, then returns to the card; any tap stops it. It changes no state and records one `lapse` event. To remove it: delete `startLapse` to `endLapse` in `main.js` and make `#replay` a plain `div`.
+
+### Settings (kit/settings, in the Options card; all spread into `rec.start`)
+
+| Key | Values | Default |
+|---|---|---|
+| `pitch:set:trail` | on, off | on (a new look; no change to what a move does) |
+| `pitch:set:pace` | steady, quick | steady (as before) |
+| `pitch:set:pitch` | classic 8 x 10, small 6 x 8, wide 10 x 8, long 6 x 12 | classic (as before); any other makes bot matches friendlies |
+| `pitch:set:bot` | ladder, 1 to 8 | ladder (as before); a chosen level makes the match a friendly |
+
+New storage keys: the four above, `pitch:stats` (`{chain, top, stars}`), `pitch:keeper` (`{id: {tries, solved, at}}`). `pitch:v1`, `pitch:more`, `pitch:hint` keep their formats. The first match (small pitch, level 1) ignores the pitch and bot settings. Keeper's pages are outside the book's 18, the daily and the ladder.
+
+### Tried and dropped
+
+- A change to the daily (37 of 60 measured days have a 3-line answer): past and future picks must not change; it needs a dated switch, so it is an idea for the owner, not built.
+- Words on the daily's miss and result toasts, and resuming an attempt: another thread owns that code path (lab-ff5h).
+- A separate replay button on the end card: it overflowed the row at 320 px; the picture is the button.
+- Undo, or a rewind after conceding: assisted play that would need its own no-ladder rules.
+- A smoother ladder as a setting: a chosen level as a friendly does the job with less.
+- An alternative order for puzzles 1 to 4: the owner question is open; the keeper's pages add the missing idea without touching the set.
+
+### Not verified. No person has played this.
+
+- Whether the keeper's pages teach defence, whether their order feels like a rise, and whether the trail helps or distracts: no person has tried them. Their difficulty is a count of safe ways, not a measured solve rate.
+- Screen reader speech was not heard; only the live region's text was read back.
+- Sound was not heard (the machine's audio device raised errors throughout).
+- Keyboard play of a keeper's page, two players on a non-classic pitch, and pages 2 to 8 in the browser: not run (pages 2 to 8 are checked in Node only).
+- Firefox and WebKit: not run this round.

@@ -4,7 +4,7 @@
 export const SIZES = { classic: [8, 10], small: [6, 8], wide: [10, 8], long: [6, 12] };
 
 // How long the bot takes to draw the i-th line of one turn (ms). Steady is the pace the game always had. Quick starts
-// faster and speeds up along a chain, so a 23-line bot turn takes 2.4 s in place of 5.8 s.
+// faster and speeds up along a chain, so a 23-line bot turn takes 3.1 s in place of 6.7 s (bots.mjs measures it).
 export const botMs = (pace, i) => (pace === 'quick' ? Math.max(90, Math.round(150 * 0.88 ** i)) : 250);
 export const humanMs = pace => (pace === 'quick' ? 100 : 150);
 export const botWait = pace => (pace === 'quick' ? 220 : 380);

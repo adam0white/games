@@ -40,7 +40,7 @@
   .dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; display: inline-block; }
   .dots i.used { background: currentColor; }
   .dots i.won { background: #2f8a4a; border-color: #2f8a4a; }
-  #pic { display: block; width: auto; max-width: 100%; max-height: calc(100dvh - 300px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: 10px auto 4px; border-radius: 6px; box-shadow: 0 2px 10px #4a3f2a30; transform: rotate(-1deg); background: var(--paper); }
+  #pic { display: block; width: auto; max-width: 100%; max-height: calc(100dvh - 326px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: 10px auto 4px; border-radius: 6px; box-shadow: 0 2px 10px #4a3f2a30; transform: rotate(-1deg); background: var(--paper); }
   #end .card { padding: 16px 16px 14px; }
   #hud { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 12px; right: 12px; height: 48px; display: none; align-items: center; justify-content: space-between; pointer-events: none; }
   #hud.on { display: flex; }
@@ -67,6 +67,8 @@
   .table #turn { max-width: calc(100% - 24px); white-space: normal; overflow-wrap: anywhere; text-align: center; }
   #between { align-items: flex-end; pointer-events: none; }
   #between .card { pointer-events: auto; padding: 14px 16px; margin-bottom: 44px; }
+  #between.top { align-items: flex-start; }
+  #between.top .card { margin: 52px 0 0; }
   #between h2 { font-size: 30px; }
   #toast { position: fixed; left: 0; right: 0; top: calc(64px + env(safe-area-inset-top)); text-align: center; font: 700 26px var(--hand); pointer-events: none; opacity: 0; transition: opacity .25s; }
   #toast.on { opacity: 1; }
@@ -88,6 +90,35 @@
   .tile small { font: 700 12px system-ui, sans-serif; color: var(--blue); }
   .tile.done { background: #e9efff; border-color: var(--blue); color: var(--blue); }
   .tile:disabled { opacity: .35; }
+  .tile.keep small { color: var(--red); }
+  .tile.keep.done { background: #fdecea; border-color: var(--red); color: var(--red); }
+  #book h3 { font: 700 22px/1.1 var(--hand); margin: 14px 0 0; }
+  #book h3 + p { margin: 4px 0 0; }
+  #keeperGrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 8px; }
+  #keeperGrid .tile { min-height: 44px; font-size: 19px; }
+  /* 2026-12-22: the line under the result, the ladder's eight pips, the picture as a button, the options card. */
+  #endMore { margin: 2px 0 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pips { display: inline-flex; gap: 3px; vertical-align: middle; margin-right: 4px; }
+  .pips i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--blue); display: inline-block; }
+  .pips i.on { background: var(--blue); }
+  .pips i.now { background: var(--blue); box-shadow: 0 0 0 2px #fffdf6, 0 0 0 3.5px var(--blue); margin: 0 3px; }
+  #replay { all: unset; display: block; position: relative; width: fit-content; max-width: 100%; margin: 0 auto; cursor: pointer; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
+  #replay:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  #replay::after { content: ''; position: absolute; right: -12px; bottom: -10px; width: 30px; height: 30px; border-radius: 50%; background: #fffdf7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231d4fb8' d='M9 6.5v11l9-5.5z'/%3E%3C/svg%3E") center / 20px no-repeat; border: 1.5px solid #26262a55; box-shadow: 0 2px 0 #26262a22; }
+  #replay:disabled { cursor: default; }
+  #replay:disabled::after { display: none; }
+  .row button.icon { flex: 0 0 48px; padding: 0; display: inline-grid; place-items: center; }
+  .row button.icon svg { width: 22px; height: 22px; }
+  #options .card { text-align: left; }
+  #options h2 { text-align: center; }
+  .setting { margin: 12px 0 0; font-size: 14px; }
+  .setting b { font-weight: 700; }
+  .setting button { min-height: 44px; min-width: 44px; padding: 6px 12px; margin: 4px 6px 2px 0; font-size: 15px; border-radius: 12px; }
+  .setting button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .setting small { color: #5d5a52; }
+  #recordsLine { margin-top: 14px; }
+  .sr { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 400px) { #menu .row, #paused .row { gap: 6px; } #menu .row button, #paused .row button { font-size: 14px; line-height: 1.15; padding: 6px 3px; } #menu .row button.icon, #paused .row button.icon { flex-basis: 44px; padding: 0; } #menu .row button.lang, #paused .row button.lang { min-width: 56px; gap: 4px; } }
   /* Motion through CSS: a card arrives, the turn pill bumps, the paper shakes on a goal or a miss. */
   .screen.on .card { animation: cardIn .22s ease-out; }
   @keyframes cardIn { from { transform: translateY(14px) scale(.98); opacity: 0; } }
@@ -96,10 +127,10 @@
   canvas.bump { animation: shake .34s ease-out; }
   @keyframes shake { 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-2px, 1px); } 80% { transform: translate(2px, 0); } }
   @media (prefers-reduced-motion: reduce) { .screen.on .card, #turn.bump, canvas.bump { animation: none; } }
-  @media (max-height: 680px) { h1 { font-size: 40px; } .card { padding: 16px; } .stack { margin-top: 12px; gap: 8px; } #pic { max-height: calc(100dvh - 270px); } }
+  @media (max-height: 680px) { h1 { font-size: 40px; } .card { padding: 16px; } .stack { margin-top: 12px; gap: 8px; } #pic { max-height: calc(100dvh - 296px); } }
   /* The return link to the small games takes one more row on the end card. */
-  #end .card:has(> .kit-home) #pic { max-height: calc(100dvh - 350px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-  @media (max-height: 680px) { #end .card:has(> .kit-home) #pic { max-height: calc(100dvh - 318px); } }
+  #end .card:has(> .kit-home) #pic { max-height: calc(100dvh - 376px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  @media (max-height: 680px) { #end .card:has(> .kit-home) #pic { max-height: calc(100dvh - 344px); } }
 </style>
 </head>
 <body>
@@ -110,6 +141,7 @@
 <div id="roomStatus" role="status" hidden></div>
 <div id="turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 21l2.2-6.6L15.8 3.8a2 2 0 0 1 2.8 0l1.6 1.6a2 2 0 0 1 0 2.8L9.6 18.8zM6.4 15.6l2 2"/></svg><span id="turnText"></span></div>
 <div id="toast" role="status"></div>
+<div id="say" class="sr" role="status" aria-live="polite"></div>
 <section id="menu" class="screen veil on"><div class="card">
   <h1><span class="b" data-i18n="titleA">Paper</span> <span class="r" data-i18n="titleB">Pitch</span></h1>
   <p class="quiet" data-i18n="tagline">Draw the ball into the top goal. Land on ink and you go again.</p>
@@ -122,7 +154,7 @@
       <button id="two" data-i18n="two">Two players, one phone</button>
     </div>
   </div>
-  <div class="row"><button id="soundMenu"></button><button id="musicMenu"></button><button id="langMenu" class="lang"></button></div>
+  <div class="row"><button id="soundMenu"></button><button id="musicMenu"></button><button id="optMenu" class="icon" data-i18n-aria="options"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 7h9m5 0h2M4 12h3m5 0h8M4 17h11"/><circle cx="15.5" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="9.5" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.5" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button><button id="langMenu" class="lang"></button></div>
 </div></section>
 <section id="friendCard" class="screen veil" aria-labelledby="friendTitle"><div class="card">
   <h2 id="friendTitle" data-i18n="friend">Play a friend</h2>
@@ -146,13 +178,22 @@
   <h2 id="bookTitle" data-i18n="bookTitle">Puzzle book</h2>
   <p class="quiet"><span data-i18n="bookLine">Score in one turn. Each page has one new trick.</span> <b id="bookCount"></b></p>
   <div id="bookGrid"></div>
+  <h3 data-i18n="keeperTitle">Keeper's pages</h3>
+  <p class="quiet"><span data-i18n="keeperLine">Red is about to score. End your turn where Red has no way in.</span> <b id="keeperCount"></b></p>
+  <div id="keeperGrid"></div>
   <div class="row"><button id="bookMenu" data-i18n="menu">Menu</button></div>
+</div></section>
+<section id="options" class="screen veil" aria-labelledby="optionsTitle"><div class="card">
+  <h2 id="optionsTitle" data-i18n="options">Options</h2>
+  <div id="setPanel"></div>
+  <p id="recordsLine" class="quiet"></p>
+  <div class="row"><button id="optBack" data-i18n="back">Back</button></div>
 </div></section>
 <section id="paused" class="screen veil"><div class="card">
   <h2 id="pauseTitle" data-i18n="pencilsDown">Pencils down</h2>
   <div class="stack"><button id="resume" class="primary" data-i18n="resume">Resume</button></div>
   <div class="row"><button id="restart" data-i18n="restart">Restart</button><button id="quit" data-i18n="menu">Menu</button></div>
-  <div class="row"><button id="soundPause"></button><button id="musicPause"></button><button id="langPause" class="lang"></button></div>
+  <div class="row"><button id="soundPause"></button><button id="musicPause"></button><button id="optPause" class="icon" data-i18n-aria="options"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 7h9m5 0h2M4 12h3m5 0h8M4 17h11"/><circle cx="15.5" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="9.5" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.5" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button><button id="langPause" class="lang"></button></div>
 </div></section>
 <section id="between" class="screen"><div class="card">
   <h2 id="betweenTitle"></h2><p id="betweenLine" class="quiet"></p>
@@ -160,7 +201,8 @@
 </div></section>
 <section id="end" class="screen veil"><div class="card">
   <h2 id="endTitle"></h2>
-  <img id="pic" alt="The finished pitch">
+  <button id="replay" data-i18n-aria="watchAgain"><img id="pic" alt="The finished pitch"></button>
+  <p id="endMore" class="quiet" hidden></p>
   <p id="endLine" class="quiet"></p>
   <p id="roomEndStatus" class="quiet" role="status" hidden></p>
   <div class="stack"><button id="again" class="primary" data-i18n="rematch">Rematch</button></div>
