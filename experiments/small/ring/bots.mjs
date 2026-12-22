@@ -26,7 +26,7 @@ const RMAX = Math.floor(THREAD / (2 * Math.PI + 0.9)) - 4;
 function radiusAt(t) { return t < 0.8 ? 1.25 - 0.4 * t / 0.8 : t < 1.4 ? 0.85 + 0.15 * (t - 0.8) / 0.6 : 1; }
 // The finger is never teleported: between rings it travels (lifted) at TRAVEL units a step to the lasso's start.
 const TRAVEL = 14;
-function lasso() {
+function lasso(SPEED = 9) {
   let plan = null, fx = W / 2, fy = H * 0.8;
   return {
     get busy() { return !!plan; },
@@ -65,8 +65,8 @@ function mothNear(s, cx, cy, r) {
 // Without a hand it is exactly the careful bot of main (the parity check depends on that).
 // On the red orb's level: `orb` set, it keeps the orb out of orange rings and draws mint rings wide enough to take it in;
 // unset, it plays as if the orb were not there (the bot that must fail the level).
-function careful(hand = null, orb = false, patient = false) {
-  const pen = lasso();
+function careful(hand = null, orb = false, patient = false, speed = 9) {
+  const pen = lasso(speed);
   let tick = 0, r = hand ? hand.seed | 0 : 0;
   const rand = () => { r = (r + 0x6D2B79F5) | 0; let t = Math.imul(r ^ (r >>> 15), r | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   return s => {
@@ -283,6 +283,26 @@ if (process.argv.includes('--pin')) {
   const got = pagePin(); console.log(JSON.stringify(got));
   if (PAGE_PIN) assert.deepEqual(got, PAGE_PIN);
   console.log(PAGE_PIN ? 'page pin holds' : 'no pin set'); process.exit(0);
+}
+// --slow: a hand that takes about ten seconds a ring (a keyboard, an agent, a loaded machine: lab-8tpb), on every level,
+// under each value of the 'wait' option and the long thread. Prints levels full, mean fill and wicks lost.
+function slowHand(opts, n = 10, speed = 0.75) {
+  let full = 0, fill = 0, snaps = 0, runs = 0; const per = [];
+  for (const [night, level] of ALL) {
+    let f = 0;
+    for (let i = 0; i < n; i++) {
+      const sd = 7000 + i * 104729 + night * 8 + level, s = create(sd, { ...PAGE, ...opts, night, start: level, single: true }), b = careful(null, false, false, speed);
+      let guard = 0;
+      while (s.phase !== 'done' && guard++ < 60 * 60 * 30) { const p = b(s); step(s, p ? p[0] : NaN, p ? p[1] : NaN); }
+      full += s.cleared; f += s.cleared; fill += Math.min(1, s.light / s.target); snaps += s.counts.snaps; runs++;
+    }
+    per.push(Math.round(100 * f / n));
+  }
+  return { full: Math.round(100 * full / runs), fill: Math.round(100 * fill / runs), snaps: +(snaps / runs).toFixed(2), per };
+}
+if (process.argv.includes('--slow')) {
+  for (const [name, o] of [['off', {}], ['wait: fireflies', { still: 1 }], ['wait: + moths, bat', { still: 2 }], ['wait: + dawn', { still: 3 }], ['wait: + dawn, long thread', { still: 3, threadScale: 1.5 }], ['long thread only', { threadScale: 1.5 }]]) { const r = slowHand(o, SEEDS > 12 ? 10 : SEEDS); console.log(`${name.padEnd(26)} full ${r.full}% fill ${r.fill}% snaps ${r.snaps} | ${r.per.join(' ')}`); }
+  process.exit(0);
 }
 // --survey: what each hand does on every level, for choosing and checking the challenges (challenges.js).
 function survey(n = SEEDS) {
@@ -638,6 +658,11 @@ check('option still: fireflies hold their place while the thread is down, moths 
   assert.equal(on.held, 0, 'with the option, no firefly moves under a live thread');
   assert.ok(on.moth > 1, 'the moth keeps flying'); assert.ok(on.after > 0.5, 'they move again once the finger lifts');
   assert.ok(off.held > 0.5, 'without the option they move while the thread is down');
+});
+check('option wait, as the page sets it (fireflies, moths, bat and dawn hold while the thread is down): a hand that takes ten seconds a ring fills most levels; without it, few', () => {
+  const off = slowHand({}, 2), on = slowHand({ still: MUTATION === 'wait' ? 1 : 3 }, 2);
+  console.log(`     ten-second hand, 24 levels x 2: off ${off.full}% full, ${off.snaps} snaps a level; waiting ${on.full}% full, ${on.snaps} snaps`);
+  assert.ok(off.full < 25, `off ${off.full}%`); assert.ok(on.full >= 85, `waiting ${on.full}%`); assert.equal(on.snaps, 0);
 });
 check('option long thread: the thread holds 1.5 times its length, on the short-thread level too; normal is unchanged (constructed)', () => {
   const longest = (level, scale) => { const s = blank(...level, { ...PAGE, threadScale: MUTATION === 'thread' ? 1 : scale }); let most = 0; for (let k = 0; k < 400; k++) { step(s, 10 + (k % 80) * 4.2, 60 + Math.floor(k / 80) * 60 + (k % 80) * 0.3); most = Math.max(most, s.tlen); } return most; };

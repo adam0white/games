@@ -388,7 +388,7 @@ function move(s) {
       continue;
     }
     // The setting 'fireflies wait while you draw': everything but the moths holds its place and its blink.
-    if (held && k !== MOTH) continue;
+    if (held && (k !== MOTH || s.opts.still >= 2)) continue;
     s.age[i]++;
     let ax = 0, ay = 0, max = 0.55;
     if (k === FLY && def.life && s.age[i] > def.life * 60) { s.kind[i] = NONE; s.wait2[i] = 40; s.ev.push({ type: 'fade', x: s.x[i], y: s.y[i], color: s.col[i] }); continue; }
@@ -508,7 +508,7 @@ function events(s) {
       if (i >= 0) { edge(s, i, ORB, 4); s.ev.push({ type: 'orb' }); } else s.orbWait = 30;
     }
   }
-  if (def.bat) bat(s);
+  if (def.bat && !(s.opts.still >= 2 && s.hx === s.hx && s.t1 > s.t0)) bat(s);
 }
 
 // The bat picks the firefly with the most same-colour neighbours, warns for a second, then homes on it and eats what it passes.
@@ -585,7 +585,8 @@ export function step(s, hx, hy) {
     if (s.ringsLeft <= 0) { s.phase = 'done'; s.reason = 'rings'; clearThread(s); s.ev.push({ type: 'over', reason: 'rings' }); }
     return s;
   }
-  s.tick++; s.levelTick++; s.dawn--;
+  s.tick++; s.levelTick++;
+  if (!(s.opts.still >= 3 && hx === hx && s.t1 > s.t0)) s.dawn--;
   input(s, hx, hy);
   move(s);
   events(s);

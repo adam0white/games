@@ -126,7 +126,7 @@ slowPace(rec); // ?labPace, agent runs only
 // the game easier, so a run under either keeps no best, earns no challenge and is not today's scored meadow. 'close' is
 // the 2026-11-26 lift rule and its old alternative, until now only ?v=b.
 const set = settings('ring', { still: { values: ['off', 'on'], def: 'off' }, thread: { values: ['normal', 'long'], def: 'normal' }, close: { values: ['lift', 'cross'], def: 'lift' } }, { rec });
-const rules = () => ({ ...BASE, lift: query.get('v') !== 'b' && set.get('close') === 'lift', still: set.get('still') === 'on', threadScale: set.get('thread') === 'long' ? 1.5 : 1 });
+const rules = () => ({ ...BASE, lift: query.get('v') !== 'b' && set.get('close') === 'lift', still: set.get('still') === 'on' ? 3 : 0, threadScale: set.get('thread') === 'long' ? 1.5 : 1 });
 let easy = false, cst = blank(), runGot = [], stillN = 1;
 const redrawSet = set.panel($('setPanel'), { label: id => t('set_' + id), name: (id, v) => t(`set_${id}_${v}`) });
 let optsFrom = 'menu';
