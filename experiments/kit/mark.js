@@ -130,9 +130,10 @@ export function siteMark(where, { lang, variant, avoid } = {}) {
     new MutationObserver(refresh).observe(document.documentElement, { attributeFilter: ['lang'] });
   }
   // Result cards usually start hidden. Measure again when shown or filled in.
+  // A timer, not an animation frame: games own the frame loop, and Glance's tests replace requestAnimationFrame.
   let frame;
   function schedule() {
-    if (!frame) frame = requestAnimationFrame(() => { frame = null; update(); });
+    if (!frame) frame = setTimeout(() => { frame = null; update(); }, 60);
   }
   const resize = new ResizeObserver(schedule);
   resize.observe(card);
