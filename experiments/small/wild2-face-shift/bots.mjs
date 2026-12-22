@@ -18,14 +18,14 @@ import { create, step, DT, LEVELS, MIN_POSE_TIME, PHOTO_TIME, starsFor } from '.
   runInNewContext(end + '\nboothEnd();', {
     b, game: 'encore', boothSave: { photos: 0 }, storeBooth() {}, resetInput() {},
     runEnd: outcome => outcomes.push(outcome), show: screen => screens.push(screen),
-    endCard() {}, burst() {}, cx: 0, cy: 0, setTimeout() {}, ENCORE_LIVES: 3,
+    endCard() {}, burst() {}, cx: 0, cy: 0, setTimeout() {}, ENCORE_LIVES: 3, assisted: false, albumAdd: () => [],
   });
   assert.deepEqual(outcomes, ['lost']);
   assert.deepEqual(screens, ['end']);
   // An encore that reaches the end of its ladder with lives left is a win (review 2026-12-07 F16).
   runInNewContext(end + '\nboothEnd();', {
     b: { ...b, missed: 0 }, game: 'encore', boothSave: { photos: 0 }, storeBooth() {}, resetInput() {},
-    runEnd: outcome => outcomes.push(outcome), show() {}, endCard() {}, burst() {}, cx: 0, cy: 0, setTimeout() {}, ENCORE_LIVES: 3,
+    runEnd: outcome => outcomes.push(outcome), show() {}, endCard() {}, burst() {}, cx: 0, cy: 0, setTimeout() {}, ENCORE_LIVES: 3, assisted: false, albumAdd: () => [],
   });
   assert.deepEqual(outcomes, ['lost', 'won']);
 }
@@ -439,3 +439,26 @@ const encoreMedian = median(encore.map(e => e.photos));
 console.log({ encoreClumsyPhotosMedian: encoreMedian, encoreClumsySecondsMedian: +median(encore.map(e => e.seconds)).toFixed(1) });
 assert.ok(encoreMedian >= 8, 'the clumsy bot takes at least eight encore photos (median)');
 console.log(`PASS: booth, ${SEEDS * 2} seeded climbs of ${RUNGS.length} rungs; 120 dailies; part, mirror, gentle-fail and determinism examples.`);
+
+// The mirror booth (2026-12-22): no sitter, no clock; the shutter takes the face as it is; four photos end it.
+{
+  const { freeShot, lookalike, FREE_SHOTS, FACES, neutral } = booth;
+  for (const [name, p] of Object.entries(FACES)) { const who = lookalike({ ...neutral(), ...p }); assert.equal(who.name, name, `${name} looks like itself`); assert.equal(who.score, 1); }
+  assert.ok(lookalike(neutral()).score < 0.4, 'a face at rest looks like nobody in particular');
+  let f = createBooth({ mode: 'free', seed: 3 });
+  for (let i = 0; i < 60 * 120; i++) f = stepBooth(f, {}, DT);
+  assert.equal(f.phase, 'play', 'two idle minutes: the mirror booth is still open'); assert.equal(f.missed, 0);
+  const ladder = createBooth({ seed: 3 });
+  assert.equal(freeShot(ladder), ladder, 'the shutter does nothing on the ladder');
+  for (let n = 1; n <= FREE_SHOTS; n++) {
+    for (let i = 0; i < 30; i++) f = stepBooth(f, { active: true, part: 'head', face: 0, dx: 0.2 * n, dy: 0 }, DT);
+    const pulled = { ...f.faces[0] };
+    f = freeShot(f); assert.equal(f.shots.length, n); assert.deepEqual(f.shots[n - 1].faces[0], pulled, 'the photo is the face as pulled');
+    assert.equal(freeShot(f), f, 'no second photo during the flash');
+    for (let i = 0; i < 60; i++) f = stepBooth(f, {}, DT);
+    assert.equal(f.phase, n < FREE_SHOTS ? 'play' : 'done');
+    if (n < FREE_SHOTS) assert.deepEqual(f.faces[0], pulled, 'the face stays as it was pulled');
+  }
+  assert.equal(f.score, 0); assert.equal(f.results.length, 0);
+  console.log('PASS: mirror booth, every sitter is its own lookalike; idle, shutter, four photos, no score.');
+}
