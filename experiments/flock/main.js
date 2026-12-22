@@ -69,8 +69,9 @@ let mode = 'campaign', level = saved.unlocked, wave = 1, carried = 0, endlessSee
 let game, screen, lastFrame = null, owner = null, target = null, fromFields = 'paused';
 let gesture = null, tutorialMoved = false;
 // Send by tap (2026-12-22): a short still press leaves its mark, and the dog runs on to it after the finger or the mouse
-// button lifts, as the arrows' mark always has. sentAt times the mark's ring; byKeys says which words and pictures to use.
-let sentAt = -9, byKeys = false, gateWait = 0, mousePlay = false;
+// button lifts, as the arrows' mark always has (Options, Tap: "Stops on release" keeps the old way). sentAt times the
+// mark's ring. byKeys is the input last used (a key or a press): it picks words and pictures only, never whether a key acts.
+let sentAt = -9, byKeys = false, gateWait = 0;
 const outrunKeysKey = 'night-flock-2:keys-outrun'; // how many outruns were whistled by key (the Q and E arcs stop at 3)
 let outrunKeys = Number(read(outrunKeysKey)) || 0;
 let dailyDate = '', dailySeed = 0;
@@ -93,6 +94,8 @@ const options = settings('flock', {
   pace: { values: ['calm', 'standard', 'brisk'], def: 'standard' },
   press: { values: ['quick', 'standard', 'long'], def: 'standard' },
   aim: { values: ['finger', 'above'], def: 'finger' },
+  // A tap sends the dog on to its mark, or (as before 2026-12-22) the dog stops when the finger lifts.
+  tap: { values: ['send', 'stop'], def: 'send' },
 }, { rec });
 // An old link with ?look=heather still opens on that look, and keeps it as the setting.
 if (['pine', 'heather'].includes(query.get('look'))) options.set('look', query.get('look'));
@@ -126,6 +129,7 @@ function release() {
   owner = null;
   target = null;
   gesture = null;
+  sentAt = -9; // a pause or a new evening ends the tap's ring with its mark
   if (previous !== null && canvas.hasPointerCapture(previous)) canvas.releasePointerCapture(previous);
 }
 const display = screens(['start', 'paused', 'evenings-screen', 'end', 'options'], id => {
@@ -154,6 +158,9 @@ function relabel() {
   // Evening 2 names its cross-gate before play: its "new tonight" names the wolf, and that wolf waits for the gate.
   el('start-gate').textContent = gateFirst() ? t('gateFirst') : '';
   el('start-gate').hidden = !gateFirst();
+  // The same on the field, under "new tonight": an evening 2 reached by Next has no first card.
+  el('news-gate').textContent = gateFirst() ? t('gateFirstShort') : '';
+  el('news-gate').hidden = !gateFirst();
   el('need').firstElementChild.textContent = t('need', { n: game.need });
   el('need').lastElementChild.textContent = '≥' + num(game.need);
   el('need').setAttribute('aria-label', t('need', { n: game.need }));
@@ -402,12 +409,12 @@ el('play').onclick = () => {
 el('pause').onclick = pause;
 let drawOptions = null;
 function optionsPanel() {
-  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'] };
-  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'] };
+  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'], tap: ['tapSend', 'tapStop'] };
+  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'], tap: ['send', 'stop'] };
   drawOptions = options.panel(el('settings'), {
     label: id => t(id),
     name: (id, v) => t(names[id][values[id].indexOf(v)]),
-    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : null,
+    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : id === 'tap' ? t('tapLine') : null,
     onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look') paint(); },
   });
 }
@@ -485,12 +492,10 @@ canvas.addEventListener('pointerdown', event => {
   event.preventDefault();
   owner = event.pointerId;
   input(false);
-  // A mouse press on the field lets the keys reach it without focus (the press is prevented, so the browser gives it
-  // none): the arrows, H, Q and E then work for a player who clicks and types. No ring and no key line: those are for
-  // a field reached by Tab.
-  mousePlay = event.pointerType === 'mouse';
   target = point(event);
-  gesture = {start: target, anchor: target, previous: target, arc: 0, began: event.timeStamp, stillFor: 0, held: false};
+  // path: all the way the contact has travelled; far: its greatest distance from the press; dragged: a deliberate drag
+  // was seen. A tap has none of the three (pointerup).
+  gesture = {start: target, anchor: target, previous: target, arc: 0, began: event.timeStamp, stillFor: 0, held: false, path: 0, far: 0, dragged: false};
   try { canvas.setPointerCapture(owner); } catch { /* Dispatched pointers have no capture. */ }
   audio.release();
   audio.unlock();
@@ -502,13 +507,17 @@ canvas.addEventListener('pointerdown', event => {
 canvas.addEventListener('pointermove', event => {
   if (event.pointerId !== owner) return;
   const next = point(event);
-  gesture.arc += Math.hypot(next.x - gesture.previous.x, next.y - gesture.previous.y);
+  const moved = Math.hypot(next.x - gesture.previous.x, next.y - gesture.previous.y);
+  gesture.arc += moved;
+  gesture.path += moved;
+  gesture.far = Math.max(gesture.far, Math.hypot(next.x - gesture.start.x, next.y - gesture.start.y));
   gesture.previous = next;
   const drift = Math.hypot(next.x - gesture.anchor.x, next.y - gesture.anchor.y);
   // Accept a slow, deliberate drag, even before it exceeds the tremor radius.
   const directed = !gesture.held && drift >= 2.5 && drift >= .82 * gesture.arc;
   if (!gesture.held && drift >= 1.2 && drift >= .82 * gesture.arc) gesture.stillFor = 0;
   if (drift > 8 || directed) {
+    gesture.dragged = true;
     gesture.anchor = next;
     gesture.arc = 0;
     gesture.stillFor = 0;
@@ -551,11 +560,14 @@ canvas.addEventListener('pointerup', event => {
   const flick = !gesture.held && duration <= 300 && Math.abs(dx) >= 28 && Math.abs(dx) >= Math.abs(dy) * .72 &&
       Math.abs(dx) / duration >= .18;
   if (flick) whistle('outrun', Math.sign(dx));
-  // A tap: shorter than the lie-down press, without a drag. Its mark stays and the dog runs on to it. A drag still ends
-  // where the finger lifts, so lifting stops the dog as before. Evening 1 keeps its rule (steer, above): until the first
-  // uphill drag, a mark above the dog does not send it.
-  const tap = !flick && !gesture.held && duration <= 1000 * (PRESS[options.get('press')] ?? .43) && Math.hypot(dx, dy) < 8 &&
-    Math.hypot(end.x - gesture.anchor.x, end.y - gesture.anchor.y) < 8 && steer() === target;
+  // A tap: shorter than the lie-down press, and never a drag. It is judged by the whole path the contact travelled and
+  // by its greatest distance from the press, so a drag out and back is not a tap, and neither is a short deliberate
+  // drag (the same test that lets a slow drag steer). Its mark stays and the dog runs on to it. A drag still ends
+  // where the finger lifts. Evening 1 keeps its rule (steer, above): until the first uphill drag, a mark above the dog
+  // does not send it. With Tap set to "Stops on release" nothing is a tap.
+  const far = Math.max(gesture.far, Math.hypot(dx, dy));
+  const tap = options.get('tap') === 'send' && !flick && !gesture.held && !gesture.dragged &&
+    duration <= 1000 * (PRESS[options.get('press')] ?? .43) && far < 8 && gesture.path < 8 && steer() === target;
   release();
   if (tap) send(end);
 });
@@ -584,12 +596,13 @@ function outrunPath(direction) {
 // sideways stroke while it is being made.
 function previews() {
   if (screen !== 'play' || game.status !== 'play' || game.dog.mode === 'outrun' || !steerable(game) || query.get('hint') === '0') return [];
+  // By keys the arcs show exactly while Q and E would act (keysPlay): the keys act wherever the focus is.
   const arc = (dir, strong) => ({ dir, strong, key: byKeys ? (dir < 0 ? 'Q' : 'E') : '', route: outrunPath(dir) });
   if (gesture && !gesture.held) {
     const dx = gesture.previous.x - gesture.start.x, dy = gesture.previous.y - gesture.start.y;
     return performance.now() - gesture.began <= 300 && Math.abs(dx) >= 12 && Math.abs(dx) >= Math.abs(dy) * .72 ? [arc(Math.sign(dx), true)] : [];
   }
-  if (!byKeys || owner !== null) return [];
+  if (!byKeys || !keysPlay()) return [];
   if (picture?.kind === 'outrun') return [arc(picture.dir, true)];
   return outrunKeys < 3 && game.time < 8 ? [arc(-1, false), arc(1, false)] : [];
 }
@@ -601,9 +614,18 @@ for (const name of ['pointercancel', 'lostpointercapture']) {
 const keyTip = keyBoard(canvas, () => t('keys'));
 // A field reached by Tab is being played by keys: the arcs and the key words show before the first arrow.
 canvas.addEventListener('focus', () => { if (canvas.matches(':focus-visible')) input(true); });
+// The one rule for when the arrows, H, Q and E act (2026-12-22 review): the field is in play, no finger is steering,
+// no modifier is held, and the key was not typed into a text field. It is asked at each keydown from the event and the
+// game, so it holds wherever the focus is: on the field, on the page after a click, or on a button such as Pause (whose
+// own Enter and Space are never taken here). The arcs for Q and E are drawn under the same rule (previews).
+function keysPlay() {
+  return screen === 'play' && game.status === 'play' && owner === null;
+}
+function keysAct(event) {
+  return keysPlay() && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey;
+}
 function keyField(event) {
-  const onField = event.target === canvas || mousePlay && (event.target === document.body || event.target === document.documentElement);
-  if (onControl(event) || !onField || screen !== 'play' || game.status !== 'play' || owner !== null || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!keysAct(event)) return;
   const k = arrow(event), key = event.key.toLowerCase();
   if (k) {
     event.preventDefault();

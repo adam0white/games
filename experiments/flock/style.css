@@ -192,6 +192,8 @@ header {margin-bottom:9px}
 #news {position:absolute;left:50%;top:40%;transform:translateX(-50%);max-width:88%;padding:8px 14px;border-radius:8px;background:#f3ebdaee;color:var(--ink);text-align:center;font:italic 14px/1.3 Georgia,serif;pointer-events:none;box-shadow:0 4px 18px #0005;transition:opacity .5s}
 #news .smallcaps {font-style:normal;color:var(--gold);margin-bottom:2px}
 #news.fade {opacity:0}
+#news-gate {display:block;margin-top:5px;padding-top:5px;border-top:1px dotted var(--rule);font:12px/1.3 Georgia,serif;color:var(--muted)}
+#news-gate[hidden] {display:none}
 #start-news {font:italic 15px/1.35 Georgia,serif;color:var(--ink);margin:-6px auto 16px}
 #start-news b {display:block;font:750 10px/1.3 "Avenir Next","Trebuchet MS",system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);margin-bottom:3px}
 #start-gate {font:13px/1.4 Georgia,serif;color:var(--muted);margin:-8px auto 16px;max-width:26em}
