@@ -1,0 +1,62 @@
+// Looking back and the long garden (2026-12-22): rules with no page in them, so bots.mjs can run them in Node.
+// Everything here is worked out from the saved days. Nothing is stored and nothing leaves the device.
+import { ROWS, ALIAS, TRAY, validDay, localDay } from './sim.js';
+
+const at = day => new Date(`${day}T12:00:00`);
+export const shift = (day, n) => { const d = at(day); d.setDate(d.getDate() + n); return localDay(d); };
+
+// The days that have thanks, grouped by month, newest month first and newest day first inside a month.
+// A day without thanks is simply not there: the diary never shows a gap.
+export function months(days) {
+  const out = new Map();
+  for (const day of Object.keys(days).filter(d => validDay(d) && days[d]?.length).sort().reverse()) {
+    const ym = day.slice(0, 7); if (!out.has(ym)) out.set(ym, { ym, days: [], thanks: 0 });
+    const m = out.get(ym); m.days.push(day); m.thanks += days[day].length;
+  }
+  return [...out.values()];
+}
+// What a month was made of: each kind with its count, most first (ties in the tray's order).
+export function made(days, list) {
+  const n = new Map();
+  for (const day of list) for (const item of days[day] || []) { const k = ALIAS[item.k] || item.k; n.set(k, (n.get(k) || 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1] || TRAY.indexOf(a[0]) - TRAY.indexOf(b[0])).map(([k, count]) => ({ k, count }));
+}
+// One earlier day to remember when the player comes back: a year ago, a month ago, a week ago, yesterday, else an
+// earlier day picked by today's date (the same all day). It names how long ago the day was, never how long the
+// player was away.
+export function memory(days, today) {
+  const has = d => validDay(d) && d < today && days[d]?.length;
+  const y = `${+today.slice(0, 4) - 1}${today.slice(4)}`, m = (() => { const d = at(today); d.setMonth(d.getMonth() - 1); return localDay(d); })();
+  if (has(y)) return { day: y, why: 'year' };
+  if (m.slice(8) === today.slice(8) && has(m)) return { day: m, why: 'month' };
+  if (has(shift(today, -7))) return { day: shift(today, -7), why: 'week' };
+  if (has(shift(today, -1))) return { day: shift(today, -1), why: 'yesterday' };
+  const past = Object.keys(days).filter(has).sort(); if (!past.length) return null;
+  let h = 2166136261; for (const c of today) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return { day: past[(h >>> 0) % past.length], why: 'earlier' };
+}
+// Which places can be on the screen: [from, to) in the list of days. A place's centre is at
+// anchor + (x - lastCol - 0.5) * col + offset with x within 0.225 of its column's middle; the page draws a day whose
+// centre is within `edge` px of the screen. Days outside the range are never worked out, so a garden of years costs
+// a frame what a garden of weeks does.
+export function visible(n, lastCol, anchor, col, offset, w, edge = 60) {
+  const lo = (-edge - anchor - offset) / col + lastCol - 0.225, hi = (w + edge - anchor - offset) / col + lastCol + 0.225;
+  return [Math.max(0, Math.ceil(lo) * ROWS), Math.min(n, (Math.floor(hi) + 1) * ROWS)];
+}
+// A tree on the far hill for every thirty days with thanks, up to twelve: the garden's slow growth after the first week.
+export const grove = n => Math.max(0, Math.min(12, Math.floor(n / 30)));
+// The moon on a date: 0 new, 0.5 full, from the mean length of a lunation counted from the new moon of 2000-01-06.
+export function moon(day) { const d = (Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), 12) - Date.UTC(2000, 0, 6, 18, 14)) / 864e5; return ((d / 29.530588853) % 1 + 1) % 1; }
+// The light at an hour of the phone's clock (0 to 24): how much day there is (0 night, 1 day) and how much glow of
+// dawn or dusk (0 to 1), each easing over an hour and a half.
+export function light(hour) {
+  const ramp = (a, b) => Math.max(0, Math.min(1, (hour - a) / (b - a))), day = Math.min(ramp(5.5, 7), 1 - ramp(18, 19.5));
+  const glow = Math.max(0, 1 - Math.abs(hour - 6.25) / 1.25, 1 - Math.abs(hour - 18.75) / 1.25);
+  return { day, glow, sun: (hour - 6) / 12 };
+}
+// A month's flowers laid in a wreath: places for n heads round a ring, in units of the ring's radius.
+export function wreath(n) {
+  const rings = n > 60 ? 3 : n > 24 ? 2 : 1, out = [];
+  for (let i = 0; i < n; i++) { const ring = i % rings, per = Math.ceil(n / rings), a = (Math.floor(i / rings) + ring / rings) / per * Math.PI * 2 - Math.PI / 2; const r = 1 - ring * 0.2; out.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, a, size: Math.max(0.11, Math.min(0.3, 4.4 / per)) * (1 - ring * 0.08) }); }
+  return out;
+}

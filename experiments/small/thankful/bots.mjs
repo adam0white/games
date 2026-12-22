@@ -107,4 +107,45 @@ for (let i = 0; i < 1000; i++) {
   if (i >= 2) for (const [j, k] of TRAY.entries()) { const three = [0, 1, 2].map(b => { const e = new Date(d); e.setDate(e.getDate() - b); return seen.get(localDay(e))[j]; }); assert.equal(new Set(three).size, 3, `${k}: three days, three flowers`); }
 }
 for (const day of seen.keys()) assert.deepEqual(TRAY.map(k => species(day, k)), seen.get(day), 'a second visit sees the same flowers');
-console.log(`ok thankful: deterministic layout, 400 days, daily cap, save repair, demo isolation, weekly celebration; daily flowers: 36 flowers, en/tr, same for everyone, old gardens unchanged; parity: ${parity}`);
+
+// Looking back and the long garden (2026-12-22), back.js. Run with --break=cull, --break=memory or --break=months to
+// see each claim fail against a broken copy.
+const brk = (process.argv.find(a => a.startsWith('--break=')) || '').slice(8);
+let backUrl = './back.js';
+if (brk) { const from = { cull: "Math.ceil(lo) * ROWS", memory: "d < today && days[d]?.length", months: ".sort().reverse()" }[brk], to = { cull: "(Math.ceil(lo) + 1) * ROWS", memory: "days[d]?.length", months: ".sort()" }[brk];
+  const src = readFileSync(join(here, 'back.js'), 'utf8'); assert.ok(from && src.includes(from), 'the break applies'); writeFileSync(join(scratch, 'back.js'), src.replace(from, to).replace("'./sim.js'", JSON.stringify(pathToFileURL(join(here, 'sim.js')).href))); backUrl = pathToFileURL(join(scratch, 'back.js')).href; }
+const B = await import(backUrl);
+{ // The cull never drops a day the page would draw, for any garden, pan, zoom and screen, and keeps at most two spare columns each side.
+  let r = 99; const rnd = () => (r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; let drawn = 0;
+  for (let n = 0; n < 4000; n++) {
+    const count = 1 + Math.floor(rnd() * 800), w = [320, 390, 768, 1280][n % 4], z = 1 + rnd() * 1.1, lc = Math.floor((count - 1) / ROWS), col = 66 * z, anchor = Math.min(w - 46, w / 2 + lc * col / 2), offset = rnd() * Math.max(0, lc * col - w + 92);
+    const [a, b] = B.visible(count, lc, anchor, col, offset, w);
+    for (let i = 0; i < count; i++) { const cx = anchor + (place(i).x - lc - 0.5) * col + offset, on = cx >= -60 && cx <= w + 60; if (on) { drawn++; assert.ok(i >= a && i < b, `day ${i} of ${count} is on the screen at ${cx.toFixed(0)} and outside [${a}, ${b})`); } }
+    assert.ok(b - a <= (Math.ceil((w + 120) / col) + 3) * ROWS, 'the range is about a screen wide');
+  }
+  assert.ok(drawn > 50000);
+}
+{ // Months: newest first, only days with thanks, every thanks counted once; what a month was made of.
+  const days = { '2026-01-31': [{ k: 'rain' }], '2026-02-01': [{ k: 'rain' }, { k: 'moon' }, { k: 'rest' }], '2025-12-25': [{ k: 'spark', t: 'x' }], '2026-02-14': [{ k: 'bread' }, { k: 'rest' }], 'bad': [{ k: 'rain' }], '2026-03-01': [] };
+  const m = B.months(days); assert.deepEqual(m.map(x => x.ym), ['2026-02', '2026-01', '2025-12']); assert.deepEqual(m[0].days, ['2026-02-14', '2026-02-01']); assert.deepEqual(m.map(x => x.thanks), [5, 1, 1]);
+  assert.deepEqual(B.made(days, m[0].days), [{ k: 'rest', count: 3 }, { k: 'bread', count: 1 }, { k: 'rain', count: 1 }], 'an older name counts as its kind; ties in tray order');
+  const year = demo('2026-12-22', 365); assert.equal(B.months(year.days).reduce((n, x) => n + x.thanks, 0), counts(year).lights); assert.equal(B.months(year.days).length, 13);
+}
+{ // The day to remember is always an earlier day with thanks, the same all day, and prefers a year, a month, a week, yesterday.
+  const d = {}; for (const day of ['2025-12-22', '2026-11-22', '2026-12-15', '2026-12-21', '2026-12-22', '2026-12-25', '2026-10-03']) d[day] = [{ k: 'rain' }];
+  assert.deepEqual(B.memory(d, '2026-12-22'), { day: '2025-12-22', why: 'year' }); delete d['2025-12-22'];
+  assert.deepEqual(B.memory(d, '2026-12-22'), { day: '2026-11-22', why: 'month' }); delete d['2026-11-22'];
+  assert.deepEqual(B.memory(d, '2026-12-22'), { day: '2026-12-15', why: 'week' }); delete d['2026-12-15'];
+  assert.deepEqual(B.memory(d, '2026-12-22'), { day: '2026-12-21', why: 'yesterday' }); delete d['2026-12-21'];
+  assert.deepEqual(B.memory(d, '2026-12-22'), { day: '2026-10-03', why: 'earlier' }, 'never today, never a later day');
+  assert.equal(B.memory({ '2026-12-22': [{ k: 'rain' }] }, '2026-12-22'), null, 'a first day has nothing to remember'); assert.equal(B.memory({}, '2026-12-22'), null);
+  assert.equal(B.memory({ '2026-02-28': [{ k: 'rain' }], '2026-03-03': [{ k: 'rain' }] }, '2026-03-31').why, 'earlier', 'no 31 February');
+  const year = demo('2026-12-22', 200); for (let i = 0; i < 60; i++) { const day = B.shift('2026-12-22', i), m = B.memory(year.days, day); assert.ok(m.day < day && year.days[m.day].length); assert.deepEqual(B.memory(year.days, day), m); }
+}
+// Trees, the moon and the hour.
+assert.deepEqual([0, 29, 30, 59, 100, 365, 5000].map(B.grove), [0, 0, 1, 1, 3, 12, 12]);
+assert.ok(Math.abs(B.moon('2026-12-24') - 0.5) < 0.03 && Math.abs(B.moon('2026-12-09') - 1) < 0.03 || B.moon('2026-12-09') < 0.03, 'full on 2026-12-24, new on 2026-12-09');
+assert.deepEqual([B.light(0).day, B.light(12).day, B.light(23.5).day], [0, 1, 0]); assert.ok(B.light(6.25).glow === 1 && B.light(12).glow === 0 && B.light(18.75).glow === 1);
+for (let h = 0; h <= 24; h += 0.25) { const l = B.light(h); assert.ok(l.day >= 0 && l.day <= 1 && l.glow >= 0 && l.glow <= 1); }
+for (const n of [1, 3, 24, 25, 60, 61, 93]) { const w = B.wreath(n); assert.equal(w.length, n); for (const p of w) assert.ok(Math.hypot(p.x, p.y) <= 1.0001 && p.size > 0.1 && p.size <= 0.3); assert.equal(new Set(w.map(p => p.x.toFixed(4) + p.y.toFixed(4))).size, n, 'no two heads on one spot'); }
+console.log(`ok thankful: deterministic layout, 400 days, daily cap, save repair, demo isolation, weekly celebration; daily flowers: 36 flowers, en/tr, same for everyone, old gardens unchanged; looking back: cull over 4000 gardens, months, the day to remember, trees, moon, hour, wreath; parity: ${parity}`);

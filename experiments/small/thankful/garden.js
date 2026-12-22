@@ -29,19 +29,52 @@ const born = new Map(), pokes = new Map(); let frames = 0;
 // A tapped flower nods: time of the tap by day and index.
 export const poke = (day, index, time) => pokes.set(day + ':' + index, time);
 
-export function background(g, w, h, time, band, pan) {
+// amb (2026-12-22), all optional: trees: how many stand on the far hill (one for every thirty days with thanks);
+// light: {day, glow, sun} when the sky follows the phone's clock (a setting; without it the garden is the night it
+// always was, drawn exactly as before); moon: the moon's phase that day (0 new, 0.5 full), used with light.
+// The day sky stays deep enough for the cream title over it (about 5:1 at noon).
+const mix = (a, b, u) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(',')})`;
+export function background(g, w, h, time, band, pan, amb = null) {
   frames++;
-  const hz = band.top - 30, sky = g.createLinearGradient(0, 0, 0, hz + 40); sky.addColorStop(0, '#06131f'); sky.addColorStop(1, '#16343a'); g.fillStyle = sky; g.fillRect(0, 0, w, hz + 40);
-  for (const s of stars) { g.fillStyle = `rgba(225,240,255,${0.25 + 0.2 * Math.sin(time / 1700 + s.p)})`; g.fillRect(s.x * w, s.y * hz * 0.9, 1.1, 1.1); }
-  const mx = w * 0.3, my = hz - 20, glow = g.createRadialGradient(mx, my, 0, mx, my, 130); glow.addColorStop(0, 'rgba(236,244,206,.3)'); glow.addColorStop(1, 'rgba(236,244,206,0)'); g.fillStyle = glow; g.fillRect(mx - 130, my - 130, 260, 260);
-  g.fillStyle = '#f1f4d6'; g.beginPath(); g.arc(mx, my, 13, 0, TAU); g.fill(); g.fillStyle = '#0d2530'; g.beginPath(); g.arc(mx + 6, my - 3, 12, 0, TAU); g.fill();
-  [['#10292a', hz - 16, 120, 15, 0.12], ['#153328', hz, 76, 10, 0.3], ['#1b3d2b', hz + 16, 160, 6, 0.6]].forEach(([c, y, wave, amp, par], n) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w + 20; x += 20) g.lineTo(x, y + amp * Math.sin((x - pan * par) / wave + n * 2)); g.lineTo(w, h); g.fill(); });
+  const L = amb?.light || null, dayness = L ? L.day : 0, dim = 1 - dayness;
+  const hz = band.top - 30, sky = g.createLinearGradient(0, 0, 0, hz + 40);
+  if (L) { sky.addColorStop(0, mix([6, 19, 31], [24, 62, 104], dayness)); sky.addColorStop(1, mix(mix([22, 52, 58], [52, 110, 132], dayness).match(/\d+/g).map(Number), [150, 84, 58], L.glow * 0.75)); }
+  else { sky.addColorStop(0, '#06131f'); sky.addColorStop(1, '#16343a'); }
+  g.fillStyle = sky; g.fillRect(0, 0, w, hz + 40);
+  if (dim > 0.02) for (const s of stars) { g.fillStyle = `rgba(225,240,255,${(0.25 + 0.2 * Math.sin(time / 1700 + s.p)) * dim})`; g.fillRect(s.x * w, s.y * hz * 0.9, 1.1, 1.1); }
+  const mx = w * 0.3, my = hz - 20;
+  if (L && L.sun > -0.08 && L.sun < 1.08) { // the sun crosses low behind the hills, left to right, from six to six
+    const sx = w * (0.08 + 0.84 * L.sun), sy = hz - 4 - Math.sin(Math.max(0, Math.min(1, L.sun)) * Math.PI) * 30, warm = mix([255, 244, 214], [255, 176, 110], L.glow);
+    const sg = g.createRadialGradient(sx, sy, 0, sx, sy, 90); sg.addColorStop(0, warm.replace('rgb', 'rgba').replace(')', ',.5)')); sg.addColorStop(1, warm.replace('rgb', 'rgba').replace(')', ',0)')); g.fillStyle = sg; g.fillRect(sx - 90, sy - 90, 180, 180);
+    g.fillStyle = warm; g.beginPath(); g.arc(sx, sy, 10, 0, TAU); g.fill();
+  }
+  if (dim > 0.05) {
+    g.save(); g.globalAlpha = dim;
+    const glow = g.createRadialGradient(mx, my, 0, mx, my, 130); glow.addColorStop(0, 'rgba(236,244,206,.3)'); glow.addColorStop(1, 'rgba(236,244,206,0)'); g.fillStyle = glow; g.fillRect(mx - 130, my - 130, 260, 260);
+    g.fillStyle = '#f1f4d6';
+    if (L) { // the real phase: only the lit part is drawn, a half disc and an edge whose width follows the phase
+      const p = amb.moon ?? 0.1, lit = (1 - Math.cos(p * TAU)) / 2, e = 13 * Math.abs(1 - 2 * lit);
+      g.translate(mx, my); if (p >= 0.5) g.scale(-1, 1); g.beginPath(); g.arc(0, 0, 13, -Math.PI / 2, Math.PI / 2); g.ellipse(0, 0, e, 13, 0, Math.PI / 2, -Math.PI / 2, lit < 0.5); g.fill();
+    } else { g.beginPath(); g.arc(mx, my, 13, 0, TAU); g.fill(); g.fillStyle = '#0d2530'; g.beginPath(); g.arc(mx + 6, my - 3, 12, 0, TAU); g.fill(); }
+    g.restore();
+  }
+  [['#10292a', hz - 16, 120, 15, 0.12], ['#153328', hz, 76, 10, 0.3], ['#1b3d2b', hz + 16, 160, 6, 0.6]].forEach(([c, y, wave, amp, par], n) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w + 20; x += 20) g.lineTo(x, y + amp * Math.sin((x - pan * par) / wave + n * 2)); g.lineTo(w, h); g.fill(); if (n === 1 && amb?.trees) grove(g, amb.trees, w, y, wave, amp, pan * par, time); });
   const ground = g.createLinearGradient(0, hz + 16, 0, h); ground.addColorStop(0, 'rgba(34,74,48,0)'); ground.addColorStop(0.5, 'rgba(34,74,48,.55)'); ground.addColorStop(1, 'rgba(18,44,30,.9)'); g.fillStyle = ground; g.fillRect(0, hz + 16, w, h - hz);
   g.lineWidth = 1; g.lineCap = 'round';
   for (const b of blades) { const x = (((b.x * w * 1.4 + pan * 0.9) % (w * 1.4)) + w * 1.4) % (w * 1.4) - w * 0.2, y = band.top + b.y * (h - band.top - 40), lean = Math.sin(time / 1900 + x / 90) * 2.5; g.strokeStyle = `rgba(110,170,110,${0.16 + 0.2 * b.y})`; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + lean * 0.4, y - b.h * 0.6, x + lean, y - b.h); g.moveTo(x + 2, y); g.lineTo(x + 3 + lean * 0.7, y - b.h * 0.7); g.stroke(); }
   g.globalCompositeOperation = 'lighter';
-  for (const f of flies) { const x = f.x * w + Math.sin(time / 3100 + f.p) * 30, y = band.top - 10 + f.y * (band.bottom - band.top + 70) + Math.cos(time / 2700 + f.p) * 18, a = Math.max(0, Math.sin(time / 700 + f.p)); const fg = g.createRadialGradient(x, y, 0, x, y, 7); fg.addColorStop(0, `rgba(226,255,150,${0.75 * a})`); fg.addColorStop(1, 'rgba(226,255,150,0)'); g.fillStyle = fg; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); }
+  if (dim > 0.3) for (const f of flies) { const x = f.x * w + Math.sin(time / 3100 + f.p) * 30, y = band.top - 10 + f.y * (band.bottom - band.top + 70) + Math.cos(time / 2700 + f.p) * 18, a = Math.max(0, Math.sin(time / 700 + f.p)) * (L ? Math.min(1, (dim - 0.3) / 0.4) : 1); const fg = g.createRadialGradient(x, y, 0, x, y, 7); fg.addColorStop(0, `rgba(226,255,150,${0.75 * a})`); fg.addColorStop(1, 'rgba(226,255,150,0)'); g.fillStyle = fg; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); }
   g.globalCompositeOperation = 'source-over';
+}
+
+// The far hill's trees: one for every thirty days with thanks (up to twelve). Each keeps its place on the hill and
+// its shape for good, so the line of trees only ever grows. Drawn dark against the next hill, with a rim of moonlight.
+function grove(g, n, w, y, wave, amp, shift, time) {
+  for (let i = 0; i < n; i++) {
+    const span = w * 1.5, x = ((((i * 0.6180339 + 0.11) % 1) * span - shift) % span + span) % span - w * 0.25, base = y + amp * Math.sin((x - shift) / wave + 2) + 3, s = 13 + (i * 7 % 5) * 2.4, sway = Math.sin(time / 2300 + i) * 0.8;
+    g.fillStyle = '#0e2620'; g.fillRect(x - 1, base - s * 0.5, 2, s * 0.5);
+    for (const [dx, dy, r] of i % 3 === 1 ? [[0, -0.62, 0.3], [0, -0.92, 0.22], [0, -1.16, 0.13]] : [[-0.2, -0.7, 0.3], [0.22, -0.74, 0.28], [0, -1, 0.3]]) { g.fillStyle = '#12302a'; g.beginPath(); g.arc(x + dx * s + sway, base + dy * s, r * s, 0, TAU); g.fill(); g.fillStyle = 'rgba(190,220,190,.10)'; g.beginPath(); g.arc(x + dx * s + sway - r * s * 0.25, base + dy * s - r * s * 0.25, r * s * 0.6, 0, TAU); g.fill(); }
+  }
 }
 
 // A petal lying along +x from the origin.
