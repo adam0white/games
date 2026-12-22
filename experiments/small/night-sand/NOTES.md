@@ -219,7 +219,7 @@ Target rows (provisional, builder's):
 | The player decides | The game must | Before | After |
 | --- | --- | --- | --- |
 | How fast to carry a handful | let a slow hand finish a middle bed | a 2 s carry clears none of beds 4, 5, 7, 8, 9 in 30 handfuls | default the same; Touch pouring "When lifted" clears them in 2, 14, 3, 8, 9 |
-| What to do after bed 10 | offer a next bed | "Enter the garden", and a reload reopened bed 10 | "Walk on": far beds 11, 12, 13 … without end; a reload returns to the one reached |
+| What to do after bed 10 | offer a next bed | "Enter the garden", and a reload reopened bed 10 | "Walk on" beside it: far beds 11, 12, 13 … without end; a reload returns to the one reached |
 | Whether to come back tomorrow | have something new that day, the same for everyone | nothing | Tonight's bed, one per UTC day |
 | Whether to play a bed again | give a number to beat | nothing | moves on the card and under the percent, fewest kept (never for bed 1) |
 | Where to let go when the air moves | show and sound the wind | no wind | streaks, a pennant, a line in the instruction, a low wind sound |
@@ -241,10 +241,19 @@ Target rows (provisional, builder's):
 - Feel: sparks from the goal on a win, a third note for a new best, a scrape when a board slides, larger percent and bar, the cue returns after 20 s idle mid-bed.
 - `?daily=1` opens the day's bed; `?day=YYYY-MM-DD` picks the day (checks).
 
-**Decisions.** Bed 10's main button now walks on instead of entering the garden (the garden button stays in the mast). The day's bed opens with the garden, after bed 1. A move is counted when a press first holds sand or the board. Bed 1 shows no moves: whether it should score is the owner's open question. The made beds are frozen from the day they ship: `bots.mjs` pins far beds 11 and 27, 2026-12-24 and one hash over 200 far beds and 400 days; change the generator only behind a dated switch.
+**Decisions.** Bed 10's card offers both the garden and "Walk on". The day's bed opens with the garden, after bed 1. A move is counted when a press first holds sand or the board. Bed 1 shows no moves: whether it should score is the owner's open question. The made beds are frozen from the day they ship: `bots.mjs` pins far beds 11 and 27, 2026-12-24 and one hash over 200 far beds and 400 days; change the generator only behind a dated switch.
 
 **Tried and dropped.** A three-stripe jar (ochre, blue, ochre): a poured heap is a cone 11 cells tall in a 23-cell jar, so flat bands cannot be judged fairly. Rock roofs over a lamp: the hand passes through walls, so they change nothing. A fall-speed setting for `?v=b` (lab-cw1) and a Strict rule set (lab-4jky): not built this round.
 
 **Replay on the last commit (Chromium, 390 × 844, in-page pointer events at 14 ticks a carry).** Beds 4, 6, 7, 8, 9, 10 won in 2, 1, 3, 8, 9, 13 moves. Bed 5 was not won: after 8 handfuls the cue repeated one throw (87,106 to 115,78) into the full right corner with no gain. The Node bot at the same speed clears bed 5 in 14, and the old code was not replayed in the browser for comparison, so whether players meet this is unresolved.
+
+**Review fixes, 2026-12-23** (an independent review of the round; each has a check, `bots.mjs` or `check.mjs --only=review`).
+- The number on a bed counts handfuls and takes of the board (`tally.js`), not presses: one unbroken press used to clear bed 4 "in 1 move". A handful taken after pouring 8 grains or more is a new one. The word is "handfuls" on a bed without a board and "moves" on one with a board.
+- A bed is eased from the moment any easing setting was on during it, until it is started again.
+- The day's bed follows the clock only. `?day=` with `?daily=1` is a visit: played, "nothing is kept" on the card, nothing stored. A date that is no date opens today.
+- `night-sand:more` gains `at`, the far bed the player is on (0 on beds 1 to 10): walking on, then a reload, returns to far bed 11; replaying bed 3, then a reload, returns to bed 3.
+- Far beds stop at 100000 and a round's order needs two shuffles, however far. The tier is k / (k + 12) kept to two decimals (no `exp` or `log`), so every browser makes the same bed. The generator changed for this before it shipped; the pins moved with it.
+- Bed 10's card has "Enter the garden" again, with "Walk on" beside it.
+- `scripts/stable-picks.test.mjs` pins the day's descriptor and built grid for six days from 2026-12-23 (the one file outside this folder, at the lead's request).
 
 **No person has played** the far beds, the day's bed, wind or "When lifted". The wind sound, the scrape and the sparks were not heard or seen on a phone. Turkish strings are unread by a native speaker. On the day this was written the Mac's load was over 300, so browser timings here say nothing about a phone.

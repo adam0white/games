@@ -648,7 +648,7 @@ window.sandState = () => ({
   unlocked:save.unlocked, completed:save.completed, sound:save.sound, look:save.look,
   hint:{...bed.hint}, pressed:bed.hand.down, load:bed.hand.load, total:bed.total,
   lifted:bed.lifted, board:bed.hand.board, ending:bed.ending || null, lang:lang(),
-  mode:modeOf(), moves, wind:bed.wind, far:more.far, bedId:bed.bed.id || null, gate:bed.gate ? bed.gate.x : null,
+  mode:modeOf(), moves, eased, at:more.at, wind:bed.wind, far:more.far, bedId:bed.bed.id || null, gate:bed.gate ? bed.gate.x : null,
   frameCost
 });
 const tip = keyLine(keyText);
