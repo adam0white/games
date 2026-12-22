@@ -6,11 +6,12 @@ import { BANK, OPTION, FUN, ANIMALS, source, t, lang, apply, setLang, say as say
 import { icon, HUES, ICONS } from './art.js';
 import { checkIcons, fromHex, fromWire, EMOJIS, STATES, argTry, knownBoth, pastBits } from './net.js';
 import { duo } from './link.js';
-import { ME, LOCAL, PAIRS, KEYS, PREFS, HIDE, FILLED, EXTRAS_KEY, UI, TAB, readMe, readLocal, readPairs, rememberPair, forgetPair, readKeys, readHide, readFilled, readExtra, readUi, readTab, PAST, WHO, readPast, rememberPast, mergeWho, secondName } from './saves.js';
+import { ME, LOCAL, PAIRS, KEYS, PREFS, HIDE, FILLED, EXTRAS_KEY, UI, TAB, readMe, readLocal, readPairs, rememberPair, forgetPair, readKeys, readHide, readFilled, readExtra, readUi, readTab, PAST, WHO, readPast, rememberPast, mergeWho, secondName, cleanName } from './saves.js';
 import { drawGames, drawPromo, promoStep, promoLab, clubOffer, FOLLOW, followIndex, followName, followHref } from './extra.js';
 import { codeFromLink, linkFor, shareLink, newCode } from '../kit/room.js';
 import { makeClub, joinClub, clubLink } from '../kit/club.js';
 import { read, readJson, writeJson } from '../kit/save.js';
+import { fitName, nameEdit } from '../kit/name-edit.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { arrow, keyLine } from '../kit/keys.js';
@@ -46,11 +47,20 @@ storeMe(); // the salt is made once and kept
 const local = readLocal(readJson(LOCAL, null), prefs); // migration: the old names come along
 const storeLocal = () => writeJson(LOCAL, local);
 // Round 6: this phone's player is one person in both ways to play. pair:me:v1 leads; player 1 of pair:local:v1 follows it
-// (saves.js mergeWho: the one-time merge, nothing dropped). A shared site identity (kit, /today/) would plug in here:
-// these two setters and `me` are the only places this game reads or writes "my name and colour".
+// (saves.js mergeWho: the one-time merge, nothing dropped). Only these two fields belong to this phone.
 const merged = mergeWho(readJson(WHO, null), me, local);
 if (merged.changed) { storeMe(); storeLocal(); writeJson(WHO, merged.who); }
-const setMyName = v => { me.name = String(v ?? '').slice(0, 14); local.names[0] = me.name; storeMe(); storeLocal(); };
+const setMyName = v => {
+  me.name = local.names[0] = fitName(String(v ?? ''), 14);
+  const saved = storeMe();
+  return storeLocal() && saved;
+};
+const myNames = nameEdit([$('name0'), $('myName')], { limit: 14, clean: cleanName, save: setMyName });
+function acceptName(field) {
+  myNames.commit(field);
+  const typed = cleanName(field.value);
+  if (typed !== me.name) setMyName(typed);
+}
 const setMyColour = c => { me.colour = c; local.colours[0] = c; if (local.colours[1] === c) local.colours[1] = COLOURS[(COLOURS.indexOf(c) + 1) % COLOURS.length]; storeMe(); storeLocal(); };
 // What was answered the last time each question came up (saves.js pair:past:v1): a question may then come back.
 const pastStore = () => readPast(readJson(PAST, null));
@@ -782,13 +792,13 @@ let invite = '', whoOpen = false, startedHere = false, copiedAt = 0;
 // table; link.js keeps its half of a pairing; a finished pairing keeps the code): then it is a reload, or the same link
 // tapped twice, and the phone goes straight back to its seat.
 const invited = code => !(read(`kit-room:pair:${code}`) || readKeys(readJson(KEYS, null)).keys[code] || pairs().pairs.some(p => p.code === code));
-const myNameNow = () => { const typed = $('myName').value.trim().slice(0, 14); if (typed !== me.name) setMyName(typed); };
+const myNameNow = () => { if (screen === 'link' && !$('whoRow').hidden) acceptName($('myName')); };
 function linkScreen() {
   const s = linkView ?? link.state, live = s.status !== 'off';
   const head = (n, title, sub = '') => { $('linkStep').textContent = n ? t('stepOf', { n, of: 5 }) : ''; $('linkStep').hidden = !n; $('linkTitle').textContent = title; $('linkSub').textContent = sub; $('linkSub').hidden = !sub; };
   const who = on => {
     $('whoRow').hidden = !on; if (!on) return;
-    if (document.activeElement !== $('myName')) $('myName').value = me.name || animalName(animals[0]);
+    if (document.activeElement !== $('myName')) $('myName').value = me.name || myNames.suggestion() || animalName(animals[0]);
     swatches($('swMe'), me.colour, null, c => { setMyColour(c); linkScreen(); }, me.name || t('yourName'));
   };
   $('hideBox').hidden = true;
@@ -866,7 +876,6 @@ const atTable = how => { snd.unlock?.(); if (!me.name) setMyName(animalName(anim
 function openPair(p) { firstTapAt ??= performance.now(); atTable('again'); link.openPair(p); show('link'); linkScreen(); }
 function makeCode() { atTable(true); link.make(); linkScreen(); }
 $('two').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('two', voice.button, null); link.leave(); made = false; invite = ''; whoOpen = false; show('link'); linkScreen(); });
-$('myName').addEventListener('input', e => setMyName(e.target.value));
 $('myName').addEventListener('keydown', e => { if (e.key === 'Enter') (invite ? $('joinGo') : $('whoNext')).click(); });
 $('whoNext').addEventListener('click', () => { fx('next', voice.button, null); myNameNow(); whoOpen = false; if (!me.name) setMyName(animalName(animals[0])); linkScreen(); });
 $('whoEdit').addEventListener('click', () => { fx('who', voice.button, null); whoOpen = true; linkScreen(); $('myName').focus({ preventScroll: true }); });
@@ -1452,7 +1461,7 @@ function menuLabels() {
   const cs = colours(me.colour, local.colours[1]), names = [me.name, local.names[1] ?? ''];
   for (const p of [0, 1]) {
     const el = $('name' + p); el.placeholder = p ? pairs().pairs[0]?.name || animalName(animals[1]) : animalName(animals[0]); el.setAttribute('aria-label', t('nameAria', { n: p + 1 }));
-    if (document.activeElement !== el) el.value = names[p];
+    if (document.activeElement !== el) el.value = p ? names[p] : me.name || myNames.suggestion();
     swatches($('sw' + p), cs[p], cs[1 - p], c => { if (p) { local.colours[1] = c; storeLocal(); } else setMyColour(c); menuLabels(); }, names[p] || el.placeholder);
   }
 }
@@ -1477,11 +1486,13 @@ function localize() {
 for (const b of document.querySelectorAll('.language')) b.addEventListener('click', () => { setLang(lang() === 'en' ? 'tr' : 'en'); localize(); fx('lang', voice.button, () => bump(b)); });
 const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', voice.button, () => bump('#sound')); };
 $('sound').addEventListener('click', toggleSound); $('sound2').addEventListener('click', toggleSound);
-$('name0').addEventListener('input', e => setMyName(e.target.value));
 $('name1').addEventListener('input', e => { local.names[1] = e.target.value.slice(0, 14); storeLocal(); });
 // Names and colours, about you, the options, sound and the kept notes: one folded area under the two ways to play.
 $('moreButton').addEventListener('click', () => { const open = $('menuMore').hidden; $('menuMore').hidden = !open; $('menu').firstElementChild.classList.toggle('naming', open); $('moreButton').setAttribute('aria-expanded', String(open)); fx('names', voice.button, () => bump('#moreButton')); });
-$('play').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('play', voice.button, () => bump('#play')); begin(); });
+$('play').addEventListener('click', () => {
+  if (screen === 'menu' && !$('menuMore').hidden) acceptName($('name0'));
+  firstTapAt ??= performance.now(); fx('play', voice.button, () => bump('#play')); begin();
+});
 $('ready').addEventListener('click', () => {
   if (!g || paused) return;
   firstTapAt ??= performance.now(); help.done();

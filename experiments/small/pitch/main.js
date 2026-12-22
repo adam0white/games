@@ -2,6 +2,8 @@ import { create, clone, legal, apply, xy, target, bounces, botTurn, daily, mulbe
 import { t, lang, apply as applyWords, setLang, dateLabel, rungName } from './words.js';
 import { PUZZLES } from './puzzles.js';
 import { readJson, writeJson } from '../../kit/save.js';
+import { fitName, nameEdit } from '../../kit/name-edit.js';
+import { rudeName } from '../../kit/names.js';
 import { sound, musicSwitch } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
 import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
@@ -510,13 +512,31 @@ function playerNames() {
 
 // ---------- friends' tables
 
+// The field and hi frame allow 24 units. The table shows 16 (board.mjs
+// shownName). Don't adopt a shortened name or one the table replaces with Player.
+function tableName(value, suggesting = false) {
+  const text = value.normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/ +/g, ' ').trim();
+  const name = fitName(text, 16).trimEnd();
+  if (!suggesting && name !== text) return '';
+  return rudeName(name) || /[b8][o0][t7]$/i.test(name.replace(/[ _.-]/g, '')) ? '' : name;
+}
+const friendName = $('friendName');
+const saveName = value => { save.name = value; return store(); };
+const friendEdit = nameEdit([friendName], { limit: 24, clean: tableName, save: saveName });
 function friendCard() {
-  $('friendName').value = save.name;
+  friendName.value = save.name || friendEdit.suggestion();
   $('joinCode').value = '';
   $('friendEntry').hidden = false;
   $('roomInvite').hidden = true;
   $('roomLinkField').hidden = true;
   show('friendCard');
+}
+function enterRoom(code, inviting) {
+  if (screen !== 'friend' || $('friendEntry').hidden) return;
+  friendEdit.commit(friendName);
+  if (friendName.value !== save.name) saveName(fitName(friendName.value, 24));
+  snd.unlock();
+  openRoom(code, inviting);
 }
 function openRoom(code, inviting) {
   roomInviting = inviting;
@@ -1048,12 +1068,11 @@ $('bookMenu').onclick = () => { show('menu'); refreshMenu(); };
 // Every button answers with a click of sound (once audio is open) and its own press motion (CSS).
 document.addEventListener('click', e => { if (e.target.closest?.('button')) fx('button', () => snd.tone(1250, 0.025, 0.025, 'square')); }, true);
 $('friend').onclick = friendCard;
-$('friendName').oninput = e => { save.name = e.target.value.slice(0, 24); store(); };
-$('newTable').onclick = () => { snd.unlock(); openRoom(newCode(), true); };
+$('newTable').onclick = () => enterRoom(newCode(), true);
 $('joinForm').onsubmit = e => {
   e.preventDefault();
   const code = cleanCode($('joinCode').value);
-  if (code) { snd.unlock(); openRoom(code, false); }
+  if (code) enterRoom(code, false);
 };
 $('shareLink').onclick = async () => {
   const code = room.code;
