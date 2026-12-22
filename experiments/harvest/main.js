@@ -916,7 +916,7 @@ window.harvestState = () => ({
   screen, paused, playing, music: musicOn, level: level + 1, daily, today, t: s ? s.t : 0, time: s ? s.L.time : 0, over: s ? s.over : false, result: s?.result ?? null,
   me: s ? { x: s.me.x, y: s.me.y, carryN: s.me.carryN, blunt: s.me.blunt, whet: s.me.whet } : null,
   cart: s ? Math.floor(s.cart.grain) : 0, need: s?.L.stars ? s.L.stars[0] : null, cols: s?.cols, rows: s?.rows,
-  view: { ox, oy, c, lift: liftNow(), W, H, vergeTop, st, sb, hud: { ...hud } }, demo: demoOn, cloud: cloudK, hiss: hissNow, starTop,
+  view: { ox, oy, c, lift: liftNow(), W, H, vergeTop, st, sb, hud: { ...hud } }, demo: demoOn, cloud: cloudK, hiss: hissNow, hissGain: hiss ? hiss.gain.value : null, audio: snd.ctx?.state ?? null, starTop,
   day: level + 1, dir: s?.dir, lines: s?.lines, front: s ? s.front : -1, sweep: s?.sweep, bank: save.bank, tools: { ...save.tools }, more: save.more, paid: { ...save.paid }, gain, settings: set.snapshot(), lang: lang(), fx: fxLog(), unlocked: unlocked(),
   slots: slots.map(r => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h })),
   helpers: s ? Object.fromEntries(HELPERS.map(id => [id, { hired: s.helpers[id].hired, ever: s.helpers[id].ever, gone: s.helpers[id].gone }])) : {},
