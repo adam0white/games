@@ -98,7 +98,7 @@ Three choices are on for everyone, not options, and are the builder's decisions:
 
 - No person has played any of this round. Whether the tick, the stop bar and the cause lines are read, and whether the seal and notes feel like a reward, is unknown.
 - Sound and vibration were not heard or felt (headless browser).
-- Under machine load of several hundred, the timing plates (IX, X, XVI) could not be played by a real-time script; their page code is covered in Node only, as before.
+- The timing plates were played once by a real-time pointer script at 360×740 after the load fell: IX won at release gaps 0.70, 0.86 and 1.01 s and not at 1.17; X won in 4 plucks at 1.58 s; XVI and XVIII won on the timed release. `check.mjs` still has no step for them. The under-par line (◆◆) was seen in the book from a seeded save; nobody played Wallflower in one pluck in a browser.
 - WebKit was not run this round (Chromium only on this Mac).
 - Turkish was written by the builder and not read by a native speaker; older uncertain plant names stand (Ay otu, Çıngıraklı bakla, Gözyaşı otu, Titrek ot, Gıvışkan otu).
 - Still open from before: frame time on a mid-range Android phone; the fret peg's 24-unit reach under a thumb; the daily par checked against Node for two dates only.
