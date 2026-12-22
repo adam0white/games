@@ -447,11 +447,15 @@ Playtest items, each checked against the code first:
 
 Checks: `daily.test.mjs`; `check.mjs` steps 'first try', 'first try unknown', 'first try: slowed run', 'closing card', 'early end says why'. `bots.mjs` output identical before and after. Not checked by a person; the sign, the ticks and the rim bar are canvas drawing and were looked at in screenshots only (360 x 740, English and Turkish).
 
-### Review fixes, same day
+### Review fixes, same day (two rounds)
 
-- The best is written first at the verdict, as before this change; if it does not fit, the first-try record is removed and the best written again, and this page then shows no first-try row.
-- Every first-try write reads the stored record again. While try 1 is open the record carries `by`, a random mark of the page that holds it: two tabs that both started "try 1" are told apart at the end, the page without the stored mark counts as a later try and never sets the first. A pour whose day is no longer today writes nothing to this key. **Limit left**: two tabs writing in the same instant (between one tab's read and its write) can still lose one count.
-- A first-try write that fails shows no row and no flourish on this page (`firstBroken`), and the lab event's `try` is null.
-- The result card and the menu redraw the row on a `storage` event and when the page becomes visible.
-- The rim bar shows only inside the band (it used to start on an overfilled glass). The focused button's description includes the new lines that are shown.
-- Checks: stars per distance in `daily.test.mjs` come from a hand-written table; `check.mjs` has its own early-end pour (lifts 8 short), reads the day from the page at each step, and the slowed-run comparison holds only the two stored keys.
+One rule for every doubtful case: when the first try cannot be known for certain, the day's record becomes `{ v: 1, day, tries, unknown: true }` and only the best shows (the path a pre-feature day already takes): no "not finished", no flourish, and the lab event's `try` is null.
+
+- That covers a first-try write that fails (`giveUp` in `main.js`, `firstUnknown` in `daily.js`; if even the unknown record does not fit, the day's record is removed) and a best that did not fit beside the record. The page then writes nothing but "unknown" for that day.
+- The best is written first at the verdict, as before this change. If it does not fit, a first-try record **of the same day** gives its room back and the best is written again; another day's record is never removed or overwritten from a verdict.
+- A pour that crosses 00:00 UTC writes nothing to this key and deletes nothing; its card shows the best only.
+- While try 1 is open the record carries `by`, a random mark of the page that holds it. Two tabs that both started "try 1" are told apart at the verdict: the page without the stored mark counts as a later try. "First try: not finished" shows only for this page's own open try; another page's open try shows the best and the tries only. **Limit left**: two tabs writing in the same instant can still lose one count.
+- Storage is read at the first drop and at the verdict, not per step.
+- The result card and the menu redraw the best line and the row on a `storage` event and when the page becomes visible.
+- The rim bar shows only inside the band. The focused button's description holds the shown new lines, and a previous result's description is cleared.
+- Checks: stars per distance and two-glass cases in `daily.test.mjs` come from hand-written tables; `check.mjs` has its own early-end pour (lifts 8 short), steps 'first try: storage fails', and skips (says so) the first-try steps when the UTC date changes during them.

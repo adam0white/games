@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { dailyPour, dailyBest, validBest, validFirst, firstStart, firstFinish, FIRST_KEY, DAILY_KEY, TARGETS, TARGETS_FROM, RULES_FROM } from './daily.js';
+import { dailyPour, dailyBest, validBest, validFirst, firstStart, firstFinish, firstUnknown, FIRST_KEY, DAILY_KEY, TARGETS, TARGETS_FROM, RULES_FROM } from './daily.js';
 import { create, step, starsFor, starsOff, starLimits, level, MAX_TILT } from './sim.js';
 const a = dailyPour(new Date('2026-11-24T00:00:00Z'));
 assert.deepEqual(a, dailyPour(new Date('2026-11-24T23:59:59Z')));
@@ -90,6 +90,15 @@ assert.equal(iv(1410, 1760, true).why, 'over', 'settle: the overpour lands and l
       for (const sign of [1, -1]) assert.equal(starsFor({ glasses: [{ n: L.target + sign * off }], L }), want[off], `level ${n}, ${sign * off} off`);
     }
   }
+  // two glasses (level 7: line 24, band 7): the glass further from the line decides, whichever it is
+  { const L = level(7); assert.deepEqual([L.target, L.band], [24, 7]);
+    for (const [a, b, want] of [[24, 24, 3], [23, 26, 3], [24, 19, 2], [19, 24, 2], [29, 22, 2], [24, 30, 1], [17, 24, 1], [26, 31, 1]]) assert.equal(starsFor({ glasses: [{ n: a }, { n: b }], L }), want, `glasses ${a} and ${b}`); }
+  // not known for certain: the day's record becomes unknown and keeps its count; another day's record is never touched
+  assert.deepEqual(firstUnknown(null, D), { v: 1, day: D, tries: 1, unknown: true });
+  assert.deepEqual(firstUnknown({ v: 1, day: D, tries: 3, first: null, by: 'x' }, D), { v: 1, day: D, tries: 3, unknown: true });
+  assert.deepEqual(firstUnknown(f1, D), { v: 1, day: D, tries: 1, unknown: true });
+  assert.equal(firstUnknown(f1, '2026-12-21'), null); assert.equal(firstUnknown(f1, '2026-12-23'), null);
+  assert.equal(firstFinish(firstUnknown(s1.record, D), D, 1, end(true, 3, 34)), null, 'an unknown day takes no first try');
   assert.deepEqual(starLimits(9), [3, 6, 9]); assert.deepEqual(starLimits(5), [2, 3, 5]);
 }
 console.log('daily: 22 checks passed (UTC rollover, seed, ranking, failure, stale and malformed saves); first try: counted at start, set once, unknown never made up');

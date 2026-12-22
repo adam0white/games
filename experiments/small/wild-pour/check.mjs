@@ -300,7 +300,11 @@ async function run(name) {
   const stored = key => page.evaluate(k => localStorage.getItem(k), key);
   const firstNow = async () => { const { by, ...record } = JSON.parse(await stored('wild-pour:daily-first')); return record; }; // without the page's own mark
   const utcDay = () => page.evaluate(() => new Date().toISOString().slice(0, 10)); // the page's day, read when used: a run may cross 00:00 UTC
-  const first1 = await firstNow();
+  let first1 = null;
+  // A run that crosses 00:00 UTC inside these steps cannot hold their expectations: they are skipped then, not failed.
+  const sameDay = async (day, what, steps) => { try { await steps(); return true; } catch (e) { if (await utcDay() === day) throw e; console.log(`${name}: skipped '${what}': the UTC date changed during it`); return false; } };
+  const firstOk = await sameDay(dailyEnd.daily.day, 'first try', async () => {
+  first1 = await firstNow();
   assert.deepEqual(first1, { v: 1, day: dailyEnd.daily.day, tries: 1, first: { won: true, stars: dailyEnd.stars, off: dailyEnd.daily.best.off, spilled: dailyEnd.spilled, why: 'ok' } }, 'the first try is recorded');
   assert.deepEqual(Object.keys(JSON.parse(await stored('wild-pour:daily'))).sort(), ['day', 'off', 'spilled', 'v'], 'the best keeps its format');
   const endRow = (await page.locator('#endFirst').innerText()).replace(/\s+/g, ' ');
@@ -310,6 +314,7 @@ async function run(name) {
   assert.equal(await page.locator('#endFirst .vh').first().textContent(), `${dailyEnd.stars} of 3 stars`, 'the first try stars are read out');
   assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-describedby')), /endFirst/, 'the first try is read with the focused button');
   assert.equal(await page.locator('#endFlourish').isVisible(), dailyEnd.stars === 3, 'only a three-star first try gets the flourish');
+  });
   await page.keyboard.press('Enter');
   const retry = await state(page);
   assert.ok(retry.playing && !retry.over, 'Enter retries the daily');
@@ -319,10 +324,10 @@ async function run(name) {
   await until(page, () => window.pourState?.().screen === 'menu', 'daily reload');
   await readyRenderer(page, name, headed);
   assert.ok((await page.locator('#dailyBest').textContent()).includes(`${dailyEnd.daily.best.off} from the line`), 'device best survives reload');
-  assert.match((await page.locator('#dailyFirst').innerText()).replace(/\s+/g, ' '), /First try ★.*Best ★.*Tries: 1/, 'the daily card shows the first try and the best; a retry with no drop poured is no try');
+  if (firstOk) await sameDay(dailyEnd.daily.day, 'first try on the daily card', async () => assert.match((await page.locator('#dailyFirst').innerText()).replace(/\s+/g, ' '), /First try ★.*Best ★.*Tries: 1/, 'the daily card shows the first try and the best; a retry with no drop poured is no try'));
   await page.tap('#daily');
   assert.deepEqual((await state(page)).daily.best, dailyEnd.daily.best, 'reload preserves exact daily best');
-  assert.deepEqual(await firstNow(), first1, 'a daily opened and not poured counts nothing');
+  if (firstOk) await sameDay(dailyEnd.daily.day, 'first try after a reload', async () => assert.deepEqual(await firstNow(), first1, 'a daily opened and not poured counts nothing'));
   console.log(`${name}: daily ${dailyEnd.inGlass}/${dailyEnd.target}, ${dailyEnd.spilled} spilled; clearance ${retry.jugClearance.toFixed(2)}px`);
 
   // Recording: every pour was one run record under this page's name; with the switch off nothing more is sent.
@@ -342,6 +347,8 @@ async function run(name) {
   await assertHomeLinks(ctx, `${base}/small/wild-pour/?from=small&lang=tr`, ['menu', 'end'], '‹ Cep');
 
   console.log(`${name}: first-try steps begin at ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  const tailDay = await utcDay();
+  await sameDay(tailDay, 'first-try steps', async () => {
   // 'first try unknown': a daily won before the first-try record existed shows the best only, and no first try is made up.
   let today = await utcDay();
   const home = `${base}/small/wild-pour/?seed=3&lang=en`; // the home-link step above left the page in Turkish
@@ -448,9 +455,10 @@ async function run(name) {
   await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === 'wild-pour:daily' && this.getItem('wild-pour:daily-first') !== null) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, key, value); }; });
   await dailyWin('room for one record');
   assert.ok(await stored('wild-pour:daily'), 'the best is saved: the first-try record gave its room back');
-  assert.equal(await stored('wild-pour:daily-first'), null);
+  assert.deepEqual(await firstNow(), { v: 1, day: await utcDay(), tries: 1, unknown: true }, 'the day is marked unknown, not left with a false first try');
   assert.equal(await page.locator('#endFirst').isVisible(), false, 'no first-try row after it gave way');
   assert.equal(await page.locator('#endFlourish').isVisible(), false);
+  });
   assert.deepEqual(errors, [], 'no page or console errors');
   console.log(`${name}: ok`);
   } finally { try { await browser?.close(); } finally { awake?.kill(); } }

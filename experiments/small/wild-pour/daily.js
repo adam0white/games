@@ -77,3 +77,9 @@ export function firstFinish(previous, day, n, state, by) {
   const won = !!state.won, { by: _mark, ...rest } = old;
   return { ...rest, first: { won, stars: won ? state.stars : 0, off: Math.abs(state.inGlass - state.L.target), spilled: state.spilled, why: String(state.why || '') } };
 }
+// The first try cannot be known for certain (a write failed, the best did not fit beside the record): the day's record
+// as unknown, keeping its count. null when the stored record is another day's, which is never touched.
+export function firstUnknown(previous, day) {
+  if (previous && typeof previous === 'object' && typeof previous.day === 'string' && previous.day !== day) return null;
+  return { v: 1, day, tries: validFirst(previous, day)?.tries ?? 1, unknown: true };
+}
