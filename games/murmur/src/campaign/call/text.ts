@@ -14,10 +14,6 @@ export interface CallText {
   undone(c: Call): Raw;
 }
 
-const depot: Raw = [
-  'October. Ten to five, at the city depot.',
-  'Dilan’s colleague Ece delivers to Lale Apartmanı on Tuesdays before noon. It’s the block where Halil’s friend Rıza used to be caretaker. The street door sticks.',
-];
 const voices = 'Dilan and Halil have never met. You can speak twice between them.';
 const sender = 'Halil sent it to his daughter, Selin. His wife Nuran died last winter.';
 const pickup = 'She takes the box out of the returns cage.';
@@ -38,17 +34,22 @@ const clipboard = (c: Call) =>
         ? 'ECE: Read it off the box this time, will you?'
         : 'Dilan turns the box round and checks the label against the sheet.';
 const back = 'DILAN: I’m here till six. Ask for me.';
+const firstListen: Raw = [
+  'HALIL: Will you ring me the first time you turn it on? I want to hear it in your kitchen.',
+  'SELIN: Yes.',
+  'She gives him the number. He writes seventeen on the receipt.',
+];
 const ringsMum = (c: Call) =>
   c.before.calls >= OFTEN
     ? 'On the way home Dilan rings Mum. She has nothing to report. She rings anyway.'
     : 'On the way home Dilan takes her phone out at Mum’s stop. She keeps it in her hand when the bus moves off.';
-const nextShift = (variant: CallVariant, c: Call) =>
+const nextShift = (c: Call) =>
   c.before.owned
     ? 'At work she puts her initials beside her own corrections.'
     : c.before.spokeUp
       ? 'At work she tells the supervisor why Ece had to bring the box back.'
       : c.before.blamed
-        ? variant === 'collection' && c.did.ring === 'said'
+        ? c.did.ring === 'said'
           ? 'At work she puts the signed correction beside Ece’s sheet.'
           : 'At work she leaves the scanner beside Ece’s sheet. Her own correction is still unsigned.'
         : 'At work she reads the address back before the van leaves.';
@@ -70,15 +71,15 @@ const DELIVERY: Record<CallId, CallText> = {
     clock: () => '16:50',
     scene: (c) => [
       'Ece sets a box beside the returns cage. It says SELIN (HOME), a street, and no door number.',
-      'Dilan ticked the box for a complete address. Ece turns the label towards her without saying anything.',
+      'Dilan ticked “Address complete”. Ece turns the label towards her without saying anything.',
       clipboard(c),
     ],
-    pencil: 'There’s a space on the label. Leave it a space.',
-    yours: 'Ring him before the van goes.',
+    pencil: 'Leave it for the returns van. Nobody has to say who ticked it.',
+    yours: 'Ring him. Put your name beside the tick.',
     ready: 'She has the sender’s number in front of her.',
     waiting: 'She has the box halfway into the cage.',
-    said: () => ['She pulls the box back. The number rings for a long time.'],
-    alone: () => ['She has dialled by the time Ece looks round. It rings for a long time.'],
+    said: () => ['She signs the correction and dials the sender. It rings for a long time.'],
+    alone: () => ['DILAN: That tick is mine. I’ll ring him.', 'She dials in front of Ece.'],
     undone: () => ['She leaves the box in the cage. Half an hour later Halil calls the depot.', pickup],
   },
   plain: {
@@ -113,19 +114,20 @@ const DELIVERY: Record<CallId, CallText> = {
       'SELIN, on the phone: Dad? What’s happened?',
     ],
     pencil: 'Just get the number. It can be a surprise.',
-    yours: 'Tell her what’s in the box.',
+    yours: 'Ask her to ring you when she turns it on.',
     ready: 'He has put the receipt down.',
     waiting: 'He has his pen over the space.',
     said: () => [
       'HALIL: I sent you Mum’s radio. I wasn’t sure you wanted it.',
       'SELIN: I do. I thought you did too.',
       'HALIL: Some days.',
-      'She gives him the number. He writes seventeen on the receipt.',
+      ...firstListen,
     ],
     alone: () => [
-      'HALIL: I’ve sent Mum’s radio. I fixed it. I keep coming in and thinking I can hear it.',
-      'SELIN: I can ring you while it’s on.',
-      'She gives him the number. He writes seventeen on the receipt.',
+      'HALIL: I’ve sent Mum’s radio. I wasn’t sure you wanted it.',
+      'SELIN: I do.',
+      'HALIL: I keep coming in and thinking I can hear it.',
+      ...firstListen,
     ],
     undone: () => [
       'HALIL: Nothing. I need your door number.',
@@ -137,34 +139,30 @@ const DELIVERY: Record<CallId, CallText> = {
     clock: () => '17:55',
     scene: () => [
       'Halil rings back. Dilan reads seventeen back to him. She puts the parcel on Ece’s sheet for the next run.',
-      'HALIL, on the phone: I can write it myself now.',
+      'HALIL, on the phone: I was going to sit down.',
     ],
     pencil: 'That’s the address. Hang up.',
-    yours: 'Wait. Ask if he needs a minute.',
+    yours: 'Tell him you can wait while he sits.',
     ready: 'The sheet is finished. The phone is still at her ear.',
     waiting: 'She puts a finger on the button to hang up.',
-    said: (c) => [
-      'DILAN: Do you need a minute? I’ve got one.',
-      'HALIL: I don’t know. I wanted her to have the radio. Now I keep looking at where it was.',
-      c.before.calls >= OFTEN
-        ? 'DILAN: I’ve been ringing Mum. I don’t always have anything to say.'
-        : 'DILAN: I keep thinking I’ll ring Mum. Then I can’t think what to say.',
-      'HALIL: She might have something to say.',
-      'Dilan lets the returns van go without looking up.',
+    said: () => [
+      'DILAN: I can wait while you get a chair.',
+      'The phone scrapes. It goes quiet long enough for her to check the light.',
+      'HALIL: I’m here.',
+      'DILAN: I know. I’m still here too.',
     ],
-    alone: () => [
-      'DILAN: I’ve got a minute, if you do.',
-      'HALIL: I wanted her to have the radio. I keep looking at where it was.',
-      'DILAN: I didn’t know what to say a minute ago. I still don’t.',
-      'HALIL: You can stay a minute anyway.',
-      'She does.',
+    alone: (c) => [
+      c.before.calls >= OFTEN
+        ? 'DILAN: I do this with Mum sometimes. We just leave the phone on.'
+        : 'DILAN: Mum sometimes rings and leaves the phone on. I don’t know what she wants me to do.',
+      'HALIL: What does she do?',
+      'DILAN: Finishes her tea, usually.',
+      'He asks her to wait while he gets the cup.',
     ],
     undone: () => [
-      'DILAN: I should let you go.',
-      'HALIL: Yes. I’m still looking at the shelf it came off.',
-      'DILAN: I can give you a second. The van’s gone.',
-      'HALIL: Right. Thanks for picking up.',
-      'She leaves his number on the desk till she goes home.',
+      'HALIL: I thought sending it would be the hard part.',
+      'DILAN: I heard you.',
+      'She puts her hand flat on the desk. Then she says goodbye.',
     ],
   },
 };
@@ -184,7 +182,6 @@ const COLLECTION: Record<CallId, CallText> = {
     ready: 'She turns her own sheet over and starts writing.',
     waiting: 'She is reaching for the returns slip.',
     said: () => ['She signs the correction and dials the sender.'],
-    alone: () => ['DILAN: That tick is mine. I’ll ring him.', 'She dials in front of Ece.'],
     undone: () => [
       'She puts it in returns. Half an hour later Halil calls. He wants to know who will be there when Selin comes.',
       pickup,
@@ -249,33 +246,16 @@ const COLLECTION: Record<CallId, CallText> = {
       'DILAN: That’s enough for the slip.',
     ],
     pencil: 'Get off the phone. Somebody else needs the line.',
-    yours: 'Tell him you can wait while he sits.',
-    said: () => [
-      'DILAN: I can wait while you get a chair.',
-      'The phone scrapes. It goes quiet long enough for her to check the light.',
-      'HALIL: I’m here.',
-      'DILAN: I know. I’m still here too.',
-    ],
-    alone: (c) => [
-      c.before.calls >= OFTEN
-        ? 'DILAN: I do this with Mum sometimes. We just leave the phone on.'
-        : 'DILAN: Mum sometimes rings and leaves the phone on. I don’t know what she wants me to do.',
-      'HALIL: What does she do?',
-      'DILAN: Finishes her tea, usually.',
-      'He asks her to wait while he gets the cup.',
-    ],
-    undone: () => [
-      'HALIL: I thought sending it would be the hard part.',
-      'DILAN: I heard you.',
-      'She puts her hand flat on the desk. Then she says goodbye.',
-    ],
   },
 };
 
 export const callScript = (variant: CallVariant) => ({
   cards: variant === 'delivery' ? DELIVERY : COLLECTION,
   open: [
-    ...depot,
+    'October. Ten to five, at the city depot.',
+    variant === 'delivery'
+      ? 'Dilan’s colleague Ece delivers to Lale Apartmanı (Lale Apartments) on Tuesdays before noon. The street door sticks.'
+      : 'Dilan’s colleague Ece delivers to Lale Apartmanı on Tuesdays before noon. It’s the block where Halil’s friend Rıza used to be caretaker. The street door sticks.',
     variant === 'delivery'
       ? 'There’s a parcel at the depot with half an address. At six it goes back to the man who sent it.'
       : 'A parcel is waiting to be collected at the depot. The man who sent it hasn’t told the person it’s for.',
@@ -284,9 +264,9 @@ export const callScript = (variant: CallVariant) => ({
   ] satisfies Raw,
 });
 
-export const lastLines = (variant: CallVariant, c: Call): Raw => [
+export const lastLines = (_variant: CallVariant, c: Call): Raw => [
   ringsMum(c),
-  nextShift(variant, c),
+  nextShift(c),
   nextMorning(c),
   selinLater(c),
 ];

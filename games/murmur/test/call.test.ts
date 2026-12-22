@@ -13,6 +13,7 @@ import {
   callScreen,
   did,
   MIDDLING,
+  type Outcome,
   opposite,
   ready,
   replay,
@@ -62,7 +63,7 @@ function* calls(
     };
     if (before.owned && before.blamed) continue;
     const open: { call: Call; taps: Tap[]; shown: string[] }[] = [
-      { call: begin(before), taps: [], shown: script.open.filter((x) => x !== false) },
+      { call: begin(before), taps: [], shown: [...script.open] },
     ];
     for (let now = open.pop(); now; now = open.pop()) {
       const { call, taps, shown } = now;
@@ -126,6 +127,58 @@ describe('the call', () => {
     expect(second).toMatchObject({ step: { kind: 'last' }, words: 2, did: { ring: 'undone' } });
   });
 
+  it.each([MIDDLING, opposite(MIDDLING)])(
+    'reads all 81 delivery scripts with $calls calls to Mum',
+    (before) => {
+      // Exercise the writing even where the two words and this record rule out a combination in play.
+      const outcomes: Outcome[] = ['said', 'alone', 'undone'];
+      const paths = CALL_IDS.reduce<Outcome[][]>(
+        (paths) => paths.flatMap((path) => outcomes.map((outcome) => [...path, outcome])),
+        [[]],
+      );
+      expect(paths).toHaveLength(81);
+      const { open, cards } = callScript('delivery');
+      for (const path of paths) {
+        let call = begin(before);
+        let previous: string[] = [];
+        let given = false;
+        const page = (raw: readonly (string | false)[]) => {
+          const where = `${path.join('/')} ${callScreen('delivery', call.step)}`;
+          const shown = lines(raw).map((line) => line.text.trim());
+          expect(shown.length, where).toBeGreaterThan(0);
+          expect(shown, where).not.toContain('');
+          expect(shown.join(' '), where).not.toMatch(/false|undefined/i);
+          expect(
+            shown.filter((line) => previous.includes(line)),
+            where,
+          ).toEqual([]);
+          previous = shown;
+          for (const line of raw) {
+            if (!line) continue;
+            if (call.step.kind === 'after' && call.step.id === 'true') {
+              if (line.startsWith('SELIN: Seventeen.') || line.startsWith('She gives him the number.'))
+                given = true;
+            }
+            if (!given) expect(line, where).not.toMatch(/\b(?:seventeen|17)\b/i);
+          }
+        };
+        page(open);
+        for (const outcome of path) {
+          call = apply(call, 'go');
+          if (call.step.kind !== 'card') throw Error('Expected a choice');
+          const { id } = call.step;
+          const t = cards[id];
+          page([...t.scene(call), t.pencil, ready(before, id) ? t.ready : t.waiting, t.yours]);
+          call = { ...call, step: { kind: 'after', id }, did: { ...call.did, [id]: outcome } };
+          page(t[outcome](call));
+        }
+        call = apply(call, 'go');
+        page(lastLines('delivery', call));
+        expect(given).toBe(true);
+      }
+    },
+  );
+
   it.each(['delivery', 'collection'] as const)('keeps %s within a few minutes', (variant) => {
     let longest = 0;
     let count = 0;
@@ -151,23 +204,33 @@ describe('the call', () => {
         !call.before.owned && call.before.spokeUp,
       );
       const blamed = !call.before.owned && !call.before.spokeUp && call.before.blamed;
-      const signed = variant === 'collection' && call.did.ring === 'said';
+      const signed = call.did.ring === 'said';
       expect(all.includes('She signs the correction and dials the sender.')).toBe(signed);
       expect(all.includes('At work she puts the signed correction beside Ece’s sheet.')).toBe(
         blamed && signed,
       );
       expect(all.includes('Her own correction is still unsigned.')).toBe(blamed && !signed);
+      expect(all.includes('That tick is mine. I’ll ring him.')).toBe(call.did.ring === 'alone');
+      expect(all.includes('I can wait while you get a chair.')).toBe(call.did.stay === 'said');
+      expect(all.includes('Finishes her tea, usually.')).toBe(call.did.stay === 'alone');
+      expect(all.includes('I do this with Mum sometimes.')).toBe(
+        call.did.stay === 'alone' && call.before.calls >= 3,
+      );
+      expect(all.includes('Mum sometimes rings and leaves the phone on.')).toBe(
+        call.did.stay === 'alone' && call.before.calls < 3,
+      );
+      expect(all.includes('I heard you.')).toBe(!did(call, 'stay'));
       if (variant === 'delivery') {
+        expect(all).not.toMatch(/caretaker/i);
         expect(all.includes('Dad, you can just ring.')).toBe(!did(call, 'true'));
         expect(all.includes('seventeen on the receipt')).toBe(did(call, 'true'));
-        expect(all.includes('She leaves his number on the desk')).toBe(!did(call, 'stay'));
-        expect(all.includes('I’ve been ringing Mum.')).toBe(
-          call.did.stay === 'said' && call.before.calls >= 3,
-        );
+        expect(
+          all.includes('I want to hear it in your kitchen.\nSELIN: Yes.\nShe gives him the number.'),
+        ).toBe(did(call, 'true'));
+        expect(all.includes('I keep coming in and thinking I can hear it.')).toBe(call.did.true === 'alone');
         expect(all).not.toMatch(/ring(?:ing)? (?:my )?mum from the bus/i);
       } else {
         expect(all.includes('She’s bringing it back to me.')).toBe(did(call, 'true'));
-        expect(all.includes('I heard you.')).toBe(!did(call, 'stay'));
       }
       expect(all).not.toMatch(/undefined|\bfasting|prayer|tablet/i);
       for (const line of lines(shown))
@@ -278,6 +341,27 @@ describe('when it may ring', () => {
     expect(loadCall(at, 'delivery')).toMatchObject({ before: ALWAYS, taps: ['go'] });
   });
 
+  it.each(['delivery', 'collection'] as const)(
+    'resumes an existing %s save midway and at the end',
+    (variant) => {
+      const taps = ['go', 'say', 'go', 'quiet', 'go', 'say', 'go', 'quiet', 'go'];
+      const at = store();
+      const key = `murmur-call-${variant}-v2`;
+      const saved = { format: 'murmur-call/2', variant, before: NEVER, savedAt: 1 };
+      at.setItem(key, JSON.stringify({ ...saved, taps: taps.slice(0, 5) }));
+      const resumed = loadCall(at, variant)?.call;
+      expect(resumed).toMatchObject({ step: { kind: 'card', id: 'true' }, words: 1 });
+      if (!resumed) throw Error('Missing call');
+      const { cards } = callScript(variant);
+      expect(lines(cards.true.scene(resumed)).length).toBeGreaterThan(0);
+      at.setItem(key, JSON.stringify({ ...saved, taps }));
+      const finished = loadCall(at, variant)?.call;
+      expect(finished).toMatchObject({ step: { kind: 'last' }, words: 0 });
+      if (!finished) throw Error('Missing call');
+      expect(lines(lastLines(variant, finished))).toHaveLength(4);
+    },
+  );
+
   it('accepts either script link, defaults at the plain call link, and does not write on address lookup', () => {
     const at = store();
     const address = (search: string) => {
@@ -287,7 +371,7 @@ describe('when it may ring', () => {
     vi.stubGlobal('localStorage', at);
     try {
       expect(address('?call=collection')).toBeNull();
-      expect(address('?with=call')).toEqual({ keep: null, before: MIDDLING, variant: CALL_VARIANT });
+      expect(address('?with=call')).toEqual({ keep: null, before: MIDDLING, variant: 'delivery' });
       expect(address('?with=call&call=unknown')?.variant).toBe(CALL_VARIANT);
       expect(address('?with=call&call=delivery')?.variant).toBe('delivery');
       expect(address('?with=call&call=collection')?.variant).toBe('collection');

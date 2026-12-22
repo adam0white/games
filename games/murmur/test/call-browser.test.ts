@@ -80,17 +80,13 @@ for (const [width, height] of [
       for (const id of ['#hl-quiet', '#hl-text'])
         expect(await page.locator(id).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await answer(page, '#hl-quiet');
-      expect(await page.locator('#hl-text').innerText()).toContain(
-        'She has dialled by the time Ece looks round.',
-      );
+      expect(await page.locator('#hl-text').innerText()).toContain('That tick is mine. I’ll ring him.');
       // Left here, the title page comes, and the call does not open by itself again.
       await page.locator('#call-leave').click();
       await page.locator('#call').waitFor();
       await page.reload();
       await page.locator('#call').click();
-      expect(await page.locator('#hl-text').innerText()).toContain(
-        'She has dialled by the time Ece looks round.',
-      );
+      expect(await page.locator('#hl-text').innerText()).toContain('That tick is mine. I’ll ring him.');
       await answer(page, '#hl-go');
       await page.waitForTimeout(900);
       await shot('plain');
@@ -152,10 +148,10 @@ for (const [width, height] of [
       await page.getByRole('heading', { name: 'A phone call' }).waitFor();
       const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
       await shot('open');
-      await silent('She has dialled by the time Ece looks round.');
+      await silent('That tick is mine. I’ll ring him.');
       await shot('last');
       await page.locator('#call-again').click();
-      await silent('She has dialled by the time Ece looks round.');
+      await silent('That tick is mine. I’ll ring him.');
       await answer(page, '#call-other');
       await silent('She leaves the box in the cage');
       await shot('last-other');
