@@ -15,6 +15,7 @@ import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { askedDay } from '../../kit/seed.js';
 import { utcDay } from '../../kit/daily.js';
+import { settings as choices } from '../../kit/settings.js';
 
 playZoom({ surface: '#c, .pad' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const t = WORDS.t;
@@ -122,8 +123,15 @@ function applyPalette() {
 const rec = home(lab('night-bells', { lang: WORDS.lang, notice: 'b' }), { back: ['#menu .card', '#end .card'], lang: WORDS.lang });
 slowPace(rec); // ?labPace, agent runs only
 keyLine(() => t('keys')); // shown only with ?keys=1
+// Bells: Normal / Slow (kit/settings.js; new key `night-bells:set:bells`, default normal). Slow gives the rules half the
+// real time (the same fixed steps, so nothing in sim.js changes). A slow run is practice: it is fixed at the run's start and
+// writes no stars, best, tries, hint or daily record, and its lab record ends 'practice' (never a win on the home).
+const SLOW = .5;
+const set = typeof choices === 'function' ? choices('night-bells', { bells: { values: ['normal', 'slow'], def: 'normal' } }, { rec })
+  : { get: () => 'normal', set() {}, snapshot: () => ({}) }; // scripts/night-bells.test.mjs runs this file with its imports taken out
+let slow = false;
 let running = false;
-function recStart(level, endless) { running = true; rec.start({ level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
+function recStart(level, endless) { running = true; rec.start({ ...set.snapshot(), pace: slow ? SLOW : 1, level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
 function recEnd(outcome, extra) {
   if (!running) return; running = false;
   rec.end(outcome, { level: s.level, endless: !!s.endless, daily: s.daily || '', t: Math.round(s.t*10)/10, hits: s.hits, harmony: s.harmony, chords: s.chords, misses: s.misses, score: Math.floor(s.score), ...extra });
@@ -133,6 +141,8 @@ function labels() {
   for (const id of ['sound1','sound2']) { $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(save.sound)); }
   for (const id of ['music1','music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); $(id).disabled = !save.sound; }
   $('daily').textContent = t('daily'); $('endless').textContent = t('endless');
+  const slowOn = set.get('bells') === 'slow';
+  $('bells').textContent = t(slowOn ? 'bellsSlow' : 'bellsNormal'); $('bells').setAttribute('aria-pressed', String(slowOn));
   for (let i = 0; i < 3; i++) $('pad'+i).setAttribute('aria-label', t('ring', { n: i + 1 }));
   document.title = t('title');
 }
@@ -160,7 +170,7 @@ function drawMenu() {
     b.setAttribute('aria-label', t(done ? 'levelDone' : 'level', { n: i }));
     b.onclick = () => { selected = i; start(i, false); }; $('levels').append(b);
   }
-  $('best').textContent = t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
+  $('best').textContent = set.get('bells') === 'slow' ? t('slowMenu') : t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
   $('play').setAttribute('aria-label', t('play', { n: selected }));
   labels();
 }
@@ -176,7 +186,8 @@ function start(level, endless, isDaily = false) {
   picture = null;
   const seed = isDaily ? dayNumber(today) : Number(query.get('seed')) || ((save.tries + 1) * 9137);
   s = isDaily ? create(1, seed, false, dailySpec(today)) : create(level, seed, endless);
-  save.tries++; store();
+  slow = set.get('bells') === 'slow';
+  if (!slow) { save.tries++; store(); }
   queue = []; activePointer = null; fx = []; strikes = []; burst = 0; accumulator = 0; ropeFlash = 0; pops.fill(0); last = performance.now();
   snd.unlock(); snd.release(); startSong();
   recStart(s.level, !!endless); show('play'); layout();
@@ -187,16 +198,25 @@ function resume() {
   if (save.sound && musicOn && songRun !== s) startSong();
 }
 const ideaKey = () => s.daily && s.idea === 'handstroke' ? 'idea_handstroke3' : 'idea_' + s.idea;
+// A bell close to falling quiet (shown, never a rule): its arc turns red and the cue names it. Night 9 starts low by design.
+const lowAt = () => s.fade * 2.2;
+const lowBell = () => s.canFade || s.endless ? s.bells.findIndex(b => !b.free && b.energy < lowAt()) : -1;
 function cue() {
-  let key = '';
+  let key = '', n = 0;
   if (mode === 'play') {
-    const full = !s.endless && s.lights >= s.target;
+    const full = !s.endless && s.lights >= s.target, campaign = !s.daily && !s.endless;
     if (full && s.hold && !s.over) key = s.wake && !s.woke ? 'heldWake' : s.chords < s.chordNeed ? 'heldChord' : s.harmony < s.need ? 'held' : '';
-    else if (s.t < 9 && !(s.level === 1 && !s.daily && !s.endless)) key = ideaKey();
+    else if (s.t < 9 && !(s.level === 1 && campaign)) key = ideaKey();
+    // The lessons the fail card used to give first: the dot (night 1, after the first ring), the arc (night 2, after
+    // its idea), and a bell that is swinging low (any night, while it is low).
+    if (!key && !s.over) {
+      n = lowBell() + 1;
+      key = n ? 'lowBell' : campaign && s.level === 2 && s.t < 19 ? 'teachSwing' : campaign && s.level === 1 && s.hits > 0 && s.hits < 6 ? 'teachDot' : '';
+    }
   }
-  if (key === cueKey) return;
-  cueKey = key; objective.hidden = !key;
-  objective.textContent = !key ? '' : (s.daily && key.startsWith('idea_') ? t('daily_lead') : '') + t(key);
+  if (key + n === cueKey) return;
+  cueKey = key + n; objective.hidden = !key;
+  objective.textContent = !key ? '' : (s.daily && key.startsWith('idea_') ? t('daily_lead') : '') + t(key, { n });
 }
 // A daily result a ranks above b: a win above a loss, then more points (an equal score replaces, as before).
 const better = (a, b) => (!!a.won !== !!b.won) ? !!a.won : Math.floor(a.best) >= Math.floor(b.best);
@@ -204,8 +224,9 @@ const lights = () => Math.min(s.target, Math.floor(s.lights));
 function finish() {
   queue = []; activePointer = null; song?.set({ on: false });
   const isDaily = !!s.daily;
-  const stars = s.won && !s.endless && !isDaily ? (s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1) : 0;
-  if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
+  const stars = s.won && !s.endless && !isDaily && !slow ? (s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1) : 0;
+  if (slow) { /* practice: nothing is saved */ }
+  else if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
   else if (isDaily) {
     // The record is merged with the latest one saved for this day, and a win outranks any loss: a loss with more points
     // no longer replaces a win, so the saved best is the best win's score (review 2026-12-07 F4). A tab left open past its
@@ -224,31 +245,37 @@ function finish() {
     // A future-dated record still cannot block a normal run for the current UTC day.
     if (!valid || disk.day <= today || (!asked && today === utcDay())) writeJson(DAILY, daily);
   } else if (s.won) { setStar(s.level, stars); selected = Math.min(LEVELS, s.level + 1); }
-  store();
-  if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
-  if (s.endless) rec.event('endless-finished', { score: Math.floor(s.score), best: save.best });
-  if (isDaily) rec.event('daily-finished', { day: s.daily, idea: s.idea, won: s.won, score: Math.floor(s.score) });
-  recEnd(s.won ? 'won' : 'lost', s.won && !s.endless && !isDaily ? { stars } : {});
+  if (!slow) {
+    store();
+    if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
+    if (s.endless) rec.event('endless-finished', { score: Math.floor(s.score), best: save.best });
+    if (isDaily) rec.event('daily-finished', { day: s.daily, idea: s.idea, won: s.won, score: Math.floor(s.score) });
+  }
+  recEnd(slow ? 'practice' : s.won ? 'won' : 'lost', slow ? { practice: true, won: s.won } : s.won && !s.endless && !isDaily ? { stars } : {});
   show('end');
-  $('endMark').textContent = s.won ? (isDaily ? '✦' : '✦ '.repeat(stars).trim()) : '☾';
-  $('endLabel').textContent = s.endless ? t('endlessLabel') : isDaily ? t('pictureDaily', { day: dayLabel(today) }) : s.won ? t('nightDone', { n: s.level }) : t('quiet');
-  $('endTitle').textContent = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : isDaily && s.won ? t('dailyDone') : s.won ? (s.level === LEVELS ? t('awake') : t('brighter')) : t('oneMore');
+  $('endMark').textContent = slow && s.won ? '✧' : s.won ? (isDaily ? '✦' : '✦ '.repeat(stars).trim()) : '☾';
+  $('endLabel').textContent = slow ? t('practiceLabel') : s.endless ? t('endlessLabel') : isDaily ? t('pictureDaily', { day: dayLabel(today) }) : s.won ? t('nightDone', { n: s.level }) : t('quiet');
+  $('endTitle').textContent = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : slow && s.won ? t('practiceWon') : isDaily && s.won ? t('dailyDone') : s.won ? (s.level === LEVELS ? t('awake') : t('brighter')) : t('oneMore');
   $('endLine').textContent = s.endless ? t('lineEndless', { best: save.best, hits: s.hits, together: s.harmony })
-    : t(s.bells.length > 1 ? 'line' : 'lineOne', {
-      count: s.won ? t('lightsN', { n: lights() }) : t('ringsN', { n: s.hits }),
-      together: s.harmony + s.chords, secs: s.t.toFixed(1),
-    });
+    // A loss counts what the HUD counted (lights of the target), then the rings and mistimed taps that made it (lab-l5i5:
+    // the HUD said 2 / 28 and the card "5 rings").
+    : !s.won ? t('lineLost', { n: lights(), of: s.target, rings: s.hits, misses: s.misses, together: s.harmony + s.chords, secs: s.t.toFixed(1) })
+    : t(s.bells.length > 1 ? 'line' : 'lineOne', { count: t('lightsN', { n: lights() }), together: s.harmony + s.chords, secs: s.t.toFixed(1) });
+  $('endPractice').hidden = !slow; $('endPractice').textContent = slow ? t('practiceNote') : '';
   const why = $('endWhy'); why.hidden = s.won || s.endless;
   if (!why.hidden) why.textContent = s.why === 'time' ? t('whyTime', { n: lights(), of: s.target }) : t('whyFaded', { n: (s.faded ?? 0) + 1 });
   // A loss has one way to try again: the primary button. A win keeps Again beside Next.
-  $('next').textContent = s.won && !s.endless && !isDaily ? (s.level < LEVELS ? t('next') : t('endlessNext')) : s.won ? t('again') : t('retry');
-  $('retry').hidden = !s.won || isDaily;
-  $('replay').hidden = !s.won || !strikes.length; $('share').hidden = !isDaily;
+  // After slow practice the way on is the same bells at normal speed: the primary button on a win, a small one on a loss.
+  // A loss at normal speed offers the slow bells.
+  $('next').textContent = slow && s.won ? t('toNormal') : s.won && !s.endless && !isDaily ? (s.level < LEVELS ? t('next') : t('endlessNext')) : s.won ? t('again') : t('retry');
+  $('retry').hidden = !s.won || (isDaily && !slow);
+  $('pace').hidden = s.won; $('pace').textContent = slow ? t('toNormal') : t('trySlow');
+  $('replay').hidden = !s.won || !strikes.length; $('share').hidden = !isDaily || slow;
   tomorrow('#end .card', { on: isDaily, zone: 'utc', day: typeof s.daily === 'string' ? s.daily : '', lang: WORDS.lang });
   $('tuneLine').hidden = !s.won || !strikes.length; $('tuneText').textContent = t('tune');
   $('toast').hidden = true;
   if (s.won) { chime(-1); playTune(); buzz([25, 50, 25, 50, 60]); } else buzz([70, 50, 70]);
-  if (isDaily) {
+  if (isDaily && !slow) {
     const run = s;
     makePicture().then(p => { if (s === run) picture = p; });
   }
@@ -339,7 +366,10 @@ $('play').onclick = () => start(selected, false); $('endless').onclick = () => s
 $('pause').onclick = pause; $('resume').onclick = resume; $('quit').onclick = menu; $('toMenu').onclick = menu;
 const again = () => s.daily ? start(1, false, true) : start(s.level, s.endless);
 $('retry').onclick = again;
-$('next').onclick = () => s.won && !s.endless && !s.daily ? (s.level < LEVELS ? start(s.level + 1, false) : start(1, true)) : again();
+const setBells = v => { set.set('bells', v); if (mode === 'menu') drawMenu(); else labels(); };
+$('next').onclick = () => { if (slow && s.won) setBells('normal'); else if (s.won && !s.endless && !s.daily) return s.level < LEVELS ? start(s.level + 1, false) : start(1, true); again(); };
+$('pace').onclick = () => { setBells(slow ? 'normal' : 'slow'); again(); };
+$('bells').onclick = () => setBells(set.get('bells') === 'slow' ? 'normal' : 'slow');
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
 for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
@@ -391,7 +421,7 @@ function update() {
   step(s, queue.splice(0, 1));
   for (const e of s.events) {
     if (e.type === 'hit') {
-      if (learning()) help.done();
+      if (learning()) slow ? help.dispose() : help.done(); // practice does not write the hint key
       voice = 'silent'; const f = chime(e.index); strikes.push({ i: e.index, t: s.t, f, voice });
       const p = positions[e.index]; if (p && !reduced) fx.push({ kind: 'ring', x: p.x, y: p.y, t: 0, life: .8, c: palette.bells[e.index] });
       spark(e.index, Math.round(litShare() * 88) - 1); ringTime = s.t;
@@ -408,7 +438,7 @@ function update() {
       const p = positions[e.index]; if (p) fx.push({ kind: 'word', x: Math.max(84, Math.min(W - 84, p.x)), y: p.y - 34, t: 0, life: .9, c: '#d9c9b0', text: t(e.lost ? 'offBeatLost' : 'offBeat') }); }
     else if (e.type === 'rope' || e.type === 'gust') ropeFlash = 1.2;
   }
-  if (s.endless && s.score > save.best) { save.best = Math.floor(s.score); store(); }
+  if (s.endless && !slow && s.score > save.best) { save.best = Math.floor(s.score); store(); }
   if (song && s.t - songAt > .25) {
     songAt = s.t;
     const weak = Math.min(...s.bells.filter(b => !b.free).map(b => b.energy));
@@ -527,7 +557,13 @@ function controls() {
     if (v.ready) { g.shadowColor = color; g.shadowBlur = reduced ? 0 : 24; circle(p.x, p.y, p.r, color + '30', color, 3); g.shadowBlur = 0; }
     else circle(p.x, p.y, p.r, palette.panel, color + '60', 1.5);
     if (ordered && v.next) circle(p.x, p.y, p.r + 11, null, palette.ink, 2);
-    g.beginPath(); g.arc(p.x, p.y, p.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, v.energy))); g.lineWidth = 3; g.strokeStyle = color; g.stroke();
+    // The arc is the bell's swing: red when it is low, and brighter while night 2 points at it.
+    const low = (s.canFade || s.endless) && v.energy < lowAt(), taught = cueKey === 'teachSwing0';
+    g.beginPath(); g.arc(p.x, p.y, p.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, v.energy)));
+    g.lineWidth = low || taught ? 5 : 3; g.strokeStyle = low ? '#f18f86' : color; if (taught && !reduced) g.globalAlpha = .65 + .35 * Math.sin(s.t * 5);
+    g.stroke(); g.globalAlpha = 1;
+    // Marks where the dot stands when the bell is at the top of a swing (only the side a handstroke bell may ring on).
+    for (const up of [1, -1]) if (v.side < 0 || (up === 1 ? 0 : 1) === v.side) line(p.x, p.y - up * (p.r + 1), p.x, p.y - up * (p.r + 11), palette.ink + 'aa', 2);
     bell(p.x, p.y, 26, color, 0, Math.min(1, v.hitFlash * 5), b.muffle > 1);
     const phase = v.phase % (Math.PI * 2); circle(p.x + Math.sin(phase) * (p.r + 6), p.y - Math.cos(phase) * (p.r + 6), 3.2, palette.ink);
     if (s.bells.length > 1) { g.textAlign = 'center'; g.font = (ordered && v.next ? 'bold 15px' : '12px') + ' system-ui'; g.fillStyle = ordered && !v.next ? palette.ink + '66' : palette.ink; g.fillText(String(i + 1), p.x, p.y + p.r + 22); }
@@ -537,7 +573,7 @@ function controls() {
 function hud() {
   const hudX = 22 + safeLeft;
   g.textAlign = 'left'; g.fillStyle = palette.ink; g.font = '11px system-ui';
-  g.fillText(s.endless ? t('hudEndless') : s.daily ? t('hudDaily') : t('hudNight', { n: s.level, of: LEVELS }), hudX, top + 30);
+  g.fillText((s.endless ? t('hudEndless') : s.daily ? t('hudDaily') : t('hudNight', { n: s.level, of: LEVELS })) + (slow ? '  ·  ' + t('hudSlow') : ''), hudX, top + 30);
   g.font = '23px Georgia';
   const count = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : `${lights()} / ${s.target}`;
   g.fillText(count, hudX, top + 57);
@@ -575,6 +611,8 @@ function draw() {
     if (burst > .1 && mode === 'play') {
       const word = burstWord;
       g.textAlign = 'center'; g.font = '14px Georgia'; g.fillStyle = palette.ink; g.fillText(s.bells.length > 1 ? t(word) : '✦', W / 2, H * .58);
+      // The first one of a run says what it was.
+      if (word === 'together' && s.bells.length > 1 && s.harmony + s.chords <= 1) { g.font = '12px system-ui'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#0b1622c0'; g.strokeText(t('togetherWhy'), W / 2, H * .58 + 19); g.fillStyle = palette.ink; g.fillText(t('togetherWhy'), W / 2, H * .58 + 19); }
     }
     if (ropeFlash > 0 && s.shorten?.done && mode === 'play') { g.textAlign = 'center'; g.font = '13px system-ui'; g.fillStyle = palette.accent; g.globalAlpha = Math.min(1, ropeFlash); g.fillText(t('rope'), W / 2, H * .62); g.globalAlpha = 1; }
     if (s.timeLimit > 0 && !s.endless && mode === 'play') {
@@ -584,7 +622,7 @@ function draw() {
   }
   for (const f of fx) {
     const p = f.t / f.life;
-    if (f.kind === 'word') { g.save(); g.globalAlpha = Math.max(0, 1 - p * p); g.textAlign = 'center'; g.font = 'bold 15px Georgia'; const wy = f.y - (reduced ? 0 : p * 22); g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#0b1622c0'; g.strokeText(f.text, f.x, wy); g.fillStyle = f.c; g.fillText(f.text, f.x, wy); g.restore(); continue; }
+    if (f.kind === 'word') { g.save(); g.globalAlpha = Math.max(0, 1 - p * p); g.textAlign = 'center'; g.font = 'bold 15px Georgia'; const wy = f.y - (reduced ? 0 : p * 22), half = g.measureText(f.text).width / 2 + 6, wx = Math.max(half, Math.min(W - half, f.x)); /* the whole word stays on a narrow phone */ g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#0b1622c0'; g.strokeText(f.text, wx, wy); g.fillStyle = f.c; g.fillText(f.text, wx, wy); g.restore(); continue; }
     if (f.kind === 'ring') { g.globalAlpha = Math.max(0, 1 - p); circle(f.x, f.y, 24 + f.t * 90, null, f.c, 2); g.globalAlpha = 1; }
     else { const to = winPos[f.k]; if (!to) continue; const e = p * p * (3 - 2 * p), x = f.x + (to[0] - f.x) * e, y = f.y + (to[1] - f.y) * e - Math.sin(p * Math.PI) * 40; circle(x, y, 3.5, f.c); g.globalAlpha = .35; circle(x, y, 8, f.c); g.globalAlpha = 1; }
   }
@@ -592,7 +630,7 @@ function draw() {
 function frame(now) {
   const a = performance.now();
   const elapsed = Math.min(.075, Math.max(0, (now - last) / 1000)); last = now;
-  if (mode === 'play') { accumulator += elapsed; while (accumulator >= DT && mode === 'play') { update(); accumulator -= DT; } cue(); }
+  if (mode === 'play') { accumulator += elapsed * (slow ? SLOW : 1); while (accumulator >= DT && mode === 'play') { update(); accumulator -= DT; } cue(); }
   else if (mode === 'menu') { s.t += elapsed; for (const b of s.bells) b.phase += elapsed * b.omega; }
   if (mode !== 'paused') {
     burst = Math.max(0, burst - elapsed * .65); ropeFlash = Math.max(0, ropeFlash - elapsed);
@@ -608,7 +646,7 @@ function frame(now) {
 function frameCost() { const c = [...costs.slice(0, Math.min(costAt, costs.length))].sort((x, y) => x - y); return c.length ? { n: c.length, median: c[c.length >> 1], p95: c[Math.floor(c.length * .95)], max: c[c.length - 1] } : null; }
 window.bellsState = () => ({
   ...structuredClone(s), screen: mode, W, H, views: s.bells.map((_, i) => view(s, i)), saved: structuredClone(save),
-  more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
+  slow, setting: set.snapshot(), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
   minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),

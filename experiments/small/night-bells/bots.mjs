@@ -38,7 +38,7 @@ function check(condition, message) { console.log(`${condition ? 'ok' : 'FAIL'} $
     save: {}, selected: 1, LEVELS, setStar: (_, stars) => { best = Math.max(best, stars); },
     star: () => best, store() {}, rec: { event: (_, data) => events.push(data) },
     recEnd: (_, data) => events.push(data), $: id => elements[id] ??= {},
-    strikes: [], show() {}, t: key => key, chime() {}, playTune() {}, buzz() {},
+    strikes: [], show() {}, t: key => key, chime() {}, playTune() {}, buzz() {}, lights: () => 0, tomorrow() {}, WORDS: { lang: () => 'en' }, slow: false, // names finish() has needed since 2026-12 (the check threw before its first line)
   });
   check(best === 3 && elements.endMark.textContent === '✦' &&
     events.length === 2 && events.every(e => e.stars === 1), 'a one-star replay keeps the three-star best');

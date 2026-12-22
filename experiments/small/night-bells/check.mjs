@@ -550,6 +550,148 @@ async function run(name) {
         await other.context().close();
       }
     }
+    // Tester features (lab-5aqo, lab-l5i5): the lessons before the fail card, the card counting what the HUD counted,
+    // the legend on the pause card, and the slow bells, which save nothing.
+    {
+      const KEYS = ['night-bells:save', 'night-bells:more', 'night-bells:daily', 'night-bells:music', 'night-bells:hint'];
+      const seeded = () => { try {
+        if (localStorage.getItem('night-bells:save')) return;
+        localStorage.setItem('hf-lab-send-localhost', '1');
+        localStorage.setItem('night-bells:save', JSON.stringify({ v: 1, stars: [3, 2, 0, 0, 0, 0, 0, 0], best: 120, sound: false, tries: 7, look: 'amber' }));
+        localStorage.setItem('night-bells:more', JSON.stringify({ v: 1, stars: Array(16).fill(0) }));
+        localStorage.setItem('night-bells:daily', JSON.stringify({ v: 1, day: '2026-11-24', plays: 2, best: 310, won: true, rings: 28, together: 4, misses: 1, peal: [[0, 9], [1, 12]] }));
+      } catch {} };
+      const dump = page => page.evaluate(keys => Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)])), KEYS);
+      const frames = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const cueOf = async page => { await frames(page); return (await snapshot(page)).cue; };
+      // Mistimed taps on one bell only (key presses while its window is shut), until `stop` or the result card.
+      const drain = (page, bell, stop) => page.evaluate(([bell, stop]) => {
+        let last = -9;
+        for (let n = 0; n < 24000; n++) {
+          const st = window.bellsState();
+          if (st.screen !== 'play' || (stop && st.views[bell].energy < stop)) return;
+          if (!st.views[bell].ready && st.t - last >= .15) { dispatchEvent(new KeyboardEvent('keydown', { key: String(bell + 1) })); last = st.t; }
+          window.bellsAdvance(1 / 120);
+        }
+      }, [bell, stop]);
+
+      // STEP dot lesson: night 1 says what the dot is after the first ring, and stops after a few.
+      const first = await context(null, '?test=1');
+      await touch(first, '#play');
+      assert.equal(await cueOf(first), '', 'dot lesson: night 1 opens with the hand alone');
+      const ringTo = n => first.evaluate(n => { let last = -9; for (let k = 0; k < 24000; k++) { const st = window.bellsState(); if (st.hits >= n || st.screen !== 'play') return; if (st.views[0].ready && st.t - last >= .15) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); last = st.t; } window.bellsAdvance(1 / 120); } }, n);
+      await ringTo(1); assert.match(await cueOf(first), /dot goes round with the bell.*mark/, 'dot lesson: shown after the first ring');
+      await ringTo(6); assert.equal(await cueOf(first), '', 'dot lesson: gone after six rings');
+      await first.context().close();
+
+      // STEP arc lesson, low bell cue, fail card: night 2 at normal speed.
+      const page = await context(seeded, '?test=1&day=2026-11-24&labRunSource=agent');
+      let st = await snapshot(page);
+      assert.equal(st.setting.bells, 'normal', 'slow bells: the default is normal speed'); assert.equal(st.slow, false);
+      assert.equal(await page.locator('#bells').textContent(), 'Bells: normal'); assert.equal(await page.locator('#bells').getAttribute('aria-pressed'), 'false');
+      await touch(page, "#levels button[data-level='2']");
+      assert.match(await cueOf(page), /^Two lengths/, 'arc lesson: the night opens with its idea');
+      await page.evaluate(() => window.bellsAdvance(10));
+      assert.match(await cueOf(page), /arc is the bell’s swing.*Mistimed taps shrink it.*runs out, the night ends/, 'arc lesson: night 2 teaches the decay rule in play');
+      await page.evaluate(() => window.bellsAdvance(9.5));
+      assert.equal(await cueOf(page), '', 'arc lesson: it ends');
+      st = await snapshot(page); assert.equal(st.screen, 'play', 'arc lesson: the night is still on'); assert.equal(st.misses, 0);
+      await drain(page, 1, .16 * 2.2);
+      assert.match(await cueOf(page), /^Bell 2 is swinging low/, 'low bell: the cue names the bell before it falls quiet');
+      assert.equal((await snapshot(page)).screen, 'play', 'low bell: the cue comes while the night is still on');
+      await page.evaluate(() => { let last = -9; for (let k = 0; k < 6000 && window.bellsState().hits < 4; k++) { const st = window.bellsState(); if (st.views[0].ready && st.t - last >= .15) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); last = st.t; } window.bellsAdvance(1 / 120); } }); // four true rings on bell 1, so lights and rings both count
+      await drain(page, 1, 0);
+      await waitFor(page, () => window.bellsState().screen === 'end', 'night 2 lost');
+      // The count the HUD paints and the count on the card.
+      const painted = await page.evaluate(async () => {
+        const paint = CanvasRenderingContext2D.prototype.fillText, seen = [];
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...args) { if (/^\d+ \/ \d+$/.test(text)) seen.push(text); return paint.call(this, text, ...args); };
+        try { await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); return seen; } finally { CanvasRenderingContext2D.prototype.fillText = paint; }
+      });
+      st = await snapshot(page);
+      assert.equal(st.hits, 4); assert.ok(st.misses > st.hits, 'fail card: the run had rings and more mistimed taps');
+      assert.equal(st.why, 'faded'); assert.ok(painted.length, 'fail card: the HUD count is painted behind the card');
+      const line = await page.locator('#endLine').textContent();
+      assert.ok(line.startsWith(`${painted[0]} lights · ${st.hits} rings, ${st.misses} mistimed · `), `fail card: counts the HUD's lights (${painted[0]}), then rings and mistimed taps: ${line}`);
+      assert.match(await page.locator('#endWhy').textContent(), /^Bell 2 swung too low\. Each mistimed tap drains a bell/, 'fail card: says what drained the bell');
+      assert.ok(await page.locator('#endPractice').isHidden(), 'fail card: no practice line at normal speed');
+      assert.equal(await page.locator('#pace').textContent(), 'Try slow bells', 'fail card: a loss at normal speed offers the slow bells');
+      await geometry(page, 'fail card'); await shot(page, `${name}-9-fail-card`);
+
+      // STEP legend: the pause card explains the dot, the arc and Together.
+      await touch(page, '#next'); await touch(page, '#pause');
+      assert.equal(await page.locator('#how p').first().isVisible(), false, 'legend: closed until asked for');
+      await page.locator('#how summary').click();
+      assert.deepEqual(await page.locator('#how p').evaluateAll(ps => ps.map(p => p.getBoundingClientRect().height > 0 && p.textContent.trim().length > 40 && !!p.querySelector('svg'))), [true, true, true], 'legend: three lines, each with a picture');
+      assert.match(await page.locator('#how').textContent(), /dot goes round.*arc is how high.*Together: every bell/s, 'legend: dot, arc, together');
+      assert.ok(await page.evaluate(() => { const el = document.getElementById('paused'), card = el.firstElementChild.getBoundingClientRect(); return el.scrollWidth <= el.clientWidth && card.top >= 0; }), 'legend: the open card can be reached from its top');
+      await shot(page, `${name}-10-pause-legend`);
+      await page.locator('#how summary').click(); await touch(page, '#quit'); await menu(page);
+
+      // STEP slow bells: a setting; a slow run is half speed and saves nothing.
+      const before = await dump(page), homeBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}')['night-bells']);
+      await touch(page, '#bells');
+      assert.equal(await page.locator('#bells').textContent(), 'Bells: slow'); assert.equal(await page.locator('#bells').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.evaluate(() => localStorage.getItem('night-bells:set:bells')), 'slow', 'slow bells: kept under its own new key');
+      assert.match(await page.locator('#best').textContent(), /practice: no stars, best or daily result/, 'slow bells: the menu says what slow means');
+      await geometry(page, 'menu with slow bells'); await shot(page, `${name}-11-menu-slow`);
+      await touch(page, "#levels button[data-level='2']");
+      const pace = await page.evaluate(async () => { const a = window.bellsState().t, t0 = performance.now(); await new Promise(done => setTimeout(done, 1500)); return (window.bellsState().t - a) / ((performance.now() - t0) / 1000); });
+      assert.ok(pace > .3 && pace < .56, `slow bells: the bells' clock runs at half speed (measured ${pace.toFixed(3)})`);
+      assert.equal((await snapshot(page)).slow, true);
+      await shot(page, `${name}-12-slow-play`);
+      const slowWin = await acceleratedWin(page, 'slow 2');
+      st = await snapshot(page);
+      assert.deepEqual(await dump(page), before, 'slow bells: a won slow night leaves the save, more, daily, music and hint keys byte for byte');
+      assert.deepEqual(st.saved.stars, [3, 2, 0, 0, 0, 0, 0, 0], 'slow bells: no star'); assert.equal(st.saved.tries, JSON.parse(before['night-bells:save']).tries, 'slow bells: tries not counted');
+      assert.match(await page.locator('#endPractice').textContent(), /practice run at half speed: no stars, no best and no daily result/, 'slow bells: the result card says so plainly');
+      assert.ok(await page.locator('#endPractice').isVisible()); assert.equal(await page.locator('#endLabel').textContent(), 'Slow bells · practice');
+      assert.equal((await page.locator('#next').textContent()).trim(), 'Normal speed ▶', 'slow bells: after a slow win the way on is normal speed');
+      assert.ok(await page.locator('#retry').isVisible(), 'slow bells: Again keeps practising');
+      await geometry(page, 'slow result'); await shot(page, `${name}-13-slow-result`);
+      await delay(600);
+      const practice = assertRun(page.context().lab, 'night-bells', { outcomes: ['practice'], summaryKeys: ['level', 'hits', 'practice', 'won'] });
+      assert.equal(practice.data.start.bells, 'slow', 'slow bells: the run record carries the setting'); assert.equal(practice.data.start.pace, .5);
+      assert.ok(!practice.data.events.some(e => e.type === 'level-complete'), 'slow bells: no level-complete event');
+      assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}')['night-bells']))?.wins ?? 0, homeBefore?.wins ?? 0, 'slow bells: not a win on the home');
+      // The daily and Endless at slow speed.
+      await touch(page, '#toMenu'); await menu(page); await touch(page, '#daily');
+      assert.equal(rules(await snapshot(page)).daily, '2026-11-24'); assert.equal((await snapshot(page)).slow, true);
+      await acceleratedWin(page, 'slow daily');
+      assert.deepEqual(await dump(page), before, 'slow bells: a won slow daily leaves the daily record byte for byte');
+      assert.ok(await page.locator('#share').isHidden(), 'slow bells: a slow daily has nothing to share'); assert.ok(await page.locator('#endPractice').isVisible());
+      await touch(page, '#toMenu'); await menu(page); await touch(page, '#endless');
+      await page.evaluate(() => { let last = -9; for (let n = 0; n < 60000 && window.bellsState().screen === 'play'; n++) { const st = window.bellsState(), r = st.views.findIndex(v => v.ready); if (st.t < 20 && r >= 0 && st.t - last >= .15) { dispatchEvent(new KeyboardEvent('keydown', { key: String(r + 1) })); last = st.t; } window.bellsAdvance(1 / 120); } });
+      await waitFor(page, () => window.bellsState().screen === 'end', 'slow endless ended');
+      st = await snapshot(page);
+      assert.ok(st.score > 120, `slow bells: the endless run beat the saved best (${Math.floor(st.score)})`); assert.equal(st.saved.best, 120, 'slow bells: no endless best');
+      assert.deepEqual(await dump(page), before, 'slow bells: a slow endless run leaves the same five keys byte for byte');
+      // Back to normal speed from the card: the next run is scored again.
+      assert.equal((await page.locator('#pace').textContent()).trim(), 'Normal speed ▶');
+      await touch(page, '#pace');
+      st = await snapshot(page);
+      assert.equal(st.screen, 'play'); assert.equal(st.slow, false, 'slow bells: Normal speed starts a scored run'); assert.equal(st.setting.bells, 'normal'); assert.equal(st.saved.tries, JSON.parse(before['night-bells:save']).tries + 1, 'a normal run counts again');
+      const normal = await page.evaluate(async () => { const a = window.bellsState().t, t0 = performance.now(); await new Promise(done => setTimeout(done, 1500)); return (window.bellsState().t - a) / ((performance.now() - t0) / 1000); });
+      assert.ok(normal > .8 && normal < 1.1, `normal bells run at full speed (measured ${normal.toFixed(3)})`);
+      await page.context().close();
+
+      // A fresh device that only practises: no old key is made, not even the hint's.
+      const fresh = await context(null, '?test=1');
+      await touch(fresh, '#bells'); await touch(fresh, '#play');
+      await acceleratedWin(fresh, 'slow 1');
+      assert.deepEqual(await fresh.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('night-bells')).sort()), ['night-bells:set:bells'], 'slow bells: practice on a fresh device makes no save, hint or daily key');
+      await fresh.context().close();
+      // Turkish at 320 x 568: the slow menu and the practice card fit.
+      const tr = await context(seeded, '?test=1&lang=tr');
+      await tr.setViewportSize({ width: 320, height: 568 }); await delay(200);
+      await touch(tr, '#bells'); assert.equal(await tr.locator('#bells').textContent(), 'Çanlar: yavaş');
+      const over = async label => { const r = await tr.evaluate(() => [...document.querySelectorAll('.screen.on')].map(el => el.scrollHeight - el.clientHeight).concat(document.documentElement.scrollHeight - innerHeight)); assert.ok(r.every(x => x <= 0), `${label}: nothing scrolls (${r})`); };
+      await over('320x568 Turkish slow menu'); await geometry(tr, '320x568 Turkish slow menu'); await shot(tr, `${name}-14-tr-320-menu-slow`);
+      await touch(tr, "#levels button[data-level='2']"); await acceleratedWin(tr, 'slow 2 tr');
+      assert.match(await tr.locator('#endPractice').textContent(), /Yarı hızda bir alıştırma/); await over('320x568 Turkish practice card'); await geometry(tr, '320x568 Turkish practice card'); await shot(tr, `${name}-15-tr-320-slow-result`);
+      await tr.context().close();
+      console.log(`${name}: TESTER FEATURES dot and arc lessons, low-bell cue, fail card ${line.split(' · ').slice(0, 2).join(' · ')}, legend, slow bells ${pace.toFixed(2)}x against ${normal.toFixed(2)}x, slow night ${JSON.stringify({ hits: slowWin.hits, seconds: slowWin.simulationSeconds })} saved nothing`);
+    }
     // Play recording: the notice is on the menu before Play; a played run sends one record under 'night-bells';
     // with the switch off in the pause card the next run sends nothing.
     {
