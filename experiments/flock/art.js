@@ -938,7 +938,7 @@ function ring(ctx, color, x, y, radius, weight = 1.3) {
 // Pictures for the rules after the first evening (teach.js decides which one). They say where to put the
 // finger and what to do with it, so the field needs no sentence. `hand` is false while the page's own
 // moving hand is on screen.
-function cueMarks(ctx, game, clock, picture, hand) {
+function cueMarks(ctx, game, clock, picture, hand, keys = false) {
   if (!picture) return;
   const { dog } = game;
   const beat = (clock * 1.25) % 1;
@@ -988,10 +988,12 @@ function cueMarks(ctx, game, clock, picture, hand) {
     const side = picture.dir;
     const outside = (side < 0 ? leftEdge(lead.y) - 7 : rightEdge(lead.y) + 7);
     const elbow = Math.max(dog.y, lead.y + 70);
-    ctx.globalAlpha = .7;
-    ctx.setLineDash([1.4, 5]);
-    line(ctx, '#f7da9d', 1.3, `M${dog.x} ${dog.y}Q${outside} ${elbow} ${lead.x + side * 30} ${lead.y + 8}`);
-    ctx.setLineDash([]);
+    if (!keys) {
+      ctx.globalAlpha = .7;
+      ctx.setLineDash([1.4, 5]);
+      line(ctx, '#f7da9d', 1.3, `M${dog.x} ${dog.y}Q${outside} ${elbow} ${lead.x + side * 30} ${lead.y + 8}`);
+      ctx.setLineDash([]);
+    }
     ctx.globalAlpha = .95 * (1 - beat);
     ring(ctx, gold, lead.x, lead.y - 3, 7 + 9 * beat, 1.6);
     ctx.globalAlpha = .9;
@@ -1000,8 +1002,10 @@ function cueMarks(ctx, game, clock, picture, hand) {
     const stroke = Math.min(1, Math.max(0, (((clock * .62) % 1) - .3) / .22));
     const from = dog.x - side * 20, y = dog.y + 26;
     ctx.globalAlpha = .85;
-    line(ctx, paper, 1.5, `M${from} ${y}h${side * 46}m${-side * 6} -5l${side * 6} 5 ${-side * 6} 5`);
-    if (hand) finger(ctx, from + side * 46 * stroke, y);
+    if (!keys) {
+      line(ctx, paper, 1.5, `M${from} ${y}h${side * 46}m${-side * 6} -5l${side * 6} 5 ${-side * 6} 5`);
+      if (hand) finger(ctx, from + side * 46 * stroke, y);
+    }
   }
   ctx.restore();
 }
@@ -1216,7 +1220,48 @@ function visibleAnimals(game) {
   return herd.actors.filter(a => !a.animal.gone);
 }
 
-export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, pressed = false, picture = null, hand = true } = {}) {
+// The outrun before it is whistled (2026-12-22): each arc is the dog's own route for that side (main.js outrunPath), a
+// ghost of the dog where it ends, and the key that whistles it when the player is on keys.
+function ghostArcs(ctx, game, arcs) {
+  const { dog } = game;
+  for (const { route, key, strong, dir } of arcs) {
+    if (!route?.length) continue;
+    const end = route[route.length - 1], before = route[route.length - 2] ?? dog;
+    ctx.save();
+    ctx.globalAlpha = strong ? .85 : .5;
+    ctx.strokeStyle = '#f7da9d';
+    ctx.lineWidth = strong ? 1.5 : 1.2;
+    ctx.setLineDash([1.4, 5]);
+    ctx.beginPath();
+    ctx.moveTo(dog.x, dog.y);
+    for (const point of route) ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = strong ? .5 : .3;
+    collie(ctx, { x: end.x, y: end.y, vx: 0, vy: 0, angle: Math.atan2(end.y - before.y, end.x - before.x) }, 0, true);
+    if (key) {
+      // The key sits at the arc's shoulder, on the side it runs to, kept inside the field.
+      const mid = route[Math.floor(route.length / 2) - 1] ?? end;
+      const x = Math.min(width - 14, Math.max(14, mid.x + dir * 4)), y = Math.min(FIELD_BOTTOM - 4, mid.y);
+      ctx.globalAlpha = strong ? .95 : .8;
+      ctx.fillStyle = ink;
+      ctx.strokeStyle = '#f7da9d';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.roundRect(x - 9, y - 9, 18, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = paper;
+      ctx.font = '700 12px "Avenir Next","Trebuchet MS",system-ui,sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(key, x, y + .5);
+    }
+    ctx.restore();
+  }
+}
+
+export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, pressed = false, picture = null, hand = true, keys = false, arcs = [], sent = null } = {}) {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -1246,6 +1291,16 @@ export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, press
     ctx.ellipse(pressed.x, pressed.y, 8, 5, 0, 0, Math.PI * 2);
     ctx.stroke();
     ellipse(ctx, '#f3dfb4c9', pressed.x, pressed.y, 1, 1);
+    if (sent !== null) {
+      // A tap's mark answers with one widening ring (a still one under reduced motion).
+      ctx.globalAlpha = .9 * (1 - sent);
+      ctx.strokeStyle = paper;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(pressed.x, pressed.y, 8 + 16 * sent, 5 + 10 * sent, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   }
   if (game.closed || (game.status === 'won' && game.home < game.sheep.length)) shutGate(ctx, game.gate);
   const actors = visibleAnimals(game);
@@ -1254,7 +1309,8 @@ export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, press
     paint(ctx, animal, clock, index, color);
     if (paint === sheep) arrival(ctx, animal, game.time, index);
   }
-  cueMarks(ctx, game, clock, picture, hand);
+  cueMarks(ctx, game, clock, picture, hand, keys);
+  ghostArcs(ctx, game, arcs);
   weatherMarks(ctx, game, clock);
   ctx.restore();
 }
