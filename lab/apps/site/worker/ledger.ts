@@ -65,8 +65,12 @@ export type LedgerCall =
       queued: boolean;
       hardObjects?: number;
     })
+  | { op: 'ticket'; day: string; key: string }
   | { op: 'index'; day: string; key: string; size: number; entry: string }
   | { op: 'events'; day: string; max: number };
+
+/** What a pending reservation was made for: the record's digest and its index entry. */
+export type Ticket = { digest: string; entry: string };
 
 /** First receipt day kept by the ledger. Earlier days keep the R2 counter and index. Tests move it. */
 export const ledgerCutover = { day: '2026-12-02' };
@@ -163,6 +167,7 @@ export class LinkedLedger {
     if (this.meta('day') !== call.day) return new Response('wrong day', { status: 400 });
     let result: unknown;
     if (call.op === 'admit' || call.op === 'prepare') result = this.admit(call);
+    else if (call.op === 'ticket') result = this.ticket(call.key);
     else if (call.op === 'index') result = this.index(call);
     else if (call.op === 'events') result = this.events(call.max);
     else return new Response('bad op', { status: 400 });
@@ -223,6 +228,11 @@ export class LinkedLedger {
       );
     }
     return call.op === 'prepare' && (call.queued || count >= call.maxObjects) ? 'queued' : 'ok';
+  }
+
+  private ticket(key: string): Ticket | null {
+    const row = this.sql.exec('SELECT digest, entry FROM pending WHERE key = ?', key).toArray()[0];
+    return row ? { digest: String(row.digest), entry: String(row.entry) } : null;
   }
 
   private alertThresholds(metric: number, used: number, limit: number) {

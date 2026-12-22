@@ -437,6 +437,42 @@ it('continues Aylin from Murmur into Good Hands through the existing v2 shelf fo
   expect(need(replay(archive)).fullHash).toBe(archive.hashes.full);
 });
 
+it('refuses a claim whose projected transfer drops the passport of a portable arrival', async () => {
+  const parent = await createPersona({
+    format: 'hf-persona/1',
+    castId,
+    castRevision: '1',
+    branchId: 'dropped-passport',
+    parentRevision: null,
+    source: { game: 'commonstead', engine: '2.23.0', build: 'control', rules: 'portable-1' },
+    transfer: project(),
+    limitations: [],
+  });
+  const days = { ...parent.source, game: 'days' };
+  for (const transfer of [{}, { mood: 1 }]) {
+    const actions: string[] = [];
+    await expect(
+      claimCastChapterBatch(
+        {
+          async request<T>(request: import('../src/persona.ts').PersonaRequest) {
+            actions.push(request.action);
+            return {
+              expectedHeads: { [castId]: parent.revision },
+              inputs: [preparePersonaLife(parent, 3600000)],
+              blocked: [],
+            } as T;
+          },
+        },
+        [castId],
+        days,
+        async () => 'opening',
+        { claimTransfer: () => transfer },
+      ),
+    ).rejects.toThrow('has not been replaced');
+    expect(actions).toEqual(['prepareBatch']);
+  }
+});
+
 // Simulated live peers isolate projection and ownership from deployment state.
 vi.mock('../src/portable-readers.ts', async () => {
   const { CANONICAL_CAST } = await import('../src/cast.ts');

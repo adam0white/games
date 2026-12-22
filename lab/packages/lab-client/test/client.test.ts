@@ -700,3 +700,149 @@ it('preserving explicit run APIs respect privacy and refuse missing identity wit
   expect(envelopes).toHaveLength(0);
   missing.dispose();
 });
+
+it.each(['feedback', 'run'] as const)(
+  'links a note and its run to one run when the next run starts meanwhile (%s)',
+  async (method) => {
+    for (const changes of [true, false]) {
+      envelopes.length = 0;
+      values.clear();
+      const lab = createLab({ game: 'pass', build: {} });
+      let key = 1;
+      lab.trackRun(() => undefined, { runKey: () => key });
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      // The game starts its next run while the first upload is being prepared.
+      const hashing = vi.spyOn(crypto.subtle, 'digest').mockImplementationOnce(async (...args) => {
+        if (changes) {
+          key = 2;
+          lab.screen('second run');
+        }
+        return digest(...args);
+      });
+      if (method === 'feedback') await lab.sendFeedback('about this run', { run: { seed: 1 } });
+      else await lab.sendRun({ seed: 1 }, { note: 'about this run' });
+      const of = (kind: string) => envelopes.find((e) => e.kind === kind);
+      await vi.waitFor(() => expect(of('run') && of('note')).toBeTruthy());
+      const link = (kind: string) => [of(kind)?.player, of(kind)?.session, of(kind)?.runId];
+      expect(link('note')).toEqual(link('run'));
+      if (changes) {
+        lab.flush();
+        await vi.waitFor(() => expect(of('events')).toBeDefined());
+        const screens = envelopes.filter(
+          (e) => e.kind === 'events' && JSON.stringify(e.data).includes('second run'),
+        );
+        expect(screens[0]?.runId).not.toBe(of('run')?.runId);
+      }
+      hashing.mockRestore();
+      lab.dispose();
+    }
+  },
+);
+
+it('records at most five uncaught errors in a session and leaves room for other events', async () => {
+  const listeners = new Map<string, ((event: unknown) => void)[]>();
+  vi.stubGlobal('addEventListener', (type: string, fn: (event: unknown) => void) =>
+    listeners.set(type, [...(listeners.get(type) ?? []), fn]),
+  );
+  const raise = (type: string, event: unknown) => {
+    for (const fn of listeners.get(type) ?? []) fn(event);
+  };
+  const lab = createLab({ game: 'pass', build: {} });
+  for (let i = 0; i < 30; i++) {
+    raise('error', { error: new TypeError(`broken ${i}`), message: `broken ${i}` });
+    raise('unhandledrejection', { reason: new Error(`rejected ${i}`) });
+  }
+  lab.milestone('after the errors');
+  lab.flush();
+  await vi.waitFor(() => expect(JSON.stringify(envelopes)).toContain('after the errors'));
+  await vi.waitFor(() => expect(envelopes.some((e) => e.kind === 'logs')).toBe(true));
+  const events = envelopes
+    .filter((e) => e.kind === 'events')
+    .flatMap((e) => (e.data as { e: unknown[][] }).e);
+  expect(events.filter(([type]) => type === 'err')).toHaveLength(5);
+  const lines = envelopes.filter((e) => e.kind === 'logs').flatMap((e) => e.data as { message: string }[]);
+  expect(lines.map((line) => line.message)).toEqual([
+    'broken 0',
+    'rejected 0',
+    'broken 1',
+    'rejected 1',
+    'broken 2',
+  ]);
+  // Switching off and on starts a new session with its own five.
+  envelopes.length = 0;
+  lab.setTelemetryOff(true);
+  lab.setTelemetryOff(false);
+  raise('error', { error: new TypeError('later'), message: 'later' });
+  lab.flush();
+  await vi.waitFor(() => expect(JSON.stringify(envelopes)).toContain('TypeError'));
+  lab.dispose();
+});
+
+describe('an explicit export under a browser privacy signal', () => {
+  const start = () => {
+    vi.stubGlobal('navigator', { globalPrivacyControl: true });
+    const lab = createLab({ game: 'pass', build: {} });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const blob = Response.prototype.blob;
+    let compressing = false;
+    vi.spyOn(Response.prototype, 'blob').mockImplementationOnce(async function (this: Response) {
+      compressing = true;
+      await gate;
+      return blob.call(this);
+    });
+    return { lab, release, started: () => vi.waitFor(() => expect(compressing).toBe(true)) };
+  };
+  const text = JSON.stringify(runEnvelope('pass', {}, { seed: 1 }));
+
+  it.each([
+    ['sendRun, then off', 'run', (lab: ReturnType<typeof createLab>) => lab.setTelemetryOff(true)],
+    [
+      'sendRun, then off and on',
+      'run',
+      (lab: ReturnType<typeof createLab>) => {
+        lab.setTelemetryOff(true);
+        lab.setTelemetryOff(false);
+      },
+    ],
+    ['sendRun, then dispose', 'run', (lab: ReturnType<typeof createLab>) => lab.dispose()],
+    ['sendEnvelopeText, then off', 'text', (lab: ReturnType<typeof createLab>) => lab.setTelemetryOff(true)],
+  ] as const)(
+    'is not posted when recording closes while it is compressed: %s',
+    async (_name, method, close) => {
+      const { lab, release, started } = start();
+      const sent = (method === 'run' ? lab.sendRun({ seed: 1 }) : lab.sendEnvelopeText(text)).catch(String);
+      await started();
+      close(lab);
+      release();
+      expect(await sent).toContain('Lab recording is off.');
+      expect(envelopes.filter((e) => e.run)).toEqual([]);
+      lab.dispose();
+    },
+  );
+
+  it('is posted once when a flush runs while it is compressed and while it is sent', async () => {
+    const { lab, release, started } = start();
+    let answer: ((response: Response) => void) | undefined;
+    const fetch = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          answer = resolve;
+          init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const sent = lab.sendRun({ seed: 1 }).catch(String);
+    await started();
+    lab.flush();
+    release();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    lab.flush();
+    answer?.(Response.json({ id: 'r-export' }));
+    expect(await sent).toBe('r-export');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    lab.dispose();
+  });
+});

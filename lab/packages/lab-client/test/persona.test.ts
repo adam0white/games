@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   acceptPersona,
   boundedPersonaJson,
+  closePersonaBranch,
   createPersona,
   isPersonaConsentMessage,
   isPersonaMessage,
@@ -289,4 +290,169 @@ it('starts the first shelf exchange after synchronous module initialization', as
   expect(await shelf.ready).toBe(true);
   await expect(shelf.request({ action: 'list' })).resolves.toEqual([]);
   expect(post).toHaveBeenCalledTimes(2);
+});
+
+it('refuses a fork that reuses the id of any earlier branch, not only of the head', async () => {
+  const first = await createPersona(body);
+  const dead = await closePersonaBranch(first, body.source, 5);
+  let state = acceptPersona(acceptPersona({ revisions: [], heads: {} }, first), dead);
+  state = acceptPersona(state, await createPersona({ ...body, branchId: 'other' }), true);
+  const again = await createPersona({ ...body, transfer: { again: true } });
+  expect(() => acceptPersona(state, again, true)).toThrow('A fork needs a new branch and no parent.');
+  // Another person may use the same branch id.
+  const someone = await createPersona({ ...body, castId: 'hf.cast.dilan.murmur' });
+  expect(acceptPersona(state, someone, true).heads[someone.castId]).toBe(someone.revision);
+});
+
+it('checks, hashes and returns the content as it was at the call when the caller changes it meanwhile', async () => {
+  const original = { ...body, transfer: { traits: { honesty: 0.7 } } };
+  const p = await createPersona(original);
+  const before = structuredClone(p);
+  const validating = validatePersona(p);
+  (p.transfer.traits as { honesty: number }).honesty = 0.1;
+  expect(await validating).toEqual(before);
+  const creating = createPersona(original);
+  original.transfer.traits.honesty = 0.1;
+  expect(await creating).toEqual(before);
+});
+
+/** A shelf frame whose load and replies the test controls. */
+function shelfPage() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const values = new Map<string, string>();
+  const posts: Record<string, unknown>[] = [];
+  const listeners = new Set<(event: unknown) => void>();
+  let load: (() => void) | undefined;
+  const frame = {
+    addEventListener: (_type: string, fn: () => void) => {
+      load = fn;
+    },
+    contentWindow: { postMessage: (message: Record<string, unknown>) => posts.push(message) },
+  };
+  vi.stubGlobal('MessageChannel', undefined);
+  vi.stubGlobal('location', { origin: 'https://pass.adamwhite.work' });
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  vi.stubGlobal('document', { body: { append: () => {} }, createElement: () => frame });
+  vi.stubGlobal('window', {
+    addEventListener: (_type: string, fn: (event: unknown) => void) => listeners.add(fn),
+    removeEventListener: (_type: string, fn: (event: unknown) => void) => listeners.delete(fn),
+  });
+  const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  return {
+    posts,
+    pass,
+    load: async () => {
+      load?.();
+      await pass();
+    },
+    reply: async (index: number, value: unknown) => {
+      const message = posts[index];
+      if (!message) throw new Error(`No message ${index}`);
+      const type = message.type === 'hf-persona-consent' ? 'hf-persona-consent-reply' : 'hf-persona-reply';
+      for (const receive of [...listeners])
+        receive({
+          origin: 'https://human.adamwhite.work',
+          source: frame.contentWindow,
+          data: { type, id: message.id, value },
+        });
+      await pass();
+    },
+    stored: () => values.get('hf-persona-opt-in'),
+  };
+}
+
+describe('shelf channel timing', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('serves later requests through a frame that loaded after the first exchange gave up', async () => {
+    const page = shelfPage();
+    const shelf = personaChannel();
+    await page.pass(3000);
+    expect(await shelf.ready).toBe(false);
+    expect(page.posts).toEqual([]);
+    await page.pass(1000);
+    await page.load();
+    shelf.setEnabled(true);
+    const list = shelf.request({ action: 'list' });
+    await page.pass();
+    expect(page.posts[0]).toMatchObject({ type: 'hf-persona-consent', action: 'set', enabled: true });
+    await page.reply(0, true);
+    expect(page.posts[1]).toMatchObject({ type: 'hf-persona-request', action: 'list' });
+    await page.reply(1, []);
+    expect(await list).toEqual([]);
+  });
+
+  it('still refuses each exchange after three seconds while the frame never loads', async () => {
+    const page = shelfPage();
+    const shelf = personaChannel();
+    await page.pass(3000);
+    shelf.setEnabled(true);
+    await page.pass(3000);
+    expect(await shelf.ready).toBe(true);
+    const list = shelf.request({ action: 'list' }).catch(String);
+    await page.pass(3000);
+    expect(await list).toContain('Shelf unavailable');
+    expect(page.posts).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps a newer continuity choice when an older consent answer arrives and the set is never answered', async () => {
+    const page = shelfPage();
+    const shelf = personaChannel();
+    await page.pass();
+    await page.load();
+    shelf.setEnabled(false);
+    await page.reply(0, true);
+    expect(page.posts[1]).toMatchObject({ action: 'set', enabled: false });
+    expect([page.stored(), shelf.enabled]).toEqual(['0', false]);
+    await page.pass(3000);
+    expect(await shelf.ready).toBe(false);
+    expect([page.stored(), shelf.enabled]).toEqual(['0', false]);
+  });
+
+  it('ignores the answer to an earlier set after a later choice', async () => {
+    const page = shelfPage();
+    const shelf = personaChannel();
+    await page.pass();
+    await page.load();
+    await page.reply(0, false);
+    shelf.setEnabled(true);
+    await page.pass();
+    shelf.setEnabled(false);
+    await page.reply(1, true);
+    expect([page.stored(), shelf.enabled]).toEqual(['0', false]);
+    await page.reply(2, false);
+    expect(await shelf.ready).toBe(false);
+  });
+
+  it('does not post a waiting request once the player turned continuity off', async () => {
+    const page = shelfPage();
+    const shelf = personaChannel();
+    await page.pass();
+    await page.load();
+    const list = shelf.request({ action: 'list' }).catch(String);
+    shelf.setEnabled(false);
+    await page.reply(0, true);
+    await page.reply(1, false);
+    expect(await list).toContain('Enable fictional person continuity first.');
+    expect(page.posts.map((message) => message.type)).not.toContain('hf-persona-request');
+  });
+
+  it('rechecks the choice after a request waited for the frame', async () => {
+    const page = shelfPage();
+    const shelf = personaChannel();
+    await page.pass(3000);
+    shelf.setEnabled(true);
+    await page.pass(3000);
+    const list = shelf.request({ action: 'list' }).catch(String);
+    await page.pass(1000);
+    shelf.setEnabled(false);
+    await page.load();
+    await page.pass(3000);
+    expect(await list).toContain('Enable fictional person continuity first.');
+    expect(page.posts.map((message) => message.type)).not.toContain('hf-persona-request');
+  });
 });

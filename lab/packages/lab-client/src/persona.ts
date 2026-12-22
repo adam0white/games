@@ -131,7 +131,8 @@ export async function personaRevision(value: Omit<PersonaEnvelope, 'revision'>):
 export async function validatePersona(value: unknown): Promise<PersonaEnvelope> {
   boundedPersonaJson(value);
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid persona.');
-  const p = value as PersonaEnvelope;
+  // Check, hash and return one copy: the caller may change its object while the hash is computed.
+  const p = structuredClone(value) as PersonaEnvelope;
   const keys = [
     'format',
     'castId',
@@ -171,10 +172,12 @@ export async function validatePersona(value: unknown): Promise<PersonaEnvelope> 
     throw new Error('Invalid persona envelope.');
   const { revision, ...body } = p;
   if ((await personaRevision(body)) !== revision) throw new Error('Persona checksum does not match.');
-  return structuredClone(p);
+  return p;
 }
 export async function createPersona(body: Omit<PersonaEnvelope, 'revision'>): Promise<PersonaEnvelope> {
-  return validatePersona({ ...body, revision: await personaRevision(body) });
+  boundedPersonaJson(body);
+  const copy = structuredClone(body);
+  return validatePersona({ ...copy, revision: await personaRevision(copy) });
 }
 /** Pure CAS reducer; called inside the central IndexedDB transaction. A fork explicitly replaces the active branch. */
 export function acceptPersona(state: PersonaShelfState, p: PersonaEnvelope, fork = false): PersonaShelfState {
@@ -185,7 +188,10 @@ export function acceptPersona(state: PersonaShelfState, p: PersonaEnvelope, fork
   }
   const current = state.revisions.find((r) => r.revision === head);
   if (fork) {
-    if (current?.branchId === p.branchId || p.parentRevision !== null)
+    if (
+      state.revisions.some((r) => r.castId === p.castId && r.branchId === p.branchId) ||
+      p.parentRevision !== null
+    )
       throw new Error('A fork needs a new branch and no parent.');
   } else if (current?.terminal) {
     throw new Error(
@@ -268,7 +274,13 @@ export function personaChannel(options: { preservation?: 'preserve' } = {}): {
   let enabled = false;
   let frame: HTMLIFrameElement | undefined;
   let loaded: Promise<void> | undefined;
-  async function exchange<T>(message: Record<string, unknown>, replyType: string): Promise<T> {
+  // Counts this page's choices, so that the answer to an older question cannot replace a newer choice.
+  let choice = 0;
+  async function exchange<T>(
+    message: Record<string, unknown>,
+    replyType: string,
+    beforePost?: () => void,
+  ): Promise<T> {
     if (!PERSONA_ORIGINS.has(location.origin))
       throw new Error('Continuity is local to this game. Use a file.');
     if (!frame) {
@@ -280,20 +292,20 @@ export function personaChannel(options: { preservation?: 'preserve' } = {}): {
       frame.hidden = true;
       frame.title = 'Fictional person shelf';
       frame.src = `${IDENTITY_ORIGIN}/lab/identity/`;
-      loaded = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('Shelf unavailable. Use a local file.')), 3000);
-        frame?.addEventListener(
-          'load',
-          () => {
-            clearTimeout(timer);
-            resolve();
-          },
-          { once: true },
-        );
+      loaded = new Promise<void>((resolve) => {
+        frame?.addEventListener('load', () => resolve(), { once: true });
       });
       document.body.append(frame);
     }
-    await loaded;
+    // Each exchange has its own limit, so a frame that loads late still serves the next one.
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Shelf unavailable. Use a local file.')), 3000);
+      void loaded?.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    beforePost?.();
     const id = randomId();
     return new Promise<T>((resolve, reject) => {
       // WebKit can report a different WindowProxy for an asynchronous same-origin
@@ -325,8 +337,9 @@ export function personaChannel(options: { preservation?: 'preserve' } = {}): {
       else frame?.contentWindow?.postMessage(messageWithId, IDENTITY_ORIGIN);
     });
   }
-  const remember = (value: unknown): boolean => {
+  const remember = (value: unknown, asked: number): boolean => {
     if (typeof value !== 'boolean') throw new Error('Invalid continuity preference.');
+    if (asked !== choice) return enabled;
     enabled = value;
     if (options.preservation !== 'preserve') writeLocal(PERSONA_CONSENT_KEY, value ? '1' : '0');
     return value;
@@ -336,7 +349,7 @@ export function personaChannel(options: { preservation?: 'preserve' } = {}): {
   // Start after that synchronous evaluation so imported constants are available.
   let pending = Promise.resolve()
     .then(() => exchange<unknown>({ type: 'hf-persona-consent', action: 'get' }, 'hf-persona-consent-reply'))
-    .then(remember)
+    .then((value) => remember(value, 0))
     .catch(() => enabled);
   return {
     get enabled() {
@@ -346,6 +359,7 @@ export function personaChannel(options: { preservation?: 'preserve' } = {}): {
       return pending;
     },
     setEnabled(value) {
+      const asked = ++choice;
       enabled = value;
       writeLocal(PERSONA_CONSENT_KEY, value ? '1' : '0');
       pending = pending
@@ -355,15 +369,23 @@ export function personaChannel(options: { preservation?: 'preserve' } = {}): {
             'hf-persona-consent-reply',
           ),
         )
-        .then(remember)
+        .then((answer) => remember(answer, asked))
         .catch(() => enabled);
     },
     async request<T>(request: PersonaRequest): Promise<T> {
-      await pending;
-      if (!enabled) throw new Error('Enable fictional person continuity first.');
+      let waited: Promise<boolean>;
+      do {
+        waited = pending;
+        await waited;
+      } while (waited !== pending);
+      const requireEnabled = () => {
+        if (!enabled) throw new Error('Enable fictional person continuity first.');
+      };
+      requireEnabled();
       const value = await exchange<T>(
         { type: 'hf-persona-request', optedIn: true, ...request },
         'hf-persona-reply',
+        requireEnabled,
       );
       if (!enabled) throw new Error('Continuity is off.');
       return value;
