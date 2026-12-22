@@ -699,7 +699,7 @@ async function polishCheck(browser, device, phone) {
     await page.click('#optsBack'); assert.ok(await page.isVisible('#menu'), 'Back returns to the menu');
     // An eased night: under a live thread no firefly moves; after the lift they do. A slow real mouse ring then scores.
     await page.click('#play'); await until(page, () => window.__ring.mode === 'play' && window.__ring.phase === 'play', 'eased night');
-    assert.deepEqual(await ring(page, '[r.easy, r.rules.still, r.rules.threadScale, r.challenge]'), [true, true, 1.5, null], 'the run is marked easier and carries no challenge');
+    assert.deepEqual(await ring(page, '[r.easy, r.options.still, r.options.threadScale, r.challenge]'), [true, 3, 1.5, null], 'the run is marked easier (the meadow waits: fireflies, moths, bat, dawn) and carries no challenge');
     await page.mouse.move(40, vp.height - 60); await page.mouse.down(); await page.mouse.move(52, vp.height - 60); await sleep(300);
     const a = await flies(); await page.mouse.move(64, vp.height - 60); await sleep(500); const b = await flies();
     assert.ok(await ring(page, 'r.threadPoints') > 0, 'the thread is down');
@@ -711,16 +711,28 @@ async function polishCheck(browser, device, phone) {
     assert.ok(scored, 'a slow ring by the real mouse catches the waiting fireflies');
     await shot(page, phone, 'polish-eased');
     assert.equal(await ring(page, 'r.save().bestRing'), 1, 'an eased run keeps no biggest ring');
-    await page.click('#pause'); assert.ok(await page.isVisible('#opts2'), 'options are on the pause card too'); await page.click('#toMenu');
+    await page.click('#pause'); assert.ok(await page.isVisible('#opts2'), 'options are on the pause card too');
+    await page.click('#opts2'); await page.keyboard.press('Escape'); await sleep(150);
+    assert.deepEqual([await page.isVisible('#paused'), await ring(page, 'r.mode')], [true, 'paused'], 'Escape on Options opened from Pause returns to the pause card, not to live play');
+    await page.click('#toMenu');
     // Today's meadow under an easier option is not the scored run.
     await page.click('#daily'); await until(page, () => window.__ring.mode === 'play', 'eased daily');
     await page.mouse.move(40, vp.height - 60); await page.mouse.down(); await page.mouse.move(60, vp.height - 60); await page.mouse.up(); await sleep(150);
     assert.deepEqual(await ring(page, 'Object.keys(r.save().daily)'), [], 'an eased daily does not use up the scored run');
     await page.click('#pause'); await page.click('#toMenu');
-    await page.click('#opts'); await page.click('#setPanel [data-setting="still"] [data-value="off"]'); await page.click('#setPanel [data-setting="thread"] [data-value="normal"]'); await page.click('#optsBack');
+    await page.click('#opts'); await page.click('#setPanel [data-setting="still"] [data-value="off"]'); await page.click('#setPanel [data-setting="thread"] [data-value="normal"]');
+    // The other closing rule is not today's rule either: a run under it keeps no best.
+    await page.click('#setPanel [data-setting="close"] [data-value="cross"]'); await page.click('#optsBack');
+    await page.click('#play'); await until(page, () => window.__ring.mode === 'play' && window.__ring.phase === 'play', 'night under the crossing rule');
+    assert.deepEqual(await ring(page, '[r.easy, r.options.lift, r.challenge]'), [true, false, null], 'the crossing rule is not a scored run');
+    await page.click('#pause'); await page.click('#toMenu');
+    await page.click('#opts'); await page.click('#setPanel [data-setting="close"] [data-value="lift"]'); await page.click('#optsBack');
     }
     if (want('still')) {
-    await seeded(page, { 'ring:v1': OLD1, 'ring:nights': NIGHTS3, 'ring:hint': '1' });
+    // Sixty older bests (meadows 2 to 61) and 'the meadow waits' on: neither may cost meadow 1 its best. Waiting changes
+    // nothing where nothing moves, so the still meadow is not eased by it.
+    const sixty = JSON.stringify({ v: 1, at: 1, best: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k + 2, 30])) });
+    await seeded(page, { 'ring:v1': OLD1, 'ring:nights': NIGHTS3, 'ring:hint': '1', 'ring:set:still': 'on', 'ring:still': sixty });
     // The still meadow: nothing moves, three rings by the real mouse end it, the best is kept under its own key.
     await page.click('#still'); await until(page, () => window.__ring.mode === 'play' && window.__ring.kind === 'still', 'still meadow');
     assert.deepEqual(await ring(page, '[r.easy, r.ringsLeft, r.meadow]'), [false, 3, 1]);

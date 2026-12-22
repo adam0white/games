@@ -129,11 +129,11 @@ const set = settings('ring', { still: { values: ['off', 'on'], def: 'off' }, thr
 const rules = () => ({ ...BASE, lift: query.get('v') !== 'b' && set.get('close') === 'lift', still: set.get('still') === 'on' ? 3 : 0, threadScale: set.get('thread') === 'long' ? 1.5 : 1 });
 let easy = false, cst = blank(), runGot = [], stillN = 1;
 const redrawSet = set.panel($('setPanel'), { label: id => t('set_' + id), name: (id, v) => t(`set_${id}_${v}`) });
-let optsFrom = 'menu';
-function openOpts(from) { optsFrom = from; $('optsNext').hidden = from !== 'paused'; redrawSet(); show('options'); }
+let optsFrom = 'menu', optsOpen = false;
+function openOpts(from) { optsFrom = from; optsOpen = true; $('optsNext').hidden = from !== 'paused'; redrawSet(); show('options'); }
 $('opts').addEventListener('click', () => openOpts('menu'));
 $('opts2').addEventListener('click', () => openOpts('paused'));
-$('optsBack').addEventListener('click', () => show(optsFrom));
+$('optsBack').addEventListener('click', () => { optsOpen = false; show(optsFrom); });
 let running = false;
 function recEnd(outcome, extra) { if (!running) return; running = false; rec.end(outcome, { kind, night: night + 1, score: s.score, level: s.level + 1, cleared: s.cleared, bestRing: s.bestRing, ...extra }); }
 function begin(k) {
@@ -143,7 +143,7 @@ function begin(k) {
   const seed = k === 'daily' ? dailySeed(today) : (Math.random() * 4294967296) >>> 0;
   // The red orb (t1, 2026-12-18): its own single level, never part of a night, the daily or endless; nothing is saved.
   // Practice: ?level= plays one level, ?night= alone plays that whole night, open or not, without saving a score.
-  const RULES = rules(); easy = RULES.still || RULES.threadScale !== 1; runGot = []; stillN = still.at;
+  const RULES = rules(); easy = (k !== 'still' && !!RULES.still) || RULES.threadScale !== 1 || set.get('close') !== 'lift'; runGot = []; stillN = still.at;
   if (k === 'orb') s = create(seed, { ...RULES, orb: true, single: true });
   else if (k === 'still') s = create(stillSeed(stillN), { ...RULES, mode: 'still' });
   else if (k === 'practice' && practiceLevel) s = create(seed, { ...RULES, night, start: practiceLevel - 1, single: true });
@@ -182,7 +182,7 @@ function pauseText() {
 function resume() { if (mode !== 'paused') return; snd.release(); mode = 'play'; last = performance.now(); acc = 0; show('play'); }
 function toMenu() { recEnd('quit'); snd.release(); mode = 'menu'; menuText(); show('menu'); }
 onLeave(pauseGame);
-addEventListener('keydown', e => { if (!isPauseKey(e)) return; if (e.key === 'Escape' && keyCancel()) return; if (mode === 'play') pauseGame(); else if (mode === 'paused') { resume(); canvas.focus({ preventScroll: true }); } });
+addEventListener('keydown', e => { if (!isPauseKey(e)) return; if (e.key === 'Escape' && keyCancel()) return; if (optsOpen) { $('optsBack').click(); return; } if (mode === 'play') pauseGame(); else if (mode === 'paused') { resume(); canvas.focus({ preventScroll: true }); } });
 $('pause').addEventListener('click', pauseGame);
 $('resume').addEventListener('click', resume);
 $('restart').addEventListener('click', () => { snd.release(); begin(kind === 'daily' ? 'night' : kind); });
@@ -352,8 +352,7 @@ function handle() {
         if (e.doubled) effects.push({ type: 'orbDouble', x: e.x, y: e.y, t: 0, dur: 0.8 });
         // A big ring answers bigger: sparks along the whole thread, a wider flare, a short buzz.
         if (e.n >= 5) {
-          for (let q = 0; q < e.poly.length; q += 6) burst(X(e.poly[q]), Y(e.poly[q + 1]), 2, e.color, 55, 0.7);
-          flare = Math.max(flare, 0.5); if (!calm && e.n >= 7) shake = Math.max(shake, 3);
+          if (!calm) { for (let q = 0; q < e.poly.length; q += 6) burst(X(e.poly[q]), Y(e.poly[q + 1]), 2, e.color, 55, 0.7); flare = Math.max(flare, 0.5); } if (!calm && e.n >= 7) shake = Math.max(shake, 3);
           navigator.vibrate?.(e.n >= 7 ? 25 : 12);
         }
       });
@@ -442,7 +441,7 @@ function tick() {
   if (kind === 'still' && s.phase === 'play' && s.ringsLeft !== leftSaid) { if (leftSaid) $('playStatus').textContent = t('stillLeft', { n: num(s.ringsLeft) }); leftSaid = s.ringsLeft; }
   // A jar that fills, and a moth that has just noticed the thread, have no sim event: they are read off the state.
   const jars = Math.floor(s.light / JAR);
-  if (s.phase === 'play' && jars > jarsSeen) fx('jar', () => snd.tone(PENTA[Math.min(PENTA.length - 1, 3 + jars)], 0.22, 0.035, 'triangle'), () => { jarPulse = 1; });
+  if (kind !== 'still' && s.phase === 'play' && jars > jarsSeen) fx('jar', () => snd.tone(PENTA[Math.min(PENTA.length - 1, 3 + jars)], 0.22, 0.035, 'triangle'), () => { jarPulse = 1; });
   jarsSeen = s.phase === 'play' ? Math.max(jarsSeen, jars) : 0;
   if (s.opts.fair) for (let i = 0; i < MAXC; i++) if (s.kind[i] === MOTH && s.notice[i] === 1) {
     fx('mothNotice', () => { snd.tone(660, 0.07, 0.03, 'square'); setTimeout(() => snd.tone(520, 0.1, 0.03, 'square'), 80); }, () => effects.push({ type: 'notice', i, t: 0, dur: NOTICE / 60 }));
@@ -489,7 +488,15 @@ function finish() {
     // The still meadow: three rings' squares against the meadow's own best, kept in ring:still (the last 60 meadows played).
     const was = still.best[stillN] || 0, better = !easy && s.score > was;
     top = t('stillTitle', { n: num(stillN) }); title = t('stillT' + stillStars(s.score));
-    if (better) { still.best[stillN] = s.score; const keys = Object.keys(still.best); while (keys.length > 60) delete still.best[keys.shift()]; writeJson(SKEY, still); }
+    if (better) {
+      // Sixty bests are kept. `order` (a new optional field) is the order they were set in; the one dropped is a best with
+      // no place in it (an older save) or else the oldest, never the one just written.
+      still.best[stillN] = s.score;
+      still.order = (Array.isArray(still.order) ? still.order : []).filter(n => n !== stillN && still.best[n] != null); still.order.push(stillN);
+      let keys = Object.keys(still.best).map(Number);
+      while (keys.length > 60) { const drop = keys.find(n => !still.order.includes(n)) ?? still.order[0]; delete still.best[drop]; still.order = still.order.filter(n => n !== drop); keys = keys.filter(n => n !== drop); }
+      writeJson(SKEY, still);
+    }
     lines.push(better ? t('stillNewBest') : t('stillBest', { n: num(was) }), t('stillGoal', { a: num(STILL_STARS[0]), b: num(STILL_STARS[1]), c: num(STILL_STARS[2]) }));
   } else if (kind === 'orb') {
     top = t('orbTitle'); title = t(s.cleared ? 'jarsFull' : wicks ? 'endWicksTitle' : 'dawnFirst');
@@ -536,7 +543,9 @@ function finish() {
     recEnd(won ? 'won' : 'lost', { stars: kind === 'still' ? stillStars(s.score) : st, round: s.round || 0, easy, challenges: runGot.length });
   }
   const shownStars = kind === 'still' ? stillStars(s.score) : st;
-  shareText = t('shareLine', { title: t('title'), top, score: num(s.score), ring: num(s.bestRing) }) + (kind === 'night' || kind === 'daily' || kind === 'still' ? ' ' + '★'.repeat(shownStars) + '☆'.repeat(3 - shownStars) : '');
+  // An eased run is practice: its words carry no stars and say so, and the picture (which shows stars) is not offered.
+  shareText = t('shareLine', { title: t('title'), top, score: num(s.score), ring: num(s.bestRing) }) + (easy ? ' · ' + t('easedShare') : kind === 'night' || kind === 'daily' || kind === 'still' ? ' ' + '★'.repeat(shownStars) + '☆'.repeat(3 - shownStars) : '');
+  $('savePic').hidden = easy; $('savePic').style.display = easy ? 'none' : '';
   $('endTop').textContent = top; $('endTitle').textContent = title; $('endLine').textContent = lines.join(' ');
   $('total').textContent = num(s.score); $('bestRing').textContent = num(s.bestRing);
   const showJars = kind !== 'endless' && kind !== 'still', shown = kind === 'still' ? stillStars(s.score) : st;
@@ -1068,7 +1077,9 @@ window.__ring = Object.freeze({
   get challenge() { const c = kind === 'night' && !easy ? challenge(night, s.level) : null; return c && { ...c, got: !!got[c.id], tally: { ...cst } }; },
   challenges() { return readJson(CKEY, null); },
   still() { return readJson(SKEY, null); },
-  get rules() { return { fair: !!s.opts.fair, relight: !!s.opts.relight, lift: !!s.opts.lift, still: !!s.opts.still, threadScale: s.opts.threadScale || 1 }; },
+  get rules() { return { fair: !!s.opts.fair, relight: !!s.opts.relight }; },
+  // The options a run was started with (2026-12-22); `rules` keeps its old shape, which check.mjs compares whole.
+  get options() { return { lift: !!s.opts.lift, still: s.opts.still || 0, threadScale: s.opts.threadScale || 1 }; },
   get fx() { return fxLog(); },
   get picture() { return !!picture; },
   get shareText() { return shareText; },
