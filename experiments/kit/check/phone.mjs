@@ -393,6 +393,13 @@ async function startedAtOnce(page) {
   const st = await page.evaluate(() => ({ ...window.lanternState(), question: !!document.getElementById('tutorNo')?.getClientRects().length }));
   assert.deepEqual([st.playing, st.screen, st.tutor, st.question], [true, 'play', -1, false], 'the first tap on Play starts the night, with no tutorial question');
 }
+// A prototype with ?auto=1: its scripted play presses the real buttons and leaves the outcome on <body data-auto>.
+async function autoRun(page, slug, want) {
+  await page.goto(`${base}/${slug}/?labRunSource=agent`); await page.evaluate(LAB_LOCAL);
+  await page.goto(`${base}/${slug}/?auto=1&labRunSource=agent`);
+  try { await page.waitForFunction(() => document.body.dataset.auto, null, { timeout: 120000 }); } catch { throw new Error('scripted play did not finish in two minutes'); }
+  assert.equal(await page.evaluate(() => document.body.dataset.auto), want, 'scripted play ends as expected');
+}
 // A game that follows the house layout: #play on the menu, #pause in play, a state hook with `screen`, and a save blob.
 async function started(page, slug, hook, toMenu, zoom, store = {}) {
   const wait = async (fn, what) => { try { await page.waitForFunction(fn, hook, { timeout: 8000 }); } catch { throw new Error(`timed out waiting for: ${what}`); } };
@@ -1528,6 +1535,9 @@ const GAMES = {
   },
   borrowed: page => started(page, 'borrowed', 'borrowedState', '#toMenu', '#c'),
   advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
+  // Human Framework round prototypes (unlisted): the game's own scripted play runs from the first screen to the end.
+  holdstill: page => autoRun(page, 'holdstill', 'done'),
+  otterbend: page => autoRun(page, 'otterbend', 'won'),
   // Note #293: the store and each choice in exact numbers (setting "Numbers", key advisors:set:numbers, default on).
   // Read from the state, not the eased picture: right after a pick the numbers already equal the village.
   async 'advisors numbers'(page) {

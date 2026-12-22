@@ -88,6 +88,8 @@ export const SLUGS = [
   // Older names that keys still carry (folded or moved pages).
   'night-flock-2', 'night-vine', 'lantern-tide', 'small',
   'watch',
+  'holdstill',
+  'otterbend',
 ];
 // Prefixes that name a game other than by its slug.
 export const ALIASES = {
