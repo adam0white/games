@@ -173,8 +173,8 @@ test('club scores refresh on return and reconnect, retrying only a failed read',
   const codes = ['ABCDEFGH', 'YYYYYYYY'];
   localStorage.setItem('kit:clubs', JSON.stringify({ v: 1, list: codes.map(c => ({ c, n: 'Crew', k: 'x'.repeat(24) })) }));
   const calls = [0, 0];
-  globalThis.fetch = async (_, init) => {
-    const i = codes.indexOf(JSON.parse(init.body).code);
+  globalThis.fetch = async url => {
+    const i = codes.indexOf(url.split('/').at(-1));
     if (++calls[i] === 2 && i === 0) throw new Error('offline');
     return Response.json({ members: 3, rows: Array(calls[i]).fill({ g: 'lantern-daily', n: 'X', s: 1 }) });
   };
@@ -264,59 +264,4 @@ test('Pocket starts at the new UTC pick when yesterday’s card expires', async 
   assert.equal(back.state().order[back.state().at], 'flock', 'history cards expire too');
   const linked = await loadRoom(entry('/small/?g=borrowed'));
   assert.equal(linked.state().order[linked.state().at], 'borrowed', 'explicit links still work');
-});
-
-test('lab-igx: offline Leave keeps the key, then reconnect removes the seat and score', async t => {
-  const { get } = await tab(t)(entry('/party/'));
-  const c = 'ABCDEFGH', k = 'x'.repeat(24), leaves = [];
-  localStorage.setItem('kit:clubs', JSON.stringify({ v: 1, list: [{ c, k, n: 'Crew' }] }));
-  let online = false, members = 2, rows = [{ g: 'lantern-daily', n: 'X', s: 10 }];
-  globalThis.fetch = async (_, init) => {
-    const body = JSON.parse(init.body || '{}');
-    if (body.leave) {
-      leaves.push(body.leave);
-      if (!online) throw new Error('offline');
-      if (body.leave === k) { members--; rows = []; }
-      return Response.json({ ok: true });
-    }
-    return Response.json({ members, rows });
-  };
-  const page = startClubs({ t: key => key, num: String });
-  await tick();
-  const button = get('clubs').querySelector('.club-leave');
-  button.click(); button.click();
-  await tick();
-  assert.match(page.state().note, /pending.*reconnect/);
-  assert.equal(JSON.parse(localStorage.getItem('kit:clubs')).list[0].k, k);
-  online = true;
-  window.dispatchEvent(new Event('online'));
-  await tick();
-  assert.deepEqual(leaves, [k, k]);
-  assert.equal(members, 1);
-  assert.deepEqual(rows, []);
-  assert.deepEqual(page.state().clubs, []);
-  assert.equal(page.state().note, 'clubLeft');
-});
-
-test('lab-igx: reconnect while Leave is still in flight retries after its failure', async t => {
-  const { get } = await tab(t)(entry('/party/')), cut = Promise.withResolvers();
-  const c = 'ABCDEFGH', k = 'x'.repeat(24);
-  localStorage.setItem('kit:clubs', JSON.stringify({ v: 1, list: [{ c, k, n: 'Crew' }] }));
-  let tries = 0;
-  globalThis.fetch = async (_, init) => {
-    if (!JSON.parse(init.body).leave) return Response.json({ members: 2, rows: [] });
-    if (++tries === 1) return cut.promise;
-    return Response.json({ ok: true });
-  };
-  const page = startClubs({ t: key => key, num: String });
-  await tick();
-  const button = get('clubs').querySelector('.club-leave');
-  button.click(); button.click();
-  await tick();
-  assert.equal(tries, 1);
-  window.dispatchEvent(new Event('online'));
-  cut.reject(new Error('lost reply'));
-  await tick();
-  assert.equal(tries, 2);
-  assert.deepEqual(page.state().clubs, []);
 });

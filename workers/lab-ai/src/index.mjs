@@ -6,7 +6,7 @@ import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './rive
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, isRelay, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
-import { CLUB, handleClub, clubVouch, clubExists, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
+import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
 // named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed. A third,
@@ -71,11 +71,6 @@ export class Board extends DurableObject {
   async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   // A removal leaves the id in club_gone for the day, so it sets the alarm that sweeps it (and keeps the idle expiry).
   async clubRemove(id, now = Date.now()) { const out = clubRemove(this.ctx.storage.sql, id, now), at = clubExpiry(this.ctx.storage.sql, now); if (typeof at === 'number') await armDays(this.ctx.storage, now, at, true); return out; }
-  clubMade(k) {
-    const sql = this.ctx.storage.sql;
-    if (!clubExists(sql)) return null;
-    return sql.exec("SELECT v FROM club_meta WHERE k = 'name' AND EXISTS (SELECT 1 FROM club_members WHERE k = ?)", k).toArray()[0]?.v ?? null;
-  }
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
@@ -275,7 +270,7 @@ export class Table extends DurableObject {
       // A page that is behind, or ahead of the table, gets the whole list again and replaces what it has.
       // A move the referee refuses is answered with its place: the page (kit/room.js) forgets it instead of sending it again.
       // A move past TABLE.moves is refused the same way (review 2026-12-07): sending the list again made the page resend it.
-      else if (result === 'early' || result === 'illegal' || result === 'long') this.send(ws, { t: 'refused', i: q.i });
+      else if (result === 'illegal' || result === 'long') this.send(ws, { t: 'refused', i: q.i });
       else if (result === 'stale') { const t = this.table; this.send(ws, { t: 'you', seat: c.seat, v: t.v, game: t.game, seed: t.seed, seats: shown(t, this.on()), log: t.log, again: t.again }); }
     } else if (q.t === 'again') {
       const started = again(this.table, c.seat, this.seed(), now);

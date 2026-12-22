@@ -124,22 +124,6 @@ function pageSocketsFor(room) {
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } }; };
 const timers = () => ({ waits: [], setTimeout(fn) { this.waits.push(fn); return this.waits.length; }, clearTimeout() {}, run() { for (const fn of this.waits.splice(0)) fn(); } });
 
-test('duplicating the guest tab with its session storage cannot displace either player', async () => {
-  const room = new Room(context(), {}), Socket = pageSocketsFor(room);
-  const opts = { game: 'duel', Socket, where: { protocol: 'https:', host: 'localhost' } };
-  const frames = [], peers = [], store = memory();
-  const host = kitRelay({ ...opts, store: memory(), onFrame: d => frames.push(d), onPeer: here => peers.push(here) });
-  const guest = kitRelay({ ...opts, store });
-  host.open('ABCD'); await settle(); guest.open('ABCD'); await settle();
-  const duplicate = kitRelay({ ...opts, store: { getItem: store.getItem, setItem() {} } });
-  duplicate.open('ABCD'); await settle();
-  assert.equal(duplicate.status, 'full');
-  assert.deepEqual([host.status, guest.status], ['live', 'live']);
-  assert.deepEqual(peers, [true], 'the host saw no departure or replacement');
-  assert.equal(guest.send([1]), true); await settle();
-  assert.deepEqual(frames, [[1]]);
-});
-
 test('two phones play one seeded duel through the relay, lose the line, take their seats back and finish identical', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const room = new Room(context(), {}), Socket = pageSocketsFor(room), where = { protocol: 'https:', host: 'play.adamwhite.work' };

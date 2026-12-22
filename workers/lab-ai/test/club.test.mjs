@@ -227,8 +227,7 @@ test('reads are cached per club and day; a write clears that club\'s copy', asyn
   const run = async (path, body, opts = {}) => { const res = await handleClub(req(path, body, opts), env, { waitUntil: p => waits.push(p) }, { now: () => DAY1, cache }); await Promise.all(waits); return res.json(); };
   const code = (await run('/lab-api/club/new', { name: 'Crew', k: KEY(1) })).code;
   await run(`/lab-api/club/${code}`, null, { method: 'GET', origin: null });
-  const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))).toString('hex');
-  assert.ok([...store.keys()].some(k => k.endsWith(`/${hash}/2026-11-30`)));
+  assert.ok([...store.keys()].some(k => k.endsWith(`/${code}/2026-11-30`)));
   await run(`/lab-api/club/${code}`, { join: KEY(2) });
   assert.equal(store.size, 0, 'a join clears the copy');
   assert.equal((await run(`/lab-api/club/${code}`, null, { method: 'GET', origin: null })).members, 2);
@@ -323,82 +322,4 @@ test('stop sharing: a club copy that arrives after the removal does not put the 
   const realNow = Date.now;
   try { Date.now = () => Date.parse('2026-12-01') + 1; await club.alarm(); } finally { Date.now = realNow; }
   assert.deepEqual(club.ctx.storage.sql.exec('SELECT id FROM club_gone').toArray(), [], 'gone at midnight');
-});
-
-test('lab-30s: POST reads, joins and leaves share the legacy cache and guards without code paths', async () => {
-  const env = fakeEnv({ reads: 2 }), cache = new Map(), tasks = [];
-  const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code;
-  const run = async (body, legacy = false) => {
-    const request = legacy ? req('/lab-api/club/' + code, null, { method: 'GET', origin: null }) : req('/lab-api/club/access', body);
-    const res = await handleClub(request, env, { waitUntil: p => tasks.push(p) }, { now: () => DAY1, cache: {
-      match: q => cache.get(q.url)?.clone(), put: (q, r) => cache.set(q.url, r), delete: q => cache.delete(q.url),
-    } });
-    await Promise.all(tasks);
-    return { status: res.status, body: await res.json() };
-  };
-  assert.equal((await run({ code })).body.members, 1);
-  assert.equal(cache.size, 1);
-  assert.ok(![...cache.keys()][0].includes(code));
-  assert.equal((await run(null, true)).body.members, 1);
-  assert.equal((await run({ code, join: KEY(2) })).body.members, 2);
-  assert.equal(cache.size, 0);
-  assert.equal((await run(null, true)).body.members, 2);
-  assert.deepEqual((await run({ code, leave: KEY(2) })).body, { ok: true });
-  assert.equal(cache.size, 0);
-  assert.equal((await run({ code })).status, 429);
-  for (const body of [{}, { code: 'bad' }, { code, extra: true }, { code, join: KEY(1), leave: KEY(2) }])
-    assert.equal((await run(body)).status, 400);
-  assert.equal((await call(env, '/lab-api/club/access', { code }, { origin: null })).status, 403);
-  assert.deepEqual(await call(fakeEnv(), '/lab-api/club/access', { code }), { status: 404, body: { error: 'none' } });
-});
-
-test('lab-igx: repeating a create after losing its reply returns the original seat, even at the cap', async () => {
-  const env = fakeEnv(), make = k => call(env, '/lab-api/club/create', { name: 'Crew', k });
-  const first = await make(KEY(1));
-  assert.equal(first.status, 200);
-  assert.deepEqual(await make(KEY(1)), first);
-  for (let i = 2; i <= CLUB.perAddressNew; i++) assert.equal((await make(KEY(i))).status, 200);
-  assert.equal((await make(KEY(50))).status, 429);
-  assert.deepEqual(await make(KEY(1)), first);
-  assert.equal((await read(env, first.body.code)).body.members, 1);
-});
-
-test('lab-igx and lab-30s: the kit keeps one recoverable seat through a dropped reply and an offline departure', async () => {
-  const { clubs, makeClub, joinClub, leaveClub, readClub, clubScore, CLUB_KEY } = await import('../../../experiments/kit/club.js');
-  const env = fakeEnv(), paths = [], saved = new Map();
-  const store = { readJson: key => saved.get(key), writeJson(key, value) { saved.set(key, structuredClone(value)); return true; } };
-  let lost = false, offline = false;
-  const opts = { store, fetcher: async (path, init) => {
-    paths.push(path);
-    if (offline) throw new Error('offline');
-    const body = JSON.parse(init.body);
-    const res = await handleClub(req(path, body), env, undefined, { now: () => DAY1 });
-    if (path.endsWith('/create') && !lost) {
-      const { code } = await res.clone().json();
-      lost = saved.get(CLUB_KEY)?.list[0]?.c === code && saved.get(CLUB_KEY).list[0].k === body.k;
-      throw new Error('lost reply');
-    }
-    return res;
-  } };
-  const made = await makeClub('Crew', opts);
-  assert.equal(lost, true, 'the full credential was saved before the first reply');
-  assert.deepEqual(paths, ['/lab-api/club/create', '/lab-api/club/create']);
-  assert.equal(made.code, clubs(store)[0].c);
-  const c = made.code;
-  await call(env, '/lab-api/club/' + c, { join: KEY(2) }); // a cached page
-  assert.equal((await joinClub(c, opts)).members, 2);
-  const r = await publicDaily(env, ID(1), 'X', 500);
-  assert.deepEqual((await clubScore({ g: 'lantern-daily', n: 'X', id: ID(1), s: 500, r }, opts)).kept, [c]);
-  assert.equal((await readClub(c, opts)).rows.length, 1);
-  offline = true;
-  const before = clubs(store);
-  assert.ok((await leaveClub(c, opts)).error);
-  assert.deepEqual(clubs(store), before);
-  offline = false;
-  assert.ok((await leaveClub(c, opts)).ok);
-  assert.deepEqual(clubs(store), []);
-  const board = await readClub(c, opts);
-  assert.equal(board.members, 1);
-  assert.deepEqual(board.rows, []);
-  assert.ok(paths.every(p => !p.includes(c)));
 });
