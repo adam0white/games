@@ -1,7 +1,7 @@
 // Fix-It Stall: the page. View, input, sound, save, cards. The rules are in sim.js.
 import { create, dailySeed, dailyJobs, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
 import { cost } from '../kit/econ.js';
-import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceText, raceFrom } from './levels.js';
+import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceTicksText, raceFrom } from './levels.js';
 import { plan, SKILLS } from './moves.js';
 import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin, sillyList, drawSilly, goalIcon, symbol, starShape, C, circle, rrect, star, wage, tapFinger } from './art.js';
 import { read, write } from '../kit/save.js';
@@ -164,7 +164,12 @@ const qLevel = levelDef(Number(query.get('level'))) ? Number(query.get('level'))
 let runN = 0;
 const goldenQ = query.get('golden') === '1';
 // The daily stall: one seed for everyone on the same UTC date (?date=YYYY-MM-DD to pick another day).
-const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') ?? '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+// The day is read again each time the menu is drawn and each time a daily stall starts, so a page left open past
+// 00:00 UTC deals and credits the new day (lab-2de). A run in progress keeps the day it started on.
+const dateQ = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') ?? '') ? query.get('date') : null;
+const utcDay = () => new Date().toISOString().slice(0, 10);
+let today = dateQ ?? utcDay();
+const refreshDay = () => { today = dateQ ?? utcDay(); };
 const dateSeed = dailySeed; // sim.js
 let daily = false;
 // ---------- the map: levels.js holds the levels; the save holds the stars
@@ -241,6 +246,7 @@ function updateSound() {
 let menuHelp = null, mapChapter = null;
 function menu() {
   syncSave();
+  refreshDay();
   $('bank').textContent = num(save.bank); $('starsAll').textContent = num(starTotal()); $('starsMax').textContent = num(COUNT * 3);
   $('jobs').textContent = num(save.unlocked.length); $('jobsAll').textContent = num(KINDS.length);
   const next = MILESTONES.find(([, need]) => starTotal() < need);
@@ -409,13 +415,12 @@ function icon(q, id) {
 // ---------- a level, or a shift of the open stall or the daily stall
 // The address's play-changing parameters (NOTES.md, "Checks"), so a record says when a run was not the ordinary game: a
 // golden stall, a longer day, a level not opened yet, another date. Left out when none applies, as before.
-const realToday = new Date().toISOString().slice(0, 10);
 function hooks() {
   const h = {};
   if (mode === 'level') { if (qLevel === lvN && !racing && !reachable(lvN)) h.level = lvN; }
   else {
     if (dayLen !== undefined && (!daily || dailyDay() < DAY)) h.day = daily ? dailyDay() : dayLen; // a longer ?day= leaves the daily as it is
-    if (daily) { if (today !== realToday) h.date = today; }
+    if (daily) { if (today !== utcDay()) h.date = today; }
     else { if (goldenQ) h.golden = 1; if (startLevel) h.ramp = startLevel; if (query.has('seed') && Number.isFinite(seed0)) h.seed = s.seed; if (twoQ !== null) h.two = twoQ; }
   }
   return Object.keys(h).length ? { hooks: h } : {};
@@ -432,11 +437,13 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
   updateKeyHelp();
   snd.unlock(); racing = how === 'level' && !only ? ghost : null; rivalSays = null;
   mode = only ? 'open' : how; daily = mode === 'daily';
-  const hearts = daily ? 3 : 3 + (has('charm') ? 1 : 0);
+  if (daily) refreshDay();
+  // The daily stall and a tick-link race are the same for everybody, so the lucky horseshoe's extra heart stays out of both.
+  const hearts = daily || racing?.ticks ? 3 : 3 + (has('charm') ? 1 : 0);
   card = 0; cardFade = 0;
   if (mode === 'level') {
     lvN = n ?? nextLevel();
-    s = create({ lv: levelDef(lvN, racing ? 'standard' : prefs.get('nightPace')), hearts, assisted: assisted && canAssist(save.attempts[lvN]), ghost: racing, tools: racing ? {} : { ...save.tools } }); // a friend race is the same level for both
+    s = create({ lv: levelDef(lvN, racing ? racing.pace ?? 'standard' : prefs.get('nightPace')), hearts, assisted: assisted && canAssist(save.attempts[lvN]), ghost: racing, tools: racing ? {} : { ...save.tools } }); // a friend race is the same level for both
     card = 1;
     newJob = null;
   } else {
@@ -550,7 +557,9 @@ function finishLevel() {
 const lostTitle = why => why === 'rival' ? (racing ? 'friendWon' : 'rivalWon') : why === 'time' ? (s.rival && s.rival.n > s.served ? (racing ? 'friendWon' : 'rivalWon') : 'outOfTime') : why === 'hearts' ? 'outOfHearts' : 'walkOff';
 let raceLink = '';
 function raceOffer() { // after a won race without the slower clock: a link that carries this run
-  const text = s.lv.rival && s.cleared && !s.assisted && s.times?.length >= s.lv.goal.fix ? raceText(lvN, s.times.slice(0, s.lv.goal.fix)) : '';
+  // A link in whole sim steps, with the Night market pace the run was played on (levels.js, the second link format).
+  const pace = lvN > BUSY_END && s.lv.patience < levelDef(lvN).patience ? 'rising' : 'standard';
+  const text = s.lv.rival && s.cleared && !s.assisted && s.ticks?.length >= s.lv.goal.fix ? raceTicksText(lvN, s.ticks.slice(0, s.lv.goal.fix), pace) : '';
   raceLink = text && raceFrom(text) ? withSrc(`${location.origin}${location.pathname}?race=${text}`) : ''; // never offer a link the friend's page would refuse
 }
 function finishPractice() {
@@ -1002,7 +1011,7 @@ $('menuAssist').prepend(assistLevel);
 $('menuAssist').addEventListener('click', () => { if (screen === 'menu' && menuHelp) begin('level', menuHelp, true); });
 $('assist').addEventListener('click', () => { if (screen === 'end' && mode === 'level' && !s.cleared && canAssist(save.attempts[lvN])) begin('level', lvN, true); });
 $('again').addEventListener('click', () => { if (performance.now() - ended > 500) begin(mode, lvN, false, racing); });
-$('raceFriend').addEventListener('click', () => { if (screen === 'menu' && friend) begin('level', friend.n, false, friend.times); });
+$('raceFriend').addEventListener('click', () => { if (screen === 'menu' && friend) begin('level', friend.n, false, friend.ticks ? { ticks: friend.ticks, pace: friend.pace } : friend.times); });
 $('challenge').addEventListener('click', async () => {
   if (!raceLink) return;
   const how = await shareLink(raceLink, translate('raceWords', { n: num(lvN), time: seconds(resultSeconds(s.clearT)) }));
@@ -1077,6 +1086,7 @@ function resume() {
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 onLeave(pause);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'menu' && !playing) menu(); }); // a menu left open overnight shows the new day
 addEventListener('keydown', e => {
   if (onControl(e)) return;
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
@@ -1879,6 +1889,7 @@ function restoreAfterReload() {
   state.rep = state.reps[state.stepN];
   if (!KINDS.includes(state.rep?.kind)) return false;
   if (state.lv) state.day = Infinity;
+  state.clockN ??= Math.round(state.clock / DT); state.ticks ??= (state.times ?? []).map(v => Math.round(v / DT)); // a checkpoint from before tick links
   ({ mode, lvN, card, seenBase, jobKey } = checkpoint);
   s = state; racing = s.rival?.ghost ?? null;
   daily = mode === 'daily';

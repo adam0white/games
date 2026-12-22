@@ -570,14 +570,14 @@ export function create({ seed = 1, unlocked = TUTOR, tutorial = false, hearts = 
     golden = lv.golden; goldenFrom = 4; regular = lv.regular && !lv.goal.list ? 0 : -1; hurry = lv.hurry ?? false;
   }
   const s = {
-    seed, r: seed | 0, t: 0, clock: startLevel * RAMP, day, over: null, events: [],
+    seed, r: seed | 0, t: 0, clock: startLevel * RAMP, clockN: 0, day, over: null, events: [],
     hearts, maxHearts: hearts, coins: 0, goalCoins: 0, served: 0, lost: 0, streak: 0, bestStreak: 0, log: [],
     unlocked: unlocked.filter(k => KINDS.includes(k)), tutorial, newJob, only, regular, two, golden, goldenFrom, made: 0, lastKind: null,
     queue: [], cust: null, reps: [], rep: null, stepN: 0, phase: 'work', phaseT: 0,
     finger: { down: false, blocked: false, carry: false, x: 0, y: 0 },
     lv, cleared: false, clearT: null,
     assisted: !!(lv && assisted), lanes: [], station: null, choosing: false,
-    deadline: lv?.goal.time ? lv.goal.time / (assisted ? ASSIST_RATE : 1) : null, times: [],
+    deadline: lv?.goal.time ? lv.goal.time / (assisted ? ASSIST_RATE : 1) : null, times: [], ticks: [], // ticks: the clock as whole steps at each pay (race links)
     hurry: hurry && !lv?.tickets && lv?.rule !== 'rush' ? hurry : false, patience, tools: tools ?? {}, tips: 0, calls: 0, walked: 0,
   };
   s.rival = makeRival(lv, s.deadline, ghost);
@@ -792,7 +792,7 @@ function pay(s) {
   if (quick) { s.streak++; base += QUICK_BONUS; } else s.streak = 0;
   s.bestStreak = Math.max(s.bestStreak, s.streak);
   const coins = base * multiplier(s) * (c.regular ? 2 : 1) * (c.golden ? GOLDEN_PAY : 1);
-  s.coins += coins; s.served++; s.times?.push(s.clock);
+  s.coins += coins; s.served++; s.times?.push(s.clock); s.ticks?.push(s.clockN);
   s.log.push({ kind: c.kinds.join('+'), ms: Math.round(c.elapsed * 1000), ok: true, ...(c.golden ? { golden: true } : {}) });
   s.phase = 'works'; s.phaseT = WORKS;
   s.events.push({ e: 'paid', coins, wage, quick, kinds: c.kinds, mult: multiplier(s), regular: c.regular, golden: c.golden, hurry: !!c.hurry, streak: s.streak });
@@ -827,11 +827,11 @@ export function step(s) {
   if (s.over) return;
   s.t += DT;
   const c = s.cust;
-  if (!c.tutor && !s.cleared) s.clock += DT;
+  if (!c.tutor && !s.cleared) { s.clock += DT; s.clockN++; } // clockN counts the same steps as whole numbers
   if (s.clock >= s.day && s.phase === 'work') { end(s, 'time'); return; }
   if (s.deadline && !s.cleared && s.clock >= s.deadline) { end(s, 'time'); return; }
   if (s.rival && !s.cleared) {
-    const what = stepRival(s.rival, DT, s.clock, s.served);
+    const what = stepRival(s.rival, DT, s.clock, s.served, s.clockN);
     if (what) s.events.push({ e: 'rival', what });
     if (s.rival.n >= s.rival.goal) { end(s, 'rival'); return; }
   }
