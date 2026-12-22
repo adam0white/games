@@ -138,6 +138,9 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        # The full run (nightly and by hand) took 43 of its 60 minutes on one runner per browser: two halves each.
+        # A pull request runs few checks and keeps one job per browser.
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1, 2]') }}
     runs-on: ubuntu-24.04
     # Playwright's own image already holds the browsers and their system packages. Installing WebKit's packages
     # on a bare runner took almost 13 minutes of a 14 minute job; the check itself takes about one.
@@ -166,6 +169,7 @@ jobs:
           ONLY: ${{ needs.changes.outputs.phoneOnly }}
           PLAYWRIGHT: ${{ runner.temp }}/playwright
           BROWSER: ${{ matrix.browser }}
+          PHONE_SHARD: ${{ matrix.shard }}/${{ github.event_name == 'pull_request' && '1' || '2' }}
   ci:
     if: always()
     needs: [changes, games, phone]
