@@ -49,7 +49,17 @@ assert.equal(iv(1410, 1760, true).why, 'over', 'settle: the overpour lands and l
   const s2 = firstStart(f1, D, { v: 1, day: D, off: 4, spilled: 3 });
   assert.deepEqual([s2.n, s2.record.tries, s2.record.first], [2, 2, f1.first]);
   assert.equal(firstFinish(s2.record, D, 2, end(true, 3, 34)), null, 'a later try never replaces the first');
-  assert.equal(firstFinish(f1, D, 1, end(true, 3, 34)), null, 'nor does a second end of try 1 (two tabs)');
+  assert.deepEqual(firstFinish(f1, D, 1, end(true, 3, 34)), { ...f1, tries: 2, lost: true }, 'a second end of try 1 (two tabs) becomes a later try and leaves the first');
+  // two tabs both read an empty record and both start try 1: the later write's mark stays; only that page sets the first
+  {
+    const a = firstStart(null, D, null, 'tab-a'), b = firstStart(null, D, null, 'tab-b');
+    assert.deepEqual([a.n, b.n, b.record], [1, 1, { v: 1, day: D, tries: 1, first: null, by: 'tab-b' }]);
+    const lost = firstFinish(b.record, D, 1, end(true, 3, 34), 'tab-a'); // b wrote last, a ends first
+    assert.deepEqual(lost, { v: 1, day: D, tries: 2, first: null, by: 'tab-b', lost: true }, 'the page without the mark counts as a later try');
+    const { lost: _, ...kept } = lost;
+    assert.deepEqual(firstFinish(kept, D, 1, end(true, 1, 26), 'tab-b'), { v: 1, day: D, tries: 2, first: { won: true, stars: 1, off: 8, spilled: 0, why: 'ok' } }, 'the marked page sets the first try; the mark goes');
+    assert.equal(validFirst({ v: 1, day: D, tries: 1, first: null, by: 5 }, D), null);
+  }
   // a lost first try is kept as lost
   assert.deepEqual(firstFinish(s1.record, D, 1, end(false, 0, 45, 2)).first, { won: false, stars: 0, off: 11, spilled: 2, why: 'over' });
   // a first try that was left: the second start counts, the first stays open, and try 2's result does not fill it
@@ -71,7 +81,15 @@ assert.equal(iv(1410, 1760, true).why, 'over', 'settle: the overpour lands and l
     { v: 1, day: D, tries: 1, unknown: true, first: null }]) assert.equal(validFirst(bad, D), null, JSON.stringify(bad));
   assert.equal(validFirst(f1, '2026-12-23'), null);
   // the best's stars are worked out from its distance by the sim's own rule (every level's band, every distance)
-  for (let n = 1; n <= 8; n++) { const L = level(n); for (let off = 0; off <= L.band; off++) assert.equal(starsOff(off, L.band), starsFor({ glasses: [{ n: L.target + off }, { n: L.target - Math.min(off, 1) }], L })); }
+  // The stars per distance, written out by hand for each band the levels use (not worked out by the code under test).
+  const STARS = { 9: [3, 3, 3, 3, 2, 2, 2, 1, 1, 1], 7: [3, 3, 3, 2, 2, 2, 1, 1], 6: [3, 3, 3, 2, 2, 1, 1], 5: [3, 3, 3, 2, 1, 1] };
+  for (let n = 1; n <= 8; n++) {
+    const L = level(n), want = STARS[L.band]; assert.ok(want, `band ${L.band} has a table`);
+    for (let off = 0; off <= L.band; off++) {
+      assert.equal(starsOff(off, L.band), want[off], `band ${L.band}, ${off} off`);
+      for (const sign of [1, -1]) assert.equal(starsFor({ glasses: [{ n: L.target + sign * off }], L }), want[off], `level ${n}, ${sign * off} off`);
+    }
+  }
   assert.deepEqual(starLimits(9), [3, 6, 9]); assert.deepEqual(starLimits(5), [2, 3, 5]);
 }
 console.log('daily: 22 checks passed (UTC rollover, seed, ranking, failure, stale and malformed saves); first try: counted at start, set once, unknown never made up');

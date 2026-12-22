@@ -438,7 +438,7 @@ Playtest items, each checked against the code first:
 
 - **Honey in the air at 0 s**: not thrown away. Under `settle` (2026-12-08) falling drops land and count; what stops is the jug (level 2 and 6 replays: 2 drops in the air at the deadline, both counted). Scoring unchanged. Now said: a banner at 0 ("Time! Falling drops still count.") when something is falling or the jug is tipped, and a line on the card.
 - **A try that ended with 28 s left, no reason**: the settled verdict. Standing still in the band for a second ends the pour (a level 6 replay that stops at the low edge ends at 17.2 s, 27.8 s left, one star). Rule unchanged. Now a bar along the rim fills while that second counts, and a win under three stars says "The glass stood still in the band for a second, so the pour was counted." The spill card names the limit ("16 spilled · this level allows 15"); an empty jug says so.
-- **Nothing after eight levels**: winning level 8 shows "All 8 levels poured: n of 24 stars. The Daily pour has a new line every day." and a Daily pour button (focused).
+- **Nothing after eight levels**: winning level 8 shows "All 8 levels poured: n of 24 stars. There is a new Daily pour every day." (not "a new line": the line can repeat for days) and a Daily pour button (focused).
 - **Spill row unlabelled**: already labelled (2026-12-21). It turns red at 3 left. Known and left: the pour fails on the drop after "0 left".
 - **Top 380 px empty**: it is the HUD (104 px) plus the room the jug needs to turn; `jugClearance` is checked, so it cannot shrink. The wall right of the jug's turn now carries a sign: the band drawn large with the stars per part and the drops off the line each allows.
 - **No mark at the star cut-offs**: the band now has a gold (two stars) and a green (three stars) part and ticks on both walls at the one- and two-star edges, from `starLimits` in `sim.js` (which `starsFor` uses). One drop is about 1 px on a phone, which is why the sign shows it large. These show what the rules already were; they are on for everyone, not a setting.
@@ -446,3 +446,12 @@ Playtest items, each checked against the code first:
 - The banner was half the screen wide at most (its `left: 50%` shrank it); it now takes the width it needs.
 
 Checks: `daily.test.mjs`; `check.mjs` steps 'first try', 'first try unknown', 'first try: slowed run', 'closing card', 'early end says why'. `bots.mjs` output identical before and after. Not checked by a person; the sign, the ticks and the rim bar are canvas drawing and were looked at in screenshots only (360 x 740, English and Turkish).
+
+### Review fixes, same day
+
+- The best is written first at the verdict, as before this change; if it does not fit, the first-try record is removed and the best written again, and this page then shows no first-try row.
+- Every first-try write reads the stored record again. While try 1 is open the record carries `by`, a random mark of the page that holds it: two tabs that both started "try 1" are told apart at the end, the page without the stored mark counts as a later try and never sets the first. A pour whose day is no longer today writes nothing to this key. **Limit left**: two tabs writing in the same instant (between one tab's read and its write) can still lose one count.
+- A first-try write that fails shows no row and no flourish on this page (`firstBroken`), and the lab event's `try` is null.
+- The result card and the menu redraw the row on a `storage` event and when the page becomes visible.
+- The rim bar shows only inside the band (it used to start on an overfilled glass). The focused button's description includes the new lines that are shown.
+- Checks: stars per distance in `daily.test.mjs` come from a hand-written table; `check.mjs` has its own early-end pour (lifts 8 short), reads the day from the page at each step, and the slowed-run comparison holds only the two stored keys.

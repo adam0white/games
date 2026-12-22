@@ -36,7 +36,8 @@ export function dailyBest(previous, day, state) {
 // ---------- the first try (2026-12-22, lab-r51v). Testers: unlimited retries make the daily a lookup. Which try the
 // daily records is the owner's open question, so DAILY_KEY and dailyBest above are untouched; this is a second, separate
 // record of today's tries, shown beside the best. Key wild-pour:daily-first, format v1:
-//   { v: 1, day, tries, first }            first: null until try 1 ends, then { won, stars, off, spilled, why }
+//   { v: 1, day, tries, first, by? }       first: null until try 1 ends, then { won, stars, off, spilled, why };
+//                                          by: while first is null, the random mark of the page that holds try 1
 //   { v: 1, day, tries, unknown: true }    today's daily was already won before this record existed: the first try is
 //                                          not known and is never made up; `tries` then counts only the later ones.
 // A try counts from its first drop (the page calls firstStart then), so leaving a poor first pour does not keep the
@@ -49,24 +50,30 @@ const validResult = r => !!r && typeof r === 'object' && typeof r.won === 'boole
 export function validFirst(value, day) {
   if (value?.v !== 1 || value.day !== day || !Number.isInteger(value.tries) || value.tries < 1) return null;
   if (value.unknown === true) return value.first === undefined ? value : null;
+  if (value.by !== undefined && typeof value.by !== 'string') return null;
   return value.first === null || validResult(value.first) ? value : null;
 }
 // A tab still on yesterday's daily must not write over today's record (as dailyBest).
 const later = (previous, day) => typeof previous?.day === 'string' && DAY.test(previous.day) && previous.day > day && !!validFirst(previous, previous.day);
 // A daily try begins to count (its first drop). `best` is today's valid best, read before this pour can change it. Returns the record to write
 // and this pour's number (0: do not write, the record belongs to a later day).
-export function firstStart(previous, day, best) {
+// `by` marks whose try 1 this is: two tabs that both read an empty record both write try 1, the later write stays, and
+// at the end only the page whose mark is stored may set the first try (firstFinish); the other becomes a later try.
+export function firstStart(previous, day, best, by) {
   if (later(previous, day)) return { record: previous, n: 0 };
   const old = validFirst(previous, day);
   if (old) return { record: { ...old, tries: old.tries + 1 }, n: old.tries + 1 };
   if (best) return { record: { v: 1, day, tries: 1, unknown: true }, n: 1 };
-  return { record: { v: 1, day, tries: 1, first: null }, n: 1 };
+  return { record: by ? { v: 1, day, tries: 1, first: null, by } : { v: 1, day, tries: 1, first: null }, n: 1 };
 }
 // A daily pour ends. Only pour number 1 of a day whose first try is known and still open writes; anything else returns
 // null (write nothing), so a first try is set once and never replaced.
-export function firstFinish(previous, day, n, state) {
+// A page that believed it held try 1 but finds another page's mark gets { ...record, tries + 1, lost: true } back: write it
+// without `lost`; its pour was a later try.
+export function firstFinish(previous, day, n, state, by) {
   const old = validFirst(previous, day);
-  if (!old || old.unknown || old.first !== null || n !== 1) return null;
-  const won = !!state.won;
-  return { ...old, first: { won, stars: won ? state.stars : 0, off: Math.abs(state.inGlass - state.L.target), spilled: state.spilled, why: String(state.why || '') } };
+  if (!old || old.unknown || n !== 1) return null;
+  if (old.first !== null || old.by !== by) return { ...old, tries: old.tries + 1, lost: true };
+  const won = !!state.won, { by: _mark, ...rest } = old;
+  return { ...rest, first: { won, stars: won ? state.stars : 0, off: Math.abs(state.inGlass - state.L.target), spilled: state.spilled, why: String(state.why || '') } };
 }

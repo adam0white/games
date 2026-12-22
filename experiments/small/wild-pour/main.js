@@ -53,7 +53,7 @@ const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const starGlyphs = (n, gold = false) => `<span class="st${gold ? ' gold' : ''}" aria-hidden="true">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span><span class="vh">${esc(t('starsOf', { n }))}</span>`;
 function firstRow(el, day) {
   const mine = validFirst(readJson(FIRST_KEY, null), day), best = validBest(readJson(DAILY_KEY), day);
-  if (!mine || mine.unknown) { el.hidden = true; el.textContent = ''; return; }
+  if (!mine || mine.unknown || firstBroken) { el.hidden = true; el.textContent = ''; return; }
   const f = mine.first, parts = [];
   parts.push(!f ? `${esc(t('firstTry'))}: ${esc(t('firstOpen'))}` : !f.won ? `${esc(t('firstTry'))}: ${esc(t('firstLost'))}` : `${esc(t('firstTry'))} ${starGlyphs(f.stars, f.stars === 3)}`);
   if (best) parts.push(`${esc(t('bestShort'))} ${starGlyphs(starsOff(best.off, DAILY_BAND))}`);
@@ -169,11 +169,19 @@ let runOpen = false, tryNo = 0, tryCounted = false, firstPerfect = false, closed
 // A daily try counts from its first drop (or its verdict, if nothing was poured), not from the page opening: a
 // ?daily=1 link starts the daily by itself, so a reload must not use up the first try. Leaving after a drop still
 // counts. Never on a slowed agent run, which sets no result at all.
-function countTry() {
+// Every write reads the stored record again (another tab may have written), a pour for a day that is no longer today
+// writes nothing, and a write that fails turns the row and the flourish off for this page (firstBroken) rather than
+// show something that was not kept. Left as a limit: two tabs writing in the same instant.
+const MARK = Math.random().toString(36).slice(2, 10);
+let firstBroken = false;
+function countTry(best = validBest(readJson(DAILY_KEY), daily?.day)) {
   if (tryCounted || !daily || SLOW) return;
   tryCounted = true;
-  const r = firstStart(readJson(FIRST_KEY, null), daily.day, validBest(readJson(DAILY_KEY), daily.day));
-  if (r.n) { writeJson(FIRST_KEY, r.record); if (!r.record.unknown) tryNo = r.n; }
+  if (daily.day !== dailyPour().day) return;
+  const r = firstStart(readJson(FIRST_KEY, null), daily.day, best, MARK);
+  if (!r.n) return;
+  if (!writeJson(FIRST_KEY, r.record)) { firstBroken = true; return; }
+  if (!r.record.unknown) tryNo = r.n;
 }
 function runEnd(outcome) {
   if (!runOpen || !s) return;
@@ -364,10 +372,19 @@ function surfaces(dt) {
 
 function finish() {
   if (daily && !SLOW) {
-    countTry();
-    const first = firstFinish(readJson(FIRST_KEY, null), daily.day, tryNo, s);
-    if (first) { writeJson(FIRST_KEY, first); firstPerfect = s.won && s.stars === 3; }
-    const best = dailyBest(readJson(DAILY_KEY), daily.day, s); if (best) writeJson(DAILY_KEY, best);
+    // The best is written first, as it always was, so the newer record can never cost it: if the best does not fit,
+    // the first-try record gives its room back and the best is written again.
+    const had = validBest(readJson(DAILY_KEY), daily.day);
+    const best = dailyBest(readJson(DAILY_KEY), daily.day, s);
+    if (best && !writeJson(DAILY_KEY, best)) { try { localStorage.removeItem(FIRST_KEY); } catch {} firstBroken = true; tryCounted = true; tryNo = 0; writeJson(DAILY_KEY, best); }
+    countTry(had);
+    const first = !firstBroken && daily.day === dailyPour().day ? firstFinish(readJson(FIRST_KEY, null), daily.day, tryNo, s, MARK) : null;
+    if (first) {
+      const { lost, ...record } = first;
+      if (!writeJson(FIRST_KEY, record)) { firstBroken = true; tryNo = 0; }
+      else if (lost) tryNo = record.tries; // another page holds try 1: this pour was a later try
+      else firstPerfect = s.won && s.stars === 3;
+    }
   }
   finger = null; overAt = performance.now(); endAt = overAt + (s.won ? 900 : 350);
   rec.event(daily ? 'daily-finished' : 'level-finished', daily ? { level: lvl, won: s.won, stars: s.won ? s.stars : 0, try: tryNo || null } : { level: lvl, won: s.won, stars: s.won ? s.stars : 0 });
@@ -408,7 +425,7 @@ function showEnd() {
     : s.why === 'under' && s.inJug === 0 ? t('jugEmpty') : '';
   $('endWhy').textContent = why; $('endWhy').hidden = !why;
   if (daily) firstRow($('endFirst'), daily.day); else { $('endFirst').hidden = true; $('endFirst').textContent = ''; }
-  $('endFlourish').hidden = !(daily && firstPerfect);
+  $('endFlourish').hidden = !(daily && firstPerfect && !firstBroken);
   // After the eighth level there was nothing (same playtest): a closing line with the stars so far, and the daily.
   const closing = !daily && s.won && lvl === LEVELS;
   $('endClose').hidden = !closing;
@@ -421,7 +438,8 @@ function showEnd() {
   tomorrow('#end .card', { on: !!daily, zone: 'utc', day: daily?.day ?? '', lang });
   mode = 'end'; show('end'); endShownAt = performance.now();
   const primary = $(advance ? 'next' : closing ? 'toDaily' : 'retry');
-  primary.setAttribute('aria-describedby', 'endTitle endStars endLine endSub');
+  // the lines added on 2026-12-22 are read out with the focused button too; a hidden one would still be read, so only the shown
+  primary.setAttribute('aria-describedby', ['endTitle', 'endStars', 'endLine', 'endSub', 'endWhy', 'endFlourish', 'endFirst', 'endClose'].filter(id => !$(id).hidden).join(' '));
   primary.focus();
 }
 function again() { start(lvl, daily); }
@@ -615,7 +633,7 @@ function drawGlassFront(st, gl, time) {
   }
   // Standing still in the band ends the pour after a second (sim.js judge): a bar along the rim fills while it counts,
   // so the end is not a surprise. On the first of two glasses the same wait sends the belt.
-  if (s && mode === 'play' && !st.over && st.poured && st.calm > 0 && gl === st.glass && gl.n >= lo) {
+  if (s && mode === 'play' && !st.over && st.poured && st.calm > 0 && gl === st.glass && gl.n >= lo && gl.n <= hi) {
     const wait = st.glasses.length > 1 && gl !== st.glasses.at(-1) ? 0.8 : 1, share = Math.min(1, st.calm / wait);
     g.fillStyle = '#3b2a3f33'; g.fillRect(l, tp - 3.4 * k, r - l, 1.6 * k);
     g.fillStyle = '#3b2a3f'; g.fillRect(l, tp - 3.4 * k, (r - l) * share, 1.6 * k);
@@ -740,6 +758,10 @@ rec.toggle($('paused').firstElementChild);
 levelsCard(); soundLabel();
 // Refresh a menu left open across UTC midnight; an in-progress run keeps its date.
 setInterval(() => { if (mode === 'menu') dailyLabel(); }, 60000);
+// Another tab finished a try: the open card or menu shows the record as it is now, not as it was when drawn.
+const refreshFirst = () => { if (mode === 'menu') dailyLabel(); else if (mode === 'end' && daily) firstRow($('endFirst'), daily.day); };
+addEventListener('storage', e => { if (e.key === null || e.key === FIRST_KEY || e.key === DAILY_KEY) refreshFirst(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshFirst(); });
 
 // The lesson is a press that slides and holds (kit 'tip'): its slide asks for 1.9 rad from where it pressed, so the jug pours
 // about ten drops and stops when the hand lifts (the old 'drag' swing asked for under 0.95 rad, where nothing runs; F7). It

@@ -49,7 +49,7 @@ export const { t, lang, apply } = words({
     jugEmpty: 'The jug is empty.',
     timeClosed: 'Time! Falling drops still count.',
     timeCut: 'At 0 the jug stops. Drops already falling were counted.',
-    allDone: 'All {n} levels poured: {s} of {of} stars.', allDoneDaily: 'The Daily pour has a new line every day.',
+    allDone: 'All {n} levels poured: {s} of {of} stars.', allDoneDaily: 'There is a new Daily pour every day.',
     signCaption: 'drops off the line',
   },
   tr: {
@@ -99,7 +99,7 @@ export const { t, lang, apply } = words({
     jugEmpty: 'Sürahi boşaldı.',
     timeClosed: 'Süre doldu! Havadaki damlalar da sayılır.',
     timeCut: 'Süre dolunca sürahi durur. Havadaki damlalar sayıldı.',
-    allDone: '{n} seviyenin hepsi tamam: {of} yıldızdan {s}.', allDoneDaily: 'Günün dökümünde her gün yeni bir çizgi var.',
+    allDone: '{n} seviyenin hepsi tamam: {of} yıldızdan {s}.', allDoneDaily: 'Günün dökümü her gün yenilenir.',
     signCaption: 'çizgiden kaç damla uzak',
   },
 });
