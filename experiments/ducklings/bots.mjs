@@ -6,6 +6,8 @@ import { LEVELS } from './levels.js';
 import { G, stageRows } from './difficulty.js';
 import { roamX } from './sim.js';
 export const HAND_TUNED = 24; // stages 1-24 are hand-placed; 25 on are rows from the endless builder
+import { PARS, swift } from './pars.js';
+import { writeFileSync } from 'node:fs';
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js';
 
 assert.equal(warningOnScreen(-450, 640), false, 'a distant upstream hazard stays quiet');
@@ -561,9 +563,50 @@ function removals() {
   assert.equal(stacked, 0, 'a scattered duckling never waits on top of another waiting duckling');
 }
 
-if (process.argv[1]?.endsWith('bots.mjs')) {
+// ---------------------------------------------------------------- time feathers (2026-12-22)
+// A par for every stage (pars.js): the authored route's time (1 to 24) or the planner's (25 to 40) times PAR_SLACK,
+// rounded up to a whole second. `node bots.mjs pars` rewrites pars.js; a plain run fails when the file is stale.
+export const PAR_SLACK = 1.25;
+const bestOf = stage => ROUTES[stage] ? waypoints(ROUTES[stage]) : planner(true);
+// The same hands, every decision LAG ticks late: a player who reacts 150 ms after the bot would.
+const lagged = (act, ticks) => { const q = []; return s => { q.push(act(s)); return q.length > ticks ? q.shift() : { target: null }; }; };
+const parOf = stage => Math.ceil(play({ stage }, bestOf(stage)).s.t * PAR_SLACK - 1e-9);
+function feathers() {
+  const made = Array.from({ length: LAST_STAGE }, (_, i) => parOf(i + 1));
+  assert.deepEqual(PARS.slice(1), made, 'pars.js is what `node bots.mjs pars` writes');
+  const earns = (stage, act, limit = 135) => { const { s } = play({ stage }, act, limit); return stars(s) === 3 && swift(stage, s.t); };
+  const who = { best: [], lag: [], straight: [], hurried: [] };
+  for (let stage = 1; stage <= LAST_STAGE; stage++) {
+    if (earns(stage, bestOf(stage))) who.best.push(stage);
+    if (earns(stage, lagged(bestOf(stage), 9))) who.lag.push(stage);
+    if (earns(stage, straight, 60)) who.straight.push(stage);
+    if (earns(stage, planner(false), 60)) who.hurried.push(stage);
+  }
+  console.log(`time feathers: route or planner ${who.best.length}/${LAST_STAGE}, 150 ms late ${who.lag.length}/${LAST_STAGE}, straight for the nest on ${who.straight.join(' ') || 'none'}, hurried bot on ${who.hurried.join(' ') || 'none'}`);
+  assert.equal(who.best.length, LAST_STAGE, 'the route or the planner earns every feather');
+  assert.ok(who.lag.length >= 34, 'a hand 150 ms late still earns at least 34 feathers');
+  // Stages 1, 3, 10 and 20 give three stars to holding straight for the nest at the route's own pace (the plan's line was 3).
+  assert.ok(who.straight.length <= 4, 'holding straight for the nest earns a feather on at most 4 stages');
+  assert.ok(who.hurried.length <= 8, 'the hurried bot earns a feather on at most 8 stages');
+}
+function writePars() {
+  const pars = Array.from({ length: LAST_STAGE }, (_, i) => parOf(i + 1));
+  const text = `// Time feathers: a par time for every stage, in game seconds from the first touch. Three stars within the par earns
+// the stage's feather. Written by \`node bots.mjs pars\`: each par is the time of the stage's authored route (1 to 24)
+// or of the bots' planner (25 to 40), times ${PAR_SLACK}, rounded up to a whole second. bots.mjs fails when this file and
+// that rule disagree, so do not edit a number here by hand.
+export const PARS = [null, ${pars.join(', ')}];
+// A time on the par counts (a tick is 1/60 s, so times are never closer than that to a whole second by accident).
+export const swift = (stage, seconds) => Number.isFinite(seconds) && seconds > 0 && seconds <= PARS[stage] + 1e-6;
+`;
+  writeFileSync(new URL('./pars.js', import.meta.url), text);
+  console.log(`pars.js written: ${pars.join(' ')}`);
+}
+
+if (process.argv[1]?.endsWith('bots.mjs') && process.argv[2] === 'pars') writePars();
+else if (process.argv[1]?.endsWith('bots.mjs')) {
   const start = performance.now();
-  if (process.argv[2] !== 'endless') { campaign(); calling(); }
+  if (process.argv[2] !== 'endless') { campaign(); calling(); feathers(); }
   if (process.argv[2] !== 'campaign') endless();
   console.log(`Passed in ${((performance.now() - start) / 1000).toFixed(2)}s`);
 }

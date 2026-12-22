@@ -415,6 +415,160 @@ async function polish({ page, goto, shot, leave, end, save, name }) {
     assert.equal(st.intro, 'reeds', 'the Reed maze shows them on every try, met or not');
     await leave();
   });
+  // 2. Time feathers: three stars within the par earns the stage's feather; the setting turns all of it off.
+  for (const lang of ['en', 'tr']) await step(`Time feathers (${lang})`, async () => {
+    await putSave(page, fullSave());
+    await page.evaluate(() => localStorage.removeItem('ducklings:set:feathers'));
+    await goto('?fast=2', lang);
+    assert.equal(await page.locator('#nodes .feather').count(), 0, 'a save without the swift field shows no feathers');
+    await page.locator('#chapters button').first().click();
+    assert.equal(await page.textContent('#play'), lang === 'tr' ? 'Oyna · 4. etap: Sazlıklar' : 'Play 4 · Reed pockets');
+    await page.locator('#nodes button[data-level="1"]').tap();
+    await until(page, () => window.ducklingsState().starGoal, 'the par shows before the first touch', 3000);
+    assert.equal(await page.locator('#starGoal').getAttribute('aria-label'), lang === 'tr' ? 'Tüy: üç yıldız, 5 sn içinde' : 'Feather: three stars within 5 s');
+    if (lang === 'en') await shot('feather-start');
+    let st = await state(page);
+    // Too slow first: the time is kept, the feather is not given.
+    await page.touchscreen.tap(Math.round(st.mom.sx), Math.round(st.mom.sy));
+    await until(page, () => window.ducklingsState().t > 5.2, 'the par to pass', 20000);
+    assert.match(await page.locator('#runStats [role=img]').getAttribute('aria-label'), lang === 'tr' ? /sn geçti; tüy için üç yıldızı 5 sn içinde al/ : /s swum; the feather takes three stars within 5 s/);
+    st = await state(page);
+    await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+    await end();
+    st = await state(page);
+    assert.equal(st.stars, 3);
+    let kept = (await save()).swift?.[1];
+    assert.ok(kept > 5 && Math.abs(kept - st.t) < .02, `a slow three-star time is kept (${kept})`);
+    assert.equal(st.feathers, 0, 'but it earns no feather');
+    assert.ok(await page.locator('#starTip .swift:not(.met)').isVisible(), 'the card shows the time beside the par');
+    assert.match(await page.locator('#starTip .swift').getAttribute('aria-label'), lang === 'tr' ? /^Süren: [\d,]+ sn\. Bu etabın tüyü için üç yıldızı 5 sn içinde al$/ : /^Your time: [\d.]+ s\. Three stars within 5 s earns this stage's feather$/);
+    await fits(page, `${name} ${lang} card with a time`);
+    // Then within the par.
+    await tap(page, '#again');
+    st = await state(page);
+    await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+    await end();
+    st = await state(page);
+    kept = (await save()).swift[1];
+    assert.ok(st.stars === 3 && kept <= 5 && Math.abs(kept - st.t) < .02, `the quicker time replaces it (${kept})`);
+    assert.equal(st.feathers, 1, 'one feather');
+    assert.ok(await page.locator('#starTip .swift.met.fresh').isVisible(), 'the card says the feather is new');
+    await page.locator('#endStars span').last().evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+    await fits(page, `${name} ${lang} card with a new feather`);
+    await shot(`${lang}-feather-card`);
+    await tap(page, '#endMenu');
+    await page.locator('#chapters button').first().click();
+    assert.equal(await page.locator('#nodes button[data-level="1"] .feather').count(), 1, 'the map marks the stage');
+    assert.match(await page.locator('#nodes button[data-level="1"]').getAttribute('aria-label'), lang === 'tr' ? /3 yıldız, tüy$/ : /3 stars, feather$/);
+    assert.equal(await page.locator('#nodes .feather').count(), 1);
+    if (lang === 'en') await shot('feather-map');
+    // A slower run afterwards never takes the feather or the time away.
+    await page.locator('#nodes button[data-level="1"]').tap();
+    assert.equal((await state(page)).starGoal, false, 'a stage with its feather shows no goal row');
+    st = await state(page);
+    await page.touchscreen.tap(Math.round(st.mom.sx), Math.round(st.mom.sy));
+    await until(page, () => window.ducklingsState().t > 5.2, 'the par to pass', 20000);
+    st = await state(page);
+    await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+    await end();
+    assert.equal((await save()).swift[1], kept, 'the kept time is the quickest');
+    assert.ok(await page.locator('#starTip .swift.met:not(.fresh)').isVisible(), 'the card shows the feather as held');
+    // Off: no time, no feather, nothing written.
+    if (lang === 'tr') return;
+    await putSave(page, fullSave({}, { swift: { 2: 6.1 } }));
+    await page.evaluate(() => localStorage.setItem('ducklings:set:feathers', 'off'));
+    await goto('?fast=2');
+    await page.locator('#chapters button').first().click();
+    assert.equal(await page.locator('#nodes .feather').count(), 0, 'off: the map shows no feathers');
+    await page.locator('#nodes button[data-level="1"]').tap();
+    await until(page, () => document.querySelector('#runStats').textContent === 'Stage 1', 'off: no clock in the counts', 3000);
+    st = await state(page);
+    assert.ok(!st.starGoal && !st.featherRun, 'off: no par at the start');
+    await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+    await end();
+    assert.equal(await page.locator('#starTip .swift').count(), 0, 'off: the card shows no time');
+    assert.deepEqual((await save()).swift, { 2: 6.1 }, 'off: the swift field is not written');
+    await tap(page, '#endMenu'); await tap(page, '#settingsOpen');
+    assert.equal(await page.locator('#settingsPanel button[aria-pressed="true"]').filter({ hasText: 'Off' }).count() >= 1, true);
+    await fits(page, `${name} settings card`);
+    await shot('settings-with-feathers');
+    await tap(page, '#settingsBack');
+    await page.evaluate(() => localStorage.removeItem('ducklings:set:feathers'));
+  });
+  // 4. The album: names, every look a name has been seen with, a page per duckling.
+  await step('Album: an old save opens with one look per met name', async () => {
+    await putSave(page, { v: 1, sound: false, opened: 8, stars: { 1: 2, 7: 3 }, best: { 1: 140 }, endless: 0, home: 5, album: { Pip: 1, 'Dot 2': 4 }, taught: true });
+    await goto('');
+    await tap(page, '#albumOpen');
+    let st = await state(page);
+    assert.deepEqual([st.seen.Pip.length, st.seen.Dot.length, st.seen.Bean.length, st.looksSeen], [1, 1, 0, 2]);
+    assert.equal(await page.locator('#albumArt button:not(:disabled)').count(), 2, 'two names met');
+    assert.deepEqual(await page.locator('#albumArt button:not(:disabled) span').allTextContents(), ['Pip', 'Dot'], 'each met cell shows its name');
+    assert.equal(await page.locator('#albumArt button:disabled').first().getAttribute('aria-label'), 'Not met yet');
+    assert.match(await page.locator('#albumArt [data-name="Dot"]').getAttribute('aria-label'), /^Dot: home 4 times, 1 of 6 looks seen$/);
+    assert.match(await page.locator('#albumArt').getAttribute('aria-label'), /2 of 16 met/);
+    assert.equal((await save()).seen, undefined, 'opening the album writes nothing');
+    // A duckling's page, by keyboard as well as by touch: Enter on a cell, then Back to the album.
+    await page.locator('#albumArt [data-name="Dot"]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal((await state(page)).albumPick, 'Dot');
+    assert.equal(await page.textContent('#albumName'), 'Dot');
+    assert.equal(await page.locator('#albumHome [role=img]').getAttribute('aria-label'), 'Home 4 times');
+    assert.equal(await page.locator('#albumLooks button:not(:disabled)').count(), 1, 'one look seen, five to find');
+    assert.equal(await page.locator('#albumLooks button[aria-pressed="true"]').count(), 1);
+    await assertTargets(page);
+    await tap(page, '#albumBack');
+    st = await state(page);
+    assert.ok(st.screen === 'albumCard' && st.albumPick === null, 'Back returns to the album first');
+    await tap(page, '#albumBack');
+    assert.equal((await state(page)).screen, 'menu');
+  });
+  await step('Album: a stage keeps every arrived bird\'s look under its name', async () => {
+    await putSave(page, fullSave({}, { album: { Pip: 1 }, looks: { Pip: 'loud' }, seen: { Pip: ['loud'] } }));
+    await goto('?level=4');
+    await tap(page, '#play');
+    await follow(page, ROUTES[4]);
+    await end();
+    const st = await state(page), kept = (await save()).seen;
+    assert.equal(st.arrived, 4);
+    for (const [i, trait] of st.arrivedLooks) assert.ok(st.seen[Object.keys(st.seen)[i]].includes(trait) && kept[Object.keys(st.seen)[i]].includes(trait), `name ${i} keeps the look ${trait}`);
+    assert.ok(kept.Pip.includes('loud'), 'a look kept before stays');
+  });
+  await step('Album: the birds in line at a sun pad are seen, the home count does not move', async () => {
+    await putSave(page, fullSave({}, { met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
+    await goto('?seed=10&fast=5');
+    await tap(page, '#endless');
+    await swimUp();
+    await end();
+    const kept = await save();
+    assert.equal(kept.home, 40, 'home is as it was');
+    assert.deepEqual(kept.album, {}, 'and so are the times home');
+    assert.ok(Object.keys(kept.seen || {}).length >= 1, `a pad adds looks (${JSON.stringify(kept.seen)})`);
+    await tap(page, '#endMenu'); await tap(page, '#albumOpen');
+    const seenOnly = page.locator('#albumArt button:not(:disabled)').first();
+    assert.match(await seenOnly.getAttribute('aria-label'), /home 0 times, 1 of 6 looks seen/);
+    await tap(page, '#albumBack');
+  });
+  await step('Album: fits 320x568 in Turkish with names on, and at this size', async () => {
+    const size = page.viewportSize();
+    await putSave(page, fullSave({}, { album: Object.fromEntries(['Pip', 'Dot', 'Bean', 'Sunny', 'Nib', 'Puff', 'Wren', 'Fig', 'Moss', 'Tuft', 'Bun', 'Pebble', 'Clover', 'Button', 'Pudding', 'Sprout'].map((n, i) => [n, i + 9])), seen: { Pudding: ['eager', 'sleepy', 'brave', 'curious', 'tiny', 'loud'] } }));
+    for (const [w, h] of [[size.width, size.height], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await goto('', 'tr');
+      await tap(page, '#albumOpen');
+      await fits(page, `${name} tr album at ${w}x${h}`);
+      const wide = await page.locator('#albumArt button').evaluateAll(list => list.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.dataset.name));
+      assert.deepEqual(wide, [], 'every name fits its cell');
+      await shot(`tr-album-${w}`);
+      await page.locator('#albumArt [data-name="Pudding"]').tap();
+      await fits(page, `${name} tr album page at ${w}x${h}`);
+      assert.equal(await page.locator('#albumLooks button:not(:disabled)').count(), 6);
+      await page.locator('#albumLooks [data-look="tiny"]').tap();
+      assert.equal(await page.locator('#albumLooks [data-look="tiny"]').getAttribute('aria-pressed'), 'true', 'a seen look can be picked');
+      await shot(`tr-album-page-${w}`);
+    }
+    await page.setViewportSize(size);
+  });
   // The Turkish title stays on one line with wider letters (a stand-in for another machine's font).
   await step('Turkish title on one line with wider letters', async () => {
     await goto('', 'tr');

@@ -68,6 +68,9 @@
   #backCue .icon { width: 20px; height: 20px; }
   #starGoal { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
   #starGoal .icon { width: 16px; height: 16px; }
+  #nodes button { position: relative; }
+  #nodes button .feather { position: absolute; top: -5px; right: -4px; width: 17px; height: 17px; background: #fffdf5; border: 1px solid #3f6f9e; border-radius: 50%; padding: 1px; box-sizing: border-box; }
+  .condition.swift.met { background: #eaf4ff; border-color: #3f6f9e; }
   [hidden] { display: none !important; }
   #flockHud.low { background: #ffe1ae; color: #70320a; }
   #lightMeter { display: block; overflow: hidden; border-radius: 6px; background: #e6d9b9; margin-top: 4px; height: 6px; }
@@ -117,7 +120,9 @@
   #nodes > :nth-child(4):last-child { grid-column: auto; }
   #menu #play { display: block; width: 100%; margin: 8px 0 6px; border-radius: 16px; font-size: 18px; }
   #menu .extras { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  #menu .extras + .extras { grid-template-columns: 1fr 1fr 1fr; margin-top: 6px; }
+  #menu .extras + .extras { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+  #menu .extras + .extras button { font-size: 12px; line-height: 1.15; padding: 2px; overflow-wrap: anywhere; }
+  #menu #albumOpen { flex-direction: column; gap: 0; }
   #settingsCard.screen { background: #173d3d9c; }
   #settingsCard > div { background: #fff9df; padding: 16px 12px; border: 2px solid #fffef0; border-radius: 27px; box-shadow: 0 9px 0 #265f5888; width: min(340px, calc(100% - 28px)); box-sizing: border-box; }
   #settingsCard h2 { margin: 0 0 4px; font-size: 1.6em; }
@@ -136,7 +141,21 @@
   #albumCard.screen { background: #173d3d9c; }
   #albumCard > div { background: #fff9df; padding: 16px 12px; border: 2px solid #fffef0; border-radius: 27px; box-shadow: 0 9px 0 #265f5888; width: min(340px, calc(100% - 28px)); box-sizing: border-box; }
   #albumCard h2 { margin: 0 0 6px; }
-  #albumArt { display: block; width: 100%; aspect-ratio: 1; }
+  #albumCard > div { padding-block: 12px; }
+  #albumTotals { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: #4f7a6f; display: flex; justify-content: center; gap: 10px; }
+  #albumArt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  #albumArt button { min-width: 0; min-height: 0; margin: 0; padding: 2px 0 3px; border: 1px solid #b9cfa9; border-radius: 14px; background: #e1eed6; display: grid; justify-items: center; font-size: 12px; line-height: 1.15; }
+  #albumArt button:disabled { opacity: 1; background: #ece6cf; border-color: #d8cfae; color: #8c927f; }
+  #albumArt canvas { width: 46px; height: 40px; display: block; }
+  #albumArt small { display: block; font-size: 10px; font-weight: 700; color: #6e786a; height: 12px; letter-spacing: .02em; }
+  #albumDetail h3 { margin: 0; font-size: 1.5em; color: #2f6b5e; }
+  #albumDetail p { margin: 0 0 4px; font-size: 14px; font-weight: 700; display: flex; justify-content: center; align-items: center; gap: 4px; }
+  #albumBig { display: block; width: 150px; height: 120px; margin: 0 auto; }
+  #albumLooks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  #albumLooks button { min-width: 0; min-height: 44px; margin: 0; padding: 2px 0 3px; border: 1px solid #b9cfa9; border-radius: 14px; background: #e1eed6; display: grid; justify-items: center; font-size: 12px; line-height: 1.15; }
+  #albumLooks button[aria-pressed="true"] { background: #ffd47d; border-color: #926133; }
+  #albumLooks button:disabled { opacity: 1; background: #ece6cf; border-color: #d8cfae; color: #8c927f; }
+  #albumLooks canvas { width: 46px; height: 40px; display: block; }
   #menu .extras button { margin: 0; min-width: 0; min-height: 44px; font-size: 13px; padding: 4px; border-width: 1px; }
   #album { font-size: 12px; margin: .25em 0; }
   #end.screen, #paused.screen { background: #173d3d9c; }
@@ -254,7 +273,14 @@
 
 <div id="albumCard" class="screen"><div>
   <h2 data-i18n="album"></h2>
-  <canvas id="albumArt" width="600" height="600" role="img"></canvas>
+  <p id="albumTotals"></p>
+  <div id="albumArt" role="group"></div>
+  <div id="albumDetail" hidden>
+    <canvas id="albumBig" width="300" height="240" aria-hidden="true"></canvas>
+    <h3 id="albumName"></h3>
+    <p id="albumHome"></p>
+    <div id="albumLooks" role="group" data-i18n-aria="albumLooksGroup"></div>
+  </div>
   <p><button id="albumBack" class="main" data-i18n="back"></button></p>
 </div></div>
 
@@ -262,6 +288,7 @@
 import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE, QUACK_CALL, callable } from './sim.js?v=8';
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js?v=5';
 import { CHAPTERS, LEVELS, chapterOf, starsToOpen, starsBefore } from './levels.js?v=7';
+import { PARS, swift } from './pars.js?v=1';
 import * as art from './art.js?v=6';
 import { icon } from './icons.js';
 import { edgeMark, spread, inReach } from './edge.js';
@@ -409,12 +436,21 @@ function endRun(outcome, summary) { rec.end(outcome, summary); homeResult('duckl
 //   look: daylight or an evening light over the pond.
 //   steer: 'keep' — she keeps swimming to the last spot touched; 'hold' — she stops when the finger lifts.
 //   arrows: marks at the screen edge that point to the mother or a waiting duckling out of view (also off with ?hint=0).
+//   feathers: a second goal on every stage: three stars within the stage's par time (pars.js) earns its feather. Off: no
+//     times, no feathers, and nothing is written to the save's swift field.
 const set = settings('ducklings', {
   pace: { values: ['0.8', '1', '1.25'], def: '1' },
   look: { values: ['day', 'evening'], def: 'day' },
   steer: { values: ['keep', 'hold'], def: 'keep' },
   arrows: { values: ['on', 'off'], def: 'on' },
+  feathers: { values: ['on', 'off'], def: 'on' },
 }, { rec });
+// Time feathers. data.swift[stage] is the quickest three-star time (game seconds from the first touch); the stage's
+// feather is held when that time is within its par. A save without the field holds no feathers.
+const feathersOn = () => set.get('feathers') !== 'off';
+const hasFeather = n => feathersOn() && swift(n, Number(data.swift?.[n]));
+const featherCount = () => { let k = 0; for (let n = 1; n <= LAST_STAGE; n++) if (hasFeather(n)) k++; return k; };
+const secondsText = v => number(Math.round(v * 10) / 10);
 let pace = Number(set.get('pace')) || 1;
 const cards = screens(['menu', 'paused', 'end', 'albumCard', 'settingsCard']);
 
@@ -459,9 +495,11 @@ function graphic(label, content, classes = 'stat') {
 
 // The title stays on one line: with wider letters (another machine's rounded font) it shrinks to the card's width.
 function fitTitle() {
-  const h = document.querySelector('#menu h1');
-  h.style.fontSize = '';
-  for (let size = parseFloat(getComputedStyle(h).fontSize); h.scrollWidth > h.clientWidth + 1 && size > 18; size -= 1) h.style.fontSize = `${size - 1}px`;
+  const h = document.querySelector('#menu h1'), words = document.createRange();
+  h.style.fontSize = ''; words.selectNodeContents(h);
+  // ... and never runs under the language button beside it (it did at 320 px in Turkish).
+  const tight = () => { const a = words.getBoundingClientRect(), b = $('menuLanguage').getBoundingClientRect(); return h.scrollWidth > h.clientWidth + 1 || (a.right > b.left - 2 && a.top < b.bottom - 4 && b.width > 0); };
+  for (let size = parseFloat(getComputedStyle(h).fontSize); tight() && size > 18; size -= 1) h.style.fontSize = `${size - 1}px`;
 }
 function menu() {
   setPlayLabel(); fitTitle();
@@ -510,8 +548,9 @@ function drawMap() {
     button.disabled = !open(n);
     button.dataset.level = n;
     button.setAttribute('aria-pressed', String(n === stage));
-    button.setAttribute('aria-label', t('levelNode', { n: number(n), level: levelName(n), status: open(n) ? starCount(earned) : t('locked') }));
-    button.innerHTML = `${number(n)}<small aria-hidden="true">${open(n) ? starText(earned) : '🔒'}</small>`;
+    const feather = open(n) && hasFeather(n);
+    button.setAttribute('aria-label', t('levelNode', { n: number(n), level: levelName(n), status: open(n) ? starCount(earned) + (feather ? ', ' + t('feather') : '') : t('locked') }));
+    button.innerHTML = `${number(n)}<small aria-hidden="true">${open(n) ? starText(earned) : '🔒'}</small>${feather ? icon('feather').replace('class="icon"', 'class="icon feather"') : ''}`;
     button.addEventListener('click', () => {
       stage = n;
       begin('stage');
@@ -563,9 +602,12 @@ function begin(kind = 'stage') {
   parts = []; ripples = []; disp = new Map(); heads = new Map(); hops = new Map(); runners = []; nestDucks = []; turnLog = [];
   finger = destination = null; keys.clear(); wantQuack = false; trailT = 0; trailShows = 0; shake = 0; flash = 0; recCount = 0; homeGlow = 0; quackShow = 0; hurtT = 0;
   waitTouch = true;
-  caller = null; peepT = 0; backSince = null; backTarget = null;
+  caller = null; peepT = 0; backSince = null; backTarget = null; padSeen = [];
   // A stage that already holds one or two stars says what the third takes, until she has swum for three seconds.
   starGoalOn = !endless && heldOn(stage) > 0 && heldOn(stage) < 3;
+  // With three stars already, the stage's second goal is its feather: the par shows at the start and the clock runs in the counts.
+  featherRun = !endless && feathersOn() && heldOn(stage) === 3 && !Number.isFinite(LEVELS[stage].time ?? Infinity);
+  featherGoalOn = featherRun && !hasFeather(stage);
   $('quack').hidden = true; $('quack').classList.remove('cue');
   lastTap = touchRing = padGain = null;
   sawCar = false;
@@ -584,7 +626,7 @@ let dailyDay = null, party = 0, wakeT = 0;
 // ends that, so after BACK_AFTER game seconds the pond says "go back": a route to the nearest waiting bird, a badge over
 // the nest, the words for a screen reader, and an edge mark for that bird however far it is (drawEdge).
 const BACK_AFTER = 1.2;
-let backSince = null, backTarget = null, starGoalOn = false;
+let backSince = null, backTarget = null, starGoalOn = false, featherRun = false, featherGoalOn = false;
 function watchBack() {
   const stuck = !s.endless && !s.over && s.home && !s.line.length && s.lost.length > 0 && s.arrived.length < LEVELS[s.stage].need;
   backSince = stuck ? backSince ?? s.t : null;
@@ -618,12 +660,15 @@ function finish() {
   reread();
   endRun(won ? 'nest' : 'lost-all', { stage: s.stage, arrived: n, collected: s.joins, stars: got, score: s.score, why: s.why, mode });
   data.home += n; data.looks ||= {};
-  for (const f of s.arrived) { data.album[f.name] = (data.album[f.name] || 0) + 1; data.looks[f.name.split(' ')[0]] = f.trait; }
+  for (const f of s.arrived) { data.album[f.name] = (data.album[f.name] || 0) + 1; data.looks[f.name.split(' ')[0]] = f.trait; sawLook(f); }
+  // The birds in line at each sun pad of an endless pond are seen too: their looks join the album, the home count does not move.
+  for (const f of padSeen) sawLook(f);
+  padSeen = [];
   const chapter = chapterOf(s.stage), need = LEVELS[s.stage]?.need;
   const endLine = $('endLine');
   endLine.replaceChildren();
   $('endScore').hidden = !won && !s.endless;
-  let title, best, fresh, absent = [], missedRow = null;
+  let title, best, fresh, absent = [], missedRow = null, swiftLine = null;
   if (mode === 'daily') {
     // Today's pond keeps today's best; a new day starts from nothing. The all-time endless best is not touched.
     const was = data.daily?.day === dailyDay ? Number(data.daily.best) || 0 : 0;
@@ -644,6 +689,12 @@ function finish() {
     const key = s.stage; best = Math.max(data.best[key] || 0, s.score); fresh = won && s.score > (data.best[key] || 0);
     if (won) { data.best[key] = best; data.stars[key] = Math.max(data.stars[key] || 0, got); }
     if (won && s.stage === data.opened) data.opened = Math.min(LAST_STAGE, s.stage + 1);
+    // Time feathers: a three-star run keeps its time when it is the quickest; within the par it earns the feather.
+    if (won && feathersOn() && data.stars[key] === 3) {
+      const had = hasFeather(key), time = Math.round(s.t * 100) / 100, was = Number(data.swift?.[key]) || Infinity;
+      if (got === 3 && runCounts() && time < was) data.swift = { ...data.swift, [key]: time };
+      swiftLine = { time: s.t, par: PARS[key], has: hasFeather(key), fresh: !had && hasFeather(key) };
+    }
     title = won ? (key === LAST_STAGE ? 'campaignDone' : key === CHAPTERS[chapter].last ? 'chapterDone' : n === s.total ? 'everyoneHome' : 'home')
       : s.why === 'hearts' ? 'heartsLost' : s.why === 'short' ? 'short' : 'timeout';
     const label = s.why === 'short' ? t('shortOf', { n: number(n), need: number(need) })
@@ -704,9 +755,15 @@ function finish() {
     tip.append(graphic(t('gateNeed', { need: number(need), held: number(held), chapter: chapterName(chapterOf(s.stage + 1)) }),
       '🔒 ★' + number(held) + ' / ' + number(need), 'stat condition gate'));
   }
+  // Once a stage holds three stars the card shows the run's time beside the par, and the feather when it is held.
+  if (swiftLine) tip.append(graphic(t(swiftLine.fresh ? 'featherNew' : swiftLine.has ? 'featherHeld' : 'featherGoal', { time: secondsText(swiftLine.time), par: number(swiftLine.par) }),
+    icon('clock') + t('seconds', { n: secondsText(swiftLine.time) }) + ' · ' + icon('feather') + '≤ ' + countText('seconds', swiftLine.par) + (swiftLine.has ? icon('check') : '') + caption(swiftLine.fresh ? 'capFeatherNew' : swiftLine.has ? 'capFeatherHeld' : 'capFeatherGoal'),
+    'stat condition swift' + (swiftLine.has ? ' met' : '') + (swiftLine.fresh ? ' fresh' : '')));
   // The last nest says how many stars the whole trail holds.
   if (!s.endless && won && s.stage === LAST_STAGE) tip.append(graphic(t('starTotal', { n: number(starTotal()), total: number(STAR_MAX) }),
     '<span aria-hidden="true">★ ' + number(starTotal()) + ' / ' + number(STAR_MAX) + '</span>', 'stat condition total'));
+  if (!s.endless && won && s.stage === LAST_STAGE && feathersOn()) tip.append(graphic(t('featherTotal', { n: number(featherCount()), total: number(LAST_STAGE) }),
+    icon('feather') + number(featherCount()) + ' / ' + number(LAST_STAGE), 'stat condition feathers'));
   $('next').style.display = nextOk ? '' : 'none';
   if (nextOk) $('next').textContent = chapter === chapterOf(s.stage + 1) ? countText('next', s.stage + 1) : t('nextChapterName', { chapter: chapterName(chapterOf(s.stage + 1)) });
   // The last nest opens onto the endless pond instead of a dead end.
@@ -909,6 +966,7 @@ function refreshLanguage() {
   if (screen === 'menu') menu();
   if (screen === 'paused') pauseLabel();
   if (screen === 'settingsCard') drawSettings();
+  if (screen === 'albumCard') drawAlbum();
 }
 for (const id of ['menuLanguage', 'pauseLanguage']) $(id).addEventListener('click', () => {
   setLang(langs[(langs.indexOf(lang()) + 1) % langs.length]);
@@ -958,7 +1016,7 @@ function tick() {
     if (e.type === 'uncall') runners.push({ id: e.id, x0: e.x, y0: e.y, x1: e.tx, y1: e.ty, t0: performance.now(), dur: 800 });
     if (e.type === 'home') { sfx.home(); homeGlow = 1; }
     if (e.type === 'arrive') { sfx.arrive(e.k); nestDucks.push({ id: e.id, x: e.x, y: e.y, t0: performance.now(), k: e.k, trait: (s.arrived.find(f => f.id === e.id) || {}).trait }); disp.delete(e.id); burst(s.nest.x, s.nest.y, 'spark', 6); }
-    if (e.type === 'check') { sfx.check(); padGain = { ...e, t0: performance.now() }; burst(s.mom.x, s.mom.y, 'spark', 12); }
+    if (e.type === 'check') { sfx.check(); padGain = { ...e, t0: performance.now() }; burst(s.mom.x, s.mom.y, 'spark', 12); padSeen.push(...s.line.map(f => ({ name: f.name, trait: f.trait }))); }
   }
   // the first curve the ducklings copy: show her path for a moment (stages 1 and 2)
   const sp = Math.hypot(s.mom.vx, s.mom.vy);
@@ -1564,9 +1622,10 @@ function drawHud(now) {
   const low = s.endless && leftTime <= 10;
   const faster = s.endless && duskRate(s.t) > 1;
   const reward = s.endless && padGain && now - padGain.t0 < 1400 ? padGain : null;
-  const goalRow = starGoalOn && !s.endless && (waitTouch || s.t < 3);
+  const goalRow = (starGoalOn || featherGoalOn) && !s.endless && (waitTouch || s.t < 3);
+  const ran = featherRun && !s.endless ? Math.floor(s.t) : -1;
   const key = [lang(), s.stage, s.total, following, waiting, home, s.home, s.hearts, remaining, low, faster,
-    s.score, reward?.add, reward?.scares, goalRow].join('|');
+    s.score, reward?.add, reward?.scares, goalRow, ran].join('|');
   if (key !== hudKey) {
     hudKey = key;
     $('heartState').setAttribute('aria-label', countText('hearts', s.hearts));
@@ -1589,11 +1648,17 @@ function drawHud(now) {
         ...(faster ? [graphic(t('lightDropsFaster'), icon('down'))] : []));
     } else if (timed) {
       stats.replaceChildren(graphic(countText('seconds', remaining), icon('clock') + number(remaining)));
+    } else if (ran >= 0) {
+      // A stage that holds three stars: the seconds swum, beside the par for its feather.
+      stats.replaceChildren(graphic(t('featherClock', { n: number(ran), par: number(PARS[s.stage]) }), icon('clock') + number(ran) + ' / ' + icon('feather') + number(PARS[s.stage]), 'stat' + (ran >= PARS[s.stage] ? ' late' : '')));
     } else {
       stats.textContent = countText('stage', s.stage);
     }
     $('starGoal').hidden = !goalRow;
-    if (goalRow) {
+    if (goalRow && featherGoalOn) {
+      $('starGoal').setAttribute('aria-label', countText('featherStart', PARS[s.stage]));
+      $('starGoal').innerHTML = '<span class="stat">' + icon('feather') + '= ' + number(3) + '★ ≤ ' + countText('seconds', PARS[s.stage]) + '</span>';
+    } else if (goalRow) {
       $('starGoal').setAttribute('aria-label', countText('starGoal', s.total));
       $('starGoal').innerHTML = '<span aria-hidden="true">' + number(3) + '★ =</span><span class="stat">' + icon('nest') + number(s.total) + '/' + number(s.total) + '</span>'
         + '<span class="stat">' + icon('heart') + icon('cross') + '</span><span class="stat">' + icon('scatter') + icon('cross') + '</span>';
@@ -1826,29 +1891,84 @@ function albumCounts() {
   }
   return counts;
 }
-function drawAlbum() {
-  const c = $('albumArt'), q = c.getContext('2d'), counts = albumCounts();
-  const cols = 4, cell = c.width / cols;
-  q.clearRect(0, 0, c.width, c.height);
-  counts.forEach((n, i) => {
-    const x0 = (i % cols) * cell, y0 = Math.floor(i / cols) * cell;
-    q.fillStyle = n ? '#e1eed6' : '#ece6cf'; q.beginPath(); q.roundRect(x0 + 6, y0 + 6, cell - 12, cell - 12, 24); q.fill();
-    // each name keeps one look; a name not met yet is a grey shape with a question mark
-    const sprite = document.createElement('canvas'); sprite.width = sprite.height = cell;
-    const p = sprite.getContext('2d');
-    art.duckling(p, cell / 2, cell * .44, 0, 1250, 0, i, { trait: lookOf(i), open: n > 0, moving: 0 });
-    if (!n) { p.globalCompositeOperation = 'source-atop'; p.fillStyle = '#a9b39f'; p.fillRect(0, 0, cell, cell); }
-    q.drawImage(sprite, x0, y0);
-    q.font = 'bold 30px ui-rounded, system-ui, sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle';
-    q.fillStyle = n ? '#2f6b5e' : '#8c927f';
-    q.fillText(n ? '×' + number(n) : '?', x0 + cell / 2, y0 + cell * .83);
-  });
-  c.setAttribute('aria-label', t('albumLabel', { n: number(counts.filter(Boolean).length), total: number(NAMES.length) }));
+// Every look a name has been seen with (2026-12-22): data.seen[name] is a list of looks, a new optional field. A save
+// from before it gives each met name the one look it kept (data.looks, or the look by its place in the list).
+const LOOKS = Object.keys(TRAITS);
+let padSeen = [];
+function seenOf(i) {
+  const name = NAMES[i], list = (Array.isArray(data.seen?.[name]) ? data.seen[name] : []).filter(look => look in TRAITS);
+  if (!list.length && albumCounts()[i]) list.push(lookOf(i));
+  if (data.looks?.[name] in TRAITS && !list.includes(data.looks[name])) list.push(data.looks[name]);
+  return LOOKS.filter(look => list.includes(look));
 }
-function openAlbum(from) { albumFrom = from; drawAlbum(); show('albumCard'); }
+function sawLook(f) {
+  const name = String(f.name).split(' ')[0], i = NAMES.indexOf(name);
+  if (i < 0 || !(f.trait in TRAITS)) return;
+  const list = seenOf(i);
+  if (!list.includes(f.trait)) list.push(f.trait);
+  data.seen = { ...data.seen, [name]: LOOKS.filter(look => list.includes(look)) };
+}
+const looksSeen = () => NAMES.reduce((k, _, i) => k + seenOf(i).length, 0);
+// One bird on a small canvas; `grey` paints it as a shape not met yet.
+function portrait(c, look, phase, grey = false, open = true) {
+  const q = c.getContext('2d'), w = c.width, h = c.height;
+  q.clearRect(0, 0, w, h);
+  art.duckling(q, w / 2, h * .56, 0, h * 11.5, 0, phase, { trait: look, open: open && !grey, moving: 0 });
+  if (grey) { q.globalCompositeOperation = 'source-atop'; q.fillStyle = '#a9b39f'; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'source-over'; }
+}
+let albumPick = null; // the name whose page is open, or null for the whole album
+function drawAlbum() {
+  const grid = $('albumArt'), counts = albumCounts(), detail = albumPick !== null;
+  grid.hidden = detail; $('albumDetail').hidden = !detail;
+  const met = counts.filter(Boolean).length, looks = looksSeen(), all = NAMES.length * LOOKS.length;
+  grid.setAttribute('aria-label', t('albumLabel', { n: number(met), total: number(NAMES.length) }));
+  $('albumTotals').replaceChildren(graphic(t('albumLabel', { n: number(met), total: number(NAMES.length) }), icon('nest') + number(met) + ' / ' + number(NAMES.length)),
+    graphic(t('albumLooksTotal', { n: number(looks), total: number(all) }), icon('duck') + number(looks) + ' / ' + number(all) + caption('capLooks')));
+  if (detail) { drawAlbumPage(); return; }
+  grid.replaceChildren(...counts.map((n, i) => {
+    const seen = seenOf(i), known = n > 0 || seen.length > 0, button = document.createElement('button'), c = document.createElement('canvas');
+    c.width = 92; c.height = 80; c.setAttribute('aria-hidden', 'true');
+    portrait(c, seen.at(-1) ?? lookOf(i), i, !known);
+    button.dataset.name = NAMES[i]; button.disabled = !known;
+    button.setAttribute('aria-label', known ? t('albumCell', { name: NAMES[i], n: number(n), k: number(seen.length), total: number(LOOKS.length) }) : t('albumUnmet'));
+    const name = document.createElement('span'), small = document.createElement('small');
+    name.textContent = known ? NAMES[i] : '?'; name.setAttribute('aria-hidden', 'true');
+    small.textContent = known ? (n ? '×' + number(n) + ' · ' : '') + number(seen.length) + '/' + number(LOOKS.length) : ''; small.setAttribute('aria-hidden', 'true');
+    button.append(c, name, small);
+    button.addEventListener('click', () => { albumPick = NAMES[i]; albumLook = seen.at(-1) ?? lookOf(i); drawAlbum(); $('albumBack').focus({ preventScroll: true }); });
+    return button;
+  }));
+}
+// One duckling's page: it large, its name, how many times home, and its six looks (seen ones can be tapped to see them large).
+let albumLook = null;
+function drawAlbumPage() {
+  const i = NAMES.indexOf(albumPick), n = albumCounts()[i], seen = seenOf(i);
+  portrait($('albumBig'), albumLook, i);
+  $('albumName').textContent = albumPick;
+  $('albumHome').replaceChildren(graphic(countText(n === 1 ? 'albumHomeOnce' : 'albumHome', n), icon('nest') + '×' + number(n)),
+    document.createTextNode(' · ' + t('look_' + albumLook)));
+  $('albumLooks').replaceChildren(...LOOKS.map(look => {
+    const has = seen.includes(look), button = document.createElement('button'), c = document.createElement('canvas'), word = document.createElement('span');
+    c.width = 92; c.height = 80; c.setAttribute('aria-hidden', 'true');
+    portrait(c, look, i, !has);
+    button.disabled = !has; button.dataset.look = look;
+    button.setAttribute('aria-pressed', String(has && look === albumLook));
+    button.setAttribute('aria-label', has ? t('look_' + look) : t('lookUnseen'));
+    word.textContent = has ? t('look_' + look) : '?'; word.setAttribute('aria-hidden', 'true');
+    button.append(c, word);
+    button.addEventListener('click', () => { albumLook = look; drawAlbumPage(); $('albumLooks').querySelector(`[data-look="${look}"]`)?.focus({ preventScroll: true }); });
+    return button;
+  }));
+}
+function openAlbum(from) { albumFrom = from; albumPick = null; drawAlbum(); show('albumCard'); }
 $('albumOpen').addEventListener('click', () => openAlbum('menu'));
 $('endAlbum').addEventListener('click', () => openAlbum('end'));
-$('albumBack').addEventListener('click', () => show(albumFrom));
+// Back: from a duckling's page to the album, from the album to where it was opened.
+$('albumBack').addEventListener('click', () => {
+  if (albumPick === null) { show(albumFrom); return; }
+  const name = albumPick; albumPick = null; drawAlbum();
+  $('albumArt').querySelector(`[data-name="${name}"]`)?.focus({ preventScroll: true });
+});
 
 // ---------------------------------------------------------------- the endless band, the refill, the first look at each new thing
 function measureTop() {
@@ -2025,12 +2145,12 @@ window.ducklingsState = () => ({
   lesson: !s.endless ? LEVELS[s.stage].lesson ?? null : null,
   waitingDucks: s.lost.map(l => ({ sx: sx(l.x) / dpr, sy: sy(l.y) / dpr, y: l.y, id: l.id })),
   edgeBroken, backCue: backTarget ? backTarget.id : null, guide: $('guideLabel').hidden ? null : $('guideLabel').textContent,
-  starGoal: !$('starGoal').hidden, goal: mainGoal(), starTotal: starTotal(),
+  starGoal: !$('starGoal').hidden, goal: mainGoal(), starTotal: starTotal(), par: PARS[s.stage] ?? null, feathers: featherCount(), featherRun,
   edge: edgeMarks.map(m => ({ who: m.who, id: m.id ?? null, dir: m.dir, x: m.x / dpr, y: m.y / dpr, r: m.r / dpr })),
   opened: data.opened, sound: data.sound, taught: data.taught, hudPeeks, rollCalls,
   playTop: playTop / dpr, intro: intro?.kind ?? null, introRun: [...introRun], met: Object.keys(data.met || {}), postcard: postcardKind,
   quackCue: $('quack').classList.contains('cue'),
-  albumLooks: NAMES.map((_, i) => lookOf(i)), arrivedLooks: s.arrived.map(f => [NAMES.indexOf(f.name.split(' ')[0]), f.trait]),
+  albumLooks: NAMES.map((_, i) => lookOf(i)), seen: Object.fromEntries(NAMES.map((name, i) => [name, seenOf(i)])), looksSeen: looksSeen(), albumPick, arrivedLooks: s.arrived.map(f => [NAMES.indexOf(f.name.split(' ')[0]), f.trait]),
   padGain: padGain && performance.now() - padGain.t0 < 1700 ? { add: padGain.add, scares: padGain.scares } : null,
 });
 
