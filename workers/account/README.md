@@ -23,7 +23,24 @@ Only `pocketpicnic.party/account-api/*`: a passkey belongs to one site, its RP I
 | `POST signout` | yes | ends the session, clears the cookie |
 | `GET state` | yes | each group's version, time and size; each passkey's creation time and a reference (not its id); a short account tag |
 | `GET group/<slug>`, `PUT group/<slug>` `{ base, body }` | yes | one body; a PUT with an old `base` gets 409 and the current version |
+| `DELETE group/<slug>` `{}` | yes | removes one group and its previous copy |
 | `POST delete` | confirmed | every row of the account in every table, and the cookie |
+
+### Shared browsers (lab-vr4w)
+
+1. `GET state` returns the session's opaque `account` tag. The cookie authenticates the request.
+2. Every group PUT and DELETE requires that tag in `X-Account-Tag`. A group GET checks it when supplied.
+3. A missing required tag or a mismatch returns 412 before any group change. Stop the pass and read state once. Never replay the write. A version conflict still returns 409.
+
+Deploy the Worker first to close the account-switch window. Old cached pages stop uploading until they reload.
+Refused uploads leave local data intact. An old tab can still sign in, read groups and change local storage.
+The reverse order also works. The old Worker ignores the extra header, so the cross-account check starts only
+when the new Worker is live. Neither order requires a database migration or a local save conversion.
+
+Only the holder of a known browser ownership marker resumes uploads automatically. A first sign-in from a fresh
+guest also uploads without a prompt. When a legacy record remains without a marker, even a matching record tag
+needs a choice. An old tab can write that tag locally after a refused upload. A pre-upgrade sign-out that left
+no account evidence is indistinguishable from a fresh guest.
 
 "Confirmed" means a sign-in, the account's creation or a confirm ceremony in the last 5 minutes (`sessions.confirmed_at`);
 otherwise the answer is 428 and the page asks for the passkey once and tries again. Registration counts: the passkey was
@@ -38,7 +55,7 @@ Limits:
   per-address counts and key, are deleted when a ceremony starts.
 - Per address (an IPv6 /64 as one, `addressKey` from `workers/lab-ai`): `SIGNIN_LIMIT` 20 a minute for ceremony starts
   (key `options:`) and 20 for sign-in and confirm answers (key `signin:`); `CREATE_LIMIT` 6 finished registrations a
-  minute; `WRITE_LIMIT` 200 PUTs a minute per address and, separately, per account tag. All are asked before the body
+  minute; `WRITE_LIMIT` 200 group writes a minute per address and, separately, per account tag. All are asked before the body
   is read. A cancelled passkey prompt costs an options count, not a creation.
 - At most 3 new accounts per address a UTC day (429 `daily limit`), counted in D1 (`made_by`) under an HMAC of lab-ai's
   `addressTag` with a random key of the day (`day_keys`), as lab-ai's `keyedTag` does; both go the next day. A slot is
@@ -88,7 +105,7 @@ The cookie is `__Host-acct` (HttpOnly, Secure, SameSite=Strict, Path=/), a rando
    4101-4103 and 7001-7011).
 6. A body near the cap on the live D1, once: D1 limits a SQL statement to 100 KB, and whether a bound value counts is
    not in its docs (the tests and `wrangler dev` do not enforce it). Signed in on `/you/`, run in the console
-   `await fetch('/account-api/group/zz-check', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body:
+   `await fetch('/account-api/group/zz-check', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Account-Tag': JSON.parse(localStorage.getItem('hub:acct')).account }, body:
    JSON.stringify({ base: 0, body: 'j' + 'A'.repeat(200000) }) })` and expect 200 (then delete that account). A 500
    here means lowering `MAX_BODY` in `src/core.mjs` and `experiments/kit/account-sync.js` below 100,000.
    Done 2026-12-09 by `experiments/kit/check/account-live.mjs`: a 390,000-character body gave 200 on the live D1 and a

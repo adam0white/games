@@ -282,6 +282,15 @@ const keysOf = (storage, slug) => { const out = []; for (let i = 0; i < storage.
 export async function importSite(payload, storage = localStorage, { replace = [], expected = {}, left = [] } = {}) {
   if (payload?.format !== FORMAT || !isOld(payload.from) || (payload.mode ?? 'same-browser') !== 'same-browser') throw new Error('not a move payload');
   const report = { brought: [], kept: [], keptDetail: [], choiceHashes: {}, replaced: [], refused: [...replace], site: 0, id: 'none', queued: 0, left };
+  // Only signed-in destinations need account.js. If sign-in races the move or a stale module
+  // lacks the guard, leave the source unacknowledged so the move can run again.
+  const signedIn = () => storage.getItem('hub:acct') !== null || storage.getItem('hub:acct:shared') !== null;
+  const guard = signedIn() ? (await import('./account.js')).pauseForImport : null;
+  function pauseForImport(keys, databases) {
+    if (!signedIn()) return;
+    if (!guard) throw new Error('Reload to check the account before importing saves.');
+    guard(storage, keys, databases);
+  }
   const old = payload.localStorage ?? {};
   const deferred = new Set(left.map(gameGroup).filter(Boolean));
   const groups = new Map();
@@ -303,6 +312,7 @@ export async function importSite(payload, storage = localStorage, { replace = []
       const have = new Map(mine);
       const missing = theirs.filter(([key]) => chosenSetting(key) && !have.has(key));
       if (missing.length) {
+        pauseForImport(missing.map(([key]) => key));
         writeLocalCopy(storage, mine, missing);
         mine = [...mine, ...missing].sort();
         report.brought.push(slug);
@@ -331,6 +341,9 @@ export async function importSite(payload, storage = localStorage, { replace = []
     if (storage.getItem(resetKey(slug)) !== reset || JSON.stringify(keysOf(storage, slug)) !== JSON.stringify(mine)) throw new Error('The local save changed.');
     const here = new Map(mine);
     const changed = theirs.filter(([key, value]) => (incoming || choosing || !here.has(key)) && (saved || here.get(key) !== value));
+    const touched = changed.filter(([key, value]) => here.get(key) !== value).map(([key]) => key);
+    if (saved) for (const [key] of mine) if (!local.includes(key)) touched.push(key);
+    pauseForImport(touched, dbs);
     const undo = writeLocalCopy(storage, mine, changed, { replace: saved });
     const written = [];
     try {
@@ -354,20 +367,22 @@ export async function importSite(payload, storage = localStorage, { replace = []
   // instead: a game page writes them (kit/home.js: a finished run, and since 2026-12-15 a started one), so one run played
   // here before the move would otherwise leave every other game's entry behind. This origin's entry for a game wins.
   for (const [key, value] of Object.entries(payload.localStorage ?? {})) {
-    if (groupOf(key) !== 'site') continue;
+    // A source sync record must never reinstate the record just removed by the guard.
+    if (groupOf(key) !== 'site' || key === 'hub:acct') continue;
     const here = storage.getItem(key);
-    if (here !== null && BY_GAME.includes(key)) {
+    let incoming = value;
+    if (here !== null) {
+      if (!BY_GAME.includes(key)) continue;
       try {
         const mine = JSON.parse(here), theirs = JSON.parse(value), map = v => v && typeof v === 'object' && !Array.isArray(v);
-        if (map(theirs) && (map(mine) || mine === null)) {
-          const joined = { ...theirs, ...(mine ?? {}) };
-          if (Object.keys(joined).length !== Object.keys(mine ?? {}).length) { storage.setItem(key, JSON.stringify(joined)); report.site++; }
-        }
-      } catch { /* an unreadable map on either side: this origin's stays */ }
-      continue;
+        if (!map(theirs) || !(map(mine) || mine === null)) continue;
+        const joined = { ...theirs, ...(mine ?? {}) };
+        if (Object.keys(joined).length === Object.keys(mine ?? {}).length) continue;
+        incoming = JSON.stringify(joined);
+      } catch { continue; } // An unreadable map on either side: this origin's stays.
     }
-    if (here !== null) continue;
-    storage.setItem(key, value); report.site++;
+    pauseForImport([key]);
+    storage.setItem(key, incoming); report.site++;
   }
   // The lab identity: an opt-out on either side wins; otherwise the old browser id, its origin note and its first channel tag.
   if (old[OFF] === '1' || storage.getItem(OFF) === '1') {

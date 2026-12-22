@@ -261,7 +261,7 @@ async function accountCopy(slug, group) {
 test('11: local reset and restore redraw the account panel on the same page', async t => {
   const group = { localStorage: lantern, indexedDB: {} };
   const record = JSON.stringify({ groups: { lantern: { v: 2, h: await hashGroup('lantern', group), t: 5 } } });
-  const app = setup(t, { data: { ...lantern, [RECORD]: record }, lookup: await accountCopy('lantern', group) });
+  const app = setup(t, { data: { ...lantern, [RECORD]: record, 'hub:acct:owner': '12345678' }, lookup: await accountCopy('lantern', group) });
   await app.run();
   await until(() => app.row('lantern') && !window.youState().busy);
   assert.equal(app.get('waiting').hidden, true);
@@ -280,7 +280,7 @@ test('11: local reset and restore redraw the account panel on the same page', as
 test('13: checked empty Carbon Cabinet never appears under Kept in your account', async t => {
   const group = { localStorage: { 'night-rubbing:save': '{"level":1,"unlocked":1,"sound":true,"ink":"black"}' }, indexedDB: {} };
   const record = JSON.stringify({ groups: { 'night-rubbing': { v: 2, h: await hashGroup('site', {}), t: 5 } } });
-  const app = setup(t, { data: { [RECORD]: record }, lookup: await accountCopy('night-rubbing', group) });
+  const app = setup(t, { data: { [RECORD]: record, 'hub:acct:owner': '12345678' }, lookup: await accountCopy('night-rubbing', group) });
   await app.run();
   await until(() => !window.youState().busy);
   assert.deepEqual(app.get('games').children, []);
@@ -288,7 +288,7 @@ test('13: checked empty Carbon Cabinet never appears under Kept in your account'
 
 test('14: Carbon Cabinet’s empty account card shows only Keep', async t => {
   const group = { localStorage: { 'night-rubbing:save': '{"level":1,"unlocked":1,"sound":true,"ink":"black"}' }, indexedDB: {} };
-  const app = setup(t, { data: { [RECORD]: '{"groups":{}}', 'night-rubbing:save': '{"level":3,"unlocked":3}',
+  const app = setup(t, { data: { [RECORD]: '{"groups":{}}', 'hub:acct:owner': '12345678', 'night-rubbing:save': '{"level":3,"unlocked":3}',
     [resetKey('night-rubbing')]: 'reset' }, lookup: await accountCopy('night-rubbing', group) });
   await app.run();
   await until(() => app.get('conflicts').children.length);
@@ -304,7 +304,7 @@ test('3: a completed reset wins over an account database take still opening', { 
   const previous = { localStorage: {}, indexedDB: { 'games-rope-v1': db(1, { pages: copy(null, [['slot', { night: 3 }]]) }) } };
   const record = JSON.stringify({ groups: { rope: { v: 1, h: await hashGroup('rope', previous), t: 1 } } });
   const lookup = await accountCopy('rope', remote);
-  const app = setup(t, { data: { [RECORD]: record }, databases: { 'games-rope-v1': local }, lookup });
+  const app = setup(t, { data: { [RECORD]: record, 'hub:acct:owner': '12345678' }, databases: { 'games-rope-v1': local }, lookup });
   let release;
   app.indexedDB.pauseOpen = (_, open) => {
     if (release || app.storage.getItem('games-rope.pace') === null) return false;
@@ -395,4 +395,61 @@ test('shared browser: blocked storage leaves /you/ usable without account reques
   await app.run();
   assert.equal(window.youState().view, 'guest');
   assert.deepEqual(app.requests.filter(path => path.startsWith('/account-api/')), []);
+});
+
+for (const mixed of ['older account module', 'missing choice controls']) test(`shared browser: mixed offline copies with ${mixed} keep local saves usable and uploads paused`, async t => {
+  const app = setup(t, { data: { ...lantern, [RECORD]: '{"groups":{}}', 'kit:lang': 'en' } });
+  if (mixed === 'older account module') {
+    visual['/kit/account.js'] = stub(`export { HOST, passkeysWork, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict, EmptyCopy, keptGroups } from "${new URL('kit/account.js', site)}";`);
+    t.after(() => delete visual['/kit/account.js']);
+  } else {
+    t.mock.method(document, 'getElementById', id => id.startsWith('browser-') && id !== 'browser-choice' ? null : app.get(id));
+  }
+  await app.run();
+  await until(() => app.row('lantern') && !window.youState().busy);
+  assert.equal(app.get('browser-choice').hidden, true);
+  assert.match(app.get('status').textContent, /reload/i);
+  await app.get('signin').click();
+  await app.get('bring').click();
+  assert.deepEqual(app.requests.filter(path => path.startsWith('/account-api/')), []);
+  assert.equal(app.storage.getItem('lantern-night'), '3');
+});
+
+test('shared browser: database-only handoff pauses before IndexedDB writes', async t => {
+  const app = setup(t, { data: { [RECORD]: '{"groups":{}}', 'hub:acct:owner': 'bbbbbbbb' },
+    databases: { 'games-rope-v1': db(1, { pages: store(null) }) } });
+  let paused;
+  app.indexedDB.beforeTransaction = (_, mode) => {
+    if (mode === 'readwrite') paused = !app.storage.getItem(RECORD) && !!app.storage.getItem('hub:acct:shared');
+  };
+  const old = { format: FORMAT, from: OLD, localStorage: {}, indexedDB: { 'games-rope-v1': db(1, { pages: copy(null, [['slot', { night: 2 }]]) }) } };
+  await importSite(old, app.storage);
+  assert.equal(paused, true);
+});
+
+test('shared browser: a 412 followed by the original account stops after one state read and reports the interruption', async t => {
+  const account = 'aaaaaaaa';
+  const app = setup(t, {
+    data: { [RECORD]: JSON.stringify({ account, groups: {} }), 'hub:acct:owner': account, 'kit:name': 'Ada', ...lantern },
+    lookup: (path, init) => init.method === 'PUT' ? new Response(null, { status: 412 }) : Response.json({ account, groups: [] }),
+  });
+  await app.run();
+  await until(() => !window.youState().busy);
+  assert.deepEqual(app.requests.filter(p => p.startsWith('/account-api/')), ['/account-api/state', '/account-api/group/lantern', '/account-api/state']);
+  assert.match(app.get('status').textContent, /stopped/i);
+});
+
+test('shared browser: a failed Leave does not promise or perform a later settings retry', async t => {
+  const app = setup(t, {
+    data: { [RECORD]: '{"groups":{}}', 'kit:name': 'Ada' },
+    lookup: path => path.endsWith('/state') ? Response.json({ account: 'bbbbbbbb', groups: [{ slug: 'site', version: 1 }] }) : new Response(null, { status: 503 }),
+  });
+  await app.run();
+  await until(() => !window.youState().busy);
+  await app.get('browser-leave').click();
+  assert.match(app.get('status').textContent, /could not/i);
+  assert.doesNotMatch(app.get('status').textContent, /tried again/i);
+  await syncAccount({ sendOnly: true, settings: true });
+  assert.equal(app.requests.filter(p => p.endsWith('/group/site')).length, 1);
+  assert.equal(app.storage.getItem('kit:name'), 'Ada');
 });

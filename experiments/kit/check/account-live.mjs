@@ -205,7 +205,7 @@ try {
   // 3. A near-cap write from A's signed-in page (last, so no device brings this test group in): 400,000 characters fit in
   //    one D1 statement, one more is refused. The account delete below removes the group.
   await openYou(A.page);
-  const put = n => A.page.evaluate(async n => (await fetch('/account-api/group/zz-check', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: 0, body: 'j' + 'a'.repeat(n - 1) }) })).status, n);
+  const put = n => A.page.evaluate(async n => (await fetch('/account-api/group/zz-check', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Account-Tag': JSON.parse(localStorage.getItem('hub:acct')).account }, body: JSON.stringify({ base: 0, body: 'j' + 'a'.repeat(n - 1) }) })).status, n);
   secrets.bodies.add('j' + 'a'.repeat(63));
   const near = await put(390_000);
   step(`A: PUT zz-check with a 390,000-character body answers ${near}`, near === 200);

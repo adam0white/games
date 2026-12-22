@@ -32,9 +32,10 @@ const count = (env, table, where = '') => env.sqlite.prepare(`SELECT COUNT(*) AS
 let clock = Date.parse('2026-12-10T12:00:00Z');
 const now = () => clock;
 // A request as the account page sends it: JSON, the site's Origin, the cookie when there is one.
-function call(env, path, { method = 'POST', body, cookie, origin = ORIGIN, type = 'application/json', raw, ip = '203.0.113.7' } = {}) {
+function call(env, path, { method = 'POST', body, cookie, tag, origin = ORIGIN, type = 'application/json', raw, ip = '203.0.113.7' } = {}) {
   const headers = { 'CF-Connecting-IP': ip };
   if (origin !== null) headers.Origin = origin;
+  if (tag !== undefined) headers['X-Account-Tag'] = tag;
   if (cookie) headers.Cookie = cookie;
   if (body !== undefined || raw !== undefined) headers['Content-Type'] = type;
   return handle(new Request(`https://pocketpicnic.party/account-api/${path}`, { method, headers, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), env, { now });
@@ -55,7 +56,23 @@ async function signIn(env, passkey, getOpts = {}, callOpts = {}) {
   const done = await call(env, 'signin/verify', { body: { id, response: passkey.get(options, getOpts) }, ...callOpts });
   return { done, cookie: cookieOf(done), id, options };
 }
-const put = (env, cookie, slug, base, body) => call(env, `group/${slug}`, { method: 'PUT', cookie, body: { base, body } });
+const tagOf = async (env, cookie) => (await (await call(env, 'state', { method: 'GET', cookie })).json()).account;
+const put = async (env, cookie, slug, base, body) => call(env, `group/${slug}`, { method: 'PUT', cookie, tag: await tagOf(env, cookie), body: { base, body } });
+
+for (const method of ['PUT', 'DELETE']) for (const old of [true, false]) {
+  test(`shared browser: ${method} with ${old ? 'no tag' : 'the previous account tag'} stops even at the right version`, async () => {
+    const env = fakeEnv();
+    const a = await register(env), b = await register(env);
+    const tag = old ? undefined : await tagOf(env, a.cookie);
+    assert.equal((await put(env, b.cookie, 'vine', 0, 'zB')).status, 200);
+    const change = base => call(env, 'group/vine', { method, tag, cookie: b.cookie, body: method === 'PUT' ? { base, body: 'zA' } : {} });
+    assert.equal((await change(1)).status, 412);
+    assert.equal((await change(0)).status, 412);
+    assert.deepEqual({ ...env.sqlite.prepare('SELECT version, body, prev_body FROM "groups"').get() }, { version: 1, body: 'zB', prev_body: null });
+    if (method === 'PUT') assert.equal((await call(env, 'group/site', { method, tag, cookie: b.cookie, body: { base: 0, body: 'zA' } })).status, 412);
+    assert.equal(count(env, 'groups'), 1);
+  });
+}
 
 test('register: discoverable passkey, fixed name, a hardened cookie only after verification, state and groups', async () => {
   const env = fakeEnv();
@@ -646,7 +663,7 @@ test('DELETE group: only this account\'s row, only signed in, JSON from the site
   assert.equal((await put(env, a.cookie, 'misc-kit-room', 0, 'zA')).status, 200);
   assert.equal((await put(env, a.cookie, 'misc-kit-room', 1, 'zA2')).status, 200, 'a second write, so the row has a previous copy');
   assert.equal((await put(env, b.cookie, 'misc-kit-room', 0, 'zB')).status, 200);
-  const del = (cookie, opts = {}) => call(env, 'group/misc-kit-room', { method: 'DELETE', cookie, body: {}, ...opts });
+  const del = async (cookie, opts = {}) => call(env, 'group/misc-kit-room', { method: 'DELETE', cookie, tag: await tagOf(env, cookie), body: {}, ...opts });
   assert.equal((await del(undefined)).status, 401);
   assert.equal((await del(a.cookie, { origin: 'https://evil.example' })).status, 403);
   assert.equal((await del(a.cookie, { type: 'text/plain' })).status, 403);
@@ -666,4 +683,14 @@ test('DELETE group: only this account\'s row, only signed in, JSON from the site
   assert.equal((await (await put(env, a.cookie, 'misc-kit-room', 0, 'zC')).json()).version, 1);
   // Other methods on a group are still refused.
   assert.equal((await call(env, 'group/misc-kit-room', { method: 'PATCH', cookie: a.cookie, body: {} })).status, 405);
+});
+
+test('shared browser: tagged group reads stop on account change, older readers can still read', async () => {
+  const env = fakeEnv();
+  const a = await register(env), b = await register(env);
+  await put(env, b.cookie, 'vine', 0, 'zB');
+  const get = tag => call(env, 'group/vine', { method: 'GET', cookie: b.cookie, tag });
+  assert.equal((await get(await tagOf(env, a.cookie))).status, 412);
+  assert.equal((await get(await tagOf(env, b.cookie))).status, 200);
+  assert.equal((await get()).status, 200);
 });

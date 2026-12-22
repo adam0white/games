@@ -157,7 +157,7 @@ function server(account = 'abcd0001abcd0001') {
   };
   return { fetch, groups, log, race, onGet, async body(slug) { return decodeBody(groups.get(slug).body); } };
 }
-const signedIn = (entries = {}) => new Store({ ...entries, [RECORD]: '{"groups":{}}' });
+const signedIn = (entries = {}, account = 'abcd0001abcd0001') => new Store({ ...entries, [RECORD]: JSON.stringify({ account, groups: {} }), 'hub:acct:owner': account });
 const sync = (store, srv) => syncAccount({ storage: store, fetch: srv.fetch });
 
 // Exercise the real ceremony entry points and inspect the requests, including automatic page passes.
@@ -226,7 +226,7 @@ for (const existing of [false, true]) test(`shared browser: leave keeps ${existi
   const x = sharedBrowser(t);
   await x.create(); await x.out(); x.switchTo();
   if (existing) {
-    await sync(signedIn({ 'kit:name': 'Bee', 'kit:lang': 'en', 'sling-name': 'B', 'hf-watch-scene-look': 'sea' }), x.b);
+    await sync(signedIn({ 'kit:name': 'Bee', 'kit:lang': 'en', 'sling-name': 'B', 'hf-watch-scene-look': 'sea' }, second), x.b);
     x.b.log.length = 0;
   }
   const result = await (existing ? x.signin() : x.create());
@@ -1415,4 +1415,149 @@ test('14: an empty account reset conflict allows keeping the device save', async
   const result = await settleConflict(card.slug, 'keep', card.v, { storage: device, fetch: srv.fetch, choice: card });
   assert.deepEqual(result.conflicts, []);
   assert.equal((await srv.body(card.slug)).localStorage['night-rubbing:save'], '{"level":3,"unlocked":3}');
+});
+
+for (const method of ['PUT', 'DELETE']) test(`shared browser: cookie changes just before ${method}, stop and read state without replaying anything`, async t => {
+  const x = sharedBrowser(t);
+  await x.create();
+  x.storage.setItem('kit:name', 'changed');
+  x.storage.setItem('sling-best', '9');
+  if (method === 'DELETE') x.a.groups.set('misc-notes', { version: 1, body: await encodeBody({ localStorage: { 'notes.lang': 'en' }, indexedDB: {} }) });
+  const attempts = [];
+  const result = await x.pass({ fetch: async (url, init) => {
+    if (init.method === 'GET') return fetch(url, init);
+    attempts.push([init.method, new Headers(init.headers).get('X-Account-Tag')]);
+    x.switchTo();
+    return Response.json({ error: 'account changed' }, { status: 412 });
+  } });
+  assert.deepEqual(attempts, [[method, first]]);
+  assert.deepEqual(x.b.log, ['GET state']);
+  assert.equal(result.browserChoice.account, second);
+  assert.equal(x.storage.getItem(RECORD), null);
+  assert.equal(x.storage.getItem('kit:name'), 'changed');
+});
+
+for (const slug of ['site', 'sling']) test(`shared browser: a ${slug} pick binds to the original account, 412 never retries`, async t => {
+  const x = sharedBrowser(t);
+  await x.create();
+  const attempts = [];
+  const result = await settleConflict(slug, 'keep', 1, { storage: x.storage, fetch: async (url, init) => {
+    if (init.method === 'GET') return fetch(url, init);
+    attempts.push(new Headers(init.headers).get('X-Account-Tag'));
+    x.switchTo();
+    return new Response(null, { status: 412 });
+  } });
+  assert.deepEqual(attempts, [first]);
+  assert.equal(result.browserChoice.account, second);
+  assert.deepEqual(x.b.log, ['GET state']);
+});
+
+test('shared browser: a verified first sign-in whose state read fails leaves ownership unknown through sign-out', async t => {
+  const x = sharedBrowser(t);
+  x.switchTo({ fetch: async () => Response.json({}, { status: 503 }) });
+  await assert.rejects(x.signin(), { status: 503 });
+  await x.out(); x.switchTo();
+  const result = await x.create();
+  assert.deepEqual(writes(x.b), []);
+  assert.equal(result.browserChoice.account, second);
+});
+
+for (const [kind, markers] of [
+  ['untagged legacy record', { [RECORD]: '{"groups":{}}' }],
+  ['unreadable record', { [RECORD]: '{' }],
+  ['bad shared marker with legacy tag', { [RECORD]: JSON.stringify({ account: first, groups: {} }), 'hub:acct:shared': 'garbage' }],
+  ['missing owner on a restricted session', { 'hub:acct:shared': crypto.randomUUID() }],
+]) test(`shared browser: ${kind} waits for adoption`, async t => {
+  const x = sharedBrowser(t, new Store({ ...leftovers, ...markers }));
+  x.switchTo();
+  const result = await x.pass();
+  assert.deepEqual(writes(x.b), []);
+  assert.equal(result.browserChoice.account, second);
+  assert.match(result.browserChoice.session, /^[0-9a-f]{8}-[0-9a-f-]{27}$/);
+  await x.out();
+  assert.ok((await x.signin()).browserChoice);
+});
+
+test('shared browser: invalid owner survives sign-out as unknown, invalid shared alone cannot start a sync', async t => {
+  const x = sharedBrowser(t, new Store({ ...leftovers, 'hub:acct:owner': 'broken', 'hub:acct:shared': 'broken' }));
+  assert.deepEqual(await x.pass(), { signedIn: false });
+  assert.deepEqual(x.a.log, []);
+  assert.ok((await x.signin()).browserChoice);
+  await x.out(); x.switchTo();
+  assert.ok((await x.create()).browserChoice);
+});
+
+test('shared browser: Leave applies settings once, later visits and explicit game restores preserve new local values', async t => {
+  const x = sharedBrowser(t);
+  await x.create(); await x.out(); x.switchTo();
+  const club = name => JSON.stringify({ v: 1, list: [{ c: 'AAAAAAAA', k: name.repeat(16), n: name }] });
+  const initial = { 'kit:clubs': club('B'), 'hub:results': '{"sling":{"runs":1}}', 'kit:name': 'Bee', 'sling-name': 'Bee' };
+  await sync(signedIn({ ...initial, 'sling-best': '5' }, second), x.b);
+  x.b.log.length = 0;
+  const pending = await x.signin();
+  const left = await x.pass({ browser: { ...pending.browserChoice, pick: 'leave' } });
+  for (const [key, value] of Object.entries(initial)) assert.equal(x.storage.getItem(key), value);
+  const later = { 'kit:clubs': club('C'), 'hub:results': '{"sling":{"runs":3}}', 'kit:name': 'new', 'sling-name': 'new' };
+  for (const [key, value] of Object.entries(later)) x.storage.setItem(key, value);
+  x.storage.setItem('sling-best', '10');
+  await x.pass({ browser: { ...pending.browserChoice, pick: 'leave' } });
+  await x.pass(); await x.out();
+  const again = await x.signin();
+  assert.ok(left.accountOnly && again.accountOnly);
+  for (const [key, value] of Object.entries({ ...later, 'sling-best': '10' })) assert.equal(x.storage.getItem(key), value, key);
+  await x.pass({ sendOnly: false, browser: { ...again.accountOnly, pick: 'restore' } });
+  assert.equal(x.storage.getItem('sling-best'), '5');
+  assert.equal(x.storage.getItem('sling-name'), 'new');
+  assert.deepEqual(writes(x.b), []);
+});
+
+test('shared browser: Leave preserves protected Lantern choices and their defaults', async t => {
+  const chosen = { 'lantern:set:sound': '0', 'lantern:set:sound~def': '0', 'lantern-music': 'off' };
+  const x = sharedBrowser(t, new Store({ ...chosen, 'hub:acct:owner': first }));
+  x.switchTo();
+  await sync(signedIn({ 'lantern-night': '6', 'lantern:set:sound': '1', 'lantern:set:sound~def': '1', 'lantern-music': 'on' }, second), x.b);
+  const pending = await x.signin();
+  const left = await x.pass({ browser: { ...pending.browserChoice, pick: 'leave' } });
+  for (const [key, value] of Object.entries(chosen)) assert.equal(x.storage.getItem(key), value, key);
+  assert.equal(x.storage.getItem('lantern-night'), null);
+  assert.deepEqual(left.waiting, ['lantern']);
+});
+
+test('shared browser: changes made while Leave is fetching the account survive', async t => {
+  const x = sharedBrowser(t);
+  await x.create(); await x.out(); x.switchTo();
+  await sync(signedIn({ 'kit:name': 'Bee', 'hub:results': '{"vine":{"runs":1}}' }, second), x.b);
+  const pending = await x.signin();
+  x.b.onGet.set('site', () => x.storage.setItem('hub:results', '{"vine":{"runs":2}}'));
+  await x.pass({ browser: { ...pending.browserChoice, pick: 'leave' } });
+  assert.equal(x.storage.getItem('kit:name'), 'Bee');
+  assert.equal(x.storage.getItem('hub:results'), '{"vine":{"runs":2}}');
+});
+
+test('shared browser: a conflict shown under A cannot authorize a write under B at the same version', async t => {
+  const x = sharedBrowser(t);
+  for (const srv of [x.a, x.b]) srv.groups.set('sling', { version: 1, body: await encodeBody({ localStorage: { 'sling-best': '2' }, indexedDB: {} }) });
+  const [choice] = (await x.signin()).conflicts;
+  await x.out(); x.switchTo();
+  const pending = await x.signin();
+  await x.pass({ browser: { ...pending.browserChoice, pick: 'bring' } });
+  x.b.log.length = 0;
+  await assert.rejects(resolveConflict('sling', 'keep', { storage: x.storage, version: 1, choice }), { status: 409 });
+  assert.deepEqual(writes(x.b), []);
+});
+
+for (const action of ['reload', 'sign out first']) test(`shared browser: an old client recorded the current tag without consent, ${action} still asks`, async t => {
+  const x = sharedBrowser(t, new Store({ ...leftovers, [RECORD]: JSON.stringify({ account: second, groups: {} }) }));
+  x.switchTo();
+  if (action === 'sign out first') await x.out();
+  const result = await (action === 'reload' ? x.pass() : x.signin());
+  assert.deepEqual(writes(x.b), []);
+  assert.equal(result.browserChoice.account, second);
+});
+
+test('shared browser: a pre-upgrade account take is evidence after legacy sign-out', async t => {
+  const x = sharedBrowser(t, new Store({ ...leftovers, [TOOK]: JSON.stringify({ slug: 'sling', at: 1 }) }));
+  const result = await x.signin();
+  assert.deepEqual(writes(x.a), []);
+  assert.equal(result.browserChoice.account, first);
 });

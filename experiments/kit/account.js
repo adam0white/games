@@ -2,7 +2,7 @@
 // pushed"). The client for workers/account (/account-api/), the passkey ceremonies and the sync driver. The rule itself
 // is in account-sync.js.
 //
-// Only /you/ and the root page call this. Neither contacts the account server for a guest.
+// Only /you/ and the root page sync. The host move can pause uploads. Guests make no account request.
 import { collectSite, progressOf, fresh, lanternSetting, resetKey, WATCH_SCENE_GROUP } from './move.js';
 import { readDatabase, decode, writeLocalCopy } from './save-export.js';
 import { RECORD, MAX_BODY, SITE, UNITY_FILES, TAKE_WINDOW, readRecord, accountGroup, databaseGroup, splitBundle, realSave, hashGroup, plan, mergeSite, keyHashes, encodeBody, decodeBody, describeGroup, takeMark, databaseMismatch, clubCodes, TOOK, disowned } from './account-sync.js';
@@ -12,20 +12,25 @@ export const API = '/account-api/';
 /** The one host accounts live on: a passkey belongs to it (its RP ID). */
 export const HOST = 'pocketpicnic.party';
 
-// lab-vr4w. Keep only the Worker's opaque account tag across sign-out. A leading ! means the
+// lab-vr4w. Keep the last owner or UNKNOWN across sign-out. A leading ! means the
 // player left this browser's data out. A previous client sends whenever RECORD exists, so keep
 // it absent while checking a sign-in, waiting for consent or using only the account's copies.
 const OWNER = 'hub:acct:owner', SHARED = 'hub:acct:shared';
+// The Worker issues 16 hex digits. Reserve a longer hex value for unknown ownership in the same storage format.
+const UNKNOWN = '0'.repeat(32);
+const validTag = value => typeof value === 'string' && /^[a-f0-9]{8,64}$/.test(value) && value !== UNKNOWN;
+const validSession = value => /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
 function sessionSnapshot(storage) {
   const raw = storage.getItem(RECORD), shared = storage.getItem(SHARED), marker = storage.getItem(OWNER);
   const current = () => storage.getItem(RECORD) === raw && storage.getItem(SHARED) === shared && storage.getItem(OWNER) === marker;
-  return { raw, shared, marker, current };
-}
-function sessionRecord({ raw, shared }) {
-  return shared !== null ? { groups: {} } : readRecord(raw);
+  const record = validSession(shared) ? { groups: {} } : readRecord(raw);
+  const known = validTag(marker) || (marker?.startsWith('!') && validTag(marker.slice(1)));
+  // An old tab can record the cookie's tag even after a refused upload. Only OWNER indicates consent.
+  const owner = known ? marker : UNKNOWN;
+  return { raw, shared, marker, record, owner, current };
 }
 export function accountRecord(storage) {
-  try { return sessionRecord(sessionSnapshot(storage ?? localStorage)); } catch { return null; }
+  try { return sessionSnapshot(storage ?? localStorage).record; } catch { return null; }
 }
 export const signedIn = storage => accountRecord(storage) !== null;
 
@@ -35,8 +40,8 @@ function remember(storage, owner) {
 }
 // Upgrade a still-signed-in browser before discarding its last evidence of ownership.
 function clearSession(storage) {
-  const account = readRecord(storage.getItem(RECORD))?.account;
-  if (account && storage.getItem(OWNER) === null) remember(storage, account);
+  const { marker, owner } = sessionSnapshot(storage);
+  if (marker !== owner) remember(storage, owner);
   storage.removeItem(RECORD);
   storage.removeItem(SHARED);
 }
@@ -47,12 +52,24 @@ function restrict(storage) {
   if (storage.getItem(SHARED) !== session) throw new Error('Cannot remember sign-in');
   return session;
 }
-function startSession(storage) {
+// A host move can add another player's data even to a signed-in browser. Invalidate outstanding choices
+// before each batch of writes. A no-op or device-only import does not change the upload choice.
+export function pauseForImport(storage, keys, databases = []) {
+  if (!keys.some(accountGroup) && !databases.some(databaseGroup)) return;
+  if (!sessionSnapshot(storage).record) return;
+  remember(storage, UNKNOWN);
   restrict(storage);
-  return syncAccount({ storage, sendOnly: true, settings: true, cards: true });
+}
+function startSession(storage) {
+  const { raw, marker, shared } = sessionSnapshot(storage);
+  // A take survives some pre-upgrade sign-outs. A reset alone can also come from a guest.
+  const first = raw === null && marker === null && shared === null && storage.getItem(TOOK) === null;
+  // Persist UNKNOWN before the first GET. Only this ceremony can adopt a guest without asking.
+  const session = restrict(storage);
+  return runSync({ storage, sendOnly: true, settings: true, cards: true }, first ? session : null);
 }
 function checkSession(storage, account) {
-  if (storage.getItem(OWNER) !== account || storage.getItem(SHARED) !== null ||
+  if (!validTag(account) || storage.getItem(OWNER) !== account || storage.getItem(SHARED) !== null ||
       readRecord(storage.getItem(RECORD))?.account !== account) throw new ApiError(409, { error: 'account changed' });
 }
 
@@ -60,13 +77,15 @@ function checkSession(storage, account) {
 export const passkeysWork = () => typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'function' && typeof navigator.credentials?.create === 'function';
 
 class ApiError extends Error { constructor(status, body) { super(body?.error || `account server answered ${status}`); this.status = status; this.body = body; } }
-async function api(path, { method = 'GET', body, fetch = globalThis.fetch.bind(globalThis), keepalive = false } = {}) {
+async function api(path, { method = 'GET', body, account, fetch = globalThis.fetch.bind(globalThis), keepalive = false } = {}) {
   const init = { method, credentials: 'same-origin', cache: 'no-store' };
   if (method !== 'GET') { init.headers = { 'Content-Type': 'application/json' }; init.body = JSON.stringify(body ?? {}); }
+  if (account) (init.headers ??= {})['X-Account-Tag'] = account;
   // keepalive (a send while the page goes away) takes at most 64 KB of bodies in flight; a larger body waits for the next load.
   if (keepalive && (init.body?.length ?? 0) < 60_000) init.keepalive = true;
   const response = await fetch(`${API}${path}`, init);
   let data = null; try { data = await response.json(); } catch { /* an empty or broken answer */ }
+  if (account && response.status === 412) throw new ApiError(412, data);
   return { status: response.status, ok: response.ok, data };
 }
 const must = async (path, opts) => { const r = await api(path, opts); if (!r.ok) throw new ApiError(r.status, r.data); return r.data; };
@@ -257,21 +276,36 @@ export class EmptyCopy extends Error { constructor() { super('the account copy i
 
 // The browser still contains someone else's keys. A later change to just one setting would
 // send the whole group again. Keep this path GET-only, including after reload and sign-out.
-// Copy account settings over matching keys. Leave local-only keys and game progress alone
-// unless the player separately asks for the account's game saves.
-async function readAccountCopies({ storage, opts, server, sendOnly, settings, restore, out, current, ended }) {
+// Leave copies settings once. Capture them at the click, before even GET state, to preserve later changes.
+const preference = (slug, key) => slug === SITE || slug === WATCH_SCENE_GROUP || /[-:]name$|:set:/.test(key) || lanternSetting(key.replace(/~def$/, ''));
+function preferencesAtChoice(storage) {
+  const before = new Map();
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key !== null && preference(accountGroup(key), key)) before.set(key, storage.getItem(key));
+  }
+  return before;
+}
+async function readAccountCopies({ storage, opts, server, sendOnly, settings, leave, restore, out, current, ended }) {
   out.groups = Object.fromEntries(Object.entries(server).map(([slug, g]) => [slug, { v: g.v, t: g.at }]));
-  if (sendOnly && !settings) return out;
+  if (sendOnly && !settings && !leave) return out;
   for (const slug of Object.keys(server)) {
+    if (!leave && (slug === SITE || slug === WATCH_SCENE_GROUP)) continue;
     const reset = storage.getItem(resetKey(slug));
     try {
       const r = await must(`group/${slug}`, opts);
       const group = own(slug, await decodeBody(r.body));
-      const setting = key => slug === SITE || slug === WATCH_SCENE_GROUP || /[-:]name$|:set:/.test(key);
-      const preferences = Object.entries(group.localStorage).filter(([key]) => setting(key));
       if (!current()) return { signedIn: false };
       if (storage.getItem(resetKey(slug)) !== reset) continue;
-      if (preferences.length && !reset) writeLocalCopy(storage, Object.entries(groupKeys(storage, slug)), preferences);
+      const setting = key => preference(slug, key);
+      if (leave && !reset) {
+        const local = groupKeys(storage, slug);
+        const preferences = Object.entries(group.localStorage).filter(([key]) => {
+          const base = key.replace(/~def$/, '');
+          return setting(key) && !(lanternSetting(base) && Object.hasOwn(local, base)) && local[key] === leave.get(key);
+        });
+        if (preferences.length) writeLocalCopy(storage, Object.entries(local), preferences);
+      }
       // A name by itself is no reason to offer a replacement that would erase local progress.
       const progress = keys => Object.fromEntries(Object.entries(keys).filter(([key]) => !setting(key)));
       const save = { ...group, localStorage: progress(group.localStorage) };
@@ -288,11 +322,12 @@ async function readAccountCopies({ storage, opts, server, sendOnly, settings, re
       }
       if (!current()) return { signedIn: false };
       const local = Object.entries(groupKeys(storage, slug)).filter(([key]) => setting(key));
-      await applyGroup(slug, { ...group, localStorage: { ...Object.fromEntries(local), ...group.localStorage } }, storage, { reset });
+      await applyGroup(slug, { ...save, localStorage: { ...Object.fromEntries(local), ...save.localStorage } }, storage, { reset });
       if (reset && storage.getItem(resetKey(slug)) === reset) storage.removeItem(resetKey(slug));
       announceTake(storage, slug, Date.now());
       out.taken.push(slug);
     } catch (error) {
+      if (error?.status === 412) throw error;
       if (error?.status === 401) return ended();
       if (error instanceof NotWritten) (error.reason === 'missing' ? out.openFirst : out.differs).push(slug);
       else out.failed.push(slug);
@@ -306,7 +341,7 @@ async function readAccountCopies({ storage, opts, server, sendOnly, settings, re
  * { signedIn: true, conflicts: [{ slug, v, here, account, at }], choices, waiting, big, full, sent, taken, failed,
  *   openFirst, differs, unity: bool, groups: { slug: { v, t } }, passkeys, keys }. A 401 means the session ended: the
  * record goes and this browser is a guest.
- * browserChoice: a different account used this browser. Pass that choice back with pick 'bring'
+ * browserChoice: different or unknown ownership. Pass that choice back with pick 'bring'
  * or 'leave'. An accountOnly session makes no uploads unless the player explicitly changes the choice.
  * sendOnly: only send (the root page; /you/ on load). No save is written here. `waiting` names the games whose account
  * copy is newer (Bring them in takes it); `choices` the games where both differ and the player picks (a card each in
@@ -316,29 +351,43 @@ async function readAccountCopies({ storage, opts, server, sendOnly, settings, re
  * none and its choices are decided again on every pass. A full pass (Bring them in) draws them too.
  * databasesOf(slug): this browser's databases of a group now (tests pass their own).
  */
-export async function syncAccount({ storage, browser, fetch, keepalive = false, sendOnly = false, settings = false, cards = false, now: clock = Date.now, databasesOf = groupDatabases } = {}) {
+export function syncAccount(options = {}) { return runSync(options); }
+
+async function runSync(options, first = null) {
+  try { return await syncPass(options, { first }); }
+  catch (error) { return refreshOnChange(error, options); }
+}
+
+// Drop every pending action and choice on 412. Read state once even if the cookie switched back.
+function refreshOnChange(error, { storage, fetch, keepalive }) {
+  if (error?.status !== 412) throw error;
+  return syncPass({ storage, fetch, keepalive }, { stateOnly: true });
+}
+
+async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly = false, settings = false, cards = false, now: clock = Date.now, databasesOf = groupDatabases }, { first, stateOnly }) {
   let session;
   try { storage ??= localStorage; session = sessionSnapshot(storage); } catch { return { signedIn: false }; }
-  const record = sessionRecord(session);
+  const { record, owner } = session;
   if (!record) return { signedIn: false };
-  const owner = session.marker ?? record.account;
   const ended = () => {
     if (session.current()) clearSession(storage);
     return { signedIn: false, ended: true };
   };
   // A malformed group record is no record: its games are compared, never sent or taken on its word.
   for (const [slug, g] of Object.entries(record.groups)) if (g.bad) delete record.groups[slug];
-  const opts = { fetch, keepalive };
-  const st = await api('state', opts);
+  const before = browser?.pick === 'leave' ? preferencesAtChoice(storage) : null;
+  const st = await api('state', { fetch, keepalive });
   if (st.status === 401) return ended();
   if (!st.ok) throw new ApiError(st.status, st.data);
   if (!session.current()) return { signedIn: false };
   const { account } = st.data;
-  if (typeof account !== 'string' || !/^[a-f0-9]{8,64}$/.test(account)) throw new Error('Missing account tag');
+  if (!validTag(account)) throw new Error('Missing account tag');
+  const opts = { fetch, keepalive, account };
   const out = { signedIn: true, conflicts: [], choices: [], waiting: [], restorable: [], big: [], full: [], sent: [], taken: [], failed: [], openFirst: [], differs: [], unity: false, passkeys: st.data.passkeys, keys: st.data.keys ?? [] };
+  if (stateOnly) out.interrupted = true;
   const server = Object.fromEntries(st.data.groups.map(g => [g.slug, { v: g.version, at: g.updatedAt }]));
-  if (owner !== undefined && owner !== account) {
-    const shared = session.shared === null || session.raw !== null ? restrict(storage) : session.shared;
+  if (owner !== account && !(first && first === session.shared)) {
+    const shared = !validSession(session.shared) || session.raw !== null ? restrict(storage) : session.shared;
     const pick = browser?.account === account && browser.session === shared ? browser.pick : null;
     if (pick !== 'bring') {
       if (pick === 'leave') {
@@ -348,9 +397,11 @@ export async function syncAccount({ storage, browser, fetch, keepalive = false, 
       session = sessionSnapshot(storage);
       out.accountOnly = { account, session: session.shared, saves: {} };
       const restore = pick === 'restore' ? browser.saves : null;
-      return readAccountCopies({ storage, opts, server, sendOnly, settings, restore, out, current: session.current, ended });
+      if (stateOnly) return out;
+      return readAccountCopies({ storage, opts, server, sendOnly, settings, leave: pick === 'leave' ? before : null, restore, out, current: session.current, ended });
     }
   }
+  if (stateOnly) return out;
   if (session.marker !== account) remember(storage, account);
   if (record.account !== account) {
     if (record.account) { record.groups = {}; delete record.checked; delete record.real; }
@@ -387,7 +438,10 @@ export async function syncAccount({ storage, browser, fetch, keepalive = false, 
       const d = await api(`group/${slug}`, { ...opts, method: 'DELETE' });
       if (d.status === 401) return ended();
       if (d.ok) { delete server[slug]; delete record.groups[slug]; }
-    } catch { /* a body that does not decode, or no network: kept, and read again next pass */ }
+    } catch (error) {
+      if (error?.status === 412) throw error;
+      // A body that does not decode, or no network: kept, and read again next pass.
+    }
   }
   if (Object.keys(checked).length) record.checked = checked; else delete record.checked;
   const emptyHash = await hashGroup(SITE, EMPTY);
@@ -428,7 +482,7 @@ export async function syncAccount({ storage, browser, fetch, keepalive = false, 
   // A choice for the player: a card on /you/ and, where a card is drawn, a hold that stays until the pick.
   const conflict = (slug, L, group, v) => {
     out.choices.push(slug);
-    out.conflicts.push({ slug, v, here: summary(slug, L?.group), account: summary(slug, group), at: server[slug].at,
+    out.conflicts.push({ tag: account, slug, v, here: summary(slug, L?.group), account: summary(slug, group), at: server[slug].at,
       ...(!realSave(slug, group) ? { accountEmpty: true } : {}),
       ...(resetOf(slug) ? { reset: resetOf(slug), localHash: L?.h } : {}) });
     if ((cards || !sendOnly) && record.groups[slug]) record.groups[slug].hold = true;
@@ -498,11 +552,15 @@ export async function syncAccount({ storage, browser, fetch, keepalive = false, 
           await applyGroup(slug, merged, storage);
           // Friends' clubs the merge would drop or bring back: the other settings came in, this device's clubs stay, and
           // nothing is sent until the player picks on /you/. The record is not moved on, so each pass asks again.
-          if (result.clubChoice) { out.choices.push(slug); out.conflicts.push({ slug, kind: 'clubs', v, here: result.clubChoice.here, account: result.clubChoice.account, at: server[slug].at }); continue; }
+          if (result.clubChoice) { out.choices.push(slug); out.conflicts.push({ tag: account, slug, kind: 'clubs', v, here: result.clubChoice.here, account: result.clubChoice.account, at: server[slug].at }); continue; }
           await send(slug, merged, v, await hashGroup(slug, merged));
         } else conflict(slug, L, group, v);
       }
-    } catch (error) { out.failed.push(slug); if (error?.status === 401) return ended(); }
+    } catch (error) {
+      if (error?.status === 412) throw error;
+      if (error?.status === 401) return ended();
+      out.failed.push(slug);
+    }
   }
   // Groups the server no longer has and this device has no save for are forgotten.
   for (const slug of Object.keys(record.groups)) if (!server[slug] && !out.sent.includes(slug) && !local[slug]?.real) delete record.groups[slug];
@@ -526,7 +584,8 @@ export async function resolveConflict(slug, pick, { storage = localStorage, fetc
   if (!record) throw new Error('signed out');
   const active = () => checkSession(storage, record.account);
   active();
-  const opts = { fetch };
+  if (choice?.tag && choice.tag !== record.account) throw new ApiError(409, { error: 'account changed' });
+  const opts = { fetch, account: record.account };
   const r = await api(`group/${slug}`, opts);
   if (!r.ok) throw new ApiError(r.status, r.data);
   if (Number.isInteger(version) && r.data.version !== version) throw new ApiError(409, { error: 'conflict', version: r.data.version });
@@ -574,7 +633,8 @@ export async function resolveConflict(slug, pick, { storage = localStorage, fetc
  * It never takes another game's newer copy; that waits for Bring them in.
  */
 export async function settleConflict(slug, pick, version, { storage = localStorage, fetch, now, choice } = {}) {
-  await resolveConflict(slug, pick, { storage, fetch, now, version, choice });
+  try { await resolveConflict(slug, pick, { storage, fetch, now, version, choice }); }
+  catch (error) { return refreshOnChange(error, { storage, fetch }); }
   return syncAccount({ storage, fetch, now, sendOnly: true, settings: true, cards: true });
 }
 

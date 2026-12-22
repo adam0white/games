@@ -507,3 +507,42 @@ test('shared browser: neither account marker travels in either move mode', async
   const store = new Store({ 'hub:acct:owner': 'aaaa0000aaaa0000', 'hub:acct:shared': 'bbbb0000bbbb0000' });
   for (const mode of ['same-browser', 'another-device']) assert.deepEqual((await collectSite(store, { mode })).localStorage, {});
 });
+
+for (const [key, value, before] of [
+  ['kit:name', 'Ada', {}],
+  ['hub:results', '{"vine":{"runs":2}}', { 'hub:results': '{"sling":{"runs":1}}' }],
+  ['sling-best', '8', {}],
+  ['lantern:set:sound', '0', { 'lantern-night': '5' }],
+]) test(`shared browser: handoff pauses before importing ${key}, including the next root pass`, async t => {
+  const { syncAccount } = await import('../experiments/kit/account.js');
+  const account = 'bbbb0000bbbb0000';
+  const here = new Store({ ...before, 'hub:acct': JSON.stringify({ account, groups: {} }), 'hub:acct:owner': account });
+  let paused;
+  t.mock.method(here, 'setItem', (k, v) => {
+    if (k === key) paused = !here.getItem('hub:acct') && !!here.getItem('hub:acct:shared');
+    Store.prototype.setItem.call(here, k, v);
+  });
+  await importSite(payload({ [key]: value, 'hub:acct': '{"groups":{}}' }), here);
+  assert.equal(paused, true);
+  assert.equal(here.getItem('hub:acct'), null);
+  if (key === 'hub:results') assert.deepEqual(JSON.parse(here.getItem(key)), { vine: { runs: 2 }, sling: { runs: 1 } });
+  else assert.equal(here.getItem(key), value);
+  const writes = [];
+  const pass = browser => syncAccount({ storage: here, sendOnly: true, keepalive: true, browser, fetch: async (url, init) => {
+    if (init.method === 'GET') return Response.json({ account, groups: [] });
+    writes.push(url);
+    return Response.json({ version: 1 });
+  } });
+  const result = await pass();
+  assert.deepEqual(writes, []);
+  assert.equal(result.browserChoice.account, account);
+  await pass({ ...result.browserChoice, pick: 'bring' });
+  assert.ok(writes.length);
+});
+
+test('shared browser: a device-only or no-op handoff leaves the account alone', async () => {
+  const signed = { 'hub:acct': '{"groups":{}}', 'hub:acct:owner': 'bbbb0000bbbb0000', 'kit:name': 'Bee' };
+  const here = new Store(signed);
+  await importSite(payload({ 'kit:name': 'Ada', 'hub:seen': '[]' }), here);
+  assert.deepEqual(here.dump(), { ...signed, 'hub:seen': '[]' });
+});

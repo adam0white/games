@@ -596,16 +596,20 @@ addEventListener('pageshow', e => {
 // For the checks: what the page is showing.
 window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), cont: [...document.querySelectorAll('#cont a')].map(a => a.dataset.slug), played: [...playedSlugs], visit: { ...visit } });
 
-// The optional account (games bead lab-72tc). Only a browser that signed in on /you/ has hub:acct; a guest loads nothing
+// The optional account (games bead lab-72tc). Restricted sessions use hub:acct:shared. A guest loads nothing
 // more and makes no request. A signed-in browser sends its changed saves on load and when the page is put away; it never
 // writes the account's copy here (a game tab left open would write its old state back over it): when the account has
 // newer saves, or a game needs the player to pick, the Account entry top right says so (a dot, and its name) and /you/ does it. Failures are silent here
 // (the account page shows them). The send on the way out is best effort: the next load finishes it.
 let accountSync = null;
 try {
-  if (localStorage.getItem('hub:acct') !== null && location.hostname === 'pocketpicnic.party') {
-    const waiting = result => { if (result?.choices?.length) room.account('choice'); else if (result?.waiting?.length) room.account('waiting'); };
-    const quiet = away => { accountSync ??= import('/kit/account.js').then(a => a.syncAccount({ keepalive: away, sendOnly: true })).then(r => { if (!away) waiting(r); }).catch(() => {}).finally(() => { accountSync = null; }); };
+  if (location.hostname === 'pocketpicnic.party' && (localStorage.getItem('hub:acct') !== null || localStorage.getItem('hub:acct:shared') !== null)) {
+    const waiting = result => { if (result?.browserChoice || result?.choices?.length) room.account('choice'); else if (result?.waiting?.length) room.account('waiting'); };
+    const quiet = away => {
+      accountSync ??= import('/kit/account.js')
+        .then(a => a.pauseForImport && a.syncAccount({ keepalive: away, sendOnly: true }))
+        .then(r => { if (!away) waiting(r); }).catch(() => {}).finally(() => { accountSync = null; });
+    };
     quiet(false);
     addEventListener('pagehide', () => quiet(true));
     document.addEventListener('visibilitychange', () => { if (document.hidden) quiet(true); });

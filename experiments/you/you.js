@@ -2,7 +2,7 @@
 // only from the root page's footer line. A guest's visit makes no request to the account server: everything that talks
 // to it starts after a button press, or if this browser is signed in.
 import { words } from '/kit/i18n.js';
-import { HOST, passkeysWork, accountRecord, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict, EmptyCopy, keptGroups } from '/kit/account.js';
+import * as accounts from '/kit/account.js';
 import { hashGroup } from '/kit/account-sync.js';
 import { WATCH_SCENE_GROUP } from '/kit/move.js';
 import { offlineLine } from '/you/offline.js';
@@ -13,6 +13,8 @@ import { topBar } from '/all/top.js';
 import { privacyHref } from '/all/site.js';
 import { saveControls, saveGameHref } from '/you/save-controls.js';
 import { SAVE_WORDS } from '/you/words.js';
+
+const { HOST, passkeysWork, accountRecord, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict, EmptyCopy, keptGroups } = accounts;
 
 // The Turkish has not been read by a native speaker. The site's name stays as it is in both languages.
 const W = words({
@@ -44,11 +46,14 @@ const W = words({
     signoutNote: 'Signing out or deleting the account leaves this device\'s saves as they are.',
     confirmText: 'Delete the account and every save it keeps? This cannot be undone. This device\'s saves stay.',
     confirmYes: 'Yes, delete it', confirmNo: 'Keep my account',
-    browserChoice: 'Another account used this browser. Sync is paused.',
-    browserNote: 'Only bring in settings, names, clubs and game saves if they belong to you. Otherwise, use your account’s settings and leave uploads off.',
+    interrupted: 'Sync stopped because the signed-in account changed. Your local saves are still here.',
+    copyFailed: 'Could not copy all account data. Uploads are still off.',
+    reload: 'Uploads are paused. Reload this page when online to update the account controls.',
+    browserChoice: 'Data in this browser may belong to another account. Sync is paused.',
+    browserNote: 'Only bring in settings, names, clubs and game saves if they belong to you. Otherwise, copy your account’s settings once and leave uploads off.',
     browserReview: 'Change upload choice',
     browserLeave: 'Use my account’s settings', browserBring: 'Bring in this browser’s data',
-    accountOnly: 'Signed in. This browser uses your account’s settings. New saves and changes stay in this browser.',
+    accountOnly: 'Signed in. Uploads are off. New saves and changes stay in this browser.',
     checking: 'Checking your account…',
     summary: 'Signed in. This browser\'s saves are kept in your account.', passkeys: 'Passkeys: {n}.',
     synced: 'Synced {when}', notYet: 'Not synced yet', other: 'Other saved data', otherRow: 'Settings and other saved data',
@@ -100,11 +105,14 @@ const W = words({
     signoutNote: 'Çıkış yapmak ya da hesabı silmek bu cihazdaki kayıtları olduğu gibi bırakır.',
     confirmText: 'Hesap ve tuttuğu bütün kayıtlar silinsin mi? Bu geri alınamaz. Bu cihazdaki kayıtlar kalır.',
     confirmYes: 'Evet, sil', confirmNo: 'Hesabım kalsın',
-    browserChoice: 'Bu tarayıcıda başka bir hesap kullanılmış. Eşitleme duraklatıldı.',
-    browserNote: 'Ayarlar, adlar, kulüpler ve oyun kayıtları sana aitse hesabına aktar. Değilse hesabındaki ayarları kullan ve yüklemeyi kapalı tut.',
+    interrupted: 'Oturum açılan hesap değiştiği için eşitleme durdu. Kayıtların bu tarayıcıda duruyor.',
+    copyFailed: 'Hesaptaki verilerin tümü kopyalanamadı. Yüklemeler hâlâ kapalı.',
+    reload: 'Yüklemeler duraklatıldı. Hesap seçeneklerini güncellemek için internete bağlandığında sayfayı yenile.',
+    browserChoice: 'Bu tarayıcıda başka bir hesap kullanılmış olabilir. Eşitleme duraklatıldı.',
+    browserNote: 'Ayarlar, adlar, kulüpler ve oyun kayıtları sana aitse hesabına aktar. Değilse hesabındaki ayarları bir kez kopyala ve yüklemeyi kapalı tut.',
     browserReview: 'Yükleme tercihini değiştir',
     browserLeave: 'Hesabımdaki ayarları kullan', browserBring: 'Bu tarayıcıdaki verileri aktar',
-    accountOnly: 'Giriş yaptın. Bu tarayıcı hesabındaki ayarları kullanıyor. Yeni kayıtlar ve değişiklikler bu tarayıcıda kalır.',
+    accountOnly: 'Giriş yaptın. Yüklemeler kapalı. Yeni kayıtlar ve değişiklikler bu tarayıcıda kalır.',
     checking: 'Hesabın kontrol ediliyor…',
     summary: 'Giriş yaptın. Bu tarayıcının kayıtları hesabında tutuluyor.', passkeys: 'Geçiş anahtarları: {n}.',
     synced: 'Eşitlendi: {when}', notYet: 'Henüz eşitlenmedi', other: 'Diğer kayıtlı veriler', otherRow: 'Ayarlar ve diğer kayıtlı veriler',
@@ -132,6 +140,9 @@ const W = words({
 });
 const { t, lang, setLang, apply } = W;
 const $ = id => document.getElementById(id);
+// Offline HTML and modules can come from different visits. Keep local save controls independent.
+const compatible = typeof accountRecord === 'function' && typeof accounts.pauseForImport === 'function' &&
+  ['browser-choice', 'browser-review', 'browser-leave', 'browser-bring'].every($);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 // Accounts live on one host (a passkey belongs to it). localhost and 127.0.0.1 are the checks' own servers.
@@ -140,7 +151,7 @@ const HOME = location.hostname === HOST || location.hostname === 'localhost' || 
 // A group with no name here (the site's settings, saves of retired pages, a database) is "Other saved data" (rows.js).
 let gamesJson = [];
 const names = () => gameNames({ games: gamesJson, small: SMALL, main: MAIN }, lang());
-const local = saveControls({ t, lang, names, signedIn, onChange: refreshAfterLocalChange });
+const local = saveControls({ t, lang, names, signedIn: () => compatible && signedIn(), onChange: refreshAfterLocalChange });
 const displaySlug = slug => slug === WATCH_SCENE_GROUP ? 'watch' : slug;
 const nameOf = slug => names()[displaySlug(slug)] ?? t('other');
 const namesOf = slugs => labelsOf(slugs.map(displaySlug), names(), t('other')).join(', ');
@@ -172,6 +183,12 @@ function sayError(error) {
 
 function render() {
   if (view === 'elsewhere' || view === 'nokeys') return;
+  if (!compatible) {
+    show('paused');
+    if ($('browser-choice')) $('browser-choice').hidden = true;
+    say(t('reload'));
+    return;
+  }
   const record = accountRecord();
   if (!record) { show('guest'); return; }
   show('account');
@@ -241,7 +258,7 @@ function render() {
 }
 
 async function run(work, ok) {
-  if (busy || local.busy) return;
+  if (!compatible || busy || local.busy) return;
   busy = true; $('local-saves').inert = true;
   for (const b of document.querySelectorAll('main > section:not(#local-saves) button')) b.disabled = true;
   say(t('working'));
@@ -256,6 +273,8 @@ async function run(work, ok) {
 const afterSync = (result, fine) => {
   if (result?.ended) return t('ended');
   if (result?.browserChoice) return '';
+  if (result?.interrupted) return t('interrupted');
+  if (result?.accountOnly && result.failed.length) return t('copyFailed');
   if (result?.failed?.length) return t('someFailed', { names: namesOf(result.failed) });
   if (result?.choices?.length) return t('choices', { names: namesOf(result.choices) });
   if (result?.openFirst?.length) return t('openFirst', { names: namesOf(result.openFirst) });
@@ -300,12 +319,13 @@ async function refreshAfterLocalChange(slugs) {
 
 $('create').addEventListener('click', () => run(createAccount, r => afterSync(r, t('created'))));
 $('signin').addEventListener('click', () => run(signIn, r => afterSync(r, r?.waiting?.length ? t('available') : t('welcome'))));
-$('browser-review').addEventListener('click', () => {
+$('browser-review')?.addEventListener('click', () => {
+  if (!last?.accountOnly) return;
   last.browserChoice = last.accountOnly;
   render();
 });
 for (const pick of ['leave', 'bring']) {
-  $('browser-' + pick).addEventListener('click', () => run(() => syncAccount({
+  $('browser-' + pick)?.addEventListener('click', () => run(() => syncAccount({
     sendOnly: true, settings: true, cards: true, browser: { ...last?.browserChoice, pick },
   }), r => afterSync(r, t('done'))));
 }
@@ -335,6 +355,6 @@ if (!HOME) {
   show('nokeys');
 } else {
   render();
-  if (signedIn()) look();
+  if (compatible && signedIn()) look();
 }
 fetch('/kit/games.json').then(r => r.json()).then(j => { gamesJson = Array.isArray(j?.games) ? j.games : []; render(); local.draw(); }).catch(() => {});
