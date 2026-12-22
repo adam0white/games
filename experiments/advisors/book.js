@@ -3,13 +3,16 @@
 // nothing is stored: the book is replayed from the village's seeds and acts (sim toSave()).
 //
 // The rule of the book: it never tells what the game has not already shown.
+//   A garden counts as walked only when the page says so (`walked`): it was entered in this visit to the page, in
+//   this very village. Nothing is assumed: after a reload the whole book reads as the cards did.
 //   Until a season's garden has been walked, a meeting is kept as the words the keeper read and chose (in the fog, the
 //   moon's borrowed words, exactly as they stood on the card) and the consequences that have arrived as cards. That
 //   holds on the recap too: the season has closed, its garden has not been seen.
 //   Once the garden has been walked, the book speaks as the garden does: what the person says there (<id>.say), what
 //   stands behind the wall (<id>.wall), and what came of it later (<id>.after). A later fact waits until the news it
 //   speaks of has been read: what is still on its way (queue, pending, carry) is looked at only to keep it back.
-//   A person is named as the cards have named them: the owner of the wooden bird is "a child" until a card says more.
+//   A person is named as the cards have named them: the owner of the wooden bird is "the child" until a card says
+//   "girl", and the trader is "at your grain scale" until a card says "trader".
 import { newSeason, nextSeason, card, act, voice, returnKey, forecast, aim, isDawn, seasonName, yearOf, BY_ID, DECIDE, SEASONS } from './sim.js';
 
 // The people of the village, by role (STORY.md keeps roles as names). `scene` is the picture they were met in,
@@ -72,13 +75,16 @@ function replay(save, visit) {
     for (const a of x.acts) {
       const c = card(s); if (!c) break;
       const said = DECIDE.has(c.kind) ? voice(s, c, a).key : null;
-      const before = { season: s.season, left: s.left, empties: s.items.filter(i => i.kind === 'empty').length, dawn: isDawn(c, a) };
+      const before = { season: s.season, left: s.left, grain: s.vil.grain, empties: s.items.filter(i => i.kind === 'empty').length, dawn: isDawn(c, a) };
       if (!act(s, a)) break;
       visit(s, c, a, said, before, k);
     }
   }
   return s;
 }
+
+// People whose first card does not say who they are, by that card: named in full only once a later card has.
+const EARLY = { toy: 'girl', scale: 'trader' }, EARLY_WHO = new Set(Object.values(EARLY));
 
 // A carried thank-you alternates its words, as the card did (words.js storyLine).
 function laterKey(s, c) {
@@ -98,8 +104,9 @@ function moments(save) {
     const m = { who: [], at: out.length, season, index: k, day: c.day, kind: c.kind, read: [], kept: null, mark: e.mark ?? null, dir: e.dir ?? 0, gone, dawn: before.dawn };
     // a card read in a later season than its cause said so ("From season 1: ...")
     const from = c.fromSeason && c.fromSeason !== season && c.id !== 'ret.home' ? { from: c.fromSeason } : null;
-    // the first card that calls the owner of the wooden bird a girl
-    if (c.root === 'toy' && c.kind !== 'day') m.tells = 'girl';
+    // the first card that names them: "the girl whose bird...", "the trader you sold fair to..." (a second paper
+    // bird comes from "the child", and names nobody)
+    if (c.kind !== 'day' && EARLY[c.root] && !(c.kind !== 'return' && laterKey(s, c) === 'later.toy.w.again')) m.tells = EARLY[c.root];
     const chose = said ? part(said, 'chose') : null;
     if (c.kind === 'day') {
       const d = BY_ID[c.id];
@@ -138,7 +145,7 @@ function moments(save) {
         else if (e.mark === 'self') m.kept = [part(`ret.${c.root}.wall`, 'thing')];
       }
     } else if (c.kind === 'winter') {
-      m.eat = c.eat; m.fromStore = c.fromStore; m.bought = c.bought; m.missing = c.missing; m.hungry = c.hungry;
+      m.had = before.grain; m.eat = c.eat; m.fromStore = c.fromStore; m.bought = c.bought; m.missing = c.missing; m.hungry = c.hungry;
       // the winter card's own sentence until the garden is walked; there, the empty house's
       if (gone) {
         m.who = ['valley'];
@@ -170,20 +177,20 @@ function personOf(it) {
 }
 
 // How a person is named: as the cards read so far have named them.
-const nameOf = (who, list) => (who === 'girl' && !list.some(m => m.tells === 'girl') ? 'who.girl.child' : `who.${who}`);
+const nameOf = (who, list) => (EARLY_WHO.has(who) && !list.some(m => m.tells === who) ? `who.${who}.early` : `who.${who}`);
 // What has not been read yet, as season:day of the choice it comes from. Looked at only to keep a later fact back.
 const awaited = s => new Set([...s.queue.filter(c => c.kind === 'news' || c.kind === 'ask'), ...s.pending, ...s.carry].filter(p => p.from != null).map(p => `${p.fromSeason ?? s.season}:${p.from}`));
 
 // The book: one entry for each person met, in the order they were met.
 //   { who, name, scene, colour, gone, last, moments: [{ season, day, lines: [part...] }], after: { key, season, day } | null }
-// `walked` is the last season whose garden the keeper has walked. Every season before the one in hand was walked (the
-// way on leads through its garden); the season just closed counts only when the page says its garden was entered.
+// `walked` is the last season whose garden the keeper has walked, as the page knows it (0: none). A garden shows
+// every season up to its own, so walked seasons are always the first ones.
 // A moment of a walked season reads as the garden keeps it; any other reads as its card did. `last` is the place of
 // the person's latest card among all cards read, so the page can open at whoever was heard from last.
 export function people(save, { walked = 0 } = {}) {
   const { s, list } = moments(save);
   if (!s) return [];
-  const seen = Math.max(s.season - 1, Math.min(walked, s.done ? s.season : s.season - 1)), by = new Map();
+  const seen = Math.min(walked, s.done ? s.season : s.season - 1), by = new Map();
   for (const m of list) for (const who of m.who) {
     if (!by.has(who)) by.set(who, { who, name: nameOf(who, list), ...PEOPLE[who], moments: [], after: null, last: 0 });
     const e = by.get(who); e.last = m.at;
@@ -210,10 +217,11 @@ export function people(save, { walked = 0 } = {}) {
 //   helped, turned, mended: people by role. One person, one list: someone met more than once stands where the
 //     keeper's latest act toward them put them (a wall gone back to is "mended", not "turned away" as well).
 //   helpedCount, turnedCount, mendedCount: the garden's own counts (figures, not people)
-//   names: how each person is named so far ({ girl: 'who.girl.child' } until a card has called her a girl)
+//   names: how each person is named so far ({ girl: 'who.girl.early' } until a card has called her a girl)
 //   left: families who left; winter: { meals, need, gave, bought, missing, hungry }; store: { grain, coins }
-//   mark: the bar for the winter as it was eaten. A winter that fell short stays short: grain that came in after
-//     the last meal is in `store`, not in the bar.
+//   mark: the bar for the winter as it was eaten: the grain that stood in the store at the last meal (and what
+//     earlier meals took from it), the sacks bought, the need. Grain that came in after the last meal is in `store`,
+//     not in the bar.
 export function recap(save, most = 3) {
   const { s, list } = moments(save);
   if (!s || !s.done) return null;
@@ -230,9 +238,12 @@ export function recap(save, most = 3) {
   const persons = s.items.filter(i => i.kind === 'person'), walls = [...s.items.filter(i => i.kind === 'wall' || i.kind === 'door'), ...old('door', 'shutSeason')];
   const gates = [...s.items.filter(i => i.kind === 'gate'), ...old('gate', 'mendedSeason')];
   const w = mine.filter(m => m.kind === 'winter'), sum = k => w.reduce((n, m) => n + m[k], 0);
-  // one person, one list: by the latest act; on the same day a mend stands before a kindness, a kindness before a wall
+  // one person, one list: by the latest act toward them, in the order the cards were read (the widow given firewood
+  // in the morning and pressed for her debt after the winter meal is turned away)
+  const kindOf = m => (m.mark === 'mend' ? 'mended' : m.mark === 'self' || m.mark === 'shut' ? 'turned' : 'helped');
+  const when = (who, name, day) => mine.findLast(m => m.day === day && m.who.includes(who) && kindOf(m) === name)?.at ?? mine.find(m => m.day === day)?.at ?? -1;
   const where = new Map(), put = (items, name, rank, day) => { for (const it of items) for (const who of personOf(it).filter(Boolean)) {
-    const at = (day(it) ?? 0) * 4 + rank, was = where.get(who);
+    const at = (day(it) ? when(who, name, day(it)) + 1 : 0) * 4 + rank, was = where.get(who);
     if (!was || at >= was.at) where.set(who, { at, name, first: was?.first ?? where.size });
   } };
   const here = it => (it.season === s.season ? it.day : 0);
@@ -247,7 +258,7 @@ export function recap(save, most = 3) {
     names: Object.fromEntries(everyone.map(who => [who, nameOf(who, list)]).filter(([who, key]) => key !== `who.${who}`)),
     left: s.left, winter,
     store: { grain: s.vil.grain, coins: s.vil.coins },
-    mark: winter.meals ? bar(winter.gave + (winter.missing ? 0 : s.vil.grain), winter.bought, winter.need) : null,
+    mark: winter.meals ? bar(winter.gave - w.at(-1).fromStore + w.at(-1).had, winter.bought, winter.need) : null,
   };
 }
 

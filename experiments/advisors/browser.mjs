@@ -676,7 +676,8 @@ if (!ONLY || ONLY === 'book') {
       await page.click('#play'); await until(page, () => window.advisorsState().screen === 'play', null, 'play'); await sleep(900);
       s = await st(page);
       const live = SIM.fromSave(save), f = SIM.forecast(live), m = BOOK.winterMark(live);
-      ok(s.markSeen === !!(s.mark && s.mark.drawn), `${where}: the bar is on screen exactly when the page says it has one (${s.markSeen})`);
+      // a short screen hides the strip (visibility, not display), and the bar with it
+      ok(s.forecastSeen === size.height >= 480 && s.markSeen === (size.height >= 480 && !!(s.mark && s.mark.drawn)), `${where}: the strip and its bar are seen only where there is room (strip ${s.forecastSeen}, bar ${s.markSeen})`);
       if (size.height >= 480) {
         ok(s.mark && s.mark.store === f.store && s.mark.need === f.needs && s.mark.cover === f.cover, `${where}: the mark is the forecast's (${JSON.stringify(s.mark)})`);
         ok(s.mark?.drawn && Math.abs(s.mark.drawn.fill - m.fill) < 0.02 && Math.abs(s.mark.drawn.notch - m.notch) < 0.02 && s.mark.drawn.width >= 200, `${where}: the bar is drawn to the mark (${JSON.stringify(s.mark?.drawn)} for ${m.fill.toFixed(3)}, ${m.notch.toFixed(3)})`);
@@ -782,6 +783,44 @@ if (!ONLY || ONLY === 'book') {
         await shot360(page, 'en', 'mark-short');
         ok(errors.length === 0, `mark short: page errors: ${errors.join(' | ')}`);
       } catch (e) { ok(false, `mark short: ${e.message}`); }
+      await ctx.close(); }
+  }
+  // Nothing unseen, on the page: a garden counts as walked only when it was entered in this visit, in this village.
+  {
+    const garden = /You opened the gate when the soup was thin|You carried my honey down the hill|hives went to you/;
+    const pages = async page => { const all = []; const n = (await st(page)).book.of; for (let i = 0; i < n; i++) { const b = (await st(page)).book; all.push(...b.lines); await page.keyboard.press('ArrowRight'); } return all.join(' | '); };
+    const warm = playYear('careful', 5, undefined, 1)[0], cool = playYear('always-cool', 5, undefined, 1)[0];
+    ok(garden.test(Object.values({ a: 'You opened the gate when the soup was thin.' }).join()) && warm.log.some(e => e.id === 'stranger' && e.pick === 'w'), 'book walked: the careful keeper of seed 5 opens the gate');
+    // a reload at the recap, then on into season 2 without entering the garden
+    { const { ctx, page, errors } = await open({ width: 360, height: 740 }, 'en', V3(SIM.toSave(warm)));
+      try {
+        await page.click('#play'); await until(page, () => ['play', 'garden'].includes(window.advisorsState().screen), null, 'season 2 or the garden');
+        let s = await st(page);
+        if (s.screen === 'garden') ok(false, 'book walked: Continue after a reload leads through the garden; this case needs another way in');
+        else {
+          await sleep(600); await page.keyboard.press('Escape'); await until(page, () => window.advisorsState().paused, null, 'pause'); await page.click('#bookPause'); await sleep(200);
+          const text = await pages(page);
+          ok(s.season === 2 && !garden.test(text) && !/Later/.test(text) && /“Open the gate\. Share the soup\.”/.test(text), `book walked: after a reload at the recap the book reads as the cards did ("${text.slice(0, 160)}")`);
+        }
+        ok(errors.length === 0, `book walked reload: page errors: ${errors.join(' | ')}`);
+      } catch (e) { ok(false, `book walked reload: ${e.message}`); }
+      await ctx.close(); }
+    // a second village with the same seed, with no reload between: the first village's garden visit is not its own
+    { const { ctx, page, errors } = await open({ width: 360, height: 740 }, 'en', V3(SIM.toSave(cool)));
+      try {
+        await page.click('#stayGarden'); await toGarden(page, 'first village garden', true); await sleep(300);
+        await page.click('#bookGarden'); await sleep(200); ok(/A gate that stayed barred/.test(await pages(page)), 'book walked: the first village, its garden walked, is told as the garden tells it');
+        await page.click('#bookClose'); await page.click('#gardenMenu'); await until(page, () => window.advisorsState().screen === 'menu', null, 'menu');
+        await page.click('#newVillage'); await page.click('#leaveYes'); await until(page, () => window.advisorsState().screen === 'play' && window.advisorsState().acts === 0, null, 'a new village'); await sleep(400);
+        await page.evaluate(a => window.advisorsPlay(a), warm.acts); await until(page, () => window.advisorsState().screen === 'recap', null, 'the new village\'s recap'); await sleep(300);
+        ok(JSON.stringify((await stored(page)).seasons[0].acts) === JSON.stringify(warm.acts), 'book walked: the new village has the same seed and the careful keeper\'s acts');
+        await page.click('#recapBook'); await sleep(200); let text = await pages(page);
+        ok(!garden.test(text) && !/Later/.test(text), `book walked: a new village with the same seed does not inherit the old garden visit ("${text.slice(0, 160)}")`);
+        await page.click('#bookClose'); await sleep(500); await page.click('#recapGo'); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(300);
+        await page.click('#bookGarden'); await sleep(200); text = await pages(page);
+        ok(/You opened the gate when the soup was thin/.test(text), 'book walked: once its own garden is entered, it is told as the garden tells it');
+        ok(errors.length === 0, `book walked village: page errors: ${errors.join(' | ')}`);
+      } catch (e) { ok(false, `book walked village: ${e.message}`); }
       await ctx.close(); }
   }
   // the last winter meal eaten, days still to play: no bar (it stayed drawn: `#forecast span` outranked `.mark[hidden]`)

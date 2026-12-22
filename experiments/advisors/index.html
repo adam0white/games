@@ -261,6 +261,7 @@ function store() {
 function adopt() {
   s = fromSave(readJson(SAVE_KEY, null)); known = readJson(SAVE_KEY, null); G = null;
   closeBook(); // the book open here was the old village's
+  runId++; walkedIn = null; // and so were the gardens walked here
   $('leaveAsk').hidden = true; // a confirm opened for the old village does not carry over to the one taken up
   rec.event('otherTab', { day: s?.day ?? null });
   show('menu');
@@ -572,9 +573,16 @@ function forecastWords() {
 // After a finished season the same village goes on (nextSeason) until the year's last season; then a new village.
 // After a finished season the same village goes on until its last season (two years); a new village only through
 // beginNew(), behind the menu's confirm. Either way the stored save must still be the one this tab knows (Astra F2).
+// The last season whose garden this keeper has walked: in this visit to the page and in this very village (book.js
+// people()). `runId` names the village in hand: it changes with every new village and whenever another tab's save is
+// taken up, never with the seed. Kept in memory only: after a reload nothing is walked and the book reads as the
+// cards did.
+let runId = 0, walkedIn = null;
+const walkedNow = () => (walkedIn && walkedIn.run === runId ? walkedIn.season : 0);
 function beginSeason() {
   if (!inStep()) { adopt(); return; }
   const next = s?.done && !finished(s) ? nextSeason(s) : null;
+  if (!next) { runId++; walkedIn = null; } // a new village: no garden of it has been walked, whatever its seed
   s = next ?? newSeason(query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0);
   seasonMs = 0; store();
   enterPlay(true);
@@ -915,7 +923,7 @@ let G = null; // { items, keeper, target, cam, ending, bubble, built }
 // During a season visit the last completed garden without touching the active season or its save.
 function enterGarden(view = s) {
   show('garden');
-  if (view === s && s.done) walkedIn = { village: (s.chain[0] ?? s).seed, season: s.season };
+  if (view.done) walkedIn = { run: runId, season: Math.max(walkedNow(), view.season) };
   // the centre stands for what the title names: the year's ending at a year's close, else the season's (Astra F17)
   const gd = garden(view), e = closing(view), st = heartState(view), lay = gardenLayout(gd.items);
   $('gardenUi').querySelector('.head').classList.remove('faint');
@@ -1341,10 +1349,6 @@ function closeBook(quiet = false) {
   // in the garden Enter and Space speak to whoever stands near: the book's button must not keep them
   if (screen === 'garden') opener?.blur?.(); else opener?.focus?.({ preventScroll: true });
 }
-// The last season whose garden this keeper has walked in this visit to the page (book.js people()). Kept in memory
-// only: after a reload the season just closed reads as its cards did until its garden is entered again.
-let walkedIn = null;
-const walkedNow = () => (walkedIn && s && walkedIn.village === (s.chain[0] ?? s).seed ? walkedIn.season : 0);
 function drawFaces() {
   const box = $('bookFaces'); box.replaceChildren();
   box.hidden = book.list.length < 2;
@@ -1501,7 +1505,8 @@ window.advisorsState = () => ({
     walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, id: i.id, day: i.day, ...drawnAt(i), foot: { x: wx(i.x), y: wy(i.y) }, angle: i.angle })), zoom: zoom(), centre: G.items.find(i => i.kind === 'centre')?.ending ?? null } : null,
   fx: fxLog().slice(-20), cues, audio: snd.ctx?.state ?? null, hint: !!help?.shown, frames, squeezed,
   // the winter mark as book.js gives it and as it is drawn (shares of the bar's width)
-  markSeen: getComputedStyle(markEl).display !== 'none' && !$('forecast').hidden && markEl.getBoundingClientRect().width > 0,
+  markSeen: getComputedStyle(markEl).display !== 'none' && getComputedStyle(markEl).visibility !== 'hidden' && !$('forecast').hidden && markEl.getBoundingClientRect().width > 0,
+  forecastSeen: !$('forecast').hidden && getComputedStyle($('forecast')).visibility !== 'hidden' && getComputedStyle($('forecast')).display !== 'none',
   mark: markState && !$('forecast').hidden ? { ...markState, drawn: (() => { const b = markEl.getBoundingClientRect(), f = markEl.firstChild.children[0].getBoundingClientRect(), n = markEl.lastChild.getBoundingClientRect(); return b.width ? { fill: +(f.width / b.width).toFixed(3), notch: +((n.left + n.width / 2 - b.left) / b.width).toFixed(3), width: Math.round(b.width) } : null; })() } : null,
   book: book ? { from: book.from, at: book.at, of: book.list.length, who: book.list[book.at].who, people: book.list.map(e => e.who), name: $('bookName').textContent, lines: [...$('bookLines').children].map(p => p.textContent), fits: $('book').firstElementChild.scrollHeight <= $('book').firstElementChild.clientHeight + 1 } : null,
   recap: screen === 'recap' && recapData ? { season: recapData.season, choices: recapData.shown, bar: recapData.mark, barAt: (() => { if (!recapMark.isConnected) return null; const b = recapMark.getBoundingClientRect(), p = $('recap').firstElementChild, pr = p.getBoundingClientRect(), cs = getComputedStyle(p), bits = [...recapMark.querySelectorAll('b, .notch')].map(x => x.getBoundingClientRect()); return { inside: b.left >= pr.left + parseFloat(cs.paddingLeft) - 0.5 && b.right <= pr.right - parseFloat(cs.paddingRight) + 0.5 && bits.every(x => x.left >= b.left - 0.5 && x.right <= b.right + 0.5), left: Math.round(b.left - pr.left), right: Math.round(pr.right - b.right) }; })(), helped: recapData.helped, turned: recapData.turned, mended: recapData.mended, left: recapData.left, winter: recapData.winter, text: $('recap').firstElementChild.textContent, fits: $('recap').firstElementChild.scrollHeight <= $('recap').firstElementChild.clientHeight + 1 } : null,
