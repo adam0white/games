@@ -4,10 +4,14 @@ Written 2026-11-27. The lab's own plan; the owner decides the open items at the 
 pass over the portals' developer pages on 2026-11-27. Several pages could not be read in full, so treat every portal fact here
 as a lead and read the portal's own page before an upload.
 
+Owner, 2026-12-22 at 01:01 UTC (working assumption, lab-f83 stays open) — "Let's assume we got the clear and proceed with all the rest of tasks."
+Agents may prepare for public sharing and turn on indexing for pocketpicnic.party.
+Only the owner posts publicly or messages people outside the lab. Income stays off until the owner records a decision in `INCOME.cleared`.
+
 ## What goes out first
 
-**Lantern** (`experiments/lantern/`, `play.adamwhite.work/lantern/`). Reasons: it had the most player ids in the lab
-records of 2026-11-22 to 27 (twelve; the owner's, testers' and any unmarked agent ids are not separated); it is one thumb on a phone with no install; it is 0.6 MB; it has English and Turkish, a daily
+**Lantern** (`experiments/lantern/`, `pocketpicnic.party/lantern/`). Reasons: it had the most player ids in the lab
+records of 2026-11-22 to 27 (twelve; the owner's, testers' and any unmarked agent ids are not separated); it is one thumb on a phone with no install; its portal ZIP is about 0.62 MB; it has English and Turkish, a daily
 river, a shared board and a dare link; nobody else is rebuilding it. **Sky Kitchen** is second, once its current round settles.
 
 ## The gate: strangers finish without help
@@ -34,7 +38,7 @@ strangers. Difficulty changes still need the owner; the gate result alone does n
 | Options | Settings card on `kit/settings.js`; every change and every run's values are recorded |
 | Friends | Dare a friend by link, no account (`kit/dare.js`) |
 | Link preview | Title, description and a 1200x630 picture (`lantern/share.jpg`) |
-| Copy for other sites | `node scripts/portal-zip.mjs lantern` makes `dist/portal/lantern-itch.zip` (about 0.3 MB). Store pages for every lead game: `docs/store/<slug>.md` |
+| Copy for other sites | `node scripts/portal-zip.mjs lantern` makes `dist/portal/lantern-itch.zip` (about 0.62 MB). Store drafts for seven of 15 main games in `docs/store/<slug>.md` |
 | Privacy | Read for Lantern, one point open, below |
 
 ## A copy on another site
@@ -44,9 +48,9 @@ strangers. Difficulty changes still need the owner; the gate result alone does n
 
 - `kit/lab.js` records nothing and shows no notice. So play on a portal is **not** in the lab records. To change that, the lab
   endpoint would have to accept other origins and the portal page would need its own notice; not done.
-- Lantern asks for no shared board (only the board on the phone), loads no tester notes button and has no Race rooms.
-- `itch`: a dare link points at `play.adamwhite.work/lantern/`, so a friend lands on the full game. `strict`: no dare button,
-  for portals that allow no links out.
+- Lantern asks for no shared board (only the board on the phone), loads no tester notes button and omits Race and Pass the Flame.
+- `itch`: a dare link points at `pocketpicnic.party/lantern/`, so a friend lands on the full game. `strict` hides the dare button.
+  Check the More games and daily links in the portal frame before upload.
 
 The script fails if an import in the copy points outside it. `scripts/portal-zip.test.mjs` checks the Lantern copy. A browser
 pass on 2026-11-27 served the copy from its own root on another port: it loaded, played a story night, the endless river, a
@@ -59,7 +63,7 @@ sheet is refused inside such a frame unless the portal allows it). A real portal
 | Order | Where | Why | Needs |
 | --- | --- | --- | --- |
 | 1 | Own site | Full game: board, daily river, dare links, records | Nothing. Live |
-| 2 | itch.io | Self-serve zip upload, links out allowed, no review wait | An account; the zip; a cover picture; a short page text |
+| 2 | itch.io | Self-serve zip upload, links out allowed, no review wait | Existing owner account, a tagged link for the playtest or a ZIP for later, a cover and page text |
 | 3 | Newgrounds | Self-serve zip upload, an audience that rates and comments | An account. Rules page not confirmed (it refused an automated read) |
 | 4 | CrazyGames (basic launch) | Largest audience of the four. No SDK needed for a basic launch, no exclusivity | An account; covers at 1920x1080, 800x1200 and 800x800; the `strict` copy; a privacy notice if anything is collected (the copy collects nothing). Content aimed at children is refused |
 | Later | Poki | Asks for web exclusivity for its main deal and blocks outside requests | Only after the game has numbers to show |
@@ -104,8 +108,8 @@ its own screenshots.
 
 ## Open, for the owner
 
-1. Whether public posts and portal uploads may go ahead (todo item lab-f83), and the recording point above.
-2. Portal accounts are the owner's to create; an agent can prepare the page text, pictures and zip.
+1. The employment and IP decision (lab-f83), portal uploads and the recording choice above.
+2. The owner has an itch.io account and handles other accounts. Agents can prepare text, pictures and zips.
 3. The first public post: where and when (todo item lab-t64).
 
 ## Not done yet

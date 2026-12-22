@@ -2984,7 +2984,7 @@ $('skipCrash').addEventListener('click', () => {
   show('card');
 });
 // The same recording switch is reachable before play and on the pause card.
-const rec = lab('lantern', { version: 'pt1.3' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+const rec = lab('lantern', { version: 'pt1.4' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A run can leave a Lantern entry behind the menu or result. Use the link's address in either case.
 hubLink('#menuTools', { lang, back: false });

@@ -50,12 +50,12 @@ What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/sec
   lab-72tc): a passkey belongs to one site, its RP ID `pocketpicnic.party`. It is a reserved path. On the first host the
   path is nobody's route and reaches this Worker, which passes it to the static files (a 404). `/you/` on the first
   host says accounts live on the second. Deploy steps: `workers/account/README.md`.
-- **The noindex switch.** `secondHostNoindex` in `worker-settings.mjs` (on). While on: every Worker answer on the second
-  host carries `X-Robots-Tag: noindex`; `scripts/build.mjs` adds the host rule `https://pocketpicnic.party/*` with the same
-  header to `dist/_headers` for the static files, which never reach the Worker; the second host's `robots.txt` allows
-  crawling (so a crawler can read the header) and names no sitemap, and its `/sitemap.xml` is a 404. Haul has a separate
-  host rule in `workers/crumbwar/public/_headers`. Crumbwar sends `noindex` on both hosts. Update Haul's rule and the
-  noindex tests when the owner clears the switch (bead lab-f83).
+- **The noindex switch.** On 2026-12-22 the owner said "Let's assume we got the clear and proceed with all the rest of tasks."
+  On that assumption, lab-f83 stays open and `secondHostNoindex` in `worker-settings.mjs` is off. Only pocketpicnic.party
+  serves and advertises the sitemap. During handoff the first host allows crawling, marks HTML noindex and returns 404
+  for the sitemap. Set the switch to true to hide the sitemap and restore noindex on games-static responses and assets.
+  Haul deploys separately. To revert it too, restore the host rule in `workers/crumbwar/public/_headers`.
+  Crumbwar and Haul's carry page keep their individual noindex rules.
 
 Haul and Crumbwar use Pocket Picnic Party preview tags and canonicals. Some other pages still name the first host, as do
 the feed's entry IDs.
@@ -105,7 +105,7 @@ See the [Worker runbook](../workers/crumbwar/README.md#host-move) for carry and 
 redirect is the same with `redirectFrom = '2027-01-02T00:00:00Z'`. Update the assertion that `redirectFrom` is null
 in `scripts/move.test.mjs` in the same commit. `scripts/redirect-day.test.mjs` exercises the redirect in advance.
 Matching files excluded by `workerFirst` still come from the asset router, including the scripts needed by `/move/`.
-The second host serves its sitemap once indexing is enabled. Update the sitemap's URLs to the second host at that point.
+After redirect, first-host requests for robots.txt and the sitemap also get a 302 to the second host.
 
 **Transport.** Top-level navigations only. A hidden iframe on the other host would read an empty store in Safari
 (third-party storage is partitioned), so it is not used. The data travels in the URL fragment, which browsers never send

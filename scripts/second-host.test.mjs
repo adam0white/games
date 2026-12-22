@@ -1,6 +1,4 @@
-// The second host, pocketpicnic.party (worker-settings.mjs, docs/infrastructure.md "Second host"): the same site as
-// play.adamwhite.work, with a guard for the paths that are protected only on the first host, and noindex while it is
-// unannounced.
+// The second host, pocketpicnic.party, publishes the sitemap while the first host hands off saves.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -28,10 +26,10 @@ function workerRoutes() {
   });
 }
 
-test('the settings name the two hosts, the noindex switch is on, and the guard paths run the Worker first', () => {
+test('the settings name the two hosts, the noindex switch is off, and the guard paths run the Worker first', () => {
   assert.deepEqual(siteHosts, ['play.adamwhite.work', 'pocketpicnic.party']);
   assert.equal(secondHost, 'pocketpicnic.party');
-  assert.equal(secondHostNoindex, true, 'turn this off only after the owner\'s clearance answer (bead lab-f83)');
+  assert.equal(secondHostNoindex, false, 'indexing enabled on the owner’s assumption, lab-f83 stays open');
   for (const name of [...notesPaths, ...playOnlyPaths]) for (const path of [`/${name}`, `/${name}/`, `/${name}/index.html`, `/${name}/x/`]) assert.ok(first(path), path);
 });
 
@@ -74,7 +72,7 @@ test('Haul and Crumbwar page links reach the first-host handoff and the second-h
     const response = await get(`${SECOND}${path}`, page);
     assert.equal(response.status, 301);
     assert.equal(response.headers.get('Location'), SECOND + to);
-    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
+    assert.equal(response.headers.get('X-Robots-Tag'), null);
   }
   for (const path of ['/haul/?src=friend', '/crumbwar/?mode=rush&src=hn', '/crumbwar/feast/', '/haul/api/arena/status']) {
     const response = await get(`${SECOND}${path}`, page);
@@ -84,6 +82,7 @@ test('Haul and Crumbwar page links reach the first-host handoff and the second-h
   for (const path of ['/haul/?src=friend', '/haul/play/?lang=tr', '/crumbwar/?mode=rush', '/crumbwar/haul/?src=friend', '/crumbwar/duels/haul/index.html']) {
     const response = await handoff.fetch(new Request(`${PLAY}${path}`, { headers: page }), env);
     assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
     assert.match(await response.text(), /src="\/kit\/move-page\.js"/, path);
     assert.equal(response.headers.get('Cache-Control'), 'no-store', path);
   }
@@ -99,11 +98,11 @@ test('with the handoff switched off, the first host passes ordinary requests to 
   }
 });
 
-test('a visitor on the second host stays there, every redirect keeps the query, and every answer is noindex', async () => {
+test('the second host keeps queries and marks the 404, leaving the root and redirects indexable', async () => {
   const root = await get(`${SECOND}/?src=test`, page);
   assert.equal(root.status, 200);
   assert.equal(root.headers.get('X-Asked'), '/all/?src=test');
-  assert.equal(root.headers.get('X-Robots-Tag'), 'noindex');
+  assert.equal(root.headers.get('X-Robots-Tag'), null);
   for (const [path, to, status] of [
     ['/all/?src=hn', '/?src=hn', 302],
     ['/proto/lantern/?src=hn', '/lantern/?src=hn', 301],
@@ -114,7 +113,7 @@ test('a visitor on the second host stays there, every redirect keeps the query, 
     const response = await get(`${SECOND}${path}`, page);
     assert.equal(response.status, status, path);
     assert.equal(response.headers.get('Location'), `${SECOND}${to}`, path);
-    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
+    assert.equal(response.headers.get('X-Robots-Tag'), null, path);
     const old = await get(`${PLAY}${path}`, page);
     assert.equal(old.headers.get('Location'), `${PLAY}${to}`, `${path} on the first host`);
     assert.equal(old.headers.get('X-Robots-Tag'), null, `${path} on the first host`);
@@ -124,16 +123,34 @@ test('a visitor on the second host stays there, every redirect keeps the query, 
   assert.equal(lost.headers.get('X-Robots-Tag'), 'noindex');
 });
 
-test('the second host names no sitemap; the first host keeps its own', async () => {
-  const robots = await (await get(`${SECOND}/robots.txt`)).text();
-  assert.equal(robots, 'User-agent: *\nAllow: /\n');
-  assert.equal((await get(`${SECOND}/sitemap.xml`)).status, 404);
-  assert.equal(await (await get(`${PLAY}/robots.txt`)).text(), `User-agent: *\nAllow: /\n\nSitemap: ${PLAY}/sitemap.xml\n`);
-  const sitemap = await (await get(`${PLAY}/sitemap.xml`)).text();
-  assert.ok(sitemap.includes(`<loc>${PLAY}/</loc>`) && !sitemap.includes(secondHost));
+test('handoff keeps move pages and first-host HTML noindex even for a crawler accepting */*', async () => {
+  const handoff = createHandler([]);
+  handoff.now = () => Date.parse('2026-12-22T01:01:00Z');
+  const html = { ASSETS: { fetch: () => new Response(ASSET, { headers: { 'Content-Type': 'text/html' } }) } };
+  for (const url of [PLAY + '/lantern/', PLAY + '/move/', SECOND + '/move/']) {
+    const response = await handoff.fetch(new Request(url, { headers: page }), html);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', url);
+    assert.match(await response.text(), /<meta name="robots" content="noindex">/);
+  }
+  for (const origin of [PLAY, SECOND]) {
+    const response = await handoff.fetch(new Request(origin + '/lantern/', { headers: { Accept: '*/*' } }), html);
+    assert.equal(await response.text(), ASSET);
+    assert.equal(response.headers.get('X-Robots-Tag'), origin === PLAY ? 'noindex' : null);
+  }
+});
+
+test('only the second host advertises and serves a sitemap during handoff', async () => {
+  const handoff = createHandler([]);
+  handoff.now = () => Date.parse('2026-12-22T01:01:00Z');
+  const fetchAt = url => handoff.fetch(new Request(url, { headers: page }), env);
+  assert.equal(await (await fetchAt(PLAY + '/robots.txt')).text(), 'User-agent: *\nAllow: /\n');
+  assert.equal((await fetchAt(PLAY + '/sitemap.xml')).status, 404);
+  assert.equal(await (await fetchAt(SECOND + '/robots.txt')).text(), 'User-agent: *\nAllow: /\n\nSitemap: ' + SECOND + '/sitemap.xml\n');
+  const sitemap = await (await fetchAt(SECOND + '/sitemap.xml')).text();
+  assert.ok(sitemap.includes('<loc>' + SECOND + '/</loc>') && !sitemap.includes(PLAY));
   const feed = await (await get(`${SECOND}/feed.xml`)).text();
   assert.ok(feed.includes(`href="${SECOND}/today/"`), 'the feed read on the second host links there');
-  assert.ok(!(await (await get(`${PLAY}/feed.xml`)).text()).includes(secondHost), 'the first host never names the second');
+  assert.ok(!(await (await get(`${PLAY}/feed.xml`)).text()).includes(secondHost), 'the first host’s feed keeps its own links');
 });
 
 test('a lookalike host is not the site', async () => {
@@ -144,11 +161,11 @@ test('a lookalike host is not the site', async () => {
   }
 });
 
-test('the static files on the second host get noindex from one host rule in dist/_headers', () => {
-  assert.deepEqual(secondHostHeaders(), ['https://pocketpicnic.party/*\n  X-Robots-Tag: noindex\n']);
-  assert.deepEqual(secondHostHeaders(false), []);
+test('static assets and Haul have no blanket noindex rule, and the switch can restore the site rule', () => {
+  assert.deepEqual(secondHostHeaders(true), ['https://pocketpicnic.party/*\n  X-Robots-Tag: noindex\n']);
+  assert.deepEqual(secondHostHeaders(), []);
   assert.match(readFileSync('scripts/build.mjs', 'utf8'), /headers\.push\(\.\.\.secondHostHeaders\(\)\);\n(?:\/\/[^\n]*\n)*if \(headers\.length\) writeFileSync\('dist\/_headers'/);
-  assert.match(readFileSync('workers/crumbwar/public/_headers', 'utf8'), /^https:\/\/pocketpicnic\.party\/haul\/\*\n +X-Robots-Tag: noindex$/m);
+  assert.doesNotMatch(readFileSync('workers/crumbwar/public/_headers', 'utf8'), /^https:\/\/pocketpicnic\.party\/haul\/\*$/m);
 });
 
 test('/account-api/ is the account Worker\'s route on the second host only, a reserved path, and never the site\'s', async () => {

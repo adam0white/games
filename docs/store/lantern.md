@@ -1,12 +1,15 @@
 # Lantern: store page drafts
 
-Drafts for the owner to paste when the accounts exist (see `docs/income.md`). Facts come from `experiments/lantern/NOTES.md`
+Drafts for the owner to post (see `docs/income.md`). Facts come from `experiments/lantern/NOTES.md`
 on 2026-11-30. Check each claim against the live build before posting.
+
+For the first playtest, use the [tagged itch.io link](../playtest/lantern-links.md). The upload below is for later.
+Both ZIPs omit Race and Pass the Flame. Check the More games and daily links in a portal frame before uploading.
 
 ## itch.io
 
 - **Title:** Lantern
-- **Short description (one line):** Carry a small flame down a dark river to dawn. One thumb, no install.
+- **Short description (one line):** Steer a boat down a dark river and keep its flame lit until dawn.
 - **Kind of project:** HTML, played in the browser. Upload `dist/portal/lantern-itch.zip` from `node scripts/portal-zip.mjs lantern`; set a portrait embed size and turn on the fullscreen button.
 - **Pricing:** No payments while lab-f83 is open. After it clears: "$0 or donate", suggested $2.
 - **Genre / tags:** Action; arcade, one-button, relaxing, mobile-friendly, short, atmospheric, river, light.
@@ -33,7 +36,7 @@ on 2026-11-30. Check each claim against the live build before posting.
 
 ## CrazyGames (basic launch)
 
-- **Build:** `node scripts/portal-zip.mjs lantern --portal=strict` (no links out).
+- **Build:** `node scripts/portal-zip.mjs lantern --portal=strict` (no dare button).
 - **Covers:** 1920x1080, 800x1200, 800x800. Raw menu captures at those sizes are in `docs/store/lantern-covers/` (portal copy, 2026-11-30); a finished cover needs the title art laid over a river scene.
 - **Category:** Casual; tags: one button, river, mobile.
 - **Description:** the itch body without the dare line (the strict copy has no dare button).

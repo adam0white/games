@@ -11,9 +11,6 @@
   X-Content-Type-Options: nosniff
   Content-Security-Policy: default-src 'none'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self'; connect-src 'self' https://human.adamwhite.work https://cloudflareinsights.com https://play.adamwhite.work/haul/carry/; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-src 'self' https://challenges.cloudflare.com; frame-ancestors 'self'
 
-https://pocketpicnic.party/haul/*
-  X-Robots-Tag: noindex
-
 /kit/*
   Cache-Control: max-age=0, must-revalidate
   X-Content-Type-Options: nosniff

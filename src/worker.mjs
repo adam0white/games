@@ -71,10 +71,9 @@ export function secondHostGuard(request) {
   return null;
 }
 
-// Every answer on the second host carries X-Robots-Tag: noindex while the switch is on (worker-settings.mjs).
-// An answer that already carries the header is left as it is.
-function marked(response) {
-  if (!secondHostNoindex || response.headers.get('X-Robots-Tag')) return response;
+// Keep any more specific directive the page already sends.
+function marked(response, noindex = secondHostNoindex) {
+  if (!noindex || response.headers.get('X-Robots-Tag')) return response;
   const out = new Response(response.body, response);
   out.headers.set('X-Robots-Tag', 'noindex');
   return out;
@@ -156,7 +155,10 @@ export function createHandler(games, archived = archivedHosts, topLevel = null, 
         const phase = movePhase(handler.now(), moveDates);
         if (phase === 'redirect') return Response.redirect(`${SECOND}${url.pathname}${url.search}`, 302);
         if (phase === 'handoff' && wantsPage(request)) return movePage(url);
-        return withNotice(url, request, await site(request, env, url));
+        const response = await site(request, env, url);
+        // A crawler asking for */* can reach the original HTML instead of the move page.
+        if (phase === 'handoff' && /^text\/html\b/i.test(response.headers.get('Content-Type') || '')) return marked(response, true);
+        return withNotice(url, request, response);
       }
       return legacyHost(request, url);
     }
@@ -185,10 +187,9 @@ export function createHandler(games, archived = archivedHosts, topLevel = null, 
     // The sitemap and robots.txt (src/notfound.mjs), built from the catalogs. Not files: dist/ has only folders at its top.
     if (url.pathname === '/sitemap.xml' || url.pathname === '/robots.txt') {
       if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
-      // The second host has no sitemap while it is unannounced (secondHostNoindex): its robots.txt names none and
-      // /sitemap.xml is a 404 there. The first host's sitemap lists only first-host addresses.
-      if (HERE === SECOND && secondHostNoindex && url.pathname === '/sitemap.xml') return new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
-      const [body, type] = url.pathname === '/robots.txt' ? [robots(HERE === SECOND && secondHostNoindex ? null : HERE), 'text/plain; charset=utf-8'] : [sitemap(), SITEMAP_TYPE];
+      const publish = HERE === SECOND && !secondHostNoindex;
+      if (!publish && url.pathname === '/sitemap.xml') return new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
+      const [body, type] = url.pathname === '/robots.txt' ? [robots(publish ? HERE : null), 'text/plain; charset=utf-8'] : [sitemap(HERE), SITEMAP_TYPE];
       return new Response(request.method === 'HEAD' ? null : body, { headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
     }
     // The anonymous visit count. Before the probe check: /r is not a folder in dist/.
