@@ -203,7 +203,7 @@
   <div id="sunRule" role="img" hidden></div>
   <div id="padReward" class="screen-reader" hidden></div>
 </div>
-<div id="guideLabel" class="screen-reader" hidden></div>
+<div id="guideLabel" class="screen-reader" aria-live="polite" hidden></div>
 <button id="pause" data-i18n-aria="pause"></button>
 <button id="quack"><span id="quackDemo" aria-hidden="true"></span><span id="quackLabel" aria-hidden="true"></span></button>
 
@@ -266,7 +266,7 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #quack' }); 
 import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
 import { keyAssist, keyLine, cardKeys } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
-import { lab } from '../kit/lab.js';
+import { lab, agentRun } from '../kit/lab.js';
 import { home, homeResult, homeStarted } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
 import { langLabel } from '../kit/lang.js';
@@ -520,7 +520,7 @@ function begin(kind = 'stage') {
   dailyDay = mode === 'daily' ? today() : null;
   s = create(endless ? { endless: true, seed: mode === 'daily' ? dailySeed(dailyDay) : SEED ?? (Math.random() * 2 ** 31) | 0 } : { stage, seed: SEED });
   $('flockHud').classList.toggle('endless', s.endless);
-  playTop = 0; setAnchor(); intro = null; introRun = [];
+  playTop = 0; setAnchor(); intro = null; introRun = []; camShift = 0; known.clear(); edgeSay = null; edgeMarks = [];
   cam = camShown = s.mom.y + (s.endless ? .20 : s.stage === 1 ? .32 : .27) * H / u; acc = 0; last = performance.now(); prevMom = { x: s.mom.x, y: s.mom.y }; momA = 0;
   parts = []; ripples = []; disp = new Map(); heads = new Map(); hops = new Map(); runners = []; nestDucks = []; turnLog = [];
   finger = destination = null; keys.clear(); wantQuack = false; trailT = 0; trailShows = 0; shake = 0; flash = 0; recCount = 0; homeGlow = 0; quackShow = 0; hurtT = 0;
@@ -565,7 +565,7 @@ function finish() {
   const endLine = $('endLine');
   endLine.replaceChildren();
   $('endScore').hidden = !won && !s.endless;
-  let title, best, fresh;
+  let title, best, fresh, absent = [], missedRow = null;
   if (mode === 'daily') {
     // Today's pond keeps today's best; a new day starts from nothing. The all-time endless best is not touched.
     const was = data.daily?.day === dailyDay ? Number(data.daily.best) || 0 : 0;
@@ -586,25 +586,27 @@ function finish() {
     const label = s.why === 'short' ? t('shortOf', { n: number(n), need: number(need) })
       : t('homeOf', { n: number(n), total: number(s.total) });
     endLine.append(graphic(label, icon('nest') + number(n) + '/' + number(s.total)));
-    // Who did not get home, as pictures of those birds with their own looks. A clear names them too; so does a loss
-    // with a few missing. A long list on a loss is pictures only (the names stay in the accessible name).
-    const absent = [...s.lost, ...s.gone, ...s.line];
-    if (absent.length && (won || s.why === 'short' || absent.length <= MISSED_NAMES)) {
-      const names = absent.map(f => f.name).join(', '), wrap = document.createElement('span');
-      wrap.className = 'stat missed';
-      const faces = missedFaces(absent);
-      wrap.append(faces);
+    // Who did not get home, as pictures of those birds with their own looks. A clear names them in words too; so does
+    // a loss with a few missing. A long list on a loss is pictures only, with the names as the accessible name. The
+    // words go on the card here; the pictures are drawn after the result is stored (below), so a failed picture
+    // costs nothing but the picture.
+    absent = [...s.lost, ...s.gone, ...s.line];
+    if (absent.length) {
+      const names = absent.map(f => f.name).join(', ');
+      missedRow = document.createElement('span');
+      missedRow.className = 'stat missed';
       if (won || absent.length <= MISSED_NAMES) {
         const words = document.createElement('small');
         words.textContent = t('missed', { names });
-        wrap.append(words);
-      } else { faces.removeAttribute('aria-hidden'); faces.setAttribute('role', 'img'); faces.setAttribute('aria-label', t('missed', { names })); }
-      endLine.append(wrap);
+        missedRow.append(words);
+      } else { missedRow.setAttribute('role', 'img'); missedRow.setAttribute('aria-label', t('missed', { names })); }
+      endLine.append(missedRow);
     }
     if (s.why === 'short') endLine.append(graphic(t('goal', { n: number(need), total: number(s.total) }),
       icon('goal') + number(need) + icon('cross'), 'stat goal'));
   }
   data.taught = true; store();
+  if (missedRow) { try { missedRow.prepend(missedFaces(absent)); } catch { /* the names are on the card or in its accessible name */ } }
   if (s.gone.length) endLine.append(graphic(countText('hiddenDucks', s.gone.length), icon('reeds') + number(s.gone.length) + caption('capReeds')));
   const tip = $('starTip');
   tip.replaceChildren();
@@ -1129,11 +1131,14 @@ function drawRoam() {
 // Edge marks: a badge at the screen edge with a pointer, for the mother when she is out of view (large, brown) and for
 // waiting ducklings out of view (small, each drawn with its own look; orange rim once scared). No words. The setting
 // Arrows turns them off, and so does ?hint=0. The places are in edge.js; nothing here touches the pond's rules.
-let edgeMarks = [];
+let edgeMarks = [], edgeBroken = false, edgeSay = null;
+// Where each waiting duckling was last seen on screen (id -> spot). In the endless pond and today's pond a mark points
+// only at a bird the player has been shown: one seen at the spot where it waits, or the one the peep cue would call.
+const known = new Map();
 const arrowsOn = () => set.get('arrows') !== 'off' && query.get('hint') !== '0';
 function drawEdge(now) {
-  edgeMarks = [];
-  if (!arrowsOn() || s.over) return;
+  edgeMarks = []; edgeSay = null;
+  if (edgeBroken || !arrowsOn() || s.over) return;
   const t = now / 1000, big = 19 * dpr, small = 14 * dpr, tip = 9 * dpr;
   // The clear part of the canvas: under the counts (and the nest or pad pointer when it shows), above the bottom edge.
   const hudBottom = s.endless ? playTop + ($('padDirection').hidden ? 0 : 32 * dpr) : (inset.top + ($('nestDirection').hidden ? 86 : 112)) * dpr;
@@ -1148,24 +1153,41 @@ function drawEdge(now) {
   };
   place(sx(s.mom.x), sy(s.mom.y), big, { who: 'mom' });
   const cue = $('peep'), calling = !cue.hidden && cue.dataset.cue !== 'calling' ? caller : null; // the peep cue already points at that one
-  s.lost.filter(l => l !== calling && l.flee <= 0 && inReach(l.y - s.mom.y, s.endless))
-    .sort((a, b) => Math.abs(a.y - s.mom.y) - Math.abs(b.y - s.mom.y)).slice(0, 4)
+  const peeper = s.lost.find(l => Math.abs(l.y - s.mom.y) < 1); // the one the peep cue picks (oneFrame)
+  const hidden = [];
+  for (const l of s.lost) {
+    if (l.flee > 0) continue;
+    if (!edgeMark(sx(l.x), sy(l.y), seen, 0)) { known.set(l.id, { x: l.x, y: l.y }); continue; } // in view: no mark, and now known
+    const k = known.get(l.id), shown = l === peeper || (k && Math.hypot(k.x - l.x, k.y - l.y) < .05);
+    if (l !== calling && inReach(l.y - s.mom.y, s.endless) && (!s.endless || shown)) hidden.push(l);
+  }
+  hidden.sort((a, b) => Math.abs(a.y - s.mom.y) - Math.abs(b.y - s.mom.y));
+  hidden.slice(0, 4)
     .forEach(l => place(sx(l.x), sy(l.y), small, { who: 'duck', id: l.id, trait: l.trait, scared: !!l.scared }));
   spread(edgeMarks, 4 * dpr);
+  // The same in words for a screen reader (showGuideLabel says it when no other guide is speaking).
+  // Her mark, and a duckling's beyond the peep cue's reach (that cue has its own words): nothing else says those.
+  const mm = edgeMarks.find(m => m.who === 'mom');
+  edgeSay = mm ? (mm.dir === 'up' ? 'momAhead' : 'momBehind') : hidden.slice(0, 4).some(l => s.mom.y - l.y >= 1) ? 'waitingBehind' : null;
   for (const m of edgeMarks) {
     const mom = m.who === 'mom', beat = still ? 0 : Math.sin(t * 4 + (m.id || 0)) * .5 + .5, r = m.r * (1 + .05 * beat);
     const up = m.dir === 'up' ? -1 : 1, rim = mom ? art.COL.momDark : m.scared ? '#d9532b' : '#c98a1c';
-    g.save(); g.translate(m.x, m.y);
-    // a drop shape: the disc and a point toward the bird
-    g.beginPath(); g.moveTo(-r * .62, up * r * .78); g.lineTo(0, up * (r + tip + (still ? 0 : 2 * dpr * beat))); g.lineTo(r * .62, up * r * .78); g.closePath();
-    g.arc(0, 0, r, 0, 7);
-    g.fillStyle = rim; g.shadowColor = 'rgba(20,50,55,.45)'; g.shadowBlur = 5 * dpr; g.shadowOffsetY = 1.5 * dpr; g.fill();
-    g.shadowColor = 'transparent';
-    g.fillStyle = mom ? '#fff9df' : '#fff5c8'; g.beginPath(); g.arc(0, 0, r - (mom ? 3 : 2.2) * dpr, 0, 7); g.fill();
-    g.beginPath(); g.arc(0, 0, r - (mom ? 3 : 2.2) * dpr, 0, 7); g.clip();
-    if (mom) art.mother(g, 0, -r * .08, 0, r * 15.5, t, 0, false, false);
-    else art.duckling(g, 0, 0, 0, r * 24, 0, m.id, { trait: m.trait, scared: m.scared, moving: 0 });
-    g.restore();
+    g.save();
+    try { // a throw inside a picture must not leave the clip on the canvas
+      g.translate(m.x, m.y);
+      // a drop shape: the disc and a point toward the bird
+      g.beginPath(); g.moveTo(-r * .62, up * r * .78); g.lineTo(0, up * (r + tip + (still ? 0 : 2 * dpr * beat))); g.lineTo(r * .62, up * r * .78); g.closePath();
+      g.arc(0, 0, r, 0, 7);
+      g.fillStyle = rim; g.shadowColor = 'rgba(20,50,55,.45)'; g.shadowBlur = 5 * dpr; g.shadowOffsetY = 1.5 * dpr; g.fill();
+      g.shadowColor = 'transparent';
+      g.fillStyle = mom ? '#fff9df' : '#fff5c8'; g.beginPath(); g.arc(0, 0, r - (mom ? 3 : 2.2) * dpr, 0, 7); g.fill();
+      g.beginPath(); g.arc(0, 0, r - (mom ? 3 : 2.2) * dpr, 0, 7); g.clip();
+      g.save();
+      try {
+        if (mom) art.mother(g, 0, -r * .08, 0, r * 15.5, t, 0, false, false);
+        else art.duckling(g, 0, 0, 0, r * 24, 0, m.id, { trait: m.trait, scared: m.scared, moving: 0 });
+      } finally { g.restore(); }
+    } finally { g.restore(); }
   }
 }
 function lerpMom(alpha) { return { x: prevMom.x + (s.mom.x - prevMom.x) * alpha, y: prevMom.y + (s.mom.y - prevMom.y) * alpha }; }
@@ -1362,6 +1384,7 @@ function drawGuide(now) {
 
 function showGuideLabel(key) {
   if (!key && intro) key = introLabel(); // a later guide with nothing to say leaves the picture's words up
+  if (!key && edgeSay) key = edgeSay;    // nor does an edge mark: its direction in words, set once when it changes
   const el = $('guideLabel');
   el.hidden = !key;
   if (key && el.textContent !== t(key)) el.textContent = t(key);
@@ -1609,7 +1632,12 @@ function oneFrame(now) {
   if (s.endless && playTop) drawBand();
   if (set.get('look') === 'evening') drawEvening();
   if (flash > 0) { g.fillStyle = `rgba(255,90,80,${flash * 0.4})`; g.fillRect(0, 0, W, H); }
-  if (screen === 'play') { drawGuide(now); drawEdge(now); drawHud(now); } else edgeMarks = [];
+  if (screen === 'play') {
+    drawGuide(now);
+    // The marks are an extra: if drawing one throws, they stop for this page load and the pond goes on.
+    try { drawEdge(now); } catch (e) { edgeBroken = true; edgeMarks = []; edgeSay = null; note2('edge-error', { message: String(e?.message || e).slice(0, 120) }); }
+    drawHud(now);
+  } else { edgeMarks = []; edgeSay = null; }
 }
 
 // ---------------------------------------------------------------- the menu picture: a mother and her line in a curve
@@ -1883,7 +1911,8 @@ window.ducklingsState = () => ({
 });
 
 // Checks only: shift the picture by dy pond widths (the pond itself does not move), to see the edge mark for the mother.
-window.ducklingsLook = dy => { camShift = Number(dy) || 0; };
+// Only in an automated or agent-marked browser (kit/lab.js agentRun); every level start and retry puts the picture back.
+if (agentRun()) window.ducklingsLook = dy => { camShift = Number(dy) || 0; };
 
 // A first-time player who does not touch for 3 s in play sees a finger hold and move (experiments/kit/hint.js).
 // It stands in for the stage 1 ghost finger while it shows, and sits above the Quack button.

@@ -483,9 +483,8 @@ async function run(name, engine, device, localizationOnly = false) {
       await step('Edge mark below for the mother out of view', async () => {
         await page.evaluate(() => window.ducklingsLook(2.5));
         await until(page, () => window.ducklingsState().edge.some(m => m.who === 'mom' && m.dir === 'down'), 'a mark for the mother on the bottom edge', 4000);
-        const [m] = await forMom(), all = await marks();
+        const [m] = await forMom();
         assert.ok(m.x - m.r >= 96 && m.x + m.r <= vp.width && m.y + m.r <= vp.height && m.y > vp.height - 90, `the mark sits on the bottom edge, clear of Quack (${JSON.stringify(m)})`);
-        for (const a of all) for (const b of all) if (a !== b && a.dir === b.dir) assert.ok(Math.abs(a.x - b.x) >= a.r + b.r, `marks do not overlap (${JSON.stringify(all)})`);
         // The duckling the peep cue points at has no mark while that cue shows; wait for one.
         await until(page, () => window.ducklingsState().edge.some(d => d.who === 'duck' && d.dir === 'down'), 'a smaller mark for a waiting duckling below', 8000);
         const ducks = (await marks()).filter(d => d.who === 'duck');
@@ -507,13 +506,47 @@ async function run(name, engine, device, localizationOnly = false) {
         await page.evaluate(() => window.ducklingsLook(0));
         await until(page, () => !window.ducklingsState().edge.some(m => m.who === 'mom'), 'the mark goes when she is back in view', 4000);
       });
-      await step('Edge mark for a waiting duckling left out of view in real play', async () => {
+      const sr = () => page.evaluate(() => { const el = document.querySelector('#guideLabel'); return el.hidden ? '' : el.textContent; });
+      await step('Edge mark for a duckling she swam past', async () => {
+        // Swim up past the first waiting duckling without fetching it, then move the picture so both are below the screen.
+        const first = (await state(page)).waitingDucks.reduce((a, b) => a.y < b.y ? a : b);
         await page.keyboard.down('ArrowUp');
-        await until(page, () => { const st = window.ducklingsState(); return st.edge.some(m => m.who === 'duck' && st.waitingDucks.some(d => d.id === m.id && (d.sy < 0 || d.sy > innerHeight))); }, 'a duckling mark while swimming up stage 4', 10000);
+        await until(page, ([id, y]) => { const st = window.ducklingsState(); return st.mom.y > y + .3 || !st.waitingDucks.some(d => d.id === id); }, 'she swims past the first duckling', 10000, [first.id, first.y]);
         await page.keyboard.up('ArrowUp');
-        const st = await state(page);
-        for (const m of st.edge) { const d = st.waitingDucks.find(d => d.id === m.id); assert.ok(m.who === 'duck' && d && (d.sy < 0 || d.sy > vp.height), `every mark is for a waiting duckling out of view (${JSON.stringify(m)})`); }
+        let st = await state(page);
+        assert.ok(st.waitingDucks.some(d => d.id === first.id) && st.mom.y > first.y + .3, `the first duckling is still waiting behind her (${JSON.stringify(st.mom)})`);
+        await page.evaluate(() => window.ducklingsLook(2.5));
+        await until(page, id => window.ducklingsState().edge.some(m => m.who === 'duck' && m.id === id && m.dir === 'down'), 'a mark on the bottom edge for the duckling behind her', 8000, first.id);
+        st = await state(page);
+        for (const m of st.edge.filter(m => m.who === 'duck')) { const d = st.waitingDucks.find(d => d.id === m.id); assert.ok(d && (d.sy < 0 || d.sy > vp.height), `every duckling mark is for a waiting duckling out of view (${JSON.stringify(m)})`); }
+        assert.match(await sr(), /mother is out of view/, 'the mother out of view is said for a screen reader');
         await shot('edge-duckling');
+        await page.evaluate(() => window.ducklingsLook(0));
+      });
+      await step('Edge marks that would overlap move apart', async () => {
+        // Line her up under a duckling ahead, then move the picture: both marks want the same place on the bottom edge.
+        let st = await state(page);
+        const ahead = st.waitingDucks.filter(d => d.y > st.mom.y + .25 && d.y < st.mom.y + .9).reduce((a, b) => !a || b.y < a.y ? b : a, null);
+        assert.ok(ahead, `a duckling waits ahead of her within reach (${JSON.stringify(st.waitingDucks)})`);
+        const key = ahead.sx > st.mom.sx ? 'ArrowRight' : 'ArrowLeft';
+        await page.keyboard.down(key);
+        await until(page, sx => Math.abs(window.ducklingsState().mom.sx - sx) < 8, 'she lines up under the duckling', 10000, ahead.sx);
+        await page.keyboard.up(key);
+        await page.evaluate(() => window.ducklingsLook(2.5));
+        await until(page, id => { const e = window.ducklingsState().edge; return e.some(m => m.who === 'mom' && m.dir === 'down') && e.some(m => m.who === 'duck' && m.id === id && m.dir === 'down'); }, 'her mark and the duckling mark on the bottom edge together', 8000, ahead.id);
+        st = await state(page);
+        const mom = st.edge.find(m => m.who === 'mom'), duck = st.edge.find(m => m.id === ahead.id), d = st.waitingDucks.find(d => d.id === ahead.id);
+        assert.ok(Math.abs(st.mom.sx - d.sx) < mom.r + duck.r, `the two birds are closer side to side than two marks are wide (${st.mom.sx}, ${d.sx})`);
+        const row = st.edge.filter(m => m.dir === 'down');
+        for (const a of row) for (const b of row) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= a.r + b.r, `marks do not overlap (${JSON.stringify(row)})`);
+        assert.ok(row.every(m => m.x - m.r >= 96 && m.x + m.r <= vp.width), `moved marks stay clear of Quack and on the screen (${JSON.stringify(row)})`);
+        await page.evaluate(() => window.ducklingsLook(0));
+        // A retry puts the picture back even if a check forgot to.
+        await page.evaluate(() => window.ducklingsLook(2.5));
+        await until(page, () => window.ducklingsState().edge.some(m => m.who === 'mom'), 'the picture has left her before the retry', 4000);
+        await tap(page, '#pause');
+        await tap(page, '#pauseRetry');
+        await until(page, () => { const st = window.ducklingsState(); return st.screen === 'play' && !st.paused && st.t < .5 && !st.edge.some(m => m.who === 'mom'); }, 'a retry starts with the mother in view', 6000);
       });
       for (const [what, query, key] of [['the Arrows setting', '?level=4', 'off'], ['?hint=0', '?level=4&hint=0', null]]) {
         if (key) await page.evaluate(v => localStorage.setItem('ducklings:set:arrows', v), key);
@@ -531,8 +564,10 @@ async function run(name, engine, device, localizationOnly = false) {
       await page.locator('#settingsOpen').tap();
       assert.equal(await page.locator('#settingsPanel button', { hasText: /^On$/ }).getAttribute('aria-pressed'), 'true', 'Arrows is On by default');
       await assertTargets(page);
-      assert.ok(sent.some(body => JSON.stringify(body).includes('"arrows":"on"')), 'a run start records arrows: on');
-      assert.ok(sent.some(body => JSON.stringify(body).includes('"arrows":"off"')), 'a run start records arrows: off');
+      if (!process.env.VISUAL_ONLY) { // recording is off in a visual-only run
+        assert.ok(sent.some(body => JSON.stringify(body).includes('"arrows":"on"')), 'a run start records arrows: on');
+        assert.ok(sent.some(body => JSON.stringify(body).includes('"arrows":"off"')), 'a run start records arrows: off');
+      }
     }
     await goto('?level=5');
     await tap(page, '#play');

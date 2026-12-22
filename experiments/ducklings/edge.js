@@ -1,11 +1,12 @@
 // Edge marks: where to draw a pointer to a bird that is outside the clear part of the screen (tester idea,
 // lab-7288). Presentation only: nothing here reads or changes the pond's rules. All numbers are canvas pixels.
 
-// How far past the mother a waiting duckling still gets a mark, in pond widths. Ahead of her it is the reach of the
-// peep cue (index.html: a caller within 1), so a mark shows nobody the game does not already call out. Behind her the
-// player has swum past the bird, so the reach is longer: a rescue left behind stays findable.
+// How far from the mother a waiting duckling still gets a mark, in pond widths. Ahead of her it is the reach of the
+// peep cue (index.html: a caller within 1). Behind her in a stage the player has swum past the bird, so the reach is
+// longer and a rescue left behind stays findable. In the endless pond and today's pond, which are scored against
+// other players, the reach is the peep cue's both ways, and index.html marks only a bird the player has been shown.
 export const AHEAD = 1, BEHIND = 2.5;
-export const inReach = (dy, endless) => dy > 0 ? dy < AHEAD : -dy < (endless ? AHEAD + .6 : BEHIND);
+export const inReach = (dy, endless) => dy > 0 ? dy < AHEAD : -dy < (endless ? AHEAD : BEHIND);
 
 // rect: { left, right, top, bottom } is the part of the canvas where a bird can be seen. A point inside it needs no
 // mark (null). Outside, the mark sits on the nearest edge, `pad` inside it, and points at the bird.
