@@ -92,6 +92,7 @@ h1, h2 {
 }
 
 #plate { color: var(--brass); white-space: nowrap; }
+body.free #plate { overflow: hidden; text-overflow: ellipsis; }
 
 #plate-name {
   margin-top: 3px;

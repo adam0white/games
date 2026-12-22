@@ -876,7 +876,7 @@ async function tester({ engine }) {
 
     // ---- the free bench: its own parts and key, no clock, no run, nothing of the campaign or the daily touched ----
     await page.goto(withAgent(`${url}?labPlate=3`)); await waitForScreen(page, 'play');
-    const savesBefore = await oldSaves(page), runsBefore = runRecords(standIn, 'night-splitlight').length;
+    const savesBefore = await oldSaves(page);
     await page.click('#pause');
     assert.equal(await page.innerText('#free'), 'Free bench', 'the pause card has the free bench');
     assert.equal(await page.locator('#options [data-setting="receivers"]').count(), 0, 'the Receivers option is not offered on a plate');
@@ -959,7 +959,9 @@ async function tester({ engine }) {
     assert.equal((await state(page)).mode, 'plates', 'the header button leads back to the plates');
     assert.equal(await oldSaves(page), savesBefore, 'the free bench leaves every earlier key byte-identical');
     await sleep(600);
-    assert.equal(runRecords(standIn, 'night-splitlight').length, runsBefore, 'the free bench sends no run');
+    // Runs of the sections above can still arrive now (a run that ended on a page change is sent late), so the test is
+    // that no run names the free bench, not that the count stood still.
+    assert.ok(!standIn.sent.some(r => r.game === 'night-splitlight' && r.kind === 'run' && /"(mode|level)":"free"/.test(JSON.stringify(r.data))), 'the free bench sends no run');
     console.log('ok   splitlight tester: free bench and exact-colour receivers');
 
     assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
