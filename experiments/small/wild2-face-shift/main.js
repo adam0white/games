@@ -94,9 +94,12 @@ const rec=home(lab('wild2-face-shift',{lang}),{back:['#menu .card','#end .card']
 slowPace(rec); // ?labPace, agent runs only
 // Session-only alternatives. Track the choice without writing a preference into storage.
 const timings=['timed','keys','first'];
-const options=settings('wild2-face-shift',{patience:{values:timings,def:'timed'}},{rec});
-const choices=options.snapshot();
-function timingText(){$('timing').hidden=game!=='booth';$('timing').textContent=t('timing.'+choices.patience);}
+// pips (2026-12-22): the row of part lights under the meter. On by default; kept under 'wild2-face-shift:set:pips' by the kit.
+const options=settings('wild2-face-shift',{patience:{values:timings,def:'timed'},pips:{values:['on','off'],def:'on'}},{rec});
+const choices={patience:options.snapshot().patience};let pipsOn=options.get('pips')==='on',pipsDrawn=0;
+function pipsText(){$('pipsSet').hidden=game==='classic'||game==='free';$('pipsSet').textContent=t(pipsOn?'pips.on':'pips.off');}
+$('pipsSet').onclick=()=>{pipsOn=options.set('pips',pipsOn?'off':'on')==='on';pips={id:'',ok:{},at:{}};pipsText();};
+function timingText(){pipsText();$('timing').hidden=game!=='booth';$('timing').textContent=t('timing.'+choices.patience);}
 $('timing').onclick=()=>{
  const from=choices.patience;choices.patience=timings[(timings.indexOf(from)+1)%timings.length];
  options.track('patience',choices.patience,from);timingText();if(choices.patience!=='timed'&&game==='booth'&&b&&b.phase!=='done')assisted=true;
@@ -104,7 +107,7 @@ $('timing').onclick=()=>{
 let assisted=false; // a Patience help was on at some point in this booth run: it sets no best and adds nothing to the album
 const untimed=()=>game==='booth'&&choices.patience==='first'&&b.ri===0;
 const pauseOnArrow=()=>game==='booth'&&choices.patience==='keys'&&!pad.touch&&(keys.size>0||presses.length>0);
-const mus=musicSwitch({rec,buttons:['music'],words:on=>t(on?'musicOn':'musicOff')}),recStart=info=>rec.start({...mus.snapshot(),...(game==='booth'?choices:{}),...info});
+const mus=musicSwitch({rec,buttons:['music'],words:on=>t(on?'musicOn':'musicOff')}),recStart=info=>rec.start({...mus.snapshot(),...(game==='booth'?choices:{}),...(game==='classic'?{}:{pips:pipsOn?'on':'off'}),...info});
 // Share today (kit/daycard.js): each sitter photographed or missed, in order, and the points; never the faces.
 const dayButton=dayShare($('shareDay'),()=>{if(game!=='daily'||!b||b.phase!=='done')return '';const marks=b.shots.map(x=>x.missed?'miss':'hit');return dayCard({game:'wild2-face-shift',day:b.day,lang:lang(),marks,score:{n:marks.filter(m=>m==='hit').length,of:marks.length},parts:[{n:b.score,unit:'points'}]});},{lang});
 function runEnd(outcome){if(!runOpen)return;runOpen=false;if(game==='classic')rec.end(outcome,{rounds:cleared,round:s?s.level+1:null,score:total,photos:allShots.length,best:save.best,stars:save.stars.reduce((a,n)=>a+n,0)});else rec.end(outcome,{mode:game,rungs:b?b.results.length:0,score:b?b.score:0,photos:b?b.shots.filter(x=>!x.missed).length:0,missed:b?b.missed:0,bestStreak:b?b.bestStreak:0,best:game==='daily'?dailyBest(b?.day)??0:game==='encore'?boothSave.encore??0:boothSave.best});}
@@ -450,7 +453,8 @@ function drawBooth(){const unit=L.u,top=L.top,cx=L.px,fxc=L.fx,hx=L.hx;const sta
  // Keep the strip above the keyboard guide, including after a first miss.
  // One pip per open part: lime when that part is inside the tolerance, amber when it is within twice it. The meter reads
  // only the worst part, so two parts of four set exactly used to show 0%. Not for a portrait turned face down.
- if(target.mod!=='laugh'&&visible&&state.phase!=='leave'&&state.open.length>1){const ks=PARAMS.filter(k=>state.open.includes(k)),gap=Math.min(31,(mw+56)/ks.length),id=state.ri+':'+state.index;if(pips.id!==id)pips={id,ok:{},at:{}};
+ pipsDrawn=0;
+ if(pipsOn&&target.mod!=='laugh'&&visible&&state.phase!=='leave'&&state.open.length>1){pipsDrawn=state.open.length;const ks=PARAMS.filter(k=>state.open.includes(k)),gap=Math.min(31,(mw+56)/ks.length),id=state.ri+':'+state.index;if(pips.id!==id)pips={id,ok:{},at:{}};
   ks.forEach((k,i)=>{let e=0;state.faces.forEach((f,fi)=>{e=Math.max(e,Math.abs(f[k]-targetNow(state,fi)[k]));});const ok=e<=tol,warm=e<=tol*2,x=fxc+(i-(ks.length-1)/2)*gap,y=my+47;
    if(ok&&!pips.ok[k]&&state.phase==='play'&&(pad.touch||keys.size||presses.length)){pips.at[k]=clock;if(mode==='play')tone(760+i*70,.05,.022,90,'sine');}pips.ok[k]=ok;
    const age=clock-(pips.at[k]??-9),r=11+(age<.25&&!calm?Math.sin(age/.25*Math.PI)*4:0);ellipse(g,x,y,r,r,ok?'#d9f681':warm?'#f8c96d':'#ffffff1c');partGlyph(k,x,y,ok||warm?'#19343b':'#bcd4cf');});}
@@ -534,7 +538,7 @@ function frame(now){boothLayout();const dt=Math.min((now-last)/1000,.1);last=now
 // Read-only snapshots for browser assertions; no state setters or shortcuts. In the booth, `state.x`/`state.y` are
 // the head's width and opening (the first face) and `state.elapsed` its play clock, as in the classic rounds.
 function boothView(){if(!b)return null;const v=structuredClone(b);delete v.rungs;return {...v,x:b.faces[0].w,y:b.faces[0].o,elapsed:b.elapsed,likeness:likeness(b),target:targetNow(b,0),visible:portraitVisible(b)};}
-window.faceShiftState=()=>({mode,game,state:game==='classic'?(s?structuredClone(s):null):boothView(),score:game==='classic'?total:b?.score??0,cleared,shots:game==='classic'?allShots.length:b?.shots.filter(x=>!x.missed).length??0,reach:85,center:game==='classic'?{x:cx,y:cy+75*unit}:{x:L.fx,y:L.fy},layout:{...L},pips:{...pips.ok},album:readJson(ALBUM_KEY),strip:strip.length,assisted,faces:b?faceSpots().map(f=>({...f})):null,dragging:!!pad.touch,effects:{flash,shake,particles:particles.length},hint:help.shown,audio:!!snd.ctx,saved:structuredClone(save),booth:structuredClone(boothSave),daily:readJson(DAILY_KEY),lang:lang(),day:today()});
+window.faceShiftState=()=>({mode,game,state:game==='classic'?(s?structuredClone(s):null):boothView(),score:game==='classic'?total:b?.score??0,cleared,shots:game==='classic'?allShots.length:b?.shots.filter(x=>!x.missed).length??0,reach:85,center:game==='classic'?{x:cx,y:cy+75*unit}:{x:L.fx,y:L.fy},layout:{...L},pips:{...pips.ok},pipsOn,pipsDrawn,album:readJson(ALBUM_KEY),strip:strip.length,assisted,faces:b?faceSpots().map(f=>({...f})):null,dragging:!!pad.touch,effects:{flash,shake,particles:particles.length},hint:help.shown,audio:!!snd.ctx,saved:structuredClone(save),booth:structuredClone(boothSave),daily:readJson(DAILY_KEY),lang:lang(),day:today()});
 // A daily link starts the daily at once only for a player who has played here. A first visit stays on the menu with the
 // daily chosen, the switch beside the notice, and the Daily button as its Start (lab-7rr, as Seed Sling since PR 703).
 if(firstDaily){rec.toggle($('menu').firstElementChild);$('daily').focus({preventScroll:true});}else if(query.get('daily')==='1')$('daily').click();

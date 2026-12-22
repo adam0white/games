@@ -23,6 +23,7 @@ Controls: drag; arrows stretch the part in the ring, C cycles parts (H B E M N R
 - `wild2-face-shift:daily` `{v:1,day,best}`. `wild2-face-shift:hint` (kit hint).
 - **New 2026-12-22:** `wild2-face-shift:album` `{v:1,s:{sitter:[photos,best likeness 0..100]}}`. Written only when a booth, daily or encore run ends without Patience help; merged with the disk on every write. The kit phone seed (`kit/check/lab-pages.mjs`) does not seed it yet (kit is outside this round's limits).
 - Setting (session only, `kit/settings.js`): `patience` = `timed` (default), `keys`, `first`.
+- Setting (kept by the kit under `wild2-face-shift:set:pips`, new 2026-12-22): `pips` = `on` (default) or `off`, the part lights under the meter. Button on the pause card; in every booth run's start record; a change sends a `setting` event. Off sets bests as usual (it is the harder way). `check.mjs --polish` turns it off and requires that no pip is drawn.
 
 ## Daily stability
 
