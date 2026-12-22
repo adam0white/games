@@ -91,7 +91,9 @@ export function freeBench({ strict = () => false } = {}) {
     });
     lit = now;
   }
-  const save = () => writeJson(FREE_KEY, { v: 1, items });
+  // stored: whether the last write held. While it did not, the layout lives in memory for the session.
+  let stored = true;
+  const save = () => (stored = writeJson(FREE_KEY, { v: 1, items }));
   const count = kind => items.filter(it => it.k === kind).length;
   rebuild(); fresh = [];
 
@@ -101,8 +103,9 @@ export function freeBench({ strict = () => false } = {}) {
     selected: () => items[sel] || null,
     index: () => sel,
     // Read the saved layout again. The page does this each time the free bench is entered, so a tab that was open on
-    // a plate does not write its older copy over a layout another tab has saved since.
-    load() { items = saved(); sel = Math.max(0, items.findIndex(it => it.k === 'prism')); lit = new Set(); rebuild(); fresh = []; },
+    // a plate does not write its older copy over a layout another tab has saved since. When the last write failed
+    // storage is behind this page, so the layout in memory stays.
+    load() { if (!stored) return; items = saved(); sel = Math.max(0, items.findIndex(it => it.k === 'prism')); lit = new Set(); rebuild(); fresh = []; },
     // The receivers that got their light in the last change (their colours), for the page's notes. Read once: choosing
     // a part or asking again gives nothing.
     fresh() { const list = fresh; fresh = []; return list; },

@@ -35,3 +35,6 @@ export function turnCounter({ get, put, add, won = () => false, tick = v => Math
     before: () => (g?.wait ? g.before : null),
   };
 }
+// The keys that move a range input. Only these make the dial's next change a key's; Shift, Tab and every other key
+// leave a drag in progress alone.
+export const DIAL_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);

@@ -16,8 +16,8 @@ import { bandColour, draw, effects, receiverPoint } from './art.js';
 import { controlsOf, denseLights, exposeFor, fed, makeBench, setValue, trace } from './bench.js';
 import { current, dailyLevel, today } from './daily.js';
 import { freeBench } from './free.js';
-import { credit, liveRun as runAlive, readRun, seen } from './streak.js';
-import { turnCounter } from './turns.js';
+import { liveRun as runAlive, readRun, saveDaily } from './streak.js';
+import { DIAL_KEYS, turnCounter } from './turns.js';
 // The day of the bench on screen. A shared link (?daily&day=) opens its day; Today from the plates opens the real UTC
 // day at the moment it is pressed, so a tab left open past midnight or a shared bench never stands in for today.
 const nowDay = () => new Date().toISOString().slice(0, 10);
@@ -219,6 +219,7 @@ el('free-tools').replaceChildren(...TOOLS.map(([id]) => {
   b.onclick = () => {
     audio.unlock();
     if (mode !== 'free' || screen !== 'play') return;
+    endCarry(); // a tool pressed while a part is carried (by keyboard, by another finger) ends the carry first
     if (id === 'next') free.next(); else if (id === 'colour') free.colour(); else if (id === 'remove') free.remove(); else free.add(id);
     freeChanged();
     const it = free.selected();
@@ -298,10 +299,10 @@ function select(i) {
 // ---------- plates ----------
 function dailySave() { const d = readJson(key + 'daily', null); return d && typeof d === 'object' ? d : null; }
 // The daily run: how many days in a row today's bench was exposed, in its own key ({ last, run, best }); the daily's own
-// record is read and never rewritten. That record holds one day only, so a run begins from the day it holds. Days are
+// record is written as before and never read for the run (it cannot say when its bench was finished). Days are
 // the shared UTC day. A gap is never shown as a loss: a run that is not alive shows nothing, and the next bench starts one.
 // (streak.js holds the rules.) shownRun is the run on the result card: what storage held once the write was tried.
-const storedRun = () => readRun(readJson(key + 'streak', null), dailySave());
+const storedRun = () => readRun(readJson(key + 'streak', null));
 const liveRun = () => runAlive(storedRun(), nowDay());
 let shownRun = 0;
 const runLine = n => n >= 1 ? t(n === 1 ? 'run1' : 'runN', { n }) : '';
@@ -315,7 +316,7 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   fx.sparks = []; fx.rings = []; fx.flash = 0;
   if (mode === 'free') {
     // The free bench has no run: one event says it was opened, and with how many parts.
-    if (was !== 'free') free.load(); // the layout as saved now, not as it was when this page opened
+    if (was !== 'free') free.load(); // the layout as saved now, unless this page's last write of it failed (free.js)
     if (was !== 'free') rec.event('free-bench', { parts: free.items().length, receivers: set.get('receivers') });
     ({ level, state, rules, dense } = free.view());
     parInfo = { par: 0 };
@@ -499,20 +500,26 @@ const openGesture = event => { turns.open(event.pointerId, turnRule() === 'relea
 const closeGesture = event => { turns.close(event.pointerId); afterTurn(); };
 // Anything that takes the bench away from the pointer (the pause card, a lost capture, the window losing focus) counts
 // the waiting drag as it stands and ends a carry on the free bench, saved where it is.
-function endCarry() { if (downAt?.grab) { if (downAt.moved) free.drop(); downAt.grab = null; } }
+// A press whose carry has ended is spent: until it lifts it moves nothing more (it must not turn the part chosen next).
+function endCarry() { if (downAt?.grab) { if (downAt.moved) free.drop(); downAt.grab = null; downAt.spent = true; } }
 function interrupt() { settleTurn(); endCarry(); }
-addEventListener('blur', interrupt);
-let sliderPointer = 'key';
-slider.addEventListener('keydown', () => { sliderPointer = 'key'; settleTurn(); });
+addEventListener('blur', () => { dialKey = false; interrupt(); });
+// The dial's change is a key's while one of the keys that move it is down (turns.js DIAL_KEYS), and otherwise the
+// pointer's that holds it. A key that moves a part settles a waiting drag (turns.moved); Shift or any other key does
+// nothing to it.
+let sliderPointer = 'key', dialKey = false;
+slider.addEventListener('keydown', event => { if (DIAL_KEYS.has(event.key)) dialKey = true; });
+addEventListener('keyup', () => { dialKey = false; });
 slider.addEventListener('pointerdown', event => { audio.unlock(); sliderPointer = event.pointerId; openGesture(event); });
-addEventListener('pointerup', closeGesture);
-addEventListener('pointercancel', closeGesture);
+const liftDial = event => { if (event.pointerId === sliderPointer) sliderPointer = 'key'; closeGesture(event); };
+addEventListener('pointerup', liftDial);
+addEventListener('pointercancel', liftDial);
 // A value the dial is given while the game cannot take it (the pause card is up, the plate is won) does not stick: the dial
 // goes back to the part's real turn, so the thumb and the prism never disagree (2026-12-15 playtest).
 slider.addEventListener('input', () => {
   audio.unlock();
   if (slider.valueAsNumber === dialTick()) return;
-  setControl(state.selected, slider.valueAsNumber / 1000, sliderPointer);
+  setControl(state.selected, slider.valueAsNumber / 1000, dialKey ? 'key' : sliderPointer);
   if (slider.valueAsNumber !== dialTick()) syncDial();
 });
 // The fine controls work like the arrow keys, including the same grouping for successive presses.
@@ -579,6 +586,7 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 canvas.addEventListener('keydown', event => {
   if (mode !== 'free' || screen !== 'play' || !ARROWS[event.key] || !free.selected()) return;
   event.preventDefault();
+  endCarry();
   free.step(...ARROWS[event.key]); freeChanged();
 });
 canvas.addEventListener('pointercancel', event => { if (downAt && event.pointerId === downAt.id) { endCarry(); downAt = null; } });
@@ -588,13 +596,13 @@ const steering = drag(canvas, {
   from: here, travel: dx => dx / (canvas.clientWidth * .7),
   aim: position => {
     if (!downAt?.moved) { steering.rebase(); return; }
-    if (downAt.grab) return;
+    if (downAt.grab || downAt.spent) return;
     setControl(state.selected, position, downAt.id);
     if (position < 0 || position > 1) steering.rebase();
   },
   settle: 0,
   mouse: event => {
-    if ((event.buttons & 1) && mouseX !== null && downAt?.moved && !downAt.grab) {
+    if ((event.buttons & 1) && mouseX !== null && downAt?.moved && !downAt.grab && !downAt.spent) {
       setControl(state.selected, here() + (event.clientX - mouseX) / (canvas.clientWidth * .7), downAt.id);
       mouseX = event.clientX;
     }
@@ -645,14 +653,13 @@ function finishPlate() {
     if (!newer) {
       const keep = same && was.turns <= mine.turns ? { ...was } : { ...mine };
       keep.first = same && was.first ? was.first : same ? { turns: was.turns, seconds: was.seconds } : { turns: mine.turns, seconds: mine.seconds };
-      // The run first, read before the daily's record moves to this day (that record may hold the only trace of
-      // yesterday). The day the bench is exposed on is the page's UTC day now, not the day it was opened on. When the
-      // run cannot be written the card shows the run as it was and says the progress is this session's.
-      // A bench finished after its own day gives no credit and leaves a record saying so (streak.js `seen`).
-      const had = storedRun(), run = credit(had, benchDay, nowDay()) ?? seen(benchDay);
-      const kept = JSON.stringify(run) === JSON.stringify(readJson(key + 'streak', null)) || writeJson(key + 'streak', run);
-      shownRun = runAlive(kept ? run : had, nowDay());
-      saved = writeJson(key + 'daily', keep) && kept;
+      // The daily's record first, written as it always was, then the run (streak.js saveDaily). The day the bench is
+      // exposed on is the page's UTC day now, not the day it was opened on; a bench finished after its own day gives
+      // no credit. When the run cannot be written the card shows the run as storage holds it and says the progress is
+      // this session's.
+      const done = saveDaily({ run: () => readJson(key + 'streak', null), putDaily: v => writeJson(key + 'daily', v), putRun: v => writeJson(key + 'streak', v) }, keep, benchDay, nowDay());
+      shownRun = runAlive(done.run, nowDay());
+      saved = done.saved;
     }
   } else if (mode !== 'daily') {
     high = Math.max(high, lastPlate(), Math.min(COUNT, state.id + 1));

@@ -4,9 +4,9 @@
 
 Checked first, and already there: the beam follows a drag live; a drag costs one turn; a move that changes nothing costs none; the slider's number (`#dial-value`); a drag on the bench turns the part; ±1 nudges (Dial: ±1); a 44 px thumb (Dial: Large).
 
-- **Turn counts** (setting `turns`: `move` default, `release`). On release: the beam as it stood before the drag stays as a dashed ghost (`art.js` `was`), the drag is counted when the pointer lifts, and a drag that ends on the tick it began on puts the part back exactly and costs nothing. A plate exposed mid-drag counts that drag at once (`settleTurn`), so a best is never 0. Keys and ±1 count as before. The daily always counts on moving and does not offer the setting (one bench, one score for everyone). It is a setting because a free look eases par; every run's start record has it.
-- **Daily run.** New key `night-splitlight:streak` `{ last, run, best }`, written only when the real UTC day's bench is exposed. `:daily` is read, never rewritten; it holds one day, so a run can only begin from that day (read before `:daily` moves on). Shown at the top of the daily bench and on its result ("Daily run: 4 days"). A run that is not alive shows nothing; `best` is kept and not shown. A shared past bench changes nothing.
-- **Free bench** (`free.js`; pause card button, or `?free`). Up to 3 lamps, 3 prisms, 3 mirrors, 6 receivers. Drag a part to carry it, the dial turns it (a receiver travels the rail), arrow keys on the bench carry it; tools add, pick the next part, change a lamp's or receiver's colour, remove. Its own key `night-splitlight:free` `{ v: 1, items }`. No clock, charge, turns, par, run or result: `advance` returns early, and one lab event `free-bench` marks an opening. Parts stay inside the rail (`REACH`) because the tracer's rail exit needs the beam to start inside it. The pause card shows Receivers, Finish and Dial there, and the campaign options on a plate.
+- **Turn counts** (setting `turns`: `move` default, `release`). On release: the beam as it stood before the drag stays as a dashed ghost (`art.js` `was`), the drag is counted when the pointer lifts, and a drag that ends on the tick it began on puts the part back exactly and costs nothing. A plate exposed mid-drag counts that drag at once (`settleTurn`), so a best is never 0. One drag waits at a time (`turns.js`); a key that moves a part, choosing a part, the pause card, a lost pointer or blur settles it first. Shift and other keys that move nothing leave it alone (`DIAL_KEYS`). Keys and ±1 count as before. The daily always counts on moving and does not offer the setting (one bench, one score for everyone). It is a setting because a free look eases par; every run's start record has it.
+- **Daily run.** New key `night-splitlight:streak` `{ last, run, best }`. A finished daily writes `:daily` exactly as before, then the run (`streak.js` `saveDaily`). A credit needs the bench exposed on its own UTC day, at most one a day; `best` never falls. `:daily` is never read as a credit (it cannot say when its bench was finished), so every player's first run starts at 1. A run write that fails changes nothing: the next credit is 1 unless the stored record holds yesterday. Shown at the top of the daily bench and on its result ("Daily run: 4 days"). A run that is not alive shows nothing; `best` is kept and not shown. A shared past bench changes nothing.
+- **Free bench** (`free.js`; pause card button, or `?free`). Up to 3 lamps, 3 prisms, 3 mirrors, 6 receivers. Drag a part to carry it, the dial turns it (a receiver travels the rail), arrow keys on the bench carry it; tools add, pick the next part, change a lamp's or receiver's colour, remove. Its own key `night-splitlight:free` `{ v: 1, items }`, read again each time the free bench is entered unless this page's last write failed (then the layout in memory stays for the session). A carry that is interrupted, or during which a tool or key is used, is saved where it stands and its press moves nothing more. No clock, charge, turns, par, run or result: `advance` returns early, and one lab event `free-bench` marks an opening. Parts stay inside the rail (`REACH`) because the tracer's rail exit needs the beam to start inside it. The pause card shows Receivers, Finish and Dial there, and the campaign options on a plate.
 - **Exact colour** (setting `receivers`: `any` default, `exact`; free bench only). A coloured receiver lights only when its colour is in its window and no other colour is. `bench.js` `fed`, the plates and the daily do not use it.
 
 `check.mjs chromium tester` runs these steps alone (own page; it leaves the Mac-only aborted `/lab/api/linked` request out of its error list). Not judged by a person: whether On release reads as a preview, the run's wording, the free bench's tools at 360 px, Turkish. Older sections were shortened on this date; the full text is in git history.
@@ -119,26 +119,7 @@ The owner's note on this page was "Good but improve". This section records what 
 
 `bench.js` is a new tracer. It calls `sim.js`'s `transmit` unchanged for every glass face and adds a mirror, a colour filter, a thin lens (slope minus h/f), a transmission grating (sin θm = sin θi + mλ/d, orders −1, 0, 1 unless a plate says otherwise), more than one lamp, and parts that slide. Receivers are placed by tracing a hidden answer, so every plate is solvable by construction.
 
-| Plate | Name | Idea | Controls |
-| ---: | --- | --- | ---: |
-| 1 | First light | dispersion: white light fans into colours | 1 |
-| 2 | Chromatic pair | two colours must land at once (the chord) | 1 |
-| 3 | Return path | total internal reflection sends violet out another face | 1 |
-| 4 | Violet edge | three colours at one setting | 1 |
-| 5 | Twin facets | a four-sided glass picks the exit face | 1 |
-| 6 | Critical angle | work at the edge of total internal reflection | 1 |
-| 7 | Folded beam | a plane mirror: angle in equals angle out | 1 |
-| 8 | Mirror and glass | aim the beam with a mirror, then split it | 2 |
-| 9 | Two lamps | two beams through one prism | 1 |
-| 10 | Green glass | an absorbing filter passes one band | 1 |
-| 11 | Sliding prism | where the beam enters changes the path; slide and turn | 2 |
-| 12 | Glass mirror | a right-angle prism used as a mirror by total internal reflection | 2 |
-| 13 | Focus | a thin lens bends each ray by its height | 1 |
-| 14 | Back to white | a second prism recombines the colours into white | 1 |
-| 15 | Ruled glass | a diffraction grating: red bends more than violet, the opposite of a prism | 1 |
-| 16 | Wandering eye | a receiver that swings; hold the light where it will be | 1 |
-| 17 | Mirror and grating | steer onto a grating, then read its orders | 2 |
-| 18 | Full spectrum | three diffraction orders at once | 2 |
+The 18 plates, their ideas and controls are in `levels.js` (the table that stood here is in git history): one control on most, two on plates 8, 11, 12, 17 and 18.
 
 Plates 1–6 keep the first version's glass, cut and lamp. Their receivers moved so that one setting feeds all of them (the chord rule). This is a deliberate change to those plates.
 

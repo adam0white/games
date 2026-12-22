@@ -1,9 +1,9 @@
 // node experiments/small/night-splitlight/logic.test.mjs — the turn counter, the daily run and the free bench's loader,
 // without a browser. check.mjs runs it first. Each case is a sequence a review found (2026-12-22).
 import assert from 'node:assert/strict';
-import { turnCounter } from './turns.js';
-import { credit, liveRun, readRun, seen, validDay } from './streak.js';
-import { clean, LIMIT } from './free.js';
+import { DIAL_KEYS, turnCounter } from './turns.js';
+import { credit, liveRun, readRun, saveDaily, validDay } from './streak.js';
+import { clean, freeBench, FREE_KEY, LIMIT } from './free.js';
 
 // ---- turns ----
 function bench(values) {
@@ -52,6 +52,19 @@ function bench(values) {
   const s = bench([.2]);
   s.t.open(1, false); s.move(1, 0, .4); assert.equal(s.turns, 1); s.move(1, 0, .2); s.t.close(1); assert.equal(s.turns, 1);
 }
+{ // Review 2: plate 2, drag the dial from 80 to 400, press Shift while holding, back to 80, release. Shift is no dial key,
+  // so the page leaves the drag alone: nothing on release, one turn on moving. An arrow key in its place is a key's turn.
+  const play = (release, key) => {
+    const s = bench([.08]);
+    s.t.open(1, release); s.move(1, 0, .4);
+    if (DIAL_KEYS.has(key)) s.move('key', 0, .401); // the page: a dial key makes the dial's next change a key's
+    s.move(1, 0, .08); s.t.close(1);
+    return s.turns;
+  };
+  assert.deepEqual([play(true, 'Shift'), play(false, 'Shift'), play(true, 'Control'), play(true, 'a'), play(true, 'Tab')], [0, 1, 0, 0, 0]);
+  assert.equal(play(true, 'ArrowRight'), 3, 'a key that moves the part settles the drag: drag, key, drag back');
+  for (const k of ['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'Enter', ' ', 'a']) assert.ok(!DIAL_KEYS.has(k), k + ' is not a dial key');
+}
 
 // ---- the daily run ----
 const D = n => new Date(Date.UTC(2026, 11, n)).toISOString().slice(0, 10); // December n
@@ -63,17 +76,60 @@ const D = n => new Date(Date.UTC(2026, 11, n)).toISOString().slice(0, 10); // De
   assert.deepEqual(a, b, 'the order of finishing does not matter');
   assert.deepEqual(a, { last: D(23), run: 1, best: 3 });
   assert.equal(credit(a, D(23), D(23)), a, 'one credit a day');
-  // the daily's own record (now Dec 22, finished late) is not read as a credit once a run record exists
+  // the daily's own record is never read as a credit
   assert.deepEqual(readRun(three, { day: D(22) }), three);
-  // with no run record at all, the late bench leaves a record with no credit, and the next day is a run of one
-  assert.deepEqual(credit(readRun(seen(D(22)), { day: D(22) }), D(23), D(23)), { last: D(23), run: 1, best: 1 });
+  assert.equal(readRun(null, { day: D(22) }), null);
 }
 { // ordinary days
   let r = null;
   r = credit(r, D(1), D(1)); r = credit(r, D(2), D(2)); r = credit(r, D(3), D(3)); assert.deepEqual(r, { last: D(3), run: 3, best: 3 });
   r = credit(r, D(6), D(6)); assert.deepEqual(r, { last: D(6), run: 1, best: 3 });
   assert.equal(liveRun(r, D(7)), 1); assert.equal(liveRun(r, D(8)), 0);
-  assert.deepEqual(credit(readRun(null, { day: D(9) }), D(10), D(10)), { last: D(10), run: 2, best: 2 }, 'yesterday in the daily record alone starts the run');
+}
+// Review 2: the two writes of a finished daily, on a storage with faults (saveDaily is the page's own write path).
+function storage(fail = () => false) {
+  const kept = {}, order = [];
+  const put = k => v => { order.push(k); if (fail(k, kept)) return false; kept[k] = JSON.parse(JSON.stringify(v)); return true; };
+  return { kept, order, store: { run: () => kept.streak ?? null, putDaily: put('daily'), putRun: put('streak') } };
+}
+// main.js's record of a finish, as main wrote it before the run existed
+const keepFor = (was, mine) => { const same = was?.day === mine.day, keep = same && was.turns <= mine.turns ? { ...was } : { ...mine }; keep.first = same && was.first ? was.first : same ? { turns: was.turns, seconds: was.seconds } : { turns: mine.turns, seconds: mine.seconds }; return keep; };
+{ // the order is the daily, then the run; both are tried when the first fails
+  const a = storage();
+  assert.deepEqual(saveDaily(a.store, { day: D(23) }, D(23), D(23)), { saved: true, run: { last: D(23), run: 1, best: 1 } });
+  assert.deepEqual(a.order, ['daily', 'streak']);
+  const b = storage(k => k === 'daily');
+  assert.equal(saveDaily(b.store, { day: D(23) }, D(23), D(23)).saved, false); assert.deepEqual(b.order, ['daily', 'streak']);
+}
+{ // Medium: no run key, Dec 22's bench finished on Dec 23, the run write fails, the daily saves; then Dec 23's bench: 1, not 2
+  let failing = true;
+  const s = storage(k => k === 'streak' && failing);
+  const late = saveDaily(s.store, keepFor(null, { day: D(22), turns: 3, seconds: 9 }), D(22), D(23));
+  assert.deepEqual([late.run, s.kept.daily.day, s.kept.streak], [null, D(22), undefined], 'a late finish credits nothing and writes no run');
+  failing = false;
+  assert.deepEqual(saveDaily(s.store, keepFor(s.kept.daily, { day: D(23), turns: 3, seconds: 9 }), D(23), D(23)).run, { last: D(23), run: 1, best: 1 });
+  // and a bench finished on its own day whose run write failed: the next day starts at one (no proof of yesterday)
+  failing = true;
+  const t = storage(k => k === 'streak' && failing);
+  const lost = saveDaily(t.store, keepFor(null, { day: D(22), turns: 3, seconds: 9 }), D(22), D(22));
+  assert.deepEqual([lost.saved, lost.run], [false, null], 'a failed run write changes nothing shown');
+  failing = false;
+  assert.deepEqual(saveDaily(t.store, keepFor(t.kept.daily, { day: D(23), turns: 3, seconds: 9 }), D(23), D(23)).run, { last: D(23), run: 1, best: 1 });
+  // while a stored record that holds yesterday still grows
+  t.kept.streak = { last: D(23), run: 4, best: 4 };
+  assert.deepEqual(saveDaily(t.store, { day: D(24) }, D(24), D(24)).run, { last: D(24), run: 5, best: 5 });
+}
+{ // Medium: room for one write only. Yesterday's daily is stored; today is finished in 10.1 s, then replayed in 15.1 s
+  // with room again. The first result stays 10.1, as on main.
+  let room = 1;
+  const s = storage(() => room-- <= 0);
+  s.kept.daily = { day: D(21), turns: 2, par: 2, seconds: 8 };
+  const first = saveDaily(s.store, keepFor(s.kept.daily, { day: D(22), turns: 3, seconds: 10.1 }), D(22), D(22));
+  assert.deepEqual([first.saved, s.kept.daily.day, s.kept.streak], [false, D(22), undefined], 'the daily record takes the one write');
+  room = 9;
+  saveDaily(s.store, keepFor(s.kept.daily, { day: D(22), turns: 3, seconds: 15.1 }), D(22), D(22));
+  assert.equal(s.kept.daily.first.seconds, 10.1);
+  assert.deepEqual(s.kept.streak, { last: D(22), run: 1, best: 1 });
 }
 { // Medium: a clock one day ahead, then corrected: the longest run stays
   let r = { last: D(10), run: 20, best: 20 };
@@ -84,8 +140,7 @@ const D = n => new Date(Date.UTC(2026, 11, n)).toISOString().slice(0, 10); // De
 }
 { // Medium: malformed dates are ignored and nothing throws
   assert.equal(validDay('2026-11-40'), false); assert.equal(validDay('2026-02-30'), false); assert.equal(validDay('2026-12-22'), true);
-  for (const bad of [{ last: '2026-11-40', run: 2, best: 2 }, { last: 5 }, 'x', 7, [], { last: D(1), run: -1 }, { last: D(1), run: NaN }]) assert.equal(readRun(bad, { day: '2026-11-40' }), null);
-  assert.equal(readRun(null, { day: '2026-11-40' }), null);
+  for (const bad of [{ last: '2026-11-40', run: 2, best: 2 }, { last: 5 }, 'x', 7, [], { last: D(1), run: -1 }, { last: D(1), run: NaN }]) assert.equal(readRun(bad), null);
   const ok = { last: '2026-10-30', run: 2, best: 2 };
   assert.equal(credit(ok, '2026-11-40', '2026-11-40'), ok); assert.equal(liveRun(ok, '2026-11-40'), 0); assert.equal(liveRun(null, D(1)), 0);
 }
@@ -98,5 +153,21 @@ const D = n => new Date(Date.UTC(2026, 11, n)).toISOString().slice(0, 10); // De
   assert.ok(Math.hypot(items[0].x - 180, items[0].y - 196) <= 96.01);
   assert.equal(clean('x'), null);
   assert.equal(clean(Array.from({ length: 30 }, () => ({ k: 'receiver', a: 10, band: 0 }))).length, LIMIT.receiver);
+}
+{ // Review 2: writes blocked. A mirror added on the free bench is still there after a visit to the plates (the page
+  // calls load() on entering); once a write holds again, load() reads storage as before.
+  const kept = {}; let blocked = true;
+  globalThis.localStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { if (blocked) throw new Error('quota'); kept[k] = String(v); } };
+  try {
+    const free = freeBench();
+    assert.equal(free.add('mirror'), true);
+    free.load();
+    assert.deepEqual(free.items().map(it => it.k), ['lamp', 'prism', 'receiver', 'receiver', 'mirror'], 'a layout that could not be saved stays for the session');
+    blocked = false;
+    free.dial(.5); // a write that holds
+    kept[FREE_KEY] = JSON.stringify({ v: 1, items: [{ k: 'lamp', x: 44, y: 196, a: 0, band: -1 }] }); // another tab saves
+    free.load();
+    assert.deepEqual(free.items().map(it => it.k), ['lamp'], 'with storage working the saved layout is read on entering');
+  } finally { delete globalThis.localStorage; }
 }
 console.log('ok   splitlight logic: turns, daily run, free layout');

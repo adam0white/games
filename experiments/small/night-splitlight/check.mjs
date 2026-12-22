@@ -790,7 +790,23 @@ async function tester({ engine }) {
     const openPlate = async n => { await page.goto(withAgent(`${url}?labPlate=${n}`)); await waitForScreen(page, 'play'); };
     const setting = async (id, value) => { await page.click('#pause'); await page.click(`#options [data-setting="${id}"] [data-value="${value}"]`); await page.click('#resume'); await waitForScreen(page, 'play'); };
 
+    // Review 2: hold the dial, turn it away, press a key that moves nothing (Shift), turn it back, let go. One drag.
+    const shiftDrag = async () => {
+      await openPlate(2);
+      const from = Math.round((await state(page)).position * 1000);
+      const dial = await page.locator('#angle').boundingBox();
+      await page.mouse.move(dial.x + dial.width * .5, dial.y + dial.height / 2); await page.mouse.down();
+      const to = tick => page.evaluate(tick => { const d = document.getElementById('angle'); d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); }, tick);
+      await to(400);
+      await page.keyboard.down('Shift'); await page.keyboard.up('Shift');
+      await to(from);
+      await page.mouse.up(); await sleep(40);
+      const turns = (await state(page)).turns;
+      await openPlate(2);
+      return turns;
+    };
     // ---- Turns: On moving (the default) ----
+    assert.equal(await shiftDrag(), 1, 'On moving: Shift during a drag of the dial does not split it into two turns');
     await openPlate(2);
     const start = (await state(page)).position;
     let seen = await dragBench(page, [60, 0]);
@@ -799,7 +815,7 @@ async function tester({ engine }) {
     assert.equal((await state(page)).turns, 1, 'and a drag back to where it began still costs it');
     // ---- Turns: On release ----
     await setting('turns', 'release');
-    await openPlate(2);
+    assert.equal(await shiftDrag(), 0, 'On release: a drag of the dial that ends where it began costs nothing, Shift or no Shift');
     seen = await dragBench(page, [60, 0]);
     assert.notEqual(seen[0].position, start, 'On release: the beam still follows the drag');
     assert.equal(seen[0].turns, 0, 'On release: no turn while the drag is held');
@@ -891,11 +907,13 @@ async function tester({ engine }) {
     assert.deepEqual(await run(), { last: DAY, run: 1, best: 5 }, 'the next bench starts a new run and keeps the longest');
     assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day');
     assert.doesNotMatch(await page.innerText('#result'), /lost|broke|ended|reset/i, 'no loss wording on the result');
+    // The daily's own record is never read as a credit (it cannot say when its bench was finished): a first run is one day.
     await seedDaily({ 'night-splitlight:daily': JSON.stringify({ day: PAST, turns: 3, par: 2, seconds: 9.5 }) });
     assert.equal(await run(), null, 'reading the run writes nothing');
-    assert.equal(await page.innerText('#optics'), 'Daily run: 1 day', 'a run starts from the day the daily record holds');
+    assert.equal(await page.innerText('#optics'), '', 'the daily record alone shows no run');
     await solveByClick(page);
-    assert.deepEqual(await run(), { last: DAY, run: 2, best: 2 }, 'yesterday\'s stored daily and today\'s make two');
+    assert.deepEqual(await run(), { last: DAY, run: 1, best: 1 }, 'the first credit starts a run of one');
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [runKey, JSON.stringify({ last: DAY, run: 2, best: 2 })]);
     const before = [await run(), await page.evaluate(() => localStorage.getItem('night-splitlight:daily'))];
     await page.goto(withAgent(`${url}?daily&day=${PAST}`)); await waitForScreen(page, 'play');
     assert.equal(await page.innerText('#optics'), '', 'a shared past bench shows no run');
@@ -906,13 +924,17 @@ async function tester({ engine }) {
     assert.equal(await page.innerText('#optics'), 'Günlük seri: 2 gün');
     await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
     // A run that cannot be written: the card shows the run as it was and says the progress is this session's.
-    await seedDaily({ 'night-splitlight:daily': JSON.stringify({ day: PAST, turns: 3, par: 2, seconds: 9.5 }) });
+    // The daily's record is written first, as it always was, so it holds today's result even then.
+    await seedDaily({ [runKey]: JSON.stringify({ last: PAST, run: 3, best: 3 }), 'night-splitlight:daily': JSON.stringify({ day: PAST, turns: 3, par: 2, seconds: 9.5 }) });
     await page.evaluate(k => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === k) throw new Error('quota'); return set.call(this, key, value); }; }, runKey);
     await solveByClick(page);
-    assert.equal(await run(), null);
-    assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day', 'a lost write shows the run as it was');
+    assert.deepEqual(await run(), { last: PAST, run: 3, best: 3 });
+    assert.equal(await page.textContent('#teaser'), 'Daily run: 3 days', 'a lost write shows the run as it was');
     assert.match(await page.innerText('#result-line'), /Progress lasts for this session\./, 'and the card says so');
-    await page.goto(withAgent(url)); await waitForScreen(page, 'play'); // a fresh page: storage takes writes again
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:daily')).day), DAY, 'the daily result itself was saved');
+    await page.goto(withAgent(`${url}?daily`)); await waitForScreen(page, 'play'); // a fresh page: storage takes writes again
+    await solveByClick(page);
+    assert.deepEqual(await run(), { last: DAY, run: 4, best: 4 }, 'the credit is given once, when the write holds');
     // A date that is no date in either record: the page opens, shows no run and starts one.
     await seedDaily({ [runKey]: JSON.stringify({ last: '2026-10-30', run: 2, best: 2 }), 'night-splitlight:daily': JSON.stringify({ day: '2026-11-40', turns: 3, par: 2, seconds: 9.5 }) });
     assert.equal(await page.innerText('#optics'), '');
@@ -1009,6 +1031,22 @@ async function tester({ engine }) {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:free')).items.length), layout.length);
     await page.click('#pause'); await page.click('#restart'); await waitForScreen(page, 'play');
     assert.deepEqual((await state(page)).free.items.map(it => it.k), ['lamp', 'prism', 'receiver', 'receiver'], 'Reset bench puts the first layout back');
+    // Review 2: a carry ends before another part is chosen by keyboard. Carry the prism from 180 to 210, press Next part
+    // with the keyboard, move on to 215: the prism is saved at 210 and the receiver now chosen has not moved.
+    {
+      const at = x => [field.x + x * unit, field.y + 196 * unit];
+      await page.mouse.move(...at(180)); await page.mouse.down();
+      await page.mouse.move(...at(210), { steps: 4 });
+      await page.focus('#free-tools [data-tool="next"]'); await page.keyboard.press('Enter');
+      await page.mouse.move(...at(215), { steps: 3 }); await page.mouse.move(...at(260), { steps: 3 });
+      const held = await state(page);
+      await page.mouse.up();
+      const after = await state(page);
+      assert.equal(after.free.selected, 2, 'Next part chose the receiver');
+      assert.deepEqual([held.free.items[2].a, after.free.items[2].a], [35, 35], 'the press that carried the prism does not move the part chosen next');
+      assert.ok(Math.abs(after.free.items[1].x - 210) < 1.5, 'the prism stays where the carry ended: ' + after.free.items[1].x);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:free')).items), after.free.items, 'and that is what is saved');
+    }
     // With every part removed there is nothing to turn: the dial is off, also after the pause card.
     for (let i = 0; i < 4; i++) await page.click('#free-tools [data-tool="remove"]');
     assert.equal((await state(page)).free.items.length, 0);
