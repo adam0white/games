@@ -43,6 +43,10 @@ const server = createServer(async (request, response) => {
 });
 
 const view = page => page.evaluate(() => window.podwireView());
+async function step(name, action) {
+  try { return await action(); }
+  catch (error) { throw new Error(name + ': ' + error.message, { cause: error }); }
+}
 
 // Review 2026-12-07 F5: on Peony a press on the moving wire inside the peg's padding takes the wire; the peg itself still clamps.
 {
@@ -261,6 +265,7 @@ async function run(name, base) {
     await hand.pull(99, 12);
     await hand.release();
     assert.equal((await view(page)).plucks, 1);
+    await step('Plate II reports the short wave', () => page.getByText('Wave fell short. Pull farther.').waitFor());
     await page.tap('#pause');
     const paused = await view(page);
     assert.equal(paused.screen, 'paused');
@@ -276,6 +281,7 @@ async function run(name, base) {
     await page.tap('#retry');
     await ready(page);
     assert.deepEqual([(await view(page)).level, (await view(page)).plucks], [2, 0]);
+    assert.equal(await page.locator('#feedback').textContent(), '', 'restart clears the short-wave message');
     await page.goto('about:blank');
     await page.goBack();
     await page.waitForFunction(() => window.podwireView?.().level === 2, null, { polling: 100 });
@@ -630,7 +636,45 @@ try {
     assert.notEqual(await page.evaluate(() => podwireView().grip), null, 'Enter takes the wire');
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
     await page.waitForFunction(() => podwireView().plucks === 1 && podwireView().grip === null);
+    await step('Plate I shows the result without the key guide', () => page.locator('#won.on').waitFor());
+    assert.equal(await page.locator('.kit-keys').isVisible(), false);
   }); console.log('ok   night-podwire by keys'); }
+  if (!selected.includes('webkit')) await keyPlay(chromium, base + route + '?lang=en', async page => {
+    const press = (name, key) => step('Plate III ' + name, () => page.keyboard.press(key));
+    await tabTo(page, '#board'); await keyShown(page, '#board');
+    assert.equal((await view(page)).level, 3);
+    await press('take wire', 'Enter');
+    await press('shallow pull', 'ArrowDown');
+    await press('release short wave', 'Enter');
+    await step('Plate III reports the short wave', () => page.getByText('Wave fell short. Pull farther.').waitFor());
+    const tip = await page.locator('.kit-keys').boundingBox(), controls = await page.locator('#controls').boundingBox();
+    assert.ok(tip.y >= controls.y + controls.height, 'the key guide is below the count and miss message');
+    await press('take wire again', 'Enter');
+    assert.equal(await page.locator('#feedback').innerText(), 'Wire held. Press Down to pull.');
+    for (let n = 1; n <= 11; n++) {
+      if (n === 6) {
+        const before = await boardRect(page);
+        await page.setViewportSize({ width: 390, height: 720 });
+        await step('Plate III board resizes during the pull', () => page.waitForFunction(w => document.querySelector('#board').clientWidth !== w, Math.round(before.width)));
+      }
+      await press('Down ' + n, 'ArrowDown');
+      const s = await view(page);
+      assert.deepEqual([s.grip, s.plucks, Math.round(s.wire[26])], [26, 1, Math.min(86, n * 8)], 'still holding at Down ' + n);
+    }
+    assert.match(await page.locator('#feedback').innerText(), /86\/86/);
+    await press('release full pull', 'Enter');
+    await step('Plate III opens both pods', () => page.locator('#won.on').waitFor());
+    assert.equal((await view(page)).opened, 2);
+    assert.equal(await page.locator('#feedback').textContent(), '');
+    assert.equal(await page.locator('.kit-keys').isVisible(), false);
+    await page.goto(base + route + '?keys=1&lang=tr');
+    await step('Turkish key guide appears without Tab', () => page.locator('.kit-keys.assist.on').waitFor());
+    assert.match(await page.locator('.kit-keys').innerText(), /Tuşlar/);
+    await press('take wire with assist', 'Enter');
+    await press('leave board with Tab', 'Tab');
+    assert.equal((await view(page)).grip, null);
+    assert.match(await page.locator('#feedback').innerText(), /iptal edildi/);
+  }, { init: () => localStorage.setItem('night-podwire:book', JSON.stringify({ v: 1, reached: 3, done: false, best: {} })) });
   // Review 2026-12-07 F1: keys reach Milkweed's second winding (IV) and Wallflower's peg (XVII).
   if (!selected.includes('webkit')) {
     for (const [level, check] of [[4, async page => {
