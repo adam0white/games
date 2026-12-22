@@ -905,6 +905,17 @@ test('sign-out clears only the record and shared name, and only once the session
   assert.deepEqual(Object.fromEntries(storage.map), keep);
 });
 
+// ---- Review round three 2026-12-10. Key sets are the games' own (read from their code, 2026-12-10). ----
+
+// plan() for one group after a take: the state before it (pre), what was taken, what is here now, when; `had` is whether
+// this device had any key or database of the game before the take (a tab of it could be open).
+async function afterTake(slug, pre, taken, here, when, had = Object.keys(pre).length > 0, dbs = {}) {
+  const d = (ls, db = {}) => describeGroup(slug, { localStorage: ls, indexedDB: db });
+  const now = 10_000_000;
+  const [P, T, H] = [await d(pre, dbs.pre), await d(taken, dbs.taken), await d(here, dbs.here)];
+  return plan({ record: { groups: { [slug]: { v: 2, h: T.h, t: now, ...takeMark(P, T, now, had) } } }, local: { [slug]: { ...H, real: true } }, server: { [slug]: S(2) }, now: now + (when === 'after' ? TAKE_WINDOW + 1000 : 60_000) })[slug];
+}
+
 test('H1: a game opened here before the take needs positive evidence that a change descends from what was taken', async () => {
   // Grapevine: no night, day or level in its save; opening it writes nothing, a pace setting was chosen here before.
   const pre = { 'grapevine:set:pace': 'slow' };
