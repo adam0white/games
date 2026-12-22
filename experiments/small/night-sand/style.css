@@ -127,3 +127,10 @@ body[data-screen="result"] footer, body[data-screen="result"] #pause { visibilit
   #paused .card h2 { font-size:26px; margin-bottom:2px; }
   #options button { min-height:36px; margin-top:2px; }
 }
+/* Bed 10's card holds two ways on: the garden, as it always did, and the far beds. They share a row under the title. */
+#walk { gap:6px; padding:0 11px; font-size:13px; }
+#walk svg { width:19px; }
+#result.last .card { grid-template-columns:auto minmax(0,1fr) minmax(0,1fr); }
+#result.last .card > div:first-of-type { grid-column:2/-1; }
+#result.last #next, #result.last #walk { grid-column:span 1; justify-self:stretch; justify-content:center; }
+#result.last #next { grid-column:1/3; }

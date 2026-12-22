@@ -8,9 +8,10 @@
 // at least two days ahead; bots.mjs pins far beds 11 and 27, the day 2026-12-24, and one hash over far beds 11 to 210 and 400 days, and plays them.
 // Pure: bots and checks load it in Node.
 import { fnv1a, mulberry32 } from '../../kit/seed.js';
-import { grade, toward } from '../../kit/curve.js';
 
 export const FAR_FROM = 11;
+// The last far bed. A stored number past it (a broken or edited save) is read as this one.
+export const FAR_MAX = 100000;
 export const KINDS = ['pile', 'seed', 'lamp', 'layers', 'sieve', 'hand', 'stop', 'hopper'];
 const WINDY = new Set(['pile', 'seed', 'layers', 'hand', 'sieve']);
 const pick = (r, a, b) => a + Math.floor(r() * (b - a + 1));
@@ -36,38 +37,44 @@ function blow(bed, kind, r, tier, chance) {
   if (WINDY.has(kind) && r() < chance) { bed.wind = r() < 0.5 ? -1 : 1; bed.windEvery = tier > 0.5 && r() < 0.5 ? 2 : 3; }
   return bed;
 }
-// The order of kinds in a round of far beds. Round 0 is KINDS as written; later rounds are shuffled by their own seed,
-// and a round never opens with the kind that closed the one before.
-const rounds = [KINDS];
+// The order of kinds in a round of far beds. Round 0 is KINDS as written; a later round is shuffled by its own seed.
+// A round never opens with the kind that closed the one before: when its shuffle would, its first two kinds change
+// places. A round's last kind is therefore always its shuffle's last, so only two shuffles are made, however far the
+// round is.
+function shuffled(round) {
+  if (round <= 0) return KINDS;
+  const r = mulberry32(fnv1a('night-sand:far-round:1:' + round)), order = [...KINDS];
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  return order;
+}
 function orderOf(round) {
-  for (let k = rounds.length; k <= round; k++) {
-    const r = mulberry32(fnv1a('night-sand:far-round:1:' + k)), order = [...KINDS];
-    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    if (order[0] === rounds[k - 1].at(-1)) order.push(order.shift());
-    rounds.push(order);
-  }
-  return rounds[round];
+  const order = shuffled(round);
+  if (round <= 0 || order[0] !== shuffled(round - 1).at(-1)) return order;
+  return [order[1], order[0], ...order.slice(2)];
 }
 
 // Far bed n (11 and up). Eight beds make a round with each kind once; the first round keeps the order of KINDS and
-// its first two beds are calm. The numbers harden along the kit's one gradient and never pass their limits.
+// its first two beds are calm. The numbers harden along the kit's gradient shape and never pass their limits.
 export function farBed(n) {
-  n = Math.max(FAR_FROM, Math.floor(n) || FAR_FROM);
+  n = Math.min(FAR_MAX, Math.max(FAR_FROM, Math.floor(n) || FAR_FROM));
   const k = n - FAR_FROM, round = Math.floor(k / KINDS.length);
   const kind = orderOf(round)[k % KINDS.length];
   const id = 'far:' + n, r = mulberry32(fnv1a('night-sand:1:' + id));
-  const tier = toward(0, 1, grade(k, 12));
+  // k / (k + 12) is the kit's gradient toward(0, 1, grade(k, 12)) written without exp and log, which can differ in
+  // the last bit between browsers; kept to two decimals so every engine makes the same bed.
+  const tier = Math.round(100 * k / (k + 12)) / 100;
   return { ...blow(shape(kind, r, tier), kind, r, tier, k < 2 ? 0 : 0.6), id, far: n, level: n, seed: fnv1a(id) || 1 };
 }
 
 // The bed of a UTC day ('YYYY-MM-DD'). Two days in a row are never the same kind.
 export function dailyBed(day) {
   const dn = Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5);
+  if (!Number.isFinite(dn)) throw new RangeError('dailyBed: not a day: ' + day);
   // Within a block of eight days 3n mod 8 visits every kind once. Where a new block would open with the kind that
   // closed the last one, that day takes the kind four places on.
   const raw = n => (((3 * n + fnv1a('night-sand:day-round:1:' + Math.floor(n / 8)) % 8) % 8) + 8) % 8;
   const kind = KINDS[raw(dn) === raw(dn - 1) ? (raw(dn) + 4) % 8 : raw(dn)];
   const id = 'daily:' + day, r = mulberry32(fnv1a('night-sand:1:' + id));
-  const tier = 0.25 + 0.5 * r();
+  const tier = Math.round(100 * (0.25 + 0.5 * r())) / 100;
   return { ...blow(shape(kind, r, tier), kind, r, tier, 0.5), id, daily: day, level: 100, seed: fnv1a(id) || 1 };
 }

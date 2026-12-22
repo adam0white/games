@@ -1,6 +1,7 @@
 import { W, H, create, step, press, move, release, grips } from './sim.js';
 import { renderer } from './art.js';
-import { farBed, dailyBed, FAR_FROM } from './beds.js';
+import { farBed, dailyBed, FAR_FROM, FAR_MAX } from './beds.js';
+import { counter, realDay } from './tally.js';
 import { t, lang, apply, setLang, langs } from './words.js';
 import { NAMES } from '../../kit/lang.js';
 import { drag } from '../../kit/drag.js?v=2';
@@ -16,7 +17,6 @@ import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
 import { utcDay } from '../../kit/daily.js';
-import { askedDay } from '../../kit/seed.js';
 import { tomorrow } from '../../kit/tomorrow.js';
 
 playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -44,7 +44,12 @@ function store() {
 // the moves of each day's bed. Old code never reads this key; night-sand:save keeps its shape and meaning.
 const moreKey = 'night-sand:more';
 const tally = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, n]) => Number.isSafeInteger(n) && n > 0));
-const readMore = () => { const m = readJson(moreKey) || {}; return { v: 1, far: Number.isSafeInteger(m.far) && m.far >= FAR_FROM ? m.far : 0, moves: tally(m.moves), daily: tally(m.daily) }; };
+// `at` is the far bed the player is on (0 while on beds 1 to 10), so a reload returns to the bed they left.
+const dayTally = o => Object.fromEntries(Object.entries(tally(o)).filter(([day]) => realDay(day) && day <= utcDay()));
+const readMore = () => {
+  const m = readJson(moreKey) || {}, far = Number.isSafeInteger(m.far) && m.far >= FAR_FROM ? Math.min(m.far, FAR_MAX) : 0;
+  return { v: 1, far, at: Number.isSafeInteger(m.at) && m.at >= FAR_FROM && m.at <= far ? m.at : 0, moves: tally(m.moves), daily: dayTally(m.daily) };
+};
 const more = readMore();
 function storeMore() {
   const latest = readMore();
@@ -56,12 +61,16 @@ function storeMore() {
 }
 const params = new URLSearchParams(location.search);
 // The day's bed follows the UTC day, as every daily does (kit/daily.js). ?day=YYYY-MM-DD is for checks and shared links.
-const today = () => askedDay(params.get('day'), utcDay());
+// A past or future day in the address is a visit: it is played, nothing of it is kept, and the card says so.
+// An address that is not a real day is ignored.
+const today = () => utcDay();
+const askedDayBed = () => realDay(params.get('day')) || today();
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 let bed, screen, fromBook, pointer = null, keyboard = null, keyboardFocus = false, started, previousTime, debt = 0;
 let elapsed, endAt, releasedAt, lastPaint, lastMeter, mouseStart, mouseGate, frameCost = 0, wonAt = null;
-let settled = false, moves = 0, movesBefore = null;
+let settled = false, moves = 0, movesBefore = null, eased = false;
+const scoops = counter();
 let inkFlow = 0, soundAt = 0, crunchAt = 0, lastLifted = 0, noiseGain, noiseFilter, gritGain, gritFilter, windGain, lastGate = null, scrapeAt = 0;
 // ?v=b keeps the old constant one-cell-a-tick fall; the default lets grains speed up as they drop.
 const GRAVITY = params.get('v') !== 'b';
@@ -161,8 +170,13 @@ const label = () => far() ? t('bedFar', { n: far() }) : daily() ? t('bedDaily', 
 // The fewest moves are kept per bed, never for bed 1 (whether it should score is the owner's open question) and
 // never for a run with an easing setting on.
 const tallyId = () => far() ? 'far:' + far() : campaign() && bed.level > 1 ? String(bed.level) : '';
-const plain = () => GRAVITY && !options.changed().length;
-const movesText = n => n === 1 ? t('oneMove') : t('moves', { n });
+// Settings apply at once, so a bed is eased from the moment any easing setting was on during it, and stays so
+// until it is started again (2026-12-23: a setting switched back before the win used to keep a best).
+const plainNow = () => GRAVITY && !options.changed().length;
+const plain = () => !eased;
+// A bed with a board counts handfuls and takes of the board together: "moves". Any other bed counts handfuls.
+const movesText = n => bed.gate ? (n === 1 ? t('oneMove') : t('moves', { n })) : n === 1 ? t('oneHandful') : t('handfuls', { n });
+const visit = () => !!daily() && daily() !== today();
 const setText = (id, text) => { const node = el(id); if (node.textContent !== text) node.textContent = text; };
 function words() {
   apply();
@@ -253,7 +267,7 @@ const options = gameSettings('night-sand', {
   touchPour: { values: ['rest', 'lift'], def: 'rest' }
 }, { rec });
 const redrawOptions = options.panel(el('options'), {
-  label: id => t(id), name: (_, value) => t(value), onChange: describe
+  label: id => t(id), name: (_, value) => t(value), onChange: () => { if (bed && !plainNow()) eased = true; describe(); }
 });
 let runOpen = false;
 const modeOf = () => far() ? 'far' : daily() ? 'daily' : bed.level ? 'bed' : 'garden';
@@ -275,6 +289,8 @@ function start(level, made = null) {
   bed = made ? create(made.level, made.seed, { gravity: GRAVITY, bed: made })
     : create(level, level ? 553 + level * 971 : crypto.getRandomValues(new Uint32Array(1))[0], { gravity: GRAVITY });
   moves = 0;
+  scoops.reset();
+  eased = !plainNow();
   movesBefore = null;
   lastGate = null;
   tomorrow('#result .card', { on: false });
@@ -294,6 +310,10 @@ function start(level, made = null) {
   masthead();
   Object.assign(bed.hand,{x:bed.hint.x,y:bed.hint.y});
   if (campaign() && save.level !== level) { save.level = level; store(); }
+  // Where a reload returns to: the far bed being played, or beds 1 to 10 (save.level). The garden and the day's bed
+  // are visits and leave it alone.
+  const at = far() ? far() : campaign() ? 0 : more.at;
+  if (at !== more.at || (far() && !more.far)) { more.at = at; if (far()) more.far = Math.max(more.far, FAR_FROM); storeMore(); }
   show('play');
   audio.release();
   draw();
@@ -309,7 +329,7 @@ function drop() {
   const id = pointer;
   pointer = null;
   keyboard = null;
-  if (bed?.hand.down) { release(bed); releasedAt = elapsed; rememberGarden(); }
+  if (bed?.hand.down) { release(bed); releasedAt = elapsed; rememberGarden(); countMove(); }
   gateDrag.reset();
   if (id !== null && field.hasPointerCapture(id)) field.releasePointerCapture(id);
 }
@@ -337,11 +357,12 @@ function settle() {
   if (won) {
     // Far beds and the day's bed never touch the old save: their progress lives in night-sand:more.
     const id = tallyId(), fair = plain() && moves > 0;
+    const kept = daily() && !visit();
     movesBefore = (daily() ? more.daily[daily()] : more.moves[id]) ?? null;
-    if (far()) more.far = Math.max(more.far, far() + 1);
+    if (far()) more.far = Math.min(FAR_MAX, Math.max(more.far, far() + 1));
     if (id && fair) more.moves[id] = Math.min(more.moves[id] ?? moves, moves);
-    if (daily() && fair) more.daily[daily()] = Math.min(more.daily[daily()] ?? moves, moves);
-    if (far() || ((id || daily()) && fair)) storeMore();
+    if (kept && fair) more.daily[daily()] = Math.min(more.daily[daily()] ?? moves, moves);
+    if (far() || ((id || kept) && fair)) storeMore();
     rec.event('bed-cleared', { level: bed.level, kind: bed.kind, mode: modeOf(), moves });
   }
   runEnd(won ? 'won' : 'lost');
@@ -353,15 +374,20 @@ function finish() {
   settle();
   audio.hold();
   el('next').hidden = !won || !!daily();
-  setText('advance', t(campaign() && bed.level === 10 ? 'walkOn' : 'next'));
+  // Bed 10 keeps its way into the garden; the way on to the far beds sits beside it.
+  const last = campaign() && bed.level === 10;
+  setText('advance', t(last ? 'enterGarden' : 'next'));
+  el('walk').hidden = !won || !last;
+  el('result').classList.toggle('last', won && last);
   setText('result-title', won ? t('done' + wordsOf()) : t(bed.ending === 'overfill' ? 'lostOverfill' : 'lostEmpty'));
   // Bed 1 keeps its exposure line. Every later bed says how many moves it took and the fewest so far.
   const line = !won ? '' : campaign() && bed.level === 1 ? t('exposed', { n: Math.round(100 * bed.progress) })
+    : visit() ? t('dayVisit', { day: shortDay(daily()) })
     : !moves ? '' : !plain() ? t('movesEased', { m: movesText(moves) })
     : movesBefore === null ? movesText(moves) : moves < movesBefore ? t('movesNew', { m: movesText(moves), best: movesBefore })
     : t('movesBest', { m: movesText(moves), best: movesBefore });
   setText('exposure', line);
-  tomorrow('#result .card', { on: won && !!daily(), zone: 'utc', day: daily(), lang });
+  tomorrow('#result .card', { on: won && !!daily() && !visit(), zone: 'utc', day: daily(), lang });
   positionResult();
   el('result-icon').setAttribute('href', '#i-' + icon(bed));
   masthead();
@@ -417,10 +443,11 @@ function langAddress() { try { const u = new URL(location.href); if (u.searchPar
 el('pause').onclick = pause;
 el('resume').onclick = resume;
 const startFar = (n = more.far || FAR_FROM) => { const made = farBed(n); start(made.level, made); };
-const startDaily = () => { const made = dailyBed(today()); start(made.level, made); };
+const startDaily = (day = today()) => { const made = dailyBed(day); start(made.level, made); };
 el('restart').onclick = el('retry').onclick = () => start(bed.level, bed.bed.id ? bed.bed : null);
-el('next').onclick = () => far() ? startFar(far() + 1) : bed.level === 10 ? startFar() : start(bed.level + 1);
-el('book-daily').onclick = startDaily;
+el('next').onclick = () => far() ? startFar(far() + 1) : start(bed.level === 10 ? 0 : bed.level + 1);
+el('walk').onclick = () => startFar();
+el('book-daily').onclick = () => startDaily();
 el('book-far').onclick = () => startFar();
 el('garden').onclick = el('book-garden').onclick = el('to-garden').onclick = () => start(0);
 el('book').onclick = el('result-book').onclick = openBook;
@@ -472,13 +499,11 @@ function locationInBed(e) {
   return { x: (e.clientX - r.left) * W/r.width, y: (e.clientY - r.top) * H/r.height };
 }
 function canTouch() { return screen === 'play' && bed.status === 'play'; }
-// A move is a press that takes sand or takes the board. A press on nothing is not one.
-// It is counted once, when the press first holds something: a press in the air that drags down into the sand counts too.
-let moveCounted = true;
-function countMove(fresh = false) {
-  if (fresh) moveCounted = false;
-  if (moveCounted || !bed.level || !bed.hand.down || !(bed.hand.board || bed.hand.load > 0)) return;
-  moveCounted = true; moves++; lastMeter = null;
+// What is counted is in tally.js: each time the hand goes from holding nothing to holding a handful or the board.
+function countMove() {
+  if (!bed.level) return;
+  const n = scoops.see(bed.hand);
+  if (n !== moves) { moves = n; lastMeter = null; }
 }
 field.addEventListener('pointerdown', e => {
   if (!canTouch() || keyboard || pointer !== null || e.button !== 0) { e.stopImmediatePropagation(); return; }
@@ -495,7 +520,7 @@ field.addEventListener('pointerdown', e => {
     mouseStart = x; mouseGate = bed.gate.x;
     press(bed, mouseGate, bed.gate.y);
   } else press(bed,x,y);
-  countMove(true);
+  countMove();
 });
 field.addEventListener('pointermove', e => {
   if (pointer !== e.pointerId || !canTouch()) { e.stopImmediatePropagation(); return; }
@@ -544,7 +569,7 @@ window.addEventListener('keydown', e => {
       runBegin();
       audio.unlock();
       press(bed,x,y);
-      countMove(true);
+      countMove();
     }
   } else if (e.key.startsWith('Arrow')) {
     e.preventDefault();
@@ -588,6 +613,7 @@ function frame(now) {
       while (debt >= 1/60 && bed.status === 'play') {
         if ((keyboard && (manualPour || performance.now() < keyCarryUntil)) || (liftPour && pointer !== null)) { bed.hand.speed = Math.max(bed.hand.speed || 0, 2); bed.hand.drip = 0; }
         step(bed); debt -= 1/60;
+        countMove();
         inkFlow += .15 * (bed.flow - inkFlow);
       }
       if (!bed.hand.down) rememberGarden();
@@ -629,8 +655,8 @@ const tip = keyLine(keyText);
 if (tip.el) el('table').querySelector('footer').after(tip.el);
 settings();
 // A player who has walked on from bed 10 comes back to the far bed they reached; ?daily=1 opens the day's bed.
-if (params.get('daily') === '1') startDaily();
-else if (save.completed >= 10 && more.far) startFar();
+if (params.get('daily') === '1') startDaily(askedDayBed());
+else if (save.completed >= 10 && more.at) startFar(more.at);
 else start(save.level);
 hint(field, { kind:'hold-and-move', key:'night-sand:hint', played:save.completed>0,
   when:() => canTouch() && !started && campaign() && bed.level === 1, label:t('hintLabel'),

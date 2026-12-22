@@ -366,7 +366,7 @@ console.log('Same-seed replay matches every state field; adjacent seed differs.'
 console.log('Recoveries: buried release, bottom-row hand, board past its stop, bed 6 hint, overburied seed hints: all hold.');
 
 // ---- Past bed 10 (2026-12-22): far beds and the day's bed, made by beds.js ----
-const { farBed, dailyBed, KINDS, FAR_FROM } = await import('./beds.js');
+const { farBed, dailyBed, KINDS, FAR_FROM, FAR_MAX } = await import('./beds.js');
 const kindOf = b => b.hopper ? 'hopper' : b.byHand ? 'hand' : b.stop ? 'stop' : b.kind;
 for (let level = 0; level <= 10; level++) {
   const s = create(level, 5);
@@ -381,11 +381,19 @@ assert.equal(JSON.stringify(dailyBed('2026-12-24')), '{"kind":"sieve","fineShare
 {
   const { fnv1a } = await import('../../kit/seed.js');
   const all = [...Array.from({ length: 200 }, (_, i) => farBed(FAR_FROM + i)), ...Array.from({ length: 400 }, (_, i) => dailyBed(new Date(Date.UTC(2026, 11, 20) + i * 864e5).toISOString().slice(0, 10)))];
-  assert.equal(fnv1a(JSON.stringify(all)), 817107499, 'the made beds changed: 200 far beds and 400 days must stay as shipped');
+  assert.equal(fnv1a(JSON.stringify(all)), 2647689698, 'the made beds changed: 200 far beds and 400 days must stay as shipped');
 }
 for (let round = 0; round < 30; round++) {
   const kinds = Array.from({ length: KINDS.length }, (_, i) => kindOf(farBed(FAR_FROM + round * KINDS.length + i)));
   assert.deepEqual([...kinds].sort(), [...KINDS].sort(), 'each round of far beds holds every kind once');
+}
+for (let n = FAR_FROM; n < FAR_FROM + 4000; n++) assert.notEqual(kindOf(farBed(n)), kindOf(farBed(n + 1)), 'two far beds in a row are different kinds: ' + n);
+// A stored far number of any size costs nothing to open and is read as the last far bed.
+{
+  const began = performance.now(), huge = farBed(Number.MAX_SAFE_INTEGER);
+  assert.equal(huge.far, FAR_MAX);
+  assert.ok(performance.now() - began < 50, 'a huge far number opens at once');
+  assert.throws(() => dailyBed('2026-13-45'), RangeError, 'a day that is not a day makes no bed');
 }
 const dayAt = n => new Date(Date.UTC(2026, 11, 20) + n * 864e5).toISOString().slice(0, 10);
 for (let n = 0; n < 800; n++) assert.notEqual(kindOf(dailyBed(dayAt(n))), kindOf(dailyBed(dayAt(n + 1))), 'two days in a row are different kinds: ' + dayAt(n));
@@ -452,3 +460,48 @@ const slowRows = [4, 7, 8, 9].map(level => {
 });
 assert.equal(slowHand(4, 120, false), 0, 'by default a two-second carry does not clear bed 4 in 30 handfuls (the reason the setting exists)');
 console.log('Two-second carries, handfuls to clear:', slowRows.join('; '));
+
+// What "fewest" counts (2026-12-23, tally.js). One press that takes a handful, lets it pour out at rest and takes a
+// second one without lifting has taken two handfuls, not one: counting presses let a single unbroken press clear
+// bed 4 and far bed 11 "in 1 move".
+{
+  const { counter, realDay } = await import('./tally.js');
+  // One press, three trips: dig down at the cue, carry to its end, stay until the handful has poured (or, where a
+  // resting hand keeps some, for 150 ticks), come back and dig again without lifting.
+  const chained = level => {
+    const s = level > 10 ? (b => create(b.level, b.seed, { bed: b }))(farBed(level)) : create(level, 553 + level * 971);
+    wait(s, 60);
+    const c = counter(), h = { ...s.hint }, seen = [];
+    const go = (x1, y1, x2, y2, ticks) => { for (let j = 1; j <= ticks; j++) { move(s, x1 + (x2 - x1) * j / ticks, y1 + (y2 - y1) * j / ticks); c.see(s.hand); step(s); c.see(s.hand); } };
+    press(s, h.x, h.y); c.see(s.hand);
+    for (let trip = 0; trip < 3 && s.status === 'play'; trip++) {
+      go(h.x, h.y, h.x, h.y + 8, 6);
+      const took = s.hand.load;
+      go(h.x, h.y + 8, h.toX, h.toY, 14);
+      for (let j = 0; j < 150 && s.hand.load > 0 && s.status === 'play'; j++) { step(s); c.see(s.hand); }
+      seen.push([took, s.hand.load]);
+      go(h.toX, h.toY, h.x, h.y - 6, 14);
+    }
+    release(s); c.see(s.hand);
+    assert.equal(mass(s), s.total);
+    return { counted: c.n, seen };
+  };
+  for (const level of [4, 11]) {
+    const run = chained(level), trips = run.seen.filter(([took]) => took > 0).length;
+    assert.ok(trips >= 2, `the unbroken press took sand on at least two trips on bed ${level}: ${JSON.stringify(run.seen)}`);
+    assert.ok(run.counted >= trips, `one unbroken press on bed ${level} counts each handful (${run.counted} for ${trips} trips: ${JSON.stringify(run.seen)}), not 1`);
+  }
+  const c = counter();
+  assert.equal(c.see({ down: true, load: 0 }), 0, 'a press on nothing is not counted');
+  assert.equal(c.see({ down: true, load: 3 }), 1);
+  assert.equal(c.see({ down: true, load: 90 }), 1, 'a handful that grows is one handful');
+  assert.equal(c.see({ down: true, load: 87 }), 1);
+  assert.equal(c.see({ down: true, load: 89 }), 1, 'a few grains dripped and taken again are the same handful');
+  assert.equal(c.see({ down: true, load: 40 }), 1);
+  assert.equal(c.see({ down: true, load: 75 }), 2, 'sand taken after pouring is a second handful, though the first had not run out');
+  assert.equal(c.see({ down: false, load: 0 }), 2);
+  assert.equal(c.see({ down: true, board: true, load: 0 }), 3, 'taking the board counts');
+  assert.equal(c.see({ down: true, board: true, load: 0 }), 3);
+  assert.deepEqual(['2026-12-24', '2026-13-45', '2026-02-30', '24-12-2026', '', null].map(realDay), ['2026-12-24', '', '', '', '', ''], 'only a real calendar day is a day');
+  console.log('One unbroken press: every handful it takes on bed 4 and far bed 11 is counted.');
+}
