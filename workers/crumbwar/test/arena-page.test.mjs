@@ -787,7 +787,7 @@ test('the queue stops polling at closure and leaves the local game running', asy
   const count = p.calls.length;
   await p.poll();
   assert.equal(p.calls.length, count);
-  assert.equal(p.get('feedback').textContent, 'Bu ay için tüm masalar dolu.');
+  assert.equal(p.get('feedback').textContent, 'Şimdilik tüm masalar dolu. Başka bir gün tekrar gel.');
   assert.ok(frame.visible);
   p.press('queue-practice');
   assert.deepEqual(p.actions(), [tables.tr.solo]);
@@ -807,6 +807,7 @@ test('a refresh after the queue ticket expires preserves Coach until the player 
   assert.deepEqual(p.calls.slice(count), [['GET', 'status']]);
   assert.equal(p.get('queue-game').children[0], frame);
   assert.ok(frame.visible);
+  assert.equal(p.get('feedback').textContent, tables.en.leftQueue);
   assert.deepEqual(p.actions(), [tables.en.stop]);
   p.press('queue-practice');
   assert.ok(p.get('ranked').visible);
@@ -818,7 +819,7 @@ test('a budget close on a ranked socket is final', async t => {
   p.sockets[0].onclose({ code: 4030, reason: JSON.stringify({ reason: 'budget-month', until: Date.now() + 60000 }) });
   await p.poll();
   assert.equal(p.sockets.length, 1);
-  assert.equal(p.get('match-state').textContent, 'Tables are full for this month.');
+  assert.equal(p.get('match-state').textContent, 'Tables are full for now. Check back another day.');
   assert.ok(p.get('back').visible);
 });
 

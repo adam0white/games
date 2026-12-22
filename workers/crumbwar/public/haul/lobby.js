@@ -328,7 +328,7 @@ function draw() {
   else if (queued) {
     const seconds = Math.floor((lobby?.waitMs ?? 0) / 1000);
     const elapsed = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-    status = [status, practiceFrame ? t('practicing') : t('searching', { elapsed })].filter(Boolean).join(' ');
+    status = [status, practiceFrame ? t(lobby?.queued || lobby?.match ? 'practicing' : 'leftQueue') : t('searching', { elapsed })].filter(Boolean).join(' ');
   } else if (match && !entering) status = [status, resumeLabel(match)].filter(Boolean).join(' ');
   else if (invite) {
     const url = new URL('/haul/', location.origin);

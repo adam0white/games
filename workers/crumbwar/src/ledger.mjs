@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
-import { DAY_ROOM_HOURS, MONTH_ROOM_HOURS } from './budget-limits.mjs';
+import { DAY_ROOM_HOURS, MONTH_DAYS, MONTH_ROOM_HOURS } from './budget-limits.mjs';
 
-const DAY = 86_400_000;
+const DAY = 86_400_000, HOUR = 3_600_000;
 const date = ms => new Date(ms).toISOString().slice(0, 10);
 
 // Keep the highest cumulative total for each object in its current storage epoch.
@@ -36,17 +36,24 @@ export class RoomLedger extends DurableObject {
   }
 
   status() {
-    const now = Date.now(), day = date(now), month = day.slice(0, 7);
-    const [row] = this.sql.exec(`SELECT sum(CASE WHEN day=? THEN ms ELSE 0 END) AS today, sum(ms) AS total
-      FROM days WHERE day BETWEEN ? AND ?`, day, month + '-01', day).toArray();
-    const dayHours = (row.today || 0) / 3_600_000, monthHours = (row.total || 0) / 3_600_000;
+    const now = Date.now(), day = date(now), since = date(now - (MONTH_DAYS - 1) * DAY);
+    const days = this.sql.exec('SELECT day, ms FROM days WHERE day BETWEEN ? AND ? ORDER BY day', since, day).toArray();
+    const total = days.reduce((sum, row) => sum + row.ms, 0);
+    const dayHours = (days.at(-1)?.day === day ? days.at(-1).ms : 0) / HOUR, monthHours = total / HOUR;
     const reason = monthHours >= MONTH_ROOM_HOURS ? 'budget-month' : dayHours >= DAY_ROOM_HOURS ? 'budget-day' : null;
-    const utc = new Date(now);
-    const until = reason === 'budget-month' ? Date.UTC(utc.getUTCFullYear(), utc.getUTCMonth() + 1, 1)
-      : reason ? now - now % DAY + DAY : null;
-    const state = { day, dayHours, dayLimit: DAY_ROOM_HOURS, month, monthHours, monthLimit: MONTH_ROOM_HOURS, open: !reason, reason, until };
+    let until = reason ? now - now % DAY + DAY : null;
+    if (reason === 'budget-month') {
+      // It reopens when enough of the oldest days have left the window.
+      let left = total;
+      for (const row of days) {
+        left -= row.ms;
+        until = Date.parse(row.day) + MONTH_DAYS * DAY;
+        if (left < MONTH_ROOM_HOURS * HOUR) break;
+      }
+    }
+    const state = { day, dayHours, dayLimit: DAY_ROOM_HOURS, since, monthHours, monthLimit: MONTH_ROOM_HOURS, open: !reason, reason, until };
     if (reason) {
-      const period = reason === 'budget-month' ? month : day;
+      const period = reason + ' ' + day;
       if (this.ctx.storage.kv.get('alerted') !== period) {
         this.ctx.storage.kv.put('alerted', period);
         this.ctx.waitUntil(this.alert(state, period));

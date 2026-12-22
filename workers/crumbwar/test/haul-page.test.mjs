@@ -605,7 +605,8 @@ test("a closed table offers local Coach even on a direct Rival link", async t =>
   const p = await page(t, { search: "?mode=rival&lang=tr" });
   p.sockets[0].onclose({ code: 4030 });
   assert.equal(p.doc.getElementById("welcome-copy").textContent, "Bugün için tüm masalar dolu. Yarın tekrar gel.");
-  assert.equal(p.doc.getElementById("play").hidden, true);
+  // Play stays, so the same tab can try again after the limit resets.
+  assert.equal(p.doc.getElementById("play").hidden, false);
   assert.equal(p.doc.getElementById("practice").hidden, false);
   p.click("practice");
   await p.waitForPracticeFrame();
@@ -618,7 +619,7 @@ test("budget closure at the horn preserves the score and removes Rematch", async
   horn(ws, s);
   ws.onclose({ code: 4030, reason: "budget-month" });
   assert.equal(p.doc.getElementById("end").hidden, false);
-  assert.equal(p.doc.getElementById("rematch-status").textContent, "Tables are full for this month.");
+  assert.equal(p.doc.getElementById("rematch-status").textContent, "Tables are full for now. Check back another day.");
   assert.equal(p.doc.getElementById("rematch").hidden, true);
   await new Promise(resolve => setTimeout(resolve, 325));
   assert.equal(p.sockets.length, 1);

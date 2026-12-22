@@ -388,7 +388,7 @@ test('the page retries the first lag kick and returns to Play on repeated lag', 
 
 for (const [reason, en, tr] of [
   ['budget-day', 'Tables are full for today. Come back tomorrow.', 'Bugün için tüm masalar dolu. Yarın tekrar gel.'],
-  ['budget-month', 'Tables are full for this month.', 'Bu ay için tüm masalar dolu.'],
+  ['budget-month', 'Tables are full for now. Check back another day.', 'Şimdilik tüm masalar dolu. Başka bir gün tekrar gel.'],
 ]) test(reason + ' ends a live session with a translated notice and no reconnect', async t => {
   const { sockets, timers, doc } = await page(t);
   sockets[0].onclose({ code: 4030, reason });

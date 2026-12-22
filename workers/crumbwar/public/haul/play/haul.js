@@ -331,7 +331,7 @@ function translate() {
   const retry = status === "lost" || status === "addressLimit";
   const full = isBudgetReason(status);
   $("practice").textContent = retry ? w.retryPractice : w.practice;
-  $("play").hidden = full || (entryMode === "practice" && status !== "updated");
+  $("play").hidden = entryMode === "practice" && status !== "updated";
   $("change-rival").textContent = w.changeRival;
   $("practice").hidden = !full && (entryMode === "rival" || status === "updated");
   $("welcome-title").textContent = w.title;

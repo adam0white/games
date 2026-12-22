@@ -6,3 +6,6 @@
 // even though the monthly limit averages about 18 per day.
 export const MONTH_ROOM_HOURS = 550;
 export const DAY_ROOM_HOURS = 60;
+// Cloudflare resets the allowance on the subscription's renewal date, not on the 1st.
+// Counting the last 31 UTC days holds for any billing month without knowing that date.
+export const MONTH_DAYS = 31;

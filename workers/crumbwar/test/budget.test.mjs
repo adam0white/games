@@ -148,7 +148,7 @@ test('the daily limit closes admission before assignment in every mode and regio
   assert.equal((await fetchGame(env, '/haul/api/metrics')).status, 404);
   env.LOADTEST_KEY = crypto.randomUUID();
   const metrics = await (await fetchGame(env, '/haul/api/metrics?lt=' + env.LOADTEST_KEY)).json();
-  assert.deepEqual(metrics.budget, { day: '2026-12-22', dayHours: DAY_ROOM_HOURS, dayLimit: DAY_ROOM_HOURS, month: '2026-12',
+  assert.deepEqual(metrics.budget, { day: '2026-12-22', dayHours: DAY_ROOM_HOURS, dayLimit: DAY_ROOM_HOURS, since: '2026-11-22',
     monthHours: DAY_ROOM_HOURS, monthLimit: MONTH_ROOM_HOURS, open: false, ...daily });
   const regional = await fetchGame(env, '/crumbwar/api/status?lt=' + env.LOADTEST_KEY);
   assert.ok(Array.isArray(await regional.json()));
@@ -160,23 +160,55 @@ test('the daily limit closes admission before assignment in every mode and regio
   assert.deepEqual([object.status().open, object.status().dayHours, object.status().monthHours], [true, 0, DAY_ROOM_HOURS]);
 });
 
-test('month closure persists across days and resets at the UTC year boundary', async t => {
+test('the 31-day closure persists across days and a new year, and reopens when the old day leaves the window', async t => {
   const { env, object } = ledger(t);
   sockets(t);
   chargeHours(object, MONTH_ROOM_HOURS);
   assert.equal(object.status().monthHours, MONTH_ROOM_HOURS);
   t.mock.timers.tick(day);
   assert.equal(object.status().dayHours, 0);
+  const until = Date.UTC(2026, 11, 22) + 31 * day;
   const ctx = background();
   admission(env, ctx);
   await ctx.drain();
   const response = await fetchGame(env, '/haul/socket');
-  assert.deepEqual(response.webSocket, { code: 4030, reason: JSON.stringify(monthly) });
-  t.mock.timers.setTime(jan + 2000);
+  assert.deepEqual(response.webSocket, { code: 4030, reason: JSON.stringify({ reason: 'budget-month', until }) });
+  t.mock.timers.setTime(until - 1);
+  assert.equal(object.status().open, false);
+  t.mock.timers.setTime(until);
   const state = report(object, MONTH_ROOM_HOURS * hour + 3000);
   assert.equal(state.open, true);
   assert.equal(state.monthHours, 3000 / hour);
   assert.equal(state.dayHours, state.monthHours);
+});
+
+test('no 31 days in a row exceed the monthly limit, wherever the billing month starts', t => {
+  const { object, db } = ledger(t, Date.UTC(2026, 10, 1, 12));
+  let total = 0, reopened = 0;
+  for (let i = 0; i < 120; i++) {
+    const before = object.status();
+    if (before.open) report(object, (total += DAY_ROOM_HOURS) * hour);
+    const after = object.status();
+    if (after.reason === 'budget-month') {
+      // The promised time is the first midnight at which the games really open again.
+      const now = Date.now();
+      t.mock.timers.setTime(after.until - 1);
+      assert.equal(object.status().reason, 'budget-month');
+      t.mock.timers.setTime(after.until);
+      assert.equal(object.status().open, true);
+      t.mock.timers.setTime(now);
+      reopened++;
+    }
+    t.mock.timers.tick(day);
+  }
+  assert.ok(reopened > 20);
+  const days = db.prepare('SELECT day, ms FROM days ORDER BY day').all();
+  for (const start of days) {
+    const from = Date.parse(start.day);
+    const sum = days.filter(d => Date.parse(d.day) >= from && Date.parse(d.day) < from + 31 * day).reduce((n, d) => n + d.ms, 0) / hour;
+    // One last day may cross the limit: these reports arrive a whole day at a time.
+    assert.ok(sum < MONTH_ROOM_HOURS + DAY_ROOM_HOURS, start.day + ' ' + sum);
+  }
 });
 
 test('cold joins share one background read and the next join observes its closure', async t => {
