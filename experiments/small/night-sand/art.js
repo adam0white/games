@@ -215,7 +215,7 @@ function glassRims(c,s,p) {
       a=Math.min(a,j);b=Math.max(b,j);
     }
     if(a===W)continue;
-    const upper=y<=neckY;
+    const upper=s.goal.topLine ? y<s.gate.y : y<=neckY;
     // An asymmetric hopper can reach the outer wall of the tray.
     if(upper&&a>neckX)a=0;
     if(upper&&b<neckX)b=W-1;

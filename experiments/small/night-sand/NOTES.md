@@ -205,3 +205,7 @@ For keyboard and screen-reader play (agent playtest, 2026-12-15): the bed's `ari
 ## 2026-12-15 — bed 7 could not be won by a pile that stays up
 
 A tester calculated that a pile to the star needs more sand than the bed holds. Measured in the simulator: a 45-degree pile needs 3,953 grains and the bed held 3,422. Careful pours stopped at 59% however often repeated. Quick flicks won in 9 strokes, but only by a fresh column that slumped 14 cells below the star right after the win; the bots counted that as a win. Now the bed is deeper (base 130 to 122), the star lower (96 to 106), and the pile must stand for a second after the last grain is poured. Quick carries win in 3, half-second in 4, one-second in 12; carries of two seconds lose most sand on the way and do not get there in 30. `bots.mjs` plays all but the last and checks that the pile still stands 400 ticks later. Bed 5's lamp can be covered again after its win by sliding sand; left as it is.
+
+## 2026-12-21 — lab-quwy, lab-qfof, lab-kg0r
+
+Bed 3 takes the board anywhere. Before the fix, pressing high on the slope and waiting drained 2,342 of 2,717 grains by tick 1,296 (seed 3466). The glass now extends to the board. The bed 3 fixture in `bots.mjs` checks retention for 1,800 ticks and a win after reopening either way. The lower mark reads 100%. Bed 1 reports its measured exposure. Pause offers half-speed sand on bed 3 and release-only keyboard pouring on scoop beds. Normal speed and pouring at rest remain the defaults. `check.mjs` covers the result, garden label, key line and carry.

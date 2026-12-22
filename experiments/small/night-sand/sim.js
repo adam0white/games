@@ -75,10 +75,14 @@ function cone(s, neckX, throat, neckY, rim, filled) {
   }
 }
 
+const STOP_HALF = 5; // half-width of the outlet the board must cover on bed 3
+// Use the same column as fall(), including for a pointer between cells.
+const closed = s => Math.abs(Math.round(s.gate.x) - s.goal.x) <= s.gate.half - STOP_HALF;
 function glass(s, b) {
   const { neckX, throat } = b;
   const neckY = 73;
-  cone(s, neckX, throat, neckY, b.rim || 14, !b.byHand);
+  const rim = b.rim || 14;
+  cone(s, neckX, throat, neckY, rim, !b.byHand);
   const bowlX = neckX + b.bowlDx;
   const top = b.top;
   const bottom = 151;
@@ -107,6 +111,17 @@ function glass(s, b) {
     return;
   }
   s.gate = { x: b.gateX, y: 96, half: 15 };
+  if (b.stop) {
+    for (const sign of [-1, 1]) {
+      // The outermost grain on each side could slip over the lip on the first tick.
+      let x = neckX;
+      while (s.cells[index(x, rim)]) x += sign;
+      wall(s, x, rim);
+      // Extend the neck down to the slide so the closed board holds the charge.
+      x = neckX + sign * (STOP_HALF + 1);
+      for (let y = s.gate.y - 1; !s.walls[index(x, y)]; y--) wall(s, x, y);
+    }
+  }
   const aim = b.aim ?? neckX + 32;
   s.hint = { x: b.gateX, y: 96, toX: aim, toY: 96 };
 }
@@ -519,7 +534,7 @@ function measure(s) {
         highest = Math.max(highest, height);
       }
       if (s.started && highest > g.bottom - g.topLine) { s.status = 'lost'; s.ending = 'overfill'; return; }
-      success = success && Math.abs(s.gate.x - g.x) <= s.gate.half - 5;
+      success = success && closed(s);
       hold = 45;
     }
     if (s.gate && s.started && (success || s.ticks % 6 === 0) && !countRect(s, 1, 1, W - 2, g.neckY)) {
@@ -613,8 +628,7 @@ function aim(s) {
     const blue = g.ochre >= g.need;
     from(blue ? highest(s, 80, W - 3) : highest(s, 2, 40), g.x, g.jar.top - 10);
   } else if (s.kind === 'glass' && b.stop) {
-    const open = Math.abs(s.gate.x - g.x) > s.gate.half - 5;
-    const toX = open || s.progress >= 0.9 ? g.x : g.x + 32;
+    const toX = !closed(s) || s.progress >= 0.9 ? g.x : g.x + 32;
     s.hint = { x: s.gate.x, y: s.gate.y, toX, toY: s.gate.y };
   } else if (s.kind === 'glass' && b.aim !== undefined) {
     // The bent stream: from wherever the board is now to where it must stand, either way.

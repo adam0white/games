@@ -47,6 +47,10 @@ const saved = page => page.evaluate(key => JSON.parse(localStorage.getItem(key))
 const screen = (page, expected) => page.waitForFunction(expected => window.sandState?.().screen === expected,
   expected, { polling: 40, timeout: 9000 });
 const tap = (page, id) => page.locator('#' + id).tap({ timeout: 5000 });
+async function step(name, action) {
+  try { return await action(); }
+  catch (error) { throw new Error(name + ': ' + error.message, { cause: error }); }
+}
 const capture = (page, name, scene) => page.screenshot({
   path: join(shots, `night-sand-${name}-${scene}.png`), scale: 'css',
 });
@@ -239,6 +243,8 @@ async function recording(profile, origin, browser, errors, requests) {
   await waitForRuns(lab, 'night-sand', 1);
   const won = assertRun(lab, 'night-sand', { outcomes: ['won'], summaryKeys: ['level', 'kind', 'progress', 'completed'] });
   assert.equal(won.data.summary.level, 1);
+  assert.equal(won.data.start.keyPour, 'rest');
+  assert.equal(won.data.start.glassPace, 'normal');
   assert.ok(won.data.events.some(e => e.type === 'bed-cleared'), 'the cleared bed is an event');
   assertNoLeak(lab, ['hf-lab']);
   await page.tap('#retry');
@@ -250,6 +256,27 @@ async function recording(profile, origin, browser, errors, requests) {
     await screen(page, 'play');
     await follow(page, stroke);
   } });
+  // Bed 2 starts at the top of the dune. Use the keys without tabbing into the canvas.
+  await page.reload();
+  await screen(page, 'play');
+  await page.keyboard.press('Space');
+  assert.ok((await state(page)).load > 0, 'Space takes sand before Tab and keeps the default toggle');
+  await page.keyboard.press('Escape');
+  await step('Choose On release on bed 2', () => page.locator('#options [data-value="release"]').tap({ timeout: 5000 }));
+  await page.setViewportSize({ width: 500, height: 720 });
+  await page.goto(withAgent(origin + pagePath + '?keys=1'));
+  await screen(page, 'play');
+  const line = await page.locator('.kit-keys.assist').boundingBox();
+  const field = await page.locator('#field').boundingBox();
+  assert.ok(line && line.y >= field.y + field.height && line.y + line.height <= 720, 'the key line clears the title and play area');
+  await page.keyboard.down('Space');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+  const held = await state(page);
+  assert.ok(held.load > 0);
+  await page.waitForFunction(t => window.sandState().tick >= t + 90, held.tick, { timeout: 6000 });
+  assert.equal((await state(page)).load, held.load, 'a long pause in midair keeps the whole handful');
+  await page.keyboard.up('Space');
+  assert.equal((await state(page)).load, 0, 'letting go pours the sand');
   await context.close();
 }
 
@@ -325,12 +352,14 @@ async function run(profile, origin) {
       name === 'webkit' ? 'mouse' : 'touch'), 'the browser delivered a trusted gesture to the field');
     await capture(page, name, '02-uncovered');
     assert.equal(await page.locator('#result-title').innerText(), 'Lamp uncovered');
+    assert.equal(await page.locator('#exposure').innerText(), Math.round((await state(page)).progress * 100) + '% exposed');
     await fits(page, 'next');
     await fits(page, 'retry');
     await tap(page, 'next');
     await screen(page, 'play');
     assert.equal((await state(page)).level, 2);
     assert.ok(await page.locator('#to-garden').isVisible(), 'the garden is one tap away once bed 1 is cleared');
+    assert.equal(await page.locator('#to-garden').innerText(), 'Garden');
     await fits(page, 'to-garden');
     await capture(page, name, '03-seed');
     await tap(page, 'pause');
@@ -347,6 +376,7 @@ async function run(profile, origin) {
     // Turkish, then back to English.
     await page.locator('#langs button[value="tr"]').tap();
     assert.equal((await state(page)).lang, 'tr');
+    assert.equal(await page.locator('#to-garden').textContent(), 'Bahçe');
     assert.equal(await page.locator('#resume').innerText().then(t => t.includes('Devam et')), true, 'the pause card reads in Turkish');
     await capture(page, name, '04-pause-tr');
     await page.locator('#langs button[value="en"]').tap();
@@ -391,9 +421,12 @@ async function run(profile, origin) {
     await tap(page, 'next');
     await screen(page, 'play');
     assert.equal((await state(page)).kind, 'glass');
+    await fits(page, 'fill');
+    assert.equal(await page.locator('#fill').innerText(), '0%');
     await capture(page, name, '05-glass');
     await stopGlass(page, stroke);
     assert.equal((await state(page)).status, 'won', 'the board shut in time fills the bulb between the marks');
+    assert.equal(await page.locator('#fill').innerText(), '100%');
     assert.equal((await state(page)).unlocked, 4);
     await tap(page, 'next');
     await screen(page, 'play');
