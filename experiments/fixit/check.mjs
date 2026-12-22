@@ -1125,6 +1125,10 @@ async function polishRound(browser, device) {
     await page.click('#unassist');
     st = await state();
     assert.ok(st.card > 0 && !st.assisted, 'Normal clocks starts the level without help');
+    await startLevel(page);
+    await page.click('#pause'); await page.focus('#quit'); await page.keyboard.press('Enter'); await sleep(300);
+    assert.equal((await state()).screen, 'menu', 'Enter on a focused button of the Paused card presses that button');
+    await page.click('#play');
     // 2. The bench warning: on by default under half patience; off with the option.
     await startLevel(page);
     await until(page, () => window.fixitState().phase === 'work', 'a customer');

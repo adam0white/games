@@ -1167,7 +1167,7 @@ addEventListener('keydown', e => {
   if (onControl(e)) return;
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
   // Enter goes on from the Paused card too: a window that lost focus pauses, and a keyboard player had no key but P to get back.
-  if (e.key === 'Enter' && paused && !e.repeat) { e.preventDefault(); resume(); return; }
+  if (e.key === 'Enter' && paused && !e.repeat && !e.target.closest?.('button, a, input, select, textarea')) { e.preventDefault(); resume(); return; }
   if (isSpace(e) && playing && !paused && card > 0) { e.preventDefault(); if (!e.repeat) startNow(); return; }
   if (playing && !paused && !card && useArrows && arrows[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey) {
     e.preventDefault(); arrowPress(e); return;
