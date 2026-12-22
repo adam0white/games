@@ -19,11 +19,11 @@
 import {
   newRun, step, use, ready, guess, nextChapter, consistent, tileOf, route, hamming, ABILITIES, COST, LOCK_ABILITY,
   LIFE, BURN, SPEED, FACES, WRONG, PICK, SHOW, CHAPTERS, roleId, score, solvePuzzle, liarFor, fits, pickLie, showMe, later, rng,
-  ISLANDS, NEAR, previewDims, years,
+  ISLANDS, NEAR, previewDims, years, showCost, SHOWS, kindsOf, seedWithRole, rolesOf, dailySeed,
 } from './sim.js';
 import { ticks, boulderNear, visitMemory } from './visit.js';
 import { createHash } from 'node:crypto';
-import { CASES, CURVE, planOf, caseSeed, starsOf, solvedRun, NEVER_FROM, PAR, starTargets, proofRoute } from './cases.js';
+import { CASES, CURVE, planOf, caseSeed, starsOf, solvedRun, NEVER_FROM, PAR, starTargets, proofRoute, cleanRun, nextCase, bookState, referenceYears } from './cases.js';
 
 const t0 = Date.now(), cpu0 = process.cpuUsage();
 let failures = 0;
@@ -127,7 +127,7 @@ function plan(s, opts = {}) {
       const counts = new Map();
       for (const i of C) { const key = p.dims.map(d => s.faces[i][d]).join(); counts.set(key, (counts.get(key) || 0) + 1); }
       let cost = costs.get(p);
-      if (p.puzzle && !opts.hasty && solvePuzzle(s.faces, known, p.puzzle, s.exposed) < 0) cost += SHOW;
+      if (p.puzzle && !opts.hasty && solvePuzzle(s.faces, known, p.puzzle, s.exposed) < 0) cost += showCost(s);
       for (const [key, n] of counts) {
         const k = [...known], vals = key.split(',').map(Number);
         p.dims.forEach((d, j) => { k[d] = vals[j]; });
@@ -941,8 +941,118 @@ console.log(`free memory (if any), then guess among the faces that fit: right ${
 console.log(`a guess at once that skips the faces of earlier roles (chapters 2 and 3): right ${(100 * roleGuess).toFixed(1)}% (chance ${(100 / FACES).toFixed(1)}%)`);
 console.log(`first-timer (slow careful bot, one wrong photo tap a chapter): ${ftWon}/${firstTimer.length} name all three, years left min ${ftLeft[0].toFixed(1)}, 10th percentile ${ftLeft[Math.floor(ftLeft.length / 10)].toFixed(1)}, median ${ftMedian.toFixed(1)}; spent in the first chapter ${stats(firstTimer, s => s.chapters[0].yearsSpent).mean.toFixed(0)} years on average`);
 console.log(`do-nothing bot: ${still.status} after ${(still.t / 60).toFixed(0)} s`);
+
+// ---------------------------------------------------------------- 11. the polish round of 2026-12-22
+// (a) The Reveal price as a setting (5, 8 or 10; the default stays 5 and the Daily always charges 5). Three players on
+// the same deals, each thinking 3 s before a choice: deduce first (the careful bot, which never pays), buy when stuck
+// (plans as if every pair could be settled, pays Reveal when it cannot), tap when stuck (the same, but taps a photo).
+// The default's row is the record of the owner's open question and asserts nothing. At 10 the buyer must be behind.
+{
+  const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+  const left = list => mean(list.map(s => Math.max(0, s.life)));
+  const stars = list => mean(list.map(starsOf));
+  const classicSeeds = Array.from({ length: 300 }, (_, i) => 1000 + i);
+  const priceRows = [], taps = {}; // the tapper never pays Reveal and plans without its price: one run serves every price
+  for (const show of SHOWS) {
+    const sets = [['classic', seed => ({ think: 3, show }), classicSeeds], ...[4, 8, 12].map(n => [`case ${n}`, () => ({ think: 3, show, plan: planOf(n) }), Array.from({ length: 60 }, (_, a) => caseSeed(n, a))])];
+    for (const [name, opts, seeds] of sets) {
+      const deduce = seeds.map(seed => careful(seed, opts(seed)));
+      const buy = seeds.map(seed => careful(seed, { ...opts(seed), hasty: true }));
+      const tapper = taps[name] ??= seeds.map(seed => careful(seed, { ...opts(seed), hasty: true, puzzle: 'guess' }));
+      check(deduce.every(s => showCost(s) === show) && buy.every(s => s.puzzles.years === s.puzzles.shown * show + s.puzzles.wrong * PICK), `Reveal ${show}, ${name}: every Reveal charged ${show}`);
+      priceRows.push({ Reveal: show, deals: name, 'deduce first: years left': left(deduce).toFixed(1), 'buy when stuck': left(buy).toFixed(1), 'tap when stuck': left(tapper).toFixed(1),
+        'buy wins': `${(100 * buy.filter((s, i) => s.life > deduce[i].life).length / seeds.length).toFixed(0)}%`,
+        ...(name === 'classic' ? {} : { 'stars: deduce / buy / tap': `${stars(deduce).toFixed(2)} / ${stars(buy).toFixed(2)} / ${stars(tapper).toFixed(2)}` }),
+        'Reveals a life (buyer)': mean(buy.map(s => s.puzzles.shown)).toFixed(1) });
+      if (show === 10) check(left(buy) < left(deduce), `Reveal 10, ${name}: buying when stuck leaves fewer years than deducing first (${left(buy).toFixed(1)} against ${left(deduce).toFixed(1)})`);
+    }
+  }
+  console.log('Reveal price as a setting (300 classic lives, 60 deals a case; 3 s of thought per choice):');
+  console.table(priceRows);
+  console.log(`a blind tap on a pair that cannot be settled costs ${PICK / 2} years on average at every Reveal price (half the time ${PICK}); Reveal at 8 or 10 costs more than that tap`);
+  // The old chapter's dark memory and its mirror hold the same two kinds: Light plus Reveal against Rewind.
+  console.log(`old chapter, the two kinds the entry lacks: Light + Reveal ${SHOWS.map(v => `${COST.glow + v} at ${v}`).join(', ')}; Rewind ${COST.rewind}`);
+  // (c) At 8 and at 10 the three-star goal of every case deal is reached by the replayed reference route, restored
+  // runs included: the goal is made from the deal and the run's own price. (Section 10 above does the same at 5.)
+  // 60 deals a case here (1,440 replays); `node bots.mjs --full` walks the same 120 deals a case as section 10.
+  let goalDeals = 0, moved = 0;
+  for (let n = 1; n <= CASES; n++) for (let a = 0; a < (process.argv.includes('--full') ? 120 : 60); a++) {
+    const base = starTargets(newRun(caseSeed(n, a), { plan: planOf(n) }));
+    for (const show of SHOWS.filter(v => v !== SHOW)) {
+      const run = newRun(caseSeed(n, a), { plan: planOf(n), show }), goal = starTargets(run);
+      if (goal[1] !== base[1]) moved++;
+      if (a % 40 === 0) check(starTargets(JSON.parse(JSON.stringify(run))).join() === goal.join(), `case ${n} deal ${a} at Reveal ${show}: a restored run keeps its goals`);
+      replayProof(run);
+      check(starsOf(run) === 3 && goal[0] > 0 && goal[0] < goal[1], `case ${n} deal ${a} at Reveal ${show}: the reference route earns three stars (${years(run)} years, goal ${goal[1]})`);
+      check(goal[1] <= base[1], `case ${n} deal ${a}: a dearer Reveal never raises a goal`);
+      goalDeals++;
+    }
+  }
+  console.log(`star goals at Reveal 8 and 10: ${goalDeals} deals reach three stars by the reference route; ${moved} goals are lower than at 5`);
+  const plain = newRun(77), priced = newRun(77, { show: 10 }), same = newRun(77, { show: SHOW }), odd = newRun(77, { show: 3 });
+  check(!('show' in plain) && !('show' in same) && !('show' in odd) && priced.show === 10, 'a run carries a Reveal price only when it is 8 or 10');
+}
+// (b) The clean proof seal: a case solved with no Reveal and no wrong photo tap.
+{
+  const sealRows = [];
+  for (let n = 1; n <= CASES; n++) {
+    const plan = planOf(n), seeds = Array.from({ length: CASE_SEEDS }, (_, a) => caseSeed(n, a));
+    const deduce = seeds.map(seed => careful(seed, { plan })), buy = seeds.map(seed => careful(seed, { plan, puzzle: 'buyer' }));
+    const slowOne = seeds.map(seed => careful(seed, { plan, slow: true, think: 8, blunder: true }));
+    sealRows.push(`${n}: ${deduce.filter(cleanRun).length}/${buy.filter(cleanRun).length}/${slowOne.filter(cleanRun).length}`);
+    check(deduce.every(cleanRun), `case ${n}: deducing first earns the clean proof seal on every deal (${deduce.filter(cleanRun).length}/${CASE_SEEDS})`);
+    check(!buy.some(cleanRun) && !slowOne.some(cleanRun), `case ${n}: a Reveal or a wrong tap never earns the seal`);
+  }
+  console.log(`clean proof seals of ${CASE_SEEDS} deals (deduce first / always pays / one wrong tap a chapter): ${sealRows.join(', ')}`);
+  const three = Object.fromEntries(Array.from({ length: CASES }, (_, i) => [i + 1, 3])), seals = n => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, 1]));
+  check(nextCase({ stars: three }) === 1 && nextCase({ stars: three, clean: seals(4) }) === 5 && nextCase({ stars: three, clean: seals(CASES) }) === CASES, 'with three stars everywhere Play deals the lowest case without a seal, then the last');
+  check(nextCase({ stars: { ...three, 6: 2 }, clean: {} }) === 6 && nextCase({ stars: { 1: 3, 2: 1 }, clean: {} }) === 3, 'seals change no order before every case has three stars');
+  check(bookState({ stars: three }) === 'seals' && bookState({ stars: three, clean: seals(CASES) }) === 'done' && bookState({ stars: { 1: 3 } }) === 'cases' && bookState(undefined) === 'cases', 'the book reads cases, then seals, then done');
+}
+// (d) A memory that holds one kind twice (lab-57c F15): the deal keeps it, the drawing shows it once (kindsOf).
+{
+  let twice = 0, chaptersSeen = 0, drawnTwice = 0;
+  const count = s => { for (let k = 0; k <= s.last; k++) { if (k) { s.status = 'named'; nextChapter(s); } chaptersSeen++; for (const p of s.spots) { if (new Set(p.dims).size < p.dims.length) twice++; for (const dims of [p.dims, ...p.puzzle.frags.map(f => f.dims)]) if (new Set(kindsOf(dims)).size !== kindsOf(dims).length) drawnTwice++; } } };
+  for (let seed = 1; seed <= 3000; seed++) count(newRun(seed));
+  const nine = newRun(9).spots.find(p => p.lock === 'dark');
+  check(nine.dims.length === 2 && nine.dims[0] === nine.dims[1] && kindsOf(nine.dims).length === 1, 'classic seed 9: the child\'s dark memory holds one kind twice and is drawn once');
+  check(twice > 0 && drawnTwice === 0, `memories that hold a kind twice: ${twice} in ${chaptersSeen} classic chapters, ${drawnTwice} still drawn twice`);
+  console.log(`memories that hold one kind twice: ${twice} in ${chaptersSeen} classic chapters; drawn twice through kindsOf: ${drawnTwice}`);
+}
+// (e) Look for a lost self: a classic life whose three answers include a role the gallery lacks. It sets no Best.
+{
+  let worst = 0;
+  for (let role = 0; role < 16; role++) for (let k = 0; k < 20; k++) {
+    const from = 1 + k * 7919 + role * 31;
+    let tries = 0, seed = null;
+    for (; tries < 200 && seed === null; tries++) if (rolesOf(from + tries).includes(role)) seed = from + tries;
+    check(seed !== null && seedWithRole(role, from) === seed, `a life with role ${role} is found within 200 seeds from ${from}`);
+    worst = Math.max(worst, tries);
+  }
+  const fill = (trial, seek) => {
+    const have = new Set(); let lives = 0, at = 1 + trial * 104729;
+    while (have.size < 16 && lives < 200) {
+      const missing = [...Array(16).keys()].filter(r => !have.has(r));
+      const seed = seek ? seedWithRole(missing[(trial + lives) % missing.length], at, 200, missing) : at;
+      for (const r of rolesOf(seed)) have.add(r);
+      at = seed + 1; lives++;
+    }
+    return lives;
+  };
+  const median = list => [...list].sort((a, b) => a - b)[list.length >> 1];
+  const plainLives = median(Array.from({ length: 60 }, (_, i) => fill(i, false))), seekLives = median(Array.from({ length: 60 }, (_, i) => fill(i, true)));
+  check(seekLives <= 8 && seekLives < plainLives, `asking for a missing role fills the gallery in a median of at most 8 lives (${seekLives}; plain lives ${plainLives})`);
+  console.log(`look for a lost self: found within ${worst} seeds at worst; lives to fill the gallery when every self is named right: median ${seekLives} asking for a missing role, ${plainLives} without`);
+  check(classicDeal(newRun, nextChapter) === CLASSIC_DEAL, 'the classic deal is still unchanged after the polish round');
+}
+// (f) "Today's sure route" on the Daily end card: the replayed reference route at the Daily's own price of 5.
+{
+  const route = Object.fromEntries(['2026-12-22', '2026-12-26', '2026-12-28'].map(d => { const [y, m, dd] = d.split('-').map(Number); return [d, referenceYears(newRun(dailySeed(y, m, dd)))]; }));
+  check(route['2026-12-22'] === 90 && route['2026-12-26'] === 94 && route['2026-12-28'] === 91, `the Daily's sure route on three pinned dates: ${JSON.stringify(route)}`);
+  console.log(`the Daily's sure route (years kept by the reference route): ${JSON.stringify(route)}`);
+}
 const cpu = process.cpuUsage(cpu0);
 const cpuSeconds = (cpu.user + cpu.system) / 1e6;
-check(cpuSeconds < 30, 'bots use less than 30 seconds of CPU time');
+check(cpuSeconds < 30 || process.argv.includes('--full'), 'bots use less than 30 seconds of CPU time');
 console.log(`${failures ? 'FAILED' : 'all checks passed'} in ${((Date.now() - t0) / 1000).toFixed(1)} s wall, ${cpuSeconds.toFixed(1)} s CPU`);
 process.exit(failures ? 1 : 0);
