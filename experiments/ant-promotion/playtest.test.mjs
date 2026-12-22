@@ -64,6 +64,23 @@ function harness(search = '', webdriver = false, writes = new Map()) {
   };
 }
 
+test('the green arrow uses the projected food position in 3D and world distance for the nearest meal', () => {
+  const p = { x: 0, y: 0 }, food = { id: 1, x: 49, y: 30 };
+  const ctx = createContext({
+    W: 100, H: 100, zoom: 1, s: { mobs: [food, { id: 2, x: 90, y: 0 }] },
+    me: () => ({ power: 2 }), powerOf: () => 1, save: {}, pad: {}, bubble: null, beam: 0, flash: 0, glow: 0,
+    edgeArrow: angle => { ctx.angle = angle; },
+  });
+  runInContext(section(page, 'function foodOff(', '// A promotion: a column'), ctx);
+  const draw = (at, w) => { ctx.overlay([], p, { at, me: { x: 50, y: 50, w } }); return ctx.arrowTo; };
+  assert.equal(draw((x, y) => [50 + x, 50 + y]), null);
+  assert.equal(draw((x, y) => [50 + x * 1.2, 50 + y, 1], 1), 1, 'inside flat bounds but outside the near edge');
+  assert.ok(Math.abs(ctx.angle - Math.atan2(30, 49 * 1.2)) < 1e-9);
+  food.x = 55; food.y = -40;
+  assert.equal(draw((x, y) => [50 + x * .8, 50 + y, 1], 1), null, 'visible beyond the flat edge');
+  assert.equal(draw(() => [25, 25, -1], 1), 1, 'behind the camera');
+});
+
 test('a paused tab closing last keeps the other climb and its next save', () => {
   const a = harness(), b = harness('', false, a.writes);
   a.run("mode = 'paused'");

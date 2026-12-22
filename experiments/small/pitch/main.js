@@ -384,6 +384,7 @@ function startSegment(d, dur) {
   if (mode === 'daily' && s.log.length === attemptStart + 1) { dailyRec.used++; store(); }
   // The goal is saved as the sim accepts it, not after the line is drawn: a reload in between kept a lost day.
   if (mode === 'daily' && s.winner === 0 && s.how === 'goal' && !dailyRec.solved) { dailyRec.solved = true; dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]); store(); }
+  if (mode === 'daily') saveChain(d);
   if (mode !== 'demo' && !isBot(player)) help.done();
   if (mode === 'puzzle' && s.log.length === attemptStart + 1) { bookRec().tries++; storeMore(); }
   if (mode !== 'demo' && s.winner < 0) updateHud();
@@ -668,6 +669,32 @@ function updateRoomEnd() {
 
 // ---------- daily
 
+// Only a live rebound can continue an already charged try. Save before the ink settles.
+const CHAIN = 'pitch:chain';
+let dailyDirs = [];
+function saveChain(d) {
+  const date = today.date, used = dailyRec.used;
+  if (!dailyRec.solved && s.winner < 0 && s.turn === 0) {
+    dailyDirs.push(d);
+    writeJson(CHAIN, { date, used, dirs: dailyDirs });
+  } else if (dailyDirs.length) {
+    const active = readJson(CHAIN);
+    if (active?.date === date && active.used === used) writeJson(CHAIN, null);
+  }
+}
+function readChain() {
+  const active = readJson(CHAIN);
+  if (active?.date !== today.date || active.used !== dailyRec.used || ![1, 2, 3].includes(active.used)) return null;
+  if (!Array.isArray(active.dirs) || !active.dirs.length) return null;
+  const state = clone(today.state);
+  for (const d of active.dirs) {
+    if (!legal(state).includes(d)) return null;
+    apply(state, d);
+    if (state.winner >= 0 || state.turn !== 0) return null;
+  }
+  return { state, dirs: active.dirs };
+}
+
 function utcDate() {
   const q = new URLSearchParams(location.search).get('date');
   return q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : new Date().toISOString().slice(0, 10);
@@ -680,12 +707,15 @@ function startDaily() {
   dailyRec = save.daily[date] || (save.daily[date] = { used: 0, solved: false });
   mode = 'daily'; after = []; paused = false; game = 0;
   show(null); $('hud').classList.add('on'); $('turn').classList.add('on');
-  if (dailyRec.solved || dailyRec.used >= 3) return dailyResult();
+  const active = dailyRec.solved ? null : readChain();
+  if (dailyRec.solved || (dailyRec.used >= 3 && !active)) return dailyResult();
   recStart({ mode: 'daily', triesUsed: dailyRec.used });
-  resetAttempt();
+  resetAttempt(active);
 }
-function resetAttempt() {
-  s = clone(today.state); attemptStart = s.log.length;
+function resetAttempt(active) {
+  s = active?.state ?? clone(today.state); attemptStart = today.state.log.length;
+  dailyDirs = active?.dirs ?? [];
+  chain = dailyDirs.length; chainSheet = s; chainMover = s.turn;
   anim = null; queue = []; botAt = -1; ended = false; reveal = false; pop = null;
   layout(); updateHud();
 }

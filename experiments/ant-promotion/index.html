@@ -866,19 +866,26 @@ function draw(now) {
 }
 
 // The nearest animal you can eat, when none is on the screen (tester t1, note #89). null while food is in view.
-function foodOff(p) {
+function foodOff(p, view) {
   const F = me(s), hw = W / zoom / 2, hh = H / zoom / 2; let best = null, near = Infinity;
   for (const m of s.mobs) {
     if (powerOf(m) >= F.power) continue;
-    if (Math.abs(m.x - p.x) < hw && Math.abs(m.y - p.y) < hh) return null;
-    const d = Math.hypot(m.x - p.x, m.y - p.y); if (d < near) { near = d; best = m; }
+    let dx = m.x - p.x, dy = m.y - p.y;
+    const d = Math.hypot(dx, dy);
+    if (view.me.w !== undefined) {
+      const [x, y, w] = view.at(m.x, m.y);
+      if (w > 0 && x > 0 && x < W && y > 0 && y < H) return null;
+      // Behind the camera the projected direction reverses. Keep the ground direction there.
+      if (w > 0) { dx = x - view.me.x; dy = y - view.me.y; }
+    } else if (Math.abs(dx) < hw && Math.abs(dy) < hh) return null;
+    if (d < near) { near = d; best = { id: m.id, angle: Math.atan2(dy, dx) }; }
   }
   return best;
 }
 function overlay(edge, p, view) {
   // a green arrow to the nearest food off the screen
-  const food = s.dead ? null : foodOff(p); arrowTo = food ? food.id : null;
-  if (food) edgeArrow(Math.atan2(food.y - p.y, food.x - p.x), '#3fd14a', 1.1);
+  const food = s.dead ? null : foodOff(p, view); arrowTo = food ? food.id : null;
+  if (food) edgeArrow(food.angle, '#3fd14a', 1.1);
   // arrows to hunters off the screen
   for (const m of edge) {
     const a = Math.atan2(m.y - p.y, m.x - p.x), k = Math.min((W / 2 - 22) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - 22) / Math.abs(Math.sin(a) || 1e-6));

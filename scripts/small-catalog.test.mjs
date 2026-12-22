@@ -383,6 +383,14 @@ test('the home counts each plate, day and garden score once, and never takes pro
   assert.deepEqual(progress('night-splitlight'), { score: of, of, finished: true }, 'Splitlight: the last plate\'s best finishes it');
   seed({ 'night-splitlight:plate': of, 'night-splitlight:best': { [of - 1]: 9 } });
   assert.equal(progress('night-splitlight').score, of - 1, 'Splitlight: last plate open, not cleared');
+  seed({ 'night-splitlight:plate': 7, 'night-splitlight:skipped': [5, 6] });
+  assert.equal(mark('night-splitlight').n, 4, 'Splitlight: two skips unlock 7 without adding clears');
+  for (const last of [{ 'night-splitlight:done': '1' }, { 'night-splitlight:best': { [of]: 9 } }]) {
+    seed({ 'night-splitlight:plate': of, ...last, 'night-splitlight:skipped': [5] });
+    assert.deepEqual(progress('night-splitlight'), { score: of - 1, of, finished: false }, 'Splitlight: one skip left after the last clear');
+    seed({ 'night-splitlight:plate': of, ...last, 'night-splitlight:skipped': [] });
+    assert.equal(mark('night-splitlight').key, 'finished', 'Splitlight: the last gap is filled');
+  }
   // One redraw reads the shared records once.
   seed({});
   const reads = new Map(), get = localStorage.getItem;
