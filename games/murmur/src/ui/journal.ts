@@ -1,16 +1,19 @@
-import { dayStart, WAKE, YOU } from '../sim/dilan-content.ts';
-import { callFacts } from '../sim/facts.ts';
+import { dayStart, PULL, WAKE, YOU } from '../sim/dilan-content.ts';
+import { callFacts, completedChoices } from '../sim/facts.ts';
 import {
   ctxOf,
   forkState,
   newGame,
   openMoment,
   optionsOf,
+  otherVoiceInsists,
   queueInput,
   type ReplayWatch,
+  replay,
   step,
   trustOf,
 } from '../sim/game.ts';
+import { momentById } from '../sim/moments.ts';
 import type { Answer, GameState, LogLine } from '../sim/types.ts';
 
 /** A retained edition may leave its play clock behind the HF action as the page turns. */
@@ -54,6 +57,35 @@ export interface MomentRecord {
   before?: { tired: boolean; missedMum: number; calledToday: boolean };
 }
 
+// Keep the forecast with the answer in memory only. The journal is also packed into saves.
+const insisted = new WeakMap<Answer, boolean>();
+export function pullInsisted(s: GameState, record: MomentRecord) {
+  const { answer, sceneAt } = record;
+  const known = insisted.get(answer);
+  if (known !== undefined) return known;
+  // A packed journal has no display metadata. Only a qualifying week-one streak needs earlier trust.
+  const facts = s.facts.filter((fact) => fact.minute <= sceneAt);
+  const result = otherVoiceInsists(
+    s,
+    momentById(record.moment),
+    answer.borrowed,
+    completedChoices({ facts, chosen: {} }),
+    () => {
+      const before = replay(
+        s.seed,
+        s.inputs.filter((input) => input.at < sceneAt),
+        sceneAt,
+        s.version,
+        s.castChapter,
+        s.plainEnglish,
+      );
+      return trustOf(before, PULL) >= trustOf(before, YOU);
+    },
+  );
+  insisted.set(answer, result);
+  return result;
+}
+
 /** Writes a record whenever an action settles the open card. Records keep their outcome line ungated. */
 function recorder(raw: MomentRecord[]) {
   return (history: GameState, action: () => void, quiet: 'explicit' | 'timeout' | null) => {
@@ -68,11 +100,22 @@ function recorder(raw: MomentRecord[]) {
     // Materialize conditional text before action mutates c.flags or c.chosen.
     const words = new Map(options.map((o) => [o.id, ink(o.id)]));
     const trustBefore = card ? trustOf(history, YOU) : undefined;
+    const pull =
+      card &&
+      m &&
+      otherVoiceInsists(
+        history,
+        m,
+        card.borrowed,
+        c.chosen,
+        () => trustOf(history, PULL) >= trustOf(history, YOU),
+      );
     const logLength = history.log.length;
     const calledToday = callFacts(history).some((fact) => fact.day === history.day);
     action();
     const answer = history.answer;
     if (!card || history.card || !answer || answer.moment !== card.moment) return;
+    insisted.set(answer, !!pull);
     const chosen =
       words.get(answer.chosen) ??
       (answer.chosen === 'none' ? { id: 'none', ink: 'Stay where she is.' } : undefined);

@@ -1,5 +1,6 @@
 /** Edition0.6.1: dialling is not the whole promised call. A distraction tests whether she stays. */
 
+import { is016Text } from './edition.ts';
 import type { Moment } from './types.ts';
 
 const CALLS: Readonly<Record<number, { interrupted: string; talked: string }>> = {
@@ -21,7 +22,14 @@ export const mumCall = (day: number): Moment => ({
   at: 18 * 60 + 14,
   place: 'phone',
   when: (c) => c.chosen[`bus-${day}`] === 'call',
-  scene: `${CALLS[day]?.interrupted} Dilan promised Mum twenty minutes.`,
+  scene: (c) => {
+    if (!is016Text(c)) return `${CALLS[day]?.interrupted} Dilan promised Mum twenty minutes.`;
+    const interruption =
+      day === 8
+        ? '“It’s a tomato,” Mum says. A recipe video starts on Dilan’s phone.'
+        : '“Has Aylin still got my tin? The one I brought the birthday cake in?” Mum asks. A stop announcement drowns out the rest.';
+    return `${interruption} They’re three minutes into the twenty minutes Dilan promised.`;
+  },
   pull: {
     to: 'scroll',
     line: 'Keep the line open. You can look at your phone while Mum talks.',
@@ -29,7 +37,8 @@ export const mumCall = (day: number): Moment => ({
   options: [
     {
       id: 'listen',
-      ink: 'Put the screen away. Let Mum finish.',
+      ink: (c) =>
+        is016Text(c) ? 'Put the phone to your ear. Listen to Mum.' : 'Put the screen away. Let Mum finish.',
       label: 'listen to Mum',
       action: 'listen-to-mum',
       duration: 17,
@@ -39,7 +48,10 @@ export const mumCall = (day: number): Moment => ({
       gives: { belonging: 0.45, meaning: 0.2 },
       norms: [{ normId: 'kindness-to-parents', relation: 'fulfills' }],
       phrase: { id: 'mum-time', kind: 'redirect', text: 'Make time to talk' },
-      done: CALLS[day]?.talked ?? '',
+      done: (c) => {
+        const conversation = CALLS[day]?.talked ?? '';
+        return is016Text(c) ? `${conversation} They talked for the full twenty minutes.` : conversation;
+      },
     },
     {
       id: 'later',

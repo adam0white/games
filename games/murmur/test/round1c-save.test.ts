@@ -59,8 +59,8 @@ function failSaveWrites() {
 }
 
 /** A week in play, left for the title page. */
-async function leaveAWeek(seed = 17) {
-  app.tester.start(seed);
+async function leaveAWeek(seed = 17, version = GAME_VERSION) {
+  app.tester.start(seed, version);
   app.tester.skipToCard();
   button('#menu').click();
   button('#bp-title').click();
@@ -104,31 +104,36 @@ it('keeps an old week until the new one is stored', async () => {
   expect(document.getElementById('save-warning')?.textContent).toContain('could not be saved');
 }, 60_000);
 
-it('opens the saved week with the choice made just before the page closed', async () => {
-  await leaveAWeek();
-  await vi.waitFor(() => expect(document.getElementById('cont')).not.toBeNull());
-  button('#cont').click();
-  await vi.waitFor(() => expect(document.getElementById('hush')).not.toBeNull());
-  // This answer reaches the log at once. Its day has not ended, so no copy holds it.
-  app.tester.quiet();
-  const left = app.tester.state;
-  const log = localStorage.getItem(saveKey);
-  expect(log).toContain('"kind":"quiet"');
-  const db = indexedDB;
-  vi.resetModules();
-  document.body.innerHTML = '<main id="app"></main>';
-  vi.stubGlobal('indexedDB', db);
-  app = await import('../src/ui/app.ts');
-  await app.start();
-  expect(button('#cont').textContent).toContain('Resume · Mon');
-  button('#cont').click();
-  await vi.waitFor(() => expect(app.tester.state).not.toBeNull(), { timeout: 30_000 });
-  expect(app.tester.state?.inputs).toEqual(left?.inputs);
-  expect(app.tester.state?.minute).toBe(left?.minute);
-  app.tester.skipToCard();
-  app.tester.quiet();
-  expect(document.getElementById('save-warning')).toBeNull();
-}, 60_000);
+it.each(['0.15.0', GAME_VERSION])(
+  'opens the saved %s week with the choice made just before the page closed',
+  async (version) => {
+    await leaveAWeek(17, version);
+    await vi.waitFor(() => expect(document.getElementById('cont')).not.toBeNull());
+    button('#cont').click();
+    await vi.waitFor(() => expect(document.getElementById('hush')).not.toBeNull());
+    // This answer reaches the log at once. Its day has not ended, so no copy holds it.
+    app.tester.quiet();
+    const left = app.tester.state;
+    const log = localStorage.getItem(saveKey);
+    expect(log).toContain('"kind":"quiet"');
+    const db = indexedDB;
+    vi.resetModules();
+    document.body.innerHTML = '<main id="app"></main>';
+    vi.stubGlobal('indexedDB', db);
+    app = await import('../src/ui/app.ts');
+    await app.start();
+    expect(button('#cont').textContent).toContain('Resume · Mon');
+    button('#cont').click();
+    await vi.waitFor(() => expect(app.tester.state).not.toBeNull(), { timeout: 30_000 });
+    expect(app.tester.state?.version).toBe(version);
+    expect(app.tester.state?.inputs).toEqual(left?.inputs);
+    expect(app.tester.state?.minute).toBe(left?.minute);
+    app.tester.skipToCard();
+    app.tester.quiet();
+    expect(document.getElementById('save-warning')).toBeNull();
+  },
+  60_000,
+);
 
 it('plays the week again from its choices when the copy is gone', async () => {
   const log = await leaveAWeek();
@@ -144,13 +149,32 @@ it('plays the week again from its choices when the copy is gone', async () => {
   expect(document.querySelector('#old-week')).toBeNull();
 }, 60_000);
 
-it('says so when the saved copy is damaged, and never crashes', async () => {
+async function resumeDamagedCopy(guests: boolean) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const log = await leaveAWeek();
+  const data = JSON.parse(await leaveAWeek(17, '0.15.0'));
+  if (guests) data.guests = true;
+  const log = JSON.stringify(data);
+  localStorage.setItem(saveKey, log);
   const { storeCopy } = await import('../src/ui/week-save.ts');
-  await storeCopy(JSON.parse(log).id, new Uint8Array([31, 139, 8, 0, 1, 2, 3]));
-  await vi.waitFor(() => expect(document.getElementById('cont')).not.toBeNull());
+  await storeCopy(data.id, new Uint8Array([31, 139, 8, 0, 1, 2, 3]));
+  vi.resetModules();
+  document.body.innerHTML = '<main id="app"></main>';
+  app = await import('../src/ui/app.ts');
+  await app.start();
   button('#cont').click();
+  return log;
+}
+
+it('resumes the saved week from its log when the copy is damaged', async () => {
+  const log = await resumeDamagedCopy(false);
+  await vi.waitFor(() => expect(document.querySelector('#hush')).not.toBeNull());
+  expect(document.querySelector('#old-week')).toBeNull();
+  expect(app.tester.state).toMatchObject({ version: '0.15.0', seed: 17, card: { moment: 'alarm-1' } });
+  expect(localStorage.getItem(saveKey)).toBe(log);
+});
+
+it('offers a fresh start when a damaged copy held the only guest data', async () => {
+  const log = await resumeDamagedCopy(true);
   await vi.waitFor(() => expect(document.querySelector('#old-week')).not.toBeNull());
   expect(document.querySelector('#old-week')?.textContent).toBe('This saved week can’t be opened any more.');
   button('#confirm-new').click();

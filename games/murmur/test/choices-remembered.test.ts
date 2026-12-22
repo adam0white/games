@@ -97,6 +97,11 @@ it('gives Saturday credit for a completed suggestion over the other voice', () =
     completed: true,
   };
   expect(weekReflection(state, [record])).toContain('I told Murat it was me.');
+  const quiet = { ...record, said: undefined, quiet: 'explicit' as const };
+  expect(followedWords(state, [record, quiet])).toContain('She made her own choice once.');
+  expect(followedWords(state, [{ ...quiet, answer: { ...quiet.answer, pullWon: true } }])).toBe(
+    'You gave her no advice this week. She did what the other voice wanted once.',
+  );
   expect(weekReflection(state, [{ ...record, completed: false, done: undefined }])).not.toContain(
     'I told Murat it was me.',
   );
@@ -131,8 +136,10 @@ it.each([
     // Her words are not printed twice when they are the ones she was given.
     if (kind === 'kept')
       expect(led.find((choice) => choice.person === 'Ece')).toMatchObject({
+        heading: 'Murat and the wrong depot',
+        day: 'Tuesday',
         yours: 'You suggested “That was me.”',
-        after: 'Murat sighed, and they fixed it together in ten minutes.',
+        after: 'Murat sighed. They fixed the delivery list together in five minutes.',
       });
     for (const { day, yours, outcome } of led) {
       const record = records.find(

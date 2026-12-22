@@ -1,4 +1,4 @@
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { hasFullHistory } from '@adam0white/human-framework';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { createCastSource } from '../src/sim/cast-source.ts';
@@ -20,7 +20,16 @@ import { momentRecords, recordsCache } from '../src/ui/journal.ts';
 import { labRun } from '../src/ui/lab-run.ts';
 import { recapEvents } from '../src/ui/recap.ts';
 import { openWeekFile, weekFile } from '../src/ui/week-file.ts';
-import { packWeek, readLog, unpackWeek, type WeekLog, weekLog } from '../src/ui/week-save.ts';
+import {
+  openWeek,
+  packWeek,
+  readLog,
+  storeCopy,
+  unpackWeek,
+  type WeekLog,
+  weekLog,
+} from '../src/ui/week-save.ts';
+import { memoryDb } from './memory-db.ts';
 
 // These play whole days, so every limit allows for a machine several times slower than a desktop.
 const SLOW = 180_000;
@@ -85,7 +94,6 @@ it(
     expect(await unpackWeek(packed, { ...log, seed: 18 })).toBeNull();
     expect(await unpackWeek(packed, { ...log, inputs: log.inputs.slice(0, 2) })).toBeNull();
     expect(await unpackWeek(packed.slice(0, packed.length / 2), log)).toBeNull();
-    const { gunzipSync } = await import('node:zlib');
     const copy = JSON.parse(gunzipSync(packed).toString()) as {
       run: { hash?: string } & Record<string, unknown>;
     };
@@ -208,4 +216,32 @@ it('reads no log but its own, and opens nothing to decide', () => {
     JSON.stringify({ ...log, inputs: undefined }),
   ])
     expect(readLog(raw), String(raw).slice(0, 60)).toBeNull();
+});
+
+it('rebuilds the 0.15 log when migration stopped before replacing the 0.14 copy', async () => {
+  vi.stubGlobal('indexedDB', memoryDb());
+  try {
+    const start = newGame(17, '0.15.0');
+    runToCard(start);
+    expect(start.card?.moment).toBe('alarm-1');
+    // Use the old edition stamp on the otherwise compatible Monday copy and log.
+    const old = { ...start, version: '0.14.0' };
+    const copy = JSON.parse(gunzipSync(await packWeek(start)).toString());
+    copy.host.version = old.version;
+    await storeCopy('one', new Uint8Array(gzipSync(JSON.stringify(copy))));
+    const migrated = await openWeek(stored(old), () => {});
+    if (!migrated) throw Error('Migration failed.');
+    expect(migrated.version).toBe('0.15.0');
+    queueInput(migrated, { kind: 'quiet' });
+    const log = stored(migrated);
+    expect(log.inputs).toHaveLength(1);
+    // Close after the synchronous log write. IndexedDB still holds the old copy.
+    const resumed = await openWeek(log, () => {});
+    expect(resumed?.version).toBe('0.15.0');
+    expect(resumed?.inputs).toEqual(log.inputs);
+    expect(resumed?.answer).toEqual(migrated.answer);
+    expect(await openWeek({ ...log, guests: true }, () => {})).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

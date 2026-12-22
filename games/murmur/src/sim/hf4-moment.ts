@@ -3,13 +3,15 @@ import type { Input, Offer } from '@adam0white/human-framework';
 import { offerForChoice } from './hf4-offers.ts';
 import type { Opt } from './types.ts';
 
+export type Pull = { option: string; strength: number; borrowed: boolean; insist?: boolean };
+
 export function momentInputs(args: {
   cardId: string;
   at: number;
   revision: number;
   place: string;
   options: readonly Opt[];
-  pull: { option: string; strength: number; borrowed: boolean };
+  pull: Pull;
   said?: { option: string; insist: boolean; strength?: number };
   fulfills: Readonly<Record<string, readonly string[]>>;
   advances?: Readonly<Record<string, readonly string[]>>;
@@ -67,6 +69,7 @@ export function momentInputs(args: {
             voiceId,
             affordanceId: pull.option,
             strength: pull.strength,
+            ...(pull.insist ? { insist: true } : {}),
           },
         },
       },
