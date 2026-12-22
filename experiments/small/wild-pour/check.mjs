@@ -116,6 +116,10 @@ async function run(name) {
   const lab = await answerLab(ctx, base);
   await allowLocalSend(ctx);
   const page = await ctx.newPage();
+  async function tap(step, selector) {
+    try { await page.tap(selector); }
+    catch (e) { throw new Error(`${step} (${selector}): ${e.message}`, { cause: e }); }
+  }
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
@@ -238,26 +242,30 @@ async function run(name) {
   const restartMs = Date.now() - tapAt;
   console.log(`${name}: a failed pour (${failed.why}) restarts ${restartMs} ms after one tap off the card; card after ${Math.round(failed.endShownAt - failed.overAt)} ms`);
   assert.ok(restartMs < 1000, `one tap off the card restarts a failed pour within a second (${restartMs} ms)`);
-  await page.tap('#pause'); await page.tap('#quit');
+  await tap('Pause the restarted pour', '#pause');
+  await tap('Return to the menu after restart', '#quit');
 
   // Campaign preferences leave the daily clock alone.
-  await page.tap('#levels button:first-child');
-  assert.equal((await state(page)).screen, 'menu', 'a level button selects by default');
-  await page.tap('#menu summary');
-  await page.tap('#options [data-value="playLevel"]');
-  await page.tap('#options [data-value="onTilt"]');
-  await page.tap('#levels button:nth-child(2)');
+  await tap('Select level 1', '#levels button:first-child');
+  st = await state(page);
+  assert.ok(st.screen === 'menu' && st.level === 1, 'a level button selects by default');
+  await tap('Open Level options', '#menu summary');
+  assert.ok(await page.locator('#menu details[open] #options').isVisible(), 'Level options opens immediately after a level tap');
+  await tap('Set level buttons to Play now', '#options [data-value="playLevel"]');
+  await tap('Set timer to On first tilt', '#options [data-value="onTilt"]');
+  await tap('Start level 2 with one tap', '#levels button:nth-child(2)');
   await sleep(300);
   st = await state(page);
   assert.ok(st.playing && st.level === 2 && st.t === 0, 'one tap starts level 2 and the clock waits');
   await page.keyboard.down('ArrowRight');
   await until(page, () => window.pourState().t > 0, 'the first tilt starts the timer');
   await page.keyboard.up('ArrowRight');
-  await page.tap('#pause'); await page.tap('#quit');
+  await tap('Pause level 2 after tilting', '#pause');
+  await tap('Return to the menu after level 2', '#quit');
 
   // Daily retries share seed, do not award campaign stars, and retain the device best.
   const campaign = (await state(page)).saved;
-  await page.tap('#daily');
+  await tap('Start the daily with campaign preferences set', '#daily');
   const dailyStart = await state(page);
   assert.ok(dailyStart.daily && dailyStart.level === 1, 'daily starts');
   await until(page, () => window.pourState().t > 0, 'the daily always starts its timer on open');

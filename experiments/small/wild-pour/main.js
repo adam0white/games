@@ -137,6 +137,9 @@ const options = settings('wild-pour', {
   levelTap: { values: ['selectLevel', 'playLevel'], def: 'selectLevel' },
 }, { rec });
 options.panel($('options'), { label: t, name: (_, value) => t(value) });
+// playZoom's document handler treats summary as a non-control and cancels its
+// native click within 350 ms of a level tap. Keep this touchend on the disclosure.
+$('menu').querySelector('summary').addEventListener('touchend', e => e.stopPropagation(), { passive: true });
 const SLOW = slowPace(rec) < 1; // ?labPace, agent runs only: a slowed daily sets no best
 keyLine(() => t('keys')); // shown only with ?keys=1
 // Share today (kit/daycard.js): each glass on the line, in the band or out, and the stars; never the amounts or the target.
