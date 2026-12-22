@@ -12,7 +12,8 @@ const locale = () => (lang() === 'tr' ? 'tr-TR' : 'en-GB');
 // A narrow screen's month picker has room for the short name only; the year must stay readable (a diary of 13 months has two Decembers).
 const monthName = (ym, short = false) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(locale(), { month: short ? 'short' : 'long', year: 'numeric' });
 const dayName = day => new Date(`${day}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' }).replaceAll(',', '');
-const said = item => item.t || t(ALIAS[item.k] || item.k);
+const said = item => item.t || (item.k === 'spark' ? t('sparkLabel') : t(ALIAS[item.k] || item.k));
+const tally = (n, d) => (n === 1 ? t('countOne') : d === 1 ? t('count1', { n }) : t('count', { n, d }));
 
 // The wreath: leaves round a ring, then one flower head for every thanks of the month, oldest first from the top.
 export function drawWreath(g, days, list, cx, cy, R) {
@@ -29,23 +30,28 @@ export function drawWreath(g, days, list, cx, cy, R) {
 export function diary(o) {
   let list = [], at = 0, mark = '';
   function draw() {
-    list = months(o.days()); at = Math.max(0, Math.min(list.length - 1, at)); const m = list[at]; if (!m) return;
-    const sel = $('month'); sel.textContent = ''; list.forEach((x, i) => { const op = document.createElement('option'); op.value = i; op.textContent = monthName(x.ym, innerWidth < 380); sel.append(op); }); sel.value = at;
+    list = months(o.days()); at = Math.max(0, Math.min(list.length - 1, at)); const m = list[at];
+    // Clear first: when the days are gone (cleared here or in another tab) no old row may stay on the screen.
+    const sel = $('month'), host = $('dayList'); sel.textContent = ''; host.textContent = ''; $('made').textContent = ''; $('monthLine').textContent = '';
+    if (!m) { const c = $('wreath'); c.getContext('2d').clearRect(0, 0, c.width, c.height); o.onEmpty?.(); return; }
+     list.forEach((x, i) => { const op = document.createElement('option'); op.value = i; op.textContent = monthName(x.ym, innerWidth < 380); sel.append(op); }); sel.value = at;
     sel.setAttribute('aria-label', t('chooseMonth')); $('olderMonth').disabled = at >= list.length - 1; $('newerMonth').disabled = at <= 0;
     $('olderMonth').setAttribute('aria-label', t('olderMonth')); $('newerMonth').setAttribute('aria-label', t('newerMonth'));
     const c = $('wreath'), g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); drawWreath(g, o.days(), m.days, c.width / 2, c.height / 2, c.width * 0.36);
     c.setAttribute('aria-label', t('wreathAlt'));
-    $('monthLine').textContent = m.days.length === 1 ? t('count1', { n: m.thanks }) : t('count', { n: m.thanks, d: m.days.length });
+    $('monthLine').textContent = tally(m.thanks, m.days.length);
     const top = $('made'); top.textContent = '';
     for (const { k, count } of made(o.days(), m.days).slice(0, 3)) { const el = document.createElement('span'); el.textContent = `${t(k)} ${count}`; top.append(el); }
-    const host = $('dayList'); host.textContent = '';
+    let n = 0;
     for (const day of m.days) {
       const items = o.days()[day], row = document.createElement('button'); row.type = 'button'; row.className = 'dayRow' + (day === mark ? ' mark' : ''); row.dataset.day = day;
       const date = document.createElement('b'); date.textContent = dayName(day);
       const pic = document.createElement('canvas'); pic.width = 56 * items.length; pic.height = 56; pic.style.width = 28 * items.length + 'px'; pic.setAttribute('aria-hidden', 'true');
       items.forEach((item, i) => flower(pic.getContext('2d'), species(day, item.k), 28 + i * 56, 28, 54));
       const text = document.createElement('span'); text.textContent = items.map(said).join(' · ');
-      row.append(date, pic, text); row.setAttribute('aria-label', t('showDay', { date: `${dayName(day)}: ${items.map(said).join(', ')}` }));
+      // The button's own label says only what it does. The date and the words are its description (read aloud after the
+      // label), so nothing that records a pressed button's label can ever carry a typed word (kit/lab.js reads aria-label).
+      date.id = `back-date-${++n}`; text.id = `back-text-${n}`; row.append(date, pic, text); row.setAttribute('aria-label', t('showDay')); row.setAttribute('aria-describedby', `${date.id} ${text.id}`);
       row.onclick = () => o.onDay(day); host.append(row);
     }
     const marked = host.querySelector('.mark'); if (marked) marked.scrollIntoView({ block: 'center' }); else $('backCard').scrollTop = 0;
@@ -58,7 +64,7 @@ export function diary(o) {
     const bg = g.createLinearGradient(0, 0, 0, 1080); bg.addColorStop(0, '#06131f'); bg.addColorStop(1, '#173a2c'); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1080);
     const n = drawWreath(g, o.days(), m.days, 540, 500, 360);
     g.textAlign = 'center'; g.fillStyle = 'rgba(255,248,230,.95)'; g.font = '500 44px system-ui, sans-serif'; g.fillText(monthName(m.ym), 540, 490);
-    g.font = '30px system-ui, sans-serif'; g.fillStyle = 'rgba(255,248,230,.7)'; g.fillText(m.days.length === 1 ? t('count1', { n }) : t('count', { n, d: m.days.length }), 540, 540);
+    g.font = '30px system-ui, sans-serif'; g.fillStyle = 'rgba(255,248,230,.7)'; g.fillText(tally(n, m.days.length), 540, 540);
     g.font = '500 30px system-ui, sans-serif'; g.fillStyle = 'rgba(255,248,230,.8)'; g.fillText(t('nameGarden').toLocaleUpperCase(lang()), 540, 1010);
     c.toBlob(blob => blob && o.onKeep(blob, `thankful-${m.ym}.png`), 'image/png');
   };

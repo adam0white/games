@@ -143,3 +143,10 @@ Tried and dropped: the note placed above or below its flower (it met the words o
 Not fixed: butterflies still stop at seven. At 320x568 a grown garden's flowers still stand behind the words (the known trade-off above; the notice text is four lines there). The 3 s blank Sky of lab-92i0 was not looked for again. Lamps and sky have no trees, month wreaths use garden flowers in every look.
 
 What no person has played: all of it. No person has opened the diary, seen a year-old garden, the clock sky at a real dawn, or heard anything here. The Turkish strings are unread by a native speaker. Real phones: frame cost is from desktop Chromium slowed four times.
+
+Review fixes, same day (independent review of PR 1148; pure rules in back.js, claims in bots.mjs with `--break=trees|note|signs|sun`):
+- Trees moved against their hill when the garden was dragged: `treeX` now adds the hill's shift. Seen in a browser at three pans.
+- A note wider than half the screen covered its own flower: `notePlace` puts it beside (8 px clear), else above, else below. At 390x664 with the tray open neither fits the garden band, so the note stands over the tray until a touch; not solved further.
+- Month signs: one per column, every month that begins there named, the year wherever it changes (`signs`); words cached.
+- Diary: cleared in another tab, the card empties and closes. A day row's label is only "Show this day in the garden"; its date and words are its description (aria-describedby), so a recorder of button labels cannot carry a typed word (check asserts it; fails on the old diary.js).
+- Sun is up exactly while the sky has day in it (05:30 to 19:30). One-thanks month reads "1 thank · 1 day"; a wordless spark reads "Something else". `check.mjs only=` with an unknown name fails.

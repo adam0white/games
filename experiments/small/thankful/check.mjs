@@ -1,6 +1,7 @@
 // Phone acceptance checks. PLAYWRIGHT points to node_modules containing playwright.
 // Arguments: chromium or webkit for one engine; only=run,recording,extras,firstMinute,lookingBack,keys for some parts (a loaded machine).
 const parts=(process.argv.find(a=>a.startsWith('only='))||'').slice(5).split(',').filter(Boolean),want=part=>!parts.length||parts.includes(part);
+{const known=['run','recording','extras','firstMinute','lookingBack','keys'],bad=parts.filter(p=>!known.includes(p));if(bad.length)throw Error(`only=: unknown part ${bad.join(', ')} (known: ${known.join(', ')})`);}
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -237,12 +238,12 @@ async function lookingBack(name,engine,device,base){
  const add=(day,n)=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
  const K=['bread','water','home','family','friend','health','rain','rest','work','tree','light'];
  const seed=n=>{const days={};for(let i=1;i<=n;i++){if(i%9===4)continue;const day=add(today,-i);days[day]=i%7===0?[{k:K[i%11]},{k:'spark',t:'OLDSECRET '+i}]:[{k:K[i%11]},{k:K[(i+3)%11]},{k:K[(i+7)%11]}];}return {v:1,days,look:'garden',sound:true};};
- const open=async(n,opts={},lang='en')=>{const context=await browser.newContext({...device,...opts});await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
+ const open=async(n,opts={},lang='en',edit=null)=>{const context=await browser.newContext({...device,...opts});await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
   const lab=await answerLab(context,base);await allowLocalSend(context);
   await context.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.__work=[];window.requestAnimationFrame=cb=>raf(t=>{const a=performance.now();cb(t);window.__work.push(performance.now()-a);});
    window.__texts=[];const f=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(...a){window.__texts.push(String(a[0]));return f.apply(this,a);};try{Object.defineProperty(navigator,'canShare',{value:undefined});}catch{}});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
-  const url=withAgent(`${base}/small/thankful/?day=${today}&lang=${lang}`),save=JSON.stringify(seed(n));
+  const url=withAgent(`${base}/small/thankful/?day=${today}&lang=${lang}`),made=seed(n);edit?.(made);const save=JSON.stringify(made);
   await page.goto(url);await page.evaluate(s=>{localStorage.clear();localStorage.setItem('thankful:v1',s);},save);await page.goto(url);await page.waitForFunction(()=>!!window.__thankful&&window.__thankful.lineTop>0);await page.waitForTimeout(400);return {context,page,lab,save};};
  const T=(page,f,arg)=>page.evaluate(f,arg);
  let {context,page,lab,save}=await open(360);
@@ -261,6 +262,10 @@ async function lookingBack(name,engine,device,base){
  assert.equal(await T(page,()=>window.__thankful.book.month),'2026-11');assert.equal(await page.locator('.dayRow.mark').getAttribute('data-day'),'2026-11-22','the diary opens on that day');assert.match(await page.locator('#dayList').innerText(),/OLDSECRET 28/,'the diary shows a day\'s own words on the device');
  assert.equal(await page.locator('.dayRow').count(),await T(page,()=>Object.keys(window.__thankful.state.days).filter(d=>d.startsWith('2026-11')).length),'one row for each November day with thanks, none for a day without');
  assert.equal(await T(page,()=>document.querySelector('#c').inert),true,'the garden behind the diary is inert');
+ // What a recorder of pressed buttons would read from a row (kit/lab.js: aria-label, else text) holds no date and no typed word; a screen reader still gets both, as the row's description.
+ const rows=await T(page,()=>[...document.querySelectorAll('.dayRow')].map(b=>({label:b.getAttribute('aria-label'),told:(b.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent||'').join(' ')})));
+ assert.ok(rows.every(r=>r.label==='Show this day in the garden'),`a row's label says what it does and nothing else (${rows.find(r=>r.label!=='Show this day in the garden')?.label})`);assert.ok(rows.some(r=>/OLDSECRET 28/.test(r.told))&&rows.every(r=>/\d/.test(r.told)),'the date and the words are the row\'s description');
+ assert.doesNotMatch(await T(page,()=>[...document.querySelectorAll('[aria-label],[title]')].map(e=>(e.getAttribute('aria-label')||'')+(e.getAttribute('title')||'')).join('|')),/SECRET/,'no label or title on the page carries a typed word');
  // A month far back: two taps to the page, one more to stand in the garden on that day.
  const oldest=await T(page,()=>[...document.querySelectorAll('#month option')].length);assert.equal(oldest,13,'thirteen months to choose from');
  await page.selectOption('#month',{index:oldest-1});assert.equal(await T(page,()=>window.__thankful.book.month),'2025-12');
@@ -270,7 +275,8 @@ async function lookingBack(name,engine,device,base){
  const day=await page.locator('.dayRow').nth(2).getAttribute('data-day');await page.locator('.dayRow').nth(2).tap();
  await page.waitForFunction(d=>!document.querySelector('#back').classList.contains('on')&&window.__thankful.lights.some(p=>p.day===d)&&!document.querySelector('#label').hidden,day);
  const lay=await T(page,()=>{const L=document.querySelector('#label').getBoundingClientRect(),t=window.__thankful,d=document.querySelector('#label p').textContent;const p=t.lights.filter(p=>d&&p.day).find(p=>Math.abs(p.x-innerWidth/2)<200);return {top:L.top,bottom:L.bottom,left:L.left,right:L.right,line:t.lineTop,text:document.querySelector('#label').innerText};});
- assert.match(lay.text,/Jan/);assert.match(lay.text,/Also that day/,'the note reads the whole day');assert.ok(lay.bottom<=lay.line&&lay.left>=0&&lay.right<=device.viewport.width,'the note is inside the garden, above the words');
+ assert.match(lay.text,/Jan/);assert.match(lay.text,/Also that day/,'the note reads the whole day');assert.ok(lay.bottom<=lay.line&&lay.left>=0&&lay.right<=device.viewport.width,`the note is inside the garden, above the words (${JSON.stringify(lay)})`);
+ assert.ok((await T(page,()=>window.__texts)).includes('JAN 2026'),'the month sign of a new year names the year');
  const hit=await T(page,d=>{const t=window.__thankful,p=t.lights.find(p=>p.day===d),L=document.querySelector('#label').getBoundingClientRect();return p.x>L.left&&p.x<L.right&&p.y>L.top&&p.y<L.bottom;},day);assert.equal(hit,false,'the note does not cover the flower it is about');
  // The option: the sky follows the clock only when chosen, kept in its own key; the diary save is untouched.
  await page.locator('#settings').tap();await page.locator('#options [data-value="clock"]').tap();assert.notEqual(await T(page,()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(window.__thankful.ambient.light))))),null,'Follows the clock lights the sky by the hour');
@@ -284,6 +290,17 @@ async function lookingBack(name,engine,device,base){
  assert.match(JSON.stringify(lab.sent),/"hours":"clock"/,'the run names the option in use');
  assertNoLeak(lab,['OLDSECRET','NEWSECRET','bread','water','spark','wheat','sunflower','2026-01','2025-12']);assert.doesNotMatch(await T(page,()=>location.href+document.title+document.cookie),/SECRET/);
  await context.close();
+ // Two long typed thanks on one day, opened from the diary at 390 wide: the note is wider than half the screen and stands clear of its flower.
+ const wide=add(today,-3);({context,page}=await open(12,{viewport:{width:390,height:664}},'en',s=>{s.days[wide]=[{k:'spark',t:'OLDSECRET WWWWWWWWWWWWWW'},{k:'spark',t:'OLDSECRET MMMMMMMMMMMMMM'}];}));
+ await page.locator('#settings').tap();await page.locator('#lookBack2').tap();await page.waitForFunction(()=>document.querySelector('#back').classList.contains('on'));await page.locator(`.dayRow[data-day="${wide}"]`).tap();
+ await page.waitForFunction(d=>!document.querySelector('.screen.on')&&window.__thankful.lights.some(p=>p.day===d)&&!document.querySelector('#label').hidden,wide);
+ const note=await T(page,d=>{const t=window.__thankful,L=document.querySelector('#label').getBoundingClientRect(),shown=document.querySelector('#label').innerText;const p=t.lights.filter(p=>p.day===d).sort((a,b)=>Math.abs(a.x-innerWidth/2)-Math.abs(b.x-innerWidth/2))[0];return {w:L.width,over:t.lights.filter(q=>q.day===d).filter(q=>shown.includes(t.state.days[d][q.index].t)&&q.x>L.left&&q.x<L.right&&q.y>L.top&&q.y<L.bottom&&q===p).length,in:L.left>=0&&L.right<=innerWidth&&L.top>=0,px:p.x,py:p.y,top:L.top,bottom:L.bottom,left:L.left,right:L.right};},wide);
+ const centre=await T(page,d=>{const t=window.__thankful,L=document.querySelector('#label').getBoundingClientRect(),first=document.querySelector('#label').innerText;const i=t.state.days[d].findIndex(x=>first.indexOf(x.t)>=0&&first.indexOf(x.t)<first.indexOf('Also'));const p=t.lights.find(q=>q.day===d&&q.index===i);return p?p.x>L.left&&p.x<L.right&&p.y>L.top&&p.y<L.bottom:null;},wide);
+ assert.ok(note.w>390/2-8,`the note is a wide one (${note.w.toFixed(0)} px)`);assert.equal(centre,false,`390 wide: a wide note stands above or below its flower, not over it (${JSON.stringify(note)})`);assert.ok(note.in,'the wide note is inside the screen');await page.screenshot({path:join(shots,`${name}-wide-note.png`)});
+ // "Clear it all" in another tab while the diary is open: no old row stays on the screen, and the card closes.
+ await page.keyboard.press('Escape');await page.locator('#settings').tap();await page.locator('#lookBack2').tap();await page.waitForFunction(()=>document.querySelector('#back').classList.contains('on')&&document.querySelectorAll('.dayRow').length>0);
+ const other=await context.newPage();await other.goto(`${base}/small/thankful/words.js`);await other.evaluate(()=>localStorage.removeItem('thankful:v1'));await page.waitForFunction(()=>!Object.keys(window.__thankful.state.days).length);await page.waitForTimeout(200);
+ assert.deepEqual(await T(page,()=>[document.querySelectorAll('.dayRow').length,/SECRET/.test(document.body.innerText),document.querySelector('.screen.on')===null]),[0,false,true],'cleared elsewhere: the diary shows no old row or word and has closed');await context.close();
  // A young garden has no trees and no month signs; a first day has nothing to remember.
  ({context,page}=await open(7));assert.equal(await T(page,()=>window.__thankful.ambient.trees),0);assert.ok(!(await T(page,()=>window.__texts)).some(x=>/^[A-Z]{3}( \d{4})?$/.test(x)),'no month sign in a young garden');assert.equal(await page.locator('#memory span').innerText(),'A week ago today');await context.close();
  ({context,page}=await open(0));assert.equal(await page.isVisible('#memory'),false,'a first visit has no day to remember');assert.equal(await page.isVisible('#lookBack'),false);await context.close();

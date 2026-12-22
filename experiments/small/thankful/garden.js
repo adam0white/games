@@ -2,6 +2,7 @@
 // A day's three grow from one root. Flowers lean with a slow wind that crosses the garden, and a new one grows up from the ground.
 const TAU = Math.PI * 2;
 import { species as speciesOf } from './sim.js';
+import { treeX } from './back.js';
 // [shape, hue, saturation %, lightness %, relative size]. The first flower of each kind is the one it always grew;
 // the other two came with the daily flowers (2026-11-25), each with one idea of its own (NOTES.md lists them).
 export const SPECIES = {
@@ -43,7 +44,7 @@ export function background(g, w, h, time, band, pan, amb = null) {
   g.fillStyle = sky; g.fillRect(0, 0, w, hz + 40);
   if (dim > 0.02) for (const s of stars) { g.fillStyle = `rgba(225,240,255,${(0.25 + 0.2 * Math.sin(time / 1700 + s.p)) * dim})`; g.fillRect(s.x * w, s.y * hz * 0.9, 1.1, 1.1); }
   const mx = w * 0.3, my = hz - 20;
-  if (L && L.sun > -0.08 && L.sun < 1.08) { // the sun crosses low behind the hills, left to right, from six to six
+  if (L && L.sun >= 0 && L.sun <= 1) { // the sun crosses low behind the hills, left to right, while the sky has any day in it (05:30 to 19:30)
     const sx = w * (0.08 + 0.84 * L.sun), sy = hz - 4 - Math.sin(Math.max(0, Math.min(1, L.sun)) * Math.PI) * 30, warm = mix([255, 244, 214], [255, 176, 110], L.glow);
     const sg = g.createRadialGradient(sx, sy, 0, sx, sy, 90); sg.addColorStop(0, warm.replace('rgb', 'rgba').replace(')', ',.5)')); sg.addColorStop(1, warm.replace('rgb', 'rgba').replace(')', ',0)')); g.fillStyle = sg; g.fillRect(sx - 90, sy - 90, 180, 180);
     g.fillStyle = warm; g.beginPath(); g.arc(sx, sy, 10, 0, TAU); g.fill();
@@ -71,7 +72,7 @@ export function background(g, w, h, time, band, pan, amb = null) {
 // its shape for good, so the line of trees only ever grows. Drawn dark against the next hill, with a rim of moonlight.
 function grove(g, n, w, y, wave, amp, shift, time) {
   for (let i = 0; i < n; i++) {
-    const span = w * 1.5, x = ((((i * 0.6180339 + 0.11) % 1) * span - shift) % span + span) % span - w * 0.25, base = y + amp * Math.sin((x - shift) / wave + 2) + 3, s = 13 + (i * 7 % 5) * 2.4, sway = Math.sin(time / 2300 + i) * 0.8;
+    const x = treeX(i, w, shift), base = y + amp * Math.sin((x - shift) / wave + 2) + 3, s = 13 + (i * 7 % 5) * 2.4, sway = Math.sin(time / 2300 + i) * 0.8;
     g.fillStyle = '#0e2620'; g.fillRect(x - 1, base - s * 0.5, 2, s * 0.5);
     for (const [dx, dy, r] of i % 3 === 1 ? [[0, -0.62, 0.3], [0, -0.92, 0.22], [0, -1.16, 0.13]] : [[-0.2, -0.7, 0.3], [0.22, -0.74, 0.28], [0, -1, 0.3]]) { g.fillStyle = '#12302a'; g.beginPath(); g.arc(x + dx * s + sway, base + dy * s, r * s, 0, TAU); g.fill(); g.fillStyle = 'rgba(190,220,190,.10)'; g.beginPath(); g.arc(x + dx * s + sway - r * s * 0.25, base + dy * s - r * s * 0.25, r * s * 0.6, 0, TAU); g.fill(); }
   }

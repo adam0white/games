@@ -2,7 +2,7 @@ import {LOOKS,ROWS,TRAY,ALIAS,localDay,validDay,load,count,counts,picked,addStar
 import {hint} from '../../kit/hint.js';
 import * as sky from './sky.js';import * as lamps from './lamps.js';import * as garden from './garden.js';
 import {t,lang,setLang,apply} from './words.js';
-import {memory,visible,grove,moon,light} from './back.js';import {diary} from './diary.js';import {settings} from '../../kit/settings.js';
+import {memory,visible,grove,moon,light,notePlace,signs} from './back.js';import {diary} from './diary.js';import {settings} from '../../kit/settings.js';
 import {readJson,writeJson} from '../../kit/save.js';import {sound} from '../../kit/audio.js';import {onLeave,onControl} from '../../kit/pause.js';import {keyBoard,keyFocus,arrow,nearest,ring} from '../../kit/keys.js';import {playZoom} from '../../kit/zoom.js';import {screens} from '../../kit/screens.js';import {lab,agentRun} from '../../kit/lab.js';import {home} from '../../kit/home.js';
 const $=id=>document.getElementById(id),query=new URLSearchParams(location.search),override=query.get('day'),isDemo=query.has('demo'),KEY='thankful:v1';
 let today=validDay(override)?override:localDay(),state=isDemo?demo(today,Number(query.get('demo'))||0):load(readJson(KEY)),W=0,H=0,dpr=1,pan=0,drag=null,hits=[],flight=null,bloom=0,shoot=0,paused=false,card='',labelTimer,lookFade=0;
@@ -109,9 +109,11 @@ function openBack(day=''){backs++;sfx.open();book.open(day);show('back');}
 function goTo(day){const i=days().indexOf(day);show();if(i<0)return;const lc=lastCol(),anchor=Math.min(W-46,W/2+lc*COL*zoom/2);pan=Math.max(0,Math.min(maxPan(),W/2-anchor-(place(i).x-lc-.5)*COL*zoom));keySel={day,index:0};
   setTimeout(()=>{const p=hits.find(p=>p.day===day);if(p){label(p);sfx.flower(p.k);garden.poke(p.day,p.index,performance.now());}},reduced?60:160);}
 async function keep(blob,name){let file,canShare=false;try{file=new File([blob],name,{type:'image/png'});canShare=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]}));}catch{}if(canShare){try{await navigator.share({files:[file]});return;}catch(e){if(e?.name==='AbortError')return;}}/* no file sharing, or it failed: save the picture instead */const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-const book=diary({days:()=>state.days,onDay:goTo,onTurn:()=>sfx.rustle(),onKeep:(blob,name)=>{sfx.share();keep(blob,name);}});
+const book=diary({days:()=>state.days,onEmpty:()=>{if(card==='back')show();},onDay:goTo,onTurn:()=>sfx.rustle(),onKeep:(blob,name)=>{sfx.share();keep(blob,name);}});
 $('memory').onclick=()=>openBack($('memory').dataset.day);addEventListener('resize',()=>drawMemory(count(state,today)===3));$('lookBack').onclick=$('lookBack2').onclick=()=>openBack(count(state,today)?today:'');
-let drawOptions=()=>{};drawOptions=set.panel($('options'),{label:()=>t('hours'),name:(id,v)=>t('hours_'+v),what:()=>t('hoursNote'),onChange:()=>sfx.tick()});
+// The option in use, read when it changes (here or in another tab), not from storage every frame.
+let hoursNow=set.get('hours'),drawOptions=()=>{};drawOptions=set.panel($('options'),{label:()=>t('hours'),name:(id,v)=>t('hours_'+v),what:()=>t('hoursNote'),onChange:()=>{hoursNow=set.get('hours');sfx.tick();}});
+addEventListener('storage',()=>{hoursNow=set.get('hours');});
 function refreshDay(){const day=validDay(override)?override:localDay();if(day!==today){recQuit();today=day;pan=0;update();}}
 setInterval(refreshDay,20000); // a page left open over midnight shows the new day's flowers and tray without a tap
 function give(k,text=''){refreshDay();sync();if(!addStar(state,today,k,text)){update();return false;}tallyV=null;const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);const n=count(state,today);if(!reduced)flight={start:performance.now(),index:n-1,x:launchFrom?launchFrom.x+launchFrom.width/2:W*.5,y:launchFrom?launchFrom.y:H*.8};snd.tone([261.63,329.63,392][n-1],1.5,.055,'sine');snd.tone(note(k),.9,.025,'triangle');help?.done();recGive(n);if(extras){caption={start:performance.now()+(reduced?0:1000),index:n-1,k};try{navigator.vibrate?.(n===3?[16,70,28]:12);}catch{}}if(n===3){bloom=performance.now();if(extras)arrive=performance.now()+1200;if(celebration(state))shoot=performance.now();}pan=0;persist();update();return true;}
@@ -137,6 +139,9 @@ const days=()=>{const n=Object.keys(state.days).length;if(dayOf!==state.days||da
 // The counts, kept until the days change: a year of days would otherwise be counted twice a frame.
 let tallyOf=null,tallyV=null;const tally=()=>{if(tallyOf!==state.days||!tallyV){tallyOf=state.days;tallyV=counts(state);}return tallyV;};
 let cull=true,lastTime=0,ambient=null;
+// The month signs' words, kept until the days or the language change (one per column: back.js signs).
+let signOf=null,signLang='',signList=[];
+const signTexts=()=>{const all=days();if(signOf!==all||signLang!==lang()){signOf=all;signLang=lang();const loc=signLang==='tr'?'tr-TR':'en-GB';signList=signs(all).map(s=>({col:s.col,text:s.parts.map(p=>new Date(p.ym+'-15T12:00:00').toLocaleDateString(loc,p.year?{month:'short',year:'numeric'}:{month:'short'}).toLocaleUpperCase(signLang)).join(' · ')}));}return signList;};
 const COL=66;
 const lastCol=()=>Math.floor((days().length-1)/ROWS);
 // A young garden is drawn larger and in the middle; from about four columns on it is the full field, anchored right.
@@ -152,7 +157,7 @@ const maxPan=()=>Math.max(0,lastCol()*COL*zoom-W+92);
 function points(day,i,time,bd,w,offset,z,items=state.days[day]||[]){const q=place(i),lc=lastCol(),col=COL*z,radius=Math.min(17,(bd.bottom-bd.top)/ROWS*.3)*z,anchor=Math.min(w-46,w/2+lc*col/2),cx=anchor+(q.x-lc-.5)*col+offset,cy=bd.top+q.y*(bd.bottom-bd.top),drift=reduced?0:Math.sin(time/2600+i)*2;return items.map((item,n)=>{const p=member(day,n);return {...p,x:cx+p.dx*radius,y:cy+p.dy*radius+drift,cx,cy,item,day,k:item.k,species:species(day,item.k),index:n,radius};});}
 function scene(ctx,w,h,offset,time,bottom,z,animate=false){const r=renderers[state.look],bd=band(h,bottom,animate?60:150),t=reduced?0:time;const all=days(),lc=lastCol();
 // What the garden has grown into and the light it stands in: trees for the days with thanks, and, when the player chose it, the hour and the moon.
-if(state.look==='garden'){const now=new Date();ambient={trees:extras?grove(tally().days):0,light:set.get('hours')==='clock'?light(now.getHours()+now.getMinutes()/60):null,moon:moon(today)};}else ambient=null;
+if(state.look==='garden'){const now=new Date();ambient={trees:extras?grove(tally().days):0,light:hoursNow==='clock'?light(now.getHours()+now.getMinutes()/60):null,moon:moon(today)};}else ambient=null;
 r.background(ctx,w,h,t,bd,offset,ambient);const found=[];let mine=null;const garden_=extras&&state.look==='garden',left=3-count(state,today);if(animate){bedAt=null;flying=0;}
 if(garden_&&left>0){const i=all.indexOf(today),full=points(today,i,t,bd,w,offset,z,[{k:'spark'},{k:'spark'},{k:'spark'}]);const p0=full[0],depth=p0?.82+.36*(p0.cy-bd.top)/Math.max(1,bd.bottom-bd.top):1,root=p0&&{x:full.reduce((n,p)=>n+p.x,0)/3,y:Math.max(...full.map(p=>p.y))+p0.radius*1.05*depth};
 // Only where it is clear of the words below the garden (a short screen leaves the garden little room).
@@ -160,7 +165,7 @@ if(root&&p0.cx>-60&&p0.cx<w+60&&(!animate||root.y<lineTop-p0.radius*.6)){garden.
 // Only the days whose places can be on the screen are worked out (back.js visible).
 const [i0,i1]=cull?visible(all.length,lc,Math.min(w-46,w/2+lc*COL*z/2),COL*z,offset,w):[0,all.length];
 // A long garden names its months: a small sign above the first day of each, so a drag through a year has landmarks.
-if(animate&&all.length>ROWS*5){ctx.textAlign='center';ctx.font='500 10px system-ui, sans-serif';ctx.fillStyle='rgba(249,238,214,.5)';for(let i=Math.max(1,i0);i<i1;i++)if(all[i].slice(0,7)!==all[i-1].slice(0,7)){const x=Math.min(w-46,w/2+lc*COL*z/2)+(Math.floor(i/ROWS)-lc)*COL*z+offset,d=new Date(all[i]+'T12:00:00');ctx.fillText(d.toLocaleDateString(lang()==='tr'?'tr-TR':'en-GB',d.getMonth()?{month:'short'}:{month:'short',year:'numeric'}).toLocaleUpperCase(lang()),x,bd.top-13);}}
+if(animate&&all.length>ROWS*5){ctx.textAlign='center';ctx.font='500 10px system-ui, sans-serif';ctx.fillStyle='rgba(249,238,214,.5)';const c0=Math.floor(i0/ROWS),c1=Math.floor((i1-1)/ROWS);for(const s of signTexts())if(s.col>=c0&&s.col<=c1)ctx.fillText(s.text,Math.min(w-46,w/2+lc*COL*z/2)+(s.col-lc)*COL*z+offset,bd.top-13);}
 for(let i=i0;i<i1;i++){const day=all[i],ps=points(day,i,t,bd,w,offset,z);if(!ps.length||ps[0].cx< -60||ps[0].cx>w+60)continue;const shown=animate&&flight&&day===today?ps.filter(p=>p.index!==flight.index):ps;if(day===today)mine=ps;if(shown.length)r.cluster(ctx,shown,t,{today:day===today,band:bd,radius:ps[0].radius,zoom:z});found.push(...shown);}
 if(garden_&&animate)flying=found.length?Math.min(7,tally().complete):0;if(garden_)garden.visitors(ctx,Math.min(7,tally().complete),t,found,w,h,animate&&!reduced?arrive:0,reduced||!animate,z);
 return {found,mine};}
@@ -192,8 +197,8 @@ async function picture(){const blob=await pictureBlob();return {width:1080,heigh
 $('picture').onclick=async()=>{refreshDay();if(count(state,today)<3)return;sfx.share();try{await keep(await pictureBlob(),'thankful.png');}catch{}};
 function label(p){const L=$('label');L.textContent='';const c=document.createElement('canvas');c.width=c.height=88;garden.flower(c.getContext('2d'),p.species,44,44,88,0,1.3);const date=document.createElement('p');date.textContent=fmt(p.day)+(p.day.slice(0,4)===today.slice(0,4)?'':' '+p.day.slice(0,4));const text=document.createElement('p');text.textContent=p.item.t||(p.item.k==='spark'?t('sparkLabel'):kindName(p.item.k));const fl=document.createElement('p');fl.className='flower';fl.textContent=t(p.species);L.append(c,date,text,fl);
 // The rest of that day, so one tap reads the whole day; and the note stands clear of the flower it is about.
-const rest=(state.days[p.day]||[]).filter((x,i)=>i!==p.index).map(x=>x.t||kindName(x.k));if(rest.length){const also=document.createElement('p');also.className='also';also.textContent=t('alsoDay',{list:rest.join(' · ')});L.append(also);}
-L.hidden=false;const lw=L.offsetWidth,lh=L.offsetHeight;L.style.left=(p.x>W/2?Math.max(8+lw/2,W*.27):Math.min(W-8-lw/2,W*.73))+'px';L.style.top=Math.max(60,Math.min(p.y-lh/2,lineTop-8-lh))+'px';pulse(L);clearTimeout(labelTimer);labelTimer=setTimeout(()=>L.hidden=true,5000);}
+const rest=(state.days[p.day]||[]).filter((x,i)=>i!==p.index).map(x=>x.t||(x.k==='spark'?t('sparkLabel'):kindName(x.k)));if(rest.length){const also=document.createElement('p');also.className='also';also.textContent=t('alsoDay',{list:rest.join(' · ')});L.append(also);}
+L.hidden=false;const at=notePlace(p,W,L.offsetWidth,L.offsetHeight,lineTop);L.style.left=at.left+'px';L.style.top=at.top+'px';pulse(L);clearTimeout(labelTimer);labelTimer=setTimeout(()=>L.hidden=true,5000);}
 cv.onpointerdown=e=>{refreshDay();$('label').hidden=true;drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan,moved:false};cv.setPointerCapture(e.pointerId);};cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id)return;const delta=e.clientX-drag.x;if(Math.abs(delta)>7)drag.moved=true;pan=Math.max(0,Math.min(maxPan(),drag.pan+delta));};cv.onpointerup=e=>{if(!drag)return;if(drag.moved)sfx.rustle();else{const p=[...hits].sort((a,b)=>Math.hypot(a.x-e.clientX,a.y-e.clientY)-Math.hypot(b.x-e.clientX,b.y-e.clientY)).find(p=>Math.hypot(p.x-e.clientX,p.y-e.clientY)<26*Math.max(1,zoom*.8));if(p){label(p);sfx.flower(p.k);garden.poke(p.day,p.index,performance.now());}}drag=null;};cv.onpointercancel=()=>drag=null;
 if(agentRun())window.__thankful={picture,get state(){return state;},give,get today(){return today;},get look(){return state.look;},get lights(){return hits;},get zoom(){return zoom;},get variant(){return V;},get bed(){return bedAt;},get visitors(){return flying;},get lineTop(){return lineTop;},get bottom(){return bottomNow;},get pan(){return pan;},get maxPan(){return maxPan();},get ambient(){return ambient;},get book(){return {month:book.month,months:book.months};},goTo,
  // For the check: the lights as they would be with every day worked out, at the same moment as `lights`.
