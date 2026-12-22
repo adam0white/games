@@ -366,10 +366,12 @@ body {
   scroll-margin-block: 60px;
 }
 @media (max-width: 899px) {
-  /* Keep the cooks still throughout practice. Allow 180px for the fixed rows and
-     440px for the panel, including two rows of jobs with their full forecasts. */
+  /* Keep the cooks still throughout practice. Below the fixed 180px of controls,
+     reserve 380px for wrapped forecasts on short phones and 440px when possible. */
   .people-service:has(.teaching-cue) {
-    --scene: clamp(180px, calc(100dvh - var(--notice-height, 0px) - 620px), 40dvh);
+    --practice-height: calc(100dvh - var(--notice-height, 0px));
+    --scene-min: clamp(48px, calc(var(--practice-height) - 560px), 180px);
+    --scene: clamp(var(--scene-min), calc(var(--practice-height) - 620px), 40dvh);
   }
   .people-service [data-tutorial-step="ask"] {
     margin-block: 3px;

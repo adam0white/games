@@ -137,7 +137,10 @@ export class Pacer {
   /** Steps the run for `dtMs` of real time. Returns the minutes stepped. */
   tick(run: WatchRun, dtMs: number): number {
     // Keep the fraction of a minute already spent reading a decision, and freeze the speed ramp.
-    if (this.held) return 0;
+    if (this.held) {
+      if (isSeason(run.state)) this.acc = 0;
+      return 0;
+    }
     this.follow(run);
     this.watch(run, Math.max(0, dtMs));
     if (!clockRuns(run.state)) {

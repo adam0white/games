@@ -633,7 +633,7 @@ export function App() {
             ) : null}
           </div>
         ) : null}
-        <div className="w-mapwrap lk-scene" inert={menu || feedback}>
+        <div className="w-mapwrap lk-scene" inert={menu || feedback || (resting && phase === 'night')}>
           {showPicture ? (
             <WatchScene
               key={runIdentity}
@@ -742,6 +742,7 @@ export function App() {
                 <NightPanel
                   frame={frame}
                   actions={actions}
+                  paused={resting}
                   selected={selected}
                   onClose={() => setSelected(null)}
                   onSelect={setSelected}
@@ -1636,6 +1637,7 @@ function MomentCard({
 export function NightPanel({
   frame,
   actions,
+  paused = false,
   selected = null,
   onClose,
   onSelect,
@@ -1644,6 +1646,7 @@ export function NightPanel({
 }: {
   frame: Frame;
   actions: WatchActions;
+  paused?: boolean;
   selected?: WatcherId | null;
   onClose?: () => void;
   onSelect?: (id: WatcherId) => void;
@@ -1689,7 +1692,7 @@ export function NightPanel({
     lastWear.current = wear;
   }, [wear]);
   return (
-    <div className="w-night">
+    <fieldset className="w-night" disabled={paused}>
       <div className="lk-sheet-body" ref={body} hidden={Boolean(who?.account)}>
         {frame.moment && frame.moment.id !== dismissedMoment ? (
           <NightMoment
@@ -1796,7 +1799,7 @@ export function NightPanel({
           <Rope wear={frame.rope.wear} snapped={frame.rope.snapped} />
         </button>
       </footer>
-    </div>
+    </fieldset>
   );
 }
 

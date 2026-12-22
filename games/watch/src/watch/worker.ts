@@ -753,7 +753,9 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       // The choices made at dusk are kept before the night they are for.
       if (msg.input.k === 'begin' && run?.state.phase === 'dusk') save('auto');
       beginning = msg.input.k === 'begin';
-      const applied = run?.input(msg.input) ?? false;
+      // Acknowledge a tap that raced Pause without applying or logging it.
+      const blocked = pacer.held && run?.state.phase === 'night' && msg.input.k !== 'winter';
+      const applied = !blocked && (run?.input(msg.input) ?? false);
       beginning = false;
       if (run && applied) pacer.follow(run);
       inputAck = inputAsked;

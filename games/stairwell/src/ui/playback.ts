@@ -241,7 +241,12 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
       );
     if (openTasks(state).some((task) => !tasks.has(task.id))) return stopped('A new order came in.');
     const expected = returns.find((entry) => entry.at === state.minute);
-    if (expected) return stopped(departureLine(state, expected.who));
+    if (expected)
+      return stopped(
+        faceToFace(state).includes(expected.who)
+          ? `${RESIDENTS[expected.who].name} is here.`
+          : departureLine(state, expected.who),
+      );
     if (task) continue;
     const face = faceToFace(state).find((face) => !faces.has(face));
     if (face) return stopped(`${RESIDENTS[face].name} is here.`);
@@ -260,7 +265,7 @@ export function dueJob(state: GameState): Task | undefined {
     .filter((warning) => warning.key.startsWith('leave:') && warning.at <= state.minute)
     .sort((a, b) => a.at - b.at)
     .map((warning) => state.tasks.find((task) => `leave:${task.id}` === warning.key));
-  return due.find((task) => task !== undefined && task.by >= state.minute && !parcelReturn(state, task));
+  return due.find((task) => task !== undefined && task.by >= state.minute && !deferParcel(state, task));
 }
 
 /**
@@ -319,10 +324,16 @@ export function backAt(state: GameState, who: Rid): number | undefined {
   return midnight + (state.minute % 1440 < 720 ? 0 : 1440) + 930;
 }
 
-export function parcelReturn(state: GameState, task: Task): number | undefined {
+function parcelReturn(state: GameState, task: Task): number | undefined {
   if (task.kind !== 'parcel' || task.wrongDoor || task.custody) return undefined;
   const at = backAt(state, task.for);
   return at !== undefined && at > state.minute ? at : undefined;
+}
+
+/** An on-time first visit counts even if the door stays closed. */
+export function deferParcel(state: GameState, task: Task): boolean {
+  const at = parcelReturn(state, task);
+  return at !== undefined && (task.tried !== undefined || at <= task.by);
 }
 
 export function absenceWords(state: GameState, who: Rid): string {

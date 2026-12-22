@@ -11,7 +11,7 @@ import {
 } from '../sim/hf-view.ts';
 import { projectedBins as binsWarning, projectedTravel as travelMinutes } from './native-reads.ts';
 import { parcelStatus, pendingParcelAtDoor } from './plain-guidance.ts';
-import { parcelReturn } from './playback.ts';
+import { deferParcel } from './playback.ts';
 
 const esc = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 function requiredUiValue<T>(value: T | null | undefined, context: string): T {
@@ -24,9 +24,9 @@ export function prioritizedOrders(s: GameState): Task[] {
   return openTasks(s).sort((a, b) => Number(a.by < s.minute) - Number(b.by < s.minute) || a.by - b.by);
 }
 
-/** Wait for a known return even before pickup. Don't repeat a failed visit while the door is still closed. */
+/** Wait for a return within the deadline. Don't repeat a failed visit while the door is still closed. */
 const held = (s: GameState, t: Task) =>
-  parcelReturn(s, t) !== undefined ||
+  deferParcel(s, t) ||
   (t.kind === 'parcel' &&
     !!t.carried &&
     t.tried !== undefined &&

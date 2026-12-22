@@ -4,6 +4,7 @@ import { beforeAll, expect, it, vi } from 'vitest';
 import { labRecord } from './lab-record.ts';
 import type { MainToWorker, WorkerReply } from './protocol.ts';
 import { WATCH_OLD_SAVE } from './sim/hf4.ts';
+import { Pacer } from './sim/pace.ts';
 import { type LogEntry, type RunSummary, WATCH_SCENARIO_VERSION, WatchRun } from './sim/run.ts';
 import { listPages, loadPage, savePage } from './store.ts';
 
@@ -301,6 +302,18 @@ it('waits with the weeks to the thaw while a page is being read', async () => {
   await settled();
 }, 300_000);
 
+it('drops a partial spring day on hold so the first resumed frame advances only one day', () => {
+  const run = new WatchRun(SEED);
+  run.state.phase = 'spring';
+  const pacer = new Pacer();
+  expect(pacer.tick(run, 100)).toBe(0);
+  expect(pacer.rate(run)).toBe(7);
+  pacer.held = true;
+  expect(pacer.tick(run, 250)).toBe(0);
+  pacer.held = false;
+  expect(pacer.tick(run, 200)).toBe(1);
+});
+
 it('holds the night and a partly elapsed decision until resumed', async () => {
   await startWorker();
   send({ type: 'init', gen: 1, seed: SEED, scenarioVersion: WATCH_SCENARIO_VERSION });
@@ -320,11 +333,34 @@ it('holds the night and a partly elapsed decision until resumed', async () => {
   const minute = frame()?.minute;
   const seconds = frame()?.decisionSeconds;
   expect(seconds).toBeGreaterThan(1);
+  const moment = frame()?.moment;
+  if (!moment) throw new Error('Missing first decision');
+  const inputs = [
+    { k: 'bell' },
+    { k: 'lantern', section: 'west' },
+    { k: 'answer', id: moment.id, choice: 'let' },
+  ] as const;
+  let requestId = 2;
+  const attempt = () => {
+    for (const input of inputs) send({ type: 'input', input, requestId: ++requestId });
+    send({ type: 'export', requestId: ++requestId });
+    return of('exported')
+      .at(-1)
+      ?.data.inputs.slice(2)
+      .map(({ i }) => i);
+  };
   send({ type: 'hold', on: true });
+  expect(attempt()).toEqual([]);
+  expect(of('frame').at(-1)?.inputAck).toBe(5);
   ticks(500);
   expect(frame()).toMatchObject({ minute, decisionSeconds: seconds, rate: 0 });
   send({ type: 'hold', on: false });
   expect(frame()).toMatchObject({ minute, decisionSeconds: seconds });
   ticks(4);
   expect(frame()?.decisionSeconds).toBe(Number(seconds) - 1);
+  expect(attempt()).toEqual(inputs);
+  // The menu holds the clock while the player sets the next night.
+  send({ type: 'hold', on: true });
+  send({ type: 'input', input: { k: 'winter', winter: 'milder' } });
+  expect(frame()?.winterSetting).toEqual({ active: 'hard', next: 'milder' });
 }, 120_000);

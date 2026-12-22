@@ -626,11 +626,15 @@ it('holds the clock for the single top-bar info and menu without simulation inpu
   expect(actions.hold).toHaveBeenLastCalledWith(true);
   expect(container.querySelector('.w-where')?.textContent).toContain('Paused');
   expect(pause.textContent).toBe('Resume');
+  expect(container.querySelector('.w-mapwrap')?.hasAttribute('inert')).toBe(true);
+  expect(container.querySelector('.w-bellbtn')?.closest('fieldset[disabled]')).toBeTruthy();
   await act(() => menu.click());
   await act(() => menu.click());
   expect(actions.hold).toHaveBeenLastCalledWith(true);
   await act(() => pause.click());
   expect(actions.hold).toHaveBeenLastCalledWith(false);
+  expect(container.querySelector('.w-mapwrap')?.hasAttribute('inert')).toBe(false);
+  expect(container.querySelector('.w-bellbtn')?.closest('fieldset[disabled]')).toBeNull();
   await act(() => root.unmount());
   container.remove();
 });

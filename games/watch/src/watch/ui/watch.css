@@ -1916,6 +1916,12 @@
   overflow: hidden;
   border-top: 1px solid var(--w-line);
 }
+.w-night {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
 .w-panel-parts,
 .w-dusk,
 .w-night {

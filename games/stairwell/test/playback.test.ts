@@ -107,7 +107,9 @@ test('a known shift defers even the first parcel trip but leaves other work and 
   expect(recommendedOrder(world, [parcel])).toBeUndefined();
   // A departure warning must not select the deferred trip over the main recommendation.
   world.tasks = [parcel];
-  parcel.by = world.minute + 10;
+  parcel.by = 18 * 60 + 15;
+  while (world.minute < parcel.by - 10) advanceBuildingMinute(world);
+  expect(backAt(world, parcel.for)).toBe(parcel.by);
   expect(dueJob(world)).toBeUndefined();
   world.k.at = parcel.place;
   expect(recommendedOrder(world, [parcel])).toBe(parcel);
@@ -115,6 +117,24 @@ test('a known shift defers even the first parcel trip but leaves other work and 
   world.residents.find((resident) => resident.id === parcel.for)!.where = 'home';
   expect(recommendedOrder(world, [parcel])).toBe(parcel);
   expect(dueJob(world)).toBe(parcel);
+});
+
+test('Skip recommends an untried parcel when the recipient returns after the deadline', () => {
+  const world = openBuilding(10);
+  const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'derya')!;
+  while (world.minute < 19 * 60 + 35) advanceBuildingMinute(world);
+  expect(untilSomethingHappens(world).reason).toContain('Leave by 19:57 for Derya’s parcel');
+  expect(world.minute).toBe(19 * 60 + 47);
+  expect(backAt(world, parcel.for)).toBeGreaterThan(parcel.by);
+  expect(dueJob(world)).toBe(parcel);
+  expect(recommendedOrder(world, [parcel])).toBe(parcel);
+});
+
+test('Skip announces a parcel recipient who joins the idle caretaker on the step', () => {
+  const world = openBuilding(10);
+  actBuilding(world, { kind: 'go', to: 'step' });
+  while (world.minute < 929) advanceBuildingMinute(world);
+  expect(untilSomethingHappens(world)).toEqual({ minutes: 1, reason: 'Derya is here.' });
 });
 
 test('Skip stops when a parcel recipient wakes, even before pickup and when they go outside', () => {
