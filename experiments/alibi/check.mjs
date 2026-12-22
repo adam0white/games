@@ -754,7 +754,8 @@ async function runAutoNotebook(page, profile, url, records) {
   // A reload keeps the written pages (its own sessionStorage key beside the checkpoint).
   const before = (await state(page)).book.pages;
   await page.reload();
-  await see(page, 'paused');
+  // A reload on a busy machine can take longer than `see` waits.
+  await page.waitForFunction(() => window.alibiState?.().screen === 'paused', null, { timeout: 20000 });
   assert.deepEqual((await state(page)).book.pages, before, 'a reload keeps the written pages');
   // No final lab record arrived for a run resumed after a reload (cause not confirmed; kit/lab.js keeps a run dark when
   // its notice was not shown), so the scored run starts from the menu.
