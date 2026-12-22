@@ -77,8 +77,10 @@ Played in a browser and read against the lab's play records (3 people, 5 runs, 2
   kept them working and won day 7 without a cut). With nothing left to cut or pick up they still walk their last load
   in. The hare's nest pays only if everything else is in before the rain reaches it; Stop here with wheat still standing
   gets no nest bonus (it did until 2026-12-02; the 2026-12-02 daily keeps the old rule, its cards were shared).
-- **Settings** (kit/settings.js, recorded in every run's start): pace calm / **steady** / brisk (seconds per grain
-  x1.3 / 1 / 0.82); finger aim **above** / under (34 px lift or none); look **morning** / dusk; shake **on** / off.
+- **Settings** (kit/settings.js, recorded in every run's start): pace gentle / calm / **steady** / brisk (seconds per grain
+  x1.5 / 1.3 / 1 / 0.82); finger aim **above** / under (34 px lift or none); look **morning** / dusk; shake **on** / off.
+  Gentle (lab-06l9) gives 67 s until the rain crosses day 1 versus 59 s on Calm, before the 2 s grace period.
+  The longest morning on Gentle over days 1–400 is 245 s including grace. See the gradient checks in `bots.mjs`.
 - **Language**: English and Turkish, switch on the options card.
 - **Way back**: `kit/home.js`; opened with `?from=small` the menu and end cards show "‹ Small games". A starred
   morning is reported with outcome `won` (the reason, `rain` or `cleared`, is in the summary).

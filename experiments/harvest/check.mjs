@@ -133,6 +133,8 @@ async function firstMorning(page, phone, labSent) {
   await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
   assert.match(await page.textContent('#menu'), /The game lab records play/, 'lab notice on the menu');
   assert.ok(!(await page.isVisible('#daily')), 'a first visit shows only Play');
+  assert.match(await page.innerText('#menu'), /Hold and drag to move/, 'the phone menu explains dragging');
+  assert.doesNotMatch(await page.innerText('#menu'), /Mouse/i, 'no mouse instructions on a phone');
   await sleep(300);
   await page.screenshot({ path: join(SHOTS, `${phone}-1-menu.png`) });
 
@@ -141,6 +143,8 @@ async function firstMorning(page, phone, labSent) {
   await startGame(page);
   let st = await state();
   assert.ok(st.playing && st.screen === 'play' && st.level === 1, 'Play starts field 1');
+  assert.equal(st.settings.pace, 'steady', 'Steady remains the default');
+  assert.equal(await page.innerText('#carry'), 'Load 0/3', 'a new player sees the carry limit before cutting');
   await until(page, () => window.harvestState().hint, 'the hold-and-move hint after 3 s idle', 6000);
   await visibleWheat(page);
   await page.screenshot({ path: join(SHOTS, `${phone}-2-hint.png`) });
@@ -216,6 +220,7 @@ async function firstMorning(page, phone, labSent) {
   assert.equal((await state()).lang, 'tr', 'the language button switches to Turkish');
   assert.match(await page.textContent('#options'), /Ayarlar/, 'the options card is in Turkish');
   assert.ok(!(await page.isVisible('#paceNote')), 'from the menu the pace note is hidden');
+  assert.equal(await page.innerText('#settings [data-value="gentle"]'), 'Yavaş', 'the slower pace is offered in Turkish');
   await page.click('#settings [data-setting="pace"] button[data-value="calm"]');
   await page.click('#settings [data-setting="look"] button[data-value="dusk"]');
   assert.deepEqual([(await state()).settings.pace, (await state()).settings.look], ['calm', 'dusk'], 'settings change');
@@ -349,6 +354,12 @@ async function rain(browser, device, phone, reducedMotion = 'no-preference') {
   assert.ok(wet.front >= 0 && wet.front < st.lines - 1 && wet.soaked >= st.rainWheat && wet.standing > 0, 'rain has wet wheat behind it and standing wheat ahead');
   await page.screenshot({ path: join(SHOTS, `${phone}-rain${reducedMotion === 'reduce' ? '-reduced' : ''}.png`) });
   console.log(`     ${phone}: rain reached ${st.rainWheat} standing cells, ${wet.standing} still standing${reducedMotion === 'reduce' ? ' (reduced motion)' : ''}`);
+  await page.keyboard.press('Escape');
+  await until(page, () => window.harvestState().screen === 'end', 'untouched day 1 ends after the rain');
+  assert.deepEqual(await page.locator('#ledger tr').filter({ hasText: 'Lost to rain' }).locator('td').allTextContents(), ['Lost to rain', '30'], 'rain alone took all 30 grain');
+  assert.doesNotMatch(await page.textContent('#ledger'), /crow/i, 'there are no crows on day 1');
+  assert.equal(await page.innerText('#barn2'), 'Market · 0 grain', 'the balance names its unit');
+  assert.match(await page.textContent('#endLine'), /12.*star.*grain.*tools/, 'the first star banks grain for tools');
   assert.deepEqual(errors, [], 'page errors during rain');
   await context.close();
 }
@@ -393,7 +404,7 @@ async function desktop(browser) {
   await page.goto(`${base}/harvest/?level=3&seed=2`);
   await setSave(page, { v: 1, stars: [1, 1, ...blank(10)], best: blank() });
   await page.reload();
-  assert.ok(await page.isVisible('.desk'), 'the mouse and keys line shows on desktop');
+  assert.ok(await page.isVisible('.desk'), 'the keys line shows on desktop');
   await page.bringToFront();
   await startGame(page);
   await until(page, () => window.harvestState().t > 0.05, 'desktop first drawn game frame');

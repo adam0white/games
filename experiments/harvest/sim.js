@@ -71,7 +71,7 @@ export const CURVE = gradient({ half: 4 }, {
   gold: { start: 0.0, limit: 0.2, hard: [0, 0.2] },
 });
 export const LEAD = 0.3; // the rain reaches the field's edge after this share of the morning; it crosses the field in the rest
-export const PACE = { calm: 1.3, steady: 1, brisk: 0.82 }; // a pace setting multiplies the clock (sec); the promises above still hold
+export const PACE = { gentle: 1.5, calm: 1.3, steady: 1, brisk: 0.82 }; // a pace setting multiplies the clock (sec); the promises above still hold
 export const SHAPES = ['rect', 'oval', 'L', 'diamond', 'ring', 'two', 'hourglass'];
 export const DIRS = ['n', 'w', 'e']; // where the rain comes from: the far side (north), the left, the right
 // Stable days (owner, 2026-12-03): Today's field draws from the shapes and sides it had on its date (kit/daily.js), and a
