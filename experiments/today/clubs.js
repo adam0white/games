@@ -67,7 +67,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   async function loadRooms() {
     try {
       const [{ startRooms }, { roomRead }] = await Promise.all([import('./room.js'), import('../kit/clubroom.js')]);
-      rooms = startRooms(doc, { t, num, roomRead, getPulse: () => pulse });
+      rooms = startRooms(doc, { t, num, roomRead, getPulse: () => pulse, awaitingInvite: () => !!joining });
     } catch { /* An older offline copy can still show the public club boards. */ }
   }
   const state = () => ({ clubs: clubs().map(x => ({ code: x.c, name: x.n, members: infos[x.c]?.members ?? null, rows: infos[x.c]?.rows?.length ?? null, error: infos[x.c]?.error ?? null, room: rooms?.counts(x.c) ?? null })), note, joining, invite, armed });

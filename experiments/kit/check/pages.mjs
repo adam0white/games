@@ -584,6 +584,12 @@ async function swipeCards(page, pocket) {
       `${track}: card size, picks, surrounding positions and document scroll stay fixed in frame ${i}`);
   }
 }
+export function fakeClubTable(tables, sent, reply) {
+  if (tables.length >= 6) return reply(409, { error: 'many' });
+  tables.push({ g: sent.g, code: sent.code, w: [1, 2], t: Date.now(), mine: true });
+  return reply(200, { ok: true });
+}
+
 export const pageRuns = {
   // The all-games page: cards, filters, layout, motion, language and the redirect from the retired experiments page.
   async experiments(page, { base, until }) {
@@ -1920,16 +1926,12 @@ export const pageRuns = {
       if (body?.leave) { c.members--; return reply(200, { ok: true }); }
       const board = { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] };
       c.tables ??= [];
-      if (kind === 'table') {
-        if (c.tables.length >= 5) return reply(409, { error: 'many' });
-        c.tables.push({ g: sent.g, code: sent.code, w: [1, 2], t: Date.now(), mine: true });
-        return reply(200, { ok: true });
-      }
+      if (kind === 'table') return fakeClubTable(c.tables, sent, reply);
       if (kind === 'untable') { c.tables = c.tables.filter(t => t.code !== sent.code); return reply(200, { ok: true }); }
       if (kind === 'room') {
         const now = Date.now(), here = [{ w: [1, 2], me: true }, { w: [3, 4] }];
         return reply(200, { ...board, me: [1, 2], here: sent.q ? here.slice(1) : here,
-          tables: [{ g: 'pitch', code: 'QWER', w: [3, 4], t: now - 300000 }, ...c.tables], now });
+          tables: c.tables.length === 6 ? c.tables : [{ g: 'pitch', code: 'QWER', w: [3, 4], t: now - 300000 }, ...c.tables], now });
       }
       return reply(200, board);
     });

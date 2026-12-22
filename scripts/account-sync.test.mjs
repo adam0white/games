@@ -468,11 +468,12 @@ function liveKeys() {
 // read. Prefixes (a literal ending in ':') stand for the keys a page builds from them.
 const KNOWN_SETTINGS = ['all:set:look', 'all:set:previews', 'hub:opened', 'hub:results', 'hub:small:at', 'hub:small:open', 'hub:small:order', 'hub:small:sound', 'hub:small:three', 'hub:small:view',
   'kit:ask:done:', 'kit:ask:first:', 'kit:clubs', 'kit:home:done:', 'kit:lang', 'kit:music', 'kit:name',
-  'kit:room:quiet', 'kit:room:residents']; // Per-device room preferences that may follow an account.
+  'kit:room:residents'];
 // Literals the walk finds that are not storage keys (an event name, a channel tag, a message type).
 const NOT_STORAGE = [];
 const unlisted = keys => keys.filter(k => !NOT_STORAGE.includes(k) && accountGroup(k) === 'site' && !KNOWN_SETTINGS.includes(k)).sort();
 test('no literal key in the live games merges silently unless it is a known setting', () => {
+  assert.equal(accountGroup('kit-room:quiet'), null);
   const keys = liveKeys();
   for (const known of ['games-rope.save.cast.v1', 'pass-lab-feedback-name', 'kit:lang', 'hub:results', 'all:set:look', 'hub:small:sound']) assert.ok(keys.includes(known), `the walk finds ${known}`);
   assert.deepEqual(unlisted(keys), []);

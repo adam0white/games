@@ -7,6 +7,7 @@ import { renderRoom, residents } from '../experiments/today/room.js';
 import { model } from '../experiments/today/pulse.js';
 import { startClubs } from '../experiments/today/clubs.js';
 import { TABLES } from '../experiments/today/words.js';
+import { fakeClubTable } from '../experiments/kit/check/pages.mjs';
 
 const nasty = '<img src=x onerror=alert(1)>';
 const club = { c: 'RAVEN234', k: 'x'.repeat(24), n: nasty };
@@ -86,15 +87,27 @@ class El extends EventTarget {
   append(...nodes) { for (const n of nodes) { n.parent = this; this.childNodes.push(n); } }
   replaceChildren(...nodes) { this.childNodes = []; this.append(...nodes); }
   remove() { this.parent.childNodes = this.parent.childNodes.filter(n => n !== this); }
-  focus() {}
+  focus() { if (this.ownerDocument) this.ownerDocument.activeElement = this; }
+  get classList() { return this.className.split(' '); }
+  isEqualNode(other) {
+    const tree = n => n instanceof Text ? n.textContent
+      : [n.tagName, n.className, n.attrs, n.hidden, n.disabled, n.childNodes.map(tree)];
+    return JSON.stringify(tree(this)) === JSON.stringify(tree(other));
+  }
   contains(node) { return all(this).includes(node); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
-  querySelector(selector) { return all(this).find(e => e.attrs?.['data-code'] && selector === `[data-code="${e.attrs['data-code']}"]`); }
+  querySelectorAll(selector) {
+    return all(this).filter(e => selector.split('.').slice(1).every(cls => e.classList?.includes(cls)));
+  }
+  querySelector(selector) {
+    if (selector.startsWith('.')) return byClass(this, selector.slice(1))[0];
+    return all(this).find(e => e.attrs?.['data-code'] && selector === `[data-code="${e.attrs['data-code']}"]`);
+  }
 }
 const all = node => [node, ...(node.childNodes ?? []).flatMap(all)];
 const byClass = (node, cls) => all(node).filter(n => n.className?.split(' ').includes(cls));
 const doc = { createElement: tag => new El(tag), createTextNode: s => new Text(s) };
-const ctx = (lang = 'en') => ({ lang, num: String, link: href => href,
+const ctx = (lang = 'en') => ({ lang, num: String,
   t: (key, vars) => TABLES[lang][key].replace(/\{(\w+)\}/g, (_, k) => vars[k]) });
 
 const pulse = model({ day: room.day, boards: [
@@ -194,6 +207,7 @@ function clubPage() {
   let toggle;
   win.MutationObserver = class { constructor(fn) { toggle = fn; } observe() {} };
   Object.assign(page, doc, { defaultView: win, documentElement: { lang: 'en' }, visibilityState: 'visible', getElementById: get });
+  page.createElement = tag => Object.assign(new El(tag), { ownerDocument: page });
   return { page, get, sheet, body, toggle: () => toggle() };
 }
 
@@ -308,8 +322,7 @@ test('only visible, open sheets poll, per club, at 30 s with a 25 s minimum. Ter
   assert.deepEqual(app.state().clubs.map(x => x.room), [{ here: 2, tables: 4 }, null]);
   const check = all(body).find(n => n.type === 'checkbox');
   assert.ok(check.checked);
-  check.checked = false; check.onchange();
-  assert.equal(data.get('kit:room:quiet'), '1');
+  data.set('kit-room:quiet', '1'); // Another tab opted out.
   t.mock.timers.tick(24999); app.draw(); sheet.open = false; toggle(); sheet.open = true; toggle();
   assert.equal(calls.length, 2);
   t.mock.timers.tick(5001); await tick();
@@ -331,4 +344,197 @@ test('a Thumb Duel table brings its setter as the host and everyone else as a gu
   const duel = ROOM_GAMES.find(x => x.g === 'duel');
   assert.equal(duel.href('ASDF', true), '/duel/?room=ASDF&host=1');
   assert.equal(duel.href('ASDF', false), '/duel/?room=ASDF');
+});
+
+const other = { ...club, c: 'CREW2345' };
+async function openRooms(t, { list = [club], lang = 'en', query = '', read = () => Response.json(room) } = {}) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse(room.day) });
+  const { page, get, sheet, body, toggle } = clubPage(), data = storage(t, list), calls = [];
+  sheet.open = true;
+  page.documentElement.lang = lang;
+  page.defaultView.location = { href: 'https://example.org/party/' + query };
+  t.mock.method(globalThis, 'fetch', async (url, req) => {
+    if (url.endsWith('/read') || url.endsWith('/join')) return Response.json(room);
+    if (url.endsWith('/table') || url.endsWith('/untable')) return Response.json({ ok: true });
+    const body = JSON.parse(req.body);
+    calls.push(body);
+    return read(body, calls.length);
+  });
+  const app = startClubs({ doc: page, where: page.defaultView.location, ...ctx(lang) });
+  await tick();
+  const check = byClass(body, 'club-presence')[0].childNodes[0];
+  const presence = on => { check.checked = on; check.onchange(); };
+  const advance = async ms => { t.mock.timers.tick(ms); await tick(); };
+  const one = cls => byClass(get('clubs'), cls)[0];
+  return { app, page, sheet, toggle, data, calls, check, presence, advance, one };
+}
+
+test('opting out sends a quiet read for each club immediately, even on close', async t => {
+  const { sheet, toggle, data, calls, presence } = await openRooms(t, { list: [club, other] });
+  presence(false);
+  sheet.open = false; toggle(); await tick();
+  assert.deepEqual(calls.slice(2), [club, other].map(({ c, k }) => ({ c, k, q: true })));
+  assert.equal(data.get('kit-room:quiet'), '1');
+});
+
+test('a later opt-out in another tab wins over this tab’s last choice', async t => {
+  const { calls, data, presence, advance, check } = await openRooms(t);
+  presence(false); await tick(); presence(true);
+  data.set('kit-room:quiet', '1');
+  await advance(30000);
+  assert.equal(calls.at(-1).q, true);
+  assert.equal(check.checked, false);
+});
+
+test('a suspended read never overlaps another read, including an opt-out followed by close', async t => {
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const { calls, page, sheet, toggle, presence } = await openRooms(t, {
+    list: [club, other], read: (_, n) => [first, second][n - 1]?.promise ?? Response.json(room),
+  });
+  for (const state of ['hidden', 'visible']) {
+    if (state === 'visible') t.mock.timers.setTime(Date.now() + 60000);
+    page.visibilityState = state;
+    page.dispatchEvent(new Event('visibilitychange'));
+    await tick();
+  }
+  presence(false); sheet.open = false; toggle();
+  assert.equal(calls.length, 2);
+  first.resolve(Response.json(room)); await tick();
+  assert.deepEqual(calls.slice(2), [{ c: club.c, k: club.k, q: true }]);
+  second.resolve(Response.json(room)); await tick();
+  assert.deepEqual(calls.slice(3), [{ c: other.c, k: other.k, q: true }]);
+});
+
+test('429 and network failures back off once per poll across clubs, cap at 5 min and recover', async t => {
+  const { calls, advance, app } = await openRooms(t, { list: [club, other], read: ({ c }, n) => {
+    if (n <= 2) return Response.json({}, { status: 429 });
+    if (n <= 10 && c === club.c) throw Error('offline');
+    return Response.json(room);
+  } });
+  for (const seconds of [60, 120, 240, 300, 300, 30]) {
+    const before = calls.length;
+    await advance(seconds * 1000 - 1);
+    if (seconds > 30) app.draw();
+    assert.equal(calls.length, before, 'early retry before ' + seconds);
+    await advance(1);
+    assert.deepEqual(calls.slice(before).map(call => call.c), [club.c, other.c]);
+  }
+});
+
+test('a second club added during a slow 429 shares the retry delay', async t => {
+  const slow = Promise.withResolvers();
+  const { calls, data, app, advance } = await openRooms(t, { read: (_, n) => n === 1 ? slow.promise : Response.json(room) });
+  await advance(1000);
+  data.set('kit:clubs', JSON.stringify({ v: 1, list: [club, other] }));
+  app.draw(); await tick();
+  slow.resolve(Response.json({}, { status: 429 })); await tick();
+  await advance(30000);
+  assert.deepEqual(calls.map(c => c.c), [club.c, other.c]);
+  await advance(30000);
+  assert.equal(calls.length, 4);
+});
+
+test('403 and 404 stop only the current membership until replacement or removal', async t => {
+  const { calls, data, app, advance } = await openRooms(t, { read: (_, n) => {
+    if (n === 1) return Response.json({ error: 'member' }, { status: 403 });
+    if (n === 2) return Response.json({ error: 'none' }, { status: 404 });
+    return Response.json(room);
+  } });
+  const replace = async list => { data.set('kit:clubs', JSON.stringify({ v: 1, list })); app.draw(); await tick(); };
+  const fresh = { ...club, k: 'y'.repeat(24) };
+  await advance(60000); await replace([club]);
+  assert.equal(calls.length, 1);
+  await replace([fresh]); await advance(60000);
+  assert.deepEqual(calls.map(call => call.k), [club.k, fresh.k]);
+  await replace([]); await replace([fresh]); await advance(30000);
+  assert.ok(app.state().clubs[0].room);
+});
+
+test('presence expires during backoff and returns with a fresh answer', async t => {
+  const { one, app, advance } = await openRooms(t, { read: (_, n) =>
+    n === 2 || n === 3 ? Response.json({}, { status: 429 }) : Response.json(room) });
+  await advance(30000); await advance(60000);
+  assert.ok(one('club-here'));
+  await advance(1);
+  assert.equal(!!one('club-here'), false);
+  assert.equal(app.state().clubs[0].room.here, 0);
+  await advance(119999);
+  assert.ok(one('club-here'));
+});
+
+test('each table expires on server time plus elapsed time even between retries', async t => {
+  const minute = 60000, now = 2 * 86400000;
+  const tables = room.tables.map((row, i) => ({ ...row, t: now - [1438, 19, 1438, 19][i] * minute }));
+  const { one, app, advance } = await openRooms(t, { read: (_, n) => {
+    if (n > 1) throw Error('offline');
+    return Response.json({ ...room, now, tables });
+  } });
+  const links = () => byClass(one('club-room'), 'club-sit').map(a => a.attrs.href);
+  await advance(30000); await advance(30000);
+  assert.deepEqual(links(), hrefs);
+  await advance(1);
+  assert.deepEqual(links(), [hrefs[0], hrefs[2]]);
+  await advance(60000);
+  assert.deepEqual(links(), []);
+  assert.equal(app.state().clubs[0].room.tables, 0);
+});
+
+test('same visible content keeps the live region intact, including residents and an open picker', async t => {
+  const { one, app, advance } = await openRooms(t, { read: (_, n) =>
+    Response.json({ ...room, now: now + n, members: n, tables: room.tables.slice(0, 2) }) });
+  app.setPulse(pulse);
+  one('club-set').onclick();
+  const box = one('club-room');
+  await advance(30000);
+  app.setPulse(pulse);
+  assert.ok(one('club-room') === box);
+  await one('club-take').onclick();
+  assert.equal(app.state().clubs[0].room.tables, 1);
+});
+
+test('a disappearing action sends focus to Set a table in the same room', async t => {
+  const { one, page, advance } = await openRooms(t, { read: (_, n) =>
+    Response.json({ ...room, tables: n === 1 ? room.tables : [] }) });
+  one('club-sit').focus();
+  await advance(30000);
+  assert.ok(page.activeElement === one('club-set'));
+});
+
+test('Sit down and Take away names include the localized game title', () => {
+  for (const lang of ['en', 'tr']) {
+    const box = renderRoom(doc, club, room, ctx(lang));
+    for (const row of byClass(box, 'club-table')) {
+      for (const action of [...byClass(row, 'club-sit'), ...byClass(row, 'club-take')]) {
+        assert.ok(action.attrs['aria-label']?.includes(action.textContent));
+        assert.ok(action.attrs['aria-label'].includes(row.childNodes[0].textContent));
+      }
+    }
+  }
+});
+
+for (const choice of ['skip', 'join']) test('reads stay quiet until invitation answer: ' + choice, async t => {
+  Object.defineProperty(globalThis, 'history', { configurable: true, value: { replaceState() {} } });
+  t.after(() => { delete globalThis.history; });
+  const { calls, one, advance } = await openRooms(t, { query: '?club=' + other.c });
+  await advance(30000);
+  assert.deepEqual(calls.map(c => c.q), [true, true]);
+  one('club-' + choice).dispatchEvent(new Event('click')); await tick();
+  await advance(30000);
+  assert.ok(calls.length > 2 && calls.slice(2).every(c => !('q' in c)));
+});
+
+test('Turkish room links keep the language for guests and setters', async t => {
+  const { one, page } = await openRooms(t, { lang: 'tr' });
+  assert.deepEqual(byClass(one('club-room'), 'club-sit').map(a => a.attrs.href), hrefs.map(h => h + '&lang=tr'));
+  one('club-set').onclick();
+  await one('club-game-duel').onclick();
+  assert.match(page.defaultView.location.href, /^\/duel\/\?room=[A-Z]{4}&host=1&lang=tr$/);
+});
+
+test('the phone check server accepts six stored tables and rejects the seventh', () => {
+  const tables = [];
+  const set = code => fakeClubTable(tables, { g: 'pitch', code }, (status, body) => [status, body]);
+  for (const code of ['AAAA', 'BBBB', 'CCCC', 'DDDD', 'EEEE', 'FFFF']) assert.deepEqual(set(code), [200, { ok: true }]);
+  assert.deepEqual(set('GGGG'), [409, { error: 'many' }]);
+  assert.equal(tables.length, 6);
 });

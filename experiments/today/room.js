@@ -4,12 +4,13 @@ import { clubs } from '../kit/club.js';
 import { newCode } from '../kit/room.js';
 import { fnv1a } from '../kit/seed.js';
 import { settings } from '../kit/settings.js';
+import { read, write } from '../kit/save.js';
 import { gameOf } from './art.js';
 import { utcDay, withLang } from './dailies.js';
 import { gameName } from './names.js';
 import { BOARDS, botChip, botLabel, el, scoreText } from './pulse.js';
 
-const QUIET_KEY = 'kit:room:quiet', RESIDENTS_KEY = 'kit:room:residents';
+const QUIET_KEY = 'kit-room:quiet', RESIDENTS_KEY = 'kit:room:residents';
 
 // Rank names independently of scores, day and board order. Careful plays both games.
 const dailyGames = ['lantern-daily', 'sling-daily'];
@@ -26,7 +27,7 @@ export function residents(code, botRows) {
     .map(n => ({ n, scores: byName.get(n) }));
 }
 
-function renderResidents(doc, picks, { t, num, lang }) {
+function renderResidents(doc, picks, { t, num, lang, link }) {
   const block = el(doc, 'section', 'club-residents');
   block.append(el(doc, 'h4', null, t('clubResidents')));
   picks.forEach(({ n, scores }, i) => {
@@ -41,7 +42,7 @@ function renderResidents(doc, picks, { t, num, lang }) {
       row.append(el(doc, 'span', 'score', gameName(gameOf(g), lang) + ' · ' + scoreText(g, scores[g], { t, num })));
     }
     const invite = el(doc, 'a', 'club-beat-' + i + ' club-beat', t(daily === 'lantern-daily' ? 'clubBeatRiver' : 'clubBeatGarden'));
-    invite.setAttribute('href', withLang(BOARDS[daily], lang));
+    invite.setAttribute('href', link(BOARDS[daily]));
     row.append(invite);
     block.append(row);
   });
@@ -55,17 +56,19 @@ function age(t, now, { t: word, num }) {
   return word('clubHours', { n: num(Math.floor(minutes / 60)) });
 }
 
-export function renderRoom(doc, club, room, { t, num, lang, link = href => href, view = {}, changed, botRows = [] }) {
+export function renderRoom(doc, club, room, { t, num, lang, link = href => withLang(href, lang), view = {}, changed, botRows = [] }) {
   const box = el(doc, 'section', 'club-room');
   const title = g => g === 'lantern-race' ? t('clubRace') : gameName(g, lang);
-  const here = el(doc, 'p', 'club-here');
-  here.append(el(doc, 'b', null, t('clubHere')));
-  for (const person of room.here) {
-    const label = labelWords(person.w, lang);
-    here.append(el(doc, 'span', 'club-label', person.me ? t('clubYou', { label }) : label));
+  if (room.here) {
+    const here = el(doc, 'p', 'club-here');
+    here.append(el(doc, 'b', null, t('clubHere')));
+    for (const person of room.here) {
+      const label = labelWords(person.w, lang);
+      here.append(el(doc, 'span', 'club-label', person.me ? t('clubYou', { label }) : label));
+    }
+    box.append(here);
+    if (!room.here.some(p => !p.me)) box.append(el(doc, 'p', 'club-line', t('clubSolo')));
   }
-  box.append(here);
-  if (!room.here.some(p => !p.me)) box.append(el(doc, 'p', 'club-line', t('clubSolo')));
 
   const note = el(doc, 'p', 'club-room-note', view.error ? t(view.error) : '');
   note.setAttribute('role', 'status');
@@ -98,13 +101,20 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => href,
     row.append(el(doc, 'b', null, title(g)), el(doc, 'span', 'club-by', by + ' · ' + age(table.t, room.now, { t, num })));
     const tools = el(doc, 'div', 'club-tools');
     const sit = el(doc, 'a', 'club-sit-' + code + ' club-sit', t('clubSit'));
+    sit.setAttribute('aria-label', t('clubSit') + ' · ' + title(g));
     sit.setAttribute('href', link(game.href(code, table.mine === true)));
     tools.append(sit);
-    if (table.mine) tools.append(button('club-take-' + code + ' club-take', t('clubTake'), () =>
-      change(() => removeTable(club, code), () => {
-        room.tables = room.tables.filter(item => item !== table);
-        row.remove(); set.focus(); changed?.();
-      })));
+    if (table.mine) {
+      const take = button('club-take-' + code + ' club-take', t('clubTake'), () =>
+        change(() => removeTable(club, code), () => {
+          // An unchanged row may have survived a newer answer.
+          const latest = view.room ?? room;
+          latest.tables = latest.tables.filter(item => item.code !== code);
+          row.remove(); set.focus(); changed?.();
+        }));
+      take.setAttribute('aria-label', t('clubTake') + ' · ' + title(g));
+      tools.append(take);
+    }
     row.append(tools); list.append(row);
   }
   const tools = el(doc, 'div', 'club-tools');
@@ -129,19 +139,37 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => href,
   tools.append(set);
   box.append(list, tools, choices, note);
   const picks = residents(club.c, botRows);
-  if (picks.length) box.append(renderResidents(doc, picks, { t, num, lang }));
+  if (picks.length) box.append(renderResidents(doc, picks, { t, num, lang, link }));
   return box;
+}
+
+// Server timestamps need only the elapsed time on this page. Expire data even between retries.
+function current(view) {
+  if (!view?.room) return null;
+  const { room } = view, elapsed = Math.max(0, Date.now() - view.received);
+  const now = room.now + elapsed, here = elapsed <= 90000 ? room.here : null;
+  let next = here ? 90001 - elapsed : Infinity;
+  const tables = room.tables.filter(({ g, t }) => {
+    const ttl = g === 'duel' || g === 'lantern-race' ? 20 * 60000 : 24 * 3600000;
+    const age = now - t;
+    if (age > ttl) return false;
+    const unit = age < 3600000 ? 60000 : 3600000;
+    next = Math.min(next, ttl - age + 1, unit - age % unit);
+    return true;
+  });
+  return { now, here, tables, next };
 }
 
 // The public score read can redraw the cards at any time. Keep the room, its picker and the last
 // request time independent of those redraws. A room update replaces only its own section.
-export function startRooms(doc, { t, num, roomRead, getPulse }) {
+export function startRooms(doc, { t, num, roomRead, getPulse, awaitingInvite = () => false }) {
   const sheet = doc.getElementById('clubsSheet'), list = doc.getElementById('clubs');
   const prefs = settings('club', {
-    quiet: { key: QUIET_KEY, values: ['0', '1'], def: '0' },
     residents: { key: RESIDENTS_KEY, values: ['0', '1'], def: '1' },
   });
-  const quiet = () => prefs.get('quiet') === '1';
+  // settings.get remembers choices on this page. A different tab can withdraw presence at any time.
+  let unsavedOptOut = false;
+  const quiet = () => read(QUIET_KEY) === '1' || unsavedOptOut;
   const showBots = () => prefs.get('residents') === '1';
   function toggle(cls, word, checked, change) {
     const setting = el(doc, 'label', cls), check = el(doc, 'input'), caption = el(doc, 'span');
@@ -151,21 +179,27 @@ export function startRooms(doc, { t, num, roomRead, getPulse }) {
     sheet.querySelector('.sheet-body').append(setting);
     return () => { caption.textContent = t(word); check.checked = checked(); };
   }
-  const presence = toggle('club-presence', 'clubShowHere', () => !quiet(), on => prefs.set('quiet', on ? '0' : '1'));
+  const presence = toggle('club-presence', 'clubShowHere', () => !quiet(), on => {
+    unsavedOptOut = !write(QUIET_KEY, on ? '0' : '1') && !on;
+    if (!on) poll(true);
+  });
   const bots = toggle('club-show-bots', 'clubShowBots', showBots, on => {
     prefs.set('residents', on ? '1' : '0');
     repaint();
   });
 
-  const views = new Map(), last = new Map(), stopped = new Set();
-  let timer;
+  const views = new Map(), inFlight = new Set();
+  const visible = () => sheet.open && doc.visibilityState === 'visible';
+  let timer, interval = 30000, retryAt = 0;
   // A new pulse or a setting change must not start another room poll.
   function repaint() { for (const view of views.values()) paint(view); }
   function paint(view) {
-    const { club, room } = view;
+    clearTimeout(view.expiry);
+    const { club } = view, room = current(view);
     if (!room || views.get(club.c) !== view) return;
     const card = list.querySelector(`[data-code="${club.c}"]`);
     if (!card) return;
+    if (visible() && Number.isFinite(room.next)) view.expiry = setTimeout(() => paint(view), room.next);
     const active = doc.activeElement;
     const focus = view.box?.contains(active) && active.classList[0];
     const changed = error => {
@@ -175,52 +209,83 @@ export function startRooms(doc, { t, num, roomRead, getPulse }) {
     const pulse = showBots() && getPulse?.();
     const botRows = pulse?.day === utcDay() ? pulse.botRows : [];
     const box = renderRoom(doc, club, room, { t, num, lang: doc.documentElement.lang, view, changed, botRows });
+    if (view.box && card.contains(view.box) && view.box.isEqualNode(box)) return;
     view.box?.remove(); card.append(box); view.box = box;
-    if (focus) box.querySelector('.' + focus)?.focus({ preventScroll: true });
+    if (focus) (box.querySelector('.' + focus) ?? box.querySelector('.club-set')).focus({ preventScroll: true });
   }
   function stop(view) {
-    stopped.add(view.club.c);
+    clearTimeout(view.expiry);
+    view.stopped = true;
     view.box?.remove(); view.room = null;
   }
-  async function ask(view) {
+  async function ask(view, silent, round) {
     const { club } = view;
-    last.set(club.c, Date.now());
-    const read = roomRead(club, { quiet: quiet() });
-    view.pendingRead = read;
+    view.last = round.start;
+    view.withdraw = false;
+    inFlight.add(club.c);
+    const read = roomRead(club, { quiet: silent });
+    view.pendingRead = view.busy ? null : read;
     const answer = await read;
-    if (views.get(club.c) !== view || stopped.has(club.c)) return;
+    inFlight.delete(club.c);
+    if (views.get(club.c) !== view || view.stopped) return poll();
     if (answer.error === 'member' || answer.error === 'none') return stop(view);
-    if (!answer.error && view.pendingRead === read) { view.room = answer; paint(view); }
+    // Only a read started when retries were due can change the delay. Concurrent
+    // answers can neither multiply it per club nor cancel another club's 429.
+    if (round.start >= retryAt) {
+      if (answer.error === 'busy' || answer.error === 'net') {
+        interval = Math.min(300000, round.interval * 2);
+        retryAt = round.start + interval;
+      } else if (!answer.error) {
+        interval = 30000; retryAt = 0;
+      }
+    }
+    if (!answer.error && view.pendingRead === read && !view.withdraw) {
+      view.room = answer; view.received = Date.now(); paint(view);
+    }
+    poll(); // Also drain an opt-out as soon as this club's own read finishes.
   }
-  function poll() {
+  function poll(withdraw = false) {
     clearTimeout(timer);
-    if (!sheet.open || doc.visibilityState !== 'visible') return;
+    presence();
+    const open = visible(), silent = quiet() || awaitingInvite();
+    const now = Date.now(), round = { start: now, interval };
     let wait = Infinity;
     for (const club of clubs()) {
       const view = views.get(club.c);
-      if (!view || view.club.k !== club.k || stopped.has(club.c)) continue;
-      const elapsed = Date.now() - (last.get(club.c) ?? -Infinity);
-      if (!view.busy && elapsed >= 25000) ask(view);
-      wait = Math.min(wait, Math.max(1000, 30000 - (Date.now() - last.get(club.c))));
+      if (!view || view.club.k !== club.k || view.stopped) continue;
+      if (withdraw) view.withdraw = true;
+      if (inFlight.has(club.c)) continue;
+      const due = Math.max(retryAt, view.last + interval);
+      if (view.withdraw || (open && !view.busy && now >= due)) {
+        ask(view, view.withdraw || silent, round);
+      } else if (open) wait = Math.min(wait, due > now ? due - now : 1000);
     }
     if (Number.isFinite(wait)) timer = setTimeout(poll, wait);
   }
-  const observer = new doc.defaultView.MutationObserver(poll);
+  function resume() {
+    if (visible()) repaint();
+    poll();
+  }
+  const observer = new doc.defaultView.MutationObserver(resume);
   observer.observe(sheet, { attributes: true, attributeFilter: ['open'] });
-  doc.addEventListener('visibilitychange', poll);
+  doc.addEventListener('visibilitychange', resume);
   function draw() {
-    presence(); bots();
+    bots();
     const mine = clubs();
-    for (const [code, view] of views) if (!mine.some(x => x.c === code && x.k === view.club.k)) views.delete(code);
+    for (const [code, view] of views) {
+      if (mine.some(x => x.c === code && x.k === view.club.k)) continue;
+      clearTimeout(view.expiry);
+      views.delete(code);
+    }
     for (const club of mine) {
-      if (!views.has(club.c)) views.set(club.c, { club, sheet });
+      if (!views.has(club.c)) views.set(club.c, { club, sheet, last: -Infinity });
       paint(views.get(club.c));
     }
     poll();
   }
   draw();
   return { draw, repaint, counts(code) {
-    const room = views.get(code)?.room;
-    return room ? { here: room.here.length, tables: room.tables.length } : null;
+    const room = current(views.get(code));
+    return room ? { here: room.here?.length ?? 0, tables: room.tables.length } : null;
   } };
 }
