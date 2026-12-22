@@ -995,8 +995,9 @@ for (const { ours, theirs, change, sugar, reinforce = false } of [
   });
 }
 
-for (const { scenario, ours = 1, theirs = 7, gap, reinforce } of [
-  { scenario: "rival reduces 20 to 7", theirs: 20, reinforce: true },
+for (const { scenario, ours = 1, theirs = 7, gap, dip, reinforce } of [
+  { scenario: "rival reduces 20 to 7", theirs: 20, reinforce: false },
+  { scenario: "rival briefly drops from 20 to 7 across first movement", theirs: 20, dip: true, reinforce: false },
   { scenario: "player recalls from 7 to 1", ours: 7, reinforce: false },
   { scenario: "reconnect after movement", gap: 200, reinforce: true },
   { scenario: "reconnect before movement", gap: 100, reinforce: false },
@@ -1015,11 +1016,12 @@ for (const { scenario, ours = 1, theirs = 7, gap, reinforce } of [
     frame(ws, s, 1);
     setPull(s, 0, ours, emit);
     while (!s.result) {
-      if (s.tick === 5) setPull(s, 1, theirs, emit);
-      if (s.tick === 10) {
+      if (s.tick === (dip ? 0 : 5)) setPull(s, 1, theirs, emit);
+      if (s.tick === (dip ? 180 : 10)) {
         setPull(s, 0, 1, emit);
         setPull(s, 1, 7, emit);
       }
+      if (dip && s.tick === 185) setPull(s, 1, 20, emit);
       if (s.tick === gap) {
         ws.receive({ kind: "reconnecting" });
         frame(ws, s, 1);
@@ -1032,8 +1034,10 @@ for (const { scenario, ours = 1, theirs = 7, gap, reinforce } of [
     const line = () => p.doc.getElementById("loss-line").textContent;
     if (gap) assert.match(line(), /Most you saw on the rope/);
     assert.equal(line().includes("Send more than Player before the cracker moves."), reinforce, line());
+    if (dip) assert.equal(p.doc.getElementById("loss-tip").textContent, "Compare both rope counts before you move the slider.");
     p.click("language");
     assert.equal(line().includes("Kraker hareket etmeden önce rakibinden fazla karınca gönder."), reinforce, line());
+    if (dip) assert.equal(p.doc.getElementById("loss-tip").textContent, "Kaydırıcıyı oynatmadan önce iki tarafın ipteki karınca sayılarını karşılaştır.");
   });
 }
 

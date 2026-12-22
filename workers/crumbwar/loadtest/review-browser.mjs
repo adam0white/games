@@ -81,6 +81,7 @@ try {
   }));
   await page.evaluate(() => localStorage.setItem('hf-lab-send-localhost', '1'));
   for (const [width, height, path, home] of [
+    [640, 480, 'feast/', 'spotlight'], [640, 480, '', 'cards'],
     [360, 640, 'feast/', 'spotlight'], [390, 844, 'feast/', 'spotlight'],
     [360, 640, '', 'cards'], [390, 844, '', 'cards'],
   ]) {
@@ -91,6 +92,11 @@ try {
     for (const lang of ['en', 'tr']) {
       if (lang === 'tr') await page.locator('#language').click();
       assert.equal(await page.locator('html').getAttribute('lang'), lang);
+      if (width > height) {
+        assert.equal(await page.locator('#card').evaluate(card => getComputedStyle(card).display), 'block');
+        assert.equal(await page.locator('#mode-grid').evaluate(grid => getComputedStyle(grid).maxHeight), 'none');
+        continue;
+      }
       assert.ok(await page.locator('#card').evaluate(card => {
         const grid = card.querySelector('#mode-grid'), g = grid.getBoundingClientRect();
         const c = card.getBoundingClientRect(), n = card.querySelector('#lab').getBoundingClientRect();

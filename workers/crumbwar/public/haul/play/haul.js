@@ -205,7 +205,7 @@ let ropeEvents = [], peakGrips, openingPull, openingComplete, firstMove, partial
 
 // Both transports deliver a frame's events before its state. Keep sub-frame
 // peaks, including grips released on the same tick as a delivery or horn.
-function trackRope(next, old, player) {
+function trackRope(next, old) {
   if (!old || old.round !== next.round) {
     peakGrips = [0, 0];
     openingPull = [0, 0];
@@ -234,9 +234,9 @@ function trackRope(next, old, player) {
   if (old?.round === next.round && old.tick < opens && opens <= next.tick && next.tick - old.tick <= FRAME_EVERY)
     moved(openingDir, opens);
   moved(next.cracker.dir, next.tick);
-  // A recall doesn't erase the player's effort. Only the rival's last order sets the target.
+  // A recall doesn't erase either side's largest opening order.
   function order(side, pull) {
-    openingPull[side] = side === player ? Math.max(openingPull[side], pull) : pull;
+    openingPull[side] = Math.max(openingPull[side], pull);
   }
   const first = Math.min(firstMove[0] ?? Infinity, firstMove[1] ?? Infinity);
   for (const e of ropeEvents) {
@@ -488,7 +488,7 @@ function onState(next, s, h, reassigned) {
     state = null;
   }
   const old = state;
-  trackRope(next, old, s);
+  trackRope(next, old);
   const rivalWasHuman = humans[1 - seat];
   if (old && old.round !== next.round && run) endRecord("left");
   state = next;
@@ -1006,7 +1006,7 @@ function update() {
       tick === null || partialRope ? "" : w.movedAt(name, Math.floor(tick / HZ)),
       underCrewed ? w.sendMore(name, id === "practice") : "",
     ].filter(Boolean).join(" ") : "";
-    $("loss-tip").textContent = lost ? (!id && !sawRope ? w.compareRope : lossTip(id, state.layout)) : "";
+    $("loss-tip").textContent = lost ? (!id && !underCrewed ? w.compareRope : lossTip(id, state.layout)) : "";
   }
 }
 translate();

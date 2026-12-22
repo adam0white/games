@@ -354,7 +354,7 @@ body.break #result { top: 50%; transform: translate(-50%, -50%); }
 }
 
 /* Give the recording controls their own row. Let help and settings scroll below it. */
-@media (max-width: 740px) and (min-height: 480px) {
+@media (max-width: 480px) and (orientation: portrait) {
   #card:has(#lab:not(:empty)) {
     display: flex;
     flex-direction: column;
