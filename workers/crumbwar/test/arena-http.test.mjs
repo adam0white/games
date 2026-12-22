@@ -496,43 +496,54 @@ test('a returning guest refresh counts on the status budget, and cancel on the w
   assert.deepEqual(calls.slice(before).map(c => c.action), ['status', 'cancel']);
 });
 
-test('closed Arena refuses every match action, leaves queued tickets unrenewed and allows active seats', async t => {
-  const { arena, advance } = setup(t, Date.now());
+test('closed Arena refuses new matches, leaves tickets unrenewed and honors every reserved seat', async t => {
+  const { arena, advance } = setup(t, Date.UTC(2026, 11, 22));
   const { env, call, enroll } = harness();
   env.ARENA.getByName = () => arena;
-  const Cookie = await enroll(), other = await enroll(), queued = await enroll();
+  const Cookie = await enroll(), other = await enroll(), queued = await enroll(), fresh = await enroll();
   const practice = await (await call('practice', 'POST', { Cookie })).json();
   const { id } = await readGuest(Cookie, env.ARENA_SECRET);
   const claim = arena.roster(practice.match.id, id);
   assert.ok(arena.start(claim));
   const pending = await (await call('practice', 'POST', { Cookie: other })).json();
   assert.ok((await (await call('join', 'POST', { Cookie: queued })).json()).queued);
-  env.ROOM_LEDGER = { getByName: () => ({ status: () => ({ open: false, reason: 'budget-month', month: new Date().toISOString().slice(0, 7) }) }) };
-  for (const action of ['challenge', 'practice', 'join', 'fallback', 'claim', 'invite']) {
-    const response = await call(action, 'POST', { Cookie });
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { error: 'budget-month' });
-  }
+  const until = Date.UTC(2027, 0, 1);
+  const read = t.mock.fn(() => ({ open: false, reason: 'budget-month', until }));
+  env.ROOM_LEDGER = { getByName: () => ({ status: read }) };
   const play = (match, cookie) => call('play?match=' + match.id + '&v=' + HAUL_VERSION,
     'GET', { Cookie: cookie, Upgrade: 'websocket' });
   assert.equal(await (await play(practice.match, Cookie)).text(), 'socket');
-  const pair = globalThis.WebSocketPair, Base = globalThis.Response;
-  globalThis.WebSocketPair = class {
-    constructor() {
-      const peer = this[0] = {};
-      this[1] = { accept() {}, close(code, reason) { Object.assign(peer, { code, reason }); } };
-    }
-  };
-  globalThis.Response = class extends Base {
-    constructor(body, init) { if (init?.status === 101) return init; super(body, init); }
-  };
-  t.after(() => { globalThis.WebSocketPair = pair; globalThis.Response = Base; });
-  assert.deepEqual((await play(pending.match, other)).webSocket, { code: 4030, reason: 'budget-month' });
+  assert.equal(await (await play(pending.match, other)).text(), 'socket');
+  assert.equal((await (await call('practice', 'POST', { Cookie: other })).json()).match.id, pending.match.id);
+  assert.equal(read.mock.callCount(), 0);
+  for (const action of ['challenge', 'practice', 'join', 'fallback', 'claim', 'invite']) {
+    const response = await call(action, 'POST', { Cookie: fresh, 'Content-Type': 'application/json', 'X-Haul-Bot-Terms': '1' }, '{}');
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'budget-month', until });
+  }
   for (let i = 0; i < 2; i++) {
     advance(8000);
     const status = await (await call('status', 'GET', { Cookie: queued })).json();
     assert.equal(status.budgetReason, 'budget-month');
+    assert.equal(status.until, until);
   }
   advance(6000);
   assert.equal((await (await call('status', 'GET', { Cookie: queued })).json()).queued, false);
+});
+
+test('a reservation made while a queue poll waits on admission survives a late refusal', async t => {
+  const { arena, ids } = setup(t, Date.UTC(2026, 11, 22));
+  const { env, call, enroll } = harness();
+  env.ARENA.getByName = () => arena;
+  const Cookie = await enroll();
+  const { id } = await readGuest(Cookie, env.ARENA_SECRET);
+  assert.ok(arena.lobby(id, 'join').queued);
+  let paired;
+  env.ROOM_LEDGER = { getByName: () => ({ status() {
+    paired = arena.lobby(ids[0], 'join').match;
+    return { open: false, reason: 'budget-day', until: Date.UTC(2026, 11, 23) };
+  } }) };
+  const reply = await (await call('status', 'GET', { Cookie })).json();
+  assert.equal(reply.match.id, paired.id);
+  assert.equal(reply.budgetReason, undefined);
 });

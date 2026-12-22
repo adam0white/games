@@ -27,9 +27,15 @@ let initialized = false, offline = false, entering = false, noticeSeen = false, 
 let message = '', game, practiceFrame, settingsDraw, settings, recorder;
 let resetProbes = 0, doorPicker = false, arenaFallback = false, tab = '', drawnHome;
 let budget = null;
-function stopMatching(reason) {
+function stopMatching(reply, rechecking = false) {
+  const reason = reply?.budgetReason ?? reply?.message;
   if (!isBudgetReason(reason)) return false;
-  budget = reason;
+  // A second stale refusal cannot renew a ticket or restart polling.
+  if (rechecking && !(reply.until > Date.now())) {
+    if (lobby) lobby = { ...lobby, queued: false, invite: null };
+    return true;
+  }
+  budget = { reason, until: reply.until };
   follow(false);
   arenaFallback = false;
   clearTimeout(pollTimer);
@@ -95,7 +101,7 @@ async function api(action, body, humanCheck) {
   if (response.status === 401 && action === 'status') return null;
   if (!response.ok) {
     const reply = await response.json().catch(() => null) ?? {};
-    if (isBudgetReason(reply.error)) throw new Error(reply.error);
+    if (isBudgetReason(reply.error)) throw Object.assign(new Error(reply.error), { until: reply.until });
     if (reply.code === 'turnstile-required' && reply.sitekey && !humanCheck) {
       throw Object.assign(new Error('humanCheck'), { sitekey: reply.sitekey });
     }
@@ -285,13 +291,13 @@ $('pick-bot').onclick = () => { doorPicker = !doorPicker; if (doorPicker) tab = 
 $('next-bot').onclick = () => { const bot = nextBot(); if (bot) return act('challenge', terms(bot)); };
 
 function draw() {
-  const match = !budget && lobby?.match;
-  // Preserve a local Coach game already in progress when the queue closes.
-  const queued = budget ? Boolean(practiceFrame) : !match && lobby?.queued;
+  // A local Coach game outlives its queue ticket. Only Stop or entering a match ends it.
+  const queuePractice = Boolean(practiceFrame);
+  const match = !queuePractice && !budget && lobby?.match;
+  const queued = queuePractice || (!budget && !match && lobby?.queued);
   const invite = !budget && !match && !queued && lobby?.invite;
   const incoming = !budget && !match && !queued && !invite && inviteToken;
   const idle = !match && !queued && !invite && !incoming;
-  const queuePractice = queued && Boolean(practiceFrame);
   $('choices').hidden = !idle;
   $('choices').inert = busy || entering;
   $('ranked').title = t('rankedKind');
@@ -302,12 +308,12 @@ function draw() {
   $('incoming').hidden = !incoming || !initialized || offline;
   $('reload').hidden = !offline || queuePractice;
   drawHome(idle);
-  $('main-actions').hidden = $('cancel-queue').hidden = Boolean(budget);
+  $('main-actions').hidden = Boolean(budget);
+  $('cancel-queue').hidden = Boolean(budget) || !lobby?.queued;
   if (budget) {
     for (const id of ['first-goal', 'first-skip', 'invite-host', 'arena-terms', 'bot-ladder', 'tab-bots']) $(id).hidden = true;
     $('solo').hidden = false;
   }
-  if (!queued) stopQueuePractice();
   const offer = queued && !practiceFrame && lobby.offer;
   $('bot-offer').hidden = !offer;
   if (offer) {
@@ -317,10 +323,10 @@ function draw() {
   $('queue-practice').textContent = t(practiceFrame ? 'stop' : 'whileWaiting');
 
   let status = message ? t(message) : '';
-  if (budget) status = t(budget);
+  if (budget) status = t(budget.reason);
   else if (offline) status = t(queuePractice ? 'queueReconnecting' : 'offline');
   else if (queued) {
-    const seconds = Math.floor((lobby.waitMs ?? 0) / 1000);
+    const seconds = Math.floor((lobby?.waitMs ?? 0) / 1000);
     const elapsed = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     status = [status, practiceFrame ? t('practicing') : t('searching', { elapsed })].filter(Boolean).join(' ');
   } else if (match && !entering) status = [status, resumeLabel(match)].filter(Boolean).join(' ');
@@ -386,10 +392,13 @@ function schedule() {
   clearTimeout(pollTimer);
   if (entering) return;
   if (budget) {
-    pollTimer = setTimeout(() => {
+    // A month can exceed the signed 32-bit timeout limit. Only fetch at expiry.
+    const remaining = budget.until - Date.now();
+    if (remaining > 0) pollTimer = setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+    else {
       budget = null;
-      refresh();
-    }, DAY_MS - Date.now() % DAY_MS);
+      refresh(true);
+    }
   } else if (lobby?.queued || lobby?.invite || lobby?.match) pollTimer = setTimeout(refresh, 1000);
   else if (lobby?.bots?.some(bot => bot.reason === 'bot-cap')) {
     // A stale response just after reset gets a few short retries.
@@ -401,7 +410,7 @@ function schedule() {
   } else resetProbes = 0;
 }
 
-async function refresh() {
+async function refresh(rechecking = false) {
   if (busy || entering) return;
   const current = ++generation;
   try {
@@ -410,7 +419,7 @@ async function refresh() {
     if (generation !== current) return;
     if (message !== 'offerChanged' || !next?.match) message = lobby?.invite && !next?.invite && !next?.match ? 'expired' : '';
     lobby = next; publicLobby = publicState; initialized = true; offline = false;
-    stopMatching(next?.budgetReason);
+    stopMatching(next, rechecking);
     if (!next?.queued && !next?.invite && !next?.match) follow(false);
     draw();
     if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
@@ -419,7 +428,7 @@ async function refresh() {
     }
   } catch (error) {
     if (generation !== current) return;
-    offline = !stopMatching(error.message);
+    offline = !stopMatching(error, rechecking);
     draw();
   } finally { if (generation === current) schedule(); }
 }
@@ -458,11 +467,11 @@ async function act(action, body = {}) {
   try {
     if (!lobby) {
       lobby = await makeGuest();
-      if (stopMatching(lobby?.budgetReason)) return;
+      if (stopMatching(lobby)) return;
     }
     if (action === 'tester-unlock' && !read('notes.k')) return;
     if (action !== 'guest') lobby = await api(action, body);
-    if (stopMatching(lobby?.budgetReason)) return;
+    if (stopMatching(lobby)) return;
     if (action === 'tester-unlock') {
       const result = $('tester-result');
       if (result && read('notes.k')) result.hidden = false;
@@ -474,17 +483,17 @@ async function act(action, body = {}) {
     if (lobby.match && following &&
         (lobby.match.kind !== 'bot' || action === 'challenge' || action === 'fallback')) await enter(lobby.match);
   } catch (error) {
-    if (stopMatching(error.message)) return;
+    if (stopMatching(error)) return;
     // A lost response may have created a ticket or match. Read before offering a retry.
     if (error.message === 'offerChanged') follow(false);
     try {
       lobby = await api('status');
-      if (stopMatching(lobby?.budgetReason)) return;
+      if (stopMatching(lobby)) return;
       message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'profileChanged', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
       if (action === 'claim' && (lobby?.match || message === 'unavailable')) clearLink();
       if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) follow(true);
       if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
-    } catch (error) { offline = !stopMatching(error.message); }
+    } catch (error) { offline = !stopMatching(error); }
   } finally { busy = false; draw(); schedule(); }
 }
 
@@ -511,7 +520,7 @@ $('share-invite').onclick = async () => {
   if (result === 'shown') { $('invite-url').focus(); $('invite-url').select(); }
 };
 $('resume').onclick = () => { noticeSeen = canRecord(); return enter(lobby.match); };
-$('reload').onclick = refresh;
+$('reload').onclick = () => refresh();
 
 function playURL() {
   const url = new URL('play/', location.href);
@@ -645,9 +654,10 @@ async function enter(match) {
         if (!lobby?.match) throw new Error('failed');
         begin(lobby.match);
       } catch (error) {
-        if (stopMatching(error.message)) {
+        if (isBudgetReason(error.message) && error.until <= Date.now()) return readSettlement();
+        if (stopMatching(error)) {
           rematchOffer = null;
-          rematchError = budget;
+          rematchError = budget.reason;
           readingSettlement = false;
           translateMatch();
           return;
@@ -684,8 +694,8 @@ async function enter(match) {
         const outcome = reason === 'void' ? 'void' : winner === null ? 'tie' : winner === seat ? 'won' : 'lost';
         finish(outcome, outcome === 'void' ? 'voidMatch' : outcome, reason === 'forfeit');
       },
-      async lost(code, reason) {
-        if (stopMatching(reason)) return finish('lost-connection', budget);
+      async lost(code, reason, until) {
+        if (stopMatching({ budgetReason: reason, until })) return finish('lost-connection', reason);
         let settled;
         try { settled = await api('status'); } catch { /* The return link remains available. */ }
         const recent = settled?.recent.find(row => row.matchId === match.id);

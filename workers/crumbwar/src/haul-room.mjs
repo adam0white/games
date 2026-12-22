@@ -55,10 +55,10 @@ export class HaulRoom {
     this.finishedAt = null;
   }
 
-  closeBudget(reason) {
+  closeBudget(closed) {
     if (!this.state?.result) return; // Send the final frame before closing the table.
     for (const ws of this.clients.keys()) {
-      try { ws.close(BUDGET_CODE, reason); } catch {}
+      try { ws.close(BUDGET_CODE, JSON.stringify(closed)); } catch {}
     }
     this.clients.clear();
     this.ghosts.clear();
@@ -69,7 +69,7 @@ export class HaulRoom {
 
   joinable() {
     if (!this.state) return true;
-    if (this.practice || this.host.clock.reason) return false;
+    if (this.practice || this.host.clock.closed) return false;
     return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && this.state.cracker.owner === null && !this.state.result;
   }
 
@@ -221,7 +221,7 @@ export class HaulRoom {
   maybeRematch(checked = false) {
     const voters = [...this.clients.values()];
     if (!this.state?.result || !voters.length || this.ghosts.size || !voters.every(c => c.again)) return false;
-    if (this.host.clock.reason) return false;
+    if (this.host.clock.closed) return false;
     // Early rounds can end before the first minute report. Charge elapsed
     // time on a vote. The existing vote timer lets play continue if the RPC stalls.
     if (!checked && this.host.env.ROOM_LEDGER) {
@@ -348,7 +348,7 @@ export class HaulRoom {
     this.wallTicks++;
     this.activeSteps = (this.activeSteps || 0) + 1; // bill room-minutes in wall time
     if (this.wallTicks % FRAME_EVERY === 0 || s.result) this.broadcast();
-    if (s.result && this.host.clock.reason) return this.closeBudget(this.host.clock.reason);
+    if (s.result && this.host.clock.closed) return this.closeBudget(this.host.clock.closed);
     if (s.result) this.lastResultReport = this.finishedAt = Date.now();
     if (this.wallTicks % HZ === 0) this.checkPeers(Date.now());
     const admissionClosed = !locked && previousTick < 10 * HZ && (s.tick >= 10 * HZ || s.cracker.owner !== null);

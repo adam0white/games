@@ -544,7 +544,7 @@ test('a change to the wire format or the shared constants is a decision about PR
   assert.deepEqual(now, PROTO_FINGERPRINT, `shared code changed. Bump PROTO if old pages and new rooms (or the reverse) cannot play together, then set PROTO_FINGERPRINT to ${JSON.stringify(now)}`);
 });
 // Close 4030 changes the final notice. Old and new peers still exchange identical v6 game frames.
-const PROTO_FINGERPRINT = [6, '5b13ca20b68b4cbe'];
+const PROTO_FINGERPRINT = [6, 'e5831cd956940e3b'];
 
 test('kick and refusal counters fold into hourly totals', () => {
   const room = readFileSync(new URL('../src/room.mjs', import.meta.url), 'utf8');

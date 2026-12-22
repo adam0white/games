@@ -18,7 +18,15 @@ export const ROOM_FULL_CODE = 4009;
 // Both games stop reconnecting on a budget close, even when the reason is missing.
 export const BUDGET_CODE = 4030;
 export const isBudgetReason = reason => reason === 'budget-day' || reason === 'budget-month';
-export function budgetClose(code, reason) {
+function budgetDetail(raw) {
+  if (raw?.[0] !== '{') return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+export function budgetUntil(raw) {
+  return budgetDetail(raw)?.until ?? null;
+}
+export function budgetClose(code, raw) {
+  const reason = budgetDetail(raw)?.reason ?? raw;
   if (isBudgetReason(reason)) return reason;
   return code === BUDGET_CODE ? 'budget-day' : null;
 }

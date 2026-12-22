@@ -7,9 +7,8 @@ import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
 import { checkNewGuest } from './turnstile.mjs';
 import { admission, cachedAdmission } from './budget.mjs';
-import { BUDGET_CODE, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
+import { UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
-const admissions = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim']);
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
 // `profile` too (2026-11-30): one Arena object serves every guest, and an alias change is a write to it.
@@ -149,10 +148,6 @@ export async function arenaFetch(request, env, fetcher = fetch) {
   if ((limited.has(action) || !guest.id) && await overLimit(env, request, 'arena')) {
     return fail(429, 'Too many joins. Try again in a minute.', { 'Retry-After': '60' });
   }
-  if (admissions.has(action)) {
-    const reason = await admission(env);
-    if (reason) return fail(503, reason);
-  }
   const creating = !guest.id;
   if (creating) {
     // After the redirect above, so the single-use token is spent on the request that makes the guest.
@@ -166,12 +161,8 @@ export async function arenaFetch(request, env, fetcher = fetch) {
     if (url.searchParams.get('v') !== String(HAUL_VERSION)) return closeWith(UPDATE_CODE, 'game updated');
     const id = url.searchParams.get('match');
     if (!UUID.test(id)) return fail(404, 'Match unavailable.');
-    const claim = await ladder.roster(id, guest.id, true);
+    const claim = await ladder.roster(id, guest.id);
     if (!claim) return fail(404, 'Match unavailable.');
-    if (!claim.started) {
-      const closed = await admission(env);
-      if (closed) return closeWith(BUDGET_CODE, closed);
-    }
     return env.ARENA_MATCH.getByName(id).fetch(new Request('https://match/play', {
       headers: { Upgrade: 'websocket', 'x-arena-player': guest.id, 'x-arena-match': id, 'x-arena-claim': JSON.stringify(claim) },
     }));
@@ -185,15 +176,22 @@ export async function arenaFetch(request, env, fetcher = fetch) {
   // A cached lobby can echo an entire offer. It can still take a human pair,
   // but it cannot attest to bot terms it doesn't understand.
   if (!supportsBots && action === 'fallback' && Object.keys(body).length) body.day = null;
-  // A lobby refresh can also resume a running match. On a cache miss, inspect
-  // the queue without pairing, then check admission only for a ticket or invite.
-  const poll = action === 'status' || action === 'guest';
-  if (poll && cachedAdmission(env) !== null) body.closed = true;
-  let reply = await ladder.lobby(guest.id, poll ? 'status' : action, body);
-  if (poll && body.closed && (reply.queued || reply.invite)) {
-    const reason = await admission(env);
-    if (reason) reply.budgetReason = reason;
-    else if (reply.queued) reply = await ladder.lobby(guest.id, 'status', {});
+  // A repeated write or a poll can recover an existing reservation. Let the
+  // ladder return it immediately, even when the ledger is unavailable.
+  const operation = action === 'guest' ? 'status' : action;
+  const lobby = closed => ladder.lobby(guest.id, operation, body, closed === null);
+  const pending = reply => operation === 'status' && (reply.queued || reply.invite);
+  let closed = cachedAdmission(env);
+  let reply = await lobby(closed);
+  if (closed === undefined && (reply.needsAdmission || pending(reply))) {
+    closed = await admission(env);
+    // Another guest may have completed the pairing during the read.
+    reply = await lobby(closed);
+  }
+  if (reply.needsAdmission) return json({ error: closed.reason, until: closed.until }, 503);
+  if (closed && pending(reply)) {
+    reply.budgetReason = closed.reason;
+    reply.until = closed.until;
   }
   if (reply.error) return fail(reply.status, reply.error);
   // A cached pre-ladder client throws on an unknown duel mode. Require a reload

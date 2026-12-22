@@ -204,7 +204,7 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
           code: token ? 'turnstile-failed' : 'turnstile-required' }, { status: 403 });
       }
       if (action === 'guest') network.guest = true;
-      if (network.budget && ['join', 'challenge'].includes(action)) return Response.json({ error: network.budget }, { status: 503 });
+      if (network.budget && ['join', 'challenge'].includes(action)) return Response.json(network.budget, { status: 503 });
       if (action === 'tester-unlock') {
         assert.ok(network.guest);
         assert.ok(saved['notes.k']);
@@ -712,7 +712,7 @@ test('an unavailable ranked service leaves Coach available and restores the Aren
 
 test('a budget refusal offers local Coach and stops the Arena queue', async t => {
   const p = await page(t, 'en', { home: 'arena', now: Date.parse('2026-12-22T12:00:00Z') });
-  p.network.budget = 'budget-day';
+  p.network.budget = { error: 'budget-day', until: Date.UTC(2026, 11, 23) };
   await p.press('ranked');
   await p.poll();
   assert.deepEqual(p.calls.at(-1), ['POST', 'join']);
@@ -726,7 +726,7 @@ test('a budget refusal offers local Coach and stops the Arena queue', async t =>
 
 test('a closed Arena lobby polls once at UTC midnight and restores matching without a reload', async t => {
   const p = await page(t, 'en', { now: Date.parse('2026-12-22T23:59:55Z') });
-  p.network.budget = 'budget-day';
+  p.network.budget = { error: 'budget-day', until: Date.UTC(2026, 11, 23) };
   await p.press('ranked');
   const count = p.calls.length;
   t.mock.timers.tick(4999);
@@ -744,11 +744,45 @@ test('a closed Arena lobby polls once at UTC midnight and restores matching with
   assert.ok(p.get('cancel-queue').visible);
 });
 
+test('a month closure longer than the maximum browser timer refreshes once at the server expiry', async t => {
+  const now = Date.UTC(2026, 11, 2), until = Date.UTC(2027, 0, 1);
+  const p = await page(t, 'en', { now });
+  p.network.budget = { error: 'budget-month', until };
+  await p.press('ranked');
+  const count = p.calls.length;
+  for (const at of [Date.UTC(2026, 11, 3), now + 2_147_483_647, until - 1]) {
+    t.mock.timers.tick(at - Date.now());
+    await flush();
+    assert.equal(p.calls.length, count);
+    assert.equal(p.get('ranked').visible, false);
+  }
+  t.mock.timers.tick(1);
+  await p.poll();
+  assert.deepEqual(p.calls.slice(count), [['GET', 'status']]);
+  assert.ok(p.get('ranked').visible);
+});
+
+test('a refusal arriving 50 ms after midnight asks for status once, even if the answer is stale too', async t => {
+  const until = Date.UTC(2026, 11, 23);
+  const p = await page(t, 'en', { now: until + 50 });
+  p.network.budget = { error: 'budget-day', until };
+  await p.press('new-guest');
+  Object.assign(p.snap, { budgetReason: 'budget-day', until, queued: true });
+  const count = p.calls.length;
+  await p.press('ranked');
+  await p.poll();
+  await p.poll();
+  assert.deepEqual(p.calls.slice(count), [['POST', 'join'], ['GET', 'status']]);
+  assert.ok(p.get('ranked').visible);
+  assert.equal(p.get('feedback').textContent, '');
+});
+
 test('the queue stops polling at closure and leaves the local game running', async t => {
   const p = await page(t, 'tr', { reloadQueue: true, now: Date.parse('2026-12-22T12:00:00Z') });
   p.press('queue-practice');
   const frame = p.get('queue-game').children[0];
   p.snap.budgetReason = 'budget-month';
+  p.snap.until = Date.UTC(2027, 0, 1);
   await p.poll();
   const count = p.calls.length;
   await p.poll();
@@ -759,14 +793,44 @@ test('the queue stops polling at closure and leaves the local game running', asy
   assert.deepEqual(p.actions(), [tables.tr.solo]);
 });
 
+test('a refresh after the queue ticket expires preserves Coach until the player stops it', async t => {
+  const until = Date.UTC(2027, 0, 1);
+  const p = await page(t, 'en', { reloadQueue: true, now: until - 60_000 });
+  p.press('queue-practice');
+  const frame = p.get('queue-game').children[0];
+  Object.assign(p.snap, { budgetReason: 'budget-month', until });
+  await p.poll();
+  Object.assign(p.snap, { budgetReason: null, until: null, queued: false });
+  const count = p.calls.length;
+  t.mock.timers.tick(until - Date.now());
+  await p.poll();
+  assert.deepEqual(p.calls.slice(count), [['GET', 'status']]);
+  assert.equal(p.get('queue-game').children[0], frame);
+  assert.ok(frame.visible);
+  assert.deepEqual(p.actions(), [tables.en.stop]);
+  p.press('queue-practice');
+  assert.ok(p.get('ranked').visible);
+});
+
 test('a budget close on a ranked socket is final', async t => {
   const p = await page(t, 'en', { match: { kind: 'ranked', id: crypto.randomUUID() } });
   await p.press('resume');
-  p.sockets[0].onclose({ code: 4030, reason: 'budget-month' });
+  p.sockets[0].onclose({ code: 4030, reason: JSON.stringify({ reason: 'budget-month', until: Date.now() + 60000 }) });
   await p.poll();
   assert.equal(p.sockets.length, 1);
   assert.equal(p.get('match-state').textContent, 'Tables are full for this month.');
   assert.ok(p.get('back').visible);
+});
+
+test('a stale socket refusal retries the reserved seat once', t => {
+  const { sockets, faults } = transport(t);
+  const refusal = { code: 4030, reason: JSON.stringify({ reason: 'budget-day', until: Date.now() - 50 }) };
+  sockets[0].onclose(refusal);
+  assert.equal(sockets.length, 2);
+  sockets[1].onclose(refusal);
+  t.mock.timers.tick(30_000);
+  assert.equal(sockets.length, 2);
+  assert.deepEqual(faults, [4030]);
 });
 
 test('a refused bot rematch keeps the settled result and hides the retry button', async t => {
@@ -779,7 +843,7 @@ test('a refused bot rematch keeps the settled result and hides the retry button'
   p.snap.recent = [{ matchId: match.id, botId: 'tug', result: 'win', rated: true, delta: 11 }];
   ws.onmessage({ data: JSON.stringify({ kind: 'result', reason: 'horn', winner: 0 }) });
   await p.poll();
-  p.network.budget = 'budget-day';
+  p.network.budget = { error: 'budget-day', until: Date.now() + 60_000 };
   await p.press('bot-rematch');
   assert.equal(p.get('settled-rating').textContent, '+11 Elo');
   assert.equal(p.get('rematch-terms').textContent, tables.en['budget-day']);

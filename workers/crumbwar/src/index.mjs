@@ -220,8 +220,8 @@ export default {
         resume = '';
       }
     }
-    const reason = await admission(env);
-    if (reason) return closeWith(BUDGET_CODE, reason);
+    const closed = await admission(env);
+    if (closed) return closeWith(BUDGET_CODE, JSON.stringify(closed));
     if (loadTest) {
       const options = ['cap', 'burn'].filter(key => /^\d{1,3}$/.test(q.get(key) || ''));
       return roomResponse(await join(back, options.map(key => '&' + key + '=' + q.get(key)).join('')));

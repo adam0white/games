@@ -1,7 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { haulAdapter as game } from './haul-adapter.mjs';
 import { RoomClock } from './budget.mjs';
-import { BUDGET_CODE } from '../public/crumbwar/shared/version.js';
 import { POOL } from './arena-config.mjs';
 
 const GRACE_MS = 12_000, HEARTBEAT_MS = 12_000, WATCHDOG_MS = 120_000;
@@ -19,14 +18,8 @@ export class ArenaMatch extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.saved = ctx.storage.kv.get('match');
-    this.clock = new RoomClock(this, reason => {
-      // A running Arena match always settles and never rematches in this object.
-      if (this.saved?.phase !== 'waiting') return;
-      for (const [seat, peer] of this.peers.entries()) {
-        if (peer) this.disconnect(seat, peer, BUDGET_CODE, reason);
-      }
-      this.finish(VOID(reason));
-    });
+    // The ladder already admitted both seats. This object never rematches.
+    this.clock = new RoomClock(this);
     this.peers = [null, null];
     this.missingSince = [null, null];
     this.remaining = [GRACE_MS, GRACE_MS];

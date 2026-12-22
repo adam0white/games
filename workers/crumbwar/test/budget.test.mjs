@@ -10,15 +10,15 @@ const { RoomLedger } = await import('../src/index.mjs');
 class KV extends Map { put(key, value) { this.set(key, value); } }
 const hour = 3_600_000, day = 24 * hour;
 const noon = Date.UTC(2026, 11, 22, 12);
-function chargeHours(object, hours) {
-  for (let i = 0; i < hours; i++) {
-    const to = noon - Math.floor(i / DAY_ROOM_HOURS) * day;
-    object.report({ from: to - hour, to });
-  }
-}
+const midnight = noon + 12 * hour, jan = Date.UTC(2027, 0, 1);
+const daily = { reason: 'budget-day', until: midnight };
+const monthly = { reason: 'budget-month', until: jan };
+const report = (object, totalMs, epoch = 'first', objectKey = 'one') =>
+  object.report({ objectKey, epoch, totalMs });
+const chargeHours = (object, hours) => report(object, hours * hour);
 
 function ledger(t, now = noon) {
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
+  if (now !== null) t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
   t.mock.method(console, 'error', () => {});
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
@@ -43,7 +43,7 @@ function ledger(t, now = noon) {
   const make = () => new RoomLedger(ctx, env);
   const object = make();
   env.ROOM_LEDGER = { getByName(name) { assert.equal(name, 'global'); return object; } };
-  return { env, make, object, db };
+  return { env, make, object, db, ctx };
 }
 
 function sockets(t) {
@@ -69,15 +69,54 @@ const fetchGame = (env, path, continent = 'NA') => {
   return worker.fetch(request, env);
 };
 
-test('a report splits milliseconds at UTC midnight and totals survive restart', t => {
-  const midnight = Date.UTC(2026, 11, 23);
-  const { object, make, db } = ledger(t, midnight + 1250);
-  const state = object.report({ from: midnight - 8750, to: midnight + 1250 });
+test('all newly reported time goes to the UTC day of arrival, even across a reset', t => {
+  const { object, make, db } = ledger(t, midnight - 8750);
+  report(object, 5000);
+  t.mock.timers.tick(10_000);
+  const state = report(make(), 15_000);
   assert.equal(state.day, '2026-12-23');
-  assert.equal(state.dayHours, 1250 / hour);
-  assert.equal(state.monthHours, 10_000 / hour);
+  assert.equal(state.dayHours, 10_000 / hour);
+  assert.equal(state.monthHours, 15_000 / hour);
+  assert.equal(state.until, null);
   assert.deepEqual(make().status(), state);
-  assert.equal(db.prepare('SELECT ms FROM days WHERE day=?').get('2026-12-22').ms, 8750);
+  assert.equal(db.prepare('SELECT ms FROM days WHERE day=?').get('2026-12-22').ms, 5000);
+});
+
+test('older and duplicate totals never lower the stored total, a new epoch starts at zero', t => {
+  const { object, db } = ledger(t);
+  for (const total of [1000, 1000, 700, 1500]) report(object, total);
+  report(object, 300, 'second');
+  report(object, 500, 'second');
+  report(object, 500, 'second', 'two');
+  assert.equal(db.prepare('SELECT ms FROM days').get().ms, 2500);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM rooms').get().n, 2);
+});
+
+test('a failed room checkpoint rolls back the daily charge too', t => {
+  const { object, db } = ledger(t);
+  db.exec("CREATE TRIGGER fail BEFORE INSERT ON rooms BEGIN SELECT RAISE(ABORT, 'offline'); END");
+  assert.throws(() => report(object, 2000), /offline/);
+  assert.equal(object.status().dayHours, 0);
+  db.exec('DROP TRIGGER fail');
+  assert.equal(report(object, 2000).dayHours, 2000 / hour);
+});
+
+test('ledger pruning runs once per UTC day across reconstruction and respects last contact', t => {
+  const { object, make, db, ctx } = ledger(t);
+  const sql = t.mock.method(ctx.storage.sql, 'exec');
+  const prunes = () => sql.mock.calls.filter(c => /DELETE FROM rooms/i.test(c.arguments[0])).length;
+  report(object, 500);
+  report(object, 500, 'first', 'silent');
+  for (let i = 0; i < 85; i++) report(make(), 500);
+  assert.equal(prunes(), 1);
+  t.mock.timers.tick(30 * day);
+  report(make(), 500);
+  t.mock.timers.tick(11 * day);
+  report(make(), 100, 'first', 'new');
+  report(make(), 600);
+  assert.equal(prunes(), 3);
+  assert.deepEqual(db.prepare('SELECT key FROM rooms ORDER BY key').all().map(r => r.key), ['new', 'one']);
+  assert.equal(object.status().dayHours, 200 / hour);
 });
 
 test('the daily limit closes admission before assignment in every mode and region', async t => {
@@ -90,10 +129,10 @@ test('the daily limit closes admission before assignment in every mode and regio
     const path = mode.startsWith('haul') ? '/haul/socket' : '/crumbwar/play';
     for (const continent of ['NA', 'SA', 'EU', 'AF', 'AS', 'OC']) {
       const response = await fetchGame(env, path + '?mode=' + mode, continent);
-      assert.deepEqual(response.webSocket, { code: 4030, reason: 'budget-day' });
+      assert.deepEqual(response.webSocket, { code: 4030, reason: JSON.stringify(daily) });
     }
   }
-  assert.equal((await fetchGame(env, '/crumbwar/play?room=weur-0')).webSocket.reason, 'budget-day');
+  assert.equal((await fetchGame(env, '/crumbwar/play?room=weur-0')).webSocket.reason, JSON.stringify(daily));
   const { alerts } = await (await fetchGame(env, '/crumbwar/api/health')).json();
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0].kind, 'budget_closed');
@@ -102,7 +141,7 @@ test('the daily limit closes admission before assignment in every mode and regio
   env.LOADTEST_KEY = crypto.randomUUID();
   const metrics = await (await fetchGame(env, '/haul/api/metrics?lt=' + env.LOADTEST_KEY)).json();
   assert.deepEqual(metrics.budget, { day: '2026-12-22', dayHours: DAY_ROOM_HOURS, dayLimit: DAY_ROOM_HOURS, month: '2026-12',
-    monthHours: DAY_ROOM_HOURS, monthLimit: MONTH_ROOM_HOURS, open: false, reason: 'budget-day' });
+    monthHours: DAY_ROOM_HOURS, monthLimit: MONTH_ROOM_HOURS, open: false, ...daily });
   const regional = await fetchGame(env, '/crumbwar/api/status?lt=' + env.LOADTEST_KEY);
   assert.ok(Array.isArray(await regional.json()));
   assert.deepEqual(JSON.parse(regional.headers.get('X-Room-Budget')), metrics.budget);
@@ -121,12 +160,11 @@ test('month closure persists across days and resets at the UTC year boundary', a
   t.mock.timers.tick(day);
   assert.equal(object.status().dayHours, 0);
   const response = await fetchGame(env, '/haul/socket');
-  assert.deepEqual(response.webSocket, { code: 4030, reason: 'budget-month' });
-  const jan = Date.UTC(2027, 0, 1);
+  assert.deepEqual(response.webSocket, { code: 4030, reason: JSON.stringify(monthly) });
   t.mock.timers.setTime(jan + 2000);
-  const state = object.report({ from: jan - 1000, to: jan + 2000 });
+  const state = report(object, MONTH_ROOM_HOURS * hour + 3000);
   assert.equal(state.open, true);
-  assert.equal(state.monthHours, 2000 / hour);
+  assert.equal(state.monthHours, 3000 / hour);
   assert.equal(state.dayHours, state.monthHours);
 });
 
@@ -140,7 +178,7 @@ test('admission caches only settled verdicts for 30 seconds at most and never pa
   t.mock.timers.tick(29_999);
   assert.equal(await admission(env), null);
   t.mock.timers.tick(1);
-  assert.equal(await admission(env), 'budget-day');
+  assert.deepEqual(await admission(env), daily);
   t.mock.timers.tick(10_000);
   assert.equal(await admission(env), null);
 });
@@ -148,7 +186,7 @@ test('admission caches only settled verdicts for 30 seconds at most and never pa
 test('cancelling a stale read cannot cancel a concurrent admission or cache a failure', async t => {
   const { env, object } = ledger(t);
   const first = new AbortController();
-  const status = t.mock.method(object, 'status', () => ({ day: '2026-12-22', reason: 'budget-day' }));
+  const status = t.mock.method(object, 'status', () => daily);
   status.mock.mockImplementationOnce(() => new Promise((_, reject) => {
     first.signal.addEventListener('abort', () => reject(first.signal.reason));
   }));
@@ -156,8 +194,8 @@ test('cancelling a stale read cannot cancel a concurrent admission or cache a fa
   const other = admission(env);
   first.abort();
   assert.equal(await cancelled, null);
-  assert.equal(await other, 'budget-day');
-  assert.equal(await admission(env), 'budget-day');
+  assert.deepEqual(await other, daily);
+  assert.deepEqual(await admission(env), daily);
   assert.equal(status.mock.callCount(), 2);
 });
 
@@ -203,7 +241,7 @@ test('a stale admission reply crossing midnight cannot close the new day', async
   status.mock.mockImplementationOnce(() => late.promise);
   const pending = admission(env);
   t.mock.timers.tick(1);
-  late.resolve({ day: '2026-12-22', reason: 'budget-day' });
+  late.resolve(daily);
   assert.equal(await pending, null);
   assert.equal(await admission(env), null);
   assert.equal(status.mock.callCount(), 2);
@@ -213,6 +251,7 @@ function metered(t, report) {
   const host = mockRoom(t);
   const tasks = [];
   host.ctx.waitUntil = task => tasks.push(task);
+  host.ctx.id = 'room-one';
   host.ctx.storage.kv = new KV();
   host.env.ROOM_LEDGER = { getByName: () => ({ report }) };
   const flush = async () => { while (tasks.length) await Promise.all(tasks.splice(0)); };
@@ -220,9 +259,9 @@ function metered(t, report) {
 }
 
 test('wall time includes reconnect and final grace, excludes sleep and counts a room once', async t => {
-  const durations = [];
-  const { host, flush } = metered(t, ({ from, to }) => {
-    durations.push(to - from);
+  const totals = [];
+  const { host, flush } = metered(t, ({ totalMs }) => {
+    totals.push(totalMs);
     return { open: true };
   });
   const first = await join(host), second = await join(host);
@@ -231,7 +270,7 @@ test('wall time includes reconnect and final grace, excludes sleep and counts a 
   host.drop(second.ws);
   t.mock.timers.tick(21_000);
   await flush();
-  assert.deepEqual(durations, [61_000]);
+  assert.deepEqual(totals, [61_000]);
   const back = await join(host, 'explicit=1&resume=' + first.token);
   t.mock.timers.tick(4000);
   host.drop(back.ws);
@@ -239,60 +278,120 @@ test('wall time includes reconnect and final grace, excludes sleep and counts a 
   await flush();
   t.mock.timers.tick(hour);
   await flush();
-  assert.deepEqual(durations, [61_000, 34_000]);
+  assert.deepEqual(totals, [61_000, 95_000]);
   assert.equal(host.world, null);
 });
 
-test('two failed reports carry forward one saved number across a room reset', async t => {
-  t.mock.method(console, 'error', () => {});
-  const attempts = [];
-  const { host, flush } = metered(t, ({ from, to }) => {
-    attempts.push(to - from);
-    if (attempts.length <= 2) throw new Error('offline');
-    return { open: true };
+test('85 one-minute commits with 84 lost acknowledgements charge exactly 85 minutes', async t => {
+  const { host, flush } = metered(t, row => {
+    const state = object.report(row);
+    if (++calls < 85) throw new Error('acknowledgement lost');
+    return state;
   });
+  const { object, db } = ledger(t, null);
+  let calls = 0;
   host.clock.start();
-  t.mock.timers.tick(60_000);
-  await flush();
-  assert.equal(host.ctx.storage.kv.get('unreportedMs'), 60_000);
-  // Reset 10 s after the checkpoint. Discard all old in-memory timers.
-  t.mock.timers.tick(10_000);
-  clearTimeout(host.clock.timer);
-  const replacement = new Room(host.ctx, host.env);
-  replacement.clock.start();
-  t.mock.timers.tick(60_000);
-  await flush();
-  assert.equal(host.ctx.storage.kv.get('unreportedMs'), 120_000);
-  t.mock.timers.tick(60_000);
-  await flush();
-  assert.deepEqual(attempts, [60_000, 120_000, 180_000]);
-  assert.equal(host.ctx.storage.kv.has('unreportedMs'), false);
+  for (let i = 0; i < 85; i++) {
+    t.mock.timers.tick(60_000);
+    await flush();
+  }
+  assert.equal(calls, 85);
+  assert.equal(db.prepare('SELECT ms FROM days').get().ms, 85 * 60_000);
+  assert.equal(object.status().open, true);
 });
 
-test('a stalled report skips ticks and flushes only the remaining time at shutdown', async t => {
+test('a reset resumes the same epoch after both a committed and an undelivered report', async t => {
+  const attempts = [];
+  const { host, flush } = metered(t, row => {
+    attempts.push(row);
+    if (attempts.length === 2) throw new Error('offline');
+    return object.report(row);
+  });
+  const { object, db } = ledger(t, null);
+  let room = host;
+  for (let i = 0; i < 3; i++) {
+    room.clock.start();
+    t.mock.timers.tick(60_000);
+    await flush();
+    t.mock.timers.tick(10_000);
+    clearTimeout(room.clock.timer);
+    room = new Room(host.ctx, host.env);
+  }
+  assert.ok(attempts[0].epoch);
+  assert.deepEqual(attempts, [60_000, 120_000, 180_000].map(totalMs =>
+    ({ objectKey: 'room-one', epoch: attempts[0].epoch, totalMs })));
+  assert.equal(db.prepare('SELECT ms FROM days').get().ms, 180_000);
+});
+
+test('a stalled report blocks new calls but not checkpoints or the final total', async t => {
   const first = Promise.withResolvers(), attempts = [];
-  const { host, flush } = metered(t, ({ from, to }) => {
-    attempts.push(to - from);
+  const { host, flush } = metered(t, ({ totalMs }) => {
+    attempts.push(totalMs);
     return attempts.length === 1 ? first.promise : { open: true };
   });
   host.clock.start();
   for (let i = 0; i < 4; i++) t.mock.timers.tick(60_000);
+  assert.equal(host.ctx.storage.kv.get('roomTime').totalMs, 240_000);
   t.mock.timers.tick(1000);
   host.clock.stop();
+  assert.equal(host.ctx.storage.kv.get('roomTime').totalMs, 241_000);
   assert.deepEqual(attempts, [60_000]);
   first.resolve({ open: true });
   await flush();
-  assert.deepEqual(attempts, [60_000, 181_000]);
+  assert.deepEqual(attempts, [60_000, 241_000]);
 });
 
-test('early reports carry failed time in memory and checkpoint at most once a minute', async t => {
+test('a stalled final call blocks a second RPC but cannot hold a seat past two seconds', async t => {
   t.mock.method(console, 'error', () => {});
-  const attempts = [];
-  const { host, flush } = metered(t, ({ from, to }) => {
-    attempts.push(to - from);
-    if (attempts.length < 4) throw new Error('offline');
-    return { open: true };
-  });
+  const final = Promise.withResolvers();
+  const status = t.mock.fn(() => daily);
+  const report = t.mock.fn(() => final.promise);
+  report.mock.mockImplementationOnce(() => daily);
+  const { host, flush } = metered(t);
+  host.env.ROOM_LEDGER = { getByName: () => ({ report, status }) };
+  await join(host);
+  t.mock.timers.tick(60_000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.world, null);
+  assert.equal(report.mock.callCount(), 2);
+  const fresh = join(host);
+  t.mock.timers.tick(1999);
+  assert.equal(host.people(), 0);
+  t.mock.timers.tick(1);
+  const client = await fresh;
+  final.resolve(daily);
+  await flush();
+  assert.equal(status.mock.callCount(), 0);
+  assert.equal(report.mock.callCount(), 2);
+  assert.equal(client.ws.closed, undefined);
+  assert.equal(host.clock.closed, null);
+});
+
+test('concurrent fresh seats share one status call and a late answer cannot reclose the room', async t => {
+  t.mock.method(console, 'error', () => {});
+  const read = Promise.withResolvers();
+  const status = t.mock.fn(() => read.promise);
+  const report = t.mock.fn(() => daily);
+  const { host, flush } = metered(t);
+  host.env.ROOM_LEDGER = { getByName: () => ({ report, status }) };
+  await join(host);
+  t.mock.timers.tick(60_000);
+  await flush();
+  const before = report.mock.callCount();
+  const fresh = Promise.all([join(host), join(host)]);
+  assert.equal(status.mock.callCount(), 1);
+  t.mock.timers.tick(2000);
+  await fresh;
+  t.mock.timers.tick(60_000);
+  assert.equal(report.mock.callCount(), before);
+  read.resolve(daily);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.clock.closed, null);
+  assert.equal(host.people(), 2);
+});
+
+test('early votes checkpoint at most once a minute plus stop', async t => {
+  const { host, flush } = metered(t, () => ({ open: true }));
   const kv = host.ctx.storage.kv;
   const saves = t.mock.method(kv, 'put');
   host.clock.start();
@@ -301,38 +400,39 @@ test('early reports carry failed time in memory and checkpoint at most once a mi
     await host.clock.flush();
   }
   assert.equal(saves.mock.callCount(), 1);
-  assert.equal(kv.get('unreportedMs'), 10_000);
-  t.mock.timers.tick(60_000);
+  assert.equal(kv.get('roomTime').totalMs, 10_000);
+  host.clock.stop();
   await flush();
-  assert.deepEqual(attempts, [10_000, 20_000, 30_000, 90_000]);
-  assert.equal(kv.has('unreportedMs'), false);
+  assert.equal(saves.mock.callCount(), 2);
+  assert.equal(kv.get('roomTime').totalMs, 30_000);
 });
 
-test('shutdown retries once, logs lost seconds once and drops the outage total', async t => {
-  const logged = t.mock.method(console, 'error', () => {});
-  const report = t.mock.fn(() => { throw new Error('offline'); });
-  const { host, flush } = metered(t, report);
-  const alarm = host.ctx.storage.setAlarm = t.mock.fn();
+for (const committed of [false, true]) test('one failed final attempt survives restart, committed=' + committed, async t => {
+  const attempts = [];
+  const { host, flush } = metered(t, row => {
+    attempts.push(row);
+    if (attempts.length === 1) {
+      if (committed) object.report(row);
+      throw new Error('offline');
+    }
+    return object.report(row);
+  });
+  const { object, db } = ledger(t, null);
   host.clock.start();
-  t.mock.timers.tick(60_000);
-  await flush();
-  t.mock.timers.tick(2500);
+  t.mock.timers.tick(45_000);
   host.clock.stop();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(report.mock.callCount(), 2);
-  t.mock.timers.tick(1000);
   await flush();
-  t.mock.timers.tick(31 * day);
-  assert.equal(alarm.mock.callCount(), 0);
-  assert.equal(report.mock.callCount(), 3);
-  assert.equal(logged.mock.calls.filter(c => /lost 62\.5 seconds/.test(c.arguments[0])).length, 1);
-  assert.equal(host.ctx.storage.kv.has('unreportedMs'), false);
-  report.mock.mockImplementation(() => ({ open: true }));
-  host.clock.start();
+  t.mock.timers.tick(day);
+  await flush();
+  assert.equal(attempts.length, 1);
+  assert.deepEqual([...host.ctx.storage.kv.values()], [{ epoch: attempts[0].epoch, totalMs: 45_000 }]);
+  const replacement = new Room(host.ctx, host.env);
+  replacement.clock.start();
   t.mock.timers.tick(60_000);
   await flush();
-  const [last] = report.mock.calls.at(-1).arguments;
-  assert.equal(last.to - last.from, 60_000);
+  assert.deepEqual(attempts[1], { ...attempts[0], totalMs: 105_000 });
+  assert.equal(db.prepare('SELECT sum(ms) AS ms FROM days').get().ms, 105_000);
+  assert.equal(object.status().dayHours, (committed ? 60_000 : 105_000) / hour);
 });
 
 for (const period of ['day', 'month']) test('a late ' + period + ' closure cannot cross its UTC boundary', async t => {
@@ -343,10 +443,10 @@ for (const period of ['day', 'month']) test('a late ' + period + ' closure canno
   const client = await join(host);
   t.mock.timers.tick(60_000);
   t.mock.timers.tick(1001);
-  response.resolve({ reason: 'budget-' + period, month: '2026-12', day: '2026-12-31' });
+  response.resolve({ reason: 'budget-' + period, until: reset });
   await flush();
   assert.equal(client.ws.closed, undefined);
-  assert.equal(host.clock.reason, null);
+  assert.equal(host.clock.closed, null);
 });
 
 test('a late closure from a stopped clock cannot close the next session', async t => {
@@ -357,19 +457,19 @@ test('a late closure from a stopped clock cannot close the next session', async 
   t.mock.timers.tick(30_000);
   assert.equal(host.world, null);
   const next = await join(host);
-  response.resolve({ reason: 'budget-day', day: '1970-01-01' });
+  response.resolve({ reason: 'budget-day', until: day });
   await flush();
   assert.equal(next.ws.closed, undefined);
-  assert.equal(host.clock.reason, null);
+  assert.equal(host.clock.closed, null);
 });
 
 test('Crumbwar closes all sockets and cancels timers on the first closed report', async t => {
-  const { host, flush } = metered(t, () => ({ open: false, reason: 'budget-month', month: '1970-01' }));
+  const { host, flush } = metered(t, () => ({ open: false, reason: 'budget-month', until: 31 * day }));
   const a = await join(host), b = await join(host);
   const close = t.mock.method(a.ws, 'close');
   t.mock.timers.tick(60_000);
   await flush();
-  assert.deepEqual(close.mock.calls[0].arguments, [4030, 'budget-month']);
+  assert.deepEqual(close.mock.calls[0].arguments, [4030, JSON.stringify({ reason: 'budget-month', until: 31 * day })]);
   assert.equal(b.ws.closed, 4030);
   assert.equal(host.world, null);
   assert.equal(host.timer, null);
@@ -377,7 +477,7 @@ test('Crumbwar closes all sockets and cancels timers on the first closed report'
 });
 
 for (const mode of ['haul', 'haul-practice']) test(mode + ' sends the horn before budget closure and cannot rematch', async t => {
-  const { host, flush } = metered(t, () => ({ open: false, reason: 'budget-day', day: '1970-01-01' }));
+  const { host, flush } = metered(t, () => ({ open: false, reason: 'budget-day', until: day }));
   host.mode = host.world = null;
   await host.fetch(new Request('https://room/?name=enam-0&mode=' + mode + '&v=' + HAUL_VERSION));
   const table = host.haul, [client] = table.clients.values();
@@ -396,7 +496,7 @@ for (const mode of ['haul', 'haul-practice']) test(mode + ' sends the horn befor
 });
 
 test('a Haul vote before the first minute must pass the ledger before a reset', async t => {
-  const { host, flush } = metered(t, () => ({ open: false, reason: 'budget-day', day: '1970-01-01' }));
+  const { host, flush } = metered(t, () => ({ open: false, reason: 'budget-day', until: day }));
   host.mode = host.world = null;
   await host.fetch(new Request('https://room/?name=enam-0&mode=haul&v=' + HAUL_VERSION));
   const table = host.haul, [client] = table.clients.values();
@@ -416,7 +516,7 @@ test('a failed first welcome still counts the empty 30-second grace timer', asyn
   assert.equal(host.people(), 0);
   t.mock.timers.tick(30_000);
   await flush();
-  assert.equal(rows[0].to - rows[0].from, 30_000);
+  assert.equal(rows[0].totalMs, 30_000);
   assert.equal(host.world, null);
 });
 

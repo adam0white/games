@@ -10,11 +10,11 @@ function unavailable() {
   }
 }
 
-export async function budgetStatus(env) {
+async function withDeadline(read) {
   let timeout;
   try {
     return await Promise.race([
-      env.ROOM_LEDGER.getByName('global').status(),
+      read(),
       new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Ledger timeout')), 2000); }),
     ]);
   } catch {
@@ -25,17 +25,18 @@ export async function budgetStatus(env) {
   }
 }
 
-function currentReason(state) {
-  if (!state?.reason) return null;
-  const today = new Date(Date.now()).toISOString().slice(0, 10);
-  const current = state.reason === 'budget-month' ? state.month === today.slice(0, 7) : state.day === today;
-  return current ? state.reason : null;
+export function budgetStatus(env) {
+  return withDeadline(() => env.ROOM_LEDGER.getByName('global').status());
+}
+
+function closure(state) {
+  return state?.reason && Date.now() < state.until ? { reason: state.reason, until: state.until } : null;
 }
 
 // undefined needs a read. null is a settled open verdict.
 export function cachedAdmission(env) {
   const entry = cache.get(env.ROOM_LEDGER), now = Date.now();
-  if (entry && now >= entry.at && now < entry.until) return entry.reason;
+  if (entry && now >= entry.at && now < entry.until) return entry.closed;
 }
 
 // A request owns its deadline. Only a successful read can populate the cache.
@@ -44,31 +45,56 @@ export async function admission(env) {
   if (cached !== undefined) return cached;
   const binding = env.ROOM_LEDGER, at = Date.now();
   const state = await budgetStatus(env);
-  const reason = currentReason(state);
-  if (!state || (state.reason && !reason)) return null;
+  const closed = closure(state);
+  if (!state || (state.reason && !closed)) return null;
   const latest = cache.get(binding);
   if (!latest || latest.at <= at) {
-    cache.set(binding, { at, until: at + Math.min(30_000, DAY - at % DAY), reason });
+    cache.set(binding, { at, until: at + Math.min(30_000, DAY - at % DAY), closed });
   }
-  return reason;
+  return closed;
 }
 
-// One clock per object. pending includes time in flight until the ledger acknowledges it.
 export class RoomClock {
   constructor(host, onClosed) {
     this.host = host;
     this.onClosed = onClosed;
+    this.verdict = null;
     this.generation = 0;
-    const kv = host.ctx.storage.kv;
-    this.closed = kv?.get('budgetClosed');
-    this.pending = kv?.get('unreportedMs') ?? 0;
-    this.savedAt = this.pending ? Date.now() : -Infinity;
+    this.savedAt = -Infinity;
   }
 
-  get reason() { return currentReason(this.closed); }
+  get closed() {
+    if (this.verdict && (!this.host.env.ROOM_LEDGER || Date.now() >= this.verdict.until)) this.verdict = null;
+    return this.verdict;
+  }
+
+  // Bypass the Worker's cache. The deadline includes waiting for an outstanding
+  // report. A timed-out RPC still owns the slot until it actually settles.
+  async recheck() {
+    const previous = this.closed;
+    if (!previous) return null;
+    const state = await withDeadline(async () => {
+      while (this.sending && this.closed === previous) await this.sending;
+      if (this.closed !== previous) return this.closed;
+      this.reading ??= this.readStatus().finally(() => this.release('reading'));
+      return this.reading;
+    });
+    if (this.closed === previous) this.verdict = closure(state);
+    return this.closed;
+  }
+
+  async readStatus() {
+    try {
+      return await this.host.env.ROOM_LEDGER.getByName('global').status();
+    } catch {
+      unavailable();
+      return null;
+    }
+  }
 
   start() {
     if (this.from != null || !this.host.env.ROOM_LEDGER) return;
+    this.record ??= this.host.ctx.storage.kv.get('roomTime') ?? { epoch: crypto.randomUUID(), totalMs: 0 };
     this.generation++;
     this.from = Date.now();
     this.schedule();
@@ -84,60 +110,54 @@ export class RoomClock {
 
   flush(stop = false) {
     clearTimeout(this.timer);
-    this.to = Date.now();
-    this.pending += Math.max(0, this.to - this.from);
-    this.from = stop ? null : this.to;
+    const now = Date.now();
+    const { epoch, totalMs } = this.record;
+    this.record = { epoch, totalMs: totalMs + Math.max(0, now - this.from) };
+    this.from = stop ? null : now;
     if (!stop) this.schedule();
-    if (!this.sending && (!stop || this.pending)) {
-      this.sending = this.send().catch(error => console.error(error)).finally(() => { this.sending = null; });
-      this.host.ctx.waitUntil(this.sending);
+    if (stop || now - this.savedAt >= MINUTE) {
+      this.host.ctx.storage.kv.put('roomTime', this.record);
+      this.savedAt = now;
     }
+    if (this.sending || this.reading) {
+      if (stop) this.finalDue = true;
+      return this.sending ?? this.reading;
+    }
+    return this.send();
+  }
+
+  // A stop during either call queues just the final report. Minute ticks
+  // need no queue because every report includes the whole total.
+  release(slot) {
+    this[slot] = null;
+    if (this.finalDue) {
+      this.finalDue = false;
+      this.send();
+    }
+  }
+
+  send() {
+    this.sending = this.report().catch(error => console.error(error)).finally(() => this.release('sending'));
+    this.host.ctx.waitUntil(this.sending);
     return this.sending;
   }
 
-  async send() {
-    if (this.from != null) await this.report();
-    // A stop during an RPC leaves its last interval here, in the same waitUntil.
-    // Only another start and stop can leave more time after the final report.
-    while (this.from == null && this.pending) {
-      const generation = this.generation;
-      if (await this.report()) continue;
-      await new Promise(resolve => setTimeout(resolve, 250));
-      if (generation !== this.generation || await this.report()) continue;
-      if (generation === this.generation) {
-        console.error(new Error(`Room ledger lost ${this.pending / 1000} seconds at shutdown.`));
-        this.pending = 0;
-        this.clearSaved();
-      }
-    }
-  }
-
-  clearSaved() {
-    const kv = this.host.ctx.storage.kv;
-    if (this.savedAt !== -Infinity && kv.get('unreportedMs')) kv.delete('unreportedMs');
-  }
-
   async report() {
-    const { generation, pending, to, host } = this;
+    const { generation, host } = this;
     let state;
     try {
-      state = await host.env.ROOM_LEDGER.getByName('global').report({ from: to - pending, to });
+      state = await host.env.ROOM_LEDGER.getByName('global').report({
+        objectKey: host.ctx.id.toString(), ...this.record,
+      });
     } catch {
       unavailable();
-      if (this.from != null && Date.now() - this.savedAt >= MINUTE) {
-        host.ctx.storage.kv.put('unreportedMs', this.pending);
-        this.savedAt = Date.now();
-      }
-      return false;
+      return;
     }
-    this.pending -= pending;
-    this.clearSaved();
-    const reason = currentReason(state);
-    if (reason && generation === this.generation && reason !== this.reason) {
-      this.closed = { reason, day: state.day, month: state.month };
-      host.ctx.storage.kv.put('budgetClosed', this.closed);
-      this.onClosed(reason);
+    if (generation !== this.generation) return;
+    const closed = closure(state);
+    if (closed && closed.reason !== this.closed?.reason) {
+      this.verdict = closed;
+      this.onClosed?.(closed);
     }
-    return true;
   }
 }

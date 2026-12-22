@@ -46,7 +46,7 @@ function arena(t, kind = 'ranked', settings = {}, backingLadder) {
   let saved, alarmAt;
   const extra = new Map();
   const tasks = [];
-  const ctx = { id: { name: claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
+  const ctx = { id: { name: claim.id, toString: () => 'arena-' + claim.id }, waitUntil(promise) { tasks.push(promise); }, storage: {
     kv: {
       get: key => structuredClone(key === 'match' ? saved : extra.get(key)),
       put(key, data) { if (key === 'match') saved = structuredClone(data); else extra.set(key, structuredClone(data)); },
@@ -507,13 +507,21 @@ test('anti-cheat round 2: a fresh socket does not refill the seat message allowa
   assert.equal(socket.closed, 1008, 'the second socket inherits the drained allowance');
 });
 
-test('a started Arena match cannot forfeit a late reconnect to a stalled ledger', async t => {
+for (const reconnect of [false, true]) test(reconnect
+  ? 'a started Arena match cannot forfeit a late reconnect to a stalled ledger'
+  : 'a second player arriving at 13.5 seconds starts the reserved match despite a stalled ledger', async t => {
   const h = setup(t, Date.UTC(2026, 11, 22), ['Date', 'setInterval', 'setTimeout']);
   const a = arena(t, 'ranked', h.pair(0, 1), h.arena);
-  const left = await a.enter(0), right = await a.enter(1);
-  left.input('[1,"pull",7]');
-  right.close(1006);
-  a.advance(10_500, [left]);
+  const left = await a.enter(0);
+  if (reconnect) {
+    const right = await a.enter(1);
+    left.input('[1,"pull",7]');
+    right.close(1006);
+    a.advance(10_500, [left]);
+  } else {
+    a.advance(13_500, [left]);
+    assert.equal(a.claim.expiresAt - Date.now(), 1500);
+  }
   const status = t.mock.fn(() => {
     queueMicrotask(() => a.advance(2000, [left]));
     return new Promise(() => {});
@@ -525,24 +533,28 @@ test('a started Arena match cannot forfeit a late reconnect to a stalled ledger'
   const origin = 'https://arena.test';
   const refresh = new Request(origin + ARENA_API + 'status', { headers: { Origin: origin, Cookie: guest.pair } });
   assert.equal((await (await arenaFetch(refresh, a.env)).json()).match.id, a.claim.id);
+  const retry = new Request(origin + ARENA_API + 'join', { method: 'POST', headers: { Origin: origin, Cookie: guest.pair } });
+  assert.equal((await (await arenaFetch(retry, a.env)).json()).match.id, a.claim.id);
   const request = new Request(origin + ARENA_API + 'play?match=' + a.claim.id + '&v=' + HAUL_VERSION,
     { headers: { Origin: origin, Cookie: guest.pair, Upgrade: 'websocket' } });
   assert.equal((await arenaFetch(request, a.env)).status, 101);
+  await a.flush();
   a.advance(2000, [left]);
   assert.equal(a.saved.phase, 'running');
-  assert.equal(a.match.remaining[1], 1500);
+  if (reconnect) assert.equal(a.match.remaining[1], 1500);
+  else assert.equal(left.frames()[0].state.tick, 0);
   assert.equal(status.mock.callCount(), 0);
 });
 
 test('Arena counts waiting, grace and delayed settlement and finishes a round after closure', async t => {
   const a = arena(t);
-  const intervals = [];
+  const reports = [];
   a.env.ROOM_LEDGER = { getByName: () => ({ report(row) {
-    intervals.push(row);
-    return { open: false, reason: 'budget-day', day: '1970-01-01' };
+    reports.push(row);
+    return { open: false, reason: 'budget-day', until: 86_400_000 };
   } }) };
   t.mock.method(console, 'error', () => {});
-  const start = Date.now(), left = await a.enter(0);
+  const left = await a.enter(0);
   a.advance(10_000, [left]);
   const right = await a.enter(1);
   a.advance(2000, [left, right]);
@@ -551,8 +563,10 @@ test('Arena counts waiting, grace and delayed settlement and finishes a round af
   const back = await a.enter(1);
   a.advance(38_000, [left, back]);
   await a.flush();
-  assert.equal(intervals.length, 1);
-  assert.equal(intervals[0].to - start, 60_000);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].objectKey, 'arena-' + a.claim.id);
+  assert.ok(reports[0].epoch);
+  assert.equal(reports[0].totalMs, 60_000);
   assert.equal(a.saved.phase, 'running');
   a.ladder.loseAck = true;
   a.advance(5000, [left, back]);
@@ -562,13 +576,11 @@ test('Arena counts waiting, grace and delayed settlement and finishes a round af
   await a.match.alarm();
   await a.flush();
   assert.equal(left.result().reason, 'horn');
-  assert.equal(intervals.length, 2);
-  assert.equal(intervals[1].from, intervals[0].to);
-  assert.equal(intervals[1].to, Date.now());
-  assert.equal(intervals[1].to - start, 70_000);
+  assert.equal(reports.length, 2);
+  assert.deepEqual(reports[1], { ...reports[0], totalMs: 70_000 });
 });
 
-test('Arena retries a failed final report once in memory and leaves its result cleanup alarm alone', async t => {
+test('Arena leaves its result cleanup alarm alone after one failed final report', async t => {
   const a = arena(t, 'practice');
   const attempts = [];
   t.mock.method(console, 'error', () => {});
@@ -579,12 +591,13 @@ test('Arena retries a failed final report once in memory and leaves its result c
   } }) };
   const left = await a.enter(0);
   a.advance(45_000, [left]);
-  await new Promise(resolve => setImmediate(resolve));
+  await a.flush();
   assert.equal(left.result().reason, 'horn');
   assert.equal(a.alarmAt, a.saved.deleteAt);
   assert.equal(attempts.length, 1);
   a.advance(1000);
   await a.flush();
-  assert.deepEqual(attempts, [attempts[0], attempts[0]]);
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].totalMs, 45_000);
   assert.equal(a.alarmAt, a.saved.deleteAt);
 });

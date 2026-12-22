@@ -402,11 +402,11 @@ export class Arena extends DurableObject {
     return true;
   }
 
-  #act(p, action, body, now, samples) {
+  #act(p, action, body, now, samples, admitted) {
     const id = p.id;
     const ticket = this.#ticket(id);
     if (action === 'status') {
-      if (ticket && !body.closed) {
+      if (ticket && admitted) {
         if (now - ticket.seen >= 5000) this.sql.exec('UPDATE tickets SET seen=? WHERE player=?', now, id);
         this.#pair(p, ticket, now, samples);
       }
@@ -444,6 +444,8 @@ export class Arena extends DurableObject {
       if (body.queue !== true) this.sql.exec('DELETE FROM invites WHERE host=? AND claimant IS NULL', id);
       return;
     }
+    // An active guest can only recover an existing reservation or get a conflict.
+    if (!admitted && !p.active) return { needsAdmission: true };
     if (action === 'claim') {
       const invite = typeof body.token === 'string' && this.#rows('SELECT * FROM invites WHERE token=?', body.token)[0];
       if (!invite || invite.host === id) return refused(409, 'This invite is unavailable.');
@@ -523,7 +525,7 @@ export class Arena extends DurableObject {
     }
   }
 
-  lobby(id, action = 'status', body = {}) {
+  lobby(id, action = 'status', body = {}, admitted = true) {
     const now = Date.now(), samples = [];
     const reply = this.ctx.storage.transactionSync(() => {
       this.#expire(now);
@@ -532,7 +534,7 @@ export class Arena extends DurableObject {
         this.sql.exec('INSERT INTO players(id,alias,seen) VALUES(?,?,?)', id, generatedAlias(), now);
         p = this.#player(id);
       } else this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, id);
-      const error = this.#act(p, action, body ?? {}, now, samples);
+      const error = this.#act(p, action, body ?? {}, now, samples, admitted);
       return error ?? this.#status(id, now, samples);
     });
     // Populate the cache only from committed data, including this request's profile edit.
@@ -549,13 +551,12 @@ export class Arena extends DurableObject {
     return reply;
   }
 
-  roster(id, player, includeStarted) {
+  roster(id, player) {
     this.sql.exec('UPDATE players SET seen=? WHERE id=?', Date.now(), player);
     const row = this.#match(id);
     if (!row || !player || (player !== row.a && player !== row.b)) return null;
     if (row.ended === null && row.started === null && row.expires <= Date.now()) return null;
-    // A closed budget still allows a running match to reconnect and settle.
-    return includeStarted ? { ...claimFor(row), started: row.started !== null } : claimFor(row);
+    return claimFor(row);
   }
 
   start(claim) {

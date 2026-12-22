@@ -1,6 +1,6 @@
 import { ANTS } from './play/rules.js';
 import { HAUL_VERSION, unpackFrame } from './play/wire.js';
-import { budgetClose, UPDATE_CODE } from '../crumbwar/shared/version.js';
+import { budgetClose, budgetUntil, UPDATE_CODE } from '../crumbwar/shared/version.js';
 
 export const apiBase = '/haul/api/arena/';
 
@@ -18,6 +18,7 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
   const recordingMode = recordingFields(match.kind, match);
   const wireMode = match.kind === 'bot' ? 'practice' : match.kind;
   let socket, seat, retryTimer, heartbeat, countdown, deadline, round, closed = false;
+  let recheckedBudget = false;
   const send = data => {
     if (socket?.readyState !== WebSocket.OPEN) return false;
     socket.send(data);
@@ -38,8 +39,13 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
     if (closed) return;
     const budget = budgetClose(code, reason);
     if (budget) {
+      const until = budgetUntil(reason);
+      if (!recheckedBudget && until != null && until <= Date.now()) {
+        recheckedBudget = true;
+        return dial();
+      }
       closed = true;
-      lost(code, budget);
+      lost(code, budget, until);
       return;
     }
     onStatus('connecting');
