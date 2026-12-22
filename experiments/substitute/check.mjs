@@ -63,6 +63,13 @@ const snubbed = play(open, { sub:null, calls:['run','pass0','hold'] });
 assert.equal(snubbed.acts[1], 'pass2');
 assert.equal(snubbed.hearts[1], 0);
 assert.ok(snubbed.events.some(e => e[0] === 'unheard' && e[1] === 1));
+// No dead end: at no hearts Nil is offered a breather. It costs a change, gives one heart back, and she plays again.
+assert.ok(!orders(open, 1).includes('rest') && orders(snubbed, 1).includes('rest'));
+assert.equal(council(snubbed)[1].dribble?.action ?? 'hold', 'hold');          // before: she will not move for you
+const rested = play(snubbed, { sub:null, calls:['hold', 'rest', 'hold'] });
+assert.deepEqual([rested.hearts[1], rested.subs, rested.acts[1]], [1, snubbed.subs - 1, 'rest']);
+assert.ok(rested.events.some(e => e[0] === 'heard' && e[1] === 1) && !orders(rested, 1).includes('rest'));
+assert.ok(!orders({ ...snubbed, subs:0 }, 1).includes('rest'));                // no changes left, no breather
 // A substitution: the bench comes on, a fresh player taken off loses a heart, the count drops.
 const changed = swap(open, [0, 1]);
 assert.deepEqual([changed.on, changed.bench, changed.subs, changed.hearts[0]], [[4,1,2], [3,0], 2, 0]);

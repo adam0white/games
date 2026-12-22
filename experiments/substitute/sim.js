@@ -77,7 +77,7 @@ export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [],
     team, seed, day, puzzle:-1, traits:traits.slice(), turn:0, limit:PLAYS, goals:[0,0], subs:SUBS,
     on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
     hearts:hearts.map((h, i) => Math.min(HEARTS, h + (i === 4 && traits.includes('heart') ? 1 : 0))), sore:sore.slice(),
-    en:[], since:[2,1,0,0,0], booked:[0,0,0,0,0], read:[0,0,0,0,0], assist:-1,
+    en:[], since:[2,1,0,0,0], booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
     begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, moves:[], events:[], outcome:'',
   };
   s.en = IDS.map(i => maxEnergy(s, i));
@@ -158,7 +158,10 @@ export function theirPick(s, rows) {
 }
 
 // ----- your side -----
-export function orders(s, l) {
+// `rest` is on offer only to a player at no hearts, and it uses up one of the three changes. It is the hold they were asking for, called on purpose.
+export const canRest = (s, l) => s.hearts[s.on[l]] === 0 && s.subs > 0;
+export const orders = (s, l) => canRest(s, l) ? [...plain(s, l), 'rest'] : plain(s, l);
+function plain(s, l) {
   const id = s.on[l], r = s.row[l], pace = squad[id].gift === 'pace';
   if (s.side === 0 && s.lane === l) {
     return [...LANES.filter(x => x !== l).map(x => 'pass' + x), ...(r >= 2 || (r === 1 && squad[id].gift === 'long') ? ['shoot'] : []),
@@ -171,7 +174,7 @@ export function orders(s, l) {
 export const step = (s, order) => order === 'run' || order === 'dribble' ? 1 : order === 'drop' ? -1
   : order === 'sprint' ? (s.side === 0 ? 2 : -2) : 0;
 export function context(s, l) {
-  const id = s.on[l], options = orders(s, l), wants = wanting(s, id);
+  const id = s.on[l], options = plain(s, l), wants = wanting(s, id);
   const wary = wants && squad[id].want === 'safety';
   return { id, hearts:s.hearts[id], en:s.en[id], wanting:wants, sore:s.on.indexOf(s.sore[id]), options,
     far:wary ? options.filter(o => step(s, o) > 0 && s.row[l] + step(s, o) >= 2) : [] };
@@ -179,11 +182,13 @@ export function context(s, l) {
 // What each of the three would really do with each order. Asked before the whistle.
 export function council(s) {
   return LANES.map(l => {
-    const ctx = context(s, l);
-    return Object.fromEntries(ctx.options.map(o => [o, answer(ctx, o)]));
+    const ctx = context(s, l), said = Object.fromEntries(ctx.options.map(o => [o, answer(ctx, o)]));
+    // A breather is their own answer to being told to hold; it counts as rest only if they do hold.
+    if (canRest(s, l)) said.rest = said.hold.action === 'hold' ? { ...said.hold, action:'rest' } : said.hold;
+    return said;
   });
 }
-export const obeys = s => LANES.map(l => Object.fromEntries(orders(s, l).map(o => [o, { action:o, verdict:'assented', reason:'' }])));
+export const obeys = s => LANES.map(l => Object.fromEntries(plain(s, l).map(o => [o, { action:o, verdict:'assented', reason:'' }])));
 
 export function swap(s, sub) {
   if (!sub) return s;
@@ -201,7 +206,7 @@ export function swap(s, sub) {
 // the pass, then any carrier caught on a marker's row.
 export function advance(s0, calls, replies) {
   const s = { ...s0, row:s0.row.slice(), opp:s0.opp.slice(), goals:s0.goals.slice(), en:s0.en.slice(),
-    hearts:s0.hearts.slice(), since:s0.since.slice(), sore:s0.sore.slice(), booked:s0.booked.slice(), read:s0.read.slice() };
+    hearts:s0.hearts.slice(), since:s0.since.slice(), sore:s0.sore.slice(), booked:s0.booked.slice(), read:s0.read.slice(), heard:s0.heard.slice() };
   const acts = LANES.map(l => replies[l][calls[l]].action), ev = [];
   s.assist = -1;
   const moves = s0.intent.moves.slice();
@@ -271,6 +276,8 @@ export function advance(s0, calls, replies) {
     if (lost[l] && a === call) { s.hearts[id] = Math.max(0, s.hearts[id] - 1); ev.push(['doubt', l]); }
     // A call the player had already turned down: they do not feel heard.
     if (a !== call && s.hearts[id] > 0) { s.hearts[id]--; ev.push(['unheard', l]); }
+    // A player who has stopped running for you is given a breather: heard at last. It costs a change.
+    if (a === 'rest' && s.subs > 0) { s.subs--; s.heard[id]++; s.hearts[id] = 1; ev.push(['heard', l]); }
     // A goal from your call wins over the scorer, and whoever you had pass it to them.
     if (scored === 0 && a === call && (l === L || id === s0.assist)) { s.hearts[id] = Math.min(HEARTS, s.hearts[id] + 1); ev.push(['won', l]); }
   }
@@ -326,7 +333,7 @@ export function setPiece(n, def = pieces[n]) {
   const s = {
     team, seed, day:'', puzzle:n, traits:[], turn:0, limit, goals:[0,0], subs:1, side:0, lane,
     row:row.slice(), opp:opp.slice(), on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
-    hearts:hearts.slice(), sore:sore.slice(), en:en.slice(), since:since.slice(), booked:[0,0,0,0,0], read:[0,0,0,0,0], assist:-1,
+    hearts:hearts.slice(), sore:sore.slice(), en:en.slice(), since:since.slice(), booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
     begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, moves:[], events:[], outcome:'',
   };
   s.intent = scheme(s);
