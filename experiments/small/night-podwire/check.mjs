@@ -794,7 +794,14 @@ try {
         await hand.pull(93, 86); await hand.release();
         await page.waitForFunction(() => window.podwireView().opened === 1, null, { timeout: 20_000 });
         await settle();
-        await hand.pull(100, 86); await hand.release();
+        await hand.pull(100, 40);
+        assert.equal((await view(page)).stop, false, 'a half pull is not at the stop');
+        await hand.release(); await settle();
+        const before = (await view(page)).plucks;
+        await hand.pull(100, 86);
+        assert.equal((await view(page)).stop, true, 'a full pull is at the stop');
+        await hand.release();
+        assert.equal((await view(page)).plucks, before + 1);
         await step('IV: a full pull that misses says to move, not to pull farther', () => page.getByText('The crest did not reach. Try another place on the winding.').waitFor({ timeout: 20_000 }));
         const v = await view(page), shut = v.pods.findIndex(pod => !pod.open);
         assert.ok(v.reach[shut] > 3 && v.reach[shut] < v.pods[shut].height, 'the miss mark stands below the pod (' + v.reach[shut] + ' of ' + v.pods[shut].height + ')');
@@ -802,7 +809,7 @@ try {
         await settle();
         await hand.pull(267, 86); await hand.release();
         await step('IV: won over par', () => page.locator('#won.on').waitFor());
-        assert.match(await page.locator('#count').innerText(), /3 plucks · par 2/);
+        assert.match(await page.locator('#count').innerText(), /4 plucks · par 2/);
         assert.match(await page.locator('#verdict').innerText(), /Par is 2/);
         assert.equal((await view(page)).seal, null, 'no seal over par');
         await step('IV: Again restarts the same plate', async () => {
@@ -826,7 +833,7 @@ try {
           assert.equal(await page.locator('#grid button').count(), 18);
           assert.equal(await page.locator('#grid button:disabled').count(), 13, 'plates VI on are not reached yet');
           assert.equal(await page.locator('#grid button[data-level="4"] small').innerText(), '◆');
-          assert.match(await page.locator('#shelf-sum').innerText(), /1 of 18/);
+          assert.match(await page.locator('#shelf-sum').innerText(), /1 of 18/i);
         });
         await step('Escape closes the book back to the result', async () => {
           await page.keyboard.press('Escape');

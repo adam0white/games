@@ -84,6 +84,8 @@ let lastPluck = -Infinity, trail = [], frameCount = 0, parJob = null, dayPar = n
 // Since the last pluck: the highest the wire stood under each pod (the chalk tick a miss leaves) and everywhere the
 // wire has been (the long-exposure band). Drawn only; the wire's rules never see them.
 let reach = [], envelope = null, missDepth = 0, firstRelease = null, cueBad = false, stamp = null, practice = false, shelfFrom = null;
+let wasFull = false;
+const atStop = () => !!state.grip && state.grip.depth >= (state.maxPull ?? MAX_PULL) - .5;
 const EDGE = 9; // board units a press may land past the end of a winding and still take it
 function sample() {
   if (!state.ringing) return;
@@ -104,7 +106,9 @@ function freshMarks() {
 }
 // Why the last pluck opened nothing, in the order a player can act on it: depth, then timing, then place.
 function missCause() {
-  if (missDepth < (state.maxPull ?? MAX_PULL) * .9) return 'short';
+  // Most plates past VI open only at the full pull (Node sweep, 2026-12-22), so anything short of the stop is 'pull
+  // farther'; a pull at the stop that still missed is about timing or place.
+  if (missDepth < (state.maxPull ?? MAX_PULL) * .97) return 'short';
   const shut = state.pods.filter(pod => !pod.open);
   if (shut.some(pod => pod.type === 'double')) return 'missDouble';
   if (state.live) return 'missBeat';
@@ -401,6 +405,9 @@ board.addEventListener('pointermove', e => {
   const step = Math.floor((state.grip?.depth || 0) / 20);
   if (step > pullStep) buzz(4);
   pullStep = step;
+  const full = atStop();
+  if (full && !wasFull) buzz(14); // the wire reaches its stop
+  wasFull = full;
 });
 // The pluck sounds like the string it is: pitch from the plucked span's length and tension,
 // and the mix of harmonics from where along it the finger let go.
@@ -547,6 +554,15 @@ function frame(now) {
   draw(ctx, state, { look, cue: inWorldCue() && !cueBad, reduced: reduced.matches, wire: heldShape(state), trail,
     marks: state.plucks && !state.won ? reach : null, exposure: set.get('exposure') === 'on' && state.plucks ? envelope : null });
   if (stamp && screen === 'won') seal(now);
+  if (state.grip) {
+    // The stop: how far this wire can be pulled. A faint bar under the finger that turns solid when the pull is full.
+    const i = state.grip.i, x = nodeX(i), full = atStop();
+    const y = 250 + (state.live ? state.u[i] : 0) + (state.maxPull ?? MAX_PULL) + 8;
+    ctx.save(); ctx.globalAlpha = full ? 1 : .4; ctx.strokeStyle = burstInk; ctx.lineWidth = full ? 2.8 : 1.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 10, y); ctx.lineTo(x + 10, y); ctx.stroke();
+    if (full) { ctx.beginPath(); ctx.moveTo(x - 10, y - 4); ctx.lineTo(x - 10, y); ctx.moveTo(x + 10, y - 4); ctx.lineTo(x + 10, y); ctx.stroke(); }
+    ctx.restore();
+  } else wasFull = false;
   if (screen === 'play' && keyFocus(board) && keyX !== null) ring(ctx, keyX, BASE + at(state, keyX), pointer === KEY ? 7 : 11);
   for (const b of bursts) {
     const k = b.age / .5, r = (b.big ? 12 : 8) + k * (b.big ? 90 : 55);
@@ -598,7 +614,7 @@ window.podwireView = () => ({
   plucks: state.plucks, time: state.time, cue: inWorldCue(), sound: save.sound, wire: state.u.slice(),
   pods: state.pods.map(({ x, height, open, type }) => ({ x, height, open, type })), zones: state.zones.map(z => [...z]),
   frets: (state.frets || []).map(f => ({ x: nodeX(f.i), on: f.on })), par: parOf(), today, lang: lang(), burstAt: [...burstAt],
-  reach: reach.map(m => m ? Math.round(m.reach * 10) / 10 : null), cueBad, look, seal: stamp ? (stamp.under ? 'under' : 'par') : null,
+  reach: reach.map(m => m ? Math.round(m.reach * 10) / 10 : null), cueBad, stop: state.grip ? atStop() : null, look, seal: stamp ? (stamp.under ? 'under' : 'par') : null,
 });
 
 // The notice is under the plate from the first moment (this page has no start card); the switch is on the pause card.
