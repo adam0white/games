@@ -5593,13 +5593,33 @@ const GAMES = {
   },
 };
 
+// Night 1 keeps the hand on a miss. The ordinary ringBell check accepts either outcome.
+// Hit-test and press in the same frame as readiness so a round trip cannot miss the beat.
+async function ringHintBell(page, { until }) {
+  await until(page, () => {
+    const { views, pads } = window.bellsState();
+    if (!views[0].ready) return false;
+    const { x, y } = pads[0], pad = document.elementFromPoint(x, y);
+    if (pad?.id !== 'pad0' || pad.disabled) return false;
+    const touch = { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true };
+    pad.dispatchEvent(new PointerEvent('pointerdown', { ...touch, buttons: 1, pressure: .5 }));
+    pad.dispatchEvent(new PointerEvent('pointerup', touch));
+    return true;
+  }, 'hint: press the first bell when ready', 4000);
+  await until(page, () => {
+    const { hits, misses } = window.bellsState();
+    return hits === 1 && misses === 0 && !document.querySelector('.kit-hint');
+  }, 'hint: first strike dismisses the hand', 2000);
+}
+
 // Every new page has its own save seed, controls and first-time help contract beside its registration.
 for (const [slug, g] of Object.entries({ ...pages, ...labPages })) {
   const path = `/${g.at ?? slug}/${g.page ?? ''}${g.query ? `?${g.query}` : ''}`;
   GAMES[slug] = page => savedPhone(page, { ...g, path });
   for (const hint of g.hints ?? (g.hint ? [g.hint] : [])) {
     const name = hint.name ? `hint ${slug} ${hint.name}` : `hint ${slug}`;
-    GAMES[name] = async page => { if (g.clock) await pinClock(page); return hinted(page, { path, play: g.play ?? '#play', resume: g.resume ?? '#resume', prepare: g.prepare, start: g.start, waitInput: true, waitHintState: true, ...hint }); };
+    const input = slug === 'small/night-bells' ? ringHintBell : hint.input;
+    GAMES[name] = async page => { if (g.clock) await pinClock(page); return hinted(page, { path, play: g.play ?? '#play', resume: g.resume ?? '#resume', prepare: g.prepare, start: g.start, waitInput: true, waitHintState: true, ...hint, input }); };
   }
 }
 
