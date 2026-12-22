@@ -50,7 +50,6 @@ export const TRIALS = [
 // Pages reachable by address or redirect that are absent from the public game lists.
 export const UNLISTED = [
   ['/saves/', 'Archived game saves', 'Export the saves from games that have closed.'],
-  ['/holdstill/', 'Hold Still', 'Photograph a family with ideas of their own.'],
   ['/bucketline/', 'Bucket Line', 'Save a burning village with a bucket brigade.'],
 ];
 

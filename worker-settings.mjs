@@ -139,6 +139,8 @@ export const pageMoved = {
   'boat': '/',
   'breath': '/',
   'matchmaker': '/',
+  // Hold Still joined The Night Watch on 2026-12-22 (archive/experiments/holdstill/).
+  'holdstill': '/watch/',
   // Otterbend was archived on 2026-12-22 (archive/experiments/otterbend/).
   'otterbend': '/',
   // The Fox replaced Intern and its five trials on 2026-12-13 (archive/README.md).

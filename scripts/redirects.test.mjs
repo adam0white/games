@@ -105,6 +105,7 @@ test('a lab page that left the lab sends its old address on, with the query, by 
     '/cinderhill-battle/': '/cinderhill/', '/cinderhill-tournament/main.js?x=1': '/cinderhill/?x=1', '/cinderhill-battle': '/cinderhill/',
     '/war': '/cinderhill/', '/war/': '/cinderhill/', '/war/?room=ABCD&side=1': '/cinderhill/?room=ABCD&side=1',
     // Folded with no parent game (2026-11-29): the all-games page, query kept.
+    '/holdstill/': '/watch/', '/holdstill/?lang=tr': '/watch/?lang=tr',
     '/otterbend/': '/', '/otterbend/?lang=tr': '/?lang=tr',
     '/nightshift/': '/', '/boat/?lang=tr': '/?lang=tr', '/breath/main.js': '/', '/matchmaker': '/',
     '/lab/': '/', '/lab': '/', '/lab/?x=1': '/?x=1', '/lab/thankfully/': '/', '/lab/night-vine-x/a.js': '/', '/lab//evil.example/': '/', '/lab/pisti/': '/', '/lab/night-kite/?x=1': '/?x=1',
