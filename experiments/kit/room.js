@@ -39,7 +39,7 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
   Socket = globalThis.WebSocket, where = globalThis.location, store = (() => { try { return globalThis.localStorage; } catch { return null; } })(), timers = globalThis }) {
   let socket = null, epoch = 0, code = '', key = '', tries = 0, timer = null, wanted = false;
   // `count` is how many moves of the current game this page has been handed. `pending` is a move sent and not yet seen back.
-  let count = 0, pending = null, seat = null, status = 'off';
+  let count = 0, pending = null, seat = null, seated = false, status = 'off';
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
   const post = q => { try { if (socket && socket.readyState === 1) { socket.send(JSON.stringify(q)); return true; } } catch {} return false; };
   function close() { epoch++; timers.clearTimeout(timer); const old = socket; socket = null; if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch {} } }
@@ -76,12 +76,12 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
   }
   function receive(q) {
     if (q.t === 'you' && Array.isArray(q.log) && Array.isArray(q.seats)) {
-      tries = 0; seat = q.seat; count = q.log.length; say('live');
+      tries = 0; seat = q.seat; count = q.log.length; seated = q.seats.every(Boolean); say('live');
       // A move this page sent and the table never got goes out again; one the table already has is forgotten.
-      if (pending && pending.i < count) pending = null;
+      if (pending && (!seated || pending.i !== count)) pending = null;
       onState({ seat: q.seat, game: q.game, seed: q.seed, seats: q.seats, log: q.log, again: q.again ?? [] });
       if (pending && pending.i === count) post({ t: 'm', i: pending.i, m: pending.m });
-    } else if (q.t === 'seats' && Array.isArray(q.seats)) onSeats(q.seats);
+    } else if (q.t === 'seats' && Array.isArray(q.seats)) { seated = q.seats.every(Boolean); onSeats(q.seats); }
     else if (q.t === 'm' && Number.isInteger(q.i) && Array.isArray(q.m)) {
       if (q.i < count) return;
       // A gap means this page missed something; ask for everything again by reconnecting.
@@ -98,13 +98,19 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
   return {
     open(c) {
       const next = cleanCode(c); if (!next) return false;
-      code = next; key = seatKey(game, code, store); wanted = true; tries = 0; count = 0; pending = null; seat = null;
+      code = next; key = seatKey(game, code, store); wanted = true; tries = 0; count = 0; pending = null; seat = null; seated = false;
       globalThis.document?.addEventListener?.('visibilitychange', wake);
       globalThis.addEventListener?.('online', wake);
       connect(); return true;
     },
     // One move at a time: a second move before the first has come back is refused (false), so nothing can be sent out of order.
-    move(ints) { if (!wanted || pending || !Array.isArray(ints)) return false; pending = { i: count, m: ints.slice() }; post({ t: 'm', i: pending.i, m: pending.m }); return true; },
+    move(ints) {
+      // Older tables silently drop early moves. All tables ignore malformed frames (table.mjs, TABLE.ints and span).
+      if (!wanted || !seated || pending || !Array.isArray(ints) || !ints.length || ints.length > 8) return false;
+      const m = [...ints]; // a hole becomes undefined and fails the integer check
+      if (!m.every(x => Number.isInteger(x) && Math.abs(x) <= 1_000_000)) return false;
+      pending = { i: count, m }; post({ t: 'm', i: count, m }); return true;
+    },
     again() { return post({ t: 'again' }); },
     leave() { pending = null; stop('off'); },
     get code() { return code; }, get seat() { return seat; }, get status() { return status; }, get waiting() { return !!pending; },
@@ -122,10 +128,9 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
 //   r.open(code) · r.send([..ints]) → true when sent · r.leave() · r.code · r.peer · r.status
 // 'failed': the room could not be reached (3 more tries after the first before ever getting in, 6 in a row after): offer the bot.
 // 'closed': this seat was opened in another tab. 'full': two phones are in the room already.
-// The seat key lives in sessionStorage (`kit-relay:<game>:<code>`), so two tabs are two seats, and a phone whose old
-// socket the server still holds takes its own seat back instead of finding the room full.
+// Keep the seat key in this relay across socket retries. A duplicated tab inherits sessionStorage but must get a new seat.
 export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = () => {}, Socket = globalThis.WebSocket, where = globalThis.location,
-  store = (() => { try { return globalThis.sessionStorage; } catch { return null; } })(), timers = globalThis, firstTries = 3, laterTries = 6 }) {
+  timers = globalThis, firstTries = 3, laterTries = 6 }) {
   let socket = null, epoch = 0, code = '', key = '', tries = 0, timer = null, wanted = false, wasLive = false, peer = false, status = 'off';
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
   const setPeer = here => { if (here !== peer) { peer = here; onPeer(here); } };
@@ -171,9 +176,7 @@ export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = 
   return {
     open(c) {
       code = cleanCode(c); if (!code) return false;
-      const at = `kit-relay:${game}:${code}`;
-      try { key = store?.getItem(at) || ''; } catch { key = ''; }
-      if (!/^[a-z0-9]{16,40}$/.test(key)) { key = seatKey(game, code, null); try { store?.setItem(at, key); } catch {} }
+      key = seatKey(game, code, null);
       globalThis.document?.addEventListener?.('visibilitychange', wake);
       globalThis.addEventListener?.('online', wake);
       wanted = true; wasLive = false; tries = 0; setPeer(false); connect(); return true;
