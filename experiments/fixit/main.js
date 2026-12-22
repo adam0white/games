@@ -645,12 +645,13 @@ function goneRow() {
   const names = gone.map(l => translate(l.queue ? 'goneInLine' : 'goneAtBench', { object: translate(l.kind.split('+')[0]) }));
   row.setAttribute('aria-label', translate('gaveUp') + ' ' + names.join(', '));
   const label = document.createElement('span'); label.textContent = translate('gaveUp'); label.setAttribute('aria-hidden', 'true');
-  row.append(label);
+  const pics = document.createElement('span'); // the pictures stay together when the row wraps on a narrow phone
+  row.append(label, pics);
   for (const l of gone) {
     const pic = document.createElement('canvas'), q = pic.getContext('2d'); pic.width = pic.height = 100; pic.setAttribute('aria-hidden', 'true');
     drawJob(q, [previewRepair(l.kind.split('+')[0])], 0, 0, 0);
     if (l.queue) coin(q, 80, 20, 17);
-    row.append(pic);
+    pics.append(pic);
   }
 }
 function endCard({ title, stars: st, coins, stats, line, note, again, next, offer = false }) {
