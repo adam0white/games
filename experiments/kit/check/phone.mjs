@@ -468,6 +468,19 @@ const GAMES = {
     await until(page, () => window.kitResults, 'self-test');
     const bad = (await page.evaluate(() => window.kitResults)).filter(r => !r.ok).map(r => r.name);
     assert.deepEqual(bad, [], 'kit self-test');
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await page.goto(`${base}/small/wild-pour/?mark=2&lang=tr&from=small`);
+    const mark = page.locator('#menu .kit-home-small + .kit-mark');
+    await mark.waitFor({ state: 'visible' });
+    assert.equal(await mark.textContent(), 'bir pocket picnic oyunu');
+    assert.equal(await mark.getAttribute('aria-hidden'), null);
+    assert.equal(await mark.locator(':scope > span').getAttribute('aria-hidden'), 'true');
+    assert.equal(await page.locator('#menu .kit-mark, #end .kit-mark').count(), 2);
+    assert.equal(await page.locator('a.kit-mark').count(), 0);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await mark.waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await mark.waitFor({ state: 'visible' });
   },
   async lantern(page) {
     const ABILITY = ['boost', 'slow', 'size', 'magnet', 'flare', 'heart', 'shield'];
@@ -1540,6 +1553,9 @@ const GAMES = {
   advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
   // Human Framework round prototypes (unlisted): the game's own scripted play runs from the first screen to the end.
   bucketline: page => autoRun(page, 'bucketline', 'won'),
+  nighttrain: page => autoRun(page, 'nighttrain', 'won'),
+  shadow: page => autoRun(page, 'shadow', 'won'),
+  substitute: page => autoRun(page, 'substitute', 'won'),
   // Note #293: the store and each choice in exact numbers (setting "Numbers", key advisors:set:numbers, default on).
   // Read from the state, not the eased picture: right after a pick the numbers already equal the village.
   async 'advisors numbers'(page) {

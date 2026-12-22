@@ -24,6 +24,7 @@ import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home, hubLink } from '../kit/home.js';
+import { siteMark } from '../kit/mark.js';
 
 const VERSION = '0.6.1';
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -176,6 +177,8 @@ const voice = {
 const labRec = lab('defence', { lang });
 const rec = home(labRec, { slug: 'defence' });
 hubLink('#menu > div', { lang });
+siteMark('#menu > div', { lang });
+siteMark('#end > div', { lang });
 // 0.6.1: the Shield's unlock rule for new runs (NOTES.md, round 8, for the trial behind this default).
 const SHIELD_DEFAULT = 'one';
 const opts = settings('defence', {

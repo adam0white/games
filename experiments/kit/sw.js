@@ -36,12 +36,13 @@ const OLD_HOST = 'play.adamwhite.work';
 const MAX_BYTES = 150 * 1024 * 1024, MAX_ENTRIES = 2000, MAX_FILE = 30 * 1024 * 1024;
 // The rooms and local save controls must start offline on a cold HTTP cache. The test walks their module graphs.
 const PRECACHE = ['/', '/small/', '/today/', '/party/', '/you/',
+  '/all/badge-chip.js', '/all/badge-dailies.js', '/all/badge-halil.js', '/all/badges.js', '/all/badge-store.js', '/all/badge-sheet.js', '/all/badge-art.js', '/all/badges.css',
   '/all/extras.js', '/all/facts.js', '/all/hub.css', '/all/hub.js', '/all/icons.js', '/all/mark.svg', '/all/played.js',
   '/all/rooms.css', '/all/rooms.js', '/all/site.js', '/all/top.js',
   '/defence/campaign.js', '/defence/sites.js', '/experiments/catalog.js', '/fox/compact.js',
   '/kit/account-sync.js', '/kit/account.js', '/kit/audio.js', '/kit/club.js', '/kit/community.js', '/kit/daily.js',
   '/kit/daycard.js', '/kit/econ.js', '/kit/fireflies.js', '/kit/friend.js', '/kit/home.js', '/kit/i18n.js', '/kit/lab.js',
-  '/kit/lang.js', '/kit/move.js', '/kit/music.js', '/kit/offline.js', '/kit/river.js', '/kit/room.js', '/kit/save-export.js',
+  '/kit/lang.js', '/kit/mark.js', '/kit/move.js', '/kit/music.js', '/kit/offline.js', '/kit/river.js', '/kit/room.js', '/kit/save-export.js',
   '/kit/save.js', '/kit/seed.js', '/kit/settings.js', '/kit/share.js', '/kit/visit.js',
   '/party/party.css', '/party/party.js', '/party/stickers.js', '/party/words.js',
   '/small/arrivals.js', '/small/art.js', '/small/catalog.js', '/small/draw.js', '/small/main.js', '/small/marks.js',

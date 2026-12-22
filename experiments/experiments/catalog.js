@@ -51,6 +51,9 @@ export const TRIALS = [
 export const UNLISTED = [
   ['/saves/', 'Archived game saves', 'Export the saves from games that have closed.'],
   ['/bucketline/', 'Bucket Line', 'Save a burning village with a bucket brigade.'],
+  ['/nighttrain/', 'The Night Train', 'Build a railway by night with four gangs who remember your word.'],
+  ['/shadow/', 'My Shadow Has Plans', 'Puzzle rooms with a shadow who decides for herself.'],
+  ['/substitute/', 'The Substitute', 'Coach three-a-side footballers who sometimes ignore your play.'],
 ];
 
 // The all-games page's address, and the other pages it links to as one card each.

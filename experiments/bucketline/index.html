@@ -24,15 +24,19 @@
   </div>
   <section id="menu">
     <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="daily" data-i18n="daily"></button></div>
+    <div id="map"></div>
     <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
-    <p id="problem"></p>
+    <p id="problem"></p><div id="goals"></div>
     <div class="row"><button id="play" class="primary"></button><button id="resume" data-i18n="resume"></button></div>
     <div class="row"><button id="tool"></button><button id="watch" data-i18n="watch"></button></div>
+    <div class="row" id="legacy" hidden><button id="resumeOld"></button><button id="watchOld"></button></div>
     <div id="notice"></div>
     <footer id="more"></footer>
   </section>
   <section id="game">
     <div id="forecast"></div>
+    <div id="tip"></div>
+    <div id="jobs"></div>
     <div id="voice" aria-live="polite"></div>
     <div id="pick"></div>
     <div id="crew"></div>
@@ -42,17 +46,20 @@
   </section>
   <section id="options">
     <div class="row"><h2 data-i18n="options"></h2><button id="return" class="primary"></button></div>
+    <div id="progress"></div>
     <div id="prefs"></div>
     <button id="music"></button>
     <div id="record"></div>
     <button id="leave" data-i18n="leave"></button>
     <h2 data-i18n="rules"></h2>
-    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
+    <div id="special"></div>
+    <p id="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
   </section>
   <section id="end">
     <h2 id="outcome"></h2>
     <p id="report"></p>
     <p id="lesson"></p>
+    <div id="results"></div>
     <b id="award"></b>
     <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="forward"></button></div>
     <div class="row"><button id="review" data-i18n="review"></button><button id="home" data-i18n="menu"></button></div>

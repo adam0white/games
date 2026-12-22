@@ -8,7 +8,7 @@ const roster = [
   ['spent','home','risk'], ['spent','home'], ['spent','risk'],
   ['spent','home','risk'], ['spent','home'], ['spent','risk'],
 ];
-export function briefing(i, energy, trust, ownFire, danger, ownPost) {
+export function briefing(i, energy, trust, ownFire, danger, ownPost, job = 'line', goat = false) {
   const violates = [];
   if (energy < 2) violates.push('spent');
   if (ownFire && !ownPost) violates.push('home');
@@ -24,13 +24,34 @@ export function briefing(i, energy, trust, ownFire, danger, ownPost) {
     { id:'screen', effort:.16, needs:{ safety:danger ? .4 : .1, meaning:.24 } },
   ];
   if (ownFire && !ownPost) options.push({ id:'home', effort:.25, needs:{ safety:.75, meaning:.35 } });
-  return { seed:fnv1a(names[i]), actor, options, plan:'line' };
+  const work = options[0];
+  if (job === 'shed') {
+    work.id = 'shed';
+    actor.principles = [...actor.principles,'property'];
+    if (trust < 2) violates.push('property');
+  }
+  if (job === 'river') {
+    work.id = 'river';
+    work.effort = .55;
+    if (energy === 2) violates.push('spent');
+  }
+  if (job === 'promise' && trust) {
+    // A credible promise of cover removes home and risk objections, never fatigue.
+    work.violates = violates.filter(v => v === 'spent');
+    work.needs.safety = .95;
+  }
+  if (goat) {
+    actor.principles = [...actor.principles,'goat'];
+    work.violates.push('goat');
+    options.push({id:'rescue', needs:{safety:1,meaning:1,belonging:1}});
+  }
+  return { seed:fnv1a(names[i]), actor, options, plan:work.id };
 }
 
 // Reuse identical independent HF decisions across candidate posts and replays.
 const answers = new Map();
-export function answer(i, energy, trust, ownFire, danger, ownPost) {
-  const key = [i,energy,trust,+ownFire,+danger,+ownPost].join('/');
-  if (!answers.has(key)) answers.set(key, Object.freeze(ask(briefing(i, energy, trust, ownFire, danger, ownPost))));
+export function answer(i, energy, trust, ownFire, danger, ownPost, job = 'line', goat = false) {
+  const key = [i,energy,trust,+ownFire,+danger,+ownPost,job,+goat].join('/');
+  if (!answers.has(key)) answers.set(key, Object.freeze(ask(briefing(i, energy, trust, ownFire, danger, ownPost, job, goat))));
   return answers.get(key);
 }

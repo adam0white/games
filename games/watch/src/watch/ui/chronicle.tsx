@@ -2,6 +2,7 @@
 
 import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
 import { useEffect, useState } from 'react';
+import { siteMark } from '../../../../../experiments/kit/mark.js';
 import { CastMenu } from '../../shared/CastMenu.tsx';
 import { Decoration } from '../../shared/Decoration.tsx';
 import { FullscreenButton } from '../../shared/fullscreen.tsx';
@@ -271,6 +272,10 @@ function ReadChronicle({ frame, onClose }: { frame: Frame; onClose: () => void }
   );
 }
 
+function markMenu(link: HTMLAnchorElement | null) {
+  if (link) siteMark(link);
+}
+
 export function Chronicle({
   frame,
   actions,
@@ -301,7 +306,7 @@ export function Chronicle({
   if (page === 'feedback') return <FeedbackScreen actions={actions} onBack={() => setPage(null)} />;
   if (page === 'people')
     return (
-      <div className="w-overlay w-sub-sheet" role="dialog" aria-label={PEOPLE_ACROSS_GAMES}>
+      <div key="people" className="w-overlay w-sub-sheet" role="dialog" aria-label={PEOPLE_ACROSS_GAMES}>
         <div className="w-menu-head">
           <h2>{PEOPLE_ACROSS_GAMES}</h2>
         </div>
@@ -317,7 +322,7 @@ export function Chronicle({
       </div>
     );
   return (
-    <div className="w-menu" role="dialog" aria-label="Game menu">
+    <div key="menu" className="w-menu" role="dialog" aria-label="Game menu">
       <div className="w-menu-head">
         <h2>Game menu</h2>
         <button type="button" className="w-x" onClick={onClose} aria-label="Close menu">
@@ -361,7 +366,7 @@ export function Chronicle({
         >
           {confirmNew ? 'Replace this game and start again' : 'New game'}
         </button>
-        <a className="w-menu-row" href="https://pocketpicnic.party/?who=story">
+        <a ref={markMenu} className="w-menu-row" href="https://pocketpicnic.party/?who=story">
           All games
         </a>
         <RecordingPreference />
