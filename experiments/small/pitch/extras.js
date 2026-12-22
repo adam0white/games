@@ -33,17 +33,42 @@ export function dirName(dx, dy) {
 export function records(readJson, writeJson, KEY = 'pitch:stats') {
   const clean = o => ({ chain: Math.max(0, Number(o?.chain) || 0), top: Math.max(0, Math.min(8, Number(o?.top) || 0)), stars: o?.stars && typeof o.stars === 'object' ? { ...o.stars } : {} });
   const mine = clean(readJson(KEY, null));
-  const store = () => {
+  const sync = () => {
     const disk = clean(readJson(KEY, null));
     mine.chain = Math.max(mine.chain, disk.chain); mine.top = Math.max(mine.top, disk.top);
     for (const id of Object.keys(disk.stars)) if (disk.stars[id]) mine.stars[id] = 1;
-    return writeJson(KEY, mine);
   };
+  const store = () => { sync(); return writeJson(KEY, mine); };
   return {
-    get: () => ({ chain: mine.chain, top: mine.top, stars: Object.keys(mine.stars).filter(id => mine.stars[id]).length }),
-    chain(n) { if (n <= mine.chain) return false; mine.chain = n; store(); return true; },
-    top(level) { if (level <= mine.top) return false; mine.top = level; store(); return true; },
-    star(id) { if (mine.stars[id]) return false; mine.stars[id] = 1; store(); return true; },
-    starred: id => !!mine.stars[id],
+    // What another tab wrote is read before every comparison and every read: a tab opened earlier used to announce a
+    // "new best" below the saved one, and showed old records until it wrote.
+    get: () => { sync(); return { chain: mine.chain, top: mine.top, stars: Object.keys(mine.stars).filter(id => mine.stars[id]).length }; },
+    chain(n) { sync(); if (n <= mine.chain) return false; mine.chain = n; store(); return true; },
+    top(level) { sync(); if (level <= mine.top) return false; mine.top = level; store(); return true; },
+    star(id) { sync(); if (mine.stars[id]) return false; mine.stars[id] = 1; store(); return true; },
+    starred: id => { sync(); return !!mine.stars[id]; },
   };
+}
+
+// A book of tries ({ id: { tries, solved, at } }) takes in what another tab saved: the larger count of tries, and a
+// page solved anywhere stays solved with its FIRST recorded completion (the smaller `at`). Call it before counting a
+// new try, or a try made in another tab is lost.
+export function mergeBook(mine, disk) {
+  if (!disk || typeof disk !== 'object') return mine;
+  for (const [id, r] of Object.entries(disk)) {
+    if (!r || typeof r !== 'object') continue;
+    const m = mine[id] ??= { tries: 0, solved: false };
+    m.tries = Math.max(Number(m.tries) || 0, Number(r.tries) || 0);
+    if (r.solved) { const at = Number(r.at) || Number(r.tries) || 1; m.at = m.solved ? Math.min(Number(m.at) || at, at) : at; m.solved = true; }
+  }
+  return mine;
+}
+
+// What drawing to direction d does, found by playing it on a copy: 'goal', 'own', 'stuck' (the ball has nowhere to go
+// and the mover loses the sheet), 'bounce' (the mover draws again) or 'ends'. `sim` is { clone, apply }.
+export function pickKind(s, d, { clone, apply }) {
+  const u = clone(s), p = s.turn;
+  apply(u, d);
+  if (u.winner >= 0) return u.how === 'stuck' ? 'stuck' : u.winner === p ? 'goal' : 'own';
+  return u.turn === p ? 'bounce' : 'ends';
 }

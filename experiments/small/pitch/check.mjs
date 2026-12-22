@@ -653,7 +653,7 @@ async function polish(browser, phone) {
       assert.equal(await page.textContent('#endTitle'), tables.en.saved);
       assert.deepEqual(await P(page, () => JSON.parse(localStorage.getItem('pitch:keeper'))), { k1: { tries: 2, solved: true, at: 2 } }, 'saved under pitch:keeper');
       assert.deepEqual(Object.keys(await P(page, () => __pitch.more().book)).sort(), Object.keys(book).sort(), 'the puzzle book did not gain a page');
-      assert.match(await page.textContent('#endMore'), /^Safe: \d+ of \d+ ways/);
+      assert.match(await page.textContent('#endMore'), /^Safe endings: \d+ of \d+ positions\.$/);
       await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture');
       const lay = await P(page, () => __pitch.picLayout); assert.ok(lay.titleRight + 8 <= lay.scoreLeft, `the picture's title and result do not touch: ${JSON.stringify(lay)}`);
       await shot(page, phone, 'polish-keeper-card');
@@ -711,8 +711,49 @@ async function polish(browser, phone) {
       await page.click('#endMenu'); await page.click('#optMenu'); await page.click('#setPanel [data-setting="pitch"] [data-value="classic"]'); await page.click('#setPanel [data-setting="bot"] [data-value="ladder"]'); await page.click('#optBack');
       assert.equal(await page.textContent('#playSub'), `Best of 3 goals vs Level ${before.rung + 1} bot`);
     });
+    await step('a setting changed mid-match applies from the next match, and the button says which kind it starts', async () => {
+      await home();
+      const before = await P(page, () => ({ rung: __pitch.rung, played: __pitch.save().played }));
+      await P(page, () => { __pitch.option('pitch', 'wide'); __pitch.option('bot', '1'); });
+      await page.click('#play'); await until(page, () => __pitch.canTap && __pitch.mode === 'bot', 'my turn');
+      await P(page, () => { __pitch.option('pitch', 'classic'); __pitch.option('bot', 'ladder'); });
+      await tapDir(page, botTurn(await state(page), 1, mulberry32(3))[0]);
+      assert.deepEqual(await P(page, () => [__pitch.size, __pitch.level, __pitch.friendly]), [{ w: 10, h: 8 }, 0, true], 'the match in play keeps the pitch, the bot and the kind it started with');
+      assert.equal(await play(page, 1), 'end');
+      assert.deepEqual(await P(page, () => ({ rung: __pitch.rung, played: __pitch.save().played })), before, 'it ended as the friendly it was');
+      assert.equal(await page.textContent('#again'), `Ladder match: Level ${before.rung + 1} bot`, 'the button names the ladder match it starts, not "Rematch"');
+      await page.click('#again'); await until(page, () => __pitch.mode === 'bot' && __pitch.size.w === 8 && (__pitch.canTap || __pitch.busy), 'the next match');
+      assert.deepEqual(await P(page, () => [__pitch.size, __pitch.level, __pitch.friendly]), [{ w: 8, h: 10 }, before.rung, false], 'and that is what it starts');
+    });
     assert.deepEqual(test.outside, [], 'no requests off the local server');
     assert.deepEqual(test.errors.filter(e => !deviceNoise(e)), [], 'no page, console or network errors');
+  } finally { await test.context.close(); }
+  // A new player: the first match (small pitch) sets no record; then a ladder match saves its chain at the deciding goal.
+  test = await fresh({ width: 360, height: 740 }, 'lang=en', {});
+  try {
+    const { page } = test;
+    // Counts every 10 ms in which the replay could be started before the picture exists.
+    await P(page, () => { window.__early = 0; setInterval(() => { if (__pitch.screen === 'end' && !document.querySelector('#replay').disabled && !document.querySelector('#pic').getAttribute('src')) __early++; }, 10); });
+    await step('the first match on the small pitch moves the ladder as before and sets no record; the replay waits for the picture', async () => {
+      await page.click('#play'); assert.equal(await play(page, 1), 'end');
+      await until(page, () => document.querySelector('#pic').naturalWidth > 0 && !document.querySelector('#replay').disabled, 'the picture, then the replay');
+      assert.equal(await P(page, () => __early), 0, 'the replay was never open before the picture was made');
+      const got = await P(page, () => ({ size: __pitch.size, score: __pitch.score, rung: __pitch.rung, records: __pitch.records, disk: JSON.parse(localStorage.getItem('pitch:stats')) }));
+      assert.deepEqual(got.size, { w: 6, h: 8 }); assert.equal(got.rung, got.score[0] === 2 ? 1 : 0, 'the ladder moved as it always did');
+      assert.deepEqual([got.records.chain, got.records.top, got.disk?.chain ?? 0, got.disk?.top ?? 0], [0, 0, 0, 0], 'no record from the first match');
+      assert.doesNotMatch(await page.textContent('#endMore'), /New best/, 'and no "new best" on its card');
+    });
+    await step('a ladder match saves its chain record with the deciding goal, before the end card', async () => {
+      // Sampled inside the page at the moment the match is decided and the card is not up yet: Menu or a reload here used to lose it.
+      await P(page, () => { window.__atGoal = null; setInterval(() => { if (!__atGoal && __pitch.mode === 'bot' && Math.max(...__pitch.score) >= 2 && __pitch.screen !== 'end') __atGoal = { chain: __pitch.matchChain, disk: JSON.parse(localStorage.getItem('pitch:stats') || '{}').chain ?? 0, size: __pitch.size.w }; }, 10); });
+      await page.click('#again'); assert.equal(await play(page, 2), 'end'); // the Hard bot's moves: it chains
+      const at = await P(page, () => __atGoal);
+      assert.ok(at && at.size === 8, `the deciding goal of a classic match was seen: ${JSON.stringify(at)}`);
+      assert.ok(at.chain >= 2, `the Medium player made a chain: ${JSON.stringify(at)}`);
+      assert.equal(at.disk, at.chain, 'pitch:stats already holds the chain when the match is decided');
+      assert.match(await page.textContent('#endMore'), /New best chain/);
+    });
+    assert.deepEqual(test.errors.filter(e => !deviceNoise(e)), [], 'new player: no page, console or network errors');
   } finally { await test.context.close(); }
   // Keys and the live region, on a desktop-size page with the keyboard.
   test = await fresh({ width: 900, height: 700 }, 'lang=en&keys=1');
@@ -724,6 +765,12 @@ async function polish(browser, phone) {
       assert.equal(await P(page, () => __pitch.said), tables.en.sayPickFirst); assert.equal(await P(page, () => __pitch.segments), 0);
       await page.keyboard.down('ArrowUp'); await page.keyboard.up('ArrowUp');
       assert.match(await P(page, () => __pitch.said), /^Up(-left|-right)?: clean paper, your turn ends there\.$/, 'the pick is named with what it does');
+      // A held arrow moves the ring without a new sentence for each repeat; the settled pick is said when the key is let go.
+      const heard = await P(page, () => { window.__heard = []; new MutationObserver(() => __heard.push(document.querySelector('#say').textContent)).observe(document.querySelector('#say'), { childList: true, characterData: true, subtree: true }); return __pitch.said; });
+      await page.keyboard.down('ArrowUp'); for (let i = 0; i < 6; i++) await page.keyboard.down('ArrowUp');
+      assert.ok((await P(page, () => __heard.length)) <= 1, 'six repeats of a held arrow add no announcements');
+      await page.keyboard.up('ArrowUp'); await until(page, () => __heard.length >= 1 && __heard.length <= 2, 'the settled pick is announced once');
+      assert.match(await P(page, () => __pitch.said), /^(Up|Up-left|Up-right): /, 'and it names a point upward');
       await page.keyboard.press('Enter'); await until(page, () => __pitch.segments >= 1, 'the line is drawn');
       await until(page, () => __pitch.canTap && __pitch.turn === 0 && /bot drew/.test(__pitch.said), 'my turn again, announced', 40000);
       assert.match(await P(page, () => __pitch.said), /^The bot drew \d+ lines\. The ball is \d+ rows from your goal\. Your turn\.$/);
@@ -736,7 +783,8 @@ async function polish(browser, phone) {
   try {
     const { page } = test;
     await step('320 x 568 in Turkish from the small games home: the menu, the book and the keeper card do not scroll', async () => {
-      const still = async label => { await noOverflow(page, label); assert.ok(await P(page, () => document.documentElement.scrollHeight <= innerHeight && [...document.querySelectorAll('.screen.on .card')].every(c => c.scrollHeight <= c.clientHeight + 1)), `${label}: nothing scrolls`); };
+      const still = async label => { await noOverflow(page, label); const m = await P(page, () => ({ doc: document.documentElement.scrollHeight - innerHeight, cards: [...document.querySelectorAll('.screen.on .card')].map(c => [c.parentElement.id, c.scrollHeight - c.clientHeight]) })); assert.ok(m.doc <= 0 && m.cards.every(c => c[1] <= 1), `${label}: nothing scrolls: ${JSON.stringify(m)}`); };
+      await page.click('#optMenu'); await until(page, () => __pitch.screen === 'options', 'options'); await still('tr options'); assert.ok(await visibleIn(page, '#optBack'), 'tr 320: the Back button of Options is on screen'); await shot(page, phone, 'polish-320-tr-options'); await page.click('#optBack');
       await still('tr menu'); for (const id of ['#play', '#daily', '#puzzles', '#friend', '#two', '#soundMenu', '#optMenu', '#langMenu']) assert.ok(await visibleIn(page, id), `tr 320: ${id} visible`);
       await shot(page, phone, 'polish-320-tr-menu');
       await page.click('#puzzles'); await until(page, () => __pitch.screen === 'book', 'book'); await still('tr book'); assert.ok(await visibleIn(page, '#bookMenu'), "tr 320: the book's Menu button is on screen");

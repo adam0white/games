@@ -118,6 +118,8 @@
   .setting button { min-height: 44px; min-width: 44px; padding: 6px 12px; margin: 4px 6px 2px 0; font-size: 15px; border-radius: 12px; }
   .setting button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
   .setting small { color: #5d5a52; }
+  /* A short phone (320 x 568): the four settings, the records and Back fit without scrolling. */
+  @media (max-height: 600px) { #options .card { padding: 10px 16px 12px; } #options h2 { font-size: 26px; } .setting { margin-top: 5px; font-size: 13px; } .setting button { min-height: 36px; min-width: 40px; padding: 3px 10px; margin: 2px 4px 1px 0; font-size: 14px; } .setting small { font-size: 11.5px; line-height: 1.2; display: block; } #options #recordsLine { margin: 4px 0 0; font-size: 12.5px; } #options .row { margin-top: 6px; } }
   #recordsLine { margin-top: 14px; }
   .sr { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 400px) { #menu .row, #paused .row { gap: 6px; } #menu .row button, #paused .row button { font-size: 14px; line-height: 1.15; padding: 6px 3px; } #menu .row button.icon, #paused .row button.icon { flex-basis: 44px; padding: 0; } #menu .row button.lang, #paused .row button.lang { min-width: 56px; gap: 4px; } }
@@ -132,7 +134,7 @@
   @media (max-height: 680px) { h1 { font-size: 40px; } .card { padding: 16px; } .stack { margin-top: 12px; gap: 8px; } #pic { max-height: calc(100dvh - 306px); } }
   /* The return link to the small games takes one more row on the end card. */
   #end .card:has(> .kit-home) #pic { max-height: calc(100dvh - 386px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-  @media (max-height: 680px) { #end .card:has(> .kit-home) #pic { max-height: calc(100dvh - 354px); } }
+  @media (max-height: 680px) { #end .card:has(> .kit-home) #pic { max-height: calc(100dvh - 366px); } }
 </style>
 </head>
 <body>

@@ -11,7 +11,7 @@ import { PUZZLES } from './puzzles.js';
 import { IDEAS, checkIdea, clumsyRate } from './puzzles-rules.mjs';
 import { KEEPER } from './keeper.js';
 import { scoringChain, turnEnds, safeChain } from './keeper-rules.js';
-import { trailOf, botMs, humanMs, SIZES } from './extras.js';
+import { trailOf, botMs, humanMs, SIZES, records, mergeBook, pickKind } from './extras.js';
 
 const arg = process.argv.find(a => a.startsWith('--mutate'));
 const MUTATE = arg ? (arg.split('=')[1] || 'bounce') : '';
@@ -281,6 +281,47 @@ function naive(s, rng, noise = 0.25) {
   assert.deepEqual(SIZES.classic, [8, 10], 'the ladder pitch is 8 x 10');
   for (const [w, h] of Object.values(SIZES)) { const s = create(w, h, 0); const rng = mulberry32(w * h); while (s.winner < 0) for (const d of rungTurn(s, 6, rng)) apply(s, d); assert.ok(s.winner >= 0, `a bot match ends on ${w} x ${h}`); }
   console.log(`extras: trail checked at ${checked} points of 40 bot games; a 23-line bot turn takes ${(steady / 1000).toFixed(1)} s steady, ${(quick / 1000).toFixed(1)} s quick; bot games end on ${Object.keys(SIZES).join(', ')} pitches`);
+}
+
+// Review fixes (2026-12-22): counts, records and tries seen from two tabs, and what a pick does.
+{
+  // The card's count is distinct end positions: it equals a count made here by walking every chain with no shortcut.
+  const counts = [];
+  for (const p of KEEPER) {
+    const s = fromMoves(p.w, p.h, p.first, p.moves), all = new Set(), safe = new Set(), verdict = new Map();
+    (function go() {
+      for (const d of legal(s)) {
+        const u = apply(s, d), key = s.ball + ':' + s.mask.join('');
+        if (s.winner >= 0) all.add(key);
+        else if (s.turn !== 0) { all.add(key); if (!verdict.has(key)) verdict.set(key, scoringChain(s) === null); if (verdict.get(key)) safe.add(key); }
+        else go();
+        undo(s, u);
+      }
+    })();
+    const ends = turnEnds(fromMoves(p.w, p.h, p.first, p.moves));
+    assert.equal(ends.length, all.size, `page ${p.id}: every distinct end position is counted once`);
+    assert.equal(ends.filter(e => e.safe).length, safe.size, `page ${p.id}: the safe count is distinct safe positions`);
+    counts.push(`${safe.size}/${all.size}`);
+  }
+  // Two tabs: a tab opened earlier must not call a smaller chain a new best, and must see what the other saved.
+  const disk = new Map(), read = (k, d) => (disk.has(k) ? JSON.parse(disk.get(k)) : d), write = (k, v) => { disk.set(k, JSON.stringify(v)); return true; };
+  const tabB = records(read, write), tabA = records(read, write);
+  assert.equal(tabA.chain(7), true); assert.equal(tabB.chain(3), false, 'x3 in a stale tab is no new best after x7');
+  assert.equal(tabB.get().chain, 7, 'a stale tab reads the saved record'); tabA.star('post'); assert.equal(tabB.starred('post'), true);
+  assert.equal(tabB.chain(9), true); assert.equal(tabA.get().chain, 9);
+  // Tries: a miss in tab A, then a solve in tab B, is two tries and solved on the second.
+  const a = { k1: { tries: 0, solved: false } }, b = { k1: { tries: 0, solved: false } };
+  a.k1.tries++; write('book', a);
+  mergeBook(b, read('book', null)); b.k1.tries++; b.k1.solved = true; b.k1.at = b.k1.tries; write('book', b);
+  assert.deepEqual(read('book', null), { k1: { tries: 2, solved: true, at: 2 } }, 'tries from both tabs are counted');
+  mergeBook(a, read('book', null)); a.k1.tries++; a.k1.at = Math.min(a.k1.at, 9); assert.deepEqual(a.k1, { tries: 3, solved: true, at: 2 }, 'the first completion is kept');
+  assert.deepEqual(mergeBook({ k2: { tries: 4, solved: true, at: 4 } }, { k2: { tries: 2, solved: true, at: 2 } }).k2, { tries: 4, solved: true, at: 2 });
+  // A pick is announced by what it does: on page 6 after down-left, up-left, the point down-left has ink but is a dead end.
+  const k6 = fromMoves(KEEPER[5].w, KEEPER[5].h, KEEPER[5].first, KEEPER[5].moves); apply(k6, 5); apply(k6, 7);
+  assert.equal(pickKind(k6, 5, { clone, apply }), 'stuck', 'a point with ink that strands the ball is no bounce');
+  const kinds = new Set(); for (const p of KEEPER) { const s = fromMoves(p.w, p.h, p.first, p.moves); for (const d of legal(s)) kinds.add(pickKind(s, d, { clone, apply })); }
+  assert.ok(kinds.has('bounce') && kinds.has('ends'), 'bounce and ends are both told apart');
+  console.log(`review: keeper end positions safe/all ${counts.join(' ')}; records and tries merge across two tabs; a dead-end pick is named`);
 }
 
 console.log(MUTATE ? 'MUTATION NOT DETECTED' : 'all checks passed');

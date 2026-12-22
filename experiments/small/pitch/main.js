@@ -18,7 +18,7 @@ import { feedback } from '../../kit/fx.js';
 import { settings } from '../../kit/settings.js';
 import { KEEPER } from './keeper.js';
 import { scoringChain, safeChain, turnEnds } from './keeper-rules.js';
-import { records, trailOf, dirName, SIZES, botMs, humanMs, botWait } from './extras.js';
+import { records, trailOf, dirName, SIZES, botMs, humanMs, botWait, mergeBook, pickKind } from './extras.js';
 
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const KEY = 'pitch:v1';
@@ -103,7 +103,8 @@ const set = settings('pitch', {
 }, { rec });
 function recStart(info) { recEnd('quit'); running = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), ...info }); }
 function recEnd(outcome) { if (!running) return; running = false; rec.end(outcome, recSummary()); }
-function recSummary() { return { mode, level: mode === 'bot' ? levelOfRung(level) : level, ...(mode === 'bot' ? { rung: level } : {}), goals: score.slice(), games: game + 1, ...(mode === 'daily' && dailyRec ? { tries: dailyRec.used, solved: dailyRec.solved } : {}), ...(mode === 'puzzle' ? { puzzle: PUZZLES[puzzle]?.id, n: puzzle + 1, tries: bookRec()?.tries ?? 0, solved: !!bookRec()?.solved } : {}), ...(mode === 'keeper' ? { page: keeper + 1, tries: keeperRec()?.tries ?? 0, solved: !!keeperRec()?.solved } : {}), ...(mode === 'bot' && friendly ? { friendly: true } : {}) }; }
+// Level and rung only for a bot match, goals only where goals are counted: a chosen bot level used to stay in the summary of the next daily, puzzle or table.
+function recSummary() { return { mode, ...(mode === 'bot' ? { level: levelOfRung(level), rung: level } : {}), ...(mode === 'bot' || mode === 'two' || mode === 'table' ? { goals: score.slice() } : {}), games: game + 1, ...(mode === 'daily' && dailyRec ? { tries: dailyRec.used, solved: dailyRec.solved } : {}), ...(mode === 'puzzle' ? { puzzle: PUZZLES[puzzle]?.id, n: puzzle + 1, tries: bookRec()?.tries ?? 0, solved: !!bookRec()?.solved } : {}), ...(mode === 'keeper' ? { page: keeper + 1, tries: keeperRec()?.tries ?? 0, solved: !!keeperRec()?.solved } : {}), ...(mode === 'bot' && friendly ? { friendly: true } : {}) }; }
 const paperLayer = document.createElement('canvas'), inkLayer = document.createElement('canvas');
 
 // ---------- drawing
@@ -315,7 +316,7 @@ function drawAim() {
   // Only the back edge scores. The open mouth is still in play.
   ctx.globalAlpha = 0.8; ctx.fillRect(a.x, (top ? a.y : b.y) - 1.5, b.x - a.x, 3);
   ctx.globalAlpha = 1; ctx.restore();
-  if (!(first && score[0] + score[1] === 0 && s.log.length < 12)) return;
+  if (!(mode === 'bot' && first && score[0] + score[1] === 0 && s.log.length < 12)) return; // only the first match: `first` stays set after it is left
   const mouth = viewPoint(at(L, s.w / 2, top ? 0 : s.h)), dir = viewPoint(at(L, s.w / 2, top ? 1 : s.h - 1)).y > mouth.y ? 1 : -1;
   ctx.strokeStyle = INK[p]; ctx.lineWidth = Math.max(2, L.cell / 18); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (let i = 0; i < 3; i++) {
@@ -455,7 +456,7 @@ function startSegment(d, dur) {
   if (mode === 'daily' && s.winner === 0 && s.how === 'goal' && !dailyRec.solved) { dailyRec.solved = true; dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]); store(); }
   if (mode !== 'demo' && !isBot(player)) help.done();
   if (mode === 'puzzle' && s.log.length === attemptStart + 1) { bookRec().tries++; storeMore(); }
-  if (mode === 'keeper' && s.log.length === attemptStart + 1) { keeperRec().tries++; storeKeeper(); }
+  if (mode === 'keeper' && s.log.length === attemptStart + 1) { mergeBook(keeperBook, readJson(KEEP, null)); keeperRec().tries++; storeKeeper(); } // another tab's tries first, then this one
   if (mode !== 'demo' && s.winner < 0) updateHud();
 }
 function settle() {
@@ -489,22 +490,25 @@ function kickOff() {
   anim = null; queue = []; botAt = -1; ended = false; pop = null; reveal = false; sheetChain = 0; lapse = null;
   layout(); updateHud();
 }
-function startMatch(m) {
+// What a match started now would be, from the settings as they are: read ONCE, here. A match keeps the plan it
+// started with, and the end card's button label and its action both come from one plan made when the card is shown,
+// so a setting changed mid-match (or in another tab) applies from the next match and the label says which kind it is.
+// A friendly: another pitch or a chosen bot level (Options). It is a whole match, but the ladder, the counts and the
+// records stay as they are. The first match is always the small pitch against level 1. `level` is the ladder rung.
+function matchPlan(m) {
+  const isFirst = m === 'bot' && save.played === 0, picked = set.get('bot'), pitch = isFirst ? 'small' : SIZES[set.get('pitch')] ? set.get('pitch') : 'classic';
+  return { first: isFirst, pitch, size: SIZES[pitch], friendly: m === 'bot' && !isFirst && (pitch !== 'classic' || picked !== 'ladder'), level: m === 'bot' ? (isFirst ? 0 : picked !== 'ladder' ? +picked - 1 : more.rung) : 0 };
+}
+let nextPlan = null, matchPitch = 'classic';
+function startMatch(m, plan = matchPlan(m)) {
   recEnd('quit');
   snd.unlock();
   mode = m; score = [0, 0]; game = 0; after = []; paused = false;
-  first = m === 'bot' && save.played === 0;
-  // A friendly: another pitch or a chosen bot level (Options). It is a whole match, but the ladder, the counts and the
-  // records stay as they are. The first match is always the small pitch against level 1.
-  const picked = set.get('bot');
-  matchSize = first ? SIZES.small : SIZES[set.get('pitch')] ?? SIZES.classic;
-  friendly = m === 'bot' && !first && (set.get('pitch') !== 'classic' || picked !== 'ladder');
-  matchChain = 0; matchLines = 0;
-  // In a bot match `level` is the ladder rung (0 to 7).
-  level = m === 'bot' ? (first ? 0 : picked !== 'ladder' ? +picked - 1 : more.rung) : 0;
+  first = plan.first; matchSize = plan.size; matchPitch = plan.pitch; friendly = plan.friendly; level = plan.level;
+  matchChain = 0; matchLines = 0; chainRecord = false; nextPlan = null;
   seats = [false, m === 'bot'];
   show(null); $('hud').classList.add('on'); $('turn').classList.add('on');
-  recStart({ mode: m, level: m === 'bot' ? levelOfRung(level) : level, rung: m === 'bot' ? level : undefined, first, ...(friendly ? { friendly: true } : {}) });
+  recStart({ mode: m, ...(m === 'bot' ? { level: levelOfRung(level), rung: level } : {}), first, ...(friendly ? { friendly: true } : {}) });
   kickOff();
 }
 function gameOver() {
@@ -551,15 +555,14 @@ function goalBurst(scorer) {
 function matchOver() {
   const winner = score[0] > score[1] ? 0 : 1, names = playerNames();
   let line = '', nextLabel = t('rematch');
-  chainRecord = false;
+  if (mode !== 'bot' || friendly) chainRecord = false;
   if (mode === 'bot' && friendly) {
     matchRung = level;
     line = t('friendlyLine', { level: rungName(more.rung) });
     fx('matchEnd', () => (winner === 0 ? [659, 880] : [330, 262]).forEach((f, i) => setTimeout(() => snd.tone(f, 0.18, 0.06, 'triangle'), 700 + i * 140)));
     $('endTitle').textContent = t(winner === 0 ? 'youWin' : 'botWins');
   } else if (mode === 'bot') {
-    const was = botResult();
-    chainRecord = matchChain >= 2 && best.chain(matchChain);
+    const was = botResult(); // it also saved the chain record: Menu or a reload in the pause before this card used to lose it
     if (more.rung !== was) nextLabel = t('playLevel', { level: rungName(more.rung) }); // the button starts this bot, so it is no rematch
     line = more.rung !== was ? t('nextUp', { level: rungName(more.rung) }) : t('nextUpAgain', { level: rungName(more.rung) });
     if (first) line = t(winner === 0 ? 'nowFullPitchRung' : 'nextFullPitch');
@@ -573,6 +576,13 @@ function matchOver() {
   }
   $('endTitle').style.color = INK[winner];
   $('endLine').textContent = line;
+  if (mode === 'bot') {
+    // The button starts exactly this plan. When the kind of match changes, the label names the kind.
+    nextPlan = matchPlan('bot');
+    const lv = { level: rungName(nextPlan.level) }, same = nextPlan.level === level && nextPlan.pitch === matchPitch;
+    if (nextPlan.friendly) nextLabel = friendly && same ? t('rematch') : t('playFriendly', lv);
+    else if (friendly) nextLabel = t('playLadder', lv);
+  }
   $('again').textContent = nextLabel;
   $('again').disabled = false;
   $('again').parentElement.hidden = false;
@@ -588,10 +598,12 @@ function botResult() {
   matchRung = level; ladderMine = true;
   save.played++;
   // A win climbs one rung of the ladder; two losses in a row step down one. The old `level` follows the rung.
-  if (winner === 0) { save.wins++; more.rung = Math.min(RUNGS - 1, level + 1); save.lossStreak = 0; best.top(level + 1); }
+  // The records are for classic ladder matches: the first match (small pitch) moves the ladder as it always did, but sets no record.
+  if (winner === 0) { save.wins++; more.rung = Math.min(RUNGS - 1, level + 1); save.lossStreak = 0; if (!first) best.top(level + 1); }
   else { more.rung = level; save.lossStreak++; if (save.lossStreak >= 2) { more.rung = Math.max(0, level - 1); save.lossStreak = 0; } }
   save.level = levelOfRung(more.rung);
   store(); storeMore();
+  chainRecord = !first && matchChain >= 2 && best.chain(matchChain);
   recEnd(winner === 0 ? 'won' : 'lost');
   botSaved = { s, was };
   return was;
@@ -926,13 +938,7 @@ const puzzlePar = (i = puzzle) => { if (!pars.has(i)) pars.set(i, solve(fromMove
 const keeperRec = (i = keeper) => keeperBook[KEEPER[i]?.id];
 const keeperSolved = () => KEEPER.filter(p => keeperBook[p.id]?.solved).length;
 function storeKeeper() {
-  const disk = readJson(KEEP, null);
-  if (disk && typeof disk === 'object') for (const [id, r] of Object.entries(disk)) {
-    if (!r || typeof r !== 'object') continue;
-    const mine = keeperBook[id];
-    if (!mine) keeperBook[id] = { ...r };
-    else { mine.tries = Math.max(Number(mine.tries) || 0, Number(r.tries) || 0); if (r.solved && !mine.solved) Object.assign(mine, { ...r, tries: mine.tries }); }
-  }
+  mergeBook(keeperBook, readJson(KEEP, null));
   return writeJson(KEEP, keeperBook);
 }
 function openKeeper() {
@@ -976,6 +982,7 @@ function keeperJudge() {
 }
 function keeperSaved() {
   ended = true;
+  mergeBook(keeperBook, readJson(KEEP, null));
   const r = keeperRec();
   if (!r.solved) { r.solved = true; r.at = r.tries; }
   storeKeeper();
@@ -1043,8 +1050,8 @@ function sayTurn(a) {
 function sayPick() {
   if (!legal(s).includes(keyDir)) return;
   const to = target(s, keyDir), b = viewBall(s.ball), p = viewBall(to), q = xy(s, to), dir = t(dirName(p.x - b.x, p.y - b.y));
-  const inNet = q.y < 0 || q.y > s.h, mine = (q.y < 0) === (s.turn === 0);
-  say(t(inNet ? (mine ? 'sayPickGoal' : 'sayPickOwn') : bounces(s, to) ? 'sayPickBounce' : 'sayPickEnds', { dir }));
+  // Played on a copy first: a point with ink is no "draw again" when the ball has nowhere to go from it.
+  say(t({ goal: 'sayPickGoal', own: 'sayPickOwn', stuck: 'sayPickStuck', bounce: 'sayPickBounce', ends: 'sayPickEnds' }[pickKind(s, keyDir, { clone, apply })], { dir }));
 }
 // The legal points swell: asked for by a tap on the ball, and shown after a tap or a key that reached nothing.
 function showWays(text) {
@@ -1192,7 +1199,9 @@ function showEnd(scoreText) {
   pictureBlob = null; clearToast();
   $('endMore').innerHTML = endMoreHtml(); $('endMore').hidden = !$('endMore').innerHTML;
   // Not on the daily card: its attempt and reload path belong to another change (lab-ff5h).
-  $('replay').disabled = mode === 'table' || mode === 'daily' || s.log.length - (setupInk() ? attemptStart : 0) < 1;
+  // The replay waits for the picture: started in the first 260 ms it used to stop the picture being made, and Save picture then did nothing.
+  const replayOk = !(mode === 'table' || mode === 'daily' || s.log.length - (setupInk() ? attemptStart : 0) < 1);
+  $('replay').disabled = true;
   if (picShown) URL.revokeObjectURL(picShown);
   picShown = '';
   $('pic').alt = t('pictureAlt');
@@ -1203,7 +1212,7 @@ function showEnd(scoreText) {
   setTimeout(() => {
     if (ask !== picAsk || screen !== 'end') return;
     const pc = picture(scoreText);
-    setTimeout(() => ask === picAsk && pc.toBlob(b => { if (!b || ask !== picAsk) return; pictureBlob = b; picShown = URL.createObjectURL(b); $('pic').src = picShown; }), 0);
+    setTimeout(() => ask === picAsk && pc.toBlob(b => { if (!b || ask !== picAsk) return; pictureBlob = b; picShown = URL.createObjectURL(b); $('pic').src = picShown; $('replay').disabled = !replayOk; }), 0);
   }, 260);
   $('hud').classList.remove('on'); $('turn').classList.remove('on');
   show('end');
@@ -1300,7 +1309,9 @@ function keyMove(e) {
   if (k) {
     e.preventDefault(); keyDir = keyPick(k, e.key);
     // No free point that way: a tick and the reason, where the arrow used to do nothing.
-    if (keyNone) { if (!e.repeat) { fx('missTap', () => snd.tone(150, 0.06, 0.05, 'sine', -40)); say(t('sayNone')); } } else sayPick();
+    // A held arrow cycles the ring about 16 times a second: it is announced once, when the key is let go.
+    if (e.repeat) keyHeld = true;
+    else if (keyNone) { fx('missTap', () => snd.tone(150, 0.06, 0.05, 'sine', -40)); say(t('sayNone')); } else sayPick();
     return;
   }
   if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -1379,7 +1390,7 @@ $('again').onclick = () => {
   } else if (mode === 'keeper') {
     if (keeper < KEEPER.length - 1 && openKeeper().has(keeper + 1)) startKeeper(keeper + 1);
     else { toMenu(); bookCard(); }
-  } else startMatch(mode);
+  } else startMatch(mode, mode === 'bot' && nextPlan ? nextPlan : undefined);
 };
 $('next').onclick = () => { show(null); game++; kickOff(); };
 $('savePic').onclick = savePicture;
@@ -1401,6 +1412,8 @@ $('optPause').onclick = () => openOptions('paused');
 $('optBack').onclick = () => { show(optionsFrom); if (optionsFrom === 'menu') refreshMenu(); };
 $('soundMenu').onclick = toggleSound;
 $('soundPause').onclick = toggleSound;
+let keyHeld = false;
+addEventListener('keyup', e => { if (keyHeld && arrow(e)) { keyHeld = false; if (canTap() && !keyNone) sayPick(); } });
 addEventListener('keydown', e => { if (isPauseKey(e)) { if (paused) resume(); else pause(); return; } keyMove(e); });
 addEventListener('resize', layout);
 onLeave(() => {
@@ -1454,6 +1467,7 @@ for (const id of ['langMenu', 'langPause']) {
 }
 
 window.__pitch = Object.freeze({
+  get matchChain() { return matchChain; }, get nextPlan() { return nextPlan; },
   get ready() { return !!s; },
   get mode() { return mode; },
   get screen() { return screen; },

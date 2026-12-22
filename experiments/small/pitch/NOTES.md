@@ -78,7 +78,7 @@ The pass lines below were written here after the build and after a first browser
 | Pace (weak 1) | "Quick" draws a 23-line bot turn in at most half the steady time and no line in under 90 ms; steady numbers unchanged (250/150/380 ms) | 6.7 s steady, 3.1 s quick (`bots.mjs`) |
 | Refusals and the live region (weak 2) | A tap on the ball and a tap on a used line each give their own fx and sentence and draw nothing; Enter with no ring answers; `#say` (polite) names the pick, what it does, and the bot's turn | Browser: fx `show` and `blocked`, segments unchanged; sentences as in `words.js` |
 | Cards (weak 3) | The between card never covers the ball where the sheet ended (20 px clear); the end card shows 8 ladder pips and one line about the match, and all of it fits at 360 x 740 and 320 x 568; on the 4 x 6 picture title and result are 8 px apart | Browser: card 66 to 218 px with the ball at 606; puzzle 9 picture title ends at 96.9, result starts at 119.9 (was overlapping) |
-| Keeper's pages (weak 4) | Eight pages; Blue cannot score; every way to end the turn is searched; at least one is safe and at most 40% are; Medium's own move is unsafe; an unsafe end is answered on screen by Red's scoring chain | Safe share % 38 30 28 25 22 19 13 6; mutation `--mutate=keeper` fails it; browser: page 1 unsafe then safe, saved under `pitch:keeper` |
+| Keeper's pages (weak 4) | Eight pages; Blue cannot score; every way to end the turn is searched; at least one is safe and at most 40% are; Medium's own move is unsafe; an unsafe end is answered on screen by Red's scoring chain | Safe share % 38 31 28 25 22 21 13 6 (distinct end positions, after the review); mutation `--mutate=keeper` fails it; browser: page 1 unsafe then safe, saved under `pitch:keeper` |
 | Stars and records (weak 5) | A puzzle solved in its fewest lines without the pencil's help earns a star; none after the pencil showed the way; records only from ladder matches and unassisted solves | Browser: puzzle 9 star saved, `pitch:stats.stars = {tiny:1}` |
 | Friendlies (weak 5) | A match on another pitch size or against a chosen level changes none of `pitch:more.rung`, `pitch:v1.played`, `wins`, records; recorded outcome `finished` | Browser step: see Checks |
 
@@ -94,7 +94,18 @@ Bugs fixed: picture header overlap on narrow pitches; between card over the bott
 - The Turkish pass caught two things this round's work had caused, both fixed: a pinned menu line, and the picture wider than its new button.
 - `kit/check/phone.mjs` was not run this round (the lead limited browser runs to the game's own check); read, it pins nothing this round changed.
 - Not run: reduced motion (the change is read from code), Firefox, WebKit. `polish()` runs for every phone in `PHONES`, so CI will be its first WebKit run; it adds about two bot matches of time.
-- Known: the Options card scrolls by about 100 px at 320 x 568 (the card scrolls; Back is below the fold).
+
+### Review round (2026-12-22, twelve findings from an independent read of the diff)
+
+- Records (`pitch:stats`) come only from classic ladder matches: the first match on the small pitch still moves the ladder, as it always did, and sets no record.
+- The bot's seed includes the animation clock (it did before this round, and a player's own timing already varies it), so the Quick pace can change which move a bot picks in the page. It was left alone: a new seed would change how the ladder plays. No line of `bots.mjs` depends on it; `bots.mjs` runs the sim with its own seeds and no clock.
+- A match keeps the plan it started with (`matchPlan`). The end card's button label and its action come from one plan made when the card is shown; when the kind changes the label says "Ladder match: …" or "Friendly vs …".
+- The chain record is saved with the deciding goal (`botResult`), not on the end card.
+- Keeper tries and records read what another tab saved before they count or compare (`mergeBook`, `records` in `extras.js`).
+- The replay button waits for the picture. A pick is announced from a played copy (`pickKind`), so a dead end is not called a bounce. A held arrow is announced once, on release.
+- The keeper card counts distinct end positions (page 1: 32 of 84) and says "positions".
+- The first-match arrows show only in a bot match. Level and rung are recorded only for bot matches, goals only where goals are counted.
+- Checked in the browser by named steps; findings 11 and 12 (arrows on a keeper's page, recording summaries) were fixed from reading and have no step.
 
 ### Settings (kit/settings, in the Options card; all spread into `rec.start`)
 

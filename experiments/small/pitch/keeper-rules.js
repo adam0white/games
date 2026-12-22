@@ -30,8 +30,10 @@ export function scoringChain(s, cap = CAP) {
   }
   return undefined;
 }
-// Every way Blue can finish this turn: { chain, safe, end } where end is 'pass' (turn handed over), 'goal', 'own' or
-// 'stuck'. safe: the turn passed and Red has no scoring chain. Gives null when there are more than `max` ways.
+// Every distinct position in which Blue's turn can end, each once with the first chain found that reaches it:
+// { chain, safe, end } where end is 'pass' (turn handed over), 'goal', 'own' or 'stuck'. Two chains that leave the
+// same ball point and the same ink are one position, whether the turn passed or the sheet ended. safe: the turn
+// passed and Red has no scoring chain. Gives null when there are more than `max` positions.
 export function turnEnds(s, max = 600) {
   const t = clone(s), p = t.turn, path = [], out = [], seen = new Set();
   let over = false;
@@ -39,9 +41,9 @@ export function turnEnds(s, max = 600) {
     for (const d of legal(t)) {
       if (over) return;
       const u = apply(t, d); path.push(d);
-      if (t.winner >= 0) out.push({ chain: path.slice(), safe: false, end: t.winner === p ? (t.how === 'goal' ? 'goal' : 'stuck-them') : t.how });
+      const key = t.ball + ':' + t.mask.join('');
+      if (t.winner >= 0) { if (!seen.has(key)) { seen.add(key); out.push({ chain: path.slice(), safe: false, end: t.winner === p ? (t.how === 'goal' ? 'goal' : 'stuck-them') : t.how }); } }
       else if (t.turn !== p) {
-        const key = t.ball + ':' + t.mask.join('');
         if (!seen.has(key)) { seen.add(key); const reply = scoringChain(t); if (reply === undefined) over = true; out.push({ chain: path.slice(), safe: reply === null, end: 'pass' }); }
       } else go();
       path.pop(); undo(t, u);
