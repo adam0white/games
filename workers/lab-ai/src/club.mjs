@@ -307,7 +307,8 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
           // goes), or none or no answer (this one stays, uncounted, as the README's accepted limit).
           if (!kh) throw error;
           let had = '';
-          try { had = await counter.clubMadeWith(day, kh); } catch (again) { console.error(again); throw error; }
+          // A stub whose call failed keeps failing (Cloudflare's Durable Object stub rule), so the record is read through a new one.
+          try { had = await env.BOARD.get(env.BOARD.idFromName('club:count')).clubMadeWith(day, kh); } catch (again) { console.error(again); throw error; }
           if (had === c) return json(200, { code: c, name: out.name }, origin);
           if (had) await club.clubDrop();
           throw error;

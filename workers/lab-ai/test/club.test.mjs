@@ -446,3 +446,21 @@ test('make: a refusal whose answer is lost still removes the losing club; a cap 
   const fast = await call(env2, '/lab-api/club/make', { name: 'Last', k: KEY(1) }); assert.equal(fast.status, 200);
   hold2(); assert.deepEqual(await slow, fast);
 });
+
+// Third review, 2026-12-22: a Durable Object stub whose call failed fails every later call, so the record is read through a new stub.
+test('make: after a lost count answer the first stub is dead, and the record is still read', async () => {
+  const env = fakeEnv(), real = env.BOARD.get.bind(env.BOARD); let lose = true;
+  env.BOARD.get = id => {
+    const obj = real(id); if (obj !== real(env.BOARD.idFromName('club:count'))) return obj;
+    let dead = false; // one stub: it breaks for good when a call on it fails
+    return new Proxy(obj, { get: (o, name) => (typeof o[name] !== 'function' ? o[name] : async (...a) => {
+      if (dead) throw new Error('stub is broken');
+      const out = await o[name](...a);
+      if (name === 'clubTake' && lose) { lose = false; dead = true; throw new Error('answer lost'); }
+      return out;
+    }) });
+  };
+  const lost = await call(env, '/lab-api/club/make', { name: 'Stub', k: KEY(1) });
+  assert.equal(lost.status, 200);
+  assert.deepEqual(await call(env, '/lab-api/club/make', { name: 'Stub', k: KEY(1) }), lost);
+});
