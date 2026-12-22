@@ -118,13 +118,13 @@ it.each(['halil', 'call'])(
     if (story === 'call') {
       const startingCall = {
         format: 'murmur-call/2',
-        variant: 'delivery',
+        variant: 'combined',
         before: MIDDLING,
         taps: [],
         savedAt: 1,
       };
       await page.addInitScript(({ key, record }) => localStorage.setItem(key, record), {
-        key: CALL_SAVE.delivery,
+        key: CALL_SAVE.combined,
         record: JSON.stringify(startingCall),
       });
     }

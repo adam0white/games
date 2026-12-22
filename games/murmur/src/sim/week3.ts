@@ -11,6 +11,8 @@ import { readDilan } from './hf4-read.ts';
 import type { Ctx, GameState, Moment, Opt } from './types.ts';
 import { eceClosed, saidNothing, shelfStands } from './week2.ts';
 
+// At 2 the frame stands, but the flat picture shows the first horizontal shelves at 3.
+const canClearShelf = (c: Ctx) => (is016Text(c) ? (c.flags.shelf ?? 0) >= 3 : shelfStands(c));
 const at = (h: number, m = 0) => h * 60 + m;
 const f = (s: GameState) => (s.flags.w3 ??= {});
 const opt = (
@@ -464,12 +466,12 @@ const central: Moment[] = [
     place: 'home',
     scene: (c) =>
       is016Text(c)
-        ? `Dilan is home. Mum texts from her flat. “Have you got an hour to sort these with me by video?” She’s found the whole beach photo. There’s Aylin, her hand on Dilan’s arm. ${shelfStands(c) ? 'Dilan’s shelf is full.' : 'The shelf is still in pieces.'}`
+        ? `Mum texts, “Can we sort photos by video for an hour?” She’s found the whole beach photo. Aylin’s hand is on Dilan’s arm. ${(c.flags.shelf ?? 0) >= 2 ? 'The shelf frame is up.' : 'The shelf still needs work.'}`
         : `${shelfStands(c) ? 'The shelf is standing.' : 'The shelf still needs work.'} Mum asks for an hour sorting photographs. One envelope contains the old beach photograph.`,
     pull: {
       to: 'shelf',
       line: wording('Do the shelf first. You have been meaning to.', (c) =>
-        shelfStands(c) ? 'Clear a space for the albums first.' : 'Get the shelf built first.',
+        canClearShelf(c) ? 'Clear a space for the albums first.' : 'Fit a shelf for the albums first.',
       ),
     },
     options: (c) => [
@@ -486,11 +488,11 @@ const central: Moment[] = [
       ),
       opt(
         'shelf',
-        shelfStands(c) ? 'Make room on the shelf.' : 'Work on the shelf.',
+        canClearShelf(c) ? 'Make room on the shelf.' : 'Work on the shelf.',
         'shelf',
         60,
         (x) =>
-          shelfStands(x)
+          canClearShelf(x)
             ? is016Text(x)
               ? 'Dilan cleared a shelf for Mum’s albums. An hour later the envelopes were still shut at Mum’s.'
               : 'She cleared a shelf for the albums. She had not sorted them with Mum.'

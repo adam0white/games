@@ -115,7 +115,7 @@ async function month(file: string, policy: typeof speak) {
 await month('halil-speak', speak);
 await month('halil-quiet', mostlyQuiet);
 
-for (const variant of ['delivery', 'collection']) {
+for (const variant of ['delivery', 'collection', 'combined']) {
   const file = `call-${variant}`;
   await open(file, `?with=call&call=${variant}`);
   const t = new Transcript();

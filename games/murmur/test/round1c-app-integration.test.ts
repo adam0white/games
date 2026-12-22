@@ -172,7 +172,7 @@ it.each(['0.15.0', '0.16.0'])(
       expect(label?.textContent).toContain('The other voice insists.');
       expect(guide).toContain('six times in a row');
       expect(result?.chosen).toBe('lie');
-      expect(page).toContain('She went with the other voice because it insisted.');
+      expect(page).toContain('The other voice insisted. She went with it.');
       expect(page).not.toContain('She turned that down');
     } else {
       expect(label?.textContent?.trim()).toBe('Other voice.');

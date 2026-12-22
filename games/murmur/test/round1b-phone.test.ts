@@ -232,7 +232,7 @@ async function wednesday(page: Page, card: 'table-3' | 'dinner-3') {
 it('keeps Wednesday dinner’s other voice clear of the choice area', async () => {
   await phone(async (page) => {
     await wednesday(page, 'dinner-3');
-    expect(await page.locator('.scene').textContent()).toContain('Mum is cutting the cake');
+    expect(await page.locator('.scene').textContent()).toContain('Mum cuts the cake');
     expect(
       await page.locator('.pull').evaluate((el) => {
         const words = el.getBoundingClientRect();

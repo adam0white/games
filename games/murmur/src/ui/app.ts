@@ -520,26 +520,35 @@ app.addEventListener('click', (event) => {
 });
 
 function infoPage() {
-  const insist =
-    (!s && screen === 'title') || (s && is016Text(s))
-      ? '<p>If Dilan goes against the other voice six times in a row in one week, it can insist too.</p>'
-      : '';
+  const edition = screen === 'title' ? readLog(readPref(SAVE)) : s;
+  const current = is016Text(edition ?? { version: GAME_VERSION });
+  const insist = current
+    ? '<p>If Dilan goes against the other voice six times in a row in one week, it can insist too.</p>'
+    : '';
   const content =
     screen === 'title'
-      ? '<h2>Dilan</h2><p>Dilan is thirty-three. She delivers parcels in Istanbul and assigns routes to other drivers.</p><p>There are two voices in her head. One is yours. The other got there first. Tap a choice to suggest it, or say nothing and let Dilan decide.</p>' +
-        insist
+      ? !current
+        ? '<h2>Dilan</h2><p>Dilan is thirty-three. She delivers parcels from a courier depot in Istanbul.</p><p>There are two voices in her head. One is yours. The other got there first.</p>'
+        : '<h2>Dilan</h2><p>Dilan is thirty-three. She delivers parcels in Istanbul and assigns routes to other drivers.</p><p>There are two voices in her head. One is yours. The other got there first. Tap a choice to suggest it, or say nothing and let Dilan decide.</p>' +
+          insist
       : screen === 'day'
         ? [
             '<h2>The two voices</h2>',
             '<p>Tap a choice to suggest it. Press and hold to insist. She can still say no. She may trust your advice less after a hold.</p>',
             '<p>You can insist twice a day. After two holds, every hold counts as a tap.</p>',
-            '<p>Dilan sometimes puts your advice in her own words or borrows someone else’s. You can whisper the phrase to suggest the choice beside it. It carries a little more weight than a tap. You can use each phrase once a day.</p>',
+            current
+              ? '<p>Dilan sometimes puts your advice in her own words or borrows someone else’s. You can whisper the phrase to suggest the choice beside it. It carries a little more weight than a tap. You can use each phrase once a day.</p>'
+              : '<p>If Dilan learns a phrase from you, you can sometimes whisper it back to her. It carries a little more weight than a tap. You can use each phrase once a day.</p>',
             insist,
             '<p>The pencil handwriting is the other voice. Choose “Say nothing” to let Dilan decide without your advice.</p>',
             '<p>Read beside “Your voice” to see how open Dilan is to your advice. Check each choice for an exception. When the choices differ, the ones that need a hold or are likely to fail say so.</p>',
-            '<p>A tick means Dilan chose what you suggested. She can trust both voices at once.</p>',
+            current
+              ? '<p>A tick means Dilan chose what you suggested. She can trust both voices at once.</p>'
+              : '<p>A tick next to your suggestion means Dilan chose it.</p>',
             '<p>If time runs out, she chooses for herself. Select “No timer” in the Game menu to keep a choice open until you answer.</p>',
-            '<p>Time passes faster between choices. The time you see includes what Dilan did. Next choice moves the clock to her next choice. It never skips one. After the last choice, End the day opens her evening page.</p>',
+            current
+              ? '<p>Time passes faster between choices. The time you see includes what Dilan did. Next choice moves the clock to her next choice. It never skips one. After the last choice, End the day opens her evening page.</p>'
+              : '<p>Time passes faster between choices. Next choice moves the clock to her next choice. It never skips one. After the last choice, End the day opens her evening page.</p>',
             '<p>Use “Pace and timer” in the Game menu to change the time between choices. The clock pauses here and in the menu.</p>',
             '<p class="desktop-only">Press Shift+Enter to insist on the selected choice.</p>',
           ].join('')
@@ -1268,9 +1277,10 @@ function drawDay() {
   const dn = document.getElementById('dayname');
   const ck = document.getElementById('clock');
   const at = s.card?.openedAt ?? journalMinute(s);
-  if (dn) dn.textContent = calendarDay(at);
+  const dayName = is016Text(s) ? calendarDay(at) : (DAY_NAMES[s.day] ?? '');
+  if (dn) dn.textContent = dayName;
   const ds = document.getElementById('dayshort');
-  if (ds) ds.textContent = calendarDay(at).slice(0, 3);
+  if (ds) ds.textContent = dayName.slice(0, 3);
   if (ck) ck.textContent = clock(at);
   const week = document.getElementById('week-label');
   if (week) {
@@ -1312,16 +1322,17 @@ function records(): MomentRecord[] {
 }
 
 function recordHtml(record: MomentRecord): string {
-  const followedPull = s && record.answer.pullWon && pullInsisted(s, record);
+  const current = s && is016Text(s);
+  const followedPull = current && s && record.answer.pullWon && pullInsisted(s, record);
   const yours = record.said
     ? `You ${record.insisted ? 'insisted on' : record.answer.whispered ? 'whispered' : 'suggested'} ${esc(quotedWords(record.answer.whispered ? sentenceWords(record.answer.whispered) : record.said.ink))}${record.said.id === record.chosen.id ? ' ✓' : followedPull ? '' : esc(otherChoiceWords(record))}`
     : `You said nothing${record.quiet === 'timeout' ? ' because time ran out' : ''}. She chose ${esc(quotedWords(record.chosen.ink))}`;
   const a = record.answer;
   const result = followedPull
-    ? ` She went with the other voice because it insisted.${record.said && a.said !== a.chosen ? ` She chose ${esc(quotedWords(record.chosen.ink))}` : ''}`
+    ? ` The other voice insisted. She went with it.${record.said && a.said !== a.chosen ? ` She chose ${esc(quotedWords(record.chosen.ink))}` : ''}`
     : '';
   const pending =
-    !record.completed && a.chosen !== 'none'
+    current && !record.completed && a.chosen !== 'none'
       ? record.moment === 'dinner-3' && a.chosen !== 'home'
         ? ' Dilan sits down for dinner.'
         : ['bus-8', 'bus-10'].includes(record.moment) && a.chosen === 'call'
@@ -1342,7 +1353,7 @@ function recordHtml(record: MomentRecord): string {
     insistCarries(s) &&
     !s.inputs.some((i) => i.kind === 'say' && i.insist) &&
     records().find((r) => r.answer.said && r.answer.said !== r.answer.chosen)?.answer.at === a.at;
-  return `<p class="record-yours">${yours}${result}${pending}</p>${reply ? `<p class="voice-label" data-voice="dilan">${answerVoice('dilan')}</p><p class="record-reply her notebook-text">${esc(quotedWords(sentenceWords(reply)))}</p>` : ''}${shift ? `<p class="trust-shift">${esc(shift)}</p>` : ''}${holdHint ? '<p class="hint">Next time, hold a choice to insist. It can cost trust.</p>' : ''}${thoughtHtml(a)}${a.learned ? `<p class="margin notebook-text">She remembers your advice this way: ${esc(quotedWords(sentenceWords(a.learned)))}</p>` : ''}`;
+  return `<p class="record-yours">${yours}${result}${pending}</p>${reply ? `<p class="voice-label" data-voice="dilan">${answerVoice('dilan')}</p><p class="record-reply her notebook-text">${esc(quotedWords(sentenceWords(reply)))}</p>` : ''}${shift ? `<p class="trust-shift">${esc(shift)}</p>` : ''}${holdHint ? '<p class="hint">Next time, hold a choice to insist. It can cost trust.</p>' : ''}${thoughtHtml(a)}${a.learned ? `<p class="margin notebook-text">${current ? 'She remembers your advice this way:' : 'She keeps these words in mind:'} ${esc(quotedWords(sentenceWords(a.learned)))}</p>` : ''}`;
 }
 
 /** Long enough for a screen reader to take an announcement from the live region. */
@@ -1450,7 +1461,9 @@ function choiceAvailable(at = performance.now()) {
 const guideChoiceWords = () =>
   noTimer
     ? '↓ Guide Dilan’s week. Tap a choice or say nothing to let her decide without your advice.'
-    : '↓ Tap a choice. The timer runs during the guide. If it runs out, she decides without your advice.';
+    : s && !is016Text(s)
+      ? '↓ Guide Dilan’s week. Tap a choice. Time out: she decides without your advice.'
+      : '↓ Tap a choice. The timer runs during the guide. If it runs out, she decides without your advice.';
 
 function drawSheet() {
   if (!s) return;
@@ -1524,7 +1537,7 @@ function drawSheet() {
   if (tutorial === 'result' && s.answer) {
     el.insertAdjacentHTML(
       'afterbegin',
-      '<p class="tutorial-prompt" data-tutorial-consequence>Read what Dilan did above. <button data-tutorial-skip>Skip guide</button></p>',
+      `<p class="tutorial-prompt" data-tutorial-consequence>Read ${is016Text(s) ? 'what Dilan did' : 'Dilan’s answer'} above. <button data-tutorial-skip>Skip guide</button></p>`,
     );
     el.querySelector('[data-tutorial-skip]')?.addEventListener('click', finishTutorial);
   }
@@ -1565,6 +1578,7 @@ function drawSheet() {
 
 function cardHtml(v: CardView): string {
   if (!s) return '';
+  const current = is016Text(s);
   const recalled = cardThought(s, v);
   const tYou = trustOf(s, YOU);
   const tPull = trustOf(s, PULL);
@@ -1592,11 +1606,15 @@ function cardHtml(v: CardView): string {
   const opts = options
     .map(
       (o) =>
-        `<button class="opt" data-o="${esc(o.id)}" aria-keyshortcuts="Shift+Enter" ${describedBy} title="${holdLimit || 'Tap to suggest. Hold or press Shift+Enter to insist.'}"><span class="fill"></span><span class="ink" data-trust="${trust}">${esc(choiceWords(o.ink))}</span>${shared ? '' : `<span class="lean">${willingnessWords(o.lean, o.pushed, capped)}</span>`}</button>`,
+        `<button class="opt" data-o="${esc(o.id)}" aria-keyshortcuts="Shift+Enter" ${describedBy} title="${holdLimit || 'Tap to suggest. Hold or press Shift+Enter to insist.'}"><span class="fill"></span><span class="ink" data-trust="${trust}">${esc(choiceWords(o.ink))}</span>${shared || (!current && o.willingness === 'tap') ? '' : `<span class="lean">${willingnessWords(o.lean, o.pushed, capped)}</span>`}</button>`,
     )
     .join('');
+  const phrase = v.whisper && esc(quotedWords(sentenceWords(v.whisper.phrase)));
+  const whisperLabel = current
+    ? `Whisper ${phrase} · ${esc(choiceWords(options.find((o) => o.id === v.whisper?.option)?.ink ?? ''))}`
+    : `Whisper a phrase she learned: ${phrase}`;
   const whisper = v.whisper
-    ? `<button class="whisper" id="whisper" data-o="${esc(v.whisper.option)}" ${shared ? 'aria-describedby="shared-willingness"' : ''}><span class="whisper-words">Whisper ${esc(quotedWords(sentenceWords(v.whisper.phrase)))} · ${esc(choiceWords(options.find((o) => o.id === v.whisper?.option)?.ink ?? ''))}</span>${shared || whisperWillingness === 'tap' ? '' : `<span class="lean">${willingnessWords(v.whisper.lean, v.whisper.lean)}</span>`}</button>`
+    ? `<button class="whisper" id="whisper" data-o="${esc(v.whisper.option)}" ${shared ? 'aria-describedby="shared-willingness"' : ''}><span class="whisper-words">${whisperLabel}</span>${shared || whisperWillingness === 'tap' ? '' : `<span class="lean">${willingnessWords(v.whisper.lean, v.whisper.lean)}</span>`}</button>`
     : '';
   const words = sceneWords(s, v.scene, s.card?.openedAt ?? s.minute);
   return `<div class="card">
@@ -1605,8 +1623,8 @@ function cardHtml(v: CardView): string {
         <div class="card-copy">
           <p class="scene">${esc(words)}</p>
           ${resolve}${forecast}${recalled ? `<p class="stayed notebook-text">${esc(attributedWords(recalled))} <span class="who">she thinks.</span></p>` : ''}
-          ${v.borrowed ? '<p class="hint">If you say nothing, the other voice can sound like you.</p>' : ''}
-          ${v.hint && tutorial === 'off' && insistCarries(s) ? `<p class="hint">${esc(v.hint === 'Press and hold an option to insist.' ? 'A tap suggests. Hold only if you want to insist.' : v.hint)}</p>` : ''}
+          ${v.borrowed ? `<p class="hint">${current ? 'If you say nothing, the other voice can sound like you.' : 'The other voice can use your words if you stay quiet.'}</p>` : ''}
+          ${v.hint && tutorial === 'off' && insistCarries(s) ? `<p class="hint">${esc(current && v.hint === 'Press and hold an option to insist.' ? 'A tap suggests. Hold only if you want to insist.' : v.hint)}</p>` : ''}
         </div>
       </div>
     </div>
@@ -1838,36 +1856,37 @@ function evening() {
 }
 
 function pageHtml(pg: Page, events: readonly RecapEvent[]): string {
+  const current = !!s && is016Text(s);
   const k = pg.day * 7;
-  const recap = dayRecap(pg.day, events, pg);
+  const recap = dayRecap(pg.day, events, pg, current);
   const kept = recap.checks
     .map(
       ({ label, event }, i) =>
-        `<li class="kept">${tick(k + i)}<span class="sr-only">kept: </span>${esc(recapLabel(label, false, recap.factBased, event))}</li>`,
+        `<li class="kept">${tick(k + i)}<span class="sr-only">kept: </span>${esc(recapLabel(label, false, recap.factBased, event, current))}</li>`,
     )
     .join('');
   const missed = recap.missed
     .map(
       (x) =>
-        `<li class="missed"><span class="sr-only">missed: </span><s>${esc(recapLabel(x, true, recap.factBased))}</s></li>`,
+        `<li class="missed"><span class="sr-only">missed: </span><s>${esc(recapLabel(x, true, recap.factBased, undefined, current))}</s></li>`,
     )
     .join('');
   const resolves = pg.resolves
     .map(
       (r, i) =>
-        `<li>${tally(r.marks, k + 3 + i)}<span class="notebook-text">${esc(r.label === LABEL.alarm ? 'get up by seven' : r.label === LABEL.bedtime ? (pg.day >= 15 ? 'go to bed earlier' : 'put my phone down by 21:55') : r.label)}</span></li>`,
+        `<li>${tally(r.marks, k + 3 + i)}<span class="notebook-text">${esc(!current ? r.label : r.label === LABEL.alarm ? 'get up by seven' : r.label === LABEL.bedtime ? (pg.day >= 15 ? 'go to bed earlier' : 'put my phone down by 21:55') : r.label)}</span></li>`,
     )
     .join('');
   const phrases = pg.phrases
     .map(
       (ph) =>
-        `<span class="phrase notebook-text" style="opacity:${(0.45 + clamp(ph.weight, 0, 1) * 0.55).toFixed(2)};font-size:${(19 + clamp(ph.weight, 0, 1) * 8).toFixed(0)}px">${esc(ph.text)}${ph.text === 'Make time to talk' ? ' (listen to Mum)' : ph.text === 'Make time for the call' ? ' (ring Mum)' : ''}</span>`,
+        `<span class="phrase notebook-text" style="opacity:${(0.45 + clamp(ph.weight, 0, 1) * 0.55).toFixed(2)};font-size:${(19 + clamp(ph.weight, 0, 1) * 8).toFixed(0)}px">${esc(ph.text)}${!current ? '' : ph.text === 'Make time to talk' ? ' (listen to Mum)' : ph.text === 'Make time for the call' ? ' (ring Mum)' : ''}</span>`,
     )
     .join('');
   const alone = [...new Set(pg.turnedAlone)]
     .map(
       (x) =>
-        `<p class="notebook-text her">${x === 'Put your feet on the floor' ? 'I got up on my own this morning.' : 'I remembered this on my own.'} ${esc(quotedWords(sentenceWords(x)))}</p>`,
+        `<p class="notebook-text her">${!current ? 'I did that without your advice.' : x === 'Put your feet on the floor' ? 'I got up on my own this morning.' : 'I remembered this on my own.'} ${esc(quotedWords(sentenceWords(x)))}</p>`,
     )
     .join('');
   return `<h2 class="notebook-text dayhead">${esc(DAY_NAMES[pg.day] ?? '')}, in bed</h2>
@@ -1876,7 +1895,7 @@ function pageHtml(pg: Page, events: readonly RecapEvent[]): string {
     ${alone}
     ${kept || missed ? `<div class="block"><p class="label">Plans she kept or missed</p><ul class="km">${kept}${missed}</ul></div>` : ''}
     ${resolves ? `<div class="block"><p class="label">What she wants to do</p><p class="soft">More pencil strokes mean she wants it more.</p><ul class="resolves">${resolves}</ul></div>` : ''}
-    <div class="block"><p class="label">${pg.day >= 15 ? 'What she remembers' : 'What she thinks of you'}</p><p class="notebook-text to-you">${esc(aboutYouWords(pg, s?.pages ?? [], records(), s?.version))}</p></div>
+    <div class="block"><p class="label">${current && pg.day >= 15 ? 'What she remembers' : 'What she thinks of you'}</p><p class="notebook-text to-you">${esc(aboutYouWords(pg, s?.pages ?? [], records(), s?.version))}</p></div>
     ${phrases ? `<div class="block margin-list"><p class="label">Words she is starting to use · larger words mean more practice</p><div class="phrases">${phrases}</div></div>` : ''}`;
 }
 
@@ -1908,7 +1927,7 @@ function ending() {
   app.innerHTML = `${header()}<div class="page notebook">
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}
     <div class="page-body">${finalHtml(s, f, events, weekRecords)}
-    ${!canAnotherWeek(s) ? '<p class="soft">New game replaces all three weeks. To play Halil’s month, choose “To the title page” in the menu. The call opens after both stories.</p>' : ''}
+    ${is016Text(s) && !canAnotherWeek(s) ? '<p class="soft">New game replaces all three weeks. To play Halil’s month, choose “To the title page” in the menu. The call opens after both stories.</p>' : ''}
     <section class="another-week">
     <div class="page-actions actions end-actions">
       <button id="send">Feedback</button>
@@ -1946,21 +1965,21 @@ function ending() {
   document.getElementById('send')?.addEventListener('click', () => feedback());
 }
 
-function stripHtml(f: Final, events: readonly RecapEvent[]): string {
+function stripHtml(f: Final, events: readonly RecapEvent[], current: boolean): string {
   const short = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
   const strip = f.strip
     .map((d, i) => {
-      const recap = dayRecap(d.day, events, d);
+      const recap = dayRecap(d.day, events, d, current);
       const kept = recap.checks
         .map(
           ({ label, event }, j) =>
-            `<details class="recap-check kept" data-recap-event="${esc(event.moment)}"><summary>${tick(i * 5 + j)}<span class="sr-only">kept: </span>${esc(recapLabel(label, false, recap.factBased, event))}</summary><p><time>${clock(event.end)}</time> ${esc(event.text)}</p></details>`,
+            `<details class="recap-check kept" data-recap-event="${esc(event.moment)}"><summary>${tick(i * 5 + j)}<span class="sr-only">kept: </span>${esc(recapLabel(label, false, recap.factBased, event, current))}</summary><p><time>${clock(event.end)}</time> ${esc(event.text)}</p></details>`,
         )
         .join('');
       const missed = recap.missed
         .map(
           (x) =>
-            `<span class="missed"><span class="sr-only">missed: </span><s>${esc(recapLabel(x, true, recap.factBased))}</s></span>`,
+            `<span class="missed"><span class="sr-only">missed: </span><s>${esc(recapLabel(x, true, recap.factBased, undefined, current))}</s></span>`,
         )
         .join('');
       return `<div class="sday"><span class="notebook-text">${short[weekdayOf(d.day)] ?? ''}</span>${kept}${missed}</div>`;
@@ -1975,6 +1994,7 @@ function finalHtml(
   events: readonly RecapEvent[],
   weekRecords: readonly MomentRecord[],
 ): string {
+  const current = is016Text(state);
   const week = weekOf(state.day);
   const drafts = state.past ?? [];
   const weekLabel = ['First week', 'Second week', 'Third week'];
@@ -1982,8 +2002,8 @@ function finalHtml(
   const finalInput = finalInputWords(state, weekRecords);
   const noteLabel = finalNoteLabel(state, f);
   const led = choicesThatLedHere(state, weekRecords);
-  const threads = week === 1 ? recapThreads(f.threads ?? [], events) : (f.threads ?? []);
-  const saturday = dayRecap(state.day, events).highlights;
+  const threads = week === 1 ? recapThreads(f.threads ?? [], events, current) : (f.threads ?? []);
+  const saturday = dayRecap(state.day, events, undefined, current).highlights;
   const outcome =
     week === 1
       ? f.sent === 'send'
@@ -2010,7 +2030,7 @@ function finalHtml(
     ${followUps.length ? `<div class="block threads">${followUps.map((x) => `<p class="n">${esc(x)}</p>`).join('')}</div>` : ''}
     <div class="block hands"><p class="label">Trust in the two voices</p>${handsHtml(f, followedWords(state, weekRecords))}</div>
     <p class="soft">Ticks mark plans she kept. She crosses out plans she missed.</p>
-    <div class="week-pages">${drafts.map((prior, index) => `<div class="block first-week"><p class="label">${weekLabel[index]}</p>${index > 0 || prior.sent === 'send' ? `<p class="n">${esc(prior.line)}</p>` : ''}${stripHtml(prior, events)}</div>`).join('')}<div class="block current-week"><p class="label">${weekLabel[week - 1]}</p>${stripHtml(f, events)}</div></div>
+    <div class="week-pages">${drafts.map((prior, index) => `<div class="block first-week"><p class="label">${weekLabel[index]}</p>${index > 0 || prior.sent === 'send' ? `<p class="n">${esc(prior.line)}</p>` : ''}${stripHtml(prior, events, current)}</div>`).join('')}<div class="block current-week"><p class="label">${weekLabel[week - 1]}</p>${stripHtml(f, events, current)}</div></div>
     <details class="final-tally"><summary>Your recorded choices</summary><div id="notebook-tally">${notebookTally(state)}</div></details></details>`;
 }
 

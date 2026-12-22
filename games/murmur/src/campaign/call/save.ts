@@ -3,11 +3,12 @@
 import { completed } from '../../sim/facts.ts';
 import type { GameState } from '../../sim/types.ts';
 import { load as loadHalil } from '../halil/save.ts';
-import { type Before, type Call, type CallVariant, replay, TAPS, type Tap } from './rules.ts';
+import { type Before, CALL_VARIANTS, type Call, type CallVariant, replay, TAPS, type Tap } from './rules.ts';
 
 export const CALL_SAVE = {
   delivery: 'murmur-call-delivery-v2',
   collection: 'murmur-call-collection-v2',
+  combined: 'murmur-call-combined-v2',
 } as const;
 /** Written when Dilan's first week ends. It stays when the week itself is replaced. */
 export const FINISHED = 'murmur-finished-v1';
@@ -93,10 +94,12 @@ function readCall(store: Store, variant: CallVariant): CallRecord | null {
 /** The title opens the last script played. A script link opens only that script's record. */
 export function loadCall(store: Store, variant?: CallVariant): CallRecord | null {
   if (variant) return readCall(store, variant);
-  const delivery = readCall(store, 'delivery');
-  const collection = readCall(store, 'collection');
-  if (!delivery) return collection;
-  return collection && collection.savedAt > delivery.savedAt ? collection : delivery;
+  let latest: CallRecord | null = null;
+  for (const script of CALL_VARIANTS) {
+    const saved = readCall(store, script);
+    if (saved && (!latest || saved.savedAt > latest.savedAt)) latest = saved;
+  }
+  return latest;
 }
 
 /** An old call save only makes the call available from the title. Its facts and taps are obsolete. */

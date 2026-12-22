@@ -333,7 +333,7 @@ const monday: Moment[] = [
     pull: stayInBed,
     scene: wording(
       'It is 06:40 on Monday. Her alarm rings. The unfinished shelf is in the corner.',
-      'Her alarm rings. Dilan promised herself she’d be up before the second one at seven. The unfinished shelf is in the corner.',
+      'Her alarm rings. Dilan meant to be up by seven. The shelf is still in pieces.',
     ),
   },
   {
@@ -678,7 +678,7 @@ const tuesday: Moment[] = [
         placeId: 'canteen',
         done: (c) =>
           is016Text(c)
-            ? `Ece said the new caretaker at Lale Apartmanı (Lale Apartments) let her sit on the step for a cup of tea.${c.flags.helpedEce ? ' She’d found yesterday’s street by herself too.' : ''} Then she talked about her aunt’s football team. ${c.flags.late ? 'Dilan’s late start cost the afternoon vans forty minutes.' : 'Dilan learned the offside rule, again.'}`
+            ? `Ece said the new caretaker at Lale Apartmanı (Lale Apartments) let her sit on the step for a cup of tea.${c.flags.helpedEce ? ' She’d found the street yesterday with Dilan’s directions.' : ''} Then she talked about her aunt’s football team. ${c.flags.late ? 'Dilan’s late start cost the afternoon vans forty minutes.' : 'Dilan learned the offside rule, again.'}`
             : `Ece said the new caretaker at Lale Apartmanı let her sit on the step, for the length of a tea.${c.flags.helpedEce ? ' She had found the street by herself.' : ''} Then she talked about her aunt’s football team. ${c.flags.late ? 'The afternoon deliveries went out forty minutes late.' : 'Dilan learned the offside rule, again.'}`,
       },
       {
@@ -854,7 +854,7 @@ const wednesday: Moment[] = [
     place: 'aylin',
     scene: wording(
       'Mum is cutting a cake nobody asked her to bring. “Are you eating properly?”',
-      'Mum cuts the cake. “Are you eating properly?” Last night Dilan ate her supper standing at the sink.',
+      'Mum cuts the cake. “Are you eating properly?”',
     ),
     pull: {
       to: 'yes',

@@ -75,7 +75,8 @@ describe('Ece, the courier of The Stairwell', () => {
       'Ece said the new caretaker at Lale Apartmanı (Lale Apartments) let her sit on the step for a cup of tea.',
     );
     expect(tuesday(false)).not.toContain('by herself');
-    expect(tuesday(true)).toContain('She’d found yesterday’s street by herself too.');
+    expect(tuesday(true)).toContain('Dilan’s directions');
+    expect(tuesday(false)).not.toContain('Dilan’s directions');
   });
   it('lives with an aunt and has no child', () => {
     expect(tuesday(false)).toContain('her aunt’s football team');

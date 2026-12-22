@@ -57,7 +57,7 @@ The forecast and the actual choice both use `pullFor` in `src/sim/game-hf4.ts`. 
 
 ## What the player sees
 
-The card says “The other voice insists.” If Dilan follows it, the journal says why. The live journal remembers the forecast in memory. After a restore it uses the facts before that card and, for a qualifying first-week streak, replays to the card to check trust. The save has no new field. Seed 1000 in `test/round1c-app-integration.test.ts` checks the card, guide, result and restored record against 0.15.0.
+The card says “The other voice insists.” If Dilan follows it, the journal records both events. The choice alone cannot establish why she made it. The live journal remembers the forecast in memory. After a restore it uses the facts before that card and, for a qualifying first-week streak, replays to the card to check trust. The save has no new field. Seed 1000 in `test/round1c-app-integration.test.ts` checks the card, guide, result and restored record against 0.15.0.
 
 The 0.16 story gives Aylin the hand left in the cropped photo. On the last Saturday Dilan asks to do the photos with Mum if she spent Tuesday on the shelf. If they sorted the photos together, she asks for a copy with all three of them in it. See `test/week-three.test.ts`. Keep the old simulation words behind the edition check. The Saturday hashes in `test/edition.test.ts` include those words.
 

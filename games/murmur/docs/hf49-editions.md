@@ -1,6 +1,8 @@
 # Current Murmur rules
 
-2026-12-21. New weeks use 0.16.0. Saved 0.15.0 weeks keep the 0.15.0 rules and text. A local 0.14.0 log still replays into 0.15.0, including at the second Saturday. The existing exception for 0.14.0 guests remains. See [the measurements](other-voice-0.16.md) and the three runs pinned in `test/edition.test.ts`.
+2026-12-21. New weeks use 0.16.0. Saved 0.15.0 weeks keep the 0.15.0 rules and text. A local 0.14.0 log still replays into 0.15.0, including at the second Saturday. The existing exception for 0.14.0 guests remains. See [the measurements](other-voice-0.16.md) and the three runs pinned in `test/edition.test.ts`. The six rendered plays in `test/edition-render.test.ts` compare the words readers see with the transcripts from e5953aab. When an interrupted migration leaves a stale packed copy, `openWeek` replays the log if it contains everything needed to continue. See the interruption test in `test/week-save.test.ts`.
+
+The October call keeps each script under its own `murmur-call-<variant>-v2` key. The default at `?with=call` is `combined`. Append `&call=delivery` or `&call=collection` for the original scripts. The title opens the most recent call. See `test/call-resume.test.ts` for the original words at each step.
 
 Decision, 2026-12-16: the owner reversed the cut below: "Keep Dilan's third week, we'll improve quality later." Edition 0.15.0 is three weeks long. The third week follows the new second week in the one story, with a tap strength of 0.6. Only lines that contradicted the second week were changed. The outcomes week stays out: it was a separate story for the same six days. A 0.14.0 week is played again from its inputs and goes on, because its two weeks play the same here.
 

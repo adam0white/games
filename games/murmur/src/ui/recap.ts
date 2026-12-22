@@ -84,19 +84,30 @@ const CHECK_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   'my word to Ece': ['close-with-ece'],
 };
 
-export function recapLabel(label: string, missed = false, factBased = false, event?: RecapEvent): string {
-  if (label === LABEL.alarm) return 'get up by seven';
-  if (label === LABEL.bedtime) return 'put the phone down by 21:55';
+export function recapLabel(
+  label: string,
+  missed = false,
+  factBased = false,
+  event?: RecapEvent,
+  current = true,
+): string {
+  if (current && label === LABEL.alarm) return 'get up by seven';
+  if (current && label === LABEL.bedtime) return 'put the phone down by 21:55';
   if (missed && !factBased && label === LABEL.mum) return 'evening call to Mum';
   if (label === LABEL.mum && event?.day !== undefined && event.call === false) return 'time with Mum';
-  if (label === LABEL.six) return 'help Aylin at six';
+  if (current && label === LABEL.six) return 'help Aylin at six';
   if (label === LABEL.aylin) return 'dinner with Aylin';
   if (label === 'my board practice with Ece') return 'practise using the delivery board with Ece';
   if (label === 'my word to Ece') return 'close the depot with Ece';
   return label.replace(/^my /u, '');
 }
 
-export function dayRecap(day: number, events: readonly RecapEvent[], page?: Pick<Page, 'kept' | 'missed'>) {
+export function dayRecap(
+  day: number,
+  events: readonly RecapEvent[],
+  page?: Pick<Page, 'kept' | 'missed'>,
+  current = true,
+) {
   const today = events.filter((event) => (event.day ?? Math.floor((event.start - DAY0) / 1440) + 1) === day);
   const choices = today.filter((event) => !event.moment.includes(':') && event.text);
   const factBased = events.some((event) => event.day !== undefined);
@@ -111,11 +122,12 @@ export function dayRecap(day: number, events: readonly RecapEvent[], page?: Pick
       )
     : undefined;
   const checks = (page?.kept ?? []).flatMap((label) => {
+    if (!current && label === LABEL.six) return [];
     const event =
       label === LABEL.mum
         ? (today.find((candidate) => candidate.fulfilled && isCall(candidate)) ?? timeWithMum)
         : today.find((candidate) => candidate.fulfilled && CHECK_ACTIONS[label]?.includes(candidate.action));
-    if (label === 'my word to Ece' && event) {
+    if (current && label === 'my word to Ece' && event) {
       const close = choices.find((item) => item.moment === 'hands-12');
       if (close) return [{ label, event: { ...event, text: `${event.text} ${close.text}`, end: close.end } }];
     }
@@ -123,8 +135,8 @@ export function dayRecap(day: number, events: readonly RecapEvent[], page?: Pick
   });
   // Select one key scene and the end of the day. Always include a completed call when one occurred.
   const selected = new Set([
-    choices.find((event) => event.moment === 'lunch-1'),
-    choices.find((event) => event.moment === PREFERS.get(day)),
+    current && choices.find((event) => event.moment === 'lunch-1'),
+    (current || day <= 5) && choices.find((event) => event.moment === PREFERS.get(day)),
     choices.findLast(isCall),
     choices.at(-1),
   ]);
@@ -137,7 +149,11 @@ export function dayRecap(day: number, events: readonly RecapEvent[], page?: Pick
 }
 
 /** Keep the week-one follow-ups in order and quote the actions the notebook captured. */
-export function recapThreads(threads: readonly string[], events: readonly RecapEvent[]): string[] {
+export function recapThreads(
+  threads: readonly string[],
+  events: readonly RecapEvent[],
+  current = true,
+): string[] {
   const tiedToMoment: [RegExp, RegExp][] = [
     [/^Ece (has her own columns|never asked)/u, /^shadow-4$/u],
     [/^Ece still thinks it was her scanner/u, /^ece-4$/u],
@@ -149,7 +165,9 @@ export function recapThreads(threads: readonly string[], events: readonly RecapE
   return threads.flatMap((line) => {
     const source = tiedToMoment.find(([opening]) => opening.test(line))?.[1];
     const event = source ? events.findLast((candidate) => source.test(candidate.moment)) : undefined;
-    if (!event && line.startsWith('Aylin came to help')) return [line];
-    return event ? [event.moment === 'shadow-4' ? `Ece, Thursday. ${event.text}` : event.text] : [];
+    if (current && !event && line.startsWith('Aylin came to help')) return [line];
+    return event
+      ? [current && event.moment === 'shadow-4' ? `Ece, Thursday. ${event.text}` : event.text]
+      : [];
   });
 }

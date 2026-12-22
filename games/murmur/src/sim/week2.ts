@@ -228,13 +228,13 @@ const back: Moment = {
     [
       c.flags.late ? 'It is 08:25. Ece was here at seven.' : 'It is 08:05.',
       is016Text(c)
-        ? 'Murat hands Ece the keys. “Friday, you close the depot. Alone.” “Can Dilan stay?” “Yes. You check the parcels and set the alarm.”'
+        ? 'Murat hands Ece the keys. “Friday, you close the depot. Alone.” “Can Dilan stay?” “Yes. You set the alarm.”'
         : 'Murat puts his keys in front of Ece. “Friday, you close the depot. Alone.”',
       blamed(c)
         ? 'She has copied out four pages of parcel numbers. “I don’t trust my scanner. Not after last Tuesday.”'
         : completed(c, 'mistake-2:own') || completed(c, 'ece-4:tell')
           ? is016Text(c)
-            ? `Ece has put a note on the board. “Sent a van to the wrong loading bay. That was me. Ece.” She tells Dilan, “${completed(c, 'mistake-2:own') ? 'Murat said you owned up about the depot.' : 'You told me when it was you.'}”`
+            ? `A note on the board reads, “Wrong bay. That was me. Ece.” She tells Dilan, “${completed(c, 'mistake-2:own') ? 'Murat said you owned up about the depot.' : 'You told me when it was you.'}”`
             : 'There is a note on the board: “Wrong bay. That was me. Ece.” “It’s what you did,” she tells Dilan.'
           : 'She has washed two cups, and one of them is Dilan’s.',
     ].join(' '),
@@ -1029,7 +1029,7 @@ const thursday: Moment[] = [
           : 'Mum has asked Dilan to call when she gets home.';
       return c.flags.w2?.practice === 'thursday'
         ? is016Text(c)
-          ? `Dilan is outside the depot. Ece is waiting inside for the practice Dilan promised.\n${own}`
+          ? `Dilan is home. Ece is waiting at the depot for the practice Dilan promised.\n${own}`
           : `Ece waits at the depot for them to practise.\n${own}`
         : `Dilan is home and can still choose how to spend her evening.\n${own}`;
     },
@@ -1067,12 +1067,12 @@ const thursday: Moment[] = [
       {
         id: 'own',
         ink: !shelfStands(c)
-          ? c.flags.w2?.practice === 'thursday'
+          ? !is016Text(c) && c.flags.w2?.practice === 'thursday'
             ? 'Go home. Finish the shelf.'
             : 'Finish the shelf.'
           : c.flags.gym
             ? 'Take the bag to the gym.'
-            : is016Text(c) && c.flags.w2?.practice !== 'thursday'
+            : is016Text(c)
               ? 'Call Mum.'
               : 'Go home. Call Mum.',
         label: !shelfStands(c) ? 'finish the shelf' : c.flags.gym ? 'go to the gym' : 'call Mum',
@@ -1095,10 +1095,7 @@ const thursday: Moment[] = [
       },
       {
         id: 'sit',
-        ink:
-          is016Text(c) && c.flags.w2?.practice === 'thursday'
-            ? 'Go home and sit down for a bit.'
-            : 'Sit down for a bit.',
+        ink: 'Sit down for a bit.',
         label: 'sit at home',
         action: 'rest',
         duration: 40,
@@ -1626,7 +1623,7 @@ export function weekTwoLine(s: GameState): string {
   if (chosen === 'answer' && is016Text(s)) {
     return tookKeysHome(s)
       ? 'Ece could bring the keys back on Monday. Dilan took her tea to the window. Nobody needed her for an hour.'
-      : 'After replying to Ece, Dilan took her tea to the window. Nobody needed her for an hour.';
+      : `After ${saidNothing(s) ? 'writing to Ece' : 'replying to Ece'}, Dilan took her tea to the window. Nobody needed her for an hour.`;
   }
   if (chosen === 'answer')
     return 'She sent it, and took her tea to the window, and nobody needed her for an hour.';

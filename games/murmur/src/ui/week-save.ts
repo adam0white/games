@@ -184,5 +184,6 @@ export async function openWeek(log: WeekLog, show: (day: number) => void): Promi
   const packed = await inStore<Uint8Array<ArrayBuffer> | undefined>('readonly', (store) =>
     store.get(log.id),
   ).catch(() => undefined);
-  return packed ? unpackWeek(packed, log) : rebuildWeek(log, show);
+  const restored = packed ? await unpackWeek(packed, log) : null;
+  return restored ?? rebuildWeek(log, show);
 }
