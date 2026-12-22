@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
-import { syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy } from '../experiments/kit/account.js';
+import { createAccount, signIn, signOut, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
 import { savedGames, resetGames } from '../experiments/you/local-saves.js';
 import { readdirSync, statSync } from 'node:fs';
@@ -857,9 +857,52 @@ test('Unity\'s /idbfs is not kept in the account', async () => {
 
 test('no record: a guest browser makes no request', async () => {
   const srv = server();
-  const guest = new Store({ 'lantern-night': '3' });
+  const guest = new Store({ 'lantern-night': '3', 'kit:name': 'Fern' });
   assert.deepEqual(await sync(guest, srv), { signedIn: false });
   assert.deepEqual(srv.log, []);
+  assert.equal(guest.getItem('kit:name'), 'Fern');
+});
+
+for (const [who, enter, returning] of [['B creates an account', createAccount, false], ['B signs in', signIn, false], ['A signs back in', signIn, true]]) {
+  test(`shared browser after sign-out: ${who}`, async t => {
+    const a = server(), next = returning ? a : server();
+    // Leave a setting here so the first sync must send or merge the site group.
+    const settings = { 'kit:lang': 'en' }, profile = { ...settings, 'kit:name': 'Fern' };
+    const storage = signedIn(profile);
+    await sync(storage, a);
+    assert.deepEqual((await a.body('site')).localStorage, profile);
+    assert.equal(storage.getItem('kit:name'), 'Fern');
+
+    const credential = async () => ({ rawId: new ArrayBuffer(0), response: { clientDataJSON: new ArrayBuffer(0) } });
+    t.mock.getter(globalThis, 'navigator', () => ({ credentials: { create: credential, get: credential } }));
+    const puts = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      if (url.endsWith('/options')) return Response.json({ id: 'test', options: { challenge: 'AA', user: { id: 'AA' } } });
+      if (init.method === 'POST') return Response.json({ ok: true });
+      if (init.method === 'PUT') puts.push((await decodeBody(JSON.parse(init.body).body)).localStorage);
+      return next.fetch(url, init);
+    });
+    await signOut({ storage });
+    const afterSignOut = storage.getItem('kit:name');
+    await enter({ storage });
+    const expected = returning ? profile : settings;
+    assert.deepEqual(puts, [expected]);
+    assert.equal(afterSignOut, null);
+    assert.deepEqual(storage.dump(), expected);
+    assert.deepEqual((await next.body('site')).localStorage, expected);
+  });
+}
+
+test('sign-out clears only the record and shared name, and only once the session ends', async t => {
+  const keep = { 'sling-name': 'Ivy', 'lantern-night': '3', 'kit:lang': 'tr' };
+  const storage = signedIn({ ...keep, 'kit:name': 'Fern' });
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
+  request.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }));
+  await assert.rejects(signOut({ storage }), { status: 503 });
+  assert.equal(storage.getItem('kit:name'), 'Fern');
+  assert.ok(storage.getItem(RECORD));
+  await signOut({ storage });
+  assert.deepEqual(Object.fromEntries(storage.map), keep);
 });
 
 // ---- Review round three 2026-12-10. Key sets are the games' own (read from their code, 2026-12-10). ----

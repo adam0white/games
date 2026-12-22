@@ -20,16 +20,7 @@ export interface Point {
   y: number;
 }
 export type Pose =
-  | 'work'
-  | 'ready'
-  | 'idle'
-  | 'sit'
-  | 'still'
-  | 'raise'
-  | 'folded'
-  | 'smoke'
-  | 'phone'
-  | 'rest';
+  'work' | 'ready' | 'idle' | 'sit' | 'still' | 'raise' | 'folded' | 'smoke' | 'phone' | 'rest';
 export interface Placed extends Point {
   id: string;
   pose: Pose;

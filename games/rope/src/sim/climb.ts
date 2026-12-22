@@ -2136,16 +2136,7 @@ export function whyDown(s: ClimbState, mem: MemberState, d: DecisionRecord): Why
 }
 
 type WhyDown =
-  | 'hurt'
-  | 'unsafe'
-  | 'tired'
-  | 'food'
-  | 'company'
-  | 'promise'
-  | 'call'
-  | 'night'
-  | 'own-way'
-  | 'enough';
+  'hurt' | 'unsafe' | 'tired' | 'food' | 'company' | 'promise' | 'call' | 'night' | 'own-way' | 'enough';
 const WHY_SOURCES: [string, WhyDown][] = [
   ['need:safety', 'unsafe'],
   ['risk', 'unsafe'],

@@ -21,16 +21,7 @@ import {
 
 /** A place in the picture. `floor` is between jobs; `gone` left for the night. */
 export type Spot =
-  | Station
-  | 'room'
-  | 'table'
-  | 'store'
-  | 'toilet'
-  | 'yard'
-  | 'jar'
-  | 'talk'
-  | 'floor'
-  | 'gone';
+  Station | 'room' | 'table' | 'store' | 'toilet' | 'yard' | 'jar' | 'talk' | 'floor' | 'gone';
 export type Food = 'grill' | 'cold' | 'oven';
 
 export interface SceneCook {

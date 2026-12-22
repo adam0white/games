@@ -74,12 +74,7 @@ export const WATCHER_IDS = ['tamar', 'kian', 'samira', 'idris', 'danyal', 'merye
 export type WatcherId = string;
 
 type TraitName =
-  | 'honesty'
-  | 'emotionality'
-  | 'extraversion'
-  | 'agreeableness'
-  | 'conscientiousness'
-  | 'openness';
+  'honesty' | 'emotionality' | 'extraversion' | 'agreeableness' | 'conscientiousness' | 'openness';
 
 /**
  * The cast (G3-2): host data for HF people (`people.ts`). Traits, skills and ties are the game's engineering
