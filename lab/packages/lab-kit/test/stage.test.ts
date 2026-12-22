@@ -13,6 +13,79 @@ afterEach(async () => {
 });
 
 describe('phone stage', () => {
+  it('includes safe-area padding in the standalone stage dimensions', () => {
+    const css = readFileSync('packages/lab-kit/stage.css', 'utf8');
+    const rule = /\.lk-stage\s*\{([^}]*)\}/.exec(css)?.[1];
+    expect(rule).toMatch(/box-sizing:\s*border-box/);
+  });
+  it('coalesces ancestor and document scroll and cancels pending measurements on destroy', async () => {
+    const root = fixture();
+    const scene = root.querySelector('.lk-scene');
+    if (!scene) throw Error('Missing scene');
+    const bounds = vi.spyOn(scene, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 80, 360, 300));
+    const onSceneRect = vi.fn();
+    const stage = phoneStage(root, { onSceneRect });
+    bounds.mockReturnValue(new DOMRect(0, 20, 360, 300));
+    document.body.dispatchEvent(new Event('scroll'));
+    document.body.dispatchEvent(new Event('scroll'));
+    expect(onSceneRect).toHaveBeenCalledOnce();
+    await new Promise(requestAnimationFrame);
+    expect(onSceneRect).toHaveBeenCalledTimes(2);
+    expect(root.style.getPropertyValue('--lk-scene-y')).toBe('20px');
+    document.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('scroll'));
+    await new Promise(requestAnimationFrame);
+    expect(onSceneRect).toHaveBeenCalledTimes(3);
+    document.body.dispatchEvent(new Event('scroll'));
+    stage.destroy();
+    document.dispatchEvent(new Event('scroll'));
+    await new Promise(requestAnimationFrame);
+    expect(onSceneRect).toHaveBeenCalledTimes(3);
+  });
+  it('leaves strip expansion and sheet actions to the host in observe-only mode', () => {
+    const root = fixture();
+    const onSceneRect = vi.fn();
+    const stage = phoneStage(root, { observeOnly: true, onSceneRect });
+    for (const action of ['strip-toggle', 'back', 'close'])
+      root.querySelector<HTMLButtonElement>(`[data-lk-${action}]`)?.click();
+    expect(root.querySelector('[data-lk-strip-toggle]')?.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('.lk-strip')?.hasAttribute('data-expanded')).toBe(false);
+    expect(onSceneRect).toHaveBeenCalledOnce();
+    stage.destroy();
+  });
+  it('synchronizes replacement controls after render and on explicit refresh', () => {
+    const root = fixture();
+    const replace = () => {
+      const panel = root.querySelector('.lk-sheet');
+      if (!panel) throw Error('Missing panel');
+      panel.outerHTML =
+        '<section class="lk-sheet"><button data-lk-back>Back</button><button data-lk-snap="half">Half</button></section>';
+    };
+    const changed = vi.fn(replace);
+    const stage = phoneStage(root, { history: false, onChange: changed });
+    stage.open({ id: 'first', height: 'half' });
+    const check = () => {
+      expect(root.querySelector<HTMLElement>('[data-lk-back]')?.hidden).toBe(true);
+      expect(root.querySelector('[data-lk-snap]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(root.querySelector('.lk-sheet')?.getAttribute('aria-hidden')).toBe('false');
+    };
+    check();
+    replace();
+    stage.refresh();
+    check();
+    expect(changed).toHaveBeenCalledTimes(2);
+    stage.destroy();
+  });
+  it('leaves browser Back to the host router when history is disabled', () => {
+    const root = fixture();
+    const stage = phoneStage(root, { history: false });
+    stage.open({ id: 'first' });
+    stage.open({ id: 'second' });
+    window.addEventListener('popstate', stage.back, { once: true });
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(root.dataset.sheetId).toBe('first');
+    stage.destroy();
+  });
   it('keeps game DOM and restores the sheet origin and opening focus', () => {
     const root = fixture();
     const panel = root.querySelector<HTMLElement>('.lk-sheet') as HTMLElement;

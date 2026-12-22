@@ -14,15 +14,29 @@ export function canonical(value: unknown): string {
 }
 export function snapshot<T>(value: T): T {
   const seen = new Set<object>();
+  let remaining = 8 * 1024 * 1024;
+  const charge = (bytes: number) => {
+    remaining -= bytes;
+    if (remaining < 0) fail('json-size');
+  };
+  const quotedBytes = (text: string) => {
+    if (text.length > remaining) fail('json-size');
+    return encoder.encode(JSON.stringify(text)).length;
+  };
   function visit(v: unknown, depth: number): void {
     if (depth > 12) fail('json-depth');
-    if (v === null || typeof v === 'boolean') return;
+    if (v === null || typeof v === 'boolean') {
+      charge(v === false ? 5 : 4);
+      return;
+    }
     if (typeof v === 'number') {
       if (!Number.isFinite(v)) fail('json-number');
+      charge(JSON.stringify(v).length);
       return;
     }
     if (typeof v === 'string') {
-      if (encoder.encode(v).length > 256) fail('json-string');
+      if (v.length > 256 || encoder.encode(v).length > 256) fail('json-string');
+      charge(quotedBytes(v));
       return;
     }
     if (typeof v !== 'object') fail('json-value');
@@ -34,23 +48,29 @@ export function snapshot<T>(value: T): T {
       !(Object.getPrototypeOf(v) === null && !array)
     )
       fail('json-prototype');
-    const descriptors = Object.getOwnPropertyDescriptors(v);
-    const keys = Reflect.ownKeys(descriptors);
-    if (keys.some((k) => typeof k !== 'string')) fail('json-key');
+    // Brackets and commas, then each key, colon and value in serialized bytes.
+    if (array && v.length * 2 > remaining) fail('json-size');
+    const keys = Reflect.ownKeys(v);
     if (array) {
-      if (Object.keys(v).length !== v.length || keys.length !== v.length + 1) fail('json-array');
+      if (keys.length !== v.length + 1) fail('json-array');
     } else if (keys.length > 32) fail('json-keys');
-    for (const key of keys as string[]) {
-      if (array && key === 'length') continue;
-      if (['__proto__', 'prototype', 'constructor'].includes(key)) fail('json-key');
-      const d = descriptors[key];
+    charge(2 + Math.max(0, (array ? v.length : keys.length) - 1));
+    for (const [index, key] of keys.entries()) {
+      if (typeof key !== 'string') fail('json-key');
+      if (array) {
+        if (key === 'length') continue;
+        if (key !== String(index)) fail('json-array');
+      } else {
+        if (['__proto__', 'prototype', 'constructor'].includes(key)) fail('json-key');
+        charge(quotedBytes(key) + 1);
+      }
+      const d = Object.getOwnPropertyDescriptor(v, key);
       if (!d || !('value' in d) || !d.enumerable) fail('json-accessor');
       visit(d.value, depth + 1);
     }
     seen.delete(v);
   }
   visit(value, 0);
-  if (encoder.encode(canonical(value)).length > 8 * 1024 * 1024) fail('json-size');
   try {
     return structuredClone(value);
   } catch {

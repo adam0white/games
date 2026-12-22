@@ -1,5 +1,5 @@
 export { FEEDBACK_LABELS, type FeedbackLabel, sendFeedbackLabel } from './feedback.ts';
-export { claimLabNotice } from './notice.ts';
+export { checkLabNotice, claimLabNotice } from './notice.ts';
 
 /** Default-on linked lab telemetry. Games own their replay exports; this client owns consent and delivery.
  * Pseudonymous identity is shared by the lab identity frame, with an origin-scoped fallback if blocked.
@@ -136,12 +136,13 @@ export type Lab = {
   log(level: 'error' | 'warn' | 'game', message: string): void;
   /**
    * Explicit feedback always sends. When recording is off it sends an unlinked note. sharePlay explicitly enables
-   * recording. noteOnly skips the fresh run snapshot that a note without `run` otherwise requests (the dialog sets it
+   * recording. unlinked sends only the note and optional name regardless of recording or run options.
+   * noteOnly skips the fresh run snapshot that a note without `run` otherwise requests (the dialog sets it
    * when its preview promised only the note).
    */
   sendFeedback(
     note: string,
-    options?: { name?: string; run?: unknown; sharePlay?: boolean; noteOnly?: boolean },
+    options?: { name?: string; run?: unknown; sharePlay?: boolean; noteOnly?: boolean; unlinked?: boolean },
   ): Promise<string>;
   /** Call before attaching a persisted/imported persona run or any upload hook. */
   setPersonaRecording(personaKey: string | null): void;
@@ -983,11 +984,15 @@ export function createLab(options: LabOptions): Lab {
       }
     },
     async sendFeedback(note, options = {}) {
+      const text = note.trim().slice(0, 4000);
+      if (options.unlinked) {
+        const only = prepareRun(game, build, { feedbackOnly: true }, { note: text, name: options.name });
+        return sendUnlinked(only, only);
+      }
       if (options.sharePlay === true) setOff(false);
       await (identity?.ready ?? Promise.resolve());
       if (!deferred) syncRun();
       flushSave();
-      const text = note.trim().slice(0, 4000);
       const feedbackGeneration = generation;
       if (stopped()) {
         const extra = { note: text, name: options.name };

@@ -1,17 +1,23 @@
-/** Atomic first-disclosure claim on the central browser origin; partitioned/blocked storage falls back locally. */
+/** First-disclosure state on the central browser origin; partitioned/blocked storage falls back locally. */
 import { IDENTITY_ORIGIN, readLocal, writeLocal } from './identity.ts';
 import { randomId } from './linked.ts';
 import { PERSONA_ORIGINS } from './persona.ts';
 export const SHARED_NOTICE_KEY = 'hf-lab-notice-shared-v1';
-export function claimLocalNotice(): boolean {
+export function claimLocalNotice(commit = true): boolean {
   const show = readLocal(SHARED_NOTICE_KEY) !== '1';
-  writeLocal(SHARED_NOTICE_KEY, '1');
+  if (commit) writeLocal(SHARED_NOTICE_KEY, '1');
   return show;
 }
 /** The caller already applies its once/origin fallback. No recording identity is exchanged here. */
-export async function claimLabNotice(): Promise<boolean> {
+export function claimLabNotice(): Promise<boolean> {
+  return noticeRequest(true);
+}
+export function checkLabNotice(): Promise<boolean> {
+  return noticeRequest(false);
+}
+async function noticeRequest(commit: boolean): Promise<boolean> {
   if (typeof location === 'undefined' || typeof document === 'undefined') return true;
-  if (location.origin === IDENTITY_ORIGIN) return claimLocalNotice();
+  if (location.origin === IDENTITY_ORIGIN) return claimLocalNotice(commit);
   if (!PERSONA_ORIGINS.has(location.origin)) return true;
   if (!document.body) return true;
   return new Promise<boolean>((resolve) => {
@@ -39,9 +45,8 @@ export async function claimLabNotice(): Promise<boolean> {
     };
     const timer = setTimeout(() => finish(true), 2000);
     window.addEventListener('message', receive);
-    frame.addEventListener('load', () =>
-      frame.contentWindow?.postMessage({ type: 'hf-lab-notice-claim', id }, IDENTITY_ORIGIN),
-    );
+    const type = commit ? 'hf-lab-notice-claim' : 'hf-lab-notice-check';
+    frame.addEventListener('load', () => frame.contentWindow?.postMessage({ type, id }, IDENTITY_ORIGIN));
     document.body.append(frame);
   });
 }
