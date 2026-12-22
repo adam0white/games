@@ -86,7 +86,7 @@ const BOT = (WANT, MOTH, SPEED) => {
     if (wait > 0) { wait -= dt; return; }
     if (r.rekindle > 0) return;
     const p = plan(), dawn = r.dawnLeft;
-    if (!p || !(p.n * p.n >= r.target - r.light || p.n >= WANT || (dawn < 0.5 && p.n >= 3) || (dawn < 0.3 && p.n >= 2) || dawn < 0.15)) { B.idle += dt; return; }
+    if (!p || !(r.kind === 'still' || p.n * p.n >= r.target - r.light || p.n >= WANT || (dawn < 0.5 && p.n >= 3) || (dawn < 0.3 && p.n >= 2) || dawn < 0.15)) { B.idle += dt; return; }
     path = p.pts; k = 0; n = p.n; t0 = performance.now(); before = { c: r.counts, score: r.score }; B.drawing = true;
     ev('pointerdown', path[0][0], path[0][1]);
   };
