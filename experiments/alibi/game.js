@@ -174,7 +174,10 @@ function keptShift() {
 }
 function keepShift() {
   if (!shiftRun) return;
-  if (!validShift(shiftRun)) drop(RUN_KEY); // lamps out
+  // A run with nothing in it yet (first case, no stamp) is not kept: leaving it for the menu starts a new run,
+  // as it always did, under the settings of that moment.
+  const untouched = shiftRun.n === 0 && shiftRun.lives === SHIFT_LIVES && !run.rejected.length;
+  if (!validShift(shiftRun) || untouched) drop(RUN_KEY); // lamps out, or nothing to keep
   else save.writeJson(RUN_KEY, { ...shiftShape(shiftRun), rejected: run.outcome ? [] : run.rejected });
 }
 // alibi-shift-alt: { best: { 'times,masks,clues': n } }. A run under other rules is not comparable, so it
@@ -693,8 +696,9 @@ function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKe
   falling = null;
   rankAtStart = rank();
   runLabel = runLevel();
-  // A Stakeout run plays under the rules it started with, whatever the settings say now.
-  rec.start({ ...options.snapshot(), ...(inShift() ? rulesOf(shiftRun) : {}), ...mus.snapshot(), level: runLabel });
+  // A Stakeout run plays under the rules it started with, whatever the settings say now. Outside a Stakeout
+  // the three rules do not apply, so the record carries their defaults.
+  rec.start({ ...options.snapshot(), ...rulesOf(inShift() ? shiftRun : null), ...mus.snapshot(), level: runLabel });
   if (!restoredCase) snd.tone(494, .15, .09, 'triangle', 160);
 }
 // The label is fixed at the start: a solved stakeout case moves the counter on before the run ends.

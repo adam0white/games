@@ -834,10 +834,20 @@ A playtester played cases 12 to 36, the dailies and the Stakeout on main and ran
 - Best time per campaign case, clean solves only (`alibi-times`), on the card and in the picker.
 - Beat my time (`kit/dare.js` as it is): Share has "Challenge a friend", a link `?dare=<day>.<seconds>.<stars>`; the friend plays that day's case and the card puts the two times side by side. Nothing is sent to a server.
 
+**Decisions a later round may revisit**
+- A Stakeout run with nothing in it (first case, no stamp) is not kept: leaving it for the menu starts a new run, as before, and `kit/check/phone.mjs` relies on that (it leaves one Stakeout and expects the next to take the pace set since).
+- Pause, then Menu, in a Stakeout now keeps the run (it ended it). The record still ends as `left`.
+- Two tabs on one kept run: the second tab opens the same case, so one tab can find the liar for the other. A kept campaign case has the same property and always had it through reload.
+- The hand's 6 s wait applies wherever "Early cases" used to point at once outside the lessons: campaign from case 8, both dailies and the Stakeout.
+- Additive fields in session records: `late: true` in the reload checkpoint (`alibi-save` in sessionStorage) and `shift` in `alibi-book`. An older page ignores both.
+- Outside a Stakeout the lab record carries the three rules at their defaults, whatever the settings say.
+- A Hard Daily link (`?daily=hard`, or a dare made on a Hard Daily) opened by a player who has not unlocked it lands on the menu with no message.
+- The result card does not move keyboard focus to its first button (it did not before either).
+
 **Settled**: "a reload mid-Daily came back to the menu" (playtest run E) is the harness. `reopenInvestigation` resumes only when the navigation entry says `reload`, and Playwright's `page.clock` removes that entry. The same sequence on a real clock (lost Daily, Again, one alibi, reload) resumes paused; `check.mjs` now walks it.
 
 **Left**: the Daily is the ship with masks every day and the Hard Daily can be won by stamping the givers (both need an owner call and a dated switch); chapter V is easier than the end of IV; one-time cases in chapters III and IV (campaign content); Cold trail (a Stakeout where only three alibis can be opened) is not built.
 
-**Checks**: `runPolish` in `check.mjs` (`--polish-only`), one context per finding; `bots.mjs` rows for the three settings and the gallery pin. One old assertion changed by design: Play read "Case 36 of 36" with the campaign finished.
+**Checks**: `runPolish` in `check.mjs` (`--polish-only`), one context per finding; `bots.mjs` rows for the three settings and the gallery pin. Three old steps changed by design: Play read "Case 36 of 36" with the campaign finished (now "Case 2 · ★2" on that save); the step after it reached case 36 through Play and now picks it; and "one game save blob" now expects `alibi-gallery` beside `alibi-save`. `runPolish` uses the real date, so a run that crosses 00:00 UTC can fail once.
 
-**Not verified**: no person has played any of this. WebKit, a real phone, sound and vibration were not run. The three Stakeout rules were measured by bots and played for a few cases each; how they feel is unknown. The Turkish was written by the builder and not read by a native speaker.
+**Not verified**: no person has played any of this. WebKit, a real phone, sound and vibration were not run. The three Stakeout rules were measured by bots and walked by script in a browser (spread and prints: one case; followed: three cases, two of them dark); how they feel is unknown. The Turkish was written by the builder and not read by a native speaker.

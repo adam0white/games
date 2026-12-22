@@ -2202,6 +2202,13 @@ async function runPolish(browser, device, origin, profile) {
     assert.doesNotMatch(await page.locator('#shift').innerText(), /lamp/, 'a record that is not a run is ignored');
     await play(page, '#shift');
     assert.equal((await state(page)).shift.n, 0, 'and a fresh run starts');
+    // A run with nothing in it yet is not kept (kit/check/phone.mjs starts a second Stakeout after leaving one).
+    assert.equal(await local(page, 'alibi-shift-run'), null, 'an untouched run is not kept');
+    await press(page, '#pause');
+    await press(page, '#toMenu');
+    assert.doesNotMatch(await page.locator('#shift').innerText(), /lamp/, 'so the menu names no run');
+    await play(page, '#shift');
+    assert.equal(JSON.parse(await local(page, 'alibi-shift')).runs, 2, 'and Stakeout starts a new one');
     const first = await shownCase(page);
     await solveNow(page);
     assert.deepEqual(JSON.parse(await local(page, 'alibi-gallery')), { [`${SPECIES.indexOf(first.cast[first.culprit].species)}/${first.crime}`]: 1 }, 'a caught liar fills exactly their square of the gallery');
@@ -2303,7 +2310,25 @@ async function runPolish(browser, device, origin, profile) {
     assert.equal((await state(page)).late, true, 'a reload keeps it a casebook case');
     await press(page, '#resume');
     await solveNow(page);
-    assert.equal(await local(page, 'alibi-save'), saved, 'a late solve leaves alibi-save byte-identical');
+    // Again, a loss and Menu keep it a casebook case too.
+    await press(page, '#again');
+    await see(page, 'play');
+    assert.equal((await state(page)).late, true, 'Again deals the casebook case again');
+    const late = await shownCase(page);
+    for (const person of late.cast.filter(person => person.id !== late.culprit).slice(0, 3)) await accuse(page, person.id);
+    await see(page, 'done');
+    await press(page, '#again');
+    await see(page, 'play');
+    assert.equal((await state(page)).late, true, 'and so does Again after a loss');
+    await miss(page);
+    await press(page, '#pause');
+    await press(page, '#toMenu');
+    await press(page, '#openCalendar');
+    await press(page, `#calendarGrid [data-day="${past}"]`);
+    await press(page, '#dayDaily');
+    await see(page, 'play');
+    await solveNow(page);
+    assert.equal(await local(page, 'alibi-save'), saved, 'late solves, a late loss and leaving one leave alibi-save byte-identical');
     assert.ok(JSON.parse(await local(page, 'alibi-casebook')).daily[past].stars === 3, 'and is kept in alibi-casebook');
     await press(page, '#endMenu');
     await press(page, '#openCalendar');
@@ -2324,10 +2349,33 @@ async function runPolish(browser, device, origin, profile) {
     await see(dared, 'play');
     await solveNow(dared);
     assert.match(await dared.locator('#runLine').innerText(), /You were faster: \d+:\d\d against 1:20\./, 'the card compares the two times');
+    assert.equal(await local(dared, 'alibi-save'), saved, 'and a past day by link is a casebook case: alibi-save is untouched');
   });
   await within('locked link', { level: 10, stars: full(1, 9), query: '&daily=hard' }, async page => {
     assert.equal((await state(page)).screen, 'menu', '?daily=hard stays on the menu while the Hard Daily is locked');
   });
+  // A link's reader is often a first-time player: no save at all.
+  for (const [query, hardDay] of [['&daily=1', false], [`&dare=${Math.floor(Date.parse(`${past}T00:00:00Z`) / 86400000).toString(36)}.80.3`, false], [`&dare=${Math.floor(Date.parse(`${past}T00:00:00Z`) / 86400000).toString(36)}.80.13`, true]]) {
+    const context = await browser.newContext(device);
+    try {
+      const errors = [];
+      await stubLab(context, origin, [], errors);
+      const page = await context.newPage();
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(base + query);
+      await page.waitForFunction(() => window.alibiState);
+      const st = await state(page);
+      if (hardDay) assert.equal(st.screen, 'menu', 'a Hard Daily link stays on the menu for a player who has not opened the Hard Daily');
+      else {
+        assert.deepEqual([st.screen, st.daily], ['play', true], `${query}: a player with no save gets the Daily, as from the menu`);
+        await solveNow(page);
+        if (st.late) assert.equal(await local(page, 'alibi-save'), null, 'a late solve by link writes no save');
+      }
+      assert.deepEqual(errors, [], `${query} with no save: browser errors`);
+    } finally {
+      await context.close();
+    }
+  }
   console.log(`PASS ${profile} polish: time strip, arrows, hand, ending, gate, kept wrong stamp, kept stakeout, cards, stakeout rules, casebook, gallery, links`);
 }
 
