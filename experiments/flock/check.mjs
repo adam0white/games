@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { leftEdge, rightEdge } from './sim.js';
-import { beats, nextStreak, streakOn, rankOf } from './records.js';
+import { beats, mergeBest, shown, nextStreak, streakOn, rankOf } from './records.js';
 
 // Records (records.js), in Node before any browser opens: what beats a best, how the daily streak counts, the ranks.
 assert.equal(beats(null, 30, { allHome: true, pace: 'standard' }), true, 'a first all-home win is a best');
@@ -17,6 +17,13 @@ assert.equal(beats(30, 29.9, { allHome: true, pace: 'brisk' }), true, 'a faster 
 assert.equal(beats(30, 30, { allHome: true, pace: 'standard' }), false, 'an equal time does not');
 assert.equal(beats(30, 12, { allHome: false, pace: 'standard' }), false, 'a fold shut early sets no best');
 assert.equal(beats(30, 12, { allHome: true, pace: 'calm' }), false, 'the calm pace sets no best');
+// The best is merged into what storage holds at the write: a faster time saved meanwhile (another tab) stays.
+assert.deepEqual(mergeBest({ 2: 30, 5: 41.2 }, 2, 25, { allHome: true, pace: 'standard' }), { 2: 25, 5: 41.2 }, 'a faster win replaces that evening only');
+assert.equal(mergeBest({ 2: 20 }, 2, 25, { allHome: true, pace: 'standard' }), null, 'a slower win never replaces a faster best already stored');
+assert.deepEqual(mergeBest(null, 3, 18.4, { allHome: true, pace: 'standard' }), { 3: 18.4 }, 'a first best with nothing stored');
+assert.deepEqual(mergeBest('broken', 3, 18.4, { allHome: true, pace: 'standard' }), { 3: 18.4 }, 'a broken store is replaced');
+// One rounding for the card and the stored best: 8.45 s shows as 8.4 on the card, so 8.4 is stored.
+for (const seconds of [8.45, 8.449999, 8.55, 21.25, 24.95, 0.05, 59.999]) assert.equal(shown(seconds).toFixed(1), seconds.toFixed(1), `stored and shown agree at ${seconds}`);
 assert.deepEqual(nextStreak(null, '2026-12-22'), { last: '2026-12-22', n: 1, best: 1 });
 assert.deepEqual(nextStreak({ last: '2026-12-31', n: 4, best: 6 }, '2027-01-01'), { last: '2027-01-01', n: 5, best: 6 }, 'the next day adds one, over a year end');
 assert.deepEqual(nextStreak({ last: '2026-12-20', n: 4, best: 4 }, '2026-12-22'), { last: '2026-12-22', n: 1, best: 4 }, 'a missed day starts again and keeps the best');
@@ -1723,11 +1730,18 @@ try {
       assert.ok(now.mode === 'daily' && now.game.level === 2 && now.options.lie === 'button', 'the daily of 2027-01-06 is evening 2');
       const input = await steering(page, 'chromium');
       // Lying down with no sheep at the gate says why nothing opens.
+      // The button is watched every frame from before the first press: started, dog on its feet, no sheep at the gate.
+      await page.evaluate(() => { window.lieSeen = 0; const look = () => { if (!document.getElementById('lie').hidden) window.lieSeen++; if (window.lieSeen >= 0) requestAnimationFrame(look); }; look(); });
       await input.down(1, now.game.dog.x, now.game.dog.y);
       await page.waitForFunction(() => flockState().game.dog.mode === 'hold', null, { polling: 50 });
       await input.up(1);
       await page.waitForFunction(() => /wait at it/.test(document.getElementById('remark').textContent), null, { timeout: 3000 });
-      assert.equal(now.lie, false, 'no button before sheep wait at the gate');
+      await page.touchscreen.tap(...await at(page, now.game.dog.x + 30, now.game.dog.y + 10));
+      await page.waitForFunction(() => { const s = flockState(); return s.game.started && s.game.dog.mode !== 'hold'; }, null, { polling: 30, timeout: 3000 });
+      await page.waitForTimeout(400);
+      now = await state(page);
+      assert.ok(now.game.started && now.game.dog.mode !== 'hold' && !now.game.terrain.gate.open, 'the evening runs and the dog is on its feet');
+      assert.deepEqual([now.lie, await page.evaluate(() => window.lieSeen)], [false, 0], 'no button before sheep wait at the gate, in any frame since the first press');
       const setLie = async name => { await page.tap('#pause'); await page.tap('#options-open'); await page.locator('#settings button', { hasText: name }).tap(); await page.tap('#options-done'); await page.tap('#resume'); await waitForScreen(page, 'play'); };
       await finishLesson(page, input, async () => {
         await page.waitForFunction(() => flockState().lie, null, { timeout: 8000 });
@@ -1749,6 +1763,20 @@ try {
         await page.tap('#lie');
         now = await state(page);
         assert.ok(now.game.dog.mode === 'hold' && !now.lie, 'the button lies the dog down and goes');
+        // Lie down ends a gesture in progress: a finger put down just before it and lifted just after sends nothing.
+        // (Stand the dog up, wait for the button, then: finger down, the button by its keyboard activation, finger up.)
+        if (!(await state(page)).game.terrain.gate.open) {
+          await page.touchscreen.tap(...await at(page, now.game.dog.x, now.game.dog.y + 6));
+          await page.waitForFunction(() => flockState().lie, null, { timeout: 8000 });
+          const up = (await state(page)).game.dog;
+          await input.down(1, up.x + 24, up.y + 30);
+          await page.evaluate(() => document.getElementById('lie').click());
+          await input.up(1);
+          await page.waitForTimeout(350);
+          now = await state(page);
+          assert.ok(now.game.dog.mode === 'hold' && !now.target, `the finger lifted after Lie down gives no order: ${now.game.dog.mode}, mark ${JSON.stringify(now.target)}`);
+          // (The H key cannot meet a finger that is down: keys do not act while a pointer is held, keysPlay in main.js.)
+        }
         await page.waitForFunction(() => flockState().game.terrain.gate.open, null, { polling: 30, timeout: 18000 }).catch(async () => {
           const { game, lie } = await state(page);
           assert.fail(`the gate did not open after the button: dog ${JSON.stringify([game.dog.mode, Math.round(game.dog.x), Math.round(game.dog.y)])}, gate ${JSON.stringify(game.terrain.gate)}, button ${lie}, line "${await page.textContent('#remark')}", sheep at it ${game.sheep.filter(s => s.status === 'field' && s.y < game.terrain.gate.y + 30).length}`);
@@ -1788,6 +1816,31 @@ try {
     });
     console.log('ok   flock best time, rank and save format');
   } catch (error) { process.exitCode = 1; console.error('records', error); }
+  if (process.argv[2] !== 'webkit') try {
+    // A record that could not be written is not announced: the card shows the stored value and the storage notice.
+    const refuse = key => `; { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === '${key}') throw new Error('refused'); return set.call(this, k, v); }; }`;
+    await phone(seeded(2) + `; localStorage.setItem('night-flock-2:bests', JSON.stringify({ 2: 99.9 }))` + refuse('night-flock-2:bests'), async page => {
+      await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
+      const result = await finishLesson(page, await steering(page, 'chromium'));
+      assert.ok(result.seconds < 99.9, 'the win was faster than the stored best');
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-flock-2:bests'))), { 2: 99.9 }, 'the stored best is as it was');
+      assert.equal(await page.locator('#end-best').innerText(), 'Your best with every sheep home: 99.9 s', 'the card shows the stored best, not a new one');
+      assert.match(await page.locator('#end-score').textContent(), / · this session only( · |$)/, 'the card says the save did not land');
+      await page.waitForTimeout(1600);
+      assert.ok(!(await state(page)).fx.includes('best'), 'no new-best chime for a best that was not saved');
+    });
+    await phone(seeded(2) + `; localStorage.setItem('night-flock-2:streak', JSON.stringify({ last: '2027-01-05', n: 5, best: 5 }))` + refuse('night-flock-2:streak'), async page => {
+      await waitForScreen(page, 'start');
+      await setDailyDate(page, '2027-01-06T12:00:00Z');
+      await page.tap('#play'); await page.tap('#pause'); await page.tap('#evenings'); await page.tap('#daily'); await waitForScreen(page, 'play');
+      await finishLesson(page, await steering(page, 'chromium'));
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-flock-2:streak'))), { last: '2027-01-05', n: 5, best: 5 }, 'the stored streak is as it was');
+      assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('night-flock-2:daily')))).date, '2027-01-06', 'the daily result itself was saved');
+      assert.match(await page.locator('#end-best').innerText(), /streak: 5 days$/, 'the card shows the stored streak');
+      assert.match(await page.locator('#end-score').textContent(), / · this session only( · |$)/, 'the card says the streak did not save');
+    });
+    console.log('ok   flock a record that failed to save is not announced');
+  } catch (error) { process.exitCode = 1; console.error('refused', error); }
   if (process.argv[2] !== 'webkit') try {
     // With ?keys=1 a held arrow repeats 16 times a second: the mark now stays within 56 units of the dog, so the dog stops
     // within a third of a second of the release (2026-12-15: a one-second hold overshot 350 px).
@@ -1854,10 +1907,17 @@ try {
       await page.setViewportSize({ width: 500, height: 700 });
       await page.keyboard.press('Enter'); await waitForScreen(page, 'play');
       await page.waitForFunction(() => !!document.querySelector('.kit-keys.on'), null, { timeout: 3000 });
-      const line = await page.evaluate(() => { const tip = document.querySelector('.kit-keys.on'), r = tip.getBoundingClientRect(), p = document.getElementById('pause').getBoundingClientRect(); return { h: r.height, lineHeight: parseFloat(getComputedStyle(tip).lineHeight), right: r.right, pause: p.left, text: tip.textContent }; });
-      assert.ok(line.h < line.lineHeight * 1.9, `the key line is one line at 500 px, ${lang}: ${JSON.stringify(line)}`);
+      const line = await page.evaluate(() => {
+        const tip = document.querySelector('.kit-keys.on'), r = tip.getBoundingClientRect();
+        const over = id => { const q = document.querySelector(id).getBoundingClientRect(); return r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top; };
+        return { text: tip.textContent, described: document.getElementById('field').getAttribute('aria-description'), pause: over('#pause'), title: over('h1'), field: over('#field'), top: r.top, bottom: r.bottom, inner: innerHeight };
+      });
+      assert.ok(!line.pause && !line.title && !line.field && line.top >= 0 && line.bottom <= line.inner, `the key line is clear of Pause, the title and the field at 500x700, ${lang}: ${JSON.stringify(line)}`);
+      // It is also the field's description: H's conditions (near the gate, flock settled) and which of Q and E is left.
+      assert.equal(line.described, line.text);
+      assert.match(line.text, lang === 'en' ? /H holds \(near the cross-gate, with the flock settled, that opens it\), Q and E whistle the outrun left and right\.$/ : /H durdurur \(ara kapının yanında, sürü durulmuşken kapıyı açar\), Q ve E sola ve sağa açılma ıslığı çalar\.$/, 'the key line keeps the conditions and the sides');
     });
-    console.log('ok   flock options card fits with 44 px buttons; lost card names the gate; key line is one line');
+    console.log('ok   flock options card fits with 44 px buttons; lost card names the gate; key line clear of Pause and the title');
   } catch (error) { process.exitCode = 1; console.error('cards', error); }
 } finally {
   await new Promise(resolve => server.close(resolve));

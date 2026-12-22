@@ -16,7 +16,7 @@ import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's re
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { cue, steerable, waiting } from './teach.js';
-import { beats, nextStreak, streakOn, rankOf } from './records.js';
+import { mergeBest, shown, nextStreak, streakOn, rankOf } from './records.js';
 import { t, lang, apply, setLang, num } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { dayCard } from '../kit/daycard.js';
@@ -81,7 +81,9 @@ let dailyDate = '', dailySeed = 0;
 const bestsKey = 'night-flock-2:bests', streakKey = 'night-flock-2:streak';
 const bestOf = n => { const v = readJson(bestsKey)?.[n]; return Number.isFinite(v) && v > 0 ? v : null; };
 const streakNow = (today = new Date().toISOString().slice(0, 10)) => streakOn(readJson(streakKey), today);
-let newBest = false;
+// recordLost: this evening's best or streak did not save. Its own flag, because the next successful save of the
+// progress (store) sets storageOK again before the card is drawn.
+let newBest = false, recordLost = false;
 // From the 2026-12-03 daily on, everyone plays the daily at standard pace, so a shared card compares like with like
 // (2026-12-02: Calm needed 34 of 40 and Brisk 37 of 40 on the same field). Earlier dailies keep the player's pace.
 const DAILY_STANDARD_FROM = '2026-12-03';
@@ -219,7 +221,7 @@ function fresh() {
   game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: mode === 'daily' ? dailyPace() : options.get('pace') });
   game.mode = mode;
   el('close').hidden = true;
-  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear(); gateWait = 0; sentAt = -9; newBest = false; wasWading = false; wasUp = false; hunting.clear();
+  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear(); gateWait = 0; sentAt = -9; newBest = false; recordLost = false; wasWading = false; wasUp = false; hunting.clear();
   el('lie').hidden = true;
   el('hint-outrun').classList.toggle('left', (game.terrain.outrun?.x ?? 180) < 180);
   message = null;
@@ -270,18 +272,25 @@ function award() {
     const prior = dailyRecord?.date === dailyDate ? dailyRecord.stars : 0;
     dailyRecord = {date: dailyDate, stars: earned | prior | (recent?.date === dailyDate ? recent.stars : 0)};
     storageOK = writeJson(dailyKey, dailyRecord);
+    // The streak is read here, merged and read back: a write that did not land shows the stored streak and the notice.
     const streak = nextStreak(readJson(streakKey), dailyDate);
-    if (streak) writeJson(streakKey, streak);
+    if (streak) {
+      const back = writeJson(streakKey, streak) ? readJson(streakKey) : null;
+      if (back?.last !== streak.last || back?.n !== streak.n) recordLost = true;
+    }
   } else {
     saved.unlocked = Math.max(saved.unlocked, Math.min(LIMIT_LEVEL, level + 1));
     store();
     readStars();
     stars[level] = (stars[level] || 0) | earned;
     storageOK = writeJson(starsKey, stars) && storageOK;
-    const took = Math.round(game.time * 10) / 10, before = bestOf(level);
-    if (beats(before, took, { allHome: game.home === game.sheep.length, pace: game.pace })) {
-      writeJson(bestsKey, { ...(readJson(bestsKey) ?? {}), [level]: took });
-      newBest = before !== null; // a first clear is not a record beaten
+    // The best is compared with what storage holds at this moment (another tab may have saved a faster one), and
+    // announced only once it reads back: a failed write shows the stored best and the storage notice.
+    const took = shown(game.time), held = readJson(bestsKey), before = bestOf(level);
+    const merged = mergeBest(held, level, took, { allHome: game.home === game.sheep.length, pace: game.pace });
+    if (merged) {
+      if (writeJson(bestsKey, merged) && bestOf(level) === took) newBest = before !== null; // a first clear is not a record beaten
+      else recordLost = true;
     }
   }
 }
@@ -364,7 +373,7 @@ function renderEnd() {
   el('end-best').classList.toggle('new', newBest && !run);
   el('end-score').textContent = (mode === 'endless'
     ? t('endlessScore', { points: num(game.score), count: carried + game.home, best: saved.best }) : t('points', { n: num(game.score) })) +
-    (storageOK ? '' : ' · ' + t('sessionShort'));
+    (storageOK && !recordLost ? '' : ' · ' + t('sessionShort'));
   el('stars').hidden = mode === 'endless';
   // Each star says what earns it and how this evening did (2026-11-30: "59.5 s / 19 s par" did not say what was timed,
   // and the round clock counts down to dark, not the time taken).
@@ -484,7 +493,7 @@ el('close').onclick = () => {
 };
 el('lie').onclick = () => {
   if (!lieWanted()) return;
-  clearMark();
+  release(); // a finger still down gives no order when it lifts: the dog stays down
   whistle('hold');
   fx('lie', null, () => { el('lie').hidden = true; });
 };
@@ -719,7 +728,7 @@ function keyField(event) {
     event.preventDefault();
     if (event.repeat) return;
     input(true);
-    if (key === 'h') { if (!game.started || !steerable(game)) return; clearMark(); whistle('hold'); }
+    if (key === 'h') { if (!game.started || !steerable(game)) return; release(); whistle('hold'); }
     // The arrows' marker stays after they let go, and a marker cancels the circle in the next step: after any arrow, Q and E
     // did nothing (2026-12-15 playtest). As the first key of an evening they did nothing either (2026-12-22): they now
     // start it, as a flick does.

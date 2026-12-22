@@ -252,3 +252,7 @@ header {margin-bottom:9px}
 #settings .setting[data-setting=lie], #settings .setting[data-setting=lantern] {grid-column:auto;align-self:end}
 #settings .setting small {margin-top:2px;font-size:11px;line-height:1.2}
 #score {white-space:nowrap}
+
+/* The ?keys=1 key line (kit/keys.js puts it at the top, where its two lines covered the title and Pause, 2026-12-15
+   playtest): here it sits at the foot of the window for its seven seconds, over the points line. */
+body .kit-keys.assist {top:auto;bottom:calc(4px + env(safe-area-inset-bottom))}

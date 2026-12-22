@@ -8,6 +8,16 @@ export function beats(before, took, { allHome, pace }) {
   return allHome && pace !== 'calm' && Number.isFinite(took) && (!(before > 0) || took < before);
 }
 
+// The bests to store after an all-home win of `level` in `took` seconds, merged into what storage holds now: the
+// faster time stays (null: nothing to write).
+export function mergeBest(stored, level, took, how) {
+  const map = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  const before = Number.isFinite(map[level]) && map[level] > 0 ? map[level] : null;
+  return beats(before, took, how) ? { ...map, [level]: took } : null;
+}
+// The time as the cards show it and as the best stores it: one rounding for both.
+export const shown = seconds => Number(seconds.toFixed(1));
+
 // The streak after a daily dated `date` is won. Each day counts once, by the date of the daily that was won, and the
 // streak never goes back to an earlier day (null: nothing to write).
 export function nextStreak(streak, date) {

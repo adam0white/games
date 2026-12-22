@@ -74,15 +74,22 @@ What changed for the player:
 - **Records** (new keys `night-flock-2:bests`, `night-flock-2:streak`): the best all-home time of each evening on the end and pause cards with its own chime; the daily streak on the daily's end card and the map; a rank under the star total (Farm hand, Shepherd, Head shepherd, Master of the valley, Legend of the valley at 0, 15, 30, 45, 60 stars).
 - **Wildcard: lantern night** (Options, "Trial: lantern night", `flock:set:lantern`, off by default). The field is dark except round the dog, the fold and a wolf's eyes. A picture only; it is harder, so it scores as normal.
 - **Options card**: seven options. The two newest share a row, rows are tighter and two help lines are shorter, so the card is 588 px in both languages and fits 360x640 without scrolling. Option buttons are 44 px (they were 40).
-- **Key line** (`?keys=1`): one line at 500 px wide (it was two and covered the title). The kit places it; it still crosses the top of the Pause button for its 7 seconds.
+- **Key line** (`?keys=1`): the text is main's (H's conditions, Q left and E right; it is also the field's description). The kit puts it at the top, where its two lines covered the title and Pause; `style.css` moves it to the foot of the window for its 7 seconds, over the points line.
 
 Bugs found and fixed in this round: the banner on the gate; 1280x700 overflow (mine, caught by the size run); the new option's word key `night` replaced the end card's "Night has fallen" title (mine, caught by looking at the Turkish lost card; the option is `lantern` now).
 
 Walked through and found sound (no change needed): pause with a finger down, time frozen while paused, language switch mid-run, rotation to landscape and back with the button showing, reload mid-run, reduced motion, sound on for every new sound, the date changing while the page is open (the Daily button deals the new day; the streak line follows the date).
 
-Checks: `check.mjs` has a Node block for records.js and seven named steps at its end (`flock short screens keep the field wide; news clear of the gate`, `flock dog leaps the closed gate and swims in the lake`, `flock lie-down button opens the cross-gate; gate lines; daily streak`, `flock best time, rank and save format`, `flock a held arrow stays near the dog`, `flock lantern night`, `flock options card fits with 44 px buttons; lost card names the gate; key line is one line`). `kit/check/pages.mjs` expects the two new options in the snapshot (one line, a check file).
+Checks: `check.mjs` has a Node block for records.js and seven named steps at its end (`flock short screens keep the field wide; news clear of the gate`, `flock dog leaps the closed gate and swims in the lake`, `flock lie-down button opens the cross-gate; gate lines; daily streak`, `flock best time, rank and save format`, `flock a held arrow stays near the dog`, `flock lantern night`, `flock options card fits with 44 px buttons; lost card names the gate; key line clear of Pause and the title`). `kit/check/pages.mjs` expects the two new options in the snapshot (one line, a check file).
 
 Results on the Mac, 2026-12-22: `check.mjs chromium` passes every step, old and new, up to the known closing `browser errors` assertion. Each new step was shown to fail on a broken build (banner at 40%, no leap or swim, button never shown, bests never written, leash 5600, lantern never drawn): six of six failed (the seventh step, added after, was not mutated; it failed once for real on a card that scrolled). The first versions of three steps missed their fault and were tightened (the banner was measured before it showed; the leash was measured sideways, where a held arrow never outruns the dog; the best time sat in the gate's step). `bots.mjs` before and after: identical apart from timings. `i18n`, `stable-picks`, `small-catalog`, `lab-catalog` tests pass. `kit/check/phone.mjs flock chromium` passes (flock and its three hint runs).
+
+### Review round, 2026-12-22 (PR 1163, eight findings, all fixed)
+
+- Lie down ends a gesture in progress (`release()`): a finger still down when the button is given (by keyboard or a second finger) sends nothing when it lifts. H already cannot act while a pointer is down (`keysPlay`).
+- Record writes: the best and the streak are read from storage at the write, merged (`records.js` `mergeBest`, `nextStreak`) and read back. A new best is announced only after it reads back; a failed write shows the stored value and the "this session only" notice (`recordLost`).
+- The stored best uses the card's rounding (`shown`, `toFixed(1)`): 8.45 s shows and stores as 8.4.
+- Checks: the no-button assertion samples the button every frame from the first press; the key-line step asserts it is clear of Pause, the title and the field and keeps its conditions; a new step refuses the bests and streak writes (`flock a record that failed to save is not announced`).
 
 ### Linux (lab-qvhx), not fixed
 
