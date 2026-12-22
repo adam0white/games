@@ -85,6 +85,20 @@ async function drive(page, { stopAt = null, ms = 60000, when = null } = {}) {
     if (down) send('up', last.x, last.y);
   }, [stopAt, ms, when]);
 }
+// A plain finger, no brain: press on the farmer, slide to a cell and hold until the page-side test `when` is true (or `ms`
+// pass), then lift. The brain's first sheaf lies beside the cart and is unloaded in the same second, so a check that needs
+// a part load with an empty cart walks away from the cart first.
+async function walkTo(page, cx, cy, when, ms = 15000) {
+  return page.evaluate(async ([cx, cy, when, ms]) => {
+    const done = new Function('st', `return ${when}`), el = document.getElementById('c'), t0 = performance.now();
+    const send = (type, x, y) => el.dispatchEvent(new PointerEvent('pointer' + type, { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    let st = window.harvestState(); const v = st.view, x = v.ox + cx * v.c, y = v.oy + cy * v.c + v.lift;
+    send('down', v.ox + st.me.x * v.c, v.oy + st.me.y * v.c + v.lift); send('move', x, y);
+    for (;;) { await new Promise(r => requestAnimationFrame(r)); st = window.harvestState(); if (done(st) || st.over || st.screen !== 'play' || performance.now() - t0 > ms) break; send('move', x, y); }
+    send('up', x, y);
+    return { carryN: st.me.carryN, cart: st.cart, t: st.t };
+  }, [cx, cy, when, ms]);
+}
 async function leave(page) { await page.click('#pause'); await page.click('#quit'); await sleep(300); }
 
 async function open(browser, options) {
@@ -612,7 +626,7 @@ async function polish(browser, device, phone) {
   await startGame(page);
   await frames(); assert.ok(!green(await hudPixel()), 'a morning shows the rain bar (the pixel test can fail)');
   // One or two sheaves on the back, nothing in the cart yet, the hand lifted: the arrow and the ring show the cart.
-  await drive(page, { when: 'st.me.carryN >= 1', ms: 20000 });
+  await walkTo(page, 0.5, 2.5, 'st.me.carryN >= 1'); // up and to the far column: the first sheaf is picked up out of the cart's reach
   await frames(); st = await state();
   assert.ok(st.me.carryN >= 1 && st.me.carryN < 3 && st.cart === 0, `a part load before the first unload (${st.me.carryN}, cart ${st.cart})`);
   assert.equal(st.cue, 'cart', 'first day 1, a sheaf on the back, hand off: the cart is pointed out');
@@ -641,7 +655,7 @@ async function polish(browser, device, phone) {
   await b.page.goto(`${base}/harvest/?level=1&time=3&seed=7`);
   await until(b.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
   await startGame(b.page);
-  await drive(b.page, { when: 'st.me.carryN >= 1', ms: 20000 });
+  await walkTo(b.page, 0.5, 2.5, 'st.me.carryN >= 1');
   await b.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); st = await state(b.page);
   assert.ok(st.me.carryN >= 1 && st.cue !== 'cart' && st.cue !== 'ring', `no first-day cue for a returning player (${st.cue})`);
   await until(b.page, () => { const v = window.harvestState(); return v.t >= v.time + 4 || v.over; }, 'four seconds of rain');
