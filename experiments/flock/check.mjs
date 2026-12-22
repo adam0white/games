@@ -1675,6 +1675,7 @@ try {
         const page = await context.newPage();
         await page.goto(url + '?lang=' + lang, { waitUntil: 'load' });
         await waitForScreen(page, 'start'); await page.click('#play'); await waitForScreen(page, 'play');
+        await page.waitForSelector('#news:not([hidden])', { timeout: 3000 }); // the banner comes with the first frame of play
         const m = await page.evaluate(() => {
           const r = q => document.querySelector(q).getBoundingClientRect(), f = r('#field'), n = r('#news'), g = flockState().game.terrain.gate;
           return { field: f.width, ledger: r('.ledger').bottom, header: r('header').top, inner: innerHeight, wide: document.documentElement.scrollWidth,
@@ -1763,6 +1764,8 @@ try {
       assert.match(await page.locator('#record').textContent(), /^Streak 3 · Daily [1-3]\/3/);
     });
     console.log('ok   flock lie-down button opens the cross-gate; gate lines; daily streak');
+  } catch (error) { process.exitCode = 1; console.error('gate', error); }
+  if (process.argv[2] !== 'webkit') try {
     // Campaign evening 2 with an old best of 99.9 s: an all-home win beats it. The save keeps its format.
     await phone(seeded(2) + `; localStorage.setItem('night-flock-2:bests', JSON.stringify({ 2: 99.9 }))`, async page => {
       await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
@@ -1790,13 +1793,14 @@ try {
       await page.click('#play'); await waitForScreen(page, 'play');
       await page.locator('#field').focus();
       await page.evaluate(() => { window.leash = 0; const tick = () => { const s = flockState(); if (s.target) window.leash = Math.max(window.leash, Math.hypot(s.target.x - s.game.dog.x, s.target.y - s.game.dog.y)); requestAnimationFrame(tick); }; tick(); });
-      await page.keyboard.down('ArrowRight'); await page.waitForTimeout(1000); await page.keyboard.up('ArrowRight');
+      // Up the field: 1.4 s of repeats is 350 units of mark against 260 of dog, so an unleashed mark is 90 ahead.
+      await page.keyboard.down('ArrowUp'); await page.waitForTimeout(1400); await page.keyboard.up('ArrowUp');
       const lifted = await state(page);
       await page.waitForTimeout(700);
       const rest = await state(page), leash = await page.evaluate(() => window.leash);
       assert.ok(leash > 30 && leash <= 57, 'the mark stays within its leash of the dog: ' + leash);
-      assert.ok(lifted.game.dog.x > 240, 'the held arrow still moves the dog across the field: ' + lifted.game.dog.x);
-      assert.ok(rest.game.dog.x - lifted.game.dog.x <= 58 && rest.target, 'after the key lifts the dog runs on at most the leash: ' + (rest.game.dog.x - lifted.game.dog.x));
+      assert.ok(lifted.game.dog.y < 330, 'the held arrow still moves the dog up the field: ' + lifted.game.dog.y);
+      assert.ok(lifted.game.dog.y - rest.game.dog.y <= 58 && rest.target, 'after the key lifts the dog runs on at most the leash: ' + (lifted.game.dog.y - rest.game.dog.y));
     }, { init: seeded(2) });
     console.log('ok   flock a held arrow stays near the dog');
   } catch (error) { process.exitCode = 1; console.error('leash', error); }
