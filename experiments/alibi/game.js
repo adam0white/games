@@ -1657,14 +1657,14 @@ function drawPortraits() {
     if (wrong) g.globalAlpha = .62;
     const hurt = lastShot?.id === id && !lastShot.solved && (phase - lastShot.at < .75 || run.outcome === 'wrong');
     animal(g, x, y - (c.spec.blackout ? 3 : 0), 39, person.species, { head: true, mood: hurt ? 'hurt' : null });
-    if (pointer?.type === 'suspect' && pointer.suspect === id) {
+    if (pointer?.type === 'suspect' && pointer.suspect === id && !autoBook()) {
       g.beginPath();
       g.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, (phase - pointer.at) / HOLD));
       g.strokeStyle = CREAM;
       g.lineWidth = 2.4;
       g.stroke();
     }
-    if (notes.some(entry => entry.id === id)) dot(x - 18, y - 13, 3, '#ffe9b4', '#a16c63');
+    if (!autoBook() && notes.some(entry => entry.id === id)) dot(x - 18, y - 13, 3, '#ffe9b4', '#a16c63');
     g.globalAlpha = 1;
     if (c.spec.blackout) {
       rect(g, x - 11, y + 10, 22, 9, 5, '#53405b');

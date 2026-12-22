@@ -756,7 +756,8 @@ async function runAutoNotebook(page, profile, url, records) {
   await page.reload();
   await see(page, 'paused');
   assert.deepEqual((await state(page)).book.pages, before, 'a reload keeps the written pages');
-  // A reloaded run is not recorded by the lab (its notice was not shown), so the scored run starts from the menu.
+  // No final lab record arrived for a run resumed after a reload (cause not confirmed; kit/lab.js keeps a run dark when
+  // its notice was not shown), so the scored run starts from the menu.
   await press(page, '#toMenu');
   await press(page, '#play');
   await see(page, 'play');
