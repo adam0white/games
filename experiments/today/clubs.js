@@ -61,11 +61,13 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     clearTimeout(disarm); armed = '';
     for (const b of $('clubs')?.querySelectorAll('.club-leave.armed') ?? []) { b.classList.remove('armed'); b.textContent = t('clubLeave'); }
   };
-  let rooms;
+  let rooms, pulse;
+  // The pulse and the optional room module can arrive in either order.
+  function setPulse(value) { pulse = value; rooms?.repaint?.(); }
   async function loadRooms() {
     try {
       const [{ startRooms }, { roomRead }] = await Promise.all([import('./room.js'), import('../kit/clubroom.js')]);
-      rooms = startRooms(doc, { t, num, roomRead });
+      rooms = startRooms(doc, { t, num, roomRead, getPulse: () => pulse });
     } catch { /* An older offline copy can still show the public club boards. */ }
   }
   const state = () => ({ clubs: clubs().map(x => ({ code: x.c, name: x.n, members: infos[x.c]?.members ?? null, rows: infos[x.c]?.rows?.length ?? null, error: infos[x.c]?.error ?? null, room: rooms?.counts(x.c) ?? null })), note, joining, invite, armed });
@@ -170,5 +172,5 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   draw();
   if ($('clubsSheet')) loadRooms();
   if (joining) ask(joining); else refresh();
-  return { draw, refresh, state };
+  return { draw, refresh, state, setPulse };
 }

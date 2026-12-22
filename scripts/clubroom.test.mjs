@@ -3,7 +3,8 @@ import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
 import { roomRead, setTable, removeTable, ROOM_GAMES, labelWords } from '../experiments/kit/clubroom.js';
-import { renderRoom } from '../experiments/today/room.js';
+import { renderRoom, residents } from '../experiments/today/room.js';
+import { model } from '../experiments/today/pulse.js';
 import { startClubs } from '../experiments/today/clubs.js';
 import { TABLES } from '../experiments/today/words.js';
 
@@ -96,6 +97,50 @@ const doc = { createElement: tag => new El(tag), createTextNode: s => new Text(s
 const ctx = (lang = 'en') => ({ lang, num: String, link: href => href,
   t: (key, vars) => TABLES[lang][key].replace(/\{(\w+)\}/g, (_, k) => vars[k]) });
 
+const pulse = model({ day: room.day, boards: [
+  { game: 'lantern-daily', rows: [{ n: 'Mira', s: 1000 }, { n: 'Careful bot', s: 738, b: 1 }] },
+  { game: 'sling-daily', rows: [{ n: 'Quick bot', s: 994_996, b: 1 }, { n: 'Careful bot', s: 993_990, b: 1 }] },
+  { game: 'lantern', rows: [{ n: 'Drift bot', s: 901, b: 1 }] },
+] });
+
+test('residents rank names per club, independent of scores, input order and other missing bots', () => {
+  const rows = [...pulse.botRows, { game: 'lantern-daily', n: 'Greedy bot', s: 400, bot: true },
+    { game: 'sling-daily', n: 'Shaky bot', s: 992_960, bot: true }];
+  const names = (code, input) => residents(code, input).map(r => r.n);
+  const pair = names(club.c, rows);
+  assert.equal(new Set(pair).size, 2);
+  assert.notDeepEqual(names('CREW2345', rows).sort(), [...pair].sort());
+  assert.deepEqual(names(club.c, rows.toReversed().map(r => ({ ...r, s: 42 }))), pair);
+  assert.deepEqual(names(club.c, rows.filter(r => pair.includes(r.n))), pair);
+  assert.deepEqual(residents(club.c, []), []);
+  assert.deepEqual(residents(club.c, [{ game: 'lantern-daily', n: 'Quick bot', s: 500, bot: false }]), []);
+  assert.deepEqual(names(club.c, pulse.botRows.filter(r => r.n === 'Careful bot')), ['Careful bot']);
+});
+
+test('one labelled resident per name, both daily scores and one invitation each in English and Turkish', () => {
+  for (const lang of ['en', 'tr']) {
+    const tr = lang === 'tr';
+    const box = renderRoom(doc, club, room, { ...ctx(lang), botRows: pulse.botRows });
+    const [block] = byClass(box, 'club-residents');
+    assert.ok(block.textContent.startsWith(tr ? 'Oda sakinleri' : 'Residents'));
+    assert.deepEqual(byClass(block, 'bot').map(n => n.textContent), ['bot', 'bot']);
+    assert.deepEqual(byClass(block, 'score').map(n => n.textContent).sort(), tr
+      ? ['Fener · 738', 'Tohum Sapanı · 5 tohum, 4 sn', 'Tohum Sapanı · 6 tohum, 10 sn']
+      : ['Lantern · 738', 'Seed Sling · 5 seeds, 4s', 'Seed Sling · 6 seeds, 10s']);
+    const rows = byClass(block, 'club-resident');
+    assert.equal(rows.length, 2);
+    for (const [game, name, invitation] of [
+      ['lantern', tr ? 'Dikkatli' : 'Careful', tr ? 'Bugünkü nehirde' : 'on today’s river'],
+      ['sling', tr ? 'Hızlı' : 'Quick', tr ? 'Bugünkü bahçede' : 'in today’s garden'],
+    ]) {
+      const [a] = byClass(rows.find(row => row.textContent.startsWith(name)), 'club-beat');
+      assert.equal(a.attrs.href, '/' + game + '/?daily=1' + (tr ? '&lang=tr' : ''));
+      assert.ok(a.textContent.includes(invitation));
+    }
+    assert.equal(byClass(box, 'club-here')[0].textContent, byClass(renderRoom(doc, club, room, ctx(lang)), 'club-here')[0].textContent);
+  }
+});
+
 test('the room renders text, local ages, labels and only the four game links', () => {
   assert.deepEqual(ROOM_GAMES.map(x => x.g), games);
   const box = renderRoom(doc, club, room, ctx());
@@ -161,6 +206,54 @@ function storage(t, list) {
   t.after(() => { if (old) Object.defineProperty(globalThis, 'localStorage', old); else delete globalThis.localStorage; });
   return data;
 }
+
+test('residents use only the current pulse, never change member counts or issue a request, and respect a saved opt-out', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse(room.day) });
+  const { page, sheet, body, get, toggle } = clubPage();
+  const data = storage(t, [club]), calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, req) => {
+    calls.push([url, JSON.parse(req.body)]);
+    return Response.json(room);
+  });
+  const app = startClubs({ doc: page, where: { href: 'https://example.org/party/' }, ...ctx() });
+  await tick();
+  const card = get('clubs'), blocks = () => byClass(card, 'club-residents').length;
+  const check = byClass(body, 'club-show-bots')[0].childNodes[0];
+  assert.ok(check.checked);
+  assert.equal(calls.length, 1, 'closed sheet reads only the club card');
+  sheet.open = true; toggle(); await tick();
+  const before = app.state();
+  assert.equal(blocks(), 0);
+  t.mock.timers.tick(26000); // A normal room poll is now allowed, but the pulse must not trigger one.
+  app.setPulse(pulse);
+  assert.equal(blocks(), 1);
+  assert.deepEqual(app.state(), before);
+  assert.equal(byClass(card, 'club-row').length, 1);
+  assert.match(byClass(card, 'club-who')[0].textContent, /1 of 2 shared/);
+  assert.deepEqual(before.clubs[0].room, { here: 2, tables: 4 });
+  for (const missing of [null, model({ day: room.day, boards: [] }), { ...pulse, day: '2026-12-21' }]) {
+    app.setPulse(missing);
+    assert.equal(blocks(), 0);
+  }
+  check.checked = false; check.onchange();
+  assert.equal(data.get('kit:room:residents'), '0');
+  app.setPulse(pulse);
+  assert.equal(blocks(), 0);
+  sheet.open = false; toggle();
+  const next = clubPage();
+  next.sheet.open = true;
+  const reopened = startClubs({ doc: next.page, where: { href: 'https://example.org/party/' }, ...ctx() });
+  reopened.setPulse(pulse);
+  await tick();
+  const saved = byClass(next.body, 'club-show-bots')[0].childNodes[0];
+  assert.equal(saved.checked, false);
+  assert.equal(byClass(next.get('clubs'), 'club-residents').length, 0);
+  saved.checked = true; saved.onchange();
+  assert.equal(byClass(next.get('clubs'), 'club-residents').length, 1);
+  saved.checked = false; saved.onchange();
+  assert.equal(byClass(next.get('clubs'), 'club-residents').length, 0);
+  assert.deepEqual(calls, Array(2).fill([['/lab-api/club/read', { c: club.c }], ['/lab-api/club/room', { c: club.c, k: club.k }]]).flat());
+});
 
 test('an unavailable room module leaves the public club card and its actions intact', async t => {
   const { page, get, sheet, body } = clubPage();

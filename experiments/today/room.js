@@ -2,9 +2,51 @@
 import { ROOM_GAMES, labelWords, setTable, removeTable } from '../kit/clubroom.js';
 import { clubs } from '../kit/club.js';
 import { newCode } from '../kit/room.js';
+import { fnv1a } from '../kit/seed.js';
 import { settings } from '../kit/settings.js';
+import { gameOf } from './art.js';
+import { utcDay, withLang } from './dailies.js';
 import { gameName } from './names.js';
-import { el } from './pulse.js';
+import { BOARDS, botChip, botLabel, el, scoreText } from './pulse.js';
+
+const QUIET_KEY = 'kit:room:quiet', RESIDENTS_KEY = 'kit:room:residents';
+
+// Rank names independently of scores, day and board order. Careful plays both games.
+const dailyGames = ['lantern-daily', 'sling-daily'];
+export function residents(code, botRows) {
+  const byName = new Map();
+  for (const { game, n, s, bot } of botRows) {
+    if (bot !== true || !dailyGames.includes(game) || s < 1) continue;
+    if (!byName.has(n)) byName.set(n, {});
+    byName.get(n)[game] = s;
+  }
+  const rank = n => fnv1a(code + ':' + n);
+  const names = [...byName.keys()].sort(); // Break hash ties by name in every language.
+  return names.sort((a, b) => rank(a) - rank(b)).slice(0, 2)
+    .map(n => ({ n, scores: byName.get(n) }));
+}
+
+function renderResidents(doc, picks, { t, num, lang }) {
+  const block = el(doc, 'section', 'club-residents');
+  block.append(el(doc, 'h4', null, t('clubResidents')));
+  picks.forEach(({ n, scores }, i) => {
+    const games = dailyGames.filter(g => scores[g]);
+    // Invite to both dailies when the pair can cover them.
+    const daily = games.find(g => !picks[1 - i]?.scores[g]) ?? games[0];
+    const row = el(doc, 'div', 'club-resident');
+    const name = el(doc, 'b', null, botLabel(n, t));
+    name.append(doc.createTextNode(' '), botChip(doc, t));
+    row.append(name);
+    for (const g of games) {
+      row.append(el(doc, 'span', 'score', gameName(gameOf(g), lang) + ' · ' + scoreText(g, scores[g], { t, num })));
+    }
+    const invite = el(doc, 'a', 'club-beat-' + i + ' club-beat', t(daily === 'lantern-daily' ? 'clubBeatRiver' : 'clubBeatGarden'));
+    invite.setAttribute('href', withLang(BOARDS[daily], lang));
+    row.append(invite);
+    block.append(row);
+  });
+  return block;
+}
 
 function age(t, now, { t: word, num }) {
   const minutes = Math.floor((now - t) / 60000);
@@ -13,7 +55,7 @@ function age(t, now, { t: word, num }) {
   return word('clubHours', { n: num(Math.floor(minutes / 60)) });
 }
 
-export function renderRoom(doc, club, room, { t, num, lang, link = href => href, view = {}, changed }) {
+export function renderRoom(doc, club, room, { t, num, lang, link = href => href, view = {}, changed, botRows = [] }) {
   const box = el(doc, 'section', 'club-room');
   const title = g => g === 'lantern-race' ? t('clubRace') : gameName(g, lang);
   const here = el(doc, 'p', 'club-here');
@@ -86,23 +128,39 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => href,
   }
   tools.append(set);
   box.append(list, tools, choices, note);
+  const picks = residents(club.c, botRows);
+  if (picks.length) box.append(renderResidents(doc, picks, { t, num, lang }));
   return box;
 }
 
 // The public score read can redraw the cards at any time. Keep the room, its picker and the last
 // request time independent of those redraws. A room update replaces only its own section.
-export function startRooms(doc, { t, num, roomRead }) {
+export function startRooms(doc, { t, num, roomRead, getPulse }) {
   const sheet = doc.getElementById('clubsSheet'), list = doc.getElementById('clubs');
-  const prefs = settings('club', { quiet: { key: 'kit:room:quiet', values: ['0', '1'], def: '0' } });
+  const prefs = settings('club', {
+    quiet: { key: QUIET_KEY, values: ['0', '1'], def: '0' },
+    residents: { key: RESIDENTS_KEY, values: ['0', '1'], def: '1' },
+  });
   const quiet = () => prefs.get('quiet') === '1';
-  const setting = el(doc, 'label', 'club-presence'), check = el(doc, 'input'), caption = el(doc, 'span');
-  check.type = 'checkbox';
-  check.onchange = () => prefs.set('quiet', check.checked ? '0' : '1');
-  setting.append(check, caption);
-  sheet.querySelector('.sheet-body').append(setting);
+  const showBots = () => prefs.get('residents') === '1';
+  function toggle(cls, word, checked, change) {
+    const setting = el(doc, 'label', cls), check = el(doc, 'input'), caption = el(doc, 'span');
+    check.type = 'checkbox';
+    check.onchange = () => change(check.checked);
+    setting.append(check, caption);
+    sheet.querySelector('.sheet-body').append(setting);
+    return () => { caption.textContent = t(word); check.checked = checked(); };
+  }
+  const presence = toggle('club-presence', 'clubShowHere', () => !quiet(), on => prefs.set('quiet', on ? '0' : '1'));
+  const bots = toggle('club-show-bots', 'clubShowBots', showBots, on => {
+    prefs.set('residents', on ? '1' : '0');
+    repaint();
+  });
 
   const views = new Map(), last = new Map(), stopped = new Set();
   let timer;
+  // A new pulse or a setting change must not start another room poll.
+  function repaint() { for (const view of views.values()) paint(view); }
   function paint(view) {
     const { club, room } = view;
     if (!room || views.get(club.c) !== view) return;
@@ -114,7 +172,9 @@ export function startRooms(doc, { t, num, roomRead }) {
       if (error === 'member' || error === 'none') stop(view);
       else paint(view);
     };
-    const box = renderRoom(doc, club, room, { t, num, lang: doc.documentElement.lang, view, changed });
+    const pulse = showBots() && getPulse?.();
+    const botRows = pulse?.day === utcDay() ? pulse.botRows : [];
+    const box = renderRoom(doc, club, room, { t, num, lang: doc.documentElement.lang, view, changed, botRows });
     view.box?.remove(); card.append(box); view.box = box;
     if (focus) box.querySelector('.' + focus)?.focus({ preventScroll: true });
   }
@@ -149,7 +209,7 @@ export function startRooms(doc, { t, num, roomRead }) {
   observer.observe(sheet, { attributes: true, attributeFilter: ['open'] });
   doc.addEventListener('visibilitychange', poll);
   function draw() {
-    caption.textContent = t('clubShowHere'); check.checked = !quiet();
+    presence(); bots();
     const mine = clubs();
     for (const [code, view] of views) if (!mine.some(x => x.c === code && x.k === view.club.k)) views.delete(code);
     for (const club of mine) {
@@ -159,7 +219,7 @@ export function startRooms(doc, { t, num, roomRead }) {
     poll();
   }
   draw();
-  return { draw, counts(code) {
+  return { draw, repaint, counts(code) {
     const room = views.get(code)?.room;
     return room ? { here: room.here.length, tables: room.tables.length } : null;
   } };
