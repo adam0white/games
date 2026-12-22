@@ -197,16 +197,19 @@ export function clubCheck(sql, day, who) {
   return why ? { ok: false, why } : { ok: true };
 }
 /** Count a club that was made. Refuses past a cap (a race with another make); the caller then takes the club back. */
-export function clubCount(sql, day, who, kh = '', code = '', stale = '') {
+export function clubCount(sql, day, who, kh = '', code = '', today = day) {
   if (kh) {
     // The key is claimed and counted in this one step, and only once: of two makes with one key that arrive together,
     // the second is told the first one's code ('made') and counts nothing. A make from a day that is over ('late': it
     // started before midnight and got here after a newer one) counts nothing either.
     madeKeys(sql);
     const was = sql.exec('SELECT code, day FROM club_made_key WHERE kh = ?', kh).toArray()[0];
-    if (was && was.day > day) return { ok: false, why: 'late' };
-    // stale: the caller found that today's record names a club the key has since left; only that record may be replaced.
-    if (was && was.day === day && was.code !== stale) return was.code === code ? { ok: true, again: true } : { ok: false, why: 'made', code: was.code };
+    // today is this object's own UTC day at this moment: a make that began before midnight and counts after it is late
+    // even when midnight's sweep has already taken the record it would have met.
+    if (day !== today || (was && was.day > day)) return { ok: false, why: 'late' };
+    // One record a key a day. A key whose club is gone, or that left it, makes no second club that day ('made' with a
+    // code it is no longer in): the page makes a new key for a new club (kit/club.js), so only a replay meets this.
+    if (was && was.day === day) return was.code === code ? { ok: true, again: true } : { ok: false, why: 'made', code: was.code };
   }
   const { n, why } = madeCounts(sql, day, who);
   if (why) return { ok: false, why };
@@ -280,27 +283,35 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
       // make: a key that made a club today gets that club again, while the key is still a member of it. Counts nothing.
       const kh = kind === 'make' ? await hex(`made ${q.k}`) : '';
       // The club a key made today, if the key is still a member of it.
-      let stale = '';
       const madeBefore = async () => {
         const had = await counter.clubMadeWith(day, kh);
         if (!had) return null;
         const was = await clubObject(env, had).clubHas(q.k);
-        if (!was.ok) stale = had; // the key left that club (or it is gone): a new one may take the record's place
-        return was.ok ? json(200, { code: had, name: was.name }, origin) : null;
+        // The key made a club today and is not in it now: no second club for that key today (409; the page takes a new key).
+        return was.ok ? json(200, { code: had, name: was.name }, origin) : json(409, { error: 'made' }, origin);
       };
       if (kh) { const before = await madeBefore(); if (before) return before; }
       // Check both caps, make the club, then count it: a make that fails counts nothing.
       const capped = why => (why === 'address' ? json(429, { error: 'busy' }, origin) : json(503, { error: 'daily cap' }, origin));
       const may = await counter.clubCheck(day, who);
-      if (!may.ok) return capped(may.why);
+      // Refused by a cap: an overlapping make with this key may just have taken the last place, and then that is the answer.
+      if (!may.ok) return (kh && await madeBefore()) || capped(may.why);
       // A new code is drawn on the rare chance that one is already a club.
       for (let i = 0; i < 3; i++) {
         const c = newClubCode(deps.random), club = clubObject(env, c), out = await club.clubMake(q.name, q.k, now);
         if (!out.ok) continue;
-        // The count and the key's record are one step in one object; the club is answered only after it.
-        // A count that throws may still have counted (its answer was lost), so this club is not deleted on a throw:
-        // the request fails, and asking again finds the record if there is one. Only a plain refusal deletes the club.
-        const took = await counter.clubTake(day, who, kh, c, stale);
+        let took;
+        try { took = await counter.clubTake(day, who, kh, c, deps.now ? utcDay(deps.now()) : undefined); } catch (error) {
+          // The count may or may not have happened (its answer was lost). On the older route that is a failed request
+          // and the club stays, as before. On make the record says which: this club (answer it), another (this one
+          // goes), or none or no answer (this one stays, uncounted, as the README's accepted limit).
+          if (!kh) throw error;
+          let had = '';
+          try { had = await counter.clubMadeWith(day, kh); } catch (again) { console.error(again); throw error; }
+          if (had === c) return json(200, { code: c, name: out.name }, origin);
+          if (had) await club.clubDrop();
+          throw error;
+        }
         if (took.ok) return json(200, { code: c, name: out.name }, origin);
         await club.clubDrop();
         // Another make with this key got there first: this one's club is gone, and the answer is the first one's.

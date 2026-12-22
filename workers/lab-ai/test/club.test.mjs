@@ -368,20 +368,21 @@ test('make: the same key asked again the same day gets the same club, counted on
   const kept = JSON.stringify(env.BOARD.get('club:count').ctx.storage.sql.exec('SELECT * FROM club_made_key').toArray());
   assert.ok(!kept.includes(KEY(1)) && /"kh":"[0-9a-f]{64}"/.test(kept));
   await call(env, '/lab-api/club/leave', { c: other.body.code, k: KEY(2) });
-  const fresh = await call(env, '/lab-api/club/make', { name: 'Two', k: KEY(2) }, { ip: '198.51.100.9' });
-  assert.equal(fresh.status, 200); assert.notEqual(fresh.body.code, other.body.code, 'a key that left its club makes a new one');
+  assert.deepEqual(await call(env, '/lab-api/club/make', { name: 'Two', k: KEY(2) }, { ip: '198.51.100.9' }), { status: 409, body: { error: 'made' } }, 'a key that left its club makes no second club that day');
   // The next day the record is gone, and the same key makes a new club.
   const next = await call(env, '/lab-api/club/make', { name: 'Once', k: KEY(1) }, {}, DAY1 + 86400_000);
   assert.equal(next.status, 200); assert.notEqual(next.body.code, first.body.code);
   assert.equal(env.BOARD.get('club:count').ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM club_made_key WHERE day < ?', '2026-12-01').toArray()[0].c, 0);
 });
 
-test('make: a count whose answer is lost fails the request without deleting a counted club; asking again finds it', async () => {
+test('make: a count whose answer is lost is read back from the record; asking again finds the same club', async () => {
   const env = fakeEnv(), counter = env.BOARD.get('club:count'), real = counter.clubTake.bind(counter);
   let lose = true; counter.clubTake = async (...a) => { const out = await real(...a); if (lose) { lose = false; throw new Error('answer lost'); } return out; };
-  assert.equal((await call(env, '/lab-api/club/make', { name: 'Flaky', k: KEY(1) })).status, 503);
+  // The count happened and its answer was lost: the record says so, and the request is answered with its club.
+  const lost = await call(env, '/lab-api/club/make', { name: 'Flaky', k: KEY(1) });
+  assert.equal(lost.status, 200);
   const ok = await call(env, '/lab-api/club/make', { name: 'Flaky', k: KEY(1) });
-  assert.equal(ok.status, 200);
+  assert.deepEqual(ok, lost);
   assert.equal((await read(env, ok.body.code)).body.members, 1, 'the club that was counted is the one answered');
   assert.equal(counter.ctx.storage.sql.exec('SELECT n FROM club_made').toArray()[0].n, 1, 'counted once');
   // The older route is unchanged: every call makes a club.
@@ -412,4 +413,36 @@ test('make: a request from yesterday that arrives after today\'s does not replac
   hold(); assert.equal((await late).status, 503, 'the late one is refused');
   assert.deepEqual(await call(env, '/lab-api/club/make', { name: 'Night', k: KEY(1) }, {}, DAY1 + 86400_000), today, 'today\'s record stands');
   assert.equal([...env.objects].filter(([n, o]) => n.startsWith('club:') && n !== 'club:count' && clubExists(o.ctx.storage.sql)).length, 1);
+});
+
+// Second review, 2026-12-22.
+test('make: the midnight sweep between two overlapping makes does not let the late one count', async () => {
+  const env = fakeEnv(), counter = env.BOARD.get('club:count'), take = counter.clubTake.bind(counter);
+  let clock = DAY1 + 43_000_000, hold, reached, first = true; const release = new Promise(r => { hold = r; }), there = new Promise(r => { reached = r; });
+  const at = () => clock, go = body => handleClub(req('/lab-api/club/make', body), env, undefined, { now: at });
+  counter.clubTake = async (...a) => { if (first) { first = false; reached(); await release; a[4] = new Date(clock).toISOString().slice(0, 10); } return take(...a); };
+  const late = go({ name: 'Eve', k: KEY(1) }); await there;
+  const ok = await go({ name: 'Eve', k: KEY(1) }); assert.equal(ok.status, 200);
+  clock += 86400_000; // the next day; the sweep has taken yesterday's record
+  counter.ctx.storage.sql.exec('DELETE FROM club_made_key'); hold();
+  assert.equal((await late).status, 503);
+  assert.equal([...env.objects].filter(([n, o]) => n.startsWith('club:') && n !== 'club:count' && clubExists(o.ctx.storage.sql)).length, 1);
+});
+
+test('make: a refusal whose answer is lost still removes the losing club; a cap met by an overlapping make answers its club', async () => {
+  const env = fakeEnv(), counter = env.BOARD.get('club:count'), take = counter.clubTake.bind(counter);
+  let n = 0, hold, reached; const release = new Promise(r => { hold = r; }), there = new Promise(r => { reached = r; });
+  counter.clubTake = async (...a) => { const mine = ++n; if (mine === 1) { reached(); await release; await take(...a); throw new Error('answer lost'); } return take(...a); };
+  const a = call(env, '/lab-api/club/make', { name: 'Race', k: KEY(1) }); await there;
+  const b = await call(env, '/lab-api/club/make', { name: 'Race', k: KEY(1) }); assert.equal(b.status, 200);
+  hold(); assert.equal((await a).status, 503);
+  assert.equal([...env.objects].filter(([name, o]) => name.startsWith('club:') && name !== 'club:count' && clubExists(o.ctx.storage.sql)).length, 1, 'the loser is gone');
+  // The cap: A looked before B made the address's last club; A's cap check then fails, and A is answered B's club.
+  const env2 = fakeEnv(), c2 = env2.BOARD.get('club:count'), look = c2.clubMadeWith.bind(c2);
+  for (let i = 0; i < CLUB.perAddressNew - 1; i++) await call(env2, '/lab-api/club/make', { name: `C${i}`, k: KEY(10 + i) });
+  let looks = 0, hold2, reached2; const release2 = new Promise(r => { hold2 = r; }), there2 = new Promise(r => { reached2 = r; });
+  c2.clubMadeWith = async (...x) => { const out = await look(...x); if (++looks === 1) { reached2(); await release2; } return out; };
+  const slow = call(env2, '/lab-api/club/make', { name: 'Last', k: KEY(1) }); await there2;
+  const fast = await call(env2, '/lab-api/club/make', { name: 'Last', k: KEY(1) }); assert.equal(fast.status, 200);
+  hold2(); assert.deepEqual(await slow, fast);
 });
