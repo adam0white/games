@@ -763,7 +763,7 @@ async function practice(browser) {
   const before = await stored(page);
   await step('keyboard: Enter on Practice, Enter on the first duel, Space plays, P pauses, Enter on Another duel', async () => {
     await page.focus('#toPractice'); await page.keyboard.press('Enter');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.kind), 'tug', 'the first duel has focus');
+    await until(page, () => document.activeElement?.dataset.kind === 'tug', 'the first duel has focus');
     await page.keyboard.press('Enter');
     await until(page, () => window.duelState().phase === 'play', 'keyboard practice');
     for (let n = 0; n < 600 && (await state(page)).practice.duels < 1; n++) { await page.keyboard.press('Space'); await sleep(40); }
