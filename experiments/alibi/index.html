@@ -46,6 +46,9 @@
   #board button:focus-visible, #timeline:focus-visible { outline: 3px solid white; outline-offset: -2px; box-shadow: 0 0 0 2px #24192d; }
   #accuse { left: 119px; top: 583px; width: 122px; }
   #suspects button { width: 48px; translate: -50% -50%; }
+  #bookToggle { left: 23px; top: 583px; width: 50px; height: 44px; }
+  #bookPrev, #bookNext, #bookTime { top: 118px; height: 44px; width: 44px; }
+  #bookPrev { left: 28px; } #bookNext { left: 288px; } #bookTime { left: 80px; width: 200px; }
   #alibis button { top: 61px; left: 83px; width: 113px; height: 49px; }
   #alibis button:only-child { width: 194px; }
   #alibis button + button { left: 196px; width: 81px; }
@@ -122,6 +125,10 @@
       <input id="timeline" type="range" min="0" step="1" data-i18n-aria="timeline" aria-describedby="house" aria-keyshortcuts="ArrowLeft ArrowRight">
       <div id="statement" class="sr-only" role="status"></div>
       <div id="house" class="sr-only" role="status"></div>
+      <button id="bookToggle" aria-controls="book"></button>
+      <button id="bookPrev" hidden></button>
+      <button id="bookTime" hidden></button>
+      <button id="bookNext" hidden></button>
       <div id="book" class="sr-only" role="status"></div>
     </div>
     <section id="menu" class="screen">
