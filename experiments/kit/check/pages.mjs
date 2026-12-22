@@ -1905,7 +1905,7 @@ export const pageRuns = {
     // forgets it here and tells the server; a full club says so.
     // Use today's date and put the bots on the two daily boards, as on the live site.
     const clubPulse = JSON.parse(readFileSync(new URL('./pulse.json', import.meta.url), 'utf8'));
-    clubPulse.day = day;
+    clubPulse.day = await page.evaluate(() => new Date().toISOString().slice(0, 10)); // the page's own UTC day: residents need today's pulse, and this page's clock is not this script's
     const endless = clubPulse.boards.find(b => b.game === 'lantern');
     endless.rows = endless.rows.filter(r => !r.b);
     clubPulse.boards.find(b => b.game === 'sling-daily').rows.push({ n: 'Quick bot', s: 994_996, b: 1 });
