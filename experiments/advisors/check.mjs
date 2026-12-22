@@ -937,5 +937,181 @@ line('r3 page zoom. menus and text zoom; only the play surface keeps gestures', 
   });
 }
 
+// ---------------------------------------------------------------- 2026-12-22: the book of people, the recap, the winter mark (book.js)
+// Tester ideas (lab-5n5a). All three are readings of the save: no sim change, no storage. Each line has a known-bad case.
+const BOOK = await import('./book.js').catch(() => null);
+if (BOOK && words) {
+  const saveOf = (ss, cut = null) => { const save = SIM.toSave(ss.at(-1)); if (cut !== null) save.seasons.at(-1).acts = save.seasons.at(-1).acts.slice(0, cut); return save; };
+  const partsOf = e => [...e.moments.flatMap(m => m.lines), ...(e.after ? [{ key: e.after.key }] : [])];
+  const keysOf = p => [p.key, ...Object.values(p.sub ?? {})];
+  const resolves = (parts, where) => { for (const l of ['en', 'tr']) for (const p of parts) for (const k of keysOf(p)) {
+    const text = words.tables[l][k]; assert.ok(text, `${where}: ${l} has no words for ${k}`);
+    for (const v of text.match(/\{(\w+)\}/g) ?? []) assert.ok(v.slice(1, -1) in { ...(p.vars ?? {}), ...(p.sub ?? {}) }, `${where}: ${k} is given no ${v}`);
+  } };
+  // the golden saves of rounds 1 and 2, as the page holds them after loading (version 3, each season with its rules)
+  const GOLDEN = [
+    ...JSON.parse(readFileSync(new URL('./golden-v1.json', import.meta.url), 'utf8')).map(g => ({ v: 1, seed: g.save.seed, acts: [...g.save.acts] })),
+    ...JSON.parse(readFileSync(new URL('./golden-v2.json', import.meta.url), 'utf8')).map(o => ({ v: 2, seasons: o.save.seasons.map(x => ({ seed: x.seed, acts: [...x.acts] })) })),
+  ].map(o => fromSave(o));
+  const BOOK_BOTS = ['careful', 'always-cool', 'always-warm', 'random', 'repent', 'cool-then-warm', 'watcher'];
+  line('book: every person, every line and every later fact has its words in both languages (seven keepers, whole years, cut mid-season)', () => {
+    let entries = 0, met = new Set();
+    for (const name of BOOK_BOTS) for (let seed = 1; seed <= 6; seed++) {
+      const year = BOTMOD.playYear(name, seed);
+      for (const cut of [null, 5, 14]) for (let n = 1; n <= year.length; n += cut === null ? 3 : 1) {
+        const list = BOOK.people(saveOf(year.slice(0, n), cut));
+        for (const e of list) {
+          entries++; met.add(e.who);
+          assert.ok(BOOK.PEOPLE[e.who] && words.tables.en[`who.${e.who}`] && words.tables.tr[`who.${e.who}`], `${e.who} has no role`);
+          assert.ok(e.moments.length && e.moments.every(m => m.lines.length && m.lines.every(Boolean)), `${name} ${seed}: ${e.who} has an empty moment`);
+          resolves(partsOf(e), `${name} ${seed} season ${n} cut ${cut}: ${e.who}`);
+        }
+        assert.equal(new Set(list.map(e => e.who)).size, list.length, 'a person has two pages');
+      }
+    }
+    // under rules 3 no bot loses a family to winter itself; the round-1 saves did, so "those who went down the valley" is read from them
+    for (const s of GOLDEN) for (const e of BOOK.people(toSave(s))) met.add(e.who);
+    for (const who of Object.keys(BOOK.PEOPLE)) assert.ok(met.has(who), `no keeper ever met ${who}: the page is untested`);
+    assert.ok(entries > 2000, `only ${entries} pages read`);
+    // known bad: a line with no words is caught
+    assert.throws(() => resolves([{ key: 'stranger.says' }], 'bad'), /no words/);
+    assert.throws(() => resolves([{ key: 'later.stranger.w' }], 'bad'), /given no \{day\}/);
+  });
+  // The rule of the book: in the season still being played it tells only what its cards showed. In the fog the moon's
+  // course stood in borrowed words, and the book keeps those words: it must not become a way to see through the fog.
+  const GARDEN_VOICE = /\.(say|wall|after|mend|gone)(\.|$)/;
+  line('book: the season in hand is told only in words its cards showed; in the fog it keeps the borrowed words', () => {
+    let masked = 0, checked = 0;
+    for (const name of ['always-cool', 'random', 'careful', 'repent', 'cool-then-warm']) for (let seed = 1; seed <= 12; seed++) {
+      const year = BOTMOD.playYear(name, seed, undefined, 2);
+      for (const n of [1, 2]) for (const cut of [3, 9, 15]) {
+        const save = saveOf(year.slice(0, n), cut), s = fromSave(save);
+        for (const e of BOOK.people(save)) {
+          assert.ok(!e.after || e.after.season < n, `${name} ${seed}: ${e.who} tells a later fact of the season in hand`);
+          for (const m of e.moments.filter(m => m.season === n)) for (const p of m.lines) {
+            checked++;
+            assert.ok(p.key === 'winter.gone' || /^ret\.wall(\.[wc])?$/.test(p.key) || !GARDEN_VOICE.test(p.key), `${name} ${seed} season ${n} day ${m.day}: the open season speaks as the garden does (${p.key})`);
+            if (p.key.endsWith('.c.mask')) masked++;
+          }
+        }
+        // each day card of the season in hand: the book quotes exactly what sim voice() showed for the side taken
+        let r = n === 1 ? newSeason(save.seasons[0].seed, { r: save.seasons[0].r }) : SIM.nextSeason(year[0], save.seasons[1].seed, { r: save.seasons[1].r });
+        const quoted = new Set(BOOK.people(save).flatMap(e => e.moments.filter(m => m.season === n).flatMap(m => m.lines.filter(p => p.style === 'chose').map(p => `${m.day}:${p.key}`))));
+        for (const a of save.seasons.at(-1).acts) { const c = card(r); if (SIM.DECIDE.has(c.kind)) assert.ok(quoted.has(`${c.day}:${voice(r, c, a).key}`), `${name} ${seed}: day ${c.day} is not quoted as it was shown (${voice(r, c, a).key})`); act(r, a); }
+        assert.deepEqual(toSave(r), toSave(s));
+      }
+    }
+    assert.ok(masked > 20 && checked > 1500, `too few fog lines read (${masked} masked of ${checked})`);
+    // known bad: once the season has closed the garden is open, and the same choices are told in the garden's words
+    const closed = BOOK.people(saveOf(BOTMOD.playYear('always-cool', 7, undefined, 1)));
+    assert.ok(closed.some(e => e.moments.some(m => m.lines.some(p => p.key.endsWith('.wall')))), 'a closed season never names a wall: the check above could not fail');
+    assert.ok(!closed.some(e => e.moments.some(m => m.lines.some(p => p.key.endsWith('.c.mask')))), 'a closed season still speaks in borrowed words');
+    const src = readFileSync(new URL('./book.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+    assert.ok(!/\.pending|\.carry|\.due\b|laterMark|localStorage|writeJson/.test(src), 'book.js reads what is still on its way, or stores something');
+  });
+  line('book: a person keeps what came of it; the widow, the young family and the neighbour are each one person', () => {
+    const year = BOTMOD.playYear('careful', 5, undefined, 2), list = BOOK.people(saveOf(year));
+    const stranger = list.find(e => e.who === 'stranger');
+    assert.equal(list[0], stranger, 'the stranger is not the first page');
+    assert.deepEqual(stranger.moments[0].lines.map(p => [p.key, p.style]), [['stranger.say', 'said']], 'the stranger does not remember the gate');
+    assert.ok(stranger.moments.length >= 3 && stranger.moments.some(m => m.season === 2), 'the stranger did not come back in season 2');
+    assert.ok(stranger.after && words.tables.en[stranger.after.key], 'the stranger has no later fact');
+    assert.ok(list.every(e => e.moments.every((m, i) => !i || m.season * 100 + m.day >= e.moments[i - 1].season * 100 + e.moments[i - 1].day)), 'a page is out of order');
+    for (const [who, ids] of Object.entries({ widow: ['debt', 'fallow', 'wood'], family: ['fire', 'beams'], neighbour: ['fence', 'sorry'] })) {
+      const seen = new Set();
+      for (const name of BOOK_BOTS) for (let seed = 1; seed <= 10; seed++) for (const e of BOOK.people(saveOf(BOTMOD.playYear(name, seed, undefined, 2)))) if (e.who === who) for (const p of partsOf(e)) for (const id of ids) if (p.key.replace(/^(later|ret)\./, '').startsWith(id + '.')) seen.add(id);
+      assert.deepEqual([...seen].sort(), ids.slice().sort(), `${who}'s page never gathers ${ids}`);
+    }
+    // a turned-away keeper: walls on the page, and nobody tells a later fact they have no garden figure for
+    const cool = BOOK.people(saveOf(BOTMOD.playYear('always-cool', 7, undefined, 1)));
+    assert.deepEqual(cool.find(e => e.who === 'stranger').moments[0].lines.map(p => p.key), ['stranger.wall']);
+    assert.equal(cool.find(e => e.who === 'stranger').after, null, 'a barred stranger tells a later fact');
+  });
+  line('book and recap: reading changes nothing; golden-v1 and golden-v2 saves open; a broken save gives an empty book', () => {
+    const year = BOTMOD.playYear('random', 5), save = saveOf(year, 9), before = JSON.stringify(save), s = fromSave(save), state = JSON.stringify(s);
+    BOOK.people(save); BOOK.recap(save); BOOK.winterMark(s);
+    assert.equal(JSON.stringify(save), before, 'the book changed the save'); assert.equal(JSON.stringify(s), state, 'the mark changed the season');
+    let pages = 0;
+    for (const [k, s] of GOLDEN.entries()) {
+      const f = `golden save ${k}`; assert.ok(s, `${f} does not load`);
+      const save = toSave(s), list = BOOK.people(save);
+      assert.ok(list.length, `${f}: an old save has an empty book`); pages += list.length;
+      for (const e of list) resolves(partsOf(e), `${f} ${e.who}`);
+      const r = BOOK.recap(save); assert.equal(!!r, s.done, `${f}: recap and season disagree`);
+      if (r) for (const c of r.choices) resolves([...c.lines, ...(c.then ?? [])], `${f} recap`);
+      assert.equal(BOOK.winterMark(s) === null, s.r === 2 || s.done || !SIM.forecast(s).needs, `${f}: winter mark`);
+    }
+    assert.ok(pages > 100, `only ${pages} golden pages`);
+    for (const bad of [null, {}, { v: 3 }, { v: 3, seasons: [] }, { v: 3, seasons: [{ seed: 5, acts: ['x'], r: 3 }] }]) { assert.deepEqual(BOOK.people(bad).filter(e => e.moments.length > 0 && bad?.seasons?.length !== 1), []); assert.equal(BOOK.recap(bad), null); }
+  });
+  line('recap: its counts are the garden\'s, its winter is the winter log\'s, its choices are this season\'s own; none while a season is open', () => {
+    let withChoices = 0, short = 0;
+    for (const name of BOOK_BOTS) for (let seed = 1; seed <= 20; seed++) {
+      const year = BOTMOD.playYear(name, seed);
+      for (let n = 1; n <= year.length; n++) {
+        const s = year[n - 1], r = BOOK.recap(saveOf(year.slice(0, n))), gd = garden(s), where = `${name} ${seed} season ${n}`;
+        assert.ok(r, `${where}: no recap`);
+        assert.deepEqual([r.season, r.helpedCount, r.turnedCount, r.mendedCount, r.left], [s.season, gd.people, gd.walls + gd.doors, gd.gates, s.left], `${where}: people`);
+        assert.ok((r.helpedCount === 0) === (r.helped.length === 0) && (r.turnedCount === 0) === (r.turned.length === 0) && (r.mendedCount === 0) === (r.mended.length === 0), `${where}: names`);
+        const w = s.log.filter(e => e.kind === 'winter'), sum = k => w.reduce((a, e) => a + e[k], 0);
+        assert.deepEqual([r.winter.meals, r.winter.need, r.winter.bought], [w.length, sum('eat'), sum('bought')], `${where}: winter`);
+        assert.equal(r.winter.gave + r.winter.bought + r.winter.missing, r.winter.need, `${where}: the need is not store plus bought plus missing`);
+        assert.deepEqual(r.store, { grain: s.vil.grain, coins: s.vil.coins }, `${where}: store`);
+        assert.ok(r.choices.length <= 3 && r.choices.every((c, i) => !i || c.day >= r.choices[i - 1].day), `${where}: choices out of order`);
+        for (const c of r.choices) {
+          assert.ok(decisions(s).some(e => e.day === c.day), `${where}: a choice from no day of this season`);
+          resolves([...c.lines, ...(c.then ?? [])], where); assert.ok(words.tables.en[`who.${c.who}`], `${where}: ${c.who}`);
+        }
+        for (const who of [...r.helped, ...r.turned, ...r.mended]) assert.ok(words.tables.tr[`who.${who}`], `${where}: ${who}`);
+        if (r.choices.length) withChoices++; if (r.winter.missing) short++;
+      }
+      assert.equal(BOOK.recap(saveOf(year, 6)), null, 'a recap in the middle of a season');
+    }
+    assert.ok(withChoices > 500 && short >= 0, `recaps with choices ${withChoices}, with a short winter ${short}`);
+    // known bad: counting every figure of the whole garden (past seasons too) disagrees from season 2 on
+    const y2 = BOTMOD.playYear('careful', 5, undefined, 2);
+    assert.notEqual([...y2[1].past, ...y2[1].items].filter(i => i.kind === 'person').length, BOOK.recap(saveOf(y2)).helpedCount);
+  });
+  line('winter mark: it is the forecast\'s own store, purse and need; the notch stays inside the bar from 0 against 12 to 49 against 21', () => {
+    let marks = 0, shortMarks = 0;
+    for (const name of BOOK_BOTS) for (let seed = 1; seed <= 20; seed++) {
+      let s = newSeason(seed), r = SIM.rng(seed ^ 0x5bd1e995);
+      for (let k = 0; k < 4; k++) {
+        while (!s.done) {
+          const f = SIM.forecast(s), m = BOOK.winterMark(s);
+          if (!f.meals || !f.needs) assert.equal(m, null, 'a mark with nothing to mark');
+          else {
+            marks++; if (!m.covered) shortMarks++;
+            assert.deepEqual([m.store, m.cover, m.need], [f.store, f.cover, f.needs], `${name} ${seed}: the mark and the strip disagree`);
+            assert.equal(m.covered, f.missing === 0, `${name} ${seed}: covered`);
+            assert.ok(m.notch > 0 && m.notch <= 0.8001 && m.fill >= 0 && m.fill + m.buy <= 1.0001, `${name} ${seed}: off the bar ${JSON.stringify(m)}`);
+            assert.equal(m.fill >= m.notch, m.store >= m.need, `${name} ${seed}: the fill and the notch tell a different story from the numbers`);
+          }
+          const c = card(s); act(s, SIM.DECIDE.has(c.kind) ? BOTMOD.legal(s, (x => x === 'L' || x === 'R' ? SIM.sides(s)[x === 'L' ? 'left' : 'right'] : x)(BOTMOD.BOTS[name](s, c, r))) : 'n');
+        }
+        assert.equal(BOOK.winterMark(s), null, 'a closed season has a mark');
+        s = SIM.nextSeason(s);
+      }
+    }
+    assert.ok(marks > 5000 && shortMarks > 0, `marks ${marks}, short ${shortMarks}`);
+    assert.equal(BOOK.winterMark(newSeason(5, { r: 2 })), null, 'a rules-2 season has no forecast and no mark');
+    for (const [store, cover, need] of [[49, 4, 21], [0, 0, 12], [0, 3, 12], [19, 3, 9], [9, 0, 9], [200, 40, 3]]) {
+      const m = BOOK.bar(store, cover, need);
+      assert.ok(m.notch > 0.01 && m.notch <= 0.8001 && m.fill + m.buy <= 1.0001 && (m.fill >= m.notch) === (store >= need), `bar ${store}/${cover}/${need}: ${JSON.stringify(m)}`);
+    }
+    // known bad: a bar scaled to the store alone puts the notch off its end when the store is empty
+    const naive = (store, cover, need) => need / Math.max(1, store + cover);
+    assert.ok(naive(0, 0, 12) > 1 && naive(49, 4, 21) < 1, 'the naive scale would have held the notch');
+  });
+  line('page: the book opens from the menu, the pause card, the recap and the garden; the recap stands between the last card and the garden', () => {
+    for (const id of ['bookMenu', 'bookPause', 'bookGarden', 'recapBook']) assert.ok(new RegExp(`\\$\\('${id}'\\)\\.addEventListener\\('click', \\(\\) => openBook\\(`).test(PAGE), `${id} does not open the book`);
+    assert.ok(/if \(s\.done\) \{ if \(closing\) showRecap\(\); else enterGarden\(\); return; \}/.test(PAGE), 'no recap before the garden');
+    assert.ok(/if \(s\.done\) \{ enterPlay\(false, true\); return; \}/.test(PAGE), 'the last card does not lead to the recap');
+    assert.ok(/markState = s \? winterMark\(s\) : null/.test(PAGE), 'the strip has no winter mark');
+    assert.ok(/if \(book\) \{ if \(e\.key === 'Escape'\)/.test(PAGE), 'the open book does not take the keys');
+    assert.ok(!/writeJson\([^)]*book|localStorage[^;]*book/i.test(PAGE), 'the page stores the book');
+  });
+}
+
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
 process.exit(failed ? 1 : 0);

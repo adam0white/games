@@ -221,3 +221,14 @@ Year table (500 villages, 4 seasons): year gardens careful/watcher orchard 100%,
 
 - The carter and woodcutter results acknowledge an already saved choice. They never append an act. A mid-season garden visit replays only completed seasons. See `browser.mjs` checks `third healer` and `visit during season` (browser run pending).
 - The two drawings had separate causes. With careful seed 4, season 1 day 16 pays off in season 2 on day 3, then day 9 pays off on day 12. The same seed returns a shepherd before another falls ill. Always-warm seed 46 returns the widow on day 11 before a new debt on day 15. See `check.mjs` under “a carried drawing”. The wording distinguishes these events without changing the deal.
+
+## 2026-12-22 — tester ideas: the book of people, the recap, the winter mark (lab-5n5a)
+
+- All three are presentation only, in `book.js` (pure: `people(save)`, `recap(save)`, `bar()`, `winterMark(s)`), read by replaying the save. No new storage key, no setting, no change to `sim.js`, the goldens, the bots or the save.
+- **The book** (`#book`; menu, pause card, recap, garden): one page a person, by role. The widow (debt, fallow field, firewood), the young family (fire, beams) and the neighbour (fence, apology) are each one person; a dilemma's two parties are two.
+- **Rule of the book: it tells nothing the game has not already shown.** The season in hand: the course in the words its card voiced (the moon's borrowed words in the fog) and the news cards already read. A closed season: the garden's own lines (`.say`, `.wall`, `ret.*`, `.after`). It never reads `pending`, `carry` or the forecast. So it is no aid against the fog and needs no setting.
+- **The recap** (`#recap`): only after a season's last card, before the garden. A garden visit from the menu has none. Up to three choices by weight (a family lost, a wall, a mend, a turn against the keeper's bent), names of who was helped, turned away and gone back for (three each, "and N more"), the winter's need against the store with the same bar. It drops choices, then names, to fit with no scroll. Its counts are `garden()`'s.
+- **The winter mark**: a bar above the forecast words. Amber is the store, hatched is what coins could buy, the blue notch is the need; rose shows a gap. Scale is `max(12, need × 1.25, store + cover)` so the notch never sits at either end. Rules-2 seasons have no forecast and no bar.
+- Lab events added: `book` (from, people) and `recap` (season, counts). No personal data.
+- Checks: seven lines in `check.mjs` (search "book:", "recap:", "winter mark:"); `browser.mjs chromium book` runs the page section alone (320x568, 360x740, 844x390, EN and TR). Every natural garden entry in `browser.mjs` now passes through the recap (`toGarden`).
+- Not done: no person has read the Turkish; the open-season fog quote is a judgement call for the owner (it keeps the masked words until the season closes).
