@@ -4,7 +4,7 @@
 #tray button[aria-pressed="true"]{position:relative;background:#f1dbab26;border-color:#f1dbab}
 #tray button[aria-pressed="true"]::after{content:"✓";position:absolute;top:1px;right:2px;border-radius:50%;width:16px;line-height:16px;font-size:13px;font-weight:700;background:#f1dbab;color:#1a2a22}
 #tray button[aria-disabled="true"]{cursor:default}
-.screen{overflow:auto}#picture,#lookBack{margin:0 3px 6px}#lookBack{font-size:14px;padding:8px 18px}#lookBack[hidden],#memory[hidden]{display:none}
+.card{max-height:100%;overflow:auto;overscroll-behavior:contain}#picture,#lookBack{margin:0 3px 6px}#lookBack{font-size:14px;padding:8px 18px}#lookBack[hidden],#memory[hidden]{display:none}
 #memory{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:3px 14px;margin:-10px 0 10px;font-size:13px;background:#ffffff0d;border-color:#e8dcc033}#memory canvas{height:24px}#memory span::after{content:" ›";opacity:.6}
 #label{top:0;z-index:3}@media(max-height:620px){#memory{display:none}}#lookBack2[hidden]{display:none}#label .also{font-size:12px;opacity:.7}
 #backCard{width:min(100%,380px);padding:14px 14px 18px;max-height:100%;overflow:auto;overscroll-behavior:contain}#backNav{position:sticky;top:-14px;z-index:1;display:flex;gap:6px;align-items:center;margin:-14px -14px 0;padding:12px 14px 8px;background:#162c3b}#backNav button{margin:0;padding:6px 12px}#month{font-size:14px!important}#backNav button:disabled{opacity:.3;cursor:default}#month{flex:1;min-width:0;min-height:44px;font:inherit;color:inherit;background:#071528;border:1px solid #e8dcc04d;border-radius:14px;padding:6px 10px}
