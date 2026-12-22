@@ -105,3 +105,39 @@ Not verified: a real phone, Firefox (the evidence came from Firefox on Android; 
 Each tray choice counts once per local day. Different words under “Something else” count separately. Existing entries, including repeats, stay in the diary. See `sim.js` (`picked`, `addStar`) and the two-day case in `bots.mjs`.
 
 The tray marks today's picks and shows how many remain. Lamps now has the same name in the title and on the button. Switching to Sky skips the opaque fade and shows a pending entry immediately. The fade lasted 600 ms in code. The reported three-second delay remains unexplained. The `secondDay` check in `check.mjs` samples the first Sky frame.
+
+## 2026-12-22 — polish round (lab-i0qn)
+
+No owner words for this game beyond "push and polish". Target rows, provisional, builder's:
+
+| The player decides | The game must | The build did before this round |
+|---|---|---|
+| what to be thankful for today | answer each thanks and keep it | did (rounds 1 to 3) |
+| whether to come back | give the return something of its own | opened the same every day; a return after five days said nothing |
+| to look back | let any past day and its own words be read | one flower at a time, for 5 s, behind about 20 drags for a year |
+| to stay for a year | keep growing, stay readable, stay fast | nothing new after the seventh butterfly; frame work grew with the save |
+
+Playtest before designing (Chromium, 390x844, clock pinned, real taps): real-format saves of 0, 1, 7, 30, 100 and 365 days with gaps, part days and typed words; then 22 pinned days through the page (15 played, 7 skipped, one five-day gap, sky and lamps on the way, Turkish from day 16, keys at the end). What happened:
+
+- A year looked like a month: 25 days on screen, no sign of where in the year a drag stood, the label "Tue 6 Oct" without a year, and it covered the tapped flower.
+- Mean page work per frame was 1.9, 2.7 and 6.8 ms at 30, 100 and 365 days with the same 65 to 77 lights on screen: every day was worked out, then thrown away.
+- Sky and lamps still said "new flowers tomorrow" with flower previews (lab-92i0's comment).
+- Typed words could only be read one tap at a time. Returning on day 14 after five days away: the same screen as any day.
+
+Slices, each with its pass line written first, and the result:
+
+1. **Long garden cost.** Pass: lights drawn equal the lights of the whole garden at three pans; a year within 1.6x + 1 ms of a month at 4x processor slowdown. `back.js visible` picks the columns that can be on screen; counts are kept between changes. Result in the check line "ok thankful long garden". `bots.mjs --break=cull` drops an on-screen day and fails.
+2. **Sky and lamps wording.** Pass: no "flowers" under a finished day there, no Tomorrow row. Done (`infoPlain`).
+3. **Looking back** (`diary.js`). Pass: any month in two taps, a day's words on the device, one more tap stands in the garden on that day with its note clear of the flower; inside 320x568 in Turkish; by keys; nothing of it sent. A card a month at a time: the month's flowers as a wreath, counts, the three kinds given most, a row per day with thanks (a day without thanks is not listed, so no gap shows). The flower note now reads the whole day, gives the year for another year, and stands beside the flower. Month signs stand over a garden of more than five columns.
+4. **Coming back.** Pass: an open day with a past shows one earlier day by how long ago it was, never a gap or a count of missed days; none on a first visit. `back.js memory`: a year, a month, a week ago, yesterday, else an earlier day fixed for the day. It shows that day's flowers; the words wait in the diary. On screens under 620 px tall it gives its room to the garden (the diary is on the settings card and under a finished day).
+5. **A garden that keeps growing.** A tree on the far hill for every 30 days with thanks, up to twelve (`grove`), from the save, nothing stored.
+6. **Wildcard, as an option: the sky follows the clock.** Settings card, `kit/settings.js`, key `thankful:set:hours`, default "Always night" (drawn by the code path it always had). "Follows the clock": dawn and dusk glow, a low sun, the real moon phase, stars and fireflies by night. The day sky stays deep so the cream title keeps about 5:1. Garden look only. The run start carries the option; the run summary carries `back` (times the diary was opened, a count).
+7. **Second wildcard: the month wreath** can be kept as a 1080 px picture: flowers, month, counts, no words (`check.mjs` reads every string drawn).
+
+Decisions: night stays the default (the small games are night games; the owner can flip it from the counts). The day to remember shows flowers, not words, so a glance at the phone reads nothing private. No season in the garden: a season needs a hemisphere and the page knows no place. `thankful:v1` is untouched: the check compares a year-long save byte for byte after the diary, the option and the wreath.
+
+Tried and dropped: the note placed above or below its flower (it met the words on the upper rows; beside it works at every size); the memory button at 320x568 (it pushed the words onto the flowers); a shadow disc for the moon phase (showed grey at dusk; only the lit part is drawn now).
+
+Not fixed: butterflies still stop at seven. At 320x568 a grown garden's flowers still stand behind the words (the known trade-off above; the notice text is four lines there). The 3 s blank Sky of lab-92i0 was not reproduced. Lamps and sky have no trees, month wreaths use garden flowers in every look.
+
+What no person has played: all of it. No person has opened the diary, seen a year-old garden, the clock sky at a real dawn, or heard anything here. The Turkish strings are unread by a native speaker. Real phones: frame cost is from desktop Chromium slowed four times.
