@@ -522,6 +522,16 @@ test('Take away preserves checkbox focus after an unchanged repaint', async t =>
   assert.ok(page.activeElement === check);
 });
 
+test('Take away with focus moved to the same row sends focus to Set a table', async t => {
+  const { one, page } = await openRooms(t);
+  const take = one('club-take'), sit = one(take.classList[0].replace('take', 'sit'));
+  take.focus();
+  const removal = take.onclick();
+  sit.focus();
+  await removal;
+  assert.ok(page.activeElement === one('club-set'));
+});
+
 test('a disappearing action sends focus to Set a table in the same room', async t => {
   const { one, page, advance } = await openRooms(t, { read: (_, n) =>
     Response.json({ ...room, tables: n === 1 ? room.tables : [] }) });

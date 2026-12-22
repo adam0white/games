@@ -111,7 +111,7 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => withL
           // An unchanged row may have survived a newer answer.
           const latest = view.room ?? room;
           latest.tables = latest.tables.filter(item => item.code !== code);
-          if (doc.activeElement === take || (hadFocus && doc.activeElement === doc.body)) set.focus();
+          if (row.contains(doc.activeElement) || (hadFocus && doc.activeElement === doc.body)) set.focus(); // focus anywhere in the row leaves with it
           row.remove();
           changed?.();
         });
