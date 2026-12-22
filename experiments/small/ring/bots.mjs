@@ -256,6 +256,30 @@ function orbRate(hand, aware, n = SEEDS) {
 const orbRates = () => ({ careful: orbRate(null, true), clumsy: orbRate('clumsy', true), shaky: orbRate('shaky', true), blind: orbRate(null, false), blindClumsy: orbRate('clumsy', false) });
 const orbLine = r => Object.entries(r).map(([k, v]) => `${k} ${v.full}% fill ${v.fill}% (doubles ${v.doubles}, breaks ${v.breaks})`).join(' · ');
 if (process.argv.includes('--orb')) { for (const a of process.argv) { const m = /^--set=(\w+):([\d.]+)$/.exec(a); if (m) ORB_LEVEL[m[1]] = +m[2]; } console.log(orbLine(orbRates())); process.exit(0); }
+// The page's own rules, pinned on 2026-12-22 before the polish round (fair moths, relight, lift): nights 1 to 3 with three
+// hands, endless, the orb level and ten dailies. The main parity above does not cover these options, so this is what
+// shows that a new sim option left every existing level, the daily and endless step for step as they were.
+const PAGE_PIN = { night1: "d54bbf9b", night2: "8a376608", night3: "401aba81", endless: "76ef8e3", orb: "3c4c5fcd", daily: "36d6e6a3", nolift: "aacbfcdb" };
+function pagePin() {
+  const run = (seed, bot, opts) => { const s = create(seed, opts), b = bot(); let guard = 0; while (s.phase !== 'done' && guard++ < 60 * 60 * 20) { const p = b(s); step(s, p ? p[0] : NaN, p ? p[1] : NaN); } return `${hashState(s)}:${s.score}:${s.cleared}:${s.wicks}:${s.counts.rings}`; };
+  const sd = Array.from({ length: 4 }, (_, i) => 1000 + i * 7919), hands = sdv => [careful, () => careful({ ...HANDS.clumsy, seed: sdv * 31 }), () => careful({ ...HANDS.shaky, seed: sdv * 31 }), greedy];
+  const day = Date.UTC(2026, 11, 14), dates = Array.from({ length: 10 }, (_, d) => new Date(day + d * 86400000).toISOString().slice(0, 10));
+  const dig = list => hashString(list.join('|')).toString(16);
+  return {
+    night1: dig(sd.flatMap(v => hands(v).map(b => run(v, b, { ...PAGE })))),
+    night2: dig(sd.flatMap(v => hands(v).map(b => run(v, b, { ...PAGE, night: 1 })))),
+    night3: dig(sd.flatMap(v => hands(v).map(b => run(v, b, { ...PAGE, night: 2 })))),
+    endless: dig(sd.map(v => run(v, careful, { ...PAGE, mode: 'endless' }))),
+    orb: dig(sd.flatMap(v => [() => careful(null, true), () => careful({ ...HANDS.clumsy, seed: v }, false)].map(b => run(v, b, { ...PAGE, orb: true, single: true })))),
+    daily: dig(dates.map(d => run(dailySeed(d), careful, { ...PAGE }))),
+    nolift: dig(sd.map(v => run(v, () => careful({ ...HANDS.clumsy, seed: v }), { ...PAGE, lift: false, night: 1 }))),
+  };
+}
+if (process.argv.includes('--pin')) {
+  const got = pagePin(); console.log(JSON.stringify(got));
+  if (PAGE_PIN) assert.deepEqual(got, PAGE_PIN);
+  console.log(PAGE_PIN ? 'page pin holds' : 'no pin set'); process.exit(0);
+}
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const t0 = performance.now();
 const seeds = Array.from({ length: SEEDS }, (_, i) => 1000 + i * 7919);
@@ -571,6 +595,10 @@ check('parity: with the new options off, nights, endless, single levels and dail
   };
   console.log(`     digests ${JSON.stringify(got)}`);
   assert.deepEqual(got, MAIN);
+});
+check('page parity: under the page rules every night, endless, the orb level and the dailies play step for step as on 2026-12-22', () => {
+  if (MUTATE || MUTATION) return;
+  assert.deepEqual(pagePin(), PAGE_PIN);
 });
 console.log(`${failures ? `${failures} check(s) failed` : 'all checks passed'} in ${((performance.now() - t0) / 1000).toFixed(1)} s${MUTATE ? ' (mutated rules: mixed rings score)' : MUTATION ? ` (mutated: ${MUTATION})` : ''}`);
 if (MUTATE || MUTATION) {

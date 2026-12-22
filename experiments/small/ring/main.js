@@ -921,6 +921,7 @@ window.__ring = Object.freeze({
   get shareText() { return shareText; },
   map() { return { ox, oy, sc, width: FW, height: FH }; },
   thorns() { return Array.from(s.def?.thorn || [], (v, k) => k % 2 ? Y(v) : X(v)); },
+  cursor() { return { x: kc.x, y: kc.y, down: finger.id === -2 && finger.down }; },
   creatures() {
     const out = [];
     for (let i = 0; i < MAXC; i++) if (s.kind[i]) out.push({ i, kind: KINDS[s.kind[i]], col: s.col[i], x: X(s.x[i]), y: Y(s.y[i]), scared: s.scare[i] > 0, noticing: s.kind[i] === MOTH && s.notice[i] > 0 && s.notice[i] <= NOTICE, big: !!s.heavy[i], asleep: asleep(s, i) });
