@@ -317,7 +317,10 @@ async function share() {
 const tap = fn => () => { feel.button(); fn(); };
 get('daily').onclick = get('pickDaily').onclick = tap(() => start(10,today()));
 get('pause').onclick = tap(pause);
-get('retry').onclick = tap(() => start(level,day));
+get('retry').onclick = tap(() => {
+  start(level,day);
+  canvas.focus({preventScroll:true}); // Replant stays visible, so the kit leaves focus on it.
+});
 get('resume').onclick = get('return').onclick = tap(back);
 get('gardens').onclick = get('openList').onclick = tap(choose);
 get('next').onclick = tap(() => !day && level < GARDENS ? start(level+1) : choose());
