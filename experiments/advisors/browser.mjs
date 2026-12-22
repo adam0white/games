@@ -22,7 +22,7 @@ import * as SIM from './sim.js';
 import { playYear, BOTS, legal } from './bots.mjs';
 
 const which = process.argv[2] ?? 'chromium';
-const ONLY = process.argv[3] ?? ''; // 'r3': only the round-3 section; 'book': only the book, recap and winter mark
+const ONLY = process.argv[3] ?? ''; // 'r3': only the round-3 section; 'book': only the book, recap and winter mark; 'polish' [part of a name]: only the 2026-12-22 section
 const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
 const pw = require('playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -310,7 +310,7 @@ function findSave(pred, bots = ['always-warm', 'careful', 'random', 'always-cool
   return null;
 }
 const decide = c => SIM.DECIDE.has(c.kind);
-const R3ONLY = process.argv[4] ?? '', want = name => ONLY !== 'book' && (!R3ONLY || name.includes(R3ONLY)); // r3 <part of a name>: those alone
+const R3ONLY = ONLY === 'polish' ? '' : process.argv[4] ?? '', want = name => ONLY !== 'book' && ONLY !== 'polish' && (!R3ONLY || name.includes(R3ONLY)); // r3 <part of a name>: those alone
 async function r3(name, size, save, fn, extra = '') {
   if (!want(name)) return;
   const o = await open(size, 'en', save ? V3(save) : null, extra);
@@ -450,7 +450,11 @@ const P = { width: 390, height: 844 };
   await r3('aim', P, null, async ({ page }) => {
     await toPlay(page);
     const text = await page.textContent('#forecast').catch(() => '');
-    ok(/in \d+ days · needs \d+ sacks/.test(text) && /Aim: no family leaves/.test(text), `r3 2 14: the forecast and the season's aim at the start ("${text}")`);
+    // 2026-12-22: with the store well ahead the strip is one line (setting forecast=short, the default); the full strip is a setting away
+    ok(/^Late frost in \d+ days ✓Aim: no one leaves$/.test(text) && (await st(page)).forecast.brief === true, `r3 2 14: the short forecast and the season's aim at the start ("${text}")`);
+    await page.evaluate(() => localStorage.setItem('advisors:set:forecast', 'full')); await page.reload(); await toPlay(page);
+    const full = await page.textContent('#forecast').catch(() => '');
+    ok(/in \d+ days · needs \d+ sacks/.test(full) && /Aim: no family leaves/.test(full) && (await st(page)).forecast.brief === false, `r3 2 14: the full forecast and the season's aim at the start ("${full}")`);
   });
   const wc = findSave((s, c) => c.kind === 'winter');
   if (wc) await r3('winter card', P, wc.save, async ({ page }) => {
@@ -600,7 +604,12 @@ const P = { width: 390, height: 844 };
     await page.click('#optsButton'); await page.click('#menuOpts .setting:nth-of-type(3) button:nth-of-type(2)');
     await toPlay(page); await page.click('#pause'); await sleep(300);
     const pressed = sel => page.$$eval(`${sel} button`, bs => bs.map(b => b.getAttribute('aria-pressed')));
-    ok(JSON.stringify(await pressed('#menuOpts')) === JSON.stringify(await pressed('#pauseOpts')), 'r3 F22: menu and pause agree');
+    // 2026-12-22: the pause card shows three settings and keeps the rest behind "More options"; together they are the menu's
+    const both = await page.$$eval('#pauseOpts button, #pauseMore button', bs => bs.map(b => b.getAttribute('aria-pressed')));
+    ok((await page.$$eval('#pauseOpts .setting', x => x.length)) === 3 && !(await page.isVisible('#pauseMore')), 'polish: the pause card shows three settings until More options');
+    ok(JSON.stringify((await pressed('#menuOpts')).slice().sort()) === JSON.stringify(both.slice().sort()) && both.length > 12, `r3 F22: menu and pause agree (${both.length} buttons)`);
+    const third = sel => page.$$eval(`${sel} .setting:nth-of-type(3) button`, bs => bs.map(b => b.getAttribute('aria-pressed')));
+    ok(JSON.stringify(await third('#menuOpts')) === JSON.stringify(await third('#pauseOpts')) && (await third('#pauseOpts'))[1] === 'true', 'r3 F22: the setting changed on the menu is the one pressed on the pause card');
   });
   // 14. F21: an ordinary visit (no agent mark, webdriver false) has no check hooks
   if (want('F21')) {
@@ -682,7 +691,9 @@ if (!ONLY || ONLY === 'book') {
         ok(s.mark && s.mark.store === f.store && s.mark.need === f.needs && s.mark.cover === f.cover, `${where}: the mark is the forecast's (${JSON.stringify(s.mark)})`);
         ok(s.mark?.drawn && Math.abs(s.mark.drawn.fill - m.fill) < 0.02 && Math.abs(s.mark.drawn.notch - m.notch) < 0.02 && s.mark.drawn.width >= 200, `${where}: the bar is drawn to the mark (${JSON.stringify(s.mark?.drawn)} for ${m.fill.toFixed(3)}, ${m.notch.toFixed(3)})`);
         const text = await page.textContent('#forecast');
-        ok(text.includes(String(f.needs)) && text.includes(String(f.store)), `${where}: the strip says the same numbers ("${text}")`);
+        // one line when the store is at least three sacks ahead of the test (2026-12-22); otherwise the forecast's numbers
+        const ahead = f.meals > 0 && !f.warn && !f.missing && f.store - f.needs >= 3;
+        ok(s.forecast.brief === ahead && (ahead ? text.includes('✓') && !/\d+ (sacks|çuval)/.test(text) : text.includes(String(f.needs)) && text.includes(String(f.store))), `${where}: the strip says the same numbers, or one line when well ahead (${ahead}: "${text}")`);
         await layoutOk(page, `${where} play with the mark`);
         if (size.width === 360) await shot360(page, lang, 'mark');
       }
@@ -839,6 +850,247 @@ if (!ONLY || ONLY === 'book') {
       await ctx.close(); }
   }
   console.log(`recaps passed through on the way to a garden: ${recaps}`);
+}
+
+// ---------------------------------------------------------------- the polish round, 2026-12-22 (third argument `polish`, or a full run)
+if (!ONLY || ONLY === 'polish') {
+  const BOOK = await import('./book.js');
+  const PONLY = ONLY === 'polish' ? process.argv[4] ?? '' : '';
+  const setKeys = (page, kv) => page.evaluate(kv => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); }, kv);
+  async function pol(name, size, lang, save, fn, { extra = '', set = null, more = {} } = {}) {
+    if (PONLY && !name.includes(PONLY)) return;
+    const o = await open(size, lang, save ? V3(save) : null, extra, more);
+    try {
+      if (set) { await setKeys(o.page, set); await o.page.reload(); await o.page.waitForFunction(() => window.advisorsState?.().screen === 'menu', null, { timeout: 15000 }); }
+      await fn(o); ok(o.errors.length === 0, `polish ${name}: page errors: ${o.errors.join(' | ')}`);
+    } catch (e) { ok(false, `polish ${name}: ${e.message.slice(0, 300)}`); }
+    await o.ctx.close();
+  }
+  const play = async page => { await page.click('#play'); await until(page, () => window.advisorsState().screen === 'play', null, 'play'); await sleep(500); };
+  const step = (page, a) => page.evaluate(a => window.advisorsPlay([a]), a);
+  const SIZES = [{ width: 320, height: 568 }, { width: 360, height: 740 }, { width: 390, height: 844 }];
+  const warmYear = playYear('always-warm', 2, undefined, 4), coolYear = playYear('always-cool', 3, undefined, 4), careYear = playYear('careful', 7, undefined, 8);
+  const saveOf = (year, n, cut = null) => ({ v: 3, seasons: year.slice(0, n).map((s, i) => ({ seed: s.seed, r: s.r, acts: i === n - 1 && cut !== null ? s.acts.slice(0, cut) : s.acts.slice() })) });
+
+  // 1. B2: a card read without choosing holds all its words, at three phone sizes, in both languages. Known bad: the
+  // travellers' news at 360x740 in English, whose second line ran out of the card and over the lights (before/ page).
+  for (const size of SIZES) for (const lang of ['en', 'tr']) await pol(`news sweep ${size.width}x${size.height} ${lang}`, size, lang, null, async ({ page }) => {
+    let cards = 0, tall = 0; const bad = [], ids = new Set();
+    for (const [year, n] of [[warmYear, 1], [coolYear, 1], [warmYear, 4], [careYear, 5]]) {
+      await page.evaluate(v => { localStorage.setItem(v.key, v.value); }, V3(saveOf(year, n, 0))); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page);
+      const acts = year[n - 1].acts;
+      for (let k = 0; k < acts.length; k++) {
+        if (acts[k] === 'n') {
+          await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+          const s = await st(page), q = s.quiet, c = s.rects.card;
+          if (!q || s.card.kind === 'result') { await step(page, 'n'); continue; }
+          cards++; ids.add(s.card.id); if (q.rows > 4) tall++;
+          const lowest = Math.min(s.lights ? Math.min(s.lights.left.y, s.lights.right.y) - 12 : 1e9, size.height);
+          if (!(q.fits && q.size >= 14 && q.textBottom <= (q.goTop ?? q.cardBottom) + 0.5 && q.textBottom <= q.cardBottom - 8 && (q.goBottom ?? 0) <= q.cardBottom + 0.5 && q.cardBottom <= lowest && c.y >= 0 && c.x >= 0 && c.x + c.w <= size.width + 0.5))
+            bad.push(`${s.card.id} ${JSON.stringify(q)} card ${Math.round(c.y)}..${Math.round(c.y + c.h)} lights ${Math.round(lowest)}`);
+        }
+        await step(page, acts[k]);
+      }
+    }
+    ok(cards >= 40 && ids.has('travellers.w') && !bad.length, `polish 1 ${size.width}x${size.height} ${lang}: every card read without choosing holds its words above "Tap to go on", inside the card, clear of the lights (${cards} cards, ${ids.size} kinds): ${bad.slice(0, 3).join(' ; ')}`);
+  });
+
+  // 3. B3: a change floats beside its count (or on a tab over the day dots), never through it
+  for (const size of SIZES.slice(0, 2)) for (const reduce of [false, true]) await pol(`floats ${size.width} ${reduce ? 'reduced' : 'motion'}`, size, 'en', saveOf(warmYear, 2, 0), async ({ page }) => {
+    await play(page); let seen = 0, tabs = 0; const bad = [];
+    const hit = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+    for (let k = 0; k < 26 && seen < 14; k++) {
+      const s = await st(page); if (s.done || !s.card) break;
+      if (!s.options) { await step(page, 'n'); continue; }
+      const side = s.options.left.ok ? 'left' : 'right';
+      await tapAt(page, s.panels[side].x, s.panels[side].y); await sleep(700);
+      const f = (await st(page)).floats, boxes = Object.values(f);
+      for (const [key, b] of Object.entries(f)) {
+        seen++; if (b.tab) tabs++;
+        if (hit(b, b.count) || b.x < 0 || b.x + b.w > size.width || boxes.some(o => o !== b && (hit(b, o) || hit(b, o.count)))) bad.push(`${key} ${JSON.stringify(b)}`);
+      }
+      await until(page, () => !window.advisorsState().busy, null, 'the card to leave'); await sleep(250);
+    }
+    ok(seen >= 8 && !bad.length, `polish 3 ${size.width}x${size.height}${reduce ? ' reduced motion' : ''}: each change stands clear of every count and of the other changes (${seen} seen, ${tabs} on a tab): ${bad.slice(0, 3).join(' ; ')}`);
+  }, { more: reduce ? { reducedMotion: 'reduce' } : {} });
+
+  // 2. the dawn mark answers a dawn pick and no other; the winter aim asks for what the season deals
+  const dawnAt = findSave((s, c) => c.kind === 'day' && s.day > 3 && ['w', 'c'].some(k => SIM.isDawn(c, k) && SIM.options(s)[k].ok) && ['w', 'c'].some(k => !SIM.isDawn(c, k) && SIM.options(s)[k].ok), ['careful']);
+  ok(!!dawnAt, 'polish 2: a card with a dawn side and another side exists');
+  if (dawnAt) for (const dawn of [true, false]) await pol(`dawn ${dawn ? 'pick' : 'other pick'}`, P, 'en', dawnAt.save, async ({ page }) => {
+    await play(page); const s = await st(page), c = SIM.card(SIM.fromSave(dawnAt.save));
+    const side = ['left', 'right'].find(k => SIM.isDawn(c, s.sides[k]) === dawn);
+    await tapAt(page, s.panels[side].x, s.panels[side].y); await sleep(650);
+    const a = await st(page), said = await page.textContent('#say');
+    ok(a.acts === s.acts + 1 && a.dawnShown === dawn && a.fx.includes('dawn') === dawn && /dawn/.test(said) === dawn, `polish 2: the dawn mark ${dawn ? 'answers a dawn choice' : 'stays away from another choice'} (${JSON.stringify({ shown: a.dawnShown, said })})`);
+  });
+  {
+    // a village under way before this round keeps three for the seasons already dealt, and says how many are possible
+    let old = null;
+    for (let seed = 1; seed < 60 && !old; seed++) { const y = playYear('careful', seed, undefined, 4); if (SIM.aim(y[3]).possible === 2) old = y; }
+    const cut = old[3].acts.length - 3, live = SIM.fromSave(saveOf(old, 4, cut)), have = SIM.aim(live).have;
+    await pol('dawn old village', P, 'en', saveOf(old, 4, cut), async ({ page }) => {
+      await play(page); let s = await st(page), text = await page.textContent('#forecast');
+      ok(s.sim.dawnFrom === 5 && s.aim.goal === 3 && s.aim.possible === 2 && /only 2 possible/.test(text), `polish 2: a season dealt before the change keeps its goal of three and says two are possible ("${text}", ${JSON.stringify(s.sim)})`);
+      const kept = await page.evaluate(() => localStorage.getItem('advisors:aims'));
+      ok(kept === null || JSON.parse(kept).from === 5, `polish 2: the old village is not marked as dealt under the new goal (${kept})`);
+      // the same village begun under the new goal
+      await setKeys(page, { 'advisors:aims': JSON.stringify({ v: 1, seed: old[0].seed, from: 1 }) }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page);
+      s = await st(page); text = await page.textContent('#forecast');
+      ok(s.sim.dawnFrom === 1 && s.aim.goal === 2 && s.aim.have === have && !/possible/.test(text), `polish 2: dealt under the new goal the same winter asks for two ("${text}")`);
+      ok(JSON.stringify((await stored(page)).seasons.map(x => x.acts.length)) === JSON.stringify(saveOf(old, 4, cut).seasons.map(x => x.acts.length)), 'polish 2: neither reading changed the save');
+    });
+    // a new village writes its own mark
+    await pol('dawn new village', P, 'en', null, async ({ page }) => {
+      await play(page); const k = JSON.parse(await page.evaluate(() => localStorage.getItem('advisors:aims')));
+      ok(k?.v === 1 && k.from === 1 && k.seed === (await stored(page)).seasons[0].seed && (await st(page)).sim.dawnFrom === 1, `polish 2: a new village is dealt under the new goal (${JSON.stringify(k)})`);
+    });
+  }
+
+  // 4, 5. the garden opens whole and names its cause; the first step brings the view close and leaves only the title
+  for (const size of [...SIZES.slice(0, 2), { width: 1280, height: 720 }]) for (const [name, year] of [['always-sun', warmYear], ['always-moon', coolYear], ['careful', careYear]]) await pol(`garden ${name} ${size.width}`, size, 'en', saveOf(year, 4), async ({ page }) => {
+    await page.click('#stayGarden'); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(2600);
+    let s = await st(page); const whole = s.garden.framed, headWhole = s.head;
+    ok(whole.mode === 'whole' && whole.share >= 0.8 && whole.total > 20, `polish 5 ${size.width}x${size.height} ${name}: the garden opens whole, clear of its words and buttons (${JSON.stringify(whole)})`);
+    const c = BOOK.cause(saveOf(year, 4));
+    // the year's cause stands under the title where the screen is 700 px tall or more; a shorter screen keeps the head small
+    ok(s.garden.cause?.year === c.year.kind && (size.height < 700 ? s.garden.why === null : s.garden.why && s.garden.why.length > 20 && !/\{|why_|whyY_|who\./.test(s.garden.why)), `polish 4 ${size.width}x${size.height} ${name}: the garden says why it is a ${c.year.ending} year ("${s.garden.why}")`);
+    if (c.year.kind === 'standing' && size.height >= 700) ok(s.garden.why.includes(`season ${c.year.first.season}, day ${c.year.first.day}`), `polish 4 ${name}: the oldest standing wall is named by its day ("${s.garden.why}")`);
+    await layoutOk(page, `polish 5 ${size.width}x${size.height} ${name} whole`);
+    // a step: only the title stays. Known bad: the walking view under the full head (the page before this round)
+    await page.keyboard.press('ArrowRight'); await sleep(1500); s = await st(page);
+    ok(s.garden.framed.mode === 'walk' && s.head < headWhole * 0.5 && s.head <= 64 && s.garden.zoom > whole.zoom, `polish 5 ${size.width}x${size.height} ${name}: on the first step the view comes close and the head is its title (${s.head} of ${headWhole} px, ${JSON.stringify(s.garden.framed)})`);
+    console.log(`     garden ${name} ${size.width}x${size.height}: whole ${whole.clear}/${whole.total} clear at zoom ${whole.zoom}; walking ${s.garden.framed.clear}/${s.garden.framed.total} at zoom ${s.garden.framed.zoom}`);
+    await page.focus('#gardenHead'); await page.keyboard.press('Enter'); await sleep(1500); s = await st(page);
+    ok(s.garden.framed.mode === 'whole' && s.garden.framed.share >= 0.8 && s.head === headWhole, `polish 5 ${size.width}x${size.height} ${name}: Enter on the title shows the whole garden again (${JSON.stringify(s.garden.framed)})`);
+  });
+  {
+    let lost = null;
+    for (let seed = 1; seed < 80 && !lost; seed++) { const y = playYear('random', seed, undefined, 1), c = BOOK.recap(saveOf(y, 1)).why; if (c.kind === 'wall' && !c.mended) lost = y; }
+    ok(!!lost, 'polish 4: a season that lost its orchard to a wall exists');
+    if (lost) for (const size of [SIZES[0], P]) for (const lang of ['en', 'tr']) await pol(`recap cause ${size.width} ${lang}`, size, lang, saveOf(lost, 1, lost[0].acts.length - 1), async ({ page }) => {
+      await play(page); await step(page, lost[0].acts.at(-1)); await until(page, () => window.advisorsState().screen === 'recap', null, 'recap'); await sleep(300);
+      const why = await page.textContent('#recapWhy'), c = BOOK.recap(saveOf(lost, 1)).why, s = await st(page);
+      ok(await page.isVisible('#recapWhy') && why.includes(lang === 'tr' ? `${c.day}. gün` : `day ${c.day}`) && !/\{|why_/.test(why) && s.recap.fits, `polish 4 ${size.width} ${lang}: the recap leads with the day the orchard was lost, and still fits ("${why}")`);
+      if (size.width > 320) ok(/[“"]/.test(why), `polish 4 ${size.width} ${lang}: with room, the words chosen that day are quoted ("${why}")`);
+    });
+  }
+
+  // 6. the forecast is one line when the store is well ahead, and the picture gets the room
+  for (const lang of ['en', 'tr']) await pol(`forecast ${lang}`, SIZES[0], lang, saveOf(careYear, 2, 0), async ({ page }) => {
+    const walk = async () => { await page.evaluate(v => { localStorage.setItem(v.key, v.value); }, V3(saveOf(careYear, 2, 0))); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page); const out = []; const acts = careYear[1].acts; for (let k = 0; k < acts.length - 1; k++) { const s = await st(page); if (s.forecast) out.push({ text: s.forecast.text, brief: s.forecast.brief, lines: s.forecast.lines, pic: s.pic, quiet: !s.options, crowded: s.crowded, min: s.textMin }); await step(page, acts[k]); } return out; };
+    const short = await walk();
+    await setKeys(page, { 'advisors:set:forecast': 'full' });
+    const full = await walk();
+    const share = list => list.filter(x => !x.quiet && x.pic >= 40).length / list.filter(x => !x.quiet).length;
+    ok(short.length === full.length && short.every(x => !x.brief || x.lines === 1) && short.filter(x => x.brief).length >= short.length * 0.8 && full.every(x => !x.brief && x.lines >= 2), `polish 6 320x568 ${lang}: one line while the store is ahead (${short.filter(x => x.brief).length} of ${short.length} cards; lines ${[...new Set(short.map(x => x.lines))]}; full ${[...new Set(full.map(x => x.lines))]}; two lines: ${[...new Set(short.filter(x => x.brief && x.lines > 1).map(x => x.text))].slice(0, 3).join(' | ')})`);
+    console.log(`     forecast ${lang} 320x568: short pics ${short.filter(x => !x.quiet).map(x => x.pic).join(',')} | full pics ${full.filter(x => !x.quiet).map(x => x.pic).join(',')} | short lines ${short.map(x => x.lines).join('')}`);
+    ok(share(short) >= 0.9 && share(short) > share(full) && short.every(x => !x.crowded), `polish 6 320x568 ${lang}: the picture shows on ${(share(short) * 100).toFixed(0)}% of choice cards (full strip: ${(share(full) * 100).toFixed(0)}%)`);
+  });
+
+  // 7. a morning's news read together: fewer taps, the same save
+  {
+    const acts = warmYear[0].acts, target = JSON.stringify(saveOf(warmYear, 1));
+    for (const mode of ['one', 'together']) await pol(`news ${mode}`, SIZES[1], 'en', saveOf(warmYear, 1, 0), async ({ page }) => {
+      await play(page); let taps = 0, most = 0;
+      for (let k = 0; k < 80; k++) {
+        await until(page, () => !window.advisorsState().busy, null, 'idle'); const s = await st(page); if (s.screen !== 'play' || s.done || !s.card) break;
+        most = Math.max(most, s.rows);
+        if (!s.options) { await sleep(Math.max(650, 560 + 220 * s.rows)); await tapAt(page, s.cardAt.x, s.cardAt.y); }
+        else { const side = ['left', 'right'].find(x => s.sides[x] === legalAct(s, acts[s.acts])); await sleep(380); await tapAt(page, s.panels[side].x, s.panels[side].y); }
+        taps++; await sleep(350);
+        const a = await st(page); if (a.acts === s.acts && a.screen === 'play') { await sleep(500); if ((await st(page)).acts === s.acts) throw new Error(`a tap on ${s.card.id} did nothing`); }
+      }
+      await until(page, () => ['recap', 'garden'].includes(window.advisorsState().screen), null, 'the season to close');
+      const norm = o => JSON.stringify(o.seasons.map(x => [x.seed, x.r, x.acts.join('')])), saved = norm(await stored(page));
+      ok(saved === norm(JSON.parse(target)), `polish 7 ${mode}: the season saved is the always-sun season, act for act`);
+      ok(mode === 'one' ? taps === acts.length && most <= 1 : taps <= 29 && most >= 2, `polish 7 ${mode}: ${taps} taps for ${acts.length} cards (most cards on one: ${most})`);
+      console.log(`     news ${mode}: ${taps} taps, ${acts.length} acts`);
+    }, { set: { 'advisors:set:news': mode } });
+  }
+
+  // 8. "you have stood here before"
+  {
+    const m = (() => { for (let cut = 0; cut < careYear[1].acts.length; cut++) { const sv = saveOf(careYear, 2, cut), x = BOOK.memory(sv); if (x && !x.fog) return { sv, x }; } return null; })();
+    ok(!!m, 'polish 8: a second-season card met before exists');
+    if (m) for (const size of [SIZES[0], SIZES[2]]) for (const lang of ['en', 'tr']) await pol(`memory ${size.width} ${lang}`, size, lang, m.sv, async ({ page }) => {
+      await play(page); let s = await st(page);
+      ok(s.memory && s.memory.season === m.x.season && s.memory.day === m.x.day && s.sub && !/\{|came[A-Z]|memory/.test(s.sub) && !s.crowded && s.textMin >= 14, `polish 8 ${size.width} ${lang}: the card says what was chosen last time and what came of it ("${s.sub}", ${JSON.stringify(s.memory)})`);
+      await layoutOk(page, `polish 8 ${size.width} ${lang}`);
+      await setKeys(page, { 'advisors:set:memory': 'off' }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page); s = await st(page);
+      ok(s.memory === null && !s.sub, `polish 8 ${size.width} ${lang}: with the setting off the card says nothing of it`);
+    });
+    await pol('memory first season', P, 'en', saveOf(careYear, 1, 9), async ({ page }) => { await play(page); const s = await st(page); ok(s.memory === null, 'polish 8: no memory on a first meeting'); });
+  }
+
+  // 9. the ledgers
+  {
+    const cut = warmYear[1].acts.findIndex((a, i) => a === 'n' && i > 14), sv = saveOf(warmYear, 2, cut), live = SIM.fromSave(sv), led = BOOK.ledger(sv);
+    for (const size of [SIZES[0], P]) await pol(`ledger ${size.width}`, size, 'en', sv, async ({ page }) => {
+      await play(page); const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('advisors:') && !k.includes(':set:')).sort()));
+      let s = await st(page); const acts = s.acts;
+      ok(!s.options && s.lights, `polish 9 ${size.width}: a card read without choosing shows the two idle lights`);
+      // a tap on an idle light opens that light's ledger and does not read the card on
+      const side = 'right', who = s.sides[side] === 'w' ? 'sun' : 'moon';
+      await sleep(600); await tapAt(page, s.lights[side].x, s.lights[side].y); await sleep(350); s = await st(page);
+      ok(s.ledger && s.acts === acts && (s.ledger.merged || s.ledger.at === who) && s.ledger.rows === led.sun.length + led.moon.length + led.blur.length + led.own.length && s.ledger.rows === SIM.decisions(live).length, `polish 9 ${size.width}: a light's ledger opens over the card with every choice of the season (${JSON.stringify(s.ledger).slice(0, 200)})`);
+      ok(!/\{|ledger_|came[A-Z]/.test(s.ledger.text) && /still to come|a family left|families left|\+|−/.test(s.ledger.text), `polish 9 ${size.width}: each row says what came back or that it is still to come`);
+      await layoutOk(page, `polish 9 ${size.width} ledger`);
+      await page.keyboard.press('Escape'); await sleep(300); s = await st(page);
+      ok(!s.ledger && s.acts === acts && s.screen === 'play' && !s.paused, `polish 9 ${size.width}: Escape closes the ledger and the card is still unread`);
+      // from the pause card: the pause stays, the focus comes back
+      await page.keyboard.press('Escape'); await until(page, () => window.advisorsState().paused, null, 'pause'); await sleep(250);
+      await layoutOk(page, `polish 9 ${size.width} pause card`);
+      await page.click('#ledgerPause'); await sleep(250); s = await st(page);
+      ok(s.ledger && s.paused, `polish 9 ${size.width}: the ledgers open from the pause card`);
+      await page.click('#ledgerClose'); await sleep(250); s = await st(page);
+      ok(!s.ledger && s.paused && await page.evaluate(() => document.activeElement?.id) === 'ledgerPause', `polish 9 ${size.width}: closing returns to the pause card`);
+      const after = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('advisors:') && !k.includes(':set:')).sort()));
+      ok(before === after, `polish 9 ${size.width}: reading the ledgers stores nothing`);
+      // with the setting off there is no button and a tap on a light reads on
+      await setKeys(page, { 'advisors:set:ledger': 'off' }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page); s = await st(page);
+      await sleep(700); await tapAt(page, s.lights[side].x, s.lights[side].y); await sleep(400); const off = await st(page);
+      ok(!off.ledger && off.acts === acts + 1, `polish 9 ${size.width}: with the setting off a tap there reads on`);
+    });
+    await pol('pause card tr', SIZES[0], 'tr', sv, async ({ page }) => { await play(page); await page.keyboard.press('Escape'); await until(page, () => window.advisorsState().paused, null, 'pause'); await sleep(250); await layoutOk(page, 'polish 320x568 tr pause card'); });
+  }
+
+  // 10, 11, 13. year two is announced; from memory drops the "Later" marks; stretch aims; the keyboard lesson
+  await pol('year two', P, 'en', saveOf(careYear, 4), async ({ page }) => {
+    ok(/Begin year 2/.test(await page.textContent('#play')), `polish 10: after four seasons the menu offers year 2 ("${await page.textContent('#play')}")`);
+  });
+  {
+    const at = (() => { for (let cut = 0; cut < careYear[4].acts.length; cut++) { const live = SIM.fromSave(saveOf(careYear, 5, cut)), c = SIM.card(live); if (c.kind === 'day' && SIM.BY_ID[c.id].type === 'classic') return cut; } return 0; })();
+    await pol('from memory', P, 'en', saveOf(careYear, 5, at), async ({ page }) => {
+      await play(page); let s = await st(page); const told = Object.values(s.texts).filter(x => x.later).length;
+      await setKeys(page, { 'advisors:set:year2': 'remembered' }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page); s = await st(page);
+      ok(told >= 1 && Object.values(s.texts).every(x => !x.later) && Object.values(s.marks).every(x => !x), `polish 10: in year two "from memory" the lights no longer say what comes later (told: ${told} marks; remembered: ${JSON.stringify(s.marks)})`);
+    });
+    await pol('from memory year one', P, 'en', saveOf(careYear, 1, 6), async ({ page }) => { await play(page); const s = await st(page); ok(!s.options || Object.values(s.texts).some(x => x.later), 'polish 10: year one keeps its marks under "from memory"'); }, { set: { 'advisors:set:year2': 'remembered' } });
+  }
+  await pol('stretch', SIZES[0], 'en', saveOf(careYear, 2, 4), async ({ page }) => {
+    await play(page); const text = await page.textContent('#forecast');
+    ok(/Harder aim: 10 trees by day 12/.test(text), `polish 11: the harder aim is on the strip ("${text}")`);
+    await layoutOk(page, 'polish 11 320x568');
+  }, { set: { 'advisors:set:aims': 'stretch' } });
+  await pol('keys lesson', P, 'en', null, async ({ page }) => {
+    await play(page); const s = await st(page);
+    ok(s.keysLesson === true && s.hint === false, `polish 13: with ?keys=1 the first card teaches by key caps, with no finger (${JSON.stringify({ lesson: s.keysLesson, hint: s.hint })})`);
+    await page.keyboard.press('ArrowLeft'); await sleep(900); const a = await st(page);
+    ok(a.acts === 1 && a.keysLesson === false, 'polish 13: the left arrow chooses, and the caps go with the first choice');
+  }, { extra: '&keys=1' });
+  await pol('touch lesson', P, 'en', null, async ({ page }) => { await play(page); const s = await st(page); ok(s.keysLesson === false, 'polish 13: without ?keys=1 there are no key caps'); });
+
+  // no setting of this round changes what a season's acts do: the same acts, every setting turned, the same save
+  {
+    const acts = careYear[0].acts, out = [];
+    for (const set of [null, { 'advisors:set:forecast': 'full', 'advisors:set:news': 'together', 'advisors:set:memory': 'off', 'advisors:set:ledger': 'off', 'advisors:set:aims': 'stretch', 'advisors:set:year2': 'remembered' }]) await pol(`settings ${set ? 'turned' : 'default'}`, P, 'en', null, async ({ page }) => {
+      await page.evaluate(() => { history.replaceState(null, '', location.pathname + '?lang=en&seed=7&labRunSource=agent'); }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu');
+      await play(page); await playOut(page, acts); await sleep(300);
+      const s = await st(page); out.push(JSON.stringify([await stored(page), s.vil, s.ending]));
+    }, { set });
+    if (!PONLY || 'settings'.includes(PONLY)) ok(out.length === 2 && out[0] === out[1] && JSON.parse(out[0])[0].seasons[0].acts.join('') === acts.join(''), 'polish: every setting turned, the same acts make the same save, village and ending');
+  }
 }
 await browser.close(); server.close();
 console.log(`\n${which}: ${passed} passed, ${failed} failed`);
