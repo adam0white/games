@@ -80,6 +80,14 @@ assert.equal(reply(s, 0, { job: 'track', promise: 'pay' }).verdict, 'assented');
 n = play(s, { orders: [{ job: 'track', promise: 'pay' }, camp, camp, camp] });
 assert.equal(n.crews[0].pay, 1); assert.equal(n.coin, s.coin); assert.equal(n.tally.kept, 0);
 
+// When the works close, a bonus still promised is paid or broken, and the gang remembers which.
+s = fresh({ night: 7 }); s.crews[2].pay = 1; s.coin = BONUS;
+n = play(s, { orders: all('camp') });
+assert.equal(n.outcome, 'lost'); assert.equal(n.crews[2].ledger.at(-1), 'k:pay'); assert.ok(trust(n, 2) > .5);
+s.coin = 0;
+n = play(s, { orders: all('camp') });
+assert.equal(n.crews[2].ledger.at(-1), 'b'); assert.ok(trust(n, 2) < .5); assert.deepEqual(n.crews[0].ledger, ['-0.3']);
+
 // An evening at a gang's fire costs nothing and they remember it.
 s = fresh();
 n = play(s, { orders: all('camp'), fire: 3 });

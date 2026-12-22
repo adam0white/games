@@ -241,10 +241,13 @@ export function play(s, move) {
   if (finished(n)) n.outcome = 'won';
   else if (n.night >= n.nights) n.outcome = 'lost';
   // When the works close, every bonus still promised is paid or it is broken.
-  if (n.outcome) for (const c of n.crews) while (c.pay) {
-    c.pay--;
-    if (n.coin >= BONUS) { n.coin -= BONUS; n.tally.kept++; } else n.tally.broken++;
-  }
+  if (n.outcome) n.crews.forEach((c, i) => {
+    while (c.pay) {
+      c.pay--;
+      if (n.coin >= BONUS) { n.coin -= BONUS; c.ledger.push('k:pay'); n.tally.kept++; events.push(['kept', i, 'pay']); }
+      else { c.ledger.push('b'); n.tally.broken++; events.push(['broke', i, 'pay']); witness(n, i); }
+    }
+  });
   return n;
 }
 
