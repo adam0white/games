@@ -150,8 +150,9 @@ function drawStandings() {
   $('published-rank').hidden = home() !== 'climb' || !known;
   let standing = t('unpublished');
   if (profile?.publishedRank) {
-    standing = profile.publishedTotal == null ? '#' + profile.publishedRank
-      : t('publishedRank', { n: profile.publishedRank, total: profile.publishedTotal });
+    standing = profile.publishedTotal >= 3
+      ? t('publishedRank', { n: profile.publishedRank, total: profile.publishedTotal })
+      : '#' + profile.publishedRank;
   }
   $('published-rank').textContent = standing;
   $('card-identity').hidden = $('last-result').hidden = home() !== 'doors' || !known;

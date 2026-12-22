@@ -340,12 +340,15 @@ for (const [lang, words] of Object.entries(tables)) {
     assert.equal(p.get('no-board').hidden, true);
   });
 
-  test(lang + ' Climb shows the published rank and total', async t => {
+  test(lang + ' Climb shows rank alone below three published players', async t => {
     const p = await page(t, lang);
     await p.press('new-guest');
-    Object.assign(p.snap.profile, { publishedRank: 4, publishedTotal: 12 });
-    await p.press('reload');
-    assert.equal(p.get('published-rank').textContent, words.publishedRank.replace('{n}', '4').replace('{total}', '12'));
+    for (const [rank, total] of [[4, 12], [1, 1], [2, 2], [2, 3], [1, null]]) {
+      Object.assign(p.snap.profile, { publishedRank: rank, publishedTotal: total });
+      await p.press('reload');
+      assert.equal(p.get('published-rank').textContent, total >= 3
+        ? words.publishedRank.replace('{n}', rank).replace('{total}', total) : '#' + rank);
+    }
   });
 
   test(lang + ' capped bot stays playable and its status refreshes at midnight UTC', async t => {
