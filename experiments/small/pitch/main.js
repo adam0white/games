@@ -1191,7 +1191,8 @@ function showEnd(scoreText) {
   if (mode === 'table' && paused) { paused = false; snd.release(); }
   pictureBlob = null; clearToast();
   $('endMore').innerHTML = endMoreHtml(); $('endMore').hidden = !$('endMore').innerHTML;
-  $('replay').disabled = mode === 'table' || s.log.length - (setupInk() ? attemptStart : 0) < 1;
+  // Not on the daily card: its attempt and reload path belong to another change (lab-ff5h).
+  $('replay').disabled = mode === 'table' || mode === 'daily' || s.log.length - (setupInk() ? attemptStart : 0) < 1;
   if (picShown) URL.revokeObjectURL(picShown);
   picShown = '';
   $('pic').alt = t('pictureAlt');

@@ -677,7 +677,9 @@ async function polish(browser, phone) {
       assert.equal(await P(page, () => document.querySelector('#bookGrid .tile:nth-child(9) small').textContent), '★', 'the tile shows the star');
       await page.click('#bookMenu');
     });
+    const home = async () => { await page.goto(`${base}/small/pitch/?lang=en`); await until(page, () => window.__pitch?.ready && __pitch.screen === 'menu', 'menu'); }; // each of the last two steps starts from a fresh menu, so one failing does not fail the next
     await step('no star once the pencil has shown the way', async () => {
+      await home();
       await page.click('#puzzles'); await page.click('#bookGrid .tile:nth-child(10)'); await until(page, () => __pitch.canTap && __pitch.mode === 'puzzle', 'puzzle 10');
       for (let i = 0; i < 3; i++) {
         await until(page, () => __pitch.canTap && __pitch.segments === __pitch.puzzle.attemptStart, 'ready', 40000);
@@ -692,6 +694,7 @@ async function polish(browser, phone) {
       await page.click('#endMenu');
     });
     await step('a friendly on the wide pitch against a chosen level leaves the ladder and the counts alone', async () => {
+      await home();
       const facts = () => P(page, () => ({ rung: __pitch.rung, played: __pitch.save().played, wins: __pitch.save().wins, top: __pitch.records.top }));
       const before = await facts();
       await page.click('#optMenu'); await page.click('#setPanel [data-setting="pitch"] [data-value="wide"]'); await page.click('#setPanel [data-setting="bot"] [data-value="1"]'); await page.click('#setPanel [data-setting="pace"] [data-value="quick"]'); await page.click('#optBack');

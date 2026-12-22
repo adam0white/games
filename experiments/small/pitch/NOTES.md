@@ -70,7 +70,7 @@ Also seen: the menu says "Easy bot" where the HUD says "Level 1 bot"; the daily 
 
 ### What was built (pass lines, then what was measured)
 
-The pass lines below were fixed while building and written here before the browser check steps ran. Each has a named step in `check.mjs` (`polish`, run alone with `--polish-only`) or a section in `bots.mjs`.
+The pass lines below were written here after the build and after a first browser script had measured some of them, not before each slice as the round's brief asks. The named check steps were written from them afterwards. Each has a named step in `check.mjs` (`polish`, run alone with `--polish-only`) or a section in `bots.mjs`.
 
 | Slice | Pass line | Measured |
 |---|---|---|
@@ -84,7 +84,7 @@ The pass lines below were fixed while building and written here before the brows
 
 Bugs fixed: picture header overlap on narrow pitches; between card over the bottom goal; "again!" unreadable over ink (paper-coloured outline); canvas burst and net flash now skipped under reduced motion; menu said "Easy bot" where the HUD says "Level 1 bot".
 
-**Wildcard: the time-lapse.** A tap on the end card's picture draws the whole sheet again, line by line, then returns to the card; any tap stops it. It changes no state and records one `lapse` event. To remove it: delete `startLapse` to `endLapse` in `main.js` and make `#replay` a plain `div`.
+**Wildcard: the time-lapse.** A tap on the end card's picture draws the whole sheet again, line by line, then returns to the card; any tap stops it. It changes no state and records one `lapse` event. It is off on the daily card and at a friend's table. To remove it: delete `startLapse` to `endLapse` in `main.js` and make `#replay` a plain `div`.
 
 ### Checks this round (2026-12-22, Chromium only, a heavily loaded machine)
 
