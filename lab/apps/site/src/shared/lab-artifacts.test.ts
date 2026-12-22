@@ -5,8 +5,8 @@ import { expect, test } from 'vitest';
 // Resolve from the site, not the similarly named workspace source packages.
 test('central site uses the qualified published Lab artifacts', () => {
   for (const [name, version] of [
-    ['lab-client', '0.5.20'],
-    ['lab-kit', '0.5.37'],
+    ['lab-client', '0.5.21'],
+    ['lab-kit', '0.5.38'],
   ]) {
     const manifest = realpathSync(
       resolve(import.meta.dirname, `../../node_modules/@adam0white/${name}/package.json`),
