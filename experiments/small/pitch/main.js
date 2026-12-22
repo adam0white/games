@@ -1,7 +1,7 @@
 import { create, clone, legal, apply, xy, target, bounces, botTurn, daily, mulberry32, hashString, snapshot, DX, DY, rungTurn, rungOfLevel, levelOfRung, fromMoves, solve } from './sim.js';
 import { t, lang, apply as applyWords, setLang, dateLabel, rungName } from './words.js';
 import { dailySeat, resultBoard, utcDay } from './rebound.js';
-import { defaults, readSave, retryCredit, openDaily, setting, match, report } from './storage.js';
+import { save, openDaily, setting, match } from './storage.js';
 import { PUZZLES } from './puzzles.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound, musicSwitch } from '../../kit/audio.js';
@@ -23,9 +23,6 @@ const INK = ['#1d4fb8', '#c4302b'], GRAPHITE = '#4b4a47', PAPER = '#f6f1e4', GRI
 const HUMAN_MS = 150, BOT_MS = 250, BOT_WAIT = 380, DEMO_MS = 420;
 const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
-const loaded = readSave();
-const save = { ...defaults, ...loaded, daily: { ...loaded?.daily } };
-retryCredit();
 // New state since 2026-11-24, under its own key so the old save keeps its format: the ladder rung (0 to 7) and the
 // puzzle book ({ <id>: { tries, solved } }). A player with an old save starts on the rung of their old level.
 const MORE = 'pitch:more';
@@ -73,9 +70,9 @@ function recStart(info) { recEnd('quit'); running = true; rec.start({ ...mus.sna
 function recEnd(outcome) {
   if (!running) return;
   running = false;
-  // A daily goal already owns a durable home credit. End the lab run just once.
-  if (outcome !== 'quit' && !(mode === 'daily' && outcome === 'won')) report(outcome);
-  recording.end(outcome, recSummary());
+  // A live daily goal already reported its win when the move was saved.
+  const recorder = mode === 'daily' && outcome === 'won' ? recording : rec;
+  recorder.end(outcome, recSummary());
 }
 function recSummary() { return { mode, level: mode === 'bot' ? levelOfRung(level) : level, ...(mode === 'bot' ? { rung: level } : {}), goals: score.slice(), games: game + 1, ...(mode === 'daily' && dailyRec ? { tries: dailyRec.used, solved: dailyRec.solved } : {}), ...(mode === 'puzzle' ? { puzzle: PUZZLES[puzzle]?.id, n: puzzle + 1, tries: bookRec()?.tries ?? 0, solved: !!bookRec()?.solved } : {}) }; }
 const paperLayer = document.createElement('canvas'), inkLayer = document.createElement('canvas');
@@ -739,7 +736,6 @@ function revealSegs() {
 const revealSource = () => (mode === 'puzzle' ? { state: puzzleState(), solution: solve(puzzleState(), 7) } : today);
 function dailyResult() {
   // The picture: the winning chain in blue ink, or the answer in dashed pencil after three misses.
-  if (dailyRec.solved) retryCredit();
   s = resultBoard(today, dailyRec); attemptStart = today.state.log.length; ended = true; anim = null; queue = [];
   reveal = !dailyRec.solved;
   if (reveal) { const t = clone(today.state); for (const d of today.solution) apply(t, d); s.ball = t.ball; }

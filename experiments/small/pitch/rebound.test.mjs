@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, clone, daily, snapshot } from './sim.js';
 import { dailySeat, dailyTurn, replay, resultBoard } from './rebound.js';
-import { openDaily, setting, match, report } from './storage.js';
 
 const date = '2026-11-24', tomorrow = '2026-11-25', puzzle = daily(date);
 const [first, second, goal] = puzzle.solution;
@@ -162,13 +161,15 @@ test('invalid try counts cannot start a turn', () => {
   }
 });
 
-function storage(t, record = old) {
-  const data = new Map([['pitch:v1', JSON.stringify({ daily: { [date]: record }, sound: true })]]);
+async function storage(t, record = old, fields = {}) {
+  const data = new Map([['pitch:v1', JSON.stringify({ daily: { [date]: record }, sound: true, ...fields })]]);
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const blocked = new Set();
+  let homeWrites = 0;
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: key => data.get(key) ?? null,
     setItem(key, value) {
+      if (key === 'hub:results') homeWrites++;
       if (blocked.has(key)) throw Error('full');
       data.set(key, value);
     },
@@ -177,19 +178,22 @@ function storage(t, record = old) {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else delete globalThis.localStorage;
   });
+  // A fresh module gives each page its own in-memory save.
+  const page = await import('./storage.js?' + encodeURIComponent(t.name));
   return {
-    blocked,
+    page, blocked,
     get save() { return JSON.parse(data.get('pitch:v1')); },
     get day() { return this.save.daily[date]; },
+    get homeWrites() { return homeWrites; },
     get wins() { return JSON.parse(data.get('hub:results') ?? '{}').pitch?.wins ?? 0; },
-    open: () => openDaily(puzzle, { active: true }, { now: () => date }),
+    open: (tab = page) => tab.openDaily(puzzle, { active: true }, { now: () => date }),
   };
 }
 
 test('a queued goal, sound, name and ladder changes share the lock and merge their fields', async t => {
-  const disk = storage(t, third), turn = await disk.open();
+  const disk = await storage(t, third), turn = await disk.open();
   await turn.step(second);
-  const before = disk.save;
+  const before = disk.save, { match, setting } = disk.page;
   let writes;
   await navigator.locks.request('pitch:v1', () => {
     writes = [turn.step(goal), setting('sound', false), setting('name', 'Blue'), match(true, 0), match(true, 0)];
@@ -206,33 +210,58 @@ test('a queued goal, sound, name and ladder changes share the lock and merge the
   assert.equal(disk.wins, 1);
 });
 
-test('without Web Locks the try is spent but only this turn can continue the chain', async t => {
-  const disk = storage(t);
+test('without Web Locks two active tabs cannot replay a win or resume the other tab’s chain', async t => {
+  const disk = await storage(t);
   t.mock.getter(navigator, 'locks', () => undefined);
-  const turn = await disk.open();
-  await turn.step(first);
+  const other = await import('./storage.js?other');
+  const [a, b] = await Promise.all([disk.open(), disk.open(other)]);
+  await a.step(first);
   assert.deepEqual(disk.day, { used: 3, solved: false });
   assert.equal((await disk.open()).resumed, null);
-  await turn.step(second);
-  await turn.step(goal);
+  assert.equal(await b.step(first), null);
+  await a.step(second);
+  // Reopen the other tab after the goal is saved, during the home read-modify-write.
+  const get = localStorage.getItem;
+  let reopened;
+  t.mock.method(localStorage, 'getItem', key => {
+    const value = get(key);
+    if (key === 'hub:results' && disk.day.solved && !reopened) {
+      reopened = true;
+      disk.open(other);
+    }
+    return value;
+  });
+  await a.step(goal);
+  assert.ok(reopened);
   assert.equal(disk.day.solved, true);
+  assert.equal(await b.step(goal), null);
   assert.equal(disk.wins, 1);
+  assert.equal(disk.homeWrites, 1);
 });
 
-test('a rejected home win retries once even if clearing pending credit fails', async t => {
-  const disk = storage(t), turn = await disk.open();
+test('a failed home write leaves the solved day alone, even when two unlocked tabs reopen it', async t => {
+  t.mock.getter(navigator, 'locks', () => undefined);
+  const disk = await storage(t), turn = await disk.open();
   disk.blocked.add('hub:results');
   for (const d of puzzle.solution) await turn.step(d);
   assert.equal(disk.day.solved, true);
-  assert.equal(disk.wins, 0);
-  disk.blocked.clear();
-  disk.blocked.add('pitch:v1');
-  await disk.open();
-  assert.equal(disk.wins, 1);
+  assert.equal(disk.homeWrites, 1);
   disk.blocked.clear();
   await Promise.all([disk.open(), disk.open()]);
-  assert.equal(disk.wins, 1);
+  await disk.page.setting('sound', false);
+  assert.equal(disk.wins, 0);
+  assert.equal(disk.homeWrites, 1);
   assert.deepEqual(Object.keys(disk.day).sort(), ['path', 'solved', 'used']);
+});
+
+test('a hand-edited solved record cannot award a win on reload or a later save', async t => {
+  const disk = await storage(t, { used: 1, solved: true, pendingCredit: 99, chain: third.chain });
+  const turn = await disk.open();
+  assert.equal(turn.record.solved, true);
+  assert.equal(await turn.step(goal), null);
+  await disk.page.setting('name', 'Blue');
+  assert.equal(disk.homeWrites, 0);
+  assert.equal(disk.wins, 0);
 });
 
 test('a malformed result omits the whole path and a valid one draws the goal', () => {
@@ -247,8 +276,8 @@ test('a malformed result omits the whole path and a valid one draws the goal', (
 });
 
 test('leaving Daily cancels a move queued behind a save', async t => {
-  const disk = storage(t), owner = await dailySeat(date);
-  const turn = await openDaily(puzzle, owner, { now: () => date });
+  const disk = await storage(t), owner = await dailySeat(date);
+  const turn = await disk.page.openDaily(puzzle, owner, { now: () => date });
   let move;
   await navigator.locks.request('pitch:v1', () => {
     move = turn.step(first);
@@ -258,17 +287,23 @@ test('leaving Daily cancels a move queued behind a save', async t => {
   assert.deepEqual(disk.day, old);
 });
 
-test('pending goals from separate days survive an outage and a later match win', async t => {
-  const disk = storage(t);
-  disk.blocked.add('hub:results');
-  for (const day of [date, tomorrow, '2026-11-26']) {
-    const board = daily(day);
-    const turn = await openDaily(board, { active: true }, { now: () => day });
-    for (const d of board.solution) await turn.step(d);
-    assert.equal(turn.record.solved, true);
+test('blocked match writes keep counts and ladder progress until the next successful save', async t => {
+  const disk = await storage(t, old, { played: 4, wins: 2, level: 1, lossStreak: 0 });
+  const before = disk.save;
+  disk.blocked.add('pitch:v1');
+  let rung = 6, last;
+  for (const [won, played, wins, level, lossStreak, next] of [
+    [true,  5, 3, 2, 0, 7],
+    [true,  6, 4, 2, 0, 7],
+    [false, 7, 4, 2, 1, 7],
+    [false, 8, 4, 1, 0, 6],
+  ]) {
+    await disk.page.match(won, rung, (fields, value) => { last = fields; rung = value; });
+    assert.deepEqual(last, { played, wins, level, lossStreak });
+    assert.equal(rung, next);
+    assert.deepEqual(disk.save, before);
   }
   disk.blocked.clear();
-  await report('won');
-  await disk.open();
-  assert.equal(disk.wins, 4);
+  await disk.page.setting('sound', false);
+  assert.deepEqual(disk.save, { ...before, ...last, sound: false });
 });

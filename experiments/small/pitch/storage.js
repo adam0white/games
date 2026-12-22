@@ -5,40 +5,22 @@ import { RUNGS, levelOfRung } from './sim.js';
 import { dailyTurn } from './rebound.js';
 
 const KEY = 'pitch:v1';
-export const readSave = () => readJson(KEY);
-export const defaults = { played: 0, level: 0, lossStreak: 0, wins: 0, sound: true, daily: {}, name: '' };
-const homeWins = () => Number(readJson('hub:results')?.pitch?.wins) || 0;
+const loaded = readJson(KEY);
+export const save = { played: 0, level: 0, lossStreak: 0, wins: 0, sound: true, name: '', ...loaded, daily: { ...loaded?.daily } };
+let unsavedMatch;
 
 function updatePitch(change) {
   function run(locked) {
-    const disk = readSave();
-    const data = disk ?? { ...defaults, daily: {} };
+    const disk = readJson(KEY);
+    // A blocked match write leaves this tab's ladder live until a save succeeds.
+    const data = { ...(disk ?? save), daily: disk?.daily ?? {}, ...unsavedMatch };
+    if (unsavedMatch) for (const k of ['played', 'wins']) data[k] = Math.max(data[k], disk?.[k] ?? 0);
     function write(fields) {
       if (!writeJson(KEY, { ...data, ...fields })) return false;
-      Object.assign(data, fields);
+      unsavedMatch = null;
       return true;
     }
-    // The goal and its target win count commit together. If clearing the target
-    // fails after homeResult succeeds, the count tells a reload to skip the win.
-    function credit(day) {
-      if (homeWins() < day.pendingCredit && !homeResult('pitch', 'won')) return false;
-      delete day.pendingCredit;
-      write({ daily: data.daily });
-      return true;
-    }
-    const pending = Object.values(data.daily ?? {})
-      .filter(day => day?.solved === true && Number.isSafeInteger(day.pendingCredit))
-      .sort((a, b) => a.pendingCredit - b.pendingCredit);
-    const lastTarget = pending.at(-1)?.pendingCredit ?? 0;
-    const recovered = pending.every(credit);
-    function saveDay(date, record) {
-      const win = record.solved && !data.daily?.[date]?.solved;
-      const day = win ? { ...record, pendingCredit: Math.max(homeWins(), lastTarget) + 1 } : record;
-      if (!write({ daily: { ...data.daily, [date]: day } })) return false;
-      if (win && recovered) credit(day);
-      return true;
-    }
-    return change?.({ disk, write, saveDay, locked });
+    return change({ disk, data, write, locked });
   }
   let locks;
   try { locks = navigator.locks; } catch { /* storage denied */ }
@@ -50,34 +32,37 @@ function updatePitch(change) {
   });
 }
 
-export const retryCredit = () => updatePitch();
 export const setting = (key, value) => updatePitch(({ write }) => write({ [key]: value }));
 
-// Serialize other Pitch results with pending daily credits, too.
-export const report = outcome => updatePitch(() => homeResult('pitch', outcome));
-
 export function match(won, level, done) {
-  return updatePitch(({ disk, write }) => {
-    const streak = won ? 0 : (disk?.lossStreak ?? 0) + 1;
+  return updatePitch(({ data, write }) => {
+    const streak = won ? 0 : (data.lossStreak ?? 0) + 1;
     const rung = won ? Math.min(RUNGS - 1, level + 1) : Math.max(0, level - Number(streak >= 2));
     const fields = {
-      played: (disk?.played ?? 0) + 1, wins: (disk?.wins ?? 0) + Number(won),
+      played: (data.played ?? 0) + 1, wins: (data.wins ?? 0) + Number(won),
       level: levelOfRung(rung), lossStreak: streak >= 2 ? 0 : streak,
     };
-    write(fields);
+    if (!write(fields)) unsavedMatch = fields;
     done?.(fields, rung);
   });
 }
 
 export function openDaily(puzzle, owner, options) {
-  const run = action => updatePitch(({ disk, saveDay, locked }) =>
-    action(() => disk, (_, record) => owner?.active && saveDay(puzzle.date, record), locked));
+  const run = action => updatePitch(({ disk, write, locked }) => {
+    const persist = (_, record) => owner?.active && write({ daily: { ...disk?.daily, [puzzle.date]: record } });
+    return action(() => disk, persist, locked);
+  });
   return run((read, write, locked) => {
     const turn = dailyTurn(puzzle, read, write, { ...options, locked });
     return {
       resumed: turn.resumed,
       get record() { return turn.record; },
-      step: d => run((read, write, locked) => owner?.active ? turn.step(d, read, write, locked) : null),
+      step: d => run((...args) => {
+        if (!owner?.active) return null;
+        const move = turn.step(d, ...args);
+        if (move?.written && turn.record.solved) homeResult('pitch', 'won');
+        return move;
+      }),
     };
   });
 }

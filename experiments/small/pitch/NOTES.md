@@ -31,7 +31,7 @@ Player 0 (blue, the player at the bottom) attacks the top goal. Player 1 (red, t
 
 - With Web Locks, `storage.js` locks `pitch:v1` and reads it again before each update. The optional `daily[date].chain` holds the UTC day, try number and directions (lab-ff5h). `rebound.js` checks the saved turn before every move.
 - Without Web Locks, the first line still spends the try. The unfinished chain stays in memory. Reloading starts the next try or shows the result after try three, as on `origin/main`. BroadcastChannel replies can arrive late, so two tabs can still play at once.
-- A goal saves the target home win count in that day's `pendingCredit`. Pitch retries on the result screen, on load and at the next save. If clearing the field fails after the win reached home, the count prevents a second credit. See `rebound.test.mjs` for the failure cases.
+- Only a newly saved goal reports a win to home. If home rejects it, the day stays solved and Pitch never reports it again. A failed match save keeps the counts and ladder in memory for the next save. See `rebound.test.mjs`.
 
 ## Bots
 
