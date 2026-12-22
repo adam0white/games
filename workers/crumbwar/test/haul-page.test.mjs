@@ -995,6 +995,69 @@ for (const { ours, theirs, change, sugar, reinforce = false } of [
   });
 }
 
+for (const { scenario, ours = 1, theirs = 7, gap, reinforce } of [
+  { scenario: "rival reduces 20 to 7", theirs: 20, reinforce: true },
+  { scenario: "player recalls from 7 to 1", ours: 7, reinforce: false },
+  { scenario: "reconnect after movement", gap: 200, reinforce: true },
+  { scenario: "reconnect before movement", gap: 100, reinforce: false },
+]) {
+  test(`ranked opening advice: ${scenario}`, async t => {
+    const p = await page(t);
+    const { start } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
+    const { connectDuel } = await import("../public/haul/ranked-transport.js");
+    start("ranked", { connect: callbacks => connectDuel({ id: crypto.randomUUID(), kind: "ranked" }, callbacks, {
+      phase() {}, result() {}, lost() { assert.fail("unexpected disconnect"); },
+    }) });
+    const [ws] = p.sockets;
+    ws.receive({ kind: "welcome", seat: 0, mode: "ranked" });
+    const s = createHaul(1, { layout: "short-haul" });
+    const events = [], emit = event => events.push(event);
+    frame(ws, s, 1);
+    setPull(s, 0, ours, emit);
+    while (!s.result) {
+      if (s.tick === 5) setPull(s, 1, theirs, emit);
+      if (s.tick === 10) {
+        setPull(s, 0, 1, emit);
+        setPull(s, 1, 7, emit);
+      }
+      if (s.tick === gap) {
+        ws.receive({ kind: "reconnecting" });
+        frame(ws, s, 1);
+      }
+      stepHaul(s, emit);
+      if (s.tick % FRAME_EVERY === 0 || s.result) frame(ws, s, 1, events.splice(0));
+    }
+    assert.equal(s.result.winner, 1);
+    assert.equal(s.cracker.owner, 1);
+    const line = () => p.doc.getElementById("loss-line").textContent;
+    if (gap) assert.match(line(), /Most you saw on the rope/);
+    assert.equal(line().includes("Send more than Player before the cracker moves."), reinforce, line());
+    p.click("language");
+    assert.equal(line().includes("Kraker hareket etmeden önce rakibinden fazla karınca gönder."), reinforce, line());
+  });
+}
+
+test("a result-only human loss gives advice without claiming to have seen the opening", async t => {
+  const p = await page(t);
+  p.click("play");
+  const [ws] = p.sockets;
+  ws.receive({ kind: "welcome", seat: 1 });
+  const s = createHaul(1);
+  setPull(s, 0, 7);
+  while (!s.result) stepHaul(s);
+  assert.equal(s.result.winner, 0);
+  frame(ws, s, 1);
+  const el = id => p.doc.getElementById(id);
+  assert.equal(el("loss-line").textContent, "");
+  assert.equal(el("loss-tip").textContent, "Compare both rope counts before you move the slider.");
+  p.click("language");
+  assert.equal(el("loss-line").textContent, "");
+  assert.equal(el("loss-tip").textContent, "Kaydırıcıyı oynatmadan önce iki tarafın ipteki karınca sayılarını karşılaştır.");
+  s.result.winner = 1;
+  frame(ws, s, 1);
+  assert.equal(el("loss-tip").textContent, "");
+});
+
 test("a queued cross-tab opt-out discards the old run even after the switch is on again", async t => {
   const p = await page(t);
   p.click("play");
