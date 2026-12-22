@@ -301,3 +301,9 @@ The choice takes effect when a bed starts. The daily uses Standard through the l
 
 A blind playtest lost bed 3 four times; only the loss card explained bindweed. Before the first touch of a bed with bindweed that has no star yet, the goal line now says "Bindweed grows here. Flick across it" with the bindweed picture. The third-star line read as cut off ("...before the moon passes its star for the third"); it now starts "For the third star, ...". Checked against the session's lab record: the night starts at the first touch, not at page load (first touch at 9.1 s, dawn at 30.0 s, night 20.7), so that finding was not changed. `bots.mjs` and `check.mjs chromium` pass; the new line has no assertion of its own. Not done: a visible cut radius for X, bed 2 counting the win early, straight drags not counting as a flick.
 Bed 3 is the first bed with bindweed, so beds 1 and 2 keep "To the window". Looked at on a 360 px phone profile in English and Turkish: the line wraps to two or three lines, clips nothing and overlaps no button.
+
+## 2026-12-21 · Window and bindweed cues (lab-n60o, lab-7xh, lab-fgbc, lab-kg0r)
+
+The simulation counts any vine tip inside the 22-unit window radius. The painted sill ends 19 units below centre. The ring now marks the scoring edge. A wrapping goal can move the glass and cancel a drag, so the goal keeps its height during the stroke. The original tester's gesture timing is unknown.
+
+On the December 4 daily, shade could keep the finger busy until bindweed won. The daily now demonstrates a cut first, until the player cuts bindweed in this page visit. The save has no cut history. `bots.mjs` checks December 3 and 4. `check.mjs` covers a slow drag and retry, bed 3 keyboard reach and the key line. Browser verification pending.

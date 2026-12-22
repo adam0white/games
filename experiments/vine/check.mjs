@@ -1,6 +1,5 @@
 // PLAYWRIGHT=~/code/human-framework/node_modules fnm exec --using=26.12.0 -- node experiments/vine/check.mjs [webkit|chromium] [--shots=dir] [--beds=1,3,6]
-// The page in a real browser, driven with pointer input only. Players here read window.vineState() the way a person
-// reads the screen, and act through the mouse: they never call the rules.
+// The page in a real browser. Players read window.vineState() and act through the mouse or keyboard.
 //   - a player who never touches earns nothing (the night waits), and one who touches once loses to dawn;
 //   - the skilled gardener of gardener.js, clicking and flicking, wins the beds asked for (default: all fifteen);
 //   - a quick drag across the player's own stem cuts it (the known bad input), a slow drag carries the lamp;
@@ -47,7 +46,7 @@ const browser = await engine.launch();
 const errors = [], records = [];
 const said = [];
 
-async function open({ width = 390, height = 844, query = '', storage = {}, touch = true } = {}) {
+async function open({ width = 390, height = 844, query = '', storage = {}, touch = true, date } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, deviceScaleFactor: 2 });
   await context.route(endpoint, async route => {
     try { records.push(gunzipSync(route.request().postDataBuffer()).toString()); } catch { records.push(route.request().postData() ?? ''); }
@@ -59,6 +58,7 @@ async function open({ width = 390, height = 844, query = '', storage = {}, touch
     for (const [k, v] of Object.entries(items)) localStorage.setItem(k, v);
   }, storage);
   const page = await context.newPage();
+  if (date) await page.clock.setFixedTime(new Date(date + 'T12:00:00'));
   page.on('pageerror', e => errors.push(`${width}x${height}${query}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error') errors.push(`${width}x${height}${query}: ${m.text()}`); });
   await page.goto(origin + '/vine/' + query);
@@ -67,6 +67,10 @@ async function open({ width = 390, height = 844, query = '', storage = {}, touch
 }
 const state = page => page.evaluate(() => window.vineState());
 const shot = (page, name) => shots ? page.screenshot({ path: join(shots, name + '.png') }) : null;
+async function step(name, action) {
+  try { return await action(); }
+  catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
+}
 // The canvas is measured before every input: the book re-centres when the notice or the result card comes and goes.
 async function px(page, p) {
   const r = await page.locator('#field').boundingBox();
@@ -217,6 +221,56 @@ try {
     await page.context().close();
   }
 
+  await step('first visit through the daily link', async () => {
+    const page = await open({ query: '?daily=1&lang=en', date: '2026-12-03' });
+    assert.equal(await page.textContent('#goal'), tables.en.goalWeedSoon);
+    const field = page.locator('#field'), before = await field.boundingBox();
+    await step('drag the lamp while the warning changes', async () => {
+      await page.mouse.move(...await px(page, { x: 150, y: 300 }));
+      await page.mouse.down();
+      await page.waitForFunction(() => vineState().time > .35);
+      assert.equal((await field.boundingBox()).y, before.y, 'the glass stays under the finger');
+      await page.mouse.move(...await px(page, { x: 180, y: 280 }));
+      await page.mouse.up();
+      assert.ok(Math.abs((await state(page)).lamp.x - 180) < 2);
+    });
+    await step('drag too slowly across the first daily shoot', async () => {
+      await page.waitForFunction(() => vineState().cue?.why === 'weed', null, { timeout: 8000 });
+      const { from, to } = (await state(page)).cue;
+      await page.mouse.move(...await px(page, from));
+      await page.mouse.down();
+      await page.waitForTimeout(400);
+      await page.mouse.move(...await px(page, to));
+      await page.mouse.up();
+      await page.waitForFunction(text => document.getElementById('goal').textContent === text, tables.en.flickFaster, { timeout: 2000 });
+      assert.equal((await state(page)).weedCuts, 0);
+    });
+    await step('retry with a quick straight flick', async () => {
+      const { from, to } = (await state(page)).cue;
+      await flick(page, from, to);
+      assert.equal((await state(page)).weedCuts, 1);
+    });
+    await page.context().close();
+  });
+  await step('bed 3 keyboard reach and Turkish key line', async () => {
+    const page = await open({ query: '?keys=1&lang=tr', storage: { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 3, level: 3 }) } });
+    assert.equal(await page.textContent('#goal'), tables.tr.goalWeedRight);
+    const field = await page.locator('#field').boundingBox(), line = page.locator('.kit-keys.assist');
+    assert.equal(await line.textContent(), tables.tr.keys);
+    assert.ok((await line.boundingBox()).y >= field.y + field.height, 'keys below the glass');
+    await shot(page, 'bed-3-keys');
+    await step('move diagonally within X range', async () => {
+      for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+      for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
+      await page.waitForFunction(() => vineState().nodes.some(n => n.weed && n.parent >= 0));
+    });
+    await step('cut the bindweed with X', async () => {
+      await page.keyboard.press('x');
+      assert.equal((await state(page)).weedCuts, 1);
+    });
+    await page.context().close();
+  });
+
   // ---- 4. The skilled gardener wins the beds through the mouse; the never-cutter loses bed 3 the same way.
   {
     const page = await open({ storage: { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 15, level: 1 }), 'night-vine:hint': '1' } });
@@ -258,6 +312,7 @@ try {
       const p3 = await open({ storage: { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 2, level: 2, stars: { 1: 3 } }), 'night-vine:hint': '1' } });
       const d = await playBed(p3, 'dasher', 2);
       assert.equal(d.status, 'won', 'the dash reaches the window on bed 2');
+      assert.ok(d.tips.some(t => !t.weed && Math.hypot(t.x - d.window.x, t.y - d.window.y) < 22), 'a vine tip crossed the window ring');
       assert.equal(d.stars, 1, 'the dash takes one star');
       await p3.waitForFunction(() => window.vineState().screen === 'result');
       assert.equal((await state(p3)).unlocked, 2, 'one star opens no bed');

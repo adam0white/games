@@ -5,7 +5,7 @@
 // music --mutate breaks the music two ways and must exit 1.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { WHO, gardener, fairSeed, dailySeed, DAILY_MIX_FROM } from './gardener.js';
+import { WHO, gardener, fairSeed, dailySeed, dailyBedSeed, DAILY_MIX_FROM } from './gardener.js';
 
 const source = new URL('./sim.js', import.meta.url);
 const curveUrl = JSON.stringify(new URL('../kit/curve.js', import.meta.url).href);
@@ -350,6 +350,22 @@ assert.ok(!/\bcue\s*\(/.test((await readFile(new URL('./gardener.js', import.met
     }
     assert.ok(rules.stars(s) >= 2, `following the finger as shown takes two stars on bed ${level} (${s.status}, ${rules.stars(s)} stars)`);
   }
+}
+
+// A daily can be the first bed. On Dec 4 the shade cue used to hide the cut until the bed was lost.
+for (const day of ['2026-12-03', '2026-12-04']) {
+  const s = createBed(1, dailyBedSeed(sim, day), 'daily', { day });
+  const g = { idle: 0, threat: 0, plannedAt: -1 };
+  while (s.status === 'growing' && !s.weedCuts) {
+    tick(s);
+    const c = sim.guide(s, g, sim.DT, s.time, { teachWeed: true });
+    if (c?.why !== 'weed') continue;
+    assert.equal(c.kind, 'flick');
+    assert.ok(Math.hypot(c.to.x - c.from.x, c.to.y - c.from.y) >= 30, 'a long enough stroke');
+    prune(s, c.from.x, c.from.y, c.to.x, c.to.y);
+    assert.equal(s.weedCuts, 1, 'the demonstrated stroke cuts bindweed');
+  }
+  assert.equal(s.status, 'growing', `${day}: a cut before bindweed reaches the window`);
 }
 
 // 15. A careless cut costs: a flick across the player's own stem under a held bunch drops the bunch.
