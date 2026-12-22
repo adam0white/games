@@ -14,7 +14,9 @@ import { tables } from './words.js';
 // With --origin, load the old page and its dependencies directly from Git.
 const origin = process.argv.includes('--origin');
 // Earliest Bucket Line page. origin/main~40 predates the game here.
+const roundOne=process.argv.includes('--round-one');
 if (origin) originModules('d121db7a');
+else if (roundOne) originModules('eed9ea0b');
 const doubles = {
   '../kit/lab.js':'export const lab=()=>null',
   '../kit/zoom.js':'export function playZoom(){}',
@@ -337,7 +339,7 @@ test('a stale v1 write cannot rewind a matching daily checkpoint',async()=>{
   const before=store.get(key);
   seed({current:save(s)});
   a.notify(before);
-  assert.deepEqual(saved().current,save(play(s,[])));
+  assert.deepEqual(saved().dailyCurrent,save(play(s,[])));
 });
 
 if (origin) test('first build and new page alternate writes from two open tabs',async()=>{
@@ -409,4 +411,76 @@ for(const lang of ['en','tr']) test(lang+' call a marked favour, cancel, send, r
   while(b.doc.body.dataset.screen==='game') b.click('fill');
   b.click('review');
   assert.ok(b.get('voice').textContent.includes(t.agree));
+});
+
+test('Daily Play leaves both the village and campaign resumable across reloads',async()=>{
+  const current=save(play(start({seed:10}),[]));
+  const campaignCurrent=save(play(start({fireId:'oath',seed:3}),[0,0,5,'promise']));
+  seed({current,campaignCurrent});
+  const a=await page();
+  a.click('daily');
+  a.click('play');
+  a.click('fill');
+  assert.deepEqual(saved().current,current);
+  assert.deepEqual(saved().campaignCurrent,campaignCurrent);
+  const daily=saved().dailyCurrent;
+  assert.ok(daily.day);
+  assert.deepEqual(daily.moves,[[]]);
+  for (const [mode,id,key] of [['campaign','resume','campaignCurrent'],['campaign','resumeOld','current'],['daily','resume','dailyCurrent']]) {
+    const b=await page();
+    b.click(mode);
+    const before=saved();
+    b.click(id);
+    b.click('fill');
+    assert.deepEqual(saved()[key],save(play(replay(before[key]),[])));
+    for (const other of ['current','dailyCurrent','campaignCurrent']) if (other!==key)
+      assert.deepEqual(saved()[other],before[other]);
+  }
+  const c=await page();
+  c.click('daily');
+  c.click('resume');
+  while (c.doc.body.dataset.screen==='game') c.click('fill');
+  assert.equal(saved().dailyCurrent,null);
+  assert.ok(saved().current && saved().campaignCurrent);
+});
+
+test('six compact neighbour rows keep Continue above the list in both languages',async()=>{
+  const css=readFileSync(new URL('./style.css',import.meta.url),'utf8');
+  assert.ok(html.indexOf('id="continue"')<html.indexOf('id="panel"'));
+  for (const lang of ['en','tr']) {
+    seed({town:{evenings:2,helpers:[0],debt:[0],favours:[0],people:Array.from({length:6},
+      ()=>({events:{kept:1},last:'kept',damage:['shed']}))}});
+    const a=await page(lang);
+    a.click('townLink');
+    const rows=a.get('panel').children.filter(el=>el.className==='neighbour');
+    assert.equal(rows.length,6);
+    for (const row of rows) assert.ok(row['aria-label'].includes(tables[lang].repairs));
+    assert.ok(a.get('neighbour0')['aria-label'].includes(tables[lang].hurt));
+    assert.ok(a.get('panel').children.length<=7,'at most one short hint above the six rows');
+  }
+  const rule=css.match(/\.neighbour\{([^}]+)\}/)[1];
+  const height=Number(rule.match(/(?:^|;)height:(\d+)px/)?.[1]);
+  assert.ok(height>=43 && 6*height+5*5<=300,'six touch targets and gaps in 300px');
+  assert.match(css,/\.neighbour span\{[^}]*white-space:nowrap/);
+});
+
+if (roundOne) test('round-one Resume at revision 2 loses the well and drill until the storage event',async()=>{
+  seed({town:{works:['well'],evenings:2}});
+  const a=await page();
+  for (const id of ['townLink','tabworks','dodrill','continue']) a.click(id);
+  const prior=store.get(key), before=saved();
+  assert.equal(before.revision,2);
+  assert.deepEqual(before.campaignCurrent.prep.works,['well']);
+  assert.ok(before.campaignCurrent.prep.drill);
+  const old=await page('en',true);
+  old.click('resume');
+  assert.equal(saved().revision,2);
+  assert.equal(saved().campaignCurrent.prep,undefined);
+  a.notify(prior);
+  assert.deepEqual(saved().campaignCurrent,before.campaignCurrent);
+  assert.equal(saved().revision,3);
+  a.notify(prior);
+  assert.equal(saved().revision,3);
+  a.click('fill');
+  assert.deepEqual(saved().campaignCurrent,save(play(replay(before.campaignCurrent),[])));
 });

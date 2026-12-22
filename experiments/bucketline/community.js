@@ -22,20 +22,27 @@ export function villageState(value) {
       damage:subset(p?.damage,['home','shed','scorch']) };
   });
   const drill=value?.drill===true;
-  const room=EVENINGS-Number(drill);
-  const favours=subset(value?.favours,sites).slice(0,room);
-  const covers=subset(value?.covers,sites).slice(0,room-favours.length);
+  const favours=subset(value?.favours,sites);
+  const covers=subset(value?.covers,sites);
   return { people, favours, covers,
     debt:subset(value?.debt,sites), restored:subset(value?.restored,sites),
     workEligible:value?.workEligible!==false, evenings:count(value?.evenings,EVENINGS), works:subset(value?.works,works),
     drill, helpers:subset(value?.helpers,sites) };
 }
 
+// Divergent tabs can jointly have more commitments than one fire can use.
+function commitments(v) {
+  const room=EVENINGS-Number(v.drill);
+  const favours=v.favours.slice(0,room);
+  return {favours,covers:v.covers.slice(0,room-favours.length)};
+}
+
 export function prepared(v,seed,dry=false,legacy=false) {
   const change=shift(v.people[firstWatch(seed)]);
   const ruin=dry ? v.people.findIndex(p=>p.damage.includes('home')) : -1;
   if (!legacy) {
-    const {drill,favours,covers,restored,debt}=v;
+    const {drill,restored,debt}=v;
+    const {favours,covers}=commitments(v);
     const room=EVENINGS-Number(drill)-favours.length-covers.length;
     const active=v.works.length && room>0 ? [v.works[seed%v.works.length]] : [];
     return {v:2,shift:change,works:active,drill,ruin,favours,covers,restored,debt};
@@ -49,8 +56,12 @@ export function prepared(v,seed,dry=false,legacy=false) {
 export function consume(v) {
   v.evenings=0;
   v.helpers=[];
+  const {favours,covers}=commitments(v);
+  v.favours=v.favours.slice(favours.length);
+  v.covers=v.covers.slice(covers.length);
   v.drill=false;
-  for (const key of ['favours','covers','restored','debt']) v[key]=[];
+  v.restored=[];
+  v.debt=[];
 }
 
 // Reconstruct actual dispatches, never all six hypothetical answers in the UI.

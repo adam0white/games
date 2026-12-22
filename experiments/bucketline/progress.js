@@ -5,6 +5,7 @@ import { replaySeason } from './season.js';
 import { memories } from './stories.js';
 import { gear, save, score, replay } from './sim.js';
 
+export const checkpointKey=s=>s.fireId?'campaignCurrent':s.day?'dailyCurrent':'current';
 export const keyFor = s => s.day || s.fireId || String(s.level);
 export const bestScore = (data,s) => data.best[keyFor(s)] || 0;
 const opening = level => campaign.find(m => m.level === level);
@@ -57,6 +58,7 @@ export function restore(stored,defaults,prefs) {
   d.revision=count(d.revision);
   d.town=restoreTown(d.town);
   d.ledger=ledgerState(d.ledger);
+  if (d.ledger.workWins.includes(d.ledger.townWin)) d.town.workEligible=false;
   if (d.dry!=null) {
     try { replaySeason(d.dry); } catch { delete d.dry; }
   }
@@ -74,31 +76,32 @@ export function restore(stored,defaults,prefs) {
   for (let i=0;i<d.unlocked;i++) d.fires[opening(i).id]??=[];
   creditStars(d);
   if (gear.indexOf(d.tool)>d.unlocked) d.tool='plain';
-  for (const key of ['current','last','campaignCurrent','campaignLast']) {
+  for (const key of ['current','last','dailyCurrent','campaignCurrent','campaignLast']) {
     if (d[key]==null) continue;
     try {
       const s=replay(d[key]);
-      if ((key.startsWith('campaign') && !s.fireId) || (/last$/i.test(key) && !s.outcome)) throw Error();
+      if ((key==='dailyCurrent' && !s.day) || (key.startsWith('campaign') && !s.fireId) || (/last$/i.test(key) && !s.outcome)) throw Error();
       d[key]=saved(s,d[key]);
     } catch { d[key]=null; }
   }
-  // Recover records written by the first campaign build into the village slots.
-  for (const [old,slot] of [['current','campaignCurrent'],['last','campaignLast']]) {
-    if (!d[old]?.fireId) continue;
+  // Older builds shared the village checkpoint with campaign and daily fires.
+  function migrate(old,slot) {
     if (!d[slot]) d[slot]=d[old];
     else if (prefix(d[slot],d[old])) d[slot]={...d[slot],moves:d[old].moves};
     d[old]=null;
   }
+  if (d.current?.fireId || d.current?.day) migrate('current',checkpointKey(d.current));
+  if (d.last?.fireId) migrate('last','campaignLast');
   return d;
 }
 
 export function checkpoint(data,s) {
-  const key=s.fireId?'campaignCurrent':'current';
+  const key=checkpointKey(s);
   data[key]=saved(s,s.turn ? data[key] : null);
 }
 
 export function record(data,s,earned) {
-  const key=s.fireId?'campaignCurrent':'current';
+  const key=checkpointKey(s);
   data[s.fireId?'campaignLast':'last']=saved(s,data[key]);
   data[key]=null;
   if (score(s)>bestScore(data,s)) data.best[keyFor(s)]=score(s);

@@ -1,3 +1,4 @@
+import { utcDay } from '../kit/daily.js';
 import { campaign, mission } from './campaign.js';
 import { sites, works, losses } from './sim.js';
 import { HIGH, subset, count } from './community.js';
@@ -36,6 +37,7 @@ export function ledgerState(raw) {
   return { ...(raw && typeof raw==='object' && !Array.isArray(raw)?raw:{}),
     goals:earned, chapter, dryBest:count(raw?.dryBest),
     credited:unique(raw?.credited,validWin),
+    workWins:unique(raw?.workWins,id=>typeof id==='string' && validWin(id)),
     pending:unique(raw?.pending,k=>typeof k==='string' && Object.hasOwn(goals,k) && !earned.includes(k)),
     townWin:typeof raw?.townWin==='string' && validWin(raw.townWin)?raw.townWin:null,
     dryWin:count(raw?.dryWin),
@@ -43,7 +45,7 @@ export function ledgerState(raw) {
     book:sites.map(i=>unique(raw?.book?.[i],id=>id==='thanks' || id===triggers[i])),
     visits:sites.map(i=>count(raw?.visits?.[i],3)) };
 }
-export function streak(l,today) {
+export function streak(l,today=utcDay()) {
   let best=0, current=0, last;
   for (const d of l.days) {
     if (d>today) break;
@@ -103,7 +105,7 @@ export function noteFire(data,s,{facts,refused},survived) {
       l.days.push(s.day);
       l.days.sort();
     }
-    complete(l,'streak',streak(l,s.day).best>=3);
+    complete(l,'streak',streak(l).best>=3);
   } else if (m) {
     creditStars(data,win);
     // Only a complete ordered chapter counts. A skipped fire ends the attempt.

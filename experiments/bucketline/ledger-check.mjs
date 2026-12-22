@@ -99,3 +99,27 @@ test('a late clean river run can still qualify after earning a different badge a
   won(d,'pasture');
   assert.ok(d.ledger.goals.includes('full'));
 });
+
+test('resuming tomorrow’s daily cannot earn or queue a three-day streak today',t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-01-02T23:59:59Z')});
+  const d=fresh();
+  d.ledger.days=['2027-01-01','2027-01-02'];
+  const finish=()=>noteFire(d,{day:'2027-01-03',outcome:'won'},{facts:[{collapse:1}],refused:1});
+  finish();
+  assert.deepEqual(streak(d.ledger,'2027-01-02'),{current:2,best:2});
+  assert.deepEqual([...d.ledger.goals,...d.ledger.pending],[]);
+  t.mock.timers.tick(1000);
+  finish();
+  assert.deepEqual(d.ledger.goals,['streak']);
+});
+
+test('Ada’s bucket leaves a trace of her baking in both languages',()=>{
+  const [[,en,tr]]=chapters({events:{spare:1}},0);
+  assert.match(en,/flour/);
+  assert.match(tr,/\bun\b/);
+});
+test('Ece’s first letter introduces the knight before the market trip',()=>{
+  const [[,en,tr]]=chapters({events:{sit:1}},2);
+  assert.match(en,/knight/);
+  assert.match(tr,/\bat[ıa]?\b/);
+});

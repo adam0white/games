@@ -130,7 +130,7 @@ body[data-screen=town] #title{font:900 28px/1.1 Georgia,serif}
 #panel button span{display:block;font-weight:450;font-size:14px}
 #panel .built{color:var(--foam);opacity:1}
 #panel button.built{background:#103b3b}
-.neighbour{display:grid;grid-template-columns:63px 1fr 30px;align-items:center;gap:5px;padding:6px 9px}
+.neighbour{display:grid;grid-template-columns:54px minmax(0,1fr) 28px;align-items:center;gap:4px;padding:3px 7px;height:44px}
 .neighbour b::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--coat)}
 .neighbour em{color:var(--foam);font-style:normal;text-align:right}
 .story{background:var(--paper);color:var(--ink);border-radius:3px 12px 12px;padding:10px;font-family:Georgia,serif}
@@ -142,6 +142,8 @@ body[data-screen=town] #title{font:900 28px/1.1 Georgia,serif}
 #changes b{color:var(--foam)}
 #town summary{cursor:pointer;padding:12px 0;min-height:43px}
 #town summary:focus-visible{outline:2px solid white}
+.neighbour span,.neighbour small{overflow:hidden;text-overflow:ellipsis}
+.neighbour span{white-space:nowrap;line-height:1.2}
 .neighbour small{text-transform:none;letter-spacing:normal;color:var(--amber)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #crew small{letter-spacing:0;text-transform:none;color:var(--amber);overflow-wrap:anywhere}

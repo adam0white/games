@@ -8,8 +8,8 @@ export const stories = [
       'Can ekmeğinin üstüne keçi istedi. Boynuzları çizdim, gerisini hayal gücüne bıraktım.'],
     [null, 'Can carved me a wooden bread stamp. The goat on his loaf has four legs now, and a little bell.',
       'Can bana tahtadan bir ekmek damgası oymuş. Artık somunundaki keçinin dört bacağı, bir de çıngırağı var.'],
-    ['spare', 'I brought that extra bucket out of habit. I always put in one more loaf, too.',
-      'Yedek kovayı alışkanlıktan getirdim. Fırına da hep bir somun fazla atarım.'],
+    ['spare', 'I left a handprint in flour on the spare bucket. Someone else left one in soot.',
+      'Yedek kovada elimin izi kalmış. Benimki un, yanındaki is.'],
   ],
   [ // Can
     [null, 'My goat came when I whistled. So did Cem.',
@@ -22,8 +22,8 @@ export const stories = [
       'Keçimi çıkardım. Gitmek istemeyince nasıl da ağırlaştı.'],
   ],
   [ // Ece
-    [null, 'My sister and I play chess by post. One move each costs us two stamps.',
-      'Ablamla mektuplaşarak satranç oynuyoruz. Birer hamle bize iki pula mal oluyor.'],
+    [null, 'My sister and I play chess by post. When she takes a piece, she draws it in the margin. My knight was eating grass.',
+      'Ablamla mektuplaşarak satranç oynuyoruz. Aldığı taşı sayfanın kenarına çiziyor. Benim at otluyordu.'],
     [null, 'I sent a move to market with Su. By noon three people had stopped me to say, “You’ll lose that knight.”',
       'Pazara giden Su’yla ablama hamlemi ilettim. Öğlene kadar üç kişi yolumu kesip “O atı kaptırırsın,” dedi.'],
     [null, 'This time I sent the knight along with Su. My sister sent it back in a tiny knitted hat.',

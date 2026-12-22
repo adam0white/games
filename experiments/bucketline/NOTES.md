@@ -36,7 +36,7 @@ dominate. Heat separates wins that needed more turns under fire.
 No fire may fall more than 3 points below **any** earlier one. CI also tries the last fire before the first and must fail.
 First legal must lose ≥70%, careful must win ≥55% and beat fire only by
 ≥20 points on each fire. Require ≥95% careful on the first three and
-55–75% on the last three without preparations, 55–80% prepared. All 3,000 openings had a counteroffer.
+55–75% on the last three unprepared, 55–80% standard-prepared. All 3,000 openings had a counteroffer.
 
 Both planners see one shift ahead. Fire only assumes assent. Careful scores HF’s actual offers,
 rescue, spares, trust and promises. Both execute through HF. All 8,055 fixed orders lost.
@@ -65,22 +65,21 @@ After the frozen install, rebuild with `node experiments/bucketline/hf/build-hf.
 - progress.js keeps bucketline:brigade v1. unlocked counts villages. Gear follows fires 3, 6, 9.
   Each village win credits its chapter opener with no invented goals. Restore recovers unlocks
   from chapter finales before checking gear. fires maps ids to goals. Only finite scores survive.
-- current and last hold village and daily records. campaignCurrent and campaignLast add fireId
-  and optional prep. The menu offers both pairs by name. Orders remain arrays with optional job
-  and third carrier. Retry keeps the seed. The first order marks seenRules. Previews never do.
+- Resume uses current for a village, campaignCurrent for a campaign and dailyCurrent for a daily.
+  Restore moves older daily checkpoints out of current. Replays still use last and campaignLast.
+  Retry keeps the seed. The first order marks seenRules. Previews never do.
 - Score adds 1,000 for winning, 200 per standing house, 15 per unused turn, 5 per trust
-  and 3 per water, less accumulated heat. Demolition and promise changes apply before clamping.
+  and 3 per water, less accumulated heat. Add promise credit and deduct favour and demolition costs before clamping.
 - The UTC daily uses the original rules. `node experiments/bucketline/daily-check.mjs --year`
-  matched origin/main at f57ee7a1 on all 365 dates in 2027 and five legacy boards.
+  matched origin/main on 2026-12-22 on all 365 dates in 2027 and five legacy boards.
   Both bots matched every order, turn score and JSON replay. CI pins January and the five villages.
 
 ## Village · round two fixes · 2026-12-22
 
 GPT-6 built the social rules, campaign balance, controls and measurements. Three other
-GPT-6 sessions handled save reconciliation, Dry season, and ledger and story changes.
-No human play of this round is known.
+GPT-6 sessions handled saves, Dry season, ledger and stories. GPT-6 also ran the repair trials. No known human play of this round.
 
-- Two evenings, no banking. Win to buy a permanent work. A loss still allows visits, repairs and drills.
+- Two evenings per fire. Each distinct win can pay for one work (ledger.workWins). Losses still allow visits, repairs and drills.
   Two active slots include works. Each visit, repair or drill takes one. One built work rotates
   by board seed if there is room. Special gear takes both slots instead of a work. A one-fire
   commitment takes priority over gear. A daily or a resume never consumes a queued commitment.
@@ -128,11 +127,19 @@ among all eleven policies in the same set of 15 fires. These seeds also informed
 
 ### Difficulty, replay and recovery
 
-`check.mjs` gates all 15 fires again at standing 0 and 4. At 4 it also checks all works
-plus drill and well alone plus drill. The well avoids the rotation and proved stronger at the Cape.
-The final three careful rates were 73.5/72/72% with the rotation and 77.5/79/76% with the well.
-Four more pairs using Ada and Can face the Cape ceiling. The highest measured rates across
-these six preparations were 78.5/79/80%. Other combinations and human play may differ.
+`check.mjs` asserts difficulty order only for unprepared and standard-prepared play.
+It checks standing 0 and 4, then drill at 4 with rotating works (Cape 73.5/72/72%) and well only (77.5/79/76%).
+With repair, drill and standing 4, careful wins must stay ≤97% across fires 7–12 and ≤88% on each Cape fire.
+Seeds 1–200, wins in percent. Crust alone exceeds 97% for four neighbours.
+
+| Repair | Crust | Ford | Marsh | Clay | Bricks | Furnace | 7–12 mean | Jetty | Beacon | Squall |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ada | 98 | 94.5 | 90.5 | 95.5 | 88 | 82.5 | 91.50 | 74 | 72 | 78.5 |
+| Can | 97 | 93.5 | 89 | 94.5 | 87.5 | 85.5 | 91.17 | 79.5 | 80 | 78.5 |
+| Ece | 96.5 | 97 | 88.5 | 95 | 88 | 83.5 | 91.42 | 72 | 72.5 | 79 |
+| Ali | 97.5 | 93 | 89 | 92.5 | 92 | 84.5 | 91.42 | 73.5 | 77.5 | 84 |
+| Su | 98 | 92.5 | 90.5 | 94 | 87.5 | 84.5 | 91.17 | 74 | 78.5 | 81 |
+| Cem | 98 | 94.5 | 92 | 95 | 89 | 87.5 | 92.67 | 71.5 | 75.5 | 79 |
 
 New campaign launches store prep.v 2. campaign.js keeps the earlier waves for old saves.
 Dry season v2 mixes the season seed and index, advances two campaign fires each time,
@@ -141,9 +148,8 @@ A loss ends the season. Replaying the input log reconstructs the village and cho
 Unversioned logs retain the old generator, spending and stacking. season-check.mjs includes
 a captured five-win run. With the bell policy, careful survived 11.25 fires versus fire-only 0.23.
 
-`node experiments/bucketline/check.mjs --origin` exercises the actual first build at d121db7a
-and Node DOM doubles in both languages. save-check.mjs covers stale writes, matching prefixes,
-malformed seeds and nested fields. Newer unrelated checkpoints survive. localStorage cannot
-atomically reconcile simultaneous writes. An old page alone can still overwrite the only key.
-Continue precedes the neighbour panel. Browser layout at 390 px, WebGL, audio, recording,
-screen readers and live cross-tab timing remain unverified.
+Run `regression-check.mjs --origin` for d121db7a or `--round-one` for eed9ea0b stripping prep at revision 2.
+An open tab repairs lost progress on storage events and reads at equal or older revisions (save-check.mjs).
+Excess commitments wait for the next launch. An old page alone can still overwrite the only key.
+Node checks both languages, Continue above the list and six 44 px rows. Browser layout at 390 px,
+WebGL, audio, recording, screen readers and live cross-tab timing remain unverified.

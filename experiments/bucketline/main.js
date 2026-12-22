@@ -120,16 +120,17 @@ function lessons(m) {
   const tips=new Set([m.lesson,...m.rules.filter(rule=>!data.seenRules?.includes(rule))]);
   return [...tips].filter(Boolean).map(key=>t(key+'Tip')).join(' ');
 }
-function savedButtons(id,fire,legacy) {
-  const both=fire && legacy;
-  $(id).hidden=!fire && !legacy;
-  $(id+'Old').hidden=!both;
-  $(id).onclick=()=>load(fire??legacy,id==='watch');
-  if (both) {
-    text(id,t(id)+' · '+t(fire.fireId));
-    text(id+'Old',t(id)+' · '+(legacy.day||locationName(legacy)));
-    $(id+'Old').onclick=()=>load(legacy,id==='watch');
-  }
+function savedButtons(id,...records) {
+  const choices=records.filter(Boolean);
+  const buttons=id==='watch' ? ['watch','watchOld'] : ['resume','resumeOld','resumeDaily'];
+  buttons.forEach((key,i)=>{
+    const record=choices[i], button=$(key);
+    button.hidden=!record;
+    if (!record) return;
+    const title=record.fireId?t(record.fireId):record.day||locationName(record);
+    text(key,t(id)+' · '+title);
+    button.onclick=()=>load(record,id==='watch');
+  });
 }
 function menu() {
   refresh();
@@ -162,7 +163,8 @@ function menu() {
   $('play').disabled=locked;
   const revision=data.revision;
   $('play').onclick=()=>begin(daily?start({day:utcDay()}):state,false,revision);
-  savedButtons('resume',data.campaignCurrent,data.current);
+  if (daily) savedButtons('resume',data.dailyCurrent,data.campaignCurrent,data.current);
+  else savedButtons('resume',data.campaignCurrent,data.current,data.dailyCurrent);
   savedButtons('watch',data.campaignLast,data.last);
   $('legacy').hidden=$('resumeOld').hidden && $('watchOld').hidden;
   text('tool',t('kit')+' · '+t(state.tool));

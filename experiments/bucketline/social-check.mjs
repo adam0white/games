@@ -136,3 +136,34 @@ test('the favour uses HF even for a tired neighbour, a goat, a shed or a boat',(
     assert.ok(offer.options.some(o=>o.id==='rescue'));
   }
 });
+
+test('Oath seed 3 charges Cem’s favour even when the promise is kept',()=>{
+  const s=start({fireId:'oath',seed:3,prep:{favours:[5]}});
+  const promised=play(s,[0,0,5,'promise']);
+  assert.equal(promised.due,5);
+  assert.equal(promised.trust[5],1);
+  const kept=play(promised,[5,0,5,'line',null,5]);
+  assert.equal(kept.kept,1);
+  assert.deepEqual(kept.favours,[]);
+  assert.equal(kept.trust[5],1);
+  assert.deepEqual(replay(save(kept)),kept);
+});
+
+test('twelve opener wins can buy only one work, even across reloads',()=>{
+  let d=restore(null,{},{});
+  for (let n=0;n<12;n++) {
+    const fire=setup(d,campaign[0]);
+    launch(d,fire);
+    const win=run(fire);
+    assert.equal(win.outcome,'won');
+    advance(d,win,false);
+    for (const id of works) visit(d,false,id);
+    d=restore(JSON.parse(JSON.stringify(d)),{},{});
+  }
+  assert.equal(d.ledger.goals.length,1);
+  assert.deepEqual(d.town.works,['well']);
+  const next=setup(d,campaign[1]);
+  launch(d,next);
+  advance(d,run(next),false);
+  assert.ok(visit(d,false,'tower'));
+});

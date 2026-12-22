@@ -1,9 +1,9 @@
 // Changes owned by one player action. Run inside openSave.update so that an
 // evening costs the same even when two tabs still show the old balance.
-import { start } from './sim.js';
+import { start, works } from './sim.js';
 import { earned, mission } from './campaign.js';
 import { consume, prepared, report, returnHome, spend } from './community.js';
-import { record, checkpoint } from './progress.js';
+import { record, checkpoint, checkpointKey } from './progress.js';
 import { updateBook, noteFire } from './ledger.js';
 import { dryBoard, replaySeason, season } from './season.js';
 
@@ -15,6 +15,10 @@ export function visit(d,dry,id,i) {
   const {village,over,current}=tonight(d,dry);
   if (dry && (!current?.outcome || over)) return false;
   if (!spend(village,id,i,dry && d.dry.v!==2)) return false;
+  if (!dry && works.includes(id) && d.ledger.townWin) {
+    d.ledger.workWins.push(d.ledger.townWin);
+    village.workEligible=false;
+  }
   if (dry) d.dry.fires.at(-1).choices.push(i===undefined?[id]:[id,i]);
   updateBook(d.ledger,village,dry);
   return true;
@@ -37,7 +41,7 @@ export function launchDry(d) {
 }
 // Each slot has one writer at a time. A tab that fell behind may resume
 // the newer checkpoint. It cannot rewind a turn or settle the fire twice.
-export const slot=(d,s,dry)=>dry?d.dry:s.fireId?d.campaignCurrent:d.current;
+export const slot=(d,s,dry)=>dry?d.dry:d[checkpointKey(s)];
 export const stamp=(d,s,dry)=>JSON.stringify(slot(d,s,dry)??null);
 
 export function advance(d,s,dry) {
@@ -58,6 +62,7 @@ export function advance(d,s,dry) {
     survived=d.dry.fires.length-Number(s.outcome==='lost');
   } else gearWon=record(d,s,earned(s));
   noteFire(d,s,facts,survived);
+  if (!dry && d.ledger.workWins.includes(d.ledger.townWin)) village.workEligible=false;
   const before=d.ledger.book.map(row=>row.length);
   updateBook(d.ledger,village,dry);
   const newStories=before.flatMap((n,i)=>d.ledger.book[i].length>n?[i]:[]);

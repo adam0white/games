@@ -91,12 +91,12 @@ assert.equal(hard.heat[0],0);
 assert.equal(relay(hard,8).heat[0],2);
 
 const data=fresh();
-for (const day of ['2027-01-02','2027-01-01','2027-01-03','2027-01-03']) {
+for (const day of ['2020-01-02','2020-01-01','2020-01-03','2020-01-03']) {
   noteFire(data,{day,outcome:'won'},{facts:[],refused:1});
 }
-assert.deepEqual(streak(data.ledger,'2027-01-04'),{current:3,best:3});
-assert.deepEqual(streak(data.ledger,'2027-01-05'),{current:0,best:3});
-noteFire(data,{day:'2027-01-05',outcome:'lost'},{facts:[],refused:0});
+assert.deepEqual(streak(data.ledger,'2020-01-04'),{current:3,best:3});
+assert.deepEqual(streak(data.ledger,'2020-01-05'),{current:0,best:3});
+noteFire(data,{day:'2020-01-05',outcome:'lost'},{facts:[],refused:0});
 assert.ok(data.ledger.goals.includes('streak'));
 assert.equal(data.ledger.days.length,3);
 assert.equal(rank(ledgerState({goals:['rest','dry','word']}))[0],3);

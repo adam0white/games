@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
 import './community-check.mjs';
 import './social-check.mjs';
 import './ledger-check.mjs';
 import './season-check.mjs';
-import { compare } from './village-check.mjs';
+import { Worker } from 'node:worker_threads';
+import { once } from 'node:events';
 import { prepared, villageState } from './community.js';
 import { start, valid, council, play, save, replay, gear, dispatch } from './sim.js';
 import { execFileSync } from 'node:child_process';
@@ -13,6 +15,13 @@ import { restore, record, available, nextFire } from './progress.js';
 import { tables, goalText } from './words.js';
 import { briefing } from './people.js';
 import { ask, version } from './hf/brigade-hf.js';
+
+// Run the independent village trials alongside the campaign in one suite lock.
+// An uncaught assertion in the worker fails this process too.
+const trials=new Worker(new URL('./village-check.mjs',import.meta.url),{workerData:'checkPreparations'});
+let completed=false;
+trials.once('message',message=>{ completed=message==='passed'; });
+const finished=once(trials,'exit');
 
 // Keep the page's DOM and storage doubles out of the simulation checks.
 execFileSync(process.execPath,['save-check.mjs'],{cwd:import.meta.dirname,stdio:'inherit'});
@@ -150,20 +159,8 @@ for (const works of [['well','tower','bell'],['well']]) {
   const last=ready.at(-1);
   assert.throws(()=>gate([{...last,wins:{...last.wins,careful:161}}],true),/mastery/);
 }
-// Also spend both evenings on people, or split them with a drill. The
-// rotating works are inactive here. Check the same 200 late boards.
-for (const plan of [{favours:[0],drill:true},{covers:[0],drill:true},{covers:[0,1]},{favours:[0],covers:[1]}]) {
-  const town=villageState(plan);
-  for (const p of town.people) p.standing=4;
-  const rates=campaign.slice(-3).map(m=>{
-    let wins=0;
-    for (let seed=1;seed<=200;seed++) {
-      const s=run(start({fireId:m.id,seed,prep:prepared(town,seed)}));
-      if (s.outcome==='won') wins++;
-    }
-    assert.ok(wins<=160,m.id+' '+JSON.stringify(plan)+' mastery');
-    return wins/2;
-  });
-  console.log(plan,rates);
-}
-compare();
+test('all six repair targets and matched spending trials',async()=>{
+  assert.equal((await finished)[0],0,'village checks');
+  assert.ok(completed,'village trials did not finish');
+});
+after(()=>console.log('Bucket Line check elapsed',process.uptime().toFixed(1),'s'));

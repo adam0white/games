@@ -85,8 +85,10 @@ export function showTown({t,lang,d,v,tab,dry,board,buttonText,select,buy,over,su
     return b;
   }
   if (tab==='people') {
-    if (!over && v.evenings) add(panel,'p',t('tonight'));
-    if (!over && v.helpers.length) add(panel,'p',t('freeThanks'));
+    if (!over && (v.evenings || v.helpers.length)) {
+      const hints=[v.evenings?t('tonight'):'',v.helpers.length?t('freeThanks'):''];
+      add(panel,'p',hints.join(' ').trim());
+    }
     for (const [i,p] of v.people.entries()) {
       const b=button(panel,'neighbour'+i,'',()=>select(i));
       b.className='neighbour';
@@ -137,6 +139,7 @@ export function showTown({t,lang,d,v,tab,dry,board,buttonText,select,buy,over,su
   } else {
     const p=v.people[tab];
     add(panel,'h2',names[tab]+' · '+t('standing',{n:p.standing}));
+    if (p.last) add(panel,'p',memories[p.last][tr]);
     if (v.helpers.includes(tab)) {
       action('thanks',tab);
       add(panel,'p',t(v.debt.includes(tab)?'thanksEffect':'noEffect'));

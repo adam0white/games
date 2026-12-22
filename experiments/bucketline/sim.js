@@ -286,9 +286,9 @@ export function play(s, move) {
     const protectedHome = burning(s.heat[i]) && plan.cool[i] > 0;
     const ignored = burning(s.heat[i]) && s.heat[i] >= SPREAD;
     const change = i === plan.due && next.heat[i] === RUIN ? -3 : i === s.due ? (next.kept > s.kept ? 1 : -3)
-      : i === move[5] ? -1 : act === 'shed' ? 0 : heard || protectedHome ? 1 : ignored ? -1 : 0;
-    // Demolition costs one even when cooling the same roof fulfils a promise.
-    trust.push(clamp(s.trust[i] + change - Number(act === 'shed'), 3));
+      : i === move[5] || act === 'shed' ? 0 : heard || protectedHome ? 1 : ignored ? -1 : 0;
+    // Charge each cost after the promise reward and before clamping.
+    trust.push(clamp(s.trust[i] + change - Number(act === 'shed') - Number(i === move[5]), 3));
   }
   const turn = s.turn + 1;
   const damage = s.damage + next.heat.reduce((a,h) => a + (burning(h) ? h : 0), 0);

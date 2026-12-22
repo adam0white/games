@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { consume, prepared } from './community.js';
 import { openSave } from './storage.js';
 import { restore, checkpoint, record } from './progress.js';
 import { start, play, save } from './sim.js';
@@ -17,18 +18,20 @@ function reconcile(newer,stale,notify=true) {
     setItem(k,value) { assert.equal(k,key); disk=value; },
   }});
   globalThis.addEventListener=(type,fn)=>{ if(type==='storage') onStorage=fn; };
-  const {update}=openSave({},{},false,assert.fail);
+  const {refresh}=openSave({},{},false,assert.fail);
   const oldValue=disk;
   disk=store(stale);
   if (notify) onStorage({key,oldValue,newValue:disk});
-  else update(()=>{});
+  else refresh();
   return JSON.parse(disk);
 }
 
 test('a stale Dusk setting cannot replace an active daily with an unrelated village',()=>{
   const daily=save(play(start({day:'2027-01-01'}),[]));
   const village=save(play(start(),[]));
-  assert.deepEqual(reconcile({current:daily},{current:village,look:'dusk'}).current,daily);
+  const d=reconcile({current:daily},{current:village,look:'dusk'});
+  assert.deepEqual(d.dailyCurrent,daily);
+  assert.deepEqual(d.current,village);
 });
 
 const fire=start({fireId:'buckets'}), first=play(fire,[]), second=play(first,[]);
@@ -122,5 +125,85 @@ test('a malformed fire id cannot move a daily into the campaign slot',()=>{
   const current=save(start({day:'2027-01-01'}));
   const d=read({current:{...current,fireId:'buckets'}});
   assert.ok(!d.campaignCurrent);
-  assert.deepEqual(d.current,current);
+  assert.deepEqual(d.dailyCurrent,current);
+  assert.equal(d.current,null);
+});
+
+for (const notify of [true,false]) test('round one strips drill and well at revision 2 on '+(notify?'storage':'refresh'),()=>{
+  const prep={v:2,shift:1,works:['well'],drill:true,ruin:-1,favours:[],covers:[],debt:[],restored:[]};
+  const campaignCurrent=save(play(start({fireId:'oath',seed:3,prep}),[0,0,5,'promise']));
+  const {prep:removed,...stripped}=campaignCurrent;
+  const known={revision:2,campaignCurrent,town:{works:['well']}};
+  const repaired=reconcile(known,{...known,campaignCurrent:stripped},notify);
+  assert.deepEqual(repaired.campaignCurrent,campaignCurrent);
+  assert.equal(repaired.revision,3);
+});
+
+for (const revision of [6,7]) test('merge progress in both directions at revision '+revision,()=>{
+  const newer={unlocked:2,best:{oath:2300},fires:{oath:['kept']},
+    town:{works:['well'],drill:true,people:[{events:{sit:2,spare:1}}]},
+    ledger:{goals:['assent'],credited:['oath'],pending:['word'],days:['2027-01-02'],book:[['spare']],visits:[2]}};
+  const old={revision,unlocked:1,best:{oath:2200,pass:2100},fires:{oath:['trust:2']},
+    town:{works:['tower'],covers:[3],people:[{events:{sit:1,thanks:1}}]},
+    ledger:{goals:['rest'],credited:['pass'],pending:['assent'],dryBest:8,days:['2027-01-01'],book:[['thanks']],visits:[1,3]}};
+  const d=reconcile(newer,old);
+  assert.equal(d.unlocked,2);
+  assert.deepEqual(d.best,{oath:2300,pass:2100});
+  assert.deepEqual(d.fires.oath,['kept','trust:2']);
+  assert.deepEqual(d.town.works,['well','tower']);
+  assert.ok(d.town.drill);
+  assert.deepEqual(d.town.covers,[3]);
+  assert.deepEqual(d.town.people[0].events,{sit:2,spare:1,thanks:1});
+  assert.deepEqual(new Set(d.ledger.goals),new Set(['assent','rest']));
+  assert.deepEqual(new Set(d.ledger.credited),new Set(['oath','pass']));
+  assert.deepEqual(d.ledger.pending,['word']);
+  assert.equal(d.ledger.dryBest,8);
+  assert.deepEqual(d.ledger.days,['2027-01-01','2027-01-02']);
+  assert.deepEqual(new Set(d.ledger.book[0]),new Set(['spare','thanks']));
+  assert.deepEqual(d.ledger.visits.slice(0,2),[2,3]);
+});
+
+test('a merge preserves excess commitments without exceeding two per launch',()=>{
+  const d=reconcile({town:{covers:[2,4]}},{revision:7,town:{drill:true,favours:[3]}});
+  const first=prepared(d.town,1);
+  assert.ok(first.drill);
+  assert.deepEqual(first.favours,[3]);
+  assert.deepEqual(first.covers,[]);
+  consume(d.town);
+  const next=prepared(read(d).town,2);
+  assert.deepEqual(next.covers,[2,4]);
+  assert.ok(!next.drill);
+  assert.deepEqual(next.favours,[]);
+});
+
+test('an old village cannot refund a spent drill or discard a separate repair',()=>{
+  const prep={v:2,shift:0,works:[],drill:true,ruin:-1,favours:[],covers:[],debt:[],restored:[]};
+  const campaignCurrent=save(start({fireId:'buckets',prep}));
+  const d=reconcile({campaignCurrent},{revision:6,town:{drill:true,covers:[3]}});
+  assert.equal(d.town.drill,false);
+  assert.deepEqual(d.town.covers,[3]);
+});
+
+test('a preference alone does not trigger a write at an equal revision',()=>{
+  const d=reconcile({look:'dawn'},{revision:7,look:'dusk'});
+  assert.equal(d.revision,7);
+  assert.equal(d.look,'dusk');
+});
+
+test('an equal-revision disk copy may carry the only prepared checkpoint',()=>{
+  const ready=save(start({fireId:'buckets',prep:{drill:true,works:['well']}}));
+  const {prep,...stripped}=ready;
+  const d=reconcile({campaignCurrent:stripped},{revision:7,campaignCurrent:ready});
+  assert.deepEqual(d.campaignCurrent,ready);
+});
+
+test('an equal-revision merge also retains chapter progress and dry records',()=>{
+  const chapter={next:2,kept:true,broken:false,goat:false};
+  const dry={v:2,seed:1,fires:[{moves:[[]],choices:[]}]};
+  const d=reconcile({ledger:{days:['2027-02-01']}},{revision:7,ledger:{chapter,dryWin:4,townWin:'oath'},dry,drySeed:2});
+  assert.deepEqual(d.ledger.chapter,chapter);
+  assert.equal(d.ledger.dryWin,4);
+  assert.equal(d.ledger.townWin,'oath');
+  assert.deepEqual(d.dry,dry);
+  assert.equal(d.drySeed,2);
 });
