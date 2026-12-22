@@ -462,7 +462,7 @@ function events() {
       const f = s.flowers[e.index];
       fx('land', () => tone(330, 0.1, 0.04, 'sine', -60)); burst(f.x, f.y - 20, '#e7d6ab', 7, 0.7); blooms.set('k' + e.index, clock);
       if (!film) tally.again = (tally.again || 0) + 1;
-      say(f.x, f.y - 52, t('e_again'), '#7a4b4b');
+      say(f.x, f.y - 66, t('e_again'), '#7a4b4b');
     } else if (e.e === 'bee-release') {
       fx('beeOff', () => tone(620, 0.12, 0.03, 'sawtooth', -220)); burst(e.x, e.y, '#e7b96a', 6, 0.6);
     } else if (e.e === 'bee') {
