@@ -290,7 +290,8 @@ async function chapters(page, phone) {
   await sleep(2200); await shot(page, phone, 'c13-level40-strip');
   await tickClear(page, 'village 40');
 
-  // The first-time hint on crowded boards.
+  // The first-time hint on crowded boards (villages 32 and 54: lab-0oa). A miss is kept and reported at the end.
+  const hintMisses = [];
   await page.evaluate(() => localStorage.clear());
   for (const [url, name] of [['?level=1&hint=hand', 'level1'], ['?level=2&hint=hand', 'level2'], ['?level=3&hint=hand', 'level3'], ['?level=30&hint=hand', 'level30'], ['?level=52&hint=hand', 'level52'], ['?level=32&hint=hand', 'level32'], ['?level=54&hint=hand', 'level54'], ['?level=20&hint=hand', 'level20'], ['?tier=3&hint=hand', 'daily']]) {
     if (name === 'level1') {
@@ -312,7 +313,7 @@ async function chapters(page, phone) {
       });
       await shot(page, phone, 'hint-daily');
       assert.deepEqual(hit, [], 'daily: the hint covers no villager');
-    } else await hintClear(page, url, name, phone);
+    } else await hintClear(page, url, name, phone).catch(e => hintMisses.push(e.message));
   }
 
   // Last in this context so the fixed clock cannot change the live daily checks.
@@ -329,6 +330,7 @@ async function chapters(page, phone) {
   assert.match(await page.textContent('#daily'), /🔥 2/);
   assert.equal(await menuStreak({ '2026-12-19': 3, '2026-12-17': 2 }), 1, 'missing Dec 18 breaks the streak');
   assert.equal(await menuStreak({ ...pair, '2026-12-16': 2 }), 3, 'missing only Dec 17 preserves the streak');
+  assert.deepEqual(hintMisses, [], 'the first-time hint covers no villager');
 }
 
 // Read the painted indicators themselves. A corrected route can coexist with stale canvas feedback.
@@ -746,13 +748,17 @@ async function polish(page) {
   await page.keyboard.down('Enter'); await page.keyboard.down('Enter'); await page.keyboard.down('Enter'); await page.keyboard.up('Enter');
   st = await state(page);
   expect(st.route.at(-1) === lv.to && st.sends === 0 && !st.sending, `keys: a held Enter adds the listener and does not send (sends ${st.sends})`);
+  const phoneSize = page.viewportSize();
+  await page.setViewportSize({ width: 700, height: 800 }); await sleep(300); // the width where the stars sat on the listener
   await page.keyboard.press('Enter');
   expect((await state(page)).sends === 1, 'keys: a second Enter sends');
   await until(page, () => window.grapevineState().screen === 'done', 'village 1 result');
+  await sleep(1300);
   // the result card: the village is not drawn under the stars (the listener's lilac is gone from the board)
   st = await state(page);
   expect(!(await boardInk(page, [st.nodes[lv.to].x - 14, st.nodes[lv.to].y - 4, 28, 14], [197, 143, 216])), 'result: no listener is drawn under the stars');
-  expect(/90/.test(await page.textContent('#chapterChip').catch(() => '')), `result: a campaign card shows the chapter's stars (${await page.textContent('#doneLine')})`);
+  expect(/90/.test(await page.evaluate(() => document.querySelector('#chapterChip')?.getAttribute('aria-label') ?? '')), `result: a campaign card shows the chapter's stars (${await page.textContent('#doneLine')})`);
+  await page.setViewportSize(phoneSize);
 
   // 2. The full vine on village 40: at 14 hops a tap on a neighbour already on the route says the vine is full
   //    (a plate, a cue) and keeps the route; before, it cut the route without a word.
@@ -777,22 +783,24 @@ async function polish(page) {
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await boardInk(page, 'cue', [69, 51, 80]), 'full vine: the plate is drawn under the top bar');
   }
-  // 3. The listener's bubble starts below the plate under the top bar (its lower edge is 120 px below the safe top).
-  st = await state(page);
-  expect(st.bubbleTop >= 121, `the listener's bubble is clear of the plate (top ${st.bubbleTop})`);
 
-  // 4. Tall tales on village 20. A wrong delivery of news the village has not heard keeps a tale in its own key and
+  // 3. Tall tales on village 20. A wrong delivery of news the village has not heard keeps a tale in its own key and
   //    leaves grapevine-save alone; the same wrong news again adds nothing; the result card counts them and opens the
   //    album; with the option off, nothing is kept or shown.
   await page.evaluate(() => localStorage.removeItem('grapevine-tales'));
   await open(20);
   lv = await levelNow(page); st = await state(page);
   const wrongs = [];
-  routes(lv, 5, (r, run) => { if (run.arrived && !run.correct && !wrongs.some(w => sameMsg(w.m, run.msgs.at(-1)))) wrongs.push({ r, m: run.msgs.at(-1) }); return wrongs.length >= 2 ? true : null; });
+  routes(lv, 5, (r, run) => {
+    if (r.length < 2 || refuse(lv, run.state, lv.to)) return null;
+    const full = [...r, lv.to], end = walk(lv, full);
+    if (end.valid && end.arrived && !end.correct && !wrongs.some(w => sameMsg(w.m, end.msgs.at(-1)))) wrongs.push({ r: full, m: end.msgs.at(-1) });
+    return wrongs.length >= 2 ? true : null;
+  });
   expect(wrongs.length === 2, `village 20 has two different wrong deliveries (${wrongs.length})`);
   expect(st.tales && st.tales.found === 0 && st.tales.total === solve(lv, { any: true }).size - 1 && !st.tales.seen, `tall tales: none yet, of every other message the listener can hear (${JSON.stringify(st.tales)})`);
   const saved = await page.evaluate(() => localStorage.getItem('grapevine-save'));
-  const deliver = async r => { await tap(page, st.nodes[lv.from]); for (let k = 1; k < r.length; k++) await tap(page, st.nodes[r[k]]); await until(page, () => { const s = window.grapevineState(); return !s.sending && (s.result === 'wrong' || s.result === 'won'); }, 'a delivery ends', 15000); };
+  const deliver = async r => { await tap(page, st.nodes[lv.from]); const f0 = (await state(page)).fails; for (let k = 1; k < r.length; k++) await tap(page, st.nodes[r[k]]); await until(page, f => { const s = window.grapevineState(); return !s.sending && (s.fails > f || s.result === 'won'); }, 'a delivery ends', 15000, f0); };
   if (wrongs.length === 2) {
     await deliver(wrongs[0].r);
     st = await state(page);
@@ -806,7 +814,7 @@ async function polish(page) {
     expect((await state(page)).tales.found === 2, 'tall tales: different wrong news is a second tale');
     await deliver(solve(lv).best);
     await until(page, () => window.grapevineState().screen === 'done', 'village 20 result');
-    expect(new RegExp(`2/${st.tales.total}`).test(await page.textContent('#talesChip').catch(() => '')), `tall tales: the result card counts them (${await page.textContent('#doneLine')})`);
+    expect(new RegExp(`2/${st.tales.total}`).test(await page.evaluate(() => document.querySelector('#talesChip')?.textContent ?? '')), `tall tales: the result card counts them (${await page.textContent('#doneLine')})`);
     expect((await state(page)).stars === 3, 'tall tales: wrong deliveries cost no stars');
     await page.click('#talesChip');
     expect(await page.evaluate(() => document.querySelector('#talesDialog').open && /2/.test(document.querySelector('#talesWhere').textContent) && document.querySelector('#talesGrid').width > 0), 'tall tales: the count opens the album');

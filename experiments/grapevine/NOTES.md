@@ -1031,10 +1031,10 @@ village) in Node.
    60 seconds`, both clock limits. The three limits now read `process.cpuUsage()`. Everything else the bots print is
    the same before and after.
 7. lab-0oa, the hint on villages 32 and 54: `check.mjs` now runs its hint-cover step on both (iPhone 13 and
-   360x640).
+   360x640). Not yet run; not settled.
 8. lab-ebqe: the three keyboard and visual fixes of PR 1077 are now steps in `check.mjs` (`polish`): Enter on the
    last villager changes nothing; the ring does not cross the ringed villager's badge; no listener is drawn under
-   the result stars.
+   the result stars (at 700 px wide). On the unchanged page all three already held (keyboard run and screenshots).
 
 **Tall tales (wildcard; option `tales`, default `on`; key `grapevine-tales`).** Every message a village's listener
 can hear other than the wanted one is a tall tale of that village. A wrong delivery that brings one not heard there
@@ -1060,6 +1060,18 @@ delete the block marked "tall tales", the dialog, the option and ten words.
 - Share and copy buttons end in their failure text in a headless browser (no clipboard permission); the success
   path was not seen in this round.
 - A phone's vibration on a refusal was considered; the kit has no helper for it.
+
+**Seen in a browser after the changes** (one short locked run, English, 360x740, console empty): a held Enter on
+the listener (unchanged page: `sends=1`; now `sends=0`, a second press sends); Enter with the ring on the last
+villager leaves the route alone; two tall tales on village 44 (plate, flight, count, result chip `2/3`, album); the
+full-vine refusal on village 40 (14 hops kept, plate, cue); the pause card with the fourth option row fits 740 px
+(content ends at 672).
+
+**Not run locally.** The machine's browser lock had about 50 waiters, so these did not run: `check.mjs chromium`
+with the new `polish` steps and the hint step on villages 32 and 54 (the lead runs it on hosted CI; the bead says the
+hint did cover a villager there, so that step may fail and then the hint placement needs a fix); Turkish and 320x568
+screens of the new parts; the pause card at 360x640 with four option rows; reduced motion; reload, Start over and
+Menu in the middle of a campaign route; a long keyboard play; the replay of the earlier stretches after the fixes.
 
 **No person has played** any of this: tall tales, the full-vine plate, the chapter chip. The Turkish strings were
 written by an agent and read by no Turkish speaker in play.
