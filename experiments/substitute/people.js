@@ -15,7 +15,7 @@ export const squad = [
 export const names = squad.map(p => p.name);
 export const HEARTS = 3;
 const voice = [.1,.3,.6,1];           // hearts 0..3 to trust in the coach's voice
-export const cost = { run:1, drop:1, dribble:1, sprint:2, foul:1, pass0:0, pass1:0, pass2:0, shoot:0, hold:0 };
+export const cost = { run:1, drop:1, dribble:1, sprint:2, foul:1, pass0:0, pass1:0, pass2:0, shoot:0, hold:0, rest:0 };
 
 // ctx: { id, hearts, en, wanting, sore (lane they will not pass to, or -1),
 //        options:[ids], far:[ids that end past halfway, for a wary player] }

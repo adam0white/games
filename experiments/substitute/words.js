@@ -37,7 +37,7 @@ const copy = {
   seePass:['{from} finds {name}.','Pas: {from} → {name}.'], seeKeep:['We keep the ball.','Top bizde.'], seeThey:['They keep the ball.','Top onlarda.'],
   seeShield:['{name} shields it.','{name} topu sakladı.'], seeHalf:['Half-time: ⚡+1.','Devre arası: ⚡+1.'], seeUnheard:['{name} ♥−1: not heard.','{name} ♥−1: dinlenmedi.'], seeTrust:['{name} ♥+{n}.','{name} ♥+{n}.'], seeDoubt:['{name} ♥−1.','{name} ♥−1.'],
   seeMend:['{name} forgives {from}.','{name} barıştı: {from}.'], seeSnub:['{name} is sore at {from}.','{name} küstü: {from}.'],
-  costs:['costs ♥','♥ götürür'],
+  costs:['costs ♥','♥ götürür'], heard:['♥+1 · uses a sub','♥+1 · bir değişiklik harcar'], rest:['Breather','Soluklan'], doRest:['I needed that.','Buna ihtiyacım vardı.'],
   nextShot:['{name} is free to shoot next.','{name} sıradaki hamlede şut atabilir.'], nextDanger:['They shoot next!','Sıradaki hamlede şut atarlar!'],
   // status words on cards
   wants:['wants it','istiyor'], sore:['sore at {name}','küs: {name}'], booked:['booked','sarı kartlı'], tired:['tired','yorgun'], wary:['wary','temkinli'],
@@ -71,7 +71,7 @@ const copy = {
   rule2:['Two players on the same row of a lane mark each other. A marked player with the ball loses it. A pass to a marked player is cut out.','Aynı şeritte aynı sıradaki iki oyuncu birbirini tutar. Tutulan oyuncu topu kaptırır. Tutulana atılan pas kesilir.'],
   rule3:['Shoot from their two rows when nobody marks you. It always goes in. The same goes for them at your end. A hard tackle stops one shot.','Kimse seni tutmuyorsa rakibin iki sırasından şut at. Hep gol olur. Aynısı senin kalende onlar için geçerli. Sert giriş bir şutu durdurur.'],
   rule4:['Moving costs one ⚡. It comes back only on the bench, one a play, and one at half-time. A player may say no. You see the answer before you play.','Hareket bir ⚡ harcar. Yalnızca yedekte geri gelir, hamle başına bir, devre arasında bir. Oyuncu hayır diyebilir. Cevabı oynamadan görürsün.'],
-  rule5:['A call a player turned down costs one ♥. At ♥0 they stop running for you. A goal from your call gives ♥ to the scorer and the passer. Three subs a match. Taking off a fresh player costs ♥.','Oyuncunun reddettiği emir bir ♥ götürür. ♥0 olunca senin için koşmaz. Emrinden gelen gol, atana ve pası verene ♥ kazandırır. Maçta üç değişiklik. Dinç oyuncuyu çıkarmak ♥ götürür.'],
+  rule5:['A call a player turned down costs one ♥. At ♥0 they stop running for you until you give them a Breather: one play standing still gives one ♥ back and uses one of your three subs. A goal from your call gives ♥ to the scorer and the passer. Three subs a match. Taking off a fresh player costs ♥.','Oyuncunun reddettiği emir bir ♥ götürür. ♥0 olunca senin için koşmaz; Soluklan dersen bir hamle durur, bir ♥ geri gelir ve üç değişiklikten birini harcar. Emrinden gelen gol, atana ve pası verene ♥ kazandırır. Maçta üç değişiklik. Dinç oyuncuyu çıkarmak ♥ götürür.'],
 };
 export const tables = Object.fromEntries(['en','tr'].map((lang, i) =>
   [lang, Object.fromEntries(Object.entries(copy).map(([k, v]) => [k, v[i]]))]));
