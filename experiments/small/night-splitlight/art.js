@@ -97,7 +97,7 @@ function fan(ctx, rays, strength) {
     }
   }
 }
-function light(ctx, field, time, strength) {
+function light(ctx, field, time, strength, tinted) {
   const rays = field.rays;
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -114,6 +114,24 @@ function light(ctx, field, time, strength) {
       for (let i = 1; i < ray.points.length; i++) ctx.lineTo(ray.points[i].x, ray.points[i].y);
       ctx.stroke();
     }
+  }
+  // Mark the incoming white beams only. Stop at the prism or filter so the outgoing colours keep their meanings.
+  if (tinted && field.sources.length > 1) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.lineWidth = 3;
+    field.sources.forEach((src, i) => {
+      const first = rays.find(r => r.src === i), last = rays.findLast(r => r.src === i);
+      if (!first) return;
+      ctx.strokeStyle = i === 0 ? '#65e5ffcc' : '#ffb968cc';
+      ctx.beginPath(); ctx.moveTo(...src.at);
+      for (let j = 1; j < first.points.length; j++) {
+        const a = first.points[j], b = last.points[j];
+        if (!b || a.x !== b.x || a.y !== b.y) break;
+        ctx.lineTo(a.x, a.y);
+      }
+      ctx.stroke();
+    });
+    ctx.globalCompositeOperation = 'lighter';
   }
   // the end of each beam on the rail sparks a little
   for (const ray of rays) {
@@ -297,13 +315,13 @@ export function effects(ctx, fx) {
 
 // state: the bench; rules: the six-band trace (what the rules see); dense: the drawing trace; time in seconds.
 // ghost: the six-band trace at the plate's answer, drawn when the player asked for a hint (kit/stuck.js).
-export function draw(ctx, state, rules, dense, time, look = 'nocturne', selectedPart = -1, ghost = null) {
+export function draw(ctx, state, rules, dense, time, look = 'nocturne', selectedPart = -1, ghost = null, tinted = false) {
   const p = LOOKS[look] || LOOKS.nocturne;
   ctx.save();
   still(ctx, p, look);
   for (const src of dense.sources || []) lamp(ctx, src, p);
   const strength = state.won ? 1.25 : 1;
-  light(ctx, dense, time, strength);
+  light(ctx, dense, time, strength, tinted);
   if (ghost && !state.won) target(ctx, state, ghost, time);
   dense.parts.forEach((q, i) => part(ctx, q, i === selectedPart, look, time));
   receivers(ctx, state, rules, time, p);
