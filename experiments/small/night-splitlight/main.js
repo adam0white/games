@@ -206,10 +206,12 @@ const told = () => { const v = readJson(key + 'told', null); return v && typeof 
 function tell(id) { const v = told(); if (v[id]) return false; writeJson(key + 'told', { ...v, [id]: 1 }); return true; }
 let coach = '', coachTimer = 0;
 function hush() { clearTimeout(coachTimer); if (!coach) return; coach = ''; if (state) optics(); }
-function coachLine(id, word) {
+// aloud: also read the line out. Not for a line shown as a plate opens: the plate's own name and dial are being read
+// then, and that announcement stays exactly as it was (the line is the bench's description, #optics, all the same).
+function coachLine(id, word, aloud = true) {
   if (coach === word || !tell(id)) return;
   coach = word; clearTimeout(coachTimer); coachTimer = setTimeout(hush, 8000);
-  optics(); el('say').textContent = t(word);
+  optics(); if (aloud) el('say').textContent = t(word);
 }
 // The dial's name, on its label and on the range itself (a tool that reads only the control still gets it).
 const FREE_WORD = { lamp: 'turnLamp', prism: 'turnPrism', mirror: 'turnMirror', receiver: 'moveReceiver' };
@@ -232,7 +234,8 @@ function readout() {
   if (mode !== 'free' && state.turns > shownTurns) {
     const box = el('turns'); box.classList.remove('tick'); void box.offsetWidth; box.classList.add('tick');
     if (!state.won) tickSound();
-    if (mode === 'plates' && !state.won && state.turns > parInfo.par && turnRule() === 'move') coachLine('over', 'coachOver');
+    // Not on the opening plate: there nothing has said yet what a turn is.
+    if (mode === 'plates' && state.id > 1 && !state.won && state.turns > parInfo.par && turnRule() === 'move') coachLine('over', 'coachOver');
   }
   shownTurns = state.turns;
   const counts = { n: state.turns, par: parInfo.par }, none = mode === 'free' && t('freeNoPar');
@@ -346,7 +349,8 @@ const liveRun = () => runAlive(storedRun(), nowDay());
 let shownRun = 0;
 const runLine = n => n >= 1 ? t(n === 1 ? 'run1' : 'runN', { n }) : '';
 // On the result: a run of one day also says what the next bench does to it (the run's one introduction).
-const runTeaser = () => runLine(shownRun) + (shownRun === 1 ? ' · ' + t('runNext') : '');
+// Only when the stored run holds today: after a lost write the run shown is yesterday's, and the next bench starts at 1.
+const runTeaser = () => runLine(shownRun) + (shownRun === 1 && storedRun()?.last === nowDay() ? ' · ' + t('runNext') : '');
 function open(next, nextMode = 'plates', day = nowDay()) {
   if (state) { endCarry(); turns.drop(); runEnd('quit'); }
   steering.reset();
@@ -384,7 +388,7 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   texts();
   callControl();
   // The second plate onwards, once: what the count beside "par" is.
-  if (mode === 'plates' && state.id > 1) coachLine('turn', 'coachTurn');
+  if (mode === 'plates' && state.id > 1) coachLine('turn', 'coachTurn', false);
   audio.release();
   show('play');
   tools();

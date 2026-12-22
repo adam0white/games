@@ -549,6 +549,21 @@ button:disabled { opacity: .45; cursor: default; }
   .readout { padding-block: 4px; }
 }
 
+/* A phone on its side under 385 px tall (667 × 375, 568 × 320): the free bench's two rows of tools do not fit, so the
+   tools are one row of 38 px that scrolls sideways, as on a short portrait phone. */
+@media (orientation: landscape) and (max-height: 385px) {
+  #free-tools { flex-wrap: nowrap; justify-content: flex-start; gap: 4px; overflow-x: auto; }
+  #free-tools .chip { flex: 0 0 38px; width: 38px; min-width: 38px; }
+  #free-tools .break { display: none; }
+}
+
+/* A phone on its side, plates with two parts: the part chips take their own row, so the dial keeps the column's whole
+   width (it was 81 px wide at 667 × 375). Not under 350 px tall, where that row would not fit. */
+@media (orientation: landscape) and (min-height: 350px) and (max-height: 650px) {
+  .row { flex-wrap: wrap; gap: 4px 8px; }
+  #parts { flex-basis: 100%; }
+}
+
 @media (orientation: landscape) and (max-height: 650px) {
   .instrument {
     display: grid;
@@ -594,9 +609,6 @@ button:disabled { opacity: .45; cursor: default; }
   .finished #plate { overflow: hidden; text-overflow: ellipsis; }
   #result .pair > a { flex: 1 0 100%; }
   #choose { min-height: 32px; padding-block: 2px; }
-  /* The free bench's seven tools in one row under the dial. */
   .dial { padding-block: 6px 4px; }
-  #free-tools { flex-wrap: nowrap; gap: 3px; margin-top: 2px; }
-  #free-tools .chip { flex: 1 1 0; min-width: 0; width: auto; }
-  #free-tools .break { display: none; }
+  #free-tools { margin-top: 2px; }
 }

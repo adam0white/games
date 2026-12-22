@@ -1139,6 +1139,25 @@ async function polish(page, { openPlate: toPlate }) {
       await fits(`free bench, ${lang} ${w} × ${h}`);
     }
   }
+  // Smaller phones on their side: the page does not scroll, and each free tool is at least 38 px wide.
+  for (const [w, h] of [[667, 375], [568, 320]]) {
+    await size(w, h);
+    await fresh('?free');
+    await noScroll(page, `free bench ${w} × ${h}`);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#free-tools button')].every(b => b.getBoundingClientRect().width >= 37.5)), `free tools keep their width at ${w} × ${h}`);
+    await fresh('?labPlate=8');
+    await noScroll(page, `plate with two parts ${w} × ${h}`);
+    if (h >= 350) assert.ok((await page.locator('#angle').boundingBox()).width >= 180, `the dial keeps the column's width beside two part chips at ${w} × ${h}`);
+    // The dial is short here, so the plate is solved by setting the dial's value, not by a click along it.
+    const answer = await page.evaluate(() => window.splitlightAnswer());
+    for (let i = 0; i < answer.length; i++) {
+      await page.click(`#parts .chip[data-control="${i}"]`);
+      await page.evaluate(tick => { const d = document.getElementById('angle'); d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); }, Math.round(answer[i] * 1000));
+    }
+    await waitForScreen(page, 'result');
+    // At 568 × 320 the result card is still taller than the screen (66 px on 2026-12-22); not fixed in this round.
+    if (h >= 350) await noScroll(page, `result ${w} × ${h}`);
+  }
   await size(360, 740); await english();
   console.log('ok   splitlight polish: pause card, result and free bench fit short and sideways phones');
   // ---- one short line at the moment it matters, each once (new key night-splitlight:told) ----
@@ -1148,8 +1167,13 @@ async function polish(page, { openPlate: toPlate }) {
     await forget();
     await openPlate(1);
     assert.equal(await line(), '', 'the first plate opens with nothing to read over the bench');
+    await page.evaluate(() => { const d = document.getElementById('angle'); for (const tick of [100, 90]) { d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); } });
+    await dragBench(page, [9]); await dragBench(page, [9]);
+    assert.ok((await state(page)).turns > 1 && !(await state(page)).won, 'the first plate is over par and not exposed');
+    assert.equal(await line(), '', 'over par on the first plate still shows nothing: no line has said what a turn is yet');
     await openPlate(2);
     assert.equal(await line(), 'Each drag is one turn. Par is the fewest.', 'the second plate says what a turn is');
+    assert.equal(await page.textContent('#say'), 'Chromatic pair. Turn prism.', 'the plate is read aloud as before');
     await dragBench(page, [40]);
     assert.ok(await page.evaluate(() => document.getElementById('turns').classList.contains('tick')), 'a counted turn lights the count');
     assert.equal(await line(), 'Each drag is one turn. Par is the fewest.', 'at par the line stays as it was');
@@ -1175,6 +1199,7 @@ async function polish(page, { openPlate: toPlate }) {
     assert.equal(await line(), 'One bench a day, the same for everyone.');
     await solveByClick(page);
     assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day · the next bench makes it 2');
+    assert.match(await page.textContent('#say'), /^Today’s bench\./, 'the plate is still read aloud');
     assert.match(await page.innerText('#result a.kit-tomorrow'), /^New daily (in about \d+ h|within the hour) · /, 'the daily result says when the next bench comes');
     await fits('daily result with the next-daily line');
     await size(844, 390); await fits('daily result on its side'); await size(360, 640); await fits('daily result at 360 × 640'); await size(360, 740);
@@ -1243,6 +1268,7 @@ async function polish(page, { openPlate: toPlate }) {
     await sleep(80);
     const plain = await page.evaluate(() => { const c = document.getElementById('field'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 150) n++; return n; });
     assert.equal((await state(page)).free.film, 0, 'Off: the film takes nothing');
+    console.log(`     long exposure: ${lit} lit pixels after the sweep, ${plain} without`);
     assert.ok(lit > plain * 1.15, `with Long exposure on, the same sweep of the dial leaves more light on the bench (${lit} lit pixels, ${plain} without)`);
     await page.click('#pause'); await page.click('#restart'); await waitForScreen(page, 'play');
     await page.click('#daily'); await waitForScreen(page, 'play');
@@ -1284,10 +1310,15 @@ async function polish(page, { openPlate: toPlate }) {
   }
   // ---- the focus the page moves itself shows no ring after a click, and a ring after a key ----
   {
+    // A page nobody has touched: the plate is solved without a pointer, so the result's Next is focused as a key would
+    // focus it, ring and all. The click on Next is the first pointer the page sees.
     await openPlate(2);
-    await solveByClick(page);
-    await page.click('#next'); await waitForScreen(page, 'play');
+    const [answer] = await page.evaluate(() => window.splitlightAnswer());
+    await page.evaluate(tick => { const d = document.getElementById('angle'); d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); }, Math.round(answer * 1000));
+    await waitForScreen(page, 'result');
     const ring = () => page.evaluate(() => [document.activeElement.id, getComputedStyle(document.activeElement).outlineStyle]);
+    assert.deepEqual(await ring(), ['next', 'solid'], 'with no pointer used the focused button shows its ring');
+    await page.click('#next'); await waitForScreen(page, 'play');
     assert.deepEqual(await ring(), ['angle', 'none'], 'after a click the dial has the focus and no ring');
     await page.keyboard.press('ArrowRight');
     assert.deepEqual(await ring(), ['angle', 'solid'], 'a key brings the ring back');
