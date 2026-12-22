@@ -68,6 +68,10 @@ export const duskRate = t => drain(t - DUSK_ONSET);
 export { DUSK };
 export const LOG_TOP = 0.21, PIKE_TOP = 2 * Math.PI / 4.5;   // the promises in difficulty.js, after each row's own variation
 export const ENDLESS_AFTER = 3; // endless opens when stage 3 is done
+// Long day, an extra endless mode (create({ endless: true, rule: 'long' })): the sun drains one unit a second and never
+// speeds up, so a careful swimmer lasts minutes; the run also ends when LONG_HIDE ducklings have hidden for good.
+// From row LONG_ROAM_ROW on, a waiting bird is a straggler with chance LONG_ROAM. Measured in bots.mjs longDay().
+export const LONG_HIDE = 9, LONG_ROAM_ROW = 12, LONG_ROAM = 0.5;
 export const stageSeed = n => 7919 * n + 13;
 
 // ---------------------------------------------------------------- hazards
@@ -343,7 +347,7 @@ function layRow(s, kind, v, n, lostHere, roam = false) {
   s.top += 0.15 + 0.08 * lostHere;
 }
 
-export function create({ stage = 1, endless = false, seed } = {}) {
+export function create({ stage = 1, endless = false, seed, rule } = {}) {
   stage = clamp(Math.trunc(stage) || 1, 1, LAST_STAGE);
   const spec = endless ? null : LEVELS[stage];
   seed = (seed ?? (endless ? 4242 : spec.seed ?? stageSeed(stage))) >>> 0;
@@ -384,6 +388,8 @@ export function create({ stage = 1, endless = false, seed } = {}) {
     }
   } else {
     s.total = startCount;
+    // Long day (an extra mode): a key only on that path, so the endless pond and today's pond keep their exact state.
+    if (rule === 'long') s.long = true;
     endlessAhead(s);
   }
   return s;
@@ -399,7 +405,9 @@ export function endlessAhead(s) {
     const nearbyLost = s.lost.filter(l => l.y >= s.mom.y - 1.6).length;
     const room = LINE_MAX - s.line.length - nearbyLost;
     const lostHere = room > 0 ? (g() < 0.75 ? 1 : 0) + (g() < 0.25 && room > 1 ? 1 : 0) : 0;
-    layRow(s, kind, v, LINE_MAX, lostHere);
+    // Long day: from row LONG_ROAM_ROW on, some waiting birds are stragglers. The extra draw happens only in that mode.
+    const roam = !!s.long && s.rowCount >= LONG_ROAM_ROW && lostHere > 0 && g() < LONG_ROAM;
+    layRow(s, kind, v, LINE_MAX, lostHere, roam);
     s.total += lostHere;
     if (s.rowCount % 2 === 0) { s.checkpoints.push({ y: s.top, got: false }); s.top += 0.25; }
   }
@@ -467,7 +475,7 @@ export function step(s, target, quack = false) {
     if (h.kind === 'bike') for (const b of h.riders) if (mod(t + b.phase, b.P) < mod(s.t + b.phase, b.P)) s.events.push({ type: 'warn', kind: 'bike', x: b.dir > 0 ? 0 : 1, y: h.y });
   }
   s.t = t;
-  if (s.endless) s.time -= (duskRate(t) - 1) * DT;
+  if (s.endless && !s.long) s.time -= (duskRate(t) - 1) * DT; // Long day: the sun drains one unit a second and never speeds up
   // quack: the ducklings sprint along the trail to close up, for a moment
   s.quackCool = Math.max(0, s.quackCool - DT); s.quackT = Math.max(0, s.quackT - DT);
   const called = quack && s.quackCool <= 0 ? callable(s) : [];
@@ -522,6 +530,8 @@ export function step(s, target, quack = false) {
       s.events.push({ type: 'scatter', id: f.id, by: k, x: p.x, y: p.y, tx: spot.x, ty: spot.y });
     }
   }
+  // Long day: the day is over once LONG_HIDE ducklings have hidden for good.
+  if (s.long && s.gone.length >= LONG_HIDE) { end(s, 'lost-all', 'hidden'); return s; }
   // waiting ducklings: the mother takes them when she touches them
   for (const l of s.lost) {
     if (!l.call) { if (l.roam) l.x = roamX(l.roam, t); continue; }

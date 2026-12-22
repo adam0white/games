@@ -261,6 +261,11 @@ async function fits(page, what) {
   });
   assert.equal(over, '', `${what} fits the viewport`);
 }
+// No button's words are cut or spill out of it.
+async function fitsButtons(page, selector, what) {
+  const bad = await page.locator(selector).evaluateAll(list => list.filter(b => b.offsetParent && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)).map(b => b.textContent));
+  assert.deepEqual(bad, [], `${what}: words fit their buttons`);
+}
 async function polish({ page, goto, shot, leave, end, save, name }) {
   const kept = await save();
   // 1. The empty nest: she sits in the nest with too few home and birds still waiting. Stage 12, straight for the nest.
@@ -641,6 +646,43 @@ async function polish({ page, goto, shot, leave, end, save, name }) {
       assert.deepEqual(await p.locator('#endWeek span b').allTextContents(), ['·', '·', '·', '3', '5', String(crossed), '·'], 'the strip moved on a day');
       assert.deepEqual(problems, [], 'page errors');
     } finally { await ctx.close(); }
+  });
+  // 6. Long day: the third pond. Its own best, a count of the hidden, and no write to the endless best or today's.
+  for (const lang of ['en', 'tr']) await step(`Long day: its own best, the hidden count, nothing else written (${lang})`, async () => {
+    await putSave(page, { v: 1, sound: false, opened: 3, stars: { 1: 1, 2: 1 }, best: {}, endless: 0, home: 2, album: {}, taught: true });
+    await goto('', lang);
+    assert.ok(await page.locator('#long').isHidden(), 'Long day waits for the endless pond to open');
+    await putSave(page, fullSave({}, { endless: 4321, daily: { day: '2020-01-01', best: 55 }, met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
+    await goto('?seed=10&fast=5', lang);
+    assert.equal(await page.textContent('#long'), lang === 'tr' ? 'Uzun gün' : 'Long day');
+    await fitsButtons(page, '#modes button', `${name} ${lang} mode buttons`);
+    await shot(`${lang}-long-menu`);
+    await tap(page, '#long');
+    let st = await state(page);
+    assert.deepEqual([st.mode, st.long], ['long', true]);
+    await until(page, () => document.querySelector('#runStats .hiding')?.getAttribute('aria-label')?.length > 0, 'the hidden count in the counts');
+    assert.equal(await page.locator('#runStats .hiding').getAttribute('aria-label'), lang === 'tr' ? 'Temelli saklanan: 9 yavrudan 0. 9 olunca gün biter' : 'Hiding for good: 0 of 9. At 9 the day is over');
+    await shot(`${lang}-long-start`);
+    await swimUp();
+    await end();
+    st = await state(page);
+    const kept = await save();
+    assert.equal(await page.textContent('#endMode'), lang === 'tr' ? 'Uzun gün' : 'Long day');
+    assert.equal(kept.longDay, st.score, 'Long day keeps its own best');
+    assert.deepEqual([kept.endless, kept.daily, kept.days, kept.pads], [4321, { day: '2020-01-01', best: 55 }, undefined, undefined], 'the endless best, today\'s best, the days and the pads are as they were');
+    assert.equal(await page.locator('#starTip .why').count(), 0, 'no "the sun runs faster" line: in a Long day it does not');
+    assert.equal(await page.locator('#endLine .hidden, #endLine [aria-label*="9"]').count() > 0, true, 'the card counts the hidden of nine');
+    assert.deepEqual([await page.locator('#end .kit-tomorrow').count(), await page.locator('#endShare').isVisible(), await page.locator('#endWeek').isVisible()], [0, false, false]);
+    await page.waitForFunction(() => document.querySelectorAll('#endStars span').length === 3);
+    await fits(page, `${name} ${lang} long day card`);
+    await shot(`${lang}-long-card`);
+    await tap(page, '#endMenu');
+    assert.equal(await page.textContent('#long'), `${lang === 'tr' ? 'Uzun gün' : 'Long day'} · ${st.score.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}`, 'the menu shows the Long day best');
+    await fitsButtons(page, '#modes button', `${name} ${lang} mode buttons with bests`);
+    // Again on the card starts a Long day again, not the endless pond.
+    await tap(page, '#long'); await tap(page, '#pause');
+    assert.match(await page.textContent('#pausedLine'), lang === 'tr' ? /^Uzun gün · / : /^Long day · /);
+    await tap(page, '#pauseMenu');
   });
   // The Turkish title stays on one line with wider letters (a stand-in for another machine's font).
   await step('Turkish title on one line with wider letters', async () => {

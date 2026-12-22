@@ -127,6 +127,8 @@
   #nodes > :nth-child(4):last-child { grid-column: auto; }
   #menu #play { display: block; width: 100%; margin: 8px 0 6px; border-radius: 16px; font-size: 18px; }
   #menu .extras { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #menu #modes.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  #menu #modes.three button { font-size: 12px; line-height: 1.15; padding: 2px 3px; }
   #menu .extras + .extras { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
   #menu .extras + .extras button { font-size: 12px; line-height: 1.15; padding: 2px; overflow-wrap: anywhere; }
   #menu #albumOpen { flex-direction: column; gap: 0; }
@@ -246,7 +248,7 @@
   <nav id="chapters" data-i18n-aria="chapters"></nav>
   <section id="map" data-i18n-aria="levelMap"><canvas id="mapPath" aria-hidden="true"></canvas><div id="nodes"></div></section>
   <button id="play" class="main"></button>
-  <div class="extras"><button id="endless"></button><button id="daily"></button></div>
+  <div class="extras" id="modes"><button id="endless"></button><button id="daily"></button><button id="long" hidden></button></div>
   <div class="extras"><button id="sound"></button><button id="music"></button><button id="albumOpen"></button><button id="settingsOpen" data-i18n="settings"></button></div>
   <p id="album" role="img" hidden></p>
 </div></div>
@@ -294,7 +296,7 @@
 </div></div>
 
 <script type="module">
-import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE, QUACK_CALL, callable } from './sim.js?v=8';
+import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE, QUACK_CALL, callable, LONG_HIDE } from './sim.js?v=9';
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js?v=5';
 import { CHAPTERS, LEVELS, chapterOf, starsToOpen, starsBefore } from './levels.js?v=7';
 import { PARS, swift } from './pars.js?v=1';
@@ -529,6 +531,9 @@ function menu() {
     : data.endless ? countText('endlessBest', data.endless) : t('endless');
   $('daily').disabled = data.opened <= ENDLESS_AFTER;
   $('daily').textContent = data.opened <= ENDLESS_AFTER ? countText('dailyLocked', ENDLESS_AFTER) : dailyBest() ? countText('dailyBest', dailyBest()) : t('daily');
+  // Long day, the third pond, shows once the endless pond is open (a locked third button would not fit a narrow phone).
+  $('long').hidden = data.opened <= ENDLESS_AFTER; $('modes').classList.toggle('three', !$('long').hidden);
+  $('long').textContent = Number(data.longDay) > 0 ? countText('longBest', Number(data.longDay)) : t('longDay');
   const album = $('album');
   album.hidden = !data.home;
   album.setAttribute('aria-label', countText(data.home === 1 ? 'oneHome' : 'ducksHome', data.home));
@@ -610,13 +615,13 @@ for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => {
   if (data.sound) { snd.unlock(); if (!paused) snd.release(); sfx.touch(); } else snd.hold();
 });
 
-// kind: 'stage', 'endless' or 'daily' (the endless pond laid from today's date).
+// kind: 'stage', 'endless', 'daily' (the endless pond laid from today's date) or 'long' (Long day: sim.js LONG_HIDE).
 function begin(kind = 'stage') {
   snd.unlock(); snd.release();
-  mode = kind === 'daily' ? 'daily' : kind === 'endless' ? 'endless' : 'stage';
+  mode = ['daily', 'endless', 'long'].includes(kind) ? kind : 'stage';
   const endless = mode !== 'stage';
   dailyDay = mode === 'daily' ? today() : null;
-  s = create(endless ? { endless: true, seed: mode === 'daily' ? dailySeed(dailyDay) : SEED ?? (Math.random() * 2 ** 31) | 0 } : { stage, seed: SEED });
+  s = create(endless ? { endless: true, seed: mode === 'daily' ? dailySeed(dailyDay) : SEED ?? (Math.random() * 2 ** 31) | 0, ...(mode === 'long' ? { rule: 'long' } : {}) } : { stage, seed: SEED });
   $('flockHud').classList.toggle('endless', s.endless);
   playTop = 0; setAnchor(); intro = null; introRun = []; camShift = 0; known.clear(); edgeSay = null; edgeMarks = [];
   cam = camShown = s.mom.y + (s.endless ? .20 : s.stage === 1 ? .32 : .27) * H / u; acc = 0; last = performance.now(); prevMom = { x: s.mom.x, y: s.mom.y }; momA = 0;
@@ -643,7 +648,8 @@ function begin(kind = 'stage') {
   rec.start({ stage: s.stage, mode, ...set.snapshot(), ...mus.snapshot() });
 }
 let dailyDay = null, party = 0, wakeT = 0, shareBlob = null;
-const modeLine = () => mode === 'daily' ? t('dailyOn', { date: dateLabel(dailyDay) }) : t('endless');
+const modeLine = () => mode === 'daily' ? t('dailyOn', { date: dateLabel(dailyDay) }) : mode === 'long' ? t('longDay') : t('endless');
+const clockText = seconds => { const v = Math.floor(seconds); return number(Math.floor(v / 60)) + ':' + String(v % 60).padStart(2, '0'); };
 // Today's pond, the last seven days: the day of the month and the sun pads crossed on it; a day not played stays empty.
 function drawWeek(on) {
   const el = $('endWeek');
@@ -745,8 +751,10 @@ function finish() {
     best = SLOW ? was : Math.max(was, s.score); fresh = !SLOW && s.score > was; if (!SLOW) data.daily = { day: dailyDay, best };
   }
   if (s.endless) {
-    if (mode !== 'daily') { best = SLOW ? data.endless : Math.max(data.endless, s.score); fresh = !SLOW && s.score > data.endless; data.endless = best; }
-    title = s.why === 'hearts' ? 'heartsLost' : 'sundown';
+    if (mode === 'endless') { best = SLOW ? data.endless : Math.max(data.endless, s.score); fresh = !SLOW && s.score > data.endless; data.endless = best; }
+    // Long day keeps its own best (a new optional field) and never touches the endless best or today's.
+    if (mode === 'long') { const was = Number(data.longDay) || 0; best = runCounts() ? Math.max(was, s.score) : was; fresh = runCounts() && s.score > was; if (runCounts()) data.longDay = best; }
+    title = s.why === 'hearts' ? 'heartsLost' : s.why === 'hidden' ? 'longHidden' : 'sundown';
     const crossed = s.checkpoints.filter(pad => pad.got).length;
     if (mode === 'endless') {
       // The most sun pads ever crossed in the endless pond: a second thing to beat, and a measure of how far she got.
@@ -755,6 +763,7 @@ function finish() {
       endLine.append(graphic(t('padsOfMost', { n: number(crossed), most: number(most) }), icon('pad') + number(crossed) + '<small>' + countText('capMost', most) + '</small>', 'stat pads'));
     } else endLine.append(graphic(countText('padsCrossed', crossed), icon('pad') + number(crossed), 'stat pads'));
     endLine.append(graphic(countText('following', s.line.length), icon('duck') + number(s.line.length)));
+    if (mode === 'long') endLine.append(graphic(t('longTime', { time: clockText(s.t) }), icon('clock') + clockText(s.t)));
     if (mode === 'daily' && runCounts()) keepDay(dailyDay, crossed, s.score);
   } else {
     const key = s.stage; best = Math.max(data.best[key] || 0, s.score); fresh = won && s.score > (data.best[key] || 0);
@@ -792,7 +801,8 @@ function finish() {
   }
   data.taught = true; store();
   if (missedRow) { try { missedRow.prepend(missedFaces(absent)); } catch { /* the names are on the card or in its accessible name */ } }
-  if (s.gone.length) endLine.append(graphic(countText('hiddenDucks', s.gone.length), icon('reeds') + number(s.gone.length) + caption('capReeds')));
+  if (s.gone.length || s.long) endLine.append(graphic(s.long ? t('longHiding', { n: number(s.gone.length), max: number(LONG_HIDE) }) : countText('hiddenDucks', s.gone.length),
+    icon('reeds') + number(s.gone.length) + (s.long ? '/' + number(LONG_HIDE) : '') + caption('capReeds')));
   const tip = $('starTip');
   tip.replaceChildren();
   // A clock loss names the input that beats it: a finger held ahead keeps her swimming.
@@ -995,6 +1005,7 @@ $('play').addEventListener('click', () => {
 $('earn').addEventListener('click', () => { const n = Number($('earn').dataset.stage); if (!n || !open(n)) return; stage = n; tab = chapterOf(n); begin('stage'); });
 $('endless').addEventListener('click', () => begin('endless'));
 $('daily').addEventListener('click', () => begin('daily'));
+$('long').addEventListener('click', () => begin('long'));
 $('again').addEventListener('click', () => begin(mode));
 $('endlessNext').addEventListener('click', () => begin('endless'));
 $('next').addEventListener('click', () => { stage = Math.min(LAST_STAGE, s.stage + 1); tab = chapterOf(stage); begin('stage'); });
@@ -1535,6 +1546,7 @@ function drawGuide(now) {
         if (!help.shown) art.chevron(g, sx(.5), sy(pad.y) + 34 * dpr, 8 * dpr, 0);
       }
     } else $('padDirection').hidden = true;
+    if (s.long) drawRoam();
     watchIntro(now); drawPadGain(now);
     if (waitTouch) { // before the first touch the pond says which pond it is (today's has its date)
       const y = Math.max(playTop + 60 * dpr, sy(s.mom.y) - 74 * dpr), words = modeLine(); // above her: the line waits below
@@ -1706,12 +1718,12 @@ function drawHud(now) {
   const following = s.line.length, waiting = s.lost.length, home = s.arrived.length;
   const leftTime = timeLeft(s), timed = Number.isFinite(leftTime), remaining = Math.ceil(leftTime);
   const low = s.endless && leftTime <= 10;
-  const faster = s.endless && duskRate(s.t) > 1;
+  const faster = s.endless && !s.long && duskRate(s.t) > 1;
   const reward = s.endless && padGain && now - padGain.t0 < 1400 ? padGain : null;
   const goalRow = (starGoalOn || featherGoalOn) && !s.endless && (waitTouch || s.t < 3);
   const ran = featherRun && !s.endless ? Math.floor(s.t) : -1;
   const key = [lang(), s.stage, s.total, following, waiting, home, s.home, s.hearts, remaining, low, faster,
-    s.score, reward?.add, reward?.scares, goalRow, ran].join('|');
+    s.score, reward?.add, reward?.scares, goalRow, ran, s.gone.length].join('|');
   if (key !== hudKey) {
     hudKey = key;
     $('heartState').setAttribute('aria-label', countText('hearts', s.hearts));
@@ -1731,7 +1743,9 @@ function drawHud(now) {
     if (s.endless) {
       stats.replaceChildren(graphic(countText('points', s.score), '<span aria-hidden="true">★</span>' + number(s.score)),
         graphic(countText('sunlight', remaining), icon('sun') + number(remaining)),
-        ...(faster ? [graphic(t('lightDropsFaster'), icon('down'))] : []));
+        ...(faster ? [graphic(t('lightDropsFaster'), icon('down'))] : []),
+        // Long day: how many have hidden for good, of the number that ends the day.
+        ...(s.long ? [graphic(t('longHiding', { n: number(s.gone.length), max: number(LONG_HIDE) }), icon('reeds') + number(s.gone.length) + '/' + number(LONG_HIDE), 'stat hiding')] : []));
     } else if (timed) {
       stats.replaceChildren(graphic(countText('seconds', remaining), icon('clock') + number(remaining)));
     } else if (ran >= 0) {
@@ -2237,7 +2251,7 @@ window.ducklingsState = () => ({
   playTop: playTop / dpr, intro: intro?.kind ?? null, introRun: [...introRun], met: Object.keys(data.met || {}), postcard: postcardKind,
   quackCue: $('quack').classList.contains('cue'),
   albumLooks: NAMES.map((_, i) => lookOf(i)), seen: Object.fromEntries(NAMES.map((name, i) => [name, seenOf(i)])), looksSeen: looksSeen(), albumPick, arrivedLooks: s.arrived.map(f => [NAMES.indexOf(f.name.split(' ')[0]), f.trait]),
-  days: data.days ?? null, dailyDay, shared: $('endShare').dataset.shared ?? null,
+  days: data.days ?? null, dailyDay, long: !!s.long, gone: s.gone.length, roamers: s.lost.filter(l => l.roam).length, rows: s.rowCount, shared: $('endShare').dataset.shared ?? null,
   padGain: padGain && performance.now() - padGain.t0 < 1700 ? { add: padGain.add, scares: padGain.scares } : null,
 });
 

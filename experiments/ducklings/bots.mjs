@@ -7,6 +7,7 @@ import { G, stageRows } from './difficulty.js';
 import { roamX } from './sim.js';
 export const HAND_TUNED = 24; // stages 1-24 are hand-placed; 25 on are rows from the endless builder
 import { PARS, swift } from './pars.js';
+import { LONG_HIDE, LONG_ROAM_ROW } from './sim.js';
 import { writeFileSync } from 'node:fs';
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js';
 
@@ -589,6 +590,33 @@ function feathers() {
   assert.ok(who.straight.length <= 4, 'holding straight for the nest earns a feather on at most 4 stages');
   assert.ok(who.hurried.length <= 8, 'the hurried bot earns a feather on at most 8 stages');
 }
+// ---------------------------------------------------------------- Long day (2026-12-22)
+// The extra endless mode: a steady sun, stragglers from row 12, and an end at nine hidden ducklings. Its pass lines:
+// a competent player lasts minutes and some pass minute 5, nobody passes minute 12, and the average bot scores far less.
+function longDay() {
+  const runs = { competent: [], average: [] };
+  for (let k = 1; k <= 12; k++) for (const [label, careful] of [['competent', true], ['average', false]]) {
+    runs[label].push(play({ endless: true, seed: k * 101, rule: 'long' }, planner(careful), 800).s);
+  }
+  const median = list => { const a = [...list].sort((x, y) => x - y); return (a[5] + a[6]) / 2; };
+  const row = label => {
+    const list = runs[label], t = list.map(s => s.t), why = {};
+    for (const s of list) why[s.why ?? 'alive'] = (why[s.why ?? 'alive'] || 0) + 1;
+    return { bot: label, 'seconds min': Math.min(...t).toFixed(0), median: median(t).toFixed(0), max: Math.max(...t).toFixed(0), 'past 5 min': t.filter(v => v >= 300).length, 'past 12 min': t.filter(v => v >= 720).length, 'median score': median(list.map(s => s.score)), ends: JSON.stringify(why) };
+  };
+  console.log('Long day, 12 seeds');
+  console.table([row('competent'), row('average')]);
+  const ct = runs.competent.map(s => s.t), at = runs.average.map(s => s.t);
+  assert.ok(median(ct) >= 180 && median(ct) <= 300, `Long day: the competent median is 3 to 5 minutes (${median(ct).toFixed(0)} s)`);
+  assert.ok(ct.filter(v => v >= 300).length >= 2, 'Long day: at least 2 of 12 competent runs pass minute 5');
+  assert.ok([...ct, ...at].every(v => v < 720), 'Long day: no run passes minute 12');
+  assert.ok(runs.competent.concat(runs.average).every(s => s.over), 'Long day: every run ends');
+  assert.ok(median(runs.average.map(s => s.score)) < median(runs.competent.map(s => s.score)) / 2, 'Long day: the average bot scores under half the competent bot');
+  assert.ok(runs.competent.some(s => s.lost.some(l => l.roam) || s.rowCount > LONG_ROAM_ROW), 'Long day: the pond reaches the straggler rows');
+  // The same seed without the rule is the endless pond, key for key: the rule adds its key only when asked for.
+  assert.ok(!('long' in create({ endless: true, seed: 202 })), 'the endless pond carries no Long day key');
+  assert.equal(JSON.stringify(create({ endless: true, seed: 202, rule: 'none' })), JSON.stringify(create({ endless: true, seed: 202 })), 'an unknown rule is the endless pond');
+}
 function writePars() {
   const pars = Array.from({ length: LAST_STAGE }, (_, i) => parOf(i + 1));
   const text = `// Time feathers: a par time for every stage, in game seconds from the first touch. Three stars within the par earns
@@ -607,6 +635,6 @@ if (process.argv[1]?.endsWith('bots.mjs') && process.argv[2] === 'pars') writePa
 else if (process.argv[1]?.endsWith('bots.mjs')) {
   const start = performance.now();
   if (process.argv[2] !== 'endless') { campaign(); calling(); feathers(); }
-  if (process.argv[2] !== 'campaign') endless();
+  if (process.argv[2] !== 'campaign') { endless(); longDay(); }
   console.log(`Passed in ${((performance.now() - start) / 1000).toFixed(2)}s`);
 }
