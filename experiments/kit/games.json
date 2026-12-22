@@ -26,6 +26,8 @@
     { "slug": "kitchen", "name": "Sky Kitchen", "fresh": true },
     { "slug": "saves", "name": "Archived game saves" },
     { "slug": "bucketline", "name": "Bucket Line", "fresh": true },
-    { "slug": "nighttrain", "name": "The Night Train", "fresh": true }
+    { "slug": "nighttrain", "name": "The Night Train", "fresh": true },
+    { "slug": "shadow", "name": "My Shadow Has Plans", "fresh": true },
+    { "slug": "substitute", "name": "The Substitute", "fresh": true }
   ]
 }
