@@ -762,7 +762,7 @@ async function run(test, phone) {
   await noOverflow(page, 'menu');
   await shot(page, phone, '1-menu');
 
-  // First match: small pitch, Easy bot.
+  // First match: small pitch, level 1 bot.
   await page.click('#play');
   await until(page, () => __pitch.mode === 'bot' && __pitch.canTap, 'first match starts on my turn');
   assert.deepEqual(await P(page, () => __pitch.size), { w: 6, h: 8 }, 'first match is on a 6 x 8 pitch');
@@ -1112,7 +1112,7 @@ async function turkish(browser, device, phone, tag) {
     assert.equal(await text(page, 'h1'), 'Kâğıt Futbolu');
     assert.match(await text(page, '#menu .quiet'), /^Topu çizerek üstteki kaleye sok\./);
     assert.match(await text(page, '#play'), /^Oyna/);
-    assert.equal(await text(page, '#playSub'), 'İlk maç: küçük saha, Kolay bot');
+    assert.equal(await text(page, '#playSub'), 'İlk maç: küçük saha, 1. seviye bot'); // was 'Kolay bot'; the HUD has said 'Seviye 1 bot' since the eight levels
     assert.match(await text(page, '#daily'), /^Günün sahası/);
     assert.equal(await text(page, '#friend'), 'Arkadaşla oyna');
     assert.equal(await text(page, '#two'), 'İki kişi, tek telefon');
@@ -1315,6 +1315,7 @@ try {
     try {
       if (process.argv.includes('--recording-only')) { await recording(browser, device, phone); continue; }
       if (process.argv.includes('--polish-only')) { await polish(browser, phone); continue; }
+      if (process.argv.includes('--turkish-only')) { await turkish(browser, device, phone, `${phone}-${device.viewport.width}x${device.viewport.height}`); await turkish(browser, { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, phone, `${phone}-360x640`); console.log(`ok   pitch in Turkish on ${phone}`); continue; }
       if (!process.argv.includes('--friends-only')) {
         await run(test, phone); console.log(`ok   pitch on ${phone} (${device.viewport.width}x${device.viewport.height})`);
         if (phone === 'chromium') for (const [w, h] of [[360, 640], [390, 844]]) { await small(browser, w, h); console.log(`ok   pitch on chromium ${w}x${h}`); }
@@ -1334,7 +1335,7 @@ try {
     } finally { await test.context.close(); await browser.close(); }
   }
   // Keys only (kit/keys.js): Tab to Play and to the pitch; an arrow and Enter draw a line from the ball.
-  if (!process.argv.includes('webkit') && !process.argv.includes('--polish-only')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
+  if (!process.argv.includes('webkit') && !process.argv.includes('--polish-only') && !process.argv.includes('--turkish-only')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
     await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap);
     await page.waitForFunction(() => document.querySelector('#turn').getBoundingClientRect().bottom <= document.querySelector('.kit-keys.on').getBoundingClientRect().top);
     const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball)), v0 = await page.evaluate(() => __pitch.ballView);

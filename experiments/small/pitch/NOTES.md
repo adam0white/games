@@ -40,6 +40,8 @@ A small game at `/small/pitch/` (built 2026-11-24 at `/lab/pitch/`, moved 2026-1
 
 - `node bots.mjs`: rules against an oracle with its own geometry (2000 random games), parity digests with the first build, bot order (Medium beats Easy, Hard beats Medium, 200/200 each), 60 dailies, the ladder claim, the book claims. `--mutate`, `--mutate=ladder`, `--mutate=puzzles` each must fail.
 - `check.mjs [webkit|chromium]` (Playwright): first match by taps, pause, save after reload, drag, two-player, daily miss then the solver's chain, finished daily, small sizes (lost match to Hard, third daily miss), recording, small-games home at 320 x 568, friend table, Turkish pass, keys.
+- `bots.mjs` also has `keeper` and `extras` sections (2026-12-22); `--mutate=keeper` and `--mutate=trail` each must fail.
+- `check.mjs chromium --polish-only`: the 13 named steps of the 2026-12-22 round. `--turkish-only` runs the Turkish pass alone. `POLISH_KEEP_GOING=1` prints each failing step and goes on.
 - `link-check.mjs`: two phones at one table through the real `Table` class with stand-ins for the platform.
 - `kit/check/phone.mjs`: `small/pitch` and `hint small/pitch`.
 
@@ -83,6 +85,13 @@ The pass lines below were fixed while building and written here before the brows
 Bugs fixed: picture header overlap on narrow pitches; between card over the bottom goal; "again!" unreadable over ink (paper-coloured outline); canvas burst and net flash now skipped under reduced motion; menu said "Easy bot" where the HUD says "Level 1 bot".
 
 **Wildcard: the time-lapse.** A tap on the end card's picture draws the whole sheet again, line by line, then returns to the card; any tap stops it. It changes no state and records one `lapse` event. To remove it: delete `startLapse` to `endLapse` in `main.js` and make `#replay` a plain `div`.
+
+### Checks this round (2026-12-22, Chromium only, a heavily loaded machine)
+
+- `bots.mjs` before and after: every old line identical (timings aside); exit 0. Five mutations: `keeper` and `trail` ran and were detected; the three older ones were not rerun this round.
+- The 13 polish steps pass. Proof they can fail: with five things broken on purpose in one run, the between-card, keeper and picture-header steps failed for their own reason; the star and friendly steps failed too, but through a click that timed out after the earlier failure, so those two are not proven on their own.
+- Full `check.mjs chromium` on the unchanged code failed twice for reasons of the machine (audio device errors in the console; one key press read as two under load). On the changed code the same run passed those parts.
+- `kit/check/phone.mjs` was not run this round (the lead limited browser runs to the game's own check); read, it pins nothing this round changed.
 
 ### Settings (kit/settings, in the Options card; all spread into `rec.start`)
 
