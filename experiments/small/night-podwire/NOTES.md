@@ -2,7 +2,7 @@
 
 Pull the copper winding down and let go. The wave travels the wire, turns over at a fixed end and strikes a seed pod from below. Eighteen botanical plates, a plate of the day, sound from the string itself. Served at `/small/night-podwire/`.
 
-No person has played the 2026-12-22 round. Earlier rounds: the owner played and said "podwire good but improve/extend" (2026-11-24) and picked the full burst (2026-11-26).
+No person has played the 2026-12-22 round. The fuller notes of earlier rounds (daily, recording, burst, measurements) are in `git show 38cef969:experiments/small/night-podwire/NOTES.md`. Earlier rounds: the owner played and said "podwire good but improve/extend" (2026-11-24) and picked the full burst (2026-11-26).
 
 ## Files
 
@@ -67,13 +67,17 @@ Physics notes kept from earlier rounds: pods hang above the wire (a pod below te
 
 ### What was built (pass line → measured)
 
+Honest order: the first slice was built before this table and its pass lines were written down; they were written the same hour, from the notes of the first play.
+
+Three choices are on for everyone, not options, and are the builder's decisions: the 9-unit snap at a winding's end, the miss marks and cause lines, the stop bar. Long exposure is a view, so play with it on still sets bests and the daily.
+
 1. **A press past a winding's end takes it.** Pass: on XII a press 5 units past the end grips node 8 (x 72); 14 units past grips nothing. Measured in Chromium (`check.mjs`), and a pull at x 68 cleared XII at par at 360×740. `EDGE` is 9 board units, page only; `grab` in `sim.js` is unchanged.
-2. **Miss marks and causes.** Pass: after a full pull on IV that leaves a pod shut, a tick stands under that pod below its tip and the line is about place, not depth. Measured: tick at 21.1 of 47.6 units, line "The crest did not reach. Try another place on the winding." Six lines by cause: short (under 97% of the pull), two crests, beat, swinging pod, tuned pod, near (85% of the height) or place. A dull knock sounds with the line. Tuned pods already show their own rings.
+2. **Miss marks and causes.** Pass: after a full pull on IV that leaves a pod shut, a tick stands under that pod below its tip and the line is about place, not depth. Measured: tick at 21.1 of 47.6 units, line "The crest did not reach. Try another place on the winding." Six lines by cause: short (the pull was not at the stop), two crests, beat, swinging pod, tuned pod, near (85% of the height) or place. A dull knock sounds with the line. Tuned pods already show their own rings.
 3. **The stop.** A bar under the finger shows how far the wire pulls and turns solid, with a buzz, at the full pull. Pass: `stop` false at 40 units and true at 86 (`check.mjs`).
 4. **Result against par.** Under the result: "At par ◆", "Under par 2 ◆◆" or "Par is 2. Fewer plucks?"; a seal is pressed on the plate and three notes of the wire sound at or under par; over par the card has an Again button (↻) and Next shortens to "Next →" so the row fits 360 px. The last plate shows its own result and "collected" beside it. Pass: IV in 4 plucks shows "Par is 2" and Again restarts IV with 0 plucks; IV in 2 shows "At par ◆", the seal and no Again. Measured in Chromium.
 5. **Book of plates.** The book button in the header (or the marks strip) opens all eighteen plates: reached ones open, each with ◆, ◆◆ or best/par, and "At par or better: n of 18". A tap plays that plate. Uses `book.best`; no new storage. Pass: 18 buttons, 13 locked on a save at V, a tap starts that plate, Escape returns to the result. Measured in Chromium.
 6. **Options on the pause card** (kit/settings.js, spread into `rec.start`): Print (Herbarium default, Blueprint; `?look=blueprint` still works for a visit), Burst (Full default, Calm: no freeze, slow motion or shake). The pause card scrolls when the options are open at 360×740.
-7. **Fixes.** Beat ring reads the ringing wire (`beatOf`; under a held pull it now runs 0 to over 0.5, was pinned at 1). Quaking grass's hand shows its lift after the release. A date the calendar lacks maps to the real day (`2026-02-30` → `2026-03-02`). On a daily board where the plate's gesture opens nothing, no hand is drawn (`cueBad`). `playSecs` added to the run record.
+7. **Fixes.** Beat ring reads the ringing wire (`beatOf`; under a held pull it now runs 0 to over 0.5, was pinned at 1). Quaking grass's hand shows its lift after the release. A date the calendar lacks maps to the real day (`2026-02-30` → `2026-03-02` in Chromium; WebKit's date parsing was not run). On a daily board where the plate's gesture opens nothing, no hand is drawn (`cueBad`). `playSecs` added to the run record.
 
 **Wildcard: Long exposure** (option, off by default). A pale band shows the highest the wire has stood at each place since the pluck, like a long-exposure photograph: a travelling crest leaves its skyline, a standing wave shows its still points. Drawn only; remove by deleting the `exposure` option and the block in `art.js wire()`.
 

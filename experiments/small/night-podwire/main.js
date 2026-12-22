@@ -83,7 +83,7 @@ const buzz = pattern => { if (!reduced.matches && save.sound && navigator.userAc
 let lastPluck = -Infinity, trail = [], frameCount = 0, parJob = null, dayPar = null;
 // Since the last pluck: the highest the wire stood under each pod (the chalk tick a miss leaves) and everywhere the
 // wire has been (the long-exposure band). Drawn only; the wire's rules never see them.
-let reach = [], envelope = null, missDepth = 0, firstRelease = null, cueBad = false, stamp = null, practice = false, shelfFrom = null;
+let reach = [], envelope = null, missFull = false, firstRelease = null, cueBad = false, stamp = null, practice = false, shelfFrom = null;
 let wasFull = false;
 const atStop = () => !!state.grip && state.grip.depth >= (state.maxPull ?? MAX_PULL) - .5;
 const EDGE = 9; // board units a press may land past the end of a winding and still take it
@@ -107,8 +107,8 @@ function freshMarks() {
 // Why the last pluck opened nothing, in the order a player can act on it: depth, then timing, then place.
 function missCause() {
   // Most plates past VI open only at the full pull (Node sweep, 2026-12-22), so anything short of the stop is 'pull
-  // farther'; a pull at the stop that still missed is about timing or place.
-  if (missDepth < (state.maxPull ?? MAX_PULL) * .97) return 'short';
+  // farther'; a pull at the stop (the same test that turns the stop bar solid) that still missed is about timing or place.
+  if (!missFull) return 'short';
   const shut = state.pods.filter(pod => !pod.open);
   if (shut.some(pod => pod.type === 'double')) return 'missDouble';
   if (state.live) return 'missBeat';
@@ -166,10 +166,10 @@ function updateFooter() {
   $('count').textContent = screen === 'won' ? resultLine() : t(n === 1 ? 'podsOne' : 'podsOther', { n: knownOpened, total: n });
   // Under the result: how it stands against par and, when it is over, a way to play the plate again at once.
   const par = parOf(), won = screen === 'won', counted = won && !practice && par != null;
-  const key = !counted ? '' : state.plucks < par ? 'underPar' : state.plucks === par ? 'atPar' : 'overPar';
+  const key = !counted ? '' : state.plucks < par ? 'underPar' : state.plucks === par ? 'atPar' : mode === 'daily' ? 'overParDaily' : 'overPar';
   const lines = [key ? t(key, { par }) : '', won && mode === 'plates' && state.level === TOTAL && book.done ? t('collected') : ''];
   $('verdict').textContent = lines.filter(Boolean).join(' · ');
-  $('verdict').className = key && key !== 'overPar' ? 'good' : '';
+  $('verdict').className = key === 'underPar' || key === 'atPar' ? 'good' : '';
   $('again').hidden = !(won && mode === 'plates' && key === 'overPar');
   if (mode === 'plates' && state.level < TOTAL) $('next').textContent = t($('again').hidden ? 'next' : 'nextShort'); // room for Again at 360 px
   $('marks').hidden = mode === 'daily';
@@ -436,11 +436,11 @@ board.addEventListener('pointerup', e => {
 function letGo() {
   const depth = state.grip.depth;
   const index = state.grip.i;
-  const byKey = pointer === KEY;
+  const byKey = pointer === KEY, full = atStop();
   pointer = null;
   if (release(state)) {
     showFeedback('');
-    pendingMiss = 'miss'; missDepth = depth; // the line is chosen when it is shown, from what the wave then did
+    pendingMiss = 'miss'; missFull = full; // the line is chosen when it is shown, from what the wave then did
     lastPluck = state.time;
     firstRelease ??= state.time;
     freshMarks();
@@ -524,7 +524,7 @@ function frame(now) {
     } else if (pendingMiss && state.time - lastPluck >= (state.rich ? 2.8 : 1)) {
       // One crossing on I–VI takes 0.78 s. Give slower reflections until the hand returns.
       showFeedback(missCause());
-      audio.tone(70, .16, .05, 'sine'); // a dull knock: nothing opened
+      audio.tone(150, .14, .05, 'triangle'); audio.noise(.03, .04, 900); // a dull knock: nothing opened
     }
     if (!running && winTime === null && state.plucks > 0 && screen === 'play') {
       running = true;
