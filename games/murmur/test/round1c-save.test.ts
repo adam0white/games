@@ -59,8 +59,8 @@ function failSaveWrites() {
 }
 
 /** A week in play, left for the title page. */
-async function leaveAWeek(seed = 17) {
-  app.tester.start(seed);
+async function leaveAWeek(seed = 17, version = GAME_VERSION) {
+  app.tester.start(seed, version);
   app.tester.skipToCard();
   button('#menu').click();
   button('#bp-title').click();
@@ -104,31 +104,36 @@ it('keeps an old week until the new one is stored', async () => {
   expect(document.getElementById('save-warning')?.textContent).toContain('could not be saved');
 }, 60_000);
 
-it('opens the saved week with the choice made just before the page closed', async () => {
-  await leaveAWeek();
-  await vi.waitFor(() => expect(document.getElementById('cont')).not.toBeNull());
-  button('#cont').click();
-  await vi.waitFor(() => expect(document.getElementById('hush')).not.toBeNull());
-  // This answer reaches the log at once. Its day has not ended, so no copy holds it.
-  app.tester.quiet();
-  const left = app.tester.state;
-  const log = localStorage.getItem(saveKey);
-  expect(log).toContain('"kind":"quiet"');
-  const db = indexedDB;
-  vi.resetModules();
-  document.body.innerHTML = '<main id="app"></main>';
-  vi.stubGlobal('indexedDB', db);
-  app = await import('../src/ui/app.ts');
-  await app.start();
-  expect(button('#cont').textContent).toContain('Resume · Mon');
-  button('#cont').click();
-  await vi.waitFor(() => expect(app.tester.state).not.toBeNull(), { timeout: 30_000 });
-  expect(app.tester.state?.inputs).toEqual(left?.inputs);
-  expect(app.tester.state?.minute).toBe(left?.minute);
-  app.tester.skipToCard();
-  app.tester.quiet();
-  expect(document.getElementById('save-warning')).toBeNull();
-}, 60_000);
+it.each(['0.15.0', GAME_VERSION])(
+  'opens the saved %s week with the choice made just before the page closed',
+  async (version) => {
+    await leaveAWeek(17, version);
+    await vi.waitFor(() => expect(document.getElementById('cont')).not.toBeNull());
+    button('#cont').click();
+    await vi.waitFor(() => expect(document.getElementById('hush')).not.toBeNull());
+    // This answer reaches the log at once. Its day has not ended, so no copy holds it.
+    app.tester.quiet();
+    const left = app.tester.state;
+    const log = localStorage.getItem(saveKey);
+    expect(log).toContain('"kind":"quiet"');
+    const db = indexedDB;
+    vi.resetModules();
+    document.body.innerHTML = '<main id="app"></main>';
+    vi.stubGlobal('indexedDB', db);
+    app = await import('../src/ui/app.ts');
+    await app.start();
+    expect(button('#cont').textContent).toContain('Resume · Mon');
+    button('#cont').click();
+    await vi.waitFor(() => expect(app.tester.state).not.toBeNull(), { timeout: 30_000 });
+    expect(app.tester.state?.version).toBe(version);
+    expect(app.tester.state?.inputs).toEqual(left?.inputs);
+    expect(app.tester.state?.minute).toBe(left?.minute);
+    app.tester.skipToCard();
+    app.tester.quiet();
+    expect(document.getElementById('save-warning')).toBeNull();
+  },
+  60_000,
+);
 
 it('plays the week again from its choices when the copy is gone', async () => {
   const log = await leaveAWeek();

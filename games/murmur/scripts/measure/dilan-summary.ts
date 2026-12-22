@@ -7,7 +7,7 @@ import type { PolicyResult } from './dilan-sample.ts';
 interface Shard {
   edition: string;
   variant: string;
-  strengths: Record<string, number>;
+  strengths: Record<string, number | number[]>;
   results: PolicyResult[];
 }
 
@@ -15,14 +15,17 @@ const [source, destination, minimum = '20'] = process.argv.slice(2);
 if (!source || !destination) throw Error('Pass the shard directory and output directory.');
 
 const groups = new Map<string, Shard>();
+let edition: string | undefined;
 for (const filename of readdirSync(source)) {
   if (
-    !/^dilan-(?:baseline|pull-full|tired-pull)-(?:first|against|random|quiet|naive|contrarian|thoughtful)(?:-\d+-of-\d+)?\.json$/u.test(
+    !/^dilan-(?:baseline|pull-full|pull-weekly|tired-pull)-(?:first|against|random|quiet|naive|contrarian|thoughtful)(?:-\d+-of-\d+)?\.json$/u.test(
       filename,
     )
   )
     continue;
   const shard: Shard = JSON.parse(readFileSync(join(source, filename), 'utf8'));
+  edition ??= shard.edition;
+  if (shard.edition !== edition) throw Error('Use a separate directory for each edition.');
   if (!Array.isArray(shard.results)) throw Error(`Missing policy results in ${filename}`);
   const policy = shard.results[0]?.policy;
   if (!policy) continue;
@@ -101,7 +104,7 @@ const summary = [...groups].map(([key, group]) => {
       }),
     };
   });
-  return { key, seeds, strengths: group.strengths, weeks, runs };
+  return { key, edition, seeds, strengths: group.strengths, weeks, runs };
 });
 const policyLabels: Record<string, string> = {
   first: 'First option',
@@ -114,6 +117,7 @@ const policyLabels: Record<string, string> = {
 };
 const variantLabels: Record<string, string> = {
   'pull-full': 'Full pull strength',
+  'pull-weekly': 'Full pull in weeks one and three',
   'tired-pull': 'Stronger pull when tired',
 };
 const ordered = summary.sort((a, b) => a.key.localeCompare(b.key));
@@ -150,7 +154,7 @@ const curves = ordered.flatMap(({ key, weeks }) =>
   ),
 );
 const table = [
-  '# Dilan policy measurements',
+  `# Dilan policy measurements for ${edition}`,
   '',
   'Card shares use all shown cards. Opposed losses use only direct disagreements with the unborrowed other voice. Player advice counts when the option chosen matches it, including agreement. Ending counts are per seed. Promises pool all seeds in each row.',
   '',

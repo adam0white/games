@@ -1,14 +1,23 @@
 import { exportRun, forkRun, readRunHistory } from '@adam0white/human-framework';
 import { describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import { GAME_VERSION, isEdition, requireCurrentEdition, START_FRESH } from '../src/sim/edition.ts';
+import {
+  GAME_VERSION,
+  is016Text,
+  isEdition,
+  requireCurrentEdition,
+  START_FRESH,
+} from '../src/sim/edition.ts';
 import { callFacts } from '../src/sim/facts.ts';
 import { cardView, ctxOf, newGame, queueInput, runToCard, trustOf } from '../src/sim/game.ts';
 import { momentById } from '../src/sim/moments.ts';
 import type { GameState } from '../src/sim/types.ts';
 import { weekTwoThreads } from '../src/sim/week2.ts';
 
-it('knows one edition, and no earlier one', () => {
+it('plays two editions and reserves the new text for 0.16.0', () => {
+  expect(isEdition('0.15.0')).toBe(true);
+  expect(is016Text(ctxOf(newGame(17, '0.15.0')))).toBe(false);
+  expect(is016Text(ctxOf(newGame(17)))).toBe(true);
   expect(isEdition(GAME_VERSION)).toBe(true);
   for (const version of [
     '0.9.2',

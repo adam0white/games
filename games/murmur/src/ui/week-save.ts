@@ -5,7 +5,7 @@
  */
 import { exportRunCopy, type RunCopy, restoreRunCopy } from '@adam0white/human-framework';
 import { assertCastMetadata } from '../sim/cast-authority.ts';
-import { GAME_VERSION, isEdition, TWO_WEEK_VERSION } from '../sim/edition.ts';
+import { CONTINUING_VERSION, isEdition, TWO_WEEK_VERSION } from '../sim/edition.ts';
 import { playOn } from '../sim/game.ts';
 import type { MurmurHf4 } from '../sim/hf4-game.ts';
 import type { GameState, Input } from '../sim/types.ts';
@@ -180,7 +180,7 @@ async function rebuildWeek(log: WeekLog, show: (day: number) => void): Promise<G
 }
 
 export async function openWeek(log: WeekLog, show: (day: number) => void): Promise<GameState | null> {
-  if (log.version === TWO_WEEK_VERSION) return rebuildWeek({ ...log, version: GAME_VERSION }, show);
+  if (log.version === TWO_WEEK_VERSION) return rebuildWeek({ ...log, version: CONTINUING_VERSION }, show);
   const packed = await inStore<Uint8Array<ArrayBuffer> | undefined>('readonly', (store) =>
     store.get(log.id),
   ).catch(() => undefined);

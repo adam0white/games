@@ -8,24 +8,16 @@ import { choicesThatLedHere } from '../src/ui/choices.ts';
 import { momentRecords } from '../src/ui/journal.ts';
 import { finalNoteLabel } from '../src/ui/presentation.ts';
 import { morningAfter } from '../src/ui/remembered.ts';
-import { openWeek, readLog, weekLog } from '../src/ui/week-save.ts';
 import { type Player, playWeek } from './played-week.ts';
 
 const against: Player = (card) => ({ option: card.options.find((id) => id !== card.pullTo)! });
 
-it('follows the second week, remembers its own days, and ends the story on the third Saturday', async () => {
+it('follows the second week, remembers its own days, and ends the story on the third Saturday', () => {
   const state = newGame(17);
   playWeek(17, against, { from: state });
   queueInput(state, { kind: 'next' });
   playWeek(17, against, { from: state });
-  // A finished two-week story from the edition before goes on from its inputs.
-  const log = { ...weekLog(state, 'two-weeks', 0), version: '0.14.0' };
-  expect(readLog(JSON.stringify({ ...log, guests: true }))).toBeNull();
-  const opened = await openWeek(readLog(JSON.stringify(log))!, () => {});
-  expect(opened?.version).toBe(state.version);
-  expect(opened?.facts).toEqual(state.facts);
-  expect(opened?.final).toEqual(state.final);
-  expect(canAnotherWeek(opened!)).toBe(true);
+  expect(canAnotherWeek(state)).toBe(true);
 
   anotherWeek(state);
   const { shown } = playWeek(17, against, { from: state });

@@ -1,5 +1,7 @@
 # Current Murmur rules
 
+2026-12-21. New weeks use 0.16.0. Saved 0.15.0 weeks keep the 0.15.0 rules and text. A local 0.14.0 log still replays into 0.15.0, including at the second Saturday. The existing exception for 0.14.0 guests remains. See [the measurements](other-voice-0.16.md) and the three runs pinned in `test/edition.test.ts`.
+
 Decision, 2026-12-16: the owner reversed the cut below: "Keep Dilan's third week, we'll improve quality later." Edition 0.15.0 is three weeks long. The third week follows the new second week in the one story, with a tap strength of 0.6. Only lines that contradicted the second week were changed. The outcomes week stays out: it was a separate story for the same six days. A 0.14.0 week is played again from its inputs and goes on, because its two weeks play the same here.
 
 Reversed on 2026-12-16. Decision, 2026-12-15: the story is two weeks long, as edition 0.14.0. The third week and the outcomes week (0.13.1 and 0.13.2) are removed. They repeated the first week's route with new labels, asked about the alarm every day, and nothing in them needed the first two weeks to have happened. The second week was rebuilt around one question, whether Ece can close the depot on Friday without Dilan. This replaces the campaign decision of 2026-10-29 below. The removed weeks are in git, last at commit b0ec71ae.

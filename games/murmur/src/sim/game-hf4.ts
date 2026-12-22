@@ -4,7 +4,7 @@ import { canonicalPersona } from '@adam0white/lab-client';
  * The Two Voices: the day host. Pure and deterministic: state is plain JSON, and every player input is stamped
  * with the sim minute it applies at, so replaying the same seed and input log rebuilds the same state (`replay`).
  *
- * Covers: two authored weeks, the offstage weekend between them, edition-preserving replay, and one HF decision
+ * Covers: three authored weeks, the offstage weekends between them, edition-preserving replay, and one HF decision
  * per moment with two voices (`you` and `pull`, each with its own trust), her answer in HF's words, prompts and turning away (HF promptings), the evening review (HF
  * review: `ruminating` by default, `accounting` on nights she writes the day down), the hours between moments lived
  * through HF (commute, work, meals, sleep). Learned mornings use ordinary HF choices.
@@ -22,7 +22,7 @@ import { assertCastMetadata } from './cast-authority.ts';
 import type { CastChapter } from './cast-chapter.ts';
 import { releaseCastSource } from './cast-source.ts';
 import { DAY0, dayStart, LABEL, PULL, promiseReview, REVIEW_AT, WAKE, YOU } from './dilan-content.ts';
-import { CAST_RULES, GAME_VERSION, requireCurrentEdition, STRENGTHS, tapStrength } from './edition.ts';
+import { CAST_RULES, GAME_VERSION, requireCurrentEdition, strengthsFor, tapStrength } from './edition.ts';
 import {
   callFacts,
   coffeeCount,
@@ -214,28 +214,43 @@ export function optionsOf(s: GameState, m: Moment): Opt[] {
   return castOptions(s, m, typeof m.options === 'function' ? m.options(c) : m.options);
 }
 
-const holdsLeft = (s: GameState) => Math.max(0, STRENGTHS.holdsPerDay - s.stats.insisted);
+const holdsLeft = (s: GameState) => Math.max(0, strengthsFor(s.version).holdsPerDay - s.stats.insisted);
 export const insistCarries = (s: GameState) => holdsLeft(s) > 0;
 
 type Suggestion = { option: string; insist: boolean; whisper?: boolean };
 
 /** Preview and submission use the same trust-dependent advice strength. */
 function suggestionFor(s: GameState, said: Suggestion) {
+  const rules = strengthsFor(s.version);
   const tap = tapStrength(weekOf(s.day), trustOf(s, YOU));
   const insist = said.insist && insistCarries(s);
   return {
     option: said.option,
     insist,
-    strength: insist
-      ? Math.max(STRENGTHS.hold, tap)
-      : Math.min(1, tap + (said.whisper ? STRENGTHS.whisperBonus : 0)),
+    strength: insist ? Math.max(rules.hold, tap) : Math.min(1, tap + (said.whisper ? rules.whisperBonus : 0)),
   };
 }
 
 function pullFor(s: GameState, m: Moment, c: Ctx, card: NonNullable<GameState['card']>) {
-  const rules = STRENGTHS;
+  const rules = strengthsFor(s.version);
+  // completedChoices walks the ordered facts, which also survive a recent-history copy.
+  // A quiet choice counts. An offscreen decision does not. Borrowed speech never insists.
+  // In week one the pencil can insist only while she trusts it at least as much as you.
+  const n = rules.insistAfter;
+  const recent =
+    n && !card.borrowed && m.alone === undefined
+      ? Object.keys(c.chosen)
+          .map(momentById)
+          .filter((past) => past.alone === undefined && weekOf(past.day) === c.week)
+          .slice(-n)
+      : [];
   return {
     option: m.pull.to,
+    insist:
+      n > 0 &&
+      (c.week > 1 || trustOf(s, PULL) >= trustOf(s, YOU)) &&
+      recent.length === n &&
+      recent.every((past) => c.chosen[past.id] !== castMoment(s, past).pull.to),
     strength:
       Math.min(
         1,

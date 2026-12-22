@@ -14,7 +14,7 @@ it('refuses older saves and starts with a plain start-fresh message', () => {
 
 it('starts the current edition', () => {
   const state = game.newGame(17);
-  expect(state.version).toBe('0.15.0');
+  expect(state.version).toBe('0.16.0');
   expect(state.hf.run).toBeDefined();
 });
 
@@ -91,9 +91,9 @@ const firstBedtime: readonly Input[] = [
   ...[576436, 576506, 576641, 576761, 576921, 577091, 577291].map((at): Input => ({ kind: 'quiet', at })),
 ];
 
-// A changed hash means changed rules. Saves hold their own copy, so a change here breaks none of them.
+// Keep the original 0.15.0 control even when the default edition moves.
 it('replays the edition to its first bedtime hash and resumes it from a cold notebook', () => {
-  const state = game.replay(17, firstBedtime);
+  const state = game.replay(17, firstBedtime, undefined, '0.15.0');
   expect(state.phase).toBe('evening');
   const raw = game.cloneState(state);
   expect(createHash('sha256').update(canonicalPersona(raw)).digest('hex')).toBe(
@@ -103,6 +103,6 @@ it('replays the edition to its first bedtime hash and resumes it from a cold not
   expect(game.cloneState(cold)).toEqual(raw);
   game.queueInput(state, { kind: 'next' });
   game.queueInput(cold, { kind: 'next' });
-  expect(cold.version).toBe(game.GAME_VERSION);
+  expect(cold.version).toBe('0.15.0');
   expect(game.cloneState(cold)).toEqual(game.cloneState(state));
 }, 60_000);

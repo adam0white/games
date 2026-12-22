@@ -1,7 +1,7 @@
 /** Conditional card readings use HF's detached preview and the person's own evidence. */
 import { preview } from '@adam0white/human-framework';
 import type { MurmurHf4 } from './hf4-game.ts';
-import { momentInputs } from './hf4-moment.ts';
+import { momentInputs, type Pull } from './hf4-moment.ts';
 import { readDilan } from './hf4-read.ts';
 import type { Opt } from './types.ts';
 
@@ -12,7 +12,7 @@ export function previewChoice(
     at: number;
     place: string;
     options: readonly Opt[];
-    pull: { option: string; strength: number; borrowed: boolean };
+    pull: Pull;
     said: { option: string; insist: boolean; strength?: number };
     fulfills: Readonly<Record<string, readonly string[]>>;
     advances?: Readonly<Record<string, readonly string[]>>;
