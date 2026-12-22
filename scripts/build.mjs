@@ -5,6 +5,7 @@ import { registry, run, head, clean } from './context.mjs';
 import { manifest, packageReleaseMetadata, scopedHeaders, scopedRedirects, secondHostHeaders } from './lib.mjs';
 import { validateGame } from './game.mjs';
 import { isProbe } from '../src/probe.mjs';
+import { offlineGames } from './offline-games.mjs';
 import { planExperiments } from './experiments.mjs';
 if (!registry.games.length) throw new Error('Cannot build an empty game registry');
 const commit = head();
@@ -72,6 +73,8 @@ for (const { slug, from } of experiments) {
 // Which build a page is (bead lab-g0cc: playtests could not tell). /kit/build.json names the commit and its date; both come
 // from git, so the same commit always builds the same file.
 if (existsSync('dist/kit')) writeFileSync('dist/kit/build.json', JSON.stringify({ commit: commit.slice(0, 8), committed: run('git', ['show', '-s', '--format=%cI', commit]) }) + '\n');
+// One index lets the worker check played games offline without fetching a list per game.
+writeFileSync('dist/kit/offline-games.json', JSON.stringify(offlineGames('dist')) + '\n');
 // Every built file must be one the Worker serves (src/probe.mjs), checked as the Worker would see it.
 const topLevel = readdirSync('dist');
 for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true })) {

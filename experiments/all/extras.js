@@ -45,9 +45,7 @@ async function build(opts) {
   body.append(row(t('setSound'), t('setSoundNote'), read(SOUND) !== '0', on => write(SOUND, on ? '1' : '0')));
   try {
     const off = await part(import('/kit/offline.js'));
-    // Offered where copies are on by default, or where this browser already chose them: the sheet is not a new way in for
-    // the browsers that stay opt-in (kit/offline.js byDefault, bead lab-wxtv).
-    if (off.siteHost() && (off.byDefault() || off.allowed())) body.append(row(t('setOffline'), t('setOfflineNote'), off.allowed(), on => off.setOffline(on)));
+    if (off.siteHost()) appSettings(body, row, off, t, two(opts.lang()));
   } catch { /* no offline row */ }
   // The recording switch is the lab's own (kit/lab.js toggle): the same words and the same effect as in every game,
   // including deleting the stored player id when it is switched off. The root page itself records nothing.
@@ -66,4 +64,89 @@ async function build(opts) {
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   d.showModal();
   return d;
+}
+
+// A late install offer can arrive while the sheet is open.
+let redrawInstall;
+globalThis.addEventListener?.('picnic-install', () => { if (sheet) redrawInstall?.(); });
+
+function appSettings(body, row, off, t, lang) {
+  const action = (text, run) => {
+    const button = el('button', 'set-action', text); button.type = 'button';
+    button.addEventListener('click', run); return button;
+  };
+  const link = (text, path) => {
+    const a = el('a', '', text); a.href = path + (lang === 'tr' ? '?lang=tr' : ''); return a;
+  };
+  const install = el('div', 'set-app');
+  body.append(install);
+  redrawInstall = () => {
+    install.replaceChildren();
+    const kind = off.installKind();
+    if (kind === 'prompt') install.append(action(t('install'), async () => {
+      try { await off.promptInstall(); } catch { /* the browser withdrew the offer */ }
+      redrawInstall();
+    }));
+    if (kind === 'ios') {
+      const saves = link(t('saves'), '/you/'); saves.hash = 'local-saves';
+      install.append(el('b', '', t('install')), el('p', '', t('ios')), el('p', '', t('carry')), saves);
+    }
+  };
+  redrawInstall();
+  if (!off.copiesAvailable()) return;
+  const status = el('p'), games = el('div', 'set-copies'), details = el('details'), list = el('div');
+  status.setAttribute('role', 'status');
+  details.append(el('summary', '', t('choose')), list);
+  const retry = action(t('retry'), () => update());
+  const toggle = row(t('setOffline'), t('setOfflineNote'), off.allowed(), async (on, input) => {
+    input.disabled = true;
+    await off.setOffline(on);
+    input.checked = off.allowed();
+    input.disabled = false;
+    if (input.checked !== on) { status.textContent = t('unavailable'); return; }
+    update();
+  });
+  const panel = el('div', 'set-app');
+  panel.append(el('p', '', t('onlineOnly')), status, retry, games, details);
+  body.append(toggle, panel);
+  const check = toggle.querySelector('input');
+  const title = game => game.name[lang] || game.name.en;
+  async function update(href) {
+    retry.hidden = true;
+    if (!off.allowed()) {
+      status.textContent = ''; games.replaceChildren(); list.replaceChildren(); details.hidden = true; return;
+    }
+    check.disabled = true;
+    for (const b of list.querySelectorAll('button')) b.disabled = true;
+    status.textContent = t(href ? 'copying' : 'checking');
+    try {
+      const data = await off.copies(href);
+      const copied = data.games.filter(game => game.copied);
+      const size = (data.bytes / 1e6).toLocaleString(lang, { maximumFractionDigits: 2 });
+      status.textContent = t('stored', { size });
+      games.replaceChildren(el('b', '', t('savedGames')));
+      if (!copied.length) games.append(el('p', '', t('noCopies')));
+      for (const game of copied) games.append(link(title(game), game.href));
+      if (copied.some(game => !game.complete)) games.append(el('p', '', t('partial')));
+      list.replaceChildren(); details.hidden = false;
+      for (const game of data.games) {
+        const line = el('div', 'set-game'), name = title(game);
+        line.append(el('span', '', name));
+        if (game.complete) line.append(el('small', '', t('kept')));
+        else {
+          const button = action(t('keep'), () => { button.textContent = t('copying'); update(game.href); });
+          button.setAttribute('aria-label', t('keep') + ' · ' + name);
+          line.append(button);
+        }
+        if (game.href === href && (!data.ok || !game.complete)) {
+          const message = el('p', '', t('copyFailed')); message.setAttribute('role', 'alert'); line.append(message);
+        }
+        list.append(line);
+      }
+    } catch {
+      status.textContent = t('unavailable'); retry.hidden = false;
+      details.hidden = true; games.replaceChildren();
+    } finally { check.disabled = false; }
+  }
+  update();
 }

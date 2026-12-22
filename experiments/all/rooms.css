@@ -104,3 +104,15 @@ body.room > .rtop, body.room > .rooms { visibility: visible; animation: none; }
 .sheet .set-ask { min-height: 44px; padding: 0; border: 0; background: none; color: var(--r-amber); font: 600 14px/1.3 var(--r-sans); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .sheet-foot { display: flex; flex-wrap: wrap; gap: 0 18px; border-top: 1px solid #ffffff1a; padding-top: 6px; }
 .sheet-foot a { display: inline-flex; align-items: center; min-height: 44px; color: var(--r-dim); font: 500 14px/1 var(--r-sans); text-underline-offset: 3px; }
+
+/* Install and offline controls stay inside the scrolling Settings sheet. */
+#settings { overflow-y: auto; overscroll-behavior: contain; }
+#settings .sheet-head { z-index: 1; }
+.set-app:not(:empty) { padding: 10px 0; border-top: 1px solid #ffffff1a; }
+.set-app p, .set-game small { margin: 4px 0; font: 14px/1.45 var(--r-sans); color: var(--r-dim); }
+.set-app a, .set-app summary { color: var(--r-amber); padding: 12px 0; cursor: pointer; }
+.set-app a { display: inline-block; margin-right: 14px; }
+.set-copies b { display: block; margin-top: 12px; }
+.set-game { display: flex; flex-wrap: wrap; gap: 6px; padding: 9px 0; border-top: 1px solid #ffffff1a; align-items: center; justify-content: space-between; }
+.set-action { min-height: 44px; padding: 8px 12px; border: 1px solid var(--r-line); border-radius: 12px; color: var(--r-paper); background: #0003; font: 500 14px/1.3 var(--r-sans); cursor: pointer; }
+.set-action:disabled { opacity: .65; }

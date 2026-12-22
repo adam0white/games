@@ -19,12 +19,24 @@ const WORDS = {
   en: { games: 'picnic', small: 'pocket', today: 'daily', party: 'party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
     settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on the Picnic page.',
     setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Pocket page sounds', setSoundNote: 'Each game has its own Sound switch.',
-    setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.', about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
+    install: 'Install app', ios: 'In Safari, tap Share, then Add to Home Screen. The app starts with its own empty storage.',
+    carry: 'Back up all in Safari, then restore from a file in the app. You can also use an account for supported saves.', saves: 'Saves and account',
+    setOffline: 'Offline', setOfflineNote: 'Keep copies as you play. Turning this off removes the copies. Game saves stay.',
+    onlineOnly: 'Crumbwar, Haul (including ranked play), Cinderhill rooms, clubs and scoreboards need a connection. Lantern and story games aren’t included here.',
+    stored: '{size} MB on this device', savedGames: 'Games on this device', noCopies: 'No games copied yet.', choose: 'Choose solo games',
+    keep: 'Keep this game for offline play', checking: 'Checking copies…', copying: 'Copying…', kept: 'Copied', partial: 'Some files may still need a connection.',
+    copyFailed: 'Couldn’t finish copying. Check your connection and free space, then try again.', unavailable: 'Can’t check copies right now. Try again when connected.', retry: 'Try again', about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
   // The rooms' names and "Party" (2026-12-16): this Turkish has not been read by a native speaker.
   tr: { games: 'piknik', small: 'cep', today: 'günlük', party: 'parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
     settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Piknik sayfasındaki kısa döngüler.',
     setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Cep sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
-    setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.', about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
+    install: 'Uygulamayı yükle', ios: 'Safari’de Paylaş’a, ardından Ana Ekrana Ekle’ye dokun. Uygulama kendi boş depolama alanıyla açılır.',
+    carry: 'Safari’de Tümünü yedekle’yi, ardından uygulamada Dosyadan geri yükle’yi seç. Desteklenen kayıtlar için hesap da kullanabilirsin.', saves: 'Kayıtlar ve hesap',
+    setOffline: 'Çevrimdışı', setOfflineNote: 'Oynarken kopya tut. Kapatınca kopyalar silinir. Oyun kayıtların kalır.',
+    onlineOnly: 'Crumbwar, Haul (dereceli oyun dahil), Cinderhill odaları, kulüpler ve puan tabloları internet bağlantısı gerektirir. Fener ve hikâye oyunları bu listeye dahil değil.',
+    stored: 'Bu cihazda {size} MB', savedGames: 'Bu cihazdaki oyunlar', noCopies: 'Henüz oyun kopyalanmadı.', choose: 'Tek kişilik oyunları seç',
+    keep: 'Bu oyunu çevrimdışı oynamak için sakla', checking: 'Kopyalar kontrol ediliyor…', copying: 'Kopyalanıyor…', kept: 'Kopyalandı', partial: 'Bazı dosyalar için bağlantı gerekebilir.',
+    copyFailed: 'Kopyalama tamamlanamadı. Bağlantını ve boş alanı kontrol edip tekrar dene.', unavailable: 'Kopyalar şu anda kontrol edilemiyor. Bağlandığında tekrar dene.', retry: 'Tekrar dene', about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
 };
 export const ROOMS = { small: '/small/', games: '/', today: '/today/', party: '/party/' };
 // When this browser last opened Party: a time in ms. Nothing else about the visit is kept.

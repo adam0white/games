@@ -1,5 +1,5 @@
 // Browser runs of the site's service worker (kit/sw.js at /sw.js, kit/offline.js; bead lab-wece), one engine a run:
-//   PLAYWRIGHT=<dir with playwright> node experiments/kit/check/offline.mjs webkit|chromium [--bytes]
+//   PLAYWRIGHT=<dir with playwright> node experiments/kit/check/offline.mjs webkit|chromium|firefox [--bytes]
 // The checkout is served through the real Worker module (createHandler) by a local server that answers the way
 // production does: Cache-Control public, max-age=0, must-revalidate on files and pages, an ETag, and 304 for a match.
 // http://localhost:<port> stands in for pocketpicnic.party and http://127.0.0.1:<port> for play.adamwhite.work.
@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { createHandler } from '../../../src/worker.mjs';
+import { offlineGames } from '../../../scripts/offline-games.mjs';
 import { scopedHeaders } from '../../../scripts/lib.mjs';
 import { ENDPOINT } from '../lab.js';
 
@@ -31,7 +32,7 @@ const SECOND = 'https://pocketpicnic.party', PLAY = 'https://play.adamwhite.work
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.unityweb': 'application/octet-stream', '.wasm': 'application/wasm' };
 // A "deploy": a path served with other bytes from now on.
-const deployed = new Map();
+const deployed = new Map([['/kit/offline-games.json', JSON.stringify(offlineGames(join(root, 'experiments')))]]);
 // Paths whose request fails at the network (the connection is closed), and paths answered 200 text/html (an error page
 // under a file's name).
 const broken = new Set(), wrongType = new Set();
@@ -104,7 +105,17 @@ const NEW = `http://localhost:${port}`, OLD = `http://127.0.0.1:${port}`;
 // ---- The browser ------------------------------------------------------------------------------------------------
 const browser = await pw[engine].launch();
 let failures = 0;
-const ok = (name, fn) => fn().then(() => console.log(`ok   ${engine} ${name}`), error => { failures++; console.log(`FAIL ${engine} ${name}: ${error.message.split('\n')[0]}`); });
+async function ok(name, fn) {
+  const before = new Map(deployed);
+  try { await fn(); console.log(`ok   ${engine} ${name}`); }
+  catch (error) { failures++; console.log(`FAIL ${engine} ${name}: ${error.message.split('\n')[0]}`); }
+  finally {
+    // A failed assertion can leave a tab and a simulated deploy running into the next measurement.
+    await Promise.all(browser.contexts().map(context => context.close()));
+    deployed.clear(); for (const [path, body] of before) deployed.set(path, body);
+    broken.clear(); wrongType.clear();
+  }
+}
 
 // A context like a returning player's phone: the check key that lets kit/offline.js register under automation (optOut
 // sets kit:offline = 0), lab sends allowed on localhost, and the lab endpoint answered in the page while `lab.up` is true.
@@ -183,11 +194,12 @@ await ok('(1) registers on the second host, not on the first', async () => {
     assert.deepEqual(await cached(later.page), [], 'and its copies are deleted by the visit after');
     await later.context.close();
   }
-  // The other two pages that load kit/offline.js, each under its own Content-Security-Policy.
-  for (const path of ['/today/', '/small/']) {
+  // The other pages that load kit/offline.js, each under its own Content-Security-Policy.
+  for (const path of ['/today/', '/small/', '/party/']) {
     const other = await phone();
     await other.page.goto(`${NEW}${path}`); await other.page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 10000 });
     assert.deepEqual(await registrations(other.page), [`${NEW}/`], `${path} registers`);
+    assert.equal(await other.page.locator('link[rel="manifest"]').getAttribute('href'), '/manifest.webmanifest');
     await settle(other.page); assert.deepEqual(other.page.errors, [], path); await other.context.close();
   }
 });
@@ -207,7 +219,10 @@ await ok('(2)(3)(5)(6)(7) offline play, needs-connection page, the lab record on
   page.on('response', watch);
   await page.goto(`${NEW}/lantern/`); await page.waitForLoadState('load'); await sleep(1500);
   page.off('response', watch);
-  assert.equal(await controlled(page), true, 'the Lantern page is controlled (so this is a real test of passing)');
+  if (!await controlled(page)) {
+    const active = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration(location.href))?.active?.state);
+    assert.fail(`the Lantern page is controlled: no controller at ${page.url()}, matching registration ${active || 'absent'}, scopes ${await registrations(page)}`);
+  }
   assert.equal(await page.evaluate(() => globalThis.__deploy), 'save-v2', 'Lantern runs the network copy of a kit file the worker holds');
   assert.ok(seen.some(p => p === '/kit/names.js') || seen.some(p => p === '/kit/community.js'), `Lantern's nested kit imports were loaded: ${seen.filter(p => p.startsWith('/kit/')).join(' ')}`);
   assert.deepEqual(answered, [], 'no Lantern response came from the worker');
@@ -279,6 +294,23 @@ await ok('(2)(3)(5)(6)(7) offline play, needs-connection page, the lab record on
   console.log(`     ${engine}: offline run sent ${afterReconnect ? 'on reconnect' : 'on the next load, not on reconnect'}`);
   assert.deepEqual(page.errors.filter(e => !/Load failed|Failed to fetch|NetworkError|network/i.test(e)), []);
   await context.close();
+});
+
+await ok('Settings keeps an unplayed game and lists it on a Turkish offline miss', async () => {
+  const { context, page } = await phone();
+  try {
+    await page.goto(`${NEW}/?lang=en#settings`);
+    await page.locator('#settings .set-app summary').click();
+    await page.locator('#settings [aria-label="Keep this game for offline play · Night Vine"]').click();
+    await page.locator('#settings .set-copies a[href="/vine/"]').waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('hub:opened')), null);
+    await context.setOffline(true);
+    await page.goto(`${NEW}/cinderhill/?lang=tr`);
+    await page.locator('nav a[href="/vine/?lang=tr"]').click();
+    await vinePlayable(page);
+    await page.goto(`${NEW}/you/?lang=tr`);
+    assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'), '/manifest.webmanifest');
+  } finally { await context.close(); }
 });
 
 await ok('a first offline visit to Daily and You starts their controls from the precache', async () => {
@@ -372,10 +404,16 @@ await ok('(9) Exile: its Unity build is copied when played and opens offline', a
   await page.goto(`${NEW}/`); await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true)); await settle(page);
   await page.goto(`${NEW}/exile/`); await page.waitForLoadState('load');
   const build = ['/exile/Build/webgl.loader.js', '/exile/Build/webgl.data.unityweb', '/exile/Build/webgl.framework.js.unityweb', '/exile/Build/webgl.wasm.unityweb'];
-  for (let t = 0; t < 100 && !build.every(b => log.some(e => e.path === b)); t++) await sleep(200);
-  await sleep(2500);
-  const copies = await cached(page);
-  for (const b of build) assert.ok(copies.includes(`pp-offline-v1 ${b}`), `${b} copied`);
+  // The server logs before sending the body. A completed cache.put, not a
+  // fixed delay after that log entry, is what the offline navigation needs.
+  await page.waitForFunction(async paths => {
+    const cache = await caches.open('pp-offline-v1');
+    return (await Promise.all(paths.map(path => cache.match(path)))).every(Boolean);
+  }, build, { timeout: 25000, polling: 250 }).catch(async error => {
+    const copies = await cached(page);
+    const missing = build.filter(b => !copies.includes(`pp-offline-v1 ${b}`));
+    assert.fail(`Exile missing ${missing.join(', ')}, controlled=${await controlled(page)}, status=${await page.textContent('#status')}, errors=${page.errors.join(' | ')}: ${error.message}`);
+  });
   const failed = []; page.on('requestfailed', r => failed.push(new URL(r.url()).pathname));
   // Offline first, then count: requests already on their way (the worker copying the root page's files) are not offline ones.
   await context.setOffline(true); await sleep(500);

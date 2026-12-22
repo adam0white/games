@@ -1,5 +1,5 @@
 // Registers the site's service worker (kit/sw.js, served at /sw.js; bead lab-wece) so pages and games played once
-// open again without a connection, and links the web app manifest. Loaded by the root page, /today/, /small/ and /party/ only,
+// open again without a connection, and links the web app manifest. Loaded by the four rooms and /you/ (manifest only),
 // never by a game: Lantern is frozen (docs/playtest/lantern-freeze.md), and one registration covers the whole site.
 //
 // Only on pocketpicnic.party. Never on play.adamwhite.work, whose move page unregisters service workers there
@@ -46,6 +46,7 @@ export function allowed(loc = globalThis.location, nav = globalThis.navigator, s
 }
 
 async function run() {
+  if (!siteHost()) return;
   const sw = navigator.serviceWorker;
   if (!sw) return;
   if (!ON || optedOut()) {
@@ -72,12 +73,50 @@ export function setOffline(want, store = storage()) {
   return run().catch(() => {});
 }
 
-if (globalThis.document) {
-  // The manifest names the root page as start_url; only the root page links it.
-  if (siteHost() && location.pathname === '/' && !document.querySelector('link[rel="manifest"]')) {
+// Catch the browser's one-use offer before the lazy Settings sheet opens. No storage or recording.
+let offer = null, installed = false;
+export function installKind(nav = navigator, standalone = globalThis.matchMedia?.('(display-mode: standalone)').matches) {
+  if (installed || standalone || nav.standalone) return null;
+  if (offer) return 'prompt';
+  const ua = nav.userAgent || '';
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
+  return ios && /Version\/.*Safari\//.test(ua) && !/(?:CriOS|FxiOS|EdgiOS|OPiOS)\//.test(ua) ? 'ios' : null;
+}
+export async function promptInstall() {
+  if (installKind() !== 'prompt') return;
+  const current = offer; offer = null;
+  await current.prompt();
+}
+
+export const copiesAvailable = () => ON && siteHost() && !!navigator.serviceWorker;
+export async function copies(href) {
+  if (!copiesAvailable() || !allowed()) throw new Error('Offline disabled');
+  const { port1, port2 } = new MessageChannel();
+  let timer, closed = false;
+  try {
+    return await new Promise((resolve, reject) => {
+      const fail = () => reject(new Error('Copy unavailable'));
+      timer = setTimeout(fail, href ? 120000 : 15000);
+      port1.onmessage = ({ data }) => data ? resolve(data) : fail();
+      navigator.serviceWorker.ready.then(({ active }) => {
+        if (closed || !active || new URL(active.scriptURL).pathname !== SCRIPT || !allowed()) return fail();
+        active.postMessage({ type: href ? 'keep' : 'inventory', href }, [port2]);
+      }).catch(fail);
+    });
+  } finally { closed = true; clearTimeout(timer); port1.close(); }
+}
+
+if (globalThis.document && siteHost() && ['/', '/today/', '/party/', '/small/', '/you/'].includes(location.pathname)) {
+  if (!document.querySelector('link[rel="manifest"]')) {
     const link = document.createElement('link'); link.rel = 'manifest'; link.href = MANIFEST; document.head.append(link);
   }
-  const go = () => run().catch(() => {});
-  // After load, so registering and copying never compete with the page's own first files.
-  if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
+  // /you/ allows no workers in its CSP. Only rooms have a Settings sheet.
+  if (location.pathname !== '/you/') {
+    const changed = () => dispatchEvent(new Event('picnic-install'));
+    addEventListener('beforeinstallprompt', event => { event.preventDefault(); offer = event; changed(); });
+    addEventListener('appinstalled', () => { installed = true; offer = null; changed(); });
+    const go = () => run().catch(() => {});
+    // After load, so registering and copying never compete with the page's own first files.
+    if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
+  }
 }

@@ -8,10 +8,13 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { createHandler, SW_HEADERS } from '../src/worker.mjs';
 import { playOnlyPaths, reservedPaths, movePath, secondHost, playHost } from '../worker-settings.mjs';
+import { offlineGames } from './offline-games.mjs';
 import { allowed, siteHost, optedOut, byDefault, DEFAULT_ON } from '../experiments/kit/offline.js';
 
 const registry = JSON.parse(readFileSync('games.json', 'utf8'));
 const source = readFileSync('experiments/kit/sw.js', 'utf8');
+// Exercise both positions even when a rollback is the version being deployed.
+const enabled = source.replace('const OFF = true;', 'const OFF = false;');
 // The worker file run as a plain script with no service worker globals: it only defines self.offline.
 const sandbox = { self: {}, URL, Response, Headers };
 vm.runInNewContext(source, sandbox, { filename: 'sw.js' });
@@ -148,13 +151,13 @@ test('registration is on by default on the second host (localhost with the check
   assert.equal(siteHost(new URL(`https://${secondHost}/`), {}, store(false, null)), true);
   // The rollback switch (ON = false) and the opt-out both unregister the site's worker before anything registers.
   const src = readFileSync('experiments/kit/offline.js', 'utf8');
-  assert.match(src, /^const ON = true;$/m);
+  assert.match(src, /^const ON = (?:true|false);$/m);
   assert.ok(src.includes(`name.startsWith('${sw.PREFIX}')`), 'opting out deletes the copies by the cache prefix sw.js uses');
   assert.match(src, /if \(!ON \|\| optedOut\(\)\) \{[\s\S]*?unregister\(\)[\s\S]*?return;\s*\}\s*if \(!allowed\(\)\) return;/);
   // Only the hub pages load it, never a game (Lantern is frozen; one registration covers the site).
   const loaders = [];
   for (const file of readdirSync('experiments', { recursive: true })) if (/\.(?:html|js)$/.test(file) && !file.startsWith('kit/check') && file !== 'kit/sw.js' && /(?:src=|from\s*)["'][^"']*kit\/offline\.js/.test(readFileSync(join('experiments', file), 'utf8'))) loaders.push(file);
-  assert.deepEqual(loaders.sort(), ['all/index.html', 'party/index.html', 'small/index.html', 'today/index.html']);
+  assert.deepEqual(loaders.sort(), ['all/index.html', 'party/index.html', 'small/index.html', 'today/index.html', 'you/index.html']);
 });
 
 test('every other service worker stays under its own path; no _headers widens a scope', () => {
@@ -215,10 +218,12 @@ test('the web app manifest and its icons', () => {
   }
   assert.ok(m.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512'));
   assert.ok(m.icons.some(i => i.sizes === '192x192'));
-  // Linked by kit/offline.js on the root page of the second host only, never in the HTML (the first host would offer it too).
+  assert.equal(m.id, '/'); assert.equal(m.scope, '/');
+  assert.equal(m.lang, 'en'); assert.equal(m.dir, 'ltr'); assert.ok(m.categories.includes('games'));
+  assert.deepEqual(m.shortcuts.map(s => s.url), ['/today/', '/small/', '/party/']);
+  // Linked by kit/offline.js on the second host only, never in the HTML (the first host would offer it too).
   const linking = readdirSync('experiments', { recursive: true }).filter(f => f.endsWith('.html') && /rel="manifest" href="\/manifest\.webmanifest"/.test(readFileSync(join('experiments', f), 'utf8')));
   assert.deepEqual(linking, []);
-  assert.match(readFileSync('experiments/kit/offline.js', 'utf8'), /siteHost\(\) && location\.pathname === '\/'/);
 });
 
 test('a copy only replaces another with an answer of the right type', () => {
@@ -237,18 +242,19 @@ test('a copy only replaces another with an answer of the right type', () => {
 
 // The fetch handler run in node:vm with a stand-in for the service worker globals. Each call to worker() is a fresh
 // worker (a restart): nothing kept in memory survives, the cache does.
-function worker({ cache = new Map(), clients = {}, net } = {}) {
-  const listeners = {}, fetched = [];
+function worker({ cache = new Map(), clients = {}, net, script = enabled, quota, userAgent = '' } = {}) {
+  const listeners = {}, fetched = [], deleted = [];
+  let unregistered = false;
   const basic = res => { Object.defineProperty(res, 'type', { value: 'basic' }); return res; };
   const keyOf = key => typeof key === 'string' ? key : key.url;
   const box = {
-    self: { addEventListener: (type, fn) => { listeners[type] = fn; }, location: new URL(SITE), registration: {}, skipWaiting: async () => {}, navigator: { language: 'en' },
+    self: { addEventListener: (type, fn) => { listeners[type] = fn; }, location: new URL(SITE), registration: { unregister: async () => { unregistered = true; } }, skipWaiting: async () => {}, navigator: { language: 'en', userAgent, storage: { estimate: async () => ({ quota }) } },
       clients: { get: async id => clients[id] ?? null } },
-    caches: { open: async () => ({ match: async key => cache.get(keyOf(key))?.clone(), put: async (key, res) => { cache.set(keyOf(key), res); }, keys: async () => [...cache.keys()], delete: async key => cache.delete(keyOf(key)) }), keys: async () => ['pp-offline-v1'], delete: async () => true },
+    caches: { open: async () => ({ match: async key => cache.get(keyOf(key))?.clone(), put: async (key, res) => { cache.set(keyOf(key), res); }, keys: async () => [...cache.keys()], delete: async key => cache.delete(keyOf(key)) }), keys: async () => ['pp-offline-v1', 'games-rope-v1'], delete: async name => deleted.push(name) },
     fetch: async (req, init) => { const url = keyOf(req); fetched.push(url); const res = await net(url, req, init); return basic(res); },
     URL, Response, Headers, Request, setTimeout, Promise,
   };
-  vm.runInNewContext(source, box, { filename: 'sw.js' });
+  vm.runInNewContext(script, box, { filename: 'sw.js' });
   const later = [];
   const send = ({ path, mode = 'no-cors', dest = mode === 'navigate' ? 'document' : 'script', clientId = '', resultingClientId = '', referrer = '' }) => {
     let answer = null;
@@ -256,11 +262,75 @@ function worker({ cache = new Map(), clients = {}, net } = {}) {
     listeners.fetch({ request, clientId, resultingClientId, respondWith: p => { answer = Promise.resolve(p); }, waitUntil: p => later.push(p) });
     return answer;
   };
-  return { send, fetched, cache, settle: async () => { while (later.length) await later.shift(); await new Promise(r => setTimeout(r, 10)); } };
+  async function dispatch(type, data) {
+    let answer, work;
+    listeners[type]({ data, ports: [{ postMessage: result => { answer = result; } }], waitUntil: p => { work = p; } });
+    await work; return answer;
+  }
+  return { send, fetched, cache, dispatch, deleted, get unregistered() { return unregistered; }, settle: async () => { while (later.length) await later.shift(); await new Promise(r => setTimeout(r, 10)); } };
 }
 const js = (body, more = {}) => new Response(body, { headers: { 'Content-Type': 'text/javascript', ...more } });
 const html = body => new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const stored = (body, type = 'text/javascript') => new Response(body, { headers: { 'Content-Type': type, 'X-Offline-At': String(Date.now() - 2 * 86400000) } });
+
+// lab-wxtv: an existing v1 copy must not become an online cache-first path.
+const safari = 'Macintosh AppleWebKit/605.1.15 Version/18 Safari/605.1.15';
+function tagged(body, tag = '"old"', type = 'text/javascript') {
+  return new Response(body, { headers: { 'Content-Type': type, ETag: tag, 'X-Offline-Size': String(body.length) } });
+}
+test('WebKit revalidates navigation and exact file URLs, even after a 304 on the page', async () => {
+  for (const userAgent of [safari, 'iPhone AppleWebKit/605.1.15 CriOS/140 Mobile Safari/604']) {
+    const cache = new Map([[SITE + '/vine/', tagged('page', '"html"', 'text/html')], [SITE + '/vine/a.js?v=2', tagged('script', 'W/"2"')]]);
+    const requests = [];
+    const w = worker({ userAgent, cache, net: (url, req, init) => {
+      requests.push([url, init?.headers.get('If-None-Match'), init?.cache, init?.mode]);
+      return init ? new Response(null, { status: 304 }) : js('uncached');
+    } });
+    assert.equal(await (await w.send({ path: '/vine/?daily=1', mode: 'navigate', resultingClientId: 'V' })).text(), 'page');
+    for (let i = 0; i < 2; i++) assert.equal(await (await w.send({ path: '/vine/a.js?v=2', clientId: 'V' })).text(), 'script');
+    assert.equal(await (await w.send({ path: '/vine/a.js?v=3', clientId: 'V' })).text(), 'uncached');
+    assert.deepEqual(requests, [
+      [SITE + '/vine/?daily=1', '"html"', 'no-store', 'same-origin'],
+      ...Array(2).fill([SITE + '/vine/a.js?v=2', 'W/"2"', 'no-store', 'same-origin']),
+      [SITE + '/vine/a.js?v=3', undefined, undefined, undefined],
+    ]);
+  }
+});
+
+test('only a validated 304 may return old bytes online. A cache-first mutation fails this assertion', async () => {
+  async function changed(script) {
+    const cache = new Map([[SITE + '/vine/', tagged('old page', '"html"', 'text/html')], [SITE + '/vine/main.js', tagged('stale')]]);
+    const w = worker({ userAgent: safari, cache, script, net: url => url.endsWith('/') ? html('new page') : tagged('fresh', '"new"') });
+    const response = await w.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'V' });
+    assert.equal(await response.text(), 'new page');
+    const file = await w.send({ path: '/vine/main.js', clientId: 'V' });
+    assert.equal(await file.text(), 'fresh', 'stale file served without a 304');
+    await w.settle();
+    assert.equal(await cache.get(SITE + '/vine/main.js').clone().text(), 'fresh');
+  }
+  await changed(enabled);
+  await assert.rejects(changed(enabled.replace('if (res.status !== 304) return res;', "if (req.mode !== 'navigate') return copy; if (res.status !== 304) return res;")), /stale file served without a 304/);
+});
+
+test('WebKit online errors and redirects pass through, network rejection fails, and other engines use native fetch', async () => {
+  for (const userAgent of [safari, 'AppleWebKit/537.36 Chrome/140 Safari/537.36', 'Gecko/20100101 Firefox/140']) {
+    const cache = new Map([[SITE + '/vine/main.js', tagged('stale')]]);
+    let status;
+    const w = worker({ cache, userAgent, net: (url, req, init) => {
+      if (url.endsWith('/')) return html('page');
+      assert.equal(init?.headers.get('If-None-Match'), userAgent === safari ? '"old"' : undefined);
+      if (!status) throw new TypeError('network');
+      return new Response('answer', { status });
+    } });
+    await w.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'V' });
+    const file = () => w.send({ path: '/vine/main.js', clientId: 'V' });
+    for (status of [302, 404, 500]) assert.equal((await file()).status, status);
+    status = 0; await assert.rejects(file(), /network/);
+    assert.equal(w.send({ path: '/lantern/', mode: 'navigate', resultingClientId: 'L' }), null);
+    assert.equal(w.send({ path: '/kit/save.js', clientId: 'L' }), null);
+    assert.equal(await cache.get(SITE + '/vine/main.js').clone().text(), 'stale');
+  }
+});
 
 test('a Lantern page: the worker answers none of its requests, nested imports included', async () => {
   const w = worker({ net: async url => url.endsWith('/') ? html('lantern') : js('x') });
@@ -341,4 +411,130 @@ test('on by default only in Chrome-family browsers; Safari, iOS browsers and Fir
     assert.equal(allowed(loc, { userAgent: UA[k] }, store(null), true), true, k);
     assert.equal(allowed(loc, { userAgent: UA[k] }, store('0'), true), false, k + ' opted out');
   }
+});
+
+// Exercise registration and the one-use browser offer without a DOM or an installed app.
+async function hub(path, { host = secondHost, on = true, standalone = false } = {}) {
+  const src = readFileSync('experiments/kit/offline.js', 'utf8').replace(/^export /gm, '').replace(/const ON = (?:true|false);/, 'const ON = ' + on + ';');
+  const events = {}, links = [], calls = [];
+  const active = { scriptURL: SITE + '/sw.js', postMessage: () => calls.push('warm') };
+  const reg = { active, unregister: async () => calls.push('unregister') };
+  const box = {
+    location: new URL('https://' + host + path), URL, Event, performance: { getEntriesByType: () => [] },
+    navigator: { userAgent: 'Chrome/140', standalone, serviceWorker: { ready: Promise.resolve(reg), register: async () => calls.push('register'), getRegistration: async () => reg } },
+    caches: { keys: async () => ['pp-offline-v1', 'games-rope-v1'], delete: async key => calls.push(key) },
+    document: { querySelector: () => null, createElement: () => ({}), head: { append: link => links.push(link.href) } },
+    addEventListener: (type, fn) => { events[type] = fn; }, dispatchEvent() {},
+  };
+  vm.runInNewContext(src, box);
+  await events.load?.();
+  return { events, links, calls, box };
+}
+test('only rooms register, You only links, and ON=false removes only the site registration and copies', async () => {
+  for (const path of ['/', '/party/', '/today/', '/small/', '/you/']) {
+    const live = await hub(path);
+    assert.deepEqual(live.links, ['/manifest.webmanifest']);
+    assert.deepEqual(live.calls, path === '/you/' ? [] : ['register', 'warm']);
+    const old = await hub(path, { host: playHost });
+    assert.deepEqual(old.links, []); assert.deepEqual(old.calls, []);
+  }
+  for (const path of ['/lantern/', '/move', '/move/']) assert.deepEqual((await hub(path)).links, []);
+  assert.deepEqual((await hub('/', { on: false })).calls, ['unregister', 'pp-offline-v1']);
+});
+
+test('install is manual, one use, and hidden in standalone or after installation', async () => {
+  const { events, box } = await hub('/');
+  const ios = { userAgent: 'iPhone Version/18 Mobile Safari/605' };
+  assert.equal(box.installKind(ios), 'ios');
+  assert.equal(box.installKind({ userAgent: 'Macintosh Version/18 Safari/605', maxTouchPoints: 5 }), 'ios');
+  assert.equal(box.installKind({ userAgent: 'Macintosh Version/18 Safari/605' }), null);
+  assert.equal(box.installKind({ ...ios, standalone: true }), null);
+  assert.equal(box.installKind(ios, true), null);
+  let prompts = 0, prevented = 0;
+  assert.equal(box.installKind(), null);
+  events.beforeinstallprompt({ preventDefault: () => prevented++, prompt: () => prompts++ });
+  assert.equal(box.installKind(), 'prompt'); assert.equal(prompts, 0); assert.equal(prevented, 1);
+  await box.promptInstall(); await box.promptInstall(); assert.equal(prompts, 1);
+  assert.equal(box.installKind(), null);
+  events.appinstalled(); assert.equal(box.installKind(ios), null);
+});
+
+const indexPath = SITE + '/kit/offline-games.json';
+const games = offlineGames('experiments');
+const vine = games.find(game => game.href === '/vine/');
+const bundle = game => [...game.start, ...game.extra];
+const index = (entries = games) => new Response(JSON.stringify(entries), { headers: { 'Content-Type': 'application/json' } });
+const gameNet = url => url === indexPath ? index() : url.endsWith('/') ? html('page') :
+  url.endsWith('.css') ? new Response('body{}', { headers: { 'Content-Type': 'text/css' } }) : js('script');
+
+test('the build lists solo games in order, including exact asset URLs and shared dependencies', () => {
+  assert.match(readFileSync('scripts/build.mjs', 'utf8'), /offline-games\.json.*offlineGames\('dist'\)/);
+  const paths = games.map(game => game.href);
+  assert.deepEqual(paths.slice(0, 6), ['/ant-promotion/', '/kitchen/', '/cinderhill/', '/exile/', '/defence/', '/fox/']);
+  assert.equal(paths.length, 29);
+  for (const game of games) {
+    assert.equal(game.start[0], game.href);
+    assert.equal(nav(game.href), 'page');
+    for (const path of bundle(game).slice(1)) assert.equal(ask(path), 'file', path);
+  }
+  assert.ok(vine.start.includes('/kit/community.js'));
+  const files = path => bundle(games.find(g => g.href === path));
+  assert.ok(files('/small/night-splitlight/').includes('/kit/drag.js?v=2'));
+  assert.ok(files('/ducklings/').includes('/ducklings/sim.js?v=8'));
+  assert.ok(files('/ant-promotion/').includes('/kitchen/vendor/r187/three.module.js'));
+  assert.ok(files('/kitchen/').some(path => /\.glb\.gz\?v=\w+$/.test(path)));
+  assert.ok(files('/fox/').includes('/fox/jobs/moon/view.js'));
+  assert.ok(files('/exile/').includes('/exile/Build/webgl.wasm.unityweb'));
+});
+
+test('upgrade preserves v1 copies, inventory measures only held bytes, OFF removes only our cache', async () => {
+  const cache = new Map(vine.start.map(p => [SITE + p, new Response('v1', { headers: { 'X-Offline-Size': '2' } })]));
+  assert.equal(sw.CACHE, 'pp-offline-v1');
+  const w = worker({ cache, net: gameNet });
+  await w.dispatch('install'); await w.dispatch('activate');
+  assert.deepEqual(w.deleted, []); assert.equal(await cache.get(SITE + '/vine/').clone().text(), 'v1');
+  const report = await w.dispatch('message', { type: 'inventory' });
+  assert.deepEqual(Array.from(report.games.filter(g => g.copied), g => g.href), ['/vine/']);
+  assert.equal(report.bytes, [...cache.values()].reduce((n, r) => n + Number(r.headers.get('X-Offline-Size')), 0));
+  const off = worker({ cache, script: source.replace('const OFF = false;', 'const OFF = true;') });
+  await off.dispatch('install'); await off.dispatch('activate');
+  assert.deepEqual(off.deleted, ['pp-offline-v1']); assert.ok(off.unregistered); assert.deepEqual(off.fetched, []);
+});
+
+test('keep retries a failed file, then opens the game without a visit. Eviction removes the fallback link', async () => {
+  let down = false, fail = true;
+  const w = worker({ net: url => {
+    if (down) throw new TypeError('offline');
+    if (fail && url.endsWith('/vine/main.js')) return html('error page');
+    return gameNet(url);
+  } });
+  const keep = () => w.dispatch('message', { type: 'keep', href: vine.href });
+  const miss = async path => (await w.send({ path, mode: 'navigate' })).text();
+  const bad = await keep();
+  assert.equal(bad.ok, false); assert.equal(bad.games.find(g => g.href === vine.href).copied, false);
+  fail = false;
+  const good = await keep();
+  assert.ok(good.ok && good.games.find(g => g.href === vine.href).complete);
+  down = true;
+  assert.match(await miss('/cinderhill/?lang=tr'), /href="\/vine\/\?lang=tr"[^>]*>Gece Asması/);
+  assert.match(await miss('/crumbwar/'), /Night Vine/);
+  assert.equal(await miss('/vine/?daily=1'), 'page');
+  w.cache.delete(SITE + '/kit/community.js');
+  assert.doesNotMatch(await miss('/cinderhill/'), /Night Vine/);
+});
+
+test('keep cannot fetch a passed path or user-supplied URLs and respects file and quota limits', async () => {
+  const unsafe = { ...vine, extra: ['/lantern/main.js'] };
+  const blocked = worker({ net: () => index([unsafe]) });
+  for (const href of ['/lantern/', '/move/', '/rope/', '/vine/', 'https://example.org/']) {
+    assert.equal(await blocked.dispatch('message', { type: 'keep', href, urls: [SITE + '/kit/save.js'] }), null);
+  }
+  assert.ok(blocked.fetched.every(url => url === indexPath));
+  const huge = worker({ net: url => url.endsWith('main.js') ? js('big', { 'Content-Length': String(sw.MAX_FILE + 1) }) : gameNet(url) });
+  const request = { type: 'keep', href: vine.href };
+  assert.equal((await huge.dispatch('message', request)).ok, false);
+  assert.equal(huge.cache.has(SITE + '/vine/main.js'), false);
+  const small = worker({ net: gameNet, quota: 200 });
+  const report = await small.dispatch('message', request);
+  assert.ok(report.bytes <= 100); assert.ok(!report.games.find(game => game.href === vine.href).complete);
 });
