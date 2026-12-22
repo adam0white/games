@@ -199,13 +199,14 @@ let previousPull = 0, pulseStart = -Infinity, grooveFade = -Infinity;
 let previewAntIndex = null, pinnedBot, opponent, activeMode, spendTimer;
 let previousBotTips = null, previousHome = null;
 let beatenBots = new Set();
-let ropeEvents = [], peakGrips, firstMove, partialRope, sawRope, lostWithoutFrame = false;
+let ropeEvents = [], peakGrips, openingPull, firstMove, partialRope, sawRope, lostWithoutFrame = false;
 
 // Both transports deliver a frame's events before its state. Keep sub-frame
 // peaks, including grips released on the same tick as a delivery or horn.
 function trackRope(next, old) {
   if (!old || old.round !== next.round) {
     peakGrips = [0, 0];
+    openingPull = [0, 0];
     firstMove = [null, null];
     partialRope = next.tick > 0;
     sawRope = false;
@@ -220,16 +221,24 @@ function trackRope(next, old) {
   let openingDir = old?.cracker.dir ?? 0;
   for (const e of ropeEvents) {
     if (e.type === "grip") peakGrips[e.seat] = Math.max(peakGrips[e.seat], e.count);
-    else {
+    else if (e.type === "majority") {
       if (e.tick <= opens) openingDir = e.dir;
       moved(e.dir, e.tick);
     }
   }
-  ropeEvents = [];
   // An existing majority starts moving at unlock without a new majority event.
   if (old?.round === next.round && old.tick < opens && opens <= next.tick && next.tick - old.tick <= FRAME_EVERY)
     moved(openingDir, opens);
   moved(next.cracker.dir, next.tick);
+  // Count orders before the first movement, including ants still on the way to the rope.
+  const first = Math.min(firstMove[0] ?? Infinity, firstMove[1] ?? Infinity);
+  for (const e of ropeEvents) {
+    if (e.type === "slider" && e.tick < first) openingPull[e.seat] = Math.max(openingPull[e.seat], e.pull);
+  }
+  ropeEvents = [];
+  if (next.tick < first) {
+    for (const side of [0, 1]) openingPull[side] = Math.max(openingPull[side], next.pull[side]);
+  }
   for (const side of [0, 1]) peakGrips[side] = Math.max(peakGrips[side], next.grips[side]);
 }
 
@@ -549,7 +558,7 @@ function onState(next, s, h, reassigned) {
   update();
 }
 function onEvent(e) {
-  if (e.type === "majority" || e.type === "grip") ropeEvents.push(e);
+  if (e.type === "majority" || e.type === "grip" || e.type === "slider") ropeEvents.push(e);
   if (e.type === "majority" && e.dir) {
     if (previousPull && e.dir !== previousPull && !reducedMotion.matches) {
       pulseStart = performance.now();
@@ -983,10 +992,12 @@ function update() {
     const otherSeat = 1 - seat;
     const lost = state.result.winner === otherSeat;
     const tick = firstMove[otherSeat];
+    const underCrewed = owner === otherSeat && !partialRope && tick !== null && tick < (firstMove[seat] ?? Infinity)
+      && openingPull[seat] < openingPull[otherSeat] && openingPull[otherSeat] < ANTS;
     $("loss-line").textContent = lost ? [
       sawRope ? (partialRope ? w.seenPeaks : w.ropePeaks)(name, peakGrips[otherSeat], peakGrips[seat]) : "",
       tick === null || partialRope ? "" : w.movedAt(name, Math.floor(tick / HZ)),
-      w.sendMore(name, id === "practice"),
+      underCrewed ? w.sendMore(name, id === "practice") : "",
     ].filter(Boolean).join(" ") : "";
     $("loss-tip").textContent = lost ? lossTip(id, state.layout) : "";
   }

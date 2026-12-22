@@ -112,7 +112,7 @@ body.break #result { top: 50%; transform: translate(-50%, -50%); }
 .round-actions button { min-height: 44px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 8px; background: #2b2019; color: inherit; font: inherit; }
 #again { background: var(--accent); color: #211a15; font-weight: bold; }
 
-/* Scroll the cards and recording notice together over the game canvas. */
+/* Scroll the home over the game canvas. */
 #card {
   --paper: #f4ead8;
   --ink: #2b2019;
@@ -351,4 +351,10 @@ body.break #result { top: 50%; transform: translate(-50%, -50%); }
   #card[data-home="cards"] [data-mode="feast"] .lead { left: 1%; top: 42%; }
   #card[data-home="cards"] [data-mode="feast"] .rival { top: 56%; }
   #card[data-home="cards"] [data-mode="feast"] .terrain { width: 94%; bottom: -16%; }
+}
+
+/* Keep the disclosure and switch in sight while the stacked cards scroll. */
+@media (max-width: 740px) and (min-height: 480px) {
+  #card { scroll-padding-bottom: 10rem; }
+  #lab:not(:empty) { position: sticky; bottom: 0; background: var(--paper); }
 }

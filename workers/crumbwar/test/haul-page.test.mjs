@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { rememberBotTipChange, rememberHomeChange, rememberPlayNotice } from "../public/haul/play/entry.js";
 import { registerHooks } from "node:module";
 import { gunzipSync } from "node:zlib";
-import { CRACKER_VALUE, SPENDS, createHaul } from "../public/haul/play/sim.js";
+import { CRACKER_VALUE, FRAME_EVERY, SPENDS, createHaul, setPull, stepHaul } from "../public/haul/play/sim.js";
 import { HAUL_VERSION, PRACTICE_MODE, packFrame } from "../public/haul/play/wire.js";
 
 function storage(initial = {}) {
@@ -959,6 +959,42 @@ test("an unbanked cracker stays centered at the horn and the end card explains t
   assert.equal(p.paintedLabels.length, 0, "the result removes off-screen order markers");
 });
 
+for (const { ours, theirs, change, sugar, reinforce = false } of [
+  { ours: 20, theirs: 19, sugar: "10–0" },
+  { ours: 1, theirs: 7, reinforce: true },
+  { ours: 1, theirs: 20 }, // No colony can send more than twenty.
+  { ours: 7, theirs: 7, change: 0 }, // Matched the opening, then recalled.
+  { ours: 1, theirs: 2, change: 3, sugar: "180–172" }, // Outnumbered at first, but lost on sugar.
+]) {
+  test(`end card after opening with ${ours} against ${theirs} pullers in English and Turkish`, async t => {
+    const p = await page(t);
+    p.click("play");
+    const [ws] = p.sockets;
+    ws.receive({ kind: "welcome", seat: 0 });
+    const s = createHaul(1, { layout: "short-haul" });
+    frame(ws, s, 1);
+    const events = [], emit = event => events.push(event);
+    setPull(s, 0, ours, emit);
+    setPull(s, 1, theirs, emit);
+    while (!s.result) {
+      if (s.tick === 200 && change !== undefined) setPull(s, 0, change, emit);
+      stepHaul(s, emit);
+      if (s.tick % FRAME_EVERY === 0 || s.result) frame(ws, s, 1, events.splice(0));
+    }
+    assert.equal(s.result.winner, 1);
+    assert.equal(s.cracker.owner, sugar ? null : 1);
+    const detail = () => p.doc.getElementById("end-detail").textContent;
+    const line = () => p.doc.getElementById("loss-line").textContent;
+    if (sugar) assert.equal(detail(), `Cracker stalled. Player won on sugar, ${sugar}.`);
+    else assert.match(detail(), /Player banked the cracker/);
+    assert.equal(line().includes("Send more than Player before the cracker moves."), reinforce, line());
+    p.click("language");
+    if (sugar) assert.equal(detail(), `Kraker ortada kaldı. Şeker puanıyla Oyuncu kazandı: ${sugar}.`);
+    else assert.match(detail(), /Krakeri Oyuncu taşıdı/);
+    assert.equal(line().includes("Kraker hareket etmeden önce rakibinden fazla karınca gönder."), reinforce, line());
+  });
+}
+
 test("a queued cross-tab opt-out discards the old run even after the switch is on again", async t => {
   const p = await page(t);
   p.click("play");
@@ -1404,6 +1440,7 @@ test("first Coach loss shows the cue, both rope peaks and the first pull after u
   send(1);
   s.tick = s.difficulty.unlockTick;
   s.grips = [6, 0];
+  s.pull = [6, 3];
   s.cracker.dir = -1;
   send(1);
   assert.equal(el("rope-callout").textContent, "");
@@ -1417,6 +1454,7 @@ test("first Coach loss shows the cue, both rope peaks and the first pull after u
   s.tick = s.difficulty.roundTicks;
   s.grips = [0, 0];
   s.cracker.dir = 0;
+  s.cracker.owner = 0;
   s.result = { winner: 0 };
   send(1);
   assert.equal(el("rope-callout").textContent, "");
@@ -1426,8 +1464,7 @@ test("first Coach loss shows the cue, both rope peaks and the first pull after u
   assert.match(el("loss-tip").textContent, /Dördüncü saniyede/);
   assert.match(el("loss-line").textContent, /Antrenör 6, sen 3.*9\. saniyede.*11\. saniyeden önce/);
   send(2);
-  assert.equal(el("loss-line").textContent, "11. saniyeden önce rakibinden fazla karınca gönder.");
-  assert.doesNotMatch(el("loss-line").textContent, /krakeri .* çekti/);
+  assert.equal(el("loss-line").textContent, "", "a result alone gives no evidence about the opening");
   s.result = { winner: null };
   send(2);
   assert.equal(el("loss-line").textContent, "");
@@ -1522,10 +1559,10 @@ for (const [bot, layout, en, tr] of [
   ws.receive(packFrame(s, 1, [true, false], []));
   const tip = p.doc.getElementById("loss-tip"), line = p.doc.getElementById("loss-line");
   assert.match(tip.textContent, en);
-  assert.match(line.textContent, /before the cracker moves/);
+  assert.equal(line.textContent, "");
   p.click("language");
   assert.match(tip.textContent, tr);
-  assert.match(line.textContent, /Kraker hareket etmeden önce/);
+  assert.equal(line.textContent, "");
 });
 
 for (const tapped of [null, "back", "more-games"]) test(`a socket close ${tapped ? "after tapping " + tapped + " is a leave, not" : "without a tap is"} a connection gap`, async t => {

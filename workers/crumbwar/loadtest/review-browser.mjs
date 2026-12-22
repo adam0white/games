@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { INPUT, SNAP } from '../public/crumbwar/shared/proto.js';
 import { tables } from '../public/haul/lobby-words.js';
 
@@ -74,6 +75,33 @@ try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
   console.log('PASS blur and pagehide sent neutral synchronously and the local room acknowledged each input');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('https://human.adamwhite.work/lab/api/linked', route => route.fulfill({
+    status: 200, headers: { 'access-control-allow-origin': base, 'access-control-allow-headers': 'content-type' },
+  }));
+  await page.evaluate(() => localStorage.setItem('hf-lab-send-localhost', '1'));
+  await page.goto(base + '/crumbwar/?lang=en&labRunSource=agent');
+  await page.locator('#lab .lab-notice').waitFor();
+  await page.locator('#lab .lab-toggle').waitFor();
+  for (const lang of ['en', 'tr']) {
+    if (lang === 'tr') await page.locator('#language').click();
+    assert.equal(await page.locator('html').getAttribute('lang'), lang);
+    assert.ok(await page.locator('#card').evaluate(card => {
+      const c = card.getBoundingClientRect(), n = card.querySelector('#lab').getBoundingClientRect();
+      return !card.scrollTop && n.height > 0 && n.top >= Math.max(0, c.top) && n.bottom <= Math.min(innerHeight, c.bottom);
+    }), lang + ' notice and switch fit before scrolling');
+  }
+  await page.locator('#play').click();
+  await page.waitForFunction(() => window.crumbwar?.state.alive);
+  const recorded = page.waitForRequest(request => {
+    if (request.method() !== 'POST' || !request.url().endsWith('/lab/api/linked')) return false;
+    const record = JSON.parse(gunzipSync(request.postDataBuffer()));
+    return record.game === 'crumbwar' && record.kind === 'run' && record.data.start?.home === 'cards';
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await recorded;
+  console.log('PASS Crumbwar notice fits at 390×844 and Play starts a recorded run');
 
   await context.close();
   for (const width of [390, 1280]) {
