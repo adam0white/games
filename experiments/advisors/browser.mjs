@@ -333,6 +333,38 @@ const P = { width: 390, height: 844 };
       ok(after.seasons[0].acts.length === s.acts + 1 && after.seasons[0].acts.at(-1) === 't', `r3 third ${kind}: it is taken and saved`);
     });
   }
+  // The carter's idea has no scheduled news. Its result must not consume the next day's first card.
+  const healer = findSave((s, c) => c.id === 'kin' && s.day === 15 && SIM.options(s).t?.ok && s.blur < SIM.MASK_AT, ['careful']);
+  ok(!!healer, 'day 15: the carter can help');
+  if (healer) await r3('third healer', { width: 320, height: 568 }, healer.save, async ({ page }) => {
+    await toPlay(page);
+    ok(await page.getByRole('button', { name: /carter can fetch/ }).count() === 1, 'day 15: only one carter choice');
+    ok(await page.isVisible('#third canvas') && /Later:/.test(await page.textContent('#third')), 'day 15: the idea has an icon and Later line');
+    await page.click('#third');
+    await until(page, () => window.advisorsState().card.kind === 'result', null, 'carter result');
+    ok(/healer for both/.test(await page.textContent('#prompt')), 'day 15: the carter helped both');
+    const save = await stored(page), next = SIM.card(SIM.fromSave(save));
+    await sleep(700); await page.click('#choices [data-side=n]');
+    const after = await st(page);
+    ok(after.card.id === next.id && JSON.stringify(save) === JSON.stringify(await stored(page)), 'day 15: reading the result does not spend another act');
+  });
+  await r3('beekeeper', P, { v: 3, seasons: [{ seed: 7, r: 3, acts: [...'wwww'] }] }, async ({ page }) => {
+    await toPlay(page);
+    const buy = await page.textContent('#choices [data-side=left]'), help = await page.textContent('#choices [data-side=right]');
+    ok(/Buy his hives.*−1 coin · Later: it comes back to you/.test(buy), 'buying hives costs one coin and brings a question');
+    ok(/Carry his honey.*Later: a large gain/.test(help), 'helping the beekeeper brings the gain');
+  });
+  await r3('pointer choices', { width: 500, height: 760 }, null, async ({ page }) => {
+    await toPlay(page);
+    const s = await st(page);
+    await page.click('#choices [data-side=right]', { timeout: 3000 });
+    await sleep(1000);
+    const save = await stored(page);
+    ok(save.seasons[0].acts.length === 1 && save.seasons[0].acts[0] === s.sides.right, 'clicking the named panel chooses exactly once');
+    await page.click('#pause');
+    ok(await page.$eval('#paused > div', el => getComputedStyle(el).backgroundColor === 'rgb(28, 18, 48)'), 'the pause panel is opaque');
+    ok(await page.$eval('#choices', el => !!el.closest('[inert]')), 'pause takes the choices out of tab order');
+  });
   // 3. the prompt and named choices in the DOM; Enter on a choice chooses it; a held key chooses once (F4)
   await r3('dom choices', P, null, async ({ page }) => {
     await toPlay(page);
@@ -370,7 +402,16 @@ const P = { width: 390, height: 844 };
       const side = decide(s.card) ? (s.options?.left?.ok === false ? 'right' : 'left') : null;
       const shown = side ? s.deltas?.[side] : s.deltas?.n, before = s.vil;
       // a card read without choosing prints its exact change, on the card and in the prompt (owner's note 8)
-      if (!side) { const p = await page.textContent('#prompt'); for (const q of ['g', 'c', 'f', 'ch']) if (shown?.[q]) { sums++; const w = `${shown[q] > 0 ? '+' : '\u2212'}${Math.abs(shown[q])} ${({ g: 'grain', c: 'coins', f: 'people', ch: 'cheer' })[q]}`; if (!p.includes(w) || !s.sub?.includes(w)) bad.push(`${s.card.id} does not print ${w}`); } }
+      if (!side) {
+        const p = await page.textContent('#prompt');
+        for (const q of ['g', 'c', 'f', 'ch']) if (shown?.[q]) {
+          sums++;
+          const n = Math.abs(shown[q]);
+          const unit = { g: 'grain', c: n === 1 ? 'coin' : 'coins', f: n === 1 ? 'person' : 'people', ch: 'cheer' }[q];
+          const w = `${shown[q] > 0 ? '+' : '−'}${n} ${unit}`;
+          if (!p.includes(w) || !s.sub?.includes(w) || /[+−]1 (coins|people)\b/.test(p)) bad.push(`${s.card.id} does not print ${w}`);
+        }
+      }
       if (!side && s.card.kind === 'news') { news++; if (!/From day \d+/.test(await page.textContent('#prompt'))) bad.push(`news ${s.card.id} has no source`); }
       if (side) await page.evaluate(sd => window.advisorsPlay([window.advisorsState().sides[sd]]), side); else await page.evaluate(() => window.advisorsPlay(['n']));
       const after = (await st(page)).vil, got = { g: after.grain - before.grain, c: after.coins - before.coins, f: after.folk - before.folk, ch: after.cheer - before.cheer };
@@ -433,6 +474,17 @@ const P = { width: 390, height: 844 };
     ok(!(await page.isVisible('#leaveAsk')), 'r3 13: No keeps the village');
     await page.click('#play'); await until(page, () => window.advisorsState().season === 2 && window.advisorsState().screen === 'play', null, 'season 2');
     ok((await st(page)).days === 16, 'r3 13: season 2 has 16 days');
+  });
+  await r3('visit during season', P, doneSave, async ({ page }) => {
+    await toPlay(page);
+    await page.evaluate(() => window.advisorsPlay(['w']));
+    const before = await st(page), save = await stored(page);
+    await page.click('#pause'); await page.click('#toMenu'); await page.click('#stayGarden');
+    ok((await st(page)).garden?.ending === SIM.closing(done1[0]), 'the completed garden remains available during season 2');
+    await page.click('#again');
+    const after = await st(page);
+    ok(after.screen === 'play' && after.season === 2 && after.card.id === before.card.id && JSON.stringify(await stored(page)) === JSON.stringify(save),
+      'the garden returns to the same choice without changing the save');
   });
   // 7. F2: two tabs; B starts a new village and chooses; A's later "new village" must not erase B's choice, even when
   // A never heard B's writes (its storage events blocked)
