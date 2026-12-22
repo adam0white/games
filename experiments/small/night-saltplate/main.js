@@ -1,4 +1,4 @@
-import { LEVELS, SHAPES, createPlate, tick, impression, setHandle, dailySpec, freeSpec, runSpec, RUN_SECONDS } from './sim.js';
+import { LEVELS, SHAPES, createPlate, tick, impression, setHandle, dailySpec, freeSpec, runSpec, RUN_SECONDS, retuned } from './sim.js';
 import { drawPlate, picture, thumb } from './art.js';
 import { follow } from '../../kit/feel.js';
 import { t, lang, setLang, apply, langs } from './words.js';
@@ -180,6 +180,9 @@ function settings() {
   const stays = set.get('salt') === 'stays';
   byId('salt-stays').textContent = t(stays ? 'saltStays' : 'saltLeaves');
   byId('salt-stays').hidden = !(state?.spec.shake && mode === 'plates');
+  // New pitches: only the second set of plates (7 to 18) can be turned.
+  byId('tuning').textContent = t(set.get('tuning') === 'new' ? 'tuningNew' : 'tuningKnown');
+  byId('tuning').hidden = !(mode === 'plates' && state?.spec.kind === 'modal');
   byId('lang').textContent = t('language');
   byId('lang').hidden = langs.length < 2;
   needsPaint = true;
@@ -277,7 +280,9 @@ function tools() {
 const rec = home(lab('night-saltplate', { lang }), { back: ['#paused .card', '#result'], lang });
 slowPace(rec); // ?labPace, agent runs only
 // Two plates lose their salt while they ring, about 20 seconds in all. 'stays' takes that limit away (2026-12-15 playtest).
-const set = choices('night-saltplate', { salt: { values: ['leaves', 'stays'], def: 'leaves' } }, { rec });
+// 'new' turns the pitches of plates 7 to 18 on every visit, so a pitch learned before prints nothing (2026-12-22; testers:
+// a known pitch always prints, and plates 17 and 18 do not challenge a player who knows the figures). Default: as learned.
+const set = choices('night-saltplate', { salt: { values: ['leaves', 'stays'], def: 'leaves' }, tuning: { values: ['known', 'new'], def: 'known' } }, { rec });
 const keys = keyLine(() => t('keys')); // shown only with ?keys=1
 let runOpen = false;
 // The mode and shape the open run was started in: begin*() change them before start() ends the old run.
@@ -344,7 +349,7 @@ function start(spec, seed, keep = false) {
 }
 function begin(level) {
   mode = 'plates';
-  start(LEVELS[level - 1], 0x5517 + level * 177);
+  start(set.get('tuning') === 'new' ? retuned(level, Math.floor(Math.random() * 1e6)) : LEVELS[level - 1], 0x5517 + level * 177);
 }
 function beginDaily() {
   mode = 'daily';
@@ -658,6 +663,11 @@ byId('salt-stays').addEventListener('click', () => {
   state.saltStays = mode === 'plates' && set.get('salt') === 'stays'; settings();
 });
 byId('sound').addEventListener('click', () => { audible = !audible; settings(); save(); });
+// New pitches take hold at once: a plate that is being tuned is set up again (as Reset plate does).
+byId('tuning').addEventListener('click', () => {
+  set.set('tuning', set.get('tuning') === 'new' ? 'known' : 'new');
+  if (mode === 'plates' && !finished()) { begin(state.level); audio.release(); } else settings();
+});
 byId('lang').addEventListener('click', () => { setLang(lang() === 'tr' ? 'en' : 'tr'); texts(); });
 function restartCurrent() {
   if (mode === 'run') beginRun();

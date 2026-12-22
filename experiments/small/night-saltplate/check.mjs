@@ -301,7 +301,10 @@ async function clear(page, level, marker = false) {
   const wallSeconds = (performance.now() - start) / 1000;
   assert.ok(result.won, `plate ${level} reports a win`);
   // 2026-12-22: the card counts the plates printed ("Plate 02 / 18" beside the seal read as a score to a tester).
-  assert.equal(await page.textContent('#result-label'), `Printed ${(await state(page)).cleared} of ${LEVELS.length}`, 'the print says how many plates are printed');
+  { // in the page's language: "Printed 17 of 18", "18 levhadan 17 basıldı"
+    const said = (await page.textContent('#result-label')).match(/\d+/g).map(Number).sort((x, y) => x - y);
+    assert.deepEqual(said, [(await state(page)).cleared, LEVELS.length], 'the print says how many plates are printed');
+  }
   assert.ok(result.cleared >= level, `plate ${level} is saved as cleared`);
   if (marker) assert.ok(wallSeconds < 60, 'first visible notch leads to a clear in under 60 wall seconds');
   assert.ok(await page.locator('#result.on').isVisible(), 'kit result is visible');
@@ -1094,6 +1097,43 @@ async function polish({ name, engine, device }) {
       await page.waitForTimeout(400);
       const off = await page.evaluate(() => window.saltplateSound());
       assert.ok(off.motion > 0.0005 && off.hiss < 0.0005, 'Sound off: salt moves, no hiss: ' + JSON.stringify(off));
+    });
+    clean(a);
+    await a.context.close();
+
+    // ---- new pitches (the setting) ----
+    a = await open({}, { cleared: 18, query: '?labNoAutoPause=1' });
+    page = a.page;
+    await step('New pitches: a plate of the second set is turned, the old pitch prints nothing, the new one prints', async () => {
+      await page.tap('#pause');
+      assert.ok(!(await page.locator('#tuning').isVisible()), 'plate 1 (a square plate) has no such button');
+      await page.tap('#to-plates');
+      await page.locator('#plate-list button').nth(8).tap();
+      await waitFor(page, s => s?.level === 9 && s.screen === 'play', 'plate 9');
+      const known = await state(page);
+      assert.equal(known.target, LEVELS[8].target, 'by default the plate is at the pitch it always had');
+      await page.tap('#pause');
+      assert.equal(await page.textContent('#tuning'), 'Pitches · as learned');
+      await page.tap('#tuning');
+      const turned = await waitFor(page, s => s?.screen === 'play' && s.level === 9 && s.target !== known.target, 'the plate is set up again at a new pitch');
+      assert.equal(await page.evaluate(() => localStorage.getItem('night-saltplate:set:tuning')), 'new');
+      await tap(page, LEVELS[8].target);
+      await page.waitForTimeout(2600);
+      const wrong = await state(page);
+      assert.ok(!wrong.won && wrong.progress === 0, 'the pitch learned before prints nothing: ' + JSON.stringify(wrong));
+      await tap(page, turned.target);
+      await waitFor(page, s => s?.won && s.screen === 'result', 'the new pitch prints', 9000);
+      await page.tap('#pause');
+      assert.equal(await page.textContent('#tuning'), 'Pitches · new each time');
+      const card = await page.locator('#paused .card').boundingBox();
+      assert.ok(card.y >= 0 && card.y + card.height <= page.viewportSize().height, 'the pause card is on the screen');
+      await screenshot(page, name, 'polish-pause-tuning');
+      await page.tap('#tuning');
+      assert.equal(await page.evaluate(() => localStorage.getItem('night-saltplate:set:tuning')), 'known');
+      await page.tap('#resume');
+      await waitForRuns(a.lab, 'night-saltplate', 2);
+      const starts = runRecords(a.lab, 'night-saltplate').map(r => r.data.start?.tuning);
+      assert.ok(starts.includes('new') && starts.includes('known'), 'each run says which pitches it was played on: ' + starts);
     });
     clean(a);
     await a.context.close();

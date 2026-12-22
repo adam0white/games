@@ -973,3 +973,24 @@ export function runSpec(seed, index) {
   return { kind: 'modal', run: index, shape, mode, ...(tune ? { tune } : {}), target: tune ? tuned(place, tune) : place,
     threshold: 0.85, hold: 0.8, id: 'run-' + seed + '-' + index, level: 0, seed: fnv1a('run:' + seed + ':' + index + ':salt') };
 }
+
+// New pitches (the player's setting, 2026-12-22; testers: a plate prints first try at yesterday's pitch, and plates 17
+// and 18 do not challenge a player who knows the figures). A plate of the second set (7 to 18) with its shape's figures
+// turned round the tuner as the daily's are: the same figure, bow, finger and time limit, at a pitch that has to be
+// found again. `pick` chooses among the turns that keep the plate playable: the stiff plate's pitch leaves room to slide
+// up into it, and the Duet's fixed tone stays on the tuner. The six square plates have no turn (they are the first
+// version's simulation) and come back as they are.
+export function retuned(level, pick) {
+  const base = LEVELS[level - 1];
+  if (!base || base.kind !== 'modal') return base;
+  const place = id => SHAPES[base.shape].modes.find(item => item.id === id).d;
+  const turns = turnsFor(base.shape, base.mode).filter(turn => {
+    if (base.stiff && tuned(place(base.mode), turn) < 0.15) return false;
+    if (base.drone) { const drone = tuned(place(base.drone), turn); if (drone < TUNE_EDGE || drone > 1 - TUNE_EDGE) return false; }
+    return true;
+  });
+  if (!turns.length) return base;
+  const k = Math.abs(Math.floor(pick)) % turns.length, tune = turns[k];
+  const { compiled, answer, ...spec } = base;
+  return { ...spec, tune, target: tuned(place(base.mode), tune), ...(base.drone ? { droneDrive: tuned(place(base.drone), tune) } : {}), id: base.id + '-turn-' + k, turns: turns.length };
+}

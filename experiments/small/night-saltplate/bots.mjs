@@ -543,6 +543,28 @@ for (const shape of Object.keys(SHAPES)) {
   check(b >= 2.5 * a && c > b, `print run: reading the figures pays (scan ${a.toFixed(1)}, read ${b.toFixed(1)}, know ${c.toFixed(1)})`);
   console.log(`Print run, ${RUN_SECONDS} s, mean prints over ${seedsOf.length} runs: scanning ${a.toFixed(1)}, reading ${b.toFixed(1)}, knowing ${c.toFixed(1)}.`);
 }
+// New pitches (the player's setting): every plate of the second set, turned, still prints with its answer and no longer
+// prints at the pitch learned before; the six square plates come back unchanged.
+{
+  const approach = (spec, target) => spec.stiff ? frame => Math.min(target, target - 0.1 + frame * 0.004) : thumb(target, 3, 0);
+  let prints = 0, old = 0, total = 0;
+  const counts = [];
+  for (const base of MODAL) {
+    counts.push(`${base.level} ${sim.retuned(base.level, 0).turns}`);
+    for (let n = 0; n < 6; n++) {
+      const spec = sim.retuned(base.level, 5 + n * 11);
+      total++;
+      check(spec !== base && spec.target !== base.target && spec.compiled === undefined && spec.level === base.level && spec.threshold === base.threshold && spec.hold === base.hold, `${base.name}: a turned copy with the plate's own rules`);
+      if (play(spec, seeds[n], { drive: approach(spec, spec.target), handle: answerHandle(spec) }).won) prints++;
+      const again = sim.retuned(base.level, 5 + n * 11);
+      if (play(again, seeds[n], { drive: approach(again, base.target), handle: answerHandle(again) }).won) old++;
+    }
+  }
+  check(prints === total, `new pitches: every turned plate prints with its answer: ${prints}/${total}`);
+  check(old === 0, `new pitches: no turned plate prints at the pitch learned before: ${old}/${total}`);
+  check(ALL.filter(spec => spec.kind === 'classic').every(spec => sim.retuned(spec.level, 3) === spec), 'new pitches: the six square plates are as they are');
+  console.log(`New pitches, turns to draw from per plate: ${counts.join(', ')}. ${prints}/${total} print with the answer, ${old} at the old pitch.`);
+}
 // The instrument's second tone: with a tone held, salt comes to rest where both tones are still.
 {
   const one = createPlate(freeSpec('square'), 9), two = createPlate(freeSpec('square', 2 / 7 + 0.0004), 9);

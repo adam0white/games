@@ -193,3 +193,6 @@ h2 { font-weight:400; font-size:32px; letter-spacing:-.055em; }
 .pick .nm { grid-column:1 / 4; grid-row:2; font-size:12px; white-space:nowrap; }
 .card.wide { padding:18px 16px; }
 #to-run:disabled { opacity:.45; cursor:default; }
+/* The plate list on a phone held sideways: six across, so the card stays on the screen. */
+.plate-list { max-height:min(60svh,420px,100svh - 200px); }
+@media (orientation:landscape) and (max-height:520px) { .card.wide { width:min(640px,100%); } .plate-list { grid-template-columns:repeat(6,1fr); } }
