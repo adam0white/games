@@ -1,5 +1,5 @@
 // Seed Sling's page: input, drawing, sound, cards and saves. Every rule lives in sim.js.
-import { DT, RADIUS, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
+import { DT, RADIUS, MAX_PULL, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
@@ -17,7 +17,7 @@ import { feedback } from '../kit/fx.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 
-playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
+playZoom({ surface: '#c, #flowers' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id), query = new URLSearchParams(location.search);
 const { t, lang, setLang, apply } = words(WORDS);
 const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
@@ -77,7 +77,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let screen = 'menu', s = null, isDaily = false, date = '', at = 0, par = 1, seconds = 0, finalScore = 0, acc = 0, last = performance.now(), clock = 0, endDelay = 0;
 let finger = null, keyAim = { dx: -44, dy: 80 }, thrown = [], shake = 0, boardEpoch = 0, boardRequest = 0, threw = false, keyed = false, optsFrom = 'menu', running = false, flash = 0;
 let particles = [], rings = [], texts = [], sparks = [], blooms = new Map(), wilt = new Map(), weedLine = null, weedLineFor = null;
-const cv = $('c'), g = cv.getContext('2d');
+const garden = $('garden'), cv = $('c'), g = cv.getContext('2d');
 let W = 360, H = 640, dpr = 1;
 const map = { x: 0, y: 70, scale: 1 };
 
@@ -87,6 +87,7 @@ const show = screens(['menu', 'paused', 'opts', 'levels', 'done'], name => {
   $('hud').style.display = playing ? 'flex' : 'none';
   $('footer').style.display = playing ? 'block' : 'none';
   $('pouch').style.display = playing ? 'flex' : 'none';
+  syncFlowers();
 });
 
 // ---- Sound. Every action answers through fx(), so a check can read which actions were answered.
@@ -103,6 +104,7 @@ function layout() {
   map.scale = Math.min((W - 16) / 360, (H - top - bottom - head - foot) / 560, 1.5);
   map.x = (W - 360 * map.scale) / 2;
   map.y = top + head + (H - top - bottom - head - foot - 560 * map.scale) / 2;
+  syncFlowers();
 }
 addEventListener('resize', layout); layout();
 
@@ -110,6 +112,7 @@ addEventListener('resize', layout); layout();
 function retext() {
   apply();
   document.title = t('title'); tip.update();
+  cv.setAttribute('aria-description', t('keys'));
   $('name').placeholder = t('namePh');
   $('play').textContent = starSum() || prog.at ? t('playAt', { n: Math.min(LEVELS, prog.at + 1) }) : t('play');
   $('bestLine').textContent = starSum() ? t('stars', { n: starSum(), max: LEVELS * 3 }) + (save.best ? ' · ' + t('best', { n: save.best }) : '') : save.best ? t('best', { n: save.best }) : '';
@@ -141,6 +144,7 @@ function begin(d = false, index = prog.at) {
   date = sameDay ? date : dayKey();   // a retry keeps the date the run began with, across midnight
   const l = d ? dailyGarden(date) : level(at);
   s = create(l, { extra: set.get('pouch') === 'roomy' ? 2 : 0 });
+  $('flowers').replaceChildren();
   par = l.par; seconds = 0; acc = 0; endDelay = 0; finalScore = 0; threw = false; thrown = []; keyed = false; keyAim = { dx: -44, dy: 80 };
   save.runs++; store();
   show('play');
@@ -186,6 +190,7 @@ function pick(k) {
 
 function updateHud() {
   if (!s) return;
+  syncFlowers();
   $('gardenLabel').textContent = isDaily ? t('today', { d: t.day(date) }) : t('garden', { n: String(at + 1).padStart(2, '0'), max: LEVELS });
   $('seedsLabel').textContent = t('n_' + s.level.key);
   const all = s.level.platforms.filter(p => p.target).length, f = $('footer');
@@ -259,6 +264,40 @@ function picker() {
 $('gardens').onclick = () => { show('levels'); picker(); };
 
 // ---- Input: press anywhere and pull back; a press on a flower slings from that flower.
+// Each flower is also a native button. Keep the nodes stable while tabbing or resizing.
+function syncFlowers() {
+  const box = $('flowers');
+  box.hidden = screen !== 'play' || !s || busy(s);
+  if (box.hidden) { $('aimStatus').textContent = ''; return; }
+  for (const [i, f] of s.flowers.entries()) {
+    let b = box.children[i];
+    if (!b) {
+      b = document.createElement('button');
+      b.onclick = e => { if (!e.detail && !finger && screen === 'play' && !busy(s)) aimFrom(i); };
+      box.append(b);
+    }
+    b.setAttribute('aria-label', t('flower', { n: i + 1 }));
+    b.setAttribute('aria-pressed', String(i === s.selected));
+    b.style.left = map.x + f.x * map.scale + 'px';
+    b.style.top = map.y + (f.y - 19) * map.scale + 'px';
+    b.style.width = b.style.height = 56 * map.scale + 'px';
+  }
+}
+function pickFlower(i) {
+  if (i === s.selected || !select(s, i)) return;
+  s.events.length = 0;
+  fx('select', () => tone(540 + i * 55, 0.08, 0.035)); burst(s.flowers[i].x, s.flowers[i].y - 20, '#e7b96a', 5);
+  syncFlowers();
+}
+function aimFrom(i) {
+  pickFlower(i);
+  keyed = true;
+  cv.focus({ preventScroll: true }); // Space now slings instead of pressing a focused button again.
+  const { dx, dy } = keyAim;
+  $('aimStatus').textContent = t(dx > 0 ? 'aimLeft' : 'aimRight', {
+    n: s.selected + 1, a: Math.round(Math.atan2(Math.abs(dx), dy) * 180 / Math.PI), p: Math.round(Math.hypot(dx, dy) * 100 / MAX_PULL),
+  });
+}
 const HURRY = 3;
 let hurry = null;
 const point = e => ({ x: (e.clientX - map.x) / map.scale, y: (e.clientY - map.y) / map.scale });
@@ -274,7 +313,7 @@ function pull(p) {
   finger.dx = dx; finger.dy = dy;
   if (armed !== was) updateHud();
 }
-cv.addEventListener('pointerdown', e => {
+garden.addEventListener('pointerdown', e => {
   if (screen !== 'play' || s.status !== 'play' || finger) return;
   e.preventDefault(); snd.unlock();
   // A press held during a flight hurries it (2026-12-14 playtest: a six-seed garden was mostly waiting). Not in today's
@@ -283,16 +322,19 @@ cv.addEventListener('pointerdown', e => {
   if (busy(s)) { if (!isDaily) hurry = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch {} return; }
   try { cv.setPointerCapture(e.pointerId); } catch {}
   const p = point(e);
-  const index = s.flowers.findIndex(f => Math.hypot(f.x - p.x, f.y - 19 - p.y) < Math.max(28, 24 / map.scale));
-  if (index >= 0 && index !== s.selected) {
-    select(s, index); s.events.length = 0;
-    fx('select', () => tone(540 + index * 55, 0.08, 0.035)); burst(s.flowers[index].x, s.flowers[index].y - 20, '#e7b96a', 5);
+  // Hit areas overlap on small screens. Use the nearest flower, regardless of bloom order.
+  let index = s.selected, best = Math.max(28, 24 / map.scale);
+  for (const [i, f] of s.flowers.entries()) {
+    const d = Math.hypot(f.x - p.x, f.y - 19 - p.y);
+    if (d < best) { index = i; best = d; }
   }
+  keyed = false; $('aimStatus').textContent = '';
+  pickFlower(index);
   finger = { id: e.pointerId, ...p, dx: 0, dy: 0, notch: 0 };
   updateHud();
 });
-cv.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id && screen === 'play') pull(point(e)); });
-cv.addEventListener('pointerup', e => {
+garden.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id && screen === 'play') pull(point(e)); });
+garden.addEventListener('pointerup', e => {
   if (e.pointerId === hurry) hurry = null;
   if (!finger || e.pointerId !== finger.id) return;
   pull(point(e));
@@ -300,7 +342,10 @@ cv.addEventListener('pointerup', e => {
   if (screen === 'play' && Math.hypot(f.dx, f.dy) >= 8) fling(f.dx, f.dy);
   updateHud();
 });
-cv.addEventListener('pointercancel', () => { finger = null; hurry = null; updateHud(); });
+garden.addEventListener('pointercancel', e => {
+  if (e.pointerId === hurry) hurry = null;
+  if (e.pointerId === finger?.id) { finger = null; updateHud(); }
+});
 // Each throw is kept for today's board as [tick, flower, kind, dx, dy] (proof.mjs). The pull is rounded to 1/100 of a
 // unit before it reaches the rules, so the numbers sent are short and the server replays exactly the throw made here.
 function fling(dx, dy) {
@@ -309,7 +354,7 @@ function fling(dx, dy) {
   if (launch(s, dx, dy) === false) return;
   thrown.push([at, from, held, dx, dy]);
   const kind = s.seed ? s.seed.kind : s.kind;
-  keyAim = { dx, dy }; threw = true;
+  keyAim = { dx, dy }; threw = true; keyed = false;
   const f = s.flowers[s.selected];
   fx('sling', () => { tone(kind === 'a' ? 250 : 370, 0.18, 0.065, 'triangle', kind === 'p' ? 620 : 420); snd.noise(0.07, 0.03, 2600); });
   burst(f.x, f.y - 18, '#fffbea', 8); blooms.set('k' + s.selected, clock);
@@ -323,21 +368,20 @@ addEventListener('keydown', e => {
   const k = e.key;
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'f', 'F', 'r', 'R', '1', '2', '3'].includes(k)) return;
   e.preventDefault();
-  if (k === 'f' || k === 'F') { // not Tab: Tab and Shift+Tab move between Pause and the seed buttons
-    select(s, (s.selected + 1) % s.flowers.length); s.events.length = 0; fx('select', () => tone(540, 0.06, 0.03)); }
+  if (finger && k !== 'r' && k !== 'R') return; // A held pull owns its flower and aim until release.
+  if (k === 'f' || k === 'F') aimFrom((s.selected + 1) % s.flowers.length);
   else if (k === ' ') { if (!e.repeat) fling(keyAim.dx, keyAim.dy); }
   else if (k === 'r' || k === 'R') begin(isDaily, at);
   else if ('123'.includes(k)) pick(KIND_IDS[Number(k) - 1]);
   else {
-    keyed = true;
     if (k === 'ArrowLeft') keyAim.dx += 3; if (k === 'ArrowRight') keyAim.dx -= 3;
     if (k === 'ArrowUp') keyAim.dy += 3; if (k === 'ArrowDown') keyAim.dy -= 3;
     const m = Math.hypot(keyAim.dx, keyAim.dy);
     if (m > 100) { keyAim.dx *= 100 / m; keyAim.dy *= 100 / m; }
-    finger = null;
+    aimFrom(s.selected);
   }
 });
-hint(cv, { kind: 'hold-and-move', key: 'sling:hint', when: () => screen === 'play' && s?.status === 'play' && !busy(s), played, label: t('pull'), bottom: 150 });
+hint(garden, { kind: 'hold-and-move', key: 'sling:hint', when: () => screen === 'play' && s?.status === 'play' && !busy(s), played, label: t('pull'), bottom: 150 });
 
 // ---- Effects
 function burst(x, y, col, n = 18, speed = 1) {
@@ -718,7 +762,7 @@ function draw() {
     ellipse(x, y, 9, 9, '#28645044'); ellipse(x, y, 4, 4, '#286450aa');
     for (const [i, p] of preview(s, demo.dx, demo.dy, 46).entries()) ellipse(p.x, p.y, 2, 2, `rgba(40,100,80,${0.4 * demo.u * Math.max(0.3, 1 - i / 50)})`);
   }
-  const aim = finger && Math.hypot(finger.dx, finger.dy) > 7 ? finger : matchMedia('(pointer:fine)').matches && !finger && !demo ? keyAim : null;
+  const aim = finger && Math.hypot(finger.dx, finger.dy) >= 8 ? finger : keyed ? keyAim : null;
   if (aim && screen === 'play' && !busy(s) && s.status === 'play') {
     const guide = set.get('guide'), max = guide === 'full' ? 150 : guide === 'short' ? 9 : l.dots;
     const pts = preview(s, aim.dx, aim.dy, max), alpha = finger ? 1 : 0.35;

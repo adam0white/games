@@ -44,6 +44,10 @@ const DATE = (() => { for (let d = new Date('2026-11-23T00:00:00Z'), n = 0; n < 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const state = page => page.evaluate(() => window.slingState());
 const shot = (page, phone, name) => page.screenshot({ path: join(SHOTS, `${phone}-${name}.png`) });
+async function step(name, run) {
+  try { return await run(); }
+  catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
+}
 async function until(page, fn, label, timeout = 12000, arg = null) {
   try { await page.waitForFunction(fn, arg, { timeout }); }
   catch { throw new Error(`timed out: ${label}; state=${JSON.stringify(await state(page).catch(() => null))}`); }
@@ -152,7 +156,16 @@ async function run(test, phone) {
   assert.equal(st.state.flowers.length, 2, 'the first throw grows a flower');
   assert.ok(st.fx.includes('sling') && st.fx.includes('bloom'), 'the throw and the bloom are answered with feedback');
   await shot(page, phone, '03-first-bloom');
-  st = await playRoute(page, ROUTES[0].slice(1));
+  await step('Garden 1: release the second pull from the flower under the arrow', async () => {
+    await sling(page, ROUTES[0][1], { hold: async () => {
+      await page.keyboard.press('f');
+      assert.equal((await state(page)).state.selected, 1, 'F cannot move a held pull');
+    } });
+    await settle(page);
+  });
+  st = await state(page);
+  assert.equal(st.state.seeds, 2, 'one pull spends one seed');
+  assert.equal(st.screen, 'done');
   const firstMs = Date.now() - t0, firstGame = st.seconds;
   // The page's own clock is the pass line (15 s); the wall time is printed, because a loaded machine stretches it.
   assert.ok(firstGame <= 15, `the first garden is won in ${firstGame.toFixed(1)} s of play (15 s at most)`);
@@ -485,6 +498,38 @@ async function returning(test, phone) {
   console.log(`ok   sling old saves and the way back on ${phone}`);
 }
 
+// Round 2: the pod leaves one high patch. Select a different flower and finish entirely by keyboard.
+async function keyboardPod(page, name) {
+  const en = name === '1280x720';
+  await menu(page, `&level=3&lang=${en ? 'en' : 'tr'}`);
+  await step('Garden 3: start by keyboard', () => page.locator('#play').press('Enter'));
+  const press = async (key, n = 1) => { for (let i = 0; i < n; i++) await page.keyboard.press(key); };
+  await step('Garden 3: aim at the pod and sling', async () => {
+    await press('ArrowLeft', 6); await press('ArrowUp', 4); // pull (-26, 92)
+    await press('Space'); await settle(page);
+    assert.equal(await page.locator('#flowers').getByRole('button').count(), 5);
+    assert.equal((await state(page)).state.selected, 1);
+    await shot(page, name, '7-pod-no-idle-arc');
+  });
+  await step('Garden 3: Tab to the left flower and select it', async () => {
+    await press('Tab', 4);
+    const flower = page.getByRole('button', { name: en ? 'Flower 4' : '4. çiçek', exact: true });
+    assert.ok(await flower.evaluate(b => b === document.activeElement), 'Tab reaches the flower');
+    await press('Enter');
+    assert.equal(await flower.getAttribute('aria-pressed'), 'true');
+    assert.equal((await state(page)).state.selected, 3);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'c');
+  });
+  await step('Garden 3: aim from the selected flower and clear the last patch', async () => {
+    await press('ArrowLeft'); await press('ArrowDown', 3); // pull (-23, 83)
+    assert.match(await page.textContent('#aimStatus'), en ? /Flower 4.*Power 86%/ : /4\. çiçek.*Güç %86/);
+    await shot(page, name, '8-pod-key-aim');
+    await press('Space'); await settle(page);
+    assert.equal((await state(page)).state.status, 'won');
+    assert.ok(await page.isHidden('#flowers'));
+  });
+}
+
 // Other sizes: the small phone, the tablet, the desktop (with the keyboard), and a phone turned on its side mid-garden.
 async function sizes(browser) {
   for (const [name, device] of [
@@ -541,6 +586,7 @@ async function sizes(browser) {
       assert.equal(st.state.status, 'won', `${name}: the first garden is won with the pointer`);
       await until(page, () => document.querySelectorAll('#stars i.in').length === 3, 'stars'); await shot(page, name, '6-won');
       for (const sel of ['#doneTitle', '#stars', '#next', '#again', '#doneMenu']) assert.ok(await fits(page, sel), `${name}: ${sel} is on screen on the end card`);
+      if (name !== '320x568') await keyboardPod(page, name);
       assert.deepEqual(test.errors, [], `${name}: no page, console or network errors`);
       console.log(`ok   sling at ${name}`);
     } finally { await test.context.close(); }
