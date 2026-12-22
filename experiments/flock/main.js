@@ -1,6 +1,6 @@
 import { calmPercent, canClose, closeFold, command, createGame, dailyEvening, decisive, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step, tooFew, underPar } from './sim.js';
 import { farm, valley } from './valley.js';
-import { draw } from './art.js';
+import { draw, stance } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from '../kit/music.js';
@@ -16,6 +16,7 @@ import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's re
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { cue, steerable, waiting } from './teach.js';
+import { beats, nextStreak, streakOn, rankOf } from './records.js';
 import { t, lang, apply, setLang, num } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { dayCard } from '../kit/daycard.js';
@@ -75,6 +76,12 @@ let sentAt = -9, byKeys = false, gateWait = 0;
 const outrunKeysKey = 'night-flock-2:keys-outrun'; // how many outruns were whistled by key (the Q and E arcs stop at 3)
 let outrunKeys = Number(read(outrunKeysKey)) || 0;
 let dailyDate = '', dailySeed = 0;
+// Something to chase (2026-12-22 polish, records.js), each in a key of its own; the save, stars and daily keys are as
+// they were: the best all-home time of each evening, and the streak of daily evenings won.
+const bestsKey = 'night-flock-2:bests', streakKey = 'night-flock-2:streak';
+const bestOf = n => { const v = readJson(bestsKey)?.[n]; return Number.isFinite(v) && v > 0 ? v : null; };
+const streakNow = (today = new Date().toISOString().slice(0, 10)) => streakOn(readJson(streakKey), today);
+let newBest = false;
 // From the 2026-12-03 daily on, everyone plays the daily at standard pace, so a shared card compares like with like
 // (2026-12-02: Calm needed 34 of 40 and Brisk 37 of 40 on the same field). Earlier dailies keep the player's pace.
 const DAILY_STANDARD_FROM = '2026-12-03';
@@ -96,10 +103,15 @@ const options = settings('flock', {
   aim: { values: ['finger', 'above'], def: 'finger' },
   // A tap sends the dog on to its mark, or (as before 2026-12-22) the dog stops when the finger lifts.
   tap: { values: ['send', 'stop'], def: 'send' },
+  // 2026-12-22 polish. lie: a "Lie down" button on the field while sheep wait at a closed cross-gate (the same order as
+  // the still press and H). night: the lantern-night experiment, a picture only (art.js lantern).
+  lie: { values: ['button', 'press'], def: 'button' },
+  night: { values: ['dusk', 'lantern'], def: 'dusk' },
 }, { rec });
 // An old link with ?look=heather still opens on that look, and keeps it as the setting.
 if (['pine', 'heather'].includes(query.get('look'))) options.set('look', query.get('look'));
 const PRESS = { quick: .3, standard: .43, long: .6 };
+const KEY_LEASH = 56; // world units: the farthest an arrow's mark may stand from the dog
 const AIM_ABOVE = 34; // world units above the contact: about a thumb's width at 320 CSS px
 const { fx, bump, log: fxLog } = feedback({ canSound: () => saved.sound });
 let running = false, tally = null, picture = null;
@@ -140,7 +152,7 @@ function release() {
 }
 const display = screens(['start', 'paused', 'evenings-screen', 'end', 'options'], id => {
   screen = id === 'evenings-screen' ? 'evenings' : id;
-  if (screen !== 'play') el('close').hidden = true;
+  if (screen !== 'play') el('close').hidden = el('lie').hidden = true;
   document.querySelector('.folio').inert = screen !== 'play';
   if (screen !== 'play') (el(id).querySelector('button.primary:not([hidden])') ?? el(id).querySelector('button:not([hidden]):not(:disabled)'))?.focus({preventScroll: true});
   lastFrame = null;
@@ -179,8 +191,22 @@ function newsKey() {
 // Evening 2 (and a daily on its field) holds its wolf until the cross-gate is open (sim.js moveWolf).
 const gateFirst = () => game.level === 2 && mode !== 'endless' && !!game.terrain.gate;
 // A closed cross-gate with sheep at it and the dog still standing after three seconds: one line says what opens it.
+// A dog lying down where it cannot open the gate says why (2026-12-22 polish): no sheep at the gate, or too far from it
+// (125 units, sim.js step).
 function gateTip() {
-  return gateWait > 3 && game.dog.mode !== 'hold' ? t(byKeys ? 'gateTipKeys' : 'gateTip') : '';
+  const gate = game.terrain.gate;
+  if (!gate || gate.open) return '';
+  if (game.dog.mode === 'hold') {
+    if (!waiting(game).length) return t('gateNoSheep');
+    return Math.hypot(game.dog.x - gate.x, game.dog.y - gate.y) >= 125 ? t('gateFar') : '';
+  }
+  return gateWait > 3 ? t(byKeys ? 'gateTipKeys' : 'gateTip') : '';
+}
+// The "Lie down" button: on the field while sheep wait at a closed cross-gate and the dog is on its feet.
+function lieWanted() {
+  const gate = game.terrain.gate;
+  return options.get('lie') === 'button' && screen === 'play' && game.status === 'play' && game.started && !!gate && !gate.open &&
+    game.dog.mode !== 'hold' && steerable(game) && waiting(game).length > 0;
 }
 function fresh() {
   if (game?.status === 'play') ended('left');
@@ -193,7 +219,8 @@ function fresh() {
   game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: mode === 'daily' ? dailyPace() : options.get('pace') });
   game.mode = mode;
   el('close').hidden = true;
-  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear(); gateWait = 0; sentAt = -9;
+  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear(); gateWait = 0; sentAt = -9; newBest = false; wasWading = false; wasUp = false; hunting.clear();
+  el('lie').hidden = true;
   el('hint-outrun').classList.toggle('left', (game.terrain.outrun?.x ?? 180) < 180);
   message = null;
   endWait = 0;
@@ -243,12 +270,19 @@ function award() {
     const prior = dailyRecord?.date === dailyDate ? dailyRecord.stars : 0;
     dailyRecord = {date: dailyDate, stars: earned | prior | (recent?.date === dailyDate ? recent.stars : 0)};
     storageOK = writeJson(dailyKey, dailyRecord);
+    const streak = nextStreak(readJson(streakKey), dailyDate);
+    if (streak) writeJson(streakKey, streak);
   } else {
     saved.unlocked = Math.max(saved.unlocked, Math.min(LIMIT_LEVEL, level + 1));
     store();
     readStars();
     stars[level] = (stars[level] || 0) | earned;
     storageOK = writeJson(starsKey, stars) && storageOK;
+    const took = Math.round(game.time * 10) / 10, before = bestOf(level);
+    if (beats(before, took, { allHome: game.home === game.sheep.length, pace: game.pace })) {
+      writeJson(bestsKey, { ...(readJson(bestsKey) ?? {}), [level]: took });
+      newBest = before !== null; // a first clear is not a record beaten
+    }
   }
 }
 // Which moving-hand lesson is due: the page pictures the same thing on the field (teach.js).
@@ -321,6 +355,13 @@ function renderEnd() {
   el('end-title').textContent = t(whole ? 'finale' : won ? (out ? 'shut' : 'won') : short ? (missing?.lostTo === 'woods' ? 'woods' : missing?.lostTo === 'stream' ? 'stream' : 'tooFew') : 'night');
   el('end-line').textContent = whole ? t('finaleLine') : won && out ? t('shutLine', { home: game.home, total: game.sheep.length, out }) : t('inFold', { home: game.home, total: game.sheep.length }) +
     (game.rescued ? ' · ' + t(game.rescued === 1 ? 'stray' : 'strays', { n: game.rescued }) : '') + '.';
+  // A lost evening whose cross-gate never opened says so: that, not the clock, was the cause.
+  if (!won && game.terrain.gate && !game.terrain.gate.open) el('end-line').textContent += ' ' + t('gateNever');
+  const best = mode === 'campaign' && won ? bestOf(level) : null;
+  const run = mode === 'daily' && won ? streakNow() : 0;
+  el('end-best').textContent = run ? t(run === 1 ? 'streakOne' : 'streakLine', { n: run }) : best ? t(newBest ? 'bestNew' : 'bestLine', { time: best.toFixed(1) }) : '';
+  el('end-best').hidden = !el('end-best').textContent;
+  el('end-best').classList.toggle('new', newBest && !run);
   el('end-score').textContent = (mode === 'endless'
     ? t('endlessScore', { points: num(game.score), count: carried + game.home, best: saved.best }) : t('points', { n: num(game.score) })) +
     (storageOK ? '' : ' · ' + t('sessionShort'));
@@ -360,6 +401,7 @@ function finish() {
   };
   fx(won ? 'evening-won' : 'evening-lost', fanfare, () => {
     // The stars land one at a time; each earned one rings.
+    if (won && newBest) setTimeout(() => { if (screen === 'end') fx('best', () => chime([784, 988, 1175, 1568], 90), () => bump(el('end-best'))); }, 1250);
     if (won) el('stars').querySelectorAll('.star.earned').forEach((star, i) => setTimeout(() => { if (screen === 'end' && saved.sound) audio.tone(880 + i * 220, .12, .02, 'triangle'); }, 380 + i * 260));
   });
 }
@@ -367,6 +409,9 @@ function renderPause() {
   el('pause-stars').hidden = mode === 'endless';
   starRow(el('pause-stars'), [t('noneLost'), t('calmGoal', { n: Math.round(calmStar * 100) }), t('parGoal', { n: game.par })],
     mode === 'campaign' ? stars[level] || 0 : 0);
+  const best = mode === 'campaign' ? bestOf(level) : null;
+  el('pause-best').textContent = best ? t('bestLine', { time: best.toFixed(1) }) : '';
+  el('pause-best').hidden = !best;
   syncSound();
 }
 function pause() {
@@ -388,10 +433,13 @@ function fields() {
   readStars();
   valley(el('valley'), el('levels'), saved.unlocked, mode === 'campaign' ? level : null, stars, n => { campaign(n); display('play'); }, t);
   const starCount = Object.values(stars).reduce((n, bits) => n + countStars(bits), 0);
-  el('total-stars').textContent = '★ ' + starCount + ' / ' + LIMIT_LEVEL * 3;
+  // A name for the star total: five ranks, the last for all sixty.
+  const rank = ['rank0', 'rank1', 'rank2', 'rank3', 'rank4'][rankOf(starCount)];
+  el('total-stars').replaceChildren('★ ' + starCount + ' / ' + LIMIT_LEVEL * 3, Object.assign(document.createElement('small'), { textContent: t(rank) }));
   const today = new Date().toISOString().slice(0,10);
   const lastDaily = readJson(dailyKey) || dailyRecord;
-  el('record').textContent = (lastDaily?.date === today ? t('dailyRecord', { n: countStars(lastDaily.stars) }) : '') +
+  const run = streakNow(today);
+  el('record').textContent = (run > 1 ? t('streakRecord', { n: run }) : '') + (lastDaily?.date === today ? t('dailyRecord', { n: countStars(lastDaily.stars) }) : '') +
     t('endlessRecord', { n: saved.best }) + (storageOK ? '' : ' · ' + t('sessionShort'));
   if (screen !== 'evenings') display('evenings-screen');
 }
@@ -415,13 +463,13 @@ el('play').onclick = () => {
 el('pause').onclick = pause;
 let drawOptions = null;
 function optionsPanel() {
-  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'], tap: ['tapSend', 'tapStop'] };
-  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'], tap: ['send', 'stop'] };
+  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'], tap: ['tapSend', 'tapStop'], lie: ['lieShow', 'lieHide'], night: ['nightDusk', 'nightLantern'] };
+  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'], tap: ['send', 'stop'], lie: ['button', 'press'], night: ['dusk', 'lantern'] };
   drawOptions = options.panel(el('settings'), {
     label: id => t(id),
     name: (id, v) => t(names[id][values[id].indexOf(v)]),
-    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : id === 'tap' ? t('tapLine') : null,
-    onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look') paint(); },
+    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : id === 'tap' ? t('tapLine') : id === 'night' ? t('nightLine') : null,
+    onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look' || id === 'night') paint(); },
   });
 }
 el('options-open').onclick = () => { if (screen !== 'paused') return; if (!drawOptions) optionsPanel(); else drawOptions(); display('options'); };
@@ -433,6 +481,12 @@ el('close').onclick = () => {
   settle();
   updateLedger();
   fx('fold-shut', () => { audio.noise(.09, .16, 420); audio.tone(147, .35, .05, 'triangle', -30); }, () => { el('close').hidden = true; bump(el('home')); document.querySelector('.plate').classList.remove('fold-shut'); void document.querySelector('.plate').offsetWidth; document.querySelector('.plate').classList.add('fold-shut'); });
+};
+el('lie').onclick = () => {
+  if (!lieWanted()) return;
+  clearMark();
+  whistle('hold');
+  fx('lie', null, () => { el('lie').hidden = true; });
 };
 el('resume').onclick = resume;
 el('evenings').onclick = fields;
@@ -651,6 +705,11 @@ function keyField(event) {
     input(true);
     const from = target ?? { x: game.dog.x, y: game.dog.y }, n = event.shiftKey ? 40 : 16;
     target = { x: Math.min(360, Math.max(0, from.x + k[0] * n)), y: Math.min(520, Math.max(0, from.y + k[1] * n)) };
+    // A held arrow moved the mark 256 units a second against the dog's 188, so a one-second hold left the dog running
+    // 350 px on after the key lifted (2026-12-15 playtest). The mark now stays within KEY_LEASH of the dog: the dog
+    // stops within a third of a second of the release. Shift and an arrow (the long step) is not leashed.
+    const ahead = Math.hypot(target.x - game.dog.x, target.y - game.dog.y);
+    if (!event.shiftKey && ahead > KEY_LEASH) target = { x: game.dog.x + (target.x - game.dog.x) * KEY_LEASH / ahead, y: game.dog.y + (target.y - game.dog.y) * KEY_LEASH / ahead };
     audio.release(); audio.unlock();
     if (!saved.played) { saved.played = true; store(); }
     if (!game.started) step(game, 1 / 60, target);
@@ -738,14 +797,27 @@ function paint() {
   }
   const still = reducedMotion.matches;
   draw(ctx, game, { clock: still && (!game.started || guide) ? 1.7 : clock, look: options.get('look'), pressed: target, guide,
-    picture: shown, hand: !hints.hold.shown && !hints.outrun.shown, keys: byKeys, arcs: previews(),
+    picture: shown, hand: !hints.hold.shown && !hints.outrun.shown, keys: byKeys, arcs: previews(), night: options.get('night') === 'lantern',
     sent: owner === null && target && clock - sentAt < .6 ? (still ? .5 : (clock - sentAt) / .6) : null });
 }
 // Sound for what the flock does (kit/fx.js names each one in a log a check can read): a bleat when a sheep takes
 // fright, the bellwether's bell while she walks, and a low howl when eyes show at a bank.
-let wolfSeen = 0, bellAt = 0, bleatAt = 0;
-const lostSeen = new Set();
+let wolfSeen = 0, bellAt = 0, bleatAt = 0, wasWading = false, wasUp = false;
+const lostSeen = new Set(), hunting = new Set();
 function juice() {
+  // The dog leaps a gate or a wall and splashes into the water (art.js stance): one sound each time it starts.
+  const { lift, wade } = stance(game), up = lift > 5 && game.dog.mode !== 'hold' && Math.hypot(game.dog.vx, game.dog.vy) > 40;
+  if (wade && !wasWading) fx('splash', () => audio.noise(.16, .05, 1400));
+  if (up && !wasUp) fx('leap', () => audio.tone(392, .12, .012, 'sine', 240));
+  wasWading = wade; wasUp = up;
+  // A running wolf that turns back with nothing in its mouth while the dog is on it: driven off.
+  for (const wolf of game.wolves) {
+    if (wolf.active) hunting.add(wolf);
+    else if (hunting.delete(wolf) && wolf.phase === 'leave' && wolf.carry < 0 && Math.hypot(game.dog.x - wolf.x, game.dog.y - wolf.y) < 60) {
+      say('wolfOff');
+      fx('wolf-off', () => { audio.tone(520, .22, .03, 'sawtooth', -260); audio.tone(196, .18, .02, 'triangle', 80); });
+    }
+  }
   if (game.wolfCount > wolfSeen) {
     wolfSeen = game.wolfCount;
     fx('wolf-eyes', () => audio.tone(262, 1.1, .022, 'sine', 90));
@@ -798,7 +870,10 @@ function frame(now) {
         rec.event('gate', { t: tally.gateAt });
       }
       // Evening 2 holds its wolf until the cross-gate is open: the open gate says the wolf is next.
-      if (closed && game.terrain.gate.open && gateFirst() && Number.isFinite(game.nextWolf)) say('gateOpen');
+      if (closed && game.terrain.gate.open) {
+        if (gateFirst() && Number.isFinite(game.nextWolf)) say('gateOpen'); else say('gateOpenShort');
+        fx('gate-open', () => { audio.noise(.22, .05, 500); audio.tone(294, .16, .03, 'triangle', 90); audio.tone(440, .3, .03, 'sine'); }, () => bump(el('remark')));
+      }
       gateWait = closed && !game.terrain.gate.open && waiting(game).length ? gateWait + dt : 0;
       // With the music on, each sheep into the fold plays the next note of the evening's tune; a stray is a note not
       // played; a lost sheep thins the music. With it off (or the tune's queue full), the fold's own note as before.
@@ -830,6 +905,12 @@ function frame(now) {
         }
       } else if (closable) el('close').textContent = t('closeFold', { home: game.home, total: game.sheep.length });
       if (closable) el('close').setAttribute('aria-label', t('closeLabel', { home: game.home, total: game.sheep.length }));
+      const lie = lieWanted();
+      if (el('lie').hidden === lie) {
+        el('lie').hidden = !lie;
+        if (lie) fx('lie-ready', () => audio.tone(587, .1, .014, 'sine'));
+      }
+      if (lie) setText('lie', t(byKeys ? 'lieDownKeys' : 'lieDown'));
       const news = el('news'), showNews = !!newsKey() && game.time < 3.2;
       if (news.hidden === showNews) news.hidden = !showNews && game.time > 3.8;
       news.classList.toggle('fade', game.time > 2.6);
@@ -896,7 +977,7 @@ requestAnimationFrame(frame);
 // Read-only snapshot for phone checks. It cannot steer the dog or advance time.
 window.flockState = () => structuredClone({game, screen, mode, wave, saved, stars, dailyDate, pressed: owner !== null,
   lang: lang(), picture: picture?.kind ?? null, recording: rec.on, sent: rec.sent, music: musicOn, options: options.snapshot(),
-  closable: !el('close').hidden, fx: fxLog(), target, byKeys, ring: clock - sentAt < .6, arcs: previews()});
+  closable: !el('close').hidden, fx: fxLog(), target, byKeys, stance: stance(game), lie: !el('lie').hidden, bests: readJson(bestsKey), streak: readJson(streakKey), ring: clock - sentAt < .6, arcs: previews()});
 window.flockMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
 // The daily link opens on the first card with the day's field ready: the recording notice is seen before Play.
 if (query.get('daily') === '1') daily();
