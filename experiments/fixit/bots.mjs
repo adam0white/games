@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { create, dailySeed, dailyJobs, dailyOptions, DAILY_STEADY_FROM, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN, SEAM_POINTS } from './sim.js';
 import { ghost, plan, SKILLS, THUMB_MAX } from './moves.js';
 import { drawGhost } from './art.js';
-import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom, RACE_FLOOR, raceTicksText, RACE_HZ } from './levels.js';
+import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom, RACE_FLOOR, raceTicksText, raceLinkText, RACE_HEARTS, RACE_HZ } from './levels.js';
 
 let failed = 0;
 function claim(ok, text) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; }
@@ -675,6 +675,23 @@ function levels() {
     // the first format: the same run against its own rounded link either beats itself or loses to itself by up to 0.05 s
     const v1 = raceFrom(raceText(def.n, run.times.slice(0, def.goal.fix)));
     if (v1 && Math.abs(v1.times.at(-1) - run.times[def.goal.fix - 1]) > 1 / RACE_HZ) oldWrong++;
+  }
+  {
+    // A real run with the lucky horseshoe (four hearts) that lets customers walk off, then clears. The challenger of a
+    // tick race has three hearts, so only a run with fewer than three walk-offs may become a tick link.
+    const def = races[0], fast = skilled(SKILLS.expert);
+    const lazy = upTo => { const f = st => st.lost < upTo && st.served >= 1 ? { steps: Array(1200).fill(null), again: () => Array(120).fill(null) } : fast(st); f.calls = fast.calls; f.react = fast.react; return f; };
+    const three = play({ lv: def, hearts: 4 }, lazy(3)).s, two = play({ lv: def, hearts: 4 }, lazy(2)).s;
+    const link3 = raceLinkText(def.n, three), link2 = raceLinkText(def.n, two);
+    const forced = raceTicksText(def.n, three.ticks.slice(0, def.goal.fix));
+    const replay3 = play({ lv: def, hearts: RACE_HEARTS, ghost: { ticks: raceFrom(forced)?.ticks ?? [] } }, lazy(3)).s;
+    const replay2 = play({ lv: def, hearts: RACE_HEARTS, ghost: { ticks: raceFrom(link2)?.ticks ?? [] } }, lazy(2)).s;
+    claim(three.over === 'clear' && three.lost === 3 && two.over === 'clear' && two.lost === 2, `level ${def.n} with the horseshoe: a recorded run clears after three walk-offs (${three.clearT?.toFixed(2)} s) and another after two (${two.clearT?.toFixed(2)} s)`);
+    claim(/^\d/.test(link3) && !!raceFrom(link3) && !raceFrom(link3).ticks, 'the run the horseshoe saved is written as a first-format link, not a tick link');
+    claim(!!raceFrom(forced) && replay3.over === 'hearts', `(its steps as a tick link would be valid, and the same inputs on three hearts run out of hearts at ${replay3.clock.toFixed(2)} s: the case this rule removes)`);
+    claim(link2.startsWith('t') && replay2.over === 'rival' && replay2.lost === 2 && Math.abs(replay2.clock - two.clearT) < 1e-6, 'the run with two walk-offs is a tick link, and the same inputs on three hearts reach its last repair on the same step (a tie, kept by the maker)');
+    claim(raceLinkText(def.n, { ...two, ticks: two.ticks.map(k => k + 5) }).match(/^\d/) && raceLinkText(def.n, { times: null }) === '' && raceLinkText(99, two) === '', 'steps that do not fit the times give a first-format link; a run with no times or no race level gives none');
+    claim([null, undefined, 8, {}, { toString: null }, ['t8.s.1']].every(v => raceFrom(v) === null), 'a link that is not text is refused without an error');
   }
   claim(exact === races.length, `a tick link carries a run step for step on every race, with its pace (${exact}/${races.length})`);
   claim(tied === races.length && beaten === races.length, `in a tick race one sim step decides: the same run ties and the friend keeps it (${tied}/${races.length}); the friend one step slower loses (${beaten}/${races.length})`);

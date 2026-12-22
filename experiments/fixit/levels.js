@@ -291,8 +291,20 @@ export const RACE_FLOOR = { total: 0.45, gap: 0.4 };
 export const RACE_HZ = 60;
 export const raceTicksText = (n, ticks, pace = 'standard') => `t${n}.${pace === 'rising' ? 'r' : 's'}.${ticks.map((t, i) => Math.max(1, t - (ticks[i - 1] ?? 0)).toString(36)).join('-')}`;
 const RACE_V1 = /^(\d{1,2})\.([0-9a-z]{1,3}(?:-[0-9a-z]{1,3}){0,60})$/, RACE_V2 = /^t(\d{1,2})\.([sr])\.([0-9a-z]{1,3}(?:-[0-9a-z]{1,3}){0,60})$/;
+// Which format a finished run's link is written in. A tick race gives both racers RACE_HEARTS hearts, so a tick link is
+// made only from a run that rule can replay: its own steps for every repair (each agreeing with its time), and fewer
+// walk-offs than RACE_HEARTS (a run saved by the horseshoe's extra heart cannot be repeated on three). Any other run
+// is written in the first format from its times, as before tick links.
+export const RACE_HEARTS = 3;
+export function raceLinkText(n, run, pace = 'standard') {
+  const def = levelDef(n, pace), need = def?.goal?.fix, { ticks, times, lost = 0 } = run ?? {};
+  if (!def?.rival || !Array.isArray(times) || times.length < need || !times.slice(0, need).every(Number.isFinite)) return '';
+  const whole = Array.isArray(ticks) && ticks.length >= need && ticks.slice(0, need).every((k, i) => Number.isInteger(k) && Math.abs(k / RACE_HZ - times[i]) < 1 / RACE_HZ);
+  return whole && lost < RACE_HEARTS ? raceTicksText(n, ticks.slice(0, need), pace) : raceText(n, times.slice(0, need));
+}
 export function raceFrom(text) {
-  const v2 = RACE_V2.exec(text ?? '');
+  if (typeof text !== 'string') return null; // a stored or hand-made value of another type is no link
+  const v2 = RACE_V2.exec(text);
   if (v2) {
     const pace = v2[2] === 'r' ? 'rising' : 'standard', def = levelDef(Number(v2[1]), pace); if (!def?.rival) return null;
     let t = 0; const ticks = v2[3].split('-').map(v => (t += parseInt(v, 36))), times = ticks.map(k => k / RACE_HZ);

@@ -1,7 +1,7 @@
 // Fix-It Stall: the page. View, input, sound, save, cards. The rules are in sim.js.
 import { create, dailySeed, dailyOptions, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
 import { cost } from '../kit/econ.js';
-import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceText, raceTicksText, raceFrom } from './levels.js';
+import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceLinkText, raceFrom } from './levels.js';
 import { plan, SKILLS } from './moves.js';
 import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin, sillyList, drawSilly, goalIcon, symbol, starShape, C, circle, rrect, star, wage, tapFinger } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
@@ -156,11 +156,14 @@ let counterReset = () => { counter = null; };
 // A lost heart is shown leaving the person who gave up: a broken heart flies from their head to the heart it empties, so
 // a walk-off in the queue is not lost among the coins of the repair that finished at the same moment.
 let heartFx = [];
-function heartLeaves(n) {
+function heartLeaves(n, heartsLeft = s.hearts, atCounter = false) {
   let from = spots.get(n) ?? (counter?.n === n ? counter : null);
   const lane = s.lanes.findIndex(c => c.n === n);
   if (lane >= 0) from = { x: W / 2 + (lane - 0.5) * Math.min(W * 0.44, 180), base: benchTop + 2, R: 27 };
-  if (from) heartFx.push({ x: from.x, y: from.base - from.R * 1.9, R: from.R, slot: Math.max(0, s.hearts), t: 0 });
+  // Nobody drawn yet for this customer (a loss before the first frame): where the counter or the queue stands.
+  from ??= { x: atCounter ? W / 2 : Math.min(60, W * 0.17), base: benchTop + 2, R: 27 };
+  // heartsLeft is the count the sim reported with this loss, so two losses on one step fly to their own hearts.
+  heartFx.push({ x: from.x, y: from.base - from.R * 1.9, R: from.R, slot: Math.max(0, heartsLeft), t: 0 });
 }
 const seed0 = Number(query.get('seed'));
 const only = KINDS.includes(query.get('only')) ? query.get('only') : null;
@@ -443,7 +446,9 @@ const runMetadata = () => ({
   ...(mode === 'level' && lvN > BUSY_END ? { nightPace: s.lv.patience < levelDef(lvN).patience ? 'rising' : 'standard' } : {}),
   ...hooks(),
 });
-function begin(how = 'level', n = null, assisted = false, ghost = null) {
+// keepHelp: Try again after a lost run on the slower clocks. The card promised them, so they stay even if another tab
+// cleared the level meanwhile and the attempt count that offers the help is gone.
+function begin(how = 'level', n = null, assisted = false, ghost = null, keepHelp = false) {
   syncSave();
   updateKeyHelp();
   snd.unlock(); racing = how === 'level' && !only ? ghost : null; rivalSays = null;
@@ -454,7 +459,7 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
   card = 0; cardFade = 0;
   if (mode === 'level') {
     lvN = n ?? nextLevel();
-    s = create({ lv: levelDef(lvN, racing ? racing.pace ?? 'standard' : prefs.get('nightPace')), hearts, assisted: assisted && canAssist(save.attempts[lvN]), ghost: racing, tools: racing ? {} : { ...save.tools } }); // a friend race is the same level for both
+    s = create({ lv: levelDef(lvN, racing ? racing.pace ?? 'standard' : prefs.get('nightPace')), hearts, assisted: assisted && (keepHelp || canAssist(save.attempts[lvN])), ghost: racing, tools: racing ? {} : { ...save.tools } }); // a friend race is the same level for both
     card = 1;
     newJob = null;
   } else {
@@ -575,11 +580,17 @@ const lostTitle = why => why === 'rival' ? rivalWonTitle() : why === 'time' ? (s
 // Race your best (2026-12-22): on the six race levels the fastest unhelped clear is kept as a tick link in its own key,
 // and "Race your best" puts that run in the rival's place. It is an extra way to replay; nothing else reads the key.
 const RUNS_KEY = 'fixit:best-runs';
-const bestRun = n => { const kept = readJson(RUNS_KEY, {}), run = kept && typeof kept === 'object' ? raceFrom(kept[n]) : null; return run?.ticks && run.n === n ? run : null; };
+// The stored map is read as data from anywhere: only a plain object is a map, and only a string that decodes to a tick
+// link of that level is a run. Anything else is ignored, never thrown on.
+const runsKept = () => { const kept = readJson(RUNS_KEY, null); return kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {}; };
+const runOf = (kept, n) => { const text = Object.hasOwn(kept, n) ? kept[n] : null, run = typeof text === 'string' ? raceFrom(text) : null; return run?.ticks && run.n === n ? run : null; };
+const bestRun = n => runOf(runsKept(), n);
 function keepRun(n, text) {
-  const run = raceFrom(text), was = bestRun(n);
-  if (!run?.ticks || (was && was.ticks.at(-1) <= run.ticks.at(-1))) return;
-  const kept = readJson(RUNS_KEY, {}); writeJson(RUNS_KEY, { ...(kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {}), [n]: text });
+  const run = raceFrom(text); if (!run?.ticks || run.n !== n) return;
+  // Read again at the moment of writing, so a faster run another tab kept meanwhile is not replaced by a slower one.
+  const kept = runsKept(), was = runOf(kept, n);
+  if (was && was.ticks.at(-1) <= run.ticks.at(-1)) return;
+  writeJson(RUNS_KEY, { ...kept, [n]: text });
 }
 const versus = (friend, self) => translate(racing?.self ? self : friend);
 let raceLink = '';
@@ -588,8 +599,9 @@ function raceOffer() { // after a won race without the slower clock: a link that
   const pace = lvN > BUSY_END && s.lv.patience < levelDef(lvN).patience ? 'rising' : 'standard';
   // The steps must be the run's own: one for each repair, each agreeing with its time. If they are not (a run whose
   // times were set by a check, kit/check/phone.mjs), the link is written in the first format from the times, as before.
-  const need = s.lv.goal.fix, whole = s.ticks?.length >= need && s.times.length >= need && s.ticks.slice(0, need).every((k, i) => Math.abs(k * DT - s.times[i]) < DT);
-  const text = !(s.lv.rival && s.cleared && !s.assisted && s.times.length >= need) ? '' : whole ? raceTicksText(lvN, s.ticks.slice(0, need), pace) : raceText(lvN, s.times.slice(0, need));
+  // A run the three hearts of a tick race could not replay (one the horseshoe's heart saved) is written that way too:
+  // levels.js raceLinkText.
+  const text = s.lv.rival && s.cleared && !s.assisted ? raceLinkText(lvN, s, pace) : '', whole = text.startsWith('t');
   raceLink = text && raceFrom(text) ? withSrc(`${location.origin}${location.pathname}?race=${text}`) : ''; // never offer a link the friend's page would refuse
   if (raceLink && whole && pace === 'standard' && reachable(lvN)) keepRun(lvN, text);
 }
@@ -899,7 +911,7 @@ function react(e) {
     }
     case 'lost':
       tone(220, 0.45, 0.14, 'sawtooth', -90); feedback = { kind: 'lost', t: 0 }; heartFlash = 1; if (!calm) shake = 1; multWas = 1; buzz(80);
-      heartLeaves(s.cust.n);
+      heartLeaves(s.cust.n, e.hearts, true);
       break;
     case 'next': {
       walkOff();
@@ -927,7 +939,7 @@ function react(e) {
     case 'walked': {
       const sp = spots.get(e.n);
       if (sp) leaving.push({ n: e.n, x: sp.x, base: sp.base, R: sp.R, L: looks(e.look ?? e.n), happy: false, t: 0, dir: -1 });
-      heartLeaves(e.n);
+      heartLeaves(e.n, e.hearts);
       tone(200, 0.35, 0.12, 'sawtooth', -80); heartFlash = 1; feedback = { kind: 'lost', t: 0 }; if (!calm) shake = 0.6; buzz(60); multWas = 1;
       break;
     }
@@ -1078,10 +1090,10 @@ $('assist').addEventListener('click', () => { if (screen === 'end' && mode === '
 // card's buttons wait until the bench has been left alone for END_GUARD ms. (The guard before this counted 500 ms from
 // the end of play and had lapsed before the card showed, 700 to 900 ms later.)
 const END_GUARD = 400;
-const endReady = () => performance.now() - benchDown > END_GUARD;
+const endReady = () => { const now = performance.now(); return now - benchDown > END_GUARD && now - endShown > END_GUARD; }; // and the card itself has been up that long
 // Try again after a lost run on the slower clocks keeps them (2026-12-15 playtest: it went back to the normal level);
 // "Normal clocks" on the same card goes back. begin() drops the help by itself once the level is cleared.
-$('again').addEventListener('click', () => { if (endReady()) begin(mode, lvN, mode === 'level' && !!s?.assisted && !s.cleared, racing); });
+$('again').addEventListener('click', () => { if (!endReady()) return; const slow = mode === 'level' && !!s?.assisted && !s.cleared; begin(mode, lvN, slow, racing, slow); });
 $('unassist').addEventListener('click', () => { if (screen === 'end' && mode === 'level' && endReady()) begin('level', lvN, false, racing); });
 $('raceSelf').addEventListener('click', () => {
   const mine = screen === 'end' && mode === 'level' && endReady() ? bestRun(lvN) : null;
@@ -1163,7 +1175,15 @@ function resume() {
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 onLeave(pause);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'menu' && !playing) menu(); }); // a menu left open overnight shows the new day
+// A menu left open overnight shows the new day. It is redrawn only when the day did change, and the level tile that had
+// the focus keeps it, so Enter still opens the level the player was on.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || screen !== 'menu' || playing) return;
+  const was = today; refreshDay(); if (today === was) return;
+  const tile = document.activeElement?.closest?.('.lv[data-level]')?.dataset.level;
+  menu();
+  if (tile) document.querySelector(`.lv[data-level="${tile}"]`)?.focus();
+});
 addEventListener('keydown', e => {
   if (onControl(e)) return;
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
@@ -1996,7 +2016,11 @@ function restoreAfterReload() {
   state.rep = state.reps[state.stepN];
   if (!KINDS.includes(state.rep?.kind)) return false;
   if (state.lv) state.day = Infinity;
-  state.clockN ??= Math.round(state.clock / DT); state.ticks ??= (state.times ?? []).map(v => Math.round(v / DT)); // a checkpoint from before tick links
+  // The run's times and steps are read as data: times must be a list of numbers, or the checkpoint is not a game. Steps
+  // that are missing (a checkpoint from before tick links) or do not fit the times are made from the times.
+  if (!Number.isFinite(state.clock) || !Array.isArray(state.times) || !state.times.every(Number.isFinite)) return false;
+  if (!Number.isInteger(state.clockN)) state.clockN = Math.round(state.clock / DT);
+  if (!Array.isArray(state.ticks) || state.ticks.length !== state.times.length || !state.ticks.every(Number.isInteger)) state.ticks = state.times.map(v => Math.round(v / DT));
   ({ mode, lvN, card, seenBase, jobKey } = checkpoint);
   s = state; racing = s.rival?.ghost ?? null;
   daily = mode === 'daily';

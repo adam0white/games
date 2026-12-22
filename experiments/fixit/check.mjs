@@ -126,7 +126,7 @@ async function playOut(page, label, shot) {
     await playJob(page, `${label} ${st.kind}`);
   }
   await until(page, () => window.fixitState().screen === 'end', `${label}: the end card`, 15000);
-  await sleep(250);
+  await sleep(450); // the card's buttons take no press in its first 400 ms
   return state(page);
 }
 const runs = (ctx, outcome) => ctx.labSent.filter(r => r.game === 'fixit' && r.kind === 'run' && (!outcome || r.data.outcome === outcome));
@@ -1101,9 +1101,12 @@ async function polishRound(browser, device) {
     await setSave(page, { levels: levelsUpTo(18), attempts: { 19: 2 }, sound: false });
     await page.reload();
     await page.click('#play'); await startLevel(page);
-    await until(page, () => window.fixitState().phase === 'work', 'level 19 customer');
+    await until(page, () => window.fixitState().phase === 'work' && window.fixitState().people.length > 0, 'level 19 customer drawn at the counter');
+    // the card's buttons take no press in its first moments: Try again pressed on the very frame the card shows does nothing
+    const early = page.evaluate(async () => { while (window.fixitState().screen !== 'end') await new Promise(r => requestAnimationFrame(r)); document.getElementById('again').click(); return window.fixitState().screen; });
     await walkOff();
     await until(page, () => window.fixitState().heartFx.length === 1, 'the lost heart leaving the customer', 5000);
+    assert.equal(await early, 'end', 'a press on Try again as the card appears is not taken');
     await until(page, () => window.fixitState().screen === 'end', 'level 19 to fail'); await sleep(450);
     assert.ok(await page.isVisible('#goneRow') && await page.locator('#goneRow canvas').count() === 1, 'the lost card shows the job of the one who gave up');
     assert.match(await page.getAttribute('#goneRow', 'aria-label'), /^Gave up waiting: .+ \(at the bench\)$/, 'and names it for a screen reader');
@@ -1179,17 +1182,49 @@ async function polishRound(browser, device) {
     await page.screenshot({ path: join(SHOTS, 'polish-race-your-best.png') });
     const saved = await page.evaluate(() => localStorage.getItem('fixit-save'));
     assert.ok(!saved.includes('best-runs') && !saved.includes('ticks'), 'the kept runs stay out of the main save');
+    // Stored runs of the wrong shape are ignored: the level still ends on its card, with no Race your best.
+    for (const bad of ['{"8":{"toString":null}}', '{"8":8}', '"oops"', '[1]', '{"8":"t8.s.1"}', '{']) {
+      await page.evaluate(v => localStorage.setItem('fixit:best-runs', v), bad);
+      await page.goto(`${base}/fixit/?level=8&labRunSource=agent&labNoAutoPause=1`);
+      await page.click('#play'); await startLevel(page);
+      await until(page, () => window.fixitState().phase === 'work', 'a customer');
+      await page.evaluate(() => { const s = window.fixitSim(); s.served = s.lv.goal.fix - 1; s.times = Array.from({ length: s.served }, (_, i) => (i + 1) * 2); s.clock = 34; Object.defineProperty(s.rep, 'p', { get: () => 1, set() {} }); });
+      await until(page, () => window.fixitState().screen === 'end', `level 8 to end with ${bad} stored`, 15000);
+      assert.ok((await state()).cleared && !(await page.isVisible('#raceSelf')), `a stored ${bad} is ignored`);
+    }
+    await page.evaluate(() => localStorage.removeItem('fixit:best-runs'));
+    // A reload checkpoint whose times are not a list of numbers is not a game; one without steps gets them from its times.
+    for (const [what, restored] of [['c.state.times = {}; delete c.state.ticks;', false], ['c.state.times = null;', false], ['c.state.times = ["a"];', false], ['delete c.state.ticks; delete c.state.clockN;', true], ['c.state.ticks = { length: 1 };', true]]) {
+      await page.goto(`${base}/fixit/?level=8&labRunSource=agent&labNoAutoPause=1`);
+      await page.click('#play'); await startLevel(page);
+      await until(page, () => window.fixitState().phase === 'work', 'a customer');
+      await page.evaluate(what => addEventListener('pagehide', () => { const c = JSON.parse(sessionStorage.getItem('fixit:reload')); new Function('c', what)(c); sessionStorage.setItem('fixit:reload', JSON.stringify(c)); }), what);
+      await page.reload();
+      await until(page, () => window.fixitState && ['menu', 'paused'].includes(window.fixitState().screen), 'the page after a reload');
+      st = await state();
+      assert.equal(st.screen, restored ? 'paused' : 'menu', `a checkpoint with "${what}" ${restored ? 'resumes' : 'is dropped'}`);
+      if (restored) assert.ok(await page.evaluate(() => { const s = window.fixitSim(); return Array.isArray(s.ticks) && s.ticks.length === s.times.length && Number.isInteger(s.clockN); }), 'and its steps are rebuilt from its times');
+    }
     // 5. The daily's day. A page left open past 00:00 UTC deals and credits the new day.
     await page.goto(`${base}/fixit/?day=4&labRunSource=agent&labNoAutoPause=1`);
+    // Days are compared with the page's own (moved) clock, so real midnight UTC passing during the step changes nothing.
+    const pageDay = () => page.evaluate(() => new Date().toISOString().slice(0, 10));
+    const seen = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await setSave(page, { levels: levelsUpTo(9), sound: false }); await page.reload();
     const day0 = (await state()).today;
+    // The page seen again on the same day: the map is not rebuilt, the focused level tile is the same element.
+    await page.evaluate(() => { const tile = document.querySelector('.lv[data-level="3"]'); tile.focus(); window.tile3 = tile; });
+    await seen(); await sleep(100);
+    assert.ok(await page.evaluate(() => document.activeElement === window.tile3), 'seen again on the same day, the menu is left as it is');
     await page.evaluate(() => localStorage.setItem('check-clock', String(864e5)));
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(200);
+    await seen(); await sleep(200);
     const day1 = (await state()).today;
-    assert.equal(Date.parse(day1) - Date.parse(day0), 864e5, 'the menu moves to the new UTC day when the page is seen again');
+    assert.ok(day1 === await pageDay() && day1 > day0, 'the menu moves to the new UTC day when the page is seen again');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.level), '3', 'and the level tile that had the focus keeps it');
     await page.evaluate(() => localStorage.setItem('check-clock', String(2 * 864e5)));
     await page.click('#daily');
     const day2 = (await state()).today;
-    assert.equal(Date.parse(day2) - Date.parse(day0), 2 * 864e5, 'a daily started after midnight is today\'s');
+    assert.ok(day2 === await pageDay() && day2 > day1, 'a daily started after midnight is today\'s');
     await until(page, () => window.fixitState().screen === 'end', 'the short daily to end', 15000); await sleep(300);
     assert.deepEqual(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('fixit-save'))).days), [day2], 'and is credited to that day');
     await page.evaluate(() => localStorage.removeItem('check-clock'));
