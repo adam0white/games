@@ -105,13 +105,17 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => withL
     sit.setAttribute('href', link(game.href(code, table.mine === true)));
     tools.append(sit);
     if (table.mine) {
-      const take = button('club-take-' + code + ' club-take', t('clubTake'), () =>
-        change(() => removeTable(club, code), () => {
+      const take = button('club-take-' + code + ' club-take', t('clubTake'), () => {
+        const hadFocus = doc.activeElement === take;
+        return change(() => removeTable(club, code), () => {
           // An unchanged row may have survived a newer answer.
           const latest = view.room ?? room;
           latest.tables = latest.tables.filter(item => item.code !== code);
-          row.remove(); set.focus(); changed?.();
-        }));
+          if (doc.activeElement === take || (hadFocus && doc.activeElement === doc.body)) set.focus();
+          row.remove();
+          changed?.();
+        });
+      });
       take.setAttribute('aria-label', t('clubTake') + ' · ' + title(g));
       tools.append(take);
     }
@@ -182,6 +186,7 @@ export function startRooms(doc, { t, num, roomRead, getPulse, awaitingInvite = (
   const presence = toggle('club-presence', 'clubShowHere', () => !quiet(), on => {
     unsavedOptOut = !write(QUIET_KEY, on ? '0' : '1') && !on;
     if (!on) poll(true);
+    else for (const view of views.values()) view.withdraw = false;
   });
   const bots = toggle('club-show-bots', 'clubShowBots', showBots, on => {
     prefs.set('residents', on ? '1' : '0');

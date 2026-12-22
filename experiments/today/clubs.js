@@ -53,6 +53,11 @@ export function renderInvite(doc, invite, { t }) {
 export function startClubs({ doc = document, t, num, where = location, onChange = () => {} }) {
   const $ = id => doc.getElementById(id);
   let infos = {}, note = '', noteCode = '', joining = clubFromLink(where), invite = null, busy = false;
+  // Finishing a link lookup, even for a club already joined, isn't a player action.
+  let quietInvite = !!joining;
+  if (quietInvite) $('clubsSheet')?.addEventListener('click', e => {
+    if (['BUTTON', 'INPUT', 'A'].includes(e.target.tagName)) quietInvite = false;
+  }, true);
   // Leave takes a second tap: the first turns the button into "Tap again to leave" for this club only (no dialog). It
   // turns back when focus leaves it, after a few seconds, or on any other club action.
   let armed = '', disarm = 0;
@@ -67,7 +72,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   async function loadRooms() {
     try {
       const [{ startRooms }, { roomRead }] = await Promise.all([import('./room.js'), import('../kit/clubroom.js')]);
-      rooms = startRooms(doc, { t, num, roomRead, getPulse: () => pulse, awaitingInvite: () => !!joining });
+      rooms = startRooms(doc, { t, num, roomRead, getPulse: () => pulse, awaitingInvite: () => quietInvite });
     } catch { /* An older offline copy can still show the public club boards. */ }
   }
   const state = () => ({ clubs: clubs().map(x => ({ code: x.c, name: x.n, members: infos[x.c]?.members ?? null, rows: infos[x.c]?.rows?.length ?? null, error: infos[x.c]?.error ?? null, room: rooms?.counts(x.c) ?? null })), note, joining, invite, armed });

@@ -347,13 +347,14 @@ test('a Thumb Duel table brings its setter as the host and everyone else as a gu
 });
 
 const other = { ...club, c: 'CREW2345' };
-async function openRooms(t, { list = [club], lang = 'en', query = '', read = () => Response.json(room) } = {}) {
+async function openRooms(t, { list = [club], lang = 'en', query = '', lookup, read = () => Response.json(room) } = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse(room.day) });
   const { page, get, sheet, body, toggle } = clubPage(), data = storage(t, list), calls = [];
   sheet.open = true;
   page.documentElement.lang = lang;
   page.defaultView.location = { href: 'https://example.org/party/' + query };
   t.mock.method(globalThis, 'fetch', async (url, req) => {
+    if (lookup && url.endsWith('/read') && JSON.parse(req.body).c === other.c) return lookup();
     if (url.endsWith('/read') || url.endsWith('/join')) return Response.json(room);
     if (url.endsWith('/table') || url.endsWith('/untable')) return Response.json({ ok: true });
     const body = JSON.parse(req.body);
@@ -366,7 +367,12 @@ async function openRooms(t, { list = [club], lang = 'en', query = '', read = () 
   const presence = on => { check.checked = on; check.onchange(); };
   const advance = async ms => { t.mock.timers.tick(ms); await tick(); };
   const one = cls => byClass(get('clubs'), cls)[0];
-  return { app, page, sheet, toggle, data, calls, check, presence, advance, one };
+  // Node's EventTarget has no capture phase. Deliver the click to the sheet first.
+  const press = target => {
+    sheet.dispatchEvent(Object.defineProperty(new Event('click'), 'target', { value: target }));
+    target.dispatchEvent(new Event('click'));
+  };
+  return { app, page, sheet, body, toggle, data, calls, check, presence, advance, one, press };
 }
 
 test('opting out sends a quiet read for each club immediately, even on close', async t => {
@@ -375,6 +381,18 @@ test('opting out sends a quiet read for each club immediately, even on close', a
   sheet.open = false; toggle(); await tick();
   assert.deepEqual(calls.slice(2), [club, other].map(({ c, k }) => ({ c, k, q: true })));
   assert.equal(data.get('kit-room:quiet'), '1');
+});
+
+test('turning presence back on cancels queued withdrawals for every club', async t => {
+  const pending = Promise.withResolvers();
+  const { calls, presence, advance } = await openRooms(t, {
+    list: [club, other], read: async () => { await pending.promise; return Response.json(room); },
+  });
+  presence(false); presence(true);
+  pending.resolve(); await tick();
+  assert.equal(calls.length, 2);
+  await advance(30000);
+  assert.deepEqual(calls.slice(2), [club, other].map(({ c, k }) => ({ c, k })));
 });
 
 test('a later opt-out in another tab wins over this tab’s last choice', async t => {
@@ -492,6 +510,18 @@ test('same visible content keeps the live region intact, including residents and
   assert.equal(app.state().clubs[0].room.tables, 1);
 });
 
+test('Take away preserves checkbox focus after an unchanged repaint', async t => {
+  const { one, page, body } = await openRooms(t);
+  const take = one('club-take'), check = byClass(body, 'club-show-bots')[0].childNodes[0];
+  take.focus();
+  const removal = take.onclick();
+  check.focus(); check.checked = false; check.onchange();
+  assert.ok(one('club-take') === take);
+  await removal;
+  assert.equal(one('club-take'), undefined);
+  assert.ok(page.activeElement === check);
+});
+
 test('a disappearing action sends focus to Set a table in the same room', async t => {
   const { one, page, advance } = await openRooms(t, { read: (_, n) =>
     Response.json({ ...room, tables: n === 1 ? room.tables : [] }) });
@@ -512,13 +542,29 @@ test('Sit down and Take away names include the localized game title', () => {
   }
 });
 
+for (const status of [404, 429, 503, 'offline']) test('failed invitation stays quiet until a sheet control is pressed: ' + status, async t => {
+  Object.defineProperty(globalThis, 'history', { configurable: true, value: { replaceState() {} } });
+  t.after(() => { delete globalThis.history; });
+  const pending = Promise.withResolvers();
+  const { calls, one, advance, press, sheet } = await openRooms(t, { query: '?club=' + other.c, lookup: () => pending.promise });
+  if (status === 'offline') pending.reject(Error('offline'));
+  else pending.resolve(Response.json({ error: 'none' }, { status }));
+  await tick();
+  sheet.dispatchEvent(new Event('click'));
+  await advance(30000);
+  assert.deepEqual(calls.map(c => c.q), [true, true]);
+  press(one('club-set'));
+  await advance(30000);
+  assert.deepEqual(calls.map(c => c.q), [true, true, undefined]);
+});
+
 for (const choice of ['skip', 'join']) test('reads stay quiet until invitation answer: ' + choice, async t => {
   Object.defineProperty(globalThis, 'history', { configurable: true, value: { replaceState() {} } });
   t.after(() => { delete globalThis.history; });
-  const { calls, one, advance } = await openRooms(t, { query: '?club=' + other.c });
+  const { calls, one, advance, press } = await openRooms(t, { query: '?club=' + other.c });
   await advance(30000);
   assert.deepEqual(calls.map(c => c.q), [true, true]);
-  one('club-' + choice).dispatchEvent(new Event('click')); await tick();
+  press(one('club-' + choice)); await tick();
   await advance(30000);
   assert.ok(calls.length > 2 && calls.slice(2).every(c => !('q' in c)));
 });
