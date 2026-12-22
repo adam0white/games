@@ -6,7 +6,7 @@ import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './rive
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, isRelay, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
-import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
+import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck, clubMadeWith, clubHas } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
 // named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed. A third,
@@ -65,7 +65,9 @@ export class Board extends DurableObject {
   // club:<CODE> (or club:count), which no board call can reach. A write that keeps a club sets its expiry alarm.
   clubVouch(r, id, s, day) { return clubVouch(this.ctx.storage.sql, r, id, s, day); }
   async clubCheck(day, who) { const out = clubCheck(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
-  async clubTake(day, who) { const out = clubCount(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  async clubMadeWith(day, kh) { const out = clubMadeWith(this.ctx.storage.sql, day, kh); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  clubHas(k) { return clubHas(this.ctx.storage.sql, k); }
+  async clubTake(day, who, kh = '', code = '', today = utcDay(Date.now())) { const tag = await keyedTag(this.ctx.storage.sql, day, who); const out = clubCount(this.ctx.storage.sql, day, tag, kh, code, kh ? today : day); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   // A club made past a cap (another make won the race) is taken back whole.
   async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
   async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
@@ -270,7 +272,8 @@ export class Table extends DurableObject {
       // A page that is behind, or ahead of the table, gets the whole list again and replaces what it has.
       // A move the referee refuses is answered with its place: the page (kit/room.js) forgets it instead of sending it again.
       // A move past TABLE.moves is refused the same way (review 2026-12-07): sending the list again made the page resend it.
-      else if (result === 'illegal' || result === 'long') this.send(ws, { t: 'refused', i: q.i });
+      // A move made before every seat is taken is refused too (lab-b6r): unanswered, the page waited on it for ever.
+      else if (result === 'early' || result === 'illegal' || result === 'long') this.send(ws, { t: 'refused', i: q.i });
       else if (result === 'stale') { const t = this.table; this.send(ws, { t: 'you', seat: c.seat, v: t.v, game: t.game, seed: t.seed, seats: shown(t, this.on()), log: t.log, again: t.again }); }
     } else if (q.t === 'again') {
       const started = again(this.table, c.seat, this.seed(), now);

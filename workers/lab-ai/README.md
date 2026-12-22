@@ -235,11 +235,16 @@ A club is a small private board for a group of friends on a daily game, shared b
 
 | Request | Answer |
 | --- | --- |
+| `POST /lab-api/club/make` `{ name, k }` | `{ code, name }` as `new`. Since 2026-12-22: the same `k` asked again within the UTC day gets the same club back while that key is still a member, so a make whose reply was lost does not leave a second club. `club:count` keeps a SHA-256 of the key with the code for that UTC day (`club_made_key`), written in the same step as the count. Of two overlapping makes with one key the second is told the first one's club and its own is deleted, also when it first met a cap the other one filled. A key makes one club a UTC day: when it is no longer in that club the answer is 409 `{ error: 'made' }` and the page then takes a new key (`kit/club.js`, in the page change that follows this one). The counter refuses a make whose day has ended by its own clock (503), so one that straddles midnight cannot count after the sweep. When the count's answer is lost the Worker reads the record through a new stub (a stub whose call failed keeps failing): its own club is answered, another club means its own is deleted, and no record or no answer leaves the club in place and fails the request. Accepted limit, as on `new`: if the club object's own answer is lost before the count, that club stays uncounted and unreachable until its 30-day idle expiry |
+| `POST /lab-api/club/read` `{ c }` | as `GET /lab-api/club/<CODE>` |
+| `POST /lab-api/club/join` `{ c, k }`, `POST /lab-api/club/leave` `{ c, k }` | as the path route's `{ join }` and `{ leave }` |
 | `POST /lab-api/club/new` `{ name, k }` | `{ code, name }`: an 8-character code from 32 unambiguous letters, drawn on the server with `crypto.getRandomValues` (about 10^12 codes) |
 | `GET /lab-api/club/<CODE>` | `{ name, members, day, rows: [{ g, n, s }] }`: today's best per member per game. No keys, no ids |
 | `POST /lab-api/club/<CODE>` `{ join: k }` or `{ leave: k }` | join (409 when full, 404 when no such club) or leave |
 | `POST /lab-api/club/score` `{ g, id, n, s, r, c: [[CODE, k], ...] }` | `{ kept, gone }`: copies one public daily score to the player's clubs |
 | `POST /lab-api/club/remove` `{ id, c: [CODE, ...] }` | takes that public board id's rows off those clubs; 503 if any club did not answer (since 2026-12-07; the page keeps the id and asks again) |
+
+The four routes above carry the club's code in the body (lab-30s, 2026-12-22): a request path is kept in invocation logs and traces, a body is not. The three older routes below stay for pages cached before the change; remove them only after the page has used the body routes for a release and the logs show no calls. The read cache is keyed by a SHA-256 of the code. A club that does not exist answers 404 with `{ "error": "none" }`; a 404 without that body is a missing route, and the page must not read it as a deleted club.
 
 **Storage.** Each club is one `Board` Durable Object named `club:<CODE>`, with its own tables (`club_meta`, `club_members`,
 `club_scores`); no new class, so no migration. A board name cannot contain `:`, so `/lab-api/board/` never reaches a club,
