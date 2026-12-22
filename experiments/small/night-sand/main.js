@@ -108,18 +108,22 @@ const audio = sound({ on: () => save.sound, setup(ctx) {
   gritGain.gain.value = 0;
   gritSource.connect(gritFilter).connect(gritGain).connect(ctx.destination);
   gritSource.start();
-  // Wind (far beds): the same noise, low and slow, heard only on a windy bed.
-  const windSource = ctx.createBufferSource();
-  windSource.buffer = noise;
-  windSource.loop = true;
-  windSource.playbackRate.value = .5;
-  const windFilter = ctx.createBiquadFilter();
-  windFilter.type = 'lowpass';
-  windFilter.frequency.value = 420;
-  windGain = ctx.createGain();
-  windGain.gain.value = 0;
-  windSource.connect(windFilter).connect(windGain).connect(ctx.destination);
-  windSource.start();
+  // Wind (far beds): the same noise, low and slow, heard only on a windy bed. It is an extra: where it cannot be
+  // made, the hiss and the grains still play, and windGain stays unset.
+  try {
+    const windSource = ctx.createBufferSource();
+    windSource.buffer = noise;
+    windSource.loop = true;
+    if (windSource.playbackRate) windSource.playbackRate.value = .5;
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = 420;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    windSource.connect(windFilter).connect(gain).connect(ctx.destination);
+    windSource.start();
+    windGain = gain;
+  } catch { windGain = undefined; }
 } });
 function hush() {
   inkFlow = 0;
@@ -129,8 +133,7 @@ function hush() {
     noiseGain.gain.setValueAtTime(0, now);
     gritGain.gain.cancelScheduledValues(now);
     gritGain.gain.setValueAtTime(0, now);
-    windGain.gain.cancelScheduledValues(now);
-    windGain.gain.setValueAtTime(0, now);
+    if (windGain) { windGain.gain.cancelScheduledValues(now); windGain.gain.setValueAtTime(0, now); }
   }
 }
 // The hiss follows the grains in motion; a handful taken from the bed crunches.
@@ -151,7 +154,7 @@ function updateSound(now) {
   }
   if (now < soundAt) return;
   soundAt = now + 55;
-  windGain.gain.setTargetAtTime(bed.wind ? (bed.windEvery === 2 ? .075 : .05) * (1 + .45 * Math.sin(now / 1100)) : 0, audio.ctx.currentTime, .25);
+  windGain?.gain.setTargetAtTime(bed.wind ? (bed.windEvery === 2 ? .075 : .05) * (1 + .45 * Math.sin(now / 1100)) : 0, audio.ctx.currentTime, .25);
   const level = Math.min(1, Math.sqrt(inkFlow / 1200));
   const t0 = audio.ctx.currentTime;
   noiseGain.gain.setTargetAtTime(.13 * level, t0, .04);

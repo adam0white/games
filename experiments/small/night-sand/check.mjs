@@ -409,7 +409,10 @@ async function review(profile, origin, browser, errors, requests) {
   assert.equal(await page.locator('#walk').innerText(), 'Yola devam', 'and the far beds beside it');
   for (const id of ['next', 'walk', 'retry', 'result-book']) await fits(page, id);
   const [a, b] = [await page.locator('#next').boundingBox(), await page.locator('#walk').boundingBox()];
-  assert.ok(a.x + a.width <= b.x + 1 && Math.abs(a.y - b.y) < 2, 'the two buttons share a row without overlapping');
+  // Side by side where they fit, else one under the other (font widths differ between systems): never overlapping.
+  const beside = a.x + a.width <= b.x + 1 && Math.abs(a.y - b.y) < 2, under = b.y >= a.y + a.height - 1;
+  assert.ok(beside || under, `the two buttons do not overlap: ${JSON.stringify([a, b])}`);
+  for (const id of ['next', 'walk']) assert.ok(await page.locator('#' + id).evaluate(n => n.scrollWidth <= n.clientWidth + 1), id + ' holds its text');
   await capture(page, profile.name, '10-bed10-card-tr');
   // Walking on is remembered at once: a reload returns to far bed 11, not to bed 10.
   await tap(page, 'walk');

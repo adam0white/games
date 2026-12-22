@@ -130,9 +130,8 @@ body[data-screen="result"] footer, body[data-screen="result"] #pause { visibilit
 /* Bed 10's card holds two ways on: the garden, as it always did, and the far beds. They share a row under the title. */
 #walk { gap:6px; padding:0 11px; font-size:13px; }
 #walk svg { width:19px; }
-#result.last .card { grid-template-columns:auto minmax(0,1fr) minmax(0,1.25fr); }
+.ways { display:contents; }
+/* Flex, so that where the two do not fit side by side (a wide font, a long language) the second goes under the first. */
+#result.last .ways { display:flex; flex-wrap:wrap; gap:6px; grid-column:1/-1; }
+#result.last .ways button { flex:1 1 auto; justify-content:center; padding:0 9px; white-space:nowrap; }
 #result.last #walk svg { display:none; }
-#result.last #next, #result.last #walk { padding:0 7px; }
-#result.last .card > div:first-of-type { grid-column:2/-1; }
-#result.last #next, #result.last #walk { grid-column:span 1; justify-self:stretch; justify-content:center; }
-#result.last #next { grid-column:1/3; }
