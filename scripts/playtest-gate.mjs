@@ -7,7 +7,8 @@
 //   node scripts/playtest-gate.mjs --offline           only what an earlier run downloaded
 //   node scripts/playtest-gate.mjs --answers           also print the end-of-run answers (private: read them, never paste them)
 //   node scripts/playtest-gate.mjs --json
-//   options: --config=<file> --hf=<human-framework checkout> --out=<cache dir> --game=lantern --agent (count agent runs only: a dry run)
+//   options: --config=<file> --hf=<dir> --out=<cache dir> --game=lantern --agent (count agent runs only: a dry run)
+//   Wrangler runs in --hf, $HF_DIR or this checkout's lab/, in that order.
 //
 // The config is private and stays outside the repository (default ~/lab-mine/playtest/config.json):
 //   { "opens": "2026-12-15T00:00:00Z",          when the first invite went out; browsers first seen before it are not new
@@ -131,7 +132,7 @@ async function main() {
   // Records from 30 days before the gate opened, so a browser seen before then is not taken as new.
   const day = t => new Date(t).toISOString().slice(0, 10);
   const from = day(Date.parse(cfg.opens) - 30 * 864e5), to = day(Date.now());
-  const records = await fetchRecords({ from, to, hf: opt('hf', process.env.HF_DIR ?? join(homedir(), 'code/lab/hf-new')), out: opt('out', dir), offline: args.includes('--offline'),
+  const records = await fetchRecords({ from, to, hf: opt('hf', process.env.HF_DIR ?? join(import.meta.dirname, '../lab')), out: opt('out', dir), offline: args.includes('--offline'),
     keep: r => r.game === game && (agent ? r.runSource === 'agent' : r.runSource !== 'agent') });
   const g = gate(records, cfg);
   if (args.includes('--json')) { console.log(JSON.stringify({ rows: g.rows, total: g.total, verdict: g.verdict }, null, 1)); return; }

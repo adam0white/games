@@ -60,13 +60,15 @@ describe('suite lock', () => {
     release();
   });
 
-  it('waits for a live owner, announces once, and acquires after release', async () => {
+  it('waits for a live owner in HF_SUITE_LOCK_DIR, announces once, and acquires after release', async () => {
     const options = fixture();
     const first = await acquireSuiteLock(options);
     const messages: string[] = [];
     let polls = 0;
     const second = await acquireSuiteLock({
-      ...options,
+      repo: options.repo,
+      branch: options.branch,
+      env: { HF_SUITE_LOCK_DIR: options.directory },
       log: (message) => messages.push(message),
       wait: async () => {
         if (++polls === 2) first();
