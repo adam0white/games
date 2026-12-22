@@ -579,6 +579,54 @@ it('returns from People across games to the paused game menu', async () => {
     await act(() => root.unmount());
   }
 });
+it('keeps anonymous cries anonymous in both the ticker and night log', async () => {
+  const { useWatch } = await import('./useWatch.ts');
+  const messages: Frame['alerts'] = [
+    {
+      minute: 1200,
+      who: 'kian',
+      kind: 'person',
+      section: 'east',
+      slowed: true,
+      tone: 'loss',
+      text: 'A cry from the east wall: someone is down.',
+    },
+    {
+      minute: 1201,
+      who: 'kian',
+      kind: 'person',
+      section: 'east',
+      slowed: true,
+      text: 'Kian is down at the east wall.',
+    },
+  ];
+  const frame: Frame = { ...dusk, phase: 'night', alerts: messages, nightLog: messages };
+  const input = vi.fn();
+  vi.mocked(useWatch).mockReturnValue({
+    frame,
+    runIdentity: 1,
+    inputPending: false,
+    speed: 'watch',
+    error: null,
+    seed: 42,
+    shelf: [],
+    saving: true,
+    current: 'new',
+    actions: { ...actions, input },
+  });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(() => root.render(createElement(App)));
+  for (const selector of ['.w-ticker li', '.w-night-messages li']) {
+    const lines = [...container.querySelectorAll(selector)];
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(!!line.querySelector('.w-face')).toBe(line.textContent.includes('Kian'));
+  }
+  await act(() => root.unmount());
+  container.remove();
+});
+
 it('holds the clock for the single top-bar info and menu without simulation inputs', async () => {
   const { useWatch } = await import('./useWatch.ts');
   const frame: Frame = {
@@ -1049,6 +1097,9 @@ it('changes native run identity only after acceptance, including a same-seed sam
     if (init?.type !== 'init') throw new Error('Missing native init');
     await deliver({ type: 'frame', gen: init.gen, frame: dusk, speed: 'watch', inputAck: 0 });
     expect(requireValue(current).runIdentity).toBe(init.gen);
+    const { album, ...unchanged } = dusk;
+    await deliver({ type: 'frame', gen: init.gen, frame: unchanged, speed: 'watch' });
+    expect(requireValue(current).frame?.album).toBe(album);
     const load = async (id: string, ok: boolean) => {
       let done = Promise.resolve(false);
       const identity = requireValue(current).runIdentity;
@@ -1832,4 +1883,85 @@ it('gives a death a page of its own, and the thaw one that says who lived and wh
   expect(render(createElement(ThawPage, { frame: none, actions })).textContent).toContain(
     'Nobody died this winter.',
   );
+});
+
+it.each([true, false])('numbers only repeated names in cast order (ES2022 only: %s)', async (legacy) => {
+  const { AlbumContext, AlbumPage } = await import('./Album.tsx');
+  const frame = structuredClone(dusk);
+  requireValue(frame.album.faces.kian).name = 'Jonas';
+  requireValue(frame.album.faces.tamar).name = 'Jonas';
+  const before = structuredClone(frame.album);
+  const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'toSorted');
+  let page: HTMLElement;
+  try {
+    if (legacy) Reflect.deleteProperty(Array.prototype, 'toSorted');
+    page = render(
+      createElement(
+        AlbumContext.Provider,
+        {
+          value: { frame, lang: 'en', ember: false, open: vi.fn() },
+        },
+        createElement(AlbumPage, { start: 0, onClose: vi.fn() }),
+      ),
+    );
+  } finally {
+    if (descriptor) Object.defineProperty(Array.prototype, 'toSorted', descriptor);
+  }
+  expect(page.querySelector('option[value="tamar"]')?.textContent).toBe('Jonas (1)');
+  expect(page.querySelector('option[value="kian"]')?.textContent).toBe('Jonas (2)');
+  expect(page.querySelector('option[value="ada"]')?.textContent).toBe('Ada');
+  expect(frame.album).toEqual(before);
+});
+
+it('opens the Turkish album directly, filters by villager and returns to the same watch without input', async () => {
+  const { useWatch } = await import('./useWatch.ts');
+  const input = vi.fn(),
+    hold = vi.fn();
+  vi.mocked(useWatch).mockReturnValue({
+    frame: dusk,
+    runIdentity: 1,
+    inputPending: false,
+    speed: 'watch',
+    error: null,
+    seed: 4242,
+    shelf: [],
+    saving: true,
+    current: 'first',
+    actions: { ...actions, input, hold },
+  });
+  const url = location.href;
+  history.replaceState(null, '', '?album=1&lang=tr');
+  const el = document.createElement('div');
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(() => root.render(createElement(App)));
+    const dialog = requireValue(el.querySelector<HTMLDialogElement>('dialog[aria-label="Köy albümü"]'));
+    expect(dialog.open).toBe(true);
+    expect(hold).toHaveBeenLastCalledWith(true);
+    expect(el.querySelector('.lab-notice')).toBeNull();
+    expect(dialog.querySelector('.w-portrait')).not.toBeNull();
+    expect(dialog.textContent).toContain('Samira');
+    const filter = requireValue(dialog.querySelector('select'));
+    await act(() => {
+      filter.value = 'ada';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(dialog.textContent).toContain('küçük kız kardeşi Ada');
+    await act(() => requireValue(dialog.querySelector<HTMLButtonElement>('header button')).click());
+    expect(hold).toHaveBeenLastCalledWith(false);
+    expect(el.querySelector('.lab-notice')).not.toBeNull();
+    expect(el.querySelector('.w-person-kian .w-face')).not.toBeNull();
+    await act(() => requireValue(el.querySelector<HTMLButtonElement>('.w-person-kian')).click());
+    await act(() =>
+      requireValue(el.querySelector<HTMLButtonElement>('.w-dusk .w-menu-row[lang="tr"]')).click(),
+    );
+    expect(el.querySelector<HTMLSelectElement>('dialog.w-album select')?.value).toBe('kian');
+    expect(el.querySelector('.w-album .w-caption')?.textContent).toContain('Ada');
+    expect(input).not.toHaveBeenCalled();
+  } finally {
+    await act(() => root.unmount());
+    el.remove();
+    history.replaceState(null, '', url);
+  }
 });

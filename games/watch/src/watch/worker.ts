@@ -20,7 +20,7 @@ import { requireValue } from '../shared/require-value.ts';
  */
 import { hostWorker } from '../shared/worker-host.ts';
 import { labRecord } from './lab-record.ts';
-import { type MainToWorker, WATCH_SCENARIO_VERSION, type WorkerReply } from './protocol.ts';
+import { type FrameUpdate, type MainToWorker, WATCH_SCENARIO_VERSION, type WorkerReply } from './protocol.ts';
 import { canRestoreSeason } from './season-recovery.ts';
 import { actorRuntime } from './sim/actor.ts';
 import { captureWatchPerson } from './sim/cast.ts';
@@ -29,13 +29,13 @@ import { WATCH_OLD_SAVE } from './sim/hf4.ts';
 import { dayOfYear, seasonOfDay, toldYear } from './sim/life.ts';
 import { canPass, clockRuns, nightEnd } from './sim/night.ts';
 import { Pacer } from './sim/pace.ts';
-import { PassingStory } from './sim/passing.ts';
+import { type Passing, PassingStory } from './sim/passing.ts';
 import { prepareWatchCast, watchTerminalReceipts } from './sim/people.ts';
 import { whyOf } from './sim/rough-day.ts';
 import { type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
 import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
-import { buildFrame, ordinal, villageNeed } from './sim/view.ts';
+import { buildFrame, type Frame, ordinal, villageNeed } from './sim/view.ts';
 import { roman } from './sim/volume.ts';
 import { hasOldChronicle, listPages, loadPage, PAGE_FORMAT, type PageInfo, savePage } from './store.ts';
 
@@ -254,6 +254,21 @@ function tellRough(): void {
   host.post({ type: 'recovered', message: account(`days got past: ${which} | ${causes}`, run.state) });
 }
 
+// villageAlbum returns the same object until its inputs change. Omit it before structured cloning.
+let lastAlbum: Frame['album'] | undefined;
+function frameUpdate(frame: Frame): FrameUpdate {
+  if (frame.album !== lastAlbum) {
+    lastAlbum = frame.album;
+    return frame;
+  }
+  const { album: _unchanged, ...update } = frame;
+  return update;
+}
+
+function postPassing(passing: Passing) {
+  host.post({ type: 'passing', passing: { ...passing, frame: frameUpdate(passing.frame) } });
+}
+
 /** Posts the frame if something in it can have changed, or whatever happens when `force` is set. */
 function flush(force: boolean): void {
   // While time passes that nobody plays, the page shows that instead (`showPassing`).
@@ -275,7 +290,7 @@ function flush(force: boolean): void {
   // Leave the remaining decision seconds visible at the rate they'll resume at.
   if (pacer.held) frame.rate = 0;
   deaths();
-  host.post({ type: 'frame', frame, speed: pacer.speed, inputAck });
+  host.post({ type: 'frame', frame: frameUpdate(frame), speed: pacer.speed, inputAck });
 }
 
 function begin(r: WatchRun, id: string): void {
@@ -392,7 +407,7 @@ function showPassing(): boolean {
   if (!ahead || !leaving) return true;
   const { story, branch, over } = ahead;
   if (story.kind === 'day') {
-    host.post({ type: 'passing', passing: story.view(branch.state) });
+    postPassing(story.view(branch.state));
     return true;
   }
   const stage = story.stages[stagesShown];
@@ -401,10 +416,10 @@ function showPassing(): boolean {
   if (!skipping && stage && performance.now() - stageAt >= STAGE_MS) {
     stagesShown += 1;
     stageAt = performance.now();
-    host.post({ type: 'passing', passing: stage });
+    postPassing(stage);
   } else if (stagesShown === 0 && !stage) {
     stageAt = 0;
-    host.post({ type: 'passing', passing: story.view(branch.state) });
+    postPassing(story.view(branch.state));
   }
   if (skipping) return true;
   return over && stagesShown >= story.stages.length && performance.now() - stageAt >= STAGE_MS;
@@ -835,6 +850,8 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         host.post({ type: 'loaded', ok: false, id, ...(error ? { error } : {}) }, gen);
         // The run on the table goes on, and whatever was tapped meanwhile was not taken.
         inputAck = inputAsked;
+        // The page may have ignored an album update while waiting for this load.
+        lastAlbum = undefined;
         if (run) flush(true);
       };
       void (async () => {

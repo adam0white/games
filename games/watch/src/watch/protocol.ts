@@ -51,12 +51,15 @@ export type MainToWorker =
       lost?: { times: number; night: boolean };
     };
 
+// Frames and passing stages share one ordered stream per worker generation.
+export type FrameUpdate = Omit<Frame, 'album'> & { album?: Frame['album'] };
+
 export type WorkerReply =
   | { type: 'fileLoaded'; ok: boolean; error?: string; seed?: number }
   | CastReply
   | TelemetryReply
   /** Last input processed by this worker, including refusals; not simulation acceptance. */
-  | { type: 'frame'; frame: Frame; speed: Speed; inputAck?: number }
+  | { type: 'frame'; frame: FrameUpdate; speed: Speed; inputAck?: number }
   | { type: 'exported'; requestId: number; data: PlaytestExport }
   /** The saved pages, newest first ([] without storage), whether this run's saves are being kept, and
    *  whether an earlier version left a chronicle here that this one cannot open. */
@@ -73,7 +76,7 @@ export type WorkerReply =
   | { type: 'returned'; text: string }
   | { type: 'pong' }
   /** The day between two watches, or the rest of the winter, as it is being lived. The page stays the dawn's. */
-  | { type: 'passing'; passing: Passing }
+  | { type: 'passing'; passing: Omit<Passing, 'frame'> & { frame: FrameUpdate } }
   | { type: 'error'; message: string };
 
 export type WorkerToMain = WorkerReply & { gen: number };
