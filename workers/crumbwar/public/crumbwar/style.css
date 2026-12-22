@@ -112,7 +112,7 @@ body.break #result { top: 50%; transform: translate(-50%, -50%); }
 .round-actions button { min-height: 44px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 8px; background: #2b2019; color: inherit; font: inherit; }
 #again { background: var(--accent); color: #211a15; font-weight: bold; }
 
-/* Scroll the cards and recording notice together over the game canvas. */
+/* Scroll the home over the game canvas. */
 #card {
   --paper: #f4ead8;
   --ink: #2b2019;
@@ -351,4 +351,21 @@ body.break #result { top: 50%; transform: translate(-50%, -50%); }
   #card[data-home="cards"] [data-mode="feast"] .lead { left: 1%; top: 42%; }
   #card[data-home="cards"] [data-mode="feast"] .rival { top: 56%; }
   #card[data-home="cards"] [data-mode="feast"] .terrain { width: 94%; bottom: -16%; }
+}
+
+/* Give the recording controls their own row. Let help and settings scroll below it. */
+@media (max-width: 480px) and (orientation: portrait) {
+  #card:has(#lab:not(:empty)) {
+    display: flex;
+    flex-direction: column;
+    & > details, & > .more-games-row, &[data-home="spotlight"] .home-intro { order: 1; }
+    & .mode-grid {
+      flex: none;
+      overflow-y: auto;
+      /* Reserve space for the header, intro or tabs, notice, switch and margins. */
+      max-height: max(88px, 100dvh - 350px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+    /* Let the illustration shrink before the Play button scrolls out of sight. */
+    &[data-home="spotlight"] .mode-grid { grid-auto-rows: minmax(0, 1fr); }
+  }
 }

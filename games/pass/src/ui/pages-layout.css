@@ -366,8 +366,18 @@ body {
   scroll-margin-block: 60px;
 }
 @media (max-width: 899px) {
-  .people-service:has([data-tutorial-step="ask"]) .verbs {
-    grid-template-columns: minmax(0, 1fr);
+  /* Below the fixed 180px of controls, aim for 380–440px for forecasts.
+     Let the sheet scroll before the cooks' scene shrinks below 96px. */
+  .people-service:has(.teaching-cue) {
+    --practice-height: calc(100dvh - var(--notice-height, 0px));
+    --scene-min: clamp(96px, calc(var(--practice-height) - 560px), 180px);
+    --scene: clamp(var(--scene-min), calc(var(--practice-height) - 620px), 40dvh);
+  }
+  .people-service [data-tutorial-step="ask"] {
+    margin-block: 3px;
+    padding: 3px 6px;
+    font-size: 14px;
+    line-height: 1.2;
   }
   /* The job the practice points at stands next to its words. */
   .people-service:has([data-tutorial-step="ask"]) .verbs [data-now] {

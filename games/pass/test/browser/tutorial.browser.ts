@@ -279,6 +279,48 @@ test('replaying practice from the saved-game title points to Resume', async ({ p
   await page.locator('[data-tutorial-skip]').click();
 });
 
+test('first-night practice shows every job and forecast without scrolling at 390×844', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkForecasts(page, false);
+});
+
+test('first-night practice keeps cooks tappable and lets jobs scroll at 360×640', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await checkForecasts(page, true);
+});
+
+async function checkForecasts(page: Page, allowScroll: boolean) {
+  await page.goto('/');
+  // Keep the first-visit notice in place if a slow run outlasts its four-second dismissal delay.
+  const notice = page.locator('#recording-footer .lk-telemetry-notice');
+  await notice.evaluate((element) => {
+    element.remove = () => {};
+  });
+  await page.locator('#new').click();
+  await page.locator('#open-service').click();
+  await page.locator('#pause').click();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(notice).toBeVisible();
+  await expectPracticeInView(page, 'crew');
+  expect((await page.locator('#scene').boundingBox())?.height).toBeGreaterThanOrEqual(96);
+  const cooks = page.locator('#scene .name[data-cook]');
+  await expect(cooks).toHaveCount(2);
+  for (const cook of await cooks.all()) {
+    await cook.tap();
+    const jobs = page.locator('.verbs [data-v]');
+    await expect(jobs).toHaveCount(5);
+    // Forecasts replace placeholders one at a time and can make either row taller.
+    await expect(jobs.locator('.h').filter({ hasText: 'Possible reply:' })).toHaveCount(5);
+    await expect(notice).toBeVisible();
+    await expectPracticeInView(page, 'ask');
+    for (const job of await jobs.all()) {
+      if (allowScroll) await job.scrollIntoViewIfNeeded();
+      await expect(job).toBeInViewport({ ratio: 1 });
+      await expect(job.locator('.h')).toBeInViewport({ ratio: 1 });
+    }
+  }
+}
+
 test('phone practice stays visible for the second cook after a late covered break', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 690 });
   await page.goto('/?lab=1');

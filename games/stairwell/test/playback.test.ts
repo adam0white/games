@@ -3,7 +3,8 @@ import { actBuilding, advanceBuildingMinute, openBuilding } from '../src/sim/hf-
 import { activeContestedSituation } from '../src/sim/hf-situations.ts';
 import { clockOf } from '../src/sim/hf-view.ts';
 import { MONTH_VERSION, WORK_START_VERSION } from '../src/sim/hf-world.ts';
-import { canWait, dueJob, playback, SPEEDS, untilSomethingHappens } from '../src/ui/playback.ts';
+import { recommendedOrder } from '../src/ui/order-rows.ts';
+import { backAt, canWait, dueJob, playback, SPEEDS, untilSomethingHappens } from '../src/ui/playback.ts';
 
 test('Automatic waits for a player who stands free, with or without orders, and keeps travel brisk', () => {
   const world = openBuilding(11);
@@ -90,6 +91,61 @@ test('Skip stops as soon as the selected door becomes a conversation', () => {
   expect(untilSomethingHappens(world).reason).toBe('You have arrived.');
   expect(world.minute).toBe(arrival);
   expect(world.k.at).toBe('door:hacer');
+});
+
+test('a known shift defers even the first parcel trip but leaves other work and the door wait available', () => {
+  const world = openBuilding(8);
+  const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'burak')!;
+  while (world.minute < parcel.from) advanceBuildingMinute(world);
+  expect(backAt(world, parcel.for)).toBe(18 * 60 + 15);
+  expect(recommendedOrder(world, [parcel])).toBeUndefined();
+  actBuilding(world, { kind: 'go', to: 'room' });
+  expect(parcel.carried).toBe(true);
+  expect(parcel.tried).toBeUndefined();
+  const other = world.tasks.find((task) => task.kind === 'bread')!;
+  expect(recommendedOrder(world, [parcel, other])).toBe(other);
+  expect(recommendedOrder(world, [parcel])).toBeUndefined();
+  // A departure warning must not select the deferred trip over the main recommendation.
+  world.tasks = [parcel];
+  parcel.by = 18 * 60 + 15;
+  while (world.minute < parcel.by - 10) advanceBuildingMinute(world);
+  expect(backAt(world, parcel.for)).toBe(parcel.by);
+  expect(dueJob(world)).toBeUndefined();
+  world.k.at = parcel.place;
+  expect(recommendedOrder(world, [parcel])).toBe(parcel);
+  world.k.at = 'room';
+  world.residents.find((resident) => resident.id === parcel.for)!.where = 'home';
+  expect(recommendedOrder(world, [parcel])).toBe(parcel);
+  expect(dueJob(world)).toBe(parcel);
+});
+
+test('Skip recommends an untried parcel when the recipient returns after the deadline', () => {
+  const world = openBuilding(10);
+  const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'derya')!;
+  while (world.minute < 19 * 60 + 35) advanceBuildingMinute(world);
+  expect(untilSomethingHappens(world).reason).toContain('Leave by 19:57 for Derya’s parcel');
+  expect(world.minute).toBe(19 * 60 + 47);
+  expect(backAt(world, parcel.for)).toBeGreaterThan(parcel.by);
+  expect(dueJob(world)).toBe(parcel);
+  expect(recommendedOrder(world, [parcel])).toBe(parcel);
+});
+
+test('Skip announces a parcel recipient who joins the idle caretaker on the step', () => {
+  const world = openBuilding(10);
+  actBuilding(world, { kind: 'go', to: 'step' });
+  while (world.minute < 929) advanceBuildingMinute(world);
+  expect(untilSomethingHappens(world)).toEqual({ minutes: 1, reason: 'Derya is here.' });
+});
+
+test('Skip stops when a parcel recipient wakes, even before pickup and when they go outside', () => {
+  const world = openBuilding(10);
+  const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'derya')!;
+  while (world.minute < 929) advanceBuildingMinute(world);
+  world.tasks = [parcel];
+  expect(backAt(world, parcel.for)).toBe(930);
+  const skipped = untilSomethingHappens(world);
+  expect(world.minute).toBe(930);
+  expect(skipped.reason).toContain('step');
 });
 
 test('waiting at Burak’s door warns before each due time and hands over the parcel on his return', () => {

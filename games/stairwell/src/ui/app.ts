@@ -740,6 +740,12 @@ function fileChooser() {
 // Tutorial state belongs to the interface, never the saved simulation.
 let tutorialTask: number | null = null;
 let tutorialActive = false;
+function guideOrder(s: GameState, id: number | null) {
+  if (!tutorialActive) return;
+  // Choosing the next trip dismisses the result instead of teaching another delivery.
+  if (s.tasks.find((t) => t.id === tutorialTask)?.done !== undefined) tutorialActive = false;
+  else if (id !== null) tutorialTask = id;
+}
 function replayTutorial() {
   const s = ui.s;
   const task = s && openTasks(s).find((t) => !t.wrongDoor && !t.custody);
@@ -1545,7 +1551,8 @@ function dayView(s: GameState, full: boolean) {
   const wasConversation = root.classList.contains('has-conversation');
   const enteringConversation = conversation && !wasConversation;
   root.classList.toggle('has-conversation', conversation);
-  const mapMode = conversation || submenu;
+  // A sleeping resident's bell and the latest journal entry need the same room as a conversation.
+  const mapMode = conversation || submenu || !!panel.querySelector('[data-a=knock]');
   if (!mapMode || !root.classList.contains('conversation-map')) root.classList.remove('map-expanded');
   root.classList.toggle('conversation-map', mapMode);
   if (selection && !submenu && ui.sheet !== 'notebook') {
@@ -1820,11 +1827,11 @@ function bindSceneChoices(scene: Element | null, getWorld: () => GameState | nul
 function choose(s: GameState, to: Place, person: Rid | null = null, task: number | null = null) {
   if (s.k.walk || s.k.busyTask !== null || s.k.busyUntil > s.minute) return;
   if (task !== null) {
-    if (tutorialActive) tutorialTask = task;
     const current = openTasks(s).find((entry) => entry.id === task);
     if (!current || current.done !== undefined || current.wrongDoor || current.custody) return;
     to = current.carried || !current.pickup ? current.place : current.pickup;
   }
+  guideOrder(s, task);
   if (to === s.k.at && task === null) {
     selection = null;
     goTo(s, to, person);
@@ -1891,7 +1898,10 @@ function tripActions(s: GameState, el: HTMLElement) {
     const name = RESIDENTS[task.for].name;
     const back = backAt(s, task.for);
     const until = `${rOf(s, task.for).where === 'asleep' ? `${name} wakes up` : `${name} is back`}${back !== undefined && dayOf(back) === dayOf(s.minute) ? `, about ${clockOf(back)}` : ''}`;
-    const nextJob = tasks.find((t) => !pendingParcelAtDoor(s, t, s.k.at));
+    const nextJob = recommendedOrder(
+      s,
+      tasks.filter((t) => !pendingParcelAtDoor(s, t, s.k.at)),
+    );
     el.innerHTML = `<div class="trip-line"><b>${esc(name)} · ${esc(task.label)}</b><span>${esc(recipientAtDoor(s, task.for))} You came in time, so nobody will hold the closed door against you. Skip stops first if something else needs you.</span></div><button class="primary" data-wait-parcel ${waitingForFirstMove || waitingToSkip === s ? 'disabled' : ''}>Skip to when ${esc(until)}</button><div class="row">${nextJob ? '<button data-next-job>Choose the next job</button>' : ''}<button data-rest-trip>Take a ten-minute break</button></div>`;
     el.querySelector<HTMLButtonElement>('[data-wait-parcel]')?.addEventListener('click', (event) => {
       (event.currentTarget as HTMLButtonElement).disabled = true;
@@ -1956,7 +1966,7 @@ function tripActions(s: GameState, el: HTMLElement) {
       (event.currentTarget as HTMLButtonElement).disabled = true;
       const p = selection?.person ?? null;
       goTo(s, to, p, () => {
-        if (tutorialActive && task) tutorialTask = task.id;
+        guideOrder(s, task?.id ?? null);
         selection = null;
       });
     });
