@@ -85,6 +85,8 @@ Review fixes (2026-12-22, nine findings and four weak checks, each with a check 
 - Ticking bells ticks only for the bell whose turn it is on an ordered night; the setting follows another tab; the silent preview tone is gone. The menu lists are rebuilt only when the UTC day changed.
 - Checks: slow daily with no `?day=`; the jar read from the canvas; exact tick count; the share line from the saved best after a loss and a lost replay.
 
+Run of days, the one rule (review 2): for a win credited to day D (the day the run was started for) against the stored `{day, n}`: D equal to `day` or earlier leaves the record untouched (a replay, an older day or a clock put back never reduces a run); D = `day` + 1 gives n + 1; anything else starts at 1. A stored record counts as absent only when its day is more than one day ahead of the clock (its `best` is kept). Accepted limit: with two tabs, winning the 24th and then finishing a paused 23rd keeps the run the 24th started (1), not the longer one. The menu's line re-reads the run on `storage` and `visibilitychange` without rebuilding the lists; a run's start record carries the ticking value it uses, read once at start.
+
 ### Tried and dropped
 
 - A line on a first daily win asking the player back tomorrow: the kit's "new daily in n hours" line already says it, and the Turkish card ran long at 320x568.

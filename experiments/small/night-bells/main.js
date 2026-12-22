@@ -89,23 +89,25 @@ function storeMore() {
 }
 // Days in a row the daily peal was rung (won, at normal speed), by UTC day. `night-bells:streak` {v:1, day, n, best}.
 const dayBefore = day => utcDay(new Date(Date.parse(day + 'T00:00:00Z') - 864e5));
-// The run as it stands on UTC day `on`. A record dated ahead of the clock (a device whose clock was wrong) counts as absent,
-// so it never blocks a win; its `best` is kept (review 2026-12-22).
-function streakOn(on) {
+const dayAfter = day => utcDay(new Date(Date.parse(day + 'T00:00:00Z') + 864e5));
+// The stored run. A record dated more than one day ahead of the clock (a device whose clock was wrong) counts as absent,
+// so it never blocks a win; its `best` is kept. One day ahead is a peal finished just before the clock was put back.
+function streakKept() {
   const d = readJson(STREAK);
   if (!(d?.v === 1 && validDay(d.day) && Number.isInteger(d.n) && d.n > 0)) return { n: 0, best: 0, day: '' };
   const best = Math.max(Number.isInteger(d.best) ? d.best : 0, d.n);
-  if (d.day > utcDay()) return { n: 0, best, day: '' };
-  return { n: d.day === on || d.day === dayBefore(on) ? d.n : 0, best, day: d.day };
+  return d.day > dayAfter(utcDay()) ? { n: 0, best, day: '' } : { n: d.n, best, day: d.day };
 }
-const streakNow = () => streakOn(utcDay());
-// A won daily counts for its own day, the day the run was started for, and is judged against that day: a peal begun
-// before 00:00 UTC and finished after it still follows yesterday's. Returns the run to show: the new count only when the
-// write was read back, else what is stored.
+// The run to show now: alive while its last day is today or yesterday.
+function streakNow() { const d = streakKept(); return d.day && d.day >= dayBefore(utcDay()) ? d : { ...d, n: 0 }; }
+// One rule for a win credited to day D (the day the run was started for) against the stored {day, n}: D equal to day or
+// earlier leaves the record untouched (a replay, an older day or a clock put back never reduces a run); D = day + 1
+// gives n + 1; anything else starts at 1. Returns the run to show: the new count only when the write was read back.
+// Accepted limit: with two tabs, winning the 24th and then finishing the 23rd keeps the run the 24th started.
 function streakWin(day) {
-  const d = streakOn(day);
-  if (d.day >= day) return streakNow().n; // this day, or a later one, is already counted
-  const n = d.day === dayBefore(day) ? d.n + 1 : 1;
+  const d = streakKept();
+  if (d.day && day <= d.day) return streakNow().n;
+  const n = d.day && day === dayAfter(d.day) ? d.n + 1 : 1;
   writeJson(STREAK, { v: 1, day, n, best: Math.max(d.best, n) });
   const kept = readJson(STREAK);
   return kept?.day === day && kept.n === n ? n : streakNow().n;
@@ -176,12 +178,13 @@ function syncBells() {
 function syncTick() { const v = read(TICK); if ((v !== 'on' && v !== 'off') || (v === 'on') === tickOn) return; tickOn = v === 'on'; labels(); }
 // A menu left open past 00:00 UTC shows the new day's peal and run of days when the page comes back. The same day
 // rebuilds nothing: a rebuilt list would drop keyboard focus from its buttons.
-function syncDay() { if (mode !== 'menu' || (asked || utcDay()) === today) return; selectDay(); drawMenu(); }
-addEventListener('storage', e => { if (!e.key || e.key === BELLS) syncBells(); if (!e.key || e.key === TICK) syncTick(); });
+function syncDay() { if (mode !== 'menu') return; if ((asked || utcDay()) === today) return bestLine(); selectDay(); drawMenu(); }
+addEventListener('storage', e => { if (!e.key || e.key === BELLS) syncBells(); if (!e.key || e.key === TICK) syncTick(); if ((!e.key || e.key === STREAK) && mode === 'menu') bestLine(); });
 addEventListener('visibilitychange', () => { padKey = false; syncBells(); syncTick(); syncDay(); }); addEventListener('pageshow', () => { syncBells(); syncTick(); syncDay(); });
 addEventListener('blur', () => { padKey = false; });
-let running = false;
-function recStart(level, endless) { running = true; rec.start({ ...set.snapshot(), bells: slow ? 'slow' : 'normal', pace: slow ? SLOW : 1, level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
+let running = false, started = null;
+function recStart(level, endless) { running = true; started = { ...set.snapshot(), bells: slow ? 'slow' : 'normal', pace: slow ? SLOW : 1, tick: tickOn ? 'on' : 'off' }; // the speed and ticking this run uses, each read once at its start
+  rec.start({ ...started, level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
 function recEnd(outcome, extra) {
   if (!running) return; running = false;
   rec.end(outcome, { level: s.level, endless: !!s.endless, daily: s.daily || '', t: Math.round(s.t*10)/10, hits: s.hits, harmony: s.harmony, chords: s.chords, misses: s.misses, score: Math.floor(s.score), ...extra });
@@ -205,6 +208,13 @@ function menu() {
   selected = Math.min(selected, unlocked()); chapter = chapterOf(selected);
   drawMenu(); layout(); measureMenu();
 }
+// The line under the modes: the best, today's peal and the run of days. Its text alone is refreshed when another tab
+// wins a day (the lists are not rebuilt, so keyboard focus stays where it is).
+function bestLine() {
+  const days = streakNow().n;
+  $('best').textContent = shown === 'slow' ? t('slowMenu') : days >= 2 ? t('bestShort', { n: save.best }) + ' · ' + t('streakMenu', { n: days })
+    : t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
+}
 function drawMenu() {
   const open = unlocked();
   $('chapters').replaceChildren(...[1, 2, 3].map(c => {
@@ -224,9 +234,7 @@ function drawMenu() {
     b.onclick = () => { selected = i; start(i, false, false, shown); }; $('levels').append(b);
   }
   $('best').className = shown === 'slow' ? 'warn' : ''; $('menu').dataset.slow = shown === 'slow' ? '1' : ''; // shown in landscape too, where the best line is left out
-  const days = streakNow().n;
-  $('best').textContent = shown === 'slow' ? t('slowMenu') : days >= 2 ? t('bestShort', { n: save.best }) + ' · ' + t('streakMenu', { n: days })
-    : t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
+  bestLine();
   $('play').textContent = '▶  ' + t('playShort', { n: selected }); $('play').setAttribute('aria-label', t('play', { n: selected }));
   labels();
 }
@@ -769,7 +777,7 @@ function frame(now) {
 function frameCost() { const c = [...costs.slice(0, Math.min(costAt, costs.length))].sort((x, y) => x - y); return c.length ? { n: c.length, median: c[c.length >> 1], p95: c[Math.floor(c.length * .95)], max: c[c.length - 1] } : null; }
 window.bellsState = () => ({
   ...structuredClone(s), screen: mode, W, H, views: s.bells.map((_, i) => view(s, i)), saved: structuredClone(save),
-  slow, setting: { bells: shown, tick: set.get('tick') }, runCombo, streak: streakNow(), comboBest: comboBest(), share: mode === 'end' && s.daily ? dayText() : '', words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
+  slow, setting: { bells: shown, tick: tickOn ? 'on' : 'off' }, started: started && { ...started }, runCombo, streak: streakNow(), comboBest: comboBest(), share: mode === 'end' && s.daily ? dayText() : '', words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
   minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),

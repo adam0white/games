@@ -876,6 +876,10 @@ async function run(name) {
       const loud = await first.evaluate(() => { document.querySelector("#levels button[data-level='1']").click(); window.heard.length = 0; const from = Math.floor(window.bellsState().bells[0].phase / Math.PI); window.bellsAdvance(4); const s = window.bellsState(); return { ticks: window.heard.filter(f => f > 1000), tops: Math.floor(s.bells[0].phase / Math.PI) - from, state: JSON.stringify(s.bells) }; });
       assert.ok(loud.tops >= 3 && loud.ticks.length === loud.tops && loud.ticks.every(f => f === 1046.5), `ticking bells: one tick per top of the swing (${loud.ticks.length} ticks, ${loud.tops} tops)`);
       assert.equal(loud.state, quiet.state, 'ticking bells: the bells move the same with it on (same seed, same four seconds)');
+      assert.equal((await snapshot(first)).started.tick, 'on', 'ticking bells: the run record says on');
+      // Another tab turns ticking off and no event reaches this page: the next run reads it once at its start, and its record says what it used.
+      const off = await first.evaluate(() => { localStorage.setItem('night-bells:set:tick', 'off'); document.getElementById('pause').click(); document.getElementById('quit').click(); document.querySelector("#levels button[data-level='1']").click(); window.heard.length = 0; window.bellsAdvance(4); const s = window.bellsState(); return { ticks: window.heard.filter(f => f > 1000).length, started: s.started.tick, setting: s.setting.tick }; });
+      assert.deepEqual(off, { ticks: 0, started: 'off', setting: 'off' }, 'ticking bells: the record carries the value the run uses');
       await first.context().close();
 
       // STEP run of days: a daily rung the day after the last one adds a day; a second win the same day adds none.
@@ -910,6 +914,15 @@ async function run(name) {
       // lapsed two days on, and the new day's peal has no result yet).
       await touch(days, '#toMenu'); await menu(days);
       assert.match(await days.locator('#best').textContent(), /Daily peal: 3 days running$/);
+      // Another tab wins a day: this menu's line follows on a storage event and when the page comes back, and the lists are not rebuilt.
+      const line = await days.evaluate(() => {
+        const b = document.querySelector("#levels button[data-level='2']"), put = n => localStorage.setItem('night-bells:streak', JSON.stringify({ v: 1, day: '2026-12-23', n, best: 4 })), text = () => document.getElementById('best').textContent; b.focus();
+        put(4); dispatchEvent(new StorageEvent('storage', { key: 'night-bells:streak' })); const a = text();
+        put(5); dispatchEvent(new Event('visibilitychange')); const c = text();
+        put(3); dispatchEvent(new Event('visibilitychange'));
+        return { a, c, back: text(), focus: document.activeElement === b && b.isConnected };
+      });
+      assert.deepEqual(line, { a: 'Best 0 · Daily peal: 4 days running', c: 'Best 0 · Daily peal: 5 days running', back: 'Best 0 · Daily peal: 3 days running', focus: true }, 'menu line: follows another tab without rebuilding the lists');
       await days.evaluate(() => { window.clockSkew = 2 * 864e5; document.dispatchEvent(new Event('visibilitychange')); dispatchEvent(new Event('visibilitychange')); });
       assert.equal((await snapshot(days)).today, '2026-12-25', 'day change: the menu moved to the new day');
       assert.equal(await days.locator('#best').textContent(), 'Best on this device · 0', 'day change: no stale peal or run of days on the menu');
@@ -956,6 +969,16 @@ async function run(name) {
       assert.equal(await second(graded), `⭐⭐☆ · ${st.dailySave.rings} rings · ${st.dailySave.together} together`, 'share line: the saved best, not the last attempt');
       await touch(graded, '#next'); await acceleratedWin(graded, 'graded daily, saved');
       assert.equal(await streakOf(graded), JSON.stringify({ v: 1, day: '2026-12-23', n: 6, best: 6 }), 'run of days: saved once writes work again');
+      // Clock put back: a replay begun on the 23rd and won with the clock on the 22nd leaves the run untouched (review 2: it fell to 1),
+      // and so does a win credited to the 22nd itself.
+      const six = await streakOf(graded);
+      await touch(graded, '#next'); await graded.evaluate(() => { window.clockSkew = -864e5; }); await acceleratedWin(graded, 'graded replay, clock put back');
+      assert.equal(await streakOf(graded), six, 'run of days: a replay with the clock put back does not reduce it');
+      await touch(graded, '#toMenu'); await menu(graded); await graded.evaluate(() => dispatchEvent(new Event('visibilitychange')));
+      assert.equal((await snapshot(graded)).today, '2026-12-22'); assert.match(await graded.locator('#best').textContent(), /6 days running$/, 'run of days: still shown, one day ahead of the clock');
+      await touch(graded, '#daily'); await acceleratedWin(graded, 'graded older day');
+      assert.equal(await streakOf(graded), six, 'run of days: a win for an older day leaves it untouched');
+      await graded.evaluate(() => { window.clockSkew = 0; });
       await graded.context().close();
       // A record dated ahead of the clock does not block a win; its best is kept. And the card does not take focus back.
       const ahead = await context(seeds({ 'night-bells:streak': { v: 1, day: '2026-12-30', n: 7, best: 7 } }), '?test=1&seed=7');
