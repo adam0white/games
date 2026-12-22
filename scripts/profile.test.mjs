@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { setImmediate as tick } from 'node:timers/promises';
-import { travels } from '../experiments/kit/move.js';
+import { collectSite, OLD } from '../experiments/kit/move.js';
 import { splitBundle } from '../experiments/kit/account-sync.js';
+import { resetGames, savedGames } from '../experiments/you/local-saves.js';
 
 import { read, write, adopt } from '../experiments/kit/profile.js';
 
@@ -14,15 +15,22 @@ function stub(t, key, value) {
 }
 function storage(t, initial = {}) {
   const data = new Map(Object.entries(initial));
-  stub(t, 'localStorage', { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) });
+  stub(t, 'localStorage', {
+    get length() { return data.size; }, key: i => [...data.keys()][i] ?? null,
+    getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k),
+  });
   return data;
 }
 
-test('the local name stays out of host transfers and account uploads', () => {
-  const groups = splitBundle({ localStorage: { 'kit:name': 'Nora', 'sling-name': 'Fern', 'kit:lang': 'en' } });
-  assert.deepEqual(groups.site.localStorage, { 'kit:lang': 'en' });
+test('the name travels with site settings on a host move and account sync', async t => {
+  const site = { 'kit:name': 'Nora', 'kit:lang': 'en' };
+  const initial = { ...site, 'sling-name': 'Fern' };
+  stub(t, 'location', { origin: OLD });
+  storage(t, initial);
+  assert.deepEqual((await collectSite(localStorage, { mode: 'same-browser' })).localStorage, initial);
+  const groups = splitBundle(await collectSite(localStorage, { mode: 'another-device' }));
+  assert.deepEqual(groups.site.localStorage, site);
   assert.deepEqual(groups.sling.localStorage, { 'sling-name': 'Fern' });
-  for (const mode of ['same-browser', 'another-device']) assert.equal(travels('kit:name', mode), false);
 });
 
 test('profile cleans on read without rewriting and saves up to 16 Unicode code points', t => {
@@ -73,10 +81,11 @@ async function sling(t, initial, search = '', webdriver = false) {
     crypto: { randomUUID: crypto.randomUUID.bind(crypto) },
   };
   for (const [key, value] of Object.entries(globals)) stub(t, key, value);
+  const rows = [{ n: 'Par', s: 999990, b: 1 }];
   stub(t, 'fetch', async (url, options) => {
     assert.equal(url, '/lab-api/board/sling-daily');
     requests.push(options.body ? JSON.parse(options.body) : 'GET');
-    return Response.json({ rows: [{ n: 'Par', s: 999990, b: 1 }], place: 1 });
+    return Response.json({ rows, place: 1 });
   });
   const url = new URL('../experiments/sling/main.js?test=' + ++load, import.meta.url).href;
   const hooks = registerHooks({ load(id, context, next) {
@@ -96,7 +105,7 @@ async function sling(t, initial, search = '', webdriver = false) {
     const { wonDaily } = await import(url);
     const win = async () => { wonDaily(); await tick(); };
     await win();
-    return { data, requests, get, win, share: () => get('share').onclick() };
+    return { data, requests, get, win, rows, share: () => get('share').onclick() };
   } finally { hooks.deregister(); }
 }
 
@@ -127,9 +136,60 @@ test('Sling adopts the finished edit, not the first keystroke, without sharing',
   assert.deepEqual(p.requests, ['GET']);
 });
 
+test('Sling rejects emoji-only edits before Share can adopt them', async t => {
+  const p = await sling(t, {});
+  const field = p.get('name');
+  field.value = '🌱'; field.oninput(); field.onchange();
+  await p.share();
+  assert.equal(p.get('boardStatus').textContent, 'Use letters or digits in your name.');
+  assert.equal(p.data.has('kit:name'), false);
+  assert.equal(p.data.has('sling-board-id'), false);
+});
+
+test('clearing a matching name survives a Sling reset, even when erased one letter at a time', async t => {
+  const p = await sling(t, { 'kit:name': 'Fern' });
+  const field = p.get('name');
+  for (const value of ['Fer', 'Fe', 'F', '']) { field.value = value; field.oninput(); }
+  field.onchange();
+  assert.equal(p.data.get('sling-name'), '');
+  assert.equal(await resetGames(await savedGames()), true);
+  assert.equal(p.data.has('sling-name'), false);
+  await p.win();
+  assert.equal(field.value, '');
+});
+
+test('clearing a different Sling name or failing to save the clear keeps the suggestion', async t => {
+  const p = await sling(t, { 'kit:name': 'Fern', 'sling-name': 'Ivy' });
+  const field = p.get('name');
+  field.value = ''; field.oninput(); field.onchange();
+  assert.equal(read(), 'Fern');
+  p.data.set('sling-name', 'Fern');
+  await p.win();
+  const save = localStorage.setItem;
+  localStorage.setItem = (key, value) => { if (key === 'sling-name') throw Error('full'); save(key, value); };
+  field.value = ''; field.oninput(); field.onchange();
+  assert.equal(read(), 'Fern');
+});
+
+test('Share adopts an unedited Sling name only on success and respects a clear while posting', async t => {
+  const p = await sling(t, { 'sling-name': 'Fern', 'sling-board-id': 'a'.repeat(32) });
+  const pending = p.share();
+  assert.equal(read(), '');
+  const field = p.get('name');
+  field.value = ''; field.oninput(); field.onchange();
+  await pending;
+  assert.equal(read(), '');
+  p.data.set('sling-name', 'Çınar');
+  await p.win();
+  await p.share();
+  assert.equal(read(), 'Çınar');
+});
+
 test('Share saves once, then uses the existing ticket and score format even with keyboard assist', async t => {
   const p = await sling(t, {}, '?keys=1');
-  p.get('name').value = ' Ｆern 🌱 ';
+  const field = p.get('name');
+  field.value = ' Ｆern 🌱 '; field.oninput(); field.onchange();
+  assert.equal(p.data.get('kit:name'), 'Fern');
   await p.share();
   assert.equal(p.data.get('sling-name'), 'Fern');
   assert.equal(p.data.get('kit:name'), 'Fern');
@@ -144,7 +204,7 @@ test('Share saves once, then uses the existing ticket and score format even with
   assert.deepEqual(p.requests[3], { id: p.data.get('sling-board-id'), n: 'Ivy', s: 999999, r: ticket.r, p: { d: '2026-12-22', t: [] } });
 });
 
-for (const [source, search, driven] of [['agent', '?labRunSource=agent', false], ['WebDriver', '', true]]) {
+for (const [source, search, driven] of [['agent', '?labRunSource=agent', false], ['WebDriver', '?lang=tr', true]]) {
   test(`Sling ${source} reads the board with bot rows but sends neither a ticket nor a score`, async t => {
     const p = await sling(t, { 'sling-board-id': 'a'.repeat(32), 'sling-name': 'Fern' }, search, driven);
     assert.equal(p.get('share').disabled, true);
@@ -153,5 +213,10 @@ for (const [source, search, driven] of [['agent', '?labRunSource=agent', false],
     assert.deepEqual(p.requests, ['GET']);
     assert.equal(p.get('rows').children[0].className, 'bot');
     assert.equal(p.data.has('kit:name'), false, 'the disabled Share cannot adopt a name');
+    const status = driven ? 'Test oyunlarının puanları paylaşılmaz.' : 'Scores from test runs are not posted.';
+    const withBots = p.get('boardStatus').textContent;
+    p.rows.length = 0;
+    await p.win();
+    assert.deepEqual([withBots, p.get('boardStatus').textContent], [status, status]);
   });
 }

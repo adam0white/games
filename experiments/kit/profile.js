@@ -1,4 +1,5 @@
-// A suggestion for a game's name field on this device. Each game still owns its name and sharing.
+// The name suggestion stays local until the player signs in to their own account.
+// It moves with site settings between hosts. This module never publishes it to other players.
 import { write as save } from './save.js';
 
 const KEY = 'kit:name';

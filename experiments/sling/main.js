@@ -482,6 +482,7 @@ function finish() {
   doneInfo = { won, stars, seeds: s.seeds, seconds: Math.floor(seconds), bare: remaining(s), patches: s.level.platforms.filter(p => p.target).length, reason: s.reason, chain: s.best };
   // A deliberately cleared field stays blank. Only a missing name gets a suggestion.
   $('name').value = read('sling-name')?.slice(0, 16) ?? profile.read().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '');
+  nameBeforeEdit = $('name').value;
   $('rows').replaceChildren(); $('boardStatus').textContent = '';
   show('done'); doneText();
   $('done').scrollTop = 0; $('done').firstElementChild.scrollTop = 0;
@@ -584,21 +585,29 @@ async function loadBoard() {
   $('boardStatus').textContent = t('loading');
   const out = await boardCall();
   if (token !== boardEpoch || request !== boardRequest) return;
-  if (out.rows) { rows(out); $('boardStatus').textContent = t(out.rows.length ? 'ranked' : 'first'); }
+  if (out.rows) { rows(out); $('boardStatus').textContent = t(agentRun() ? 'testRun' : out.rows.length ? 'ranked' : 'first'); }
   else $('boardStatus').textContent = t('noBoard');
 }
-$('name').addEventListener('input', () => write('sling-name', $('name').value.slice(0, 16)));
-// Sling saves each keystroke. Wait for a completed edit before adopting a name.
-$('name').addEventListener('change', () => profile.adopt([$('name').value]));
+const boardName = value => value.normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16).trim();
+// Sling saves every keystroke. Keep the full name through successive backspaces.
+let nameBeforeEdit = '';
+$('name').addEventListener('input', () => {
+  const value = $('name').value.slice(0, 16);
+  if (write('sling-name', value) && !value && nameBeforeEdit && profile.read() === nameBeforeEdit) profile.write('');
+});
+$('name').addEventListener('change', () => {
+  nameBeforeEdit = $('name').value;
+  const n = boardName(nameBeforeEdit);
+  if (n) profile.adopt([n]);
+});
 $('name').addEventListener('keydown', e => e.stopPropagation());
 $('share').onclick = async () => {
   if (!isDaily || screen !== 'done' || $('share').disabled || s.status !== 'won' || agentRun()) return;
-  const n = $('name').value.normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16).trim();
+  const n = boardName($('name').value);
   if (!n) { $('boardStatus').textContent = t('badName'); return; }
   if (s.seeds > 999) { $('boardStatus').textContent = t('over999'); return; }
-  $('name').value = n; $('share').disabled = true; boardRequest++;
+  nameBeforeEdit = $('name').value = n; $('share').disabled = true; boardRequest++;
   $('boardStatus').textContent = t('sharing'); write('sling-name', n);
-  profile.adopt([n]);
   let id = read('sling-board-id', '');
   if (!/^[A-Za-z0-9-]{20,64}$/.test(id)) { id = crypto.randomUUID(); write('sling-board-id', id); }
   // No ticket for this run (the first Share on this device, or the ticket could not be had): nothing is posted.
@@ -611,8 +620,10 @@ $('share').onclick = async () => {
   const out = await boardCall({ id, n, s: finalScore, r: tk.r, p: { d: date, t: thrown } });
   if (token !== boardEpoch) return;
   $('share').disabled = false;
-  if (out.rows) { tk.used = true; rows(out); $('boardStatus').textContent = out.place ? t('sharedAt', { n: out.place }) : t('shared'); }
-  else if (out.error === 422) { if (ticket === tk) ticket = null; $('boardStatus').textContent = t('runFail'); }
+  if (out.rows) {
+    if ($('name').value === n) profile.adopt([n]);
+    tk.used = true; rows(out); $('boardStatus').textContent = out.place ? t('sharedAt', { n: out.place }) : t('shared');
+  } else if (out.error === 422) { if (ticket === tk) ticket = null; $('boardStatus').textContent = t('runFail'); }
   else $('boardStatus').textContent = t('shareFail');
 };
 
