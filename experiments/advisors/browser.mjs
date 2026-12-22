@@ -84,9 +84,11 @@ const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 
 // The way into a garden. After a season's last card the recap stands first (2026-12-22): it must fit its screen with
 // no scroll, name the season, and let the keeper through by its button. A visit from the menu has no recap.
 let recaps = 0;
-async function toGarden(page, what) {
+// `visit`: a garden opened from the menu, which must have no recap. Any other way in is a season's close and must have one.
+async function toGarden(page, what, visit = false) {
   await until(page, () => ['recap', 'garden'].includes(window.advisorsState().screen), null, `${what} (recap or garden)`);
   const s = await st(page);
+  ok((s.screen === 'recap') === !visit, `${what}: ${visit ? 'a visit from the menu goes straight into the garden' : 'a season\'s close stops at the recap'} (${s.screen})`);
   if (s.screen === 'recap') {
     recaps++;
     const size = page.viewportSize(), where = `${size.width}x${size.height} recap before ${what}`;
@@ -196,7 +198,7 @@ for (const size of sizes) for (const lang of ['en', 'tr']) {
   const y = await open(size, lang, { key: SIM.SAVE_KEY, value: JSON.stringify(saved) });
   try {
     // a finished year is not a finished village (year two follows): its garden is behind 'stay in the garden'
-    await y.page.click(await y.page.isVisible('#stayGarden') ? '#stayGarden' : '#play'); await toGarden(y.page, 'year garden');
+    await y.page.click(await y.page.isVisible('#stayGarden') ? '#stayGarden' : '#play'); await toGarden(y.page, 'year garden', true);
     const s = await st(y.page);
     ok(s.garden.year === SIM.yearEnding(year[3]) && s.garden.regions.length >= 3, `${where}: the year's garden (${s.garden.year}, ${s.garden.regions})`);
     const title = await y.page.textContent('#endTitle');
@@ -463,7 +465,7 @@ const P = { width: 390, height: 844 };
   if (want('reveal')) for (const motion of ['no-preference', 'reduce']) {
     const o = await open(P, 'en', V3(doneSave), '', { reducedMotion: motion });
     try {
-      await o.page.click('#stayGarden'); await toGarden(o.page, 'garden');
+      await o.page.click('#stayGarden'); await toGarden(o.page, 'garden', true);
       const k0 = (await st(o.page)).garden.keeper.y; await sleep(2500); const k1 = (await st(o.page)).garden.keeper.y;
       if (motion === 'reduce') ok(Math.abs(k0 - k1) < 3, `r3 6 reduced motion: the garden opens on the keeper, still (${k0} then ${k1})`);
       else ok(k0 - k1 > 60, `r3 6: the garden opens with the camera settling on the keeper (${k0} then ${k1})`);
@@ -475,7 +477,7 @@ const P = { width: 390, height: 844 };
   for (const [bot, told] of [['careful', true], ['random', false]]) {
     const yr = playYear(bot, 5);
     await r3(`year told ${bot}`, { width: 320, height: 568 }, { v: 3, seasons: yr.map(q => ({ seed: q.seed, acts: q.acts, r: q.r })) }, async ({ page }) => {
-      await page.click('#stayGarden'); await toGarden(page, 'garden'); await sleep(300);
+      await page.click('#stayGarden'); await toGarden(page, 'garden', true); await sleep(300);
       const line = await page.textContent('#endLine');
       await sleep(400); await layoutOk(page, `r3 year told ${bot} 320x568`);
       ok(/no light of its own/.test(line) === told, `r3 year: ${bot}'s year ${told ? 'tells' : 'does not tell'} the lights' meaning ("${line}")`);
@@ -543,7 +545,7 @@ const P = { width: 390, height: 844 };
   // 9. F11: the keyboard reaches a resident and hears both accounts
   await r3('garden keys', P, doneSave, async ({ page }) => {
     await page.click('#stayGarden').catch(() => page.evaluate(() => window.advisorsGarden?.()));
-    await toGarden(page, 'garden'); await sleep(800);
+    await toGarden(page, 'garden', true); await sleep(800);
     let s = await st(page), target = s.garden.people[0];
     for (let k = 0; k < 40 && target; k++) {
       s = await st(page); target = s.garden.people.find(p => p.id === target.id); const dx = target.x - s.garden.keeper.x, dy = target.y + 18 - s.garden.keeper.y;
@@ -559,7 +561,7 @@ const P = { width: 390, height: 844 };
   // 10. F18: a door or wall is hit at its drawn centre (foot, angle and size, computed here)
   const walled = playYear('always-cool', 1, undefined, 1);
   await r3('wall hit', { width: 1280, height: 800 }, { v: 3, seasons: [{ seed: 1, acts: walled[0].acts, r: 3 }] }, async ({ page }) => {
-    await page.click('#stayGarden').catch(() => {}); await toGarden(page, 'garden'); await sleep(1500);
+    await page.click('#stayGarden').catch(() => {}); await toGarden(page, 'garden', true); await sleep(1500);
     const n = ((await st(page)).garden.walls ?? []).filter(q => q.foot).length;
     let hit = 0, tried = 0;
     for (let k = 0; k < n && tried < 4; k++) {
@@ -636,8 +638,8 @@ if (!ONLY || ONLY === 'book') {
   const BOOK = await import('./book.js');
   const two = playYear('random', 3, undefined, 2), cut = 14;
   const save = { v: 3, seasons: two.map((s, k) => ({ seed: s.seed, acts: k === 1 ? s.acts.slice(0, cut) : s.acts, r: s.r })) }, rest = two[1].acts.slice(cut);
-  const want = BOOK.people(save).map(e => e.who), closed = BOOK.recap({ v: 3, seasons: two.map(s => ({ seed: s.seed, acts: s.acts, r: s.r })) });
-  // the game's own keys, byte for byte (the hub's `hub:opened` is written by the first tap on any control, as before)
+  const want = BOOK.people(save).map(e => e.who);
+  // the game's own keys, byte for byte (`hub:opened` is kit/home.js's: the first press or key on the page writes it once)
   const snap = page => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('advisors:')).sort()));
   const focus = page => page.evaluate(() => document.activeElement?.id ?? null);
   const raw = text => /\{\w+\}|\bwho\.\w|\b(later|ret)\.\w+|\.(say|wall|after)\b|recap[A-Z]|book[A-Z]/.test(text);
@@ -662,8 +664,10 @@ if (!ONLY || ONLY === 'book') {
       }
       ok(new Set(seen).size === want.length && (await st(page)).book.who === seen[0], `${where}: Right turns through every page and comes round`);
       // a face in the row opens that person
-      await page.click(`#bookFaces button[data-who="stranger"]`); s = await st(page);
-      ok(s.book.who === 'stranger' && s.book.lines.length >= 2, `${where}: a face opens its page (${s.book.who})`);
+      if (await page.isVisible(`#bookFaces button[data-who="stranger"]`)) { await page.click(`#bookFaces button[data-who="stranger"]`); ok((await st(page)).book.who === 'stranger', `${where}: a face opens its page`); }
+      else for (let i = 0; i < want.length && (await st(page)).book.who !== 'stranger'; i++) await page.click('#bookNext');
+      s = await st(page);
+      ok(s.book.who === 'stranger' && s.book.lines.length >= 2 && s.book.fits, `${where}: the stranger's page keeps more than one line (${JSON.stringify(s.book.lines).slice(0, 200)})`);
       if (size.width === 360) await shot360(page, lang, 'book');
       await page.keyboard.press('Escape'); s = await st(page);
       ok(!s.book && s.screen === 'menu' && await focus(page) === 'bookMenu', `${where}: Escape closes the book and gives the focus back`);
@@ -672,8 +676,8 @@ if (!ONLY || ONLY === 'book') {
       await page.click('#play'); await until(page, () => window.advisorsState().screen === 'play', null, 'play'); await sleep(900);
       s = await st(page);
       const live = SIM.fromSave(save), f = SIM.forecast(live), m = BOOK.winterMark(live);
-      if (size.height < 480) ok(s.mark === null || s.mark.drawn === null || true, `${where}: a short screen hides the strip`);
-      else {
+      ok(s.markSeen === !!(s.mark && s.mark.drawn), `${where}: the bar is on screen exactly when the page says it has one (${s.markSeen})`);
+      if (size.height >= 480) {
         ok(s.mark && s.mark.store === f.store && s.mark.need === f.needs && s.mark.cover === f.cover, `${where}: the mark is the forecast's (${JSON.stringify(s.mark)})`);
         ok(s.mark?.drawn && Math.abs(s.mark.drawn.fill - m.fill) < 0.02 && Math.abs(s.mark.drawn.notch - m.notch) < 0.02 && s.mark.drawn.width >= 200, `${where}: the bar is drawn to the mark (${JSON.stringify(s.mark?.drawn)} for ${m.fill.toFixed(3)}, ${m.notch.toFixed(3)})`);
         const text = await page.textContent('#forecast');
@@ -697,9 +701,25 @@ if (!ONLY || ONLY === 'book') {
       await page.click('#resume'); await until(page, () => !window.advisorsState().paused, null, 'resume');
       const acts = (await st(page)).acts; ok(acts === cut, `${where}: the season stands where it stood (${acts} acts)`);
       // the recap: after the last card, before the garden; then the book from the recap and from the garden
-      for (const a of rest) { if ((await st(page)).done) break; await page.evaluate(a => window.advisorsPlay([a]), a); }
-      await until(page, () => window.advisorsState().screen === 'recap', null, 'recap'); await sleep(300);
+      // the last cards are played by real taps, so the page's own last-card transition is what leads to the recap
+      await page.evaluate(a => window.advisorsPlay(a), rest.slice(0, -3)); await sleep(700);
+      for (let i = 0; i < 12 && (await st(page)).screen === 'play'; i++) {
+        await until(page, () => { const x = window.advisorsState(); return x.screen !== 'play' || (x.card && !x.busy); }, null, 'a card to tap');
+        const x = await st(page); if (x.screen !== 'play') break;
+        const at = x.options ? x.panels[x.options.left?.ok === false ? 'right' : 'left'] : x.cardAt;
+        await page.mouse.click(at.x, at.y);
+        await until(page, n => { const y = window.advisorsState(); return y.screen !== 'play' || y.acts > n; }, x.acts, 'the tap to be taken').catch(() => {});
+      }
+      await until(page, () => window.advisorsState().screen === 'recap', null, 'the recap after the last card, tapped by hand'); await sleep(300);
       s = await st(page);
+      const closed = BOOK.recap(await stored(page));
+      ok(!!closed && closed.season === 2, `${where}: the season the taps closed is saved`);
+      // a key held through the last card (its repeats, and the button's own activation from one) does not walk on
+      await sleep(600);
+      await page.evaluate(() => { const b = document.getElementById('recapGo'); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true })); b.click(); });
+      await sleep(200); ok((await st(page)).screen === 'recap', `${where}: a held key does not skip the recap`);
+      // the bar stays inside the card, and tells what its sentence tells
+      ok(!s.recap.bar || (s.recap.barAt?.inside && s.recap.bar.covered === (s.recap.winter.missing === 0)), `${where}: the recap's bar is inside the card and agrees with its sentence (${JSON.stringify(s.recap.barAt)} ${JSON.stringify(s.recap.bar)})`);
       ok(s.recap?.fits && !raw(s.recap.text), `${where}: the recap fits with no scroll and is written (${s.recap?.text.slice(0, 200)})`);
       ok(s.recap.season === 2 && s.recap.choices >= 1 && JSON.stringify([s.recap.helped, s.recap.turned, s.recap.mended, s.recap.left, s.recap.winter]) === JSON.stringify([closed.helped, closed.turned, closed.mended, closed.left, closed.winter]), `${where}: the recap tells book.js's season (${JSON.stringify(s.recap).slice(0, 200)})`);
       ok(await focus(page) === 'recapGo', `${where}: the recap's button has the focus`);
@@ -708,6 +728,8 @@ if (!ONLY || ONLY === 'book') {
       before = await snap(page);
       await page.click('#recapBook'); await sleep(200); s = await st(page);
       ok(s.book?.from === 'recap' && s.book.fits, `${where}: the recap opens the book`);
+      // on the recap the garden has not been seen: the book is the one book.js gives for an unwalked season
+      { const pages = BOOK.people(await stored(page)); ok(JSON.stringify(pages.map(e => e.who)) === JSON.stringify(s.book.people) && pages.reduce((best, e) => (e.last >= best.last ? e : best)).who === s.book.who, `${where}: the recap's book opens at the person heard from last (${s.book.who})`); }
       await page.keyboard.press('Escape'); ok(await focus(page) === 'recapBook' && (await st(page)).screen === 'recap', `${where}: and the book closes back to the recap`);
       ok(await snap(page) === before, `${where}: the recap and its book wrote nothing to storage`);
       await sleep(500); await page.click('#recapGo'); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(600);
@@ -715,7 +737,10 @@ if (!ONLY || ONLY === 'book') {
       await page.click('#bookGarden'); await sleep(200); s = await st(page);
       // the season has closed: its people now speak as the garden does, and tell what came of it
       ok(s.book?.from === 'garden' && s.book.fits && !raw(s.book.lines.join(' ')), `${where}: the garden opens the book (${s.book?.who})`);
-      await page.click('#bookClose');
+      // closing it leaves the keys to the garden: Enter speaks to whoever is near, it does not open the book again
+      await page.keyboard.press('Escape'); await sleep(150);
+      ok(await focus(page) !== 'bookGarden', `${where}: the garden's book button does not keep the focus (${await focus(page)})`);
+      await page.keyboard.press('Enter'); await sleep(200); ok(!(await st(page)).book, `${where}: Enter in the garden does not reopen the book`);
       // the menu's garden visit has no recap
       await page.click('#gardenMenu'); await until(page, () => window.advisorsState().screen === 'menu', null, 'menu');
       await page.click('#stayGarden'); await sleep(400); ok((await st(page)).screen === 'garden', `${where}: a visit from the menu goes straight into the garden`);
@@ -736,8 +761,12 @@ if (!ONLY || ONLY === 'book') {
       await page.keyboard.press('Escape'); await page.click('#play'); await until(page, () => window.advisorsState().screen === 'play', null, 'play');
       await page.evaluate(a => window.advisorsPlay(a), cool.acts.slice(k)); await until(page, () => window.advisorsState().screen === 'recap', null, 'recap');
       const r = (await st(page)).recap; ok(r.fits && r.turned.length > 0 && r.helped.length === 0 === (BOOK.recap(SIM.toSave(cool)).helped.length === 0), `book fog: the closed season's recap names who was turned away (${r.turned})`);
-      await page.click('#recapBook'); await sleep(200); await page.click(`#bookFaces button[data-who="stranger"]`);
-      ok(/A gate that stayed barred/.test((await st(page)).book.lines.join(' ')), 'book fog: once the season has closed, the book speaks as the garden does');
+      const toStranger = async () => { for (let i = 0; i < 30 && (await st(page)).book.who !== 'stranger'; i++) await page.click('#bookNext'); return (await st(page)).book.lines.join(' '); };
+      await page.click('#recapBook'); await sleep(200);
+      ok(!/A gate that stayed barred|Later/.test(await toStranger()), 'book fog: on the recap, before the garden, the book still speaks as the cards did');
+      await page.click('#bookClose'); await sleep(500); await page.click('#recapGo'); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(400);
+      await page.click('#bookGarden'); await sleep(200);
+      ok(/A gate that stayed barred/.test(await toStranger()), 'book fog: once its garden is walked, the book speaks as the garden does');
       ok(errors.length === 0, `book fog: page errors: ${errors.join(' | ')}`);
     } catch (e) { ok(false, `book fog: ${e.message}`); }
     await ctx.close();
@@ -753,6 +782,21 @@ if (!ONLY || ONLY === 'book') {
         await shot360(page, 'en', 'mark-short');
         ok(errors.length === 0, `mark short: page errors: ${errors.join(' | ')}`);
       } catch (e) { ok(false, `mark short: ${e.message}`); }
+      await ctx.close(); }
+  }
+  // the last winter meal eaten, days still to play: no bar (it stayed drawn: `#forecast span` outranked `.mark[hidden]`)
+  {
+    const w = findSave((s, c) => decide(c) && !s.done && s.log.some(e => e.kind === 'winter') && BOOK.winterMark(s) === null, ['careful', 'random', 'always-warm'], 60);
+    ok(!!w, 'mark gone: a season with its last meal eaten and a choice still to make exists');
+    // reach it by play, so the bar was drawn the card before
+    if (w) { const { ctx, page, errors } = await open({ width: 360, height: 740 }, 'en', V3({ v: 3, seasons: [{ ...w.save.seasons[0], acts: w.save.seasons[0].acts.slice(0, -1) }] }));
+      try {
+        await toPlay(page); const was = await st(page);
+        await page.evaluate(a => window.advisorsPlay([a]), w.save.seasons[0].acts.at(-1)); await sleep(700);
+        const now = await st(page);
+        ok(was.markSeen && now.mark === null && now.markSeen === false, `mark gone: the bar leaves with the last meal (before ${was.markSeen}, after ${now.markSeen}, day ${now.day})`);
+        ok(errors.length === 0, `mark gone: page errors: ${errors.join(' | ')}`);
+      } catch (e) { ok(false, `mark gone: ${e.message}`); }
       await ctx.close(); }
   }
   console.log(`recaps passed through on the way to a garden: ${recaps}`);

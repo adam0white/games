@@ -3,11 +3,13 @@
 // nothing is stored: the book is replayed from the village's seeds and acts (sim toSave()).
 //
 // The rule of the book: it never tells what the game has not already shown.
-//   In the season still being played, a meeting is kept as the words the keeper read and chose (in the fog, the
-//   moon's borrowed words, exactly as they stood on the card) and the consequences that have arrived as cards.
-//   Once a season has closed, its garden is open, and the book speaks as the garden does: what the person says there
-//   (<id>.say), what stands behind the wall (<id>.wall), and what came of it later (<id>.after).
-//   It never reads what is still on its way (pending, carry, the forecast's due news, a course's later mark).
+//   Until a season's garden has been walked, a meeting is kept as the words the keeper read and chose (in the fog, the
+//   moon's borrowed words, exactly as they stood on the card) and the consequences that have arrived as cards. That
+//   holds on the recap too: the season has closed, its garden has not been seen.
+//   Once the garden has been walked, the book speaks as the garden does: what the person says there (<id>.say), what
+//   stands behind the wall (<id>.wall), and what came of it later (<id>.after). A later fact waits until the news it
+//   speaks of has been read: what is still on its way (queue, pending, carry) is looked at only to keep it back.
+//   A person is named as the cards have named them: the owner of the wooden bird is "a child" until a card says more.
 import { newSeason, nextSeason, card, act, voice, returnKey, forecast, aim, isDawn, seasonName, yearOf, BY_ID, DECIDE, SEASONS } from './sim.js';
 
 // The people of the village, by role (STORY.md keeps roles as names). `scene` is the picture they were met in,
@@ -51,7 +53,12 @@ const both = id => [whoOf(id, 'w'), whoOf(id, 'c')];
 
 // One part of a line: a word key, its values, and how it is set. 'chose': the keeper's own choice, in quotation marks.
 // 'said': what the person says in the garden. 'thing': told plainly. `sub` values are word keys themselves.
-const part = (key, style, vars, sub) => ({ key, style, ...(vars ? { vars } : {}), ...(sub ? { sub } : {}) });
+// `count` values are [word key, n], said as the page counts them ("3 sacks"). `from` is the season a carried card
+// belongs to: the card said "From season 1: ..." and so does the book.
+const part = (key, style, vars, sub, more) => ({ key, style, ...(vars ? { vars } : {}), ...(sub ? { sub } : {}), ...(more ?? {}) });
+// Round-2 seasons: these two news cards say a family leaves, and under rules 2 none does (sim LEGACY_STAY). The book
+// keeps the card's first sentence only, so it does not contradict the recap.
+const LEGACY_STAY = new Set(['travellers.w', 'sorry.w']);
 
 // Replays a save card by card. `visit(s, c, a, said, before)` is called after each act with the card that was read,
 // the act, the words the chosen course was shown in, and what stood before it. Returns the season in hand, or null.
@@ -88,7 +95,11 @@ function moments(save) {
   const out = [], departed = new Map();
   const s = replay(save, (s, c, a, said, before, k) => {
     const e = s.log.at(-1), season = before.season, gone = s.left - before.left;
-    const m = { who: [], season, index: k, day: c.day, kind: c.kind, read: [], kept: null, mark: e.mark ?? null, dir: e.dir ?? 0, gone, dawn: before.dawn };
+    const m = { who: [], at: out.length, season, index: k, day: c.day, kind: c.kind, read: [], kept: null, mark: e.mark ?? null, dir: e.dir ?? 0, gone, dawn: before.dawn };
+    // a card read in a later season than its cause said so ("From season 1: ...")
+    const from = c.fromSeason && c.fromSeason !== season && c.id !== 'ret.home' ? { from: c.fromSeason } : null;
+    // the first card that calls the owner of the wooden bird a girl
+    if (c.root === 'toy' && c.kind !== 'day') m.tells = 'girl';
     const chose = said ? part(said, 'chose') : null;
     if (c.kind === 'day') {
       const d = BY_ID[c.id];
@@ -109,7 +120,8 @@ function moments(save) {
       const d = BY_ID[c.root];
       m.cause = `${c.fromSeason ?? season}:${c.from}:${c.root}`;
       m.who = [d.type === 'dilemma' ? whoOf(c.root, c.id.endsWith('.u') ? other(d.urgent) : d.urgent) : whoOf(c.root)];
-      m.read = [part(laterKey(s, c), 'thing', { day: c.from }), ...(chose ? [chose] : [])];
+      const key = laterKey(s, c);
+      m.read = [part(s.r === 2 && LEGACY_STAY.has(c.id) ? `${key}.stay` : key, 'thing', { day: c.from }, null, from), ...(chose ? [chose] : [])];
     } else if (c.kind === 'return') {
       m.src = `${season}:${c.day}:${c.id}`;
       if (c.id === 'ret.home') {
@@ -117,17 +129,22 @@ function moments(save) {
         m.read = [part('ret.home', 'thing', { s: c.fromSeason }), chose];
       } else if (c.id === 'ret.wall') {
         m.who = [whoOf(c.root)];
-        m.read = [part('ret.wall', 'thing', null, { what: c.text ?? `${c.root}.wall` }), chose];
+        m.read = [part('ret.wall', 'thing', null, { what: c.text ?? `${c.root}.wall` }, from), chose];
       } else {
         m.who = [whoOf(c.root)];
-        m.read = [part(returnKey(c), 'thing'), chose];
+        m.read = [part(returnKey(c), 'thing', null, null, from), chose];
         if (e.mark === 'kind') m.kept = [part(`ret.${c.root}.say`, 'said')];
         else if (e.mark === 'mend') m.kept = [part(`ret.${c.root}.mend`, 'said')];
         else if (e.mark === 'self') m.kept = [part(`ret.${c.root}.wall`, 'thing')];
       }
     } else if (c.kind === 'winter') {
       m.eat = c.eat; m.fromStore = c.fromStore; m.bought = c.bought; m.missing = c.missing; m.hungry = c.hungry;
-      if (gone) { m.who = ['valley']; m.read = [part('winter.gone', 'thing')]; }
+      // the winter card's own sentence until the garden is walked; there, the empty house's
+      if (gone) {
+        m.who = ['valley'];
+        m.read = [part(c.line === 'winter_short' && c.families === 1 ? 'winter_short1' : c.line, 'thing', { families: c.families }, { test: s.r === 2 ? 'test_old' : `test_${seasonName(s)}` }, { count: { eat: ['sacks', c.eat], bought: ['sacks', c.bought] } })];
+        m.kept = [part('winter.gone', 'thing')];
+      }
     } else if (c.kind === 'story') {
       m.who = ['beekeeper']; m.read = [part(c.id, 'thing')];
     }
@@ -152,20 +169,30 @@ function personOf(it) {
   return [whoOf(it.id)];
 }
 
+// How a person is named: as the cards read so far have named them.
+const nameOf = (who, list) => (who === 'girl' && !list.some(m => m.tells === 'girl') ? 'who.girl.child' : `who.${who}`);
+// What has not been read yet, as season:day of the choice it comes from. Looked at only to keep a later fact back.
+const awaited = s => new Set([...s.queue.filter(c => c.kind === 'news' || c.kind === 'ask'), ...s.pending, ...s.carry].filter(p => p.from != null).map(p => `${p.fromSeason ?? s.season}:${p.from}`));
+
 // The book: one entry for each person met, in the order they were met.
-//   { who, scene, colour, gone, moments: [{ season, day, lines: [part...] }], after: { key, season, day } | null }
-// A moment of a closed season reads as the garden keeps it; a moment of the season in hand reads as its card did.
-export function people(save) {
+//   { who, name, scene, colour, gone, last, moments: [{ season, day, lines: [part...] }], after: { key, season, day } | null }
+// `walked` is the last season whose garden the keeper has walked. Every season before the one in hand was walked (the
+// way on leads through its garden); the season just closed counts only when the page says its garden was entered.
+// A moment of a walked season reads as the garden keeps it; any other reads as its card did. `last` is the place of
+// the person's latest card among all cards read, so the page can open at whoever was heard from last.
+export function people(save, { walked = 0 } = {}) {
   const { s, list } = moments(save);
   if (!s) return [];
-  const open = s.done ? 0 : s.season, by = new Map();
+  const seen = Math.max(s.season - 1, Math.min(walked, s.done ? s.season : s.season - 1)), by = new Map();
   for (const m of list) for (const who of m.who) {
-    if (!by.has(who)) by.set(who, { who, ...PEOPLE[who], moments: [], after: null });
-    by.get(who).moments.push({ season: m.season, day: m.day, lines: m.season === open ? m.read : m.kept });
+    if (!by.has(who)) by.set(who, { who, name: nameOf(who, list), ...PEOPLE[who], moments: [], after: null, last: 0 });
+    const e = by.get(who); e.last = m.at;
+    e.moments.push({ season: m.season, day: m.day, lines: m.season <= seen ? m.kept : m.read });
   }
-  // what came of it later: only for people who stand in a garden that has closed
+  // what came of it later: only for people who stand in a garden already walked, and never ahead of its news
+  const wait = awaited(s);
   for (const it of [...s.past, ...s.items]) {
-    if (it.kind !== 'person' || (it.season ?? 1) === open || it.say?.endsWith('.say.t')) continue;
+    if (it.kind !== 'person' || (it.season ?? 1) > seen || it.say?.endsWith('.say.t') || wait.has(`${it.season ?? 1}:${it.day}`)) continue;
     for (const who of personOf(it)) {
       const e = by.get(who); if (!e) continue;
       // a dilemma has one later fact: the school's own (roof), or one that is true only when both were helped in the
@@ -180,8 +207,13 @@ export function people(save) {
 // The season that has just closed, before its garden: the choices that mattered, who was helped or turned away, and
 // the store against what the lean days asked. null while a season is still being played.
 //   choices: up to `most`, weightiest first then in the order they were made; each { who, day, lines, then }
-//   helped, turned, mended: people by role (each once); helpedCount, turnedCount, mendedCount: the garden's own counts
+//   helped, turned, mended: people by role. One person, one list: someone met more than once stands where the
+//     keeper's latest act toward them put them (a wall gone back to is "mended", not "turned away" as well).
+//   helpedCount, turnedCount, mendedCount: the garden's own counts (figures, not people)
+//   names: how each person is named so far ({ girl: 'who.girl.child' } until a card has called her a girl)
 //   left: families who left; winter: { meals, need, gave, bought, missing, hungry }; store: { grain, coins }
+//   mark: the bar for the winter as it was eaten. A winter that fell short stays short: grain that came in after
+//     the last meal is in `store`, not in the bar.
 export function recap(save, most = 3) {
   const { s, list } = moments(save);
   if (!s || !s.done) return null;
@@ -193,18 +225,29 @@ export function recap(save, most = 3) {
       weight: 1 + (m.dir ? 1 : 0) + (m.mark === 'self' || m.mark === 'shut' ? 2 : 0) + (m.mark === 'mend' ? 3 : 0) + (m.dawn ? 2 : 0) + (gone ? 4 : 0) + (turned ? 2 : 0) + (then ? 1 : 0) };
   }).filter(c => c.who && c.lines.length);
   const top = choices.slice().sort((a, b) => b.weight - a.weight || a.day - b.day).slice(0, most).sort((a, b) => a.day - b.day);
-  const names = items => [...new Set(items.flatMap(personOf).filter(Boolean))];
   // an old wall shut or mended this season counts as the garden counts it (sim garden()): by what it is now
   const old = (kind, k) => s.past.filter(i => i.kind === kind && i[k] === s.season);
   const persons = s.items.filter(i => i.kind === 'person'), walls = [...s.items.filter(i => i.kind === 'wall' || i.kind === 'door'), ...old('door', 'shutSeason')];
   const gates = [...s.items.filter(i => i.kind === 'gate'), ...old('gate', 'mendedSeason')];
   const w = mine.filter(m => m.kind === 'winter'), sum = k => w.reduce((n, m) => n + m[k], 0);
+  // one person, one list: by the latest act; on the same day a mend stands before a kindness, a kindness before a wall
+  const where = new Map(), put = (items, name, rank, day) => { for (const it of items) for (const who of personOf(it).filter(Boolean)) {
+    const at = (day(it) ?? 0) * 4 + rank, was = where.get(who);
+    if (!was || at >= was.at) where.set(who, { at, name, first: was?.first ?? where.size });
+  } };
+  const here = it => (it.season === s.season ? it.day : 0);
+  put(walls, 'turned', 0, it => (it.kind === 'door' && it.shut ? it.shut : here(it))); put(persons, 'helped', 1, here); put(gates, 'mended', 2, it => it.mended ?? here(it));
+  const names = name => [...where].filter(([, v]) => v.name === name).sort((a, b) => a[1].first - b[1].first).map(([who]) => who);
+  const winter = { meals: w.length, need: sum('eat'), gave: sum('fromStore'), bought: sum('bought'), missing: sum('missing'), hungry: sum('hungry') };
+  const everyone = [...new Set([...where.keys(), ...top.map(c => c.who)])];
   return {
     season: s.season, name: seasonName(s), year: yearOf(s), rules: s.r, aim: aim(s),
     choices: top,
-    helped: names(persons), helpedCount: persons.length, turned: names(walls), turnedCount: walls.length, mended: names(gates), mendedCount: gates.length,
-    left: s.left, winter: { meals: w.length, need: sum('eat'), gave: sum('fromStore'), bought: sum('bought'), missing: sum('missing'), hungry: sum('hungry') },
+    helped: names('helped'), helpedCount: persons.length, turned: names('turned'), turnedCount: walls.length, mended: names('mended'), mendedCount: gates.length,
+    names: Object.fromEntries(everyone.map(who => [who, nameOf(who, list)]).filter(([who, key]) => key !== `who.${who}`)),
+    left: s.left, winter,
     store: { grain: s.vil.grain, coins: s.vil.coins },
+    mark: winter.meals ? bar(winter.gave + (winter.missing ? 0 : s.vil.grain), winter.bought, winter.need) : null,
   };
 }
 

@@ -22,13 +22,13 @@
   /* the store against the winter's need (tester idea, lab-jtkx): grain, then what the coins could buy, and a frost-blue
      notch where the need stands. The same bar closes the season's recap. */
   .mark { position: relative; display: block; height: 8px; margin: 3px 0 5px; max-width: 420px; border-radius: 4px; background: #fff3dc2e; box-shadow: 0 1px 3px #0008; }
-  .mark[hidden] { display: none; }
+  .mark[hidden], #forecast .mark[hidden] { display: none; }
+  .mark b { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; }
   .mark i { position: absolute; top: 0; bottom: 0; left: 0; transition: left .5s, width .5s; }
-  .mark .fill { background: #ffcf7a; border-radius: 4px 0 0 4px; }
+  .mark .fill { background: #ffcf7a; }
   .mark .buy { background: repeating-linear-gradient(135deg, #ffe9a8 0 3px, #ffe9a855 3px 6px); }
   .mark .gap { background: #f0909c66; }
   .mark .notch { top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #a8c8ff; box-shadow: 0 0 0 1.5px #170f2a; }
-  .mark.short .notch { background: #ffcf7a; }
   @media (prefers-reduced-motion: reduce) { .mark i { transition: none; } }
   #third { position: fixed; margin: 0; min-width: 0; font-size: 15px; line-height: 1.2; padding: 2px 8px; background: #2a1c3cee; }
   #third span { display: block; color: #e8d0ff; font-size: 14px; }
@@ -203,7 +203,7 @@ import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, 
 import { t, lang, apply, setLang, laterText, storyLine, tables } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { layout as gardenLayout } from './layout.js';
-import { people, recap, winterMark, bar as markOf } from './book.js';
+import { people, recap, winterMark } from './book.js';
 import { voiceParams, sing } from './voice.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -533,9 +533,15 @@ function setShown(snap) {
 // The forecast strip (owner's note 2) and the season's aim (note 14): rules 3 only.
 // The winter mark (book.js winterMark) heads the strip: one bar that reads store against need at a glance. It is one
 // element kept across cards, so it slides when the store or the need changes.
-const newMark = () => { const el = document.createElement('span'); el.className = 'mark'; el.setAttribute('aria-hidden', 'true'); for (const c of ['fill', 'buy', 'gap', 'notch']) { const i = document.createElement('i'); i.className = c; el.append(i); } return el; };
+// The fill, the purse and the gap sit in a clipped track, so no rounding can carry them past the bar's ends.
+const newMark = () => {
+  const el = document.createElement('span'), track = document.createElement('b'), bit = c => { const i = document.createElement('i'); i.className = c; return i; };
+  el.className = 'mark'; el.setAttribute('aria-hidden', 'true');
+  track.append(bit('fill'), bit('buy'), bit('gap')); el.append(track, bit('notch'));
+  return el;
+};
 function setMark(el, m) {
-  const pc = v => `${(clamp(v, 0, 1) * 100).toFixed(1)}%`, [fill, buy, gap, notch] = el.children, have = Math.min(1, m.fill + m.buy);
+  const pc = v => `${(clamp(v, 0, 1) * 100).toFixed(1)}%`, [fill, buy, gap] = el.firstChild.children, notch = el.lastChild, have = Math.min(1, m.fill + m.buy);
   fill.style.width = pc(m.fill); buy.style.left = pc(m.fill); buy.style.width = pc(have - m.fill);
   gap.style.left = pc(have); gap.style.width = pc(Math.max(0, m.notch - have)); notch.style.left = pc(m.notch);
 }
@@ -909,6 +915,7 @@ let G = null; // { items, keeper, target, cam, ending, bubble, built }
 // During a season visit the last completed garden without touching the active season or its save.
 function enterGarden(view = s) {
   show('garden');
+  if (view === s && s.done) walkedIn = { village: (s.chain[0] ?? s).seed, season: s.season };
   // the centre stands for what the title names: the year's ending at a year's close, else the season's (Astra F17)
   const gd = garden(view), e = closing(view), st = heartState(view), lay = gardenLayout(gd.items);
   $('gardenUi').querySelector('.head').classList.remove('faint');
@@ -1285,7 +1292,11 @@ onLeave(pause);
 let book = null; // { list, at, from, opener, many }
 const hasPeople = () => !!s && (s.chain.length > 0 || s.acts.length > 0);
 const UNDER_BOOK = ['menu', 'paused', 'gardenUi', 'recap', 'pause'];
-const partText = p => t(p.key, { ...(p.vars ?? {}), ...Object.fromEntries(Object.entries(p.sub ?? {}).map(([k, v]) => [k, t(v)])) });
+// A part's words: its values, its counted values ("3 sacks"), its named values, and the season a carried card came from.
+const partText = p => {
+  const line = t(p.key, { ...(p.vars ?? {}), ...Object.fromEntries(Object.entries(p.count ?? {}).map(([k, [key, n]]) => [k, t.count(key, n)])), ...Object.fromEntries(Object.entries(p.sub ?? {}).map(([k, v]) => [k, t(v)])) });
+  return p.from ? t('fromSeason', { s: p.from, line }) : line;
+};
 // A line's parts: the keeper's own choice in quotation marks, a person's words in their own voice, the rest plain.
 function partsInto(el, parts) {
   parts.forEach((p, i) => {
@@ -1307,10 +1318,9 @@ function drawPerson(cv, e) {
 }
 function openBook(from, opener) {
   if (!s || book) return;
-  const list = people(toSave(s)); if (!list.length) return;
-  // it opens at the person heard from last
-  const last = e => { const m = e.moments.at(-1); return m.season * 100 + m.day; };
-  const at = list.reduce((best, e, i) => (last(e) >= last(list[best]) ? i : best), 0);
+  const list = people(toSave(s), { walked: walkedNow() }); if (!list.length) return;
+  // it opens at the person heard from last, by the order the cards were read
+  const at = list.reduce((best, e, i) => (e.last >= list[best].last ? i : best), 0);
   book = { list, at, from, opener, many: list.some(e => e.moments.some(m => m.season > 1)) };
   $('book').classList.add('on');
   for (const id of UNDER_BOOK) $(id).inert = true;
@@ -1326,14 +1336,21 @@ function closeBook(quiet = false) {
   $('book').classList.remove('on');
   for (const id of UNDER_BOOK) $(id).inert = false;
   board.inert = $('third').inert = paused;
-  if (!quiet) { fx('back', voice.back, null); opener?.focus?.({ preventScroll: true }); }
+  if (quiet) return;
+  fx('back', voice.back, null);
+  // in the garden Enter and Space speak to whoever stands near: the book's button must not keep them
+  if (screen === 'garden') opener?.blur?.(); else opener?.focus?.({ preventScroll: true });
 }
+// The last season whose garden this keeper has walked in this visit to the page (book.js people()). Kept in memory
+// only: after a reload the season just closed reads as its cards did until its garden is entered again.
+let walkedIn = null;
+const walkedNow = () => (walkedIn && s && walkedIn.village === (s.chain[0] ?? s).seed ? walkedIn.season : 0);
 function drawFaces() {
   const box = $('bookFaces'); box.replaceChildren();
   box.hidden = book.list.length < 2;
   book.list.forEach((e, i) => {
     const b = document.createElement('button'), cv = document.createElement('canvas');
-    b.type = 'button'; b.setAttribute('aria-label', t(`who.${e.who}`)); b.dataset.who = e.who; b.append(cv);
+    b.type = 'button'; b.setAttribute('aria-label', t(e.name)); b.dataset.who = e.who; b.append(cv);
     b.addEventListener('click', () => turnBook(i));
     box.append(b); drawPerson(cv, e);
   });
@@ -1342,7 +1359,7 @@ const whenTag = m => book.many ? t('seasonTag', { s: m.season, n: m.day }) : t('
 function turnBook(i, first = false) {
   const n = book.list.length; book.at = ((i % n) + n) % n;
   const e = book.list[book.at], ms = e.moments, panel = $('book').firstElementChild;
-  $('bookName').textContent = t(`who.${e.who}`);
+  $('bookName').textContent = t(e.name);
   $('bookAt').textContent = t('bookAt', { n: book.at + 1, of: n });
   $('bookPrev').hidden = $('bookNext').hidden = $('bookAt').hidden = n < 2;
   [...$('bookFaces').children].forEach((b, k) => b.setAttribute('aria-current', String(k === book.at)));
@@ -1374,11 +1391,14 @@ $('book').addEventListener('click', e => { if (e.target === $('book')) closeBook
 // ---------------------------------------------------------------- the season's recap (book.js)
 // Between a season's last card and its garden: the choices that mattered, who was helped or turned away, and the
 // store against what the lean days asked. Only at the natural close; a visit from the menu goes straight in.
-let recapData = null, recapAt = 0;
+let recapData = null, recapAt = 0, recapFresh = false;
+// A key held through the last card must not walk on through the recap: its button answers only a press begun here.
+addEventListener('keydown', e => { if (!e.repeat) recapFresh = true; }, true);
+addEventListener('pointerdown', () => { recapFresh = true; }, true);
 function showRecap() {
   recapData = recap(toSave(s));
   if (!recapData) { enterGarden(); return; }
-  show('recap'); recapAt = now();
+  show('recap'); recapAt = now(); recapFresh = false;
   dispVil = { ...s.vil };
   renderRecap();
   $('recapGo').focus({ preventScroll: true });
@@ -1399,7 +1419,7 @@ function renderRecap() {
   for (const [key, list] of [['recapHelped', r.helped], ['recapTurned', r.turned], ['recapMended', r.mended]]) {
     if (!list.length) continue;
     // four by name; the book has them all
-    const named = list.slice(0, list.length > cap + 1 ? cap : cap + 1).map(w => t(`who.${w}`)), more = list.length - named.length;
+    const named = list.slice(0, list.length > cap + 1 ? cap : cap + 1).map(w => t(r.names[w] ?? `who.${w}`)), more = list.length - named.length;
     const p = el('p', 'who'); p.append(el('b', '', t(key) + ': '), [...named, ...(more ? [t('recapMore', { n: more })] : [])].join(' · ')); rest.append(p);
   }
   rest.append(el('p', 'who', r.left ? t.count('recapLeft', r.left, { n: r.left }) : t('recapStayed')));
@@ -1411,7 +1431,7 @@ function renderRecap() {
     if (w.missing) said.push(t('recapMissing', { missing: sacks(w.missing) }));
   }
   if (said.length) rest.append(el('p', 'store first', said.join(' ')));
-  if (w.meals) { setMark(recapMark, markOf(w.gave + r.store.grain, w.bought, w.need)); rest.append(recapMark); }
+  if (r.mark) { setMark(recapMark, r.mark); rest.append(recapMark); }
   rest.append(el('p', 'store', t('recapNow', { grain: sacks(r.store.grain), coins: `${r.store.coins} ${t.count('res_c', r.store.coins)}` })));
   };
   const fits = () => panel.scrollHeight <= panel.clientHeight + 1;
@@ -1422,7 +1442,7 @@ function renderRecap() {
     const box = $('recapChoices'); box.replaceChildren();
     if (list.length) box.append(el('h3', '', t('recapChoices')));
     for (const c of list) {
-      const p = el('p', 'ch'); p.append(el('small', '', t('recapDayWho', { n: c.day, who: t(`who.${c.who}`) })));
+      const p = el('p', 'ch'); p.append(el('small', '', t('recapDayWho', { n: c.day, who: t(r.names[c.who] ?? `who.${c.who}`) })));
       partsInto(p, c.lines);
       if (c.then) { const then = el('span', 'then'); partsInto(then, c.then); p.append(then); }
       box.append(p);
@@ -1439,7 +1459,7 @@ function renderRecap() {
 }
 // The last card is read by a tap anywhere: a tap still on its way must not carry the keeper past the recap.
 $('recapGo').addEventListener('click', () => {
-  if (screen !== 'recap' || now() - recapAt < 0.45) return;
+  if (screen !== 'recap' || !recapFresh || now() - recapAt < 0.45) return;
   fx('play', () => tone(523, 0.2, 0.05), null);
   enterGarden();
 });
@@ -1481,9 +1501,10 @@ window.advisorsState = () => ({
     walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, id: i.id, day: i.day, ...drawnAt(i), foot: { x: wx(i.x), y: wy(i.y) }, angle: i.angle })), zoom: zoom(), centre: G.items.find(i => i.kind === 'centre')?.ending ?? null } : null,
   fx: fxLog().slice(-20), cues, audio: snd.ctx?.state ?? null, hint: !!help?.shown, frames, squeezed,
   // the winter mark as book.js gives it and as it is drawn (shares of the bar's width)
-  mark: markState && !$('forecast').hidden ? { ...markState, drawn: (() => { const b = markEl.getBoundingClientRect(), f = markEl.children[0].getBoundingClientRect(), n = markEl.children[3].getBoundingClientRect(); return b.width ? { fill: +(f.width / b.width).toFixed(3), notch: +((n.left + n.width / 2 - b.left) / b.width).toFixed(3), width: Math.round(b.width) } : null; })() } : null,
+  markSeen: getComputedStyle(markEl).display !== 'none' && !$('forecast').hidden && markEl.getBoundingClientRect().width > 0,
+  mark: markState && !$('forecast').hidden ? { ...markState, drawn: (() => { const b = markEl.getBoundingClientRect(), f = markEl.firstChild.children[0].getBoundingClientRect(), n = markEl.lastChild.getBoundingClientRect(); return b.width ? { fill: +(f.width / b.width).toFixed(3), notch: +((n.left + n.width / 2 - b.left) / b.width).toFixed(3), width: Math.round(b.width) } : null; })() } : null,
   book: book ? { from: book.from, at: book.at, of: book.list.length, who: book.list[book.at].who, people: book.list.map(e => e.who), name: $('bookName').textContent, lines: [...$('bookLines').children].map(p => p.textContent), fits: $('book').firstElementChild.scrollHeight <= $('book').firstElementChild.clientHeight + 1 } : null,
-  recap: screen === 'recap' && recapData ? { season: recapData.season, choices: recapData.shown, helped: recapData.helped, turned: recapData.turned, mended: recapData.mended, left: recapData.left, winter: recapData.winter, text: $('recap').firstElementChild.textContent, fits: $('recap').firstElementChild.scrollHeight <= $('recap').firstElementChild.clientHeight + 1 } : null,
+  recap: screen === 'recap' && recapData ? { season: recapData.season, choices: recapData.shown, bar: recapData.mark, barAt: (() => { if (!recapMark.isConnected) return null; const b = recapMark.getBoundingClientRect(), p = $('recap').firstElementChild, pr = p.getBoundingClientRect(), cs = getComputedStyle(p), bits = [...recapMark.querySelectorAll('b, .notch')].map(x => x.getBoundingClientRect()); return { inside: b.left >= pr.left + parseFloat(cs.paddingLeft) - 0.5 && b.right <= pr.right - parseFloat(cs.paddingRight) + 0.5 && bits.every(x => x.left >= b.left - 0.5 && x.right <= b.right + 0.5), left: Math.round(b.left - pr.left), right: Math.round(pr.right - b.right) }; })(), helped: recapData.helped, turned: recapData.turned, mended: recapData.mended, left: recapData.left, winter: recapData.winter, text: $('recap').firstElementChild.textContent, fits: $('recap').firstElementChild.scrollHeight <= $('recap').firstElementChild.clientHeight + 1 } : null,
 });
 // Checks may play a season forward (the same acts a player could make) to reach a screen quickly.
 window.advisorsPlay = acts => {
