@@ -42,6 +42,15 @@ let mode = 'plates';
 let state, drive, active, screen, lastTime, debt = 0, needsPaint = true;
 let introStart = 0, litStart = -1, lockRung = -10, pictures = 0;
 const pitch = (value = drive) => Math.round(110 + 330 * value);
+// What a screen reader hears from the slider: the pitch in Hz, 110 to 440. Its own value stays 0 to 1000 (the rail's steps);
+// aria-valuetext alone still left Chromium's accessibility tree saying 0 to 1000 with the raw step as its text (2026-12-22).
+function speakPitch() {
+  const el = document.getElementById('tuner');
+  el.setAttribute('aria-valuemin', '110');
+  el.setAttribute('aria-valuemax', '440');
+  el.setAttribute('aria-valuenow', String(pitch()));
+  el.setAttribute('aria-valuetext', pitch() + ' Hz');
+}
 
 // ---------- sound ----------
 // The tuned tone is a bowed voice (a fundamental and a few harmonics through a soft low-pass), so a
@@ -133,6 +142,9 @@ function texts() {
   plate.setAttribute('aria-label', t('plateLabel'));
   settings();
   if (state) caption();
+  if (state && (state.won || state.failed)) resultWords();
+  const cueWords = cueBox?.querySelector('.label'); // the kit copied the label when the cue was made
+  if (cueWords) cueWords.textContent = t('hintDrag');
 }
 const two = number => String(number).padStart(2, '0');
 function specName(spec) {
@@ -172,8 +184,12 @@ const show = screens(['paused', 'result', 'chooser'], name => {
   screen = name;
   work.inert = name === 'paused' || name === 'chooser';
   work.dataset.screen = name;
-  byId('controls').style.visibility = name === 'result' ? 'hidden' : '';
-  byId('pause').style.visibility = name === 'result' ? 'hidden' : '';
+  // A printed or shaken-off plate keeps its card under the pause card and the plate list; Pause stays on the result
+  // (2026-12-22, lab-hqr9: it used to vanish there, so sound, language and the plate list could not be reached).
+  const over = name === 'result' || (name !== 'play' && !!(state && (state.won || state.failed)));
+  byId('controls').style.visibility = over ? 'hidden' : '';
+  byId('result').classList.toggle('on', over);
+  tunePointer = null;
   if (name === 'paused') byId('resume').focus({ preventScroll: true });
   if (name === 'result') byId('next').focus({ preventScroll: true });
   lastTime = null;
@@ -208,7 +224,7 @@ function runEnd(outcome) {
   if (!runOpen) return;
   runOpen = false;
   if (runMode === 'free') rec.end(outcome, { mode: runMode, shape: runShape, pictures });
-  else rec.end(outcome, { level: state.level, match: Math.round(state.match * 100), grains: state.grains.length, cleared, mode: runMode, ...(runMode === 'daily' ? { day: today } : {}) });
+  else rec.end(outcome, { level: state.level, match: Math.round(state.match * 100), grains: state.grains.length, cleared, mode: runMode, plateDrags, ...(runMode === 'daily' ? { day: today } : {}) });
 }
 function runStart() {
   if (runOpen) return;
@@ -226,12 +242,14 @@ function start(spec, seed) {
   drive = 0;
   active = false;
   pictures = 0;
+  plateDrags = 0;
+  ended = null;
   litStart = -1;
   lockRung = -10;
   introStart = performance.now();
   tuner.value = '0';
   byId('frequency').value = pitch();
-  tuner.setAttribute('aria-valuetext', pitch() + ' Hz');
+  speakPitch();
   const level = spec.level;
   byId('notch').hidden = !(mode === 'plates' && level === 1);
   byId('notch').style.left = (spec.target * 100) + '%';
@@ -274,10 +292,35 @@ function result(kind) {
   actions.dataset.kind = kind;
   show('result');
 }
+// What the result card says, kept so a language change on the pause card can say it again.
+let ended = null;
+function resultWords() {
+  if (!ended) return;
+  const { kind, final, seconds, best, hz, grains, salt } = ended;
+  if (kind === 'failed') {
+    byId('result-label').textContent = t('saltLeft') + ' · ' + salt + '%';
+    byId('result-title').textContent = t('shookOff');
+    byId('next').textContent = t('saltAgain');
+    byId('replay').textContent = t('plates');
+    instruction.textContent = t('shookLine');
+    return;
+  }
+  if (kind === 'daily') {
+    byId('result-label').textContent = t('dailyBest', { s: best.toFixed(1) });
+    byId('result-title').textContent = t('dailyDone', { s: seconds.toFixed(1) });
+    byId('next').textContent = t('back');
+  } else {
+    byId('result-label').textContent = t('plateNumber', { n: two(state.level), total: two(LEVELS.length) });
+    byId('result-title').textContent = final ? t('setComplete') : t('printTaken');
+    byId('next').textContent = final ? t('again') : t('next');
+  }
+  byId('replay').textContent = t('reprint');
+  instruction.textContent = t('grainsLine', { hz, grains });
+}
 function finish() {
   active = false;
   litStart = performance.now();
-  const spec = state.spec;
+  const shown = { hz: pitch(), grains: state.grains.filter(grain => !grain.gone).length };
   if (mode === 'daily') {
     const record = dailyRecord();
     const seconds = Math.round(state.t * 10) / 10;
@@ -286,37 +329,26 @@ function finish() {
     writeJson(DAILY_KEY, record);
     rec.event('daily-printed', { day: today, seconds });
     runEnd('won');
-    byId('result-label').textContent = t('dailyBest', { s: record.best.toFixed(1) });
-    byId('result-title').textContent = t('dailyDone', { s: seconds.toFixed(1) });
-    byId('next').textContent = t('back');
-    byId('replay').textContent = t('reprint');
+    ended = { kind: 'daily', seconds, best: record.best, ...shown };
   } else {
     cleared = Math.max(cleared, state.level);
     save();
     rec.event('plate-printed', { level: state.level });
     runEnd('won');
-    const final = state.level === LEVELS.length;
-    byId('result-label').textContent = t('plateNumber', { n: two(state.level), total: two(LEVELS.length) });
-    byId('result-title').textContent = final ? t('setComplete') : t('printTaken');
-    byId('next').textContent = final ? t('again') : t('next');
-    byId('replay').textContent = t('reprint');
+    ended = { kind: 'plate', final: state.level === LEVELS.length, ...shown };
   }
-  instruction.textContent = t('grainsLine', { hz: pitch(), grains: state.grains.filter(grain => !grain.gone).length });
+  resultWords();
   result('print');
   tools();
   printChord(pitch());
   buzz([30, 40, 30, 40, 80]);
-  void spec;
 }
 function shookOff() {
   active = false;
   rec.event('salt-shaken-off', { level: state.level });
   runEnd('lost');
-  byId('result-label').textContent = t('saltLeft') + ' · ' + Math.round(state.salt * 100) + '%';
-  byId('result-title').textContent = t('shookOff');
-  byId('next').textContent = t('saltAgain');
-  byId('replay').textContent = t('plates');
-  instruction.textContent = t('shookLine');
+  ended = { kind: 'failed', salt: Math.round(state.salt * 100) };
+  resultWords();
   result('failed');
   audio.noise(0.5, 0.06, 2500);
 }
@@ -326,8 +358,13 @@ function pause() {
   show('paused');
   audio.hold();
 }
+// The Pause button and the pause key also open the card over a result; leaving the page (onLeave) pauses play only.
+function pauseAsked() {
+  if (screen === 'result') { settings(); show('paused'); audio.hold(); } else pause();
+}
 function resume() {
   if (screen !== 'paused') return;
+  if (state.won || state.failed) { show('result'); audio.release(); return; }
   show('play');
   audio.release();
   // Sound turned on while paused: a plate already ringing starts its voice now, not at the next touch (F17).
@@ -338,7 +375,7 @@ function setDrive(value) {
   drive = Math.max(0, Math.min(1, value));
   tuner.value = String(Math.round(drive * 1000));
   byId('frequency').value = pitch();
-  tuner.setAttribute('aria-valuetext', pitch() + ' Hz');
+  speakPitch();
 }
 function wake() {
   runStart();
@@ -350,6 +387,38 @@ function wake() {
 function tune() {
   if (screen !== 'play') return;
   setDrive(tuner.valueAsNumber / 1000);
+  wake();
+}
+
+// ---------- the plate: drag across it to tune (2026-12-22, lab-pk1w) ----------
+// On a plate with no bow or finger, a sideways drag on the plate moves the pitch by the same Hz for each px as the
+// rail's own thumb (input parity: no finer than the slider), from where the pitch is (no jump: the stiff plate needs
+// a slide). A bare tap, or a drag shorter than DEAD px, changes nothing and does not start the plate ringing.
+// Plates with a bow or a finger, and the instrument, keep the plate for that tool.
+const DEAD = 8;
+let tunePointer = null, plateDrags = 0, cueBox = null;
+const canPlateTune = () => screen === 'play' && !state.spec.handle && !state.spec.free;
+function plateTune(event) {
+  const held = tunePointer;
+  // A move with no button down is a drag whose end was missed (capture lost, released elsewhere): it tunes nothing.
+  if (!canPlateTune() || event.buttons === 0) { tunePointer = null; return; }
+  const dx = event.clientX - held.x;
+  if (!held.moved) {
+    if (Math.abs(dx) < DEAD) return;
+    held.moved = true;
+    held.x += Math.sign(dx) * DEAD; // the pitch starts to move from here, with no step
+    plateDrags++;
+    dragHint.done();
+    if (state.level === 1) tunerHint.done();
+  }
+  const span = Math.max(1, tuner.getBoundingClientRect().width - 32); // the thumb's travel along the rail
+  // Each move adds to the pitch as it is now, so a key or the slider used during the drag is kept. Travel smaller
+  // than one of the rail's steps waits in `rest` for the next move.
+  held.rest += event.clientX - held.x;
+  held.x = event.clientX;
+  const to = Math.max(0, Math.min(1, Math.round((drive + held.rest / span) * 1000) / 1000));
+  held.rest = to === 0 || to === 1 ? 0 : held.rest - (to - drive) * span;
+  if (to !== drive) setDrive(to);
   wake();
 }
 
@@ -384,6 +453,11 @@ for (const button of handleButtons) {
   button.addEventListener('click', () => nudgeHandle(arrow({ key: button.dataset.key })));
 }
 plate.addEventListener('pointerdown', event => {
+  if (canPlateTune() && tunePointer === null && event.button === 0) {
+    tunePointer = { id: event.pointerId, x: event.clientX, rest: 0, moved: false };
+    try { plate.setPointerCapture(event.pointerId); } catch {}
+    return;
+  }
   if (!canHandle() || handlePointer !== null) return;
   event.preventDefault();
   handlePointer = event.pointerId;
@@ -394,29 +468,31 @@ plate.addEventListener('pointerdown', event => {
   needsPaint = true;
 });
 plate.addEventListener('pointermove', event => {
+  if (tunePointer && event.pointerId === tunePointer.id) return plateTune(event);
   if (event.pointerId !== handlePointer || !canHandle()) return;
   setHandle(state, ...platePoint(event));
   needsPaint = true;
 });
+plate.addEventListener('lostpointercapture', event => { if (tunePointer && event.pointerId === tunePointer.id) tunePointer = null; });
 for (const type of ['pointerup', 'pointercancel']) {
   plate.addEventListener(type, event => {
+    if (tunePointer && event.pointerId === tunePointer.id) { tunePointer = null; return; }
     if (event.pointerId !== handlePointer) return;
     handlePointer = null;
     reportPosition();
   });
 }
 
-for (const [id, hz] of [['lower', -1], ['higher', 1]]) {
-  byId(id).addEventListener('click', () => {
-    if (screen !== 'play') return;
-    if (state.level === 1) tunerHint.done();
-    setDrive((pitch() + hz - 110) / 330);
-    wake();
-  });
+function nudgeHz(hz) {
+  if (screen !== 'play') return;
+  if (state.level === 1) tunerHint.done();
+  setDrive((pitch() + hz - 110) / 330);
+  wake();
 }
+for (const [id, hz] of [['lower', -1], ['higher', 1]]) byId(id).addEventListener('click', () => nudgeHz(hz));
 tuner.addEventListener('pointerdown', tune);
 tuner.addEventListener('input', tune);
-byId('pause').addEventListener('click', pause);
+byId('pause').addEventListener('click', pauseAsked);
 byId('resume').addEventListener('click', resume);
 byId('restart').addEventListener('click', () => { restartCurrent(); audio.release(); });
 byId('look').addEventListener('click', () => { look = look === 'blue' ? 'oxide' : 'blue'; settings(); save(); });
@@ -470,7 +546,7 @@ byId('to-plates').addEventListener('click', () => openChooser());
 // a printed or shaken-off plate keeps its result card (review 2026-12-07, F5).
 let chooserFrom = 'play';
 byId('chooser-close').addEventListener('click', () => {
-  const back = state.won || state.failed ? 'result' : chooserFrom === 'paused' ? 'paused' : 'play';
+  const back = chooserFrom === 'paused' ? 'paused' : state.won || state.failed ? 'result' : 'play';
   show(back);
   if (back === 'paused') byId('to-plates').focus({ preventScroll: true });
   else audio.release();
@@ -487,6 +563,14 @@ function openChooser() {
     button.innerHTML = '<span class="mono"></span><span class="nm"></span>';
     button.firstChild.textContent = two(index + 1);
     button.lastChild.textContent = t('name-' + (index + 1));
+    if (index < cleared) { // printed: a tick to see, the word for a screen reader
+      const mark = document.createElement('span');
+      mark.className = 'printed';
+      mark.innerHTML = '<span aria-hidden="true">✓</span><span class="sr"></span>';
+      mark.lastChild.textContent = ' · ' + t('printed');
+      mark.title = t('printed');
+      button.append(mark);
+    }
     button.addEventListener('click', () => { audio.release(); begin(index + 1); });
     list.append(button);
   });
@@ -517,8 +601,14 @@ onLeave(pause);
 addEventListener('keydown', event => {
   if (isPauseKey(event) && !event.repeat) {
     event.preventDefault();
-    if (screen === 'paused') resume(); else if (screen === 'chooser') byId('chooser-close').click(); else pause();
+    if (screen === 'paused') resume(); else if (screen === 'chooser') byId('chooser-close').click(); else pauseAsked();
     return;
+  }
+  // Minus and plus (or =) step the pitch 1 Hz, as the two buttons beside the reading do.
+  // Not while a field has the keys (the notes button's box): a hyphen typed there is text.
+  const typing = !!(event.composedPath?.()[0] ?? event.target)?.closest?.('textarea, select, [contenteditable], input:not([type=range])');
+  if (screen === 'play' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey && ['-', '_', '+', '='].includes(event.key)) {
+    event.preventDefault(); nudgeHz(event.key === '-' || event.key === '_' ? -1 : 1); return;
   }
   if (screen === 'play' && (event.key === 'PageUp' || event.key === 'PageDown') && event.target !== tuner) { // the focused slider does this itself
     event.preventDefault(); tuner.focus({ preventScroll: true }); setDrive(drive + (event.key === 'PageUp' ? 0.1 : -0.1)); wake(); return;
@@ -594,6 +684,8 @@ function frame(now) {
     needsPaint = true;
     worked = true;
   }
+  // The drag cue is shown once: after about two passes of its finger it goes for good, used or not.
+  if (dragHint.shown) { if ((cueFrom ??= now) + 5600 < now) dragHint.done(); } else cueFrom = null;
   const intro = Math.min(1, (now - introStart) / 750);
   const lit = litStart < 0 ? -1 : (now - litStart) / 1000;
   if (intro < 1 || (lit >= 0 && lit < 1.6) || (state.spec.handle === 'damp' && !state.handle)) needsPaint = true;
@@ -613,6 +705,26 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // The recording notice is on the page from the first look; its switch is on the pause card.
+// The plate can be dragged to tune: a finger sliding on the plate, once, on the first plate after plate 1 (plate 1 has
+// the copper-mark cue; the daily figure is timed and gets none). Dismissal is ours (manual): a drag on the plate, or the cue having been seen.
+let cueFrom = null;
+const cueAt = {
+  bottom: () => { const box = plate.getBoundingClientRect(); return innerHeight - box.top - box.height * 0.7; },
+  left: () => { const box = plate.getBoundingClientRect(); return box.left + box.width / 2; },
+};
+const beforeCue = plate.nextElementSibling;
+const dragHint = hint(plate, { kind: 'drag', manual: true, key: 'night-saltplate:hint-drag', delay: 2200, reach: 44, label: t('hintDrag'),
+  when: () => canPlateTune() && mode === 'plates' && state.level !== 1, // not over a timed daily figure
+  ...cueAt });
+if (plate.nextElementSibling !== beforeCue) cueBox = plate.nextElementSibling; // the kit puts its copy right after the plate
+// The kit places the cue when it appears; a turned or resized screen moves the plate, so the cue is placed again.
+function placeCue() {
+  if (!cueBox?.isConnected) return;
+  cueBox.style.setProperty('--kit-hint-bottom', cueAt.bottom() + 'px');
+  cueBox.style.left = cueAt.left() + 'px';
+}
+addEventListener('resize', placeCue);
+new ResizeObserver(placeCue).observe(plate);
 rec.notice(document.querySelector('header'));
 rec.toggle(document.querySelector('#paused .card'));
 texts();
@@ -632,7 +744,9 @@ window.saltplateState = () => ({
   level: state.level, screen, drive, active: active && screen === 'play', t: state.t,
   match: state.match, progress: state.progress, won: state.won, look, sound: audible, cleared,
   mode, handle: state.handle ? [...state.handle] : null, failed: !!state.failed, salt: state.salt ?? 1, lang: lang(),
+  hz: pitch(), plateDrags,
 });
+window.saltplateCue = () => dragHint.shown;
 window.saltplatePerf = () => {
   const sorted = [...perf.samples].sort((a, b) => a - b);
   const at = q => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;

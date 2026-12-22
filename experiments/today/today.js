@@ -4,11 +4,13 @@
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
-import { today as dailiesNow, dailyDateKey, utcDay, utcDate, rememberLanguage, unsavedLanguage, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
+import { dailyDateKey, utcDay, utcDate, rememberLanguage, unsavedLanguage, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
 import { model, fetchPulse, el, scoreRefresh, onScoreReturn } from './pulse.js';
 import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
 import { rooms } from '/all/rooms.js';
+import { rememberBadges } from '/all/badge-store.js';
+import { dailyCounts } from '/all/badge-dailies.js';
 import { siteName } from '/all/site.js';
 import { picnic, foodOn } from './picnic.js';
 
@@ -33,7 +35,13 @@ const leftText = () => { const { h, m } = untilNext(); return h ? t('hm', { h: n
 function readDevice() {
   const now = new Date();
   shownDay = dailyDateKey(now);
-  state = dailiesNow(store, now);
+  const { tiles, best, dishes, open } = dailyCounts(store, now);
+  state = tiles;
+  const ids = [];
+  if (best) ids.push('dish');
+  if (best >= 3) ids.push('dishes');
+  if (open && dishes === open) ids.push('feast');
+  rememberBadges(ids);
 }
 
 const statusOf = d => d.locked ? t('locked_' + d.slug, { n: num(GRAPEVINE_DAILY_AT) })

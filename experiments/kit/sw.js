@@ -36,6 +36,7 @@ const OLD_HOST = 'play.adamwhite.work';
 const MAX_BYTES = 150 * 1024 * 1024, MAX_ENTRIES = 2000, MAX_FILE = 30 * 1024 * 1024;
 // The rooms and local save controls must start offline on a cold HTTP cache. The test walks their module graphs.
 const PRECACHE = ['/', '/small/', '/today/', '/party/', '/you/',
+  '/all/badge-chip.js', '/all/badge-dailies.js', '/all/badge-halil.js', '/all/badges.js', '/all/badge-store.js', '/all/badge-sheet.js', '/all/badge-art.js', '/all/badges.css',
   '/all/extras.js', '/all/facts.js', '/all/hub.css', '/all/hub.js', '/all/icons.js', '/all/mark.svg', '/all/played.js',
   '/all/rooms.css', '/all/rooms.js', '/all/site.js', '/all/top.js',
   '/defence/campaign.js', '/defence/sites.js', '/experiments/catalog.js', '/fox/compact.js',
@@ -46,8 +47,8 @@ const PRECACHE = ['/', '/small/', '/today/', '/party/', '/you/',
   '/party/party.css', '/party/party.js', '/party/stickers.js', '/party/words.js',
   '/small/arrivals.js', '/small/art.js', '/small/catalog.js', '/small/draw.js', '/small/main.js', '/small/marks.js',
   '/small/shuffle.js', '/small/style.css', '/small/wild-pour/daily.js', '/small/words.js',
-  '/today/art.js', '/today/club.js', '/today/clubs.js', '/today/dailies.js', '/today/follow.js', '/today/names.js',
-  '/today/news.js', '/today/picnic.js', '/today/pulse.js', '/today/river.js', '/today/three.js', '/today/today.css',
+  '/today/art.js', '/today/club.js', '/today/clubroom.js', '/today/clubs.js', '/today/dailies.js', '/today/follow.js', '/today/names.js',
+  '/today/news.js', '/today/picnic.js', '/today/pulse.js', '/today/river.js', '/today/room.js', '/today/three.js', '/today/today.css',
   '/today/today.js', '/today/words.js',
   '/you/local-saves.js', '/you/offline.js', '/you/rows.js', '/you/save-controls.js', '/you/words.js', '/you/you.css', '/you/you.js'];
 

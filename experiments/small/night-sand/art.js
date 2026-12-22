@@ -434,8 +434,9 @@ function goalMarks(c,s,p,time) {
   }else if(s.kind==='layers'){
     const {jar}=g, half=(jar.x2-jar.x1)/2-.5, mid=(jar.x1+jar.x2)/2+.5;
     c.fillStyle=p.teal+'14';c.fillRect(jar.x1+1,jar.top,jar.x2-jar.x1-1,jar.bottom-jar.top);
-    depthMark(c,mid,jar.lower,half,{...p,rim:p.sand[3]});
-    depthMark(c,mid,jar.upper,half,{...p,rim:p.fine[3]});
+    // Each mark wears the colour of the sand that must reach it (a far bed can ask for blue first).
+    depthMark(c,mid,jar.lower,half,{...p,rim:g.flip?p.fine[3]:p.sand[3]});
+    depthMark(c,mid,jar.upper,half,{...p,rim:g.flip?p.sand[3]:p.fine[3]});
   }else if(s.kind==='sieve'){
     catchSymbol(c,g.x,g.y,true,p);
     catchSymbol(c,g.coarseX,g.y,false,p);
@@ -471,6 +472,38 @@ function goalMarks(c,s,p,time) {
       c.restore();
     }
   }
+}
+// Wind (far beds): streaks cross the sky the way the falling sand is carried, and a pennant on a pole points the
+// same way, so a still picture (reduced motion) shows the direction too. Positions come from a fixed hash, not from play.
+function windLines(c,s,p,time){
+  const dir=s.wind, gain=s.windEvery===2?1.5:1, span=W+40;
+  c.save();c.lineCap='round';c.strokeStyle=p.vapor;
+  for(let i=0;i<18;i++){
+    const h=Math.imul(i+3,2654435761)>>>0, speed=(24+h%19)*gain, len=(6+(h>>>5)%10)*gain;
+    const y=7+((h>>>9)%997)/997*H*.66;
+    let x=((h>>>3)%span+dir*time*speed)%span;if(x<0)x+=span;x-=20;
+    c.globalAlpha=.24+((h>>>14)%10)/40;c.lineWidth=.3+((h>>>20)%3)*.12;
+    c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+dir*len*.5,y-.7,x+dir*len,y+.5*Math.sin(time*2+i));c.stroke();
+  }
+  c.globalAlpha=1;
+  const px=dir>0?9:W-9, py=42, flutter=Math.sin(time*7)*.9;
+  polyline(c,[[px,py+9],[px,py-1]],p.dark,1.1);polyline(c,[[px,py+9],[px,py-1]],p.brass,.5);
+  c.beginPath();c.moveTo(px,py-.8);c.quadraticCurveTo(px+dir*4,py-.2+flutter,px+dir*(8+2*gain),py+1.6-flutter*.5);
+  c.quadraticCurveTo(px+dir*4,py+2.8+flutter,px,py+3.4);c.closePath();
+  c.fillStyle=p.rim;c.fill();c.strokeStyle=p.dark;c.lineWidth=.4;c.stroke();
+  c.restore();
+}
+// A finished bed throws a ring of sparks from its goal; where each one is follows from the fading glow alone.
+function sparks(c,s,p,glow){
+  const g=s.goal, t=1-glow, x0=s.kind==='layers'?(g.jar.x1+g.jar.x2)/2:g.x, y0=s.kind==='seed'?g.y-12:s.kind==='layers'?g.jar.upper:g.y;
+  c.save();c.globalCompositeOperation='lighter';
+  for(let i=0;i<26;i++){
+    const h=Math.imul(i+11,2246822519)>>>0, a=(h%628)/100, reach=10+(h>>>10)%22, ease=1-(1-t)*(1-t);
+    const x=x0+Math.cos(a)*reach*ease, y=y0+Math.sin(a)*reach*ease*.8-6*ease+9*t*t;
+    c.globalAlpha=Math.max(0,glow)*(.5+((h>>>18)%5)/10);
+    star(c,x,y,.7+((h>>>22)%4)*.35,i%3?p.rim:p.teal);
+  }
+  c.restore();
 }
 function ghost(c,s,p,time) {
   const h=s.hint;
@@ -566,12 +599,14 @@ export function renderer(canvas) {
     ctx.imageSmoothingEnabled=false;
     ctx.drawImage(layer,0,0,W,H);
     ctx.imageSmoothingEnabled=true;
+    if(s.wind)windLines(ctx,s,p,time);
     goalMarks(ctx,s,p,time);
     if(intro&&s.status==='play'&&!s.hand.down)ghost(ctx,s,p,time);
     tool(ctx,s,p,focused);
     if(glow>0){
       // A bed that is done lights up for a moment.
       ctx.fillStyle=`rgba(255,226,160,${(.28*glow).toFixed(3)})`;ctx.fillRect(0,0,W,H);
+      if(s.status==='won')sparks(ctx,s,p,glow);
     }
   };
 }

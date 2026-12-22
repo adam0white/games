@@ -996,3 +996,90 @@ Left, with reasons:
 ## 2026-12-14 — Tab no longer opens Pause (lab-ixha, lab-fjrv)
 
 The first Tab moved focus to the browser's own bar, the window fired blur, and the kit paused. `kit/pause.js` now ignores a blur that follows an unmodified Tab within 250 ms while the page is still in view. `check.mjs chromium` passes.
+
+## 2026-12-22 — Polish round: the middle and late game
+
+**Played** (an agent, through real input; no person). Touch at 360x740 in English: villages 20 to 33, 36 to 47 and
+50 to 60 with a full save, each with refusals (too far, red hat, one-way lane, shut gate, sleeper, the 14-hop limit),
+a wrong delivery, an over-length win and a best win; the chapter cards at 30, 45 and 60; the daily at tier 3 (today,
+yesterday, a week cell, reload in the middle of a route, the all-solved state); More villages at tiers 0 to 3 with a
+hint ending a run. Keyboard on a desktop page (`?keys=1`) for the three lab-ebqe items. The page console stayed
+empty in every run.
+
+**Numbers read.** `solve(lv, { any: true })` over the 60 villages: 203 wrong messages a listener can hear (0 to 14
+per daily, up to 24 on a More village); 13 of villages 18 to 60 have one route within two hops of the best, so two
+stars cannot be earned there. Working the set out costs 1.3 ms a village on average, 34 ms at worst (a tier-3 More
+village) in Node.
+
+**Findings, ranked, and what was done.**
+
+1. Dull: a solved village had nothing left to find, and a wrong delivery was only an error. → **Tall tales** (the
+   wildcard, below).
+2. Dull: every campaign result card looked the same; a chapter's progress showed only at its last village. → the
+   card now has a chip with the chapter's name and stars (`#chapterChip`), on every campaign village but the last of
+   a chapter, which keeps its own line.
+3. Confusing: the 14-hop limit only shook a head. → a touch that asks for a 15th hop is refused with a plate under
+   the top bar (three hop dots, the number 14, a no-entry sign), the hop dots are ringed red, and the cue reads
+   `tooLong`. A tap on a villager already on the route still cuts the route back to them, at the limit too, as on
+   main: a first version refused that tap and the review showed it changed a route on the 2026-12-22 tier-2 daily
+   (`bots.mjs` now holds that route). Enter never cut; on a ringed route villager at the limit it now shows the plate.
+4. Broken (keyboard): holding Enter on the listener added them and sent in one press, through key repeat. → a
+   repeated Enter does not send. Seen failing on the unchanged page (`sends=1` after one held press).
+5. Ugly: the listener's bubble reached about 4 px under the picture plate at 360 px wide. → the bubble starts below
+   the plate (`bubbleY`).
+6. Tooling (lab-0oa): `bots.mjs` printed FAILED on a loaded machine. The run took 46 minutes of clock time and 46 s
+   of processor time; the failures were `more villages: slowest village made in 114714 ms` and `bots finish in under
+   60 seconds`, both clock limits. The three limits now read `process.cpuUsage()`. Everything else the bots print is
+   the same before and after.
+7. lab-0oa, the hint on villages 32 and 54: `check.mjs` now runs its hint-cover step on both; it passes on
+   Chromium at 360x640 and at the phone size, so the hint covers no villager there now.
+8. lab-ebqe: the three keyboard and visual fixes of PR 1077 are now steps in `check.mjs` (`polish`): Enter on the
+   last villager changes nothing; the ring does not cross the ringed villager's badge; no listener is drawn under
+   the result stars (at 700 px wide). On the unchanged page all three already held (keyboard run and screenshots).
+
+**Tall tales (wildcard; option `tales`, default `on`; key `grapevine-tales`).** Every message a village's listener
+can hear other than the wanted one is a tall tale of that village. A wrong delivery that brings one not heard there
+before keeps it: a plate ("A new tall tale!") with the news as it arrived, which then flies to a count under the
+pause button. The count appears only after a player's first tale. The result card shows the count as a button that
+opens the village's album: found tales as tokens, the rest as question marks, each with the fewest hops that deliver
+it. Stars, the hint rule, daily records and the More run do not read it; practice boards keep none; `grapevine-save`
+and `grapevine-more` are not written. Daily tales older than two weeks are dropped, and of More villages the 24 furthest
+along stay. Kept data is read as untrusted (anything malformed counts as empty) and every write first merges what
+another tab kept. The lab record gets a `tale` event and `tales` on the end of a run that found one, and the option is in the
+settings snapshot.
+*What would show it worked:* in lab records, runs with `tales` followed by more sends on an already-won village
+(replays with `sends` above 1 and three stars already held), and a higher share of players who replay a solved
+village, against players with the option off. If nobody opens the album (no replays after a first tale), remove it:
+delete the block marked "tall tales", the dialog, the option and ten words.
+
+**Left.**
+
+- A player with 180 stars still sees "Play 46" on the menu (the last village opened, not the next unsolved). Owner
+  call.
+- Two More villages read as padded, reported and not regenerated: tier 0 village 2 (4 of its 7 best-route hops
+  change nothing) and tier 3 village 23 (3 of 9 hops change nothing; a −1 then a +1 cancel).
+- "Share today" is the kit's label on a late day's card too.
+- Share and copy buttons end in their failure text in a headless browser (no clipboard permission); the success
+  path was not seen in this round.
+- A phone's vibration on a refusal was considered; the kit has no helper for it.
+
+**Review round (same day).** An independent review and the first hosted run found: malformed `grapevine-tales`
+stopped startup; an older tab could drop newer More collections; the hop-limit refusal changed a daily route; the
+options step expected three rows; the `tale` post was awaited with localhost recording off. All fixed, with check
+steps. Writing the steps found one more: the first sanitiser kept only strings while message keys are numbers, so a
+reload emptied every collection. Also fixed: a second tab's tale now shows the count and album without a reload;
+with reduced motion the tale plate leaves when the route changes; the full-vine flash ends when the route is reset;
+the tale chime does not play after Menu or Start over. On 320 px wide or 600 px high screens Start over and Menu
+share a row and the title is smaller, so the pause card with four option rows is no taller than before.
+
+**The daily's postcard step at 360x640 fails on main too** (2026-12-22, a route of 8 hops takes two rows; the result
+card scrolls and tapping Share scrolls the stars above the top). The check's fit rule now reads only the open modal
+dialog while one is open. The scrolling daily card on a 640 px screen is left as it is.
+
+**Seen in a browser** (English and Turkish, 360x740 and 320x568, console empty): held Enter on the listener
+(unchanged page `sends=1`, now `sends=0`); two tall tales on village 44 (plate, flight, count, result chip, album);
+the full-vine refusal on village 40; the pause card. Not seen: reload, Start over and Menu in the middle of a
+campaign route after the changes; a long keyboard play; a replay of every earlier stretch.
+
+**No person has played** any of this: tall tales, the full-vine plate, the chapter chip. The Turkish strings were
+written by an agent and read by no Turkish speaker in play.

@@ -1,8 +1,12 @@
 // node bots.mjs [--mutate | --mutate=fair | --mutate=sleep | --mutate=thorns] [--seeds=40] [--ladder [--main] [--first]] [--why=night,level,hand]
 // Bots play the rules through thread positions only. Each --mutate breaks one rule and expects an assertion to fail:
 // bare --mutate makes mixed rings score; =fair takes the moths' notice away; =sleep wakes the sleepers; =thorns blunts the thorns;
-// =orb takes the red orb off its level.
+// =orb takes the red orb off its level; =still lets the fireflies move under the 'wait' option; =thread ignores the long thread;
+// =meadow lets the still meadow's fireflies drift; =challenge asks every ring challenge for a ring of 40.
+// --pin runs only the page-rules pin; --survey prints what each hand does on every level (for the challenges); --stillbot the still meadow's disc player.
 import assert from 'node:assert/strict';
+import { blank as blankTally, tally, earned, challenge, CHALLENGES, TOTAL } from './challenges.js';
+import { STILL_RINGS, stillSeed, stillStars } from './sim.js';
 import { create, step, JAR, levelDef, dailySeed, hashState, hashString, stars, NIGHT, NIGHTS, MAXC, FLY, MOTH, GOLD, ORB, ORB_LEVEL, ORB_BACK, THREAD, THORN, LEVELS, W, H } from './sim.js';
 
 const MUTATE = process.argv.includes('--mutate');
@@ -22,7 +26,7 @@ const RMAX = Math.floor(THREAD / (2 * Math.PI + 0.9)) - 4;
 function radiusAt(t) { return t < 0.8 ? 1.25 - 0.4 * t / 0.8 : t < 1.4 ? 0.85 + 0.15 * (t - 0.8) / 0.6 : 1; }
 // The finger is never teleported: between rings it travels (lifted) at TRAVEL units a step to the lasso's start.
 const TRAVEL = 14;
-function lasso() {
+function lasso(SPEED = 9) {
   let plan = null, fx = W / 2, fy = H * 0.8;
   return {
     get busy() { return !!plan; },
@@ -61,8 +65,8 @@ function mothNear(s, cx, cy, r) {
 // Without a hand it is exactly the careful bot of main (the parity check depends on that).
 // On the red orb's level: `orb` set, it keeps the orb out of orange rings and draws mint rings wide enough to take it in;
 // unset, it plays as if the orb were not there (the bot that must fail the level).
-function careful(hand = null, orb = false) {
-  const pen = lasso();
+function careful(hand = null, orb = false, patient = false, speed = 9) {
+  const pen = lasso(speed);
   let tick = 0, r = hand ? hand.seed | 0 : 0;
   const rand = () => { r = (r + 0x6D2B79F5) | 0; let t = Math.imul(r ^ (r >>> 15), r | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   return s => {
@@ -128,7 +132,7 @@ function careful(hand = null, orb = false) {
     if (globalThis.SEEN && tick % 60 === 0) globalThis.SEEN.push(best ? `${best.n}${best.batWants ? 'b' : ''}` : (mothBlocked ? 'm' : '-'));
     if (!best) return null;
     const left = s.dawn / s.dawnMax, need = s.target - s.light;
-    const go = best.value >= need || best.gold || (best.batWants && best.n >= 2) || best.n >= 6 || (left < 0.6 && best.n >= 4) || (left < 0.35 && best.n >= 3) || (left < 0.15) || (hand && best.n >= hand.rush) || (s.def.life && best.n >= 4);
+    const go = patient ? best.value >= need || best.gold || best.n >= 9 || (left < 0.7 && best.n >= 8) || (left < 0.55 && best.n >= 6) || (left < 0.4 && best.n >= 4) || left < 0.2 : best.value >= need || best.gold || (best.batWants && best.n >= 2) || best.n >= 6 || (left < 0.6 && best.n >= 4) || (left < 0.35 && best.n >= 3) || (left < 0.15) || (hand && best.n >= hand.rush) || (s.def.life && best.n >= 4);
     if (go && hand) pen.start(best.cx + (rand() - 0.5) * 2 * hand.off, best.cy + (rand() - 0.5) * 2 * hand.off, best.r * (1 + (rand() - 0.5) * 2 * hand.size), best.members);
     else if (go) pen.start(best.cx, best.cy, best.r, best.members);
     return null;
@@ -256,12 +260,91 @@ function orbRate(hand, aware, n = SEEDS) {
 const orbRates = () => ({ careful: orbRate(null, true), clumsy: orbRate('clumsy', true), shaky: orbRate('shaky', true), blind: orbRate(null, false), blindClumsy: orbRate('clumsy', false) });
 const orbLine = r => Object.entries(r).map(([k, v]) => `${k} ${v.full}% fill ${v.fill}% (doubles ${v.doubles}, breaks ${v.breaks})`).join(' · ');
 if (process.argv.includes('--orb')) { for (const a of process.argv) { const m = /^--set=(\w+):([\d.]+)$/.exec(a); if (m) ORB_LEVEL[m[1]] = +m[2]; } console.log(orbLine(orbRates())); process.exit(0); }
+// The page's own rules, pinned on 2026-12-22 before the polish round (fair moths, relight, lift): nights 1 to 3 with three
+// hands, endless, the orb level and ten dailies. The main parity above does not cover these options, so this is what
+// shows that a new sim option left every existing level, the daily and endless step for step as they were.
+const PAGE_PIN = { night1: "d54bbf9b", night2: "8a376608", night3: "401aba81", endless: "76ef8e3", orb: "3c4c5fcd", daily: "36d6e6a3", nolift: "aacbfcdb" };
+function pagePin() {
+  const run = (seed, bot, opts) => { const s = create(seed, opts), b = bot(); let guard = 0; while (s.phase !== 'done' && guard++ < 60 * 60 * 20) { const p = b(s); step(s, p ? p[0] : NaN, p ? p[1] : NaN); } return `${hashState(s)}:${s.score}:${s.cleared}:${s.wicks}:${s.counts.rings}`; };
+  const sd = Array.from({ length: 4 }, (_, i) => 1000 + i * 7919), hands = sdv => [careful, () => careful({ ...HANDS.clumsy, seed: sdv * 31 }), () => careful({ ...HANDS.shaky, seed: sdv * 31 }), greedy];
+  const day = Date.UTC(2026, 11, 14), dates = Array.from({ length: 10 }, (_, d) => new Date(day + d * 86400000).toISOString().slice(0, 10));
+  const dig = list => hashString(list.join('|')).toString(16);
+  return {
+    night1: dig(sd.flatMap(v => hands(v).map(b => run(v, b, { ...PAGE })))),
+    night2: dig(sd.flatMap(v => hands(v).map(b => run(v, b, { ...PAGE, night: 1 })))),
+    night3: dig(sd.flatMap(v => hands(v).map(b => run(v, b, { ...PAGE, night: 2 })))),
+    endless: dig(sd.map(v => run(v, careful, { ...PAGE, mode: 'endless' }))),
+    orb: dig(sd.flatMap(v => [() => careful(null, true), () => careful({ ...HANDS.clumsy, seed: v }, false)].map(b => run(v, b, { ...PAGE, orb: true, single: true })))),
+    daily: dig(dates.map(d => run(dailySeed(d), careful, { ...PAGE }))),
+    nolift: dig(sd.map(v => run(v, () => careful({ ...HANDS.clumsy, seed: v }), { ...PAGE, lift: false, night: 1 }))),
+  };
+}
+if (process.argv.includes('--pin')) {
+  const got = pagePin(); console.log(JSON.stringify(got));
+  if (PAGE_PIN) assert.deepEqual(got, PAGE_PIN);
+  console.log(PAGE_PIN ? 'page pin holds' : 'no pin set'); process.exit(0);
+}
+// --slow: a hand that takes about ten seconds a ring (a keyboard, an agent, a loaded machine: lab-8tpb), on every level,
+// under each value of the 'wait' option and the long thread. Prints levels full, mean fill and wicks lost.
+function slowHand(opts, n = 10, speed = 0.75) {
+  let full = 0, fill = 0, snaps = 0, runs = 0; const per = [];
+  for (const [night, level] of ALL) {
+    let f = 0;
+    for (let i = 0; i < n; i++) {
+      const sd = 7000 + i * 104729 + night * 8 + level, s = create(sd, { ...PAGE, ...opts, night, start: level, single: true }), b = careful(null, false, false, speed);
+      let guard = 0;
+      while (s.phase !== 'done' && guard++ < 60 * 60 * 30) { const p = b(s); step(s, p ? p[0] : NaN, p ? p[1] : NaN); }
+      full += s.cleared; f += s.cleared; fill += Math.min(1, s.light / s.target); snaps += s.counts.snaps; runs++;
+    }
+    per.push(Math.round(100 * f / n));
+  }
+  return { full: Math.round(100 * full / runs), fill: Math.round(100 * fill / runs), snaps: +(snaps / runs).toFixed(2), per };
+}
+if (process.argv.includes('--slow')) {
+  for (const [name, o] of [['off', {}], ['wait: fireflies', { still: 1 }], ['wait: + moths, bat', { still: 2 }], ['wait: + dawn', { still: 3 }], ['wait: + dawn, long thread', { still: 3, threadScale: 1.5 }], ['long thread only', { threadScale: 1.5 }]]) { const r = slowHand(o, SEEDS > 12 ? 10 : SEEDS); console.log(`${name.padEnd(26)} full ${r.full}% fill ${r.fill}% snaps ${r.snaps} | ${r.per.join(' ')}`); }
+  process.exit(0);
+}
+// --survey: what each hand does on every level, for choosing and checking the challenges (challenges.js).
+function survey(n = SEEDS) {
+  const rows = [];
+  for (const [night, level] of ALL) {
+    const row = { id: `${night + 1}-${level + 1}`, idea: NIGHTS[night][level].idea || LEVELS[level].name };
+    for (const h of ['careful', 'clumsy', 'big']) {
+      const list = [];
+      for (let i = 0; i < n; i++) {
+        const sd = 3000 + i * 104729 + night * 8 + level, s = create(sd, { ...OPTS, ...PAGE, night, start: level, single: true });
+        const b = h === 'careful' ? careful() : h === 'big' ? careful(null, false, true) : careful({ ...HANDS.clumsy, seed: sd * 31 + i }), st = blankTally();
+        let guard = 0;
+        while (s.phase !== 'done' && guard++ < 60 * 60 * 5) { const p = b(s); step(s, p ? p[0] : NaN, p ? p[1] : NaN); for (const e of s.ev) tally(st, e, s); }
+        list.push({ st, got: earned(night, level, st) });
+      }
+      row[h] = list;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+const pct = (list, f) => Math.round(100 * list.filter(f).length / list.length);
+if (process.argv.includes('--survey')) {
+  for (const row of survey()) {
+    const c = challenge(+row.id[0] - 1, +row.id[2] - 1);
+    console.log(`${row.id} ${row.idea} [${c.kind}${c.n ? ' ' + c.n : ''}]`);
+    for (const h of ['careful', 'clumsy', 'big']) {
+      const l = row[h], m = f => (l.reduce((t, x) => t + f(x.st), 0) / l.length).toFixed(1);
+      console.log(`   ${h.padEnd(7)} earned ${pct(l, x => x.got)}% full ${pct(l, x => x.st.full)}% | best ${m(s => s.best)} >=5 ${pct(l, x => x.st.best >= 5)} >=6 ${pct(l, x => x.st.best >= 6)} >=7 ${pct(l, x => x.st.best >= 7)} >=8 ${pct(l, x => x.st.best >= 8)} >=9 ${pct(l, x => x.st.best >= 9)} >=10 ${pct(l, x => x.st.best >= 10)} | clean ${pct(l, x => x.st.mixed === 0)} wicks ${pct(l, x => x.st.snaps === 0)} thorns ${pct(l, x => x.st.thorns === 0)} | rings ${m(s => s.pure)} <=3 ${pct(l, x => x.st.full && x.st.pure <= 3)} <=4 ${pct(l, x => x.st.full && x.st.pure <= 4)} <=5 ${pct(l, x => x.st.full && x.st.pure <= 5)} | eaten ${m(s => s.eaten)} <=2 ${pct(l, x => x.st.eaten <= 2)} <=3 ${pct(l, x => x.st.eaten <= 3)} <=4 ${pct(l, x => x.st.eaten <= 4)} | called ${m(s => s.called)} >=2 ${pct(l, x => x.st.called >= 2)} >=3 ${pct(l, x => x.st.called >= 3)} | left>=.3 ${pct(l, x => x.st.full && x.st.left >= 0.3)} .4 ${pct(l, x => x.st.full && x.st.left >= 0.4)} .5 ${pct(l, x => x.st.full && x.st.left >= 0.5)} .6 ${pct(l, x => x.st.full && x.st.left >= 0.6)} | gold ${pct(l, x => x.st.gold > 0)}`);
+    }
+  }
+  process.exit(0);
+}
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const t0 = performance.now();
 const seeds = Array.from({ length: SEEDS }, (_, i) => 1000 + i * 7919);
 const results = { careful: [], greedy: [], idle: [] };
 let failures = 0;
+// --only=<words>: run just the checks whose label contains them (the whole suite takes minutes on a loaded machine).
+const ONLY = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
 function check(label, fn) {
+  if (ONLY && !label.includes(ONLY)) return;
   try { fn(); console.log(`ok   ${label}`); }
   catch (e) { failures++; console.log(`FAIL ${label}: ${e.message}`); }
 }
@@ -284,7 +367,7 @@ const summary = name => {
   const perLevel = Array.from({ length: NIGHT }, (_, l) => r.filter(x => x.s.results[l] >= 1).length);
   return `${name.padEnd(8)} all-8 ${all}/${r.length} (${Math.round(100 * all / r.length)}%)  mean cleared ${mean(r.map(x => x.cleared)).toFixed(2)}  mean score ${Math.round(mean(r.map(x => x.score)))}  min ${Math.min(...r.map(x => x.score))}  best ring mean ${mean(r.map(x => x.best)).toFixed(1)}  rings ${Math.round(mean(r.map(x => x.rings)))}  mixed ${mean(r.map(x => x.mixed)).toFixed(1)}  snaps ${mean(r.map(x => x.snaps)).toFixed(2)}  eaten ${mean(r.map(x => x.eaten)).toFixed(1)}  stars ${mean(r.map(x => x.stars)).toFixed(2)}  per level ${perLevel.join(' ')}`;
 };
-for (const name of ['careful', 'greedy', 'idle']) console.log(summary(name));
+if (!ONLY) for (const name of ['careful', 'greedy', 'idle']) console.log(summary(name));
 
 check('careful clears all 8 levels in at least 80% of runs', () => {
   const all = results.careful.filter(x => x.cleared === NIGHT).length;
@@ -558,6 +641,90 @@ check('determinism: same seed and inputs give the same final state hash', () => 
   }
   assert.notEqual(play(seeds[0], careful).hash, play(seeds[1], careful).hash, 'different seeds differ');
 });
+// 2026-12-22: the two easier options, the still meadow and the challenges.
+check('option still: fireflies hold their place while the thread is down, moths do not; with it off they move (constructed)', () => {
+  const run = on => {
+    const s = blank(0, 2, { ...PAGE, still: on && MUTATION !== 'still' });
+    for (let k = 0; k < 6; k++) put(s, k, FLY, k % 2, 80 + 30 * k, 200 + 10 * k);
+    put(s, 6, MOTH, 0, 300, 520);
+    const at = () => Array.from({ length: 7 }, (_, i) => [s.x[i], s.y[i]]);
+    for (let k = 0; k < 5; k++) step(s, NaN, NaN);
+    const a = at(); for (let k = 0; k < 40; k++) step(s, 40 + k, 40);
+    const b = at(); for (let k = 0; k < 20; k++) step(s, NaN, NaN);
+    const c = at(), moved = (p, q, i) => Math.hypot(p[i][0] - q[i][0], p[i][1] - q[i][1]);
+    return { held: Math.max(...[0, 1, 2, 3, 4, 5].map(i => moved(a, b, i))), moth: moved(a, b, 6), after: Math.max(...[0, 1, 2, 3, 4, 5].map(i => moved(b, c, i))) };
+  };
+  const on = run(true), off = run(false);
+  assert.equal(on.held, 0, 'with the option, no firefly moves under a live thread');
+  assert.ok(on.moth > 1, 'the moth keeps flying'); assert.ok(on.after > 0.5, 'they move again once the finger lifts');
+  assert.ok(off.held > 0.5, 'without the option they move while the thread is down');
+});
+check('option wait, as the page sets it (fireflies, moths, bat and dawn hold while the thread is down): a hand that takes ten seconds a ring fills most levels; without it, few', () => {
+  const off = slowHand({}, 2), on = slowHand({ still: MUTATION === 'wait' ? 1 : 3 }, 2);
+  console.log(`     ten-second hand, 24 levels x 2: off ${off.full}% full, ${off.snaps} snaps a level; waiting ${on.full}% full, ${on.snaps} snaps`);
+  assert.ok(off.full < 25, `off ${off.full}%`); assert.ok(on.full >= 85, `waiting ${on.full}%`); assert.equal(on.snaps, 0);
+});
+check('option long thread: the thread holds 1.5 times its length, on the short-thread level too; normal is unchanged (constructed)', () => {
+  const longest = (level, scale) => { const s = blank(...level, { ...PAGE, threadScale: MUTATION === 'thread' ? 1 : scale }); let most = 0; for (let k = 0; k < 400; k++) { step(s, 10 + (k % 80) * 4.2, 60 + Math.floor(k / 80) * 60 + (k % 80) * 0.3); most = Math.max(most, s.tlen); } return most; };
+  assert.ok(longest([0, 0], 1) <= THREAD + 5 && longest([0, 0], 1) > THREAD - 10);
+  assert.ok(longest([0, 0], 1.5) <= THREAD * 1.5 + 5 && longest([0, 0], 1.5) > THREAD * 1.5 - 10, `long ${longest([0, 0], 1.5)}`);
+  assert.ok(longest(idea('short'), 1.5) <= 420 * 1.5 + 5 && longest(idea('short'), 1.5) > 420 * 1.5 - 10);
+});
+// The still meadow's plain player: the best three single-colour discs, found on a grid (no strokes).
+function stillDiscs(s, RMAX = 80) {
+  const pts = []; for (let i = 0; i < MAXC; i++) if (s.kind[i] === FLY) pts.push([s.x[i], s.y[i], s.col[i]]);
+  const rings = [];
+  for (let ring = 0; ring < STILL_RINGS; ring++) {
+    let best = null;
+    for (let cx = 20; cx <= W - 20; cx += 6) for (let cy = 20; cy <= H - 20; cy += 6) for (let r = 30; r <= RMAX; r += 10) {
+      let mask = 0, n = 0;
+      for (const p of pts) { if (!p) continue; const d = Math.hypot(p[0] - cx, p[1] - cy); if (d < r - 6) { mask |= 1 << p[2]; n++; } else if (d < r + 6) mask |= 8; }
+      if (n && (mask === 1 || mask === 2 || mask === 4) && (!best || n > best.n)) best = { cx, cy, r, n };
+    }
+    if (!best) break;
+    rings.push(best);
+    for (let k = 0; k < pts.length; k++) if (pts[k] && Math.hypot(pts[k][0] - best.cx, pts[k][1] - best.cy) < best.r - 6) pts[k] = null;
+  }
+  return rings;
+}
+const stillScores = n => Array.from({ length: n }, (_, i) => stillDiscs(create(stillSeed(i + 1), { ...PAGE, mode: 'still' })).reduce((t, r) => t + r.n * r.n, 0));
+if (process.argv.includes('--stillbot')) { const sc = stillScores(SEEDS).sort((a, b) => a - b); console.log(`three discs on ${SEEDS} meadows: min ${sc[0]} p25 ${sc[SEEDS >> 2]} median ${sc[SEEDS >> 1]} p75 ${sc[(SEEDS * 3) >> 2]} max ${sc[SEEDS - 1]} | stars ${[0, 1, 2, 3].map(k => sc.filter(v => stillStars(v) === k).length).join('/')}`); process.exit(0); }
+check('still meadow: nothing moves, no dawn, three rings end it, the score is the rings\' squares, a meadow number is one layout', () => {
+  const mk = n => create(stillSeed(n), { ...PAGE, mode: 'still' }), at = s => Array.from(s.x).join() + Array.from(s.y).join();
+  const s = mk(1), before = at(s), dawn = s.dawn;
+  assert.equal(at(mk(1)), before, 'meadow 1 is the same meadow every time'); assert.notEqual(at(mk(2)), before);
+  let moths = 0; for (let i = 0; i < MAXC; i++) if (s.kind[i] === MOTH) moths++;
+  for (let k = 0; k < 300; k++) { step(s, NaN, NaN); if (MUTATION === 'meadow') s.x[0] += 0.1; }
+  assert.equal(at(s), before, 'nothing moves'); assert.equal(s.dawn, dawn, 'no dawn'); assert.equal(moths, 0); assert.equal(s.ringsLeft, STILL_RINGS);
+  const plan = stillDiscs(s); let want = 0;
+  for (const r of plan) { want += r.n * r.n; circle(s, r.cx, r.cy, r.r); for (let k = 0; k < 40 && s.phase !== 'done'; k++) step(s, NaN, NaN); }
+  for (let k = plan.length; k < STILL_RINGS; k++) { circle(s, 40, 40, 25); for (let j = 0; j < 40 && s.phase !== 'done'; j++) step(s, NaN, NaN); }
+  assert.equal(s.phase, 'done'); assert.equal(s.reason, 'rings'); assert.equal(s.counts.rings, STILL_RINGS);
+  assert.ok(s.score >= want * 0.6 && s.score > 0, `strokes scored ${s.score}, the discs promised ${want}`);
+  assert.equal(s.score, s.counts.pure ? s.score : 0);
+});
+check('still meadow stars: three plain discs earn a star on most meadows and three stars on few (winding rings are for that)', () => {
+  const sc = stillScores(30), st = k => sc.filter(v => stillStars(v) >= k).length / sc.length;
+  console.log(`     three discs on 30 meadows: ${sc.join(' ')}`);
+  assert.ok(st(1) >= 0.8, `a star on ${Math.round(100 * st(1))}%`); assert.ok(st(3) <= 0.25, `three stars on ${Math.round(100 * st(3))}%`); assert.ok(st(2) >= 0.1 && st(2) <= 0.9, `two stars on ${Math.round(100 * st(2))}%`);
+});
+check('challenges: 24, one per level; the tally reads the sim\'s own events (constructed)', () => {
+  assert.equal(TOTAL, 24); assert.deepEqual(CHALLENGES.map(n => n.length), [8, 8, 8]);
+  const st = blankTally(), s = { dawn: 600, dawnMax: 1200 };
+  for (const e of [{ type: 'ring', n: 4, gold: 0 }, { type: 'ring', n: 7, gold: 1, called: true }, { type: 'mixed' }, { type: 'snap' }, { type: 'thorn' }, { type: 'eat' }, { type: 'eat' }]) tally(st, e, s);
+  assert.equal(earned(0, 7, st), false, 'nothing is earned before the level ends');
+  tally(st, { type: 'end', full: true }, s);
+  assert.deepEqual({ ...st }, { best: 7, pure: 2, mixed: 1, snaps: 1, thorns: 1, called: 1, eaten: 2, gold: 1, full: true, left: 0.5, done: true });
+  assert.equal(earned(0, 7, st), true, 'night 1 level 8 asks for a ring of 7'); assert.equal(earned(0, 0, st), false, 'and level 1 for a ring of 8'); assert.equal(earned(0, 1, st), false, 'a mixed ring loses "no mixed ring"'); assert.equal(earned(0, 6, st), true, 'the golden one');
+  assert.equal(earned(0, 0, { ...st, full: false }), false, 'jars not full: no challenge');
+});
+check('challenges: each is reachable (some hand earns it on 15% of seeds or more) and none is automatic (some hand under 85%)', () => {
+  if (MUTATION === 'challenge') for (const n of CHALLENGES) for (const c of n) if (c[0] === 'ring') c[1] = 40;
+  const rows = survey(16), bad = [];
+  console.log('     ' + rows.map(r => `${r.id} ${Math.max(pct(r.careful, x => x.got), pct(r.big, x => x.got))}/${pct(r.clumsy, x => x.got)}`).join(' · '));
+  for (const r of rows) { const all = ['careful', 'big', 'clumsy'].map(h => pct(r[h], x => x.got)), top = Math.max(...all), low = Math.min(...all); if (top < 15) bad.push(`${r.id} best hand ${top}%`); if (low > 85) bad.push(`${r.id} every hand ${low}% or more`); }
+  assert.deepEqual(bad, []);
+});
 // Parity: with no new options, the rules are main's (a6693b00) step for step. The digests were taken from main's sim.js.
 const MAIN = { nights: '6b475af2', endless: '33afed55', single: 'b6a972e7', daily: 'ee1491b0' };
 check('parity: with the new options off, nights, endless, single levels and dailies match main exactly', () => {
@@ -571,6 +738,10 @@ check('parity: with the new options off, nights, endless, single levels and dail
   };
   console.log(`     digests ${JSON.stringify(got)}`);
   assert.deepEqual(got, MAIN);
+});
+check('page parity: under the page rules every night, endless, the orb level and the dailies play step for step as on 2026-12-22', () => {
+  if (MUTATE || MUTATION) return;
+  assert.deepEqual(pagePin(), PAGE_PIN);
 });
 console.log(`${failures ? `${failures} check(s) failed` : 'all checks passed'} in ${((performance.now() - t0) / 1000).toFixed(1)} s${MUTATE ? ' (mutated rules: mixed rings score)' : MUTATION ? ` (mutated: ${MUTATION})` : ''}`);
 if (MUTATE || MUTATION) {

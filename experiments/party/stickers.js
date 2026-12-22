@@ -23,8 +23,9 @@ async function unpack(raw) {
   const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).text();
 }
-async function watchProgress(db) {
+async function watchProgress(db, check) {
   const info = await request(records(db, 'info').getAll());
+  check.watch?.(info);
   // The first dusk already has a save, while these pages follow a night or volume.
   if (info.some(p => p?.kind === 'volume' || p?.year > 1 || /^(winter, after the |the end$|the thaw$)/.test(p?.when))) return true;
   for (const page of info) {
@@ -33,7 +34,7 @@ async function watchProgress(db) {
       const raw = await unpack(await read(db, 'data', page.id));
       const save = parse(raw.replace(/^night-watch-page\/\d+ [0-9a-f]{64}\n/, ''));
       if (Array.isArray(save?.log) && save.log.some(e => typeof e?.i?.k === 'string' && !['start', 'toDusk', 'unkept-night'].includes(e.i.k))) return true;
-    } catch { /* another saved page may still show play */ }
+    } catch { check.failed?.('watch'); }
   }
   return false;
 }
@@ -42,34 +43,51 @@ const readKeys = async (db, store, keys, hasProgress) => {
   return false;
 };
 const SAVE_READERS = [
-  ['murmur', 'murmur-week', async db => {
+  ['murmur', 'murmur-week', async (db, check) => {
     for (const copy of await request(records(db, 'week').getAll())) {
-      try { if (storyProgress.murmur(parse(await unpack(copy)))) return true; } catch { /* another copy may be readable */ }
+      try { if (check.murmur(parse(await unpack(copy)))) return true; } catch { check.failed?.('murmur'); }
     }
     return false;
   }],
-  ['pass', 'pass-journal', db => readKeys(db, 'head', ['kitchen', 'closing', 'current'], storyProgress.pass)],
-  ['rope', 'games-rope-v1', db => readKeys(db, 'pages', ['games-rope.save.v3', 'games-rope.save.cast.v1'], record => storyProgress.rope(parse(record?.text ?? record)))],
-  ['stairwell', 'stairwell-native-notebook', db => readKeys(db, 'notebook', ['week', 'current'], storyProgress.stairwell)],
+  ['pass', 'pass-journal', (db, check) => readKeys(db, 'head', ['kitchen', 'closing', 'current'], check.pass)],
+  ['rope', 'games-rope-v1', (db, check) => readKeys(db, 'pages', ['games-rope.save.v3', 'games-rope.save.cast.v1'], record => check.rope(parse(record?.text ?? record)))],
+  ['stairwell', 'stairwell-native-notebook', (db, check) => readKeys(db, 'notebook', ['week', 'current'], check.stairwell)],
   ['watch', 'night-watch-pages', watchProgress],
   ['watch', 'night-watch', watchProgress],
 ];
 
-export async function stickerSaves() {
+export const stickerSaves = () => readStorySaves(storyProgress);
+// Only the badge reader sets a deadline. Give enumeration and each database its own budget.
+async function bounded(work, timeout) {
+  if (!timeout) return work;
+  let timer;
   try {
-    const dbs = new Set((await indexedDB.databases()).map(db => db.name));
-    const found = await Promise.all(SAVE_READERS.filter(([, db]) => dbs.has(db)).map(([slug, db, hasProgress]) => new Promise(resolve => {
-      const open = indexedDB.open(db);
-      open.onupgradeneeded = () => open.transaction.abort(); // another tab may have deleted it
-      open.onerror = open.onblocked = () => resolve(null);
-      open.onsuccess = async () => {
-        const conn = open.result;
-        try { resolve(await hasProgress(conn) ? slug : null); } catch { resolve(null); }
-        finally { conn.close(); }
-      };
-    })));
+    return await Promise.race([work, new Promise((_, reject) => { timer = setTimeout(reject, timeout); })]);
+  } finally { clearTimeout(timer); }
+}
+export async function readStorySaves(check, timeout) {
+  try {
+    const names = new Set((await bounded(indexedDB.databases(), timeout)).map(db => db.name));
+    const found = await Promise.all(SAVE_READERS.map(async ([slug, db, hasProgress]) => {
+      if (!names.has(db)) return null;
+      let conn, finished = false;
+      try {
+        const open = indexedDB.open(db);
+        open.onupgradeneeded = () => open.transaction.abort(); // another tab may have deleted it
+        const work = new Promise((resolve, reject) => {
+          open.onerror = open.onblocked = reject;
+          open.onsuccess = () => {
+            if (finished) return open.result.close();
+            conn = open.result;
+            resolve(hasProgress(conn, check));
+          };
+        });
+        return await bounded(work, timeout) ? slug : null;
+      } catch { check.failed?.(slug); return null; }
+      finally { finished = true; conn?.close(); }
+    }));
     return [...new Set(found.filter(Boolean))];
-  } catch { return []; }
+  } catch { check.failed?.(); return []; }
 }
 export function stickerPic(slug) {
   const pic = el(document, 'span', 'sticker-pic'); pic.setAttribute('aria-hidden', 'true');

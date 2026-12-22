@@ -24,7 +24,7 @@
 //
 // Every call returns at once and never throws. A record the lab refuses (any answer but 200), or that cannot be sent,
 // goes into a small queue in localStorage (QUEUE_MAX records, QUEUE_BYTES of JSON, QUEUE_DAYS old at most) and a small
-// line on the page says "Lab not recording: <reason>". The queue is sent again when a lab page opens and after the next
+// line on the page says "Lab not recording: <reason>". The queue is sent again on page open, on going online and after the next
 // record the lab accepts, so play is kept if the lab is fixed later. Switching recording off empties the queue.
 // Storage keys are the lab client's own on this origin, so the off switch is the same switch other lab
 // games on play.adamwhite.work use, and the player id is the one they use.
@@ -287,9 +287,19 @@ export function lab(game, options = {}) {
   const current = r => isHex(r.player) && r.player === get('localStorage', PLAYER) && allowedFor(r.game);
   const writeQueue = q => saveQueue(q.filter(x => fresh(x) && allowedFor(x.r.game)));
   const enqueue = r => { if (JSON.stringify(r).length > QUEUE_BYTES / 4) return; const q = readQueue(); if (!q.some(x => x.r?.id === r.id)) q.push({ r, n: 0 }); writeQueue(q); };
-  let draining = false, resumeDrain = false;
+  let draining = false, resumeDrain = false, onlineWait = null;
+  async function retryOnline() {
+    // A drain skips in-flight ids. Wait only for sends already outstanding at reconnect.
+    const uploads = Promise.all(chains.values());
+    onlineWait = uploads;
+    await uploads;
+    if (onlineWait !== uploads) return; // a newer online event covers these sends too
+    onlineWait = null;
+    if (draining) resumeDrain = true;
+    else await drain();
+  }
   async function drain() {
-    if (draining || !on()) return; draining = true;
+    if (draining || onlineWait || !on()) return; draining = true;
     const deferred = new Set();
     try {
       for (const item of readQueue()) {
@@ -706,10 +716,13 @@ export function lab(game, options = {}) {
     if (!open()) return;
     run.outcome = String(outcome ?? 'end').slice(0, 40); run.summary = clean(summary); part(true);
   } catch {} };
-  if (!options.storage) globalThis.addEventListener?.('storage', e => {
-    if (e.key !== null && ![PLAYER, OFF, OVERRIDE_ALL, eventsOff, overrideKey, 'kit:lang'].includes(e.key)) return;
-    allowed(); resync();
-  });
+  if (!options.storage) {
+    globalThis.addEventListener?.('storage', e => {
+      if (e.key !== null && ![PLAYER, OFF, OVERRIDE_ALL, eventsOff, overrideKey, 'kit:lang'].includes(e.key)) return;
+      allowed(); resync();
+    });
+    globalThis.addEventListener?.('online', () => { retryOnline().catch(() => {}); });
+  }
   Object.defineProperty(self, 'on', { get: on });
   Object.defineProperty(self, 'recordingId', { get: () => on() && isHex(seenPlayer) ? seenPlayer : null });
   return self;

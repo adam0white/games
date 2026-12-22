@@ -91,6 +91,28 @@ test('two machine players in a room stay identical for five minutes, and a late 
   assert.equal(a.net.sim.hash(), b.net.sim.hash()); assert.equal(late.net.sim.tick, a.net.sim.tick); assert.equal(late.net.sim.hash(), a.net.sim.hash());
 });
 
+test('a returning seat replays same-cell combat with the opposite spawn order', () => {
+  const { hill, advance } = room();
+  const options = { seed: 77, mission: 'crossing', ai: {}, blank: true, ants: 0, eggs: 0, larvae: 0, pupae: 0 };
+  const seat = team => {
+    const p = page(hill, { team, options, sim: roomSim(options) }), s = p.net.sim;
+    for (const t of [team, 1 - team]) for (let k = 0; k < 10; k++) s.spawn(t, CASTE.MAJOR, 20 * s.L.sw + 74);
+    return p;
+  };
+  const a = seat(0), b = seat(1);
+  advance(500); b.drop(); a.net.begin(); advance(500);
+  a.net.order({ type: CMD.DIET, share: 2 });
+  advance(600 * 50);
+  assert.equal(b.net.sim.tick, 0);
+  b.join();
+  assert.ok(a.net.sim.tick >= 600);
+  assert.equal(b.net.sim.g(0, CG.DIET), 2);
+  assert.deepEqual(b.net.hashes, a.net.hashes);
+  assert.equal(b.net.sim.hash(), a.net.sim.hash());
+  assert.ok(hill.stats().compared > 0);
+  assert.equal(hill.stats().mismatches, 0);
+});
+
 test('a page that loses one order is told it has drifted', () => {
   const { hill, advance } = room();
   const a = page(hill, { team: 0, bot: { team: 0, mind: 2 } }), b = page(hill, { team: 1, lose: 3 });
@@ -244,7 +266,7 @@ function linked(hill, sim) {
 test('a page and a room of different revisions part with the version message, in both directions', async () => {
   const rev = n => n * 100000 + (roomSim({ mission: 'crossing' }) % 100000);
   assert.equal(rev(WIRE), roomSim({ mission: 'crossing' }));
-  for (const [roomRev, pageRev] of [[2, 3], [3, 2]]) {
+  for (const [roomRev, pageRev] of [[2, 3], [3, 2], [3, WIRE], [WIRE, 3]]) {
     const { hill, advance } = room();
     const first = linked(hill, rev(roomRev)); await null;
     const late = linked(hill, rev(pageRev)); await null;

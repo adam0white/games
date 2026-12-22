@@ -15,6 +15,9 @@ import { playZoom } from '../../kit/zoom.js';
 import { bandColour, draw, effects, receiverPoint } from './art.js';
 import { controlsOf, denseLights, exposeFor, fed, makeBench, setValue, trace } from './bench.js';
 import { current, dailyLevel, today } from './daily.js';
+import { freeBench } from './free.js';
+import { liveRun as runAlive, readRun, saveDaily } from './streak.js';
+import { DIAL_KEYS, turnCounter } from './turns.js';
 // The day of the bench on screen. A shared link (?daily&day=) opens its day; Today from the plates opens the real UTC
 // day at the moment it is pressed, so a tab left open past midnight or a shared bench never stands in for today.
 const nowDay = () => new Date().toISOString().slice(0, 10);
@@ -44,7 +47,7 @@ let high = lastPlate(), audible = read(key + 'sound') !== 'off';
 const audio = sound({ on: () => audible, music: { preset: 'bell', bpm: 72, key: 4, volume: 0.85 } });
 let mus = null;
 let level, state, rules, dense, screen, reveal = 0, previous = performance.now(), redraw = true, mode = 'plates';
-let parInfo = { par: 1 }, gesture = null, lastKeyTurn = -Infinity, nextTickSound = 0;
+let parInfo = { par: 1 }, lastKeyTurn = -Infinity, nextTickSound = 0;
 // The hint (kit/stuck.js): the trace at the plate's answer, drawn as dashed last legs (art.js target) once asked for.
 let ghost = null, lastWords = '';
 // Each colour is a pitch of a pentatonic scale on C, red lowest, so any set of receivers sounds as a chord.
@@ -79,10 +82,11 @@ const show = screens(['paused', 'result'], name => {
   screen = name;
   document.querySelector('.instrument').inert = name === 'paused';
   el('pause').disabled = name === 'result';
-  slider.disabled = name === 'result';
+  // No enabled dial with nothing to turn (the free bench with every part removed).
+  slider.disabled = name === 'result' || (mode === 'free' && !free.selected());
   document.body.classList.toggle('finished', name === 'result');
   previous = performance.now();
-  if (returningToPlay) slider.focus({ preventScroll: true });
+  if (returningToPlay) (slider.disabled ? el('free-tools').querySelector('button:not(:disabled)') : slider)?.focus({ preventScroll: true });
   else if (name !== 'play') el(name === 'paused' ? 'resume' : 'next').focus({ preventScroll: true });
 });
 
@@ -96,7 +100,18 @@ const set = settings('night-splitlight', {
   look: { values: ['nocturne', 'oxide'], def: 'nocturne' },
   dial: { values: ['normal', 'large', 'fine'], def: 'normal' },
   beams: { values: ['white', 'tinted'], def: 'white' },
+  // When a drag costs its turn: as soon as it moves the part (today's rule), or when the player lets go, with the beam
+  // as it stood before the drag kept on the bench as a dashed ghost, and no turn for a drag that ends where it began.
+  turns: { values: ['move', 'release'], def: 'move' },
+  // The free bench only: a coloured receiver lights for any light that holds its colour, or for its colour alone.
+  receivers: { values: ['any', 'exact'], def: 'any' },
 }, { rec });
+// The free bench (free.js): its own parts, its own key, no run and no result.
+const free = freeBench({ strict: () => set.get('receivers') === 'exact' });
+// The options on the pause card are those of the bench in play.
+// Turn counts is for the plates: the daily is one bench with one score for everyone, so it keeps the one rule.
+const shown = [], PLAY_OPTIONS = ['plates', 'look', 'dial', 'beams', 'turns'], DAILY_OPTIONS = ['plates', 'look', 'dial', 'beams'], FREE_OPTIONS = ['receivers', 'look', 'dial'];
+shown.push(...PLAY_OPTIONS);
 LEVELS = LEVEL_SETS[set.get('plates')] || LEVEL_SETS.wide;
 // ?look=oxide sets the finish like a press on the setting would, so the panel shows it and Nocturne switches back
 // (automated review, PR 899: the link used to leave the panel on Nocturne, and pressing it did nothing).
@@ -106,11 +121,13 @@ document.documentElement.dataset.look = look;
 document.documentElement.dataset.dial = set.get('dial');
 let tinted = set.get('beams') === 'tinted';
 const drawOptions = set.panel(el('options'), {
-  label: id => t({ plates: 'setPlates', look: 'setLook', dial: 'setDial', beams: 'setBeams' }[id]),
+  only: shown,
+  label: id => t({ plates: 'setPlates', look: 'setLook', dial: 'setDial', beams: 'setBeams', turns: 'setTurns', receivers: 'setReceivers' }[id]),
   name: (id, v) => t('set-' + v),
   onChange: (id, v) => {
     if (id === 'dial') document.documentElement.dataset.dial = v;
     if (id === 'beams') { tinted = v === 'tinted'; redraw = true; }
+    if (id === 'receivers' && mode === 'free') { free.retrace(); freeChanged(); texts(); }
     if (id === 'look') { look = v; document.documentElement.dataset.look = look; redraw = true; }
     if (id === 'plates') { LEVELS = LEVEL_SETS[v] || LEVEL_SETS.wide; if (state && mode === 'plates') restart(state.id, 'plates'); }
   },
@@ -142,12 +159,20 @@ function texts() {
   if (!state) { canvas.setAttribute('aria-label', t('canvasAria', { do: t('turnPrism') })); return; }
   // The bench is described by the parts this plate's dial moves (2026-12-14: it said "Turn the glass" on mirror plates).
   canvas.setAttribute('aria-label', t('canvasAria', { do: controlsOf(level).map(controlWord).join(', ') }));
-  el('plate').textContent = mode === 'daily' ? t(pastDay ? 'sharedPlate' : 'dailyPlate', { day: dayLabel() }) : t('plate', { n: String(state.id).padStart(2, '0'), of: String(COUNT).padStart(2, '0') });
-  el('plate-name').textContent = mode === 'daily' ? t(pastDay ? 'sharedName' : 'dailyName') : t(level.key);
-  el('optics').textContent = level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
-  el('daily').textContent = mode === 'daily' ? t('plates') : t('today');
-  el('daily').setAttribute('aria-label', el('daily').textContent);
-  el('daily').classList.toggle('done', mode !== 'daily' && dailySave()?.day === nowDay());
+  if (mode === 'free') canvas.setAttribute('aria-label', t('freeAria'));
+  el('plate').textContent = mode === 'free' ? t('freePlate') : mode === 'daily' ? t(pastDay ? 'sharedPlate' : 'dailyPlate', { day: dayLabel() }) : t('plate', { n: String(state.id).padStart(2, '0'), of: String(COUNT).padStart(2, '0') });
+  el('plate-name').textContent = mode === 'free' ? t('freeName') : mode === 'daily' ? t(pastDay ? 'sharedName' : 'dailyName') : t(level.key);
+  const run = runLine(liveRun());
+  el('optics').textContent = mode === 'free' ? t(set.get('receivers') === 'exact' ? 'freeExact' : 'freeHow')
+    : mode === 'daily' ? (pastDay || state.won ? '' : run) : level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
+  el('daily').textContent = mode === 'plates' ? t('today') : t('plates');
+  el('daily').setAttribute('aria-label', el('daily').textContent + (mode === 'plates' && run ? ', ' + run : ''));
+  el('daily').classList.toggle('done', mode === 'plates' && dailySave()?.day === nowDay());
+  el('free').textContent = mode === 'free' ? t('plates') : t('freeOpen');
+  if (mode === 'free') el('restart').textContent = t('freeReset');
+  if (mode === 'daily' && state.won && !pastDay) el('teaser').textContent = runLine(shownRun);
+  shown.splice(0, shown.length, ...(mode === 'free' ? FREE_OPTIONS : mode === 'daily' ? DAILY_OPTIONS : PLAY_OPTIONS));
+  tools();
   syncDial();
   nameDial();
   el('sound').textContent = audible ? t('soundOn') : t('soundOff');
@@ -157,8 +182,9 @@ function texts() {
   aid.draw(); drawOptions();
 }
 // The dial's name, on its label and on the range itself (a tool that reads only the control still gets it).
+const FREE_WORD = { lamp: 'turnLamp', prism: 'turnPrism', mirror: 'turnMirror', receiver: 'moveReceiver' };
 function nameDial() {
-  const word = controlWord(controlsOf(level)[state.selected]);
+  const word = mode === 'free' ? t(FREE_WORD[free.selected()?.k] || 'freeEmpty') : controlWord(controlsOf(level)[state.selected]);
   el('dial-label').textContent = word;
   slider.setAttribute('aria-label', word);
 }
@@ -171,10 +197,63 @@ function fitName() {
 addEventListener('resize', fitName);
 function readout() {
   el('captured').textContent = litCount() + ' / ' + state.targets.length;
-  const counts = { n: state.turns, par: parInfo.par };
-  el('turns').replaceChildren(Object.assign(document.createElement('span'), { className: 'long', textContent: t('turns', counts) }),
-    Object.assign(document.createElement('span'), { className: 'short', textContent: t('turnsShort', counts) }));
+  const counts = { n: state.turns, par: parInfo.par }, none = mode === 'free' && t('freeNoPar');
+  el('turns').replaceChildren(Object.assign(document.createElement('span'), { className: 'long', textContent: none || t('turns', counts) }),
+    Object.assign(document.createElement('span'), { className: 'short', textContent: none || t('turnsShort', counts) }));
 }
+
+// ---------- the free bench's tools ----------
+const TOOL_ICON = {
+  lamp: '<path d="M3 9h8v6H3zM11 12h6"/>', prism: '<path d="M10 6 18 20H2Z"/>', mirror: '<path d="M4 20 16 8"/><path d="M7 21 19 9" opacity=".45"/>',
+  receiver: '<rect x="2" y="10" width="15" height="6" rx="3" transform="rotate(-38 9.5 13)"/><circle cx="15" cy="18" r="1.6"/>',
+  next: '<path d="M4 12h14M13 6l6 6-6 6"/>', colour: '<circle cx="12" cy="12" r="7"/>', remove: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
+};
+const PLUS = '<path d="M20 2v6M17 5h6"/>';
+const TOOLS = [['lamp', 'addLamp'], ['prism', 'addPrism'], ['mirror', 'addMirror'], ['receiver', 'addReceiver'], ['next', 'nextPart'], ['colour', 'nextColour'], ['remove', 'removePart']];
+const COLOUR_WORD = ['colRed', 'colOrange', 'colYellow', 'colGreen', 'colBlue', 'colViolet'];
+const colourWord = band => t(band < 0 ? 'colWhite' : COLOUR_WORD[band]);
+el('free-tools').replaceChildren(...TOOLS.map(([id]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.dataset.tool = id;
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICON[id]}${id in FREE_WORD ? PLUS : ''}</svg>`;
+  b.onclick = () => {
+    audio.unlock();
+    if (mode !== 'free' || screen !== 'play') return;
+    endCarry(); // a tool pressed while a part is carried (by keyboard, by another finger) ends the carry first
+    if (id === 'next') free.next(); else if (id === 'colour') free.colour(); else if (id === 'remove') free.remove(); else free.add(id);
+    freeChanged();
+    const it = free.selected();
+    el('say').textContent = !it ? t('freeEmpty') : id === 'colour' ? colourWord(it.band) : el('dial-label').textContent;
+    // A button that has just switched itself off (the last part removed, a kind now full) hands the focus to the dial's row.
+    if (b.disabled) (slider.disabled ? el('free-tools').querySelector('button:not(:disabled)') : slider)?.focus({ preventScroll: true });
+  };
+  return b;
+}));
+// Two rows on every screen: the four things to add, then next, colour and remove.
+el('free-tools').children[3].after(Object.assign(document.createElement('i'), { className: 'break' }));
+function tools() {
+  const on = mode === 'free', it = on ? free.selected() : null;
+  el('free-tools').hidden = !on;
+  if (!on) { canvas.removeAttribute('tabindex'); return; }
+  canvas.tabIndex = 0;
+  for (const b of el('free-tools').querySelectorAll('button')) {
+    const id = b.dataset.tool, word = TOOLS.find(([tool]) => tool === id)[1];
+    b.disabled = id === 'next' ? free.items().length < 2 : id === 'colour' ? !(it && 'band' in it) : id === 'remove' ? !it : free.full(id);
+    b.setAttribute('aria-label', id === 'colour' && it && 'band' in it ? `${t(word)}: ${colourWord(it.band)}` : t(word));
+    if (id === 'colour') b.querySelector('circle').style.fill = it && 'band' in it ? bandColour(it.band) : 'none';
+  }
+  if (screen === 'play') slider.disabled = !it;
+}
+// After any change on the free bench: take its new trace, sound a receiver that just got its light, redraw the controls.
+function freeChanged() {
+  ({ level, rules, dense } = free.view());
+  const now = performance.now();
+  const lit = free.fresh();
+  if (now >= nextTickSound && lit.length) { tone(lit[0], .35, .04); buzz(8); nextTickSound = now + 90; }
+  redraw = true;
+  syncDial(); nameDial(); readout(); tools();
+}
+const here = () => mode === 'free' ? free.value() : state.values[state.selected];
 
 // ---------- the parts the dial can move ----------
 const ICON = {
@@ -207,6 +286,7 @@ function markChips() {
 }
 function select(i) {
   if (!state || screen !== 'play' || i === state.selected) return;
+  settleTurn(); // a drag still waiting is counted before another part is chosen
   state.selected = i;
   lastKeyTurn = -1e9; // moving another part is another turn
   if (controlsOf(level).length > 1) write(key + 'parts', '1');
@@ -218,18 +298,35 @@ function select(i) {
 
 // ---------- plates ----------
 function dailySave() { const d = readJson(key + 'daily', null); return d && typeof d === 'object' ? d : null; }
+// The daily run: how many days in a row today's bench was exposed, in its own key ({ last, run, best }); the daily's own
+// record is written as before and never read for the run (it cannot say when its bench was finished). Days are
+// the shared UTC day. A gap is never shown as a loss: a run that is not alive shows nothing, and the next bench starts one.
+// (streak.js holds the rules.) shownRun is the run on the result card: what storage held once the write was tried.
+const storedRun = () => readRun(readJson(key + 'streak', null));
+const liveRun = () => runAlive(storedRun(), nowDay());
+let shownRun = 0;
+const runLine = n => n >= 1 ? t(n === 1 ? 'run1' : 'runN', { n }) : '';
 function open(next, nextMode = 'plates', day = nowDay()) {
-  if (state) runEnd('quit');
+  if (state) { endCarry(); turns.drop(); runEnd('quit'); }
   steering.reset();
-  gesture = null; lastKeyTurn = -Infinity; downAt = null;
+  lastKeyTurn = -Infinity; downAt = null;
+  const was = mode;
   mode = nextMode;
   if (mode === 'daily') { benchDay = day; pastDay = day !== nowDay(); }
-  level = mode === 'daily' ? dailyLevel(benchDay) : LEVELS[next - 1];
-  state = makeBench(level);
   fx.sparks = []; fx.rings = []; fx.flash = 0;
-  const parRule = mode === 'daily' && benchDay < PLAY_PAR_FROM ? solverPar : playPar;
-  parInfo = parRule(level, state.targets, state.start, level.answer);
-  retrace();
+  if (mode === 'free') {
+    // The free bench has no run: one event says it was opened, and with how many parts.
+    if (was !== 'free') free.load(); // the layout as saved now, unless this page's last write of it failed (free.js)
+    if (was !== 'free') rec.event('free-bench', { parts: free.items().length, receivers: set.get('receivers') });
+    ({ level, state, rules, dense } = free.view());
+    parInfo = { par: 0 };
+  } else {
+    level = mode === 'daily' ? dailyLevel(benchDay) : LEVELS[next - 1];
+    state = makeBench(level);
+    const parRule = mode === 'daily' && benchDay < PLAY_PAR_FROM ? solverPar : playPar;
+    parInfo = parRule(level, state.targets, state.start, level.answer);
+    retrace();
+  }
   reveal = 0;
   redraw = true;
   aid.level(mode + ':' + state.id);
@@ -237,15 +334,18 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   if (el('share-text')) el('share-text').hidden = true;
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1);
   document.body.classList.toggle('daily', mode === 'daily');
+  document.body.classList.toggle('free', mode === 'free');
   chips();
   texts();
   callControl();
   audio.release();
   show('play');
+  tools();
 }
 // A plate that moves something else than the plate before it says so: the dial's label pulses, and the line is read
 // aloud (2026-12-14: plate 7 turns the mirror, not the glass, and nothing told the player). Every plate is announced.
 function callControl() {
+  if (mode === 'free') { lastWords = ''; el('say').textContent = `${el('plate-name').textContent}. ${t('freeHow')}`; return; }
   const words = controlsOf(level).map(controlWord).join(', ');
   const changed = lastWords && words !== lastWords && mode === 'plates';
   lastWords = words;
@@ -260,20 +360,23 @@ function retrace() {
   // always has a drawn ray reaching it (2026-12-07 review: with 15 a grating's blue could light a receiver unseen).
   dense = trace(level, state.values, denseLights(level.parts.some(p => p.kind === 'grating') ? 16 : 26), 240);
 }
-function setControl(i, position) {
+// source: the pointer that moved the part, or 'key' for the keyboard and the ±1 buttons.
+function setControl(i, position, source = 'key') {
+  if (mode === 'free') { if (screen === 'play' && free.dial(position)) freeChanged(); return; }
   if (screen !== 'play' || state.won) return;
   advance(performance.now());
   if (state.won || !Number.isFinite(position)) return;
   // A press that moves nothing (a still mouse button, a tap at the dial's end) neither starts the clock nor the run.
   if (state.values[i] === Math.max(0, Math.min(1, position))) return;
+  const from = state.values[i];
   const changed = setValue(state, i, position);
-  if (!runOpen && state.started) { runOpen = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), level: state.id, mode, day: mode === 'daily' ? benchDay : undefined }); }
+  if (!runOpen && state.started) { runOpen = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), turns: turnRule(), level: state.id, mode, day: mode === 'daily' ? benchDay : undefined }); }
   help.done();
   if (!changed) return;
   // A turn is one gesture that moves a part: a press-and-drag or tap on the dial or the bench, or a run of keys.
   const now = performance.now();
-  if (gesture) { if (!gesture.counted) { gesture.counted = true; state.turns++; } }
-  else { if (now - lastKeyTurn > 700) state.turns++; lastKeyTurn = now; }
+  // A move that belongs to the open drag of its pointer is that drag's turn (turns.js); anything else is a run of keys.
+  if (!turns.moved(source, i, from, rules)) { if (now - lastKeyTurn > 700) state.turns++; lastKeyTurn = now; }
   const before = rules;
   retrace();
   // A soft note sounds when a colour arrives at its receiver.
@@ -297,7 +400,7 @@ function setControl(i, position) {
   readout();
 }
 // The bench and the daily can start between dial ticks. Keep that precision until the player moves to another tick.
-const dialTick = () => Math.round(state.values[state.selected] * 1000);
+const dialTick = () => Math.round(here() * 1000);
 function syncDial() {
   slider.value = dialTick();
   el('dial-value').textContent = slider.value;
@@ -325,6 +428,7 @@ function pause() {
   if (screen !== 'play') return;
   advance(performance.now());
   if (screen !== 'play') return;
+  interrupt();
   steering.reset();
   audio.hold();
   show('paused');
@@ -343,9 +447,12 @@ addEventListener('keydown', event => {
   if (screen === 'paused') resume(); else pause();
 });
 function restart(n, nextMode = mode, day = benchDay) { open(n, nextMode, day); audio.unlock(); }
-el('restart').onclick = el('again').onclick = () => restart(state.id, mode);
+el('again').onclick = () => restart(state.id, mode);
+// On the free bench the same button puts the first layout back.
+el('restart').onclick = () => { if (mode !== 'free') { restart(state.id, mode); return; } endCarry(); free.reset(); freeChanged(); resume(); };
+el('free').onclick = () => restart(high, mode === 'free' ? 'plates' : 'free');
 el('first').onclick = () => restart(1, 'plates');
-el('daily').onclick = () => { if (screen === 'play' || screen === 'result') restart(high, mode === 'daily' ? 'plates' : 'daily', nowDay()); };
+el('daily').onclick = () => { if (screen === 'play' || screen === 'result') restart(high, mode === 'plates' ? 'daily' : 'plates', nowDay()); };
 el('sound').onclick = () => {
   audible = !audible;
   write(key + 'sound', audible ? 'on' : 'off');
@@ -379,19 +486,40 @@ aid.buttons(el('aid-menu'));
 el('share').onclick = shareResult;
 
 // ---------- input ----------
-// A gesture belongs to the pointer that began it: a second finger lifting does not end it (and so cannot make the
-// first finger's next movement a second turn).
-const openGesture = event => { gesture = { counted: false, id: event.pointerId }; };
-const closeGesture = event => { if (gesture && event.pointerId === gesture.id) gesture = null; };
-slider.addEventListener('pointerdown', event => { audio.unlock(); openGesture(event); });
-addEventListener('pointerup', closeGesture);
-addEventListener('pointercancel', closeGesture);
+// A drag belongs to the pointer that began it (turns.js): a second finger lifting does not end it. The rule for a drag
+// is read when it starts, from the saved setting, so a choice made in another tab holds here too. The daily always
+// counts on moving.
+const turnRule = () => mode === 'plates' ? set.get('turns') : 'move';
+const turns = turnCounter({
+  get: c => state.values[c], add: () => { state.turns++; }, won: () => state.won,
+  put: (c, v) => { if (setValue(state, c, v)) { retrace(); for (const target of state.targets) { target.fed = fedNow(target, rules); target.lit = target.fed; if (!target.fed) target.charge = 0; } } },
+});
+const afterTurn = () => { redraw = true; if (state && mode !== 'free') { syncDial(); readout(); } };
+const settleTurn = () => { if (turns.settle()) afterTurn(); };
+const openGesture = event => { turns.open(event.pointerId, turnRule() === 'release'); afterTurn(); };
+const closeGesture = event => { turns.close(event.pointerId); afterTurn(); };
+// Anything that takes the bench away from the pointer (the pause card, a lost capture, the window losing focus) counts
+// the waiting drag as it stands and ends a carry on the free bench, saved where it is.
+// A press whose carry has ended is spent: until it lifts it moves nothing more (it must not turn the part chosen next).
+function endCarry() { if (downAt?.grab) { if (downAt.moved) free.drop(); downAt.grab = null; downAt.spent = true; } }
+function interrupt() { settleTurn(); endCarry(); }
+addEventListener('blur', () => { dialKey = false; interrupt(); });
+// The dial's change is a key's while one of the keys that move it is down (turns.js DIAL_KEYS), and otherwise the
+// pointer's that holds it. A key that moves a part settles a waiting drag (turns.moved); Shift or any other key does
+// nothing to it.
+let sliderPointer = 'key', dialKey = false;
+slider.addEventListener('keydown', event => { if (DIAL_KEYS.has(event.key)) dialKey = true; });
+addEventListener('keyup', () => { dialKey = false; });
+slider.addEventListener('pointerdown', event => { audio.unlock(); sliderPointer = event.pointerId; openGesture(event); });
+const liftDial = event => { if (event.pointerId === sliderPointer) sliderPointer = 'key'; closeGesture(event); };
+addEventListener('pointerup', liftDial);
+addEventListener('pointercancel', liftDial);
 // A value the dial is given while the game cannot take it (the pause card is up, the plate is won) does not stick: the dial
 // goes back to the part's real turn, so the thumb and the prism never disagree (2026-12-15 playtest).
 slider.addEventListener('input', () => {
   audio.unlock();
   if (slider.valueAsNumber === dialTick()) return;
-  setControl(state.selected, slider.valueAsNumber / 1000);
+  setControl(state.selected, slider.valueAsNumber / 1000, dialKey ? 'key' : sliderPointer);
   if (slider.valueAsNumber !== dialTick()) syncDial();
 });
 // The fine controls work like the arrow keys, including the same grouping for successive presses.
@@ -423,11 +551,18 @@ function pickPart(event) {
   if (nextC !== state.selected && (!mine.includes(state.selected) || mine.length > 1)) select(nextC);
 }
 let downAt = null;
+const benchPoint = event => { const box = canvas.getBoundingClientRect(); return [(event.clientX - box.left) * 360 / box.width, (event.clientY - box.top) * 400 / box.height]; };
 canvas.addEventListener('pointerdown', event => {
   if (screen !== 'play' || !event.isPrimary || event.button !== 0) { event.stopImmediatePropagation(); return; }
   canvas.setPointerCapture(event.pointerId);
   mouseX = event.clientX;
   downAt = { x: event.clientX, y: event.clientY, moved: false, id: event.pointerId };
+  // On the free bench a press on a part chooses it, and a drag from there carries it; a drag from anywhere else turns
+  // the chosen part, as on a plate.
+  if (mode === 'free') {
+    const [x, y] = benchPoint(event);
+    if (free.grab(x, y)) { const it = free.selected(); downAt.grab = it.k === 'receiver' ? [0, 0] : [x - it.x, y - it.y]; downAt.part = free.index(); freeChanged(); }
+  }
   openGesture(event);
   audio.unlock();
 });
@@ -438,22 +573,37 @@ canvas.addEventListener('pointermove', event => {
   if (downAt && event.pointerId === downAt.id && !downAt.moved && Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > TAP) {
     downAt.moved = true; // a mouse then steers from where it was pressed, a finger from its last move (aim below)
   }
+  // A carry holds one part: when another part is chosen meanwhile (Next part by key), the carry ends.
+  if (downAt?.grab && free.index() !== downAt.part) endCarry();
+  if (mode === 'free' && screen === 'play' && downAt?.grab && downAt.moved && event.pointerId === downAt.id) {
+    const [x, y] = benchPoint(event);
+    free.moveTo(x - downAt.grab[0], y - downAt.grab[1]); freeChanged();
+  }
 }, true);
-canvas.addEventListener('pointerup', event => { if (downAt && event.pointerId === downAt.id) { if (!downAt.moved && controlsOf(level).length > 1) pickPart(event); downAt = null; } });
-canvas.addEventListener('pointercancel', event => { if (downAt && event.pointerId === downAt.id) downAt = null; });
-canvas.addEventListener('lostpointercapture', event => { if (event.isPrimary) steering.drop(); });
+canvas.addEventListener('pointerup', event => { if (downAt && event.pointerId === downAt.id) { endCarry(); if (!downAt.moved && controlsOf(level).length > 1) pickPart(event); downAt = null; } });
+// The free bench by keyboard: with the bench focused, the arrow keys carry the chosen part.
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+canvas.addEventListener('keydown', event => {
+  if (mode !== 'free' || screen !== 'play' || !ARROWS[event.key] || !free.selected()) return;
+  event.preventDefault();
+  endCarry();
+  free.step(...ARROWS[event.key]); freeChanged();
+});
+canvas.addEventListener('pointercancel', event => { if (downAt && event.pointerId === downAt.id) { endCarry(); downAt = null; } });
+canvas.addEventListener('lostpointercapture', event => { if (event.isPrimary) { steering.drop(); interrupt(); } });
 const steering = drag(canvas, {
   playing: () => screen === 'play' && !state.won, paused: () => false, resume,
-  from: () => state.values[state.selected], travel: dx => dx / (canvas.clientWidth * .7),
+  from: here, travel: dx => dx / (canvas.clientWidth * .7),
   aim: position => {
     if (!downAt?.moved) { steering.rebase(); return; }
-    setControl(state.selected, position);
+    if (downAt.grab || downAt.spent) return;
+    setControl(state.selected, position, downAt.id);
     if (position < 0 || position > 1) steering.rebase();
   },
   settle: 0,
   mouse: event => {
-    if ((event.buttons & 1) && mouseX !== null && downAt?.moved) {
-      setControl(state.selected, state.values[state.selected] + (event.clientX - mouseX) / (canvas.clientWidth * .7));
+    if ((event.buttons & 1) && mouseX !== null && downAt?.moved && !downAt.grab && !downAt.spent) {
+      setControl(state.selected, here() + (event.clientX - mouseX) / (canvas.clientWidth * .7), downAt.id);
       mouseX = event.clientX;
     }
   },
@@ -475,8 +625,9 @@ function paint(time) {
   ctx.setTransform(w / 360, 0, 0, h / 400, 0, 0);
   // The part the dial moves is ringed whenever the bench holds more than one part, so a lone mirror beside a fixed
   // prism reads as the thing to turn.
-  const selectedPart = controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
-  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted);
+  const selectedPart = mode === 'free' ? -1 : controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
+  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted, turns.before());
+  if (mode === 'free') free.overlay(ctx);
   if (fxLive()) effects(ctx, fx);
   redraw = false;
 }
@@ -486,8 +637,12 @@ const glowing = () => fxLive() || state.won || !!ghost || state.targets.some(tar
 // ---------- results and sharing ----------
 const turnWords = n => t(n === 1 ? 'turn1' : 'turnN', { n });
 function finishPlate() {
+  turns.settle();
+  // A plate whose parts left their start took at least one turn, whatever counted it: a best is never 0.
+  if (state.turns < 1 && state.values.some((v, c) => v !== state.start[c])) state.turns = 1;
   rec.event('plate-exposed', { level: state.id, mode, seconds: Math.round(state.elapsed * 10) / 10, turns: state.turns, par: parInfo.par });
   let saved = true, wasDark = false;
+  shownRun = liveRun();
   if (mode === 'daily' && !pastDay) {
     const was = dailySave();
     const mine = { day: benchDay, turns: state.turns, par: parInfo.par, seconds: Math.round(state.elapsed * 10) / 10 };
@@ -498,7 +653,13 @@ function finishPlate() {
     if (!newer) {
       const keep = same && was.turns <= mine.turns ? { ...was } : { ...mine };
       keep.first = same && was.first ? was.first : same ? { turns: was.turns, seconds: was.seconds } : { turns: mine.turns, seconds: mine.seconds };
-      saved = writeJson(key + 'daily', keep);
+      // The daily's record first, written as it always was, then the run (streak.js saveDaily). The day the bench is
+      // exposed on is the page's UTC day now, not the day it was opened on; a bench finished after its own day gives
+      // no credit. When the run cannot be written the card shows the run as storage holds it and says the progress is
+      // this session's.
+      const done = saveDaily({ run: () => readJson(key + 'streak', null), putDaily: v => writeJson(key + 'daily', v), putRun: v => writeJson(key + 'streak', v) }, keep, benchDay, nowDay());
+      shownRun = runAlive(done.run, nowDay());
+      saved = done.saved;
     }
   } else if (mode !== 'daily') {
     high = Math.max(high, lastPlate(), Math.min(COUNT, state.id + 1));
@@ -530,6 +691,7 @@ function finishPlate() {
   const finale = mode === 'plates' && (state.id === COUNT || wasDark && high === COUNT && Number.isFinite(best()[COUNT]) && !firstDark());
   const dark = finale ? firstDark() : 0;
   pips(finale);
+  if (mode === 'daily' && !pastDay) { el('teaser').textContent = runLine(shownRun); el('optics').textContent = ''; }
   el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
   el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
   el('next').onclick = () => restart(mode === 'daily' ? high : finale ? dark || 1 : state.id + 1, 'plates');
@@ -633,7 +795,7 @@ function showShare(words) {
 function advance(now) {
   const dt = Math.max(0, (now - previous) / 1000);
   previous = Math.max(previous, now);
-  if (screen !== 'play') return;
+  if (screen !== 'play' || mode === 'free') return; // the free bench has no clock: nothing charges and nothing is won
   if (state.won) {
     reveal += dt;
     if (reveal > (reducedMotion.matches ? .45 : 1.4)) show('result');
@@ -660,10 +822,10 @@ rec.toggle(document.querySelector('#paused .card'));
 texts();
 // ?labPlate=N&labRunSource=agent (docs/agent-play.md) opens plate N, for a tester going back to one plate.
 const asked = new URLSearchParams(location.search), labPlate = asked.get('labRunSource') === 'agent' ? Number(asked.get('labPlate')) : 0;
-open(Number.isInteger(labPlate) && labPlate >= 1 && labPlate <= COUNT ? labPlate : high, asked.has('daily') ? 'daily' : 'plates', today);
+open(Number.isInteger(labPlate) && labPlate >= 1 && labPlate <= COUNT ? labPlate : high, asked.has('free') ? 'free' : asked.has('daily') ? 'daily' : 'plates', today);
 paint(0);
 window.splitlightState = () => ({
-  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: state.values[state.selected], values: state.values.slice(), selected: state.selected,
+  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: here(), free: mode === 'free' ? { items: free.items(), selected: free.index() } : undefined, values: state.values.slice(), selected: state.selected,
   elapsed: state.elapsed, started: state.started, won: state.won, screen, sound: audible, turns: state.turns, par: parInfo.par, charge: state.charge,
   hinted: aid.hinted, plates: set.get('plates'), look,
   targets: state.targets.map(target => ({ ...target })),

@@ -424,3 +424,19 @@ Gentle reaction times at ranks 0–7 went from 829, 829, 652, 465, 375, 325, 295
   round. This won 200/200 Balloon duels. The bot reached the red in 3/200.
 - Open: the two points above and whether Hot Seed rewards enough skill (careful beats clumsy 56%/63%) are owner
   questions in lab-xysk. Option (a) for Firefly Catch is in place but does not remove the opener's edge.
+
+## 2026-12-22 — practice, and three tester notes (lab-mvzr, parent lab-oyaz)
+
+- **Practice** (menu, fourth button). A list of the duels open on the ladder (`unlockedAt(save.ladder.top)`: that is how "met" is read), each with its `g-<kind>` line. One duel plays again and again until the player leaves by Pause (Another duel, or Menu). `main.js` holds it all: `practice`, `startPractice`, `practiceMatch`, `endPractice`, `practiceStrip`. `sim.js`, `brain.js`, `ladder.js`, `net.js` and `friend.js` are untouched.
+- The other side is a setting on the practice card, **Other side**: `slow` (default; the gentle rank-0 bot with reaction ×1.6, tap rate ×0.6, paddle speed ×0.7) or `none` (nobody moves). It is its own `kit/settings.js` instance, saved in the new key `duel:set:partner`, and goes into practice records only.
+- With nobody opposite, Seed launch would sit until its limit after the player's five shots (both sides must shoot), so nobody's five shots go at once for no points when the player's are done.
+- Practice is not untimed in the rules: each duel keeps its own limit (14 to 20 s) and then starts again. The card says so. Removing the limit means a rules change in `sim.js`, which was out of scope.
+- Review fixes (2026-12-22): the Sound switch on practice's pause card writes `duel-save` only (the Sound choice), never `duel-ladder`; the keyboard's paddle goes home (`homeKeys`) when any match or practice starts (it leaked between matches before practice existed too); the status line says "Got it!" or "Again!" after a practice duel; with `?seed=` practice counts its own seeds (`practiceNo`), so seeded ladder and friend matches open as they would without it.
+- Known, older than practice: a page loaded with `?room=CODE` joins that room again on every reload for a returning player (startup, last lines of `main.js`), also after the friend card was left by Back. Practice does not change this; reloading mid-practice on such an address reopens the room.
+- The lab recorder records practice like any run (intended); only the friend relay stays closed.
+- Nothing is saved: practice never calls `load`, `store` or `endMatch`, shows no first-time hint (`duel:hint`), opens no room, and ends its record as `left` (the one outcome the homes' `hub:results` does not count). Its start record carries `practice: <kind>` and `partner`; its `duel` events carry `practice: true` and `solo: false`. Leave both out of ladder numbers.
+- The score strip shows no pips in practice: "Practice · nothing counts", then "Practice · won 2 of 3". The result says "Got it!" or "Again!" with no "+1".
+- **Quick draw's unexplained point**: when one side taps before the light, the side that waited now reads "Their mistake: point!" (the Snap line) while the other reads "Too soon!". Quick draw is not in the friend deck.
+- **The ladder cut off The Final**: the list was capped at 52vh. It now takes the height the card has (`max(52vh, 100dvh - 18.5em)`), so a phone 839 px tall shows all eight ranks; on a shorter one the list scrolls and an arrow at its foot (`.levels.more`, `moreBelow` in `main.js`) says there is more.
+- **The result card shows no score**: already fixed before this round (`#score0`, "You 3–1 Bot").
+- Check: `node check.mjs chromium practice` runs the practice steps alone (storage byte for byte before and after, by touch, keyboard and mouse, for a returning and a new player; no WebSocket opened). In a full run they come after `desktop()`.

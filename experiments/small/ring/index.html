@@ -46,7 +46,13 @@
   #nights[hidden] { display: none; }
   #nightName { display: inline-block; min-width: 7em; }
   button.step { font-size: 1.5em; min-width: 44px; text-decoration: none; padding: 0 .4em; }
-  #nightNote:empty { display: none; }
+  #nightNote:empty, #pauseGoal:empty, #stillNote:empty { display: none; }
+  #stillNav[hidden], #optsNext[hidden] { display: none; }
+  .pair button { min-width: 0; padding: .5em .95em; margin: .28em .12em; font-size: .92em; }
+  .setting { margin: .7em 0; }
+  .setting b { font-weight: normal; opacity: .8; font-size: .9em; }
+  .setting button { min-width: 0; padding: .35em .9em; margin: .2em .15em; font-size: .92em; }
+  .setting button.on { background: #ffb45a; color: #2a1606; border-color: #ffb45a; }
   /* Phones up to 760 px tall (320x568 to 390x760): the whole menu, with the way home, the night chooser and the lab notice, fits without scrolling. */
   @media (max-height: 620px) { #menu > div > p:nth-of-type(2) { display: none; } }
   @media (max-height: 760px) {
@@ -58,7 +64,9 @@
     #menu > div:has(#nights:not([hidden])) > p:nth-of-type(2) { display: none; }
     #menu button { min-height: 44px; padding: .25em 1em; margin: .1em; }
     #menu button.main { font-size: 1.1em; }
-    #menu button.line { padding: 0 .5em; }
+    #menu button.line { padding: 0 .45em; }
+    #menu .pair button { padding: .25em .7em; font-size: .86em; }
+    #stillNote, #stillNote + br, .pair br { display: none; }
     #menu .quiet { font-size: .8em; }
     #menu .kit-home { min-height: 36px !important; }
     #menu .lab-notice { margin-top: .2em !important; font-size: 11px !important; }
@@ -79,9 +87,16 @@
   <p id="nightNote" class="quiet"></p>
   <p><button id="daily" data-i18n="daily">Today's meadow</button><br><span id="dailyNote" class="quiet"></span></p>
   <p><button id="endless" data-i18n="endless">Endless meadow</button><br><span id="endlessNote" class="quiet"></span></p>
-  <p><button id="orb" class="orb" data-i18n="orbBtn">New: the red orb</button></p>
+  <p class="pair"><button id="orb" class="orb" data-i18n="orbBtn">The red orb</button><button id="still" data-i18n="stillBtn">Still meadow</button><br><span id="stillNote" class="quiet"></span></p>
   <p id="best" class="quiet"></p>
-  <p><button id="sound" class="line">Sound: on</button><button id="lang" class="line langbtn"></button></p>
+  <p><button id="sound" class="line">Sound: on</button><button id="lang" class="line langbtn"></button><button id="opts" class="line" data-i18n="opts">Options</button></p>
+</div></div>
+<div id="options" class="screen veil"><div>
+  <h2 data-i18n="optsTitle">Options</h2>
+  <div id="setPanel"></div>
+  <p class="quiet" data-i18n="optsNote"></p>
+  <p id="optsNext" class="quiet" data-i18n="optsNext" hidden></p>
+  <p><button id="optsBack" class="main" data-i18n="back">Back</button></p>
 </div></div>
 <div id="orbCard" class="screen veil"><div>
   <div class="eyebrow" data-i18n="orbNew">A new piece</div>
@@ -95,10 +110,11 @@
 <div id="paused" class="screen veil"><div>
   <h2 data-i18n="paused">Paused</h2>
   <p id="pauseLine" class="quiet"></p>
+  <p id="pauseGoal" class="quiet"></p>
   <p><button id="resume" class="main" data-i18n="resume">Resume</button></p>
   <p><button id="restart" data-i18n="restart">Restart</button></p>
   <p><button id="toMenu" data-i18n="menu">Menu</button></p>
-  <p><button id="sound2" class="line">Sound: on</button><button id="lang2" class="line langbtn"></button></p>
+  <p><button id="sound2" class="line">Sound: on</button><button id="lang2" class="line langbtn"></button><button id="opts2" class="line" data-i18n="opts">Options</button></p>
 </div></div>
 <div id="end" class="screen veil"><div>
   <div id="endTop" class="eyebrow">Dawn</div>
@@ -108,6 +124,7 @@
   <div class="stats"><div><b id="total">0</b><span data-i18n="total">total</span></div><div><b id="bestRing">0</b><span data-i18n="bestRing">best ring</span></div></div>
   <p id="endLine" class="quiet"></p>
   <p><button id="again" class="main" data-i18n="again">Play again</button></p>
+  <p id="stillNav" class="pair" hidden><button id="stillPrev" data-i18n="stillPrev">‹ Earlier</button><button id="stillNext" data-i18n="stillNext">Next meadow ›</button></p>
   <p><button id="savePic" data-i18n="savePic">Save picture</button><button id="endMenu" data-i18n="menu">Menu</button></p>
   <p id="saveNote" role="status"></p>
 </div></div>

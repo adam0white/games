@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 const file = new URL('./sim.js', import.meta.url);
 let sim = await import(file);
 // --mutate breaks the mesh (coarse grains pass). --mutate=hand makes the hand lose the grains it pours.
-// --mutate=trickle stops a held handful from pouring until the finger lifts. Each must fail a claim below.
+// --mutate=trickle stops a held handful from pouring until the finger lifts. --mutate=wind stills the wind of the far beds.
+// Each must fail a claim below. --long plays 200 far beds and 400 days instead of 48 and 60.
 const mutation = process.argv.find(a => a.startsWith('--mutate'))?.split('=')[1] ?? (process.argv.includes('--mutate') ? 'mesh' : null);
 if (mutation) {
   const code = await readFile(file, 'utf8');
@@ -12,6 +13,7 @@ if (mutation) {
     mesh: ["const solid = grain < 5 ? 0 : 2;", 'const solid = 2;'],
     hand: ["      const particle = grains.pop();\n      s.cells[i] = particle % 16;", "      const particle = grains.pop();\n      if (grains.length % 9 === 0) continue;\n      s.cells[i] = particle % 16;"],
     trickle: ["  if (!s.scoop.length || (h.moved < 4 && h.age < 30)) return;", "  return;"],
+    wind: ["  const gust = s.wind && s.ticks % s.windEvery === 0 ? s.wind : 0;", "  const gust = 0;"],
   };
   const [from, to] = cuts[mutation] || [];
   assert.ok(from && code.includes(from), 'could not locate the rule for mutation ' + mutation);
@@ -362,3 +364,144 @@ console.log('Same-seed replay matches every state field; adjacent seed differs.'
   assert.equal(s.status, 'won', 'the hints dig an overburied seed out again');
 }
 console.log('Recoveries: buried release, bottom-row hand, board past its stop, bed 6 hint, overburied seed hints: all hold.');
+
+// ---- Past bed 10 (2026-12-22): far beds and the day's bed, made by beds.js ----
+const { farBed, dailyBed, KINDS, FAR_FROM, FAR_MAX } = await import('./beds.js');
+const kindOf = b => b.hopper ? 'hopper' : b.byHand ? 'hand' : b.stop ? 'stop' : b.kind;
+for (let level = 0; level <= 10; level++) {
+  const s = create(level, 5);
+  assert.ok(s.bed === BEDS[level] && s.wind === 0, 'beds 0 to 10 are the fixed ones, with no wind');
+}
+// These three are frozen: a far bed and a day keep meaning the same bed for every player (AGENTS.md, consistency).
+// If one fails, the generator changed: put the change behind a dated switch instead of moving the pin.
+assert.equal(JSON.stringify(farBed(11)), '{"kind":"pile","x":59,"base":122,"markY":107,"words":7,"id":"far:11","far":11,"level":11,"seed":935462578}');
+assert.equal(JSON.stringify(farBed(27)), '{"kind":"sieve","fineShare":0.58,"target":140,"words":4,"id":"far:27","far":27,"level":27,"seed":3250921095}');
+assert.equal(JSON.stringify(dailyBed('2026-12-24')), '{"kind":"sieve","fineShare":0.49,"target":100,"words":4,"wind":-1,"windEvery":2,"id":"daily:2026-12-24","daily":"2026-12-24","level":100,"seed":2584183255}');
+// One hash over 200 far beds and 400 days covers every kind and every number.
+{
+  const { fnv1a } = await import('../../kit/seed.js');
+  const all = [...Array.from({ length: 200 }, (_, i) => farBed(FAR_FROM + i)), ...Array.from({ length: 400 }, (_, i) => dailyBed(new Date(Date.UTC(2026, 11, 20) + i * 864e5).toISOString().slice(0, 10)))];
+  assert.equal(fnv1a(JSON.stringify(all)), 2647689698, 'the made beds changed: 200 far beds and 400 days must stay as shipped');
+}
+for (let round = 0; round < 30; round++) {
+  const kinds = Array.from({ length: KINDS.length }, (_, i) => kindOf(farBed(FAR_FROM + round * KINDS.length + i)));
+  assert.deepEqual([...kinds].sort(), [...KINDS].sort(), 'each round of far beds holds every kind once');
+}
+for (let n = FAR_FROM; n < FAR_FROM + 4000; n++) assert.notEqual(kindOf(farBed(n)), kindOf(farBed(n + 1)), 'two far beds in a row are different kinds: ' + n);
+// A stored far number of any size costs nothing to open and is read as the last far bed.
+{
+  const began = performance.now(), huge = farBed(Number.MAX_SAFE_INTEGER);
+  assert.equal(huge.far, FAR_MAX);
+  assert.ok(performance.now() - began < 50, 'a huge far number opens at once');
+  assert.throws(() => dailyBed('2026-13-45'), RangeError, 'a day that is not a day makes no bed');
+}
+const dayAt = n => new Date(Date.UTC(2026, 11, 20) + n * 864e5).toISOString().slice(0, 10);
+for (let n = 0; n < 800; n++) assert.notEqual(kindOf(dailyBed(dayAt(n))), kindOf(dailyBed(dayAt(n + 1))), 'two days in a row are different kinds: ' + dayAt(n));
+// Wind: a grain let go at rest lands where drift() says, and nowhere else. No grain is lost.
+for (const [wind, windEvery] of [[-1, 2], [1, 3]]) {
+  const t = emptyTray(); t.wind = wind; t.windEvery = windEvery;
+  t.cells[40 * W + 60] = 1;
+  wait(t, 200);
+  const at = t.cells.findIndex(g => g), want = 60 + sim.drift(t, H - 2 - 40);
+  assert.equal(count(t.cells), 1);
+  assert.ok(Math.abs(at % W - want) <= 1 && at % W !== 60, `the wind carries a falling grain: landed at ${at % W}, expected ${want}`);
+}
+// A flipped jar wants blue first: ochre under blue does not win it, blue under ochre does.
+{
+  const bed = { kind: 'layers', flip: true, words: 'Flip', id: 'test:flip', level: 50, seed: 9 };
+  const wrong = create(50, 9, { bed });
+  for (let k = 0; k < 16; k++) { const x = k < 8 ? 20 : 100; stroke(wrong, x, columnTop(wrong, x) + 3, 60, 94); wait(wrong, 150); }
+  assert.ok(wrong.goal.ochre >= wrong.goal.need && wrong.goal.blue >= wrong.goal.need && wrong.status === 'play', 'ochre first does not win a flipped jar');
+}
+function playMade(bed) {
+  const s = create(bed.level, bed.seed, { bed }), initial = s.total;
+  wait(s, 60);
+  let n = 0;
+  for (; n < 60 && s.status === 'play'; n++) {
+    const h = s.hint;
+    stroke(s, h.x, h.y, h.toX, h.toY);
+    if (s.goal.topLine) { wait(s, 16); for (let i = 0; i < 900 && s.status === 'play' && s.progress < 0.95 && Math.abs(s.gate.x - s.goal.x) > 10; i++) step(s); }
+    else wait(s, s.gate && s.kind === 'glass' ? 1000 : 120);
+  }
+  wait(s, 600);
+  assert.equal(mass(s), initial, 'mass on ' + bed.id);
+  assert.equal(s.status, 'won', `the hint-following player clears ${bed.id}: ${JSON.stringify(bed)}`);
+  return n;
+}
+const long = process.argv.includes('--long'), strokesBy = {};
+const made = [...Array.from({ length: long ? 200 : 48 }, (_, i) => farBed(FAR_FROM + i)), ...Array.from({ length: long ? 400 : 60 }, (_, i) => dailyBed(dayAt(i)))];
+for (const bed of made) (strokesBy[kindOf(bed) + (bed.wind ? ' in wind' : '')] ||= []).push(playMade(bed));
+console.log(`Past bed 10: ${made.length}/${made.length} made beds won by following the hint (${long ? 200 : 48} far beds, ${long ? 400 : 60} days). Strokes:`,
+  Object.entries(strokesBy).map(([k, v]) => `${k} ${Math.min(...v)}-${Math.max(...v)} (${v.length})`).join(', '));
+
+// Slow hands (2026-12-22). A hand that takes two seconds over a carry pours its sand out on the way: by default it does
+// not finish the middle beds. With Touch pouring "When lifted" (the page holds the handful until the finger lifts, as
+// here: speed kept up and the drip cleared each tick) the same slow hand finishes them. The default is unchanged.
+function slowHand(level, ticks, lift, max = 30) {
+  const s = create(level, 553 + level * 971); wait(s, 60);
+  let n = 0;
+  for (; n < max && s.status === 'play'; n++) {
+    const h = s.hint; press(s, h.x, h.y);
+    for (let j = 1; j <= ticks; j++) {
+      move(s, h.x + (h.toX - h.x) * j / ticks, h.y + (h.toY - h.y) * j / ticks);
+      if (lift) { s.hand.speed = Math.max(s.hand.speed || 0, 2); s.hand.drip = 0; }
+      step(s);
+    }
+    release(s); wait(s, 150);
+  }
+  wait(s, 600);
+  assert.equal(mass(s), s.total);
+  return s.status === 'won' ? n : 0;
+}
+const slowRows = [4, 7, 8, 9].map(level => {
+  const rest = slowHand(level, 120, false), lift = slowHand(level, 120, true);
+  assert.ok(lift > 0 && lift <= 12, `a two-second carry that pours when lifted clears bed ${level}`);
+  return `bed ${level}: at rest ${rest || 'not in 30'}, when lifted ${lift}`;
+});
+assert.equal(slowHand(4, 120, false), 0, 'by default a two-second carry does not clear bed 4 in 30 handfuls (the reason the setting exists)');
+console.log('Two-second carries, handfuls to clear:', slowRows.join('; '));
+
+// What "fewest" counts (2026-12-23, tally.js). One press that takes a handful, lets it pour out at rest and takes a
+// second one without lifting has taken two handfuls, not one: counting presses let a single unbroken press clear
+// bed 4 and far bed 11 "in 1 move".
+{
+  const { counter, realDay } = await import('./tally.js');
+  // One press, three trips: dig down at the cue, carry to its end, stay until the handful has poured (or, where a
+  // resting hand keeps some, for 150 ticks), come back and dig again without lifting.
+  const chained = level => {
+    const s = level > 10 ? (b => create(b.level, b.seed, { bed: b }))(farBed(level)) : create(level, 553 + level * 971);
+    wait(s, 60);
+    const c = counter(), h = { ...s.hint }, seen = [];
+    const go = (x1, y1, x2, y2, ticks) => { for (let j = 1; j <= ticks; j++) { move(s, x1 + (x2 - x1) * j / ticks, y1 + (y2 - y1) * j / ticks); c.see(s.hand); step(s); c.see(s.hand); } };
+    press(s, h.x, h.y); c.see(s.hand);
+    for (let trip = 0; trip < 3 && s.status === 'play'; trip++) {
+      go(h.x, h.y, h.x, h.y + 8, 6);
+      const took = s.hand.load;
+      go(h.x, h.y + 8, h.toX, h.toY, 14);
+      for (let j = 0; j < 150 && s.hand.load > 0 && s.status === 'play'; j++) { step(s); c.see(s.hand); }
+      seen.push([took, s.hand.load]);
+      go(h.toX, h.toY, h.x, h.y - 6, 14);
+    }
+    release(s); c.see(s.hand);
+    assert.equal(mass(s), s.total);
+    return { counted: c.n, seen };
+  };
+  for (const level of [4, 11]) {
+    const run = chained(level), trips = run.seen.filter(([took]) => took > 0).length;
+    assert.ok(trips >= 2, `the unbroken press took sand on at least two trips on bed ${level}: ${JSON.stringify(run.seen)}`);
+    assert.ok(run.counted >= trips, `one unbroken press on bed ${level} counts each handful (${run.counted} for ${trips} trips: ${JSON.stringify(run.seen)}), not 1`);
+  }
+  const c = counter();
+  assert.equal(c.see({ down: true, load: 0 }), 0, 'a press on nothing is not counted');
+  assert.equal(c.see({ down: true, load: 3 }), 1);
+  assert.equal(c.see({ down: true, load: 90 }), 1, 'a handful that grows is one handful');
+  assert.equal(c.see({ down: true, load: 87 }), 1);
+  assert.equal(c.see({ down: true, load: 89 }), 1, 'a few grains dripped and taken again are the same handful');
+  assert.equal(c.see({ down: true, load: 40 }), 1);
+  assert.equal(c.see({ down: true, load: 75 }), 2, 'sand taken after pouring is a second handful, though the first had not run out');
+  assert.equal(c.see({ down: false, load: 0 }), 2);
+  assert.equal(c.see({ down: true, board: true, load: 0 }), 3, 'taking the board counts');
+  assert.equal(c.see({ down: true, board: true, load: 0 }), 3);
+  assert.deepEqual(['2026-12-24', '2026-13-45', '2026-02-30', '24-12-2026', '', null].map(realDay), ['2026-12-24', '', '', '', '', ''], 'only a real calendar day is a day');
+  console.log('One unbroken press: every handful it takes on bed 4 and far bed 11 is counted.');
+}

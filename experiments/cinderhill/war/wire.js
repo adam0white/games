@@ -7,7 +7,7 @@ import { act, THINK_EVERY } from './ai.js';
 import { MISSIONS } from './tables.js';
 import { TEAMS, CMD, TICK_HZ as HZ } from './sim.js';
 
-export const WIRE = 3; // raise when simulation, AI, mission or wire rules change
+export const WIRE = 4; // raise when simulation, AI, mission or wire rules change
 export const START = 0, HELLO = -1; // wire-only types: the match begins on the next room tick; a seat says which colony it plays
 const SCALARS = ['team', 'trail', 'level', 'kind', 'on', 'mode', 'x', 'y', 'special', 'hold', 'craft', 'caste', 'share', 'dig', 'branch'];
 const LISTS = ['points', 'cells', 'under'];

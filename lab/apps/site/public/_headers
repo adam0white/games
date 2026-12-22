@@ -14,7 +14,7 @@
 
 /lab/identity/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'; frame-ancestors https://adamwhite.work https://*.adamwhite.work https://pocketpicnic.party; object-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'; frame-ancestors https://human.adamwhite.work https://play.adamwhite.work https://pass.adamwhite.work https://murmur.adamwhite.work https://stairwell.adamwhite.work https://hearsay.adamwhite.work https://goodhands.adamwhite.work https://glance.adamwhite.work https://rope.adamwhite.work https://repair.adamwhite.work https://valley.adamwhite.work https://warren.adamwhite.work https://neighbours.adamwhite.work https://commonstead.adamwhite.work https://smoke.adamwhite.work https://word.adamwhite.work https://child.adamwhite.work https://days.adamwhite.work https://lefthand.adamwhite.work https://pocketpicnic.party; object-src 'none'
   ! X-Frame-Options
   ! Cross-Origin-Resource-Policy
   Cross-Origin-Resource-Policy: same-site

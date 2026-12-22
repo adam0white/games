@@ -86,3 +86,30 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
   body[data-screen=game] #game{grid-column:2;grid-row:1/5}
   body[data-screen=game] #board{width:100%;grid-column:1}
 }
+#map{display:grid;grid-template-columns:1.55fr repeat(3,1fr);align-items:center;gap:5px;margin:9px 0}
+#map b{font:700 16px/1.1 Georgia,serif}
+#map button{padding:4px;line-height:1.05;font-variant-numeric:tabular-nums}
+#map button[data-status=shut][aria-pressed=false]{background:#142e37;color:#c4d3d6;border-color:#344c56}
+#map button[data-status=cleared]{color:var(--foam)}
+#map span{display:block;font-size:12px;color:var(--amber);letter-spacing:.1em}
+#goals,#progress,#results{display:grid;gap:3px;background:#10242f;padding:7px 10px;border-radius:10px;color:var(--foam);font-size:14px;font-weight:700}
+:is(#goals,#progress,#results) span{color:var(--paper);font-weight:500}
+#jobs{display:flex;gap:4px;margin:4px 0}
+#jobs button{flex:1;padding:3px;font-size:14px}
+#tip{font-size:14px;font-weight:650;color:var(--foam);margin:3px 0}
+#roofs small{color:inherit;letter-spacing:0;text-transform:none}
+#forecast{flex-wrap:wrap}
+#voice{overflow-wrap:anywhere}
+@media(max-height:860px){
+  body[data-screen=game] #board{max-width:min(100%,40svh);margin:auto}
+  #forecast,#pick,#effect{font-size:13px;margin:4px 0}
+  #voice{font-size:15px;min-height:46px}
+  #crew button{padding:5px 2px;font-size:13px}
+  #crew b{font-size:14px}
+}
+@media(max-height:735px){
+  body[data-screen=game] #board{max-width:clamp(270px,39svh,320px)}
+  #tip,#forecast,#pick,#effect{font-size:12px}
+  #voice{font-size:14px}
+  #roofs span{font-size:12px;padding:2px}
+}

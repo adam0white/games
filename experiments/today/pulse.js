@@ -21,10 +21,13 @@ const row = r => (r && typeof r === 'object' && str(r.n) && Number.isFinite(r.s)
 export function model(pulse, now = Date.now()) {
   const p = pulse && typeof pulse === 'object' ? pulse : {};
   const order = Object.keys(BOARDS);
+  const botRows = [];
   const boards = (Array.isArray(p.boards) ? p.boards : [])
     .filter((b, i, list) => b && Object.hasOwn(BOARDS, b.game) && list.findIndex(x => x?.game === b.game) === i) // one per game
     .map(b => {
       const rows = (Array.isArray(b.rows) ? b.rows : []).map(row).filter(Boolean).sort((a, z) => z.s - a.s);
+      // Rooms can use every labelled bot, including those below par.
+      for (const r of rows) if (r.bot) botRows.push({ game: b.game, ...r });
       // The best TOP people, and the best bot apart as the par to beat: the bots never take a person's row.
       const par = rows.find(r => r.bot) ?? null;
       return { game: b.game, href: BOARDS[b.game], daily: b.daily === true, today: counted(b.today) && counted(p.people) ? b.today : 0, rows: rows.filter(r => !r.bot).slice(0, TOP), par };
@@ -38,7 +41,7 @@ export function model(pulse, now = Date.now()) {
   // What the root page says about Today's river, with no name in it: the best person's score, else the bots' par.
   const river = boards.find(b => b.game === 'lantern-daily') ?? null;
   const top = river && (river.rows[0] ? { game: river.game, s: river.rows[0].s, bot: false } : river.par ? { game: river.game, s: river.par.s, bot: true } : null);
-  return { day: /^\d{4}-\d{2}-\d{2}$/.test(str(p.day)) ? p.day : null, boards, river, feed, people, top, now };
+  return { day: /^\d{4}-\d{2}-\d{2}$/.test(str(p.day)) ? p.day : null, boards, botRows, river, feed, people, top, now };
 }
 // A people count is shown only from PEOPLE_MIN up; a pulse without the server's people line shows none.
 const counted = n => Number.isInteger(n) && n >= PEOPLE_MIN;
@@ -89,7 +92,7 @@ export function ago(t, now, lang = 'en') {
 export function el(doc, tag, cls, text) {
   const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e;
 }
-const botChip = (doc, t) => el(doc, 'span', 'bot', t('bot'));
+export const botChip = (doc, t) => el(doc, 'span', 'bot', t('bot'));
 // A score as its game says it. Seed Sling's board score is 1,000,000 - seeds x 1,000 - seconds (sling/sim.js score(),
 // fewer seeds first, then time), so 994,996 is "5 seeds, 4s", in the words of the game's own result line. Any other game,
 // or a Sling number that does not decode, is the plain number.

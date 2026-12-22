@@ -49,7 +49,11 @@ export const CLUB = {
 //   live: games played at the same moment (a relay or race room, nothing kept): a table for one is shown for liveMs.
 //         A turn-based table keeps its moves for a day (table.mjs TABLE.idleMs), and is shown that long.
 //   hereMs: a member is "here" for this long after their page last asked for the room.
-export const CLUB_ROOM = { games: ['pitch', 'duel', 'pair', 'lantern-race'], live: ['duel', 'lantern-race'], tables: 6, hereMs: 90_000, liveMs: 20 * 60_000, turnMs: 24 * 3600_000, labels: 32 };
+export const CLUB_ROOM = {
+  games: ['pitch', 'duel', 'pair', 'lantern-race'], live: ['duel', 'lantern-race'], tables: 6,
+  hereMs: 90_000, liveMs: 20 * 60_000, turnMs: 24 * 3600_000, labels: 32,
+  monthly: 300_000, report: 200,
+};
 // Eight characters from 32 that cannot be misread (no I, O, 0, 1): about 10^12 codes, made on the server.
 export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
@@ -160,6 +164,53 @@ export function clubLeave(sql, k, now) {
   return { ok: true, empty: members(sql) === 0 };
 }
 // ---------- the club's room (CLUB_ROOM) ----------
+const roomUsage = sql => JSON.parse(meta(sql, 'roomUsage') || '{}');
+// Count every request reaching an existing club, including refusals. Keep the increment and the route's SQL
+// together before the first await. A guessed code must never create storage.
+export function roomRequest(sql, env, now, run, reporting) {
+  if (!clubExists(sql)) return { out: { ok: false, why: 'none' } };
+  const stamped = utcDay(now).slice(0, 7), usage = roomUsage(sql);
+  const month = usage.month > stamped ? usage.month : stamped; // charge late arrivals to the current month
+  if (usage.month === month && usage.closed) return { out: { ok: false, why: 'rest', month } };
+  const n = usage.month === month ? usage.n + 1 : 1;
+  setMeta(sql, 'roomUsage', JSON.stringify({ month, n }));
+  const out = run(sql);
+  return { out, report: !reporting && n % CLUB_ROOM.report === 0 ? reportRoom(sql, env, month, n) : null };
+}
+async function reportRoom(sql, env, month, n) {
+  try {
+    while (n >= CLUB_ROOM.report) {
+      const closed = await clubObject(env, 'count').roomSpend(month, n);
+      if (!clubExists(sql)) return; // the last member left during the RPC
+      const usage = roomUsage(sql);
+      if (usage.month === month) {
+        usage.n = Math.max(0, usage.n - n); // a late answer for an earlier club with this code must not leave a debt
+        usage.closed = closed;
+        setMeta(sql, 'roomUsage', JSON.stringify(usage));
+        if (closed) return;
+      }
+      // Another batch may already be due, even in a new month.
+      month = usage.month;
+      n = usage.n - usage.n % CLUB_ROOM.report;
+    }
+  } catch (error) {
+    // Keep n for the next multiple. A lost reply can count the batch twice on retry.
+    // Closing slightly early is safe for a cost guard.
+    console.error(error);
+  }
+}
+
+// Only on club:count. No outbound calls. A delayed report cannot replace a newer month's total.
+export function roomSpend(sql, month, n, limit = CLUB_ROOM.monthly) {
+  sql.exec('CREATE TABLE IF NOT EXISTS club_room_spend (id INTEGER PRIMARY KEY, month TEXT NOT NULL, total INTEGER NOT NULL)');
+  const last = sql.exec('SELECT month, total FROM club_room_spend WHERE id = 1').toArray()[0];
+  if (last && last.month > month) return false;
+  const before = last?.month === month ? last.total : 0, total = before + n;
+  sql.exec('INSERT OR REPLACE INTO club_room_spend (id, month, total) VALUES (1, ?, ?)', month, total);
+  if (before < limit && total >= limit) console.warn(JSON.stringify({ event: 'club_room_closed', month, total, limit }));
+  return total >= limit;
+}
+
 // club_seen: when each member's page last asked for the room. A quiet look (q: true) is kept as a time below zero: it
 // lists nobody, and an older ordinary look that arrives after it cannot undo it (the newest look by request time wins).
 // club_tables: the tables members set: the game, the game's own four-letter code, who set it and when.
@@ -192,7 +243,6 @@ export function roomLabel(k) {
 const isMember = (sql, k) => sql.exec('SELECT 1 FROM club_members WHERE k = ?', k).toArray().length > 0;
 /** The room, for a member: today's rows (as clubRead), who is here and the tables that are set. quiet: look without being listed. */
 export function clubRoom(sql, k, now, quiet = false) {
-  if (!clubExists(sql)) return { ok: false, why: 'none' };
   if (!isMember(sql, k)) return { ok: false, why: 'member' };
   roomTables(sql, now);
   sql.exec('INSERT INTO club_seen (k, t) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t WHERE abs(club_seen.t) < abs(excluded.t) OR (abs(club_seen.t) = abs(excluded.t) AND excluded.t < 0)', k, quiet ? -now : now); // on a tie the quiet look wins
@@ -208,7 +258,6 @@ export function clubRoom(sql, k, now, quiet = false) {
 }
 /** A member sets a table. One per member per game (a new one takes the old one's place); at most CLUB_ROOM.tables a club. */
 export function clubTable(sql, { k, g, code }, now) {
-  if (!clubExists(sql)) return { ok: false, why: 'none' };
   if (!isMember(sql, k)) return { ok: false, why: 'member' };
   roomTables(sql, now);
   // A table another member already set under this code stays theirs: the page then just sits down at it.
@@ -224,7 +273,6 @@ export function clubTable(sql, { k, g, code }, now) {
 }
 /** A member takes their own table away. */
 export function clubUntable(sql, { k, code }, now) {
-  if (!clubExists(sql)) return { ok: false, why: 'none' };
   if (!isMember(sql, k)) return { ok: false, why: 'member' };
   roomTables(sql, now);
   sql.exec('DELETE FROM club_tables WHERE code = ? AND k = ?', code, k);
@@ -369,7 +417,16 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
     let out;
     try {
       const club = clubObject(env, q.c);
-      out = kind === 'room' ? await club.clubRoom(q.k, now, q.quiet) : kind === 'table' ? await club.clubTable({ k: q.k, g: q.g, code: q.code }, now) : await club.clubUntable({ k: q.k, code: q.code }, now);
+      const run = at => kind === 'room' ? club.clubRoom(q.k, at, q.quiet) : kind === 'table' ? club.clubTable({ k: q.k, g: q.g, code: q.code }, at) : club.clubUntable({ k: q.k, code: q.code }, at);
+      out = await run(now);
+      if (out.why === 'rest') {
+        // Never run the request again with a newer time: it could undo what the member did since. The page asks again.
+        const date = new Date(out.month ?? now), next = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
+        const at = deps.now ? deps.now() : Date.now();
+        const res = json(503, { error: 'rest' }, origin);
+        res.headers.set('Retry-After', String(Math.max(1, Math.ceil((next - at) / 1000))));
+        return res;
+      }
     } catch (error) { console.error(error); return json(503, { error: 'club' }, origin); }
     if (!out.ok) return out.why === 'none' ? json(404, { error: 'none' }, origin) : out.why === 'many' ? json(409, { error: 'many' }, origin) : json(403, { error: 'member' }, origin);
     if (kind !== 'room') return json(200, { ok: true }, origin);

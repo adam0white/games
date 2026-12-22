@@ -6,9 +6,10 @@ the portal copy played locally. Check each claim against the live build before p
 
 ## Portal copy
 
-**Upload blocked (2026-12-22).** Both `node scripts/portal-zip.mjs ant-promotion` and its `--portal=strict` variant
-fail. `garden-animals.js` and `garden3d.js` import modules from `../kitchen/vendor/r187/` outside the copy.
-Include those dependencies and check the Garden look in the copy before using the upload instructions below.
+**Browser check pending (2026-12-22, lab-299h).** Both `node scripts/portal-zip.mjs ant-promotion` and its
+`--portal=strict` variant bundle Three.js under `vendor/r187/`. `scripts/portal-zip.test.mjs` checks Garden's
+dependencies in both extracted archives. Before uploading, serve each copy in isolation with WebGL 2 enabled.
+Confirm Garden renders on the title screen and during play without requests outside the copy.
 
 ## itch.io
 

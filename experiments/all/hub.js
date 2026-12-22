@@ -23,8 +23,9 @@ import { rememberLanguage, unsavedLanguage, withLang } from '../today/dailies.js
 import { PREVIEWS, LARGE, FACTS } from '/all/facts.js';
 import { read, readJson, writeJson } from '/kit/save.js';
 import { iconUrl } from './icons.js';
+import { badgeChip, rememberVisits } from './badge-chip.js';
 import { picnicSelection, siteName, visitWrite } from './site.js';
-import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, OPENED, SEEN, STREAK } from './played.js';
+import { picnicStore, ROW, playedAll, openedNext, seenNext, streakNext, localDay, OPENED, SEEN, STREAK } from './played.js';
 
 const W = words({
   en: {
@@ -40,6 +41,7 @@ const W = words({
     sayNo: 'People can say no', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row',
     keysOk: 'Keyboard', played: 'Played',
+    badges: 'Badges', close: 'Close', earned: 'Earned', progress: '{n} of {goal}',
   },
   tr: {
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç',
@@ -55,6 +57,7 @@ const W = words({
     // The Continue row (2026-12-09): this Turkish has not been read by a native speaker.
     cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste',
     keysOk: 'Klavye', played: 'Oynandı',
+    badges: 'Rozetler', close: 'Kapat', earned: 'Kazanıldı', progress: '{n} / {goal}',
   },
 });
 const t = W.t, $ = id => document.getElementById(id);
@@ -464,6 +467,7 @@ function drawWho() {
 function drawCount() {
   const n = shown().length;
   $('count').textContent = t(who === 'all' ? 'countAll' : 'countSome', { n, all: games.length });
+  $('badgeGames').textContent = $('count').textContent;
 }
 // A short fade of the count and the games after a filter press (none where the device asks for less motion: hub.css).
 function flash() { for (const e of [$('count'), $('main')]) { e.classList.remove('fresh'); void e.offsetWidth; e.classList.add('fresh'); } }
@@ -504,7 +508,8 @@ function draw() {
 // ---------- what this browser has played ----------
 // played.js reads the saves; nothing leaves the browser and there is no account. A fresh browser, and one whose storage
 // is blocked or unreadable, gets the page as it was: #cont stays hidden and takes no room.
-const store = { text: k => read(k), json: k => readJson(k, null) };
+const store = picnicStore(read, readJson);
+const book = badgeChip({ store, lang: W.lang, t });
 // Every game the page can name, main games first, then the small games, in catalog order.
 const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug)).map(s => s.slug));
 const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug }))];
@@ -514,16 +519,22 @@ let everPlayed = []; // every game this browser has played, most recent first (p
 let run = 0; // days in a row this browser opened the page (hub:streak), 0 when unknown
 function noteVisit() {
   try { const next = seenNext(readJson(SEEN, null), Date.now()); visit = next.record; if (next.write) writeJson(SEEN, next.record); } catch { visit = {}; }
-  try { const next = streakNext(readJson(STREAK, null), localDay()); run = next.record.run; if (next.write) writeJson(STREAK, next.record); } catch { run = 0; }
+  const before = readJson(STREAK, null);
+  try {
+    const next = streakNext(before, localDay());
+    run = next.record.run;
+    rememberVisits(before, run);
+    if (next.write) writeJson(STREAK, next.record);
+  } catch { run = 0; }
+  book.refresh();
 }
 function drawCont() {
   const list = $('contList'), row = $('cont');
   if (!list || !row) return;
-  let picked = []; try { picked = playedGames(store, known); } catch { /* reads as a fresh browser */ }
   try { everPlayed = playedAll(store, known); } catch { everPlayed = []; }
   playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed();
   list.replaceChildren();
-  for (const { slug } of picked) {
+  for (const { slug } of everPlayed.slice(0, ROW)) {
     const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
     if (!main && !small) continue;
     // The same address the game's card uses (Crumbwar's Feast), in the page's language.
@@ -583,7 +594,7 @@ function text() {
   document.documentElement.lang = W.lang(); W.apply();
   // The room's name, then the site's (site.js), in the tab. The top bar, the tabs and Settings: all/rooms.js.
   document.title = `${t('title')} · ${siteName(W.lang())}`;
-  room.draw();
+  room.draw(); book.draw();
   $('who').setAttribute('aria-label', t('whoLabel')); $('games').setAttribute('aria-label', t('gamesLabel'));
   // The Continue row before the games: the Trailer's picture is sized from where the Trailer starts (fit()).
   drawView(); drawMotion(); drawWho(); drawCont(); draw();

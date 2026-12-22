@@ -290,3 +290,26 @@ section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
 @media (max-height: 500px) { .games-page .head { margin: 0 0 6px; } .games-page .cont { display: none; } }
 /* A wide, tall screen: the room sits in the middle of it rather than at the top. */
 @media (min-width: 900px) { .games-page #games { padding-top: 4px; } }
+
+/* Share Continue's 44 px. Before the first game, show the filter count here on phones. */
+.badge-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.badge-row .cont { flex: 1 1 0; margin: 0; }
+.badge-row .cont-list { margin-right: 0; padding-right: 0; }
+#badgeGames { display: none; color: var(--dim); font: 500 13px/1.3 var(--sans); }
+#badgeChip { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-left: auto; padding: 0 12px; border: 1px solid #ffb34755; border-radius: 24px; background: #ffb3470d; color: var(--amber); cursor: pointer; font: 600 13px/1 var(--sans); font-variant-numeric: tabular-nums; touch-action: manipulation; }
+#badgeChip:hover { background: #ffb3471c; border-color: var(--amber); }
+#badgeChip svg { color: #ffb347; }
+@media (max-width: 699px) {
+  #cont[hidden] + #badgeGames { display: block; }
+  #cont:not([hidden]) ~ #badgeChip { padding: 0 8px; gap: 4px; font-size: 12px; }
+  #cont:not([hidden]) ~ #badgeChip .badge-label { display: none; }
+}
+@media (max-width: 350px) {
+  .games-page .head .tools { top: 112px; }
+  .badge-row .cont { gap: 4px; }
+  .badge-row .cont-h { letter-spacing: .06em; }
+}
+#badgeCount { min-width: 7ch; text-align: center; }
+/* The shared sheet stays readable if the badge stylesheet fails. */
+.badge-art { display: block; width: 58px; --ground: #743a41; --thread: #ffe4bd; --edge: #fc8968; }
+.badge-copy { display: grid; gap: 3px; }

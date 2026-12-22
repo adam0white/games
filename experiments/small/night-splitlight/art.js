@@ -293,6 +293,21 @@ function target(ctx, state, ghost, time) {
   ctx.restore();
 }
 
+// The beam before the drag in hand: each colour's whole path, thin and dashed, with a small open circle where it ends.
+function was(ctx, field) {
+  ctx.save();
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.lineWidth = 1.1; ctx.setLineDash([4, 4]);
+  for (const ray of field.rays) {
+    if (ray.points.length < 2) continue;
+    ctx.strokeStyle = bandColour(ray.band, .5);
+    ctx.beginPath(); ctx.moveTo(ray.points[0].x, ray.points[0].y);
+    for (let i = 1; i < ray.points.length; i++) ctx.lineTo(ray.points[i].x, ray.points[i].y);
+    ctx.stroke();
+    if (ray.angle !== null) { const end = ray.points[ray.points.length - 1]; ctx.save(); ctx.setLineDash([]); circle(ctx, end.x, end.y, 3, null, bandColour(ray.band, .7), 1); ctx.restore(); }
+  }
+  ctx.restore();
+}
+
 // Where a receiver sits on the rail now (canvas units), for the page's sparks.
 export function receiverPoint(target, elapsed) { return polar(R, receiverAngle(target, elapsed || 0)); }
 // The exposure (2026-11-26): sparks in each receiver's colour, a ring of light running out from it, and a flash over
@@ -315,12 +330,14 @@ export function effects(ctx, fx) {
 
 // state: the bench; rules: the six-band trace (what the rules see); dense: the drawing trace; time in seconds.
 // ghost: the six-band trace at the plate's answer, drawn when the player asked for a hint (kit/stuck.js).
-export function draw(ctx, state, rules, dense, time, look = 'nocturne', selectedPart = -1, ghost = null, tinted = false) {
+// before: the six-band trace as it stood when the drag in hand began (Turns: On release), drawn as thin dashed lines.
+export function draw(ctx, state, rules, dense, time, look = 'nocturne', selectedPart = -1, ghost = null, tinted = false, before = null) {
   const p = LOOKS[look] || LOOKS.nocturne;
   ctx.save();
   still(ctx, p, look);
   for (const src of dense.sources || []) lamp(ctx, src, p);
   const strength = state.won ? 1.25 : 1;
+  if (before && !state.won) was(ctx, before);
   light(ctx, dense, time, strength, tinted);
   if (ghost && !state.won) target(ctx, state, ghost, time);
   dense.parts.forEach((q, i) => part(ctx, q, i === selectedPart, look, time));

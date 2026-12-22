@@ -1,5 +1,45 @@
 # The root page (all games)
 
+## 2026-12-22 — Title, mark and install
+
+- **Title.** The owner picked from five looks and asked for all of them together: lighter, raised ember (4), a slow firefly drift (5), mint “party” (3) and the breathing ember (2). One name in every language. PR 1110.
+- **Mark in games.** `kit/mark.js` puts the title in small after each game's hub link, on a plum pill where the background is light, and hides itself where it does not fit. Preview other looks with `?mark=2|3|4`. PR 1116. Not in Lantern, The Two Voices, Haul or Crumbwar.
+- **Install.** Settings has an Install entry (the browser's own offer is kept for that press; iPhone Safari gets a how-to) and the Offline section lists games with a copy on the device. The service worker did not change. Downloading a game ahead of play, and Safari revalidation, are held on branch `feat/install` (bead lab-wxtv has the review findings). PR 1119.
+- **Lesson.** Code that runs in the hub's first card or inside a game should not assume `requestAnimationFrame`: the hub's VM tests have none, and Glance's clock test replaces it. Both failures were found only by hosted CI.
+
+## 2026-12-22 — Picnic badges (lab-6al)
+
+The chip shares Continue’s row. A first visit shows the game count beside it on phones. `/#badges` opens a scrollable
+dialog, also linked inside Party’s sticker book. Compare `/?badges=1#badges` (stitched patches, default), `2` (enamel
+pins) and `3` (star orbits). The choice lives in sessionStorage for this tab. Each look uses the same 28 drawings
+in `badge-art.js`. Four combinations show a question mark and a hint until earned.
+
+- The chip counts only known awards. With no cached awards it shows a dash until the reader has a count.
+  `badge-chip.js` loads the sheet after paint or on demand. A stylesheet error or 1.5 s timeout leaves a
+  readable list and the next press retries. Badges ignores open dialogs and closes when another dialog
+  opens or the hash leaves `#badges`. Settings and language requests keep their own handlers.
+- `badge-store.js` checks for absence before writing `hub:acct:badge:<id>` (first observation in ms) or
+  `hub:acct:badge-seen:<id>` (`1`, after at least half the icon is visible). Failed writes retry from page
+  memory. An award cannot overwrite a different award. Picnic saves the 3, 7 and 30 day milestones from
+  either run before `hub.js` writes the new streak. The startup test in `scripts/room-history.test.mjs`
+  records that write order with animation frames disabled.
+- At `origin/main` (`60a7d535`), `kit/account.js` calls `splitBundle`. In `kit/account-sync.js`,
+  `accountGroup` excludes `/^hub:acct:/` via `ACCOUNT_NEVER`. Same-browser host moves copy each missing
+  site key and keep destination values. Badge changes alone do not restart a completed move
+  (`kit/move.js`, `importSite` and `moveDigest`). Main has no earlier badge record to migrate.
+- `badge-dailies.js` checks the nine games’ results against the same saves that supply the tiles.
+  A feast needs all open dailies today or one saved day common to all open dailies. A date alone earns
+  nothing. Zero points, zero wheat and a Night Flock win with no stars count. Party records membership.
+- Crumbwar records admission only (`workers/crumbwar/public/crumbwar/client.js`). It contributes to no badge.
+  The tour counts 14 games, Complete set counts 38 stickers and Crumb patrol includes Cinderhill. The sticker
+  rules stay the same. `hub:results` includes some restarts, so the milestones count rounds played.
+- A Rope ending needs a completed season. Murmur keeps Dilan’s `murmur-finished-v1` across restarts
+  (`campaign/call/save.ts`, `bothFinished`). Halil’s h2 tap log proves an ending when replay reaches the
+  last page. An overlapping refresh queues one more scan. Enumeration and each database have separate
+  two-second limits for badges. Failed reads retain the affected story’s earlier evidence.
+- Focused checks live in `scripts/badge*.test.mjs` and `scripts/sticker-saves.test.mjs`. Dialog and observer
+  tests use Node doubles. Phone layout, native dialogs and Turkish copy await a device or player check.
+
 ## 2026-12-16: Four rooms
 
 The owner picked "Four rooms" from nine proposals: "1 is good enough to start from. Top bar should say our brand, and then it still has a place for account and setting cog. Change the News to be a better hub or something to host current things we have. Improve the today view. Polish."

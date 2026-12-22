@@ -1,4 +1,7 @@
 // Phone acceptance checks. PLAYWRIGHT points to node_modules containing playwright.
+// Arguments: chromium or webkit for one engine; only=run,recording,extras,firstMinute,lookingBack,keys for some parts (a loaded machine).
+const parts=(process.argv.find(a=>a.startsWith('only='))||'').slice(5).split(',').filter(Boolean),want=part=>!parts.length||parts.includes(part);
+{const known=['run','recording','extras','firstMinute','lookingBack','keys'],bad=parts.filter(p=>!known.includes(p));if(bad.length)throw Error(`only=: unknown part ${bad.join(', ')} (known: ${known.join(', ')})`);}
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -117,7 +120,7 @@ async function recording(name,engine,device,base){
  await page.locator('[data-kind="spark"]').tap();await page.fill('#word','SECRETWORD');await page.locator('#wordForm button[type=submit]').tap();
  await waitForRuns(lab,'thankful',1);
  const run=assertRun(lab,'thankful',{outcomes:['won'],summaryKeys:['thanks']});
- assert.deepEqual(run.data.summary,{thanks:3,look:'lamps'});
+ assert.deepEqual(run.data.summary,{thanks:3,look:'lamps',back:0});
  assert.deepEqual(run.data.events.filter(e=>e.type==='thanks').map(e=>e.data),[{n:1},{n:2},{n:3}]);
  const events=run.data.events.map(e=>e.type);assert.deepEqual(events,['thanks','thanks','thanks','daily-finished']);
  assertNoLeak(lab,['SECRETWORD','bread','water','spark','wheat','sunflower']);
@@ -227,8 +230,101 @@ async function firstMinute(name,engine,device,base){
  for(const l of ['en','tr']){await fresh(`&lang=${l}`);s=await T();assert.ok(!s.bed||s.bed.y<s.lineTop,`320x568 ${l}: the bed is clear of the words`);await page.screenshot({path:join(shots,`${name}-first-320-${l}.png`)});}
  assert.deepEqual(errors,[],'no browser exceptions');console.log(`ok thankful first minute ${name}`);
  }finally{await browser.close();}}
+// Looking back and the long garden (2026-12-22): a year of days seeded in the real save format, with words typed long ago.
+// The diary shows them on the device; nothing of them is sent, drawn into a kept wreath or put in the address.
+// The elements kit/lab.js treats as buttons when it names what was pressed.
+const LABELLED='button,[role=button],a[href],summary,label,input[type=button],input[type=submit],input[type=checkbox],input[type=radio],[role=tab],[role=menuitem],[role=switch],[role=checkbox]';
+async function lookingBack(name,engine,device,base){
+ const browser=await engine.launch();
+ try{const errors=[],today='2026-12-22';
+ const add=(day,n)=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+ const K=['bread','water','home','family','friend','health','rain','rest','work','tree','light'];
+ const seed=n=>{const days={};for(let i=1;i<=n;i++){if(i%9===4)continue;const day=add(today,-i);days[day]=i%7===0?[{k:K[i%11]},{k:'spark',t:'OLDSECRET '+i}]:[{k:K[i%11]},{k:K[(i+3)%11]},{k:K[(i+7)%11]}];}return {v:1,days,look:'garden',sound:true};};
+ const open=async(n,opts={},lang='en',edit=null)=>{const context=await browser.newContext({...device,...opts});await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
+  const lab=await answerLab(context,base);await allowLocalSend(context);
+  await context.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.__work=[];window.requestAnimationFrame=cb=>raf(t=>{const a=performance.now();cb(t);window.__work.push(performance.now()-a);});
+   window.__texts=[];const f=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(...a){window.__texts.push(String(a[0]));return f.apply(this,a);};try{Object.defineProperty(navigator,'canShare',{value:undefined});}catch{}});
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  const url=withAgent(`${base}/small/thankful/?day=${today}&lang=${lang}`),made=seed(n);edit?.(made);const save=JSON.stringify(made);
+  await page.goto(url);await page.evaluate(s=>{localStorage.clear();localStorage.setItem('thankful:v1',s);},save);await page.goto(url);await page.waitForFunction(()=>!!window.__thankful&&window.__thankful.lineTop>0);await page.waitForTimeout(400);return {context,page,lab,save};};
+ const T=(page,f,arg)=>page.evaluate(f,arg);
+ let {context,page,lab,save}=await open(360);
+ // An old save loads unchanged, and a year of days shows its trees.
+ assert.equal(await T(page,()=>localStorage.getItem('thankful:v1')),save,'opening the page leaves a year-long save byte for byte');
+ assert.equal(await T(page,()=>window.__thankful.ambient.trees),10,'320 days with thanks: ten trees');assert.equal(await T(page,()=>window.__thankful.ambient.light),null,'the sky is the night it always was until the player chooses otherwise');
+ // The cull draws exactly the lights that working out every day would, at the newest days, mid-way and the oldest.
+ for(const where of [0,.37,1]){await page.evaluate(async w=>{const t=window.__thankful;if(w){const all=Object.keys(t.state.days).sort();t.goTo(all[w===1?0:Math.floor(all.length*(1-w))]);}await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));},where);
+  const same=await T(page,()=>new Promise(r=>requestAnimationFrame(()=>{const t=window.__thankful,a=t.lights.map(p=>[p.day,p.index,p.x,p.y]),b=t.reference();r({a:JSON.stringify(a)===JSON.stringify(b),n:a.length,m:b.length,pan:t.pan});})));
+  assert.ok(same.a&&same.n>=30,`pan ${same.pan.toFixed(0)}: the lights drawn (${same.n}) are the lights of the whole garden on this screen (${same.m})`);}
+ await T(page,()=>{document.querySelector('#label').hidden=true;});await page.keyboard.press('Escape');
+ // Coming back: one earlier day by how long ago it was, never a gap; it opens the diary on that day, where the old words are.
+ await page.reload();await page.waitForFunction(()=>!!window.__thankful&&window.__thankful.lineTop>0);
+ assert.equal(await page.locator('#memory span').innerText(),'A month ago today','the day to remember');assert.doesNotMatch(await page.locator('#ritual').innerText(),/missed|away|since|streak/i,'no word about a gap');
+ await page.locator('#memory').tap();await page.waitForFunction(()=>document.querySelector('#back').classList.contains('on'));
+ assert.equal(await T(page,()=>window.__thankful.book.month),'2026-11');assert.equal(await page.locator('.dayRow.mark').getAttribute('data-day'),'2026-11-22','the diary opens on that day');assert.match(await page.locator('#dayList').innerText(),/OLDSECRET 28/,'the diary shows a day\'s own words on the device');
+ assert.equal(await page.locator('.dayRow').count(),await T(page,()=>Object.keys(window.__thankful.state.days).filter(d=>d.startsWith('2026-11')).length),'one row for each November day with thanks, none for a day without');
+ assert.equal(await T(page,()=>document.querySelector('#c').inert),true,'the garden behind the diary is inert');
+ // What a recorder of pressed buttons would read from a row (kit/lab.js: aria-label, else text) holds no date and no typed word; a screen reader still gets both, as the row's description.
+ const rows=await T(page,()=>[...document.querySelectorAll('.dayRow')].map(b=>({label:b.getAttribute('aria-label'),told:(b.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent||'').join(' ')})));
+ assert.ok(rows.every(r=>r.label==='Show this day in the garden'),`a row's label says what it does and nothing else (${rows.find(r=>r.label!=='Show this day in the garden')?.label})`);assert.ok(rows.some(r=>/OLDSECRET 28/.test(r.told))&&rows.every(r=>/\d/.test(r.told)),'the date and the words are the row\'s description');
+ assert.doesNotMatch(await T(page,()=>[...document.querySelectorAll('[aria-label],[title]')].map(e=>(e.getAttribute('aria-label')||'')+(e.getAttribute('title')||'')).join('|')),/SECRET/,'no label or title on the page carries a typed word');
+ assert.doesNotMatch(await T(page,lab=>[...document.querySelectorAll(lab)].map(e=>e.getAttribute('aria-label')||e.textContent||e.getAttribute('title')||'').join('|'),LABELLED),/SECRET/,'with the diary open, nothing a recorder of pressed buttons reads (kit/lab.js: aria-label, else text, else title) carries a typed word');
+ // A month far back: two taps to the page, one more to stand in the garden on that day.
+ const oldest=await T(page,()=>[...document.querySelectorAll('#month option')].length);assert.equal(oldest,13,'thirteen months to choose from');
+ await page.selectOption('#month',{index:oldest-1});assert.equal(await T(page,()=>window.__thankful.book.month),'2025-12');
+ await page.locator('#newerMonth').tap();assert.equal(await T(page,()=>window.__thankful.book.month),'2026-01');assert.match(await page.locator('#monthLine').innerText(),/^\d+ thanks · \d+ days$/);
+ const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#wreathKeep').tap()]);assert.equal(download.suggestedFilename(),'thankful-2026-01.png');
+ const drawn=await T(page,()=>window.__texts.join('|'));assert.ok(drawn.includes('January 2026')&&!/OLDSECRET/.test(drawn),'the kept wreath names the month and none of the words');
+ const day=await page.locator('.dayRow').nth(2).getAttribute('data-day');await page.locator('.dayRow').nth(2).tap();
+ await page.waitForFunction(d=>!document.querySelector('#back').classList.contains('on')&&window.__thankful.lights.some(p=>p.day===d)&&!document.querySelector('#label').hidden,day);
+ const lay=await T(page,()=>{const L=document.querySelector('#label').getBoundingClientRect(),t=window.__thankful,d=document.querySelector('#label p').textContent;const p=t.lights.filter(p=>d&&p.day).find(p=>Math.abs(p.x-innerWidth/2)<200);return {top:L.top,bottom:L.bottom,left:L.left,right:L.right,line:t.lineTop,text:document.querySelector('#label').innerText};});
+ assert.match(lay.text,/Jan/);assert.match(lay.text,/Also that day/,'the note reads the whole day');assert.ok(lay.bottom<=lay.line&&lay.left>=0&&lay.right<=device.viewport.width,`the note is inside the garden, above the words (${JSON.stringify(lay)})`);
+ assert.ok((await T(page,()=>window.__texts)).includes('JAN 2026'),'the month sign of a new year names the year');
+ const hit=await T(page,d=>{const t=window.__thankful,p=t.lights.find(p=>p.day===d),L=document.querySelector('#label').getBoundingClientRect();return p.x>L.left&&p.x<L.right&&p.y>L.top&&p.y<L.bottom;},day);assert.equal(hit,false,'the note does not cover the flower it is about');
+ // The option: the sky follows the clock only when chosen, kept in its own key; the diary save is untouched.
+ await page.locator('#settings').tap();await page.locator('#options [data-value="clock"]').tap();assert.notEqual(await T(page,()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(window.__thankful.ambient.light))))),null,'Follows the clock lights the sky by the hour');
+ assert.equal(await T(page,()=>localStorage.getItem('thankful:set:hours')),'clock');assert.equal(await T(page,()=>localStorage.getItem('thankful:v1')),save,'looking back and options never rewrite the diary');
+ await page.locator('#lookBack2').tap();await page.waitForFunction(()=>document.querySelector('#back').classList.contains('on'));await page.keyboard.press('Escape');assert.equal(await T(page,()=>document.querySelector('.screen.on')),null,'Escape closes the diary');
+ // In the sky and lamps a finished day promises no flowers (lab-92i0), and the record holds counts only.
+ await page.locator('#look').tap();assert.equal(await T(page,()=>window.__thankful.look),'sky');
+ for(const k of ['bread','water'])await page.locator(`[data-kind="${k}"]`).tap();await page.locator('[data-kind="spark"]').tap();await page.fill('#word','NEWSECRET');await page.locator('#wordForm button[type=submit]').tap();
+ assert.match(await page.locator('#info').innerText(),/^Day 321 · \d+ thanks$/);assert.equal(await page.isVisible('#tomorrow'),false,'no flowers for tomorrow under the sky');assert.equal(await page.isVisible('#lookBack'),true,'a finished day offers Look back');
+ await waitForRuns(lab,'thankful',1);const run=assertRun(lab,'thankful',{outcomes:['won'],summaryKeys:['thanks','back']});assert.equal(run.data.summary.back,2,'the record counts the diary opened twice');
+ assert.match(JSON.stringify(lab.sent),/"hours":"clock"/,'the run names the option in use');
+ assertNoLeak(lab,['OLDSECRET','NEWSECRET','bread','water','spark','wheat','sunflower','2026-01','2025-12']);assert.doesNotMatch(await T(page,()=>location.href+document.title+document.cookie),/SECRET/);
+ await context.close();
+ // Two long typed thanks on one day, opened from the diary at 390 wide: the note is wider than half the screen and stands clear of its flower.
+ const wide=add(today,-3);({context,page}=await open(12,{viewport:{width:390,height:664}},'en',s=>{s.days[wide]=[{k:'spark',t:'OLDSECRET WWWWWWWWWWWWWW'},{k:'spark',t:'OLDSECRET MMMMMMMMMMMMMM'}];}));
+ await page.locator('#settings').tap();await page.locator('#lookBack2').tap();await page.waitForFunction(()=>document.querySelector('#back').classList.contains('on'));await page.locator(`.dayRow[data-day="${wide}"]`).tap();
+ await page.waitForFunction(d=>!document.querySelector('.screen.on')&&window.__thankful.lights.some(p=>p.day===d)&&!document.querySelector('#label').hidden,wide);
+ await page.waitForTimeout(700);const note=await T(page,d=>{const t=window.__thankful,L=document.querySelector('#label').getBoundingClientRect(),shown=document.querySelector('#label').innerText;const p=t.lights.filter(p=>p.day===d).sort((a,b)=>Math.abs(a.x-innerWidth/2)-Math.abs(b.x-innerWidth/2))[0];return {w:L.width,over:t.lights.filter(q=>q.day===d).filter(q=>shown.includes(t.state.days[d][q.index].t)&&q.x>L.left&&q.x<L.right&&q.y>L.top&&q.y<L.bottom&&q===p).length,in:L.left>=0&&L.right<=innerWidth&&L.top>=0,px:p.x,py:p.y,top:L.top,bottom:L.bottom,left:L.left,right:L.right};},wide);
+ const centre=await T(page,d=>{const t=window.__thankful,L=document.querySelector('#label').getBoundingClientRect(),first=document.querySelector('#label').innerText;const i=t.state.days[d].findIndex(x=>first.indexOf(x.t)>=0&&first.indexOf(x.t)<first.indexOf('Also'));const p=t.lights.find(q=>q.day===d&&q.index===i);return p?p.x>L.left&&p.x<L.right&&p.y>L.top&&p.y<L.bottom:null;},wide);
+ const seen=await T(page,()=>{const L=document.querySelector('#label'),r=L.getBoundingClientRect(),t=window.__thankful;return {top:r.top,bottom:r.bottom,line:t.lineTop,opacity:getComputedStyle(L).opacity,through:!L.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),front:(L.style.pointerEvents='auto',[[.5,.5],[.1,.1],[.9,.9]].every(([a,b])=>L.contains(document.elementFromPoint(r.left+r.width*a,r.top+r.height*b)))),text:(L.style.pointerEvents='',L.innerText)};});
+ assert.equal(centre,false,`390 wide: the note of two long thanks does not cover its flower (${JSON.stringify(note)})`);assert.ok(note.in&&Math.abs(note.px-(note.left+note.right)/2)>=note.w/2+7,`the note stands beside its flower, inside the screen (${JSON.stringify(note)})`);
+ assert.ok(seen.opacity==='1'&&seen.front&&seen.through&&seen.top>=56&&seen.bottom<=664-8,`the note is whole and in front of all it overlaps, under the buttons, and a tap goes through it (${JSON.stringify(seen)})`);assert.match(seen.text,/OLDSECRET W+[\s\S]*OLDSECRET M+/,'both long thanks are in the note');await page.screenshot({path:join(shots,`${name}-wide-note.png`)});
+ assert.doesNotMatch(await T(page,lab=>[...document.querySelectorAll(lab)].map(e=>e.getAttribute('aria-label')||e.textContent||e.getAttribute('title')||'').join('|'),LABELLED),/SECRET/,'with a note open, nothing a recorder of pressed buttons reads carries a typed word');
+ // "Clear it all" in another tab while the diary is open: no old row stays on the screen, and the card closes.
+ await page.keyboard.press('Escape');await page.locator('#settings').tap();await page.locator('#lookBack2').tap();await page.waitForFunction(()=>document.querySelector('#back').classList.contains('on')&&document.querySelectorAll('.dayRow').length>0);
+ const other=await context.newPage();await other.goto(`${base}/small/thankful/words.js`);await other.evaluate(()=>localStorage.removeItem('thankful:v1'));await page.waitForFunction(()=>!Object.keys(window.__thankful.state.days).length);await page.waitForTimeout(200);
+ assert.deepEqual(await T(page,()=>[document.querySelectorAll('.dayRow').length,/SECRET/.test(document.body.innerText),document.querySelector('.screen.on')===null]),[0,false,true],'cleared elsewhere: the diary shows no old row or word and has closed');await context.close();
+ // A young garden has no trees and no month signs; a first day has nothing to remember.
+ ({context,page}=await open(7));assert.equal(await T(page,()=>window.__thankful.ambient.trees),0);assert.ok(!(await T(page,()=>window.__texts)).some(x=>/^[A-Z]{3}( \d{4})?$/.test(x)),'no month sign in a young garden');assert.equal(await page.locator('#memory span').innerText(),'A week ago today');await context.close();
+ ({context,page}=await open(0));assert.equal(await page.isVisible('#memory'),false,'a first visit has no day to remember');assert.equal(await page.isVisible('#lookBack'),false);await context.close();
+ // The smallest phone in Turkish: the day to remember gives its room to the garden; the diary opens from the settings card and fits.
+ ({context,page}=await open(40,{viewport:{width:320,height:568}},'tr'));assert.equal(await page.locator('#line').innerText(),'Bugün · 0/3 teşekkür · 3 kaldı','the page is in Turkish');const low=await T(page,()=>{const r=e=>document.querySelector(e).getBoundingClientRect(),m=r('#memory'),t=r('#tray');return {under:m.top>=t.bottom,inside:m.left>=0&&m.right<=innerWidth&&m.bottom<=innerHeight,older:document.querySelector('#older').offsetParent===null,text:document.querySelector('#memory span').textContent};});
+ assert.deepEqual(low,{under:true,inside:true,older:true,text:'Bir ay önce bugün'},'320x568: the day to remember stands under the tray, in the drag hint\'s place, so the garden keeps its room');
+ await page.locator('#settings').tap();await page.locator('#lookBack2').tap();await page.waitForFunction(()=>document.querySelector('#back').classList.contains('on'));await page.waitForTimeout(300);
+ const fit=await T(page,()=>{const r=e=>document.querySelector(e).getBoundingClientRect(),c=r('#backCard'),b=r('#backNav .close'),m=r('#month');const sel=document.querySelector('#month'),g=document.createElement('canvas').getContext('2d');g.font=getComputedStyle(sel).font;const text=sel.options[sel.selectedIndex].textContent;return {card:c.left>=0&&c.right<=innerWidth&&c.top>=0&&c.bottom<=innerHeight,close:b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight,month:m.width,text,room:m.width-44-g.measureText(text).width,back:document.querySelector('#backNav .close').textContent,scroll:document.documentElement.scrollWidth>innerWidth};});
+ assert.deepEqual([fit.card,fit.close,fit.scroll],[true,true,false],'tr 320x568: the diary and its Back are inside the screen');assert.equal(fit.back,'Geri');assert.match(fit.text,/^\S+ 2026$/,'the month picker names the year');assert.ok(fit.room>=0,`tr 320x568: the month and its year fit the picker (${fit.text}, ${fit.room.toFixed(0)} px to spare)`);
+ await page.screenshot({path:join(shots,`${name}-back-320-tr.png`)});await context.close();
+ // A year costs a frame about what a month does (Chromium, processor slowed four times).
+ if(engine===chromium){const cost={};for(const n of [30,365]){({context,page}=await open(n));const cdp=await context.newCDPSession(page);await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});await page.waitForTimeout(600);await T(page,()=>{window.__work.length=0;});await page.waitForTimeout(2500);
+   cost[n]=await T(page,()=>{const a=window.__work;return a.reduce((x,y)=>x+y,0)/a.length;});if(n===365)await page.screenshot({path:join(shots,`${name}-back-365.png`)});await context.close();}
+  assert.ok(cost[365]<=cost[30]*1.6+1,`mean frame work at 4x slowdown: ${cost[365].toFixed(2)} ms for a year, ${cost[30].toFixed(2)} ms for a month`);console.log(`ok thankful long garden ${name}: ${cost[30].toFixed(2)} ms a frame at 30 days, ${cost[365].toFixed(2)} ms at 365 (4x slowdown)`);}
+ assert.deepEqual(errors,[],'no browser exceptions');console.log(`ok thankful looking back ${name}`);
+ }finally{await browser.close();}}
 await new Promise(done=>server.listen(0,'127.0.0.1',done));const base=`http://127.0.0.1:${server.address().port}`;
-try{const failures=[];for(const [name,engine,device] of [['iphone13',webkit,devices['iPhone 13']],['pixel7',chromium,devices['Pixel 7']]].filter(([,engine])=>!process.argv.includes('chromium')||engine===chromium)){try{await run(name,engine,device,base);await recording(name,engine,device,base);await extras(name,engine,device,base);await firstMinute(name,engine,device,base);}catch(error){console.error(`${name}: ${error.stack || error}`);failures.push(error);}}// Keys only (kit/keys.js): Tab to the garden; an arrow and Enter read a flower's note, Escape puts it away.
-if(!process.argv.includes('webkit'))try{await keyPlay(chromium,`${base}/small/thankful/?demo=40`,async page=>{await tabTo(page,'#c');await keyShown(page,'#c');await page.keyboard.press('ArrowLeft');await page.keyboard.press('Enter');
+try{const failures=[];for(const [name,engine,device] of [['iphone13',webkit,devices['iPhone 13']],['pixel7',chromium,devices['Pixel 7']]].filter(([,engine])=>!process.argv.includes('chromium')||engine===chromium)){try{for(const [part,fn] of Object.entries({run,recording,extras,firstMinute,lookingBack}))if(want(part))await fn(name,engine,device,base);}catch(error){console.error(`${name}: ${error.stack || error}`);failures.push(error);}}// Keys only (kit/keys.js): Tab to the garden; an arrow and Enter read a flower's note, Escape puts it away.
+if(!process.argv.includes('webkit')&&want('keys'))try{await keyPlay(chromium,`${base}/small/thankful/?demo=40`,async page=>{await tabTo(page,'#c');await keyShown(page,'#c');await page.keyboard.press('ArrowLeft');await page.keyboard.press('Enter');
  await page.waitForFunction(()=>!document.querySelector('#label').hidden);await page.keyboard.press('Escape');assert.ok(await page.evaluate(()=>document.querySelector('#label').hidden),'Escape puts the note away');});console.log('ok thankful by keys');}catch(error){console.error(`keys: ${error.stack||error}`);failures.push(error);}
 if(failures.length)throw new AggregateError(failures,'Phone checks failed');console.log(`Screenshots: ${shots}`);}finally{await new Promise(done=>server.close(done));}

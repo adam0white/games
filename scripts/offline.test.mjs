@@ -107,6 +107,13 @@ test('the offline startup graphs cover every room and the local save controls', 
     }
   }
   roots.forEach(visit);
+  // The badge stylesheet is linked on demand, outside the HTML and module imports above.
+  assert.ok(graph.has('/all/badge-sheet.js'));
+  const chip = readFileSync('experiments/all/badge-chip.js', 'utf8');
+  const css = chip.match(/\.href = '([^']+\.css)'/)?.[1];
+  assert.equal(css, '/all/badges.css');
+  visit(css);
+  assert.deepEqual(Array.from(sw.PRECACHE).filter(path => path.startsWith('/all/badge') && !graph.has(path)), []);
   assert.deepEqual([...graph].filter(path => !sw.PRECACHE.includes(path) ||
     ask(path, { mode: roots.includes(path) ? 'navigate' : 'no-cors' }) === 'pass').sort(), []);
 });

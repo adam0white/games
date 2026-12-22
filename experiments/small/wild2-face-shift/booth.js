@@ -100,6 +100,24 @@ export function encoreRungs(seed) {
   });
 }
 
+// The mirror booth (2026-12-22, a wildcard): no sitter and no clock. Pull any face; the booth says which sitter it looks
+// like; the shutter (freeShot) takes it as it is; FREE_SHOTS photos make a strip. A mode of its own: no ladder, daily or
+// encore path reads any of this.
+export const FREE_SHOTS = 4, FREE_KNOWN = 0.4; // below FREE_KNOWN the booth names nobody: the card shows '?', and the photo keeps no name or costume
+const FREE_RUNG = Object.freeze({ id: 'free', unlock: [...PARAMS], mod: 'free', pool: [], count: 1, tol: 0.2, hold: 1, patience: Infinity });
+// Which named face a face is nearest to (the largest gap over the seven numbers, as the booth judges a copy), and how near: 1 exact, 0 at 0.8 off.
+export function lookalike(face) {
+  let name = null, best = Infinity;
+  for (const [n, p] of Object.entries(FACES)) { let d = 0; for (const k of PARAMS) d = Math.max(d, Math.abs((face[k] || 0) - (p[k] || 0))); if (d < best - EPSILON) { best = d; name = n; } }
+  return { name, score: Math.max(0, Math.min(1, 1 - best / 0.8)) };
+}
+export function freeShot(state) {
+  if (state.mode !== 'free' || state.phase !== 'play' || state.shots.length >= FREE_SHOTS) return state;
+  const who = lookalike(state.faces[0]);
+  const shot = { rung: 'free', ri: 0, index: state.shots.length, name: who.score >= FREE_KNOWN ? who.name : null, mod: 'free', points: Math.round(who.score * 100), quality: +who.score.toFixed(3), age: +state.age.toFixed(3), faces: [{ ...state.faces[0] }] };
+  return { ...state, phase: 'photo', phaseTime: 0, held: 0, shots: [...state.shots, shot] };
+}
+
 const clamp1 = n => Math.max(-1, Math.min(1, Number.isFinite(n) ? n : 0));
 export const neutral = () => ({ w: 0, o: 0, b: 0, m: 0, l: 0, n: 0, e: 0 });
 const full = p => ({ ...neutral(), ...p });
@@ -133,6 +151,7 @@ function targetsFor(rung, open, random) {
   let last = null;
   for (let i = 0; i < rung.count; i++) {
     if (rung.mod === 'laugh') { out.push({ name: 'laugh', mod: 'laugh', p: neutral() }); continue; }
+    if (rung.mod === 'free') { out.push({ name: 'free', mod: 'free', p: neutral() }); continue; }
     let name = pool[Math.floor(random() * pool.length)];
     if (pool.length > 1 && name === last) name = pool[(pool.indexOf(name) + 1) % pool.length];
     last = name;
@@ -182,7 +201,7 @@ function enterRung(state) {
 // wait: the first sitter waits for the first touch (the page's cold open): no clock, no patience until then.
 // mode 'encore' is the endless run after the ladder.
 export function createBooth({ seed = 1, mode = 'booth', day = '2026-01-01', from = 0, mutate = null, wait = false } = {}) {
-  const rungs = mode === 'daily' ? dailyRungs(day) : mode === 'encore' ? encoreRungs(seed >>> 0) : RUNGS;
+  const rungs = mode === 'daily' ? dailyRungs(day) : mode === 'encore' ? encoreRungs(seed >>> 0) : mode === 'free' ? [FREE_RUNG] : RUNGS;
   const base = {
     mode, day: mode === 'daily' ? day : null, seed: (mode === 'daily' ? daySeed(day) : Number(seed)) >>> 0, rungs, ri: Math.max(0, Math.min(rungs.length - 1, from | 0)),
     score: 0, streak: 0, bestStreak: 0, shots: [], missed: 0, results: [], elapsed: 0,
@@ -282,6 +301,8 @@ export function stepBooth(state, input = {}, dt = DT) {
     next.phaseTime += dt;
     if (!input.active) next.grab = null;
     if (next.phaseTime + EPSILON >= (state.phase === 'photo' ? PHOTO_TIME : LEAVE_TIME)) {
+      // The mirror booth: the face stays as it was pulled; the strip is full after FREE_SHOTS.
+      if (state.mode === 'free') return state.shots.length >= FREE_SHOTS ? { ...next, phase: 'done', grab: null } : { ...next, phase: 'play', phaseTime: 0, ...(next.grab ? { grab: { ...next.grab, rebase: true } } : {}) };
       if (state.mode === 'encore' && state.phase === 'leave' && state.missed >= ENCORE_LIVES) {
         const result = { rung: state.rung.id, photos: state.rungPhotos, of: state.index + 1, score: state.rungScore };
         return { ...next, phase: 'done', grab: null, results: [...state.results, result] };
@@ -331,6 +352,7 @@ export function stepBooth(state, input = {}, dt = DT) {
   next.age += dt;
   next.elapsed += dt;
   const target = state.targets[state.index];
+  if (target.mod === 'free') return next;
   if (target.mod === 'laugh') {
     if (next.laugh >= 1) return snap(next, 1);
   } else {
@@ -368,7 +390,8 @@ function snap(state, quality) {
   const streak = quick ? state.streak + 1 : 0;
   const t = state.targets[state.index];
   const shot = { rung: state.rung.id, ri: state.ri, index: state.index, name: t.name, mod: t.mod, points, quality: +quality.toFixed(3), age: +state.age.toFixed(3),
-    faces: state.faces.map(f => ({ ...f })), target: { ...targetNow(state) }, ...(t.p2 ? { target2: { ...targetNow(state, 1) } } : {}) };
+    faces: state.faces.map(f => ({ ...f })), target: { ...targetNow(state) }, ...(t.p2 ? { target2: { ...targetNow(state, 1) }, name2: t.name2 } : {}),
+    ...(t.mod === 'swing' ? { shown: swingSide(state) ? t.nameAlt : t.name } : {}) };
   // target: the pose the sitter showed at the shutter (a moving or swinging sitter's live pose), as the contact sheet draws it.
   return { ...state, phase: 'photo', phaseTime: 0, score: state.score + points, rungScore: state.rungScore + points, rungPhotos: state.rungPhotos + 1,
     streak, bestStreak: Math.max(state.bestStreak, streak), shots: [...state.shots, shot] };

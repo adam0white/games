@@ -21,6 +21,7 @@ import { MAIN } from '/experiments/catalog.js';
 import { SMALL, playersOf } from '/small/catalog.js';
 import { pocketProgress } from '/small/marks.js';
 import { rooms } from '/all/rooms.js';
+import { rememberBadges } from '/all/badge-store.js';
 import { privacyHref, siteName } from '/all/site.js';
 
 const { t, lang, setLang, apply } = words({ en: { ...TABLES.en, ...PARTY.en }, tr: { ...TABLES.tr, ...PARTY.tr } });
@@ -86,6 +87,7 @@ const tablesLine = () => { $('tablesLine').textContent = tablesWords(pulse, puls
 // ---------- clubs ----------
 function clubsLine() {
   const list = clubs?.state().clubs ?? [];
+  if (list.length) rememberBadges(['club']);
   // Friends can belong to several clubs. Only show participation within one club.
   const club = list[0];
   $('clubsLine').textContent = !club ? t('clubsNone') : list.length > 1 ? t('clubsMany', { n: num(list.length) })
@@ -100,6 +102,7 @@ const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), 
 const bookName = g => (lang() === 'tr' && g.tr) || g.title;
 let played = [], storySaves = [];
 function drawBook() {
+  $('shelfBadges').href = link('/') + '#badges';
   played = stickerGames(store, known, [...shownStickers(), ...storySaves, ...pocketProgress()]);
   const got = new Set(played.map(g => g.slug)), n = got.size, all = book.length;
   drawStickers({ list: $('stickers'), book, got, nameOf: bookName, href: link, lang: lang(), t });
@@ -178,7 +181,10 @@ const room = rooms({ room: 'party', lang, pick: code => {
   const url = new URL(location.href); if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url); }
   draw();
 } });
-const loadPulse = () => fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawPulse(); tablesLine(); });
+const loadPulse = () => fetchPulse().then(p => {
+  pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off';
+  drawPulse(); tablesLine(); clubs?.setPulse?.(pulse);
+});
 const readDevice = () => {
   mine = myBests(store, utcDay());
   stickerSaves().then(saves => {
