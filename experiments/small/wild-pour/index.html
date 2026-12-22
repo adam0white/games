@@ -41,9 +41,24 @@
   #tilt { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); width: 48px; height: 48px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: none; place-items: center; background: #fff6ea; box-shadow: 0 3px 0 #3b2a3f; }
   #tilt svg { width: 26px; height: 26px; }
   #tilt.on { background: #ff8a3d; }
-  #banner { position: fixed; left: 50%; top: calc(122px + env(safe-area-inset-top)); transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; padding: 6px 14px; border-radius: 14px; background: #fff6eaee; border: 2.5px solid #3b2a3f; font-weight: bold; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  #banner { position: fixed; left: 50%; top: calc(122px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 6px 14px; border-radius: 14px; background: #fff6eaee; border: 2.5px solid #3b2a3f; font-weight: bold; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; }
   #banner.on { opacity: 1; }
   #end { cursor: pointer; }
+  .flourish[hidden], #toDaily[hidden] { display: none; }
+  #spills.low { color: #a3212e; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* The first try beside the best: each part stays whole when the row wraps. */
+  .first { opacity: 1; font-weight: bold; font-size: .9em; }
+  .first .part { white-space: nowrap; }
+  .first .st { color: #f4b521; -webkit-text-stroke: .8px #3b2a3f; letter-spacing: .04em; }
+  .first .st i { font-style: normal; color: #e6d6c3; }
+  .first .st.gold { text-shadow: 0 0 6px #ffd23f, 0 0 2px #ffd23f; }
+  .flourish { display: inline-block; margin: .3em 0 .1em; padding: .15em .8em; border: 2.5px solid #3b2a3f; border-radius: 999px; background: #ffd23f; font-weight: bold; }
+  @media (prefers-reduced-motion: no-preference) {
+    .screen.on .flourish { animation: pop .6s cubic-bezier(.2, 1.6, .4, 1) .15s both; }
+    @keyframes pop { from { transform: scale(.4) rotate(-6deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  }
+  .close { opacity: 1; font-weight: bold; }
 </style>
 </head>
 <body>
@@ -61,6 +76,7 @@
   <div id="levels"></div>
   <p><button id="daily" data-i18n="daily">Daily pour</button></p>
   <p id="dailyBest" class="sub"></p>
+  <p id="dailyFirst" class="sub first" hidden></p>
   <div class="controls">
     <button id="sound1" class="small">Sound: on</button>
     <details><summary data-i18n="options">Level options</summary><div id="options"></div></details>
@@ -78,7 +94,11 @@
   <div id="endStars" class="stars" role="img"></div>
   <p id="endLine" class="sub"></p>
   <p id="endSub" class="sub"></p>
-  <p><button id="next" class="main" data-i18n="next">Next</button><button id="shareDay" hidden>Share today</button></p>
+  <p id="endWhy" class="sub" hidden></p>
+  <p id="endFlourish" class="flourish" data-i18n="firstPerfect" hidden>Three stars on the first try!</p>
+  <p id="endFirst" class="sub first" hidden></p>
+  <p id="endClose" class="sub close" hidden></p>
+  <p><button id="next" class="main" data-i18n="next">Next</button><button id="toDaily" class="main" data-i18n="daily" hidden>Daily pour</button><button id="shareDay" hidden>Share today</button></p>
   <p><button id="retry" data-i18n="again">Again</button><button id="toMenu" data-i18n="menu">Menu</button></p>
 </div></div>
 

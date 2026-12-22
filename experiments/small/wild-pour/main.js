@@ -1,5 +1,5 @@
 // Pour: the page. Drawing, input (finger, keys, and the phone's own tilt), sound, save, cards. Rules are in sim.js.
-import { create, step, band, starsFor, forecast, levelY, toWorld, jugAngle, jugSurface, pourShare, JUG, FLOOR, LEVELS, MAX_TILT, DT, SPOUT, R } from './sim.js';
+import { create, step, band, starsFor, starsOff, starLimits, level, forecast, levelY, toWorld, jugAngle, jugSurface, pourShare, JUG, FLOOR, LEVELS, MAX_TILT, DT, SPOUT, R } from './sim.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { settings } from '../../kit/settings.js';
 import { sound } from '../../kit/audio.js';
@@ -14,7 +14,7 @@ import { tomorrow } from '../../kit/tomorrow.js'; // one quiet line on a daily's
 import { dayCard } from '../../kit/daycard.js';
 import { dayShare } from '../../kit/share.js';
 import { liquidSurface } from './liquid.js';
-import { DAILY_KEY, dailyPour, validBest, dailyBest } from './daily.js';
+import { DAILY_KEY, FIRST_KEY, dailyPour, validBest, dailyBest, validFirst, firstStart, firstFinish } from './daily.js';
 import { t, apply, lang } from './words.js';
 
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -44,7 +44,23 @@ function store({ tries = 0, sound = false } = {}) {
 }
 let daily = null;
 const bestLabel = best => best ? t('best', { off: best.off, spilled: best.spilled }) : t('bestNone');
-function dailyLabel() { const d = dailyPour(); $('dailyBest').textContent = `${d.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), d.day))}`; }
+function dailyLabel() { const d = dailyPour(); $('dailyBest').textContent = `${d.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), d.day))}`; firstRow($('dailyFirst'), d.day); }
+// The first try beside the best (daily.js FIRST_KEY, 2026-12-22): "First try ★★☆ · Best ★★★ · Tries: 3". The best is the
+// unchanged record; its stars are worked out from its distance by the sim's own rule. A day whose first try is not
+// known (won before this record existed) shows nothing here: the best line above is all there is.
+const DAILY_BAND = level(1).band; // the daily pours level 1
+const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const starGlyphs = (n, gold = false) => `<span class="st${gold ? ' gold' : ''}" aria-hidden="true">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span><span class="vh">${esc(t('starsOf', { n }))}</span>`;
+function firstRow(el, day) {
+  const mine = validFirst(readJson(FIRST_KEY, null), day), best = validBest(readJson(DAILY_KEY), day);
+  if (!mine || mine.unknown) { el.hidden = true; el.textContent = ''; return; }
+  const f = mine.first, parts = [];
+  parts.push(!f ? `${esc(t('firstTry'))}: ${esc(t('firstOpen'))}` : !f.won ? `${esc(t('firstTry'))}: ${esc(t('firstLost'))}` : `${esc(t('firstTry'))} ${starGlyphs(f.stars, f.stars === 3)}`);
+  if (best) parts.push(`${esc(t('bestShort'))} ${starGlyphs(starsOff(best.off, DAILY_BAND))}`);
+  parts.push(esc(t('triesToday', { n: mine.tries })));
+  el.innerHTML = parts.map(part => `<span class="part">${part}</span>`).join('<span class="dot" aria-hidden="true"> · </span>');
+  el.hidden = false;
+}
 const unlocked = () => { let n = 1; while (n < LEVELS && save.stars[n - 1] > 0) n++; return n; };
 
 // ---------- sound. The pour is a loop of noise through a narrow filter whose pitch is the air left in the glass:
@@ -149,7 +165,16 @@ const dayButton = dayShare($('shareDay'), () => {
   const marks = s.glasses.map(gl => gl.n === s.L.target ? 'hit' : gl.n >= lo && gl.n <= hi ? 'near' : 'miss');
   return dayCard({ game: 'wild-pour', day: daily.day, lang: lang(), marks, score: s.won ? { n: s.stars, of: 3 } : { lost: true, of: 3 } });
 }, { lang });
-let runOpen = false;
+let runOpen = false, tryNo = 0, tryCounted = false, firstPerfect = false, closedAt = null;
+// A daily try counts from its first drop (or its verdict, if nothing was poured), not from the page opening: a
+// ?daily=1 link starts the daily by itself, so a reload must not use up the first try. Leaving after a drop still
+// counts. Never on a slowed agent run, which sets no result at all.
+function countTry() {
+  if (tryCounted || !daily || SLOW) return;
+  tryCounted = true;
+  const r = firstStart(readJson(FIRST_KEY, null), daily.day, validBest(readJson(DAILY_KEY), daily.day));
+  if (r.n) { writeJson(FIRST_KEY, r.record); if (!r.record.unknown) tryNo = r.n; }
+}
 function runEnd(outcome) {
   if (!runOpen || !s) return;
   runOpen = false;
@@ -159,8 +184,9 @@ function start(n, challenge = null) {
   runEnd('quit');
   daily = challenge;
   lvl = n; store({ tries: 1 });
+  tryNo = 0; tryCounted = false; firstPerfect = false;
   const seed = daily ? daily.seed : query.has('seed') ? +query.get('seed') : save.tries * 101 + n;
-  s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle }); finger = null; keyDown = false; keyTilt = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0;
+  s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle }); finger = null; keyDown = false; keyTilt = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0; closedAt = null;
   const prefs = options.snapshot();
   if (daily) prefs.clockStart = 'onOpen'; // keep the daily clock and record the rule actually played
   waitForTilt = prefs.clockStart === 'onTilt';
@@ -281,7 +307,14 @@ function react() {
     }
   }
   if (s.events.includes('out') && (finger || keyDown || (useSensor && sensor !== null))) { help.done(); if (!poured) { poured = true; bannerUntil = Math.min(bannerUntil, performance.now() + 600); } } // the player poured: lesson learned
+  if (s.poured) countTry();
   if (s.events.includes('spill')) spillLabel();
+  // The deadline under the settle rules: the jug stands up and lets nothing more go; drops already falling still land
+  // and count (sim.js `closed`). Said once, when it matters: something was falling or the jug was still running.
+  if (!closedAt && s.settle && s.t > s.L.time) {
+    closedAt = { flying: s.flying, pouring: s.angle >= 0.95 || s.flying > 0 };
+    if (closedAt.pouring && !s.over) banner(t('timeClosed'), 2200);
+  }
   for (const e of s.events) {
     if (e === 'drip' && now - lastDrip > 110) { lastDrip = now; ripple(); const f = 600 + s.inGlass / s.L.target * 700; tone(f, 0.05, 0.025, 'sine', 120); }
     if (e === 'line') { lineFlash = 1; buzz(20); [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.07, 'triangle'), i * 70)); }
@@ -330,9 +363,14 @@ function surfaces(dt) {
 }
 
 function finish() {
-  if (daily && !SLOW) { const best = dailyBest(readJson(DAILY_KEY), daily.day, s); if (best) writeJson(DAILY_KEY, best); }
+  if (daily && !SLOW) {
+    countTry();
+    const first = firstFinish(readJson(FIRST_KEY, null), daily.day, tryNo, s);
+    if (first) { writeJson(FIRST_KEY, first); firstPerfect = s.won && s.stars === 3; }
+    const best = dailyBest(readJson(DAILY_KEY), daily.day, s); if (best) writeJson(DAILY_KEY, best);
+  }
   finger = null; overAt = performance.now(); endAt = overAt + (s.won ? 900 : 350);
-  rec.event(daily ? 'daily-finished' : 'level-finished', { level: lvl, won: s.won, stars: s.won ? s.stars : 0 });
+  rec.event(daily ? 'daily-finished' : 'level-finished', daily ? { level: lvl, won: s.won, stars: s.won ? s.stars : 0, try: tryNo || null } : { level: lvl, won: s.won, stars: s.won ? s.stars : 0 });
   runEnd(s.won ? 'won' : 'lost');
   if (!daily) { if (s.won) lostOn.delete(lvl); else lostOn.add(lvl); }
   if (s.won) {
@@ -340,6 +378,11 @@ function finish() {
     buzz(s.stars === 3 ? [30, 40, 30, 40, 60] : 30);
     [523, 659, 784, 1047, 1319].slice(0, 2 + s.stars).forEach((f, i) => setTimeout(() => tone(f, 0.3, 0.08, 'triangle'), i * 90));
     for (const g2 of s.glasses) for (let i = 0; i < 18; i++) fx.push({ x: g2.x + (Math.random() - 0.5) * g2.w * 2, y: g2.top, vx: (Math.random() - 0.5) * 90, vy: -80 - Math.random() * 90, life: 1.2, color: ['#ffd23f', '#ff8a3d', '#fff'][i % 3], r: 1.2, star: true });
+    // Three stars on the day's first try: a second, wider burst of gold and two more notes (the card says it in words).
+    if (firstPerfect) {
+      [1568, 2093].forEach((f, i) => setTimeout(() => tone(f, 0.35, 0.07, 'triangle'), 500 + i * 110));
+      if (!calm) for (let i = 0; i < 36; i++) fx.push({ x: s.glass.x + (Math.random() - 0.5) * 60, y: s.glass.top - 8, vx: (Math.random() - 0.5) * 150, vy: -120 - Math.random() * 110, life: 1.6, color: ['#ffd23f', '#fff3b0'][i % 2], r: 1.5, star: true });
+    }
   } else { tone(330, 0.25, 0.08, 'sawtooth', -150); shake = 6; buzz([60, 40, 60]); }
 }
 function offText(st) {
@@ -356,14 +399,28 @@ function showEnd() {
   $('endStars').innerHTML = [1, 2, 3].map(i => `<span aria-hidden="true" class="${s.won && s.stars >= i ? '' : 'off'}">★</span>`).join('');
   $('endStars').setAttribute('aria-label', t('starsOf', { n: s.won ? s.stars : 0 })); // the colour alone said which were earned (F17)
   $('endLine').textContent = s.glasses.map(gl => `${gl.n} / ${s.L.target}`).join(' · ') + (daily ? ` · ${daily.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), daily.day))}` : '');
-  $('endSub').textContent = s.why === 'spill' ? t('spilled', { n: s.spilled }) : (s.timeUp && !s.won ? t('timeUp') + ' · ' : '') + offText(s);
+  $('endSub').textContent = s.why === 'spill' ? t('spilled', { n: s.spilled, max: s.L.spill }) : (s.timeUp ? t('timeUp') + ' · ' : '') + offText(s);
+  // Why the pour ended, when the card would not otherwise say (2026-12-15 playtest: "a try ended with 28 s left and no
+  // reason shown": the glass had stood still in the band for a second, which is the verdict; a level 6 replay ends so
+  // at 17 s). Also: the jug ran dry, and what the deadline did with a pour still running.
+  const why = s.timeUp ? (closedAt?.pouring ? t('timeCut') : '')
+    : s.won ? (s.stars < 3 ? t('endedStill') : '')
+    : s.why === 'under' && s.inJug === 0 ? t('jugEmpty') : '';
+  $('endWhy').textContent = why; $('endWhy').hidden = !why;
+  if (daily) firstRow($('endFirst'), daily.day); else { $('endFirst').hidden = true; $('endFirst').textContent = ''; }
+  $('endFlourish').hidden = !(daily && firstPerfect);
+  // After the eighth level there was nothing (same playtest): a closing line with the stars so far, and the daily.
+  const closing = !daily && s.won && lvl === LEVELS;
+  $('endClose').hidden = !closing;
+  if (closing) $('endClose').textContent = t('allDone', { n: LEVELS, s: save.stars.reduce((a, b) => a + b, 0), of: LEVELS * 3 }) + ' ' + t('allDoneDaily');
+  $('toDaily').hidden = !closing;
   const advance = !daily && s.won && lvl < LEVELS;
   $('next').style.display = advance ? '' : 'none';
-  $('retry').classList.toggle('main', !s.won || lvl === LEVELS);
+  $('retry').classList.toggle('main', !s.won || (lvl === LEVELS && !closing));
   dayButton.show(!!daily);
   tomorrow('#end .card', { on: !!daily, zone: 'utc', day: daily?.day ?? '', lang });
   mode = 'end'; show('end'); endShownAt = performance.now();
-  const primary = $(advance ? 'next' : 'retry');
+  const primary = $(advance ? 'next' : closing ? 'toDaily' : 'retry');
   primary.setAttribute('aria-describedby', 'endTitle endStars endLine endSub');
   primary.focus();
 }
@@ -387,6 +444,7 @@ function draw(time) {
   g.fillStyle = '#00000018'; g.fillRect(-10, Y(FLOOR) + 5 * k, W + 20, 2 * k);
   if (!s && preview?.L.n !== lvl) preview = create(lvl, 1);
   const st = s || preview, col = COLORS[st.L.liquid];
+  if (s && (mode === 'play' || mode === 'end')) drawSign(st);
   if (st.glasses.length > 1) drawBelt(st);
   st.glasses.forEach((gl, i) => drawGlassBack(st, gl, time));
   st.glasses.forEach((gl, i) => drawLiquidIn(st, gl, waves[i], col, time));
@@ -416,6 +474,48 @@ function drawGlassBack(st, gl) {
   const [lo, hi] = band(st), yl = Y(levelY(st, lo, gl)), yh = Y(levelY(st, hi, gl));
   const inBand = gl.n >= lo && gl.n <= hi;
   g.fillStyle = inBand ? '#2472a855' : '#ffffff66'; g.fillRect(l, yh, r - l, yl - yh);
+  // The star cut-offs inside the band (2026-12-22; a playtest found 24 and 25 of 30 a star apart with no mark): gold
+  // for two stars, green for three, the same colours as the sign on the wall. One drop is about a pixel on a phone.
+  const [three, two] = starLimits(st.L.band), T = st.L.target;
+  for (const [off, color] of [[two, ZONE[2] + '77'], [three, ZONE[3] + '88']]) {
+    const ya = Y(levelY(st, T + off, gl)), yb = Y(levelY(st, T - off, gl));
+    g.fillStyle = color; g.fillRect(l, ya, r - l, yb - ya);
+  }
+}
+const ZONE = { 1: '#ffffff', 2: '#ffd23f', 3: '#57b02c' };
+// The sign on the wall: the band drawn large, with the stars each part earns and how many drops off the line that is.
+// It hangs right of the jug's turn, where the wall was bare (playtest: "top 380 px empty"), and never moves.
+function drawSign(st) {
+  const [three, two, one] = starLimits(st.L.band);
+  const x = X(57), y = Y(13), w = 41 * k, h = 38 * k, u = k, f = Math.max(10, Math.min(15, 3.1 * k));
+  g.save();
+  g.translate(x + w / 2, y); g.rotate(calm ? 0 : -0.02); g.translate(-w / 2, 0);
+  g.fillStyle = '#00000022'; g.fillRect(1.2 * u, 1.4 * u, w, h);
+  g.fillStyle = '#fff6ea'; g.strokeStyle = '#3b2a3f'; g.lineWidth = Math.max(2, 0.6 * u); g.lineJoin = 'round';
+  g.beginPath(); g.rect(0, 0, w, h); g.fill(); g.stroke();
+  g.fillStyle = '#c8452f'; g.beginPath(); g.arc(w / 2, 0, 1.3 * u, 0, 7); g.fill(); g.stroke();
+  // the magnified band: a strip from the low edge to the high edge, the line across its middle
+  const sx = 3.5 * u, sw = 8 * u, sy = 5.5 * u, sh = h - 14.5 * u, mid = sy + sh / 2, per = sh / 2 / one;
+  for (const [off, zone] of [[one, 1], [two, 2], [three, 3]]) { g.fillStyle = zone === 1 ? '#cfe3f1' : ZONE[zone]; g.fillRect(sx, mid - off * per, sw, 2 * off * per); }
+  g.lineWidth = Math.max(1.5, 0.45 * u); g.strokeRect(sx, sy, sw, sh);
+  g.lineWidth = Math.max(2, 0.8 * u); g.lineCap = 'round'; g.beginPath(); g.moveTo(sx - 1.5 * u, mid); g.lineTo(sx + sw + 1.5 * u, mid); g.stroke();
+  // the key: stars, and drops off the line
+  const span = (a, b) => a === b ? String(a) : `${a}–${b}`;
+  const rows = [[3, span(0, three)]];
+  if (two > three) rows.push([2, span(three + 1, two)]);
+  if (one > two) rows.push([1, span(two + 1, one)]);
+  g.font = `bold ${f}px system-ui`; g.textBaseline = 'middle'; g.textAlign = 'left';
+  const kx = sx + sw + 3.5 * u, rowH = sh / 3;
+  rows.forEach(([zone, text], i) => {
+    const ry = sy + rowH * (i + 0.5);
+    g.fillStyle = zone === 1 ? '#cfe3f1' : ZONE[zone]; g.lineWidth = Math.max(1, 0.35 * u);
+    g.fillRect(kx, ry - 1.5 * u, 3 * u, 3 * u); g.strokeRect(kx, ry - 1.5 * u, 3 * u, 3 * u);
+    g.fillStyle = '#b97a00'; g.fillText('★'.repeat(zone), kx + 4.5 * u, ry);
+    g.fillStyle = '#3b2a3f'; g.textAlign = 'right'; g.fillText(text, w - 2.5 * u, ry); g.textAlign = 'left';
+  });
+  g.font = `${Math.max(9, f - 2)}px system-ui`; g.textAlign = 'center'; g.fillStyle = '#3b2a3f';
+  g.fillText(t('signCaption'), w / 2, h - 4.2 * u, w - 3 * u);
+  g.restore();
 }
 // The liquid in a glass: a body up to the counted level, its wave on top, a meniscus that climbs each wall, foam for soda.
 function drawLiquidIn(st, gl, w, col, time) {
@@ -505,6 +605,21 @@ function drawGlassFront(st, gl, time) {
   // arrows only on the glass being filled
   if (gl === st.glass) for (const [x, dir] of [[l - 4 * k, 1], [r + 4 * k, -1]]) { g.beginPath(); g.moveTo(x - dir * bob, ym); g.lineTo(x - dir * (3.5 * k + bob), ym - 2.4 * k); g.lineTo(x - dir * (3.5 * k + bob), ym + 2.4 * k); g.fill(); }
   if (lineFlash > 0) { g.fillStyle = `rgba(255,255,255,${lineFlash * 0.5})`; g.fillRect(l, ym - 3 * k, r - l, 6 * k); }
+  // ticks on both walls where the stars change: long at the band's edges (one star), short at two stars
+  const [, two, one] = starLimits(st.L.band);
+  g.strokeStyle = '#3b2a3f'; g.lineCap = 'butt';
+  for (const [off, len] of [[one, 3.2], [two, 1.8]]) for (const sign of [1, -1]) {
+    const yt = Y(levelY(st, st.L.target + sign * off, gl));
+    g.lineWidth = Math.max(1.5, 0.45 * k);
+    g.beginPath(); g.moveTo(l - len * k, yt); g.lineTo(l, yt); g.moveTo(r, yt); g.lineTo(r + len * k, yt); g.stroke();
+  }
+  // Standing still in the band ends the pour after a second (sim.js judge): a bar along the rim fills while it counts,
+  // so the end is not a surprise. On the first of two glasses the same wait sends the belt.
+  if (s && mode === 'play' && !st.over && st.poured && st.calm > 0 && gl === st.glass && gl.n >= lo) {
+    const wait = st.glasses.length > 1 && gl !== st.glasses.at(-1) ? 0.8 : 1, share = Math.min(1, st.calm / wait);
+    g.fillStyle = '#3b2a3f33'; g.fillRect(l, tp - 3.4 * k, r - l, 1.6 * k);
+    g.fillStyle = '#3b2a3f'; g.fillRect(l, tp - 3.4 * k, (r - l) * share, 1.6 * k);
+  }
   g.strokeStyle = '#3b2a3f'; g.lineWidth = Math.max(2.5, 1.1 * k); g.lineJoin = 'round';
   g.beginPath(); g.moveTo(l, tp); g.lineTo(l, bt); g.lineTo(r, bt); g.lineTo(r, tp); g.stroke();
   g.strokeStyle = '#ffffffb0'; g.lineWidth = Math.max(1.5, 0.7 * k);
@@ -553,7 +668,7 @@ function drawJug(st, col) {
   g.restore();
 }
 const spillsLeft = st => Math.max(0, st.L.spill - st.spilled);
-function spillLabel() { $('spills').textContent = t('spillsLeft', { n: spillsLeft(s) }); }
+function spillLabel() { const n = spillsLeft(s); $('spills').textContent = t('spillsLeft', { n }); $('spills').classList.toggle('low', n <= 3); }
 function hud(st) {
   const y = top + 26, gap = 22, x0 = W / 2 - (LEVELS - 1) * gap / 2;
   for (let i = 0; i < LEVELS; i++) {
@@ -606,7 +721,9 @@ function soundLabel() { for (const id of ['sound1', 'sound2']) $(id).textContent
 for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store({ sound: true }); soundLabel(); if (save.sound) { snd.unlock(); tone(660, 0.1, 0.07); } });
 function playLevel() { snd.unlock(); askSensor(); start(lvl); }
 $('play').addEventListener('click', playLevel);
-$('daily').addEventListener('click', () => { snd.unlock(); askSensor(); const d = dailyPour(); start(d.level, d); });
+const playDaily = () => { snd.unlock(); askSensor(); const d = dailyPour(); start(d.level, d); };
+$('daily').addEventListener('click', playDaily);
+$('toDaily').addEventListener('click', playDaily);
 $('pause').addEventListener('click', pause);
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => { runEnd('quit'); paused = false; snd.release(); mode = 'menu'; s = null; levelsCard(); show('menu'); });
