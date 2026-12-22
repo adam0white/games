@@ -259,7 +259,7 @@ function flush(force: boolean): void {
   // While time passes that nobody plays, the page shows that instead (`showPassing`).
   if (!run || leaving) return;
   const s = run.state;
-  const rate = pacer.held || !clockRuns(s) ? 0 : pacer.paced(run);
+  const rate = clockRuns(s) ? pacer.paced(run) : 0;
   // Only what can change the frame: the minute, an input, the phase, the speed and the pace.
   // Reading takes several seconds within one sim minute. Refresh the countdown each real second too.
   const decisionSeconds =
@@ -272,6 +272,8 @@ function flush(force: boolean): void {
   sinceFrame = 0;
   tellRough();
   const frame = buildFrame(s, pacer.progress, pacer.slowed(run), isSeason(s) ? rate * DAY : rate);
+  // Leave the remaining decision seconds visible at the rate they'll resume at.
+  if (pacer.held) frame.rate = 0;
   deaths();
   host.post({ type: 'frame', frame, speed: pacer.speed, inputAck });
 }
@@ -751,7 +753,9 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       // The choices made at dusk are kept before the night they are for.
       if (msg.input.k === 'begin' && run?.state.phase === 'dusk') save('auto');
       beginning = msg.input.k === 'begin';
-      const applied = run?.input(msg.input) ?? false;
+      // Acknowledge a tap that raced Pause without applying or logging it.
+      const blocked = pacer.held && run?.state.phase === 'night' && msg.input.k !== 'winter';
+      const applied = !blocked && (run?.input(msg.input) ?? false);
       beginning = false;
       if (run && applied) pacer.follow(run);
       inputAck = inputAsked;

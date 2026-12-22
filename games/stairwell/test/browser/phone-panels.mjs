@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { advanceBuildingMinute, openBuilding } from '../../src/sim/hf-game.ts';
+import { VOTE_NOTE } from '../../src/sim/building-copy.ts';
+import { actBuilding, advanceBuildingMinute, openBuilding } from '../../src/sim/hf-game.ts';
 import { nativeNotebook } from '../../src/ui/native-notebook.ts';
 
 const url = process.env.STAIRWELL_TEST_URL ?? 'http://127.0.0.1:5179/stairwell/';
@@ -62,6 +63,11 @@ try {
           throw new Error('Serve Stairwell with Vite dev for recap fixtures');
         });
       await page.getByRole('button', { name: 'Begin on Monday' }).tap();
+      if (width === 390 && height === 844) {
+        await page.locator('[data-a=go]').tap();
+        await fullyReachable(page.locator('[data-a=go].tutorial-target'), 'Bakery Go', false);
+        await fullyReachable(page.locator('[data-rest-trip]'), 'Bakery break during tutorial', false);
+      }
 
       // Here view at a door after a long day, with the first-day tutorial showing: the journal
       // must take only the space left and never squeeze the door actions into a sliver.
@@ -229,6 +235,25 @@ try {
       if (width === 390 && height === 844) {
         const file = new URL('file/', url);
         file.searchParams.set('lab', '1');
+        await page.goto(file.href);
+        const morning = openBuilding(8);
+        const go = (to) => {
+          actBuilding(morning, { kind: 'go', to });
+          while (morning.k.walk) advanceBuildingMinute(morning);
+        };
+        go('bakery');
+        for (const task of morning.tasks.filter((task) => task.kind === 'bread')) go(task.place);
+        while (morning.minute < 510) advanceBuildingMinute(morning);
+        go(`door:${morning.residents.find((resident) => resident.where === 'asleep').id}`);
+        while (morning.minute < 519) advanceBuildingMinute(morning);
+        await page.locator('input[type=file]').setInputFiles({
+          name: 'door-at-0839.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(nativeNotebook(morning))),
+        });
+        await page.locator('[data-a=wait]').tap();
+        await fullyReachable(page.getByText(VOTE_NOTE, { exact: true }), 'Full 08:40 note', false);
+        await fullyReachable(page.locator('[data-a=knock]'), 'Bell above the note', false);
         await page.goto(file.href);
         // A portable notebook generated in Node must open and remain playable in Chromium.
         const world = openBuilding(8);

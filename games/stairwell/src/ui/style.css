@@ -1640,4 +1640,17 @@ dialog.other-ways {
   .day > .action-bar > button.primary {
     flex-grow: 1.6;
   }
+  /* At the bakery the hint gets its own row. Only the forecast may scroll. */
+  .day > .action-bar:has(> [data-a="go"].tutorial-target):not(:has([data-a="clear-trip"])) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+  .day > .action-bar > .trip-line,
+  .day > .action-bar > .tutorial-prompt {
+    grid-column: 1 / -1;
+  }
+  .day > .action-bar > .tutorial-prompt {
+    grid-row: 2;
+  }
 }
