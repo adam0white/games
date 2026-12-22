@@ -55,7 +55,7 @@ What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/sec
   serves and advertises the sitemap. During handoff the first host allows crawling, marks HTML noindex and returns 404
   for the sitemap. Set the switch to true to hide the sitemap and restore noindex on games-static responses and assets.
   Haul deploys separately. To revert it too, restore the host rule in `workers/crumbwar/public/_headers`.
-  Crumbwar and Haul's carry page keep their individual noindex rules.
+  On 2026-12-22 the owner said "Unhide all games": Cinderhill, Exile and Crumbwar lost their own noindex tags. Haul's carry page keeps its rule.
 
 Haul and Crumbwar use Pocket Picnic Party preview tags and canonicals. Some other pages still name the first host, as do
 the feed's entry IDs.

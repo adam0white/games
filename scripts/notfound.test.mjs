@@ -87,9 +87,11 @@ test('/sitemap.xml lists the root, the homes, every main game, experiment and sm
   assert.match(body, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www.sitemaps.org\/schemas\/sitemap\/0.9">/);
   const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
   assert.equal(locs[0], `${SECOND}/`);
-  for (const path of ['/cinderhill/', '/exile/', '/crumbwar/', '/move/', '/404/', '/no-such-game/']) {
+  for (const path of ['/move/', '/404/', '/no-such-game/']) {
     assert.ok(!locs.includes(SECOND + path), path);
   }
+  // Owner, 2026-12-22: "Unhide all games".
+  for (const path of ['/cinderhill/', '/exile/', '/crumbwar/']) assert.ok(locs.includes(SECOND + path), path);
   const want = ['/', '/small/', '/today/', '/party/', '/about/', ...MAIN.map(e => e[0]), ...EXPERIMENTS.map(e => e[0]), ...SMALL.map(g => g.href)].filter(p => !NOINDEX.includes(p));
   assert.deepEqual(new Set(locs), new Set(want.map(p => SECOND + p)));
   assert.equal(locs.length, new Set(locs).size, 'no duplicates');
