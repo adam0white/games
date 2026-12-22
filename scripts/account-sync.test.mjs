@@ -1334,3 +1334,20 @@ test('14: an empty account reset conflict allows keeping the device save', async
   assert.deepEqual(result.conflicts, []);
   assert.equal((await srv.body(card.slug)).localStorage['night-rubbing:save'], '{"level":3,"unlocked":3}');
 });
+
+// Thankful Garden's "Start over" writes an empty garden (it does not remove the key). The confirm card tells a
+// signed-in player that the account's copy goes too; this holds the rule that makes the sentence true.
+test('Thankful Garden: Start over sends the empty garden, and another signed-in device takes it', async () => {
+  const { load, addStar } = await import('../experiments/small/thankful/sim.js');
+  const slug = accountGroup('thankful:v1'), group = s => ({ localStorage: { 'thankful:v1': JSON.stringify(s) }, indexedDB: {} });
+  const garden = load(null);
+  assert.equal(addStar(garden, '2026-12-20', 'bread', ''), true);
+  const full = await describeGroup(slug, group(garden)), cleared = await describeGroup(slug, group(load(null)));
+  assert.equal(cleared.real, true, 'the empty garden still counts as a save, so it is not replaced by the account copy');
+  const record = { groups: { [slug]: { v: 5, h: full.h } } };
+  assert.deepEqual(plan({ record, local: { [slug]: cleared }, server: { [slug]: { v: 5 } }, emptyHash: 'none' }), { [slug]: 'send' });
+  assert.deepEqual(plan({ record, local: { [slug]: full }, server: { [slug]: { v: 6 } }, emptyHash: 'none' }), { [slug]: 'take' });
+  const words = readFileSync(new URL('../experiments/small/thankful/words.js', import.meta.url), 'utf8');
+  assert.match(words, /clearText: '[^']*in your account if you are signed in/);
+  assert.match(words, /clearText: '[^']*hesabındakileri de/);
+});
