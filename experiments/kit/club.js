@@ -96,6 +96,8 @@ export function makeClub(name, opts = {}) {
     const k = had && sameDay(had.t, now) ? had.k : memberKey();
     if (!wait(w => { w.make = { k, t: had && had.k === k ? had.t : now }; }, opts.store)) return { error: 'store' };
     const out = await call('make', { name: String(name ?? '').slice(0, 64), k }, opts);
+    // 'made': this key made a club today and is no longer in it. The server makes no second one for it; the next try takes a new key.
+    if (out.error === 'made') wait(w => { w.make = null; }, opts.store);
     if (out.error || !cleanClubCode(out.code)) return { error: out.error ?? 'net' };
     const n = text(out.name, CLUB_NAME), list = clubs(opts.store); // read again: another tab may have changed it meanwhile
     const kept = list.some(x => x.c === out.code) || (list.length < CLUB_MAX && save([...list, { c: out.code, k, n }], opts.store) !== false);
