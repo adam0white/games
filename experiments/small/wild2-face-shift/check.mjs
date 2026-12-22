@@ -129,22 +129,23 @@ async function booth(kind,device){const browser=await kind.launch({headless:true
 async function polish(){const browser=await chromium.launch();const errors=[];const noise=m=>/AudioContext encountered an error/.test(m); // the host's audio device under load, not the page
  const open=async(q,{width=390,height=844,touch=true,seed=null}={})=>{const context=await browser.newContext({viewport:{width,height},hasTouch:touch,isMobile:touch,deviceScaleFactor:2,acceptDownloads:true});await answerLab(context,new URL(base).origin);if(seed)await context.addInitScript(sv=>{for(const [k,v] of Object.entries(sv))if(localStorage.getItem(k)===null)localStorage.setItem(k,JSON.stringify(v));},seed);const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!noise(m.text()))errors.push(m.text());});await page.goto(base.replace('?seed=17&v=b','?'+q));await wait(page,()=>!!window.faceShiftState);return page;};
  const apart=(a,b)=>a.r<=b.l||b.r<=a.l||a.b<=b.t||b.b<=a.t;const playAll=async(page,ms)=>{const t0=Date.now();while(Date.now()-t0<ms){const v=await state(page);if(v.mode!=='play')return v;if(v.state.phase==='play'){await solveOne(page);await page.waitForTimeout(150);}else await page.waitForTimeout(120);}return state(page);};
- try{
-  let page=await open('seed=5&rung=8&v=b&hint=0');await page.locator('#play').tap();await page.waitForTimeout(400);let v=await state(page);
+ const mut=process.argv.find(a=>a.startsWith('--mutate-'))?.slice(9),run=name=>!mut||mut===name; // a mutation run plays only the block it breaks
+ try{let page,v,end;
+  if(run('headroom')){page=await open('seed=5&rung=8&v=b&hint=0');await page.locator('#play').tap();await page.waitForTimeout(400);v=await state(page);
   await step('Upright 390x844: the sitter name and Patience bar end above your tallest hat',async()=>{const L=v.layout,barBottom=L.py+132*L.u*L.ps/2+28*L.u+8,hatTop=L.fy-150*L.u;assert.equal(L.land,false);assert.ok(barBottom<=hatTop,`bar bottom ${barBottom.toFixed(0)} hat top ${hatTop.toFixed(0)}`);assert.ok(L.fy+132*L.u+60<L.sy-25,'meter and pips end above the strip');});
   // Rung 8 (the cat: ears, nose, mouth and a narrow head): set the head only; its two pips turn on and the rest stay off, while the meter still reads the worst part.
   await step('Part pips: the head is right, other parts are not',async()=>{const sp=v.faces[0],k=sp.r/100,tg=v.state.target;await page.mouse.move(sp.x-62*k,sp.y+18*k);await page.mouse.down();await page.mouse.move(sp.x-62*k+tg.w*85,sp.y+18*k+tg.o*85,{steps:6});await page.waitForTimeout(250);const w=await state(page);await shot(page,'polish-pips');await page.mouse.up();assert.equal(w.pips.w,true,JSON.stringify(w.pips));assert.equal(w.pips.o,true);assert.ok(Object.values(w.pips).some(x=>x===false),'some part is still off: '+JSON.stringify(w.pips)+JSON.stringify(tg));});
-  await page.close();
-  page=await open('seed=5&hint=0',{width:844,height:390});await page.waitForTimeout(300);v=await state(page);
+  await page.close();}
+  if(run('sideways')){page=await open('seed=5&hint=0',{width:844,height:390});await page.waitForTimeout(300);v=await state(page);
   await step('Sideways 844x390: portrait left, face right, nothing covers the face or the meter (lab-n71o F10)',async()=>{const L=v.layout;assert.equal(L.land,true);const faceR={l:L.fx-122*L.u,r:L.fx+122*L.u,t:L.fy-162*L.u,b:L.fy+132*L.u+34},port={l:L.px-62*L.u*L.ps,r:L.px+62*L.u*L.ps+70,t:L.py-70*L.u*L.ps,b:L.py+66*L.u*L.ps+36*L.u},stripR={l:L.sx-L.stripMax*24-4,r:L.sx+L.stripMax*24+4,t:L.sy-27,b:L.sy+27};
    assert.ok(faceR.t>=0&&faceR.b<=390&&faceR.r<=844,'the face, its hat and its meter are on screen: '+JSON.stringify(faceR));assert.ok(apart(faceR,port),'portrait and face apart');assert.ok(apart(faceR,stripR),'strip and meter apart');assert.ok(apart(port,stripR),'strip below the portrait');
    const dom=await page.evaluate(()=>Object.fromEntries(['cold','pause'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [id,{l:r.left,r:r.right,t:r.top,b:r.bottom}];})));assert.ok(apart(faceR,dom.cold),'the cold-open strip is clear of the face');assert.ok(apart(faceR,dom.pause),'the pause button is clear of the face');await shot(page,'polish-sideways');});
-  await page.close();
-  page=await open('seed=5&rung=8&keys=1&lang=en&hint=0',{width:500,height:800,touch:false});await wait(page,()=>!!document.querySelector('.kit-keys.assist.on'));await page.waitForTimeout(200);v=await state(page);
+  await page.close();}
+  if(run('keyline')){page=await open('seed=5&rung=8&keys=1&lang=en&hint=0',{width:500,height:800,touch:false});await wait(page,()=>!!document.querySelector('.kit-keys.assist.on'));await page.waitForTimeout(200);v=await state(page);
   await step('?keys=1: the key line ends above BOOTH n / 17 (lab-kg0r)',async()=>{const line=await page.evaluate(()=>document.querySelector('.kit-keys.assist.on').getBoundingClientRect().bottom);assert.ok(line<=v.layout.top+30-8,`key line bottom ${line}, booth count centre ${v.layout.top+30}`);await shot(page,'polish-keyline');});
-  await page.close();
+  await page.close();}
   // The last two rungs: quick (four sitters) and the laugh.
-  page=await open('seed=5&rung=16&v=b&lang=en&hint=0');await page.locator('#play').tap();let end=await playAll(page,90000);
+  if(run('album')){page=await open('seed=5&rung=16&v=b&lang=en&hint=0');await page.locator('#play').tap();end=await playAll(page,90000);
   await step('Album: a finished booth adds its sitters under the new key and the end card says so',async()=>{assert.equal(end.mode,'end');const names=Object.keys(end.album?.s??{});assert.ok(names.length>=1,'album '+JSON.stringify(end.album));assert.equal(end.album.v,1);assert.match(await page.locator('#albumLine').textContent(),/New in your album: \S/);assert.deepEqual(Object.keys(end.booth).sort(),['best','bestStreak','photos','runs','v'],'the booth save keeps its shape');assert.equal(end.booth.best,end.score);});
   await step('Save the strip: one tap saves a picture',async()=>{assert.equal(await page.locator('#saveStrip').isVisible(),true);const [dl]=await Promise.all([page.waitForEvent('download',{timeout:8000}),page.locator('#saveStrip').tap()]);assert.equal(dl.suggestedFilename(),'face-shift-strip.png');await wait(page,()=>document.querySelector('#saveStrip').dataset.saved==='saved');});
   await shot(page,'polish-end');await page.locator('#endMenu').tap();
@@ -152,13 +153,13 @@ async function polish(){const browser=await chromium.launch();const errors=[];co
   await step('Mirror booth: four snaps make a strip and touch no save',async()=>{const before=await state(page);await page.locator('#free').tap();let w=await state(page);assert.equal(w.game,'free');const sp=w.faces[0];await page.mouse.move(sp.x-60,sp.y+18);await page.mouse.down();await page.mouse.move(sp.x+10,sp.y+18,{steps:5});await page.mouse.up();await page.waitForTimeout(150);await shot(page,'polish-mirror');
    for(let i=0;i<4;i++){await wait(page,()=>window.faceShiftState().state?.phase==='play'||window.faceShiftState().mode==='end');await page.locator('#shutter').tap();await wait(page,n=>window.faceShiftState().shots>=n||window.faceShiftState().mode==='end',i+1);}
    await wait(page,()=>window.faceShiftState().mode==='end');w=await state(page);assert.equal(w.state.shots.length,4);assert.ok(w.state.shots[0].faces[0].w>.4,'the photo is the face as pulled');assert.deepEqual(w.booth,before.booth,'no booth save change');assert.deepEqual(w.album,before.album,'no album change');assert.equal(await page.locator('#shutter').isVisible(),false);assert.equal(await page.locator('#end-title').textContent(),'Your strip of four.');await shot(page,'polish-mirror-end');});
-  await page.close();
-  page=await open('seed=5&rung=16&v=b&lang=en&hint=0');await page.locator('#play').tap();await page.locator('#pause').tap();await page.locator('#timing').tap();await page.locator('#resume').tap();end=await playAll(page,90000);
+  await page.close();}
+  if(run('assist')){page=await open('seed=5&rung=16&v=b&lang=en&hint=0');await page.locator('#play').tap();await page.locator('#pause').tap();await page.locator('#timing').tap();await page.locator('#resume').tap();end=await playAll(page,90000);
   await step('Patience help on: the run sets no best and adds nothing to the album',async()=>{assert.equal(end.mode,'end');assert.ok(end.score>0);assert.equal(end.assisted,true);assert.equal(end.booth.best,0,'best '+end.booth.best);assert.equal(end.booth.runs,1);assert.equal(end.album,null);assert.equal(await page.locator('#albumLine').textContent(),'Patience help was on, so no best was set.');});
-  await page.close();
-  page=await open('v=b&lang=tr&hint=0',{width:360,height:740,seed:{'wild2-face-shift:booth':{v:1,best:900,runs:2,bestStreak:3,photos:20}}});
+  await page.close();}
+  if(run('turkish')){page=await open('v=b&lang=tr&hint=0',{width:360,height:740,seed:{'wild2-face-shift:booth':{v:1,best:900,runs:2,bestStreak:3,photos:20}}});
   await step('Turkish 360x740: no menu button clips its words; an old save loads with an empty album',async()=>{const clipped=await page.evaluate(()=>[...document.querySelectorAll('#menu button')].filter(b=>!b.hidden&&(b.scrollWidth>b.clientWidth+1||b.getBoundingClientRect().right>innerWidth)).map(b=>b.id));assert.deepEqual(clipped,[]);const w=await state(page);assert.equal(w.booth.best,900);assert.equal(await page.locator('#albumOpen').textContent(),'Albüm 0/27');await shot(page,'polish-menu-tr');});
-  await page.close();
+  await page.close();}
   assert.deepEqual(errors,[]);console.log('PASS polish: headroom, pips, sideways layout, key line, album, strip save, mirror booth, assisted best, Turkish menu, 0 errors');
  }finally{await browser.close();}}
 if(process.argv.includes('--polish')){try{await polish();}finally{server.close();}process.exit(0);}

@@ -73,7 +73,9 @@ function boothLayout(){
  }else{
   const u=Math.min((W-40)/360,(H-t0-bottom-115)/510,1.25),stripY=H-bottom-Math.max(48,guide+34);
   const S=Math.max(0,stripY-34-(t0+118+437*u)),ps=1+Math.min(.3,S/500),grow=(ps-1)*132*u,hd=Math.min(60*u,(S-grow)*.5),off=Math.max(0,S-grow-hd)*.25;
-  L={land:false,u,ps,top:t0,px:W/2,py:t0+80+70*u+off+grow/2,fx:W/2,fy:t0+88+305*u+off+grow+hd,hx:W/2-145*u,sx:W/2,sy:stripY,stripMax:7,ix:W/2,iy:t0+88+230*u+off+grow+hd,dotMax:W-Math.max(16,(W-500)/2)-64};
+  // Cold open: the strip of words at the foot must not reach the meter's label; give back headroom on a short screen.
+  let fy=t0+88+305*u+off+grow+hd;if(pending){const lim=H-$('cold').offsetHeight+14-(132*u+34);if(fy>lim)fy-=Math.min(fy-lim,off+hd);}
+  L={land:false,u,ps,top:t0,px:W/2,py:t0+80+70*u+off+grow/2,fx:W/2,fy,hx:W/2-145*u,sx:W/2,sy:stripY,stripMax:7,ix:W/2,iy:fy-75*u,dotMax:W-Math.max(16,(W-500)/2)-64};
  }
 }
 addEventListener('resize',layout);layout();
@@ -519,7 +521,7 @@ function stripPicture(){const a=$('album'),c=document.createElement('canvas'),q=
 function drawAlbumGrid(){const c=$('albumGrid'),q=c.getContext('2d'),cols=4,cw=160,ch=186,rows=Math.ceil(SITTERS.length/cols);c.width=640;c.height=rows*ch+8;q.clearRect(0,0,c.width,c.height);
  $('albumCount').textContent=t('albumCount',{n:Object.keys(album).length,m:SITTERS.length});
  SITTERS.forEach((name,i)=>{const x=cw/2+(i%cols)*cw,y=ch/2+Math.floor(i/cols)*ch+2,e=album[name];q.save();q.translate(x,y);q.rotate(((i*7)%5-2)*.02);
-  if(e){photo(q,0,-14,128,138,{p:FACES[name],dress:lookOf(name)},skinOf(name,colors[i%4]));const stars=e[1]>=75?3:e[1]>=45?2:1;text(q,'★'.repeat(stars)+'☆'.repeat(3-stars),0,62,20,'#a9692c');let nm=t('face.'+name),px=19;q.font=`800 ${px}px ui-rounded, Trebuchet MS, sans-serif`;const w=q.measureText(nm).width;if(w>150)px=px*150/w;text(q,nm,0,82,px,'#263b40');}
+  if(e){photo(q,0,-14,128,138,{p:FACES[name],dress:lookOf(name)},skinOf(name,colors[i%4]));const stars=e[1]>=75?3:e[1]>=45?2:1;text(q,'★'.repeat(stars)+'☆'.repeat(3-stars),0,61,22,'#a9692c');let nm=t('face.'+name),px=23;q.font=`800 ${px}px ui-rounded, Trebuchet MS, sans-serif`;const w=q.measureText(nm).width;if(w>150)px=px*150/w;text(q,nm,0,83,px,'#263b40');}
   else{rounded(q,-64,-83,128,138,5,'#e3d7c2');text(q,'?',0,-14,54,'#bfae92');}
   q.restore();});}
 // Paint after the first surface is ready, including a fresh WebKit context.
