@@ -307,3 +307,20 @@ Bed 3 is the first bed with bindweed, so beds 1 and 2 keep "To the window". Look
 The simulation counts any vine tip inside the 22-unit window radius. The painted sill ends 19 units below centre. The ring now marks the scoring edge. A wrapping goal can move the glass and cancel a drag, so the goal keeps its height during the stroke. The original tester's gesture timing is unknown.
 
 On the December 4 daily, shade could keep the finger busy until bindweed won. The daily now demonstrates a cut first, until the player cuts bindweed in this page visit. The save has no cut history. `bots.mjs` checks December 3 and 4. `check.mjs` covers a slow drag and retry, bed 3 keyboard reach and the key line. Browser verification pending.
+
+## 2026-12-22 — polish round (lab-79t2): mid-game playtest, bugs, cues, gentle bindweed
+
+No design round. Beds 5 to 15, the daily, the arbour, keys, Turkish, 320x568 and 1280x720 were played in headless Chromium (mouse and keys; at 0.3 to 0.4 `labPace`, because the machine's load delayed real-time input). `bots.mjs` and `check.mjs --only=polish` hold the new claims.
+
+Fixed:
+- A quick flick across the trunk and its first side branch left no growing tip three seconds later; the bed stayed "growing" with no finger until dawn (lab-wozb item 2). The bud at a fork is now the leading shoot. `bots.mjs` changed in two rows because of it: arbour casual span 5 went 11 to 12 of 12, and the music counts moved by a few notes. The fifteen planted beds' rows are identical. Daily seeds before and after: see the report.
+- A lost replay of a won daily shared "X/3" over the kept stars. Share now gives the night's kept result.
+- The daily's and the arbour's result cards had no way back to the beds. The pause button (and Escape) now opens the pause card from a result card; Resume returns to the card.
+- In the arbour the ↺ beside "Next bed" started a new arbour and dropped the count. It is hidden there; the pause card still starts a new arbour.
+- The third-star line now gives the time: "2.5 s ahead of the moon", "1.2 s late".
+
+Feel (no rule changed): a rose ring closes on the window and two low notes sound when awake bindweed comes within 90 and 45 units; a falling note and sparks when the moon passes its star; two chirps at 4 s and 2 s before dawn. Heard by nobody.
+
+Setting **Bindweed · Standard / Gentle** (`vine:set:weed`, default Standard, applies when a bed starts). Gentle runs bindweed at 0.6 of its speed on the same bed. A gentle run opens the next bed but keeps no star, no arbour best and no daily result or share; the card draws the stars hollow and says so. Uncut bindweed reaches the window (bed 3 / daily of 2026-12-22): Standard 5.9 s with the lamp led, 8.8 s with it left (daily 9.3 / 9.4 s); Gentle 14.6 s with the lamp left (daily 15.8 s), and with the lamp led the vine arrives first (6.6 s, 12.6 s). The owner's question (how long the player should have) stays open; the default is unchanged.
+
+Not done: the full `check.mjs` (it runs longer than the five-minute browser slot allowed today); a person's ears on the new cues; keys play of bindweed beds at real speed.

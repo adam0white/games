@@ -435,6 +435,43 @@ for (const day of ['2026-12-03', '2026-12-04']) {
   }
 }
 
+// 21. A flick across the trunk and its first side branch (2026-12-22, lab-wozb item 2): both stems hang from one joint, and
+// the bud left there took the side branch's five joints, so three seconds later the bed had no growing tip and no finger.
+{
+  const s = createBed(1, sim.bedSeed(1));
+  assert.ok(prune(s, 120, 380, 180, 380) > 0, 'the low flick cuts');
+  assert.ok(s.tips.some(t => !t.weed && t.depth === 0 && t.budget === Infinity), 'the bud at a fork is the leading shoot');
+  aim(s, 160, 300);
+  for (let i = 0; i < 150; i++) tick(s);
+  assert.ok(s.tips.some(t => !t.weed), 'five seconds after the low cut the vine still has a growing tip');
+}
+
+// 22. Gentle bindweed (a setting, off by default, 2026-12-22). Off, the bed is the same bed tick for tick; on, uncut bindweed
+// takes longer to reach the window. The owner's question is how long a player should have; these are the measured times.
+{
+  const uncut = (level, seed, mode, who, o) => {
+    const s = createBed(level, seed, mode, o), step = gardener(who, 3);
+    while (s.status === 'growing' && s.time < 200) { const a = step(s); if (a?.aim) aim(s, a.aim.x, a.aim.y); tick(s); }
+    return s;
+  };
+  for (const level of [3, 9, 15]) {
+    const a = uncut(level, sim.bedSeed(level), 'bed', 'walker', {}), b = uncut(level, sim.bedSeed(level), 'bed', 'walker', { weed: 'classic' });
+    assert.deepEqual(b, a, `bed ${level}: the standard bindweed is the bed as it was`);
+    assert.equal(a.gentle, undefined);
+  }
+  const day = '2026-12-22', seed = dailyBedSeed(sim, day), t = s => s.status === 'choked' ? s.time.toFixed(1) + ' s' : `${s.status} at ${s.time.toFixed(1)} s`;
+  const cells = [];
+  for (const [name, level, sd, mode] of [['bed 3', 3, sim.bedSeed(3), 'bed'], [`daily ${day}`, 1, seed, 'daily']]) {
+    const c = ['walker', 'idle'].map(who => uncut(level, sd, mode, who, { day })), g = ['walker', 'idle'].map(who => uncut(level, sd, mode, who, { day, weed: 'gentle' }));
+    assert.equal(c[1].status, 'choked', `${name}: left alone, standard bindweed takes the window`);
+    assert.equal(g[1].status, 'choked', `${name}: left alone, gentle bindweed still takes the window`);
+    assert.ok(g[1].time >= c[1].time * 1.4, `${name}: gentle bindweed takes at least 1.4 times as long (${t(c[1])} against ${t(g[1])})`);
+    cells.push(`${name}: standard ${t(c[0])} lamp led, ${t(c[1])} lamp left; gentle ${t(g[0])} lamp led, ${t(g[1])} lamp left`);
+  }
+  if (!process.argv.includes('--mutate')) assert.equal(uncut(3, sim.bedSeed(3), 'bed', 'walker', {}).time.toFixed(2), '5.90', 'bed 3, lamp led, no cut: the bindweed arrives at 5.90 s, as measured for the owner');
+  report.push('uncut bindweed at the window   ' + cells.join(' · '));
+}
+
 console.log(report.join('\n'));
 assert.equal(await musicClaims(), 0, 'the music claims hold');
 console.log('bots ok');

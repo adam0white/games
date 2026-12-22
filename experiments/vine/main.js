@@ -85,23 +85,29 @@ slowPace(rec); // ?labPace, agent runs only
 // Share today (kit/daycard.js): tonight's stars, or X for a bed lost to dawn or choked; never the bed or the cuts.
 const dayButton = dayShare(el('shareDay'), () => {
   if (mode !== 'daily' || !s || s.status === 'growing') return '';
-  const won = s.status === 'won', n = won ? stars(s) : 0;
-  return dayCard({ game: 'vine', day: playDay, lang: lang(), marks: starMarks(n), score: won ? { n, of: 3 } : { lost: true, of: 3 } });
+  const n = dailyBest();
+  return n < 0 ? '' : dayCard({ game: 'vine', day: playDay, lang: lang(), marks: starMarks(n), score: n ? { n, of: 3 } : { lost: true, of: 3 } });
 }, { lang });
+// What tonight's share says: the stars kept for the night, or this run's when it did better; a lost replay of a won night
+// does not share a loss (2026-12-22: it shared X/3 over three kept stars). -1: nothing to share (only gentle runs so far).
+function dailyBest() {
+  const kept = garden.daily?.date === playDay ? garden.daily.stars : -1;
+  return Math.max(kept, s.gentle ? -1 : s.status === 'won' ? stars(s) : 0);
+}
 // Options (kit/settings.js): each has a default, is recorded when changed, and its value goes on every run.
 const set = settings('vine', {
   pace: { values: ['brisk', 'calm'], def: 'brisk' },       // the night's length: calm is 1.3 times longer, bindweed slower
   guide: { values: ['teach', 'always', 'off'], def: 'teach' },   // the finger: while a rule is new, always, or never
   rest: { values: ['classic', 'long'], def: 'classic' },
+  weed: { values: ['classic', 'gentle'], def: 'classic' },   // gentle: bindweed at 0.6 of its speed; such a run keeps no star or best
 }, { rec });
-let tally = null;
+let tally = null, eased = false;   // eased: a span of this arbour ran with gentle bindweed, so it sets no best
 const pad = stick(field, { when: () => screen === 'play' && s.status === 'growing', reach: 50, leash: 70, dead: 0.1 });
 const show = screens(['pause', 'result'], name => {
   screen = name;
   el('book').inert = name === 'pause';
   el('book').classList.toggle('finished-bed', name === 'result');
   field.inert = name === 'result';
-  el('pauseButton').disabled = name === 'result';
   el('beds').hidden = true;
   pad.drop();
   gesture = null;
@@ -157,7 +163,8 @@ function begin(level, how = 'bed') {
   if (mode === 'endless') seed = fairSeed(sim, level, (arbourSeed + Math.imul(level, 65537)) >>> 0, mode, pace);
   // A daily keeps the day it began on: one won after midnight is still that night's glasshouse, saved and shared as it.
   if (mode === 'daily') { playDay = today(); seed = dailyBedSeed(sim, playDay); }
-  s = createBed(level, seed, mode, { pace, rest: set.get('rest'), day: playDay });
+  s = createBed(level, seed, mode, { pace, rest: set.get('rest'), day: playDay, weed: set.get('weed') });
+  if (s.gentle) eased = true;
   started = false; cuts = 0; snip = null; retryFlick = null; reveal = 0; debt = 0; lastDraw = -1;
   shown = null; g = timing(); wonAt = 0; stepsKey = ''; cueKey = '';
   lampAt = { ...s.lamp }; bits = []; trauma = 0; seen = watch();
@@ -176,16 +183,17 @@ function begin(level, how = 'bed') {
 }
 function endless() {
   arbourSeed = crypto.getRandomValues(new Uint32Array(1))[0];
-  score = 0;
+  score = 0; eased = false;
   begin(1, 'endless');
 }
 function markOutcome() {
   const won = s.status === 'won', n = stars(s);
   if (won) {
-    if (mode === 'endless') { if (n >= 2) { score++; saved.best = Math.max(saved.best, score); } }
-    else if (mode === 'daily') { if (garden.daily?.date !== playDay || garden.daily.stars < n) garden.daily = { date: playDay, stars: n }; }
+    // Gentle bindweed (a setting, off by default) keeps no star, no arbour best and no daily result; the next bed still opens.
+    if (mode === 'endless') { if (n >= 2) { score++; if (!eased) saved.best = Math.max(saved.best, score); } }
+    else if (mode === 'daily') { if (!s.gentle && (garden.daily?.date !== playDay || garden.daily.stars < n)) garden.daily = { date: playDay, stars: n }; }
     else {
-      garden.stars[s.level] = Math.max(garden.stars[s.level] ?? 0, n);
+      if (!s.gentle) garden.stars[s.level] = Math.max(garden.stars[s.level] ?? 0, n);
       // The window alone is one star. Two stars open the next bed, so the bunches and the flowers are not optional.
       if (n >= 2) {
         garden.unlocked = Math.max(garden.unlocked, Math.min(BEDS, s.level + 1));
@@ -211,30 +219,40 @@ function result() {
   setText('resultTitle', t(won ? (last && n >= 2 ? 'bloomed' : 'reached') : s.status));
   el('finishIcon').setAttribute('href', won ? (s.arms.length ? '#i-grapes' : '#i-window') : s.status === 'dawn' ? '#i-lamp' : '#i-cut');
   el('starRow').innerHTML = won ? starRow(n) : '';
+  el('starRow').classList.toggle('eased', !!s.gentle);
   el('starRow').setAttribute('aria-label', won ? t('starsLabel', { n }) : '');
   const kept = s.arms.every(a => a.ripe) && s.flowers.every(f => !f.dead);
-  let line = won ? (n === 3 ? t('starAll') : kept ? t('starMoon') : t('starTreasure')) : t(s.status === 'dawn' ? 'whyDawn' : 'whyChoked');
+  // How far ahead of the moon's star, or how late: the third star is a time, so the card says the time.
+  const gap = (Math.abs(s.mark - s.time) < .05 ? .1 : Math.abs(s.mark - s.time)).toFixed(1).replace('.', lang() === 'tr' ? ',' : '.');
+  let line = won ? (n === 3 ? t('starAll') + ' · ' + t('aheadBy', { d: gap }) : kept ? t('starMoon') + ' · ' + t('lateBy', { d: gap }) : t('starTreasure')) : t(s.status === 'dawn' ? 'whyDawn' : 'whyChoked');
   if (mode === 'endless') line = t('endlessOver', { n: score, best: saved.best }) + (won ? '' : ' · ' + line);
   else if (won && last && n >= 2) line = t('allBeds') + ' · ' + t('total', { n: Object.values(garden.stars).reduce((a, b) => a + b, 0) });
   setText('outcome', line);
   const again = mode === 'endless' ? t('newArbour') : t('replant'), on = through();
   if (won && !on && mode !== 'daily') setText('outcome', (mode === 'endless' ? t('needTwoSpan') + ' ' : last ? '' : t('needTwo') + ' ') + (kept ? '' : t('starTreasure')) + (mode === 'endless' ? ' · ' + t('endlessOver', { n: score, best: saved.best }) : ''));
+  if (s.gentle && won) el('outcome').textContent += ' · ' + t('gentleNote');
   if (!storageAvailable) el('outcome').textContent += ' ' + t('noStorage');   // after the line is final, so no branch drops it
   setText('next', on ? (last ? t('enterEndless') : t('next')) : again);
   el('replay').title = again;
   el('replay').setAttribute('aria-label', again);
-  el('replay').hidden = !on;
-  dayButton.show(mode === 'daily');
+  el('replay').hidden = !on || mode === 'endless';   // in the arbour it would end the run and its count; the pause card starts a new arbour
+  dayButton.show(mode === 'daily' && dailyBest() >= 0);
   tomorrow('#result', { on: mode === 'daily', zone: lineZone(), day: playDay ?? '', lang });
   show('result');
 }
 function pause() {
   if (screen !== 'play') return;
   if (s.status !== 'growing') { result(); return; }
+  menu();
+}
+// The pause card, from the bed or from a result card: the daily's and the arbour's cards had no way back to the beds.
+function menu() {
+  if (screen === 'pause') return;
   pauseText();
   buttons();
   show('pause');
 }
+const resume = () => { if (s.status !== 'growing' && reveal && elapsed >= reveal) result(); else show('play'); };
 function pauseText() {
   setText('pausedBed', edition());
   setText('campaign', t(mode === 'bed' ? 'choose' : 'toGlasshouse'));
@@ -254,6 +272,7 @@ function buttons() {
   setText('guide', t({ teach: 'guideTeach', always: 'guideAlways', off: 'guideOff' }[set.get('guide')]));
   el('rest').disabled = !!s?.restLocked;
   setText('rest', t(s?.restLocked ? 'restLocked' : set.get('rest') === 'long' ? 'restLong' : 'restClassic'));
+  setText('weed', t(set.get('weed') === 'gentle' ? 'weedGentle' : 'weedClassic'));
   for (const b of el('beds').children) {
     const n = Number(b.dataset.level);
     b.disabled = n > garden.unlocked;
@@ -270,8 +289,8 @@ for (const sheet of document.querySelectorAll('.sheet, #result')) {
     pressed = null;
   }, true);
 }
-el('pauseButton').onclick = pause;
-el('resume').onclick = () => show('play');
+el('pauseButton').onclick = () => { if (screen === 'result') menu(); else pause(); };
+el('resume').onclick = resume;
 el('restart').onclick = () => { if (mode === 'endless') endless(); else begin(s.level, mode); };
 el('endless').onclick = endless;
 el('daily').onclick = () => begin(1, 'daily');
@@ -308,6 +327,7 @@ el('music').onclick = () => {
 // Changes to pace and regrowth apply from the next bed.
 el('pace').onclick = () => { set.set('pace', set.get('pace') === 'brisk' ? 'calm' : 'brisk'); buttons(); };
 el('rest').onclick = () => { set.set('rest', set.get('rest') === 'classic' ? 'long' : 'classic'); buttons(); };
+el('weed').onclick = () => { set.set('weed', set.get('weed') === 'classic' ? 'gentle' : 'classic'); buttons(); };
 el('guide').onclick = () => { const v = ['teach', 'always', 'off']; set.set('guide', v[(v.indexOf(set.get('guide')) + 1) % 3]); buttons(); };
 el('next').onclick = () => {
   if (!through()) { if (mode === 'endless') endless(); else begin(s.level, mode); }
@@ -405,7 +425,7 @@ for (const type of ['pointercancel','lostpointercapture']) field.addEventListene
 });
 window.addEventListener('keydown', e => {
   if (isPauseKey(e)) {
-    if (screen === 'pause') show('play'); else pause();
+    if (screen === 'pause') resume(); else if (screen === 'result') menu(); else pause();
     e.preventDefault(); return;
   }
   if (screen !== 'play' || s.status !== 'growing') return;
@@ -440,6 +460,15 @@ function paint() {
   ctx.setTransform(width/360,0,0,height/480,k * Math.sin(elapsed * 61) * width/360,k * Math.cos(elapsed * 47) * height/480);
   draw(ctx,s,elapsed,{reduced:still,started,look:saved.look,lamp:keyboard ? s.lamp : lampAt});
   if (keyboard && s.status === 'growing') ring(ctx, s.lamp.x, s.lamp.y, CUT_REACH);
+  if (s.status === 'growing' && started) {
+    // Bindweed within 90 units of the window: a rose ring closes on it, tighter and quicker as it nears.
+    const d = weedGap();
+    if (d < 90) {
+      const u = 1 - d / 90, beat = still ? .5 : (elapsed * (1.2 + 2.4 * u)) % 1;
+      ctx.save(); ctx.strokeStyle = `rgba(240,120,150,${(.35 + .5 * u) * (still ? 1 : 1 - beat * .7)})`; ctx.lineWidth = 1.6 + 1.4 * u;
+      ctx.beginPath(); ctx.arc(s.window.x, s.window.y, 26 + (still ? 4 : 14 * (1 - beat)), 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+  }
   for (const b of bits) {
     ctx.globalAlpha = Math.max(0, 1 - b.age / b.life);
     ctx.fillStyle = b.color;
@@ -559,7 +588,10 @@ function steer(dt) {
 // What changed on the bed since the last frame, answered with sound and falling bits.
 const watch = () => ({ nodes: s.nodes.length, alive: s.nodes.filter(n => n.alive).length, grips: s.arms.filter(a => a.grip >= 0).length,
   ripe: s.arms.filter(a => a.ripe).length, choked: s.arms.filter(a => a.choked >= 0).length, dead: s.flowers.filter(f => f.dead).length,
-  cold: !!leader(s)?.cold, checked: s.nodes.map(n => n.alive) });
+  cold: !!leader(s)?.cold, checked: s.nodes.map(n => n.alive), near: weedNear(), late: s.time > s.mark, dusk: s.night - s.time < 4 ? s.night - s.time < 2 ? 2 : 1 : 0 });
+// How close the nearest awake bindweed tip is to the window: 0 far, 1 within 90 units, 2 within 45. Drawn and sounded, never a rule.
+const weedGap = () => Math.min(Infinity, ...s.tips.filter(tip => tip.weed && tip.sleep <= 0).map(tip => Math.hypot(tip.x - s.window.x, tip.y - s.window.y)));
+function weedNear() { const d = weedGap(); return d < 45 ? 2 : d < 90 ? 1 : 0; }
 function scatter(x, y, n, color, { up = 0, round = false, r = 2.4, life = .9 } = {}) {
   if (reducedMotion.matches) return;
   for (let i = 0; i < n && bits.length < 160; i++) {
@@ -586,6 +618,12 @@ function answer() {
   if (now.choked > seen.choked) fx('arm-choked', () => audio.tone(131,.3,.06,'sawtooth',-20), () => { trauma = Math.min(1, trauma + .35); bump('#steps'); });
   if (now.dead > seen.dead) fx('wilt', () => audio.tone(196,.45,.06,'sine',-25), () => bump('#steps'));
   if (now.cold && !seen.cold) fx('frost', () => audio.noise(.16,.03,5200));
+  if (s.status === 'growing') {
+    // Warnings (2026-12-22): bindweed closing on the window, the moon passing its star, the last seconds before dawn.
+    if (now.near > seen.near) { const f = now.near === 2 ? 208 : 156; fx('weed-near', () => { audio.tone(f,.12,.045,'sawtooth',-12); setTimeout(() => audio.tone(f * 1.06,.12,.03,'sawtooth',-12), 140); }); }
+    if (now.late && !seen.late && s.flowers.every(f => !f.dead)) fx('moon-star', () => audio.tone(784,.3,.03,'sine',-200), () => scatter(26 + 308 * s.mark / s.night, 453, 7, '#ffe7a4', { up: 30, round: true, r: 1.6, life: .8 }));
+    if (now.dusk > seen.dusk) fx('dawn-near', () => { audio.tone(1568,.07,.022,'sine',120); setTimeout(() => audio.tone(1865,.09,.02,'sine',160), 110); });
+  }
   seen = now;
 }
 function frame(now) {
