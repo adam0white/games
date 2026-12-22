@@ -2,6 +2,8 @@
 import { createMatch, step, blank, mirror, useMath, DT, KINDS, CONTROL, WIN, PADS, MEMORY, HOCKEY, SUMO, BALANCE, TUG, CATCH, DRAW, SWIPE, LAUNCH, PUMP, SNAP, POTATO } from './sim.js';
 import { makeBot, STRENGTHS, rankSkill } from './brain.js';
 import { RANKS, FINAL, UNLOCKS, ROTATION, OPTIONS, deckFor, winFor, unlockedAt, rankName, topFromOld } from './ladder.js';
+import { RUN, runRank, runKinds, newRun, nextDuel, scoreDuel, medalFor, recordRun, recordToday, blankRecord } from './run.js';
+import { utcDay } from '../kit/daily.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
@@ -116,6 +118,8 @@ const voice = {
   draw: () => { tone(440, 0.2, 0.08, 'triangle'); later(150, () => tone(440, 0.25, 0.08, 'triangle')); },
   win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => later(i * 110, () => { tone(f, 0.4, 0.1, 'triangle'); tone(f / 2, 0.4, 0.05, 'sine'); })),
   ready: () => tone(880, 0.12, 0.08, 'triangle', 200),
+  heart: () => { tone(330, 0.18, 0.1, 'triangle', -80); later(140, () => tone(220, 0.3, 0.1, 'triangle', -60)); },
+  over: () => [392, 330, 262].forEach((f, i) => later(i * 150, () => tone(f, 0.3, 0.09, 'triangle'))),
   decider: () => [392, 523, 659, 784].forEach((f, i) => later(i * 120, () => { tone(f, 0.25, 0.1, 'square'); tone(f / 2, 0.3, 0.05, 'triangle'); })),
   stroke: i => { tone(i ? 520 : 600, 0.08, 0.07, 'triangle', 240); noise(0.04, 0.05, 2600); },
   launch: p => { tone(300 + p * 6, 0.2, 0.09, 'triangle', 300); noise(0.08, 0.08, 1400); },
@@ -165,7 +169,9 @@ let banner = null; // { text, life }: a word across the middle (the decider, the
 // Practice (2026-12-22, lab-mvzr): one duel kind over and over, with a slow partner or nobody on the other side. While it
 // is set nothing is loaded, saved or sent: no ladder result, star, streak, match count or first-time hint.
 let practice = null; // { kind, partner, duels, won }
-const show = screens(['menu', 'solo', 'practice', 'options', 'friend', 'gone', 'paused', 'end'], name => {
+// The endless run (2026-12-22, run.js): one duel after another against a bot that climbs, three hearts, a best to beat.
+let run = null; // { r (run.js state), cur: { kind, rank, seed }, hit (the lost heart's pulse), done }
+const show = screens(['menu', 'solo', 'run', 'practice', 'options', 'friend', 'gone', 'paused', 'end'], name => {
   cv.inert = name !== 'play';
   if (cv.inert) $('duelStatus').textContent = '';
   else describeDuel();
@@ -181,9 +187,25 @@ const rec = home(lab('duel', { lang, notice: 'b' }), { slug: 'duel', back: ['#me
 const set = settings('duel', OPTIONS, { rec });
 // Practice's own option, in its own new key (duel:set:partner): not in the Options card, not in a match's record.
 const pset = settings('duel', { partner: { values: ['slow', 'none'], def: 'slow' } }, { rec });
+// Two more options of their own (2026-12-22), each in a new key: Buzz (duel:set:buzz, a short vibration on results, where
+// the phone has one) and the Announcer (duel:set:voice, an experiment: the phone's own voice calls the duels; off by default).
+const fset = settings('duel', { buzz: { values: ['on', 'off'], def: 'on' }, voice: { values: ['off', 'on'], def: 'off' } }, { rec });
+function buzz(pattern) { if (fset.get('buzz') !== 'on' || calm || !navigator.vibrate) return; try { navigator.vibrate(pattern); } catch {} }
+const spoken = []; // what the announcer was asked to say, newest last (the test hook reads it)
+function announce(words) {
+  if (fset.get('voice') !== 'on' || !words) return;
+  spoken.push(words); if (spoken.length > 20) spoken.shift();
+  if (!save.sound || paused || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') return;
+  try {
+    const u = new SpeechSynthesisUtterance(words); u.lang = lang() === 'tr' ? 'tr-TR' : 'en-US'; u.rate = 1.15; u.pitch = 1.25; u.volume = 0.9;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch {}
+}
 mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => tr(on ? 'musicOn' : 'musicOff') });
 // Every action names itself in one log as it plays its sound and motion (kit/fx.js), so a check can see each answered.
 const { fx: feel, bump, log: feelLog } = feedback({ canSound: () => save.sound });
+// Every button answers a press with a small click (the rematch and Sound buttons have sounds of their own).
+document.addEventListener('click', e => { if (e.target.closest?.('button:not(.re):not(#sound1):not(#sound2)')) { snd.unlock(); feel('ui', () => tone(520, 0.05, 0.04, 'triangle', 140), null); } }, true);
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
@@ -198,6 +220,7 @@ cv.addEventListener('pointerdown', e => {
   snd.unlock();
   const [vx, vy] = view(e.clientX, e.clientY), side = sideAt(vy), [x, y] = toBoard(vx, vy);
   const at = performance.now();
+  if (desk2 && e.pointerType === 'touch' && side === 1 && twoHere()) { desk2 = false; $('end').classList.remove('desk'); } // a second player across the glass again
   const gesture = gesturePlay() && local(side)
     && ![...pointers.values()].some(p => p.side === side && p.duel === s.d);
   pointers.set(e.pointerId, { side, x, y, x0: x, y0: y, at, duel: gesture ? s.d : null });
@@ -328,7 +351,7 @@ layout();
 // mode: 'r<rank>' plays that ladder rank against the bot; null is two players on one phone.
 let match = { rank: null, win: WIN, deck: [] };
 function start(mode) {
-  closeLink();
+  closeLink(); run = null;
   const rank = rankOf(mode);
   solo = rank === null ? null : mode; matchNo++;
   const seedValue = query.has('seed') ? (Number(query.get('seed')) >>> 0) + seedNo++ : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
@@ -340,9 +363,9 @@ function start(mode) {
   ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
-  rec.start({ ...set.snapshot(), ...mus.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
+  rec.start({ ...set.snapshot(), ...fset.snapshot(), ...mus.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
 }
-const matchScore = i => practice ? tr('practice') : tr(solo ? 'botScore' : 'friendScore', { you: s.score[i], them: s.score[1 - i] });
+const matchScore = i => practice ? tr('practice') : run ? tr('runCount', { n: run.r.wins }) : tr(solo ? 'botScore' : 'friendScore', { you: s.score[i], them: s.score[1 - i] });
 
 // ---------------------------------------------------------------- practice: one duel, as often as the player likes
 // The rules are the match's own (sim.js, untouched): a duel still ends at its own time limit, and then it starts again.
@@ -362,7 +385,7 @@ function practiceMatch() { // a fresh run of the same duel; the page never lets 
 }
 function startPractice(kind) {
   if (!KINDS.includes(kind)) return;
-  closeLink();
+  closeLink(); run = null;
   solo = 'practice'; matchNo++;
   practice = { kind, partner: pset.get('partner'), duels: 0, won: 0 };
   practiceMatch();
@@ -382,6 +405,64 @@ function toPractice() {
   s = null; paused = false; snd.release(); pointers.clear(); menu();
   screen = 'practice'; show('practice');
   requestAnimationFrame(() => { moreKinds(); document.querySelector('#kinds button')?.focus({ preventScroll: true }); });
+}
+// ---------------------------------------------------------------- the endless run (rules and record: run.js)
+// Its record lives in its own key and nothing else is written but the match count. The Bot and Duels options do not
+// reach a run (always Fair, every open duel), so no run is an eased one.
+const RUN_KEY = 'duel-run';
+function runRecord() {
+  const o = readJson(RUN_KEY, null), r = blankRecord(), num = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+  if (o && typeof o === 'object') { for (const f of ['best', 'runs', 'dayBest', 'streak', 'bestStreak']) r[f] = num(o[f]); if (typeof o.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(o.day)) r.day = o.day; }
+  return r;
+}
+let runNo = 0;
+function runMatch() { // the run's next duel, as a match of its own: the page swaps it in when the result card is done
+  const d = nextDuel(run.r); run.cur = d;
+  s = createMatch({ seed: d.seed, only: d.kind, intro: FAST ? 1 : undefined, win: 4 });
+  bot = makeBot(rankSkill(d.rank, 'fair'), d.seed ^ 0x5bd1e995);
+  match = { rank: null, win: 4, deck: run.r.kinds };
+}
+function startRun() {
+  closeLink(); load();
+  solo = 'run'; matchNo++;
+  const seedValue = query.has('seed') ? 1 + ((((Number(query.get('seed')) >>> 0) ^ 0x85ebca6b) >>> 0) + runNo++) % 0xffffffff : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
+  run = { r: newRun(seedValue, runKinds(save.ladder.top)), cur: null, hit: 0, done: false };
+  runMatch();
+  clearInput(); homeKeys();
+  ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
+  screen = 'play'; show('play');
+  snd.unlock(); snd.release();
+  rec.start({ ...set.snapshot(), ...fset.snapshot(), ...mus.snapshot(), solo: true, run: true, rank: null, deck: run.r.kinds.length });
+}
+function finishRun() { // a run that ended, or was left with duels played: it counts as it stands
+  run.done = true;
+  const wins = run.r.wins, { record, news } = recordRun(runRecord(), wins, utcDay());
+  writeJson(RUN_KEY, record);
+  load(); save.matches++; store();
+  rec.end('played', { run: true, wins, duels: run.r.duels, best: record.best, streak: record.streak, solo: true });
+  return { record, news, wins };
+}
+function endRun() {
+  const { record, news, wins } = finishRun();
+  $('endT0').textContent = tr(news.best ? 'runNewBest' : 'runOver');
+  $('score0').textContent = tr('runWins', { n: wins });
+  $('endL0').textContent = `· ${tr('runLine', { best: record.best, today: record.dayBest })}`;
+  const medal = news.medal ? tr(['medal-1', 'medal-2', 'medal-3'][news.medal - 1]) : '';
+  $('endN0').textContent = medal || (news.streak ? tr('runDays', { n: record.streak }) : ''); $('endN0').hidden = !$('endN0').textContent;
+  $('re0').classList.remove('ready'); $('re0').textContent = tr('runAgain');
+  $('half1').classList.add('ghost'); $('half0').classList.add('c0'); $('half0').classList.remove('c1');
+  nextUp = null; ready = [false, true];
+  screen = 'end'; show('end');
+  announce($('endT0').textContent);
+  if (news.best || news.medal) { confetti = calm ? 40 : 160; burst(0); buzz([40, 40, 40, 40, 120]); feel('runBest', () => voice.win(), () => bump('#re0')); }
+  else feel('runOver', () => voice.over(), () => bump('#re0'));
+}
+function toRun() {
+  const r = recordToday(runRecord(), utcDay());
+  $('runBest').textContent = r.best ? tr('runBestLine', { n: r.best }) : tr('runNoBest');
+  RUN.medals.forEach((need, n) => { const el = $(`medal${n + 1}`); el.textContent = need; el.classList.toggle('on', medalFor(r.best) > n); });
+  $('runToday').textContent = [r.played ? tr('runTodayLine', { n: r.dayBest }) : tr('runNotToday'), r.streak >= 2 ? tr('runDays', { n: r.streak }) : ''].filter(Boolean).join(' · ');
+  screen = 'run'; show('run');
 }
 function endMatch() {
   const w = s.winner;
@@ -429,6 +510,9 @@ function endMatch() {
   screen = 'end'; show('end');
   confetti = calm ? 40 : 160; burst(w);
   feel('win', () => voice.win(), () => bump('#re0'));
+  announce(solo ? $('endT0').textContent : tr('goodGame'));
+  // Beating The Final gets a second burst and a fanfare of its own.
+  if (solo && match.rank === FINAL && w === 0) { buzz([40, 40, 40, 40, 120]); setTimeout(() => { if (screen === 'end') { burst(0); feel('champion', () => voice.decider(), null); } }, 700); }
 }
 let nextUp = null; // after a ladder win: the rank the one-tap button plays next
 function rematch(i) {
@@ -440,10 +524,11 @@ function rematch(i) {
   }
   ready[i] = true; $(`re${i}`).classList.add('ready'); $(`re${i}`).textContent = tr('ready');
   voice.ready();
-  if (ready[0] && ready[1]) setTimeout(() => { if (screen === 'end') start(solo && nextUp !== null ? `r${nextUp}` : solo); }, 250);
+  if (ready[0] && ready[1]) setTimeout(() => { if (screen !== 'end') return; if (run) startRun(); else start(solo && nextUp !== null ? `r${nextUp}` : solo); }, 250);
 }
 function toMenu() {
   if (practice) endPractice();
+  else if (run) { if (!run.done) { if (run.r.duels) finishRun(); else rec.end('left', { run: true, solo: true, duels: 0 }); } run = null; solo = null; }
   else if (s && !s.over) rec.end('left', { score: s.score.slice(), solo: !!solo, strength: solo, duels: s.duels.length, ...(link ? { link: true } : {}) });
   closeLink();
   s = null; screen = 'menu'; paused = false; snd.release(); pointers.clear(); menu(); show('menu');
@@ -458,6 +543,8 @@ function pause() {
 }
 function resume() { if (!paused) return; paused = false; screen = 'play'; show('play'); snd.release(); }
 onLeave(pause);
+// A run that is closed with duels played counts as it stands (the page goes to its menu, so a page brought back does not count it twice).
+addEventListener('pagehide', () => { if (run && !run.done && run.r.duels) toMenu(); });
 
 // ---------------------------------------------------------------- playing a friend by link (friend.js, net.js, kit lockstep)
 // Each phone runs the same seeded match; a tick is stepped once both thumbs' inputs for it are here. Portable maths
@@ -633,7 +720,7 @@ function menu() {
   });
   $('practiceLock').textContent = nextKey === undefined ? '' : $('unlockLine').textContent;
   $('practiceLock').hidden = nextKey === undefined;
-  drawOptions?.(); drawPauseOptions?.(); drawPractice?.();
+  drawOptions?.(); drawPauseOptions?.(); drawPractice?.(); drawFeel?.();
 }
 // A list taller than its box scrolls: an arrow at its foot while there is more below (index.html .levels.more).
 function moreBelow(el) {
@@ -646,10 +733,15 @@ const optionWords = { label: id => tr({ bot: 'optBot', series: 'optSeries', rota
 let drawOptions = null, drawPauseOptions = null, drawPractice = null;
 drawPractice = pset.panel($('practiceSet'), { label: () => tr('optPartner'), name: (id, v) => tr(`v-${v}`), what: () => tr('w-partner') });
 drawOptions = set.panel($('optionRows'), { ...optionWords, onChange: () => menu() });
+const drawFeel = fset.panel($('optionRows2'), { label: id => tr(id === 'buzz' ? 'optBuzz' : 'optVoice'), name: (id, v) => tr(v === 'on' ? 'v-on' : 'v-off'), what: id => id === 'voice' ? tr('w-voice') : '',
+  onChange: id => { if (id === 'voice' && fset.get('voice') === 'on') { snd.unlock(); announce(tr('voiceHello')); } if (id === 'buzz') buzz(30); } });
 drawPauseOptions = set.panel($('pauseOptions'), { ...optionWords, only: ['look'] });
 $('play').addEventListener('click', () => start(null));
 $('toSolo').addEventListener('click', () => { menu(); screen = 'solo'; show('solo'); requestAnimationFrame(() => { document.querySelector('#ranks .next')?.scrollIntoView({ block: 'nearest' }); moreRanks(); }); });
 $('toPractice').addEventListener('click', toPractice);
+$('toRun').addEventListener('click', toRun);
+$('runGo').addEventListener('click', startRun);
+$('runBack').addEventListener('click', () => { screen = 'menu'; show('menu'); });
 $('otherDuel').addEventListener('click', toPractice);
 $('practiceBack').addEventListener('click', () => { screen = 'menu'; show('menu'); });
 $('toOptions').addEventListener('click', () => { menu(); screen = 'options'; show('options'); });
@@ -687,21 +779,21 @@ function handle(e) {
   const F = (sound, motion) => feel(e.e, sound, motion);
   switch (e.e) {
     case 'go': F(() => voice.beep(0), () => { flash = [0.5, 0.5]; }); break;
-    case 'decider': if (practice) break; F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 1.8, max: 1.8 }; hitShake(4); }); break;
+    case 'decider': if (practice) break; announce(solo && match.rank === FINAL ? tr('finalDuel') : tr('decider')); F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 1.8, max: 1.8 }; hitShake(4); }); break;
     case 'pull': F(() => voice.pull(e.side), () => { const [x, y] = P(0.5, (e.side === 0 ? 1 : -1) * 0.82 + d.p * 0.6); sparks(x, y, C.rope, 4, 120); }); break;
     case 'lit': F(() => voice.lit(), () => { flash = [0.8, 0.8]; }); break;
     case 'shot': F(() => voice.shot(), () => { const [x, y] = P(0.5, e.side === 0 ? 0.55 : -0.55); sparks(x, y, C.gold, 22, 380); say(e.side, `${e.ms} ms`, C.gold, 0.76, 22); hitShake(5); }); break;
     // The side that waited gets the flash, and is told why (it got a star with no word: tester note, 2026-12-15).
-    case 'early': F(() => voice.early(), () => { say(1 - e.side, tr('tooSoon'), '#ff6b6b', 0.3, 30); say(e.side, tr('snapGift'), C.gold, 0.3, 26); hitShake(3); }); break;
+    case 'early': buzz([20, 30, 20]); F(() => voice.early(), () => { say(1 - e.side, tr('tooSoon'), '#ff6b6b', 0.3, 30); say(e.side, tr('snapGift'), C.gold, 0.3, 26); hitShake(3); }); break;
     case 'tie': case 'early-both': case 'void': F(() => voice.soft(), () => { for (const i of [0, 1]) say(i, e.e === 'void' ? tr('tooSlow') : e.e === 'tie' ? tr('tie') : tr('tooSoon'), C.cream, 0.3, 28); }); break;
-    case 'shove': F(() => voice.shove(), () => { const [x, y] = P(0.5, d.c); sparks(x, y, '#c8e6a0', 10, 220); hitShake(4); }); break;
+    case 'shove': buzz(20); F(() => voice.shove(), () => { const [x, y] = P(0.5, d.c); sparks(x, y, '#c8e6a0', 10, 220); hitShake(4); }); break;
     case 'whiff': F(() => voice.whiff(), () => say(1 - e.side, tr('dodged'), cols(1 - e.side)[1], 0.3, 28)); break;
     case 'catch': F(() => voice.catch(), () => { const [x, y] = P(e.x, e.y); sparks(x, y, '#e8ff8a', 20, 300); flash[e.side] = 0.6; }); break;
     case 'miss': F(() => voice.miss(), () => { flash[e.side] = Math.max(flash[e.side], 0.2); }); break;
     case 'appear': F(() => voice.appear(), () => { const [x, y] = P(d.x, d.y); ringAt(x, y, '#e8ff8a'); }); break;
     case 'hit': F(() => voice.hit(e.power), () => { const pk = d.puck, [x, y] = P(pk.x, pk.y); sparks(x, y, '#fff', 3 + Math.round(e.power * 8), 200); if (e.power > 0.6) hitShake(3); }); break;
     case 'wall': F(() => voice.wall(), () => { const pk = d.puck; ringAt(...P(pk.x, pk.y), '#ffffff88'); }); break;
-    case 'goal': F(() => voice.goal(), () => { const [x, y] = P(0.5, e.side === 0 ? -1 : 1); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('goal'), cols(e.side)[1], 0.3, 34); hitShake(9); flash[e.side] = 0.6; }); break;
+    case 'goal': buzz(40); F(() => voice.goal(), () => { const [x, y] = P(0.5, e.side === 0 ? -1 : 1); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('goal'), cols(e.side)[1], 0.3, 34); hitShake(9); flash[e.side] = 0.6; }); break;
     case 'show': F(() => voice.show(e.pad), () => { for (const i of [0, 1]) ringAt(...seat(i, PADS[e.pad].x, PADS[e.pad].y), C.pads[e.pad]); }); break;
     case 'answer': F(() => voice.beep(1), () => { for (const i of [0, 1]) if (local(i)) say(i, tr('memGo'), C.gold, 0.2, 26); }); break;
     case 'pad': F(() => voice.pad(e.pad, e.ok), () => { const [x, y] = seat(e.side, PADS[e.pad].x, PADS[e.pad].y); if (e.ok) sparks(x, y, C.pads[e.pad], 8, 200); else hitShake(3); }); break;
@@ -714,7 +806,7 @@ function handle(e) {
     case 'stroke': F(() => voice.stroke(e.side), () => { const [x, y] = seat(e.side, 0.5, 0.7 - 0.43 * d.strokes[e.side] / SWIPE.need); sparks(x, y, cols(e.side)[0], 6, 160); }); break;
     case 'launch': if (practice && bot === nobody && e.side === 1) break; F(() => e.points ? voice.launch(e.points) : voice.miss(), () => { const [x, y] = seat(e.side, 0.5, 0.25); sparks(x, y, e.points > 70 ? C.gold : cols(e.side)[0], 4 + Math.round(e.points / 8), 260); say(e.side, `+${e.points}`, e.points > 70 ? C.gold : C.cream, 0.05, 26); if (e.points > 90) hitShake(3); }); break;
     case 'pump': F(() => voice.pump(e.side, e.size), () => { const [x, y] = seat(e.side, 0.5, 0.5); ringAt(x, y, e.size >= PUMP.pop[0] ? '#ff6b6b' : cols(e.side)[1]); }); break;
-    case 'pop': F(() => voice.pop(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('popped'), '#ff6b6b', 0.3, 34); hitShake(8); }); break;
+    case 'pop': buzz(80); F(() => voice.pop(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('popped'), '#ff6b6b', 0.3, 34); hitShake(8); }); break;
     case 'turn': F(() => voice.flipCard(e.same), () => { cardTurn = 1; }); break;
     case 'snap':
       F(() => e.why === 'snap' ? voice.shot() : e.why === 'wrong' ? voice.early() : voice.soft(), () => {
@@ -727,13 +819,16 @@ function handle(e) {
     case 'land': F(() => voice.land(), () => { const [x, y] = seat(e.side, 0.5, 0.45); ringAt(x, y, '#ffb36b'); }); break;
     case 'fumble': F(() => voice.miss(), () => say(e.side, tr('fumble'), '#cfd8ff', 0.75, 22)); break;
     case 'serve': F(() => voice.appear(), null); break;
-    case 'boom': F(() => voice.boom(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, '#ff8a3c', 40, 480); say(e.side, tr('boom'), '#ff6b6b', 0.3, 36); hitShake(10); flash[e.side] = 0.8; }); break;
+    case 'boom': buzz(80); F(() => voice.boom(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, '#ff8a3c', 40, 480); say(e.side, tr('boom'), '#ff6b6b', 0.3, 36); hitShake(10); flash[e.side] = 0.8; }); break;
     case 'point':
       kb.chargeAt = null;
-      if (e.winner >= 0) F(() => voice.point(), () => { flash[e.winner] = 1; if (!practice) sparks(...pipAt(e.winner, s.score[e.winner] - 1), C.gold, 26, 320); hitShake(6); }); // practice has no pips to light
+      if (e.winner >= 0) F(() => voice.point(), () => { flash[e.winner] = 1; if (!practice && !run) sparks(...pipAt(e.winner, s.score[e.winner] - 1), C.gold, 26, 320); hitShake(6); }); // practice has no pips to light
       else F(() => voice.draw(), null);
       if (practice) { practice.duels++; if (e.winner === 0) practice.won++; }
-      rec.event('duel', { kind: e.kind, winner: e.winner, ms: Math.round(e.t * 1000), solo: !!solo && !practice, ...(practice ? { practice: true } : {}) });
+      if (run) { scoreDuel(run.r, e.winner); if (e.winner === 1) { run.hit = 1; buzz([60, 50, 60]); feel('heart', () => voice.heart(), null); } }
+      if (e.winner >= 0 && !(run && e.winner === 1)) buzz(30);
+      announce(e.winner < 0 ? tr('drawShort') : run && e.winner === 1 ? tr('heartLost') : practice ? tr(e.winner === 0 ? 'gotIt' : 'again') : solo ? tr(e.winner === 0 ? 'point' : 'nextOne') : tr('point'));
+      rec.event('duel', { kind: e.kind, winner: e.winner, ms: Math.round(e.t * 1000), solo: !!solo && !practice, ...(practice ? { practice: true } : {}), ...(run ? { run: true, rank: Math.round(run.cur.rank * 100) / 100 } : {}) });
       break;
   }
 }
@@ -758,8 +853,10 @@ function frame(now) {
       if (s.phase === 'intro') { const n = Math.ceil(s.timer); if (n !== lastBeep && n >= 1 && n <= 3) { lastBeep = n; voice.beep(n); } }
       else lastBeep = -1;
       acc -= DT;
+      if (run && s.duels.length && s.phase !== 'result') break; // the run's duel is done and its result card shown
     }
-    if (s.over) { if (practice) practiceMatch(); else endMatch(); }
+    if (run && s.duels.length && s.phase !== 'result') { if (run.r.over) endRun(); else runMatch(); }
+    else if (s.over) { if (practice) practiceMatch(); else endMatch(); }
   }
   if (screen === 'play' && !paused && phase !== s.phase && s.phase !== 'play') describeDuel();
   tick(dt);
@@ -777,6 +874,7 @@ function tick(dt) {
   for (const t of texts) t.life -= dt;
   texts = texts.filter(t => t.life > 0);
   shake = Math.max(0, shake - dt * 30);
+  if (run) run.hit = Math.max(0, run.hit - dt * 1.2);
   if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
   cardTurn = Math.max(0, cardTurn - dt * 5);
   flash = flash.map(f => Math.max(0, f - dt * 1.6));
@@ -795,7 +893,7 @@ function draw(t) {
   if (s && screen !== 'menu') {
     for (const i of [0, 1]) if (flash[i] > 0) { g.fillStyle = cols(i)[1] + Math.round(flash[i] * 50).toString(16).padStart(2, '0'); g.fillRect(0, i === 0 ? cy : 0, W, H / 2); }
     touches();
-    if (s.phase === 'intro') intro(t);
+    if (s.phase === 'intro' && !run?.done) intro(t); // a finished run's sim sits at an intro that never plays
     if (s.phase === 'result') result(t);
     strip(t);
   }
@@ -867,6 +965,7 @@ function pipAt(i, n) { // screen point of side i's pip n; closer together for a 
 function strip(t) {
   const full = s.phase !== 'play', h = 40;
   if (practice) return practiceStrip(full, h);
+  if (run) return runStrip(full, h);
   if (full) {
     g.fillStyle = '#160f24cc'; g.fillRect(0, cy - h / 2 - 3, W, h + 6);
     g.fillStyle = C.cream; g.fillRect(0, cy - h / 2, W, h);
@@ -902,6 +1001,35 @@ function practiceStrip(full, h) {
   }
 }
 
+// In a run the strip shows the hearts left and the wins so far; between duels also whose strength the bot now has.
+function heart(x, y, r, fill) {
+  g.beginPath(); g.moveTo(x, y + r * 0.9); g.bezierCurveTo(x - r * 1.5, y - r * 0.2, x - r * 0.7, y - r * 1.1, x, y - r * 0.35); g.bezierCurveTo(x + r * 0.7, y - r * 1.1, x + r * 1.5, y - r * 0.2, x, y + r * 0.9); g.closePath();
+  g.fillStyle = fill; g.fill(); g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke();
+}
+function runHearts(x, y) {
+  for (let n = 0; n < RUN.hearts; n++) {
+    const on = n < run.r.hearts, going = n === run.r.hearts && run.hit > 0;
+    heart(x + n * 21, y, going && !calm ? 8 + 5 * run.hit : 8, on ? '#ff5d73' : going ? '#ff5d7388' : '#1b132822');
+  }
+}
+function runStrip(full, h) {
+  const wins = run.r.wins;
+  if (full) {
+    g.fillStyle = '#160f24cc'; g.fillRect(0, cy - h / 2 - 3, W, h + 6);
+    g.fillStyle = C.cream; g.fillRect(0, cy - h / 2, W, h);
+    g.fillStyle = cols(0)[0]; g.fillRect(0, cy + h / 2 - 4, W, 4);
+    runHearts(22, cy - 1);
+    const line = tr('runBand', { n: wins, rank: rankName(Math.floor(runRank(wins)), tr) }), x0 = 22 + RUN.hearts * 21, room = W - 62 - x0;
+    text(line, x0 + room / 2, cy - 1, fit(line, 16, room - 8), C.ink, C.cream);
+  } else {
+    const word = String(wins), w = RUN.hearts * 21 + 26 + word.length * 10, x0 = 10;
+    shadow(g, 6, 2); rrect(g, x0, cy - 17, w, 34, 17); g.fillStyle = '#fff4dcdd'; g.fill(); noShadow(g);
+    g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke();
+    runHearts(x0 + 18, cy);
+    text(word, x0 + w - 12 - word.length * 5, cy, 16, C.ink, C.cream);
+  }
+}
+
 // Where every finger is: a soft ring in its owner's colour.
 function touches() {
   for (const p of pointers.values()) {
@@ -926,7 +1054,7 @@ function describeDuel() {
     if (raceTimedOut()) details.push(tr('timeUp'));
     if (s.d.winner < 0) details.push(tr('drawShort'));
     else if (practice) details.push(tr(s.d.winner === i ? 'gotIt' : 'again')); // a match says it with the score; practice has none
-  } else details.push(goal());
+  } else { details.push(goal()); if (s.phase === 'intro' && !s.decider) announce(name); }
   boardKeys.update();
   $('duelStatus').textContent = [...details, matchScore(i)].join(' · ');
 }
@@ -939,7 +1067,8 @@ function intro(t) {
     const [x, y] = P(0.5, 0.15);
     const sc = 1 + 0.5 * Math.max(0, frac - 0.75) / 0.25;
     if (n >= 1 && n <= 3 && !banner) text(String(n), x, y, Math.min(52, k * 0.15) * sc, cols(i)[0]);
-    text(tr(`n-${s.kind}`), ...P(0.5, 0.3), Math.min(30, k * 0.085), C.cream);
+    const land = calm ? 1 : 1 + 0.4 * Math.max(0, 1 - (s.intro - left) / 0.22); // the duel's name lands with a small pop
+    text(tr(`n-${s.kind}`), ...P(0.5, 0.3), Math.min(30, k * 0.085) * land, C.cream);
     pictogram(s.kind, (s.intro - left), i);
     text(rule, ...P(0.5, 0.9), fit(rule, Math.min(19, k * 0.052), k * 0.9), C.gold);
     // On a computer each side reads its own keys under the rule (with ?keys=1 the bottom side's are in the kit's line).
@@ -957,6 +1086,7 @@ function result(t) {
     if (practice) { if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text(tr('gotIt'), 0, 62, 30, cols(i)[1]); } else text(w < 0 ? tr('drawShort') : tr('again'), 0, 0, 30, C.cream); }
     else if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text('+1', 0, -6, 26, C.ink, C.cream); text(tr('point'), 0, 62, 30, cols(i)[1]); }
     else if (w < 0) text(tr('drawShort'), 0, 0, 34, C.cream);
+    else if (run) { heart(0, -12, 30, '#ff5d73'); text('−1', 0, -14, 22, C.ink, C.cream); text(tr('heartLost'), 0, 52, 28, C.cream); }
     else text(tr('nextOne'), 0, 0, 28, C.cream);
     g.restore();
   });
@@ -1319,11 +1449,11 @@ window.duelState = () => {
   const sizes = [...document.querySelectorAll('button:not(.lab-notice button)')].map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }).filter(v => v > 0); // hidden ones measure 0
   const d = s?.d;
   return {
-    screen, paused, solo, matchNo, practice: practice ? { ...practice } : null, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],
+    screen, paused, solo, matchNo, practice: practice ? { ...practice } : null, run: run ? { wins: run.r.wins, hearts: run.r.hearts, duels: run.r.duels, over: run.r.over, rank: run.cur?.rank ?? 0, kinds: run.r.kinds.slice() } : null, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],
     over: !!s?.over, seed: s?.seed ?? null, winner: s?.winner ?? null, timer: s?.timer ?? null, t: s?.t ?? 0, ready: ready.slice(),
     held: [0, 1].map(i => [...pointers.values()].some(p => p.side === i)), pointers: [...pointers.entries()].map(([id, p]) => ({ id, side: p.side })),
     board: { bx, cy, k, W, H }, d: d ? JSON.parse(JSON.stringify({ ...d, box: undefined })) : null,
-    save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length, feel: feelLog().slice(-40),
+    save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length, feel: feelLog().slice(-40), spoken: spoken.slice(), feelSet: fset.snapshot(),
     rank: match.rank ?? null, top: save.ladder.top, deck: s?.kinds?.slice() ?? null, win: s?.win ?? null, decider: !!s?.decider, settings: set.snapshot(), banner: banner?.text ?? null,
     flip, link: link ? { state: link.f.state, role: link.f.role, me: link.me, code: link.f.code, id: link.f.go?.id ?? 0, delay: link.f.go?.delay ?? null, delayNow: link.m?.ls.delay ?? null, rtt: link.f.rtt,
       tick: link.m?.ls.tick ?? 0, mismatch: link.m?.ls.mismatch ?? null, wait: link.wait, stalls: link.stalls, peer: link.f.peer, peerReady: link.f.peerReady,

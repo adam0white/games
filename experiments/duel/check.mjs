@@ -36,6 +36,7 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 const capture = (page, path) => page.screenshot({ path, scale: 'css', timeout: 90000 });
 let cur = null;
 const state = (page = cur) => page.evaluate(() => window.duelState());
+function failed0(e) { process.exitCode = 1; console.log(`FAIL duel polish: ${e.message}`); }
 async function until(page, fn, what, ms = 15000, arg) { try { await page.waitForFunction(fn, arg, { timeout: ms }); } catch { throw new Error(`timed out waiting for: ${what}`); } }
 async function step(name, act) {
   try { await act(); } catch (cause) { throw new Error(`${name}: ${cause.message}`, { cause }); }
@@ -834,7 +835,250 @@ async function practice(browser) {
   await context.close();
 }
 
+// The polish round (2026-12-22). Runs alone with `node check.mjs chromium polish`.
+// Where the canvas wrote each word in the next frame: text, x and y on the glass (CSS px), and which way up.
+function words(page) {
+  return page.evaluate(() => new Promise(resolve => {
+    const ctx = document.getElementById('c').getContext('2d'), { fillText } = ctx, out = [], scale = ctx.canvas.width / window.duelState().board.W;
+    ctx.fillText = function(text, x, y) { const m = this.getTransform(); out.push({ text, x: (m.a * x + m.c * y + m.e) / scale, y: (m.b * x + m.d * y + m.f) / scale, up: Math.sign(m.d) }); return fillText.call(this, text, x, y); };
+    requestAnimationFrame(() => { ctx.fillText = fillText; resolve(out); }); // the page's own frame callback was queued first: exactly one frame
+  }));
+}
+async function polish(browser) {
+  const PHONE = { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const SEEDED = { 'duel-save': JSON.stringify({ v: 1, sound: false, matches: 9, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 1, run: 0, best: 1 }, medium: { won: 0, run: 0, best: 0 }, hard: { won: 0, run: 0, best: 0 } } }),
+    'duel-ladder': JSON.stringify({ top: 6, ranks: { 0: { won: 2, run: 2, best: 2 } }, crowns: 0 }) };
+  const seed = (page, seeded) => page.addInitScript(seeded => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); for (const [k, v] of Object.entries(seeded)) localStorage.setItem(k, v); } }, seeded);
+  const day = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+
+  // The menu is one screen on a short phone, in both languages, on a first visit (the recording notice is in the card).
+  for (const lang of ['en', 'tr']) {
+    const { context, page, errors } = await open(browser, { ...PHONE, viewport: { width: 360, height: 640 } });
+    await page.goto(`${base}/duel/?lang=${lang}`);
+    await step(`menu fits 360x640 (${lang})`, async () => {
+      const m = await page.evaluate(() => { const s = document.getElementById('menu'), card = s.querySelector('.card').getBoundingClientRect(), rows = [...s.querySelectorAll('.row3 button')].map(b => Math.round(b.getBoundingClientRect().top)); return { scroll: s.scrollHeight - s.clientHeight, card: [Math.round(card.top), Math.round(card.bottom)], rows, off: [...s.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight); }).length }; });
+      assert.ok(m.scroll <= 0 && m.off === 0 && m.card[0] >= 0 && m.card[1] <= 640, `the menu card is whole on the glass, does not scroll, and no button leaves it (${JSON.stringify(m)})`);
+      assert.equal(new Set(m.rows).size, 1, 'Options, Sound and Music share one row');
+      await capture(page, join(SHOTS, `polish-menu-640-${lang}.png`));
+    });
+    assert.deepEqual(errors, [], `page errors on the menu (${lang})`);
+    await context.close();
+  }
+
+  // Practice: the pill clear of the lantern, no instructions on nobody's half, and a seed stream that does not repeat.
+  {
+    const { context, page, errors } = await open(browser, PHONE);
+    await seed(page, { ...SEEDED, 'duel:set:partner': 'none' });
+    await page.goto(`${base}/duel/?seed=2654435769&fast=1`);
+    await step('practice quick draw: the Practice pill is left of the lantern, and nobody\'s half has no instruction', async () => {
+      await page.tap('#toPractice'); await page.tap('#kinds [data-kind="draw"]');
+      await until(page, () => window.duelState().phase === 'play' && window.duelState().d.st === 'wait', 'practice quick draw');
+      const st = await state(page), seen = await words(page), pill = seen.find(w => w.text === 'Practice');
+      assert.ok(pill && pill.x < st.board.W / 2 - 0.2 * st.board.k, `the pill is clear of the lantern (${JSON.stringify(pill)})`);
+      assert.deepEqual(seen.filter(w => w.text === 'Wait for the light').map(w => w.up), [1], 'only the player\'s half says to wait');
+      await capture(page, join(SHOTS, 'polish-practice-draw-nobody.png'));
+      await page.tap('#pause'); await page.tap('#otherDuel');
+      await page.tap('#practiceSet button:nth-of-type(1)'); await page.tap('#kinds [data-kind="draw"]');
+      await until(page, () => window.duelState().phase === 'play' && window.duelState().d.st === 'wait', 'practice quick draw with a partner');
+      assert.deepEqual((await words(page)).filter(w => w.text === 'Wait for the light').map(w => w.up).sort(), [-1, 1], 'with a partner both halves say it');
+      await page.tap('#pause'); await page.tap('#otherDuel'); await page.tap('#practiceSet button:nth-of-type(2)');
+    });
+    await step('practice with ?seed=2654435769: the next set of duels has another seed', async () => {
+      await page.tap('#kinds [data-kind="tug"]');
+      await until(page, () => window.duelState().phase === 'play', 'practice tug');
+      const first = (await state(page)).seed;
+      for (let n = 0; n < 3000; n++) { const st = await state(page); if (st.seed !== first) break; if (st.phase === 'play') await page.touchscreen.tap(180, 560); await sleep(35); }
+      const next = (await state(page)).seed;
+      assert.ok(first > 0 && next > 0 && next !== first, `seeds ${first} then ${next}`);
+      await page.tap('#pause'); await page.tap('#quit');
+    });
+    assert.deepEqual(errors, [], 'page errors in practice (polish)');
+    await context.close();
+  }
+
+  // The endless run: hearts, a best in its own key, the ladder untouched, days in a row.
+  {
+    const { context, page, errors } = await open(browser, PHONE);
+    await seed(page, { ...SEEDED, 'duel-run': JSON.stringify({ v: 1, best: 2, runs: 3, day: day(-1), dayBest: 2, streak: 4, bestStreak: 4 }), 'duel:set:bot': 'gentle' });
+    await page.goto(`${base}/duel/?seed=11&fast=1`);
+    const kept = () => page.evaluate(() => [localStorage.getItem('duel-ladder'), localStorage.getItem('duel-save'), localStorage.getItem('duel-run')]);
+    const before = await kept();
+    await step('the run card shows the best, its medals and yesterday\'s days in a row', async () => {
+      await tapControl(page, '#toRun');
+      assert.equal((await state(page)).screen, 'run');
+      assert.equal(await page.textContent('#runBest'), 'Best: 2');
+      assert.match(await page.textContent('#runToday'), /No run yet today · 4 days in a row/);
+      assert.deepEqual(await page.$$eval('.medal', els => els.map(e => [e.textContent, e.classList.contains('on')])), [['4', false], ['8', false], ['12', false]]);
+      await capture(page, join(SHOTS, 'polish-run-card.png'));
+    });
+    let ended = null;
+    await step('a run: a won duel adds a win and a stronger bot, a lost duel takes a heart, three end it', async () => {
+      await tapControl(page, '#runGo');
+      let st = await state(page), shot = false;
+      assert.deepEqual([st.run.hearts, st.run.wins, st.run.rank, st.solo], [3, 0, 0, 'run']);
+      assert.equal(st.run.kinds.length, 11, 'every duel the player has opened but the retired one, whatever the Duels option');
+      const t0 = Date.now(); let wonTug = false, sawRank = 0, tapped = -1;
+      while (st.screen === 'play' && Date.now() - t0 < 240000) {
+        if (st.phase === 'play' && st.d) {
+          // win the first tug by thumb; give every other duel away as fast as its rules allow
+          if (st.kind === 'tug' && !wonTug) await page.touchscreen.tap(180, 560);
+          else if (st.kind === 'draw' && st.d.st === 'wait') await page.touchscreen.tap(180, 560);
+          else if (st.kind === 'pump' && st.d.st === 'pump' && !st.d.popped[0]) await page.touchscreen.tap(180, 560);
+          else if (st.kind === 'snap' && st.d.st === 'turn' && !st.d.same && tapped !== st.d.turns) { tapped = st.d.turns; await page.touchscreen.tap(180, 560); }
+        }
+        if (st.phase === 'result' && st.kind === 'tug' && st.run.wins === 1) wonTug = true;
+        if (st.phase === 'result' && st.run.hearts === 2 && !shot) { shot = true; await capture(page, join(SHOTS, 'polish-run-heart-lost.png')); }
+        if (st.phase === 'intro' && st.run.wins === 1 && !sawRank) { sawRank = st.run.rank; await capture(page, join(SHOTS, 'polish-run-intro.png')); }
+        await sleep(st.kind === 'tug' ? 40 : 25);
+        st = await state(page);
+      }
+      assert.equal(st.screen, 'end', 'the run reaches its end card');
+      assert.equal(st.run.hearts, 0); assert.ok(st.run.over);
+      if (st.run.wins >= 1 && sawRank) assert.ok(Math.abs(sawRank - 1 / 3) < 1e-9, `after one win the bot plays a third of a rank up (${sawRank})`);
+      assert.ok(st.feel.includes('heart'), 'a lost heart answers with its own sound');
+      ended = st;
+      await sleep(400);
+      await capture(page, join(SHOTS, 'polish-run-end.png'));
+    });
+    await step('the run\'s record is its own: best, today, days in a row; the ladder and the first save\'s records stay', async () => {
+      const after = await kept(), record = JSON.parse(after[2]), wins = ended.run.wins;
+      assert.equal(after[0], before[0], 'duel-ladder is byte for byte the same');
+      assert.deepEqual({ ...JSON.parse(after[1]), matches: 0 }, { ...JSON.parse(before[1]), matches: 0 }, 'duel-save changes only its match count');
+      assert.equal(JSON.parse(after[1]).matches, 10);
+      assert.deepEqual(record, { v: 1, best: Math.max(2, wins), runs: 4, day: day(0), dayBest: wins, streak: 5, bestStreak: 5 });
+      assert.equal(await page.textContent('#endT0'), wins > 2 ? 'New best!' : 'Run over');
+      assert.equal(await page.textContent('#score0'), `Wins: ${wins}`);
+      assert.equal(await page.textContent('#re0'), 'Run again');
+      assert.ok(await page.evaluate(() => document.getElementById('half1').classList.contains('ghost')), 'the far half of the end card is empty');
+    });
+    await step('Run again starts a fresh run; leaving before a duel is played records nothing', async () => {
+      await tapControl(page, '#re0');
+      await until(page, () => window.duelState().screen === 'play' && window.duelState().run?.hearts === 3, 'a fresh run');
+      const mid = await kept();
+      await page.tap('#pause'); await page.tap('#quit');
+      assert.deepEqual(await kept(), mid, 'nothing written');
+      assert.equal((await state(page)).run, null);
+      await page.tap('#toRun');
+      assert.match(await page.textContent('#runToday'), new RegExp(`^Today: ${ended.run.wins} · 5 days in a row$`));
+    });
+    assert.deepEqual(errors, [], 'page errors in the run');
+    await context.close();
+  }
+  {
+    const { context, page } = await open(browser, PHONE);
+    await seed(page, { 'duel-run': JSON.stringify({ v: 1, best: 9, runs: 3, day: day(-2), dayBest: 9, streak: 4, bestStreak: 4 }) });
+    await page.goto(`${base}/duel/?lang=tr`);
+    await step('a missed day: the run card drops the days in a row and keeps the best and its medals (Turkish)', async () => {
+      await page.tap('#toRun');
+      assert.equal(await page.textContent('#runBest'), 'En iyi: 9');
+      assert.equal(await page.textContent('#runToday'), 'Bugün henüz oynamadın');
+      assert.deepEqual(await page.$$eval('.medal', els => els.map(e => e.classList.contains('on'))), [true, true, false]);
+      await capture(page, join(SHOTS, 'polish-run-card-tr.png'));
+    });
+    await context.close();
+  }
+
+  // Options: Buzz and the Announcer (the wildcard), each in its own key; the announcer calls the duel and its result.
+  {
+    const { context, page, errors } = await open(browser, PHONE);
+    await seed(page, SEEDED);
+    await page.goto(`${base}/duel/?seed=5&only=tug&fast=1`);
+    await step('the Announcer is off until chosen, then names each duel and result; Buzz is on and can be turned off', async () => {
+      await page.tap('#toOptions');
+      assert.deepEqual((await state(page)).feelSet, { buzz: 'on', voice: 'off' });
+      assert.ok((await state(page)).feel.includes('ui'), 'a button press answers with a click');
+      await capture(page, join(SHOTS, 'polish-options.png'));
+      const before = await page.evaluate(() => [localStorage.getItem('duel:set:voice'), localStorage.getItem('duel:set:buzz')]);
+      assert.deepEqual(before, [null, null]);
+      await page.tap('#optionRows2 [data-setting="voice"] [data-value="on"]'); await page.tap('#optionRows2 [data-setting="buzz"] [data-value="off"]');
+      assert.deepEqual(await page.evaluate(() => [localStorage.getItem('duel:set:voice'), localStorage.getItem('duel:set:buzz')]), ['on', 'off']);
+      assert.deepEqual((await state(page)).spoken, ['Thumb Duel!']);
+      await page.tap('#optionsBack'); await page.tap('#toSolo'); await page.tap('[data-rank="0"]');
+      for (let n = 0; n < 600; n++) { const st = await state(page); if (st.duels.length) break; if (st.phase === 'play') await page.touchscreen.tap(180, 560); await sleep(40); }
+      const st = await state(page);
+      assert.deepEqual(st.spoken.slice(0, 3), ['Thumb Duel!', 'Tug of war', 'Point!']);
+    });
+    assert.deepEqual(errors, [], 'page errors with the announcer on');
+    await context.close();
+  }
+
+  // Two players on one keyboard.
+  {
+    const { context, page, errors } = await open(browser, { viewport: { width: 1280, height: 800 } });
+    await page.goto(`${base}/duel/?seed=5&only=memory&fast=1`);
+    assert.ok(await page.isVisible('text=Player two: Q'), 'the menu names the second player\'s key');
+    await page.click('#play');
+    await step('memory: each circle shows its key; 7 8 9 0 press the top side\'s circles and turn its words to face the screen', async () => {
+      await until(page, () => window.duelState().phase === 'intro', 'memory intro');
+      const intro = await words(page);
+      assert.ok(intro.some(w => w.text === '1–4 for the circles' && w.up === 1) && intro.some(w => w.text === '7 8 9 0 for the circles' && w.up === -1), 'each side reads its keys under the rule');
+      await until(page, () => window.duelState().phase === 'play' && window.duelState().d.st === 'answer', 'memory answer');
+      let seen = await words(page);
+      assert.deepEqual(['1', '2', '3', '4'].map(n => seen.filter(w => w.text === n && w.up === 1).length), [1, 1, 1, 1], 'the bottom circles show 1 to 4');
+      assert.equal(seen.filter(w => ['7', '8', '9', '0'].includes(w.text)).length, 0, 'the top circles show no keys before the second player presses one');
+      const d = (await state(page)).d;
+      await page.keyboard.press(['Digit0', 'Digit9', 'Digit8', 'Digit7'][d.seq[0]]);
+      await until(page, () => window.duelState().d.idx[1] === 1 || window.duelState().d.st !== 'answer', 'the top side\'s first circle');
+      seen = await words(page);
+      const keys = ['7', '8', '9', '0'].map(n => seen.find(w => w.text === n));
+      assert.ok(keys.every(w => w && w.up === 1), 'the top circles show 7 8 9 0 the right way up');
+      assert.ok(keys[0].y < keys[2].y && keys[0].x < keys[1].x && keys[2].x < keys[3].x, 'in reading order on the screen');
+      await capture(page, join(SHOTS, 'polish-keyboard-two-memory.png'));
+    });
+    await page.goto(`${base}/duel/?seed=5&only=hockey&fast=1`);
+    await page.click('#play');
+    await step('hockey: W A S D move the top paddle as the screen shows it, while the arrows move the bottom one', async () => {
+      await until(page, () => window.duelState().phase === 'play', 'keyboard hockey');
+      await page.keyboard.down('KeyA'); await page.keyboard.down('KeyS'); await page.keyboard.down('ArrowRight'); await sleep(400);
+      const pads = (await state(page)).d.pads;
+      await page.keyboard.up('KeyA'); await page.keyboard.up('KeyS'); await page.keyboard.up('ArrowRight');
+      assert.ok(pads[1].x < 0.4 && pads[1].y > -0.7 && pads[0].x > 0.6, `both paddles moved (${JSON.stringify(pads)})`);
+    });
+    await page.goto(`${base}/duel/?seed=5&only=launch&fast=1`);
+    await page.click('#play');
+    await step('seed launch: holding and letting go of Q shoots for the top side only', async () => {
+      await until(page, () => window.duelState().phase === 'play', 'keyboard launch');
+      await page.keyboard.down('KeyQ');
+      await until(page, () => { const d = window.duelState().d; return d.charge[1] >= d.targets[0] - 0.05; }, 'Q charges the top side');
+      await page.keyboard.up('KeyQ');
+      await until(page, () => window.duelState().d.shots[1] === 1, 'Q shot');
+      const d = (await state(page)).d;
+      assert.deepEqual(d.shots, [0, 1]); assert.ok(d.scores[1] >= 60, `a shot near the mark (${d.scores[1]})`);
+    });
+    await page.goto(`${base}/duel/?seed=5&only=tug&fast=1`);
+    await page.click('#play');
+    await step('tug: Q wins the match for the top side; the end card faces the screen and Q is its rematch', async () => {
+      for (let n = 0; n < 900; n++) { const st = await state(page); if (st.screen !== 'play') break; if (st.phase === 'play') await page.keyboard.press('KeyQ'); await sleep(45); }
+      const st = await state(page);
+      assert.equal(st.screen, 'end'); assert.equal(st.winner, 1, 'Q taps win tug for the top side');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('half1')).transform), 'none', 'the top half of the end card is upright');
+      await capture(page, join(SHOTS, 'polish-keyboard-two-end.png'));
+      await page.keyboard.press('KeyQ');
+      assert.deepEqual((await state(page)).ready, [false, true]);
+    });
+    await page.goto(`${base}/duel/?seed=5&only=tug&fast=1`);
+    await page.click('#toSolo'); await page.click('[data-rank="0"]');
+    await step('against the bot the second player\'s keys do nothing', async () => {
+      await until(page, () => window.duelState().phase === 'play', 'solo tug');
+      const p0 = (await state(page)).d.p;
+      for (let n = 0; n < 6; n++) await page.keyboard.press('KeyQ');
+      await sleep(100);
+      const st = await state(page);
+      assert.ok(st.d.p >= p0 - 1e-9 || st.feel.filter(f => f === 'pull').length <= 6, 'no pull from Q'); // the rank-0 bot may pull on its own
+      assert.equal((await words(page)).filter(w => w.up === -1 && w.text === 'Tap tap tap!').length, 1, 'the bot\'s half still faces the far side');
+    });
+    assert.deepEqual(errors, [], 'page errors with two on a keyboard');
+    await context.close();
+  }
+}
+
 const only = process.argv[2], part = process.argv[3];
+if (part === 'polish') {
+  const browser = await PHONES[only][0].launch();
+  try { await polish(browser); console.log('ok   duel polish'); } catch (e) { failed0(e); }
+  await browser.close(); server.close();
+  process.exit(process.exitCode ?? 0);
+}
 let failed = 0;
 if (part === 'practice') {
   const browser = await PHONES[only][0].launch();
@@ -859,7 +1103,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     assert.ok(ladder.top >= 5 && ladder.crowns === 7, `the Sound switch keeps another tab's ladder (${JSON.stringify(ladder)})`);
     assert.deepEqual(errors, [], 'page errors');
     await context.close();
-    if (phone === 'chromium') { await small(browser); await desktop(browser); await practice(browser); }
+    if (phone === 'chromium') { await small(browser); await desktop(browser); await practice(browser); await polish(browser); }
     console.log(`ok   duel on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   } catch (e) {
     failed++;

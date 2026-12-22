@@ -45,6 +45,10 @@
   #kinds button small { opacity: .85; white-space: normal; }
   #practice p { margin: .3em 0; }
   #practiceLine[hidden], #otherDuel[hidden], #practiceLock[hidden] { display: none; }
+  /* The run's medals: a disc for each, with the wins it asks; faint until earned. */
+  .medal { display: inline-grid; place-items: center; width: 2.5em; height: 2.5em; margin: 0 .3em; border-radius: 50%; border: 2.5px solid #1b1328; font-weight: bold; opacity: .3; }
+  .medal.on { opacity: 1; box-shadow: 0 3px 0 #1b1328; }
+  .medal.m1 { background: #d98a4e; } .medal.m2 { background: #cfd6dd; } .medal.m3 { background: #f6cd4a; }
   .opts p.setting { margin: .5em 0; }
   .opts p.setting button { min-width: 0; padding: .3em .6em; font-size: .85em; margin: .15em; }
   .opts p.setting button.on { background: #ff8a5c; color: #1b1328; }
@@ -81,6 +85,8 @@
     #end .half.bottom :is(h2, .line) { grid-column: 1 / -1; }
     #end .half.bottom:has(.kit-home) { grid-template-columns: repeat(3, max-content); align-items: center; } /* the way back sits beside the buttons, not under them */
   }
+  /* A short phone (640 tall): the menu's five entries and its row of switches stay one screen. */
+  @media (max-height: 700px) and (min-height: 461px) { #menu .card { padding: 8px 18px 6px; margin: 4px 0; } #menu p { margin: .1em 0; } #menu h1 { font-size: 2.1em; } #menu button { margin: .2em .12em; } #menu button.main { font-size: 1.25em; } }
   .lab-notice { font-size: 14px !important; }
   .lab-toggle { font-size: 14px !important; }
   .desk { display: none; font-size: .9em; }
@@ -110,6 +116,7 @@
   <p id="deskLine" class="desk sub" data-i18n="desk">Mouse works. Space is your thumb.</p>
   <p id="streakLine" class="sub" hidden></p>
   <p><button id="toSolo" class="main" data-i18n="playBot">Play the bot</button></p>
+  <p><button id="toRun" class="cool" data-i18n="run">Endless run</button></p>
   <p><button id="play" class="cool" data-i18n="twoPlayers">Two players, one phone</button></p>
   <p><button id="toFriend" class="cool" data-i18n="friend">Play a friend</button></p>
   <p><button id="toPractice" data-i18n="practice">Practice</button></p>
@@ -124,6 +131,17 @@
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
 
+<div id="run" class="screen"><div class="card">
+  <h2 data-i18n="run">Endless run</h2>
+  <p class="sub" data-i18n="runHow"></p>
+  <p id="runBest" class="code" style="font-size:1.5em;letter-spacing:0"></p>
+  <p class="medals"><span id="medal1" class="medal m1"></span><span id="medal2" class="medal m2"></span><span id="medal3" class="medal m3"></span></p>
+  <p id="runToday" class="sub"></p>
+  <p><button id="runGo" class="main" data-main data-i18n="runStart">Start</button></p>
+  <p class="opts"><small data-i18n="runFair"></small></p>
+  <p><button id="runBack" data-i18n="back">Back</button></p>
+</div></div>
+
 <div id="practice" class="screen"><div class="card">
   <h2 data-i18n="practice">Practice</h2>
   <p class="sub" data-i18n="practiceHow">One duel, as often as you like. Nothing here counts.</p>
@@ -136,6 +154,7 @@
 <div id="options" class="screen"><div class="card">
   <h2 data-i18n="options">Options</h2>
   <div id="optionRows" class="opts"></div>
+  <div id="optionRows2" class="opts"></div>
   <p class="opts"><small data-i18n="optionsLink">A match by link is always best of 5, with a fixed set of duels.</small></p>
   <p><button id="optionsBack" class="main" data-i18n="back">Back</button></p>
 </div></div>
