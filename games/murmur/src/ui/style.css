@@ -1063,7 +1063,8 @@ summary {
   display: none;
 }
 .title .lk-telemetry-notice {
-  padding: 6px 16px;
+  font-size: max(1em, 1rem);
+  padding: 4px 12px;
   background: var(--paper-2);
   color: var(--ink);
   border-block: 1px solid var(--ink-soft);

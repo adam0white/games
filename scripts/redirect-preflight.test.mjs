@@ -234,6 +234,6 @@ test('a release manifest is built from a live registry that lists a host archive
   const live = JSON.parse(readFileSync(new URL('../games.json', import.meta.url), 'utf8'));
   const game = { ...live.games[0], legacyOrigin: 'https://smoke.adamwhite.work', redirectEnabled: false };
   live.games = [game];
-  const release = manifest(live, game, 'a'.repeat(40), false, '0.5.19', '1.0.0');
+  const release = manifest(live, game, 'a'.repeat(40), false, '0.5.20', '1.0.0');
   assert.equal(release.game, game.slug);
 });
