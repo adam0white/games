@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { create, restore, snapshot, botTurn, mulberry32, daily, legal, apply, clone, solve, fromMoves } from './sim.js';
 import { PUZZLES } from './puzzles.js';
+import { KEEPER } from './keeper.js';
+import { turnEnds } from './keeper-rules.js';
+import { trailOf } from './extras.js';
 import { tables } from './words.js';
 import { answerLab, allowLocalSend, withAgent, assertNotice, assertRun, assertNoLeak, assertOffSendsNothing, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
 import { keyPlay, playFocus } from '../../kit/check/keys.mjs';
@@ -528,6 +531,280 @@ async function playMatch(page, phone, name, mine = 1) {
   throw new Error('match did not end within 600 steps');
 }
 
+// 2026-12-22 round: one named step per thing added. Each step prints its own line; `--polish-only` runs just these.
+// A busy Mac's audio device raises a console error that is not the page's; only that one message is set aside here.
+const deviceNoise = e => /AudioContext encountered an error from the audio device/.test(e);
+async function polish(browser, phone) {
+  const book = Object.fromEntries(PUZZLES.slice(0, 8).map(p => [p.id, { tries: 1, solved: true, at: 1 }]));
+  const OLD = { 'pitch:v1': { played: 5, level: 1, lossStreak: 0, wins: 3, sound: true, daily: {}, name: '' }, 'pitch:more': { rung: 4, book }, 'pitch:hint': '1' };
+  const fresh = async (viewport, query = 'lang=en', store = OLD) => {
+    const test = await open(browser, { viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await test.context.addInitScript(st => { if (!sessionStorage.getItem('seeded')) { for (const [k, v] of Object.entries(st)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); sessionStorage.setItem('seeded', '1'); } }, store);
+    await test.page.goto(`${base}/small/pitch/?${query}`);
+    await until(test.page, () => window.__pitch?.ready && __pitch.screen === 'menu', 'menu');
+    return test;
+  };
+  // POLISH_KEEP_GOING=1 prints each failing step and goes on: used once to prove that the steps can fail (see NOTES.md).
+  let failed = 0;
+  const step = async (name, fn) => { try { await fn(); console.log(`ok   ${phone} step: ${name}`); } catch (e) { e.message = `step "${name}": ${e.message}`; if (!process.env.POLISH_KEEP_GOING) throw e; failed++; console.log(`FAIL ${phone} ${e.message.split('\n')[0].slice(0, 260)}`); } };
+  const state = async page => restore(await P(page, () => __pitch.state()));
+  const wait = (page, fn, arg, label, timeout = 30000) => page.waitForFunction(fn, arg, { timeout }).catch(() => { throw new Error(`timed out: ${label}`); });
+  const DXs = [0, 1, 1, 1, 0, -1, -1, -1], DYs = [-1, -1, 0, 1, 1, 1, 0, -1];
+  // Plays my turns with the given bot (0 Easy, 1 Medium) until a card; `each` runs before each of my taps.
+  const play = async (page, mine, each, stopAt = 'end') => {
+    for (let i = 0; i < 700; i++) {
+      await until(page, () => __pitch.canTap || __pitch.screen === 'between' || __pitch.screen === 'end', 'my turn or a card', 30000);
+      const screen = await P(page, () => __pitch.screen);
+      if (screen === stopAt || screen === 'end') return screen;
+      if (screen === 'between') { await page.click('#next'); continue; }
+      if (each) await each(i);
+      await tapDir(page, botTurn(await state(page), mine, mulberry32(i + 7))[0]);
+    }
+    throw new Error('the match did not end');
+  };
+  let test = await fresh({ width: 360, height: 740 });
+  try {
+    const { page } = test;
+    await step('old saves keep their keys and formats; new state is in new keys', async () => {
+      const got = await P(page, () => ({ v1: __pitch.save(), more: __pitch.more() }));
+      assert.deepEqual(Object.keys(got.v1).sort(), ['daily', 'level', 'lossStreak', 'name', 'played', 'sound', 'wins'], 'pitch:v1 has its old fields only');
+      assert.equal(got.more.rung, 4); assert.deepEqual(Object.keys(got.more.book).sort(), Object.keys(book).sort(), 'the book has the puzzles it had');
+      assert.equal(await page.textContent('#playSub'), 'Best of 3 goals vs Level 5 bot', 'the menu shows the saved level');
+    });
+    await step('options card: four settings with their defaults, and it fits', async () => {
+      await page.click('#optMenu'); await until(page, () => __pitch.screen === 'options', 'options');
+      assert.deepEqual(await P(page, () => ['trail', 'pace', 'pitch', 'bot'].map(id => __pitch.option(id))), ['on', 'steady', 'classic', 'ladder'], 'defaults: the game as it was, with the trail on');
+      assert.deepEqual(await P(page, () => [...document.querySelectorAll('#setPanel .setting')].map(r => r.querySelector('button.on')?.dataset.value)), ['on', 'steady', 'classic', 'ladder']);
+      assert.ok(await P(page, () => { const c = document.querySelector('#options .card'); return c.scrollHeight <= c.clientHeight + 1; }), 'the options card does not scroll at 360 x 740');
+      assert.ok((await page.textContent('#recordsLine')).includes('×0'), 'the records line starts empty');
+      await page.click('#optBack'); await until(page, () => __pitch.screen === 'menu', 'back to the menu');
+    });
+    await step('a tap on the ball shows the legal points and spends nothing', async () => {
+      await page.click('#play'); await until(page, () => __pitch.canTap, 'my turn');
+      const b = await P(page, () => __pitch.ballView), before = await P(page, () => __pitch.segments);
+      await page.touchscreen.tap(b.x, b.y);
+      await until(page, () => __pitch.fx.at(-1) === 'show', 'the ball tap answered');
+      assert.equal(await P(page, () => __pitch.segments), before, 'no line was drawn');
+      assert.match(await P(page, () => __pitch.said), /points to choose from/, 'the live region counts the points');
+    });
+    let trailSeen = 0, blockedSeen = false;
+    await step("the trail is the bot's last turn; a tap on a used line says so; the between card stays clear of the goal", async () => {
+      const outcome = await play(page, 0, async () => {
+        const st = await state(page), want = trailOf(st.log, st.turn).map(i => st.log[i]);
+        assert.deepEqual(await P(page, () => __pitch.trail), want, "the page's trail is the last turn of the player who is not drawing");
+        if (want.length) { assert.ok(want.every(e => e[2] === 1), "on my turn in a bot match the trail is the bot's"); if (!trailSeen++) await shot(page, phone, 'polish-trail'); }
+        const legalNow = await P(page, () => __pitch.legal), used = [0, 1, 2, 3, 4, 5, 6, 7].find(d => !legalNow.some(m => m.d === d) && st.g.next[st.ball * 8 + d] >= 0);
+        if (!blockedSeen && used !== undefined && legalNow.length) {
+          const b = await P(page, () => __pitch.ballView), cell = Math.max(Math.abs(legalNow[0].sx - b.x), Math.abs(legalNow[0].sy - b.y)), before = st.log.length;
+          await page.touchscreen.tap(b.x + DXs[used] * cell, b.y + DYs[used] * cell);
+          await until(page, () => __pitch.fx.at(-1) === 'blocked', 'a tap on a used line has its own feedback');
+          assert.equal(await P(page, () => __pitch.said), tables.en.sayUsed); assert.equal(await P(page, () => __pitch.segments), before, 'nothing was drawn');
+          blockedSeen = true; await shot(page, phone, 'polish-blocked');
+        }
+      }, 'between');
+      assert.equal(outcome, 'between', 'a sheet ends on the card between');
+      assert.ok(trailSeen > 0, 'a trail was seen'); assert.ok(blockedSeen, 'a used line was tapped');
+      const got = await P(page, () => { const r = document.querySelector('#between .card').getBoundingClientRect(), b = __pitch.ballView; return { top: r.top, bottom: r.bottom, by: b.y, cls: __pitch.betweenTop, score: __pitch.score, line: document.querySelector('#betweenLine').textContent }; });
+      assert.ok(got.by > innerHeightOf(page) / 2 ? got.cls && got.by > got.bottom + 20 : !got.cls && got.by < got.top - 20, `the card does not cover the ball where the sheet ended: ${JSON.stringify(got)}`);
+      assert.match(got.line, /^Goal in \d+ lines\.|nowhere to go|own goal/, 'the card says what happened on the sheet');
+      await shot(page, phone, 'polish-between');
+    });
+    await step('with the trail off nothing is highlighted', async () => {
+      await P(page, () => { __pitch.option('trail', 'off'); });
+      assert.deepEqual(await P(page, () => __pitch.trail), []);
+      await P(page, () => { __pitch.option('trail', 'on'); });
+    });
+    await step('the end card: eight pips, the match in a line, everything fits; the ladder moved as before', async () => {
+      await page.click('#next');
+      assert.equal(await play(page, 1), 'end');
+      await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture');
+      assert.equal(await P(page, () => document.querySelectorAll('#endMore .pips i').length), 8, 'eight pips');
+      assert.match(await page.textContent('#endMore'), /lines|chain/, 'the line says how the match went');
+      for (const id of ['#endTitle', '#pic', '#endMore', '#again', '#savePic', '#endMenu']) assert.ok(await visibleIn(page, id), `${id} fits on the end card`);
+      const won = await P(page, () => __pitch.score[0] === 2);
+      assert.equal(await P(page, () => __pitch.rung), won ? 5 : 4, 'a win climbs one level, one loss stays');
+      assert.equal(await P(page, () => __pitch.save().played), 6, 'the match was counted once');
+      await shot(page, phone, 'polish-end');
+    });
+    await step('the sheet draws itself again from the picture, and a tap stops it', async () => {
+      await page.click('#replay'); await until(page, () => __pitch.lapse && __pitch.screen === 'play', 'the replay began');
+      await until(page, () => !__pitch.lapse || __pitch.lapse.n >= 3, 'lines are drawn again');
+      await page.touchscreen.tap(180, 500);
+      await until(page, () => !__pitch.lapse && __pitch.screen === 'end', 'a tap returns to the end card');
+      assert.ok(await visibleIn(page, '#again'), 'the end card is back');
+      await page.click('#replay'); await until(page, () => __pitch.lapse, 'again');
+      await until(page, () => !__pitch.lapse && __pitch.screen === 'end', 'left alone, it ends on the card', 40000);
+    });
+    await step("keeper's page 1: an unsafe end is answered by Red's chain, a safe end saves the page under its own key", async () => {
+      await page.click('#endMenu'); await page.click('#puzzles'); await until(page, () => __pitch.screen === 'book', 'the book');
+      assert.equal(await P(page, () => document.querySelectorAll('#keeperGrid .tile').length), 8); assert.equal(await page.textContent('#bookCount'), '8/18', 'the book still counts its own 18');
+      assert.ok(await P(page, () => { const c = document.querySelector('#book .card'); return c.scrollHeight <= c.clientHeight + 1; }), "the book with the keeper's pages does not scroll");
+      await page.click('#keeperGrid .tile:nth-child(1)'); await until(page, () => __pitch.canTap && __pitch.mode === 'keeper', 'the page opens');
+      const start = fromMoves(KEEPER[0].w, KEEPER[0].h, KEEPER[0].first, KEEPER[0].moves), ends = turnEnds(start);
+      const unsafe = ends.find(e => e.end === 'pass' && !e.safe), safe = ends.filter(e => e.safe).sort((a, b) => a.chain.length - b.chain.length)[0];
+      for (const d of unsafe.chain) await tapDir(page, d);
+      await until(page, () => __pitch.keeper.reply, 'Red replies');
+      await until(page, () => __pitch.winner === 1, "Red's chain scores");
+      await shot(page, phone, 'polish-keeper-unsafe');
+      await until(page, () => __pitch.canTap && __pitch.keeper.misses === 1 && __pitch.segments === __pitch.keeper.attemptStart, 'the page is set again');
+      assert.equal(await P(page, () => __pitch.keeper.solved), false);
+      for (const d of safe.chain) await tapDir(page, d);
+      await until(page, () => __pitch.screen === 'end', 'saved');
+      assert.equal(await page.textContent('#endTitle'), tables.en.saved);
+      assert.deepEqual(await P(page, () => JSON.parse(localStorage.getItem('pitch:keeper'))), { k1: { tries: 2, solved: true, at: 2 } }, 'saved under pitch:keeper');
+      assert.deepEqual(Object.keys(await P(page, () => __pitch.more().book)).sort(), Object.keys(book).sort(), 'the puzzle book did not gain a page');
+      assert.match(await page.textContent('#endMore'), /^Safe endings: \d+ of \d+ positions\.$/);
+      await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture');
+      const lay = await P(page, () => __pitch.picLayout); assert.ok(lay.titleRight + 8 <= lay.scoreLeft, `the picture's title and result do not touch: ${JSON.stringify(lay)}`);
+      await shot(page, phone, 'polish-keeper-card');
+      assert.equal(await page.textContent('#again'), tables.en.nextPage);
+    });
+    await step("puzzle 9 on the 4 x 6 pitch: a miss says why, the fewest lines earn a star, the picture's header fits", async () => {
+      await page.click('#endMenu'); await page.click('#puzzles'); await page.click('#bookGrid .tile:nth-child(9)'); await until(page, () => __pitch.canTap && __pitch.mode === 'puzzle', 'puzzle 9');
+      assert.match(await page.textContent('#tag'), /★ \d lines/, "the star's line count is on the HUD");
+      const plain = (await P(page, () => __pitch.legal)).find(m => !m.bounce && m.y >= 0);
+      await tapDir(page, plain.d); await until(page, () => document.querySelector('#toast').textContent !== '', 'a toast');
+      assert.equal(await page.textContent('#toast'), tables.en.noBounce, 'a miss on clean paper says so');
+      await until(page, () => __pitch.canTap && __pitch.segments === __pitch.puzzle.attemptStart, 'the sheet is reset');
+      for (const d of solve(await state(page), 7)) await tapDir(page, d);
+      await until(page, () => __pitch.screen === 'end', 'solved');
+      assert.match(await page.textContent('#endMore'), /^★/, 'the star line');
+      assert.deepEqual(await P(page, () => JSON.parse(localStorage.getItem('pitch:stats')).stars), { tiny: 1 }, 'the star is saved under pitch:stats');
+      await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture');
+      const lay = await P(page, () => __pitch.picLayout); assert.ok(lay.w < 400 && lay.titleRight + 8 <= lay.scoreLeft, `on the narrow picture the title and "Solved, try 2" do not overlap: ${JSON.stringify(lay)}`);
+      await shot(page, phone, 'polish-puzzle9-card');
+      await page.click('#endMenu'); await page.click('#puzzles');
+      assert.equal(await P(page, () => document.querySelector('#bookGrid .tile:nth-child(9) small').textContent), '★', 'the tile shows the star');
+      await page.click('#bookMenu');
+    });
+    const home = async () => { await page.goto(`${base}/small/pitch/?lang=en`); await until(page, () => window.__pitch?.ready && __pitch.screen === 'menu', 'menu'); }; // each of the last two steps starts from a fresh menu, so one failing does not fail the next
+    await step('no star once the pencil has shown the way', async () => {
+      await home();
+      await page.click('#puzzles'); await page.click('#bookGrid .tile:nth-child(10)'); await until(page, () => __pitch.canTap && __pitch.mode === 'puzzle', 'puzzle 10');
+      for (let i = 0; i < 3; i++) {
+        await until(page, () => __pitch.canTap && __pitch.segments === __pitch.puzzle.attemptStart, 'ready', 40000);
+        const plain = (await P(page, () => __pitch.legal)).find(m => !m.bounce && m.y >= 0); await tapDir(page, plain.d);
+        await wait(page, n => __pitch.puzzle.misses === n, i + 1, 'a miss');
+      }
+      await until(page, () => __pitch.canTap && __pitch.segments === __pitch.puzzle.attemptStart, 'after the pencil', 40000);
+      for (const d of solve(await state(page), 7)) await tapDir(page, d);
+      await until(page, () => __pitch.screen === 'end', 'solved');
+      assert.equal(await page.textContent('#endMore'), tables.en.starHelped);
+      assert.deepEqual(await P(page, () => JSON.parse(localStorage.getItem('pitch:stats')).stars), { tiny: 1 }, 'no star was added');
+      await page.click('#endMenu');
+    });
+    await step('a friendly on the wide pitch against a chosen level leaves the ladder and the counts alone', async () => {
+      await home();
+      const facts = () => P(page, () => ({ rung: __pitch.rung, played: __pitch.save().played, wins: __pitch.save().wins, top: __pitch.records.top }));
+      const before = await facts();
+      await page.click('#optMenu'); await page.click('#setPanel [data-setting="pitch"] [data-value="wide"]'); await page.click('#setPanel [data-setting="bot"] [data-value="1"]'); await page.click('#setPanel [data-setting="pace"] [data-value="quick"]'); await page.click('#optBack');
+      assert.equal(await page.textContent('#playSub'), 'Friendly vs Level 1 bot · wide pitch');
+      await page.click('#play'); await until(page, () => __pitch.mode === 'bot' && __pitch.size.w === 10, 'kick-off');
+      assert.deepEqual(await P(page, () => [__pitch.size, __pitch.level, __pitch.friendly]), [{ w: 10, h: 8 }, 0, true]);
+      assert.equal(await page.textContent('#tag'), tables.en.friendly);
+      await shot(page, phone, 'polish-wide');
+      assert.equal(await play(page, 1), 'end');
+      assert.deepEqual(await facts(), before, 'nothing moved');
+      assert.match(await page.textContent('#endLine'), /^A friendly/);
+      assert.equal(await page.textContent('#again'), tables.en.rematch);
+      assert.equal(await P(page, () => document.querySelectorAll('#endMore .pips').length), 0, 'no ladder pips after a friendly');
+      await page.click('#endMenu'); await page.click('#optMenu'); await page.click('#setPanel [data-setting="pitch"] [data-value="classic"]'); await page.click('#setPanel [data-setting="bot"] [data-value="ladder"]'); await page.click('#optBack');
+      assert.equal(await page.textContent('#playSub'), `Best of 3 goals vs Level ${before.rung + 1} bot`);
+    });
+    await step('a setting changed mid-match applies from the next match, and the button says which kind it starts', async () => {
+      await home();
+      const before = await P(page, () => ({ rung: __pitch.rung, played: __pitch.save().played }));
+      await P(page, () => { __pitch.option('pitch', 'wide'); __pitch.option('bot', '1'); });
+      await page.click('#play'); await until(page, () => __pitch.canTap && __pitch.mode === 'bot', 'my turn');
+      await P(page, () => { __pitch.option('pitch', 'classic'); __pitch.option('bot', 'ladder'); });
+      await tapDir(page, botTurn(await state(page), 1, mulberry32(3))[0]);
+      assert.deepEqual(await P(page, () => [__pitch.size, __pitch.level, __pitch.friendly]), [{ w: 10, h: 8 }, 0, true], 'the match in play keeps the pitch, the bot and the kind it started with');
+      assert.equal(await play(page, 1), 'end');
+      assert.deepEqual(await P(page, () => ({ rung: __pitch.rung, played: __pitch.save().played })), before, 'it ended as the friendly it was');
+      assert.equal(await page.textContent('#again'), `Ladder match: Level ${before.rung + 1} bot`, 'the button names the ladder match it starts, not "Rematch"');
+      await page.click('#again'); await until(page, () => __pitch.mode === 'bot' && __pitch.size.w === 8 && (__pitch.canTap || __pitch.busy), 'the next match');
+      assert.deepEqual(await P(page, () => [__pitch.size, __pitch.level, __pitch.friendly]), [{ w: 8, h: 10 }, before.rung, false], 'and that is what it starts');
+    });
+    assert.deepEqual(test.outside, [], 'no requests off the local server');
+    assert.deepEqual(test.errors.filter(e => !deviceNoise(e)), [], 'no page, console or network errors');
+  } finally { await test.context.close(); }
+  // A new player: the first match (small pitch) sets no record; then a ladder match saves its chain at the deciding goal.
+  test = await fresh({ width: 360, height: 740 }, 'lang=en', {});
+  try {
+    const { page } = test;
+    // Counts every 10 ms in which the replay could be started before the picture exists.
+    await P(page, () => { window.__early = 0; setInterval(() => { if (__pitch.screen === 'end' && !document.querySelector('#replay').disabled && !document.querySelector('#pic').getAttribute('src')) __early++; }, 10); });
+    await step('the first match on the small pitch moves the ladder as before and sets no record; the replay waits for the picture', async () => {
+      await page.click('#play'); assert.equal(await play(page, 1), 'end');
+      await until(page, () => document.querySelector('#pic').naturalWidth > 0 && !document.querySelector('#replay').disabled, 'the picture, then the replay');
+      assert.equal(await P(page, () => __early), 0, 'the replay was never open before the picture was made');
+      const got = await P(page, () => ({ size: __pitch.size, score: __pitch.score, rung: __pitch.rung, records: __pitch.records, disk: JSON.parse(localStorage.getItem('pitch:stats')) }));
+      assert.deepEqual(got.size, { w: 6, h: 8 }); assert.equal(got.rung, got.score[0] === 2 ? 1 : 0, 'the ladder moved as it always did');
+      assert.deepEqual([got.records.chain, got.records.top, got.disk?.chain ?? 0, got.disk?.top ?? 0], [0, 0, 0, 0], 'no record from the first match');
+      assert.doesNotMatch(await page.textContent('#endMore'), /New best/, 'and no "new best" on its card');
+    });
+    await step('a ladder match saves its chain record with the deciding goal, before the end card', async () => {
+      // Sampled inside the page at the moment the match is decided and the card is not up yet: Menu or a reload here used to lose it.
+      await P(page, () => { window.__atGoal = null; setInterval(() => { if (!__atGoal && __pitch.mode === 'bot' && Math.max(...__pitch.score) >= 2 && __pitch.screen !== 'end') __atGoal = { chain: __pitch.matchChain, disk: JSON.parse(localStorage.getItem('pitch:stats') || '{}').chain ?? 0, size: __pitch.size.w }; }, 10); });
+      await page.click('#again'); assert.equal(await play(page, 2), 'end'); // the Hard bot's moves: it chains
+      const at = await P(page, () => __atGoal);
+      assert.ok(at && at.size === 8, `the deciding goal of a classic match was seen: ${JSON.stringify(at)}`);
+      assert.ok(at.chain >= 2, `the Medium player made a chain: ${JSON.stringify(at)}`);
+      assert.equal(at.disk, at.chain, 'pitch:stats already holds the chain when the match is decided');
+      assert.match(await page.textContent('#endMore'), /New best chain/);
+    });
+    assert.deepEqual(test.errors.filter(e => !deviceNoise(e)), [], 'new player: no page, console or network errors');
+  } finally { await test.context.close(); }
+  // Keys and the live region, on a desktop-size page with the keyboard.
+  test = await fresh({ width: 900, height: 700 }, 'lang=en&keys=1');
+  try {
+    const { page } = test;
+    await step('keys: Enter with no ring answers, and the live region names the pick and the bot\'s turn', async () => {
+      await page.click('#play'); await until(page, () => __pitch.canTap, 'my turn'); await page.focus('#c');
+      await page.keyboard.press('Enter'); await until(page, () => __pitch.fx.at(-1) === 'show', 'Enter with no ring shows the points');
+      assert.equal(await P(page, () => __pitch.said), tables.en.sayPickFirst); assert.equal(await P(page, () => __pitch.segments), 0);
+      await page.keyboard.down('ArrowUp'); await page.keyboard.up('ArrowUp');
+      assert.match(await P(page, () => __pitch.said), /^Up(-left|-right)?: clean paper, your turn ends there\.$/, 'the pick is named with what it does');
+      // A held arrow moves the ring without a new sentence for each repeat; the settled pick is said when the key is let go.
+      const heard = await P(page, () => { window.__heard = []; new MutationObserver(() => __heard.push(document.querySelector('#say').textContent)).observe(document.querySelector('#say'), { childList: true, characterData: true, subtree: true }); return __pitch.said; });
+      await page.keyboard.down('ArrowUp'); for (let i = 0; i < 6; i++) await page.keyboard.down('ArrowUp');
+      assert.ok((await P(page, () => __heard.length)) <= 1, 'six repeats of a held arrow add no announcements');
+      await page.keyboard.up('ArrowUp'); await until(page, () => __heard.length >= 1 && __heard.length <= 2, 'the settled pick is announced once');
+      assert.match(await P(page, () => __pitch.said), /^(Up|Up-left|Up-right): /, 'and it names a point upward');
+      await page.keyboard.press('Enter'); await until(page, () => __pitch.segments >= 1, 'the line is drawn');
+      await until(page, () => __pitch.canTap && __pitch.turn === 0 && /bot drew/.test(__pitch.said), 'my turn again, announced', 40000);
+      assert.match(await P(page, () => __pitch.said), /^The bot drew \d+ lines\. The ball is \d+ rows from your goal\. Your turn\.$/);
+      assert.equal(await P(page, () => document.querySelector('#say').getAttribute('aria-live')), 'polite');
+    });
+    assert.deepEqual(test.errors.filter(e => !deviceNoise(e)), [], 'keys: no page, console or network errors');
+  } finally { await test.context.close(); }
+  // The smallest screen, in Turkish, from the small games home: nothing new scrolls.
+  test = await fresh({ width: 320, height: 568 }, 'lang=tr&from=small');
+  try {
+    const { page } = test;
+    await step('320 x 568 in Turkish from the small games home: the menu, the book and the keeper card do not scroll', async () => {
+      const still = async label => { await noOverflow(page, label); const m = await P(page, () => ({ doc: document.documentElement.scrollHeight - innerHeight, cards: [...document.querySelectorAll('.screen.on .card')].map(c => [c.parentElement.id, c.scrollHeight - c.clientHeight]) })); assert.ok(m.doc <= 0 && m.cards.every(c => c[1] <= 1), `${label}: nothing scrolls: ${JSON.stringify(m)}`); };
+      await page.click('#optMenu'); await until(page, () => __pitch.screen === 'options', 'options'); await still('tr options'); assert.ok(await visibleIn(page, '#optBack'), 'tr 320: the Back button of Options is on screen'); await shot(page, phone, 'polish-320-tr-options'); await page.click('#optBack');
+      await still('tr menu'); for (const id of ['#play', '#daily', '#puzzles', '#friend', '#two', '#soundMenu', '#optMenu', '#langMenu']) assert.ok(await visibleIn(page, id), `tr 320: ${id} visible`);
+      await shot(page, phone, 'polish-320-tr-menu');
+      await page.click('#puzzles'); await until(page, () => __pitch.screen === 'book', 'book'); await still('tr book'); assert.ok(await visibleIn(page, '#bookMenu'), "tr 320: the book's Menu button is on screen");
+      await shot(page, phone, 'polish-320-tr-book');
+      await page.click('#keeperGrid .tile:nth-child(1)'); await until(page, () => __pitch.canTap && __pitch.mode === 'keeper', 'keeper');
+      await noOverflow(page, 'tr keeper page');
+      const start = fromMoves(KEEPER[0].w, KEEPER[0].h, KEEPER[0].first, KEEPER[0].moves), safe = turnEnds(start).filter(e => e.safe).sort((a, b) => a.chain.length - b.chain.length)[0];
+      for (const d of safe.chain) await tapDir(page, d);
+      await until(page, () => __pitch.screen === 'end', 'saved'); await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture');
+      await still('tr keeper card'); for (const id of ['#endTitle', '#pic', '#endMore', '#again', '#savePic', '#endMenu']) assert.ok(await visibleIn(page, id), `tr 320: ${id} fits on the keeper card`);
+      assert.equal(await page.textContent('#endTitle'), tables.tr.saved);
+      assert.ok(await P(page, () => { const e = document.querySelector('#endMore'); return e.scrollWidth <= e.clientWidth; }), 'tr 320: the line under the picture is not cut short');
+      await shot(page, phone, 'polish-320-tr-keeper-card');
+    });
+    assert.deepEqual(test.errors.filter(e => !deviceNoise(e)), [], '320: no page, console or network errors');
+  } finally { await test.context.close(); }
+  if (failed) throw new Error(`${failed} polish steps failed`);
+}
+const innerHeightOf = page => page.viewportSize().height;
+
 async function run(test, phone) {
   const { page, errors, outside } = test;
   await page.goto(URL_);
@@ -536,7 +813,7 @@ async function run(test, phone) {
   await noOverflow(page, 'menu');
   await shot(page, phone, '1-menu');
 
-  // First match: small pitch, Easy bot.
+  // First match: small pitch, level 1 bot.
   await page.click('#play');
   await until(page, () => __pitch.mode === 'bot' && __pitch.canTap, 'first match starts on my turn');
   assert.deepEqual(await P(page, () => __pitch.size), { w: 6, h: 8 }, 'first match is on a 6 x 8 pitch');
@@ -886,7 +1163,7 @@ async function turkish(browser, device, phone, tag) {
     assert.equal(await text(page, 'h1'), 'Kâğıt Futbolu');
     assert.match(await text(page, '#menu .quiet'), /^Topu çizerek üstteki kaleye sok\./);
     assert.match(await text(page, '#play'), /^Oyna/);
-    assert.equal(await text(page, '#playSub'), 'İlk maç: küçük saha, Kolay bot');
+    assert.equal(await text(page, '#playSub'), 'İlk maç: küçük saha, 1. seviye bot'); // was 'Kolay bot'; the HUD has said 'Seviye 1 bot' since the eight levels
     assert.match(await text(page, '#daily'), /^Günün sahası/);
     assert.equal(await text(page, '#friend'), 'Arkadaşla oyna');
     assert.equal(await text(page, '#two'), 'İki kişi, tek telefon');
@@ -1088,12 +1365,15 @@ try {
     const browser = await engine.launch(), test = await open(browser, device);
     try {
       if (process.argv.includes('--recording-only')) { await recording(browser, device, phone); continue; }
+      if (process.argv.includes('--polish-only')) { await polish(browser, phone); continue; }
+      if (process.argv.includes('--turkish-only')) { await turkish(browser, device, phone, `${phone}-${device.viewport.width}x${device.viewport.height}`); await turkish(browser, { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, phone, `${phone}-360x640`); console.log(`ok   pitch in Turkish on ${phone}`); continue; }
       if (!process.argv.includes('--friends-only')) {
         await run(test, phone); console.log(`ok   pitch on ${phone} (${device.viewport.width}x${device.viewport.height})`);
         if (phone === 'chromium') for (const [w, h] of [[360, 640], [390, 844]]) { await small(browser, w, h); console.log(`ok   pitch on chromium ${w}x${h}`); }
       }
       if (!process.argv.includes('--friends-only')) await recording(browser, device, phone);
       if (!process.argv.includes('--friends-only')) await fromSmall(browser, phone);
+      if (!process.argv.includes('--friends-only')) await polish(browser, phone);
       await playFriend(browser, device, phone);
       if (!process.argv.includes('--friends-only')) {
         await turkish(browser, device, phone, `${phone}-${device.viewport.width}x${device.viewport.height}`);
@@ -1106,7 +1386,7 @@ try {
     } finally { await test.context.close(); await browser.close(); }
   }
   // Keys only (kit/keys.js): Tab to Play and to the pitch; an arrow and Enter draw a line from the ball.
-  if (!process.argv.includes('webkit')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
+  if (!process.argv.includes('webkit') && !process.argv.includes('--polish-only') && !process.argv.includes('--turkish-only')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
     await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap);
     await page.waitForFunction(() => document.querySelector('#turn').getBoundingClientRect().bottom <= document.querySelector('.kit-keys.on').getBoundingClientRect().top);
     const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball)), v0 = await page.evaluate(() => __pitch.ballView);
