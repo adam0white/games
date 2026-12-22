@@ -136,13 +136,16 @@ class Store {
   dump() { return Object.fromEntries([...this.map].filter(([k]) => k !== RECORD && k !== TOOK).sort()); }
 }
 // The account Worker's group endpoints, in memory, with its version rule (409 with the current version on a mismatch).
-function server() {
+const firstTag = 'abcd0001abcd0001', secondTag = 'abcd0002abcd0002';
+function server(account = firstTag, { legacy = false } = {}) {
   const groups = new Map(); const log = []; const race = new Set(); const onGet = new Map();
   const fetch = async (url, init = {}) => {
     const path = new URL(url, 'https://pocketpicnic.party').pathname.replace('/account-api/', ''), method = init.method ?? 'GET';
     log.push(`${method} ${path}`);
     const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-    if (path === 'state') return reply(200, { account: 'abcd0001abcd0001', passkeys: 1, groups: [...groups].map(([slug, g]) => ({ slug, version: g.version, updatedAt: g.at, size: g.body.length })) });
+    if (path === 'state') return reply(200, { account, passkeys: 1, groups: [...groups].map(([slug, g]) => ({ slug, version: g.version, updatedAt: g.at, size: g.body.length })) });
+    const tag = new Headers(init.headers).get('X-Account-Tag');
+    if (!legacy && (method !== 'GET' || tag !== null) && tag !== account) return reply(412, { error: 'account changed' });
     const slug = path.slice('group/'.length), g = groups.get(slug);
     if (method === 'GET') onGet.get(slug)?.();
     if (method === 'GET') return g ? reply(200, { slug, version: g.version, body: g.body }) : reply(404, { version: 0 });
@@ -159,6 +162,94 @@ function server() {
 }
 const signedIn = (entries = {}) => new Store({ ...entries, [RECORD]: '{"groups":{}}' });
 const sync = (store, srv) => syncAccount({ storage: store, fetch: srv.fetch });
+
+for (const legacy of [true, false]) test(`same account: unchanged request counts with the ${legacy ? 'old' : 'updated'} Worker`, async () => {
+  const srv = server(firstTag, { legacy }), storage = signedIn({ 'kit:lang': 'tr', 'sling-best': '9' });
+  const headers = [];
+  const fetch = (url, init) => {
+    headers.push(new Headers(init.headers).get('X-Account-Tag'));
+    return srv.fetch(url, init);
+  };
+  assert.deepEqual((await syncAccount({ storage, fetch })).sent, ['site', 'sling']);
+  assert.equal(readRecord(storage.getItem(RECORD)).account, firstTag);
+  assert.deepEqual((await syncAccount({ storage, fetch })).sent, []);
+  assert.deepEqual(srv.log, ['GET state', 'PUT group/site', 'PUT group/sling', 'GET state']);
+  assert.deepEqual(headers, [null, firstTag, firstTag, null]);
+});
+
+for (const method of ['PUT', 'DELETE']) test(`cookie switches just before ${method}: one refusal, one state read, no further groups`, async () => {
+  const a = server(), b = server(secondTag), storage = signedIn({ 'kit:lang': 'tr', 'sling-best': '9' });
+  const obsolete = { version: 1, body: await encodeBody({ localStorage: { 'notes.lang': 'en' }, indexedDB: {} }) };
+  if (method === 'DELETE') for (const srv of [a, b]) srv.groups.set('misc-notes', obsolete);
+  const before = storage.dump(), recordB = JSON.stringify({ account: secondTag, groups: {} });
+  let cookie = a;
+  const fetch = (url, init) => {
+    if (init.method === method) {
+      cookie = b;
+      storage.setItem(RECORD, recordB);
+    }
+    return cookie.fetch(url, init);
+  };
+  const result = await syncAccount({ storage, fetch, sendOnly: true });
+  assert.equal(result.interrupted, true);
+  assert.deepEqual(b.log, [method === 'PUT' ? 'PUT group/site' : 'DELETE group/misc-notes', 'GET state']);
+  assert.deepEqual(result.sent, []);
+  assert.equal(storage.getItem(RECORD), recordB);
+  assert.deepEqual(storage.dump(), before);
+  assert.deepEqual([...b.groups], method === 'PUT' ? [] : [['misc-notes', obsolete]]);
+  // The root page can receive both visibilitychange and pagehide.
+  await syncAccount({ storage, fetch, sendOnly: true, keepalive: true });
+  assert.deepEqual(b.log.slice(2), ['GET state']);
+});
+
+test('an idle tab remembers A after another tab replaces the cookie and hub:acct with B', async () => {
+  const a = server(), b = server(secondTag), storage = signedIn();
+  await sync(storage, a);
+  storage.setItem('kit:lang', 'tr');
+  storage.setItem(RECORD, JSON.stringify({ account: secondTag, groups: {} }));
+  const result = await syncAccount({ storage, fetch: b.fetch, sendOnly: true, keepalive: true });
+  assert.equal(result.interrupted, true);
+  assert.deepEqual(b.log, ['GET state'], 'the changed account is visible before planning a PUT');
+  assert.equal(b.groups.size, 0);
+  assert.equal(storage.getItem('kit:lang'), 'tr');
+});
+
+test('an idle conflict card still reads with A’s tag after B signs in at the same version', async () => {
+  const a = server(), b = server(secondTag), storage = signedIn({ 'sling-best': '9' });
+  await sync(signedIn({ 'sling-best': '5' }), a);
+  const [choice] = (await sync(storage, a)).conflicts;
+  const other = signedIn({ 'sling-best': '7' });
+  await sync(other, b);
+  storage.setItem(RECORD, other.getItem(RECORD));
+  b.log.length = 0;
+  const result = await settleConflict(choice.slug, 'keep', choice.v, { choice, storage, fetch: b.fetch });
+  assert.equal(result.interrupted, true);
+  assert.deepEqual(b.log, ['GET group/sling', 'GET state']);
+  assert.equal((await b.body('sling')).localStorage['sling-best'], '7');
+});
+
+test('even if the cookie switches back before the state read, a refused PUT is never replayed', async () => {
+  const a = server(), b = server(secondTag), storage = signedIn({ 'kit:lang': 'tr' });
+  const fetch = (url, init) => (init.method === 'PUT' ? b : a).fetch(url, init);
+  assert.equal((await syncAccount({ storage, fetch })).interrupted, true);
+  assert.deepEqual(a.log, ['GET state', 'GET state']);
+  assert.deepEqual(b.log, ['PUT group/site']);
+  assert.equal(b.groups.size, 0);
+});
+
+for (const slug of ['site', 'sling']) test(`a ${slug} choice stops on 412 without the follow-up sync`, async () => {
+  const a = server(), b = server(secondTag), storage = signedIn({ 'kit:lang': 'tr', 'sling-best': '9' });
+  await sync(storage, a);
+  let cookie = a;
+  const fetch = (url, init) => {
+    if (init.method === 'PUT') cookie = b;
+    return cookie.fetch(url, init);
+  };
+  const result = await settleConflict(slug, 'keep', 1, { storage, fetch });
+  assert.equal(result.interrupted, true);
+  assert.deepEqual(b.log, [`PUT group/${slug}`, 'GET state']);
+  assert.equal(b.groups.size, 0);
+});
 
 test('accept a save once, browse on both devices, then get a prompt only for real new progress', async () => {
   const srv = server(), a = signedIn({ 'lantern-night': '4', 'hub:party': '100' }), b = signedIn();

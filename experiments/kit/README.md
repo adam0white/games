@@ -60,6 +60,12 @@ Shared code for the games under `experiments/`. It is served at `/kit/` as plain
 
 The principles behind `curve.js`, `econ.js` and `feel.js`, their sources, and the line between fair and exploitative uses are in `docs/design/principles.md`. None of the three is for a sim that two phones run in lockstep (see `samemath.js`).
 
+## Account sync across tabs
+
+The Worker requires the opaque `account` tag from `GET state` in `X-Account-Tag` on group PUT and DELETE, checks it on group GET when supplied, and returns 412 before quotas, parsing or writes if the check fails.
+Deploy the Worker first (the old Worker ignores the header) and expect old cached pages to stop uploading until reload.
+A fresh sign-in by B in an updated tab still uploads leftover local settings (lab-vr4w stays open).
+
 ## Rules
 
 1. **Write it once.** Code that two games need lives here. Before writing input, sound, pause, menu, save or shop code in a game, look here. If a second game needs something only one game has, move it here in the same change and make both games import it.

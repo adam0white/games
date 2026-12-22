@@ -14,18 +14,30 @@ export const API = '/account-api/';
 /** The one host accounts live on: a passkey belongs to it (its RP ID). */
 export const HOST = 'pocketpicnic.party';
 
+// Other tabs can replace both the cookie and hub:acct. Remember which account this page opened.
+// A new page starts with the record's tag. An explicit sign-in takes its tag from state.
+// null means this page lost its session and must not adopt another tab's record.
+const pageAccount = new WeakMap();
+const expectedAccount = (storage, record) => pageAccount.has(storage) ? pageAccount.get(storage) : record.account;
+function forget(storage) {
+  pageAccount.set(storage, null);
+  storage.removeItem(RECORD);
+}
+
 export const signedIn = (storage = localStorage) => readRecord(storage.getItem(RECORD)) !== null;
 /** WebAuthn with discoverable passkeys is there (the page shows nothing else when it is not). */
 export const passkeysWork = () => typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'function' && typeof navigator.credentials?.create === 'function';
 
 class ApiError extends Error { constructor(status, body) { super(body?.error || `account server answered ${status}`); this.status = status; this.body = body; } }
-async function api(path, { method = 'GET', body, fetch = globalThis.fetch.bind(globalThis), keepalive = false } = {}) {
+async function api(path, { method = 'GET', body, account, fetch = globalThis.fetch.bind(globalThis), keepalive = false } = {}) {
   const init = { method, credentials: 'same-origin', cache: 'no-store' };
   if (method !== 'GET') { init.headers = { 'Content-Type': 'application/json' }; init.body = JSON.stringify(body ?? {}); }
+  if (account) (init.headers ??= {})['X-Account-Tag'] = account;
   // keepalive (a send while the page goes away) takes at most 64 KB of bodies in flight; a larger body waits for the next load.
   if (keepalive && (init.body?.length ?? 0) < 60_000) init.keepalive = true;
   const response = await fetch(`${API}${path}`, init);
   let data = null; try { data = await response.json(); } catch { /* an empty or broken answer */ }
+  if (account && response.status === 412) throw new ApiError(412, data);
   return { status: response.status, ok: response.ok, data };
 }
 const must = async (path, opts) => { const r = await api(path, opts); if (!r.ok) throw new ApiError(r.status, r.data); return r.data; };
@@ -53,6 +65,7 @@ async function get(options) {
 export async function createAccount({ storage = localStorage } = {}) {
   const { id, options } = await must('register/options', { method: 'POST' });
   await must('register/verify', { method: 'POST', body: { id, response: await create(options) } });
+  pageAccount.set(storage, undefined);
   storage.setItem(RECORD, JSON.stringify({ groups: {} }));
   // Only sends: nothing of the account's is written here until the player brings it in on /you/.
   return syncAccount({ storage, sendOnly: true, settings: true, cards: true });
@@ -63,6 +76,7 @@ export async function signIn({ storage = localStorage } = {}) {
   await must('signin/verify', { method: 'POST', body: { id, response: await get(options) } });
   // A record from another account would match versions by chance; the account tag in syncAccount guards that too.
   const before = readRecord(storage.getItem(RECORD));
+  pageAccount.set(storage, undefined);
   storage.setItem(RECORD, JSON.stringify(before ?? { groups: {} }));
   return syncAccount({ storage, sendOnly: true, settings: true, cards: true });
 }
@@ -92,19 +106,19 @@ export async function addPasskey() {
  */
 export async function removePasskey(ref, { storage = localStorage } = {}) {
   const r = await confirmed(() => must('passkey/remove', { method: 'POST', body: { ref } }));
-  if (r?.signedOut) storage.removeItem(RECORD);
+  if (r?.signedOut) forget(storage);
   return { signedOut: !!r?.signedOut };
 }
 /** Ends the session. This browser's saves stay as they are; only the record that it is signed in goes. */
 export async function signOut({ storage = localStorage } = {}) {
   const r = await api('signout', { method: 'POST' });
   if (!r.ok && r.status !== 401) throw new ApiError(r.status, r.data);
-  storage.removeItem(RECORD);
+  forget(storage);
 }
 /** Deletes the account and every save the server holds for it, at once. This browser's saves stay. */
 export async function deleteAccount({ storage = localStorage } = {}) {
   await confirmed(() => must('delete', { method: 'POST' }));
-  storage.removeItem(RECORD);
+  forget(storage);
 }
 export async function accountState() { return must('state'); }
 
@@ -219,6 +233,20 @@ const hadHere = async (slug, L) => !!L || (await localDatabases()).some(n => dat
 /** "Use the account's" where the account's copy holds no save and this browser's does: refused, nothing written. */
 export class EmptyCopy extends Error { constructor() { super('the account copy is empty'); this.empty = true; } }
 
+// A 412 ends the whole pass, including conflict resolution. Read state once without planning
+// another pass or replacing the record another tab may already have written.
+async function interrupted(storage, { fetch, keepalive, account }, slug) {
+  pageAccount.set(storage, null);
+  const st = await api('state', { fetch, keepalive });
+  if (st.status === 401) { forget(storage); return { signedIn: false, ended: true }; }
+  if (!st.ok) throw new ApiError(st.status, st.data);
+  if (st.data.account !== account) return sessionChanged();
+  pageAccount.set(storage, account);
+  return { ...emptyPass(st.data), interrupted: true, failed: [slug] };
+}
+const emptyPass = state => ({ signedIn: true, conflicts: [], choices: [], waiting: [], restorable: [], big: [], full: [], sent: [], taken: [], failed: [], openFirst: [], differs: [], unity: false, passkeys: state.passkeys, keys: state.keys ?? [] });
+const sessionChanged = () => ({ ...emptyPass({}), signedIn: false, ended: true, interrupted: true });
+
 /**
  * One sync pass under the rule in account-sync.js. Returns { signedIn: false } for a guest (and makes no request), else
  * { signedIn: true, conflicts: [{ slug, v, here, account, at }], choices, waiting, big, full, sent, taken, failed,
@@ -237,13 +265,22 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   if (!record) return { signedIn: false };
   // A malformed group record is no record: its games are compared, never sent or taken on its word.
   for (const [slug, g] of Object.entries(record.groups)) if (g.bad) delete record.groups[slug];
-  const opts = { fetch, keepalive };
-  const st = await api('state', opts);
-  if (st.status === 401) { storage.removeItem(RECORD); return { signedIn: false, ended: true }; }
+  const st = await api('state', { fetch, keepalive });
+  if (st.status === 401) { forget(storage); return { signedIn: false, ended: true }; }
   if (!st.ok) throw new ApiError(st.status, st.data);
+  const { account } = st.data;
+  if (!account) throw new Error('Missing account tag');
+  // A tab that was idle through a sign-out and sign-in can already see the change here.
+  const expected = expectedAccount(storage, record);
+  if (expected !== undefined && expected !== account) {
+    pageAccount.set(storage, null);
+    return sessionChanged();
+  }
+  pageAccount.set(storage, account);
+  const opts = { fetch, keepalive, account };
   // Versions from another account mean nothing here.
-  if (record.account && record.account !== st.data.account) { record.groups = {}; delete record.checked; delete record.real; }
-  record.account = st.data.account;
+  if (record.account && record.account !== account) { record.groups = {}; delete record.checked; delete record.real; }
+  record.account = account;
   const server = Object.fromEntries(st.data.groups.map(g => [g.slug, { v: g.version, at: g.updatedAt }]));
   // The reset marks before this pass reads the saves. A mark that is not here was made after, so what was read is old.
   const resets = {}, marks = resetKey('');
@@ -268,14 +305,17 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
         continue;
       }
       const d = await api(`group/${slug}`, { ...opts, method: 'DELETE' });
-      if (d.status === 401) { storage.removeItem(RECORD); return { signedIn: false, ended: true }; }
+      if (d.status === 401) { forget(storage); return { signedIn: false, ended: true }; }
       if (d.ok) { delete server[slug]; delete record.groups[slug]; }
-    } catch { /* a body that does not decode, or no network: kept, and read again next pass */ }
+    } catch (error) {
+      if (error?.status === 412) return interrupted(storage, opts, slug);
+      // A body that does not decode, or no network: kept, and read again next pass.
+    }
   }
   if (Object.keys(checked).length) record.checked = checked; else delete record.checked;
   const emptyHash = await hashGroup(SITE, EMPTY);
   const actions = plan({ record, local, server, emptyHash, now });
-  const out = { signedIn: true, conflicts: [], choices: [], waiting: [], restorable: [], big: [], full: [], sent: [], taken: [], failed: [], openFirst: [], differs: [], unity, passkeys: st.data.passkeys, keys: st.data.keys ?? [] };
+  const out = { ...emptyPass(st.data), unity };
   // What both sides hold after this pass. The site group also keeps a hash per key, the base of its next merge. A take
   // marks the group (account-sync.js takeMark); the mark stays through sends within TAKE_WINDOW and through adopting the
   // same content, and goes with the first send after the window.
@@ -383,7 +423,11 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
           await send(slug, merged, v, await hashGroup(slug, merged));
         } else conflict(slug, L, group, v);
       }
-    } catch (error) { out.failed.push(slug); if (error?.status === 401) { storage.removeItem(RECORD); return { signedIn: false, ended: true }; } }
+    } catch (error) {
+      if (error?.status === 412) return interrupted(storage, opts, slug);
+      if (error?.status === 401) { forget(storage); return { signedIn: false, ended: true }; }
+      out.failed.push(slug);
+    }
   }
   // Groups the server no longer has and this device has no save for are forgotten.
   for (const slug of Object.keys(record.groups)) if (!server[slug] && !out.sent.includes(slug) && !local[slug]?.real) delete record.groups[slug];
@@ -401,10 +445,20 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
  * (refused when the account's copy holds no save and this browser's does). version: the account's version the card
  * was drawn from; when the account has moved on since, nothing is written and a 409 says to draw the card again.
  */
-export async function resolveConflict(slug, pick, { storage = localStorage, fetch, now: clock = Date.now, version, choice } = {}) {
+export async function resolveConflict(slug, pick, options = {}) {
+  const { storage = localStorage, fetch } = options;
   const record = readRecord(storage.getItem(RECORD));
   if (!record) throw new Error('signed out');
-  const opts = { fetch };
+  const account = expectedAccount(storage, record);
+  if (!account) throw new Error('Missing account tag');
+  const opts = { fetch, account };
+  try { return await resolveGroup(slug, pick, { ...options, storage, record, opts }); }
+  catch (error) {
+    if (error?.status !== 412) throw error;
+    return interrupted(storage, opts, slug);
+  }
+}
+async function resolveGroup(slug, pick, { storage, record, opts, now: clock = Date.now, version, choice }) {
   const r = await api(`group/${slug}`, opts);
   if (!r.ok) throw new ApiError(r.status, r.data);
   if (Number.isInteger(version) && r.data.version !== version) throw new ApiError(409, { error: 'conflict', version: r.data.version });
@@ -446,7 +500,8 @@ export async function resolveConflict(slug, pick, { storage = localStorage, fetc
  * It never takes another game's newer copy; that waits for Bring them in.
  */
 export async function settleConflict(slug, pick, version, { storage = localStorage, fetch, now, choice } = {}) {
-  await resolveConflict(slug, pick, { storage, fetch, now, version, choice });
+  const stopped = await resolveConflict(slug, pick, { storage, fetch, now, version, choice });
+  if (stopped) return stopped;
   return syncAccount({ storage, fetch, now, sendOnly: true, settings: true, cards: true });
 }
 

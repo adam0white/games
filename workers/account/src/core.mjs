@@ -413,10 +413,16 @@ export async function handle(request, env, { now: clock = Date.now } = {}) {
       context.me = await session(request, env, now);
       if (!context.me) return json(401, { error: 'signed out' }, name === 'POST signout' ? { 'Set-Cookie': clearCookie } : {});
     }
-    if (name === 'PUT group' || name === 'DELETE group') {
-      // Per account and per address; both are asked, so neither count is skipped.
-      const refused = await Promise.all([limited(env, 'WRITE_LIMIT', `write:acct:${await tagOf(context.me.account)}`), limited(env, 'WRITE_LIMIT', `write:ip:${ip}`)]);
-      if (refused.some(Boolean)) throw new Refused(429, 'busy');
+    if (name === 'PUT group' || name === 'DELETE group' || name === 'GET group') {
+      const tag = await tagOf(context.me.account);
+      // Reject stale tabs before charging either write quota. Only legacy reads may omit the tag.
+      const expected = request.headers.get('X-Account-Tag');
+      if ((method !== 'GET' || expected !== null) && expected !== tag) throw new Refused(412, 'account changed');
+      if (method !== 'GET') {
+        // Per account and per address; both are asked, so neither count is skipped.
+        const refused = await Promise.all([limited(env, 'WRITE_LIMIT', `write:acct:${tag}`), limited(env, 'WRITE_LIMIT', `write:ip:${ip}`)]);
+        if (refused.some(Boolean)) throw new Refused(429, 'busy');
+      }
     }
     if (method !== 'GET') context.body = await readJson(request);
     return await routes[name](context);
