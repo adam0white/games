@@ -1,4 +1,4 @@
-// Phone smoke test for Borrowed Time: node experiments/borrowed/check.mjs [webkit|chromium] [--words]
+// Phone smoke test for Borrowed Time: node experiments/borrowed/check.mjs [webkit|chromium] [--words|--notebook]
 // Serves experiments/ on a free port, answers /notes/button.js with an empty script and the lab endpoint itself,
 // and plays real three-chapter runs with touch pointer events on WebKit (iPhone 13) and Chromium (Pixel 7).
 // The answers of a fixed seed, and which picture of each puzzle lies, are worked out here in Node from sim.js; the page
@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { sharedDate } from '../kit/daily.js';
 import { newRun, nextChapter, roleId, solvePuzzle, dailySeed, LIFE, WRONG, PICK, SHOW } from './sim.js';
 import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
+import { proveNotebook } from './notes-proof.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'borrowed-shots');
@@ -1108,11 +1109,255 @@ async function languageTour(browser, device, phone) {
   }
   assert.ok(tears.length === 4 && gap >= 8, `torn edges differ in outline by at least 8 px on average (${gap.toFixed(1)})`);
 }
-const args = process.argv.slice(2), only = args.find(arg => arg !== '--words');
-const wordsOnly = args.includes('--words');
+// The notebook (setting "notebook", default off; beads lab-ndmm) and the small fixes from the same playtest notes
+// (lab-efst): Light's reach before spending, the price rising from the pressed button, key caps, the case row's fade.
+async function notebookTour(browser, phone) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-US' });
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const step = async (name, fn) => { try { await fn(); console.log(`ok   borrowed notebook on ${phone}: ${name}`); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } };
+  const stored = () => page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)]))));
+  const marks = lock => page.evaluate(lock => {
+    const row = document.querySelector(`#notesMemories [data-lock="${lock}"]`);
+    return { state: row?.dataset.state ?? null, marks: [...(row?.querySelectorAll('figure') ?? [])].map(f => f.dataset.mark), order: [...document.querySelectorAll('#notesMemories [data-lock]')].map(r => r.dataset.lock) };
+  }, lock);
+  const openNotes = async (point, from) => {
+    await tap(page, point);
+    await until(page, () => window.borrowedState().notes.open, `the notebook opens from ${from}`, 3000);
+    const st = await state(page);
+    assert.ok(st.paused, `the game is paused under the notebook (${from})`);
+    const back = await page.locator('#notesBack').boundingBox(), vp = page.viewportSize();
+    assert.ok(back.y >= 0 && back.y + back.height <= vp.height && back.height >= 44, `Back is on screen in the notebook (${from})`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the notebook does not scroll sideways');
+    return st;
+  };
+  const closeNotes = async screen => {
+    await page.locator('#notesBack').tap();
+    await until(page, screen => { const s = window.borrowedState(); return !s.notes.open && !s.paused && s.screen === screen; }, `Back returns to ${screen}`, 3000, screen);
+  };
+  try {
+    await step('the record, in Node: a memory left for later gives nothing (Daily seed 4255996399)', async () => { proveNotebook(); });
+    await page.goto(`${base}/borrowed/?seed=11`); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu');
+    await step('the case row fades where more cases wait', async () => {
+      await page.goto(`${base}/borrowed/`); await until(page, () => window.borrowedState?.().bookMore === 'right', 'the case row marks more cases to the right');
+      await page.evaluate(() => { const b = document.querySelector('#book'); b.scrollLeft = b.scrollWidth; });
+      await until(page, () => window.borrowedState().bookMore === 'left', 'at its end the row marks cases to the left');
+      assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('#book')).maskImage || getComputedStyle(document.querySelector('#book')).webkitMaskImage), 'none', 'the marked edge is faded');
+      await page.goto(`${base}/borrowed/?seed=11`); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu again');
+    });
+    await step('off by default: the game as it was', async () => {
+      await page.locator('#play').tap();
+      let st = await state(page);
+      assert.equal(st.settings.notebook, 'off', 'the notebook is off by default');
+      assert.deepEqual(Object.keys(st.buttons), ['glow', 'push', 'leap', 'rewind', 'who'], 'the bar keeps its five buttons');
+      await until(page, () => !window.borrowedState().intro, 'the opening passes', 6000);
+      if (!st.keyboard) assert.ok(!(await canvasWords(page)).some(w => w.text === '↵' || w.text === 'N'), 'a touch player sees no key caps');
+      await page.keyboard.press('n');
+      st = await state(page);
+      assert.ok(!st.notes.open && !st.paused, 'N does nothing with the notebook off');
+      await finger(page, '#pause', [['pointerdown', 0, 0]]);
+      assert.ok(await page.locator('#notesOpen').isHidden(), 'the pause card has no Notebook button with the setting off');
+      await page.locator('#toMenu').tap();
+    });
+    await step('the setting, on the menu', async () => {
+      await page.locator('#optsButton').tap();
+      await page.locator('#menuOpts [data-setting="notebook"] [data-value="on"]').tap();
+      assert.equal((await state(page)).settings.notebook, 'on');
+      assert.equal(await page.evaluate(() => localStorage.getItem('borrowed:set:notebook')), 'on', 'kept under its own new key');
+      // a fresh load, so the setting comes from storage (a choice made on a page holds for that page, whatever another tab does)
+      await page.goto(`${base}/borrowed/?seed=11`); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu after a reload');
+      assert.equal((await state(page)).settings.notebook, 'on', 'the setting is kept across a reload');
+    });
+    const z = puzzleOf(11, 0, 'free'), right = correctTap(z), other = 1 - right;
+    assert.notEqual(z.form, 'torn', 'seed 11 opens with a plain pair'); // card index = photograph index
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#notesMemories [data-lock]')].map(r => ({
+      lock: r.dataset.lock, state: r.dataset.state, kinds: r.querySelector('.kinds')?.dataset.kinds ?? '', pictures: r.querySelectorAll('.note-photos, figure, .note-photos canvas').length, words: r.querySelector('small').textContent,
+    })));
+    await step('from the island: only what the screen has shown, and nothing spent', async () => {
+      await page.locator('#play').tap();
+      let st = await state(page);
+      assert.deepEqual(Object.keys(st.buttons), ['glow', 'push', 'leap', 'rewind', 'notes', 'who'], 'the notebook joins the bar before Who?');
+      const xs = Object.values(st.buttons).map(b => b.x);
+      assert.ok(xs[0] >= 26 && xs.at(-1) <= 334 && xs.every((x, i) => !i || x - xs[i - 1] >= 50), `six buttons fit a 360 px bar with 44 px targets (${xs})`);
+      await until(page, () => !window.borrowedState().intro, 'the opening passes', 6000);
+      st = await state(page);
+      const onScreen = p => p.y >= st.viewTop && p.y <= st.viewBottom, hidden = st.spots.filter(p => !onScreen(p));
+      assert.ok(hidden.length > 0, 'seed 11 starts with memories above the screen');
+      // the save and the candle are read before the notebook opens, on the island, where the candle burns
+      const before = await stored(), life = st.life;
+      const opened = await openNotes(st.buttons.notes, 'the bar before a step is taken');
+      assert.ok(life - opened.life >= 0 && life - opened.life < 0.1, `opening costs no years: only the moments before the tap landed burned (${life} to ${opened.life})`);
+      await sleep(900);
+      assert.equal((await state(page)).life, opened.life, 'the candle stands still while the notebook is open on the island');
+      assert.equal(await stored(), before, 'opening the notebook writes nothing');
+      const seen = await rows();
+      assert.deepEqual(seen.map(r => r.lock).sort(), st.spots.filter(onScreen).map(p => p.lock).sort(), 'only memories whose orb has been on screen are listed');
+      assert.ok(hidden.every(p => !seen.some(r => r.lock === p.lock)), 'a memory above the screen is not in the notebook');
+      for (const r of seen) {
+        assert.equal(r.state, 'unseen');
+        assert.equal(r.kinds, '', `${r.lock} is met and not opened: its name alone, no clue kinds`);
+        assert.match(r.words, /Not opened yet/);
+        assert.equal(r.pictures, 0, 'no photographs of an unopened memory');
+      }
+      // words for what the pictures say
+      const said = await page.evaluate(() => ({ clues: [...document.querySelectorAll('#notesClues canvas')].map(c => [c.getAttribute('role'), c.getAttribute('aria-label')]), faces: [...document.querySelectorAll('#notesFaces canvas')].map(c => [c.getAttribute('role'), c.getAttribute('aria-label')]) }));
+      assert.ok(said.clues.length === 4 && said.clues.every(([role, label]) => role === 'img' && /not remembered yet/.test(label)), `each clue has its words (${said.clues})`);
+      assert.ok(said.faces.length === 6 && said.faces.every(([role, label], i) => role === 'img' && label.startsWith(`Face ${i + 1}: `) && /Still fits\.$/.test(label)), `each face has its words (${said.faces[0]})`);
+      await closeNotes('play');
+      assert.equal(await stored(), before, 'closing it writes nothing');
+      assert.ok((await state(page)).life < life + 1e-9, 'the candle goes on from where it stood');
+      // the setting turned off in another tab: this run keeps the one it started with, bar and N alike
+      await page.evaluate(() => { localStorage.setItem('borrowed:set:notebook', 'off'); dispatchEvent(new StorageEvent('storage', { key: 'borrowed:set:notebook' })); });
+      st = await state(page);
+      assert.ok(st.notes.on && 'notes' in st.buttons, 'a change made in another tab leaves this run its button');
+      await page.keyboard.press('n');
+      await until(page, () => window.borrowedState().notes.open, 'and N still agrees with the button', 3000);
+      await page.keyboard.press('Escape');
+      await until(page, () => !window.borrowedState().paused, 'Escape closes it', 3000);
+      // and a change on this run's own pause card does not take the other tab's notebook setting with it
+      await finger(page, '#pause', [['pointerdown', 0, 0]]);
+      await page.locator('#pauseOpts [data-setting="hints"] [data-value="off"]').tap();
+      await page.locator('#pauseOpts [data-setting="hints"] [data-value="on"]').tap();
+      assert.ok(await page.locator('#notesOpen').isVisible(), 'the pause card keeps its Notebook button');
+      await page.locator('#notesOpen').tap();
+      await until(page, () => window.borrowedState().notes.from === 'pause', 'which still opens the notebook', 3000);
+      await page.locator('#notesBack').tap();
+      await page.locator('#resume').tap();
+      await until(page, () => !window.borrowedState().paused, 'resumed', 3000);
+      assert.ok('notes' in (await state(page)).buttons, 'and the bar keeps its button');
+      await page.evaluate(() => { localStorage.setItem('borrowed:set:notebook', 'on'); dispatchEvent(new StorageEvent('storage', { key: 'borrowed:set:notebook' })); });
+    });
+    await step('a live puzzle and a memory left for later: no photographs', async () => {
+      let st = await state(page);
+      const free = st.spots.find(p => p.lock === 'free');
+      await goTo(page, free.tx, free.ty, atMemory('free'));
+      const pz = await finishPractice(page);
+      assert.ok((await state(page)).notes.corner, 'a live puzzle has the notebook in its corner');
+      await openNotes((await state(page)).notes.corner, 'a puzzle');
+      let row = (await rows()).find(r => r.lock === 'free');
+      assert.deepEqual([row.state, row.pictures], ['now', 0], 'the open memory is named, its photographs stay on the table');
+      await closeNotes('puzzle');
+      // a wrong tap shows that photograph true; the notebook still holds no photograph
+      await tap(page, pz.cards[other]);
+      await until(page, other => window.borrowedState().puzzle.tried[other], 'the wrong tap is marked', 3000, other);
+      await tap(page, (await state(page)).puzzle.later);
+      await until(page, () => window.borrowedState().screen === 'play', 'left for later', 3000);
+      st = await state(page);
+      const before = await stored(), life = st.life;
+      const opened = await openNotes(st.buttons.notes, 'the bar');
+      assert.ok(life - opened.life >= 0 && life - opened.life < 0.1, 'opening costs no years');
+      await sleep(700);
+      assert.equal((await state(page)).life, opened.life, 'the candle stands still');
+      row = (await rows()).find(r => r.lock === 'free');
+      assert.deepEqual([row.state, row.pictures], ['later', 0], 'a memory left for later shows no photographs');
+      assert.equal(row.kinds, [...st.spots.find(p => p.lock === 'free').dims].sort().join(''), 'once opened, it shows the kinds its orb shows');
+      assert.match(row.words, /Walk back to look/, 'it says to walk back');
+      await shot(page, phone, 'notes-1-later');
+      await closeNotes('play');
+      assert.equal(await stored(), before, 'opening and closing the notebook writes nothing');
+    });
+    await step('by a real touch, by N, and from Pause', async () => {
+      // a real touch: the click that follows it lands where Back is, and must not close the notebook
+      const real = (await state(page)).buttons.notes;
+      await page.touchscreen.tap(Math.round(real.x), Math.round(real.y));
+      await sleep(500);
+      assert.ok((await state(page)).notes.open, 'the notebook stays open after a real touch on its bar button');
+      await sleep(400); // past the dropped-click window
+      await closeNotes('play');
+      await page.keyboard.press('n');
+      await until(page, () => window.borrowedState().notes.open, 'N opens the notebook', 3000);
+      await page.keyboard.press('Escape');
+      await until(page, () => { const s = window.borrowedState(); return !s.notes.open && !s.paused && s.screen === 'play'; }, 'Escape closes the notebook without pausing', 3000);
+      await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true })));
+      assert.ok(!(await state(page)).paused, 'Escape held down does not go on to pause the game');
+      await finger(page, '#pause', [['pointerdown', 0, 0]]);
+      await page.locator('#notesOpen').tap();
+      await until(page, () => window.borrowedState().notes.from === 'pause', 'Pause opens the notebook', 3000);
+      await page.locator('#notesBack').tap();
+      await until(page, () => { const s = window.borrowedState(); return !s.notes.open && s.paused; }, 'Back returns to the pause card', 3000);
+      assert.ok(await page.locator('#paused').evaluate(el => el.classList.contains('on')), 'the pause card shows again');
+      await page.locator('#resume').tap();
+    });
+    await step('a solved memory, and the notebook beside Who?', async () => {
+      await tap(page, (await state(page)).player); // the tile under the player opens the waiting memory again
+      const pz = await waitPuzzle(page);
+      await tap(page, pz.cards[right]);
+      await skipMemory(page);
+      let st = await state(page);
+      await tap(page, st.buttons.who);
+      await until(page, () => window.borrowedState().screen === 'lineup' && window.borrowedState().notes.corner, 'the portraits have the notebook in their corner', 3000);
+      // seals on the solved pair, with the seal of the TRUE photograph listed as exposed: only the lie's seal may be crossed
+      await page.evaluate(liar => { const s = window.borrowedSim(), z = s.spots.find(p => p.lock === 'free').puzzle; z.frags.forEach((f, i) => { f.seal = i; }); s.exposed.length = 0; s.exposed.push(1 - liar); }, z.liar);
+      const corner = (await state(page)).notes.corner;
+      await page.touchscreen.tap(Math.round(corner.x), Math.round(corner.y));
+      await until(page, () => window.borrowedState().notes.open, 'a real touch on the corner opens the notebook', 3000);
+      await sleep(500);
+      st = await state(page);
+      assert.ok(st.notes.open && st.paused, 'and it stays open');
+      const m = await marks('free');
+      assert.equal(m.state, 'solved');
+      assert.equal(m.marks[z.liar], 'lie', 'once the lie has torn it is marked as the lie');
+      assert.ok(m.marks.every((v, i) => i === z.liar || v === 'true'), 'the other photographs are marked true');
+      // read from the record the drawing itself leaves
+      // read from the pixels: the red of a crossed seal (#ff8c80) inside the seal's disc, at (76, 72) of 96, radius 9
+      const drawn = await page.evaluate(() => [...document.querySelectorAll('#notesMemories [data-lock="free"] figure canvas')].map(c => {
+        const k = c.width / 96, cx = 76 * k, cy = 72 * k, r = 9 * k, d = c.getContext('2d').getImageData(cx - r, cy - r, 2 * r, 2 * r).data;
+        let red = 0;
+        for (let y = 0; y < 2 * r; y++) for (let x = 0; x < 2 * r; x++) {
+          if (Math.hypot(x - r, y - r) > r) continue;
+          const i = (y * 2 * r + x) * 4;
+          if (Math.abs(d[i] - 255) < 14 && Math.abs(d[i + 1] - 140) < 24 && Math.abs(d[i + 2] - 128) < 24) red++;
+        }
+        return [red, c.getAttribute('aria-label')];
+      }));
+      assert.ok(drawn[z.liar][0] > 40 && drawn[1 - z.liar][0] === 0, `only the seal of the photograph that lied is drawn crossed (red pixels: ${drawn.map(d => d[0])})`);
+      assert.ok(drawn.every(([, label], i) => label.startsWith(`Photo ${i + 1}: `)), `each photograph has its words (${drawn.map(d => d[1])})`);
+      assert.match(drawn[z.liar][1], /Signed with the \w+ seal, crossed out\.$/, 'the words say the seal of the lie is crossed out');
+      assert.match(drawn[1 - z.liar][1], /Signed with the \w+ seal\.$/, 'and that the other seal is not');
+      await page.evaluate(() => { const s = window.borrowedSim(), z = s.spots.find(p => p.lock === 'free').puzzle; z.frags.forEach(f => { delete f.seal; }); s.exposed.length = 0; });
+      assert.match(await page.locator('#notesFit').textContent(), new RegExp(`^${st.candidates.length}\\b`), 'the notebook counts the faces that still fit');
+      const out = await page.evaluate(() => [...document.querySelectorAll('#notesFaces canvas')].map(c => c.getAttribute('aria-label')));
+      assert.equal(out.filter(l => /Ruled out by: \w/.test(l)).length, 6 - st.candidates.length, `each crossed-out face says what rules it out (${out.at(-1)})`);
+      await shot(page, phone, 'notes-2-who');
+      // Backspace closes the notebook; held down, it must not go on to leave the portraits
+      await page.keyboard.press('Backspace');
+      await until(page, () => { const s = window.borrowedState(); return !s.notes.open && !s.paused; }, 'Backspace closes the notebook', 3000);
+      await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat: true, bubbles: true })));
+      assert.equal((await state(page)).screen, 'lineup', 'Backspace held down stays on the portraits');
+      await tap(page, (await state(page)).back);
+    });
+    await step('key caps for keyboard players', async () => {
+      // this phone context has no keyboard until a key is pressed
+      const st = await state(page);
+      assert.equal(st.screen, 'play');
+      assert.ok(st.keyboard, 'the N key earlier marked this player as a keyboard player');
+      const words = (await canvasWords(page)).map(w => w.text);
+      assert.ok(['1', '2', '3', '4', 'N', '↵'].every(c => words.includes(c)), `the bar names the key of each button (${words})`);
+    });
+    await step('Light shows its reach before it is spent, and the price rises from its button', async () => {
+      const t = chapterOf(11, 0), dark = t.spots.find(p => p.lock === 'dark');
+      const was = await state(page);
+      let st = await goTo(page, dark.x, dark.y, s => s.ready.glow);
+      assert.ok(st.lightRing > 0, 'the dashed reach shows while the player is near the dark memory');
+      assert.deepEqual(st.chapters.map(c => [c.uses, c.years]), was.chapters.map(c => [c.uses, c.years]), 'no years were spent to see it');
+      assert.ok(st.t > was.t && Math.abs((was.life - st.life) - st.burn * (st.t - was.t) / 60) < 1e-6, `the candle lost the walk and nothing else (${was.life - st.life} over ${st.t - was.t} ticks at ${st.burn})`);
+      await tap(page, st.buttons.glow);
+      await until(page, () => window.borrowedState().floats.length > 0, 'the price floats', 2000);
+      st = await state(page);
+      const f = st.floats.at(-1);
+      assert.ok(f && f.spent === 10, 'Light floats its price');
+      assert.ok(Math.abs(f.x - st.buttons.glow.x) <= 1 && f.y < st.buttons.glow.y - 40 && f.y > st.viewBottom - 40, `the price rises from the Light button (${JSON.stringify(f)})`);
+      assert.equal(st.lightRing, 0, 'the reach leaves once the patch is lit');
+    });
+    assert.deepEqual(errors, [], 'page errors');
+  } finally { await context.close(); }
+}
+// --notebook runs only the notebook tour (with the playtest fixes), on chromium unless webkit is named.
+const args = process.argv.slice(2), only = args.find(arg => !arg.startsWith('--'));
+const wordsOnly = args.includes('--words'), notesOnly = args.includes('--notebook');
 let failed = 0;
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
-  if (only && only !== phone) continue;
+  if (notesOnly || (only && only !== phone)) continue;
   const browser = await engine.launch();
   if (wordsOnly) {
     try { await languageTour(browser, device, phone); }
@@ -1496,8 +1741,16 @@ async function reloadTour(page) {
     assert.ok(await page.locator('#continueRun').isHidden(), 'leaving discards the checkpoint');
   }
 }
+// The notebook and the playtest fixes, on a 360 x 740 phone.
+if (!wordsOnly) for (const phone of Object.keys(PHONES)) {
+  if (only ? only !== phone : phone !== 'chromium') continue;
+  const browser = await PHONES[phone][0].launch();
+  try { await notebookTour(browser, phone); console.log(`ok   borrowed notebook on ${phone}`); }
+  catch (e) { failed++; console.log(`FAIL borrowed notebook on ${phone}: ${e.message}`); }
+  finally { await browser.close(); }
+}
 // Keys only (kit/keys.js): Tab to the role gallery on the menu; an arrow and Enter show a found role, as a tap does.
-if (!process.argv.includes('webkit')) try {
+if (!process.argv.includes('webkit') && !notesOnly) try {
   await keyPlay(chromium, `${base}/borrowed/`, async page => {
     await tabTo(page, '#gallery'); await keyShown(page, '#gallery'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.querySelector('#galleryPick').hidden);
