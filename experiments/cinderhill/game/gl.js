@@ -3,7 +3,7 @@
 // shadows, and one sun moves from morning through dusk into an ember night. The camera is a real one: an eye above
 // the hill looking down at a pitch (0: straight down), so a low pitch shows the far hill, the ridge and the sky.
 // The ground pass casts a ray per pixel to the ground plane; everything else projects through the same camera
-// (CAM below, and `project` / `unproject` in main.js, which must stay the same arithmetic).
+// (CAM below, and `project` / `unproject` in camera.js, which must stay the same arithmetic).
 // Draws, per frame: the ground and sky (one full-screen pass), the trail ribbons, ant shadows and ants (one
 // instanced buffer, two draws) and particles (points).
 
@@ -26,7 +26,8 @@ float ss(float a, float b, float x) { return a < b ? smoothstep(a, b, x) : 1.0 -
 const CAM = `
 uniform vec2 uView; uniform vec3 uEye; uniform vec2 uPitch; uniform float uF;
 vec3 toCam(vec3 P) { vec3 v = P - uEye; return vec3(v.x, -v.y * uPitch.y + v.z * uPitch.x, -v.y * uPitch.x - v.z * uPitch.y); }
-vec4 toClip(vec3 c) { if (c.z < 0.05) return vec4(2.0, 2.0, 2.0, 1.0); return vec4(uF * c.x / c.z / (uView.x * 0.5), uF * c.y / c.z / (uView.y * 0.5), 0.0, 1.0); }
+// Infinite far plane. z >= -w clips at depth 0.05 before the perspective divide.
+vec4 toClip(vec3 c) { return vec4(uF * c.x / (uView.x * 0.5), uF * c.y / (uView.y * 0.5), c.z - 0.1, c.z); }
 vec3 camRay(vec2 px) { vec2 q = (px - uView * 0.5) / uF; return vec3(q.x, q.y * uPitch.y - uPitch.x, -q.y * uPitch.x - uPitch.y); }
 `;
 

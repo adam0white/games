@@ -414,6 +414,32 @@ export const pages = {
       assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:campaign')), camp, 'tutorial: an unfinished tutorial writes no campaign result');
       await page.click('#again'); await until(page, () => window.game.state().screen === 'play', 'tutorial: again');
       assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival]; }), [true, 0, false], 'tutorial: again starts at step 1 with the rival held');
+      // The original false pass: two yellow trails, a plain tunnel, a diet order and a raid on friendly ground.
+      await page.evaluate(async () => {
+        const { CMD, KIND } = await import('/cinderhill/war/sim.js'), g = window.game;
+        for (let i = 0; i < 2; i++) g.order({ type: CMD.TRAIL, kind: KIND.FORAGE, points: [27, 49] });
+        g.setNest(true);
+        g.order({ type: CMD.DIG, cells: [10, 20] });
+        g.order({ type: CMD.DIET, share: 1 });
+        g.order({ type: CMD.TRAIL, kind: KIND.RAID, points: [39, 60] });
+        g.run(1);
+      });
+      await until(page, () => window.game.tutorial().step === 1, 'tutorial: still needs meat');
+      assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:taught')), null);
+      await page.evaluate(async () => {
+        const { CMD, KIND, ROOM } = await import('/cinderhill/war/sim.js'), g = window.game;
+        g.order({ type: CMD.ROOM, kind: ROOM.REST, cells: [36, 16] });
+        g.setNest(false);
+        g.order({ type: CMD.TRAIL, kind: KIND.FORAGE, points: [45, 66] });
+        g.run(2300);
+      });
+      await until(page, () => window.game.tutorial().step === 5, 'tutorial: soldier hatched, still needs the ford');
+      assert.equal(await page.evaluate(() => window.game.tutorial().rival), false);
+      await page.evaluate(async () => {
+        const { CMD, KIND } = await import('/cinderhill/war/sim.js');
+        window.game.order({ type: CMD.TRAIL, kind: KIND.RAID, points: [79, 28] });
+      });
+      await until(page, () => window.game.tutorial().rival && localStorage.getItem('cinderhill:war:taught') === '1', 'tutorial: the raid on the north ford wakes the rival');
     },
   },
   // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.

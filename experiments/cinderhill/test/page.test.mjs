@@ -5,7 +5,7 @@ import test from 'node:test';
 import { EXPECTED, EXPECTED_COLONY, quick, quickColony } from '../quick.js';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { CG, CMD, KIND, REASON, TRAILS } from '../war/sim.js';
+import { CG, CMD, KIND, REASON, ROOM, TRAILS } from '../war/sim.js';
 import { decodeOrder, roomSim } from '../war/wire.js';
 import { GameRenderer } from '../game/gl.js';
 import { Renderer } from '../render.js';
@@ -39,14 +39,22 @@ test('the page expects the hash Node computes for the long run', { skip: LONG },
   assert.equal(h.total, EXPECTED_LONG.total, `set EXPECTED_LONG.total to ${h.total} in quick.js`);
 });
 
-// Run the war page handlers with real simulation state and in-memory browser APIs.
-const url = new URL('../war/main.js', import.meta.url), source = readFileSync(url, 'utf8');
-const imports = [...source.matchAll(/^import \{ (.+) \} from '(.+)';$/gm)];
-const modules = await Promise.all(imports.map(([, , path]) => import(new URL(path, url))));
+// Run either page's handlers with real simulation state and in-memory browser APIs.
+async function client(name) {
+  const url = new URL(`../${name}/main.js`, import.meta.url), source = readFileSync(url, 'utf8');
+  const imports = [...source.matchAll(/^import \{ (.+) \} from '(.+)';$/gm)];
+  const modules = await Promise.all(imports.map(([, , path]) => import(new URL(path, url))));
+  const actual = Object.fromEntries(imports.flatMap(([, names], i) => names.split(', ').map(spec => {
+    const [key, local = key] = spec.split(' as ');
+    return [local, modules[i][key]];
+  })));
+  return { source, actual };
+}
+const war = await client('war'), colony = await client('game');
 const noop = () => {};
-function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl = true, saved = [] } = {}) {
+function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl = true, saved = [], expose = '', leave = noop, recorder, manual = false, game = false } = {}) {
   const elements = new Map(), values = new Map(saved);
-  const arcs = [];
+  const arcs = [], tones = [];
   const canvas = new Proxy({ arc: (...args) => arcs.push(args), createImageData: (w, h) => ({ data: new Uint8Array(w * h * 4) }) }, { get: (target, key) => target[key] ?? noop });
   const element = () => {
     const attrs = new Set(), classes = new Set(), children = new Map();
@@ -62,38 +70,43 @@ function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl 
       addEventListener(type, callback) { this[type] = callback; },
       querySelector(key) { if (!children.has(key)) children.set(key, element()); return children.get(key); },
       querySelectorAll: () => [], getContext: () => canvas,
-      getBoundingClientRect: () => ({ width, height }),
+      getBoundingClientRect: () => ({ width, height, left: 0, top: 0, right: width, bottom: height }),
     };
   };
   const get = id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); };
-  const document = { body: element(), documentElement: { lang: 'en' }, createElement: element, getElementById: get, querySelector: get, querySelectorAll: () => [] };
+  const document = { addEventListener: noop, body: element(), documentElement: { lang: 'en' }, createElement: element, getElementById: get, querySelector: get, querySelectorAll: () => [] };
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   const location = new URL('https://fixture.invalid/cinderhill/' + search);
   let shared, graphicsHooks; const sent = [];
-  const actual = Object.fromEntries(imports.flatMap(([, names], i) => names.split(', ').map(name => [name, modules[i][name]])));
+  const { source, actual } = game ? colony : war;
   const runtime = {
-    ...actual, document, location, window: {}, URLSearchParams, URL, localStorage: storage, innerWidth: width,
+    ...actual, document, navigator: {}, location, window: {}, URLSearchParams, URL, localStorage: storage, innerWidth: width,
     innerHeight: height, devicePixelRatio: 1, performance: { now: () => 1000 },
     addEventListener: noop, requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop, onLeave: noop, playZoom: noop, hubLink: noop, keyBoard: () => ({ update: noop }), keyFocus: () => false,
-    sound: () => ({ hold: noop, release: noop, tone: noop, unlock: noop }),
-    lab: () => ({ notice: noop, toggle: noop, event: noop, start: noop, end: noop }),
-    settings: (_, defs) => ({ ids: Object.keys(defs), panel: () => noop, snapshot: () => ({}), get: id => id === 'rival' ? rival : defs[id].def }),
-    roomLink: ({ host }) => { host().send = text => sent.push(decodeOrder(JSON.parse(text).cmd.ints)); return {}; }, shareLink: href => { shared = href; return 'copied'; },
+    read: storage.getItem, readJson: key => JSON.parse(storage.getItem(key)),
+    write: storage.setItem, writeJson: (key, data) => storage.setItem(key, JSON.stringify(data)),
+    sound: () => ({ hold: noop, release: noop, tone: (...args) => tones.push(args), unlock: noop }),
+    lab: () => ({ notice: noop, toggle: noop, event: noop, start: noop, end: noop, ...recorder }),
+    settings: recorder ? actual.settings : (_, defs) => ({ ids: Object.keys(defs), panel: () => noop, snapshot: () => ({}), get: id => id === 'rival' ? rival : defs[id].def }),
+    roomLink: ({ host }) => { host().send = text => sent.push(decodeOrder(JSON.parse(text).cmd.ints)); return { leave }; },
+    shareLink: href => { if (manual) return 'shown'; shared = href; return 'copied'; },
+    prompt: (_, href) => { shared = href; },
     GameRenderer: { create: (_, hooks) => {
       graphicsHooks = hooks;
       if (gl === 'throws') throw Error('test context creation failure');
-      return gl ? { resize: noop, setTerrain: noop, setScent: noop, setAnts: noop, setTrails: noop } : null;
+      return gl ? { resize: noop, setTerrain: noop, setScent: noop, setAnts: noop, setTrails: noop, draw: noop, setDots: noop } : null;
     } },
   };
   const savedDocument = globalThis.document;
   globalThis.document = document;
   let page;
   try {
-    page = runInNewContext(source.replace(/^import .*$/gm, '') + '\n({ sim, pickTrailAt, trailMesh, trailMid, toScreen, finish, needLine, drawGhost, select: () => sel })', runtime);
+    const hooks = game ? 'sim: host.sim, host, settle, hud, act, select: () => crewSeq' : 'sim, finish, needLine, drawGhost, select: () => sel';
+    page = runInNewContext(source.replace(/^import .*$/gm, '') + `\n({ ${hooks}, pickTrailAt, trailMesh, trailMid, toScreen, ${expose} })`, runtime);
   } finally {
     globalThis.document = savedDocument;
   }
-  return { ...page, get, values, sent, arcs, runtime, graphicsHooks, shared: () => new URL(shared) };
+  return { ...page, get, values, sent, arcs, tones, runtime, graphicsHooks, shared: () => new URL(shared) };
 }
 
 test('missing or failed 3D opens the help screen before the title', () => {
@@ -235,4 +248,342 @@ test('onward invitation preserves the co-op handshake', async () => {
       roomSim({ mission: 'crossing', bot: 2, botSide }));
     assert.equal(Number(q.get('side')), 1 - botSide);
   }
+});
+
+for (const game of [true, false]) {
+  const clientName = game ? 'colony' : 'war';
+  function lowView() {
+    const p = fixture('?tutorial=1&seed=1', 'timid', {
+      game, expose: 'frame, renderer, toWorld, current: () => host.sim, low: () => Object.assign(lens, VIEW.low), jolt: () => { shake = 0.25; }',
+    });
+    p.get('play').click();
+    p.low();
+    p.current().mat.fill(war.actual.MAT.OPEN, 0, p.current().L.nestBase);
+    p.runtime.window.game.setCamera({ x: 70.5, y: 56.5, z: 24 });
+    return p;
+  }
+
+  test(clientName + ' low view keeps the grabbed point under a finger and a pinch midpoint', () => {
+    for (const pinch of [false, true]) {
+      const p = lowView(), c = p.get('c');
+      p.runtime.window.game.setTool('camera');
+      const finger = (pointerId, clientX, clientY) => ({ pointerId, clientX, clientY, pointerType: 'touch', button: 0, isPrimary: pointerId === 1 });
+      c.pointerdown(finger(1, 160, 310));
+      if (pinch) c.pointerdown(finger(2, 320, 330));
+      const w = p.toWorld(pinch ? 240 : 160, pinch ? 320 : 310);
+      c.pointermove(finger(1, 180, 390));
+      const target = p.toScreen(w.x, w.y);
+      assert.ok(Math.abs(target.x - (pinch ? 250 : 180)) < 1e-6);
+      assert.ok(Math.abs(target.y - (pinch ? 360 : 390)) < 1e-6);
+    }
+  });
+
+  test(clientName + ' low view picks the raised side of a stone ahead of the ground behind it', () => {
+    const p = lowView(), side = p.toScreen(70.5, 56.5, 0.85);
+    assert.ok(p.toWorld(side.x, side.y).y < 55);
+    p.current().mat[56 * p.current().L.sw + 70] = war.actual.MAT.STONE;
+    assert.equal(Math.floor(p.toWorld(side.x, side.y).y), 56);
+  });
+
+  test(clientName + ' shake uses one pose for the picture, overlay and pick', () => {
+    const p = lowView();
+    let v;
+    p.renderer.draw = ({ view }) => { v = view; return true; };
+    p.runtime.Math = Object.assign(Object.create(Math), { random: () => 0.75 });
+    p.jolt();
+    p.frame(100);
+    const x = v.ex, y = v.ey - v.sin * v.dist;
+    assert.ok(Math.abs(p.toWorld(512, 384).x - x) < 1e-6);
+    assert.ok(Math.abs(p.toScreen(x, y).y - 384) < 1e-6);
+  });
+}
+
+test('ant and ribbon clip coordinates cross the near plane continuously', () => {
+  // Execute the shader's scalar arithmetic with a tuple in place of the GLSL constructor.
+  const shader = readFileSync(new URL('../game/gl.js', import.meta.url), 'utf8');
+  const body = shader.match(/vec4 toClip\(vec3 c\) \{([^}]+)\}/)[1];
+  const clip = runInNewContext(`c => {${body}}`, { vec4: (...args) => args, uF: 100, uView: { x: 400, y: 200 } });
+  for (const depth of [-1, 0, 0.04, 0.05, 1, 1000]) {
+    const [x, y, z, w] = clip({ x: 0.5, y: 0.25, z: depth });
+    assert.equal(w, depth);
+    assert.equal(x, 0.25);
+    assert.equal(y, 0.25);
+    assert.equal(z >= -w && z <= w, depth >= 0.05);
+  }
+});
+
+function lesson(search = '?tutorial=1&seed=1') {
+  const p = fixture(search, 'timid', { expose: 'guideTick, current: () => sim' });
+  p.get('play').click();
+  const game = p.runtime.window.game;
+  const advance = (ticks = 1) => { game.run(ticks); p.guideTick(); return game.tutorial().step; };
+  const trail = (x, y, kind = KIND.FORAGE) => game.order({ type: CMD.TRAIL, kind, points: [x, y] });
+  return { p, game, sim: p.current(), advance, trail };
+}
+
+test('the Crossing guide checks the food at each destination and accepts Quarters on open ground', () => {
+  const { game, sim, advance, trail } = lesson('?mission=crossing&seed=1');
+  trail(39, 60);
+  assert.equal(advance(), 0, 'an empty cell is not seeds');
+  trail(27, 49);
+  trail(27, 49);
+  assert.equal(advance(), 1, 'two yellow trails are not meat');
+  trail(45, 66);
+  assert.equal(advance(), 2, 'a forage trail to meat counts');
+  game.setNest(true);
+  game.order({ type: CMD.ROOM, kind: ROOM.STORE, cells: [36, 16] });
+  assert.equal(advance(), 3, 'more food capacity is not housing');
+  game.order({ type: CMD.DIG, cells: [35, 8] });
+  assert.equal(advance(300), 3);
+  assert.ok(game.bare(35, 8));
+  game.order({ type: CMD.ROOM, kind: ROOM.REST, cells: [35, 8] });
+  assert.equal(advance(), 4, 'painted Quarters need no outstanding mark');
+  assert.equal(sim.g(0, CG.MARKS), 0);
+});
+
+test('the tutorial rejects two yellow trails, plain digging, diet alone and a raid on home ground', () => {
+  const { p, game, sim, advance, trail } = lesson();
+  trail(27, 49);
+  trail(27, 49);
+  game.setNest(true);
+  game.order({ type: CMD.DIG, cells: [10, 20] });
+  game.order({ type: CMD.DIET, share: 1 });
+  trail(39, 60, KIND.RAID);
+  advance();
+  assert.equal(game.state().loads, 0);
+  assert.equal(game.state().majors, 0);
+  assert.equal(p.values.has('cinderhill:war:taught'), false);
+  assert.equal(game.tutorial().rival, false);
+  trail(45, 66);
+  assert.equal(advance(), 1, 'wait for meat to arrive');
+  assert.equal(advance(400), 3, 'Nest already visited, plain dig still not Quarters');
+  assert.ok(sim.g(0, CG.LOADS_P) > 0);
+  game.order({ type: CMD.ROOM, kind: ROOM.REST, dig: 1, cells: [35, 8] });
+  assert.equal(advance(), 4, 'a Quarters designation counts before digging finishes');
+  assert.equal(advance(1800), 5, 'a soldier hatched, but the home raid did not reach the ford');
+  assert.ok(game.state().majors > 0);
+  assert.equal(game.tutorial().rival, false);
+  game.setNest(false);
+  trail(79, 28, KIND.RAID);
+  assert.equal(advance(), 6);
+  assert.equal(game.tutorial().rival, true);
+  assert.equal(p.values.get('cinderhill:war:taught'), '1');
+});
+
+test('a full tutorial hill can still hatch a soldier by adding Quarters', () => {
+  const { game, sim, advance, trail } = lesson();
+  trail(27, 49);
+  trail(45, 66);
+  trail(30, 84);
+  game.setNest(true);
+  game.order({ type: CMD.ROOM, kind: ROOM.REST, dig: 1, cells: [35, 8] });
+  assert.equal(advance(2300), 4);
+  assert.ok(sim.g(0, CG.ADULTS) >= sim.g(0, CG.CAP_ADULTS));
+  game.order({ type: CMD.DIET, share: 1 });
+  assert.equal(advance(1450), 4, 'diet alone cannot produce a soldier in a full hill');
+  game.order({ type: CMD.ROOM, kind: ROOM.REST, dig: 1, cells: [35, 9, 34, 9, 33, 9, 32, 9] });
+  assert.equal(advance(1650), 5);
+  assert.ok(game.state().majors > 0);
+});
+
+test('the Skirmish needs the north ford reinforced and the requested diet', () => {
+  const { game, trail, advance } = lesson('?seed=1');
+  trail(27, 49);
+  trail(79, 28, KIND.RAID);
+  trail(39, 60, KIND.RAID);
+  game.order({ type: CMD.DIET, share: 2 });
+  assert.equal(advance(), 1);
+  game.order({ type: CMD.CREW, trail: 1, level: 3 });
+  assert.equal(advance(), 2);
+  game.order({ type: CMD.DIET, share: 1 });
+  assert.equal(advance(), 3);
+});
+
+test('The Narrows names the defending queen in the briefing, health bar and dusk result for both seats', () => {
+  for (const side of [1, 0]) {
+    const p = fixture('?room=ABCD&mission=narrows&side=' + side, 'timid', { expose: 'hud' });
+    assert.match(p.get('mSub').textContent, side ? /your queen/i : /their queen/i);
+    assert.match(p.get('mGoals').children[0].textContent, side ? /your queen.*dusk.*win/i : /kill the rival queen before dusk/i);
+    p.sim.cg[CG.SIZE + CG.QUEEN_HP] = p.sim.cfg.queenHp / 4;
+    p.hud();
+    assert.equal(p.get(side ? 'vsUs' : 'vsThem').textContent, side ? 'Your queen 25%' : 'Rival queen 25%');
+    assert.equal(p.get('bar2').firstElementChild.style.width, side ? '25%' : '75%');
+    p.sim.tick = p.sim.cfg.duskTick - 1;
+    p.sim.step();
+    assert.equal(p.sim.result, 2);
+    p.finish(p.sim.result === side + 1, REASON.DUSK);
+    assert.match(p.get('overWhy').textContent, side ? /your queen still lives/i : /their queen still lives/i);
+    assert.equal(p.get('overTitle').classList.contains('lost'), side === 0);
+  }
+});
+
+test('S3 navigates to the painter with the requested load, look and agent tag', async () => {
+  const spike = readFileSync(new URL('../spikes/s3.mjs', import.meta.url), 'utf8');
+  const navigation = spike.match(/await page\.goto\(.*\);/)[0];
+  let address;
+  await runInNewContext('(async () => { ' + navigation + ' })()', {
+    page: { goto: url => { address = new URL(url); } }, base: 'http://localhost', ants: 2000, LOOK: 'ember',
+  });
+  assert.equal(address.pathname, '/cinderhill/painter.html');
+  assert.equal(address.search, '?ants=2000&look=ember&labRunSource=agent');
+});
+
+test('both seats leave after processing the terminal tick and keep their opposite result cards', () => {
+  for (const side of [0, 1]) {
+    const exits = [];
+    const page = fixture('?room=ABCD&mission=crossing&side=' + side, 'timid', {
+      expose: 'host, news', leave: () => exits.push(page.sim.tick),
+    });
+    const { host, sim } = page;
+    sim.cfg.duskTick = 2;
+    host.sealed({ through: 2, commands: [[0, 0, 1, 0]] });
+    host.run(1); page.news();
+    assert.deepEqual(exits, []);
+    const timers = [];
+    page.runtime.setTimeout = fn => timers.push(fn);
+    host.run(1); page.news();
+    timers.forEach(fn => fn());
+    assert.equal(sim.result, 1);
+    assert.deepEqual(exits, [2]);
+    assert.equal(page.get('over').classList.contains('on'), true);
+    assert.equal(page.get('overTitle').classList.contains('lost'), side === 1);
+    assert.equal(page.get('next').textContent, 'A new room');
+  }
+});
+
+test('a manual versus invite offers the other side in the copy prompt', async () => {
+  for (const side of [0, 1]) {
+    const page = fixture('?room=ABCD&mission=crossing&side=' + side, 'timid', { manual: true });
+    await page.get('roomShare').click();
+    const q = page.shared().searchParams;
+    assert.equal(q.get('room'), 'ABCD');
+    assert.equal(q.get('mission'), 'crossing');
+    assert.equal(Number(q.get('side')), 1 - side);
+  }
+});
+
+test('war setting events and run settings use the same names, distinct from sim 11', () => {
+  const events = [];
+  let start;
+  const page = fixture('?mission=crossing', 'timid', {
+    expose: 'set', recorder: { event: (kind, data) => { if (kind === 'setting') events.push(data); }, start: data => { start = data; } },
+  });
+  page.set.track('view', 'tilt', 'low');
+  page.set.track('size', '1.5', '1');
+  page.get('play').click();
+  assert.deepEqual(events.map(d => [d.name, d.from, d.to]), [['war:view', 'low', 'tilt'], ['war:size', '1', '1.5']]);
+  assert.equal(start.mode, 'war');
+  for (const e of events) assert.equal(start[e.name], e.to);
+  assert.equal(start.view, undefined);
+  assert.equal(start.size, undefined);
+});
+
+function controls(game, expose = '') {
+  const page = fixture('?tutorial=1&seed=1', 'timid', { game, expose: 'current: () => ({ pulses, sim: ' + (game ? 'host.sim' : 'sim') + ' }), nestCam, ' + expose });
+  page.get('play').click();
+  return { ...page, ...page.current(), api: page.runtime.window.game, surface: page.get('c'), nest: page.get('nest') };
+}
+const finger = (x, y, id = 1, button = 0) => ({ clientX: x, clientY: y, pointerId: id, button, isPrimary: id === 1, pointerType: button ? 'mouse' : 'touch' });
+
+for (const game of [false, true]) {
+  const name = game ? 'colony' : 'war';
+  test(name + ' cancels a stroke when a second finger lands on the other canvas', () => {
+    const { api, surface, nest, toScreen } = controls(game);
+    api.setNest(true);
+    const { x, y } = game ? toScreen(128.5, 128.5) : toScreen(36.5, 56.5);
+    surface.pointerdown(finger(x, y));
+    surface.pointermove(finger(x + 100, y));
+    nest.pointerdown(finger(400, 250, 2));
+    nest.pointerup(finger(400, 250, 2));
+    surface.pointerup(finger(x + 100, y));
+    assert.equal(api.log().length, 0);
+    if (game) api.setTool('dig'); else api.setNestTool('tunnel');
+    nest.pointerdown(finger(400, 250));
+    surface.pointerdown(finger(x, y, 2));
+    surface.pointerup(finger(x, y, 2));
+    nest.pointerdown(finger(400, 250, 3)); // first finger still down
+    nest.pointerup(finger(490, 250, 3));
+    nest.pointerup(finger(400, 250));
+    assert.equal(api.log().length, 0);
+  });
+  test(name + ' ignores secondary nest clicks and includes the release segment of the next drag', () => {
+    const { api, nest, nestCam } = controls(game);
+    api.setNest(true);
+    if (game) api.setTool('dig'); else api.setNestTool('tunnel');
+    nest.pointerdown(finger(400, 250, 1, 2)); nest.pointerup(finger(400, 250, 1, 2));
+    assert.equal(api.log().length, 0);
+    nest.pointerdown(finger(400, 250)); nest.pointerup(finger(520, 250));
+    const cells = api.log().at(-1).cells, xs = cells.filter((_, i) => i % 2 === 0);
+    assert.ok(Math.max(...xs) - Math.min(...xs) >= Math.floor(120 / nestCam.z));
+  });
+  test(name + ' bounds a long nest drag to the cells the orders can carry', () => {
+    const { api, nest } = controls(game);
+    api.setNest(true);
+    if (game) api.setTool('dig'); else api.setNestTool('tunnel');
+    nest.pointerdown(finger(250, 120));
+    for (let i = 0; i < 20; i++) nest.pointermove(finger(i % 2 ? 250 : 750, 120 + 24 * i));
+    nest.pointerup(finger(250, 600));
+    const log = api.log();
+    assert.equal(log.length, game ? 4 : 1);
+    assert.ok(log.every(o => o.cells.length === 512));
+  });
+  test(name + ' picks a wide badge at its ends and ignores points above it', () => {
+    const p = controls(game, game ? 'trails: () => stats.trails' : '');
+    if (game) {
+      p.host.order({ type: p.runtime.CMD.TRAIL, points: [128, 128, 133, 128] });
+      p.host.step(); p.hud();
+      Object.assign(p.trails()[0], { on: 123, want: 500 });
+    } else {
+      p.api.order({ type: CMD.TRAIL, kind: KIND.FORAGE, points: [40, 56] }); p.api.run(1);
+      p.api.setTool('camera'); p.api.select(-1); p.trailMesh();
+      p.sim.trDry[0] = 0; p.sim.crew[0] = 123; p.sim.want[0] = 500;
+    }
+    const m = p.trailMid.values().next().value, { x, y } = p.toScreen(m.x, m.y, 1.6);
+    p.pickTrailAt(x, y - 23); assert.equal(p.select(), -1);
+    p.pickTrailAt(x + 37, y); assert.ok(p.select() >= 0);
+  });
+}
+
+test('colony settles alarm, dig and crew sounds after the host accepts or rejects each order', () => {
+  const p = controls(true);
+  const accepted = (send, ok) => {
+    p.tones.length = 0; send(); p.settle();
+    const entry = p.host.log.at(-1);
+    assert.equal(p.tones.length, 0, entry.type + ' still queued');
+    p.host.step(); p.settle();
+    assert.equal(entry.state, ok ? 'applied' : 'rejected');
+    assert.equal(p.tones.length, 1);
+    assert.equal(p.tones[0][0] === 150, !ok);
+  };
+  const alarm = () => p.act({ type: 'alarm', phase: 'start', ...p.toScreen(128.5, 128.5) });
+  const c = 128 * p.sim.L.sw + 128;
+  p.sim.mat[c] = 4; accepted(alarm, false);
+  p.sim.mat[c] = 0; accepted(alarm, true);
+  p.api.setTool('dig');
+  const dig = y => { const e = finger(512, 26 + (y + 0.5) * p.nestCam.z); p.nest.pointerdown(e); p.nest.pointerup(e); };
+  accepted(() => dig(13), false);
+  accepted(() => dig(20), true);
+  const trail = () => p.host.order({ type: p.runtime.CMD.TRAIL, points: [128, 128, 133, 128] });
+  trail(); p.host.step(); p.hud();
+  accepted(() => p.get('crewPlus').click(), true);
+  for (let i = 0; i < 4; i++) trail(); // The selected trail will be replaced before this crew order applies.
+  accepted(() => p.get('crewPlus').click(), false);
+});
+
+test('colony pulses follow the accepted paths when the sim erases loops on two strokes in one tick', () => {
+  const p = controls(true);
+  for (const dy of [0, 1]) {
+    const points = [128, 133, 130].map(x => { const q = p.toScreen(x + 0.5, 128.5 + dy); return [q.x, q.y]; });
+    p.act({ type: 'order', tool: 'trail', points });
+  }
+  p.host.step(); p.settle();
+  assert.deepEqual(Array.from(p.pulses, q => Array.from(q.pts)), [[128, 128, 129, 128, 130, 128], [128, 129, 129, 129, 130, 129]]);
+});
+
+test('a war tap pulses along the path the sim took from the door', () => {
+  const p = controls(false);
+  const seed = p.toScreen(27.5, 49.5);
+  p.pickTrailAt(seed.x, seed.y); p.api.run(1);
+  assert.deepEqual(Array.from(p.pulses[0].pts.slice(0, 2)), [36, 56]);
+  assert.deepEqual(Array.from(p.pulses[0].pts.slice(-2)), [27, 49]);
 });

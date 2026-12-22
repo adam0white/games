@@ -126,6 +126,7 @@ export const labMoved = {
 // answers /<name> and anything under it with a 302 that keeps the query. scripts/redirects.test.mjs fails when a
 // name here is still a folder in experiments/.
 export const pageMoved = {
+  'war': '/cinderhill/',
   'cinderhill-battle': '/cinderhill/',
   'cinderhill-tournament': '/cinderhill/',
   // Pass the Flame A and B, one mode of Lantern since 2026-11-29: /flame-a/#f=... lands on /lantern/?mode=flame#f=...
