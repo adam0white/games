@@ -472,6 +472,25 @@ test('a drained record that answers after the timeout is settled by that answer;
   assert.equal(up.calls.length, 5, 'still two at a time');
 });
 
+test('a stalled retry leaves its id queued, lets another run through and retries on the next success', async () => {
+  page();
+  const { lab } = await load(SOURCE.replace('30000', '150'));
+  const player = 'b'.repeat(32), key = 'hf-lab-kit-queue';
+  const [old, next] = ['a', 'c'].map(c => ({ r: { id: c.repeat(32), runId: c.repeat(32), player, game: 'game-a', kind: 'run', at: Date.now() }, n: 0 }));
+  localStorage.setItem('hf-lab-player', player);
+  localStorage.setItem(key, JSON.stringify([old, next]));
+  const up = slowLab(1, (_, n) => n === 1);
+  const rec = lab('game-a', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  await until(() => rec.sent === 1);
+  assert.deepEqual(up.seen, [old.r, next.r]);
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)), [old]);
+  rec.event('x');
+  await until(() => localStorage.getItem(key) === null);
+  assert.equal(up.seen.length, 4);
+  assert.deepEqual(up.seen[3], old.r);
+});
+
 test('a drained record that hangs gives its place up after the timeout', async () => {
   page();
   const { lab } = await load(SOURCE.replace('30000', '1000'));
@@ -482,7 +501,7 @@ test('a drained record that hangs gives its place up after the timeout', async (
   const rec = lab('game-a', { fetch: up.fetch });
   rec.notice(document.createElement('div'));
   await until(() => up.calls.length === 1);
-  await new Promise(done => setTimeout(done, 1100)); // past the timeout; the drain still waits for its answer
+  await new Promise(done => setTimeout(done, 1100)); // past the timeout
   rec.event('x'); rec.event('y'); rec.event('z');
   await until(() => up.calls.length === 3, 800); // well before x's own timeout could free a place
   await new Promise(done => setTimeout(done, 50));

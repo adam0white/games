@@ -36,7 +36,7 @@ export function onLeave(pause) {
   addEventListener('pagehide', () => pause());
 }
 // P or Escape toggles pause. Returns true when the key was a pause key, so the game can skip it.
-export const isPauseKey = event => event.key === 'p' || event.key === 'P' || event.key === 'Escape';
+export const isPauseKey = event => !event.repeat && (event.key === 'p' || event.key === 'P' || event.key === 'Escape');
 // True when the key belongs to the focused control, not to the game: Enter or Space on a button, link or summary (its own
 // activation), and any key but Escape in a field (typing). A game's window key handler returns early on it, before its shortcuts
 // and before preventDefault, so Enter on Pause pauses instead of acting on the board underneath, and P in a room-code field types P.

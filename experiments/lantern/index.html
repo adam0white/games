@@ -707,6 +707,23 @@
     #card.result #resultActions > #siteMark { margin-top: 0; }
     #card.won #title::before { width: 40px; height: 20px; margin-bottom: .1em; } /* the sunrise at its size on a phone on its side */
   }
+  /* pt1.5: on a short daily result, share a row for Play again and Dare, and one for Menu and More games.
+     Keep the whole board question and all 44px targets. A longer result can still scroll. */
+  @media (orientation: portrait) and (min-width: 360px) and (max-height: 760px) {
+    #card.result:has(.kit-tomorrow) > div { width: min(100% - 12px, 25em); padding: 4px; line-height: 1.15; }
+    #card.result:has(.kit-tomorrow) #resultInfo { font-size: 15px; }
+    #card.result:has(.kit-tomorrow) #resultDetails:not(:has(li:not([hidden]) ~ li:not([hidden]))) { grid-template-columns: 1fr; }
+    #card.result #resultActions:has(.kit-tomorrow) {
+      & button { margin-block: 1px; padding-inline: .55em; }
+      & #go { font-size: 1.05em; min-width: 0; }
+      & #ask { padding: .2em; }
+      & #ask p { margin-block: .15em; }
+      & #askName { margin: 0; box-sizing: border-box; height: 44px; }
+      & #askNote { font-size: .95em; }
+      & #recordCard:empty { display: none; }
+      & p:has(> #toMenu), &:has(#dareAsk[hidden]) :is(#primaryRetry, #dareRow):not([hidden]) { display: inline; }
+    }
+  }
   #card:not(.result) #resultActions > .kit-tomorrow { display: none !important; } /* the pause card keeps #resultActions: no line to /today/ on it (kit/tomorrow.js sets display inline) */
   /* Round eleven (a tenth blind pair, 2026-12-01). */
   /* (Round eleven's solid Back row on the Game mode card went with Experiments in round sixteen; the modifier sheet uses the rule every card uses.) */
@@ -2984,7 +3001,7 @@ $('skipCrash').addEventListener('click', () => {
   show('card');
 });
 // The same recording switch is reachable before play and on the pause card.
-const rec = lab('lantern', { version: 'pt1.4' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+const rec = lab('lantern', { version: 'pt1.5' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A run can leave a Lantern entry behind the menu or result. Use the link's address in either case.
 hubLink('#menuTools', { lang, back: false });
