@@ -170,6 +170,8 @@ export function App() {
     new URLSearchParams(globalThis.location?.search).get('album') === '1' ? 0 : null,
   );
   const [lang] = useState(albumLanguage);
+  // The once-only recording notice waits while a direct album link is open, then stays mounted for the visit.
+  const [noticeHeld, holdNotice] = useState(albumStart !== null);
   const [menu, setMenu] = useState(false);
   const cancelFileSelection = useCallback(() => {
     if (!fileSession) return;
@@ -552,7 +554,15 @@ export function App() {
     <div
       className={`watch phase-${displayFrame.phase}${frame.slowed ? ' is-slowed' : ''}${showPicture ? ' has-scene' : ''}`}
     >
-      {albumStart !== null && <AlbumPage start={albumStart} onClose={() => openAlbum(null)} />}
+      {albumStart !== null && (
+        <AlbumPage
+          start={albumStart}
+          onClose={() => {
+            openAlbum(null);
+            holdNotice(false);
+          }}
+        />
+      )}
       {fileControls}
       {fileSession && menu && (
         <button type="button" onClick={closeFileMenu}>
@@ -800,7 +810,7 @@ export function App() {
           <footer className="lk-commit w-page-commit" hidden={menu || feedback} ref={setPageCommit} />
         </section>
       </main>
-      {albumStart === null && <LabNotice />}
+      {!noticeHeld && <LabNotice />}
       {farewell && now && !menu && !feedback ? (
         <FarewellPage
           of={farewell}
