@@ -43,6 +43,16 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
   if (!existsSync(join(from, 'index.html'))) throw new Error(`no experiments/${slug}/index.html`);
   rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
   const copied = [], dropped = [];
+  // Ant Promotion shares Kitchen's Three.js on the site. Keep Garden's modules together in the copy.
+  const gardenVendor = 'vendor/r187';
+  if (slug === 'ant-promotion') {
+    mkdirSync(join(out, gardenVendor), { recursive: true });
+    for (const name of ['three.module.js', 'three.core.js', 'BufferGeometryUtils.js', 'three-LICENSE.txt']) {
+      const file = join(gardenVendor, name);
+      cpSync(join(root, 'experiments', 'kitchen', file), join(out, file));
+      copied.push(file);
+    }
+  }
   for (const f of files(from)) {
     if (SKIP.test(f)) continue;
     if (!KEEP.has(extname(f))) { if (!/\.(md|mjs)$/.test(f) && basename(f) !== '_headers') dropped.push(f); continue; }
@@ -50,6 +60,11 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
     let body = readFileSync(join(from, f));
     if (['.html', '.js'].includes(extname(f))) {
       let text = body.toString('utf8').replaceAll(`${'../'.repeat(depth + 1)}kit/`, depth ? `${'../'.repeat(depth)}kit/` : './kit/');
+      if (slug === 'ant-promotion') {
+        text = text.replaceAll(`../kitchen/${gardenVendor}/`, `./${gardenVendor}/`);
+        // The live URL and share.jpg are outside the archive.
+        if (f === 'index.html') text = text.replace(/^<meta property="og:(?:url|image\b)[^>]*>\n?/gm, '');
+      }
       if (f === 'index.html') {
         text = text.replace(/^<script src="\/notes\/button\.js"[^>]*><\/script>\n?/m, '');
         // Before the first module script, inline (Lantern) or loaded by src (Sky Kitchen, Cinderhill): modules run in order.

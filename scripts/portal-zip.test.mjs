@@ -1,13 +1,67 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { build, imports } from './portal-zip.mjs';
+import { build, imports, zip } from './portal-zip.mjs';
 
 test('imports: static, dynamic and script src', () => {
   assert.deepEqual(imports(`import { a } from './a.js?v=2'; const b = () => import("../kit/b.js"); import './c.js';\n<script src="/notes/button.js" defer></script>`),
     ['./a.js?v=2', '../kit/b.js', './c.js', '/notes/button.js']);
+});
+
+for (const portal of ['itch', 'strict']) test(`ant-promotion: Garden loads entirely from the ${portal} zip`, t => {
+  const dir = mkdtempSync(join(tmpdir(), 'portal-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { out } = build({ slug: 'ant-promotion', portal, out: join(dir, portal) });
+  const archive = join(dir, 'unpacked');
+  execFileSync('unzip', ['-q', zip(out).file, '-d', archive]);
+  const files = new Set(readdirSync(archive, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)));
+  const read = file => readFileSync(join(archive, file), 'utf8');
+  const page = read('index.html');
+  assert.ok(page.includes(`window.PORTAL = "${portal}"`));
+
+  function target(base, url) {
+    const label = `${base} -> ${url}`;
+    assert.match(url, /^\.\//, label);
+    assert.doesNotMatch(url, /\.\.\/|\\/, label);
+    const file = join(dirname(base), url.split(/[?#]/)[0]);
+    assert.ok(files.has(join(archive, file)), label);
+    return file;
+  }
+
+  // Walk the actual module graph, including dynamic imports and minified from"..." clauses.
+  // The packager's imports() only reports relative specifiers, so check independently here.
+  const modules = new Set(['index.html']);
+  for (const [, src] of page.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)) modules.add(target('index.html', src));
+  for (const file of modules) {
+    const code = read(file).replace(/^\s*\/\/.*$/gm, '');
+    if (!file.includes('/')) {
+      assert.equal(code.match(/https?:\/\/|\.\.\//)?.[0], undefined, `external URL in ${file}`);
+      // Fail if a computed URL would escape the literal checks below. Three's generic loaders
+      // take URL arguments, but Garden builds its geometry in code and never calls them.
+      assert.ok(!/\b(?:fetch|import)\s*\((?!\s*["'`])/.test(code), `computed URL in ${file}`);
+    }
+    for (const [, url] of code.matchAll(/(?:[\s}]from|\bimport\s*\(?)\s*["'`]([^"'`\n]+)["'`]/g)) {
+      modules.add(target(file, url));
+    }
+    // Garden assets use document-relative fetch URLs. Kit service requests aren't renderer assets.
+    if (!file.startsWith('kit/')) {
+      for (const [, url] of code.matchAll(/\bfetch\s*\(\s*["'`]([^"'`]+)["'`]/g)) target('index.html', url);
+    }
+  }
+  const preloads = new Set();
+  for (const [tag] of page.matchAll(/<link\b[^>]*\brel=["'](?:module)?preload["'][^>]*>/gi)) {
+    preloads.add(target('index.html', tag.match(/\bhref=["']([^"']+)["']/i)[1]));
+  }
+  for (const file of ['garden3d.js', 'vendor/r187/three.module.js', 'vendor/r187/three.core.js']) {
+    assert.ok(preloads.has(file), `preload ${file}`);
+    assert.ok(modules.has(file), `import ${file}`);
+  }
+  assert.ok(modules.has('garden-animals.js') && modules.has('vendor/r187/BufferGeometryUtils.js'));
+  assert.match(read('vendor/r187/three-LICENSE.txt'), /three\.js authors/);
 });
 
 test('a portal copy of lantern loads from its own folder and asks this site for nothing', () => {
