@@ -148,9 +148,10 @@ function texts() {
   canvas.setAttribute('aria-label', t('canvasAria', { do: controlsOf(level).map(controlWord).join(', ') }));
   el('plate').textContent = mode === 'daily' ? t(pastDay ? 'sharedPlate' : 'dailyPlate', { day: dayLabel() }) : t('plate', { n: String(state.id).padStart(2, '0'), of: String(COUNT).padStart(2, '0') });
   el('plate-name').textContent = mode === 'daily' ? t(pastDay ? 'sharedName' : 'dailyName') : t(level.key);
-  el('optics').textContent = level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
+  const run = runLine(liveRun());
+  el('optics').textContent = mode === 'daily' ? (pastDay ? '' : run) : level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
   el('daily').textContent = mode === 'daily' ? t('plates') : t('today');
-  el('daily').setAttribute('aria-label', el('daily').textContent);
+  el('daily').setAttribute('aria-label', el('daily').textContent + (mode !== 'daily' && run ? ', ' + run : ''));
   el('daily').classList.toggle('done', mode !== 'daily' && dailySave()?.day === nowDay());
   syncDial();
   nameDial();
@@ -222,6 +223,27 @@ function select(i) {
 
 // ---------- plates ----------
 function dailySave() { const d = readJson(key + 'daily', null); return d && typeof d === 'object' ? d : null; }
+// The daily run: how many days in a row today's bench was exposed, in its own key ({ last, run, best }); the daily's own
+// record is read and never rewritten. That record holds one day only, so a run begins from the day it holds. Days are
+// the shared UTC day. A gap is never shown as a loss: a run that is not alive shows nothing, and the next bench starts one.
+const DAY_RE = /^\d{4}-\d\d-\d\d$/;
+const dayBefore = day => new Date(Date.parse(day + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+function dailyRun() {
+  const now = nowDay(), raw = readJson(key + 'streak', null), d = dailySave();
+  let s = raw && typeof raw === 'object' && DAY_RE.test(raw.last) && raw.last <= now && raw.run >= 1
+    ? { last: raw.last, run: Math.trunc(raw.run), best: Math.max(Math.trunc(raw.best) || 0, Math.trunc(raw.run)) } : null;
+  // A day the daily's record has and the run has not (played before this key existed, or the write was lost).
+  if (d && DAY_RE.test(d.day) && d.day <= now) s = runWith(s, d.day);
+  return s;
+}
+// The run after `day` was exposed: one longer when it reached the day before, a new run of one after a gap.
+function runWith(s, day) {
+  if (s && day <= s.last) return s;
+  const run = s && s.last === dayBefore(day) ? s.run + 1 : 1;
+  return { last: day, run, best: Math.max(s?.best || 0, run) };
+}
+const liveRun = () => { const s = dailyRun(), now = nowDay(); return s && (s.last === now || s.last === dayBefore(now)) ? s.run : 0; };
+const runLine = n => n >= 1 ? t(n === 1 ? 'run1' : 'runN', { n }) : '';
 function open(next, nextMode = 'plates', day = nowDay()) {
   if (state) { settleTurn(); runEnd('quit'); }
   steering.reset();
@@ -517,7 +539,10 @@ function finishPlate() {
     if (!newer) {
       const keep = same && was.turns <= mine.turns ? { ...was } : { ...mine };
       keep.first = same && was.first ? was.first : same ? { turns: was.turns, seconds: was.seconds } : { turns: mine.turns, seconds: mine.seconds };
+      // Read the run before the daily's record moves to this day: that record may hold the only trace of yesterday.
+      const run = runWith(dailyRun(), benchDay);
       saved = writeJson(key + 'daily', keep);
+      if (saved && JSON.stringify(run) !== JSON.stringify(readJson(key + 'streak', null))) writeJson(key + 'streak', run);
     }
   } else if (mode !== 'daily') {
     high = Math.max(high, lastPlate(), Math.min(COUNT, state.id + 1));
@@ -549,6 +574,7 @@ function finishPlate() {
   const finale = mode === 'plates' && (state.id === COUNT || wasDark && high === COUNT && Number.isFinite(best()[COUNT]) && !firstDark());
   const dark = finale ? firstDark() : 0;
   pips(finale);
+  if (mode === 'daily' && !pastDay) el('teaser').textContent = el('optics').textContent = runLine(liveRun());
   el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
   el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
   el('next').onclick = () => restart(mode === 'daily' ? high : finale ? dark || 1 : state.id + 1, 'plates');

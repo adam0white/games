@@ -825,6 +825,47 @@ async function tester({ engine }) {
     await setting('turns', 'move');
     console.log('ok   splitlight tester: turns on release');
 
+    // ---- the daily run (new key night-splitlight:streak; the daily's own record keeps its format) ----
+    const DAY3 = new Date(Date.parse(DAY) - 3 * 864e5).toISOString().slice(0, 10);
+    const runKey = 'night-splitlight:streak';
+    const seedDaily = async (saves, day = DAY) => {
+      await page.evaluate(([saves, keys]) => { for (const k of keys) localStorage.removeItem(k); for (const [k, v] of Object.entries(saves)) localStorage.setItem(k, v); },
+        [saves, [runKey, 'night-splitlight:daily']]);
+      await page.goto(withAgent(`${url}?daily&day=${day}`)); await waitForScreen(page, 'play');
+    };
+    const run = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), runKey);
+    const dailyKeys = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('night-splitlight:daily'))).join());
+    await seedDaily({ [runKey]: JSON.stringify({ last: PAST, run: 3, best: 3 }) });
+    assert.equal(await page.innerText('#optics'), 'Daily run: 3 days', 'the daily bench shows the run as it stands');
+    await solveByClick(page);
+    assert.deepEqual(await run(), { last: DAY, run: 4, best: 4 }, 'a run that reached yesterday grows by one');
+    assert.equal(await page.textContent('#teaser'), 'Daily run: 4 days', 'the daily result shows the run');
+    assert.equal(await dailyKeys(), 'day,turns,par,seconds,first', 'the daily record keeps its format');
+    await page.click('#daily'); await waitForScreen(page, 'play'); await page.click('#daily'); await waitForScreen(page, 'play');
+    await solveByClick(page);
+    assert.deepEqual(await run(), { last: DAY, run: 4, best: 4 }, 'a second exposure on the same day adds nothing');
+    await seedDaily({ [runKey]: JSON.stringify({ last: DAY3, run: 5, best: 5 }) });
+    assert.equal(await page.innerText('#optics'), '', 'a run that ended days ago is not shown, and no loss is announced');
+    await solveByClick(page);
+    assert.deepEqual(await run(), { last: DAY, run: 1, best: 5 }, 'the next bench starts a new run and keeps the longest');
+    assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day');
+    assert.doesNotMatch(await page.innerText('#result'), /lost|broke|ended|reset/i, 'no loss wording on the result');
+    await seedDaily({ 'night-splitlight:daily': JSON.stringify({ day: PAST, turns: 3, par: 2, seconds: 9.5 }) });
+    assert.equal(await run(), null, 'reading the run writes nothing');
+    assert.equal(await page.innerText('#optics'), 'Daily run: 1 day', 'a run starts from the day the daily record holds');
+    await solveByClick(page);
+    assert.deepEqual(await run(), { last: DAY, run: 2, best: 2 }, 'yesterday\'s stored daily and today\'s make two');
+    const before = [await run(), await page.evaluate(() => localStorage.getItem('night-splitlight:daily'))];
+    await page.goto(withAgent(`${url}?daily&day=${PAST}`)); await waitForScreen(page, 'play');
+    assert.equal(await page.innerText('#optics'), '', 'a shared past bench shows no run');
+    await solveByClick(page);
+    assert.deepEqual([await run(), await page.evaluate(() => localStorage.getItem('night-splitlight:daily'))], before, 'a shared past bench changes neither the run nor today\'s result');
+    assert.equal(await page.textContent('#teaser'), '');
+    await page.goto(withAgent(`${url}?lang=tr&daily`)); await waitForScreen(page, 'play');
+    assert.equal(await page.innerText('#optics'), 'Günlük seri: 2 gün');
+    await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
+    console.log('ok   splitlight tester: daily run');
+
     assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
   } finally {
     await browser.close();
