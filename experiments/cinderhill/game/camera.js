@@ -13,13 +13,36 @@ export function project(v, x, y, h = 0) {
   return { x: v.width / 2 + v.f * (x - v.ex) / z, y: v.height / 2 - v.f * (-dy * v.cos + dh * v.sin) / z, s: v.f / z };
 }
 
+function ray(v, sx, sy, clampSky) {
+  const qx = (sx - v.width / 2) / v.f;
+  let qy = (sy - v.height / 2) / v.f;
+  if (clampSky && v.sin > 0.05) qy = Math.max(qy, (0.05 - v.cos) / v.sin); // sky picks just below the horizon
+  return { qx, dy: qy * v.cos - v.sin, dz: -qy * v.sin - v.cos };
+}
+
+// Garden draws food over terrain. Test the same 16 heaps in reverse paint order
+// so a tap on overlapping heaps picks the one whose colour is visible.
+export function pickGardenPile(v, sx, sy, piles) {
+  const { qx, dy, dz } = ray(v, sx, sy, false);
+  if (dz > -0.012) return null; // sky in garden.js
+  // Stretch the vertical axis to turn each ellipsoid into a sphere of radius r.
+  const z = v.ez / 0.85, vz = dz / 0.85, a = qx * qx + dy * dy + vz * vz;
+  for (let i = Math.min(16, piles.length) - 1; i >= 0; i--) {
+    const p = piles[i], r = 0.95 + 1.65 * Math.sqrt(p.amount / 120);
+    const x = v.ex - p.x - 0.5, y = v.ey - p.y - 0.5;
+    const b = x * qx + y * dy + z * vz, c = x * x + y * y + z * z - r * r;
+    const d = b * b - a * c;
+    if (d <= 0) continue;
+    const t = (-b - Math.sqrt(d)) / a;
+    if (t >= 0 && z + vz * t >= -0.04 * r) return p;
+  }
+  return null;
+}
+
 // An explicit height intersects one plane. Otherwise try the top and side samples
 // from gl.js and garden.js, nearest first. Use the stone cells, ignoring cosmetic edge noise.
 export function unproject(v, sx, sy, sim, garden, height) {
-  const qx = (sx - v.width / 2) / v.f;
-  let qy = (sy - v.height / 2) / v.f;
-  if (v.sin > 0.05) qy = Math.max(qy, (0.05 - v.cos) / v.sin); // sky picks just below the horizon
-  const dy = qy * v.cos - v.sin, dz = -qy * v.sin - v.cos;
+  const { qx, dy, dz } = ray(v, sx, sy, true);
   const at = h => {
     const t = (h - v.ez) / dz;
     return { x: v.ex + qx * t, y: v.ey + dy * t, h };

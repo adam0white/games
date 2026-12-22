@@ -393,7 +393,11 @@ function frameTrail(pts) {
 }
 function run(actions) { for (const a of actions) act(a); }
 const P = e => ({ id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), kind: e.pointerType, button: e.button, primary: e.isPrimary });
-ui.addEventListener('pointerdown', e => { if (screen !== 'play' || !pointers.begin(ui, e)) return; if (!Gs.state.stroke) strokeW = []; run(Gs.down(P(e), tool === 'dig' ? 'camera' : tool)); });
+ui.addEventListener('pointerdown', e => {
+  if (screen !== 'play' || !pointers.begin(ui, e)) return;
+  if (e.isPrimary || !Gs.state.stroke) strokeW = [];
+  run(Gs.down(P(e), tool === 'dig' ? 'camera' : tool));
+});
 ui.addEventListener('pointermove', e => { if (screen === 'play') run(Gs.move(P(e))); });
 ui.addEventListener('pointerup', e => { pointers.end(e); run(Gs.up(P(e))); });   // the last stretch of the stroke counts
 for (const n of ['pointercancel', 'lostpointercapture']) ui.addEventListener(n, e => { pointers.end(e); run(Gs.cancel(e.pointerId, n)); });

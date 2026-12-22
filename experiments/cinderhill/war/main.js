@@ -10,7 +10,7 @@ import { CAMPAIGN, LINEAGE, LOSS_ANTS, MAPS, MISSIONS, TRAITS, TIERS, BRANCH, RO
 import { makeGestures, canvasPointers } from '../gestures.js';
 import { badgeWidth, onBadge, pathPoints, takeStroke } from '../game/trails.js';
 import { GameRenderer, sky } from '../game/gl.js';
-import { pose, project, unproject, moveCamera } from '../game/camera.js';
+import { pose, project, unproject, moveCamera, pickGardenPile } from '../game/camera.js';
 import { playZoom } from '../../kit/zoom.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
 import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
@@ -590,12 +590,23 @@ function snapEnd(x, y, kind) {
 const trailMid = new Map();
 const ownsTrail = slot => Math.floor(slot / TRAILS) === ME;
 const badgeLabel = s => sim.trDry[s] ? 'dry' : sim.crew[s] >= sim.want[s] ? String(sim.crew[s]) : `${sim.crew[s]}/${sim.want[s]}`;
+function surfacePiles() {
+  const piles = [];
+  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], x = c % L0.sw, y = Math.floor(c / L0.sw); piles.push({ x, y, amount: sim.pileAmount[p], kind: sim.pileKind[p] ? 1 : 0, d: (x - cam.x) ** 2 + (y - cam.y) ** 2 }); }
+  return piles.sort((a, b) => a.d - b.d);
+}
 function pickTrailAt(sx, sy) {
   let best = -1;
   for (const [k, m] of trailMid) { if (!ownsTrail(k) || !sim.trLive[k]) continue; if (onBadge(toScreen(m.x, m.y, 1.6), sx, sy, badgeLabel(k))) best = k; }
   if (best < 0) {
     // A tap is a short order: Raid sends the soldiers to that spot, Forage sends workers to a food pile under the finger.
     routeUntil = 0;
+    const pile = garden() && (tool === 'raid' || tool === 'trail') && pickGardenPile(eye, sx, sy, surfacePiles());
+    if (pile) {
+      const kind = tool === 'raid' ? KIND.RAID : KIND.FORAGE, points = [pile.x, pile.y];
+      pending.push({ id: order({ type: CMD.TRAIL, kind, level: 2, points }), points, kind });
+      return;
+    }
     const w = toWorld(sx, sy), x = Math.floor(w.x), y = Math.floor(w.y);
     const fd = doorXY(FOE), nearDoor = Math.abs(w.x - fd.x) <= 6 && Math.abs(w.y - fd.y) <= 6 || (() => { const b = toScreen(fd.x, fd.y, 3.2); return Math.abs(b.x - sx) < 34 && Math.abs(b.y - sy) < 20; })();
     if (tool === 'raid' && nearDoor) { const p2 = [Math.floor(fd.x), Math.floor(fd.y)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: sim.mission.goals.haul ? 3 : 2, points: p2 }), points: p2, kind: KIND.RAID }); }
@@ -654,7 +665,9 @@ function gestureTool(p) {
 }
 ui.addEventListener('pointerdown', e => { if (screen !== 'play' || !pointers.begin(ui, e)) return;
   { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
-  if (!Gs.state.stroke) strokeW = []; { const p = P(e); run(Gs.down(p, gestureTool(p))); }; });
+  if (e.isPrimary || !Gs.state.stroke) strokeW = [];
+  const p = P(e); run(Gs.down(p, gestureTool(p)));
+});
 ui.addEventListener('pointermove', e => { if (screen === 'play') run(Gs.move(P(e))); });
 ui.addEventListener('pointerup', e => { pointers.end(e); run(Gs.up(P(e))); });
 for (const n of ['pointercancel', 'lostpointercapture']) ui.addEventListener(n, e => { pointers.end(e); run(Gs.cancel(e.pointerId, n)); });
@@ -1488,9 +1501,7 @@ function frame(now) {
   if (screen !== 'paused') { ambient(dt); stepParts(dt); }
   shake = CALM ? 0 : Math.max(0, shake - dt);
   if (shake) { eye.ex += rnd(shake * 0.6); eye.ey += rnd(shake * 0.6); }
-  const piles = [];
-  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], x = c % L0.sw, y = Math.floor(c / L0.sw); piles.push({ x, y, amount: sim.pileAmount[p], kind: sim.pileKind[p] ? 1 : 0, d: (x - cam.x) ** 2 + (y - cam.y) ** 2 }); }
-  piles.sort((a, b) => a.d - b.d);
+  const piles = surfacePiles();
   const b = beacon && now - beacon.at < (beacon.life ?? 7000) ? { x: beacon.x, y: beacon.y, age: (now - beacon.at) / 1000 } : null;
   const rally = rallyAt && g(ME, CG.RALLY_HOLD) > 0 ? rallyAt : null;
   if (renderer && (screen !== 'menu' || frames < 3) && renderer.draw({ view: eye, light, ink: set.get('style') === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrances: [{ ...doorXY(ME), w: 3 }, { ...doorXY(FOE), w: 3 }], alarm: rally, beacon: b, big: Number(set.get('size')), garden: garden(), clashes: fights, frost: document.body.classList.contains('frost') ? 1 : 0, lite: set.get('plants') === 'few' })) frames++;

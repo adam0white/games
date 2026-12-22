@@ -485,8 +485,48 @@ function controls(game, expose = '') {
 }
 const finger = (x, y, id = 1, button = 0) => ({ clientX: x, clientY: y, pointerId: id, button, isPrimary: id === 1, pointerType: button ? 'mouse' : 'touch' });
 
+test('Low Garden taps on the raised north ford heap target its cell and earn raid credit', () => {
+  const p = fixture('?tutorial=1&seed=1', 'timid', {
+    width: 390, height: 844, expose: 'low: () => Object.assign(lens, VIEW.low), GUIDE_ALL, toWorld',
+  });
+  p.get('play').click();
+  const api = p.runtime.window.game, surface = p.get('c');
+  p.low();
+  api.setCamera({ x: 79.5, y: 28.5, z: 20 });
+  const tap = y => { surface.pointerdown(finger(195, y)); surface.pointerup(finger(195, y)); };
+  assert.equal(Math.floor(p.toWorld(195, 394, 0).y), 23, 'ground behind the heap');
+  api.setTool('raid');
+  tap(394);
+  assert.deepEqual([...api.log().at(-1).points], [79, 28]);
+  api.run(1);
+  assert.ok(p.GUIDE_ALL.at(-1).done());
+  api.setTool('trail');
+  tap(394);
+  assert.equal(api.log().at(-1).kind, KIND.FORAGE);
+  assert.deepEqual([...api.log().at(-1).points], [79, 28]);
+  api.setTool('raid');
+  tap(350);
+  assert.equal(api.log().at(-1).points[1], Math.floor(p.toWorld(195, 350, 0).y), 'above the heap still picks terrain');
+});
+
 for (const game of [false, true]) {
   const name = game ? 'colony' : 'war';
+  test(name + ' replaces the entire trail after a missed lift', () => {
+    const { api, surface, toScreen } = controls(game);
+    api.setTool('trail');
+    const [x, y] = game ? [128, 128] : [36, 57]; // outside the snap distance of the seeds
+    const at = dx => { const p = toScreen(x + dx + 0.5, y + 0.5); return finger(p.x, p.y); };
+    surface.pointerdown(at(0));
+    surface.pointermove(at(2));
+    surface.pointermove(at(4));
+    // The lift never arrived. A new primary drag starts one cell to the left.
+    surface.pointerdown(at(-1));
+    surface.pointerup(at(-5));
+    const log = api.log();
+    assert.equal(log.length, 1);
+    assert.deepEqual([...log[0].points], [x - 1, y, x - 5, y]);
+  });
+
   test(name + ' cancels a stroke when a second finger lands on the other canvas', () => {
     const { api, surface, nest, toScreen } = controls(game);
     api.setNest(true);
