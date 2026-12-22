@@ -535,6 +535,16 @@ export function sparks(g, list, now) {
   for (let i = Math.max(0, list.length - FEEDBACK.sparks); i < list.length; i++) {
     const p = list[i], u = (now - p.t0) / p.life;
     if (u < 0 || u >= 1) continue;
+    if (p.e === 'infect') {
+      // The virus has left play. Carry its rotation into the host, then shrink inside it.
+      const travel = Math.min(1, u / 0.8);
+      g.save(); g.globalAlpha = 1;
+      g.translate(p.x + (p.toX - p.x) * travel, p.y + (p.toY - p.y) * travel);
+      g.rotate(now * 2 + p.id);
+      body(g, 'vir', p.r * Math.min(1, (1 - u) * 5), now, p.id, p.known);
+      g.restore();
+      continue;
+    }
     const r = p.r0 + p.r1 * u;
     g.globalAlpha = 1 - u; g.strokeStyle = p.col; g.lineWidth = 2;
     if (p.style === 'hit') {

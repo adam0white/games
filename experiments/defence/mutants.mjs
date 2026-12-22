@@ -309,7 +309,7 @@ export const SIM_MUTATIONS = {
   clearcutoff: [['TEARS = { clear: 20 }', 'TEARS = { clear: 21 }']],
   guardnocount: [['s.stats.guardSaved = (s.stats.guardSaved ?? 0) + 1;', '']],
   guardnoexpiry: [[`s.ev.push({ e: 'guardExpired' });`, 'void 0;']],
-  eyesplits: [['waveQueue(s, s.tick + 1, () => rand(random))', 'waveQueue(s, s.tick + 1, () => 0.5)']],
+  eyesplits: [['waveQueue(s, s.tick + 1, waveRandom(s, { r: s.r }))', 'waveQueue(s, s.tick + 1, () => 0.5)']],
   challengelegacy: [['if (incompatibleChallengeSave(o)) return null;', `if (Object.hasOwn(o.opts, 'ruleProof') && incompatibleChallengeSave(o)) return null;`]],
   challengeoverride: [[`if (rules.wild !== true || !Object.hasOwn(WILD_SITES, o.site)`, `if (false && (rules.wild !== true || !Object.hasOwn(WILD_SITES, o.site)`],
     [`new Set(traits).size !== traits.length))) return true;`, `new Set(traits).size !== traits.length)))) return true;`]],

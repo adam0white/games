@@ -179,10 +179,18 @@ const hotRate = s => costs(s, 'cool') ? TRADE.cool : HOT.rate;
 const has = (s, trait) => !!s.opts.traits && !s.opts.noTraits && s.opts.traits.includes(trait);
 
 // ---------------------------------------------------------------- a new run
+// The page used unsigned 32-bit seeds. Reserve the next range for independent waves
+// so a recorded seed, save or retry identifies its rules without another save field.
+const INDEPENDENT_WAVES = 2 ** 32;
 export function newRun(seed = 1, opts = {}, siteId = 'gut') {
+  return runFromSeed(opts.classic ? seed : INDEPENDENT_WAVES + (seed >>> 0), opts, siteId);
+}
+
+// Use the exact seed recorded by the page, including for pre-split replays.
+export function runFromSeed(seed, opts = {}, siteId = 'gut') {
   const site = siteFor({ site: siteId, opts });
   return {
-    v: RUN_VERSION, site: site.id, seed, r: (seed * 2654435761) >>> 0, opts: { ...opts }, tick: 0, id: 1,
+    v: RUN_VERSION, site: site.id, seed, r: ((seed >>> 0) * 2654435761) >>> 0, opts: { ...opts }, tick: 0, id: 1,
     phase: 'calm', wave: 0, next: site.firstAt * TPS, queue: [],
     vit: site.vit, prot: site.prot + Math.max(0, Math.min(3, opts.supply | 0)) + sentIn(opts) + (!opts.classic && !opts.noTraits && !opts.noTrade && opts.traits?.includes('deep') ? TRADE.deep : 0),
     pools: site.niches.map(() => null),
@@ -412,12 +420,18 @@ export function nextWave(s) {
   return [...by.values()].map(e => ({ k: e.k, n: e.n, lanes: [...e.lanes].sort() }));
 }
 
-// This is the per-gap forecast for Call now. While waiting or taking other actions, the sim can draw more random
-// numbers before a wave begins. The shared totals in nextWave() are independent of those draws.
+// A wave has its own stream. Only legacy runs draw from the live cursor, or a copy for previews.
+function waveRandom(s, cursor = s) {
+  return s.seed >= INDEPENDENT_WAVES && !s.opts.classic
+    ? rng(fnv1a(`${s.seed}:${s.site}:${s.wave}`))
+    : () => rand(cursor);
+}
+
+// Per-gap forecast for Call now. On legacy runs the split may change while waiting.
 export function nextByLane(s) {
   if (s.phase !== 'calm' || s.wave >= waveCount(s)) return [];
-  const random = { r: s.r }, by = new Map();
-  for (const { k, lane } of waveQueue(s, s.tick + 1, () => rand(random))) {
+  const by = new Map();
+  for (const { k, lane } of waveQueue(s, s.tick + 1, waveRandom(s, { r: s.r }))) {
     const key = `${k}|${lane}`, entry = by.get(key) ?? { k, lane, n: 0 };
     entry.n++; by.set(key, entry);
   }
@@ -461,7 +475,7 @@ function waves(s) {
     // the second chance goes back to here: the moment before this wave, with the protein held then. A wave called on
     // top of another goes back to the moment before the call: the call's protein is not kept.
     if (modern(s) && !wildRun(s) && !(called && savedBeforeCall(s))) saveBeforeWave(s, called && s.phase === 'wave');
-    s.queue = waveQueue(s, s.tick, () => rand(s));
+    s.queue = waveQueue(s, s.tick, waveRandom(s));
     s.queue.sort((a, b) => a.at - b.at);
     s.phase = 'wave'; s.wave++; s.stats.waveAt.push(s.tick);
     s.ev.push({ e: 'wave', wave: s.wave });
@@ -527,7 +541,9 @@ function foes(s) {
     [f.x, f.y] = atG(G, f.lane, f.d);
     if (f.k === 'vir') {
       for (const [i, h] of s.hosts.entries()) if (!h.inf && h.lane === f.lane && Math.abs(f.d - G.hostD[i]) < 6) {
-        h.inf = 1; h.shed = INCUBATE * TPS; f.gone = true; s.ev.push({ e: 'infect', h: i }); break;
+        h.inf = 1; h.shed = INCUBATE * TPS; f.gone = true;
+        s.ev.push({ e: 'infect', h: i, id: f.id, x: f.x, y: f.y, r: foeRadius(f), known: s.mem.vir > 0 });
+        break;
       }
     }
     if (!f.gone && f.d >= G.paths[f.lane].len) {
@@ -753,9 +769,9 @@ export function result(s) {
 }
 // Older writers preserve unknown opts but continue under their own waves. Bind the current challenge rules and
 // serialized checkpoint together so an old writer cannot move a stamped save forward under different rules.
-const challengeRule = '0.5.0';
 function challengeProof(o) {
   const { ruleProof, ...opts } = o.opts;
+  const challengeRule = o.seed >= INDEPENDENT_WAVES ? 'independent-waves' : '0.5.0';
   return fnv1a(JSON.stringify([challengeRule, WILD_SITES[o.site], { ...o, opts }]));
 }
 export function incompatibleChallengeSave(o) {

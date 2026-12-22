@@ -253,18 +253,17 @@ function fillerDecide(site, id, every, plan, glowKind, guard, gap) {
 // Returns the share of seeds held by each try, and for the first try the wave of each loss and the protein unspent.
 export function tries(seeds, opts = {}, site = 'airway') {
   const out = { first: 0, second: 0, third: 0, lostAt: [], unspent: [], full: 0 };
-  const rng0 = seed => { let r = (seed * 9301 + 49297) >>> 0; return () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; }; };
   const run = (s, bot, rr) => { while (!done(s) && s.tick < 1500 * TPS) { if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); } step(s); s.ev.length = 0; } return s; };
   for (let seed = 1; seed <= seeds; seed++) {
     const mine = typeof opts === 'function' ? opts(seed) : opts, first = site === 'gut' || !!mine.noGuide, o = first ? { teach: true, ...mine } : mine; // after the first place's guided signal no later signal is free
-    const s1 = run(newRun(seed, o, site), filler(site), rng0(seed)), r1 = result(s1);
+    const s1 = run(newRun(seed, o, site), filler(site), botRandom(seed)), r1 = result(s1);
     if (r1.won) { out.first++; out.second++; out.third++; continue; }
     out.lostAt.push(r1.wave); out.unspent.push(s1.prot); if (s1.pools.every(p => p && p.lv === 2)) out.full++;
     const c1 = advise(r1); let c2 = null;
     // 0.3.3 fix: as on the page, a second chance below the place's floor is not offered (the second try is then a new run), and the second card counts that try alone
-    if (canRetry(s1) && !hopeless(s1)) { const s2 = run(retry(s1), filler(site, 6, [c1]), rng0(seed + 250)), r2 = result(s2); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(sinceTry(r2), c1.map(a => a.key)); }
-    else if (canRetry(s1)) { out.fresh = (out.fresh ?? 0) + 1; const r2 = result(run(newRun(seed + 250, o, site), filler(site, 6, [c1]), rng0(seed + 250))); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(r2, c1.map(a => a.key)); }
-    const r3 = result(run(newRun(seed + 500, o, site), filler(site, 6, c2 ? [c1, c2] : [c1]), rng0(seed + 500)));
+    if (canRetry(s1) && !hopeless(s1)) { const s2 = run(retry(s1), filler(site, 6, [c1]), botRandom(seed + 250)), r2 = result(s2); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(sinceTry(r2), c1.map(a => a.key)); }
+    else if (canRetry(s1)) { out.fresh = (out.fresh ?? 0) + 1; const r2 = result(run(newRun(seed + 250, o, site), filler(site, 6, [c1]), botRandom(seed + 250))); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(r2, c1.map(a => a.key)); }
+    const r3 = result(run(newRun(seed + 500, o, site), filler(site, 6, c2 ? [c1, c2] : [c1]), botRandom(seed + 500)));
     if (r3.won) out.third++;
   }
   for (const k of ['first', 'second', 'third']) out[k] /= seeds;
@@ -401,9 +400,18 @@ function aim(s, bot) {
   return { t: 'aim', x: 180, y: 400 };
 }
 
+function botRandom(seed) {
+  let r = (seed * 9301 + 49297) >>> 0;
+  return () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
+}
+
+// Keep the generator across drive calls without writing bot state into a player's save.
+const drivers = new WeakMap();
 // Play an existing run forward with a bot for `ticks` ticks (the page's check hook uses this to reach a screen).
 export function drive(s, name, ticks, onEvent) {
-  const bot = typeof name === 'string' ? botFor(name, s.site) : name; let r = (s.seed * 9301 + 49297) >>> 0; const rr = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
+  const bot = typeof name === 'string' ? botFor(name, s.site) : name;
+  if (!drivers.has(s)) drivers.set(s, botRandom(s.seed));
+  const rr = drivers.get(s);
   for (let i = 0; i < ticks && !done(s); i++) {
     if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); }
     if (bot.collect !== false && s.tick % (bot.aimEvery ?? 10) === 3) act(s, aim(s, bot));
@@ -415,7 +423,7 @@ export function drive(s, name, ticks, onEvent) {
 // One run. `retries`: how many times a lost run takes its second chance.
 export function play(name, seed, opts = {}, { maxSeconds = 1500, onTick, site = 'gut', retries = 0 } = {}) {
   const bot = typeof name === 'string' ? botFor(name, site) : name; if (!bot) throw new Error(`no bot ${name} on ${site}`); let s = newRun(seed, bot.teach && (site === 'gut' || opts.noGuide) ? { teach: true, ...opts } : opts, site), left = retries;
-  let r = (seed * 9301 + 49297) >>> 0; const rr = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
+  const rr = botRandom(seed);
   for (;;) {
     while (!done(s) && s.tick < maxSeconds * TPS) {
       if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); }

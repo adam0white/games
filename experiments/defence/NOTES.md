@@ -1,5 +1,41 @@
 # Body Defense notes
 
+## Wave and bot replay, 2026-12-22 (lab-uco)
+
+Defence has no daily or date switch. On first use of this build, fresh campaign and challenge runs
+add 2³² to the page's unsigned 32-bit seed. For a recorded seed use `runFromSeed` in sim.js.
+Seeds below 2³² and classic runs keep the shared generator. Saves and retries keep their queues.
+New waves use the recorded seed, site and wave index for lanes and timing relative to the start
+of the wave. Waiting and Call still change when it starts. Challenge proofs distinguish the rules.
+No storage keys or fields changed. The bot generator persists across `drive` calls on the same
+run object and stays out of saves. The infection effect lasts 0.3 s and leaves targeting unchanged.
+
+`node experiments/defence/bots.mjs 40` win rates, rounded as printed, before → after.
+
+| Bot (win %) | Gut | Airway | Knee | Gum | Eye |
+| --- | --- | --- | --- | --- | --- |
+| sensible | 100 → 100 | 100 → 100 | 100 → 100 | 100 → 100 | 100 → 100 |
+| filler | 100 → 100 | 85 → 83 | 60 → 63 | 78 → 78 | 68 → 58 |
+| random | 98 → 98 | 3 → 5 | 5 → 15 | 3 → 3 | 0 → 0 |
+
+The 40-seed suite went from zero failures to four (33 advisory OPEN lines both times).
+The nightly job runs that command and propagates failures. The second sample below repeats
+only the four measurements with `play` on seeds 41–140, using `runFromSeed` for the old rules.
+
+| Measurement | Limit | 1–40 before → after | 41–140 before → after |
+| --- | --- | --- | --- |
+| WILD Gut, sensible wins | 40–80% | 70 → 82.5% | 69 → 66% |
+| A1 Airway, cold-learner wins | 50–85% | 85 → 92.5% | 95 → 90% |
+| L6 Airway, Rusher A minus B tissue | ≤15 points | 11.53 → 15.55 | 14.42 → 15.53 |
+| M3 Airway, cold Whole with vs without Mend | ≤10 points | 7.5 → 12.5 | 15 → 10 |
+
+Only the Rusher gap crosses its limit in both comparisons. The cause remains unresolved.
+No balance parameters or bot limits changed.
+
+`check.mjs` keeps the original Eye seed 1 test (early Rushers save six tissue, minimum four).
+Fresh seed 1 saves three. In 40 paired fresh openings they saved 5.425 tissue on average.
+The check requires a gain in every pair and at least four on average.
+
 ## Gut wave checks, 2026-12-08 (lab-039)
 
 - **F14, wave workload.** The Gut checks now cap both total starting HP and peak starting HP scheduled in any ten

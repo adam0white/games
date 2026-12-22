@@ -542,7 +542,11 @@ function handle(e) {
     case 'guarded': guardMoment = { kind: 'block', x: e.x, text: t('guardBlockWord'), at: now() }; fx('guarded', voice.cleanse, null); showGuardNotice('guardSaved'); rec.event('guarded', { wave: s.wave, kind: e.k }); break;
     case 'guardExpired': guardMoment = { kind: 'expire', at: now() }; showGuardNotice('guardExpired'); break;
     case 'call': fx('call', voice.wave, () => { bump('#prot'); bump('#statusLine'); }); rec.event('call', { wave: s.wave, bonus: e.bonus, over: e.over ? 1 : 0 }); break;
-    case 'infect': fx('infect', voice.infect, null); say(t('say_infect')); once('infect', t('tellInfect')); break;
+    case 'infect': {
+      const h = s.hosts[e.h];
+      if (!reduced) sparks.push({ ...e, toX: h.x, toY: h.y, t0: now(), life: 0.3 });
+      fx('infect', voice.infect, null); say(t('say_infect')); once('infect', t('tellInfect')); break;
+    }
     case 'cleanse': fx('cleanse', voice.cleanse, () => { const h = s.hosts[e.h]; at(h.x, h.y, '#ffffff', 10, 30, 0.6, 'eat'); }); say(t('say_cleanse')); break;
     case 'mend': fx('mend', voice.cleanse, () => { const h = s.hosts[e.h]; at(h.x, h.y, '#ffe9c8', 12, 34, 0.7); }); toast(t(e.gain <= 0 ? 'mendedSay0' : e.now ? 'mendedSay' : 'mendedLater', { g: loose(e.gain), n: mendCost(s) })); rec.event('mend', { wave: s.wave, cost: e.cost, gain: e.gain, scar: e.scar, n: s.stats.mends }); break;
     case 'mended': fx('mended', voice.cleanse, () => bump('#vit')); toast(t('mendedBack', { n: loose(e.n) })); break;

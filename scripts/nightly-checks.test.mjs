@@ -9,9 +9,11 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { CHECKS, SKIPPED, allChecks, runChecks, shard, root } from './nightly-checks.mjs';
 
-test('every check.mjs is run nightly or skipped with its tracker item', () => {
+test('every check.mjs is run nightly or skipped with its tracker item, and Defence runs its bot suite', () => {
   const listed = CHECKS.map(([p]) => p), skipped = Object.keys(SKIPPED);
-  assert.deepEqual([...listed, ...skipped].sort(), allChecks(), 'a check.mjs on no list, or a listed one that is gone');
+  const bots = 'experiments/defence/bots.mjs';
+  assert.deepEqual(CHECKS.find(([p]) => p === bots)?.[1], ['40']);
+  assert.deepEqual([...listed, ...skipped].sort(), [...allChecks(), bots].sort(), 'a check.mjs on no list, or a listed one that is gone');
   assert.equal(new Set([...listed, ...skipped]).size, listed.length + skipped.length, 'a check on two lists');
   for (const [p, why] of Object.entries(SKIPPED)) assert.match(why, /\blab-[a-z0-9.]+\b/, `${p}: say why and name the tracker item`);
 });

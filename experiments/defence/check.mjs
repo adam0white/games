@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as sim from './sim.js';
+import { sparks } from './art.js';
 import { webcrypto } from 'node:crypto';
 import {
   newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, foeRadius, spawnFoe, at, laneLength, nextWave, openLanes, helpAt, breathAt, poolFacts, signalCost, marksOf, rangeOf,
@@ -305,21 +306,62 @@ line('r6bguardlog. a Guard block counts one point across save, and an unused Gua
   assert.equal(s.ev.filter(e => e.e === 'guardExpired').length, 0);
 });
 
-line('r6blanes. an Eye preview for an immediate Call shows exact arrivals by gap without advancing RNG', () => {
-  const { act, newRun, nextByLane, step } = testedSim;
-  const s = newRun(1, {}, 'eye');
-  assert.ok(act(s, { t: 'open', n: 0, kind: 'mark' }));
-  while (s.wave < 1 || s.phase === 'wave') step(s);
-  assert.equal(s.phase, 'calm');
-  const prev = s.r, said = nextByLane?.(s);
-  assert.ok(Array.isArray(said), 'the preview has no actual per-gap counts');
-  assert.equal(s.r, prev, 'preview consumed random numbers');
-  assert.ok(act(s, { t: 'call' }));
-  step(s);
-  const arrived = [...s.queue, ...s.foes];
-  assert.deepEqual(said.filter(e => e.k === 'bac').map(e => e.n), [6, 4], 'Eye seed 1 was shown with the wrong split');
-  for (const { k, lane, n } of said) assert.equal(n, arrived.filter(e => e.k === k && e.lane === lane).length, `${k} lane ${lane}`);
-  assert.equal(said.reduce((n, e) => n + e.n, 0), arrived.length);
+for (const [start, split] of [[testedSim.runFromSeed, [6, 4]], [testedSim.newRun, [5, 5]]]) {
+  line(`r6blanes. ${start.name} Eye preview for an immediate Call shows exact arrivals by gap without advancing RNG`, () => {
+    const { act, nextByLane, step } = testedSim;
+    const s = start(1, {}, 'eye');
+    assert.ok(act(s, { t: 'open', n: 0, kind: 'mark' }));
+    while (s.wave < 1 || s.phase === 'wave') step(s);
+    assert.equal(s.phase, 'calm');
+    const prev = s.r, said = nextByLane?.(s);
+    assert.ok(Array.isArray(said), 'the preview has no actual per-gap counts');
+    assert.equal(s.r, prev, 'preview consumed random numbers');
+    assert.ok(act(s, { t: 'call' }));
+    step(s);
+    const arrived = [...s.queue, ...s.foes];
+    assert.deepEqual(said.filter(e => e.k === 'bac').map(e => e.n), split, 'Eye seed 1 was shown with the wrong split');
+    for (const { k, lane, n } of said) assert.equal(n, arrived.filter(e => e.k === k && e.lane === lane).length, `${k} lane ${lane}`);
+    assert.equal(said.reduce((n, e) => n + e.n, 0), arrived.length);
+  });
+}
+
+line('uco. seed 7 schedules the same arrivals with no input, a Marker or Rushers, even across a save', () => {
+  function arrivals(s, kind, count = sim.waveCount(s)) {
+    if (count > 2) s.vit = 10000; // Keep even the idle board alive through all eight waves.
+    if (kind) assert.ok(act(s, { t: 'open', n: 7, kind }));
+    const waves = [];
+    for (let wave = 1; wave <= count; wave++) {
+      while (s.wave < wave && !done(s) && s.tick < 1500 * TPS) step(s);
+      assert.equal(s.wave, wave);
+      const saved = fromSave(toSave(s));
+      assert.deepEqual(saved.queue, s.queue);
+      // Jitter can put the first arrival on the very tick the wave starts.
+      waves.push([...s.foes.map(f => ({ at: 0, k: f.k, lane: f.lane, hp: f.max, speed: f.speed })),
+        ...s.queue.map(q => ({ ...q, at: q.at - s.tick }))]);
+      if (kind) s = saved;
+    }
+    return waves;
+  }
+  const idle = arrivals(newRun(7));
+  for (const kind of ['mark', 'rush']) assert.deepEqual(arrivals(newRun(7), kind), idle);
+  assert.deepEqual(arrivals(sim.runFromSeed(newRun(7).seed)), idle);
+  // Captured before splitting the streams. Replay the original seed and resume during wave one.
+  const legacy = arrivals(sim.runFromSeed(7), 'mark', 2);
+  assert.deepEqual(legacy[1].map(q => [q.at, q.lane]),
+    [[5, 0], [40, 1], [88, 0], [111, 1], [157, 0], [196, 1], [228, 0], [261, 1], [299, 0], [337, 1]]);
+});
+
+line('uco. random bot playback is identical in one call and twelve interleaved chunks', () => {
+  const whole = newRun(7), parts = newRun(7), other = newRun(7);
+  drive(whole, 'random', 120 * TPS);
+  for (let i = 0; i < 12; i++) {
+    drive(parts, 'random', 10 * TPS);
+    drive(other, 'random', 10 * TPS);
+  }
+  assert.ok(whole.stats.spent > 0);
+  assert.deepEqual(parts, whole);
+  assert.deepEqual(other, whole);
+  assert.deepEqual(parts, play('random', 7, {}, { maxSeconds: 120 }));
 });
 
 // ---------------------------------------------------------------- 4 and 5: depth, and binding death
@@ -387,10 +429,14 @@ line('8. without eaters, tissue cells stay taken or scarred at least twice as lo
 });
 line('8. a virus that enters a tissue cell leaves the path: nothing can target it while hidden', () => {
   const s = newRun(5, opts); s.wave = 2; s.next = 0; // wave 3 sends viruses past a tissue cell on the right path
-  for (let i = 0; i < 40 * TPS && !s.hosts.some(h => h.inf); i++) step(s);
-  const h = s.hosts.findIndex(x => x.inf);
-  assert.ok(h >= 0, 'no tissue cell was taken');
-  assert.ok(!s.foes.some(f => f.k === 'vir' && Math.hypot(f.x - s.hosts[h].x, f.y - s.hosts[h].y) < 2), 'the hidden virus is still on the path');
+  let before;
+  for (let i = 0; i < 40 * TPS && !s.hosts.some(h => h.inf); i++) { before = s.foes; step(s); }
+  const e = s.ev.find(e => e.e === 'infect');
+  assert.ok(e && s.hosts[e.h].inf, 'no tissue cell was taken');
+  const virus = before.find(f => f.id === e.id);
+  assert.equal(virus?.k, 'vir');
+  assert.deepEqual([e.x, e.y, e.r], [virus.x, virus.y, foeRadius(virus)]);
+  assert.ok(!s.foes.some(f => f.id === e.id), 'the hidden virus is still on the path');
 });
 
 // ---------------------------------------------------------------- 9 to 12
@@ -615,6 +661,26 @@ function page(initial, { old = null, conf = {}, store = {}, failWrite = () => fa
   run(leave + source);
   return { data, writes, removals, recs, later: () => { for (const fn of timers.splice(0)) fn(); }, text: id => String(element(id).textContent ?? ''), shown: id => element(id).hidden === false, fire: (type, event) => (events[type] ?? assert.fail(`nothing listens for ${type}`)).forEach(fn => fn(event)), run, state: () => JSON.parse(JSON.stringify(globals.window.defenceState())), time: ms => { clock = ms; } };
 }
+
+line('uco. the entering particle moves from the lane to the infected host with the same rotation', () => {
+  const p = page(newRun(5));
+  p.fire('play:click');
+  const transfer = p.run(`s.wave = 2; s.next = 0;
+    while (s.tick < 40 * TPS && !s.hosts.some(h => h.inf)) { step(s); pump(); }
+    sparks.find(q => q.e === 'infect')`);
+  const h = p.run('s.hosts.find(h => h.inf)');
+  assert.ok(transfer && h);
+  const positions = [], angles = [];
+  const g = new Proxy({ translate: (x, y) => positions.push([x, y]), rotate: a => angles.push(a) },
+    { get: (o, k) => o[k] ?? noop });
+  for (const u of [0, 0.4, 0.9]) {
+    const t = transfer.t0 + u * transfer.life;
+    sparks(g, [transfer], t);
+    assert.equal(angles.at(-1), t * 2 + transfer.id);
+  }
+  const { x, y } = transfer;
+  assert.deepEqual(positions, [[x, y], [(x + h.x) / 2, (y + h.y) / 2], [h.x, h.y]]);
+});
 
 // ---------------------------------------------------------------- round 3.1, A: what the code review found
 const going = (id = 'gut', wave = 2) => { const s = newRun(3, {}, id); s.prot = 40; act(s, { t: 'open', n: SITES[id].crossing[1], kind: 'rush' }); while (s.wave < wave) step(s); s.ev.length = 0; return s; };
@@ -2724,15 +2790,24 @@ line('r6e. a four-place save opens the eye with its saved supply and shows the w
   assert.equal(p.run('s.prot'), SITES.eye.prot + 3);
   assert.equal(p.text('filmCount'), 'tearCount');
   assert.ok(camp.load(JSON.parse(p.data.get(camp.CAMPAIGN_KEY))).seen.tear);
-  const host = 0, bare = newRun(1, opts, 'eye'), sent = newRun(1, { ...opts, sent: 2 }, 'eye');
-  for (const a of [bare, sent]) assert.ok(act(a, { t: 'open', n: 0, kind: 'mark' }));
-  assert.equal(sim.canOpen(bare, 2, 'rush'), false);
-  assert.ok(act(sent, { t: 'open', n: 2, kind: 'rush' }));
-  for (const a of [bare, sent]) while (!done(a) && (a.wave === 0 || a.phase === 'wave')) step(a);
-  assert.ok(sent.vit >= bare.vit + 4, 'the early second pool intercepts the first wave');
-  sent.vit = SITES.eye.vit - 2; sent.prot = sim.mendCost(sent);
-  assert.ok(act(sent, { t: 'mend', h: host }));
-  assert.equal(sent.vit, SITES.eye.vit - 1);
+  function savedTissue(start, seed) {
+    const bare = start(seed, opts, 'eye'), sent = start(seed, { ...opts, sent: 2 }, 'eye');
+    for (const a of [bare, sent]) assert.ok(act(a, { t: 'open', n: 0, kind: 'mark' }));
+    assert.equal(sim.canOpen(bare, 2, 'rush'), false);
+    assert.ok(act(sent, { t: 'open', n: 2, kind: 'rush' }));
+    for (const a of [bare, sent]) while (!done(a) && (a.wave === 0 || a.phase === 'wave')) step(a);
+    const gain = sent.vit - bare.vit;
+    assert.ok(gain > 0, `seed ${seed}: the second pool did not prevent leaks`);
+    sent.vit = SITES.eye.vit - 2; sent.prot = sim.mendCost(sent);
+    assert.ok(act(sent, { t: 'mend', h: 0 }));
+    assert.equal(sent.vit, SITES.eye.vit - 1);
+    return gain;
+  }
+  assert.ok(savedTissue(sim.runFromSeed, 1) >= 4, 'the original Eye opener lost its second-pool advantage');
+  // The first wave's jitter changes how many hits land. Compare the same 40 waves in both arms.
+  let saved = 0;
+  for (let seed = 1; seed <= 40; seed++) saved += savedTissue(newRun, seed);
+  assert.ok(saved / 40 >= 4, `the early second pool saved only ${saved / 40} tissue on average`);
 });
 
 line('r6f. each opt-in challenge changes only its named rule', () => {
@@ -2797,6 +2872,11 @@ line('r6bchallengeoverride. changing challenge rules or continuing a stamped run
   const s = newRun(1, { wild: true }, 'gut');
   const current = toSave(s);
   assert.ok(fromSave(current), 'a current challenge could not resume');
+  // Pre-split writer's proof for seed 1 and for the same state with a tagged seed.
+  const old = toSave(testedSim.runFromSeed(1, { wild: true }));
+  assert.equal(old.opts.ruleProof, 3424495772);
+  assert.ok(fromSave(old));
+  assert.equal(fromSave({ ...current, opts: { ...current.opts, ruleProof: 1843176756 } }), null);
   for (const opts of [{ noWild: 'gut' }, { noInflame: true }, { classic: true }, { supply: 99 }]) {
     assert.equal(fromSave({ ...current, opts: { ...current.opts, ...opts } }), null, `accepted ${JSON.stringify(opts)}`);
     assert.equal(fromSave(toSave(newRun(1, { wild: true, ...opts }, 'gut'))), null, `stamped ${JSON.stringify(opts)}`);

@@ -50,6 +50,7 @@ export const CHECKS = [
   ['experiments/nighttrain/check.mjs', []], // no browser
   ['experiments/shadow/check.mjs', []], // no browser
   ['experiments/substitute/check.mjs', []], // no browser
+  ['experiments/defence/bots.mjs', ['40'], [], 2400], // no browser; five sites, 40 seeds per bot (Defence NOTES.md)
 ];
 // path -> why it is left out, with its tracker item.
 export const SKIPPED = {
