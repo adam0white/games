@@ -36,6 +36,7 @@ Played cold at 360 x 740 by touch and by keys before building. What a tester sai
    - A key typed in a field (the notes box) tuned the plate: arrows and PageUp called `preventDefault` and moved the focus to the tuner, and P paused. Now a key in a field is text; Escape still pauses. The step fails with the guard removed (tried).
    - A page left open past 00:00 UTC kept yesterday's daily until a reload. The day is read each time the daily is opened; a figure being tuned keeps its day.
    - Reduced motion was ignored: the salt's fall, the hop, the sweep of light and the pulsing bow now stand still.
+   - On a phone held sideways (740 x 360) the pause card was 447 px tall and Resume was cut off. It has two columns there (245 px), the plate list shows six across with no scroll, and a card that is still too tall scrolls from its top.
 2. **Print run** (pass line: a player who reads nothing prints 3 to 10 figures in 90 s; one who reads the figures at least 2.5 times that; every figure prints at its pitch and none at its pitch in the plates). Figure after figure from the daily's first 28, never one twice in a row, each turned by the daily's rule. The clock counts ringing time only and waits during each print's 0.7 s. The tuner keeps its place between figures. Opens from the plate list once the six square plates are printed. Measured (`bots.mjs`, 8 runs): scanning 7.0 prints, sweeping toward the pitch at half a tuner a second 48.9, going straight to it 83.1; 48/48 figures print at their pitch, 0/48 at the plates' pitch. Against doing neither: the plates give a knowing player nothing to chase. The middle number is a bound, not a person.
 3. **New pitches** (pass line: every turned plate prints with its answer from six turns; none prints at the old pitch; plates 1 to 6 unchanged). `retuned(level, pick)` in `sim.js` copies a plate with its shape's figures turned. 72/72 print, 0/72 at the old pitch; 125 to 159 turns to draw from per plate. The stiff plate keeps room to slide up (pitch at least 0.15); the Duet's fixed tone stays on the tuner.
 4. **Gallery and days in a row** (pass line: the plate list fits 360 x 640 in Turkish with no word spilling; only printed plates show a figure). Each printed plate shows its figure in salt, drawn from the engraving; the others show their bare shape. The list's head counts printed plates and the streak. The Daily button carries a dot until today's figure is printed; the daily's card says "3 days in a row." The first print of a day counts.
@@ -49,7 +50,8 @@ Played cold at 360 x 740 by touch and by keys before building. What a tester sai
 ### Checked
 
 - `bots.mjs`: 282 checks. Output for existing content is identical to main's (diff of the two runs: only the new lines and the count).
-- `check.mjs chromium` (Pixel 7): see the round's report for the last full result. WebKit is not installed for this Playwright on the Mac, so the WebKit profile was not run here.
+- `check.mjs chromium` (Pixel 7 profile), all parts with no third argument: exit 0 on 2026-12-22 (run, recording, extras, tester, polish, salt stays). WebKit is not installed for this Playwright on the Mac, so the iPhone 13 profile was not run here.
+- Played by keys at 1280 x 720 (`?keys=1`): arrows to a print, P, Tab and Enter to the plate list and into a print run.
 - `i18n.test`, `stable-picks.test`, `small-catalog.test`: pass.
 - Screenshots at 360 x 740 in English and Turkish of every new or changed screen were looked at.
 

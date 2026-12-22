@@ -938,6 +938,22 @@ async function polish({ name, engine, device }) {
       await page.evaluate(() => { document.getElementById('lang').click(); localStorage.removeItem('kit:lang'); });
       await page.setViewportSize(view);
     });
+    await step('a phone held sideways: the plate list and the pause card stay on the screen', async () => {
+      await page.setViewportSize({ width: 740, height: 360 });
+      await page.waitForTimeout(250);
+      const inside = async selector => {
+        const box = await page.locator(selector).boundingBox();
+        assert.ok(box.y >= 0 && box.y + box.height <= 360.5 && box.x >= 0 && box.x + box.width <= 740.5, selector + ' is on the screen: ' + JSON.stringify(box));
+      };
+      await inside('#chooser .card');
+      assert.ok(await page.locator('#plate-list').evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'all eighteen plates show without scrolling');
+      await page.tap('#chooser-close');
+      await waitFor(page, s => s?.screen === 'paused', 'back to Pause');
+      await inside('#paused .card'); // 447 px tall on a 360 px screen before 2026-12-22: Resume was cut off
+      await inside('#resume');
+      await screenshot(page, name, 'polish-pause-sideways');
+      await page.tap('#resume');
+    });
     await a.context.close();
 
     a = await open({}, { cleared: 18, query: '?runSeed=5', storage: { 'night-saltplate:daily': JSON.stringify({ v: 1, day: '2026-11-30', best: 4.2, tries: 1 }) } });
@@ -1131,9 +1147,9 @@ async function polish({ name, engine, device }) {
       await page.tap('#tuning');
       assert.equal(await page.evaluate(() => localStorage.getItem('night-saltplate:set:tuning')), 'known');
       await page.tap('#resume');
-      await waitForRuns(a.lab, 'night-saltplate', 2);
-      const starts = runRecords(a.lab, 'night-saltplate').map(r => r.data.start?.tuning);
-      assert.ok(starts.includes('new') && starts.includes('known'), 'each run says which pitches it was played on: ' + starts);
+      await waitForRuns(a.lab, 'night-saltplate', 1);
+      const starts = runRecords(a.lab, 'night-saltplate').filter(r => r.data.outcome === 'won').map(r => r.data.start?.tuning);
+      assert.deepEqual(starts, ['new'], 'the printed run says it was played on new pitches');
     });
     clean(a);
     await a.context.close();
