@@ -92,12 +92,19 @@
      (2026-12-14 playtest, beads lab-tihv). They take no pointer: touches and clicks still go to the canvas underneath. */
   #powers button { position: fixed; margin: 0; padding: 0; min-height: 0; border: 0; border-radius: 16px; background: transparent; color: transparent; box-shadow: none; pointer-events: none; overflow: hidden; font-size: 1px; }
   #powers button:focus-visible { outline: 3px solid #fff3dc; outline-offset: 2px; }
+  /* Keep the guide clear of the candle, clues and pause button. */
+  #pause { margin-top: var(--key-space, 0px); }
+  #gameKeys:has(~ .kit-keys.on) { display: none; }
+  @media (min-width: 980px) {
+    #gameKeys.on { animation: none; right: auto; left: 16px; top: 16px; max-width: min(300px, 50vw - 390px); padding: 10px; font-size: 14px; text-align: left; }
+  }
   .lab-notice { max-width: 26em; margin-left: auto !important; margin-right: auto !important; }
   @media (max-height: 700px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 132px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<output id="photoTip" class="quiet" aria-live="polite"></output>
 <output id="powerTip" class="quiet" aria-live="polite"></output>
 <button id="pause" data-i18n-aria="pause"></button>
 <div id="powers" role="group" data-i18n-aria="powers" hidden></div>
@@ -154,7 +161,7 @@
 <script type="module">
 import {
   newRun, step, walkTo, use, ready, guess, nextChapter, consistent, tileOf, dailySeed, roleId,
-  ABILITIES, COST, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle, years, previewDims,
+  ABILITIES, COST, GLOW_R, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle, years, previewDims,
 } from './sim.js';
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
 import { read, readJson, write } from '../kit/save.js';
@@ -171,7 +178,6 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus
 import { settings } from '../kit/settings.js';
 import { home, homeResult } from '../kit/home.js';
 import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, starTargets } from './cases.js';
-const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -288,6 +294,9 @@ function resize() {
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   const cs = getComputedStyle(probe);
   safe = { t: parseFloat(cs.top) || 0, b: parseFloat(cs.bottom) || 0, l: parseFloat(cs.left) || 0, r: parseFloat(cs.right) || 0 };
+  const keySpace = keyboard && W < 980 && H >= 540 ? (W < 560 ? 46 : 26) : 0;
+  safe.t += keySpace;
+  $('pause').style.setProperty('--key-space', keySpace + 'px');
   const usable = Math.min(W - safe.l - safe.r, 460);
   T = Math.min(66, Math.floor((usable - 12) / 7));
   mapX = Math.round((W - 7 * T) / 2);
@@ -326,6 +335,44 @@ let wfx = [], sfx = [], rings = [], shake = 0, litT = null, mendT = 0, bridgeT =
 let pz = null;
 let vignette = null, selected = -1, reveal = null, flash = null, nope = null, heartT = 0, newRoles = 0, chapterCard = { t: 0 }, nextBtn = null, chapterMenuBtn = null;
 const hints = { ability: {} };
+
+// Reuse the kit's guide and its seven-second timeout on smaller screens. Keyboard
+// players also get it without ?keys=1, even when they started with a click.
+function screenKeys() {
+  if (paused) return 'pauseKeys';
+  if (screen === 'puzzle') {
+    if (pz.fx || pz.practice?.result) return null;
+    return pz.practice ? 'practiceKeys' : 'puzzleKeys';
+  }
+  if (screen === 'play') return vignette ? 'chapterKeys' : 'keys';
+  if (screen === 'lineup') return 'lineupKeys';
+  if (screen === 'chapter') return 'chapterKeys';
+  return screen === 'reveal' ? null : 'menuKeys';
+}
+let guideKey = screenKeys();
+const guideText = () => guideKey ? t(guideKey, { n: num(SHOW) }) : '';
+const guide = keyLine(guideText);
+const guideEl = guide.el ?? document.createElement('p');
+guideEl.id = 'gameKeys';
+if (!guide.el) {
+  guideEl.className = 'kit-keys assist';
+  document.body.append(guideEl);
+}
+let keyboard = !!guide.el || matchMedia('(pointer: fine)').matches;
+function updateGuide(force = false) {
+  const key = screenKeys();
+  if (!force && guideKey === key) return;
+  guideKey = key;
+  guideEl.classList.remove('on');
+  if (guide.el) guide.update();
+  else guideEl.textContent = guideText();
+  canvas.setAttribute('aria-description', guideEl.textContent);
+  if (keyboard && key) {
+    void guideEl.offsetWidth; // restart the kit's timer on a new screen
+    guideEl.classList.add('on');
+  }
+  $('photoTip').textContent = '';
+}
 
 // Session storage is scoped to the tab. The permanent gallery save keeps its original format.
 function checkpointAddress(address) {
@@ -562,6 +609,7 @@ function placePowers() {
   bar.forEach((b, i) => {
     const el = box.children[i];
     el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
+    el.setAttribute('aria-keyshortcuts', b.id === 'who' ? 'Enter Space' : String(i + 1));
     el.setAttribute('aria-label', b.id === 'who' ? t('who') : t('powerName', { name: t('power_' + b.id), n: COST[b.id] }));
   });
 }
@@ -577,7 +625,7 @@ function press(id) {
   const ok = use(s, id);
   if (!ok) {
     nope = { id, t: 0, ...powerAdvice(id) };
-    $('powerTip').textContent = t(nope.key);
+    $('powerTip').textContent = t(nope.key, { range: num(GLOW_R) });
     tone(150, 0.14, 0.06, 'square', -30);
   }
 }
@@ -655,7 +703,7 @@ function puzzleTick() {
   if (pz.practice) {
     pz.practice.t += DT;
     if (pz.practice.result && pz.practice.t >= 1.05) {
-      pz.practice = null; pz.age = 0; // the live photos take the practice photos' place
+      pz.practice = null; pz.age = 0; selected = -1; // the live photos take the practice photos' place
       layoutPuzzle();
     }
     return;
@@ -886,6 +934,7 @@ function puzzleScene(time) {
   if (!practice && !fx) {
     puzzleText(t(torn ? 'matchEdge' : 'findLie'), cx, ty, 23);
     if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + (stuck ? 68 : 50), 12, CREAM);
+    else if (!stuck && z.form === 'lie' && !z.tried.some(Boolean)) puzzleText(t('compareFaces'), cx, ty + 50, 13, CREAM);
     // a missing clue is said above the price, which still applies to a wrong tap
     if (stuck) puzzleText(t('needClue'), cx, ty + 28, 14, GOOD);
     puzzleText(t('wrongTap'), cx - 13, ty + (stuck ? 48 : 28), 13, BAD);
@@ -899,6 +948,7 @@ function puzzleScene(time) {
     if (practice.result) trueMark(left + tw + 16, ty, 11);
     else candleCost(0, left + tw + 30, ty + 1, time);
     if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + 30, 14, CREAM);
+    else if (!torn) puzzleText(t(signed ? 'practiceSeal' : 'practiceLie'), cx, ty + 26, 13, CREAM);
   } else if (fx.how === 'shown') {
     abilityIcon(g, 'who', cx - 33, ty + 3, 14, CREAM);
     candleCost(SHOW, cx + 11, ty + 4, time);
@@ -927,7 +977,7 @@ function puzzleScene(time) {
     value(g, ...z.clue, x, y + 27, 24, time);
   }
   const exposed = practice && signed ? [z.seal] : s.exposed;
-  const sealY = ty + (practice ? 52 : 60);
+  const sealY = ty + 60;
   if (signed && exposed.length) sealMark(exposed[0], cx, sealY, 17, true);
   const comparing = !practice?.result && !fx;
   const cueSide = Math.floor((time * 0.68) % 2);
@@ -1006,6 +1056,13 @@ function puzzleScene(time) {
       g.beginPath(); g.arc(x + w - 22, y + h - 19, 20, 0, TAU); g.strokeStyle = GOOD; g.lineWidth = 2.5; g.stroke();
     }
     if (compared && (reduced || i === cueSide)) outline(card, GOOD, 3);
+    if (keyboard && comparing) {
+      const active = i === Math.max(0, selected);
+      if (active) outline(card, '#fff', 5);
+      g.beginPath(); g.arc(x + 14, y + h - 14, 11, 0, TAU);
+      g.fillStyle = active ? '#fff' : INK; g.fill();
+      puzzleText(num(i + 1), x + 14, y + h - 14, 14, active ? INK : '#fff');
+    }
     if (wrong && wrong.t < 0.85 && !pz.repeat) candleCost(PICK, x + w * 0.73, y - 13, time);
     if (pz.repeat?.i === i) {
       outline(card, GOOD, 4, [4, 4]);
@@ -1364,6 +1421,7 @@ function tick() {
 function frame(now) {
   const dt = Math.min(0.25, (now - last) / 1000); last = now;
   if (!paused) { acc += dt; while (acc >= DT) { tick(); acc -= DT; } }
+  updateGuide();
   const tip = $('powerTip');
   if ((screen !== 'play' || !nope) && tip.textContent) tip.textContent = '';
   dailyDrawn = null;
@@ -1509,6 +1567,14 @@ function island(time) {
   // the dark memory: its kind shows faintly through the dark, with the ability badge
   const dk = s.spots.find(p => p.lock === 'dark');
   if (dk && !dk.open) {
+    // Light measures from the memory itself, even when its direction cue sits at the screen edge.
+    if (screen === 'play' && (nope?.icon === 'dark' || document.activeElement?.dataset.power === 'glow')) {
+      g.save();
+      g.beginPath(); g.rect(mapX, viewTop, s.w * T, viewBottom - viewTop); g.clip();
+      g.beginPath(); g.arc(sx(dk.x + .5), sy(dk.y + .5), GLOW_R * T, 0, TAU);
+      g.setLineDash([6, 5]); g.strokeStyle = ABILITY_COLOUR.glow; g.lineWidth = 2; g.stroke();
+      g.restore();
+    }
     orb(dk, time, 0.35);
     badge('glow', dk.x + 0.5, dk.y - 0.25, time);
   }
@@ -2371,7 +2437,7 @@ const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(
 function localize() {
   apply(); galTip.update(); placePowers();
   for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
-  document.title = t('title'); tip.update();
+  document.title = t('title'); updateGuide(true);
   menuLabels();
   soundLabel();
   scoringLine();
@@ -2379,7 +2445,7 @@ function localize() {
   if (recordingToggle) recordingToggle.lastChild.nodeValue = ' ' + t('record');
   const hintLabel = document.querySelector('.kit-hint[data-kind="tap"] .label');
   if (hintLabel) hintLabel.textContent = t('tapMemory');
-  if (nope) $('powerTip').textContent = t(nope.key);
+  if (nope) $('powerTip').textContent = t(nope.key, { range: num(GLOW_R) });
   localizeNotes();
   redrawAll?.();
 }
@@ -2436,7 +2502,9 @@ $('again').addEventListener('click', () => begin(mode === 'daily' ? 'daily' : 'c
 $('doneMenu').addEventListener('click', () => { s = null; show('menu'); });
 onLeave(pause);
 addEventListener('keydown', e => {
+  if (!keyboard) { keyboard = true; resize(); updateGuide(true); }
   if (onControl(e)) return; // Enter on Pause pauses: it never opens the lineup
+  if (e.key === '?') { updateGuide(true); return; } // help must never buy a Reveal
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
   if (paused) return;
   if (screen === 'lineup') {
@@ -2455,11 +2523,16 @@ addEventListener('keydown', e => {
   }
   if (screen === 'chapter') { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goNext(); } return; }
   if (screen === 'puzzle') {
-    if (e.repeat) return;
-    const n = '123'.indexOf(e.key);
-    if (n >= 0) selectPhoto(n);
-    else if (e.key === 'Backspace' || e.key === 'Escape') puzzleAct(() => later(s));
-    else if (e.key === 's' || e.key === '?') puzzleAct(() => showMe(s));
+    if (e.repeat || pz.fx || pz.practice?.result) return;
+    if (arrowKey(e)) {
+      e.preventDefault();
+      selected = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? 0 : 1;
+      $('photoTip').textContent = t('photoNumber', { n: num(selected + 1) });
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); selectPhoto(Math.max(0, selected));
+    } else if (e.key === '1' || e.key === '2') selectPhoto(Number(e.key) - 1);
+    else if (e.key === 'Backspace') { e.preventDefault(); puzzleAct(() => later(s)); }
+    else if (e.key === 's' && !e.ctrlKey && !e.metaKey && !e.altKey) puzzleAct(() => showMe(s));
     return;
   }
   if (screen !== 'play') return;

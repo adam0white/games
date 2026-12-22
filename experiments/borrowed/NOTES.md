@@ -763,6 +763,9 @@ How the build differs from this plan: a wrong tap costs 12 years, not 8; "Rememb
   - The price of a ready ability is also striped in red on the HUD candle.
 - Keyboard:
   - Arrows or WASD walk one tile. 1 to 4 use abilities.
+  - In practice and live puzzles, 1 picks the left photo and 2 picks the right. Arrows move the outline. Enter or Space picks the outlined photo.
+  - In a live puzzle, Backspace leaves the memory for later. S pays five years for Reveal. Press ? to show the current keys for free (lab-efst, desktop sequence in `check.mjs`).
+  - Tab to Light or try it out of range to see its reach around the dark memory.
   - Enter or Space opens the portraits. In the portraits, arrows choose a face, Enter names it, and Backspace goes back.
   - Enter or Space goes on from a chapter card.
   - P or Escape pauses.

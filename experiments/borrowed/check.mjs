@@ -1258,14 +1258,34 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       const free = st.spots.find(p => p.lock === 'free');
       await p3.mouse.click(free.x, free.y);
       await until(p3, () => window.borrowedState().screen === 'puzzle', 'mouse walk to the free memory opens its puzzle', 8000);
-      await waitPuzzle(p3);
+      const practice = await waitPuzzle(p3);
+      const guide = p3.locator('#gameKeys');
+      assert.ok(await guide.isVisible(), 'the keyboard guide appears without ?keys=1');
+      assert.match(await guide.innerText(), /Enter.*1\/2/);
+      assert.doesNotMatch(await guide.innerText(), /Later|Reveal/, 'practice offers no paid or deferred action');
+      const painted = await canvasWords(p3);
+      assert.ok(painted.some(w => w.text.includes('You had a cat')), 'the example explains which photo to reject');
+      for (const [i, card] of practice.cards.entries()) {
+        assert.ok(painted.some(w => w.text === String(i + 1) && Math.abs(w.x - card.x) < 95 && w.y > card.y),
+          `photo ${i + 1} shows its key`);
+      }
+      const lifeBefore = (await state(p3)).life;
+      await p3.keyboard.press('ArrowRight');
+      await p3.keyboard.press('Enter');
+      await assertWrongBadge(p3, practice.cards[1], 'Right then Enter picks the cat');
+      assert.equal((await state(p3)).life, lifeBefore, 'a wrong practice key costs nothing');
       for (const [width, height] of [[844, 390], [568, 320]]) {
         await p3.setViewportSize({ width, height });
         await clockMoves(p3, 'rotating the open first practice');
       }
-      await p3.keyboard.press('1');
-      await until(p3, () => window.borrowedState().puzzle?.practice === false, 'the key finishes practice');
+      await p3.keyboard.press('ArrowLeft');
+      await p3.keyboard.press('Enter');
+      await until(p3, () => window.borrowedState().puzzle?.practice === false, 'Left then Enter finishes practice');
       await until(p3, () => window.borrowedState().puzzle?.settled, 'the live photos settle');
+      assert.match(await guide.innerText(), /Backspace Later.*S Reveal.*−5/);
+      assert.ok((await canvasWords(p3)).some(w => w.text.includes('no remaining face')), 'live photos explain the deduction');
+      await p3.keyboard.press('?');
+      assert.equal((await state(p3)).life, lifeBefore, 'asking for keyboard help never pays for Reveal');
       await p3.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { key: 's', repeat: true })));
       assert.equal((await state(p3)).liesWon.shown, 0, 'holding the walk key cannot buy a Reveal');
       await p3.setViewportSize({ width: 1280, height: 800 });
@@ -1298,6 +1318,22 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       const box = await p3.locator('#done > div').boundingBox();
       assert.ok(box.y >= 0 && box.y + box.height <= 800, 'end card fits');
       await sleep(500); await shot(p3, 'desktop', '3-end');
+      // Seed 7 starts one tile west and one tile south of the free memory.
+      await p3.goto(`${base}/borrowed/?seed=${SEED}&keys=1&lang=tr`);
+      await until(p3, () => window.borrowedState?.().screen === 'menu', 'Turkish keyboard menu');
+      await p3.keyboard.press('Enter');
+      await until(p3, () => window.borrowedState().screen === 'play', 'Enter starts the assisted run');
+      await p3.keyboard.press('ArrowRight');
+      await p3.keyboard.press('ArrowUp');
+      await until(p3, () => window.borrowedState().puzzle?.settled, 'arrows reach the free memory again');
+      await p3.keyboard.press('?');
+      assert.match(await guide.innerText(), /Backspace Sonra bak.*S Göster/);
+      const beforeReveal = await state(p3);
+      assert.equal(beforeReveal.liesWon.shown, 0, 'the kit help key is free with ?keys=1');
+      await p3.keyboard.press('s');
+      const bought = await state(p3);
+      assert.equal(bought.liesWon.shown, 1, 'S buys one Reveal');
+      assert.equal(bought.life, beforeReveal.life - SHOW, 'the keyboard pays the same price as a tap');
       // ?lies=0: the old game, a memory is yours as you reach it
       await p3.goto(`${base}/borrowed/?seed=${SEED}&lies=0`); await until(p3, () => window.borrowedState?.().screen === 'menu', 'menu with lies=0');
       await p3.click('#play');
