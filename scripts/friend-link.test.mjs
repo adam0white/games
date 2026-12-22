@@ -14,10 +14,10 @@ const where = { href: 'https://play.adamwhite.work/small/pitch/?lang=tr&room=ZZZ
 const srcOf = href => new URL(href).searchParams.getAll('src');
 
 test('rooms remove wake listeners when left and restore them on reopen', t => {
-  const visible = new Set(), online = new Set(), sockets = [];
+  const visible = new Set(), online = new Set(), page = new Set(), sockets = []; // page: relay()'s pagehide and pageshow
   const globals = {
     document: { addEventListener: (_, fn) => visible.add(fn), removeEventListener: (_, fn) => visible.delete(fn) },
-    addEventListener: (_, fn) => online.add(fn), removeEventListener: (_, fn) => online.delete(fn),
+    addEventListener: (type, fn) => (type === 'online' ? online : page).add(fn), removeEventListener: (type, fn) => (type === 'online' ? online : page).delete(fn),
   };
   for (const [key, value] of Object.entries(globals)) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -26,8 +26,8 @@ test('rooms remove wake listeners when left and restore them on reopen', t => {
   }
   class Socket { constructor() { sockets.push(this); } close() {} }
   for (const connect of [relay, table]) {
-    const r = connect({ game: 'example', Socket, where });
-    assert.deepEqual([visible.size, online.size], [0, 0]);
+    const r = connect({ game: 'example', Socket, where, Channel: null }); // no other tabs to ask first (relay)
+    assert.deepEqual([visible.size, online.size, page.size], [0, 0, 0]);
     for (let i = 0; i < 2; i++) {
       const before = sockets.length;
       assert.equal(r.open('ABCD'), true);
@@ -36,7 +36,7 @@ test('rooms remove wake listeners when left and restore them on reopen', t => {
       for (const wake of online) wake();
       assert.equal(sockets.length, before + 2, 'online wakes the reopened room');
       r.leave();
-      assert.deepEqual([visible.size, online.size], [0, 0]);
+      assert.deepEqual([visible.size, online.size, page.size], [0, 0, 0]);
     }
   }
   const r = table({ game: 'example', Socket, where });
