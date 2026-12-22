@@ -291,6 +291,69 @@ assert.equal(parOf(1,'2029-05-27').cuts,15,'the starving 13-cut route is not par
 console.log('par gardens',pars.join(' '),'daily par',Math.min(...dailyPars)+'-'+Math.max(...dailyPars),
   'dates where the cheapest route starves',parDiffers);
 
+// The fewest cuts there are (plan.js fewest, 2026-12-22): the mark beyond par. FEWEST matches the solver, each tree
+// flowers under the rules, and none is above par. An independent count checks the solver where it is cheap to: in
+// every garden whose answer is 3 or 4, no choice of one cut fewer joins every bed (all choices are tried).
+// --mutate=fewest lets the solver walk through stone; the claims below must then fail.
+{
+  const few=(level,day=null)=>{
+    if (mutation!=='fewest') return plan.fewest({create,dig,tick},level,day);
+    const open=l=>{ const s=create(l,day); for (const c of s.cells) if (c.kind==='rock') c.kind='soil'; return s; };
+    return plan.fewest({create:open,dig,tick},level,day,{verify:false});
+  };
+  const fewest=[]; let under=0, tried=0;
+  for (let level=1; level<=GARDENS; level++) {
+    const f=few(level);
+    assert.ok(f,'garden '+level+' has a fewest-cuts route that flowers');
+    assert.equal(f.cuts,plan.FEWEST[level-1],'FEWEST matches fewest() for garden '+level);
+    assert.ok(f.cuts<=plan.PARS[level-1],'fewest is never above par');
+    const s=create(level);
+    for (const i of f.order) if (dig(s,i)) advance(s,3);
+    advance(s,30*90);
+    assert.ok(s.won && s.budget-s.remaining===f.cuts,'the fewest-cuts route flowers garden '+level);
+    if (f.cuts<plan.PARS[level-1]) under++;
+    fewest.push(f.cuts);
+    if (f.cuts<=4) {
+      const base=create(level), soil=base.cells.flatMap((c,i)=>!c.dug && (c.kind==='soil' || c.kind==='sand') ? [i] : []);
+      const joins=cuts=>{ const t=create(level); for (const i of cuts) dig(t,i); const net=plan.wetNetwork(t); return t.beds.every(b=>net.has(b)); };
+      const pick=(from,chosen)=>{
+        if (chosen.length===f.cuts-1) { tried++; assert.ok(!joins(chosen),'garden '+level+': '+chosen+' joins every bed with fewer than fewest'); return; }
+        for (let k=from; k<soil.length; k++) pick(k+1,[...chosen,soil[k]]);
+      };
+      pick(0,[]);
+    }
+  }
+  assert.equal(under,12,'twelve gardens can be done under par');
+  let dailyUnder=0, dailyNone=0, days=0;
+  for (let d=0; d<365; d+=6) {
+    const day=new Date(Date.UTC(2026,10,24+d)).toISOString().slice(0,10);
+    const f=few(1,day), p=parOf(1,day); days++;
+    if (!f) { dailyNone++; continue; }
+    assert.ok(f.cuts<=p.cuts,'daily '+day+': fewest is never above par');
+    assert.ok(f.cuts>=plan.cutsNeeded(create(1,day)),'daily '+day+': fewest is at least the farthest bed');
+    if (f.cuts<p.cuts) dailyUnder++;
+  }
+  console.log('fewest gardens',fewest.join(' '),'under par possible on',under,'gardens;',tried,'smaller choices tried, none joins;',
+    'dailies',days,'under par possible',dailyUnder,'no confirmed fewest',dailyNone);
+}
+// Wild gardens (2026-12-22): 'wild/N' seeds the daily's generator, so no daily changes. The first 60 are all
+// different, differ from the 365 dailies above, and each has a par route the rules confirm.
+{
+  const shape=s=>s.cells.map(c=>c.kind[0]).join('')+'/'+s.beds.join(',');
+  const seen=new Set(), wildPars=[];
+  for (let n=1; n<=60; n++) {
+    const s=create(10,'wild/'+n);
+    assert.ok(!layouts.has(shape(s)),'wild garden '+n+' is not a daily');
+    seen.add(shape(s));
+    const p=parOf(10,'wild/'+n);
+    assert.ok(p && p.cuts<=s.budget,'wild garden '+n+' has a par within its budget');
+    wildPars.push(p.cuts);
+  }
+  assert.equal(seen.size,60,'sixty different wild gardens');
+  assert.deepEqual(create(10,'wild/7'),create(10,'wild/7'),'a wild garden repeats');
+  console.log('wild gardens 60, par',Math.min(...wildPars)+'-'+Math.max(...wildPars));
+}
+
 // A clumsy player: 30% of drags run straight down from the spring and across to a bed, ignoring stones; one cell in
 // eight the finger wobbles into a neighbour and back; otherwise it drags the planned route. Clear means every bed
 // flowers within 90 s of the last cut. The rate must fall gently: no garden under 50%, no drop of more than 15 points

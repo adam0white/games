@@ -245,6 +245,7 @@ async function recording(profile, origin, browser, errors, requests) {
   assert.equal(won.data.summary.level, 1);
   assert.equal(won.data.start.keyPour, 'rest');
   assert.equal(won.data.start.glassPace, 'normal');
+  assert.deepEqual([won.data.start.touchPour, won.data.start.mode], ['rest', 'bed'], 'the run names its pouring setting and its mode');
   assert.ok(won.data.events.some(e => e.type === 'bed-cleared'), 'the cleared bed is an event');
   assertNoLeak(lab, ['hf-lab']);
   await page.tap('#retry');
@@ -301,12 +302,206 @@ async function oldSave(profile, origin, browser, errors, requests) {
   await context.close();
 }
 
+// Past bed 10 (2026-12-22): the far beds and the day's bed keep their progress in night-sand:more and leave the old save alone.
+async function beyond(profile, origin, browser, errors, requests) {
+  const context = await browser.newContext({ ...devices[profile.device], serviceWorkers: 'block' });
+  const old = { v: 1, unlocked: 10, level: 10, completed: 10, best: 81, sound: false, look: 'plum' };
+  await context.addInitScript(([key, old]) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem(key, JSON.stringify(old));
+    localStorage.setItem('night-sand:more', JSON.stringify({ v: 1, far: 17, at: 17, moves: {}, daily: {} })); // far bed 17 is a board bed
+  }, [saveKey, old]);
+  const page = await instrument(context, origin, errors, requests);
+  // The day's bed follows the clock, not the address: the page's clock says 24 December 2026.
+  await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
+  await page.goto(withAgent(origin + pagePath));
+  await screen(page, 'play');
+  await waitForFrames(page, profile.name);
+  const opened = await state(page);
+  assert.deepEqual([opened.mode, opened.level, opened.bedId, opened.completed], ['far', 17, 'far:17', 10], 'a player who walked on returns to the far bed they reached');
+  assert.equal(await page.locator('#edition').innerText(), 'FAR BED 17');
+  await fits(page, 'fill');
+  const stroke = await controls(page, profile.name);
+  await stopGlass(page, stroke);
+  const won = await state(page);
+  assert.equal(won.status, 'won', 'far bed 17 is cleared like bed 3');
+  assert.ok(won.moves >= 2, 'opening and shutting the board are two moves');
+  assert.equal(await page.locator('#exposure').innerText(), won.moves + ' moves');
+  assert.equal(await page.locator('#advance').innerText(), 'Next bed');
+  const more = await page.evaluate(() => JSON.parse(localStorage.getItem('night-sand:more')));
+  assert.deepEqual([more.far, more.moves['far:17']], [18, won.moves], 'the far bed and its moves are kept in the new key');
+  assert.deepEqual(await saved(page), old, 'the old save is untouched by a far bed');
+  await capture(page, profile.name, '07-far-card');
+  await tap(page, 'next');
+  await screen(page, 'play');
+  assert.deepEqual([(await state(page)).level, (await state(page)).mode], [18, 'far']);
+  // The book lists the day's bed and the far beds; the day's bed is the same bed for that UTC day on any load.
+  await tap(page, 'pause');
+  await tap(page, 'book');
+  await screen(page, 'book');
+  assert.equal(await page.locator('#book-far').innerText(), 'Far beds · bed 18');
+  assert.equal(await page.locator('#book-daily').innerText(), 'Tonight’s bed · 24 Dec');
+  await fits(page, 'back');
+  await capture(page, profile.name, '08-book');
+  await tap(page, 'book-daily');
+  await screen(page, 'play');
+  const day = await state(page);
+  assert.deepEqual([day.mode, day.bedId, day.kind, day.wind], ['daily', 'daily:2026-12-24', 'sieve', -1], 'the bed of 24 December 2026 is pinned');
+  assert.match(await page.locator('#act').innerText(), /wind carries falling sand to the left/);
+  await capture(page, profile.name, '09-day-bed-wind');
+  // A press in the air takes nothing and is no move; dragging it down into the sand makes it one.
+  {
+    const box = await page.locator('#field').boundingBox();
+    const at = (x, y) => [box.x + x * box.width / 120, box.y + y * box.height / 160];
+    await page.mouse.move(...at(day.hint.x, 20));
+    await page.mouse.down();
+    assert.deepEqual([(await state(page)).load, (await state(page)).moves], [0, 0], 'a press in the sky is not a move');
+    await page.mouse.move(...at(day.hint.x, day.hint.y + 4), { steps: 6 });
+    assert.ok((await state(page)).load > 0 && (await state(page)).moves === 1, 'the stroke counts once it holds sand');
+    await page.mouse.up();
+  }
+  // Touch pouring "When lifted": a hand held still in midair keeps its sand; a lifted finger pours it.
+  await tap(page, 'pause');
+  await step('Choose When lifted', () => page.locator('#options [data-setting="touchPour"] [data-value="lift"]').tap({ timeout: 5000 }));
+  await tap(page, 'resume');
+  await screen(page, 'play');
+  const box = await page.locator('#field').boundingBox();
+  const at = (x, y) => [box.x + x * box.width / 120, box.y + y * box.height / 160];
+  // The stroke above moved sand, so the place to scoop is read again.
+  const now = await state(page);
+  await page.mouse.move(...at(now.hint.x, now.hint.y));
+  await page.mouse.down();
+  await page.mouse.move(...at(now.hint.x, now.hint.y + 3), { steps: 3 });
+  await page.mouse.move(...at(70, 40), { steps: 6 });
+  const held = await state(page);
+  assert.ok(held.load > 5, `the hand took sand (load ${held.load}, hint ${now.hint.x},${now.hint.y})`);
+  await page.waitForFunction(t => window.sandState().tick >= t + 90, held.tick, { timeout: 8000 });
+  assert.equal((await state(page)).load, held.load, 'with When lifted a still hand keeps the whole handful');
+  await page.mouse.up();
+  assert.equal((await state(page)).load, 0, 'lifting pours it');
+  assert.deepEqual(await saved(page), old, 'the old save is untouched by the day\'s bed and the setting');
+  await page.goto(withAgent(origin + pagePath + '?day=2026-12-25&daily=1'));
+  await screen(page, 'play');
+  assert.equal((await state(page)).bedId, 'daily:2026-12-25', 'the next day is another bed, opened straight from a link');
+  await context.close();
+}
+
+// Review 2026-12-23: bed 10's card, where a reload returns, what a move is, eased runs, days from the address.
+async function review(profile, origin, browser, errors, requests) {
+  const context = await browser.newContext({ ...devices[profile.device], serviceWorkers: 'block' });
+  const old = { v: 1, unlocked: 10, level: 10, completed: 9, best: 0, sound: false, look: 'basalt' };
+  await context.addInitScript(([key, old]) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem(key, JSON.stringify(old));
+  }, [saveKey, old]);
+  const page = await instrument(context, origin, errors, requests);
+  await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
+  const moreNow = () => page.evaluate(() => JSON.parse(localStorage.getItem('night-sand:more')));
+  const reopen = async (query = '?lang=en') => { await page.goto(withAgent(origin + pagePath + query)); await screen(page, 'play'); await waitForFrames(page, profile.name); return state(page); };
+  await reopen('?lang=tr');
+  const stroke = await controls(page, profile.name);
+  // Bed 10's card keeps the way into the garden and adds the way on, side by side, in Turkish too.
+  await follow(page, stroke, { strokes: 24 });
+  assert.equal((await state(page)).status, 'won', 'bed 10 is cleared');
+  assert.equal(await page.locator('#advance').innerText(), 'Bahçeye gir', 'bed 10 still offers the garden');
+  assert.equal(await page.locator('#walk').innerText(), 'Yola devam', 'and the far beds beside it');
+  for (const id of ['next', 'walk', 'retry', 'result-book']) await fits(page, id);
+  const [a, b] = [await page.locator('#next').boundingBox(), await page.locator('#walk').boundingBox()];
+  // Side by side where they fit, else one under the other (font widths differ between systems): never overlapping.
+  const beside = a.x + a.width <= b.x + 1 && Math.abs(a.y - b.y) < 2, under = b.y >= a.y + a.height - 1;
+  assert.ok(beside || under, `the two buttons do not overlap: ${JSON.stringify([a, b])}`);
+  for (const id of ['next', 'walk']) assert.ok(await page.locator('#' + id).evaluate(n => n.scrollWidth <= n.clientWidth + 1), id + ' holds its text');
+  await capture(page, profile.name, '10-bed10-card-tr');
+  // Walking on is remembered at once: a reload returns to far bed 11, not to bed 10.
+  await tap(page, 'walk');
+  await screen(page, 'play');
+  assert.deepEqual([(await moreNow()).far, (await moreNow()).at], [11, 11], 'walking on is kept before the bed is won');
+  let now = await reopen();
+  assert.deepEqual([now.mode, now.level], ['far', 11], 'a reload returns to the far bed just walked on to');
+  // One unbroken press that takes two handfuls counts two.
+  {
+    const box = await page.locator('#field').boundingBox();
+    const at = (x, y) => [box.x + x * box.width / 120, box.y + y * box.height / 160];
+    const h = now.hint;
+    await page.mouse.move(...at(h.x, h.y));
+    await page.mouse.down();
+    await page.mouse.move(...at(h.x, h.y + 8), { steps: 4 });
+    await page.mouse.move(...at(h.toX, h.toY), { steps: 8 });
+    assert.equal((await state(page)).moves, 1, 'the first handful');
+    const first = (await state(page)).load;
+    await page.waitForFunction(first => window.sandState().load <= first - 20, first, { polling: 30, timeout: 8000 });
+    await page.mouse.move(...at(h.x, h.y - 4), { steps: 8 });
+    await page.mouse.move(...at(h.x, h.y + 10), { steps: 4 });
+    assert.equal((await state(page)).moves, 2, 'a second handful in the same press is a second one');
+    // The word under the percent names what is counted.
+    await page.waitForFunction(() => /^2 handfuls$/i.test(document.getElementById('moves').textContent), null, { timeout: 3000 });
+    await page.mouse.up();
+  }
+  // An easing setting switched on and back off during a bed still eases it: no best is kept.
+  await tap(page, 'pause');
+  await tap(page, 'restart');
+  await screen(page, 'play');
+  assert.equal((await state(page)).eased, false);
+  await tap(page, 'pause');
+  await step('Choose When lifted', () => page.locator('#options [data-setting="touchPour"] [data-value="lift"]').tap({ timeout: 5000 }));
+  await step('Choose At rest again', () => page.locator('#options [data-setting="touchPour"] [data-value="rest"]').tap({ timeout: 5000 }));
+  await tap(page, 'resume');
+  await screen(page, 'play');
+  assert.equal((await state(page)).eased, true, 'the bed stays eased after the setting is put back');
+  await follow(page, stroke, { strokes: 12 });
+  assert.equal((await state(page)).status, 'won');
+  assert.match(await page.locator('#exposure').innerText(), /eased, no best kept/);
+  assert.equal((await moreNow()).moves['far:11'], undefined, 'an eased far bed keeps no best');
+  assert.equal((await moreNow()).far, 12, 'but it is cleared');
+  // Going back to an early bed and reloading returns to that bed, not to the far bed.
+  await tap(page, 'result-book');
+  await screen(page, 'book');
+  await tap(page, 'level-3');
+  await screen(page, 'play');
+  now = await reopen();
+  assert.deepEqual([now.mode, now.level, (await moreNow()).at], ['bed', 3, 0], 'a reload returns to bed 3');
+  // A day from the address is a visit: played, said so, not kept. A date that is no date opens today's bed.
+  now = await reopen('?lang=en&daily=1&day=2026-12-23');
+  assert.equal(now.bedId, 'daily:2026-12-23');
+  await follow(page, stroke, { strokes: 8 });
+  assert.equal((await state(page)).status, 'won');
+  assert.equal(await page.locator('#exposure').innerText(), 'A visit to 23 Dec · nothing is kept');
+  assert.deepEqual((await moreNow()).daily, {}, 'a visited day stores nothing');
+  assert.equal(await page.locator('#result a.kit-tomorrow:visible').count(), 0, 'and offers no tomorrow line');
+  for (const bad of ['2026-13-45', '2099-01-01x', 'tomorrow']) assert.equal((await reopen('?lang=en&daily=1&day=' + bad)).bedId, 'daily:2026-12-24', bad + ' opens today');
+  now = await reopen('?lang=en&daily=1&day=2027-06-01');
+  assert.equal(now.bedId, 'daily:2027-06-01', 'a future day can be looked at');
+  // A huge stored far number opens at once as the last far bed.
+  await page.evaluate(() => localStorage.setItem('night-sand:more', JSON.stringify({ v: 1, far: Number.MAX_SAFE_INTEGER, at: 0, moves: {}, daily: { '2031-01-01': 3, 'x': 2 } })));
+  await reopen();
+  await tap(page, 'pause');
+  await tap(page, 'book');
+  await screen(page, 'book');
+  assert.equal(await page.locator('#book-far').innerText(), 'Far beds · bed 100000');
+  await context.close();
+}
+
 async function run(profile, origin) {
   const { name, engine, device } = profile;
   const browser = await engine.launch({ headless: true });
   const errors = [];
   const requests = new Set();
   try {
+    // --only=beyond runs just the far beds and the day's bed (a short session for a loaded machine).
+    if (process.argv.includes('--only=review')) {
+      await review(profile, origin, browser, errors, requests);
+      assert.deepEqual(errors, [], 'browser or network errors');
+      console.log(JSON.stringify({ profile: device, only: 'review', errors: errors.length }));
+      return;
+    }
+    if (process.argv.includes('--only=beyond')) {
+      await beyond(profile, origin, browser, errors, requests);
+      assert.deepEqual(errors, [], 'browser or network errors');
+      console.log(JSON.stringify({ profile: device, only: 'beyond', errors: errors.length }));
+      return;
+    }
     const context = await browser.newContext({ ...devices[device], serviceWorkers: 'block' });
     const page = await instrument(context, origin, errors, requests);
     const url = origin + pagePath;
@@ -481,6 +676,8 @@ async function run(profile, origin) {
     await context.close();
     await recording(profile, origin, browser, errors, requests);
     await oldSave(profile, origin, browser, errors, requests);
+    await beyond(profile, origin, browser, errors, requests);
+    await review(profile, origin, browser, errors, requests);
 
     for (const asset of [notes, ...['save', 'audio', 'pause', 'screens', 'zoom', 'hint', 'i18n'].map(n => `/kit/${n}.js`)]) {
       assert.ok(requests.has(asset), `loaded ${asset}`);

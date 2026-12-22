@@ -91,6 +91,11 @@ export const tables = {
     linkPause: 'Your friend keeps playing while this card is open.',
     linkPauseTitle: 'The duel goes on',
     linkPauseButton: 'Menu (the duel goes on)', pauseButton: 'Pause', tapHint: 'Tap!',
+    practice: 'Practice', practiceHow: 'One duel, as often as you like. Nothing here counts.',
+    practiceNote: 'Practice: no ladder, no stars, no streak.', otherDuel: 'Another duel',
+    practiceBand: 'Practice · nothing counts', practiceCount: 'Practice · won {won} of {n}',
+    optPartner: 'Other side', 'v-slow': 'Slow partner', 'v-none': 'Nobody',
+    'w-partner': 'A duel keeps its time limit, then starts again.',
   },
   tr: {
     tagline: 'İki başparmak. Tek telefon.',
@@ -180,6 +185,11 @@ export const tables = {
     linkPause: 'Bu kart açıkken arkadaşın oynamaya devam ediyor.',
     linkPauseTitle: 'Düello sürüyor',
     linkPauseButton: 'Menü (düello sürüyor)', pauseButton: 'Duraklat', tapHint: 'Dokun!',
+    practice: 'Alıştırma', practiceHow: 'Tek düello, istediğin kadar. Buradaki hiçbir şey sayılmaz.',
+    practiceNote: 'Alıştırma: merdiven, yıldız ve seri etkilenmez.', otherDuel: 'Başka düello',
+    practiceBand: 'Alıştırma · hiçbir şey sayılmaz', practiceCount: 'Alıştırma · {n} düelloda {won} galibiyet',
+    optPartner: 'Karşı taraf', 'v-slow': 'Yavaş rakip', 'v-none': 'Kimse yok',
+    'w-partner': 'Düellonun süresi yine işler, bitince baştan başlar.',
   },
 };
 

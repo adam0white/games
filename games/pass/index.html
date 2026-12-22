@@ -19,8 +19,8 @@
       media="print"
     />
     <style>
-      html:has([data-first-notice]:not([hidden])) {
-        --notice-height: calc(max(14px, 0.82rem) * 1.35 + 0.5rem + 2px);
+      #app > [data-first-title] {
+        height: 100%;
       }
     </style>
   </head>
@@ -45,7 +45,7 @@
         <div class="footer">People by the Human Framework.</div>
       </div>
     </div>
-    <footer data-first-notice style="flex: none; width: min(100%, 1180px); margin-inline: auto"><p class="lk-telemetry-notice" style="position: static; box-sizing: border-box; width: 100%; margin: 0; padding: 0.25rem 0.5rem; background: #fffaf0; color: #2b2622; border: 1px solid #6b6158; font: max(14px, 0.875rem) / 1.35 system-ui; pointer-events: none; font-size: max(14px, 0.82rem); padding-inline: 0.45rem">We record and link play across games on this device.</p></footer>
+    <footer data-first-notice style="flex: none; width: min(100%, 1180px); margin-inline: auto"><p class="lk-telemetry-notice" style="position: static; box-sizing: border-box; width: 100%; margin: 0; padding: 0.25rem 0.5rem; background: #fffaf0; color: #2b2622; border: 1px solid #6b6158; font: 1rem / 1.35 system-ui; pointer-events: none; padding-inline: 0.45rem">We record and link play across games on this device; switch Recording off in the menu.</p></footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

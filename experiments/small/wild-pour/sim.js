@@ -362,9 +362,11 @@ function verdict(s) {
   return end(s, true, 'ok');
 }
 // Stars are for how close: one anywhere in the band, two within 60% of it, three within a quarter of it.
+// starLimits(band): how many drops off the line still earns three, two and one star (the page draws these on the glass).
+export const starLimits = band => [Math.ceil(band * 0.25), Math.ceil(band * 0.6), band];
+export const starsOff = (off, band) => { const [three, two] = starLimits(band); return off <= three ? 3 : off <= two ? 2 : 1; };
 export function starsFor(s) {
-  const off = Math.max(...s.glasses.map(g => Math.abs(g.n - s.L.target)));
-  return off <= Math.ceil(s.L.band * 0.25) ? 3 : off <= Math.ceil(s.L.band * 0.6) ? 2 : 1;
+  return starsOff(Math.max(...s.glasses.map(g => Math.abs(g.n - s.L.target))), s.L.band);
 }
 function end(s, won, why) {
   s.over = true; s.won = won; s.why = why;

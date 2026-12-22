@@ -29,7 +29,8 @@ button:active { transform: translateY(1px); }
   --gutter: clamp(10px,3.2vw,30px);
   width: min(100%, 560px); height: 100svh; margin: auto; overflow: hidden;
   display: flex; flex-direction: column;
-  padding: max(8px,env(safe-area-inset-top)) var(--gutter) max(10px,env(safe-area-inset-bottom));
+  /* The tuner's 44 px box ends 32 px above the screen's edge (18 px until 2026-12-22: a thumb there met the phone's own edge gesture). */
+  padding: max(8px,env(safe-area-inset-top)) var(--gutter) max(24px,env(safe-area-inset-bottom));
 }
 .mast,.readouts,.legends,.actions { display:flex; align-items:center; justify-content:space-between; }
 .mast { min-height: 44px; gap: 10px; }
@@ -134,13 +135,17 @@ h2 { font-weight:400; font-size:32px; letter-spacing:-.055em; }
 .card.wide { width:min(420px,100%); }
 .plate-list { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; max-height:min(60svh,420px); overflow:auto; }
 .pick { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; padding:4px 8px; min-height:48px; text-align:left; }
+.pick { position:relative; }
 .pick .mono { color:var(--red); }
+.pick .printed { position:absolute; top:4px; right:5px; width:16px; height:16px; border:1px solid var(--red); border-radius:50%; color:var(--red); font:700 11px/14px system-ui,sans-serif; text-align:center; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .pick .nm { font:italic 13px/1.1 Georgia,serif; }
 .pick.done { background:#d9d1b9; }
 .pick:disabled { opacity:.35; cursor:default; }
 /* Short phones: the title shares its row; the eyebrow goes. */
 @media (max-height:700px) and (orientation:portrait) {
   .eyebrow { display:none; }
+  #work { padding-bottom:max(18px,env(safe-area-inset-bottom)); } /* 26 px under the tuner here: the plate keeps 250 px at 320 x 568 */
   .mast { justify-content:space-between; min-height:40px; }
   h1 { font-size:30px; }
   figcaption strong { font-size:16px; }

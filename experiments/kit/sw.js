@@ -47,8 +47,8 @@ const PRECACHE = ['/', '/small/', '/today/', '/party/', '/you/',
   '/party/party.css', '/party/party.js', '/party/stickers.js', '/party/words.js',
   '/small/arrivals.js', '/small/art.js', '/small/catalog.js', '/small/draw.js', '/small/main.js', '/small/marks.js',
   '/small/shuffle.js', '/small/style.css', '/small/wild-pour/daily.js', '/small/words.js',
-  '/today/art.js', '/today/club.js', '/today/clubs.js', '/today/dailies.js', '/today/follow.js', '/today/names.js',
-  '/today/news.js', '/today/picnic.js', '/today/pulse.js', '/today/river.js', '/today/three.js', '/today/today.css',
+  '/today/art.js', '/today/club.js', '/today/clubroom.js', '/today/clubs.js', '/today/dailies.js', '/today/follow.js', '/today/names.js',
+  '/today/news.js', '/today/picnic.js', '/today/pulse.js', '/today/river.js', '/today/room.js', '/today/three.js', '/today/today.css',
   '/today/today.js', '/today/words.js',
   '/you/local-saves.js', '/you/offline.js', '/you/rows.js', '/you/save-controls.js', '/you/words.js', '/you/you.css', '/you/you.js'];
 

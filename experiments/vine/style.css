@@ -90,7 +90,6 @@ h2 { font-size:35px; line-height:1.05; letter-spacing:-.045em; margin:7px 0 10px
 #result.on { display:block }
 .finished-bed { width:min(100vw - 24px, (100svh - 244px) * .75, 530px) !important }
 .finished-bed footer { display:none }
-.finished-bed .pause-button { visibility:hidden }
 .finished { display:flex; align-items:center; gap:10px }
 .finished h2 { font-size:24px; letter-spacing:-.035em; margin:0 }
 .finished p { font-size:12px; margin:2px 0 0; color:var(--detail) }
@@ -99,6 +98,7 @@ h2 { font-size:35px; line-height:1.05; letter-spacing:-.045em; margin:7px 0 10px
 #starRow svg { width:22px; height:22px; fill:none; stroke:var(--line); stroke-width:1.600; stroke-linejoin:round }
 #starRow svg.done { fill:#d9a441; stroke:#8a6420; animation:pop .45s cubic-bezier(.2,1.6,.4,1) backwards }
 #starRow svg.done:nth-child(2) { animation-delay:.18s } #starRow svg.done:nth-child(3) { animation-delay:.36s }
+#starRow.eased svg.done { fill:none; stroke:#8a6420; stroke-dasharray:3 2 }
 @keyframes pop { from { transform:scale(.2); opacity:0 } }
 @media (prefers-reduced-motion: reduce) { #starRow svg.done { animation:none } }
 .actions { display:flex; gap:6px; margin-top:7px }

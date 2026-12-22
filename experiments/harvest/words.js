@@ -36,6 +36,7 @@ export const { t, lang, apply, setLang, langs } = words({
     from_n: 'Rain from the far side', from_w: 'Rain from the left', from_e: 'Rain from the right',
     rain: 'Rain!', rainWord: 'What it reaches is lost', showerSoon: 'Shower!', showerWord: 'Sheaves on the ground get soggy',
     blunt: 'Blunt!', ohNo: 'Oh no!', sharpen: 'Sharpen', home: 'home', wet: 'Wet!', gold: 'Gold!', lastDash: 'Run to the cart!', lazy: 'They stop when you stop', lazyWord: 'Move, and your neighbours work again', oxOn: 'In harness', oxOff: 'In the stable', paceNext: 'A new pace starts with the next morning.',
+    seasonOn: 'The twelve days are in! The season goes on: every next day is a new field.',
     hint: 'Hold your finger down and move: the farmer follows',
   },
   tr: {
@@ -71,6 +72,7 @@ export const { t, lang, apply, setLang, langs } = words({
     from_n: 'Yağmur karşıdan geliyor', from_w: 'Yağmur soldan geliyor', from_e: 'Yağmur sağdan geliyor',
     rain: 'Yağmur!', rainWord: 'Ulaştığı her şey gider', showerSoon: 'Sağanak!', showerWord: 'Yerdeki demetler ıslanır',
     blunt: 'Körleşti!', ohNo: 'Eyvah!', sharpen: 'Bile', home: 'evde', wet: 'Islak!', gold: 'Altın!', lastDash: 'Arabaya koş!', lazy: 'Sen durunca onlar da durur', lazyWord: 'Yürü, komşuların yine çalışsın', oxOn: 'Koşulu', oxOff: 'Ahırda', paceNext: 'Yeni tempo bir sonraki sabah başlar.',
+    seasonOn: 'On iki gün tamam! Mevsim sürüyor: her yeni gün yeni bir tarla.',
     hint: 'Parmağını basılı tut ve sürükle: çiftçi peşinden gelir',
   },
 });

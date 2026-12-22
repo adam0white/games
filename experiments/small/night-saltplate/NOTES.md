@@ -12,15 +12,7 @@ Progress, finish and sound preferences use `night-saltplate:save`. The kit store
 
 ### Reproduce
 
-From the repository root:
-
-```sh
-fnm exec --using=26.12.0 node experiments/lab/night-saltplate/bots.mjs
-fnm exec --using=26.12.0 node experiments/lab/night-saltplate/bots.mjs --mutate
-fnm exec --using=26.12.0 node experiments/lab/night-saltplate/check.mjs
-```
-
-The mutation should exit 1. The browser check starts a loopback server and resolves Playwright from `$PLAYWRIGHT` or `~/code/human-framework/node_modules`. Its default screenshot directory is `/private/tmp/night-r6-wild/`.
+From the repository root: `node experiments/small/night-saltplate/bots.mjs` (add `--mutate`, `--mutate=handle` or `--mutate=stiff`: each should exit 1) and `PLAYWRIGHT=<folder with playwright> node experiments/small/night-saltplate/check.mjs [webkit|chromium]`.
 
 ### Simulation results
 
@@ -43,16 +35,7 @@ Two bugs appeared during play checks. Under proximity-only scoring, a wrong pitc
 
 ### Phone results
 
-| Headless phone profile | Campaign clears | Opening notch to result, wall (s) | Opening simulation (s) | Held sweep on opening replay, simulation (s) |
-| --- | ---: | ---: | ---: | ---: |
-| WebKit iPhone 13 | 6/6 | 1.107 | 0.967 | 1.667 |
-| Chromium Pixel 7 | 6/6 | 2.506 | 0.967 | 1.283 |
-
-Both profiles tapped the visible notch through trusted touchscreen input. The later five taps used known target pitches. The separate held sweep used a trusted mouse drag in WebKit and a trusted touchscreen drag in Chromium. Lifting after the result appeared left the result open on both. Idle, active pause, resume, reset, alternate finish, mute, partial and full save reload, final wrap and landscape control bounds passed. The first-clear wall times start with the tuning gesture.
-
-The final default phone check exited 0 with zero browser errors, external requests, telemetry requests or telemetry storage writes. The shared kit self-test also passed on both profiles before and after the page changes. The six screenshots from each engine were inspected, including both finishes, the landscape layout and the two completed prints. During development an early screenshot put the hint in the middle of the rail. The fingertip now points to the opening pitch even after rotation. Faceted crystal clusters give the deposited salt enough width to distinguish it from the etched line.
-
-**Unverified.** No unaided first-time player has tried the opening. Listening quality, finger feel and sustained frame rate on physical phones are unmeasured. The checks served the files locally.
+Headless WebKit (iPhone 13) and Chromium (Pixel 7) each cleared 6/6 through trusted touches; the opening notch printed in 0.967 simulated seconds on both. Screenshots of both finishes, landscape and the prints were inspected. **Unverified:** no unaided first-time player has tried the opening; listening quality, finger feel and frame rate on physical phones are unmeasured.
 
 ## Play recording (2026-11-24)
 
@@ -62,13 +45,7 @@ Records under `night-saltplate` (`kit/lab.js`). One run for each plate: it start
 
 The owner played this page on a phone and said "saltplate but improve and extend". This pass does both.
 
-### Before: the five weakest things (played at 390 x 844 and 320 x 568 before any change)
-
-1. The header (title, instruction, recording notice) took about 40% of a short phone. At 320 x 568 the page scrolled 59 px and the plate was 226 px wide.
-2. The first seconds were still. Plate 1 was solved by tapping the copper mark in about 1 s, with nothing to watch first.
-3. The print was two quiet sine tones and a line of text.
-4. A pure sine at 110 to 200 Hz is close to silent on a phone speaker. The plate itself made no sound.
-5. Six square plates, all played the same way (sweep the tuner). No daily figure, no free play, nothing to show anyone.
+Before (played at 390 x 844 and 320 x 568): the header took 40% of a short phone and the page scrolled; the first seconds were still; the print was two quiet sines; a pure sine under 200 Hz is near silent on a phone speaker; six plates all played the same way, with no daily, free play or picture.
 
 ### What was built
 
@@ -168,3 +145,16 @@ A blind playtest printed the daily in 1.2 s from a pitch learned on plate 7: eve
 ## 2026-12-21 — lab-4zh7, lab-xtwm, lab-b5hr
 
 On plates 7–18, `sim.js` now blends pitch proximity with grain fit for Impression below the print threshold. Printing and recorded match still use grain fit alone. The gold mark tracks the displayed meter. `bots.mjs` checks the approach from both sides on plates 8, 9, 10 and 15. At 350 Hz on plate 16 it counts eight salt rays and eight powder heaps. The reported ten sectors remain unconfirmed visually. `check.mjs` covers named controls, 1 Hz steps and keeping the finger on retry. The default time limits are unchanged.
+
+## 2026-12-22 — tester features (lab-pk1w, lab-hqr9)
+
+- **Tune by dragging on the plate.** A sideways drag on the plate moves the pitch from where it is, at the rail's own Hz per px (the thumb's travel, `tuner width - 32`), in the slider's 1/1000 steps. Chosen over a dial: a dial puts the hand over the figure, needs a centre to aim at, and plate 11 already uses a turn round the rim for the bow; a sideways drag starts anywhere, matches the rail under it (right is higher) and works one-handed. Relative, not absolute, so a touch never jumps the pitch (the Stiff Plate needs a slide). A tap or a drag under 8 px (`DEAD`) changes nothing and does not start the ring, the daily clock or the Shaker's loss. Plates with a bow or a finger (10, 11, 13, 18) and the instrument keep the plate for that tool. On by default with no setting: the plate took no touches on these plates before, the page does not scroll, and the plate is already the kit's no-zoom surface. It is input parity, not precision: same rate and steps as the slider. Run summaries carry `plateDrags` (drags per run) so use can be read from the lab.
+- **The cue.** Kit `hint` kind `drag` on the plate (a finger sliding along a track; under reduced motion a still copy with "Drag across the plate to tune"), 2.2 s into the first plate that is not plate 1 and has no tool (not on the timed daily figure). It goes for good on the first plate drag or after 5.6 s on screen. New key `night-saltplate:hint-drag`.
+- **1 Hz.** The −1 / +1 buttons already existed (44 x 44). New: the minus and plus (or =) keys do the same; the `?keys=1` line says so; a hyphen typed in a text field stays text. Arrows still step 1% of the rail (3.3 Hz).
+- **Spoken pitch.** `aria-valuetext` "231 Hz" was already set, but Chromium's accessibility tree still gave the slider's value and range as the rail's 0 to 1000. The slider now also carries `aria-valuemin` 110, `aria-valuemax` 440 and `aria-valuenow` (the Hz); the tree then reads 112 in 110 to 440 (checked through CDP). The input's own value and steps are unchanged. Not heard with a real screen reader.
+- **Printed mark.** Cleared plates in the plate list carry a ringed tick; a screen reader hears "02 Diagonal · printed".
+- **Tuner and the edge.** The page's bottom padding went from 10 to 24 px (still the safe-area inset where that is larger), so the tuner's box ends 32.7 px above the edge instead of 18.7 and its thumb about 40. Portrait phones under 700 px tall get 18 px (26.7 under the tuner), because the check holds the plate to 250 px at 320 x 568: it is 254 there (262 before). Plate width is unchanged at 360 x 740 and 390 x 844.
+- **Pause on results.** The Pause button (and P / Escape) now opens the card over a print or a shaken-off plate, and Resume goes back to the result; leaving the tab still pauses play only. The result card stays under the pause card and the plate list, and follows a language change made there (`resultWords`).
+- `check.mjs`: `testerFeatures` (named steps for each of the above, old keys byte-identical, the run's `plateDrags`). With the dead zone removed, "a tap on the plate changes nothing" fails (tried). A third argument runs one part alone (`check.mjs chromium tester`). `checkBounds` accepts 43.99 px: on main the Turkish 320 px result card measured 43.99997 and the check failed.
+- Review fixes (same day): a plate drag adds to the pitch as it is now (a key or the slider used mid-drag is kept); a drag ends on lost capture and a move with no button down tunes nothing; the plate list opened from Pause closes back to Pause, on a result too; the cue's words follow a language change and the cue is placed again when the screen turns; `check.mjs` refuses an unknown part name.
+- Sim, daily, saves and `bots.mjs` output unchanged. Not verified: a real thumb on a real phone; whether the cue is noticed.

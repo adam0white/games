@@ -15,6 +15,7 @@ import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { askedDay } from '../../kit/seed.js';
 import { utcDay } from '../../kit/daily.js';
+import { settings as choices } from '../../kit/settings.js';
 
 playZoom({ surface: '#c, .pad' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const t = WORDS.t;
@@ -23,6 +24,8 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const landscape = matchMedia('(orientation: landscape) and (max-height: 480px)');
 // Storage. `night-bells:save` keeps main's format exactly (stars for nights 1-8). New state has new keys.
 const KEY = 'night-bells:save', MORE = 'night-bells:more', MUSIC = 'night-bells:music', DAILY = 'night-bells:daily';
+// Polish round 2026-12-22, new keys: the run of days the daily was rung on, and the longest run of true rings.
+const STREAK = 'night-bells:streak', RECORDS = 'night-bells:records';
 const HINT_LIFT = 20, HINT_HEIGHT = 53;
 const palettes = {
   amber: { sky:'#111e30', horizon:'#334956', stone:'#304150', edge:'#4d5d65', accent:'#ffcd75', ink:'#f9e7be', panel:'#192b3e', bells:['#f4c878','#98cebf','#d5aece'] },
@@ -84,6 +87,33 @@ function storeMore() {
   if (disk && Array.isArray(disk.stars)) more.stars = more.stars.map((v, i) => Math.max(v, starOk(disk.stars[i])));
   return writeJson(MORE, more);
 }
+// Days in a row the daily peal was rung (won, at normal speed), by UTC day. `night-bells:streak` {v:1, day, n, best}.
+const dayBefore = day => utcDay(new Date(Date.parse(day + 'T00:00:00Z') - 864e5));
+const dayAfter = day => utcDay(new Date(Date.parse(day + 'T00:00:00Z') + 864e5));
+// The stored run. A record dated more than one day ahead of the clock (a device whose clock was wrong) counts as absent,
+// so it never blocks a win; its `best` is kept. One day ahead is a peal finished just before the clock was put back.
+function streakKept() {
+  const d = readJson(STREAK);
+  if (!(d?.v === 1 && validDay(d.day) && Number.isInteger(d.n) && d.n > 0)) return { n: 0, best: 0, day: '' };
+  const best = Math.max(Number.isInteger(d.best) ? d.best : 0, d.n);
+  return d.day > dayAfter(utcDay()) ? { n: 0, best, day: '' } : { n: d.n, best, day: d.day };
+}
+// The run to show now: alive while its last day is today or yesterday.
+function streakNow() { const d = streakKept(); return d.day && d.day >= dayBefore(utcDay()) ? d : { ...d, n: 0 }; }
+// One rule for a win credited to day D (the day the run was started for) against the stored {day, n}: D equal to day or
+// earlier leaves the record untouched (a replay, an older day or a clock put back never reduces a run); D = day + 1
+// gives n + 1; anything else starts at 1. Returns the run to show: the new count only when the write was read back.
+// Accepted limit: with two tabs, winning the 24th and then finishing the 23rd keeps the run the 24th started.
+function streakWin(day) {
+  const d = streakKept();
+  if (d.day && day <= d.day) return streakNow().n;
+  const n = d.day && day === dayAfter(d.day) ? d.n + 1 : 1;
+  writeJson(STREAK, { v: 1, day, n, best: Math.max(d.best, n) });
+  const kept = readJson(STREAK);
+  return kept?.day === day && kept.n === n ? n : streakNow().n;
+}
+// The longest unbroken run of true rings at normal speed, any mode. `night-bells:records` {v:1, combo}.
+const comboBest = () => { const d = readJson(RECORDS); return d?.v === 1 && Number.isInteger(d.combo) && d.combo > 0 ? d.combo : 0; };
 const star = n => n <= CLASSIC ? save.stars[n - 1] : more.stars[n - CLASSIC - 1];
 function setStar(n, v) { if (n <= CLASSIC) save.stars[n - 1] = Math.max(save.stars[n - 1], v); else { more.stars[n - CLASSIC - 1] = Math.max(more.stars[n - CLASSIC - 1], v); storeMore(); } }
 const unlocked = () => { let n = 1; while (n < LEVELS && star(n)) n++; return n; };
@@ -122,8 +152,39 @@ function applyPalette() {
 const rec = home(lab('night-bells', { lang: WORDS.lang, notice: 'b' }), { back: ['#menu .card', '#end .card'], lang: WORDS.lang });
 slowPace(rec); // ?labPace, agent runs only
 keyLine(() => t('keys')); // shown only with ?keys=1
-let running = false;
-function recStart(level, endless) { running = true; rec.start({ level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
+// Bells: Normal / Slow (kit/settings.js; new key `night-bells:set:bells`, default normal). Slow gives the rules half the
+// real time (the same fixed steps, so nothing in sim.js changes). A slow run is practice: it is fixed at the run's start and
+// writes no stars, best, tries, hint or daily record, and its lab record ends 'practice' (never a win on the home).
+const SLOW = .5;
+const set = typeof choices === 'function' ? choices('night-bells', { bells: { values: ['normal', 'slow'], def: 'normal' }, tick: { values: ['off', 'on'], def: 'off' } }, { rec })
+  : { get: () => 'normal', set() {}, snapshot: () => ({}) }; // scripts/night-bells.test.mjs runs this file with its imports taken out
+let slow = false;
+// Wildcard (2026-12-22): Ticking bells. A soft tick at the top of every swing a bell may ring on, so the beat can be heard
+// as well as seen. A setting, off by default (`night-bells:set:tick`); it changes no rule, and the run's record carries it.
+const TICK = 'night-bells:set:tick';
+let tickOn = set.get('tick') === 'on', padKey = false, byKey = false;
+const ticking = () => tickOn;
+// The speed this page is showing (the menu button and its practice line). Every start uses it as it is at the press, so
+// a run is never scored under a card that promised practice. It follows another tab's change (`storage`, and a look at
+// the key when the page comes back), and the run's record says the speed the run used (review 2026-12-22, round 2).
+const BELLS = 'night-bells:set:bells';
+let shown = set.get('bells');
+function syncBells() {
+  const v = read(BELLS);
+  if ((v !== 'slow' && v !== 'normal') || v === shown) return;
+  shown = v; if (mode === 'menu') drawMenu(); else labels();
+}
+// The ticking setting follows another tab the same way, so the button never disagrees with what a run does.
+function syncTick() { const v = read(TICK); if ((v !== 'on' && v !== 'off') || (v === 'on') === tickOn) return; tickOn = v === 'on'; labels(); }
+// A menu left open past 00:00 UTC shows the new day's peal and run of days when the page comes back. The same day
+// rebuilds nothing: a rebuilt list would drop keyboard focus from its buttons.
+function syncDay() { if (mode !== 'menu') return; if ((asked || utcDay()) === today) return bestLine(); selectDay(); drawMenu(); }
+addEventListener('storage', e => { if (!e.key || e.key === BELLS) syncBells(); if (!e.key || e.key === TICK) syncTick(); if ((!e.key || e.key === STREAK) && mode === 'menu') bestLine(); });
+addEventListener('visibilitychange', () => { padKey = false; syncBells(); syncTick(); syncDay(); }); addEventListener('pageshow', () => { syncBells(); syncTick(); syncDay(); });
+addEventListener('blur', () => { padKey = false; });
+let running = false, started = null;
+function recStart(level, endless) { running = true; started = { ...set.snapshot(), bells: slow ? 'slow' : 'normal', pace: slow ? SLOW : 1, tick: tickOn ? 'on' : 'off' }; // the speed and ticking this run uses, each read once at its start
+  rec.start({ ...started, level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
 function recEnd(outcome, extra) {
   if (!running) return; running = false;
   rec.end(outcome, { level: s.level, endless: !!s.endless, daily: s.daily || '', t: Math.round(s.t*10)/10, hits: s.hits, harmony: s.harmony, chords: s.chords, misses: s.misses, score: Math.floor(s.score), ...extra });
@@ -133,16 +194,26 @@ function labels() {
   for (const id of ['sound1','sound2']) { $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(save.sound)); }
   for (const id of ['music1','music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); $(id).disabled = !save.sound; }
   $('daily').textContent = t('daily'); $('endless').textContent = t('endless');
+  const slowOn = shown === 'slow';
+  $('bells').textContent = t(slowOn ? 'bellsSlow' : 'bellsNormal'); $('bells').setAttribute('aria-pressed', String(slowOn));
+  $('tick').textContent = t(ticking() ? 'tickOn' : 'tickOff'); $('tick').setAttribute('aria-pressed', String(ticking())); $('tick').disabled = !save.sound;
   for (let i = 0; i < 3; i++) $('pad'+i).setAttribute('aria-label', t('ring', { n: i + 1 }));
   document.title = t('title');
 }
 function menu() {
   recEnd('quit'); stopReplay();
   selectDay();
-  queue = []; activePointer = null; song?.set({ on: false }); snd.hold();
+  queue = []; activePointer = null; fx = []; burst = 0; song?.set({ on: false }); snd.hold();
   s = create(3, 17); show('menu');
   selected = Math.min(selected, unlocked()); chapter = chapterOf(selected);
   drawMenu(); layout(); measureMenu();
+}
+// The line under the modes: the best, today's peal and the run of days. Its text alone is refreshed when another tab
+// wins a day (the lists are not rebuilt, so keyboard focus stays where it is).
+function bestLine() {
+  const days = streakNow().n;
+  $('best').textContent = shown === 'slow' ? t('slowMenu') : days >= 2 ? t('bestShort', { n: save.best }) + ' · ' + t('streakMenu', { n: days })
+    : t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
 }
 function drawMenu() {
   const open = unlocked();
@@ -155,13 +226,16 @@ function drawMenu() {
   $('levels').replaceChildren();
   for (let i = (chapter - 1) * 8 + 1; i <= chapter * 8; i++) {
     const b = document.createElement('button'), done = star(i) > 0;
-    b.dataset.level = i; b.textContent = done ? '✦ '+i : String(i); b.disabled = i > open;
+    b.dataset.level = i; b.textContent = String(i); b.disabled = i > open;
+    // A rung night shows its stars under its number: three are worth going back for.
+    if (done) { const pips = document.createElement('small'); pips.textContent = '✦'.repeat(star(i)) + '✧'.repeat(3 - star(i)); pips.setAttribute('aria-hidden', 'true'); b.append(pips); }
     b.className = (done ? 'done ' : '') + (selected === i ? 'selected' : '');
-    b.setAttribute('aria-label', t(done ? 'levelDone' : 'level', { n: i }));
-    b.onclick = () => { selected = i; start(i, false); }; $('levels').append(b);
+    b.setAttribute('aria-label', done ? t('levelStars', { n: i, s: star(i) }) : t('level', { n: i }));
+    b.onclick = () => { selected = i; start(i, false, false, shown); }; $('levels').append(b);
   }
-  $('best').textContent = t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
-  $('play').setAttribute('aria-label', t('play', { n: selected }));
+  $('best').className = shown === 'slow' ? 'warn' : ''; $('menu').dataset.slow = shown === 'slow' ? '1' : ''; // shown in landscape too, where the best line is left out
+  bestLine();
+  $('play').textContent = '▶  ' + t('playShort', { n: selected }); $('play').setAttribute('aria-label', t('play', { n: selected }));
   labels();
 }
 function rank(i) { return s.bells.filter(b => b.length > s.bells[i].length).length; } // the longest bell is the lowest note
@@ -170,42 +244,62 @@ function startSong() {
   const on = save.sound && musicOn;
   if (song) { if (on) { song.start(s.seed); songAt = 0; songRun = s; } song.set({ on, progress: 0, danger: 0, light: 1 }); }
 }
-function start(level, endless, isDaily = false) {
+// pace: 'slow' or 'normal', always given: the speed the page showed at the press, or the one a result-card button names.
+function start(level, endless, isDaily, pace) {
   recEnd('quit'); stopReplay();
   if (isDaily) selectDay();
   picture = null;
   const seed = isDaily ? dayNumber(today) : Number(query.get('seed')) || ((save.tries + 1) * 9137);
   s = isDaily ? create(1, seed, false, dailySpec(today)) : create(level, seed, endless);
-  save.tries++; store();
+  slow = pace === 'slow'; rangSlow = false; syncTick(); runCombo = 0; lowSeen = [false, false, false]; apexAt = [];
+  if (!slow) { save.tries++; store(); }
   queue = []; activePointer = null; fx = []; strikes = []; burst = 0; accumulator = 0; ropeFlash = 0; pops.fill(0); last = performance.now();
   snd.unlock(); snd.release(); startSong();
   recStart(s.level, !!endless); show('play'); layout();
 }
-function pause() { if (mode !== 'play') return; queue = []; activePointer = null; accumulator = 0; snd.hold(); show('paused'); }
+function pause() { if (mode !== 'play') return; padKey = false; queue = []; activePointer = null; accumulator = 0; snd.hold(); show('paused'); }
 function resume() {
   if (mode !== 'paused') return; queue = []; last = performance.now(); accumulator = 0; snd.unlock(); snd.release(); show('play');
   if (save.sound && musicOn && songRun !== s) startSong();
 }
 const ideaKey = () => s.daily && s.idea === 'handstroke' ? 'idea_handstroke3' : 'idea_' + s.idea;
+// A bell close to falling quiet (shown, never a rule): its arc turns red and the cue names it. Night 9 starts low by design.
+const lowAt = () => s.fade * 2.2;
+// Of several low bells, the one nearest to falling quiet.
+function lowBell() {
+  let at = -1;
+  if (s.canFade || s.endless) s.bells.forEach((b, i) => { if (!b.free && b.energy < lowAt() && (at < 0 || b.energy < s.bells[at].energy)) at = i; });
+  return at;
+}
 function cue() {
-  let key = '';
+  let key = '', n = 0;
   if (mode === 'play') {
-    const full = !s.endless && s.lights >= s.target;
-    if (full && s.hold && !s.over) key = s.wake && !s.woke ? 'heldWake' : s.chords < s.chordNeed ? 'heldChord' : s.harmony < s.need ? 'held' : '';
-    else if (s.t < 9 && !(s.level === 1 && !s.daily && !s.endless)) key = ideaKey();
+    const full = !s.endless && s.lights >= s.target, campaign = !s.daily && !s.endless;
+    // A bell about to fall quiet comes before every other line, the night's idea too (night 9 can fade in four seconds).
+    n = s.over ? 0 : lowBell() + 1;
+    if (n) key = 'lowBell';
+    else if (full && s.hold && !s.over) key = s.wake && !s.woke ? 'heldWake' : s.chords < s.chordNeed ? 'heldChord' : s.harmony < s.need ? 'held' : '';
+    else if (s.t < 9 && !(s.level === 1 && campaign)) key = ideaKey();
+    // The lessons the fail card used to give first: the dot (night 1, after the first ring) and the arc (night 2, after its idea).
+    if (!key && !s.over) {
+      key = campaign && s.level === 2 && s.t < 19 ? 'teachSwing' : campaign && s.level === 1 && s.hits > 0 && s.hits < 6 ? 'teachDot' : '';
+    }
   }
-  if (key === cueKey) return;
-  cueKey = key; objective.hidden = !key;
-  objective.textContent = !key ? '' : (s.daily && key.startsWith('idea_') ? t('daily_lead') : '') + t(key);
+  if (key + n === cueKey) return;
+  cueKey = key + n; objective.hidden = !key;
+  objective.textContent = !key ? '' : (s.daily && key.startsWith('idea_') ? t('daily_lead') : '') + t(key, { n });
 }
 // A daily result a ranks above b: a win above a loss, then more points (an equal score replaces, as before).
+const grade3 = misses => misses === 0 ? 3 : misses < 4 ? 2 : 1; // stars for a rung night, by mistimed taps
 const better = (a, b) => (!!a.won !== !!b.won) ? !!a.won : Math.floor(a.best) >= Math.floor(b.best);
 const lights = () => Math.min(s.target, Math.floor(s.lights));
 function finish() {
   queue = []; activePointer = null; song?.set({ on: false });
   const isDaily = !!s.daily;
-  const stars = s.won && !s.endless && !isDaily ? (s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1) : 0;
-  if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
+  const stars = s.won && !s.endless && !isDaily && !slow ? grade3(s.misses) : 0;
+  const marks = s.won && !s.endless && !slow ? grade3(s.misses) : 0; // shown on the card: a daily is graded the same way, though it saves no stars
+  if (slow) { /* practice: nothing is saved */ }
+  else if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
   else if (isDaily) {
     // The record is merged with the latest one saved for this day, and a win outranks any loss: a loss with more points
     // no longer replaces a win, so the saved best is the best win's score (review 2026-12-07 F4). A tab left open past its
@@ -224,31 +318,51 @@ function finish() {
     // A future-dated record still cannot block a normal run for the current UTC day.
     if (!valid || disk.day <= today || (!asked && today === utcDay())) writeJson(DAILY, daily);
   } else if (s.won) { setStar(s.level, stars); selected = Math.min(LEVELS, s.level + 1); }
-  store();
-  if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
-  if (s.endless) rec.event('endless-finished', { score: Math.floor(s.score), best: save.best });
-  if (isDaily) rec.event('daily-finished', { day: s.daily, idea: s.idea, won: s.won, score: Math.floor(s.score) });
-  recEnd(s.won ? 'won' : 'lost', s.won && !s.endless && !isDaily ? { stars } : {});
+  if (!slow) {
+    store();
+    if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
+    if (s.endless) rec.event('endless-finished', { score: Math.floor(s.score), best: save.best });
+    if (isDaily) rec.event('daily-finished', { day: s.daily, idea: s.idea, won: s.won, score: Math.floor(s.score) });
+  }
+  recEnd(slow ? 'practice' : s.won ? 'won' : 'lost', slow ? { practice: true, won: s.won } : s.won && !s.endless && !isDaily ? { stars } : {});
   show('end');
-  $('endMark').textContent = s.won ? (isDaily ? '✦' : '✦ '.repeat(stars).trim()) : '☾';
-  $('endLabel').textContent = s.endless ? t('endlessLabel') : isDaily ? t('pictureDaily', { day: dayLabel(today) }) : s.won ? t('nightDone', { n: s.level }) : t('quiet');
-  $('endTitle').textContent = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : isDaily && s.won ? t('dailyDone') : s.won ? (s.level === LEVELS ? t('awake') : t('brighter')) : t('oneMore');
+  $('endMark').textContent = slow && s.won ? '✧' : s.won ? ('✦ '.repeat(marks) + '✧ '.repeat(3 - marks)).trim() : '☾';
+  $('endLabel').textContent = slow ? t('practiceLabel') : s.endless ? t('endlessLabel') : isDaily ? t('pictureDaily', { day: dayLabel(today) }) : s.won ? t('nightDone', { n: s.level }) : t('quiet');
+  $('endTitle').textContent = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : slow && s.won ? t('practiceWon') : isDaily && s.won ? t('dailyDone') : s.won ? (s.level === LEVELS ? t('awake') : t('brighter')) : t('oneMore');
   $('endLine').textContent = s.endless ? t('lineEndless', { best: save.best, hits: s.hits, together: s.harmony })
-    : t(s.bells.length > 1 ? 'line' : 'lineOne', {
-      count: s.won ? t('lightsN', { n: lights() }) : t('ringsN', { n: s.hits }),
-      together: s.harmony + s.chords, secs: s.t.toFixed(1),
-    });
+    // A loss counts what the HUD counted (lights of the target), then the rings and mistimed taps that made it (lab-l5i5:
+    // the HUD said 2 / 28 and the card "5 rings").
+    : !s.won ? t('lineLost', { n: lights(), of: s.target, rings: s.hits, misses: s.misses, together: s.harmony + s.chords, secs: s.t.toFixed(1) })
+    : t(s.bells.length > 1 ? 'line' : 'lineOne', { count: t('lightsN', { n: lights() }), together: s.harmony + s.chords, secs: s.t.toFixed(1) });
+  $('endPractice').hidden = !slow; $('endPractice').textContent = slow ? t('practiceNote') : '';
+  // What to come back for: the third star, the run of days, the longest run of true rings. Practice earns none of them.
+  const extra = [];
+  if (marks && marks < 3) extra.push(t('starsWhy', { n: s.misses }));
+  if (!slow && isDaily && s.won && !asked) { const n = streakWin(today); if (n >= 2) extra.push(t('streak', { n })); }
+  if (!slow && runCombo >= 3) {
+    const was = comboBest();
+    if (runCombo > was) writeJson(RECORDS, { v: 1, combo: runCombo });
+    const kept = comboBest(); // "a new best" only when the write was read back; else the stored best
+    extra.push(t('runLine', { n: runCombo }) + (!was ? '' : ' · ' + (runCombo > was && kept === runCombo ? t('runNew') : t('runBest', { n: kept }))));
+  }
+  $('endMore').hidden = !extra.length; $('endMore').textContent = extra.join('\n');
   const why = $('endWhy'); why.hidden = s.won || s.endless;
   if (!why.hidden) why.textContent = s.why === 'time' ? t('whyTime', { n: lights(), of: s.target }) : t('whyFaded', { n: (s.faded ?? 0) + 1 });
   // A loss has one way to try again: the primary button. A win keeps Again beside Next.
-  $('next').textContent = s.won && !s.endless && !isDaily ? (s.level < LEVELS ? t('next') : t('endlessNext')) : s.won ? t('again') : t('retry');
-  $('retry').hidden = !s.won || isDaily;
-  $('replay').hidden = !s.won || !strikes.length; $('share').hidden = !isDaily;
+  // After slow practice the way on is the same bells at normal speed: the primary button on a win, a small one on a loss.
+  // A loss at normal speed offers the slow bells.
+  $('next').textContent = slow && s.won ? t('toNormal') : s.won && !s.endless && !isDaily ? (s.level < LEVELS ? t('next') : t('endlessNext')) : s.won ? t('again') : t('retry');
+  $('retry').hidden = !s.won || (isDaily && !slow);
+  $('pace').hidden = s.won; $('pace').textContent = slow ? t('toNormal') : t('trySlow');
+  $('replay').hidden = !s.won || !strikes.length; $('share').hidden = !isDaily || slow;
   tomorrow('#end .card', { on: isDaily, zone: 'utc', day: typeof s.daily === 'string' ? s.daily : '', lang: WORDS.lang });
   $('tuneLine').hidden = !s.won || !strikes.length; $('tuneText').textContent = t('tune');
   $('toast').hidden = true;
   if (s.won) { chime(-1); playTune(); buzz([25, 50, 25, 50, 60]); } else buzz([70, 50, 70]);
-  if (isDaily) {
+  // A run played by keys: the card's main button takes focus once the last key press has passed.
+  // Once, and only while focus is still on the page or the play surface: a control the player has moved to keeps it.
+  if (byKey) { const run = s; setTimeout(() => { const a = document.activeElement; if (s === run && mode === 'end' && (!a || a === document.body || a === cv || a.classList?.contains('pad'))) $('next').focus({ preventScroll: true }); }, 700); }
+  if (isDaily && !slow) {
     const run = s;
     makePicture().then(p => { if (s === run) picture = p; });
   }
@@ -279,7 +393,7 @@ function tickReplay() {
   const now = performance.now() / 1000 - replay.t0;
   while (replay.k < replay.notes.length && replay.notes[replay.k].at <= now) {
     const n = replay.notes[replay.k], rankK = Math.floor(replay.k / replay.notes.length * 88);
-    if (save.sound) bellVoice(n.f, .8);
+    if (save.sound && now - n.at < .5) bellVoice(n.f, .8); // a tab that was hidden catches up in silence, not in one crash
     replayFlash[n.i] = .28; spark(n.i, rankK); $('tuneDots').children[replay.k]?.classList.add('on'); replay.k++;
   }
   if (replay.k >= replay.notes.length && now > replay.notes[replay.notes.length - 1].at + 1) replay = null;
@@ -314,10 +428,10 @@ async function makePicture() {
     return blob ? new File([blob], `night-bells-${today}.png`, { type: 'image/png' }) : null;
   } catch { return null; }
 }
-// Share today (kit/daycard.js): the day's best peal as a card, rang the village bright or not, its rings and its
-// together strikes; never the idea, the seed or when each bell rang. With the picture where the share sheet takes files,
+// Share today (kit/daycard.js): the day's best peal as a card, its stars (three for no mistimed tap, none for a lost
+// peal; one square before 2026-12-22), its rings and its together strikes; never the idea, the seed or when each bell rang. With the picture where the share sheet takes files,
 // else the card alone, through the share sheet or the clipboard (until 2026-11-30 a desktop downloaded the picture).
-const dayText = () => dayCard({ game: 'night-bells', day: today, lang: WORDS.lang(), marks: [daily.won ? 'hit' : 'miss'], parts: [{ n: daily.rings, unit: 'rings' }, { n: daily.together, unit: 'together' }] });
+const dayText = () => dayCard({ game: 'night-bells', day: today, lang: WORDS.lang(), marks: [0, 1, 2].map(i => daily.won && i < grade3(daily.misses) ? 'star' : 'nostar'), parts: [{ n: daily.rings, unit: 'rings' }, { n: daily.together, unit: 'together' }] });
 async function shareDaily() {
   const text = dayText();
   rec.event('share', { what: 'daily', picture: !!picture });
@@ -335,23 +449,39 @@ for (const id of ['music1','music2']) $(id).onclick = () => {
   musicOn = !musicOn; write(MUSIC, musicOn ? '1' : '0'); labels();
   if (mode === 'play' || mode === 'paused') { snd.unlock(); if (mode === 'play') startSong(); }
 };
-$('play').onclick = () => start(selected, false); $('endless').onclick = () => start(1, true); $('daily').onclick = () => start(1, false, true);
+$('play').onclick = () => start(selected, false, false, shown); $('endless').onclick = () => start(1, true, false, shown); $('daily').onclick = () => start(1, false, true, shown);
 $('pause').onclick = pause; $('resume').onclick = resume; $('quit').onclick = menu; $('toMenu').onclick = menu;
-const again = () => s.daily ? start(1, false, true) : start(s.level, s.endless);
-$('retry').onclick = again;
-$('next').onclick = () => s.won && !s.endless && !s.daily ? (s.level < LEVELS ? start(s.level + 1, false) : start(1, true)) : again();
+// A result card's buttons start the speed they name: Again and Try again keep this run's speed, whatever another tab
+// has stored since; Normal speed and Try slow bells set the setting and pass the speed on (review 2026-12-22).
+const again = (pace = slow ? 'slow' : 'normal') => s.daily ? start(1, false, true, pace) : start(s.level, s.endless, false, pace);
+$('retry').onclick = () => again();
+const setBells = v => { set.set('bells', v); shown = v; if (mode === 'menu') drawMenu(); else labels(); };
+$('next').onclick = () => {
+  if (slow && s.won) { setBells('normal'); return again('normal'); }
+  if (s.won && !s.endless && !s.daily) return s.level < LEVELS ? start(s.level + 1, false, false, 'normal') : start(1, true, false, 'normal');
+  again();
+};
+$('pace').onclick = () => { const pace = slow ? 'normal' : 'slow'; setBells(pace); again(pace); };
+$('bells').onclick = () => setBells(shown === 'slow' ? 'normal' : 'slow');
+$('tick').onclick = () => { tickOn = !tickOn; set.set('tick', tickOn ? 'on' : 'off'); labels(); }; // no preview: the pause card holds the sound
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
 for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
 onLeave(pause);
-const learning = () => mode === 'play' && !s.endless && !s.daily && s.level === 1;
+let rangSlow = false; // a practice run has rung true: its hand goes away, but the hint is kept for a normal run
+const learning = () => mode === 'play' && !s.endless && !s.daily && s.level === 1 && !rangSlow;
 function tap(i) { if (mode !== 'play' || i >= s.bells.length || s.bells[i].free || queue.length) return; queue.push(i); snd.unlock(); }
+// Space or Enter on a focused pad rings as the key goes down, once. Before, on a night of two or three bells Space on a
+// focused pad rang only when the key came up (the button's click), late by the length of the press.
 for (let i = 0; i < 3; i++) {
-  $('pad'+i).addEventListener('pointerdown', e => { e.preventDefault(); if (!e.isPrimary || activePointer !== null) return; activePointer = e.pointerId; tap(i); });
-  $('pad'+i).addEventListener('click', e => { if (e.detail === 0) tap(i); });
+  $('pad'+i).addEventListener('pointerdown', e => { e.preventDefault(); byKey = false; if (!e.isPrimary || activePointer !== null) return; activePointer = e.pointerId; tap(i); });
+  $('pad'+i).addEventListener('keydown', e => { if (e.key !== ' ' && e.key !== 'Enter') return; e.preventDefault(); padKey = true; byKey = true; if (!e.repeat) tap(i); });
+  $('pad'+i).addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') setTimeout(() => { padKey = false; }); });
+  $('pad'+i).addEventListener('blur', () => { padKey = false; }); // a key let go after the pad lost focus or was hidden sends no keyup here
+  $('pad'+i).addEventListener('click', e => { if (e.detail === 0 && !padKey) tap(i); });
 }
 cv.addEventListener('pointerdown', e => {
-  if (!e.isPrimary || activePointer !== null || mode !== 'play') return; e.preventDefault();
+  if (!e.isPrimary || activePointer !== null || mode !== 'play') return; e.preventDefault(); byKey = false;
   let best = -1, d = Infinity;
   positions.forEach((p, i) => { const n = Math.hypot(e.clientX - p.x, e.clientY - p.y); if (!s.bells[i]?.free && n < d && n < p.hitRadius) { best = i; d = n; } });
   if (best >= 0) { activePointer = e.pointerId; tap(best); }
@@ -360,8 +490,9 @@ for (const type of ['pointerup','pointercancel']) addEventListener(type, e => { 
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { e.preventDefault(); mode === 'play' ? pause() : resume(); return; }
   if (e.repeat) return;
-  const i = Number(e.key) - 1; if (i >= 0 && i < 3) { e.preventDefault(); tap(i); }
-  if (e.code === 'Space' && mode === 'play' && s.bells.filter(b => !b.free).length === 1) { e.preventDefault(); tap(s.bells.findIndex(b => !b.free)); }
+  const onPad = !!e.target?.classList?.contains('pad'); // the pad's own handler rings it
+  const i = Number(e.key) - 1; if (i >= 0 && i < 3) { e.preventDefault(); byKey = true; tap(i); }
+  if (e.code === 'Space' && !onPad && mode === 'play' && s.bells.filter(b => !b.free).length === 1) { e.preventDefault(); byKey = true; tap(s.bells.findIndex(b => !b.free)); }
 });
 // The hand stays until Night 1's first bell rings true: a miss or another key does not put it away (review 2026-12-07 F6).
 const help = hint($('pad0'), { kind:'tap', key:'night-bells:hint', when:learning, played:save.stars[0] > 0, delay:1600, label:t('hint'), manual:true });
@@ -386,17 +517,28 @@ function spark(i, rankK) {
 const buzz = pattern => { if (!reduced && save.sound) try { navigator.vibrate?.(pattern); } catch {} };
 // How well a strike was timed, said above the bell: quality is 1 at the very top of the swing, 0 at the window's edge (no word there).
 const grade = q => q >= .7 ? 'perfect' : q >= .35 ? 'good' : 'edge';
+let runCombo = 0, lowSeen = [false, false, false], apexAt = [];
+// One word at a time above a bell: a new word takes the old one's place, and on a three-bell night the middle bell's
+// words sit a row higher, so neighbours' words ("Tam vaktinde ×19") do not run into each other.
+function say(i, text, c, life) {
+  const p = positions[i]; if (!p) return;
+  fx = fx.filter(f => f.kind !== 'word' || f.bell !== i);
+  fx.push({ kind: 'word', bell: i, x: p.x, y: p.y - 34 - (s.bells.length === 3 && i === 1 ? 18 : 0), t: 0, life, c, text });
+}
+function tickSound(i) { if (save.sound) snd.tone(FIXED[Math.min(2, i < s.bells.length ? rank(i) : 0)] * 2, .03, .02, 'triangle'); }
+// A mistimed tap: the clapper lands on a bell that is not there yet. A dull knock under the bells' register.
+function knock() { if (!save.sound) return; snd.tone(98, .13, .05, 'triangle', -28); snd.noise(.045, .035, 420); }
 function litShare() { return s.endless ? Math.min(1, s.score / 50) : Math.min(1, s.lights / Math.max(1, s.target)); }
 function update() {
   step(s, queue.splice(0, 1));
   for (const e of s.events) {
     if (e.type === 'hit') {
-      if (learning()) help.done();
+      if (learning()) { if (slow) rangSlow = true; else help.done(); } // practice does not write the hint key, and leaves the hint for a normal run
       voice = 'silent'; const f = chime(e.index); strikes.push({ i: e.index, t: s.t, f, voice });
       const p = positions[e.index]; if (p && !reduced) fx.push({ kind: 'ring', x: p.x, y: p.y, t: 0, life: .8, c: palette.bells[e.index] });
       spark(e.index, Math.round(litShare() * 88) - 1); ringTime = s.t;
-      const word = grade(e.quality);
-      if (p && word !== 'edge') fx.push({ kind: 'word', x: p.x, y: p.y - 34, t: 0, life: .7, c: palette.bells[e.index], text: t(word) + (s.combo >= 3 ? ' ×' + s.combo : '') });
+      const word = grade(e.quality); runCombo = Math.max(runCombo, s.combo);
+      if (word !== 'edge') say(e.index, t(word) + (s.combo >= 3 ? ' ×' + s.combo : ''), palette.bells[e.index], .7);
       buzz(word === 'perfect' ? 14 : 8);
     } else if (e.type === 'harmony' || e.type === 'chord' || e.type === 'woke') {
       // The word names what happened; a chord on the same step wins (review 2026-12-07 F12: a harmony said "CHORD").
@@ -404,11 +546,22 @@ function update() {
       burstTick = s.ticks;
       burst = 1; chime(-1); buzz([18, 40, 18]);
     }
-    else if (e.type === 'miss') { if (save.sound) snd.tone(130, .08, .015, 'triangle', -45); song?.miss(); buzz(35);
-      const p = positions[e.index]; if (p) fx.push({ kind: 'word', x: Math.max(84, Math.min(W - 84, p.x)), y: p.y - 34, t: 0, life: .9, c: '#d9c9b0', text: t(e.lost ? 'offBeatLost' : 'offBeat') }); }
+    else if (e.type === 'miss') { knock(); song?.miss(); buzz(e.lost ? [30, 40, 30] : 35); say(e.index, t(e.lost ? 'offBeatLost' : 'offBeat'), '#f3b8a8', .9); }
     else if (e.type === 'rope' || e.type === 'gust') ropeFlash = 1.2;
   }
-  if (s.endless && s.score > save.best) { save.best = Math.floor(s.score); store(); }
+  // A bell that has just swung low says so once, by ear and in the hand; the red arc and the cue stay while it is low.
+  if (s.canFade || s.endless) s.bells.forEach((b, i) => {
+    const low = !b.free && !s.over && b.energy < lowAt();
+    if (low && !lowSeen[i]) { if (save.sound) snd.tone(196, .3, .035, 'sine', -50); buzz([12, 70, 12]); }
+    lowSeen[i] = low;
+  });
+  if (ticking()) s.bells.forEach((b, i) => {
+    const k = Math.floor(b.phase / Math.PI);
+    // Only a top the rules would let this bell ring on: its side on a handstroke night, its turn on an ordered one.
+    if (apexAt[i] !== undefined && k > apexAt[i] && !b.free && (b.side === undefined || ((k % 2) + 2) % 2 === b.side) && (!s.order || orderAhead(s) === i)) tickSound(i);
+    apexAt[i] = k;
+  });
+  if (s.endless && !slow && s.score > save.best) { save.best = Math.floor(s.score); store(); }
   if (song && s.t - songAt > .25) {
     songAt = s.t;
     const weak = Math.min(...s.bells.filter(b => !b.free).map(b => b.energy));
@@ -490,7 +643,8 @@ function tower() {
     line(cx, py, x, y - size * .49, color + '99', 2.5); circle(cx, py, 4, palette.accent);
     if (v.ready) { g.shadowColor = color; g.shadowBlur = reduced ? 0 : 22; circle(x, y, size * .68, color + '14'); g.shadowBlur = 0; }
     g.globalAlpha = b.free && !s.woke ? .55 : 1;
-    bell(x, y, size, color, theta, Math.min(1, Math.max(v.hitFlash, replayFlash[i]) * 5), b.muffle > 1);
+    const jolt = v.missFlash > 0 && !reduced ? Math.sin(v.missFlash * 105) * 4 * v.missFlash / .18 : 0; // a mistimed tap jars the bell (drawn only)
+    bell(x + jolt, y, size, color, theta, Math.min(1, Math.max(v.hitFlash, replayFlash[i]) * 5), b.muffle > 1);
     g.globalAlpha = 1;
     if (v.missFlash > 0) { line(x - 7, y - 8, x + 7, y + 6, '#f18f86', 3); line(x + 7, y - 8, x - 7, y + 6, '#f18f86', 3); }
     if (mode !== 'menu' && pads[i] && !b.free) line(cx, base + 8, pads[i].x, pads[i].y - pads[i].r - 15, color + '22', 1);
@@ -522,22 +676,33 @@ function controls() {
   }
   s.bells.forEach((b, i) => {
     if (b.free) return;
-    const p = pads[i], v = view(s, i), color = palette.bells[i];
+    const at = pads[i], v = view(s, i), color = palette.bells[i], missed = Math.max(0, v.missFlash) / .18;
+    const p = missed && !reduced ? { ...at, x: at.x + Math.sin(v.missFlash * 105) * 3 * missed } : at; // the pad jars with its bell
     circle(p.x, p.y, p.r + 6, null, color + '20', 1);
-    if (v.ready) { g.shadowColor = color; g.shadowBlur = reduced ? 0 : 24; circle(p.x, p.y, p.r, color + '30', color, 3); g.shadowBlur = 0; }
+    if (missed) circle(p.x, p.y, p.r, '#f18f8626', '#f18f86', 2.5);
+    else if (v.ready) { g.shadowColor = color; g.shadowBlur = reduced ? 0 : 24; circle(p.x, p.y, p.r, color + '30', color, 3); g.shadowBlur = 0; }
     else circle(p.x, p.y, p.r, palette.panel, color + '60', 1.5);
     if (ordered && v.next) circle(p.x, p.y, p.r + 11, null, palette.ink, 2);
-    g.beginPath(); g.arc(p.x, p.y, p.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, v.energy))); g.lineWidth = 3; g.strokeStyle = color; g.stroke();
+    // The arc is the bell's swing: red when it is low, and brighter while night 2 points at it.
+    const low = (s.canFade || s.endless) && v.energy < lowAt(), taught = cueKey === 'teachSwing0';
+    g.beginPath(); g.arc(p.x, p.y, p.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, v.energy)));
+    g.lineWidth = low || taught ? 5 : 3; g.strokeStyle = low ? '#f18f86' : color; if (taught && !reduced) g.globalAlpha = .65 + .35 * Math.sin(s.t * 5);
+    g.stroke(); g.globalAlpha = 1;
+    // What a mistimed tap took from the swing: that piece of the arc shows red for a moment, then it is gone.
+    if (missed) { const e0 = Math.max(0, Math.min(1, v.energy)), e1 = Math.min(1, e0 + .055); g.beginPath(); g.arc(p.x, p.y, p.r + 6, -Math.PI / 2 + Math.PI * 2 * e0, -Math.PI / 2 + Math.PI * 2 * e1); g.lineWidth = 5; g.strokeStyle = '#f18f86'; g.globalAlpha = missed; g.stroke(); g.globalAlpha = 1; }
+    // Marks where the dot stands when the bell is at the top of a swing (only the side a handstroke bell may ring on).
+    for (const up of [1, -1]) if (v.side < 0 || (up === 1 ? 0 : 1) === v.side) line(p.x, p.y - up * (p.r + 1), p.x, p.y - up * (p.r + 11), palette.ink + 'aa', 2);
     bell(p.x, p.y, 26, color, 0, Math.min(1, v.hitFlash * 5), b.muffle > 1);
     const phase = v.phase % (Math.PI * 2); circle(p.x + Math.sin(phase) * (p.r + 6), p.y - Math.cos(phase) * (p.r + 6), 3.2, palette.ink);
-    if (s.bells.length > 1) { g.textAlign = 'center'; g.font = (ordered && v.next ? 'bold 15px' : '12px') + ' system-ui'; g.fillStyle = ordered && !v.next ? palette.ink + '66' : palette.ink; g.fillText(String(i + 1), p.x, p.y + p.r + 22); }
+    // Under the pad: the bell's number, and "low" in red while its swing is nearly gone (the cue at the top says what to do).
+    if (s.bells.length > 1) { g.textAlign = 'center'; g.font = (low || (ordered && v.next) ? 'bold ' : '') + (ordered && v.next ? '15px' : '12px') + ' system-ui'; g.fillStyle = low ? '#f6a79e' : ordered && !v.next ? palette.ink + '66' : palette.ink; g.fillText(low ? `${i + 1} · ${t('lowTag')}` : String(i + 1), at.x, at.y + at.r + 22); }
     if (v.missFlash > 0) { g.fillStyle = '#ef9b93'; g.font = 'bold 18px system-ui'; g.textAlign = 'center'; g.fillText('×', p.x, p.y - p.r - 14); }
   });
 }
 function hud() {
   const hudX = 22 + safeLeft;
   g.textAlign = 'left'; g.fillStyle = palette.ink; g.font = '11px system-ui';
-  g.fillText(s.endless ? t('hudEndless') : s.daily ? t('hudDaily') : t('hudNight', { n: s.level, of: LEVELS }), hudX, top + 30);
+  g.fillText((s.endless ? t('hudEndless') : s.daily ? t('hudDaily') : t('hudNight', { n: s.level, of: LEVELS })) + (slow ? '  ·  ' + t('hudSlow') : ''), hudX, top + 30);
   g.font = '23px Georgia';
   const count = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : `${lights()} / ${s.target}`;
   g.fillText(count, hudX, top + 57);
@@ -573,8 +738,12 @@ function draw() {
       g.restore(); if (ready) circle(p.x, p.y, p.r - 5, null, palette.ink, 2);
     }
     if (burst > .1 && mode === 'play') {
-      const word = burstWord;
-      g.textAlign = 'center'; g.font = '14px Georgia'; g.fillStyle = palette.ink; g.fillText(s.bells.length > 1 ? t(word) : '✦', W / 2, H * .58);
+      // On a phone held sideways the middle of the screen is the ringer and the pads: the word goes to the right of the belfry.
+      const word = burstWord, side = landscape.matches, bx = side ? W - 22 - safeRight : W / 2, by = side ? H * .47 : H * .58;
+      g.textAlign = side ? 'right' : 'center'; g.font = '14px Georgia'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = '#0b1622c0';
+      const text = s.bells.length > 1 ? t(word) : '✦'; if (side) g.strokeText(text, bx, by); g.fillStyle = palette.ink; g.fillText(text, bx, by);
+      // The first one of a run says what it was.
+      if (word === 'together' && s.bells.length > 1 && s.harmony + s.chords <= 1) { g.font = '12px system-ui'; g.strokeText(t('togetherWhy'), bx, by + 19); g.fillStyle = palette.ink; g.fillText(t('togetherWhy'), bx, by + 19); }
     }
     if (ropeFlash > 0 && s.shorten?.done && mode === 'play') { g.textAlign = 'center'; g.font = '13px system-ui'; g.fillStyle = palette.accent; g.globalAlpha = Math.min(1, ropeFlash); g.fillText(t('rope'), W / 2, H * .62); g.globalAlpha = 1; }
     if (s.timeLimit > 0 && !s.endless && mode === 'play') {
@@ -584,7 +753,7 @@ function draw() {
   }
   for (const f of fx) {
     const p = f.t / f.life;
-    if (f.kind === 'word') { g.save(); g.globalAlpha = Math.max(0, 1 - p * p); g.textAlign = 'center'; g.font = 'bold 15px Georgia'; const wy = f.y - (reduced ? 0 : p * 22); g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#0b1622c0'; g.strokeText(f.text, f.x, wy); g.fillStyle = f.c; g.fillText(f.text, f.x, wy); g.restore(); continue; }
+    if (f.kind === 'word') { g.save(); g.globalAlpha = Math.max(0, 1 - p * p); g.textAlign = 'center'; g.font = 'bold 15px Georgia'; const wy = f.y - (reduced ? 0 : p * 22), half = g.measureText(f.text).width / 2 + 6, wx = Math.max(half, Math.min(W - half, f.x)); /* the whole word stays on a narrow phone */ g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#0b1622c0'; g.strokeText(f.text, wx, wy); g.fillStyle = f.c; g.fillText(f.text, wx, wy); g.restore(); continue; }
     if (f.kind === 'ring') { g.globalAlpha = Math.max(0, 1 - p); circle(f.x, f.y, 24 + f.t * 90, null, f.c, 2); g.globalAlpha = 1; }
     else { const to = winPos[f.k]; if (!to) continue; const e = p * p * (3 - 2 * p), x = f.x + (to[0] - f.x) * e, y = f.y + (to[1] - f.y) * e - Math.sin(p * Math.PI) * 40; circle(x, y, 3.5, f.c); g.globalAlpha = .35; circle(x, y, 8, f.c); g.globalAlpha = 1; }
   }
@@ -592,7 +761,7 @@ function draw() {
 function frame(now) {
   const a = performance.now();
   const elapsed = Math.min(.075, Math.max(0, (now - last) / 1000)); last = now;
-  if (mode === 'play') { accumulator += elapsed; while (accumulator >= DT && mode === 'play') { update(); accumulator -= DT; } cue(); }
+  if (mode === 'play') { accumulator += elapsed * (slow ? SLOW : 1); while (accumulator >= DT && mode === 'play') { update(); accumulator -= DT; } cue(); }
   else if (mode === 'menu') { s.t += elapsed; for (const b of s.bells) b.phase += elapsed * b.omega; }
   if (mode !== 'paused') {
     burst = Math.max(0, burst - elapsed * .65); ropeFlash = Math.max(0, ropeFlash - elapsed);
@@ -608,7 +777,7 @@ function frame(now) {
 function frameCost() { const c = [...costs.slice(0, Math.min(costAt, costs.length))].sort((x, y) => x - y); return c.length ? { n: c.length, median: c[c.length >> 1], p95: c[Math.floor(c.length * .95)], max: c[c.length - 1] } : null; }
 window.bellsState = () => ({
   ...structuredClone(s), screen: mode, W, H, views: s.bells.map((_, i) => view(s, i)), saved: structuredClone(save),
-  more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
+  slow, setting: { bells: shown, tick: tickOn ? 'on' : 'off' }, started: started && { ...started }, runCombo, streak: streakNow(), comboBest: comboBest(), share: mode === 'end' && s.daily ? dayText() : '', words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
   minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),

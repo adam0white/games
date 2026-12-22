@@ -36,6 +36,6 @@ form. `.github/workflows/publish-lab-client.yml` in this folder does not run her
    deploy. Do not change the package folders after packing in the same pull request, so their trees on main match the
    manifest.
 
-State on 2026-12-22: this site pins client 0.5.20 and kit 0.5.37. The home page (framework repository) and the six
-story games still pin 0.5.19 and 0.5.36; the games add `patches/@adam0white__lab-client.patch`. Kit 0.5.37's longer
-recording notice fails Murmur's first-screen layout checks, so the games need a layout pass before they adopt it.
+This site and the six story games pin client 0.5.20 and kit 0.5.37. The client release includes the second site
+host, the one-minute autosave interval and the known-visitor mark. The games check the installed release in
+`scripts/site-address.test.mjs`. The home page in the framework repository still pins client 0.5.19 and kit 0.5.36.

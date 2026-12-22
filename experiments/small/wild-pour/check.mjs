@@ -56,8 +56,8 @@ async function readyRenderer(page, name, headed) {
 }
 
 // One pour by a thumb: press under the jug, slide right to a steady pour, lift as the glass nears the line.
-async function pour(page, shot) {
-  return page.evaluate(async shotAt => {
+async function pour(page, short = 3) {
+  return page.evaluate(async short => {
     const el = document.getElementById('c'), st = () => window.pourState(false);
     const send = (type, x, y) => el.dispatchEvent(new PointerEvent('pointer' + type, { pointerId: 5, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, pressure: type === 'up' ? 0 : 0.5, bubbles: true, cancelable: true }));
     const frame = () => new Promise(r => requestAnimationFrame(r));
@@ -66,14 +66,14 @@ async function pour(page, shot) {
     let dx = 0, shotTaken = false, frames = 0;
     while (frames++ < 60 * 25) {
       const s = st(); if (s.over) break;
-      if (s.inGlass + s.flying >= s.target - 3) break;
+      if (s.inGlass + s.flying >= s.target - short) break;
       dx = Math.min(dx + 3, 1.75 / 2.4 * span); // a steady half-rate pour (the flow follows the thumb, sim.js)
       send('move', x0 + dx, y);
       if (!shotTaken && s.inGlass > 2) { shotTaken = true; window.__shot = true; }
       await frame();
     }
     send('up', x0 + dx, y);
-  });
+  }, short);
 }
 
 // A scripted pour that the page and Node both run: the daily seed on three levels, with a thumb that pours, pauses and
@@ -122,7 +122,8 @@ async function run(name) {
   }
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  const began = Date.now();
+  page.on('console', m => { if (m.type() === 'error') { errors.push(`console: ${m.text()}`); console.log(`${name}: console error at ${((Date.now() - began) / 1000).toFixed(1)} s: ${m.text()}`); } });
   await page.goto(withAgent(`${base}/small/wild-pour/?seed=3&perf=1`));
   await until(page, () => window.pourState && window.pourState().screen === 'menu', 'menu');
   await readyRenderer(page, name, headed);
@@ -168,6 +169,10 @@ async function run(name) {
     await until(page, () => window.pourState().screen === 'end', 'end card', 20000);
     st = await state(page);
     console.log(`${name}: attempt ${attempt + 1}: ${st.won ? 'won' : 'lost'} (${st.why}), ${st.inGlass} in the glass for ${st.target}, ${st.spilled} spilled, ${st.stars} stars`);
+    // 'early end says why': a win under three stars with time left ended because the glass stood still in the band.
+    if (st.won && st.stars < 3 && st.remaining > 0) assert.match(await page.locator('#endWhy').innerText(), /stood still in the band/, 'the card says why the pour ended early');
+    if (st.won && st.stars === 3) assert.equal(await page.locator('#endWhy').isVisible(), false, 'a three-star win needs no reason');
+    assert.equal(await page.locator('#toDaily').isVisible(), false, 'no closing button before the last level');
     await sleep(300);
     await page.screenshot({ path: join(SHOTS, `${name}-3-end-${attempt + 1}.png`) });
     won = st.won;
@@ -291,6 +296,25 @@ async function run(name) {
   assert.equal(await page.locator('#next').isVisible(), false, 'daily has no campaign Next');
   await assertTomorrow(page, true);
   await page.screenshot({ path: join(SHOTS, `${name}-5-daily.png`) });
+  // 'first try': the day's first daily pour is kept in its own key, beside the unchanged best.
+  const stored = key => page.evaluate(k => localStorage.getItem(k), key);
+  const firstNow = async () => { const { by, ...record } = JSON.parse(await stored('wild-pour:daily-first')); return record; }; // without the page's own mark
+  const utcDay = () => page.evaluate(() => new Date().toISOString().slice(0, 10)); // the page's day, read when used: a run may cross 00:00 UTC
+  let first1 = null;
+  // A run that crosses 00:00 UTC inside these steps cannot hold their expectations: they are skipped then, not failed.
+  const sameDay = async (day, what, steps) => { try { await steps(); return true; } catch (e) { if (await utcDay() === day) throw e; console.log(`${name}: skipped '${what}': the UTC date changed during it`); return false; } };
+  const firstOk = await sameDay(dailyEnd.daily.day, 'first try', async () => {
+  first1 = await firstNow();
+  assert.deepEqual(first1, { v: 1, day: dailyEnd.daily.day, tries: 1, first: { won: true, stars: dailyEnd.stars, off: dailyEnd.daily.best.off, spilled: dailyEnd.spilled, why: 'ok' } }, 'the first try is recorded');
+  assert.deepEqual(Object.keys(JSON.parse(await stored('wild-pour:daily'))).sort(), ['day', 'off', 'spilled', 'v'], 'the best keeps its format');
+  const endRow = (await page.locator('#endFirst').innerText()).replace(/\s+/g, ' ');
+  assert.match(endRow, /First try ★/, `the result shows the first try: ${endRow}`);
+  assert.match(endRow, /Best ★/, `and the best: ${endRow}`);
+  assert.match(endRow, /Tries: 1/, `and the tries: ${endRow}`);
+  assert.equal(await page.locator('#endFirst .vh').first().textContent(), `${dailyEnd.stars} of 3 stars`, 'the first try stars are read out');
+  assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-describedby')), /endFirst/, 'the first try is read with the focused button');
+  assert.equal(await page.locator('#endFlourish').isVisible(), dailyEnd.stars === 3, 'only a three-star first try gets the flourish');
+  });
   await page.keyboard.press('Enter');
   const retry = await state(page);
   assert.ok(retry.playing && !retry.over, 'Enter retries the daily');
@@ -300,8 +324,10 @@ async function run(name) {
   await until(page, () => window.pourState?.().screen === 'menu', 'daily reload');
   await readyRenderer(page, name, headed);
   assert.ok((await page.locator('#dailyBest').textContent()).includes(`${dailyEnd.daily.best.off} from the line`), 'device best survives reload');
+  if (firstOk) await sameDay(dailyEnd.daily.day, 'first try on the daily card', async () => assert.match((await page.locator('#dailyFirst').innerText()).replace(/\s+/g, ' '), /First try ★.*Best ★.*Tries: 1/, 'the daily card shows the first try and the best; a retry with no drop poured is no try'));
   await page.tap('#daily');
   assert.deepEqual((await state(page)).daily.best, dailyEnd.daily.best, 'reload preserves exact daily best');
+  if (firstOk) await sameDay(dailyEnd.daily.day, 'first try after a reload', async () => assert.deepEqual(await firstNow(), first1, 'a daily opened and not poured counts nothing'));
   console.log(`${name}: daily ${dailyEnd.inGlass}/${dailyEnd.target}, ${dailyEnd.spilled} spilled; clearance ${retry.jugClearance.toFixed(2)}px`);
 
   // Recording: every pour was one run record under this page's name; with the switch off nothing more is sent.
@@ -319,6 +345,120 @@ async function run(name) {
     await page.tap('#pause'); await page.tap('#quit');
   } });
   await assertHomeLinks(ctx, `${base}/small/wild-pour/?from=small&lang=tr`, ['menu', 'end'], '‹ Cep');
+
+  console.log(`${name}: first-try steps begin at ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  const tailDay = await utcDay();
+  await sameDay(tailDay, 'first-try steps', async () => {
+  // 'first try unknown': a daily won before the first-try record existed shows the best only, and no first try is made up.
+  let today = await utcDay();
+  const home = `${base}/small/wild-pour/?seed=3&lang=en`; // the home-link step above left the page in Turkish
+  const menu = async url => { await page.goto(url); await until(page, () => window.pourState?.().screen === 'menu' || window.pourState?.().playing, 'page open'); await readyRenderer(page, name, headed); };
+  await menu(withAgent(home));
+  await page.evaluate(() => localStorage.removeItem('wild-pour:daily-first'));
+  await menu(withAgent(home));
+  assert.equal(await page.locator('#dailyFirst').isVisible(), false, 'no first-try row for a day won before the record');
+  today = await utcDay();
+  await page.evaluate(day => localStorage.setItem('wild-pour:daily', JSON.stringify({ v: 1, day, off: 9, spilled: 30 })), today); // a best for the page's day, whatever day the first daily ran on
+  await menu(withAgent(home));
+  await tap('Start the daily on a day already won', '#daily');
+  await pour(page);
+  await until(page, () => window.pourState().screen === 'end', 'daily result on a day already won', 35000);
+  assert.deepEqual(await firstNow(), { v: 1, day: today, tries: 1, unknown: true }, 'the first try stays unknown');
+  assert.equal(await page.locator('#endFirst').isVisible(), false, 'the result shows the best only');
+  assert.equal(await page.locator('#endFlourish').isVisible(), false, 'no flourish for an unknown first try');
+  await tap('Back to the menu', '#toMenu');
+  assert.equal(await page.locator('#dailyFirst').isVisible(), false, 'the menu shows the best only');
+  assert.ok((await page.locator('#dailyBest').textContent()).includes('from the line'), 'the best line is still there');
+
+  // 'first try: slowed run': a ?labPace daily sets no best and counts no try; both keys stay byte for byte.
+  today = await utcDay();
+  await page.evaluate(day => localStorage.setItem('wild-pour:daily-first', JSON.stringify({ v: 1, day, tries: 2, first: { won: false, stars: 0, off: 12, spilled: 1, why: 'over' } })), today);
+  await page.evaluate(day => localStorage.setItem('wild-pour:daily', JSON.stringify({ v: 1, day, off: 9, spilled: 30 })), today); // the worst win: any real pour would beat it
+  const keysBefore = [await stored('wild-pour:daily'), await stored('wild-pour:daily-first')];
+  assert.ok(keysBefore[0].includes('"off":9') && keysBefore[1].includes('"tries":2'), 'both keys are seeded');
+  await menu(withAgent(`${home}&labPace=0.5`));
+  assert.match((await page.locator('#dailyFirst').innerText()).replace(/\s+/g, ' '), /First try: missed · Best ★★★ ?1 of 3 stars · Tries: 2/, 'a lost first try has its own word');
+  await tap('Start a slowed daily', '#daily');
+  await pour(page);
+  await until(page, () => window.pourState().screen === 'end', 'slowed daily result', 60000);
+  assert.ok((await state(page)).won, 'the slowed daily pour wins');
+  assert.ok(Math.abs((await state(page)).inGlass - (await state(page)).target) < 9, 'the slowed pour would have beaten the seeded best');
+  assert.deepEqual([await stored('wild-pour:daily'), await stored('wild-pour:daily-first')], keysBefore, 'a slowed daily leaves the best and the first try byte for byte');
+
+  // 'early end says why': a thumb that lifts at the band's low edge wins under three stars with time left, and the card
+  // says the still glass ended it (the level 1 pour above lifts three short, which is three stars and shows nothing).
+  await menu(withAgent(`${home}&level=1`));
+  let early = null;
+  for (let attempt = 0; attempt < 3 && !early; attempt++) {
+    await tap('Play or retry level 1 for an early end', attempt ? '#retry' : '#play');
+    await pour(page, 8);
+    await until(page, () => window.pourState().screen === 'end', 'early end result', 45000);
+    const e = await state(page);
+    if (e.won && e.stars < 3 && e.remaining > 0) early = e;
+  }
+  assert.ok(early, 'a pour lifted at the low edge ends early under three stars within three tries');
+  assert.match(await page.locator('#endWhy').innerText(), /stood still in the band/, 'the card says why the pour ended early');
+  assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-describedby')), /endWhy/, 'the reason is read with the focused button');
+
+  // 'closing card': after the eighth level the card closes the set and points at the daily.
+  await page.evaluate(() => { const save = JSON.parse(localStorage.getItem('wild-pour:save')); save.stars = [1, 1, 1, 1, 1, 1, 1, 0]; localStorage.setItem('wild-pour:save', JSON.stringify(save)); localStorage.removeItem('wild-pour:daily-first'); localStorage.removeItem('wild-pour:daily'); });
+  await menu(withAgent(`${home}&level=8`));
+  let closed = false;
+  for (let attempt = 0; attempt < 3 && !closed; attempt++) {
+    await tap('Play or retry level 8', attempt ? '#retry' : '#play');
+    await pour(page);
+    await until(page, () => window.pourState().screen === 'end', 'level 8 result', 40000);
+    closed = (await state(page)).won;
+  }
+  assert.ok(closed, 'a thumb wins level 8 within three tries');
+  assert.match(await page.locator('#endClose').innerText(), /All 8 levels poured: \d+ of 24 stars\. There is a new Daily pour every day\./);
+  assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-describedby')), /endClose/, 'the closing line is read with the focused button');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'toDaily', 'the daily is the closing card\'s main button');
+  assert.equal(await page.locator('#next').isVisible(), false);
+  await page.screenshot({ path: join(SHOTS, `${name}-6-closing.png`) });
+  today = await utcDay();
+  await page.keyboard.press('Enter');
+  st = await state(page);
+  assert.ok(st.playing && st.daily && st.level === 1, 'the closing card starts the daily');
+  assert.equal(await stored('wild-pour:daily-first'), null, 'opening the daily is not yet a try');
+  const drop = async () => { await page.keyboard.down('ArrowRight'); await until(page, () => window.pourState().inJug < 80, 'a drop leaves the jug', 10000); await page.keyboard.up('ArrowRight'); };
+  await drop();
+  assert.deepEqual(await firstNow(), { v: 1, day: today, tries: 1, first: null }, 'a first try counts from its first drop');
+  await tap('Pause the daily', '#pause'); await tap('Leave the first try', '#quit');
+  assert.match((await page.locator('#dailyFirst').innerText()).replace(/\s+/g, ' '), /First try: not finished · Tries: 1/, 'a first try that was left says so');
+  await tap('Start the daily again', '#daily');
+  await drop();
+  assert.deepEqual(await firstNow(), { v: 1, day: today, tries: 2, first: null }, 'leaving the first try does not keep it open');
+  await tap('Pause the second try', '#pause'); await tap('Back to the menu after the second try', '#quit');
+
+  // 'first try: storage fails': the best is never lost to the newer record, and nothing false is shown.
+  // (a) the first-try key cannot be written at all: the best is saved, no row, no flourish.
+  const clearDaily = () => page.evaluate(() => { localStorage.removeItem('wild-pour:daily-first'); localStorage.removeItem('wild-pour:daily'); });
+  const dailyWin = async what => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await tap(`${what}: start or retry the daily`, attempt ? '#retry' : '#daily');
+      await pour(page);
+      await until(page, () => window.pourState().screen === 'end', `${what}: daily result`, 35000);
+      if ((await state(page)).won) return;
+    }
+    assert.fail(`${what}: no daily win in three tries`);
+  };
+  await clearDaily(); await menu(withAgent(home));
+  await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === 'wild-pour:daily-first') throw new DOMException('full', 'QuotaExceededError'); return set.call(this, key, value); }; });
+  await dailyWin('first-try key blocked');
+  assert.ok(await stored('wild-pour:daily'), 'the best is saved when the first-try key cannot be written');
+  assert.equal(await stored('wild-pour:daily-first'), null);
+  assert.equal(await page.locator('#endFirst').isVisible(), false, 'no first-try row when its write failed');
+  assert.equal(await page.locator('#endFlourish').isVisible(), false, 'no flourish when its write failed');
+  // (b) room for one record only: the first-try record is there from the first drop, the best does not fit beside it.
+  await clearDaily(); await menu(withAgent(home));
+  await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === 'wild-pour:daily' && this.getItem('wild-pour:daily-first') !== null) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, key, value); }; });
+  await dailyWin('room for one record');
+  assert.ok(await stored('wild-pour:daily'), 'the best is saved: the first-try record gave its room back');
+  assert.deepEqual(await firstNow(), { v: 1, day: await utcDay(), tries: 1, unknown: true }, 'the day is marked unknown, not left with a false first try');
+  assert.equal(await page.locator('#endFirst').isVisible(), false, 'no first-try row after it gave way');
+  assert.equal(await page.locator('#endFlourish').isVisible(), false);
+  });
   assert.deepEqual(errors, [], 'no page or console errors');
   console.log(`${name}: ok`);
   } finally { try { await browser?.close(); } finally { awake?.kill(); } }

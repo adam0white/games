@@ -104,6 +104,9 @@ const options = settings('alibi', {
   hints: { values: ['auto', 'always', 'off'], def: 'auto' },
   pace: { values: ['calm', 'brisk'], def: 'calm' },
   look: { values: ['lamplit', 'bright'], def: 'lamplit' },
+  // manual: the player pins up to three notes (as before). auto: the notebook writes a page for every
+  // clock mark the player has looked at, and marks an alibi's room on it (beads lab-7cmf).
+  notebook: { values: ['manual', 'auto'], def: 'manual' },
 }, { rec: labRec });
 const brisk = () => options.get('pace') === 'brisk';
 const applyLook = () => { canvas.style.filter = options.get('look') === 'bright' ? 'brightness(1.2) saturate(1.08)' : ''; };
@@ -170,6 +173,22 @@ let lastShot = null;
 let notes = [];
 let notebook = false;
 let noteFlash = null;
+// The self-filling notebook (the notebook setting on auto). `observed` holds the clock marks the replay has
+// rested on with the house in view; a page is drawn from board[mark], which is what the camera showed there.
+// Nothing else is kept, so the book cannot hold more than the player saw.
+let observed = new Map(); // mark -> the page as it was written: what the camera showed, with a name only where a tag was drawn
+// A mark is written when the replay RESTS on it: the clock is not held and the same mark has been drawn for
+// REST_FRAMES frames in a row with the house in view. A drag that passes over a mark does not rest on it.
+const REST_FRAMES = 12;
+let rest = { beat: -1, frames: 0 };
+let lastRest = 0; // the last mark the replay rested on
+let cornerSink = null; // corners() records here what it really draws while a notebook page is drawn
+let bookDrawn = null; // what the last drawn page marked, for the checks
+let bookPage = 0;
+let bookOpens = 0;
+const BOOK_KEY = 'alibi-book'; // sessionStorage, beside the reload checkpoint: { version, seen, page, opens }
+const autoBook = () => options.get('notebook') === 'auto' && !c.practice;
+const bookOpen = () => notebook && autoBook();
 let stampArmed = false;
 let loupe = null;
 let trailBack = false;
@@ -263,6 +282,8 @@ const setScreen = next => {
   stampArmed = false;
   if (next === 'paused') snd.hold();
   if (next !== 'play') {
+    $('book').textContent = bookSaid = '';
+    bookButtons = '';
     $('playGuide').textContent = '';
     delete $('playGuide').dataset.cue;
     $('playGuide').classList.remove('shown');
@@ -434,6 +455,11 @@ function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKe
   notes = [];
   notebook = false;
   noteFlash = null;
+  observed = new Map();
+  rest = { beat: -1, frames: 0 };
+  lastRest = 0;
+  bookPage = 0;
+  bookOpens = 0;
   wrongNotice = false;
   lossReveal = false;
   outlineLesson = null;
@@ -550,7 +576,7 @@ function resume() {
 
 function endSummary() {
   return { level: runLabel ?? runLevel(), stars: run.stars, marks: scrolled.size, ...(inShift() ? { lives: shiftRun.lives, shift: shiftRun.n } : {}),
-    statements: seen.size, guesses: run.rejected.length + Number(run.outcome === 'solved') };
+    statements: seen.size, guesses: run.rejected.length + Number(run.outcome === 'solved'), ...(bookOpens ? { book: bookOpens } : {}) };
 }
 
 function menu() {
@@ -574,6 +600,9 @@ function menu() {
   shiftRun = null;
   day = '';
   notes = [];
+  observed = new Map();
+  rest = { beat: -1, frames: 0 };
+  lastRest = 0;
   loadBoard(createCase({ seed, level: 1 }));
   time = 0;
   if (save.readJson(KEY) !== null) syncProfile();
@@ -636,6 +665,8 @@ const drawOptions = options.panel($('options'), {
   name: (id, value) => t(`set_${id}_${value}`),
   onChange: (id, value) => {
     if (id === 'look') applyLook();
+    // The two notebooks are different panels: a change shuts whichever was open.
+    if (id === 'notebook') { notebook = false; noteFlash = null; }
     // Audio is held while paused, so a setting answers with motion; the tone would only sound on Resume.
     fx(`setting-${id}`, null, () => bump($('options')));
   },
@@ -737,7 +768,8 @@ function nearestId(p, drop = false) {
   for (const [id, v] of cards.entries()) {
     if (Math.abs(p.x - v.x) <= 28 && Math.abs(p.y - v.y) <= 22) return id;
   }
-  const actors = actorPositions()
+  // The open self-filling notebook covers the house: only the portrait cards answer.
+  const actors = (bookOpen() ? [] : actorPositions())
     .filter(a => a.portrait !== null)
     .map(a => ({ id: a.portrait, d: Math.hypot((p.x - a.x) * 1.13, p.y - a.y + 3) }))
     .sort((a, b) => a.d - b.d);
@@ -745,6 +777,9 @@ function nearestId(p, drop = false) {
 }
 
 function scrub(value, snap = false) {
+  // The open self-filling notebook covers the house: the replay never moves under it, by any input, so no
+  // mark is drawn or spoken that the player cannot see. The book shuts first.
+  if (bookOpen()) notebook = false;
   wrongNotice = false;
   const old = beatNow();
   time = Math.max(0, Math.min(c.beatCount - 1, snap ? Math.round(value) : value));
@@ -775,6 +810,9 @@ function inspect(id) {
 }
 
 function choosePortrait(id, accuse = stampArmed) {
+  // The self-filling notebook stays open, so an alibi can be compared with its page. A portrait tapped beside
+  // the open book only ever picks that suspect: it never accuses.
+  if (bookOpen()) { stampArmed = false; return inspect(id); }
   notebook = false;
   if (!accuse) return inspect(id);
   stampArmed = false;
@@ -790,6 +828,7 @@ function toggleStamp() {
 $('accuse').onclick = toggleStamp;
 $('timeline').oninput = event => {
   stampArmed = false;
+  if (bookOpen()) notebook = false; // the house must be in view for a mark to be written down
   scrub(event.target.valueAsNumber, true);
 };
 
@@ -803,7 +842,7 @@ const maskTag = (frame, actor) => {
 };
 
 // Speak only what the camera shows. A mask has a name only while its tag is drawn.
-function describeHouse(frame) {
+function describeHouse(frame, tagOf = actor => maskTag(frame, actor)) {
   if (frame.shutter) return t('shutterCue');
   const lines = [t('house', { time: formatTime(frame.beat) })];
   if (frame.exchange) lines.push(t('exchange', { a: t('mask' + frame.exchange[0]), b: t('mask' + frame.exchange[1]) }));
@@ -811,7 +850,7 @@ function describeHouse(frame) {
     const items = [];
     for (const actor of frame.actors) {
       if (actor.room !== room) continue;
-      const tag = maskTag(frame, actor);
+      const tag = tagOf(actor);
       const name = actor.mask === null ? t(cast[actor.portrait].species) : t('mask' + actor.mask);
       items.push([name, tag && t(tag.species), actor.carry && t('carrying')].filter(Boolean).join(' '));
     }
@@ -830,8 +869,10 @@ function describeHouse(frame) {
 // statement on selection and a new room list only when the clock settles.
 function updateBoard(frame) {
   const previous = boardState;
-  const beat = time === frame.beat ? frame.beat : null;
-  const person = notebook ? null : cast[selected];
+  // The house is spoken for a mark the player can see and has let go of: not under the open self-filling
+  // notebook, and not while the clock is held (the notebook would call such a mark unseen).
+  const beat = time === frame.beat && !bookOpen() && !(autoBook() && pointer?.type === 'clock') ? frame.beat : null;
+  const person = notebook && !bookOpen() ? null : cast[selected];
   const armed = stampArmed;
   const ready = canAccuse() && !run.outcome;
   if (previous && previous.beat === beat && previous.person === person && previous.armed === armed
@@ -850,7 +891,7 @@ function updateBoard(frame) {
     $('alibis').replaceChildren(...marks.map(({ beat, room }) => {
       const button = document.createElement('button');
       button.setAttribute('aria-label', t('visit', { time: formatTime(beat), room: roomName(room) }));
-      button.onclick = () => { stampArmed = false; scrub(beat, true); };
+      button.onclick = () => visitClaim({ beat });
       return button;
     }));
   }
@@ -1032,6 +1073,7 @@ function accuseId(id) {
 }
 
 function markNote(id, actorRoom = null) {
+  notebookTouched();
   const frame = board[beatNow()];
   const person = cast[id];
   const visible = frame.actors.find(actor => actor.portrait === id)
@@ -1050,19 +1092,126 @@ function markNote(id, actorRoom = null) {
   snd.tone(added ? 614 : 240, .11, .07, 'triangle', 66);
 }
 
+// ---- The self-filling notebook.
+// What one page holds: the camera's record of one mark (sim.js `observe`) and the name tags the scene drew.
+// A masked suspect is a mask colour without a name unless a tag was on screen; a dark mark has only sounds,
+// by room or by floor; the shutter mark has nothing.
+// This runs once per mark, when the page is written. The page is kept as written and everything later (the drawn
+// page, the spoken line, the comparison, a reload) reads the kept page: never the case, never today's aid rule.
+function bookTokens(frame) {
+  const tokens = [];
+  for (const actor of frame.actors) {
+    if (actor.mask === null) tokens.push({ kind: 'face', room: actor.room, id: actor.portrait, carry: actor.carry });
+    else tokens.push({ kind: 'mask', room: actor.room, mask: actor.mask, id: maskTag(frame, actor)?.id ?? null, carry: actor.carry });
+  }
+  for (const item of frame.sounds) tokens.push({ kind: 'sound', room: item.room, sound: item.sound });
+  for (const item of frame.heard) tokens.push({ kind: 'sound', floor: item.floor, sound: item.sound });
+  return tokens;
+}
+const bookPages = () => [...observed.keys()].sort((a, b) => a - b);
+const pageTokens = beat => observed.get(beat) ?? [];
+function writePage(frame) {
+  if (!observed.has(frame.beat)) observed.set(frame.beat, bookTokens(frame));
+}
+// One rule for both notebooks: any notebook input (N, a pin, a page turn, a deleted note, a book button) puts
+// the stamp down and drops a press already in progress, so a release after it can never accuse. A held clock
+// lets go: with the self-filling notebook at the last mark the replay rested on, otherwise where it is, as a
+// cancelled press does.
+function notebookTouched() {
+  stampArmed = false;
+  if (pointer?.type === 'clock') time = autoBook() ? lastRest : beatNow();
+  pointer = null;
+}
+// The case a set of pages belongs to: the same fields the reload checkpoint identifies its case by.
+const bookCase = () => ({ seed, level: c.level, variant, daily, hard, day });
+// Comparing an alibi with a page marks two things in one colour: the row the alibi names, and the selected
+// suspect wherever the page has them by name or by their sound. It never says whether the two agree.
+function bookCompare(beat = bookPage) {
+  const person = cast[selected];
+  const claim = person && claimHere(person, beat);
+  if (!claim || !observed.has(beat)) return null;
+  const frame = board[beat];
+  const own = pageTokens(beat).map((token, index) => (token.kind === 'sound' ? token.sound === person.sound : token.id === person.id) ? index : -1)
+    .filter(index => index >= 0);
+  return frame.heard.length ? { floor: floorOf(rooms.length, claim.room), own } : { room: claim.room, own };
+}
+function openBook() {
+  notebookTouched();
+  // A mark that was drawn and spoken with the clock let go counts as rested on the moment the book covers it.
+  // A mark the replay reached in this same tick was never drawn, and is not written.
+  if (rest.beat === beatNow() && rest.frames >= 1 && time === rest.beat) writePage(board[rest.beat]);
+  notebook = true;
+  bookPage = beatNow();
+  bookOpens++;
+}
+function turnBook(step) {
+  const pages = bookPages();
+  notebookTouched();
+  if (!pages.length) return;
+  const at = pages.indexOf(bookPage);
+  // From a page that is not written yet, go to the nearest written one in that direction.
+  const next = at === -1 ? (step < 0 ? pages.findLast(beat => beat < bookPage) : pages.find(beat => beat > bookPage))
+    : pages[at + step];
+  if (next === undefined) return;
+  bookPage = next;
+  snd.tone(520 + next * 14, .05, .05, 'triangle');
+}
+// An alibi tap: with the book open it turns to the alibi's time and the replay stays where it is, so a
+// covered house is never written down; otherwise it moves the replay, as before.
+function visitClaim(mark) {
+  stampArmed = false;
+  if (bookOpen()) {
+    bookPage = mark.beat;
+    snd.tone(454, .075, .06, 'triangle');
+  } else scrub(mark.beat, true);
+}
+const BOOK = { x: 20, y: 118, w: 320, h: 300, head: 44, rowsY: 166, rowsH: 220 };
+const bookRowH = () => board[bookPage]?.heard.length ? 74 : Math.min(40, BOOK.rowsH / rooms.length);
+function bookInput(p) {
+  if (p.x < BOOK.x || p.x > BOOK.x + BOOK.w || p.y < BOOK.y || p.y >= BOOK.y + BOOK.h) return false;
+  if (p.y < BOOK.y + BOOK.head) {
+    if (p.x < BOOK.x + 50) turnBook(-1);
+    else if (p.x > BOOK.x + BOOK.w - 50) turnBook(1);
+    else {
+      bookGo();
+    }
+  }
+  return true;
+}
+// The time on the page: the replay goes there and the book shuts.
+function bookGo() {
+  notebookTouched();
+  const page = bookPage;
+  notebook = false;
+  scrub(page, true);
+  snd.tone(454, .075, .06, 'triangle');
+}
+// The same four moves as buttons, for a screen reader and for anyone who prefers them (index.html #bookToggle,
+// #bookPrev, #bookTime, #bookNext). They sit over the drawn controls.
+function toggleNotebook() {
+  if (!playing() || c.practice) return;
+  notebookTouched();
+  if (autoBook() && !notebook) openBook(); else notebook = !notebook;
+  noteFlash = null;
+  snd.tone(notebook ? 574 : 437, .08, .06, 'triangle');
+}
+$('bookToggle').onclick = toggleNotebook;
+$('bookPrev').onclick = () => { if (bookOpen()) turnBook(-1); };
+$('bookNext').onclick = () => { if (bookOpen()) turnBook(1); };
+$('bookTime').onclick = () => { if (bookOpen()) bookGo(); };
+
 const noteRowY = i => 157 + 45 * i;
 function notebookInput(p) {
   if (c.practice) return false;
   if (Math.abs(p.x - notebookButton.x) < 29 && Math.abs(p.y - notebookButton.y) < 24) {
-    notebook = !notebook;
-    stampArmed = false;
-    noteFlash = null;
-    snd.tone(notebook ? 574 : 437, .08, .06, 'triangle');
+    toggleNotebook();
     return true;
   }
+  if (autoBook()) return notebook && bookInput(p);
   if (!notebook || p.x < 75 || p.x > 285 || p.y < 135 || p.y >= 270) return false;
   const index = Math.floor((p.y - 135) / 45);
   const entry = notes[index];
+  notebookTouched();
   if (entry) {
     noteFlash = null;
     if (p.x >= 232) notes.splice(index, 1);
@@ -1097,17 +1246,18 @@ function begin(e) {
     snd.tone(375, .06, .065, 'triangle', 60);
   } else if (Math.abs(p.y - replay.y) <= 24 && p.x > 13 && p.x < 347) {
     stampArmed = false;
+    if (bookOpen()) notebook = false; // the house must be in view for a mark to be written down
     pointer = { ...p, id: e.pointerId, type: 'clock', start: p, moved: false };
     scrubAt(p.x);
   } else {
     const id = nearestId(p);
     if (id !== null) {
+      if (bookOpen()) stampArmed = false;
       pointer = { ...p, id: e.pointerId, type: stampArmed ? 'accusation' : 'suspect', suspect: id, at: phase };
       snd.tone(442 + id * 15, .045, .04, 'triangle');
-    } else if (!notebook && selected !== null && p.x >= 80 && p.x <= 280 && p.y >= 62 && p.y <= 115) {
-      stampArmed = false;
+    } else if ((!notebook || bookOpen()) && selected !== null && p.x >= 80 && p.x <= 280 && p.y >= 62 && p.y <= 115) {
       const person = cast[selected];
-      scrub((person.claim2 && p.x >= 196 ? person.claim2 : person.claim).beat, true);
+      visitClaim(person.claim2 && p.x >= 196 ? person.claim2 : person.claim);
       pointer = { ...p, id: e.pointerId, type: 'tap' };
     } else return;
   }
@@ -1173,11 +1323,15 @@ addEventListener('keydown', e => {
   stampArmed = false;
   if (e.key.toLowerCase() === 'n') {
     if (c.practice) return;
-    if (selected !== null && e.shiftKey) markNote(selected);
+    notebookTouched();
+    if (autoBook()) { if (notebook) notebook = false; else openBook(); }
+    else if (selected !== null && e.shiftKey) markNote(selected);
     else notebook = !notebook;
   } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
-    scrub(beatNow() + (e.key === 'ArrowLeft' ? -1 : 1), true);
+    // With the self-filling notebook open the arrows turn its pages; the replay stays put under it.
+    if (bookOpen()) turnBook(e.key === 'ArrowLeft' ? -1 : 1);
+    else scrub(beatNow() + (e.key === 'ArrowLeft' ? -1 : 1), true);
   } else if (/^[1-8]$/.test(e.key) && cast[Number(e.key) - 1]) {
     const id = Number(e.key) - 1;
     // The next Enter belongs to the numbered suspect, not a previously focused portrait.
@@ -1185,7 +1339,7 @@ addEventListener('keydown', e => {
     if (e.shiftKey) accuseId(id);
     // A number key always selects: pressing the selected suspect's number again used to deselect without a sign, and
     // Enter then did nothing (2026-12-14 playtest, beads lab-h8jp). A tap on a portrait still toggles.
-    else { notebook = false; if (selected !== id) inspect(id); }
+    else { if (!bookOpen()) notebook = false; if (selected !== id) inspect(id); }
   } else if (e.key === 'Enter' && selected !== null) {
     e.preventDefault();
     // While the guide says to go to the alibi's time, Enter goes there, as a tap on the alibi does. It accuses once
@@ -1194,7 +1348,8 @@ addEventListener('keydown', e => {
     if (teachingCue(board[beatNow()]) === 'jump') { scrub(jumpMark(cast[selected], beatNow()).beat, true); return; }
     // The first Enter takes up the stamp, as a tap on it does; the second accuses. One press cost stars when Enter was
     // meant to go on (2026-12-15 playtests).
-    if (!armed || e.repeat) stampArmed = true; else accuseId(selected);
+    // Taking up the stamp shuts the self-filling notebook, as a tap on Accuse does: armed and open never hold together.
+    if (!armed || e.repeat) { stampArmed = true; notebook = bookOpen() ? false : notebook; } else accuseId(selected);
   }
 });
 
@@ -1273,7 +1428,9 @@ function drawFalling() {
 }
 
 function drawClaim(frame) {
-  if (selected === null || notebook) return;
+  if (selected === null || notebook && !bookOpen()) return;
+  // Beside the open self-filling notebook the chevrons point from its page, not from the replay.
+  const at = bookOpen() ? bookPage : frame.beat;
   const { species, sound: sign, claim } = cast[selected];
   g.beginPath();
   g.moveTo(122, 111);
@@ -1294,7 +1451,7 @@ function drawClaim(frame) {
     place(g, 150, 85, 34, claim.room, c.spec.site);
     clock(g, 190, 85, 14, minute(claim.beat));
     text(g, formatTime(claim.beat), 224, 85, 18, INK, 'Georgia');
-    if (frame.beat !== claim.beat) line([[262, 81], [266, 85], [262, 89]], '#a67469', 1.7);
+    if (at !== claim.beat) line([[262, 81], [266, 85], [262, 89]], '#a67469', 1.7);
     return;
   }
   // Two marks: a room and a time for each, side by side.
@@ -1304,7 +1461,7 @@ function drawClaim(frame) {
     place(g, icon, 80, 28, mark.room, c.spec.site);
     clock(g, clockX, 80, 10, minute(mark.beat));
     text(g, formatTime(mark.beat), (icon + clockX) / 2, 100, 12, INK, 'Georgia');
-    if (frame.beat !== mark.beat) line([[chevron - 2, 76], [chevron + 2, 80], [chevron - 2, 84]], '#a67469', 1.7);
+    if (at !== mark.beat) line([[chevron - 2, 76], [chevron + 2, 80], [chevron - 2, 84]], '#a67469', 1.7);
   }
 }
 // Where each mark of a two-mark alibi sits on the claim card.
@@ -1358,9 +1515,10 @@ function drawReplay(frame) {
   const { x, y } = notebookButton;
   rect(g, x - 25, y - 22, 50, 44, 10, notebook ? '#70505c' : '#403047', '#987184');
   bookIcon(x - 3, y, '#ffe1aa');
-  if (notes.length) {
+  const count = autoBook() ? observed.size : notes.length;
+  if (count) {
     dot(x + 14, y + 9, 6.5, '#e7a66c');
-    text(g, number(notes.length), x + 14, y + 9, 8, INK);
+    text(g, number(count), x + 14, y + 9, 8, INK);
   }
 
 }
@@ -1373,6 +1531,7 @@ function bookIcon(x, y, color) {
 
 function drawNotebook(cue) {
   if (!notebook) return;
+  if (autoBook()) { drawBook(); return; }
   const fresh = noteFlash && phase - noteFlash.at < .5;
   rect(g, 73, 113, 214, 161, 13, '#261c30a0');
   rect(g, 75, 109, 210, 161, 12, '#f9e4be', cue === 'full' ? '#dc796d' : '#a76d72', fresh || cue === 'full' ? 3 : 2);
@@ -1404,6 +1563,174 @@ function drawNotebook(cue) {
   }
 }
 
+// One page of the self-filling notebook: a row for each room (or floor, when a dark mark gives only floors)
+// with who the camera showed there. Large enough to read at 360 px: eight suspects, six rooms, four in a room.
+const MARK = '#8e5562';
+function drawBookToken(token, x, y) {
+  if (token.kind === 'sound') {
+    rect(g, x - 13, y - 10, 26, 20, 6, '#4f3c58', '#b193a5');
+    signature(g, x, y, 22, token.sound);
+    return 32;
+  }
+  let wide = 34;
+  if (token.kind === 'face') animal(g, x, y, 26, cast[token.id].species, { head: true });
+  else {
+    costume(g, x, y, 24, token.mask);
+    if (token.id !== null) {
+      // The name tag the scene drew over this mask at this mark.
+      dot(x + 19, y, 10, TAG, '#945b6f', 1.2);
+      animal(g, x + 19, y, 17, cast[token.id].species, { head: true });
+      wide += 18;
+    }
+  }
+  if (token.carry) {
+    dot(x + wide - 20, y - 9, 8, '#fff1d3', '#90586c');
+    heldItem(g, x + wide - 20, y - 9, 15, c.crime);
+    wide += 8;
+  }
+  return wide;
+}
+function drawBook() {
+  const { x, y, w, h } = BOOK;
+  const pages = bookPages();
+  const frame = board[bookPage];
+  const written = observed.has(bookPage);
+  rect(g, x - 2, y + 4, w + 4, h, 13, '#261c30a0');
+  rect(g, x, y, w, h, 12, '#f9e4be', '#a76d72', 2);
+  for (let j = 0; j < 6; j++) {
+    const ringY = y + 25 + j * 50;
+    line([[x - 3, ringY], [x + 6, ringY]], '#57364a', 2.6);
+    line([[x - 2, ringY - .5], [x + 5, ringY - .5]], '#f7c789', .8);
+  }
+  const at = pages.indexOf(bookPage);
+  const turns = [['‹', x + 30, at === -1 ? pages.some(beat => beat < bookPage) : at > 0],
+    ['›', x + w - 30, at === -1 ? pages.some(beat => beat > bookPage) : at < pages.length - 1]];
+  for (const [mark, bx, on] of turns) {
+    rect(g, bx - 20, y + 4, 40, 38, 8, on ? '#e7b68d' : '#f1dcb4', on ? '#a76d72' : '#dcc3a0', 1);
+    text(g, mark, bx, y + 21, 24, on ? '#5d3d50' : '#cbb091');
+  }
+  clock(g, x + 112, y + 23, 12, minute(bookPage));
+  text(g, formatTime(bookPage), x + 158, y + 23, 19, INK, 'Georgia');
+  if (written && frame.blackout) {
+    dot(x + 236, y + 23, 8.5, '#6c5368', '#ad7889');
+    line([[x + 232, y + 27], [x + 240, y + 19]], '#efd2ac', 2.1);
+  }
+  if (written && frame.exchange) {
+    costume(g, x + 212, y + 23, 19, frame.exchange[0]);
+    text(g, '⇄', x + 234, y + 23, 15, '#5d3d50');
+    costume(g, x + 256, y + 23, 19, frame.exchange[1]);
+  }
+  // Every mark of the evening: written ones filled, this page ringed.
+  const gap = Math.min(22, 264 / c.beatCount);
+  for (let beat = 0; beat < c.beatCount; beat++) {
+    const dx = 180 + (beat - (c.beatCount - 1) / 2) * gap;
+    dot(dx, y + h - 13, beat === bookPage ? 5 : 3.2, observed.has(beat) ? '#a76d72' : '#f9e4be', beat === bookPage ? INK : '#c9a58a', beat === bookPage ? 1.6 : 1);
+  }
+  bookDrawn = { page: bookPage, rows: [], corners: [] };
+  if (!written || frame.shutter) {
+    text(g, t(written ? 'bookShutter' : 'bookUnseen'), 180, BOOK.rowsY + 96, 16, '#6d4b5e', 'Georgia');
+    for (const dy of [-34, 34]) line([[112, BOOK.rowsY + 96 + dy], [248, BOOK.rowsY + 96 + dy]], '#d6b596', 1.2);
+    return;
+  }
+  const compare = bookCompare();
+  const tokens = pageTokens(bookPage).map((token, index) => ({ ...token, index }));
+  const floors = frame.heard.length > 0;
+  const rowH = bookRowH();
+  for (const [row, group] of (floors ? [0, 1] : rooms.map((_, room) => room)).entries()) {
+    const top = BOOK.rowsY + row * rowH;
+    const mine = tokens.filter(token => (floors ? token.floor : token.room) === group);
+    const marked = compare && (floors ? compare.floor : compare.room) === group;
+    const edge = marked ? MARK : '#ca9d85';
+    rect(g, x + 10, top, w - 20, rowH - 4, 7, mine.length ? '#f4cf9b' : '#efd9ae', edge, marked ? 2.6 : .85);
+    if (marked) bookDrawn.rows.push({ group, colour: edge });
+    let tx = x + 76;
+    let ty = top + (rowH - 4) / 2;
+    if (floors) {
+      text(g, t(group ? 'lower' : 'upper'), x + 20, top + 15, 12, '#5d3d50', 'system-ui', 'left');
+      // The rooms of this floor, so an alibi's room can be placed on it.
+      const here = rooms.map((_, room) => room).filter(room => floorOf(rooms.length, room) === group);
+      for (const [k, room] of here.entries()) place(g, x + w - 26 - (here.length - 1 - k) * 23, top + 15, 19, room, c.spec.site);
+      if (marked) text(g, '“ ”', x + w - 40 - here.length * 23, top + 14, 12, MARK, 'Georgia');
+      tx = x + 34;
+      ty = top + 47;
+    } else {
+      place(g, x + 32, ty, Math.min(28, rowH - 9), group, c.spec.site);
+      if (marked) text(g, '“ ”', x + 54, ty - 6, 12, MARK, 'Georgia');
+    }
+    for (const token of mine) {
+      const wide = drawBookToken(token, tx, ty);
+      if (compare?.own.includes(token.index)) {
+        cornerSink = { into: bookDrawn.corners, token: token.index };
+        corners(token.kind === 'mask' && token.id !== null ? tx + 9 : tx, ty, token.kind === 'mask' && token.id !== null ? 25 : 16, 15, MARK);
+        cornerSink = null;
+      }
+      tx += wide;
+    }
+  }
+}
+// The line a screen reader gets for the open notebook: the page in words, and what a comparison marks.
+let bookSaid = '';
+let bookButtons = '';
+function updateBook() {
+  const parts = [];
+  if (bookOpen()) {
+    if (!observed.has(bookPage)) parts.push(t('bookUnseenCue', { time: formatTime(bookPage) }));
+    else {
+      const pages = bookPages();
+      parts.push(t('bookPage', { n: number(pages.indexOf(bookPage) + 1), total: number(pages.length) }), describeHouse(board[bookPage], actor => {
+        const id = pageTokens(bookPage).find(token => token.kind === 'mask' && token.mask === actor.mask)?.id;
+        return id === null || id === undefined ? null : cast[id];
+      }) + '.');
+      const compare = bookCompare();
+      if (compare) {
+        const person = cast[selected];
+        const tokens = pageTokens(bookPage);
+        const seenAt = compare.own.map(index => tokens[index].room === undefined ? t(tokens[index].floor ? 'lower' : 'upper') : roomName(tokens[index].room));
+        parts.push(t('bookAlibi', { room: roomName(claimHere(person, bookPage).room) }),
+          seenAt.length ? t('bookSeen', { name: t(person.species), seen: seenAt.join(', ') }) : t('bookNoName', { name: t(person.species) }));
+      }
+    }
+  }
+  const line = parts.join(' ');
+  if (line !== bookSaid) $('book').textContent = bookSaid = line;
+  // The notebook's buttons: open or shut, and with the self-filling book open, its page turns and its time.
+  const open = bookOpen();
+  const pages = bookPages();
+  const at = pages.indexOf(bookPage);
+  const key = [c.practice, notebook, open, bookPage, pages.length, at, lang()].join();
+  if (key === bookButtons) return;
+  bookButtons = key;
+  $('bookToggle').hidden = Boolean(c.practice);
+  $('bookToggle').setAttribute('aria-label', t('bookButton'));
+  $('bookToggle').setAttribute('aria-expanded', notebook);
+  for (const id of ['bookPrev', 'bookTime', 'bookNext']) $(id).hidden = !open;
+  $('bookPrev').setAttribute('aria-label', t('bookPrev'));
+  $('bookNext').setAttribute('aria-label', t('bookNext'));
+  $('bookTime').setAttribute('aria-label', t('bookGo', { time: formatTime(bookPage) }));
+  $('bookPrev').setAttribute('aria-disabled', !(at === -1 ? pages.some(beat => beat < bookPage) : at > 0));
+  $('bookNext').setAttribute('aria-disabled', !(at === -1 ? pages.some(beat => beat > bookPage) : at < pages.length - 1));
+}
+// Whose sound is whose, large enough to read (tester idea, beads lab-ikfz): shown over the house whenever a
+// dark mark is in view or on the open notebook page, and no alibi card is using the space.
+const legendShown = () => playing() && c.spec.blackout === true && selected === null && !stampArmed
+  && Boolean(bookOpen() ? observed.has(bookPage) && board[bookPage].blackout : !notebook && time === beatNow() && board[beatNow()].blackout);
+function drawSoundLegend() {
+  if (!legendShown()) return;
+  const cols = Math.ceil(cast.length / 2);
+  const cell = Math.min(70, 276 / cols);
+  rect(g, 180 - cols * cell / 2 - 4, 60, cols * cell + 8, 51, 12, '#3b2c43', '#c39480');
+  for (const [index, person] of cast.entries()) {
+    const row = Number(index >= cols);
+    const inRow = row ? cast.length - cols : cols;
+    const cx = 180 + (index - row * cols - (inRow - 1) / 2) * cell;
+    const cy = 74 + row * 23;
+    dot(cx - 15, cy, 10.5, '#f0cfb6', '#c58a86');
+    animal(g, cx - 15, cy, 19, person.species, { head: true });
+    rect(g, cx - 1, cy - 9, 30, 18, 6, '#5a4256', '#b193a5', 1);
+    signature(g, cx + 14, cy, 22, person.sound);
+  }
+}
+
 function drawPortraits() {
   const pts = portraitPoints();
   rect(g, 47, 423, 266, cast.length <= 4 ? 50 : 95, 19, '#412f45', '#a774817d');
@@ -1418,14 +1745,14 @@ function drawPortraits() {
     if (wrong) g.globalAlpha = .62;
     const hurt = lastShot?.id === id && !lastShot.solved && (phase - lastShot.at < .75 || run.outcome === 'wrong');
     animal(g, x, y - (c.spec.blackout ? 3 : 0), 39, person.species, { head: true, mood: hurt ? 'hurt' : null });
-    if (pointer?.type === 'suspect' && pointer.suspect === id) {
+    if (pointer?.type === 'suspect' && pointer.suspect === id && !autoBook()) {
       g.beginPath();
       g.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, (phase - pointer.at) / HOLD));
       g.strokeStyle = CREAM;
       g.lineWidth = 2.4;
       g.stroke();
     }
-    if (notes.some(entry => entry.id === id)) dot(x - 18, y - 13, 3, '#ffe9b4', '#a16c63');
+    if (!autoBook() && notes.some(entry => entry.id === id)) dot(x - 18, y - 13, 3, '#ffe9b4', '#a16c63');
     g.globalAlpha = 1;
     if (c.spec.blackout) {
       rect(g, x - 11, y + 10, 22, 9, 5, '#53405b');
@@ -1571,6 +1898,11 @@ function drawMaskTags(frame, actors) {
 function teachingCue(frame) {
   if (time !== frame.beat) return 'settle';
   if (stampArmed) return 'armed';
+  if (bookOpen()) {
+    if (!observed.has(bookPage)) return 'bookUnseen';
+    if (selected === null) return 'book';
+    return claimHere(cast[selected], bookPage) ? 'bookCompare' : 'bookOther';
+  }
   if (notebook) {
     if (noteFlash && phase - noteFlash.at < 3) {
       if (noteFlash.duplicate >= 0) return 'duplicate';
@@ -1597,13 +1929,17 @@ const WORDS_UNTIL = 7;
 const wordsShown = () => !c.practice && (options.get('hints') === 'always' || options.get('hints') === 'auto' && !daily && !inShift() && WORDS_UNTIL >= c.level);
 function updateGuide(cue) {
   const key = cue === 'wrong' ? (inShift() ? (shiftRun.lives === 1 ? 'wrongLifeCue' : 'wrongLivesCue') : run.stars === 1 ? 'wrongOneCue' : 'wrongManyCue') : `${cue}Cue`;
-  const vars = cue === 'jump' ? { time: formatTime(jumpMark(cast[selected], beatNow()).beat) } : { n: number(inShift() ? shiftRun.lives : run.stars) };
+  const vars = cue === 'jump' ? { time: formatTime(jumpMark(cast[selected], beatNow()).beat) }
+    : cue === 'bookUnseen' ? { time: formatTime(bookPage) } : { n: number(inShift() ? shiftRun.lives : run.stars) };
   const message = t(key, vars);
   const guide = $('playGuide');
   if (guide.textContent !== message) guide.textContent = message;
   guide.dataset.cue = cue;
   const legend = options.get('hints') === 'auto' && ['blackout', 'blackoutJump', 'floors'].includes(cue);
-  guide.classList.toggle('shown', wordsShown() || legend);
+  // Over the open self-filling notebook the words sit above it, in the space the alibi card and the sound
+  // legend use; when either of those is there, the line is for screen readers only.
+  guide.classList.toggle('above', bookOpen());
+  guide.classList.toggle('shown', (wordsShown() || legend) && (!bookOpen() || selected === null && !legendShown()));
 }
 
 function ghostTap(x, y, pulse) {
@@ -1623,6 +1959,8 @@ function corners(x, y, w, h, color = CREAM) {
   for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
     line([[x + dx * (w - 5), y + dy * h], [x + dx * w, y + dy * h], [x + dx * w, y + dy * (h - 5)]], color, 2.1);
   }
+  // The record the checks read is made here, where the strokes are made, with the colour they were made in.
+  cornerSink?.into.push({ token: cornerSink.token, colour: color, strokes: 4 });
 }
 
 function markTick(beat) {
@@ -1631,6 +1969,7 @@ function markTick(beat) {
 }
 
 function drawNotebookHint(cue, pulse) {
+  if (autoBook()) return; // the self-filling notebook has its own words (the book cues) and no pin to teach
   if (cue === 'pin') {
     const { x, y } = portraitPoints()[0];
     const travel = calm.matches ? 1 : Math.min(1, Math.max(0, (phase % 2.5 - 1.05) / .65));
@@ -2008,9 +2347,15 @@ function draw() {
   if (screen === 'menu' || screen === 'cases' || screen === 'calendar') { drawMenu(); return; }
   drawScene(frame);
   heading(frame);
+  // The notebook's only source: a mark is written down when the replay rests on it with the house in view.
+  if (playing() && !c.practice && !notebook && time === frame.beat && pointer?.type !== 'clock') {
+    rest = rest.beat === frame.beat ? { beat: frame.beat, frames: rest.frames + 1 } : { beat: frame.beat, frames: 1 };
+    if (rest.frames >= REST_FRAMES) { lastRest = frame.beat; writePage(frame); }
+  } else rest = { beat: -1, frames: 0 };
   if (cue && step === null) updateGuide(cue);
-  if (playing()) updateBoard(frame);
+  if (playing()) { updateBoard(frame); updateBook(); }
   drawClaim(frame);
+  drawSoundLegend();
   drawPortraits();
   drawReplay(frame);
   drawNotebook(cue);
@@ -2184,6 +2529,12 @@ window.alibiState = () => ({
     signs: rooms.map(room => ({ ...cssPoint({ x: room.x + SIGN.x, y: room.y + SIGN.y }), size: SIGN.size * scale })),
   },
   loupeOpen: Boolean(loupe), trailBack, step,
+  book: { auto: autoBook(), open: bookOpen(), page: bookPage, pages: bookPages(), opens: bookOpens, compare: bookOpen() ? bookCompare() : null,
+    entries: Object.fromEntries(bookPages().map(beat => [beat, pageTokens(beat)])),
+    drawn: bookOpen() ? bookDrawn : null, armed: stampArmed,
+    said: $('book').textContent, legend: legendShown(),
+    points: { prev: cssPoint({ x: BOOK.x + 30, y: BOOK.y + 22 }), next: cssPoint({ x: BOOK.x + BOOK.w - 30, y: BOOK.y + 22 }),
+      title: cssPoint({ x: 180, y: BOOK.y + 22 }), body: cssPoint({ x: 180, y: BOOK.rowsY + 100 }) } },
   shift: shiftRun && { ...shiftRun }, shiftBest: shiftSave.best, rank: rank(), options: options.snapshot(),
   words: $('playGuide').classList.contains('shown'), fx: fxLog(),
 });
@@ -2194,9 +2545,8 @@ function animate(now) {
   last = now;
   // A brisk pace plays the reveal 1.7 times as fast.
   if (!document.hidden && screen !== 'paused' && screen !== 'done' && screen !== 'sharing') phase += dt * (screen === 'reveal' && brisk() ? 1.7 : 1);
-  if (playing() && pointer?.type === 'suspect' && !c.practice && phase - pointer.at >= HOLD) {
-    markNote(pointer.suspect);
-    pointer.type = 'pinned';
+  if (playing() && pointer?.type === 'suspect' && !c.practice && !autoBook() && phase - pointer.at >= HOLD) {
+    markNote(pointer.suspect); // a pin is a notebook input: the press ends here
   }
   if (screen === 'reveal') {
     if (!revealSound && phase - revealStart >= 1.28) {
@@ -2221,8 +2571,13 @@ addEventListener('pagehide', () => {
     const between = inShift() && run.outcome === 'solved';
     if (c.practice || run.outcome && !between || !playing() && screen !== 'paused' && !between) {
       sessionStorage.removeItem(KEY);
+      sessionStorage.removeItem(BOOK_KEY);
       return;
     }
+    // The notebook's pages travel beside the checkpoint, in their own key; the checkpoint keeps its format. The
+    // old pages go first and the new ones are written only after the checkpoint, with the case they belong to,
+    // so pages can never be read into another case.
+    sessionStorage.removeItem(BOOK_KEY);
     sessionStorage.setItem(KEY, JSON.stringify({
       version: 1,
       seed, level: c.level, variant, daily, hard, day, frame: between ? 0 : beatNow(), selected: between ? null : selected, rejected: between ? [] : run.rejected,
@@ -2230,6 +2585,8 @@ addEventListener('pagehide', () => {
       notes, notebook, seen: [...seen], scrolled: [...scrolled],
       elapsed: between ? 0 : playedMs + (playing() ? performance.now() - activeSince : 0),
     }));
+    if (!between && !inShift()) sessionStorage.setItem(BOOK_KEY, JSON.stringify({ version: 3, case: bookCase(),
+      seen: bookPages().map(beat => [beat, observed.get(beat)]), page: bookPage, opens: bookOpens }));
   } catch { /* Storage can be unavailable in private browsing. */ }
 });
 
@@ -2255,6 +2612,11 @@ function reopenInvestigation() {
     sessionStorage.removeItem(KEY);
     saved = JSON.parse(raw);
   } catch { return; }
+  let book = null;
+  try {
+    book = JSON.parse(sessionStorage.getItem(BOOK_KEY));
+    sessionStorage.removeItem(BOOK_KEY);
+  } catch { /* no notebook marks to bring back */ }
   if (saved?.version !== 1 || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
   if (saved.shift) { reopenShift(saved); return; }
   if (saved.seed !== seed || !validLevel(saved.level) || (saved.daily && !validDay(saved.day))
@@ -2284,6 +2646,23 @@ function reopenInvestigation() {
   scrolled = new Set(saved.scrolled);
   run = { stars: 3 - saved.rejected.length, rejected: saved.rejected, outcome: null };
   playedMs = saved.elapsed;
+  // Pages are taken back only for the very case they were written in (every identity field equal), and only in
+  // the shape this build writes.
+  const mine = bookCase();
+  // A kept page is read as it was written; only its shape is checked, so a bad record cannot break the page.
+  const whole = (value, limit) => value === undefined || value === null || index(value, limit);
+  const kinds = list => Array.isArray(list) && list.length <= 16 && list.every(token => token && ['face', 'mask', 'sound'].includes(token.kind)
+    && whole(token.room, next.spec.rooms) && whole(token.floor, 2) && whole(token.id, next.cast.length) && whole(token.mask, 8) && whole(token.sound, 8)
+    && (token.kind !== 'face' || suspect(token.id)) && (token.kind !== 'mask' || index(token.mask, 8)) && (token.kind !== 'sound' || index(token.sound, 8)));
+  if (book?.version === 3 && book.case && Object.keys(mine).every(key => book.case[key] === mine[key])
+    && Object.keys(book.case).length === Object.keys(mine).length
+    && Array.isArray(book.seen) && book.seen.length <= next.beatCount
+    && book.seen.every(entry => Array.isArray(entry) && entry.length === 2 && mark(entry[0]) && kinds(entry[1])) && mark(book.page)) {
+    observed = new Map(book.seen);
+    bookPage = book.page;
+    lastRest = saved.frame;
+    if (validTime(book.opens)) bookOpens = book.opens;
+  }
   setScreen('paused');
 }
 

@@ -169,11 +169,14 @@ const vineGardener = await import('../experiments/vine/gardener.js'), vineSim = 
 const alibi = await import('../experiments/alibi/sim.js');
 const channels = await import('../experiments/small/night-channels/sim.js');
 const thankful = await import('../experiments/small/thankful/sim.js');
+const sandBeds = await import('../experiments/small/night-sand/beds.js'), sandSim = await import('../experiments/small/night-sand/sim.js');
 
 // The day's draw, as each page makes it (the page's own seed where the page holds it: fixit/main.js, flock/main.js,
 // ducklings/index.html, ring/main.js RULES, borrowed/index.html). Each falls back to main's old code where a helper is new.
 const fixitSeed = fixit.dailySeed ?? (d => { let h = 2166136261; for (const ch of 'fixit-daily-' + d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; });
 const fixitJobs = fixit.dailyJobs ?? (() => fixit.KINDS);
+// The page deals the daily through dailyOptions, which carries the dated rule switches (DAILY_STEADY_FROM, lab-2de).
+const fixitDaily = fixit.dailyOptions ?? (d => ({ seed: fixitSeed(d), unlocked: fixitJobs(d), two: true }));
 const flockLevel = d => (flock.dailyEvening ? flock.dailyEvening(d).level : 2 + Math.floor(Date.parse(d) / 864e5) % (flock.LIMIT_LEVEL - 1));
 const duckSeed = day => { let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const ymd = d => d.split('-').map(Number);
@@ -188,7 +191,7 @@ const FP = {
   rubbing: d => { const s = rubbing.dailySpec(d); return s.plate + '/' + s.kind + ' ' + hashOf(s); },
   podwire: d => { const x = podwire.daily(d); return x.level + ' ' + x.seed + ' ' + hashOf(podwire.create(x.level, x.seed, { spread: x.spread })); },
   split: d => { const L = split.dailyLevel(d); return L.family + ' ' + hashOf(L); },
-  fixit: d => { const s = fixit.create({ seed: fixitSeed(d), unlocked: fixitJobs(d), hearts: 3, two: true, day: fixit.DAY }); for (let i = 0; i < 600; i++) fixit.step(s, fixit.DT ?? 1 / 60); return hashOf({ q: s.queue, c: s.cust, reps: s.reps, rep: s.rep, served: s.served, lost: s.lost, r: s.r }); },
+  fixit: d => { const s = fixit.create({ ...fixitDaily(d), hearts: 3, day: fixit.DAY }); for (let i = 0; i < 600; i++) fixit.step(s, fixit.DT ?? 1 / 60); return hashOf({ q: s.queue, c: s.cust, reps: s.reps, rep: s.rep, served: s.served, lost: s.lost, r: s.r }); },
   sling: d => { freshSling(); return hashOf(sling.daily(d)); },
   lantern: d => JSON.stringify(bots.lanternBots(d).map(r => r.s)),
   grape: d => { const [y, m, dd] = ymd(d), seed = grape.dailySeed(y, m, dd); return [0, 1, 2, 3].map(t => hashOf(grape.daily(seed, null, t))).join(' '); },
@@ -200,6 +203,8 @@ const FP = {
   alibi: d => hashOf(alibi.dailyCase(d)) + ' ' + hashOf(alibi.dailyCase(d, true)),
   channels: d => hashOf(channels.create(1, d)),
   thankful: d => thankful.TRAY.map(k => thankful.species(d, k)).join(','),
+  // Night Sand's bed of the day: its descriptor, then the grid the sim builds from it (sand and walls, cell by cell).
+  sand: d => { const b = sandBeds.dailyBed(d), s = sandSim.create(b.level, b.seed, { bed: b }); return b.kind + ' ' + hashOf(b) + ' ' + fnvHex(s.cells.join('')) + ' ' + fnvHex(s.walls.join('')); },
 };
 // Vine: from main on 2026-12-03 only, not checked against older code (its daily's seed moved into gardener.js that day,
 // PR 732, which says it kept these days);
@@ -226,6 +231,8 @@ const PINS = {
   alibi: { '2026-11-24': '9109e58b 5321da8e', '2026-11-27': '81c27a8a d5cac203', '2026-11-29': '5468cd55 910c6a23', '2026-12-02': '79f0007c 28f28edf' },
   channels: { '2026-11-25': '8133eb20', '2026-11-27': 'e96c56b8', '2026-11-30': '5027ca15', '2026-12-02': '277432ec' },
   thankful: { '2026-11-25': 'barley,forgetmenot,tulip,aster,sweetpea,rose,lily,lotus,lavender,blossom,dandelion,starflower', '2026-11-27': 'wheat,muscari,hollyhock,daisy,zinnia,camellia,snowdrop,primrose,lupin,sprig,marigold,allium', '2026-11-30': 'wheat,muscari,hollyhock,daisy,zinnia,camellia,snowdrop,primrose,lupin,sprig,marigold,allium', '2026-12-02': 'oats,bluebell,crocus,gerbera,cosmos,peony,iris,moonflower,foxglove,fern,sunflower,passionflower' },
+  // Night Sand's bed of the day, added 2026-12-23 with the mode itself (its first day is 2026-12-23).
+  sand: { '2026-12-23': 'seed a8f0d79 65efb8af fec98cb1', '2026-12-24': 'sieve 2d72caa7 8bc744f5 1fc5f9d4', '2026-12-25': 'lamp dae9060e 5181dd7e 6629d1f1', '2026-12-26': 'lamp 94057014 f3f0540f fec98cb1', '2026-12-28': 'pile 7fe9089c 44f799ce fec98cb1', '2027-01-01': 'lamp 190da34c 4dcf5c3 6629d1f1' },
 };
 const FLOCK_EVENINGS = { '2026-11-25': 17, '2026-11-27': 19, '2026-11-30': 3, '2026-12-02': 5 };
 
@@ -255,7 +262,7 @@ const LISTS = [
   { name: 'Splitlight FAMILIES', list: split.FAMILIES, steps: split.FAMILY_STEPS, fake: r => ({ ...split.FAMILIES[1](r), family: 'zz-fake' }), draw: FP.split, won: d => split.dailyLevel(d).family === 'zz-fake', days: every(9) },
   { name: 'Splitlight CUTS', list: split.CUTS, steps: split.CUT_STEPS, fake: [3, 118, 236], draw: FP.split, won: d => JSON.stringify(split.dailyLevel(d)).includes('[3,118,236]'), days: every(9) },
   // A job the sim can make, listed twice: drawn twice as often from its day.
-  { name: 'Fix-It KINDS', list: fixit.KINDS, steps: fixit.DAILY_JOBS, fake: 'screw', draw: d => fixitJobs(d).join() + ' ' + hashOf(fixit.create({ seed: fixitSeed(d), unlocked: fixitJobs(d), hearts: 3, two: true, day: fixit.DAY })), won: d => fixitJobs(d).length > fixit.KINDS.length - 1 },
+  { name: 'Fix-It KINDS', list: fixit.KINDS, steps: fixit.DAILY_JOBS, fake: 'screw', draw: d => fixitJobs(d).join() + ' ' + hashOf(fixit.create({ ...fixitDaily(d), hearts: 3, day: fixit.DAY })), won: d => fixitJobs(d).length > fixit.KINDS.length - 1 },
   { name: 'Shadow DAILY', list: shadowRooms.DAILY, steps: shadowRooms.DAILY_STEPS, fake: 'K.D/S.d;b2l5r3', draw: shadowDaily.dailyText, won: d => shadowDaily.dailyText(d) === 'K.D/S.d;b2l5r3' },
   { name: 'Sling grade', steps: sling.DAILY_PROGRESS, step: 21, draw: FP.sling, won: () => true, days: ['2026-11-30', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2027-05-31', '2027-06-01', '2027-06-02'] },
 ];

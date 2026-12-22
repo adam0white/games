@@ -1,5 +1,42 @@
 # Night Channels
 
+## 2026-12-22 — polish round
+
+Owner, 2026-12-22: "the small games are mostly fun, but we didn't treat them all the same way ... push and polish all of them". Gardens 1 to 30, the daily generator, budgets, pars and the three save keys are unchanged. Builder: Claude Fable 5.2.
+
+**Target rows (provisional, builder's).**
+
+| The player decides | The game must | Build before this round |
+| --- | --- | --- |
+| Which route to cut | refuse some routes, or the first idea always wins | a thoughtless route (one cheapest trench per bed, nothing shared) needs more than the budget only on gardens 7, 26, 27 and 28 (`naive` numbers below) |
+| Whether to replay for fewer cuts | name a target the player has not met and mark meeting it | par only; par can be beaten on 12 gardens and nothing said so |
+| Whether to go on after garden 30 | give something for finishing | the Next button read "Gardens" and the list showed nothing new |
+| How it looks and how fast it runs | offer the choice in the game | palette only by `?look=clay`; the fourfold water could not be turned off |
+
+**Playtest before building** (Chromium 390x844, real touch drags, save seeded at garden 11, every garden reached through Next). Gardens 11 to 30 played first with the thoughtless route, then with par where that failed. It won 17 of 20 at the first try (gardens 11 to 18 all at par); only 26, 27 and 28 refused it, each with "Isolated bed · Replant". After garden 30 the list was the same list. Each idea read from the board at a glance in the opening screenshots (furrow, sand band, walled bed, two springs); the slope itself is not drawn, and it barely matters: sand on the par route changes time to bloom by 0 s on garden 12 and 3.7 s on garden 20 (Node, sand turned to soil).
+
+**Slices: pass line, then result.**
+
+1. *The fewest cuts there are* (`plan.js` `fewest`, an exact Steiner tree over the cells, confirmed by the rules; `FEWEST`). Pass: the table equals the solver on 30 gardens and each tree flowers; an exhaustive count agrees where the answer is 3 or 4; the page says "fewest possible ✦" on such a win, the list marks it, and a garden at par whose fewest is lower names that number before play. Result: FEWEST 3 6 7 6 10 9 12 10 11 10 4 4 3 5 6 6 7 7 10 4 8 16 10 11 11 11 7 9 13 10; under par possible on 12 gardens and on 47 of 61 sampled dailies; 89,379 smaller choices tried, none joins. The list card has a tally line ("In bloom 30 / 30 · at par 30 · fewest ✦ 18").
+2. *After garden 30*: a finale (fireflies for seven seconds, a longer chord) and the wild gardens, an endless row from the daily's generator seeded `wild/N` (so no daily changes), with their own bests under the new key `night-channels:wild`. Pass: hidden until garden 30 has a best; a wild win leaves `night-channels:save` and `night-channels:gardens` byte-identical; 60 wild gardens differ from each other and from 365 dailies and each has a confirmed par. Result: Node: 60 wild gardens all different, none a daily, par 8 to 16, bots pass. Browser: parts 1, 2 and 3 pass (tally and marks at 320x568 in both languages, finale, a wild garden won in its fewest cuts, both old keys byte-identical, Next to wild garden 2).
+3. *Settings card* on the pause card (`kit/settings.js`; beads lab-864i F17, lab-cw1): Soil (Juniper, Terracotta), Water (Hurries, Steady), Cuts (Spare, Par only). Defaults are the behaviour before. Par only gives each of the thirty exactly par: the thoughtless route then fails on 15 of 30 gardens (3 4 6 7 8 9 10 19 20 21 23 26 27 28 30) against 4. Each run's start record carries the three values. Pass: choices survive a reload, steady water never hurries, the daily keeps its budget, cards fit 320x568 in both languages. Result: browser: the three rows and the card fit 320x568 in English and Turkish (part 2). Part 4 passes: kept across a reload, steady water never hurried and the default did, both runs' start records carry look, pace and allowance, each change is recorded.
+4. *Bead lab-864i, the rest*: the shared daily line links to `?daily=<date>` and that day's garden opens (first daily to today only; anything else opens the page as usual); moving the key ring says "Row 2 · column 4 · channel, wet" in the result line and spends nothing; a finished garden under reduced motion is painted once and left. Result: parts 5, 6 and 7 pass: the link opened the sender's garden two days later on a fresh device and five bad dates opened garden 1; 0 repaints in a second under reduced motion against 5 or more without.
+5. *Feel*: the head of the water rings one soft note per new stretch of channel, each a step up a ten-note scale, at most one every 70 ms, with a small ripple; Replant pulses when the line says the garden cannot flower. Result: part 8 passes (garden 22's par route played 8 to 17 notes, 70 ms or more apart, rising); nobody has heard them.
+
+**Browser evidence.** Chromium 390x844 through `check.mjs polish`: all eight parts pass (part 2 also at 320x568). The first run failed parts 3 to 6 on faults in the check itself (a branching route sent as one drag, the wrong shape for a setting record, garden 1's second furrow cell read as soil); those were corrected, not loosened. Second playtest on the final build, screenshots looked at: garden 30 in 10 cuts with the finale, the list after it, wild gardens 1 and 2, today's daily and the next day, the settings card in Turkish at 320x568 and 1280x720, garden 26 lost under Par only with Replant pulsing. Not run on this build: `check.mjs chromium` and WebKit (the machine allowed only short sessions that day; the lead runs the long check on hosted CI). One thing to watch there: `?look=clay` now saves the palette, so later pages in that check stay terracotta.
+
+**Decisions.** Reaching the fewest replaces "par N" in the win line rather than adding to it (the caption row has no room at 320 px). The fewest number is shown only after par is made. Next on garden 30 still opens the list, where the wild gardens are. Par-only cuts apply to the thirty only, because a daily's par arrives after the garden opens.
+
+**Review fixes (same day, after an independent review; each has a part in `check-polish.mjs`).** (1) A past day opened by `?daily=` is a visit, not a result: it writes nothing under any `:best:` key, shows "The garden of <date> · a visit" and "N cuts · a visit, not kept", has no share button and sends no `daily-finished`; its `rec.start`, `garden-complete` and summary carry `day` and `late: true`. Today's daily is as before, and its records now carry `day` too, and a replant after midnight keeps it a result (the only other reader of these event names is a generic test in `scripts/lab-client.test.mjs`). Part 5; with the fix removed it fails on "a visit writes no best". (2) A `?look=` address sets the palette for that page view only and never writes the setting; this reverses the first decision. A press on the panel ends the address's palette, also when the pressed one is the saved one; a run's start record carries the palette shown. Part 4. (3) The key readout is skipped while the line says wait or replant, thirsty or isolated, so "Wait or replant" and the Replant pulse stay. Part 6; fails with the guard removed. The thirsty state itself is not driven in the browser: the same guard covers it. (4) A wild run is recorded as `garden: null, wild: N`, never garden 10. The Cuts setting's id is `allowance` (storage key `night-channels:set:allowance`, start field `allowance`), so it cannot be mistaken for the summary's number `cuts`; it had not shipped. Parts 3 and 4. Not done: Settings from the win state (the pause button is hidden there; whether another button fits the caption row at 320 px was not measured).
+
+**Tried and dropped.** A dry season (a spring with a finite reserve, to make sand and long routes cost something): the least reserve that still flowers swung between 0.01 and 19.5 units across gardens and between 0.01 and 11.95 for two routes of garden 23, because water pooling at a downhill bed flowers it on almost nothing. Not tunable without new bed rules. Measured with an emulated reserve in Node; not built.
+
+**Not fixed, owner calls.** Gardens 11 to 18 ask no decision (par equals the thoughtless route on all eight) and the maps stay; Par only does not change them. Garden 12's dry route (10 cuts, budget 5) and the daily par planner (lab-bk36) are untouched.
+
+**What no person has played.** All of it: the fewest mark, the wild gardens, the settings, the notes of the water (not heard by ear), the finale. The Turkish is unread by a native speaker.
+
+Rerun: `node experiments/small/night-channels/bots.mjs` (add `--mutate=fewest`: must fail), `node experiments/small/night-channels/check.mjs polish` (parts 1 to 8; `polish 3 4` runs two), `node experiments/small/night-channels/check.mjs chromium`.
+
 ## 2026-11-26 — the garden greens over
 
 Played cold first (iPhone 13 WebKit): garden 1 is open to bloom in about 3 s with one drag, so the first minute was already fine. The weak moment was the win: one small flower at the end of a bare trench, then a button.
@@ -55,52 +92,12 @@ A connected route can supply too little water. On 2029-05-27 the cheaper 13-cut 
 
 The optional `--extended` run follows the generator’s reserved terrace for 5,000 consecutive dates starting 2026-11-24. All 5,000 routes flowered. The slowest took 1,424 ticks (47.47 seconds) on 2030-08-07. The routes needed at most 17 cuts and left at least six unused. The maximum observed mass residual across the per-tick accounting tests, including the starved route, was 1.9983792398647893 × 10⁻¹¹.
 
-### First gesture
+### First gesture, phone checks and the phone review (2026-11-24, condensed 2026-12-22; full text in git before 6d685a2d)
 
-An independent screenshot-only probe saw the opening board with all words cropped out. Its first proposed gesture was to press the lower tip of the water, drag down the dotted line and lift on the sprout. It predicted that this would dig a channel and water the sprout. The phone checks drag along the same column from the spring to the sprout. A new human player has yet to try it.
-
-### Phone checks and screenshots
-
-Run `fnm exec --using=26.12.0 node experiments/lab/night-channels/check.mjs` with Playwright installed at the path resolved by the check or in `PLAYWRIGHT`. It serves the actual experiment, kit modules and notes button on loopback. The final combined run exited 0. The first-garden stopwatch starts before navigation and includes screenshot capture. Physics and gestures run in real time.
-
-| Profile | First flower, wall seconds | Cuts | Cell width, CSS px | Daily cuts / budget | Daily beds flowered |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| WebKit, iPhone 13 | 9.80 | 3 | 43.1 | 11 / 20 | 3 / 3 |
-| Chromium, Pixel 7 | 12.79 | 3 | 53.6 | 11 / 20 | 3 / 3 |
-
-The first swipe uses native mouse input on WebKit and trusted touch input on Chromium. Both runs checked rock touches, secondary pointers, cancellation, an exhausted budget, retry, pause and resume, leaving the page, campaign unlocks, daily rollover and the notes button. Both replays used 12 cuts. Reload preserved the 11-cut best. Both browsers reported zero script or console errors, failed asset responses, telemetry requests and outside requests.
-
-Five screenshots per profile show the spring, growing bed, first flower, dry daily and completed daily. All ten were inspected. The initial WebKit visual check caught 0 of 53 dry soil cells visible while the water and plant still rendered. The final renderer paints the terrain directly into the visible canvas each frame. The browser check now samples the saved screenshot and requires soil-colored pixels at 80% or more of uncut soil cells. The sprout capture moved from growth above zero to growth at least 0.5 and below 1 so it captures unfolding leaves.
-
-The test harness foregrounds WebKit, changes the viewport by one CSS pixel for 150 ms and restores the device viewport before navigation. Initial play-state polling uses a 100 ms interval to report startup errors even when animation frames stall. Default operations have a 30-second deadline. The first win wait is 55 seconds, the daily win wait is 60 seconds, and a screenshot gets up to 90 seconds on a busy host. The first-garden acceptance threshold stayed below 60 wall-clock seconds.
-
-The shared kit self-test passed on both browsers. The two broad registered-game runs were interrupted after unrelated WebKit failures in the breath hint, race launch and a 3D page that lost its WebGL context. The full registered-game suite remains unverified. No shared files were edited.
-
-Still unverified: first-time human play, difficulty beyond the planner’s routes, physical-phone performance, and audio by ear. The screenshots and bot results describe local play.
-
-## 2026-11-24 — phone review
-
-- Render the unchanged soil, rocks and verge in a visible canvas behind the water and plants. Repaint that terrain on a new garden or backing-size change. The browser check counts terrain draws through digging and blooming and checks the composited soil pixels on both sides of a resize.
-- Keep the board in place when Next garden appears. Removing its 4 px top and bottom margins holds the control row at 45 px. The check compares the opening and winning board geometry exactly.
-- Cancel a held stroke when the board resizes and redraw the board even on pause. Otherwise its last point belongs to the previous coordinate system. The check holds on the spring while rotating, moves over a dry bank and requires zero cuts from that held stroke. A new tap must spend one cut on the landscape board. Reload then restores garden 2 with its full budget.
-- Remove the decorative instruments and narrow the sidebar margins in landscapes up to 720 CSS px wide. At 664 px the bloom reading previously overlapped the retry hit box. The check now measures the gap between readings and from the bloom reading to retry.
-
-The WebKit harness produced one completely black screenshot, including the header and footer. It now retries at most twice after a one-pixel viewport change and restores the original dimensions before the next capture. A screenshot with visible controls and missing terrain still fails the same 80% dry-soil pixel requirement.
-
-An independent Chromium opening sample before the split measured 165 animation callbacks at 2.50 ms p95 and 7.90 ms maximum. The callback interval was 33.40 ms p95. After the split, a separate opening-to-first-bloom run measured 825 callbacks at 0.50 ms p95 and 10.30 ms maximum. Zero callbacks took more than 16.7 ms. Its 824 callback intervals reached 16.80 ms p95 and 11,949.40 ms maximum, with 374 above 16.7 ms. These measurements include capture and shared-host scheduling delays and do not establish a sustained device frame rate.
-
-The WebKit native animation probe sampled the dry opening and the first wet furrow separately. Dry callback work fell from 2 ms p95 over 141 callbacks to 1 ms p95 over 224. Wet callback work fell from 2 ms p95 over 166 callbacks to 1 ms p95 over 232. The dry and wet callback interval p95 changed from 30 and 27 ms to 18 and 21 ms. The final maximum work took 1 and 6 ms. The final intervals exceeded 16.7 ms in 19/223 dry and 22/231 wet samples.
-
-The normal bot suite exited 0. All 10 gardens and all 365 daily layouts flowered. The mutated suite exited 1 on the 0.04659648444945441 mass discrepancy. The review left the rules and existing test thresholds unchanged.
-
-Both final browser checks exited 0. Each used real taps and drags to complete gardens 1–10, pause, retry, navigate away and return, and reload after tapping a bank in landscape. Chromium used trusted touch drags and WebKit used native mouse drags on the phone viewport. The two routes spent 3, 6, 7, 7, 10, 9, 12, 12, 13 and 11 cuts. Each check flowered all three daily beds and retained the 11-cut best after a 12-cut replay.
-
-| Profile | First bloom, wall s | First cell width, CSS px | Landscape gap, CSS px | Garden 1–10 ticks at win | Daily cuts / budget | Browser errors |
-| --- | ---: | ---: | ---: | --- | ---: | ---: |
-| WebKit, iPhone 13 | 5.75 | 43.1 | 38.20 | 166, 137, 184, 197, 276, 214, 502, 230, 318, 471 | 11 / 20 | 0 |
-| Chromium, Pixel 7 | 11.54 | 53.6 | 27.64 | 192, 150, 225, 222, 281, 259, 511, 256, 542, 388 | 11 / 20 | 0 |
-
-Fourteen accepted captures were inspected. They show the opening, growing bed, first bloom, rotated second garden, completed campaign and dry and completed daily. They live under `/private/tmp/night-r4-review/channels/`. First-time human play, difficulty without the tested routes, audio by ear, physical-phone frame rate and deployment remain unverified.
+- A screenshot-only probe with the words cropped out proposed the right first gesture (press the water's lower tip, drag down the dotted line to the sprout). No person had tried it then.
+- `check.mjs` serves the real page on loopback and plays it with trusted touch drags (Chromium, Pixel 7) and paced mouse drags (WebKit, iPhone 13). It samples the saved screenshot and requires soil-coloured pixels at 80% or more of uncut soil cells, because WebKit once dropped the terrain layer while water and plants still drew; a wholly black WebKit capture is retried twice after a one-pixel viewport change.
+- Review fixes kept: the terrain is its own canvas behind the water; the board does not move when Next appears (control row held at 45 px); a held stroke is cancelled when the board resizes; the decorative instruments go in landscapes up to 720 px wide.
+- Frame work then: p95 0.5 to 2.5 ms on both browsers; the numbers include capture and shared-host delays and set no device frame rate.
 
 ## Play recording (2026-11-24)
 

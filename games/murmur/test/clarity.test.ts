@@ -896,22 +896,38 @@ it('keeps the shared first-visit footer compact and reserves enlarged text heigh
     expect(await notice.evaluate((el) => getComputedStyle(el).fontFamily)).toBe(
       await page.evaluate(() => getComputedStyle(document.body).fontFamily),
     );
-    expect(await notice.innerText()).toBe('We record and link play across games on this device.');
+    expect(await notice.innerText()).toBe(
+      'We record and link play across games on this device; switch Recording off in the menu.',
+    );
     expect(await notice.locator('button').count()).toBe(0);
     const compact = await notice.boundingBox();
     const wrapper = await page.locator('.title-spacer').boundingBox();
-    expect(compact!.height).toBeLessThanOrEqual(64);
-    expect(wrapper!.height).toBeLessThanOrEqual(64);
-    expect(await notice.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    // Three body lines at 17px × 1.4, plus 8px padding and two borders. Measure before any scrolling.
+    expect(compact!.height).toBeLessThanOrEqual(82);
+    expect(wrapper!.height).toBeLessThanOrEqual(82);
+    expect(
+      await notice.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+    ).toBe(true);
+    expect(wrapper!.height).toBeGreaterThanOrEqual(compact!.height);
     expect(wrapper!.height).toBeLessThanOrEqual(compact!.height + 1);
     expect(await notice.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(
-      17,
+      await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize)),
     );
+    const intro = await page.locator('.title .page-body').boundingBox();
+    expect(compact!.y).toBeGreaterThanOrEqual(intro!.y + intro!.height);
+    for (const part of ['.title-pictures', '.people', '#new', '#halil-go', '#other-ways']) {
+      const box = await page.locator(part).boundingBox();
+      expect(box!.y, part).toBeGreaterThanOrEqual(compact!.y + compact!.height);
+      expect(box!.y + box!.height, part).toBeLessThanOrEqual(690);
+    }
+    expect(await page.locator('.title').evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
     // The same shared node can wrap at larger type without clipping its full disclosure.
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '32px';
     });
-    expect(await notice.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(14);
+    expect(await notice.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(
+      32,
+    );
     expect(
       await notice.evaluate((el) => {
         const range = document.createRange();

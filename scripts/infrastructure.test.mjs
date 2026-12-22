@@ -47,7 +47,7 @@ test('a pull request checks each game it changes even when it also changes share
   assert.deepEqual(pr(['games/rope/src/main.ts']), ['rope']);
   assert.deepEqual(pr(['pnpm-lock.yaml']), [], 'shared only: every game waits for the nightly run');
   assert.deepEqual(pr(['patches/@adam0white__human-framework@4.17.0.patch', 'pnpm-lock.yaml']), all, 'the framework patch changes every simulation');
-  assert.deepEqual(pr(['patches/@adam0white__lab-client.patch', 'pnpm-lock.yaml']), []);
+  assert.deepEqual(pr(['patches/other.patch', 'pnpm-lock.yaml']), []);
   assert.deepEqual(pr(['games/rope/package.json', 'pnpm-lock.yaml']), ['rope']);
   assert.deepEqual(pr(['games/glance/src/ui/dawn.ts', 'scripts/lib.mjs']), ['glance']);
   assert.deepEqual(pr(['games/rope/a.ts', 'games/glance/b.ts', 'games.json', '.github/workflows/ci.yml']), all.filter(s => s === 'rope' || s === 'glance'));

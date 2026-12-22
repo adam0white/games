@@ -467,11 +467,13 @@ function liveKeys() {
 // so a new save named kit:something would match it; this list makes such a key a change to this test, for a person to
 // read. Prefixes (a literal ending in ':') stand for the keys a page builds from them.
 const KNOWN_SETTINGS = ['all:set:look', 'all:set:previews', 'hub:opened', 'hub:results', 'hub:small:at', 'hub:small:open', 'hub:small:order', 'hub:small:sound', 'hub:small:three', 'hub:small:view',
-  'kit:ask:done:', 'kit:ask:first:', 'kit:clubs', 'kit:home:done:', 'kit:lang', 'kit:music', 'kit:name'];
+  'kit:ask:done:', 'kit:ask:first:', 'kit:clubs', 'kit:home:done:', 'kit:lang', 'kit:music', 'kit:name',
+  'kit:room:residents'];
 // Literals the walk finds that are not storage keys (an event name, a channel tag, a message type).
 const NOT_STORAGE = [];
 const unlisted = keys => keys.filter(k => !NOT_STORAGE.includes(k) && accountGroup(k) === 'site' && !KNOWN_SETTINGS.includes(k)).sort();
 test('no literal key in the live games merges silently unless it is a known setting', () => {
+  assert.equal(accountGroup('kit-room:quiet'), null);
   const keys = liveKeys();
   for (const known of ['games-rope.save.cast.v1', 'pass-lab-feedback-name', 'kit:lang', 'hub:results', 'all:set:look', 'hub:small:sound']) assert.ok(keys.includes(known), `the walk finds ${known}`);
   assert.deepEqual(unlisted(keys), []);
@@ -1331,4 +1333,21 @@ test('14: an empty account reset conflict allows keeping the device save', async
   const result = await settleConflict(card.slug, 'keep', card.v, { storage: device, fetch: srv.fetch, choice: card });
   assert.deepEqual(result.conflicts, []);
   assert.equal((await srv.body(card.slug)).localStorage['night-rubbing:save'], '{"level":3,"unlocked":3}');
+});
+
+// Thankful Garden's "Start over" writes an empty garden (it does not remove the key). The confirm card tells a
+// signed-in player that the account's copy goes too; this holds the rule that makes the sentence true.
+test('Thankful Garden: Start over sends the empty garden, and another signed-in device takes it', async () => {
+  const { load, addStar } = await import('../experiments/small/thankful/sim.js');
+  const slug = accountGroup('thankful:v1'), group = s => ({ localStorage: { 'thankful:v1': JSON.stringify(s) }, indexedDB: {} });
+  const garden = load(null);
+  assert.equal(addStar(garden, '2026-12-20', 'bread', ''), true);
+  const full = await describeGroup(slug, group(garden)), cleared = await describeGroup(slug, group(load(null)));
+  assert.equal(cleared.real, true, 'the empty garden still counts as a save, so it is not replaced by the account copy');
+  const record = { groups: { [slug]: { v: 5, h: full.h } } };
+  assert.deepEqual(plan({ record, local: { [slug]: cleared }, server: { [slug]: { v: 5 } }, emptyHash: 'none' }), { [slug]: 'send' });
+  assert.deepEqual(plan({ record, local: { [slug]: full }, server: { [slug]: { v: 6 } }, emptyHash: 'none' }), { [slug]: 'take' });
+  const words = readFileSync(new URL('../experiments/small/thankful/words.js', import.meta.url), 'utf8');
+  assert.match(words, /clearText: '[^']*in your account if you are signed in/);
+  assert.match(words, /clearText: '[^']*hesabındakileri de/);
 });

@@ -52,7 +52,7 @@ window.addEventListener('storage', (event) => {
     broadcast();
 });
 
-// Persona messages are deliberately independent of recording identity and its broader origin rule.
+// Persona consent is independent of recording preferences.
 import {
   isPersonaConsentMessage,
   isPersonaMessage,
