@@ -24,7 +24,7 @@
 //
 // Every call returns at once and never throws. A record the lab refuses (any answer but 200), or that cannot be sent,
 // goes into a small queue in localStorage (QUEUE_MAX records, QUEUE_BYTES of JSON, QUEUE_DAYS old at most) and a small
-// line on the page says "Lab not recording: <reason>". The queue is sent again when a lab page opens and after the next
+// line on the page says "Lab not recording: <reason>". The queue is sent again on page open, on going online and after the next
 // record the lab accepts, so play is kept if the lab is fixed later. Switching recording off empties the queue.
 // Storage keys are the lab client's own on this origin, so the off switch is the same switch other lab
 // games on play.adamwhite.work use, and the player id is the one they use.
@@ -706,10 +706,13 @@ export function lab(game, options = {}) {
     if (!open()) return;
     run.outcome = String(outcome ?? 'end').slice(0, 40); run.summary = clean(summary); part(true);
   } catch {} };
-  if (!options.storage) globalThis.addEventListener?.('storage', e => {
-    if (e.key !== null && ![PLAYER, OFF, OVERRIDE_ALL, eventsOff, overrideKey, 'kit:lang'].includes(e.key)) return;
-    allowed(); resync();
-  });
+  if (!options.storage) {
+    globalThis.addEventListener?.('storage', e => {
+      if (e.key !== null && ![PLAYER, OFF, OVERRIDE_ALL, eventsOff, overrideKey, 'kit:lang'].includes(e.key)) return;
+      allowed(); resync();
+    });
+    globalThis.addEventListener?.('online', () => { drain().catch(() => {}); });
+  }
   Object.defineProperty(self, 'on', { get: on });
   Object.defineProperty(self, 'recordingId', { get: () => on() && isHex(seenPlayer) ? seenPlayer : null });
   return self;

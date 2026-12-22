@@ -177,7 +177,8 @@ export function mode(page) {
       const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
       const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 0.9;
       murmurGain = ac.createGain(); murmurGain.gain.value = 0; pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
-      src.connect(bp).connect(murmurGain); if (pan) murmurGain.connect(pan).connect(ac.destination); else murmurGain.connect(ac.destination);
+      src.connect(bp).connect(murmurGain);
+      (pan ? murmurGain.connect(pan) : murmurGain).connect(page.dest?.() ?? ac.destination);
       src.start();
     }
     const m = playing ? murmur(e) : { level: 0, pan: 0 }, ct = ac.currentTime;

@@ -90,6 +90,29 @@ test('a network failure queues too; the queue stays bounded; switching off empti
   assert.deepEqual(warnings(body), []);
 });
 
+test('going online retries queued play on the same page only with browser storage', async () => {
+  page();
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  const online = [];
+  globalThis.addEventListener = (type, fn) => { if (type === 'online') online.push(fn); };
+  let connected = false;
+  const up = await server(() => connected ? [200] : ['throw']);
+  lab('kit-selftest', { fetch: up.fetch, storage: { localStorage, sessionStorage } });
+  assert.equal(online.length, 0);
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  rec.event('buy', { n: 1 });
+  await settle(() => up.seen.length === 1);
+  const key = 'hf-lab-kit-queue';
+  assert.equal(JSON.parse(localStorage.getItem(key))[0].r.id, up.seen[0].id);
+  connected = true;
+  assert.equal(online.length, 1);
+  online[0]();
+  await settle(() => localStorage.getItem(key) === null);
+  assert.equal(localStorage.getItem(key), null);
+  assert.deepEqual(up.seen.map(r => r.id), [up.seen[0].id, up.seen[0].id]);
+});
+
 test('an inherited queue is capped before the first send, keeping the newest eligible records in order', async () => {
   for (const [count, text, keep] of [[65, '', 60], [60, 'ç'.repeat(200000), 5]]) {
     page();

@@ -5,6 +5,7 @@
 //   snd.unlock()   call inside a tap handler (a Play button)
 //   snd.tone(440, 0.3, 0.1, 'triangle', slide)   snd.noise(0.12, 0.2, 1800)
 //   snd.hold()     silence while paused; snd.release() to go on
+//   dest: () => master   route tone and noise through a game's own gain, including cues already playing at pause
 // An iPhone with its silent switch on mutes Web Audio in the default session (tester t1, note #80: "there is no sound").
 // When the game's sound is on, the kit asks for the 'playback' audio session (Safari 16.4+), which plays through the
 // silent switch, as a video does. It also pauses music from other apps. The game's own Sound button stays the way to mute.
@@ -23,14 +24,24 @@ import { settings } from './settings.js';
 import { read } from './save.js';
 
 const asleep = c => c.state === 'suspended' || c.state === 'interrupted';
-export function sound({ on = () => true, setup = null, floor = 0.0001, music: bed = null } = {}) {
+export function sound({ on = () => true, setup = null, floor = 0.0001, music: bed = null, dest = null } = {}) {
   let ctx = null, held = false, song = null, since = 0, seed = 1, playing = false;
-  let unlocking = false, pendingResume = null;
+  let pausedRunning = false, allowCue = false, pendingCue = null;
+  // Only the first synchronous effect of an unlock or a release of a running clock may wait.
+  function allowFirstCue() {
+    pendingCue = null;
+    allowCue = true;
+    queueMicrotask(() => { allowCue = false; });
+  }
+  function playPending() {
+    if (!pendingCue || ctx.state !== 'running') return;
+    const { play, args, until } = pendingCue;
+    pendingCue = null; // several resume promises and statechange can all report the same wake
+    if (performance.now() < until) play(...args);
+  }
   function wake() {
     try {
-      const resumed = ctx.resume();
-      if (unlocking && !pendingResume) pendingResume = resumed;
-      resumed.catch(() => {});
+      ctx.resume().then(playPending).catch(() => {});
     } catch {} // a refused resume is tried again on the next touch
   }
   function conduct() {
@@ -48,7 +59,15 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
     try {
       if (!ctx) {
         try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch {}
-        ctx = new (window.AudioContext || window.webkitAudioContext)(); setup?.(ctx);
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        try {
+          setup?.(ac);
+          ac.addEventListener?.('statechange', playPending);
+        } catch {
+          try { ac.close().catch(() => {}); } catch {}
+          return null;
+        }
+        ctx = ac;
         if (bed) startBed();
       }
       if (asleep(ctx) && !held) wake();
@@ -65,19 +84,12 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
   // With a bed, the first tap anywhere starts it (a tap is the only moment a phone lets audio begin). Only on 'click':
   // it comes after the tapped button's own handler, so a first tap on a Sound switch that turns sound off starts nothing.
   for (const type of ['pointerup', 'touchend', 'click']) addEventListener(type, () => { try { if (bed && !ctx && !held && type === 'click') get(); else if (ctx && asleep(ctx) && !held && on()) wake(); } catch {} });
-  // resume() may still report suspended in the release handler. Keep that handler's cues only
-  // when we stopped a running clock ourselves. Never queue later effects on a frozen clock.
-  let pausedRunning = false, releasing = false;
   function effectContext(play, args) {
     const ac = held ? null : get();
-    if (!ac || ac.state === 'running' || (releasing && ac.state === 'suspended')) return ac;
-    // Only the first cue in the unlock handler can wait for resume. Later effects are dropped.
-    if (unlocking && pendingResume) {
-      unlocking = false;
-      const resumed = pendingResume, until = performance.now() + 150;
-      resumed.then(() => {
-        if (resumed === pendingResume && ac.state === 'running' && performance.now() < until) play(...args);
-      }).catch(() => {});
+    if (!ac || ac.state === 'running') return ac;
+    if (allowCue && asleep(ac)) {
+      allowCue = false;
+      pendingCue = { play, args, until: performance.now() + 150 };
     }
     return null;
   }
@@ -85,17 +97,16 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
     get ctx() { return ctx; },
     get song() { return song; },
     unlock() {
-      unlocking = true; pendingResume = null;
-      queueMicrotask(() => { unlocking = false; });
+      allowFirstCue();
       return get();
     },
     hold() {
-      pendingResume = null;
+      allowCue = false; pendingCue = null;
       if (!held) pausedRunning = ctx?.state === 'running';
       held = true; conduct(); try { ctx?.suspend().catch(() => {}); } catch {}
     },
     release() {
-      if (held && pausedRunning) { releasing = true; queueMicrotask(() => { releasing = false; }); }
+      if (held && pausedRunning) allowFirstCue();
       held = false; if (ctx && on()) wake(); conduct();
     },
     // A note that fades out. `slide` moves the pitch by that many hertz over the note.
@@ -105,7 +116,7 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
         const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
         o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
         v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(floor, t + dur);
-        o.connect(v).connect(ac.destination); o.start(t); o.stop(t + dur);
+        o.connect(v).connect(dest?.() ?? ac.destination); o.start(t); o.stop(t + dur);
       } catch {}
     },
     // A short burst of filtered noise: a crunch, a splash.
@@ -116,7 +127,7 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
         for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
         const src = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
         src.buffer = buf; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 0.8; v.gain.value = vol;
-        src.connect(f).connect(v).connect(ac.destination); src.start();
+        src.connect(f).connect(v).connect(dest?.() ?? ac.destination); src.start();
       } catch {}
     },
   };

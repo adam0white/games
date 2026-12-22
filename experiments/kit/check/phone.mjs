@@ -2750,10 +2750,10 @@ const GAMES = {
     for (const [w, h] of [[390, 844], [844, 390], [320, 568], [568, 320]]) for (const lang of ['en', 'tr']) {
       const at = `${w}x${h} ${lang}`, roomy = (w === 390 && h === 844) || (w === 844 && h === 390);
       await page.setViewportSize({ width: w, height: h });
-      // A lost run: the mark sits last, under "More games", in the page's language, lowercase gold italic.
+      // A lost run: the same mark in every language sits last, under "More games", lowercase gold italic.
       await open(lang, returning); await play(); await lose();
       const mark = await page.evaluate(() => { const m = document.getElementById('siteMark'), k = document.querySelector('#resultActions > .kit-home'); return { text: m.textContent, last: m === m.parentElement.lastElementChild, below: m.getBoundingClientRect().top >= k.getBoundingClientRect().bottom - 0.5, look: getComputedStyle(m).textTransform + ' ' + getComputedStyle(m).fontStyle }; });
-      assert.deepEqual(mark, { text: lang === 'tr' ? 'Cep Pikniği' : 'Pocket Picnic', last: true, below: true, look: 'lowercase italic' }, `the mark on the card (${at})`);
+      assert.deepEqual(mark, { text: 'Pocket Picnic Party', last: true, below: true, look: 'lowercase italic' }, `the mark on the card (${at})`);
       assert.equal(await wide(), false, `nothing on the card is wider than the screen (${at})`);
       const lost = await seen(all);
       // Every card keeps Play again, the river line and the dare on screen; where "More games" fits (the roomy sizes), the mark fits too.
