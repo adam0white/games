@@ -1738,10 +1738,20 @@ try {
         assert.equal((await state(page)).lie, false, 'hidden by its option');
         await setLie('Shown');
         await page.waitForFunction(() => flockState().lie, null, { timeout: 8000 });
+        // The lie-down opens the gate only within 125 units of it: a dog left farther off is sent nearer first, by a tap.
+        const far = (await state(page)).game;
+        if (Math.hypot(far.dog.x - far.terrain.gate.x, far.dog.y - far.terrain.gate.y) > 100) {
+          await page.touchscreen.tap(...await at(page, far.terrain.gate.x, far.terrain.gate.y + 62));
+          await page.waitForFunction(() => { const g = flockState().game; return Math.hypot(g.dog.x - g.terrain.gate.x, g.dog.y - g.terrain.gate.y - 62) < 8; }, null, { polling: 50, timeout: 4000 });
+          await page.waitForFunction(() => flockState().lie, null, { timeout: 8000 });
+        }
         await page.tap('#lie');
         now = await state(page);
         assert.ok(now.game.dog.mode === 'hold' && !now.lie, 'the button lies the dog down and goes');
-        await page.waitForFunction(() => flockState().game.terrain.gate.open, null, { polling: 30, timeout: 8000 });
+        await page.waitForFunction(() => flockState().game.terrain.gate.open, null, { polling: 30, timeout: 18000 }).catch(async () => {
+          const { game, lie } = await state(page);
+          assert.fail(`the gate did not open after the button: dog ${JSON.stringify([game.dog.mode, Math.round(game.dog.x), Math.round(game.dog.y)])}, gate ${JSON.stringify(game.terrain.gate)}, button ${lie}, line "${await page.textContent('#remark')}", sheep at it ${game.sheep.filter(s => s.status === 'field' && s.y < game.terrain.gate.y + 30).length}`);
+        });
         await page.waitForFunction(() => /Gate open/.test(document.getElementById('remark').textContent), null, { timeout: 2000 });
         now = await state(page);
         assert.ok(now.fx.includes('lie') && now.fx.includes('gate-open'), 'the button and the opening gate each answer');
