@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { build, imports, zip } from './portal-zip.mjs';
 
@@ -11,7 +12,7 @@ test('imports: static, dynamic and script src', () => {
     ['./a.js?v=2', '../kit/b.js', './c.js', '/notes/button.js']);
 });
 
-for (const portal of ['itch', 'strict']) test(`ant-promotion: Garden loads entirely from the ${portal} zip`, t => {
+for (const portal of ['itch', 'strict']) test(`ant-promotion: Garden loads entirely from the ${portal} zip`, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'portal-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const { out } = build({ slug: 'ant-promotion', portal, out: join(dir, portal) });
@@ -22,6 +23,33 @@ for (const portal of ['itch', 'strict']) test(`ant-promotion: Garden loads entir
   const read = file => readFileSync(join(archive, file), 'utf8');
   const page = read('index.html');
   assert.ok(page.includes(`window.PORTAL = "${portal}"`));
+
+  if (portal === 'strict') {
+    // Inspect every extracted entry, including comments, unused files, kit, vendor and binary assets.
+    for (const file of files) {
+      let content = readFileSync(file, 'latin1');
+      if (file === join(archive, 'vendor/r187/three.core.js')) {
+        // Three creates XHTML elements with this namespace identifier. It never requests it.
+        content = content.replace('document.createElementNS("http://www.w3.org/1999/xhtml",', '');
+      }
+      assert.equal(content.match(/:\/\/|(?<!\\)\/\/[\w\[]/)?.[0], undefined, file);
+    }
+  }
+
+  // Exercise the same calls the menu, end cards and language switch make, without a DOM.
+  const load = name => import(pathToFileURL(join(archive, 'kit', name)));
+  const { langAsk, langLabel, targetOf } = await load('lang.js');
+  assert.equal(typeof langLabel, 'function');
+  assert.equal(targetOf('en'), 'tr');
+  assert.equal(targetOf('tr'), 'en');
+  const ask = langAsk({ after: assert.fail });
+  ask.relabel();
+  assert.doesNotMatch(read('kit/lang.js'), /lang-request|kit-lang-dialog|LANG_DISCORD/);
+  const { hubLink } = await load('home.js');
+  let touched = false;
+  hubLink({ querySelector() { touched = true; } });
+  assert.equal(touched, false, 'no More games link');
+  assert.ok(!files.has(join(archive, 'kit/community.js')));
 
   function target(base, url) {
     const label = `${base} -> ${url}`;
@@ -62,6 +90,81 @@ for (const portal of ['itch', 'strict']) test(`ant-promotion: Garden loads entir
   }
   assert.ok(modules.has('garden-animals.js') && modules.has('vendor/r187/BufferGeometryUtils.js'));
   assert.match(read('vendor/r187/three-LICENSE.txt'), /three\.js authors/);
+});
+
+function antFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'portal-ant-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'experiments');
+  for (const path of ['ant-promotion', 'kit', 'kitchen/vendor/r187']) {
+    cpSync(new URL(`../experiments/${path}`, import.meta.url), join(source, path), { recursive: true });
+  }
+  return { source, make: () => build({ slug: 'ant-promotion', portal: 'strict', root }) };
+}
+
+test('ant-promotion: only module paths and preload hrefs move', t => {
+  const { source, make } = antFixture(t);
+  const vendor = '../kitchen/vendor/r187/three.core.js', local = './vendor/r187/three.core.js';
+  const untouched = [
+    `// import '${vendor}';`, `/* import('../kit/save.js') */`,
+    `const example = "import x from '${vendor}'";`, `fetch('../kit/save.js');`,
+    `const link = '<link rel="preload" href="${vendor}">';`,
+  ].join('\n');
+  const html = [
+    `<a href="${vendor}">../kit/save.js</a>`, `<link rel="stylesheet" href="${vendor}">`,
+    `<link rel="not-preload" href="${vendor}">`, `<div title='<link rel="preload" href="${vendor}">'></div>`,
+    `<!-- <link rel="preload" href="${vendor}"> -->`, `<script type="module">${untouched}</script>`,
+  ].join('\n');
+  appendFileSync(join(source, 'ant-promotion/index.html'), `${html}\n<link data-href="${vendor}" href='${vendor}' rel="preload">`);
+  writeFileSync(join(source, 'ant-promotion/extra.js'), `${untouched}\nimport '${vendor}'; import("../kit/save.js");`);
+  const { out } = make();
+  const page = readFileSync(join(out, 'index.html'), 'utf8');
+  assert.ok(page.includes(html));
+  assert.ok(page.includes(`<link data-href="${vendor}" href='${local}' rel="preload">`));
+  assert.equal(readFileSync(join(out, 'extra.js'), 'utf8'), `${untouched}\nimport '${local}'; import("./kit/save.js");`);
+});
+
+test('ant-promotion: strict refuses external URLs anywhere in the copy', t => {
+  const { source, make } = antFixture(t);
+  for (const [path, url] of [
+    ['ant-promotion/unused.png', '\0https://outside.test/image'],
+    ['ant-promotion/unused.css', 'url(//outside.test/font)'],
+    ['ant-promotion/data.json', String.raw`{"url":"https:\/\/outside.test\/data"}`],
+    ['kit/save.js', '\n// HTTPS://outside.test/'],
+    ['kitchen/vendor/r187/three.core.js', '\nfetch("http://www.w3.org/1999/xhtml");'],
+    ['kitchen/vendor/r187/three-LICENSE.txt', 'http://www.w3.org/1999/xhtml/extra'],
+  ]) {
+    const file = join(source, path);
+    const original = existsSync(file) ? readFileSync(file) : Buffer.alloc(0);
+    appendFileSync(file, url);
+    assert.throws(make, error => error.message.includes('external URL') && error.message.includes(path.split('/').at(-1)), path);
+    writeFileSync(file, original);
+  }
+});
+
+test('other games keep every entry byte for byte from the pre-Ant builder', async t => {
+  // Pin the script blob from origin/main (4ef3da81). Give both builders the same inputs
+  // so edits to a game or kit don't require updating a snapshot of its entire archive.
+  const dir = mkdtempSync(join(tmpdir(), 'portal-baseline-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const baseline = join(dir, 'baseline.mjs');
+  writeFileSync(baseline, execFileSync('git', ['cat-file', 'blob', '138c8107e9bfb5fd30a12a12454414acf04b8001']));
+  const before = await import(pathToFileURL(baseline));
+  for (const slug of ['lantern', 'kitchen', 'cinderhill']) {
+    for (const portal of ['itch', 'strict']) {
+      const options = { slug, portal, root: dirname(import.meta.dirname) };
+      const old = before.build({ ...options, out: join(dir, 'old') }).out;
+      const current = build({ ...options, out: join(dir, 'current') }).out;
+      // Compare the zip inputs. The zip headers also encode the build time.
+      const entries = path => readdirSync(path, { recursive: true }).sort();
+      const files = entries(old);
+      assert.deepEqual(entries(current), files, `${slug} ${portal}`);
+      for (const file of files) {
+        if (statSync(join(old, file)).isDirectory()) continue;
+        assert.ok(readFileSync(join(old, file)).equals(readFileSync(join(current, file))), `${slug} ${portal} ${file}`);
+      }
+    }
+  }
 });
 
 test('a portal copy of lantern loads from its own folder and asks this site for nothing', () => {
