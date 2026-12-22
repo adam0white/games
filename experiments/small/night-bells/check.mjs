@@ -634,6 +634,12 @@ async function run(name) {
       st = await snapshot(page); assert.equal(st.misses, 2); assert.equal(st.screen, 'play'); assert.ok(st.t < 3, 'night 9 is still inside its idea');
       assert.match(await cueOf(page), /^Bell 1 is swinging low/, 'low bell: the warning comes before the idea line');
       await touch(page, '#pause'); await touch(page, '#quit'); await menu(page);
+      // Two low bells: the cue names the one nearest to falling quiet, not the first (review round 2: bell 2 faded unnamed).
+      await touch(page, "#levels button[data-level='9']");
+      await page.evaluate(() => { for (const [at, key] of [[.1, '1'], [.3, '2'], [.5, '2'], [1, '']]) { while (window.bellsState().t < at) window.bellsAdvance(1 / 120); if (key) dispatchEvent(new KeyboardEvent('keydown', { key })); } });
+      st = await snapshot(page); assert.equal(st.misses, 3); assert.ok(st.views[1].energy < st.views[0].energy && st.views[0].energy < st.fade * 2.2, 'both bells are low, bell 2 lower');
+      assert.match(await cueOf(page), /^Bell 2 is swinging low/, 'low bell: the cue names the bell nearest to fading');
+      await touch(page, '#pause'); await touch(page, '#quit'); await menu(page);
 
       // STEP slow bells: a setting; a slow run is half speed and saves nothing.
       const before = await dump(page), homeBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}')['night-bells']);
@@ -669,6 +675,9 @@ async function run(name) {
       let measured = await speed(); assert.ok(measured > .3 && measured < .56, `Again after practice runs at half speed (${measured.toFixed(3)})`);
       await acceleratedWin(page, 'slow 2 again');
       assert.deepEqual({ ...(await dump(page)) }, before, 'Again after practice saves nothing');
+      await delay(600);
+      const retried = assertRun(page.context().lab, 'night-bells', { outcomes: ['practice'], summaryKeys: ['practice'] });
+      assert.equal(retried.data.start.bells, 'slow', 'the record says the speed the run used, not what another tab stored'); assert.equal(retried.data.start.pace, .5);
       await page.evaluate(() => localStorage.setItem('night-bells:set:bells', 'slow')); // another tab chose Slow
       await touch(page, '#next');
       st = await snapshot(page); assert.equal(st.slow, false, 'Normal speed after practice is a normal run'); assert.equal(st.level, 2); assert.equal(st.setting.bells, 'normal');
@@ -719,6 +728,28 @@ async function run(name) {
       await geometry(fresh, 'landscape slow menu');
       assert.ok(await fresh.evaluate(() => { const m = document.getElementById('menu'); return m.scrollHeight <= m.clientHeight; }), 'landscape: the slow menu does not scroll');
       await shot(fresh, `${name}-16-landscape-menu-slow`);
+      // STEP two tabs: another tab changes the setting. This page shows the new value, and a start uses what it shows.
+      const other = v => fresh.evaluate(v => { localStorage.setItem('night-bells:set:bells', v); dispatchEvent(new StorageEvent('storage', { key: 'night-bells:set:bells', newValue: v })); }, v);
+      const rate = () => fresh.evaluate(async () => { const a = window.bellsState().t, t0 = performance.now(); await new Promise(done => setTimeout(done, 1200)); return (window.bellsState().t - a) / ((performance.now() - t0) / 1000); });
+      await other('normal');
+      assert.equal(await fresh.locator('#bells').textContent(), 'Bells: normal', 'two tabs: the menu follows the other tab to Normal'); assert.ok(await fresh.locator('#best').isHidden(), 'two tabs: the practice line goes');
+      let tries = (await snapshot(fresh)).saved.tries;
+      await touch(fresh, '#daily');
+      st = await snapshot(fresh); assert.equal(st.slow, false, 'two tabs: Daily under a Normal menu is a scored run'); assert.equal(st.saved.tries, tries + 1);
+      let r = await rate(); assert.ok(r > .8 && r < 1.1, `two tabs: that daily runs at full speed (${r.toFixed(3)})`);
+      await touch(fresh, '#pause'); await touch(fresh, '#quit'); await menu(fresh);
+      await other('slow');
+      assert.equal(await fresh.locator('#bells').textContent(), 'Bells: slow', 'two tabs: the menu follows the other tab to Slow'); assert.ok(await fresh.locator('#best').isVisible(), 'two tabs: the practice line shows');
+      tries = (await snapshot(fresh)).saved.tries;
+      await touch(fresh, '#daily');
+      st = await snapshot(fresh); assert.equal(st.slow, true, 'two tabs: Daily under a Slow menu is practice'); assert.equal(st.saved.tries, tries, 'two tabs: practice is not counted');
+      r = await rate(); assert.ok(r > .3 && r < .56, `two tabs: that daily runs at half speed (${r.toFixed(3)})`);
+      // The reverse of the reported defect: the stored value changes with no event reaching this page (a missed event).
+      // The page still shows Slow, so the start is still practice.
+      await touch(fresh, '#pause'); await touch(fresh, '#quit'); await menu(fresh);
+      await fresh.evaluate(() => localStorage.setItem('night-bells:set:bells', 'normal'));
+      assert.equal(await fresh.locator('#bells').textContent(), 'Bells: slow');
+      await touch(fresh, '#daily'); assert.equal((await snapshot(fresh)).slow, true, 'two tabs: a start uses what the page shows');
       await fresh.context().close();
       // Turkish at 320 x 568: the slow menu and the practice card fit.
       const tr = await context(seeded, '?test=1&lang=tr');

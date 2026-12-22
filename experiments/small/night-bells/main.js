@@ -130,8 +130,20 @@ const SLOW = .5;
 const set = typeof choices === 'function' ? choices('night-bells', { bells: { values: ['normal', 'slow'], def: 'normal' } }, { rec })
   : { get: () => 'normal', set() {}, snapshot: () => ({}) }; // scripts/night-bells.test.mjs runs this file with its imports taken out
 let slow = false;
+// The speed this page is showing (the menu button and its practice line). Every start uses it as it is at the press, so
+// a run is never scored under a card that promised practice. It follows another tab's change (`storage`, and a look at
+// the key when the page comes back), and the run's record says the speed the run used (review 2026-12-22, round 2).
+const BELLS = 'night-bells:set:bells';
+let shown = set.get('bells');
+function syncBells() {
+  const v = read(BELLS);
+  if ((v !== 'slow' && v !== 'normal') || v === shown) return;
+  shown = v; if (mode === 'menu') drawMenu(); else labels();
+}
+addEventListener('storage', e => { if (!e.key || e.key === BELLS) syncBells(); });
+addEventListener('visibilitychange', syncBells); addEventListener('pageshow', syncBells);
 let running = false;
-function recStart(level, endless) { running = true; rec.start({ ...set.snapshot(), pace: slow ? SLOW : 1, level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
+function recStart(level, endless) { running = true; rec.start({ ...set.snapshot(), bells: slow ? 'slow' : 'normal', pace: slow ? SLOW : 1, level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
 function recEnd(outcome, extra) {
   if (!running) return; running = false;
   rec.end(outcome, { level: s.level, endless: !!s.endless, daily: s.daily || '', t: Math.round(s.t*10)/10, hits: s.hits, harmony: s.harmony, chords: s.chords, misses: s.misses, score: Math.floor(s.score), ...extra });
@@ -141,7 +153,7 @@ function labels() {
   for (const id of ['sound1','sound2']) { $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(save.sound)); }
   for (const id of ['music1','music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); $(id).disabled = !save.sound; }
   $('daily').textContent = t('daily'); $('endless').textContent = t('endless');
-  const slowOn = set.get('bells') === 'slow';
+  const slowOn = shown === 'slow';
   $('bells').textContent = t(slowOn ? 'bellsSlow' : 'bellsNormal'); $('bells').setAttribute('aria-pressed', String(slowOn));
   for (let i = 0; i < 3; i++) $('pad'+i).setAttribute('aria-label', t('ring', { n: i + 1 }));
   document.title = t('title');
@@ -168,10 +180,10 @@ function drawMenu() {
     b.dataset.level = i; b.textContent = done ? '✦ '+i : String(i); b.disabled = i > open;
     b.className = (done ? 'done ' : '') + (selected === i ? 'selected' : '');
     b.setAttribute('aria-label', t(done ? 'levelDone' : 'level', { n: i }));
-    b.onclick = () => { selected = i; start(i, false); }; $('levels').append(b);
+    b.onclick = () => { selected = i; start(i, false, false, shown); }; $('levels').append(b);
   }
-  $('best').className = set.get('bells') === 'slow' ? 'warn' : ''; $('menu').dataset.slow = set.get('bells') === 'slow' ? '1' : ''; // shown in landscape too, where the best line is left out
-  $('best').textContent = set.get('bells') === 'slow' ? t('slowMenu') : t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
+  $('best').className = shown === 'slow' ? 'warn' : ''; $('menu').dataset.slow = shown === 'slow' ? '1' : ''; // shown in landscape too, where the best line is left out
+  $('best').textContent = shown === 'slow' ? t('slowMenu') : t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
   $('play').setAttribute('aria-label', t('play', { n: selected }));
   labels();
 }
@@ -181,8 +193,8 @@ function startSong() {
   const on = save.sound && musicOn;
   if (song) { if (on) { song.start(s.seed); songAt = 0; songRun = s; } song.set({ on, progress: 0, danger: 0, light: 1 }); }
 }
-// pace: 'slow' or 'normal' when a result-card button names the speed; else the setting as it is now.
-function start(level, endless, isDaily = false, pace = set.get('bells')) {
+// pace: 'slow' or 'normal', always given: the speed the page showed at the press, or the one a result-card button names.
+function start(level, endless, isDaily, pace) {
   recEnd('quit'); stopReplay();
   if (isDaily) selectDay();
   picture = null;
@@ -202,7 +214,12 @@ function resume() {
 const ideaKey = () => s.daily && s.idea === 'handstroke' ? 'idea_handstroke3' : 'idea_' + s.idea;
 // A bell close to falling quiet (shown, never a rule): its arc turns red and the cue names it. Night 9 starts low by design.
 const lowAt = () => s.fade * 2.2;
-const lowBell = () => s.canFade || s.endless ? s.bells.findIndex(b => !b.free && b.energy < lowAt()) : -1;
+// Of several low bells, the one nearest to falling quiet.
+function lowBell() {
+  let at = -1;
+  if (s.canFade || s.endless) s.bells.forEach((b, i) => { if (!b.free && b.energy < lowAt() && (at < 0 || b.energy < s.bells[at].energy)) at = i; });
+  return at;
+}
 function cue() {
   let key = '', n = 0;
   if (mode === 'play') {
@@ -365,20 +382,20 @@ for (const id of ['music1','music2']) $(id).onclick = () => {
   musicOn = !musicOn; write(MUSIC, musicOn ? '1' : '0'); labels();
   if (mode === 'play' || mode === 'paused') { snd.unlock(); if (mode === 'play') startSong(); }
 };
-$('play').onclick = () => start(selected, false); $('endless').onclick = () => start(1, true); $('daily').onclick = () => start(1, false, true);
+$('play').onclick = () => start(selected, false, false, shown); $('endless').onclick = () => start(1, true, false, shown); $('daily').onclick = () => start(1, false, true, shown);
 $('pause').onclick = pause; $('resume').onclick = resume; $('quit').onclick = menu; $('toMenu').onclick = menu;
 // A result card's buttons start the speed they name: Again and Try again keep this run's speed, whatever another tab
 // has stored since; Normal speed and Try slow bells set the setting and pass the speed on (review 2026-12-22).
 const again = (pace = slow ? 'slow' : 'normal') => s.daily ? start(1, false, true, pace) : start(s.level, s.endless, false, pace);
 $('retry').onclick = () => again();
-const setBells = v => { set.set('bells', v); if (mode === 'menu') drawMenu(); else labels(); };
+const setBells = v => { set.set('bells', v); shown = v; if (mode === 'menu') drawMenu(); else labels(); };
 $('next').onclick = () => {
   if (slow && s.won) { setBells('normal'); return again('normal'); }
   if (s.won && !s.endless && !s.daily) return s.level < LEVELS ? start(s.level + 1, false, false, 'normal') : start(1, true, false, 'normal');
   again();
 };
 $('pace').onclick = () => { const pace = slow ? 'normal' : 'slow'; setBells(pace); again(pace); };
-$('bells').onclick = () => setBells(set.get('bells') === 'slow' ? 'normal' : 'slow');
+$('bells').onclick = () => setBells(shown === 'slow' ? 'normal' : 'slow');
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
 for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
@@ -656,7 +673,7 @@ function frame(now) {
 function frameCost() { const c = [...costs.slice(0, Math.min(costAt, costs.length))].sort((x, y) => x - y); return c.length ? { n: c.length, median: c[c.length >> 1], p95: c[Math.floor(c.length * .95)], max: c[c.length - 1] } : null; }
 window.bellsState = () => ({
   ...structuredClone(s), screen: mode, W, H, views: s.bells.map((_, i) => view(s, i)), saved: structuredClone(save),
-  slow, setting: set.snapshot(), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
+  slow, setting: { bells: shown }, more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
   minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
