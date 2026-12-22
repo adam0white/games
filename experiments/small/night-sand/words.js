@@ -60,6 +60,13 @@ export const { t, lang, apply, setLang, langs } = words({
     goal0: 'Rake a mirror image', act0: 'Drag the rake through the sand. Match your marks on the other side.',
     done1: 'Lamp uncovered', done2: 'Seed planted', done3: 'Filled and shut', done4: 'Sand sorted', done5: 'Deep lamp found',
     done6: 'Bulb filled', done7: 'Star reached', done8: 'Layers laid', done9: 'Glass filled', done10: 'Lamp lit again',
+    // Past bed 10 (2026-12-22): far beds without end, the day's bed, moves, wind.
+    bedFar: 'Far bed {n}', bedDaily: 'Tonight’s bed · {day}', walkOn: 'Walk on',
+    moves: '{n} moves', oneMove: '1 move', movesNew: '{m} · new best (was {best})', movesBest: '{m} · best {best}', movesEased: '{m} · eased, no best kept',
+    dailyOpen: 'Tonight’s bed · {day}', dailyDone: 'Tonight’s bed · done in {n}', farLocked: 'Far beds · after bed 10', farOpen: 'Far beds · bed {n}',
+    windLeft: 'The wind carries falling sand to the left.', windRight: 'The wind carries falling sand to the right.',
+    goalFlip: 'Blue below, ochre on top', actFlip: 'Fill the jar with blue to the lower mark, then ochre to the upper one.', doneFlip: 'Layers laid',
+    touchPour: 'Touch pouring', lift: 'When lifted',
   },
   tr: {
     title: 'Gece Kumu',
@@ -119,5 +126,11 @@ export const { t, lang, apply, setLang, langs } = words({
     goal0: 'Ayna görüntüsü tara', act0: 'Tırmığı kumda sürükle. İzlerini öbür yanda eşle.',
     done1: 'Fener çıktı', done2: 'Tohum ekildi', done3: 'Doldu ve kapandı', done4: 'Kum ayrıldı', done5: 'Derin fener bulundu',
     done6: 'Hazne doldu', done7: 'Yıldıza ulaştı', done8: 'Katmanlar hazır', done9: 'Cam doldu', done10: 'Fener yine yandı',
+    bedFar: 'Uzak yatak {n}', bedDaily: 'Bu gecenin yatağı · {day}', walkOn: 'Yola devam',
+    moves: '{n} hamle', oneMove: '1 hamle', movesNew: '{m} · yeni rekor (eskisi {best})', movesBest: '{m} · en iyi {best}', movesEased: '{m} · kolay ayarla, rekor sayılmaz',
+    dailyOpen: 'Bu gecenin yatağı · {day}', dailyDone: 'Bu gecenin yatağı · {n} hamlede bitti', farLocked: 'Uzak yataklar · 10. yataktan sonra', farOpen: 'Uzak yataklar · yatak {n}',
+    windLeft: 'Rüzgâr düşen kumu sola sürükler.', windRight: 'Rüzgâr düşen kumu sağa sürükler.',
+    goalFlip: 'Altta mavi, üstte hardal', actFlip: 'Kavanozu alt işarete kadar maviyle, sonra üst işarete kadar hardalla doldur.', doneFlip: 'Katmanlar hazır',
+    touchPour: 'Dokunarak kum dökme', lift: 'Parmağı kaldırınca',
   },
 });
