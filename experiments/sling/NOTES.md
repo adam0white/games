@@ -207,24 +207,29 @@ hurries" are as they were.
   a seed above the garden has a mark at the top edge; arc dots stay inside the garden. Result: `check.mjs` steps hold each.
   "Only from above" as a LOSS is rare: in gardens 1, 2, 4, 5 no pull from the first flower gives it (N), so that word and its
   footer line were checked on the notes only, not seen in a garden.
-- Demonstration and focus. Line: the demonstrated pull (`DEMO` in page-notes.js) blooms the first patch by the rules; after a
-  chip is picked by keyboard, focus is on the garden and Space slings that seed. Result: both hold in `check.mjs`.
+- Demonstration and focus. Line: the demonstration draws the arc of the full pull, which blooms the first patch (bots.mjs runs
+  that block of main.js and throws the pull); after a
+  chip is picked by keyboard, focus is on the garden and Space slings that seed. Result: bots.mjs and `check.mjs` hold them. bots.mjs runs two blocks of main.js's drawing with a fixed
+  list of names: a new name inside them breaks it (it did, once, this round).
 - The end card and a reason to return. Line: a win under 3 stars says "3 stars: every patch in N seeds"; a second win with fewer
   seeds or less time says "New best"; `sling-bests` holds the garden's best; a lost card names the commonest cause with its
   count; every button of the card is on screen at 360×740 and 320×568 in both languages. Gardens 13, 17 to 24 and today's open
   with one line saying what they ask. The garden list tints a garden won at par.
 - Practice (setting `help`, default off; the owner's question on garden 2's landing window stays open, lab-6tue). Line: patches
   are exactly ×1.5 wide, the arc is whole, and a practice win changes none of `sling-save` (but `runs`), `sling-gardens`,
-  `sling-bests`; "Play it for stars" starts one real run with the real patches.
+  `sling-bests`, and the home counts no win (outcome `practice`); "Play it for stars" makes that garden real, restarts
+  included, until the player leaves it.
 - Wildcard, "Watch it bloom": the won run thrown again by the rules from its recorded throws at 1.5×, aiming time cut out. Line:
-  it ends on the same card with the same flowers and writes nothing. One lab event `film` counts its use. To remove it: the
+  it ends on the same card with the same flowers and writes nothing; the throws Share would send are untouched; a tap that
+  closes it does not press the card button that appears under the finger. One lab event `film` counts its use. To remove it: the
   `film` button, `filmStart/End/Frame` and `#filmBar`.
 
 Checks can fail. `replayThrow` without its step to the recorded tick: `check.mjs` stops at "garden 7: the replay ends as the
 run did" (Node part, 48 replays: every stored route, real and practice patches). `why()` returning the rules' reason always:
 see the report for the browser run. `check.mjs chromium --round` runs only this round's steps; `SLING_CHROMIUM_ARGS=
 --disable-audio-output` gives the page a silent sink on a machine whose sound device is busy (on this Mac under load the
-unchanged check failed on "The AudioContext encountered an error from the audio device"). New lab fields: `practice` in a
+check stopped on "The AudioContext encountered an error from the audio device"; a play script on the unchanged page logged
+the same error, so it is the machine). New lab fields: `practice` in a
 run's start and end, `lostTo` on a lost run, events `miss` and `film`. Options fits 360×740 again with the fourth setting.
 
 Tried and dropped this round: dimming the seed while it passes behind a patch (unreadable at phone size; the trail and the

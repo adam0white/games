@@ -3,8 +3,6 @@
 // today's garden does not import this file.
 import { RADIUS, step, select, choose, launch } from './sim.js';
 
-// The pull the first garden demonstrates before the first throw. check.mjs holds it to a throw that lands on the first patch.
-export const DEMO = { dx: -38, dy: 82 };
 export const NEAR = 30;   // world units: a seed that falls past a patch this close to its edge "just missed"
 
 // One tick of a flight. b is the seed after the tick, (px, py) where it was before. note keeps the first open patch

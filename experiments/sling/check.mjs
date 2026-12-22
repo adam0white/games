@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { LEVELS, level, daily, solve, create, launch, select, choose, busy, step as tick } from './sim.js';
-import { DEMO, watch, why, replayThrow, widen } from './page-notes.js';
+import { watch, why, replayThrow, widen } from './page-notes.js';
 import { judge } from './proof.mjs';
 import { ROUTES } from './routes.js';
 import { assertTomorrow } from '../kit/check/tomorrow.mjs';
@@ -559,10 +559,6 @@ async function round1222(test, phone) {
   await menu(page);
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('sling-gardens', JSON.stringify({ v: 1, g: Array(24).fill(0), at: 23 })); });
   await menu(page, '&level=1'); await page.click('#play');
-  await step('The first garden demonstrates a pull that lands', async () => {
-    const s = create(level(0)); launch(s, DEMO.dx, DEMO.dy); for (let i = 0; i < 600 && s.seed; i++) tick(s);
-    assert.equal(s.flowers[1]?.platform, 1, 'the demonstration pull blooms the first patch');
-  });
   let st;
   await step('A seed that rises through a patch and flies out is told apart from one that only flew out', async () => {
     // By the notes alone: in the first gardens a seed that rises through a patch comes down on it, so no early pull shows this.
@@ -608,7 +604,11 @@ async function round1222(test, phone) {
     assert.equal(JSON.stringify(st.state.flowers), done, 'the card has the run it had'); assert.equal(await keys(), before, 'the replay wrote nothing');
     assert.equal(await page.isVisible('#filmBar'), false);
     await page.click('#film'); await until(page, () => window.slingState().screen === 'film', 'the replay again');
-    await page.mouse.click(180, 400); assert.equal((await state(page)).screen, 'done', 'a press closes the replay');
+    // A touch on the spot where the card's main button will be: the replay closes and the button does not take the tap.
+    const at = (await state(page)).levelIndex, nb = await page.evaluate(() => { const d = document.querySelector('#done'); d.classList.add('on'); const r = document.querySelector('#next').getBoundingClientRect(); d.classList.remove('on'); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    if (phone === 'chromium') await page.touchscreen.tap(nb.x, nb.y); else await page.mouse.click(nb.x, nb.y);
+    await sleep(400); st = await state(page);
+    assert.equal(st.screen, 'done', 'a press closes the replay'); assert.equal(st.levelIndex, at, 'and starts nothing');
     assert.equal(await keys(), before);
   });
   await step('A lost garden names what took the seeds', async () => {
@@ -635,6 +635,8 @@ async function round1222(test, phone) {
     assert.equal(now[1], was[1], 'practice leaves the gardens\' stars and unlocks alone'); assert.equal(now[2], was[2], 'practice sets no best');
     assert.equal(await page.textContent('#next'), 'Play it for stars'); await page.click('#next'); st = await state(page);
     assert.equal(st.notes.practice, false); assert.deepEqual(st.state.level.platforms.map(p => p.w), real.map(p => p.w), 'the real run has the real patches');
+    await page.click('#restart'); st = await state(page);
+    assert.equal(st.notes.practice, false, 'a restart of the real run is still real');
     await page.click('#pause'); await page.click('#options2'); await page.click('#settings button:has-text("Off")'); await page.click('#optsBack'); await page.click('#quit');
   });
   await step('A later garden says what it asks, and so does today\'s', async () => {
@@ -642,7 +644,14 @@ async function round1222(test, phone) {
     assert.match(await page.textContent('#footer'), /One acorn: open the fence/);
     await page.click('#pause'); await page.click('#quit'); await page.click('#daily'); await until(page, () => window.slingState().screen === 'play', 'today\'s garden');
     assert.match(await page.textContent('#footer'), /Nine patches/);
-    await page.click('#pause'); await page.click('#quit');
+    st = await playRoute(page, solve(daily(DATE)).shots);
+    assert.equal(st.state.status, 'won'); const sent = st.notes.thrown, score = st.score, saved = await keys();
+    await page.click('#film'); await until(page, () => window.slingState().screen === 'film', 'today\'s replay');
+    await until(page, () => window.slingState().screen === 'done', 'today\'s replay ends on the card', 30000);
+    st = await state(page);
+    assert.equal(st.notes.thrown, sent, 'the throws Share would send are the run\'s, untouched by the replay'); assert.equal(st.score, score); assert.equal(await keys(), saved);
+    assert.equal(st.state.status, 'won'); assert.equal(st.daily, true);
+    await page.click('#doneMenu');
   });
   await step('A seed chip picked from the keyboard hands focus to the garden', async () => {
     await menu(page, '&level=9'); await page.click('#play');

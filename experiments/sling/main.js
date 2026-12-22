@@ -1,6 +1,6 @@
 // Seed Sling's page: input, drawing, sound, cards and saves. Every rule lives in sim.js.
 import { DT, RADIUS, MAX_PULL, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
-import { DEMO, watch, why, widen, betterRun, mainCause, replayThrow } from './page-notes.js';
+import { watch, why, widen, betterRun, mainCause, replayThrow } from './page-notes.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { clubScore } from '../kit/club.js';
@@ -96,7 +96,7 @@ let finger = null, keyAim = { dx: -44, dy: 80 }, thrown = [], shake = 0, boardEp
 let particles = [], rings = [], texts = [], sparks = [], blooms = new Map(), wilt = new Map(), weedLine = null, weedLineFor = null;
 // Page-only notes (page-notes.js): the flight being watched, its fading trail, why the last seed did not take, what
 // this run lost seeds to, whether this run is practice, and the replay of a won run.
-let flight = null, trail = null, missLine = '', tally = {}, practice = false, realOnce = false, runExtra = 0, film = null, newBest = false;
+let flight = null, trail = null, missLine = '', tally = {}, practice = false, realFor = -1, runExtra = 0, film = null, newBest = false;
 const garden = $('garden'), cv = $('c'), g = cv.getContext('2d');
 let W = 360, H = 640, dpr = 1;
 const map = { x: 0, y: 70, scale: 1 };
@@ -148,7 +148,7 @@ const redrawSettings = set.panel($('settings'), {
   label: id => t('set_' + id), name: (id, v) => t(`${id}_${v}`), what: (id, v) => t(`what_${id}_${v}`),
 });
 
-function menu() { boardEpoch++; snd.release(); finger = null; show('menu'); retext(); }
+function menu() { realFor = -1; boardEpoch++; snd.release(); finger = null; show('menu'); retext(); }
 
 function endRun(outcome, extra = {}) {
   if (!running) return;
@@ -164,8 +164,9 @@ function begin(d = false, index = prog.at) {
   isDaily = d; at = Math.max(0, Math.min(LEVELS - 1, index));
   date = sameDay ? date : dayKey();   // a retry keeps the date the run began with, across midnight
   // Practice (a setting, off by default; never today's garden): the same garden with wider patches. "Play it for stars"
-  // on a practice card starts one real run without changing the setting.
-  practice = !d && set.get('help') === 'wide' && !realOnce; realOnce = false;
+  // on a practice card makes that garden real, restarts and retries included, until the player leaves it.
+  if (d || at !== realFor) realFor = -1;
+  practice = !d && set.get('help') === 'wide' && realFor !== at;
   const l = d ? dailyGarden(date) : practice ? widen(level(at)) : level(at);
   runExtra = set.get('pouch') === 'roomy' ? 2 : 0;
   s = create(l, { extra: runExtra });
@@ -267,7 +268,7 @@ $('retry').onclick = () => begin(isDaily, at);
 $('quit').onclick = () => { endRun('left'); menu(); };
 $('again').onclick = () => begin(isDaily, at);
 $('doneMenu').onclick = menu;
-$('next').onclick = () => { if (s.status === 'won' && practice) { realOnce = true; begin(false, at); } else if (s.status !== 'won') begin(isDaily, at); else if (at === LEVELS - 1) begin(true); else begin(false, at + 1); };
+$('next').onclick = () => { if (s.status === 'won' && practice) { realFor = at; begin(false, at); } else if (s.status !== 'won') begin(isDaily, at); else if (at === LEVELS - 1) begin(true); else begin(false, at + 1); };
 $('levelsBack').onclick = menu;
 $('options').onclick = () => { optsFrom = 'menu'; show('opts'); retext(); };
 $('options2').onclick = () => { optsFrom = 'paused'; show('opts'); retext(); };
@@ -342,7 +343,7 @@ function pull(p) {
   if (armed !== was) updateHud();
 }
 garden.addEventListener('pointerdown', e => {
-  if (screen === 'film') { e.preventDefault(); filmEnd(); return; }
+  if (screen === 'film') return;   // the replay closes on the click below
   trail = null;   // the last flight's fading trail never stays under a new pull (lab-6tue: it read as an aim guide)
   if (screen !== 'play' || s.status !== 'play' || finger) return;
   e.preventDefault(); snd.unlock();
@@ -363,6 +364,9 @@ garden.addEventListener('pointerdown', e => {
   finger = { id: e.pointerId, ...p, dx: 0, dy: 0, notch: 0 };
   updateHud();
 });
+// A press closes the replay. On the click, not the press: the card comes back under the finger, and a card button
+// must not take the same tap.
+garden.addEventListener('click', () => { if (screen === 'film') filmEnd(); });
 garden.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id && screen === 'play') pull(point(e)); });
 garden.addEventListener('pointerup', e => {
   if (e.pointerId === hurry) hurry = null;
@@ -794,6 +798,8 @@ function draw() {
   }
   for (const [i, p] of [...l.platforms.entries()].sort((a, b) => Number(a[1].type === 'lily') - Number(b[1].type === 'lily'))) platform(p, i);
   for (const [i, f] of s.flowers.entries()) flower(f, i, screen === 'play' && i === s.selected && s.status === 'play');
+  // The last flight, fading for a second: where the seed went, so a flower far from where it passed makes sense.
+  if (trail) { const a = Math.max(0, 1 - trail.t / 1.1) * 0.55; for (let i = 0; i < trail.pts.length; i += 8) ellipse(trail.pts[i], trail.pts[i + 1], 1.5, 1.5, `rgba(150,110,60,${a})`); }
   for (const b of l.bees) {
     const yy = b.y + Math.sin(clock * 8) * 2, ba = Math.atan2(b.vy, b.vx), ux = Math.cos(ba), uy = Math.sin(ba);
     // The ring is the catch zone from the rules; the arrow is where the bee lets the seed go.
@@ -823,19 +829,19 @@ function draw() {
   // The aim arc: the rules' own flight for this pull, as far as the guide setting shows.
   // Before the first throw of the first garden the page pulls the sling itself, slowly, over and over.
   const show = !finger && !threw && !keyed && !isDaily && at === 0 && screen === 'play' && !busy(s) && s.status === 'play';
-  const demo = show ? (u => ({ dx: DEMO.dx * u, dy: DEMO.dy * u, u }))(Math.min(1, (clock % 2.6) / 1.5)) : null;
+  const demo = show ? (u => ({ dx: -38 * u, dy: 82 * u, u }))(Math.min(1, (clock % 2.6) / 1.5)) : null;
   if (demo && demo.u > 0.1) {
     const f = s.flowers[s.selected], hx = f.x + demo.dx * 0.42, hy = f.y - 20 + demo.dy * 0.42;
     line(f.x - 5, f.y - 20, hx, hy, '#b8905699', 2); line(f.x + 5, f.y - 20, hx, hy, '#b8905699', 2);
     const x = f.x + demo.dx, y = f.y - 20 + demo.dy;
     ellipse(x, y, 9, 9, '#28645044'); ellipse(x, y, 4, 4, '#286450aa');
     // The arc is the finished pull's, the one that lands on the first patch, while the hand is still pulling (lab-8g0v:
-    // the half-pulled arcs fell short of the patch and showed a miss).
-    for (const [i, p] of preview(s, DEMO.dx, DEMO.dy, 46).entries()) ellipse(p.x, p.y, 2, 2, `rgba(40,100,80,${0.4 * demo.u * Math.max(0.3, 1 - i / 50)})`);
+    // the half-pulled arcs fell short of the patch and showed a miss). bots.mjs runs this block and throws the pull.
+    for (const [i, p] of preview(s, -38, 82, 46).entries()) ellipse(p.x, p.y, 2, 2, `rgba(40,100,80,${0.4 * demo.u * Math.max(0.3, 1 - i / 50)})`);
   }
   const aim = finger && Math.hypot(finger.dx, finger.dy) >= 8 ? finger : keyed ? keyAim : null;
   if (aim && screen === 'play' && !busy(s) && s.status === 'play') {
-    const guide = practice ? 'full' : set.get('guide'), max = guide === 'full' ? 150 : guide === 'short' ? 9 : l.dots;
+    const guide = s.level.practice ? 'full' : set.get('guide'), max = guide === 'full' ? 150 : guide === 'short' ? 9 : l.dots;
     const pts = preview(s, aim.dx, aim.dy, max), alpha = finger ? 1 : 0.35;
     for (const [i, p] of pts.entries()) { if (p.y < -2 || p.y > 566) continue;   // never over the top bar or under the ground
       const r = Math.max(1.2, 2.8 - i * 0.03); ellipse(p.x, p.y, r, r, `rgba(40,100,80,${alpha * Math.max(0.25, 0.9 - i / (pts.length + 4) * 0.6)})`); }
@@ -846,8 +852,6 @@ function draw() {
     line(f.x - 5, f.y - 20, hx, hy, '#b89056', 1.5 + power); line(f.x + 5, f.y - 20, hx, hy, '#b89056', 1.5 + power);
     seedArt(hx, hy, s.kind, Math.atan2(-aim.dx, aim.dy) * 0.5);
   }
-  // The last flight, fading for a second: where the seed went, so a flower far from where it passed makes sense.
-  if (trail) { const a = Math.max(0, 1 - trail.t / 1.1) * 0.55; for (let i = 0; i < trail.pts.length; i += 8) ellipse(trail.pts[i], trail.pts[i + 1], 1.5, 1.5, `rgba(150,110,60,${a})`); }
   for (const b of [s.seed, s.wseed]) {
     if (!b) continue;
     // A seed above the garden: a mark at the top edge shows where it is.
@@ -944,7 +948,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.slingState = () => ({ screen, state: s ? JSON.parse(JSON.stringify(s)) : null, map: { ...map }, daily: isDaily, date, levelIndex: at, par, seconds, score: finalScore, save: JSON.parse(JSON.stringify(save)), gardens: JSON.parse(JSON.stringify(prog)), settings: set.snapshot(), fx: fxLog(), lang: lang(),
-  notes: { why: missLine, tally: { ...tally }, practice, film: film ? { i: film.i, of: film.q.length } : null, bests: JSON.parse(JSON.stringify(bests)), trail: trail ? trail.pts.length / 2 : 0, under: flight?.under || null, near: flight?.near || null } });
+  notes: { thrown: JSON.stringify(thrown), why: missLine, tally: { ...tally }, practice, film: film ? { i: film.i, of: film.q.length } : null, bests: JSON.parse(JSON.stringify(bests)), trail: trail ? trail.pts.length / 2 : 0, under: flight?.under || null, near: flight?.near || null } });
 menu(); requestAnimationFrame(frame);
 // A first visit stays on the menu, where the recording notice is, until the player starts (sweep 2026-12-02).
 if (query.get('daily') === '1' && played) $('daily').click();
