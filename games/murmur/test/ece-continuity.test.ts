@@ -4,11 +4,15 @@ import { openSecondWeek } from '../src/ui/second-week.ts';
 import { playWeek } from './played-week.ts';
 
 it('remembers Monday’s directions when Ece and Dilan sit together on Tuesday', () => {
-  const { shown } = playWeek(17, ({ id }) => {
-    if (id === 'ece-1') return { option: 'talk', insist: true };
-    if (id === 'lunch-2') return { option: 'sit', insist: true };
-    return null;
-  });
+  const { shown } = playWeek(
+    17,
+    ({ id }) => {
+      if (id === 'ece-1') return { option: 'talk', insist: true };
+      if (id === 'lunch-2') return { option: 'sit', insist: true };
+      return null;
+    },
+    { through: 'lunch-2' },
+  );
   const results = shown.filter((line) => line.kind === 'result').map((line) => line.text);
   expect(results.join(' ')).toContain('Dilan guided Ece street by street');
   const lunch = results.find((text) => text.includes('Lale Apartmanı'));
@@ -62,7 +66,7 @@ it('shows Dilan at home on Thursday and the standing frame in the photo scene', 
       if (id === 'photos-16') expect(next.flags.shelf).toBe(2);
       return { option: pullTo };
     },
-    { from: next },
+    { from: next, through: 'photos-16' },
   );
   const photo = third.shown.filter((line) => line.moment === 'photos-16');
   expect(photo.find((line) => line.kind === 'scene')?.text).toContain('frame');

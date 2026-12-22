@@ -2311,6 +2311,10 @@ body {
     flex: 1 1 0px;
     max-height: 300px;
   }
+  .day.has-card .sheet.open {
+    /* Once the picture reaches its cap, keep spare room above the answers as the timer and fonts load. */
+    margin-top: auto;
+  }
   .day.has-card .sheet.open,
   .day.has-card .card,
   .day.has-card .card-reading {

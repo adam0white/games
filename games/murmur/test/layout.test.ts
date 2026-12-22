@@ -1,4 +1,4 @@
-import type { Browser } from 'playwright';
+import type { Browser, Locator } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { playedFirstWeek } from '../src/sim/firstweek.ts';
@@ -19,6 +19,23 @@ afterAll(async () => {
   await browser?.close();
   await server?.close();
 });
+
+async function waitForStableBox(locator: Locator) {
+  await locator.waitFor();
+  await locator.evaluate(async (el) => {
+    await document.fonts.ready;
+    const nextBox = () =>
+      new Promise<DOMRect>((resolve) => requestAnimationFrame(() => resolve(el.getBoundingClientRect())));
+    let before = await nextBox();
+    while (true) {
+      const { x, y, width, height } = before;
+      const box = await nextBox();
+      if (x === box.x && y === box.y && width === box.width && height === box.height) return;
+      before = box;
+    }
+  });
+}
+
 for (const width of [360, 1280]) {
   it(`keeps answers pinned and reading inside the card at ${width}`, async () => {
     const height = width === 360 ? 690 : 800;
@@ -29,14 +46,16 @@ for (const width of [360, 1280]) {
         window.__murmur.fast = true;
         window.__murmur.start(1);
       });
-      await page.locator('#hush').waitFor();
+      const hush = page.locator('#hush');
+      await waitForStableBox(hush);
       expect(await page.locator('.card-actions').count()).toBe(1);
-      const before = await page.locator('#hush').boundingBox();
+      const before = await hush.boundingBox();
+      if (!before) throw Error('Missing Say nothing');
       await page.locator('.card-text').evaluate((el) => {
         el.scrollTop = el.scrollHeight;
       });
-      expect(await page.locator('#hush').boundingBox()).toEqual(before);
-      expect((before?.y ?? 0) + (before?.height ?? 0)).toBeLessThanOrEqual(height);
+      expect(await hush.boundingBox()).toEqual(before);
+      expect(before.y + before.height).toBeLessThanOrEqual(height);
       expect(await page.evaluate(() => document.scrollingElement!.scrollHeight)).toBeLessThanOrEqual(height);
       // Before the first decision the journal has no entries; the card uses that space.
       expect(await page.locator('#journal .journal-entry').count()).toBe(0);
