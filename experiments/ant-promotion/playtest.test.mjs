@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import { stick } from '../kit/stick.js';
 import * as MW from './meadow.js';
-import { ANT } from './sim.js';
+import { ANT, FORMS } from './sim.js';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const page = read('./index.html');
@@ -14,8 +14,8 @@ function section(source, from, to) {
   return source.slice(start, end);
 }
 
-function harness(search = '', webdriver = false) {
-  const window = new EventTarget(), cv = new EventTarget(), elements = new Map(), writes = new Map(), starts = [];
+function harness(search = '', webdriver = false, writes = new Map()) {
+  const window = new EventTarget(), cv = new EventTarget(), elements = new Map(), starts = [];
   const $ = id => {
     if (!elements.has(id)) elements.set(id, Object.assign(new EventTarget(), { style: {} }));
     return elements.get(id);
@@ -27,12 +27,13 @@ function harness(search = '', webdriver = false) {
     $, cv, stick, MW, location: { search }, navigator: { webdriver }, URLSearchParams,
     performance: { now: () => real }, requestAnimationFrame: fn => callbacks.push(fn),
     readJson: (key, fallback = null) => writes.has(key) ? JSON.parse(writes.get(key)) : fallback,
-    writeJson: (key, data) => writes.set(key, JSON.stringify(data)),
+    writeJson: (key, data) => { writes.set(key, JSON.stringify(data)); return true; },
     lab: () => ({ start: info => starts.push({ ...info }), event: noop, notice: noop, toggle: noop }),
     document: { addEventListener: noop, getElementById: $ }, addEventListener: window.addEventListener.bind(window),
     hubLink: noop, hint: () => ({ done: () => writes.set('hint', '1'), dispose: noop }), t: key => key, lang: () => 'en',
     matchMedia: () => ({ matches: true }), W: 1200, H: 800,
-    KEY: 'save', COVER_KEY: 'cover', save: { look: 1, xp: 1, seen: ['Ant'] }, ownLook: 1, loadedSave: {},
+    KEY: 'save', COVER_KEY: 'cover', save: { look: 1, xp: 1, seen: ['Ant'] }, ownLook: 1, keepNem: noop,
+    loadedSave: JSON.parse(writes.get('save') ?? '{}'),
     mode: 'play', s: { player: { xp: 1, stack: [ANT] }, mobs: [], events: [] }, level: () => 1, me: () => ({ name: 'Ant' }),
     show: name => { sandbox.mode = name; }, say: noop, portrait: noop, draw: noop, isLiving: () => false,
     step: s => { s.tick = ++steps; s.events = [{ t: 'coverTeach' }]; }, powerButton: noop,
@@ -51,8 +52,10 @@ function harness(search = '', webdriver = false) {
   run(section(page, '// ---------- input:', '// The power button'));
   run(section(page, 'function input() {', '// ---------- drawing'));
   run(section(page, 'function frame(now)', '// ---------- language:'));
+  run(section(page, "addEventListener('pagehide',", 'if (agentRun()) window.__ant'));
   return {
     run, starts, writes, get steps() { return steps; },
+    close() { send(window, 'pagehide'); },
     tick(ms) { real += ms; const frame = callbacks.shift(); frame(real); },
     start() { send($('continue'), 'click'); run('requestAnimationFrame(frame)'); },
     point(type, x, y, fields = {}) { send(cv, type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, ...fields }); },
@@ -60,6 +63,47 @@ function harness(search = '', webdriver = false) {
     input: () => ({ ...run('input()') }),
   };
 }
+
+test('a paused tab closing last keeps the other climb and its next save', () => {
+  const a = harness(), b = harness('', false, a.writes);
+  a.run("mode = 'paused'");
+  const next = FORMS.find(f => f.level === 2).id;
+  b.run(`s.player.stack.push(${next}); save.stack = s.player.stack.slice(); save.xp = 0; store();`);
+  a.run('store({ sound: false })');
+  b.run('s.player.xp = 2');
+  b.close();
+  a.close();
+  const saved = harness('', false, a.writes).run('loadedSave');
+  assert.deepEqual(saved.stack, [ANT, next]);
+  assert.equal(saved.xp, 2);
+  assert.equal(saved.sound, false);
+});
+
+test('both tabs contribute their completed runs to the meadow on close', () => {
+  const a = harness(), b = harness('', false, a.writes);
+  for (const tab of [a, b]) tab.run('mp.tally.time = MW.MIN_RUN');
+  b.close();
+  a.close();
+  assert.equal(JSON.parse(a.writes.get(MW.MEADOW_KEY)).runs, 2);
+});
+
+test('a failed write keeps local progress for the next save attempt', () => {
+  const a = harness();
+  a.run('mp.tally.time = MW.MIN_RUN; mp.end("menu"); const write = writeJson; writeJson = () => false;');
+  a.run('mp.tally.time = MW.MIN_RUN; mp.end("menu"); save.xp = 4; store()');
+  a.run('writeJson = write; mp.tally.time = MW.MIN_RUN; s.player.xp = 5');
+  a.close();
+  assert.equal(JSON.parse(a.writes.get('save')).xp, 5);
+  assert.equal(JSON.parse(a.writes.get(MW.MEADOW_KEY)).runs, 3);
+});
+
+test('returning to the same progress in a newer climb still invalidates the old tab', () => {
+  const disk = new Map([['save', JSON.stringify({ stack: [ANT], xp: 0, seen: [ANT] })]]);
+  const a = harness('', false, disk), b = harness('', false, disk);
+  b.run('Object.assign(save, loadedSave); save.xp = 3; store(); save.xp = 0; store()');
+  a.close();
+  assert.equal(JSON.parse(disk.get('save')).xp, 0);
+});
 
 test('Ant Promotion scales both game time sources and marks the life record only with both switches', () => {
   for (const [query, pace, driven] of [

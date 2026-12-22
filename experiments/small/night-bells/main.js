@@ -9,11 +9,12 @@ import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { tomorrow } from '../../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { shareImage, shareText } from '../../kit/share.js';
-import { dayCard } from '../../kit/daycard.js';
+import { dayCard, dayLabel as cardDayLabel } from '../../kit/daycard.js';
 import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { askedDay } from '../../kit/seed.js';
+import { utcDay } from '../../kit/daily.js';
 
 playZoom({ surface: '#c, .pad' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const t = WORDS.t;
@@ -44,10 +45,23 @@ const more = { v:1, stars:Array(LEVELS - CLASSIC).fill(0) };
 const oldMore = readJson(MORE);
 if (oldMore && Array.isArray(oldMore.stars)) more.stars = more.stars.map((_,i) => starOk(oldMore.stars[i]));
 let musicOn = read(MUSIC, '1') !== '0';
-const asked = query.get('day'), today = askedDay(asked);
-const freshDaily = () => ({ v:1, day:today, plays:0, best:0, won:false, rings:0, together:0, misses:0, peal:[] });
-let daily = readJson(DAILY);
-if (!daily || daily.v !== 1 || daily.day !== today || !Number.isFinite(daily.best) || !Array.isArray(daily.peal)) daily = freshDaily();
+function validDay(day) {
+  if (typeof day !== 'string' || !askedDay(day, null)) return false;
+  const date = new Date(day + 'T00:00:00Z');
+  return Number.isFinite(+date) && utcDay(date) === day;
+}
+const asked = validDay(query.get('day')) ? query.get('day') : null;
+const validDaily = d => d?.v === 1 && validDay(d.day) && Number.isFinite(d.best) && Array.isArray(d.peal);
+let today, daily;
+// Pick the day at the menu and again at each start. Keep it through the result and share.
+function selectDay() {
+  const day = asked || utcDay();
+  if (today === day) return;
+  today = day;
+  const disk = readJson(DAILY);
+  daily = validDaily(disk) && disk.day === today ? disk :
+    { v:1, day:today, plays:0, best:0, won:false, rings:0, together:0, misses:0, peal:[] };
+}
 // Another tab may have saved since this one loaded. A write keeps the more stars, the higher best and the larger count
 // from both, and the other tab's sound and palette unless this tab changed them (review 2026-12-07 F1: a Sound toggle
 // in an old tab erased a Night 1 star won in another).
@@ -124,6 +138,7 @@ function labels() {
 }
 function menu() {
   recEnd('quit'); stopReplay();
+  selectDay();
   queue = []; activePointer = null; song?.set({ on: false }); snd.hold();
   s = create(3, 17); show('menu');
   selected = Math.min(selected, unlocked()); chapter = chapterOf(selected);
@@ -157,6 +172,8 @@ function startSong() {
 }
 function start(level, endless, isDaily = false) {
   recEnd('quit'); stopReplay();
+  if (isDaily) selectDay();
+  picture = null;
   const seed = isDaily ? dayNumber(today) : Number(query.get('seed')) || ((save.tries + 1) * 9137);
   s = isDaily ? create(1, seed, false, dailySpec(today)) : create(level, seed, endless);
   save.tries++; store();
@@ -183,6 +200,7 @@ function cue() {
 }
 // A daily result a ranks above b: a win above a loss, then more points (an equal score replaces, as before).
 const better = (a, b) => (!!a.won !== !!b.won) ? !!a.won : Math.floor(a.best) >= Math.floor(b.best);
+const lights = () => Math.min(s.target, Math.floor(s.lights));
 function finish() {
   queue = []; activePointer = null; song?.set({ on: false });
   const isDaily = !!s.daily;
@@ -192,7 +210,7 @@ function finish() {
     // The record is merged with the latest one saved for this day, and a win outranks any loss: a loss with more points
     // no longer replaces a win, so the saved best is the best win's score (review 2026-12-07 F4). A tab left open past its
     // day does not write over the next day's record.
-    const disk = readJson(DAILY), valid = disk && disk.v === 1 && typeof disk.day === 'string' && Number.isFinite(disk.best) && Array.isArray(disk.peal);
+    const disk = readJson(DAILY), valid = validDaily(disk);
     if (valid && disk.day === today) {
       const plays = Math.max(daily.plays, Number.isInteger(disk.plays) ? disk.plays : 0);
       if (better(disk, daily)) Object.assign(daily, disk);
@@ -202,10 +220,9 @@ function finish() {
     const score = Math.floor(s.score);
     if (better({ won: s.won, best: score }, daily)) Object.assign(daily, { best: score, won: s.won, rings: s.hits, together: s.harmony + s.chords, misses: s.misses,
       peal: strikes.slice(0, 160).map(n => [n.i, Math.round(n.t * 10)]) });
-    // Only a page whose day has passed (no ?day= asked) holds back from a newer record; a record dated ahead of the clock
-    // never blocks today's save.
-    const stale = !asked && today < new Date().toISOString().slice(0, 10);
-    if (!(valid && stale && disk.day > today)) writeJson(DAILY, daily);
+    // An older requested day or a run spanning midnight cannot replace a later day.
+    // A future-dated record still cannot block a normal run for the current UTC day.
+    if (!valid || disk.day <= today || (!asked && today === utcDay())) writeJson(DAILY, daily);
   } else if (s.won) { setStar(s.level, stars); selected = Math.min(LEVELS, s.level + 1); }
   store();
   if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
@@ -217,9 +234,12 @@ function finish() {
   $('endLabel').textContent = s.endless ? t('endlessLabel') : isDaily ? t('pictureDaily', { day: dayLabel(today) }) : s.won ? t('nightDone', { n: s.level }) : t('quiet');
   $('endTitle').textContent = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : isDaily && s.won ? t('dailyDone') : s.won ? (s.level === LEVELS ? t('awake') : t('brighter')) : t('oneMore');
   $('endLine').textContent = s.endless ? t('lineEndless', { best: save.best, hits: s.hits, together: s.harmony })
-    : t(s.bells.length > 1 ? 'line' : 'lineOne', { hits: s.hits, together: s.harmony + s.chords, secs: s.t.toFixed(1) });
+    : t(s.bells.length > 1 ? 'line' : 'lineOne', {
+      count: s.won ? t('lightsN', { n: lights() }) : t('ringsN', { n: s.hits }),
+      together: s.harmony + s.chords, secs: s.t.toFixed(1),
+    });
   const why = $('endWhy'); why.hidden = s.won || s.endless;
-  if (!why.hidden) why.textContent = s.why === 'time' ? t('whyTime', { n: Math.min(s.target, Math.floor(s.lights)), of: s.target }) : t('whyFaded', { n: (s.faded ?? 0) + 1 });
+  if (!why.hidden) why.textContent = s.why === 'time' ? t('whyTime', { n: lights(), of: s.target }) : t('whyFaded', { n: (s.faded ?? 0) + 1 });
   // A loss has one way to try again: the primary button. A win keeps Again beside Next.
   $('next').textContent = s.won && !s.endless && !isDaily ? (s.level < LEVELS ? t('next') : t('endlessNext')) : s.won ? t('again') : t('retry');
   $('retry').hidden = !s.won || isDaily;
@@ -228,7 +248,10 @@ function finish() {
   $('tuneLine').hidden = !s.won || !strikes.length; $('tuneText').textContent = t('tune');
   $('toast').hidden = true;
   if (s.won) { chime(-1); playTune(); buzz([25, 50, 25, 50, 60]); } else buzz([70, 50, 70]);
-  if (isDaily) makePicture().then(p => { picture = p; });
+  if (isDaily) {
+    const run = s;
+    makePicture().then(p => { if (s === run) picture = p; });
+  }
 }
 function bellVoice(f, vol = 1) { snd.tone(f, .85, .075 * vol); snd.tone(f * 2.01, .32, .025 * vol); snd.tone(f * 3, .18, .009 * vol); }
 function chime(i) {
@@ -264,7 +287,7 @@ function tickReplay() {
 // Share a daily result: a picture of the peal (SVG drawn to a 1080x1350 PNG), else the link with a line of text.
 let picture = null;
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
-const dayLabel = day => { try { return new Date(day + 'T12:00:00Z').toLocaleDateString(WORDS.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch { return day; } };
+const dayLabel = day => validDay(day) ? cardDayLabel(day, WORDS.lang()) : '';
 function pictureSvg() {
   const peal = daily.peal, end = Math.max(10, ...peal.map(p => p[1])), cols = ['#f4c878', '#98cebf', '#d5aece'];
   const dots = peal.map(([i, at]) => `<circle cx="${(90 + at / end * 900).toFixed(1)}" cy="${470 + i * 130}" r="17" fill="${cols[i] || cols[0]}"/>`).join('');
@@ -516,7 +539,7 @@ function hud() {
   g.textAlign = 'left'; g.fillStyle = palette.ink; g.font = '11px system-ui';
   g.fillText(s.endless ? t('hudEndless') : s.daily ? t('hudDaily') : t('hudNight', { n: s.level, of: LEVELS }), hudX, top + 30);
   g.font = '23px Georgia';
-  const count = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : `${Math.min(s.target, Math.floor(s.lights))} / ${s.target}`;
+  const count = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : `${lights()} / ${s.target}`;
   g.fillText(count, hudX, top + 57);
   if (!s.endless) {
     const parts = [];
