@@ -33,7 +33,7 @@ hubLink('#moreEnd', { lang });
 // ----- the club: one save -----
 const KEY = 'substitute:club';
 const cupList = ['cupSeason','cupClean','cupBench','cupHearts','cupPieces','cupDaily','cupPeace','cupFour'];
-const kitAt = { sun:0, coral:1, mint:2, violet:4, snow:6 };   // trophies needed
+const kitAt = { 'sun':0, 'coral':1, 'mint':2, 'violet':4, 'snow':6 };   // trophies needed
 const stored = auto ? null : readJson(KEY);
 const data = { v:1, unlocked:0, seed:1, best:{}, hearts:[1,1,1,1,1], sore:[-1,0,-1,-1,-1], lineup:[0,1,2], traits:[], cups:[],
   solved:[], efe:0, mends:0, wins:0, days:[], current:null, last:null, ...(stored?.v === 1 ? stored : {}) };
