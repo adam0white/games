@@ -80,7 +80,7 @@ const audio = sound({ on: () => save.sound, setup(ctx) {
 } });
 function hush() {
   inkFlow = 0;
-  if (noiseGain) {
+  if (audio.ctx && noiseGain && gritGain) {
     const now = audio.ctx.currentTime;
     noiseGain.gain.cancelScheduledValues(now);
     noiseGain.gain.setValueAtTime(0, now);

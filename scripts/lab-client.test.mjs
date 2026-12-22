@@ -90,6 +90,29 @@ test('a network failure queues too; the queue stays bounded; switching off empti
   assert.deepEqual(warnings(body), []);
 });
 
+test('going online retries queued play on the same page only with browser storage', async () => {
+  page();
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  const online = [];
+  globalThis.addEventListener = (type, fn) => { if (type === 'online') online.push(fn); };
+  let connected = false;
+  const up = await server(() => connected ? [200] : ['throw']);
+  lab('kit-selftest', { fetch: up.fetch, storage: { localStorage, sessionStorage } });
+  assert.equal(online.length, 0);
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  rec.event('buy', { n: 1 });
+  await settle(() => up.seen.length === 1);
+  const key = 'hf-lab-kit-queue';
+  assert.equal(JSON.parse(localStorage.getItem(key))[0].r.id, up.seen[0].id);
+  connected = true;
+  assert.equal(online.length, 1);
+  online[0]();
+  await settle(() => localStorage.getItem(key) === null);
+  assert.equal(localStorage.getItem(key), null);
+  assert.deepEqual(up.seen.map(r => r.id), [up.seen[0].id, up.seen[0].id]);
+});
+
 test('an inherited queue is capped before the first send, keeping the newest eligible records in order', async () => {
   for (const [count, text, keep] of [[65, '', 60], [60, 'ç'.repeat(200000), 5]]) {
     page();
@@ -325,6 +348,36 @@ function handLab() {
   return { calls, fetch };
 }
 const until = async (ready, ms = 3000) => { for (let t = 0; t < ms && !ready(); t += 5) await new Promise(done => setTimeout(done, 5)); assert.ok(ready()); };
+
+for (const phase of ['upload', 'drain']) test(`online during a failing ${phase} retries once after it settles`, async () => {
+  page();
+  const { lab } = await load(), up = handLab(), key = 'hf-lab-kit-queue';
+  let online;
+  globalThis.addEventListener = (type, fn) => { if (type === 'online') online = fn; };
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  rec.event('buy');
+  await until(() => up.calls.length === 1);
+  if (phase === 'drain') {
+    up.calls[0].answer({ status: 503 });
+    await until(() => warnings(document.body).length);
+    online();
+    await until(() => up.calls.length === 2);
+  }
+  const count = up.calls.length;
+  online(); online();
+  rec.event('later'); // a new upload after going online must not hold the retry back
+  await until(() => up.calls.length === count + 1);
+  assert.notEqual(up.calls[count].r.id, up.calls[0].r.id);
+  up.calls[count - 1].answer({ status: 503 });
+  await until(() => up.calls.length === count + 2);
+  assert.equal(up.calls.at(-1).r.id, up.calls[0].r.id);
+  up.calls.at(-1).answer({ status: 503 });
+  up.calls[count].answer({ status: 503 });
+  await until(() => JSON.parse(localStorage.getItem(key))[0].n === count);
+  await settle();
+  assert.equal(up.calls.length, count + 2, 'a failed retry waits for another trigger');
+});
 
 test('two recorders on one page share the two places', async () => {
   page();

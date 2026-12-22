@@ -99,7 +99,7 @@ export function mode(page) {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
       const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.7;
-      rushGain = ac.createGain(); rushGain.gain.value = 0; src.connect(bp).connect(rushGain).connect(ac.destination); src.start();
+      rushGain = ac.createGain(); rushGain.gain.value = 0; src.connect(bp).connect(rushGain).connect(page.dest?.() ?? ac.destination); src.start();
     }
     rushGain.gain.setTargetAtTime(playing ? 0.18 * e.flow.rush : 0, ac.currentTime, 0.12);
   }
