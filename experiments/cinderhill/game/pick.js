@@ -29,8 +29,9 @@ function hitsFood(v, x, y, pile, garden) {
 //        2 | Live friendly trail badge | Last drawn
 //        3 | Rival banner or door      | Raid
 //        4 | Live beetle or ant        | Raid beetle, nearest friendly colony ant
-//        5 | Raised food               | Pointer only, last painted of 16 shader slots
-//        6 | Terrain                   | Raid cell or nearby Forage pile, else none
+//        5 | Nearby carcass            | Forage, within two terrain cells
+//        6 | Visible raised food       | Pointer only, last painted of 16 shader slots
+//        7 | Terrain                   | Raid cell or nearby Forage pile, else none
 export function hitTest(input, view, targets) {
   const { focus } = input;
   const { x, y } = focus ? project(view, focus.x + 0.5, focus.y + 0.5) : input;
@@ -73,10 +74,10 @@ export function hitTest(input, view, targets) {
     for (let i = Math.min(16, piles.length) - 1; i >= 0; i--) {
       const pile = piles[i];
       if (!hitsFood(view, x, y, pile, garden)) continue;
-      // Keep a raid that already reaches this cell. The beetle overlay can
-      // hide food, but its outline never enlarges the raid target.
-      if (tool === 'raid' && ((pile.x === cx && pile.y === cy) ||
-          beetle?.body?.some(p => ((x - p.x) / p.a) ** 2 + ((y - p.y) / p.b) ** 2 <= 1))) break;
+      // The opaque body hides food for both tools without enlarging the raid target.
+      if (beetle?.body?.some(p => ((x - p.x) / p.a) ** 2 + ((y - p.y) / p.b) ** 2 <= 1)) break;
+      if (tool === 'raid' && pile.x === cx && pile.y === cy) break;
+      if (tool === 'trail' && piles.some(p => p.fallen && Math.abs(p.x - cx) <= 2 && Math.abs(p.y - cy) <= 2)) break;
       return food(pile);
     }
   }
