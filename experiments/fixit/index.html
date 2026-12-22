@@ -85,6 +85,9 @@
   #menu .lab-notice { line-height: 1.24 !important; margin: .2em 0 0 !important; }
   #menu .lab-notice > span { min-width: 0; }
   #end .stats { gap: 4px 7px; }
+  #goneRow { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; }
+  #goneRow canvas { width: 38px; height: 38px; border-radius: 10px; background: #f6d9a8; border: 2px solid #3a221688; }
+  #helpRow button { margin-block: .15em; }
   .desk { display: none; font-size: .85em; }
   #repairKeys { position: fixed; bottom: calc(4px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; margin: 0; padding: 0 12px; border-radius: 10px; background: #fff1d6; font: bold 22px/28px system-ui; white-space: nowrap; pointer-events: none; }
   #repairKeys:empty { padding: 0; }
@@ -201,9 +204,12 @@
   <p class="big" id="earnedLine"><span class="coin" role="img" data-i18n-aria="coins"></span><span id="earned"></span></p>
   <div id="endStats" class="stats"></div>
   <p id="endLine" class="sub" hidden></p>
+  <p id="goneRow" class="sub" role="img" hidden></p>
   <p id="newjob" hidden></p>
   <div id="helpRow" hidden>
+    <p id="slowStays" class="sub" data-i18n="slowStays" hidden></p>
     <button id="assist" class="help-icon" data-i18n-aria="assistRetry" data-i18n-title="assistRetry"></button>
+    <button id="unassist" class="small" hidden><span data-i18n="normalClocks"></span> <span class="st" aria-hidden="true">★★★</span></button>
     <template id="helpIcon">
       <svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M3 24h29c5 0 7-4 6-7l-1-5m-5 6 1-7M7 23a12 12 0 1 1 24 0M15 18a4 4 0 1 1 4 4"/>
@@ -217,7 +223,7 @@
     <p id="shareStatus" role="status" class="sub"></p>
     <div><button id="shareDaily" data-i18n="share"></button><button id="downloadDaily" data-i18n="download"></button></div>
   </div>
-  <div id="raceRow" hidden><button id="challenge" class="small" data-i18n="challenge"></button><p id="raceStatus" class="sub" role="status"></p></div>
+  <div id="raceRow" hidden><button id="challenge" class="small" data-i18n="challenge"></button><button id="raceSelf" class="small" hidden></button><p id="raceStatus" class="sub" role="status"></p></div>
   <p><button id="next" class="main" data-i18n="next"></button></p>
   <p><button id="again" class="main"></button><button id="toMenu" data-i18n="menu"></button></p>
 </div></div>

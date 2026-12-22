@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { answerLab } from '../kit/check/lab-record.mjs';
 import assert from 'node:assert/strict';
 import { plan, SKILLS } from './moves.js';
-import { KINDS, THREAD_EYE } from './sim.js';
-import { COUNT, levelDef, levelReward } from './levels.js';
+import { KINDS, THREAD_EYE, DAILY_STEADY_FROM } from './sim.js';
+import { COUNT, levelDef, levelReward, raceFrom, raceTicksText } from './levels.js';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'fixit-shots'); // the build brief sets SHOTS to a scratch folder
@@ -1085,6 +1085,120 @@ async function coldResults(browser, device) {
   } finally { await context.close(); }
 }
 
+// The 2026-12-22 polish round: what a lost card says and offers, the keys on the cards, the bench warning, race links in
+// both formats, Race your best, the daily's day after midnight UTC and its dated switch.
+async function polishRound(browser, device) {
+  const { context, page, errors } = await open(browser, device);
+  await context.addInitScript(() => { // a clock the check can move: ?date= is not used, so the real "today" path runs
+    const R = Date, off = () => Number(localStorage.getItem('check-clock') ?? 0);
+    window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off()); } static now() { return R.now() + off(); } };
+  });
+  const walkOff = () => page.evaluate(() => { const c = window.fixitSim().cust; c.left = 0.05; }); // the one at the counter gives up now
+  const lose = async () => { for (let i = 0; i < 6 && (await state(page)).screen !== 'end'; i++) { await until(page, () => window.fixitState().phase === 'work' || window.fixitState().screen === 'end', 'a customer at the counter', 15000); await walkOff(); await sleep(500); } await until(page, () => window.fixitState().screen === 'end', 'the lost card', 15000); await sleep(450); };
+  try {
+    // 1. A lost card names who gave up; the lost heart is shown leaving them; slower clocks stay through Try again.
+    await page.goto(`${base}/fixit/?level=19&labRunSource=agent&labNoAutoPause=1`);
+    await setSave(page, { levels: levelsUpTo(18), attempts: { 19: 2 }, sound: false });
+    await page.reload();
+    await page.click('#play'); await startLevel(page);
+    await until(page, () => window.fixitState().phase === 'work', 'level 19 customer');
+    await walkOff();
+    await until(page, () => window.fixitState().heartFx.length === 1, 'the lost heart leaving the customer', 5000);
+    await until(page, () => window.fixitState().screen === 'end', 'level 19 to fail'); await sleep(450);
+    assert.ok(await page.isVisible('#goneRow') && await page.locator('#goneRow canvas').count() === 1, 'the lost card shows the job of the one who gave up');
+    assert.match(await page.getAttribute('#goneRow', 'aria-label'), /^Gave up waiting: .+ \(at the bench\)$/, 'and names it for a screen reader');
+    assert.ok(await page.isVisible('#assist') && !(await page.isVisible('#unassist')), 'a normal lost run offers Slower clocks only');
+    await page.click('#assist'); await startLevel(page);
+    assert.ok((await state()).assisted, 'Slower clocks starts a helped run');
+    const before = await state(); await sleep(1000); const after = await state();
+    const drain = (before.customer.left - after.customer.left) / (after.t - before.t);
+    assert.ok(drain > 0.35 && drain < 0.55, `slower clocks slow the customer's patience (${drain.toFixed(2)} a second)`);
+    await page.click('#pause'); await page.keyboard.press('Enter'); await sleep(200);
+    assert.ok(!(await state()).paused, 'Enter goes on from the Paused card');
+    assert.ok(await page.evaluate(() => document.activeElement === document.body), 'and no button keeps the keyboard focus');
+    await lose();
+    assert.ok(await page.isVisible('#unassist') && !(await page.isVisible('#assist')) && await page.isVisible('#slowStays'), 'a lost helped run offers Normal clocks and says Try again keeps the slower ones');
+    await page.click('#again'); 
+    let st = await state();
+    assert.ok(st.card > 0 && st.assisted, 'Try again after a lost helped run keeps the slower clocks');
+    await startLevel(page); await lose();
+    await page.click('#unassist');
+    st = await state();
+    assert.ok(st.card > 0 && !st.assisted, 'Normal clocks starts the level without help');
+    // 2. The bench warning: on by default under half patience; off with the option.
+    await startLevel(page);
+    await until(page, () => window.fixitState().phase === 'work', 'a customer');
+    await page.evaluate(() => { const c = window.fixitSim().cust; c.left = c.patience * 0.4; });
+    await until(page, () => window.fixitState().warn && !window.fixitState().warn.low, 'the bench patience warning', 3000);
+    await page.screenshot({ path: join(SHOTS, 'polish-bench-warning.png') });
+    await page.evaluate(() => localStorage.setItem('fixit:set:benchWarn', 'off'));
+    await page.reload(); await page.click('#play'); await startLevel(page);
+    await until(page, () => window.fixitState().phase === 'work', 'a customer');
+    await page.evaluate(() => { const c = window.fixitSim().cust; c.left = c.patience * 0.4; });
+    await sleep(400);
+    assert.equal((await state()).warn, null, 'the warning stays away when the option is off');
+    await page.evaluate(() => localStorage.removeItem('fixit:set:benchWarn'));
+    // 3. Space never starts another run from a lost or stall card; Enter does.
+    await page.goto(`${base}/fixit/?seed=3&only=chain&day=4&labRunSource=agent&labNoAutoPause=1`);
+    await page.click('#play');
+    await until(page, () => window.fixitState().screen === 'end', 'the short open shift to end', 15000); await sleep(500);
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press(' '); await sleep(250);
+    assert.equal((await state()).screen, 'end', 'a fresh Space does not start another shift from the stall card');
+    await page.keyboard.press('Enter'); await sleep(250);
+    assert.equal((await state()).screen, 'play', 'Enter does');
+    // 4. Race links. The first format decodes and plays as before (the horseshoe heart included); the tick format carries
+    // whole steps and plays without the horseshoe heart on both sides.
+    const first = '8.n-o-n-o-n-o-n-o-n-o-n-o-n-o-n-o-n', old = raceFrom(first), ticks = old.times.map(v => Math.round(v * 60)), tick = raceTicksText(8, ticks, 'standard');
+    assert.deepEqual(raceFrom(tick).ticks, ticks, 'a tick link round-trips its steps');
+    await page.goto(`${base}/fixit/?race=${first}&labRunSource=agent&labNoAutoPause=1`);
+    await setSave(page, { levels: levelsUpTo(9), owned: ['charm'], sound: false });
+    await page.reload();
+    await page.click('#raceFriend');
+    let race = await page.evaluate(() => { const s = window.fixitSim(); return { ghost: s.rival.ghost, hearts: s.hearts, level: s.lv.n }; });
+    assert.ok(Array.isArray(race.ghost) && race.level === 8 && race.hearts === 4, 'a first-format link races its seconds, as before');
+    assert.deepEqual(race.ghost, old.times, 'with the same times');
+    await page.goto(`${base}/fixit/?race=${tick}&labRunSource=agent&labNoAutoPause=1`);
+    await page.click('#raceFriend');
+    race = await page.evaluate(() => { const s = window.fixitSim(); return { ghost: s.rival.ghost, hearts: s.hearts }; });
+    assert.deepEqual([race.ghost.ticks, race.hearts], [ticks, 3], 'a tick link races whole steps, three hearts for both');
+    // Race your best: a kept run is offered on the level's card and raced as the rival.
+    await page.evaluate(code => localStorage.setItem('fixit:best-runs', JSON.stringify({ 8: code })), tick);
+    await page.goto(`${base}/fixit/?level=8&labRunSource=agent&labNoAutoPause=1`);
+    await page.click('#play'); await startLevel(page); await lose();
+    assert.ok(await page.isVisible('#raceSelf') && !(await page.isVisible('#challenge')), 'a race level with a kept run offers Race your best');
+    await page.click('#raceSelf');
+    st = await state();
+    assert.ok(st.racingSelf && st.card > 0 && st.level === 8, 'Race your best starts the race');
+    assert.deepEqual(await page.evaluate(() => window.fixitSim().rival.ghost.ticks), ticks, 'against the kept run');
+    await page.screenshot({ path: join(SHOTS, 'polish-race-your-best.png') });
+    const saved = await page.evaluate(() => localStorage.getItem('fixit-save'));
+    assert.ok(!saved.includes('best-runs') && !saved.includes('ticks'), 'the kept runs stay out of the main save');
+    // 5. The daily's day. A page left open past 00:00 UTC deals and credits the new day.
+    await page.goto(`${base}/fixit/?day=4&labRunSource=agent&labNoAutoPause=1`);
+    const day0 = (await state()).today;
+    await page.evaluate(() => localStorage.setItem('check-clock', String(864e5)));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(200);
+    const day1 = (await state()).today;
+    assert.equal(Date.parse(day1) - Date.parse(day0), 864e5, 'the menu moves to the new UTC day when the page is seen again');
+    await page.evaluate(() => localStorage.setItem('check-clock', String(2 * 864e5)));
+    await page.click('#daily');
+    const day2 = (await state()).today;
+    assert.equal(Date.parse(day2) - Date.parse(day0), 2 * 864e5, 'a daily started after midnight is today\'s');
+    await until(page, () => window.fixitState().screen === 'end', 'the short daily to end', 15000); await sleep(300);
+    assert.deepEqual(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('fixit-save'))).days), [day2], 'and is credited to that day');
+    await page.evaluate(() => localStorage.removeItem('check-clock'));
+    // The dated switch: second repairs follow the customer's place from DAILY_STEADY_FROM, the clock before it.
+    const dayBefore = new Date(Date.parse(DAILY_STEADY_FROM + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+    for (const [date, steady] of [[dayBefore, false], [DAILY_STEADY_FROM, true]]) {
+      await page.goto(`${base}/fixit/?date=${date}&day=4&labRunSource=agent&labNoAutoPause=1`);
+      await page.click('#daily');
+      assert.equal(await page.evaluate(() => window.fixitSim().steadyTwo === true), steady, `the daily of ${date} ${steady ? 'uses' : 'does not use'} the steady rule`);
+    }
+    assert.deepEqual(errors, [], 'polish round page errors');
+  } finally { await context.close(); }
+}
+
 const tidy = text => text.normalize('NFC').trim().replace(/\s+/gu, ' ');
 const escapePattern = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const copyPattern = copy => new RegExp(`^${tidy(copy).split(/\{\w+\}/).map(escapePattern).join('.+?')}$`, 'iu');
@@ -1329,6 +1443,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     await lateShift(browser, device);
     await dailyStall(browser, device, phone);
     await coldResults(browser, device);
+    await polishRound(browser, device);
     if (phone === 'chromium') { await small(browser); await desktop(browser); }
     await checkWords(browser, device, phone);
     console.log(`ok   fixit on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);

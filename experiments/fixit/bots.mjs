@@ -2,7 +2,7 @@
 // Bots play through the same input interface the page uses (down/move/up in object-local units), one step per tick,
 // with finger speeds capped at what a thumb can do (moves.js SKILLS). Exits non-zero when a claim fails.
 import { isDeepStrictEqual } from 'node:util';
-import { create, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN, SEAM_POINTS } from './sim.js';
+import { create, dailySeed, dailyJobs, dailyOptions, DAILY_STEADY_FROM, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN, SEAM_POINTS } from './sim.js';
 import { ghost, plan, SKILLS, THUMB_MAX } from './moves.js';
 import { drawGhost } from './art.js';
 import { MAP, COUNT, INTRO, BUSY_END, OPEN_ORDER, levelDef, goalLine, canAssist, levelReward, RIVAL, makeRival, stepRival, raceText, raceFrom, RACE_FLOOR, raceTicksText, RACE_HZ } from './levels.js';
@@ -289,6 +289,18 @@ for (const [name, pol] of [['competent', skilled(SKILLS.competent)], ['scribbler
   const seen = pol => play(daily, pol).s.log.map(l => l.kind.split('+')[0]);
   const a = seen(skilled(SKILLS.expert)), b = seen(skilled(SKILLS.slow)), n = Math.min(a.length, b.length);
   claim(n >= 10 && a.slice(0, n).every((k, i) => k === b[i]), `same seed, any speed: an expert and a slow bot meet the same ${n} objects in the same order`);
+}
+// From DAILY_STEADY_FROM the second repairs are the same too (lab-2de). Before it, the daily is made as it always was.
+{
+  const whole = (date, pol) => play({ ...dailyOptions(date), hearts: 99, day: 90 }, pol).s.log.map(l => l.kind);
+  const days = (from, k) => Array.from({ length: k }, (_, i) => new Date(Date.parse(from + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10));
+  const differ = dates => dates.filter(d => { const a = whole(d, skilled(SKILLS.expert)), b = whole(d, skilled(SKILLS.slow)), c = whole(d, skilled(SKILLS.average)), n = Math.min(a.length, b.length), m = Math.min(a.length, c.length); return !(a.slice(0, n).every((k, i) => k === b[i]) && a.slice(0, m).every((k, i) => k === c[i])); }).length;
+  const after = days(DAILY_STEADY_FROM, 8), before = days('2026-12-16', 8), old = differ(before), now = differ(after);
+  claim(now === 0 && old > 0, `from ${DAILY_STEADY_FROM} slow, average and expert bots meet the same jobs, second repairs included (${now} of ${after.length} days differ); under the old rule ${old} of ${before.length} days differ, so the check can fail`);
+  const prior = days('2026-12-03', 25);
+  claim(prior.at(-1) < DAILY_STEADY_FROM && prior.every(d => isDeepStrictEqual(dailyOptions(d), { seed: dailySeed(d), unlocked: dailyJobs(d), two: true })) && dailyOptions(DAILY_STEADY_FROM).steadyTwo === true
+    && !('steadyTwo' in create({ ...dailyOptions(prior.at(-1)), hearts: 3 })),
+    `every daily before ${DAILY_STEADY_FROM} is created with the options it always had (${prior[0]} to ${prior.at(-1)})`);
 }
 
 // 2. Every repair alone, at the hardest ramp level, done by a competent bot inside its patience; and a slow bot's times.

@@ -1,10 +1,10 @@
 // Fix-It Stall: the page. View, input, sound, save, cards. The rules are in sim.js.
-import { create, dailySeed, dailyJobs, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
+import { create, dailySeed, dailyOptions, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
 import { cost } from '../kit/econ.js';
 import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceTicksText, raceFrom } from './levels.js';
 import { plan, SKILLS } from './moves.js';
 import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin, sillyList, drawSilly, goalIcon, symbol, starShape, C, circle, rrect, star, wage, tapFinger } from './art.js';
-import { read, write } from '../kit/save.js';
+import { read, write, readJson, writeJson } from '../kit/save.js';
 import { shareLink } from '../kit/room.js';
 import { withSrc } from '../kit/friend.js';
 import { sound, musicSwitch } from '../kit/audio.js';
@@ -153,6 +153,15 @@ let catAt = null, benchObject = null, wages = [], shownWage = 0, payTags = [], l
 let ripples = [], bits = [], flying = [], confetti = [], multPop = 0, kb = null, prev = null, drawn = [], shownCoins = 0, feedback = null, banner = null, shake = 0, squash = 0, wobble = 0, pop = 1;
 let seenBase = 0, jobKey = null, leaving = [], spots = new Map(), heartFlash = 0, catHappy = 0, recCount = 0, multWas = 1, radioT = 0, newJob = null, hintNow = 0, ended = 0;
 let counterReset = () => { counter = null; };
+// A lost heart is shown leaving the person who gave up: a broken heart flies from their head to the heart it empties, so
+// a walk-off in the queue is not lost among the coins of the repair that finished at the same moment.
+let heartFx = [];
+function heartLeaves(n) {
+  let from = spots.get(n) ?? (counter?.n === n ? counter : null);
+  const lane = s.lanes.findIndex(c => c.n === n);
+  if (lane >= 0) from = { x: W / 2 + (lane - 0.5) * Math.min(W * 0.44, 180), base: benchTop + 2, R: 27 };
+  if (from) heartFx.push({ x: from.x, y: from.base - from.R * 1.9, R: from.R, slot: Math.max(0, s.hearts), t: 0 });
+}
 const seed0 = Number(query.get('seed'));
 const only = KINDS.includes(query.get('only')) ? query.get('only') : null;
 const twoQ = query.has('two') ? Number(query.get('two')) : null;
@@ -206,7 +215,7 @@ function goalShape(def, deadline = def.goal.time) {
   const labels = parts.map(({ kind, need }) => translate(`${kind === 'coins' ? 'base' : kind}Goal`, { n: num(need) }));
   if (goal.coins) labels.push(translate('baseRule'), translate('bonusRule'));
   if (deadline) labels.push(translate('timeGoal', { n: num(deadline) }));
-  if (def.rival) labels.push(translate('rivalGoal'));
+  if (def.rival) labels.push(translate(racing?.self && playing ? 'selfGoal' : 'rivalGoal'));
   if (goal.safe || goal.list) labels.push(translate('safeGoal'));
   return { parts, deadline, safe: !!(goal.safe || goal.list), label: labels.join(' ') };
 }
@@ -229,8 +238,10 @@ const startControl = () => {
     ].filter(Boolean).join(' ');
   }
 };
+let endShown = 0; // when the end card came up: a tap already on its way to the bench must not press Try again or Next
 const show = screens(['menu', 'shop', 'paused', 'end'], name => {
   screen = name;
+  if (name === 'end') endShown = performance.now();
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   if (name === 'menu') { mapChapter = null; menu(); }
   $('tickets').hidden = name !== 'play' || !benchControls || !!card;
@@ -426,7 +437,7 @@ function hooks() {
   return Object.keys(h).length ? { hooks: h } : {};
 }
 const runMetadata = () => ({
-  ...(mode === 'level' ? { mode: 'level', level: lvN, goal: goalLine(s.lv.goal), ...(racing ? { race: true } : {}) }
+  ...(mode === 'level' ? { mode: 'level', level: lvN, goal: goalLine(s.lv.goal), ...(racing ? { race: true } : {}), ...(racing?.self ? { raceSelf: true } : {}) }
     : daily ? { mode: 'daily', date: today } : { mode: 'day', unlocked: save.unlocked.length, shift: save.shifts + 1, only }),
   // A resumed Night market level keeps its saved patience. Rising starts with less patience on every level.
   ...(mode === 'level' && lvN > BUSY_END ? { nightPace: s.lv.patience < levelDef(lvN).patience ? 'rising' : 'standard' } : {}),
@@ -452,15 +463,15 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
     runN++;
     const gold = goldenQ ? { golden: 1, goldenFrom: 0 } : {};
     s = daily
-      ? create({ seed, unlocked: dailyJobs(today), hearts, two: true, day: dailyDay() })
+      ? create({ ...dailyOptions(today), hearts, day: dailyDay() })
       : create({ seed, unlocked: save.unlocked, tutorial: false, hearts, newJob, only, regular: !only ? save.regular : -1, two: twoQ !== null ? twoQ : !only, day: dayLen, startLevel, hurry: !only, tools: { ...save.tools }, ...gold });
     if (newJob) { save.pending = null; store(); }
   }
   benchControls = ['order', 'rush', 'boss'].includes(s.lv?.rule);
-  ticketKey = '';
+  ticketKey = ''; warned = -1;
   layout();
   playing = true; paused = false; acc = 0; last = performance.now(); clock = 0; ended = 0;
-  ripples = []; bits = []; flying = []; confetti = []; shownCoins = 0; wages = []; shownWage = 0; payTags = []; lastPay = null; leaving = []; spots = new Map(); feedback = null; banner = null; recCount = 0; multWas = 1; multPop = 0; finger = null; kb = null; jobKey = null; prev = null; counterReset();
+  ripples = []; bits = []; flying = []; confetti = []; heartFx = []; shownCoins = 0; wages = []; shownWage = 0; payTags = []; lastPay = null; leaving = []; spots = new Map(); feedback = null; banner = null; recCount = 0; multWas = 1; multPop = 0; finger = null; kb = null; jobKey = null; prev = null; counterReset();
   show('play');
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); // so Space drives the bench, not the last button
   rec.start({ ...prefs.snapshot(), ...mus.snapshot(), tea: save.tools.tea, ...runMetadata() });
@@ -532,6 +543,9 @@ function finishLevel() {
   if (st) {
     const line = [];
     if (bonus) line.push(metric('star', '→ +' + num(bonus), translate('starBonus', { coins: translate('coinCount', { n: num(bonus) }) })));
+    // a replay that beats the level's best time says so, and by how much
+    const faster = !s.assisted && bestWas ? Math.round((resultSeconds(bestWas) - secs) * 10) / 10 : 0;
+    if (faster > 0) line.push(metric('trophy', '−' + seconds(faster), translate('bestTime', { time: seconds(faster) })));
     if (s.assisted) line.push(starTarget(2, null, translate('starCap')));
     else if (st < 3) line.push(starTarget(3, def.stars[0]));
     const note = added.length ? added.map(([id]) => metric(id, '', translate('unlockedItem', { item: translate(id) })))
@@ -539,28 +553,42 @@ function finishLevel() {
       : upNext?.intro && !cleared(upNext.n) ? [jobMetric(upNext.intro, translate('newRepair', { object: translate(upNext.intro) }))]
       : !upNext ? [translate('allCleared')] : nextMilestone();
     raceOffer();
-    endCard({ title: racing ? translate('beatFriend') : translate('cleared', { n: num(n) }), stars: st, coins: reward,
+    endCard({ title: racing ? versus('beatFriend', 'beatSelf') : translate('cleared', { n: num(n) }), stars: st, coins: reward,
       stats: [['time', seconds(secs)], ...(save.times[n] ? [['best', seconds(resultSeconds(save.times[n]))]] : []), ['fixed', num(s.served)]],
       line, note, again: 'retry', next: !!upNext });
     [523, 659, 784, 1047].slice(0, 1 + st).forEach((f, i) => setTimeout(() => tone(f, 0.4, 0.09, 'triangle'), 300 + i * 160));
   } else {
     const gs = goalState(s);
+    // A near miss says how near: the part of the goal that fell short, when at least three quarters of it was done.
+    const short = gs.parts.filter(p => p.have < p.need), near = short.length === 1 && short[0].have >= short[0].need * 0.75 ? short[0].need - short[0].have : 0;
     endCard({ title: translate(lostTitle(why)), stars: 0, coins: 0,
-      stats: gs.parts.map(p => [goalKind[p.kind], count(Math.min(p.have, p.need), p.need)]).concat(s.rival ? [[racing ? 'friendFixed' : 'rivalFixed', num(s.rival.n)]] : [], [['time', seconds(secs)]]),
-      line: gs.safe ? [translate('safeGoal')] : [],
+      stats: gs.parts.map(p => [goalKind[p.kind], count(Math.min(p.have, p.need), p.need)]).concat(s.rival ? [[racing?.self ? 'selfFixed' : racing ? 'friendFixed' : 'rivalFixed', num(s.rival.n)]] : [], [['time', seconds(secs)]]),
+      line: gs.safe ? [translate('safeGoal')] : near ? [translate('nearMiss', { n: num(near) })] : [],
       note: [], again: 'retry', next: false, offer: canAssist(save.attempts[n]) });
     [523, 392].forEach((f, i) => setTimeout(() => tone(f, 0.3, 0.08, 'triangle'), i * 160));
   }
   setTimeout(() => { if (!playing && screen === 'play') show('end'); }, 900);
 }
 // Losing to the rival needs the rival ahead at the end; a level that ran out with the rival behind is only out of time.
-const lostTitle = why => why === 'rival' ? (racing ? 'friendWon' : 'rivalWon') : why === 'time' ? (s.rival && s.rival.n > s.served ? (racing ? 'friendWon' : 'rivalWon') : 'outOfTime') : why === 'hearts' ? 'outOfHearts' : 'walkOff';
+const rivalWonTitle = () => racing?.self ? 'selfWon' : racing ? 'friendWon' : 'rivalWon';
+const lostTitle = why => why === 'rival' ? rivalWonTitle() : why === 'time' ? (s.rival && s.rival.n > s.served ? rivalWonTitle() : 'outOfTime') : why === 'hearts' ? 'outOfHearts' : 'walkOff';
+// Race your best (2026-12-22): on the six race levels the fastest unhelped clear is kept as a tick link in its own key,
+// and "Race your best" puts that run in the rival's place. It is an extra way to replay; nothing else reads the key.
+const RUNS_KEY = 'fixit:best-runs';
+const bestRun = n => { const kept = readJson(RUNS_KEY, {}), run = kept && typeof kept === 'object' ? raceFrom(kept[n]) : null; return run?.ticks && run.n === n ? run : null; };
+function keepRun(n, text) {
+  const run = raceFrom(text), was = bestRun(n);
+  if (!run?.ticks || (was && was.ticks.at(-1) <= run.ticks.at(-1))) return;
+  const kept = readJson(RUNS_KEY, {}); writeJson(RUNS_KEY, { ...(kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {}), [n]: text });
+}
+const versus = (friend, self) => translate(racing?.self ? self : friend);
 let raceLink = '';
 function raceOffer() { // after a won race without the slower clock: a link that carries this run
   // A link in whole sim steps, with the Night market pace the run was played on (levels.js, the second link format).
   const pace = lvN > BUSY_END && s.lv.patience < levelDef(lvN).patience ? 'rising' : 'standard';
   const text = s.lv.rival && s.cleared && !s.assisted && s.ticks?.length >= s.lv.goal.fix ? raceTicksText(lvN, s.ticks.slice(0, s.lv.goal.fix), pace) : '';
   raceLink = text && raceFrom(text) ? withSrc(`${location.origin}${location.pathname}?race=${text}`) : ''; // never offer a link the friend's page would refuse
+  if (raceLink && pace === 'standard' && reachable(lvN)) keepRun(lvN, text);
 }
 function finishPractice() {
   store(); rec.end(s.cleared ? 'won' : 'closed', { ...summary(), why: s.over, race: true });
@@ -605,12 +633,38 @@ function previewRepair(kind) {
   return previews.get(kind);
 }
 // The end card, for a level or a shift.
+// Who gave up, on any card of a run that lost somebody: the job each one brought, with a coin on those who left the queue
+// in a hurry (the tip they would have paid). The last five; the card says why hearts went, not only that they did.
+function goneRow() {
+  const row = $('goneRow'), gone = s.log.filter(l => !l.ok).slice(-5);
+  row.replaceChildren(); row.hidden = !gone.length;
+  if (!gone.length) return;
+  const names = gone.map(l => translate(l.queue ? 'goneInLine' : 'goneAtBench', { object: translate(l.kind.split('+')[0]) }));
+  row.setAttribute('aria-label', translate('gaveUp') + ' ' + names.join(', '));
+  const label = document.createElement('span'); label.textContent = translate('gaveUp'); label.setAttribute('aria-hidden', 'true');
+  row.append(label);
+  for (const l of gone) {
+    const pic = document.createElement('canvas'), q = pic.getContext('2d'); pic.width = pic.height = 100; pic.setAttribute('aria-hidden', 'true');
+    drawJob(q, [previewRepair(l.kind.split('+')[0])], 0, 0, 0);
+    if (l.queue) coin(q, 80, 20, 17);
+    row.append(pic);
+  }
+}
 function endCard({ title, stars: st, coins, stats, line, note, again, next, offer = false }) {
-  $('helpRow').hidden = !offer;
+  goneRow();
+  // After a lost run on the slower clocks, Try again keeps them and this row offers the normal clocks back.
+  const slow = mode === 'level' && !!s.assisted && !s.cleared;
+  $('helpRow').hidden = !(offer || slow);
+  $('assist').hidden = slow; $('unassist').hidden = !slow;
+  $('slowStays').hidden = !slow;
   $('dailyResult').hidden = true;
   $('shareStatus').textContent = ''; $('raceStatus').textContent = '';
   if (!s.cleared) raceLink = '';
-  $('raceRow').hidden = !raceLink;
+  $('challenge').hidden = !raceLink;
+  const mine = mode === 'level' && s.lv?.rival ? bestRun(lvN) : null;
+  $('raceSelf').hidden = !mine;
+  if (mine) $('raceSelf').textContent = translate('raceSelf', { time: seconds(resultSeconds(mine.times.at(-1))) });
+  $('raceRow').hidden = !raceLink && !mine;
   $('earnedLine').hidden = coins === 0;
   $('endTitle').textContent = title;
   $('endStars').style.display = st === null ? 'none' : '';
@@ -841,6 +895,7 @@ function react(e) {
     }
     case 'lost':
       tone(220, 0.45, 0.14, 'sawtooth', -90); feedback = { kind: 'lost', t: 0 }; heartFlash = 1; if (!calm) shake = 1; multWas = 1; buzz(80);
+      heartLeaves(s.cust.n);
       break;
     case 'next': {
       walkOff();
@@ -868,6 +923,7 @@ function react(e) {
     case 'walked': {
       const sp = spots.get(e.n);
       if (sp) leaving.push({ n: e.n, x: sp.x, base: sp.base, R: sp.R, L: looks(e.look ?? e.n), happy: false, t: 0, dir: -1 });
+      heartLeaves(e.n);
       tone(200, 0.35, 0.12, 'sawtooth', -80); heartFlash = 1; feedback = { kind: 'lost', t: 0 }; if (!calm) shake = 0.6; buzz(60); multWas = 1;
       break;
     }
@@ -935,6 +991,9 @@ const prefs = settings('fixit', {
   callHint: { values: ['first', 'always', 'off'], def: 'first' },
   repairKeys: { values: ['hold', 'arrows'], def: 'hold' },
   nightPace: { values: ['standard', 'rising'], def: 'standard' },
+  // benchWarn (2026-12-22): when the customer at the counter has under half their patience left, a draining arc shows
+  // inside the bench ring, where the thumb and the eyes are, and two low ticks sound at a quarter. 'off' is the look before.
+  benchWarn: { values: ['on', 'off'], def: 'on' },
 }, { rec });
 calm = prefs.get('motion') === 'calm';
 let useArrows = prefs.get('repairKeys') === 'arrows', arrowIndex = 0;
@@ -1010,7 +1069,15 @@ assistLevel.id = 'assistLevel';
 $('menuAssist').prepend(assistLevel);
 $('menuAssist').addEventListener('click', () => { if (screen === 'menu' && menuHelp) begin('level', menuHelp, true); });
 $('assist').addEventListener('click', () => { if (screen === 'end' && mode === 'level' && !s.cleared && canAssist(save.attempts[lvN])) begin('level', lvN, true); });
-$('again').addEventListener('click', () => { if (performance.now() - ended > 500) begin(mode, lvN, false, racing); });
+const END_GUARD = 300; // ms after the end card appears before Try again and Next take a press
+// Try again after a lost run on the slower clocks keeps them (2026-12-15 playtest: it went back to the normal level);
+// "Normal clocks" on the same card goes back. begin() drops the help by itself once the level is cleared.
+$('again').addEventListener('click', () => { if (performance.now() - endShown > END_GUARD) begin(mode, lvN, mode === 'level' && !!s?.assisted && !s.cleared, racing); });
+$('unassist').addEventListener('click', () => { if (screen === 'end' && mode === 'level' && performance.now() - endShown > END_GUARD) begin('level', lvN, false, racing); });
+$('raceSelf').addEventListener('click', () => {
+  const mine = screen === 'end' && mode === 'level' && performance.now() - endShown > END_GUARD ? bestRun(lvN) : null;
+  if (mine) begin('level', lvN, false, { ticks: mine.ticks, pace: mine.pace, self: true });
+});
 $('raceFriend').addEventListener('click', () => { if (screen === 'menu' && friend) begin('level', friend.n, false, friend.ticks ? { ticks: friend.ticks, pace: friend.pace } : friend.times); });
 $('challenge').addEventListener('click', async () => {
   if (!raceLink) return;
@@ -1018,7 +1085,7 @@ $('challenge').addEventListener('click', async () => {
   const said = $('raceStatus');
   if (how === 'shown') { said.textContent = raceLink; said.classList.add('link'); } else { said.textContent = translate(how === 'copied' ? 'raceCopied' : 'raceShared'); said.classList.remove('link'); }
 });
-$('next').addEventListener('click', () => { if (performance.now() - ended > 500) begin('level', Math.min(COUNT, lvN + 1)); });
+$('next').addEventListener('click', () => { if (performance.now() - endShown > END_GUARD) begin('level', Math.min(COUNT, lvN + 1)); });
 $('open').addEventListener('click', () => begin('open'));
 $('daily').addEventListener('click', () => begin('daily'));
 $('toShop').addEventListener('click', () => { snd.unlock(); show('shop'); });
@@ -1082,6 +1149,7 @@ function resume() {
   if (!paused) return;
   paused = false; acc = 0; last = performance.now();
   show('play'); snd.unlock(); snd.release();
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); // so Space drives the bench again, not the Keep going button
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
@@ -1090,6 +1158,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && sc
 addEventListener('keydown', e => {
   if (onControl(e)) return;
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
+  // Enter goes on from the Paused card too: a window that lost focus pauses, and a keyboard player had no key but P to get back.
+  if (e.key === 'Enter' && paused && !e.repeat) { e.preventDefault(); resume(); return; }
   if (isSpace(e) && playing && !paused && card > 0) { e.preventDefault(); if (!e.repeat) startNow(); return; }
   if (playing && !paused && !card && useArrows && arrows[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey) {
     e.preventDefault(); arrowPress(e); return;
@@ -1103,8 +1173,9 @@ addEventListener('keydown', e => {
     return;
   }
   // Space is the repair key, so on a lost card it does nothing: a press meant for the bench restarted the level before the
-  // card could be read (2026-12-15 playtest). Enter still goes on from any card.
-  if (isSpace(e) && screen === 'end' && mode === 'level' && !s.cleared) { if (!e.target.closest?.('button, a, input')) e.preventDefault(); return; }
+  // card could be read (2026-12-15 playtest). Enter still goes on from any card, once the card has been up for a moment.
+  // The open and daily stalls start at once, with no goal card, so Space never goes on from their end cards either.
+  if (isSpace(e) && screen === 'end' && !(mode === 'level' && s.cleared)) { if (!e.target.closest?.('button, a, input')) e.preventDefault(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !playing && screen !== 'play' && !e.target.closest?.('button, a, input')) { const b = screen === 'menu' ? $('play') : screen === 'end' ? ($('next').style.display !== 'none' ? $('next') : $('again')) : null; if (b) { e.preventDefault(); b.click(); } }
 });
 
@@ -1159,6 +1230,8 @@ window.fixitState = () => ({
   people: drawn.map(p => ({ x: Math.round(p.x * 10) / 10, R: Math.round(p.R * 10) / 10, who: p.who, ...(p.base ? { base: p.base } : {}) })),
   mode, level: mode === 'level' ? lvN : null, card, goal: s ? goalState(s) : null, cleared: !!s?.cleared, stars: s ? stars(s) : 0, clearT: s?.clearT ?? null,
   assisted: !!s?.assisted, attempts: { ...save.attempts }, assists: { ...save.assists }, growth: stallGrowth(),
+  warn: warnAt, racingSelf: !!racing?.self, today,
+  heartFx: heartFx.map(h => ({ x: Math.round(h.x), y: Math.round(h.y), slot: h.slot })), endShown,
   rule: s?.lv?.rule ?? null, order: s?.lv?.tickets ? s.cust.kinds : [], choosing: !!s?.choosing,
   station: s?.station ?? null, lanes: s?.lanes.map(c => ({ id: c.n, kind: c.kinds[c.stepN], left: c.left, done: c.done, p: c.reps[c.stepN].p })) ?? [],
   lamp: s?.lv?.rule === 'blackout' ? calm ? 50 : lampAt(s) : null, loupe: loupeAt, pay: lastPay, benchObject, cat: catAt, chips: chipsAt, slip: slipAt, stepBeat: stepBeat ? stepBeat.t : null,
@@ -1242,8 +1315,10 @@ function furnishings(growth) {
     g.fillRect(x + 32, y - 14, 6, 3);
   }
   if (growth.includes('sign')) {
-    rrect(g, 12, benchTop - 88, 67, 35, 7, '#184b49', 2);
-    goalIcon(g, 'fix', 45, benchTop - 70, 12);
+    // on the right, between the customer and the horseshoe: on the left the queue stood in front of it (2026-12-22)
+    const sx = W - 126;
+    rrect(g, sx, benchTop - 88, 67, 35, 7, '#184b49', 2);
+    goalIcon(g, 'fix', sx + 33, benchTop - 70, 12);
   }
 }
 const QUEUE_GAP = () => Math.min(92, W * 0.22);
@@ -1394,6 +1469,7 @@ function aura(x, y, r, t) {
   g.fillStyle = gl; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   for (let i = 0; i < 4; i++) { const a = t * (calm ? 0.5 : 2) + i * Math.PI / 2; star(g, x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.6, 5 + 2 * Math.sin(t * 6 + i), '#fff3a8'); }
 }
+let warnAt = null, warned = -1; // the bench patience warning now showing, and the customer it last sounded for
 let queueHits = []; // where a tap calls a queued customer, in CSS pixels, rebuilt each frame
 let counter = null; // the customer last drawn at the counter; they walk off when the next one steps up
 function walkOff() { if (counter && s.cust && counter.n !== s.cust.n && !leaving.some(l => l.n === counter.n)) leaving.push({ ...counter, t: 0 }); }
@@ -1457,6 +1533,18 @@ function job(t, dt) {
   g.strokeStyle = s.cust.golden ? 'rgba(255,216,96,.75)' : 'rgba(58,34,22,.22)'; g.lineWidth = s.cust.golden ? 14 : 10; g.beginPath(); g.arc(cx, cy, S * 0.5, 0, Math.PI * 2); g.stroke();
   if (s.cust.golden) for (let i = 0; i < 6; i++) { const a = t * (calm ? 0.3 : 1.2) + i * Math.PI / 3; star(g, cx + Math.cos(a) * S * 0.5, cy + Math.sin(a) * S * 0.5, 6, '#fff3a8'); }
   if (prog > 0) { g.strokeStyle = s.phase === 'works' ? '#7fe0a0' : C.tealLt; g.lineWidth = 8; g.beginPath(); g.arc(cx, cy, S * 0.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog); g.stroke(); }
+  // the customer's last half of patience, drawn at the bench (the benchWarn option): full at half, empty when they walk off
+  warnAt = null;
+  if (s.phase === 'work' && !s.cust.tutor && !card && prefs.get('benchWarn') === 'on') {
+    const frac = V.left / s.cust.patience;
+    if (frac < 0.5) {
+      const low = frac < 0.25, a = low && !calm ? 0.7 + 0.3 * Math.sin(t * 14) : 0.9, rr = S * 0.5 - 11;
+      g.strokeStyle = 'rgba(58,34,22,.3)'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = a; g.strokeStyle = low ? C.red : C.amber; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, frac * 2)); g.stroke(); g.globalAlpha = 1;
+      if (low && warned !== s.cust.n && playing && !paused) { warned = s.cust.n; tone(196, 0.09, 0.07, 'square'); later(170, () => tone(196, 0.09, 0.07, 'square')); }
+      warnAt = { frac, low };
+    }
+  }
   // the object
   // gone: how far the unfixed object has been taken away, 0..1. It is clamped because the blended phase time can run
   // past the end when a level ends during the walk-off; unclamped, the alpha went out of range (the canvas ignores it) and
@@ -1649,7 +1737,16 @@ function hud(t, dt) {
     g.restore();
   }
   for (const p of confetti) { g.save(); g.globalAlpha = Math.max(0, 1 - p.t / p.life); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.col; g.fillRect(-4, -2.5, 8, 5); g.restore(); }
+  for (const h of heartFx) { // over everything else: a red ring on the one who gave up, then the heart on its way
+    const tx = 22 + h.slot * 28, ty = y + 14, wait = 0.3, k = calm ? 0 : Math.min(1, Math.max(0, (h.t - wait) / 0.5)), e = k * k * (3 - 2 * k);
+    if (h.t < wait + 0.25) { g.strokeStyle = `rgba(217,73,59,${Math.max(0, 1 - h.t / (wait + 0.25))})`; g.lineWidth = 4; g.beginPath(); g.arc(h.x, h.y + h.R * 0.6, h.R * 1.5 + h.t * 30, 0, Math.PI * 2); g.stroke(); }
+    g.save(); g.globalAlpha = Math.min(1, (HEART_FX - h.t) * 5);
+    const px = h.x + (tx - h.x) * e, py = h.y + (ty - h.y) * e - Math.sin(e * Math.PI) * 26, r = 15 - 4 * e;
+    circle(g, px, py, r + 2, '#ffd0c4', 2); symbol(g, 'lost', px, py, r - 3);
+    g.restore();
+  }
 }
+const HEART_FX = 1.1; // seconds a lost heart is shown leaving
 
 // The goal, live: a pill with each part's icon and count, then the level clock as a bar with the star times marked on
 // it. A timed level's bar runs out at the limit; an untimed one shows how long the stars stay in reach.
@@ -1781,7 +1878,7 @@ function goalCard(t) {
   }
   if (lv.rival) {
     person(g, x + 25, yy + 12, 8, racing ? FRIEND : RIVAL_LOOK, 'ok', t);
-    cardText(translate(racing ? 'friendGoal' : 'rivalGoal'), x + 42, yy + 1, 14, cw - 55, 'left');
+    cardText(translate(racing?.self ? 'selfGoal' : racing ? 'friendGoal' : 'rivalGoal'), x + 42, yy + 1, 14, cw - 55, 'left');
     yy += 26;
   }
   if (lv.goal.coins) { // gold bonus coins, crossed out: only the green tokens count
@@ -1828,6 +1925,7 @@ function frame(now) {
     wages = wages.filter(c => !c.landed);
     if (s && !wages.length) shownWage = s.goalCoins;
     for (const p of payTags) p.t += dt; payTags = payTags.filter(p => p.t < 1.3);
+    for (const h of heartFx) h.t += dt; heartFx = heartFx.filter(h => h.t < HEART_FX);
     for (const p of confetti) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; p.vx *= 1 - dt; p.r += p.vr * dt; } confetti = confetti.filter(p => p.t < p.life);
     multPop = Math.max(0, multPop - dt * 2.5); cardFade = Math.max(0, cardFade - dt);
     if (s && !flying.length) shownCoins = s.coins;
