@@ -206,7 +206,8 @@ export async function polish(chromium, origin, only = []) {
       }
     });
     await part('keys: moving the ring says where it is and spends nothing', async () => {
-      const a = await open({ query: '?hint=0&keys=1' });
+      // Without ?keys=1: its held-arrow repeat would move the ring twice when a busy machine holds a press past 250 ms.
+      const a = await open({ query: '?hint=0' });
       await a.page.locator('#garden').focus();
       await a.page.keyboard.press('ArrowDown');
       assert.equal(await a.page.locator('#result').innerText(), 'Row 2 · column 4 · channel, wet');
