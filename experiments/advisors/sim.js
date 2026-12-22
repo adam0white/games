@@ -740,7 +740,7 @@ export const finished = s => !!s?.done && s.season >= SEASONS;
 // ---------------------------------------------------------------- save
 export const toSave = s => ({ v: SAVE_VERSION, seasons: [...s.chain, { seed: s.seed, acts: s.acts.slice(), r: s.r }] });
 // v1 (one season) and v2 (up to four) are rules-2 seasons; v3 records each season's rules.
-function seasonsOf(o) {
+export function seasonsOf(o) {
   if (!o || typeof o !== 'object') return null;
   if (o.v === 1 && Number.isFinite(o.seed) && Array.isArray(o.acts)) return [{ seed: o.seed, acts: o.acts, r: 2 }];
   const ok = x => x && Number.isFinite(x.seed) && Array.isArray(x.acts);

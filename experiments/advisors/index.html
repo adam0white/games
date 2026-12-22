@@ -242,7 +242,7 @@ import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, 
 import { t, lang, apply, setLang, laterText, storyLine, tables } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { layout as gardenLayout } from './layout.js';
-import { people, recap, winterMark, cause, memory, ledger, stretch } from './book.js';
+import { people, recap, winterMark, cause, memory, ledger, stretch, dawnCut, aimsWith } from './book.js';
 import { voiceParams, sing } from './voice.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -278,17 +278,23 @@ const storePrefs = () => writeJson(PREFS, prefs);
 const firstSave = [SAVE_KEY, ...OLD_KEYS].map(k => readJson(k, null)).find(x => x !== null) ?? null;
 // The winter aim asks only for what its season deals, from 2026-12-22 (sim aim()). A village that was already under
 // way keeps the old goal for every season it had been dealt, so a closed season's aim never reads differently than
-// it did: AIMS_KEY (a new key; the save is untouched) holds { seed: the village's first seed, from: the first season
-// under the new goal }. A village begun on this page starts at 1; a save found without the key, or with another
-// village's, was dealt before the change (or by an older page in another tab) up to its last season.
+// it did. Where the new goal begins is read by book.js dawnCut(save, marker): the marker under AIMS_KEY (a new key;
+// the save is untouched) is a cache of it, accepted only in its exact shape and for this save's own village; without
+// one the cutoff is derived from the save (every season dealt so far keeps the old goal) and then kept. A save that
+// is no save (malformed, or of an unknown version) has no cutoff and is left to fromSave, which refuses it.
 const AIMS_KEY = 'advisors:aims';
+// Keep a village's cutoff. The marker is read again just before the write, and a village that already has a cutoff
+// there is never given another (two tabs); `fresh`: a village begun here just now.
+function keepAims(seed, from, fresh = false) {
+  const next = aimsWith(readJson(AIMS_KEY, null), seed, from, fresh);
+  if (next) writeJson(AIMS_KEY, next);
+}
 function simOpts(save) {
-  const seasons = Array.isArray(save?.seasons) ? save.seasons : save && Number.isFinite(save.seed) ? [save] : [];
-  if (!seasons.length) return {};
-  const kept = readJson(AIMS_KEY, null);
-  if (kept && kept.seed === seasons[0].seed && Number.isInteger(kept.from)) return { dawnFrom: kept.from };
-  const from = seasons.length + 1; writeJson(AIMS_KEY, { v: 1, seed: seasons[0].seed, from });
-  return { dawnFrom: from };
+  let cut = dawnCut(save, readJson(AIMS_KEY, null));
+  if (!cut) return {};
+  // what stands stored after the write is what this tab uses
+  if (!cut.kept && fromSave(save)) { keepAims(cut.seed, cut.from); cut = dawnCut(save, readJson(AIMS_KEY, null)) ?? cut; }
+  return { dawnFrom: cut.from };
 }
 let sim = simOpts(firstSave);
 let s = fromSave(firstSave, sim);
@@ -490,7 +496,7 @@ function quietPlan(rows, w, maxH, size, go) {
   out.fits = false;
   return out;
 }
-addEventListener('resize', () => { resize(); if (G) G.frame = null; });
+addEventListener('resize', () => { resize(); if (G) G.frame = null; if (screen === 'play' && s && shown && !leaving && quiet(shown.c) && shown.c.kind !== 'result' && setOn('news', 'together')) setShown(snapshot()); }); // a turned phone groups the morning afresh
 
 // ---------------------------------------------------------------- text
 function wrap(text, maxW, size, weight = 600) {
@@ -529,12 +535,12 @@ let dispBlur = 0, dispVil = null, heartWas = null, heartPulse = 0, dispLevel = n
 let firstPickAt = null, loadAt = performance.now(), playAt = null, touched = false;
 let seasonMs = 0; // this season's time on the play screen, unpaused (Astra F23: never the menu, the garden or another season)
 let pickN = 0;
-let dawnAt = -9; // when the last choice at dawn was made
+let dawnAt = -9, dawnTimer = 0, dawnN = 0, dawnDrawn = 0; // when the last choice at dawn was made; its delayed cue; how many of them the badge has been drawn for
 // The card on screen. Each side's numbers are the exact change taking it makes now (sim preview(): the same transition
 // choose() runs, with its floors and departures, Astra F9). A side the village cannot pay is shown with what it lacks
 // and cannot be taken (owner's note 1). What comes later is a size band read from the consequence itself (laterMark),
 // never from which light offers it (owner's note 9, Astra F10).
-function snapshot() {
+function snapshot(maxRows = Infinity) {
   const c = card(s); if (!c) return null;
   const sd = sides(s), out = { c, sides: sd, blur: s.blur, day: s.day, panels: {}, third: null, deltas: {} };
   if (DECIDE.has(c.kind)) {
@@ -557,7 +563,7 @@ function snapshot() {
   // always stands alone.
   if (quiet(c) && c.kind !== 'story' && setOn('news', 'together')) {
     const copy = structuredClone(s), rows = [], sum = { g: 0, c: 0, f: 0, ch: 0 };
-    while (!copy.done) {
+    while (!copy.done && rows.length < maxRows) {
       const cc = card(copy); if (!cc || !quiet(cc) || cc.kind === 'story' || cc.day !== c.day) break;
       const d = preview(copy, 'n'); for (const k of STORE_KEYS) sum[k] += d?.[k] ?? 0;
       rows.push({ line: lineOf(cc), sub: subOf(cc, d) }); ack(copy);
@@ -644,6 +650,9 @@ function setShown(snap) {
   if (snap && !quiet(snap.c)) { if (lastSides && snap.blur >= MASK_AT && lastSides.left !== snap.sides.left) swapAt = now(); lastSides = snap.sides; }
   forecastWords();
   layout();
+  // a morning read together shows only the rows this screen holds (the rest follow as the next card): a tap never
+  // acknowledges a row the keeper could not see
+  if (snap?.multi > 1 && !(L.plan?.fits)) { setShown(snapshot(snap.multi - 1)); return; }
   box.replaceChildren();
   if (!snap) { $('prompt').textContent = ''; return; }
   $('prompt').textContent = snap.rows.map(r => r.line + (r.sub ? ' ' + r.sub : '')).join(' ');
@@ -736,9 +745,11 @@ function beginSeason() {
   if (!inStep()) { adopt(); return; }
   const next = s?.done && !finished(s) ? nextSeason(s) : null;
   if (!next) { runId++; walkedIn = null; } // a new village: no garden of it has been walked, whatever its seed
-  if (!next) { const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0; sim = { dawnFrom: 1 }; writeJson(AIMS_KEY, { v: 1, seed, from: 1 }); s = newSeason(seed, sim); }
+  if (!next) { const seed = query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0; sim = { dawnFrom: 1 }; s = newSeason(seed, sim); }
   else s = next;
-  seasonMs = 0; store();
+  seasonMs = 0;
+  // the new village's cutoff is kept only once its save stands (another tab's village is never given this one's)
+  if (store() && !next && !unsaved) keepAims(s.seed, 1, true);
   enterPlay(true);
 }
 function beginNew() { if (!inStep()) { adopt(); return; } s = null; G = null; beginSeason(); }
@@ -767,7 +778,7 @@ function pick(side, how) {
   const who = side === 'third' ? 't' : shown.sides[side], c = shown.c, heartBefore = heartState(s), vilBefore = { ...s.vil };
   if (!choose(s, who)) { wiggle = now(); fx('nudge', voice.nudge, null); return; }
   // a choice at dawn is answered: a small sun rises from the card, and the words say what it was (playtest C1)
-  if (isDawn(c, who)) { dawnAt = now(); setTimeout(() => fx('dawn', voice.dawn, () => { $('say').textContent = t('dawnSaid'); }), 260 * pace()); }
+  if (isDawn(c, who)) { dawnAt = now(); dawnN++; clearTimeout(dawnTimer); dawnTimer = setTimeout(() => { dawnTimer = 0; fx('dawn', voice.dawn, () => { $('say').textContent = t('dawnSaid'); }); }, 260 * pace()); }
   touched = true; banner = null;
   store(); pickN++; help?.done();
   if (firstPickAt === null) firstPickAt = performance.now();
@@ -891,6 +902,7 @@ function drawPlay(T) {
   const du = (now() - dawnAt) / 1.9;
   if (du >= 0 && du < 1) {
     const a = du < 0.15 ? du / 0.15 : du > 0.7 ? (1 - du) / 0.3 : 1, cx = L.card.x + L.card.w / 2, cy = L.card.y + L.card.h * 0.5 - (reduced ? 0 : ease(Math.min(1, du * 2)) * 26);
+    dawnDrawn = dawnN; // the badge of this dawn choice has been drawn (advisorsState().dawn)
     const label = t('dawnMark'); g.save(); g.globalAlpha = a; g.font = `700 ${Math.max(15, Math.round(L.fs * 0.9))}px ${FONT}`;
     const tw = g.measureText(label).width, bw = tw + 52;
     g.fillStyle = 'rgba(23,15,42,.88)'; roundRect(g, cx - bw / 2, cy - 17, bw, 34, 17); g.fill(); g.strokeStyle = 'rgba(255,217,138,.7)'; g.lineWidth = 1.5; g.stroke();
@@ -937,7 +949,7 @@ function drawHud(T) {
 }
 // The store in numbers (note #293): grain sacks, coins, folk and cheer, read from the state itself, never the heart.
 // A count that just changed glows for a moment.
-const storeWas = {}, storeAt = {}, storeDiff = {}, floatBox = {};
+const storeWas = {}, storeAt = {}, storeDiff = {}, floatBox = {}; let floatN = 0; // floatN: changes floated so far; floatBox[k].n: the one last drawn for that counter
 const STORE_KEYS = ['g', 'c', 'f', 'ch'], STORE_OF = { g: 'grain', c: 'coins', f: 'folk', ch: 'cheer' };
 function storeCounts() { const v = s?.vil ?? { grain: 19, coins: 6, folk: 24, cheer: 2 }; return Object.fromEntries(STORE_KEYS.map(k => [k, Math.round(v[STORE_OF[k]])])); }
 function drawStore(T) {
@@ -963,13 +975,13 @@ function drawStore(T) {
       // no room before the next counter (three digits and a two-digit change on a narrow phone): a tab over the day dots
       if (fx0 + tw > limit) { tab = true; fx0 = Math.max(count.x, h.x + 40); fy = y - 23; g.fillStyle = 'rgba(23,15,42,.92)'; roundRect(g, fx0 - 4, fy - 9, tw + 8, 18, 6); g.fill(); }
       g.fillStyle = f.v > 0 ? '#ffe9a8' : '#f0b0b8'; g.fillText(txt, fx0, fy); g.restore();
-      floatBox[k] = { x: Math.round(fx0), y: Math.round(fy - 9), w: Math.round(tw), h: 18, tab, count: { x: Math.round(count.x), y: Math.round(count.y), w: Math.round(count.w), h: count.h }, at: now() };
+      floatBox[k] = { n: f.n, x: Math.round(fx0), y: Math.round(fy - 9), w: Math.round(tw), h: 18, tab, count: { x: Math.round(count.x), y: Math.round(count.y), w: Math.round(count.w), h: count.h }, at: now() };
     }
   });
 }
 function floatDeltas(before) {
   const d = { g: s.vil.grain - before.grain, c: s.vil.coins - before.coins, f: s.vil.folk - before.folk, ch: s.vil.cheer - before.cheer };
-  for (const k of STORE_KEYS) if (d[k]) storeDiff[k] = { v: d[k], t0: now() + 0.5 * pace() };
+  for (const k of STORE_KEYS) if (d[k]) storeDiff[k] = { v: d[k], t0: now() + 0.5 * pace(), n: ++floatN };
 }
 // An effect as a number: '+2' or '−3' (a true minus sign), the same in both panels.
 const amount = v => (v > 0 ? '+' : '\u2212') + Math.abs(v);
@@ -1428,7 +1440,7 @@ board.addEventListener('pointerdown', e => {
   if (leaving) { fx('early', voice.early, null); return; }
   touched = true; banner = null;
   const from = inside(L.panels.left, e.clientX, e.clientY) ? 'left' : inside(L.panels.right, e.clientX, e.clientY) ? 'right' : null;
-  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false, from, card: shown };
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, moved: false, from, card: shown, light: quiet(shown.c) && shown.c.kind !== 'result' && ledgerOn() && guardOk() ? lightAt(e.clientX, e.clientY) : null, onLight: quiet(shown.c) && shown.c.kind !== 'result' && ledgerOn() && !!lightAt(e.clientX, e.clientY) };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
 board.addEventListener('pointermove', e => {
@@ -1448,8 +1460,10 @@ const release = e => {
   if (quiet(shown.c)) {
     drag = null;
     // a touch on an idle light opens its ledger; anywhere else reads on
-    const light = ledgerOn() && shown.c.kind !== 'result' ? lightAt(e.clientX, e.clientY) : null;
-    if (light) { openLedger(s.blur >= MASK_AT ? 'blur' : shown.sides[light] === 'w' ? 'sun' : 'moon', null); return; }
+    // a press that begins on a light (after the card's first moment) and ends on the same light. One that begins on
+    // a light and ends elsewhere, or ends on a light it did not begin on, does nothing: it never reads the card on.
+    const up = ledgerOn() && shown.c.kind !== 'result' ? lightAt(e.clientX, e.clientY) : null;
+    if (d.onLight || up) { if (d.light && up === d.light) openLedger(s.blur >= MASK_AT ? 'blur' : shown.sides[up] === 'w' ? 'sun' : 'moon', null); return; }
     onNews(); return;
   }
   if (d.moved) {
@@ -1487,6 +1501,7 @@ const cardsOn = screens(['menu', 'paused', 'recap']);
 function show(name) {
   // a card on its way out never finishes on another screen
   clearTimeout(actTimer); actTimer = 0; settleLater = false; leaving = null; drag = null; banner = null;
+  clearTimeout(dawnTimer); dawnTimer = 0; dawnAt = -9; // a dawn mark does not follow the keeper to another screen
   closeBook(true); closeLedger(true);
   screen = name; paused = false;
   board.inert = $('third').inert = false;
@@ -1557,8 +1572,8 @@ $('optsButton').addEventListener('click', () => {
 });
 const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v) };
 // The pause card keeps the three it had; the rest open behind "More options", so the card fits a small phone.
-const onSet = id => { bookCache = null; if (s && screen === 'play' && !leaving && shown) setShown(shown.c.kind === 'result' ? shown : snapshot()); if (G) endWords(); };
-const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: onSet }), opts.panel($('pauseOpts'), { ...optWords, only: BASIC }), opts.panel($('pauseMore'), { ...optWords, only: opts.ids.filter(id => !BASIC.includes(id)) })];
+const onSet = id => { bookCache = null; $('ledgerPause').hidden = !ledgerOn(); if (sheet && !ledgerOn()) closeLedger(true); if (s && screen === 'play' && !leaving && shown) setShown(shown.c.kind === 'result' ? shown : snapshot()); if (G) endWords(); };
+const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: onSet }), opts.panel($('pauseOpts'), { ...optWords, only: BASIC }), opts.panel($('pauseMore'), { ...optWords, only: opts.ids.filter(id => !BASIC.includes(id)) })]; // onSet hears every panel's change (the kit keeps one list of listeners)
 function redrawAll() { for (const r of redraw) r(); }
 $('moreOpts').addEventListener('click', () => {
   const open = $('pauseMore').hidden; $('pauseMore').hidden = !open; $('moreOpts').setAttribute('aria-expanded', String(open));
@@ -1857,7 +1872,7 @@ window.advisorsState = () => ({
   ending: s?.done ? ending(s) : null, numbers: L.nums ? storeCounts() : null, days: s ? daysOf(s) : null, rules: s?.r ?? null,
   options: shown && !quiet(shown.c) ? { left: sideOpt(shown.panels.left), right: sideOpt(shown.panels.right), third: shown.third ? { kind: shown.third.kind, ok: shown.third.ok, text: shown.third.text } : null } : null,
   sub: shown?.sub ?? null, quiet: shown && quiet(shown.c) ? quietBox : null, rows: shown?.rows?.length ?? 0, pic: L.pic ? Math.round(L.pic.h) : 0, memory: shown?.memory ? { season: shown.memory.season, day: shown.memory.day, fog: shown.memory.fog, caption: !!L.cap } : null,
-  floats: Object.fromEntries(Object.entries(floatBox).filter(([, b]) => now() - b.at < 0.2)), dawnShown: now() - dawnAt < 1.9, lights: shown && quiet(shown.c) ? { left: idleLight('left'), right: idleLight('right') } : null,
+  floats: { ...floatBox }, floatN, dawn: { picks: dawnN, drawn: dawnDrawn }, lights: shown && quiet(shown.c) ? { left: idleLight('left'), right: idleLight('right') } : null,
   ledger: sheet ? { at: sheet.at, merged: sheet.data.merged, counts: { sun: sheet.data.sun.length, moon: sheet.data.moon.length, blur: sheet.data.blur.length, own: sheet.data.own.length }, heads: [...$('ledgerRows').querySelectorAll('h3')].map(h => h.dataset.light), rows: $('ledgerRows').querySelectorAll('p:not(.none)').length, text: $('ledgerRows').textContent } : null,
   sim: { ...sim }, aim: s ? aim(s) : null, keysLesson: keysLesson(), head: G ? Math.round($('gardenHead').getBoundingClientRect().height) : null, againLabel: $('again')?.textContent ?? null,
   crowded: shown ? Object.values(shown.panels).some(p => p.crowded) : false,

@@ -22,6 +22,7 @@ import * as SIM from './sim.js';
 import { playYear, BOTS, legal } from './bots.mjs';
 
 const which = process.argv[2] ?? 'chromium';
+let ran = { r3: 0, polish: 0 };
 const ONLY = process.argv[3] ?? ''; // 'r3': only the round-3 section; 'book': only the book, recap and winter mark; 'polish' [part of a name]: only the 2026-12-22 section
 const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
 const pw = require('playwright');
@@ -313,6 +314,7 @@ const decide = c => SIM.DECIDE.has(c.kind);
 const R3ONLY = ONLY === 'polish' ? '' : process.argv[4] ?? '', want = name => ONLY !== 'book' && ONLY !== 'polish' && (!R3ONLY || name.includes(R3ONLY)); // r3 <part of a name>: those alone
 async function r3(name, size, save, fn, extra = '') {
   if (!want(name)) return;
+  ran.r3++;
   const o = await open(size, 'en', save ? V3(save) : null, extra);
   try { await fn(o); ok(o.errors.length === 0, `r3 ${name}: page errors: ${o.errors.join(' | ')}`); }
   catch (e) { ok(false, `r3 ${name}: ${e.message}`); }
@@ -606,6 +608,19 @@ const P = { width: 390, height: 844 };
     const pressed = sel => page.$$eval(`${sel} button`, bs => bs.map(b => b.getAttribute('aria-pressed')));
     // 2026-12-22: the pause card shows three settings and keeps the rest behind "More options"; together they are the menu's
     const both = await page.$$eval('#pauseOpts button, #pauseMore button', bs => bs.map(b => b.getAttribute('aria-pressed')));
+    // each setting by its own name: which of its values is pressed, on the menu and on the pause card
+    const byName = sel => page.$$eval(sel, ps => Object.fromEntries(ps.map(p => [p.dataset.setting, [...p.querySelectorAll('button')].findIndex(b => b.getAttribute('aria-pressed') === 'true')]).sort((a, b) => a[0].localeCompare(b[0]))));
+    const same = async what => { const menu = await byName('#menuOpts .setting'), card = await byName('#pauseOpts .setting, #pauseMore .setting'); ok(Object.keys(menu).length >= 9 && JSON.stringify(menu) === JSON.stringify(card) && Object.values(menu).every(i => i >= 0), `r3 F22: each setting shows the same value on the menu and the pause card (${what}: ${JSON.stringify(menu)} / ${JSON.stringify(card)})`); return menu; };
+    const was = await same('at first');
+    await page.click('#moreOpts'); await sleep(150);
+    // every setting behind "More options" turned on the pause card: the menu follows, name by name
+    for (const id of ['forecast', 'news', 'memory', 'aims', 'year2', 'ledger']) await page.click(`#pauseMore .setting[data-setting="${id}"] button[aria-pressed="false"]`);
+    const now2 = await same('after turning six on the pause card');
+    ok(['forecast', 'news', 'memory', 'aims', 'year2', 'ledger'].every(id => now2[id] !== was[id]) && now2.numbers === was.numbers, 'r3 F22: the six turned, the others stayed');
+    // the pause card's Ledgers button follows its setting at once
+    ok(!(await page.isVisible('#ledgerPause')), 'review 7: with ledgers turned off on the pause card, its button goes at once');
+    await page.click('#pauseMore .setting[data-setting="ledger"] button[aria-pressed="false"]'); await sleep(100);
+    ok(await page.isVisible('#ledgerPause'), 'review 7: turned on again, the button is back at once');
     ok((await page.$$eval('#pauseOpts .setting', x => x.length)) === 3 && !(await page.isVisible('#pauseMore')), 'polish: the pause card shows three settings until More options');
     ok(JSON.stringify((await pressed('#menuOpts')).slice().sort()) === JSON.stringify(both.slice().sort()) && both.length > 12, `r3 F22: menu and pause agree (${both.length} buttons)`);
     const third = sel => page.$$eval(`${sel} .setting:nth-of-type(3) button`, bs => bs.map(b => b.getAttribute('aria-pressed')));
@@ -859,6 +874,7 @@ if (!ONLY || ONLY === 'polish') {
   const setKeys = (page, kv) => page.evaluate(kv => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); }, kv);
   async function pol(name, size, lang, save, fn, { extra = '', set = null, more = {} } = {}) {
     if (PONLY && !name.includes(PONLY)) return;
+    ran.polish++;
     const o = await open(size, lang, save ? V3(save) : null, extra, more);
     try {
       if (set) { await setKeys(o.page, set); await o.page.reload(); await o.page.waitForFunction(() => window.advisorsState?.().screen === 'menu', null, { timeout: 15000 }); }
@@ -903,8 +919,13 @@ if (!ONLY || ONLY === 'polish') {
       const s = await st(page); if (s.done || !s.card) break;
       if (!s.options) { await step(page, 'n'); continue; }
       const side = s.options.left.ok ? 'left' : 'right';
-      await tapAt(page, s.panels[side].x, s.panels[side].y); await sleep(700);
-      const f = (await st(page)).floats, boxes = Object.values(f);
+      await sleep(500); // past the new card's first moment, when a press chooses nothing
+      await tapAt(page, s.panels[side].x, s.panels[side].y);
+      await until(page, n => window.advisorsState().acts > n, s.acts, 'the pick');
+      // every counter the pick changed must be drawn with its change (the draw numbers each one), however slow the frame
+      const after = await st(page), changed = Object.keys(s.numbers).filter(k => after.numbers[k] !== s.numbers[k]);
+      await until(page, ([keys, n]) => { const f = window.advisorsState().floats; return keys.every(k => f[k] && f[k].n > n); }, [changed, s.floatN], `the change of ${changed} to be drawn`);
+      const f = Object.fromEntries(Object.entries((await st(page)).floats).filter(([k]) => changed.includes(k))), boxes = Object.values(f);
       for (const [key, b] of Object.entries(f)) {
         seen++; if (b.tab) tabs++;
         if (hit(b, b.count) || b.x < 0 || b.x + b.w > size.width || boxes.some(o => o !== b && (hit(b, o) || hit(b, o.count)))) bad.push(`${key} ${JSON.stringify(b)}`);
@@ -920,9 +941,13 @@ if (!ONLY || ONLY === 'polish') {
   if (dawnAt) for (const dawn of [true, false]) await pol(`dawn ${dawn ? 'pick' : 'other pick'}`, P, 'en', dawnAt.save, async ({ page }) => {
     await play(page); const s = await st(page), c = SIM.card(SIM.fromSave(dawnAt.save));
     const side = ['left', 'right'].find(k => SIM.isDawn(c, s.sides[k]) === dawn);
-    await tapAt(page, s.panels[side].x, s.panels[side].y); await sleep(650);
+    await tapAt(page, s.panels[side].x, s.panels[side].y);
+    await until(page, n => window.advisorsState().acts > n, s.acts, 'the pick');
+    // the badge's draw sets `dawn.drawn` to the number of its pick: waited for, not sampled inside its 1.9 seconds
+    if (dawn) await until(page, n => { const d = window.advisorsState().dawn; return d.picks === n + 1 && d.drawn === d.picks && window.advisorsState().fx.includes('dawn'); }, s.dawn.picks, 'the dawn badge to be drawn and its cue to sound');
+    else await sleep(1200);
     const a = await st(page), said = await page.textContent('#say');
-    ok(a.acts === s.acts + 1 && a.dawnShown === dawn && a.fx.includes('dawn') === dawn && /dawn/.test(said) === dawn, `polish 2: the dawn mark ${dawn ? 'answers a dawn choice' : 'stays away from another choice'} (${JSON.stringify({ shown: a.dawnShown, said })})`);
+    ok(a.acts === s.acts + 1 && a.dawn.picks === s.dawn.picks + (dawn ? 1 : 0) && a.dawn.drawn === s.dawn.drawn + (dawn ? 1 : 0) && a.fx.includes('dawn') === dawn && /dawn/.test(said) === dawn, `polish 2: the dawn mark ${dawn ? 'answers a dawn choice' : 'stays away from another choice'} (${JSON.stringify({ dawn: a.dawn, said })})`);
   });
   {
     // a village under way before this round keeps three for the seasons already dealt, and says how many are possible
@@ -933,12 +958,17 @@ if (!ONLY || ONLY === 'polish') {
       await play(page); let s = await st(page), text = await page.textContent('#forecast');
       ok(s.sim.dawnFrom === 5 && s.aim.goal === 3 && s.aim.possible === 2 && /only 2 possible/.test(text), `polish 2: a season dealt before the change keeps its goal of three and says two are possible ("${text}", ${JSON.stringify(s.sim)})`);
       const kept = await page.evaluate(() => localStorage.getItem('advisors:aims'));
-      ok(kept !== null && JSON.parse(kept).from === 5 && JSON.parse(kept).seed === old[0].seed, `polish 2: the old village's first load writes where the new goal begins (${kept})`);
+      ok(kept === JSON.stringify({ v: 1, list: [[old[0].seed, 5]] }), `polish 2: the old village's first load writes where the new goal begins (${kept})`);
       // the same village begun under the new goal
-      await setKeys(page, { 'advisors:aims': JSON.stringify({ v: 1, seed: old[0].seed, from: 1 }) }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page);
+      await setKeys(page, { 'advisors:aims': JSON.stringify({ v: 1, list: [[old[0].seed, 1]] }) }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page);
       s = await st(page); text = await page.textContent('#forecast');
       ok(s.sim.dawnFrom === 1 && s.aim.goal === 2 && s.aim.have === have && !/possible/.test(text), `polish 2: dealt under the new goal the same winter asks for two ("${text}")`);
       ok(JSON.stringify((await stored(page)).seasons.map(x => x.acts.length)) === JSON.stringify(saveOf(old, 4, cut).seasons.map(x => x.acts.length)), 'polish 2: neither reading changed the save');
+      // review 3: a marker of another version, shape, village or range is no marker: the winter keeps its goal of three
+      for (const forged of [{ v: 99, seed: old[0].seed, from: 0 }, { v: 1, seed: old[0].seed, from: 1 }, { v: 1, list: [[old[0].seed, 0]] }, { v: 1, list: [[old[0].seed + 1, 1]] }, { v: 1, list: [[old[0].seed, 1]], more: 1 }]) {
+        await setKeys(page, { 'advisors:aims': JSON.stringify(forged) }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page);
+        s = await st(page); ok(s.sim.dawnFrom === 5 && s.aim.goal === 3 && s.aim.met === false, `review 3: the marker ${JSON.stringify(forged)} does not change a winter already dealt (${JSON.stringify(s.aim)})`);
+      }
     });
     // the cutover holds across a reload: three seasons closed before this round, the fourth dealt after it
     await pol('dawn next season', P, 'en', saveOf(old, 3), async ({ page }) => {
@@ -951,7 +981,7 @@ if (!ONLY || ONLY === 'polish') {
     // a new village writes its own mark
     await pol('dawn new village', P, 'en', null, async ({ page }) => {
       await play(page); const k = JSON.parse(await page.evaluate(() => localStorage.getItem('advisors:aims')));
-      ok(k?.v === 1 && k.from === 1 && k.seed === (await stored(page)).seasons[0].seed && (await st(page)).sim.dawnFrom === 1, `polish 2: a new village is dealt under the new goal (${JSON.stringify(k)})`);
+      ok(JSON.stringify(k) === JSON.stringify({ v: 1, list: [[(await stored(page)).seasons[0].seed, 1]] }) && (await st(page)).sim.dawnFrom === 1, `polish 2: a new village is dealt under the new goal (${JSON.stringify(k)})`);
     });
   }
 
@@ -1063,6 +1093,67 @@ if (!ONLY || ONLY === 'polish') {
     await pol('pause card tr', SIZES[0], 'tr', sv, async ({ page }) => { await play(page); await page.keyboard.press('Escape'); await until(page, () => window.advisorsState().paused, null, 'pause'); await sleep(250); await layoutOk(page, 'polish 320x568 tr pause card'); });
   }
 
+  // review 1: a save that is no save opens the menu, as it did before this round, and is not written over by the load
+  for (const [n, bad] of ['{"v":3,"seasons":[null]}', '{"v":3,"seasons":[]}', '{"v":3,"seasons":[{"seed":"x"}]}', '{"v":3,"seasons":7}', '[1,2]', '7', '"x"', '{"v":3,"seasons":[{"seed":5,"acts":["w"],"r":9}]}', '{broken'].entries()) await pol(`bad save ${n}`, P, 'en', null, async ({ page }) => {
+    await page.evaluate(v => { localStorage.setItem('advisors:season:v3', v); localStorage.setItem('advisors:aims', '{"v":99,"seed":3,"from":0}'); }, bad); await page.reload();
+    await page.waitForFunction(() => window.advisorsState?.().screen === 'menu', null, { timeout: 8000 });
+    const s = await st(page);
+    ok(s.screen === 'menu' && s.season === null && await page.isVisible('#play') && await page.evaluate(() => localStorage.getItem('advisors:season:v3')) === bad, `review 1: the save ${bad} opens the menu and stays as it was`);
+  });
+  // review 4: a morning read together never acknowledges a row that is not on the screen
+  {
+    // the morning with the most cards read without choosing, in a careful village of seed 6 (the review's case: six rows)
+    const six = playYear('careful', 6, undefined, 8); let best = null;
+    six.forEach((s, k) => { let run = 0; s.acts.forEach((a, i) => { run = a === 'n' ? run + 1 : 0; if (run && (!best || run > best.rows)) best = { season: k + 1, at: i - run + 1, rows: run }; }); });
+    ok(best && best.rows >= 5, `review 4: a morning of five or more rows exists (${JSON.stringify(best)})`);
+    for (const size of [{ width: 568, height: 320 }, { width: 320, height: 568 }, P]) for (const lang of ['tr', 'en']) await pol(`together fits ${size.width}x${size.height} ${lang}`, size, lang, saveOf(six, best.season, best.at), async ({ page }) => {
+      await play(page); const pages = []; let acts = (await st(page)).acts; const start = acts;
+      for (let k = 0; k < 8; k++) {
+        await until(page, () => !window.advisorsState().busy, null, 'idle');
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const s = await st(page); if (s.options || s.screen !== 'play' || !s.card) break;
+        const q = s.quiet, c = s.rects.card, n = Math.max(1, s.rows);
+        ok(q && q.fits && q.size >= 14 && q.textBottom <= (q.goTop ?? q.cardBottom) + 0.5 && (q.goBottom ?? 0) <= q.cardBottom + 0.5 && c.y >= 0 && c.y + c.h <= size.height + 0.5 && q.cardBottom <= size.height + 0.5, `review 4 ${size.width}x${size.height} ${lang}: a card of ${n} rows is whole on the screen (${JSON.stringify(q)}, card ${Math.round(c.y)}..${Math.round(c.y + c.h)})`);
+        await sleep(600 + 220 * n); await tapAt(page, s.cardAt.x, s.cardAt.y);
+        await until(page, a => window.advisorsState().acts > a, acts, 'the tap to read on');
+        const now = (await st(page)).acts; ok(now - acts === n, `review 4 ${size.width}x${size.height} ${lang}: one tap acknowledged the ${n} rows shown, no more (${now - acts})`);
+        pages.push(n); acts = now;
+      }
+      ok(acts - start === best.rows && JSON.stringify((await stored(page)).seasons.at(-1).acts) === JSON.stringify(six[best.season - 1].acts.slice(0, best.at + best.rows)), `review 4 ${size.width}x${size.height} ${lang}: the morning's ${best.rows} rows were read in pages of ${pages.join(', ')}, and the save is the same as one by one`);
+      if (size.height === 320) ok(pages.length > 1, `review 4 568x320 ${lang}: six rows do not fit that screen, so they came in pages (${pages})`);
+      console.log(`     together ${size.width}x${size.height} ${lang}: pages ${pages.join(', ')}`);
+    }, { set: { 'advisors:set:news': 'together' } });
+  }
+  // review 7: a press that begins on a light and ends off it does nothing; so does one that only ends on a light
+  {
+    const cut = warmYear[1].acts.findIndex((a, i) => a === 'n' && i > 14), sv = saveOf(warmYear, 2, cut);
+    await pol('light gesture', P, 'en', sv, async ({ page }) => {
+      await play(page); await sleep(900); const s = await st(page), l = s.lights.right;
+      await page.mouse.move(l.x, l.y); await page.mouse.down(); await page.mouse.move(l.x + 60, l.y - 40, { steps: 3 }); await page.mouse.up(); await sleep(400);
+      let a = await st(page); ok(!a.ledger && a.acts === s.acts, `review 7: pressed on a light, let go beside it: nothing (${JSON.stringify({ ledger: !!a.ledger, acts: a.acts - s.acts })})`);
+      await page.mouse.move(s.cardAt.x, s.cardAt.y); await page.mouse.down(); await page.mouse.move(l.x, l.y, { steps: 3 }); await page.mouse.up(); await sleep(400);
+      a = await st(page); ok(!a.ledger && a.acts === s.acts, `review 7: pressed on the card, let go on a light: nothing (${JSON.stringify({ ledger: !!a.ledger, acts: a.acts - s.acts })})`);
+      await page.mouse.move(l.x, l.y); await page.mouse.down(); await page.mouse.up(); await sleep(400);
+      a = await st(page); ok(!!a.ledger && a.acts === s.acts, 'review 7: pressed and let go on the light: its ledger');
+    });
+  }
+
+  // review 7: leaving in the middle of a dawn choice takes its cue and its badge along
+  if (dawnAt) await pol('quit at dawn', P, 'en', dawnAt.save, async ({ page }) => {
+    await play(page); await sleep(500); const s = await st(page), c = SIM.card(SIM.fromSave(dawnAt.save)), side = ['left', 'right'].find(k => SIM.isDawn(c, s.sides[k]));
+    // the pick, the pause and the way to the menu in one task, so the 260 ms cue cannot come before them on a slow machine
+    const r = await page.evaluate(([x, y]) => {
+      const at = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, clientX: x, clientY: y, button: 0 }, el = document.getElementById('c');
+      el.dispatchEvent(new PointerEvent('pointerdown', { ...at, buttons: 1 })); el.dispatchEvent(new PointerEvent('pointerup', at));
+      const picks = window.advisorsState().dawn.picks;
+      document.getElementById('pause').click(); document.getElementById('toMenu').click();
+      const a = window.advisorsState(); return { picks, screen: a.screen, acts: a.acts, drawn: a.dawn.drawn };
+    }, [s.panels[side].x, s.panels[side].y]);
+    ok(r.picks === s.dawn.picks + 1 && r.acts === s.acts + 1 && r.screen === 'menu', `review 7: a dawn choice, then the menu at once (${JSON.stringify(r)})`);
+    await page.click('#play'); await until(page, () => window.advisorsState().screen === 'play', null, 'play again'); await sleep(900);
+    const a = await st(page), said = await page.textContent('#say');
+    ok(!a.fx.includes('dawn') && a.dawn.drawn === r.drawn && !/dawn/.test(said), `review 7: no dawn cue and no badge after leaving (${JSON.stringify({ dawn: a.dawn, fx: a.fx, said })})`);
+  });
   // 10, 11, 13. year two is announced; from memory drops the "Later" marks; stretch aims; the keyboard lesson
   await pol('year two', P, 'en', saveOf(careYear, 4), async ({ page }) => {
     ok(/Begin year 2/.test(await page.textContent('#play')), `polish 10: after four seasons the menu offers year 2 ("${await page.textContent('#play')}")`);
@@ -1100,6 +1191,10 @@ if (!ONLY || ONLY === 'polish') {
     if (!PONLY || 'settings'.includes(PONLY)) ok(out.length === 2 && out[0] === out[1] && JSON.parse(out[0])[0].seasons[0].acts.join('') === acts.join(''), 'polish: every setting turned, the same acts make the same save, village and ending');
   }
 }
+// a section or filter that ran no case is a mistyped argument, not a pass
+if (!['', 'r3', 'book', 'polish'].includes(ONLY)) ok(false, `unknown section "${ONLY}" (r3, book or polish)`);
+if (ONLY === 'polish' && process.argv[4] && !ran.polish) ok(false, `the filter "${process.argv[4]}" matches no polish case`);
+if (ONLY === 'r3' && process.argv[4] && !ran.r3) ok(false, `the filter "${process.argv[4]}" matches no r3 case`);
 await browser.close(); server.close();
 console.log(`\n${which}: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

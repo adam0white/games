@@ -1342,7 +1342,7 @@ if (BOOK && words) {
               const log = [...s.history.map((l, i) => l.map(e => ({ ...e, season: i + 1 }))), s.log.map(e => ({ ...e, season: s.season }))].flat();
               const direct = log.filter(e => e.kind !== 'day' && e.kind !== 'return' && e.root === c.id && (e.fromSeason ?? e.season) === prior.season && (e.kind === 'ask' ? e.from === prior.day : true));
               assert.ok(m.heard >= direct.filter(e => e.from === prior.day).length, `seed ${seed}: the memory heard ${m.heard} cards, the log has ${direct.length}`);
-              assert.equal(m.mended, log.some(e => e.mark === 'mend' && e.root === c.id && e.kind === 'ask' && (e.fromSeason ?? e.season) === prior.season && e.from === prior.day));
+              // (what came of it is checked against the log in the attribution line below)
               if (m.fog) { fogged++; assert.deepEqual(m.lines, [], 'the fog showed the chosen words'); } else { withWords++; assert.equal(m.lines.length, 1); assert.ok(words.tables.en[m.lines[0].key] && words.tables.tr[m.lines[0].key]); }
             }
           } else assert.equal(m, null);
@@ -1381,6 +1381,137 @@ if (BOOK && words) {
     }
     assert.ok(fogRows > 100 && merged > 20, `fog rows ${fogRows}, merged ledgers ${merged}`);
   });
+  // -------- review round, 2026-12-22
+  // What came of a choice, read from the raw log alone (not from book.js's moments): its asks and news by the card
+  // that schedules them (the deck's own later ids), a later return to its thing, and what that return scheduled.
+  const PARENT = {}; // later id -> the card id whose course schedules it
+  for (const d of DECK) for (const side of ['w', 'c']) { const walk = (course, id) => { const l = course.later; if (!l) return; PARENT[l.id] = id; for (const k of ['w', 'c']) if (l[k]) walk(l[k], l.id); }; walk(d[side], d.id); }
+  const flat = s => [...s.history.map((l, i) => l.map(e => ({ ...e, season: i + 1 }))), s.log.map(e => ({ ...e, season: s.season }))].flat().map((e, n) => ({ ...e, n }));
+  function expectOutcome(s, log, m) {
+    const fam = [m], sOf = e => e.fromSeason ?? e.season;
+    for (const e of log) {
+      if (e.n <= m.n) continue;
+      const child = ['ask', 'news'].includes(e.kind) && fam.some(x => SIM.DECIDE.has(x.kind) && PARENT[e.id] === x.id && e.from === x.day && sOf(e) === (x.kind === 'day' || x.kind === 'return' ? x.season : sOf(x)));
+      const back = e.kind === 'return' && fam.some(x => SIM.DECIDE.has(x.kind) && x.season === e.fromSeason && x.day === e.from && x.root === e.root);
+      if (child || back) fam.push(e);
+    }
+    const after = fam.slice(1), turn = after.findLast(e => e.mark === 'mend' || e.mark === 'shut')?.mark ?? null;
+    const waits = [...s.queue.filter(c => c.kind === 'news' || c.kind === 'ask'), ...s.pending, ...s.carry].filter(p => p.from != null);
+    const pending = fam.some(x => SIM.DECIDE.has(x.kind) && waits.some(p => p.src === x.id && p.from === x.day && (p.fromSeason ?? s.season) === x.season));
+    return { heard: after.length, mended: turn === 'mend', shut: turn === 'shut', pending, ids: after.map(e => e.id) };
+  }
+  line('review 5. memory and ledgers: every line is what the log says came of that choice (asks, news, a return to its thing), over many villages', () => {
+    let rows = 0, mems = 0, viaReturn = 0, pendingRows = 0, mendedMem = 0;
+    for (const name of ['random', 'careful', 'always-cool', 'always-warm', 'repent', 'cool-then-warm', 'tap-left']) for (let seed = 1; seed <= 40; seed++) {
+      const r = SIM.rng(seed ^ 0x5bd1e995); let s = newSeason(seed);
+      for (let k = 0; k < 4; k++) {
+        for (let g = 0; !s.done; g++) {
+          const c = card(s);
+          if (c.kind === 'day' && s.season > 1) {
+            const m = BOOK.memory(toSave(s));
+            if (m) {
+              const log = flat(s), e = log.findLast(x => x.kind === 'day' && x.id === c.id && x.season < s.season), want = expectOutcome(s, log, e);
+              mems++; if (want.ids.some(id => id.startsWith('ret.'))) viaReturn++; if (want.mended) mendedMem++;
+              assert.deepEqual([m.season, m.day, m.heard, m.mended, m.shut, m.pending], [e.season, e.day, want.heard, want.mended, want.shut, want.pending], `${name} ${seed} season ${s.season} day ${s.day} ${c.id}: the memory of season ${e.season} day ${e.day} (${want.ids})`);
+            }
+          }
+          if (g % 5 === 0 && s.log.length) {
+            const d = BOOK.ledger(toSave(s)), log = flat(s);
+            for (const row of [...d.sun, ...d.moon, ...d.blur, ...d.own]) {
+              const e = log.find(x => x.season === s.season && x.day === row.day && x.id === row.id && SIM.DECIDE.has(x.kind)), want = expectOutcome(s, log, e);
+              rows++; if (want.pending) pendingRows++;
+              assert.deepEqual([row.pick, row.heard, row.mended, row.shut, row.pending], [e.pick, want.heard, want.mended, want.shut, want.pending], `${name} ${seed} season ${s.season} day ${s.day}: the ledger row of day ${row.day} ${row.id} (${want.ids})`);
+            }
+          }
+          if (!SIM.DECIDE.has(c.kind)) { act(s, 'n'); continue; }
+          let p = BOTS[name](s, c, r); if (p === 'L') p = sides(s).left; if (p === 'R') p = sides(s).right; act(s, legal(s, p));
+        }
+        if (k < 3) s = SIM.nextSeason(s);
+      }
+    }
+    assert.ok(rows > 5000 && mems > 2000 && viaReturn > 50 && pendingRows > 500 && mendedMem > 20, `rows ${rows}, memories ${mems}, with a return ${viaReturn}, pending rows ${pendingRows}, mended memories ${mendedMem}`);
+  });
+  line('review 5. the two cases of the review: a door mended on a return is not told as shut; a row does not wait for another choice of its morning', () => {
+    // seed 1: the moon all spring; in summer the sun at the returning apple boy's door (and the moon elsewhere)
+    let s = BOTMOD.play('always-cool', 1), mendedAt = null, told = null;
+    s = SIM.nextSeason(s);
+    while (!s.done) {
+      const c = card(s);
+      if (c.kind === 'day' && c.id === 'apples') told = BOOK.memory(toSave(s));
+      if (!SIM.DECIDE.has(c.kind)) { act(s, 'n'); continue; }
+      const p = legal(s, c.kind === 'return' && c.root === 'apples' ? 'w' : 'c'); act(s, p);
+      if (c.kind === 'return' && c.root === 'apples' && s.log.at(-1).mark === 'mend') mendedAt = c.day;
+    }
+    assert.ok(mendedAt !== null && told, `the case does not arise as the review describes it (mended ${mendedAt}, apples met again ${!!told})`);
+    assert.deepEqual([told.season, told.mended, told.shut], [1, true, false], `the memory of spring's apples after the door was mended on day ${mendedAt}`);
+    // seed 1: the sun whenever it can be paid in spring; summer day 1: the stranger's return helped, the scale set fair
+    let v = BOTMOD.play('always-warm', 1); v = SIM.nextSeason(v);
+    while (!v.done && v.day === 1) { const c = card(v); act(v, SIM.DECIDE.has(c.kind) ? legal(v, 'w') : 'n'); }
+    const d = BOOK.ledger(toSave(v)), all = [...d.sun, ...d.moon, ...d.blur, ...d.own], ret = all.find(x => x.id.startsWith('ret.')), day = all.find(x => !x.id.startsWith('ret.') && x.day === 1);
+    assert.ok(ret && day, `summer day 1 of seed 1 has no return and day card (${all.map(x => x.id)})`);
+    assert.equal(day.pending, true, 'the day card of that morning has news on its way');
+    assert.equal(ret.pending, false, `the return's row waits for the other choice's news (${ret.id})`);
+  });
+  line('review 1, 3. the dawn cutoff: a malformed save has none; a marker counts only in its exact shape, for this village, within the seasons dealt; a village keeps the cutoff it has', () => {
+    const good = { v: 3, seasons: [{ seed: 3, acts: [], r: 3 }, { seed: 4, acts: [], r: 3 }, { seed: 5, acts: [], r: 3 }, { seed: 6, acts: [], r: 3 }] };
+    for (const bad of [null, undefined, 0, 7, 'x', [], {}, { v: 3 }, { v: 3, seasons: null }, { v: 3, seasons: [] }, { v: 3, seasons: [null] }, { v: 3, seasons: [7] }, { v: 3, seasons: [{}] }, { v: 3, seasons: [{ seed: 'a', acts: [] }] }, { v: 3, seasons: [{ seed: 1, acts: 'ww', r: 3 }] }, { v: 3, seasons: [{ seed: 1, acts: [], r: 9 }] }, { v: 9, seasons: [{ seed: 1, acts: [], r: 3 }] }, { v: 1 }, { v: 1, seed: null, acts: [] }, { v: 2, seasons: [null] }]) {
+      assert.equal(BOOK.dawnCut(bad, null), null, `a cutoff for ${JSON.stringify(bad)}`);
+      assert.equal(BOOK.dawnCut(bad, { v: 1, list: [[1, 1]] }), null);
+      assert.equal(fromSave(bad), null);
+    }
+    assert.deepEqual(BOOK.dawnCut(good, null), { seed: 3, seasons: 4, from: 5, kept: false });
+    assert.deepEqual(BOOK.dawnCut({ v: 1, seed: 5, acts: ['w'] }, null), { seed: 5, seasons: 1, from: 2, kept: false });
+    assert.deepEqual(BOOK.dawnCut(good, { v: 1, list: [[9, 1], [3, 1]] }), { seed: 3, seasons: 4, from: 1, kept: true });
+    // none of these is this village's cutoff: each reads as no marker (every season dealt keeps the old goal)
+    for (const m of [{ v: 99, seed: 3, from: 0 }, { v: 1, seed: 3, from: 1 }, { v: 99, list: [[3, 1]] }, { v: 1, list: [[3, 0]] }, { v: 1, list: [[3, 6]] }, { v: 1, list: [[3, 1.5]] }, { v: 1, list: [[3, '1']] }, { v: 1, list: [['3', 1]] }, { v: 1, list: [[4, 1]] }, { v: 1, list: [[3, 1], [3, 2]] }, { v: 1, list: [[3, 1, 1]] }, { v: 1, list: [[3, 1]], extra: 1 }, { v: 1, list: { 3: 1 } }, { v: 1, list: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]] }, [[3, 1]], 'x', 3, { v: 1, list: [null] }, { v: 1, list: [[3, 99]] }])
+      assert.deepEqual(BOOK.dawnCut(good, m), { seed: 3, seasons: 4, from: 5, kept: false }, `accepted ${JSON.stringify(m)}`);
+    // a missed winter aim stays missed under any of them: goal three, two possible
+    let old = null; for (let seed = 1; seed < 80 && !old; seed++) { const y = BOTMOD.playYear('careful', seed, undefined, 4); if (SIM.aim(y[3]).possible === 2) old = y; }
+    const sv = toSave(old[3]);
+    for (const m of [null, { v: 99, seed: old[0].seed, from: 0 }, { v: 1, list: [[old[0].seed, 0]] }, { v: 1, list: [[old[0].seed + 1, 1]] }]) { const a = SIM.aim(fromSave(sv, { dawnFrom: BOOK.dawnCut(sv, m).from })); assert.equal(a.goal, 3); assert.equal(a.met, false, `a missed aim met under ${JSON.stringify(m)}`); }
+    // writing: once for a village; never another cutoff for it; a new village replaces its own seed's entry; four are kept
+    assert.deepEqual(BOOK.aimsWith(null, 3, 5), { v: 1, list: [[3, 5]] });
+    assert.deepEqual(BOOK.aimsWith({ v: 99 }, 3, 5), { v: 1, list: [[3, 5]] });
+    for (const seed of [1.5, -1, NaN]) assert.equal(BOOK.aimsWith({ v: 1, list: [[3, 5]] }, seed, 1), null, 'an entry the reader refuses would lose every other village its cutoff');
+    assert.equal(BOOK.aimsWith({ v: 1, list: [[3, 5]] }, 3, 2), null, 'a village with a cutoff was given another');
+    assert.deepEqual(BOOK.aimsWith({ v: 1, list: [[3, 5]] }, 8, 1, true), { v: 1, list: [[3, 5], [8, 1]] }, 'a new village took another village\'s cutoff away');
+    assert.deepEqual(BOOK.aimsWith({ v: 1, list: [[3, 5]] }, 3, 1, true), { v: 1, list: [[3, 1]] });
+    assert.deepEqual(BOOK.aimsWith({ v: 1, list: [[1, 1], [2, 1], [3, 1], [4, 1]] }, 5, 1, true), { v: 1, list: [[2, 1], [3, 1], [4, 1], [5, 1]] });
+    // two tabs: tab A begins village 8 while tab B plays village 3; A then takes up B's save: village 3 keeps its cutoff
+    let stored = BOOK.aimsWith(null, 3, 2); stored = BOOK.aimsWith(stored, 8, 1, true) ?? stored;
+    assert.equal(BOOK.dawnCut(good, stored).from, 2); assert.equal(BOOK.aimsWith(stored, 3, 5), null);
+  });
+  line('review 2. winter aims agree: the harder aim is never easier than the village aim and never met without it, also in a winter dealt before the change', () => {
+    let grand = 0, both = 0;
+    for (const name of ['careful', 'random', 'always-warm', 'tap-left']) for (let seed = 1; seed <= 150; seed++) for (const dawnFrom of [1, 5, 9]) {
+      const y = yearOf(name, seed, { dawnFrom }, 8);
+      for (const s of y) {
+        const a = SIM.aim(s), x = BOOK.stretch(s);
+        assert.ok(!x.met || a.met, `${name} ${seed} season ${s.season} from ${dawnFrom}: the harder aim met, the village aim missed`);
+        if (a.key !== 'dawn') continue;
+        assert.ok(x.goal >= a.goal, `${name} ${seed} season ${s.season} from ${dawnFrom}: harder goal ${x.goal} under the village goal ${a.goal}`);
+        if (a.possible < a.goal) { grand++; assert.equal(x.met, false); assert.equal(a.met, false); assert.equal(x.failed, true); }
+        if (x.met) both++;
+      }
+    }
+    assert.ok(grand > 300 && both > 300, `winters that cannot meet three: ${grand}; harder aim met: ${both}`);
+  });
+  line('review 7. a year closed with gates and no wall: "this year" is said only when the log has a wall built in that year (seed 22, and many villages)', () => {
+    const seen = { gates: 0, oldGates: 0 }; let s22 = null;
+    for (const name of ['always-warm', 'repent']) for (let seed = 1; seed <= 600; seed++) {
+      const y = yearOf(name, seed, {}, 8);
+      for (const s of [y[3], y[7]]) {
+        if (!s) continue;
+        const kind = BOOK.cause(toSave(s)).year.kind; if (name === 'always-warm' && seed === 22 && s.season === 8) s22 = kind;
+        if (!(kind in seen)) continue;
+        seen[kind]++;
+        const built = flat(s).some(e => e.season > s.season - 4 && e.mark === 'self');
+        assert.equal(kind, built ? 'gates' : 'oldGates', `${name} ${seed} season ${s.season}: ${kind}, a wall built this year: ${built}`);
+      }
+    }
+    assert.equal(s22, 'oldGates', 'seed 22, the sun whenever it can be paid: the year-two garden');
+    assert.ok(seen.gates > 10 && seen.oldGates > 10, JSON.stringify(seen));
+  });
   line('polish 11. stretch aims: read from the season, harder than the village aims, seldom met by a coin flip', () => {
     const rate = {};
     for (const name of ['careful', 'careful-gifts', 'random']) { const met = [0, 0, 0, 0], n = [0, 0, 0, 0]; for (const y of years(name, 150)) y.forEach((s, k) => { const st = BOOK.stretch(s), a = SIM.aim(s); assert.equal(st.key, a.key); assert.ok(!st.met || a.met, 'a stretch aim met without the village aim'); n[k % 4]++; if (st.met) met[k % 4]++; }); rate[name] = met.map((m, k) => m / n[k]); }
@@ -1400,7 +1531,10 @@ if (BOOK && words) {
     assert.match(PAGE, /news: \{ values: \['one', 'together'\], def: 'one' \}/); assert.match(PAGE, /aims: \{ values: \['village', 'stretch'\], def: 'village' \}/); assert.match(PAGE, /year2: \{ values: \['told', 'remembered'\], def: 'told' \}/);
     // a morning read together makes one ack for each card, then one write
     assert.match(PAGE, /for \(let i = 0, n = shown\.multi \?\? 1; i < n; i\+\+\) \{\s*const c = card\(s\); if \(!c \|\| !quiet\(c\)\) break;\s*ack\(s\);/);
-    assert.match(PAGE, /const AIMS_KEY = 'advisors:aims';/); assert.ok(!/writeJson\(SAVE_KEY, [^)]*dawn/.test(PAGE));
+    assert.match(PAGE, /const AIMS_KEY = 'advisors:aims';/);
+    // review 7: a dawn cue is cancelled when the screen changes; review 3: the marker is read again before it is written, and a new village's only after its save stands
+    assert.match(PAGE, /clearTimeout\(dawnTimer\); dawnTimer = 0; dawnAt = -9;/); assert.match(PAGE, /const next = aimsWith\(readJson\(AIMS_KEY, null\), seed, from, fresh\);/); assert.match(PAGE, /if \(store\(\) && !next && !unsaved\) keepAims\(s\.seed, 1, true\);/);
+    assert.match(PAGE, /if \(snap\?\.multi > 1 && !\(L\.plan\?\.fits\)\) \{ setShown\(snapshot\(snap\.multi - 1\)\); return; \}/); assert.ok(!/writeJson\(SAVE_KEY, [^)]*dawn/.test(PAGE));
     assert.match(PAGE, /c\.kind === 'story' \? 'hives'/, 'the story card still shows the sacks');
   });
 }

@@ -13,7 +13,7 @@
 //   speaks of has been read: what is still on its way (queue, pending, carry) is looked at only to keep it back.
 //   A person is named as the cards have named them: the owner of the wooden bird is "the child" until a card says
 //   "girl", and the trader is "at your grain scale" until a card says "trader".
-import { newSeason, nextSeason, card, act, voice, returnKey, forecast, aim, isDawn, seasonName, yearOf, ending, yearEnding, garden, BY_ID, DECIDE, SEASONS, MASK_AT, HELPED_FULL, YEAR, BETTER } from './sim.js';
+import { newSeason, nextSeason, card, act, voice, returnKey, forecast, aim, isDawn, seasonName, yearOf, ending, yearEnding, garden, BY_ID, DECIDE, SEASONS, MASK_AT, HELPED_FULL, YEAR, BETTER, seasonsOf } from './sim.js';
 
 // The people of the village, by role (STORY.md keeps roles as names). `scene` is the picture they were met in,
 // `colour` their coat in the book. A person met on more than one card is one person: the widow owes three sacks,
@@ -166,8 +166,20 @@ function moments(save, sim) {
     if (gone) for (const it of s.items.filter(i => i.kind === 'empty').slice(before.empties)) departed.set(`${it.season}:${it.day}:${it.id}`, m.who[0] ?? 'valley');
     // an ask answers for itself too: what it schedules names the ask's own day
     if (c.kind === 'ask') m.src = `${season}:${c.day}:${c.root}`;
-    const cause = m.cause ? out.findLast(x => x.src === m.cause && DECIDE.has(x.kind)) : null;
+    // the card that scheduled this one, by its own id where the card carries it (two choices of one morning, or a
+    // person's day card and their return, are then never mistaken for each other)
+    const cause = !m.cause ? null : c.src
+      ? out.findLast(x => x.season === (c.fromSeason ?? season) && x.day === c.from && x.id === c.src && DECIDE.has(x.kind)) ?? null
+      : out.findLast(x => x.src === m.cause && DECIDE.has(x.kind)) ?? null;
     m.origin = cause ? cause.origin ?? cause.at : null;
+    m.parent = cause ? cause.at : null; // the card that scheduled it, itself
+    // a return goes back to the choice whose tree, wall or empty house it visits (planReturns: that thing's card, day
+    // and season); `back` is that choice's place
+    m.root = c.root ?? c.id;
+    if (c.kind === 'return') {
+      const made = out.findLast(x => x.season === c.fromSeason && x.day === c.from && x.root === c.root && DECIDE.has(x.kind)) ?? null;
+      m.back = made ? made.at : null;
+    }
     out.push(m);
   }, sim);
   return { s, list: out, departed };
@@ -189,6 +201,10 @@ function personOf(it) {
 const nameOf = (who, list) => (EARLY_WHO.has(who) && !list.some(m => m.tells === who) ? `who.${who}.early` : `who.${who}`);
 // What has not been read yet, as season:day of the choice it comes from. Looked at only to keep a later fact back.
 const awaited = s => new Set([...s.queue.filter(c => c.kind === 'news' || c.kind === 'ask'), ...s.pending, ...s.carry].filter(p => p.from != null).map(p => `${p.fromSeason ?? s.season}:${p.from}`));
+
+// The same, by the card that scheduled each (season:day:card id), for the memory line and the ledgers: another
+// choice of the same morning does not wait with it.
+const awaitedOf = s => new Set([...s.queue.filter(c => c.kind === 'news' || c.kind === 'ask'), ...s.pending, ...s.carry].filter(p => p.from != null && p.src).map(p => `${p.fromSeason ?? s.season}:${p.from}:${p.src}`));
 
 // The book: one entry for each person met, in the order they were met.
 //   { who, name, scene, colour, gone, last, moments: [{ season, day, lines: [part...] }], after: { key, season, day } | null }
@@ -307,7 +323,9 @@ function whyYear(s) {
   if (y === 'orchard') return { ending: y, kind: 'orchard', orchards };
   const at = i => (i.season ?? 1) * 100 + i.day, standing = all.filter(i => i.kind === 'wall' || i.kind === 'door').sort((a, b) => at(a) - at(b));
   if (standing.length) return { ending: y, kind: 'standing', walls: standing.length, first: { season: standing[0].season ?? 1, day: standing[0].day, who: whoOf(standing[0].id) } };
-  return { ending: y, kind: all.some(i => i.kind === 'gate') ? 'gates' : 'few', orchards };
+  // a gate counts for the whole village (sim yearEnding); the words say "this year" only of a wall that went up in it
+  const first = (yearOf(s) - 1) * YEAR + 1, gates = all.filter(i => i.kind === 'gate');
+  return { ending: y, kind: !gates.length ? 'few' : [...s.past.filter(i => i.kind === 'gate' && (i.season ?? 1) >= first), ...s.items.filter(i => i.kind === 'gate' && (i.season ?? s.season) >= first)].length ? 'gates' : 'oldGates', orchards };
 }
 // For a garden on screen: the season's cause and, at a year's close, the year's. `save` ends in a closed season.
 export function cause(save, sim) {
@@ -322,14 +340,20 @@ export function cause(save, sim) {
 // card printed it), whether a family left over it, whether its wall was gone back to or shut, and whether word is
 // still on its way. Only cards already read are counted; what is still to come is looked at only to say "still to come".
 function outcome(list, m, wait) {
-  const after = list.filter(x => x.origin === m.at), d = { g: 0, c: 0, f: 0, ch: 0 };
+  // everything that goes back to this choice: its asks and news, a later return to its thing, and what came of that
+  const mine = new Set([m.at]), after = [];
+  for (const x of list) { if (x.at <= m.at || !(mine.has(x.parent) || mine.has(x.back))) continue; after.push(x); mine.add(x.at); }
+  const d = { g: 0, c: 0, f: 0, ch: 0 };
   // an ask's own answer is the keeper's later choice: its cost is part of what came of the first one
   for (const x of after) for (const k of Object.keys(d)) d[k] += x.delta[k];
   const own = m.gone, gone = own + after.reduce((n, x) => n + x.gone, 0);
   // a family's leaving already took its people: the count says it, so the number does not say it twice
   if (gone) d.f = 0;
-  const pending = wait.has(`${m.season}:${m.day}`) || after.some(x => x.kind === 'ask' && wait.has(`${x.season}:${x.day}`));
-  return { delta: d, gone, mended: after.some(x => x.mark === 'mend'), shut: after.some(x => x.mark === 'shut'), heard: after.length, pending };
+  // still to come: a card this choice, or an answer that goes back to it, has scheduled and the keeper has not read
+  const pending = [m, ...after].some(x => DECIDE.has(x.kind) && wait.has(`${x.season}:${x.day}:${x.id}`));
+  // a door shut and later opened is mended; opened and later shut again is shut: the latest of the two stands
+  const turn = after.findLast(x => x.mark === 'mend' || x.mark === 'shut')?.mark ?? null;
+  return { delta: d, gone, mended: turn === 'mend', shut: turn === 'shut', heard: after.length, pending };
 }
 
 // "You have stood here before" (2026-12-22): for the day card in hand, the last time this village met the same
@@ -344,8 +368,8 @@ export function memory(save, sim) {
   const m = list.findLast(x => x.kind === 'day' && x.id === c.id && x.season < s.season);
   if (!m) return null;
   const fog = s.blur >= MASK_AT;
-  return { season: m.season, name: seasonNameOf(m.season), year: Math.ceil(m.season / YEAR), sameYear: Math.ceil(m.season / YEAR) === yearOf(s), day: m.day, pick: m.pick, fog,
-    lines: fog ? [] : m.read.filter(p => p.style === 'chose'), ...outcome(list, m, awaited(s)) };
+  return { at: m.at, id: m.id, season: m.season, name: seasonNameOf(m.season), year: Math.ceil(m.season / YEAR), sameYear: Math.ceil(m.season / YEAR) === yearOf(s), day: m.day, pick: m.pick, fog,
+    lines: fog ? [] : m.read.filter(p => p.style === 'chose'), ...outcome(list, m, awaitedOf(s)) };
 }
 const seasonNameOf = n => ['spring', 'summer', 'autumn', 'winter'][(n - 1) % YEAR];
 
@@ -359,14 +383,45 @@ const seasonNameOf = n => ['spring', 'summer', 'autumn', 'winter'][(n - 1) % YEA
 export function ledger(save, sim) {
   const { s, list } = moments(save, sim);
   if (!s) return null;
-  const wait = awaited(s), out = { sun: [], moon: [], blur: [], own: [], merged: s.blur >= MASK_AT, season: s.season };
+  const wait = awaitedOf(s), out = { sun: [], moon: [], blur: [], own: [], merged: s.blur >= MASK_AT, season: s.season };
   for (const m of list) {
     if (m.season !== s.season || !DECIDE.has(m.kind)) continue;
-    const row = { at: m.at, day: m.day, who: m.who[0] ?? null, name: m.who[0] ? nameOf(m.who[0], list) : null, lines: m.read.filter(p => p.style === 'chose'), ...outcome(list, m, wait) };
+    const row = { at: m.at, id: m.id, pick: m.pick, day: m.day, who: m.who[0] ?? null, name: m.who[0] ? nameOf(m.who[0], list) : null, lines: m.read.filter(p => p.style === 'chose'), ...outcome(list, m, wait) };
     // an ask's answer has no later of its own to wait for unless it scheduled one
     out[m.pick === 't' ? 'own' : m.fog ? 'blur' : m.pick === 'w' ? 'sun' : 'moon'].push(row);
   }
   return out;
+}
+
+// ---------------------------------------------------------------- where the new winter goal begins (2026-12-22)
+// The winter aim asks for min(3, hard cards dealt) from the season `dawnFrom` on (sim aim()). The save cannot say
+// which seasons were dealt before that change, so the page keeps a marker beside it (a new key; the save is untouched):
+//   { v: 1, list: [[first seed of a village, first season under the new goal], ...] }   (the last AIMS_KEEP villages)
+// The marker is a cache, never the only source: without a valid entry for the village in hand the cutoff is derived
+// from the save alone, as "every season dealt so far keeps the old goal". That reading can only make a goal the old,
+// higher one, so a lost, foreign or malformed marker never turns a missed aim into a met one. Accepted: exactly this
+// version and shape, an entry whose seed is the save's first seed, and a cutoff from 1 to one past the seasons dealt.
+export const AIMS_V = 1, AIMS_KEEP = 4;
+const plain = o => !!o && typeof o === 'object' && !Array.isArray(o);
+const aimsList = marker => (plain(marker) && marker.v === AIMS_V && Object.keys(marker).length === 2 && Array.isArray(marker.list) && marker.list.length <= AIMS_KEEP
+  && marker.list.every(e => Array.isArray(e) && e.length === 2 && Number.isInteger(e[0]) && e[0] >= 0 && Number.isInteger(e[1]) && e[1] >= 1 && e[1] <= SEASONS + 1)
+  && new Set(marker.list.map(e => e[0])).size === marker.list.length ? marker.list : null);
+// { seed, seasons, from, kept }: `kept` says the marker held this village's cutoff; null when `save` is no village.
+export function dawnCut(save, marker) {
+  const list = seasonsOf(save); if (!list) return null;
+  const seed = list[0].seed, held = aimsList(marker)?.find(e => e[0] === seed)?.[1] ?? null;
+  const kept = held !== null && held <= list.length + 1;
+  return { seed, seasons: list.length, from: kept ? held : list.length + 1, kept };
+}
+// The marker to store so that it holds `from` for the village `seed`, or null when it already holds a cutoff for it
+// (a village's cutoff is written once and never rebuilt with another). `fresh`: a village begun just now, which
+// replaces whatever an earlier village of the same seed left. Pass the marker as stored now (read again before writing).
+export function aimsWith(marker, seed, from, fresh = false) {
+  if (!Number.isInteger(seed) || seed < 0) return null; // no entry the reader would refuse
+  const list = aimsList(marker) ?? [], had = list.find(e => e[0] === seed);
+  if (had && !fresh) return null;
+  if (had && had[1] === from) return null;
+  return { v: AIMS_V, list: [...list.filter(e => e[0] !== seed), [seed, from]].slice(-AIMS_KEEP) };
 }
 
 // ---------------------------------------------------------------- stretch aims (2026-12-22)
@@ -376,7 +431,8 @@ export function ledger(save, sim) {
 // people. Winter: every hard day met at dawn. A keeper who always follows care plants and helps at a fixed pace, so
 // the summer and autumn aims move the day the aim is met (from day 3 or 4 to about day 11), not the chance of it.
 export const STRETCH = { spare: [10, 54], trees: 10, by: 12, help: 16 };
-export function stretch(s) {
+export function stretch(s) { const x = stretchOf(s); return x && { ...x, met: x.met && aim(s).met }; } // a harder aim is never met without the village's
+function stretchOf(s) {
   const a = aim(s); if (!a) return null;
   const done = s.done;
   if (a.key === 'stay') { const have = s.vil.grain, held = s.left === 0, goal = STRETCH.spare[Math.min(yearOf(s), STRETCH.spare.length) - 1]; return { key: 'stay', goal, have, left: s.left, met: done && held && have >= goal, failed: !held || (done && have < goal), final: done }; }
@@ -384,7 +440,9 @@ export function stretch(s) {
   if (a.key === 'help') { const have = a.have; return { key: 'help', goal: STRETCH.help, have, met: have >= STRETCH.help, failed: done && have < STRETCH.help, final: done }; }
   // a hard day that has passed without its dawn choice cannot be made up
   const past = s.log.filter(e => e.kind === 'day' && a.possible !== undefined && isHard(e.id)).length;
-  return { key: 'dawn', goal: a.possible, have: a.have, met: a.have >= a.possible, failed: past > a.have, final: done };
+  // never less than the village's own goal: a winter dealt before 2026-12-22 keeps three, also here
+  const goal = Math.max(a.goal, a.possible);
+  return { key: 'dawn', goal, possible: a.possible, have: a.have, met: a.met && a.have >= goal, failed: a.failed || past > a.have || goal > a.possible, final: done };
 }
 const isHard = id => BY_ID[id].type !== 'classic';
 
