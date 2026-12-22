@@ -1,5 +1,8 @@
 // Phone acceptance: PLAYWRIGHT=<directory containing playwright> node experiments/small/pitch/check.mjs [webkit|chromium]
 // Serves experiments/ (so ../../kit/ resolves) and taps the screen points the page reports; moves are chosen by the rules in Node.
+// --node-only runs the language and rebound checks without Playwright.
+// --rebound-only isolates the reload check. Set PITCH_PREVIOUS=origin/main to round-trip via that page.
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -12,6 +15,24 @@ import { tables } from './words.js';
 import { answerLab, allowLocalSend, withAgent, assertNotice, assertRun, assertNoLeak, assertOffSendsNothing, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
 import { keyPlay, playFocus } from '../../kit/check/keys.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown } from '../../../workers/lab-ai/src/table.mjs';
+
+const pairs = Object.keys(tables.en).map(k => [k, tables.en[k], tables.tr[k]]);
+const wordsInPage = { keys: Object.keys(tables.en), englishOnly: pairs.filter(([, en, tr]) => en !== tr).map(([, en]) => en) };
+const slots = text => [...String(text).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
+function checkTables() {
+  const en = Object.keys(tables.en).sort(), tr = Object.keys(tables.tr).sort();
+  assert.deepEqual(tr, en, 'every key in the English table exists in the Turkish table and the reverse');
+  for (const k of en) {
+    assert.equal(slots(tables.tr[k]), slots(tables.en[k]), `${k}: the Turkish string uses the same {variables}`);
+    assert.ok(String(tables.tr[k]).trim() !== '' && String(tables.en[k]).trim() !== '', `${k}: not empty`);
+  }
+  console.log(`ok   words: ${en.length} keys in both tables, same variables`);
+}
+checkTables();
+if (process.argv.includes('--node-only')) {
+  execFileSync(process.execPath, ['--test', fileURLToPath(new URL('./rebound.test.mjs', import.meta.url))], { stdio: 'inherit' });
+  process.exit(0);
+}
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SHOTS = process.env.SHOTS || '/tmp/claude-improve-pitch/pitch-shots';
@@ -233,6 +254,66 @@ function tableWire() {
       };
     },
   };
+}
+
+async function rebound(browser, device, phone) {
+  const { page, context, errors } = await open(browser, device);
+  const day = p => P(p, date => JSON.parse(localStorage.getItem('pitch:v1')).daily[date], DATE);
+  const wins = () => P(page, () => JSON.parse(localStorage.getItem('hub:results') || '{}').pitch?.wins ?? 0);
+  const start = async p => {
+    await until(p, () => window.__pitch?.ready, 'Pitch loaded');
+    await p.click('#daily');
+    await until(p, () => __pitch.mode === 'daily', 'Daily opened');
+  };
+  try {
+    await page.clock.setFixedTime(new Date(DATE + 'T23:59:55Z'));
+    await page.goto(URL_);
+    await P(page, date => localStorage.setItem('pitch:v1', JSON.stringify({
+      played: 1, wins: 0, level: 2, lossStreak: 1, sound: false, daily: { [date]: { used: 2, solved: false } },
+    })), DATE);
+    await page.reload();
+    await start(page);
+    const [first, ...rest] = daily(DATE).solution;
+    await tapDir(page, first);
+    const before = await P(page, () => __pitch.state()), record = await day(page);
+    assert.equal(record.used, 3);
+    assert.deepEqual(record.chain, { day: DATE, try: 3, dirs: [first] });
+    if (process.env.PITCH_PREVIOUS) {
+      const body = execFileSync('git', ['show', process.env.PITCH_PREVIOUS + ':experiments/small/pitch/main.js'], { cwd: root });
+      await page.route('**/pitch/main.js*', route => route.fulfill({ body, contentType: 'text/javascript' }), { times: 1 });
+      await page.reload();
+      await until(page, () => window.__pitch?.ready, 'previous page');
+      assert.deepEqual(await P(page, d => __pitch.save().daily[d], DATE), record);
+      await page.click('#soundMenu');
+      assert.deepEqual(await day(page), record, 'previous page preserves the new fields on save');
+    }
+    await page.reload();
+    await start(page);
+    assert.ok(await P(page, () => __pitch.canTap), 'third try resumes instead of showing a loss');
+    assert.deepEqual(await P(page, () => __pitch.state()), before);
+    const other = await context.newPage();
+    other.on('pageerror', e => errors.push(String(e)));
+    await other.goto(URL_);
+    await start(other);
+    assert.equal(await P(other, () => __pitch.canTap), false, 'another tab cannot play the same chain');
+    assert.deepEqual(await day(other), record);
+    await page.bringToFront();
+    if (await P(page, () => __pitch.paused)) await page.click('#resume');
+    for (const d of rest) await tapDir(page, d);
+    assert.equal(await wins(), 1, 'credited before the goal animation completes');
+    await until(page, () => __pitch.screen === 'end', 'daily win');
+    await other.bringToFront();
+    if (!await P(other, () => __pitch.paused)) await other.click('#pauseBtn');
+    await other.click('#soundPause');
+    assert.equal((await day(other)).chain, undefined, 'a stale settings write cannot resurrect a chain');
+    await other.reload();
+    await start(other);
+    assert.equal(await P(other, () => __pitch.screen), 'end');
+    assert.equal((await day(other)).used, 3);
+    assert.equal(await wins(), 1);
+    assert.deepEqual(errors, []);
+    console.log('ok   third-try rebound, reload and two tabs on ' + phone);
+  } finally { await context.close(); }
 }
 
 // Play recording: the notice is on the menu before Play, a played match sends one run record under 'pitch',
@@ -828,18 +909,6 @@ async function small(browser, width, height) {
 
 // ---------- Turkish and the language switch
 
-const pairs = Object.keys(tables.en).map(k => [k, tables.en[k], tables.tr[k]]);
-const wordsInPage = { keys: Object.keys(tables.en), englishOnly: pairs.filter(([, en, tr]) => en !== tr).map(([, en]) => en) };
-const slots = text => [...String(text).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
-function checkTables() {
-  const en = Object.keys(tables.en).sort(), tr = Object.keys(tables.tr).sort();
-  assert.deepEqual(tr, en, 'every key in the English table exists in the Turkish table and the reverse');
-  for (const k of en) {
-    assert.equal(slots(tables.tr[k]), slots(tables.en[k]), `${k}: the Turkish string uses the same {variables}`);
-    assert.ok(String(tables.tr[k]).trim() !== '' && String(tables.en[k]).trim() !== '', `${k}: not empty`);
-  }
-  console.log(`ok   words: ${en.length} keys in both tables, same variables`);
-}
 // Visible text, aria-labels and titles that are a raw key, or (in Turkish) an English string that has a different Turkish one.
 const strayWords = (page, lang) => P(page, ({ keys, englishOnly, lang }) => {
   const seen = new Set(), bad = [];
@@ -1080,7 +1149,6 @@ async function turkish(browser, device, phone, tag) {
 }
 
 let failed = 0;
-checkTables();
 try {
   for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     const only = process.argv.slice(2).find(a => !a.startsWith('--'));
@@ -1089,6 +1157,8 @@ try {
     try {
       if (process.argv.includes('--recording-only')) { await recording(browser, device, phone); continue; }
       if (!process.argv.includes('--friends-only')) {
+        await rebound(browser, device, phone);
+        if (process.argv.includes('--rebound-only')) continue;
         await run(test, phone); console.log(`ok   pitch on ${phone} (${device.viewport.width}x${device.viewport.height})`);
         if (phone === 'chromium') for (const [w, h] of [[360, 640], [390, 844]]) { await small(browser, w, h); console.log(`ok   pitch on chromium ${w}x${h}`); }
       }
@@ -1106,7 +1176,7 @@ try {
     } finally { await test.context.close(); await browser.close(); }
   }
   // Keys only (kit/keys.js): Tab to Play and to the pitch; an arrow and Enter draw a line from the ball.
-  if (!process.argv.includes('webkit')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
+  if (!process.argv.includes('webkit') && !process.argv.includes('--rebound-only')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
     await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap);
     await page.waitForFunction(() => document.querySelector('#turn').getBoundingClientRect().bottom <= document.querySelector('.kit-keys.on').getBoundingClientRect().top);
     const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball)), v0 = await page.evaluate(() => __pitch.ballView);

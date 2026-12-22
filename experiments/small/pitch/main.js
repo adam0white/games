@@ -1,5 +1,6 @@
 import { create, clone, legal, apply, xy, target, bounces, botTurn, daily, mulberry32, hashString, snapshot, DX, DY, rungTurn, RUNGS, rungOfLevel, levelOfRung, fromMoves, solve } from './sim.js';
 import { t, lang, apply as applyWords, setLang, dateLabel, rungName } from './words.js';
+import { dailySeat, dailyTurn, utcDay } from './rebound.js';
 import { PUZZLES } from './puzzles.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound, musicSwitch } from '../../kit/audio.js';
@@ -25,20 +26,19 @@ const canvas = $('c'), ctx = canvas.getContext('2d');
 const loaded = readJson(KEY, null);
 const save = Object.assign({ played: 0, level: 0, lossStreak: 0, wins: 0, sound: true, daily: {}, name: '' }, loaded || {});
 // Another tab may have written since this one read: merge what it saved instead of writing over it (review 2026-12-07).
-// A day's tries and a result only grow; counts keep the larger; settings are this tab's.
-const better = (a, b) => ({ ...a, used: Math.max(Number(a.used) || 0, Number(b.used) || 0), solved: !!(a.solved || b.solved), ...(a.solved ? {} : b.solved ? { path: b.path } : {}) });
-const store = () => {
-  const disk = readJson(KEY, null);
+// Only a daily move may replace a day. A sound/name change from a stale page must
+// carry forward the disk copy, including the absence of a finished chain.
+const readSave = () => readJson(KEY, null);
+const store = (disk = readSave(), day, record) => {
   if (disk && typeof disk === 'object') {
     for (const k of ['played', 'wins']) if (Number(disk[k]) > save[k]) save[k] = Number(disk[k]);
-    // The ladder is this tab's only once it has finished a match here; until then the saved place stands.
     if (!ladderMine) for (const k of ['level', 'lossStreak']) if (Number.isFinite(disk[k])) save[k] = disk[k];
-    if (disk.daily && typeof disk.daily === 'object') for (const [day, r] of Object.entries(disk.daily)) {
-      if (!r || typeof r !== 'object') continue;
-      if (!save.daily[day]) save.daily[day] = { ...r }; else Object.assign(save.daily[day], better(save.daily[day], r)); // same object: dailyRec stays live
-    }
   }
-  return writeJson(KEY, save);
+  const daily = { ...disk?.daily };
+  if (day) daily[day] = record;
+  if (!writeJson(KEY, { ...save, daily })) return false;
+  save.daily = daily;
+  return true;
 };
 // New state since 2026-11-24, under its own key so the old save keeps its format: the ladder rung (0 to 7) and the
 // puzzle book ({ <id>: { tries, solved } }). A player with an old save starts on the rung of their old level.
@@ -353,6 +353,7 @@ function busy() { return !!anim || queue.length > 0 || paused || screen !== 'pla
 // A player may tap again while their own bounce is still being drawn; that line is finished at once.
 function canTap() {
   return !!s && L.cell > 0 && mode !== 'demo' && !paused && screen === 'play' && !ended && !queue.length && s.winner < 0 && !isBot(s.turn)
+    && (mode !== 'daily' || dailyOwner?.active === true)
     && ((mode !== 'daily' && mode !== 'puzzle') || s.turn === 0) && (!anim || anim.player === s.turn)
     && (mode !== 'table' || (roomSeat === s.turn && room.status === 'live' && !room.waiting && !!roomSeats[1 - roomSeat]));
 }
@@ -377,13 +378,27 @@ function startSegment(d, dur) {
   // A chain belongs to one turn on one sheet: a new sheet (restart, next goal, puzzle) or a new mover starts it again.
   if (s !== chainSheet || player !== chainMover) chain = 0;
   chainSheet = s; chainMover = player;
-  apply(s, d);
+  if (mode === 'daily') {
+    const move = turn.step(d);
+    if (!move) return toMenu(); // midnight, or the saved turn changed under this page
+    if (move.retry) return toast(t('saveFailed'), INK[1]);
+    s = move.board;
+    chainSheet = s;
+    dailyRec = turn.record;
+    if (move.written) delete unsavedDays[today.date];
+    else unsavedDays[today.date] = save.daily[today.date] = dailyRec;
+    if (dailyRec.solved || (!dailyRec.chain && dailyRec.used === 3)) {
+      // The first committed result for this day and try owns the home win. Neither
+      // the animation nor opening a saved result can finish the run again.
+      if (move.written) {
+        rec.event('daily-finished', { solved: dailyRec.solved, tries: dailyRec.used });
+        recEnd(dailyRec.solved ? 'won' : 'lost');
+      } else recEnd('quit');
+    }
+  } else apply(s, d);
   anim = { from, to, player, start: clock, dur, bounce: wasBounce && s.winner < 0 };
   if (inked !== s.log.length - 1) redrawInk();
   fx(isBot(player) ? 'botDraw' : 'draw', () => scratch(dur));
-  if (mode === 'daily' && s.log.length === attemptStart + 1) { dailyRec.used++; store(); }
-  // The goal is saved as the sim accepts it, not after the line is drawn: a reload in between kept a lost day.
-  if (mode === 'daily' && s.winner === 0 && s.how === 'goal' && !dailyRec.solved) { dailyRec.solved = true; dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]); store(); }
   if (mode !== 'demo' && !isBot(player)) help.done();
   if (mode === 'puzzle' && s.log.length === attemptStart + 1) { bookRec().tries++; storeMore(); }
   if (mode !== 'demo' && s.winner < 0) updateHud();
@@ -670,22 +685,37 @@ function updateRoomEnd() {
 
 function utcDate() {
   const q = new URLSearchParams(location.search).get('date');
-  return q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : new Date().toISOString().slice(0, 10);
+  return q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : utcDay();
 }
-function startDaily() {
+let turn = null, dailyOwner = null;
+const unsavedDays = {};
+function leaveDaily() {
+  dailyOwner?.release();
+  dailyOwner = null;
+  turn = null;
+}
+addEventListener('pagehide', () => { if (mode === 'daily' && screen !== 'end') toMenu(); });
+async function startDaily() {
   recEnd('quit');
   snd.unlock();
   const date = utcDate();
+  $('daily').disabled = true;
+  const owner = await dailySeat(date);
+  $('daily').disabled = false;
+  if (screen !== 'menu' || date !== utcDate()) return owner?.release();
+  dailyOwner = owner;
   if (!today || today.date !== date) today = daily(date);
-  dailyRec = save.daily[date] || (save.daily[date] = { used: 0, solved: false });
+  turn = dailyTurn(today, readSave, (disk, rec) => owner?.active && store(disk, date, rec), { memory: unsavedDays[date] });
+  dailyRec = turn.record;
   mode = 'daily'; after = []; paused = false; game = 0;
   show(null); $('hud').classList.add('on'); $('turn').classList.add('on');
-  if (dailyRec.solved || dailyRec.used >= 3) return dailyResult();
-  recStart({ mode: 'daily', triesUsed: dailyRec.used });
-  resetAttempt();
+  if (dailyRec.solved || (dailyRec.used >= 3 && !turn.resumed)) return dailyResult();
+  if (owner) recStart({ mode: 'daily', triesUsed: dailyRec.used });
+  resetAttempt(turn.resumed);
 }
-function resetAttempt() {
-  s = clone(today.state); attemptStart = s.log.length;
+function resetAttempt(resumed) {
+  s = resumed || clone(today.state); attemptStart = today.state.log.length;
+  chainSheet = s; chainMover = 0; chain = s.log.length - attemptStart;
   anim = null; queue = []; botAt = -1; ended = false; reveal = false; pop = null;
   layout(); updateHud();
 }
@@ -697,7 +727,6 @@ function dailyMiss() {
 }
 function dailyEnd() {
   if (s.winner === 0 && s.how === 'goal') {
-    dailyRec.solved = true; dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]); store();
     fx('goal', cheer);
     toast(t('goal'), INK[0]); updateHud();
     later(1200, dailyResult);
@@ -716,7 +745,7 @@ function dailyResult() {
   reveal = !dailyRec.solved;
   if (reveal) { const t = clone(today.state); for (const d of today.solution) apply(t, d); s.ball = t.ball; }
   layout(); updateHud();
-  if (running) { rec.event('daily-finished', { solved: !!dailyRec.solved, tries: dailyRec.used }); recEnd(dailyRec.solved ? 'won' : 'lost'); }
+  leaveDaily();
   $('endTitle').textContent = t(dailyRec.solved ? 'scored' : 'hereWasTheWay');
   $('endTitle').style.color = dailyRec.solved ? INK[0] : '';
   const hours = Math.max(1, Math.ceil((Date.UTC(...nextDay()) - Date.now()) / 3600000));
@@ -841,6 +870,7 @@ function updateHud() {
   const p = s.turn, names = (mode === 'bot' ? ['turnYou', 'turnBot'] : setupInk() ? ['turnDaily', 'turnDailyOver'] : ['turnBlue', 'turnRed']).map(k => t(k));
   document.documentElement.style.setProperty('--turn', INK[mode === 'table' && s.winner >= 0 ? s.winner : p]);
   $('turnText').textContent = s.winner >= 0 ? t(s.winner === 0 ? 'blueScores' : 'redScores') : names[p];
+  if (mode === 'daily' && !dailyOwner?.active && !ended) $('turnText').textContent = t('otherTab');
   if (mode === 'bot' && s.winner >= 0) $('turnText').textContent = t(s.winner === 0 ? 'yourPoint' : 'botPoint');
   if (mode === 'table') {
     $('turnText').textContent = s.winner >= 0
@@ -1024,6 +1054,7 @@ function setPauseTitle() { $('pauseTitle').textContent = t(mode === 'table' ? 't
 function setPauseLabel() { $('pauseBtn').setAttribute('aria-label', t(mode === 'table' ? 'tableMenu' : 'pause')); }
 function resume() { paused = false; snd.release(); show(null); }
 function toMenu() {
+  leaveDaily();
   recEnd('quit');
   if (mode === 'table') leaveRoom();
   paused = false; snd.release(); mode = 'demo'; game = 0; after = [];
