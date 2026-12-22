@@ -245,6 +245,10 @@ header {margin-bottom:9px}
 #options .card {padding:16px 18px}
 #options .card h2 {font-size:24px;margin:0 0 6px}
 #settings .setting {margin:0 0 6px}
-#settings .setting button {margin:3px 5px 0 0;min-height:36px;padding:5px 10px}
+#settings .setting button {margin:3px 5px 0 0;min-height:44px;padding:5px 10px}
+/* The two newest, both two-valued, share a row. */
+#settings {display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+#settings .setting {grid-column:1 / -1}
+#settings .setting[data-setting=lie], #settings .setting[data-setting=lantern] {grid-column:auto;align-self:end}
 #settings .setting small {margin-top:2px;font-size:11px;line-height:1.2}
 #score {white-space:nowrap}

@@ -1735,9 +1735,9 @@ try {
         assert.ok(b.height >= 44 && b.x >= f.x && b.x + b.width <= f.x + f.width && b.y + b.height <= f.y + f.height, 'the button is a full target inside the field');
         assert.equal(await page.locator('#lie').innerText(), 'Lie down');
         // Options, Lie-down button: Hidden takes it away; Shown brings it back.
-        await setLie('Hidden'); await page.waitForTimeout(300);
+        await setLie('Hide'); await page.waitForTimeout(300);
         assert.equal((await state(page)).lie, false, 'hidden by its option');
-        await setLie('Shown');
+        await setLie('Show');
         await page.waitForFunction(() => flockState().lie, null, { timeout: 8000 });
         // The lie-down opens the gate only within 125 units of it: a dog left farther off is sent nearer first, by a tap.
         const far = (await state(page)).game;
@@ -1760,8 +1760,10 @@ try {
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-flock-2:streak'))), { last: '2027-01-06', n: 3, best: 3 }, 'a daily won the day after adds to the streak');
       assert.match(await page.locator('#end-best').innerText(), /streak: 3 days/);
       await inViewport(page, '#end-best', 'the streak line');
+      if (process.env.SHOTS) await page.screenshot({ path: `${shots}/polish-daily-end.png` });
       await page.tap('#end-evenings');
       assert.match(await page.locator('#record').textContent(), /^Streak 3 · Daily [1-3]\/3/);
+      if (process.env.SHOTS) await page.screenshot({ path: `${shots}/polish-map-streak.png` });
     });
     console.log('ok   flock lie-down button opens the cross-gate; gate lines; daily streak');
   } catch (error) { process.exitCode = 1; console.error('gate', error); }
@@ -1825,6 +1827,38 @@ try {
     });
     console.log('ok   flock lantern night');
   } catch (error) { process.exitCode = 1; console.error('lantern', error); }
+  if (process.argv[2] !== 'webkit') try {
+    // Seven options on one card: at 360x640 it does not scroll, every button is 44 px tall and on the screen, in both
+    // languages. The lost card of an evening whose cross-gate never opened says so, under its own title even with the
+    // lantern on (the option's word once took the title's key). The key line is one line at 500 px, clear of Pause.
+    for (const lang of ['en', 'tr']) await phone(seeded(2) + `; localStorage.setItem('flock:set:lantern', 'on')`, async page => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      await page.goto(url + (url.includes('?') ? '&' : '?') + 'lang=' + lang, { waitUntil: 'load' });
+      await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
+      await page.tap('#pause'); await page.tap('#options-open');
+      const card = await page.evaluate(() => {
+        const box = document.querySelector('#options .card'), r = box.getBoundingClientRect();
+        const buttons = [...box.querySelectorAll('button')].map(b => { const q = b.getBoundingClientRect(); return { name: b.textContent.trim(), h: q.height, in: q.top >= r.top && q.bottom <= r.bottom + .5 && q.left >= 0 && q.right <= innerWidth }; });
+        return { scrolls: box.scrollHeight > box.clientHeight + 1, top: r.top, bottom: r.bottom, inner: innerHeight, rows: box.querySelectorAll('.setting').length, low: buttons.filter(b => b.h < 43.5 || !b.in) };
+      });
+      assert.ok(card.rows === 7 && !card.scrolls && card.top >= 0 && card.bottom <= card.inner && !card.low.length, `the options card fits 360x640 with 44 px buttons, ${lang}: ${JSON.stringify(card)}`);
+      if (lang === 'tr') return;
+      await page.tap('#options-done'); await page.tap('#resume'); await waitForScreen(page, 'play');
+      await page.touchscreen.tap(...await at(page, 320, 500));
+      await page.waitForFunction(() => window.flockState().screen === 'end', null, { timeout: 80000, polling: 200 });
+      assert.equal((await state(page)).game.status, 'lost');
+      assert.equal((await page.textContent('#end-title')).trim(), 'Night has fallen', 'the lost card keeps its title with the lantern on');
+      assert.match(await page.textContent('#end-line'), /The cross-gate never opened: bring sheep to it, then lie the dog down beside it\.$/, 'the lost card names the gate that never opened');
+    });
+    for (const lang of ['en', 'tr']) await keyPlay(chromium, url + (url.includes('?') ? '&' : '?') + 'keys=1&lang=' + lang, async page => {
+      await page.setViewportSize({ width: 500, height: 700 });
+      await page.keyboard.press('Enter'); await waitForScreen(page, 'play');
+      await page.waitForFunction(() => !!document.querySelector('.kit-keys.on'), null, { timeout: 3000 });
+      const line = await page.evaluate(() => { const tip = document.querySelector('.kit-keys.on'), r = tip.getBoundingClientRect(), p = document.getElementById('pause').getBoundingClientRect(); return { h: r.height, lineHeight: parseFloat(getComputedStyle(tip).lineHeight), right: r.right, pause: p.left, text: tip.textContent }; });
+      assert.ok(line.h < line.lineHeight * 1.9, `the key line is one line at 500 px, ${lang}: ${JSON.stringify(line)}`);
+    });
+    console.log('ok   flock options card fits with 44 px buttons; lost card names the gate; key line is one line');
+  } catch (error) { process.exitCode = 1; console.error('cards', error); }
 } finally {
   await new Promise(resolve => server.close(resolve));
 }

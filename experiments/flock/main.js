@@ -468,7 +468,7 @@ function optionsPanel() {
   drawOptions = options.panel(el('settings'), {
     label: id => t(id),
     name: (id, v) => t(names[id][values[id].indexOf(v)]),
-    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : id === 'tap' ? t('tapLine') : id === 'lantern' ? t('lanternLine') : null,
+    what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : id === 'tap' ? t('tapLine') : null,
     onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look' || id === 'lantern') paint(); },
   });
 }
