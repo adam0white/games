@@ -678,7 +678,7 @@ function drawField(alpha) {
   g.strokeStyle = '#a5834c'; g.lineWidth = 2; g.setLineDash([6, 8]); g.beginPath(); g.moveTo(sx(0), laneY + LANE * c * 0.5); g.lineTo(sx(cols), laneY + LANE * c * 0.5); g.stroke(); g.setLineDash([]);
   const full = s.me.carryN >= sim.limit(s);
   if (full) { const p = 0.5 + 0.5 * Math.sin(clock * 8); g.strokeStyle = `rgba(255,244,220,${0.5 + 0.5 * p})`; g.lineWidth = 4; ell(g, sx(s.cart.x), sy(s.cart.y), c * sim.CART_R, c * sim.CART_R); g.stroke(); }
-  // A first-ever day 1 (lab-1jac): from the first sheaf on the back until the first unload a slow ring shows where the
+  // A first-ever day 1 (lab-1jac): from the first sheaf on the back until a full load is in the cart a slow ring shows where the
   // cart is, and an arrow points there while the hand is off the screen. A hand that keeps cutting sees no arrow, so a
   // full load is still the natural first trip; the full-load cue above is unchanged.
   cue = full ? 'full' : cartCue() ? (finger || keys.size ? 'ring' : 'cart') : null;
@@ -724,7 +724,9 @@ function drawField(alpha) {
 let starTop = 0, starPop = [0, 0, 0]; // the most stars lit this morning; each HUD star's pop
 let cloudK = 0; // the storm cloud's size in cells this frame (read by the check)
 let cue = null; // which guide is drawn this frame: 'full', 'ring', 'cart' or null (read by the check)
-const cartCue = () => novice && !NO_HAND && screen === 'play' && !s.over && s.me.carryN > 0 && s.cart.grain === 0;
+// "Until the first load" is until the cart holds a full back's worth: a first sheaf cut beside the cart drops in by itself
+// within the first second (seen in the browser and on CI), and that teaches nobody the way back.
+const cartCue = () => novice && !NO_HAND && screen === 'play' && !s.over && s.me.carryN > 0 && s.cart.grain < sim.limit(s);
 function drawStorm(F, rect) {
   const L = s.L, cols = s.cols, rows = s.rows, before = L.time - s.t, all = s.t >= L.time + s.sweep;
   if (F > 0) {
@@ -943,5 +945,3 @@ if (query.get('daily') === '1' && starsOf(1) > 0) $('daily').click();
 requestAnimationFrame(frame);
 // With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
 const keyTip = keyLine(() => t('desk'));
-// The kit puts the line at the top, where this game's rain bar is (lab-kg0r): here it sits at the foot of the screen.
-if (keyTip.el) Object.assign(keyTip.el.style, { top: 'auto', bottom: 'calc(2px + env(safe-area-inset-bottom))' });

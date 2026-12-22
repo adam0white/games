@@ -401,8 +401,9 @@ Owner, 2026-12-03: "not changing the daily selection and data when adding new ga
 
 ## 2026-12-22 — mid-game playtest and polish (lab-79t2)
 
-No design round: one long play of days 1 to 14, the market, hiring and Today's field in headless Chromium at 390x844
-(the careful brain steering a touch finger, one save carried from day to day), then fixes. `sim.js`, `brain.js` and
+No design round: one long play of days 1 to 14, the market and hiring in headless Chromium at 390x844
+(the careful brain steering a touch finger, one save carried from day to day), then fixes. Today's field, Stop here,
+Turkish, 320x568, 1280x720 and the next day were looked at once each in short sessions. `sim.js`, `brain.js` and
 `song.js` are untouched; `bots.mjs` prints the same lines before and after (diff, timings aside).
 
 | Found (what happened) | Done |
@@ -413,8 +414,8 @@ No design round: one long play of days 1 to 14, the market, hiring and Today's f
 | Pause, Options, Türkçe, Back: the "Stopping now adds…" line stayed English; the key line too | both follow the language |
 | "Eaten by crows 3" sat in red between Kept and To the barn and read as taken from Kept | the lost row is last, smaller, not red |
 | Day 12's card was like any other; the season going on was not said | one line (`seasonOn`) |
-| `?keys=1`: the key line lay on the rain bar (lab-kg0r) | this game puts it at the foot of the screen |
-| A first player with one sheaf is not shown the cart until the back is full (lab-1jac) | first-ever day 1, from the first sheaf to the first unload: a slow ring on the cart, and an arrow only while the hand is off the screen, so nobody cutting is pulled away for a load of one |
+| `?keys=1`: the key line lies on the rain bar for 7 s (lab-kg0r) | tried at the foot of the screen and dropped: there it covers the neighbours' prices and the Sharpen label (390, 320 and 1280 wide). Needs a kit option; left as it was |
+| A first player with one sheaf is not shown the cart until the back is full (lab-1jac) | first-ever day 1, from the first sheaf until a full load (3) is in the cart: a slow ring on the cart, and an arrow only while the hand is off the screen, so nobody cutting is pulled away for a load of one |
 | The rain made no sound of its own; a star reached in the field lit silently | a quiet looped hiss whose gain follows the front (0.03 at most); a chime, sparks and a pop on the HUD star, once per star a morning |
 
 Left as found: the day banner covers the top row for 3 s on days with neighbours; the rain's grey box also covers the grass

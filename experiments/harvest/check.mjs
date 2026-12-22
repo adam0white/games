@@ -87,7 +87,7 @@ async function drive(page, { stopAt = null, ms = 60000, when = null } = {}) {
 }
 // A plain finger, no brain: press on the farmer, slide to a cell and hold until the page-side test `when` is true (or `ms`
 // pass), then lift. The brain's first sheaf lies beside the cart and is unloaded in the same second, so a check that needs
-// a part load with an empty cart walks away from the cart first.
+// a part load early walks away from the cart first.
 async function walkTo(page, cx, cy, when, ms = 15000) {
   return page.evaluate(async ([cx, cy, when, ms]) => {
     const done = new Function('st', `return ${when}`), el = document.getElementById('c'), t0 = performance.now();
@@ -628,16 +628,16 @@ async function polish(browser, device, phone) {
   // One or two sheaves on the back, nothing in the cart yet, the hand lifted: the arrow and the ring show the cart.
   await walkTo(page, 0.5, 2.5, 'st.me.carryN >= 1'); // up and to the far column: the first sheaf is picked up out of the cart's reach
   await frames(); st = await state();
-  assert.ok(st.me.carryN >= 1 && st.me.carryN < 3 && st.cart === 0, `a part load before the first unload (${st.me.carryN}, cart ${st.cart})`);
+  assert.ok(st.me.carryN >= 1 && st.me.carryN < 3 && st.cart < 3, `a part load before a full load is in the cart (${st.me.carryN}, cart ${st.cart})`);
   assert.equal(st.cue, 'cart', 'first day 1, a sheaf on the back, hand off: the cart is pointed out');
   const fx = st.view.ox + st.me.x * st.view.c, fy = st.view.oy + st.me.y * st.view.c + st.view.lift;
   await page.evaluate(([x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), [fx, fy]);
   await frames(); assert.equal((await state()).cue, 'ring', 'with the hand down only the ring stays: no arrow pulls a cutting player off the wheat');
   await page.evaluate(([x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), [fx, fy]);
   await page.screenshot({ path: join(SHOTS, `${phone}-cart-cue.png`) });
-  await drive(page, { when: 'st.cart > 0', ms: 30000 });
+  await drive(page, { when: 'st.cart >= 3 && st.me.carryN >= 1 && st.me.carryN < 3', ms: 30000 });
   await frames(); st = await state();
-  assert.ok(st.cart > 0 && st.cue !== 'cart' && st.cue !== 'ring', `after the first unload the cue is gone (${st.cue})`);
+  assert.ok(st.cart >= 3 && st.me.carryN >= 1 && st.cue !== 'cart' && st.cue !== 'ring', `with a full load in the cart the cue is gone, sheaves on the back or not (${st.cue}, carrying ${st.me.carryN})`);
   // The pause card's barn line follows a language change made from Pause.
   await page.click('#pause'); await page.click('#options2'); await page.click('#language'); await page.click('#optionsBack');
   assert.match(await page.textContent('#stopGain'), /Şimdi bırakırsan/, 'the pause line is in Turkish after switching');
