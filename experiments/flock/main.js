@@ -15,7 +15,7 @@ import { home } from '../kit/home.js';
 import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
-import { cue, steerable } from './teach.js';
+import { cue, steerable, waiting } from './teach.js';
 import { t, lang, apply, setLang, num } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { dayCard } from '../kit/daycard.js';
@@ -68,6 +68,11 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let mode = 'campaign', level = saved.unlocked, wave = 1, carried = 0, endlessSeed = 0;
 let game, screen, lastFrame = null, owner = null, target = null, fromFields = 'paused';
 let gesture = null, tutorialMoved = false;
+// Send by tap (2026-12-22): a short still press leaves its mark, and the dog runs on to it after the finger or the mouse
+// button lifts, as the arrows' mark always has. sentAt times the mark's ring; byKeys says which words and pictures to use.
+let sentAt = -9, byKeys = false, gateWait = 0;
+const outrunKeysKey = 'night-flock-2:keys-outrun'; // how many outruns were whistled by key (the Q and E arcs stop at 3)
+let outrunKeys = Number(read(outrunKeysKey)) || 0;
 let dailyDate = '', dailySeed = 0;
 // From the 2026-12-03 daily on, everyone plays the daily at standard pace, so a shared card compares like with like
 // (2026-12-02: Calm needed 34 of 40 and Brisk 37 of 40 on the same field). Earlier dailies keep the player's pace.
@@ -105,7 +110,7 @@ function summary() {
 function began() {
   if (running || !game.started) return;
   running = true;
-  tally = { holds: 0, flicks: 0, wrongFlicks: 0, gateAt: null, gatheredAt: null };
+  tally = { holds: 0, flicks: 0, wrongFlicks: 0, sends: 0, gateAt: null, gatheredAt: null };
   rec.start({ ...options.snapshot(), pace: game.pace, level: game.level, mode: game.mode, wave: game.mode === 'endless' ? wave : undefined, seed: game.seed, sheep: game.sheep.length, need: game.need, lang: lang() });
 }
 function ended(outcome) {
@@ -146,6 +151,9 @@ function relabel() {
   const news = newsKey();
   el('news-line').textContent = news ? t(news) : '';
   el('start-news').replaceChildren(...(news ? [Object.assign(document.createElement('b'), { textContent: t('newTonight') }), t(news)] : []));
+  // Evening 2 names its cross-gate before play: its "new tonight" names the wolf, and that wolf waits for the gate.
+  el('start-gate').textContent = gateFirst() ? t('gateFirst') : '';
+  el('start-gate').hidden = !gateFirst();
   el('need').firstElementChild.textContent = t('need', { n: game.need });
   el('need').lastElementChild.textContent = '≥' + num(game.need);
   el('need').setAttribute('aria-label', t('need', { n: game.need }));
@@ -154,6 +162,12 @@ function relabel() {
 function newsKey() {
   if (mode === 'endless') return wave === 1 ? 'newEndless' : null;
   return NEWS[level] ?? null;
+}
+// Evening 2 (and a daily on its field) holds its wolf until the cross-gate is open (sim.js moveWolf).
+const gateFirst = () => game.level === 2 && mode !== 'endless' && !!game.terrain.gate;
+// A closed cross-gate with sheep at it and the dog still standing after three seconds: one line says what opens it.
+function gateTip() {
+  return gateWait > 3 && game.dog.mode !== 'hold' ? t(byKeys ? 'gateTipKeys' : 'gateTip') : '';
 }
 function fresh() {
   if (game?.status === 'play') ended('left');
@@ -166,12 +180,13 @@ function fresh() {
   game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: mode === 'daily' ? dailyPace() : options.get('pace') });
   game.mode = mode;
   el('close').hidden = true;
-  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear();
+  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear(); gateWait = 0; sentAt = -9;
   el('hint-outrun').classList.toggle('left', (game.terrain.outrun?.x ?? 180) < 180);
   message = null;
   endWait = 0;
   picture = cue(game);
   relabel();
+  hintLabels();
   el('total').textContent = game.sheep.length;
   updateLedger();
 }
@@ -252,7 +267,7 @@ function updateLedger() {
   if (el('calm').value !== calm) el('calm').value = calm;
   setText('calm-value', calm + '%');
   setText('score', mode !== 'endless' ? t('points', { n: num(game.score) }) : t('counted', { n: carried + game.home, best: saved.best }));
-  setText('remark', !storageOK ? t('sessionOnly') : message && game.time < messageUntil ? t(...message) : '');
+  setText('remark', !storageOK ? t('sessionOnly') : message && game.time < messageUntil ? t(...message) : game.status === 'play' ? gateTip() : '');
 }
 function syncSound() {
   el('sound').textContent = t(saved.sound ? 'soundOn' : 'soundOff');
@@ -469,6 +484,7 @@ canvas.addEventListener('pointerdown', event => {
   if (screen !== 'play' || game.status !== 'play' || owner !== null || !event.isPrimary || event.button !== 0) return;
   event.preventDefault();
   owner = event.pointerId;
+  input(false);
   target = point(event);
   gesture = {start: target, anchor: target, previous: target, arc: 0, began: event.timeStamp, stillFor: 0, held: false};
   try { canvas.setPointerCapture(owner); } catch { /* Dispatched pointers have no capture. */ }
@@ -528,21 +544,65 @@ canvas.addEventListener('pointerup', event => {
   const end = point(event);
   const dx = end.x - gesture.start.x, dy = end.y - gesture.start.y;
   const duration = Math.max(1, event.timeStamp - gesture.began);
-  if (!gesture.held && duration <= 300 && Math.abs(dx) >= 28 && Math.abs(dx) >= Math.abs(dy) * .72 &&
-      Math.abs(dx) / duration >= .18) whistle('outrun', Math.sign(dx));
+  const flick = !gesture.held && duration <= 300 && Math.abs(dx) >= 28 && Math.abs(dx) >= Math.abs(dy) * .72 &&
+      Math.abs(dx) / duration >= .18;
+  if (flick) whistle('outrun', Math.sign(dx));
+  // A tap: shorter than the lie-down press, without a drag. Its mark stays and the dog runs on to it. A drag still ends
+  // where the finger lifts, so lifting stops the dog as before. Evening 1 keeps its rule (steer, above): until the first
+  // uphill drag, a mark above the dog does not send it.
+  const tap = !flick && !gesture.held && duration <= 1000 * (PRESS[options.get('press')] ?? .43) && Math.hypot(dx, dy) < 8 &&
+    Math.hypot(end.x - gesture.anchor.x, end.y - gesture.anchor.y) < 8 && steer() === target;
   release();
+  if (tap) send(end);
 });
+function send(to) {
+  target = to;
+  sentAt = clock;
+  began();
+  if (tally.sends++ < 12) rec.event('send', { t: Math.round(game.time * 10) / 10 });
+  fx('send', () => audio.tone(784, .07, .014, 'sine', 60));
+}
+// Which input the player is using: the lesson hands, the gate line and the outrun arcs name keys for a keyboard player.
+function input(keys) {
+  if (byKeys === keys) return;
+  byKeys = keys;
+  hintLabels();
+}
+// The path the dog would take on an outrun to that side, from the rule itself (sim.js command) run on a copy that holds
+// only what the rule reads. The field in play is not touched.
+function outrunPath(direction) {
+  const copy = { status: 'play', dog: { x: game.dog.x, y: game.dog.y }, sheep: game.sheep, leadId: game.leadId, terrain: game.terrain };
+  command(copy, 'outrun', direction);
+  return copy.dog.route;
+}
+// The outrun arcs to preview now. By keys: the side the field asks for, or both sides (marked Q and E) for the first
+// eight seconds of an evening, until three outruns have been whistled by key. By touch or mouse: the side of a
+// sideways stroke while it is being made.
+function previews() {
+  if (screen !== 'play' || game.status !== 'play' || game.dog.mode === 'outrun' || !steerable(game) || query.get('hint') === '0') return [];
+  const arc = (dir, strong) => ({ dir, strong, key: byKeys ? (dir < 0 ? 'Q' : 'E') : '', route: outrunPath(dir) });
+  if (gesture && !gesture.held) {
+    const dx = gesture.previous.x - gesture.start.x, dy = gesture.previous.y - gesture.start.y;
+    return performance.now() - gesture.began <= 300 && Math.abs(dx) >= 12 && Math.abs(dx) >= Math.abs(dy) * .72 ? [arc(Math.sign(dx), true)] : [];
+  }
+  if (!byKeys || owner !== null) return [];
+  if (picture?.kind === 'outrun') return [arc(picture.dir, true)];
+  return outrunKeys < 3 && game.time < 8 ? [arc(-1, false), arc(1, false)] : [];
+}
 for (const name of ['pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(name, event => { if (event.pointerId === owner) release(); });
 }
 // Keys: arrows move the dog's destination (the marker a press draws) and the first one starts the clock as a first press
 // does; H is the hold whistle, Q and E the outrun to the left and to the right, the same orders a still finger and a flick give.
 const keyTip = keyBoard(canvas, () => t('keys'));
+// A field reached by Tab is being played by keys: the arcs and the key words show before the first arrow.
+canvas.addEventListener('focus', () => { if (canvas.matches(':focus-visible')) input(true); });
 function keyField(event) {
   if (onControl(event) || event.target !== canvas || screen !== 'play' || game.status !== 'play' || owner !== null || event.altKey || event.ctrlKey || event.metaKey) return;
   const k = arrow(event), key = event.key.toLowerCase();
   if (k) {
     event.preventDefault();
+    input(true);
     const from = target ?? { x: game.dog.x, y: game.dog.y }, n = event.shiftKey ? 40 : 16;
     target = { x: Math.min(360, Math.max(0, from.x + k[0] * n)), y: Math.min(520, Math.max(0, from.y + k[1] * n)) };
     audio.release(); audio.unlock();
@@ -552,11 +612,23 @@ function keyField(event) {
     if (k[1] < 0) { tutorialMoved = true; if (lesson() === 'drag') hints.drag.done(); }
   } else if (key === 'h' || key === 'q' || key === 'e') {
     event.preventDefault();
-    if (event.repeat || !game.started) return;
-    if (key === 'h') { if (!steerable(game)) return; target = null; whistle('hold'); }
+    if (event.repeat) return;
+    input(true);
+    if (key === 'h') { if (!game.started || !steerable(game)) return; target = null; whistle('hold'); }
     // The arrows' marker stays after they let go, and a marker cancels the circle in the next step: after any arrow, Q and E
-    // did nothing (2026-12-15 playtest).
-    else { target = null; whistle('outrun', key === 'q' ? -1 : 1); }
+    // did nothing (2026-12-15 playtest). As the first key of an evening they did nothing either (2026-12-22): they now
+    // start it, as a flick does.
+    else {
+      if (!game.started) {
+        audio.release(); audio.unlock();
+        if (!saved.played) { saved.played = true; store(); }
+        step(game, 1 / 60, { x: game.dog.x, y: game.dog.y }); // the first step needs a destination: the dog's own place
+        began();
+      }
+      target = null;
+      whistle('outrun', key === 'q' ? -1 : 1);
+      if (outrunKeys < 3) write(outrunKeysKey, String(++outrunKeys));
+    }
   }
 }
 function holdIfStill(dt) {
@@ -588,10 +660,14 @@ for (const [name, [kind, label, delay]] of Object.entries(gestures)) {
     delay, reach: 27
   });
 }
+// A keyboard player reads the key in the lesson's words (the hand still shows where).
+const keyWords = { hold: 'hintHoldKeys', outrun: 'hintOutrunKeys' };
 function hintLabels() {
   for (const [name, [, label]] of Object.entries(gestures)) {
     const words = document.querySelector('#hint-' + name + ' + .kit-hint .label');
-    if (words) words.textContent = t(label);
+    if (!words) continue;
+    const dir = (game?.terrain.outrun?.x ?? 180) < 180 ? -1 : 1;
+    words.textContent = byKeys && keyWords[name] ? t(keyWords[name], { key: dir < 0 ? 'Q' : 'E' }) : t(label);
   }
 }
 
@@ -604,7 +680,8 @@ function resize() {
 const plate = document.querySelector('.plate');
 function paint() {
   ctx.setTransform(canvas.width / 360, 0, 0, canvas.height / 520, 0, 0);
-  const guide = mode === 'campaign' && level === 1 && !tutorialMoved && (!target || steer() !== target) && game.status === 'play'
+  // A tap's mark (or an arrow's) does not take the first evening's guide away: only a press that is steering does.
+  const guide = mode === 'campaign' && level === 1 && !tutorialMoved && (owner === null || !target || steer() !== target) && game.status === 'play'
     && query.get('hint') !== '0';
   const shown = game.status === 'play' && picture?.kind !== 'drag' && query.get('hint') !== '0' ? picture : null;
   plate.classList.toggle('cue-hold', shown?.kind === 'hold');
@@ -613,8 +690,10 @@ function paint() {
     plate.style.setProperty('--cue-x', shown.x / 3.6 + '%');
     plate.style.setProperty('--cue-y', shown.y / 5.2 + '%');
   }
-  draw(ctx, game, { clock: reducedMotion.matches && (!game.started || guide) ? 1.7 : clock, look: options.get('look'), pressed: target, guide,
-    picture: shown, hand: !hints.hold.shown && !hints.outrun.shown });
+  const still = reducedMotion.matches;
+  draw(ctx, game, { clock: still && (!game.started || guide) ? 1.7 : clock, look: options.get('look'), pressed: target, guide,
+    picture: shown, hand: !hints.hold.shown && !hints.outrun.shown, keys: byKeys, arcs: previews(),
+    sent: owner === null && target && clock - sentAt < .6 ? (still ? .5 : (clock - sentAt) / .6) : null });
 }
 // Sound for what the flock does (kit/fx.js names each one in a log a check can read): a bleat when a sheep takes
 // fright, the bellwether's bell while she walks, and a low howl when eyes show at a bank.
@@ -672,6 +751,9 @@ function frame(now) {
         tally.gateAt = Math.round(game.time * 10) / 10;
         rec.event('gate', { t: tally.gateAt });
       }
+      // Evening 2 holds its wolf until the cross-gate is open: the open gate says the wolf is next.
+      if (closed && game.terrain.gate.open && gateFirst() && Number.isFinite(game.nextWolf)) say('gateOpen');
+      gateWait = closed && !game.terrain.gate.open && waiting(game).length ? gateWait + dt : 0;
       // With the music on, each sheep into the fold plays the next note of the evening's tune; a stray is a note not
       // played; a lost sheep thins the music. With it off (or the tune's queue full), the fold's own note as before.
       let sung = false;
@@ -768,7 +850,7 @@ requestAnimationFrame(frame);
 // Read-only snapshot for phone checks. It cannot steer the dog or advance time.
 window.flockState = () => structuredClone({game, screen, mode, wave, saved, stars, dailyDate, pressed: owner !== null,
   lang: lang(), picture: picture?.kind ?? null, recording: rec.on, sent: rec.sent, music: musicOn, options: options.snapshot(),
-  closable: !el('close').hidden, fx: fxLog()});
+  closable: !el('close').hidden, fx: fxLog(), target, byKeys, arcs: previews()});
 window.flockMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
 // The daily link opens on the first card with the day's field ready: the recording notice is seen before Play.
 if (query.get('daily') === '1') daily();

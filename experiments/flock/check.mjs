@@ -1401,6 +1401,122 @@ try {
     for (const key of ['q', 'e']) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(60); await page.keyboard.press(key); await page.waitForTimeout(120);
       assert.equal(await page.evaluate(() => flockState().game.dog.mode), 'outrun', `${key} after an arrow circles the flock`); await page.waitForTimeout(900); }
   }); console.log('ok   flock by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
+  // Tester features, 2026-12-22 (lab-mj3n): send by tap or click, the outrun arcs for Q and E, the cross-gate lines.
+  const seeded = unlocked => `localStorage.setItem('${saveKey}', JSON.stringify({ v: 1, unlocked: ${unlocked}, best: 0, sound: false, played: true }))`;
+  const phone = async (init, play) => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+      await context.route(/^https:\/\//, route => route.abort());
+      if (init) await context.addInitScript(init);
+      const page = await context.newPage(), errors = [];
+      page.on('pageerror', e => errors.push(String(e)));
+      await page.goto(url, { waitUntil: 'load' });
+      await play(page);
+      assert.deepEqual(errors, [], 'no page errors');
+    } finally { await browser.close(); }
+  };
+  const at = async (page, x, y) => { const b = await page.locator('#field').boundingBox(); return [b.x + b.width * x / 360, b.y + b.height * y / 520]; };
+  const near = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) <= d;
+  if (process.argv[2] !== 'webkit') try {
+    // Evening 1 keeps its rule: before the first uphill drag a tap on the fold sends nothing; a tap beside the dog does.
+    await phone(null, async page => {
+      await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
+      assert.equal(await page.locator('#start-gate').isHidden(), true, 'evening 1 has no cross-gate line');
+      const d0 = (await state(page)).game.dog;
+      await page.touchscreen.tap(...await at(page, 180, 130));
+      await page.waitForTimeout(500);
+      let now = await state(page);
+      assert.equal(now.target, null, 'evening 1: a tap on the fold leaves no mark before the first drag');
+      assert.ok(near(now.game.dog, d0, 3), 'evening 1: a tap on the fold does not send the dog');
+      await page.touchscreen.tap(...await at(page, d0.x + 70, d0.y - 4));
+      await page.waitForFunction(x => Math.abs(flockState().game.dog.x - x) < 6, d0.x + 70, { polling: 50 });
+    });
+    console.log('ok   flock tap on evening 1 keeps the drag lesson');
+    await phone(seeded(2), async page => {
+      await waitForScreen(page, 'start');
+      assert.match(await page.locator('#start-gate').innerText(), /cross-gate/, 'evening 2 names its cross-gate on the first card');
+      await page.tap('#play'); await waitForScreen(page, 'play');
+      const keep = () => page.evaluate(() => ['night-flock-2:save', 'night-flock-2:stars', 'night-flock-2:daily'].map(k => localStorage.getItem(k)));
+      const before = await keep();
+      // A tap: the mark stays, nothing is pressed, and the dog runs on to it.
+      const spot = { x: 70, y: 470 };
+      await page.touchscreen.tap(...await at(page, spot.x, spot.y));
+      await page.waitForTimeout(80);
+      let now = await state(page);
+      assert.ok(now.game.started && !now.pressed && now.target && near(now.target, spot, 4), 'a tap leaves its mark after the finger lifts: ' + JSON.stringify(now.target));
+      assert.ok(now.fx.includes('send'), 'a tap answers with its own feedback name');
+      await page.waitForFunction(p => Math.hypot(flockState().game.dog.x - p.x, flockState().game.dog.y - p.y) < 6, spot, { polling: 50 });
+      // A mouse click does the same.
+      const click = { x: 290, y: 480 };
+      await page.mouse.click(...await at(page, click.x, click.y));
+      await page.waitForFunction(p => Math.hypot(flockState().game.dog.x - p.x, flockState().game.dog.y - p.y) < 6, click, { polling: 50 });
+      // A drag still ends where it lifts: no mark is left and the dog stops short.
+      await page.mouse.move(...await at(page, 280, 480)); await page.mouse.down();
+      await page.mouse.move(...await at(page, 60, 480), { steps: 4 }); await page.waitForTimeout(350); await page.mouse.up();
+      await page.waitForTimeout(120);
+      now = await state(page);
+      assert.equal(now.target, null, 'a drag leaves no mark when it lifts');
+      assert.ok(now.game.dog.x > 75, 'the dog stops where the drag lifted: ' + now.game.dog.x);
+      assert.deepEqual(await keep(), before, 'taps write nothing to the save, the stars or the daily');
+      // Taps alone bring sheep to the closed cross-gate; with the dog standing there, the line under the field says what opens it.
+      for (let i = 0; i < 160 && (await state(page)).picture !== 'hold'; i++) {
+        const { game } = await state(page), field = game.sheep.filter(s => s.status === 'field');
+        const low = field.reduce((a, s) => s.y > a.y ? s : a);
+        await page.touchscreen.tap(...await at(page, Math.min(300, Math.max(60, low.x)), Math.min(500, low.y + 26)));
+        await page.waitForTimeout(250);
+      }
+      assert.equal((await state(page)).picture, 'hold', 'taps alone bring sheep to the cross-gate');
+      await page.waitForFunction(() => /beside the gate/.test(document.getElementById('remark').textContent), null, { timeout: 8000 });
+      assert.match(await page.locator('#remark').innerText(), /keep still/, 'the gate line names the press');
+      await inViewport(page, '#remark', 'the gate line');
+      await inViewport(page, '#field-map', 'the valley map link beside the gate line');
+      // The lie-down press opens it, and the open gate names the wolf that was waiting.
+      const gate = (await state(page)).game.terrain.gate;
+      await page.mouse.move(...await at(page, gate.x, gate.y + 57)); await page.mouse.down();
+      await page.waitForFunction(() => flockState().game.terrain.gate.open, null, { timeout: 20000, polling: 50 });
+      await page.mouse.up();
+      assert.match(await page.locator('#remark').innerText(), /wolf/, 'the open gate says the wolf is next');
+    });
+    console.log('ok   flock tap and click send the dog; cross-gate lines');
+  } catch (error) { process.exitCode = 1; console.error('tap', error); }
+  if (process.argv[2] !== 'webkit') try {
+    // Evening 3 asks for an outrun: on keys the asked side's arc shows with its key, and it is the dog's own route.
+    await keyPlay(chromium, url, async page => {
+      await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true });
+      let now = await state(page);
+      assert.equal(now.byKeys, true, 'a field reached by Tab is played by keys');
+      assert.equal(now.arcs.length, 1, 'the asked outrun shows one arc');
+      const [arc] = now.arcs, key = arc.key;
+      assert.equal(key, now.game.terrain.outrun.x < 180 ? 'Q' : 'E', 'the arc names the key for its side');
+      assert.equal(arc.route.length, 10);
+      // Q or E as the first key of the evening starts it and sends the dog along that arc.
+      await page.keyboard.press(key.toLowerCase());
+      now = await state(page);
+      assert.ok(now.game.started && now.game.dog.mode === 'outrun', 'the first key can be the outrun');
+      const end = now.game.dog.route.at(-1);
+      assert.ok(near(end, arc.route.at(-1), 3), 'the dog runs the arc that was shown: ' + JSON.stringify([end, arc.route.at(-1)]));
+      assert.deepEqual(now.arcs, [], 'no preview while the dog is on its outrun');
+    }, { init: seeded(3) });
+    // Evening 2 asks for none: both arcs show, Q and E, until three outruns have been whistled by key.
+    await keyPlay(chromium, url, async page => {
+      await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true });
+      assert.deepEqual((await state(page)).arcs.map(a => [a.dir, a.key, a.strong]), [[-1, 'Q', false], [1, 'E', false]], 'both arcs show with their keys');
+      for (const key of ['q', 'e', 'q']) {
+        await page.keyboard.press(key);
+        assert.equal((await state(page)).game.dog.mode, 'outrun', key + ' sends the dog round');
+        await page.waitForFunction(() => flockState().game.dog.mode !== 'outrun', null, { polling: 50 });
+      }
+      assert.equal(await page.evaluate(() => localStorage.getItem('night-flock-2:keys-outrun')), '3');
+      // A new evening, not yet started, still by keys: no arcs now.
+      await page.reload({ waitUntil: 'load' });
+      await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true });
+      const later = await state(page);
+      assert.ok(later.byKeys && !later.game.started, 'the reloaded field is on keys and not started');
+      assert.deepEqual(later.arcs, [], 'the arcs stop after three outruns by key');
+    }, { init: seeded(2) });
+    console.log('ok   flock outrun arcs for Q and E');
+  } catch (error) { process.exitCode = 1; console.error('arcs', error); }
 } finally {
   await new Promise(resolve => server.close(resolve));
 }
