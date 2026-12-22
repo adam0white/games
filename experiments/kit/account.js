@@ -15,15 +15,23 @@ export const HOST = 'pocketpicnic.party';
 // lab-vr4w. Keep the last owner or UNKNOWN across sign-out. A leading ! means the
 // player left this browser's data out. A previous client sends whenever RECORD exists, so keep
 // it absent while checking a sign-in, waiting for consent or using only the account's copies.
-const OWNER = 'hub:acct:owner', SHARED = 'hub:acct:shared';
+const OWNER = 'hub:acct:owner', SHARED = 'hub:acct:shared', BASE = 'hub:acct:base';
 // The Worker issues 16 hex digits. Reserve a longer hex value for unknown ownership in the same storage format.
 const UNKNOWN = '0'.repeat(32);
 const validTag = value => typeof value === 'string' && /^[a-f0-9]{8,64}$/.test(value) && value !== UNKNOWN;
 const validSession = value => /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
+
+// Cached /you/ calls readRecord(null) to render a restricted sign-in. Only the guarded
+// client opts in, so a cached upload driver still sees a guest when RECORD is absent.
+readRecord.restricted = () => {
+  try { return typeof window !== 'undefined' && validSession(localStorage.getItem(SHARED)); } catch { return false; }
+};
+// Sync uses only the supplied storage, without the page's display fallback.
+const storedRecord = text => text === null ? null : readRecord(text);
 function sessionSnapshot(storage) {
   const raw = storage.getItem(RECORD), shared = storage.getItem(SHARED), marker = storage.getItem(OWNER);
   const current = () => storage.getItem(RECORD) === raw && storage.getItem(SHARED) === shared && storage.getItem(OWNER) === marker;
-  const record = validSession(shared) ? { groups: {} } : readRecord(raw);
+  const record = validSession(shared) ? { groups: {} } : storedRecord(raw);
   const known = validTag(marker) || (marker?.startsWith('!') && validTag(marker.slice(1)));
   // An old tab can record the cookie's tag even after a refused upload. Only OWNER indicates consent.
   const owner = known ? marker : UNKNOWN;
@@ -39,14 +47,19 @@ function remember(storage, owner) {
   if (storage.getItem(OWNER) !== owner) throw new Error('Cannot remember account');
 }
 // Upgrade a still-signed-in browser before discarding its last evidence of ownership.
-function clearSession(storage) {
-  const { marker, owner } = sessionSnapshot(storage);
+function clearSession(storage, pending = false) {
+  const { marker, owner, record, shared } = sessionSnapshot(storage);
   if (marker !== owner) remember(storage, owner);
+  // Keep the tagged site merge base across the prompt, never as evidence of consent.
+  // A repeated sign-in while restricted has no new record to save.
+  if (pending && validTag(record?.account) && record.groups[SITE] && !record.groups[SITE].bad) {
+    storage.setItem(BASE, JSON.stringify({ account: record.account, groups: { [SITE]: record.groups[SITE] } }));
+  } else if (!pending || !validSession(shared)) storage.removeItem(BASE);
   storage.removeItem(RECORD);
   storage.removeItem(SHARED);
 }
 function restrict(storage) {
-  clearSession(storage);
+  clearSession(storage, true);
   const session = crypto.randomUUID();
   storage.setItem(SHARED, session);
   if (storage.getItem(SHARED) !== session) throw new Error('Cannot remember sign-in');
@@ -70,7 +83,7 @@ function startSession(storage) {
 }
 function checkSession(storage, account) {
   if (!validTag(account) || storage.getItem(OWNER) !== account || storage.getItem(SHARED) !== null ||
-      readRecord(storage.getItem(RECORD))?.account !== account) throw new ApiError(409, { error: 'account changed' });
+      storedRecord(storage.getItem(RECORD))?.account !== account) throw new ApiError(409, { error: 'account changed' });
 }
 
 /** WebAuthn with discoverable passkeys is there (the page shows nothing else when it is not). */
@@ -277,7 +290,9 @@ export class EmptyCopy extends Error { constructor() { super('the account copy i
 // The browser still contains someone else's keys. A later change to just one setting would
 // send the whole group again. Keep this path GET-only, including after reload and sign-out.
 // Leave copies settings once. Capture them at the click, before even GET state, to preserve later changes.
-const preference = (slug, key) => slug === SITE || slug === WATCH_SCENE_GROUP || /[-:]name$|:set:/.test(key) || lanternSetting(key.replace(/~def$/, ''));
+const sitePreferences = new Set(['kit:lang', 'kit:music', 'kit:name', 'hub:small:sound', 'hub:small:view']);
+const preference = (slug, key) => slug === SITE ? sitePreferences.has(key) || key.includes(':set:')
+  : slug === WATCH_SCENE_GROUP || /[-:]name$|:set:/.test(key) || lanternSetting(key.replace(/~def$/, ''));
 function preferencesAtChoice(storage) {
   const before = new Map();
   for (let i = 0; i < storage.length; i++) {
@@ -306,6 +321,8 @@ async function readAccountCopies({ storage, opts, server, sendOnly, settings, le
         });
         if (preferences.length) writeLocalCopy(storage, Object.entries(local), preferences);
       }
+      // Clubs, results and opened history are neither preferences nor a game to offer for restore.
+      if (slug === SITE) continue;
       // A name by itself is no reason to offer a replacement that would erase local progress.
       const progress = keys => Object.fromEntries(Object.entries(keys).filter(([key]) => !setting(key)));
       const save = { ...group, localStorage: progress(group.localStorage) };
@@ -405,10 +422,17 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
   if (session.marker !== account) remember(storage, account);
   if (record.account !== account) {
     if (record.account) { record.groups = {}; delete record.checked; delete record.real; }
+    if (validSession(session.shared)) {
+      const base = storedRecord(storage.getItem(BASE));
+      if (base?.account === account && base.groups[SITE] && !base.groups[SITE].bad) record.groups[SITE] = base.groups[SITE];
+    }
     record.account = account;
     storage.setItem(RECORD, JSON.stringify(record));
   }
-  if (session.shared !== null) storage.removeItem(SHARED);
+  if (session.shared !== null) {
+    storage.removeItem(SHARED);
+    storage.removeItem(BASE);
+  }
   session = sessionSnapshot(storage);
   const active = () => checkSession(storage, account);
   // The reset marks before this pass reads the saves. A mark that is not here was made after, so what was read is old.
@@ -580,7 +604,7 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
  * was drawn from; when the account has moved on since, nothing is written and a 409 says to draw the card again.
  */
 export async function resolveConflict(slug, pick, { storage = localStorage, fetch, now: clock = Date.now, version, choice } = {}) {
-  const record = readRecord(storage.getItem(RECORD));
+  const record = storedRecord(storage.getItem(RECORD));
   if (!record) throw new Error('signed out');
   const active = () => checkSession(storage, record.account);
   active();

@@ -49,7 +49,7 @@ export const NEVER = [
   /feedback-name/i, // a name typed for feedback travels only when it lives in a game's own save
   /^notes\.k$/, // the tester link for the notes page, which the new address does not serve
   /^kit:move:/, /^kit:moved-notice:/, // this module's own markers
-  /^hub:acct:(owner|shared)$/, // account ownership and restricted sign-in stay on this origin
+  /^hub:acct:(owner|shared|base)$/, // account ownership, restricted sign-in and pending merge base stay on this origin
   /^hub:acct:reset:/, // an explicit reset on this device must not travel
   /^hub:(?:room:outgoing|small:open-recording)$/, // in-flight navigation and its recording eligibility stay in the tab
 ];

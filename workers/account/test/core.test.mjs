@@ -365,6 +365,19 @@ test('the Worker config: one route on pocketpicnic.party, no dev variable, D1 an
 
 // ---- Review round 2026-12-09 (PR 841). ----
 
+test('shared browser: 412 precedes write quotas, body parsing and storage writes', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  const changes = () => env.sqlite.prepare('SELECT total_changes() AS n').get().n;
+  const before = changes();
+  for (const method of ['PUT', 'DELETE']) for (const tag of [undefined, 'stale']) {
+    assert.equal((await call(env, 'group/vine', { method, cookie, tag, raw: '{bad json' })).status, 412);
+  }
+  assert.equal(changes(), before);
+  assert.deepEqual(env.WRITE_LIMIT.asked, []);
+  assert.equal((await put(env, cookie, 'vine', 0, 'zA')).status, 200);
+});
+
 test('writes are limited per account and per address, before the body is read', async () => {
   const env = fakeEnv();
   const { cookie } = await register(env);
@@ -375,7 +388,7 @@ test('writes are limited per account and per address, before the body is read', 
   const id = env.sqlite.prepare('SELECT id FROM accounts').get().id;
   assert.ok(asked.every(k => !k.includes(id)), 'the account id itself is not the key');
   env.WRITE_LIMIT.allow = false;
-  assert.equal((await call(env, 'group/vine', { method: 'PUT', cookie, raw: '{not json' })).status, 429);
+  assert.equal((await call(env, 'group/vine', { method: 'PUT', cookie, tag: await tagOf(env, cookie), raw: '{not json' })).status, 429);
   assert.equal((await put(env, cookie, 'vine', 1, 'zB')).status, 429);
 });
 

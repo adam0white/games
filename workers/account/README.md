@@ -30,17 +30,19 @@ Only `pocketpicnic.party/account-api/*`: a passkey belongs to one site, its RP I
 
 1. `GET state` returns the session's opaque `account` tag. The cookie authenticates the request.
 2. Every group PUT and DELETE requires that tag in `X-Account-Tag`. A group GET checks it when supplied.
-3. A missing required tag or a mismatch returns 412 before any group change. Stop the pass and read state once. Never replay the write. A version conflict still returns 409.
+3. A missing required tag or a mismatch returns 412 before either write quota, body parsing or storage writes. Stop the pass and read state once. Never replay the write. A version conflict still returns 409.
 
-Deploy the Worker first to close the account-switch window. Old cached pages stop uploading until they reload.
+**Deploy the Worker before the pages.** The old Worker ignores the tag and cannot detect an account switch.
+Old cached pages stop uploading until they reload.
 Refused uploads leave local data intact. An old tab can still sign in, read groups and change local storage.
-The reverse order also works. The old Worker ignores the extra header, so the cross-account check starts only
-when the new Worker is live. Neither order requires a database migration or a local save conversion.
+This change requires no database migration or local save conversion.
 
 Only the holder of a known browser ownership marker resumes uploads automatically. A first sign-in from a fresh
 guest also uploads without a prompt. When a legacy record remains without a marker, even a matching record tag
-needs a choice. An old tab can write that tag locally after a refused upload. A pre-upgrade sign-out that left
-no account evidence is indistinguishable from a fresh guest.
+needs a choice. An old tab can write that tag locally after a refused upload.
+
+A sign-out before this change can leave no evidence of ownership.
+In that case, the next sign-in treats that browser's leftover settings as a fresh guest's.
 
 "Confirmed" means a sign-in, the account's creation or a confirm ceremony in the last 5 minutes (`sessions.confirmed_at`);
 otherwise the answer is 428 and the page asks for the passkey once and tries again. Registration counts: the passkey was

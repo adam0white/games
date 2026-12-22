@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
@@ -387,6 +388,30 @@ test('shared browser: using account settings still leaves progress for Bring the
   await app.get('bring').click();
   assert.equal(app.storage.getItem('sling-best'), '5');
   assert.deepEqual(writes, []);
+});
+
+test('shared browser: cached /you/ renders a restricted sign-in without enabling uploads', async t => {
+  // Pin the page from origin/main before lab-vr4w. Its render() reads RECORD directly via readRecord.
+  const page = execFileSync('git', ['show', '9a5de180741a11c4f6568efe653a3c02c6086452:experiments/you/you.js'], { encoding: 'utf8' });
+  const writes = [];
+  const app = setup(t, { data: { 'hub:acct:owner': 'aaaaaaaa', 'kit:lang': 'en', ...lantern },
+    lookup: (path, init) => {
+      if (path.endsWith('/options')) return Response.json({ id: 'test', options: { challenge: 'AA' } });
+      if (path.endsWith('/verify') || path.endsWith('/signout')) return Response.json({ ok: true });
+      if (init.method !== 'GET') writes.push(path);
+      return Response.json({ account: 'bbbbbbbb', passkeys: 1, groups: [] });
+    } });
+  navigator.credentials.get = async () => ({ rawId: new ArrayBuffer(1), response: { clientDataJSON: new ArrayBuffer(1) } });
+  await import(stub(page));
+  assert.equal(window.youState().view, 'guest');
+  await app.get('signin').click();
+  assert.equal(window.youState().last.browserChoice.account, 'bbbbbbbb');
+  assert.equal(window.youState().view, 'account');
+  await app.get('bring').click();
+  assert.equal(app.storage.getItem(RECORD), null);
+  assert.deepEqual(writes, []);
+  await app.get('signout').click();
+  assert.equal(window.youState().view, 'guest');
 });
 
 test('shared browser: blocked storage leaves /you/ usable without account requests', async t => {

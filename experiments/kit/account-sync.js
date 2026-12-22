@@ -82,6 +82,8 @@ export const TAKE_WINDOW = 15 * 60_000;
 
 /** The record, or null when there is none (a guest). A record that does not parse is an empty one, never an error. */
 export function readRecord(text) {
+  // Older /you/ renders from this API. A restricted session has no upload record or synced rows.
+  if (text === null && readRecord.restricted?.()) return { groups: {} };
   if (text === null || text === undefined) return null;
   let raw; try { raw = JSON.parse(text); } catch { raw = null; }
   const groups = {};

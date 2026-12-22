@@ -60,6 +60,15 @@ Shared code for the games under `experiments/`. It is served at `/kit/` as plain
 
 The principles behind `curve.js`, `econ.js` and `feel.js`, their sources, and the line between fair and exploitative uses are in `docs/design/principles.md`. None of the three is for a sim that two phones run in lockstep (see `samemath.js`).
 
+## Shared browsers (lab-vr4w)
+
+**Deploy the Worker before the pages.** Leave skips clubs, results, opened history and game progress.
+While uploads are paused, `hub:acct:base` keeps the previous site merge base on this browser.
+Only the matching account can reuse it after adoption.
+
+A sign-out before this change can leave no evidence of ownership.
+In that case, the next sign-in treats that browser's leftover settings as a fresh guest's.
+
 ## Rules
 
 1. **Write it once.** Code that two games need lives here. Before writing input, sound, pause, menu, save or shop code in a game, look here. If a second game needs something only one game has, move it here in the same change and make both games import it.
