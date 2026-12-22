@@ -1,5 +1,12 @@
 # Splitlight
 
+## 2026-12-21 — playtest follow-up (lab-nq0n, lab-l5i5, lab-jtkx)
+
+- A bench drag or daily can put a part between ticks. Compare native input with the tick on display before moving the part. Rounding the part instead would move the starting beam. The ±1 buttons use the arrow keys' turn grouping.
+- The result strip opens unlocked plates. Check the skipped list before clearing a skip so the last gap completes the spectrum. Replaying an earlier plate preserves the highest unlock.
+- The normal dial and white beams remain the defaults. Large and ±1 are dial options. Lamp tints stop where wavelengths separate. Plate 17 accepts red from white light by design (`bench.js`, `fed`). With the grating at 300, set the mirror to 620 to see it.
+- Node with a simulated DOM, before and after: repeating a daily's displayed tick cost one turn, now zero. After 18 with 5 and 6 skipped, clearing both ended on “Plate exposed”, now “Spectrum complete”. Browser coverage in `check.mjs` awaits a run.
+
 ## 2026-12-14 — blind playtest fixes
 
 From one blind agent run at 390 × 844 (plates 1 to 8 of 18 in about 13 minutes). Each finding was measured on main first. Beads: lab-b38c, lab-ufm4, lab-oh4z, lab-f5ta.
