@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 50% 26%,#244b53,transparent 75%);min-height:100svh}
 #elsewhere{display:grid;place-items:center;min-height:100svh;padding:16px;text-align:center}
-#elsewhere>div{max-width:330px;padding:24px;background:var(--ink);border:1px solid #52717a;border-radius:18px}
+#elsewhere>div{max-width:330px;padding:24px;background:var(--ink);border:1px solid #73949c;border-radius:18px}
 #take{margin-top:20px}
 main{max-width:520px;margin:auto;padding:max(7px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
 section,[hidden],body[data-screen=options] :is(#head,#weather,#board),body[data-screen=menu] #weather{display:none!important}
@@ -10,10 +10,10 @@ section.on{display:block!important}
 .row,header,#weather,#forecast,#pick{display:flex;align-items:center;gap:7px;justify-content:space-between}
 .row{margin-top:8px}
 .row>*{flex:1}
-button{font:inherit;font-weight:720;letter-spacing:-.02em;min-height:43px;cursor:pointer;border:1px solid #52717a;border-radius:12px;background:#213d48;color:var(--paper);padding:7px 10px;box-shadow:0 2px #081c25}
+button{font:inherit;font-weight:720;letter-spacing:-.02em;min-height:44px;cursor:pointer;border:1px solid #73949c;border-radius:12px;background:#213d48;color:var(--paper);padding:7px 10px;box-shadow:0 2px #081c25}
 button:active:not(:disabled){transform:translateY(1px)}
-button:disabled{opacity:.52;cursor:default}
-button:focus-visible{outline:3px solid white;outline-offset:1px}
+button:disabled{background:#172d37;color:#bdd3db;cursor:default;box-shadow:none}
+button.primary:disabled{background:#504633;color:#ffe9b2;border-color:#b69963}
 button[aria-pressed=true]{color:var(--foam);border-color:var(--foam);background:#155754}
 button.primary{background:var(--amber);color:#301f20;border-color:#ffe39c;min-height:48px;flex:1.5;font-size:17px;font-weight:840}
 header{margin-bottom:7px}
@@ -26,21 +26,33 @@ small{display:block;letter-spacing:.09em;text-transform:uppercase}
 #language{display:flex;align-items:center;gap:3px}
 #board{position:relative;overflow:hidden;border-radius:20px;background:#295b5b;box-shadow:0 3px 0 #071821}
 canvas{display:block;width:100%;aspect-ratio:3/2;height:auto}
-#roofs{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,39%);padding-top:5%;box-sizing:content-box}
-#roofs button{display:flex;align-items:end;justify-content:center;border:0;background:none;padding:0;box-shadow:none}
+.portrait{display:block;flex:none;pointer-events:none}
+#roofs{position:absolute;inset:4% 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,41%)}
+#roofs button{position:relative;display:flex;align-items:end;justify-content:center;border:0;background:none;padding:0;box-shadow:none;min-width:0}
 #roofs button:disabled{opacity:1}
-#roofs span{border:1px solid #fff4cc77;background:#10242ff5;border-radius:8px;box-shadow:0 2px 4px #16132860;padding:2px 6px;color:white;font-size:13px;line-height:1.16;white-space:nowrap;font-variant-numeric:tabular-nums}
-#roofs .hot span{background:#902f26}
-#roofs .wet span{background:#026478}
+#roofs span{display:grid;position:relative;min-width:50px;border:1px solid #fff4cc77;background:#10242f;border-radius:0 11px 11px 0;box-shadow:0 2px 4px #16132860;padding:2px 4px 2px 9px;color:white;font-size:12px;line-height:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#roofs strong{font-size:13px}
+#roofs .portrait{z-index:1;margin-right:-6px;border-radius:50%;background:var(--ink);outline:1px solid var(--paper)}
+#roofs .hot span{background:#8d281e}
+#roofs .wet span{background:#02576a}
 #roofs button[aria-pressed=true] span{background:#ffe282;border-color:#fff9da;color:#341c20;box-shadow:0 0 0 2px #482827}
-#roofs button:focus-visible{outline-offset:-4px}
+#roofs button[aria-pressed=true] .portrait{outline:2px solid var(--amber)}
+#roofs button:focus-visible{outline-offset:-4px;box-shadow:inset 0 0 0 6px var(--ink)}
 #roofs .ash span{text-decoration:line-through}
-#roofs .danger span::before{content:'! ';font-weight:950}
+#roofs .danger strong::after{content:' !';font-weight:950}
+#roofs small,#roofs b{position:absolute;font-size:11px;line-height:1.15;letter-spacing:0;text-transform:none;border-radius:6px;padding:2px 4px;background:#301f20;color:var(--amber)}
+#roofs small{bottom:100%;right:0;max-width:80px;white-space:normal}
+#roofs b{top:0;right:3px;box-shadow:0 0 0 1px currentColor}
+#roofs b.nextEmber{color:var(--paper);background:var(--ink)}
+#roofs .ember+.nextEmber{right:auto;left:3px}
 #roofs:empty{display:none}
 #board.flat canvas{opacity:0}
-.flat #roofs button{background:#183f47;border:2px solid var(--ink);align-items:center}
-.flat #roofs .hot{background:#b23d23}
+.flat #roofs button{background:#183f47;border:2px solid var(--ink);padding-bottom:4px}
+.flat #roofs .hot{background:#972e22}
 .flat #roofs .ash{background:#313340}
+.flat .hot::before{content:'▲';position:absolute;top:10%;left:5%;color:#ffe282}
+.flat .hot.danger::before{content:'▲▲▲'}
+.flat .hot[data-scorched=true]::before{content:'▲▲▲▲▲';font-size:10px}
 #where{text-align:center;flex:5;color:var(--amber);font-size:18px}
 #prev,#next{font-size:26px;padding:0;max-width:56px}
 #problem,#report,#lesson,#award{text-align:center;display:block;margin:8px 0;line-height:1.38}
@@ -48,11 +60,26 @@ canvas{display:block;width:100%;aspect-ratio:3/2;height:auto}
 #notice,footer{font-size:13px;text-align:center;margin-top:10px}
 a{color:var(--foam)}
 body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.025em}
-#weather{padding:0 2px 6px;font-size:14px}
-#water{color:#85e7ff}
+#weather{padding:0 2px 7px;font-size:14px;font-variant-numeric:tabular-nums}
+#water{color:#94edff;text-align:center}
+#water span{display:flex;gap:2px;margin:3px 0 0;justify-content:center}
+#water i{width:9px;height:9px;border:1px solid currentColor;border-top-width:2px;border-radius:0 0 3px 3px;transform:perspective(15px) rotateX(-20deg)}
+#water .full{background:currentColor}
 #lost,#warning,#award{color:var(--amber)}
-#forecast{font-weight:700;font-size:13px;color:var(--amber);min-height:25px;gap:4px}
-#voice{display:flex;align-items:center;font:600 15px/1.19 Georgia,serif;min-height:44px;padding:6px 10px;border-radius:4px 13px 13px 13px;background:var(--paper);color:var(--ink)}
+#forecast{display:grid;gap:0;font-size:13px;font-weight:730;color:var(--amber);min-height:38px;margin:3px 0}
+#forecast span{color:var(--paper);font-size:12px;font-weight:550}
+#reply{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:82px;padding:6px 9px 6px 73px;border-radius:16px 16px 16px 4px;background:var(--paper);color:var(--ink);overflow-wrap:anywhere;box-shadow:0 3px #091922}
+#voice{font:700 16px/1.15 Georgia,serif}
+#voice .portrait{position:absolute;left:9px;top:calc(50% - 28px)}
+#reason{font-size:13px;line-height:1.2;font-weight:700;margin-top:3px;color:#13514f}
+#reason:empty{display:none}
+#reply[data-kind=refused] #reason{color:#902f26}
+#reply[data-kind=beat]{background:#ffdf96}
+#guide,#evening{display:flex;align-items:center;gap:5px;margin:5px 0;min-height:50px;padding:3px 4px 3px 9px;background:#103b3b;border-left:3px solid var(--foam);border-radius:5px 12px 12px 5px;font-size:13px;color:var(--foam)}
+#prompt,#evening p{flex:1}
+#guide button,#evening button{font-size:13px;padding:4px 6px;min-width:44px}
+#game[data-step=read] #reply,#game[data-step=send] #send{outline:2px solid var(--foam);outline-offset:2px}
+#game[data-step=pick] #crew .yes{border-color:var(--foam)}
 #pick{margin:6px 0 4px}
 #crew{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 #crew button{position:relative;min-width:0;padding:5px 2px;line-height:1.16;font-size:13px}
@@ -61,9 +88,10 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #crew span{display:block;font-size:12px;color:#c9e3ea;font-weight:550}
 #crew em{display:block;font-style:normal;color:var(--red)}
 #crew .yes em{color:var(--foam)}
+#crew [aria-pressed=true]:not(.yes) em{color:#ffc1a6}
 #crew [aria-pressed=true]{background:#185553;box-shadow:0 0 0 1px var(--foam) inset}
 #crew [aria-pressed=true] b::before{content:'✓';background:none;color:var(--foam);vertical-align:2px;line-height:.5;margin-right:7px}
-#effect{font-size:13px;text-align:center;margin:7px 0 0;min-height:1.3em;font-weight:650}
+#effect{font-size:13px;text-align:center;margin:7px 0 0;min-height:2.6em;font-weight:650}
 #game .row{margin-top:5px}
 #options p{margin:.7em 0;color:#dfefed}
 #options h2,#end h2{margin:13px 0}
@@ -75,8 +103,7 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 @media(min-height:780px){
   #crew button{padding:8px 2px;font-size:14px}
   #crew b{font-size:16px}
-  #forecast,#pick,#effect{font-size:14px;margin:8px 0}
-  #voice{font-size:17px;min-height:54px}
+  #pick,#effect{font-size:14px;margin:6px 0}
 }
 @media(max-height:720px){
   body[data-screen=game] #board{max-width:330px;margin:auto}
@@ -100,25 +127,22 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #jobs{display:flex;gap:4px;margin:4px 0}
 #jobs button{flex:1;padding:3px;font-size:14px}
 #tip{font-size:14px;font-weight:650;color:var(--foam);margin:3px 0}
-#roofs small{color:inherit;letter-spacing:0;text-transform:none}
-#forecast{flex-wrap:wrap}
-#voice{overflow-wrap:anywhere}
 @media(max-height:860px){
   body[data-screen=game] #board{max-width:min(100%,40svh);margin:auto}
   #forecast,#pick,#effect{font-size:13px;margin:4px 0}
-  #voice{font-size:15px;min-height:46px}
+  #voice{font-size:15px}
   #crew button{padding:5px 2px;font-size:13px}
   #crew b{font-size:14px}
 }
 @media(max-height:735px){
   body[data-screen=game] #board{max-width:clamp(270px,39svh,320px)}
   #tip,#forecast,#pick,#effect{font-size:12px}
+  #reply{min-height:70px}
+  #reason{font-size:12px}
   #voice{font-size:14px}
-  #roofs span{font-size:12px;padding:2px}
 }
 
-/* Use the same coat marks as the council. Keep longer entries in the
-   neighbour's own panel so the six names stay together on a phone. */
+/* Six rows fit in 295px. Full memory and tags stay on the detail page. */
 body[data-screen=town] :is(#weather,#board){display:none!important}
 body[data-screen=town] #title{font:900 28px/1.1 Georgia,serif}
 #town,#changes{overflow-wrap:anywhere}
@@ -127,27 +151,72 @@ body[data-screen=town] #title{font:900 28px/1.1 Georgia,serif}
 #town h3{margin:12px 0 5px;font-size:16px}
 #town p,#changes p{margin:6px 0;line-height:1.35;font-size:14px}
 #panel{margin-top:7px;display:grid;gap:5px}
-#panel:focus{outline:none}
 #panel p{margin:2px 0}
 #panel button{text-align:left}
+button:focus-visible,#panel:focus-visible{outline:3px solid white;outline-offset:1px}
 #panel button span{display:block;font-weight:450;font-size:14px}
 #panel .built{color:var(--foam);opacity:1}
-#panel button.built{background:#103b3b}
-.neighbour{display:grid;grid-template-columns:54px minmax(0,1fr) 28px;align-items:center;gap:4px;padding:3px 7px;height:44px}
-.neighbour b::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--coat)}
-.neighbour em{color:var(--foam);font-style:normal;text-align:right}
-.story{background:var(--paper);color:var(--ink);border-radius:3px 12px 12px;padding:10px;font-family:Georgia,serif}
-#panel .story{font-size:16px}
+.neighbour{display:grid;grid-template-columns:36px minmax(0,1fr) 65px;align-items:center;gap:7px;padding:3px 8px;height:45px}
+.neighbour>div{min-width:0}
+.neighbour b{display:flex;gap:7px;align-items:baseline;line-height:1.15}
+.neighbour span,.neighbour small{overflow:hidden;text-overflow:ellipsis}
+.neighbour span{white-space:nowrap;line-height:1.2}
+.neighbour small,.works small{text-transform:none;letter-spacing:normal;color:var(--amber);white-space:nowrap}
+.neighbour em{color:var(--foam);font-size:13px;font-style:normal;text-align:center}
+.neighbour meter{display:block;width:100%;height:11px;accent-color:var(--foam)}
+.profile,.story,#changes>div{display:flex;align-items:center;gap:10px}
+.profile{padding:6px 0}
+#panel .choice span{color:#d1e9ee;margin-top:4px}
+.works{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:3px 0}
+#panel .works button{display:flex;flex-direction:column;align-items:center;text-align:center;font-size:14px;padding:8px 4px;min-width:0;gap:5px}
+.works i{fill:none;display:block;color:var(--paper)}
+.works .built i{fill:#ffce69;color:var(--ink);background:var(--foam);border-radius:50%;padding:3px}
+.works b{min-height:2.5em}
+.works small{white-space:normal}
+#panel button:disabled{opacity:1;background:#142b34;color:#bdd3db;border-color:#516771;box-shadow:none}
+#panel button.built{background:#103b3b;color:var(--foam);border-color:var(--foam)}
+.story{background:var(--paper);color:var(--ink);border-radius:4px 16px 16px;padding:10px;text-align:left;margin:5px 0}
+#panel .story p,#honours .story p,#milestones .story p{font:16px/1.35 Georgia,serif;margin:0}
 #town #nextWatch,#bonuses{font-size:13px;color:var(--foam)}
 #town #dailyRecord{text-align:center;color:#c9e3ea;font-size:13px}
 #continue,#seasonReplay{width:100%;margin-top:5px}
-#changes{background:#10242f;border-radius:12px;padding:8px 12px;text-align:left}
-#changes b{color:var(--foam)}
-#town summary{cursor:pointer;padding:12px 0;min-height:43px}
+#changes{background:#10242f;border-radius:12px;padding:10px 12px;text-align:left;margin:8px 0}
+#changes b{color:var(--foam);min-width:34px}
+#changes>div{margin-top:4px;font-size:14px}
+#town summary{cursor:pointer;padding:12px 0;min-height:44px}
 #town summary:focus-visible{outline:2px solid white}
-.neighbour span,.neighbour small{overflow:hidden;text-overflow:ellipsis}
-.neighbour span{white-space:nowrap;line-height:1.2}
-.neighbour small{text-transform:none;letter-spacing:normal;color:var(--amber)}
+#results .earned,.badge,.dispatch,#dailyStreak{color:var(--amber)}
+#results b{display:inline-block;font-size:18px;line-height:1;min-width:22px}
+#honours>p,#dailyStreak:not(:empty){margin:7px 0}
+#honours .promotion,#town .promotion{margin:9px 0;border:1px solid var(--amber);border-radius:12px;padding:8px 4px;text-align:center;font:800 20px Georgia,serif;background:#422f2b;color:#ffdc8c}
+@keyframes land{from{opacity:0;transform:translateY(-8px) scale(1.6)}to{opacity:1;transform:none}}
+@keyframes arrival{from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  body[data-motion=full] #results .earned{animation:land .25s var(--delay) ease-out both}
+  body[data-motion=full] #voice .portrait{animation:arrival .16s ease-out}
+  body[data-motion=full] :is(.badge,.promotion,.story){animation:arrival .25s ease-out both}
+  body[data-motion=full] .promotion{animation-delay:.32s}
+}
+body[data-motion=still] *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(min-width:900px){
+  body[data-screen=town] main{max-width:640px}
+  body:is([data-screen=game],[data-screen=end]) main{max-width:1080px;display:grid;grid-template-columns:1.15fr 1fr;gap:4px 22px;align-content:start;grid-template-rows:auto auto auto 1fr;padding-top:24px}
+  body:is([data-screen=game],[data-screen=end]) :is(#game,#end){grid-column:2;grid-row:1/5;min-width:0}
+  body:is([data-screen=game],[data-screen=end]) #board{max-width:100%;width:100%;grid-column:1;align-self:start}
+  body:is([data-screen=game],[data-screen=end]) #warning:not([hidden]){grid-column:1}
+}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #crew small{letter-spacing:0;text-transform:none;color:var(--amber);overflow-wrap:anywhere}
 #calls button{font-size:14px}
+
+/* The same two light settings apply to the spoken lines and story pages. */
+body[data-look=dusk] :is(#reply,.story){background:#27263e;color:var(--paper);box-shadow:inset 0 0 0 1px #8983ac}
+body[data-look=dusk] #reply #reason{color:var(--foam)}
+body[data-look=dusk] #reply[data-kind=refused] #reason{color:#ffba99}
+#reply[data-kind=beat]{padding:6px 9px}
+#voice span{display:inline-flex;align-items:center;gap:4px;margin-right:6px;font:700 14px/1.15 system-ui,sans-serif}
+#voice span .portrait{position:static}
+#filmNews:not(:empty){color:var(--amber);font-size:14px;margin:4px 0}
+#game.hasFavour #calls{min-height:44px}
+#game.hasFavour #calls[hidden]{display:flex!important;visibility:hidden}

@@ -6,7 +6,7 @@ import { openSave } from './storage.js';
 import { setup, tonight, launch, launchDry, visit, advance, stamp } from './brigade.js';
 import { dryBoard } from './season.js';
 import { villageState } from './community.js';
-import { showTown, dailyRecord, bonuses, changes } from './town.js';
+import { showTown, dailyRecord, bonuses, changes, achievements, snapshot } from './town.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
@@ -21,7 +21,10 @@ import { campaign, mission, earned } from './campaign.js';
 import { available, nextFire, bestScore } from './progress.js';
 import { names } from './people.js';
 import { village, colors } from './village.js';
-import { tables, speech, label, goalText } from './words.js';
+import { tables, answerWords, label, goalText } from './words.js';
+import { face } from './faces.js';
+import { moments } from './moments.js';
+import { guide } from './guide.js';
 import { audio } from './sound.js';
 
 const page=document;
@@ -42,20 +45,26 @@ for(const card of ['#more','#moreEnd']){
 const prefs = {
   look:['dawn','dusk'], sound:['on','off'], motion:['full','still'], tool:gear,
 };
-const defaults = {look:'dawn',sound:'on',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?'still':'full',tool:'plain'};
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const defaults = {look:'dawn',sound:'on',motion:reduced.matches?'still':'full',tool:'plain'};
 const owner=writer(ownership,window,auto);
 const {data,update,refresh,reload}=openSave(defaults,prefs,auto,()=>warning('storage'),owner);
 function warning(id) { text('warning',t(id)); $('warning').hidden=false; }
 
 const options = settings('bucketline',Object.fromEntries(Object.entries(prefs)
   .map(([id,values])=>[id,{values,live:true,def:()=>data[id]}])),{rec});
-const {cue,snd,music} = audio(()=>owner.active && !auto && data.sound==='on',rec,lang);
+const {cue,snd,music,bed} = audio(()=>owner.active && !auto && data.sound==='on',rec,lang);
 let draw;
 try { draw=village($('village')); } catch(error) { console.error(error); }
 $('board').classList.toggle('flat',!draw);
 
 let screen, previous, daily=false, selected;
-let job='line', news='', call;
+const coach=guide();
+let job='line', call, moment, asked, guiding=false, dirty=true;
+const recap=()=>{ moment=moments(state,t); dirty=true; };
+function ambience() {
+  bed?.(screen==='game' && !film ? state.heat.reduce((sum,h)=>sum+(burning(h)?h:0),0) : null);
+}
 let dry=false, result, checkpointId, tab='people';
 let state, post, pair=[], replies, speaker, pass, film, award;
 const show = screens(['menu','options','game','end','town'],page=>{
@@ -63,6 +72,11 @@ const show = screens(['menu','options','game','end','town'],page=>{
   $('language').hidden=page!=='menu' && page!=='town';
   $('pause').hidden=page==='end' || page==='town';
   text('pause',t(page==='menu'?'options':'pause'));
+  if (page!=='game' && page!=='options') guiding=false;
+  ambience();
+  dirty=true;
+  document.body.dataset.motion=auto?'still':data.motion;
+  document.body.dataset.look=data.look;
   window.scrollTo(0,0);
 });
 const locationName = s => t(villages[s.level]);
@@ -70,7 +84,7 @@ const best = s => bestScore(data,s);
 
 const missionNo = s => dry ? t('season')+' '+data.dry.fires.length+' · '
   : s.fireId ? (mission(s.fireId).index+1)+' · ' : '';
-const motion = () => !auto && data.motion==='full' && draw;
+const motion = () => !auto && !reduced.matches && data.motion==='full';
 const arrow = d => ({1:'→','-1':'←',3:'↓','-3':'↑'}[d] || '');
 function header() {
   const s=state;
@@ -79,7 +93,18 @@ function header() {
   const wind=s.wind[s.turn];
   const both=s.level===4 && s.turn%2===1;
   text('wind',t('wind')+' '+(both?arrow(-wind):'')+arrow(wind)+(s.wind[s.turn+1]?'  › '+arrow(s.wind[s.turn+1]):''));
+  const direction=d=>t(({1:'right','-1':'left',3:'down','-3':'up'})[d]);
+  $('wind').setAttribute('aria-label',[t('wind'),wind&&direction(wind),both&&direction(-wind),
+    s.wind[s.turn+1] && t('windNext')+' '+direction(s.wind[s.turn+1])].filter(Boolean).join(' '));
   text('water',t('water')+' '+s.water+'/'+capacity(s)+(s.outcome?'':' +'+spring(s)));
+  const pips=document.createElement('span');
+  pips.setAttribute('aria-hidden','true');
+  for (let i=0;i<capacity(s);i++) {
+    const pip=document.createElement('i');
+    if (i<s.water) pip.className='full';
+    pips.append(pip);
+  }
+  $('water').append(pips);
   text('lost',t('lostCount')+' '+losses(s)+'/2');
 }
 function goalList(id,s,got) {
@@ -87,9 +112,16 @@ function goalList(id,s,got) {
   $(id).hidden=!m;
   if (!m) return;
   text(id,t(id==='results'?'earned':'targets')+' · '+got.length+'/3');
+  let landed=0;
   for (const goal of m.goals) {
     const line=document.createElement('span');
-    line.textContent=(got.includes(goal)?'★ ':'☆ ')+goalText(t,goal);
+    const star=document.createElement('b'), hit=got.includes(goal);
+    star.textContent=hit?'★ ':'☆ ';
+    if (hit) {
+      star.className='earned';
+      star.style.setProperty('--delay',landed++*140+'ms');
+    }
+    line.append(star,goalText(t,goal));
     $(id).append(line);
   }
 }
@@ -115,7 +147,7 @@ function map() {
     b.id='fire'+m.index;
     b.setAttribute('aria-label',[m.index+1,t(m.id),t(status),(got?.length??0)+'/3'].join(' · '));
     pressed(b,selected===m);
-    b.onclick=()=>{selected=m;menu();};
+    b.onclick=()=>{selected=m;menu();$('fire'+m.index).focus?.({preventScroll:true});};
     $('map').append(b);
   }
 }
@@ -148,6 +180,7 @@ function menu() {
   post=-1;
   state=daily?start({day:utcDay()}):setup(data,selected);
   const locked=!daily && !available(data,selected);
+  recap();
   map();
   text('title',t('title'));
   text('eyebrow',t('subtitle'));
@@ -173,7 +206,7 @@ function menu() {
   text('tool',t('kit')+' · '+t(state.tool));
   $('tool').disabled=daily;
   $('roofs').replaceChildren();
-  if (!draw) roofs();
+  if (daily) roofs();
 }
 $('language').onclick=()=>{setLang(targetOf(lang())); if (screen==='town') town(tab); else menu();};
 $('townLink').onclick=()=>town();
@@ -181,7 +214,7 @@ $('townMap').onclick=()=>{daily=false;menu();};
 $('townDaily').onclick=()=>{daily=true;menu();};
 $('switchMode').onclick=()=>{dry=!dry;town();};
 
-function town(view='people') {
+function town(view='people',before) {
   refresh();
   show('town');
   apply();
@@ -205,22 +238,27 @@ function town(view='people') {
   let buttonText=t(retry?'retry':'forward')+' · '+t(board.fireId);
   if (pending) buttonText=t('resume')+' · '+t(board.fireId);
   else if (dry && (!run || run.over)) buttonText=t('newSeason');
+  const welcome=data.guidance?.step==='evening' && !dry && v.evenings && data.ledger.townWin;
+  $('evening').hidden=!welcome;
+  if (welcome) update(d=>{ d.guidance={step:'done'}; });
   const revision=data.revision;
   const select=id=>town(id);
   const buy=(id,i)=>{
+    const prior=snapshot(data.ledger);
     const ok=update(d=>d.revision===revision && visit(d,dry,id,i));
     if (ok) cue('select'); else warning('conflict');
-    select(view);
+    town(view,ok?prior:null);
   };
   showTown({t,lang:lang(),d:data,v,tab,dry,board,buttonText,select,buy,
-    over:run?.over,survived:run?.survived??0});
+    pending:Boolean(pending),over:run?.over,survived:run?.survived??0});
   $('continue').onclick=()=>{
     if (!dry && pending) load(pending,false);
     else begin(board,false,revision);
   };
   $('seasonReplay').hidden=!s?.outcome;
   $('seasonReplay').onclick=()=>load(save(s),true);
-  $('panel').focus?.({preventScroll:true});
+  achievements('milestones',t,lang(),before,data.ledger);
+  $(view==='people' && !before?'continue':'panel').focus?.({preventScroll:true});
 }
 $('prev').onclick=()=>{selected=campaign[selected.index-1];menu();};
 $('next').onclick=()=>{selected=campaign[selected.index+1];menu();};
@@ -231,6 +269,7 @@ function change(id,value) {
   options.track(id,value,data[id]);
   update(d=>{ d[id]=value; });
   preferences();
+  $('pref-'+id+'-'+value).focus?.({preventScroll:true});
 }
 function preferences() {
   $('prefs').replaceChildren();
@@ -238,9 +277,12 @@ function preferences() {
     const values=prefs[id];
     if (id==='tool' && (previous!=='menu'||daily)) continue;
     const row=document.createElement('p');
+    row.setAttribute('role','group');
+    row.setAttribute('aria-label',t(id==='tool'?'kit':id));
     row.append(t(id==='tool'?'kit':id),document.createElement('br'));
     for (const [i,value] of values.entries()) {
       const b=document.createElement('button');
+      b.id='pref-'+id+'-'+value;
       b.textContent=t(value);
       b.disabled=id==='tool' && i>data.unlocked;
       pressed(b,data[id]===value);
@@ -253,6 +295,7 @@ function preferences() {
 }
 function pause() {
   if (screen!=='menu' && screen!=='game') return;
+  rememberTips();
   previous=screen;
   const m=mission(state.fireId);
   text('rule1',t('rule1',{n:state.sparks[7].length}));
@@ -266,6 +309,7 @@ function pause() {
   }
   snd.hold();
   show('options');
+  $('return').focus?.({preventScroll:true});
   preferences();
   $('leave').hidden=previous!=='game';
   text('leave',t(film?'menu':'leave'));
@@ -275,6 +319,7 @@ function resume() {
   snd.release();
   if (previous==='menu') menu();
   else show('game');
+  $('pause').focus?.({preventScroll:true});
 }
 $('pause').onclick=$('tool').onclick=pause;
 $('return').onclick=resume;
@@ -306,30 +351,52 @@ function roofs(preview) {
     const h=state.heat[i], after=preview?.heat[i];
     b.disabled=Boolean(film || pass || screen!=='game' || h===RUIN);
     b.className=h===RUIN?'ash':burning(h)?'hot'+(h>=SPREAD?' danger':''):state.wet[i]?'wet':'';
-    const label = v => v===RUIN?'×':String(v);
+    const label=v=>v===RUIN?'×':String(v);
     const current=h===0 && state.wet[i]?'≈'+state.wet[i]:label(h);
     const future=preview && h!==after?'→'+label(after):'';
     const tag=document.createElement('span');
-    tag.textContent=names[i]+' '+current+future;
+    b.dataset.scorched=String(h>=9 && h<RUIN);
+    const number=document.createElement('strong');
+    number.textContent=current+future;
+    tag.append(names[i],number);
     const markers=[state.goat===i?t('goat'):'',state.gap===i?t('gap'):'',state.due===i?'♥!':''].filter(Boolean).join(' ');
     if (markers) {
       const mark=document.createElement('small');
       mark.textContent=markers;
       tag.prepend(mark);
     }
-    b.replaceChildren(tag);
-    b.setAttribute('aria-label',names[i]+' '+(h===RUIN?t('ash'):h===0?t(state.wet[i]?'wet':'safe'):h)+future+' '+markers);
+    const mood=moment.moods[i];
+    const portrait=b.children[0];
+    b.replaceChildren(portrait?.getAttribute('data-mood')===mood?portrait:face(i,mood),tag);
+    const status=h===RUIN?t('ash'):h>=SPREAD?t('danger'):h?t('burning'):t('safe');
+    const description=[names[i],labelMood(mood),status,h+future,state.wet[i]?t('wet')+' '+state.wet[i]:'',
+      markers,state.due===i?t('due',{name:names[i]}):''];
+    // Show both waves, even on the same roof. A soak or break can
+    // intercept an incoming ember. Only the preview predicts net heat.
+    if (!state.outcome && h!==RUIN) for (const offset of [0,1]) {
+      const wave=state.sparks[state.turn+offset];
+      const n=wave?.reduce((sum,[j,h])=>sum+(j===i?h:0),0);
+      if (!n) continue;
+      const ember=document.createElement('b');
+      ember.className=offset?'nextEmber':'ember';
+      ember.textContent=(offset?'◇':'✦')+'+'+n;
+      b.append(ember);
+      description.push(t(offset?'emberNext':'emberNow',{n}));
+    }
+    b.setAttribute('aria-label',description.filter(Boolean).join(' · '));
     pressed(b,post===i);
   }
 }
 function selectRoof(i) {
   if (pass||film) return;
+  if (guiding && burning(state.heat[i])) coach.roof();
   post=i;
   selectJob('line');
   cue(replies.some(r=>r.action!==r.plan)?'answer':'select');
 }
 function selectJob(next) {
   if (pass||film) return;
+  asked=true;
   job=next;
   const owner=required(state,post,job);
   pair=owner<0?[]:[owner];
@@ -349,8 +416,10 @@ function toggle(i) {
     replies=council(state,post,job);
   }
   speaker=i;
+  asked=true;
+  if (guiding && pair.length===2) coach.picked();
   renderOrder();
-  cue(replies[i].action===replies[i].plan?'select':'answer',$('crew'+i));
+  cue(replies[i].action===replies[i].plan?'select':'answer',motion()?$('crew'+i):null);
 }
 function order() {
   const [a,b,c]=pair.toSorted((x,y)=>x-y);
@@ -364,6 +433,8 @@ function consult() {
   speaker=required(state,post,job);
   if (speaker<0) speaker=replies.findIndex((r,i)=>r.action==='line' && state.spare[i]);
   if (speaker<0) speaker=replies.findIndex(r=>r.action!==r.plan);
+  if (film && pair.length) speaker=call??pair.find(i=>replies[i].action!==replies[i].plan)??pair[0];
+  if (speaker<0) speaker=post;
   renderOrder();
 }
 function orders(s) {
@@ -377,15 +448,86 @@ function orders(s) {
     b.id='ask'+key;
     b.disabled=Boolean(pass||film);
     pressed(b,key===job);
-    b.onclick=()=>selectJob(key);
+    b.onclick=()=>{
+      selectJob(key);
+      cue('select');
+      $('ask'+key).focus?.({preventScroll:true});
+    };
     $('jobs').append(b);
   }
-  const tip=s.due>=0?t('due',{name:names[s.due]}):job!=='line'?t(job+'Tip')
-    :!s.turn && m?lessons(m):s.turn===1 && m?.goals.includes('spare:1')?t('helpSpare'):'';
+  showGuide();
+  // New actions appear with the roof controls. Environmental changes
+  // wait for the first affected shift, when their forecast is visible.
+  const when={well:1,kiln:5,cape:1};
+  const lesson=m?.lesson;
+  let tip='';
+  if (s.due>=0) tip=t('due',{name:names[s.due]});
+  else if (job!=='line') tip=t(job+'Tip');
+  else if (!film && m && lesson!=='line') {
+    if (!s.turn) tip=[...new Set([lesson==='wind'?lesson:'',...m.rules.filter(k=>!data.seenRules?.includes(k))])]
+      .filter(Boolean).map(k=>t(k+'Tip')).join(' ');
+    if (when[lesson]===s.turn) tip=t(lesson+'Tip');
+  }
+
+  $('game').classList.toggle('hasFavour',Boolean(!film && s.favours?.length));
   text('tip',tip);
   $('tip').hidden=!tip;
 }
+const labelMood=mood=>t('mood'+mood[0].toUpperCase()+mood.slice(1));
+function says(i) {
+  return answerWords(t,replies[i],state.turn,{spare:hasSpare(state,i),
+    promised:job==='promise' && required(state,post,job)===i,called:i===call});
+}
+function replyBubble() {
+  const {beats,moods}=moment;
+  const voice=$('voice');
+  const beat=!film && !pair.length && !asked && beats.length>0;
+  $('reply').dataset.kind=beat?'beat':replies[speaker].verdict;
+  if (beat) {
+    voice.replaceChildren();
+    for (const {i,text} of beats) {
+      const line=document.createElement('span');
+      line.append(face(i,moods[i],32),text);
+      voice.append(line);
+    }
+    text('reason','');
+  } else {
+    const words=says(speaker);
+    voice.textContent=words.quote;
+    voice.prepend(face(speaker,moods[speaker],56));
+    text('reason',words.detail);
+  }
+  text('filmNews',film?beats.map(b=>b.text).join(' · '):'');
+}
+function showGuide() {
+  const prompt=guiding?coach.prompt(state,pair,speaker,t):'';
+  $('guide').hidden=!prompt;
+  $('skip').disabled=$('readAnswer').disabled=false;
+  $('readAnswer').hidden=coach.step!=='read';
+  text('prompt',prompt);
+  $('game').dataset.step=prompt?coach.step:'';
+}
+function rememberTips() {
+  if (guiding) update(coach.store);
+}
+$('readAnswer').onclick=()=>{
+  coach.read();
+  showGuide();
+  $('send').focus?.();
+};
+$('skip').onclick=()=>{
+  coach.skip();
+  rememberTips();
+  showGuide();
+  $('roofs'+post).focus?.();
+};
+$('skipEvening').onclick=()=>{
+  $('evening').hidden=true;
+  $('tabpeople').focus?.();
+};
+addEventListener('pagehide',rememberTips,true);
 function renderOrder() {
+  dirty=true;
   header();
   text('bonuses',bonuses(t,state));
   const s=state;
@@ -394,13 +536,11 @@ function renderOrder() {
     s.sparks[next].map(([i,h])=>names[i]+' +'+h).join(' / ');
   $('forecast').replaceChildren(wave);
   const thresholds=document.createElement('span');
-  thresholds.textContent=t('heat');
+  thresholds.textContent=t('heat')+' · '+t('emberKey');
   $('forecast').append(thresholds);
   orders(s);
-  const says=i=>i===call?names[i]+' — “'+t('agree')+'”':speech(t,replies[i],names[post],hasSpare(s,i),job==='promise' && required(s,post,job)===i);
-  const who=call!==undefined?says(call):speaker>=0?says(speaker):t(s.heat[post]?'warn':'prepare');
-  text('voice',news && !pair.length?news:who);
-  $('pick').replaceChildren(t(job==='river'?'pickRiver':'pick'));
+  replyBubble();
+  $('pick').replaceChildren(t(job==='river'?'pickRiver':'pick',{name:names[post]}));
   const stats=document.createElement('span');
   stats.textContent=t('stats');
   $('pick').append(stats);
@@ -419,6 +559,8 @@ function renderOrder() {
       replies=council(state,post,job,call);
       speaker=i;
       renderOrder();
+      cue(call===i?'select':'answer');
+      $('call'+i)?.focus?.({preventScroll:true});
     };
     calls.append(b);
   }
@@ -430,7 +572,8 @@ function renderOrder() {
     b.disabled=Boolean(film || pass);
     const mark=[s.favours?.includes(i)?t('favour'):'',s.prep?.covers?.includes(i)?t('cover'):'',
       s.prep?.restored?.includes(i)?t('restored'):''].filter(Boolean).join(' · ');
-    b.setAttribute('aria-label',mark+' '+says(i)+' '+t(r.action)+' ⚡'+s.energy[i]+' ♥'+s.trust[i]);
+    const {quote,detail}=says(i);
+    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),mark,t('energy')+' '+s.energy[i],t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
     pressed(b,pair.includes(i));
     b.replaceChildren();
     if (mark) {
@@ -468,6 +611,7 @@ function renderOrder() {
   $('send').parentElement.hidden=Boolean(film);
   $('film').hidden=!film;
   $('back').disabled=s.turn===0;
+  $('advance').disabled=false;
   $('send').disabled=!ready || Boolean(pass);
   text('send',t(ready?(job==='river'?'sendThree':'send'):['','one','two','three'][size()-pair.length]));
   text('fill',t('fill')+(s.due>=0?' · ♥→0':''));
@@ -493,7 +637,9 @@ function begin(s,resuming=false,revision=data.revision) {
   $('board').hidden=false;
   if (!daily) selected=mission(s.fireId)??campaign[s.level*3];
   film=pass=null;
-  news='';
+  coach.begin(data);
+  guiding=!auto && !dry && s.fireId==='buckets' && coach.step!=='done';
+  recap();
   award='';
   snd.unlock();
   cue('bell');
@@ -502,8 +648,10 @@ function begin(s,resuming=false,revision=data.revision) {
   if (!dry) rec?.start({...options.snapshot(),...music.snapshot(),mode:s.day?'daily':'campaign',...board});
   show('game');
   nextOrder();
+  $('title').focus?.({preventScroll:true});
 }
 function nextOrder() {
+  asked=false;
   pair=[];
   job='line';
   const ember=state.sparks.slice(state.turn).flat().find(([i])=>state.heat[i]!==RUIN);
@@ -518,28 +666,37 @@ function commit(move) {
   if (!dry) rec?.event('order',{move,actions:plan.actions,reasons:crew(move).map(i=>replies[i].reason),heat:next.heat,water:next.water});
   if (!update(d=>{
     if (stamp(d,state,dry)!==checkpointId) return false;
+    const before=next.outcome?snapshot(d.ledger):null;
     result=advance(d,next,dry);
+    result.before=before;
+    if (guiding) {
+      if (move.length || next.outcome || coach.step==='evening') coach.sent(state);
+      coach.store(d);
+    }
   })) return conflict();
   checkpointId=stamp(data,next,dry);
-  cue('pass');
+  cue(plan.cool.some(Boolean)?'pass':'select');
   pair=crew(move);
-  pass={plan,next,u:0};
-  if (!move.length || !motion()) settle();
-  else renderOrder();
+  pass={plan,next,u:0,at:performance.now()};
+  if (!move.length || !motion() || !draw) return settle();
+  // Keep the committed preview in place until the water lands.
+  for (const b of page.querySelectorAll('#roofs button,#game button')) b.disabled=true;
 }
 function settle() {
   const old=state;
   state=pass.next;
-  const due=pass.plan.due;
+  const {plan}=pass;
   pass=null;
-  const lastLoss=sites.findIndex(i=>state.heat[i]===RUIN && old.heat[i]!==RUIN);
-  news=lastLoss>=0?t('ruined',{name:names[lastLoss]})+(old.goat===lastLoss&&!state.rescued?' '+t('gone'):'')
-    :state.broken>old.broken?t('broken',{name:names[old.due>=0?old.due:due]})
-    :state.kept>old.kept?t('kept',{name:names[old.due]})
-    :state.rescued&&!old.rescued?t('freed'):'';
-  cue(lastLoss>=0?'fall':'splash');
-  if (!state.outcome) nextOrder();
-  else finish();
+  recap();
+  if (plan.cool.some(Boolean)) cue('splash');
+  if (sites.some(i=>plan.cool[i] && burning(old.heat[i]))) cue('hiss');
+  if (losses(state)>losses(old)) cue('fall');
+  if (state.kept>old.kept) cue('kept');
+  if (state.outcome) return finish();
+  ambience();
+  nextOrder();
+  if (document.activeElement===document.body || ['send','fill'].includes(document.activeElement?.id))
+    $('roofs'+post).focus?.();
 }
 $('send').onclick=()=>commit(order());
 $('fill').onclick=()=>commit([]);
@@ -553,7 +710,8 @@ function finish() {
     const {gearWon}=result;
     if (gearWon) award=t('gearWon',{tool:t(gearWon)});
     if (!dry && !s.day && s.outcome==='won' && !nextFire(data)) award=t('complete');
-    cue(s.outcome==='won'?'won':'fall');
+    if (s.outcome==='won') cue('won');
+    else if (losses(s)<2) cue('lost');
   }
   const replaying=Boolean(film);
   show('end');
@@ -562,14 +720,16 @@ function finish() {
   header();
   roofs();
   text('outcome',t(s.outcome==='won'?'fireOut':losses(s)>=2?'defeat':'late'));
-  changes(t,lang(),replaying?null:result);
+  changes(t,replaying?null:result,moment);
+  achievements('honours',t,lang(),result?.before,data.ledger);
+  text('dailyStreak',s.day?dailyRecord(t,data):'');
   $('lesson').hidden=dry;
   $('retry').hidden=dry;
   const revision=data.revision;
   $('retry').onclick=()=>begin(s.fireId?setup(data,mission(s.fireId),s.seed):start(s),false,revision);
   const summary=t('result',{n:6-losses(s),turns:s.turn,points:score(s)})+' · '+t('best',{n:best(s)});
   text('report',dry ? t('survived',{n:result?.survived??tonight(data,true).survived,best:data.ledger.dryBest})
-    : summary+(s.day?' · '+dailyRecord(t,data):''));
+    : summary);
   text('lesson',t('damage',{n:s.damage,trust:s.trust.reduce((a,b)=>a+b)*5,water:s.water*3,
     saved:(6-losses(s))*200, win:s.outcome==='won'?1000:0, time:15*(LIMIT-s.turn)}));
   goalList('results',s,earned(s));
@@ -584,16 +744,19 @@ function load(record,watch) {
       result=null;
       film=record;
       $('board').hidden=false;
-      news='';
+      guiding=false;
       show('game');
       frame(0);
     } else if (restored.outcome) {
       $('board').hidden=false;
       if (!update(d=>{
         if (stamp(d,restored,false)!==JSON.stringify(record)) return false;
+        const before=snapshot(d.ledger);
         result=advance(d,restored,false);
+        result.before=before;
       })) return conflict();
       state=restored;
+      recap();
       award='';
       finish();
     } else begin(restored,record);
@@ -604,16 +767,13 @@ function load(record,watch) {
 }
 function frame(turn) {
   state=replay({...film,moves:film.moves.slice(0,turn)});
+  recap();
   const move=film.moves[turn];
   if (!move) return finish();
   post=move[0]??hottest(state);
   job=move[3]??'line';
   pair=crew(move);
   consult();
-  if (pair.length) {
-    speaker=pair.find(i=>replies[i].action!=='line')??pair[0];
-    renderOrder();
-  }
 }
 $('review').onclick=()=>load(save(state),true);
 $('advance').onclick=()=>frame(state.turn+1);
@@ -621,15 +781,16 @@ $('back').onclick=()=>frame(state.turn-1);
 
 let last=0, time=0;
 function animate(now) {
-  const dt=Math.min(.1,(now-last)/1000);
-  if (owner.active && screen!=='options' && screen!=='town' && !document.hidden && dt>=1/45) {
+  if (owner.active && screen!=='options' && !$('board').hidden && !document.hidden && (dirty || motion() || pass)) {
+    const dt=Math.min(.1,(now-last)/1000);
     last=now;
     if (motion()) time+=dt;
     if (pass) {
-      pass.u+=dt/.85;
+      pass.u=Math.max(0,(now-pass.at)/480);
       if (pass.u>=1 || !motion()) settle();
     }
     draw?.(state,post,pair,time,motion()?dt:1,data.look,pass,replies);
+    dirty=false;
   }
   requestAnimationFrame(animate);
 }
@@ -638,6 +799,7 @@ function ownership(owns) {
   $('elsewhere').hidden=owns || auto;
   if (!owns) {
     screen=page.body.dataset.screen='elsewhere';
+    bed?.(null);
     snd.hold();
     text('busy',t('busy'));
     text('take',t('take'));
