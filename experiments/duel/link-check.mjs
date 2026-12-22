@@ -132,9 +132,12 @@ async function run(hostEngine, guestEngine) {
     assert.equal(a1.link.mismatch, null); assert.equal(b1.link.mismatch, null);
     assert.ok(a1.winner === 0 || a1.winner === 1 || a1.winner === -1);
     // The host plays in English, the guest in Turkish (the end card is translated since 2026-11-29).
-    const word = (p, w) => w < 0 ? 'Draw!' : w === p ? 'You win!' : 'So close!';
-    const kelime = (p, w) => w < 0 ? 'Berabere!' : w === p ? 'Kazandın!' : 'Az kalsın!';
+    const close = Math.abs(a1.score[0] - a1.score[1]) === 1;
+    const word = (p, w) => w < 0 ? 'Draw!' : w === p ? 'You win!' : close ? 'So close!' : 'Good game';
+    const kelime = (p, w) => w < 0 ? 'Berabere!' : w === p ? 'Kazandın!' : close ? 'Az kalsın!' : 'İyi oyundu';
     assert.equal(await A.page.locator('#endT0').textContent(), word(0, a1.winner)); assert.equal(await B.page.locator('#endT0').textContent(), kelime(1, a1.winner));
+    assert.equal(await A.page.textContent('#score0'), `You ${a1.score.join('–')} Friend`);
+    assert.equal(await B.page.textContent('#score0'), `Sen ${b1.score[1]}–${b1.score[0]} Arkadaşın`);
     const kinds = new Set(a1.duels.map(d => d.kind));
     console.log(`     ${tag}: match 1 ${a1.score.join('-')} after ${a1.link.tick} ticks, identical on both; duels ${a1.duels.map(d => d.kind).join(', ')}; stalls host ${a1.link.stalls}, guest ${b1.link.stalls}; delay now ${a1.link.delayNow}/${b1.link.delayNow}`);
     await shot(B.page, `${tag}-guest-end`);

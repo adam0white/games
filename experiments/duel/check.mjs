@@ -11,6 +11,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { KINDS, LAUNCH } from './sim.js';
+import { playFocus } from '../kit/check/keys.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
 const SHOTS = process.env.SHOTS || '/private/tmp/night-duel';
@@ -35,6 +36,9 @@ const capture = (page, path) => page.screenshot({ path, scale: 'css', timeout: 9
 let cur = null;
 const state = (page = cur) => page.evaluate(() => window.duelState());
 async function until(page, fn, what, ms = 15000, arg) { try { await page.waitForFunction(fn, arg, { timeout: ms }); } catch { throw new Error(`timed out waiting for: ${what}`); } }
+async function step(name, act) {
+  try { await act(); } catch (cause) { throw new Error(`${name}: ${cause.message}`, { cause }); }
+}
 
 // Fingers on the glass. Each has an id; several can be down at once.
 // Chromium: CDP Input.dispatchTouchEvent: touchStart and touchMove carry every active point, touchEnd the point that lifts
@@ -349,6 +353,9 @@ async function run(page, phone, engine) {
   st = await state();
   assert.equal(st.screen, 'end', 'the two-player match ends');
   assert.equal(st.winner, 0, `the faster thumb wins every duel (${st.score.join('-')})`);
+  for (const i of [0, 1]) {
+    assert.equal(await page.textContent(`#score${i}`), `You ${st.score[i]}–${st.score[1 - i]} Friend`, 'each player sees their score first');
+  }
   const ptr = await page.evaluate(() => window.__ptr);
   const downs = new Set(ptr.filter(p => p[0] === 'pointerdown').map(p => p[1]));
   assert.ok(downs.size >= 3, `separate pointer ids reached the page (${[...downs].join(', ')})`);
@@ -633,6 +640,7 @@ async function desktop(browser) {
   const st = await state(page);
   assert.equal(st.screen, 'end', 'the keyboard plays a match to the end');
   assert.equal(st.winner, 0, 'Space taps beat the rank-0 bot at tug');
+  assert.equal(await page.textContent('#score0'), `You ${st.score.join('–')} Bot`);
   await sleep(500);
   await capture(page, join(SHOTS, 'desktop-end.png'));
   // the mouse drags a paddle
@@ -646,10 +654,24 @@ async function desktop(browser) {
   await capture(page, join(SHOTS, 'desktop-hockey.png'));
   await page.mouse.up();
   await page.goto(`${base}/duel/?seed=3&only=swipe&fast=1`);
-  await page.click('#play');
+  await step('Enter starts Beetle race and focuses the board', () => playFocus(page, '#play', '#c'));
   await until(page, () => window.duelState().phase === 'play', 'desktop swipe');
-  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.getByRole('application', { name: /Beetle race.*17 flicks.*17s.*You 0–0 Friend/ }).count(), 1);
+  assert.match(await page.getAttribute('#c', 'aria-description'), /Space or ↑/);
+  const race = await presentation(page);
+  assert.deepEqual(race.labels.filter(l => /^0\/17 · \d+s left$/.test(l.text)).map(l => l.direction), [1, -1], 'both players see the race clock');
+  await step('ArrowUp flicks the beetle', () => page.keyboard.press('ArrowUp'));
   await until(page, () => window.duelState().d.strokes[0] === 1, 'ArrowUp scores a swipe');
+  await until(page, () => { const { d } = window.duelState(); return d.t - d.last[0] > 1; }, 'the race clock advances after ArrowUp');
+  await step('Space flicks the beetle', () => page.keyboard.down('Space'));
+  await until(page, () => window.duelState().d.strokes[0] === 2, 'Space scores a swipe');
+  await until(page, () => { const { d } = window.duelState(); return d.t - d.last[0] > 0.3; }, 'Space stays down past the flick cooldown');
+  await step('Space auto-repeat', () => page.keyboard.down('Space'));
+  await step('Release Space after the flick', () => page.keyboard.up('Space'));
+  await until(page, () => window.duelState().phase === 'result', 'Beetle race times out', 30000);
+  assert.deepEqual((await state(page)).d.strokes, [2, 0], 'holding Space gives no extra flicks');
+  assert.equal((await presentation(page)).labels.filter(l => l.text.includes('Time’s up!')).length, 2);
+  assert.match(await page.textContent('#duelStatus'), /Time’s up!.*You 1–0 Friend/);
   await page.goto(`${base}/duel/?seed=3&only=launch&fast=1`);
   await page.click('#play');
   await until(page, () => window.duelState().phase === 'play', 'desktop launch');
