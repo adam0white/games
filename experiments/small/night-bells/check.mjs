@@ -371,7 +371,7 @@ async function run(name) {
     assert.notEqual(rules(await snapshot(page)).hits, 99999, 'snapshot cannot alter rules');
     await touch(page, '#sound1'); const sound = (await snapshot(page)).saved.sound;
     assert.notEqual(sound, save1.sound, 'menu sound button changes preference');
-    await touch(page, "#levels button[data-level='2']");
+    await touch(page, "#chapters button[data-chapter='1']"); await touch(page, "#levels button[data-level='2']");
     await touch(page, '#pause'); await touch(page, '#sound2');
     assert.equal((await snapshot(page)).saved.sound, save1.sound, 'pause sound button shares preference');
     await touch(page, '#resume');
@@ -557,7 +557,7 @@ async function run(name) {
       const seeded = () => { try {
         if (localStorage.getItem('night-bells:save')) return;
         localStorage.setItem('hf-lab-send-localhost', '1');
-        localStorage.setItem('night-bells:save', JSON.stringify({ v: 1, stars: [3, 2, 0, 0, 0, 0, 0, 0], best: 120, sound: false, tries: 7, look: 'amber' }));
+        localStorage.setItem('night-bells:save', JSON.stringify({ v: 1, stars: [3, 2, 1, 1, 1, 1, 1, 1], best: 120, sound: false, tries: 7, look: 'amber' }));
         localStorage.setItem('night-bells:more', JSON.stringify({ v: 1, stars: Array(16).fill(0) }));
         localStorage.setItem('night-bells:daily', JSON.stringify({ v: 1, day: '2026-11-24', plays: 2, best: 310, won: true, rings: 28, together: 4, misses: 1, peal: [[0, 9], [1, 12]] }));
       } catch {} };
@@ -589,7 +589,7 @@ async function run(name) {
       let st = await snapshot(page);
       assert.equal(st.setting.bells, 'normal', 'slow bells: the default is normal speed'); assert.equal(st.slow, false);
       assert.equal(await page.locator('#bells').textContent(), 'Bells: normal'); assert.equal(await page.locator('#bells').getAttribute('aria-pressed'), 'false');
-      await touch(page, "#levels button[data-level='2']");
+      await touch(page, "#chapters button[data-chapter='1']"); await touch(page, "#levels button[data-level='2']");
       assert.match(await cueOf(page), /^Two lengths/, 'arc lesson: the night opens with its idea');
       await page.evaluate(() => window.bellsAdvance(10));
       assert.match(await cueOf(page), /arc is the bell’s swing.*Mistimed taps shrink it.*runs out, the night ends/, 'arc lesson: night 2 teaches the decay rule in play');
@@ -627,6 +627,13 @@ async function run(name) {
       assert.ok(await page.evaluate(() => { const el = document.getElementById('paused'), card = el.firstElementChild.getBoundingClientRect(); return el.scrollWidth <= el.clientWidth && card.top >= 0; }), 'legend: the open card can be reached from its top');
       await shot(page, `${name}-10-pause-legend`);
       await page.locator('#how summary').click(); await touch(page, '#quit'); await menu(page);
+      // STEP low bell before the idea: night 9 starts low, and two mistimed taps in its first second bring the warning
+      // while the night's idea would still be showing (review 2026-12-22: the bell faded at 4 s with no warning).
+      await touch(page, "#chapters button[data-chapter='2']"); await touch(page, "#levels button[data-level='9']");
+      await page.evaluate(() => { for (const at of [.1, .35, 1]) { while (window.bellsState().t < at) window.bellsAdvance(1 / 120); if (at < 1) dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); } });
+      st = await snapshot(page); assert.equal(st.misses, 2); assert.equal(st.screen, 'play'); assert.ok(st.t < 3, 'night 9 is still inside its idea');
+      assert.match(await cueOf(page), /^Bell 1 is swinging low/, 'low bell: the warning comes before the idea line');
+      await touch(page, '#pause'); await touch(page, '#quit'); await menu(page);
 
       // STEP slow bells: a setting; a slow run is half speed and saves nothing.
       const before = await dump(page), homeBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}')['night-bells']);
@@ -635,7 +642,7 @@ async function run(name) {
       assert.equal(await page.evaluate(() => localStorage.getItem('night-bells:set:bells')), 'slow', 'slow bells: kept under its own new key');
       assert.match(await page.locator('#best').textContent(), /practice: no stars, best or daily result/, 'slow bells: the menu says what slow means');
       await geometry(page, 'menu with slow bells'); await shot(page, `${name}-11-menu-slow`);
-      await touch(page, "#levels button[data-level='2']");
+      await touch(page, "#chapters button[data-chapter='1']"); await touch(page, "#levels button[data-level='2']");
       const pace = await page.evaluate(async () => { const a = window.bellsState().t, t0 = performance.now(); await new Promise(done => setTimeout(done, 1500)); return (window.bellsState().t - a) / ((performance.now() - t0) / 1000); });
       assert.ok(pace > .3 && pace < .56, `slow bells: the bells' clock runs at half speed (measured ${pace.toFixed(3)})`);
       assert.equal((await snapshot(page)).slow, true);
@@ -643,7 +650,7 @@ async function run(name) {
       const slowWin = await acceleratedWin(page, 'slow 2');
       st = await snapshot(page);
       assert.deepEqual(await dump(page), before, 'slow bells: a won slow night leaves the save, more, daily, music and hint keys byte for byte');
-      assert.deepEqual(st.saved.stars, [3, 2, 0, 0, 0, 0, 0, 0], 'slow bells: no star'); assert.equal(st.saved.tries, JSON.parse(before['night-bells:save']).tries, 'slow bells: tries not counted');
+      assert.deepEqual(st.saved.stars, [3, 2, 1, 1, 1, 1, 1, 1], 'slow bells: no star'); assert.equal(st.saved.tries, JSON.parse(before['night-bells:save']).tries, 'slow bells: tries not counted');
       assert.match(await page.locator('#endPractice').textContent(), /practice run at half speed: no stars, no best and no daily result/, 'slow bells: the result card says so plainly');
       assert.ok(await page.locator('#endPractice').isVisible()); assert.equal(await page.locator('#endLabel').textContent(), 'Slow bells · practice');
       assert.equal((await page.locator('#next').textContent()).trim(), 'Normal speed ▶', 'slow bells: after a slow win the way on is normal speed');
@@ -654,8 +661,27 @@ async function run(name) {
       assert.equal(practice.data.start.bells, 'slow', 'slow bells: the run record carries the setting'); assert.equal(practice.data.start.pace, .5);
       assert.ok(!practice.data.events.some(e => e.type === 'level-complete'), 'slow bells: no level-complete event');
       assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}')['night-bells']))?.wins ?? 0, homeBefore?.wins ?? 0, 'slow bells: not a win on the home');
+      // STEP the card's buttons start the speed they name, whatever another tab stored meanwhile.
+      const speed = () => page.evaluate(async () => { const a = window.bellsState().t, t0 = performance.now(); await new Promise(done => setTimeout(done, 1200)); return (window.bellsState().t - a) / ((performance.now() - t0) / 1000); });
+      await page.evaluate(() => localStorage.setItem('night-bells:set:bells', 'normal')); // another tab chose Normal
+      await touch(page, '#retry');
+      st = await snapshot(page); assert.equal(st.slow, true, 'Again after practice is practice'); assert.equal(st.level, 2);
+      let measured = await speed(); assert.ok(measured > .3 && measured < .56, `Again after practice runs at half speed (${measured.toFixed(3)})`);
+      await acceleratedWin(page, 'slow 2 again');
+      assert.deepEqual({ ...(await dump(page)) }, before, 'Again after practice saves nothing');
+      await page.evaluate(() => localStorage.setItem('night-bells:set:bells', 'slow')); // another tab chose Slow
+      await touch(page, '#next');
+      st = await snapshot(page); assert.equal(st.slow, false, 'Normal speed after practice is a normal run'); assert.equal(st.level, 2); assert.equal(st.setting.bells, 'normal');
+      assert.equal(st.saved.tries, JSON.parse(before['night-bells:save']).tries + 1, 'Normal speed: the run is counted');
+      measured = await speed(); assert.ok(measured > .8 && measured < 1.1, `Normal speed runs at full speed (${measured.toFixed(3)})`);
+      await acceleratedWin(page, 'normal 2 after practice');
+      assert.ok(await page.locator('#endPractice').isHidden(), 'Normal speed: its result is a scored card');
+      await delay(600);
+      assert.equal(assertRun(page.context().lab, 'night-bells', { outcomes: ['won'], summaryKeys: ['level', 'stars'] }).data.start.bells, 'normal', 'Normal speed: the run is recorded as a normal win');
+      await touch(page, '#toMenu'); await menu(page); await touch(page, '#bells');
+      const again = await dump(page); for (const k of KEYS) before[k] = again[k]; // the scored run in between moved tries; practice below must leave this
       // The daily and Endless at slow speed.
-      await touch(page, '#toMenu'); await menu(page); await touch(page, '#daily');
+      await touch(page, '#daily');
       assert.equal(rules(await snapshot(page)).daily, '2026-11-24'); assert.equal((await snapshot(page)).slow, true);
       await acceleratedWin(page, 'slow daily');
       assert.deepEqual(await dump(page), before, 'slow bells: a won slow daily leaves the daily record byte for byte');
@@ -680,6 +706,19 @@ async function run(name) {
       await touch(fresh, '#bells'); await touch(fresh, '#play');
       await acceleratedWin(fresh, 'slow 1');
       assert.deepEqual(await fresh.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('night-bells')).sort()), ['night-bells:set:bells'], 'slow bells: practice on a fresh device makes no save, hint or daily key');
+      // The hint is still there for the normal run: its first true ring puts it away for good (review 2026-12-22).
+      await touch(fresh, '#next');
+      await fresh.evaluate(() => { let last = -9; for (let k = 0; k < 6000 && window.bellsState().hits < 1; k++) { const st = window.bellsState(); if (st.views[0].ready && st.t - last >= .15) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); last = st.t; } window.bellsAdvance(1 / 120); } });
+      assert.equal((await snapshot(fresh)).slow, false); assert.equal(await fresh.evaluate(() => localStorage.getItem('night-bells:hint')), '1', 'hint: a true ring at normal speed after practice is remembered');
+      // Landscape (844 x 390): the menu still says what Slow means.
+      await touch(fresh, '#pause'); await touch(fresh, '#quit'); await menu(fresh);
+      await rotate(fresh, { width: 844, height: 390 });
+      assert.ok(await fresh.locator('#best').isHidden(), 'landscape: no best line at normal speed');
+      await touch(fresh, '#bells');
+      assert.ok(await fresh.locator('#best').isVisible(), 'landscape: the practice warning shows when Slow is chosen'); assert.match(await fresh.locator('#best').textContent(), /practice: no stars/);
+      await geometry(fresh, 'landscape slow menu');
+      assert.ok(await fresh.evaluate(() => { const m = document.getElementById('menu'); return m.scrollHeight <= m.clientHeight; }), 'landscape: the slow menu does not scroll');
+      await shot(fresh, `${name}-16-landscape-menu-slow`);
       await fresh.context().close();
       // Turkish at 320 x 568: the slow menu and the practice card fit.
       const tr = await context(seeded, '?test=1&lang=tr');
@@ -687,7 +726,7 @@ async function run(name) {
       await touch(tr, '#bells'); assert.equal(await tr.locator('#bells').textContent(), 'Çanlar: yavaş');
       const over = async label => { const r = await tr.evaluate(() => [...document.querySelectorAll('.screen.on')].map(el => el.scrollHeight - el.clientHeight).concat(document.documentElement.scrollHeight - innerHeight)); assert.ok(r.every(x => x <= 0), `${label}: nothing scrolls (${r})`); };
       await over('320x568 Turkish slow menu'); await geometry(tr, '320x568 Turkish slow menu'); await shot(tr, `${name}-14-tr-320-menu-slow`);
-      await touch(tr, "#levels button[data-level='2']"); await acceleratedWin(tr, 'slow 2 tr');
+      await touch(tr, "#chapters button[data-chapter='1']"); await touch(tr, "#levels button[data-level='2']"); await acceleratedWin(tr, 'slow 2 tr');
       assert.match(await tr.locator('#endPractice').textContent(), /Yarı hızda bir alıştırma/); await over('320x568 Turkish practice card'); await geometry(tr, '320x568 Turkish practice card'); await shot(tr, `${name}-15-tr-320-slow-result`);
       await tr.context().close();
       console.log(`${name}: TESTER FEATURES dot and arc lessons, low-bell cue, fail card ${line.split(' · ').slice(0, 2).join(' · ')}, legend, slow bells ${pace.toFixed(2)}x against ${normal.toFixed(2)}x, slow night ${JSON.stringify({ hits: slowWin.hits, seconds: slowWin.simulationSeconds })} saved nothing`);

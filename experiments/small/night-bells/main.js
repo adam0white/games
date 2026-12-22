@@ -170,6 +170,7 @@ function drawMenu() {
     b.setAttribute('aria-label', t(done ? 'levelDone' : 'level', { n: i }));
     b.onclick = () => { selected = i; start(i, false); }; $('levels').append(b);
   }
+  $('best').className = set.get('bells') === 'slow' ? 'warn' : ''; $('menu').dataset.slow = set.get('bells') === 'slow' ? '1' : ''; // shown in landscape too, where the best line is left out
   $('best').textContent = set.get('bells') === 'slow' ? t('slowMenu') : t('best', { n: save.best }) + (daily.plays ? ' · ' + t('dailyBest', { n: daily.best }) : '');
   $('play').setAttribute('aria-label', t('play', { n: selected }));
   labels();
@@ -180,13 +181,14 @@ function startSong() {
   const on = save.sound && musicOn;
   if (song) { if (on) { song.start(s.seed); songAt = 0; songRun = s; } song.set({ on, progress: 0, danger: 0, light: 1 }); }
 }
-function start(level, endless, isDaily = false) {
+// pace: 'slow' or 'normal' when a result-card button names the speed; else the setting as it is now.
+function start(level, endless, isDaily = false, pace = set.get('bells')) {
   recEnd('quit'); stopReplay();
   if (isDaily) selectDay();
   picture = null;
   const seed = isDaily ? dayNumber(today) : Number(query.get('seed')) || ((save.tries + 1) * 9137);
   s = isDaily ? create(1, seed, false, dailySpec(today)) : create(level, seed, endless);
-  slow = set.get('bells') === 'slow';
+  slow = pace === 'slow'; rangSlow = false;
   if (!slow) { save.tries++; store(); }
   queue = []; activePointer = null; fx = []; strikes = []; burst = 0; accumulator = 0; ropeFlash = 0; pops.fill(0); last = performance.now();
   snd.unlock(); snd.release(); startSong();
@@ -205,13 +207,14 @@ function cue() {
   let key = '', n = 0;
   if (mode === 'play') {
     const full = !s.endless && s.lights >= s.target, campaign = !s.daily && !s.endless;
-    if (full && s.hold && !s.over) key = s.wake && !s.woke ? 'heldWake' : s.chords < s.chordNeed ? 'heldChord' : s.harmony < s.need ? 'held' : '';
+    // A bell about to fall quiet comes before every other line, the night's idea too (night 9 can fade in four seconds).
+    n = s.over ? 0 : lowBell() + 1;
+    if (n) key = 'lowBell';
+    else if (full && s.hold && !s.over) key = s.wake && !s.woke ? 'heldWake' : s.chords < s.chordNeed ? 'heldChord' : s.harmony < s.need ? 'held' : '';
     else if (s.t < 9 && !(s.level === 1 && campaign)) key = ideaKey();
-    // The lessons the fail card used to give first: the dot (night 1, after the first ring), the arc (night 2, after
-    // its idea), and a bell that is swinging low (any night, while it is low).
+    // The lessons the fail card used to give first: the dot (night 1, after the first ring) and the arc (night 2, after its idea).
     if (!key && !s.over) {
-      n = lowBell() + 1;
-      key = n ? 'lowBell' : campaign && s.level === 2 && s.t < 19 ? 'teachSwing' : campaign && s.level === 1 && s.hits > 0 && s.hits < 6 ? 'teachDot' : '';
+      key = campaign && s.level === 2 && s.t < 19 ? 'teachSwing' : campaign && s.level === 1 && s.hits > 0 && s.hits < 6 ? 'teachDot' : '';
     }
   }
   if (key + n === cueKey) return;
@@ -364,17 +367,24 @@ for (const id of ['music1','music2']) $(id).onclick = () => {
 };
 $('play').onclick = () => start(selected, false); $('endless').onclick = () => start(1, true); $('daily').onclick = () => start(1, false, true);
 $('pause').onclick = pause; $('resume').onclick = resume; $('quit').onclick = menu; $('toMenu').onclick = menu;
-const again = () => s.daily ? start(1, false, true) : start(s.level, s.endless);
-$('retry').onclick = again;
+// A result card's buttons start the speed they name: Again and Try again keep this run's speed, whatever another tab
+// has stored since; Normal speed and Try slow bells set the setting and pass the speed on (review 2026-12-22).
+const again = (pace = slow ? 'slow' : 'normal') => s.daily ? start(1, false, true, pace) : start(s.level, s.endless, false, pace);
+$('retry').onclick = () => again();
 const setBells = v => { set.set('bells', v); if (mode === 'menu') drawMenu(); else labels(); };
-$('next').onclick = () => { if (slow && s.won) setBells('normal'); else if (s.won && !s.endless && !s.daily) return s.level < LEVELS ? start(s.level + 1, false) : start(1, true); again(); };
-$('pace').onclick = () => { setBells(slow ? 'normal' : 'slow'); again(); };
+$('next').onclick = () => {
+  if (slow && s.won) { setBells('normal'); return again('normal'); }
+  if (s.won && !s.endless && !s.daily) return s.level < LEVELS ? start(s.level + 1, false, false, 'normal') : start(1, true, false, 'normal');
+  again();
+};
+$('pace').onclick = () => { const pace = slow ? 'normal' : 'slow'; setBells(pace); again(pace); };
 $('bells').onclick = () => setBells(set.get('bells') === 'slow' ? 'normal' : 'slow');
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
 for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
 onLeave(pause);
-const learning = () => mode === 'play' && !s.endless && !s.daily && s.level === 1;
+let rangSlow = false; // a practice run has rung true: its hand goes away, but the hint is kept for a normal run
+const learning = () => mode === 'play' && !s.endless && !s.daily && s.level === 1 && !rangSlow;
 function tap(i) { if (mode !== 'play' || i >= s.bells.length || s.bells[i].free || queue.length) return; queue.push(i); snd.unlock(); }
 for (let i = 0; i < 3; i++) {
   $('pad'+i).addEventListener('pointerdown', e => { e.preventDefault(); if (!e.isPrimary || activePointer !== null) return; activePointer = e.pointerId; tap(i); });
@@ -421,7 +431,7 @@ function update() {
   step(s, queue.splice(0, 1));
   for (const e of s.events) {
     if (e.type === 'hit') {
-      if (learning()) slow ? help.dispose() : help.done(); // practice does not write the hint key
+      if (learning()) { if (slow) rangSlow = true; else help.done(); } // practice does not write the hint key, and leaves the hint for a normal run
       voice = 'silent'; const f = chime(e.index); strikes.push({ i: e.index, t: s.t, f, voice });
       const p = positions[e.index]; if (p && !reduced) fx.push({ kind: 'ring', x: p.x, y: p.y, t: 0, life: .8, c: palette.bells[e.index] });
       spark(e.index, Math.round(litShare() * 88) - 1); ringTime = s.t;
