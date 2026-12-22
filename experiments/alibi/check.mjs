@@ -1879,9 +1879,10 @@ async function runProfile(profile, engine, device, origin) {
       await runCampaign(page, profile, url);
       if (!shotsOnly) {
         await runNotebook(page, profile, url);
+        // Before the Daily steps: their fixed clock (page.clock) removes the navigation entry a reload resume reads.
+        await runAutoNotebook(page, profile, url, records);
         await runDaily(page, profile);
         await runHardDaily(page, profile, url);
-        await runAutoNotebook(page, profile, url, records);
         await checkSent(records);
       }
       if (shotsOnly || process.argv.includes('--advanced-shots')) {
