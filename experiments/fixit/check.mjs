@@ -1128,13 +1128,14 @@ async function polishRound(browser, device) {
     await startLevel(page);
     await page.click('#pause'); await page.focus('#quit'); await page.keyboard.press('Enter'); await sleep(300);
     assert.equal((await state()).screen, 'menu', 'Enter on a focused button of the Paused card presses that button');
-    await page.click('#play');
+    await page.reload(); await page.click('#play');
     // 2. The bench warning: on by default under half patience; off with the option.
     await startLevel(page);
     await until(page, () => window.fixitState().phase === 'work', 'a customer');
     await page.evaluate(() => { const c = window.fixitSim().cust; c.left = c.patience * 0.4; });
     await until(page, () => window.fixitState().warn && !window.fixitState().warn.low, 'the bench patience warning', 3000);
     await page.screenshot({ path: join(SHOTS, 'polish-bench-warning.png') });
+    await leave(page); // a reload in the middle of a level would resume it
     await page.evaluate(() => localStorage.setItem('fixit:set:benchWarn', 'off'));
     await page.reload(); await page.click('#play'); await startLevel(page);
     await until(page, () => window.fixitState().phase === 'work', 'a customer');
@@ -1199,7 +1200,8 @@ async function polishRound(browser, device) {
       await page.click('#daily');
       assert.equal(await page.evaluate(() => window.fixitSim().steadyTwo === true), steady, `the daily of ${date} ${steady ? 'uses' : 'does not use'} the steady rule`);
     }
-    assert.deepEqual(errors, [], 'polish round page errors');
+    // This step leaves pages while a run's record is still being sent; that send being cancelled is not a page error.
+    assert.deepEqual(errors.filter(e => !/^request failed: \S+\/lab\/api\/linked \(net::ERR_ABORTED\)$/.test(e)), [], 'polish round page errors');
   } finally { await context.close(); }
 }
 
