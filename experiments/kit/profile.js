@@ -3,10 +3,13 @@
 import { write as save } from './save.js';
 
 const KEY = 'kit:name';
-function clean(name) {
+const LIMIT = 16;
+export function normalizeName(name) {
   if (typeof name !== 'string') return '';
-  const text = name.replace(/[\p{Cc}<>]/gu, '').normalize('NFC').trim().replace(/\s+/gu, ' ');
-  return Array.from(text).slice(0, 16).join('').trimEnd();
+  return name.replace(/[\p{Cc}<>]/gu, '').normalize('NFC').trim().replace(/\s+/gu, ' ');
+}
+function clean(name) {
+  return Array.from(normalizeName(name)).slice(0, LIMIT).join('').trimEnd();
 }
 
 // An unreadable key is different from an empty one. Adoption must leave it alone.
@@ -16,12 +19,16 @@ function stored() {
 
 export function read() { return stored() ?? ''; }
 export function write(name) { return save(KEY, clean(name)); }
-export function adopt(candidates) {
+// The return value includes names already there. Only the writer gets onWrite.
+export function adopt(candidates, onWrite) {
   const current = stored();
   if (current !== '') return current ?? '';
   for (const candidate of candidates) {
-    const name = clean(candidate);
-    if (name) return save(KEY, name) ? name : '';
+    const name = normalizeName(candidate);
+    if (!name || Array.from(name).length > LIMIT) continue;
+    if (!save(KEY, name)) return '';
+    onWrite?.(name);
+    return name;
   }
   return '';
 }

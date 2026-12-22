@@ -53,6 +53,24 @@ export function type(field, value) {
 export function commit(field) { field.onchange?.({ target: field }); }
 
 export function editChecks(open) {
+  for (const other of ['Bob', 'Alice']) {
+    test('clearing cannot delete ' + other + ' written by another tab during adoption', async t => {
+      const p = await open(t), read = p.storage.getItem;
+      type(p.field, 'Alice');
+      p.storage.getItem = key => {
+        const value = read(key);
+        if (key === 'kit:name') {
+          p.storage.getItem = read;
+          p.data.set(key, other);
+        }
+        return value;
+      };
+      commit(p.field);
+      type(p.field, ''); commit(p.field);
+      assert.equal(p.data.get('kit:name'), other);
+    });
+  }
+
   test('only a valid completed edit can supply a name, even with a local save on load', async t => {
     const p = await open(t, { own: 'Old' });
     assert.equal(p.field.value, 'Old');

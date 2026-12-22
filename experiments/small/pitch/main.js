@@ -524,7 +524,7 @@ const friendName = $('friendName');
 const saveName = value => { save.name = value; return store(); };
 const friendEdit = nameEdit([friendName], { limit: 24, clean: tableName, save: saveName });
 function friendCard() {
-  friendName.value = save.name || friendEdit.suggestion();
+  friendEdit.fill(friendName, save.name);
   $('joinCode').value = '';
   $('friendEntry').hidden = false;
   $('roomInvite').hidden = true;

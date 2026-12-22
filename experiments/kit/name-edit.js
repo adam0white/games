@@ -9,29 +9,45 @@ export const fitName = (value, limit) => value.slice(0, limit).replace(/[\uD800-
 export function nameEdit(fields, { limit, clean, save }) {
   // Matching text on load does not establish which game adopted it.
   let pending = null, adopted = '';
+  let prefill = null, cleared = false;
+  const normalized = value => profile.normalizeName(clean(value));
+  const suggestion = () => clean(fitName(profile.read(), limit), true);
+  function fill(field, saved, fallback = '') {
+    field.value = saved || (cleared ? '' : suggestion() || fallback);
+    prefill = !saved && field.value ? { field, name: normalized(field.value) } : null;
+  }
   function commit(field) {
     // A button can commit before change (Enter). Neither a second event nor an
     // untouched suggestion, saved name or generated default is a new edit.
     if (pending?.field !== field) return;
-    const { value, saved } = pending;
-    pending = null;
+    const { value, name, saved } = pending;
+    pending = prefill = null;
     if (!saved || value !== field.value || agentRun()) return;
     if (!value) {
       if (adopted && profile.read() === adopted) profile.write('');
       adopted = '';
       return;
     }
-    const name = value.length <= limit ? clean(value) : '';
     // Clearing a later local choice must leave the old shared name alone.
     if (name !== adopted) adopted = '';
-    if (name && !profile.read()) adopted = profile.adopt([name]);
+    if (name && !profile.read()) profile.adopt([name], written => {
+      if (written === name) adopted = written;
+    });
   }
   for (const field of fields) {
     field.addEventListener('input', () => {
       const value = field.value;
-      pending = { field, value, saved: save(fitName(value, limit)) };
+      const name = normalized(value);
+      cleared = !value.trim();
+      if (prefill?.field === field && name === prefill.name) {
+        // Undo any intermediate keystrokes without saving the suggestion itself.
+        if (pending?.field === field) save('');
+        pending = null;
+        return;
+      }
+      pending = { field, value, name: value.length <= limit ? name : '', saved: save(fitName(value, limit)) };
     });
     field.addEventListener('change', () => commit(field));
   }
-  return { commit, suggestion: () => clean(fitName(profile.read(), limit), true) };
+  return { commit, fill, suggestion };
 }

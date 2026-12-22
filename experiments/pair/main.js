@@ -798,18 +798,18 @@ function linkScreen() {
   const head = (n, title, sub = '') => { $('linkStep').textContent = n ? t('stepOf', { n, of: 5 }) : ''; $('linkStep').hidden = !n; $('linkTitle').textContent = title; $('linkSub').textContent = sub; $('linkSub').hidden = !sub; };
   const who = on => {
     $('whoRow').hidden = !on; if (!on) return;
-    if (document.activeElement !== $('myName')) $('myName').value = me.name || myNames.suggestion() || animalName(animals[0]);
+    if (document.activeElement !== $('myName')) myNames.fill($('myName'), me.name, animalName(animals[0]));
     swatches($('swMe'), me.colour, null, c => { setMyColour(c); linkScreen(); }, me.name || t('yourName'));
   };
   $('hideBox').hidden = true;
   if (!live) {
-    const first = !invite && (whoOpen || !me.name);
+    const first = !invite && whoOpen;
     who(first || !!invite);
     if (first) { head(1, t('st_who'), t('whoSub')); return steps('link', 'who'); }
     head(invite ? 0 : 2, t(invite ? 'invitedTitle' : 'st_way'), t(invite ? 'invitedSub' : 'linkSub'));
     for (const id of ['makeRow', 'orLine', 'code', 'whoEdit']) $(id).hidden = !!invite;
     $('ownGo').hidden = !invite; $('joinGo').classList.toggle('main', !!invite);
-    $('whoEdit').textContent = t('whoEdit', { name: me.name || animalName(animals[0]) });
+    $('whoEdit').textContent = t('whoEdit', { name: me.name || t('yourName') });
     if (invite) $('code').value = invite;
     pairsList($('pairsList'), true); $('pairsMore').hidden = !!invite || !pairs().pairs.length;
     return steps('link', 'way');
@@ -871,13 +871,12 @@ function pairsList(box, withForget) {
   }));
   box.hidden = !list.length;
 }
-// (A player with no name takes their animal as a name here, so the name the other phone shows is one this phone keeps.)
-const atTable = how => { snd.unlock?.(); if (!me.name) setMyName(animalName(animals[0])); made = how; gameKey = ''; hideNow = false; startedHere = false; copiedAt = 0; invite = ''; whoOpen = false; lastMode('two'); };
+const atTable = how => { snd.unlock?.(); made = how; gameKey = ''; hideNow = false; startedHere = false; copiedAt = 0; invite = ''; whoOpen = false; lastMode('two'); };
 function openPair(p) { firstTapAt ??= performance.now(); atTable('again'); link.openPair(p); show('link'); linkScreen(); }
 function makeCode() { atTable(true); link.make(); linkScreen(); }
-$('two').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('two', voice.button, null); link.leave(); made = false; invite = ''; whoOpen = false; show('link'); linkScreen(); });
+$('two').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('two', voice.button, null); link.leave(); made = false; invite = ''; whoOpen = !me.name; show('link'); linkScreen(); });
 $('myName').addEventListener('keydown', e => { if (e.key === 'Enter') (invite ? $('joinGo') : $('whoNext')).click(); });
-$('whoNext').addEventListener('click', () => { fx('next', voice.button, null); myNameNow(); whoOpen = false; if (!me.name) setMyName(animalName(animals[0])); linkScreen(); });
+$('whoNext').addEventListener('click', () => { fx('next', voice.button, null); myNameNow(); whoOpen = false; linkScreen(); });
 $('whoEdit').addEventListener('click', () => { fx('who', voice.button, null); whoOpen = true; linkScreen(); $('myName').focus({ preventScroll: true }); });
 $('make').addEventListener('click', () => { fx('make', voice.button, null); makeCode(); });
 $('code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
@@ -890,7 +889,7 @@ const joinTyped = () => {
 $('joinGo').addEventListener('click', joinTyped);
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') joinTyped(); });
 // "Start my own instead" on the invited screen: the plain make-or-join step, with the name as typed.
-$('ownGo').addEventListener('click', () => { fx('own', voice.button, null); myNameNow(); invite = ''; $('code').value = ''; roomInAddress(''); linkScreen(); });
+$('ownGo').addEventListener('click', () => { fx('own', voice.button, null); invite = ''; whoOpen = !me.name; $('code').value = ''; roomInAddress(''); linkScreen(); });
 // The one next step after a join that failed: a code of this phone's own, ready to send.
 $('linkOwn').addEventListener('click', () => { fx('make', voice.button, null); link.leave(); makeCode(); });
 $('shareGo').addEventListener('click', async () => {
@@ -1461,7 +1460,8 @@ function menuLabels() {
   const cs = colours(me.colour, local.colours[1]), names = [me.name, local.names[1] ?? ''];
   for (const p of [0, 1]) {
     const el = $('name' + p); el.placeholder = p ? pairs().pairs[0]?.name || animalName(animals[1]) : animalName(animals[0]); el.setAttribute('aria-label', t('nameAria', { n: p + 1 }));
-    if (document.activeElement !== el) el.value = p ? names[p] : me.name || myNames.suggestion();
+    // More also holds sound and other settings. Play does not submit a name here.
+    if (document.activeElement !== el) el.value = names[p];
     swatches($('sw' + p), cs[p], cs[1 - p], c => { if (p) { local.colours[1] = c; storeLocal(); } else setMyColour(c); menuLabels(); }, names[p] || el.placeholder);
   }
 }
@@ -1490,7 +1490,7 @@ $('name1').addEventListener('input', e => { local.names[1] = e.target.value.slic
 // Names and colours, about you, the options, sound and the kept notes: one folded area under the two ways to play.
 $('moreButton').addEventListener('click', () => { const open = $('menuMore').hidden; $('menuMore').hidden = !open; $('menu').firstElementChild.classList.toggle('naming', open); $('moreButton').setAttribute('aria-expanded', String(open)); fx('names', voice.button, () => bump('#moreButton')); });
 $('play').addEventListener('click', () => {
-  if (screen === 'menu' && !$('menuMore').hidden) acceptName($('name0'));
+  myNames.commit($('name0'));
   firstTapAt ??= performance.now(); fx('play', voice.button, () => bump('#play')); begin();
 });
 $('ready').addEventListener('click', () => {

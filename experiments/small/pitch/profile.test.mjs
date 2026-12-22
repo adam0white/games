@@ -33,7 +33,18 @@ test('a local edit wins on reopening and clearing it leaves another game’s nam
   type(p.field, ''); commit(p.field);
   assert.equal(p.data.get('kit:name'), 'Fern');
   p.get('friend').click();
-  assert.equal(p.field.value, 'Fern');
+  assert.equal(p.field.value, '');
+  p.get('newTable').click();
+  p.sockets[0].readyState = 1; p.sockets[0].onopen();
+  assert.equal(p.sockets[0].message.n, '');
+});
+
+test('a cosmetic edit to a clipped table suggestion leaves it unsaved', async t => {
+  const p = await pitch(t, { shared: 'a'.repeat(15) + '𐐀' });
+  p.data.delete('kit:name');
+  type(p.field, p.field.value + ' '); commit(p.field);
+  assert.equal(p.data.has('kit:name'), false);
+  assert.equal(p.saved(), '');
 });
 
 test('reject invalid names and never adopt a shortened edit', async t => {
