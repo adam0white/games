@@ -52,7 +52,7 @@ describe('Notebook', () => {
     const sheet = open({ lab: { openSendDialog }, getRun, filename: 'run.json' });
     button(sheet, 'Download this run').click();
     await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
-    expect(JSON.parse(await (create.mock.calls[0]?.[0] as Blob).text())).toEqual(run);
+    expect(JSON.parse(await ((create.mock.calls[0] as unknown[])[0] as Blob).text())).toEqual(run);
     button(sheet, 'Feedback').click();
     await vi.waitFor(() => expect(openSendDialog).toHaveBeenCalledOnce());
     expect(openSendDialog.mock.calls[0]?.[0].getRun()).toEqual(run);

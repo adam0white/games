@@ -25,7 +25,10 @@ export function snapshot<T>(value: T): T {
   };
   function visit(v: unknown, depth: number): void {
     if (depth > 12) fail('json-depth');
-    if (v === null || typeof v === 'boolean') return charge(v === false ? 5 : 4);
+    if (v === null || typeof v === 'boolean') {
+      charge(v === false ? 5 : 4);
+      return;
+    }
     if (typeof v === 'number') {
       if (!Number.isFinite(v)) fail('json-number');
       charge(JSON.stringify(v).length);
