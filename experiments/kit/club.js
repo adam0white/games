@@ -85,6 +85,8 @@ async function settle(opts) {
   const now = (opts.now ?? Date.now)();
   wait(w => { w.join = w.join.filter(x => now - x.t < WAIT_DAYS); if (w.make && !sameDay(w.make.t, now)) w.make = null; }, opts.store);
   for (const x of waiting(opts.store).leave) {
+    // The seat is listed again (an account brought the club back with this key): it is kept, and the leave is called off.
+    if (clubs(opts.store).some(y => y.c === x.c && y.k === x.k)) { wait(w => { w.leave = w.leave.filter(y => !(y.c === x.c && y.k === x.k)); }, opts.store); continue; }
     const out = await call('leave', { c: x.c, k: x.k }, opts);
     if (!out.error || out.error === 'none') wait(w => { w.leave = w.leave.filter(y => !(y.c === x.c && y.k === x.k)); }, opts.store);
   }
@@ -111,6 +113,8 @@ export function makeClub(name, opts = {}) {
       if (out.error === 'made') { wait(mine, opts.store); if (tries < 1) continue; return { error: 'net' }; }
       if (out.error || !cleanClubCode(out.code)) return { error: out.error ?? 'net' };
       const n = text(out.name, CLUB_NAME), list = clubs(opts.store); // read again: another tab may have changed it meanwhile
+      // The note is gone: another tab finished this same make first. Its list says how that ended; a club it has since left is not listed again.
+      if (waiting(opts.store).make?.k !== k && !list.some(x => x.c === out.code)) return { error: 'net' };
       const kept = list.some(x => x.c === out.code) || (list.length < CLUB_MAX && save([...list, { c: out.code, k, n }], opts.store) !== false);
       wait(w => { mine(w); if (!kept) w.leave.push({ c: out.code, k }); }, opts.store);
       if (!kept) { await settle(opts); return { error: list.length >= CLUB_MAX ? 'max' : 'store' }; }
@@ -158,9 +162,10 @@ export function leaveClub(code, opts = {}) {
     // The key is kept until the server confirms, so a leave made offline is finished later (settle).
     const noted = wait(w => { w.join = w.join.filter(x => x.c !== code); w.leave = [...w.leave.filter(x => !(x.c === code && x.k === had.k)), { c: code, k: had.k }]; }, opts.store);
     // The list could not be written: the club stays listed, so its seat stays too.
-    if (save(clubs(opts.store).filter(x => x.c !== code), opts.store) === false) { if (noted) wait(w => { w.leave = w.leave.filter(x => !(x.c === code && x.k === had.k)); }, opts.store); return { error: 'store' }; }
-    if (noted) { await settle(opts); return waiting(opts.store).leave.some(x => x.c === code && x.k === had.k) ? { error: 'net' } : { ok: true }; }
-    return call('leave', { c: code, k: had.k }, opts);
+    // Neither write may fail: without the note an offline leave would lose the key, without the list change the club stays.
+    if (!noted) return { error: 'store' };
+    if (save(clubs(opts.store).filter(x => x.c !== code), opts.store) === false) { wait(w => { w.leave = w.leave.filter(x => !(x.c === code && x.k === had.k)); }, opts.store); return { error: 'store' }; }
+    await settle(opts); return waiting(opts.store).leave.some(x => x.c === code && x.k === had.k) ? { error: 'net' } : { ok: true };
   });
 }
 

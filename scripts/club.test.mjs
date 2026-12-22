@@ -196,6 +196,25 @@ test('review: a leave whose list write fails says so and keeps the seat; scores 
   assert.equal(CLUB_WAITING.startsWith('kit-room:'), true, 'under the prefix account sync has always kept out');
 });
 
+test('review 2: a club listed again cancels its waiting leave; a late make answer does not list a club left meanwhile; a leave that cannot be noted keeps the club', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  const made = await makeClub('Crew', opts), mine = clubs(store)[0];
+  srv.down = true; await leaveClub(made.code, opts); assert.equal(waitingOf(store).leave.length, 1);
+  store.writeJson(CLUB_KEY, { v: 1, list: [mine] }); // an account brings the club back, same key
+  srv.down = false; await readClub(made.code, opts); await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(waitingOf(store).leave, []); assert.ok(srv.clubsBy.get(made.code).keys.has(mine.k), 'the seat is kept');
+  // Two tabs make the same name: the second to be answered finds the note gone and the club not listed (it was left).
+  const s2 = memory(), srv2 = server(); let hold, first = true; const held = new Promise(r => { hold = r; });
+  const slow = async (u, i) => { const out = await srv2.fetcher(u, i); if (first) { first = false; await held; } return out; };
+  const a = makeClub('Same', { store: s2, fetcher: slow }); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+  s2.writeJson(CLUB_WAITING, { v: 1, leave: [], join: [], make: null }); // the other tab made it, listed it and left it
+  hold(); assert.deepEqual(await a, { error: 'net' }); assert.deepEqual(clubs(s2), []);
+  // The waiting record cannot be written: the leave is refused and nothing is removed.
+  const s3 = memory(), srv3 = server(), m3 = await makeClub('Stay', { store: s3, fetcher: srv3.fetcher }), w3 = s3.writeJson;
+  s3.writeJson = (k, v) => (k === CLUB_WAITING ? false : w3(k, v));
+  assert.deepEqual(await leaveClub(m3.code, { store: s3, fetcher: srv3.fetcher }), { error: 'store' }); assert.equal(clubs(s3).length, 1);
+});
+
 test('storage that cannot be written: nothing is made or joined, and a seat that cannot be kept is given back', async () => {
   const blocked = { readJson: (k, f) => f, writeJson: () => false }, srv = server();
   srv.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set(['friend']) });
