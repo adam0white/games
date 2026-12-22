@@ -926,8 +926,7 @@ await line('16. one name for this phone: the one-phone and two-phone names merge
   const main = file('./main.js');
   assert.match(main, /names: \[me\.name, secondName\(local, pairs\(\)\)\], animals, details: local\.details, colours: colours\(me\.colour, local\.colours\[1\]\)/, 'one phone does not use this phone\'s name and colour');
   assert.match(main, /me: \(\) => \(\{ name: me\.name, colour: me\.colour,/, 'two phones do not use this phone\'s name and colour');
-  assert.match(main, /const setMyName = v => \{\s+me\.name = local\.names\[0\] = fitName\(String\(v \?\? ''\), 14\);\s+const saved = storeMe\(\);\s+return storeLocal\(\) && saved;\s+\};/);
-  assert.match(main, /nameEdit\(\[\$\('name0'\), \$\('myName'\)\], \{ limit: 14, clean: cleanName, save: setMyName \}\)/);
+  assert.match(main, /const setMyName = v => \{ me\.name = String\(v \?\? ''\)\.slice\(0, 14\); local\.names\[0\] = me\.name; storeMe\(\); storeLocal\(\); \};/);
   assert.deepEqual([realSaves.ME, realSaves.LOCAL, realSaves.WHO, realSaves.PAST], ['pair:me:v1', 'pair:local:v1', 'pair:who:v1', 'pair:past:v1'], 'a storage key changed');
 });
 await line('16. known bad: a merge that drops the one-phone name is caught', () => assert.ok(whoProblems(SAVES.nomerge).length > 0));

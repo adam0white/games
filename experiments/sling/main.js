@@ -2,7 +2,7 @@
 import { DT, RADIUS, MAX_PULL, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
-import * as profile from '../kit/profile.js';
+import { nameEdit } from '../kit/name-edit.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { keyLine } from '../kit/keys.js';
@@ -481,8 +481,7 @@ function finish() {
   const { won, stars } = settled;
   doneInfo = { won, stars, seeds: s.seeds, seconds: Math.floor(seconds), bare: remaining(s), patches: s.level.platforms.filter(p => p.target).length, reason: s.reason, chain: s.best };
   // A deliberately cleared field stays blank. Only a missing name gets a suggestion.
-  $('name').value = read('sling-name')?.slice(0, 16) ?? profile.read().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '');
-  nameBeforeEdit = $('name').value;
+  boardEdit.fill(read('sling-name'));
   $('rows').replaceChildren(); $('boardStatus').textContent = '';
   show('done'); doneText();
   $('done').scrollTop = 0; $('done').firstElementChild.scrollTop = 0;
@@ -589,16 +588,13 @@ async function loadBoard() {
   else $('boardStatus').textContent = t('noBoard');
 }
 const boardName = value => value.normalize('NFKC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16).trim();
-// Sling saves every keystroke. Keep the full name through successive backspaces.
-let nameBeforeEdit = '';
-$('name').addEventListener('input', () => {
-  const value = $('name').value.slice(0, 16);
-  if (write('sling-name', value) && !value && nameBeforeEdit && profile.read() === nameBeforeEdit) profile.write('');
-});
-$('name').addEventListener('change', () => {
-  const n = boardName($('name').value);
-  nameBeforeEdit = n; // the cleaned form, which is what the shared name holds
-  if (n) profile.adopt([n]);
+const boardEdit = nameEdit($('name'), {
+  limit: 16, clean: boardName,
+  save(value) {
+    if (value !== null) return write('sling-name', value);
+    // Undo back to a suggestion. An empty string would suppress it next visit.
+    try { localStorage.removeItem('sling-name'); return true; } catch { return false; }
+  },
 });
 $('name').addEventListener('keydown', e => e.stopPropagation());
 $('share').onclick = async () => {
@@ -606,7 +602,8 @@ $('share').onclick = async () => {
   const n = boardName($('name').value);
   if (!n) { $('boardStatus').textContent = t('badName'); return; }
   if (s.seeds > 999) { $('boardStatus').textContent = t('over999'); return; }
-  nameBeforeEdit = $('name').value = n; $('share').disabled = true; boardRequest++;
+  boardEdit.commit();
+  boardEdit.fill(n); $('share').disabled = true; boardRequest++;
   $('boardStatus').textContent = t('sharing'); write('sling-name', n);
   let id = read('sling-board-id', '');
   if (!/^[A-Za-z0-9-]{20,64}$/.test(id)) { id = crypto.randomUUID(); write('sling-board-id', id); }
@@ -621,7 +618,6 @@ $('share').onclick = async () => {
   if (token !== boardEpoch) return;
   $('share').disabled = false;
   if (out.rows) {
-    if ($('name').value === n) profile.adopt([n]);
     tk.used = true; rows(out); $('boardStatus').textContent = out.place ? t('sharedAt', { n: out.place }) : t('shared');
   } else if (out.error === 422) { if (ticket === tk) ticket = null; $('boardStatus').textContent = t('runFail'); }
   else $('boardStatus').textContent = t('shareFail');

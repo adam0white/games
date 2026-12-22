@@ -1,53 +1,53 @@
-// A game may show the same player's name in several fields. Keep suggestions
-// out of its save (and any automatic reconnect) until a visible form accepts one.
+// A saved name or suggestion may be used in the game without becoming the
+// shared name. Only commit an input event once, even if change precedes submit.
 import * as profile from './profile.js';
 import { agentRun } from './lab.js';
 
 // HTML maxlength counts UTF-16 units. Drop a high surrogate stranded at the cut.
 export const fitName = (value, limit) => value.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
 
-export function nameEdit(fields, { limit, clean, save }) {
-  // Matching text on load does not establish which game adopted it.
-  let pending = null, adopted = '';
-  let prefill = null, cleared = false;
+export function nameEdit(field, { limit, clean, save, suggest = value => value }) {
+  let original, shown, pending, adopted = '', cleared = false;
   const normalized = value => profile.normalizeName(clean(value));
-  const suggestion = () => clean(fitName(profile.read(), limit), true);
-  function fill(field, saved, fallback = '') {
-    field.value = saved || (cleared ? '' : suggestion() || fallback);
-    prefill = !saved && field.value ? { field, name: normalized(field.value) } : null;
+  function fill(saved) {
+    pending = null;
+    original = saved;
+    // null means missing. Sling also remembers a deliberately empty string.
+    const value = saved ?? (cleared ? '' : suggest(fitName(profile.read(), limit)));
+    shown = field.value = value.trim() ? fitName(value, limit) : '';
   }
-  function commit(field) {
-    // A button can commit before change (Enter). Neither a second event nor an
-    // untouched suggestion, saved name or generated default is a new edit.
-    if (pending?.field !== field) return;
-    const { value, name, saved } = pending;
-    pending = prefill = null;
-    if (!saved || value !== field.value || agentRun()) return;
-    if (!value) {
-      if (adopted && profile.read() === adopted) profile.write('');
+  field.addEventListener('input', () => {
+    const value = field.value;
+    const name = normalized(value);
+    if (value === shown || (name && name === normalized(shown)) || (!value.trim() && !shown)) {
+      // Undo intermediate keystrokes, preserving even an absent local save.
+      if (pending && !pending.undo) save(original);
+      pending = { value, undo: true };
+      return;
+    }
+    const local = value.trim() ? fitName(value, limit) : '';
+    pending = { value, local, name: value.length <= limit ? name : '', saved: save(local) };
+  });
+  function commit() {
+    const edit = pending;
+    pending = null;
+    if (!edit || edit.value !== field.value) return;
+    if (edit.undo) { field.value = shown; return; }
+    const { local, name, saved } = edit;
+    cleared = !local.trim();
+    original = shown = field.value = local;
+    if (!saved || agentRun()) return;
+    if (cleared) {
+      if (adopted && profile.read() === adopted) {
+        // Another tab can write between the ownership check and the clear.
+        if (profile.read() === adopted) profile.write('');
+      }
       adopted = '';
       return;
     }
-    // Clearing a later local choice must leave the old shared name alone.
     if (name !== adopted) adopted = '';
-    if (name && !profile.read()) profile.adopt([name], written => {
-      if (written === name) adopted = written;
-    });
+    if (name && !profile.read()) profile.adopt([name], written => { adopted = written; });
   }
-  for (const field of fields) {
-    field.addEventListener('input', () => {
-      const value = field.value;
-      const name = normalized(value);
-      cleared = !value.trim();
-      if (prefill?.field === field && name === prefill.name) {
-        // Undo any intermediate keystrokes without saving the suggestion itself.
-        if (pending?.field === field) save('');
-        pending = null;
-        return;
-      }
-      pending = { field, value, name: value.length <= limit ? name : '', saved: save(fitName(value, limit)) };
-    });
-    field.addEventListener('change', () => commit(field));
-  }
-  return { commit, fill, suggestion };
+  field.addEventListener('change', commit);
+  return { fill, commit };
 }

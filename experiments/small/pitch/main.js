@@ -521,10 +521,10 @@ function tableName(value, suggesting = false) {
   return rudeName(name) || /[b8][o0][t7]$/i.test(name.replace(/[ _.-]/g, '')) ? '' : name;
 }
 const friendName = $('friendName');
-const saveName = value => { save.name = value; return store(); };
-const friendEdit = nameEdit([friendName], { limit: 24, clean: tableName, save: saveName });
+const saveName = value => { save.name = value ?? ''; return store(); };
+const friendEdit = nameEdit(friendName, { limit: 24, clean: tableName, suggest: value => tableName(value, true), save: saveName });
 function friendCard() {
-  friendEdit.fill(friendName, save.name);
+  friendEdit.fill(save.name?.trim() ? save.name : null);
   $('joinCode').value = '';
   $('friendEntry').hidden = false;
   $('roomInvite').hidden = true;
@@ -533,7 +533,7 @@ function friendCard() {
 }
 function enterRoom(code, inviting) {
   if (screen !== 'friend' || $('friendEntry').hidden) return;
-  friendEdit.commit(friendName);
+  friendEdit.commit();
   if (friendName.value !== save.name) saveName(fitName(friendName.value, 24));
   snd.unlock();
   openRoom(code, inviting);

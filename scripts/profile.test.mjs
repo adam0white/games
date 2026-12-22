@@ -7,6 +7,7 @@ import { splitBundle } from '../experiments/kit/account-sync.js';
 import { resetGames, savedGames } from '../experiments/you/local-saves.js';
 
 import { read, write, adopt } from '../experiments/kit/profile.js';
+import { afterSignOut } from '../experiments/kit/check/name-page.mjs';
 
 function stub(t, key, value) {
   const old = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -152,10 +153,27 @@ test('clearing a matching name survives a Sling reset, even when erased one lett
   for (const value of ['Fer', 'Fe', 'F', '']) { field.value = value; field.oninput(); }
   field.onchange();
   assert.equal(p.data.get('sling-name'), '');
+  assert.equal(read(), 'Fern', 'the suggestion did not belong to this page');
   assert.equal(await resetGames(await savedGames()), true);
   assert.equal(p.data.has('sling-name'), false);
   await p.win();
   assert.equal(field.value, '');
+});
+
+test('Sling undo restores a missing save, and whitespace clears only a committed edit', async t => {
+  const p = await sling(t, { 'kit:name': 'Alice' });
+  const field = p.get('name');
+  p.data.delete('kit:name');
+  field.value = 'Alic'; field.oninput();
+  field.value = 'Alice '; field.oninput(); field.onchange();
+  assert.equal(p.data.has('sling-name'), false);
+  assert.equal(p.data.has('kit:name'), false);
+  field.value = 'Ada'; field.oninput(); field.onchange();
+  field.value = ' '; field.oninput();
+  assert.equal(read(), 'Ada');
+  field.onchange();
+  assert.equal(read(), '');
+  assert.equal(p.data.get('sling-name'), '');
 });
 
 test('clearing a different Sling name or failing to save the clear keeps the suggestion', async t => {
@@ -171,7 +189,41 @@ test('clearing a different Sling name or failing to save the clear keeps the sug
   assert.equal(read(), 'Fern');
 });
 
-test('Share adopts an unedited Sling name only on success and respects a clear while posting', async t => {
+test('after Alice signs out, another player sharing her saved Sling name cannot restore it', async t => {
+  const saves = await afterSignOut(t, { 'sling-name': 'Alice', 'sling-board-id': 'a'.repeat(32) });
+  const p = await sling(t, saves);
+  assert.equal(p.get('name').value, 'Alice');
+  await p.share();
+  assert.equal(p.requests.at(-1).n, 'Alice');
+  assert.equal(p.data.has('kit:name'), false);
+});
+
+test('Sling change needs a new edit, including after undo and after a previous commit', async t => {
+  const p = await sling(t, { 'sling-name': 'Ａlice' });
+  const field = p.get('name');
+  field.onchange();
+  assert.equal(p.data.has('kit:name'), false);
+  field.value = 'Alic'; field.oninput();
+  field.value = 'Alice '; field.oninput(); field.onchange();
+  assert.equal(p.data.get('sling-name'), 'Ａlice');
+  assert.equal(p.data.has('kit:name'), false);
+  field.value = 'Bob'; field.oninput();
+  await p.share();
+  assert.equal(read(), 'Bob');
+  p.data.delete('kit:name');
+  field.onchange();
+  assert.equal(p.data.has('kit:name'), false);
+});
+
+test('Share never adopts an untouched Sling suggestion after sign-out', async t => {
+  const p = await sling(t, { 'kit:name': 'Alice', 'sling-board-id': 'a'.repeat(32) });
+  p.data.delete('kit:name');
+  await p.share();
+  assert.equal(p.requests.at(-1).n, 'Alice');
+  assert.equal(p.data.has('kit:name'), false);
+});
+
+test('Share respects a clear while posting and never adopts a later saved name', async t => {
   const p = await sling(t, { 'sling-name': 'Fern', 'sling-board-id': 'a'.repeat(32) });
   const pending = p.share();
   assert.equal(read(), '');
@@ -182,7 +234,8 @@ test('Share adopts an unedited Sling name only on success and respects a clear w
   p.data.set('sling-name', 'Çınar');
   await p.win();
   await p.share();
-  assert.equal(read(), 'Çınar');
+  assert.equal(p.requests.at(-1).n, 'Çınar');
+  assert.equal(p.data.has('kit:name'), false);
 });
 
 test('Share saves once, then uses the existing ticket and score format even with keyboard assist', async t => {

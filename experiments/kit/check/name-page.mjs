@@ -2,6 +2,21 @@
 // No animation frames, timers or network. Inspect the first socket frame on demand.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { signOut } from '../account.js';
+
+// The next player inherits the same browser's game saves after a successful sign-out.
+export async function afterSignOut(t, saves) {
+  const data = { ...saves, 'kit:name': 'Alice', 'hub:acct': '{"groups":{}}' };
+  const request = t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/account-api/signout');
+    return Response.json({});
+  });
+  try {
+    await signOut({ storage: { removeItem: key => delete data[key] } });
+  } finally { request.mock.restore(); }
+  assert.equal('kit:name' in data, false);
+  return data;
+}
 
 let load = 0;
 export async function page(t, game, initial = {}, { search = '', webdriver = false, blocked = false } = {}) {

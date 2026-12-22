@@ -24,7 +24,6 @@ export const UI = 'pair:ui:v1', TAB = 'pair:table:v1', PAST = 'pair:past:v1', WH
 export const PAST_CAP = 400;
 export const PAIRS_CAP = 12;
 const name = v => String(v ?? '').trim().slice(0, 14);
-export { name as cleanName };
 const colour = (v, d) => (COLOURS.includes(v) ? v : d);
 const hex = (v, n) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : '');
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { page, editChecks, type, commit } from '../../kit/check/name-page.mjs';
+import { page, editChecks, type, commit, afterSignOut } from '../../kit/check/name-page.mjs';
 import { shownName } from '../../../workers/lab-ai/src/board.mjs';
 
 async function pitch(t, { own = '', shared, ...opts } = {}) {
@@ -11,6 +11,55 @@ async function pitch(t, { own = '', shared, ...opts } = {}) {
   return { ...p, field: p.get('friendName'), saved: () => JSON.parse(p.data.get('pitch:v1')).name };
 }
 editChecks(pitch);
+
+for (const action of ['New Table', 'Join']) {
+  test(`after Alice signs out, another player pressing ${action} leaves the shared name absent`, async t => {
+    const saves = await afterSignOut(t, { 'pitch:v1': JSON.stringify({ name: 'Alice' }) });
+    const p = await page(t, 'small/pitch', saves, { search: '?room=ABCD' });
+    assert.equal(p.get('friendName').value, 'Alice');
+    if (action === 'Join') p.get('joinForm').onsubmit({ preventDefault() {} });
+    else p.get('newTable').click();
+    p.sockets[0].readyState = 1; p.sockets[0].onopen();
+    assert.equal(p.sockets[0].message.n, 'Alice');
+    assert.equal(p.data.has('kit:name'), false);
+  });
+}
+
+test('undo to a normalized saved name restores the original save without adopting it', async t => {
+  const p = await pitch(t, { own: 'Ａlice' });
+  type(p.field, 'Alic'); type(p.field, 'Alice '); commit(p.field);
+  assert.equal(p.data.has('kit:name'), false);
+  assert.equal(p.saved(), 'Ａlice');
+  p.get('newTable').click();
+  assert.equal(p.saved(), 'Ａlice');
+});
+
+test('a whitespace clear removes the adopted name and stays empty through New Table', async t => {
+  const p = await pitch(t);
+  type(p.field, 'Ada'); commit(p.field);
+  assert.equal(p.data.get('kit:name'), 'Ada');
+  type(p.field, ' '); commit(p.field);
+  assert.equal(p.data.get('kit:name'), '');
+  p.get('newTable').click();
+  assert.equal(p.saved(), '');
+});
+
+test('clear rechecks ownership when another tab writes after the first read', async t => {
+  const p = await pitch(t);
+  type(p.field, 'Alice'); commit(p.field);
+  type(p.field, '');
+  const read = p.storage.getItem;
+  p.storage.getItem = key => {
+    const value = read(key);
+    if (key === 'kit:name') {
+      p.storage.getItem = read;
+      p.data.set(key, 'Bob');
+    }
+    return value;
+  };
+  commit(p.field);
+  assert.equal(p.data.get('kit:name'), 'Bob');
+});
 
 test('only a missing name gets a table-valid suggestion, and only New table commits it', async t => {
   const p = await pitch(t, { shared: ' Ｆern 🌱 ' });
