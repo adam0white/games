@@ -175,7 +175,7 @@ it('keeps the same compact disclosure node in layout without another player cont
   expect(notice).not.toBeNull();
   expect(notice?.style.position).toBe('static');
   expect(notice?.style.fontFamily).toBe('inherit');
-  expect(notice?.textContent).toBe('We record and link play across games on this device.');
+  expect(notice?.textContent).toBe('We record and link play across games on this device; switch Recording off in the menu.');
   expect(notice?.querySelector('button')).toBeNull();
   expect(document.body.querySelector(':scope > .lk-telemetry-notice')).toBeNull();
   await act(() => root.render(createElement(StrictMode, null, createElement(LabNotice))));
@@ -246,14 +246,27 @@ it('uses real preserving SDK initialization and informational notice without cha
     const { sitePersonaShelf } = await import('./cast-runtime.ts');
     expect(sitePersonaShelf).toBeUndefined();
     const { LabNotice: FileNotice } = await import('./LabNotice.tsx');
+    // Recording is off in this profile: kit 0.5.37 says nothing rather than claim recording, and writes nothing.
+    const silent = await mount(createElement(FileNotice));
+    expect(silent.container.querySelector('.lk-telemetry-notice')).toBeNull();
+    expect(snapshot()).toEqual(before);
+    await act(() => silent.root.render(null));
+    // With recording on, the informational notice shows on every mount and still writes nothing.
+    local.values.delete('hf-lab-recording-off');
+    const recordingOn = snapshot();
     const first = await mount(createElement(FileNotice));
     const notice = first.container.querySelector<HTMLElement>('.lk-telemetry-notice');
-    expect(notice?.textContent).toBe('We record and link play across games on this device.');
+    expect(notice?.textContent).toBe(
+      'We record and link play across games on this device; switch Recording off in the menu.',
+    );
     expect(notice?.style.visibility).toBe('visible');
-    expect(snapshot()).toEqual(before);
+    expect(snapshot()).toEqual(recordingOn);
     await act(() => first.root.render(null));
     const again = await mount(createElement(FileNotice));
     expect(again.container.querySelector('.lk-telemetry-notice')).not.toBeNull();
+    expect(snapshot()).toEqual(recordingOn);
+    await act(() => again.root.render(null));
+    local.values.set('hf-lab-recording-off', '1');
     expect(snapshot()).toEqual(before);
     // Another target stays lazy, then genuinely missing player is an explicit blocked state.
     local.values.delete('hf-lab-player');
