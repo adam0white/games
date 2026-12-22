@@ -311,7 +311,8 @@ cleanProgress();
 const buzz = ms => { try { if (save.sound) navigator.vibrate?.(ms); } catch {} };
 let practice = null, practiceSaved = null; // the practice meadow: the animal being tried, and the real save kept aside while it runs
 const progressKeys = ['stack', 'xp', 'seen', 'nem', 'trophies', 'gens', 'old'];
-const progress = record => JSON.stringify(progressKeys.map(k => record[k]));
+// Include the optional revision so even a climb that returns to its starting state invalidates older tabs.
+const progress = record => JSON.stringify([record.revision, ...progressKeys.map(k => record[k])]);
 let savedProgress = progress(loadedSave);
 function refreshProgress() {
   const latest = readJson(KEY, {}), snapshot = progress(latest);
@@ -324,8 +325,11 @@ function store(preference) {
   if (practice || (labPace < 1 && !preference)) return;
   const latest = readJson(KEY, {});
   if (preference) { if (preference.look !== undefined) ownLook = preference.look; writeJson(KEY, { look: ownLook, ...latest, ...preference }); return; }
+  if (progress(latest) !== savedProgress) return; // another tab advanced the climb; rejoin it from the menu
   const next = { look: ownLook, ...latest }; // the first save must hold the look, or the next visit would take this player for an older one
   for (const key of progressKeys) next[key] = save[key];
+  if (progress(next) === savedProgress) return;
+  next.revision = Number.isSafeInteger(latest.revision) ? latest.revision + 1 : 1;
   if (writeJson(KEY, next)) savedProgress = progress(next);
 }
 
@@ -393,7 +397,7 @@ function show(name) {
   $('hud').style.display = s && name !== 'menu' && name !== 'skins' && name !== 'how' && name !== 'book' && name !== 'meadow' && name !== 'practice' ? 'block' : 'none';
   $('practiceOther').style.display = practice ? '' : 'none';
   $('pause').style.display = play ? 'block' : 'none'; if (!play) $('power').style.display = 'none';
-  if (name === 'menu') menu();
+  if (name === 'menu') { refreshProgress(); menu(); }
   pad.drop(); keys.clear(); last = 0;
 }
 // The title in two colours: the first word, then the rest.
