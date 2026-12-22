@@ -36,6 +36,65 @@ export function imports(text) {
   return out;
 }
 
+const gardenVendor = 'vendor/r187';
+
+// The root tests run before dependency installation. Match Ant's quoted imports (including
+// side effects, re-exports and dynamic imports), consuming comments and strings as whole tokens.
+const commentOrString = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/;
+const modulePath = /((?<![.\w$])(?:import(?:\s*\()?|(?:import|export)[\w$*,{}\s]+?\bfrom)\s*)(["'`])(\.{1,2}\/[^"'`\n]+)\2/;
+const jsTokens = new RegExp(commentOrString.source + '|' + modulePath.source, 'g');
+
+function antPaths(text, file, visit) {
+  const js = code => code.replace(jsTokens, (all, prefix, quote, spec) =>
+    prefix ? prefix + quote + visit(spec) + quote : all);
+  if (file.endsWith('.js')) return js(text);
+
+  // Consume comments, script/style bodies and complete tags so example markup stays intact.
+  const tags = /<!--[\s\S]*?-->|(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2>)|<[a-z][\w:-]*(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+  return text.replace(tags, (all, opening, name, code, close) => {
+    const script = name?.toLowerCase() === 'script';
+    if (!script && !/^<link\s/i.test(all)) return all;
+    const tag = opening || all;
+    const attrs = new Map();
+    for (const m of tag.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gisd)) {
+      attrs.set(m[1].toLowerCase(), { value: m[3], range: m.indices[3] });
+    }
+    if (script) {
+      if (attrs.get('type')?.value.toLowerCase() !== 'module') return all;
+      if (!attrs.has('src')) return tag + js(code) + close;
+    } else if (!/(^|\s)(?:module)?preload(\s|$)/i.test(attrs.get('rel')?.value || '')) return all;
+    const attr = attrs.get(script ? 'src' : 'href');
+    if (!attr) return all;
+    const [start, end] = attr.range;
+    return all.slice(0, start) + visit(attr.value) + all.slice(end);
+  });
+}
+
+// The portal has neither the site's language request service nor its games menu.
+function antKit(file, text) {
+  if (file === 'home.js') return 'export function hubLink() { return null; }\n';
+  if (file === 'lang.js') {
+    // Keep the site's real EN/TR labels and globe. Drop the community import and the request form.
+    const labels = text.match(/^export const NAMES\b.*?^export function langLabel\b.*?^}/ms);
+    if (!labels) throw new Error('cannot isolate the language switch in kit/lang.js');
+    return labels[0] + '\nexport function langAsk() { return { relabel() {} }; }\n';
+  }
+  // PORTAL already disables recording. Omit the endpoint from the code and its header comment.
+  if (file === 'lab.js') return text.replaceAll('https://human.adamwhite.work/lab/api/linked', '');
+  return text;
+}
+
+function checkStrictAnt(out) {
+  for (const file of files(out)) {
+    let text = readFileSync(join(out, file), 'latin1');
+    // The sole exception identifies the XHTML namespace for DOM creation in Three.js.
+    if (file === `${gardenVendor}/three.core.js`) {
+      text = text.replace('document.createElementNS("http://www.w3.org/1999/xhtml",', '');
+    }
+    if (/:\/\/|[a-z]:\\\/\\\/|(?<!\\)\/\/[\w\[]/i.test(text)) throw new Error(`external URL in ${file}`);
+  }
+}
+
 export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'dist', 'portal', `${slug}-${portal}`) }) {
   if (!/^[a-z0-9-]{1,40}$/.test(slug)) throw new Error(`not an experiment name: ${slug}`);
   if (!PORTALS.includes(portal)) throw new Error(`portal must be one of ${PORTALS.join(', ')}`);
@@ -43,14 +102,29 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
   if (!existsSync(join(from, 'index.html'))) throw new Error(`no experiments/${slug}/index.html`);
   rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
   const copied = [], dropped = [];
+  // Ant Promotion shares Kitchen's Three.js on the site. Keep Garden's modules together in the copy.
+  const ant = slug === 'ant-promotion';
+  const paths = new Map();
+  if (ant) {
+    mkdirSync(join(out, gardenVendor), { recursive: true });
+    for (const name of ['three.module.js', 'three.core.js', 'BufferGeometryUtils.js', 'three-LICENSE.txt']) {
+      const file = join(gardenVendor, name);
+      cpSync(join(root, 'experiments', 'kitchen', file), join(out, file));
+      copied.push(file);
+    }
+  }
   for (const f of files(from)) {
     if (SKIP.test(f)) continue;
     if (!KEEP.has(extname(f))) { if (!/\.(md|mjs)$/.test(f) && basename(f) !== '_headers') dropped.push(f); continue; }
     const depth = f.split('/').length - 1; // modes/race.js is one folder down: its '../../kit/' becomes '../kit/'
     let body = readFileSync(join(from, f));
     if (['.html', '.js'].includes(extname(f))) {
-      let text = body.toString('utf8').replaceAll(`${'../'.repeat(depth + 1)}kit/`, depth ? `${'../'.repeat(depth)}kit/` : './kit/');
+      let text = body.toString('utf8');
+      const up = '../'.repeat(depth + 1), local = '../'.repeat(depth) || './';
+      if (!ant) text = text.replaceAll(up + 'kit/', local + 'kit/');
       if (f === 'index.html') {
+        // The live URL and share.jpg are outside the archive.
+        if (ant) text = text.replace(/^<meta property="og:(?:url|image\b)[^>]*>\n?/gm, '');
         text = text.replace(/^<script src="\/notes\/button\.js"[^>]*><\/script>\n?/m, '');
         // Before the first module script, inline (Lantern) or loaded by src (Sky Kitchen, Cinderhill): modules run in order.
         const first = text.search(/<script type="module"[\s>]/);
@@ -62,23 +136,49 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
         text = text.replace(/^(<link rel="(?:icon|apple-touch-icon)" href=")\/([^"]*)("[^>]*>)\n?/gm, (line, a, path, b) =>
           path.startsWith(`${slug}/`) && existsSync(join(from, path.slice(slug.length + 1))) ? `${a}./${path.slice(slug.length + 1)}${b}\n` : '');
       }
+      if (ant) {
+        const specs = [];
+        text = antPaths(text, f, spec => {
+          if (spec.startsWith(up + 'kit/') || spec.startsWith(up + 'kitchen/' + gardenVendor + '/')) {
+            spec = local + spec.slice(up.length).replace(/^kitchen\//, '');
+          }
+          specs.push(spec);
+          return spec;
+        });
+        paths.set(f, specs);
+      }
       body = Buffer.from(text);
     }
     mkdirSync(dirname(join(out, f)), { recursive: true }); writeFileSync(join(out, f), body); copied.push(f);
   }
   // kit/move-page.js is this site's host-move page: no game imports it, and it reads the site's catalog and account page.
-  for (const f of readdirSync(kit)) if (extname(f) === '.js' && f !== 'move-page.js') { mkdirSync(join(out, 'kit'), { recursive: true }); cpSync(join(kit, f), join(out, 'kit', f)); copied.push(`kit/${f}`); }
+  if (!ant) {
+    for (const f of readdirSync(kit)) {
+      if (extname(f) !== '.js' || f === 'move-page.js') continue;
+      mkdirSync(join(out, 'kit'), { recursive: true });
+      cpSync(join(kit, f), join(out, 'kit', f));
+      copied.push(`kit/${f}`);
+    }
+  }
   // Every relative import must land on a file in the copy, and none may climb out of it.
   const missing = [];
   for (const f of copied) {
     if (!['.html', '.js'].includes(extname(f))) continue;
-    for (const spec of imports(readFileSync(join(out, f), 'utf8'))) {
+    for (const spec of paths.get(f) ?? imports(readFileSync(join(out, f), 'utf8'))) {
       if (/^(https?:)?\/\//.test(spec)) { missing.push(`${f}: ${spec} (another site)`); continue; }
       if (spec.startsWith('/')) { missing.push(`${f}: ${spec} (this site's root)`); continue; }
-      const to = resolve(dirname(join(out, f)), spec.split('?')[0]);
-      if (relative(out, to).startsWith('..') || !existsSync(to)) missing.push(`${f}: ${spec}`);
+      const to = resolve(dirname(join(out, f)), spec.split(/[?#]/)[0]);
+      const path = relative(out, to);
+      // Ant takes only the kit modules it imports. The loop also visits each newly copied dependency.
+      if (ant && /^kit\/[\w-]+\.js$/.test(path) && !existsSync(to) && existsSync(join(kit, basename(path)))) {
+        mkdirSync(dirname(to), { recursive: true });
+        writeFileSync(to, antKit(basename(path), readFileSync(join(kit, basename(path)), 'utf8')));
+        copied.push(path);
+      }
+      if (path.startsWith('..') || !existsSync(to)) missing.push(`${f}: ${spec}`);
     }
   }
+  if (ant && portal === 'strict') checkStrictAnt(out);
   if (missing.length) throw new Error(`the copy would not load:\n  ${missing.join('\n  ')}`);
   const size = copied.reduce((n, f) => n + statSync(join(out, f)).size, 0);
   return { out, files: copied.length, size, dropped };
