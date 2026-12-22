@@ -1,14 +1,13 @@
 // What the site answers for an address it does not have, and the two files search engines ask for. Built by the
 // Worker (src/worker.mjs), not files in dist/: dist/ has nothing at its top level but folders.
 //   notFound(request)  the "not here" page: the root page's look (/all/hub.css), English or Turkish, status 404, noindex
-//   sitemap()          /sitemap.xml: the root, the homes, /today/, /party/, /about/, every main game, experiment and small game,
+//   sitemap(site)      /sitemap.xml: the root, the homes, /today/, /party/, /about/, every main game, experiment and small game,
 //                      read from the catalogs so a new or removed game changes it with no edit here; noindex pages left out
-//   robots(site)       /robots.txt: everything may be crawled; names the sitemap (none on the unannounced second host)
+//   robots(site)       /robots.txt: everything may be crawled; names the sitemap only on the host serving it
 import { SITE_NAME } from '../experiments/all/site.js';
 import { ALL_HOME, EXPERIMENTS, MAIN, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 
-const PLAY = 'https://play.adamwhite.work';
 const WORDS = {
   en: { title: 'Page not found', lead: 'This page isn’t here.', sub: 'The address may be old or mistyped. The games are still a tap away.', root: 'Pick a game', small: 'Pocket games' },
   tr: { title: 'Sayfa bulunamadı', lead: 'Bu sayfa burada yok.', sub: 'Adres eski ya da yanlış yazılmış olabilir. Oyunlar bir dokunuş uzakta.', root: 'Bir oyun seç', small: 'Cep oyunları' },
@@ -101,16 +100,15 @@ export function sitemapPaths() {
 }
 
 export const SITEMAP_TYPE = 'application/xml; charset=utf-8';
-export function sitemap() {
+export function sitemap(site) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${sitemapPaths().map(path => `  <url><loc>${PLAY}${path}</loc></url>`).join('\n')}
+${sitemapPaths().map(path => `  <url><loc>${site}${path}</loc></url>`).join('\n')}
 </urlset>
 `;
 }
 
-// site: the origin whose sitemap to name, or null for none (the second host while it is unannounced: crawling stays
-// allowed so a crawler can read its X-Robots-Tag: noindex, and nothing points it at a list of pages).
-export function robots(site = PLAY) {
+// Allow crawling on both hosts so crawlers see individual noindex directives.
+export function robots(site) {
   return site ? `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n` : 'User-agent: *\nAllow: /\n';
 }

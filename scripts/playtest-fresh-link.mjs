@@ -6,7 +6,7 @@
 // instruction line, every lost run and its cause, and every wait longer than STALL_MS is logged as a finding.
 //
 //   PLAYWRIGHT=<dir with playwright> node scripts/playtest-fresh-link.mjs [url] [--out=<dir>] [--only=webkit|chromium]
-//   default url: https://play.adamwhite.work/lantern/?src=fw  (live; records are marked agent, because Playwright sets
+//   default url: https://pocketpicnic.party/lantern/?src=fw  (live; records are marked agent, because Playwright sets
 //   navigator.webdriver, so they never count toward the gate, and the visit beacon stays silent)
 //
 // Steering is not learned from the screen: the run steers with Lantern's own "greedy" bot policy (experiments/lantern/
@@ -20,7 +20,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const args = process.argv.slice(2), opt = (n, d) => args.find(a => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const URL0 = args.find(a => /^https?:/.test(a)) ?? 'https://play.adamwhite.work/lantern/?src=fw';
+const URL0 = args.find(a => /^https?:/.test(a)) ?? 'https://pocketpicnic.party/lantern/?src=fw';
 // Screenshots and a JSON log per browser go outside the repository.
 const OUT = resolve(opt('out', join(tmpdir(), 'playtest-fresh-link'))), ONLY = opt('only', '');
 const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);

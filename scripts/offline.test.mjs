@@ -191,7 +191,7 @@ test('the Worker serves /sw.js on the second host only, no-cache, scope /; the m
   assert.equal(second.status, 200);
   for (const [k, v] of Object.entries(SW_HEADERS)) assert.equal(second.headers.get(k), v, k);
   assert.equal(second.headers.get('Cache-Control'), 'no-cache'); assert.equal(second.headers.get('Service-Worker-Allowed'), '/');
-  assert.equal(second.headers.get('X-Robots-Tag'), 'noindex', 'the second host stays noindex');
+  assert.equal(second.headers.get('X-Robots-Tag'), null, 'no blanket noindex on the second host');
   assert.equal(await second.text(), source);
   const first = await handler.fetch(new Request(`https://${playHost}/sw.js`), env);
   assert.equal(first.status, 404); assert.equal(first.headers.get('Cache-Control'), 'no-store');

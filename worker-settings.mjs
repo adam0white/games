@@ -10,10 +10,10 @@ export const siteHosts = [playHost, secondHost];
 export const domains = siteHosts;
 // The zone of the legacy routes below. Custom domains need no zone.
 export const zone = 'adamwhite.work';
-// The noindex switch for the second host: while true, every answer on it carries X-Robots-Tag: noindex (src/worker.mjs
-// for the Worker's answers, a host rule that scripts/build.mjs adds to dist/_headers for the static files) and its
-// robots.txt names no sitemap. Turn it off only after the owner's clearance answer (bead lab-f83 is the posting gate).
-export const secondHostNoindex = true;
+// Turned off 2026-12-22 on the owner's assumption, lab-f83 stays open.
+// "Let's assume we got the clear and proceed with all the rest of tasks."
+// One-line revert for games-static: set this to true to mark Worker and static answers noindex and hide the sitemap.
+export const secondHostNoindex = false;
 // Paths on the first host awaiting routes or host-keyed protection on the second. Both guards are empty today.
 // notesPaths return 404 for files and redirect pages to the first host. playOnlyPaths redirect every request there.
 export const notesPaths = [];

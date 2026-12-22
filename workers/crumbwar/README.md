@@ -9,7 +9,7 @@ One Worker serves Haul and the three Crumbwar modes on `pocketpicnic.party`.
 
 One Durable Object runs each room. Casual Haul admits up to two human seats. Practice has a separate directory and one human seat per table. Both use Haul's order protocol. The other modes stream individual ant movement. Modes have separate rooms and directories.
 
-**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Both games send `noindex` on `pocketpicnic.party` during the move.
+**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Crumbwar and Haul’s carry page send `noindex` on `pocketpicnic.party`. Haul itself allows indexing.
 
 This is a technical base. The design choices and their costs are in [DECISIONS.md](DECISIONS.md). Art and game feel come later.
 

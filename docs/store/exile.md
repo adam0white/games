@@ -1,11 +1,11 @@
 # Exile: store page draft (on hold, no portal copy)
 
-Facts from `experiments/exile/NOTES.md` on 2026-11-30. Exile is on hold (owner, 2026-11-30); nothing here should be
-posted until it is picked up again.
+Keep publication on hold until the owner confirms it can proceed. `experiments/exile/NOTES.md` records a hold on
+2026-11-25 and later builds through 0.9.4 on 2026-12-03.
 
 ## Why there is no portal copy now
 
-- Exile is a Unity WebGL build (`experiments/exile/Build/`, about 16 MB). `scripts/portal-zip.mjs` copies code and
+- Exile is a Unity WebGL build (`experiments/exile/Build/`, 13.85 MB). `scripts/portal-zip.mjs` copies code and
   pictures only, so its copy leaves out the three `.unityweb` files and will not run; since 2026-11-30 the script lists
   them as left out instead of reporting success.
 - Unity's compressed `.unityweb` files expect the server to send a matching `Content-Encoding` header or the build's
@@ -19,8 +19,8 @@ example 1280x720, fullscreen on), and check a real portal frame. Until then, an 
 ## itch.io (external link page), when no longer on hold
 
 - **Title:** Exile
-- **Short description (one line):** Build a forest camp, fend off a raid, then march on your brother's keep.
-- **Kind of project:** a page whose main link is `https://play.adamwhite.work/exile/?src=itch`.
+- **Short description (one line):** Build a forest camp, fend off a raid and march on your brother’s keep.
+- **Kind of project:** a page whose main link is `https://pocketpicnic.party/exile/?src=itch`.
 - **Pricing:** No payments while lab-f83 is open.
 - **Genre / tags:** Action; third-person, medieval, base building, 3D, singleplayer.
 - **Body:**
@@ -32,6 +32,6 @@ example 1280x720, fullscreen on), and check a real portal frame. Until then, an 
   > - Strike, block and parry, roll, and rally your people
   > - Best with keyboard and mouse; touch controls on a phone held sideways
   >
-  > Made in spare time by one person, with help from AI tools. Models: KayKit by Kay Lousberg (CC0). English only.
+  > Made in spare time by one person, with help from AI tools. KayKit models (CC0). English only.
 
 - **Screenshots and cover:** not made.

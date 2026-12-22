@@ -1,12 +1,12 @@
 # Cinderhill: store page drafts
 
-Drafts for the owner to paste when the accounts exist (see `docs/income.md`). Facts come from the game's menu and
+Drafts for the owner to post (see `docs/income.md`). Facts come from the game's menu and
 `experiments/cinderhill/NOTES.md` on 2026-11-30, and from the portal copy played locally. The game is in active work;
 read the menu again before posting.
 
 ## Portal copy
 
-`node scripts/portal-zip.mjs cinderhill` (itch, about 0.34 MB zipped since the screenshots left, 2026-12-01) and `--portal=strict`.
+`node scripts/portal-zip.mjs cinderhill` (itch, 0.62 MB zipped, 2026-12-22) and `--portal=strict`.
 
 - Until 2026-11-30 the script refused this page (its module script is loaded by `src`); fixed generically.
 - **Solo only.** The friends' rooms need this site's links and the room server at `games-cinderhill.adamwhite.workers.dev`.
@@ -20,7 +20,7 @@ read the menu again before posting.
 ## itch.io
 
 - **Title:** Cinderhill
-- **Short description (one line):** Dig a nest, draw scent trails to food, and outlast a rival ant colony.
+- **Short description (one line):** Dig a nest and lay trails to food to help your colony outlast a rival.
 - **Kind of project:** HTML, played in the browser. Upload `dist/portal/cinderhill-itch.zip`; landscape embed (for
   example 1280x720), fullscreen button on. Best on a computer; works by touch.
 - **Pricing:** No payments while lab-f83 is open. After it clears: "$0 or donate", suggested $3.
@@ -30,7 +30,7 @@ read the menu again before posting.
   > Two hills. One creek. Not enough food for both. Draw scent trails and your ants follow them to food; dig rooms for
   > stores and rest; raid and rally against the rival colony before dusk.
   >
-  > - A run of missions, from The Crossing to The Wall, each with its own goal
+  > - A six-step tutorial, a skirmish and a campaign from The Crossing to The Narrows
   > - What you dig stays: the next mission on the same hill starts in your nest
   > - Choose a third caste, a way of living and a craft as missions open
   >

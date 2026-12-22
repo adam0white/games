@@ -30,6 +30,7 @@ test('both hosts still serve the move page and its scripts remain available on t
       assert.ok(first(path), path);
       const response = await fetchFrom(origin, path);
       assert.equal(response.status, 200, origin + path);
+      assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
       assert.match(await response.text(), /\/kit\/move-page\.js/);
     }
   }
@@ -48,8 +49,8 @@ test('the new custom domain keeps serving pages, the feed and its service worker
   for (const path of ['/crumbwar/', '/feed.xml', '/robots.txt', '/sw.js']) {
     assert.equal((await fetchFrom(NEW, path)).status, 200, path);
   }
-  assert.equal((await fetchFrom(NEW, '/sitemap.xml')).status, 404);
-  assert.doesNotMatch(await (await fetchFrom(NEW, '/robots.txt')).text(), /Sitemap:/);
+  assert.equal((await fetchFrom(NEW, '/sitemap.xml')).status, 200);
+  assert.ok((await (await fetchFrom(NEW, '/robots.txt')).text()).includes('Sitemap: ' + NEW + '/sitemap.xml'));
 });
 
 test('old API and carry routes take precedence over the custom domain', async () => {

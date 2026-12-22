@@ -16,9 +16,8 @@ with a "Play" link), and no CrazyGames, Newgrounds or Poki entry.
 ## itch.io (external link page)
 
 - **Title:** Haul
-- **Short description (one line):** Split 20 ants between pulling a cracker home and gathering sugar.
-- **Kind of project:** a page whose main link is `https://play.adamwhite.work/haul/?src=itch` (the visit count keeps
-  the `src` tag only if `itch` is added to the list in `src/visit.mjs`; today it counts as "other").
+- **Short description (one line):** Split your ants between gathering sugar and pulling the cracker home.
+- **Kind of project:** a page whose main link is `https://pocketpicnic.party/haul/?src=itch` (`src/visit.mjs` counts `itch` as its own source).
 - **Pricing:** No payments while lab-f83 is open. After it clears: "$0 or donate" on the page itself.
 - **Genre / tags:** Strategy; ants, duel, multiplayer, short, real-time.
 - **Body:**
@@ -30,7 +29,7 @@ with a "Play" link), and no CrazyGames, Newgrounds or Poki entry.
   > - Invite a friend with a private link
   > - Short rounds: the first clock starts at 45 seconds, rematches are shorter
   >
-  > Plays in the browser at play.adamwhite.work; no install, no account (ranked play keeps a guest alias in a cookie).
+  > Play in English or Turkish at pocketpicnic.party. No install or account required. Ranked play keeps a guest alias in a cookie.
 
 - **Screenshots:** none made; the lobby and a match need the live server.
 - **Cover:** 630x500, not made.
