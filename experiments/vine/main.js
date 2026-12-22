@@ -163,7 +163,7 @@ function begin(level, how = 'bed') {
   if (mode === 'endless') seed = fairSeed(sim, level, (arbourSeed + Math.imul(level, 65537)) >>> 0, mode, pace);
   // A daily keeps the day it began on: one won after midnight is still that night's glasshouse, saved and shared as it.
   if (mode === 'daily') { playDay = today(); seed = dailyBedSeed(sim, playDay); }
-  s = createBed(level, seed, mode, { pace, rest: set.get('rest'), day: playDay, weed: set.get('weed') });
+  s = createBed(level, seed, mode, { pace, rest: set.get('rest'), day: playDay, weed: set.get('weed'), fork: 'lead' });
   if (s.gentle) eased = true;
   started = false; cuts = 0; snip = null; retryFlick = null; reveal = 0; debt = 0; lastDraw = -1;
   shown = null; g = timing(); wonAt = 0; stepsKey = ''; cueKey = '';

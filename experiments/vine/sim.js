@@ -121,7 +121,7 @@ function parFor(s) {
 const PLANTED = [9002, 9273, 9544, 9815, 10086, 10357, 10628, 121765, 11170, 90631, 11712, 11983, 28092, 12525, 68229];
 export const bedSeed = level => PLANTED[level - 1] ?? 8731 + level * 271;
 
-export function createBed(level = 1, seed = 1, mode = 'bed', { pace = 'brisk', rest = 'classic', day = '', weed = 'classic' } = {}) {
+export function createBed(level = 1, seed = 1, mode = 'bed', { pace = 'brisk', rest = 'classic', day = '', weed = 'classic', fork = 'last' } = {}) {
   if (mode === true) mode = 'endless'; else if (!mode) mode = 'bed';
   level = Math.max(1, Math.trunc(level) || 1);
   const restLocked = mode === 'daily' && day < DAILY_REST_FROM;
@@ -131,6 +131,10 @@ export function createBed(level = 1, seed = 1, mode = 'bed', { pace = 'brisk', r
   const progress = mode === 'bed' ? Math.min(level, BEDS) - 1 : mode === 'daily' ? 9 : level + 1;
   s.progress = progress;
   s.tune = CURVE.at(progress, { mode: PACE[pace] ?? {} });
+  // fork 'lead' (the page asks for it, 2026-12-22): two stems cut at one joint leave the leading shoot's bud. The default stays
+  // 'last' because the daily's fairness filter (gardener.js fairSeed) plays beds with the defaults, and two dailies in 2027
+  // would have drawn another bed under the new rule.
+  if (fork === 'lead') s.lead = true;
   if (weed === 'gentle') { s.gentle = true; s.tune = { ...s.tune, weed: s.tune.weed * GENTLE }; }
   const layout = mode === 'bed' ? beds[Math.min(level, BEDS) - 1] : generate(s, progress);
   s.kind = layout.plant ?? 'grape';
@@ -332,16 +336,16 @@ export function prune(s, x1, y1, x2, y2) {
     n.alive = false;
     removed++;
     s.lastCut[n.weed ? 'weed' : 'vine']++;
-    // Two stems cut at one fork leave one bud: the leading shoot's, which grows without limit. (Before 2026-12-22 the
-    // later node won, so a flick across the trunk and its first side branch left a five-joint bud and then no tip at all.)
-    if (p.alive && !(buds.get(n.parent)?.depth < n.depth)) buds.set(n.parent, n);
+    // Two stems cut at one fork leave one bud: the leading shoot's, which grows without limit. (Without s.lead the
+    // later node wins, so a flick across the trunk and its first side branch left a five-joint bud and then no tip at all.)
+    if (p.alive && !(s.lead && buds.get(n.parent)?.depth < n.depth)) buds.set(n.parent, n);
   }
   // A flick through the unfinished last internode also trims that shoot.
   for (const t of s.tips) {
     const p = s.nodes[t.node];
     if (p.alive && t.length > 1 && t.sleep <= 0 && crosses(a, b, p, t)) {
       t.budget = 0;
-      if (!(buds.get(t.node)?.depth < t.depth)) buds.set(t.node, { depth: t.depth, weed: t.weed });
+      if (!(s.lead && buds.get(t.node)?.depth < t.depth)) buds.set(t.node, { depth: t.depth, weed: t.weed });
       removed++;
       s.lastCut[t.weed ? 'weed' : 'vine']++;
     }

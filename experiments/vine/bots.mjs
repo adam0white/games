@@ -438,7 +438,10 @@ for (const day of ['2026-12-03', '2026-12-04']) {
 // 21. A flick across the trunk and its first side branch (2026-12-22, lab-wozb item 2): both stems hang from one joint, and
 // the bud left there took the side branch's five joints, so three seconds later the bed had no growing tip and no finger.
 {
-  const s = createBed(1, sim.bedSeed(1));
+  const old = createBed(1, sim.bedSeed(1)); prune(old, 120, 380, 180, 380); aim(old, 160, 300);
+  for (let i = 0; i < 150; i++) tick(old);
+  assert.equal(old.tips.filter(t => !t.weed).length, 0, 'without fork: lead the same cut leaves no tip (the daily filter keeps this rule)');
+  const s = createBed(1, sim.bedSeed(1), 'bed', { fork: 'lead' });
   assert.ok(prune(s, 120, 380, 180, 380) > 0, 'the low flick cuts');
   assert.ok(s.tips.some(t => !t.weed && t.depth === 0 && t.budget === Infinity), 'the bud at a fork is the leading shoot');
   aim(s, 160, 300);
