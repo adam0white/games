@@ -24,3 +24,4 @@ overrides:
   "@adam0white/human-framework": "4.17.0"
 patchedDependencies:
   '@adam0white/human-framework@4.17.0': patches/@adam0white__human-framework@4.17.0.patch
+  '@adam0white/lab-client': patches/@adam0white__lab-client.patch

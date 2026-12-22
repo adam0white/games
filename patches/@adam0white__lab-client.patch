@@ -1,0 +1,314 @@
+diff --git a/dist/identity.js b/dist/identity.js
+index 8342955..1f5d1ea 100644
+--- a/dist/identity.js
++++ b/dist/identity.js
+@@ -75,7 +75,7 @@ export function identityBridge(change) {
+     if (typeof window === 'undefined' ||
+         typeof document === 'undefined' ||
+         location.origin === IDENTITY_ORIGIN ||
+-        !location.hostname.endsWith('.adamwhite.work')) {
++        !(location.hostname.endsWith('.adamwhite.work') || location.origin === 'https://pocketpicnic.party')) {
+         finish();
+         return result;
+     }
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 8ffd3f7..2c8f98e 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -73,6 +73,7 @@ export type Lab = {
+         getLogs?: () => unknown[];
+         runKey?: () => string | number;
+     }): () => void;
++    /** Record a successful save. The first is sent at once, then only the newest, at most one a minute. */
+     captureSave(value: unknown): void;
+     log(level: 'error' | 'warn' | 'game', message: string): void;
+     /** Explicit feedback always sends. When recording is off it sends an unlinked note. sharePlay explicitly enables recording. */
+@@ -112,6 +113,8 @@ export declare function isLocalhost(hostname: string): boolean;
+ export declare function errorLabel(error: unknown, file?: string, line?: number, col?: number): string;
+ /** A random session id: 16 base-36 characters from crypto.getRandomValues. Not derived from the device. */
+ export declare function newSessionId(): string;
++/** Shortest time between two automatic save uploads of one run. */
++export declare const SAVE_INTERVAL_MS = 60000;
+ export declare function createLab(options: LabOptions): Lab;
+ export * from './cast.ts';
+ export * from './life.ts';
+diff --git a/dist/index.js b/dist/index.js
+index e6c4323..b9659d8 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -85,6 +85,8 @@ const setItem = (s, k, v) => {
+     }
+     catch { }
+ };
++/** Shortest time between two automatic save uploads of one run. */
++export const SAVE_INTERVAL_MS = 60_000;
+ export function createLab(options) {
+     if (options.deferRecording === true && options.preservation !== 'preserve')
+         throw new Error('deferRecording requires preservation: preserve.');
+@@ -186,18 +188,55 @@ export function createLab(options) {
+     let transport;
+     const explicitUploads = new Set();
+     let generation = 0;
+-    const reset = () => {
++    // Every autosave is a full snapshot. Send the first at once, then only the newest, at most one a minute.
++    let heldSave;
++    let saveTimer;
++    const dropSave = () => {
++        heldSave = undefined;
++        clearTimeout(saveTimer);
++        saveTimer = undefined;
++    };
++    const sendSave = (value, link) => {
++        void (identity?.ready ?? Promise.resolve())
++            .then(() => transport.send('save', value, link))
++            .catch(() => { });
++    };
++    const flushSave = () => {
++        const held = heldSave;
++        heldSave = undefined;
++        if (held && !stopped())
++            sendSave(JSON.parse(held.text), held.link);
++    };
++    const saveWindow = () => {
++        saveTimer = setTimeout(() => {
++            saveTimer = undefined;
++            if (!heldSave)
++                return;
++            flushSave();
++            saveWindow();
++        }, SAVE_INTERVAL_MS);
++        // Timers must not keep server-side consumers alive.
++        saveTimer.unref?.();
++    };
++    let pendingIdentity;
++    let flushPending = false;
++    const reset = (keepUnlinked = false) => {
+         generation++;
+         for (const upload of explicitUploads)
+             upload.abort();
+         explicitUploads.clear();
+-        queue.length = 0;
+-        logs.length = 0;
++        if (!keepUnlinked) {
++            queue.length = 0;
++            logs.length = 0;
++            flushPending = false;
++        }
++        dropSave();
+         transport?.clear();
+     };
+     const onIdentity = (id, value) => {
++        // Only events captured while waiting for the bridge have no player yet.
+         if (player !== id)
+-            reset();
++            reset(!!pendingIdentity?.unlinked && !!id && !value);
+         player = id;
+         off = value;
+         writeLocal(RECORDING_OFF, value ? '1' : null);
+@@ -216,6 +255,21 @@ export function createLab(options) {
+         }
+         g.dispatchEvent?.(new Event('hf-lab-preference'));
+     };
++    const waitForIdentity = (ready) => {
++        // An explicit "on" can request identity again with an old player's events still queued.
++        const request = { unlinked: pendingIdentity?.unlinked ?? (!queue.length && !logs.length) };
++        pendingIdentity = request;
++        void ready.then(() => {
++            if (pendingIdentity !== request)
++                return;
++            pendingIdentity = undefined;
++            replayJournal();
++            if (flushPending) {
++                flushPending = false;
++                flush(true);
++            }
++        });
++    };
+     const activate = () => {
+         if (disposed ||
+             deferred ||
+@@ -229,8 +283,14 @@ export function createLab(options) {
+                 player = readLocal(PLAYER_KEY);
+             return;
+         }
+-        player = localPlayer();
+-        identity ??= identityBridge(onIdentity);
++        const localId = localPlayer();
++        if (player && player !== localId)
++            reset(!!pendingIdentity?.unlinked);
++        player = localId;
++        if (!identity) {
++            identity = identityBridge(onIdentity);
++            waitForIdentity(identity.ready);
++        }
+     };
+     const startTransport = () => {
+         if (transport || deferred || disposed)
+@@ -273,7 +333,8 @@ export function createLab(options) {
+         /^[a-f0-9]{32}$/.test(entry.id) &&
+         (entry.kind === 'events' || entry.kind === 'logs') &&
+         !!entry.link &&
+-        entry.link.player === player &&
++        typeof entry.link.player === 'string' &&
++        /^[a-f0-9]{32}$/.test(entry.link.player) &&
+         /^[a-f0-9]{32}$/.test(entry.link.session) &&
+         /^[a-f0-9]{32}$/.test(entry.link.runId) &&
+         typeof entry.at === 'number' &&
+@@ -305,10 +366,12 @@ export function createLab(options) {
+                 if (!raw || new TextEncoder().encode(raw).byteLength > 128 * 1024)
+                     throw new Error('invalid chunk');
+                 const entry = JSON.parse(raw);
+-                if (`${journalPrefix}${entry.id}` !== key ||
+-                    !validEntry(entry) ||
+-                    Date.now() - entry.at > 7 * 86400000)
++                if (`${journalPrefix}${entry.id}` !== key || !validEntry(entry))
+                     throw new Error('invalid chunk');
++                if (entry.link.player !== player || Date.now() - entry.at > 7 * 86400000) {
++                    setItem(local, key, null);
++                    continue;
++                }
+                 entries.push(entry);
+             }
+             catch {
+@@ -377,7 +440,7 @@ export function createLab(options) {
+         }
+     };
+     const replayJournal = () => {
+-        if (stopped())
++        if (pendingIdentity || !player || stopped())
+             return;
+         const epoch = generation;
+         for (const entry of readJournal())
+@@ -392,6 +455,9 @@ export function createLab(options) {
+             return;
+         const next = runKey?.();
+         if (observedKey !== undefined && next !== observedKey) {
++            // The last save of the run that ended, and no wait for the first of the next.
++            flushSave();
++            dropSave();
+             runId = randomId();
+             if (!preserve)
+                 setItem(session, runStorageKey, runId);
+@@ -409,6 +475,10 @@ export function createLab(options) {
+         void transport?.drain();
+         if (!buildKnown && !allowUnknownBuild)
+             return;
++        if (pendingIdentity) {
++            flushPending = true;
++            return;
++        }
+         if (!queue.length && !logs.length) {
+             replayJournal();
+             return;
+@@ -493,7 +563,7 @@ export function createLab(options) {
+         return true;
+     };
+     if (!buildKnown && typeof fetch === 'function') {
+-        fetch(globalThis.location?.hostname === 'play.adamwhite.work'
++        fetch(['play.adamwhite.work', 'pocketpicnic.party'].includes(globalThis.location?.hostname)
+             ? `/${globalThis.location.pathname.split('/').filter(Boolean)[0]}/release.json?lab-client=0.4.8`
+             : '/release.json?lab-client=0.4.8', { cache: 'no-store', credentials: 'omit' })
+             .then((r) => (r.ok ? r.json() : {}))
+@@ -583,11 +653,13 @@ export function createLab(options) {
+             if (!ended)
+                 ended = push(['end', at()]);
+             void snapshot?.();
++            flushSave();
+             flush(true);
+         });
+         g.document?.addEventListener('visibilitychange', () => {
+             if (g.document.visibilityState === 'hidden') {
+                 void snapshot?.();
++                flushSave();
+                 flush(true);
+             }
+             else
+@@ -647,7 +719,10 @@ export function createLab(options) {
+         else {
+             activate();
+             startTransport();
+-            identity?.setOff(false);
++            if (identity) {
++                identity.setOff(false);
++                waitForIdentity(identity.ready);
++            }
+             if (wasDeferred) {
+                 if (fresh)
+                     push(['start', 0]);
+@@ -818,10 +893,22 @@ export function createLab(options) {
+                 return;
+             syncRun();
+             const captured = player ? { player, session: sid, runId } : undefined;
+-            if (!stopped())
+-                void (identity?.ready ?? Promise.resolve())
+-                    .then(() => transport.send('save', value, captured))
+-                    .catch(() => { });
++            if (stopped())
++                return;
++            if (saveTimer === undefined) {
++                sendSave(value, captured);
++                saveWindow();
++                return;
++            }
++            // The game may change its object before this is sent, so keep the text.
++            try {
++                const text = JSON.stringify(value);
++                if (text !== undefined)
++                    heldSave = { text, link: captured };
++            }
++            catch {
++                /* A value that cannot be recorded never disturbs the game. */
++            }
+         },
+         async sendFeedback(note, options = {}) {
+             if (options.sharePlay === true)
+@@ -829,6 +916,7 @@ export function createLab(options) {
+             await (identity?.ready ?? Promise.resolve());
+             if (!deferred)
+                 syncRun();
++            flushSave();
+             const text = note.trim().slice(0, 4000);
+             const feedbackGeneration = generation;
+             if (stopped()) {
+diff --git a/dist/linked.js b/dist/linked.js
+index 4a473f4..ca81b36 100644
+--- a/dist/linked.js
++++ b/dist/linked.js
+@@ -41,6 +41,16 @@ function database() {
+         }
+     });
+ }
++/** This browser has signed in to the games' private notes page (the owner or a tester). Only this yes is sent, never
++ * the stored value, and it is not part of a record's content id. */
++const knownVisitor = () => {
++    try {
++        return !!globalThis.localStorage?.getItem('notes.k');
++    }
++    catch {
++        return false;
++    }
++};
+ export function linkedTransport(options) {
+     const pending = new Map();
+     const acknowledged = new Set();
+@@ -350,6 +360,7 @@ export function linkedTransport(options) {
+                 id,
+                 ...link,
+                 ...source,
++                ...(knownVisitor() ? { known: true } : {}),
+                 game: options.game,
+                 kind,
+                 at,
+diff --git a/dist/persona.js b/dist/persona.js
+index 0aeb5f5..21120ad 100644
+--- a/dist/persona.js
++++ b/dist/persona.js
+@@ -27,7 +27,7 @@ export const PERSONA_ORIGINS = new Set([
+     'child',
+     'days',
+     'lefthand',
+-].map((host) => `https://${host}.adamwhite.work`));
++].map((host) => `https://${host}.adamwhite.work`).concat('https://pocketpicnic.party'));
+ const token = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+ const hash = /^[a-f0-9]{64}$/;
+ const bytes = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
