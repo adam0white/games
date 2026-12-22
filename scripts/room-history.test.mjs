@@ -2,7 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { setImmediate as tick } from 'node:timers/promises';
+import { words } from '../experiments/kit/i18n.js';
+import { FACTS } from '../experiments/all/facts.js';
+import { SMALL, playersOf } from '../experiments/small/catalog.js';
+import { withLang } from '../experiments/today/dailies.js';
 import { startClubs } from '../experiments/today/clubs.js';
+import { drawThree, threeNow } from '../experiments/today/three.js';
 
 const pages = new URL('../experiments/', import.meta.url);
 registerHooks({ resolve(specifier, context, next) {
@@ -33,7 +38,7 @@ class Element {
   get firstElementChild() { return this.children[0]; }
   append(...nodes) { for (const node of nodes) { if (node instanceof Element) node.parent = this; this.children.push(node); } }
   prepend(...nodes) { this.children.unshift(...nodes); }
-  after() {}
+  after(node) { this.nextElementSibling = node; }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
   replaceWith(node) { node.parent = this.parent; this.parent.children[this.parent.children.indexOf(this)] = node; }
@@ -51,9 +56,11 @@ class Element {
     if (this.tag === selector || (selector === '[data-code]' && this.dataset.code)) return this;
     return this.parent?.closest(selector);
   }
-  setAttribute(key, value) { if (key === 'data-code') this.dataset.code = value; }
+  attributes = new Map();
+  setAttribute(key, value) { this.attributes.set(key, value); if (key === 'data-code') this.dataset.code = value; }
+  getAttribute(key) { return this.attributes.get(key) ?? null; }
   focus() { document.activeElement = this; }
-  removeAttribute() {}
+  removeAttribute(key) { this.attributes.delete(key); }
   contains(node) { return this === node || this.children.some(child => child instanceof Element && child.contains(node)); }
   getBoundingClientRect() { return { top: 0 }; }
   addEventListener(type, handler) { this.listeners.set(type, handler); }
@@ -67,7 +74,7 @@ const storage = () => {
 };
 
 let load = 0;
-function tab(t) {
+function tab(t, languages = ['en']) {
   const sessionStorage = storage(), localStorage = storage();
   const setGlobal = (key, value) => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -75,7 +82,7 @@ function tab(t) {
     t.after(() => { if (previous) Object.defineProperty(globalThis, key, previous); else delete globalThis[key]; });
   };
   const globals = {
-    sessionStorage, localStorage, innerHeight: 760, scrollY: 0, scrollTo() {}, requestAnimationFrame() {}, cancelAnimationFrame() {},
+    sessionStorage, localStorage, navigator: { languages }, innerHeight: 760, scrollY: 0, scrollTo() {}, requestAnimationFrame() {}, cancelAnimationFrame() {},
     matchMedia: () => ({ matches: true, addEventListener() {} }),
     getComputedStyle: () => ({ marginTop: '0', paddingBottom: '0' }),
     IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
@@ -86,10 +93,15 @@ function tab(t) {
   return async entry => {
     const elements = new Map();
     const get = id => {
-      if (['rooms', 'gear', 'brand', 'home', 'account', 'top'].includes(id)) return null;
+      if (['gear', 'brand', 'account', 'top'].includes(id)) return null;
       if (!elements.has(id)) elements.set(id, new Element());
       return elements.get(id);
     };
+    get('acct').setAttribute('href', '/you/');
+    for (const room of ['small', 'games', 'today', 'party']) {
+      const a = new Element('a'); a.dataset.room = room;
+      a.append(new Element('span', 'rname')); get('rooms').append(a);
+    }
     const document = new Element();
     Object.assign(document, { body: new Element(), head: new Element(), documentElement: new Element(), getElementById: get, createElement: tag => new Element(tag) });
     const window = new EventTarget(), events = new EventTarget();
@@ -103,7 +115,7 @@ function tab(t) {
     globals.history = history;
     globals.location = { get href() { return entry.url; }, get search() { return new URL(entry.url).search; },
       get hash() { return new URL(entry.url).hash; }, get pathname() { return new URL(entry.url).pathname; },
-      origin: 'https://pocketpicnic.party' };
+      get origin() { return new URL(entry.url).origin; } };
     for (const [key, value] of Object.entries(globals)) {
       if (pageGlobals.has(key)) globalThis[key] = value;
       else { setGlobal(key, value); pageGlobals.set(key, true); }
@@ -122,6 +134,196 @@ function tab(t) {
 
 const entry = (path = '/') => ({ url: 'https://pocketpicnic.party' + path, state: null });
 const back = () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+
+function choose(page, code) {
+  assert.notEqual(page.state().lang, code);
+  const button = page.get('lang');
+  button.click();
+  button.nextElementSibling.children.find(b => b.dataset.lang === code).click();
+  assert.equal(page.state().lang, code);
+}
+const chooseEnglish = page => choose(page, 'en');
+
+function turkishTab(t, denied) {
+  const load = tab(t, ['tr-TR', 'en']);
+  if (denied) localStorage.getItem = localStorage.setItem = () => { throw new Error('storage denied'); };
+  globalThis.fetch = async () => Response.json({ boards: [] });
+  return load;
+}
+
+// Follow the rendered href with the game's real language picker, then initialise it again on reload.
+function followGame(href) {
+  globalThis.location = new URL(href, location.href);
+  const open = () => words({ en: {}, tr: {} }).lang();
+  assert.equal(open(), 'en', href);
+  assert.equal(open(), 'en', 'reload ' + href);
+}
+
+for (const denied of [true, false]) {
+  const mode = denied ? 'denied' : 'working';
+  test(`Picnic Play and reload keep English with storage ${mode}`, async t => {
+    const load = turkishTab(t, denied), home = entry('/?g=lantern#play');
+    const page = await load(home);
+    assert.equal(page.get('main').querySelector('.card').href, '/lantern/?lang=tr');
+    chooseEnglish(page);
+    const play = page.get('main').querySelector('.card').href;
+    assert.equal(play, denied ? '/lantern/?lang=en' : '/lantern/');
+    followGame(play);
+    assert.equal((await load(home)).state().lang, 'en');
+    assert.equal(home.url, entry('/?g=lantern' + (denied ? '&lang=en' : '') + '#play').url);
+  });
+
+  test(`the Today tab and home link keep English with storage ${mode}`, async t => {
+    const load = turkishTab(t, denied), page = await load(entry());
+    chooseEnglish(page);
+    const href = page.get('rooms').children.find(a => a.dataset.room === 'today').getAttribute('href');
+    assert.equal(href, denied ? '/today/?lang=en' : '/today/');
+    const daily = await load(entry(href));
+    assert.equal(daily.state().lang, 'en');
+    assert.equal(daily.get('home').getAttribute('href'), denied ? '/?lang=en' : '/');
+  });
+
+  test(`daily links keep English with storage ${mode}`, async t => {
+    const daily = await turkishTab(t, denied)(entry('/today/?lang=tr'));
+    chooseEnglish(daily);
+    const play = daily.get('dailies').querySelector('.go').getAttribute('href');
+    assert.equal(play, denied ? '/lantern/?daily=1&lang=en' : '/lantern/?daily=1');
+    assert.equal(daily.get('featured').querySelector('.dish').href, play);
+    const locked = daily.get('dailies').querySelector('.locked').querySelector('.go');
+    assert.equal(locked.getAttribute('href'), denied ? '/grapevine/?lang=en' : '/grapevine/');
+    followGame(play);
+  });
+
+  test(`choosing English on Today survives reload with storage ${mode}`, async t => {
+    const load = turkishTab(t, denied), today = entry('/today/?src=test#three');
+    const page = await load(today);
+    chooseEnglish(page);
+    assert.equal((await load(today)).state().lang, 'en');
+    assert.equal(today.url, entry('/today/?src=test' + (denied ? '&lang=en' : '') + '#three').url);
+  });
+
+  test(`Today's three keep the explicit language and source with storage ${mode}`, async t => {
+    const page = await turkishTab(t, denied)(entry('/today/?lang=en'));
+    const box = page.get('three'); drawThree(box);
+    assert.equal(box.querySelector('.three-all').href, denied ? '/small/?lang=en#tonight' : '/small/#tonight');
+    const play = box.querySelector('.three-game').href;
+    assert.equal(new URL(play, location.href).search, denied ? '?from=small&lang=en' : '?from=small');
+    followGame(play);
+  });
+}
+
+test('English from the browser alone leaves links bare even without a stored choice', async t => {
+  const load = tab(t, ['en']);
+  assert.equal((await load(entry())).get('main').querySelector('.card').href, '/lantern/');
+});
+
+test('Picnic keeps incoming English when storage still reads an older choice', async t => {
+  const load = turkishTab(t, false), home = entry('/?lang=en');
+  localStorage.setItem('kit:lang', 'tr');
+  localStorage.setItem = () => { throw new Error('quota exceeded'); };
+  await load(home);
+  assert.equal((await load(home)).state().lang, 'en');
+});
+
+test('Play, Continue, With a friend and tabs give the complete destination to the language helper', async t => {
+  const load = turkishTab(t, false);
+  localStorage.setItem('lantern-bank', '1');
+  localStorage.setItem = () => { throw new Error('quota exceeded'); };
+  const { ROOMS } = await import('../experiments/all/rooms.js');
+  const friend = SMALL.find(g => playersOf(g).some(p => ['same-phone', 'friend-link'].includes(p)));
+  const original = [ROOMS.today, friend.href];
+  t.after(() => { delete FACTS.lantern.play; [ROOMS.today, friend.href] = original; });
+  FACTS.lantern.play = '/lantern/?daily=1&lang=tr#river';
+  ROOMS.today = '/today/?src=test#three';
+  friend.href = 'https://elsewhere.example/game/';
+  const page = await load(entry('/?lang=en'));
+  assert.equal(page.get('main').querySelector('.card').href, '/lantern/?daily=1&lang=en#river');
+  assert.equal(page.get('contList').querySelector('.cont-game').href, '/lantern/?daily=1&lang=en#river');
+  assert.equal(page.get('rooms').children.find(a => a.dataset.room === 'today').getAttribute('href'), '/today/?src=test&lang=en#three');
+  filter(page, 'friend');
+  assert.equal(page.get('also').querySelector('.also-game').href, friend.href);
+});
+
+test('language links stay on this origin and replace lang once before the fragment', async t => {
+  const home = entry('/?lang=en');
+  await turkishTab(t, true)(home);
+  assert.equal(withLang('/small/?lang=tr&x=1&lang=tr#tonight', 'en'), '/small/?lang=en&x=1#tonight');
+  assert.equal(withLang(location.origin + '/today/#three', 'en'), location.origin + '/today/?lang=en#three');
+  for (const href of ['https://play.adamwhite.work/', 'https://pocketpicnic.party.example/', '//elsewhere.example/',
+    '/\\elsewhere.example/', 'https://pocketpicnic.party:8443/', 'http://pocketpicnic.party/', 'mailto:a@example.com',
+    '#settings', '?src=x', '../small/', '']) {
+    for (const lang of ['en', 'tr']) assert.equal(withLang(href, lang), href);
+  }
+  home.url = 'https://play.adamwhite.work/?lang=en';
+  assert.equal(withLang('/lantern/', 'en'), '/lantern/');
+});
+
+test("Today's three preserve existing queries and fragments when adding the source and language", async t => {
+  const page = await turkishTab(t, true)(entry('/today/?lang=en'));
+  const game = threeNow().set[0], original = game.href;
+  t.after(() => { game.href = original; });
+  game.href = '/small/example/?mode=pair#start';
+  const box = page.get('three'); drawThree(box);
+  assert.equal(box.querySelector('.three-game').href, '/small/example/?mode=pair&from=small&lang=en#start');
+});
+
+for (const denied of [true, false]) {
+  test(`a Turkish browser keeps the original links without a choice, storage denied=${denied}`, async t => {
+    const load = turkishTab(t, denied);
+    const home = await load(entry()), daily = await load(entry('/today/'));
+    for (const page of [home, daily]) {
+      assert.equal(page.get('home').getAttribute('href'), '/?lang=tr');
+      assert.deepEqual(page.get('rooms').children.map(a => a.getAttribute('href')),
+        ['/small/?lang=tr', '/?lang=tr', '/today/?lang=tr', '/party/?lang=tr']);
+      assert.equal(page.get('acct').getAttribute('href'), '/you/');
+    }
+    assert.equal(home.get('main').querySelector('.card').href, '/lantern/?lang=tr');
+    assert.equal(daily.get('dailies').querySelector('.go').getAttribute('href'), '/lantern/?daily=1&lang=tr');
+    const box = daily.get('three'); drawThree(box);
+    assert.equal(box.querySelector('.three-all').href, '/small/?lang=tr#tonight');
+    assert.equal(box.querySelector('.three-game').href, threeNow().set[0].href + '?from=small&lang=tr');
+    assert.equal(location.search, '');
+  });
+}
+
+for (const path of ['/', '/today/']) {
+  test(`${path} Back cannot replace an unsaved incoming choice with stale storage`, async t => {
+    const load = turkishTab(t, false);
+    localStorage.setItem('kit:lang', 'tr');
+    localStorage.setItem = () => { throw new Error('read only'); };
+    const page = await load(entry(path + '?lang=en'));
+    back();
+    assert.equal(page.state().lang, 'en');
+    assert.equal(page.get('home').getAttribute('href'), '/?lang=en');
+  });
+
+  test(`${path} a rejected replaceState keeps the menu choice through redraw and Back`, async t => {
+    const load = turkishTab(t, true), page = await load(entry(path + '?lang=tr'));
+    history.replaceState = () => { throw new Error('history denied'); };
+    chooseEnglish(page);
+    assert.equal(location.search, '?lang=tr');
+    assert.equal(page.get('home').getAttribute('href'), '/?lang=en');
+    back();
+    if (path === '/') {
+      filter(page, 'friend');
+      assert.equal(page.get('main').querySelector('.card').href, '/lantern/?lang=en');
+    } else {
+      assert.equal(page.get('featured').querySelector('.dish').href, '/lantern/?daily=1&lang=en');
+      const box = page.get('three'); drawThree(box);
+      assert.equal(box.querySelector('.three-all').href, '/small/?lang=en#tonight');
+    }
+    assert.equal((await load(entry(path))).state().lang, 'tr', 'a fresh document has no pending choice');
+  });
+
+  test(`${path} Back still adopts a newer stored choice after a successful save`, async t => {
+    const page = await turkishTab(t, false)(entry(path));
+    chooseEnglish(page);
+    localStorage.setItem('kit:lang', 'tr');
+    back();
+    assert.equal(page.state().lang, 'tr');
+    assert.equal(page.get('home').getAttribute('href'), '/?lang=tr');
+  });
+}
 
 test('Daily revalidates on Back, retries once, and recovers on reconnect', async t => {
   const load = tab(t);

@@ -19,6 +19,7 @@ import { SMALL, playersOf as pocketPlayers } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
 import { rooms } from '/all/rooms.js';
+import { rememberLanguage, unsavedLanguage, withLang } from '../today/dailies.js';
 import { PREVIEWS, LARGE, FACTS } from '/all/facts.js';
 import { read, readJson, writeJson } from '/kit/save.js';
 import { iconUrl } from './icons.js';
@@ -106,11 +107,16 @@ let who = Object.hasOwn(WHO, OLD_WHO[asked] ?? asked) ? OLD_WHO[asked] ?? asked 
 if (!WHO[who].length || (explicitGame && !allows(who, selection.slug))) who = 'all';
 const shown = () => WHO[who];
 const tr = () => W.lang() === 'tr';
-// A game reads the language from its address, so a Turkish visitor gets Turkish there even where storage is blocked.
-const langQuery = () => W.lang() === 'en' ? '' : `?lang=${W.lang()}`;
+rememberLanguage(W.lang());
 // The address follows the language and the filter, so a reload or Back brings the same page back.
 function address() {
-  try { const u = new URL(location.href); if (W.lang() === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', W.lang()); if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who); history.replaceState(history.state, '', u); } catch { /* the choice still holds for this visit */ }
+  try {
+    const u = new URL(location.href);
+    if (tr() || unsavedLanguage()) u.searchParams.set('lang', W.lang());
+    else u.searchParams.delete('lang');
+    if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who);
+    history.replaceState(history.state, '', u);
+  } catch { /* the choice still holds for this visit */ }
 }
 if (who !== asked || (who !== 'all' && !selection.explicitWho) || new URLSearchParams(location.search).has('lang')) address();
 const lineOf = game => (tr() && game.tr) || game.line;
@@ -298,7 +304,7 @@ function canDraw3D() {
   } catch { return false; }
 }
 function card(game, i, sizes, opts) {
-  const a = el('a', 'card game'); a.href = (game.play || game.href) + langQuery(); a.dataset.slug = game.slug;
+  const a = el('a', 'card game'); a.href = withLang(game.play || game.href, W.lang()); a.dataset.slug = game.slug;
   const pic = shot(game, { eager: i === 0, sizes, big: !!opts?.lead });
   if (game.focus != null) pic.style.setProperty('--focus', `${game.focus}%`);
   a.append(pic, words3(game, opts));
@@ -471,7 +477,7 @@ function drawAlso() {
   const two = who === 'friend' ? SMALL.filter(game => withFriend(pocketPlayers(game))) : [];
   row.hidden = !two.length; if (row.hidden) return;
   row.setAttribute('aria-label', t('alsoSmallLabel')); row.append(el('span', 'also-h', t('alsoSmall')));
-  for (const g of two) { const a = el('a', 'also-game', (tr() && g.name?.tr) || g.name?.en || g.slug); a.dataset.slug = g.slug; a.href = g.href + langQuery(); row.append(a); }
+  for (const g of two) { const a = el('a', 'also-game', (tr() && g.name?.tr) || g.name?.en || g.slug); a.dataset.slug = g.slug; a.href = withLang(g.href, W.lang()); row.append(a); }
 }
 
 // "Played" on the picture of each main game this browser has played (drawCont reads which), and a dot on its small
@@ -532,7 +538,7 @@ function drawCont() {
     const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
     if (!main && !small) continue;
     // The same address the game's card uses (Crumbwar's Feast), in the page's language.
-    const a = el('a', 'cont-game'); a.dataset.slug = slug; a.href = (main ? main.play || main.href : small.href) + langQuery();
+    const a = el('a', 'cont-game'); a.dataset.slug = slug; a.href = withLang(main ? main.play || main.href : small.href, W.lang());
     const pic = el('span', 'cont-pic'); pic.setAttribute('aria-hidden', 'true');
     const icon = iconUrl(slug); if (icon) pic.style.backgroundImage = `url(${icon})`;
     a.append(pic, el('span', 'cont-name', main ? nameOf(main) : (tr() && small.name?.tr) || small.name?.en || slug));
@@ -593,16 +599,16 @@ function text() {
   // The Continue row before the games: the Trailer's picture is sized from where the Trailer starts (fit()).
   drawView(); drawMotion(); drawWho(); drawCont(); draw();
 }
-const room = rooms({ room: 'games', lang: W.lang, pick: code => { W.setLang(code); address(); text(); }, motion: { on: () => !still(), toggle: () => $('motion').click() } });
+const room = rooms({ room: 'games', lang: W.lang, pick: code => {
+  rememberLanguage(W.setLang(code), true);
+  address(); text();
+}, motion: { on: () => !still(), toggle: () => $('motion').click() } });
 noteVisit(); text();
-// Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
-// language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
+// rooms.js handles language changes on Back.
 addEventListener('pageshow', e => {
   if (!e.persisted) return;
   keepView();
   again();
-  let saved = null; try { saved = localStorage.getItem('kit:lang'); } catch { /* storage blocked: the language holds */ }
-  if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }
 });
 // For the checks: what the page is showing.
 window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), cont: [...document.querySelectorAll('#cont a')].map(a => a.dataset.slug), played: [...playedSlugs], visit: { ...visit } });

@@ -4,6 +4,7 @@
 import { today, dayAsked, tonightFor, keepTonight, openStop, status, SIGN, signs, KINDS } from '../small/marks.js';
 import { WORDS } from '../small/words.js';
 import { TABLES } from './words.js';
+import { withLang } from './dailies.js';
 import { artFrame, fillArt } from './art.js';
 import { iconUrl } from '../all/icons.js';
 
@@ -18,12 +19,12 @@ const STOP = { quick: 'warm', think: 'think', calm: 'calm' };
 
 export function drawThree(box, lang = document.documentElement.lang) {
   if (!box) return;
-  const l = two(lang), { set } = threeNow(), q = l === 'tr' ? '&lang=tr' : '';
+  const l = two(lang), { set } = threeNow();
   const wide = matchMedia('(min-width: 700px)').matches;
   const h = document.createElement('h2'); h.id = 'h-three'; h.textContent = threeWord(l, 'tonight');
   const list = document.createElement('ol'); list.className = 'three';
   set.forEach((game, i) => {
-    const li = document.createElement('li'), a = document.createElement('a'); a.className = 'three-game'; a.dataset.slug = game.slug; a.href = `${game.href}?from=small${q}`;
+    const li = document.createElement('li'), a = document.createElement('a'); a.className = 'three-game'; a.dataset.slug = game.slug; a.href = withLang(game.href, l, { fromSmall: true });
     const st = status(game.slug), sign = document.createElement('span'); sign.className = 'three-sign' + (st ? ' on' : ''); sign.textContent = SIGN[st] ?? String(i + 1); sign.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span'); text.className = 'three-text';
     const name = document.createElement('b'); name.textContent = (l === 'tr' && game.name?.tr) || game.name?.en || game.slug;
@@ -35,7 +36,7 @@ export function drawThree(box, lang = document.documentElement.lang) {
     a.addEventListener('click', e => { if (stale()) { e.preventDefault(); location.reload(); return; } try { keepTonight(today, set); openStop(game.slug); } catch { /* storage blocked: the game still opens */ } });
     li.append(a); list.append(li);
   });
-  const all = document.createElement('a'); all.className = 'three-all'; all.href = '/small/' + (l === 'tr' ? '?lang=tr' : '') + '#tonight'; all.textContent = TABLES[l]['howIt'] + ' ›';
+  const all = document.createElement('a'); all.className = 'three-all'; all.href = withLang('/small/#tonight', l); all.textContent = TABLES[l]['howIt'] + ' ›';
   const head = document.createElement('div'); head.className = 'three-head'; head.append(h, all);
   box.replaceChildren(head, list); box.hidden = false; fillArt(box);
 }

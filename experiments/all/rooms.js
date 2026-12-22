@@ -11,7 +11,7 @@
 import { topBar } from './top.js';
 import { siteName } from './site.js';
 import { read, readJson, write } from '../kit/save.js';
-import { today } from '../today/dailies.js';
+import { today, unsavedLanguage, withLang } from '../today/dailies.js';
 import { NEWS } from '../today/news.js';
 import { newsSince, SEEN } from './played.js';
 
@@ -53,19 +53,21 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   const gear = $('gear');
   if (gear) { gear.innerHTML = GEAR; gear.hidden = false; gear.setAttribute('aria-haspopup', 'dialog'); }
   function draw() {
-    const language = two(), turkish = language === 'tr', name = $('brand'), home = $('home');
-    const full = siteName(language), last = full.lastIndexOf(' '), q = turkish ? '?lang=tr' : '';
+    const language = two(), name = $('brand'), home = $('home');
+    const full = siteName(language), last = full.lastIndexOf(' ');
     if (name) {
       // The name is not translated (owner, 2026-12-22: "don't translate to other languages, use as is across").
       const dot = document.createElement('span'); dot.className = 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
       const tail = document.createElement('span'); tail.className = 'brand-tail'; tail.textContent = full.slice(last + 1);
       name.replaceChildren(full.slice(0, last + 1), dot, tail);
     }
-    if (home) { home.setAttribute('href', '/' + q); home.setAttribute('aria-label', full); }
+    if (home) { home.setAttribute('href', withLang('/', language)); home.setAttribute('aria-label', full); }
+    // The account link normally stays bare in both languages.
+    $('acct')?.setAttribute('href', withLang('/you/', unsavedLanguage()));
     if (bar) {
       bar.setAttribute('aria-label', t('rooms'));
       for (const a of tabs) {
-        const key = a.dataset.room; a.setAttribute('href', ROOMS[key] + q); a.querySelector('.rname').textContent = t(key);
+        const key = a.dataset.room; a.setAttribute('href', withLang(ROOMS[key], language)); a.querySelector('.rname').textContent = t(key);
       }
     }
     if (gear) { gear.setAttribute('aria-label', t('settings')); gear.title = t('settings'); }
@@ -118,7 +120,7 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   addEventListener('pageshow', e => {
     if (!e.persisted) return;
     const saved = read('kit:lang');
-    if ((saved === 'en' || saved === 'tr') && saved !== two()) {
+    if (!unsavedLanguage() && (saved === 'en' || saved === 'tr') && saved !== two()) {
       pick(saved);
       document.dispatchEvent(new Event('top:lang'));
     } else again();
