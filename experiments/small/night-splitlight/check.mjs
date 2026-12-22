@@ -912,6 +912,7 @@ async function tester({ engine }) {
     assert.equal(await run(), null);
     assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day', 'a lost write shows the run as it was');
     assert.match(await page.innerText('#result-line'), /Progress lasts for this session\./, 'and the card says so');
+    await page.goto(withAgent(url)); await waitForScreen(page, 'play'); // a fresh page: storage takes writes again
     // A date that is no date in either record: the page opens, shows no run and starts one.
     await seedDaily({ [runKey]: JSON.stringify({ last: '2026-10-30', run: 2, best: 2 }), 'night-splitlight:daily': JSON.stringify({ day: '2026-11-40', turns: 3, par: 2, seconds: 9.5 }) });
     assert.equal(await page.innerText('#optics'), '');
