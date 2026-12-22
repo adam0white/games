@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { Album, Sitting } from '../sim/album.ts';
 import type { Frame } from '../sim/view.ts';
-import { Miniature, Portrait } from './Portrait.tsx';
+import { Miniature, Portrait, portraitOrder } from './Portrait.tsx';
 
 type Language = 'en' | 'tr';
 export function albumLanguage(): Language {
@@ -50,12 +50,7 @@ export function caption(album: Album, p: Sitting, lang: Language) {
         return tr
           ? `${name} ve iki çocuğu, ${others.join(' ve ')}, ilk kışı burada karşıladı.`
           : `${name} and her children, ${others.join(' and ')}, were here on the first night.`;
-      if (p.night) {
-        const years = p.subjects[0]?.age;
-        return tr
-          ? `${name} nöbetçilere katıldığında ${years} yaşındaydı.`
-          : `${name} joined the watch at ${years}.`;
-      }
+      if (p.night) return tr ? `${name} nöbete katıldı.` : `${name} joined the watch.`;
       if (others.length === 2)
         return tr
           ? `${name} ve ${others[0]}, çocukları ${others[1]} ile köye geldi.`
@@ -71,25 +66,22 @@ export function caption(album: Album, p: Sitting, lang: Language) {
       return tr ? `${name} köyde doğdu.` : `${name} was born in the village.`;
     }
     case 'farewell':
-      if (!p.years) return tr ? `${name} bir yaşına basamadan öldü.` : `${name} died before turning one.`;
       if (p.children.length) {
         const names = new Intl.ListFormat(lang).format(p.children.map((id) => album.faces[id]?.name ?? ''));
         const role = album.faces[p.who]?.female ? 'mother' : 'father';
         return tr
-          ? `${name} ${p.years} yaşında öldüğünde ${p.children.length === 1 ? 'çocuğu' : 'çocukları'} ${names} köydeydi.`
-          : `${name}, ${role} of ${names}, died at ${p.years}.`;
+          ? `${name} öldüğünde ${p.children.length === 1 ? 'çocuğu' : 'çocukları'} ${names} köydeydi.`
+          : `${name}, ${role} of ${names}, died.`;
       }
-      return tr
-        ? `${name} öldüğünde ${p.years} yaşındaydı.`
-        : `${name} was ${p.years} years old when ${album.faces[p.who]?.female ? 'she' : 'he'} died.`;
+      return tr ? `${name} öldü.` : `${name} died.`;
     case 'left':
       return tr ? `${name} köyden ayrıldı.` : `${name} left the village.`;
     case 'thaw': {
       if (!p.turns) return tr ? `${name} bu kışı atlattı.` : `${name} lived through the winter.`;
-      const { section, count } = p.turns;
+      const { section } = p.turns;
       return tr
-        ? `${name} bu kış ${walls[section][1]} ${count} kez nöbet tuttu.`
-        : `${name} took ${count === 1 ? 'one turn' : `${count} turns`} on quiet watch at ${walls[section][0]} this winter.`;
+        ? `${name} bu kış${section ? ` ${walls[section][1]}` : ''} nöbet tuttu.`
+        : `${name} stood quiet watch${section ? ` at ${walls[section][0]}` : ''} this winter.`;
     }
     case 'return':
       return tr
@@ -122,7 +114,7 @@ interface Book {
 }
 export const AlbumContext = createContext<Book | null>(null);
 
-export function Face({ who, name }: { who?: string; name?: string }) {
+export function Face({ who, name, text }: { who?: string; name?: string; text?: string }) {
   const book = useContext(AlbumContext);
   if (!book) return null;
   const { villagers, album } = book.frame;
@@ -131,9 +123,10 @@ export function Face({ who, name }: { who?: string; name?: string }) {
   const id = who ?? (matches.length === 1 ? matches[0] : undefined);
   if (!id) return null;
   const face = album.faces[id];
-  if (!face) return null;
+  // Some alerts carry an internal actor ID even when the Keeper only heard a cry.
+  if (!face || (text !== undefined && !text.includes(face.name))) return null;
   const age =
-    villagers.find((v) => v.id === id)?.portraitAge ??
+    villagers.find((v) => v.id === id)?.age ??
     album.pictures.find((p) => p.who === id)?.subjects.find((s) => s.id === id)?.age;
   return age === undefined ? null : <Miniature face={face} age={age} />;
 }
@@ -151,8 +144,7 @@ function Print({ picture }: { picture: Sitting }) {
       <Portrait album={album} picture={picture} ember={ember} />
       <span className="w-print-date">{date(picture, lang === 'tr')}</span>
       <strong>
-        {picture.subjects
-          .toSorted((a, b) => b.age - a.age)
+        {portraitOrder(picture)
           .map((s) => album.faces[s.id]?.name)
           .join(' · ')}
       </strong>
@@ -194,6 +186,23 @@ export function AlbumLink({ kind, who }: { kind?: Sitting['kind'] | 'dawn'; who?
   );
 }
 
+function filterOptions(album: Album) {
+  const pictured = new Set(album.pictures.flatMap((p) => p.subjects.map((s) => s.id)));
+  const people = Object.entries(album.faces).filter(([id]) => pictured.has(id));
+  const counts = new Map<string, number>();
+  for (const [, { name }] of people) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return people.map(([id, { name }]) => {
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    return (
+      <option key={id} value={id}>
+        {counts.get(name) === 1 ? name : `${name} (${n})`}
+      </option>
+    );
+  });
+}
+
 export function AlbumPage({ start, onClose }: { start: number | string; onClose: () => void }) {
   const book = useContext(AlbumContext);
   const box = useRef<HTMLDialogElement>(null);
@@ -225,13 +234,7 @@ export function AlbumPage({ start, onClose }: { start: number | string; onClose:
         }}
       >
         <option value="">{tr ? 'Tüm köy' : 'Whole village'}</option>
-        {Object.entries(album.faces)
-          .filter(([id]) => album.pictures.some((p) => p.subjects.some((s) => s.id === id)))
-          .map(([id, f]) => (
-            <option key={id} value={id}>
-              {f.name}
-            </option>
-          ))}
+        {filterOptions(album)}
       </select>
       <div aria-live="polite">{picture && <Print picture={picture} />}</div>
       <footer>

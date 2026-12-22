@@ -1,5 +1,6 @@
 /** Hold Still's oval heads, curls, double buns, bead eyes and turned poses, redrawn for a small SVG. */
 import { memo, useId } from 'react';
+import type { AgeBand } from '../sim/age-band.ts';
 import type { Album, Face, Sitting } from '../sim/album.ts';
 
 const skin = ['#f3b57d', '#be7656', '#a85c45', '#ed996b', '#d68c60', '#8f503f'];
@@ -28,21 +29,21 @@ const flakes = Array.from({ length: 40 }, (_, i) => ({
 function Bust({
   face: f,
   age,
+  baby = false,
   turn = 0,
   quiet = false,
 }: {
   face: Face;
-  age: number;
+  age: AgeBand;
+  baby?: boolean;
   turn?: number;
   quiet?: boolean;
 }) {
-  const baby = age < 2,
-    old = age >= 58,
-    grey = age >= 50;
+  const old = age === 'old';
   const tone = skin[f.skin],
     locks = old ? '#ded1c5' : hair[f.hair],
     coat = wool[f.coat];
-  const beard = !f.female && age >= 22 && (f.style === 3 || f.style === 0);
+  const beard = !f.female && (age === 'grown' || old) && (f.style === 3 || f.style === 0);
   const bun = !baby && f.female && f.style === 0,
     twins = !baby && f.female && (f.style === 5 || f.style === 4 || f.style === 3);
   const specs = !baby && (f.style === 4 || bun);
@@ -128,7 +129,7 @@ function Bust({
               />
             </>
           )}
-          {grey && sides.map((s) => <ellipse key={s} cx={s * 31} cy="-11" fill="#c5ae9c" rx="4" ry="10" />)}
+          {old && sides.map((s) => <ellipse key={s} cx={s * 31} cy="-11" fill="#c5ae9c" rx="4" ry="10" />)}
         </g>
         <g transform={`translate(${turn * 3} ${baby ? 1 : 0})`}>
           {sides.map((s) => (
@@ -181,7 +182,7 @@ function Bust({
 }
 
 export const Miniature = memo(
-  function Miniature({ face, age }: { face: Face; age: number }) {
+  function Miniature({ face, age }: { face: Face; age: AgeBand }) {
     return (
       <svg className="w-face" aria-hidden="true" viewBox="-52 -54 104 104" width="32" height="32">
         <circle cy="-2" r="52" fill="#ffcf85" />
@@ -241,6 +242,11 @@ function Village({ picture, ember }: { picture: Sitting; ember: boolean }) {
   );
 }
 
+const order = { old: 0, grown: 1, young: 2, child: 3 };
+export function portraitOrder(picture: Sitting) {
+  return [...picture.subjects].sort((a, b) => order[a.age] - order[b.age]);
+}
+
 export function Portrait({
   album,
   picture,
@@ -250,7 +256,7 @@ export function Portrait({
   picture: Sitting;
   ember?: boolean;
 }) {
-  const group = picture.subjects.toSorted((a, b) => b.age - a.age);
+  const group = portraitOrder(picture);
   const rows =
     picture.kind === 'birth' && group.length > 1
       ? [group.slice(0, -1), group.slice(-1)]
@@ -270,7 +276,8 @@ export function Portrait({
           const face = album.faces[id];
           if (!face) return null;
           const x = 160 + (i - (row.length - 1) / 2) * width;
-          const scale = size * (age < 2 ? 0.63 : age < 13 ? 0.81 : 1);
+          const baby = picture.kind === 'birth' && id === picture.who;
+          const scale = size * (baby ? 0.63 : age === 'child' ? 0.81 : 1);
           const front = index === 1;
           const y =
             picture.kind === 'birth'
@@ -288,6 +295,7 @@ export function Portrait({
               <Bust
                 face={face}
                 age={age}
+                baby={baby}
                 turn={turn}
                 quiet={
                   picture.kind === 'farewell' ||

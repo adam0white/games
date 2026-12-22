@@ -137,6 +137,9 @@ it('loads its own saved page and restores cast metadata', async () => {
     await send({ type: 'input', input: { k: 'start' }, requestId: 1 });
     expect(replies.at(-1)).toMatchObject({ type: 'frame', gen: 1, inputAck: 1, frame: { phase: 'dusk' } });
     expect(trace.slice(0, 2)).toEqual(['dusk frame', 'snapshot']);
+    const frames = replies.filter((reply) => reply.type === 'frame');
+    expect(frames[0]?.frame.album?.faces.tamar).toBeDefined();
+    expect(frames.at(-1)?.frame).not.toHaveProperty('album');
     // UNRUN addition: the transport acknowledges processing even when the native handler refuses.
     await send({ type: 'input', input: { k: 'start' }, requestId: 2 });
     expect(replies.at(-1)).toMatchObject({ type: 'frame', gen: 1, inputAck: 2, frame: { phase: 'dusk' } });
@@ -194,6 +197,7 @@ it('loads its own saved page and restores cast metadata', async () => {
     // Loading posts its shelf asynchronously after the loaded/castReady replies.
     // Keep the worker globals until that final IndexedDB read has settled.
     await waitForShelf(3);
+    expect(replies.find((r) => r.type === 'frame')?.frame.album?.faces.tamar).toBeDefined();
     // An imported page remains explicitly nonowning on the actual native worker load path.
     const page = (await listPages()).find((p) => p.id === pageId);
     if (!page) throw new Error('The saved page disappeared from the shelf.');

@@ -6,9 +6,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bindCastWorker, fileSession, postCastMessage } from '../../shared/cast-runtime.ts';
 import { gameLabs } from '../../shared/lab.tsx';
 import { fetchBuild } from '../../shared/playtest.ts';
+import { requireValue } from '../../shared/require-value.ts';
 import { startTickLoop } from '../../shared/tick-loop.ts';
 import { trackWorkerRun } from '../../shared/worker-telemetry.ts';
-import { type MainToWorker, type PageInfo, WATCH_SCENARIO_VERSION, type WorkerToMain } from '../protocol.ts';
+import {
+  type FrameUpdate,
+  type MainToWorker,
+  type PageInfo,
+  WATCH_SCENARIO_VERSION,
+  type WorkerToMain,
+} from '../protocol.ts';
 import { WATCH_OLD_SAVE } from '../sim/hf4.ts';
 import type { Input } from '../sim/night.ts';
 import { DECISION_RATE, RAMP_MS, type Speed } from '../sim/pace.ts';
@@ -142,8 +149,14 @@ export function useWatch(): Watch {
     let silent = 0;
     const stopCast = bindCastWorker(w, 'watch', gameLabs.watch);
     worker.current = w;
+    let album: Frame['album'] | undefined;
+    const completeFrame = (update: FrameUpdate): Frame => {
+      album = update.album ?? requireValue(album);
+      return { ...update, album };
+    };
     const acceptRun = (generation: number) => {
       if (acceptedGen.current === generation) return;
+      album = undefined;
       acceptedGen.current = generation;
       setRunIdentity(generation);
       // Inputs from the replaced run no longer constrain this run's UI deduplication.
@@ -193,8 +206,9 @@ export function useWatch(): Watch {
           setOldVillage(msg.old === true);
           chronicle.current = msg.current;
           return;
-        case 'frame':
+        case 'frame': {
           acceptRun(msg.gen);
+          const next = completeFrame(msg.frame);
           if (msg.inputAck !== undefined) {
             const acknowledged = msg.inputAck;
             setInputProgress((before) => ({
@@ -211,15 +225,16 @@ export function useWatch(): Watch {
             } satisfies MainToWorker);
           }
           if (msg.frame.phase === 'night' && latest.current.frame?.phase === 'dusk') setReturned(null);
-          latest.current = { speed: msg.speed, frame: msg.frame };
-          setFrame(msg.frame);
+          latest.current = { speed: msg.speed, frame: next };
+          setFrame(next);
           passed.current = '';
           if (msg.frame.phase !== 'dawn') setPassing(null);
           setSpeedState(msg.speed);
           return;
+        }
         case 'passing':
           passed.current = msg.passing.when;
-          setPassing(msg.passing);
+          setPassing({ ...msg.passing, frame: completeFrame(msg.passing.frame) });
           return;
         case 'exported': {
           const done = exports.current.get(msg.requestId);

@@ -19,6 +19,7 @@ import {
   type WatchPerson as Person,
   actorReport as selfReport,
 } from './actor.ts';
+import { type AgeBand, ageBand } from './age-band.ts';
 import { type Ahead, aheadOf } from './ahead.ts';
 import { type Album, villageAlbum } from './album.ts';
 import {
@@ -278,7 +279,7 @@ export interface Frame {
   album: Album;
 }
 
-export type AgeBand = 'child' | 'young' | 'grown' | 'old';
+export { type AgeBand, ageBand } from './age-band.ts';
 
 export interface FrameVolume {
   n: number;
@@ -297,7 +298,6 @@ export interface FrameVillager {
   home: SectionId;
   age: AgeBand;
   /** Their age in words ("a girl of about nine", "old"). */
-  portraitAge: number;
   ageWords: string;
   female: boolean;
   /** Old enough, well enough and here: stands the wall in winter. */
@@ -907,10 +907,6 @@ function count(n: number): string {
   return UNITS[n - 1] ?? String(n);
 }
 
-export function ageBand(age: number): AgeBand {
-  return age < 13 ? 'child' : age < 20 ? 'young' : age < 58 ? 'grown' : 'old';
-}
-
 function ageWords(age: number, female: boolean): string {
   if (age < 2) return 'a baby';
   if (age < 13) return `a ${female ? 'girl' : 'boy'} of about ${count(Math.round(age))}`;
@@ -1035,7 +1031,6 @@ function buildVillagers(s: WatchState): FrameVillager[] {
       look: v.look,
       home: v.home,
       age: ageBand(age),
-      portraitAge: Math.floor(age),
       ageWords: ageWords(age, female),
       female,
       watcher: isWatcher(s, p),

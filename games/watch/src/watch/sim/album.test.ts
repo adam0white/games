@@ -6,7 +6,7 @@ import { caption } from '../ui/Album.tsx';
 import { Miniature } from '../ui/Portrait.tsx';
 import { die } from './actor-life.ts';
 import { villageAlbum } from './album.ts';
-import { DAY } from './config.ts';
+import { DAY, WATCHERS } from './config.ts';
 import { familyComes } from './fair.ts';
 import { bear, chronicle, readDeaths } from './life.ts';
 import { arrive } from './people.ts';
@@ -14,6 +14,34 @@ import { publicFixture, requirePerson } from './public-fixture.ts';
 import { endState, WatchRun } from './run.ts';
 import { endWinter, winterEnd } from './season.ts';
 import { buildFrame } from './view.ts';
+
+it('projects only roster age bands and public dates, including Tamar on night one', () => {
+  const frame = buildFrame(new WatchRun(7).state, 0, false);
+  const { album, villagers } = frame;
+  const tamar = requireValue(villagers.find((v) => v.id === 'tamar'));
+  expect(tamar.ageWords).toBe('greying');
+  expect(tamar).not.toHaveProperty('portraitAge');
+  for (const p of album.pictures) {
+    expect(p).not.toHaveProperty('at');
+    for (const subject of p.subjects)
+      expect(subject.age).toBe(villagers.find((v) => v.id === subject.id)?.age);
+    for (const lang of ['en', 'tr'] as const) expect(caption(album, p, lang)).not.toMatch(/\d/);
+  }
+});
+
+it('keeps founder faces independent of private personality traits', () => {
+  const first = new WatchRun(7).state;
+  const second = new WatchRun(7).state;
+  const before = villageAlbum(first);
+  const { traits } = requireValue(WATCHERS.find((v) => v.id === 'tamar'));
+  const saved = requireValue(traits.extraversion);
+  try {
+    traits.extraversion = saved < 0.5 ? 1 : 0;
+    expect(villageAlbum(second).faces.tamar).toEqual(before.faces.tamar);
+  } finally {
+    traits.extraversion = saved;
+  }
+});
 
 it('keeps the face through a change of home, an absent parent arriving and a death', () => {
   const s = new WatchRun(7).state;
@@ -26,7 +54,7 @@ it('keeps the face through a change of home, an absent parent arriving and a dea
   ]);
   const face = () =>
     renderToStaticMarkup(
-      createElement(Miniature, { face: requireValue(villageAlbum(s).faces.lena), age: 10 }),
+      createElement(Miniature, { face: requireValue(villageAlbum(s).faces.lena), age: 'child' }),
     );
   const before = face();
   s.winterNight = 2;
@@ -50,11 +78,12 @@ it('keeps the face through a change of home, an absent parent arriving and a dea
   expect(after.faces.idris).toEqual(idris);
   expect(face()).toBe(before);
   const farewell = requireValue(after.pictures.find((p) => p.kind === 'farewell'));
-  expect(farewell.at).toBe(s.farewells[0]?.minute);
+  expect(farewell.year).toBe(s.farewells[0]?.year);
+  expect(farewell).not.toHaveProperty('years');
   expect(farewell.subjects.map((s) => s.id)).toContain('samira');
   expect(s.farewells[0]?.were[0]).toBe('Idris was 41 years old.');
   expect(s.farewells[0]?.kin?.children).toEqual(['lena', 'pell']);
-  expect(caption(after, farewell, 'en')).toBe('Idris, father of Lena and Pell, died at 41.');
+  expect(caption(after, farewell, 'en')).toBe('Idris, father of Lena and Pell, died.');
   expect(caption(after, farewell, 'tr')).toContain('çocukları Lena ve Pell');
   expect(after.pictures.find((p) => p.who === 'samira')).toEqual(
     opening.pictures.find((p) => p.who === 'samira'),
@@ -73,7 +102,7 @@ it('distinguishes a birth from news of a pregnancy and a later gift, beyond the 
   expect(births).toHaveLength(1);
   const p = requireValue(births[0]);
   expect(p.who).toBe(born?.who);
-  expect(p.at).toBe(born?.minute);
+  expect(p.season).toBe(born?.season);
   expect(p.subjects.map((s) => s.id)).toEqual([child.id, 'samira', 'idris']);
   expect(caption(album, p, 'en')).toBe(`Samira and Idris had a baby, ${child.name}.`);
   expect(caption(album, p, 'tr')).toContain(child.name);
@@ -115,7 +144,7 @@ it('names the person who refused, never the beneficiary, and drops deferrals and
   const prints = a.pictures.filter((p) => p.kind === 'refusal');
   expect(prints).toHaveLength(1);
   const p = requireValue(prints[0]);
-  expect(p.at).toBe(s.nightRecords[3]?.answeredAt);
+  expect(p).not.toHaveProperty('at');
   expect(p.season).toBe('winter');
   expect(caption(a, p, 'en')).toBe('Kian said no when you asked him to help Samira.');
   expect(caption(a, p, 'tr')).toMatch(/^Kian, Samira .*hayır dedi\.$/);
@@ -127,9 +156,13 @@ it('counts only completed quiet watches and keeps the caption after the annual c
   const a = villageAlbum(s);
   const p = requireValue(a.pictures.find((p) => p.kind === 'thaw'));
   expect(s.yearGrain.stints['tamar@gate']).toBe(1);
-  expect(p).toMatchObject({ who: 'tamar', turns: { section: 'gate', count: 1 } });
-  expect(caption(a, p, 'en')).toContain('one turn on quiet watch at the Gate');
-  expect(caption(a, p, 'tr')).toContain('kapıda 1 kez nöbet tuttu');
+  expect(p.who).toBe('tamar');
+  expect(caption(a, p, 'en')).toBe('Tamar of the Wall stood quiet watch this winter.');
+  expect(caption(a, p, 'tr')).toBe('Tamar of the Wall bu kış nöbet tuttu.');
+  expect(p.turns).toEqual({ section: null });
+  const west = { ...p, turns: { section: 'west' as const } };
+  expect(caption(a, west, 'en')).toContain('at the west wall');
+  expect(caption(a, west, 'tr')).toContain('batı surunda');
   s.yearGrain.stints = {};
   s.nightStart += DAY;
   expect(villageAlbum(s).pictures.find((p) => p.kind === 'thaw')).toEqual(p);
@@ -139,7 +172,7 @@ it('keeps the thaw after the next winter begins, without a tally invented for a 
   const s = publicFixture(winterEnd(new WatchRun(7).state) - 1);
   endWinter(s);
   const thaw = requireValue(villageAlbum(s).pictures.find((p) => p.kind === 'thaw'));
-  expect(thaw.at).toBe(s.chronicle.find((l) => l.thaw && l.kind === 'winter')?.minute);
+  expect(thaw.year).toBe(s.chronicle.find((l) => l.thaw && l.kind === 'winter')?.year);
   expect(thaw.turns).toBeUndefined();
   expect(thaw.season).toBe('spring');
   s.wintered = [];

@@ -1,6 +1,7 @@
 /** A view of the permanent records. No portraits, captions or preferences enter WatchState. */
 import { MINUTES_PER_YEAR } from './actor-life.ts';
 import { physicalLedger } from './actor-world.ts';
+import { type AgeBand, ageBand } from './age-band.ts';
 import {
   DAY,
   DUSK_START,
@@ -26,17 +27,16 @@ export interface Face {
   female: boolean;
 }
 export type Sitting = SittingFact & {
-  at: number;
   year: number;
   season: Season;
   who: string;
-  subjects: { id: string; age: number }[];
+  subjects: { id: string; age: AgeBand }[];
 };
 type SittingFact =
   | { kind: 'arrival'; night: number }
   | { kind: 'birth' | 'left' }
-  | { kind: 'farewell'; years: number; children: string[] }
-  | { kind: 'thaw'; turns?: { section: SectionId; count: number } }
+  | { kind: 'farewell'; children: string[] }
+  | { kind: 'thaw'; turns?: { section: Exclude<SectionId, 'gate'> | null } }
   | { kind: 'refusal'; night: number; request: NightRecord['kind']; section: SectionId; other: string }
   | { kind: 'return'; night: number; section: SectionId };
 export interface Album {
@@ -58,7 +58,7 @@ function likeness(v: Villager, parents: Face[]): Face {
     freckles: a?.freckles ?? (h & 4) === 0,
     style: profile ? v.look : (h >>> 16) % 6,
     coat: v.look % 9,
-    smile: Math.round((profile?.traits.extraversion ?? ((h >>> 20) % 10) / 10) * 4),
+    smile: (h >>> 20) % 5,
     female: v.sex === 'female',
   };
 }
@@ -75,7 +75,7 @@ export function villageAlbum(s: WatchState): Album {
   if (saved?.key === key) return saved.album;
 
   const faces: Album['faces'] = {};
-  const pictures: Sitting[] = [];
+  const pictures: { at: number; picture: Sitting }[] = [];
   const parents = new Map<string, string[]>();
   const joined = new Map<string, number>();
   const arrivals = new Map<string, string[]>();
@@ -124,12 +124,14 @@ export function villageAlbum(s: WatchState): Album {
   const present = (id: string, at: number) =>
     (joined.get(id) ?? Infinity) <= at && (s.cast[id]?.until ?? Infinity) > at;
   const age = (id: string, at: number) =>
-    Math.max(0, Math.floor((at - (s.actors.identities[id]?.birthAt ?? 0) / 60000) / MINUTES_PER_YEAR));
+    ageBand((at - (s.actors.identities[id]?.birthAt ?? 0) / 60000) / MINUTES_PER_YEAR);
   // Reconstruct only ties attested at the time. Today's spouse or address is not a historical household.
   function family(who: string, at: number) {
     const kin = new Set([who, ...(parents.get(who) ?? [])]);
     for (const [child, ids] of parents) {
-      if (!present(child, at) || age(child, at) >= 18 || !ids.includes(who)) continue;
+      if (!ids.includes(who) || !present(child, at)) continue;
+      const band = age(child, at);
+      if (band !== 'child' && band !== 'young') continue;
       for (const id of ids) kin.add(id);
       kin.add(child);
     }
@@ -145,7 +147,7 @@ export function villageAlbum(s: WatchState): Album {
     if (!faces[who]) return;
     const subjects = [...new Set(ids)].filter((id) => faces[id]).map((id) => ({ id, age: age(id, at) }));
     const season = seasonOfDay((Math.floor(at / DAY) + FIRST_DAY) % 365);
-    pictures.push({ who, at, year, season, subjects, ...fact });
+    pictures.push({ at, picture: { who, year, season, subjects, ...fact } });
   }
   for (const [who, ids] of arrivals) {
     const at = joined.get(who);
@@ -162,7 +164,7 @@ export function villageAlbum(s: WatchState): Album {
       l.kind === 'birth' &&
       joined.get(l.who) === l.minute &&
       s.cast[l.who]?.bornHere &&
-      !pictures.some((p) => p.kind === 'birth' && p.who === l.who)
+      !pictures.some(({ picture }) => picture.kind === 'birth' && picture.who === l.who)
     )
       sit(l.who, l.minute, year, family(l.who, l.minute), { kind: 'birth' });
     if (l.kind === 'leave') sit(l.who, l.minute, year, family(l.who, l.minute - 1), { kind: 'left' });
@@ -179,7 +181,7 @@ export function villageAlbum(s: WatchState): Album {
         ...family(f.who, f.minute - 1),
         ...(kin ? [...kin.spouses, ...kin.parents, ...children, ...kin.wards] : []),
       ].filter((id) => id === f.who || present(id, f.minute - 1)),
-      { kind: 'farewell', years: age(f.who, f.minute), children },
+      { kind: 'farewell', children },
     );
   }
 
@@ -187,15 +189,18 @@ export function villageAlbum(s: WatchState): Album {
   const stints = thaws.size ? physicalLedger(s).stints : undefined;
   for (const [year, at] of thaws) {
     let lead: string | undefined;
-    let turns: { section: SectionId; count: number } | undefined;
+    let most = 0;
+    let turns: { section: Exclude<SectionId, 'gate'> | null } | undefined;
     for (const v of people) {
       if (!present(v.id, at) || joined.get(v.id) === at) continue;
       lead ??= v.id;
       for (const section of SECTION_IDS) {
         const count = stints?.[`${year}|${v.id}@${section}`] ?? 0;
-        if (count > (turns?.count ?? 0)) {
+        if (count > most) {
           lead = v.id;
-          turns = { section, count };
+          most = count;
+          // actor-world also files completed watches without a post under Gate.
+          turns = { section: section === 'gate' ? null : section };
         }
       }
     }
@@ -226,8 +231,8 @@ export function villageAlbum(s: WatchState): Album {
       });
     }
   }
-  pictures.sort((a, b) => b.at - a.at || b.subjects.length - a.subjects.length);
-  const album = { faces, pictures };
+  pictures.sort((a, b) => b.at - a.at || b.picture.subjects.length - a.picture.subjects.length);
+  const album = { faces, pictures: pictures.map(({ picture }) => picture) };
   cache.set(s.actors, { key, album });
   return album;
 }

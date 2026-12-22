@@ -41,7 +41,7 @@ export function ChronicleStrip({ frame }: { frame: Frame }) {
     <ol className="w-strip" aria-label="The chronicle, newest first" aria-live="off">
       {lines.map((l) => (
         <li key={`${l.year}-${l.minute}-${l.text}`} className={`w-strip-line w-strip-${l.kind}`}>
-          {l.who && <Face who={l.who} />}
+          {l.who && <Face who={l.who} text={l.text} />}
           {watchWords(l.text)}
         </li>
       ))}
@@ -62,8 +62,8 @@ export function SeasonCardView({ card, actions }: { card: SeasonCard; actions: W
   return (
     <section className="w-moment w-card" aria-label="A matter for the Keeper">
       <p className="w-moment-text">
-        <Face who={card.who} />
-        <Face who={card.other} />
+        <Face who={card.who} text={card.text} />
+        <Face who={card.other} text={card.text} />
         {watchWords(card.text)}
       </p>
       <p className="w-card-read">{watchWords(card.read)}</p>

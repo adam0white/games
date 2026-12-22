@@ -800,7 +800,7 @@ export function App() {
           <footer className="lk-commit w-page-commit" hidden={menu || feedback} ref={setPageCommit} />
         </section>
       </main>
-      <LabNotice />
+      {albumStart === null && <LabNotice />}
       {farewell && now && !menu && !feedback ? (
         <FarewellPage
           of={farewell}
@@ -1028,7 +1028,7 @@ function Ticker({ frame }: { frame: Frame }) {
     <ol className="w-ticker" aria-label="What the Keeper hears">
       {recent.map((a) => (
         <li key={`${a.minute}-${a.text}`} className={`w-alert is-${a.tone ?? 'plain'}`}>
-          {a.who && <Face who={a.who} />}
+          {a.who && <Face who={a.who} text={a.text} />}
           {a.text}
         </li>
       ))}
@@ -1562,7 +1562,7 @@ export function DuskPanel({
             <ul>
               {frame.day.lines.map((l) => (
                 <li key={l.text}>
-                  <Face who={l.who} />
+                  <Face who={l.who} text={l.text} />
                   {watchWords(l.text)}
                 </li>
               ))}
@@ -1630,7 +1630,7 @@ function MomentCard({
   return (
     <section className="w-moment" aria-label="A moment on the wall">
       <p className="w-moment-text">
-        <Face who={m.who} />
+        <Face who={m.who} text={m.text} />
         {watchWords(m.text)}
       </p>
       {seconds !== null ? (
@@ -1883,7 +1883,8 @@ export function NightMessages({
             .map((a) => (
               <li key={a.at} className={`is-${a.tone ?? 'plain'}`}>
                 <time>{clockWords(a.minute)}</time>{' '}
-                <span className="w-night-wall">{sectionName(a.section)}</span> {a.who && <Face who={a.who} />}
+                <span className="w-night-wall">{sectionName(a.section)}</span>{' '}
+                {a.who && <Face who={a.who} text={a.text} />}
                 {a.text}
               </li>
             ))}

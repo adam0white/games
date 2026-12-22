@@ -233,7 +233,7 @@ function ReadChronicle({ frame, onClose }: { frame: Frame; onClose: () => void }
                   {l.thaw ? 'The thaw' : SEASON_WORDS[l.season]},{' '}
                   {yearWords(l.thaw ? l.year : toldYear(l.year, l.season))}
                 </span>
-                {l.who && <Face who={l.who} />}
+                {l.who && <Face who={l.who} text={l.text} />}
                 {watchWords(l.text)}
               </li>
             ))}
