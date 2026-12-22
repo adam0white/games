@@ -6,7 +6,8 @@ import { drag } from '../../kit/drag.js?v=2';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
-import { keyLine, keyAssist, cardKeys } from '../../kit/keys.js';
+import { keyLine, keyAssist, keyFocus, cardKeys } from '../../kit/keys.js';
+import { settings as gameSettings } from '../../kit/settings.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -36,7 +37,7 @@ function store() {
 }
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
-let bed, screen, fromBook, pointer = null, keyboard = false, keyboardFocus = false, started, previousTime, debt = 0;
+let bed, screen, fromBook, pointer = null, keyboard = null, keyboardFocus = false, started, previousTime, debt = 0;
 let elapsed, endAt, releasedAt, lastPaint, lastMeter, mouseStart, mouseGate, frameCost = 0, wonAt = null;
 let settled = false;
 let inkFlow = 0, soundAt = 0, crunchAt = 0, lastLifted = 0, noiseGain, noiseFilter, gritGain, gritFilter;
@@ -110,6 +111,7 @@ const label = () => bed.level ? t('bed', { n: String(bed.level).padStart(2,'0') 
 const setText = (id, text) => { const node = el(id); if (node.textContent !== text) node.textContent = text; };
 function words() {
   apply();
+  redrawOptions();
   setText('look', t('ink', { name: t(save.look) }));
   setText('sound', t(save.sound ? 'soundOn' : 'soundOff'));
   el('to-garden').setAttribute('aria-label', t('openGarden'));
@@ -125,13 +127,24 @@ function settings() {
   el('sound').setAttribute('aria-pressed', String(save.sound));
   words();
 }
+const boardOnly = () => bed.kind === 'glass' && !!bed.gate;
+let pace = 1, manualPour = false;
+const keyText = () => t(bed && boardOnly() ? 'keysBoard' : manualPour ? 'keysRelease' : 'keys');
 function describe() {
+  manualPour = !!bed.level && !boardOnly() && options.get('keyPour') === 'release';
+  pace = bed.level === 3 && options.get('glassPace') === 'half' ? .5 : 1;
   setText('edition', label());
   setText('pause-level', label());
   setText('restart', t(bed.level ? 'restart' : 'smooth'));
   setText('objective', t('goal' + bed.level));
-  setText('act', t('act' + bed.level));
-  field.setAttribute('aria-label', t('act' + bed.level) + ' ' + t('keys'));
+  const instruction = t(manualPour && bed.level === 2 ? 'act2Release' : 'act' + bed.level);
+  setText('act', instruction);
+  field.setAttribute('aria-label', instruction + ' ' + keyText());
+  tip.update();
+  el('options').hidden = !bed.level || bed.level === 6;
+  el('options').classList.toggle('glass', boardOnly());
+  el('fill').hidden = bed.level !== 3;
+  lastMeter = null;
   document.querySelector('.meter').setAttribute('aria-label', t(bed.level ? 'progress' : 'symmetry'));
   if (!bed.level) setText('garden-best', t('gardenBest', { n: save.best }));
 }
@@ -143,6 +156,7 @@ function readout() {
   meter.setAttribute('aria-valuenow', percent);
   meter.firstElementChild.style.width = percent + '%';
   setText('reading', t('percent', { n: percent }));
+  if (bed.level === 3) setText('fill', t('percent', { n: percent }));
   if (!bed.level) setText('garden-best', t('gardenBest', { n: save.best }));
 }
 const sheets = screens(['paused','catalog','result']);
@@ -164,15 +178,23 @@ function draw() {
   const fresh = bed.progress < .1 || (bed.kind === 'layers' && bed.goal.ochre >= bed.goal.need && bed.goal.blue < bed.goal.need * .1);
   const idle = !bed.hand.down && fresh && elapsed - releasedAt > (bed.level === 1 ? 1 : 8);
   paint(bed, { look:save.look, intro:!NO_HINT && (!started || idle) && !keyboardFocus && bed.level > 0,
-    focused:(keyboardFocus && document.activeElement === field) || (keyAssist() && (document.activeElement === field || document.activeElement === document.body)), time:reduce.matches ? 0 : elapsed,
+    focused:bed.status === 'play' && (!started || keyboardFocus || keyFocus(field) || (keyAssist() && document.activeElement === document.body)),
+    time:reduce.matches ? 0 : elapsed,
     glow: wonAt === null || reduce.matches ? 0 : Math.max(0, 1 - (elapsed - wonAt) / 1.1) });
   readout();
 }
 // Play recording for the game lab (kit/lab.js): one run for each bed the player starts to work.
 // Opened from the small games' home (?from=small): a way back on the pause card and the result card.
 const rec = home(lab('night-sand', { lang }), { back: ['#paused .card', '#result .card'], lang });
+const options = gameSettings('night-sand', {
+  keyPour: { values: ['rest', 'release'], def: 'rest' },
+  glassPace: { values: ['normal', 'half'], def: 'normal' }
+}, { rec });
+const redrawOptions = options.panel(el('options'), {
+  label: id => t(id), name: (_, value) => t(value), onChange: describe
+});
 let runOpen = false;
-function runBegin() { if (runOpen || !bed || bed.status !== 'play') return; runOpen = true; rec.start({ level: bed.level, kind: bed.kind, look: save.look }); }
+function runBegin() { if (runOpen || !bed || bed.status !== 'play') return; runOpen = true; rec.start({ level: bed.level, kind: bed.kind, look: save.look, ...options.snapshot() }); }
 function runEnd(outcome) {
   if (!runOpen) return;
   runOpen = false;
@@ -197,7 +219,6 @@ function start(level) {
   releasedAt = 0;
   lastLifted = 0;
   lastPaint = -Infinity;
-  lastMeter = null;
   el('garden-best').hidden = !!level;
   el('goal-icon').setAttribute('href', '#i-' + icon(bed));
   el('act').classList.remove('gone');
@@ -219,7 +240,7 @@ function rememberGarden() {
 function drop() {
   const id = pointer;
   pointer = null;
-  keyboard = false;
+  keyboard = null;
   if (bed?.hand.down) { release(bed); releasedAt = elapsed; rememberGarden(); }
   gateDrag.reset();
   if (id !== null && field.hasPointerCapture(id)) field.releasePointerCapture(id);
@@ -258,6 +279,7 @@ function finish() {
   setText('advance', t(bed.level === 10 ? 'enterGarden' : 'next'));
   positionResult();
   setText('result-title', won ? t('done' + bed.level) : t(bed.ending === 'overfill' ? 'lostOverfill' : 'lostEmpty'));
+  setText('exposure', won && bed.level === 1 ? t('exposed', { n: Math.round(100 * bed.progress) }) : '');
   el('result-icon').setAttribute('href', '#i-' + icon(bed));
   masthead();
   show('result');
@@ -401,15 +423,19 @@ window.addEventListener('keydown', e => {
     if (screen === 'play') pause(); else if (screen === 'paused') resume(); else if (screen === 'book') show(fromBook);
     e.preventDefault(); return;
   }
-  // With ?keys=1 the keys also work while nothing has focus (after a mouse click on Next bed, say).
-  if (!canTouch() || pointer !== null || (document.activeElement !== field && !(keyAssist() && document.activeElement === document.body))) return;
+  // The hand is ready before Tab and after Next. Leave focused controls and shortcuts alone.
+  if (!canTouch() || pointer !== null || (document.activeElement !== field && document.activeElement !== document.body)
+      || e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
     if (e.repeat) return;
     if (keyboard) drop();
     else {
-      const {x,y} = bed.hand;
-      started = keyboard = true;
+      const {x,y} = boardOnly() ? bed.gate : bed.hand;
+      started = keyboardFocus = true;
+      keyboard = e.key;
+      keyCarryUntil = 0;
+      el('act').classList.add('gone');
       runBegin();
       audio.unlock();
       press(bed,x,y);
@@ -421,9 +447,15 @@ window.addEventListener('keydown', e => {
     const dx = e.key === 'ArrowLeft' ? -delta : e.key === 'ArrowRight' ? delta : 0;
     const dy = e.key === 'ArrowUp' ? -delta : e.key === 'ArrowDown' ? delta : 0;
     const x = Math.min(W-1,Math.max(0,bed.hand.x+dx)), y = Math.min(H-1,Math.max(0,bed.hand.y+dy));
-    if (keyboard) { move(bed,x,y); keyCarryUntil = performance.now() + KEY_CARRY_MS; }
-    else { bed.hand.x=x; bed.hand.y=y; }
+    if (keyboard) {
+      move(bed,x,boardOnly() ? bed.gate.y : y);
+      keyCarryUntil = performance.now() + KEY_CARRY_MS;
+    } else { bed.hand.x=x; bed.hand.y=y; }
   }
+});
+window.addEventListener('keyup', e => {
+  // Enter remains a toggle for players using one key at a time.
+  if (manualPour && keyboard === ' ' && e.key === ' ' && !bed.hand.board) { e.preventDefault(); drop(); }
 });
 
 // For a keyboard or screen-reader player: where the hand is and what it holds, as the bed's description (2026-12-15 playtest:
@@ -432,7 +464,8 @@ let handSaid = '', handSaidAt = 0;
 function sayHand(now) {
   if (now - handSaidAt < 250) return;
   const h = bed.hand, load = h.down ? h.load || 0 : 0;
-  const text = t(h.down ? (load ? 'handHolds' : 'handEmpty') : 'handFree', { x: Math.round(h.x), y: Math.round(h.y), n: load, done: bed.level ? Math.round(100 * (bed.progress || 0)) : bed.score || 0 });
+  const state = h.board ? 'handBoard' : !h.down ? 'handFree' : load ? 'handHolds' : 'handEmpty';
+  const text = t(state, { x: Math.round(h.board ? bed.gate.x : h.x), y: Math.round(h.y), n: load, done: bed.level ? Math.round(100 * (bed.progress || 0)) : bed.score || 0 });
   if (text === handSaid) return;
   handSaid = text; handSaidAt = now; field.setAttribute('aria-description', text);
 }
@@ -444,9 +477,9 @@ function frame(now) {
     elapsed += dt;
     const frameStart = performance.now();
     if (started && bed.status === 'play') {
-      debt += dt;
+      debt += dt * pace;
       while (debt >= 1/60 && bed.status === 'play') {
-        if (keyboard && performance.now() < keyCarryUntil) { bed.hand.speed = Math.max(bed.hand.speed || 0, 2); bed.hand.drip = 0; }
+        if (keyboard && (manualPour || performance.now() < keyCarryUntil)) { bed.hand.speed = Math.max(bed.hand.speed || 0, 2); bed.hand.drip = 0; }
         step(bed); debt -= 1/60;
         inkFlow += .15 * (bed.flow - inkFlow);
       }
@@ -480,6 +513,8 @@ window.sandState = () => ({
   lifted:bed.lifted, board:bed.hand.board, ending:bed.ending || null, lang:lang(),
   frameCost
 });
+const tip = keyLine(keyText);
+if (tip.el) el('table').querySelector('footer').after(tip.el);
 settings();
 start(save.level);
 hint(field, { kind:'hold-and-move', key:'night-sand:hint', played:save.completed>0,
@@ -489,5 +524,3 @@ hint(field, { kind:'hold-and-move', key:'night-sand:hint', played:save.completed
     return window.innerHeight - r.top - r.height * bed.hint.y/H;
   } });
 requestAnimationFrame(frame);
-// With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
-keyLine(() => t('keys'));
