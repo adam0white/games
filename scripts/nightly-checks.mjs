@@ -45,7 +45,7 @@ export const CHECKS = [
   ['experiments/small/wild-pour/check.mjs', ['chromium']],
   ['experiments/small/wild2-face-shift/check.mjs', ['--chromium']],
   ['experiments/today/check.mjs', ['chromium']], // lab-7rr: daily links and friends' links record nothing before the first input
-  ['experiments/vine/check.mjs', ['chromium']],
+  ['experiments/vine/check.mjs', ['chromium'], [], 1200], // fifteen beds in real time plus three polish parts: 483 s in parts on the Mac (2026-12-22)
   ['experiments/bucketline/check.mjs', []], // no browser
   ['experiments/nighttrain/check.mjs', []], // no browser
   ['experiments/shadow/check.mjs', []], // no browser
