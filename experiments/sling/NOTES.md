@@ -232,6 +232,12 @@ check stopped on "The AudioContext encountered an error from the audio device"; 
 the same error, so it is the machine). New lab fields: `practice` in a
 run's start and end, `lostTo` on a lost run, events `miss` and `film`. Options fits 360×740 again with the fourth setting.
 
+Review the same day, eight findings, all taken: the replay's lab event carries `practice`; closing the replay keeps Share off
+while a post is on its way; the upward crossing is interpolated; an acorn beside a thistle-held patch "just missed"; the
+thistle line names the acorn and the pod's burst; "Already in bloom" stays below the HUD; the miss line is kept as a key; "New
+best" is judged after other tabs' bests are merged. The crossing and the acorn case failed first in `check.mjs` (Node part);
+the Share, HUD and language fixes have no step.
+
 Tried and dropped this round: dimming the seed while it passes behind a patch (unreadable at phone size; the trail and the
 word do the job); a footer rule line after every miss (noise; kept only for "only from above"); best throws stored per garden
 for a ghost of the best route (lab-0buu; the key would grow and the idea needs an owner look first).

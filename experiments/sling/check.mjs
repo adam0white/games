@@ -11,8 +11,8 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { LEVELS, level, daily, solve, create, launch, select, choose, busy, step as tick } from './sim.js';
-import { watch, why, replayThrow, widen } from './page-notes.js';
+import { LEVELS, level, daily, solve, create, launch, select, choose, busy, RADIUS, step as tick } from './sim.js';
+import { watch, why, replayThrow, widen, openTo } from './page-notes.js';
 import { judge } from './proof.mjs';
 import { ROUTES } from './routes.js';
 import { assertTomorrow } from '../kit/check/tomorrow.mjs';
@@ -583,8 +583,11 @@ async function round1222(test, phone) {
     await sleep(1500); assert.equal((await state(page)).notes.trail, 0, 'the trail is gone in a second and a half: it is not an aim guide');
   });
   await step('The end card says what three stars take, keeps a best, and offers the replay', async () => {
+    // Another tab won this garden meanwhile (9 seeds): this tab's first win is still a new best.
+    await page.evaluate(() => localStorage.setItem('sling-bests', JSON.stringify({ v: 1, g: { first: [9, 99] } })));
     await sling(page, pullThat(0, 'away')); await settle(page);
     st = await playRoute(page, [{ ...ROUTES[0][1], from: 1 }]);
+    assert.match(await page.textContent('#doneHow'), /New best/, 'a best written by another tab counts as the one beaten');
     assert.equal(st.state.status, 'won'); assert.equal(st.state.seeds, 3);
     assert.match(await page.textContent('#doneHow'), /3 stars: every patch in 2 seeds/);
     assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-bests'))).g.first[0], 3, 'the best is kept under the garden\'s name');
@@ -746,6 +749,22 @@ async function sizes(browser) {
   } finally { await test.context.close(); }
 }
 
+// Review 2026-12-22, by the notes alone. A seed that rises past a patch just outside its edge and drifts over it within
+// the tick did not pass through it.
+{
+  const l = { platforms: [{ x: 100, y: 300, w: 80, target: true }] }, edge = 100 - RADIUS, note = {};
+  watch(note, l, () => true, edge - 6, 304, { x: edge + 1, y: 298 });
+  assert.equal(note.under ?? null, null, 'a seed that crossed the patch height outside its edge is not "only from above"');
+  watch(note, l, () => true, edge + 1, 304, { x: edge + 6, y: 298 }); assert.ok(note.under, 'inside the edge it is');
+}
+// An acorn that falls just past a patch the thistle holds just missed it: the acorn could have cleared that patch.
+{
+  const s = create(level(13)), run = (dx, dy, kind) => { choose(s, kind); assert.notEqual(launch(s, dx, dy), false); let note = {}, reason = '';
+    for (let n = 0; n < 2400 && busy(s) && s.status === 'play'; n++) { const b = s.seed, px = b?.x, py = b?.y; tick(s); if (b) watch(note, s.level, openTo(s, b), px, py, b); for (const e of s.events) if (e.e === 'lost') reason = e.reason; }
+    return why(note, reason); };
+  run(0, -20, 'd'); assert.ok(s.weeds.length, 'garden 14: the thistle took a patch');
+  assert.equal(run(-32, 90, 'a'), 'near', 'garden 14: an acorn falling beside the held patch just missed');
+}
 // Watch it bloom, by the rules alone: every garden's stored route, thrown with uneven pauses and recorded as the page records
 // it, replays through replayThrow to the same garden (flowers, weeds, seeds, status), with and without the practice patches.
 for (let i = 0; i < LEVELS; i++) for (const wide of [false, true]) {

@@ -1,6 +1,6 @@
 // Seed Sling's page: input, drawing, sound, cards and saves. Every rule lives in sim.js.
 import { DT, RADIUS, MAX_PULL, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
-import { watch, why, widen, betterRun, mainCause, replayThrow } from './page-notes.js';
+import { openTo, watch, why, widen, betterRun, mainCause, replayThrow } from './page-notes.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { clubScore } from '../kit/club.js';
@@ -69,10 +69,10 @@ const bests = bestsRead();
 function keepBest(key, seeds, secs) {
   const run = [seeds, Math.floor(secs)], now = bestsRead();
   for (const [k, v] of Object.entries(now)) if (betterRun(v, bests[k])) bests[k] = v;   // another tab may have written
-  const isNew = betterRun(run, bests[key]);
+  const had = !!bests[key], isNew = betterRun(run, bests[key]);   // had: after the other tabs' bests are in
   if (isNew) bests[key] = run;
   writeJson('sling-bests', { v: 1, g: bests });
-  return isNew;
+  return isNew && had;   // a first finish is a best, but not a NEW best
 }
 const starSum = () => prog.g.reduce((a, b) => a + b, 0);
 
@@ -226,7 +226,7 @@ function updateHud() {
   const idea = threw ? '' : s.level.idea ? t('i_' + s.level.idea) : isDaily ? t('i_daily') : WORDS.en['b_' + s.level.key] ? t('b_' + s.level.key) : '';
   f.classList.toggle('idea', !!idea && !finger);
   f.textContent = finger && Math.hypot(finger.dx, finger.dy) >= 8 ? t('release') : s.phase === 'weed' ? t('weedTurn') : s.seed || s.pending.length ? t('flying')
-    : idea || missLine || (total(s) === 1 ? t('lastSeed') + ' ' : '') + t('patches', { a: all - remaining(s), b: all });
+    : idea || (missLine && t(missLine)) || (total(s) === 1 ? t('lastSeed') + ' ' : '') + t('patches', { a: all - remaining(s), b: all });
 }
 
 function pause() {
@@ -457,7 +457,7 @@ function events() {
       // Why it did not take (page-notes.js): the rules' reason, or "just missed" beside the patch it fell past, or
       // "only from above" where it rose through a patch. The footer keeps the from-above rule until the next throw.
       const cause = why(flight, e.reason), spot = cause === 'near' ? flight.near : cause === 'under' ? flight.under : e;
-      if (!film) { tally[cause] = (tally[cause] || 0) + 1; if (cause === 'under') missLine = t('whyUnder'); }
+      if (!film) { tally[cause] = (tally[cause] || 0) + 1; if (cause === 'under') missLine = 'whyUnder'; }   // a key: the line follows a language switch
       if (cause === 'near') ring(spot.x, spot.y - 4, '#c98f2e', 16);
       if (WORDS.en['e_' + cause]) say(spot.x, Math.max(34, Math.min(548, spot.y - 18)), t('e_' + cause), '#7a4b4b');
       if (!film && cause !== e.reason) rec.event('miss', { why: cause });
@@ -466,7 +466,7 @@ function events() {
       const f = s.flowers[e.index];
       fx('land', () => tone(330, 0.1, 0.04, 'sine', -60)); burst(f.x, f.y - 20, '#e7d6ab', 7, 0.7); blooms.set('k' + e.index, clock);
       if (!film) tally.again = (tally.again || 0) + 1;
-      say(f.x, f.y - 66, t('e_again'), '#7a4b4b');
+      say(f.x, Math.max(34, f.y - 66), t('e_again'), '#7a4b4b');
     } else if (e.e === 'bee-release') {
       fx('beeOff', () => tone(620, 0.12, 0.03, 'sawtooth', -220)); burst(e.x, e.y, '#e7b96a', 6, 0.6);
     } else if (e.e === 'bee') {
@@ -513,8 +513,7 @@ function settle() {
   } else if (won && !practice) {
     prog.g[at] = Math.max(prog.g[at], stars);
     prog.at = Math.max(prog.at, Math.min(LEVELS - 1, at + 1)); keep();
-    const had = !!bests[s.level.key];
-    newBest = keepBest(s.level.key, s.seeds, seconds) && had;
+    newBest = keepBest(s.level.key, s.seeds, seconds);
   }
   store();
   // A practice win is not a win anywhere: no stars, no best, no unlock, and the home counts a run, not a win.
@@ -875,7 +874,7 @@ function noteFlight(b, px, py) {
   if (!flight || flight.b !== b) flight = { b, pts: [], under: null, near: null };
   if (flight.pts.length < 1400) flight.pts.push(b.x, b.y);
   const had = flight.under;
-  watch(flight, s.level, i => !s.flowers.some(f => f.platform === i) && !s.weeds.includes(i), px, py, b);
+  watch(flight, s.level, openTo(s, b), px, py, b);
   if (!had && flight.under) { fx('under', () => tone(160, 0.06, 0.02, 'sine', -40)); burst(flight.under.x, flight.under.y + 14, '#89a16f', 5, 0.5); }
   if (s.seed !== b) trail = { pts: flight.pts, t: 0 };
 }
@@ -889,13 +888,16 @@ function filmStart() {
   s = create(l, { extra: runExtra });
   particles = []; rings = []; texts = []; sparks = []; blooms.clear(); wilt.clear(); flight = null; trail = null; acc = 0; weedLine = null; weedLineFor = null;
   $('filmBar').hidden = false; show('film');
-  rec.event('film', { daily: isDaily, level: isDaily ? null : at + 1, throws: film.q.length });
+  rec.event('film', { daily: isDaily, level: isDaily ? null : at + 1, throws: film.q.length, practice });
 }
 function filmEnd() {
   if (!film) return;
   s = film.keep; film = null; $('filmBar').hidden = true;
   blooms.clear(); wilt.clear(); flight = null; trail = null; weedLine = null; weedLineFor = null; acc = 0;
+  // A board post still on its way keeps Share off: doneText would switch it back on and allow a second post.
+  const held = $('share').disabled;
   show('done'); doneText();
+  if (held) $('share').disabled = true;
 }
 function filmFrame(dt) {
   if (s.status === 'play' && !film.end) {
@@ -948,7 +950,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.slingState = () => ({ screen, state: s ? JSON.parse(JSON.stringify(s)) : null, map: { ...map }, daily: isDaily, date, levelIndex: at, par, seconds, score: finalScore, save: JSON.parse(JSON.stringify(save)), gardens: JSON.parse(JSON.stringify(prog)), settings: set.snapshot(), fx: fxLog(), lang: lang(),
-  notes: { thrown: JSON.stringify(thrown), why: missLine, tally: { ...tally }, practice, film: film ? { i: film.i, of: film.q.length } : null, bests: JSON.parse(JSON.stringify(bests)), trail: trail ? trail.pts.length / 2 : 0, under: flight?.under || null, near: flight?.near || null } });
+  notes: { thrown: JSON.stringify(thrown), why: missLine && t(missLine), tally: { ...tally }, practice, film: film ? { i: film.i, of: film.q.length } : null, bests: JSON.parse(JSON.stringify(bests)), trail: trail ? trail.pts.length / 2 : 0, under: flight?.under || null, near: flight?.near || null } });
 menu(); requestAnimationFrame(frame);
 // A first visit stays on the menu, where the recording notice is, until the player starts (sweep 2026-12-02).
 if (query.get('daily') === '1' && played) $('daily').click();

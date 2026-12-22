@@ -12,7 +12,10 @@ export function watch(note, l, isOpen, px, py, b) {
   for (let i = 0; i < l.platforms.length; i++) {
     const p = l.platforms[i];
     if (!p.target || !isOpen(i)) continue;
-    if (py > p.y && b.y <= p.y && b.x >= p.x - RADIUS && b.x <= p.x + p.w + RADIUS && !note.under) note.under = { i, x: b.x, y: p.y };
+    if (py > p.y && b.y <= p.y && !note.under) {
+      const u = (py - p.y) / (py - b.y || 1), x = px + (b.x - px) * u;   // where it crossed the patch's height
+      if (x >= p.x - RADIUS && x <= p.x + p.w + RADIUS) note.under = { i, x, y: p.y };
+    }
     const top = p.y - RADIUS;
     if (py <= top && b.y >= top) {
       const u = (top - py) / (b.y - py || 1), x = px + (b.x - px) * u;
@@ -61,3 +64,7 @@ export function replayThrow(s, q) {
   select(s, q[1]); choose(s, q[2]);
   return launch(s, q[3], q[4]) !== false;
 }
+
+// Which patches a seed in the air could still take: bare ones, and for an acorn also a patch the thistle holds (the
+// acorn clears it). Used by the notes only.
+export const openTo = (s, b) => i => !s.flowers.some(f => f.platform === i) && (b?.kind === 'a' || !s.weeds.includes(i));
