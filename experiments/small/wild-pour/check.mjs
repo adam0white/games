@@ -328,7 +328,8 @@ async function run(name) {
   const utcDay = () => page.evaluate(() => new Date().toISOString().slice(0, 10)); // the page's day, read when used: a run may cross 00:00 UTC
   let first1 = null;
   // A run that crosses 00:00 UTC inside these steps cannot hold their expectations: they are skipped then, not failed.
-  const sameDay = async (day, what, steps) => { try { await steps(); return true; } catch (e) { if (await utcDay() === day) throw e; console.log(`${name}: skipped '${what}': the UTC date changed during it`); return false; } };
+  const always = async steps => { try { await steps(); } catch (e) { e.always = true; throw e; } }; // steps that do not depend on the date: a midnight cannot excuse them
+  const sameDay = async (day, what, steps) => { try { await steps(); return true; } catch (e) { if (e.always || await utcDay() === day) throw e; console.log(`${name}: skipped '${what}': the UTC date changed during it`); return false; } };
   const firstOk = await sameDay(dailyEnd.daily.day, 'first try', async () => {
   first1 = await firstNow();
   assert.deepEqual(first1, { v: 1, day: dailyEnd.daily.day, tries: 1, first: { won: true, stars: dailyEnd.stars, off: dailyEnd.daily.best.off, spilled: dailyEnd.spilled, why: 'ok' } }, 'the first try is recorded');
@@ -438,7 +439,8 @@ async function run(name) {
   }
   assert.ok(closed, 'a thumb wins level 8 within three tries');
   // 'second shelf opens' (2026-12-22): level 8's card counts the first shelf and its Next goes on to level 9.
-  assert.match(await page.locator('#endClose').innerText(), /All 8 levels poured: \d+ of 24 stars\. A second shelf is open: eight new pours\./);
+  await always(async () => {
+  assert.match(await page.locator('#endClose').innerText(), /All 8 levels poured: \d+ of 24 stars\. Eight bonus pours are open\./);
   assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-describedby')), /endClose/, 'the closing line is read with the focused button');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'next', 'Next leads on to the second shelf');
   assert.equal(await page.locator('#toDaily').isVisible(), false, 'the daily closes the whole set, not the first shelf');
@@ -465,13 +467,14 @@ async function run(name) {
     console.log(`${name}: level 16 attempt ${attempt + 1}: ${closed ? 'won' : 'lost'} (${(await state(page)).why})`);
   }
   assert.ok(closed, 'an aiming thumb wins level 16 within four tries');
-  assert.match(await page.locator('#endClose').innerText(), /All 16 levels poured: \d+ of 48 stars\. There is a new Daily pour every day\./);
+  assert.match(await page.locator('#endClose').innerText(), /Every level and every bonus pour done: \d+ of 48 stars\. There is a new Daily pour every day\./);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'toDaily', 'the daily is the closing card\'s main button');
   assert.equal(await page.locator('#next').isVisible(), false);
   assert.ok(JSON.parse(await stored('wild-pour:more')).stars[7] >= 1, 'level 16\'s stars are saved in wild-pour:more');
   assert.deepEqual(Object.keys(JSON.parse(await stored('wild-pour:more'))).sort(), ['stars', 'v']);
   { const was = JSON.parse(firstShelf), now = JSON.parse(await stored('wild-pour:save')); assert.deepEqual(now.stars, was.stars, 'the first shelf keeps its stars'); assert.deepEqual(Object.keys(now), Object.keys(was), 'and its shape'); }
   await page.screenshot({ path: join(SHOTS, `${name}-6-closing.png`) });
+  });
   today = await utcDay();
   await page.keyboard.press('Enter');
   st = await state(page);
@@ -543,6 +546,7 @@ async function run(name) {
       if (e.why === 'spill') spillLoss = await page.evaluate(() => window.__spills);
     }
     assert.ok(spillLoss, 'flooding level 6 loses by spills within three tries');
+    assert.ok(spillLoss.some(([text, spilled, over]) => text === 'Next spill ends it' && spilled === 15 && !over), `at none left the row says the next spill ends it, while the pour is alive: ${JSON.stringify(spillLoss.slice(-4))}`);
     assert.ok(spillLoss.every(([text]) => !/· 0$/.test(text)), `the spill row never reads "0 left": ${JSON.stringify(spillLoss.slice(-4))}`);
     assert.ok(spillLoss.every(([text, spilled]) => text !== 'Next spill ends it' || spilled >= 15), 'the last-spill wording shows only when the allowance is used up');
     console.log(`${name}: spill row ended ${JSON.stringify(spillLoss.slice(-3))}; "Next spill ends it" seen: ${spillLoss.some(([text]) => text === 'Next spill ends it')}`);
@@ -556,8 +560,10 @@ async function run(name) {
     const t0 = (await state(page)).t;
     await page.keyboard.down('ArrowRight');
     await page.waitForFunction(t0 => window.pourState(false).t - t0 > 1.5, t0, { timeout: 15000 });
-    const held = await state(page); await page.keyboard.up('ArrowRight');
-    assert.ok(held.angle > 1.5 && held.angle < 0.9 + 0.6 * (held.t - t0) + 0.25, `the default key tips further while held: ${held.angle.toFixed(2)} rad after ${(held.t - t0).toFixed(2)} s`);
+    const held = await state(page);
+    await page.waitForFunction(t0 => window.pourState(false).t - t0 > 2.2, t0, { timeout: 15000 });
+    const later = await state(page); await page.keyboard.up('ArrowRight');
+    assert.ok(held.angle > 1.65 && held.angle < 0.9 + 0.6 * (held.t - t0) + 0.25 && later.angle > held.angle + 0.25, `the default key tips further while held (a steady key would stay at 1.55): ${held.angle.toFixed(2)} rad after ${(held.t - t0).toFixed(2)} s, ${later.angle.toFixed(2)} after ${(later.t - t0).toFixed(2)} s`);
     await tap('Pause', '#pause'); await tap('Menu', '#quit');
     await option('steady');
     await tap('Play level 1 with a steady key', '#play');
@@ -588,6 +594,22 @@ async function run(name) {
     assert.ok(st.byEar && st.forecast === null, 'by ear: the mug is on and no forecast is drawn on level 1');
     assert.match(await page.locator('#banner').innerText(), /By ear/);
     await page.screenshot({ path: join(SHOTS, `${name}-7-by-ear.png`) });
+    // a pour by ear reaches its verdict still by ear, and its stars are the sim's usual rule for that distance
+    const { starsOff, level: levelOf } = await import('./sim.js');
+    let earWin = null;
+    for (let attempt = 0; attempt < 4 && !earWin; attempt++) {
+      if (attempt) await tap('Again by ear', '#retry');
+      await pour(page);
+      await until(page, () => window.pourState().screen === 'end', 'a result by ear', 40000);
+      const e = await state(page);
+      assert.equal(e.audio, 'running', 'the check browser plays sound');
+      assert.equal(e.byEar, true, 'the pour stayed by ear to its verdict');
+      if (e.won) earWin = e;
+    }
+    assert.ok(earWin, 'a thumb wins level 1 by ear within four tries');
+    assert.equal(earWin.stars, starsOff(Math.abs(earWin.inGlass - earWin.target), levelOf(1).band), `by ear scores as always (${earWin.inGlass} for ${earWin.target}: ${earWin.stars} stars)`);
+    assert.equal(await page.locator('#endStars span:not(.off)').count(), earWin.stars, 'and the card shows those stars');
+    await tap('Again by ear, to switch the sound off', '#retry');
     // the sound switched off on the pause card ends by ear for that pour: the mug clears and the banner says why
     await tap('Pause by ear', '#pause'); await tap('Sound off mid-pour', '#sound2'); await tap('Go on', '#resume');
     assert.equal((await state(page)).byEar, false, 'by ear ends when the sound goes off mid-pour');
@@ -622,11 +644,18 @@ async function run(name) {
       assert.match((await page.locator('#endFirst').innerText()).replace(/\s+/g, ' '), /4 days in a row/, 'the run of days joins the first-try row');
       assert.equal(await page.locator('#endClose').isVisible(), false, 'and takes no line of its own');
       assert.deepEqual(Object.keys(JSON.parse(await stored('wild-pour:daily'))).sort(), ['day', 'off', 'spilled', 'v'], 'the best keeps its format');
-      await tap('Again', '#retry'); await pour(page);
-      await until(page, () => window.pourState().screen === 'end', 'second daily result', 35000);
-      assert.deepEqual(JSON.parse(await stored('wild-pour:streak')), { v: 1, day, n: 4, best: 5 }, 'a second pour the same day counts once');
+      let again = false;
+      for (let attempt = 0; attempt < 4 && !again; attempt++) {
+        await tap('Again', '#retry'); await pour(page);
+        await until(page, () => window.pourState().screen === 'end', 'second daily result', 35000);
+        again = (await state(page)).won;
+      }
+      assert.ok(again, 'a thumb wins the daily a second time within four tries');
+      assert.deepEqual(JSON.parse(await stored('wild-pour:streak')), { v: 1, day, n: 4, best: 5 }, 'a second win the same day counts once');
       await tap('Menu', '#toMenu');
-      assert.match(await page.locator('#streak').innerText(), /Daily pour: 4 days in a row · longest 5/);
+      const row = await page.locator('#streak').innerText();
+      if (await utcDay() === day) assert.match(row, /Daily pour: 4 days in a row · longest 5/);
+      else console.log(`${name}: the menu's run-of-days wording was not compared: the UTC date changed after the win`);
     } else console.log(`${name}: days-in-a-row assertions skipped: the UTC date changed during the step`);
   }
   // 'menu fits': on a 360 by 640 phone the menu shows whole, without scrolling, in both languages, with every row it can have.
@@ -656,6 +685,121 @@ async function run(name) {
       await p2.close();
     }
     await small.close();
+  }
+  // ---------- review of 2026-12-22: storage that refuses, two tabs, no audio, the key line
+  {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    await answerLab(ctx, base); await allowLocalSend(ctx);
+    // setItem asks window.__refuse(key) first; sessionStorage 'no-audio' makes the audio context impossible to build
+    await ctx.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) { if (this === localStorage && window.__refuse?.(key)) throw new DOMException('refused by the check', 'QuotaExceededError'); return set.call(this, key, value); };
+      if (sessionStorage.getItem('no-audio')) window.AudioContext = window.webkitAudioContext = function () { throw new Error('no audio in this check'); };
+    });
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errors.push(`pageerror (review steps): ${e.message}`));
+    const url = `${base}/small/wild-pour/?seed=3&lang=en&hint=0`;
+    const open = async (page, more = '') => { await page.goto(withAgent(url + more)); await until(page, () => window.pourState?.().screen === 'menu', 'review-step menu'); };
+    const get = key => p.evaluate(k => localStorage.getItem(k), key);
+    const dayNow = () => p.evaluate(() => new Date().toISOString().slice(0, 10));
+    const seed = async extra => p.evaluate(([extra]) => {
+      window.__refuse = null;
+      const day = new Date().toISOString().slice(0, 10), before = new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+      for (const key of ['wild-pour:daily', 'wild-pour:daily-first', 'wild-pour:more']) localStorage.removeItem(key);
+      localStorage.setItem('wild-pour:save', JSON.stringify({ v: 1, stars: [1, 1, 1, 1, 1, 1, 1, 1], sound: true, tries: 50 }));
+      localStorage.setItem('wild-pour:forecast-seen', '1');
+      localStorage.setItem('wild-pour:streak', JSON.stringify({ v: 1, day: before, n: 3, best: 5 }));
+      for (const [key, value] of Object.entries(extra || {})) localStorage.setItem(key, JSON.stringify(value));
+      return [day, before];
+    }, [extra]);
+    const winDaily = async what => {
+      let won = false;
+      for (let attempt = 0; attempt < 4 && !won; attempt++) {
+        await p.tap(attempt ? '#retry' : '#daily'); await pour(p);
+        await until(p, () => window.pourState().screen === 'end', what, 35000);
+        won = (await state(p)).won;
+      }
+      assert.ok(won, `${what}: a thumb wins the daily within four tries`);
+    };
+    await open(p);
+
+    // 'streak refused': a run of days that cannot be written is not announced, and the daily's records are as on main.
+    let [day, before] = await seed();
+    await open(p);
+    await p.evaluate(() => { window.__refuse = key => key === 'wild-pour:streak'; });
+    await winDaily('streak refused');
+    if (await dayNow() === day) {
+      assert.deepEqual(JSON.parse(await get('wild-pour:streak')), { v: 1, day: before, n: 3, best: 5 }, 'the stored run is as it was');
+      assert.doesNotMatch(await p.locator('#end .card').innerText(), /days in a row/, 'the card names no run that the disk does not hold');
+      const first = JSON.parse(await get('wild-pour:daily-first'));
+      assert.ok(first && !first.unknown && first.first && first.tries >= 1, `the first try is recorded as always (${JSON.stringify(first)})`);
+      assert.ok(JSON.parse(await get('wild-pour:daily')), 'and the best');
+      await p.tap('#toMenu');
+      assert.match(await p.locator('#streak').innerText(), /3 days in a row: pour today to keep it/, 'the menu shows the stored run');
+    } else console.log(`${name}: 'streak refused' not compared: the UTC date changed`);
+
+    // 'streak gives room': when the first-try record fits only without the run of days, the run goes and the first try stays.
+    [day, before] = await seed();
+    await open(p);
+    await p.evaluate(() => { window.__refuse = key => (key === 'wild-pour:daily-first' && localStorage.getItem('wild-pour:streak') !== null) || (key === 'wild-pour:streak' && localStorage.getItem('wild-pour:daily-first') !== null); });
+    await winDaily('streak gives room');
+    if (await dayNow() === day) {
+      const first = JSON.parse(await get('wild-pour:daily-first'));
+      assert.ok(first && !first.unknown && first.first && first.tries >= 1, `the first try was kept, not made unknown (${JSON.stringify(first)})`);
+      assert.equal(await get('wild-pour:streak'), null, 'the run of days gave its room');
+      assert.doesNotMatch(await p.locator('#end .card').innerText(), /days in a row/);
+    } else console.log(`${name}: 'streak gives room' not compared: the UTC date changed`);
+
+    // 'bonus not saved': a bonus win that cannot be written says so, counts no star, opens nothing; it is saved once it can be.
+    await seed({ 'wild-pour:more': { v: 1, stars: [1, 0, 0, 0, 0, 0, 0, 0] } });
+    await open(p); // opens on level 10, the first without a star: a short glass that stands still
+    await p.evaluate(() => { window.__refuse = key => key === 'wild-pour:more'; });
+    let bonus = null;
+    for (let attempt = 0; attempt < 6 && !bonus; attempt++) {
+      await p.tap(attempt ? '#retry' : '#play'); await pour(p);
+      await until(p, () => window.pourState().screen === 'end', 'a bonus pour', 45000);
+      const e = await state(p); assert.equal(e.level, 10);
+      if (e.won) bonus = e;
+    }
+    assert.ok(bonus, 'a thumb wins level 10 within six tries');
+    assert.match(await p.locator('#endWhy').innerText(), /could not be saved/, 'the card says the result was not saved');
+    assert.equal(await p.locator('#next').isVisible(), false, 'and offers no next level');
+    assert.deepEqual(bonus.more, [1, 0, 0, 0, 0, 0, 0, 0], 'no star is counted that the disk does not hold');
+    await p.evaluate(() => { window.__refuse = null; });
+    await p.tap('#toMenu');
+    assert.equal(JSON.parse(await get('wild-pour:more')).stars[1], bonus.stars, 'the menu tries the save again');
+    assert.equal(await p.locator('#levels button').nth(2).isEnabled(), true, 'and level 11 opens');
+
+    // 'two tabs': another tab's bonus stars show without a reload, and a tab that wrote over them is answered with the merge.
+    await p.evaluate(() => { window.__refuse = null; });
+    await seed({ 'wild-pour:more': { v: 1, stars: [1, 0, 0, 0, 0, 0, 0, 0] } });
+    await open(p);
+    const p2 = await ctx.newPage();
+    await open(p2);
+    await p2.evaluate(() => localStorage.setItem('wild-pour:more', JSON.stringify({ v: 1, stars: [3, 2, 0, 0, 0, 0, 0, 0] })));
+    await until(p, () => window.pourState().more[1] === 2, "the other tab's stars arrive");
+    assert.equal(await p.locator('#levels button').nth(2).isEnabled(), true, 'level 11 is open in the first tab without a reload');
+    await p2.evaluate(() => localStorage.setItem('wild-pour:more', JSON.stringify({ v: 1, stars: [1, 0, 0, 0, 0, 0, 0, 0] }))); // a tab that read before and wrote after
+    await until(p, () => JSON.parse(localStorage.getItem('wild-pour:more')).stars.join() === '3,2,0,0,0,0,0,0', 'the first tab writes the merged stars back');
+    await p2.close();
+
+    // 'no audio': by ear with no audio context shows the glass and says sound is needed.
+    await p.evaluate(() => sessionStorage.setItem('no-audio', '1'));
+    await open(p, '&level=1');
+    await p.tap('#menu summary'); await p.tap('#options [data-value="on"]');
+    await p.tap('#levels button:first-child'); await p.tap('#play');
+    await until(p, () => !window.pourState().byEar, 'by ear ends without an audio context', 6000);
+    const deaf = await state(p);
+    assert.ok(deaf.playing && deaf.audio !== 'running', `the pour goes on with the glass shown (audio ${deaf.audio})`);
+    assert.match(await p.locator('#banner').innerText(), /needs the sound on/);
+    await p.evaluate(() => { sessionStorage.removeItem('no-audio'); localStorage.removeItem('wild-pour:set:byEar'); });
+
+    // 'key line': with ?keys=1 the line follows the key setting.
+    await open(p, '&keys=1');
+    assert.match(await p.locator('.kit-keys').first().innerText(), /tips further/);
+    await p.tap('#menu summary'); await p.tap('#options [data-value="steady"]');
+    assert.match(await p.locator('.kit-keys').first().innerText(), /Up pours more, Down less/, 'the key line names Up and Down once Steady pour is chosen');
+    await ctx.close();
   }
   assert.deepEqual(errors, [], 'no page or console errors');
   console.log(`${name}: ok`);

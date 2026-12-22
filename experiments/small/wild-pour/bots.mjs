@@ -140,7 +140,9 @@ function shelf2(from, pcount, tcount, levels = Array.from({ length: MORE }, (_, 
 }
 if (process.argv.includes('--more')) {
   const one = process.argv.find(a => a.startsWith('--shelf='));
-  shelf2(firstSeed, integerArg('count', PSEEDS), integerArg('thumbs', 200), one ? [integerArg('shelf', 9)] : undefined);
+  const pick = one ? integerArg('shelf', LEVELS + 1) : 0;
+  if (one && (pick <= LEVELS || pick > LEVELS + MORE)) throw new Error(`--shelf must be ${LEVELS + 1} to ${LEVELS + MORE}`);
+  shelf2(firstSeed, integerArg('count', PSEEDS), integerArg('thumbs', 200), one ? [pick] : undefined);
   process.exit(fail ? 1 : 0);
 }
 
