@@ -151,7 +151,8 @@ const set = typeof choices === 'function' ? choices('night-bells', { bells: { va
 let slow = false;
 // Wildcard (2026-12-22): Ticking bells. A soft tick at the top of every swing a bell may ring on, so the beat can be heard
 // as well as seen. A setting, off by default (`night-bells:set:tick`); it changes no rule, and the run's record carries it.
-const ticking = () => set.get('tick') === 'on';
+let tickOn = set.get('tick') === 'on';
+const ticking = () => tickOn;
 // The speed this page is showing (the menu button and its practice line). Every start uses it as it is at the press, so
 // a run is never scored under a card that promised practice. It follows another tab's change (`storage`, and a look at
 // the key when the page comes back), and the run's record says the speed the run used (review 2026-12-22, round 2).
@@ -229,7 +230,7 @@ function start(level, endless, isDaily, pace) {
   picture = null;
   const seed = isDaily ? dayNumber(today) : Number(query.get('seed')) || ((save.tries + 1) * 9137);
   s = isDaily ? create(1, seed, false, dailySpec(today)) : create(level, seed, endless);
-  slow = pace === 'slow'; rangSlow = false; runCombo = 0; lowSeen = [false, false, false]; apexAt = [];
+  slow = pace === 'slow'; rangSlow = false; tickOn = set.get('tick') === 'on'; runCombo = 0; lowSeen = [false, false, false]; apexAt = [];
   if (!slow) { save.tries++; store(); }
   queue = []; activePointer = null; fx = []; strikes = []; burst = 0; accumulator = 0; ropeFlash = 0; pops.fill(0); last = performance.now();
   snd.unlock(); snd.release(); startSong();
@@ -268,12 +269,14 @@ function cue() {
   objective.textContent = !key ? '' : (s.daily && key.startsWith('idea_') ? t('daily_lead') : '') + t(key, { n });
 }
 // A daily result a ranks above b: a win above a loss, then more points (an equal score replaces, as before).
+const grade3 = misses => misses === 0 ? 3 : misses < 4 ? 2 : 1; // stars for a rung night, by mistimed taps
 const better = (a, b) => (!!a.won !== !!b.won) ? !!a.won : Math.floor(a.best) >= Math.floor(b.best);
 const lights = () => Math.min(s.target, Math.floor(s.lights));
 function finish() {
   queue = []; activePointer = null; song?.set({ on: false });
   const isDaily = !!s.daily;
-  const stars = s.won && !s.endless && !isDaily && !slow ? (s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1) : 0;
+  const stars = s.won && !s.endless && !isDaily && !slow ? grade3(s.misses) : 0;
+  const marks = s.won && !s.endless && !slow ? grade3(s.misses) : 0; // shown on the card: a daily is graded the same way, though it saves no stars
   if (slow) { /* practice: nothing is saved */ }
   else if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
   else if (isDaily) {
@@ -302,7 +305,7 @@ function finish() {
   }
   recEnd(slow ? 'practice' : s.won ? 'won' : 'lost', slow ? { practice: true, won: s.won } : s.won && !s.endless && !isDaily ? { stars } : {});
   show('end');
-  $('endMark').textContent = slow && s.won ? '✧' : s.won ? (isDaily || s.endless ? '✦' : ('✦ '.repeat(stars) + '✧ '.repeat(3 - stars)).trim()) : '☾';
+  $('endMark').textContent = slow && s.won ? '✧' : s.won ? ('✦ '.repeat(marks) + '✧ '.repeat(3 - marks)).trim() : '☾';
   $('endLabel').textContent = slow ? t('practiceLabel') : s.endless ? t('endlessLabel') : isDaily ? t('pictureDaily', { day: dayLabel(today) }) : s.won ? t('nightDone', { n: s.level }) : t('quiet');
   $('endTitle').textContent = s.endless ? t('lightsN', { n: Math.floor(s.score) }) : slow && s.won ? t('practiceWon') : isDaily && s.won ? t('dailyDone') : s.won ? (s.level === LEVELS ? t('awake') : t('brighter')) : t('oneMore');
   $('endLine').textContent = s.endless ? t('lineEndless', { best: save.best, hits: s.hits, together: s.harmony })
@@ -313,7 +316,7 @@ function finish() {
   $('endPractice').hidden = !slow; $('endPractice').textContent = slow ? t('practiceNote') : '';
   // What to come back for: the third star, the run of days, the longest run of true rings. Practice earns none of them.
   const extra = [];
-  if (!slow && s.won && !s.endless && !isDaily && stars < 3) extra.push(t('starsWhy', { n: s.misses }));
+  if (marks && marks < 3) extra.push(t('starsWhy', { n: s.misses }));
   if (!slow && isDaily && s.won && !asked) { const n = streakWin(today); if (n >= 2) extra.push(t('streak', { n })); }
   if (!slow && runCombo >= 3) {
     const was = comboBest();
@@ -402,10 +405,10 @@ async function makePicture() {
     return blob ? new File([blob], `night-bells-${today}.png`, { type: 'image/png' }) : null;
   } catch { return null; }
 }
-// Share today (kit/daycard.js): the day's best peal as a card, rang the village bright or not, its rings and its
-// together strikes; never the idea, the seed or when each bell rang. With the picture where the share sheet takes files,
+// Share today (kit/daycard.js): the day's best peal as a card, its stars (three for no mistimed tap, none for a lost
+// peal; one square before 2026-12-22), its rings and its together strikes; never the idea, the seed or when each bell rang. With the picture where the share sheet takes files,
 // else the card alone, through the share sheet or the clipboard (until 2026-11-30 a desktop downloaded the picture).
-const dayText = () => dayCard({ game: 'night-bells', day: today, lang: WORDS.lang(), marks: [daily.won ? 'hit' : 'miss'], parts: [{ n: daily.rings, unit: 'rings' }, { n: daily.together, unit: 'together' }] });
+const dayText = () => dayCard({ game: 'night-bells', day: today, lang: WORDS.lang(), marks: [0, 1, 2].map(i => daily.won && i < grade3(daily.misses) ? 'star' : 'nostar'), parts: [{ n: daily.rings, unit: 'rings' }, { n: daily.together, unit: 'together' }] });
 async function shareDaily() {
   const text = dayText();
   rec.event('share', { what: 'daily', picture: !!picture });
@@ -437,7 +440,7 @@ $('next').onclick = () => {
 };
 $('pace').onclick = () => { const pace = slow ? 'normal' : 'slow'; setBells(pace); again(pace); };
 $('bells').onclick = () => setBells(shown === 'slow' ? 'normal' : 'slow');
-$('tick').onclick = () => { set.set('tick', ticking() ? 'off' : 'on'); labels(); if (ticking()) { snd.unlock(); tickSound(0); } };
+$('tick').onclick = () => { tickOn = !tickOn; set.set('tick', tickOn ? 'on' : 'off'); labels(); if (ticking()) { snd.unlock(); tickSound(0); } };
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
 for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
@@ -750,7 +753,7 @@ function frame(now) {
 function frameCost() { const c = [...costs.slice(0, Math.min(costAt, costs.length))].sort((x, y) => x - y); return c.length ? { n: c.length, median: c[c.length >> 1], p95: c[Math.floor(c.length * .95)], max: c[c.length - 1] } : null; }
 window.bellsState = () => ({
   ...structuredClone(s), screen: mode, W, H, views: s.bells.map((_, i) => view(s, i)), saved: structuredClone(save),
-  slow, setting: { bells: shown, tick: set.get('tick') }, runCombo, streak: streakNow(), comboBest: comboBest(), words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
+  slow, setting: { bells: shown, tick: set.get('tick') }, runCombo, streak: streakNow(), comboBest: comboBest(), share: mode === 'end' && s.daily ? dayText() : '', words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
   minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),

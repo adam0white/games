@@ -553,7 +553,7 @@ async function run(name) {
     // Tester features (lab-5aqo, lab-l5i5): the lessons before the fail card, the card counting what the HUD counted,
     // the legend on the pause card, and the slow bells, which save nothing.
     {
-      const KEYS = ['night-bells:save', 'night-bells:more', 'night-bells:daily', 'night-bells:music', 'night-bells:hint'];
+      const KEYS = ['night-bells:save', 'night-bells:more', 'night-bells:daily', 'night-bells:music', 'night-bells:hint', 'night-bells:streak', 'night-bells:records'];
       const seeded = () => { try {
         if (localStorage.getItem('night-bells:save')) return;
         localStorage.setItem('hf-lab-send-localhost', '1');
@@ -761,6 +761,144 @@ async function run(name) {
       assert.match(await tr.locator('#endPractice').textContent(), /Yarı hızda bir alıştırma/); await over('320x568 Turkish practice card'); await geometry(tr, '320x568 Turkish practice card'); await shot(tr, `${name}-15-tr-320-slow-result`);
       await tr.context().close();
       console.log(`${name}: TESTER FEATURES dot and arc lessons, low-bell cue, fail card ${line.split(' · ').slice(0, 2).join(' · ')}, legend, slow bells ${pace.toFixed(2)}x against ${normal.toFixed(2)}x, slow night ${JSON.stringify({ hits: slowWin.hits, seconds: slowWin.simulationSeconds })} saved nothing`);
+    }
+    // Polish round 2026-12-22: first-play fixes, feedback on a mistimed ring, keys, things to come back for, ticking bells.
+    {
+      // The page's sound and haptic calls, recorded: every cue goes through kit/audio.js tone() and navigator.vibrate.
+      const spy = () => { try {
+        window.heard = []; window.buzzed = [];
+        Object.defineProperty(navigator, 'vibrate', { configurable: true, value: p => { window.buzzed.push(p); return true; } });
+        const hook = () => { const a = window.kitAudio?.[0]; if (!a || a.spied) return; a.spied = true; const tone = a.tone; a.tone = (f, ...rest) => { window.heard.push(Math.round(f * 10) / 10); return tone.call(a, f, ...rest); }; };
+        addEventListener('DOMContentLoaded', () => { hook(); setTimeout(hook, 0); }); addEventListener('load', hook);
+      } catch {} };
+      const frames = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const ring = (page, bell, n) => page.evaluate(([bell, n]) => { let last = -9; const goal = window.bellsState().hits + n; for (let k = 0; k < 24000; k++) { const st = window.bellsState(); if (st.hits >= goal || st.screen !== 'play') return; if (st.views[bell].ready && st.t - last >= .15) { dispatchEvent(new KeyboardEvent('keydown', { key: String(bell + 1) })); last = st.t; } window.bellsAdvance(1 / 120); } }, [bell, n]);
+      const mistime = (page, bell) => page.evaluate(bell => { for (let k = 0; k < 2400; k++) { const st = window.bellsState(); if (!st.views[bell].ready && st.t >= st.nextTap) { dispatchEvent(new KeyboardEvent('keydown', { key: String(bell + 1) })); window.bellsAdvance(1 / 120); return; } window.bellsAdvance(1 / 120); } }, bell);
+
+      // STEP play label: the big button names the night it starts.
+      const first = await context(spy, '?test=1&seed=7');
+      assert.equal((await first.locator('#play').textContent()).replace(/\s+/g, ' '), '▶ Night 1', 'play label: the button says which night');
+      await touch(first, '#play');
+      // STEP mistimed ring: a knock, a buzz, one word, and the bell and pad drawn jarred; then one word at a time per bell.
+      await ring(first, 0, 3);
+      let st = await snapshot(first); const lightsBefore = st.lights;
+      await first.evaluate(() => { window.heard.length = 0; window.buzzed.length = 0; });
+      await mistime(first, 0);
+      st = await snapshot(first);
+      assert.equal(st.misses, 1, 'mistimed ring: one mistimed tap'); assert.ok(st.lights < lightsBefore, 'night 1 takes a light for it');
+      let fb = await first.evaluate(() => ({ heard: window.heard.slice(), buzzed: window.buzzed.slice() }));
+      assert.ok(fb.heard.includes(98), `mistimed ring: the knock is played (${fb.heard})`);
+      assert.deepEqual(fb.buzzed.at(-1), [30, 40, 30], 'mistimed ring: a double pulse when a light was lost');
+      assert.deepEqual(st.words.map(w => w.text), ['Mistimed, light lost'], 'mistimed ring: the word above the bell, and it replaced the earlier word');
+      assert.ok(st.views[0].missFlash > 0, 'mistimed ring: the bell and pad are drawn jarred this frame');
+      await shot(first, `${name}-17-mistimed`);
+      await first.evaluate(() => { for (let k = 0; k < 2400; k++) { const v = window.bellsState().views[0]; if (v.ready && Math.abs(Math.sin(v.phase)) < .12) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); window.bellsAdvance(1 / 60); return; } window.bellsAdvance(1 / 120); } }); // a ring at the very top
+      st = await snapshot(first); assert.equal(st.words.length, 1, 'timing words: one word per bell at a time'); assert.match(st.words[0].text, /^(Perfect|Good)/);
+      // STEP star slots: a night rung with one mistimed tap shows two of three stars and says what the third needs.
+      await ring(first, 0, 99); // by keys, to the end of the night
+      await waitFor(first, () => window.bellsState().screen === 'end', 'polish night 1 ended');
+      st = await snapshot(first); assert.ok(st.won); assert.equal(st.misses, 1);
+      assert.equal(await first.locator('#endMark').textContent(), '✦ ✦ ✧', 'star slots: two stars of three');
+      assert.match(await first.locator('#endMore').textContent(), /^1 mistimed\. A night with none earns all three ✦\./, 'star slots: the card says what the third star needs');
+      assert.match(await first.locator('#endMore').textContent(), new RegExp(`Longest run of true rings: ${st.runCombo}$`), 'longest run: on the card, with no "best" on a first run');
+      assert.deepEqual(await first.evaluate(() => JSON.parse(localStorage.getItem('night-bells:records'))), { v: 1, combo: st.runCombo }, 'longest run: kept under its own new key');
+      assert.ok(st.runCombo >= 3 && st.runCombo < st.hits, 'longest run: the mistimed tap broke it');
+      await geometry(first, 'win card with star line'); await shot(first, `${name}-18-win-stars`);
+      // STEP key focus: this night was rung by keys, so the card's main button has focus once the last press has passed.
+      await waitFor(first, () => document.activeElement?.id === 'next', 'key focus: Next has focus after a run played by keys', 3000);
+      // STEP star pips: the menu shows each rung night's stars.
+      await touch(first, '#toMenu'); await menu(first);
+      assert.equal(await first.locator("#levels button[data-level='1'] small").textContent(), '✦✦✧', 'star pips: night 1 shows two of three');
+      assert.equal(await first.locator("#levels button[data-level='1']").getAttribute('aria-label'), 'Night 1, 2 of 3 stars');
+      assert.equal((await first.locator('#play').textContent()).replace(/\s+/g, ' '), '▶ Night 2');
+      await geometry(first, 'menu with star pips'); await shot(first, `${name}-19-menu-pips`);
+      // STEP pad keys: Space on a focused pad rings as the key goes down, and the button's own click on key-up adds nothing.
+      await touch(first, "#levels button[data-level='2']");
+      const keyed = await first.evaluate(() => {
+        const pad = document.getElementById('pad1'); pad.focus();
+        for (let k = 0; k < 2400 && !window.bellsState().views[1].ready; k++) window.bellsAdvance(1 / 120);
+        pad.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
+        window.bellsAdvance(1 / 60); const down = window.bellsState().hits;
+        window.bellsAdvance(.2); // held past the one-thumb cooldown
+        pad.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true })); pad.click(); // the browser's order: keyup, then the click it makes
+        window.bellsAdvance(1 / 60); const s = window.bellsState();
+        return { down, hits: s.hits, misses: s.misses };
+      });
+      assert.deepEqual(keyed, { down: 1, hits: 1, misses: 0 }, 'pad keys: one ring on key-down, nothing on key-up');
+      // STEP low bell: the pad is marked, and the warning sounds once, not on every frame.
+      await first.evaluate(() => { window.heard.length = 0; });
+      await first.evaluate(() => { let last = -9; for (let n = 0; n < 24000; n++) { const st = window.bellsState(); if (st.screen !== 'play' || st.views[0].energy < .16 * 2.1) return; if (!st.views[0].ready && st.t - last >= .15) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); last = st.t; } window.bellsAdvance(1 / 120); } });
+      await first.evaluate(() => window.bellsAdvance(.5));
+      assert.equal((await snapshot(first)).screen, 'play');
+      assert.equal(await first.locator('#objective').textContent(), 'Bell 1 is swinging low. Ring it at the top of its swing.', 'low bell: the cue says what to do');
+      assert.equal((await first.evaluate(() => window.heard.filter(f => f === 196).length)), 1, 'low bell: one warning tone as it goes low');
+      const tags = await first.evaluate(async () => {
+        const paint = CanvasRenderingContext2D.prototype.fillText, seen = [];
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...args) { if (/ · low$/.test(text)) seen.push(text); return paint.call(this, text, ...args); };
+        try { await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); return seen; } finally { CanvasRenderingContext2D.prototype.fillText = paint; }
+      });
+      assert.ok(tags.includes('1 · low'), `low bell: the pad itself is marked (${tags})`);
+      await shot(first, `${name}-20-low-pad`);
+      // STEP ticking bells: off by default; on, a tick at each top of a swing; no rule reads it.
+      await touch(first, '#pause');
+      assert.equal(await first.locator('#tick').getAttribute('aria-pressed'), 'false', 'ticking bells: off by default'); assert.equal((await snapshot(first)).setting.tick, 'off');
+      await geometry(first, 'pause card with ticking bells'); await touch(first, '#quit'); await menu(first);
+      const quiet = await first.evaluate(() => { document.querySelector("#levels button[data-level='1']").click(); window.heard.length = 0; window.bellsAdvance(4); const s = window.bellsState(); return { ticks: window.heard.filter(f => f > 1000).length, state: JSON.stringify(s.bells) }; });
+      assert.equal(quiet.ticks, 0, 'ticking bells: silent while off');
+      await touch(first, '#pause'); await touch(first, '#tick');
+      assert.equal(await first.locator('#tick').textContent(), 'Ticking bells: on'); assert.equal(await first.evaluate(() => localStorage.getItem('night-bells:set:tick')), 'on', 'ticking bells: kept under its own new key');
+      await shot(first, `${name}-21-pause-ticking`);
+      await touch(first, '#quit'); await menu(first);
+      const loud = await first.evaluate(() => { document.querySelector("#levels button[data-level='1']").click(); window.heard.length = 0; window.bellsAdvance(4); const s = window.bellsState(); return { ticks: window.heard.filter(f => f > 1000), tops: Math.floor(s.bells[0].phase / Math.PI), state: JSON.stringify(s.bells) }; });
+      assert.ok(loud.ticks.length >= 3 && loud.ticks.length <= loud.tops && loud.ticks.every(f => f === 1046.5), `ticking bells: one tick per top of the swing (${loud.ticks.length} ticks, ${loud.tops} tops)`);
+      assert.equal(loud.state, quiet.state, 'ticking bells: the bells move the same with it on (same seed, same four seconds)');
+      await first.context().close();
+
+      // STEP run of days: a daily rung the day after the last one adds a day; a second win the same day adds none.
+      // The page's clock is set to noon UTC on 2026-12-23 (and can be moved), so the day's peal is the same on every run of this check.
+      const days = await context(() => { try {
+        const Real = Date, t0 = Real.UTC(2026, 11, 23, 12), born = Real.now(); window.clockSkew = 0;
+        const now = () => t0 + window.clockSkew + (Real.now() - born);
+        window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(now()); } static now() { return now(); } };
+        if (localStorage.getItem('night-bells:save')) return;
+        localStorage.setItem('night-bells:save', JSON.stringify({ v: 1, stars: [3, 0, 0, 0, 0, 0, 0, 0], best: 0, sound: true, tries: 3, look: 'amber' }));
+        localStorage.setItem('night-bells:streak', JSON.stringify({ v: 1, day: '2026-12-22', n: 2, best: 4 }));
+      } catch {} }, '?test=1');
+      const utc = '2026-12-23';
+      assert.equal((await snapshot(days)).today, utc);
+      assert.match(await days.locator('#best').textContent(), /^Best 0 · Daily peal: 2 days running$/, 'run of days: the menu shows a run that is still alive');
+      await geometry(days, 'menu with a run of days'); await shot(days, `${name}-22-menu-days`);
+      await touch(days, '#daily'); const peal = await acceleratedWin(days, 'polish daily');
+      assert.deepEqual(await days.evaluate(() => JSON.parse(localStorage.getItem('night-bells:streak'))), { v: 1, day: utc, n: 3, best: 4 }, 'run of days: today is the third day');
+      assert.match(await days.locator('#endMore').textContent(), /The daily peal, 3 days running\./, 'run of days: on the card');
+      // STEP share line: stars by mistimed taps, then rings and together strikes.
+      st = await snapshot(days);
+      const marks = peal.misses === 0 ? '⭐⭐⭐' : peal.misses < 4 ? '⭐⭐☆' : '⭐☆☆';
+      assert.equal(st.share.split('\n')[1], `${marks} · ${st.dailySave.rings} rings · ${st.dailySave.together} together`, `share line: ${st.share}`);
+      assert.equal(await days.locator('#endMark').textContent(), peal.misses === 0 ? '✦ ✦ ✦' : peal.misses < 4 ? '✦ ✦ ✧' : '✦ ✧ ✧', 'the daily card shows the same stars');
+      await geometry(days, 'daily card with a run of days'); await shot(days, `${name}-23-daily-days`);
+      await touch(days, '#next'); await acceleratedWin(days, 'polish daily again');
+      assert.equal((await days.evaluate(() => JSON.parse(localStorage.getItem('night-bells:streak')))).n, 3, 'run of days: a second win the same day adds none');
+      // STEP day change: a menu left open past 00:00 UTC shows the new day when the page comes back (the run of days has
+      // lapsed two days on, and the new day's peal has no result yet).
+      await touch(days, '#toMenu'); await menu(days);
+      assert.match(await days.locator('#best').textContent(), /Daily peal: 3 days running$/);
+      await days.evaluate(() => { window.clockSkew = 2 * 864e5; document.dispatchEvent(new Event('visibilitychange')); dispatchEvent(new Event('visibilitychange')); });
+      assert.equal((await snapshot(days)).today, '2026-12-25', 'day change: the menu moved to the new day');
+      assert.equal(await days.locator('#best').textContent(), 'Best on this device · 0', 'day change: no stale peal or run of days on the menu');
+      await days.evaluate(() => { window.clockSkew = 0; dispatchEvent(new Event('visibilitychange')); });
+      await touch(days, '#daily'); await acceleratedWin(days, 'polish daily, third time');
+      // Landscape: the result card's main button is on screen without scrolling.
+      await rotate(days, { width: 844, height: 390 });
+      assert.ok(await days.evaluate(() => { const r = document.getElementById('next').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.getElementById('end').scrollTop === 0; }), 'landscape: the card\'s main button is in view');
+      await shot(days, `${name}-24-landscape-daily-card`);
+      await days.context().close();
+      // An old day asked for by address is not part of the run of days.
+      const oldDay = await context(() => { try { if (!localStorage.getItem('night-bells:streak')) localStorage.setItem('night-bells:streak', JSON.stringify({ v: 1, day: '2026-11-23', n: 5, best: 5 })); } catch {} }, '?test=1&day=2026-11-24');
+      await touch(oldDay, '#daily'); await acceleratedWin(oldDay, 'polish old day');
+      assert.equal(await oldDay.evaluate(() => localStorage.getItem('night-bells:streak')), JSON.stringify({ v: 1, day: '2026-11-23', n: 5, best: 5 }), 'run of days: a day asked for by address leaves it byte for byte');
+      await oldDay.context().close();
+      console.log(`${name}: POLISH play label, mistimed knock and jar, one word per bell, star slots and pips, longest run, pad keys, key focus, low pad, ticking bells (${loud.ticks.length} ticks in 4 s), run of days, share line ${marks}`);
     }
     // Play recording: the notice is on the menu before Play; a played run sends one record under 'night-bells';
     // with the switch off in the pause card the next run sends nothing.

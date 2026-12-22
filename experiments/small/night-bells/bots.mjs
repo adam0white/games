@@ -34,7 +34,7 @@ function check(condition, message) { console.log(`${condition ? 'ok' : 'FAIL'} $
   // The page's own setStar runs too, on a save that starts with `had` stars: a finish() that stops calling it, or a
   // setStar that stops keeping the higher star, fails one of the two runs below.
   const setStar = page.split('\n').find(line => line.startsWith('function setStar('));
-  const elements = {}, events = [], run = had => { const save = { stars: [had, 0, 0, 0, 0, 0, 0, 0] }; runInNewContext(setStar + '\n' + finish + '\nfinish();', {
+  const elements = {}, events = [], run = had => { const save = { stars: [had, 0, 0, 0, 0, 0, 0, 0] }; runInNewContext(setStar + '\n' + page.split('\n').find(line => line.startsWith('const grade3 = ')) + '\n' + finish + '\nfinish();', {
     queue: [], activePointer: null, song: null, s: { level: 1, won: true, misses: 4, bells: [{}], t: 1 },
     save, more: { stars: [] }, CLASSIC: 8, storeMore() {}, selected: 1, LEVELS,
     store() {}, rec: { event: (_, data) => events.push(data) },
