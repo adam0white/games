@@ -134,9 +134,12 @@
   #menu #albumOpen { flex-direction: column; gap: 0; }
   #settingsCard.screen { background: #173d3d9c; }
   #settingsCard > div { background: #fff9df; padding: 16px 12px; border: 2px solid #fffef0; border-radius: 27px; box-shadow: 0 9px 0 #265f5888; width: min(340px, calc(100% - 28px)); box-sizing: border-box; }
-  #settingsCard h2 { margin: 0 0 4px; font-size: 1.6em; }
-  #settingsCard .setting { margin: .35em 0; font-size: 14px; }
-  #settingsCard .setting button { min-width: 0; min-height: 44px; margin: 3px 2px; padding: .3em .8em; font-size: 14px; }
+  /* Seven rows (2026-12-22): the card scrolls inside the screen when they do not fit, and Back stays in reach below them. */
+  #settingsCard > div { max-height: calc(100% - 16px); overflow-y: auto; padding-block: 10px 0; }
+  #settingsCard > div > p:last-child { position: sticky; bottom: 0; margin: 0; padding: 6px 0 10px; background: #fff9df; }
+  #settingsCard h2 { margin: 0; font-size: 1.35em; }
+  #settingsCard .setting { margin: .1em 0; font-size: 13px; }
+  #settingsCard .setting button { min-width: 0; min-height: 44px; margin: 1px 2px; padding: .3em .8em; font-size: 14px; }
   #settingsCard .setting button[aria-pressed="true"] { background: #ffd47d; border-color: #926133; }
   .kit-home { margin-top: 4px; }
   #albumOpen { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
@@ -296,7 +299,7 @@
 </div></div>
 
 <script type="module">
-import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE, QUACK_CALL, callable, LONG_HIDE } from './sim.js?v=9';
+import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE, QUACK_CALL, callable, LONG_HIDE, BRUSH } from './sim.js?v=9';
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js?v=5';
 import { CHAPTERS, LEVELS, chapterOf, starsToOpen, starsBefore } from './levels.js?v=7';
 import { PARS, swift } from './pars.js?v=1';
@@ -446,7 +449,8 @@ let caller = null, peepUntil = 0;
 const rec = lab('ducklings', { lang });
 const SLOW = slowPace(rec) < 1; // ?labPace, agent runs only: a slowed endless or daily pond sets no best
 // Does this run write records (a best, the most pads, a day's entry, a swift time)? One test for every record.
-const runCounts = () => !SLOW;
+const runCounts = () => !SLOW && !brush();
+const brush = () => set.get('reach') === 'brush'; // an easier pickup rule: stage stars are kept, pond bests and feathers are not
 keyLine(() => t('keys')); // shown only with ?keys=1
 mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musicOn' : 'musicOff') });
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
@@ -467,6 +471,8 @@ const set = settings('ducklings', {
   steer: { values: ['keep', 'hold'], def: 'keep' },
   arrows: { values: ['on', 'off'], def: 'on' },
   feathers: { values: ['on', 'off'], def: 'on' },
+  tail: { values: ['lessons', 'always'], def: 'lessons' },
+  reach: { values: ['touch', 'brush'], def: 'touch' },
 }, { rec });
 // Time feathers. data.swift[stage] is the quickest three-star time (game seconds from the first touch); the stage's
 // feather is held when that time is within its par. A save without the field holds no feathers.
@@ -621,7 +627,7 @@ function begin(kind = 'stage') {
   mode = ['daily', 'endless', 'long'].includes(kind) ? kind : 'stage';
   const endless = mode !== 'stage';
   dailyDay = mode === 'daily' ? today() : null;
-  s = create(endless ? { endless: true, seed: mode === 'daily' ? dailySeed(dailyDay) : SEED ?? (Math.random() * 2 ** 31) | 0, ...(mode === 'long' ? { rule: 'long' } : {}) } : { stage, seed: SEED });
+  s = create(endless ? { endless: true, seed: mode === 'daily' ? dailySeed(dailyDay) : SEED ?? (Math.random() * 2 ** 31) | 0, ...(mode === 'long' ? { rule: 'long' } : {}), ...(brush() ? { reach: BRUSH } : {}) } : { stage, seed: SEED, ...(brush() ? { reach: BRUSH } : {}) });
   $('flockHud').classList.toggle('endless', s.endless);
   playTop = 0; setAnchor(); intro = null; introRun = []; camShift = 0; known.clear(); edgeSay = null; edgeMarks = [];
   cam = camShown = s.mom.y + (s.endless ? .20 : s.stage === 1 ? .32 : .27) * H / u; acc = 0; last = performance.now(); prevMom = { x: s.mom.x, y: s.mom.y }; momA = 0;
@@ -748,10 +754,10 @@ function finish() {
   if (mode === 'daily') {
     // Today's pond keeps today's best; a new day starts from nothing. The all-time endless best is not touched.
     const was = data.daily?.day === dailyDay ? Number(data.daily.best) || 0 : 0;
-    best = SLOW ? was : Math.max(was, s.score); fresh = !SLOW && s.score > was; if (!SLOW) data.daily = { day: dailyDay, best };
+    best = !runCounts() ? was : Math.max(was, s.score); fresh = runCounts() && s.score > was; if (runCounts()) data.daily = { day: dailyDay, best };
   }
   if (s.endless) {
-    if (mode === 'endless') { best = SLOW ? data.endless : Math.max(data.endless, s.score); fresh = !SLOW && s.score > data.endless; data.endless = best; }
+    if (mode === 'endless') { best = !runCounts() ? data.endless : Math.max(data.endless, s.score); fresh = runCounts() && s.score > data.endless; data.endless = best; }
     // Long day keeps its own best (a new optional field) and never touches the endless best or today's.
     if (mode === 'long') { const was = Number(data.longDay) || 0; best = runCounts() ? Math.max(was, s.score) : was; fresh = runCounts() && s.score > was; if (runCounts()) data.longDay = best; }
     title = s.why === 'hearts' ? 'heartsLost' : s.why === 'hidden' ? 'longHidden' : 'sundown';
@@ -808,6 +814,7 @@ function finish() {
   // A clock loss names the input that beats it: a finger held ahead keeps her swimming.
   if (!won && !s.endless && s.why === 'dusk') tip.append(graphic(t(byKeys ? 'holdKeys' : 'holdTip'), (byKeys ? '' : icon('hold')) + icon('up'), 'stat condition hold'));
   // Sunset in the endless pond and today's pond: the sun sets faster as the evening goes on. The card says so in pictures.
+  if (s.endless && brush()) tip.append(graphic(t('brushNoBest'), icon('duck') + icon('cross') + caption('capBrushNoBest'), 'stat condition nobest'));
   if (s.endless && s.why === 'dusk' && !s.long) tip.append(graphic(t('sunFaster'), icon('sun') + icon('down') + icon('clock') + caption('capSunFaster'), 'stat condition why'));
   // A heart loss names what took the last one.
   if (!won && s.why === 'hearts' && s.lastHit) tip.append(graphic(t('lastHeart') + ' ' + t('by_' + s.lastHit), icon('heart') + icon('cross') + caption('by_' + s.lastHit), 'stat condition'));
@@ -1519,6 +1526,7 @@ function drawMother(now, alpha) {
 }
 
 function drawGuide(now) {
+  watchTail();
   // The ripple stays on the chosen spot as the water scrolls.
   if (destination && Math.hypot(destination.x - s.mom.x, destination.y - s.mom.y) > .035) {
     const tx = sx(destination.x), ty = sy(destination.y);
@@ -1632,6 +1640,20 @@ function drawGuide(now) {
   }
 }
 
+// Setting "Tail ring: always" (2026-12-22): once she is over a road, a log lane or a bike path and the last duckling is
+// still below it, the last duckling wears the amber ring that stage 5 teaches with. Page-only; no rule reads it.
+let tailRing = false;
+function watchTail() {
+  tailRing = false;
+  if (set.get('tail') !== 'always' || !s.line.length || s.over || (!s.endless && LEVELS[s.stage].lesson === 'road')) return;
+  const tail = pathAt(s, s.line.at(-1).delay);
+  for (const h of s.hazards) {
+    if (h.kind !== 'car' && h.kind !== 'log' && h.kind !== 'bike') continue;
+    const top = h.y1 ?? h.y + (h.r ?? .04);
+    if (s.mom.y > top && tail.y <= top) { tailRing = true; break; }
+  }
+  if (tailRing) drawRing(sx(tail.x), sy(tail.y), 18, '#bf8734');
+}
 function showGuideLabel(key) {
   if (!key && intro) key = introLabel(); // a later guide with nothing to say leaves the picture's words up
   if (!key && edgeSay) key = edgeSay;    // nor does an edge mark: its direction in words, set once when it changes
@@ -2251,7 +2273,7 @@ window.ducklingsState = () => ({
   playTop: playTop / dpr, intro: intro?.kind ?? null, introRun: [...introRun], met: Object.keys(data.met || {}), postcard: postcardKind,
   quackCue: $('quack').classList.contains('cue'),
   albumLooks: NAMES.map((_, i) => lookOf(i)), seen: Object.fromEntries(NAMES.map((name, i) => [name, seenOf(i)])), looksSeen: looksSeen(), albumPick, arrivedLooks: s.arrived.map(f => [NAMES.indexOf(f.name.split(' ')[0]), f.trait]),
-  days: data.days ?? null, dailyDay, long: !!s.long, gone: s.gone.length, roamers: s.lost.filter(l => l.roam).length, rows: s.rowCount, shared: $('endShare').dataset.shared ?? null,
+  tailRing, reach: s.reach ?? null, days: data.days ?? null, dailyDay, long: !!s.long, gone: s.gone.length, roamers: s.lost.filter(l => l.roam).length, rows: s.rowCount, shared: $('endShare').dataset.shared ?? null,
   padGain: padGain && performance.now() - padGain.t0 < 1700 ? { add: padGain.add, scares: padGain.scares } : null,
 });
 

@@ -15,6 +15,7 @@ export const GAP = 0.42; // seconds between ducklings on the trail
 export const R_MOM = 0.034; // collision radii
 export const R_DUCK = 0.022;
 export const TOUCH = 0.075; // the mother takes a waiting duckling within this distance
+export const BRUSH = 0.11; // the setting "Pickup: a brush": create({ reach: BRUSH }) puts s.reach on the state; without it no key is added
 export const NEST_R = 0.17;
 // The nest is a drop-off, not a trap: the line comes home as it swims through, and she may leave to fetch more.
 // With enough home and birds still waiting, staying this long in the nest ends the level; leaving cancels it.
@@ -347,7 +348,7 @@ function layRow(s, kind, v, n, lostHere, roam = false) {
   s.top += 0.15 + 0.08 * lostHere;
 }
 
-export function create({ stage = 1, endless = false, seed, rule } = {}) {
+export function create({ stage = 1, endless = false, seed, rule, reach } = {}) {
   stage = clamp(Math.trunc(stage) || 1, 1, LAST_STAGE);
   const spec = endless ? null : LEVELS[stage];
   seed = (seed ?? (endless ? 4242 : spec.seed ?? stageSeed(stage))) >>> 0;
@@ -392,6 +393,7 @@ export function create({ stage = 1, endless = false, seed, rule } = {}) {
     if (rule === 'long') s.long = true;
     endlessAhead(s);
   }
+  if (reach === BRUSH) s.reach = BRUSH; // the one other radius there is; anything else is the default and adds no key
   return s;
 }
 const ENDLESS_POOL = [['log', 'pike', 'log2', 'reeds'], ['turtle', 'bike', 'log2', 'pike'], ['gust', 'heron', 'bike', 'turtle', 'log2', 'pike']];
@@ -545,7 +547,7 @@ export function step(s, target, quack = false) {
   for (let i = 0; i < s.lost.length; i++) {
     const l = s.lost[i]; l.flee = Math.max(0, l.flee - DT);
     if (l.flee > 0 || s.home || s.line.length >= LINE_MAX) continue;
-    if (Math.hypot(l.x - m.x, l.y - m.y) < TOUCH) {
+    if (Math.hypot(l.x - m.x, l.y - m.y) < (s.reach ?? TOUCH)) {
       s.lost.splice(i--, 1);
       s.line.push({ id: l.id, name: l.name, trait: l.trait, delay: 0, scared: !!l.scared });
       // Only a new duckling scores. A scattered one swimming back is already counted, so scattering never pays.

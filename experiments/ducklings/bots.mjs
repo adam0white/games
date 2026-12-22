@@ -7,7 +7,7 @@ import { G, stageRows } from './difficulty.js';
 import { roamX } from './sim.js';
 export const HAND_TUNED = 24; // stages 1-24 are hand-placed; 25 on are rows from the endless builder
 import { PARS, swift } from './pars.js';
-import { LONG_HIDE, LONG_ROAM_ROW } from './sim.js';
+import { LONG_HIDE, LONG_ROAM_ROW, TOUCH, BRUSH } from './sim.js';
 import { writeFileSync } from 'node:fs';
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js';
 
@@ -617,6 +617,21 @@ function longDay() {
   assert.ok(!('long' in create({ endless: true, seed: 202 })), 'the endless pond carries no Long day key');
   assert.equal(JSON.stringify(create({ endless: true, seed: 202, rule: 'none' })), JSON.stringify(create({ endless: true, seed: 202 })), 'an unknown rule is the endless pond');
 }
+// ---------------------------------------------------------------- Brush pickup (setting reach, 2026-12-22)
+// A pass 0.10 from a waiting bird takes it with the brush radius and not with the default one; the default state has no key.
+function reach() {
+  const pass = opts => {
+    const s = create({ stage: 2, seed: 1, ...opts }), l = s.lost[0], x = l.x + 0.10;
+    s.mom.x = x; s.mom.y = l.y - 0.2;
+    for (let i = 0; i < 90 && !s.over; i++) step(s, { x, y: l.y + 0.3 }, false);
+    return s.joins;
+  };
+  assert.ok(TOUCH < 0.10 && 0.10 < BRUSH);
+  assert.equal(pass({}), 0, 'reach: the default pickup does not take a bird 0.10 away');
+  assert.ok(pass({ reach: BRUSH }) >= 1, 'reach: the brush pickup takes it');
+  assert.ok(!('reach' in create({ stage: 1, seed: 1 })) && !('reach' in create({ stage: 1, seed: 1, reach: TOUCH })), 'reach: the default state has no key');
+  console.log('brush pickup: a pass 0.10 away takes the bird with the setting on, and not without it');
+}
 function writePars() {
   const pars = Array.from({ length: LAST_STAGE }, (_, i) => parOf(i + 1));
   const text = `// Time feathers: a par time for every stage, in game seconds from the first touch. Three stars within the par earns
@@ -636,5 +651,6 @@ else if (process.argv[1]?.endsWith('bots.mjs')) {
   const start = performance.now();
   if (process.argv[2] !== 'endless') { campaign(); calling(); feathers(); }
   if (process.argv[2] !== 'campaign') { endless(); longDay(); }
+  reach();
   console.log(`Passed in ${((performance.now() - start) / 1000).toFixed(2)}s`);
 }

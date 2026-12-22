@@ -677,12 +677,71 @@ async function polish({ page, goto, shot, leave, end, save, name }) {
     await fits(page, `${name} ${lang} long day card`);
     await shot(`${lang}-long-card`);
     await tap(page, '#endMenu');
-    assert.equal(await page.textContent('#long'), `${lang === 'tr' ? 'Uzun gün' : 'Long day'} · ${st.score.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}`, 'the menu shows the Long day best');
+    // (a run that scored nothing leaves the plain name: a slow machine can lose all three hearts before the first points)
+    assert.equal(await page.textContent('#long'), `${lang === 'tr' ? 'Uzun gün' : 'Long day'}${st.score > 0 ? ' · ' + st.score.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US') : ''}`, 'the menu shows the Long day best');
     await fitsButtons(page, '#modes button', `${name} ${lang} mode buttons with bests`);
     // Again on the card starts a Long day again, not the endless pond.
     await tap(page, '#long'); await tap(page, '#pause');
     assert.match(await page.textContent('#pausedLine'), lang === 'tr' ? /^Uzun gün · / : /^Long day · /);
     await tap(page, '#pauseMenu');
+  });
+  // 7. Two settings that ease play, both off by default: the amber ring on the last duckling, and the brush pickup.
+  await step('Settings: the tail ring shows only with "always", while she is over a lane and the last duckling is not', async () => {
+    await putSave(page, fullSave({}));
+    const seen = async () => {
+      await goto('?level=27&fast=2');
+      await tap(page, '#play');
+      const got = { ring: 0, wrong: 0, after: 0 };
+      await swimUp(st => {
+        const top = 1.11;
+        if (st.tailRing) { got.ring++; if (st.mom.y <= top) got.wrong++; }
+        return st.mom.y > 1.3 || st.t > 9;
+      }, 20000);
+      return got;
+    };
+    assert.equal((await seen()).ring, 0, 'with the default the ring is never reported outside the lesson');
+    await page.evaluate(() => localStorage.setItem('ducklings:set:tail', 'always'));
+    const on = await seen();
+    assert.ok(on.ring > 0, `with "always" the ring is reported past the first log lane (${JSON.stringify(on)})`);
+    assert.equal(on.wrong, 0, 'and never while she is still below the lane');
+    await page.evaluate(() => localStorage.removeItem('ducklings:set:tail'));
+  });
+  for (const lang of ['en', 'tr']) await step(`Settings: with the brush pickup a pond keeps no best and its card says so (${lang})`, async () => {
+    await putSave(page, fullSave({}, { endless: 4321, met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
+    await page.evaluate(() => localStorage.setItem('ducklings:set:reach', 'brush'));
+    await goto('?seed=10&fast=5', lang);
+    await tap(page, '#endless');
+    assert.equal((await state(page)).reach, 0.11);
+    await swimUp();
+    await end();
+    const kept = await save();
+    assert.deepEqual([kept.endless, kept.pads], [4321, undefined], 'no best and no most pads are written');
+    assert.equal(await page.locator('#starTip .nobest').getAttribute('aria-label'), lang === 'tr' ? 'Yanından geçince alma açık, bu yüzden bu gölette rekor tutulmaz' : 'Brush past is on, so this pond keeps no best');
+    await page.waitForFunction(() => document.querySelectorAll('#endStars span').length === 3);
+    await fits(page, `${name} ${lang} brush card`);
+    await shot(`${lang}-brush-card`);
+    // The settings card holds seven rows now: it fits here and at 320x568.
+    const size = page.viewportSize();
+    for (const [w, h] of [[size.width, size.height], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await goto('', lang);
+      await tap(page, '#settingsOpen');
+      const over = await page.evaluate(() => { const card = document.querySelector('#settingsCard > div'), r = card.getBoundingClientRect(), back = document.querySelector('#settingsBack').getBoundingClientRect(); return { cut: [...card.querySelectorAll('button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), inside: r.top >= -1 && r.bottom <= innerHeight + 1, back: back.top >= 0 && back.bottom <= innerHeight + 1, rows: card.querySelectorAll('.setting').length }; });
+      assert.deepEqual(over.cut, [], `${lang} settings at ${w}: no option's words are cut`);
+      assert.ok(over.inside && over.back, `${lang} settings at ${w}: the card is inside the screen and Back is in reach (${JSON.stringify(over)})`);
+      assert.equal(over.rows, 7);
+      // the last row can be scrolled to and tapped
+      await page.evaluate(() => { const card = document.querySelector('#settingsCard > div'); card.scrollTop = card.scrollHeight; });
+      const hit = await page.locator('#settingsCard .setting').last().locator('button').last().evaluate(b => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
+      assert.ok(hit, `${lang} settings at ${w}: the last row's option is not under Back`);
+      await shot(`${lang}-settings-${w}`);
+    }
+    await page.setViewportSize(size);
+    await page.evaluate(() => localStorage.removeItem('ducklings:set:reach'));
+    await goto('?seed=10&fast=5', lang);
+    await tap(page, '#endless');
+    assert.equal((await state(page)).reach, null, 'the default run carries no reach');
+    await tap(page, '#pause'); await tap(page, '#pauseMenu');
   });
   // The Turkish title stays on one line with wider letters (a stand-in for another machine's font).
   await step('Turkish title on one line with wider letters', async () => {
