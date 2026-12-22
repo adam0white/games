@@ -866,6 +866,94 @@ async function tester({ engine }) {
     await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
     console.log('ok   splitlight tester: daily run');
 
+    // ---- the free bench: its own parts and key, no clock, no run, nothing of the campaign or the daily touched ----
+    await page.goto(withAgent(`${url}?labPlate=3`)); await waitForScreen(page, 'play');
+    const savesBefore = await oldSaves(page), runsBefore = runRecords(standIn, 'night-splitlight').length;
+    await page.click('#pause');
+    assert.equal(await page.innerText('#free'), 'Free bench', 'the pause card has the free bench');
+    assert.equal(await page.locator('#options [data-setting="receivers"]').count(), 0, 'the Receivers option is not offered on a plate');
+    await page.click('#free'); await waitForScreen(page, 'play');
+    let bench = await state(page);
+    assert.equal(bench.mode, 'free');
+    assert.deepEqual(bench.free.items.map(it => it.k), ['lamp', 'prism', 'receiver', 'receiver'], 'the free bench starts with a lamp, a prism and two receivers');
+    assert.equal(await page.innerText('#plate-name'), 'Try anything');
+    assert.equal(await page.innerText('#captured'), '0 / 2');
+    assert.equal(await page.innerText('#turns .long'), 'No par', 'no par and no turns on the free bench');
+    for (const b of await page.locator('#free-tools button').all()) { const box = await b.boundingBox(); assert.ok(box.width >= 44 && box.height >= 44, 'each tool is a 44 × 44 target'); }
+    const turnTo = tick => page.evaluate(tick => { const dial = document.getElementById('angle'); dial.value = tick; dial.dispatchEvent(new Event('input', { bubbles: true })); return document.getElementById('captured').textContent; }, tick);
+    assert.equal(await turnTo(126), '2 / 2', 'turning the prism splits the light onto both receivers');
+    await sleep(1300);
+    bench = await state(page);
+    assert.deepEqual([bench.screen, bench.won, bench.started, bench.charge, bench.turns], ['play', false, false, 0, 0], 'lit receivers expose nothing: no clock, no charge, no result');
+    // Exact colour: a receiver with other colours in its window goes dark; Any light brings it back.
+    await page.click('#pause');
+    assert.equal(await page.locator('#options [data-setting="plates"], #options [data-setting="turns"]').count(), 0, 'campaign options are not offered on the free bench');
+    await page.click('#options [data-setting="receivers"] [data-value="exact"]'); await page.click('#resume'); await waitForScreen(page, 'play');
+    assert.equal(await page.innerText('#captured'), '0 / 2', 'Exact colour: red and violet each share their window with a neighbour');
+    assert.match(await page.innerText('#optics'), /^Exact colour/);
+    // A red lamp sends red alone: the red receiver lights under the exact rule too.
+    await page.click('#free-tools [data-tool="next"]'); await page.click('#free-tools [data-tool="next"]'); await page.click('#free-tools [data-tool="next"]');
+    assert.equal((await state(page)).free.selected, 0, 'Next part goes round to the lamp');
+    await page.click('#free-tools [data-tool="colour"]');
+    assert.equal(await page.getAttribute('#free-tools [data-tool="colour"]', 'aria-label'), 'Change colour: Red');
+    assert.equal(await page.innerText('#captured'), '1 / 2', 'Exact colour: red alone lights the red receiver');
+    await page.click('#pause'); await page.click('#options [data-setting="receivers"] [data-value="any"]'); await page.click('#resume'); await waitForScreen(page, 'play');
+    for (let i = 0; i < 6; i++) await page.click('#free-tools [data-tool="colour"]');
+    assert.equal(await page.innerText('#captured'), '2 / 2', 'Any light, white lamp: both lit again');
+    // A lamp turned to face away from everything: its beam ends on the rail, nothing breaks.
+    assert.equal(await turnTo(500), '0 / 2');
+    assert.equal(await page.innerText('#dial-label'), 'TURN LAMP');
+    await turnTo(0);
+    // Add up to the limit of a kind, carry a part by mouse and by the arrow keys, remove one.
+    await page.click('#free-tools [data-tool="lamp"]'); await page.click('#free-tools [data-tool="lamp"]');
+    assert.ok(await page.isDisabled('#free-tools [data-tool="lamp"]'), 'three lamps is the limit');
+    await page.click('#free-tools [data-tool="mirror"]');
+    bench = await state(page);
+    const mirror = bench.free.items[bench.free.selected];
+    assert.equal(mirror.k, 'mirror', 'a new part is the chosen one');
+    const field = await page.locator('#field').boundingBox(), unit = field.width / 360;
+    await page.mouse.move(field.x + mirror.x * unit, field.y + mirror.y * unit); await page.mouse.down();
+    await page.mouse.move(field.x + (mirror.x - 40) * unit, field.y + (mirror.y + 30) * unit, { steps: 5 }); await page.mouse.up();
+    bench = await state(page);
+    let moved = bench.free.items[bench.free.selected];
+    assert.ok(Math.abs(moved.x - (mirror.x - 40)) < 2 && Math.abs(moved.y - (mirror.y + 30)) < 2, 'a drag carries the part under the pointer');
+    await page.mouse.move(field.x + moved.x * unit, field.y + moved.y * unit); await page.mouse.down();
+    await page.mouse.move(field.x + 355 * unit, field.y + 20 * unit, { steps: 5 }); await page.mouse.up();
+    bench = await state(page); moved = bench.free.items[bench.free.selected];
+    assert.ok(Math.hypot(moved.x - 180, moved.y - 196) <= 120.01, 'a part cannot leave the rail');
+    await page.focus('#field'); await page.keyboard.press('ArrowLeft');
+    assert.ok(Math.abs((await state(page)).free.items[bench.free.selected].x - (moved.x - 4)) < 1e-6 || Math.hypot(moved.x - 4 - 180, moved.y - 196) > 120, 'the arrow keys carry the chosen part');
+    const count = bench.free.items.length;
+    await page.click('#free-tools [data-tool="remove"]');
+    assert.equal((await state(page)).free.items.length, count - 1, 'Remove takes the chosen part away');
+    await noScroll(page, 'free bench');
+    await screenshot(page, 'chromium', '12-free-bench');
+    // The layout is kept in its own key and comes back; Reset puts the first layout back.
+    const layout = (await state(page)).free.items;
+    await page.goto(withAgent(`${url}?free`)); await waitForScreen(page, 'play');
+    assert.deepEqual((await state(page)).free.items, layout, 'the free bench is kept between visits');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:free')).items.length), layout.length);
+    await page.click('#pause'); await page.click('#restart'); await waitForScreen(page, 'play');
+    assert.deepEqual((await state(page)).free.items.map(it => it.k), ['lamp', 'prism', 'receiver', 'receiver'], 'Reset bench puts the first layout back');
+    // A broken or hostile saved layout is read safely.
+    await page.evaluate(() => localStorage.setItem('night-splitlight:free', JSON.stringify({ v: 1, items: [{ k: 'lamp', x: 9999, y: -50, a: 1e9, band: 77 }, { k: 'bomb' }, null, ...Array.from({ length: 9 }, () => ({ k: 'prism', x: 180, y: 196, a: 10 }))] })));
+    await page.goto(withAgent(`${url}?free&lang=tr`)); await waitForScreen(page, 'play');
+    bench = await state(page);
+    assert.deepEqual(bench.free.items.map(it => it.k), ['lamp', 'prism', 'prism', 'prism'], 'unknown parts are dropped and each kind keeps its limit');
+    assert.ok(Math.hypot(bench.free.items[0].x - 180, bench.free.items[0].y - 196) <= 138.01 && bench.free.items[0].band === -1, 'a part saved outside the rail is brought inside');
+    assert.equal(await page.innerText('#plate-name'), 'Dilediğini dene');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await noScroll(page, 'Turkish free bench');
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
+    // Back to the plates: the campaign, the daily and every other old key are byte for byte as they were, and no run was sent.
+    await page.click('#daily'); await waitForScreen(page, 'play');
+    assert.equal((await state(page)).mode, 'plates', 'the header button leads back to the plates');
+    assert.equal(await oldSaves(page), savesBefore, 'the free bench leaves every earlier key byte-identical');
+    await sleep(600);
+    assert.equal(runRecords(standIn, 'night-splitlight').length, runsBefore, 'the free bench sends no run');
+    console.log('ok   splitlight tester: free bench and exact-colour receivers');
+
     assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
   } finally {
     await browser.close();

@@ -15,6 +15,7 @@ import { playZoom } from '../../kit/zoom.js';
 import { bandColour, draw, effects, receiverPoint } from './art.js';
 import { controlsOf, denseLights, exposeFor, fed, makeBench, setValue, trace } from './bench.js';
 import { current, dailyLevel, today } from './daily.js';
+import { freeBench } from './free.js';
 // The day of the bench on screen. A shared link (?daily&day=) opens its day; Today from the plates opens the real UTC
 // day at the moment it is pressed, so a tab left open past midnight or a shared bench never stands in for today.
 const nowDay = () => new Date().toISOString().slice(0, 10);
@@ -99,7 +100,14 @@ const set = settings('night-splitlight', {
   // When a drag costs its turn: as soon as it moves the part (today's rule), or when the player lets go, with the beam
   // as it stood before the drag kept on the bench as a dashed ghost, and no turn for a drag that ends where it began.
   turns: { values: ['move', 'release'], def: 'move' },
+  // The free bench only: a coloured receiver lights for any light that holds its colour, or for its colour alone.
+  receivers: { values: ['any', 'exact'], def: 'any' },
 }, { rec });
+// The free bench (free.js): its own parts, its own key, no run and no result.
+const free = freeBench({ strict: () => set.get('receivers') === 'exact' });
+// The options on the pause card are those of the bench in play.
+const shown = [], PLAY_OPTIONS = ['plates', 'look', 'dial', 'beams', 'turns'], FREE_OPTIONS = ['receivers', 'look', 'dial'];
+shown.push(...PLAY_OPTIONS);
 LEVELS = LEVEL_SETS[set.get('plates')] || LEVEL_SETS.wide;
 // ?look=oxide sets the finish like a press on the setting would, so the panel shows it and Nocturne switches back
 // (automated review, PR 899: the link used to leave the panel on Nocturne, and pressing it did nothing).
@@ -109,12 +117,14 @@ document.documentElement.dataset.look = look;
 document.documentElement.dataset.dial = set.get('dial');
 let tinted = set.get('beams') === 'tinted', onRelease = set.get('turns') === 'release';
 const drawOptions = set.panel(el('options'), {
-  label: id => t({ plates: 'setPlates', look: 'setLook', dial: 'setDial', beams: 'setBeams', turns: 'setTurns' }[id]),
+  only: shown,
+  label: id => t({ plates: 'setPlates', look: 'setLook', dial: 'setDial', beams: 'setBeams', turns: 'setTurns', receivers: 'setReceivers' }[id]),
   name: (id, v) => t('set-' + v),
   onChange: (id, v) => {
     if (id === 'dial') document.documentElement.dataset.dial = v;
     if (id === 'beams') { tinted = v === 'tinted'; redraw = true; }
     if (id === 'turns') onRelease = v === 'release';
+    if (id === 'receivers' && mode === 'free') { free.retrace(); freeChanged(); texts(); }
     if (id === 'look') { look = v; document.documentElement.dataset.look = look; redraw = true; }
     if (id === 'plates') { LEVELS = LEVEL_SETS[v] || LEVEL_SETS.wide; if (state && mode === 'plates') restart(state.id, 'plates'); }
   },
@@ -146,13 +156,19 @@ function texts() {
   if (!state) { canvas.setAttribute('aria-label', t('canvasAria', { do: t('turnPrism') })); return; }
   // The bench is described by the parts this plate's dial moves (2026-12-14: it said "Turn the glass" on mirror plates).
   canvas.setAttribute('aria-label', t('canvasAria', { do: controlsOf(level).map(controlWord).join(', ') }));
-  el('plate').textContent = mode === 'daily' ? t(pastDay ? 'sharedPlate' : 'dailyPlate', { day: dayLabel() }) : t('plate', { n: String(state.id).padStart(2, '0'), of: String(COUNT).padStart(2, '0') });
-  el('plate-name').textContent = mode === 'daily' ? t(pastDay ? 'sharedName' : 'dailyName') : t(level.key);
+  if (mode === 'free') canvas.setAttribute('aria-label', t('freeAria'));
+  el('plate').textContent = mode === 'free' ? t('freePlate') : mode === 'daily' ? t(pastDay ? 'sharedPlate' : 'dailyPlate', { day: dayLabel() }) : t('plate', { n: String(state.id).padStart(2, '0'), of: String(COUNT).padStart(2, '0') });
+  el('plate-name').textContent = mode === 'free' ? t('freeName') : mode === 'daily' ? t(pastDay ? 'sharedName' : 'dailyName') : t(level.key);
   const run = runLine(liveRun());
-  el('optics').textContent = mode === 'daily' ? (pastDay ? '' : run) : level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
-  el('daily').textContent = mode === 'daily' ? t('plates') : t('today');
-  el('daily').setAttribute('aria-label', el('daily').textContent + (mode !== 'daily' && run ? ', ' + run : ''));
-  el('daily').classList.toggle('done', mode !== 'daily' && dailySave()?.day === nowDay());
+  el('optics').textContent = mode === 'free' ? t(set.get('receivers') === 'exact' ? 'freeExact' : 'freeHow')
+    : mode === 'daily' ? (pastDay ? '' : run) : level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
+  el('daily').textContent = mode === 'plates' ? t('today') : t('plates');
+  el('daily').setAttribute('aria-label', el('daily').textContent + (mode === 'plates' && run ? ', ' + run : ''));
+  el('daily').classList.toggle('done', mode === 'plates' && dailySave()?.day === nowDay());
+  el('free').textContent = mode === 'free' ? t('plates') : t('freeOpen');
+  if (mode === 'free') el('restart').textContent = t('freeReset');
+  shown.splice(0, shown.length, ...(mode === 'free' ? FREE_OPTIONS : PLAY_OPTIONS));
+  tools();
   syncDial();
   nameDial();
   el('sound').textContent = audible ? t('soundOn') : t('soundOff');
@@ -162,8 +178,9 @@ function texts() {
   aid.draw(); drawOptions();
 }
 // The dial's name, on its label and on the range itself (a tool that reads only the control still gets it).
+const FREE_WORD = { lamp: 'turnLamp', prism: 'turnPrism', mirror: 'turnMirror', receiver: 'moveReceiver' };
 function nameDial() {
-  const word = controlWord(controlsOf(level)[state.selected]);
+  const word = mode === 'free' ? t(FREE_WORD[free.selected()?.k] || 'freeEmpty') : controlWord(controlsOf(level)[state.selected]);
   el('dial-label').textContent = word;
   slider.setAttribute('aria-label', word);
 }
@@ -176,10 +193,61 @@ function fitName() {
 addEventListener('resize', fitName);
 function readout() {
   el('captured').textContent = litCount() + ' / ' + state.targets.length;
-  const counts = { n: state.turns, par: parInfo.par };
-  el('turns').replaceChildren(Object.assign(document.createElement('span'), { className: 'long', textContent: t('turns', counts) }),
-    Object.assign(document.createElement('span'), { className: 'short', textContent: t('turnsShort', counts) }));
+  const counts = { n: state.turns, par: parInfo.par }, none = mode === 'free' && t('freeNoPar');
+  el('turns').replaceChildren(Object.assign(document.createElement('span'), { className: 'long', textContent: none || t('turns', counts) }),
+    Object.assign(document.createElement('span'), { className: 'short', textContent: none || t('turnsShort', counts) }));
 }
+
+// ---------- the free bench's tools ----------
+const TOOL_ICON = {
+  lamp: '<path d="M3 9h8v6H3zM11 12h6"/>', prism: '<path d="M10 6 18 20H2Z"/>', mirror: '<path d="M4 20 16 8"/><path d="M7 21 19 9" opacity=".45"/>',
+  receiver: '<rect x="2" y="10" width="15" height="6" rx="3" transform="rotate(-38 9.5 13)"/><circle cx="15" cy="18" r="1.6"/>',
+  next: '<path d="M4 12h14M13 6l6 6-6 6"/>', colour: '<circle cx="12" cy="12" r="7"/>', remove: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
+};
+const PLUS = '<path d="M20 2v6M17 5h6"/>';
+const TOOLS = [['lamp', 'addLamp'], ['prism', 'addPrism'], ['mirror', 'addMirror'], ['receiver', 'addReceiver'], ['next', 'nextPart'], ['colour', 'nextColour'], ['remove', 'removePart']];
+const COLOUR_WORD = ['colRed', 'colOrange', 'colYellow', 'colGreen', 'colBlue', 'colViolet'];
+const colourWord = band => t(band < 0 ? 'colWhite' : COLOUR_WORD[band]);
+el('free-tools').replaceChildren(...TOOLS.map(([id]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.dataset.tool = id;
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_ICON[id]}${id in FREE_WORD ? PLUS : ''}</svg>`;
+  b.onclick = () => {
+    audio.unlock();
+    if (mode !== 'free' || screen !== 'play') return;
+    if (id === 'next') free.next(); else if (id === 'colour') free.colour(); else if (id === 'remove') free.remove(); else free.add(id);
+    freeChanged();
+    const it = free.selected();
+    el('say').textContent = !it ? t('freeEmpty') : id === 'colour' ? colourWord(it.band) : el('dial-label').textContent;
+    // A button that has just switched itself off (the last part removed, a kind now full) hands the focus to the dial's row.
+    if (b.disabled) (slider.disabled ? el('free-tools').querySelector('button:not(:disabled)') : slider)?.focus({ preventScroll: true });
+  };
+  return b;
+}));
+// Two rows on every screen: the four things to add, then next, colour and remove.
+el('free-tools').children[3].after(Object.assign(document.createElement('i'), { className: 'break' }));
+function tools() {
+  const on = mode === 'free', it = on ? free.selected() : null;
+  el('free-tools').hidden = !on;
+  if (!on) { canvas.removeAttribute('tabindex'); return; }
+  canvas.tabIndex = 0;
+  for (const b of el('free-tools').querySelectorAll('button')) {
+    const id = b.dataset.tool, word = TOOLS.find(([tool]) => tool === id)[1];
+    b.disabled = id === 'next' ? free.items().length < 2 : id === 'colour' ? !(it && 'band' in it) : id === 'remove' ? !it : free.full(id);
+    b.setAttribute('aria-label', id === 'colour' && it && 'band' in it ? `${t(word)}: ${colourWord(it.band)}` : t(word));
+    if (id === 'colour') b.querySelector('circle').style.fill = it && 'band' in it ? bandColour(it.band) : 'none';
+  }
+  if (screen === 'play') slider.disabled = !it;
+}
+// After any change on the free bench: take its new trace, sound a receiver that just got its light, redraw the controls.
+function freeChanged() {
+  ({ level, rules, dense } = free.view());
+  const now = performance.now();
+  if (now >= nextTickSound && free.fresh().length) { tone(free.fresh()[0], .35, .04); buzz(8); nextTickSound = now + 90; }
+  redraw = true;
+  syncDial(); nameDial(); readout(); tools();
+}
+const here = () => mode === 'free' ? free.value() : state.values[state.selected];
 
 // ---------- the parts the dial can move ----------
 const ICON = {
@@ -248,14 +316,22 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   if (state) { settleTurn(); runEnd('quit'); }
   steering.reset();
   gesture = null; lastKeyTurn = -Infinity; downAt = null;
+  const was = mode;
   mode = nextMode;
   if (mode === 'daily') { benchDay = day; pastDay = day !== nowDay(); }
-  level = mode === 'daily' ? dailyLevel(benchDay) : LEVELS[next - 1];
-  state = makeBench(level);
   fx.sparks = []; fx.rings = []; fx.flash = 0;
-  const parRule = mode === 'daily' && benchDay < PLAY_PAR_FROM ? solverPar : playPar;
-  parInfo = parRule(level, state.targets, state.start, level.answer);
-  retrace();
+  if (mode === 'free') {
+    // The free bench has no run: one event says it was opened, and with how many parts.
+    if (was !== 'free') rec.event('free-bench', { parts: free.items().length, receivers: set.get('receivers') });
+    ({ level, state, rules, dense } = free.view());
+    parInfo = { par: 0 };
+  } else {
+    level = mode === 'daily' ? dailyLevel(benchDay) : LEVELS[next - 1];
+    state = makeBench(level);
+    const parRule = mode === 'daily' && benchDay < PLAY_PAR_FROM ? solverPar : playPar;
+    parInfo = parRule(level, state.targets, state.start, level.answer);
+    retrace();
+  }
   reveal = 0;
   redraw = true;
   aid.level(mode + ':' + state.id);
@@ -263,15 +339,18 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   if (el('share-text')) el('share-text').hidden = true;
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1);
   document.body.classList.toggle('daily', mode === 'daily');
+  document.body.classList.toggle('free', mode === 'free');
   chips();
   texts();
   callControl();
   audio.release();
   show('play');
+  tools();
 }
 // A plate that moves something else than the plate before it says so: the dial's label pulses, and the line is read
 // aloud (2026-12-14: plate 7 turns the mirror, not the glass, and nothing told the player). Every plate is announced.
 function callControl() {
+  if (mode === 'free') { lastWords = ''; el('say').textContent = `${el('plate-name').textContent}. ${t('freeHow')}`; return; }
   const words = controlsOf(level).map(controlWord).join(', ');
   const changed = lastWords && words !== lastWords && mode === 'plates';
   lastWords = words;
@@ -287,6 +366,7 @@ function retrace() {
   dense = trace(level, state.values, denseLights(level.parts.some(p => p.kind === 'grating') ? 16 : 26), 240);
 }
 function setControl(i, position) {
+  if (mode === 'free') { if (screen === 'play' && free.dial(position)) freeChanged(); return; }
   if (screen !== 'play' || state.won) return;
   advance(performance.now());
   if (state.won || !Number.isFinite(position)) return;
@@ -325,7 +405,7 @@ function setControl(i, position) {
   readout();
 }
 // The bench and the daily can start between dial ticks. Keep that precision until the player moves to another tick.
-const dialTick = () => Math.round(state.values[state.selected] * 1000);
+const dialTick = () => Math.round(here() * 1000);
 function syncDial() {
   slider.value = dialTick();
   el('dial-value').textContent = slider.value;
@@ -371,9 +451,12 @@ addEventListener('keydown', event => {
   if (screen === 'paused') resume(); else pause();
 });
 function restart(n, nextMode = mode, day = benchDay) { open(n, nextMode, day); audio.unlock(); }
-el('restart').onclick = el('again').onclick = () => restart(state.id, mode);
+el('again').onclick = () => restart(state.id, mode);
+// On the free bench the same button puts the first layout back.
+el('restart').onclick = () => { if (mode !== 'free') { restart(state.id, mode); return; } free.reset(); freeChanged(); resume(); };
+el('free').onclick = () => restart(high, mode === 'free' ? 'plates' : 'free');
 el('first').onclick = () => restart(1, 'plates');
-el('daily').onclick = () => { if (screen === 'play' || screen === 'result') restart(high, mode === 'daily' ? 'plates' : 'daily', nowDay()); };
+el('daily').onclick = () => { if (screen === 'play' || screen === 'result') restart(high, mode === 'plates' ? 'daily' : 'plates', nowDay()); };
 el('sound').onclick = () => {
   audible = !audible;
   write(key + 'sound', audible ? 'on' : 'off');
@@ -463,11 +546,18 @@ function pickPart(event) {
   if (nextC !== state.selected && (!mine.includes(state.selected) || mine.length > 1)) select(nextC);
 }
 let downAt = null;
+const benchPoint = event => { const box = canvas.getBoundingClientRect(); return [(event.clientX - box.left) * 360 / box.width, (event.clientY - box.top) * 400 / box.height]; };
 canvas.addEventListener('pointerdown', event => {
   if (screen !== 'play' || !event.isPrimary || event.button !== 0) { event.stopImmediatePropagation(); return; }
   canvas.setPointerCapture(event.pointerId);
   mouseX = event.clientX;
   downAt = { x: event.clientX, y: event.clientY, moved: false, id: event.pointerId };
+  // On the free bench a press on a part chooses it, and a drag from there carries it; a drag from anywhere else turns
+  // the chosen part, as on a plate.
+  if (mode === 'free') {
+    const [x, y] = benchPoint(event);
+    if (free.grab(x, y)) { const it = free.selected(); downAt.grab = it.k === 'receiver' ? [0, 0] : [x - it.x, y - it.y]; freeChanged(); }
+  }
   openGesture(event);
   audio.unlock();
 });
@@ -478,22 +568,34 @@ canvas.addEventListener('pointermove', event => {
   if (downAt && event.pointerId === downAt.id && !downAt.moved && Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > TAP) {
     downAt.moved = true; // a mouse then steers from where it was pressed, a finger from its last move (aim below)
   }
+  if (mode === 'free' && screen === 'play' && downAt?.grab && downAt.moved && event.pointerId === downAt.id) {
+    const [x, y] = benchPoint(event);
+    free.moveTo(x - downAt.grab[0], y - downAt.grab[1]); freeChanged();
+  }
 }, true);
-canvas.addEventListener('pointerup', event => { if (downAt && event.pointerId === downAt.id) { if (!downAt.moved && controlsOf(level).length > 1) pickPart(event); downAt = null; } });
+canvas.addEventListener('pointerup', event => { if (downAt && event.pointerId === downAt.id) { if (downAt.grab && downAt.moved) free.drop(); if (!downAt.moved && controlsOf(level).length > 1) pickPart(event); downAt = null; } });
+// The free bench by keyboard: with the bench focused, the arrow keys carry the chosen part.
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+canvas.addEventListener('keydown', event => {
+  if (mode !== 'free' || screen !== 'play' || !ARROWS[event.key] || !free.selected()) return;
+  event.preventDefault();
+  free.step(...ARROWS[event.key]); freeChanged();
+});
 canvas.addEventListener('pointercancel', event => { if (downAt && event.pointerId === downAt.id) downAt = null; });
 canvas.addEventListener('lostpointercapture', event => { if (event.isPrimary) steering.drop(); });
 const steering = drag(canvas, {
   playing: () => screen === 'play' && !state.won, paused: () => false, resume,
-  from: () => state.values[state.selected], travel: dx => dx / (canvas.clientWidth * .7),
+  from: here, travel: dx => dx / (canvas.clientWidth * .7),
   aim: position => {
     if (!downAt?.moved) { steering.rebase(); return; }
+    if (downAt.grab) return;
     setControl(state.selected, position);
     if (position < 0 || position > 1) steering.rebase();
   },
   settle: 0,
   mouse: event => {
-    if ((event.buttons & 1) && mouseX !== null && downAt?.moved) {
-      setControl(state.selected, state.values[state.selected] + (event.clientX - mouseX) / (canvas.clientWidth * .7));
+    if ((event.buttons & 1) && mouseX !== null && downAt?.moved && !downAt.grab) {
+      setControl(state.selected, here() + (event.clientX - mouseX) / (canvas.clientWidth * .7));
       mouseX = event.clientX;
     }
   },
@@ -515,8 +617,9 @@ function paint(time) {
   ctx.setTransform(w / 360, 0, 0, h / 400, 0, 0);
   // The part the dial moves is ringed whenever the bench holds more than one part, so a lone mirror beside a fixed
   // prism reads as the thing to turn.
-  const selectedPart = controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
+  const selectedPart = mode === 'free' ? -1 : controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
   draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted, gesture?.wait ? gesture.before : null);
+  if (mode === 'free') free.overlay(ctx);
   if (fxLive()) effects(ctx, fx);
   redraw = false;
 }
@@ -678,7 +781,7 @@ function showShare(words) {
 function advance(now) {
   const dt = Math.max(0, (now - previous) / 1000);
   previous = Math.max(previous, now);
-  if (screen !== 'play') return;
+  if (screen !== 'play' || mode === 'free') return; // the free bench has no clock: nothing charges and nothing is won
   if (state.won) {
     reveal += dt;
     if (reveal > (reducedMotion.matches ? .45 : 1.4)) show('result');
@@ -705,10 +808,10 @@ rec.toggle(document.querySelector('#paused .card'));
 texts();
 // ?labPlate=N&labRunSource=agent (docs/agent-play.md) opens plate N, for a tester going back to one plate.
 const asked = new URLSearchParams(location.search), labPlate = asked.get('labRunSource') === 'agent' ? Number(asked.get('labPlate')) : 0;
-open(Number.isInteger(labPlate) && labPlate >= 1 && labPlate <= COUNT ? labPlate : high, asked.has('daily') ? 'daily' : 'plates', today);
+open(Number.isInteger(labPlate) && labPlate >= 1 && labPlate <= COUNT ? labPlate : high, asked.has('free') ? 'free' : asked.has('daily') ? 'daily' : 'plates', today);
 paint(0);
 window.splitlightState = () => ({
-  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: state.values[state.selected], values: state.values.slice(), selected: state.selected,
+  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: here(), free: mode === 'free' ? { items: free.items(), selected: free.index() } : undefined, values: state.values.slice(), selected: state.selected,
   elapsed: state.elapsed, started: state.started, won: state.won, screen, sound: audible, turns: state.turns, par: parInfo.par, charge: state.charge,
   hinted: aid.hinted, plates: set.get('plates'), look,
   targets: state.targets.map(target => ({ ...target })),

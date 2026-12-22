@@ -216,6 +216,13 @@ canvas {
 .teach-parts .chip[aria-pressed="false"] { animation: chip-call 1.6s ease-in-out infinite; }
 @keyframes chip-call { 50% { border-color: var(--brass); box-shadow: 0 0 0 3px #e8c49333; } }
 @media (prefers-reduced-motion: reduce) { .teach-parts .chip[aria-pressed="false"] { animation: none; border-color: var(--brass); } }
+/* The free bench's tools: add a lamp, prism, mirror or receiver; next part, colour, remove. */
+#free-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
+#free-tools[hidden] { display: none; }
+#free-tools .chip { height: 44px; }
+#free-tools .break { flex-basis: 100%; height: 0; }
+#free-tools .chip:disabled { opacity: .35; }
+body.free #daily::before { content: "\25B3\FE0E"; }
 
 .control > .kit-hint {
   position: absolute;
