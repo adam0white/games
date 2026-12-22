@@ -166,8 +166,7 @@ export async function createView(canvas, lookId, renderer) {
 
   // ---------- the room
   const world = new THREE.Group(); scene.add(world);
-  const floorTex = checker(look.floor[0], look.floor[1]);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ roughness: 0.85 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 3); floor.receiveShadow = true; world.add(floor);
   const wallMat = new THREE.MeshStandardMaterial({ color: look.wall, roughness: 0.95 });
   const trimMat = new THREE.MeshStandardMaterial({ color: look.trim, roughness: 0.7 });
@@ -439,6 +438,7 @@ export async function createView(canvas, lookId, renderer) {
     hemi.intensity = look.amb; sun.intensity = look.sun; sun.color.set(look.sunColor);
     renderer.toneMappingExposure = look.exposure;
     wallMat.color.set(look.wall); trimMat.color.set(look.trim);
+    floor.material.map?.dispose();
     floor.material.map = checker(look.floor[0], look.floor[1]); floor.material.needsUpdate = true;
     bulbs.visible = look.lamps; for (const p of lampGlow) p.intensity = look.lamps ? 6 : 0; fill.intensity = look.lamps ? 2.5 : 0;
     sun.shadow.radius = look.clay ? 10 : 4;
