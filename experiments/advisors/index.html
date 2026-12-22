@@ -19,6 +19,17 @@
   #forecast span { display: block; }
   #forecast .warn { color: #ffcf7a; font-weight: 700; }
   #forecast[hidden], #third[hidden], #unsaved[hidden] { display: none; }
+  /* the store against the winter's need (tester idea, lab-jtkx): grain, then what the coins could buy, and a frost-blue
+     notch where the need stands. The same bar closes the season's recap. */
+  .mark { position: relative; display: block; height: 8px; margin: 3px 0 5px; max-width: 420px; border-radius: 4px; background: #fff3dc2e; box-shadow: 0 1px 3px #0008; }
+  .mark[hidden], #forecast .mark[hidden] { display: none; }
+  .mark b { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; }
+  .mark i { position: absolute; top: 0; bottom: 0; left: 0; transition: left .5s, width .5s; }
+  .mark .fill { background: #ffcf7a; }
+  .mark .buy { background: repeating-linear-gradient(135deg, #ffe9a8 0 3px, #ffe9a855 3px 6px); }
+  .mark .gap { background: #f0909c66; }
+  .mark .notch { top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #a8c8ff; box-shadow: 0 0 0 1.5px #170f2a; }
+  @media (prefers-reduced-motion: reduce) { .mark i { transition: none; } }
   #third { position: fixed; margin: 0; min-width: 0; font-size: 15px; line-height: 1.2; padding: 2px 8px; background: #2a1c3cee; }
   #third span { display: block; color: #e8d0ff; font-size: 14px; }
   #third canvas { vertical-align: middle; margin-right: 4px; }
@@ -29,7 +40,7 @@
   #bubble small { display: block; color: #ffcf7a; font-weight: 700; font-size: 13px; }
   #bubble p { margin: .2em 0 0; font-weight: 600; }
   button.link { background: none; border: none; min-width: 0; min-height: 44px; font-size: .86em; font-weight: 500; text-decoration: underline; opacity: .85; padding: 0 .6em; }
-  #leaveAsk[hidden], #villageDone[hidden] { display: none; }
+  #leaveAsk[hidden], #villageDone[hidden], .pair[hidden] { display: none; }
   #leaveAsk { font-size: .92em; }
   #leaveAsk button { min-width: 0; font-size: .92em; }
   .screen { position: fixed; inset: 0; display: none; text-align: center; pointer-events: none; }
@@ -40,6 +51,54 @@
   #menu > div { margin-bottom: calc(10px + env(safe-area-inset-bottom)); background: #1c1230d9; border: 1px solid #ffd98a33; border-radius: 22px; }
   #paused { place-items: center; background: #120a22cc; pointer-events: auto; }
   #paused > div { background: #1c1230; border: 1px solid #ffd98a33; border-radius: 22px; }
+  /* the season's recap, before its garden */
+  #recap { place-items: center; pointer-events: auto; background: #120a2299; }
+  #recap > div { background: #1c1230f2; border: 1px solid #ffd98a33; border-radius: 22px; text-align: left; }
+  #recap h2 { text-align: center; font-size: 1.45em; margin: 0; }
+  #recap .lead { text-align: center; margin: 0 0 .5em; color: #f3d9c0; }
+  #recap h3 { margin: .5em 0 .15em; font-size: .78em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #ffcf7a; }
+  #recap .ch { margin: .3em 0 .45em; padding-left: 10px; border-left: 2px solid #ffd98a55; font-size: .86em; line-height: 1.3; }
+  #recap .ch small, #bookLines small { display: block; font-size: 13px; font-weight: 700; color: #ffcf7a; }
+  #recap .ch q, #bookLines q { quotes: none; font-weight: 600; }
+  #recap .then { display: block; color: #f3d9c0; }
+  #recap .who { margin: .25em 0; font-size: .86em; line-height: 1.3; }
+  #recapRest { margin-top: .5em; padding-top: .35em; border-top: 1px solid #ffd98a33; }
+  #recap .store.first { margin-top: .6em; }
+  #recap .who b { color: #ffe9c8; }
+  #recap .store { margin: .2em 0; font-size: .86em; line-height: 1.3; }
+  #recap .mark { margin: 9px 0 8px; max-width: none; }
+  #recap .go { text-align: center; margin: .5em 0 0; }
+  #recap .go button.link { min-height: 40px; }
+  #book > div.small #bookFaces { display: none; }
+  #recap > div.tight { font-size: .92em; }
+  #recap > div.tight .lead { display: none; }
+  /* the book of people */
+  #book { place-items: center; pointer-events: auto; background: #120a22e0; z-index: 6; }
+  #book > div { background: #1c1230; border: 1px solid #ffd98a33; border-radius: 22px; max-width: 24em; }
+  #book h2 { font-size: 1.2em; margin: 0 0 .35em; }
+  #bookPic { display: block; width: 100%; height: 96px; border-radius: 14px; }
+  #bookName { margin: .35em 0 .1em; font-size: 1.15em; color: #ffe9c8; }
+  #bookLines { text-align: left; min-height: 5.2em; }
+  #bookLines p { margin: .35em 0; font-size: .92em; line-height: 1.3; }
+  #bookLines p.later { color: #f3d9c0; }
+  #bookFaces { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: .5em 0 .2em; }
+  #bookFaces button { width: 40px; height: 40px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 12px; border: 2px solid #ffd98a44; overflow: hidden; background: #2a1c3c; }
+  #bookFaces button[aria-current="true"] { border-color: #ffb347; box-shadow: 0 0 0 2px #ffb34766; }
+  #bookFaces canvas { display: block; width: 36px; height: 36px; pointer-events: none; }
+  #book .controls { margin-top: .3em; }
+  #book .controls .turn { width: 46px; padding: 0; font-size: 1.3em; line-height: 1; }
+  #bookAt { min-width: 3.2em; font-size: .86em; opacity: .85; }
+  .pair { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+  .pair button { margin: 0; min-width: 0; padding-inline: 14px; font-size: .92em; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #book > div { max-width: 46em; display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; align-items: start; }
+    #book h2, #book .controls { grid-column: 1 / -1; }
+    #bookPic { height: 72px; }
+    #recap > div { max-width: 46em; display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-items: start; }
+    #recap h2, #recap .lead, #recap .go { grid-column: 1 / -1; }
+    #recap .lead { margin-bottom: 0; }
+  }
+  @media (max-height: 620px) { #bookPic { height: 64px; } #book h2 { font-size: 1.05em; } #recap h2 { font-size: 1.25em; } #recap h3 { margin-top: .45em; } }
   h1 { font-size: 2.3em; line-height: 1; margin: .1em 0 .1em; color: #ffd98a; letter-spacing: .01em; text-shadow: 0 3px 0 #6a3050, 0 0 26px #ff9a3a77; }
   h2 { font-size: 1.7em; line-height: 1.1; margin: 0 0 .3em; color: #ffd98a; text-shadow: 0 3px 0 #6a3050; }
   p { margin: .35em 0; }
@@ -95,7 +154,7 @@
   <h1 data-i18n="title"></h1>
   <p class="tagline" data-i18n="tagline"></p>
   <p><button id="play" class="main"></button></p>
-  <p><button id="stayGarden" hidden data-i18n="visitGarden"></button></p>
+  <p class="pair"><button id="stayGarden" hidden data-i18n="visitGarden"></button><button id="bookMenu" hidden data-i18n="book"></button></p>
   <p class="small" id="leftNote" hidden data-i18n="leftNote"></p>
   <p class="small" id="villageDone" hidden data-i18n="villageDone"></p>
   <p><button id="newVillage" class="link" hidden data-i18n="newVillage"></button></p>
@@ -106,15 +165,34 @@
 <div id="paused" class="screen"><div>
   <h2 data-i18n="paused"></h2>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
-  <p><button id="toMenu" data-i18n="menu"></button></p>
+  <p class="pair"><button id="toMenu" data-i18n="menu"></button><button id="bookPause" hidden data-i18n="book"></button></p>
   <div id="pauseOpts" class="opts"></div>
   <p class="controls"><button id="sound2"></button><button type="button" class="language"></button></p>
 </div></div>
 <div id="gardenUi">
   <div class="head"><h2 id="endTitle"></h2><p id="endLine"></p><p class="small" id="endAim" hidden></p><p class="small" data-i18n="walk"></p></div>
   <div id="bubble" hidden><small id="bubbleTag"></small><p id="bubbleText"></p></div>
-  <div class="row"><button id="gardenMenu" data-i18n="menu"></button><button id="again" class="main" data-i18n="again"></button></div>
+  <div class="row"><button id="gardenMenu" data-i18n="menu"></button><button id="bookGarden" hidden data-i18n="book"></button><button id="again" class="main" data-i18n="again"></button></div>
 </div>
+<!-- the season in brief, between its last card and its garden (tester idea, lab-ikfz) -->
+<div id="recap" class="screen"><div>
+  <h2 id="recapTitle"></h2>
+  <p class="lead" data-i18n="recapLead"></p>
+  <div id="recapChoices"></div>
+  <div id="recapRest"></div>
+  <p class="go"><button id="recapGo" class="main" data-i18n="recapGo"></button><br><button id="recapBook" class="link" data-i18n="bookTitle"></button></p>
+</div></div>
+<!-- the book of people met (tester idea, lab-tpj2): one person a page, read from the save (book.js) -->
+<div id="book" class="screen" role="dialog" aria-modal="true" aria-labelledby="bookHead"><div>
+  <h2 id="bookHead" data-i18n="bookTitle"></h2>
+  <div id="bookPage" aria-live="polite">
+    <canvas id="bookPic" aria-hidden="true"></canvas>
+    <h3 id="bookName"></h3>
+    <div id="bookLines"></div>
+  </div>
+  <div id="bookFaces"></div>
+  <p class="controls"><button id="bookPrev" class="turn" data-i18n-aria="bookPrev">‹</button><span id="bookAt"></span><button id="bookNext" class="turn" data-i18n-aria="bookNext">›</button><button id="bookClose" data-i18n="bookClose"></button></p>
+</div></div>
 <script type="module">
 import {
   newSeason, card, choose, ack, course, sides, voice as voiceFor, heartState, garden, ending, toSave, fromSave, sameSave, decisions,
@@ -125,6 +203,7 @@ import { sky, hills, figure, house, sack, coin, tree, orb, lantern, icon, sign, 
 import { t, lang, apply, setLang, laterText, storyLine, tables } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { layout as gardenLayout } from './layout.js';
+import { people, recap, winterMark } from './book.js';
 import { voiceParams, sing } from './voice.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -181,6 +260,8 @@ function store() {
 }
 function adopt() {
   s = fromSave(readJson(SAVE_KEY, null)); known = readJson(SAVE_KEY, null); G = null;
+  closeBook(); // the book open here was the old village's
+  runId++; walkedIn = null; // and so were the gardens walked here
   $('leaveAsk').hidden = true; // a confirm opened for the old village does not carry over to the one taken up
   rec.event('otherTab', { day: s?.day ?? null });
   show('menu');
@@ -451,9 +532,28 @@ function setShown(snap) {
   if (refocus) box.querySelector('button')?.focus({ preventScroll: true });
 }
 // The forecast strip (owner's note 2) and the season's aim (note 14): rules 3 only.
+// The winter mark (book.js winterMark) heads the strip: one bar that reads store against need at a glance. It is one
+// element kept across cards, so it slides when the store or the need changes.
+// The fill, the purse and the gap sit in a clipped track, so no rounding can carry them past the bar's ends.
+const newMark = () => {
+  const el = document.createElement('span'), track = document.createElement('b'), bit = c => { const i = document.createElement('i'); i.className = c; return i; };
+  el.className = 'mark'; el.setAttribute('aria-hidden', 'true');
+  track.append(bit('fill'), bit('buy'), bit('gap')); el.append(track, bit('notch'));
+  return el;
+};
+function setMark(el, m) {
+  const pc = v => `${(clamp(v, 0, 1) * 100).toFixed(1)}%`, [fill, buy, gap] = el.firstChild.children, notch = el.lastChild, have = Math.min(1, m.fill + m.buy);
+  fill.style.width = pc(m.fill); buy.style.left = pc(m.fill); buy.style.width = pc(have - m.fill);
+  gap.style.left = pc(have); gap.style.width = pc(Math.max(0, m.notch - have)); notch.style.left = pc(m.notch);
+}
+const markEl = newMark();
+let markState = null;
 let fcState = null;
 function forecastWords() {
   const el = $('forecast'), was = el.hidden, wasH = el.offsetHeight;
+  if (markEl.parentNode !== el) el.prepend(markEl);
+  markState = s ? winterMark(s) : null; markEl.hidden = !markState; if (markState) setMark(markEl, markState);
+  while (el.lastChild !== markEl) el.lastChild.remove();
   if (!s || s.r === 2 || s.done) { el.hidden = true; fcState = null; }
   else {
     const f = forecast(s), a = aim(s), test = testName();
@@ -463,7 +563,7 @@ function forecastWords() {
     const state = f.warn ? t.count('fc_warn', f.families, { families: f.families })
       : f.missing ? t.count(f.families ? 'fc_short' : 'fc_hungry', f.families, { missing: t.count('sacks', f.missing), families: f.families }) : t('fc_ok');
     const goal = a ? t(`aim_${a.key}`, { goal: a.goal, have: a.have }) + (a.failed ? ' · ' + t('aim_missed') : a.met && a.key !== 'stay' ? ' · ' + t('aim_met') : '') : '';
-    el.replaceChildren(...[[f.meals ? head + ' · ' + state : head, f.warn || f.missing ? 'warn' : ''], [goal, '']].filter(x => x[0]).map(([x, cls]) => { const sp = document.createElement('span'); sp.textContent = x; if (cls) sp.className = cls; return sp; }));
+    el.append(...[[f.meals ? head + ' · ' + state : head, f.warn || f.missing ? 'warn' : ''], [goal, '']].filter(x => x[0]).map(([x, cls]) => { const sp = document.createElement('span'); sp.textContent = x; if (cls) sp.className = cls; return sp; }));
     el.hidden = false; fcState = { warn: f.warn, missing: f.missing, families: f.families, aim: a?.key ?? null, text: el.textContent };
   }
   if (el.hidden !== was || el.offsetHeight !== wasH) layout();
@@ -473,17 +573,25 @@ function forecastWords() {
 // After a finished season the same village goes on (nextSeason) until the year's last season; then a new village.
 // After a finished season the same village goes on until its last season (two years); a new village only through
 // beginNew(), behind the menu's confirm. Either way the stored save must still be the one this tab knows (Astra F2).
+// The last season whose garden this keeper has walked: in this visit to the page and in this very village (book.js
+// people()). `runId` names the village in hand: it changes with every new village and whenever another tab's save is
+// taken up, never with the seed. Kept in memory only: after a reload nothing is walked and the book reads as the
+// cards did.
+let runId = 0, walkedIn = null;
+const walkedNow = () => (walkedIn && walkedIn.run === runId ? walkedIn.season : 0);
 function beginSeason() {
   if (!inStep()) { adopt(); return; }
   const next = s?.done && !finished(s) ? nextSeason(s) : null;
+  if (!next) { runId++; walkedIn = null; } // a new village: no garden of it has been walked, whatever its seed
   s = next ?? newSeason(query.has('seed') ? Number(query.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0);
   seasonMs = 0; store();
   enterPlay(true);
 }
 function beginNew() { if (!inStep()) { adopt(); return; } s = null; G = null; beginSeason(); }
-function enterPlay(fresh) {
+// `closing`: the season's last card has just been read, so its recap comes before its garden.
+function enterPlay(fresh, closing = false) {
   snd.unlock?.();
-  if (s.done) { enterGarden(); return; }
+  if (s.done) { if (closing) showRecap(); else enterGarden(); return; }
   show('play');
   playAt = playAt ?? performance.now();
   rec.start({ ...opts.snapshot(), seed: s.seed, day: s.day, acts: s.acts.length, fresh: !!fresh, lang: lang() });
@@ -566,7 +674,7 @@ function settle() {
     enter = now(); fx('card', () => tone(660, 0.12, 0.025, 'sine'), null);
     return;
   }
-  if (s.done) { enterPlay(false); return; }
+  if (s.done) { enterPlay(false, true); return; }
   setShown(snapshot()); enter = now();
   if (s.day !== settleDay) { banner = { t0: now() }; fx('day', voice.day, null); if (fcState?.warn) $('say').textContent = fcState.text; }
   else fx('card', () => tone(660, 0.12, 0.025, 'sine'), null);
@@ -815,6 +923,7 @@ let G = null; // { items, keeper, target, cam, ending, bubble, built }
 // During a season visit the last completed garden without touching the active season or its save.
 function enterGarden(view = s) {
   show('garden');
+  if (view.done) walkedIn = { run: runId, season: Math.max(walkedNow(), view.season) };
   // the centre stands for what the title names: the year's ending at a year's close, else the season's (Astra F17)
   const gd = garden(view), e = closing(view), st = heartState(view), lay = gardenLayout(gd.items);
   $('gardenUi').querySelector('.head').classList.remove('faint');
@@ -846,6 +955,7 @@ function enterGarden(view = s) {
   G = { aim: gd.aim, items, paths: lay.paths, bounds: lay.bounds, keeper: { x: 0, y: 70, face: 1, walk: 0 }, target: null, cam: reduced ? { x: 0, y: 70 } : { x: 0, y: -150 }, t0: now(), ending: e, year: yearEnding(view), light: st, bubble: null, lastStep: 0, blur: view.blur };
   showBubble();
   endWords();
+  $('bookGarden').hidden = !hasPeople();
   if (G.year) fx('year', voice.year, null);
   else fx('garden', () => { tone(392, 1.2, 0.04, 'sine'); setTimeout(() => tone(523, 1.2, 0.035, 'sine'), 250); setTimeout(() => tone(659, 1.4, 0.03, 'sine'), 500); }, null);
 }
@@ -1015,6 +1125,7 @@ function frame(ms) {
   if (screen === 'menu') drawMenu(T);
   else if (screen === 'play') drawPlay(T);
   else if (screen === 'garden' && G) { if (!paused) stepGarden(dt); drawGarden(T); }
+  else if (screen === 'recap') { sky(g, W, H, T, 0.8, true); hills(g, 0, H * 0.45, W, H * 0.3, '#3e2550', 1); drawVillage(T); }
 }
 
 // ---------------------------------------------------------------- input
@@ -1066,6 +1177,8 @@ const release = e => {
 board.addEventListener('pointerup', release);
 board.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) { if (drag.moved) springBack = { from: drag.dx, t0: now() }; drag = null; fx('back', voice.back, null); } });
 addEventListener('keydown', e => {
+  // the open book takes the keys: Left and Right turn its pages, Escape closes it (and pauses nothing)
+  if (book) { if (e.key === 'Escape') { e.preventDefault(); closeBook(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); turnBook(book.at + (e.key === 'ArrowLeft' ? -1 : 1)); } return; }
   // a held key makes one choice, one acknowledgement or one pause: only walking in the garden repeats (Astra F4)
   if (e.repeat && screen !== 'garden') return;
   if (isPauseKey(e)) { if (screen === 'play') { if (paused) resume(); else pause(); } return; }
@@ -1082,13 +1195,14 @@ addEventListener('keydown', e => {
 });
 
 // ---------------------------------------------------------------- menu, pause, cards
-const cardsOn = screens(['menu', 'paused']);
+const cardsOn = screens(['menu', 'paused', 'recap']);
 function show(name) {
   // a card on its way out never finishes on another screen
   clearTimeout(actTimer); actTimer = 0; settleLater = false; leaving = null; drag = null; banner = null;
+  closeBook(true);
   screen = name; paused = false;
   board.inert = $('third').inert = false;
-  cardsOn(name === 'menu' ? 'menu' : null);
+  cardsOn(name === 'menu' || name === 'recap' ? name : null);
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   $('gardenUi').classList.toggle('on', name === 'garden');
   if (name !== 'garden') $('bubble').hidden = true;
@@ -1105,6 +1219,8 @@ function menuLabels() {
   $('leftNote').hidden = !going;
   $('villageDone').hidden = !over;
   $('newVillage').hidden = !s || !$('leaveAsk').hidden;
+  $('bookMenu').hidden = $('bookPause').hidden = !hasPeople();
+  $('bookMenu').parentNode.hidden = $('stayGarden').hidden && $('bookMenu').hidden;
 }
 const againLabel = () => s && !s.done ? t('continueSeason', { s: s.season, n: s.day }) : finished(s) ? t('newVillage') : s?.done ? t('againN', { n: s.season + 1 }) : t('again');
 function askLeave() { $('leaveAsk').hidden = false; $('newVillage').hidden = true; $('leaveNo').focus({ preventScroll: true }); fx('options', () => tone(500, 0.1, 0.04), null); }
@@ -1114,6 +1230,8 @@ function localize() {
   apply(); for (const b of document.querySelectorAll('.language')) langLabel(b, lang()); document.title = t('title'); tip.update(); menuLabels(); soundLabel();
   if (recordingNotice?.retext) {} // the kit follows <html lang>
   if (G) endWords();
+  if (screen === 'recap') renderRecap();
+  if (book) { drawFaces(); turnBook(book.at); }
   if (s && screen === 'play' && !leaving) setShown(shown.c.kind === 'result' ? shown : snapshot());
   redrawAll();
 }
@@ -1153,6 +1271,7 @@ function redrawAll() { for (const r of redraw) r(); }
 function pause() {
   if (screen !== 'play' || paused) return;
   board.inert = $('third').inert = true;
+  $('bookPause').hidden = !hasPeople();
   paused = true; drag = null; cardsOn('paused'); $('pause').style.display = 'none'; redrawAll(); // Astra F22: the panel shown is current
   // the cue first, then the sound is held (a held context would swallow it)
   fx('pause', voice.pause, null); setTimeout(() => { if (paused) snd.hold?.(); }, 160);
@@ -1174,6 +1293,180 @@ $('toMenu').addEventListener('click', () => {
   paused = false; snd.release?.(); fx('leave', voice.leave, null); show('menu');
 });
 onLeave(pause);
+
+// ---------------------------------------------------------------- the book of people (book.js)
+// One person a page: the picture they were met in, their role, and what passed between you. Read from the save each
+// time it opens, so it needs no storage of its own. It never tells what the game has not already shown (book.js).
+let book = null; // { list, at, from, opener, many }
+const hasPeople = () => !!s && (s.chain.length > 0 || s.acts.length > 0);
+const UNDER_BOOK = ['menu', 'paused', 'gardenUi', 'recap', 'pause'];
+// A part's words: its values, its counted values ("3 sacks"), its named values, and the season a carried card came from.
+const partText = p => {
+  const line = t(p.key, { ...(p.vars ?? {}), ...Object.fromEntries(Object.entries(p.count ?? {}).map(([k, [key, n]]) => [k, t.count(key, n)])), ...Object.fromEntries(Object.entries(p.sub ?? {}).map(([k, v]) => [k, t(v)])) });
+  return p.from ? t('fromSeason', { s: p.from, line }) : line;
+};
+// A line's parts: the keeper's own choice in quotation marks, a person's words in their own voice, the rest plain.
+function partsInto(el, parts) {
+  parts.forEach((p, i) => {
+    if (i) el.append(' ');
+    const text = partText(p);
+    if (p.style === 'chose') { const q = document.createElement('q'); q.textContent = `“${text}”`; el.append(q); }
+    else if (p.style === 'said') { const em = document.createElement('i'); em.textContent = text; el.append(em); }
+    else el.append(text);
+  });
+}
+function drawPerson(cv, e) {
+  const r = cv.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1), w = r.width || 36, h = r.height || 36;
+  cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0);
+  scene(c, e.scene, { x: 0, y: 0, w, h }, 0, { late: !!e.gone });
+  // the person, in their own coat, at the front of the picture; a family who left is an empty, dark house
+  if (e.gone) { c.save(); c.globalAlpha = 0.6; house(c, w * 0.22, h * 0.92, Math.min(h * 0.5, 34), 0, '#3a2a3a'); c.restore(); }
+  else figure(c, Math.min(w * 0.2, 44), h * 0.96, Math.min(h * 0.62, 44), e.colour, { hair: '#3a2a2a' });
+}
+function openBook(from, opener) {
+  if (!s || book) return;
+  const list = people(toSave(s), { walked: walkedNow() }); if (!list.length) return;
+  // it opens at the person heard from last, by the order the cards were read
+  const at = list.reduce((best, e, i) => (e.last >= list[best].last ? i : best), 0);
+  book = { list, at, from, opener, many: list.some(e => e.moments.some(m => m.season > 1)) };
+  $('book').classList.add('on');
+  for (const id of UNDER_BOOK) $(id).inert = true;
+  board.inert = $('third').inert = true;
+  drawFaces(); turnBook(at, true);
+  $('bookClose').focus({ preventScroll: true });
+  fx('book', () => { noise(0.09, 0.035, 1600); tone(587, 0.3, 0.03, 'sine'); }, null);
+  rec.event('book', { from, people: list.length, season: s.season, day: s.day });
+}
+function closeBook(quiet = false) {
+  if (!book) return;
+  const { opener } = book; book = null;
+  $('book').classList.remove('on');
+  for (const id of UNDER_BOOK) $(id).inert = false;
+  board.inert = $('third').inert = paused;
+  if (quiet) return;
+  fx('back', voice.back, null);
+  // in the garden Enter and Space speak to whoever stands near: the book's button must not keep them
+  if (screen === 'garden') opener?.blur?.(); else opener?.focus?.({ preventScroll: true });
+}
+function drawFaces() {
+  const box = $('bookFaces'); box.replaceChildren();
+  box.hidden = book.list.length < 2;
+  book.list.forEach((e, i) => {
+    const b = document.createElement('button'), cv = document.createElement('canvas');
+    b.type = 'button'; b.setAttribute('aria-label', t(e.name)); b.dataset.who = e.who; b.append(cv);
+    b.addEventListener('click', () => turnBook(i));
+    box.append(b); drawPerson(cv, e);
+  });
+}
+const whenTag = m => book.many ? t('seasonTag', { s: m.season, n: m.day }) : t('dayTag', { n: m.day });
+function turnBook(i, first = false) {
+  const n = book.list.length; book.at = ((i % n) + n) % n;
+  const e = book.list[book.at], ms = e.moments, panel = $('book').firstElementChild;
+  $('bookName').textContent = t(e.name);
+  $('bookAt').textContent = t('bookAt', { n: book.at + 1, of: n });
+  $('bookPrev').hidden = $('bookNext').hidden = $('bookAt').hidden = n < 2;
+  [...$('bookFaces').children].forEach((b, k) => b.setAttribute('aria-current', String(k === book.at)));
+  // the first meeting and the latest word; fewer when the page would not fit the screen
+  const later = e.after && has(e.after.key) ? e.after : null;
+  panel.classList.remove('small');
+  // a small screen and a long page: one meeting fewer, then the row of faces gives way before the memory does
+  // (the arrows still turn the pages)
+  for (const [keep, faces] of [[3, true], [2, true], [3, false], [2, false], [1, false]]) {
+    panel.classList.toggle('small', !faces);
+    const shown = ms.length <= keep ? ms : keep === 1 ? [ms.at(-1)] : [ms[0], ...ms.slice(1).slice(-(keep - 1))];
+    const box = $('bookLines'); box.replaceChildren();
+    for (const m of shown) { const p = document.createElement('p'), tag = document.createElement('small'); tag.textContent = whenTag(m); p.append(tag); partsInto(p, m.lines); box.append(p); }
+    if (later) { const p = document.createElement('p'), tag = document.createElement('small'), em = document.createElement('i'); p.className = 'later'; tag.textContent = t('laterTag'); em.textContent = t(later.key); p.append(tag, em); box.append(p); }
+    if (panel.scrollHeight <= panel.clientHeight + 1) break;
+  }
+  drawPerson($('bookPic'), e);
+  if (!first) fx('page', () => noise(0.07, 0.03, 1800), null);
+}
+$('bookMenu').addEventListener('click', () => openBook('menu', $('bookMenu')));
+$('bookPause').addEventListener('click', () => openBook('pause', $('bookPause')));
+$('bookGarden').addEventListener('click', () => openBook('garden', $('bookGarden')));
+$('recapBook').addEventListener('click', () => openBook('recap', $('recapBook')));
+$('bookClose').addEventListener('click', () => closeBook());
+$('bookPrev').addEventListener('click', () => turnBook(book.at - 1));
+$('bookNext').addEventListener('click', () => turnBook(book.at + 1));
+$('book').addEventListener('click', e => { if (e.target === $('book')) closeBook(); }); // a tap beside the book closes it
+
+// ---------------------------------------------------------------- the season's recap (book.js)
+// Between a season's last card and its garden: the choices that mattered, who was helped or turned away, and the
+// store against what the lean days asked. Only at the natural close; a visit from the menu goes straight in.
+let recapData = null, recapAt = 0, recapFresh = false;
+// A key held through the last card must not walk on through the recap: its button answers only a press begun here.
+addEventListener('keydown', e => { if (!e.repeat) recapFresh = true; }, true);
+addEventListener('pointerdown', () => { recapFresh = true; }, true);
+function showRecap() {
+  recapData = recap(toSave(s));
+  if (!recapData) { enterGarden(); return; }
+  show('recap'); recapAt = now(); recapFresh = false;
+  dispVil = { ...s.vil };
+  renderRecap();
+  $('recapGo').focus({ preventScroll: true });
+  fx('recap', () => { tone(392, 0.6, 0.035, 'sine'); setTimeout(() => tone(494, 0.7, 0.03, 'sine'), 200); }, null);
+  const r = recapData;
+  rec.event('recap', { season: r.season, choices: r.choices.length, helped: r.helpedCount, turned: r.turnedCount, mended: r.mendedCount, left: r.left, need: r.winter.need, gave: r.winter.gave, bought: r.winter.bought, missing: r.winter.missing });
+}
+const recapMark = newMark();
+function renderRecap() {
+  const r = recapData; if (!r) return;
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
+  const sacks = n => t.count('sacks', n), panel = $('recap').firstElementChild;
+  $('recapTitle').textContent = t('seasonYear', { season: t(`season_${r.name}`), y: r.year });
+  // who was helped, who was turned away, who the keeper went back for, and who left
+  const rest = $('recapRest');
+  const rows = cap => {
+  rest.replaceChildren();
+  for (const [key, list] of [['recapHelped', r.helped], ['recapTurned', r.turned], ['recapMended', r.mended]]) {
+    if (!list.length) continue;
+    // four by name; the book has them all
+    const named = list.slice(0, list.length > cap + 1 ? cap : cap + 1).map(w => t(r.names[w] ?? `who.${w}`)), more = list.length - named.length;
+    const p = el('p', 'who'); p.append(el('b', '', t(key) + ': '), [...named, ...(more ? [t('recapMore', { n: more })] : [])].join(' · ')); rest.append(p);
+  }
+  rest.append(el('p', 'who', r.left ? t.count('recapLeft', r.left, { n: r.left }) : t('recapStayed')));
+  // the store against the need
+  const w = r.winter, test = t(r.rules === 2 ? 'test_old' : `test_${r.name}`), said = [];
+  if (w.meals) {
+    said.push(t(w.gave >= w.need ? 'recapWinterAll' : w.gave ? 'recapWinterPart' : 'recapWinterNone', { test, need: sacks(w.need), gave: sacks(w.gave) }));
+    if (w.bought) said.push(t('recapBought', { bought: sacks(w.bought) }));
+    if (w.missing) said.push(t('recapMissing', { missing: sacks(w.missing) }));
+  }
+  if (said.length) rest.append(el('p', 'store first', said.join(' ')));
+  if (r.mark) { setMark(recapMark, r.mark); rest.append(recapMark); }
+  rest.append(el('p', 'store', t('recapNow', { grain: sacks(r.store.grain), coins: `${r.store.coins} ${t.count('res_c', r.store.coins)}` })));
+  };
+  const fits = () => panel.scrollHeight <= panel.clientHeight + 1;
+  panel.classList.remove('tight'); rows(3);
+  // the choices that mattered: as many as the screen holds, the weightiest kept longest
+  let list = r.choices.slice();
+  const choices = () => {
+    const box = $('recapChoices'); box.replaceChildren();
+    if (list.length) box.append(el('h3', '', t('recapChoices')));
+    for (const c of list) {
+      const p = el('p', 'ch'); p.append(el('small', '', t('recapDayWho', { n: c.day, who: t(r.names[c.who] ?? `who.${c.who}`) })));
+      partsInto(p, c.lines);
+      if (c.then) { const then = el('span', 'then'); partsInto(then, c.then); p.append(then); }
+      box.append(p);
+    }
+  };
+  const drop = () => { const least = list.reduce((worst, c) => (c.weight <= worst.weight ? c : worst), list[0]); list = list.filter(c => c !== least); choices(); };
+  // a small screen: down to two choices, then fewer names (the book has them all), then one choice, then smaller words
+  choices();
+  while (list.length > 2 && !fits()) drop();
+  for (const cap of [2, 1]) { if (fits()) break; rows(cap); }
+  while (list.length > 1 && !fits()) drop();
+  if (!fits()) panel.classList.add('tight');
+  recapData.shown = list.length;
+}
+// The last card is read by a tap anywhere: a tap still on its way must not carry the keeper past the recap.
+$('recapGo').addEventListener('click', () => {
+  if (screen !== 'recap' || !recapFresh || now() - recapAt < 0.45) return;
+  fx('play', () => tone(523, 0.2, 0.05), null);
+  enterGarden();
+});
 
 // ---------------------------------------------------------------- first-time help
 const help = hint(canvas, {
@@ -1211,13 +1504,19 @@ window.advisorsState = () => ({
     people: G.items.filter(i => i.kind === 'person').map(i => ({ id: i.id, x: Math.round(wx(i.x)), y: Math.round(wy(i.y) - 18 * zoom()) })), empty: G.items.filter(i => i.kind === 'empty').length,
     walls: G.items.filter(i => ['wall', 'gate', 'door'].includes(i.kind)).map(i => ({ kind: i.kind, id: i.id, day: i.day, ...drawnAt(i), foot: { x: wx(i.x), y: wy(i.y) }, angle: i.angle })), zoom: zoom(), centre: G.items.find(i => i.kind === 'centre')?.ending ?? null } : null,
   fx: fxLog().slice(-20), cues, audio: snd.ctx?.state ?? null, hint: !!help?.shown, frames, squeezed,
+  // the winter mark as book.js gives it and as it is drawn (shares of the bar's width)
+  markSeen: getComputedStyle(markEl).display !== 'none' && getComputedStyle(markEl).visibility !== 'hidden' && !$('forecast').hidden && markEl.getBoundingClientRect().width > 0,
+  forecastSeen: !$('forecast').hidden && getComputedStyle($('forecast')).visibility !== 'hidden' && getComputedStyle($('forecast')).display !== 'none',
+  mark: markState && !$('forecast').hidden ? { ...markState, drawn: (() => { const b = markEl.getBoundingClientRect(), f = markEl.firstChild.children[0].getBoundingClientRect(), n = markEl.lastChild.getBoundingClientRect(); return b.width ? { fill: +(f.width / b.width).toFixed(3), notch: +((n.left + n.width / 2 - b.left) / b.width).toFixed(3), width: Math.round(b.width) } : null; })() } : null,
+  book: book ? { from: book.from, at: book.at, of: book.list.length, who: book.list[book.at].who, people: book.list.map(e => e.who), name: $('bookName').textContent, lines: [...$('bookLines').children].map(p => p.textContent), fits: $('book').firstElementChild.scrollHeight <= $('book').firstElementChild.clientHeight + 1 } : null,
+  recap: screen === 'recap' && recapData ? { season: recapData.season, choices: recapData.shown, bar: recapData.mark, barAt: (() => { if (!recapMark.isConnected) return null; const b = recapMark.getBoundingClientRect(), p = $('recap').firstElementChild, pr = p.getBoundingClientRect(), cs = getComputedStyle(p), bits = [...recapMark.querySelectorAll('b, .notch')].map(x => x.getBoundingClientRect()); return { inside: b.left >= pr.left + parseFloat(cs.paddingLeft) - 0.5 && b.right <= pr.right - parseFloat(cs.paddingRight) + 0.5 && bits.every(x => x.left >= b.left - 0.5 && x.right <= b.right + 0.5), left: Math.round(b.left - pr.left), right: Math.round(pr.right - b.right) }; })(), helped: recapData.helped, turned: recapData.turned, mended: recapData.mended, left: recapData.left, winter: recapData.winter, text: $('recap').firstElementChild.textContent, fits: $('recap').firstElementChild.scrollHeight <= $('recap').firstElementChild.clientHeight + 1 } : null,
 });
 // Checks may play a season forward (the same acts a player could make) to reach a screen quickly.
 window.advisorsPlay = acts => {
   if (!inStep()) { adopt(); return s?.acts.length ?? 0; }
   for (const a of acts) { if (!s || s.done) break; const c = card(s); if (a === 'n' && !quiet(c)) break; if (a !== 'n' && quiet(c)) { ack(s); if (s.done) finishSeason(); continue; } if (!(a === 'n' ? ack(s) : choose(s, a))) break; if (s.done) finishSeason(); }
   store(); banner = null;
-  if (screen === 'play') { if (s.done) enterPlay(false); else { setShown(snapshot()); enter = now() - 1; dispBlur = s.blur; dispVil = { ...s.vil }; } }
+  if (screen === 'play') { if (s.done) enterPlay(false, true); else { setShown(snapshot()); enter = now() - 1; dispBlur = s.blur; dispVil = { ...s.vil }; } }
   return s.acts.length;
 };
 }
