@@ -11,6 +11,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { answerLab } from '../kit/check/lab-record.mjs';
 import assert from 'node:assert/strict';
 import { KINDS, LAUNCH } from './sim.js';
+import { unlockedAt } from './ladder.js';
 import { playFocus } from '../kit/check/keys.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
@@ -678,8 +679,132 @@ async function desktop(browser) {
   await context.close();
 }
 
-const only = process.argv[2];
+// Practice (lab-mvzr, 2026-12-22): one duel again and again with a slow partner or nobody. It saves nothing and opens no
+// room. Also here: the ladder's last rows can be reached and say so, and quick draw tells the side that waited why it
+// got the flash. Runs alone with `node check.mjs chromium practice`.
+async function practice(browser) {
+  const SEEDED = { 'duel-save': JSON.stringify({ v: 1, sound: false, matches: 9, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 1, run: 0, best: 1 }, medium: { won: 0, run: 0, best: 0 }, hard: { won: 0, run: 0, best: 0 } } }),
+    'duel-ladder': JSON.stringify({ top: 3, ranks: { 0: { won: 2, run: 2, best: 2 }, 2: { won: 3, run: 3, best: 3 } }, crowns: 0 }) };
+  // Everything the page keeps, but the recorder's own keys and practice's own new option.
+  const stored = page => page.evaluate(() => JSON.stringify(Object.keys(localStorage).filter(k => !k.startsWith('hf-lab-') && k !== 'duel:set:partner').sort().map(k => [k, localStorage.getItem(k)])));
+  for (const [name, seeded] of [['a returning player', SEEDED], ['a new player', {}]]) {
+    const { context, page, errors } = await open(browser, { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const sockets = []; page.on('websocket', ws => sockets.push(ws.url()));
+    await page.addInitScript(seeded => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); for (const [k, v] of Object.entries(seeded)) localStorage.setItem(k, v); } }, seeded);
+    await page.goto(`${base}/duel/?seed=5&fast=1`);
+    await page.touchscreen.tap(180, 30); // any first touch marks the game opened for the homes (kit/home.js), practice or not
+    await sleep(200);
+    const before = await stored(page), top = seeded === SEEDED ? 3 : 0;
+    await step(`${name}: Practice is on the menu and lists the open duels with their rules`, async () => {
+      await tapControl(page, '#toPractice');
+      assert.equal((await state(page)).screen, 'practice');
+      const rows = await page.$$eval('#kinds button', bs => bs.map(b => [b.dataset.kind, b.querySelector('small').textContent]));
+      assert.deepEqual(rows.map(r => r[0]), KINDS.filter(k => unlockedAt(top).includes(k)), 'the duels open on the ladder');
+      assert.equal(Object.fromEntries(rows).draw, 'Wait for the light, then tap first');
+      assert.ok(rows.every(r => r[1].length > 8), 'each duel says what it wants');
+      if (name === 'a returning player') await capture(page, join(SHOTS, 'practice-1-list.png'));
+    });
+    await step(`${name}: tug with nobody on the other side goes on past a whole match and keeps no score`, async () => {
+      await page.tap('#practiceSet button:nth-of-type(2)');
+      await page.tap('#kinds [data-kind="tug"]');
+      const first = await state(page);
+      assert.deepEqual(first.practice, { kind: 'tug', partner: 'none', duels: 0, won: 0 });
+      for (let n = 0; n < 3000; n++) { const st = await state(page); if (st.practice.duels >= 5) break; assert.equal(st.screen, 'play'); assert.equal(st.hint, false, 'no first-time hint in practice'); if (st.phase === 'play') await page.touchscreen.tap(180, 600); await sleep(30); }
+      const st = await state(page);
+      assert.ok(st.practice.duels >= 5 && st.practice.won >= 5, `five duels won in a row, one more than a match holds (${JSON.stringify(st.practice)})`);
+      assert.equal(st.screen, 'play'); assert.equal(st.matchNo, first.matchNo);
+      assert.deepEqual(st.save, first.save, 'the save in memory is as it was');
+      assert.equal(await stored(page), before, 'storage is byte for byte as it was');
+      if (name === 'a returning player') await capture(page, join(SHOTS, 'practice-2-tug.png'));
+    });
+    await step(`${name}: the pause card says nothing counts and leads to another duel`, async () => {
+      await page.tap('#pause');
+      assert.ok(await page.isVisible('#practiceLine') && await page.isVisible('#otherDuel'));
+      if (name === 'a returning player') await capture(page, join(SHOTS, 'practice-3-paused.png'));
+      await tapControl(page, '#otherDuel');
+      const st = await state(page);
+      assert.equal(st.screen, 'practice'); assert.equal(st.practice, null);
+    });
+    await step(`${name}: a slow partner plays the other side; leaving by Menu or by closing the page saves nothing`, async () => {
+      await page.tap('#practiceSet button:nth-of-type(1)');
+      await page.tap('#kinds [data-kind="pump"]');
+      await until(page, () => window.duelState().phase === 'play', 'practice balloon');
+      for (let n = 0; n < 4; n++) { await page.touchscreen.tap(180, 600); await sleep(80); }
+      await until(page, () => window.duelState().d.size[1] > 0, 'the slow partner pumps');
+      await page.tap('#pause'); await page.tap('#quit');
+      assert.equal((await state(page)).screen, 'menu');
+      assert.equal(await stored(page), before, 'after Menu');
+      await page.tap('#toPractice'); await page.tap('#kinds [data-kind="catch"]');
+      await until(page, () => window.duelState().phase === 'play', 'practice firefly');
+      await page.goto(`${base}/duel/?seed=5&fast=1`, { waitUntil: 'domcontentloaded' });
+      await until(page, () => window.duelState?.().screen === 'menu', 'the page again');
+      assert.equal(await stored(page), before, 'after closing the page in the middle of a duel');
+      assert.deepEqual(sockets, [], 'practice opens no room');
+    });
+    if (name === 'a returning player') {
+      await step('a short phone: the ladder scrolls to The Final and an arrow says there is more', async () => {
+        await page.setViewportSize({ width: 360, height: 640 });
+        await page.tap('#toSolo'); await sleep(200);
+        assert.ok(await page.$eval('#ranks', el => el.classList.contains('more')), 'the arrow shows while rows are below');
+        await capture(page, join(SHOTS, 'practice-4-ladder-640.png'));
+        await page.$eval('#ranks', el => { el.scrollTop = el.scrollHeight; }); await sleep(200);
+        assert.ok(await page.$eval('#ranks', el => { const a = el.lastElementChild.getBoundingClientRect(), b = el.getBoundingClientRect(); return !el.classList.contains('more') && a.bottom <= b.bottom + 1 && /The Final/.test(el.lastElementChild.textContent); }), 'The Final is whole at the end, and the arrow is gone');
+        await page.setViewportSize({ width: 412, height: 839 }); await sleep(200);
+        assert.ok(await page.$eval('#ranks', el => el.scrollHeight <= el.clientHeight + 1), 'a tall phone shows all eight ranks at once');
+        await page.tap('#solo .back');
+      });
+    }
+    assert.deepEqual(errors, [], `page errors in practice (${name})`);
+    await context.close();
+  }
+  // Keyboard and mouse, on a computer.
+  const { context, page, errors } = await open(browser, { viewport: { width: 1280, height: 800 } });
+  await page.goto(`${base}/duel/?seed=5&fast=1&keys=1`);
+  const before = await stored(page);
+  await step('keyboard: Enter on Practice, Enter on the first duel, Space plays, P pauses, Enter on Another duel', async () => {
+    await page.focus('#toPractice'); await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.kind), 'tug', 'the first duel has focus');
+    await page.keyboard.press('Enter');
+    await until(page, () => window.duelState().phase === 'play', 'keyboard practice');
+    for (let n = 0; n < 600 && (await state(page)).practice.duels < 1; n++) { await page.keyboard.press('Space'); await sleep(40); }
+    assert.equal((await state(page)).practice.won, 1, 'Space wins a practice tug');
+    assert.match(await page.textContent('#duelStatus'), /Practice$/, 'the board says Practice where a match says the score');
+    await page.keyboard.press('p');
+    assert.equal((await state(page)).paused, true);
+    await page.focus('#otherDuel'); await page.keyboard.press('Enter');
+    assert.equal((await state(page)).screen, 'practice');
+    assert.equal(await stored(page), before, 'storage after a keyboard practice');
+  });
+  await step('mouse: Practice, a duel, Pause, Menu', async () => {
+    await page.click('#kinds [data-kind="memory"]');
+    await until(page, () => window.duelState().phase === 'play', 'mouse practice');
+    await page.click('#pause'); await page.click('#quit');
+    assert.equal((await state(page)).screen, 'menu');
+    assert.equal(await stored(page), before, 'storage after a mouse practice');
+  });
+  await step('quick draw: the side that waited is told why it got the flash', async () => {
+    await page.goto(`${base}/duel/?seed=5&fast=1&only=draw`);
+    await page.click('#play');
+    await until(page, () => { const st = window.duelState(); return st.phase === 'play' && st.d.st === 'wait'; }, 'quick draw waits');
+    const st = await state(page);
+    await page.mouse.click(...at(st, 0.5, -0.6)); // the top player taps before the light
+    await until(page, () => window.duelState().d.last?.why === 'early', 'an early tap');
+    const seen = await presentation(page);
+    assert.ok(seen.labels.some(l => l.text === 'Their mistake: point!' && l.direction === 1), 'the bottom player reads why');
+    assert.ok(seen.labels.some(l => l.text === 'Too soon!' && l.direction === -1), 'the top player reads Too soon');
+  });
+  assert.deepEqual(errors, [], 'page errors in practice on a computer');
+  await context.close();
+}
+
+const only = process.argv[2], part = process.argv[3];
 let failed = 0;
+if (part === 'practice') {
+  const browser = await PHONES[only][0].launch();
+  try { await practice(browser); console.log('ok   duel practice'); } catch (e) { failed++; console.log(`FAIL duel practice: ${e.message}`); }
+  await browser.close(); server.close();
+  process.exit(failed ? 1 : 0);
+}
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   if (only && only !== phone) continue;
   const browser = await engine.launch();
@@ -697,7 +822,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     assert.ok(ladder.top >= 5 && ladder.crowns === 7, `the Sound switch keeps another tab's ladder (${JSON.stringify(ladder)})`);
     assert.deepEqual(errors, [], 'page errors');
     await context.close();
-    if (phone === 'chromium') { await small(browser); await desktop(browser); }
+    if (phone === 'chromium') { await small(browser); await desktop(browser); await practice(browser); }
     console.log(`ok   duel on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   } catch (e) {
     failed++;

@@ -137,7 +137,10 @@ const releases = [[], []];  // completed gestures waiting for the next tick
 const kb = { held: false, chargeAt: null, tap: 0, px: 0.5, py: 0.75, keys: new Set(), pads: [] }; // the keyboard is side 0's thumb
 let fx = [], texts = [], shake = 0, flash = [0, 0], confetti = 0, seedNo = 0;
 let banner = null; // { text, life }: a word across the middle (the decider, the final)
-const show = screens(['menu', 'solo', 'options', 'friend', 'gone', 'paused', 'end'], name => {
+// Practice (2026-12-22, lab-mvzr): one duel kind over and over, with a slow partner or nobody on the other side. While it
+// is set nothing is loaded, saved or sent: no ladder result, star, streak, match count or first-time hint.
+let practice = null; // { kind, partner, duels, won }
+const show = screens(['menu', 'solo', 'practice', 'options', 'friend', 'gone', 'paused', 'end'], name => {
   cv.inert = name !== 'play';
   if (cv.inert) $('duelStatus').textContent = '';
   else describeDuel();
@@ -151,6 +154,8 @@ const show = screens(['menu', 'solo', 'options', 'friend', 'gone', 'paused', 'en
 const rec = home(lab('duel', { lang, notice: 'b' }), { slug: 'duel', back: ['#menu .card', '#half0'], lang });
 // Options (kit/settings.js): each has a recorded default, and snapshot() goes into every match's record.
 const set = settings('duel', OPTIONS, { rec });
+// Practice's own option, in its own new key (duel:set:partner): not in the Options card, not in a match's record.
+const pset = settings('duel', { partner: { values: ['slow', 'none'], def: 'slow' } }, { rec });
 mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => tr(on ? 'musicOn' : 'musicOff') });
 // Every action names itself in one log as it plays its sound and motion (kit/fx.js), so a check can see each answered.
 const { fx: feel, bump, log: feelLog } = feedback({ canSound: () => save.sound });
@@ -292,7 +297,42 @@ function start(mode) {
   snd.unlock(); snd.release();
   rec.start({ ...set.snapshot(), ...mus.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
 }
-const matchScore = i => tr(solo ? 'botScore' : 'friendScore', { you: s.score[i], them: s.score[1 - i] });
+const matchScore = i => practice ? tr('practice') : tr(solo ? 'botScore' : 'friendScore', { you: s.score[i], them: s.score[1 - i] });
+
+// ---------------------------------------------------------------- practice: one duel, as often as the player likes
+// The rules are the match's own (sim.js, untouched): a duel still ends at its own time limit, and then it starts again.
+// The partner is the gentlest bot slowed further, or nobody ('none': the other side never moves).
+const SLOW = (b => ({ ...b, react: b.react * 1.6, rate: b.rate * 0.6, speed: b.speed * 0.7 }))(rankSkill(0, 'gentle'));
+const nobody = { act: () => blank() };
+function practiceMatch() { // a fresh run of the same duel; the page never lets a practice match end
+  const seedValue = query.has('seed') ? (Number(query.get('seed')) >>> 0) + seedNo++ : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
+  match = { rank: null, win: 4, deck: [practice.kind] };
+  s = createMatch({ seed: seedValue, only: practice.kind, intro: FAST ? 1 : undefined, win: 4 });
+  bot = practice.partner === 'slow' ? makeBot(SLOW, seedValue ^ 0x5bd1e995) : nobody;
+}
+function startPractice(kind) {
+  if (!KINDS.includes(kind)) return;
+  closeLink();
+  solo = 'practice'; matchNo++;
+  practice = { kind, partner: pset.get('partner'), duels: 0, won: 0 };
+  practiceMatch();
+  clearInput();
+  ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
+  screen = 'play'; show('play');
+  snd.unlock(); snd.release();
+  rec.start({ ...set.snapshot(), ...pset.snapshot(), ...mus.snapshot(), solo: false, practice: kind, rank: null, only: kind });
+}
+function endPractice() { // 'left' is an outcome the small games' home does not count (kit/home.js)
+  if (!practice) return;
+  rec.end('left', { practice: practice.kind, partner: practice.partner, duels: practice.duels, won: practice.won, solo: false });
+  practice = null; solo = null; s = null;
+}
+function toPractice() {
+  endPractice(); closeLink();
+  s = null; paused = false; snd.release(); pointers.clear(); menu();
+  screen = 'practice'; show('practice');
+  requestAnimationFrame(() => { moreKinds(); document.querySelector('#kinds button')?.focus({ preventScroll: true }); });
+}
 function endMatch() {
   const w = s.winner;
   load();
@@ -353,7 +393,8 @@ function rematch(i) {
   if (ready[0] && ready[1]) setTimeout(() => { if (screen === 'end') start(solo && nextUp !== null ? `r${nextUp}` : solo); }, 250);
 }
 function toMenu() {
-  if (s && !s.over) rec.end('left', { score: s.score.slice(), solo: !!solo, strength: solo, duels: s.duels.length, ...(link ? { link: true } : {}) });
+  if (practice) endPractice();
+  else if (s && !s.over) rec.end('left', { score: s.score.slice(), solo: !!solo, strength: solo, duels: s.duels.length, ...(link ? { link: true } : {}) });
   closeLink();
   s = null; screen = 'menu'; paused = false; snd.release(); pointers.clear(); menu(); show('menu');
 }
@@ -361,6 +402,7 @@ function pause() {
   if (screen !== 'play' || paused) return;
   // By link the duel cannot stop for one phone: the card opens, this thumb lets go, and the match goes on.
   $('linkPauseLine').hidden = !link;
+  $('practiceLine').hidden = $('otherDuel').hidden = !practice;
   $('pausedTitle').textContent = link ? tr('linkPauseTitle') : tr('paused');
   paused = true; clearInput(); show('paused'); snd.hold();
 }
@@ -394,6 +436,7 @@ function invitedTo(code) {
 }
 function closeLink() {
   if (link) { link.f.leave(); link = null; }
+  practice = null;
   flip = false; useMath(Math); $('wait').hidden = true;
 }
 const STATUS = { off: 'connecting', connecting: 'connecting', alone: 'waitingFriend', meeting: 'friendHere', match: 'friendHere', lost: 'connecting',
@@ -526,14 +569,38 @@ function menu() {
   }
   const nextKey = Object.keys(UNLOCKS).map(Number).find(r => r > save.ladder.top);
   $('unlockLine').textContent = nextKey === undefined ? tr('allOpen') : tr('nextOpens', { rank: rankName(nextKey - 1, tr), duel: tr(`n-${UNLOCKS[nextKey]}`) });
-  drawOptions?.(); drawPauseOptions?.();
+  // Practice: every duel open on the ladder, with what it wants in a line.
+  const kinds = $('kinds'); kinds.textContent = '';
+  unlockedAt(save.ladder.top).forEach((kind, n) => {
+    const b = document.createElement('button'); b.dataset.kind = kind;
+    if (!n) b.dataset.main = '';
+    const name = document.createElement('span'); name.textContent = tr(`n-${kind}`);
+    const small = document.createElement('small'); small.textContent = goalOf(kind); name.append(small);
+    b.append(name);
+    b.addEventListener('click', () => startPractice(kind));
+    kinds.append(b);
+  });
+  $('practiceLock').textContent = nextKey === undefined ? '' : $('unlockLine').textContent;
+  $('practiceLock').hidden = nextKey === undefined;
+  drawOptions?.(); drawPauseOptions?.(); drawPractice?.();
 }
+// A list taller than its box scrolls: an arrow at its foot while there is more below (index.html .levels.more).
+function moreBelow(el) {
+  const see = () => el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 6);
+  el.addEventListener('scroll', see, { passive: true }); addEventListener('resize', see);
+  return see;
+}
+const moreRanks = moreBelow($('ranks')), moreKinds = moreBelow($('kinds'));
 const optionWords = { label: id => tr({ bot: 'optBot', series: 'optSeries', rotation: 'optRotation', look: 'optLook' }[id]), name: (id, v) => tr(`v-${v}`), what: id => tr(`w-${id}`) };
-let drawOptions = null, drawPauseOptions = null;
+let drawOptions = null, drawPauseOptions = null, drawPractice = null;
+drawPractice = pset.panel($('practiceSet'), { label: () => tr('optPartner'), name: (id, v) => tr(`v-${v}`), what: () => tr('w-partner') });
 drawOptions = set.panel($('optionRows'), { ...optionWords, onChange: () => menu() });
 drawPauseOptions = set.panel($('pauseOptions'), { ...optionWords, only: ['look'] });
 $('play').addEventListener('click', () => start(null));
-$('toSolo').addEventListener('click', () => { menu(); screen = 'solo'; show('solo'); requestAnimationFrame(() => document.querySelector('#ranks .next')?.scrollIntoView({ block: 'nearest' })); });
+$('toSolo').addEventListener('click', () => { menu(); screen = 'solo'; show('solo'); requestAnimationFrame(() => { document.querySelector('#ranks .next')?.scrollIntoView({ block: 'nearest' }); moreRanks(); }); });
+$('toPractice').addEventListener('click', toPractice);
+$('otherDuel').addEventListener('click', toPractice);
+$('practiceBack').addEventListener('click', () => { screen = 'menu'; show('menu'); });
 $('toOptions').addEventListener('click', () => { menu(); screen = 'options'; show('options'); });
 $('optionsBack').addEventListener('click', () => { screen = 'menu'; show('menu'); });
 document.querySelector('#solo .back').addEventListener('click', () => { screen = 'menu'; show('menu'); });
@@ -568,11 +635,12 @@ function handle(e) {
   const F = (sound, motion) => feel(e.e, sound, motion);
   switch (e.e) {
     case 'go': F(() => voice.beep(0), () => { flash = [0.5, 0.5]; }); break;
-    case 'decider': F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 1.8, max: 1.8 }; hitShake(4); }); break;
+    case 'decider': if (practice) break; F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 1.8, max: 1.8 }; hitShake(4); }); break;
     case 'pull': F(() => voice.pull(e.side), () => { const [x, y] = P(0.5, (e.side === 0 ? 1 : -1) * 0.82 + d.p * 0.6); sparks(x, y, C.rope, 4, 120); }); break;
     case 'lit': F(() => voice.lit(), () => { flash = [0.8, 0.8]; }); break;
     case 'shot': F(() => voice.shot(), () => { const [x, y] = P(0.5, e.side === 0 ? 0.55 : -0.55); sparks(x, y, C.gold, 22, 380); say(e.side, `${e.ms} ms`, C.gold, 0.76, 22); hitShake(5); }); break;
-    case 'early': F(() => voice.early(), () => { say(1 - e.side, tr('tooSoon'), '#ff6b6b', 0.3, 30); hitShake(3); }); break;
+    // The side that waited gets the flash, and is told why (it got a star with no word: tester note, 2026-12-15).
+    case 'early': F(() => voice.early(), () => { say(1 - e.side, tr('tooSoon'), '#ff6b6b', 0.3, 30); say(e.side, tr('snapGift'), C.gold, 0.3, 26); hitShake(3); }); break;
     case 'tie': case 'early-both': case 'void': F(() => voice.soft(), () => { for (const i of [0, 1]) say(i, e.e === 'void' ? tr('tooSlow') : e.e === 'tie' ? tr('tie') : tr('tooSoon'), C.cream, 0.3, 28); }); break;
     case 'shove': F(() => voice.shove(), () => { const [x, y] = P(0.5, d.c); sparks(x, y, '#c8e6a0', 10, 220); hitShake(4); }); break;
     case 'whiff': F(() => voice.whiff(), () => say(1 - e.side, tr('dodged'), cols(1 - e.side)[1], 0.3, 28)); break;
@@ -612,7 +680,8 @@ function handle(e) {
       kb.chargeAt = null;
       if (e.winner >= 0) F(() => voice.point(), () => { flash[e.winner] = 1; sparks(...pipAt(e.winner, s.score[e.winner] - 1), C.gold, 26, 320); hitShake(6); });
       else F(() => voice.draw(), null);
-      rec.event('duel', { kind: e.kind, winner: e.winner, ms: Math.round(e.t * 1000), solo: !!solo });
+      if (practice) { practice.duels++; if (e.winner === 0) practice.won++; }
+      rec.event('duel', { kind: e.kind, winner: e.winner, ms: Math.round(e.t * 1000), solo: !!solo && !practice, ...(practice ? { practice: true } : {}) });
       break;
   }
 }
@@ -638,7 +707,7 @@ function frame(now) {
       else lastBeep = -1;
       acc -= DT;
     }
-    if (s.over) endMatch();
+    if (s.over) { if (practice) practiceMatch(); else endMatch(); }
   }
   if (screen === 'play' && !paused && phase !== s.phase && s.phase !== 'play') describeDuel();
   tick(dt);
@@ -745,6 +814,7 @@ function pipAt(i, n) { // screen point of side i's pip n; closer together for a 
 }
 function strip(t) {
   const full = s.phase !== 'play', h = 40;
+  if (practice) return practiceStrip(full, h);
   if (full) {
     g.fillStyle = '#160f24cc'; g.fillRect(0, cy - h / 2 - 3, W, h + 6);
     g.fillStyle = C.cream; g.fillRect(0, cy - h / 2, W, h);
@@ -763,6 +833,22 @@ function strip(t) {
   }
 }
 
+// In practice the strip keeps no score: it says that nothing counts, and how the practice is going.
+function practiceStrip(full, h) {
+  if (full) {
+    g.fillStyle = '#160f24cc'; g.fillRect(0, cy - h / 2 - 3, W, h + 6);
+    g.fillStyle = C.cream; g.fillRect(0, cy - h / 2, W, h);
+    g.fillStyle = cols(0)[0]; g.fillRect(0, cy + h / 2 - 4, W, 4);
+    const line = practice.duels ? tr('practiceCount', { won: practice.won, n: practice.duels }) : tr('practiceBand');
+    text(line, (W - 60) / 2, cy - 1, fit(line, 17, W - 84), C.ink, C.cream);
+  } else {
+    const word = tr('practice'), size = fit(word, 15, 140), w = g.measureText(word).width + 26, x0 = W - 64 - w;
+    shadow(g, 6, 2); rrect(g, x0, cy - 17, w, 34, 17); g.fillStyle = '#fff4dcdd'; g.fill(); noShadow(g);
+    g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke();
+    text(word, x0 + w / 2, cy, size, C.ink, C.cream);
+  }
+}
+
 // Where every finger is: a soft ring in its owner's colour.
 function touches() {
   for (const p of pointers.values()) {
@@ -773,7 +859,8 @@ function touches() {
   }
 }
 
-const goal = () => s.kind === 'swipe' ? tr('g-swipe', SWIPE) : tr(`g-${s.kind}`);
+const goalOf = kind => kind === 'swipe' ? tr('g-swipe', SWIPE) : tr(`g-${kind}`);
+const goal = () => goalOf(s.kind);
 // A completed race with neither beetle at the finish ended on time.
 const raceTimedOut = () => s.kind === 'swipe' && Math.max(...s.d.strokes) < SWIPE.need;
 // Name the keyboard player's board and announce each duel and result once, without reading every timer tick.
@@ -807,7 +894,8 @@ function result(t) {
     if (!local(i)) return;
     const [x, y] = P(0.5, 0.42), pop = Math.min(1, age * 5), bob = Math.sin(age * 6) * 4;
     g.save(); g.translate(x, y + bob); g.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
-    if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text('+1', 0, -6, 26, C.ink, C.cream); text(tr('point'), 0, 62, 30, cols(i)[1]); }
+    if (practice) { if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text(tr('gotIt'), 0, 62, 30, cols(i)[1]); } else text(w < 0 ? tr('drawShort') : tr('again'), 0, 0, 30, C.cream); }
+    else if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text('+1', 0, -6, 26, C.ink, C.cream); text(tr('point'), 0, 62, 30, cols(i)[1]); }
     else if (w < 0) text(tr('drawShort'), 0, 0, 34, C.cream);
     else text(tr('nextOne'), 0, 0, 28, C.cream);
     g.restore();
@@ -1156,7 +1244,7 @@ function cardFace(face, x, y, r, t) {
 }
 
 // ---------------------------------------------------------------- first-time help: one copy facing each local player
-const hintFor = side => inPlay() && s.kind === 'tug' && s.duels.length === 0 && local(side);
+const hintFor = side => inPlay() && !practice && s.kind === 'tug' && s.duels.length === 0 && local(side);
 const help = ['bottom', 'top'].map((seat, at) => hint($(`hint-${seat}`).firstElementChild, {
   kind: 'tap', key: 'duel:hint', label: tr('tapHint'),
   when: () => hintFor(flip ? 1 - at : at), // the copy at the bottom of the glass is for whoever plays there
@@ -1168,7 +1256,7 @@ window.duelState = () => {
   const sizes = [...document.querySelectorAll('button:not(.lab-notice button)')].map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }).filter(v => v > 0); // hidden ones measure 0
   const d = s?.d;
   return {
-    screen, paused, solo, matchNo, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],
+    screen, paused, solo, matchNo, practice: practice ? { ...practice } : null, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],
     over: !!s?.over, winner: s?.winner ?? null, timer: s?.timer ?? null, t: s?.t ?? 0, ready: ready.slice(),
     held: [0, 1].map(i => [...pointers.values()].some(p => p.side === i)), pointers: [...pointers.entries()].map(([id, p]) => ({ id, side: p.side })),
     board: { bx, cy, k, W, H }, d: d ? JSON.parse(JSON.stringify({ ...d, box: undefined })) : null,
