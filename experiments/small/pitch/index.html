@@ -60,7 +60,8 @@
   #roomEndStatus { overflow-wrap: anywhere; }
   #endLine, #endTitle { overflow-wrap: anywhere; }
   #tag { min-width: 44px; text-align: right; font-size: 13px; font-weight: 650; color: #5d5a52; }
-  #turn { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 7px 16px 7px 10px; border-radius: 999px; background: #fffdf7e8; border: 2px solid var(--turn); color: var(--turn); font-weight: 700; white-space: nowrap; pointer-events: none; }
+  body .kit-keys:not(.assist) { width: 92vw; margin: 0; }
+  #turn { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom) + var(--keys-height, 0px)); transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 7px 16px 7px 10px; border-radius: 999px; background: #fffdf7e8; border: 2px solid var(--turn); color: var(--turn); font-weight: 700; white-space: nowrap; pointer-events: none; }
   #turn.on { display: flex; }
   #turn svg { width: 22px; height: 22px; flex-shrink: 0; }
   .table #turn { max-width: calc(100% - 24px); white-space: normal; overflow-wrap: anywhere; text-align: center; }
@@ -70,6 +71,9 @@
   #toast { position: fixed; left: 0; right: 0; top: calc(64px + env(safe-area-inset-top)); text-align: center; font: 700 26px var(--hand); pointer-events: none; opacity: 0; transition: opacity .25s; }
   #toast.on { opacity: 1; }
   .table #toast { top: calc(95px + env(safe-area-inset-top)); }
+  #sizeNote { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 0 56px; }
+  #hud:has(#sizeNote:not([hidden])) :is(#score, #tag),
+  #hud:has(#sizeNote:not([hidden])) ~ :is(#turn, #roomStatus, #toast, .kit-keys) { visibility: hidden; }
   #probe { position: fixed; visibility: hidden; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
   body .kit-hint .ring { border-color: #1d4fb877; background: #1d4fb80d; }
   body .kit-hint .ripple { border-color: #1d4fb8; }
@@ -100,10 +104,12 @@
 </head>
 <body>
 <canvas id="c" data-i18n-aria="canvasLabel"></canvas><div id="probe"></div>
-<div id="hud"><button id="pauseBtn" data-i18n-aria="pause"></button><div id="score"></div><div id="tag"></div></div>
+<div id="hud"><button id="pauseBtn" data-i18n-aria="pause"></button><div id="score"></div><div id="tag"></div>
+  <div id="sizeNote" role="status" data-i18n="tooSmall" hidden></div>
+</div>
 <div id="roomStatus" role="status" hidden></div>
 <div id="turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 21l2.2-6.6L15.8 3.8a2 2 0 0 1 2.8 0l1.6 1.6a2 2 0 0 1 0 2.8L9.6 18.8zM6.4 15.6l2 2"/></svg><span id="turnText"></span></div>
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 <section id="menu" class="screen veil on"><div class="card">
   <h1><span class="b" data-i18n="titleA">Paper</span> <span class="r" data-i18n="titleB">Pitch</span></h1>
   <p class="quiet" data-i18n="tagline">Draw the ball into the top goal. Land on ink and you go again.</p>

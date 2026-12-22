@@ -186,8 +186,9 @@ function drawRoomGoals(c, lay, st) {
     wobbly(c, at(lay, st.w / 2 - 1, y), at(lay, st.w / 2 + 1, y), lay.cell, INK[seat]);
   }
 }
+const ballRadius = cell => Math.min(cell * 0.4, Math.max(6, cell * 0.2));
 function drawBall(c, p, cell) {
-  const r = Math.max(6, cell * 0.2);
+  const r = ballRadius(cell);
   c.fillStyle = '#26262a22'; c.beginPath(); c.ellipse(p.x + 1.5, p.y + r * 0.8, r * 0.9, r * 0.35, 0, 0, Math.PI * 2); c.fill();
   c.fillStyle = '#fffefa'; c.strokeStyle = '#26262a'; c.lineWidth = 1.8;
   c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2); c.fill(); c.stroke();
@@ -208,22 +209,25 @@ function layout() {
   const probe = getComputedStyle($('probe'));
   safe = { top: parseFloat(probe.paddingTop) || 0, bottom: parseFloat(probe.paddingBottom) || 0 };
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  const st = s || create(8, 10), top = safe.top + (mode === 'table' ? 128 : 64), bottom = safe.bottom + (mode === 'table' ? 72 : 60), availH = H - top - bottom;
-  // At least 4 px: a window shorter than the HUD gave a cell of -2 and the paper's grid loop never ended (review 2026-12-07).
-  const cell = Math.max(4, Math.floor(Math.min((W - 48) / st.w, availH / (st.h + 2), 64)));
+  const st = s || create(8, 10), top = safe.top + (mode === 'table' ? 128 : 64), bottom = safe.bottom + (mode === 'table' ? 72 : 60) + keysHeight, availH = H - top - bottom;
+  const cell = Math.max(0, Math.floor(Math.min((W - 48) / st.w, availH / (st.h + 2), 64)));
   L = { cell, ox: Math.round((W - st.w * cell) / 2), oy: Math.round(top + (availH - (st.h + 2) * cell) / 2 + cell) };
+  $('sizeNote').hidden = cell > 0;
+  if (!cell) { drag = null; return; } // Never enter the grid loops without a positive step.
   for (const layer of [paperLayer, inkLayer]) { layer.width = canvas.width; layer.height = canvas.height; }
   const pc = paperLayer.getContext('2d'); pc.setTransform(dpr, 0, 0, dpr, 0, 0); drawPaper(pc, W, H, L);
   redrawInk();
 }
 // Draw one just-settled segment onto the ink layer, instead of redrawing every line (a full redraw took up to 19 ms).
 function inkOne(i) {
+  if (!L.cell) return;
   const c = inkLayer.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.save(); orient(c); drawSeg(c, L, s, i); c.restore();
   inked = i + 1;
 }
 let inked = 0;
 function redrawInk() {
+  if (!L.cell) return;
   const c = inkLayer.getContext('2d');
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, inkLayer.width, inkLayer.height); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!s) return;
@@ -242,6 +246,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function render() {
+  if (!L.cell) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(paperLayer, 0, 0); ctx.drawImage(inkLayer, 0, 0);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -287,6 +292,8 @@ function drawAim() {
   ctx.save(); orient(ctx);
   const a = at(L, gx, top ? -1 : s.h), b = at(L, gx + 2, top ? 0 : s.h + 1);
   ctx.globalAlpha = 0.07 + 0.07 * pulse; ctx.fillStyle = INK[p]; ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+  // Only the back edge scores. The open mouth is still in play.
+  ctx.globalAlpha = 0.8; ctx.fillRect(a.x, (top ? a.y : b.y) - 1.5, b.x - a.x, 3);
   ctx.globalAlpha = 1; ctx.restore();
   if (!(first && score[0] + score[1] === 0 && s.log.length < 12)) return;
   const mouth = viewPoint(at(L, s.w / 2, top ? 0 : s.h)), dir = viewPoint(at(L, s.w / 2, top ? 1 : s.h - 1)).y > mouth.y ? 1 : -1;
@@ -298,7 +305,9 @@ function drawAim() {
   }
   ctx.globalAlpha = 0.85; ctx.fillStyle = INK[p]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = `700 ${Math.round(L.cell * 0.42)}px ${handFont()}`;
-  ctx.fillText(t('scoreHere'), mouth.x, mouth.y - dir * L.cell * 0.55 - (dir < 0 ? 0 : 0));
+  const label = t('scoreHere'), y = mouth.y - dir * L.cell * 0.5;
+  ctx.strokeStyle = PAPER; ctx.strokeText(label, mouth.x, y, W - 16);
+  ctx.fillText(label, mouth.x, y, W - 16);
   ctx.globalAlpha = 1;
 }
 // Motion that answers every action: a goal bursts pencil strokes from the ball and shakes the paper, a bounce says
@@ -343,7 +352,7 @@ const canSound = () => mode !== 'demo' && (mode !== 'table' || (!paused && snd.c
 function busy() { return !!anim || queue.length > 0 || paused || screen !== 'play' || ended; }
 // A player may tap again while their own bounce is still being drawn; that line is finished at once.
 function canTap() {
-  return !!s && mode !== 'demo' && !paused && screen === 'play' && !ended && !queue.length && s.winner < 0 && !isBot(s.turn)
+  return !!s && L.cell > 0 && mode !== 'demo' && !paused && screen === 'play' && !ended && !queue.length && s.winner < 0 && !isBot(s.turn)
     && ((mode !== 'daily' && mode !== 'puzzle') || s.turn === 0) && (!anim || anim.player === s.turn)
     && (mode !== 'table' || (roomSeat === s.turn && room.status === 'live' && !room.waiting && !!roomSeats[1 - roomSeat]));
 }
@@ -572,8 +581,7 @@ function receiveRoomState(state) {
 function resetRoomDrawing() {
   anim = null; queue = []; after = []; pop = null; drag = null; reveal = false;
   ended = s.winner >= 0;
-  clearTimeout(toastTimer);
-  $('toast').classList.remove('on');
+  clearToast();
   layout();
 }
 function showRoomSheet() {
@@ -769,7 +777,7 @@ function puzzleAttempt() {
 function puzzleMiss() {
   ended = true; misses++;
   fx('miss', () => snd.tone(196, 0.3, 0.06, 'sine', -40), () => bump('#c'));
-  toast(t('notThisTime'), INK[1]); updateHud();
+  toast(t(PUZZLES[puzzle].id === 'net' && s.turn === 1 ? 'noBounce' : 'notThisTime'), INK[1]); updateHud();
   const again = () => { fx('reset', () => snd.noise(0.12, 0.04, 2200)); puzzleAttempt(); };
   later(1300, () => {
     if (misses % 3) return again();
@@ -841,6 +849,11 @@ function updateHud() {
   }
 }
 let toastTimer = 0;
+function clearToast() {
+  clearTimeout(toastTimer);
+  $('toast').classList.remove('on');
+  $('toast').textContent = '';
+}
 function toast(text, color) {
   const t = $('toast'); t.textContent = text; t.style.color = color || ''; t.classList.add('on');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.classList.remove('on'); toastTimer = setTimeout(() => { t.textContent = ''; }, 600); }, 1300); // a faded "Goal!" stayed in the page's text for the whole next match
@@ -890,7 +903,7 @@ function picture(scoreText) {
 }
 function showEnd(scoreText) {
   if (mode === 'table' && paused) { paused = false; snd.release(); }
-  pictureBlob = null; $('toast').classList.remove('on');
+  pictureBlob = null; clearToast();
   if (picShown) URL.revokeObjectURL(picShown);
   picShown = '';
   $('pic').alt = t('pictureAlt');
@@ -952,7 +965,8 @@ canvas.addEventListener('pointerup', e => {
   const g = drag; drag = null;
   if (!canTap()) return;
   const b = viewBall(s.ball);
-  if (!g.moved && Math.hypot(e.clientX - b.x, e.clientY - b.y) < L.cell * 0.35) return;
+  const distance = Math.hypot(e.clientX - b.x, e.clientY - b.y);
+  if (distance <= ballRadius(L.cell) || (!g.moved && distance < L.cell * 0.35)) return;
   const d = g.moved ? aimFrom(e.clientX - b.x, e.clientY - b.y) : nearest(e.clientX, e.clientY);
   if (d < 0) {
     // A tap that reaches no point: a ring where the finger was and a dull tick, so the tap is not lost in silence.
@@ -969,6 +983,14 @@ canvas.addEventListener('pointercancel', () => { drag = null; });
 // Keys: an arrow puts a ring on the legal point that way from the ball, Enter or Space draws the line to it (as a tap there).
 let keyDir = -1;
 const keyTip = keyBoard(canvas, () => t('keys'));
+// The regular key card wraps below the turn pill. The kit's assist card sits at the top.
+let keysHeight = 0;
+if (!keyTip.el.classList.contains('assist')) new ResizeObserver(() => {
+  const height = keyTip.el.offsetHeight;
+  keysHeight = height ? height + 8 : 0;
+  $('turn').style.setProperty('--keys-height', keysHeight + 'px');
+  layout();
+}).observe(keyTip.el);
 // An arrow picks the legal point that lies most that way on screen (2026-12-14 playtest: Right picked up-left when the keys
 // stepped round in a fixed order). The same arrow again steps to the next point on that side, so diagonals are reachable.
 let keyLast = '';

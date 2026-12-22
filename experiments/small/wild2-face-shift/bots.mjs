@@ -226,6 +226,23 @@ const SIGN = { head: 1, brow: -1, mouth: -1, eyes: -1, nose: 1, ears: -1 };
   assert.equal(idle.shots.length, 1);
   assert.equal(idle.shots[0].missed, true);
   assert.equal(idle.ri, 0);
+  // Pausing Patience buys time to aim, never a quick-photo bonus or an easier daily.
+  let assisted = createBooth({ seed: 5 });
+  for (let i = 0; i < 60 * 13; i++) assisted = stepBooth(assisted, { pausePatience: true });
+  assert.equal(assisted.missed, 0);
+  assert.equal(assisted.patienceAge, 0);
+  let resumed = assisted;
+  for (let i = 0; i < 60 * 12; i++) resumed = stepBooth(resumed, {});
+  assert.equal(resumed.phase, 'leave', 'the full 12 s remain after the timer resumes');
+  const match = { active: true, part: 'head', dx: assisted.targets[0].p.w, pausePatience: true };
+  for (let i = 0; i < 30; i++) assisted = stepBooth(assisted, match);
+  assert.equal(assisted.phase, 'photo', 'the shutter still runs');
+  assert.equal(assisted.score, 80, 'perfect likeness, no speed bonus');
+  assert.equal(assisted.streak, 0);
+  for (const mode of ['daily', 'encore']) {
+    const start = createBooth({ mode });
+    assert.deepEqual(stepBooth(start, { pausePatience: true }), stepBooth(start, {}), mode);
+  }
   // A wrong face never takes a photo.
   let wrongFace = createBooth({ seed: 5 });
   const t0 = wrongFace.targets[0].p.w;

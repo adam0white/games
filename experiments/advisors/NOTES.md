@@ -216,3 +216,8 @@ Year table (500 villages, 4 seasons): year gardens careful/watcher orchard 100%,
 - "Late frost in 1 days" and "1 days left": the forecast has words for a count of one (`fc_ahead1`, `fc_now1`), and the forecast says "your coins could buy N more" and "needs N sacks".
 - `browser.mjs` asserts no raw key in a choice's text and no third course inside `#choices`. `check.mjs` 66 passed; `browser.mjs chromium` 347 passed.
 - Not done: "0 days left · needs 0", the third course's missing icons, Later line and result card, and everything in lab-rlye and lab-260d.
+
+## 2026-12-21 — lab-0fwy, lab-tpj2, lab-ikfz, lab-jtkx
+
+- The carter and woodcutter results acknowledge an already saved choice. They never append an act. A mid-season garden visit replays only completed seasons. See `browser.mjs` checks `third healer` and `visit during season` (browser run pending).
+- The two drawings had separate causes. With careful seed 4, season 1 day 16 pays off in season 2 on day 3, then day 9 pays off on day 12. The same seed returns a shepherd before another falls ill. Always-warm seed 46 returns the widow on day 11 before a new debt on day 15. See `check.mjs` under “a carried drawing”. The wording distinguishes these events without changing the deal.

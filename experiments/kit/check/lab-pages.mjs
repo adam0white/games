@@ -185,7 +185,7 @@ export const labPages = {
     verify: () => { const s = window.faceShiftState(); return { saved: s.saved, booth: s.booth, daily: s.daily, line: document.querySelector('#dailyLine').textContent }; },
     expect: { saved: saves.face, booth: saves.faceBooth, daily: { v: 1, day: utcDay, best: 412 }, line: 'Today: best 412' },
     touch: dragTouch(() => window.faceShiftState().state.x, n => window.faceShiftState().state.x > n),
-    hint: { delay: 1600, play: '#c', timing: { board: true }, before: () => window.faceShiftState().state.x, moved: n => window.faceShiftState().state.x > n },
+    hint: { delay: 0, play: '#c', timing: { board: true }, before: () => window.faceShiftState().state.x, moved: n => window.faceShiftState().state.x > n },
   }, { 'wild2-face-shift:booth': json(saves.faceBooth), 'wild2-face-shift:daily': json({ v: 1, day: utcDay, best: 412 }) }),
   'small/wild-pour': pageEntry('wild-pour:save', saves.pour, 'wild-pour:hint', {
     zoom: '#c', // menus zoom, the play surface does not (kit/zoom.js playZoom)

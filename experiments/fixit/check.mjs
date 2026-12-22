@@ -286,6 +286,9 @@ async function run(page, phone) {
   await chapters.nth(0).click();
   assert.ok(await page.locator('.lv.next[data-level="1"]').count() === 1 && await page.locator('.lv[data-level="2"]').isDisabled(), 'level 1 next, level 2 locked');
   assert.ok(!(await page.isVisible('#open')) && !(await page.isVisible('#daily')), 'no open or daily stall on a new save');
+  assert.equal(await page.textContent('#openLine'), 'Open stall unlocks after level 8.');
+  assert.equal(await page.textContent('#dailyLine'), 'Daily stall unlocks after level 3.');
+  assert.ok(await page.isHidden('#keyHelp'), 'the desktop key hint stays off the phone menu');
   assert.match(await page.textContent('#play'), /level 1/, 'Play names the next level');
   await sleep(200);
   await page.screenshot({ path: join(SHOTS, `${phone}-1-map.png`) });
@@ -301,6 +304,7 @@ async function run(page, phone) {
   assert.ok(st.card > 0 && st.t === 0, 'the sim waits behind the goal card');
   await page.screenshot({ path: join(SHOTS, `${phone}-2-goal-card.png`) });
   await startLevel(page);
+  assert.equal(await page.getAttribute('#c', 'aria-label'), 'bell. Circle the screw.', 'a single repair needs no step count');
   await sleep(500);
   assert.equal((await state()).hint, 1, 'the ghost finger shows on the first job');
   // A tap beside the job is answered (sound and a ripple) and does no harm.
@@ -498,6 +502,7 @@ async function run(page, phone) {
   await page.click('#open');
   st = await state();
   assert.equal(st.steps, 2, 'a job with two repairs');
+  assert.match(await page.getAttribute('#c', 'aria-label'), /Repair 1 of 2/);
   // A two-step job shows both steps as pictures from the start, on the bench and on the customer's slip, big enough to
   // see on a phone; when the first is done it is ticked and the second is lit, and a beat marks the change.
   await until(page, () => { const s = window.fixitState(); return s.chips?.length === 2 && s.chips[0].now && !s.chips[1].now && s.slip?.steps === 2; }, 'a two-step job showing its two steps as pictures on the bench and on the slip', 3000);
@@ -505,6 +510,7 @@ async function run(page, phone) {
   assert.ok(st.chips.every(c => c.r * 2 >= 28), `step pictures at least 28 px across (${st.chips.map(c => Math.round(c.r * 2))})`);
   await doJob(page, 'two: first step', 'touch', true);
   await until(page, () => { const s = window.fixitState(); return s.step === 1 && s.chips?.[0].done && s.chips[1].now && s.stepBeat !== null; }, 'the first step ticked, the second lit, and the step beat playing');
+  assert.match(await page.getAttribute('#c', 'aria-label'), /Repair 2 of 2/);
   await page.screenshot({ path: join(SHOTS, `${phone}-two-step.png`) });
   st = await state();
   await playJob(page, `two: ${st.customer.kinds.join('+')}`);
@@ -522,6 +528,8 @@ async function run(page, phone) {
   // A coin-goal level splits each pay where it is seen: the repair's price goes to the goal, the whole pay to the wallet.
   await setSave(page, { levels: { 1: 1, 2: 1, 3: 1 }, sound: false });
   st = await startAt(page, 4);
+  assert.match(await page.textContent('#briefText'), /40 green tokens.*2 or 3.*gold coins/);
+  assert.match(await page.textContent('#briefText'), /Tap \+2.*tip 2 coins.*lose a heart/);
   assert.ok(st.goal.parts.some(p => p.kind === 'coins'), 'level 4 has a coin goal');
   await playJob(page, 'coin goal: first job');
   st = await state();
@@ -831,7 +839,7 @@ async function desktop(browser) {
   await setSave(page, { shifts: 2, seen: Object.fromEntries(KINDS.map(k => [k, 1])) });
   for (const how of ['mouse', 'keyboard']) for (const kind of KINDS) {
     await page.goto(`${base}/fixit/?seed=3&only=${kind}`);
-    if (how === 'mouse' && kind === 'screw') assert.ok(await page.isVisible('text=hold Space'), 'the menu says how to play with a mouse or keyboard');
+    if (how === 'mouse' && kind === 'screw') assert.match(await page.innerText('#keyHelp'), /Hold Space/, 'the menu names the default repair key');
     await page.click('#play');
     const st = await state();
     assert.ok(st.minTouchPx >= 44);
@@ -860,6 +868,32 @@ async function desktop(browser) {
   await page.click('#resume');
   const p0 = (await state()).p; await sleep(1500);
   assert.ok((await state()).p <= p0 + 0.01, 'nothing carries on after resume without a key held');
+  await leave(page);
+  // The pin needs two separate Up presses. Neither held Space nor arrow autorepeat can finish it.
+  await page.goto(`${base}/fixit/?keys=1&only=pin&two=1`);
+  await page.click('#optsMenu');
+  await page.click('#prefsMenu [data-setting="repairKeys"] [data-value="arrows"]');
+  assert.match(await page.textContent('.kit-keys.assist'), /arrows in order/);
+  await page.click('#play');
+  const prompt = page.locator('#repairKeys [aria-hidden=true]');
+  assert.equal(await prompt.textContent(), '↑ ↑');
+  await page.keyboard.down('Space');
+  assert.ok(!(await state()).keyboard);
+  await page.keyboard.up('Space');
+  await page.keyboard.down('ArrowUp');
+  await page.keyboard.down('ArrowUp');
+  await page.keyboard.up('ArrowUp');
+  assert.equal(await prompt.textContent(), '↑');
+  await page.keyboard.press('ArrowUp');
+  await until(page, () => window.fixitState().step === 1, 'the pin is out');
+  assert.equal(await prompt.textContent(), '↑ → ↓ ←');
+  assert.ok(!(await state()).keyboard, 'the screw needs its own sequence');
+  await leave(page);
+  await startAt(page, 7);
+  await page.keyboard.press('p');
+  assert.ok((await state()).paused);
+  await page.click('#resume');
+  await until(page, () => !window.fixitState().paused && window.fixitState().clock > 0.5, 'level 7 clock after resume');
   await leave(page);
   assert.deepEqual(errors, [], 'page errors on desktop');
   await context.close();
