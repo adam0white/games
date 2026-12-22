@@ -67,10 +67,33 @@ export function level(n) {
   return { n: k, idea, liquid, drops, gw, target, band, sway, speed, spill, gx, glasses, time, pace };
 }
 
+// The second shelf (2026-12-22): eight more levels, numbered 9 to 16, opened by a star on level 8. They mix the first
+// shelf's ideas and add two of their own: a jug that holds barely enough, and a short glass (`top`: the rim's height;
+// the stream falls further and a heaped pour runs over the rim). They are a separate table with their own entry
+// (`create(n, seed, { shelf2: true })`) and their own save key on the page, so LEVELS, level() and every first-shelf
+// pour stay exactly as they were.
+export const MORE = 8;
+export function more(n) {
+  const k = Math.max(1, Math.min(MORE, (n | 0) - LEVELS));
+  const T = [
+    // idea, liquid, drops, glass half-width, target, band, sway, sway speed, spill allowed, glass x offset, glasses, seconds, pace, rim height
+    ['two-sway', 'juice', 80, 10, 22, 6, 8, 1.1, 28, 6, 2, 50, 1.04, 108],
+    ['short', 'juice', 80, 10, 30, 7, 0, 0, 22, 6, 1, 30, 1, 130],
+    ['last', 'juice', 44, 11, 34, 6, 0, 0, 6, 6, 1, 30, 1, 108],
+    ['soda-sway', 'soda', 80, 10, 32, 5, 12, 1.4, 16, 6, 1, 40, 0.98, 108],
+    ['honey-two', 'honey', 80, 10, 22, 5, 0, 0, 22, 3, 2, 55, 1, 108],
+    ['soda-small', 'soda', 70, 8, 22, 6, 0, 0, 22, 6, 1, 40, 0.97, 108],
+    ['fast', 'juice', 80, 10, 36, 5, 13, 2.2, 21, 6, 1, 30, 1, 108],
+    ['honey-short', 'honey', 80, 10, 28, 5, 10, 1.2, 12, 3, 1, 45, 1, 128],
+  ][k - 1];
+  const [idea, liquid, drops, gw, target, band, sway, speed, spill, gx, glasses, time, pace, top] = T;
+  return { n: LEVELS + k, idea, liquid, drops, gw, target, band, sway, speed, spill, gx, glasses, time, pace, top };
+}
+
 const GAP = 34; // distance between the two glasses on the belt
 
 export function create(n, seed = 1, opts = {}) {
-  const L = level(n), rand = rng(seed * 7919 + L.n), liq = LIQUIDS[L.liquid];
+  const L = opts.shelf2 ? more(n) : level(n), rand = rng(seed * 7919 + L.n), liq = LIQUIDS[L.liquid];
   if (Number.isInteger(opts.target)) L.target = opts.target;   // the daily pour's line (daily.js)
   const s = {
     L, liq, seed, t: 0, mutate: !!opts.mutate, rs: (seed * 2654435761 + L.n * 97) >>> 0 || 1,
@@ -86,7 +109,7 @@ export function create(n, seed = 1, opts = {}) {
   if (opts.settle) s.settle = 1;
   const phase = rand() * Math.PI * 2;
   for (let i = 0; i < L.glasses; i++)
-    s.glasses.push({ x0: SPOUT.x + L.gx + i * GAP, x: 0, w: L.gw, top: 108, bottom: FLOOR - 2, phase, n: 0, foam: 0 });
+    s.glasses.push({ x0: SPOUT.x + L.gx + i * GAP, x: 0, w: L.gw, top: L.top ?? 108, bottom: FLOOR - 2, phase, n: 0, foam: 0 });
   placeGlasses(s);
   count(s);
   return s;
@@ -131,11 +154,13 @@ export function jugAngle(s) {
   return s.angle < POUR_FROM ? s.angle / POUR_FROM * on * 0.96 : on * 0.96 + (s.angle - POUR_FROM) / (MAX_TILT - POUR_FROM) * (0.55 + 0.04 * on);
 }
 // The surface height of what is left in the jug, in world y, for drawing it level.
-export function jugSurface(s, a = jugAngle(s)) {
+// `free`: let the surface stand above the spout. Tipped past level with much still in it, the jug holds more than fits
+// below its lip (the flow is the thumb's, not gravity's), and clamped to the lip it was drawn empty (2026-12-22).
+export function jugSurface(s, a = jugAngle(s), free = false) {
   const A = s.inJug / s.L.drops * JUG_FULL * 2 * JW * JD;
   let lo = -80, hi = 80;
   for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (jugArea(a, m) > A) lo = m; else hi = m; }
-  return SPOUT.y + Math.max(0, lo);
+  return SPOUT.y + (free ? lo : Math.max(0, lo));
 }
 export function toWorld(s, lx, ly, a = jugAngle(s)) {
   const c = Math.cos(a), n = Math.sin(a), x = lx - JW, y = ly;

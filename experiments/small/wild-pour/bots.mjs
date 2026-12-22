@@ -4,10 +4,11 @@
 //   node bots.mjs --sweep    held-out checks: 64 planner seeds and 500 clumsy-thumb seeds per level, from seed 4201
 //   node bots.mjs --planner-only --from=100 --count=21   all levels on held-out seeds; same 5/6 win-rate check
 //   node bots.mjs --level=6 --from=1 --count=12   one level, with each result and the same win-rate check
+//   node bots.mjs --more [--shelf=11] [--from=1] [--count=6] [--thumbs=200]   only the second shelf (levels 9 to 16)
 // 2026-11-24: the flow now follows the thumb (sim.js), so careful() and the planner aim a pour rate instead of the old
 // "tilt where the juice starts to run". The old clumsy bot and its "late levels at least 0.25 below early levels" check
 // were replaced by the frozen thumb bot (thumb.mjs) and the owner's targets; NOTES.md says why.
-import { create, step, band, LEVELS, digest, glassX, clone, starsFor, POUR_FROM, POUR_FULL, MAX_TILT } from './sim.js';
+import { create, step, band, LEVELS, MORE, digest, glassX, clone, starsFor, POUR_FROM, POUR_FULL, MAX_TILT } from './sim.js';
 import { thumb } from './thumb.mjs';
 
 const MUTATE = process.argv.includes('--mutate');
@@ -104,6 +105,45 @@ function thumbChecks(rates, slack) {
   ok(cliff <= 0.2, `a gentle slope: no step down of more than 20 points (largest ${pct(cliff)})`);
 }
 
+// The second shelf (levels 9 to 16, sim.js `more`): its own lines and checks, after the first shelf's and never mixed
+// into them, so the first shelf's output stays as it was. The planner shows each can be won; the clumsy thumb must find
+// each harder than the first shelf's middle (under 70%) and none hopeless (25% or more).
+function shelf2(from, pcount, tcount, levels = Array.from({ length: MORE }, (_, i) => LEVELS + 1 + i)) {
+  const rates = [];
+  for (const n of levels) {
+    let c = 0, st = 0; const pwhy = {};
+    for (let seed = from; seed < from + pcount; seed++) { const a = play(n, seed, planner(), { shelf2: true }); if (a.won) { c++; st += a.stars; } else pwhy[a.why] = (pwhy[a.why] || 0) + 1; }
+    let wins = 0, stars = 0; const why = {};
+    for (let seed = from; seed < from + tcount; seed++) {
+      const s = play(n, seed, thumb(seed * 1000 + n), { shelf2: true });
+      if (s.won) { wins++; stars += s.stars; }
+      why[s.why + (s.timeUp ? '-time' : '')] = (why[s.why + (s.timeUp ? '-time' : '')] || 0) + 1;
+    }
+    rates.push(wins / tcount);
+    console.log(`level ${n}: planner ${c}/${pcount} (stars ${(c ? st / c : 0).toFixed(2)}${c < pcount ? ' ' + JSON.stringify(pwhy) : ''}); clumsy thumb ${wins}/${tcount} (${(wins / tcount * 100).toFixed(1)}%, stars ${(wins ? stars / wins : 0).toFixed(2)}), seeds ${from}-${from + tcount - 1}; ${JSON.stringify(why)}`);
+    ok(c / pcount >= 5 / 6 - 1e-9, `level ${n}: planner wins at least 5 of 6 (${c}/${pcount})`);
+  }
+  const pct = x => (x * 100).toFixed(1) + '%';
+  ok(Math.max(...rates) < 0.7 && Math.min(...rates) >= 0.25, `second shelf: the clumsy thumb clears every level between 25% and 70% (${pct(Math.min(...rates))} to ${pct(Math.max(...rates))})`);
+  if (levels.length === MORE) {
+    const a = play(LEVELS + 5, 9, thumb(77), { shelf2: true }), b = play(LEVELS + 5, 9, thumb(77), { shelf2: true });
+    ok(digest(a) === digest(b), `second shelf: same seed and inputs, same end state (${digest(a)})`);
+    let idle = 0, dump = 0;
+    for (const n of levels) { if (play(n, 1, () => 0, { shelf2: true }).won) idle++; for (let seed = 1; seed <= 5; seed++) if (play(n, seed, () => MAX_TILT, { shelf2: true }).won) dump++; }
+    ok(idle === 0 && dump <= 2, `second shelf: doing nothing never wins (${idle}), tipping the whole jug wins at most 2 of 40 (${dump})`);
+    for (const n of [LEVELS + 1, LEVELS + 5]) { // the two-glass levels
+      const s = create(n, 4, { mutate: MUTATE, shelf2: true, settle: true }); const pol = careful(); let bad = 0;
+      for (let i = 0; i < 3600 && !s.over; i++) { step(s, pol(s)); if (s.inJug + s.glasses.reduce((a, g) => a + g.n, 0) + s.flying + s.spilled !== s.L.drops) bad++; }
+      ok(bad === 0, `level ${n}: every drop is counted in exactly one place on every step`);
+    }
+  }
+}
+if (process.argv.includes('--more')) {
+  const one = process.argv.find(a => a.startsWith('--shelf='));
+  shelf2(firstSeed, integerArg('count', PSEEDS), integerArg('thumbs', 200), one ? [integerArg('shelf', 9)] : undefined);
+  process.exit(fail ? 1 : 0);
+}
+
 const only = process.argv.find(a => a.startsWith('--level='));
 if (sweep || only || process.argv.includes('--planner-only')) {
   const levels = only ? [integerArg('level', 1)] : Array.from({ length: LEVELS }, (_, i) => i + 1);
@@ -168,5 +208,7 @@ thumbChecks(thumbRates(1, thumbSeeds), 0.04);
   let rises = true; for (let n = lo; n < s.L.target; n++) if (starsAt(n + 1) < starsAt(n)) rises = false;
   ok(starsAt(s.L.target) === 3 && starsAt(lo) === 1 && starsAt(hi) === 1 && rises, `level 1 band ${lo} to ${hi}: stars ${row.join('')} (3 on the line, 1 at the edges, never fewer nearer the line)`);
 }
+// 7. the second shelf (after everything above, which is unchanged)
+shelf2(1, PSEEDS, thumbSeeds);
 console.log(MUTATE ? `mutation run: ${fail} check(s) failed (expected some)` : `${fail} failed`);
 process.exit(fail ? 1 : 0);

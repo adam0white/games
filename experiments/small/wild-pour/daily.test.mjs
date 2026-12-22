@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { dailyPour, dailyBest, validBest, validFirst, firstStart, firstFinish, firstUnknown, FIRST_KEY, DAILY_KEY, TARGETS, TARGETS_FROM, RULES_FROM } from './daily.js';
-import { create, step, starsFor, starsOff, starLimits, level, MAX_TILT } from './sim.js';
+import { dailyPour, dailyBest, validBest, validFirst, firstStart, firstFinish, firstUnknown, streakNow, streakWin, STREAK_KEY, FIRST_KEY, DAILY_KEY, TARGETS, TARGETS_FROM, RULES_FROM } from './daily.js';
+import { create, step, starsFor, starsOff, starLimits, level, more, digest, LEVELS, MORE, MAX_TILT } from './sim.js';
 const a = dailyPour(new Date('2026-11-24T00:00:00Z'));
 assert.deepEqual(a, dailyPour(new Date('2026-11-24T23:59:59Z')));
 assert.notEqual(a.seed, dailyPour(new Date('2026-11-25T00:00:00Z')).seed);
@@ -101,4 +101,37 @@ assert.equal(iv(1410, 1760, true).why, 'over', 'settle: the overpour lands and l
   assert.equal(firstFinish(firstUnknown(s1.record, D), D, 1, end(true, 3, 34)), null, 'an unknown day takes no first try');
   assert.deepEqual(starLimits(9), [3, 6, 9]); assert.deepEqual(starLimits(5), [2, 3, 5]);
 }
-console.log('daily: 22 checks passed (UTC rollover, seed, ranking, failure, stale and malformed saves); first try: counted at start, set once, unknown never made up');
+// Days in a row (2026-12-22): its own key; a win counts once a day, a missed day starts again at 1, the longest is kept,
+// and neither a broken record nor a tab still on an earlier day can write over a later one.
+{
+  assert.equal(STREAK_KEY, 'wild-pour:streak');
+  const d1 = streakWin(null, '2026-12-30');
+  assert.deepEqual(d1, { record: { v: 1, day: '2026-12-30', n: 1, best: 1 }, changed: true });
+  assert.equal(streakWin(d1.record, '2026-12-30').changed, false, 'a second win the same day changes nothing');
+  const d2 = streakWin(d1.record, '2026-12-31'), d3 = streakWin(d2.record, '2027-01-01'); // across a month and a year
+  assert.deepEqual(d3.record, { v: 1, day: '2027-01-01', n: 3, best: 3 });
+  assert.deepEqual(streakNow(d3.record, '2027-01-01'), { n: 3, best: 3, today: true });
+  assert.deepEqual(streakNow(d3.record, '2027-01-02'), { n: 3, best: 3, today: false }, 'the day after: still alive, today not yet won');
+  assert.deepEqual(streakNow(d3.record, '2027-01-03'), { n: 0, best: 3, today: false }, 'a missed day ends the run and keeps the longest');
+  assert.deepEqual(streakWin(d3.record, '2027-01-03').record, { v: 1, day: '2027-01-03', n: 1, best: 3 });
+  assert.equal(streakWin(d3.record, '2026-12-31').changed, false, 'a tab still on an earlier day writes nothing');
+  assert.deepEqual(streakNow(d3.record, '2026-12-31'), { n: 0, best: 3, today: false });
+  for (const bad of [null, 7, 'x', {}, { v: 2, day: '2027-01-01', n: 3, best: 3 }, { v: 1, day: 'soon', n: 3, best: 3 }, { v: 1, day: '2027-01-01', n: 0, best: 3 }, { v: 1, day: '2027-01-01', n: 4, best: 3 }, { v: 1, day: '2027-01-01', n: 1.5, best: 3 }]) {
+    assert.deepEqual(streakNow(bad, '2027-01-01'), { n: 0, best: 0, today: false });
+    assert.deepEqual(streakWin(bad, '2027-01-01').record, { v: 1, day: '2027-01-01', n: 1, best: 1 });
+  }
+}
+// The second shelf leaves the first exactly as it was: the same table, the same pours (digests pinned on the commit
+// before the shelf was added), and no level number of the first shelf reaches the second.
+{
+  const PINNED = ["25:0:55:true:true:1:3652451167", "24:0:56:true:false:0:1796129919", "36:0:44:true:true:2:1574314013", "29:10:41:true:true:1:4223909506", "52:0:28:true:false:0:1152725514", "19:8:53:true:false:0:4203813929", "20:0:40:true:true:2:1705297060", "19:0:51:true:true:2:195245359"];
+  assert.equal(LEVELS, 8); assert.equal(MORE, 8);
+  assert.deepEqual(level(9), level(8), 'level() still stops at 8');
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(n => more(LEVELS + n).n), [9, 10, 11, 12, 13, 14, 15, 16]);
+  const run = (n, opts) => { const s = create(n, 3, opts); for (let i = 0; i < 60 * 70 && !s.over; i++) step(s, i % 200 < 110 ? 1.4 + (i % 37) / 60 : 0); return digest(s); };
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(n => run(n, { settle: true })), PINNED, 'first-shelf pours are unchanged');
+  assert.equal(create(8, 3, {}).glasses[0].top, 108);
+  assert.equal(create(10, 3, { shelf2: true }).glasses[0].top, 130, 'the short glass has a lower rim');
+  assert.notEqual(run(16, { settle: true, shelf2: true }), run(8, { settle: true }));
+}
+console.log('daily: 22 checks passed (UTC rollover, seed, ranking, failure, stale and malformed saves); first try: counted at start, set once, unknown never made up; days in a row; second shelf leaves the first unchanged');

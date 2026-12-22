@@ -83,3 +83,25 @@ export function firstUnknown(previous, day) {
   if (previous && typeof previous === 'object' && typeof previous.day === 'string' && previous.day !== day) return null;
   return { v: 1, day, tries: validFirst(previous, day)?.tries ?? 1, unknown: true };
 }
+
+// ---------- days in a row (2026-12-22). A day counts when any try of its daily wins: the widest rule, so it says
+// nothing on which try the daily records (lab-3byo). Key wild-pour:streak, format v1 { v: 1, day, n, best }:
+// `day` the last day won, `n` the run ending that day, `best` the longest run on this device. Nothing else reads it.
+export const STREAK_KEY = 'wild-pour:streak';
+const dayBefore = day => new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+const validStreak = v => v?.v === 1 && typeof v.day === 'string' && DAY.test(v.day) && Number.isInteger(v.n) && v.n >= 1 && Number.isInteger(v.best) && v.best >= v.n ? v : null;
+// The run as it stands on `day`: alive when the last win was today or yesterday; `today` says today is already won.
+export function streakNow(value, day) {
+  const v = validStreak(value);
+  if (!v || v.day > day) return { n: 0, best: v ? v.best : 0, today: false };
+  if (v.day === day) return { n: v.n, best: v.best, today: true };
+  return { n: v.day === dayBefore(day) ? v.n : 0, best: v.best, today: false };
+}
+// A daily win on `day`. changed: false when the day is already counted or the stored record is of a later day
+// (a tab still on yesterday's pour must not write over today's).
+export function streakWin(value, day) {
+  const v = validStreak(value);
+  if (v && v.day >= day) return { record: v, changed: false };
+  const n = v && v.day === dayBefore(day) ? v.n + 1 : 1;
+  return { record: { v: 1, day, n, best: Math.max(n, v ? v.best : 0) }, changed: true };
+}
