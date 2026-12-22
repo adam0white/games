@@ -317,6 +317,7 @@ async function run(profile, origin) {
     await fits(page, 'pause');
     const opening = await state(page);
     assert.equal(opening.level, 1);
+    assert.match(await page.locator('#field').getAttribute('aria-label'), /Hold sand still in midair to pour/);
     assert.equal(opening.unlocked, 1);
     assert.equal(await page.locator('#to-garden').isVisible(), false, 'the garden button waits for bed 1');
     await capture(page, name, '01-lamp');
@@ -435,9 +436,12 @@ async function run(profile, origin) {
     assert.equal((await state(page)).unlocked, 5, 'the sieve sorts the sand');
     await tap(page, 'next');
     await screen(page, 'play');
-    await tap(page, 'to-garden');
+    await step('Open the garden from bed 5', () => tap(page, 'to-garden'));
     await screen(page, 'play');
     assert.equal((await state(page)).level, 0);
+    const gardenLabel = await page.locator('#field').getAttribute('aria-label');
+    assert.match(gardenLabel, /Space lowers or lifts the rake/);
+    assert.doesNotMatch(gardenLabel, /pour/i);
     assert.equal((await state(page)).score, 0);
     assert.ok(await page.locator('#share').isVisible(), 'the garden offers its picture');
     await stroke(24, 80, 40, 139, { steps: 28, curve: 8 });

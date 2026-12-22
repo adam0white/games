@@ -909,6 +909,16 @@ function updateGoal() {
 const gated = () => !daily && !c.practice && !inShift() && run.outcome === 'solved' && c.level < CASES.length && profile.level <= c.level
   && !opens(c.level, profile.stars);
 
+function solvedLabel() {
+  const person = cast[c.culprit];
+  const lie = decidingMark(person.id);
+  const label = t('solvedResult', {
+    name: t(person.species), time: formatTime(lie.beat),
+    claimed: roomName(lie.room), actual: roomName(c.frames[lie.beat][person.id].room),
+  });
+  return inShift() ? label : `${label} ${starLabel(run.stars)}.`;
+}
+
 function showResult(solved) {
   $('result').textContent = t(solved ? 'caught' : 'retry');
   updateGoal();
@@ -921,7 +931,7 @@ function showResult(solved) {
   $('again').classList.toggle('primary', !solved);
   $('share').classList.toggle('primary', !$('share').hidden);
   $('endMenu').classList.toggle('primary', solved && $('next').hidden && $('share').hidden);
-  $('resultArt').setAttribute('aria-label', solved ? t('result') : [t('wrongResult', { n: number(run.rejected.length) }),
+  $('resultArt').setAttribute('aria-label', solved ? solvedLabel() : [t('wrongResult', { n: number(run.rejected.length) }),
     lossReveal ? t('liarShown') : ''].join(' ').trim());
   resultStart = performance.now();
   drawResult();

@@ -5,7 +5,7 @@ import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
 import { today as dailiesNow, dailyDateKey, utcDay, utcDate, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
-import { model, fetchPulse, el } from './pulse.js';
+import { model, fetchPulse, el, scoreRefresh, onScoreReturn } from './pulse.js';
 import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
 import { rooms } from '/all/rooms.js';
@@ -108,18 +108,18 @@ const room = rooms({ room: 'today', lang, pick: code => {
   const url = new URL(location.href); if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url); }
   draw();
 } });
-const loadPulse = () => fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawRiver(); });
+const loadPulse = scoreRefresh(() => fetchPulse(), p => {
+  pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawRiver();
+});
 // Back from a game, or the page shown again: the save may have changed, and past midnight UTC the best is a new day's.
 function refresh() {
-  readDevice(); draw();
-  if (pulse?.day && pulse.day !== utcDay()) { pulse = null; pulseState = 'waiting'; drawRiver(); loadPulse(); }
+  if (pulse?.day !== utcDay()) { pulse = null; pulseState = 'waiting'; }
+  readDevice(); draw(); loadPulse();
 }
-addEventListener('pageshow', e => { if (e.persisted) refresh(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+onScoreReturn(document, refresh);
 setInterval(() => { if (dailyDateKey() !== shownDay) refresh(); else drawNewAt(); }, 30e3);
 
-readDevice(); draw();
-loadPulse();
+refresh();
 
 // For checks (experiments/kit/check/pages.mjs).
 window.todayState = () => ({ lang: lang(), pulse: pulseState, dailies: state.map(d => ({ slug: d.slug, done: d.done, locked: d.locked, seen: d.seen, best: d.best })) });

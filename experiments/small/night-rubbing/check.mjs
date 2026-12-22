@@ -516,6 +516,57 @@ async function reviewFixes({ device }, browser) {
     await nameDaily(page, 'Fern frond', 0);
     assert.deepEqual(await savedDaily(page), { day: '2026-12-04', v: 'name', stars: 2, tries: 1 }, 'an older day leaves the newer record');
     await page.close(); }
+  // Survey: tear the centre, then sweep from the top, crossing the hidden snail on the left.
+  await reset();
+  { const page = await open('');
+    await rub(page, Array.from({ length: 15 }, (_, i) => i % 2 ? 'ArrowLeft' : 'ArrowRight'));
+    const sweep = (from, to) => page.evaluate(([from, to]) => {
+      const move = (key, n) => { for (let i = 0; i < n; i++) window.dispatchEvent(new KeyboardEvent('keydown', { key })); };
+      if (!from) { move('ArrowUp', 7); move('ArrowLeft', 10); }
+      for (let row = from; row < to; row++) {
+        if (row) move('ArrowDown', 1);
+        move(row % 2 ? 'ArrowLeft' : 'ArrowRight', 10);
+      }
+    }, [from, to]);
+    await sweep(0, 5);
+    const slot = page.locator('#finds i').last();
+    const fill = await slot.evaluate(el => parseFloat(el.style.getPropertyValue('--found')));
+    assert.ok(fill > 0 && fill < 100 && await slot.textContent() === '?', 'partial find fills its circle without revealing the species');
+    assert.match(await slot.evaluate(el => getComputedStyle(el).backgroundImage), /conic-gradient/);
+    await sweep(5, 18);
+    assert.equal(await slot.locator('.silhouette').count(), 1, 'the completed find shows its silhouette');
+    await step('lift the torn survey print', () => page.locator('#next').tap());
+    const filed = await state(page);
+    assert.ok(filed.lifted && filed.tears > 0 && filed.smudge === 0 && filed.stars === 1);
+    const saved = await page.evaluate(() => {
+      const print = JSON.parse(localStorage.getItem('night-rubbing:print:1:survey'));
+      return [print.torn?.length, print.stars, print.smudge];
+    });
+    assert.deepEqual(saved, [filed.tears, filed.stars, filed.smudge], 'the print carries its own damage and grade');
+    await step('open the second plate', () => page.locator('#next').tap());
+    await step('reopen the torn print from the drawer', () => page.locator('#collection button').first().tap());
+    const reopened = await state(page);
+    assert.deepEqual([reopened.tears, reopened.stars], [filed.tears, filed.stars]);
+    await page.evaluate(() => {
+      const fill = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+        if (text.includes('Carbon Cabinet')) window.caption = text;
+        return fill.call(this, text, ...args);
+      };
+      navigator.canShare = () => true;
+      navigator.share = async data => { window.sharedText = data.text; };
+    });
+    await step('share the reopened print', () => page.locator('#share').tap());
+    await page.waitForFunction(() => window.sharedText);
+    for (const text of await page.evaluate(() => [window.caption, window.sharedText])) assert.match(text, /★☆☆/);
+    await page.evaluate(() => {
+      const key = 'night-rubbing:print:1:survey', { grain, marks, coverage, distance, red, v } = JSON.parse(localStorage.getItem(key));
+      localStorage.setItem(key, JSON.stringify({ grain, marks, coverage, distance, red, v }));
+    });
+    await page.reload();
+    await screen(page, 'play');
+    assert.equal((await state(page)).stars, filed.stars, 'a legacy print keeps its recorded grade');
+    await page.close(); }
   // F16: a hover over the sheet keeps the first-use help; the first stroke that marks the paper retires it.
   { const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     await answerLab(fresh, origin);

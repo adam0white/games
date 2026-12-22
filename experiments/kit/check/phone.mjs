@@ -346,7 +346,7 @@ async function hinted(page, g) {
   const label = page.locator(`${selector} .label`).first();
   const knob = page.locator(`${selector} ${g.point ?? '.knob'}`).first();
   assert.equal(await label.evaluate(el => getComputedStyle(el).display), 'none', 'hint: no words while it moves');
-  if (!g.timing?.result) {
+  if (!g.timing?.result && !g.noAutoPause) {
     await page.evaluate(() => dispatchEvent(new Event('blur')));
     if (g.waitHintState) await until(page, sel => !document.querySelector(sel), 'hint: hidden under the pause card', 8000, visible);
     else { await sleep(200); assert.equal(await on(), false, 'hint: hidden under the pause card'); }
@@ -1736,7 +1736,7 @@ const GAMES = {
   // Story cards and guided training come before the idle hint and do its job: the hint is checked with both off.
   'hint defence': page => hinted(page, { path: '/defence/', play: '#play', resume: '#resume', key: 'defence:hint', seed: { 'defence:set:story': 'off', 'defence:set:training': 'off' }, delay: 3000, moved: () => window.defenceState().sel !== null, legacy: { 'defence:run:v1': JSON.stringify({ v: 1 }) } }),
   // Know Each Other: the hint points at Ready on the first hand-over; a tap on it starts the first answer.
-  'hint pair': page => hinted(page, { path: '/pair/', play: '#play', resume: '#resume', key: 'pair:hint', delay: 3000, canvas: '#ready', releaseInput: true, waitInput: true, moved: () => window.pairState().phase === 'answer', legacy: { 'pair:prefs': '{"v":1,"sound":true,"games":1}' } }),
+  'hint pair': page => hinted(page, { path: '/pair/', play: '#play', resume: '#resume', key: 'pair:hint', delay: 3000, canvas: '#ready', noAutoPause: true /* a hand-off no longer pauses when the page loses focus (PR 1074) */, releaseInput: true, waitInput: true, moved: () => window.pairState().phase === 'answer', legacy: { 'pair:prefs': '{"v":1,"sound":true,"games":1}' } }),
   'hint borrowed': page => hinted(page, { path: '/borrowed/', play: '#play', resume: '#resume', key: 'borrowed:hint', delay: 3000, moved: () => window.borrowedState().touched, legacy: { 'borrowed-save': '{"v":1,"sound":true,"best":530,"runs":4,"gallery":{"busker":1},"daily":{},"taught":1}' } }),
   'hint ducklings': page => hinted(page, { path: '/ducklings/', play: '#play', resume: '#resume', key: 'ducklings:hint', delay: 3000, before: () => window.ducklingsState().rollCalls, moved: n => window.ducklingsState().rollCalls > n, legacy: { 'ducklings-save': '{"v":1,"sound":true,"opened":2,"stars":{"1":2},"best":{"1":140},"endless":0,"home":2,"album":{},"taught":true}' } }),
   'hint grapevine': page => hinted(page, { path: '/grapevine/?level=2', play: '#play', resume: '#resume', key: 'grapevine:hint', delay: 3000, moved: () => window.grapevineState().touched, legacy: { 'grapevine-save': '{"v":1,"sound":true,"best":{"1":3},"opened":2,"daily":{}}' } }),

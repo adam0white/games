@@ -23,9 +23,15 @@ const lineOf = c => t(`meadow.${c.up ? 'up' : 'down'}.${traitKey(c.trait, c.sign
 
 export function meadowPage({ show, say, portrait, rec, mode, persist = true }) {
   let M = MW.cleanMeadow(readJson(MW.MEADOW_KEY, null)), T = MW.newTally(), live = null, fresh = [], hidden = 0, startsNow = false, revive = false, sure = 0;
-  const store = () => { if (persist) writeJson(MW.MEADOW_KEY, M); };
+  let savedRuns = M.runs;
+  const store = () => { if (persist && writeJson(MW.MEADOW_KEY, M)) savedRuns = M.runs; };
   // a run ends: count it, keep the meadow, record the numbers, and keep what changed for the card
   function end(why) {
+    // Count this run on top of any runs another tab has finished since we opened.
+    if (persist && T.time >= MW.MIN_RUN) {
+      const disk = readJson(MW.MEADOW_KEY);
+      if (disk && disk.runs !== savedRuns) { M = MW.cleanMeadow(disk); savedRuns = M.runs; } // unchanged disk: keep any unsaved local run
+    }
     const r = MW.advance(M, T); T = MW.newTally(); if (!r.counted) return false;
     const was = M.runs; M = r.meadow; store();
     rec.event('meadow', { why, ...MW.summary(M) }); // numbers only: generation, species changed, mean and largest of each trait

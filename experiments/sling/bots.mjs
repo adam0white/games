@@ -44,6 +44,16 @@ const throwAt = (s, dx, dy, kind = 'd') => { choose(s, kind); launch(s, dx, dy);
   launch(s, x - flower.x, y - (flower.y - 20));
   resolve(s);
   check(remaining(s) === 1, 'copying the tutorial finger lands on the first patch');
+
+  // Compare the visible power ring for a keyboard pull with a finger at the same extension.
+  const aim = page.slice(page.indexOf('  const aim = finger'), page.indexOf('  for (const b of [s.seed, s.wseed])'));
+  function ring(dy, keyed) {
+    const pull = { dx: 0, dy }, g = { setLineDash() {}, beginPath() {}, arc() {}, stroke() { this.ink = this.strokeStyle; } };
+    runInNewContext(aim, { s: create(level(0)), screen: 'play', keyed, keyAim: pull, finger: keyed ? null : pull,
+      g, TAU: 2 * Math.PI, MAX_PULL, busy, preview, set: { get: () => 'full' }, ellipse() {}, line() {}, seedArt() {} });
+    return g.ink;
+  }
+  check(ring(MAX_PULL, true) === ring(MAX_PULL, false) && ring(MAX_PULL, true) !== ring(80, true), 'keyboard aim lights the same ring at full power');
 }
 
 // ---- 1. Rule probes: explicit small gardens with outcomes stated here, not read from the rules.

@@ -224,6 +224,7 @@ try {
   await step('first visit through the daily link', async () => {
     const page = await open({ query: '?daily=1&lang=en', date: '2026-12-03' });
     assert.equal(await page.textContent('#goal'), tables.en.goalWeedSoon);
+    assert.match(await page.textContent('#goal'), /Lamplight speeds up bindweed/);
     const field = page.locator('#field'), before = await field.boundingBox();
     await step('drag the lamp while the warning changes', async () => {
       await page.mouse.move(...await px(page, { x: 150, y: 300 }));
@@ -255,6 +256,7 @@ try {
   await step('bed 3 keyboard reach and Turkish key line', async () => {
     const page = await open({ query: '?keys=1&lang=tr', storage: { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 3, level: 3 }) } });
     assert.equal(await page.textContent('#goal'), tables.tr.goalWeedRight);
+    assert.match(await page.textContent('#goal'), /Lamba ışığı .*sarmaşığı hızlandırır/);
     const field = await page.locator('#field').boundingBox(), line = page.locator('.kit-keys.assist');
     assert.equal(await line.textContent(), tables.tr.keys);
     assert.ok((await line.boundingBox()).y >= field.y + field.height, 'keys below the glass');
@@ -301,8 +303,9 @@ try {
     said.push(`skilled, mouse only (${engineName}): ${line.join(' ')}`);
     if (beds.includes(3)) {
       const p2 = await open({ storage: { 'night-vine:garden': JSON.stringify({ v: 1, unlocked: 15, level: 3 }), 'night-vine:hint': '1' } });
-      const s = await playBed(p2, 'walker', 3);
+      const s = await step('bed 3: follow the vine without cutting', () => playBed(p2, 'walker', 3));
       assert.equal(s.status, 'choked', 'never cutting loses bed 3 with the mouse');
+      await p2.waitForFunction(text => document.getElementById('goal').textContent === text, tables.en.choked, { timeout: 2000 });
       await p2.waitForFunction(() => window.vineState().screen === 'result');
       assert.equal(await p2.textContent('#resultTitle'), tables.en.choked);
       await shot(p2, 'bed-3-choked');
