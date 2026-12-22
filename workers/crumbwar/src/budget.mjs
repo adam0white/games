@@ -6,15 +6,15 @@ function unavailable() {
   const now = Date.now();
   if (now - loggedAt >= MINUTE) {
     loggedAt = now;
-    console.error(new Error('Room ledger unavailable. Admissions remain open.'));
+    console.error(new Error('Room ledger unavailable. Keeping the last verdict.'));
   }
 }
 
-async function withDeadline(read) {
+async function readStatus(binding) {
   let timeout;
   try {
     return await Promise.race([
-      read(),
+      binding.getByName('global').status(),
       new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Ledger timeout')), 2000); }),
     ]);
   } catch {
@@ -25,33 +25,41 @@ async function withDeadline(read) {
   }
 }
 
-export function budgetStatus(env) {
-  return withDeadline(() => env.ROOM_LEDGER.getByName('global').status());
-}
-
 function closure(state) {
   return state?.reason && Date.now() < state.until ? { reason: state.reason, until: state.until } : null;
 }
 
-// undefined needs a read. null is a settled open verdict.
-export function cachedAdmission(env) {
-  const entry = cache.get(env.ROOM_LEDGER), now = Date.now();
-  if (entry && now >= entry.at && now < entry.until) return entry.closed;
+// Keep only settled data and a flag across requests. The request that starts
+// a refresh owns its RPC and deadline. No other request waits on its promise.
+export function budgetStatus(env, ctx) {
+  const binding = env.ROOM_LEDGER;
+  if (!binding) return null;
+  let entry = cache.get(binding);
+  if (!entry) {
+    entry = { state: null, refreshAt: 0, readingAt: 0 };
+    cache.set(binding, entry);
+  }
+  const now = Date.now();
+  if (entry.state?.reason && now >= entry.state.until) entry.state = null;
+  // A refresh whose request was cancelled may never settle. Let another start after 5 s.
+  if ((!entry.readingAt || now - entry.readingAt > 5000) && (!entry.state || now >= entry.refreshAt)) {
+    entry.readingAt = now;
+    const task = readStatus(binding).then(state => {
+      if (entry.readingAt === now) entry.readingAt = 0;
+      if (!state || (state.reason && !closure(state))) return;
+      entry.state = state;
+      entry.refreshAt = now + Math.min(30_000, DAY - now % DAY);
+    });
+    ctx?.waitUntil(task);
+  }
+  return entry.state;
 }
 
-// A request owns its deadline. Only a successful read can populate the cache.
-export async function admission(env) {
-  const cached = cachedAdmission(env);
-  if (cached !== undefined) return cached;
-  const binding = env.ROOM_LEDGER, at = Date.now();
-  const state = await budgetStatus(env);
-  const closed = closure(state);
-  if (!state || (state.reason && !closed)) return null;
-  const latest = cache.get(binding);
-  if (!latest || latest.at <= at) {
-    cache.set(binding, { at, until: at + Math.min(30_000, DAY - at % DAY), closed });
-  }
-  return closed;
+// For the authenticated metrics and status answers only: a fresh read, awaited.
+export const budgetTotals = env => env.ROOM_LEDGER ? readStatus(env.ROOM_LEDGER) : null;
+
+export function admission(env, ctx) {
+  return closure(budgetStatus(env, ctx));
 }
 
 export class RoomClock {
@@ -68,28 +76,18 @@ export class RoomClock {
     return this.verdict;
   }
 
-  // Bypass the Worker's cache. The deadline includes waiting for an outstanding
-  // report. A timed-out RPC still owns the slot until it actually settles.
-  async recheck() {
-    const previous = this.closed;
-    if (!previous) return null;
-    const state = await withDeadline(async () => {
-      while (this.sending && this.closed === previous) await this.sending;
-      if (this.closed !== previous) return this.closed;
-      this.reading ??= this.readStatus().finally(() => this.release('reading'));
-      return this.reading;
-    });
-    if (this.closed === previous) this.verdict = closure(state);
-    return this.closed;
-  }
-
-  async readStatus() {
-    try {
-      return await this.host.env.ROOM_LEDGER.getByName('global').status();
-    } catch {
-      unavailable();
-      return null;
+  // Refuse this fresh seat immediately. A raised limit can reopen the next
+  // attempt even if the last session's final report is still outstanding.
+  admission() {
+    const closed = this.closed;
+    if (closed && !this.reading) {
+      this.reading = true;
+      this.host.ctx.waitUntil(readStatus(this.host.env.ROOM_LEDGER).then(state => {
+        this.reading = false;
+        if (state && this.closed === closed) this.verdict = closure(state);
+      }));
     }
+    return closed;
   }
 
   start() {
@@ -119,17 +117,17 @@ export class RoomClock {
       this.host.ctx.storage.kv.put('roomTime', this.record);
       this.savedAt = now;
     }
-    if (this.sending || this.reading) {
+    if (this.sending) {
       if (stop) this.finalDue = true;
-      return this.sending ?? this.reading;
+      return this.sending;
     }
     return this.send();
   }
 
-  // A stop during either call queues just the final report. Minute ticks
+  // A stop during a report queues just the final report. Minute ticks
   // need no queue because every report includes the whole total.
-  release(slot) {
-    this[slot] = null;
+  release() {
+    this.sending = null;
     if (this.finalDue) {
       this.finalDue = false;
       this.send();
@@ -137,13 +135,13 @@ export class RoomClock {
   }
 
   send() {
-    this.sending = this.report().catch(error => console.error(error)).finally(() => this.release('sending'));
+    this.sending = this.report().catch(error => console.error(error)).finally(() => this.release());
     this.host.ctx.waitUntil(this.sending);
     return this.sending;
   }
 
   async report() {
-    const { generation, host } = this;
+    const { generation, host, verdict } = this;
     let state;
     try {
       state = await host.env.ROOM_LEDGER.getByName('global').report({
@@ -153,7 +151,8 @@ export class RoomClock {
       unavailable();
       return;
     }
-    if (generation !== this.generation) return;
+    // A newer status read may have cleared or replaced the closure.
+    if (generation !== this.generation || verdict !== this.verdict) return;
     const closed = closure(state);
     if (closed && closed.reason !== this.closed?.reason) {
       this.verdict = closed;

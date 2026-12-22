@@ -218,23 +218,10 @@ export class HaulRoom {
     this.report();
   }
 
-  maybeRematch(checked = false) {
+  maybeRematch() {
     const voters = [...this.clients.values()];
     if (!this.state?.result || !voters.length || this.ghosts.size || !voters.every(c => c.again)) return false;
     if (this.host.clock.closed) return false;
-    // Early rounds can end before the first minute report. Charge elapsed
-    // time on a vote. The existing vote timer lets play continue if the RPC stalls.
-    if (!checked && this.host.env.ROOM_LEDGER) {
-      if (!this.checkUntil) {
-        this.checkUntil = Date.now() + 2000;
-        const state = this.state;
-        this.host.ctx.waitUntil(this.host.clock.flush().then(() => {
-          this.checkUntil = null;
-          if (this.state === state) this.maybeRematch(true);
-        }));
-      }
-      if (Date.now() < this.checkUntil) return false;
-    }
     this.reset(voters.every(c => c.cloth));
     this.broadcast();
     this.start();

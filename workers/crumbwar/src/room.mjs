@@ -83,10 +83,8 @@ export class Room extends DurableObject {
     const mode = q.has('mode') ? q.get('mode') : 'classic';
     // Haul tokens and explicit Crumbwar claims must match a seat or return 410.
     const claim = q.get('resume') && (isHaulMode(mode) || q.get('explicit') === '1');
-    if (!claim && this.clock.closed) {
-      const closed = await this.clock.recheck();
-      if (closed) return new Response(null, { status: 403, headers: { 'X-Room-Budget': JSON.stringify(closed) } });
-    }
+    const closed = !claim && this.clock.admission();
+    if (closed) return new Response(null, { status: 403, headers: { 'X-Room-Budget': JSON.stringify(closed) } });
     if (isHaulMode(mode)) {
       if (this.mode && this.mode !== mode) return new Response('mode', { status: STALE_ROOM_STATUS });
       this.mode = mode;

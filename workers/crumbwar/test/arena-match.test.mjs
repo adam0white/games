@@ -522,10 +522,10 @@ for (const reconnect of [false, true]) test(reconnect
     a.advance(13_500, [left]);
     assert.equal(a.claim.expiresAt - Date.now(), 1500);
   }
-  const status = t.mock.fn(() => {
-    queueMicrotask(() => a.advance(2000, [left]));
-    return new Promise(() => {});
-  });
+  t.mock.method(console, 'error', () => {});
+  // No time advances until both lobby calls and the socket upgrade return.
+  // An awaited refresh would leave the test pending with the fake clock stopped.
+  const status = t.mock.fn(() => new Promise(() => {}));
   a.env.ROOM_LEDGER = { getByName: () => ({ status }) };
   a.env.ARENA_MATCH = { getByName: () => a.match };
   a.env.ARENA_SECRET = crypto.randomUUID();
@@ -543,7 +543,7 @@ for (const reconnect of [false, true]) test(reconnect
   assert.equal(a.saved.phase, 'running');
   if (reconnect) assert.equal(a.match.remaining[1], 1500);
   else assert.equal(left.frames()[0].state.tick, 0);
-  assert.equal(status.mock.callCount(), 0);
+  assert.equal(status.mock.callCount(), 1, 'both lobby calls shared a single stalled refresh');
 });
 
 test('Arena counts waiting, grace and delayed settlement and finishes a round after closure', async t => {

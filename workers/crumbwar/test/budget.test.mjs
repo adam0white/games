@@ -63,11 +63,16 @@ function sockets(t) {
     else delete globalThis.WebSocketPair;
   });
 }
-const fetchGame = (env, path, continent = 'NA') => {
+const fetchGame = (env, path, continent = 'NA', ctx) => {
   const request = new Request('https://game.test' + path, { headers: { Origin: 'https://game.test', Upgrade: 'websocket' } });
   request.cf = { continent };
-  return worker.fetch(request, env);
+  return worker.fetch(request, env, ctx);
 };
+
+function background() {
+  const tasks = [];
+  return { tasks, waitUntil(task) { tasks.push(task); }, async drain() { await Promise.all(tasks.splice(0)); } };
+}
 
 test('all newly reported time goes to the UTC day of arrival, even across a reset', t => {
   const { object, make, db } = ledger(t, midnight - 8750);
@@ -125,6 +130,9 @@ test('the daily limit closes admission before assignment in every mode and regio
   // Without the guard this path would be admitted.
   env.ROOM = { idFromName: n => n, get: () => ({ fetch: () => new Response('joined') }) };
   chargeHours(object, DAY_ROOM_HOURS);
+  const ctx = background();
+  assert.equal(admission(env, ctx), null);
+  await ctx.drain();
   for (const mode of ['classic', 'feast', 'rush', 'haul', 'haul-practice']) {
     const path = mode.startsWith('haul') ? '/haul/socket' : '/crumbwar/play';
     for (const continent of ['NA', 'SA', 'EU', 'AF', 'AS', 'OC']) {
@@ -159,6 +167,9 @@ test('month closure persists across days and resets at the UTC year boundary', a
   assert.equal(object.status().monthHours, MONTH_ROOM_HOURS);
   t.mock.timers.tick(day);
   assert.equal(object.status().dayHours, 0);
+  const ctx = background();
+  admission(env, ctx);
+  await ctx.drain();
   const response = await fetchGame(env, '/haul/socket');
   assert.deepEqual(response.webSocket, { code: 4030, reason: JSON.stringify(monthly) });
   t.mock.timers.setTime(jan + 2000);
@@ -168,50 +179,135 @@ test('month closure persists across days and resets at the UTC year boundary', a
   assert.equal(state.dayHours, state.monthHours);
 });
 
-test('admission caches only settled verdicts for 30 seconds at most and never past UTC midnight', async t => {
-  const { env, object } = ledger(t, noon + 12 * hour - 40_000);
+test('cold joins share one background read and the next join observes its closure', async t => {
+  const { env, object } = ledger(t);
+  sockets(t);
+  const ctx = background(), read = Promise.withResolvers();
+  const status = t.mock.method(object, 'status', () => read.promise);
+  const assign = t.mock.fn(() => 'enam-0');
+  env.DIRECTORY = { getByName: () => ({ assign }) };
+  env.ROOM = { idFromName: n => n, get: () => ({ fetch: () => new Response('joined') }) };
+  const enter = () => fetchGame(env, '/crumbwar/play', 'NA', ctx);
+  assert.equal(await (await enter()).text(), 'joined');
+  assert.equal(ctx.tasks.length, 1);
+  assert.equal(await (await enter()).text(), 'joined');
+  assert.equal(status.mock.callCount(), 1);
+  read.resolve(daily);
+  await ctx.drain();
+  assert.equal((await enter()).webSocket.reason, JSON.stringify(daily));
+  assert.equal(assign.mock.callCount(), 2);
+  assert.equal(status.mock.callCount(), 1);
+});
+
+test('operator status and metrics read fresh totals and give up on a stalled ledger after two seconds', async t => {
+  const { env, object } = ledger(t);
+  const status = t.mock.method(object, 'status', () => new Promise(() => {}));
+  env.LOADTEST_KEY = crypto.randomUUID();
+  const get = endpoint => fetchGame(env, '/crumbwar/api/' + endpoint + '?lt=' + env.LOADTEST_KEY);
+  const expire = async pending => {
+    while (status.mock.callCount() === calls) await new Promise(resolve => setImmediate(resolve));
+    calls++;
+    t.mock.timers.tick(2000);
+    return pending;
+  };
+  let calls = 0;
+  assert.equal((await expire(get('status'))).headers.get('X-Room-Budget'), 'null');
+  assert.equal((await (await expire(get('metrics'))).json()).budget, null);
+  // Each answer is a new read, so a change shows at once and not after the 30-second cache.
+  for (const state of [daily, { open: true }]) {
+    status.mock.mockImplementation(() => state);
+    assert.deepEqual((await (await get('metrics')).json()).budget, state);
+  }
+});
+
+test('a refresh that never settles lets another start after five seconds', async t => {
+  const { env, object } = ledger(t);
+  const ctx = background();
+  const status = t.mock.method(object, 'status', () => daily);
+  status.mock.mockImplementationOnce(() => new Promise(() => {}));
+  // A cancelled request loses its deadline timer too.
+  const timer = t.mock.method(globalThis, 'setTimeout', () => 0);
+  assert.equal(admission(env, ctx), null);
+  timer.mock.restore();
+  ctx.tasks.length = 0;
+  t.mock.timers.tick(5000);
+  assert.equal(admission(env, ctx), null);
+  assert.equal(status.mock.callCount(), 1);
+  t.mock.timers.tick(1);
+  assert.equal(admission(env, ctx), null);
+  assert.equal(status.mock.callCount(), 2);
+  await ctx.drain();
+  assert.deepEqual(admission(env, ctx), daily);
+});
+
+test('one 30-second cache window per isolate, then the first refresh learns the limit', async t => {
+  const { env, object } = ledger(t, midnight - 40_000);
+  const ctx = background();
   const reads = t.mock.method(object, 'status');
-  assert.deepEqual(await Promise.all([admission(env), admission(env)]), [null, null]);
-  assert.equal(await admission(env), null);
-  assert.equal(reads.mock.callCount(), 2);
+  assert.equal(admission(env, ctx), null);
+  await ctx.drain();
+  assert.equal(admission(env, ctx), null);
+  assert.equal(reads.mock.callCount(), 1);
   chargeHours(object, DAY_ROOM_HOURS);
   t.mock.timers.tick(29_999);
-  assert.equal(await admission(env), null);
+  assert.equal(admission(env, ctx), null);
+  assert.equal(ctx.tasks.length, 0);
   t.mock.timers.tick(1);
-  assert.deepEqual(await admission(env), daily);
+  assert.equal(admission(env, ctx), null);
+  assert.equal(ctx.tasks.length, 1);
+  await ctx.drain();
+  assert.deepEqual(admission(env, ctx), daily);
   t.mock.timers.tick(10_000);
-  assert.equal(await admission(env), null);
+  assert.equal(admission(env, ctx), null);
+  assert.equal(ctx.tasks.length, 1);
+  await ctx.drain();
 });
 
-test('cancelling a stale read cannot cancel a concurrent admission or cache a failure', async t => {
+test('a cancelled refresh keeps the last closure and the next attempt retries', async t => {
   const { env, object } = ledger(t);
-  const first = new AbortController();
-  const status = t.mock.method(object, 'status', () => daily);
-  status.mock.mockImplementationOnce(() => new Promise((_, reject) => {
-    first.signal.addEventListener('abort', () => reject(first.signal.reason));
-  }));
-  const cancelled = admission(env);
-  const other = admission(env);
-  first.abort();
-  assert.equal(await cancelled, null);
-  assert.deepEqual(await other, daily);
-  assert.deepEqual(await admission(env), daily);
+  const ctx = background(), read = Promise.withResolvers();
+  const status = t.mock.method(object, 'status', () => ({ open: true }));
+  status.mock.mockImplementationOnce(() => daily);
+  admission(env, ctx);
+  await ctx.drain();
+  t.mock.timers.tick(30_000);
+  status.mock.mockImplementationOnce(() => read.promise);
+  assert.deepEqual(admission(env, ctx), daily);
+  assert.deepEqual(admission(env, ctx), daily);
   assert.equal(status.mock.callCount(), 2);
+  read.reject(new Error('cancelled'));
+  await ctx.drain();
+  assert.deepEqual(admission(env, ctx), daily);
+  await ctx.drain();
+  assert.equal(admission(env, ctx), null);
+  assert.equal(status.mock.callCount(), 3);
 });
 
-test('each stale admission has its own two-second deadline', async t => {
-  const { env, object } = ledger(t);
-  t.mock.method(object, 'status', () => new Promise(() => {}));
-  const first = admission(env);
+test('one two-second background deadline preserves closure until expiry and ignores late replies', async t => {
+  const { env, object } = ledger(t, midnight - 33_000);
+  const ctx = background(), read = Promise.withResolvers();
+  const status = t.mock.method(object, 'status', () => read.promise);
+  status.mock.mockImplementationOnce(() => daily);
+  admission(env, ctx);
+  await ctx.drain();
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(admission(env, ctx), daily);
+  t.mock.timers.tick(1999);
+  assert.deepEqual(admission(env, ctx), daily);
+  assert.equal(status.mock.callCount(), 2);
+  t.mock.timers.tick(1);
+  await ctx.drain();
+  assert.deepEqual(admission(env, ctx), daily);
+  assert.equal(status.mock.callCount(), 3);
   t.mock.timers.tick(1000);
-  let settled = false;
-  const second = admission(env).finally(() => { settled = true; });
+  assert.equal(admission(env, ctx), null);
   t.mock.timers.tick(1000);
-  assert.equal(await first, null);
+  await ctx.drain();
+  read.resolve(monthly);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(settled, false);
-  t.mock.timers.tick(1000);
-  assert.equal(await second, null);
+  assert.equal(admission(env, ctx), null);
+  await ctx.drain();
+  assert.deepEqual(admission(env, ctx), monthly);
 });
 
 test('a failed or stalled ledger admits seats and logs at most once a minute', async t => {
@@ -228,9 +324,10 @@ test('a failed or stalled ledger admits seats and logs at most once a minute', a
   }
   assert.equal(logged.mock.callCount(), 1);
   env.ROOM_LEDGER.getByName = () => ({ status: () => new Promise(() => {}) });
-  const verdict = admission(env);
+  const ctx = background();
+  assert.equal(admission(env, ctx), null);
   t.mock.timers.tick(2000);
-  assert.equal(await verdict, null);
+  await ctx.drain();
   assert.equal(logged.mock.callCount(), 2);
 });
 
@@ -239,11 +336,13 @@ test('a stale admission reply crossing midnight cannot close the new day', async
   const late = Promise.withResolvers();
   const status = t.mock.method(object, 'status');
   status.mock.mockImplementationOnce(() => late.promise);
-  const pending = admission(env);
+  const ctx = background();
+  assert.equal(admission(env, ctx), null);
   t.mock.timers.tick(1);
   late.resolve(daily);
-  assert.equal(await pending, null);
-  assert.equal(await admission(env), null);
+  await ctx.drain();
+  assert.equal(admission(env, ctx), null);
+  await ctx.drain();
   assert.equal(status.mock.callCount(), 2);
 });
 
@@ -257,6 +356,29 @@ function metered(t, report) {
   const flush = async () => { while (tasks.length) await Promise.all(tasks.splice(0)); };
   return { host, flush };
 }
+
+test('a room opened during the last cache window closes on its next minute report', async t => {
+  const { host, flush } = metered(t, row => object.report(row));
+  const { object, env } = ledger(t, null);
+  const ctx = background();
+  assert.equal(admission(env, ctx), null);
+  await ctx.drain();
+  chargeHours(object, DAY_ROOM_HOURS);
+  t.mock.timers.tick(29_999);
+  assert.equal(admission(env, ctx), null);
+  const client = await join(host);
+  t.mock.timers.tick(1);
+  assert.equal(admission(env, ctx), null);
+  await ctx.drain();
+  assert.equal(admission(env, ctx).reason, 'budget-day');
+  t.mock.timers.tick(59_998);
+  assert.equal(client.ws.closed, undefined);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(client.ws.closed, 4030);
+  assert.equal(host.world, null);
+  assert.equal(object.status().dayHours, DAY_ROOM_HOURS + 1 / 60);
+});
 
 test('wall time includes reconnect and final grace, excludes sleep and counts a room once', async t => {
   const totals = [];
@@ -341,10 +463,11 @@ test('a stalled report blocks new calls but not checkpoints or the final total',
   assert.deepEqual(attempts, [60_000, 241_000]);
 });
 
-test('a stalled final call blocks a second RPC but cannot hold a seat past two seconds', async t => {
-  t.mock.method(console, 'error', () => {});
+const freshSeat = host => host.fetch(new Request('https://room/?name=enam-0&mode=classic'));
+
+test('a stalled final report cannot delay a refusal or undo a background reopening', async t => {
   const final = Promise.withResolvers();
-  const status = t.mock.fn(() => daily);
+  const status = t.mock.fn(() => ({ open: true }));
   const report = t.mock.fn(() => final.promise);
   report.mock.mockImplementationOnce(() => daily);
   const { host, flush } = metered(t);
@@ -354,43 +477,41 @@ test('a stalled final call blocks a second RPC but cannot hold a seat past two s
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(host.world, null);
   assert.equal(report.mock.callCount(), 2);
-  const fresh = join(host);
-  t.mock.timers.tick(1999);
-  assert.equal(host.people(), 0);
-  t.mock.timers.tick(1);
-  const client = await fresh;
+  assert.equal((await freshSeat(host)).status, 403);
+  assert.equal(status.mock.callCount(), 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.clock.closed, null);
   final.resolve(daily);
   await flush();
-  assert.equal(status.mock.callCount(), 0);
-  assert.equal(report.mock.callCount(), 2);
-  assert.equal(client.ws.closed, undefined);
   assert.equal(host.clock.closed, null);
+  assert.equal((await freshSeat(host)).status, 101);
 });
 
-test('concurrent fresh seats share one status call and a late answer cannot reclose the room', async t => {
+test('concurrent fresh seats share one background read and its late answer cannot reclose a room', async t => {
   t.mock.method(console, 'error', () => {});
   const read = Promise.withResolvers();
   const status = t.mock.fn(() => read.promise);
-  const report = t.mock.fn(() => daily);
   const { host, flush } = metered(t);
-  host.env.ROOM_LEDGER = { getByName: () => ({ report, status }) };
+  host.env.ROOM_LEDGER = { getByName: () => ({ report: () => daily, status }) };
   await join(host);
   t.mock.timers.tick(60_000);
   await flush();
-  const before = report.mock.callCount();
-  const fresh = Promise.all([join(host), join(host)]);
+  const refusals = await Promise.all([freshSeat(host), freshSeat(host)]);
+  assert.deepEqual(refusals.map(r => r.status), [403, 403]);
   assert.equal(status.mock.callCount(), 1);
   t.mock.timers.tick(2000);
-  await fresh;
-  t.mock.timers.tick(60_000);
-  assert.equal(report.mock.callCount(), before);
-  read.resolve(daily);
+  await flush();
+  assert.deepEqual(host.clock.closed, daily);
+  t.mock.timers.setTime(midnight);
+  await Promise.all([join(host), join(host)]);
+  read.resolve(monthly);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(host.clock.closed, null);
   assert.equal(host.people(), 2);
+  assert.equal(status.mock.callCount(), 1);
 });
 
-test('early votes checkpoint at most once a minute plus stop', async t => {
+test('early flushes checkpoint at most once a minute plus stop', async t => {
   const { host, flush } = metered(t, () => ({ open: true }));
   const kv = host.ctx.storage.kv;
   const saves = t.mock.method(kv, 'put');
@@ -495,8 +616,9 @@ for (const mode of ['haul', 'haul-practice']) test(mode + ' sends the horn befor
   assert.equal(table.timer, null);
 });
 
-test('a Haul vote before the first minute must pass the ledger before a reset', async t => {
-  const { host, flush } = metered(t, () => ({ open: false, reason: 'budget-day', until: day }));
+test('a Haul vote before the first minute starts a round without a ledger call', async t => {
+  const report = t.mock.fn(() => daily);
+  const { host, flush } = metered(t, report);
   host.mode = host.world = null;
   await host.fetch(new Request('https://room/?name=enam-0&mode=haul&v=' + HAUL_VERSION));
   const table = host.haul, [client] = table.clients.values();
@@ -504,8 +626,9 @@ test('a Haul vote before the first minute must pass the ledger before a reset', 
   while (!table.state.result) table.tick();
   host.webSocketMessage(client.ws, '[1,"again"]');
   await flush();
-  assert.equal(client.ws.closed, 4030);
-  assert.equal(table.state, null);
+  assert.equal(report.mock.callCount(), 0);
+  assert.equal(table.round, 2);
+  assert.equal(client.ws.closed, undefined);
 });
 
 test('a failed first welcome still counts the empty 30-second grace timer', async t => {
@@ -550,37 +673,41 @@ test('a throwing ledger leaves a new Haul seat and its rematch playable', async 
   assert.equal(client.ws.closed, undefined);
 });
 
-test('a stalled Haul rematch report leaves play open without starting another RPC', async t => {
+test('a unanimous Haul rematch starts on the final vote despite a stalled minute report', async t => {
   const report = t.mock.fn(() => new Promise(() => {}));
   const { host } = metered(t, report);
   host.mode = host.world = null;
-  await host.fetch(new Request('https://room/?name=enam-0&mode=haul&v=' + HAUL_VERSION));
-  const table = host.haul, [client] = table.clients.values();
-  t.mock.timers.tick(500);
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await host.fetch(new Request('https://room/?name=enam-0&mode=haul&v=' + HAUL_VERSION))).status, 101);
+  }
+  const table = host.haul, [first, second] = table.clients.values();
+  t.mock.timers.setTime(Date.now() + 59_999);
+  for (const c of [first, second]) host.webSocketMessage(c.ws, 'p');
+  t.mock.timers.tick(1);
+  assert.equal(report.mock.callCount(), 1);
   while (!table.state.result) table.tick();
-  host.webSocketMessage(client.ws, '[1,"again"]');
+  host.webSocketMessage(first.ws, '[1,"again"]');
   assert.equal(table.round, 1);
-  for (let i = 0; i < 3; i++) t.mock.timers.tick(1000);
+  host.webSocketMessage(second.ws, '[1,"again"]');
   assert.equal(table.round, 2);
+  for (const c of [first, second]) assert.equal(unpackFrame(JSON.parse(c.ws.sent.at(-1))).state.round, 2);
   assert.equal(report.mock.callCount(), 1);
 });
 
-test('Haul rechecks votes after the ledger replies and starts only one rematch', async t => {
-  let grant, reports = 0;
-  const { host, flush } = metered(t, () => {
-    reports++;
-    return new Promise(resolve => { grant = resolve; });
-  });
+test('duplicate Haul votes start only one rematch even when a report later settles', async t => {
+  const read = Promise.withResolvers();
+  const report = t.mock.fn(() => read.promise);
+  const { host, flush } = metered(t, report);
   host.mode = host.world = null;
   await host.fetch(new Request('https://room/?name=enam-0&mode=haul&v=' + HAUL_VERSION));
   const table = host.haul, [client] = table.clients.values();
   t.mock.timers.tick(500);
+  host.clock.flush();
   while (!table.state.result) table.tick();
   for (let i = 0; i < 3; i++) host.webSocketMessage(client.ws, '[1,"again"]');
-  await Promise.resolve();
-  assert.equal(table.round, 1);
-  assert.equal(reports, 1);
-  grant({ open: true });
+  assert.equal(table.round, 2);
+  assert.equal(report.mock.callCount(), 1);
+  read.resolve({ open: true });
   await flush();
   assert.equal(table.round, 2);
   assert.equal(unpackFrame(JSON.parse(client.ws.sent.at(-1))).state.round, 2);

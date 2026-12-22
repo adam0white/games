@@ -514,8 +514,10 @@ test('closed Arena refuses new matches, leaves tickets unrenewed and honors ever
     'GET', { Cookie: cookie, Upgrade: 'websocket' });
   assert.equal(await (await play(practice.match, Cookie)).text(), 'socket');
   assert.equal(await (await play(pending.match, other)).text(), 'socket');
+  assert.equal(read.mock.callCount(), 0, 'socket claims skip admission');
   assert.equal((await (await call('practice', 'POST', { Cookie: other })).json()).match.id, pending.match.id);
-  assert.equal(read.mock.callCount(), 0);
+  assert.equal(read.mock.callCount(), 1, 'the lobby refreshed in the background');
+  assert.equal((await (await call('practice', 'POST', { Cookie: other })).json()).match.id, pending.match.id);
   for (const action of ['challenge', 'practice', 'join', 'fallback', 'claim', 'invite']) {
     const response = await call(action, 'POST', { Cookie: fresh, 'Content-Type': 'application/json', 'X-Haul-Bot-Terms': '1' }, '{}');
     assert.equal(response.status, 503);
@@ -531,19 +533,72 @@ test('closed Arena refuses new matches, leaves tickets unrenewed and honors ever
   assert.equal((await (await call('status', 'GET', { Cookie: queued })).json()).queued, false);
 });
 
-test('a reservation made while a queue poll waits on admission survives a late refusal', async t => {
+test('a reservation made during a background refresh survives a late refusal', async t => {
   const { arena, ids } = setup(t, Date.UTC(2026, 11, 22));
   const { env, call, enroll } = harness();
   env.ARENA.getByName = () => arena;
   const Cookie = await enroll();
   const { id } = await readGuest(Cookie, env.ARENA_SECRET);
   assert.ok(arena.lobby(id, 'join').queued);
-  let paired;
-  env.ROOM_LEDGER = { getByName: () => ({ status() {
-    paired = arena.lobby(ids[0], 'join').match;
-    return { open: false, reason: 'budget-day', until: Date.UTC(2026, 11, 23) };
-  } }) };
+  const pending = Promise.withResolvers();
+  env.ROOM_LEDGER = { getByName: () => ({ status: () => pending.promise }) };
+  assert.ok((await (await call('status', 'GET', { Cookie })).json()).queued);
+  const paired = arena.lobby(ids[0], 'join').match;
+  pending.resolve({ open: false, reason: 'budget-day', until: Date.UTC(2026, 11, 23) });
+  await new Promise(resolve => setImmediate(resolve));
   const reply = await (await call('status', 'GET', { Cookie })).json();
   assert.equal(reply.match.id, paired.id);
   assert.equal(reply.budgetReason, undefined);
+});
+
+async function stalledAdmission(t) {
+  t.mock.method(console, 'error', () => {});
+  const { arena, advance, lobby } = setup(t, Date.UTC(2026, 11, 22), ['Date', 'setTimeout']);
+  const { env, call, enroll } = harness();
+  env.ARENA.getByName = () => arena;
+  const Cookie = await enroll();
+  const { id } = await readGuest(Cookie, env.ARENA_SECRET);
+  const headers = { Cookie, 'Content-Type': 'application/json', 'X-Haul-Bot-Terms': '1' };
+  const status = t.mock.fn(() => {
+    // Any wait for the ledger runs past expiry before the ladder can act.
+    queueMicrotask(() => advance(2000));
+    return new Promise(() => {});
+  });
+  env.ROOM_LEDGER = { getByName: () => ({ status }) };
+  async function attempt(action, body) {
+    const response = await call(action, body ? 'POST' : 'GET', headers, JSON.stringify(body));
+    assert.equal(status.mock.callCount(), 1);
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  return { attempt, advance, lobby, guest: action => arena.lobby(id, action) };
+}
+
+test('a stalled ledger preserves an invite with 1.5 seconds left', async t => {
+  const { attempt, advance, lobby } = await stalledAdmission(t);
+  const { invite } = lobby(0, 'invite');
+  advance(invite.expiresAt - Date.now() - 1500);
+  const { match } = await attempt('claim', { token: invite.token });
+  assert.equal(match.kind, 'invite');
+  assert.equal(lobby(0).match.id, match.id);
+});
+
+test('a stalled ledger lets a poll renew a queue ticket with 1.5 seconds left', async t => {
+  const { attempt, advance, guest } = await stalledAdmission(t);
+  assert.ok(guest('join').queued);
+  advance(18_500); // A ticket expires after 20 seconds without renewal.
+  assert.ok((await attempt('status')).queued);
+  assert.ok(guest().queued, 'the ticket survived its original expiry');
+});
+
+test('a stalled ledger preserves a bot offer with 1.5 seconds left', async t => {
+  const { attempt, advance, guest } = await stalledAdmission(t);
+  assert.ok(guest('join').queued);
+  advance(15_000);
+  const { offer } = guest(); // This poll also renews the ticket.
+  assert.ok(offer);
+  advance(18_500);
+  const { match } = await attempt('fallback', offer);
+  assert.equal(match.kind, 'bot');
+  assert.equal(match.botId, offer.id);
 });

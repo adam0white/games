@@ -388,17 +388,22 @@ async function prepareNotice() {
   } catch { /* An unavailable recorder leaves play available. */ }
 }
 
+// A month can exceed the signed 32-bit timeout limit. Only fetch at expiry.
+function atBudgetExpiry(refreshView) {
+  const remaining = budget.until - Date.now();
+  if (remaining > 0) {
+    pollTimer = setTimeout(() => atBudgetExpiry(refreshView), Math.min(remaining, 2_147_483_647));
+  } else {
+    budget = null;
+    refreshView();
+  }
+}
+
 function schedule() {
   clearTimeout(pollTimer);
   if (entering) return;
   if (budget) {
-    // A month can exceed the signed 32-bit timeout limit. Only fetch at expiry.
-    const remaining = budget.until - Date.now();
-    if (remaining > 0) pollTimer = setTimeout(schedule, Math.min(remaining, 2_147_483_647));
-    else {
-      budget = null;
-      refresh(true);
-    }
+    atBudgetExpiry(() => refresh(true));
   } else if (lobby?.queued || lobby?.invite || lobby?.match) pollTimer = setTimeout(refresh, 1000);
   else if (lobby?.bots?.some(bot => bot.reason === 'bot-cap')) {
     // A stale response just after reset gets a few short retries.
@@ -654,12 +659,12 @@ async function enter(match) {
         if (!lobby?.match) throw new Error('failed');
         begin(lobby.match);
       } catch (error) {
-        if (isBudgetReason(error.message) && error.until <= Date.now()) return readSettlement();
         if (stopMatching(error)) {
           rematchOffer = null;
           rematchError = budget.reason;
           readingSettlement = false;
           translateMatch();
+          atBudgetExpiry(readSettlement);
           return;
         }
         await readSettlement(error.message === 'offerChanged' ? 'offerChanged' : 'failed');

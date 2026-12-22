@@ -45,9 +45,11 @@ node loadtest/load.mjs --url wss://pocketpicnic.party --key <key> --clients 60 -
 
 `GET /crumbwar/api/metrics?lt=<key>` returns hourly totals for the last 14 days, per region: joins, refusals and kicks by reason, room-minutes, peak people. See [DECISIONS.md](DECISIONS.md), "Metrics read path".
 
-**Awake room time.** Crumbwar and Haul share admission limits of **60 room-hours per UTC day and 550 per UTC month**. Existing reservations can start and Haul rounds can finish. Failed reads leave admission open. Usage can exceed these limits.
+**Awake room time.** Crumbwar and Haul share admission limits of **60 room-hours per UTC day and 550 per UTC month**. Joins immediately use the last verdict in the Worker isolate. A cold isolate starts open. The first request on a cold or stale cache starts a background read with a two-second deadline. The cache goes stale after 30 seconds or at UTC midnight. Failed reads keep the previous verdict. Closures expire at `until`. Usage can exceed these limits.
 
-Rooms checkpoint cumulative awake time each minute and on stop. The ledger charges increases to the UTC day it receives them. A failed final report waits for the object's next run. See [Shared room budget](DECISIONS.md#shared-room-budget-2026-12-22) for reset, stall and retention limits.
+Existing reservations can start and Haul rounds can finish. Rooms decide from their own reports. A unanimous Haul vote starts the rematch immediately if the room is open. A closed room refuses a fresh seat and checks for raised limits in the background. An open reply lets the next attempt in. At expiry the lobby refreshes a refused bot rematch offer.
+
+Rooms checkpoint cumulative awake time each minute and on stop. The ledger charges increases to the UTC day it receives them. After a failed final report the next run includes the saved time. See [Shared room budget](DECISIONS.md#shared-room-budget-2026-12-22) for reset, stall and retention limits.
 
 [Workers Paid](https://developers.cloudflare.com/durable-objects/platform/pricing/) includes 400,000 GB-s of Durable Object duration and 1 million Durable Object requests per month. All Workers on the account share both allowances. Cloudflare rounds each overage up to the next million units. Even 1 GB-s over the allowance costs $12.50.
 
@@ -61,7 +63,7 @@ The ledger does not limit Durable Object requests. Each incoming WebSocket messa
 
 The owner can set an account-wide Durable Objects spending limit or email alert under [Billing → Spend Management](https://developers.cloudflare.com/billing/manage/spend-management/). This change sets neither.
 
-- Read `budget` on authenticated metrics or single-room status for global UTC room-hours, limits, `open`, `reason` and `until`. The expiry is UTC epoch milliseconds or `null` while open. Regional status keeps its list and returns the same JSON in `X-Room-Budget`.
+- Read `budget` on authenticated metrics or single-room status for global UTC room-hours, limits, `open`, `reason` and `until`. The expiry is UTC epoch milliseconds or `null` while open. Regional status keeps its list and returns the same JSON in `X-Room-Budget`. These endpoints return the last settled snapshot, which can be stale, or `null` when no snapshot is available. They never wait for a refresh.
 - To raise the limits, edit `DAY_ROOM_HOURS` or `MONTH_ROOM_HOURS` in [src/budget-limits.mjs](src/budget-limits.mjs) and redeploy. Set either to zero and redeploy to close new online play while the ledger is reachable.
 
 **Before a deploy that changes `public/crumbwar/shared/` or `src/net.mjs`:** a test fails until you decide whether old pages and new rooms can still play together. If they cannot, raise `PROTO` in `shared/config.js`, then record the new fingerprint the test prints. The Worker then reloads old pages and stops sending people to rooms still running the old code. See [DECISIONS.md](DECISIONS.md), "Version check".

@@ -276,6 +276,32 @@ test('Haul reserves a disconnected seat, admits its owner, and seals a table aft
   assert.equal(rooms.get('haul:enam-2').people(), 1);
 });
 
+test('a second Haul player arriving at 8.5 seconds joins the same room with a stalled ledger', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 });
+  const { rooms, env, join, directory } = harness(t, 'haul');
+  // Keep address signing off the native thread pool while advancing virtual time.
+  t.mock.method(directory, 'seatKey', async digest => digest);
+  t.mock.method(console, 'error', () => {});
+  assert.equal(await join('first', '?mode=haul'), 101);
+  const room = rooms.get('haul:enam-0');
+  for (let i = 0; i < 170; i++) t.mock.timers.tick(50);
+  assert.equal(room.haul.state.tick, 170);
+  assert.ok(room.haul.joinable());
+  const status = t.mock.fn(() => {
+    // Allow the normal reservation and upgrade to run. A ledger wait instead
+    // takes the first room past its ten-second opening before the second join.
+    setImmediate(() => {
+      for (let i = 0; i < 40; i++) t.mock.timers.tick(50);
+    });
+    return new Promise(() => {});
+  });
+  env.ROOM_LEDGER = { getByName: () => ({ status }) };
+  assert.equal(await join('second', '?mode=haul'), 101);
+  assert.equal(status.mock.callCount(), 1);
+  assert.equal(room.people(), 2);
+  assert.equal(rooms.size, 1);
+});
+
 for (const mode of ['haul', 'classic']) test(mode + ' reclaims a late seat without waiting for a stalled ledger', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 });
   const { rooms, env, join } = harness(t, mode);
@@ -298,7 +324,7 @@ for (const mode of ['haul', 'classic']) test(mode + ' reclaims a late seat witho
 });
 
 for (const mode of ['classic', 'haul']) for (const recovery of ['raised limits', 'missing binding', 'restart', 'rollover', 'error', 'timeout']) {
-  test(mode + ' rechecks a closure despite cached open and admits after ' + recovery, async t => {
+  test(mode + ' refreshes a room closure in the background despite cached open, recovery via ' + recovery, async t => {
     const now = Date.UTC(2026, 11, 22, 23, 58), midnight = Date.UTC(2026, 11, 23);
     t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
     t.mock.method(console, 'error', () => {});
@@ -310,7 +336,7 @@ for (const mode of ['classic', 'haul']) for (const recovery of ['raised limits',
     assert.equal(await join('first', query), 101);
     const [[name, room]] = rooms;
     t.mock.timers.setTime(now + 59_000);
-    assert.equal(await admission(env), null);
+    assert.equal(admission(env, ctx), null);
     t.mock.timers.tick(1000);
     await new Promise(resolve => setImmediate(resolve));
     if (room.haul) {
@@ -325,7 +351,7 @@ for (const mode of ['classic', 'haul']) for (const recovery of ['raised limits',
     status.mock.mockImplementationOnce(() => closed);
     const refused = await upgrade('second', query);
     assert.equal(refused.webSocket.code, 4030);
-    assert.deepEqual(JSON.parse(refused.webSocket.reason), closed);
+    assert.deepEqual(JSON.parse(refused.webSocket.reason), daily, 'refuses from the previous report');
     assert.deepEqual(room.clock.closed, closed, 'refreshes the expiry');
     assert.equal(status.mock.callCount(), 3, 'one authoritative room read');
     assert.equal(directory.rooms.get('enam-0').pending.length, 0);
@@ -339,10 +365,19 @@ for (const mode of ['classic', 'haul']) for (const recovery of ['raised limits',
       queueMicrotask(() => t.mock.timers.tick(2000));
       return new Promise(() => {});
     });
+    if (recovery === 'error' || recovery === 'timeout') {
+      assert.equal(await join('second', query), 4030);
+      assert.deepEqual(room.clock.closed, closed, 'a failed read retains the closure');
+    }
+    if (['raised limits', 'error', 'timeout'].includes(recovery)) {
+      assert.equal(await join('second', query), 4030, 'this refusal starts the successful read');
+      assert.equal(room.clock.closed, null);
+    }
     assert.equal(await join('second', query), 101);
     assert.equal(rooms.get(name).people(), 1);
     assert.equal(rooms.get(name).clock.closed, null);
-    assert.equal(status.mock.callCount(), ['missing binding', 'restart'].includes(recovery) ? 3 : 4);
+    const calls = { 'missing binding': 3, restart: 3, rollover: 4, 'raised limits': 4, error: 5, timeout: 5 };
+    assert.equal(status.mock.callCount(), calls[recovery]);
   });
 }
 
@@ -350,6 +385,9 @@ test('a Crumbwar resume without a reservation needs admission before a replaceme
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 });
   const { rooms, env, join } = harness(t);
   env.ROOM_LEDGER = { getByName: () => ({ status: () => ({ until: 86_400_000, reason: 'budget-day' }) }) };
+  const tasks = [];
+  admission(env, { waitUntil: task => tasks.push(task) });
+  await Promise.all(tasks);
   assert.equal(await join('first', '?room=enam-0&resume=0123456789abcdef'), 4030);
   assert.equal(rooms.get('enam-0').people(), 0);
 });

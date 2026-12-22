@@ -6,7 +6,7 @@ import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
 import { checkNewGuest } from './turnstile.mjs';
-import { admission, cachedAdmission } from './budget.mjs';
+import { admission } from './budget.mjs';
 import { UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
 const reads = new Set(['status', 'board', 'play']);
@@ -87,7 +87,7 @@ async function carry(request, env, url, issue, legacy) {
   }
 }
 
-export async function arenaFetch(request, env, fetcher = fetch) {
+export async function arenaFetch(request, env, fetcher = fetch, ctx) {
   const url = new URL(request.url);
   const legacy = url.pathname.startsWith(LEGACY_ARENA_API);
   const action = url.pathname.slice((legacy ? LEGACY_ARENA_API : ARENA_API).length);
@@ -176,20 +176,13 @@ export async function arenaFetch(request, env, fetcher = fetch) {
   // A cached lobby can echo an entire offer. It can still take a human pair,
   // but it cannot attest to bot terms it doesn't understand.
   if (!supportsBots && action === 'fallback' && Object.keys(body).length) body.day = null;
-  // A repeated write or a poll can recover an existing reservation. Let the
-  // ladder return it immediately, even when the ledger is unavailable.
+  // One ladder transaction renews a ticket or claims an offer at arrival.
+  // The ladder can still return a reserved match during a closure.
   const operation = action === 'guest' ? 'status' : action;
-  const lobby = closed => ladder.lobby(guest.id, operation, body, closed === null);
-  const pending = reply => operation === 'status' && (reply.queued || reply.invite);
-  let closed = cachedAdmission(env);
-  let reply = await lobby(closed);
-  if (closed === undefined && (reply.needsAdmission || pending(reply))) {
-    closed = await admission(env);
-    // Another guest may have completed the pairing during the read.
-    reply = await lobby(closed);
-  }
+  const closed = admission(env, ctx);
+  const reply = await ladder.lobby(guest.id, operation, body, !closed);
   if (reply.needsAdmission) return json({ error: closed.reason, until: closed.until }, 503);
-  if (closed && pending(reply)) {
+  if (closed && operation === 'status' && (reply.queued || reply.invite)) {
     reply.budgetReason = closed.reason;
     reply.until = closed.until;
   }

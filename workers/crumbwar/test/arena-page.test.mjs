@@ -833,7 +833,7 @@ test('a stale socket refusal retries the reserved seat once', t => {
   assert.deepEqual(faults, [4030]);
 });
 
-test('a refused bot rematch keeps the settled result and hides the retry button', async t => {
+test('a refused bot rematch keeps the result and refreshes the offer once at expiry', async t => {
   const match = { kind: 'bot', botId: 'tug', botElo: 1400, rated: true, id: crypto.randomUUID() };
   const p = await page(t, 'en', { match });
   await p.press('resume');
@@ -848,6 +848,18 @@ test('a refused bot rematch keeps the settled result and hides the retry button'
   assert.equal(p.get('settled-rating').textContent, '+11 Elo');
   assert.equal(p.get('rematch-terms').textContent, tables.en['budget-day']);
   assert.equal(p.get('bot-rematch').hidden, true);
+  const count = p.calls.length;
+  t.mock.timers.tick(59_999);
+  await flush();
+  assert.equal(p.calls.length, count);
+  p.network.budget = null;
+  t.mock.timers.tick(1);
+  await flush();
+  assert.deepEqual(p.calls.slice(count), [['GET', 'status']]);
+  assert.equal(p.get('settled-rating').textContent, '+11 Elo');
+  assert.equal(p.get('bot-rematch').hidden, false);
+  assert.equal(p.get('bot-rematch').disabled, false);
+  assert.equal(p.get('bot-rematch').textContent, tables.en.rematch);
   assert.equal(p.sockets.length, 1);
 });
 

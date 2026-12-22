@@ -1,7 +1,7 @@
 // The front door. It serves nothing itself: the page is static (public/), and this code only chooses a room
 // for a WebSocket and hands the socket to that room's Durable Object.
 export { RoomLedger } from './ledger.mjs';
-import { admission, budgetStatus } from './budget.mjs';
+import { admission, budgetTotals } from './budget.mjs';
 export { Room } from './room.mjs';
 export { Directory } from './directory.mjs';
 export { Arena } from './arena-ladder.mjs';
@@ -104,7 +104,7 @@ export default {
       return new Response(null, { status: asset.status, headers });
     }
     if (path === '/haul' || path === '/crumbwar') return moved(url, path + '/');
-    if (path.startsWith(ARENA_API) || path.startsWith(LEGACY_ARENA_API)) return arenaFetch(request, env);
+    if (path.startsWith(ARENA_API) || path.startsWith(LEGACY_ARENA_API)) return arenaFetch(request, env, fetch, ctx);
     if (url.origin !== OLD_ORIGIN && path.startsWith('/crumbwar/')) {
       const redirect = oldHaulPage(request, url);
       if (redirect) return redirect;
@@ -118,7 +118,7 @@ export default {
       if (!trusted) return new Response('not found', { status: 404 });
       const region = q.get('region') || 'enam';
       const body = q.get('room') ? await env.ROOM.getByName(roomName(mode, q.get('room'))).stats() : await env.DIRECTORY.getByName(directoryName(mode, region)).list();
-      const budget = await budgetStatus(env);
+      const budget = await budgetTotals(env);
       // Keep the regional list an array for existing tools.
       return Response.json(q.get('room') ? { ...body, budget } : body, {
         headers: { 'Cache-Control': 'no-store', 'X-Room-Budget': JSON.stringify(budget) },
@@ -144,7 +144,7 @@ export default {
       // A region whose directory fails is logged and named in missing, so its gap is not read as an empty hour.
       const missing = [];
       await Promise.all([...REGIONS, 'lt'].map(async r => { byRegion[r] = await env.DIRECTORY.getByName(directoryName(mode, r)).metrics(since).catch(error => { console.error('metrics', r, String(error?.message ?? error)); missing.push(r); return []; }); }));
-      return Response.json({ now: Date.now(), hours, mode, protocol: version, ...summarize(byRegion), budget: await budgetStatus(env), missing: missing.sort() }, { headers: { 'Cache-Control': 'no-store' } });
+      return Response.json({ now: Date.now(), hours, mode, protocol: version, ...summarize(byRegion), budget: await budgetTotals(env), missing: missing.sort() }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (path !== (standalone ? '/haul/socket' : '/crumbwar/play')) return new Response('not found', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
@@ -220,7 +220,7 @@ export default {
         resume = '';
       }
     }
-    const closed = await admission(env);
+    const closed = admission(env, ctx);
     if (closed) return closeWith(BUDGET_CODE, JSON.stringify(closed));
     if (loadTest) {
       const options = ['cap', 'burn'].filter(key => /^\d{1,3}$/.test(q.get(key) || ''));
