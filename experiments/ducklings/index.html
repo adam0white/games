@@ -71,6 +71,13 @@
   #nodes button { position: relative; }
   #nodes button .feather { position: absolute; top: -5px; right: -4px; width: 17px; height: 17px; background: #fffdf5; border: 1px solid #3f6f9e; border-radius: 50%; padding: 1px; box-sizing: border-box; }
   .condition.swift.met { background: #eaf4ff; border-color: #3f6f9e; }
+  #endMode { margin: 2px 0 0; font-size: 14px; font-weight: 800; color: #4f7a6f; }
+  #endWeek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 4px auto; max-width: 290px; }
+  #endWeek span { display: grid; justify-items: center; padding: 1px 0 2px; border: 1px solid #e3cf9c; border-radius: 9px; background: #fffdf1; font-size: 11px; font-weight: 700; line-height: 1.15; color: #6e786a; }
+  #endWeek span b { font-size: 14px; color: #2f6b5e; }
+  #endWeek span.played { background: #e1eed6; border-color: #72a78a; }
+  #endWeek span.today { border: 2px solid #926133; }
+  #end .kit-tomorrow { min-height: 44px; }
   [hidden] { display: none !important; }
   #flockHud.low { background: #ffe1ae; color: #70320a; }
   #lightMeter { display: block; overflow: hidden; border-radius: 6px; background: #e6d9b9; margin-top: 4px; height: 6px; }
@@ -166,8 +173,8 @@
   #end h2 { margin: 0; letter-spacing: -.03em; line-height: 1.05; }
   #endLine { font-weight: 700; }
   #endActions { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px; }
-  #endActions button { min-width: 80px; margin: 0; font-size: 15px; }
-  #endActions button.main { min-width: 130px; }
+  #endActions button { min-width: 72px; margin: 0; font-size: 15px; padding-inline: .9em; }
+  #endActions button.main { min-width: 118px; }
   #end #postcard { filter: drop-shadow(0 2px 0 #6eac9566); }
   #end #next, #end #endlessNext, #end #earn { margin-inline: 0; width: 100%; border-radius: 16px; }
   #endStars { font-size: 2.65em; letter-spacing: .06em; }
@@ -256,13 +263,15 @@
 
 <div id="end" class="screen"><div>
   <canvas id="postcard" width="640" height="210" aria-hidden="true"></canvas>
+  <p id="endMode" hidden></p>
   <h2 id="endTitle"></h2>
   <div id="endStars" role="img"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></div>
   <div id="endLine"></div>
   <div id="starTip"></div>
+  <div id="endWeek" role="img" hidden></div>
   <p class="score" id="endScore"></p>
   <p><button id="next" class="main"></button><button id="earn" class="main" style="display:none"></button><button id="endlessNext" class="main" data-i18n="endlessNext" style="display:none"></button></p>
-  <div id="endActions"><button id="again" data-i18n="retry"></button><button id="endMenu" data-i18n="map"></button><button id="endAlbum" hidden></button></div>
+  <div id="endActions"><button id="again" data-i18n="retry"></button><button id="endMenu" data-i18n="map"></button><button id="endAlbum" hidden></button><button id="endShare" hidden></button></div>
 </div></div>
 
 <div id="settingsCard" class="screen"><div>
@@ -304,6 +313,8 @@ import { home, homeResult, homeStarted } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
 import { langLabel } from '../kit/lang.js';
 import { hint } from '../kit/hint.js';
+import { tomorrow } from '../kit/tomorrow.js';
+import { shareImage, canvasBlob } from '../kit/share.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -355,6 +366,16 @@ function mainGoal() {
 const today = () => new Date().toISOString().slice(0, 10);
 const dailySeed = day => { let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const dailyBest = () => data.daily?.day === today() ? Number(data.daily.best) || 0 : 0;
+// A date as the player reads it ("30 Dec"). The daily's day is a UTC date, so it is written in UTC whatever the phone's zone.
+const dateLabel = day => { try { return new Intl.DateTimeFormat(lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z')); } catch { return day; } };
+// The seven UTC days that end on `day`, oldest first.
+const weekOf = day => Array.from({ length: 7 }, (_, i) => new Date(Date.parse(day + 'T12:00:00Z') - (6 - i) * 864e5).toISOString().slice(0, 10));
+// data.days: what each day's pond gave (a new optional field): { 'YYYY-MM-DD': { pads, best } }, the newest DAYS_KEPT days.
+const DAYS_KEPT = 60;
+function keepDay(day, pads, best) {
+  const was = data.days?.[day] ?? {}, days = { ...data.days, [day]: { pads: Math.max(Number(was.pads) || 0, pads), best: Math.max(Number(was.best) || 0, best) } };
+  data.days = Object.fromEntries(Object.keys(days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().slice(-DAYS_KEPT).map(k => [k, days[k]]));
+}
 
 // ---------------------------------------------------------------- sound, all made here
 let water = null, mus = null; // mus: the device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r); the water stays under Sound
@@ -621,7 +642,56 @@ function begin(kind = 'stage') {
   if (!toldStart) { toldStart = true; homeStarted('ducklings'); }
   rec.start({ stage: s.stage, mode, ...set.snapshot(), ...mus.snapshot() });
 }
-let dailyDay = null, party = 0, wakeT = 0;
+let dailyDay = null, party = 0, wakeT = 0, shareBlob = null;
+const modeLine = () => mode === 'daily' ? t('dailyOn', { date: dateLabel(dailyDay) }) : t('endless');
+// Today's pond, the last seven days: the day of the month and the sun pads crossed on it; a day not played stays empty.
+function drawWeek(on) {
+  const el = $('endWeek');
+  el.hidden = !on;
+  if (!on) return;
+  const days = weekOf(dailyDay), played = days.filter(d => data.days?.[d]);
+  el.setAttribute('aria-label', t('weekLabel', { list: played.length ? played.map(d => t('weekDay', { date: dateLabel(d), n: number(Number(data.days[d].pads) || 0) })).join(', ') : t('weekNone') }));
+  el.replaceChildren(...days.map(d => {
+    const cell = document.createElement('span'), got = data.days?.[d];
+    cell.className = (got ? 'played' : '') + (d === dailyDay ? ' today' : ''); cell.dataset.day = d; cell.setAttribute('aria-hidden', 'true');
+    cell.innerHTML = number(Number(d.slice(8))) + '<b>' + (got ? number(Number(got.pads) || 0) : '·') + '</b>';
+    return cell;
+  }));
+}
+// The picture Share sends: the date, the sun pads crossed, the birds in line at the end and the points. No route and
+// no layout, so it spoils nothing for somebody who has not played today's pond.
+function drawShare() {
+  const c = document.createElement('canvas'), w = c.width = 1080, h = c.height = 810, q = c.getContext('2d');
+  const crossed = s.checkpoints.filter(pad => pad.got).length;
+  const sky = q.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#ffcf8a'); sky.addColorStop(.34, '#f7b98a'); sky.addColorStop(.35, '#a6d4ca'); sky.addColorStop(1, '#6fb1b0');
+  q.fillStyle = '#fff9df'; q.fillRect(0, 0, w, h);
+  q.save(); q.beginPath(); q.roundRect(30, 30, w - 60, h - 60, 70); q.clip();
+  q.fillStyle = sky; q.fillRect(0, 0, w, h);
+  q.fillStyle = '#ffe08a'; q.beginPath(); q.arc(w * .8, h * .35, 86, Math.PI, 0); q.fill();
+  for (let i = 0; i < 9; i++) { q.fillStyle = '#fffefa2e'; q.beginPath(); q.ellipse(120 + 880 * hash2(i, 4), h * (.45 + .5 * hash2(i, 9)), 60 + 60 * hash2(i, 2), 7, -.05, 0, 7); q.fill(); }
+  q.restore();
+  q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = '#214e46';
+  q.font = '800 78px ui-rounded, system-ui, sans-serif'; q.fillText(t('title'), w / 2, 118);
+  q.font = '700 44px ui-rounded, system-ui, sans-serif'; q.fillStyle = '#5a3d10'; q.fillText(t('dailyOn', { date: dateLabel(dailyDay) }), w / 2, 200);
+  // the sun pads crossed, in a row (twelve at most are drawn; the number says the rest)
+  const shown = Math.min(12, crossed), step = Math.min(84, 760 / Math.max(1, shown)), x0 = w / 2 - step * (shown - 1) / 2;
+  for (let i = 0; i < shown; i++) { art.lilyPad(q, x0 + i * step, 388, 34, i * .7, false); art.sun(q, x0 + i * step, 388, 17); }
+  q.font = '800 48px ui-rounded, system-ui, sans-serif'; q.fillStyle = '#fff9df'; q.strokeStyle = '#1d4a4f'; q.lineWidth = 8; q.lineJoin = 'round';
+  const line = countText('padsCrossed', crossed) + ' · ' + countText('points', s.score);
+  q.strokeText(line, w / 2, 470); q.fillText(line, w / 2, 470);
+  // she and the birds still in line
+  const flock = s.line.slice(0, 10), gap = Math.min(78, 620 / Math.max(1, flock.length)), mx = w / 2 + gap * flock.length / 2;
+  flock.forEach((f, i) => art.duckling(q, mx - 96 - i * gap, 640 + Math.sin(i * 1.3) * 10, Math.PI / 2, 1150, 1, f.id, { trait: f.trait, open: i % 3 === 0 }));
+  art.mother(q, mx, 628, Math.PI / 2, 1250, 0, .4, false, false);
+  return c;
+}
+$('endShare').addEventListener('click', async () => {
+  const button = $('endShare'), crossed = s.checkpoints.filter(pad => pad.got).length;
+  const how = await shareImage(shareBlob ?? drawShare(), { name: `follow-me-${dailyDay}.png`, text: t('shareText', { date: dateLabel(dailyDay), pads: number(crossed), score: number(s.score) }) });
+  button.dataset.shared = how; note2('share', { how });
+  if (how === 'saved' || how === 'failed') { button.textContent = t(how === 'saved' ? 'shareSaved' : 'shareFailed'); later(2000, () => { button.textContent = t('share'); }); }
+});
 // The empty nest (2026-12-22): she sits in the nest with too few home, nobody following and birds still waiting. No rule
 // ends that, so after BACK_AFTER game seconds the pond says "go back": a route to the nearest waiting bird, a badge over
 // the nest, the words for a screen reader, and an edge mark for that bird however far it is (drawEdge).
@@ -685,6 +755,7 @@ function finish() {
       endLine.append(graphic(t('padsOfMost', { n: number(crossed), most: number(most) }), icon('pad') + number(crossed) + '<small>' + countText('capMost', most) + '</small>', 'stat pads'));
     } else endLine.append(graphic(countText('padsCrossed', crossed), icon('pad') + number(crossed), 'stat pads'));
     endLine.append(graphic(countText('following', s.line.length), icon('duck') + number(s.line.length)));
+    if (mode === 'daily' && runCounts()) keepDay(dailyDay, crossed, s.score);
   } else {
     const key = s.stage; best = Math.max(data.best[key] || 0, s.score); fresh = won && s.score > (data.best[key] || 0);
     if (won) { data.best[key] = best; data.stars[key] = Math.max(data.stars[key] || 0, got); }
@@ -743,6 +814,16 @@ function finish() {
     }
   }
   $('endTitle').textContent = title === 'chapterDone' ? t(title, { chapter: chapterName(chapter) }) : t(title);
+  // An endless card names its pond: today's pond with its date, or the endless pond.
+  $('endMode').hidden = !s.endless;
+  if (s.endless) $('endMode').textContent = modeLine();
+  drawWeek(mode === 'daily');
+  // Today's pond: when the next one comes (kit/tomorrow.js), and a picture to share. The picture is made now, so the
+  // tap on Share goes straight to the phone's share sheet.
+  tomorrow('#end > div', { on: mode === 'daily', zone: 'utc', day: dailyDay ?? '', lang });
+  $('endShare').hidden = mode !== 'daily'; $('endShare').style.display = mode === 'daily' ? '' : 'none';
+  shareBlob = null;
+  if (mode === 'daily') { $('endShare').textContent = t('share'); delete $('endShare').dataset.shared; try { canvasBlob(drawShare()).then(blob => { shareBlob = blob; }); } catch { /* no picture: the button says so when tapped */ } }
   $('endScore').textContent = t(fresh ? 'scoreNew' : 'scoreBest', { score: number(s.score), best: number(best) });
   $('endStars').setAttribute('aria-label', starCount(got));
   const spans = [...$('endStars').children];
@@ -944,7 +1025,7 @@ if (recording) {
 }
 
 function pauseLabel() {
-  $('pausedLine').textContent = s.endless ? countText('points', s.score) : countText('stage', s.stage);
+  $('pausedLine').textContent = s.endless ? modeLine() + ' · ' + countText('points', s.score) : countText('stage', s.stage);
 }
 
 function localizeNotes() {
@@ -1455,6 +1536,11 @@ function drawGuide(now) {
       }
     } else $('padDirection').hidden = true;
     watchIntro(now); drawPadGain(now);
+    if (waitTouch) { // before the first touch the pond says which pond it is (today's has its date)
+      const y = Math.max(playTop + 60 * dpr, sy(s.mom.y) - 74 * dpr), words = modeLine(); // above her: the line waits below
+      g.font = `800 ${17 * dpr}px ui-rounded, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5 * dpr; g.lineJoin = 'round';
+      g.strokeStyle = '#1d4a4f'; g.strokeText(words, sx(.5), y); g.fillStyle = '#fff8d8'; g.fillText(words, sx(.5), y);
+    }
     return;
   }
   if (s.stage > 24 || s.hazards.some(h => h.kind === 'weed')) watchIntro(now);
@@ -2151,6 +2237,7 @@ window.ducklingsState = () => ({
   playTop: playTop / dpr, intro: intro?.kind ?? null, introRun: [...introRun], met: Object.keys(data.met || {}), postcard: postcardKind,
   quackCue: $('quack').classList.contains('cue'),
   albumLooks: NAMES.map((_, i) => lookOf(i)), seen: Object.fromEntries(NAMES.map((name, i) => [name, seenOf(i)])), looksSeen: looksSeen(), albumPick, arrivedLooks: s.arrived.map(f => [NAMES.indexOf(f.name.split(' ')[0]), f.trait]),
+  days: data.days ?? null, dailyDay, shared: $('endShare').dataset.shared ?? null,
   padGain: padGain && performance.now() - padGain.t0 < 1700 ? { add: padGain.add, scares: padGain.scares } : null,
 });
 

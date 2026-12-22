@@ -362,13 +362,13 @@ async function polish({ page, goto, shot, leave, end, save, name }) {
   });
   // 9. The endless card: sun pads crossed beside the most ever, and why the sun set.
   // Keep a finger a little ahead of her (it has to move with the picture) until `done` says so or the run ends.
-  const swimUp = async (done = () => false, ms = 60000) => {
-    const t0 = Date.now(); let st = await state(page), down = false;
+  const swimUp = async (done = () => false, ms = 60000, p = page) => {
+    const t0 = Date.now(); let st = await state(p), down = false;
     while (Date.now() - t0 < ms && st.screen === 'play' && st.playing && !done(st)) {
-      await finger(page, [[down ? 'pointermove' : 'pointerdown', st.mom.sx, st.mom.sy - 90]]); down = true;
-      await sleep(80); st = await state(page);
+      await finger(p, [[down ? 'pointermove' : 'pointerdown', st.mom.sx, st.mom.sy - 90]]); down = true;
+      await sleep(80); st = await state(p);
     }
-    if (down) await finger(page, [['pointerup', 0, 0]]);
+    if (down) await finger(p, [['pointerup', 0, 0]]);
     return st;
   };
   for (const lang of ['en', 'tr']) await step(`Endless card (${lang}): pads beside the most, and why the sun set`, async () => {
@@ -389,6 +389,8 @@ async function polish({ page, goto, shot, leave, end, save, name }) {
       assert.match(pads, /en çok 9$/);
     }
     assert.equal(await page.locator('#starTip .why').count(), st.why === 'dusk' ? 1 : 0, 'the sunset line shows on a sunset and only then');
+    assert.equal(await page.textContent('#endMode'), lang === 'tr' ? 'Sonsuz gölet' : 'Endless pond', 'the card names its pond');
+    assert.deepEqual([await page.locator('#end .kit-tomorrow').count(), await page.locator('#endWeek').isVisible(), await page.locator('#endShare').isVisible()], [0, false, false], 'the endless card has no daily line, week or share');
     if (st.why === 'dusk') assert.equal(await page.locator('#starTip .why').getAttribute('aria-label'), lang === 'tr' ? 'Güneş her dakika daha hızlı batar' : 'The sun sets faster each minute');
     await page.locator('#endStars span').last().evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
     await fits(page, `${name} ${lang} endless card`);
@@ -568,6 +570,77 @@ async function polish({ page, goto, shot, leave, end, save, name }) {
       await shot(`tr-album-page-${w}`);
     }
     await page.setViewportSize(size);
+  });
+  // 5. Today's pond: the card names the pond and its date, says when the next one comes, shows the last seven days and
+  // shares a picture. The page's clock is 2026-12-30 12:00 UTC on a phone in Auckland (already the 31st there): the
+  // daily's day, the strip and the date are the UTC ones.
+  await step('Today\'s pond: date, week, time left, share (Turkish, a phone 13 hours ahead of UTC)', async () => {
+    const size = page.viewportSize();
+    const ctx = await page.context().browser().newContext({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2, timezoneId: 'Pacific/Auckland', locale: 'tr-TR' });
+    const p = await ctx.newPage(), away = [], problems = [];
+    try {
+      await ctx.route('**', r => { const u = r.request().url(); if (u.startsWith(base) || u.startsWith('blob:') || u.startsWith('data:')) return r.continue(); away.push(u); return r.abort(); });
+      p.on('pageerror', e => problems.push(String(e)));
+      await p.clock.setFixedTime(new Date('2026-12-30T12:00:00Z'));
+      const seeded = fullSave({}, { endless: 777, days: { '2026-12-28': { pads: 3, best: 900 }, '2026-12-29': { pads: 5, best: 2000 }, '2026-11-01': { pads: 1, best: 10 } }, met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } });
+      const open = async query => { await p.goto(`${base}/ducklings/?lang=tr&${query}`); await p.waitForFunction(() => window.ducklingsState); };
+      await p.addInitScript(() => { window.ducklingsCanvasText = new Set(); for (const key of ['fillText', 'strokeText']) { const draw = CanvasRenderingContext2D.prototype[key]; CanvasRenderingContext2D.prototype[key] = function (value, ...args) { window.ducklingsCanvasText.add(String(value)); return draw.call(this, value, ...args); }; } });
+      await open('fast=5');
+      await putSave(p, seeded);
+      await open('fast=5');
+      await tap(p, '#daily');
+      let st = await state(p);
+      assert.equal(st.dailyDay, '2026-12-30', 'the day is the UTC day');
+      await until(p, () => window.ducklingsCanvasText.has('Günün göleti · 30 Ara'), 'the pond names itself and its date before the first touch', 4000);
+      await p.screenshot({ path: join(SHOTS, `${name}-tr-today-start.png`), scale: 'css' });
+      await tap(p, '#pause');
+      assert.match(await p.textContent('#pausedLine'), /^Günün göleti · 30 Ara · /, 'the pause card names it too');
+      await tap(p, '#resume');
+      await swimUp(() => false, 60000, p);
+      await until(p, () => window.ducklingsState().screen === 'end', 'end card');
+      st = await state(p);
+      const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('ducklings-save')));
+      const crossed = Number((await p.locator('#endLine .pads').innerText()).match(/\d+/)[0]);
+      assert.equal(await p.textContent('#endMode'), 'Günün göleti · 30 Ara', 'the card names today\'s pond and its date');
+      assert.deepEqual(await p.locator('#endWeek span').evaluateAll(list => list.map(el => el.dataset.day.slice(5))), ['12-24', '12-25', '12-26', '12-27', '12-28', '12-29', '12-30'], 'seven UTC days, today last');
+      assert.deepEqual(await p.locator('#endWeek span').evaluateAll(list => list.map(el => el.className.trim())), ['', '', '', '', 'played', 'played', 'played today'], 'three filled days and four empty');
+      assert.deepEqual(await p.locator('#endWeek span b').allTextContents(), ['·', '·', '·', '·', '3', '5', String(crossed)]);
+      assert.equal(await p.locator('#endWeek').getAttribute('aria-label'), `Son yedi günde günün göleti, geçilen nilüferler: 28 Ara: 3, 29 Ara: 5, 30 Ara: ${crossed}`);
+      assert.deepEqual(kept.days['2026-12-30'], { pads: crossed, best: st.score }, 'the day is kept');
+      assert.deepEqual([kept.days['2026-12-28'], kept.days['2026-11-01'], kept.endless], [{ pads: 3, best: 900 }, { pads: 1, best: 10 }, 777], 'earlier days and the endless best are as they were');
+      assert.deepEqual(kept.daily, { day: '2026-12-30', best: st.score }, 'the daily field keeps its shape');
+      assert.match(await p.textContent('#end .kit-tomorrow'), /^Yeni günlük yaklaşık 12 sa sonra/, 'the time left to the next pond');
+      // Share: one call, one PNG, no request to anywhere.
+      await p.evaluate(() => { window.shares = []; navigator.canShare = () => true; navigator.share = async d => { window.shares.push({ files: (d.files || []).map(f => [f.name, f.type, f.size]), text: d.text }); }; });
+      assert.equal(await p.textContent('#endShare'), 'Paylaş');
+      const before = away.length;
+      await p.locator('#endShare').tap();
+      await until(p, () => window.ducklingsState().shared === 'shared', 'the share', 5000);
+      const shares = await p.evaluate(() => window.shares);
+      assert.equal(shares.length, 1, 'one share');
+      assert.deepEqual(shares[0].files.map(f => f.slice(0, 2)), [['follow-me-2026-12-30.png', 'image/png']]);
+      assert.ok(shares[0].files[0][2] > 20000, `a real picture (${shares[0].files[0][2]} bytes)`);
+      assert.match(shares[0].text, /^Peşimden Gel, 30 Ara günün göleti: \d+ nilüfer, [\d.]+ puan$/);
+      assert.equal(away.length, before, 'sharing sends no request');
+      await p.waitForFunction(() => document.querySelectorAll('#endStars span').length === 3);
+      const over = await p.evaluate(() => { const r = document.querySelector('.screen.on > div').getBoundingClientRect(); return r.bottom > innerHeight + 1 || document.querySelector('.screen.on').scrollHeight > innerHeight + 1 ? `${r.bottom} of ${innerHeight}` : ''; });
+      assert.equal(over, '', `${name} tr today card fits the viewport`);
+      await p.screenshot({ path: join(SHOTS, `${name}-tr-today-card.png`), scale: 'css' });
+      // Fifteen hours on it is the 31st in UTC: a new pond, yesterday in the strip, and the card of a finished old day says a new one is out.
+      await p.clock.setFixedTime(new Date('2026-12-31T03:00:00Z'));
+      await tap(p, '#endMenu');
+      assert.equal(await p.textContent('#daily'), 'Günün göleti', 'a new day starts with no best');
+      // A slowed agent run writes no day and no best, as before.
+      await open('fast=5&labRunSource=agent&labPace=0.9');
+      await tap(p, '#daily');
+      assert.equal((await state(p)).dailyDay, '2026-12-31');
+      await swimUp(() => false, 90000, p);
+      await until(p, () => window.ducklingsState().screen === 'end', 'end card', 30000);
+      const after = await p.evaluate(() => JSON.parse(localStorage.getItem('ducklings-save')));
+      assert.deepEqual([after.days['2026-12-31'], after.daily.day], [undefined, '2026-12-30'], 'a slowed run keeps no day');
+      assert.deepEqual(await p.locator('#endWeek span b').allTextContents(), ['·', '·', '·', '3', '5', String(crossed), '·'], 'the strip moved on a day');
+      assert.deepEqual(problems, [], 'page errors');
+    } finally { await ctx.close(); }
   });
   // The Turkish title stays on one line with wider letters (a stand-in for another machine's font).
   await step('Turkish title on one line with wider letters', async () => {
