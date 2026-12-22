@@ -883,15 +883,6 @@ async function polish(browser) {
       assert.deepEqual((await words(page)).filter(w => w.text === 'Wait for the light').map(w => w.up).sort(), [-1, 1], 'with a partner both halves say it');
       await page.tap('#pause'); await page.tap('#otherDuel'); await page.tap('#practiceSet button:nth-of-type(2)');
     });
-    await step('practice with ?seed=2654435769: the next set of duels has another seed', async () => {
-      await page.tap('#kinds [data-kind="tug"]');
-      await until(page, () => window.duelState().phase === 'play', 'practice tug');
-      const first = (await state(page)).seed;
-      for (let n = 0; n < 3000; n++) { const st = await state(page); if (st.seed !== first) break; if (st.phase === 'play') await page.touchscreen.tap(180, 560); await sleep(35); }
-      const next = (await state(page)).seed;
-      assert.ok(first > 0 && next > 0 && next !== first, `seeds ${first} then ${next}`);
-      await page.tap('#pause'); await page.tap('#otherDuel');
-    });
     await step('nobody\'s half has no instruction in the other duels that write one (race, launch, balloon)', async () => {
       for (const [kind, words0] of [['swipe', /^0\/17/], ['launch', /^Hold, release/], ['pump', /^Tap to pump$/]]) {
         await page.tap(`#kinds [data-kind="${kind}"]`);
@@ -908,58 +899,109 @@ async function polish(browser) {
     await context.close();
   }
 
+  // The seed that made practice repeat (its XOR is 0): the first two sets of duels on a fresh page, the two that collided.
+  {
+    const { context, page } = await open(browser, PHONE);
+    await seed(page, { ...SEEDED, 'duel:set:partner': 'none' });
+    await page.goto(`${base}/duel/?seed=2654435769&fast=1`);
+    await step('practice with ?seed=2654435769: the first two sets of duels have seeds 1 and 2', async () => {
+      await page.tap('#toPractice'); await page.tap('#kinds [data-kind="tug"]');
+      await until(page, () => window.duelState().phase === 'play', 'practice tug');
+      const first = (await state(page)).seed;
+      // the very next set (the old formula gave 1, 1, 2: waiting for any other seed would pass on the third).
+      // A set is a match to 4: its list of finished duels is empty again when the next set starts.
+      let next = null, played = false;
+      for (let n = 0; n < 3000 && !next; n++) { const st = await state(page); if (st.duels.length) played = true; else if (played) next = st; if (st.phase === 'play') await page.touchscreen.tap(180, 560); await sleep(35); }
+      assert.ok(next, 'the second set of duels started');
+      assert.deepEqual([first, next.seed], [1, 2]);
+    });
+    await context.close();
+  }
+
   // The endless run: hearts, a best in its own key, the ladder untouched, days in a row.
+  // One thumb plays a run: it wins tug, quick draw, firefly catch and snap, and gives every other duel away.
+  const WINS = ['tug', 'draw', 'catch', 'snap'];
+  async function thumbRun(page, { each = null, win = WINS } = {}) {
+    let st = await state(page), tapped = -1; const t0 = Date.now();
+    while (st.screen === 'play' && Date.now() - t0 < 300000) {
+      const d = st.d, tap = () => page.touchscreen.tap(180, 560);
+      if (st.phase === 'play' && d) {
+        if (st.kind === 'tug') { if (win.includes('tug')) await tap(); }
+        else if (st.kind === 'draw') { if (win.includes('draw') ? d.st === 'lit' && tapped !== d.flashes : d.st === 'wait') { tapped = d.flashes; await tap(); } }
+        else if (st.kind === 'catch') { if (win.includes('catch') && d.mode !== 'hidden' && d.y > 0.06 && d.stun[0] <= 0) await tap(); }
+        else if (st.kind === 'snap') { if (d.st === 'turn' && d.same === win.includes('snap') && tapped !== d.turns) { tapped = d.turns; await tap(); } }
+        else if (st.kind === 'pump' && d.st === 'pump' && !d.popped[0]) await tap();
+      }
+      if (each && await each(st) === 'stop') return st;
+      await sleep(st.kind === 'tug' ? 40 : 25);
+      st = await state(page);
+    }
+    return st;
+  }
+  // The page's clock a day on (or back to now): the run's day must be the day its last heart went.
+  const clock = (page, days) => page.evaluate(days => { window.__Date ??= Date; const D = window.__Date; window.Date = days ? class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + days * 86400000); } static now() { return D.now() + days * 86400000; } } : D; }, days);
   {
     const { context, page, errors } = await open(browser, PHONE);
-    await seed(page, { ...SEEDED, 'duel-run': JSON.stringify({ v: 1, best: 2, runs: 3, day: day(-1), dayBest: 2, streak: 4, bestStreak: 4 }), 'duel:set:bot': 'gentle' });
+    await seed(page, { ...SEEDED, 'duel-run': JSON.stringify({ v: 1, best: 0, runs: 3, day: day(-1), dayBest: 0, streak: 4, bestStreak: 4 }), 'duel:set:bot': 'gentle' });
     await page.goto(`${base}/duel/?seed=11&fast=1`);
     const kept = () => page.evaluate(() => [localStorage.getItem('duel-ladder'), localStorage.getItem('duel-save'), localStorage.getItem('duel-run')]);
-    const before = await kept();
-    await step('the run card shows the best, its medals and yesterday\'s days in a row', async () => {
+    await step('the run card: a player with runs and no win reads Best: 0, with the medals and yesterday\'s days in a row', async () => {
       await tapControl(page, '#toRun');
       assert.equal((await state(page)).screen, 'run');
-      assert.equal(await page.textContent('#runBest'), 'Best: 2');
-      assert.match(await page.textContent('#runToday'), /No run yet today · 4 days in a row/);
+      assert.equal(await page.textContent('#runBest'), 'Best: 0', 'three finished runs are not "No run yet"');
+      assert.match(await page.textContent('#runToday'), /^No run yet today · 4 days in a row$/);
       assert.deepEqual(await page.$$eval('.medal', els => els.map(e => [e.textContent, e.classList.contains('on')])), [['4', false], ['8', false], ['12', false]]);
       await capture(page, join(SHOTS, 'polish-run-card.png'));
     });
-    let ended = null;
-    await step('a run: a won duel adds a win and a stronger bot, a lost duel takes a heart, three end it', async () => {
+    await step('the run card left open follows the stored record and the day when the page is looked at again', async () => {
+      await page.evaluate(d => localStorage.setItem('duel-run', JSON.stringify({ v: 1, best: 5, runs: 4, day: d, dayBest: 5, streak: 5, bestStreak: 5 })), day(0));
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      assert.equal(await page.textContent('#runBest'), 'Best: 5'); assert.equal(await page.textContent('#runToday'), 'Today: 5 · 5 days in a row');
+      await clock(page, 2); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      assert.equal(await page.textContent('#runToday'), 'No run yet today', 'two days on, today\'s best and the days in a row have lapsed');
+      await clock(page, 0);
+      await page.evaluate(d => localStorage.setItem('duel-run', JSON.stringify({ v: 1, best: 0, runs: 3, day: d, dayBest: 0, streak: 4, bestStreak: 4 })), day(-1));
+    });
+    let ended = null, other = null;
+    await step('a run: a won duel adds a win and a stronger bot, a lost duel takes a heart and says so, three end it', async () => {
       await tapControl(page, '#runGo');
-      let st = await state(page), shot = false;
+      let st = await state(page), shot = false, sawRank = null, said = null, moved = false;
       assert.deepEqual([st.run.hearts, st.run.wins, st.run.rank, st.solo], [3, 0, 0, 'run']);
       assert.equal(st.run.kinds.length, 11, 'every duel the player has opened but the retired one, whatever the Duels option');
-      const t0 = Date.now(); let wonTug = false, sawRank = 0, tapped = -1;
-      while (st.screen === 'play' && Date.now() - t0 < 240000) {
-        if (st.phase === 'play' && st.d) {
-          // win the first tug by thumb; give every other duel away as fast as its rules allow
-          if (st.kind === 'tug' && !wonTug) await page.touchscreen.tap(180, 560);
-          else if (st.kind === 'draw' && st.d.st === 'wait') await page.touchscreen.tap(180, 560);
-          else if (st.kind === 'pump' && st.d.st === 'pump' && !st.d.popped[0]) await page.touchscreen.tap(180, 560);
-          else if (st.kind === 'snap' && st.d.st === 'turn' && !st.d.same && tapped !== st.d.turns) { tapped = st.d.turns; await page.touchscreen.tap(180, 560); }
+      st = await thumbRun(page, { each: async st => {
+        if (st.phase === 'result' && st.run.hearts === 2 && !shot) { shot = true; said = await page.textContent('#duelStatus'); await capture(page, join(SHOTS, 'polish-run-heart-lost.png')); }
+        if (st.phase === 'intro' && st.run.wins === 1 && sawRank === null) { sawRank = st.run.rank; await capture(page, join(SHOTS, 'polish-run-intro.png')); }
+        // After the first duel another tab saves a newer ladder, more matches and two more runs with a better best.
+        if (st.run.duels === 1 && !other) {
+          other = await page.evaluate(d => {
+            localStorage.setItem('duel-ladder', JSON.stringify({ top: 7, ranks: { 0: { won: 2, run: 2, best: 2 }, 6: { won: 1, run: 1, best: 1 } }, crowns: 0 }));
+            localStorage.setItem('duel-save', JSON.stringify({ ...JSON.parse(localStorage.getItem('duel-save')), matches: 15 }));
+            localStorage.setItem('duel-run', JSON.stringify({ v: 1, best: 30, runs: 5, day: d, dayBest: 0, streak: 4, bestStreak: 4 }));
+            return [localStorage.getItem('duel-ladder'), localStorage.getItem('duel-save')];
+          }, day(-1));
         }
-        if (st.phase === 'result' && st.kind === 'tug' && st.run.wins === 1) wonTug = true;
-        if (st.phase === 'result' && st.run.hearts === 2 && !shot) { shot = true; await capture(page, join(SHOTS, 'polish-run-heart-lost.png')); }
-        if (st.phase === 'intro' && st.run.wins === 1 && !sawRank) { sawRank = st.run.rank; await capture(page, join(SHOTS, 'polish-run-intro.png')); }
-        await sleep(st.kind === 'tug' ? 40 : 25);
-        st = await state(page);
-      }
+        // The last heart is gone and its card is still up: the clock passes midnight before the end card.
+        if (st.run.over && !moved) { moved = true; await clock(page, 1); }
+      } });
       assert.equal(st.screen, 'end', 'the run reaches its end card');
-      assert.equal(st.run.hearts, 0); assert.ok(st.run.over);
-      if (st.run.wins >= 1 && sawRank) assert.ok(Math.abs(sawRank - 1 / 3) < 1e-9, `after one win the bot plays a third of a rank up (${sawRank})`);
+      await clock(page, 0);
+      assert.equal(st.run.hearts, 0); assert.ok(st.run.over && moved);
+      assert.ok(st.run.wins >= 1, `the thumb won a duel (${st.run.wins})`);
+      assert.ok(Math.abs(sawRank - 1 / 3) < 1e-9, `after one win the bot plays a third of a rank up (${sawRank})`);
+      assert.match(said ?? '', /· Heart lost! · Hearts left: 2 · Run · wins: \d+$/, 'the status line says the duel was lost and the hearts left');
       assert.ok(st.feel.includes('heart'), 'a lost heart answers with its own sound');
       ended = st;
       await sleep(400);
       await capture(page, join(SHOTS, 'polish-run-end.png'));
     });
-    await step('the run\'s record is its own: best, today, days in a row; the ladder and the first save\'s records stay', async () => {
+    await step('finishing a run writes only duel-run, merged into what is stored, on the day the last heart went', async () => {
       const after = await kept(), record = JSON.parse(after[2]), wins = ended.run.wins;
-      assert.equal(after[0], before[0], 'duel-ladder is byte for byte the same');
-      assert.deepEqual({ ...JSON.parse(after[1]), matches: 0 }, { ...JSON.parse(before[1]), matches: 0 }, 'duel-save changes only its match count');
-      assert.equal(JSON.parse(after[1]).matches, 10);
-      assert.deepEqual(record, { v: 1, best: Math.max(2, wins), runs: 4, day: day(0), dayBest: wins, streak: 5, bestStreak: 5 });
-      assert.equal(await page.textContent('#endT0'), wins > 2 ? 'New best!' : 'Run over');
+      assert.equal(after[0], other[0], 'duel-ladder is the other tab\'s, byte for byte');
+      assert.equal(after[1], other[1], 'duel-save is the other tab\'s, byte for byte: a run does not count as a match');
+      assert.deepEqual(record, { v: 1, best: 30, runs: 6, day: day(0), dayBest: wins, streak: 5, bestStreak: 5 }, 'the other tab\'s two runs and best are kept; the day is the one before the clock moved');
+      assert.equal(await page.textContent('#endT0'), 'Run over', 'no new best: another tab has a better one');
       assert.equal(await page.textContent('#score0'), `Wins: ${wins}`);
+      assert.equal(await page.textContent('#endL0'), `· Best 30 · Today ${wins}`);
       assert.equal(await page.textContent('#re0'), 'Run again');
       assert.ok(await page.evaluate(() => document.getElementById('half1').classList.contains('ghost')), 'the far half of the end card is empty');
     });
@@ -971,12 +1013,11 @@ async function polish(browser) {
       assert.deepEqual(await kept(), mid, 'nothing written');
       assert.equal((await state(page)).run, null);
       await page.tap('#toRun');
-      assert.match(await page.textContent('#runToday'), new RegExp(`^Today: ${ended.run.wins} · 5 days in a row$`));
+      assert.equal(await page.textContent('#runToday'), `Today: ${ended.run.wins} · 5 days in a row`);
     });
     await step('a run paused and resumed keeps its hearts and wins; a run closed with a duel played counts once', async () => {
       await page.tap('#runGo');
-      let st = await state(page);
-      for (let n = 0; n < 4000 && st.run.duels < 1; n++) { if (st.phase === 'play' && st.kind === 'tug') await page.touchscreen.tap(180, 560); else if (st.phase === 'play' && st.kind === 'draw' && st.d?.st === 'wait') await page.touchscreen.tap(180, 560); else if (st.phase === 'play' && st.kind === 'pump' && st.d?.st === 'pump' && !st.d.popped[0]) await page.touchscreen.tap(180, 560); await sleep(30); st = await state(page); }
+      let st = await thumbRun(page, { each: st => st.run.duels >= 1 ? 'stop' : null });
       assert.equal(st.run.duels, 1);
       const held = [st.run.hearts, st.run.wins];
       await page.tap('#pause'); assert.equal((await state(page)).paused, true);
@@ -990,8 +1031,38 @@ async function polish(browser) {
       const once = await kept();
       await page.evaluate(() => dispatchEvent(new Event('pagehide')));
       assert.deepEqual(await kept(), once, 'and only once');
+      assert.deepEqual([once[0], once[1]], other, 'and still neither ladder key is written');
     });
     assert.deepEqual(errors, [], 'page errors in the run');
+    await context.close();
+  }
+  // A write that does not hold: no best is claimed, the stored value is shown, and the result is kept for the next try.
+  {
+    const { context, page, errors } = await open(browser, PHONE);
+    await seed(page, { 'duel-run': JSON.stringify({ v: 1, best: 0, runs: 1, day: day(0), dayBest: 0, streak: 1, bestStreak: 1 }) });
+    await page.goto(`${base}/duel/?seed=11&fast=1`);
+    await step('a run whose record cannot be written claims no best and is written when storage takes it again; a first run makes no ladder key', async () => {
+      await page.tap('#toRun'); await page.tap('#runGo');
+      await page.evaluate(() => { const set = Storage.prototype.setItem; window.__set = set; Storage.prototype.setItem = function(k, v) { if (k === 'duel-run') throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; });
+      const st = await thumbRun(page);
+      assert.equal(st.screen, 'end'); assert.ok(st.run.wins >= 1, `the thumb won a duel (${st.run.wins})`);
+      assert.equal(await page.textContent('#endT0'), 'Run over', 'a best that is not in storage is not announced');
+      assert.equal(await page.textContent('#endL0'), '· Best 0 · Today 0', 'the card shows what is stored');
+      assert.equal(st.owed, 1, 'the result is kept');
+      assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('duel-run'))).runs, 1);
+      await page.evaluate(() => { Storage.prototype.setItem = window.__set; dispatchEvent(new Event('pagehide')); });
+      assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('duel-run'))), { v: 1, best: st.run.wins, runs: 2, day: day(0), dayBest: st.run.wins, streak: 1, bestStreak: 1 });
+      assert.equal((await state(page)).owed, 0);
+      assert.deepEqual(await page.evaluate(() => [localStorage.getItem('duel-ladder'), localStorage.getItem('duel-save')]), [null, null], 'a run makes neither ladder key');
+      // and a best that did reach storage is announced
+      await page.evaluate(d => localStorage.setItem('duel-run', JSON.stringify({ v: 1, best: 0, runs: 2, day: d, dayBest: 0, streak: 1, bestStreak: 1 })), day(0));
+      await page.tap('#endMenu'); await page.tap('#toRun'); await page.tap('#runGo');
+      const again = await thumbRun(page);
+      assert.equal(again.screen, 'end'); assert.ok(again.run.wins >= 1);
+      assert.equal(await page.textContent('#endT0'), 'New best!');
+      assert.equal(await page.textContent('#endL0'), `· Best ${again.run.wins} · Today ${again.run.wins}`);
+    });
+    assert.deepEqual(errors.filter(e => !/QuotaExceeded|full/.test(e)), [], 'page errors with storage refusing');
     await context.close();
   }
   {
@@ -1005,28 +1076,73 @@ async function polish(browser) {
       assert.deepEqual(await page.$$eval('.medal', els => els.map(e => e.classList.contains('on'))), [true, true, false]);
       await capture(page, join(SHOTS, 'polish-run-card-tr.png'));
     });
+    await step('a stored day far ahead of the clock counts as absent: no days in a row from it, the best stays, and the next run starts at one day', async () => {
+      await page.evaluate(() => localStorage.setItem('duel-run', JSON.stringify({ v: 1, best: 9, runs: 3, day: '2099-01-01', dayBest: 7, streak: 6, bestStreak: 6 })));
+      await page.goto(`${base}/duel/?seed=11&fast=1&lang=en`);
+      await page.tap('#toRun');
+      assert.deepEqual([await page.textContent('#runBest'), await page.textContent('#runToday')], ['Best: 9', 'No run yet today']);
+      await page.tap('#runGo');
+      const st = await thumbRun(page, { each: st => st.run.duels >= 1 ? 'stop' : null });
+      await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+      const wins = st.run.wins;
+      assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('duel-run'))), { v: 1, best: 9, runs: 4, day: day(0), dayBest: wins, streak: 1, bestStreak: 6 });
+    });
     await context.close();
   }
 
-  // Options: Buzz and the Announcer (the wildcard), each in its own key; the announcer calls the duel and its result.
+  // Options: Buzz and the Announcer (the wildcard), each in its own key. The page's speech and vibration are replaced
+  // by recorders, with Sound on, so what is asserted is what would reach the phone.
   {
     const { context, page, errors } = await open(browser, PHONE);
-    await seed(page, SEEDED);
+    await seed(page, { ...SEEDED, 'duel-save': JSON.stringify({ ...JSON.parse(SEEDED['duel-save']), sound: true }) });
+    await page.addInitScript(() => {
+      window.__voice = []; window.__buzz = []; // __voice: every cancel ('') and every spoken text, in order
+      Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { speak: u => window.__voice.push(u.text), cancel: () => window.__voice.push('') } });
+      if (typeof window.SpeechSynthesisUtterance !== 'function') window.SpeechSynthesisUtterance = function(text) { this.text = text; };
+      Object.defineProperty(Navigator.prototype, 'vibrate', { configurable: true, value(p) { window.__buzz.push(p); return true; } });
+    });
     await page.goto(`${base}/duel/?seed=5&only=tug&fast=1`);
-    await step('the Announcer is off until chosen, then names each duel and result; Buzz is on and can be turned off', async () => {
+    // said: the texts; cuts: the cancels since the last text (a text is always spoken right after its own cancel)
+    const heard = () => page.evaluate(() => { const v = window.__voice; let cuts = 0; while (cuts < v.length && v[v.length - 1 - cuts] === '') cuts++; return { said: v.filter(Boolean), cuts, buzz: window.__buzz.slice() }; });
+    const point = async () => { for (let n = 0; n < 600; n++) { const st = await state(page); if (st.duels.length) break; if (st.phase === 'play') await page.touchscreen.tap(180, 560); await sleep(40); } };
+    await step('the Announcer is off until chosen, speaks each duel and result, and stops mid-word when turned off, on pause and on Sound off', async () => {
       await page.tap('#toOptions');
       assert.deepEqual((await state(page)).feelSet, { buzz: 'on', voice: 'off' });
       assert.ok((await state(page)).feel.includes('ui'), 'a button press answers with a click');
       await capture(page, join(SHOTS, 'polish-options.png'));
-      const before = await page.evaluate(() => [localStorage.getItem('duel:set:voice'), localStorage.getItem('duel:set:buzz')]);
-      assert.deepEqual(before, [null, null]);
-      await page.tap('#optionRows2 [data-setting="voice"] [data-value="on"]'); await page.tap('#optionRows2 [data-setting="buzz"] [data-value="off"]');
-      assert.deepEqual(await page.evaluate(() => [localStorage.getItem('duel:set:voice'), localStorage.getItem('duel:set:buzz')]), ['on', 'off']);
-      assert.deepEqual((await state(page)).spoken, ['Thumb Duel!']);
+      assert.deepEqual(await page.evaluate(() => [localStorage.getItem('duel:set:voice'), localStorage.getItem('duel:set:buzz')]), [null, null]);
+      assert.deepEqual((await heard()).said, [], 'nothing is spoken while it is off');
+      await page.tap('#optionRows2 [data-setting="voice"] [data-value="on"]');
+      let h = await heard();
+      assert.deepEqual([h.said, h.cuts], [['Thumb Duel!'], 0], 'it speaks when chosen');
+      await page.tap('#optionRows2 [data-setting="voice"] [data-value="off"]');
+      assert.equal((await heard()).cuts, 1, 'turning it off stops the voice at once');
+      await page.tap('#optionRows2 [data-setting="voice"] [data-value="on"]');
+      assert.equal(await page.evaluate(() => localStorage.getItem('duel:set:voice')), 'on');
       await page.tap('#optionsBack'); await page.tap('#toSolo'); await page.tap('[data-rank="0"]');
-      for (let n = 0; n < 600; n++) { const st = await state(page); if (st.duels.length) break; if (st.phase === 'play') await page.touchscreen.tap(180, 560); await sleep(40); }
-      const st = await state(page);
-      assert.deepEqual(st.spoken.slice(0, 3), ['Thumb Duel!', 'Tug of war', 'Point!']);
+      await point();
+      h = await heard();
+      assert.match(h.said.join('|'), /Tug of war\|(Point!|Next one!)/, `the duel and its result are spoken (${h.said})`);
+      assert.ok(h.buzz.length > 0, 'a point buzzes while Buzz is on');
+      await page.tap('#pause');
+      assert.equal((await heard()).cuts, 1, 'pause stops the voice');
+      await page.tap('#sound2');
+      assert.equal((await heard()).cuts, 2, 'Sound off stops the voice');
+      await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+      assert.equal((await heard()).cuts, 3, 'a hidden page stops the voice');
+    });
+    await step('with Sound off nothing is spoken; with Buzz off nothing buzzes', async () => {
+      await page.goto(`${base}/duel/?seed=5&only=tug&fast=1`); // the page afresh: Sound is off and the Announcer on, both from storage
+      assert.deepEqual([(await state(page)).sound, (await state(page)).feelSet.voice], [false, 'on']);
+      await page.tap('#toOptions'); await page.tap('#optionRows2 [data-setting="buzz"] [data-value="off"]');
+      assert.equal(await page.evaluate(() => localStorage.getItem('duel:set:buzz')), 'off');
+      const h = await heard();
+      await page.tap('#optionsBack'); await page.tap('#toSolo'); await page.tap('[data-rank="0"]');
+      await point();
+      const after = await heard(), st = await state(page);
+      assert.match(st.spoken.join('|'), /Tug of war\|(Point!|Next one!)/, `the announcer had words for the duel (${st.spoken})`);
+      assert.deepEqual(after.said, h.said, 'and none reached the voice with Sound off');
+      assert.deepEqual(after.buzz, h.buzz, 'no buzz with Buzz off');
     });
     assert.deepEqual(errors, [], 'page errors with the announcer on');
     await context.close();
@@ -1048,7 +1164,11 @@ async function polish(browser) {
       assert.equal(seen.filter(w => ['7', '8', '9', '0'].includes(w.text)).length, 0, 'the top circles show no keys before the second player presses one');
       const d = (await state(page)).d;
       await page.keyboard.press(['Digit0', 'Digit9', 'Digit8', 'Digit7'][d.seq[0]]);
-      await until(page, () => window.duelState().d.idx[1] === 1 || window.duelState().d.st !== 'answer', 'the top side\'s first circle');
+      await until(page, () => window.duelState().d.idx[1] === 1, 'the top side\'s first circle is pressed by its key', 3000);
+      assert.deepEqual([(await state(page)).d.idx[1], (await state(page)).d.out[1]], [1, false]);
+      for (const pad of d.seq.slice(1)) { await sleep(120); await page.keyboard.press(['Digit0', 'Digit9', 'Digit8', 'Digit7'][pad]); }
+      await until(page, () => window.duelState().d.wins[1] === 1, 'the top side answers the whole row with its keys', 3000);
+      await until(page, () => window.duelState().d.st === 'answer', 'the next row', 15000);
       seen = await words(page);
       const keys = ['7', '8', '9', '0'].map(n => seen.find(w => w.text === n));
       assert.ok(keys.every(w => w && w.up === 1), 'the top circles show 7 8 9 0 the right way up');
@@ -1076,6 +1196,18 @@ async function polish(browser) {
       const d = (await state(page)).d;
       assert.deepEqual(d.shots, [0, 1]); assert.ok(d.scores[1] >= 60, `a shot near the mark (${d.scores[1]})`);
     });
+    await page.goto(`${base}/duel/?seed=5&only=launch&fast=1`);
+    await page.click('#play');
+    await step('seed launch: a Q still held when the duel ends takes no shot of the next duel', async () => {
+      await until(page, () => window.duelState().phase === 'play', 'keyboard launch, first duel');
+      await page.keyboard.down('KeyQ');
+      assert.equal((await state(page)).keys2.charging, true);
+      await until(page, () => window.duelState().phase === 'result', 'the launch duel runs out', 30000);
+      assert.equal((await state(page)).keys2.charging, false, 'the charge is dropped when the duel ends');
+      await until(page, () => window.duelState().phase === 'play' && window.duelState().duels.length === 1, 'the next launch duel');
+      await page.keyboard.up('KeyQ'); await sleep(200);
+      assert.deepEqual((await state(page)).d.shots, [0, 0], 'letting go of the old hold shoots nothing');
+    });
     await page.goto(`${base}/duel/?seed=5&only=tug&fast=1`);
     await page.click('#play');
     await step('tug: Q wins the match for the top side; the end card faces the screen and Q is its rematch', async () => {
@@ -1087,16 +1219,40 @@ async function polish(browser) {
       await page.keyboard.press('KeyQ');
       assert.deepEqual((await state(page)).ready, [false, true]);
     });
+    await step('a rematch keeps the second keyboard\'s screen; a new match from the menu faces the top player again', async () => {
+      assert.equal((await state(page)).keys2.desk, true);
+      await page.click('#re0'); // both have asked for a rematch: the same two people, the screen stays as they had it
+      await until(page, () => window.duelState().screen === 'play' && window.duelState().phase === 'intro', 'the rematch');
+      assert.equal((await state(page)).keys2.desk, true, 'a rematch keeps the top half facing the screen');
+      assert.deepEqual((await words(page)).filter(w => w.text === 'Tug of war').map(w => w.up), [1, 1]);
+      await page.evaluate(() => document.getElementById('quit').click());
+      await page.click('#play');
+      await until(page, () => window.duelState().phase === 'intro', 'a new two-player match');
+      assert.equal((await state(page)).keys2.desk, false);
+      assert.deepEqual((await words(page)).filter(w => w.text === 'Tug of war').map(w => w.up).sort(), [-1, 1], 'the top half\'s words face the top player');
+      await page.evaluate(() => document.getElementById('quit').click());
+    });
     await page.goto(`${base}/duel/?seed=5&only=tug&fast=1`);
     await page.click('#toSolo'); await page.click('[data-rank="0"]');
     await step('against the bot the second player\'s keys do nothing', async () => {
       await until(page, () => window.duelState().phase === 'play', 'solo tug');
-      const p0 = (await state(page)).d.p;
       for (let n = 0; n < 6; n++) await page.keyboard.press('KeyQ');
-      await sleep(100);
+      await page.keyboard.down('KeyQ'); await sleep(100);
       const st = await state(page);
-      assert.ok(st.d.p >= p0 - 1e-9 || st.feel.filter(f => f === 'pull').length <= 6, 'no pull from Q'); // the rank-0 bot may pull on its own
+      assert.deepEqual(st.keys2, { desk: false, tap: 0, held: false, charging: false }, 'Q is not read');
       assert.equal((await words(page)).filter(w => w.up === -1 && w.text === 'Tap tap tap!').length, 1, 'the bot\'s half still faces the far side');
+      await page.keyboard.up('KeyQ');
+      await page.evaluate(() => document.getElementById('quit').click());
+    });
+    await step('in practice with nobody opposite, Q moves nothing', async () => {
+      await page.click('#toPractice'); await page.click('#practiceSet [data-value="none"]'); await page.click('#kinds [data-kind="tug"]');
+      await until(page, () => window.duelState().phase === 'play', 'practice tug on a computer');
+      for (let n = 0; n < 6; n++) await page.keyboard.press('KeyQ');
+      await sleep(150);
+      const st = await state(page);
+      assert.equal(st.d.p, 0, 'the rope has not moved: nobody pulled'); assert.ok(!st.feel.includes('pull'));
+      await page.keyboard.press('Space'); await sleep(150);
+      assert.ok((await state(page)).d.p !== 0, 'and Space does pull');
     });
     assert.deepEqual(errors, [], 'page errors with two on a keyboard');
     await context.close();

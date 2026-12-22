@@ -2,7 +2,7 @@
 import { createMatch, step, blank, mirror, useMath, DT, KINDS, CONTROL, WIN, PADS, MEMORY, HOCKEY, SUMO, BALANCE, TUG, CATCH, DRAW, SWIPE, LAUNCH, PUMP, SNAP, POTATO } from './sim.js';
 import { makeBot, STRENGTHS, rankSkill } from './brain.js';
 import { RANKS, FINAL, UNLOCKS, ROTATION, OPTIONS, deckFor, winFor, unlockedAt, rankName, topFromOld } from './ladder.js';
-import { RUN, runRank, runKinds, newRun, nextDuel, scoreDuel, medalFor, recordRun, recordToday, blankRecord } from './run.js';
+import { RUN, runRank, runKinds, newRun, nextDuel, scoreDuel, medalFor, recordRun, recordToday, readRecord } from './run.js';
 import { utcDay } from '../kit/daily.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
@@ -191,6 +191,7 @@ const pset = settings('duel', { partner: { values: ['slow', 'none'], def: 'slow'
 // the phone has one) and the Announcer (duel:set:voice, an experiment: the phone's own voice calls the duels; off by default).
 const fset = settings('duel', { buzz: { values: ['on', 'off'], def: 'on' }, voice: { values: ['off', 'on'], def: 'off' } }, { rec });
 function buzz(pattern) { if (fset.get('buzz') !== 'on' || calm || !navigator.vibrate || navigator.userActivation?.hasBeenActive === false) return; /* a browser refuses a buzz before the first tap */ try { navigator.vibrate(pattern); } catch {} }
+const hush = () => { try { window.speechSynthesis?.cancel(); } catch {} }; // stops the announcer mid-word: Announcer off, Sound off, pause, page hidden
 const spoken = []; // what the announcer was asked to say, newest last (the test hook reads it)
 function announce(words) {
   if (fset.get('voice') !== 'on' || !words) return;
@@ -335,6 +336,10 @@ function moveKeys() {
   kb2.px = Math.max(0.1, Math.min(0.9, kb2.px)); kb2.py = Math.max(-0.9, Math.min(-0.06, kb2.py));
 }
 
+// A duel ended: everything either keyboard had begun for it is dropped here and nowhere else, with any flick or
+// release no tick has used (a charge still held from the last launch took a shot of the next one: review, 2026-12-22).
+// A key still down stays down.
+function duelInputDone() { for (const b of [kb, kb2]) { b.chargeAt = null; b.tap = 0; b.pads.length = 0; } for (const list of releases) list.length = 0; }
 // A new match or practice starts with the keyboard's paddle at its home: it used to stay where the last match left it,
 // so the first arrow press of the next hockey duel could move it the wrong way (review, 2026-12-22).
 function homeKeys() { kb.px = 0.5; kb.py = 0.75; kb2.px = 0.5; kb2.py = -0.75; }
@@ -352,6 +357,7 @@ layout();
 let match = { rank: null, win: WIN, deck: [] };
 function start(mode) {
   closeLink(); run = null;
+  desk2 = false; $('end').classList.remove('upright'); // a new match faces the top player again until the second keyboard is used
   const rank = rankOf(mode);
   solo = rank === null ? null : mode; matchNo++;
   const seedValue = query.has('seed') ? (Number(query.get('seed')) >>> 0) + seedNo++ : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
@@ -407,14 +413,10 @@ function toPractice() {
   requestAnimationFrame(() => { moreKinds(); document.querySelector('#kinds button')?.focus({ preventScroll: true }); });
 }
 // ---------------------------------------------------------------- the endless run (rules and record: run.js)
-// Its record lives in its own key and nothing else is written but the match count. The Bot and Duels options do not
+// Its record lives in its own key and nothing else is written. The Bot and Duels options do not
 // reach a run (always Fair, every open duel), so no run is an eased one.
 const RUN_KEY = 'duel-run';
-function runRecord() {
-  const o = readJson(RUN_KEY, null), r = blankRecord(), num = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
-  if (o && typeof o === 'object') { for (const f of ['best', 'runs', 'dayBest', 'streak', 'bestStreak']) r[f] = num(o[f]); if (typeof o.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(o.day)) r.day = o.day; }
-  return r;
-}
+const runRecord = () => readRecord(readJson(RUN_KEY, null), utcDay());
 let runNo = 0;
 function runMatch() { // the run's next duel, as a match of its own: the page swaps it in when the result card is done
   const d = nextDuel(run.r); run.cur = d;
@@ -434,16 +436,31 @@ function startRun() {
   snd.unlock(); snd.release();
   rec.start({ ...set.snapshot(), ...fset.snapshot(), ...mus.snapshot(), solo: true, run: true, rank: null, deck: run.r.kinds.length });
 }
+// Finished runs whose record is not yet in storage: { wins, day }. A finish writes ONLY duel-run (never the ladder's keys:
+// another tab's newer ladder would be written over, review 2026-12-22). Each write reads the key again just before,
+// merges into what is there (runs + 1, the larger best, the larger best of the run's day), and is read back; a write
+// that did not hold stays here and is tried again at the next finish or when the page is hidden.
+const owed = [];
+function saveRuns() {
+  let last = null;
+  while (owed.length) {
+    const { wins, day } = owed[0], { record, news } = recordRun(runRecord(), wins, day);
+    writeJson(RUN_KEY, record);
+    if (JSON.stringify(readJson(RUN_KEY, null)) !== JSON.stringify(record)) return { record: runRecord(), news: { best: false, medal: 0, streak: false }, saved: false };
+    owed.shift(); last = { record, news, saved: true };
+  }
+  return last;
+}
 function finishRun() { // a run that ended, or was left with duels played: it counts as it stands
   run.done = true;
-  const wins = run.r.wins, { record, news } = recordRun(runRecord(), wins, utcDay());
-  writeJson(RUN_KEY, record);
-  load(); save.matches++; store();
-  rec.end('played', { run: true, wins, duels: run.r.duels, best: record.best, streak: record.streak, solo: true });
-  return { record, news, wins };
+  const wins = run.r.wins;
+  owed.push({ wins, day: run.day ?? utcDay() }); // run.day: the UTC day on which the last heart went (taken in that tick)
+  const out = saveRuns();
+  rec.end('played', { run: true, wins, duels: run.r.duels, best: out.record.best, streak: out.record.streak, saved: out.saved, solo: true });
+  return { ...out, wins };
 }
 function endRun() {
-  const { record, news, wins } = finishRun();
+  const { record, news, wins } = finishRun(); // news names a best, a medal or a streak only when the write was read back
   $('endT0').textContent = tr(news.best ? 'runNewBest' : 'runOver');
   $('score0').textContent = tr('runWins', { n: wins });
   $('endL0').textContent = `· ${tr('runLine', { best: record.best, today: record.dayBest })}`;
@@ -457,13 +474,15 @@ function endRun() {
   if (news.best || news.medal) { confetti = calm ? 40 : 160; burst(0); buzz([40, 40, 40, 40, 120]); feel('runBest', () => voice.win(), () => bump('#re0')); }
   else feel('runOver', () => voice.over(), () => bump('#re0'));
 }
-function toRun() {
+function drawRunCard() {
   const r = recordToday(runRecord(), utcDay());
-  $('runBest').textContent = r.best ? tr('runBestLine', { n: r.best }) : tr('runNoBest');
+  $('runBest').textContent = r.runs ? tr('runBestLine', { n: r.best }) : tr('runNoBest'); // a finished run without a win is still a run
   RUN.medals.forEach((need, n) => { const el = $(`medal${n + 1}`); el.textContent = need; el.classList.toggle('on', medalFor(r.best) > n); });
   $('runToday').textContent = [r.played ? tr('runTodayLine', { n: r.dayBest }) : tr('runNotToday'), r.streak >= 2 ? tr('runDays', { n: r.streak }) : ''].filter(Boolean).join(' · ');
-  screen = 'run'; show('run');
 }
+function toRun() { drawRunCard(); screen = 'run'; show('run'); }
+// The card's "today" follows the UTC day: a card left open over midnight is drawn again when the page is looked at.
+document.addEventListener('visibilitychange', () => { if (screen === 'run') drawRunCard(); });
 function endMatch() {
   const w = s.winner;
   load();
@@ -524,7 +543,7 @@ function rematch(i) {
   }
   ready[i] = true; $(`re${i}`).classList.add('ready'); $(`re${i}`).textContent = tr('ready');
   voice.ready();
-  if (ready[0] && ready[1]) setTimeout(() => { if (screen !== 'end') return; if (run) startRun(); else start(solo && nextUp !== null ? `r${nextUp}` : solo); }, 250);
+  if (ready[0] && ready[1]) setTimeout(() => { if (screen !== 'end') return; if (run) startRun(); else { const desk = desk2; start(solo && nextUp !== null ? `r${nextUp}` : solo); if (desk && twoHere()) { desk2 = true; $('end').classList.add('upright'); } } }, 250); // a rematch is the same two people: the screen stays as they had it
 }
 function toMenu() {
   if (practice) endPractice();
@@ -539,12 +558,12 @@ function pause() {
   $('linkPauseLine').hidden = !link;
   $('practiceLine').hidden = $('otherDuel').hidden = !practice;
   $('pausedTitle').textContent = link ? tr('linkPauseTitle') : tr('paused');
-  paused = true; clearInput(); show('paused'); snd.hold();
+  paused = true; clearInput(); show('paused'); snd.hold(); hush();
 }
 function resume() { if (!paused) return; paused = false; screen = 'play'; show('play'); snd.release(); }
 onLeave(pause);
 // A run that is closed with duels played counts as it stands (the page goes to its menu, so a page brought back does not count it twice).
-addEventListener('pagehide', () => { if (run && !run.done && run.r.duels) toMenu(); });
+addEventListener('pagehide', () => { hush(); if (run && !run.done && run.r.duels) toMenu(); else if (owed.length) saveRuns(); });
 
 // ---------------------------------------------------------------- playing a friend by link (friend.js, net.js, kit lockstep)
 // Each phone runs the same seeded match; a tick is stepped once both thumbs' inputs for it are here. Portable maths
@@ -623,7 +642,7 @@ function endLinkMatch(w) { // my half of the end card only; the friend sees thei
   ready = [false, false]; $('wait').hidden = true;
   screen = 'end'; show('end');
   confetti = calm ? 40 : 160; burst(w);
-  voice.win();
+  voice.win(); announce($('endT0').textContent);
 }
 function friendReady() { if (screen === 'end' && link) $('endL0').textContent = tr('friendReady'); }
 function endLink(key) { // the link is over: the friend left, could not be reached, or the phones disagreed
@@ -734,7 +753,7 @@ let drawOptions = null, drawPauseOptions = null, drawPractice = null;
 drawPractice = pset.panel($('practiceSet'), { label: () => tr('optPartner'), name: (id, v) => tr(`v-${v}`), what: () => tr('w-partner') });
 drawOptions = set.panel($('optionRows'), { ...optionWords, onChange: () => menu() });
 const drawFeel = fset.panel($('optionRows2'), { label: id => tr(id === 'buzz' ? 'optBuzz' : 'optVoice'), name: (id, v) => tr(v === 'on' ? 'v-on' : 'v-off'), what: id => id === 'voice' ? tr('w-voice') : '',
-  onChange: id => { if (id === 'voice' && fset.get('voice') === 'on') { snd.unlock(); announce(tr('voiceHello')); } if (id === 'buzz') buzz(30); } });
+  onChange: id => { if (id === 'voice') { if (fset.get('voice') === 'on') { snd.unlock(); announce(tr('voiceHello')); } else hush(); } if (id === 'buzz') buzz(30); } });
 drawPauseOptions = set.panel($('pauseOptions'), { ...optionWords, only: ['look'] });
 $('play').addEventListener('click', () => start(null));
 $('toSolo').addEventListener('click', () => { menu(); screen = 'solo'; show('solo'); requestAnimationFrame(() => { document.querySelector('#ranks .next')?.scrollIntoView({ block: 'nearest' }); moreRanks(); }); });
@@ -753,7 +772,7 @@ $('quit').addEventListener('click', toMenu);
 $('endMenu').addEventListener('click', toMenu);
 for (const i of [0, 1]) $(`re${i}`).addEventListener('click', () => rematch(i));
 // From practice only the Sound choice is kept: the ladder key is not made or rewritten.
-for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { load(); save.sound = !save.sound; if (practice) { const { ladder, ...first } = save; writeJson(KEY, first); } else store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
+for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { load(); save.sound = !save.sound; if (!save.sound) hush(); if (practice) { const { ladder, ...first } = save; writeJson(KEY, first); } else store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
 
 // ---------------------------------------------------------------- effects
 function ring(x, y, i) { fx.push({ t: 'ring', x, y, r: 8, life: 0.45, max: 0.45, color: cols(i)[1] }); }
@@ -821,11 +840,11 @@ function handle(e) {
     case 'serve': F(() => voice.appear(), null); break;
     case 'boom': buzz(80); F(() => voice.boom(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, '#ff8a3c', 40, 480); say(e.side, tr('boom'), '#ff6b6b', 0.3, 36); hitShake(10); flash[e.side] = 0.8; }); break;
     case 'point':
-      kb.chargeAt = null;
+      duelInputDone();
       if (e.winner >= 0) F(() => voice.point(), () => { flash[e.winner] = 1; if (!practice && !run) sparks(...pipAt(e.winner, s.score[e.winner] - 1), C.gold, 26, 320); hitShake(6); }); // practice has no pips to light
       else F(() => voice.draw(), null);
       if (practice) { practice.duels++; if (e.winner === 0) practice.won++; }
-      if (run) { scoreDuel(run.r, e.winner); if (e.winner === 1) { run.hit = 1; buzz([60, 50, 60]); feel('heart', () => voice.heart(), null); } }
+      if (run) { if (scoreDuel(run.r, e.winner)) run.day = utcDay(); if (e.winner === 1) { run.hit = 1; buzz([60, 50, 60]); feel('heart', () => voice.heart(), null); } }
       if (e.winner >= 0 && !(run && e.winner === 1)) buzz(30);
       announce(e.winner < 0 ? tr('drawShort') : run && e.winner === 1 ? tr('heartLost') : practice ? tr(e.winner === 0 ? 'gotIt' : 'again') : solo ? tr(e.winner === 0 ? 'point' : 'nextOne') : tr('point'));
       rec.event('duel', { kind: e.kind, winner: e.winner, ms: Math.round(e.t * 1000), solo: !!solo && !practice, ...(practice ? { practice: true } : {}), ...(run ? { run: true, rank: Math.round(run.cur.rank * 100) / 100 } : {}) });
@@ -1054,8 +1073,10 @@ function describeDuel() {
     if (raceTimedOut()) details.push(tr('timeUp'));
     if (s.d.winner < 0) details.push(tr('drawShort'));
     else if (practice) details.push(tr(s.d.winner === i ? 'gotIt' : 'again')); // a match says it with the score; practice has none
+    else if (run) details.push(tr(s.d.winner === i ? 'point' : 'heartLost'));   // a run's hearts are drawn on the canvas only
   } else { details.push(goal()); if (s.phase === 'intro' && !s.decider) announce(name); }
   boardKeys.update();
+  if (run) details.push(tr('runHearts', { n: run.r.hearts }));
   $('duelStatus').textContent = [...details, matchScore(i)].join(' · ');
 }
 // Between duels: a countdown and a picture of the next duel's control, in each half, facing its player.
@@ -1453,7 +1474,7 @@ window.duelState = () => {
     over: !!s?.over, seed: s?.seed ?? null, winner: s?.winner ?? null, timer: s?.timer ?? null, t: s?.t ?? 0, ready: ready.slice(),
     held: [0, 1].map(i => [...pointers.values()].some(p => p.side === i)), pointers: [...pointers.entries()].map(([id, p]) => ({ id, side: p.side })),
     board: { bx, cy, k, W, H }, d: d ? JSON.parse(JSON.stringify({ ...d, box: undefined })) : null,
-    save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length, feel: feelLog().slice(-40), spoken: spoken.slice(), feelSet: fset.snapshot(),
+    save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length, feel: feelLog().slice(-40), spoken: spoken.slice(), keys2: { desk: desk2, tap: kb2.tap, held: kb2.held, charging: kb2.chargeAt !== null }, owed: owed.length, feelSet: fset.snapshot(),
     rank: match.rank ?? null, top: save.ladder.top, deck: s?.kinds?.slice() ?? null, win: s?.win ?? null, decider: !!s?.decider, settings: set.snapshot(), banner: banner?.text ?? null,
     flip, link: link ? { state: link.f.state, role: link.f.role, me: link.me, code: link.f.code, id: link.f.go?.id ?? 0, delay: link.f.go?.delay ?? null, delayNow: link.m?.ls.delay ?? null, rtt: link.f.rtt,
       tick: link.m?.ls.tick ?? 0, mismatch: link.m?.ls.mismatch ?? null, wait: link.wait, stalls: link.stalls, peer: link.f.peer, peerReady: link.f.peerReady,

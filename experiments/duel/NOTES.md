@@ -46,7 +46,7 @@ without repeats; a draw scores for nobody; hard cap 12 duels.
 
 - `duel-save`: `{v:1, sound, matches, friend:{side,run,best}, solo:{easy|medium|hard}}`, the first format, still written.
 - `duel-ladder`: `{top, ranks:{<rank>:{won,run,best}}, crowns}`. `duel:hint`. sessionStorage `kit-relay:duel:<CODE>`.
-- `duel-run` (2026-12-22): `{v:1, best, runs, day, dayBest, streak, bestStreak}`; `day` is the UTC day of the last finished run.
+- `duel-run` (2026-12-22): `{v:1, best, runs, day, dayBest, streak, bestStreak}`; `day` is the UTC day on which the latest run lost its last heart. Finishing a run writes this key only, never `duel-save` or `duel-ladder` (a run is not a match).
 - Options through `kit/settings.js`: `duel:set:bot|series|rotation|look` (2026-11-29), `duel:set:partner` (practice), `duel:set:buzz` and `duel:set:voice` (2026-12-22).
 - Lab records: `rec.start({solo, strength, rank, ...snapshots})`, `rec.event('duel', {kind, winner, ms, solo})`, `rec.end(...)`. Practice adds `practice`; a run adds `run: true` and the bot's `rank`, and ends as `played`. Leave both out of ladder numbers.
 
@@ -68,7 +68,7 @@ Only the run's bot claims (slice 3) were written before their numbers; the climb
 | **1/3 rank (taken)** | 4 | 4 | 7 | 14 | 2.1 min |
 
    Median wins of 60 runs, a new player's six duels (every duel open gives the same medians). A third of a rank spreads the four players furthest in a run of two to four minutes. Medals at 4, 8 and 12 wins. One pass line failed and was restated: "an idle player wins at most one duel" (2 in 1 of 60 runs: the rank-0 bot pops its own balloon or jumps the light now and then; its strength is a default left alone).
-4. **Feel and the wildcard.** Pass: every button press, lost heart and result is in the feedback log; the Announcer is off until chosen and then names each duel and result. Asserted by the log and the `spoken` list; no ear has heard it.
+4. **Feel and the wildcard.** Pass: every button press, lost heart and result is in the feedback log; the Announcer is off until chosen and then names each duel and result. Asserted by the log, the `spoken` list and a recorder in place of the browser's speech; no ear has heard it.
 
 ### What changed
 
@@ -81,10 +81,19 @@ Only the run's bot claims (slice 3) were written before their numbers; the climb
 - **Wildcard: Announcer (experiment)**, option, off by default: the phone's speech voice calls each duel, result and match end, in the page's language. Silent when Sound is off.
 - Found, not changed: "a calm duels set" already exists as Options, Duels, No mashing (`ROTATION.calm`).
 
+### Review fixes (same day, after an independent review of PR 1160)
+
+- **The run's write.** `finishRun` queues `{wins, day}` in `owed` and `saveRuns` writes it: read `duel-run` again, merge (`recordRun`: runs + 1, larger best, larger best of the run's day), write, read back. Only a write that reads back may say "New best!"; one that does not shows the stored values and stays in `owed` for the next finish or `pagehide`. `day` is taken in the tick the last heart goes (`run.day`), not after the result card. A run whose day is before the stored day (two tabs) adds its count and best and leaves the day fields. A stored day that is not a real date or is more than one day ahead of the clock counts as absent (`readRecord`); its best, run count and longest streak are kept.
+- **Speech** stops at once (`hush`) on Announcer off, Sound off, pause and `pagehide`. A friend match's end is announced too.
+- **Keys.** `duelInputDone` clears both keyboards' per-duel state, and any unused flick or release, when a duel's point lands (a held Q charge used to shoot in the next launch). A key still down stays down (`held` is not cleared). A new match from the menu starts with the top half facing the top player again; a rematch from the end card keeps the screen as the two had it (builder's decision).
+- **Status line** in a run: the duel's result ("Point!" or "Heart lost!") and "Hearts left: n".
+- **Run card**: "Best: 0" after runs without a win; redrawn on `visibilitychange`.
+- Checks: speech and vibration are replaced by recorders with Sound on; the run check has another tab write all three keys mid-run and moves the clock a day on during the last result card; the seed step compares the first two practice sets (the old formula gave 1, 1, 2). Each step was run against a mutation of the code it guards (list in the commit message).
+
 ### Known, left
 
 - `?room=CODE` rejoins on reload (older). A reload in the middle of a run loses the run unless the page got `pagehide`.
-- `start()` with `?seed=` can reach seed 0, which the sim maps to 1 (tests only). The run card's "today" is read when the card opens, so a card left open over 00:00 UTC is stale until reopened.
+- `start()` with `?seed=` can reach seed 0, which the sim maps to 1 (tests only).
 - The Mac limits of `check.mjs`: launch timing under load, and aborted `/lab/api/linked` requests.
 
 ### What no person has played

@@ -41,16 +41,32 @@ export const medalFor = wins => RUN.medals.filter(m => wins >= m).length; // 0 n
 // The record a finished run leaves (its own storage key, duel-run). day: the shared UTC day the run ended on.
 // A day streak counts days in a row with at least one finished run.
 export const blankRecord = () => ({ v: 1, best: 0, runs: 0, day: '', dayBest: 0, streak: 0, bestStreak: 0 });
-const dayBefore = day => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+const dayFrom = (day, n) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dayBefore = day => dayFrom(day, -1);
+const realDay = day => typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(`${day}T00:00:00Z`)) && dayFrom(day, 0) === day;
+// What storage holds, made safe to read on `today`. A stored day that is not a real date, or is more than one day ahead of
+// the clock (the phone's clock was once wrong), counts as absent: otherwise every later run would be "an earlier day" and
+// no day would count again. The best, the run count and the longest streak are kept.
+export function readRecord(o, today) {
+  const r = blankRecord(), num = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+  if (!o || typeof o !== 'object') return r;
+  for (const f of ['best', 'runs', 'bestStreak']) r[f] = num(o[f]);
+  if (realDay(o.day) && o.day <= dayFrom(today, 1)) { r.day = o.day; r.dayBest = num(o.dayBest); r.streak = num(o.streak); }
+  return r;
+}
 export function recordRun(old, wins, day) {
   const r = { ...blankRecord(), ...old }, news = { best: wins > r.best && wins > 0, medal: medalFor(wins) > medalFor(r.best) ? medalFor(wins) : 0, streak: false };
+  // A run that ended on a day before the stored one (another tab finished a later run first): it counts, and its
+  // best counts, but the stored day, today's best and the days in a row are that later day's and stay.
+  if (r.day && day < r.day) { r.runs++; r.best = Math.max(r.best, wins); return { record: r, news }; }
   if (r.day !== day) { r.streak = r.day === dayBefore(day) ? r.streak + 1 : 1; r.dayBest = 0; r.day = day; news.streak = r.streak >= 2; }
   r.runs++; r.best = Math.max(r.best, wins); r.dayBest = Math.max(r.dayBest, wins); r.bestStreak = Math.max(r.bestStreak, r.streak);
   return { record: r, news };
 }
-// What the card shows today: yesterday's streak is still alive until today ends; older than that it has lapsed.
+// What the card shows today: yesterday's streak is still alive until today ends (so is one stored a day ahead of this
+// clock); older than that it has lapsed.
 export function recordToday(old, day) {
   const r = { ...blankRecord(), ...old };
   if (r.day === day) return { ...r, played: true };
-  return { ...r, dayBest: 0, streak: r.day === dayBefore(day) ? r.streak : 0, played: false };
+  return { ...r, dayBest: 0, streak: r.day === dayBefore(day) || r.day === dayFrom(day, 1) ? r.streak : 0, played: false };
 }

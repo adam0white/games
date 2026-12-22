@@ -14,7 +14,7 @@
 import { createMatch, step, blank, mutate, mirror, KINDS, WIN, DUELS, CONTROL, LAUNCH, SWIPE, DT } from './sim.js';
 import { makeBot, SKILLS, THUMB, rankSkill, LADDER, BOT_MODS } from './brain.js';
 import { RANKS, FINAL, OPTIONS, ROTATION, deckFor, winFor, rankName } from './ladder.js';
-import { RUN, runRank, runKinds, newRun, nextDuel, scoreDuel, recordRun, recordToday, blankRecord } from './run.js';
+import { RUN, runRank, runKinds, newRun, nextDuel, scoreDuel, recordRun, readRecord, recordToday, blankRecord } from './run.js';
 
 import { linkClaims } from './link-bots.mjs';
 
@@ -388,6 +388,15 @@ console.log('\nThe endless run:');
     && next.best === 9 && next.dayBest === 9 && next.streak === 2 && nextNews.medal === 2 && nextNews.streak && newYear.streak === 3 && newYear.best === 9 && newYear.dayBest === 0
     && gap.streak === 1 && gap.bestStreak === 3 && gap.best === 9,
     'the run record: a best only rises, today\'s best starts again each UTC day, days in a row count across a month and a year end, and a missed day starts the count again');
+  const late = recordRun({ ...next }, 11, '2026-12-30').record; // a run from an earlier day, written after a later day's
+  claim(late.best === 11 && late.runs === next.runs + 1 && late.day === next.day && late.dayBest === next.dayBest && late.streak === next.streak,
+    'the run record: a run that ended on an earlier day than the stored one adds its count and its best and leaves the day, today\'s best and the days in a row');
+  const kept = day => readRecord({ v: 1, best: 9, runs: 4, day, dayBest: 7, streak: 6, bestStreak: 8 }, '2026-12-30');
+  const absent = r => r.day === '' && r.dayBest === 0 && r.streak === 0 && r.best === 9 && r.runs === 4 && r.bestStreak === 8;
+  const after = recordRun(kept('2027-01-01'), 2, '2026-12-30').record;
+  claim(['2027-01-01', '2099-01-01', '2026-02-31', '2026-13-45', 'soon', '', undefined].every(d => absent(kept(d))) && ['2026-12-31', '2026-12-30', '2026-12-29'].every(d => kept(d).day === d && kept(d).streak === 6)
+    && after.day === '2026-12-30' && after.dayBest === 2 && after.streak === 1 && after.best === 9 && after.runs === 5 && after.bestStreak === 8,
+    'the run record: a stored day that is no real date or more than one day ahead of the clock counts as absent and its best is kept; one day ahead stands');
   claim(recordToday(next, '2027-01-01').streak === 2 && !recordToday(next, '2027-01-01').played && recordToday(next, '2027-01-02').streak === 0 && recordToday(next, '2026-12-31').played,
     'the run card: yesterday\'s days in a row still stand today, and lapse the day after');
 }
