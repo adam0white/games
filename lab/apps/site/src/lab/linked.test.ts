@@ -650,19 +650,22 @@ describe('linked lab records', () => {
     expect([...store.keys()].filter((key) => key.startsWith('runs/'))).toHaveLength(0);
   });
 
-  it('removes expired records through the durable receipt manifest', async () => {
+  it('keeps the receipt manifest for retry when a payload lookup fails', async () => {
     const { env, store } = setup();
     const now = Date.now();
     const day = dayOf(now - 181 * 86400000);
     const parsed = parseLinked(JSON.stringify(envelope()), now);
     if (!parsed.ok) throw new Error('fixture');
     const key = linkedKey(parsed.record);
-    await env.LAB.put(key, 'stored');
+    await env.LAB.put(key, 'stored', { customMetadata: { indexDay: day } });
     await env.LAB.put(
       `private/linked-capacity/${day}.json`,
       JSON.stringify({ bytes: 6, records: { [key]: 6 } }),
     );
     await env.LAB.put(`private/linked-index/${day}.json`, '{}');
+    vi.spyOn(env.LAB, 'head').mockRejectedValueOnce(new Error('lookup failed'));
+    await expect(cleanupLinked(env, now)).rejects.toThrow('lookup failed');
+    expect(store.has(key)).toBe(true);
     await cleanupLinked(env, now);
     expect(store.size).toBe(0);
   });
@@ -819,7 +822,7 @@ it('linked retention still runs when an earlier cron step keeps failing', async 
   const parsed = parseLinked(JSON.stringify(envelope()), now);
   if (!parsed.ok) throw new Error('fixture');
   const key = linkedKey(parsed.record);
-  await env.LAB.put(key, 'stored');
+  await env.LAB.put(key, 'stored', { customMetadata: { indexDay: day } });
   await env.LAB.put(
     `private/linked-capacity/${day}.json`,
     JSON.stringify({ bytes: 6, records: { [key]: 6 } }),
@@ -1263,6 +1266,64 @@ describe('linked records kept by the day ledger (Durable Object) from the cutove
       restore();
     }
   });
+
+  it.each(['ledger', 'manifest'])(
+    'expires only payloads owned by the interrupted receipt day (%s)',
+    async (path) => {
+      const { env, post, store, open } = withLedger();
+      const first = '2026-12-02';
+      const retry = '2026-12-09';
+      env.LEDGER_FROM = path === 'ledger' ? first : retry;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(first));
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const record = envelope();
+        const key = `linked/${record.player}/${record.id}.json.gz`;
+        const interrupted = envelope({ id: 'e'.repeat(32) });
+        const other = `linked/${interrupted.player}/${interrupted.id}.json.gz`;
+        // Both writes reserve a key. Only the second reaches storage before indexing stops.
+        const put = env.LAB.put;
+        env.LAB.put = async (k, value, options) => {
+          if (k === key) throw new Error('before payload write');
+          const result = await put(k, value, options);
+          if (k === other) throw new Error('after payload write');
+          return result;
+        };
+        expect((await post(record)).status).toBe(500);
+        expect((await post(interrupted)).status).toBe(500);
+        expect(store.has(key)).toBe(false);
+        expect(store.get(other)?.customMetadata?.indexDay).toBe(first);
+        env.LAB.put = put;
+
+        clock.mockReturnValue(Date.parse(retry));
+        expect((await post(record)).status).toBe(200);
+        const owner = open(retry);
+        await owner.ledger.alarm();
+        expect(store.get(key)?.customMetadata?.indexDay).toBe(retry);
+
+        clock.mockReturnValue(Date.parse(first) + 181 * 86400000);
+        if (path === 'ledger') {
+          const expired = open(first);
+          await expired.ledger.alarm();
+          await expired.ledger.alarm();
+          expect(expired.alarm).toBeNull();
+        } else {
+          await cleanupLinked(env, Date.now());
+          expect(store.has(`private/linked-capacity/${first}.json`)).toBe(false);
+        }
+        expect(store.has(other)).toBe(false);
+        expect(read(store, `private/linked-index/${retry}.json`).records).toMatchObject([{ key }]);
+        expect(store.has(key)).toBe(true);
+
+        clock.mockReturnValue(required(owner.alarm));
+        await owner.ledger.alarm();
+        expect(store.has(key)).toBe(false);
+      } finally {
+        error.mockRestore();
+        clock.mockRestore();
+      }
+    },
+  );
 
   it('deletes the day records, its R2 index and its own storage once the day is past retention', async () => {
     const restore = cut('2000-01-01');
