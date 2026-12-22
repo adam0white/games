@@ -1,5 +1,5 @@
 // "Your clubs" on /today/: small private boards for friends, joined by link (kit/club.js, workers/lab-ai/src/club.mjs).
-// Each club shows the scores its members shared on today's river, with no places: friends, not a ladder
+// Each club shows the scores its members shared on the daily boards, without numbered places
 // (owner rule, 2026-11-30: social play yes, compulsion loops no). Opening /today/?club=CODE shows that club's name with a
 // Join button (2026-12-01); only a tap joins, and Join or Not now drops the parameter. Names arrive cleaned by the server
 // and still go in as text only.
@@ -7,8 +7,8 @@ import { clubs, makeClub, joinClub, leaveClub, readClub, clubLink, clubFromLink,
 import { shareLink } from '../kit/room.js';
 import { el, scoreText, scoreRefresh, onScoreReturn } from './pulse.js';
 
-// The games a club shows, in order, with the word key for each. Sling's daily joins here when the server allows it.
-export const CLUB_GAMES = ['lantern-daily'];
+// Keep the same order as CLUB.games in the Worker. Append new games at the end.
+export const CLUB_GAMES = ['lantern-daily', 'sling-daily'];
 
 // One club's card, from what the server said. Pure but for the document: the check and scripts/today.test.mjs pass one.
 export function renderClub(doc, club, info, { t, num }) {
@@ -29,7 +29,11 @@ export function renderClub(doc, club, info, { t, num }) {
       box.append(list);
     }
     // A gentle line: an invitation, never a judgement.
-    const line = info.members < 2 ? 'clubAlone' : !rows.length ? 'clubNobody' : rows.length >= info.members ? 'clubEveryone' : 'clubSome';
+    let line;
+    if (info.members < 2) line = 'clubAlone';
+    else if (!rows.length) line = g === 'sling-daily' ? 'clubGardenNobody' : 'clubNobody';
+    else if (rows.length >= info.members) line = 'clubEveryone';
+    else line = g === 'sling-daily' ? 'clubGardenSome' : 'clubSome';
     box.append(el(doc, 'p', 'club-line', t(line)));
   }
   return box;

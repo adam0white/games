@@ -98,7 +98,7 @@ test('the card counts members who shared a score, shows scores best first and ke
   const box = renderClub(doc, club, { name: 'River crew', members: 4, rows: [{ g: 'lantern-daily', n: 'Bo', s: 900 }, { g: 'lantern-daily', n: nasty, s: 1200 }, { g: 'sling', n: 'Zed', s: 5 }] }, ctx);
   assert.equal(byClass(box, 'club-name')[0].textContent, 'River crew');
   assert.equal(byClass(box, 'club-who')[0].textContent, "Lantern · Today's river · 2 of 4 shared a score today");
-  assert.deepEqual(byClass(box, 'club-row').map(r => r.textContent), [`${nasty}1,200`, 'Bo900'], 'a name with markup is its own text; another game\'s rows are not shown yet');
+  assert.deepEqual(byClass(box, 'club-row').map(r => r.textContent), [`${nasty}1,200`, 'Bo900'], 'a name with markup is its own text; the old all-time Sling board is excluded');
   assert.equal(byClass(box, 'place').length, 0, 'no numbered places');
   assert.equal(byClass(box, 'club-line')[0].textContent, TABLES.en.clubSome);
   const line = info => byClass(renderClub(doc, club, info, ctx), 'club-line')[0].textContent;
@@ -109,6 +109,19 @@ test('the card counts members who shared a score, shows scores best first and ke
   assert.equal(byClass(renderClub(doc, club, { error: 'net' }, ctx), 'club-name')[0].textContent, 'Crew', 'offline, the name this device kept');
   const tr = renderClub(doc, club, { name: 'x', members: 3, rows: [{ g: 'lantern-daily', n: 'A', s: 1 }] }, { ...ctx, t: words('tr') });
   assert.equal(byClass(tr, 'club-who')[0].textContent, 'Fener · Günün nehri · Bugün 3 kişiden 1 kişi puan paylaştı');
+});
+
+test('the club card shows Seed Sling after Lantern, with seeds and seconds in both languages', () => {
+  const info = { members: 2, rows: [{ g: 'sling-daily', n: 'Fern', s: 994_996 }, { g: 'lantern-daily', n: 'Bo', s: 900 }] };
+  for (const [lang, heading, score] of [['en', "Seed Sling · Today's garden", '5 seeds, 4s'], ['tr', 'Tohum Sapanı · Bugünün bahçesi', '5 tohum, 4 sn']]) {
+    const locale = { t: words(lang), num: n => new Intl.NumberFormat(lang).format(n) };
+    const box = renderClub(doc, club, info, locale);
+    assert.equal(byClass(box, 'club-who')[1].childNodes[0].textContent, heading);
+    assert.deepEqual(byClass(box, 'club-row').map(r => r.textContent), ['Bo900', 'Fern' + score]);
+    assert.match(byClass(box, 'club-line')[1].textContent, /garden|bahçe/i);
+    const empty = renderClub(doc, club, { ...info, rows: [] }, locale);
+    assert.match(byClass(empty, 'club-line')[1].textContent, /garden|bahçe/i);
+  }
 });
 
 test('a club link asks first (2026-12-01): the club\'s name as text, Join and Not now, in both languages', () => {
