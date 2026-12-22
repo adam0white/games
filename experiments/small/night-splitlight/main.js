@@ -96,6 +96,9 @@ const set = settings('night-splitlight', {
   look: { values: ['nocturne', 'oxide'], def: 'nocturne' },
   dial: { values: ['normal', 'large', 'fine'], def: 'normal' },
   beams: { values: ['white', 'tinted'], def: 'white' },
+  // When a drag costs its turn: as soon as it moves the part (today's rule), or when the player lets go, with the beam
+  // as it stood before the drag kept on the bench as a dashed ghost, and no turn for a drag that ends where it began.
+  turns: { values: ['move', 'release'], def: 'move' },
 }, { rec });
 LEVELS = LEVEL_SETS[set.get('plates')] || LEVEL_SETS.wide;
 // ?look=oxide sets the finish like a press on the setting would, so the panel shows it and Nocturne switches back
@@ -104,13 +107,14 @@ if (askedLook && set.get('look') !== askedLook) set.quiet(() => set.set('look', 
 look = set.get('look');
 document.documentElement.dataset.look = look;
 document.documentElement.dataset.dial = set.get('dial');
-let tinted = set.get('beams') === 'tinted';
+let tinted = set.get('beams') === 'tinted', onRelease = set.get('turns') === 'release';
 const drawOptions = set.panel(el('options'), {
-  label: id => t({ plates: 'setPlates', look: 'setLook', dial: 'setDial', beams: 'setBeams' }[id]),
+  label: id => t({ plates: 'setPlates', look: 'setLook', dial: 'setDial', beams: 'setBeams', turns: 'setTurns' }[id]),
   name: (id, v) => t('set-' + v),
   onChange: (id, v) => {
     if (id === 'dial') document.documentElement.dataset.dial = v;
     if (id === 'beams') { tinted = v === 'tinted'; redraw = true; }
+    if (id === 'turns') onRelease = v === 'release';
     if (id === 'look') { look = v; document.documentElement.dataset.look = look; redraw = true; }
     if (id === 'plates') { LEVELS = LEVEL_SETS[v] || LEVEL_SETS.wide; if (state && mode === 'plates') restart(state.id, 'plates'); }
   },
@@ -219,7 +223,7 @@ function select(i) {
 // ---------- plates ----------
 function dailySave() { const d = readJson(key + 'daily', null); return d && typeof d === 'object' ? d : null; }
 function open(next, nextMode = 'plates', day = nowDay()) {
-  if (state) runEnd('quit');
+  if (state) { settleTurn(); runEnd('quit'); }
   steering.reset();
   gesture = null; lastKeyTurn = -Infinity; downAt = null;
   mode = nextMode;
@@ -266,13 +270,15 @@ function setControl(i, position) {
   if (state.won || !Number.isFinite(position)) return;
   // A press that moves nothing (a still mouse button, a tap at the dial's end) neither starts the clock nor the run.
   if (state.values[i] === Math.max(0, Math.min(1, position))) return;
+  const from = state.values[i];
   const changed = setValue(state, i, position);
   if (!runOpen && state.started) { runOpen = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), level: state.id, mode, day: mode === 'daily' ? benchDay : undefined }); }
   help.done();
   if (!changed) return;
   // A turn is one gesture that moves a part: a press-and-drag or tap on the dial or the bench, or a run of keys.
   const now = performance.now();
-  if (gesture) { if (!gesture.counted) { gesture.counted = true; state.turns++; } }
+  // With Turns: On release, the drag's turn waits for the release (settleTurn) and the beam before the drag stays drawn.
+  if (gesture) { if (!gesture.counted) { gesture.counted = true; if (onRelease) Object.assign(gesture, { wait: true, control: i, from, before: rules }); else state.turns++; } }
   else { if (now - lastKeyTurn > 700) state.turns++; lastKeyTurn = now; }
   const before = rules;
   retrace();
@@ -382,7 +388,19 @@ el('share').onclick = shareResult;
 // A gesture belongs to the pointer that began it: a second finger lifting does not end it (and so cannot make the
 // first finger's next movement a second turn).
 const openGesture = event => { gesture = { counted: false, id: event.pointerId }; };
-const closeGesture = event => { if (gesture && event.pointerId === gesture.id) gesture = null; };
+const closeGesture = event => { if (gesture && event.pointerId === gesture.id) { settleTurn(); gesture = null; } };
+// Turns: On release. The drag in hand is counted when the finger lifts, or at once when it exposes the plate. A drag that
+// ends on the tick it began on puts the part back exactly (a daily can start between ticks) and costs nothing.
+function settleTurn() {
+  const g = gesture;
+  if (!g?.wait) return;
+  g.wait = false; redraw = true;
+  if (!state.won && Math.round(state.values[g.control] * 1000) === Math.round(g.from * 1000)) {
+    if (setValue(state, g.control, g.from)) { retrace(); for (const target of state.targets) { target.fed = fedNow(target, rules); target.lit = target.fed; if (!target.fed) target.charge = 0; } }
+    syncDial();
+  } else state.turns++;
+  readout();
+}
 slider.addEventListener('pointerdown', event => { audio.unlock(); openGesture(event); });
 addEventListener('pointerup', closeGesture);
 addEventListener('pointercancel', closeGesture);
@@ -476,7 +494,7 @@ function paint(time) {
   // The part the dial moves is ringed whenever the bench holds more than one part, so a lone mirror beside a fixed
   // prism reads as the thing to turn.
   const selectedPart = controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
-  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted);
+  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted, gesture?.wait ? gesture.before : null);
   if (fxLive()) effects(ctx, fx);
   redraw = false;
 }
@@ -486,6 +504,7 @@ const glowing = () => fxLive() || state.won || !!ghost || state.targets.some(tar
 // ---------- results and sharing ----------
 const turnWords = n => t(n === 1 ? 'turn1' : 'turnN', { n });
 function finishPlate() {
+  settleTurn();
   rec.event('plate-exposed', { level: state.id, mode, seconds: Math.round(state.elapsed * 10) / 10, turns: state.turns, par: parInfo.par });
   let saved = true, wasDark = false;
   if (mode === 'daily' && !pastDay) {

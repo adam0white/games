@@ -8,7 +8,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-import { answerLab, withAgent, assertNotice, assertRun, assertOffSendsNothing, assertNoLeak, waitForRuns } from '../../kit/check/lab-record.mjs';
+import { answerLab, withAgent, assertNotice, assertRun, assertOffSendsNothing, assertNoLeak, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
 import { keyPlay } from '../../kit/check/keys.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const notesButton = resolve(root, '../workers/feedback/public/notes/button.js');
@@ -760,8 +760,80 @@ async function run({ name, engine, device }) {
   }
 }
 
+// Tester features (2026-12-22, lab-epab): the Turns setting, the daily run, the free bench and exact-colour receivers.
+// `node check.mjs chromium tester` runs this section alone. It has its own page, so an earlier section's failure does not
+// hide it. An aborted request to the lab's /lab/api/linked (seen on the Mac; the kit asks, the check's catch-all refuses)
+// is left out of its error lists.
+const SECTION = process.argv[3] || '';
+const known = list => list.filter(line => !line.includes('/lab/api/linked'));
+const OLD_KEYS = ['plate', 'sound', 'hint', 'best', 'daily', 'parts', 'done', 'skipped'].map(k => 'night-splitlight:' + k);
+const oldSaves = page => page.evaluate(keys => JSON.stringify(keys.map(k => localStorage.getItem(k))), OLD_KEYS);
+async function dragBench(page, steps, { release = true } = {}) {
+  const box = await page.locator('#field').boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height * .9;
+  await page.mouse.move(x, y); await page.mouse.down();
+  const seen = [];
+  for (const dx of steps) { await page.mouse.move(x + dx, y, { steps: 4 }); await sleep(40); seen.push(await state(page)); }
+  if (release) { await page.mouse.up(); await sleep(40); }
+  return seen;
+}
+async function tester({ engine }) {
+  const browser = await engine.launch({ headless: true, timeout: 45000 });
+  try {
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    const { errors, outside, lab, standIn } = await watchRequests(context, page);
+    await context.addInitScript(() => { if (location.protocol === 'http:' && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('night-splitlight:plate', '9'); localStorage.setItem('night-splitlight:hint', '1'); } });
+    const openPlate = async n => { await page.goto(withAgent(`${url}?labPlate=${n}`)); await waitForScreen(page, 'play'); };
+    const setting = async (id, value) => { await page.click('#pause'); await page.click(`#options [data-setting="${id}"] [data-value="${value}"]`); await page.click('#resume'); await waitForScreen(page, 'play'); };
+
+    // ---- Turns: On moving (the default) ----
+    await openPlate(2);
+    const start = (await state(page)).position;
+    let seen = await dragBench(page, [60, 0]);
+    assert.notEqual(seen[0].position, start, 'the beam follows the drag before the release');
+    assert.equal(seen[0].turns, 1, 'by default a drag costs its turn as soon as it moves the part');
+    assert.equal((await state(page)).turns, 1, 'and a drag back to where it began still costs it');
+    // ---- Turns: On release ----
+    await setting('turns', 'release');
+    await openPlate(2);
+    seen = await dragBench(page, [60, 0]);
+    assert.notEqual(seen[0].position, start, 'On release: the beam still follows the drag');
+    assert.equal(seen[0].turns, 0, 'On release: no turn while the drag is held');
+    let now = await state(page);
+    assert.deepEqual([now.turns, now.position, now.started], [0, start, true], 'a drag that ends where it began costs nothing and puts the part back exactly');
+    seen = await dragBench(page, [40]);
+    assert.equal((await state(page)).turns, 1, 'a drag that ends elsewhere costs one turn on release');
+    // A plate exposed while the drag is still held counts that drag (a best of 0 turns would read as no best).
+    const [answer] = await page.evaluate(() => window.splitlightAnswer());
+    const box = await page.locator('#field').boundingBox();
+    const need = (answer - (await state(page)).position) * box.width * .7;
+    await dragBench(page, [need], { release: false });
+    await waitForScreen(page, 'result');
+    assert.equal((await state(page)).turns, 2, 'the winning drag is counted though the button is still down');
+    await page.mouse.up();
+    assert.equal((await state(page)).turns, 2, 'and not again on release');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:best'))[2]), 2, 'the best holds the counted turns');
+    await waitForRuns(standIn, 'night-splitlight', 1);
+    const runs = runRecords(standIn, 'night-splitlight');
+    assert.ok(runs.some(r => JSON.stringify(r.data).includes('"turns":"release"')), 'the run says which Turns setting it was played with');
+    // The keyboard is as before: each run of arrow presses is a turn at once.
+    await openPlate(2);
+    await page.focus('#angle'); await page.keyboard.press('ArrowRight');
+    assert.equal((await state(page)).turns, 1, 'On release: a key press counts at once');
+    await setting('turns', 'move');
+    console.log('ok   splitlight tester: turns on release');
+
+    assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
+  } finally {
+    await browser.close();
+  }
+}
+
 try {
   for (const profile of profiles) {
+    if (SECTION === 'tester') break;
     if (process.argv[2] && profile.name !== process.argv[2]) continue;
     try {
       await run(profile);
@@ -776,7 +848,8 @@ try {
   // The last plate with plates still dark leads back to the first of them, and Today works from the result card (2026-12-15
   // playtest: "Spectrum complete" showed over five dark plates and Today did nothing).
   const chrome = profiles.find(p => p.name === 'chromium');
-  if (!process.argv[2] || process.argv[2] === 'chromium') try {
+  if (!process.argv[2] || process.argv[2] === 'chromium') try { await tester(chrome); } catch (error) { process.exitCode = 1; console.error('tester features', error); }
+  if (SECTION !== 'tester' && (!process.argv[2] || process.argv[2] === 'chromium')) try {
     const init = () => { if (location.protocol !== 'http:' || localStorage.getItem('night-splitlight:plate')) return; localStorage.setItem('night-splitlight:plate', '18'); localStorage.setItem('night-splitlight:skipped', '[5,6]'); localStorage.setItem('night-splitlight:hint', '1'); };
     await keyPlay(chrome.engine, withAgent(`${url}?labPlate=18`), async page => {
       await waitForScreen(page, 'play'); assert.equal((await state(page)).level, 18, 'labPlate opens that plate');
