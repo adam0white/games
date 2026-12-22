@@ -113,7 +113,8 @@ function start(kind=game){runEnd('quit');assisted=kind==='booth'&&choices.patien
  const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
  if(game==='classic'){seed=given?Number(requestedSeed):17;s=create(seed,0);b=null;show('play');runOpen=true;recStart({mode:'classic',seed});return;}
  s=null;seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
- b=game==='daily'?createBooth({mode:'daily',day:today()}):game==='encore'?createBooth({mode:'encore',seed}):game==='free'?createBooth({mode:'free',seed}):createBooth({seed,from});show('play');runOpen=true;recStart(game==='daily'?{mode:'daily',day:b.day}:game==='encore'?{mode:'encore',seed}:game==='free'?{mode:'free'}:{mode:'booth',seed,rung:from+1});}
+ b=game==='daily'?createBooth({mode:'daily',day:today()}):game==='encore'?createBooth({mode:'encore',seed}):game==='free'?createBooth({mode:'free',seed}):createBooth({seed,from});show('play');if(game==='free')return; // the mirror booth opens no run: no score, and no win for the small games' home
+ runOpen=true;recStart(game==='daily'?{mode:'daily',day:b.day}:game==='encore'?{mode:'encore',seed}:{mode:'booth',seed,rung:from+1});}
 // The first sitter, ready before any tap: no sound and no record until the finger lands on the face.
 function coldStart(){assisted=choices.patience!=='timed';game='booth';s=null;clearFx();allShots=[];total=0;cleared=0;const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
  seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
@@ -134,7 +135,7 @@ function soundText(){$('sound').textContent=t(save.sound?'soundOn':'soundOff');m
 $('sound').onclick=()=>{save.sound=!save.sound;soundSet=true;store();soundText();if(save.sound)tap();};
 function menuText(){$('albumOpen').textContent=t('album',{n:Object.keys(album).length,m:SITTERS.length});$('encoreMenu').hidden=!(boothSave.runs>0||boothSave.encore);$('encoreMenu').textContent=t('encore');const best=dailyBest(today());$('dailyLine').textContent=best===null?t('dailyNone'):t('dailyBest',{n:best});}
 function endCard(won){dayButton.show(game==='daily');tomorrow('#end .card',{on:game==='daily',zone:'utc',day:b?.day??'',lang});const booth=game!=='classic';$('stars').classList.toggle('line',booth);$('end-eyebrow').textContent=t(booth?'strip':'contact');$('end-title').textContent=booth?t(game==='daily'?'dailyDone':game==='encore'?'encoreDone':game==='free'?'freeDone':'boothDone'):t(won?'won':'lost');$('encore').hidden=game==='classic'||game==='daily'||game==='free';$('encore').textContent=t(game==='encore'?'encoreAgain':'encore');$('again').textContent=t(game==='encore'?'boothAgain':'again');
- $('albumLine').textContent=!booth||game==='free'?'':assisted?t('assistedNote'):freshNames.length?t('albumNew',{names:freshNames.map(n=>t('face.'+n)).join(', ')}):t('albumHas',{n:Object.keys(album).length,m:SITTERS.length});$('saveStrip').hidden=!booth||b.shots.every(sh=>sh.missed);$('saveStrip').textContent=t('saveStrip');
+ $('albumLine').textContent=!booth||game==='free'?'':assisted?t('assistedNote'):freshNames.length?t(freshNames.length>3?'albumMore':'albumNew',{names:freshNames.slice(0,3).map(n=>t('face.'+n)).join(', '),n:freshNames.length-3}):t('albumHas',{n:Object.keys(album).length,m:SITTERS.length});$('saveStrip').hidden=!booth||b.shots.every(sh=>sh.missed);$('saveStrip').textContent=t('saveStrip');
  if(game==='free'){$('end-score').textContent='';$('stats').textContent=t('statsFree',{names:b.shots.map(sh=>t('face.'+sh.name)).join(', ')});$('stars').textContent='';}
  else if(booth){$('end-score').textContent=String(b.score);$('stats').textContent=game==='encore'?t(b.missed<ENCORE_LIVES?'statsEncoreClear':'statsEncore',{n:b.shots.filter(x=>!x.missed).length,b:boothSave.encore??b.score}):t('statsBooth',{n:b.shots.filter(x=>!x.missed).length,miss:b.missed,b:game==='daily'?dailyBest(b.day)??b.score:boothSave.best});$('stars').textContent=t('streak',{n:b.bestStreak});}
  else{$('end-score').textContent=String(total);$('stats').textContent=t('statsClassic',{n:allShots.length,b:save.best});$('stars').textContent=save.stars.map(n=>'★'.repeat(n)+'☆'.repeat(3-n)).join('  ');}
@@ -279,7 +280,7 @@ function text(q,str,x,y,size=16,color='#fff6e4',align='center'){q.fillStyle=colo
 const colors=['#f68e7f','#e9b4f2','#b9db8d','#f8c96d'];
 const rungColor=i=>colors[i%4];
 // A photo keeps the colour its sitter had: the rung's, or in the daily and the encore (one rung id) the sitter's turn.
-const shotColor=sh=>rungColor(sh.rung==='daily'?sh.index:sh.rung==='encore'?sh.ri:Math.max(0,RUNGS.findIndex(r=>r.id===sh.rung)));
+const shotColor=sh=>rungColor(sh.rung==='free'?1:sh.rung==='daily'?sh.index:sh.rung==='encore'?sh.ri:Math.max(0,RUNGS.findIndex(r=>r.id===sh.rung)));
 // The face. face(q,x,y,r,p,color,o) or the classic face(q,x,y,r,w,o,color,ghost,o). Until 2026-11-26 the options after an object p were
 // read from the wrong argument, so the pupils, the rubber pull and the laugh blush never showed in the booth.
 // p: the seven numbers (w o b m l n e). o.look: where the pupils look (face frame); o.pull: a part being
