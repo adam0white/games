@@ -1365,8 +1365,10 @@ function show(name) {
   $('hud').style.display = $('big').style.display = play ? 'block' : 'none'; pauseButton.style.display = play ? 'grid' : 'none';
   $('dawnBar').style.display = play && dawnBarOn() ? 'block' : 'none';
   if (play) fitHud();
-  // Announce the result heading first. screens() focuses the main action after the quiet time.
-  // The pause card opens on Go on. A run starts on the river.
+  // Keyboard focus follows the screen (hub accessibility review, 2026-12-01): a run puts it on the pause button, the pause card and a
+  // result card on their first action (#go: Go on, Play again), so it never stays on a button that is no longer shown.
+  // Round ten (an accessibility review): a result card focuses its heading, never a restart button, so a key still held from the run
+  // cannot start the next one; the pause card keeps Go on.
   if (play) focusQuiet(canvas); else if (name === 'card') { if (paused) focusQuiet($('go')); else { $('title').tabIndex = -1; focusQuiet($('title')); } }
   if (!play) {
     for (const id of ['fedNote', 'heartLoss', 'fuelGain', 'reedGlow']) $(id).classList.remove('on');
@@ -2303,7 +2305,6 @@ function finish() {
   modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? (rows.some(r => ['cosmetic', 'range', 'beyond', 'theme'].includes(r.kind)) ? { dawn: rows } : newMods.length ? newMods : '') : '');
   $('sameRiver').textContent = t(won ? 'sameRiver' : 'retryRiver');
   $('sameRiver').hidden = !story || Boolean(nextNight) || s.rolled;
-  $('sameRiver').toggleAttribute('data-main', story && !won && !$('sameRiver').hidden);
   $('riverRetries').hidden = !story || (!nextNight && !s.rolled);
   // Round twenty-one: a rolled night offers New roll (first, the default) and Same roll, and Keep this roll (a saved setup slot).
   $('wonNewRiver').textContent = t(s.rolled ? 'rollNew' : 'newRiver'); $('wonSameRiver').textContent = t(s.rolled ? 'rollSame' : 'sameRiver');

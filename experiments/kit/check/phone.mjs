@@ -4622,10 +4622,9 @@ const GAMES = {
     await page.setViewportSize({ width: 390, height: 844 }); await open('en'); await run(); await sleep(200);
     assert.match(await page.getAttribute('#fuel', 'aria-valuetext'), /^Flame \d+%$/);
     assert.match(await page.getAttribute('#hearts', 'aria-label'), /^\d of \d hearts$/);
-    // 8. After a run, the result heading is announced before the main action takes focus.
+    // 8. After a run, focus is on the result heading, not a restart button.
     await lose(); assert.equal(await focused(), 'title', 'the result card focuses its heading');
     assert.equal(await page.getAttribute('#say', 'role'), 'status'); assert.equal(await page.textContent('#say'), await page.textContent('#line'), 'the result line is read out');
-    await until(page, () => document.activeElement === document.getElementById('sameRiver'), 'the main retry takes focus after the quiet time');
     // 8. Settings opens on its heading; Escape gives focus back to the button that opened it. (13, the More settings toggle: one page since round fifteen.)
     await open('en'); await page.evaluate(() => document.getElementById('toSettings').click()); await until(page, () => window.lanternState().screen === 'settings', 'Settings');
     assert.equal(await focused(), 'settings h2', 'Settings opens with focus on its heading');

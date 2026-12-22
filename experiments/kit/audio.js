@@ -25,7 +25,14 @@ import { read } from './save.js';
 const asleep = c => c.state === 'suspended' || c.state === 'interrupted';
 export function sound({ on = () => true, setup = null, floor = 0.0001, music: bed = null } = {}) {
   let ctx = null, held = false, song = null, since = 0, seed = 1, playing = false;
-  const wake = () => { try { ctx.resume().catch(() => {}); } catch {} }; // a refused resume is tried again on the next touch
+  let unlocking = false, pendingResume = null;
+  function wake() {
+    try {
+      const resumed = ctx.resume();
+      if (unlocking && !pendingResume) pendingResume = resumed;
+      resumed.catch(() => {});
+    } catch {} // a refused resume is tried again on the next touch
+  }
   function conduct() {
     if (!song) return;
     try {
@@ -61,15 +68,29 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
   // resume() may still report suspended in the release handler. Keep that handler's cues only
   // when we stopped a running clock ourselves. Never queue later effects on a frozen clock.
   let pausedRunning = false, releasing = false;
-  function effectContext() {
+  function effectContext(play, args) {
     const ac = held ? null : get();
-    return ac && (ac.state === 'running' || (releasing && ac.state === 'suspended')) ? ac : null;
+    if (!ac || ac.state === 'running' || (releasing && ac.state === 'suspended')) return ac;
+    // Only the first cue in the unlock handler can wait for resume. Later effects are dropped.
+    if (unlocking && pendingResume) {
+      unlocking = false;
+      const resumed = pendingResume, until = performance.now() + 150;
+      resumed.then(() => {
+        if (resumed === pendingResume && ac.state === 'running' && performance.now() < until) play(...args);
+      }).catch(() => {});
+    }
+    return null;
   }
   const api = {
     get ctx() { return ctx; },
     get song() { return song; },
-    unlock: get,
+    unlock() {
+      unlocking = true; pendingResume = null;
+      queueMicrotask(() => { unlocking = false; });
+      return get();
+    },
     hold() {
+      pendingResume = null;
       if (!held) pausedRunning = ctx?.state === 'running';
       held = true; conduct(); try { ctx?.suspend().catch(() => {}); } catch {}
     },
@@ -79,7 +100,7 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
     },
     // A note that fades out. `slide` moves the pitch by that many hertz over the note.
     tone(freq, dur = 0.08, vol = 0.12, type = 'sine', slide = 0) {
-      const ac = effectContext(); if (!ac) return;
+      const ac = effectContext(api.tone, arguments); if (!ac) return;
       try {
         const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
         o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
@@ -89,7 +110,7 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
     },
     // A short burst of filtered noise: a crunch, a splash.
     noise(dur = 0.12, vol = 0.2, hz = 1800) {
-      const ac = effectContext(); if (!ac) return;
+      const ac = effectContext(api.noise, arguments); if (!ac) return;
       try {
         const n = Math.ceil(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
         for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
