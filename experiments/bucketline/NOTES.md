@@ -78,12 +78,21 @@ after the frozen install. The bundle retains the HF and fdlibm notices.
   New players earn the existing gear after fires 3, 6 and 9. Each old victory
   credits its chapter opener with no invented goals. A five-village save has
   five credited fires and five more available. fires maps ids to earned goals.
-  Retain numeric bests, daily keys, settings, seed, current and last.
-- A new campaign record adds fireId to the v1 setup. Raw orders stay arrays,
+  Every restore credits missing openers and recovers unlocks from chapter
+  finales before checking gear. Only finite scores survive.
+- current and last remain village and daily records. campaignCurrent and
+  campaignLast add fireId to the v1 setup under the same storage key.
+  When both exist, the menu offers both by name. Raw orders stay arrays,
   with an optional job and third carrier. Retry uses the same seed.
   Without fireId the original village rules apply. UTC dailies always use them.
   Score adds 1,000 for winning, 200 per standing house, 15 per unused turn,
   5 per trust and 3 per water, less accumulated heat.
+- seenRules tracks mechanics after the first order. Previewing a map or
+  replay leaves their first-turn tips available. Demolition costs one
+  trust even when the same order keeps a promise. Apply both before clamping.
+- `node experiments/bucketline/check.mjs --origin` runs the Node page tests
+  with the village page from Git. regression-check.mjs shares JSON storage
+  between both pages and tests Pasture, Oath and a Willow Spring win.
 - `node experiments/bucketline/daily-check.mjs --origin` compared January
   2027 and five legacy games directly to origin/main at 38cef969 and again at efe24a8a.
   36 boards, two policies each, all orders, scores per turn and final replay

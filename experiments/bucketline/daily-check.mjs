@@ -7,8 +7,8 @@ import { choose } from './bots.js';
 
 // Run with --origin to load the original ESM graph (including HF and kit)
 // from Git without a second worktree. CI uses its digest in shallow clones.
-async function original() {
-  const hooks = registerHooks({
+export function originModules() {
+  return registerHooks({
     resolve(id, context, next) {
       if (!id.startsWith('baseline:') && !context.parentURL?.startsWith('baseline:')) return next(id,context);
       return { url:new URL(id,context.parentURL).href, shortCircuit:true };
@@ -20,6 +20,10 @@ async function original() {
       return { source, format:'module', shortCircuit:true };
     },
   });
+}
+
+async function original() {
+  const hooks = originModules();
   try {
     const sim = await import('baseline:/experiments/bucketline/sim.js');
     const bots = await import('baseline:/experiments/bucketline/bots.js');

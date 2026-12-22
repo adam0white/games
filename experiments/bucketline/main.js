@@ -12,7 +12,7 @@ import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, dispatch, hottest, losses, score, capacity,
   spring, sites, villages, gear, crew, jobs, required, burning, RUIN, SPREAD, LIMIT } from './sim.js';
 import { campaign, mission, earned } from './campaign.js';
-import { available, nextFire, restore, record, bestScore } from './progress.js';
+import { available, nextFire, restore, checkpoint, record, bestScore } from './progress.js';
 import { names } from './people.js';
 import { village, colors } from './village.js';
 import { tables, speech, label, goalText } from './words.js';
@@ -109,6 +109,21 @@ function map() {
     $('map').append(b);
   }
 }
+function lessons(m) {
+  const tips=new Set([m.lesson,...m.rules.filter(rule=>!data.seenRules?.includes(rule))]);
+  return [...tips].filter(Boolean).map(key=>t(key+'Tip')).join(' ');
+}
+function savedButtons(id,fire,legacy) {
+  const both=fire && legacy;
+  $(id).hidden=!fire && !legacy;
+  $(id+'Old').hidden=!both;
+  $(id).onclick=()=>load(fire??legacy,id==='watch');
+  if (both) {
+    text(id,t(id)+' · '+t(fire.fireId));
+    text(id+'Old',t(id)+' · '+(legacy.day||locationName(legacy)));
+    $(id+'Old').onclick=()=>load(legacy,id==='watch');
+  }
+}
 function menu() {
   show('menu');
   apply();
@@ -129,15 +144,16 @@ function menu() {
   $('prev').disabled=selected.index===0;
   $('next').disabled=selected.index===campaign.length-1;
   text('where',daily?state.day+' UTC · '+locationName(state):missionNo(state)+t(selected.id));
-  const intro=!daily && selected.lesson?t(selected.lesson+'Tip'):t(villages[state.level]+'Info');
+  const intro=(!daily && lessons(selected)) || t(villages[state.level]+'Info');
   const old=!daily && selected.index%3===0 && data.fires[selected.id] && data.best[state.level];
   const mark=best(state)?t('best',{n:best(state)}):old?t('credit',{n:old}):'';
   text('problem',[locked?t('locked'):'',intro,mark].filter(Boolean).join(' '));
   goalList('goals',state,data.fires[selected.id]??[]);
   text('play',t('play'));
   $('play').disabled=locked;
-  $('resume').hidden=!data.current;
-  $('watch').hidden=!data.last;
+  savedButtons('resume',data.campaignCurrent,data.current);
+  savedButtons('watch',data.campaignLast,data.last);
+  $('legacy').hidden=$('resumeOld').hidden && $('watchOld').hidden;
   text('tool',t('kit')+' · '+t(state.tool));
   $('tool').disabled=daily;
   $('roofs').replaceChildren();
@@ -177,6 +193,7 @@ function pause() {
   if (screen!=='menu' && screen!=='game') return;
   previous=screen;
   const m=mission(state.fireId);
+  text('rule1',t('rule1',{n:state.sparks[7].length}));
   goalList('progress',state,data.fires[m?.id]??[]);
   if(m && screen==='game') $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
   $('special').replaceChildren();
@@ -296,7 +313,7 @@ function orders(s) {
     $('jobs').append(b);
   }
   const tip=s.due>=0?t('due',{name:names[s.due]}):job!=='line'?t(job+'Tip')
-    :!s.turn && m?.lesson?t(m.lesson+'Tip'):s.turn===1 && m?.goals.includes('spare:1')?t('helpSpare'):'';
+    :!s.turn && m?lessons(m):s.turn===1 && m?.goals.includes('spare:1')?t('helpSpare'):'';
   text('tip',tip);
   $('tip').hidden=!tip;
 }
@@ -376,7 +393,7 @@ function begin(s) {
   cue('bell');
   rec?.start({...options.snapshot(),...music.snapshot(),mode:s.day?'daily':'campaign',...save(s)});
   show('game');
-  data.current=save(s);
+  checkpoint(data,s);
   persist();
   nextOrder();
 }
@@ -393,7 +410,11 @@ function commit(move) {
   const plan=dispatch(state,move,replies);
   const next=play(state,move);
   rec?.event('order',{move,actions:plan.actions,reasons:crew(move).map(i=>replies[i].reason),heat:next.heat,water:next.water});
-  data.current=save(next);
+  // Browsing the map and watching a replay never count as learning a rule.
+  if (!state.turn && state.fireId) {
+    data.seenRules=[...new Set([...(data.seenRules??[]),...mission(state.fireId).rules])];
+  }
+  checkpoint(data,next);
   persist();
   cue('pass');
   pair=crew(move);
@@ -447,9 +468,8 @@ function finish() {
   $('forward').hidden=Boolean(s.day || s.outcome!=='won' || !nextFire(data));
   tomorrow('#tomorrow',{on:Boolean(s.day),zone:'utc',day:s.day,lang});
 }
-function load(watch) {
+function load(record,watch) {
   try {
-    const record=watch?data.last:data.current;
     const restored=replay(record);
     if (watch) {
       film=record;
@@ -480,8 +500,7 @@ function frame(turn) {
     renderOrder();
   }
 }
-$('watch').onclick=$('review').onclick=()=>load(true);
-$('resume').onclick=()=>load(false);
+$('review').onclick=()=>load(save(state),true);
 $('advance').onclick=()=>frame(state.turn+1);
 $('back').onclick=()=>frame(state.turn-1);
 
@@ -527,6 +546,6 @@ if (auto) {
     await wait();
     if (state.turn!==turn+1) throw Error('Order did not resolve');
   }
-  if (state.fireId!==campaign[0].id || !available(data,campaign[1]) || score(replay(data.last))!==score(state)) throw Error('Replay mismatch');
+  if (state.fireId!==campaign[0].id || !available(data,campaign[1]) || score(replay(data.campaignLast))!==score(state)) throw Error('Replay mismatch');
   document.body.dataset.auto=state.outcome;
 }

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { start, valid, council, play, save, replay, gear, dispatch } from './sim.js';
-import './daily-check.mjs';
+import { execFileSync } from 'node:child_process';
 import { campaign, earned } from './campaign.js';
 import { measure, run, gate } from './measure-check.mjs';
 import { restore, record, available, nextFire } from './progress.js';
 import { tables, goalText } from './words.js';
 import { briefing } from './people.js';
 import { ask, version } from './hf/brigade-hf.js';
+
+// Keep the page's DOM and storage doubles out of the simulation checks.
+execFileSync(process.execPath,['regression-check.mjs',...process.argv.slice(2)],{cwd:import.meta.dirname,stdio:'inherit'});
 
 assert.equal(version,'4.17.0');
 const tired = briefing(0,1,3,false,false,false);
