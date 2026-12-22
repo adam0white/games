@@ -56,7 +56,7 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => href,
     row.append(el(doc, 'b', null, title(g)), el(doc, 'span', 'club-by', by + ' · ' + age(table.t, room.now, { t, num })));
     const tools = el(doc, 'div', 'club-tools');
     const sit = el(doc, 'a', 'club-sit-' + code + ' club-sit', t('clubSit'));
-    sit.setAttribute('href', link(game.href(code)));
+    sit.setAttribute('href', link(game.href(code, table.mine === true)));
     tools.append(sit);
     if (table.mine) tools.append(button('club-take-' + code + ' club-take', t('clubTake'), () =>
       change(() => removeTable(club, code), () => {
@@ -78,7 +78,7 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => href,
       const code = newCode();
       return change(() => setTable(club, game.g, code), () => {
         if ((view.box ?? box).isConnected !== false && view.sheet?.open !== false) {
-          doc.defaultView.location.href = link(game.href(code));
+          doc.defaultView.location.href = link(game.href(code, true));
         }
         changed?.();
       });

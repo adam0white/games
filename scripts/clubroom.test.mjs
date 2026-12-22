@@ -233,3 +233,9 @@ test('only visible, open sheets poll, per club, at 30 s with a 25 s minimum. Ter
   t.mock.timers.tick(60000); app.draw(); visibility('visible'); await tick();
   assert.equal(calls.length, 4);
 });
+
+test('a Thumb Duel table brings its setter as the host and everyone else as a guest', () => {
+  const duel = ROOM_GAMES.find(x => x.g === 'duel');
+  assert.equal(duel.href('ASDF', true), '/duel/?room=ASDF&host=1');
+  assert.equal(duel.href('ASDF', false), '/duel/?room=ASDF');
+});

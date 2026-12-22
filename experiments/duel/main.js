@@ -432,6 +432,7 @@ function openFriend(code, role) {
   friendState(link.f.state);
 }
 let inviteNotice = false;
+let linkCode = '', linkRole = 'guest';
 function invitedTo(code) {
   closeLink(); s = null; solo = null;
   $('fHost').hidden = true; $('fCode').textContent = ''; $('fNote').textContent = ''; $('fStatus').textContent = '';
@@ -537,7 +538,7 @@ $('fShare').addEventListener('click', async () => {
 $('fJoinForm').addEventListener('submit', e => {
   e.preventDefault();
   const code = cleanCode($('fJoin').value);
-  if (code) { $('fJoin').blur(); openFriend(code, 'guest'); }
+  if (code) { $('fJoin').blur(); openFriend(code, code === linkCode ? linkRole : 'guest'); }
 });
 $('fJoin').addEventListener('input', () => { const v = $('fJoin').value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); if (v !== $('fJoin').value) $('fJoin').value = v; });
 $('fRetry').addEventListener('click', () => { if (link) openFriend(link.f.code, link.f.role); });
@@ -1282,5 +1283,6 @@ menu();
 // A friend's link joins their room. A first visit (no match played on this phone) stops on the friend card with the room's
 // code in the Join field, the recording notice and its switch beside it: Join opens the room, and a waiting host's match
 // and the recorder start only after that tap (lab-7rr; before, the guest played without seeing the menu or the notice).
-{ const code = codeFromLink(); if (code) { if (save.matches > 0) openFriend(code, 'guest'); else invitedTo(code); } }
+// host=1 (a table this player set in a club's room, kit/clubroom.js): the same link, arriving as the room's host.
+{ const code = codeFromLink(); if (code) { linkCode = code; linkRole = query.get('host') === '1' ? 'host' : 'guest'; if (save.matches > 0) openFriend(code, linkRole); else invitedTo(code); } }
 requestAnimationFrame(frame);

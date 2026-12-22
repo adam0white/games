@@ -4,7 +4,8 @@ import { TABLES } from '../today/words.js';
 
 export const ROOM_GAMES = [
   { g: 'pitch', href: code => `/small/pitch/?room=${code}` },
-  { g: 'duel', href: code => `/duel/?room=${code}` },
+  // Thumb Duel needs one host and one guest: the member who set the table arrives as its host (duel/main.js reads host=1).
+  { g: 'duel', href: (code, mine) => `/duel/?room=${code}${mine ? '&host=1' : ''}` },
   { g: 'pair', href: code => `/pair/?room=${code}` },
   { g: 'lantern-race', href: code => `/lantern/?mode=race&room=${code}` },
 ];
