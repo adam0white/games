@@ -1664,7 +1664,7 @@ const GAMES = {
     // Daily flowers (2026-11-25): the buttons show the flower each kind grows that day, the same for everyone, in Turkish too.
     await page.goto(`${base}/small/thankful/?day=2026-11-25&lang=tr`); await until(page, () => window.__thankful, 'game script');
     assert.equal(await page.getAttribute('[data-kind="bread"]', 'aria-label'), 'ekmek: arpa', 'bread grows barley on 25 Nov, named in Turkish');
-    assert.equal(await page.textContent('#line'), 'Bugün için üç teşekkür.', 'Turkish line');
+    assert.equal(await page.textContent('#line'), 'Bugün · 0/3 teşekkür · 3 kaldı', 'Turkish line on the next day');
     await page.goto(`${base}/small/thankful/?day=2026-11-24&lang=en`); await until(page, () => window.__thankful, 'game script');
     assert.equal(await page.getAttribute('[data-kind="bread"]', 'aria-label'), 'bread: wheat', 'before the change bread grows wheat');
   },

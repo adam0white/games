@@ -3,9 +3,10 @@ import { words } from '../../kit/i18n.js';
 
 export const { t, lang, setLang, apply } = words({
   en: {
-    nameSky: 'Thankful Sky', nameLamps: 'Thankful Water', nameGarden: 'Thankful Garden',
+    nameSky: 'Thankful Sky', nameLamps: 'Thankful Lamps', nameGarden: 'Thankful Garden',
     lookSky: 'sky', lookLamps: 'lamps', lookGarden: 'garden', changeLook: 'Change look. Current: {look}', chooseLook: 'Choose a look',
-    line: 'Three thanks for today.', doneSky: 'Today is in your sky.', doneLamps: 'Today is in your water.', doneGarden: 'Today is in your garden.',
+    line: 'Thanks today · {n} of 3 · {left} left', doneSky: 'Today is in your sky.', doneLamps: 'Your lamps are lit for today.', doneGarden: 'Today is in your garden.',
+    duplicate: 'Already added today. Try different words.',
     info: 'Day {n} · {f} thanks · new flowers tomorrow', info1: 'Day 1 · 3 thanks · new flowers tomorrow',
     firstTap: 'Tap something you are thankful for.', tomorrow: 'Tomorrow',
     picture: 'Keep a picture', older: 'Drag to visit older days', settings: 'Settings', tray: 'Choose a thank you',
@@ -24,9 +25,10 @@ export const { t, lang, setLang, apply } = words({
     sunflower: 'sunflower', marigold: 'marigold', dandelion: 'dandelion', starflower: 'star flower', passionflower: 'passionflower', allium: 'allium',
   },
   tr: {
-    nameSky: 'Teşekkür Göğü', nameLamps: 'Teşekkür Suyu', nameGarden: 'Teşekkür Bahçesi',
-    lookSky: 'gök', lookLamps: 'fener', lookGarden: 'bahçe', changeLook: 'Görünümü değiştir. Şu an: {look}', chooseLook: 'Bir görünüm seç',
-    line: 'Bugün için üç teşekkür.', doneSky: 'Bugün artık gökyüzünde.', doneLamps: 'Bugün artık suyunda.', doneGarden: 'Bugün artık bahçende.',
+    nameSky: 'Teşekkür Göğü', nameLamps: 'Teşekkür Fenerleri', nameGarden: 'Teşekkür Bahçesi',
+    lookSky: 'gök', lookLamps: 'fenerler', lookGarden: 'bahçe', changeLook: 'Görünümü değiştir. Şu an: {look}', chooseLook: 'Bir görünüm seç',
+    line: 'Bugün · {n}/3 teşekkür · {left} kaldı', doneSky: 'Bugün artık gökyüzünde.', doneLamps: 'Bugünün fenerleri yandı.', doneGarden: 'Bugün artık bahçende.',
+    duplicate: 'Bunu bugün zaten ekledin. Farklı bir şey yaz.',
     info: '{n}. gün · {f} teşekkür · yarın yeni çiçekler', info1: '1. gün · 3 teşekkür · yarın yeni çiçekler',
     firstTap: 'Minnettar olduğun bir şeye dokun.', tomorrow: 'Yarın',
     picture: 'Resmini sakla', older: 'Eski günler için kaydır', settings: 'Ayarlar', tray: 'Bir teşekkür seç',

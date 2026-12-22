@@ -23,6 +23,45 @@ const require=createRequire(join(resolve(process.env.PLAYWRIGHT),'x.js'));
 const {webkit,chromium,devices}=require('playwright');
 const state=page=>page.evaluate(()=>window.__thankful.state);
 const total=s=>Object.values(s.days).reduce((n,a)=>n+a.length,0);
+async function tapStep(page,name,selector,options){
+ try{await page.locator(selector).tap(options);}
+ catch(error){throw new Error(`${name}: ${error.message}`,{cause:error});}
+}
+async function secondDay(page,base){
+ await page.goto(`${base}/small/thankful/?day=2026-11-24&lang=en`);await page.waitForFunction(()=>!!window.__thankful);
+ const rain='[data-kind="rain"]';
+ assert.equal(await page.textContent('#line'),'Thanks today · 0 of 3 · 3 left');
+ assert.equal(await page.locator('#tray [aria-pressed=true]').count(),0,'yesterday’s picks do not carry over');
+ await tapStep(page,'day two, pick rain',rain);
+ assert.equal(await page.getAttribute(rain,'aria-pressed'),'true');
+ assert.equal(await page.locator(rain).isDisabled(),true);
+ assert.equal(await page.textContent('#line'),'Thanks today · 1 of 3 · 2 left');
+ await tapStep(page,'day two, repeat rain',rain,{force:true});
+ assert.equal(total(await state(page)),4,'a repeat does not fill another slot');
+ // Read the star on the first animation frame after the click, before a fade could finish.
+ await page.evaluate(()=>document.querySelector('#look').addEventListener('click',()=>{
+   window.firstSky=new Promise(resolve=>requestAnimationFrame(()=>{
+     const c=document.querySelector('#c'),scale=c.width/innerWidth;
+     const p=window.__thankful.lights.find(l=>l.day===window.__thankful.today);
+     resolve(p?c.getContext('2d').getImageData(Math.floor(p.x*scale),Math.floor(p.y*scale),1,1).data[0]:0);
+   }));
+ },{once:true}));
+ await tapStep(page,'switch to sky after planting','#look');
+ assert.equal(await page.textContent('#look'),'sky');
+ assert.ok(await page.evaluate(()=>window.firstSky)>200,'today’s star has a bright centre on the first sky frame');
+ await tapStep(page,'switch to lamps','#look');
+ assert.equal(await page.textContent('#look'),'lamps');
+ assert.equal(await page.textContent('#name'),'Thankful Lamps');
+ assert.equal(await page.title(),'Thankful Lamps');
+ await page.reload();await page.waitForFunction(()=>!!window.__thankful);
+ assert.equal(await page.getAttribute(rain,'aria-pressed'),'true','rain stays marked after reload');
+ await tapStep(page,'day two, pick rest','[data-kind="rest"]');
+ assert.equal(await page.textContent('#line'),'Thanks today · 2 of 3 · 1 left');
+ assert.equal(total(await state(page)),5);
+ await tapStep(page,'day two, finish with bread','[data-kind="bread"]');
+ assert.match(await page.textContent('#info'),/^Day 2 · 6 thanks/);
+ assert.equal(await page.textContent('#line'),'Your lamps are lit for today.');
+}
 async function nonblank(page){assert.ok(await page.locator('canvas').first().evaluate(c=>{const ctx=c.getContext('2d'), p=ctx.getImageData(0,0,c.width,c.height).data;let first=null;for(let i=0;i<p.length;i+=Math.max(4,Math.floor(p.length/4096/4)*4)){const v=`${p[i]},${p[i+1]},${p[i+2]},${p[i+3]}`;if(first===null)first=v;else if(v!==first)return true;}return false;}),'canvas contains rendered detail');}
 async function run(name,engine,device,base){
  const browser=await engine.launch();
@@ -50,6 +89,7 @@ async function run(name,engine,device,base){
   // The disabled fourth control is also tested through the public action boundary.
   await page.evaluate(()=>window.__thankful.give('family'));assert.equal(total(await state(page)),3,'fourth light rejected');
   await page.reload();await page.waitForFunction(()=>!!window.__thankful);assert.equal(total(await state(page)),3,'reload preserves lights');
+  if(look==='garden')await secondDay(page,base);
   const saved=await page.evaluate(()=>JSON.stringify({...localStorage}));
   await page.goto(`${base}/small/thankful/?day=2026-11-23&look=${look}&demo=40`);await page.waitForFunction(()=>!!window.__thankful);
   assert.equal(await page.evaluate(()=>window.__thankful.look),look,'demo look query selects renderer');
@@ -109,7 +149,7 @@ async function extras(name,engine,device,base){
  assert.ok(await page.evaluate(()=>window.__thankful.zoom)>1.3,'a one-day garden is drawn larger');
  await act('look',()=>page.locator('#look').tap());await act('look back',async()=>{await page.locator('#look').tap();await page.locator('#look').tap();});
  await act('settings',()=>page.locator('#settings').tap());await act('language',()=>page.locator('#lang').tap());
- assert.equal(await page.locator('[data-kind="bread"] span').innerText(),'ekmek','the buttons speak Turkish');assert.equal(await page.locator('#line').innerText(),'Bugün için üç teşekkür.');
+ assert.equal(await page.locator('[data-kind="bread"] span').innerText(),'ekmek','the buttons speak Turkish');assert.equal(await page.locator('#line').innerText(),'Bugün · 1/3 teşekkür · 2 kaldı');
  await act('language back',()=>page.locator('#lang').tap());await act('back',()=>page.locator('#settingsCard .close').tap());
  await act('something else',()=>page.locator('[data-kind="spark"]').tap());await act('give words',async()=>{await page.fill('#word','tea');await page.locator('#wordForm button[type=submit]').tap();});
  await page.waitForTimeout(1300);const p=await page.evaluate(()=>window.__thankful.lights.find(l=>l.day==='2026-11-26'));
