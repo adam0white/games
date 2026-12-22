@@ -1153,12 +1153,11 @@ function drawEdge(now) {
   };
   place(sx(s.mom.x), sy(s.mom.y), big, { who: 'mom' });
   const cue = $('peep'), calling = !cue.hidden && cue.dataset.cue !== 'calling' ? caller : null; // the peep cue already points at that one
-  const peeper = s.lost.find(l => Math.abs(l.y - s.mom.y) < 1); // the one the peep cue picks (oneFrame)
   const hidden = [];
   for (const l of s.lost) {
     if (l.flee > 0) continue;
     if (!edgeMark(sx(l.x), sy(l.y), seen, 0)) { known.set(l.id, { x: l.x, y: l.y }); continue; } // in view: no mark, and now known
-    const k = known.get(l.id), shown = l === peeper || (k && Math.hypot(k.x - l.x, k.y - l.y) < .05);
+    const k = known.get(l.id), shown = k && Math.hypot(k.x - l.x, k.y - l.y) < .05;
     if (l !== calling && inReach(l.y - s.mom.y, s.endless) && (!s.endless || shown)) hidden.push(l);
   }
   hidden.sort((a, b) => Math.abs(a.y - s.mom.y) - Math.abs(b.y - s.mom.y));
@@ -1172,24 +1171,30 @@ function drawEdge(now) {
   for (const m of edgeMarks) {
     const mom = m.who === 'mom', beat = still ? 0 : Math.sin(t * 4 + (m.id || 0)) * .5 + .5, r = m.r * (1 + .05 * beat);
     const up = m.dir === 'up' ? -1 : 1, rim = mom ? art.COL.momDark : m.scared ? '#d9532b' : '#c98a1c';
+    // The bird is drawn on its own small canvas and copied in. Sizing that canvas resets it whatever a failed draw
+    // left behind, and the pond's canvas only ever gets a save and a restore of its own around simple shapes.
+    const inner = r - (mom ? 3 : 2.2) * dpr, side = Math.max(2, Math.ceil(inner * 2));
+    edgeBird.width = edgeBird.height = side;
+    const q = edgeBird.getContext('2d');
+    if (edgeThrow > 0) { edgeThrow--; q.save(); q.beginPath(); q.rect(0, 0, 1, 1); q.clip(); throw new Error('edge mark: injected draw failure'); }
+    if (mom) art.mother(q, side / 2, side / 2 - r * .08, 0, r * 15.5, t, 0, false, false);
+    else art.duckling(q, side / 2, side / 2, 0, r * 24, 0, m.id, { trait: m.trait, scared: m.scared, moving: 0 });
     g.save();
-    try { // a throw inside a picture must not leave the clip on the canvas
+    try {
       g.translate(m.x, m.y);
       // a drop shape: the disc and a point toward the bird
       g.beginPath(); g.moveTo(-r * .62, up * r * .78); g.lineTo(0, up * (r + tip + (still ? 0 : 2 * dpr * beat))); g.lineTo(r * .62, up * r * .78); g.closePath();
       g.arc(0, 0, r, 0, 7);
       g.fillStyle = rim; g.shadowColor = 'rgba(20,50,55,.45)'; g.shadowBlur = 5 * dpr; g.shadowOffsetY = 1.5 * dpr; g.fill();
       g.shadowColor = 'transparent';
-      g.fillStyle = mom ? '#fff9df' : '#fff5c8'; g.beginPath(); g.arc(0, 0, r - (mom ? 3 : 2.2) * dpr, 0, 7); g.fill();
-      g.beginPath(); g.arc(0, 0, r - (mom ? 3 : 2.2) * dpr, 0, 7); g.clip();
-      g.save();
-      try {
-        if (mom) art.mother(g, 0, -r * .08, 0, r * 15.5, t, 0, false, false);
-        else art.duckling(g, 0, 0, 0, r * 24, 0, m.id, { trait: m.trait, scared: m.scared, moving: 0 });
-      } finally { g.restore(); }
+      g.fillStyle = mom ? '#fff9df' : '#fff5c8'; g.beginPath(); g.arc(0, 0, inner, 0, 7); g.fill();
+      g.beginPath(); g.arc(0, 0, inner, 0, 7); g.clip();
+      g.drawImage(edgeBird, -side / 2, -side / 2);
     } finally { g.restore(); }
   }
 }
+const edgeBird = document.createElement('canvas');
+let edgeThrow = 0; // checks only: the next n bird pictures throw (window.ducklingsEdgeThrow, under agentRun)
 function lerpMom(alpha) { return { x: prevMom.x + (s.mom.x - prevMom.x) * alpha, y: prevMom.y + (s.mom.y - prevMom.y) * alpha }; }
 
 // The quack's reach: a dashed ring around her while a waiting duckling is close and the quack is ready, whole and
@@ -1591,6 +1596,7 @@ function oneFrame(now) {
       caller = s.lost.find(duck => Math.abs(duck.y - s.mom.y) < 1);
       if (caller) {
         peepUntil = now + 900;
+        known.set(caller.id, { x: caller.x, y: caller.y }); // the peep cue has called this one from this spot
         peep(2600 + Math.random() * 500, 0.025);
       }
     }
@@ -1902,6 +1908,7 @@ window.ducklingsState = () => ({
   nest: s.nest ? { sx: sx(s.nest.x) / dpr, sy: sy(s.nest.y) / dpr } : null,
   lesson: !s.endless ? LEVELS[s.stage].lesson ?? null : null,
   waitingDucks: s.lost.map(l => ({ sx: sx(l.x) / dpr, sy: sy(l.y) / dpr, y: l.y, id: l.id })),
+  edgeBroken,
   edge: edgeMarks.map(m => ({ who: m.who, id: m.id ?? null, dir: m.dir, x: m.x / dpr, y: m.y / dpr, r: m.r / dpr })),
   opened: data.opened, sound: data.sound, taught: data.taught, hudPeeks, rollCalls,
   playTop: playTop / dpr, intro: intro?.kind ?? null, introRun: [...introRun], met: Object.keys(data.met || {}), postcard: postcardKind,
@@ -1913,6 +1920,7 @@ window.ducklingsState = () => ({
 // Checks only: shift the picture by dy pond widths (the pond itself does not move), to see the edge mark for the mother.
 // Only in an automated or agent-marked browser (kit/lab.js agentRun); every level start and retry puts the picture back.
 if (agentRun()) window.ducklingsLook = dy => { camShift = Number(dy) || 0; };
+if (agentRun()) window.ducklingsEdgeThrow = n => { edgeThrow = Number(n) || 0; };
 
 // A first-time player who does not touch for 3 s in play sees a finger hold and move (experiments/kit/hint.js).
 // It stands in for the stage 1 ghost finger while it shows, and sits above the Quack button.

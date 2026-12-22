@@ -506,7 +506,6 @@ async function run(name, engine, device, localizationOnly = false) {
         await page.evaluate(() => window.ducklingsLook(0));
         await until(page, () => !window.ducklingsState().edge.some(m => m.who === 'mom'), 'the mark goes when she is back in view', 4000);
       });
-      const sr = () => page.evaluate(() => { const el = document.querySelector('#guideLabel'); return el.hidden ? '' : el.textContent; });
       await step('Edge mark for a duckling she swam past', async () => {
         // Swim up past the first waiting duckling without fetching it, then move the picture so both are below the screen.
         const first = (await state(page)).waitingDucks.reduce((a, b) => a.y < b.y ? a : b);
@@ -519,7 +518,7 @@ async function run(name, engine, device, localizationOnly = false) {
         await until(page, id => window.ducklingsState().edge.some(m => m.who === 'duck' && m.id === id && m.dir === 'down'), 'a mark on the bottom edge for the duckling behind her', 8000, first.id);
         st = await state(page);
         for (const m of st.edge.filter(m => m.who === 'duck')) { const d = st.waitingDucks.find(d => d.id === m.id); assert.ok(d && (d.sy < 0 || d.sy > vp.height), `every duckling mark is for a waiting duckling out of view (${JSON.stringify(m)})`); }
-        assert.match(await sr(), /mother is out of view/, 'the mother out of view is said for a screen reader');
+        await until(page, () => { const el = document.querySelector('#guideLabel'); return !el.hidden && /mother is out of view/.test(el.textContent); }, 'the mother out of view is said for a screen reader', 4000);
         await shot('edge-duckling');
         await page.evaluate(() => window.ducklingsLook(0));
       });
@@ -559,6 +558,32 @@ async function run(name, engine, device, localizationOnly = false) {
         });
         await page.evaluate(() => localStorage.removeItem('ducklings:set:arrows'));
       }
+      await goto('?level=1');
+      await step('A throw while drawing a mark leaves the pond drawing and the result saved', async () => {
+        const homeBefore = (await save()).home;
+        await tap(page, '#play');
+        await page.evaluate(() => { window.ducklingsEdgeThrow(1); window.ducklingsLook(2.5); });
+        await until(page, () => window.ducklingsState().edgeBroken === true, 'the injected throw is caught and the marks turn off', 4000);
+        await page.evaluate(() => window.ducklingsLook(0));
+        assert.deepEqual(await marks(), [], 'no marks after a failed draw');
+        // No clip is left on the pond: she is drawn at her place (far from the mark's place), and she is drawn again after she moves.
+        const feathers = () => page.locator('#c').evaluate(canvas => {
+          const { mom } = window.ducklingsState(), k = canvas.width / innerWidth;
+          const p = canvas.getContext('2d').getImageData(Math.round(mom.sx * k) - 10, Math.round(mom.sy * k) - 10, 20, 20).data;
+          for (let i = 0; i < p.length; i += 4) if (p[i] > p[i + 1] + 20 && p[i + 1] > p[i + 2] + 15 && p[i] < 190) return true;
+          return false;
+        });
+        await until(page, () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))), 'two more frames');
+        assert.ok(await feathers(), 'the mother is drawn after the failed mark');
+        let st = await state(page);
+        const y0 = st.mom.y;
+        await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+        await until(page, y => window.ducklingsState().mom.y > y + .1, 'she swims on after the failed mark', 6000, y0);
+        if (!(await state(page)).over) assert.ok(await feathers(), 'the mother is drawn at her new place');
+        await end();
+        assert.equal((await state(page)).over, 'nest');
+        assert.ok((await save()).home > homeBefore, 'the result after a failed mark is saved');
+      });
       // The setting is on the card, and each run records it.
       await goto('');
       await page.locator('#settingsOpen').tap();
