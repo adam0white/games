@@ -839,6 +839,13 @@ Playtest: hearts went in the first 9 seconds of level 7. An idle player's loss t
 - A replay that beats a level's best time says by how much.
 - Setting `benchWarn` (on | off, default on, in `rec.start`): under half patience the customer's remaining patience is drawn inside the bench ring, red and with two low ticks under a quarter. It would have worked if walk-offs at the counter per run fall for players with it on; off is the look before.
 
+**Review round (same day)**
+- A tick link is made only from a run a tick race's three hearts can replay: fewer than three walk-offs (`raceLinkText`, `RACE_HEARTS`). A run the horseshoe's heart saved is written in the first format, as before tick links. `bots.mjs` records such a run (level 8, four hearts, three walk-offs, clear at 80.75 s) and shows the same inputs on three hearts run out at 46.42 s.
+- `fixit:best-runs` and the `fixit:reload` checkpoint are read as data: a stored run that is not a tick link of its level is ignored, a checkpoint whose times are not a list of numbers is dropped, missing steps are made from the times. The map is re-read at the moment a run is kept, so two tabs keep the faster one.
+- Try again, Next, Normal clocks and Race your best take no press in the card's first 400 ms, nor within 400 ms of a bench touch. Challenge a friend and Menu are not guarded (they start no run).
+- The menu is redrawn on becoming visible only when the UTC day changed, and the focused level tile keeps the focus.
+- Try again after a lost helped run keeps the slower clocks even if another tab cleared the level meanwhile. Two walk-offs on one step fly to their own hearts.
+
 **Left**
 - lab-uycr: the language button follows `kit/lang.js` (owner, 2026-12-01: the button shows the language a press switches to). Changing it is a kit and owner question.
 - List levels and safe levels (18, 19, 21, 24, 25, 27, 30, 31) have one heart, no hurry and no rival: nothing to decide beyond speed. Not changed (level data is balance).
