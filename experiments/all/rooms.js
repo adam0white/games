@@ -44,9 +44,9 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     const language = two(), turkish = language === 'tr', name = $('brand'), home = $('home');
     const full = siteName(language), last = full.lastIndexOf(' '), q = turkish ? '?lang=tr' : '';
     if (name) {
-      const dot = document.createElement('span'); dot.className = turkish ? 'brand-dot leading' : 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
-      if (turkish) name.replaceChildren(dot, full);
-      else name.replaceChildren(full.slice(0, last + 1), dot, full.slice(last + 1));
+      // The name is not translated (owner, 2026-12-22: "don't translate to other languages, use as is across").
+      const dot = document.createElement('span'); dot.className = 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
+      name.replaceChildren(full.slice(0, last + 1), dot, full.slice(last + 1));
     }
     if (home) { home.setAttribute('href', '/' + q); home.setAttribute('aria-label', full); }
     if (bar) {
