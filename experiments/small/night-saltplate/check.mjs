@@ -1,4 +1,4 @@
-// PLAYWRIGHT=<directory containing playwright> fnm exec --using=26.12.0 node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester|polish]
+// PLAYWRIGHT=<directory containing playwright> fnm exec --using=26.12.0 node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester|polish|records]
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -37,7 +37,7 @@ const types = {
 };
 
 assert.ok(!process.argv[2] || profiles.some(({ name }) => name === process.argv[2]), 'unknown browser');
-assert.ok(!process.argv[3] || ['run', 'recording', 'extras', 'tester', 'polish'].includes(process.argv[3]), 'unknown part: ' + process.argv[3]);
+assert.ok(!process.argv[3] || ['run', 'recording', 'extras', 'tester', 'polish', 'records'].includes(process.argv[3]), 'unknown part: ' + process.argv[3]);
 await mkdir(shots, { recursive: true });
 
 const server = createServer(async (request, response) => {
@@ -1178,6 +1178,7 @@ async function polish({ name, engine, device }) {
       await page.tap('#free');
       await waitFor(page, s => s?.mode === 'free', 'the instrument opens');
       assert.equal(await page.textContent('#hold'), '+ Tone');
+      assert.equal(await page.getByRole('button', { name: 'Resalt', exact: true }).count(), 1, 'Resalt is called what it says');
       await tap(page, 2 / 7);
       const one = await waitFor(page, s => s?.active, 'the plate rings');
       await page.tap('#hold');
@@ -1301,17 +1302,201 @@ async function polish({ name, engine, device }) {
   }
 }
 
+// Records, on a clock the check moves by hand (Playwright's, which also drives the page's frames): the last tick of a run,
+// a run or a daily finished in another tab, a refused write, and days that are not today. No waiting on real time, so a
+// 90 s run takes as long as its frames take to work.
+async function records({ name, engine, device }) {
+  const browser = await engine.launch({ headless: true, timeout: 30000 });
+  const RUN = 'night-saltplate:run', STREAK = 'night-saltplate:streak';
+  try {
+    const open = async (time, storage = {}, query = '') => {
+      const context = await browser.newContext({ ...devices[device], serviceWorkers: 'block' });
+      const audit = [];
+      const tab = async (more = query) => {
+        const page = await context.newPage();
+        page.setDefaultTimeout(6000);
+        audit.push(await attachAudit(context, page));
+        await page.goto(withAgent(url + '?labNoAutoPause=1&hint=0' + more));
+        await waitFor(page, s => s?.screen === 'play', 'the page opens on a plate');
+        return page;
+      };
+      await context.clock.install({ time: new Date(time) });
+      await context.addInitScript(items => { // once: a second tab finds what the first one wrote
+        if (localStorage.getItem('night-saltplate:save')) return;
+        for (const [key, value] of Object.entries(items)) localStorage.setItem(key, JSON.stringify(value));
+      }, { 'night-saltplate:save': { v: 1, cleared: 18, look: 'blue', sound: false }, ...storage });
+      const page = await tab();
+      await context.clock.pauseAt(new Date(Date.parse(time) + 10000));
+      const close = async () => {
+        for (const { errors, unexpected } of audit) { assert.deepEqual(unexpected, [], 'no external requests'); assert.deepEqual(errors, [], 'no browser errors'); }
+        await context.close();
+      };
+      return { context, page, tab, close, clock: context.clock, lab: { sent: audit[0].lab.sent, get all() { return audit.flatMap(a => a.lab.sent); } } };
+    };
+    const press = (page, id) => page.evaluate(id => document.getElementById(id).click(), id);
+    const drive = (page, value) => page.evaluate(value => { const el = document.getElementById('tuner'); el.value = String(Math.round(value * 1000)); el.dispatchEvent(new Event('input')); }, value);
+    const stored = (page, key) => page.evaluate(key => localStorage.getItem(key), key);
+    const theRun = page => page.evaluate(() => window.saltplateRun());
+    // Frames until the page says so; every tab of the context gets them.
+    const until = async (clock, page, test, what, ms = 20000, each = 160) => {
+      for (let spent = 0; spent <= ms; spent += each) { if (await page.evaluate(test)) return; await clock.runFor(each); }
+      assert.fail(what + ': ' + JSON.stringify(await state(page)));
+    };
+    const beginRun = async page => { await press(page, 'number'); await press(page, 'to-run'); assert.equal((await state(page)).mode, 'run'); };
+    const toTick = async (clock, page, n) => {
+      for (let at = (await theRun(page)).ticks, last = -1, stuck = 0; at < n; at = (await theRun(page)).ticks) {
+        stuck = at === last ? stuck + 1 : 0;
+        assert.ok(stuck < 10, `the run goes on to tick ${n}, it stopped at ${at}`);
+        last = at;
+        await clock.runFor(n - at > 80 ? (n - at - 60) * 16 : 16);
+      }
+    };
+    const printDaily = async (clock, page) => {
+      await drive(page, (await state(page)).target);
+      await until(clock, page, () => window.saltplateState().won && window.saltplateState().screen === 'result', 'the daily prints');
+    };
+
+    let a = await open('2026-12-30T12:00:00Z', {}, '&runSeed=5');
+    await step('a print on the tick the clock reaches zero ends the run there, saved', async () => {
+      const { page, clock } = a;
+      await beginRun(page);
+      await drive(page, 0);
+      await toTick(clock, page, 5322); // from here the first figure of run 5 takes 78 ticks to print (found with the sim)
+      assert.equal((await theRun(page)).ticks, 5322);
+      await drive(page, (await theRun(page)).target);
+      await toTick(clock, page, 5399);
+      const last = await theRun(page);
+      assert.deepEqual([last.ticks, last.prints, last.over, await stored(page, RUN)], [5399, 0, false, null], 'one tick to go: nothing printed, nothing saved');
+      await toTick(clock, page, 5400);
+      const end = await theRun(page);
+      assert.deepEqual([end.ticks, end.left, end.prints, end.over], [5400, 0, 1, true], 'the last tick prints and ends the run');
+      assert.equal((await state(page)).screen, 'result', 'the card is up');
+      assert.deepEqual(JSON.parse(await stored(page, RUN)), { v: 1, best: 1, runs: 1 }, 'the run is saved');
+      assert.equal(await page.textContent('#result-label'), 'New best · 1');
+      await clock.runFor(2000);
+      assert.deepEqual([(await theRun(page)).index, (await state(page)).screen], [0, 'result'], 'no further figure comes on');
+    });
+    await step('a run finished in another tab meanwhile is merged, not overwritten', async () => {
+      const { page, clock, tab } = a;
+      await press(page, 'next');
+      await drive(page, (await theRun(page)).target);
+      await until(clock, page, () => window.saltplateRun().index === 1, 'the first figure prints');
+      await drive(page, (await theRun(page)).target);
+      await until(clock, page, () => window.saltplateRun().index === 2, 'the second figure prints');
+      const other = await tab();
+      await other.evaluate(key => localStorage.setItem(key, JSON.stringify({ v: 1, best: 6, runs: 11 })), RUN);
+      await other.close();
+      await drive(page, 0);
+      await toTick(clock, page, 5400);
+      assert.equal((await theRun(page)).prints, 2);
+      assert.deepEqual(JSON.parse(await stored(page, RUN)), { v: 1, best: 6, runs: 12 }, 'the better count stays and this run is counted');
+      assert.equal(await page.textContent('#result-label'), 'Best run · 6', 'two is not announced as a best');
+    });
+    await step('a best that could not be written is not announced', async () => {
+      const { page, clock } = a;
+      const had = JSON.stringify({ v: 1, best: 1, runs: 3 });
+      await page.evaluate(([key, had]) => {
+        localStorage.setItem(key, had);
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, value) { if (k === key) throw new Error('full'); return set.call(this, k, value); };
+      }, [RUN, had]);
+      await press(page, 'next');
+      for (const index of [1, 2]) {
+        await drive(page, (await theRun(page)).target);
+        await page.evaluate(index => { window.checkIndex = index; }, index);
+        await until(clock, page, () => window.saltplateRun().index === window.checkIndex, 'figure ' + index + ' prints');
+      }
+      await drive(page, 0);
+      await toTick(clock, page, 5400);
+      assert.equal((await theRun(page)).prints, 2);
+      assert.equal(await stored(page, RUN), had, 'the write was refused');
+      assert.equal(await page.textContent('#result-label'), 'Best run · 1', 'the card shows the stored best');
+    });
+    await a.close();
+
+    const five = { v: 1, last: '2026-12-30', run: 5, best: 5, days: 9 };
+    a = await open('2026-12-30T23:58:00Z', { [STREAK]: five });
+    await step('an older daily finished after a newer one leaves the streak as it is (two tabs)', async () => {
+      const { page, clock, tab } = a;
+      await press(page, 'daily');
+      await drive(page, 0);
+      await clock.runFor(500);
+      await press(page, 'pause');
+      await clock.fastForward(180000); // past 00:00 UTC
+      const other = await tab();
+      await press(other, 'daily');
+      assert.equal((await state(other)).day, '2026-12-31');
+      await printDaily(clock, other);
+      const six = JSON.stringify({ v: 1, last: '2026-12-31', run: 6, best: 6, days: 10 });
+      assert.equal(await stored(other, STREAK), six, 'the newer day makes it six');
+      await press(page, 'resume');
+      assert.equal((await state(page)).day, '2026-12-30', 'the first tab still has the day it started');
+      await printDaily(clock, page);
+      assert.equal(await stored(page, STREAK), six, 'and leaves the streak at six');
+      assert.match(await page.textContent('.instruction'), /6 days in a row\./, 'the card shows the stored streak');
+      await other.close();
+    });
+    await step('a daily reset after midnight is recorded under the day it started on', async () => {
+      const { page, clock, lab } = a;
+      await press(page, 'next');
+      await press(page, 'daily');
+      await drive(page, 0);
+      await clock.runFor(500);
+      await clock.fastForward(24 * 3600e3);
+      const quits = () => lab.all.filter(r => r.game === 'night-saltplate' && r.kind === 'run' && r.data.outcome === 'quit' && r.data.start?.mode === 'daily');
+      await press(page, 'pause');
+      await press(page, 'restart');
+      assert.equal((await state(page)).day, '2027-01-01', 'Reset opens the new day');
+      for (let i = 0; i < 40 && !quits().length; i++) { await clock.runFor(500); await sleep(50); }
+      assert.deepEqual(quits().map(r => [r.data.start.day, r.data.summary.day]), [['2026-12-31', '2026-12-31']], 'start and end name the same day');
+    });
+    await step('the dot on Daily comes back at midnight on a page left in view', async () => {
+      const { page, clock } = a;
+      const due = () => page.evaluate(() => document.getElementById('daily').classList.contains('due'));
+      await printDaily(clock, page);
+      await press(page, 'next');
+      assert.equal(await due(), false, 'printed today: no dot');
+      await clock.pauseAt(new Date('2027-01-01T23:59:50Z'));
+      assert.equal(await due(), false, 'nor just before midnight');
+      await clock.runFor(26000);
+      assert.equal(await due(), true, 'and nothing was touched when it came back');
+    });
+    await a.close();
+
+    const six = { v: 1, last: '2026-12-31', run: 6, best: 6, days: 10 };
+    for (const [what, date, day] of [['an older day', '2026-12-20', '2026-12-20'], ['a day far ahead', '2027-06-01', '2027-06-01'], ['a day that is no day', '2026-13-01', '2026-12-31']]) {
+      a = await open('2026-12-31T12:00:00Z', { [STREAK]: six }, '&date=' + date);
+      await step(`?date= with ${what} prints, and costs no streak`, async () => {
+        const { page, clock } = a;
+        await press(page, 'daily');
+        assert.equal((await state(page)).day, day);
+        await printDaily(clock, page);
+        assert.equal(await stored(page, STREAK), JSON.stringify(six), 'the streak record is untouched');
+        assert.equal(await page.textContent('#result-title'), `Printed in ${JSON.parse(await stored(page, 'night-saltplate:daily')).best.toFixed(1)} s.`, 'the card is up');
+        await press(page, 'pause');
+        await press(page, 'to-plates');
+        assert.equal((await state(page)).screen, 'chooser', 'the gallery opens');
+      });
+      await a.close();
+    }
+    console.log(`ok   saltplate ${name}: records (last tick, other tabs, refused writes, days that are not today, the dot at midnight)`);
+  } finally {
+    await browser.close();
+  }
+}
+
 try {
   for (const profile of profiles) {
     if (process.argv[2] && process.argv[2] !== profile.name) continue;
     try {
-      // A third argument runs one part alone (run, recording, extras, tester), for work on that part.
+      // A third argument runs one part alone (run, recording, extras, tester, polish, records), for work on that part.
       const only = process.argv[3];
       if (!only || only === 'run') await run(profile);
       if (!only || only === 'recording') await recording(profile);
       if (!only || only === 'extras') await extras(profile);
       if (!only || only === 'tester') await testerFeatures(profile);
       if (!only || only === 'polish') await polish(profile);
+      if (!only || only === 'records') await records(profile);
     } catch (error) {
       process.exitCode = 1;
       console.error(profile.name, error);

@@ -578,6 +578,22 @@ for (const shape of Object.keys(SHAPES)) {
   check(streakAfter(six, '2026-12-20', '2026-12-20').run === 1 && streakAfter({}, '2026-12-20', '2026-12-20').run === 1 && streakAfter({ last: 'x', run: 'y' }, '2026-12-20', '2026-12-20').best === 1, 'streak: no record, or an unreadable one, starts at 1');
   check(streakAlive(six, '2026-12-31') === 6 && streakAlive(six, '2027-01-01') === 6 && streakAlive(six, '2027-01-02') === 0 && streakAlive(six, '2026-13-01') === 0, 'streak: alive today and the day after, gone once a day is missed');
 }
+// A streak a ?date= cannot cost: an older day against the real clock, and a day more than one ahead of it.
+{
+  const { streakAfter } = await import('./streak.js');
+  const six = { v: 1, last: '2026-12-31', run: 6, best: 6, days: 9 };
+  check(streakAfter(six, '2026-12-20', '2026-12-31') === null, 'streak: an older ?date= leaves the record untouched');
+  check(streakAfter(six, '2027-06-01', '2026-12-31') === null && streakAfter(six, '2027-01-01', '2026-12-31')?.run === 7, 'streak: a day more than one ahead of the clock is not credited, the next day is');
+}
+// The engraving cache is bounded: a long sitting of runs does not hold every figure it has drawn (review, 2026-12-22).
+{
+  globalThis.Path2D ??= class { moveTo() {} lineTo() {} closePath() {} rect() {} arc() {} };
+  const { thumb, engravingsHeld } = await import('./art.js');
+  const c = new Proxy({}, { get: () => () => {}, set: () => true }), canvas = { width: 60, height: 60, getContext: () => c };
+  for (const spec of LEVELS) thumb(canvas, spec, 'blue', true);
+  for (let i = 0; i < 150; i++) thumb(canvas, { ...LEVELS[0], id: 'run-1-' + i }, 'blue', true);
+  check(engravingsHeld() === 60, `engravings: sixty held after 156 figures, not ${engravingsHeld()}`);
+}
 // The instrument's second tone: with a tone held, salt comes to rest where both tones are still.
 {
   const one = createPlate(freeSpec('square'), 9), two = createPlate(freeSpec('square', 2 / 7 + 0.0004), 9);

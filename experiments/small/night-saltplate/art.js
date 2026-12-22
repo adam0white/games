@@ -213,6 +213,7 @@ export function outline(shape) {
 }
 
 const engravings = new Map();
+export const engravingsHeld = () => engravings.size; // for bots.mjs
 // The engraved target (and its lit copy for the moment it prints), per plate.
 function engraving(spec) {
   if (engravings.has(spec.id)) return engravings.get(spec.id);
@@ -224,8 +225,8 @@ function engraving(spec) {
     result.spots = found.spots;
     result.crests = found.crests;
   }
-  // Run figures, daily figures and turned plates each have an id of their own: keep the eighteen plates and the
-  // newest of the rest, so a long sitting does not hold every figure it has drawn.
+  // Run figures, daily figures and turned plates each have an id of their own: keep the plates and the newest of
+  // the rest, sixty in all, so a long sitting does not hold every figure it has drawn.
   if (engravings.size >= 60) for (const id of engravings.keys()) if (!/^plate-\d+$/.test(id)) { engravings.delete(id); break; }
   engravings.set(spec.id, result);
   return result;

@@ -15,11 +15,11 @@ Tune a tone so the salt on a vibrating plate draws the engraved Chladni figure; 
 
 From the repository root:
 
-- `node experiments/small/night-saltplate/bots.mjs` (282 checks; `--mutate`, `--mutate=handle`, `--mutate=stiff` each exit 1).
-- `PLAYWRIGHT=<folder with playwright> node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester|polish]`. The `polish` part lets a print run's 90 s clock run out, so it takes about three minutes.
+- `node experiments/small/night-saltplate/bots.mjs` (293 checks; `--mutate`, `--mutate=handle`, `--mutate=stiff` each exit 1).
+- `PLAYWRIGHT=<folder with playwright> node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester|polish|records]`. The `records` part moves the clock by hand. The `polish` part lets a print run's 90 s clock run out, so it takes about three minutes.
 - `node scripts/i18n.test.mjs`, `node scripts/stable-picks.test.mjs`.
 
-## 2026-12-22 — polish round (one builder, Fable 5.2)
+## 2026-12-22 — polish round (one builder)
 
 Played cold at 360 x 740 by touch and by keys before building. What a tester said, and what answers it:
 
@@ -51,7 +51,7 @@ The print run's and the new pitches' lines were written into `bots.mjs` before t
 
 ### Checked
 
-- `bots.mjs`: 282 checks. Output for existing content is identical to main's (diff of the two runs: only the new lines and the count).
+- `bots.mjs`: 293 checks. Output for existing content is identical to main's (diff of the two runs: only the new lines and the count).
 - `check.mjs chromium` (Pixel 7 profile), all parts with no third argument: exit 0 on 2026-12-22 (run, recording, extras, tester, polish, salt stays). WebKit is not installed for this Playwright on the Mac, so the iPhone 13 profile was not run here.
 - Overlap, measured in the check: the run's caption with a two-digit count and the instrument's three buttons at 360 x 740 and 320 x 568 in both languages; the pause card with the Pitches button at 360 x 640 in Turkish.
 - Played by keys at 1280 x 720 (`?keys=1`): arrows to a print, P, Tab and Enter to the plate list and into a print run.
@@ -64,13 +64,13 @@ The print run's and the new pitches' lines were written into `bots.mjs` before t
 - Whether 90 s is the right length for a run, and whether a person's count lands nearer 7 or 20.
 
 ### Review fixes (same day, after an independent review of PR 1162: 1 high, 4 medium, 8 low)
-- **Streak, one rule** (`streak.js`, pure, checked in bots.mjs): a print is credited to day D, the UTC day its daily was started for, and D must be a real date. Against stored `{last, run}`: D equal to `last` or earlier leaves the record untouched; D = last + 1 gives run + 1; anything else starts at 1. A record more than one day ahead of the clock counts as absent (best kept).
+- **Streak, one rule** (`streak.js`, pure, checked in bots.mjs): a print is credited to day D, the UTC day its daily was started for, and D must be a real date. Against stored `{last, run}`: D equal to `last` or earlier leaves the record untouched; D = last + 1 gives run + 1; anything else starts at 1. A record more than one day ahead of the clock counts as absent (best kept). The clock is the real UTC day: an older `?date=` leaves the streak alone, and a `?date=` more than one day ahead is not credited.
 - **Found, not changed:** the daily's own result write (`:daily`) is as on main, so an older day finished late still overwrites a newer day's best and tries. That predates this branch (lead's ruling: leave it).
-- **Record writes** (run, streak) read storage again right before writing and merge (best = max, runs + 1), then read back: a card announces a new best or a streak only when the stored record carries it, else it shows what is stored.
+- **Record writes** (run, streak) read storage again right before writing and merge (best = max, runs + 1), then read back: a card announces a new best or a streak only when the stored record carries it, else it shows what is stored. Local storage has no lock: two tabs that finish within the same instant can still lose one run.
 - A print on the tick the run's clock reaches zero ends and saves the run there. An automatic figure change keeps a drag held on the plate.
-- `?date=` is taken only when it round-trips as a real day (else the clock's day); the Daily dot is looked at again on `visibilitychange` and `storage`; a daily run's end record carries the day it started on; Turkish plate caption is `Levha n / 18` (fits 320 px with Daily and Instrument in the row); Resalt has no separate accessible name; the engraving cache holds the eighteen plates plus at most about sixty others.
+- `?date=` is taken only when it round-trips as a real day (else the clock's day); the Daily dot is looked at again on `visibilitychange`, on `storage` and every fifteen seconds; a daily run's end record carries the day it started on; Turkish plate caption is `Levha n / 18` (fits 320 px with Daily and Instrument in the row); Resalt has no separate accessible name; the engraving cache holds sixty figures at most, the plates always among them.
 - Checks made stricter: the run must end at exactly 5,400 ticks with 0 left; the gallery and sideways context is checked for console errors; reduced motion asserts the salt never fell (`saltplateMotion().fall === 1`).
-- **Not checked by any automated step:** the print on the final tick (the reviewer's recipe needs exact tick control; the fix is two lines in the frame loop), two tabs finishing runs at once, and a refused run-record write (the same read-back pattern is checked for the streak write).
+- New check part `records`: the print on the final tick, a run finished in another tab meanwhile, a refused run write, an older daily finished after a newer one in two tabs, a daily reset after midnight, the dot at midnight, and `?date=` old, far ahead and invalid.
 
 ## Tried and dropped
 
@@ -100,7 +100,7 @@ The print run's and the new pitches' lines were written into `bots.mjs` before t
 
 ## Open
 
-- Candidates to move to the kit: the hiss that follows grain motion (`saltMotion` and the noise voice), the warming meter (`warmth`), a days-in-a-row record (`streakRecord`, `streakNow`), and a canvas thumbnail of a level for a level list (`thumb`).
+- Candidates to move to the kit: the hiss that follows grain motion (`saltMotion` and the noise voice), the warming meter (`warmth`), a days-in-a-row record (`streak.js`), and a canvas thumbnail of a level for a level list (`thumb`).
 - The polish part of the check has not run on WebKit. It adds about three minutes per profile.
 - Hosted CI skips this check (`scripts/nightly-checks.mjs`, lab-9pjk). The lead decides when it goes back on the list; the local result is Chromium only.
 - Owner questions: the time limits of plates 17 and 18; whether new pitches should become the default once people have played it; the length of a print run.

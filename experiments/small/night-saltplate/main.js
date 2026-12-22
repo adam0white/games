@@ -44,6 +44,7 @@ let audible = prefs.sound !== false;
 // ?date= is taken only when it is a real day (2026-13-01 has the right shape and threw later).
 const dayNow = () => { const asked = query.get('date'); return realDay(asked) ? asked : askedDay(null); };
 let today = dayNow();
+const clockDay = () => askedDay(null); // the real UTC day: what a streak is measured against, whatever ?date= asks for
 // Reduced motion: the salt is on the plate at once, and a print glows without the hop, the sweep of light or the pulses.
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const shapes = Object.keys(SHAPES);
@@ -164,8 +165,8 @@ function runRecord() {
   return { v: 1, best: whole(saved.best), runs: whole(saved.runs) };
 }
 // The streak's rules are in streak.js. Days in a row up to today or yesterday: alive until today's figure is missed.
-const streakRecord = () => streakRead(readJson(STREAK_KEY, {}), dayNow());
-const streakNow = () => streakAlive(readJson(STREAK_KEY, {}), dayNow());
+const streakRecord = () => streakRead(readJson(STREAK_KEY, {}), clockDay());
+const streakNow = () => streakAlive(readJson(STREAK_KEY, {}), clockDay());
 // A plate, a daily figure or a print run that has come to its card.
 const finished = () => !!state && (mode === 'run' ? !!run?.over : state.won || state.failed);
 
@@ -258,18 +259,18 @@ const show = screens(['paused', 'result', 'chooser'], name => {
   needsPaint = true;
   ring();
 });
-// A dot on Daily until today's figure is printed. Looked at again when the page comes back into view and when another
-// tab writes (a page left open past 00:00 UTC, or the daily printed in another tab, left it stale).
+// A dot on Daily until today's figure is printed. Looked at again when the page comes back into view, when another tab
+// writes, and every fifteen seconds (a page left in view past 00:00 UTC, or the daily printed in another tab, left it stale).
 function dueDot() {
   const kept = readJson(DAILY_KEY, {});
   byId('daily').classList.toggle('due', !(kept && kept.day === dayNow() && kept.best !== null));
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) dueDot(); });
 addEventListener('storage', dueDot);
+setInterval(() => { if (!document.hidden) dueDot(); }, 15000);
 function tools() {
   const open = cleared > 0;
   byId('daily').hidden = !open || mode !== 'plates';
-  // A dot on Daily until today's figure is printed.
   dueDot();
   byId('free').hidden = !open || mode === 'free' || mode === 'run'; // a run's caption needs the room; Plates is the way out
   byId('home').hidden = mode === 'plates';
@@ -496,7 +497,7 @@ function finish() {
     writeJson(DAILY_KEY, record);
     // Days in a row (streak.js): the print is credited to the day this figure was started for. Storage is read right
     // before the write and read back after it; the card names a streak only when the stored record carries this day.
-    const next = streakAfter(readJson(STREAK_KEY, {}), today, dayNow());
+    const next = streakAfter(readJson(STREAK_KEY, {}), today, clockDay());
     if (next) writeJson(STREAK_KEY, next);
     const kept = streakRecord(), days = kept.last === today ? kept.run : streakNow();
     rec.event('daily-printed', { day: today, seconds, streak: days });
