@@ -112,6 +112,16 @@ async function run(hostEngine, guestEngine) {
     await until(A.page, t => window.duelState().link.tick > t + 90, 'the duel steps on', 8000, t0);
     await shot(B.page, `${tag}-guest-play`);
 
+    // The guest duplicates the tab mid-duel (a window opened by the page copies sessionStorage, seat key included, as Duplicate
+    // Tab does): the copy says so and the duel goes on for both (lab-b6r).
+    const [copy] = await Promise.all([B.context.waitForEvent('page'), B.page.evaluate(() => { window.open(location.href); })]);
+    await until(copy, () => window.duelState?.().link?.state === 'closed', 'the duplicated tab leaves the seat alone', 10000);
+    assert.ok(await copy.evaluate(code => !!sessionStorage.getItem(`kit-relay:duel:${code}`), code), 'the copy did inherit the seat key');
+    assert.equal(await copy.locator('#fStatus').textContent(), 'Bu oda başka bir sekmede açık.');
+    await copy.close();
+    const t1 = (await state(A.page)).link.tick;
+    await Promise.all([A, B].map(p => until(p.page, t => window.duelState().link?.state === 'match' && window.duelState().link.tick > t + 30, `${p.name} plays on after the duplicate`, 8000, t1)));
+
     // The guest's line goes down for 2.5 s mid-duel: the host stalls and says so, then both carry on.
     await cutLine(netB);
     await until(A.page, () => window.duelState().link.wait === true, 'the host shows the waiting banner', 8000);
