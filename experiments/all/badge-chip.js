@@ -59,7 +59,9 @@ export function badgeChip({ store, lang, t }) {
     else if (sheet.open) sheet.close();
   });
   if (location.hash === '#badges') open();
-  requestAnimationFrame(() => requestAnimationFrame(load));
+  // After the first paint. A page without animation frames (the hub's VM tests) still loads the reader.
+  const later = globalThis.requestAnimationFrame ?? (fn => setTimeout(fn, 0));
+  later(() => later(load));
   return {
     refresh() { book?.refresh(); },
     draw() { book?.draw(); },
