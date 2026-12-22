@@ -21,6 +21,8 @@ export const emptyCounts = () => ({
   spoke: 0,
   refused: 0,
   accepted: 0,
+  willing: 0,
+  willingLost: 0,
   opposed: 0,
   opposedLost: 0,
   held: 0,

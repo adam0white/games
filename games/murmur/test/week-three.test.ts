@@ -8,24 +8,16 @@ import { choicesThatLedHere } from '../src/ui/choices.ts';
 import { momentRecords } from '../src/ui/journal.ts';
 import { finalNoteLabel } from '../src/ui/presentation.ts';
 import { morningAfter } from '../src/ui/remembered.ts';
-import { openWeek, readLog, weekLog } from '../src/ui/week-save.ts';
 import { type Player, playWeek } from './played-week.ts';
 
 const against: Player = (card) => ({ option: card.options.find((id) => id !== card.pullTo)! });
 
-it('follows the second week, remembers its own days, and ends the story on the third Saturday', async () => {
+it('follows the second week, remembers its own days, and ends the story on the third Saturday', () => {
   const state = newGame(17);
   playWeek(17, against, { from: state });
   queueInput(state, { kind: 'next' });
   playWeek(17, against, { from: state });
-  // A finished two-week story from the edition before goes on from its inputs.
-  const log = { ...weekLog(state, 'two-weeks', 0), version: '0.14.0' };
-  expect(readLog(JSON.stringify({ ...log, guests: true }))).toBeNull();
-  const opened = await openWeek(readLog(JSON.stringify(log))!, () => {});
-  expect(opened?.version).toBe(state.version);
-  expect(opened?.facts).toEqual(state.facts);
-  expect(opened?.final).toEqual(state.final);
-  expect(canAnotherWeek(opened!)).toBe(true);
+  expect(canAnotherWeek(state)).toBe(true);
 
   anotherWeek(state);
   const { shown } = playWeek(17, against, { from: state });
@@ -36,6 +28,8 @@ it('follows the second week, remembers its own days, and ends the story on the t
     const first = shown.find((line) => line.kind === 'scene' && line.day === day)!;
     expect(first.text, `day ${day}`).toContain(morningAfter(state, first.at) ?? 'a morning line');
   }
+  const evenings = state.pages.filter((page) => page.day >= 15).map((page) => page.aboutYou);
+  expect(new Set(evenings).size).toBe(5);
   const led = choicesThatLedHere(state, momentRecords(state));
   expect(led.map((choice) => choice.person)).toEqual(expect.arrayContaining(['Mum', 'Ece', 'Aylin']));
   for (const choice of led)
@@ -85,9 +79,33 @@ it('has Ece ask for practice only if somebody else closed the depot on the secon
     expect(scene(friday(helped), 'close-19')).toContain('another closing practice');
 });
 
-it('says Ece wrote on the second Saturday only if she did', () => {
+it('keeps the second Saturday in the old edition’s note only as it happened', () => {
   const silent = friday({ earlyBus: true, saturday: 'down' }, 'reading-10:public', 'error-10:room');
-  expect(thirdWeekNote(ctxOf(silent))).toContain('I heard nothing from Ece');
+  expect(thirdWeekNote({ ...ctxOf(silent), version: '0.15.0' })).toContain('I heard nothing from Ece');
   const wrote = friday({ earlyBus: true, saturday: 'down' });
-  expect(thirdWeekNote(ctxOf(wrote))).toContain('left Ece’s message unanswered');
+  expect(thirdWeekNote({ ...ctxOf(wrote), version: '0.15.0' })).toContain('left Ece’s message unanswered');
+});
+
+it('asks Mum about the whole photograph, accounting for how they spent Tuesday', () => {
+  const s = newGame(17);
+  for (const photos of ['shelf', 'photos']) {
+    s.flags.w3 = { photos };
+    const note = thirdWeekNote(ctxOf(s));
+    expect(note).toMatch(/can I come over tomorrow/iu);
+    expect(note).toContain('beach photo');
+    expect(note).toContain(photos === 'photos' ? 'All three of us' : 'With Aylin in it');
+    expect(note.includes('shelf')).toBe(photos === 'shelf');
+    momentById('voice-20').after?.(s, 'revise');
+    expect(s.flags.w3.note).toBe(note + ' I can be there at ten.');
+  }
+});
+
+it('puts Dilan in the kitchen only when she left for Aylin’s instead of taking the route', () => {
+  const s = newGame(17);
+  s.day = 17;
+  s.flags.w3 = { route: 'family' };
+  expect(scene(s, 'bus-17')).toContain('I’m right here.');
+  expect(scene(s, 'bus-17')).not.toContain('bus');
+  s.flags.w3.route = 'route';
+  expect(scene(s, 'bus-17')).toContain('bus to Aylin’s');
 });

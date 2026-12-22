@@ -151,9 +151,7 @@ it('lets what Ece learned decide what happens when Dilan does not help', () => {
 it('does not tell her to go home when she is there, or offer “Say nothing” twice', () => {
   const inks = (id: string, c: Ctx) => options(id, c).map((o) => text(o.ink, c));
   expect(inks('evening-11', context([]))).toContain('Finish the shelf.');
-  expect(inks('evening-11', context([], { w2: { practice: 'thursday' } }))).toContain(
-    'Go home. Finish the shelf.',
-  );
+  expect(inks('evening-11', context([], { w2: { practice: 'thursday' } }))).toContain('Finish the shelf.');
   expect(inks('hands-12', context([])).join(' ')).not.toContain('Say nothing');
 });
 

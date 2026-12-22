@@ -3,7 +3,7 @@ import type { DeepReadonly, Input, PortableAdmission, Run, StepResult } from '@a
 import { type ActivityLog, noActivity } from './activity.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
 import { advanceHost } from './hf4-host.ts';
-import { momentInputs } from './hf4-moment.ts';
+import { momentInputs, type Pull } from './hf4-moment.ts';
 import { offerForChoice } from './hf4-offers.ts';
 import { createMurmurOpening } from './hf4-opening.ts';
 import { type MurmurWorld, prepareChoice, settleMurmur } from './hf4-world.ts';
@@ -44,7 +44,7 @@ export function playHf4Moment(
     place: string;
     options: readonly Opt[];
     context: Ctx;
-    pull: { option: string; strength: number; borrowed: boolean };
+    pull: Pull;
     said?: { option: string; insist: boolean; strength?: number };
     fulfills: Readonly<Record<string, readonly string[]>>;
     advances?: Readonly<Record<string, readonly string[]>>;

@@ -15,15 +15,16 @@ import { textOf } from './text.ts';
 import type { Story } from './view.ts';
 
 const MARK = {
-  you: { sign: '●', words: 'you said it and he did it' },
+  you: { sign: '●', words: 'you spoke, even if he refused' },
   him: { sign: '○', words: 'he did it himself' },
-  no: { sign: '–', words: 'not that time' },
+  no: { sign: '–', words: 'you didn’t speak and he didn’t do it' },
 } as const;
 type Mark = keyof typeof MARK;
 
 const markOf = (s: Story, c: Card): Mark => {
-  const o = s.did[c.id]?.outcome;
-  return o === 'alone' ? 'him' : o === 'said' || o === 'insisted' ? 'you' : 'no';
+  const d = s.did[c.id];
+  if (d && d.move !== 'quiet') return 'you';
+  return d?.outcome === 'alone' ? 'him' : 'no';
 };
 const ofEid: Record<EidHow, Mark> = { own: 'him', said: 'you', not: 'no' };
 
@@ -64,28 +65,31 @@ export function leftBefore(s: Story, card: Card): string | undefined {
   return before && s.did[before.id]?.left ? dayName(before.part) : undefined;
 }
 
-const daysOf = (cards: readonly Card[]) => {
+const daysOf = (cards: readonly Card[], eid = false) => {
+  if (!cards.length && eid) return 'Eid';
   const days = [...new Set(cards.map((c) => c.part))].map((part) => dayName(part).replace('Ramadan ', ''));
+  if (eid) days.push('Eid');
   return `Ramadan ${days.length < 2 ? days.join('') : `${days.slice(0, -1).join(', ')} and ${days.at(-1)}`}`;
 };
 /** How one line came to stand where it does on the holiday, in the days you said it and the day he began. */
 export function howItCame(s: Story, t: Thread): string {
   const on = (outcome: string) => CARDS.filter((c) => c.thread === t && s.did[c.id]?.outcome === outcome);
-  const said = on('said');
+  const said = CARDS.filter((c) => c.thread === t && s.did[c.id]?.move === 'say');
   const alone = on('alone');
+  const refused = on('refused');
+  const saidOnEid = s.eid[t] === 'said';
   const left = CARDS.filter((c) => c.thread === t && s.did[c.id]?.left);
   const held = heldOn(s, t);
   const parts = [
-    said.length && `You said it on ${daysOf(said)}.`,
+    (said.length || saidOnEid) && `You said it on ${daysOf(said, saidOnEid)}.`,
     held.length && `You held it on ${daysOf(held)}.`,
+    refused.length && `He refused on ${daysOf(refused)}.`,
     left.length && `You left it to him on ${daysOf(left)}.`,
-    alone.length
-      ? `He began to do it himself on ${daysOf(alone.slice(0, 1))}.`
-      : said.length || held.length
+    alone.length || s.eid[t] === 'own'
+      ? `He began to do it himself on ${alone[0] ? dayName(alone[0].part) : 'Eid'}.`
+      : said.length || held.length || saidOnEid
         ? 'It did not become his own.'
-        : on('refused').length
-          ? 'He did not hear it this month.'
-          : 'You left it unsaid, and it did not happen.',
+        : 'You left it unsaid, and it did not happen.',
   ];
   return parts.filter(Boolean).join(' ');
 }
@@ -152,6 +156,8 @@ export function lookBack(s: Story): string {
       : 'On Eid he still had things he couldn’t start.';
 
   return `<p>${esc(line)}</p><details><summary>Look back at the month</summary><p>${s.eidWordUsed ? 'You spoke once on Eid.' : 'You stayed quiet on Eid.'}</p><table class="hl-month"><caption>His month, from the first day to the holiday</caption><tbody>${rows}</tbody></table>
-    <p class="small soft">● you said it · ○ he did it himself · – not that time</p>
+    <p class="small soft">${Object.values(MARK)
+      .map(({ sign, words }) => `${sign} ${words}`)
+      .join(' · ')}</p>
     ${again.length ? `<h3 class="hl-again">What could go differently</h3>${again.map((m) => `<p>${esc(m)}</p>`).join('')}` : ''}</details>`;
 }
