@@ -133,7 +133,7 @@ const dayButton = dayShare($('shareDay'), () => {
 
 // ---------- options (kit/settings.js): each has a recorded default, and the values in use go into every run's start
 const set = settings('harvest', {
-  pace: { values: ['calm', 'steady', 'brisk'], def: 'steady' },   // how long the rain takes (sim.PACE)
+  pace: { values: Object.keys(PACE), def: 'steady' },             // how long the rain takes (sim.PACE)
   aim: { values: ['above', 'under'], def: 'above' },              // the farmer walks to a point above the finger, or under it
   look: { values: ['morning', 'dusk'], def: 'morning' },          // the colours of the day
   shake: { values: ['on', 'off'], def: 'on' },                    // the screen shakes at thunder and stones
@@ -143,6 +143,7 @@ rec.toggle($('paused').firstElementChild);
 
 // ---------- canvas and layout (CSS pixels)
 const cv = $('c'), g = cv.getContext('2d');
+const carry = $('carry');
 let W = 0, H = 0, dpr = 1, st = 0, sb = 0, c = 30, ox = 0, oy = 0, hud = { x: 12, y: 8, w: 300, h: 34 }, vergeTop = 0, slots = [], tufts = [];
 const VERGE = 100, AIR = 1.1; // AIR: cells kept free above and beside the field, where the storm cloud waits
 function layout() {
@@ -152,7 +153,10 @@ function layout() {
   const cs = getComputedStyle($('probe'));
   st = parseFloat(cs.paddingTop) || 0; sb = parseFloat(cs.paddingBottom) || 0;
   const wide = Math.min(W, 560), left = (W - wide) / 2;
-  hud = { x: left + 12, y: st + 8, w: wide - 24 - 56, h: 36 };
+  // Leave room for Pause (48 px) and the load (104 px), each with an 8 px gap.
+  hud = { x: left + 12, y: st + 8, w: wide - 24 - 56 - 112, h: 36 };
+  carry.style.left = `${hud.x + hud.w + 8}px`;
+  carry.style.top = `${hud.y}px`;
   vergeTop = H - sb - VERGE;
   tufts = Array.from({ length: 90 }, (_, i) => ({ x: hash(i, 1) * W, y: hash(i, 2) * H, s: 3 + hash(i, 3) * 5 }));
   fit();
@@ -190,12 +194,13 @@ const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], n
   if (name === 'end' && screen !== 'end') card.shown();
   screen = name;
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
+  carry.hidden = name !== 'play';
   if (name === 'menu') menu();
   if (name === 'levels') levels();
   if (name === 'market') market();
   // The same pressed state and `off` class as the kit's music switch gives its buttons (2026-12-14 playtest).
   for (const id of ['sound1', 'sound2']) { $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(!!save.sound)); $(id).classList.toggle('off', !save.sound); }
-  for (const id of ['barn1', 'barn2']) { $(id).textContent = `${t('barn')} · ${save.bank}`; $(id).classList.toggle('can', canBuy()); }
+  for (const id of ['barn1', 'barn2']) { $(id).textContent = t('barn', { n: save.bank }); $(id).classList.toggle('can', canBuy()); }
   musicLabels();
 });
 function musicLabels() { for (const id of ['music1', 'music2']) { $(id).textContent = t(musicOn ? 'musicOn' : 'musicOff'); $(id).setAttribute('aria-pressed', String(musicOn)); } }
@@ -282,7 +287,8 @@ function begin(lv, isDaily) {
   s = sim.create({ level: lv, seed, L, tools: toolsNow() }); prev = null;
   prepare(); fit();
   playing = true; paused = false; acc = 0; last = performance.now(); finger = null; keys.clear(); endAt = 0; ending = null; hireGuard = {}; gain = 0; thunderAt = 0; dashed = false;
-  banner = { t: 0, long: 3.2, mid: true, title: daily ? t('daily') : t('day', { n: lv + 1 }), word: `${t('b_' + L.learn)} · ${t('from_' + s.dir)}` };
+  const day = daily ? t('daily') : t('day', { n: lv + 1 });
+  banner = { t: 0, long: 3.2, title: `${day} · ${t('from_' + s.dir)}`, word: t('b_' + L.learn, { max: sim.limit(s) }) };
   rec.start({ ...set.snapshot(), level: daily ? 0 : lv + 1, daily: daily ? today : null, seed, ...hookNote(), cols: s.cols, rows: s.rows, dir: s.dir, tools: TOOL_IDS.map(id => toolsNow()[id] ?? 0).join('') });
   show('play');
   draw(1);
@@ -324,12 +330,16 @@ function endText() {
   for (const id of HELPERS) if (r.each[id]) rows.push([t(id), `−${r.each[id]}`, 'minus']);
   if (r.bonus) rows.push([t('nest'), `+${r.bonus}`, 'plus']);
   rows.push([t('kept'), r.kept, 'total']);
-  if (r.lost) rows.push([t('lost'), r.lost, 'minus']);
+  if (r.lost) {
+    const { eaten, soaked, spoiled, soggy } = s.stats;
+    const cause = !eaten ? 'lostRain' : soaked + spoiled + soggy > 0 ? 'lost' : 'lostCrows';
+    rows.push([t(cause), r.lost, 'minus']);
+  }
   if (gain) rows.push([t('toBarn'), `+${gain}`, 'plus']);
   $('ledger').innerHTML = rows.map(([a, b, k]) => `<tr class="${k === 'total' ? 'total' : ''}"><td>${a}</td><td class="${k}">${b}</td></tr>`).join('');
   $('endLine').textContent = won ? (r.stars < 3 ? t('forStar', { n: L.stars[r.stars], k: r.stars + 1 }) : t('everyStar')) : t('need', { n: L.stars[0] });
   if (daily && won) $('endLine').textContent += ' · ' + (r.kept >= (save.daily[today] ?? 0) ? t('bestHere') : t('todayBest', { n: save.daily[today] }));
-  $('endTip').textContent = canBuy() ? t('canBuy') : !won && set.get('pace') !== 'calm' && r.why !== 'stopped' ? t('tryCalm') : '';
+  $('endTip').textContent = canBuy() ? t('canBuy') : !won && set.get('pace') !== 'gentle' && r.why !== 'stopped' ? t('tryCalm') : '';
   $('again').textContent = won ? t('again') : t('tryAgain');
   dayButton.show(daily);
   tomorrow('#end .card', { on: daily, zone: 'utc', day: today, lang });
@@ -469,8 +479,9 @@ function frame(now) {
       // Thunder rolls closer together as the rain nears the field; in the last dash the screen says so.
       const before = s.L.time - s.t;
       if (before > 0 && before < 12 && clock > thunderAt) { thunderAt = clock + 1.6 + before * 0.35; fx('thunder', SFX.thunder, () => { flash = Math.max(flash, 0.35); if (set.get('shake') === 'on') shake = Math.max(shake, 4); }); }
-      if (s.t >= s.L.time + s.sweep && !dashed) { dashed = true; banner = { t: 0, long: 1.6, title: t('lastDash'), word: '' }; }
+      if (s.t >= s.L.time + s.sweep && !dashed && !s.over && s.me.carryN) { dashed = true; banner = { t: 0, long: 1.6, title: t('lastDash'), word: '' }; }
     }
+    if (dashed && (!s.me.carryN || s.over)) banner = null;
     if (s.over && !ending) { ending = { t: 0 }; s.result.passed && (daily || s.result.stars) ? (SFX.win(), confetti()) : SFX.lose(); buzz(40); }
     if (ending) { ending.t += dt; if (ending.t > 1.6) { ending = null; finish(); } }
   }
@@ -750,16 +761,23 @@ function drawHud() {
   g.strokeStyle = C.ink; g.lineWidth = 2.5; rrect(g, x, y, w, h, h / 2); g.stroke();
   cloud(g, cxs, y + h / 2, 18, s.t >= L.time - 10);
   if (s.t >= L.time - 10 && s.t < L.time && Math.sin(clock * 20) > 0.6) { g.strokeStyle = '#ffe36b'; g.lineWidth = 3; g.beginPath(); g.moveTo(cxs, y + h / 2); g.lineTo(cxs - 5, y + h); g.lineTo(cxs + 2, y + h); g.lineTo(cxs - 3, y + h + 10); g.stroke(); }
+  if (!carry.hidden) {
+    const n = s.me.carryN, max = sim.limit(s), full = n >= max && !s.over;
+    const label = t(full ? 'full' : 'load', { n, max });
+    if (carry.textContent !== label) {
+      carry.textContent = label;
+      carry.classList.toggle('full', full);
+    }
+  }
   // second row: grain in the cart against the need, stars
   const ry = y + h + 6 + 14;
   const { cart: cartN, pay, stars } = sim.payout(s);
-  g.fillStyle = '#fff4dccc'; rrect(g, x, ry - 14, Math.min(w + 56, 230), 28, 14); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#fff4dccc'; rrect(g, x, ry - 14, 230, 28, 14); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 2; g.stroke();
   grain(g, x + 16, ry, 16);
   const need = L.stars ? L.stars[0] : null;
   text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, stars > 0 ? '#ffe08a' : '#fff4dc', 'left');
   if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, k < stars);
-  if (pay) text(`−${pay}`, x + Math.min(w + 56, 230) - 10, ry + 1, 15, '#ffb3a3', 'right');
-  if (banner === null && !daily && level === 0 && s.t < 1 && !hadSave) {}
+  if (pay) text(`−${pay}`, x + 220, ry + 1, 15, '#ffb3a3', 'right');
 }
 function drawVerge() {
   if (!slots.length) return;
@@ -807,11 +825,13 @@ function drawVerge() {
 }
 function fitText(str, wide, size) { g.font = `bold ${size}px ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif`; const w = g.measureText(str).width; return w > wide ? Math.max(11, Math.floor(size * wide / w)) : size; }
 function drawBanner() {
-  const b = banner, k = Math.min(1, b.t * 4) * Math.min(1, ((b.long ?? 2.4) - b.t) * 3), y = b.mid && s ? Math.max(st + 8 + 36 + 6 + 30 + 40, oy + s.rows * c * 0.5) : st + 8 + 36 + 6 + 30 + 40;
+  const b = banner, k = Math.min(1, b.t * 4) * Math.min(1, ((b.long ?? 2.4) - b.t) * 3);
+  // Days 1 and 2 have no hire slots. Keep the farmer and the first cut visible in every orientation.
+  const y = slots.length ? st + 8 + 36 + 6 + 30 + 40 : vergeTop + VERGE / 2;
   g.save(); g.globalAlpha = Math.max(0, k); g.translate(W / 2, y); g.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k);
   const bw = Math.min(W - 16, 330), big = 26, small = fitText(b.word, bw - 20, 18);
   g.fillStyle = '#3b2a1acc'; rrect(g, -bw / 2, -34, bw, 68, 20); g.fill();
-  text(b.title, 0, b.word ? -13 : 0, b.word ? 22 : big, '#f0c24f'); if (b.word) text(b.word, 0, 15, Math.min(16, small), '#fff4dc');
+  text(b.title, 0, b.word ? -13 : 0, fitText(b.title, bw - 20, b.word ? 22 : big), '#f0c24f'); if (b.word) text(b.word, 0, 15, Math.min(16, small), '#fff4dc');
   g.restore();
 }
 

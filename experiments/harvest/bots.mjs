@@ -332,6 +332,10 @@ const { STAND, LYING, GONE } = sim;
   const steps = Array.from({ length: 400 }, (_, i) => i);
   for (const [name, pace] of Object.entries(sim.PACE)) { const bad = sim.CURVE.problems(steps, { mode: { sec: pace } }); check(bad.length === 0, `the curve keeps its promises for 400 days at pace ${name} (${bad.slice(0, 2).join('; ')})`); }
   const days = Array.from({ length: 60 }, (_, i) => sim.dayLevel(i + 1));
+  check(steps.every(i => {
+    const calm = sim.dayLevel(i + 1, { pace: sim.PACE.calm }), gentle = sim.dayLevel(i + 1, { pace: sim.PACE.gentle });
+    return gentle.time > calm.time && gentle.sweep > calm.sweep && gentle.stars.every((n, k) => n === calm.stars[k]);
+  }), 'Gentle delays and slows the rain without moving the star marks');
   check(days.every(L => L.cols <= 10 && L.rows <= 14 && L.cols >= 5), 'no field is wider than 10 or longer than 14 cells (a 320 px phone)');
   // The composed clock: a weather glass never takes a morning past 193 s, or past its own length when calm already is
   // longer (2026-12-02: day 73, calm, three glasses ran 247 s). Days 1 to 400, every pace, glass 0 to 3.
