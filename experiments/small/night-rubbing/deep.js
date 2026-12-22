@@ -184,6 +184,7 @@ function begin(sheet) {
   s = sheet;
   lifted = false; named = false; wrong = 0; choices = []; skating = 0; previous = null; firstStroke = true;
   keyboardPoint = { x: 120, y: 140 };
+  tearAt = -1;
   shade = shading(s);
   tool.style.removeProperty('left'); tool.style.removeProperty('top');
   try { song?.start(s.seed); } catch { song = null; }
@@ -245,6 +246,18 @@ const stockColor = [238, 227, 197], gritColor = [214, 207, 188], hole = [24, 52,
 // the colour is a small sign); at WARN the status line says so in words, once a sheet.
 const THIN = 0.45, WARN = 0.78;
 let thinWarned = false;
+// The first hole can be a single dark pixel on graphite. Mark it with a pale, ragged edge.
+let tearAt = -1;
+function drawTear() {
+  ctx.save();
+  ctx.translate(tearAt % WIDTH, Math.floor(tearAt / WIDTH));
+  ctx.beginPath();
+  ctx.moveTo(-9, 5); ctx.lineTo(-3, -1); ctx.lineTo(2, 1); ctx.lineTo(9, -6);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 5; ctx.strokeStyle = '#fff6da'; ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#18342c'; ctx.stroke();
+  ctx.restore();
+}
 function paint() {
   let worst = 0;
   const { tooth, pigment, stone, wear, torn } = s;
@@ -264,6 +277,7 @@ function paint() {
     d[at + 3] = 255;
   }
   ctx.putImageData(pixels, 0, 0);
+  if (tearAt >= 0) drawTear();
   if (worst >= WARN && !thinWarned && !s.tears && mode === 'play' && !lifted) { thinWarned = true; el('status').textContent = t('deep.thin'); fx('thin', null, () => bump('#status')); }
 }
 function requestPaint() {
@@ -298,7 +312,7 @@ function statusText() {
   if (!canFile(s)) return t('deep.unfileable');
   if (s.done) return V === 'survey' && !s.found.every(Boolean) ? t('deep.filed.survey') : t('deep.filed');
   if (!s.distance) return k === 'free' || k === 'lead' ? t('deep.start') : t('start.' + k);
-  return t(onceOver() ? 'overAgain' : 'going');
+  return t(onceOver() ? 'overAgain' : 'deep.going');
 }
 // Most of the specimen is touched and the plate is not filed: say that a second pass darkens it. Counted every 60 units rubbed.
 let overAt = -1, over = false, overOf = null;
@@ -331,12 +345,12 @@ function setMode(next) {
   el('percent').textContent = t('percent', { n: percent });
   el('fill').style.width = (V === 'name' ? Math.min(100, touchedShare() * 100 / 0.25) : percent) + '%';
   el('fill').classList.toggle('touch', V === 'name');
-  // The one button by the status: lift the sheet (survey, craft) once filed, name it (name), then the next plate.
-  const action = lifted ? 'next' : V === 'name' ? (s.distance ? 'name' : null) : s.done ? 'lift' : canFile(s) ? null : 'fresh';
+  // A tear offers a fresh sheet. Filing takes priority if the player keeps rubbing.
+  const action = lifted ? 'next' : V === 'name' ? (s.distance ? 'name' : null) : s.done ? 'lift' : s.tears ? 'fresh' : null;
   el('result').classList.toggle('on', !!action);
   el('next').dataset.action = action ?? '';
   el('next').firstChild.textContent = (action === 'lift' ? t('deep.lift') : action === 'name' ? t('deep.name')
-    : action === 'fresh' ? t('restart') : daily || s.level === PLATES.length ? t('again') : t('next')) + ' ';
+    : action === 'fresh' ? t('retry') : daily || s.level === PLATES.length ? t('again') : t('next')) + ' ';
   el('next').querySelector('b').textContent = action === 'lift' ? '↑' : action === 'name' ? '?' : action === 'fresh' || daily || s.level === PLATES.length ? '↺' : '→';
   el('share').hidden = !lifted;
   el('lead').hidden = true; el('rule').hidden = V === 'survey';
@@ -417,7 +431,12 @@ function stroke(a, b, pace) {
   if (out.tore) {
     fx('tear', () => audio.noise(0.16, 0.06, 2600), () => bump('#paper'));
     buzz([12, 30, 12]);
-    if (s.tears === out.tore) { el('status').textContent = t('deep.tore'); rec.event('tear', { level: s.level, ...dayInfo() }); }
+    if (s.tears === out.tore) {
+      tearAt = s.torn.indexOf(1);
+      if (!lifted && !s.done && V !== 'name') setMode('play');
+      el('status').textContent = t('deep.tore');
+      rec.event('tear', { level: s.level, ...dayInfo() });
+    }
   }
   for (const f of out.found) {
     const find = FINDS.find(x => x.id === s.finds[f].id);
@@ -438,7 +457,7 @@ function stroke(a, b, pace) {
   }
   if (!lifted) {
     if ((before === 0 || out.found.length) && !out.tore && !skating) el('status').textContent = statusText();
-    else if (el('status').textContent === t('going') && onceOver()) el('status').textContent = statusText(); // a tear or a skate keeps its own words
+    else if (el('status').textContent === t('deep.going') && onceOver()) el('status').textContent = statusText(); // a tear or a skate keeps its own words
     const percent = Math.min(99, Math.floor(s.coverage / s.goal * 100));
     if (V !== 'name') { el('percent').textContent = t('percent', { n: s.done ? 100 : percent }); el('fill').style.width = (s.done ? 100 : percent) + '%'; }
     else { el('fill').style.width = Math.min(100, touchedShare() * 100 / 0.25) + '%'; if (before === 0) setMode('play'); }
@@ -617,7 +636,7 @@ el('next').onclick = () => {
   fx('next-' + action, null, () => bump('#next'));
   if (action === 'lift') finish();
   else if (action === 'name') openChoices();
-  else if (action === 'fresh') again();
+  else if (action === 'fresh') { again(); field.focus({ preventScroll: true }); }
   else if (action === 'next') { if (daily || s.level === PLATES.length) again(); else open(s.level + 1); }
 };
 el('choose-back').onclick = () => { setMode('play'); field.focus({ preventScroll: true }); };

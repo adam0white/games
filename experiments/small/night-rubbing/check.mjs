@@ -68,6 +68,11 @@ const state = page => page.evaluate(() => window.rubbingState());
 const screen = (page, value) => page.waitForFunction(name => window.rubbingState?.().screen === name, value,
   { polling: 50, timeout: 6000 });
 
+async function step(name, action) {
+  try { return await action(); }
+  catch (error) { throw new Error(name + ': ' + error.message, { cause: error }); }
+}
+
 async function controls(page, selector) {
   const viewport = page.viewportSize();
   for (const control of await page.locator(selector).all()) {
@@ -512,17 +517,44 @@ async function reviewFixes({ device }, browser) {
     assert.deepEqual(await savedDaily(page), { day: '2026-12-04', v: 'name', stars: 2, tries: 1 }, 'an older day leaves the newer record');
     await page.close(); }
   // F16: a hover over the sheet keeps the first-use help; the first stroke that marks the paper retires it.
-  { const fresh = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  { const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     await answerLab(fresh, origin);
     const page = await fresh.newPage();
     page.on('pageerror', error => errors.push(error.message));
+    // lab-wotx: measure the HTML header before the module adds the home link and reveals the cabinet.
+    const header = () => page.locator('header').evaluate(h => h.offsetHeight);
+    let initialHeight;
+    await page.route('**/deep.js', async route => {
+      initialHeight = await header();
+      await route.continue();
+    });
     await page.goto(origin + path + '?lang=en');
     await page.waitForFunction(() => window.rubbingState, null, { timeout: 30000 });
+    assert.equal(await header(), initialHeight, 'the header reserves space for its controls');
     const box = await page.locator('#field').boundingBox();
     for (let i = 0; i <= 20; i++) await page.mouse.move(box.x + box.width * (0.2 + i * 0.03), box.y + box.height / 2);
     assert.equal(await page.evaluate(() => localStorage.getItem('night-rubbing:hint')), null, 'a hover keeps the help');
-    await rub(page);
+    await rub(page, ['ArrowRight']);
     assert.equal(await page.evaluate(() => localStorage.getItem('night-rubbing:hint')), '1', 'a stroke retires the help');
+    assert.deepEqual(await page.locator('#field').boundingBox(), box, 'the first stroke leaves the sheet in place');
+    assert.match(await page.locator('#status').innerText(), /fossil ridges/);
+    // Alternating across the same ridge makes a small, still playable tear on the scallop.
+    for (let i = 1; i < 30 && !(await state(page)).tears; i++) await page.keyboard.press(i % 2 ? 'ArrowLeft' : 'ArrowRight');
+    const torn = await state(page);
+    assert.ok(torn.tears > 0 && torn.coverage < torn.goal, 'a tear before filing');
+    assert.match(await page.locator('#status').innerText(), /Keep rubbing/);
+    await step('show a visible tear across the graphite', () => page.waitForFunction(() => {
+      const pixels = document.querySelector('#field').getContext('2d').getImageData(100, 120, 64, 40).data;
+      // Graphite has red >= 42. The two torn cells alone must not pass.
+      return pixels.filter((v, i) => i % 4 === 0 && v < 34).length >= 8;
+    }));
+    await page.keyboard.press('ArrowUp');
+    assert.ok((await state(page)).distance > torn.distance, 'the player can keep rubbing');
+    await controls(page, '#next');
+    await step('retry the torn scallop', () => page.getByRole('button', { name: 'Try again' }).tap());
+    const clean = await state(page);
+    assert.deepEqual([clean.level, clean.tears, clean.distance, clean.coverage], [1, 0, 0, 0], 'retry clears the same plate');
+    assert.ok(await page.locator('#field').evaluate(field => field === document.activeElement), 'arrows return to the sheet');
     await fresh.close(); }
   assert.deepEqual(errors, [], 'no page errors in the review checks');
   await context.close();
