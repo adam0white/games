@@ -27,7 +27,7 @@ const CLASSIC = [
   { name: 'Diagonal', target: 1 / 7, threshold: 0.85, hold: 0.70 },
   { name: 'Cross', target: 2 / 7, threshold: 0.85, hold: 0.75 },
   { name: 'Saltire', target: 3 / 7, threshold: 0.88, hold: 0.80 },
-  { name: 'Four Petals', target: 6 / 7, threshold: 0.91, hold: 0.90 },
+  { name: 'Eight Rays', target: 6 / 7, threshold: 0.91, hold: 0.90 },
   { name: 'Lattice', target: 5 / 7, threshold: 0.92, hold: 0.95 },
 ];
 
@@ -837,6 +837,14 @@ function tickModal(state, drive) {
 export function tick(state, drive = null) {
   if (state.spec?.kind === 'classic' || !state.spec) return tickClassic(state, drive);
   return tickModal(state, drive);
+}
+
+// Display only. A neighbouring mode can leave almost no salt on the engraved lines.
+// Below the print threshold, pitch supplies up to two thirds of the reading.
+export function impression({ spec, match }, drive) {
+  if (spec.kind !== 'modal' || !spec.level || match >= spec.threshold) return match;
+  const near = Math.max(0, 1 - 2 * Math.abs(drive - spec.target));
+  return (2 * near * spec.threshold + match) / 3;
 }
 
 // The signed field of one tone, for drawing: which 0 is the plate's answer, 1 the drone.
