@@ -143,6 +143,8 @@ function texts() {
   settings();
   if (state) caption();
   if (state && (state.won || state.failed)) resultWords();
+  const cueWords = cueBox?.querySelector('.label'); // the kit copied the label when the cue was made
+  if (cueWords) cueWords.textContent = t('hintDrag');
 }
 const two = number => String(number).padStart(2, '0');
 function specName(spec) {
@@ -394,11 +396,12 @@ function tune() {
 // a slide). A bare tap, or a drag shorter than DEAD px, changes nothing and does not start the plate ringing.
 // Plates with a bow or a finger, and the instrument, keep the plate for that tool.
 const DEAD = 8;
-let tunePointer = null, plateDrags = 0;
+let tunePointer = null, plateDrags = 0, cueBox = null;
 const canPlateTune = () => screen === 'play' && !state.spec.handle && !state.spec.free;
 function plateTune(event) {
   const held = tunePointer;
-  if (!canPlateTune()) { tunePointer = null; return; }
+  // A move with no button down is a drag whose end was missed (capture lost, released elsewhere): it tunes nothing.
+  if (!canPlateTune() || event.buttons === 0) { tunePointer = null; return; }
   const dx = event.clientX - held.x;
   if (!held.moved) {
     if (Math.abs(dx) < DEAD) return;
@@ -409,9 +412,13 @@ function plateTune(event) {
     if (state.level === 1) tunerHint.done();
   }
   const span = Math.max(1, tuner.getBoundingClientRect().width - 32); // the thumb's travel along the rail
-  held.value = Math.max(0, Math.min(1, held.value + (event.clientX - held.x) / span));
+  // Each move adds to the pitch as it is now, so a key or the slider used during the drag is kept. Travel smaller
+  // than one of the rail's steps waits in `rest` for the next move.
+  held.rest += event.clientX - held.x;
   held.x = event.clientX;
-  setDrive(Math.round(held.value * 1000) / 1000);
+  const to = Math.max(0, Math.min(1, Math.round((drive + held.rest / span) * 1000) / 1000));
+  held.rest = to === 0 || to === 1 ? 0 : held.rest - (to - drive) * span;
+  if (to !== drive) setDrive(to);
   wake();
 }
 
@@ -447,7 +454,7 @@ for (const button of handleButtons) {
 }
 plate.addEventListener('pointerdown', event => {
   if (canPlateTune() && tunePointer === null && event.button === 0) {
-    tunePointer = { id: event.pointerId, x: event.clientX, value: drive, moved: false };
+    tunePointer = { id: event.pointerId, x: event.clientX, rest: 0, moved: false };
     try { plate.setPointerCapture(event.pointerId); } catch {}
     return;
   }
@@ -466,6 +473,7 @@ plate.addEventListener('pointermove', event => {
   setHandle(state, ...platePoint(event));
   needsPaint = true;
 });
+plate.addEventListener('lostpointercapture', event => { if (tunePointer && event.pointerId === tunePointer.id) tunePointer = null; });
 for (const type of ['pointerup', 'pointercancel']) {
   plate.addEventListener(type, event => {
     if (tunePointer && event.pointerId === tunePointer.id) { tunePointer = null; return; }
@@ -538,7 +546,7 @@ byId('to-plates').addEventListener('click', () => openChooser());
 // a printed or shaken-off plate keeps its result card (review 2026-12-07, F5).
 let chooserFrom = 'play';
 byId('chooser-close').addEventListener('click', () => {
-  const back = state.won || state.failed ? 'result' : chooserFrom === 'paused' ? 'paused' : 'play';
+  const back = chooserFrom === 'paused' ? 'paused' : state.won || state.failed ? 'result' : 'play';
   show(back);
   if (back === 'paused') byId('to-plates').focus({ preventScroll: true });
   else audio.release();
@@ -700,10 +708,23 @@ function frame(now) {
 // The plate can be dragged to tune: a finger sliding on the plate, once, on the first plate after plate 1 (plate 1 has
 // the copper-mark cue; the daily figure is timed and gets none). Dismissal is ours (manual): a drag on the plate, or the cue having been seen.
 let cueFrom = null;
+const cueAt = {
+  bottom: () => { const box = plate.getBoundingClientRect(); return innerHeight - box.top - box.height * 0.7; },
+  left: () => { const box = plate.getBoundingClientRect(); return box.left + box.width / 2; },
+};
+const beforeCue = plate.nextElementSibling;
 const dragHint = hint(plate, { kind: 'drag', manual: true, key: 'night-saltplate:hint-drag', delay: 2200, reach: 44, label: t('hintDrag'),
   when: () => canPlateTune() && mode === 'plates' && state.level !== 1, // not over a timed daily figure
-  bottom: () => { const box = plate.getBoundingClientRect(); return innerHeight - box.top - box.height * 0.7; },
-  left: () => { const box = plate.getBoundingClientRect(); return box.left + box.width / 2; } });
+  ...cueAt });
+if (plate.nextElementSibling !== beforeCue) cueBox = plate.nextElementSibling; // the kit puts its copy right after the plate
+// The kit places the cue when it appears; a turned or resized screen moves the plate, so the cue is placed again.
+function placeCue() {
+  if (!cueBox?.isConnected) return;
+  cueBox.style.setProperty('--kit-hint-bottom', cueAt.bottom() + 'px');
+  cueBox.style.left = cueAt.left() + 'px';
+}
+addEventListener('resize', placeCue);
+new ResizeObserver(placeCue).observe(plate);
 rec.notice(document.querySelector('header'));
 rec.toggle(document.querySelector('#paused .card'));
 texts();

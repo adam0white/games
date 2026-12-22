@@ -37,6 +37,7 @@ const types = {
 };
 
 assert.ok(!process.argv[2] || profiles.some(({ name }) => name === process.argv[2]), 'unknown browser');
+assert.ok(!process.argv[3] || ['run', 'recording', 'extras', 'tester'].includes(process.argv[3]), 'unknown part: ' + process.argv[3]);
 await mkdir(shots, { recursive: true });
 
 const server = createServer(async (request, response) => {
@@ -703,6 +704,8 @@ async function testerFeatures({ name, engine, device }) {
       await checkBounds(page, ['lower', 'higher', 'pause']);
     });
     await step('a drag on a bow plate moves the bow, not the pitch', async () => {
+      await sleep(2800); // past the cue's 2.2 s delay: a cue wrongly allowed here would be up by now
+      assert.equal(await page.evaluate(() => window.saltplateCue()), false, 'no drag cue on a bow plate');
       await drag(await platePoint(page, [0.3, 0.5]), 60);
       // Pointer moves reach the page with its frames, so each drag's end is waited for, not read at once.
       const s = await waitFor(page, s => s?.handle && Math.abs(s.handle[0] - 0.3) > 0.1, 'the bow followed the drag');
@@ -746,10 +749,36 @@ async function testerFeatures({ name, engine, device }) {
       await waitFor(page, s => s?.drive === 0, 'a drag past the low end stops at 110 Hz');
       assert.deepEqual(await page.evaluate(() => [window.saltplateCue(), localStorage.getItem('night-saltplate:hint-drag')]), [false, '1'], 'the cue goes for good once the plate is dragged');
     });
+    await step('a key pressed during a plate drag is kept, and a lost drag tunes nothing', async () => {
+      const width = await span(), from = await platePoint(page, [0.1, 0.6]);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + (8 + 150) * i / 10, from.y);
+      const dragged = await waitFor(page, s => Math.abs(s.drive - 150 / width) < 0.004, 'the drag tunes');
+      await page.keyboard.press('PageUp');
+      await waitFor(page, s => Math.abs(s.drive - dragged.drive - 0.1) < 0.001, 'PageUp during the drag');
+      await page.mouse.move(from.x + 8 + 159, from.y);
+      const kept = await waitFor(page, s => Math.abs(s.drive - dragged.drive - 0.1 - 9 / width) < 0.004, 'the drag goes on from the pitch PageUp set');
+      // The capture is lost and the button comes up off the plate: later moves over the plate with no button down tune nothing.
+      await page.evaluate(() => { const plate = document.getElementById('plate'); for (const id of [1, 2, 3, 4]) try { plate.releasePointerCapture(id); } catch {} });
+      const header = await page.locator('h1').boundingBox();
+      await page.mouse.move(header.x + 5, header.y + 5);
+      await page.mouse.up();
+      await page.mouse.move(from.x, from.y);
+      for (let i = 1; i <= 6; i++) await page.mouse.move(from.x + 15 * i, from.y);
+      await sleep(250);
+      assert.equal((await state(page)).drive, kept.drive, 'a move with no button down does not tune');
+      await drag(await platePoint(page, [0.9, 0.6]), -(8 + 2 * width), 20);
+      await waitFor(page, s => s?.drive === 0, 'back to 110 Hz');
+    });
     await step('minus and plus step 1 Hz, and the slider speaks the pitch', async () => {
-      for (const key of ['=', '+', '=', '-']) await page.keyboard.press(key);
+      // Each key on its own, so one broken key cannot hide behind another.
+      for (const [key, hz] of [['=', 111], ['+', 112], ['-', 111], ['_', 110], ['+', 111], ['=', 112]]) {
+        await page.keyboard.press(key);
+        assert.equal((await state(page)).hz, hz, `"${key}" gives ${hz} Hz`);
+      }
       const s = await state(page);
-      assert.equal(s.hz, 112, 'three up, one down from 110 Hz');
+      assert.equal(s.hz, 112);
       assert.equal(await page.getAttribute('#tuner', 'aria-valuetext'), '112 Hz', 'the slider\'s spoken value is the pitch');
       assert.equal(await page.textContent('#frequency'), '112');
       assert.deepEqual(await page.locator('#tuner').evaluate(el => ['aria-valuemin', 'aria-valuemax', 'aria-valuenow'].map(n => el.getAttribute(n))), ['110', '440', '112']);
@@ -789,6 +818,14 @@ async function testerFeatures({ name, engine, device }) {
       await page.tap('#lang');
       await page.tap('#resume');
       assert.equal(await page.textContent('#result-title'), 'Print taken.');
+      // The plate list opened from Pause closes back to Pause, on a result too.
+      await page.tap('#pause');
+      await page.tap('#to-plates');
+      await waitFor(page, s => s?.screen === 'chooser', 'the plate list opens from Pause');
+      await page.keyboard.press('Escape');
+      await waitFor(page, s => s?.screen === 'paused', 'Escape in the plate list returns to Pause');
+      await page.tap('#resume');
+      await waitFor(page, s => s?.screen === 'result', 'and Resume to the result');
       await page.evaluate(() => localStorage.removeItem('kit:lang'));
     });
     assert.deepEqual(await kept(), before, 'a print of a cleared plate leaves the old storage keys as they were');
