@@ -211,3 +211,7 @@ A blind playtest tore plate 1 after 27 strokes across the centre with no warning
 ## 2026-12-15 — a row step that leaves no bare bands
 
 By keys, the first Up or Down after a sideways stroke moves 12 units instead of 24. Simulated full passes by keys, 24 against 12: plate 1, 44% and 77%; plate 3, 22% and 55%; plate 5, 15% and 47%; plate 8, 3% and 8%; no tears. Further Up or Down presses and held keys still move 24, so rubbing in columns is as fast as before. Shift stays 10.
+
+## 2026-12-21 — First tear and meter feedback (lab-wotx)
+
+Correction to the Dec 14 note. The survey meter already counts only fossil ridges. The least-covered strip contributes 60% (`deep-sim.js`, `coverage`). The status now points to pale ridges. On the scallop, alternating Right and Left from the centre tears just two cells on stroke 15. The sheet marks the first tear with a pale-edged slit and offers Try again until the player can lift it. The header reserves space for the home link and cabinet during load. Both appear during setup. The reported timing after the first stroke remains unconfirmed. See `reviewFixes` in `check.mjs`.
