@@ -17,7 +17,23 @@
   #menu.veil { background: radial-gradient(ellipse at 50% 45%, #120a26c0, #120a2640 75%); }
   /* the pause card: nothing behind it stays readable (playtest 2026-12-15 and 2026-12-22, beads lab-efst) */
   #paused.veil { background: #120a26f7; }
-  #pausePar[hidden], #doneRoute[hidden], #doneSeal[hidden] { display: none; }
+  #pausePar[hidden], #doneRoute[hidden], #shareFaces[hidden], #seekRole[hidden] { display: none; }
+  /* The clean proof seal (a case solved with no Reveal and no wrong tap): red wax, beside the stars and on the case's cell. */
+  .wax { display: inline-block; width: .62em; height: .62em; margin-inline-start: .28em; border-radius: 50%; vertical-align: .08em; background: radial-gradient(circle at 36% 30%, #ff9a86, #cf3f38 58%, #8c1f1d); box-shadow: 0 0 0 2px #5a1512, 0 2px 0 #7a3b5e; }
+  .book button { position: relative; }
+  .book button.sealed::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #ff9a86, #cf3f38 60%, #8c1f1d); box-shadow: 0 0 0 1px #5a1512; }
+  /* The Daily button keeps its height: the label, then the last seven days as marks (gold = played, ringed = today). */
+  #daily { padding-top: .12em; padding-bottom: .12em; line-height: 1.15; }
+  #daily .week { display: flex; justify-content: center; gap: 5px; margin-top: 4px; }
+  #daily .week i { width: 6px; height: 6px; border-radius: 50%; background: #ffffff30; }
+  #daily .week i.hit { background: #ffd34d; }
+  #daily .week i.today { outline: 1.5px solid #fff3dc; outline-offset: 1.5px; }
+  #albumCaption { white-space: pre-line; }
+  #galleryRole.lost { font-size: .8em; font-weight: 600; }
+  #galleryPick #seekRole { padding: 0 .9em; font-size: .88em; white-space: nowrap; }
+  #galleryPick button[hidden] { display: none; }
+  /* the longer Play labels (a seal to earn, the book finished) stay on one line at 320 px */
+  #play.long { font-size: 1.02em; white-space: nowrap; padding-left: 1em; padding-right: 1em; }
   .nb { white-space: nowrap; }
   h1 { font-size: 2.6em; line-height: 1; margin: .1em 0 .15em; color: #ffd98a; letter-spacing: .01em; text-shadow: 0 3px 0 #7a3b5e, 0 0 26px #ff9a3a99; }
   h2 { font-size: 1.9em; line-height: 1.1; margin: 0 0 .25em; color: #ffd98a; text-shadow: 0 3px 0 #7a3b5e; }
@@ -150,7 +166,7 @@
   <div id="book" class="book" role="group" data-i18n-aria="book"></div>
   <p><button id="daily" data-i18n="daily"></button></p>
   <canvas id="gallery" data-i18n-aria="gallery"></canvas>
-  <p id="galleryPick" hidden><span id="galleryRole"></span><button id="galleryKeepsake" data-i18n-aria="keepsakeAlbum"><canvas id="keepsakeThumb" aria-hidden="true"></canvas></button></p>
+  <p id="galleryPick" hidden><span id="galleryRole"></span><button id="galleryKeepsake" data-i18n-aria="keepsakeAlbum"><canvas id="keepsakeThumb" aria-hidden="true"></canvas></button><button id="seekRole" data-i18n="seek" hidden></button></p>
   <p class="small" id="bestLine"></p>
   <div id="menuOpts" class="opts" hidden></div>
   <p class="controls"><button id="menuAlbum" hidden data-i18n="album"></button><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button id="music"></button><button type="button" class="language"></button></p>
@@ -184,6 +200,7 @@
   <p class="small" id="doneChose"></p>
   <p id="doneScore"></p>
   <p class="small" id="doneBest"></p>
+  <p class="small" id="doneRoute" hidden></p>
   <span id="newRole" class="quiet" data-i18n="newRole" hidden></span>
   <p class="small" id="dailyReplay" hidden></p>
   <p><button id="again" class="main" data-i18n="again"></button></p>
@@ -192,7 +209,7 @@
 <div id="share" class="screen veil"><div>
   <h2 data-i18n="share"></h2>
   <img id="shareImage" alt="">
-  <p class="album-actions"><a id="saveCard" download data-i18n="saveImage"></a><button id="shareBack" data-i18n="back"></button></p>
+  <p class="album-actions"><a id="saveCard" download data-i18n="saveImage"></a><button id="shareFaces" data-i18n="shareFaces" aria-pressed="false" hidden></button><button id="shareBack" data-i18n="back"></button></p>
 </div></div>
 <div id="album" class="screen veil"><div>
   <h2 data-i18n="keepsakeAlbum"></h2>
@@ -390,6 +407,9 @@ function camGoal() {
 // ---------------------------------------------------------------- game state
 let s = null, screen = 'menu', paused = false, clock = 0, acc = 0, last = performance.now();
 let mode = 'free', caseN = 0, dayKey = null, seed = 0, replayed = false, freshRole = false, counting = false;
+// mode 'seek': "look for a lost self", a classic life dealt to hold the gallery role seekRole. It sets no Best.
+let seekRole = null;
+const missingRoles = () => Array.from({ length: 16 }, (_, i) => i).filter(i => !save.gallery[i]);
 let shownLife = LIFE, walkPhase = 0, petAt = null, squash = 0, touched = false;
 let wfx = [], sfx = [], rings = [], shake = 0, litT = null, mendT = 0, bridgeT = 0, breakT = {};
 let pz = null;
@@ -464,7 +484,7 @@ function checkpoint() {
   if (!s || runOver()) return;
   try {
     sessionStorage.setItem(KEY, JSON.stringify({
-      version: 1, url: location.href, screen, mode, dayKey, touched, selected, vignette, newRoles, counting,
+      version: 1, url: location.href, screen, mode, dayKey, touched, selected, vignette, newRoles, counting, seekRole,
       s: { ...s, dark: [...s.dark], lit: [...s.lit], open: s.open?.lock ?? null },
       pz: pz ? { ...pz, spot: pz.spot.lock } : null,
     }));
@@ -479,7 +499,8 @@ function clearCheckpoint() {
 function continueRun() {
   if (!interrupted) return;
   const life = interrupted;
-  s = life.s; seed = s.seed; mode = life.mode; dayKey = life.dayKey;
+  s = life.s; seed = s.seed; mode = life.mode; dayKey = life.dayKey; seekRole = life.seekRole ?? null;
+  if (mode === 'seek' && seekRole === null) mode = 'free';
   s.dark = Uint8Array.from(s.dark); s.lit = Uint8Array.from(s.lit);
   s.open = s.spots.find(spot => spot.lock === s.open) ?? null;
   touched = life.touched; newRoles = life.newRoles; counting = !!life.counting; shownLife = s.life; scoringLine();
@@ -498,7 +519,7 @@ function continueRun() {
   if (mode === 'case' && !caseN) mode = 'free';
   par = mode === 'case' ? starTargets(s) : null; scoringLine(); updateGuide(true);
   syncRun(); resize();
-  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...runSnapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
+  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...runSnapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}), ...(mode === 'seek' ? { seek: seekRole } : {}) });
   interrupted = null;
 }
 $('continueRun').addEventListener('click', continueRun);
@@ -508,13 +529,16 @@ function begin(kind = 'case', n = 0) {
   clearCheckpoint();
   syncSave();
   snd.unlock();
-  const daily = kind === 'daily';
-  mode = daily ? 'daily' : urlSeed !== null ? 'free' : 'case';
+  const daily = kind === 'daily', seek = kind === 'seek' && urlSeed === null;
+  mode = daily ? 'daily' : seek ? 'seek' : urlSeed !== null ? 'free' : 'case';
+  seekRole = seek ? n : null;
   caseN = mode === 'case' ? (n || nextCase(save.book)) : 0;
   const d = sharedDate();
   dayKey = today(d);
   const tries = save.book.tries[caseN] ?? 0;
-  seed = daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : (urlSeed ?? caseSeed(caseN, tries));
+  // A search starts from a number of its own for each life played, so two searches for one role deal two lives.
+  const seekFrom = (0x5eed0000 + save.runs * 97 + (seekRole ?? 0)) >>> 0;
+  seed = daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : seek ? (seedWithRole(seekRole, seekFrom, 200, missingRoles()) ?? seekFrom) : (urlSeed ?? caseSeed(caseN, tries));
   const plan = mode === 'case' ? planOf(caseN, { pace: opts.get('pace') }) : undefined;
   // The Reveal price in force is fixed here and travels in the run; the Daily always charges SHOW.
   s = newRun(seed, { lies: daily || LIES, plan, show: daily ? SHOW : Number(opts.get('reveal')) });
@@ -525,7 +549,7 @@ function begin(kind = 'case', n = 0) {
   paused = false; snd.release();
   syncRun(); resize();
   enterChapter();
-  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...runSnapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
+  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...runSnapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}), ...(seek ? { seek: seekRole } : {}) });
 }
 // The settings as this run plays them: the options, with the Reveal price this run really charges (a Daily and a
 // continued life do not follow the option).
@@ -1378,14 +1402,17 @@ function startReveal(outcome) {
   // Only the Daily run that first showed an answer counts; any later Daily of the date sets neither score.
   replayed = mode === 'daily' && !counting;
   // In the case book only a solved case can set Best: a lucky name does not out-score a proof.
-  if (!replayed && (mode !== 'case' || solvedRun(s))) save.best = Math.max(save.best, s.score);
+  // A search for a lost self knows one answer's role beforehand: it fills the gallery and the album and sets no Best.
+  if (!replayed && mode !== 'seek' && (mode !== 'case' || solvedRun(s))) save.best = Math.max(save.best, s.score);
   save.runs++;
   const stars = starsOf(s);
   if (mode === 'case') save.book.stars[caseN] = Math.max(save.book.stars[caseN] ?? 0, stars);
+  // The clean proof seal: an added, optional field of the book; a save without it has no seals.
+  if (mode === 'case' && cleanRun(s)) save.book.clean = { ...(save.book.clean ?? {}), [caseN]: 1 };
   savePage(s.status);
   rec.end(s.status, {
     score: s.score, years: Math.round(s.life), right: s.right, reached: s.chapter + 1, found: s.found, used: { ...s.used }, seconds: Math.round(s.t / 60), daily: mode === 'daily',
-    ...(s.lies ? { lies: { ...s.puzzles } } : {}), stars, ...(caseN ? { case: caseN, solved: solvedRun(s) } : {}),
+    ...(s.lies ? { lies: { ...s.puzzles } } : {}), stars, ...(caseN ? { case: caseN, solved: solvedRun(s), clean: cleanRun(s) } : {}), ...(mode === 'seek' ? { seek: seekRole, sought: !!save.gallery[seekRole] } : {}),
     chapters: s.chapters.map(c => ({ id: c.id, right: c.right, proven: c.proven, years: Math.round(c.yearsSpent), uses: c.uses, found: c.found, seconds: Math.round(c.seconds) })),
   });
 }
@@ -1432,11 +1459,17 @@ function showEnd() {
   $('doneBest').textContent = details(t('found', { n: num(Object.keys(save.gallery).length), total: num(16) }), t('best', { score: num(save.best) }));
   $('doneBest').classList.toggle('new-role', newRoles > 0);
   $('newRole').hidden = newRoles === 0;
-  $('dailyReplay').hidden = !replayed;
+  $('dailyReplay').hidden = !replayed && mode !== 'seek';
   if (replayed) $('dailyReplay').textContent = t('dailyReplay', { score: num(save.daily[dayKey]) });
-  // Stars: one for a case solved (every self named right and proven), two and three for years kept.
+  if (mode === 'seek') $('dailyReplay').textContent = details(t(save.gallery[seekRole] ? 'seekFound' : 'seekMissed'), t('seekNoBest'));
+  // Stars: one for a case solved (every self named right and proven), two and three for years kept. A Daily and a
+  // search have no star goals, so they show none (three grey stars on a Daily meant nothing: playtest 2026-12-22).
   const stars = starsOf(s), lucky = s.chapters.filter(c => c.right && !c.proven).length;
-  $('doneStars').hidden = false;
+  $('doneStars').hidden = mode === 'daily' || mode === 'seek';
+  // The Daily's mark to beat: the years the reference route keeps on today's deal, beside yours.
+  const sure = mode === 'daily' ? referenceYears(s) : null;
+  $('doneRoute').hidden = sure === null;
+  if (sure !== null) $('doneRoute').textContent = t('sureRoute', { n: num(sure), you: num(years(s)) });
   // the picture holds one row a chapter: a one- or two-chapter case gets a shorter one, so the card fits a small phone
   $('doneArt').style.height = total() === 1 ? '96px' : total() === 2 ? '150px' : '';
   $('doneStars').replaceChildren(...[0, 1, 2].map(k => { const e = document.createElement('span'); e.textContent = '★'; if (k >= stars) e.className = 'off'; return e; }));
@@ -1447,10 +1480,18 @@ function showEnd() {
     $('doneTitle').textContent = t(solvedRun(s) ? 'solved' : 'unsolved', { n: num(caseN) });
     if (lucky && s.status === 'remembered') $('doneChose').textContent = t('guessed');
     $('doneBest').replaceChildren(t('caseOf', { n: num(caseN), total: num(CASES) }), ' · ', ...parNodes());
-    $('again').textContent = t(solvedRun(s) ? (caseN < CASES || nextCase(save.book) !== caseN ? 'nextCase' : 'again') : 'tryAgain');
+    // The seal sits beside the stars; a solved case without one says what earns it.
+    if (cleanRun(s)) {
+      const wax = document.createElement('span'); wax.className = 'wax'; $('doneStars').append(wax);
+      $('doneStars').setAttribute('aria-label', t('starsLine', { n: num(stars) }) + ' · ' + t('cleanProof'));
+      $('doneChose').textContent = t('cleanProof');
+    } else if (solvedRun(s) && !save.book.clean?.[caseN]) $('doneChose').textContent = t('sealHow');
+    $('again').textContent = t(solvedRun(s) ? (nextCase(save.book) !== caseN ? 'nextCase' : 'again') : 'tryAgain');
   } else {
     if (lucky && s.status === 'remembered') $('doneChose').textContent = t('guessed');
-    $('again').textContent = t('again');
+    // A second Daily of the day cannot count: the button says so before it is pressed.
+    const m = missingRoles();
+    $('again').textContent = t(mode === 'daily' ? 'dailyAgain' : mode !== 'seek' ? 'again' : !m.length ? 'menu' : m.includes(seekRole) ? 'seekRetry' : 'seekNext');
   }
   show('done');
 }
@@ -2373,14 +2414,18 @@ const gal = $('gallery'), gg = gal.getContext('2d');
 // Each found role can be tapped: its name shows under the circles, with a button to the last album page that kept it.
 let galleryCells = [], galleryPick = null;
 const keepsakePage = id => save.album.findLastIndex(page => page.chapters.some(c => c.portrait && roleId(c.portrait) === id));
+// An empty circle can be tapped too: it offers a life that holds that lost self (not on a ?seed= link, which fixes the seed).
 function pickRole(id) {
-  galleryPick = id !== null && save.gallery[id] && galleryPick?.id !== id ? { id, page: keepsakePage(id) } : null;
+  galleryPick = id === null || galleryPick?.id === id ? null : save.gallery[id] ? { id, page: keepsakePage(id) } : urlSeed === null ? { id, lost: true, page: -1 } : null;
   pickLabels();
 }
 // The picked role takes the place of the gallery count line, so the menu keeps its height.
 function pickLabels() {
   $('galleryPick').hidden = !galleryPick; $('bestLine').hidden = !!galleryPick;
-  $('galleryRole').textContent = galleryPick ? t('role' + galleryPick.id) : '';
+  // A lost self is not named before it is found: the offer says only what the search is and that it sets no Best.
+  $('galleryRole').textContent = !galleryPick ? '' : galleryPick.lost ? t('seekOffer') : t('role' + galleryPick.id);
+  $('galleryRole').classList.toggle('lost', !!galleryPick?.lost);
+  $('seekRole').hidden = !galleryPick?.lost;
   $('galleryKeepsake').hidden = !galleryPick || galleryPick.page < 0;
   // The button is the keepsake itself: the portrait from the album page that kept this role.
   if (galleryPick?.page >= 0) {
@@ -2394,13 +2439,14 @@ function pickLabels() {
 gal.addEventListener('pointerup', e => {
   const r = gal.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const near = galleryCells.find(c => Math.hypot(c.x - r.left - x, c.y - r.top - y) <= c.cell / 2);
-  if (near?.found) { pickRole(near.id); tone(660, 0.08, 0.05); }
+  if (near && (near.found || urlSeed === null)) { pickRole(near.id); tone(near.found ? 660 : 440, 0.08, 0.05); }
 });
+$('seekRole').addEventListener('click', () => { if (galleryPick?.lost) begin('seek', galleryPick.id); });
 // Keys on the role gallery: arrows move a ring over the roles found so far, Enter or Space shows that role as a tap does.
 let keyRole = -1;
 const galTip = keyBoard(gal, () => t('galleryKeys'));
 gal.addEventListener('keydown', e => {
-  const found = galleryCells.filter(c => c.found), k = arrowKey(e);
+  const found = galleryCells.filter(c => c.found || urlSeed === null), k = arrowKey(e); // the ring also reaches the empty circles, which offer a search
   if (!found.length || e.altKey || e.ctrlKey || e.metaKey) return;
   if (k) { e.preventDefault(); e.stopPropagation(); const i = found.findIndex(c => c.id === keyRole), n = i < 0 ? 0 : nearest(found, i, k); if (n >= 0) keyRole = found[n].id; return; }
   if ((e.key === 'Enter' || e.key === ' ') && keyRole >= 0) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { pickRole(keyRole); tone(660, 0.08, 0.05); } }
@@ -2441,7 +2487,11 @@ function savePage(outcome) {
   // page would push a real one out of the last ALBUM_LIMIT. Pages already saved stay.
   if (outcome === 'left' && !chapters.some(c => c.portrait)) return;
   // size: how many chapters the life had (a case may be one or two); pages from before the case book have three.
-  save.album = [...save.album, { outcome, chapters, ...(total() < 3 ? { size: total() } : {}) }].slice(-ALBUM_LIMIT);
+  // Which life this page is (added 2026-12-22; older pages lack these fields and show as before): the case with its
+  // stars and seal, the Daily's date and score, or a search; and the years left.
+  const life = mode === 'case' ? { case: caseN, stars: outcome === 'left' ? 0 : starsOf(s), ...(outcome !== 'left' && cleanRun(s) ? { clean: 1 } : {}) }
+    : mode === 'daily' ? { day: dayKey, score: outcome === 'left' ? 0 : s.score } : mode === 'seek' ? { seek: 1 } : {};
+  save.album = [...save.album, { outcome, chapters, ...(total() < 3 ? { size: total() } : {}), ...life, years: outcome === 'left' ? 0 : years(s) }].slice(-ALBUM_LIMIT);
   store();
 }
 let paintedAlbum = null;
@@ -2475,7 +2525,11 @@ function drawAlbum(canvas, page) {
       ctx.fillStyle = '#dfc0a7'; ctx.font = '600 10px system-ui'; ctx.textAlign = 'center';
       ctx.fillText(ageLabel(i), 7 + width / 2, y + row / 2 + 4, width);
     }
-    if (!c?.photos.length) {
+    if (!c?.photos.length && page.years !== undefined) {
+      // a page of 2026-12-22 or later: an empty photograph frame, no "0" (a dashed zero read as a score)
+      ctx.beginPath(); roundRect(ctx, 17 + width, top, width, width, 4); ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = '#c7a8b788'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+    } else if (!c?.photos.length) {
       const x = w * .59, cy = y + row / 2;
       ctx.beginPath(); roundRect(ctx, x - 17, cy - 12, 34, 24, 3); ctx.setLineDash([3, 3]);
       ctx.strokeStyle = '#c7a8b7'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
@@ -2498,9 +2552,18 @@ function updateAlbum(index) {
   $('albumCount').textContent = count(index + 1, save.album.length);
   const page = save.album[index];
   const n = page.chapters.filter(c => c.portrait).length;
-  $('albumCaption').textContent = details(lifeTitle(page.outcome, n), t('result', { n: num(n), total: num(page.size ?? CHAPTERS.length) }));
+  const which = pageLife(page);
+  $('albumCaption').textContent = (which ? which + '\n' : '') + details(lifeTitle(page.outcome, n), t('result', { n: num(n), total: num(page.size ?? CHAPTERS.length) }));
   $('albumPrev').disabled = index === 0;
   $('albumNext').disabled = index === save.album.length - 1;
+}
+// Which life an album page is, from the fields savePage adds; '' for a page saved before them.
+function pageLife(page) {
+  const kept = page.years > 0 ? t('yearsKept', { n: num(page.years) }) : null;
+  const parts = Number.isInteger(page.case) ? [t('playCase', { n: num(page.case) }), page.stars > 0 ? '★'.repeat(Math.min(3, page.stars)) : null, kept, page.clean ? t('cleanProof') : null]
+    : typeof page.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(page.day) ? [t('dailyDate', { date: dateLabel(page.day) }), page.score > 0 ? t('points', { n: num(page.score) }) : null]
+    : page.seek ? [t('seekLife'), kept] : [];
+  return parts.filter(Boolean).join(' · ');
 }
 function openAlbum(index) {
   if (!save.album.length) return;
@@ -2510,7 +2573,10 @@ function openAlbum(index) {
 }
 $('menuAlbum').addEventListener('click', () => openAlbum());
 // The export contains the three chapter results. No seed or device identifiers leave the game.
-$('shareCard').addEventListener('click', () => {
+// A Daily card hides the faces unless the player asks for them (lab-57c F11): everyone gets the same three answers on
+// a date, so a shared card with portraits told the day. It shows each result as a gold or red frame instead.
+let shareFaces = false, sharePortraits = 0;
+function drawShare() {
   const card = document.createElement('canvas');
   card.width = 720; card.height = 650;
   const ctx = card.getContext('2d');
@@ -2522,24 +2588,46 @@ $('shareCard').addEventListener('click', () => {
   if (mode === 'daily') ctx.fillText(t('dailyDate', { date: dateLabel(dayKey) }), 360, 158);
   const size = total(), left = 360 - (size * 216 + (size - 1) * 9) / 2;
   if (mode === 'case') ctx.fillText(t('caseOf', { n: num(caseN), total: num(CASES) }), 360, 158);
+  if (mode === 'seek') ctx.fillText(t('seekLife'), 360, 158);
+  const hide = mode === 'daily' && !shareFaces;
+  sharePortraits = 0;
   CHAPTERS.slice(0, size).forEach((_, i) => {
-    const x = left + i * 225, face = s.chapters[i]?.portrait;
-    if (face) portrait(ctx, face, x, 220, 216, 216, 0, { age: i });
+    const x = left + i * 225, c = s.chapters[i], face = c?.portrait, named = !!c && c.guessed >= 0;
+    if (face && !hide) { portrait(ctx, face, x, 200, 216, 216, 0, { age: i }); sharePortraits++; }
     else {
-      ctx.fillStyle = '#362842'; ctx.beginPath(); roundRect(ctx, x, 220, 216, 216, 14); ctx.fill();
-      ctx.fillStyle = '#e1cbaa'; ctx.font = '700 32px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText(t('unknownMark'), x + 108, 338);
+      ctx.fillStyle = '#362842'; ctx.beginPath(); roundRect(ctx, x, 200, 216, 216, 14); ctx.fill();
+      if (hide && named) {
+        // the result without the face: gold and a tick for a right name, red and a cross for a wrong one
+        ctx.lineWidth = 8; ctx.strokeStyle = c.right ? GOLD : DEADLY; ctx.beginPath(); roundRect(ctx, x + 4, 200 + 4, 208, 208, 12); ctx.stroke();
+        if (c.right) trueMark(x + 108, 308, 44, ctx); else cross(x + 108, 308, 34, DEADLY, 14, ctx);
+      } else {
+        ctx.fillStyle = '#e1cbaa'; ctx.font = '700 32px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText(t('unknownMark'), x + 108, 318);
+      }
     }
     ctx.textAlign = 'center'; ctx.font = '650 28px system-ui'; ctx.fillStyle = '#fff3dc';
-    ctx.fillText(ageLabel(i), x + 108, 481);
+    ctx.fillText(ageLabel(i), x + 108, 458);
   });
   const score = details(result(), points());
-  ctx.fillStyle = '#ffe0a1'; ctx.font = '800 42px system-ui'; ctx.fillText(score, 360, 580, 650);
+  ctx.fillStyle = '#ffe0a1'; ctx.font = '800 42px system-ui'; ctx.fillText(score, 360, 540, 650);
+  // the years left, and a case's stars and seal
+  const kept = yearsLeft(), stars = mode === 'case' ? starsOf(s) : 0;
+  ctx.font = '650 30px system-ui';
+  const tw = ctx.measureText(kept).width, sw = mode === 'case' ? 3 * 38 + (cleanRun(s) ? 44 : 0) + 18 : 0, x0 = 360 - (tw + sw) / 2;
+  if (mode === 'case') {
+    for (let k = 0; k < 3; k++) star(ctx, x0 + 17 + k * 38, 596, 16, k < stars ? GOLD : '#ffffff2e', k < stars ? INK : '#ffffff2e');
+    if (cleanRun(s)) { ctx.beginPath(); ctx.arc(x0 + 3 * 38 + 20, 596, 14, 0, TAU); ctx.fillStyle = '#cf3f38'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#5a1512'; ctx.stroke(); }
+  }
+  ctx.fillStyle = '#ecdbd2'; ctx.textAlign = 'left'; ctx.fillText(kept, x0 + sw, 607); ctx.textAlign = 'center';
   const png = card.toDataURL('image/png');
-  $('shareImage').alt = t('shareAlt', { title: t('title'), score });
+  // the words name no role: with the faces hidden nothing on the card or in its text tells the day's answers
+  $('shareImage').alt = t('shareAlt', { title: t('title'), score }) + ' ' + kept + (mode === 'case' ? '. ' + t('starsLine', { n: num(stars) }) + (cleanRun(s) ? '. ' + t('cleanProof') : '') : '');
   $('shareImage').src = png; $('saveCard').href = png; $('saveCard').download = t('shareFile');
-  show('share');
-});
+  $('shareFaces').hidden = mode !== 'daily'; $('shareFaces').setAttribute('aria-pressed', String(shareFaces));
+  $('shareFaces').textContent = t(shareFaces ? 'shareNoFaces' : 'shareFaces');
+}
+$('shareCard').addEventListener('click', () => { shareFaces = false; drawShare(); show('share'); });
+$('shareFaces').addEventListener('click', () => { shareFaces = !shareFaces; drawShare(); });
 $('shareBack').addEventListener('click', () => show('done'));
 $('doneAlbum').addEventListener('click', () => openAlbum());
 $('albumPrev').addEventListener('click', () => updateAlbum(albumIndex - 1));
@@ -2566,12 +2654,26 @@ function menuLabels() {
     const chapter = life.status === 'named' ? life.chapter + 1 : life.chapter;
     $('continueRun').textContent = t(interrupted.mode === 'daily' ? 'continueDaily' : 'continueRun', { age: ageLabel(chapter) });
   }
-  $('play').textContent = urlSeed !== null ? t(interrupted ? 'newLife' : 'play') : t('playCase', { n: num(nextCase(save.book)) });
+  // A finished book says so (it read "Case 12" for ever): first the seals still to earn, then the book done.
+  const shelf = bookState(save.book);
+  $('play').classList.toggle('long', urlSeed === null && shelf !== 'cases');
+  $('play').textContent = urlSeed !== null ? t(interrupted ? 'newLife' : 'play') : t(shelf === 'done' ? 'bookDone' : shelf === 'seals' ? 'playSeal' : 'playCase', { n: num(nextCase(save.book)) });
   bookRow();
   $('play').classList.toggle('main', !interrupted);
   $('menuAlbum').hidden = !save.album.length;
   const ds = save.daily[today()];
-  $('daily').textContent = ds === undefined ? t('daily') : t('dailyScore', { score: num(ds) });
+  // The Daily keeps a week: the last seven days as marks under the label, today's ringed. A player who has never
+  // played a Daily sees the plain button.
+  const label = document.createElement('span'); label.textContent = ds === undefined ? t('daily') : t('dailyScore', { score: num(ds) });
+  const now = sharedDate(), days = Array.from({ length: 7 }, (_, k) => today(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + k)));
+  const played = days.filter(day => save.daily[day] !== undefined);
+  if (Object.keys(save.daily).length) {
+    const week = document.createElement('span'); week.className = 'week'; week.setAttribute('aria-hidden', 'true');
+    week.append(...days.map((day, k) => { const e = document.createElement('i'); e.className = (save.daily[day] !== undefined ? 'hit' : '') + (k === 6 ? ' today' : ''); e.dataset.day = day; return e; }));
+    $('daily').replaceChildren(label, week);
+    $('daily').setAttribute('aria-label', label.textContent + '. ' + t('weekA', { n: num(played.length) }));
+    $('daily').title = days.map(day => `${dateLabel(day)}: ${save.daily[day] === undefined ? '–' : num(save.daily[day])}`).join('\n');
+  } else { $('daily').replaceChildren(label); $('daily').removeAttribute('aria-label'); $('daily').removeAttribute('title'); }
   const found = t('galleryCount', { n: num(Object.keys(save.gallery).length), total: num(16) });
   $('bestLine').textContent = save.runs ? details(found, t('best', { score: num(save.best) })) : found;
   pickLabels();
@@ -2583,8 +2685,9 @@ function bookRow() {
   $('book').replaceChildren(...Array.from({ length: CASES }, (_, i) => {
     const n = 1 + i, st = save.book.stars[n] ?? 0, b = document.createElement('button');
     b.type = 'button'; b.dataset.case = n; b.disabled = !open(n);
-    b.className = n === next ? 'next' : '';
-    b.setAttribute('aria-label', t('caseOf', { n: num(n), total: num(CASES) }) + (st ? ' · ' + t('starsLine', { n: num(st) }) : ''));
+    const sealed = !!save.book.clean?.[n];
+    b.className = (n === next ? 'next' : '') + (sealed ? ' sealed' : '');
+    b.setAttribute('aria-label', t('caseOf', { n: num(n), total: num(CASES) }) + (st ? ' · ' + t('starsLine', { n: num(st) }) : '') + (sealed ? ' · ' + t('cleanProof') : ''));
     const stars = document.createElement('small'); stars.textContent = st ? '★'.repeat(st) + '·'.repeat(3 - st) : ' ';
     b.append(num(n), stars);
     return b;
@@ -2796,7 +2899,14 @@ function closeNotes() {
 }
 $('notesOpen').addEventListener('click', openNotes);
 $('notesBack').addEventListener('click', closeNotes);
-$('again').addEventListener('click', () => begin(mode === 'daily' ? 'daily' : 'case', mode === 'case' && s && !solvedRun(s) ? caseN : 0));
+$('again').addEventListener('click', () => {
+  if (mode === 'seek') { // look again for the same lost self, or for the next one; with the gallery full, back to the menu
+    const m = missingRoles();
+    if (m.length) begin('seek', m.includes(seekRole) ? seekRole : m[0]); else { s = null; show('menu'); }
+    return;
+  }
+  begin(mode === 'daily' ? 'daily' : 'case', mode === 'case' && s && !solvedRun(s) ? caseN : 0);
+});
 $('doneMenu').addEventListener('click', () => { s = null; show('menu'); });
 onLeave(pause);
 addEventListener('keydown', e => {
@@ -2898,7 +3008,8 @@ window.borrowedState = () => ({
   lightRing: lightRing(), bookMore: $('book').dataset.more ?? '',
   floats: sfx.filter(p => p.spent).map(p => ({ spent: p.spent, x: Math.round(p.x), y: Math.round(p.y) })), keyboard,
   galleryCells: screen === 'menu' ? galleryCells.map(c => ({ id: c.id, found: c.found, x: Math.round(c.x), y: Math.round(c.y), r: Math.round(c.r) })) : [],
-  galleryPick, albumPage: screen === 'album' ? albumIndex : null,
+  galleryPick, albumPage: screen === 'album' ? albumIndex : null, seek: mode === 'seek' ? seekRole : null,
+  share: { faces: shareFaces, portraits: sharePortraits }, shelf: bookState(save.book), nextCase: nextCase(save.book),
   tip: nope ? { key: nope.key, tx: nope.at ? nope.at.x : null, ty: nope.at ? nope.at.y : null } : null,
 });
 if (agentRun()) window.borrowedSim = () => s; // only in an agent run (kit/lab.js agentRun); checks may shorten a candle to reach the fading end quickly
