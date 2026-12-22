@@ -14,7 +14,8 @@ import { homedir, tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { sharedDate } from '../kit/daily.js';
-import { newRun, nextChapter, roleId, solvePuzzle, dailySeed, LIFE, WRONG, PICK, SHOW } from './sim.js';
+import { newRun, nextChapter, roleId, solvePuzzle, dailySeed, LIFE, WRONG, PICK, SHOW, guess, kindsOf, seedWithRole, rolesOf } from './sim.js';
+import { planOf, caseSeed, starTargets, referenceYears } from './cases.js';
 import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
 import { proveNotebook } from './notes-proof.mjs';
 
@@ -1352,9 +1353,294 @@ async function notebookTour(browser, phone) {
     assert.deepEqual(errors, [], 'page errors');
   } finally { await context.close(); }
 }
+
+// The polish round of 2026-12-22 (--polish runs it alone): star goals on the candle, prices that end the life, the
+// Reveal price setting, hands off, the clean proof seal, the Daily's week and sure route, the search for a lost self,
+// album captions. Lives are started from the tab's own reload record where a late chapter is needed.
+async function polishTour(browser, phone) {
+  const errors = [], failures = [];
+  // Every step runs, so one run names every step a change breaks.
+  const step = async (name, fn) => { try { await fn(); console.log(`ok   borrowed polish on ${phone}: ${name}`); } catch (e) { failures.push(name); console.log(`FAIL borrowed polish on ${phone}: ${name}: ${e.message.split('\n')[0]}`); } };
+  // No fixed clock here: Playwright's clock replaces performance, and the page then drops its reload record.
+  const now = sharedDate(), dayOf = back => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, DAY = dayOf(0);
+  const bookOf = (solved, extra = {}) => ({ stars: Object.fromEntries(Array.from({ length: solved }, (_, i) => [i + 1, 3])), tries: Object.fromEntries(Array.from({ length: solved }, (_, i) => [i + 1, 1])), ...extra });
+  const saveOf = (o = {}) => ({ v: 1, sound: false, best: 0, runs: 3, gallery: {}, daily: {}, taught: 255, practice: 15, album: [], book: bookOf(0), ...o });
+  const open = async ({ save = saveOf(), set = {}, w = 360, h = 640, query = '' } = {}) => {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-US' });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    await context.route(u => !String(u).startsWith(base), r => r.fulfill({ status: 204, body: '' }));
+    await page.addInitScript(([save, set]) => {
+      if (localStorage.getItem('__seeded')) return;
+      localStorage.setItem('__seeded', '1'); localStorage.setItem('borrowed-save', JSON.stringify(save));
+      for (const [k, v] of Object.entries(set)) localStorage.setItem('borrowed:set:' + k, v);
+    }, [save, set]);
+    page.addr = `${base}/borrowed/?labRunSource=agent${query}`;
+    await page.goto(page.addr); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu');
+    return page;
+  };
+  const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('borrowed-save')));
+  const playing = page => until(page, () => window.borrowedState().screen === 'play', 'the island');
+  // Continue a life from a reload record made in Node (the format checkpoint() writes).
+  const resume = async (page, s, mode = 'case', extra = {}) => {
+    s.events.length = 0;
+    const record = { version: 1, screen: 'play', mode, dayKey: DAY, touched: true, selected: -1, vignette: null, newRoles: 0, counting: false, ...extra, s: { ...s, dark: [...s.dark], lit: [...s.lit], open: null }, pz: null };
+    await page.evaluate(r => { r.url = location.href; sessionStorage.setItem('borrowed-save', JSON.stringify(r)); }, record);
+    await page.reload(); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu with a life to continue');
+    if (await page.locator('#continueRun').isHidden()) throw new Error('no life to continue: ' + await page.evaluate(() => { const r = JSON.parse(sessionStorage.getItem('borrowed-save') ?? 'null'); return JSON.stringify({ nav: performance.getEntriesByType('navigation')[0]?.type, has: !!r, screen: r?.screen, mode: r?.mode, url: r?.url, here: location.href }); }));
+    await page.locator('#continueRun').tap(); await playing(page);
+  };
+  const lastChapter = (seed, opts, life) => { const s = newRun(seed, opts); while (s.chapter < (s.last ?? 2)) { guess(s, s.answer); nextChapter(s); } if (life) { s.life = life; s.chapterStart.life = life; } return s; };
+  // Every word painted in one frame, with its colour.
+  const painted = page => page.evaluate(() => new Promise(resolve => {
+    const g = document.querySelector('#c').getContext('2d'), fill = g.fillText, words = [];
+    g.fillText = function(text, ...a) { words.push({ text: String(text), fill: String(this.fillStyle) }); return fill.call(this, text, ...a); };
+    requestAnimationFrame(() => requestAnimationFrame(() => { g.fillText = fill; resolve(words); }));
+  }));
+  const pixel = (page, x, y) => page.evaluate(([x, y]) => { const c = document.querySelector('#c'), k = c.width / c.clientWidth; return [...c.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3); }, [x, y]);
+  const knowAll = page => page.evaluate(() => { const s = window.borrowedSim(); s.known = [...s.faces[s.answer]]; });
+  const nameAnswer = async page => {
+    const answer = await page.evaluate(() => window.borrowedSim().answer);
+    await tap(page, (await state(page)).buttons.who); await until(page, () => window.borrowedState().screen === 'lineup', 'the portraits');
+    await sleep(350); await tap(page, (await state(page)).cards[answer]);
+    await until(page, a => window.borrowedState().selected === a, 'the face is picked', 3000, answer);
+    await tap(page, (await state(page)).sure);
+    await until(page, () => ['chapter', 'done'].includes(window.borrowedState().screen), 'the name is judged', 12000);
+  };
+  const life = async (page, know = false) => { // name every self right (lucky names, or proven with know): the end card
+    for (;;) {
+      if (know) await knowAll(page);
+      await nameAnswer(page);
+      if ((await state(page)).screen === 'done') return;
+      await until(page, () => window.borrowedState().nextReady, 'chapter card', 6000); await tap(page, (await state(page)).next); await playing(page);
+    }
+  };
+  const visible = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel); return !!e && !e.hidden && e.getClientRects().length > 0; }, sel);
+
+  await step('star goals: the candle ticks and the pause card match the end card at 320 and 360 px; a Daily has none', async () => {
+    for (const [w, h] of [[320, 568], [360, 640]]) for (const [n, tries] of [[3, 0], [7, 15], [12, 0]]) {
+      const page = await open({ w, h, save: saveOf({ book: { ...bookOf(n - 1), tries: { ...bookOf(n - 1).tries, [n]: tries } } }) });
+      await page.locator('#play').tap(); await playing(page); await sleep(300);
+      const st = await state(page), goals = starTargets(newRun(caseSeed(n, tries), { plan: planOf(n) }));
+      assert.equal(st.case, n); assert.deepEqual(st.par, goals, `case ${n}: the goals are the end card's`);
+      if (n === 7) assert.deepEqual(goals, [38, 49], 'case 7 deal 15: two stars 38, three stars 49 (not half the candle, 63)');
+      const { x, base: foot, full, years: life } = st.candle;
+      for (const [k, tick] of st.parTicks.entries()) {
+        assert.equal(tick.goal, goals[k]);
+        assert.ok(tick.y >= foot - full - 0.5 && tick.y <= foot + 0.5, `the tick is inside the candle's ${full} px (${tick.y})`);
+        assert.ok(Math.abs(tick.y - (foot - full * goals[k] / life)) < 0.8, `the tick sits at ${goals[k]} years (${tick.y})`);
+        const [r, g, b] = await pixel(page, x - 13, tick.y);
+        assert.ok(r > 200 && g > 150 && b < 150, `a gold tick is painted beside the candle at ${goals[k]} years (${[r, g, b]})`);
+      }
+      assert.ok(st.parTicks[0].y - st.parTicks[1].y >= 2 || goals[1] - goals[0] < 6, 'two ticks can be told apart');
+      await page.locator('#pause').tap();
+      const line = await page.locator('#pausePar').innerText();
+      assert.ok(line.includes(`${goals[0]}+`) && line.includes(`${goals[1]}+`), `the pause card names the goals (${line})`);
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('#pausePar .nb')].every(e => e.getClientRects().length === 1)), true, 'no goal breaks across lines');
+      const veil = await page.evaluate(() => getComputedStyle(document.querySelector('#paused')).backgroundColor);
+      assert.ok(Number(/, ([\d.]+)\)$/.exec(veil)?.[1] ?? 1) >= 0.95, `the pause card hides the island (${veil})`);
+      // once the years are gone the tick turns grey
+      await page.locator('#resume').tap(); await page.evaluate(g => { window.borrowedSim().life = g - 2; }, goals[1]); await sleep(120);
+      assert.equal((await state(page)).parTicks[1].met, false, 'a missed goal is no longer gold');
+      await page.context().close();
+    }
+    const page = await open(); await page.locator('#daily').tap(); await playing(page);
+    const st = await state(page); assert.equal(st.par, null); assert.equal(st.parTicks, null);
+    await page.locator('#pause').tap(); assert.equal(await page.evaluate(() => document.querySelector('#pausePar').hidden), true, 'a Daily has no star goals');
+    await page.context().close();
+  });
+
+  await step('a price that ends the life says so: the name at 24 and 31 years, Reveal at 4 and 6, and a missing clue says where it is', async () => {
+    const plan = planOf(7), seed = caseSeed(7, 15), page = await open({ save: saveOf({ book: bookOf(6) }) });
+    for (const [years, words, deadly] of [[24, 'Ends this life', true], [31, 'Ends this chapter', false]]) {
+      await resume(page, lastChapter(seed, { plan }, years));
+      await until(page, () => window.borrowedState().parTicks, 'the candle is drawn', 4000);
+      const at = await state(page); assert.ok(at.burnChip && at.burn / 0.15 > 1.2, `the Old chapter shows its faster burn (${at.burnChip})`);
+      await tap(page, at.buttons.who); await until(page, () => window.borrowedState().screen === 'lineup', 'the portraits'); await sleep(300);
+      const seen = await painted(page), line = seen.find(q => q.text.startsWith('Ends this'));
+      assert.equal(line?.text, words, `with ${years} years a wrong name: "${words}"`);
+      assert.equal(line.fill === '#ff5a4a', deadly, `in red only when it ends the life (${line.fill})`);
+      assert.equal((await state(page)).deadly.name, deadly);
+      await page.locator('#pause').tap(); await page.locator('#toMenu').tap();
+    }
+    // the dark memory of this chapter cannot be settled first: its puzzle says another memory holds the clue
+    const s = lastChapter(seed, { plan }, 100), sp = s.spots.find(q => q.lock === 'dark');
+    assert.ok(solvePuzzle(s.faces, s.known, sp.puzzle) < 0, 'the pair is undecided at the start of the chapter');
+    await resume(page, s);
+    await goTo(page, sp.x, sp.y, st => st.ready.glow || atMemory('dark')(st));
+    if ((await state(page)).ready.glow) await tap(page, (await state(page)).buttons.glow);
+    await goTo(page, sp.x, sp.y, atMemory('dark')); await waitPuzzle(page);
+    assert.ok((await painted(page)).some(q => q.text === 'Another memory holds the clue'), 'with no clue held, the puzzle says where the clue is');
+    const price = async years => { await page.evaluate(y => { window.borrowedSim().life = y; }, years); await sleep(120); const seen = await painted(page); return { reveal: seen.filter(q => q.text === '−5').map(q => q.fill), tap: seen.find(q => q.text === 'Wrong tap')?.fill, word: seen.find(q => q.text === 'Reveal')?.fill, st: await state(page) }; };
+    const six = await price(6.4);
+    assert.ok(six.reveal.length && six.reveal.every(c => c !== '#ff5a4a') && six.word !== '#ff5a4a', `with 6 years Reveal is not in red (${six.reveal})`);
+    assert.equal(six.tap, '#ff5a4a', 'with 6 years a wrong tap (12) is');
+    const four = await price(4.4);
+    assert.ok(four.reveal.length && four.reveal.every(c => c === '#ff5a4a') && four.word === '#ff5a4a', `with 4 years Reveal and its price are in red (${four.reveal}, ${four.word})`);
+    assert.deepEqual(four.st.deadly, { name: true, reveal: true, pick: true });
+    await page.context().close();
+  });
+
+  await step('Reveal price: 10 is charged and shown, a continued life keeps its price, the Daily charges 5', async () => {
+    const page = await open({ set: { reveal: '10' }, query: '&seed=11' });
+    await page.locator('#optsButton').tap();
+    assert.ok((await page.locator('#menuOpts').innerText()).replace(/\s+/g, ' ').includes('Reveal price 5 years 8 years 10 years'.replace(/ (?=\d)/g, ' ')) || /Reveal price\s*5 years\s*8 years\s*10 years/.test(await page.locator('#menuOpts').innerText()), 'the menu options offer 5, 8 and 10');
+    await page.locator('#optsButton').tap();
+    await page.locator('#play').tap(); await playing(page);
+    assert.equal((await state(page)).reveal, 10, 'the life carries the price');
+    await openMemory(page, 11, 0, 'free'); const pz = await waitPuzzle(page);
+    assert.ok((await painted(page)).some(q => q.text === '−10'), 'the Reveal button reads −10');
+    const before = await page.evaluate(() => window.borrowedSim().life);
+    await tap(page, pz.show); await until(page, () => window.borrowedState().puzzle?.how === 'shown' || window.borrowedState().memoryShowing, 'Reveal is paid');
+    const paid = before - await page.evaluate(() => window.borrowedSim().life);
+    assert.ok(paid >= 10 && paid < 11.5, `Reveal took 10 years (${paid})`);
+    // the option goes back to 5; the life in the reload record still charges 10
+    await page.evaluate(() => localStorage.setItem('borrowed:set:reveal', '5'));
+    await until(page, () => window.borrowedState().screen === 'play' && !window.borrowedState().memoryShowing || window.borrowedState().memoryShowing, 'the memory', 8000);
+    await page.reload(); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu'); await page.locator('#continueRun').tap();
+    await until(page, () => window.borrowedState().reveal !== null, 'the life continues');
+    assert.equal((await state(page)).reveal, 10, 'a continued life keeps the price it started with');
+    await page.context().close();
+    const daily = await open({ set: { reveal: '10' } }); await daily.locator('#daily').tap(); await playing(daily);
+    assert.equal((await state(daily)).reveal, 5, 'the Daily always charges 5');
+    assert.equal(await daily.evaluate(() => 'show' in window.borrowedSim()), false, 'and its run is the run every player gets');
+    await daily.context().close();
+  });
+
+  await step('pointing hands off: no hand in the practice pair or on a pair that needs a clue', async () => {
+    for (const hints of ['off', 'on']) {
+      const page = await open({ set: { hints }, save: saveOf({ practice: 0, taught: 255 }), query: '&seed=11' });
+      await page.locator('#play').tap(); await playing(page);
+      await openMemory(page, 11, 0, 'free');
+      await until(page, () => window.borrowedState().screen === 'puzzle' && !!window.borrowedState().puzzle?.practice, 'the practice pair');
+      await sleep(2300);
+      const st = await state(page);
+      assert.equal(st.hands > 0, hints === 'on', `hands ${hints}: ${st.hands} hand(s) drawn on the practice pair`);
+      assert.equal(!!st.puzzle.hand, hints === 'on');
+      await page.context().close();
+    }
+    const plan = planOf(7), seed = caseSeed(7, 15), s = lastChapter(seed, { plan }, 100), sp = s.spots.find(q => q.lock === 'dark');
+    for (const hints of ['off', 'on']) {
+      const page = await open({ set: { hints }, save: saveOf({ book: bookOf(6) }) });
+      await resume(page, structuredClone(s));
+      await goTo(page, sp.x, sp.y, st => st.ready.glow || atMemory('dark')(st));
+      if ((await state(page)).ready.glow) await tap(page, (await state(page)).buttons.glow);
+      await goTo(page, sp.x, sp.y, atMemory('dark')); await waitPuzzle(page); await sleep(400);
+      const st = await state(page);
+      assert.ok(st.puzzle.stuck, 'the pair needs a clue');
+      assert.equal(st.hands > 0, hints === 'on', `hands ${hints}: ${st.hands} hand(s) on Later`);
+      await page.context().close();
+    }
+  });
+
+  await step('a memory that holds one kind twice shows it once (classic seed 9, the dark memory), in the notebook too', async () => {
+    const t = newRun(9), sp = t.spots.find(q => q.lock === 'dark');
+    assert.ok(kindsOf(sp.dims).length < sp.dims.length, 'the deal holds a kind twice');
+    const page = await open({ set: { notebook: 'on' }, query: '&seed=9' });
+    await page.locator('#play').tap(); await playing(page);
+    await openMemory(page, 9, 0, 'dark'); const pz = await waitPuzzle(page);
+    assert.deepEqual((await state(page)).spots.find(q => q.lock === 'dark').dims, sp.dims, 'the deal itself is untouched');
+    await tap(page, pz.later); await playing(page);
+    await tap(page, (await state(page)).buttons.notes); await until(page, () => window.borrowedState().notes.open, 'the notebook opens', 3000);
+    const kinds = await page.evaluate(() => document.querySelector('#notesMemories [data-lock="dark"] .kinds')?.dataset.kinds);
+    assert.equal(kinds, kindsOf(sp.dims).join(''), `the notebook lists each kind once (${kinds})`);
+    await page.context().close();
+  });
+
+  await step('clean proof: the seal on the end card, the book and the album; Play names the next seal, then the finished book', async () => {
+    let page = await open({ w: 320, h: 568 });
+    await page.locator('#play').tap(); await playing(page); await life(page, true);
+    assert.equal(await page.locator('#doneStars .wax').count(), 1, 'the end card carries the seal');
+    assert.equal((await page.locator('#doneChose').innerText()).trim(), 'Clean proof');
+    assert.deepEqual((await stored(page)).book.clean, { 1: 1 }, 'the book keeps it');
+    assert.equal((await stored(page)).album.at(-1).clean, 1);
+    await page.locator('#doneAlbum').tap();
+    const caption = await page.locator('#albumCaption').innerText();
+    assert.ok(/^Case 1 · ★★★ · \d+ years · Clean proof\n/.test(caption), `the album page says which life it was (${JSON.stringify(caption)})`);
+    await page.locator('#albumBack').tap(); await page.locator('#doneMenu').tap();
+    assert.equal(await page.locator('#book button.sealed').count(), 1, 'case 1 is sealed in the book row');
+    // a Reveal on the way: solved, three stars possible, no seal
+    await page.locator('#play').tap(); await playing(page); assert.equal((await state(page)).case, 2);
+    await page.evaluate(() => { window.borrowedSim().puzzles.shown = 1; }); await life(page, true);
+    assert.equal(await page.locator('#doneStars .wax').count(), 0, 'a Reveal leaves no seal');
+    assert.equal((await page.locator('#doneChose').innerText()).trim(), 'Seal: no Reveal, no wrong tap');
+    assert.deepEqual((await stored(page)).book.clean, { 1: 1 });
+    await page.context().close();
+    const oneLine = async (page, words) => {
+      const b = await page.evaluate(() => { const e = document.querySelector('#play'), r = document.createRange(); r.selectNodeContents(e); return { text: e.textContent, lines: new Set([...r.getClientRects()].map(q => Math.round(q.top))).size, fits: e.getBoundingClientRect().right <= innerWidth }; });
+      assert.equal(b.text, words); assert.ok(b.lines === 1 && b.fits, `"${words}" is one line at 320 px`);
+    };
+    // an old save with the whole book at three stars and no seals: the first seal is the next aim
+    page = await open({ w: 320, h: 568, save: saveOf({ book: bookOf(12) }) }); await oneLine(page, 'Case 1 · for the seal');
+    assert.equal(await page.locator('#book button.sealed').count(), 0, 'a save without seals shows none'); await page.context().close();
+    page = await open({ w: 320, h: 568, save: saveOf({ book: bookOf(12, { clean: { 1: 1, 2: 1, 3: 1, 4: 1 } }) }) }); await oneLine(page, 'Case 5 · for the seal');
+    assert.equal(await page.locator('#book button.sealed').count(), 4);
+    assert.equal(await page.evaluate(() => { const b = document.querySelector('#book'); return b.scrollHeight <= b.clientHeight + 1; }), true, 'the book stays one row');
+    await page.locator('#play').tap(); await playing(page); assert.equal((await state(page)).case, 5); await page.context().close();
+    page = await open({ w: 320, h: 568, save: saveOf({ book: bookOf(12, { clean: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, 1])) }) }) }); await oneLine(page, 'Book finished · Case 12');
+    await page.context().close();
+  });
+
+  await step('the Daily: no stars, today\'s sure route, a card without faces, a replay that says it does not count, a week on the button', async () => {
+    assert.equal(referenceYears(newRun(dailySeed(2026, 12, 22), { lies: true })), 90, 'the sure route keeps 90 years on 2026-12-22');
+    const seed = dailySeed(now.getFullYear(), now.getMonth() + 1, now.getDate()), sure = referenceYears(newRun(seed, { lies: true }));
+    const page = await open({ save: saveOf({ daily: { [dayOf(5)]: 900, [dayOf(2)]: 1000, [dayOf(40)]: 800 } }) });
+    const plain = await page.evaluate(() => { const d = document.querySelector('#daily'), a = document.querySelector('#optsButton'); return [d.getBoundingClientRect().height, a.getBoundingClientRect().height, [...d.querySelectorAll('.week i')].map(e => e.className.trim()).join('|')]; });
+    assert.ok(plain[0] <= plain[1] + 0.5, `the Daily button is no taller than its neighbours (${plain[0]} against ${plain[1]})`);
+    assert.equal(plain[2], '|hit|||hit||today', 'seven days, the two played ones marked, today ringed');
+    await resume(page, lastChapter(seed, { lies: true }), 'daily');
+    await nameAnswer(page); await until(page, () => window.borrowedState().screen === 'done', 'the end card');
+    assert.equal(await visible(page, '#doneStars'), false, 'a Daily shows no stars');
+    const st = await state(page), route = await page.locator('#doneRoute').innerText();
+    assert.ok(route.includes(`${sure} years`) && route.includes(`you: ${st.years}`), `the sure route beside the player's years (${route})`);
+    assert.equal((await page.locator('#again').innerText()).trim(), 'Replay · no score');
+    assert.deepEqual((await stored(page)).album.at(-1).day, DAY);
+    await page.locator('#shareCard').tap();
+    assert.deepEqual((await state(page)).share, { faces: false, portraits: 0 }, 'the Daily card draws no portrait');
+    assert.equal((await page.locator('#shareFaces').innerText()).trim(), 'Include the faces');
+    const hidden = await page.locator('#shareImage').getAttribute('src');
+    await page.locator('#shareFaces').tap();
+    assert.equal((await state(page)).share.portraits, 3, 'the player can put the faces back');
+    assert.notEqual(await page.locator('#shareImage').getAttribute('src'), hidden);
+    await page.locator('#shareBack').tap(); await page.locator('#doneMenu').tap();
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#daily .week i')].map(e => e.className.trim()).join('|')), '|hit|||hit||hit today', 'today is marked once played');
+    await page.locator('#menuAlbum').tap();
+    assert.ok(/^Daily · .*\d{4} · [\d,]+ points\n/.test(await page.locator('#albumCaption').innerText()), 'the album page names the Daily');
+    await page.context().close();
+    const fresh = await open(); assert.equal(await fresh.locator('#daily .week').count(), 0, 'a player with no Daily sees the plain button'); await fresh.context().close();
+  });
+
+  await step('look for a lost self: an empty circle offers a life that holds it; it fills the gallery and sets no Best', async () => {
+    const old = { outcome: 'remembered', chapters: [] };
+    const page = await open({ save: saveOf({ gallery: { 1: 1, 4: 1 }, best: 400, runs: 5, album: [old] }) });
+    await until(page, () => window.borrowedState().galleryCells?.length === 16, 'the gallery');
+    const cell = (await state(page)).galleryCells.find(c => c.id === 7);
+    await page.touchscreen.tap(cell.x, cell.y);
+    await until(page, () => !document.querySelector('#seekRole').hidden, 'the offer');
+    assert.equal((await page.locator('#galleryRole').innerText()).trim(), 'A lost self. Sets no Best.', 'the offer says it sets no Best and does not name the role');
+    assert.equal(await visible(page, '#galleryKeepsake'), false);
+    await page.locator('#seekRole').tap(); await playing(page);
+    const st = await state(page), missing = Array.from({ length: 16 }, (_, i) => i).filter(i => i !== 1 && i !== 4);
+    assert.equal(st.mode, 'seek'); assert.equal(st.seed, seedWithRole(7, (0x5eed0000 + 5 * 97 + 7) >>> 0, 200, missing), 'the life is the one the rules pick');
+    assert.ok(rolesOf(st.seed).includes(7), 'and it holds the lost self');
+    assert.equal(st.par, null);
+    await life(page);
+    const kept = await stored(page);
+    assert.equal(kept.best, 400, 'a search sets no Best'); assert.equal(kept.gallery[7], 1, 'the lost self is in the gallery');
+    assert.equal(kept.album.at(-1).seek, 1); assert.deepEqual(kept.book, bookOf(0), 'and it touches no case');
+    assert.ok((await page.locator('#dailyReplay').innerText()).includes('a search sets no Best'));
+    assert.equal(await visible(page, '#doneStars'), false);
+    assert.equal((await page.locator('#again').innerText()).trim(), 'Look for another');
+    await page.locator('#doneAlbum').tap(); await page.locator('#albumPrev').tap();
+    assert.equal(await page.locator('#albumCaption').innerText(), 'You remember your life! · 0 of 3 right', 'a page saved before this round reads as it did');
+    await page.context().close();
+  });
+  assert.deepEqual(errors, [], 'page errors');
+  assert.equal(failures.length, 0, `${failures.length} step(s) failed`);
+}
 // --notebook runs only the notebook tour (with the playtest fixes), on chromium unless webkit is named.
 const args = process.argv.slice(2), only = args.find(arg => !arg.startsWith('--'));
-const wordsOnly = args.includes('--words'), notesOnly = args.includes('--notebook');
+const wordsOnly = args.includes('--words'), polishOnly = args.includes('--polish'), notesOnly = args.includes('--notebook') || polishOnly;
 let failed = 0;
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   if (notesOnly || (only && only !== phone)) continue;
@@ -1742,11 +2028,19 @@ async function reloadTour(page) {
   }
 }
 // The notebook and the playtest fixes, on a 360 x 740 phone.
-if (!wordsOnly) for (const phone of Object.keys(PHONES)) {
+if (!wordsOnly && !polishOnly) for (const phone of Object.keys(PHONES)) {
   if (only ? only !== phone : phone !== 'chromium') continue;
   const browser = await PHONES[phone][0].launch();
   try { await notebookTour(browser, phone); console.log(`ok   borrowed notebook on ${phone}`); }
   catch (e) { failed++; console.log(`FAIL borrowed notebook on ${phone}: ${e.message}`); }
+  finally { await browser.close(); }
+}
+// The polish round of 2026-12-22, on small phones.
+if (!wordsOnly && !(args.includes('--notebook'))) for (const phone of Object.keys(PHONES)) {
+  if (only ? only !== phone : phone !== 'chromium') continue;
+  const browser = await PHONES[phone][0].launch();
+  try { await polishTour(browser, phone); console.log(`ok   borrowed polish on ${phone}`); }
+  catch (e) { failed++; console.log(`FAIL borrowed polish on ${phone}: ${e.message}`); }
   finally { await browser.close(); }
 }
 // Keys only (kit/keys.js): Tab to the role gallery on the menu; an arrow and Enter show a found role, as a tap does.

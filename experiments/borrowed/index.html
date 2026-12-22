@@ -3004,7 +3004,7 @@ window.borrowedState = () => ({
   notes: { on: notesOn(), open: !!notesFrom, from: notesFrom, corner: !paused && (screen === 'lineup' || screen === 'puzzle') && notesRect ? centre(notesRect) : null },
   burn: s ? s.burn : 0, burnChip: s ? burnChip : null, par: s && par ? [...par] : null, parTicks: s ? parTicks : null, hands: handsDrawn,
   reveal: s ? showCost(s) : null, deadly: s ? { name: wrongCost(s) >= s.life, reveal: showCost(s) >= s.life, pick: PICK >= s.life } : null,
-  candle: s ? { x: Math.round(hudL + 30), base: Math.round(safe.t + 66), full: 46 } : null, slots: slots.map(q => ({ x: Math.round(q.x), y: Math.round(q.y), r: Math.round(q.r) })),
+  candle: s ? { x: hudL + 30, base: safe.t + 66, full: 46, years: fullLife() } : null, slots: slots.map(q => ({ x: Math.round(q.x), y: Math.round(q.y), r: Math.round(q.r) })),
   lightRing: lightRing(), bookMore: $('book').dataset.more ?? '',
   floats: sfx.filter(p => p.spent).map(p => ({ spent: p.spent, x: Math.round(p.x), y: Math.round(p.y) })), keyboard,
   galleryCells: screen === 'menu' ? galleryCells.map(c => ({ id: c.id, found: c.found, x: Math.round(c.x), y: Math.round(c.y), r: Math.round(c.r) })) : [],
