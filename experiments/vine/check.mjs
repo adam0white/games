@@ -103,11 +103,15 @@ async function fitsNoScroll(page, label) {
   assert.ok(m.field[2] - m.field[0] >= 200, `${label}: the bed is at least 200 px wide (${Math.round(m.field[2] - m.field[0])})`);
 }
 
-// ---- 9. 2026-12-22 polish round (--only=polish runs this alone). Played at 0.4 pace (an agent run) so a loaded machine's late clicks still count as play.
+// ---- 9. 2026-12-22 polish round (--only=polish runs this alone). Real time by default, like the other parts; on a loaded
+// machine pass --pace=0.4 (an agent run at 0.4 speed) so late clicks still count as play. A forced loss costs one bindweed
+// run to the window (9 to 16 s of the bed's time), not a whole night: every bed it is used on has bindweed.
+const began = Date.now();
 // --only=polish runs all of it; --only=polish1, polish2 or polish3 one page each (a short browser session).
 const polishPart = n => !/^polish\d/.test(arg('only') ?? '') || arg('only') === 'polish' + n;
 async function polish() {
-  const slow = '?labRunSource=agent&labPace=0.4';
+  const slow = '?labRunSource=agent&labPace=' + (arg('pace') ?? '1');
+  const lap = name => console.log(`  polish ${name}: ${((Date.now() - began) / 1000).toFixed(0)} s in all`);
   const until = (page, what) => page.waitForFunction(what, null, { timeout: 90000 });
   const copied = async page => {
     await page.evaluate(() => { window.__copied = ''; Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { window.__copied = t; } } }); });
@@ -157,7 +161,7 @@ async function polish() {
     s = await state(page);
     assert.equal(s.garden.daily, null, 'a gentle daily keeps no result');
     assert.ok(!(await page.isVisible('#shareDay')), 'and has nothing to share');
-    said.push('polish 1: low flick leaves a leading shoot; gentle bed 3 won with no star kept and bed 4 open; pause card from the result card; gentle daily keeps and shares nothing');
+    lap('1 done'); said.push('polish 1: low flick leaves a leading shoot; gentle bed 3 won with no star kept and bed 4 open; pause card from the result card; gentle daily keeps and shares nothing');
     await page.context().close();
   });
   }
@@ -188,7 +192,7 @@ async function polish() {
     await lose(page);
     assert.match(await copied(page), new RegExp(`${won.stars}/3`), 'a lost replay of a won night shares the kept stars, not X');
     await shot(page, 'p7-daily-lost-replay');
-    said.push(`polish 2: a lost night shares X/3; a lost replay of a ${won.stars}-star night shares ${won.stars}/3`);
+    lap('2 done'); said.push(`polish 2: a lost night shares X/3; a lost replay of a ${won.stars}-star night shares ${won.stars}/3`);
     await page.context().close();
   });
   // (d) The arbour: no "new arbour" button beside Next bed on a won span; one gentle span marks the whole run as setting no best.
@@ -212,7 +216,7 @@ async function polish() {
     assert.ok(s.score >= 1 && s.best === 0, `the count is ${s.score} and Best stays 0`);
     assert.ok((await page.textContent('#outcome')).endsWith(tables.en.gentleNote), 'a standard span of an eased arbour still carries the note');
     await shot(page, 'p7-arbour-eased');
-    said.push(`polish 3: arbour span won with no restart button; after a gentle span a standard span shows count ${s.score}, Best 0 and the note`);
+    lap('3 done'); said.push(`polish 3: arbour span won with no restart button; after a gentle span a standard span shows count ${s.score}, Best 0 and the note`);
     await page.context().close();
   });
 }
@@ -223,7 +227,15 @@ if (/^polish\d?$/.test(arg('only') ?? '')) {
 }
 
 // --only=1,2 runs those numbered parts alone (10 is the keyboard part), so the check fits short browser sessions.
-const part = n => !arg('only') || arg('only').split(',').includes(String(n)) || (n === 9 && arg('only').split(',').includes('polish'));
+// Each part prints its own line with its seconds as soon as it ends, so a run that times out names the part it was in.
+let running = null, runningAt = began;
+const clock = () => `${((Date.now() - runningAt) / 1000).toFixed(0)} s, ${((Date.now() - began) / 1000).toFixed(0)} s in all`;
+const part = n => {
+  const on = !arg('only') || arg('only').split(',').includes(String(n)) || (n === 9 && arg('only').split(',').includes('polish'));
+  if (running !== null && running !== n) { console.log(`part ${running} done: ${clock()}`); running = null; }
+  if (on && running !== n) { running = n; runningAt = Date.now(); console.log(`part ${n} starts`); }
+  return on;
+};
 try {
   // ---- 1. Four sizes: opening, the first ten seconds, the result card, the pause card.
   if (part(1)) for (const [width, height] of [[320, 568], [390, 844], [393, 695], [768, 1024], [1280, 720]]) {
@@ -636,6 +648,7 @@ try {
     assert.equal(await page.evaluate(() => vineState().cuts), 1, 'X cuts a stem beside the lamp');
   });
   if (part(10)) said.push('keys: X cuts a stem beside the lamp');
+  part(0);
   assert.deepEqual(errors, [], 'no console errors');
   console.log(said.join('\n'));
   console.log('check ok');
