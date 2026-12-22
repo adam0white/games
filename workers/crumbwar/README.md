@@ -45,7 +45,7 @@ node loadtest/load.mjs --url wss://pocketpicnic.party --key <key> --clients 60 -
 
 `GET /crumbwar/api/metrics?lt=<key>` returns hourly totals for the last 14 days, per region: joins, refusals and kicks by reason, room-minutes, peak people. See [DECISIONS.md](DECISIONS.md), "Metrics read path".
 
-**Awake room time.** Crumbwar and Haul share admission limits of **60 room-hours per UTC day and 550 per UTC month**. Joins immediately use the last verdict in the Worker isolate. A cold isolate starts open. The first request on a cold or stale cache starts a background read with a two-second deadline. The cache goes stale after 30 seconds or at UTC midnight. Failed reads keep the previous verdict. Closures expire at `until`. Usage can exceed these limits.
+**Awake room time.** Crumbwar and Haul share admission limits of **60 room-hours per UTC day and 550 in any 31 UTC days**. Joins immediately use the last verdict in the Worker isolate. A cold isolate starts open. The first request on a cold or stale cache starts a background read with a two-second deadline. The cache goes stale after 30 seconds or at UTC midnight. Failed reads keep the previous verdict. Closures expire at `until`. Usage can exceed these limits.
 
 Existing reservations can start and Haul rounds can finish. Rooms decide from their own reports. A unanimous Haul vote starts the rematch immediately if the room is open. A closed room refuses a fresh seat and checks for raised limits in the background. An open reply lets the next attempt in. At expiry the lobby refreshes a refused bot rematch offer.
 
