@@ -31,7 +31,7 @@ export const tables = {
     brave: ['It is bright... but I am with you.', 'Into the light, together.'],
     got: ['Got it! Okay. I trust you more now.', 'My moth! Thank you.'],
     goYes: ['Thanks! One step to my plan.', 'My turn. Good.'], goNo: ['I do not feel like it.'],
-    stuckSay: 'We cannot finish from here. Undo?',
+    stuckSay: 'We cannot finish from here. Undo?', hintNone: 'Shade is not sure. Try another way.', noHint: 'without a hint',
     hintSay: 'Shade points: {dir}.', dir0: 'up', dir1: 'right', dir2: 'down', dir3: 'left', dir4: 'wait', dir5: 'your turn',
     won: 'Out!', lost: 'Out of moves', lostWhy: 'The night ran out. Shade yawns.',
     star1: 'Got out', star2: 'In {n} moves or less', star3: 'Shade is happy',
@@ -85,7 +85,7 @@ export const tables = {
     brave: ['Parlak... ama seninleyim.', 'Işığa, birlikte.'],
     got: ['Yakaladım! Tamam. Artık sana daha çok güveniyorum.', 'Pervanem! Teşekkürler.'],
     goYes: ['Sağ ol! Planıma bir adım.', 'Sıra bende. Güzel.'], goNo: ['Canım istemiyor.'],
-    stuckSay: 'Buradan bitiremeyiz. Geri alalım mı?',
+    stuckSay: 'Buradan bitiremeyiz. Geri alalım mı?', hintNone: 'Gölge emin değil. Başka bir yol dene.', noHint: 'ipucu olmadan',
     hintSay: 'Gölge gösteriyor: {dir}.', dir0: 'yukarı', dir1: 'sağa', dir2: 'aşağı', dir3: 'sola', dir4: 'bekle', dir5: 'sıra sende',
     won: 'Çıktınız!', lost: 'Hamle bitti', lostWhy: 'Gece bitti. Gölge esniyor.',
     star1: 'Çıktın', star2: '{n} hamle ya da daha az', star3: 'Gölge mutlu',
@@ -121,6 +121,6 @@ export function lineFor(last, before, after) {
   if (last.verdict === 'modified') return 'sulk';
   if (last.verdict === 'deferred' && last.action === 'wish') return last.reason === 'need:meaning' ? 'defer_need' : 'defer_own';
   if (last.verdict === 'deferred' && last.asked === 'copy') return 'sulk';
-  if (last.action === 'copy' && last.lit && before.bond >= 3) return 'brave';
+  if (last.glare) return 'brave';
   return null;
 }

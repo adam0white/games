@@ -51,7 +51,7 @@ export const CHAPTERS = [\n${chapters.map(c => `  [\n${c.map(s => `    '${s}',`)
 // The daily room for a UTC day is DAILY[(days since DAILY_EPOCH) mod the counted length].
 // Add rooms only at the end, with a step [from-day, new length] in DAILY_STEPS.
 export const DAILY_EPOCH = '2026-12-22';
-export const DAILY_STEPS = [];
+export const DAILY_STEPS = [['', ${daily.length}]];
 export const DAILY = [\n${lines(daily)}\n];
 // Night walk rooms, easy to hard.
 export const WALK = [\n${lines(walk)}\n];

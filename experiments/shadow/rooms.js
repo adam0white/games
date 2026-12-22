@@ -64,7 +64,7 @@ export const CHAPTERS = [
 // The daily room for a UTC day is DAILY[(days since DAILY_EPOCH) mod the counted length].
 // Add rooms only at the end, with a step [from-day, new length] in DAILY_STEPS.
 export const DAILY_EPOCH = '2026-12-22';
-export const DAILY_STEPS = [];
+export const DAILY_STEPS = [['', 120]];
 export const DAILY = [
   'waS../Da.../.a#A./ad.**/...../.K..#;b2l23r18',
   '##m../#.*../.D.../.m..d/#.#*#/S.K*.;b2l13r10',

@@ -64,7 +64,13 @@ plan, or walking into light on trust), by third of a room: 16%, 19%, 29%.
 The three players: careful = shortest way out under the real rules; blind =
 plans for a shadow that always copies, takes a step, looks, plans again;
 careless = any button (100 seeds a room). The check also proves every third
-star, every daily and a fifth of the walk rooms. Bot results say nothing about fun.
+star, every daily and a fifth of the walk rooms, and that Hint and the
+"room is lost" warning are right at every step of every best path.
+Read the blind row with care: `pick.mjs` drops rooms a blind solver wins, so
+that row holds by construction. And the bots play without undo, hints or the
+preview; a person has all three, so a person cannot really lose a room, only
+miss stars. A run that used Hint cannot earn the best-count star.
+Bot results say nothing about fun.
 
 ## Modes
 

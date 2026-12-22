@@ -75,8 +75,8 @@ export function stage(canvas) {
     const g = new T.Group(), m = glowMat(second ? 0x9ff7ff : C.wish);
     if (second) { const s = new T.Mesh(new T.OctahedronGeometry(.16), m); g.add(s); }
     else for (const s of [-1, 1]) { const wing = new T.Mesh(new T.CircleGeometry(.16, 3), new T.MeshBasicMaterial({ color: C.wish, side: T.DoubleSide })); wing.position.x = s * .1; wing.rotation.y = s * .5; g.userData[s] = wing; g.add(wing); }
-    const halo = disc(.3, glowMat(second ? 0x9ff7ff : C.wish, .22)); halo.position.y = -.5; g.add(halo);
-    g.position.y = .62;
+    const halo = disc(.3, glowMat(second ? 0x9ff7ff : C.wish, .22)); halo.position.y = -.43; g.add(halo);
+    g.position.y = .45;
     return g;
   }
 
@@ -100,9 +100,9 @@ export function stage(canvas) {
         parts.glow.push({ i, pane, rim });
       }
       if (c === 'D') {
-        const slab = box(.66, 1, .08, mat(0xffb84d, { emissive: 0x8a4a00 })); slab.position.set(x, .5, z - .42); root.add(slab);
-        const frame = box(.82, 1.12, .05, mat(C.door)); frame.position.set(x, .56, z - .46); root.add(frame);
-        const knob = new T.Mesh(new T.SphereGeometry(.05, 8, 6), glowMat(0xfff7d6)); knob.position.set(x + .2, .5, z - .36); root.add(knob);
+        const slab = box(.66, .62, .08, mat(0xffb84d, { emissive: 0x8a4a00 })); slab.position.set(x, .31, z - .42); root.add(slab);
+        const frame = box(.82, .72, .05, mat(C.door)); frame.position.set(x, .36, z - .46); root.add(frame);
+        const knob = new T.Mesh(new T.SphereGeometry(.05, 8, 6), glowMat(0xfff7d6)); knob.position.set(x + .2, .3, z - .36); root.add(knob);
         const mark = disc(.38, glowMat(0xffe9a0, .75)); mark.position.set(x, .012, z); root.add(mark);
         const inner = disc(.24, glowMat(0xfff7d6, .9)); inner.position.set(x, .014, z); root.add(inner);
       }
@@ -163,7 +163,7 @@ export function stage(canvas) {
     for (const [c, knob] of Object.entries(parts.switches)) { const on = state.lamps & (c === 'A' ? 1 : 2); knob.position.y = on ? .12 : .07; knob.material.emissive.setHex(on ? 0x7a2408 : 0x111111); }
     parts.wishes.forEach((w, i) => {
       w.visible = !(state.done >> i & 1);
-      w.position.y = .62 + (still ? 0 : Math.sin(time * 2 + i) * .07);
+      w.position.y = .45 + (still ? 0 : Math.sin(time * 2 + i) * .07);
       for (const s of [-1, 1]) if (w.userData[s]) w.userData[s].rotation.y = s * (.5 + (still ? 0 : Math.sin(time * 16) * .5));
       if (!w.userData[1]) w.rotation.y = time;
     });

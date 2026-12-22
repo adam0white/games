@@ -7,13 +7,14 @@ import { settings } from '../kit/settings.js';
 import { onControl } from '../kit/pause.js';
 import { playZoom } from '../kit/zoom.js';
 import { hubLink } from '../kit/home.js';
-import { utcDay, onDay } from '../kit/daily.js';
+import { utcDay } from '../kit/daily.js';
+import { dailyText } from './daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { shareText } from '../kit/share.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { fnv1a, mulberry32, askedDay } from '../kit/seed.js';
 import { parse, start, step, solve, stars, happy, ACTS, WAIT, GO } from './sim.js';
-import { CHAPTERS, DAILY, DAILY_STEPS, DAILY_EPOCH, WALK } from './rooms.js';
+import { CHAPTERS, WALK } from './rooms.js';
 import { tables, lineFor } from './words.js';
 import { stage } from './view.js';
 
@@ -68,8 +69,6 @@ function nextUp() {
   return [0, 0];
 }
 const today = () => askedDay(query.get('day'), utcDay());
-const dayIndex = day => Math.round((Date.parse(day) - Date.parse(DAILY_EPOCH)) / 86400000);
-function dailyText(day) { const list = onDay(DAILY, DAILY_STEPS, day), n = dayIndex(day); return list[((n % list.length) + list.length) % list.length]; }
 // A room with no limit of its own (a friend's, a built one, a walk room) gets one from the solver.
 function ready(textOf, bond) {
   const room = parse(textOf);
@@ -238,8 +237,9 @@ function act(a) {
   if (st.out) return setTimeout(finish, auto ? 0 : 650);
   if (set.get('stuck') === 'on' && game.mode !== 'walk') setTimeout(() => {
     if (cur() !== st) return;
-    const path = solve(game.room, { ...st, last: undefined }, step, 30000).path;
-    if (!path || path.length > game.room.limit - st.t) { say(t('stuckSay'), 'her'); rec?.event('stuck', { t: st.t }); }
+    const out = solve(game.room, { ...st, last: undefined }, step, 8000);
+    if (out.capped) return;                    // too big to be sure: say nothing
+    if (!out.path || out.path.length > game.room.limit - st.t) { say(t('stuckSay'), 'her'); rec?.event('stuck', { t: st.t }); }
   }, 0);
 }
 function undo() {
@@ -248,11 +248,12 @@ function undo() {
 }
 function restart() {
   if (game.mode === 'walk') return;
-  game.trail.length = 1; game.pushes = 0; rec?.event('restart', {}); say(game.tip ? t(game.tip) : '', 'tip'); draw(true);
+  game.trail.length = 1; game.pushes = 0; game.hinted = false; rec?.event('restart', {}); say(game.tip ? t(game.tip) : '', 'tip'); draw(true);
 }
 function hint() {
-  const st = cur(), path = solve(game.room, { ...st, last: undefined }, step, 60000).path;
+  const st = cur(), out = solve(game.room, { ...st, last: undefined }, step, 60000), path = out.path;
   game.hinted = true; rec?.event('hint', { t: st.t, ok: !!path });
+  if (!path && out.capped) return say(t('hintNone'), 'her');
   if (!path || (game.mode !== 'walk' && path.length > game.room.limit - st.t)) return say(t('stuckSay'), 'her');
   say(t('hintSay', { dir: t('dir' + path[0]) }), 'her');
   document.querySelector(`#pad [data-act="${path[0]}"]`).classList.add('lit');
@@ -308,12 +309,12 @@ function finish() {
     if (won) { game.walk.n++; game.walk.candle -= st.t; game.walk.bond = st.bond; cue.won(); rec?.end('won', { t: st.t, n: game.walk.n }); return walkRoom(game.walk); }
     data.walk = Math.max(data.walk, game.walk.n);
   }
-  let n = stars(room, st), fresh = false;
+  let n = stars(room, st) - (st.out === 'won' && game.hinted && st.t <= room.par ? 1 : 0), fresh = false;
   const isHappy = won && happy(room, st);
   if (won && game.mode === 'rooms') {
     const old = data.rooms[game.id];
     fresh = !!old && st.t < old.m;
-    const rec0 = { m: Math.min(st.t, old?.m || 999), p: old?.p || st.t <= room.par, h: old?.h || isHappy, k: old?.k || !game.pushes };
+    const rec0 = { m: Math.min(st.t, old?.m || 999), p: old?.p || (st.t <= room.par && !game.hinted), h: old?.h || isHappy, k: old?.k || !game.pushes };
     data.rooms[game.id] = { s: 1 + (rec0.p ? 1 : 0) + (rec0.h && room.hap !== 0 ? 1 : 0), ...rec0 };   // stars add up over tries
   }
   if (won && game.mode === 'daily' && !data.days[game.day]) data.days[game.day] = { s: n, m: st.t };
@@ -325,7 +326,7 @@ function finish() {
   const max = room.hap === 0 ? 2 : 3;
   text('starRow', game.mode === 'walk' ? '🕯️' : '★'.repeat(won ? n : 0) + '☆'.repeat(max - (won ? n : 0)));
   const list = $('starList'); list.replaceChildren();
-  if (won && game.mode !== 'walk') [[true, t('star1')], [game.mode === 'rooms' ? data.rooms[game.id].p : st.t <= room.par, t('star2', { n: room.par })], [game.mode === 'rooms' ? data.rooms[game.id].h : isHappy, t('star3')]].slice(0, max).forEach(([ok, label]) => {
+  if (won && game.mode !== 'walk') [[true, t('star1')], [game.mode === 'rooms' ? data.rooms[game.id].p : st.t <= room.par && !game.hinted, t('star2', { n: room.par }) + (game.hinted ? ' · ' + t('noHint') : '')], [game.mode === 'rooms' ? data.rooms[game.id].h : isHappy, t('star3')]].slice(0, max).forEach(([ok, label]) => {
     const li = document.createElement('li'); li.textContent = (ok ? '★ ' : '☆ ') + label; li.className = ok ? 'yes' : ''; list.append(li);
   });
   text('report', game.mode === 'walk' ? t('walkBest', { n: data.walk }) : won ? t('moves', { n: st.t }) + (fresh ? ' · ' + t('newBest') : '') : t('lostWhy'));

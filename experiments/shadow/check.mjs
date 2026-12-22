@@ -6,6 +6,7 @@ import { HF, TABLE } from './answers.js';
 import { parse, start, step, run, solve, stars, happy, GO, WAIT, E, S, W } from './sim.js';
 import { careful, blind, careless } from './bots.js';
 import { CHAPTERS, DAILY, DAILY_STEPS, WALK } from './rooms.js';
+import { dailyText } from './daily.js';
 
 // 1. Every answer in the table is what live Human Framework says now.
 assert.equal(version, '4.17.0'); assert.equal(HF, version);
@@ -56,6 +57,12 @@ CHAPTERS.forEach((list, c) => {
     // Does she still decide things in the middle and at the end of a room?
     const { trail } = run(room, a.path);
     trail.slice(1).forEach((s, k) => { const third = Math.min(2, k * 3 / a.path.length | 0); asks[third]++; if (s.last.verdict !== 'assented' || s.last.asked === 'wish' || s.last.glare) thirds[third]++; });
+    // The hint must find a way from every step of the best path, and the "room is lost" warning must never fire on it.
+    trail.slice(0, -1).forEach(s => {
+      const from = { ...s, last: undefined }, hint = solve(room, from, step, 60000), warn = solve(room, from, step, 8000);
+      assert.ok(hint.path && hint.path.length <= room.limit - s.t, `hint fails in ${text}`);
+      assert.ok(warn.capped || (warn.path && warn.path.length <= room.limit - s.t), `false "lost" warning in ${text}`);
+    });
     order.push([c, i, a.moves]);
   });
 });
@@ -75,5 +82,7 @@ const ids = new Set(CHAPTERS.flat());
 assert.equal(ids.size, n);
 for (const text of DAILY) { const room = parse(text), a = careful(room); assert.ok(a.won && a.moves < room.limit, 'daily ' + text); }
 WALK.forEach((text, i) => { const room = parse(text); if (i % 5 === 0) assert.ok(solve(room).path, 'walk ' + text); });
-assert.ok(Array.isArray(DAILY_STEPS));
+assert.equal(DAILY_STEPS[0][0], ''); assert.equal(DAILY_STEPS.at(-1)[1], DAILY.length);
+assert.equal(dailyText('2026-12-22'), DAILY[0]); assert.equal(dailyText('2026-12-25'), DAILY[3]); assert.equal(dailyText('2027-04-21'), DAILY[0]);
+for (let d = 0; d < 400; d++) assert.ok(DAILY.includes(dailyText(new Date(Date.UTC(2026, 11, 20 + d)).toISOString().slice(0, 10))));
 console.log('ok:', asked, 'HF answers,', n, 'rooms,', DAILY.length, 'dailies,', WALK.length, 'walk rooms');

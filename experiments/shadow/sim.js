@@ -190,7 +190,8 @@ export function solve(room, from = start(room), move = step, cap = 400000, goal 
       q.push(nx);
     }
   }
-  return { path: null, seen: seen.size };
+  // capped: the search gave up, so "no way out" is not known.
+  return { path: null, seen: seen.size, capped: q.length > cap };
 }
 
 export function run(room, acts) {
