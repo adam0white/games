@@ -1249,7 +1249,7 @@ function updateRunLine(solved) {
     }
     if (timeNote) lines.push(t(timeNote.fresh ? 'bestNew' : 'bestTime', { time: clockLabel(timeNote.best) }));
     if (galleryNote) lines.push(t('galleryNew', { n: number(Object.keys(readGallery()).length), total: number(GALLERY_SIZE) }));
-    if (!daily && !inShift() && c.level === CASES.length && shortCases().length) lines.push(t('starsLeft', { n: number(shortCases().length) }));
+    if (!daily && !inShift() && c.level === CASES.length && shortCases().length) lines.push(shortCases().length === 1 ? t('starsLeftOne') : t('starsLeft', { n: number(shortCases().length) }));
   } else if (!solved && daily) {
     lines.push(t('dailySame'));
     if (dare) lines.push(t('dareThem', { time: clockLabel(dare.seconds), stars: number(dare.stars) }));
