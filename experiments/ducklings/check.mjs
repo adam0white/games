@@ -481,7 +481,7 @@ async function run(name, engine, device, localizationOnly = false) {
       const vp = page.viewportSize();
       assert.deepEqual(await forMom(), [], 'no edge mark for a mother in view');
       await step('Edge mark below for the mother out of view', async () => {
-        await page.evaluate(() => window.ducklingsLook(1.6));
+        await page.evaluate(() => window.ducklingsLook(2.5));
         await until(page, () => window.ducklingsState().edge.some(m => m.who === 'mom' && m.dir === 'down'), 'a mark for the mother on the bottom edge', 4000);
         const [m] = await forMom(), all = await marks();
         assert.ok(m.x - m.r >= 96 && m.x + m.r <= vp.width && m.y + m.r <= vp.height && m.y > vp.height - 90, `the mark sits on the bottom edge, clear of Quack (${JSON.stringify(m)})`);
@@ -499,7 +499,7 @@ async function run(name, engine, device, localizationOnly = false) {
         await shot('edge-mother-below');
       });
       await step('Edge mark above for the mother out of view', async () => {
-        await page.evaluate(() => window.ducklingsLook(-1.3));
+        await page.evaluate(() => window.ducklingsLook(-2.5));
         await until(page, () => window.ducklingsState().edge.some(m => m.who === 'mom' && m.dir === 'up'), 'a mark for the mother on the top edge', 4000);
         const [m] = await forMom();
         assert.ok(m.y - m.r >= 86 && m.y < 160, `the mark sits under the counts (${JSON.stringify(m)})`);
@@ -520,7 +520,7 @@ async function run(name, engine, device, localizationOnly = false) {
         await goto(query);
         await step(`No edge marks with ${what}`, async () => {
           await tap(page, '#play');
-          await page.evaluate(() => window.ducklingsLook(1.6));
+          await page.evaluate(() => window.ducklingsLook(2.5));
           await sleep(300);
           assert.deepEqual(await marks(), [], `no marks with ${what}`);
         });
