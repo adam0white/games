@@ -21,7 +21,7 @@ export function proveNotebook() {
   assert.ok(free.puzzle.seen && !free.taken, 'the free memory was opened and left for later');
   assert.ok(push.taken, 'the Push memory is solved');
   assert.equal(consistent(s.faces, s.known).length, 2, 'two faces still fit');
-  const seen = new Map(s.spots.map(p => [p, new Set(p.dims)]));
+  const seen = new Set(s.spots);
   const model = noteModel(s, seen);
   const row = model.memories.find(m => m.lock === 'free');
   assert.equal(row.state, 'later');
@@ -39,11 +39,12 @@ export function proveNotebook() {
     if (m.state !== 'solved') { assert.deepEqual(Object.keys(m).sort(), ['at', 'kinds', 'lock', 'state']); continue; }
     for (const ph of m.photos) if (ph.mark === 'true' && !ph.never) ph.dims.forEach((d, k) => assert.equal(s.known[d], ph.vals[k], 'a true photograph repeats clues held'));
   }
-  // A memory whose orb was never on screen is not in it at all, and one seen shows only the kinds its orb showed.
-  const blind = noteModel(s, new Map());
+  // A memory whose orb was never on screen is not in it at all; one merely met shows no clue kinds.
+  const blind = noteModel(s, new Set());
   assert.deepEqual(blind.memories.map(m => m.lock).sort(), ['free', 'push'], 'only memories the player has met');
-  const partly = noteModel(s, new Map([[s.spots.find(p => !p.taken && p !== free), new Set()]]));
-  assert.deepEqual(partly.memories.at(-1).kinds, [], 'no kinds the map did not show');
+  for (const m of model.memories) if (m.state === 'unseen') assert.deepEqual(m.kinds, [], 'a memory not opened shows no clue kinds');
+  assert.ok(model.memories.some(m => m.state === 'unseen'), 'the run has memories met and not opened');
+  assert.deepEqual(row.kinds, [...free.dims].sort(), 'an opened memory shows the kinds its photographs are about');
   return { years: years(s), faces: 2 };
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

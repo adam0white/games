@@ -297,19 +297,19 @@ const opts = settings('borrowed', {
   // The notebook writes down what the player has seen (tester idea, beads lab-ndmm). Off is the game as it was.
   notebook: { values: ['off', 'on'], def: 'off' },
 }, { rec: labRec });
-let preview;
-const applyOptions = () => {
-  GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain';
-  preview = opts.get('preview');
-};
+const applyOptions = () => { GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain'; };
 applyOptions();
-const hintsOn = () => opts.get('hints') === 'on';
-// The notebook setting is read when a run starts (and on the menu), so the bar's button, N and the run's record always agree.
-let notesActive = opts.get('notebook') === 'on';
-const notesOn = () => notesActive;
-const syncNotes = () => { notesActive = opts.get('notebook') === 'on'; };
-// The memories whose orb has been on screen, each with the clue kinds the orb showed: all the notebook may say of them.
-const orbSeen = new WeakMap();
+// One rule for the settings a run plays by (previews, notebook, hands): read once when the run starts, the same moment
+// as its record, and used for the whole run in drawing and input. A change in another tab applies from the next run.
+// (Hands can also be changed on this run's own pause card; that change is the player's, and applies at once.)
+let preview = 'shown';
+const runSet = { notebook: false, hints: true };
+const syncRun = () => { preview = opts.get('preview'); runSet.notebook = opts.get('notebook') === 'on'; runSet.hints = opts.get('hints') === 'on'; };
+syncRun();
+const hintsOn = () => runSet.hints;
+const notesOn = () => runSet.notebook;
+// The memories whose orb has been on screen: the notebook lists these by name, with nothing else until they are opened.
+const orbSeen = new WeakSet();
 const notice = rec.notice($('menu').firstElementChild);
 const recordingNotice = notice?.dataset.style ? null : notice;
 const recordingToggle = rec.toggle($('paused').firstElementChild);
@@ -481,7 +481,7 @@ function continueRun() {
   if (screen === 'lineup' || screen === 'puzzle') $('pause').style.display = 'grid';
   caseN = s.plan?.case ?? 0;
   if (mode === 'case' && !caseN) mode = 'free';
-  syncNotes(); resize();
+  syncRun(); resize();
   rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...opts.snapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
   interrupted = null;
 }
@@ -505,7 +505,7 @@ function begin(kind = 'case', n = 0) {
   shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine();
   hints.ability = {};
   paused = false; snd.release();
-  syncNotes(); resize();
+  syncRun(); resize();
   enterChapter();
   rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...opts.snapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
 }
@@ -911,7 +911,6 @@ function tornPaper(c, edge, top, drawInside) {
   g.strokeStyle = '#fff0c8'; g.lineWidth = 2; g.stroke();
 }
 function sealMark(seal, x, y, r, exposed = false, g = canvas.getContext('2d')) {
-  if (g.canvas !== canvas && g.canvas.dataset) g.canvas.dataset.seal = exposed ? 'crossed' : 'plain'; // a record of what was drawn, for the check
   g.save();
   g.translate(x, y); g.scale(r / 16, r / 16);
   g.beginPath(); g.arc(0, 0, 16, 0, TAU);
@@ -1613,9 +1612,7 @@ function island(time) {
     for (const p of s.spots) {
       const X = sx(p.x + 0.5), Y = sy(p.y + 0.5);
       if (p.taken || X < 0 || X > W || Y < viewTop || Y > viewBottom) continue;
-      const kindsShown = orbSeen.get(p) ?? new Set();
-      for (const d of previewDims(p, preview)) kindsShown.add(d);
-      orbSeen.set(p, kindsShown);
+      orbSeen.add(p);
     }
   }
   const stands = s.spots.map(p => ({ y: p.y, draw: () => spot(p, time) }));
@@ -2600,13 +2597,12 @@ $('optsButton').addEventListener('click', () => {
 });
 const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: id => id === 'pace' ? t('paceNote') : id === 'notebook' ? t('notebookNote') : null };
 // set_notebook, set_notebook_off and set_notebook_on are read through optWords above.
-const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyOptions(); syncNotes(); resize(); redrawAll(); } }), opts.panel($('pauseOpts'), { ...optWords, only: ['look', 'pace', 'hints'], onChange: () => { applyOptions(); redrawAll(); } })];
+const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyOptions(); redrawAll(); } }), opts.panel($('pauseOpts'), { ...optWords, only: ['look', 'pace', 'hints'], onChange: () => { applyOptions(); runSet.hints = opts.get('hints') === 'on'; redrawAll(); } })];
 function redrawAll() { for (const r of redraw) r(); }
-// Another tab changed a setting: the menu takes it at once; a run keeps the one it started with, bar and N alike.
+// Another tab changed a setting: the menu shows it at once; a run keeps what it started with (see syncRun).
 addEventListener('storage', e => {
-  if (e.key !== null && !e.key.startsWith('borrowed:set:')) return;
-  if (screen === 'menu') { applyOptions(); syncNotes(); }
-  resize(); redrawAll();
+  if ((e.key !== null && !e.key.startsWith('borrowed:set:')) || screen !== 'menu') return;
+  applyOptions(); redrawAll();
 });
 let pausedFrom = 'play';
 function pause() {
@@ -2651,7 +2647,7 @@ const noteCanvas = (w, h, paint, label = '', scale = 3) => {
 const LOCK_POWER = { push: 'push', leap: 'leap', dark: 'glow', rewind: 'rewind' };
 const kindName = d => t(`kind${d}`), valName = (d, v) => t(`val${d}_${v}`);
 function drawNotes() {
-  const model = noteModel(s, orbSeen);
+  const model = noteModel(s, orbSeen, preview);
   $('notesClues').replaceChildren(...model.clues.map((v, d) => noteCanvas(44, 44, c => {
     if (v !== null) { value(c, d, v, 22, 22, 20, 0); return; }
     c.beginPath(); c.arc(22, 22, 19, 0, TAU); c.fillStyle = 'rgba(255,243,220,.08)'; c.fill();
@@ -2700,13 +2696,13 @@ function drawNotes() {
       const what = ph.dims.map((d, k) => valName(d, ph.vals[k])).join(', ');
       fig.append(noteCanvas(96, 96, c => {
         photo(fr, 4, 2, 88, 88, 0, mark === 'true' ? '#fff0ac' : '#e8d8b9', c);
-        // a seal is crossed only on the photograph that lied
-        if (fr.seal !== undefined) sealMark(fr.seal, 76, 72, 12, mark === 'lie', c);
         if (mark === 'lie') {
           c.beginPath(); roundRect(c, 4, 2, 88, 88, 7); c.fillStyle = 'rgba(13,9,28,.55)'; c.fill();
           cross(48, 44, 18, WRONG_RED, 5, c);
         } else trueMark(16, 14, 10, c);
-      }, t('notesPhotoA', { n: num(ph.i + 1), what: ph.never ? t('notesNeverA', { what }) : what })), cap);
+        // the seal stays clear over the dimmed lie; it is crossed only on the photograph that lied
+        if (ph.seal !== null) sealMark(ph.seal, 76, 72, 12, ph.crossed, c);
+      }, t('notesPhotoA', { n: num(ph.i + 1), what: ph.never ? t('notesNeverA', { what }) : what }) + (ph.seal === null ? '' : ' ' + t(ph.crossed ? 'notesSealOutA' : 'notesSealA', { seal: t(`seal${ph.seal}`) }))), cap);
       photos.append(fig);
     });
     row.append(photos);
@@ -2833,8 +2829,7 @@ window.borrowedState = () => ({
   liesWon: s?.puzzles ? { ...s.puzzles } : null,
   tile: T, viewTop, viewBottom, mapX, cam, touched, dailyMark: dailyDrawn,
   notes: { on: notesOn(), open: !!notesFrom, from: notesFrom, corner: !paused && (screen === 'lineup' || screen === 'puzzle') && notesRect ? centre(notesRect) : null },
-  notesSeen: s ? s.spots.map(p => orbSeen.has(p) ? [...orbSeen.get(p)].sort().join('') : null) : [],
-  lightRing: lightRing(), bookMore: $('book').dataset.more ?? '',
+  burn: s ? s.burn : 0, lightRing: lightRing(), bookMore: $('book').dataset.more ?? '',
   floats: sfx.filter(p => p.spent).map(p => ({ spent: p.spent, x: Math.round(p.x), y: Math.round(p.y) })), keyboard,
   galleryCells: screen === 'menu' ? galleryCells.map(c => ({ id: c.id, found: c.found, x: Math.round(c.x), y: Math.round(c.y), r: Math.round(c.r) })) : [],
   galleryPick, albumPage: screen === 'album' ? albumIndex : null,
