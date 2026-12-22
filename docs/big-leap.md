@@ -51,9 +51,10 @@ two pull requests and a link.
 5. **The first screen after Play is a decision.** Teaching is a short tip beside live play.
 6. **Breadth belongs in the first leap:** more than one mode, several maps or levels, a daily, something to earn.
    This departs from playable-first rule 2. Which is right is not measured; the owner's play decides per game.
-7. **Checks inside the leap are three:** bots finish every game and the sim gives the same result twice; the
+7. **Checks inside the leap.** Bots finish every game and the sim gives the same result twice. The
    builder looks at its own screenshots at phone size; the console is clean. Cold reads, adversarial reviews and
    pass lines wait until a person has played.
+   For Human Framework games, run the [game gate](#the-human-framework-round-2026-12-22) before scene work.
 8. **A second model gets one pass with the same licence** on its own branch, and writes a blunt critique of the
    build it was handed. The lead decides what to keep and says which model made what.
 9. **A person plays before the next leap.** The next brief is that person's sentence.
@@ -94,3 +95,22 @@ What this shows about the method: the second pass improved the look and the firs
 ## The owner's verdict (2026-12-15)
 
 "Okay it's a bit fun. I would like to not publish this, but fold good elements from this into 1-2 existing games of ours. UI and looks can improve our existing portfolio." The look and the interface were worth keeping; the game was not worth a place of its own. So a leap may end as parts for an existing game, and that is a useful result. Ant Promotion and Cinderhill were chosen to take the parts.
+
+## The Human Framework round (2026-12-22)
+
+The Pass had 0 refusals in 92 asks. The Rope took 104 game minutes to reach the first objection.
+So we checked two things before building a scene. People must refuse often enough to affect play.
+The player must see a refusal on the first ask.
+
+The owner played Hold Still and Otterbend.
+
+> "Hold still is fun but not a game. I don't see the point of it being standalone. We can use parts of it in other games to get players to connect characters further. Otter bend, it's too basic. I don't see how we can make it more fun. Keep going."
+
+Afterwards we checked Otterbend with its own bot. Five of six policies won. That is what "too basic" looked like in numbers.
+
+For the third build we added a **game gate**. A careless bot must lose most games. A careful bot must win most.
+A bot that ignores the people must do clearly worse than the careful bot.
+[Bucket Line](../experiments/bucketline/NOTES.md) passed and awaits a person.
+
+A refusal gate proves the people act, not that there is a game. Before any scene work, measure
+"Can I lose, and does reading people decide it?"
