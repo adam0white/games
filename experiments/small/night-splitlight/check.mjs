@@ -822,6 +822,14 @@ async function tester({ engine }) {
     await openPlate(2);
     await page.focus('#angle'); await page.keyboard.press('ArrowRight');
     assert.equal((await state(page)).turns, 1, 'On release: a key press counts at once');
+    // The daily is one bench with one score for everyone: it counts on moving whatever the setting, and does not offer it.
+    await page.goto(withAgent(`${url}?daily`)); await waitForScreen(page, 'play');
+    seen = await dragBench(page, [60]);
+    assert.equal(seen[0].turns, 1, 'the daily counts a drag as soon as it moves');
+    await page.click('#pause');
+    assert.equal(await page.locator('#options [data-setting="turns"]').count(), 0, 'the daily does not offer Turn counts');
+    await page.click('#resume'); await waitForScreen(page, 'play');
+    await openPlate(2);
     await setting('turns', 'move');
     console.log('ok   splitlight tester: turns on release');
 

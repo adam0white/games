@@ -106,7 +106,8 @@ const set = settings('night-splitlight', {
 // The free bench (free.js): its own parts, its own key, no run and no result.
 const free = freeBench({ strict: () => set.get('receivers') === 'exact' });
 // The options on the pause card are those of the bench in play.
-const shown = [], PLAY_OPTIONS = ['plates', 'look', 'dial', 'beams', 'turns'], FREE_OPTIONS = ['receivers', 'look', 'dial'];
+// Turn counts is for the plates: the daily is one bench with one score for everyone, so it keeps the one rule.
+const shown = [], PLAY_OPTIONS = ['plates', 'look', 'dial', 'beams', 'turns'], DAILY_OPTIONS = ['plates', 'look', 'dial', 'beams'], FREE_OPTIONS = ['receivers', 'look', 'dial'];
 shown.push(...PLAY_OPTIONS);
 LEVELS = LEVEL_SETS[set.get('plates')] || LEVEL_SETS.wide;
 // ?look=oxide sets the finish like a press on the setting would, so the panel shows it and Nocturne switches back
@@ -167,7 +168,7 @@ function texts() {
   el('daily').classList.toggle('done', mode === 'plates' && dailySave()?.day === nowDay());
   el('free').textContent = mode === 'free' ? t('plates') : t('freeOpen');
   if (mode === 'free') el('restart').textContent = t('freeReset');
-  shown.splice(0, shown.length, ...(mode === 'free' ? FREE_OPTIONS : PLAY_OPTIONS));
+  shown.splice(0, shown.length, ...(mode === 'free' ? FREE_OPTIONS : mode === 'daily' ? DAILY_OPTIONS : PLAY_OPTIONS));
   tools();
   syncDial();
   nameDial();
@@ -380,7 +381,7 @@ function setControl(i, position) {
   // A turn is one gesture that moves a part: a press-and-drag or tap on the dial or the bench, or a run of keys.
   const now = performance.now();
   // With Turns: On release, the drag's turn waits for the release (settleTurn) and the beam before the drag stays drawn.
-  if (gesture) { if (!gesture.counted) { gesture.counted = true; if (onRelease) Object.assign(gesture, { wait: true, control: i, from, before: rules }); else state.turns++; } }
+  if (gesture) { if (!gesture.counted) { gesture.counted = true; if (onRelease && mode === 'plates') Object.assign(gesture, { wait: true, control: i, from, before: rules }); else state.turns++; } }
   else { if (now - lastKeyTurn > 700) state.turns++; lastKeyTurn = now; }
   const before = rules;
   retrace();
@@ -492,7 +493,7 @@ el('share').onclick = shareResult;
 // ---------- input ----------
 // A gesture belongs to the pointer that began it: a second finger lifting does not end it (and so cannot make the
 // first finger's next movement a second turn).
-const openGesture = event => { gesture = { counted: false, id: event.pointerId }; };
+const openGesture = event => { settleTurn(); gesture = { counted: false, id: event.pointerId }; };
 const closeGesture = event => { if (gesture && event.pointerId === gesture.id) { settleTurn(); gesture = null; } };
 // Turns: On release. The drag in hand is counted when the finger lifts, or at once when it exposes the plate. A drag that
 // ends on the tick it began on puts the part back exactly (a daily can start between ticks) and costs nothing.
@@ -677,7 +678,7 @@ function finishPlate() {
   const finale = mode === 'plates' && (state.id === COUNT || wasDark && high === COUNT && Number.isFinite(best()[COUNT]) && !firstDark());
   const dark = finale ? firstDark() : 0;
   pips(finale);
-  if (mode === 'daily' && !pastDay) el('teaser').textContent = el('optics').textContent = runLine(liveRun());
+  if (mode === 'daily' && !pastDay) { el('teaser').textContent = runLine(liveRun()); el('optics').textContent = ''; }
   el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
   el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
   el('next').onclick = () => restart(mode === 'daily' ? high : finale ? dark || 1 : state.id + 1, 'plates');

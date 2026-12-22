@@ -223,6 +223,10 @@ canvas {
 #free-tools .break { flex-basis: 100%; height: 0; }
 #free-tools .chip:disabled { opacity: .35; }
 body.free #daily::before { content: "\25B3\FE0E"; }
+/* The tools take two more rows under the dial, so the bench gives up that height on short portrait screens. */
+@media (orientation: portrait) {
+  body.free .instrument { width: min(100%, 432px, max(216px, calc((100dvh - 350px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .9))); }
+}
 
 .control > .kit-hint {
   position: absolute;
