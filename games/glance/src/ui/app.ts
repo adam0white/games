@@ -5,6 +5,7 @@ import {
   telemetryNotice,
   telemetryOn,
 } from '@adam0white/lab-kit';
+import { siteMark } from '../../../../experiments/kit/mark.js';
 import { required } from '../required.ts';
 import { displayOwner } from '../sim/display.ts';
 import { catchWords, durationWords } from './watch-copy.ts';
@@ -708,6 +709,7 @@ function gameMenu() {
     '<button class="primary" id="dialog-back">Resume</button>',
   );
   d.querySelector('#run-download')?.addEventListener('click', download);
+  siteMark(d.querySelector('.dialog-body > a.reading-row'));
   d.querySelector('#menu-new')?.addEventListener('click', () => {
     required(d.querySelector<HTMLElement>('#menu-confirm')).hidden = false;
   });

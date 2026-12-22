@@ -7,6 +7,7 @@ import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
 import { playZoom } from '../kit/zoom.js';
 import { hubLink } from '../kit/home.js';
+import { siteMark } from '../kit/mark.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, dispatch, hottest, losses, score, capacity,
@@ -25,8 +26,10 @@ playZoom({surface:null});
 const rec = auto ? null : lab('bucketline',{lang,version:'1',notice:'a'});
 rec?.notice($('notice'));
 rec?.toggle($('record'));
-hubLink('#more',{lang});
-hubLink('#moreEnd',{lang});
+for(const card of ['#more','#moreEnd']){
+  hubLink(card,{lang});
+  siteMark(card,{lang});
+}
 
 const KEY='bucketline:brigade';
 const prefs = {

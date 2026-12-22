@@ -122,7 +122,16 @@ function relabel() { try { for (const a of document.querySelectorAll('a.kit-home
 
 export function home(rec, { back = [], slug = slugHere(), lang: given = null } = {}) {
   follow(given);
-  for (const where of back) backLink(where);
+  const cards = [];
+  for (const where of back) {
+    const link = backLink(where);
+    if (link) cards.push(link.parentElement);
+  }
+  if (slug !== 'lantern' && cards.length) {
+    import('./mark.js').then(({ siteMark }) => {
+      for (const card of cards) siteMark(card, { lang });
+    }).catch(() => {}); // The links still work if the optional module is unavailable offline.
+  }
   const base = rec && typeof rec === 'object' ? rec : { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, on: false, sent: 0 };
   const self = Object.create(base);
   self.end = (outcome, summary) => {

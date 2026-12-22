@@ -5435,6 +5435,10 @@ function frame(now) {
     firstFrame=false;
     if(perf)performance.mark?.('fox:first-frame');
     idle(()=>{if(!document.hidden)warm().catch(()=>{});});
+    idle(()=>import('../kit/mark.js').then(({siteMark})=>{
+      siteMark('#bill');
+      siteMark('#resultBody');
+    }).catch(()=>{}));
   }
   // The kit exposes end/start, not a timed partial flush. Keep complete
   // records in the same kit session even when taps produce little trace.
