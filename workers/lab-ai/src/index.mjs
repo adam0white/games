@@ -6,7 +6,7 @@ import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './rive
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, isRelay, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
-import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck, clubMadeWith, clubHas, clubRoom, clubTable, clubUntable, roomSweep } from './club.mjs';
+import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck, clubMadeWith, clubHas, clubRoom, clubTable, clubUntable, roomRequest, roomSpend, roomSweep } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
 // named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed. A third,
@@ -87,16 +87,30 @@ export class Board extends DurableObject {
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
+  roomSpend(month, n, limit) { return roomSpend(this.ctx.storage.sql, month, n, limit); }
+  // Only room calls wait for a pending report. Its reply resets the batch and may close the room.
+  #reporting;
+  async #roomRequest(now, run, poll = false) {
+    while (this.#reporting) await this.#reporting;
+    const { out, report } = roomRequest(this.ctx.storage.sql, this.env, now, run);
+    if (report) this.#reporting = report.finally(() => { this.#reporting = null; });
+    // Arm before waiting on the counter. The last member may leave and clear the alarm during the RPC.
+    if (out.ok) {
+      if (poll) await this.#roomAlarm(now);
+      else await this.clubArm(now);
+    }
+    if (report) await report;
+    return out;
+  }
   // The club's room (club.mjs CLUB_ROOM). The room itself is asked for often, so it sets an alarm only when none is due
   // sooner (as a read does); the club's alarm reads the expiry again when it fires. Setting a table is a write, as a join is.
   // No sweep here (it reads whole tables): only an alarm by the next midnight UTC, when the room's rows are looked at again.
-  async clubRoom(k, now, quiet) {
-    const out = clubRoom(this.ctx.storage.sql, k, now, quiet);
-    if (out.ok) try { const due = Date.parse(utcDay(now)) + 86400_000, set = await this.ctx.storage.getAlarm(); if (set === null || set > due) await this.ctx.storage.setAlarm(due); } catch (error) { console.error(error); }
-    return out;
+  async #roomAlarm(now) {
+    try { const due = Date.parse(utcDay(now)) + 86400_000, set = await this.ctx.storage.getAlarm(); if (set === null || set > due) await this.ctx.storage.setAlarm(due); } catch (error) { console.error(error); }
   }
-  clubTable(q, now) { return this.clubKept(clubTable(this.ctx.storage.sql, q, now), now); }
-  clubUntable(q, now) { return this.clubKept(clubUntable(this.ctx.storage.sql, q, now), now); }
+  clubRoom(k, now, quiet) { return this.#roomRequest(now, sql => clubRoom(sql, k, now, quiet), true); }
+  clubTable(q, now) { return this.#roomRequest(now, sql => clubTable(sql, q, now)); }
+  clubUntable(q, now) { return this.#roomRequest(now, sql => clubUntable(sql, q, now)); }
   // deleteAll leaves the alarm set, so it is deleted first.
   async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
   // A club's alarm: its idle expiry, or the next midnight UTC while it holds a day's scores, whichever comes first.

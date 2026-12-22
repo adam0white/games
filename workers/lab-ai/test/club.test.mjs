@@ -28,17 +28,18 @@ function storage() {
 function fakeEnv({ perIp = 1000, reads = 1000 } = {}) {
   const objects = new Map(), counts = {}, keys = [];
   const limiter = max => ({ limit: async ({ key }) => { keys.push(key); counts[key] = (counts[key] || 0) + 1; return { success: counts[key] <= max }; } });
-  return {
+  const env = {
     objects, keys,
     PER_IP: limiter(perIp), TABLE_JOIN: limiter(reads),
     BOARD: {
       idFromName: n => n,
       get: id => {
-        if (!objects.has(id)) objects.set(id, new Board({ storage: storage() }, {}));
+        if (!objects.has(id)) objects.set(id, new Board({ storage: storage() }, env));
         return objects.get(id);
       },
     },
   };
+  return env;
 }
 // The storage stand-in refers to itself for alarm and wipe bookkeeping.
 const storageOf = b => b.ctx.storage;
@@ -482,6 +483,89 @@ test('make: after a lost count answer the first stub is dead, and the record is 
 });
 
 // The club's room (lab-03k0, 2026-12-22): members see who is here and sit at tables other members set.
+async function polls(env, c, count, now = DAY1) {
+  for (let i = 0; i < count; i++) assert.equal((await call(env, '/lab-api/club/room', { c, k: KEY(1) }, {}, now)).status, 200);
+}
+
+test('room: the 200th request reports once, including requests before the club was reloaded', async t => {
+  const env = fakeEnv(), { code: c } = (await call(env, '/lab-api/club/make', { name: 'Crew', k: KEY(1) })).body;
+  const counter = env.BOARD.get('club:count'), spend = t.mock.method(counter, 'roomSpend');
+  assert.equal(CLUB_ROOM.monthly, 300_000);
+  assert.equal(CLUB_ROOM.report, 200);
+  await polls(env, c, 199);
+  assert.equal(spend.mock.callCount(), 0);
+  const id = 'club:' + c;
+  env.objects.set(id, new Board(env.BOARD.get(id).ctx, env));
+  await polls(env, c, 1);
+  assert.deepEqual(spend.mock.calls.map(x => x.arguments), [['2026-11', 200]]);
+  await polls(env, c, 200);
+  assert.deepEqual(spend.mock.calls.map(x => x.arguments), [['2026-11', 200], ['2026-11', 200]]);
+});
+
+test('room: clubs share a monthly limit, learn it on report, and rest without writes until midnight UTC', async t => {
+  const env = fakeEnv(), counter = env.BOARD.get('club:count'), real = counter.roomSpend.bind(counter);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const spend = t.mock.method(counter, 'roomSpend', (month, n) => real(month, n, 400));
+  const make = async i => (await call(env, '/lab-api/club/make', { name: 'Crew', k: KEY(i) })).body.code;
+  const a = await make(2), c = await make(1), k = KEY(1);
+  await call(env, '/lab-api/club/join', { c: a, k });
+  await polls(env, a, 200);
+  await polls(env, c, 198);
+  assert.equal((await call(env, '/lab-api/club/table', { c, k, g: 'pitch', code: 'TEST' })).status, 200);
+  assert.equal(warn.mock.callCount(), 0);
+  assert.equal((await call(env, '/lab-api/club/untable', { c, k, code: 'TEST' })).status, 200);
+  const id = 'club:' + c, club = env.BOARD.get(id), st = storageOf(club);
+  env.objects.set(id, new Board(club.ctx, env));
+  const sql = t.mock.method(st.sql, 'exec'), alarm = t.mock.method(st, 'setAlarm');
+  const next = Date.parse('2026-12-01T00:00:00Z');
+  for (const [kind, fields] of [['room', {}], ['table', { g: 'pitch', code: 'TEST' }], ['untable', { code: 'TEST' }]]) {
+    const res = await handleClub(req('/lab-api/club/' + kind, { c, k, ...fields }), env, undefined, { now: () => next - 1234 });
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { error: 'rest' });
+    assert.equal(res.headers.get('Retry-After'), '2');
+  }
+  assert.ok(sql.mock.calls.every(x => /^SELECT/i.test(x.arguments[0])));
+  assert.equal(alarm.mock.callCount(), 0);
+  assert.equal((await call(env, '/lab-api/club/join', { c, k: KEY(3) })).status, 200);
+  const r = await publicDaily(env, ID(1), 'Ada', 700);
+  assert.deepEqual((await score(env, { id: ID(1), n: 'Ada', s: 700, r, c: [[c, k]] })).body.kept, [c]);
+  assert.deepEqual((await call(env, '/lab-api/club/read', { c })).body.rows, [{ g: 'lantern-daily', n: 'Ada', s: 700 }]);
+  await polls(env, a, 200);
+  assert.equal((await call(env, '/lab-api/club/room', { c: a, k })).status, 503);
+  assert.deepEqual(warn.mock.calls.map(x => x.arguments), [[JSON.stringify({ event: 'club_room_closed', month: '2026-11', total: 400, limit: 400 })]]);
+  await polls(env, c, 1, next);
+  assert.equal(spend.mock.callCount(), 3, 'no counter lookup to reopen');
+  await polls(env, c, 200, next);
+  assert.equal(warn.mock.callCount(), 1, 'December starts at zero');
+});
+
+test('room: a failed report keeps the batch until the next multiple', async t => {
+  const env = fakeEnv(), { code: c } = (await call(env, '/lab-api/club/make', { name: 'Crew', k: KEY(1) })).body;
+  const spend = t.mock.method(env.BOARD.get('club:count'), 'roomSpend'), error = new Error('report failed');
+  const log = t.mock.method(console, 'error', () => {});
+  spend.mock.mockImplementationOnce(() => { throw error; });
+  await polls(env, c, 399);
+  assert.deepEqual(log.mock.calls.map(x => x.arguments), [[error]]);
+  assert.equal(spend.mock.callCount(), 1);
+  await polls(env, c, 1);
+  assert.deepEqual(spend.mock.calls.map(x => x.arguments), [['2026-11', 200], ['2026-11', 400]]);
+});
+
+test('room: a pending report holds the next poll but a last leave still clears storage and the alarm', async t => {
+  const env = fakeEnv(), k = KEY(1), { code: c } = (await call(env, '/lab-api/club/make', { name: 'Crew', k })).body;
+  const club = env.BOARD.get('club:' + c), st = storageOf(club), reply = Promise.withResolvers();
+  const spend = t.mock.method(env.BOARD.get('club:count'), 'roomSpend', () => reply.promise);
+  await polls(env, c, 199);
+  const reporting = club.clubRoom(k, DAY1), next = club.clubRoom(k, DAY1);
+  assert.equal(spend.mock.callCount(), 1);
+  assert.equal((await call(env, '/lab-api/club/leave', { c, k })).status, 200);
+  reply.resolve(true);
+  assert.equal((await reporting).ok, true);
+  assert.deepEqual(await next, { ok: false, why: 'none' });
+  assert.deepEqual(st.tables(), []);
+  assert.equal(st.alarm, null);
+});
+
 test('room: members only; who is here by label; a quiet look is not listed; presence fades', async () => {
   const env = fakeEnv(), code = (await call(env, '/lab-api/club/make', { name: 'Room crew', k: KEY(1) })).body.code;
   await call(env, '/lab-api/club/join', { c: code, k: KEY(2) });
