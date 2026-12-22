@@ -366,11 +366,11 @@ body {
   scroll-margin-block: 60px;
 }
 @media (max-width: 899px) {
-  /* Keep the cooks still throughout practice. Below the fixed 180px of controls,
-     reserve 380px for wrapped forecasts on short phones and 440px when possible. */
+  /* Below the fixed 180px of controls, aim for 380–440px for forecasts.
+     Let the sheet scroll before the cooks' scene shrinks below 96px. */
   .people-service:has(.teaching-cue) {
     --practice-height: calc(100dvh - var(--notice-height, 0px));
-    --scene-min: clamp(48px, calc(var(--practice-height) - 560px), 180px);
+    --scene-min: clamp(96px, calc(var(--practice-height) - 560px), 180px);
     --scene: clamp(var(--scene-min), calc(var(--practice-height) - 620px), 40dvh);
   }
   .people-service [data-tutorial-step="ask"] {

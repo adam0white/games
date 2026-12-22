@@ -279,19 +279,17 @@ test('replaying practice from the saved-game title points to Resume', async ({ p
   await page.locator('[data-tutorial-skip]').click();
 });
 
-for (const viewport of [
-  { width: 390, height: 844 },
-  { width: 360, height: 640 },
-]) {
-  test(`first-night practice shows every job and forecast without scrolling at ${viewport.width}×${viewport.height}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(viewport);
-    await checkForecasts(page);
-  });
-}
+test('first-night practice shows every job and forecast without scrolling at 390×844', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkForecasts(page, false);
+});
 
-async function checkForecasts(page: Page) {
+test('first-night practice keeps cooks tappable and lets jobs scroll at 360×640', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await checkForecasts(page, true);
+});
+
+async function checkForecasts(page: Page, allowScroll: boolean) {
   await page.goto('/');
   // Keep the first-visit notice in place if a slow run outlasts its four-second dismissal delay.
   const notice = page.locator('#recording-footer .lk-telemetry-notice');
@@ -302,10 +300,13 @@ async function checkForecasts(page: Page) {
   await page.locator('#open-service').click();
   await page.locator('#pause').click();
   await page.evaluate(() => document.fonts.ready);
-  const cooks = page.locator('[data-pick]');
+  await expect(notice).toBeVisible();
+  await expectPracticeInView(page, 'crew');
+  expect((await page.locator('#scene').boundingBox())?.height).toBeGreaterThanOrEqual(96);
+  const cooks = page.locator('#scene .name[data-cook]');
   await expect(cooks).toHaveCount(2);
   for (const cook of await cooks.all()) {
-    await cook.click();
+    await cook.tap();
     const jobs = page.locator('.verbs [data-v]');
     await expect(jobs).toHaveCount(5);
     // Forecasts replace placeholders one at a time and can make either row taller.
@@ -313,6 +314,7 @@ async function checkForecasts(page: Page) {
     await expect(notice).toBeVisible();
     await expectPracticeInView(page, 'ask');
     for (const job of await jobs.all()) {
+      if (allowScroll) await job.scrollIntoViewIfNeeded();
       await expect(job).toBeInViewport({ ratio: 1 });
       await expect(job.locator('.h')).toBeInViewport({ ratio: 1 });
     }

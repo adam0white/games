@@ -581,8 +581,23 @@ it('returns from People across games to the paused game menu', async () => {
 });
 it('holds the clock for the single top-bar info and menu without simulation inputs', async () => {
   const { useWatch } = await import('./useWatch.ts');
+  const frame: Frame = {
+    ...dusk,
+    phase: 'night',
+    moment: {
+      id: 2,
+      kind: 'waver',
+      who: 'kian',
+      section: 'gate',
+      opened: 0,
+      until: 2,
+      text: 'Kian looks back.',
+      options: [{ id: 'let', label: 'Let Kian go' }],
+    },
+  };
+  const input = vi.fn();
   vi.mocked(useWatch).mockReturnValue({
-    frame: { ...dusk, phase: 'night' },
+    frame,
     runIdentity: 1,
     inputPending: false,
     speed: 'watch',
@@ -591,7 +606,7 @@ it('holds the clock for the single top-bar info and menu without simulation inpu
     shelf: [],
     saving: true,
     current: 'new',
-    actions,
+    actions: { ...actions, input },
   });
   const container = document.createElement('div');
   document.body.append(container);
@@ -603,21 +618,29 @@ it('holds the clock for the single top-bar info and menu without simulation inpu
   expect(notice?.previousElementSibling?.tagName).toBe('MAIN');
   expect(container.querySelectorAll('.w-speed[aria-pressed]')).toHaveLength(3);
   const popover = container.querySelector('.w-info-content');
+  const silence = requireValue(container.querySelector<HTMLButtonElement>('.w-moment-let'));
   await act(() => {
     const toggle = new Event('toggle');
     Object.defineProperty(toggle, 'newState', { value: 'open' });
     popover?.dispatchEvent(toggle);
   });
   expect(actions.hold).toHaveBeenLastCalledWith(true);
+  expect(silence.closest('fieldset[disabled]')).toBeTruthy();
   await act(() => {
     const toggle = new Event('toggle');
     Object.defineProperty(toggle, 'newState', { value: 'closed' });
     popover?.dispatchEvent(toggle);
   });
   expect(actions.hold).toHaveBeenLastCalledWith(false);
+  expect(silence.closest('fieldset[disabled]')).toBeNull();
+  expect(input).not.toHaveBeenCalled();
+  await act(() => silence.click());
+  expect(input).toHaveBeenCalledWith({ k: 'answer', id: 2, choice: 'silence' });
+  expect(container.querySelector('.w-moment-let')).toBe(silence);
   const menu = requireValue(container.querySelector<HTMLButtonElement>('.w-chronicle'));
   await act(() => menu.click());
   expect(actions.hold).toHaveBeenLastCalledWith(true);
+  expect(silence.closest('fieldset[disabled]')).toBeTruthy();
   await act(() => menu.click());
   expect(actions.hold).toHaveBeenLastCalledWith(false);
   const pause = requireValue(container.querySelector<HTMLButtonElement>('.w-speeds .w-pause'));
@@ -626,6 +649,7 @@ it('holds the clock for the single top-bar info and menu without simulation inpu
   expect(actions.hold).toHaveBeenLastCalledWith(true);
   expect(container.querySelector('.w-where')?.textContent).toContain('Paused');
   expect(pause.textContent).toBe('Resume');
+  expect(silence.closest('fieldset[disabled]')).toBeTruthy();
   expect(container.querySelector('.w-mapwrap')?.hasAttribute('inert')).toBe(true);
   expect(container.querySelector('.w-bellbtn')?.closest('fieldset[disabled]')).toBeTruthy();
   await act(() => menu.click());
@@ -635,6 +659,9 @@ it('holds the clock for the single top-bar info and menu without simulation inpu
   expect(actions.hold).toHaveBeenLastCalledWith(false);
   expect(container.querySelector('.w-mapwrap')?.hasAttribute('inert')).toBe(false);
   expect(container.querySelector('.w-bellbtn')?.closest('fieldset[disabled]')).toBeNull();
+  frame.moment = null;
+  await act(() => root.render(createElement(App)));
+  expect(container.querySelector('.w-moment')).toBeNull();
   await act(() => root.unmount());
   container.remove();
 });

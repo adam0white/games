@@ -248,10 +248,11 @@ export function App() {
         : '';
   const [restingIn, setRestingIn] = useState('');
   const resting = pauseKey !== '' && restingIn === pauseKey;
+  const held = menu || info || title || feedback || detail !== null || farewell !== null || resting;
 
   useEffect(() => {
-    actions.hold(menu || info || title || feedback || detail !== null || farewell !== null || resting);
-  }, [menu, info, title, feedback, detail, farewell, resting, actions]);
+    actions.hold(held);
+  }, [held, actions]);
 
   const previousPhase = useRef(phase);
   const ready = frame !== null;
@@ -742,7 +743,7 @@ export function App() {
                 <NightPanel
                   frame={frame}
                   actions={actions}
-                  paused={resting}
+                  paused={held}
                   selected={selected}
                   onClose={() => setSelected(null)}
                   onSelect={setSelected}
@@ -1584,13 +1585,11 @@ function MomentCard({
   seconds,
   ropeSnapped,
   actions,
-  onLet,
 }: {
   m: Moment;
   seconds: number | null;
   ropeSnapped: boolean;
   actions: WatchActions;
-  onLet: () => void;
 }) {
   // F-1596: a moment opened before the rope snapped still lists the bell; it cannot ring now, so it goes.
   const options = ropeSnapped ? m.options.filter((o) => o.id !== 'bell') : m.options;
@@ -1623,10 +1622,7 @@ function MomentCard({
       <button
         type="button"
         className="w-moment-let"
-        onClick={() => {
-          actions.input({ k: 'answer', id: m.id, choice: 'silence' });
-          onLet();
-        }}
+        onClick={() => actions.input({ k: 'answer', id: m.id, choice: 'silence' })}
       >
         …or say nothing. The watcher decides without your advice.
       </button>
@@ -1653,10 +1649,8 @@ export function NightPanel({
   onHelper?: (open: boolean) => void;
   onRequest?: WatchActions['input'];
 }) {
-  const [dismissedMoment, setDismissedMoment] = useState<number | null>(null);
   // The one who is deciding is met with the decision, not with their panel.
-  const deciding =
-    frame.moment && frame.moment.id !== dismissedMoment && frame.moment.who === selected ? selected : null;
+  const deciding = frame.moment?.who === selected ? selected : null;
   const who = frame.watchers.find((w) => w.id === selected && w.id !== deciding);
   const [release, setRelease] = useState<{ id: number; who: WatcherId } | null>(null);
   const released =
@@ -1694,12 +1688,13 @@ export function NightPanel({
   return (
     <fieldset className="w-night" disabled={paused}>
       <div className="lk-sheet-body" ref={body} hidden={Boolean(who?.account)}>
-        {frame.moment && frame.moment.id !== dismissedMoment ? (
-          <NightMoment
-            frame={frame}
+        {frame.moment ? (
+          <MomentCard
+            key={frame.moment.id}
+            m={frame.moment}
+            seconds={frame.decisionSeconds}
+            ropeSnapped={frame.rope.snapped}
             actions={momentActions}
-            dismissed={dismissedMoment}
-            onDismiss={setDismissedMoment}
           />
         ) : (
           <>
@@ -2062,32 +2057,6 @@ function NightAccount({
         </footer>
       ) : null}
     </>
-  );
-}
-
-/** A decision occupies the sheet body; the scene and the action row keep their own space. */
-function NightMoment({
-  frame,
-  actions,
-  dismissed,
-  onDismiss,
-}: {
-  frame: Frame;
-  actions: WatchActions;
-  dismissed: number | null;
-  onDismiss: (id: number) => void;
-}) {
-  const m = frame.moment;
-  if (!m || m.id === dismissed) return null;
-  return (
-    <MomentCard
-      key={m.id}
-      m={m}
-      seconds={frame.decisionSeconds}
-      ropeSnapped={frame.rope.snapped}
-      actions={actions}
-      onLet={() => onDismiss(m.id)}
-    />
   );
 }
 
