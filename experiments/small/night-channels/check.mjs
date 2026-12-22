@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import * as sim from './sim.js';
 import { par, PARS } from './plan.js';
 import { tables } from './words.js';
+import { polish } from './check-polish.mjs';
 
 const shots = process.env.SHOTS || '/private/tmp/night-r4-review/channels';
 const experiments = resolve(import.meta.dirname, '../..');
@@ -575,7 +576,7 @@ async function run(name, engine, profile, origin) {
 }
 
 const selected = process.argv[2];
-if (selected && !profiles.some(([name]) => name === selected)) throw new Error('Expected webkit or chromium');
+if (selected && selected !== 'polish' && !profiles.some(([name]) => name === selected)) throw new Error('Expected webkit, chromium or polish');
 await mkdir(shots, { recursive: true });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 try {
@@ -588,8 +589,10 @@ try {
       console.error(name, error);
     }
   }
+  // The 2026-12-22 polish round's own checks (check-polish.mjs), on Chromium. `node check.mjs polish` runs only these.
+  if (selected !== 'webkit') await polish(chromium, 'http://127.0.0.1:' + server.address().port);
   // Keys only (kit/keys.js): Tab to the garden; Space puts the spade down at the spring, arrows dig, Space lifts it.
-  if (selected !== 'webkit') try { await keyPlay(chromium, `http://127.0.0.1:${server.address().port}/small/night-channels/`, async page => {
+  if (selected !== 'webkit' && selected !== 'polish') try { await keyPlay(chromium, `http://127.0.0.1:${server.address().port}/small/night-channels/`, async page => {
     await tabTo(page, '#garden'); await keyShown(page, '#garden'); const r0 = await page.evaluate(() => channelView().state.remaining);
     const spade = () => page.evaluate(() => document.querySelector('#garden').getAttribute('aria-description').startsWith('Spade down.'));
     assert.equal(await spade(), false, 'the spade starts up');

@@ -438,7 +438,7 @@ function thirst(ctx, c, x, y, p) {
 
 // Short motion for each player action. `clock` runs while the garden is on screen; reduced motion keeps
 // the colour change and drops the movement.
-const LIFE = { cut:.55, refuse:.4, wet:.9, bloom:1.2, win:1.6 };
+const LIFE = { cut:.55, refuse:.4, wet:.9, bloom:1.2, win:1.6, reach:.6, finale:7 };
 function effect(ctx, s, f, clock, reduced) {
   const u = (clock - f.at) / LIFE[f.kind];
   if (u < 0 || u >= 1) return;
@@ -466,6 +466,22 @@ function effect(ctx, s, f, clock, reduced) {
       const a = j * TAU / 12 + hash(f.i, j) * .4, r = reduced ? .5 : .25 + .9 * u;
       ctx.globalAlpha = 1 - u;
       ellipse(ctx, x + Math.cos(a) * r, y - .2 + Math.sin(a) * r - (reduced ? 0 : .3 * u), .07, .045, j % 3 ? '#f4c77d' : '#eb9c78', a);
+    }
+  } else if (f.kind === 'reach') {
+    // The head of the water arriving in a new stretch of channel: one small ripple.
+    ctx.globalAlpha = .55 * (1 - u);
+    ctx.strokeStyle = '#d2fff0'; ctx.lineWidth = .028;
+    ctx.beginPath(); ctx.ellipse(x, y, reduced ? .26 : .1 + .26 * u, reduced ? .2 : .08 + .2 * u, 0, 0, TAU); ctx.stroke();
+  } else if (f.kind === 'finale') {
+    // The last of the thirty gardens: fireflies rise over the whole hillside and drift, for seven seconds.
+    for (let j = 0; j < 46; j++) {
+      const born = hash(j, 610) * .55, v = (u - born) / (1 - born);
+      if (v <= 0 || v >= 1) continue;
+      const fx = hash(j, 611) * s.cols + (reduced ? 0 : Math.sin(v * 5 + j) * .35);
+      const fy = s.rows * (1.02 - hash(j, 612) * .25) - (reduced ? hash(j, 613) : v) * s.rows * (.55 + hash(j, 613) * .5);
+      const glow = Math.sin(Math.PI * v) * (reduced ? .8 : .65 + .35 * Math.sin(v * 31 + j));
+      ctx.globalAlpha = .22 * glow; ellipse(ctx, fx, fy, .13, .13, '#fff5c5');
+      ctx.globalAlpha = .95 * glow; ellipse(ctx, fx, fy, .035, .035, j % 4 ? '#fff5c5' : '#ffd98a');
     }
   } else if (f.kind === 'win') {
     for (const b of s.beds) {

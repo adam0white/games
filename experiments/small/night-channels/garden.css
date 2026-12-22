@@ -55,7 +55,7 @@ footer { border-top:1px solid var(--line) }
 .next { font-size:13px;display:flex;align-items:center;min-width:0;white-space:nowrap }
 #nextText { overflow:hidden;text-overflow:ellipsis }
 .text-button { white-space:nowrap }
-#saveStatus:not(:empty),#dailyBest { display:block;color:var(--muted);font-size:12px;letter-spacing:0;margin:4px 0 }
+#saveStatus:not(:empty),#dailyBest,#tally { display:block;color:var(--muted);font-size:12px;letter-spacing:0;margin:4px 0 }
 [hidden] { display:none!important }
 .screen { position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:12px;background:#091810b8;z-index:5 }
 .screen.on { display:flex }
@@ -98,3 +98,17 @@ button:active { transform:scale(.94) }
 @media (prefers-reduced-motion: reduce) { button,button:active { transition:none;transform:none } .pop,.shake,#garden.fresh { animation:none } }
 @media(max-height:660px) { .card { padding:14px 18px 14px } .card-mark { display:none } .card h2 { font-size:28px;margin:0 0 10px } #levels button { min-height:40px } }
 #lang { display:inline-flex;align-items:center;gap:6px } /* kit/lang.js: globe and the code of the language a tap switches to */
+/* 2026-12-22: the fewest-cuts mark, the tally under the thirty, the wild gardens and the settings card. */
+#levels button.fewest::after { content:"✦";font-size:10px;color:#fff1ba }
+#tally { margin:7px 0 0 }
+.picks { display:flex;gap:6px }
+.picks button { flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+#panel .setting { margin:0 0 12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;text-align:left }
+#panel .setting b { flex:0 0 4.2em;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase }
+#panel .setting br { display:none }
+#panel .setting button { flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:3px;font-size:14px;padding:0 4px }
+#panel .setting button.on { border-color:var(--bud);color:var(--bud);background:#efb47918 }
+#panel .setting small { flex:1 0 100%;color:var(--muted);font-size:12px;font-weight:400;letter-spacing:0;line-height:1.3 }
+#retry.call { color:var(--bud);border-color:var(--bud);animation:call 1.1s ease-in-out infinite }
+@keyframes call { 50% { box-shadow:0 0 0 7px #efb47933 } }
+@media (prefers-reduced-motion: reduce) { #retry.call { animation:none } }

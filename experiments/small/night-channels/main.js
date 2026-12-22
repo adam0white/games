@@ -1,7 +1,7 @@
 import { create, dig, tick, GARDENS } from './sim.js';
 import { render, geometry } from './render.js';
 import { stroke, crossed } from './stroke.js';
-import { par as findPar, wetNetwork, PARS, cutsNeeded, thirstWatch } from './plan.js';
+import { par as findPar, fewest as findFewest, wetNetwork, PARS, FEWEST, cutsNeeded, thirstWatch } from './plan.js';
 import { t, lang, apply, setLang } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { sharedDay } from '../../kit/daily.js';
@@ -15,6 +15,7 @@ import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { langLabel } from '../../kit/lang.js';
+import { settings } from '../../kit/settings.js';
 
 playZoom({ surface: '#garden' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const get = id => document.getElementById(id);
@@ -24,8 +25,10 @@ const key = 'night-channels:save';
 // Per-garden fewest cuts, added with gardens 11-30. The old save key keeps its format.
 const bestKey = 'night-channels:gardens';
 const query = new URLSearchParams(location.search);
-const look = query.get('look') === 'clay' ? 'clay' : 'moon';
-document.documentElement.dataset.look = look;
+// The palette and the water's pace are settings (kit/settings.js, made below once the recorder exists).
+let look = 'moon';
+// Wild gardens, open once garden 30 has flowered: an endless row of generated gardens. Fewest cuts per wild garden.
+const wildKey = 'night-channels:wild';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const number = n => String(n).padStart(2,'0');
 // The daily's day: the phone's date until kit/daily.js SHARED_DAY_FROM, the UTC date from then on (one day for every daily).
@@ -43,8 +46,8 @@ let saved = load();
 const dailyBests = new Map();
 let gardenBests = readBests();
 let saveFailed = false;
-function readBests() {
-  const raw = readJson(bestKey, {});
+function readBests(from = bestKey) {
+  const raw = readJson(from, {});
   const out = {};
   for (const [k, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) if (Number.isInteger(v) && v >= 0) out[k] = v;
   return out;
@@ -85,33 +88,43 @@ const pars = new Map();
 let planner = null;
 try {
   planner = new Worker(new URL('./par-worker.js', import.meta.url), { type: 'module' });
-  planner.onmessage = ({ data }) => { pars.set(data.id, data.cuts); update(); };
+  planner.onmessage = ({ data }) => { pars.set(data.id, { cuts: data.cuts, fewest: data.fewest ?? null }); update(); };
   planner.onerror = () => { planner = null; for (const [id, v] of pars) if (v === undefined) pars.delete(id); update(); };
 } catch { planner = null; }
-function parOf(n, date) {
-  if (!date) return PARS[n - 1] ?? null;
+function planned(n, date) {
   const id = 'd' + n + ':' + date;
   if (!pars.has(id)) {
     if (planner) { pars.set(id, undefined); planner.postMessage({ id, level: n, date }); }
-    else pars.set(id, findPar({ create, dig, tick }, n, date)?.cuts ?? null);
+    else pars.set(id, { cuts: findPar({ create, dig, tick }, n, date)?.cuts ?? null, fewest: findFewest({ create, dig, tick }, n, date)?.cuts ?? null });
   }
   return pars.get(id) ?? null;
 }
-let level = saved.unlocked, day = null, state = create(level), screen = 'play';
+const parOf = (n, date) => date ? planned(n, date)?.cuts ?? null : PARS[n - 1] ?? null;
+// The fewest cuts any route can use (plan.js fewest): null while unknown or when the rules do not confirm it.
+const fewOf = (n, date) => date ? planned(n, date)?.fewest ?? null : FEWEST[n - 1] ?? null;
+let level = saved.unlocked, day = null, wild = 0, state = create(level), screen = 'play';
+// What the generator is seeded with: a date for the daily, 'wild/N' for a wild garden, nothing for the thirty.
+const seedOf = () => day ?? (wild ? 'wild/' + wild : null);
+let wildBests = readBests(wildKey);
+const wildOpen = () => gardenBests[GARDENS] !== undefined;
+const wildNext = () => 1 + Math.max(0, ...Object.keys(wildBests).map(Number).filter(Number.isInteger));
+const bestNow = () => day ? bestOn(day) : wild ? wildBests[wild] ?? null : gardenBests[level] ?? null;
 let pointer = null, previous = null, lastSound = -Infinity, line = null;
 let elapsed = 0, carry = 0, lastFrame = null, blooms = 0, clock = 0;
 let touched = false, connected = false, lastCutTick = 0, lastCutAt = -Infinity, hurry = false;
-let wet = new Set(), bloomed = new Set(), effects = [], shared = '', status = '', wonAt = null;
+let wet = new Set(), bloomed = new Set(), reached = new Set(), effects = [], shared = '', status = '', wonAt = null;
+let wonPainted = false, paints = 0;
 // A short buzz where the phone has one (Android); silent elsewhere.
 const buzz = pattern => { try { if (!reduced.matches) navigator.vibrate?.(pattern); } catch {} };
-const show = screens(['paused','selection'], name => {
+const cards = { paused:'resume', selection:'return', options:'optionsBack' };
+const show = screens(Object.keys(cards), name => {
   screen = name;
   // hidden follows the cards, so the kit sees no open dialog and hands focus to the board after a key press (review F16).
-  get('paused').hidden = name !== 'paused'; get('selection').hidden = name !== 'selection';
-  const modal = name === 'paused' || name === 'selection';
+  for (const id of Object.keys(cards)) get(id).hidden = name !== id;
+  const modal = name in cards;
   document.querySelector('main').inert = modal;
   get('pause').hidden = name === 'won';
-  if (modal) get(name === 'paused' ? 'resume' : 'return').focus({preventScroll:true});
+  if (modal) get(cards[name]).focus({preventScroll:true});
 });
 
 // Sound and motion for every player action. Motion is drawn on the canvas (render.js) or by CSS on buttons.
@@ -132,15 +145,30 @@ const feel = {
   },
   wet(i) { effects.push({ kind:'wet', i, at:clock }); audio.tone(988,.14,.03,'sine',180); buzz(10); },
   bloom(i) { effects.push({ kind:'bloom', i, at:clock }); audio.tone(523,.5,.050,'sine'); audio.tone(784,.62,.034,'sine'); pulse('bloom'); buzz([18, 50, 18]); },
-  win() {
+  // The head of the water entering a new stretch of channel: a ripple there and one soft note, each a step up a
+  // five-note scale, so a long channel filling plays a longer run. At most one note every 70 ms.
+  reach(i) {
+    effects.push({ kind:'reach', i, at:clock });
+    const now = performance.now();
+    if (now - lastReach < 70) return;
+    lastReach = now;
+    audio.tone(SCALE[reachStep++ % SCALE.length], .26, .016, 'sine', 12);
+  },
+  // fewest: this win used the fewest cuts there are. finale: the last of the thirty gardens has flowered.
+  win({ fewest = false, finale = false } = {}) {
     effects.push({ kind:'win', i:state.source, at:clock });
+    if (finale) effects.push({ kind:'finale', i:state.source, at:clock, life:7 });
     wonAt = clock;
-    buzz([25, 60, 25, 60, 45]);
-    [523, 659, 784, 1046].forEach((f, k) => setTimeout(() => audio.tone(f, .7, .04, 'sine'), 110 * k));
+    buzz(finale ? [25, 60, 25, 60, 25, 60, 80] : [25, 60, 25, 60, 45]);
+    const notes = finale ? [523, 659, 784, 1046, 784, 1046, 1318, 1568] : fewest ? [523, 659, 784, 1046, 1318] : [523, 659, 784, 1046];
+    notes.forEach((f, k) => setTimeout(() => audio.tone(f, .7, .04, 'sine'), 110 * k));
+    if (fewest || finale) setTimeout(() => audio.tone(2093, .9, .018, 'sine'), 110 * notes.length);
     pulse('result');
   },
   button() { audio.tone(660,.05,.025,'sine',120); },
 };
+const SCALE = [392, 440, 523, 587, 659, 784, 880, 1046, 1175, 1318];
+let lastReach = -Infinity, reachStep = 0;
 function pulse(id, kind = 'pop') {
   const el = get(id);
   if (!el || reduced.matches) return;
@@ -155,42 +183,49 @@ function isolatedBed() {
   const open = wetNetwork(state);
   return state.beds.some(i => !open.has(i));
 }
-const parNow = () => parOf(level, day);
+const parNow = () => parOf(level, seedOf());
+const fewNow = () => fewOf(level, seedOf());
 function folio() {
-  return day ? t('folioDaily', { date: day }) : t('folio', { n: number(level), total: GARDENS });
+  return day ? t('folioDaily', { date: day }) : wild ? t('folioWild', { n: wild }) : t('folio', { n: number(level), total: GARDENS });
 }
 function update() {
   get('folio').textContent = folio();
-  get('gardenName').textContent = day ? t('dailyName') : t('t' + level);
+  get('gardenName').textContent = day ? t('dailyName') : wild ? t('wildName') : t('t' + level);
   get('cuts').textContent = state.remaining;
   get('bloom').textContent = blooms + ' / ' + state.beds.length;
   get('sound').textContent = saved.sound ? t('soundOn') : t('soundOff');
   get('sound').setAttribute('aria-pressed', String(saved.sound));
   get('next').hidden = !state.won;
   get('openList').hidden = state.won;
-  get('nextText').textContent = !day && level < GARDENS ? t('nextNamed', { name: t('t' + (level + 1)) }) : t('gardens');
-  get('daily').hidden = Boolean(day);
+  get('nextText').textContent = wild ? t('nextWild', { n: wild + 1 }) : !day && level < GARDENS ? t('nextNamed', { name: t('t' + (level + 1)) }) : t('gardens');
+  get('daily').hidden = day === today(); // a linked earlier day keeps the way to today's garden
   get('share').hidden = !(day && state.won);
   get('shareText').textContent = shared || t('share');
   const result = get('result');
-  const spent = state.budget - state.remaining, p = parNow();
+  const spent = state.budget - state.remaining, p = parNow(), f = fewNow(), b = bestNow();
   result.classList.toggle('won', state.won);
-  if (state.won) result.textContent = p === null ? t('wonPar', { n: spent, par: '–' })
+  if (state.won) result.textContent = f !== null && spent <= f ? t('wonFewest', { n: spent })
+    : p === null ? t('wonPar', { n: spent, par: '–' })
     : spent < p ? t('underPar', { n: spent, d: p - spent }) : t('wonPar', { n: spent, par: p });
   else if (state.remaining === 0 ? isolatedBed() : touched && cutsNeeded(state) > state.remaining) result.textContent = t('isolated');
-  else if (said && performance.now() < saidUntil) result.textContent = t(said);
+  else if (said && performance.now() < saidUntil) result.textContent = saidText ?? t(said);
   else if (thirsty()) result.textContent = t('thirsty');
   else if (state.remaining === 0 && !hurry) result.textContent = t('waitOrReplant');
   else if (hurry) result.textContent = t('running');
-  else if (!touched && day && bestOn(day) !== null) result.textContent = t('bestCuts', { n: bestOn(day), par: p ?? '–' });
+  // Before the first cut: the target. Par at first; once par is made, the fewest cuts there are, if that is fewer.
+  else if (!touched && b !== null && f !== null && b <= f) result.textContent = t('bestDone', { n: b });
+  else if (!touched && b !== null && f !== null && p !== null && b <= p) result.textContent = t('bestFewest', { n: b, f });
+  else if (!touched && b !== null && (day || wild || b > (p ?? Infinity))) result.textContent = t('bestCuts', { n: b, par: p ?? '–' });
   else if (!touched && p !== null) result.textContent = t('parOnly', { par: p });
   else result.textContent = '';
+  // A garden that cannot flower any more points at Replant.
+  get('retry').classList.toggle('call', !state.won && [t('isolated'), t('thirsty')].includes(result.textContent));
 }
 // A short word after a refused cut, for 1.6 seconds.
-let said = null, saidUntil = 0;
-function say(word) {
-  if (said === word && performance.now() < saidUntil) return;
-  said = word; saidUntil = performance.now() + 1600;
+let said = null, saidText = null, saidUntil = 0;
+function say(word, text = null) {
+  if (said === word && saidText === text && performance.now() < saidUntil) return;
+  said = word; saidText = text; saidUntil = performance.now() + 1600;
   update();
   setTimeout(() => { if (performance.now() >= saidUntil) update(); }, 1650);
 }
@@ -201,7 +236,7 @@ function thirsty() {
   return thirst.check(state, connected, lastCutTick);
 }
 function words() {
-  apply(); keyTip.update();
+  apply(); keyTip.update(); drawOptions();
   langLabel(get('lang'), lang());
   document.title = t('title');
   get('title').innerHTML = t('titleHtml');
@@ -217,16 +252,47 @@ function lift() {
 // Play recording for the game lab: one run is one garden, from the first cut to bloom, replant or leaving it.
 const rec = home(lab('night-channels', { lang, notice: 'b' }), { back: ['#paused .card', '#selection .card'], lang });
 mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
+// Player settings, each with today's behaviour as its default (owner, 2026-11-27; beads lab-864i F17, lab-cw1):
+// look, the palette, which only ?look=clay reached before; pace, whether the water hurries once every bed is joined;
+// cuts, whether the thirty gardens give spare cuts (as always) or exactly par.
+const set = settings('night-channels', {
+  look: { values: ['moon', 'clay'], def: 'moon' },
+  pace: { values: ['fast', 'steady'], def: 'fast' },
+  // A harder way through the thirty: no spare cuts, the budget is par. The daily and the wild gardens keep theirs.
+  cuts: { values: ['spare', 'par'], def: 'spare' },
+}, { rec });
+// ?look=clay still opens the terracotta palette, as a press on the setting would, so the panel shows it.
+if (['moon', 'clay'].includes(query.get('look'))) set.quiet(() => set.set('look', query.get('look')));
+look = set.get('look');
+document.documentElement.dataset.look = look;
+const drawOptions = set.panel(get('panel'), {
+  label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: (id, v) => id === 'look' ? null : t('what_' + id + '_' + v),
+  onChange: (id, v) => {
+    if (id === 'look') { look = v; document.documentElement.dataset.look = v; wonPainted = false; paint(); }
+    // A garden not yet cut takes the new budget at once; one under way keeps the budget it started with.
+    if (id === 'cuts' && !touched && !state.won) { tighten(); update(); }
+  },
+});
 let running = false;
+tighten(); // the garden the page opened on
+
 function recEnd(outcome) {
   if (!running) return;
   running = false;
-  rec.end(outcome, { garden: level, daily: Boolean(day), cuts: state.budget - state.remaining, budget: state.budget, par: parNow(), bloomed: blooms, beds: state.beds.length, secs: Math.round(elapsed * 10) / 10 });
+  rec.end(outcome, { garden: level, daily: Boolean(day), ...(wild ? { wild } : {}), cuts: state.budget - state.remaining, budget: state.budget, par: parNow(), bloomed: blooms, beds: state.beds.length, secs: Math.round(elapsed * 10) / 10 });
 }
-function start(n, date = null) {
+// Under the "par" cuts setting a garden of the thirty starts with exactly par cuts.
+function tighten() {
+  if (seedOf()) return;
+  const full = create(level).budget;
+  state.budget = state.remaining = set.get('cuts') === 'par' ? Math.min(full, PARS[level - 1] ?? full) : full;
+}
+function start(n, date = null, w = 0) {
   recEnd(state.won ? 'won' : state.remaining === 0 ? 'lost' : 'quit');
   lift();
-  level = n; day = date; state = create(n,date); touched = false; blooms = 0;
+  level = n; day = date; wild = date ? 0 : w; state = create(n, seedOf()); tighten(); touched = false; blooms = 0;
+  wonPainted = false; reachStep = 0;
+  reached = new Set(state.cells.flatMap((c, i) => c.water > .02 ? [i] : []));
   elapsed = carry = 0; lastFrame = null; connected = false; lastCutTick = 0; lastCutAt = -Infinity; hurry = false;
   wet = new Set(); bloomed = new Set(); effects = []; shared = ''; wonAt = null; thirst.reset();
   connected = state.beds.every(i => wetNetwork(state).has(i));
@@ -242,6 +308,10 @@ function win() {
     const cuts = Math.min(spent, bestOn(day) ?? Infinity);
     dailyBests.set(day, cuts);
     reportSave(writeJson(key + ':best:' + day, cuts));
+  } else if (wild) {
+    wildBests = lowest(readBests(wildKey), wildBests);
+    wildBests[wild] = Math.min(spent, wildBests[wild] ?? Infinity);
+    reportSave(writeJson(wildKey, wildBests));
   } else {
     saved.unlocked = Math.max(saved.unlocked, Math.min(GARDENS, level + 1));
     if (level === 10) saved.completed = true;
@@ -250,10 +320,10 @@ function win() {
     gardenBests[level] = Math.min(spent, gardenBests[level] ?? Infinity);
     reportSave(writeJson(bestKey, gardenBests) && unlockSaved);
   }
-  rec.event('garden-complete', { garden: level, daily: Boolean(day), cuts: spent, budget: state.budget, par: parNow() });
+  rec.event('garden-complete', { garden: level, daily: Boolean(day), ...(wild ? { wild } : {}), cuts: spent, budget: state.budget, par: parNow(), fewest: fewNow() });
   if (day) rec.event('daily-finished', { cuts: spent, par: parNow() });
   recEnd('won');
-  feel.win();
+  feel.win({ fewest: fewNow() !== null && spent <= fewNow(), finale: !day && !wild && level === GARDENS });
   show('won');
   update();
 }
@@ -262,6 +332,7 @@ function pause() {
   lift(); audio.hold(); show('paused'); update();
 }
 function back() {
+  if (screen === 'options') { show('paused'); return; }
   if (screen !== 'selection' && screen !== 'paused') return;
   lastFrame = null;
   show(state.won ? 'won' : 'play'); audio.release(); audio.unlock(); update();
@@ -271,32 +342,41 @@ function back() {
 function choose() {
   lift(); audio.hold();
   gardenBests = lowest(readBests(), gardenBests);
-  const list = get('levels');
+  wildBests = lowest(readBests(wildKey), wildBests);
+  const list = get('levels'), tally = { done: 0, par: 0, few: 0 };
   list.replaceChildren();
   for (let i=1; i<=GARDENS; i++) {
     const button = document.createElement('button');
     button.textContent = number(i); button.disabled = i > saved.unlocked;
     const finished = i < saved.unlocked || (saved.completed && i <= 10) || gardenBests[i] !== undefined;
     const atPar = gardenBests[i] !== undefined && parOf(i) !== null && gardenBests[i] <= parOf(i);
+    const atFewest = gardenBests[i] !== undefined && gardenBests[i] <= FEWEST[i - 1];
     button.classList.toggle('completed', finished);
     button.classList.toggle('par', atPar);
-    button.setAttribute('aria-label', t('gardenLabel', { n: i, name: t('t' + i) }) + (finished ? t('gardenDone') : '') + (atPar ? t('gardenPar') : ''));
-    button.setAttribute('aria-current', String(!day && i === level));
+    button.classList.toggle('fewest', atFewest);
+    button.setAttribute('aria-label', t('gardenLabel', { n: i, name: t('t' + i) }) + (finished ? t('gardenDone') : '') + (atFewest ? t('gardenFewest') : atPar ? t('gardenPar') : ''));
+    button.setAttribute('aria-current', String(!day && !wild && i === level));
+    tally.done += finished; tally.par += atPar; tally.few += atFewest;
     button.onclick = () => { feel.button(); start(i); };
     list.append(button);
   }
   const record = bestOn(today());
   get('dailyBest').textContent = record !== null ? t('bestToday', { n: record }) : t('bestDevice');
+  // What the thirty add up to, and what finishing them opens: the wild gardens.
+  get('tally').textContent = (tally.done === GARDENS ? t('allBloom') + ' ' : '') + t('tally', { ...tally, total: GARDENS });
+  get('pickWild').hidden = !wildOpen();
+  get('pickWildText').textContent = t('wildNext', { n: wildNext() });
   show('selection');
   list.querySelector('[aria-current=true]')?.scrollIntoView?.({ block:'nearest' });
 }
 // The daily result as one line of text: no picture, so the route stays the reader's own puzzle.
 function shareText() {
-  const spent = state.budget - state.remaining, p = parNow();
+  const spent = state.budget - state.remaining, p = parNow(), f = fewNow();
   const flowers = '✿'.repeat(state.beds.length);
   const body = p !== null && spent < p ? t('shareUnder', { blooms: flowers, n: spent, d: p - spent })
     : t('shareCuts', { blooms: flowers, n: spent, par: p ?? '–' });
-  return t('shareLine', { date: day }) + '\n' + body + '\n' + withSrc(location.origin + location.pathname);
+  // The link names the day, so whoever opens it gets that day's garden and not the first garden (bead lab-864i F12).
+  return t('shareLine', { date: day }) + '\n' + body + (f !== null && spent <= f ? ' ✦' : '') + '\n' + withSrc(location.origin + location.pathname + '?daily=' + day);
 }
 async function share() {
   const text = shareText();
@@ -318,12 +398,15 @@ const tap = fn => () => { feel.button(); fn(); };
 get('daily').onclick = get('pickDaily').onclick = tap(() => start(10,today()));
 get('pause').onclick = tap(pause);
 get('retry').onclick = tap(() => {
-  start(level,day);
+  start(level,day,wild);
   canvas.focus({preventScroll:true}); // Replant stays visible, so the kit leaves focus on it.
 });
 get('resume').onclick = get('return').onclick = tap(back);
 get('gardens').onclick = get('openList').onclick = tap(choose);
-get('next').onclick = tap(() => !day && level < GARDENS ? start(level+1) : choose());
+get('next').onclick = tap(() => wild ? start(10, null, wild + 1) : !day && level < GARDENS ? start(level+1) : choose());
+get('pickWild').onclick = tap(() => start(10, null, wildNext()));
+get('openOptions').onclick = tap(() => show('options'));
+get('optionsBack').onclick = tap(back);
 get('share').onclick = tap(share);
 get('sound').onclick = () => {
   saved.sound = !saved.sound;
@@ -392,7 +475,7 @@ function cut(x,y) {
   if (what !== 'cut') return;
   // Sand soaks up about ten times what soil does (sim.js), and nothing said so: the garden's first sand cut does.
   if (c.kind === 'sand' && state.cells.filter(k => k.kind === 'sand' && k.dug).length === 1) say('sandDrinks');
-  if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), garden: level, daily: Boolean(day), budget: state.budget, par: parNow() }); }
+  if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), garden: level, daily: Boolean(day), ...(wild ? { wild } : {}), budget: state.budget, par: parNow() }); }
   touched = true; hintControl.done();
   lastCutTick = state.ticks; lastCutAt = performance.now(); hurry = false;
   connected = state.beds.every(b => wetNetwork(state).has(b));
@@ -435,6 +518,12 @@ const keyTip = keyBoard(canvas, () => (keyPen ? t('spadeDown') + ' ' : '') + t('
 // The window losing focus also fires blur here, with the garden still the focused element: the spade stays down then (a
 // pause, where the page pauses, lifts it). It used to lift with no cue (2026-12-15 playtest).
 canvas.addEventListener('blur', () => { if (keyPen && document.activeElement !== canvas) lift(); });
+function cellWords(i) {
+  const c = state.cells[i];
+  const what = c.kind === 'rock' ? 'stone' : c.kind === 'spring' ? 'spring' : c.kind === 'bed' ? (c.growth >= 1 ? 'bedOpen' : 'bed')
+    : c.dug ? (c.water > .02 ? 'wetChannel' : 'dryChannel') : c.kind;
+  return t('cellAt', { row: Math.floor(i / state.cols) + 1, col: i % state.cols + 1, what: t('cell_' + what) });
+}
 function keyDig(e) {
   if (onControl(e) || e.target !== canvas || screen !== 'play' || pointer !== null || e.altKey || e.ctrlKey || e.metaKey) return;
   if (keyFor !== state || !state.cells[keyCell]) { keyFor = state; keyCell = Math.max(0, state.cells.findIndex(c => c.kind === 'spring')); }
@@ -442,8 +531,12 @@ function keyDig(e) {
   if (k) {
     e.preventDefault();
     const x = Math.min(state.cols - 1, Math.max(0, keyCell % state.cols + k[0])), y = Math.min(state.rows - 1, Math.max(0, Math.floor(keyCell / state.cols) + k[1]));
+    const moved = keyCell !== y * state.cols + x;
     keyCell = y * state.cols + x;
     if (keyPen) cut(x, y);
+    // Where the ring is and what lies there, in the result line (it is a live region), for a move that cut nothing
+    // or was not refused: a refusal's own word stays (bead lab-864i F11).
+    if (moved && !(said && saidText === null && performance.now() < saidUntil)) say('cell', cellWords(keyCell));
   } else if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault(); if (e.repeat) return;
     if (keyPen) { lift(); return; }
@@ -453,13 +546,14 @@ function keyDig(e) {
 }
 const hintControl = hint(canvas, {
   key:'night-channels:hint', kind:'path', look:'hand', reach:22,
-  when:() => screen === 'play' && !touched && (level !== 1 || Boolean(day)),
+  when:() => screen === 'play' && !touched && (level !== 1 || Boolean(seedOf())),
   played:saved.unlocked > 1, delay:4000, label:t('hint'),
 });
 function paint() {
+  paints++;
   render(canvas,terrain,state,{
     time:elapsed, clock, effects, hurry, wonAt,
-    hint:screen === 'play' && !day && level === 1 && pointer === null && state.remaining > 0 &&
+    hint:screen === 'play' && !seedOf() && level === 1 && pointer === null && state.remaining > 0 &&
       query.get('hint') !== '0' && !hintControl.shown,
     look, reduced:reduced.matches,
   });
@@ -474,6 +568,7 @@ function paint() {
 // stroke before accepting a new one, including when the page is paused.
 new ResizeObserver(() => {
   if (!keyPen) lift(); // a key stroke holds a cell, not coordinates, so a resize does not end it
+  wonPainted = false;
   paint();
 }).observe(canvas);
 // Once every bed is joined to a spring and the finger has been off the soil for a moment, the water runs four times
@@ -485,9 +580,9 @@ function frame(now) {
   lastFrame = now;
   if (screen !== 'play' && screen !== 'won') return;
   elapsed += dt; clock += dt;
-  if (effects.length && clock - effects[0].at > 1.6) effects = effects.filter(f => clock - f.at <= 1.6);
+  if (effects.length) effects = effects.filter(f => clock - f.at <= (f.life ?? 1.6));
   if (screen === 'play') {
-    hurry = connected && touched && pointer === null && !state.won && now - lastCutAt > 800;
+    hurry = set.get('pace') === 'fast' && connected && touched && pointer === null && !state.won && now - lastCutAt > 800;
     carry += dt;
     while (carry >= 1/30 && !state.won) {
       for (let k = 0; k < (hurry ? HURRY : 1) && !state.won; k++) tick(state);
@@ -495,6 +590,9 @@ function frame(now) {
     }
     for (const i of state.beds) {
       if (!wet.has(i) && state.cells[i].moisture >= .065) { wet.add(i); if (touched) feel.wet(i); }
+    }
+    for (let i = 0; i < state.cells.length; i++) {
+      if (!reached.has(i) && state.cells[i].water > .02) { reached.add(i); if (touched && state.cells[i].kind !== 'bed') feel.reach(i); }
     }
     const open = state.beds.filter(i => state.cells[i].growth >= 1);
     if (open.length > blooms) {
@@ -509,13 +607,23 @@ function frame(now) {
     status = hurry + '|' + thirsty();
     if (state.won) { hurry = false; win(); }
   }
+  // A finished garden under reduced motion does not move: paint it once the last effect has faded, then leave it
+  // until its size, palette or garden changes (bead lab-864i F21).
+  if (screen === 'won' && reduced.matches && !effects.length) { if (wonPainted) return; wonPainted = true; }
   paint();
 }
 // A read-only snapshot lets browser checks inspect running water after a real drag.
 window.channelView = () => ({screen, state:structuredClone(state), geometry:geometry(canvas,state),
-  level, day, best:bestOn(day), unlocked:saved.unlocked, look, gardens:GARDENS, par:parNow(), hurry,
-  gardenBest:gardenBests[level] ?? null, lang:lang()});
+  level, day, wild, best:bestOn(day), unlocked:saved.unlocked, look, gardens:GARDENS, par:parNow(), fewest:fewNow(), hurry,
+  gardenBest:gardenBests[level] ?? null, wildBest:wildBests[wild] ?? null, lang:lang(), paints, settings:set.snapshot(), effects:effects.map(f => f.kind)});
 words();
+// A shared daily line links to its day (?daily=2026-12-22): that day's garden opens, for any day from the first
+// daily to today. Anything else in the address is ignored and the page opens as usual.
+{
+  const linked = query.get('daily') ?? '';
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(linked) && !Number.isNaN(Date.parse(linked + 'T00:00:00Z')) && new Date(linked + 'T00:00:00Z').toISOString().slice(0, 10) === linked;
+  if (real && linked >= '2026-11-24' && linked <= today()) start(10, linked);
+}
 requestAnimationFrame(frame);
 
 // The notice is under the garden from the first moment (this page has no start card); the switch is on the pause card.
