@@ -121,3 +121,9 @@ body[data-screen="result"] footer, body[data-screen="result"] #pause { visibilit
 /* The way-home link (kit/home.js) took the icon's column and made it as wide as the link, which wrapped the title and
    pushed the card up over the finished bed. It has a row of its own now. */
 #result .card > a.kit-home { grid-column:1/-1; justify-self:start; min-height:36px!important; }
+/* A short screen: the pause card holds one more setting row since 2026-12-22, so it is drawn tighter. It still scrolls. */
+@media (orientation:portrait) and (max-height:600px) {
+  #paused .card { gap:4px; padding-top:12px; padding-bottom:12px; }
+  #paused .card h2 { font-size:26px; margin-bottom:2px; }
+  #options button { min-height:36px; margin-top:2px; }
+}

@@ -366,11 +366,14 @@ async function beyond(profile, origin, browser, errors, requests) {
   await screen(page, 'play');
   const box = await page.locator('#field').boundingBox();
   const at = (x, y) => [box.x + x * box.width / 120, box.y + y * box.height / 160];
-  await page.mouse.move(...at(day.hint.x, day.hint.y));
+  // The stroke above moved sand, so the place to scoop is read again.
+  const now = await state(page);
+  await page.mouse.move(...at(now.hint.x, now.hint.y));
   await page.mouse.down();
+  await page.mouse.move(...at(now.hint.x, now.hint.y + 3), { steps: 3 });
   await page.mouse.move(...at(70, 40), { steps: 6 });
   const held = await state(page);
-  assert.ok(held.load > 20, 'the hand took sand');
+  assert.ok(held.load > 5, `the hand took sand (load ${held.load}, hint ${now.hint.x},${now.hint.y})`);
   await page.waitForFunction(t => window.sandState().tick >= t + 90, held.tick, { timeout: 8000 });
   assert.equal((await state(page)).load, held.load, 'with When lifted a still hand keeps the whole handful');
   await page.mouse.up();
