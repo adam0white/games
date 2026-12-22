@@ -212,7 +212,7 @@ export function boardAlarm(sql, seederFor, now = Date.now()) {
 // address hashes and the language requests' (langreq.mjs). On a daily board an older day's people and feed go too; meta.day
 // stays, so roll() still writes the new day's bots. All-time rows (a board's best scores, a club's members) are not touched.
 // day_key: the day's key for stored address values (core.mjs keyedTag); it goes with the day's rows (2026-12-02).
-const BY_DAY = ['seen', 'newby', 'days', 'club_scores', 'club_gone', 'club_made', 'club_made_by', 'lang_day', 'day_key'], BY_AGE = ['runs', 'done', 'gone'];
+const BY_DAY = ['seen', 'newby', 'days', 'club_scores', 'club_gone', 'club_made', 'club_made_by', 'club_made_key', 'lang_day', 'day_key'], BY_AGE = ['runs', 'done', 'gone'];
 /** Delete what is past its keep and return when to look again (ms), or null. Creates no table. A failure throws, so the alarm is retried. */
 export function daySweep(sql, now) {
   const have = new Set(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray().map(r => r.name));

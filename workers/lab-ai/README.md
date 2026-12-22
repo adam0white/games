@@ -235,11 +235,16 @@ A club is a small private board for a group of friends on a daily game, shared b
 
 | Request | Answer |
 | --- | --- |
+| `POST /lab-api/club/make` `{ name, k }` | `{ code, name }` as `new`. Since 2026-12-22: the same `k` asked again within the UTC day gets the same club back while that key is still a member, so a make whose reply was lost does not leave a second club. `club:count` keeps a SHA-256 of the key with the code for that UTC day (`club_made_key`), written in the same step as the count |
+| `POST /lab-api/club/read` `{ c }` | as `GET /lab-api/club/<CODE>` |
+| `POST /lab-api/club/join` `{ c, k }`, `POST /lab-api/club/leave` `{ c, k }` | as the path route's `{ join }` and `{ leave }` |
 | `POST /lab-api/club/new` `{ name, k }` | `{ code, name }`: an 8-character code from 32 unambiguous letters, drawn on the server with `crypto.getRandomValues` (about 10^12 codes) |
 | `GET /lab-api/club/<CODE>` | `{ name, members, day, rows: [{ g, n, s }] }`: today's best per member per game. No keys, no ids |
 | `POST /lab-api/club/<CODE>` `{ join: k }` or `{ leave: k }` | join (409 when full, 404 when no such club) or leave |
 | `POST /lab-api/club/score` `{ g, id, n, s, r, c: [[CODE, k], ...] }` | `{ kept, gone }`: copies one public daily score to the player's clubs |
 | `POST /lab-api/club/remove` `{ id, c: [CODE, ...] }` | takes that public board id's rows off those clubs; 503 if any club did not answer (since 2026-12-07; the page keeps the id and asks again) |
+
+The four routes above carry the club's code in the body (lab-30s, 2026-12-22): a request path is kept in invocation logs and traces, a body is not. The three older routes below stay for pages cached before the change; remove them only after the page has used the body routes for a release and the logs show no calls. The read cache is keyed by a SHA-256 of the code. A club that does not exist answers 404 with `{ "error": "none" }`; a 404 without that body is a missing route, and the page must not read it as a deleted club.
 
 **Storage.** Each club is one `Board` Durable Object named `club:<CODE>`, with its own tables (`club_meta`, `club_members`,
 `club_scores`); no new class, so no migration. A board name cannot contain `:`, so `/lab-api/board/` never reaches a club,

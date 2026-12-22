@@ -386,3 +386,20 @@ test('a stranger on another version cannot erase a paused game; a seat\'s own ke
   const u = freshTable(2, 7, 1000); sit(u, { n: 'Ada', k: key('a'), v: 1 }, [], 9, 1001);
   assert.deepEqual(sit(u, { n: 'Ben', k: key('b'), v: 2 }, [], 55, 1002), { seat: 0 });
 });
+
+// lab-b6r, 2026-12-22: a move made while a seat was still empty was dropped without an answer, and the page waited on
+// it for ever, so no later move could be made. It is refused now, with the frame pages have understood since 2026-12-01.
+test('a move before the second seat is taken is refused, and the page can move once the friend sits down', async () => {
+  ctx = context(); const room = new Table(ctx, {});
+  const Socket = socketsFor(room);
+  const ada = player(room, Socket, memory(), 'Ada'), ben = player(room, Socket, memory(), 'Ben');
+  ada.t.open('ABCD'); await settle(); await settle();
+  assert.equal(ada.t.move([3]), true); for (let i = 0; i < 4; i++) await settle();
+  assert.equal(ctx.sockets[0].frames.filter(f => f.t === 'refused').length, 1, 'answered once');
+  assert.equal(room.table.log.length, 0);
+  assert.equal(ada.t.waiting, false, 'the page is not left waiting');
+  ben.t.open('ABCD'); await settle(); await settle();
+  assert.equal(ada.t.move([4]), true); for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual(room.table.log, [[0, 4]]);
+  assert.deepEqual(ben.seen.moves, [[0, 0, 4]]);
+});
