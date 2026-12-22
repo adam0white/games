@@ -29,6 +29,9 @@ import { walk, solve, straightPaths, essential, generate, daily, dailySeed, wand
   moreVillage, moreSpec, moreSeed, wanderRate } from './sim.js';
 
 const t0 = Date.now();
+// Time limits are in this process's own processor time, not clock time: on a busy machine the clock ran for 46 minutes
+// while the bots used 46 s, and the three clock limits below were the only failures (2026-12-22, lab-0oa).
+const cpuMs = () => process.cpuUsage().user / 1000;
 const OPENING_HASH = '239f4f3b079579d1f33ba032ed3dea2cde915bb6e92cdac2af70351221c27f08';
 let failures = 0;
 const fail = text => { failures++; console.log('FAIL ' + text); };
@@ -352,7 +355,7 @@ for (let tier = 0; tier < DAILY_TIERS.length; tier++) {
   for (let d = 0; d < 365; d += tier ? 2 : 1) {
     day.setTime(new Date(2026, 0, 1 + d).getTime());
     const seed = dailySeed(day.getFullYear(), day.getMonth() + 1, day.getDate());
-    const t = Date.now(), a = daily(seed, LEVELS[20], tier); slow = Math.max(slow, Date.now() - t);
+    const t = cpuMs(), a = daily(seed, LEVELS[20], tier); slow = Math.max(slow, Math.round(cpuMs() - t));
     const b = daily(seed, LEVELS[20], tier);
     days++;
     if (a === LEVELS[20]) fallback++;
@@ -489,7 +492,7 @@ for (let tier = 0; tier < DAILY_TIERS.length; tier++) {
     check(rate <= cap, `more village ${n} tier ${tier}: random wins ${rate * 40}/40 exceed the cap ${(cap * 100).toFixed(1)}%`);
   };
   for (let n = 1; n <= MORE_N; n++) {
-    const t = Date.now(), a = moreVillage(n, tier, LAST); moreSlow = Math.max(moreSlow, Date.now() - t);
+    const t = cpuMs(), a = moreVillage(n, tier, LAST); moreSlow = Math.max(moreSlow, Math.round(cpuMs() - t));
     const b = moreVillage(n, tier, LAST);
     checkCap(a, n);
     if (tier === 1 && n === 1) check(greedyRate(a, n, 200) <= MORE_GREEDY, 'the replacement for tier 1 village 1 still needs a plan');
@@ -527,6 +530,6 @@ console.table(moreRows);
 console.log(`more villages: slowest ${moreSlow} ms; do-nothing wins ${moreIdle}`);
 for (const n of HANDMADE) check(rates[n] >= 0.5, `teaching level ${n} is easy for a wanderer (${(100 * rates[n]).toFixed(0)}%)`);
 check(randomWins / randomTrials < 0.6 && randomStars / randomTrials < 1.5, 'the random bot does clearly worse than the solver bot');
-check(Date.now() - t0 < 60000, 'bots finish in under 60 seconds');
+check(cpuMs() < 60000, `bots use under 60 seconds of processor time (${(cpuMs() / 1000).toFixed(1)} s)`);
 console.log(`${failures ? 'FAILED' : 'all checks passed'} in ${((Date.now() - t0) / 1000).toFixed(1)} s (kinds known: ${KINDS.length})`);
 process.exit(failures ? 1 : 0);
