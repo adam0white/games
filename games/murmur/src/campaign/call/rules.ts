@@ -32,11 +32,12 @@ export const MIDDLING: Before = {
 };
 export const CALL_IDS = ['ring', 'plain', 'true', 'stay'] as const;
 export type CallId = (typeof CALL_IDS)[number];
-export type CallVariant = 'delivery' | 'collection';
-export const CALL_VARIANT: CallVariant = 'delivery';
+export const CALL_VARIANTS = ['delivery', 'collection', 'combined'] as const;
+export type CallVariant = (typeof CALL_VARIANTS)[number];
+export const CALL_VARIANT: CallVariant = 'combined';
 
 export const isCallVariant = (value: unknown): value is CallVariant =>
-  value === 'delivery' || value === 'collection';
+  CALL_VARIANTS.some((variant) => variant === value);
 /** In whose head each moment is heard. */
 export const HEAD: Record<CallId, 'Dilan' | 'Halil' | 'both'> = {
   ring: 'Dilan',
@@ -80,6 +81,9 @@ export type Outcome = 'said' | 'alone' | 'undone';
 export type Step = { kind: 'open' } | { kind: 'card' | 'after'; id: CallId } | { kind: 'last' };
 
 export function callScreen(variant: CallVariant, step: Step): string {
+  // The Lab already registers generic call pages. Keep the two older script labels distinct.
+  if (variant === 'combined')
+    return `call: ${step.kind === 'card' || step.kind === 'after' ? `${step.kind} ${step.id}` : step.kind}`;
   const page = step.kind === 'card' ? step.id : step.kind === 'after' ? `after ${step.id}` : step.kind;
   return `call (${variant}): ${page}`;
 }

@@ -53,7 +53,7 @@ for (const engine of [chromium, webkit])
         await page.locator('#bp-close').click();
         await page.getByRole('button', { name: 'Start', exact: true }).click();
         await page.locator('#hush').waitFor({ timeout: 30_000 });
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.15.0');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.16.0');
         expect(await overflow()).toBe(false);
         for (const selector of ['#menu', '#hush']) {
           const box = await page.locator(selector).boundingBox();
@@ -290,13 +290,7 @@ it('records the finished month and named month and call screens in the productio
     await page.clock.runFor(20_100);
     await expect
       .poll(() => screens, { timeout: 20_000 })
-      .toEqual(
-        expect.arrayContaining([
-          'halil: Ramadan 1: card table a',
-          'halil: Eid: last',
-          'call (delivery): open',
-        ]),
-      );
+      .toEqual(expect.arrayContaining(['halil: Ramadan 1: card table a', 'halil: Eid: last', 'call: open']));
     await page.goto('https://play.adamwhite.work/murmur/?with=call&call=collection');
     await page.getByRole('heading', { name: 'A phone call' }).waitFor();
     await page.clock.runFor(400);

@@ -4,7 +4,7 @@ import { canonicalPersona } from '@adam0white/lab-client';
  * The Two Voices: the day host. Pure and deterministic: state is plain JSON, and every player input is stamped
  * with the sim minute it applies at, so replaying the same seed and input log rebuilds the same state (`replay`).
  *
- * Covers: two authored weeks, the offstage weekend between them, edition-preserving replay, and one HF decision
+ * Covers: three authored weeks, the offstage weekends between them, edition-preserving replay, and one HF decision
  * per moment with two voices (`you` and `pull`, each with its own trust), her answer in HF's words, prompts and turning away (HF promptings), the evening review (HF
  * review: `ruminating` by default, `accounting` on nights she writes the day down), the hours between moments lived
  * through HF (commute, work, meals, sleep). Learned mornings use ordinary HF choices.
@@ -22,7 +22,14 @@ import { assertCastMetadata } from './cast-authority.ts';
 import type { CastChapter } from './cast-chapter.ts';
 import { releaseCastSource } from './cast-source.ts';
 import { DAY0, dayStart, LABEL, PULL, promiseReview, REVIEW_AT, WAKE, YOU } from './dilan-content.ts';
-import { CAST_RULES, GAME_VERSION, requireCurrentEdition, STRENGTHS, tapStrength } from './edition.ts';
+import {
+  CAST_RULES,
+  GAME_VERSION,
+  is016Text,
+  requireCurrentEdition,
+  strengthsFor,
+  tapStrength,
+} from './edition.ts';
 import {
   callFacts,
   coffeeCount,
@@ -49,7 +56,7 @@ import { checkpointMurmur, restoreMurmur } from './hf4-session.ts';
 import { settleMurmur } from './hf4-world.ts';
 import { LAST_DAY, momentById, momentsOf, STORY_LAST_DAY, WEEK_TWO_LAST_DAY } from './moments.ts';
 import * as weekTwo from './week2.ts';
-import { thirdWeekNote, thirdWeekThreads } from './week3.ts';
+import { thirdEvening, thirdWeekNote, thirdWeekThreads } from './week3.ts';
 
 export { GAME_VERSION, isEdition } from './edition.ts';
 
@@ -214,28 +221,50 @@ export function optionsOf(s: GameState, m: Moment): Opt[] {
   return castOptions(s, m, typeof m.options === 'function' ? m.options(c) : m.options);
 }
 
-const holdsLeft = (s: GameState) => Math.max(0, STRENGTHS.holdsPerDay - s.stats.insisted);
+const holdsLeft = (s: GameState) => Math.max(0, strengthsFor(s.version).holdsPerDay - s.stats.insisted);
 export const insistCarries = (s: GameState) => holdsLeft(s) > 0;
 
 type Suggestion = { option: string; insist: boolean; whisper?: boolean };
 
 /** Preview and submission use the same trust-dependent advice strength. */
 function suggestionFor(s: GameState, said: Suggestion) {
+  const rules = strengthsFor(s.version);
   const tap = tapStrength(weekOf(s.day), trustOf(s, YOU));
   const insist = said.insist && insistCarries(s);
   return {
     option: said.option,
     insist,
-    strength: insist
-      ? Math.max(STRENGTHS.hold, tap)
-      : Math.min(1, tap + (said.whisper ? STRENGTHS.whisperBonus : 0)),
+    strength: insist ? Math.max(rules.hold, tap) : Math.min(1, tap + (said.whisper ? rules.whisperBonus : 0)),
   };
 }
 
+// The journal can also ask about a past card, with just the facts and trust from before it.
+export function otherVoiceInsists(
+  s: GameState,
+  m: Moment,
+  borrowed: boolean,
+  chosen: Ctx['chosen'],
+  trusted: () => boolean,
+) {
+  const n = strengthsFor(s.version).insistAfter;
+  if (!n || borrowed || m.alone !== undefined) return false;
+  const week = weekOf(m.day);
+  const recent = Object.keys(chosen)
+    .map(momentById)
+    .filter((past) => past.alone === undefined && weekOf(past.day) === week)
+    .slice(-n);
+  return (
+    recent.length === n &&
+    recent.every((past) => chosen[past.id] !== castMoment(s, past).pull.to) &&
+    (week > 1 || trusted())
+  );
+}
+
 function pullFor(s: GameState, m: Moment, c: Ctx, card: NonNullable<GameState['card']>) {
-  const rules = STRENGTHS;
+  const rules = strengthsFor(s.version);
   return {
     option: m.pull.to,
+    insist: otherVoiceInsists(s, m, card.borrowed, c.chosen, () => trustOf(s, PULL) >= trustOf(s, YOU)),
     strength:
       Math.min(
         1,
@@ -248,7 +277,7 @@ function pullFor(s: GameState, m: Moment, c: Ctx, card: NonNullable<GameState['c
 }
 
 function pullLineOf(m: Moment, c: Ctx, card: NonNullable<GameState['card']>): string {
-  return card.borrowed && m.pull.borrow ? m.pull.borrow : text(m.pull.line, c);
+  return card.borrowed && m.pull.borrow ? text(m.pull.borrow, c) : text(m.pull.line, c);
 }
 
 /** Thursday on, the pull borrows your ink where she trusts you more than it. */
@@ -287,6 +316,7 @@ export interface CardView {
   place: Moment['place'];
   scene: string;
   pullLine: string;
+  pullInsists?: boolean;
   pullTo: string;
   borrowed: boolean;
   hint?: string;
@@ -435,6 +465,7 @@ export function cardView(s: GameState): CardView | null {
       s.log.find((line) => line.who === 'scene' && line.at === card.openedAt)?.text ??
       castScene(s, m, text(m.scene, c)),
     pullLine: pullLineOf(m, c, card),
+    ...(pull.insist ? { pullInsists: true } : {}),
     pullTo: m.pull.to,
     borrowed: card.borrowed,
     closesAt: card.closesAt,
@@ -1144,6 +1175,7 @@ export function trustOf(s: GameState, id: string): number {
 }
 
 function aboutYou(s: GameState): string {
+  if (is016Text(s) && weekOf(s.day) === 3) return thirdEvening(s);
   const st = s.stats;
   const dYou = trustOf(s, YOU) - st.trustYouAtStart;
   if (st.borrowedHeard > 0) return 'Some of what I heard today wasn’t you.';

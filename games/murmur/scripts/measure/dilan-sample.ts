@@ -1,4 +1,4 @@
-/** Whole three-week policy runs through the live edition. One process, paired seeds. */
+/** Whole three-week policy runs through the selected edition. One process, paired seeds. */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { trimRun } from '@adam0white/human-framework';
 import { castMoment } from '../../src/sim/canonical-cast.ts';
 import { dayStart, WAKE } from '../../src/sim/dilan-content.ts';
-import { STRENGTHS } from '../../src/sim/edition.ts';
+import { strengthsFor } from '../../src/sim/edition.ts';
 import {
   anotherWeek,
   type CardView,
@@ -51,7 +51,12 @@ const rank: Record<CardView['options'][number]['lean'], number> = {
   yes: 4,
 };
 
-function choice(state: GameState, policy: Policy, random: ReturnType<typeof randomChoice>): NewInput {
+function choice(
+  state: GameState,
+  policy: Policy,
+  random: ReturnType<typeof randomChoice>,
+  view: CardView | null,
+): NewInput {
   if (policy === 'quiet') return { kind: 'quiet' };
   const m = openMoment(state);
   if (!m) throw Error('Missing open moment');
@@ -77,13 +82,12 @@ function choice(state: GameState, policy: Policy, random: ReturnType<typeof rand
       const taps = ids.map((id) => say(id));
       if (phrase) taps.push({ kind: 'say', option: phrase.id, whisper: true });
       if (policy === 'naive') return taps[random(taps.length)] ?? say(first);
-      const holds = state.stats.insisted < STRENGTHS.holdsPerDay ? ids.map((id) => say(id, true)) : [];
+      const holds = state.stats.insisted < strengths.holdsPerDay ? ids.map((id) => say(id, true)) : [];
       const moves: NewInput[] = [{ kind: 'quiet' }, ...taps, ...holds];
       return moves[random(moves.length)] ?? { kind: 'quiet' };
     }
     case 'contrarian':
     case 'thoughtful': {
-      const view = cardView(state);
       if (!view) throw Error('Expected a willingness forecast');
       const options = view.options;
       if (policy === 'contrarian') {
@@ -135,7 +139,7 @@ function advanceToCard(state: GameState): void {
 }
 
 async function run(seed: number, policy: Policy, strict: boolean, keepHistory: boolean, progress: boolean) {
-  const state = newGame(seed, GAME_VERSION);
+  const state = newGame(seed, edition);
   const random = randomChoice(seed);
   const initial = trust(state);
   const weeks = [];
@@ -143,6 +147,7 @@ async function run(seed: number, policy: Policy, strict: boolean, keepHistory: b
   let counts: Counts = emptyCounts();
   for (let turns = 0; turns < 500; turns++) {
     await setImmediate();
+    if (weekly) strengths.pullMultiplier = weekly[weekOf(state.day) - 1] ?? 1;
     if (strict) runToCard(state);
     else advanceToCard(state);
     if (state.phase === 'end') {
@@ -176,10 +181,19 @@ async function run(seed: number, policy: Policy, strict: boolean, keepHistory: b
     } else {
       const moment = openMoment(state);
       if (!moment) throw Error('Expected a card');
-      const pick = choice(state, policy, random);
+      const view = policy === 'thoughtful' || policy === 'contrarian' ? cardView(state) : null;
+      const pick = choice(state, policy, random, view);
       queueInput(state, pick);
       const answer = state.answer;
       if (!answer || state.card) throw Error('Policy input was not applied');
+      if (view && pick.kind === 'say') {
+        const option = view.options.find((o) => o.id === pick.option);
+        const lean = pick.whisper ? view.whisper?.lean : pick.insist ? option?.pushed : option?.lean;
+        if (lean && rank[lean] === 4) {
+          counts.willing++;
+          if (answer.chosen !== pick.option) counts.willingLost++;
+        }
+      }
       count(counts, answer, attribution(answer), accepted(answer), moment.pull.to);
     }
   }
@@ -190,6 +204,7 @@ export type PolicyResult = Awaited<ReturnType<typeof run>>;
 
 const { values, positionals } = parseArgs({
   options: {
+    edition: { type: 'string', default: GAME_VERSION },
     from: { type: 'string', default: '1000' },
     seeds: { type: 'string', default: '20' },
     variant: { type: 'string', default: 'baseline' },
@@ -207,10 +222,13 @@ const policies = POLICIES.filter((policy) => requested.length === 0 || requested
 if (requested.some((policy) => !(POLICIES as readonly string[]).includes(policy)))
   throw Error('Unknown policy');
 
-const variant = values.variant;
-if (variant === 'pull-full') STRENGTHS.pullMultiplier = 1;
-else if (variant === 'tired-pull') STRENGTHS.tiredPull = 0.45;
-else if (variant !== 'baseline') throw Error('Unknown retune');
+const { edition, variant } = values;
+const strengths = strengthsFor(edition);
+const weekly = variant === 'pull-weekly' ? [1, strengths.pullMultiplier, 1] : undefined;
+if (variant === 'pull-full') strengths.pullMultiplier = 1;
+else if (variant === 'tired-pull') strengths.tiredPull = 0.45;
+else if (!weekly && variant !== 'baseline') throw Error('Unknown retune');
+const settings = weekly ? { ...strengths, pullMultiplier: weekly } : strengths;
 const from = Number(values.from);
 const seeds = Number(values.seeds);
 const [shard, shards] = values.shard.split('/').map(Number);
@@ -236,9 +254,9 @@ const jobs = policies.map((policy) => {
   const old = values.resume && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined;
   if (
     old &&
-    (old.edition !== GAME_VERSION ||
+    (old.edition !== edition ||
       (old.policyVersion ?? 1) !== policyVersion ||
-      JSON.stringify(old.strengths) !== JSON.stringify(STRENGTHS))
+      JSON.stringify(old.strengths) !== JSON.stringify(settings))
   )
     throw Error(`Incompatible previous results in ${path}`);
   const results: Awaited<ReturnType<typeof run>>[] = old?.results ?? [];
@@ -250,7 +268,7 @@ for (let n = shard; n < seeds; n += shards) {
     if (results.some((result) => result.seed === seed)) continue;
     results.push(await run(seed, policy, values.strict, values['keep-history'], values.progress));
     const content = JSON.stringify(
-      { edition: GAME_VERSION, variant, policyVersion, strengths: STRENGTHS, results },
+      { edition, variant, policyVersion, strengths: settings, results },
       null,
       2,
     );

@@ -1,4 +1,4 @@
-/** Two scripts for the same four choices. Both read the two stories' records. */
+/** Three scripts for the same four choices. All read the two stories' records. */
 import { type Call, type CallId, type CallVariant, did, OFTEN, over } from './rules.ts';
 
 type Raw = readonly (string | false)[];
@@ -14,10 +14,6 @@ export interface CallText {
   undone(c: Call): Raw;
 }
 
-const depot: Raw = [
-  'October. Ten to five, at the city depot.',
-  'Dilan’s colleague Ece delivers to Lale Apartmanı on Tuesdays before noon. It’s the block where Halil’s friend Rıza used to be caretaker. The street door sticks.',
-];
 const voices = 'Dilan and Halil have never met. You can speak twice between them.';
 const sender = 'Halil sent it to his daughter, Selin. His wife Nuran died last winter.';
 const pickup = 'She takes the box out of the returns cage.';
@@ -48,7 +44,7 @@ const nextShift = (variant: CallVariant, c: Call) =>
     : c.before.spokeUp
       ? 'At work she tells the supervisor why Ece had to bring the box back.'
       : c.before.blamed
-        ? variant === 'collection' && c.did.ring === 'said'
+        ? variant !== 'delivery' && c.did.ring === 'said'
           ? 'At work she puts the signed correction beside Ece’s sheet.'
           : 'At work she leaves the scanner beside Ece’s sheet. Her own correction is still unsigned.'
         : 'At work she reads the address back before the van leaves.';
@@ -58,12 +54,14 @@ const nextMorning = (c: Call) =>
     : c.before.door
       ? 'In the morning Halil leaves the door open for Hacer from across the landing.'
       : 'In the morning Halil eats at the counter. He leaves the chair pulled out.';
-const selinLater = (c: Call) =>
-  c.before.call || did(c, 'true')
-    ? 'When Selin rings, he tells her what he’s doing before she asks how he is.'
-    : c.before.plain
-      ? 'When Rıza drops by, Halil tells him what happened before he’s asked.'
-      : 'When Selin rings, he answers. He says he’s fine, then asks if she has time.';
+const selinLater = (variant: CallVariant, c: Call) =>
+  variant === 'combined' && did(c, 'true')
+    ? 'When Selin rings, he hears the radio in her kitchen. A man says it’ll rain after four.'
+    : c.before.call || did(c, 'true')
+      ? 'When Selin rings, he tells her what he’s doing before she asks how he is.'
+      : c.before.plain
+        ? 'When Rıza drops by, Halil tells him what happened before he’s asked.'
+        : 'When Selin rings, he answers. He says he’s fine, then asks if she has time.';
 
 const DELIVERY: Record<CallId, CallText> = {
   ring: {
@@ -272,11 +270,72 @@ const COLLECTION: Record<CallId, CallText> = {
   },
 };
 
+// Delivery and Collection keep their original choices and consequences for returning players.
+const firstListen: Raw = [
+  'HALIL: Will you ring me the first time you turn it on? I want to hear it in your kitchen.',
+  'SELIN: Yes.',
+  'She gives him the number. He writes seventeen on the receipt.',
+];
+
+const COMBINED: Record<CallId, CallText> = {
+  ring: {
+    ...DELIVERY.ring,
+    scene: (c) => [
+      'Ece sets a box beside the returns cage. It says SELIN (HOME), a street, and no door number.',
+      'Dilan ticked “Address complete”. Ece turns the label towards her without saying anything.',
+      clipboard(c),
+    ],
+    pencil: 'Leave it for the returns van. Nobody has to say who ticked it.',
+    yours: 'Ring him. Put your name beside the tick.',
+    said: () => ['She signs the correction and dials the sender. It rings for a long time.'],
+    alone: () => ['DILAN: That tick is mine. I’ll ring him.', 'She dials the sender.'],
+  },
+  plain: DELIVERY.plain,
+  true: {
+    ...DELIVERY.true,
+    yours: 'Ask her to ring you when she turns it on.',
+    said: () => [
+      'HALIL: I sent you Mum’s radio. I wasn’t sure you wanted it.',
+      'SELIN: I do. I thought you did too.',
+      'HALIL: Some days.',
+      ...firstListen,
+    ],
+    alone: () => [
+      'HALIL: I’ve sent Mum’s radio. I wasn’t sure you wanted it.',
+      'SELIN: I do.',
+      'HALIL: I keep coming in and thinking I can hear it.',
+      ...firstListen,
+    ],
+  },
+  stay: {
+    ...COLLECTION.stay,
+    scene: () => [
+      'Halil rings back with the number. Dilan puts the parcel on Ece’s sheet for the next run.',
+      'HALIL, on the phone: It’s quiet in here without the radio. I was going to sit down.',
+    ],
+    pencil: DELIVERY.stay.pencil,
+    said: () => [
+      'DILAN: I can wait while you get a chair.',
+      'A chair scrapes across the floor.',
+      'DILAN: Seventeen.',
+      'HALIL: Yes. That’s what I’ve got.',
+      'DILAN: I’ve written it on the box now.',
+      'HALIL: In pen?',
+      'DILAN: Yes.',
+    ],
+  },
+};
+
+const cards = { delivery: DELIVERY, collection: COLLECTION, combined: COMBINED };
+
 export const callScript = (variant: CallVariant) => ({
-  cards: variant === 'delivery' ? DELIVERY : COLLECTION,
+  cards: cards[variant],
   open: [
-    ...depot,
-    variant === 'delivery'
+    'October. Ten to five, at the city depot.',
+    variant === 'combined'
+      ? 'Dilan’s colleague Ece delivers to Lale Apartmanı (Lale Apartments) on Tuesdays before noon. The street door sticks.'
+      : 'Dilan’s colleague Ece delivers to Lale Apartmanı on Tuesdays before noon. It’s the block where Halil’s friend Rıza used to be caretaker. The street door sticks.',
+    variant !== 'collection'
       ? 'There’s a parcel at the depot with half an address. At six it goes back to the man who sent it.'
       : 'A parcel is waiting to be collected at the depot. The man who sent it hasn’t told the person it’s for.',
     sender,
@@ -288,5 +347,5 @@ export const lastLines = (variant: CallVariant, c: Call): Raw => [
   ringsMum(c),
   nextShift(variant, c),
   nextMorning(c),
-  selinLater(c),
+  selinLater(variant, c),
 ];

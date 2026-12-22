@@ -1,5 +1,6 @@
 /** Four maintained people. Private clues require a completed chosen encounter, never a passport. */
 import { castForGame } from '@adam0white/lab-client';
+import { is016Text } from './edition.ts';
 import { playEncounter } from './hf4-encounter.ts';
 import { readDilan } from './hf4-read.ts';
 import type { GameState, Moment, Opt } from './types.ts';
@@ -33,11 +34,20 @@ export function freshCast(_seed: number): CastState {
 }
 const clues: Record<
   CastRole,
-  { moment: string; ink: string; label?: string; action: string; duration: number; line: string }
+  {
+    moment: string;
+    ink: string;
+    ink016?: string;
+    label?: string;
+    action: string;
+    duration: number;
+    line: string;
+  }
 > = {
   dilan: {
     moment: 'shelf-4',
     ink: 'Ring Aylin and admit that the shelf is crooked.',
+    ink016: 'Ring Aylin about the crooked shelf support.',
     label: 'Name the crooked support. Ask Aylin for a short practical visit.',
     action: 'call-aylin',
     duration: 20,
@@ -46,6 +56,7 @@ const clues: Record<
   aylin: {
     moment: 'dinner-3',
     ink: 'Stay for dinner. Ask Aylin what she does on her own evenings.',
+    ink016: 'Over dinner, ask Aylin what she does on her nights off.',
     label: 'Stay for dinner. Ask what Aylin wants to do on her own evening.',
     action: 'dinner',
     duration: 90,
@@ -54,6 +65,7 @@ const clues: Record<
   ece: {
     moment: 'lunch-2',
     ink: 'Ask Ece where she goes on her breaks.',
+    ink016: 'Ask where Ece eats when she’s out on a route.',
     label: 'Ask Ece where she takes a break away from the depot.',
     action: 'chat',
     duration: 20,
@@ -62,6 +74,7 @@ const clues: Record<
   murat: {
     moment: 'route-3',
     ink: 'Say no. Ask Murat who keeps getting the hard deliveries.',
+    ink016: 'Say no. Ask Murat to check how often you get the hard stops.',
     label: 'Decline the extra route. Ask Murat to open the allocation record with you.',
     action: 'review-route',
     duration: 20,
@@ -77,7 +90,7 @@ export function castOptions(s: GameState, m: Moment, base: Opt[]): Opt[] {
     ...base,
     {
       id: `reveal-${role}`,
-      ink: c.ink,
+      ink: is016Text(s) && c.ink016 ? c.ink016 : c.ink,
       label: c.label ?? c.ink,
       action: c.action,
       ...(role === 'aylin' ? { keeps: ['mum'] } : {}),
@@ -101,7 +114,12 @@ export function finishCastEncounter(s: GameState, m: Moment, chosen: Opt): strin
   // Authored Friday work: only a second completed HF act establishes joint checking.
   if (m.id === 'handover-5' && chosen.id === 'handover') {
     if (playEncounter(s, 'ece', 'handover-ece', chosen.duration, m.place))
-      return 'Together they found a parcel on the wrong sheet. Dilan still had her own late deliveries to route.';
+      // When both checked, use the joint outcome on the 0.16 option itself.
+      return is016Text(s)
+        ? undefined
+        : 'Together they found a parcel on the wrong sheet. Dilan still had her own late deliveries to route.';
+    if (is016Text(s))
+      return 'Ece stayed at the loading bay. Dilan checked the box numbers against Ece’s lists on her own. One parcel was on the wrong driver’s list. Dilan’s own deliveries were still late.';
     return 'Ece stayed at the loading bay. Dilan found the wrong-sheet parcel alone. Her own late deliveries still needed routing.';
   }
   if (m.id === 'shelf-visit-6' && chosen.id === 'repair-with-aylin') {
@@ -111,13 +129,19 @@ export function finishCastEncounter(s: GameState, m: Moment, chosen: Opt): strin
   }
   const role = Object.keys(clues).find((id) => chosen.id === `reveal-${id}`) as CastRole | undefined;
   if (!role || m.id !== clues[role].moment) return;
-  if (role !== 'dilan' && !playEncounter(s, role, 'chat', chosen.duration, m.place)) return UNANSWERED[role];
+  if (role !== 'dilan' && !playEncounter(s, role, 'chat', chosen.duration, m.place)) {
+    if (is016Text(s) && role === 'aylin')
+      return 'Dilan sat with Mum through dinner. When she asked Aylin about her nights off, Aylin was handing round the cake and didn’t hear.';
+    return UNANSWERED[role];
+  }
   const agreed = role === 'dilan' && playEncounter(s, 'aylin', 'call-aylin', chosen.duration, m.place);
   if (agreed) s.flags.shelfVisitAgreed = true;
   const line =
-    role === 'dilan' && !agreed
-      ? clues.dilan.line.replace(/“One support.*Saturday\./u, 'Aylin didn’t pick up.')
-      : clues[role].line;
+    role === 'aylin' && is016Text(s)
+      ? `Dilan sat with Mum through dinner. ${clues.aylin.line}`
+      : role === 'dilan' && !agreed
+        ? clues.dilan.line.replace(/“One support.*Saturday\./u, 'Aylin didn’t pick up.')
+        : clues[role].line;
   s.cast.encounters.push({ person: role, at: readDilan(s.hf.run).at / 60_000, action: chosen.action });
   if (!s.cast.discoveries.some((x) => x.person === role))
     s.cast.discoveries.push({ person: role, at: s.minute, line });

@@ -3,6 +3,7 @@ import { assertCastMetadata } from '../sim/cast-authority.ts';
  * source notebooks; it does not prune or derive semantic data. The declared decode bound is64MiB.
  * Semantic replay/admission stays with validateRun; this codec grants no branch ownership.
  */
+import { DAY0 } from '../sim/dilan-content.ts';
 import { requireCurrentEdition, requireCurrentNativePackage } from '../sim/edition.ts';
 import { clock, DAY_NAMES, isEdition } from '../sim/game.ts';
 import type { GameState, GameStateSnapshot } from '../sim/types.ts';
@@ -132,7 +133,12 @@ export async function expandNotebook(value: unknown): Promise<Notebook> {
     throw Error('Notebook checksum or size differs.');
   return notebook(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)));
 }
+// After midnight the journal still belongs to the evening that just ended.
+export function calendarDay(minute: number) {
+  return DAY_NAMES[1 + Math.floor((minute - DAY0) / 1440)] ?? '';
+}
+
 export function savedLocation(s: Pick<GameState, 'day' | 'minute' | 'phase'> & { card?: unknown }): string {
-  const at = `Saved on ${DAY_NAMES[s.day] ?? 'an unknown day'} at ${clock(s.minute)}`;
+  const at = `Saved on ${calendarDay(s.minute) || 'an unknown day'} at ${clock(s.minute)}`;
   return `${at}${s.phase === 'day' ? (s.card ? ', with her choice still waiting.' : ', between choices.') : s.phase === 'evening' ? ', on her evening page.' : ', at the end of the week.'}`;
 }

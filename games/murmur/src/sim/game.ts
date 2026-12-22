@@ -1,2 +1,2 @@
-/** The current rules are the only playable rules. */
+/** Dilan's playable editions share the same host. */
 export * from './game-hf4.ts';

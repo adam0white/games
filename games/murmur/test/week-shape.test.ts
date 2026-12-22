@@ -86,7 +86,8 @@ it('makes the second alarm, and the call on Thursday, answer for what came befor
   const slept = shapeOf(only({ 'alarm-1': 'snooze', 'door-3': 'hers' }));
   expect(up.state.chosen['alarm-1']).toBe('up');
   expect(slept.state.chosen['alarm-1']).toBe('snooze');
-  expect(up.text('alarm-5')).toContain('On Monday you spoke first.');
+  expect(up.text('alarm-5')).toContain('On Monday she got up when the alarm rang.');
+  expect(up.text('alarm-5')).not.toContain('you spoke first');
   expect(slept.text('alarm-5')).toContain('On Monday she stayed in bed');
   expect(up.text('mum-4')).toContain('told Mum she would ring at eight');
   expect(slept.text('mum-4')).toContain('The phone rings. It is Mum');

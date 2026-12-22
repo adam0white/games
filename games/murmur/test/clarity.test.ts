@@ -950,7 +950,7 @@ it('opens a fully opaque menu immediately with motion enabled and labels the run
     expect(paint.animation).toBe('none');
     expect(await menu.locator('.more-tools').getAttribute('open')).toBeNull();
     await menu.getByText('More tools', { exact: true }).click();
-    expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.15.0');
+    expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.16.0');
   } finally {
     await page.close();
   }

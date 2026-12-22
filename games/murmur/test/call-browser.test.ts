@@ -80,17 +80,13 @@ for (const [width, height] of [
       for (const id of ['#hl-quiet', '#hl-text'])
         expect(await page.locator(id).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await answer(page, '#hl-quiet');
-      expect(await page.locator('#hl-text').innerText()).toContain(
-        'She has dialled by the time Ece looks round.',
-      );
+      expect(await page.locator('#hl-text').innerText()).toContain('That tick is mine. I’ll ring him.');
       // Left here, the title page comes, and the call does not open by itself again.
       await page.locator('#call-leave').click();
       await page.locator('#call').waitFor();
       await page.reload();
       await page.locator('#call').click();
-      expect(await page.locator('#hl-text').innerText()).toContain(
-        'She has dialled by the time Ece looks round.',
-      );
+      expect(await page.locator('#hl-text').innerText()).toContain('That tick is mine. I’ll ring him.');
       await answer(page, '#hl-go');
       await page.waitForTimeout(900);
       await shot('plain');
@@ -107,7 +103,7 @@ for (const [width, height] of [
       await shot('last');
       expect(await page.locator('#hl-text').innerText()).toContain('Dilan rings Mum.');
       expect(await page.locator('#hl-text').innerText()).toContain('Halil eats at the counter.');
-      const played = JSON.parse((await stored(page, CALL_SAVE.delivery)) ?? 'null');
+      const played = JSON.parse((await stored(page, CALL_SAVE.combined)) ?? 'null');
       expect(played.taps.filter((tap: string) => tap === 'say')).toHaveLength(2);
       expect(await stored(page, 'murmur-halil-v1')).toBe(halil);
       expect(await stored(page, 'murmur-finished-v1')).toBe(WEEK);
@@ -152,10 +148,10 @@ for (const [width, height] of [
       await page.getByRole('heading', { name: 'A phone call' }).waitFor();
       const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
       await shot('open');
-      await silent('She has dialled by the time Ece looks round.');
+      await silent('That tick is mine. I’ll ring him.');
       await shot('last');
       await page.locator('#call-again').click();
-      await silent('She has dialled by the time Ece looks round.');
+      await silent('That tick is mine. I’ll ring him.');
       await answer(page, '#call-other');
       await silent('She leaves the box in the cage');
       await shot('last-other');
@@ -163,6 +159,7 @@ for (const [width, height] of [
       expect(await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))).toBe(before);
       expect(await stored(page, CALL_SAVE.delivery)).toBeNull();
       expect(await stored(page, CALL_SAVE.collection)).toBeNull();
+      expect(await stored(page, CALL_SAVE.combined)).toBeNull();
       await answer(page, '#call-end');
       await page.locator('#new').waitFor();
       expect(new URL(page.url()).search).toBe('');
@@ -185,18 +182,18 @@ it('takes the facts of this device at its own address once both stories are fini
     await page.goto(`${url}?with=call`);
     await answer(page, '#hl-go');
     await page.locator('[data-cue="waiting"]').waitFor();
-    const kept = JSON.parse((await stored(page, CALL_SAVE.delivery)) ?? 'null');
+    const kept = JSON.parse((await stored(page, CALL_SAVE.combined)) ?? 'null');
     expect(kept).toMatchObject({ before: { owned: false, blamed: true, calls: 0 }, taps: ['go'] });
     for (let n = 0; n < 4; n++) {
       await answer(page, '#hl-quiet');
       await answer(page, '#hl-go');
     }
-    const played = await stored(page, CALL_SAVE.delivery);
+    const played = await stored(page, CALL_SAVE.combined);
     // The other way round is only for reading, so it never replaces the call that was played.
     await answer(page, '#call-other');
     await answer(page, '#hl-go');
     await page.locator('[data-cue="ready"]').waitFor();
-    expect(await stored(page, CALL_SAVE.delivery)).toBe(played);
+    expect(await stored(page, CALL_SAVE.combined)).toBe(played);
   } finally {
     await page.close();
   }
@@ -241,6 +238,11 @@ it('plays the script in the address and returns to a finished save of the other 
       'murmur-finished-v1': WEEK,
       'murmur-halil-v1': encode(month()),
     });
+    await page.locator('#new').waitFor();
+    await page.goto(`${url}?with=call`);
+    await answer(page, '#hl-go');
+    expect(await page.locator('#call-say').textContent()).toContain('Put your name beside the tick.');
+    expect(await stored(page, CALL_SAVE.delivery)).toBe(finished);
     await page.goto(`${url}?with=call&call=collection`);
     await expect.poll(() => page.locator('#hl-text').textContent()).toContain('waiting to be collected');
     await answer(page, '#hl-go');
@@ -269,6 +271,7 @@ it('offers an old call on the title and starts it from the beginning', async () 
     await page.getByRole('heading', { name: 'A phone call' }).waitFor();
     expect(await stored(page, CALL_SAVE.delivery)).toBeNull();
     expect(await stored(page, CALL_SAVE.collection)).toBeNull();
+    expect(await stored(page, CALL_SAVE.combined)).toBeNull();
     expect(await stored(page, 'murmur-call-v1')).toBe(legacy);
   } finally {
     await page.close();

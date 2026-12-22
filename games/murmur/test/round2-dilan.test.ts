@@ -1,14 +1,23 @@
 import { exportRun, forkRun, readRunHistory } from '@adam0white/human-framework';
 import { describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import { GAME_VERSION, isEdition, requireCurrentEdition, START_FRESH } from '../src/sim/edition.ts';
+import {
+  GAME_VERSION,
+  is016Text,
+  isEdition,
+  requireCurrentEdition,
+  START_FRESH,
+} from '../src/sim/edition.ts';
 import { callFacts } from '../src/sim/facts.ts';
 import { cardView, ctxOf, newGame, queueInput, runToCard, trustOf } from '../src/sim/game.ts';
 import { momentById } from '../src/sim/moments.ts';
 import type { GameState } from '../src/sim/types.ts';
 import { weekTwoThreads } from '../src/sim/week2.ts';
 
-it('knows one edition, and no earlier one', () => {
+it('plays two editions and reserves the new text for 0.16.0', () => {
+  expect(isEdition('0.15.0')).toBe(true);
+  expect(is016Text(ctxOf(newGame(17, '0.15.0')))).toBe(false);
+  expect(is016Text(ctxOf(newGame(17)))).toBe(true);
   expect(isEdition(GAME_VERSION)).toBe(true);
   for (const version of [
     '0.9.2',
@@ -127,7 +136,9 @@ it('uses completed calls rather than promise ticks for the week-two ending', () 
     { id: 'evening-11:own', day: 11, minute: dayStart(11) + 1160, who: 'dilan', how: 'call-mum' },
   ];
   // Thursday's call was a good thing to do. It was not one of the two she promised.
-  expect(weekTwoThreads(s)).toContain('Dilan kept one of the two calls she promised Mum this week.');
+  expect(weekTwoThreads(s)).toContain(
+    'Dilan promised to ring Mum on Monday and Wednesday. She kept Monday’s call.',
+  );
 });
 
 it('varies Murat’s late scenes and uses Ece’s aunt in the completed lunch', () => {
