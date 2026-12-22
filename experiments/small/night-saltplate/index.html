@@ -35,12 +35,26 @@
     </figure>
     <div class="deck">
       <div class="controls" id="controls">
+        <div id="handle-tools" role="group" aria-labelledby="handle-name" hidden>
+          <div><strong id="handle-name"></strong><small data-i18n="handleKeys"></small></div>
+          <button data-key="ArrowLeft">←</button>
+          <button data-key="ArrowUp">↑</button>
+          <button data-key="ArrowDown">↓</button>
+          <button data-key="ArrowRight">→</button>
+          <output id="position"></output>
+        </div>
         <div class="readouts">
-          <div><label for="tuner" class="mono" data-i18n="frequency">Frequency</label><span class="reading"><output id="frequency" for="tuner">110</output><small> Hz</small></span></div>
+          <div class="pitch">
+            <label for="tuner" class="mono" data-i18n="frequency">Frequency</label>
+            <button id="lower" data-i18n-aria="lower">−1</button>
+            <span class="reading"><output id="frequency" for="tuner">110</output><small> Hz</small></span>
+            <button id="higher" data-i18n-aria="higher">+1</button>
+          </div>
           <div class="gauges">
-            <div class="match"><span class="mono" data-i18n="impression">Impression</span><div class="meter"><span id="match-bar"></span></div></div>
+            <div class="match"><span id="match-label" class="mono" data-i18n="impression">Impression</span><div class="meter" role="meter" aria-labelledby="match-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="match-bar"></span></div></div>
             <div class="match" id="salt-gauge" hidden><span class="mono" data-i18n="salt">Salt</span><div class="meter salt"><span id="salt-bar"></span></div></div>
             <div class="match" id="clock" hidden><span class="mono" data-i18n="time">Time</span><span class="clock"><span id="clock-value">0.0</span> s</span></div>
+            <span id="best" hidden></span>
             <div class="free-tools">
               <button id="shape" class="small">Shape</button>
               <button id="picture" class="small" data-i18n="picture">Save picture</button>

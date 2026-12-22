@@ -270,6 +270,35 @@ const at = target => () => target;
   check(!wins(ring, { drive: at(ring.target) }), `${ring.name}: without the finger the ring's twin spoils it`);
 }
 
+// Cold taps on either side, including a misplaced bow and a stiff plate that hasn't caught.
+for (const level of [8, 9, 10, 15]) {
+  const spec = ALL[level - 1];
+  for (const sign of [-1, 1]) {
+    const readings = [0.30, 0.18, 0.08].map(distance => {
+      const drive = spec.target + sign * distance;
+      const state = play(spec, 0x5517 + level * 177, { drive: at(drive), seconds: 1.5 });
+      assert.ok(!state.won && !state.progress);
+      return sim.impression(state, drive);
+    });
+    check(readings[0] < readings[1] && readings[1] < readings[2] && readings[2] < spec.threshold,
+      `plate ${level}: Impression rises toward the pitch without printing (${readings})`);
+  }
+}
+
+// Count separate clusters around the printed rim, independently of the engraved field.
+function clusters(grains) {
+  const angles = grains.filter(g => Math.hypot(g.x - 0.5, g.y - 0.5) > 0.2)
+    .map(g => Math.atan2(g.y - 0.5, g.x - 0.5)).sort((a, b) => a - b);
+  return angles.filter((a, i) => a - (angles[i - 1] ?? angles.at(-1) - 2 * Math.PI) > Math.PI / 15).length;
+}
+{
+  const star = play(ALL[4], 0x5517 + 5 * 177, { drive: at(ALL[4].target) });
+  check(star.won && clusters(star.grains) === 8, 'plate 5 prints eight rays');
+  const powder = play(ALL[15], 0x5517 + 16 * 177, { drive: at((350 - 110) / 330) });
+  check(powder.won && marks(powder.spec).crests.length === 8 && clusters(powder.grains.filter(g => g.powder)) === 8
+    && clusters(powder.grains.filter(g => !g.powder)) === 8, 'plate 16 at 350 Hz prints eight rays and eight powder heaps');
+}
+
 // The meter-only searcher: it knows nothing of the plate but the impression meter on screen. It
 // sweeps the tuner up the scale in steps, waiting at each; where the meter rises past 0.72 it stays.
 // On a plate with a bow or a finger it does that sweep with the bow or finger at each point of a
@@ -295,8 +324,9 @@ function meterSearch(spec, seed) {
   };
   const listen = (drive, frames) => {
     run(drive, frames);
-    if (state.match > best.match) Object.assign(best, { match: state.match, drive, handle: placed });
-    if (state.match >= 0.72) for (let k = 0; k < 4 && !state.won; k++) run(drive, 60);
+    const reading = sim.impression(state, drive);
+    if (reading > best.match) Object.assign(best, { match: reading, drive, handle: placed });
+    if (reading >= 0.72) for (let k = 0; k < 4 && !state.won; k++) run(drive, 60);
   };
   const sweep = frames => { for (let stop = 0; stop <= 36 && !state.won; stop++) listen(stop / 36, frames); };
   if (!spec.handle) sweep(45);
