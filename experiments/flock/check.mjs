@@ -318,13 +318,16 @@ async function pauseAndRelease(page, input, name) {
   const resumed = await state(page);
   assert.equal(resumed.screen, 'play', 'resume returns to the field');
   assert.equal(resumed.pressed, false, 'resume waits for a fresh pointer');
-  await input.down(1, resumed.game.dog.x + 100, resumed.game.dog.y);
+  // A drag, not a still press: since 2026-12-22 a short still press is a tap, and the dog runs on to its mark (the
+  // tester-feature steps at the end of this file check that). Lifting a drag still stops the dog where it is.
+  await input.down(1, resumed.game.dog.x + 100, resumed.game.dog.y - 30);
+  await input.move(1, resumed.game.dog.x + 100, resumed.game.dog.y);
   await page.waitForFunction(from => window.flockState().game.dog.x > from + 4, resumed.game.dog.x, { polling: 30 });
   await input.up(1);
   const released = await state(page);
   assert.equal(released.pressed, false, 'lifting clears steering');
   await page.waitForFunction(time => window.flockState().game.time > time + 0.15, released.game.time, { polling: 30 });
-  assert.equal((await state(page)).game.dog.x, released.game.dog.x, 'the dog stops at release');
+  assert.equal((await state(page)).game.dog.x, released.game.dog.x, 'the dog stops when a drag lifts');
   return afterSecondary.game.time;
 }
 
