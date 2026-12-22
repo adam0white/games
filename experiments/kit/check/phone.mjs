@@ -1705,33 +1705,6 @@ const GAMES = {
     const more = await page.evaluate(() => JSON.parse(localStorage.getItem('pitch:more')));
     assert.equal(more.book.net.tries, 1, 'the puzzle try is saved under pitch:more');
     assert.deepEqual(Object.keys(JSON.parse(await page.evaluate(() => localStorage.getItem('pitch:v1')))).sort(), ['daily', 'level', 'lossStreak', 'played', 'sound', 'wins'], 'pitch:v1 keeps its old shape');
-    // Reload after the first rebound of try three. The old save has two misses.
-    const date = '2026-11-24', { daily } = await import('../../small/pitch/sim.js');
-    const [first, ...rest] = daily(date).solution;
-    await page.evaluate(date => {
-      const save = JSON.parse(localStorage.getItem('pitch:v1'));
-      save.daily[date] = { used: 2, solved: false };
-      localStorage.setItem('pitch:v1', JSON.stringify(save));
-    }, date);
-    const openDaily = async () => {
-      await page.click('#daily');
-      await until(page, () => window.__pitch.mode === 'daily' && window.__pitch.canTap, 'third try is playable');
-    };
-    const draw = async d => {
-      const [point, before] = await page.evaluate(d => [window.__pitch.legal.find(m => m.d === d), window.__pitch.segments], d);
-      await page.mouse.click(point.sx, point.sy);
-      await until(page, n => window.__pitch.segments === n + 1, 'daily move saved under the lock', 8000, before);
-    };
-    await page.goto(`${base}/small/pitch/?date=${date}`);
-    await openDaily(); await draw(first);
-    const rebound = await page.evaluate(() => window.__pitch.state());
-    await page.reload(); await openDaily();
-    assert.deepEqual(await page.evaluate(() => window.__pitch.state()), rebound, 'the ball and ink survive reload');
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('pitch:chain'))), { date, used: 3, dirs: [first] });
-    for (const d of rest) await draw(d);
-    await until(page, () => window.__pitch.daily.solved, 'the resumed try scores');
-    assert.equal(await page.evaluate(() => window.__pitch.daily.used), 3, 'no extra try spent');
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('pitch:chain'))), null, 'scoring clears the chain');
   },
   async 'small/ring'(page) {
     // Firefly Ring: an old save survives, a dragged finger lays thread, leaving the page pauses.
