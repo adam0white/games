@@ -760,6 +760,7 @@ async function practice(browser) {
   // Keyboard and mouse, on a computer.
   const { context, page, errors } = await open(browser, { viewport: { width: 1280, height: 800 } });
   await page.goto(`${base}/duel/?seed=5&fast=1&keys=1`);
+  await page.keyboard.press('Shift'); await sleep(200); // any first key marks the game opened for the homes, as a first touch does
   const before = await stored(page);
   await step('keyboard: Enter on Practice, Enter on the first duel, Space plays, P pauses, Enter on Another duel', async () => {
     await page.focus('#toPractice'); await page.keyboard.press('Enter');
