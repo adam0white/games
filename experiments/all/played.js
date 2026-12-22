@@ -54,6 +54,20 @@ const num = v => {
 };
 const nonempty = v => Array.isArray(v) && v.length > 0;
 
+// Picnic reads the same compressed book for Continue, the tour and stickers. Cache by the exact
+// saved bytes, so a write (even in another window) invalidates the summary.
+export function picnicStore(read, readJson) {
+  let raw, summary;
+  return { text: read, json: readJson, fox() {
+    const next = read('fox:run:v1');
+    if (next !== raw) {
+      raw = next;
+      try { summary = foxSummary(JSON.parse(raw)); } catch { summary = null; }
+    }
+    return summary;
+  } };
+}
+
 // Each reader gives { played, at } (at: ms or null), or null when the save says nothing.
 export const SAVES = {
   lantern(store, forSticker) {
@@ -87,7 +101,7 @@ export const SAVES = {
     return campaign.runs > 0 || marksTotal(campaign) > 0 ? { at: null } : null;
   },
   fox(store, forSticker) {
-    const save = foxSummary(json(store, 'fox:run:v1'));
+    const save = store.fox ? store.fox() : foxSummary(json(store, 'fox:run:v1'));
     return save && (!forSticker || save.completed > 0) ? { at: ms(save.at) } : null;
   },
   haul: store => num(text(store, 'haul:finished-casual')) > 0 ? { at: null } : null,
@@ -140,7 +154,7 @@ function recentGames(store, games, n, now, earned = null) {
 export const playedAll = (store, games, now = Date.now()) => playedGames(store, games, games.length, now);
 
 // More save formats used only by the sticker book. Party also passes in Pocket's progress and the daily saves.
-const STORY_KEYS = {
+export const STORY_KEYS = {
   glance: ['glance-cast-local-v3'],
   murmur: ['murmur-week-v1', 'murmur-save-v1'],
   pass: ['pass-save', 'pass-save-journal-v1', 'pass-save-v1', 'pass-save-v2', 'pass-save-v3'],

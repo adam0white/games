@@ -180,6 +180,7 @@ for (const lang of ['en', 'tr']) {
     await import(new URL('party/party.js?load=' + ++load, pages));
     await tick();
     assert.deepEqual(window.partyState().clubs.clubs.map(c => c.rows), [1, 1]);
+    assert.ok(Number(localStorage.getItem('hub:acct:badge:club')) > 0);
     assert.equal(get('clubsLine').textContent, lang === 'en' ? '2 clubs' : '2 kulüp');
     assert.equal(get('clubs').querySelectorAll('.club-who').length, 4); // one line a game (Lantern, Seed Sling) in each of the two clubs
   });
@@ -233,6 +234,33 @@ test('club scores refresh on return and reconnect, retrying only a failed read',
 const filter = (page, who) => page.get('who').children.find(button => button.dataset.who === who).click();
 const card = (page, slug) => page.get('main').querySelectorAll('.dot').find(button => button.dataset.slug === slug).click();
 const pocketView = (page, view) => page.get('views').click({ target: { closest: () => ({ dataset: { view } }) } });
+
+test('Picnic saves a lost seven-day run before replacing the streak, with no paint or deferred imports', async t => {
+  const loadRoom = tab(t);
+  const now = new Date(2026, 11, 22, 12).getTime();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  localStorage.setItem('hub:streak', JSON.stringify({ last: '2026-12-16', run: 7 }));
+  const writes = t.mock.method(localStorage, 'setItem');
+  await loadRoom(entry());
+  assert.deepEqual(writes.mock.calls.map(c => c.arguments).filter(([k]) => k.includes('badge') || k === 'hub:streak'), [
+    ['hub:acct:badge:visit-3', String(now)], ['hub:acct:badge:visit-7', String(now)],
+    ['hub:streak', JSON.stringify({ last: '2026-12-22', run: 1 })],
+  ]);
+});
+
+test('Daily leaves the tiles intact and saves only proven badges on return', async t => {
+  const loadRoom = tab(t);
+  globalThis.fetch = async () => Response.json({ boards: [] });
+  const day = new Date().toISOString().slice(0, 10);
+  localStorage.setItem('lantern-daily', JSON.stringify({ d: day }));
+  const daily = await loadRoom(entry('/today/'));
+  assert.ok(daily.state().dailies.find(d => d.slug === 'lantern').done);
+  assert.equal(localStorage.getItem('hub:acct:badge:dish'), null);
+  localStorage.setItem('lantern-daily', JSON.stringify({ d: day, s: 0 }));
+  back();
+  await tick();
+  assert.ok(Number(localStorage.getItem('hub:acct:badge:dish')) > 0);
+});
 
 test('Picnic history reloads its own filter and card', async t => {
   const loadRoom = tab(t), first = entry(), second = entry();
