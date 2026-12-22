@@ -60,11 +60,13 @@ export function farBed(n) {
   return { ...blow(shape(kind, r, tier), kind, r, tier, k < 2 ? 0 : 0.6), id, far: n, level: n, seed: fnv1a(id) || 1 };
 }
 
-// The bed of a UTC day ('YYYY-MM-DD'). Eight days in a row never repeat a kind.
+// The bed of a UTC day ('YYYY-MM-DD'). Two days in a row are never the same kind.
 export function dailyBed(day) {
   const dn = Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5);
-  const off = fnv1a('night-sand:day-round:1:' + Math.floor(dn / 8)) % 8;
-  const kind = KINDS[(((3 * dn + off) % 8) + 8) % 8];
+  // Within a block of eight days 3n mod 8 visits every kind once. Where a new block would open with the kind that
+  // closed the last one, that day takes the kind four places on.
+  const raw = n => (((3 * n + fnv1a('night-sand:day-round:1:' + Math.floor(n / 8)) % 8) % 8) + 8) % 8;
+  const kind = KINDS[raw(dn) === raw(dn - 1) ? (raw(dn) + 4) % 8 : raw(dn)];
   const id = 'daily:' + day, r = mulberry32(fnv1a('night-sand:1:' + id));
   const tier = 0.25 + 0.5 * r();
   return { ...blow(shape(kind, r, tier), kind, r, tier, 0.5), id, daily: day, level: 100, seed: fnv1a(id) || 1 };

@@ -419,3 +419,30 @@ const made = [...Array.from({ length: long ? 200 : 48 }, (_, i) => farBed(FAR_FR
 for (const bed of made) (strokesBy[kindOf(bed) + (bed.wind ? ' in wind' : '')] ||= []).push(playMade(bed));
 console.log(`Past bed 10: ${made.length}/${made.length} made beds won by following the hint (${long ? 200 : 48} far beds, ${long ? 400 : 60} days). Strokes:`,
   Object.entries(strokesBy).map(([k, v]) => `${k} ${Math.min(...v)}-${Math.max(...v)} (${v.length})`).join(', '));
+
+// Slow hands (2026-12-22). A hand that takes two seconds over a carry pours its sand out on the way: by default it does
+// not finish the middle beds. With Touch pouring "When lifted" (the page holds the handful until the finger lifts, as
+// here: speed kept up and the drip cleared each tick) the same slow hand finishes them. The default is unchanged.
+function slowHand(level, ticks, lift, max = 30) {
+  const s = create(level, 553 + level * 971); wait(s, 60);
+  let n = 0;
+  for (; n < max && s.status === 'play'; n++) {
+    const h = s.hint; press(s, h.x, h.y);
+    for (let j = 1; j <= ticks; j++) {
+      move(s, h.x + (h.toX - h.x) * j / ticks, h.y + (h.toY - h.y) * j / ticks);
+      if (lift) { s.hand.speed = Math.max(s.hand.speed || 0, 2); s.hand.drip = 0; }
+      step(s);
+    }
+    release(s); wait(s, 150);
+  }
+  wait(s, 600);
+  assert.equal(mass(s), s.total);
+  return s.status === 'won' ? n : 0;
+}
+const slowRows = [4, 7, 8, 9].map(level => {
+  const rest = slowHand(level, 120, false), lift = slowHand(level, 120, true);
+  assert.ok(lift > 0 && lift <= 12, `a two-second carry that pours when lifted clears bed ${level}`);
+  return `bed ${level}: at rest ${rest || 'not in 30'}, when lifted ${lift}`;
+});
+assert.equal(slowHand(4, 120, false), 0, 'by default a two-second carry does not clear bed 4 in 30 handfuls (the reason the setting exists)');
+console.log('Two-second carries, handfuls to clear:', slowRows.join('; '));
