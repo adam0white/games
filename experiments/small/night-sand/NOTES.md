@@ -228,10 +228,10 @@ Target rows (provisional, builder's):
 
 **Pass lines and results.** Order as it happened: the far beds, wind and the setting were built first, from the playtest; each line below was written before its own measurement, not before the code.
 1. Far beds and the day's bed: the hint-following bot wins every made bed with mass kept. Result: 108 of 108 (48 far beds, 60 days) in the default run; `--long` plays 200 far beds and 400 days. Failed once on purpose and once by itself: the "two days in a row differ" assert caught 2027-03-10 (two stop beds), and the generator was fixed before it shipped.
-2. Nothing past bed 10 writes the old save. Result: see the report; `check.mjs --only=beyond` compares the whole old save after a far bed, the day's bed and a setting change.
+2. Nothing past bed 10 writes the old save. Result: `check.mjs chromium --only=beyond` passed in Chromium (it compares the whole old save after a far bed, the day's bed and a setting change).
 3. Wind is real and predictable: a grain let go at rest lands within one cell of `drift()`. `--mutate=wind` must exit 1.
 4. Slow hands: with "When lifted" a two-second carry clears beds 4, 7, 8, 9 in at most 12 handfuls, and by default bed 4 is not cleared in 30. Both are asserts.
-5. New screens fit 320 × 568, 390 × 844 and 1280 × 720 in Turkish. Result: see the report for which sizes were looked at.
+5. New screens fit 320 × 568, 390 × 844 and 1280 × 720 in Turkish. Result: looked at 320 × 568 and 1280 × 720 in Turkish. The pause card ran 72 px past a 568 px screen with its third setting row; drawn tighter, it now ends at 555.
 
 **What was built.**
 - `beds.js` makes beds past the tenth from a seed: eight kinds (pile, seed, lamp, jar, sieve, glass by hand, shut-in-time glass, hopper), each bed one of the ten beds' kinds with its own numbers, hardening along `kit/curve.js` (`toward(0, 1, grade(n − 11, 12))`). Each round of eight far beds holds every kind once. A jar may be flipped (blue first). `sim.js` `create()` takes the descriptor as `bed`; `BEDS` stays eleven long (the home counts it).
@@ -244,5 +244,7 @@ Target rows (provisional, builder's):
 **Decisions.** Bed 10's main button now walks on instead of entering the garden (the garden button stays in the mast). The day's bed opens with the garden, after bed 1. A move is counted when a press first holds sand or the board. Bed 1 shows no moves: whether it should score is the owner's open question. The made beds are frozen from the day they ship: `bots.mjs` pins far beds 11 and 27, 2026-12-24 and one hash over 200 far beds and 400 days; change the generator only behind a dated switch.
 
 **Tried and dropped.** A three-stripe jar (ochre, blue, ochre): a poured heap is a cone 11 cells tall in a 23-cell jar, so flat bands cannot be judged fairly. Rock roofs over a lamp: the hand passes through walls, so they change nothing. A fall-speed setting for `?v=b` (lab-cw1) and a Strict rule set (lab-4jky): not built this round.
+
+**Replay on the last commit (Chromium, 390 × 844, in-page pointer events at 14 ticks a carry).** Beds 4, 6, 7, 8, 9, 10 won in 2, 1, 3, 8, 9, 13 moves. Bed 5 was not won: after 8 handfuls the cue repeated one throw (87,106 to 115,78) into the full right corner with no gain. The Node bot at the same speed clears bed 5 in 14, and the old code was not replayed in the browser for comparison, so whether players meet this is unresolved.
 
 **No person has played** the far beds, the day's bed, wind or "When lifted". The wind sound, the scrape and the sparks were not heard or seen on a phone. Turkish strings are unread by a native speaker. On the day this was written the Mac's load was over 300, so browser timings here say nothing about a phone.
