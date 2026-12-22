@@ -97,10 +97,11 @@ const P = {
   // the highest plate reached, a plain number; since 2026-11-24 the last plate's clear writes night-splitlight:done. A
   // fewest-turns record for the last plate (night-splitlight:best { <plate>: turns }) is a clear too, when :done failed to save.
   'night-splitlight'() {
-    const of = OF['night-splitlight'], last = R('night-splitlight:done') === '1' || Number(J('night-splitlight:best')?.[of]) > 0;
+    const of = OF['night-splitlight'], best = J('night-splitlight:best');
+    const last = R('night-splitlight:done') === '1' || Number(best?.[of]) > 0;
     const reached = last ? of : num(once('n night-splitlight:plate', () => readNumber('night-splitlight:plate', 1)), of) - 1;
     const skipped = J('night-splitlight:skipped');
-    const gaps = Array.isArray(skipped) ? new Set(skipped.filter(n => Number.isInteger(n) && n >= 1 && n <= reached)).size : 0;
+    const gaps = Array.isArray(skipped) ? new Set(skipped.filter(n => Number.isInteger(n) && n >= 1 && n <= reached && !Number.isFinite(best?.[n]))).size : 0;
     return levels('night-splitlight', reached - gaps);
   },
   'wild-pour'() { return levels('wild-pour', count(J('wild-pour:save')?.stars)); },

@@ -137,7 +137,13 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
       if (!calm && tier < 3) for (let i = 0; i < 26; i++) { const wrap = (v, c, r) => c + ((v - c) % r + r * 1.5) % r - r / 2, k = 1.1 + 0.6 * Math.sin(t * 2 + i); put(motes, wrap(rnd(i) * 900 + t * 9, tx, span * 1.3), 22 + 16 * Math.sin(t * 0.7 + i * 2), wrap(rnd(i, 3) * 900 + Math.sin(t * 0.3 + i) * 40, ty, span * 1.3 * h / w), k, k, k, t, i, 0); }
       if (tx < 420 || ty < 520 || tx > WORLD - 420 || ty > WORLD - 520) for (let i = 0; i < 40; i++) { const side = i % 4, at = rnd(i, 8) * WORLD, o = 110 + rnd(i, 9) * 200, k = 11 * Math.max(0, Math.sin(t * 1.4 + i * 1.7)) ** 3; put(gleam, side < 2 ? at : side === 2 ? -o : WORLD + o, 1.2, side === 0 ? -o : side === 1 ? WORLD + o : at, k, k, k, 0, 0.6, 0); }
     },
-    project(x, h, y) { V.set(x, h, y, 1).applyMatrix4(vp); return [(V.x / V.w * 0.5 + 0.5) * vw, (0.5 - V.y / V.w * 0.5) * vh, V.w]; },
+    project(x, h, y, out = []) {
+      V.set(x, h, y, 1).applyMatrix4(vp);
+      out[0] = (V.x / V.w * 0.5 + 0.5) * vw;
+      out[1] = (0.5 - V.y / V.w * 0.5) * vh;
+      out[2] = V.w;
+      return out;
+    },
     ball(x, h, y, ux, uy, vx, vy, hz, c) { balls = more(balls); const i = balls.count++; M4.set(ux, 0, vx, x, 0, hz, 0, h, uy, 0, vy, y, 0, 0, 0, 1).toArray(balls.instanceMatrix.array, i * 16); balls.instanceColor.array.set(c, i * 3); },
     rod(x0, h0, y0, x1, h1, y1, rad, c) { rods = more(rods); const ax = x1 - x0, ay = h1 - h0, az = y1 - y0; let nx = -az, nz = ax, nl = Math.hypot(nx, nz); if (nl < 1e-4) { nx = 1; nz = 0; nl = 1; } nx *= rad / nl; nz *= rad / nl; let bx = ay * nz, by = az * nx - ax * nz, bz = -ay * nx; const bl = rad / (Math.hypot(bx, by, bz) || 1); const i = rods.count++; M4.set(nx, ax, bx * bl, x0, 0, ay, by * bl, h0, nz, az, bz * bl, y0, 0, 0, 0, 1).toArray(rods.instanceMatrix.array, i * 16); rods.instanceColor.array.set(c, i * 3); },
     blade(x, y, tx, h, ty, w, k) { const mx = (x + tx) / 2, my = (y + ty) / 2; api.rod(x, 0, y, mx, h * 0.6, my, w, BLADE[k]); api.rod(mx, h * 0.55, my, tx, h, ty, w * 0.62, TIP[k]); }, // tall grass: dark at the foot, bright at the tip

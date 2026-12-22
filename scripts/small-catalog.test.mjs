@@ -5,6 +5,8 @@
 // progress reader, tester list, README line): the parts and why are in docs/runbooks/small-games.md.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
+import * as saves from '../experiments/kit/save.js';
 import { secondHost } from '../worker-settings.mjs';
 
 // marks.js reads saves through kit/save.js, which uses localStorage; a plain stand-in is enough here.
@@ -348,6 +350,25 @@ test('only a real calendar day overrides the home, and an older night never repl
   assert.equal(localStorage.getItem('hub:c:night'), night);
   assert.equal(localStorage.getItem('hub:small:three'), three);
   localStorage.removeItem('hub:c:night'); localStorage.removeItem('hub:small:three');
+});
+
+test('a Splitlight best overrides a skip that failed to clear', () => {
+  seed({ 'night-splitlight:plate': 18, 'night-splitlight:best': byLevel(18, () => 9), 'night-splitlight:skipped': [5] });
+  assert.deepEqual(progress('night-splitlight'), { score: 18, of: 18, finished: true });
+});
+
+test('skipping a replay preserves a legacy Splitlight finish, skipping a new plate leaves a gap', () => {
+  const page = readFileSync(fromRoot('experiments/small/night-splitlight/main.js'), 'utf8');
+  const aid = page.slice(page.indexOf('const aid = stuck('), page.indexOf('aid.buttons('));
+  for (const [high, disk] of [[18, 18], [5, 18], [5, 5]]) {
+    seed({ 'night-splitlight:plate': disk, ...(disk === 18 && { 'night-splitlight:done': '1' }) });
+    runInNewContext(aid + 'aid.onSkip()', {
+      ...saves, key: 'night-splitlight:', high, lastPlate: () => disk, state: { id: 5 },
+      el() {}, rec: {}, stuck: (_, options) => options,
+      best: () => ({}), runEnd() {}, restart() {},
+    });
+    assert.equal(progress('night-splitlight').score, disk === 18 ? 18 : 4);
+  }
 });
 
 // Review 2026-12-07 (hub): progress the home showed short or took back.

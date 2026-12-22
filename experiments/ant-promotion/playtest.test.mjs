@@ -81,6 +81,30 @@ test('the green arrow uses the projected food position in 3D and world distance 
   assert.equal(draw(() => [25, 25, -1], 1), 1, 'behind the camera');
 });
 
+test('the green arrow checks visibility first and takes one angle for 64 successively nearer meals', () => {
+  const mobs = Array.from({ length: 64 }, (_, id) => ({ id, x: 200 - id, y: 0 }));
+  const p = { x: 0, y: 0 };
+  for (const w of [undefined, 1]) {
+    let angles = 0, distances = 0;
+    const math = Object.create(Math);
+    math.atan2 = (...args) => { angles++; return Math.atan2(...args); };
+    math.hypot = (...args) => { distances++; return Math.hypot(...args); };
+    const ctx = createContext({ Math: math, W: 100, H: 100, zoom: 1, s: { mobs }, me: () => ({ power: 2 }), powerOf: () => 1 });
+    runInContext(section(page, 'function foodOff(', 'function overlay('), ctx);
+    const buffers = new Set();
+    const view = { me: { x: 50, y: 50, w }, at(x, y, out = []) {
+      buffers.add(out); out[0] = 50 + x; out[1] = 50 + y; out[2] = 1; return out;
+    } };
+    assert.equal(ctx.foodOff(p, view).id, 63);
+    assert.equal(angles, 1);
+    assert.equal(buffers.size, w ? 1 : 0);
+    ctx.s.mobs = [p]; distances = 0;
+    assert.equal(ctx.foodOff(p, view), null);
+    assert.equal(distances, 0);
+    assert.equal(angles, 1);
+  }
+});
+
 test('a paused tab closing last keeps the other climb and its next save', () => {
   const a = harness(), b = harness('', false, a.writes);
   a.run("mode = 'paused'");

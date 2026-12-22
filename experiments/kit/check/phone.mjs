@@ -1718,8 +1718,9 @@ const GAMES = {
       await until(page, () => window.__pitch.mode === 'daily' && window.__pitch.canTap, 'third try is playable');
     };
     const draw = async d => {
-      const point = await page.evaluate(d => window.__pitch.legal.find(m => m.d === d), d);
+      const [point, before] = await page.evaluate(d => [window.__pitch.legal.find(m => m.d === d), window.__pitch.segments], d);
       await page.mouse.click(point.sx, point.sy);
+      await until(page, n => window.__pitch.segments === n + 1, 'daily move saved under the lock', 8000, before);
     };
     await page.goto(`${base}/small/pitch/?date=${date}`);
     await openDaily(); await draw(first);

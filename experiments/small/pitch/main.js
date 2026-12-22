@@ -27,7 +27,10 @@ const save = Object.assign({ played: 0, level: 0, lossStreak: 0, wins: 0, sound:
 // Another tab may have written since this one read: merge what it saved instead of writing over it (review 2026-12-07).
 // A day's tries and a result only grow; counts keep the larger; settings are this tab's.
 const better = (a, b) => ({ ...a, used: Math.max(Number(a.used) || 0, Number(b.used) || 0), solved: !!(a.solved || b.solved), ...(a.solved ? {} : b.solved ? { path: b.path } : {}) });
-const store = () => {
+// Settings and match results also rewrite the daily records. Use the same lock for every writer.
+const withSaveLock = fn => navigator.locks ? navigator.locks.request(KEY, fn) : fn();
+const store = () => withSaveLock(writeSave);
+function writeSave() {
   const disk = readJson(KEY, null);
   if (disk && typeof disk === 'object') {
     for (const k of ['played', 'wins']) if (Number(disk[k]) > save[k]) save[k] = Number(disk[k]);
@@ -39,7 +42,7 @@ const store = () => {
     }
   }
   return writeJson(KEY, save);
-};
+}
 // New state since 2026-11-24, under its own key so the old save keeps its format: the ladder rung (0 to 7) and the
 // puzzle book ({ <id>: { tries, solved } }). A player with an old save starts on the rung of their old level.
 const MORE = 'pitch:more';
@@ -372,6 +375,17 @@ function step() {
   }
 }
 function startSegment(d, dur) {
+  if (mode !== 'daily') return drawSegment(d, dur);
+  const sheet = s, length = s.log.length;
+  return withSaveLock(() => {
+    if (s !== sheet || s.log.length !== length || mode !== 'daily' || !canTap()) return;
+    const active = readJson(CHAIN);
+    if (active?.date > today.date) return toMenu();
+    if (!currentAttempt(active)) return loadAttempt();
+    drawSegment(d, dur);
+  });
+}
+function drawSegment(d, dur) {
   if (anim) settle();
   const from = s.ball, player = s.turn, to = target(s, d), wasBounce = bounces(s, to);
   // A chain belongs to one turn on one sheet: a new sheet (restart, next goal, puzzle) or a new mover starts it again.
@@ -381,9 +395,6 @@ function startSegment(d, dur) {
   anim = { from, to, player, start: clock, dur, bounce: wasBounce && s.winner < 0 };
   if (inked !== s.log.length - 1) redrawInk();
   fx(isBot(player) ? 'botDraw' : 'draw', () => scratch(dur));
-  if (mode === 'daily' && s.log.length === attemptStart + 1) { dailyRec.used++; store(); }
-  // The goal is saved as the sim accepts it, not after the line is drawn: a reload in between kept a lost day.
-  if (mode === 'daily' && s.winner === 0 && s.how === 'goal' && !dailyRec.solved) { dailyRec.solved = true; dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]); store(); }
   if (mode === 'daily') saveChain(d);
   if (mode !== 'demo' && !isBot(player)) help.done();
   if (mode === 'puzzle' && s.log.length === attemptStart + 1) { bookRec().tries++; storeMore(); }
@@ -671,19 +682,35 @@ function updateRoomEnd() {
 
 // Only a live rebound can continue an already charged try. Save before the ink settles.
 const CHAIN = 'pitch:chain';
-let dailyDirs = [];
-function saveChain(d) {
-  const date = today.date, used = dailyRec.used;
-  if (!dailyRec.solved && s.winner < 0 && s.turn === 0) {
-    dailyDirs.push(d);
-    writeJson(CHAIN, { date, used, dirs: dailyDirs });
-  } else if (dailyDirs.length) {
-    const active = readJson(CHAIN);
-    if (active?.date === date && active.used === used) writeJson(CHAIN, null);
-  }
+let dailyDirs = [], attemptUsed = 0, localOnly = false;
+function currentAttempt(active) {
+  const disk = readJson(KEY)?.daily?.[today.date];
+  if (disk?.solved || dailyRec.solved || dailyRec.used !== attemptUsed || disk?.used > attemptUsed) return false;
+  if (!dailyDirs.length) return !readChain(active);
+  // Fully blocked storage still permits play in memory. A charged try always needs its saved prefix.
+  if (localOnly) return (disk?.used ?? 0) < attemptUsed && !active;
+  return disk?.used === attemptUsed && active?.date === today.date && active.used === attemptUsed
+    && Array.isArray(active.dirs) && active.dirs.length === dailyDirs.length && dailyDirs.every((d, i) => active.dirs[i] === d);
 }
-function readChain() {
-  const active = readJson(CHAIN);
+function saveChain(d) {
+  const first = !dailyDirs.length;
+  if (first) attemptUsed = ++dailyRec.used;
+  // Save the goal as soon as the sim accepts it, before the ink settles.
+  if (s.winner === 0 && s.how === 'goal') {
+    dailyRec.solved = true;
+    dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]);
+  }
+  if ((first || dailyRec.solved) && !writeSave()) localOnly = true;
+  const rebound = s.winner < 0 && s.turn === 0;
+  if (rebound) dailyDirs.push(d);
+  if (rebound ? localOnly : first) return;
+  const next = rebound ? { date: today.date, used: attemptUsed, dirs: dailyDirs } : null;
+  if (writeJson(CHAIN, next)) return;
+  // A full disk can still allow removal. Retry the longer chain once without the stale prefix.
+  try { localStorage.removeItem(CHAIN); } catch { /* storage blocked */ }
+  if (next && !writeJson(CHAIN, next)) loadAttempt();
+}
+function readChain(active = readJson(CHAIN)) {
   if (active?.date !== today.date || active.used !== dailyRec.used || ![1, 2, 3].includes(active.used)) return null;
   if (!Array.isArray(active.dirs) || !active.dirs.length) return null;
   const state = clone(today.state);
@@ -702,9 +729,17 @@ function utcDate() {
 function startDaily() {
   recEnd('quit');
   snd.unlock();
+  return withSaveLock(() => {
+    if (screen !== 'menu') return;
+    loadAttempt();
+  });
+}
+function loadAttempt() {
   const date = utcDate();
   if (!today || today.date !== date) today = daily(date);
   dailyRec = save.daily[date] || (save.daily[date] = { used: 0, solved: false });
+  const disk = readJson(KEY)?.daily?.[date];
+  if (disk) Object.assign(dailyRec, better(dailyRec, disk));
   mode = 'daily'; after = []; paused = false; game = 0;
   show(null); $('hud').classList.add('on'); $('turn').classList.add('on');
   const active = dailyRec.solved ? null : readChain();
@@ -715,6 +750,7 @@ function startDaily() {
 function resetAttempt(active) {
   s = active?.state ?? clone(today.state); attemptStart = today.state.log.length;
   dailyDirs = active?.dirs ?? [];
+  attemptUsed = dailyRec.used; localOnly = false;
   chain = dailyDirs.length; chainSheet = s; chainMover = s.turn;
   anim = null; queue = []; botAt = -1; ended = false; reveal = false; pop = null;
   layout(); updateHud();
@@ -727,7 +763,7 @@ function dailyMiss() {
 }
 function dailyEnd() {
   if (s.winner === 0 && s.how === 'goal') {
-    dailyRec.solved = true; dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]); store();
+    if (localOnly) store();
     fx('goal', cheer);
     toast(t('goal'), INK[0]); updateHud();
     later(1200, dailyResult);
