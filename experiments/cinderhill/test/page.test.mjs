@@ -77,12 +77,13 @@ function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl 
   const document = { addEventListener: noop, body: element(), documentElement: { lang: 'en' }, createElement: element, getElementById: get, querySelector: get, querySelectorAll: () => [] };
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   const location = new URL('https://fixture.invalid/cinderhill/' + search);
-  let shared, graphicsHooks; const sent = [];
+  let shared, graphicsHooks; const sent = [], keys = [];
   const { source, actual } = game ? colony : war;
   const runtime = {
     ...actual, document, navigator: {}, location, window: {}, URLSearchParams, URL, localStorage: storage, innerWidth: width,
     innerHeight: height, devicePixelRatio: 1, performance: { now: () => 1000 },
-    addEventListener: noop, requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop, onLeave: noop, playZoom: noop, hubLink: noop, keyBoard: () => ({ update: noop }), keyFocus: () => false,
+    addEventListener(type, fn) { if (type === 'keydown') keys.push(fn); },
+    requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop, onLeave: noop, playZoom: noop, hubLink: noop, keyBoard: () => ({ update: noop }), keyFocus: () => false,
     read: storage.getItem, readJson: key => JSON.parse(storage.getItem(key)),
     write: storage.setItem, writeJson: (key, data) => storage.setItem(key, JSON.stringify(data)),
     sound: () => ({ hold: noop, release: noop, tone: (...args) => tones.push(args), unlock: noop }),
@@ -106,7 +107,8 @@ function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl 
   } finally {
     globalThis.document = savedDocument;
   }
-  return { ...page, get, values, sent, arcs, tones, runtime, graphicsHooks, shared: () => new URL(shared) };
+  const keyDown = key => keys.forEach(fn => fn({ target: get('c'), key, preventDefault: noop }));
+  return { ...page, get, values, sent, arcs, tones, runtime, graphicsHooks, keyDown, shared: () => new URL(shared) };
 }
 
 test('missing or failed 3D opens the help screen before the title', () => {
@@ -484,6 +486,128 @@ function controls(game, expose = '') {
   return { ...page, ...page.current(), api: page.runtime.window.game, surface: page.get('c'), nest: page.get('nest') };
 }
 const finger = (x, y, id = 1, button = 0) => ({ clientX: x, clientY: y, pointerId: id, button, isPrimary: id === 1, pointerType: button ? 'mouse' : 'touch' });
+
+function ford(tool = 'raid', search = '?tutorial=1&seed=1') {
+  const p = fixture(search, 'timid', { width: 390, height: 844,
+    expose: 'keyAt, set, guideTick, drawOverlay, current: () => sim, low: () => Object.assign(lens, VIEW.low), fightChips, goal: () => camGoal' });
+  p.get('play').click();
+  const api = p.runtime.window.game, surface = p.get('c');
+  p.low();
+  api.setCamera({ x: 79.5, y: 28.5, z: 20 });
+  api.setTool(tool);
+  return { ...p, api, surface, sim: p.current() };
+}
+
+// lab-yur4: the red meat is above (79,23) on screen. The order must end on the ford.
+for (const [tool, y, kind] of [['raid', 394, KIND.RAID], ['trail', 394, KIND.FORAGE], ['raid', 422, KIND.RAID]]) {
+  test(`north ford: ${tool} at (195,${y})`, () => {
+    const { surface, api } = ford(tool);
+    surface.pointerdown(finger(195, y));
+    surface.pointerup(finger(195, y));
+    const log = api.log();
+    assert.equal(log.length, 1);
+    assert.equal(log[0].kind, kind);
+    assert.deepEqual([...log[0].points], [79, 28]);
+    api.run(1);
+    assert.deepEqual([...api.ends(0)[0]], [79, 28]);
+  });
+}
+
+for (const [tool, key, y] of [['raid', 'Enter', 23], ['trail', ' ', 27]]) {
+  test(`keyboard ${tool} keeps the ring cell under a heap`, () => {
+    const { sim, keyAt, keyDown, api } = ford(tool);
+    if (tool === 'trail') {
+      sim.beast[0] = 0;
+      sim.beast[1] = 28 * sim.L.sw + 79; // the fallen beetle beside the selected food
+      sim.pileCell[0] = y * sim.L.sw + 79;
+      sim.pileAmount[0] = 10;
+    }
+    Object.assign(keyAt, { x: 79, y });
+    keyDown(key);
+    assert.deepEqual([...api.log()[0].points], [79, y]);
+  });
+}
+
+test('the Skirmish credits a raid on the raised meat at the north ford', () => {
+  const { api, surface, guideTick } = ford('raid', '?seed=1');
+  api.order({ type: CMD.TRAIL, kind: KIND.FORAGE, points: [27, 49] });
+  api.order({ type: CMD.TRAIL, kind: KIND.RAID, points: [79, 28] });
+  api.run(1); guideTick();
+  assert.equal(api.tutorial().step, 1);
+  surface.pointerdown(finger(195, 394));
+  surface.pointerup(finger(195, 394));
+  api.run(1); guideTick();
+  assert.equal(api.tutorial().step, 2);
+});
+
+test('a heap under the edge of the live beetle abdomen cannot take its raid', () => {
+  const { sim, api, surface, drawOverlay } = ford();
+  api.setCamera({ x: 80.5, y: 50, z: 44 });
+  sim.beast[0] = 10;
+  sim.beast[1] = 38 * sim.L.sw + 80;
+  sim.mission = { ...sim.mission, beast: { hp: 10, range: 4 } };
+  sim.pileAmount.fill(0);
+  sim.pileAmount[0] = 1;
+  sim.pileCell[0] = 36 * sim.L.sw + 78;
+  drawOverlay(1000);
+  surface.pointerdown(finger(150, 302));
+  surface.pointerup(finger(150, 302));
+  assert.deepEqual([...api.log()[0].points], [80, 38]);
+});
+
+for (const [name, mode, events, expected] of [
+  ['hill drag pans', 'hill', ['down', 'move', 'up'], []],
+  ['draw drag starts on terrain', 'draw', ['down', 'move', 'up'], [[79, 23, 74, 23]]],
+  ['second finger cuts the stroke', 'draw', ['down', 'move', 'second', 'pinch', 'lift', 'up'], []],
+  ['later chip press leaves the pinch active', 'draw', ['down', 'second', 'chip', 'pinch', 'lift', 'up'], []],
+  ['chip over heap takes the tap', 'hill', ['chip'], []],
+  ['stale stroke cannot replace a heap tap', 'draw', ['down', 'move', 'replace', 'up'], [[79, 28]]],
+]) {
+  test('heap gesture: ' + name, () => {
+    const { surface, api, set, fightChips, goal } = ford();
+    const get = set.get;
+    set.get = key => key === 'finger' ? mode : get(key);
+    const start = finger(195, 394), end = finger(115, 394), second = finger(300, 394, 2);
+    for (const event of events) {
+      switch (event) {
+        case 'down': surface.pointerdown(start); break;
+        case 'move': surface.pointermove(end); break;
+        case 'up': surface.pointerup(end); break;
+        case 'second': surface.pointerdown(second); break;
+        case 'pinch': surface.pointermove(finger(350, 394, 2)); break;
+        case 'lift': surface.pointerup(finger(350, 394, 2)); break;
+        case 'replace': {
+          const fresh = { ...start, pointerId: 4 };
+          surface.pointerdown(fresh); surface.pointerup(fresh);
+          break;
+        }
+        case 'chip': {
+          const press = events.length === 1 ? start : finger(195, 394, 3);
+          fightChips.push({ x: 195, y: 394, f: { x: 90, y: 11 } });
+          surface.pointerdown(press); surface.pointerup(press);
+          assert.equal(goal().x, 90);
+          break;
+        }
+      }
+    }
+    assert.deepEqual(Array.from(api.log(), o => [...o.points]), expected);
+    if (events.includes('pinch')) assert.ok(api.camera().z > 20);
+    if (mode === 'hill' && events.includes('move')) assert.ok(api.camera().x > 79.5);
+  });
+}
+
+test('the colony page follows an ant standing on food and a second tap releases her', () => {
+  const { api, sim, surface, toScreen } = controls(true);
+  const cell = sim.pileCell.find((c, i) => sim.pileAmount[i] > 0);
+  const x = cell % sim.L.sw + 0.5, y = Math.floor(cell / sim.L.sw) + 0.5;
+  sim.x[0] = x * 256; sim.y[0] = y * 256; sim.layer[0] = 0;
+  api.setCamera({ x, y, z: 20 });
+  const point = toScreen(x, y, 0.1), e = finger(point.x, point.y);
+  surface.pointerdown(e); surface.pointerup(e);
+  assert.equal(api.following().i, 0);
+  surface.pointerdown(e); surface.pointerup(e);
+  assert.equal(api.following(), null);
+});
 
 test('a fight chip click after a missed mouse lift discards the stale trail', () => {
   const { api, surface, toScreen, fightChips } = controls(false, 'fightChips');

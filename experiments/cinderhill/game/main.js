@@ -6,8 +6,9 @@ import { PATH_MAX } from '../sim/flow.js';
 import { START } from '../sim/colony.js';
 import { EVENT, line } from '../sim/sim.js';
 import { makeGestures, canvasPointers } from '../gestures.js';
-import { badgeWidth, onBadge, pathPoints, takeStroke } from './trails.js';
+import { badgeWidth, pathPoints, takeStroke } from './trails.js';
 import { LabRecord } from '../labrec.js';
+import { hitTest } from './pick.js';
 import { GameRenderer, sky } from './gl.js';
 import { pose, project, unproject, moveCamera } from './camera.js';
 import { drawCutaway } from './nest.js';
@@ -258,13 +259,20 @@ for (const b of document.querySelectorAll('#levels [data-level]')) b.addEventLis
 let follow = null;
 const FOLLOW_LENS = { pitch: 1.1, fk: 1.0 };
 const WHY = { onTrail: 'walking her trail', carrying: 'carrying food home', searching: 'searching for food', resting: 'resting by the door', toRest: 'heading back to rest', remembers: 'going back to food she remembers', queued: 'waiting at the door', goingOut: 'on her way out', waitingIn: 'waiting inside', recalled: 'called home', gaveUp: 'coming home empty', stuck: 'stuck', tooLongForTrail: 'out too long, heading in', toDig: 'going to dig', digging: 'digging', crewFull: 'waiting for digging work', noDig: 'waiting for digging work', nursing: 'tending the brood', noAlarm: 'on guard', toAlarm: 'running to the alarm', atAlarm: 'holding the alarm' };
-function pickAntAt(sx, sy) {
-  const s = host.sim; let best = -1, bd = 34 * 34;
-  for (let i = 0; i < s.n; i++) { if (s.layer[i] !== 0 || s.hp[i] === 0 || s.team[i] !== 0) continue; const p = toScreen(s.x[i] / 256, s.y[i] / 256, 0.1); if (!p.s) continue; const d = (p.x - sx) ** 2 + (p.y - sy) ** 2; if (d < bd) { bd = d; best = i; } }
-  if (best < 0) return false;
-  follow = { i: best, back: { ...cam }, z: Math.max(cam.z, 30), loads: 0, carry: s.carry[best], opened: false, since: host.tick };
+function surfaceAnts() {
+  const s = host.sim, ants = [];
+  for (let i = 0; i < s.n; i++) {
+    if (s.layer[i] !== 0 || s.hp[i] === 0 || s.team[i] !== 0) continue;
+    const p = toScreen(s.x[i] / 256, s.y[i] / 256, 0.1);
+    if (p.s) ants.push({ x: p.x, y: p.y, index: i });
+  }
+  return ants;
+}
+function followAnt(i) {
+  const s = host.sim;
+  follow = { i, back: { ...cam }, z: Math.max(cam.z, 30), loads: 0, carry: s.carry[i], opened: false, since: host.tick };
   camGoal = null; document.body.classList.add('follow'); tone(740, 0.12, 0.04, 'sine', 200); navigator.vibrate?.(10);
-  labrec.emit('follow', { at: host.tick, on: 1 }); followCard(); return true;
+  labrec.emit('follow', { at: host.tick, on: 1 }); followCard();
 }
 function endFollow(restore = true) {
   if (!follow) return;
@@ -298,11 +306,16 @@ function followStep(dt) {
   }
 }
 const badgeLabel = tr => tr.want === null || tr.on >= tr.want ? String(tr.on) : `${tr.on}/${tr.want}`;
-function pickTrailAt(sx, sy) {
-  let best = null;
-  for (const tr of stats.trails) { const m = trailMid.get(tr.slot); if (!m) continue; if (onBadge(toScreen(m.x, m.y, 1.6), sx, sy, badgeLabel(tr))) best = tr; }
-  if (!best) return false;
-  crewSeq = best.seq; showRoute(); hud(); tone(600, 0.05, 0.03, 'triangle'); return true;
+function pickTrailAt(x, y) {
+  const badges = [];
+  for (const tr of stats.trails) {
+    const m = trailMid.get(tr.slot);
+    if (m) badges.push({ ...toScreen(m.x, m.y, 1.6), slot: tr.seq, label: badgeLabel(tr) });
+  }
+  const hit = hitTest({ x, y }, eye, { badges, ants: surfaceAnts() });
+  if (!hit) return;
+  if (hit.type === 'ant') return followAnt(hit.index);
+  crewSeq = hit.slot; showRoute(); hud(); tone(600, 0.05, 0.03, 'triangle');
 }
 // The stroke, kept as ground points: each sample is placed with the camera as it was when the finger was there.
 function trailPoints() {
@@ -338,7 +351,7 @@ function act(a) {
       } else if (a.phase === 'end' && alarmAt) { alarmOrder(1); alarmAt = null; }   // the cell called at the start, wherever the view is now
       break;
     }
-    case 'tap': if (follow) endFollow(); else if (!pickTrailAt(a.x, a.y)) pickAntAt(a.x, a.y); break;
+    case 'tap': if (follow) endFollow(); else pickTrailAt(a.x, a.y); break;
   }
 }
 /** The host settles all orders for a tick together. Match accepted strokes to the newest paths in order. */

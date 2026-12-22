@@ -8,7 +8,8 @@ import { withSrc } from '../../kit/friend.js';
 import { CMD, KIND, FOOD, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAILS, PATH_MAX, MAX_PILES, C, TICK_HZ, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
 import { CAMPAIGN, LINEAGE, LOSS_ANTS, MAPS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
 import { makeGestures, canvasPointers } from '../gestures.js';
-import { badgeWidth, onBadge, pathPoints, takeStroke } from '../game/trails.js';
+import { badgeWidth, pathPoints, takeStroke } from '../game/trails.js';
+import { hitTest } from '../game/pick.js';
 import { GameRenderer, sky } from '../game/gl.js';
 import { pose, project, unproject, moveCamera } from '../game/camera.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -588,28 +589,42 @@ function snapEnd(x, y, kind) {
   return best && bd > 0 ? best : null;
 }
 const trailMid = new Map();
+const beetleBody = []; // CSS ellipses from the last overlay, including the head's lunge
 const ownsTrail = slot => Math.floor(slot / TRAILS) === ME;
 const badgeLabel = s => sim.trDry[s] ? 'dry' : sim.crew[s] >= sim.want[s] ? String(sim.crew[s]) : `${sim.crew[s]}/${sim.want[s]}`;
-function pickTrailAt(sx, sy) {
-  let best = -1;
-  for (const [k, m] of trailMid) { if (!ownsTrail(k) || !sim.trLive[k]) continue; if (onBadge(toScreen(m.x, m.y, 1.6), sx, sy, badgeLabel(k))) best = k; }
-  if (best < 0) {
-    // A tap is a short order: Raid sends the soldiers to that spot, Forage sends workers to a food pile under the finger.
-    routeUntil = 0;
-    const w = toWorld(sx, sy), x = Math.floor(w.x), y = Math.floor(w.y);
-    const fd = doorXY(FOE), nearDoor = Math.abs(w.x - fd.x) <= 6 && Math.abs(w.y - fd.y) <= 6 || (() => { const b = toScreen(fd.x, fd.y, 3.2); return Math.abs(b.x - sx) < 34 && Math.abs(b.y - sy) < 20; })();
-    if (tool === 'raid' && nearDoor) { const p2 = [Math.floor(fd.x), Math.floor(fd.y)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: sim.mission.goals.haul ? 3 : 2, points: p2 }), points: p2, kind: KIND.RAID }); }
-    else if (tool === 'raid' && sim.beast[0] > 0 && (() => { const bc = sim.beast[1], b = toScreen(bc % L0.sw + 0.5, Math.floor(bc / L0.sw) + 0.5, 1); return Math.abs(w.x - bc % L0.sw) <= 4 && Math.abs(w.y - Math.floor(bc / L0.sw)) <= 4 || Math.hypot(b.x - sx, b.y - sy) < 44; })()) { const bc = sim.beast[1], p2 = [bc % L0.sw, Math.floor(bc / L0.sw)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, points: p2 }), points: p2, kind: KIND.RAID }); toast(g(ME, CG.MAJORS) ? 'Half your soldiers go for the beetle. Tap the trail to send more.' : 'A raid trail to the beetle. You have no soldiers yet: raise some in the Nest.', 3200); }
-    else if (tool === 'raid') pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, points: [x, y] }), points: [x, y], kind: KIND.RAID });
-    else if (tool === 'trail') {
-      // The nearest pile to the tap, not the first in the list: beside the fallen beetle lies other meat, and only the beetle's own counts.
-      let best = -1, bd = 99; const bc = sim.fallen ? sim.beast[1] : -1;
-      for (let p = 0; p < MAX_PILES; p++) { if (sim.pileAmount[p] <= 0) continue; const c = sim.pileCell[p], px = c % L0.sw, py = Math.floor(c / L0.sw); if (Math.abs(px - x) > 2 || Math.abs(py - y) > 2) continue; const d = c === bc ? -1 : Math.abs(px - x) + Math.abs(py - y); if (d < bd) { bd = d; best = p; } }
-      if (best >= 0) { const c = sim.pileCell[best], px = c % L0.sw, py = Math.floor(c / L0.sw); pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.FORAGE, level: 2, points: [px, py] }), points: [px, py], kind: KIND.FORAGE }); }
-    }
+// The shader takes the nearest 16 in this order. Forage assistance can still reach any live pile.
+function surfacePiles() {
+  const piles = [], fallen = sim.fallen ? sim.beast[1] : -1;
+  for (let slot = 0; slot < MAX_PILES; slot++) {
+    const amount = sim.pileAmount[slot];
+    if (amount <= 0) continue;
+    const c = sim.pileCell[slot], x = c % L0.sw, y = Math.floor(c / L0.sw);
+    const d = (x - cam.x) ** 2 + (y - cam.y) ** 2;
+    piles.push({ x, y, slot, amount, d, fallen: c === fallen, kind: sim.pileKind[slot] ? 1 : 0 });
+  }
+  piles.sort((a, b) => a.d - b.d);
+  return piles;
+}
+function pickTrailAt(x, y, focus) {
+  const badges = [];
+  for (const [slot, m] of trailMid) {
+    if (ownsTrail(slot) && sim.trLive[slot]) badges.push({ ...toScreen(m.x, m.y, 1.6), slot, label: badgeLabel(slot) });
+  }
+  const bc = sim.beast[1];
+  const hit = hitTest({ x, y, focus }, eye, {
+    tool, badges, terrain: { L: L0, mat: sim.mat }, garden: garden(), piles: surfacePiles(), door: doorXY(FOE),
+    beetle: sim.beast[0] > 0 ? { x: bc % L0.sw, y: Math.floor(bc / L0.sw), body: beetleBody } : null,
+  });
+  if (hit?.type === 'badge') {
+    sel = hit.slot % TRAILS; showRoute(); hud(); tone(600, 0.05, 0.03, 'triangle');
     return;
   }
-  sel = best % TRAILS; showRoute(); hud(); tone(600, 0.05, 0.03, 'triangle');
+  routeUntil = 0;
+  if (!hit) return;
+  const points = [hit.x, hit.y], kind = tool === 'raid' ? KIND.RAID : KIND.FORAGE;
+  const level = hit.type === 'door' && sim.mission.goals.haul ? 3 : 2;
+  pending.push({ id: order({ type: CMD.TRAIL, kind, level, points }), points, kind });
+  if (hit.type === 'beetle') toast(g(ME, CG.MAJORS) ? 'Half your soldiers go for the beetle. Tap the trail to send more.' : 'A raid trail to the beetle. You have no soldiers yet: raise some in the Nest.', 3200);
 }
 function act(a) {
   switch (a.type) {
@@ -638,7 +653,7 @@ function act(a) {
       }
       break;
     }
-    case 'tap': pickTrailAt(a.x, a.y); break;
+    case 'tap': pickTrailAt(a.x, a.y, a.focus); break;
   }
 }
 function run(actions) { for (const a of actions) act(a); }
@@ -653,7 +668,12 @@ function gestureTool(p) {
   return 'trail';
 }
 ui.addEventListener('pointerdown', e => { if (screen !== 'play' || !pointers.begin(ui, e)) return;
-  { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { if (e.isPrimary) dropTouches(); camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
+  const hit = hitTest({ x: e.clientX, y: e.clientY }, eye, { chips: fightChips });
+  if (hit) {
+    if (e.isPrimary) dropTouches();
+    camGoal = { x: hit.fight.x, y: hit.fight.y, z: Math.max(cam.z, startZoom()), rate: 6 };
+    rec.event('toFight', { at: sim.tick }); return;
+  }
   if (e.isPrimary || !Gs.state.stroke) strokeW = [];
   const p = P(e); run(Gs.down(p, gestureTool(p)));
 });
@@ -801,8 +821,10 @@ addEventListener('keydown', e => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
   e.preventDefault(); if (e.repeat) return;
   if (onMap) {
-    const p = toScreen(keyAt.x + 0.5, keyAt.y + 0.5);
-    act(tool === 'rally' ? { type: 'alarm', phase: 'start', x: p.x, y: p.y } : { type: 'tap', x: p.x, y: p.y });
+    if (tool === 'rally') {
+      const p = toScreen(keyAt.x + 0.5, keyAt.y + 0.5);
+      act({ type: 'alarm', phase: 'start', x: p.x, y: p.y });
+    } else act({ type: 'tap', focus: keyAt });
     return;
   }
   if (!running) return;
@@ -1223,6 +1245,7 @@ function drawMini() {
 
 // ---- the overlay ----
 function drawOverlay(now) {
+  beetleBody.length = 0;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const pu of pulses) {
@@ -1258,7 +1281,11 @@ function drawOverlay(now) {
         const at = (a, b2) => [p.x + ux * a + vx * b2, p.y + uy * a + vy * b2];
         ctx.strokeStyle = '#120b08'; ctx.lineWidth = Math.max(1.5, Math.hypot(ux, uy) * 0.12); ctx.lineCap = 'round';
         for (let k = 0; k < 6; k++) { const side = k < 3 ? -1 : 1, j = k % 3, sway = Math.sin(t + k * 1.7) * 0.12, a0 = at((j - 1) * 0.55, side * 0.5), a1 = at((j - 1) * 0.8 + sway, side * 1.25), a2 = at((j - 1) * 1.0 + sway, side * 1.7); ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.stroke(); }
-        const body = (cx2, rx, ry, col) => { const c0 = at(cx2, 0); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(c0[0], c0[1], Math.hypot(ux, uy) * rx, Math.hypot(vx, vy) * ry, Math.atan2(uy, ux), 0, 7); ctx.fill(); };
+        const body = (cx2, rx, ry, col) => {
+          const [x, y] = at(cx2, 0), a = Math.hypot(ux, uy) * rx, b = Math.hypot(vx, vy) * ry;
+          beetleBody.push({ x, y, a, b }); // the camera has pitch only, so the x axis stays horizontal
+          ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, a, b, Math.atan2(uy, ux), 0, 7); ctx.fill();
+        };
         body(-0.25, 1.15, 0.85, '#1c1210'); body(-0.3, 0.95, 0.66, '#3a1f18'); body(0.95 + lunge * 0.35, 0.5, 0.5, '#241512');
         ctx.strokeStyle = '#5a2c1e'; ctx.lineWidth = 1; const s0 = at(-1.3, 0), s1 = at(0.6, 0); ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
         ctx.strokeStyle = '#0d0806'; ctx.lineWidth = Math.max(2, Math.hypot(ux, uy) * 0.16);
@@ -1490,9 +1517,7 @@ function frame(now) {
   if (screen !== 'paused') { ambient(dt); stepParts(dt); }
   shake = CALM ? 0 : Math.max(0, shake - dt);
   if (shake) { eye.ex += rnd(shake * 0.6); eye.ey += rnd(shake * 0.6); }
-  const piles = [];
-  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], x = c % L0.sw, y = Math.floor(c / L0.sw); piles.push({ x, y, amount: sim.pileAmount[p], kind: sim.pileKind[p] ? 1 : 0, d: (x - cam.x) ** 2 + (y - cam.y) ** 2 }); }
-  piles.sort((a, b) => a.d - b.d);
+  const piles = surfacePiles();
   const b = beacon && now - beacon.at < (beacon.life ?? 7000) ? { x: beacon.x, y: beacon.y, age: (now - beacon.at) / 1000 } : null;
   const rally = rallyAt && g(ME, CG.RALLY_HOLD) > 0 ? rallyAt : null;
   if (renderer && (screen !== 'menu' || frames < 3) && renderer.draw({ view: eye, light, ink: set.get('style') === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrances: [{ ...doorXY(ME), w: 3 }, { ...doorXY(FOE), w: 3 }], alarm: rally, beacon: b, big: Number(set.get('size')), garden: garden(), clashes: fights, frost: document.body.classList.contains('frost') ? 1 : 0, lite: set.get('plants') === 'few' })) frames++;
