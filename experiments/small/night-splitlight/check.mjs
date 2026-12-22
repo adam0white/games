@@ -534,7 +534,6 @@ async function watchRequests(context, page) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-  page.on('requestfailed', request => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
   page.on('websocket', socket => lab.push(`WebSocket ${socket.url()}`));
   await context.route('**/*', async route => {
     const request = route.request();
@@ -553,6 +552,7 @@ async function watchRequests(context, page) {
   });
   // The lab endpoint is answered here (registered after the catch-all, so it wins): no check reaches the real one.
   const standIn = await answerLab(context, origin);
+  standIn.watchFailures(page, request => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
   await context.addInitScript(() => {
     if (location.protocol !== 'http:') return;
     localStorage.setItem('hf-lab-send-localhost', '1');

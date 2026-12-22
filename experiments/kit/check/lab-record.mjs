@@ -15,7 +15,37 @@ export const LAB_NOTICE = /The game lab records play, links it to other lab play
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 export async function answerLab(context, pageOrigin) {
-  const lab = { sent: [], tried: 0 };
+  const fulfilled = new WeakSet();
+  const linkedPost = request => request.method() === 'POST' && request.url() === LAB_ORIGIN + '/lab/api/linked';
+  const lab = { sent: [], tried: 0, watchFailures };
+  // A reload can cancel the old document's keepalive fetch even after the mock
+  // received the record. Track requests by identity so the next POST is independent.
+  function watchFailures(page, report) {
+    const pending = new Set(), leaving = new WeakSet();
+    let navigation;
+    page.on('request', request => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        navigation = request;
+        for (const post of pending) leaving.add(post);
+      }
+      if (linkedPost(request)) {
+        pending.add(request);
+        if (navigation) leaving.add(request); // posted during pagehide
+      }
+    });
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigation = undefined; });
+    function finished(request) {
+      if (request === navigation) navigation = undefined;
+      pending.delete(request);
+    }
+    page.on('requestfinished', finished);
+    page.on('requestfailed', request => {
+      finished(request);
+      if ((fulfilled.has(request) || leaving.has(request)) &&
+          /^(net::ERR_ABORTED|Load request cancelled|cancelled)$/i.test(request.failure()?.errorText)) return;
+      report(request);
+    });
+  }
   await context.route(LAB_ORIGIN + '/**', async route => {
     const request = route.request();
     const cors = { 'access-control-allow-origin': pageOrigin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type' };
@@ -25,7 +55,8 @@ export async function answerLab(context, pageOrigin) {
     let record;
     try { record = JSON.parse(gunzipSync(request.postDataBuffer()).toString()); } catch { return route.fulfill({ status: 400, headers: cors, body: 'bad' }); }
     lab.sent.push(record);
-    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, id: record.id }) });
+    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, id: record.id }) });
+    if (linkedPost(request)) fulfilled.add(request);
   });
   return lab;
 }

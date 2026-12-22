@@ -8,7 +8,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { answerLab } from '../kit/check/lab-record.mjs';
 import assert from 'node:assert/strict';
 import { KINDS, LAUNCH } from './sim.js';
 import { playFocus } from '../kit/check/keys.mjs';
@@ -168,16 +168,11 @@ async function checkDrawIntro(page) {
 
 async function open(browser, options) {
   const context = await browser.newContext(options), page = await context.newPage(), errors = [];
-  context.labSent = [];
-  await context.route('https://human.adamwhite.work/**', async route => {
-    const req = route.request(), cors = { 'access-control-allow-origin': base, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type' };
-    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const record = JSON.parse(gunzipSync(req.postDataBuffer()).toString()); context.labSent.push(record);
-    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, id: record.id }) });
-  });
+  const lab = await answerLab(context, base);
+  context.labSent = lab.sent;
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('requestfailed', r => errors.push(`request failed: ${r.url()}`));
+  lab.watchFailures(page, r => errors.push(`request failed: ${r.url()} (${r.failure()?.errorText})`));
   page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
   // Every pointer event the canvas sees, to show which ids came and went.
   await page.addInitScript(() => { window.__ptr = []; addEventListener('DOMContentLoaded', () => { const c = document.getElementById('c'); for (const t of ['pointerdown', 'pointerup', 'pointercancel']) c.addEventListener(t, e => window.__ptr.push([t, e.pointerId])); }); });

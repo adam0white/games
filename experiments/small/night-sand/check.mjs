@@ -148,7 +148,7 @@ async function instrument(context, origin, errors, requests) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-  page.on('requestfailed', request => errors.push('failed ' + request.url()));
+  lab.watchFailures(page, request => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
   page.on('websocket', socket => errors.push('unexpected socket ' + socket.url()));
   page.lab = lab;
   return page;
