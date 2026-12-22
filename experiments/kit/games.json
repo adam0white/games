@@ -25,6 +25,7 @@
     { "slug": "cinderhill", "name": "Cinderhill" },
     { "slug": "kitchen", "name": "Sky Kitchen", "fresh": true },
     { "slug": "saves", "name": "Archived game saves" },
-    { "slug": "bucketline", "name": "Bucket Line", "fresh": true }
+    { "slug": "bucketline", "name": "Bucket Line", "fresh": true },
+    { "slug": "nighttrain", "name": "The Night Train", "fresh": true }
   ]
 }

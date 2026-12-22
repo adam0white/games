@@ -231,7 +231,9 @@ phones sleep.
 
 A club is a small private board for a group of friends on a daily game, shared by link (Puzzmo's clubs; owner rule
 "social play yes, compulsion loops no"). The code is `src/club.mjs`; the page side is `experiments/kit/club.js` and the
-"Your clubs" section of `/today/`. Tests: `test/club.test.mjs` and `scripts/club.test.mjs`.
+"Your clubs" section of `/party/`. Clubs show Lantern's river (`lantern-daily`) followed by Seed Sling's garden
+(`sling-daily`). Sling's public board replays the throws. The club receives the score without the throws and the
+card shows seeds and seconds. Tests: `test/club.test.mjs` and `scripts/club.test.mjs`.
 
 | Request | Answer |
 | --- | --- |

@@ -1900,7 +1900,11 @@ export const pageRuns = {
     const clubSent = [], clubRows = [{ g: 'lantern-daily', n: '<img src=x onerror=alert(1)>', s: 1500 }, { g: 'lantern-daily', n: 'Mira', s: 1240 }];
     const clubs = { RAVEN234: { name: 'River crew', members: 2 }, FULLFULL: { name: 'Packed', members: 30 }, SKYP2345: { name: 'Not for me', members: 4 } };
     await page.route('**/lab-api/club/**', route => {
-      const r = route.request(), code = new URL(r.url()).pathname.split('/').pop(), body = r.method() === 'POST' ? r.postDataJSON() : null;
+      // The page sends the code in the body (kit/club.js, 2026-12-22): /read { c }, /join { c, k }, /leave { c, k }, /make.
+      // Each is noted here in the older shape the steps below read: a code, and { join } or { leave } or nothing.
+      const r = route.request(), kind = new URL(r.url()).pathname.split('/').pop(), sent = r.method() === 'POST' ? r.postDataJSON() : null;
+      assert.equal(r.method(), 'POST', 'every club request is a POST'); assert.ok(!/[A-Z0-9]{8}/.test(new URL(r.url()).pathname), 'no club code in an address');
+      const code = kind === 'make' ? 'new' : sent.c, body = kind === 'join' ? { join: sent.k } : kind === 'leave' ? { leave: sent.k } : kind === 'read' ? null : sent;
       clubSent.push({ code, body });
       const reply = (status, out) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(out) });
       if (code === 'new') { clubs.CREW2345 = { name: body.name.replace(/[<>]/g, ''), members: 1 }; return reply(200, { code: 'CREW2345', name: clubs.CREW2345.name }); }

@@ -2,6 +2,7 @@
 import { DT, RADIUS, MAX_PULL, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
+import { clubScore } from '../kit/club.js';
 import * as profile from '../kit/profile.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
@@ -617,7 +618,12 @@ $('share').onclick = async () => {
   if (token !== boardEpoch) return;
   if (!ready) { if (ticket === tk) ticket = null; $('share').disabled = false; $('boardStatus').textContent = t('shareFail'); return; }
   tk.sent = true;   // a retry of this Share may reuse it; the next run may not
-  const out = await boardCall({ id, n, s: finalScore, r: tk.r, p: { d: date, t: thrown } });
+  const run = { id, n, s: finalScore, r: tk.r };
+  const out = await boardCall({ ...run, p: { d: date, t: thrown } });
+  // A new garden can open while the board answers. Copy the accepted run before checking which screen to update.
+  // Once a ticket: a Share pressed again sends nothing more to the clubs. The club shows the name the public board
+  // holds for this id (the Worker reads it there), so a retry under an edited name cannot differ from the board.
+  if (out.rows && !agentRun() && !tk.club) { tk.club = true; clubScore({ g: 'sling-daily', ...run }).catch(() => {}); }
   if (token !== boardEpoch) return;
   $('share').disabled = false;
   if (out.rows) {

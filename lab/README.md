@@ -18,3 +18,24 @@ history; a file's older history is under the same path without the `lab/` prefix
 - The framework is the published package `@adam0white/human-framework`; none of its source is here.
 - `AGENTS.md` and `HANDOFF.md` in this folder were written for the old repository. Where they name
   `packages/human`, releases of the framework or the benchmarks, read the human-framework repository instead.
+
+## Releasing the lab client and kit
+
+The site here, the home page in the framework's repository and the six story games install `@adam0white/lab-client`
+and `@adam0white/lab-kit` as GitHub release archives, pinned by URL with the hash in the lockfile. The archives live on
+adam0white/human-framework (`lab-client-vX.Y.Z`, `lab-kit-vX.Y.Z`) because the games' checks accept only that URL
+form. `.github/workflows/publish-lab-client.yml` in this folder does not run here; nothing publishes to npm.
+
+1. Bump the versions. A new client version must be added to the kit's peer range, so the kit is released with it.
+2. Push that commit on a pull request and wait for `lab-ci`.
+3. In each package folder run `npm pack`. Write `artifact-manifest.json` (source commit, the git tree of the package
+   folder, the CI run, sizes and hashes), `package-members.json` and `SHA256SUMS`, as the 0.5.20 release has them.
+4. `gh release create <tag> -R adam0white/human-framework --target main --latest=false` with the four files, client
+   first. The tag marks a commit there that does not hold the source; say so in the notes.
+5. Pin `apps/site/package.json`, refresh the lockfile, update `apps/site/src/shared/lab-artifacts.test.ts`, merge and
+   deploy. Do not change the package folders after packing in the same pull request, so their trees on main match the
+   manifest.
+
+State on 2026-12-22: this site pins client 0.5.20 and kit 0.5.37. The home page (framework repository) and the six
+story games still pin 0.5.19 and 0.5.36; the games add `patches/@adam0white__lab-client.patch`. Kit 0.5.37's longer
+recording notice fails Murmur's first-screen layout checks, so the games need a layout pass before they adopt it.

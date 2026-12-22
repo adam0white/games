@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { createHandler, SW_HEADERS } from '../src/worker.mjs';
 import { playOnlyPaths, reservedPaths, movePath, secondHost, playHost } from '../worker-settings.mjs';
-import { allowed, siteHost, optedOut, byDefault, DEFAULT_ON } from '../experiments/kit/offline.js';
+import { allowed, siteHost, optedOut, byDefault, DEFAULT_ON, manifestPage, installKind, copiedGames, OFFLINE_CACHE } from '../experiments/kit/offline.js';
 
 const registry = JSON.parse(readFileSync('games.json', 'utf8'));
 const source = readFileSync('experiments/kit/sw.js', 'utf8');
@@ -151,10 +151,10 @@ test('registration is on by default on the second host (localhost with the check
   assert.match(src, /^const ON = true;$/m);
   assert.ok(src.includes(`name.startsWith('${sw.PREFIX}')`), 'opting out deletes the copies by the cache prefix sw.js uses');
   assert.match(src, /if \(!ON \|\| optedOut\(\)\) \{[\s\S]*?unregister\(\)[\s\S]*?return;\s*\}\s*if \(!allowed\(\)\) return;/);
-  // Only the hub pages load it, never a game (Lantern is frozen; one registration covers the site).
+  // Only rooms and the manifest-only account page load it, never a game.
   const loaders = [];
   for (const file of readdirSync('experiments', { recursive: true })) if (/\.(?:html|js)$/.test(file) && !file.startsWith('kit/check') && file !== 'kit/sw.js' && /(?:src=|from\s*)["'][^"']*kit\/offline\.js/.test(readFileSync(join('experiments', file), 'utf8'))) loaders.push(file);
-  assert.deepEqual(loaders.sort(), ['all/index.html', 'party/index.html', 'small/index.html', 'today/index.html']);
+  assert.deepEqual(loaders.sort(), ['all/index.html', 'party/index.html', 'small/index.html', 'today/index.html', 'you/index.html']);
 });
 
 test('every other service worker stays under its own path; no _headers widens a scope', () => {
@@ -215,10 +215,41 @@ test('the web app manifest and its icons', () => {
   }
   assert.ok(m.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512'));
   assert.ok(m.icons.some(i => i.sizes === '192x192'));
-  // Linked by kit/offline.js on the root page of the second host only, never in the HTML (the first host would offer it too).
+  // Linked by kit/offline.js on the second host only, never in the HTML (the first host would offer it too).
   const linking = readdirSync('experiments', { recursive: true }).filter(f => f.endsWith('.html') && /rel="manifest" href="\/manifest\.webmanifest"/.test(readFileSync(join('experiments', f), 'utf8')));
   assert.deepEqual(linking, []);
-  assert.match(readFileSync('experiments/kit/offline.js', 'utf8'), /siteHost\(\) && location\.pathname === '\/'/);
+  for (const path of ['/', '/today/', '/small/', '/party/', '/you/']) {
+    assert.equal(manifestPage(new URL(SITE + path + '?lang=tr'), {}, null), path === '/you/' ? 'you' : 'room');
+    assert.equal(manifestPage(new URL(`https://${playHost}${path}`), {}, null), null);
+  }
+  for (const path of ['/vine/', '/small/ring/', '/about/']) assert.equal(manifestPage(new URL(SITE + path), {}, null), null);
+});
+
+test('Install app needs a browser offer or iOS Safari, and stays hidden in the app and after install', () => {
+  const phone = { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1' };
+  const mac = { userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/19.0 Safari/605.1.15' };
+  assert.equal(installKind(phone, {}), 'ios');
+  assert.equal(installKind({ ...mac, maxTouchPoints: 5 }, {}), 'ios', 'iPad requesting the desktop site');
+  assert.equal(installKind(mac, {}), null);
+  for (const browser of ['CriOS', 'FxiOS', 'EdgiOS', 'OPiOS']) {
+    assert.equal(installKind({ userAgent: phone.userAgent.replace('Mobile', browser + '/140 Mobile') }, {}), null);
+  }
+  assert.equal(installKind({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148' }, {}), null);
+  assert.equal(installKind({}, {}), null);
+  assert.equal(installKind({}, { offer: true }), 'prompt');
+  assert.equal(installKind({}, { offer: true, installed: true }), null);
+  assert.equal(installKind({}, { offer: true, standalone: true }), null);
+  assert.equal(installKind({ ...phone, standalone: true }, {}), null);
+});
+
+test('the page lists only same-origin game indexes in the worker cache, once in catalogue order', () => {
+  assert.equal(OFFLINE_CACHE, sw.CACHE);
+  const games = ['/defence/', '/small/ring/', '/vine/', '/fox/'].map(href => ({ href }));
+  const keys = ['/small/ring/index.html', '/vine/main.js', '/fox/level/', '/defence/', '/defence/index.html', '/small/']
+    .map(path => ({ url: SITE + path }));
+  keys.push({ url: `https://${playHost}/vine/` });
+  assert.deepEqual(copiedGames(keys, SITE, games), [games[0], games[1]]);
+  assert.deepEqual(copiedGames([], SITE, games), []);
 });
 
 test('a copy only replaces another with an answer of the right type', () => {
