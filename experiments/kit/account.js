@@ -15,13 +15,37 @@ export const API = '/account-api/';
 export const HOST = 'pocketpicnic.party';
 
 // Other tabs can replace both the cookie and hub:acct. Remember which account this page opened.
-// A new page starts with the record's tag. An explicit sign-in takes its tag from state.
-// null means this page lost its session and must not adopt another tab's record.
+// A new page starts with the record's tag. An explicit sign-in takes its tag from state (undefined).
+// Only an explicit sign-out blocks this page from adopting a later record (null).
 const pageAccount = new WeakMap();
-const expectedAccount = (storage, record) => pageAccount.has(storage) ? pageAccount.get(storage) : record.account;
 function forget(storage) {
   pageAccount.set(storage, null);
   storage.removeItem(RECORD);
+}
+
+function startPass(storage) {
+  const snapshot = storage.getItem(RECORD);
+  const record = readRecord(snapshot);
+  if (!record) return null;
+  if (!pageAccount.has(storage) && record.account) pageAccount.set(storage, record.account);
+  const expected = pageAccount.get(storage);
+  // Compare the original text, including fields readRecord drops and changes by the same account.
+  const current = () => storage.getItem(RECORD) === snapshot;
+  return {
+    record, expected, current,
+    expired() {
+      if (!current()) return sessionChanged();
+      // Keep the last known tag, even if the first upload expired before save().
+      // Without one, read the next sign-in's record as a new page would.
+      if (pageAccount.get(storage) === undefined) pageAccount.delete(storage);
+      storage.removeItem(RECORD);
+      return { signedIn: false, ended: true };
+    },
+    save() {
+      if (!current()) return sessionChanged();
+      storage.setItem(RECORD, JSON.stringify(record));
+    },
+  };
 }
 
 export const signedIn = (storage = localStorage) => readRecord(storage.getItem(RECORD)) !== null;
@@ -235,13 +259,11 @@ export class EmptyCopy extends Error { constructor() { super('the account copy i
 
 // A 412 ends the whole pass, including conflict resolution. Read state once without planning
 // another pass or replacing the record another tab may already have written.
-async function interrupted(storage, { fetch, keepalive, account }, slug) {
-  pageAccount.set(storage, null);
+async function interrupted(pass, { fetch, keepalive, account }, slug) {
   const st = await api('state', { fetch, keepalive });
-  if (st.status === 401) { forget(storage); return { signedIn: false, ended: true }; }
+  if (st.status === 401) return pass.expired();
   if (!st.ok) throw new ApiError(st.status, st.data);
-  if (st.data.account !== account) return sessionChanged();
-  pageAccount.set(storage, account);
+  if (!pass.current() || st.data.account !== account) return sessionChanged();
   return { ...emptyPass(st.data), interrupted: true, failed: [slug] };
 }
 const emptyPass = state => ({ signedIn: true, conflicts: [], choices: [], waiting: [], restorable: [], big: [], full: [], sent: [], taken: [], failed: [], openFirst: [], differs: [], unity: false, passkeys: state.passkeys, keys: state.keys ?? [] });
@@ -261,21 +283,19 @@ const sessionChanged = () => ({ ...emptyPass({}), signedIn: false, ended: true, 
  * databasesOf(slug): this browser's databases of a group now (tests pass their own).
  */
 export async function syncAccount({ storage = localStorage, fetch, keepalive = false, sendOnly = false, settings = false, cards = false, now: clock = Date.now, databasesOf = groupDatabases } = {}) {
-  const record = readRecord(storage.getItem(RECORD));
-  if (!record) return { signedIn: false };
+  const pass = startPass(storage);
+  if (!pass) return { signedIn: false };
+  const { record, expected } = pass;
   // A malformed group record is no record: its games are compared, never sent or taken on its word.
   for (const [slug, g] of Object.entries(record.groups)) if (g.bad) delete record.groups[slug];
   const st = await api('state', { fetch, keepalive });
-  if (st.status === 401) { forget(storage); return { signedIn: false, ended: true }; }
+  if (st.status === 401) return pass.expired();
   if (!st.ok) throw new ApiError(st.status, st.data);
   const { account } = st.data;
   if (!account) throw new Error('Missing account tag');
   // A tab that was idle through a sign-out and sign-in can already see the change here.
-  const expected = expectedAccount(storage, record);
-  if (expected !== undefined && expected !== account) {
-    pageAccount.set(storage, null);
-    return sessionChanged();
-  }
+  if (!pass.current()) return sessionChanged();
+  if (expected !== undefined && (expected !== account || (record.account && record.account !== account))) return sessionChanged();
   pageAccount.set(storage, account);
   const opts = { fetch, keepalive, account };
   // Versions from another account mean nothing here.
@@ -305,10 +325,10 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
         continue;
       }
       const d = await api(`group/${slug}`, { ...opts, method: 'DELETE' });
-      if (d.status === 401) { forget(storage); return { signedIn: false, ended: true }; }
+      if (d.status === 401) return pass.expired();
       if (d.ok) { delete server[slug]; delete record.groups[slug]; }
     } catch (error) {
-      if (error?.status === 412) return interrupted(storage, opts, slug);
+      if (error?.status === 412) return interrupted(pass, opts, slug);
       // A body that does not decode, or no network: kept, and read again next pass.
     }
   }
@@ -424,8 +444,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
         } else conflict(slug, L, group, v);
       }
     } catch (error) {
-      if (error?.status === 412) return interrupted(storage, opts, slug);
-      if (error?.status === 401) { forget(storage); return { signedIn: false, ended: true }; }
+      if (error?.status === 412) return interrupted(pass, opts, slug);
+      if (error?.status === 401) return pass.expired();
       out.failed.push(slug);
     }
   }
@@ -435,7 +455,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
     if (record.real[slug] !== server[slug]?.v || (record.groups[slug]?.v === server[slug].v && !out.waiting.includes(slug))) delete record.real[slug];
   }
   record.at = now;
-  storage.setItem(RECORD, JSON.stringify(record));
+  const stopped = pass.save();
+  if (stopped) return stopped;
   out.groups = keptGroups(record, emptyHash);
   return out;
 }
@@ -447,21 +468,30 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
  */
 export async function resolveConflict(slug, pick, options = {}) {
   const { storage = localStorage, fetch } = options;
-  const record = readRecord(storage.getItem(RECORD));
-  if (!record) throw new Error('signed out');
-  const account = expectedAccount(storage, record);
+  const pass = startPass(storage);
+  if (!pass) throw new Error('signed out');
+  const account = pass.expected;
   if (!account) throw new Error('Missing account tag');
   const opts = { fetch, account };
-  try { return await resolveGroup(slug, pick, { ...options, storage, record, opts }); }
+  try { return await resolveGroup(slug, pick, { ...options, storage, pass, opts }); }
   catch (error) {
     if (error?.status !== 412) throw error;
-    return interrupted(storage, opts, slug);
+    return interrupted(pass, opts, slug);
   }
 }
-async function resolveGroup(slug, pick, { storage, record, opts, now: clock = Date.now, version, choice }) {
+async function resolveGroup(slug, pick, { storage, pass, opts, now: clock = Date.now, version, choice }) {
+  const { record } = pass;
   const r = await api(`group/${slug}`, opts);
   if (!r.ok) throw new ApiError(r.status, r.data);
   if (Number.isInteger(version) && r.data.version !== version) throw new ApiError(409, { error: 'conflict', version: r.data.version });
+  // Both site choices upload the merge. A game's "use" only takes a copy.
+  if (slug === SITE || pick === 'keep') {
+    const st = await api('state', { fetch: opts.fetch });
+    if (st.status === 401) return pass.expired();
+    if (!st.ok) throw new ApiError(st.status, st.data);
+    if (st.data.account !== opts.account) return sessionChanged();
+  }
+  if (!pass.current() || (record.account && record.account !== opts.account)) return sessionChanged();
   const now = clock(), reset = storage.getItem(resetKey(slug));
   const here = splitBundle(await collectSite(storage, { mode: 'another-device' }))[slug] ?? EMPTY;
   if (choice && ((choice.reset ?? null) !== reset || (choice.localHash && choice.localHash !== await hashGroup(slug, here)))) {
@@ -493,7 +523,7 @@ async function resolveGroup(slug, pick, { storage, record, opts, now: clock = Da
     record.groups[slug] = { v: put.data.version, h: await hashGroup(slug, here), t: now, ...site(here) };
   } else throw new Error(`unknown pick ${pick}`);
   if (reset && storage.getItem(resetKey(slug)) === reset) storage.removeItem(resetKey(slug));
-  storage.setItem(RECORD, JSON.stringify(record));
+  return pass.save();
 }
 /**
  * A pick on /you/: settles that one game, then a pass that only sends (settings included) and draws the cards again.

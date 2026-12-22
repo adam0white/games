@@ -214,6 +214,113 @@ test('an idle tab remembers A after another tab replaces the cookie and hub:acct
   assert.equal(storage.getItem('kit:lang'), 'tr');
 });
 
+test('after expiry, another tab signs back in to A and a fresh state read permits uploads again', async () => {
+  const a = server(), b = server(secondTag), storage = signedIn();
+  await sync(storage, a);
+  assert.equal((await syncAccount({ storage, fetch: async () => new Response(null, { status: 401 }) })).ended, true);
+  assert.equal(storage.getItem(RECORD), null);
+  const other = signedIn();
+  await sync(other, a);
+  storage.setItem(RECORD, other.getItem(RECORD));
+  storage.setItem('sling-best', '9');
+  // A restored record alone cannot authorize a mutation.
+  await sync(storage, b);
+  assert.deepEqual(b.log, ['GET state']);
+  a.log.length = 0;
+  assert.deepEqual((await sync(storage, a)).sent, ['sling']);
+  assert.deepEqual(a.log, ['GET state', 'PUT group/sling']);
+});
+
+test('after expiry before the first sync, a restored record must match state', async () => {
+  const a = server(), b = server(secondTag), storage = signedIn({ 'sling-best': '9' });
+  await syncAccount({ storage, fetch: async () => new Response(null, { status: 401 }) });
+  storage.setItem(RECORD, JSON.stringify({ account: firstTag, groups: {} }));
+  await sync(storage, b);
+  assert.deepEqual(b.log, ['GET state']);
+  assert.deepEqual((await sync(storage, a)).sent, ['sling']);
+});
+
+test('expiry during the first upload preserves the tag from the state response', async () => {
+  const a = server(), b = server(secondTag), storage = signedIn({ 'sling-best': '9' });
+  const fetch = (url, init) => init.method === 'PUT' ? new Response(null, { status: 401 }) : a.fetch(url, init);
+  assert.equal((await syncAccount({ storage, fetch })).ended, true);
+  assert.equal(storage.getItem(RECORD), null);
+  storage.setItem(RECORD, JSON.stringify({ account: secondTag, groups: {} }));
+  await sync(storage, b);
+  assert.deepEqual(b.log, ['GET state']);
+  storage.setItem(RECORD, JSON.stringify({ account: firstTag, groups: {} }));
+  assert.deepEqual((await sync(storage, a)).sent, ['sling']);
+});
+
+for (const failure of [503, 'offline']) test(`after a 412 and ${failure}, only a later pass uploads the current save`, async () => {
+  const a = server(), b = server(secondTag), storage = signedIn({ 'sling-best': '9' });
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push(init.method);
+    if (init.method === 'PUT') return b.fetch(url, init);
+    if (calls.length === 1) return a.fetch(url, init);
+    if (failure === 'offline') throw new TypeError('offline');
+    return new Response(null, { status: failure });
+  };
+  await assert.rejects(syncAccount({ storage, fetch }), failure === 'offline' ? /offline/ : { status: 503 });
+  assert.deepEqual(calls, ['GET', 'PUT', 'GET']);
+  assert.equal(b.groups.size, 0);
+  storage.setItem('sling-best', '10');
+  assert.deepEqual((await sync(storage, a)).sent, ['sling']);
+  assert.deepEqual(a.log, ['GET state', 'GET state', 'PUT group/sling']);
+  assert.equal((await a.body('sling')).localStorage['sling-best'], '10');
+});
+
+for (const pass of ['sync', 'choice', 'sync for the same account']) test(`delayed successful ${pass} cannot replace a newer record`, async () => {
+  const a = server(), storage = signedIn({ 'sling-best': '9' });
+  await syncAccount({ storage, fetch: a.fetch, now: () => 1 });
+  storage.setItem('sling-best', '10');
+  const newer = pass === 'sync for the same account'
+    ? JSON.stringify({ ...JSON.parse(storage.getItem(RECORD)), at: 2 })
+    : JSON.stringify({ account: secondTag, groups: {} });
+  const fetch = async (url, init) => {
+    const response = await a.fetch(url, init);
+    if (init.method === 'PUT') storage.setItem(RECORD, newer);
+    return response;
+  };
+  a.log.length = 0;
+  const result = pass === 'choice' ? await settleConflict('sling', 'keep', 1, { storage, fetch }) : await syncAccount({ storage, fetch });
+  assert.equal(storage.getItem(RECORD), newer);
+  assert.equal(result.interrupted, true);
+  assert.equal(a.log.at(-1), 'PUT group/sling', 'no follow-up pass');
+});
+
+for (const step of ['state', 'PUT', 'DELETE', 'post-412 state']) test(`delayed 401 from ${step} cannot delete a newer sign-in`, async () => {
+  const a = server(), storage = signedIn({ 'sling-best': '9' });
+  if (step === 'DELETE') a.groups.set('misc-notes', { version: 1, body: await encodeBody({ localStorage: { 'notes.lang': 'en' }, indexedDB: {} }) });
+  const newer = JSON.stringify({ account: secondTag, groups: {} });
+  let refused = false;
+  const fetch = async (url, init) => {
+    if (step === 'post-412 state' && init.method === 'PUT') {
+      refused = true;
+      return new Response(null, { status: 412 });
+    }
+    if (step === init.method || (url.endsWith('/state') && (step === 'state' || refused))) {
+      storage.setItem(RECORD, newer);
+      return new Response(null, { status: 401 });
+    }
+    return a.fetch(url, init);
+  };
+  assert.equal((await syncAccount({ storage, fetch })).ended, true);
+  assert.equal(storage.getItem(RECORD), newer);
+});
+
+for (const slug of ['sling', 'site']) test(`a ${slug} conflict mutation must confirm its tag with state in this pass`, async () => {
+  const a = server(), b = server(secondTag), storage = signedIn({ 'sling-best': '9', 'kit:lang': 'tr' });
+  await sync(storage, a);
+  a.log.length = 0;
+  const fetch = (url, init) => (url.endsWith('/state') ? b : a).fetch(url, init);
+  const result = await settleConflict(slug, 'keep', 1, { storage, fetch });
+  assert.deepEqual(a.log, [`GET group/${slug}`]);
+  assert.deepEqual(b.log, ['GET state']);
+  assert.equal(result.interrupted, true);
+});
+
 test('an idle conflict card still reads with A’s tag after B signs in at the same version', async () => {
   const a = server(), b = server(secondTag), storage = signedIn({ 'sling-best': '9' });
   await sync(signedIn({ 'sling-best': '5' }), a);
