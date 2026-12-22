@@ -899,8 +899,13 @@ export function marks(spec) {
 }
 
 // Free play: any shape, any pitch, the bow where you put it.
-export function freeSpec(shape) {
-  return { kind: 'modal', free: true, shape, mode: SHAPES[shape].modes[0].id, target: 0, threshold: 2, hold: 1, id: 'free-' + shape, level: 0, handle: null };
+// With `held` (a place on the tuner, 2026-12-22) the plate keeps that tone sounding as a second tone: salt rests only
+// where both tones are still, as on the Duet plate.
+export function freeSpec(shape, held = null) {
+  const spec = { kind: 'modal', free: true, shape, mode: SHAPES[shape].modes[0].id, target: 0, threshold: 2, hold: 1, id: 'free-' + shape, level: 0, handle: null };
+  if (held === null) return spec;
+  const droneDrive = Math.round(Math.max(0, Math.min(1, held)) * 1000) / 1000;
+  return { ...spec, drone: 'held', droneDrive, id: 'free-' + shape + '-' + droneDrive };
 }
 
 // The daily figure: a shape and one of its modes, chosen by the date, the same for everyone.
@@ -928,8 +933,8 @@ export const POOL_STEPS = [['', 28]];
 // ninety days of turns; change them only for days no one has played.
 export const TUNE_FROM = '2026-12-22', TUNE_RING = 1.06, TUNE_CLEAR = 0.05, TUNE_EDGE = 0.03;
 export const tuned = (place, turn) => (place + turn) % TUNE_RING;
-export function dailyTune(day, shape, mode) {
-  if (!(day >= TUNE_FROM)) return 0;
+// The turns that hide a figure's pitch: it stays on the tuner, and its place in the plates falls to another figure.
+function turnsFor(shape, mode) {
   const places = SHAPES[shape].modes.map(item => item.d), place = SHAPES[shape].modes.find(item => item.id === mode).d;
   const turns = [];
   for (let k = 1; k < 212; k++) {
@@ -938,6 +943,11 @@ export function dailyTune(day, shape, mode) {
     const rival = Math.min(...places.filter(other => other !== place).map(other => Math.abs(place - tuned(other, turn))));
     if (Math.abs(place - now) - rival >= TUNE_CLEAR) turns.push(turn);
   }
+  return turns;
+}
+export function dailyTune(day, shape, mode) {
+  if (!(day >= TUNE_FROM)) return 0;
+  const turns = turnsFor(shape, mode);
   return turns.length ? turns[fnv1a(day + ':tune') % turns.length] : 0;
 }
 export function dailySpec(day) {
@@ -946,4 +956,20 @@ export function dailySpec(day) {
   const place = SHAPES[shape].modes.find(item => item.id === mode).d, tune = dailyTune(day, shape, mode);
   return { kind: 'modal', daily: day, shape, mode, ...(tune ? { tune } : {}), target: tune ? tuned(place, tune) : place,
     threshold: 0.85, hold: 0.8, id: 'daily-' + day, level: 0, seed: hash };
+}
+
+// The print run (2026-12-22): figure after figure against a clock, each at a pitch of its own, so a pitch learned in
+// the plates or on an earlier figure prints nothing. The figures are the daily's first 28 (pinned here: a later daily
+// figure does not move a run), never the same one twice in a row; the turn comes from the same rule as the day's tuning.
+// A run is its seed: the same seed gives the same figures and pitches.
+export const RUN_SECONDS = 90;
+const RUN_POOL = DAILY_POOL.slice(0, 28);
+export function runSpec(seed, index) {
+  let at = fnv1a('run:' + seed + ':0') % RUN_POOL.length;
+  for (let i = 1; i <= index; i++) at = (at + 1 + fnv1a('run:' + seed + ':' + i) % (RUN_POOL.length - 1)) % RUN_POOL.length;
+  const [shape, mode] = RUN_POOL[at];
+  const place = SHAPES[shape].modes.find(item => item.id === mode).d, turns = turnsFor(shape, mode);
+  const tune = turns.length ? turns[fnv1a('run:' + seed + ':' + index + ':tune') % turns.length] : 0;
+  return { kind: 'modal', run: index, shape, mode, ...(tune ? { tune } : {}), target: tune ? tuned(place, tune) : place,
+    threshold: 0.85, hold: 0.8, id: 'run-' + seed + '-' + index, level: 0, seed: fnv1a('run:' + seed + ':' + index + ':salt') };
 }

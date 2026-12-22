@@ -496,6 +496,63 @@ for (const shape of Object.keys(SHAPES)) {
   check(!free.won && !free.failed && free.grains.every(grain => SHAPES[shape].inside(grain.x, grain.y)), `instrument (${shape}): plays on, salt stays on the plate`);
 }
 
+// The print run (2026-12-22): a run is its seed; no figure twice in a row; every figure prints at its own pitch and not
+// at the pitch it has in the plates; and the clock leaves room between a player who reads nothing and one who knows.
+{
+  const place = spec => SHAPES[spec.shape].modes.find(item => item.id === spec.mode).d;
+  const { runSpec, RUN_SECONDS } = sim;
+  let twice = 0, prints = 0, old = 0, inside = 0, total = 0;
+  for (const seed of [1, 77, 4242]) for (let i = 0; i < 16; i++) {
+    const spec = runSpec(seed, i), again = runSpec(seed, i);
+    total++;
+    if (i && runSpec(seed, i - 1).shape + runSpec(seed, i - 1).mode === spec.shape + spec.mode) twice++;
+    if (spec.target >= sim.TUNE_EDGE && spec.target <= 1 - sim.TUNE_EDGE && again.target === spec.target && again.seed === spec.seed) inside++;
+    if (play(spec, spec.seed, { drive: thumb(spec.target, 3) }).won) prints++;
+    const plain = runSpec(seed, i);
+    if (play(plain, plain.seed, { drive: thumb(place(plain), 3) }).won) old++;
+  }
+  check(twice === 0, 'print run: no figure twice in a row');
+  check(inside === total, `print run: every pitch is on the tuner and the same for the same seed: ${inside}/${total}`);
+  check(prints === total, `print run: every figure prints at its own pitch: ${prints}/${total}`);
+  check(old === 0, `print run: no figure prints at the pitch it has in the plates: ${old}/${total}`);
+  const pin = createHash('sha256').update(Array.from({ length: 20 }, (_, i) => { const spec = runSpec(1, i); return spec.shape + spec.mode + spec.target.toFixed(6); }).join(',')).digest('hex').slice(0, 16);
+  check(pin === '378897528618a44c', `print run: seed 1's first twenty figures are the pinned ones (${pin})`);
+  // Three players on the same eight runs. The scanner knows nothing: 37 stops from the bottom of the tuner, staying where the
+  // meter reads 0.72, the tuner left where the last print was taken. The reader sweeps the same way but at once, from where
+  // it is, toward the pitch (as a player who knows the order of the figures round the ring would), at half the tuner a
+  // second. The knower goes straight to the pitch. The tuner keeps its place between figures, as on the page.
+  const runOf = (seed, mover) => {
+    let left = RUN_SECONDS * 60, count = 0, drive = 0;
+    for (let i = 0; left > 0; i++) {
+      const spec = runSpec(seed, i), state = sim.createPlate(spec, spec.seed), step = mover(spec);
+      while (left > 0 && !state.won) { drive = step(state, drive); sim.tick(state, drive); left--; }
+      if (state.won) count++;
+    }
+    return count;
+  };
+  const scanner = () => { let stop = 0, wait = 0, stayed = false; return (state, drive) => {
+    if (wait > 0) { wait--; return drive; }
+    if (state.match >= 0.72 && state.frames && !stayed) { wait = 86; stayed = true; return drive; }
+    const next = (stop++ % 37) / 36; wait = 44; stayed = false; return next; }; };
+  const reader = spec => (_, drive) => drive + Math.max(-0.5 / 60, Math.min(0.5 / 60, spec.target - drive));
+  const knower = spec => () => spec.target;
+  const seedsOf = [11, 23, 37, 41, 59, 61, 73, 89];
+  const mean = mover => seedsOf.reduce((sum, seed) => sum + runOf(seed, mover), 0) / seedsOf.length;
+  const a = mean(scanner), b = mean(reader), c = mean(knower);
+  check(a >= 3 && a <= 10, `print run: a player who reads nothing still prints some in ${RUN_SECONDS} s (mean ${a.toFixed(1)}, wanted 3 to 10)`);
+  check(b >= 2.5 * a && c > b, `print run: reading the figures pays (scan ${a.toFixed(1)}, read ${b.toFixed(1)}, know ${c.toFixed(1)})`);
+  console.log(`Print run, ${RUN_SECONDS} s, mean prints over ${seedsOf.length} runs: scanning ${a.toFixed(1)}, reading ${b.toFixed(1)}, knowing ${c.toFixed(1)}.`);
+}
+// The instrument's second tone: with a tone held, salt comes to rest where both tones are still.
+{
+  const one = createPlate(freeSpec('square'), 9), two = createPlate(freeSpec('square', 2 / 7 + 0.0004), 9);
+  check(two.spec.droneDrive === 0.286 && two.spec.free && one.spec.drone === undefined, 'instrument: a held tone is kept to the tuner\'s steps, and the plain instrument has none');
+  for (let frame = 0; frame < 420; frame++) { tick(one, 0.62); tick(two, 0.62); }
+  const loud = (state, at) => state.grains.reduce((sum, grain) => sum + sim.liveStrength(state, at, grain.x, grain.y), 0) / state.grains.length;
+  const heldOne = loud(one, 0.286), heldTwo = loud(two, 0.286), liveTwo = loud(two, 0.62);
+  check(!two.won && !two.failed && heldTwo < 0.6 * heldOne, `instrument: with a tone held the salt leaves that tone's loud places too (${heldTwo.toFixed(3)} against ${heldOne.toFixed(3)} without it; the live tone ${liveTwo.toFixed(3)})`);
+}
+
 console.log(`Answers: ${answerTimes.join(', ')}.`);
 console.log(`Meter-only search: ${searchTimes.join(', ')}.`);
 console.log(`Daily pool ${DAILY_POOL.length} figures; ${month.size} different in thirty days. Free edges: triangle ${worstEdge.triangle.toFixed(5)}, disk ${worstEdge.disk.toFixed(4)}.`);

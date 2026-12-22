@@ -462,7 +462,7 @@ function handle(ctx, state, palette, time, active) {
   const x = EDGE + state.handle[0] * SPAN;
   const y = EDGE + state.handle[1] * SPAN;
   if (kind === 'damp') return fingertip(ctx, x, y, palette);
-  const pulse = active ? 0.5 + 0.5 * Math.sin(time * 18) : 0;
+  const pulse = active && time ? 0.5 + 0.5 * Math.sin(time * 18) : 0;
   ctx.save();
   ctx.globalAlpha = 0.25 + 0.25 * pulse;
   circle(ctx, x, y, 14 + 3 * pulse, '#ffcf8a');
@@ -497,7 +497,9 @@ function fingertip(ctx, x, y, palette) {
 
 // options: look, active, time, progress (0..1, the print taking hold), lit (seconds since the print,
 // or -1), intro (0..1 while the salt first falls)
-export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0, progress = 0, lit = -1, intro = 1, saltTime = state.t ?? 0 } = {}) {
+export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0, progress = 0, lit = -1, intro = 1, saltTime = state.t ?? 0, still = false } = {}) {
+  // still (reduced motion): no hop, no sweep of light, no pulsing bow, fingerprint or lamp.
+  if (still) time = 0;
   const { width, height } = ctx.canvas;
   const palette = look === 'oxide' ? PALETTES.oxide : PALETTES.steel;
   const spec = state.spec;
@@ -532,11 +534,11 @@ export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0
     }
     ctx.globalAlpha = 1;
   }
-  salt(ctx, state.grains, palette, spec.shape, { intro, hop: lit >= 0 ? lit / 0.9 : -1, time: saltTime });
+  salt(ctx, state.grains, palette, spec.shape, { intro, hop: lit >= 0 && !still ? lit / 0.9 : -1, time: saltTime });
   handle(ctx, state, palette, time, active);
 
   // A sweep of light across the plate when the print is taken.
-  if (lit >= 0 && lit < 1.2) {
+  if (lit >= 0 && lit < 1.2 && !still) {
     const along = lit / 1.2;
     const x = -80 + along * 560;
     const sweep = ctx.createLinearGradient(x - 70, x - 140, x + 70, x + 0);

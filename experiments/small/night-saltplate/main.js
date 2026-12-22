@@ -33,7 +33,11 @@ const query = new URLSearchParams(location.search);
 const queryLook = query.get('look');
 let look = (queryLook ?? prefs.look) === 'oxide' ? 'oxide' : 'blue';
 let audible = prefs.sound !== false;
-const today = askedDay(query.get('date'));
+// The day is read again each time the daily figure is opened: a page left open past 00:00 UTC gets the new day's figure
+// (it used to keep the day it was loaded on until a reload). A figure being tuned keeps the day it was started on.
+let today = askedDay(query.get('date'));
+// Reduced motion: the salt is on the plate at once, and a print glows without the hop, the sweep of light or the pulses.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const shapes = Object.keys(SHAPES);
 let freeShape = shapes.includes(readJson(FREE_KEY, {}).shape) ? readJson(FREE_KEY, {}).shape : 'square';
 const freeSpecs = Object.fromEntries(shapes.map(shape => [shape, freeSpec(shape)]));
@@ -274,6 +278,8 @@ function begin(level) {
 }
 function beginDaily() {
   mode = 'daily';
+  const now = askedDay(query.get('date'));
+  if (now !== today) { today = now; daily = null; }
   daily ??= dailySpec(today);
   const record = dailyRecord();
   start(daily, daily.seed + record.tries);
@@ -599,15 +605,17 @@ async function sharePicture() {
 
 onLeave(pause);
 addEventListener('keydown', event => {
+  // A key typed in a field (the notes button's box) is text: it pauses nothing, tunes nothing and keeps its own arrows.
+  // Escape still closes and pauses. The tuner is a range input and is not such a field.
+  const typing = !!(event.composedPath?.()[0] ?? event.target)?.closest?.('textarea, select, [contenteditable], input:not([type=range])');
+  if (typing && event.key !== 'Escape') return;
   if (isPauseKey(event) && !event.repeat) {
     event.preventDefault();
     if (screen === 'paused') resume(); else if (screen === 'chooser') byId('chooser-close').click(); else pauseAsked();
     return;
   }
   // Minus and plus (or =) step the pitch 1 Hz, as the two buttons beside the reading do.
-  // Not while a field has the keys (the notes button's box): a hyphen typed there is text.
-  const typing = !!(event.composedPath?.()[0] ?? event.target)?.closest?.('textarea, select, [contenteditable], input:not([type=range])');
-  if (screen === 'play' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey && ['-', '_', '+', '='].includes(event.key)) {
+  if (screen === 'play' && !event.ctrlKey && !event.metaKey && !event.altKey && ['-', '_', '+', '='].includes(event.key)) {
     event.preventDefault(); nudgeHz(event.key === '-' || event.key === '_' ? -1 : 1); return;
   }
   if (screen === 'play' && (event.key === 'PageUp' || event.key === 'PageDown') && event.target !== tuner) { // the focused slider does this itself
@@ -686,13 +694,13 @@ function frame(now) {
   }
   // The drag cue is shown once: after about two passes of its finger it goes for good, used or not.
   if (dragHint.shown) { if ((cueFrom ??= now) + 5600 < now) dragHint.done(); } else cueFrom = null;
-  const intro = Math.min(1, (now - introStart) / 750);
+  const intro = calm.matches ? 1 : Math.min(1, (now - introStart) / 750);
   const lit = litStart < 0 ? -1 : (now - litStart) / 1000;
   if (intro < 1 || (lit >= 0 && lit < 1.6) || (state.spec.handle === 'damp' && !state.handle)) needsPaint = true;
   if (needsPaint) {
     drawPlate(ctx, state, {
       look, drive, active: active && screen === 'play', time: now / 1000, saltTime: state.won || state.failed ? state.t + 1 : state.t, // a finished plate ends the last fade
-      progress: state.won ? 1 : state.progress, lit: state.won ? Math.max(0, lit) : -1, intro,
+      progress: state.won ? 1 : state.progress, lit: state.won ? Math.max(0, lit) : -1, intro, still: calm.matches,
     });
     needsPaint = false;
     worked = true;
