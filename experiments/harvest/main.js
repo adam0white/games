@@ -287,6 +287,7 @@ function retext() {
   if (screen !== 'play') show(screen);
   if (screen === 'end' && s?.result) endText();
   if (paused && playing && s) stopLine(); // the pause card's line was left in the old language (2026-12-22)
+  keyTip.update(); // and so was the key line (?keys=1)
 }
 $('language').addEventListener('click', () => { setLang(lang() === 'tr' ? 'en' : 'tr'); fx('language', SFX.tap); retext(); });
 function demo() { s = sim.create({ level: 6, seed: 3 }); prev = null; demoOn = true; prepare(); fit(); }
@@ -602,7 +603,7 @@ function draw(alpha) {
   if (shake && !calm && set.get('shake') === 'on') g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   drawField(alpha);
   g.restore();
-  if (!demoOn) { drawHud(); drawVerge(); } // the field behind the menu is a picture, not a morning: no count, no neighbours
+  if (!demoOn) { drawHud(); starMoment(); drawVerge(); } // the field behind the menu is a picture, not a morning: no count, no neighbours
   // storm darkening, flash, banner
   const left = s.L.time - s.t, gloom = Math.min(0.3, Math.max(0, 12 - Math.max(0, left)) / 12 * 0.16 + (s.t >= s.L.time ? 0.05 + 0.09 * Math.min(1, (s.t - s.L.time) / s.sweep) : 0));
   if (gloom > 0) { g.fillStyle = `rgba(40,46,64,${gloom})`; g.fillRect(0, 0, W, H); }
@@ -813,12 +814,18 @@ function drawHud() {
   grain(g, x + 16, ry, 16);
   const need = L.stars ? L.stars[0] : null;
   text(need ? `${cartN} / ${need}` : `${cartN}`, x + 32, ry + 1, 17, stars > 0 ? '#ffe08a' : '#fff4dc', 'left');
-  if (L.stars) for (let k = 0; k < 3; k++) {
-    // A star reached in the field answers at once (2026-12-22: the HUD stars lit silently): its chime, sparks, a pop.
-    if (k < stars && k >= starTop && playing && !s.over) { starTop = k + 1; starPop[k] = 1; fx('star', () => SFX.star(k), () => burst(x + 128 + k * 22, ry, 8, ['#ffd34d', '#fff4dc'], 110, 'spark')); }
-    star(g, x + 128 + k * 22, ry, 8 * (1 + 0.7 * starPop[k]), k < stars);
-  }
+  if (L.stars) for (let k = 0; k < 3; k++) star(g, x + 128 + k * 22, ry, 8, k < stars);
   if (pay) text(`−${pay}`, x + 220, ry + 1, 15, '#ffb3a3', 'right');
+}
+// A star reached in the field answers at once (2026-12-22: the HUD stars lit silently): its chime, sparks and a pop, once
+// for each star a morning. Kept out of drawHud, whose second row bots.mjs runs on its own.
+function starMoment() {
+  if (!s.L.stars) return;
+  const x = hud.x, ry = hud.y + hud.h + 20, stars = playing && !s.over ? sim.payout(s).stars : 0;
+  for (let k = 0; k < 3; k++) {
+    if (k < stars && k >= starTop) { starTop = k + 1; starPop[k] = 1; fx('star', () => SFX.star(k), () => burst(x + 128 + k * 22, ry, 8, ['#ffd34d', '#fff4dc'], 110, 'spark')); }
+    if (starPop[k] > 0) star(g, x + 128 + k * 22, ry, 8 * (1 + 0.7 * starPop[k]), true);
+  }
 }
 function drawVerge() {
   if (!slots.length) return;
@@ -935,4 +942,6 @@ layout(); demo(); menu(); show('menu');
 if (query.get('daily') === '1' && starsOf(1) > 0) $('daily').click();
 requestAnimationFrame(frame);
 // With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
-keyLine(() => t('desk'));
+const keyTip = keyLine(() => t('desk'));
+// The kit puts the line at the top, where this game's rain bar is (lab-kg0r): here it sits at the foot of the screen.
+if (keyTip.el) Object.assign(keyTip.el.style, { top: 'auto', bottom: 'calc(2px + env(safe-area-inset-bottom))' });

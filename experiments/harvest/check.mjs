@@ -1,4 +1,5 @@
 // Phone check for Harvest Morning: node experiments/harvest/check.mjs [webkit|chromium]
+// ONLY=polish runs just the 2026-12-22 section (about a minute).
 // Serves experiments/ on a free port and plays with real touch pointer events on WebKit (iPhone 13) and Chromium (Pixel 7).
 // The finger is steered by the careful bot from brain.js, which reads the live rules state each animation frame;
 // every move reaches the game as a PointerEvent on the canvas, so the page's own input code does the work.
@@ -658,6 +659,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   const { context, page, errors } = await open(browser, { ...device });
   const t0 = Date.now();
   try {
+    if (process.env.ONLY === 'polish') { await context.close(); await polish(browser, device, phone); console.log(`ok   harvest polish section on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`); await browser.close(); continue; } // one short section, for a loaded machine
     await firstMorning(page, phone, context.labSent);
     assert.deepEqual(errors, [], 'page errors');
     await context.close();

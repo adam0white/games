@@ -398,3 +398,26 @@ The owner heard no music in the small games. Measured offline (kit/music.js alon
 ## Stable daily (2026-12-03)
 
 Owner, 2026-12-03: "not changing the daily selection and data when adding new games". Today's field draws its shape and side from `SHAPES` and `DIRS` as counted by `SHAPE_STEPS` and `DIR_STEPS` in `sim.js` (7 and 3); `main.js` passes the UTC date to `dailyLevel`. Numbered days past 12 draw from the first 7 shapes and 3 sides (`DAY_SHAPES`, `DAY_DIRS`), so a new shape never changes a numbered day either. Values players saw are pinned from 2026-11-30 (the daily as it is now began then; earlier days changed with the 2026-11-29 rebuild). Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
+
+## 2026-12-22 — mid-game playtest and polish (lab-79t2)
+
+No design round: one long play of days 1 to 14, the market, hiring and Today's field in headless Chromium at 390x844
+(the careful brain steering a touch finger, one save carried from day to day), then fixes. `sim.js`, `brain.js` and
+`song.js` are untouched; `bots.mjs` prints the same lines before and after (diff, timings aside).
+
+| Found (what happened) | Done |
+|---|---|
+| The storm cloud grew all morning: `size` used `1 - before / 14` and `before` is negative in the rain. At 60 s of rain the bank was about 2.3 cells and sat two cells ahead of the front, over dry wheat, sheaves and a helper (day 5, day 9). This is the cause behind lab-06l9's "cloud hides the farmer". | capped at the size it has when the rain starts (1.2 cells); `harvestState().cloud`, asserted |
+| The wheat's sway used the same uncapped term: after a minute of rain standing wheat swung almost flat | capped at 1.4 |
+| The field behind the menu, Days and Options showed a rain bar reading "0/69" and five hire slots | a demo field draws no HUD and no verge; Menu from a half-done morning also returns to it |
+| Pause, Options, Türkçe, Back: the "Stopping now adds…" line stayed English; the key line too | both follow the language |
+| "Eaten by crows 3" sat in red between Kept and To the barn and read as taken from Kept | the lost row is last, smaller, not red |
+| Day 12's card was like any other; the season going on was not said | one line (`seasonOn`) |
+| `?keys=1`: the key line lay on the rain bar (lab-kg0r) | this game puts it at the foot of the screen |
+| A first player with one sheaf is not shown the cart until the back is full (lab-1jac) | first-ever day 1, from the first sheaf to the first unload: a slow ring on the cart, and an arrow only while the hand is off the screen, so nobody cutting is pulled away for a load of one |
+| The rain made no sound of its own; a star reached in the field lit silently | a quiet looped hiss whose gain follows the front (0.03 at most); a chime, sparks and a pop on the HUD star, once per star a morning |
+
+Left as found: the day banner covers the top row for 3 s on days with neighbours; the rain's grey box also covers the grass
+corners of shaped fields; the nest bonus is paid when the rain takes other wheat before it reaches the nest (rule, not
+touched); "You can buy something" shows on every card once the barn is full. Checks: `check.mjs` has a `polish` section
+(`ONLY=polish` runs it alone). Nobody has heard the hiss or the star chime, and no person has seen the cart cue.
