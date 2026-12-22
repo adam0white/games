@@ -91,7 +91,7 @@
   #album { font-size: .95em; color: #4f7a6f; }
   #menuArt { width: 286px; height: 110px; display: block; margin: 0 auto; }
   #menu > div { width: min(340px, calc(100% - 28px)); }
-  #menu h1 { margin: -.06em 0 .08em; color: #214e46; letter-spacing: -.06em; }
+  #menu h1 { margin: -.06em 0 .08em; color: #214e46; letter-spacing: -.06em; white-space: nowrap; }
   #menu h1 + nav { margin-top: 10px; }
   #chapters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
   #chapters button { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 44px; }
@@ -395,6 +395,8 @@ let sawCar = false;
 let caller = null, peepUntil = 0;
 const rec = lab('ducklings', { lang });
 const SLOW = slowPace(rec) < 1; // ?labPace, agent runs only: a slowed endless or daily pond sets no best
+// Does this run write records (a best, the most pads, a day's entry, a swift time)? One test for every record.
+const runCounts = () => !SLOW;
 keyLine(() => t('keys')); // shown only with ?keys=1
 mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musicOn' : 'musicOff') });
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
@@ -455,8 +457,14 @@ function graphic(label, content, classes = 'stat') {
   return el;
 }
 
+// The title stays on one line: with wider letters (another machine's rounded font) it shrinks to the card's width.
+function fitTitle() {
+  const h = document.querySelector('#menu h1');
+  h.style.fontSize = '';
+  for (let size = parseFloat(getComputedStyle(h).fontSize); h.scrollWidth > h.clientWidth + 1 && size > 18; size -= 1) h.style.fontSize = `${size - 1}px`;
+}
 function menu() {
-  setPlayLabel();
+  setPlayLabel(); fitTitle();
   $('endless').disabled = data.opened <= ENDLESS_AFTER;
   $('endless').textContent = data.opened <= ENDLESS_AFTER ? countText('endlessLocked', ENDLESS_AFTER)
     : data.endless ? countText('endlessBest', data.endless) : t('endless');
@@ -534,7 +542,7 @@ function drawMap() {
   });
   q.stroke();
 }
-addEventListener('resize', () => { if (screen === 'menu') drawMap(); });
+addEventListener('resize', () => { if (screen === 'menu') { drawMap(); fitTitle(); } });
 // The same pressed state and `off` class as the kit's music switch gives its buttons (2026-12-14 playtest).
 function soundLabels() { for (const id of ['sound', 'sound2']) { $(id).textContent = t(data.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(!!data.sound)); $(id).classList.toggle('off', !data.sound); } mus?.draw(); }
 for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => {
@@ -625,8 +633,13 @@ function finish() {
     if (mode !== 'daily') { best = SLOW ? data.endless : Math.max(data.endless, s.score); fresh = !SLOW && s.score > data.endless; data.endless = best; }
     title = s.why === 'hearts' ? 'heartsLost' : 'sundown';
     const crossed = s.checkpoints.filter(pad => pad.got).length;
-    endLine.append(graphic(countText('padsCrossed', crossed), icon('pad') + number(crossed)),
-      graphic(countText('following', s.line.length), icon('duck') + number(s.line.length)));
+    if (mode === 'endless') {
+      // The most sun pads ever crossed in the endless pond: a second thing to beat, and a measure of how far she got.
+      const most = Math.max(Number(data.pads) || 0, runCounts() ? crossed : 0);
+      if (runCounts()) data.pads = most;
+      endLine.append(graphic(t('padsOfMost', { n: number(crossed), most: number(most) }), icon('pad') + number(crossed) + '<small>' + countText('capMost', most) + '</small>', 'stat pads'));
+    } else endLine.append(graphic(countText('padsCrossed', crossed), icon('pad') + number(crossed), 'stat pads'));
+    endLine.append(graphic(countText('following', s.line.length), icon('duck') + number(s.line.length)));
   } else {
     const key = s.stage; best = Math.max(data.best[key] || 0, s.score); fresh = won && s.score > (data.best[key] || 0);
     if (won) { data.best[key] = best; data.stars[key] = Math.max(data.stars[key] || 0, got); }
@@ -662,6 +675,8 @@ function finish() {
   tip.replaceChildren();
   // A clock loss names the input that beats it: a finger held ahead keeps her swimming.
   if (!won && !s.endless && s.why === 'dusk') tip.append(graphic(t(byKeys ? 'holdKeys' : 'holdTip'), (byKeys ? '' : icon('hold')) + icon('up'), 'stat condition hold'));
+  // Sunset in the endless pond and today's pond: the sun sets faster as the evening goes on. The card says so in pictures.
+  if (s.endless && s.why === 'dusk' && !s.long) tip.append(graphic(t('sunFaster'), icon('sun') + icon('down') + icon('clock') + caption('capSunFaster'), 'stat condition why'));
   // A heart loss names what took the last one.
   if (!won && s.why === 'hearts' && s.lastHit) tip.append(graphic(t('lastHeart') + ' ' + t('by_' + s.lastHit), icon('heart') + icon('cross') + caption('by_' + s.lastHit), 'stat condition'));
   const needs = won ? starFeedback(s) : [];
@@ -1871,9 +1886,10 @@ function drawPadGain(now) {
 
 const INTRO_KINDS = ['weed', 'log', 'pike', 'turtle', 'bike', 'heron', 'gust'], INTRO_MS = 4200;
 let intro = null, introRun = [];
-const introLabel = () => intro.kind === 'weed' ? 'introWeed' : 'introLabel';
+const introLabel = () => intro.kind === 'weed' ? 'introWeed' : intro.kind === 'reeds' ? 'introReeds' : 'introLabel';
+const REEDS_STAGE = 30; // Reed maze: the reeds' picture shows on every try, as a lesson stage shows its own new thing
 const introSpot = h => h.kind === 'pike' ? [h.cx, h.cy, h.R + .05] : h.kind === 'heron' ? [h.px, h.py, .12]
-  : h.kind === 'weed' ? [h.x, h.y, h.r] : h.kind === 'turtle' ? [h.x, h.y, h.r + .03] : h.kind === 'gust' ? [.5, (h.y0 + h.y1) / 2, 0] : [.5, h.y, 0];
+  : h.kind === 'weed' || h.kind === 'reeds' ? [h.x, h.y, h.r] : h.kind === 'turtle' ? [h.x, h.y, h.r + .03] : h.kind === 'gust' ? [.5, (h.y0 + h.y1) / 2, 0] : [.5, h.y, 0];
 // The first time each kind comes into view in the endless pond or a stage, ring it and play a small picture of what it does.
 // Play goes on: nothing pauses or slows. Seen kinds are saved under the same key as everything else.
 function watchIntro(now) {
@@ -1888,6 +1904,17 @@ function watchIntro(now) {
     if (y - (hr || .08) * u < playTop + 10 * dpr || y > H * .75) continue; // as soon as all of it is in view
     intro = { kind: h.kind, h, t0: now }; introRun.push(h.kind);
     reread(); data.met = { ...data.met, [h.kind]: 1 }; store();
+    return;
+  }
+  // Reeds are no hazard (she swims slowly through them, nobody is scared), so they are not in the list above: their
+  // first look shows once ever in the endless ponds, and on every try of the Reed maze.
+  const lesson = !s.endless && s.stage === REEDS_STAGE;
+  if (!(s.endless || lesson) || (lesson ? introRun.includes('reeds') : data.met?.reeds)) return;
+  for (const r of s.reeds) {
+    const y = sy(r.y);
+    if (y - r.r * u < playTop + 10 * dpr || y > H * .75) continue;
+    intro = { kind: 'reeds', h: { kind: 'reeds', x: r.x, y: r.y, r: r.r }, t0: now }; introRun.push('reeds');
+    reread(); data.met = { ...data.met, reeds: 1 }; store();
     return;
   }
 }
@@ -1919,7 +1946,7 @@ function introScene(q, kind, x, y, w, h, time, dir = 1) {
   const warn = p < 1, act = p >= 1, f = Math.min(1, (p - 1) / .5);
   let duck = kind === 'pike' ? [.78, .55] : [.5, .62];
   const jump = Math.max(0, Math.min(1, (p - 1.55) / .3));
-  const scared = kind !== 'gust' && jump > 0;
+  const scared = kind !== 'gust' && kind !== 'reeds' && jump > 0;
   if (kind === 'log' || kind === 'bike') {
     if (kind === 'bike') art.path(q, Y(.62), S * .9, x, x + w);
     const ax = -.3 + Math.max(0, p - 1) * 1.15;
@@ -1931,6 +1958,14 @@ function introScene(q, kind, x, y, w, h, time, dir = 1) {
     art.leaves(q, X(.5), Y(.45), .3 * h, 'weed', 'rest', time);
     art.mother(q, X(Math.min(.76, .12 + .34 * p)), Y(.45), Math.PI / 2, S * .8, time, 1, false, false);
     duck = [Math.min(.33, -.1 + .34 * p), .45];
+  }
+  if (kind === 'reeds') {
+    // She swims in quickly, crawls through the reeds, and swims on; the duckling behind does the same. Nobody is scared.
+    const at = v => v < .52 ? .1 + .5 * v : v < 1.92 ? .36 + .2 * (v - .52) : .64 + .5 * (v - 1.92), slow = p >= .52 && p < 1.92;
+    art.mother(q, X(at(p)), Y(.52), Math.PI / 2, S * .8, time, slow ? .3 : 1, false, false);
+    duck = [at(Math.max(0, p - .42)) - .04, .52];
+    art.reeds(q, X(.5), Y(.6), .2 * h, time, 3);
+    if (slow) for (let i = 0; i < 2; i++) art.chevron(q, X(at(p) + .1 + i * .05), Y(.3), .022 * S, Math.PI / 2);
   }
   if (kind === 'turtle') art.turtle(q, X(.5), Y(.62), .08, S, warn ? 'warn' : 'act', warn ? p : f, time);
   if (kind === 'pike') {

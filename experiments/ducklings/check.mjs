@@ -360,6 +360,74 @@ async function polish({ page, goto, shot, leave, end, save, name }) {
     await page.locator('#chapters button').nth(1).click();
     assert.match(await page.textContent('#play'), /Play 8/, 'a picked chapter still plays its stage');
   });
+  // 9. The endless card: sun pads crossed beside the most ever, and why the sun set.
+  // Keep a finger a little ahead of her (it has to move with the picture) until `done` says so or the run ends.
+  const swimUp = async (done = () => false, ms = 60000) => {
+    const t0 = Date.now(); let st = await state(page), down = false;
+    while (Date.now() - t0 < ms && st.screen === 'play' && st.playing && !done(st)) {
+      await finger(page, [[down ? 'pointermove' : 'pointerdown', st.mom.sx, st.mom.sy - 90]]); down = true;
+      await sleep(80); st = await state(page);
+    }
+    if (down) await finger(page, [['pointerup', 0, 0]]);
+    return st;
+  };
+  for (const lang of ['en', 'tr']) await step(`Endless card (${lang}): pads beside the most, and why the sun set`, async () => {
+    await putSave(page, fullSave({}, lang === 'tr' ? { pads: 9 } : {}));
+    await goto('?seed=10&fast=5', lang);
+    await tap(page, '#endless');
+    await swimUp();
+    await end();
+    const st = await state(page), pads = await page.locator('#endLine .pads').innerText(), stored = (await save()).pads;
+    const crossed = Number(pads.match(/\d+/)[0]);
+    if (lang === 'en') {
+      assert.ok(crossed >= 1, `this pond gives a pad to a mother who holds straight (${pads})`);
+      assert.equal(stored, crossed, 'the most pads is saved');
+      assert.match(pads, new RegExp(`^${crossed}\\s*most ${crossed}$`));
+      assert.match(await page.locator('#endLine .pads').getAttribute('aria-label'), new RegExp(`Sun pads crossed: ${crossed}. The most so far: ${crossed}`));
+    } else {
+      assert.equal(stored, 9, 'a shorter run keeps the larger stored number');
+      assert.match(pads, /en çok 9$/);
+    }
+    assert.equal(await page.locator('#starTip .why').count(), st.why === 'dusk' ? 1 : 0, 'the sunset line shows on a sunset and only then');
+    if (st.why === 'dusk') assert.equal(await page.locator('#starTip .why').getAttribute('aria-label'), lang === 'tr' ? 'Güneş her dakika daha hızlı batar' : 'The sun sets faster each minute');
+    await page.locator('#endStars span').last().evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+    await fits(page, `${name} ${lang} endless card`);
+    await shot(`${lang}-endless-card`);
+  });
+  // 10. Reeds get a first look: once ever in the endless pond, on every try of the Reed maze.
+  await step('Reeds: a first look in the endless pond, once', async () => {
+    await putSave(page, fullSave({}, { met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1 } })); // every other first look is behind her
+    await goto('?seed=10&fast=3');
+    await tap(page, '#endless');
+    let st = await swimUp(st => st.intro === 'reeds');
+    assert.equal(st.intro, 'reeds', `the reeds are introduced (t ${st.t}, ${st.why})`);
+    assert.ok(st.met.includes('reeds') && (await save()).met.reeds === 1, 'and saved as met');
+    await until(page, () => window.ducklingsState().guide === 'Reeds: she swims slowly through them', 'the reeds\' words for a screen reader', 3000);
+    await shot('reeds-first-look');
+    const seenAt = st.t;
+    await tap(page, '#pause'); await tap(page, '#pauseRetry');
+    st = await swimUp(st => st.t > seenAt + 2);
+    assert.ok(st.t > seenAt && !st.introRun.includes('reeds'), 'not shown a second time');
+    await leave();
+    await goto('?level=30&fast=3');
+    await tap(page, '#play');
+    st = await swimUp(st => st.intro === 'reeds');
+    assert.equal(st.intro, 'reeds', 'the Reed maze shows them on every try, met or not');
+    await leave();
+  });
+  // The Turkish title stays on one line with wider letters (a stand-in for another machine's font).
+  await step('Turkish title on one line with wider letters', async () => {
+    await goto('', 'tr');
+    const lines = () => page.evaluate(() => { const h = document.querySelector('#menu h1'), s = getComputedStyle(h); return { lines: Math.round(h.getBoundingClientRect().height / parseFloat(s.lineHeight)), over: h.scrollWidth - h.clientWidth, size: parseFloat(s.fontSize) }; });
+    const before = await lines();
+    assert.equal(before.lines, 1);
+    await page.evaluate(() => { document.querySelector('#menu h1').style.letterSpacing = '.6em'; dispatchEvent(new Event('resize')); });
+    const wide = await lines();
+    assert.ok(wide.lines === 1 && wide.over <= 1, `one line, inside the card (${JSON.stringify(wide)})`);
+    assert.ok(wide.size < before.size, 'it shrank to fit');
+    await page.evaluate(() => { document.querySelector('#menu h1').style.letterSpacing = ''; dispatchEvent(new Event('resize')); });
+    assert.equal((await lines()).size, before.size, 'and comes back');
+  });
   await putSave(page, kept);
 }
 
