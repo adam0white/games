@@ -5,7 +5,7 @@
 // and still go in as text only.
 import { clubs, makeClub, joinClub, leaveClub, readClub, clubLink, clubFromLink, CLUB_MAX, CLUB_NAME } from '../kit/club.js';
 import { shareLink } from '../kit/room.js';
-import { el, scoreText } from './pulse.js';
+import { el, scoreText, scoreRefresh, onScoreReturn } from './pulse.js';
 
 // The games a club shows, in order, with the word key for each. Sling's daily joins here when the server allows it.
 export const CLUB_GAMES = ['lantern-daily'];
@@ -61,6 +61,9 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
 
   function draw() {
     const list = $('clubs'); if (!list) return;
+    // A background refresh should leave the keyboard on the same club action.
+    const active = doc.activeElement;
+    const code = list.contains(active) && active.closest('[data-code]')?.dataset.code;
     list.replaceChildren();
     if (invite) {
       const ask = renderInvite(doc, invite, { t });
@@ -94,6 +97,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     $('clubMake').hidden = mine.length >= CLUB_MAX;
     $('clubMax').hidden = mine.length < CLUB_MAX;
     $('clubName').maxLength = CLUB_NAME;
+    if (code) list.querySelector(`[data-code="${code}"] .${active.classList[0]}`)?.focus({ preventScroll: true });
   }
 
   async function invitePressed(club) {
@@ -104,12 +108,15 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     draw();
   }
 
-  async function refresh() {
-    const mine = clubs();
-    const got = await Promise.all(mine.map(c => readClub(c.c)));
-    infos = Object.fromEntries(mine.map((c, i) => [c.c, got[i]]));
+  const load = scoreRefresh(codes => Promise.all(codes.map(async code => {
+    const info = await readClub(code);
+    return [code, info.error === 'net' ? await readClub(code) : info];
+  })), entries => {
+    infos = Object.fromEntries(entries);
     draw(); onChange();
-  }
+  });
+  const refresh = () => load(clubs().map(c => c.c));
+  onScoreReturn(doc, refresh);
 
   function dropLink() { const url = new URL(where.href); url.searchParams.delete('club'); history.replaceState(history.state, '', url); }
   // A link: show the club's name and ask. A club this device is in already, or one that is gone, needs no question.

@@ -155,7 +155,7 @@ const MAIN_ORDER = 'lantern,ant-promotion,kitchen,haul,cinderhill,exile,crumbwar
 const existingFilters = {
   all: [`${MAIN_ORDER},${STORY_ORDER}`, 'All 15 games', '15 oyunun hepsi'],
   solo: [`lantern,ant-promotion,kitchen,haul,cinderhill,exile,defence,fox,${STORY_ORDER}`, '14 of 15 games', '15 oyundan 14 tanesi'],
-  friend: ['lantern,haul,cinderhill', '3 of 15 games', '15 oyundan 3 tanesi'],
+  friend: ['lantern,haul,cinderhill,crumbwar', '4 of 15 games', '15 oyundan 4 tanesi'],
   online: ['lantern,haul,crumbwar', '3 of 15 games', '15 oyundan 3 tanesi'],
 };
 const renderedSlugs = (p, selector) => p.get('main').querySelectorAll(selector).map(e => e.dataset.slug).join(',');
