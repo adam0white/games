@@ -46,7 +46,8 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     if (name) {
       // The name is not translated (owner, 2026-12-22: "don't translate to other languages, use as is across").
       const dot = document.createElement('span'); dot.className = 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
-      name.replaceChildren(full.slice(0, last + 1), dot, full.slice(last + 1));
+      const tail = document.createElement('span'); tail.className = 'brand-tail'; tail.textContent = full.slice(last + 1);
+      name.replaceChildren(full.slice(0, last + 1), dot, tail);
     }
     if (home) { home.setAttribute('href', '/' + q); home.setAttribute('aria-label', full); }
     if (bar) {
