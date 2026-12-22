@@ -503,8 +503,8 @@ test('18: a handoff after reset leaves progress blank until the player chooses',
   assert.equal(here.getItem('lantern-night'), '7');
 });
 
-test('shared browser: account markers and pending merge base stay local in both move modes', async () => {
-  const store = new Store({ 'hub:acct:owner': 'aaaa0000aaaa0000', 'hub:acct:shared': 'bbbb0000bbbb0000', 'hub:acct:base': '{}' });
+test('shared browser: account markers stay local in both move modes', async () => {
+  const store = new Store({ 'hub:acct:owner': 'aaaa0000aaaa0000', 'hub:acct:shared': 'bbbb0000bbbb0000' });
   for (const mode of ['same-browser', 'another-device']) assert.deepEqual((await collectSite(store, { mode })).localStorage, {});
 });
 

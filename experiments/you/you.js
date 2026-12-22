@@ -270,6 +270,10 @@ async function run(work, ok) {
     render(); local.refresh();
   }
 }
+function refreshLanguage() {
+  const saved = localStorage.getItem('kit:lang');
+  if (saved && saved !== lang()) { setLang(saved); drawWords(); }
+}
 const afterSync = (result, fine) => {
   if (result?.ended) return t('ended');
   if (result?.browserChoice) return '';
@@ -280,8 +284,7 @@ const afterSync = (result, fine) => {
   if (result?.openFirst?.length) return t('openFirst', { names: namesOf(result.openFirst) });
   if (result?.differs?.length) return t('differs', { names: namesOf(result.differs) });
   if (result?.accountOnly) {
-    const saved = localStorage.getItem('kit:lang');
-    if (saved && saved !== lang()) { setLang(saved); drawWords(); }
+    refreshLanguage();
     return result.waiting.length ? t('available') : '';
   }
   return fine;
@@ -327,7 +330,10 @@ $('browser-review')?.addEventListener('click', () => {
 for (const pick of ['leave', 'bring']) {
   $('browser-' + pick)?.addEventListener('click', () => run(() => syncAccount({
     sendOnly: true, settings: true, cards: true, browser: { ...last?.browserChoice, pick },
-  }), r => afterSync(r, t('done'))));
+  }), r => {
+    if (pick === 'bring' && r.signedIn && !r.browserChoice && !r.interrupted) refreshLanguage();
+    return afterSync(r, t('done'));
+  }));
 }
 $('bring').addEventListener('click', () => run(() => syncAccount({ browser: { ...last?.accountOnly, pick: 'restore' } }),
   r => afterSync(r, r?.conflicts?.length ? t('done') : t('brought'))));

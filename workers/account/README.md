@@ -34,12 +34,14 @@ Only `pocketpicnic.party/account-api/*`: a passkey belongs to one site, its RP I
 
 **Deploy the Worker before the pages.** The old Worker ignores the tag and cannot detect an account switch.
 Old cached pages stop uploading until they reload.
+With current `account.js` and old copies of both `you.js` and `account-sync.js`, Guest can appear after restricted sign-in, but uploads stay paused and reloading fixes the display.
 Refused uploads leave local data intact. An old tab can still sign in, read groups and change local storage.
 This change requires no database migration or local save conversion.
 
 Only the holder of a known browser ownership marker resumes uploads automatically. A first sign-in from a fresh
 guest also uploads without a prompt. When a legacy record remains without a marker, even a matching record tag
 needs a choice. An old tab can write that tag locally after a refused upload.
+After a pause, Bring copies existing account values to the browser and uploads only missing keys, leaving game restoration to “Bring them in” or a save choice.
 
 A sign-out before this change can leave no evidence of ownership.
 In that case, the next sign-in treats that browser's leftover settings as a fresh guest's.

@@ -364,6 +364,28 @@ for (const [lang, pick] of [['en', 'leave'], ['tr', 'bring']]) test(`shared brow
   }
 });
 
+test('shared browser: changing Leave to Bring on /you/ uses the other account’s current language', async t => {
+  let lookup = await accountCopy('site', { localStorage: { 'kit:lang': 'en' } });
+  const writes = [];
+  const app = setup(t, {
+    data: { [RECORD]: JSON.stringify({ account: 'aaaaaaaa', groups: {} }), 'kit:lang': 'tr' },
+    lookup: (path, init) => {
+      if (init.method !== 'GET') writes.push(path);
+      return lookup(path);
+    },
+  });
+  await app.run();
+  await until(() => !window.youState().busy);
+  await app.get('browser-leave').click();
+  assert.equal(app.storage.getItem('kit:lang'), 'en');
+  lookup = await accountCopy('site', { localStorage: { 'kit:lang': 'tr' } });
+  await app.get('browser-review').click();
+  await app.get('browser-bring').click();
+  assert.equal(app.storage.getItem('kit:lang'), 'tr');
+  assert.equal(document.documentElement.lang, 'tr');
+  assert.deepEqual(writes, []);
+});
+
 test('shared browser: using account settings still leaves progress for Bring them in', async t => {
   const lookup = await accountCopy('sling', { localStorage: { 'sling-name': 'Bee', 'sling-best': '5' } });
   const writes = [];

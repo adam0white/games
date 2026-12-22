@@ -1503,40 +1503,108 @@ test('shared browser: Leave excludes local-only clubs, results, opened history a
   assert.deepEqual(writes(x.b), []);
 });
 
-for (const entry of ['reload', 'sign in']) test(`shared browser: legacy adoption after ${entry} keeps the English base when the account changed to Turkish`, async t => {
+for (const entry of ['reload', 'sign in', 'sign out', '401', 'Leave']) test(`shared browser: Bring after ${entry} replaces local English with account Turkish`, async t => {
   const x = sharedBrowser(t, signedIn({ 'kit:lang': 'en' }, first));
   await x.pass();
   x.storage.removeItem('hub:acct:owner');
+  if (entry === 'Leave') await x.out();
   const other = signedIn({}, first);
   await sync(other, x.a);
-  other.setItem('kit:lang', 'tr');
-  await sync(other, x.a);
-  x.a.log.length = 0;
   const pending = await (entry === 'reload' ? x.pass() : x.signin());
   assert.equal(x.storage.getItem(RECORD), null);
   assert.deepEqual((await x.pass()).browserChoice, pending.browserChoice);
+  let choice = pending.browserChoice;
+  if (entry === 'Leave') {
+    x.storage.setItem('kit:lang', 'tr');
+    choice = (await x.pass({ browser: { ...choice, pick: 'leave' } })).accountOnly;
+  }
+  other.setItem('kit:lang', 'tr');
+  await sync(other, x.a);
+  x.a.log.length = 0;
+  if (entry === 'sign out' || entry === '401') {
+    if (entry === 'sign out') await x.out();
+    else assert.ok((await x.pass({ fetch: async () => new Response(null, { status: 401 }) })).ended);
+    const again = await x.signin();
+    assert.notEqual(again.browserChoice.session, choice.session);
+    choice = again.browserChoice;
+  }
+  assert.equal(x.storage.getItem('kit:lang'), 'en');
   assert.deepEqual(writes(x.a), []);
-  // Cover both an unchanged site and a concurrent edit to an unrelated preference.
   if (entry === 'sign in') x.storage.setItem('kit:music', '0');
-  await x.pass({ browser: { ...pending.browserChoice, pick: 'bring' } });
+  await x.pass({ browser: { ...choice, pick: 'bring' } });
   assert.equal(x.storage.getItem('kit:lang'), 'tr');
+  await x.pass();
   const remote = (await x.a.body('site')).localStorage;
   assert.equal(remote['kit:lang'], 'tr');
   if (entry === 'sign in') assert.equal(remote['kit:music'], '0');
   else assert.deepEqual(writes(x.a), []);
-  assert.equal(x.storage.getItem('hub:acct:base'), null);
 });
 
-test('shared browser: adoption cannot use a different account’s merge base at the same version', async t => {
-  const x = sharedBrowser(t, signedIn({ 'kit:lang': 'en' }, first));
+test('shared browser: Bring fills gaps in a different account without merging existing keys or taking game progress', async t => {
+  const club = c => JSON.stringify({ v: 1, list: [{ c: c.repeat(8), k: c.repeat(16), n: c }] });
+  const here = { 'kit:clubs': club('A'), 'kit:lang': 'en', 'kit:music': '0', 'kit:name': 'Ada', 'hub:opened': '{"sling":9}',
+    'hub:results': '{"sling":{"runs":7}}', 'hf-watch-scene-look': 'ink', 'hf-watch-scene-sound': '1', 'sling-name': 'A' };
+  const there = { 'kit:clubs': club('B'), 'kit:lang': 'tr', 'kit:name': '', 'hub:opened': '{"vine":2}', 'hub:results': '{"vine":{"runs":2}}',
+    'hf-watch-scene-look': 'sea', 'sling-name': 'B', 'lantern-night': '5' };
+  const x = sharedBrowser(t, signedIn(here, first));
   await x.pass();
-  x.storage.removeItem('hub:acct:owner');
-  await sync(signedIn({ 'kit:lang': 'tr' }, second), x.b);
+  await sync(signedIn(there, second), x.b);
   x.switchTo();
   const pending = await x.pass();
-  await x.pass({ browser: { ...pending.browserChoice, pick: 'bring' } });
-  assert.equal((await x.b.body('site')).localStorage['kit:lang'], 'en', 'first merge keeps the chosen local value');
-  assert.equal(x.storage.getItem('hub:acct:base'), null);
+  x.b.log.length = 0;
+  const result = await x.pass({ browser: { ...pending.browserChoice, pick: 'bring' } });
+  const remote = {};
+  for (const slug of x.b.groups.keys()) Object.assign(remote, (await x.b.body(slug)).localStorage);
+  assert.deepEqual(remote, { ...here, ...there });
+  for (const [key, value] of Object.entries(remote)) assert.equal(x.storage.getItem(key), key === 'lantern-night' ? null : value, key);
+  assert.deepEqual(result.waiting, ['lantern']);
+  assert.deepEqual(writes(x.b).sort(), ['PUT group/misc-hf-watch', 'PUT group/site']);
+  await x.pass({ sendOnly: false });
+  assert.equal(x.storage.getItem('lantern-night'), '5');
+});
+
+test('shared browser: Bring adds a missing game preference without settling a save conflict', async t => {
+  const x = sharedBrowser(t, signedIn({ 'sling-name': 'Ada', 'sling-best': '9' }, first));
+  await sync(signedIn({ 'sling-best': '5' }, second), x.b);
+  x.switchTo();
+  const pending = await x.pass();
+  const result = await x.pass({ browser: { ...pending.browserChoice, pick: 'bring' } });
+  assert.deepEqual((await x.b.body('sling')).localStorage, { 'sling-best': '5', 'sling-name': 'Ada' });
+  assert.equal(x.storage.getItem('sling-best'), '9');
+  assert.deepEqual(result.choices, ['sling']);
+  assert.equal(result.conflicts[0].v, x.b.groups.get('sling').version);
+  assert.deepEqual((await x.pass()).choices, ['sling']);
+});
+
+test('shared browser: a failed Bring leaves automatic sync paused until a successful retry', async t => {
+  const x = sharedBrowser(t, signedIn({ 'kit:lang': 'en', 'kit:music': '0' }, first));
+  await sync(signedIn({ 'kit:lang': 'tr' }, second), x.b);
+  x.switchTo();
+  const { browserChoice } = await x.pass();
+  const browser = { ...browserChoice, pick: 'bring' };
+  await assert.rejects(x.pass({ browser, fetch: (url, init) => url.endsWith('/group/site')
+    ? new Response(null, { status: 503 }) : x.b.fetch(url, init) }), { status: 503 });
+  assert.deepEqual((await x.pass()).browserChoice, browserChoice);
+  assert.equal(x.storage.getItem(RECORD), null);
+  assert.equal((await x.b.body('site')).localStorage['kit:lang'], 'tr');
+  x.b.race.add('site');
+  await assert.rejects(x.pass({ browser }), { status: 409 });
+  assert.deepEqual((await x.pass()).browserChoice, browserChoice);
+  await x.pass({ browser });
+  assert.deepEqual((await x.b.body('site')).localStorage, { 'kit:lang': 'tr', 'kit:music': '0' });
+});
+
+test('shared browser: ordinary initial sync still prefers local English on a fresh guest and a known account', async t => {
+  const x = sharedBrowser(t, new Store({ 'kit:lang': 'en' }));
+  const other = signedIn({ 'kit:lang': 'tr' }, first);
+  for (const entry of ['guest', 'known']) {
+    await sync(other, x.a);
+    other.setItem('kit:lang', 'tr');
+    await sync(other, x.a);
+    assert.ok(!(await x.signin()).browserChoice, entry);
+    assert.equal((await x.a.body('site')).localStorage['kit:lang'], 'en', entry);
+    await x.out();
+  }
 });
 
 test('shared browser: Leave applies settings once, later visits and explicit game restores preserve new local values', async t => {
@@ -1573,6 +1641,13 @@ test('shared browser: Leave preserves protected Lantern choices and their defaul
   for (const [key, value] of Object.entries(chosen)) assert.equal(x.storage.getItem(key), value, key);
   assert.equal(x.storage.getItem('lantern-night'), null);
   assert.deepEqual(left.waiting, ['lantern']);
+  const brought = await x.pass({ browser: { ...left.accountOnly, pick: 'bring' } });
+  assert.equal(x.storage.getItem('lantern-music'), 'on');
+  assert.equal(x.storage.getItem('lantern:set:sound'), '1');
+  assert.equal(x.storage.getItem('lantern-night'), null);
+  assert.deepEqual(brought.waiting, ['lantern']);
+  await x.pass({ sendOnly: false });
+  assert.equal(x.storage.getItem('lantern-night'), '6');
 });
 
 test('shared browser: changes made while Leave is fetching the account survive', async t => {

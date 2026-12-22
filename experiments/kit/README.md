@@ -63,8 +63,8 @@ The principles behind `curve.js`, `econ.js` and `feel.js`, their sources, and th
 ## Shared browsers (lab-vr4w)
 
 **Deploy the Worker before the pages.** Leave skips clubs, results, opened history and game progress.
-While uploads are paused, `hub:acct:base` keeps the previous site merge base on this browser.
-Only the matching account can reuse it after adoption.
+After a pause, Bring replaces local values with the account’s values and uploads only missing keys, while game saves still wait for “Bring them in” or a save choice.
+With both `you.js` and `account-sync.js` cached from before the guard, a signed-in player can see Guest until reload because the old page reads the absent upload record directly.
 
 A sign-out before this change can leave no evidence of ownership.
 In that case, the next sign-in treats that browser's leftover settings as a fresh guest's.

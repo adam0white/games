@@ -15,7 +15,7 @@ export const HOST = 'pocketpicnic.party';
 // lab-vr4w. Keep the last owner or UNKNOWN across sign-out. A leading ! means the
 // player left this browser's data out. A previous client sends whenever RECORD exists, so keep
 // it absent while checking a sign-in, waiting for consent or using only the account's copies.
-const OWNER = 'hub:acct:owner', SHARED = 'hub:acct:shared', BASE = 'hub:acct:base';
+const OWNER = 'hub:acct:owner', SHARED = 'hub:acct:shared';
 // The Worker issues 16 hex digits. Reserve a longer hex value for unknown ownership in the same storage format.
 const UNKNOWN = '0'.repeat(32);
 const validTag = value => typeof value === 'string' && /^[a-f0-9]{8,64}$/.test(value) && value !== UNKNOWN;
@@ -47,19 +47,14 @@ function remember(storage, owner) {
   if (storage.getItem(OWNER) !== owner) throw new Error('Cannot remember account');
 }
 // Upgrade a still-signed-in browser before discarding its last evidence of ownership.
-function clearSession(storage, pending = false) {
-  const { marker, owner, record, shared } = sessionSnapshot(storage);
+function clearSession(storage) {
+  const { marker, owner } = sessionSnapshot(storage);
   if (marker !== owner) remember(storage, owner);
-  // Keep the tagged site merge base across the prompt, never as evidence of consent.
-  // A repeated sign-in while restricted has no new record to save.
-  if (pending && validTag(record?.account) && record.groups[SITE] && !record.groups[SITE].bad) {
-    storage.setItem(BASE, JSON.stringify({ account: record.account, groups: { [SITE]: record.groups[SITE] } }));
-  } else if (!pending || !validSession(shared)) storage.removeItem(BASE);
   storage.removeItem(RECORD);
   storage.removeItem(SHARED);
 }
 function restrict(storage) {
-  clearSession(storage, true);
+  clearSession(storage);
   const session = crypto.randomUUID();
   storage.setItem(SHARED, session);
   if (storage.getItem(SHARED) !== session) throw new Error('Cannot remember sign-in');
@@ -293,6 +288,7 @@ export class EmptyCopy extends Error { constructor() { super('the account copy i
 const sitePreferences = new Set(['kit:lang', 'kit:music', 'kit:name', 'hub:small:sound', 'hub:small:view']);
 const preference = (slug, key) => slug === SITE ? sitePreferences.has(key) || key.includes(':set:')
   : slug === WATCH_SCENE_GROUP || /[-:]name$|:set:/.test(key) || lanternSetting(key.replace(/~def$/, ''));
+const progressKeys = (slug, keys) => Object.fromEntries(Object.entries(keys).filter(([key]) => !preference(slug, key)));
 function preferencesAtChoice(storage) {
   const before = new Map();
   for (let i = 0; i < storage.length; i++) {
@@ -324,10 +320,9 @@ async function readAccountCopies({ storage, opts, server, sendOnly, settings, le
       // Clubs, results and opened history are neither preferences nor a game to offer for restore.
       if (slug === SITE) continue;
       // A name by itself is no reason to offer a replacement that would erase local progress.
-      const progress = keys => Object.fromEntries(Object.entries(keys).filter(([key]) => !setting(key)));
-      const save = { ...group, localStorage: progress(group.localStorage) };
+      const save = { ...group, localStorage: progressKeys(slug, group.localStorage) };
       if (!realSave(slug, save)) continue;
-      const here = { localStorage: progress(groupKeys(storage, slug)), indexedDB: await groupDatabases(slug) };
+      const here = { localStorage: progressKeys(slug, groupKeys(storage, slug)), indexedDB: await groupDatabases(slug) };
       const localHash = await hashGroup(slug, here);
       if (await hashGroup(slug, save) === localHash) continue;
       // Only replace the copies the button offered. A new save on either side waits for another press.
@@ -403,7 +398,8 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
   const out = { signedIn: true, conflicts: [], choices: [], waiting: [], restorable: [], big: [], full: [], sent: [], taken: [], failed: [], openFirst: [], differs: [], unity: false, passkeys: st.data.passkeys, keys: st.data.keys ?? [] };
   if (stateOnly) out.interrupted = true;
   const server = Object.fromEntries(st.data.groups.map(g => [g.slug, { v: g.version, at: g.updatedAt }]));
-  if (owner !== account && !(first && first === session.shared)) {
+  const adopting = owner !== account && !(first && first === session.shared);
+  if (adopting) {
     const shared = !validSession(session.shared) || session.raw !== null ? restrict(storage) : session.shared;
     const pick = browser?.account === account && browser.session === shared ? browser.pick : null;
     if (pick !== 'bring') {
@@ -419,22 +415,25 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
     }
   }
   if (stateOnly) return out;
-  if (session.marker !== account) remember(storage, account);
-  if (record.account !== account) {
-    if (record.account) { record.groups = {}; delete record.checked; delete record.real; }
-    if (validSession(session.shared)) {
-      const base = storedRecord(storage.getItem(BASE));
-      if (base?.account === account && base.groups[SITE] && !base.groups[SITE].bad) record.groups[SITE] = base.groups[SITE];
+  // A failed Bring must not let the next automatic pass run an ordinary first merge.
+  // Keep the choice current and the upload record absent until Bring finishes.
+  const active = () => {
+    if (!adopting) return checkSession(storage, account);
+    if (!session.current()) throw new ApiError(409, { error: 'account changed' });
+  };
+  if (adopting) {
+    sendOnly = true;
+    settings = true;
+  } else {
+    if (session.marker !== account) remember(storage, account);
+    if (record.account !== account) {
+      if (record.account) { record.groups = {}; delete record.checked; delete record.real; }
+      record.account = account;
+      storage.setItem(RECORD, JSON.stringify(record));
     }
-    record.account = account;
-    storage.setItem(RECORD, JSON.stringify(record));
+    if (session.shared !== null) storage.removeItem(SHARED);
+    session = sessionSnapshot(storage);
   }
-  if (session.shared !== null) {
-    storage.removeItem(SHARED);
-    storage.removeItem(BASE);
-  }
-  session = sessionSnapshot(storage);
-  const active = () => checkSession(storage, account);
   // The reset marks before this pass reads the saves. A mark that is not here was made after, so what was read is old.
   const resets = {}, marks = resetKey('');
   for (let i = 0; i < storage.length; i++) { const key = storage.key(i); if (key?.startsWith(marks)) resets[key.slice(marks.length)] = storage.getItem(key); }
@@ -492,13 +491,16 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
     const r = await api(`group/${slug}`, { ...opts, method: 'PUT', body: { base, body } });
     if (r.ok) {
       if (reset && storage.getItem(resetKey(slug)) === reset) storage.removeItem(resetKey(slug));
-      keep(slug, r.data.version, h, group, { sent: true }); out.sent.push(slug);
+      // Adding a missing preference to a game with a pending save choice does not settle that choice.
+      if (h) keep(slug, r.data.version, h, group, { sent: true });
+      out.sent.push(slug);
+      return r.data.version;
     }
     // No room in the account (too many groups, its total size) or on the site. Named on /you/ as not kept.
     else if ((r.status === 409 && r.data?.error === 'too many groups') || (r.status === 413 && (r.data?.error === 'account full' || r.data?.error === 'site full'))) out.full.push(slug);
     else if (r.status === 413) out.big.push(slug);
     // 409: someone wrote first. Nothing is recorded, so the next pass sees "the server changed" and compares.
-    else if (r.status !== 409) throw new ApiError(r.status, r.data);
+    else if (adopting || r.status !== 409) throw new ApiError(r.status, r.data);
   };
   // This browser's copy of one group now: a game open in another tab may have written (keys or databases) since the
   // pass read them; then nothing is written over it and the next pass decides again.
@@ -514,6 +516,34 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
   const offer = (slug, L, version) => {
     out.waiting.push(slug);
     if (!L?.real && (resetOf(slug) || record.groups[slug]?.v === version)) out.restorable.push(slug);
+  };
+  // Restricted Bring only. The account wins at the key level, even for clubs and history.
+  // Game progress stays separate so Bring them in and the conflict cards still control replacement.
+  const bring = async (slug, L) => {
+    const { v, group } = await fetchBody(slug);
+    const here = L?.group ?? EMPTY;
+    const progress = copy => ({ ...copy, localStorage: progressKeys(slug, copy.localStorage) });
+    const saved = slug !== SITE && realSave(slug, progress(group));
+    const settingsOf = copy => Object.entries(copy.localStorage).filter(([key]) => slug === SITE || preference(slug, key));
+    const additions = saved ? Object.fromEntries(settingsOf(here)) : here.localStorage;
+    const combined = {
+      localStorage: { ...additions, ...group.localStorage },
+      indexedDB: saved ? group.indexedDB : here.indexedDB,
+    };
+    active();
+    if (storage.getItem(resetKey(slug)) !== null) return;
+    // A name alone can count as a save. Leave new such keys with the offered game until restore.
+    const waiting = saved && !L?.real;
+    const incoming = settingsOf(group).filter(([key, value]) => !waiting || !realSave(slug, { localStorage: { [key]: value } }));
+    if (incoming.length) writeLocalCopy(storage, Object.entries(here.localStorage), incoming);
+
+    const differs = saved && await hashGroup(slug, progress(here)) !== await hashGroup(slug, progress(group));
+    const h = await hashGroup(slug, combined);
+    let version = v;
+    if (h !== await hashGroup(slug, group)) version = await send(slug, combined, v, differs ? null : h) ?? v;
+    else if (!differs) keep(slug, v, h, combined);
+    if (waiting) offer(slug, L, version);
+    else if (differs) conflict(slug, L, combined, version);
   };
   for (const [slug, planned] of Object.entries(actions).sort(([a], [b]) => (a < b ? -1 : 1))) {
     const L = local[slug], R = record.groups[slug], reset = resetOf(slug);
@@ -532,7 +562,9 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
       continue;
     }
     try {
-      if (action === 'none') {
+      if (adopting && server[slug] && !reset && action !== 'big') {
+        await bring(slug, L);
+      } else if (action === 'none') {
         if (R && server[slug] && R.h !== emptyHash) R.t ??= now;
         if (R) delete R.hold;
       }
@@ -583,6 +615,7 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
     } catch (error) {
       if (error?.status === 412) throw error;
       if (error?.status === 401) return ended();
+      if (adopting) throw error;
       out.failed.push(slug);
     }
   }
@@ -593,7 +626,12 @@ async function syncPass({ storage, browser, fetch, keepalive = false, sendOnly =
   }
   active();
   record.at = now;
+  if (adopting) {
+    record.account = account;
+    remember(storage, account);
+  }
   storage.setItem(RECORD, JSON.stringify(record));
+  if (adopting) storage.removeItem(SHARED);
   out.groups = keptGroups(record, emptyHash);
   return out;
 }
