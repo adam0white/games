@@ -195,6 +195,14 @@
     #nodes { gap: 4px 12px; }
     #menu #play { margin: 6px 0 4px; }
   }
+  /* A short phone (320x568): the last stage's card holds a two-line title, the feather line and both totals. */
+  @media (max-height: 600px) {
+    #end > div { padding-block: 10px; }
+    #end #postcard { height: 70px; }
+    #end h2 { font-size: 1.55em; }
+    #endStars { font-size: 2.1em; min-height: 1.1em; line-height: 1; }
+    #endActions button { min-height: 44px; }
+  }
   @media (max-height: 600px) {
     #menuArt { height: 70px; width: 182px; }
     #menu h1 { font-size: 2.2em; }
