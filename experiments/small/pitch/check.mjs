@@ -544,7 +544,9 @@ async function polish(browser, phone) {
     await until(test.page, () => window.__pitch?.ready && __pitch.screen === 'menu', 'menu');
     return test;
   };
-  const step = async (name, fn) => { try { await fn(); console.log(`ok   ${phone} step: ${name}`); } catch (e) { e.message = `step "${name}": ${e.message}`; throw e; } };
+  // POLISH_KEEP_GOING=1 prints each failing step and goes on: used once to prove that the steps can fail (see NOTES.md).
+  let failed = 0;
+  const step = async (name, fn) => { try { await fn(); console.log(`ok   ${phone} step: ${name}`); } catch (e) { e.message = `step "${name}": ${e.message}`; if (!process.env.POLISH_KEEP_GOING) throw e; failed++; console.log(`FAIL ${phone} ${e.message.split('\n')[0].slice(0, 260)}`); } };
   const state = async page => restore(await P(page, () => __pitch.state()));
   const wait = (page, fn, arg, label, timeout = 30000) => page.waitForFunction(fn, arg, { timeout }).catch(() => { throw new Error(`timed out: ${label}`); });
   const DXs = [0, 1, 1, 1, 0, -1, -1, -1], DYs = [-1, -1, 0, 1, 1, 1, 0, -1];
@@ -651,7 +653,7 @@ async function polish(browser, phone) {
       assert.equal(await page.textContent('#endTitle'), tables.en.saved);
       assert.deepEqual(await P(page, () => JSON.parse(localStorage.getItem('pitch:keeper'))), { k1: { tries: 2, solved: true, at: 2 } }, 'saved under pitch:keeper');
       assert.deepEqual(Object.keys(await P(page, () => __pitch.more().book)).sort(), Object.keys(book).sort(), 'the puzzle book did not gain a page');
-      assert.match(await page.textContent('#endMore'), /^Safe: \d+ of the \d+ ways/);
+      assert.match(await page.textContent('#endMore'), /^Safe: \d+ of \d+ ways/);
       await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture');
       const lay = await P(page, () => __pitch.picLayout); assert.ok(lay.titleRight + 8 <= lay.scoreLeft, `the picture's title and result do not touch: ${JSON.stringify(lay)}`);
       await shot(page, phone, 'polish-keeper-card');
@@ -743,10 +745,12 @@ async function polish(browser, phone) {
       await until(page, () => __pitch.screen === 'end', 'saved'); await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture');
       await still('tr keeper card'); for (const id of ['#endTitle', '#pic', '#endMore', '#again', '#savePic', '#endMenu']) assert.ok(await visibleIn(page, id), `tr 320: ${id} fits on the keeper card`);
       assert.equal(await page.textContent('#endTitle'), tables.tr.saved);
+      assert.ok(await P(page, () => { const e = document.querySelector('#endMore'); return e.scrollWidth <= e.clientWidth; }), 'tr 320: the line under the picture is not cut short');
       await shot(page, phone, 'polish-320-tr-keeper-card');
     });
     assert.deepEqual(test.errors.filter(e => !deviceNoise(e)), [], '320: no page, console or network errors');
   } finally { await test.context.close(); }
+  if (failed) throw new Error(`${failed} polish steps failed`);
 }
 const innerHeightOf = page => page.viewportSize().height;
 
