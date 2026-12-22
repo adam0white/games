@@ -509,9 +509,10 @@ async function runCampaign(page, profile, url) {
 
   const saved = await page.evaluate(() => localStorage.getItem('alibi-save'));
   assert.ok(saved && JSON.parse(saved), 'game wrote its save blob');
+  // 2026-12-22: a solve also stamps the gallery, in a key of its own. The save stays one blob in its old format.
   assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)
-    .filter(key => key.startsWith('alibi') && /^[{\[]/.test(localStorage.getItem(key)))),
-  ['alibi-save'], 'one game save blob');
+    .filter(key => key.startsWith('alibi') && /^[{\[]/.test(localStorage.getItem(key))).sort()),
+  ['alibi-gallery', 'alibi-save'], 'one game save blob, and the gallery beside it');
   await page.reload();
   await see(page, 'menu');
   assert.equal(await page.evaluate(() => localStorage.getItem('alibi-save')), saved, 'save survived reload');
