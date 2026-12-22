@@ -473,7 +473,13 @@ function locationInBed(e) {
 }
 function canTouch() { return screen === 'play' && bed.status === 'play'; }
 // A move is a press that takes sand or takes the board. A press on nothing is not one.
-function countMove() { if (bed.level && (bed.hand.board || bed.hand.load > 0)) { moves++; lastMeter = null; } }
+// It is counted once, when the press first holds something: a press in the air that drags down into the sand counts too.
+let moveCounted = true;
+function countMove(fresh = false) {
+  if (fresh) moveCounted = false;
+  if (moveCounted || !bed.level || !bed.hand.down || !(bed.hand.board || bed.hand.load > 0)) return;
+  moveCounted = true; moves++; lastMeter = null;
+}
 field.addEventListener('pointerdown', e => {
   if (!canTouch() || keyboard || pointer !== null || e.button !== 0) { e.stopImmediatePropagation(); return; }
   e.preventDefault();
@@ -489,11 +495,11 @@ field.addEventListener('pointerdown', e => {
     mouseStart = x; mouseGate = bed.gate.x;
     press(bed, mouseGate, bed.gate.y);
   } else press(bed,x,y);
-  countMove();
+  countMove(true);
 });
 field.addEventListener('pointermove', e => {
   if (pointer !== e.pointerId || !canTouch()) { e.stopImmediatePropagation(); return; }
-  if (!bed.hand.board) { const {x,y} = locationInBed(e); move(bed,x,y); }
+  if (!bed.hand.board) { const {x,y} = locationInBed(e); move(bed,x,y); countMove(); }
 });
 const gateDrag = drag(field, {
   playing: () => canTouch() && bed.hand.board && pointer !== null,
@@ -538,7 +544,7 @@ window.addEventListener('keydown', e => {
       runBegin();
       audio.unlock();
       press(bed,x,y);
-      countMove();
+      countMove(true);
     }
   } else if (e.key.startsWith('Arrow')) {
     e.preventDefault();
@@ -549,6 +555,7 @@ window.addEventListener('keydown', e => {
     const x = Math.min(W-1,Math.max(0,bed.hand.x+dx)), y = Math.min(H-1,Math.max(0,bed.hand.y+dy));
     if (keyboard) {
       move(bed,x,boardOnly() ? bed.gate.y : y);
+      countMove();
       keyCarryUntil = performance.now() + KEY_CARRY_MS;
     } else { bed.hand.x=x; bed.hand.y=y; }
   }

@@ -377,6 +377,12 @@ for (let level = 0; level <= 10; level++) {
 assert.equal(JSON.stringify(farBed(11)), '{"kind":"pile","x":59,"base":122,"markY":107,"words":7,"id":"far:11","far":11,"level":11,"seed":935462578}');
 assert.equal(JSON.stringify(farBed(27)), '{"kind":"sieve","fineShare":0.58,"target":140,"words":4,"id":"far:27","far":27,"level":27,"seed":3250921095}');
 assert.equal(JSON.stringify(dailyBed('2026-12-24')), '{"kind":"sieve","fineShare":0.49,"target":100,"words":4,"wind":-1,"windEvery":2,"id":"daily:2026-12-24","daily":"2026-12-24","level":100,"seed":2584183255}');
+// One hash over 200 far beds and 400 days covers every kind and every number.
+{
+  const { fnv1a } = await import('../../kit/seed.js');
+  const all = [...Array.from({ length: 200 }, (_, i) => farBed(FAR_FROM + i)), ...Array.from({ length: 400 }, (_, i) => dailyBed(new Date(Date.UTC(2026, 11, 20) + i * 864e5).toISOString().slice(0, 10)))];
+  assert.equal(fnv1a(JSON.stringify(all)), 817107499, 'the made beds changed: 200 far beds and 400 days must stay as shipped');
+}
 for (let round = 0; round < 30; round++) {
   const kinds = Array.from({ length: KINDS.length }, (_, i) => kindOf(farBed(FAR_FROM + round * KINDS.length + i)));
   assert.deepEqual([...kinds].sort(), [...KINDS].sort(), 'each round of far beds holds every kind once');

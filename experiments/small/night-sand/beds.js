@@ -5,7 +5,7 @@
 //
 // FROZEN once shipped (AGENTS.md, "Consistency for players"): the same n and the same day must always give the same
 // bed. To change how beds are made, keep these functions for earlier days and add the new rule behind a dated switch
-// at least two days ahead; bots.mjs pins three days and three far beds and plays a year of both.
+// at least two days ahead; bots.mjs pins far beds 11 and 27, the day 2026-12-24, and one hash over far beds 11 to 210 and 400 days, and plays them.
 // Pure: bots and checks load it in Node.
 import { fnv1a, mulberry32 } from '../../kit/seed.js';
 import { grade, toward } from '../../kit/curve.js';

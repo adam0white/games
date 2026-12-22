@@ -348,6 +348,17 @@ async function beyond(profile, origin, browser, errors, requests) {
   assert.deepEqual([day.mode, day.bedId, day.kind, day.wind], ['daily', 'daily:2026-12-24', 'sieve', -1], 'the bed of 24 December 2026 is pinned');
   assert.match(await page.locator('#act').innerText(), /wind carries falling sand to the left/);
   await capture(page, profile.name, '09-day-bed-wind');
+  // A press in the air takes nothing and is no move; dragging it down into the sand makes it one.
+  {
+    const box = await page.locator('#field').boundingBox();
+    const at = (x, y) => [box.x + x * box.width / 120, box.y + y * box.height / 160];
+    await page.mouse.move(...at(day.hint.x, 20));
+    await page.mouse.down();
+    assert.deepEqual([(await state(page)).load, (await state(page)).moves], [0, 0], 'a press in the sky is not a move');
+    await page.mouse.move(...at(day.hint.x, day.hint.y + 4), { steps: 6 });
+    assert.ok((await state(page)).load > 0 && (await state(page)).moves === 1, 'the stroke counts once it holds sand');
+    await page.mouse.up();
+  }
   // Touch pouring "When lifted": a hand held still in midair keeps its sand; a lifted finger pours it.
   await tap(page, 'pause');
   await step('Choose When lifted', () => page.locator('#options [data-setting="touchPour"] [data-value="lift"]').tap({ timeout: 5000 }));
@@ -377,6 +388,13 @@ async function run(profile, origin) {
   const errors = [];
   const requests = new Set();
   try {
+    // --only=beyond runs just the far beds and the day's bed (a short session for a loaded machine).
+    if (process.argv.includes('--only=beyond')) {
+      await beyond(profile, origin, browser, errors, requests);
+      assert.deepEqual(errors, [], 'browser or network errors');
+      console.log(JSON.stringify({ profile: device, only: 'beyond', errors: errors.length }));
+      return;
+    }
     const context = await browser.newContext({ ...devices[device], serviceWorkers: 'block' });
     const page = await instrument(context, origin, errors, requests);
     const url = origin + pagePath;
