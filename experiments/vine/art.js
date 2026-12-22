@@ -1,4 +1,6 @@
 // The glasshouse is a fixed print. Only the plant, lamp and light change each frame.
+import { WINDOW } from './sim.js';
+
 const TAU = Math.PI * 2;
 const palettes = {
   vesper: {
@@ -193,6 +195,8 @@ function windowLight(c,w,t,active,ready) {
   ink(c,'M-13 15 V-5 Q-12 -14 0 -22 Q12 -14 13 -5 V15Z',null,muted?'#b8ab8e':'#f1cc8b',1.2);
   line(c,0,-19,0,15,'#8d7863',.95);line(c,-12,1,12,1,'#8d7863',1.1);
   ink(c,'M-17 15 H17 L14 19 H-14Z','#b28c69','#61504a',1.2);
+  // The edge a tip has to cross extends past the painted sill, even before the grapes ripen.
+  loop(c,0,0,WINDOW,w.reached?'#fff5c7':muted?'#d4c4ab99':'#f6d899cc',w.reached?2:1);
   if (ready) {
     c.globalAlpha=active?.65:.9;
     const r=29+Math.sin(t*2)*1.5;
@@ -314,6 +318,7 @@ function weedLeaf(c,x,y,side,s) {
 }
 function weedRoot(c,x,y,s,t) {
   c.save();c.translate(x,y);
+  if(!s.time)loop(c,0,0,16+3*Math.sin(t*4),'#ffbbcd',2);
   oval(c,0,0,9,7,'#1d1a2b');oval(c,0,0,6.5,4.8,weedInk(s));
   for(let i=0;i<5;i++){const a=i*TAU/5+t*.5;line(c,Math.cos(a)*5,Math.sin(a)*4,Math.cos(a)*11,Math.sin(a)*9,'#1d1a2b',1.6);}
   oval(c,-1.5,-1.2,1.3,1.3,'#ffd6de');c.restore();
@@ -420,6 +425,11 @@ export function draw(c,s,artTime,{reduced=false,started=false,look='vesper',lamp
   vine(c,s,t,p);
   for(const a of s.arms)fruitArm(c,a,s,t);
   lamp(c,at,t);
+  if(s.window.reached) {
+    // Mark the actual contact, including a lateral shoot hidden behind the lamp.
+    for(const tip of s.tips) if(!tip.weed && Math.hypot(tip.x-s.window.x,tip.y-s.window.y)<WINDOW)
+      star(c,tip.x,tip.y,7,'#fff5c7');
+  }
   night(c,s);
   c.restore();
 }

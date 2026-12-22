@@ -272,7 +272,7 @@ function tend(s, from) {
     s.status = 'won';
   } else if (s.time >= s.night) s.status = 'dawn';
 }
-const WINDOW = 22;
+export const WINDOW = 22;
 // Where along the step from a to b a tip first comes within WINDOW of the window w: 0 at a, 1 at b.
 function crossing(a, b, w) {
   const dx = b.x - a.x, dy = b.y - a.y, fx = a.x - w.x, fy = a.y - w.y;
@@ -375,13 +375,15 @@ export const CUE = { leadIdle: 2.2, flickAfter: 1, afterCut: 0.6, stall: 1, near
 // { idle, threat, planned, plannedAt, tipAt, stalled }. A flick shows once its threat has lasted CUE.flickAfter; a carry
 // shows after CUE.leadIdle seconds with no input, or at once when the growing tip has stopped (sweep 2026-12-02: a
 // player who did each carry as shown waited 2.2 s at every stop and lost four of the first seven beds).
-export function guide(s, g, dt, elapsed, { started = true } = {}) {
+export function guide(s, g, dt, elapsed, { started = true, teachWeed = false } = {}) {
   g.idle += dt;
   if (elapsed - g.plannedAt >= .25 || g.plannedAt < 0) {
     const tip = leader(s);
     g.stalled = !!(tip && ((g.tipAt && Math.hypot(tip.x - g.tipAt.x, tip.y - g.tipAt.y) < CUE.stall) || dist(tip, s.lamp) < CUE.near));
     g.tipAt = tip && { x: tip.x, y: tip.y };
-    g.planned = cue(s); g.plannedAt = elapsed;
+    // A shaded flower can otherwise occupy the finger until bindweed wins the daily.
+    g.planned = (teachWeed ? weedCut(s, Infinity) : null) ?? cue(s);
+    g.plannedAt = elapsed;
   }
   g.threat = g.planned?.kind === 'flick' ? g.threat + dt : 0;
   if (!g.planned) return null;

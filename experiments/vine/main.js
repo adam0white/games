@@ -10,7 +10,7 @@ import { lab } from '../kit/lab.js';
 import { feedback } from '../kit/fx.js';
 import { follow, shake, cool } from '../kit/feel.js';
 import { isPauseKey, onLeave, slowPace } from '../kit/pause.js';
-import { keyLine } from '../kit/keys.js';
+import { keyAssist, keyLine, ring } from '../kit/keys.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { settings } from '../kit/settings.js';
 import { music } from '../kit/music.js';
@@ -27,6 +27,10 @@ const { aim, createBed, cue, CUE, guide, afterCut, prune, tick, stars, weedCut, 
 playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const el = id => document.getElementById(id);
 const field = el('field');
+const keyTip = keyLine(() => t('keys'));
+if (keyTip.el) el('frame').after(keyTip.el);
+const CUT_REACH = 40;
+let keyboard = keyAssist(), learnedCut = false, retryFlick = null;
 const ctx = field.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // The first save (2026-11-24) knows ten beds; its numbers stay within 1 to 10 so an older page still reads it.
@@ -119,14 +123,15 @@ function objective() {
   const shadow = s.flowers.some(f => !f.dead && f.shade > .38), tip = leader(s);
   const ripe = s.arms.filter(a => a.ripe).length;
   let glyph = 'window', title = t('goalWindow');
-  if (shadow) { glyph = 'flower'; title = t('goalShade'); }
-  // Before the first touch of a bed with bindweed that has no star yet: say what it is and what to do (2026-12-14
-  // playtest: bed 3 was lost four times, and only the loss card explained bindweed).
-  else if (!started && mode === 'bed' && s.roots.length && !(garden.stars[s.level] > 0)) { glyph = 'weed'; title = t('goalWeedSoon'); }
-  else if (started && weedCut(s, 90)) { glyph = 'weed'; title = t('goalWeed'); }
+  if (retryFlick && elapsed < retryFlick.until) { glyph = 'weed'; title = t(retryFlick.label); }
+  else if (shadow) { glyph = 'flower'; title = t('goalShade'); }
+  else if (!started && s.roots.length && ((mode === 'bed' && !garden.stars[s.level]) || (mode === 'daily' && !learnedCut))) {
+    glyph = 'weed'; title = t(mode === 'bed' && s.level === 3 ? 'goalWeedRight' : 'goalWeedSoon');
+  } else if (started && (shown?.why === 'weed' || weedCut(s, 90))) { glyph = 'weed'; title = t('goalWeed'); }
   else if (started && tip?.cold) { glyph = 'lamp'; title = t('goalFrost'); }
   else if (started && tip && tip.lit <= 0 && !s.arms.some(a => a.grip >= 0 && !a.ripe)) { glyph = 'lamp'; title = t('goalLead'); }
   else if (ripe < s.arms.length) { glyph = 'grapes'; title = t('goalGrapes'); }
+  if (!gesture && el('goal').style.minHeight) el('goal').style.minHeight = '';
   setText('goal', title);
   // Progress as pictures: one bunch per trellis arm, filled when ripe, the flowers, then the window.
   const key = [lang(), started, ...s.arms.map(a => a.ripe ? 2 : a.choked >= 0 ? 3 : a.grip >= 0 ? 1 : 0), s.window.reached,
@@ -150,7 +155,7 @@ function begin(level, how = 'bed') {
   // A daily keeps the day it began on: one won after midnight is still that night's glasshouse, saved and shared as it.
   if (mode === 'daily') { playDay = today(); seed = dailyBedSeed(sim, playDay); }
   s = createBed(level, seed, mode, { pace, rest: set.get('rest'), day: playDay });
-  started = false; cuts = 0; snip = null; reveal = 0; debt = 0; lastDraw = -1;
+  started = false; cuts = 0; snip = null; retryFlick = null; reveal = 0; debt = 0; lastDraw = -1;
   shown = null; g = timing(); wonAt = 0; stepsKey = ''; cueKey = '';
   lampAt = { ...s.lamp }; bits = []; trauma = 0; seen = watch();
   tally = { grips: 0, ripe: 0 };
@@ -330,7 +335,7 @@ function dark() {
   const own = s.tips.filter(tip => !tip.weed);
   if (!own.length || own.some(tip => sim.lightAt(s, tip) > 0)) return;
   g.idle = CUE.leadIdle;
-  fx('dark', () => audio.tone(196,.16,.03,'sine'), () => bump('#frame'));
+  fx('dark', () => audio.tone(196,.16,.03,'sine'), () => bump(retryFlick ? '#goalMark' : '#frame'));
 }
 function begun() {
   if (started) return;
@@ -339,8 +344,13 @@ function begun() {
 }
 field.addEventListener('pointerdown', e => {
   if (screen !== 'play' || s.status !== 'growing' || pad.touch?.id !== e.pointerId) return;
+  // A quick retry can land during the previous miss's scale pulse. Measure the stationary glass.
+  el('frame').classList.remove('kit-bump');
   const r = field.getBoundingClientRect();
   const p = point(e, r);
+  // A wrapped warning shrinking to one line re-centres the glass and dragPoint rejects the stroke.
+  el('goal').style.minHeight = el('goal').getBoundingClientRect().height + 'px';
+  keyboard = false; retryFlick = null;
   gesture = { id:e.pointerId, p, at:e.timeStamp, lamp:{...s.lamp}, bounds:r, idle:g.idle };
   if (!started) rec.event('touch', { x: Math.round(p.x), y: Math.round(p.y) });
   g.idle = 0; begun(); place(p);
@@ -356,6 +366,7 @@ function cut(a, b) {
   if (!n) return false;
   cuts++; snip = { a,b, at:elapsed };
   const weed = s.lastCut.weed > 0;
+  if (weed) learnedCut = true;
   fx(weed ? 'cut-weed' : 'cut', () => { audio.noise(.07,.065,2900); if (weed) audio.tone(110 + 30 * s.anger,.18,.05,'sawtooth',-40); },
     () => { trauma = Math.min(1, trauma + .2 + n * .02); });
   rec.event('cut', { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2), followed: !!shown && shown.kind === 'flick',
@@ -369,9 +380,14 @@ field.addEventListener('pointerup', e => {
   // The recording notice leaves once the first gesture is over, so the glass never moves under a finger.
   el('notice').classList.add('gone');
   if (!end || screen !== 'play' || s.status !== 'growing') return;
-  if (e.timeStamp-at <= 320 && Math.hypot(end.x-p.x,end.y-p.y) >= 30 && cut(p,end)) {
+  const slow = e.timeStamp - at > 320, length = Math.hypot(end.x-p.x,end.y-p.y);
+  if (!slow && length >= 30 && cut(p,end)) {
     aim(s,lamp.x,lamp.y); afterCut(g, idle);
-  } else { place(end); dark(); }
+  } else {
+    if (s.roots.length && length > 0 && (slow || length < 30) && sim.previewCut(s,p.x,p.y,end.x,end.y).weed)
+      retryFlick = { label: slow ? 'flickFaster' : 'flickFarther', until: elapsed + 2 };
+    place(end); dark();
+  }
 });
 // A press anywhere beside the bed is answered: the bed pulses and the finger starts over, so the next press lands on
 // the glass.
@@ -392,15 +408,16 @@ window.addEventListener('keydown', e => {
   if (screen !== 'play' || s.status !== 'growing') return;
   const idle = g.idle; g.idle = 0;
   const p = s.lamp, keys = { ArrowLeft:[-14,0], ArrowRight:[14,0], ArrowUp:[0,-14], ArrowDown:[0,14] };
+  if (keys[e.key] || e.key.toLowerCase() === 'x') { keyboard = true; retryFlick = null; }
   if (keys[e.key]) {
     const [dx,dy] = keys[e.key]; place({x:p.x+dx,y:p.y+dy}); begun(); el('notice').classList.add('gone'); e.preventDefault();
   } else if (e.key.toLowerCase() === 'x') {
     // Across the lamp first, then wider, then down through it, so a stem beside the lamp or running sideways is cut too; a
     // miss still draws the slash (2026-12-15 playtest: X missed at 15 to 40 px from the stem with nothing shown).
-    const tries = [[23,0],[40,0],[0,30]].map(([dx,dy]) => [{x:p.x-dx,y:p.y-dy},{x:p.x+dx,y:p.y+dy}]);
+    const tries = [[23,0],[CUT_REACH,0],[0,30]].map(([dx,dy]) => [{x:p.x-dx,y:p.y-dy},{x:p.x+dx,y:p.y+dy}]);
     // Then across the nearest bindweed the slash could reach: one above, below or diagonal to the lamp was missed.
     const near = s.nodes.filter(n => n.weed && n.alive && s.nodes[n.parent]?.alive).map(n => { const q = s.nodes[n.parent], m = {x:(n.x+q.x)/2,y:(n.y+q.y)/2}; return { m, d:Math.hypot(m.x-p.x,m.y-p.y), l:Math.hypot(n.x-q.x,n.y-q.y) || 1, n, q }; })
-      .filter(w => w.d <= 40).sort((a,b) => a.d-b.d);
+      .filter(w => w.d <= CUT_REACH).sort((a,b) => a.d-b.d);
     for (const w of near.slice(0,4)) { const ux = -(w.n.y-w.q.y)/w.l*11, uy = (w.n.x-w.q.x)/w.l*11; tries.push([{x:w.m.x-ux,y:w.m.y-uy},{x:w.m.x+ux,y:w.m.y+uy}]); }
     if (tries.some(([a,b]) => cut(a,b))) afterCut(g, idle); else { const [a,b] = tries[1]; snip = { a,b, at:elapsed, missed:true }; rec.event('cut-missed', { x:Math.round(p.x), y:Math.round(p.y) }); }
     begun(); el('notice').classList.add('gone'); e.preventDefault();
@@ -418,7 +435,8 @@ function paint() {
   if (field.width !== width || field.height !== height) { field.width = width; field.height = height; }
   const still = reducedMotion.matches, k = still ? 0 : shake(trauma) * 5;
   ctx.setTransform(width/360,0,0,height/480,k * Math.sin(elapsed * 61) * width/360,k * Math.cos(elapsed * 47) * height/480);
-  draw(ctx,s,elapsed,{reduced:still,started,look:saved.look,lamp:lampAt});
+  draw(ctx,s,elapsed,{reduced:still,started,look:saved.look,lamp:keyboard ? s.lamp : lampAt});
+  if (keyboard && s.status === 'growing') ring(ctx, s.lamp.x, s.lamp.y, CUT_REACH);
   for (const b of bits) {
     ctx.globalAlpha = Math.max(0, 1 - b.age / b.life);
     ctx.fillStyle = b.color;
@@ -523,10 +541,12 @@ function beat(age) {
 // The plan is worked out four times a second; the finger stays put while the goal holds.
 function steer(dt) {
   if (s.status !== 'growing') { shown = null; return; }
-  const plan = guide(s, g, dt, elapsed, { started });
+  // A daily link can bypass bed 3. Remember an actual bindweed cut only for this page visit.
+  const teachWeed = mode === 'daily' && !learnedCut;
+  const plan = guide(s, g, dt, elapsed, { started, teachWeed });
   const how = set.get('guide'), learning = mode === 'bed' && !garden.stars[s.level] && (s.level <= 7 || !Object.keys(garden.stars).length);
   const stuck = g.idle >= 8 && !(leader(s)?.lit > 0);
-  const next = plan && how !== 'off' && (how === 'always' || learning || stuck) && !helpPending() ? plan : null;
+  const next = plan && how !== 'off' && (how === 'always' || learning || (teachWeed && plan.why === 'weed') || stuck) && !helpPending() ? plan : null;
   const key = !next ? '' : next.kind === 'flick' ? 'flick' + next.why + Math.round(next.from.x / 60) + ':' + Math.round(next.from.y / 60) : next.kind + Math.round(next.at.x / 24) + ':' + Math.round(next.at.y / 24);
   if (key !== cueKey) {
     cueKey = key; cueAt = elapsed; shown = next;
@@ -631,6 +651,7 @@ recordToggle?.querySelector('input').addEventListener('change', recordText);
 addEventListener('storage', recordText);
 function translatePage() {
   document.title = t('title');
+  keyTip.update();
   apply();
   for (const b of el('beds').children) b.setAttribute('aria-label', t('bed', { n: b.dataset.bed }));
   for (const b of document.querySelectorAll('.language')) { langLabel(b, lang(), { globe: false }); b.prepend(document.getElementById('languageIcon').content.firstElementChild.cloneNode(true)); }
@@ -667,5 +688,3 @@ buttons();
 if (new URLSearchParams(location.search).get('daily') === '1') el('daily').click(); else begin(garden.level);
 translatePage();
 requestAnimationFrame(frame);
-// With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
-keyLine(() => t('keys'));
