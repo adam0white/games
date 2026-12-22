@@ -376,15 +376,40 @@ test('make: the same key asked again the same day gets the same club, counted on
   assert.equal(env.BOARD.get('club:count').ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM club_made_key WHERE day < ?', '2026-12-01').toArray()[0].c, 0);
 });
 
-test('make: a count that fails takes the club back and records nothing, so asking again makes one club', async () => {
+test('make: a count whose answer is lost fails the request without deleting a counted club; asking again finds it', async () => {
   const env = fakeEnv(), counter = env.BOARD.get('club:count'), real = counter.clubTake.bind(counter);
-  let fail = true; counter.clubTake = (...a) => { if (fail) { fail = false; throw new Error('counter down'); } return real(...a); };
+  let lose = true; counter.clubTake = async (...a) => { const out = await real(...a); if (lose) { lose = false; throw new Error('answer lost'); } return out; };
   assert.equal((await call(env, '/lab-api/club/make', { name: 'Flaky', k: KEY(1) })).status, 503);
-  assert.equal([...env.objects].filter(([n, o]) => n.startsWith('club:') && n !== 'club:count' && clubExists(o.ctx.storage.sql)).length, 0, 'no club is left behind');
   const ok = await call(env, '/lab-api/club/make', { name: 'Flaky', k: KEY(1) });
   assert.equal(ok.status, 200);
-  assert.equal(counter.ctx.storage.sql.exec('SELECT n FROM club_made').toArray()[0].n, 1);
+  assert.equal((await read(env, ok.body.code)).body.members, 1, 'the club that was counted is the one answered');
+  assert.equal(counter.ctx.storage.sql.exec('SELECT n FROM club_made').toArray()[0].n, 1, 'counted once');
   // The older route is unchanged: every call makes a club.
   const a = await call(env, '/lab-api/club/new', { name: 'Old', k: KEY(5) }, { ip: '198.51.100.7' }), b = await call(env, '/lab-api/club/new', { name: 'Old', k: KEY(5) }, { ip: '198.51.100.7' });
   assert.notEqual(a.body.code, b.body.code);
+});
+
+// Independent review, 2026-12-22: two makes with one key that overlap each made and counted a club.
+test('make: two requests with one key at the same moment give one club, counted once', async () => {
+  const env = fakeEnv(), counter = env.BOARD.get('club:count'), look = counter.clubMadeWith.bind(counter);
+  // Both requests pass the first look before either counts.
+  let gate, waiting = 0; const both = new Promise(r => { gate = r; });
+  counter.clubMadeWith = async (...a) => { const out = await look(...a); if (waiting < 2 && ++waiting === 2) gate(); if (waiting <= 2) await both; return out; };
+  const [x, y] = await Promise.all([call(env, '/lab-api/club/make', { name: 'Twin', k: KEY(1) }), call(env, '/lab-api/club/make', { name: 'Twin', k: KEY(1) })]);
+  assert.equal(x.status, 200); assert.deepEqual(y, x, 'the same club for both');
+  assert.equal(counter.ctx.storage.sql.exec('SELECT n FROM club_made').toArray()[0].n, 1);
+  assert.equal([...env.objects].filter(([n, o]) => n.startsWith('club:') && n !== 'club:count' && clubExists(o.ctx.storage.sql)).length, 1, 'the other club is gone');
+});
+
+test('make: a request from yesterday that arrives after today\'s does not replace today\'s record', async () => {
+  const env = fakeEnv(), counter = env.BOARD.get('club:count'), take = counter.clubTake.bind(counter);
+  let hold, held; const release = new Promise(r => { hold = r; });
+  counter.clubTake = async (day, ...a) => { if (day === '2026-11-30' && !held) { held = true; await release; } return take(day, ...a); };
+  const late = call(env, '/lab-api/club/make', { name: 'Night', k: KEY(1) }, {}, DAY1);
+  await new Promise(r => setTimeout(r, 5));
+  const today = await call(env, '/lab-api/club/make', { name: 'Night', k: KEY(1) }, {}, DAY1 + 86400_000);
+  assert.equal(today.status, 200);
+  hold(); assert.equal((await late).status, 503, 'the late one is refused');
+  assert.deepEqual(await call(env, '/lab-api/club/make', { name: 'Night', k: KEY(1) }, {}, DAY1 + 86400_000), today, 'today\'s record stands');
+  assert.equal([...env.objects].filter(([n, o]) => n.startsWith('club:') && n !== 'club:count' && clubExists(o.ctx.storage.sql)).length, 1);
 });

@@ -235,7 +235,7 @@ A club is a small private board for a group of friends on a daily game, shared b
 
 | Request | Answer |
 | --- | --- |
-| `POST /lab-api/club/make` `{ name, k }` | `{ code, name }` as `new`. Since 2026-12-22: the same `k` asked again within the UTC day gets the same club back while that key is still a member, so a make whose reply was lost does not leave a second club. `club:count` keeps a SHA-256 of the key with the code for that UTC day (`club_made_key`), written in the same step as the count |
+| `POST /lab-api/club/make` `{ name, k }` | `{ code, name }` as `new`. Since 2026-12-22: the same `k` asked again within the UTC day gets the same club back while that key is still a member, so a make whose reply was lost does not leave a second club. `club:count` keeps a SHA-256 of the key with the code for that UTC day (`club_made_key`), written in the same step as the count. Of two overlapping makes with one key the second is told the first one's club and its own is deleted; a count whose answer is lost fails the request without deleting the club (asking again finds the record). Accepted limit, as on `new`: if the club object's own answer is lost before the count, that club stays uncounted and unreachable until its 30-day idle expiry |
 | `POST /lab-api/club/read` `{ c }` | as `GET /lab-api/club/<CODE>` |
 | `POST /lab-api/club/join` `{ c, k }`, `POST /lab-api/club/leave` `{ c, k }` | as the path route's `{ join }` and `{ leave }` |
 | `POST /lab-api/club/new` `{ name, k }` | `{ code, name }`: an 8-character code from 32 unambiguous letters, drawn on the server with `crypto.getRandomValues` (about 10^12 codes) |

@@ -189,8 +189,7 @@ const madeKeys = sql => sql.exec('CREATE TABLE IF NOT EXISTS club_made_key (kh T
 /** The code of the club this key made today, or ''. */
 export function clubMadeWith(sql, day, kh) {
   madeKeys(sql);
-  sql.exec('DELETE FROM club_made_key WHERE day < ?', day);
-  return sql.exec('SELECT code FROM club_made_key WHERE kh = ?', kh).toArray()[0]?.code ?? '';
+  return sql.exec('SELECT code FROM club_made_key WHERE kh = ? AND day = ?', kh, day).toArray()[0]?.code ?? '';
 }
 /** May this address make a club today? Counts nothing: the count is taken after the club is made (clubCount). */
 export function clubCheck(sql, day, who) {
@@ -198,10 +197,20 @@ export function clubCheck(sql, day, who) {
   return why ? { ok: false, why } : { ok: true };
 }
 /** Count a club that was made. Refuses past a cap (a race with another make); the caller then takes the club back. */
-export function clubCount(sql, day, who, kh = '', code = '') {
+export function clubCount(sql, day, who, kh = '', code = '', stale = '') {
+  if (kh) {
+    // The key is claimed and counted in this one step, and only once: of two makes with one key that arrive together,
+    // the second is told the first one's code ('made') and counts nothing. A make from a day that is over ('late': it
+    // started before midnight and got here after a newer one) counts nothing either.
+    madeKeys(sql);
+    const was = sql.exec('SELECT code, day FROM club_made_key WHERE kh = ?', kh).toArray()[0];
+    if (was && was.day > day) return { ok: false, why: 'late' };
+    // stale: the caller found that today's record names a club the key has since left; only that record may be replaced.
+    if (was && was.day === day && was.code !== stale) return was.code === code ? { ok: true, again: true } : { ok: false, why: 'made', code: was.code };
+  }
   const { n, why } = madeCounts(sql, day, who);
   if (why) return { ok: false, why };
-  if (kh) { madeKeys(sql); sql.exec('INSERT INTO club_made_key (kh, code, day) VALUES (?, ?, ?) ON CONFLICT(kh) DO UPDATE SET code = excluded.code, day = excluded.day', kh, code, day); }
+  if (kh) sql.exec('INSERT INTO club_made_key (kh, code, day) VALUES (?, ?, ?) ON CONFLICT(kh) DO UPDATE SET code = excluded.code, day = excluded.day', kh, code, day);
   sql.exec('INSERT INTO club_made (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);
   sql.exec('INSERT INTO club_made_by (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1', day, who);
   return { ok: true, n: n + 1 };
@@ -270,10 +279,16 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
       const counter = env.BOARD.get(env.BOARD.idFromName('club:count')), who = await addressTag('club', day, request);
       // make: a key that made a club today gets that club again, while the key is still a member of it. Counts nothing.
       const kh = kind === 'make' ? await hex(`made ${q.k}`) : '';
-      if (kh) {
+      // The club a key made today, if the key is still a member of it.
+      let stale = '';
+      const madeBefore = async () => {
         const had = await counter.clubMadeWith(day, kh);
-        if (had) { const was = await clubObject(env, had).clubHas(q.k); if (was.ok) return json(200, { code: had, name: was.name }, origin); }
-      }
+        if (!had) return null;
+        const was = await clubObject(env, had).clubHas(q.k);
+        if (!was.ok) stale = had; // the key left that club (or it is gone): a new one may take the record's place
+        return was.ok ? json(200, { code: had, name: was.name }, origin) : null;
+      };
+      if (kh) { const before = await madeBefore(); if (before) return before; }
       // Check both caps, make the club, then count it: a make that fails counts nothing.
       const capped = why => (why === 'address' ? json(429, { error: 'busy' }, origin) : json(503, { error: 'daily cap' }, origin));
       const may = await counter.clubCheck(day, who);
@@ -283,10 +298,15 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
         const c = newClubCode(deps.random), club = clubObject(env, c), out = await club.clubMake(q.name, q.k, now);
         if (!out.ok) continue;
         // The count and the key's record are one step in one object; the club is answered only after it.
-        let took;
-        try { took = await counter.clubTake(day, who, kh, c); } catch (error) { await club.clubDrop(); throw error; }
-        if (!took.ok) { await club.clubDrop(); return capped(took.why); }
-        return json(200, { code: c, name: out.name }, origin);
+        // A count that throws may still have counted (its answer was lost), so this club is not deleted on a throw:
+        // the request fails, and asking again finds the record if there is one. Only a plain refusal deletes the club.
+        const took = await counter.clubTake(day, who, kh, c, stale);
+        if (took.ok) return json(200, { code: c, name: out.name }, origin);
+        await club.clubDrop();
+        // Another make with this key got there first: this one's club is gone, and the answer is the first one's.
+        if (took.why === 'made') return (await madeBefore()) ?? json(503, { error: 'club' }, origin);
+        if (took.why === 'late') return json(503, { error: 'club' }, origin);
+        return capped(took.why);
       }
       return json(503, { error: 'club' }, origin);
     }

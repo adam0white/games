@@ -67,7 +67,7 @@ export class Board extends DurableObject {
   async clubCheck(day, who) { const out = clubCheck(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   async clubMadeWith(day, kh) { const out = clubMadeWith(this.ctx.storage.sql, day, kh); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   clubHas(k) { return clubHas(this.ctx.storage.sql, k); }
-  async clubTake(day, who, kh = '', code = '') { const out = clubCount(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who), kh, code); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  async clubTake(day, who, kh = '', code = '', stale = '') { const out = clubCount(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who), kh, code, stale); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   // A club made past a cap (another make won the race) is taken back whole.
   async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
   async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
