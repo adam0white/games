@@ -898,7 +898,7 @@ export class Sim {
     }
     if (ordered) return;
     const order = Array.from({ length: this.n - start }, (_, k) => start + k);
-    order.sort((a, b) => this.team[a] - this.team[b]);
+    order.sort((a, b) => this.team[a] - this.team[b] || a - b);
     for (const field of [this.x, this.y, this.layer, this.team, this.caste, this.hp, this.task, this.carry, this.tr, this.cool, this.press, this.since, this.inv]) {
       field.set(order.map(i => field[i]), start);
     }
