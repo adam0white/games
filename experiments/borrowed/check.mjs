@@ -1324,14 +1324,17 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       await p3.keyboard.press('Enter');
       await until(p3, () => window.borrowedState().screen === 'play', 'Enter starts the assisted run');
       // One key, one finished step: a key pressed while the walker is still moving can be dropped on a slow machine.
-      for (let step = 0; step < 12 && (await state(p3)).screen === 'play'; step++) {
+      for (let step = 0; step < 12; step++) {
         const now = await state(p3), goal = now.spots.find(p => p.lock === 'free');
+        if (now.screen !== 'play' || !goal || (now.player.tx === goal.tx && now.player.ty === goal.ty)) break;
         const key = now.player.tx !== goal.tx ? (now.player.tx < goal.tx ? 'ArrowRight' : 'ArrowLeft') : (now.player.ty > goal.ty ? 'ArrowUp' : 'ArrowDown');
         await p3.keyboard.press(key);
         await sleep(150);
         await until(p3, () => window.borrowedState().screen !== 'play' || !window.borrowedState().player.moving, 'a key step ends', 3000);
       }
-      await until(p3, () => window.borrowedState().puzzle?.settled, 'arrows reach the free memory again', 8000);
+      const walked = await state(p3), freeSpot = walked.spots.find(p => p.lock === 'free');
+      await until(p3, () => window.borrowedState().puzzle?.settled,
+        `arrows reach the free memory again (screen ${walked.screen}, case ${walked.case}, player ${walked.player?.tx},${walked.player?.ty}, free ${freeSpot?.tx},${freeSpot?.ty}, taken ${freeSpot?.taken})`, 8000);
       await p3.keyboard.press('?');
       assert.match(await guide.innerText(), /Backspace Sonra bak.*S Göster/);
       const beforeReveal = await state(p3);
