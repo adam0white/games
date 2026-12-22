@@ -302,7 +302,7 @@ export const MORE = [
   ], 'bcspu'],
   ['spicy', 'l', 'How spicy?', 'Ne kadar acı?', [
     ['mild', 'leaf', 'No spice', 'Hiç acı yok'], ['little', 'sun', 'A little', 'Azıcık'], ['hot', 'chili', 'Properly hot', 'Bayağı acı'], ['fire', 'bolt', 'Fire, please', 'Ateş gibi olsun'], ['depends', 'bowl', 'Depends on the dish', 'Yemeğine göre değişir'],
-  ], 'qcfbu', { fixed: true }],
+  ], 'qcfbu', { fixed: true, ordered: true }],
   ['deskstate', 'l', 'The desk is…', 'Masa nasıldır?', [
     ['spotless', 'star', 'Spotless', 'Pırıl pırıl'], ['chaos', 'puzzle', 'Organised chaos', 'Düzenli kaos'], ['buried', 'paper', 'Buried in paper', 'Kâğıtlara gömülü'], ['whatdesk', 'question', 'What desk?', 'Masa mı?'], ['mugs', 'mug', 'Full of mugs', 'Kupalarla dolu'],
   ], 'qmupc'],

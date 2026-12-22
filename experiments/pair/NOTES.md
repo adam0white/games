@@ -6,6 +6,13 @@ answers, keep going, stop early, hidden guide, argue it out, other games, follow
 the invite entry, fewer choices per screen) 2026-12-04, round 6 (owner, after real play on two phones: results, status
 strip, pause, end hub, argue in step, one name, question bank) 2026-12-04. Design, the screen rule, lab record and pass lines: DESIGN.md.
 
+## 2026-12-21 — lab-5wrd and lab-ymar
+
+Less passing can start at either hand-over with at least two questions left. The next player starts the batch.
+The other skips any question they already answered (`sim.js` batch action, `check.mjs` 1b).
+The optional score and personality labels default to on (`main.js`, kit settings). The pair title uses both players' guesses.
+The individual “Sharp eye” style can apply at both 5/8 and 8/8 (`sim.js` titleFor and cues). No score or style thresholds changed.
+
 ## Full notes (2026-12-08, lab-1ewu)
 
 At 30 saved sheets, Keep offers a list with the oldest sheet selected. Each entry shows the person and the time saved.

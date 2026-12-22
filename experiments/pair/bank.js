@@ -337,7 +337,7 @@ export const Q = [
   ], 'pccqc'],
   ['temp', 'l', 'The room should be…', 'Oda nasıl olmalı?', [
     ['warm', 'sun', 'Warm', 'Sıcak'], ['cool', 'snow', 'Cool', 'Serin'], ['window', 'house', 'Window open', 'Pencere açık'], ['layers', 'blanket', 'Three blankets', 'Üç kat battaniye'], ['fan', 'cloud', 'Fan on', 'Vantilatör açık'],
-  ], 'cqbcp'],
+  ], 'cqbcp', { ordered: true }],
   ['filmtalk', 'l', 'During a film?', 'Film izlerken?', [
     ['silent', 'cross', 'Total silence', 'Tam sessizlik'], ['comments', 'bubble', 'Running commentary', 'Sürekli yorum'], ['phone', 'phone', 'Phone in hand', 'Elde telefon'], ['asleep', 'moon', 'Asleep by the middle', 'Yarısında uyuyakalmak'], ['guess', 'magnifier', 'Guessing the ending', 'Sonunu tahmin etmek'],
   ], 'qspcu'],

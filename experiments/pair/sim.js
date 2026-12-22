@@ -120,7 +120,8 @@ export const turn = (g, i = g.i, step = g.step) => (g.flow === 'batch' ? (g.firs
 export const done = g => g.phase === 'done';
 // One phone, taking turns: the player who answers next is the one who answered last (every question after the first
 // starts with the player who ended the one before). The hand-over card then says "keep the phone", not "hand it to".
-export const keeps = g => g.flow === 'turns' && g.phase === 'pass' && g.step === 0 && g.i > 0;
+export const keeps = g => (g.flow === 'turns' || g.keepAt === g.i) && g.phase === 'pass' && g.step === 0 && g.i > 0;
+export const canBatch = g => g.flow === 'turns' && g.phase === 'pass' && g.i + 1 < g.qs.length;
 export const both = (g, i = g.i) => !!(g.picks[i]?.[0] && g.picks[i]?.[1]);
 
 // A player's two answers for round i: { self, guess } (option ids), and how they were given (meta: ms, changes, which
@@ -141,10 +142,22 @@ export const bestStreak = g => g.qs.reduce((b, _, i) => Math.max(b, streakAt(g, 
 export const dotsFor = g => g.qs.map((_, i) => (i < g.rev ? (n => (n === 2 ? 'hit' : n ? 'half' : 'miss'))(hits(g, i).filter(Boolean).length) : i === g.i && g.phase !== 'reveal' ? 'now' : ''));
 // The ask screen starts empty for whoever holds the phone: never a pick of the other player.
 export const askView = g => ({ i: g.i, who: turn(g), self: null, guess: null });
+// Both rows use this display order. Keep the original index for colours and leave the bank untouched.
+export function answerOrder(q, random) {
+  if (q.ordered) return q.opts.map((o, k) => ({ o, k }));
+  return q.opts.map((o, k) => ({ o, k, r: isExtra(o.id) ? 2 + k : random() })).sort((x, y) => x.r - y.r);
+}
 
 // One step on one phone. Returns true when the step was allowed in this phase.
 export function act(g, a, bank = null) {
   switch (a.t) {
+    case 'batch':
+      if (!canBatch(g)) return false;
+      // The player named on this card goes first. If the other already answered this question,
+      // their batch starts one later. The first unrevealed question stays at g.rev.
+      if (keeps(g)) g.keepAt = g.i;
+      g.first = turn(g); g.from = g.i + g.step; g.step = 0; g.flow = 'batch';
+      return true;
     case 'ready': if (g.phase !== 'pass') return false; g.phase = 'answer'; return true;
     case 'submit': {
       if (g.phase !== 'answer' || !a.self || !a.guess) return false;

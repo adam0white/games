@@ -1,7 +1,7 @@
 // Know Each Other: the page. sim.js holds the rules, net.js the two-phone wire, link.js the line to the table, saves.js
 // what this phone keeps, extra.js the other games for two; this file shows, listens, sounds and saves.
 import { newGame, act, done, turn, both, pick, hits, keeps, result, labSummary, labStart, labRound, labEnd, sheetFor, readNotes, keepSheet, dropSheet, aboutSeat, colours, cleanDetails,
-  dotsFor, askView, streakAt, twoStep, applyVotes, canMore, animalPair, guideShown, isExtra, argueOf, argueResult, argueLab, cleanTally, cluesFor, funLab, cuesLab, ARGUES, ARGUE_MS, N, EXTRA, NOTES_KEY, COLOURS, AGES, GENDERS, TAGS } from './sim.js';
+  dotsFor, askView, answerOrder, canBatch, streakAt, twoStep, applyVotes, canMore, animalPair, guideShown, isExtra, argueOf, argueResult, argueLab, cleanTally, cluesFor, funLab, cuesLab, ARGUES, ARGUE_MS, N, EXTRA, NOTES_KEY, COLOURS, AGES, GENDERS, TAGS } from './sim.js';
 import { BANK, OPTION, FUN, ANIMALS, source, t, lang, apply, setLang, say as sayIn } from './words.js';
 import { icon, HUES, ICONS } from './art.js';
 import { checkIcons, fromHex, fromWire, EMOJIS, STATES, argTry, knownBoth, pastBits } from './net.js';
@@ -111,8 +111,10 @@ const opts = settings('pair', {
   hints: { values: ['on', 'off'], def: 'on' },
   pace: { values: ['show', 'quick'], def: 'show' },
   flow: { values: ['turns', 'batch'], def: 'turns' },
+  labels: { values: ['on', 'off'], def: 'on' },
 }, { rec: labRec });
 const hintsOn = () => opts.get('hints') === 'on';
+const labelsOn = () => opts.get('labels') === 'on';
 const quick = () => reduced || opts.get('pace') === 'quick';
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
@@ -145,6 +147,7 @@ const pokesShown = () => mode === 'two' && !!g && $(screen)?.dataset.pokes !== u
 // One [data-step] group of a screen shows at a time (screen-rule.js: each is one view of the screen).
 function steps(id, name) { for (const el of $(id).querySelectorAll('[data-step]')) el.hidden = el.dataset.step !== name; }
 function show(name) {
+  if (screen !== name || name === 'reveal') sayNow('');
   screen = name; paused = false;
   cards(name);
   $('pause').style.display = playing() ? 'grid' : 'none';
@@ -259,14 +262,14 @@ function render() {
   const q = QUESTION.get(g.qs[g.i]), num = t('qOf', { n: g.i + 1, of: g.qs.length });
   const p = mode === 'two' ? seat : turn(g), o = 1 - p;
   if (g.phase === 'pass') {
-    const all = g.flow === 'batch' && g.i === g.from;
+    const all = g.flow === 'batch' && g.i + 1 < g.qs.length;
     $('passNum').textContent = all ? '' : num;
     // The holder does not change between one question's second answer and the next one's first: say so (sim.js keeps).
     const stay = keeps(g);
-    $('passTitle').textContent = all ? t('passAll', { name: nameOf(p), n: g.qs.length - g.from }) : t(stay ? 'passKeep' : 'passTo', { name: nameOf(p) });
+    $('passTitle').textContent = all ? t(stay ? 'passKeepAll' : 'passAll', { name: nameOf(p), n: g.qs.length - g.i }) : t(stay ? 'passKeep' : 'passTo', { name: nameOf(p) });
     $('passSub').textContent = all ? t('passAllSub', { other: nameOf(o) }) : t(stay ? 'passKeepSub' : 'passAnswer', { other: nameOf(o) });
-    $('pass').classList.toggle('stay', stay && !all);
-    $('flowGo').hidden = !(g.flow === 'turns' && g.sets === 1 && g.picks.every(x => !x[0] && !x[1]));
+    $('pass').classList.toggle('stay', stay);
+    $('flowGo').hidden = !canBatch(g);
     show('pass'); tint(p);
   } else if (g.phase === 'answer') {
     askCard(q, p, o, num);
@@ -287,14 +290,14 @@ function dots(el) {
 // Two rows of the same answers: "You" (your own pick) and "Them" (your guess for the other). Either can change until
 // Submit. The cards are radios in two radiogroups, each named by the words on it (aria-labelledby). The lab keeps no
 // input trace on this page (`trace: false` above; page-check.mjs fails when it is turned on) and kit/lab.js never names
-// a custom radio, so the words of an answer do not reach a record. Their order is shuffled each time with an unrecorded
-// random draw; "None of these" and "Something else" stay last. Each row carries its player's colour as a badge.
+// a custom radio, so the words of an answer do not reach a record. Scales keep their order. Other answers shuffle
+// with "None of these" last. Each row carries its player's colour as a badge.
 let order = [], orderFor = null, draft = null;
 function askCard(q, p, o, num) {
   const key = `${gameNo}:${g.i}:${g.step}:${q.id}:${p}`;
   if (orderFor !== key) {
     const v = askView(g);
-    order = q.opts.map((x, k) => ({ o: x, k, r: isExtra(x.id) ? 2 + k : Math.random() })).sort((x, y) => x.r - y.r);
+    order = answerOrder(q, Math.random);
     orderFor = key; draft = { self: v.self, guess: v.guess, at: performance.now(), ch: 0, them: null };
   }
   $('askNum').textContent = num; dots($('askDots'));
@@ -386,7 +389,11 @@ function pastSelf(s) {
   for (const [q, r] of Object.entries(rows)) if (mode === 'two' || sameNames(q)) out[q] = mode === 'two' ? r[s === seat ? 0 : 1] : r[s];
   return out;
 }
+let revealTimer;
 function revealCard(q) {
+  clearTimeout(revealTimer);
+  const rows = $('reveal').querySelector('.rows');
+  rows.setAttribute('aria-hidden', 'true');
   const i = g.i, p = g.picks[i], h = hits(g, i), streak = streakAt(g, i);
   const again = !!g.again?.includes(q.id), was = again ? ((g.was ??= {})[i] ??= wasAsked(q.id)) : null;
   $('revAgain').hidden = !again; $('againLine').textContent = '';
@@ -406,8 +413,9 @@ function revealCard(q) {
   $('verdict').textContent = ''; $('streakLine').textContent = ''; $('scoreLine').textContent = t('scoreSoFar', { n: rightSoFar(i), of: 2 * i });
   $('next').textContent = t(i + 1 >= g.qs.length && (g.stopped || !canMore(BANK, g)) ? 'seeScore' : 'next');
   $('next').disabled = true;
-  later(() => {
+  revealTimer = later(() => {
     if (screen !== 'reveal' || g?.i !== i) return;
+    rows.removeAttribute('aria-hidden');
     card.classList.add(any ? 'hit' : 'miss');
     const right = h[0] ? 0 : 1;
     $('verdict').textContent = (allRight ? t('v_both') : any ? t('v_one', { name: nameOf(right) }) : t('v_none')) + (p[0].self === p[1].self && !isExtra(p[0].self) ? ' ' + t('v_same') : '');
@@ -465,7 +473,12 @@ async function promo() {
   promoDrawn = key + lang(); promoNow = step;
   const first = promoFor !== key; promoFor = key;
   promoShown = await drawPromo($('promoBox'), step, result(g, id => OPTION.get(id)).pairTrait, k, (e, x) => leaveFor(e, x, step));
+  promoLabels();
   if (first && promoShown.length) event('promo', promoLab(step, promoShown));
+}
+function promoLabels() {
+  const why = $('promoBox').querySelector('.promoWhy');
+  if (why) why.hidden = !labelsOn();
 }
 // A tap on another game: the lab hears which; on two phones the partner is told (and, for a game with rooms, given the
 // same fresh room code), then this phone goes. A game in progress ends as left.
@@ -917,6 +930,7 @@ function argueOpen() {
 function argueClose() {
   const a = argue; argueStop(); argue = null;
   if (!a || !g) return;
+  if (a.phase === 'done') sayNow(''); // the panel closes without a screen change
   if (a.home === 'end' && done(g)) return toHub();
   steps('more', 'choose');
   if (mode === 'two') return twoRender(true);
@@ -1092,7 +1106,7 @@ function ending() {
     for (const s of labSeats()) event('cues', cuesLab(g, s, g.before?.[s] ?? {}));
     endRun('finished', { ...labSummary(g), ...labEnd(g, labSeats()), seconds: Math.round((performance.now() - (startedAt ?? loadAt)) / 1000) });
     fx('end', voice.end, null);
-    drawGames($('gamesBox'), r.pairTrait, (e, x) => leaveFor(e, x, 'end'));
+    drawGames($('gamesBox'), r.pairTrait, (e, x) => leaveFor(e, x, 'end'), labelsOn());
   }
   toHub(true);
 }
@@ -1111,6 +1125,7 @@ function hubDraw() {
   $('ofShown').textContent = '/' + r.of;
   $('endTitle').textContent = t('endPlain', { n: r.score, of: r.of });
   $('endEach').textContent = t('endEach', { a: nameOf(0), x: r.each[0], b: nameOf(1), y: r.each[1], k: r.asked });
+  $('endFun').hidden = !labelsOn();
   $('endFun').textContent = t(r.title);
   const same = OPTION.get(r.same[0]);
   $('bothSaid').hidden = !same; $('bothSaid').textContent = same ? t('bothSaid', { pick: sayIn(same) }) : '';
@@ -1156,6 +1171,7 @@ $('shareScore').addEventListener('click', async () => {
 // the same, and what each one picked that the other missed.
 function learnedCard() {
   const r = result(g, id => OPTION.get(id));
+  $('pairName').parentElement.hidden = !labelsOn();
   $('pairName').textContent = t('pp_' + (r.pairTrait || 'cosy'));
   $('pairLine').textContent = t('pairLine', { a: nameOf(0), ta: t('pr_' + (r.trait[0] || 'cosy')), b: nameOf(1), tb: t('pr_' + (r.trait[1] || 'cosy')) });
   $('styleLines').replaceChildren(...[0, 1].map(s => { const p = document.createElement('p'); p.className = 'small'; p.textContent = t('styleLine', { name: nameOf(s), st: t('st_' + r.style[s]), stl: t('stl_' + r.style[s]) }); return p; }));
@@ -1185,7 +1201,7 @@ function sheetFlow() {
 }
 $('fillRow').addEventListener('click', () => {
   const fill = fillTarget(); if (fill === null || !g) return;
-  fx('fill', voice.button, null); g.hub.fill = true;
+  fx('fill', voice.button, null);
   aboutFor(fill === 'partner' ? seat : 1 - fill, () => toHub(), fill);
 });
 // About you, or (fill) about the other player: on one phone player `fill`, on two phones 'partner'.
@@ -1240,7 +1256,11 @@ function saveAbout(d) {
   else if (mode === 'two') { me.details = d; storeMe(); if (g) g.details[seat] = d; link.profile(); }
   else { local.details[aboutWho] = d; storeLocal(); f.local[aboutWho] = false; writeJson(FILLED, f); if (g) g.details[aboutWho] = d; }
 }
-$('aboutSave').addEventListener('click', () => { fx('save', voice.keep, null); saveAbout(cleanDetails(draftDetails)); aboutThen?.(); });
+$('aboutSave').addEventListener('click', () => {
+  fx('save', voice.keep, null); saveAbout(cleanDetails(draftDetails));
+  if (fillFor !== null && g?.hub) g.hub.fill = true;
+  aboutThen?.();
+});
 // Skip remembers "asked" only for a player with nothing saved: it never wipes details given before.
 $('aboutSkip').addEventListener('click', () => {
   fx('skip', voice.button, null);
@@ -1438,7 +1458,7 @@ function localize() {
   if (screen === 'more' && g) moreCard();
   if (screen === 'stop' && g) stopCard();
   if (funOpen) funDraw();
-  if (screen === 'end' && g) { hubDraw(); drawGames($('gamesBox'), result(g, id => OPTION.get(id)).pairTrait, (e, x) => leaveFor(e, x, 'end')); clubCard(); }
+  if (screen === 'end' && g) { hubDraw(); drawGames($('gamesBox'), result(g, id => OPTION.get(id)).pairTrait, (e, x) => leaveFor(e, x, 'end'), labelsOn()); clubCard(); }
   if (argue) { argueDraw(); if (argue.phase === 'done') argueReveal(argue.tallies); }
   if (screen === 'learned') learnedCard();
   if (screen === 'about') aboutCard();
@@ -1461,10 +1481,10 @@ $('ready').addEventListener('click', () => {
   firstTapAt ??= performance.now(); help.done();
   if (act(g, { t: 'ready' })) { fx('ready', voice.button, null); render(); }
 });
-// "Less passing": before anyone has answered, switch this game (and the setting) to all in one go.
+// "Less passing": switch the remaining questions and keep that preference for the next game.
 $('flowGo').addEventListener('click', () => {
-  if (!g || g.flow !== 'turns' || g.picks.some(p => p[0] || p[1])) return;
-  g.flow = 'batch'; g.step = 0; opts.set('flow', 'batch'); redrawOpts();
+  if (!g || paused || screen !== 'pass' || !act(g, { t: 'batch' })) return;
+  opts.set('flow', 'batch');
   fx('flow', voice.button, () => bump('#passTitle')); render();
 });
 $('next').addEventListener('click', () => {
@@ -1495,6 +1515,7 @@ function resume() {
   paused = false; snd.release?.(); cards(pausedFrom); screen = pausedFrom; $('pause').style.display = 'grid'; fx('resume', voice.button, () => bump('#pause'));
   const due = held, was = stale; held = null; stale = false;
   if (due) due(); else if (was && mode === 'one') render();
+  if (screen === 'more') promoLabels();
   // Two phones: the game went on meanwhile (this phone's own answer may have been sent under the pause): catch up.
   if (mode === 'two' && g) twoRender(was && pausedFrom !== 'stop');
   strip(); tell();
@@ -1509,7 +1530,7 @@ $('toMenu').addEventListener('click', () => {
 addEventListener('keydown', e => { if (isPauseKey(e) && !e.target.closest?.('input')) { if (playing() || paused) { paused ? resume() : pause(); } } });
 // A private sheet left open (app switch, lock) is covered again on return: the next person sees "Only ... looks" first.
 const cover = () => { if (screen === 'sheet' && g && mode === 'one') { const kept = keptThis; lookAt(viewer); keptThis = kept; } };
-onLeave(() => { cover(); pause(); });
+onLeave(() => { cover(); if (screen !== 'pass') pause(); });
 
 // ---------------------------------------------------------------- first-time help: the Ready button on the first hand-over
 const help = hint($('stage'), {
