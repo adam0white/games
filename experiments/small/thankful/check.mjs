@@ -244,7 +244,7 @@ async function lookingBack(name,engine,device,base){
   const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   const url=withAgent(`${base}/small/thankful/?day=${today}&lang=en${q}`),save=JSON.stringify(seed(n));
   await page.goto(url);await page.evaluate(s=>{localStorage.clear();localStorage.setItem('thankful:v1',s);},save);await page.goto(url);await page.waitForFunction(()=>!!window.__thankful&&window.__thankful.lineTop>0);await page.waitForTimeout(400);return {context,page,lab,save};};
- const T=(page,f)=>page.evaluate(f);
+ const T=(page,f,arg)=>page.evaluate(f,arg);
  let {context,page,lab,save}=await open(360);
  // An old save loads unchanged, and a year of days shows its trees.
  assert.equal(await T(page,()=>localStorage.getItem('thankful:v1')),save,'opening the page leaves a year-long save byte for byte');
