@@ -2,7 +2,7 @@
 
 [Play Two Voices](https://play.adamwhite.work/murmur/). You suggest what Dilan should do during an ordinary week. She can agree, refuse or choose another action. Her other inner voice offers its own advice.
 
-Application 0.16.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. New weeks start in edition 0.16.0. Saved 0.15.0 weeks keep their rules and words through the third Saturday. Logs from 0.14.0 replay in 0.15.0 unless people from other games are in them. Any other earlier week cannot continue; its page says so and offers a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
+Application 0.16.0 uses HF 4.17.0, client 0.5.20 and kit 0.5.37. New weeks start in edition 0.16.0. Saved 0.15.0 weeks keep their rules and words through the third Saturday. Logs from 0.14.0 replay in 0.15.0 unless people from other games are in them. Any other earlier week cannot continue; its page says so and offers a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
 
 ## How to play
 
