@@ -10,7 +10,13 @@
   <script type="module" src="./main.js"></script>
 </head>
 <body>
-<main>
+<div id="elsewhere" hidden>
+  <div role="dialog" aria-labelledby="busy">
+    <h2 id="busy"></h2>
+    <button id="take" class="primary"></button>
+  </div>
+</div>
+<main id="app" hidden>
   <div id="warning" role="alert" hidden></div>
   <header id="head">
     <div><small id="eyebrow"></small><h1 id="title"></h1></div>
@@ -23,23 +29,36 @@
     <div id="roofs"></div>
   </div>
   <section id="menu">
-    <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="daily" data-i18n="daily"></button></div>
+    <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="townLink" data-i18n="town"></button><button id="daily" data-i18n="daily"></button></div>
     <div id="map"></div>
     <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
     <p id="problem"></p><div id="goals"></div>
     <div class="row"><button id="play" class="primary"></button><button id="resume" data-i18n="resume"></button></div>
     <div class="row"><button id="tool"></button><button id="watch" data-i18n="watch"></button></div>
-    <div class="row" id="legacy" hidden><button id="resumeOld"></button><button id="watchOld"></button></div>
+    <div class="row" id="legacy" hidden><button id="resumeOld"></button><button id="resumeDaily"></button><button id="watchOld"></button></div>
     <div id="notice"></div>
     <footer id="more"></footer>
   </section>
+  <section id="town">
+    <div class="row"><button id="townMap" data-i18n="map"></button><button id="townDaily" data-i18n="daily"></button><button id="switchMode"></button></div>
+    <p id="seasonInfo"></p>
+    <h2 id="budget" role="status"></h2>
+    <button id="continue" class="primary"></button>
+    <div class="row" id="tabs"></div>
+    <div id="panel" tabindex="-1"></div>
+    <p id="nextWatch"></p>
+    <button id="seasonReplay" data-i18n="watch" hidden></button>
+    <p id="dailyRecord"></p>
+  </section>
   <section id="game">
+    <div id="bonuses"></div>
     <div id="forecast"></div>
     <div id="tip"></div>
     <div id="jobs"></div>
     <div id="voice" aria-live="polite"></div>
     <div id="pick"></div>
     <div id="crew"></div>
+    <div id="calls" class="row" hidden></div>
     <div id="effect" role="status"></div>
     <div class="row"><button id="fill" data-i18n="fill"></button><button id="send" class="primary"></button></div>
     <div class="row" id="film"><button id="back" data-i18n="back"></button><button id="advance" data-i18n="advance" class="primary"></button></div>
@@ -56,12 +75,13 @@
     <p id="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
   </section>
   <section id="end">
-    <h2 id="outcome"></h2>
+    <h2 id="outcome" tabindex="-1"></h2>
     <p id="report"></p>
+    <div id="changes"></div>
     <p id="lesson"></p>
     <div id="results"></div>
     <b id="award"></b>
-    <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="forward"></button></div>
+    <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="town"></button></div>
     <div class="row"><button id="review" data-i18n="review"></button><button id="home" data-i18n="menu"></button></div>
     <div id="tomorrow"></div>
     <footer id="moreEnd"></footer>
