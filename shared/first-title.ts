@@ -84,11 +84,18 @@ export async function firstTitle({
     return;
   }
   const notice = document.querySelector<HTMLElement>('[data-first-notice]');
+  // Match the kit before it loads. Only the kit may claim the once-per-origin notice.
+  const privacySignal =
+    Reflect.get(navigator, 'globalPrivacyControl') === true ||
+    navigator.doNotTrack === '1' ||
+    Reflect.get(globalThis, 'doNotTrack') === '1';
   let seen = false;
+  let recordingOff = false;
   try {
     seen = localStorage.getItem(NOTICE_SEEN) !== null;
+    recordingOff = localStorage.getItem('hf-lab-recording-off') === '1';
   } catch {}
-  if (notice && (seen || elsewhere)) notice.hidden = true;
+  if (notice && (seen || elsewhere || recordingOff || privacySignal)) notice.hidden = true;
 
   let pressed = false;
   let taken = false;

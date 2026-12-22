@@ -137,7 +137,9 @@ it('boots the actual public App chooser without native storage or Shelf effects'
   await vi.advanceTimersByTimeAsync(0);
   expect(document.body.textContent).toContain('Choose a Rope file');
   expect(document.querySelector('iframe')).toBeNull();
-  expect(document.querySelector('.lk-telemetry-notice')).not.toBeNull();
+  // Recording is off. Do not claim that play is recorded or consume the first notice.
+  expect(document.querySelector('.lk-telemetry-notice')).toBeNull();
+  expect(localStorage.getItem('hf-lab:once:telemetry-notice-v1')).toBeNull();
   for (const sink of [reads, writes, removes]) {
     expect(
       sink.mock.calls.filter(

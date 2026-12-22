@@ -1340,6 +1340,9 @@ body {
 .recording-footer:empty {
   display: none;
 }
+.recording-footer .lk-telemetry-notice {
+  font-size: max(1rem, var(--body-size)) !important;
+}
 .recording-footer p {
   margin: 0;
 }

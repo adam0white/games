@@ -50,8 +50,6 @@ jobs:
         run: |
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then BASE=$(git hash-object -t tree /dev/null); fi
           node scripts/affected.mjs "$BASE"
-      - name: Root tests
-        run: npm test
       # Every experiment the phone job will be given has a check by that name (or is listed as having none). An unknown
       # name used to run zero cases and pass. Under a second, no browser.
       - name: Phone check names
@@ -83,6 +81,9 @@ jobs:
         if: steps.affected.outputs.labai == 'true'
         run: node --test workers/lab-ai/test/
       - run: pnpm install --frozen-lockfile
+      # The site address checks inspect each game's installed client and recording notice.
+      - name: Root tests
+        run: npm test
       - name: Standalone Workers
         if: steps.affected.outputs.workers == 'true'
         run: |

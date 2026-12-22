@@ -1479,7 +1479,7 @@ dialog.other-ways {
   background: var(--paper-2);
   color: var(--ink);
   text-align: center;
-  font: 14px / 1.35 var(--text);
+  font: 1em / 1.35 var(--text);
 }
 .night-recap {
   display: grid;

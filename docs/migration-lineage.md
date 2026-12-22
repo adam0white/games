@@ -38,7 +38,7 @@ The following source commits identify each original import. Seventeen were ances
 | island | https://github.com/adam0white/island (archived private source) | `736c4b4a74adbac62633bd69ffd0e093e63df69e` |
 | watch | https://github.com/adam0white/human-framework (`apps/site/src/watch` split) | `e233e9ead9dcc085be148877d69d6fd250be41d8` |
 
-Island is a static recording viewer with no Lab artifact. Its native current HF4 CLI recording replays all 240 steps; its historical recording bytes remain unchanged. Interactive games use the single npm HF 4.17.0 engine and immutable client 0.5.19 / kit 0.5.36 artifacts. The Lab client uses the same exact HF4.17.0 package for the retained coarse-life clock; its installed dependency graph has no legacy alias. Archived legacy adapters and recordings retain their original versions; they are not current runtime dependencies.
+Island is a static recording viewer with no Lab artifact. Its native current HF4 CLI recording replays all 240 steps; its historical recording bytes remain unchanged. Interactive games use the single npm HF 4.17.0 engine and immutable client 0.5.20 / kit 0.5.37 artifacts. The Lab client uses the same exact HF4.17.0 package for the retained coarse-life clock; its installed dependency graph has no legacy alias. Archived legacy adapters and recordings retain their original versions; they are not current runtime dependencies.
 
 The historical qualification runs had three fixture-dependent browser skips for Neighbours, three source-defined browser skips for The Left Hand, two WebKit CPU skips for Smoke and three source-defined browser skips for His Word. The Left Hand also used a hosted Linux export job. Long-duration, admission and human playtester gates were game-specific.
 

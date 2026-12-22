@@ -16,6 +16,7 @@ export function LabNotice() {
     if (!node) return;
     Object.assign(node.style, {
       fontFamily: 'inherit',
+      fontSize: '1rem',
       position: 'static',
       transform: 'none',
       width: '100%',
