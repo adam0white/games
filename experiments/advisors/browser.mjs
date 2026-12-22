@@ -933,12 +933,20 @@ if (!ONLY || ONLY === 'polish') {
       await play(page); let s = await st(page), text = await page.textContent('#forecast');
       ok(s.sim.dawnFrom === 5 && s.aim.goal === 3 && s.aim.possible === 2 && /only 2 possible/.test(text), `polish 2: a season dealt before the change keeps its goal of three and says two are possible ("${text}", ${JSON.stringify(s.sim)})`);
       const kept = await page.evaluate(() => localStorage.getItem('advisors:aims'));
-      ok(kept === null || JSON.parse(kept).from === 5, `polish 2: the old village is not marked as dealt under the new goal (${kept})`);
+      ok(kept !== null && JSON.parse(kept).from === 5 && JSON.parse(kept).seed === old[0].seed, `polish 2: the old village's first load writes where the new goal begins (${kept})`);
       // the same village begun under the new goal
       await setKeys(page, { 'advisors:aims': JSON.stringify({ v: 1, seed: old[0].seed, from: 1 }) }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page);
       s = await st(page); text = await page.textContent('#forecast');
       ok(s.sim.dawnFrom === 1 && s.aim.goal === 2 && s.aim.have === have && !/possible/.test(text), `polish 2: dealt under the new goal the same winter asks for two ("${text}")`);
       ok(JSON.stringify((await stored(page)).seasons.map(x => x.acts.length)) === JSON.stringify(saveOf(old, 4, cut).seasons.map(x => x.acts.length)), 'polish 2: neither reading changed the save');
+    });
+    // the cutover holds across a reload: three seasons closed before this round, the fourth dealt after it
+    await pol('dawn next season', P, 'en', saveOf(old, 3), async ({ page }) => {
+      ok((await st(page)).sim.dawnFrom === 4, 'polish 2: three seasons dealt before the change: the new goal begins with the fourth');
+      await play(page); let s = await st(page);
+      ok(s.season === 4 && s.aim.goal === 2 && s.aim.possible === 2, `polish 2: the season dealt next asks for what it deals (${JSON.stringify(s.aim)})`);
+      await step(page, old[3].acts[0]); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page); s = await st(page);
+      ok(s.season === 4 && s.sim.dawnFrom === 4 && s.aim.goal === 2, `polish 2: after a reload that season still asks for two (${JSON.stringify([s.sim, s.aim])})`);
     });
     // a new village writes its own mark
     await pol('dawn new village', P, 'en', null, async ({ page }) => {
