@@ -204,3 +204,20 @@ Owner, 2026-12-03: "not changing the daily selection and data when adding new ga
 ## 2026-12-14 — the patience bar is named (lab-2cci)
 
 A blind playtest did not know the bar under the portrait was a timer. It now carries the word "Patience" beside it until two runs have been finished on this device. Screenshot looked at on a Pixel 7 profile. `bots.mjs` passes; `check.mjs --chromium` passes; the label has no assertion. Not done: the early grab hint, the cue arrows' meaning, the photo strip.
+
+## 2026-12-22 — full-treatment polish round (lab-mydg)
+
+**Played before any change** (headless Chromium, real pointer drags, `drive.mjs`; 390x844, 360x740, 360x640, 844x390, 500x800 with `?keys=1`; EN and TR): the whole 17-rung ladder, the daily, an encore to its end, menu, pause card, a half-right face left to time out. `bots.mjs` output saved first.
+
+| What the player decides | What the game does to make it matter | Seen |
+| --- | --- | --- |
+| Which part to grab, and how far to pull it | One likeness number, one ring on the single worst part, a photo when every part is inside the tolerance | browser |
+| Speed or care | Patience bar; points from likeness and speed; streak multiplier | browser |
+| Whether to go on (encore, daily, again) | Best scores only; nothing is collected | browser |
+
+**Five weakest things, before:**
+1. **The meter hides which parts are right.** It reads the worst part only: two of four parts set exactly gave "Likeness 0%" (rungs 6 to 16); nothing says which parts are done. Browser.
+2. **Layout.** At 390x844 the lower 230 px are empty while your own hat covers the sitter's name and the Patience bar (nightcap, beanie, top hat; worse on a long face). At 844x390 everything is one 0.54-scale column and the cold-open strip covers the face's lower half and the meter (lab-n71o F10 is a part of this). The rung title "Mirror: it all moves the other way" is cut off on both sides at 390 px. With `?keys=1` the key line covers "BOOTH n / 17" (lab-kg0r). The daily's five dots run under the pause button at 360 px. Browser.
+3. **The photo moment says little.** A flash and a 9 px number on the strip; no word for a good or a rough likeness, the sitter does not react. Browser.
+4. **Nothing to keep.** The end card shows eight small photos and a score; a daily with four photos leaves half the album canvas blank; the strip cannot be saved or shared; no record of which sitters you have photographed. Encore photos are all one colour. Browser.
+5. **Mid-game sameness (rungs 9 to 17).** Each twist is a title for 1.6 s, then the same screen; the swing countdown is a 7 px arc. Assisted Patience settings (`keys`, `first`) still set the booth best (inferred from code, `boothEnd`).
