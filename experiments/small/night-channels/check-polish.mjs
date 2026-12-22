@@ -12,13 +12,16 @@ const SAVE = 'night-channels:save', BESTS = 'night-channels:gardens', WILD = 'ni
 const view = page => page.evaluate(() => window.channelView());
 const ready = page => page.waitForFunction(() => window.channelView?.().screen === 'play', null, { polling: 100 });
 
-export async function polish(chromium, origin) {
+// only: the numbers of the parts to run (1 to 8), for a short session on a busy machine; none runs them all.
+export async function polish(chromium, origin, only = []) {
   const url = origin + '/small/night-channels/';
   const browser = await chromium.launch();
   const failures = [], done = [];
+  let index = 0;
   async function part(name, fn) {
+    if (only.length && !only.includes(++index)) return;
     try { await fn(); done.push(name); console.log('ok   polish: ' + name); }
-    catch (error) { failures.push(name); console.error('FAIL polish: ' + name + '\n     ' + String(error.message).split('\n')[0]); }
+    catch (error) { failures.push(name); console.error('FAIL polish: ' + name + '\n     ' + String(error.message).split('\n').slice(0, 6).join('\n     ')); }
   }
   // A phone page with its own storage. seed: localStorage before the first script. Clock fixed at `time`.
   async function open({ query = '', seed = {}, time = '2026-11-24T18:00:00Z', reduced = false, size = { width: 390, height: 844 }, send = false } = {}) {
@@ -50,10 +53,12 @@ export async function polish(chromium, origin) {
       }
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
+    // One tap per cell, for cuts that are not one line (a branching tree).
+    async function taps(ids) { for (const i of ids) { await draw([i]); await delay(30); } }
     const win = async drags => { for (const d of drags) await draw(d); await page.waitForFunction(() => window.channelView().screen === 'won', null, { timeout: 90000, polling: 100 }); };
     const list = async () => { const v = await view(page); if (v.screen === 'won' && v.level === sim.GARDENS && !v.day && !v.wild) await page.tap('#next'); else { await page.tap('#pause'); await page.tap('#gardens'); } await page.waitForFunction(() => window.channelView().screen === 'selection'); };
     const card = () => page.evaluate(() => { const c = document.querySelector('.screen.on .card'), r = c.getBoundingClientRect(); return { over: c.scrollHeight - c.clientHeight, bottom: Math.round(r.bottom), height: innerHeight, wide: document.documentElement.scrollWidth - innerWidth }; });
-    return { context, page, lab, errors, draw, win, list, card, close: () => context.close() };
+    return { context, page, lab, errors, draw, taps, win, list, card, close: () => context.close() };
   }
   const all = Object.fromEntries(PARS.map((p, k) => [k + 1, p]));
   const finished = { [SAVE]: JSON.stringify({ unlocked: 30, completed: true, sound: true }), [BESTS]: JSON.stringify(all) };
@@ -111,7 +116,7 @@ export async function polish(chromium, origin) {
       await a.page.waitForFunction(() => window.channelView().par !== null && window.channelView().fewest !== null);
       v = await view(a.page);
       assert.equal(v.par, par(sim, 10, 'wild/1').cuts); assert.equal(v.fewest, fewest(sim, 10, 'wild/1').cuts);
-      await a.win([fewest(sim, 10, 'wild/1').order]);
+      await a.taps(fewest(sim, 10, 'wild/1').order); await a.win([]);
       assert.match(await a.page.locator('#result').innerText(), /fewest possible ✦/);
       assert.equal(await a.page.evaluate(k => localStorage.getItem(k), WILD), JSON.stringify({ 1: v.fewest }));
       assert.deepEqual(await a.page.evaluate(k => k.map(x => localStorage.getItem(x)), [SAVE, BESTS]), before, 'the campaign save and bests are untouched');
@@ -160,8 +165,9 @@ export async function polish(chromium, origin) {
       assert.ok(runs.length >= 2, 'both runs were recorded');
       assert.equal(runs[0].data.start.look, 'clay'); assert.equal(runs[0].data.start.pace, 'steady'); assert.equal(runs[0].data.start.cuts, 'par');
       assert.equal(runs.at(-1).data.start.pace, 'fast');
-      const changes = a.lab.sent.flatMap(r => r.kind === 'events' ? r.data.events ?? [] : []).filter(e => e.type === 'setting').map(e => e.data?.name ?? e.name);
-      for (const id of ['look', 'cuts', 'pace']) assert.ok(changes.includes(id), 'a change of ' + id + ' is recorded: ' + JSON.stringify(changes));
+      // A change outside a run goes at once as its own record; one inside a run goes with that run's events.
+      const changes = JSON.stringify(a.lab.sent.flatMap(r => r.data?.events ?? []).filter(e => JSON.stringify(e).includes('setting')));
+      for (const id of ['look', 'cuts', 'pace']) assert.ok(changes.includes('"' + id + '"'), 'a change of ' + id + ' is recorded: ' + changes.slice(0, 300));
       // ?look= still opens a palette, as a press on the setting would.
       await a.page.goto(url + '?look=moon&hint=0'); await ready(a.page);
       assert.equal(await a.page.locator('html').getAttribute('data-look'), 'moon');
@@ -175,7 +181,7 @@ export async function polish(chromium, origin) {
       const day = (await view(a.page)).day, map = (await view(a.page)).state.cells.map(c => c.kind);
       assert.equal(day, '2026-11-24');
       await a.page.evaluate(() => { try { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); } catch {} });
-      await a.win([fewest(sim, 10, day).order]);
+      await a.taps(fewest(sim, 10, day).order); await a.win([]);
       await a.page.tap('#share'); await a.page.waitForFunction(() => !!window.lastShare);
       const lines = (await a.page.evaluate(() => window.lastShare)).split('\n');
       assert.equal(lines.length, 3);

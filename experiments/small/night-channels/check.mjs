@@ -589,8 +589,8 @@ try {
       console.error(name, error);
     }
   }
-  // The 2026-12-22 polish round's own checks (check-polish.mjs), on Chromium. `node check.mjs polish` runs only these.
-  if (selected !== 'webkit') await polish(chromium, 'http://127.0.0.1:' + server.address().port);
+  // The 2026-12-22 polish round's own checks (check-polish.mjs), on Chromium. `node check.mjs polish` runs only these; `node check.mjs polish 3 4` only those parts.
+  if (selected !== 'webkit') await polish(chromium, 'http://127.0.0.1:' + server.address().port, process.argv.slice(3).map(Number).filter(Boolean));
   // Keys only (kit/keys.js): Tab to the garden; Space puts the spade down at the spring, arrows dig, Space lifts it.
   if (selected !== 'webkit' && selected !== 'polish') try { await keyPlay(chromium, `http://127.0.0.1:${server.address().port}/small/night-channels/`, async page => {
     await tabTo(page, '#garden'); await keyShown(page, '#garden'); const r0 = await page.evaluate(() => channelView().state.remaining);
