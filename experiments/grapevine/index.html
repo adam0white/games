@@ -83,7 +83,14 @@
   /* A daily result has two share buttons on one row: the postcard and the spoiler-free Share today (kit/daycard.js). */
   #done p:has(> #shareDay:not([hidden])) button { min-width: 0; padding-inline: .8em; }
   #postcardDialog { box-sizing: border-box; width: min(95vw, 480px); max-height: 92dvh; overflow-y: auto; touch-action: manipulation; padding: 14px; text-align: center; color: #fff4dc; background: #281e3d; border: 2px solid #ffd98a; border-radius: 18px; }
-  #postcardDialog::backdrop { background: #130d24dc; }
+  #postcardDialog::backdrop, #talesDialog::backdrop { background: #130d24dc; }
+  #talesDialog { box-sizing: border-box; width: min(95vw, 340px); max-height: 92dvh; overflow-y: auto; touch-action: manipulation; padding: 14px; text-align: center; color: #fff4dc; background: #281e3d; border: 2px solid #ffd98a; border-radius: 18px; }
+  #talesDialog h2 { font-size: 1.6em; }
+  #talesGrid { display: block; margin: .4em auto; }
+  #talesHow { font-size: 14px; line-height: 1.3; color: #e6dcf5; }
+  #talesWhere { color: #ffd98a; font-weight: 700; }
+  /* A chip on the result line that is a button: the tall tales count opens the village's album. */
+  #doneLine > button { min-width: 0; min-height: 44px; margin: -9px 0; padding: 0 10px; border-width: 1.5px; font-size: 15px; font-weight: 400; color: #ffd98a; background: #211733; white-space: nowrap; }
   #cardPreview canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
   #postcardDialog:has(#manualShare:not([hidden])) #cardPreview canvas {
     width: auto; max-width: 100%; max-height: min(242px, 37.5dvh); margin-inline: auto;
@@ -192,9 +199,16 @@
   <textarea id="manualShare" readonly hidden rows="4" data-i18n-aria="resultToCopy"></textarea>
   <button id="sendCard" data-i18n="shareCard"></button><button id="backToResult" data-i18n="back"></button>
 </dialog>
+<dialog id="talesDialog" aria-labelledby="talesHeading">
+  <h2 id="talesHeading" data-i18n="tales"></h2>
+  <p id="talesWhere"></p>
+  <canvas id="talesGrid" role="img"></canvas>
+  <p id="talesHow" data-i18n="talesHow"></p>
+  <button id="talesBack" data-i18n="back"></button>
+</dialog>
 <script type="module">
 import { LEVELS, CHAPTERS } from './levels.js';
-import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, daily, dailySeed, moreVillage, DAILY_TIERS, ONEWAY, isGate, gateOpen, lane, tierFor, fromKey, SHAPES, COLOURS } from './sim.js';
+import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, daily, dailySeed, moreVillage, DAILY_TIERS, ONEWAY, isGate, gateOpen, lane, tierFor, fromKey, msgKey, solve, linked, SHAPES, COLOURS } from './sim.js';
 import { token, villager, badge, bubble, backdrop, lanterns, barrier, look, emblem, sun, change, shape, tapHand, WIDE, BOARD_HALF, COLOUR, INK, CREAM, roundRect, setMarks } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sharedDate, lineZone, SHARED_DAY_FROM } from '../kit/daily.js';
@@ -335,14 +349,76 @@ const dayButton = dayShare($('shareDay'), () => mode === 'daily' && !practice() 
 // Options a player can change (kit/settings.js), each with a default; every run records the values in use.
 //   pace: how fast the news travels from villager to villager (ticks per hop: calm 24, normal 18, quick 10);
 //   hints: after how many wrong deliveries the hint button appears ('off': never);
-//   marks: the second cue on each colour (a dot, ring, bar or cross), soft, bold or off.
+//   marks: the second cue on each colour (a dot, ring, bar or cross), soft, bold or off;
+//   tales: tall tales, the collection of every wrong way a village's news can arrive (see "tall tales" below).
 const set = settings('grapevine', {
   pace: { values: ['calm', 'normal', 'quick'], def: 'normal' },
   hints: { values: ['1', '3', 'off'], def: '3' },
   marks: { values: ['soft', 'bold', 'off'], def: 'soft' },
+  tales: { values: ['on', 'off'], def: 'on' },
 }, { rec });
 const PACE = { calm: 24, normal: 18, quick: 10 };
 setMarks(set.get('marks'));
+
+// ---------------------------------------------------------------- tall tales (the `tales` option; 2026-12-22)
+// A village's listener can end up hearing more than the news they want: every other message some route can deliver
+// is a tall tale of that village. A wrong delivery that brings a tale not yet heard there keeps it. The count shows
+// under the pause button once a player has found their first one, and on the result card, where it opens the
+// village's album. Nothing else changes: stars, the hint rule, the daily records and the More run do not read it.
+// One new key, grapevine-tales: { v, l: { level: [message keys] }, d: { date: [...] }, m: { "n:tier": [...] } }.
+// Practice boards (?seed=, ?tier= on the daily) keep none. grapevine-save and grapevine-more are not touched.
+const TALES_KEY = 'grapevine-tales';
+const talesSave = { v: 1, l: {}, d: {}, m: {} };
+function freshTales() { // another tab may have found some: keep both tabs' tales
+  const theirs = readJson(TALES_KEY, {}) ?? {};
+  for (const k of ['l', 'd', 'm']) {
+    const out = { ...(theirs[k] && typeof theirs[k] === 'object' ? theirs[k] : {}) };
+    for (const [id, list] of Object.entries(talesSave[k])) out[id] = [...new Set([...(Array.isArray(out[id]) ? out[id] : []), ...list])];
+    talesSave[k] = out;
+  }
+}
+freshTales();
+let talesSeen = ['l', 'd', 'm'].some(k => Object.values(talesSave[k]).some(list => list.length)); // a first tale was found on this device
+const talesOn = () => set.get('tales') === 'on';
+// The tales a board can tell: the keys of every message its listener can hear (sim.js solve, any), bar the wanted
+// one, each with the fewest hops that deliver it. Worked out once per board, off the touch path (begin() asks for it
+// on a timer); 1 to 35 ms of work in Node on the largest More villages.
+const taleCache = new WeakMap();
+function talesOf(lv) {
+  if (!taleCache.has(lv)) {
+    const hear = solve(lv, { any: true }); hear.delete(msgKey(lv.want));
+    taleCache.set(lv, [...hear].sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([key, hops]) => ({ key, hops })));
+  }
+  return taleCache.get(lv);
+}
+// Where this board's found tales are kept, or null for a practice board.
+const taleSlot = () => !level || practice() ? null : mode === 'daily' ? ['d', dailyKey] : mode === 'more' ? ['m', `${moreN}:${tier}`] : ['l', String(index + 1)];
+// The tales found on this board: the kept keys that this board can still tell (a level number can stand for a new
+// village after the levels are picked again).
+function talesFound() {
+  const slot = taleSlot(); if (!slot) return [];
+  const kept = talesSave[slot[0]][slot[1]] ?? [], can = new Set(talesOf(level).map(x => x.key));
+  return kept.filter(k => can.has(k));
+}
+function noteTale(heard) {
+  const slot = taleSlot(); if (!slot || !talesOn()) return;
+  const all = talesOf(level), key = msgKey(heard);
+  if (!all.some(x => x.key === key)) return;
+  freshTales();
+  const list = talesSave[slot[0]][slot[1]] ??= [];
+  if (list.includes(key)) return;
+  list.push(key);
+  // Daily villages can be opened for a week: tales older than two weeks go. More villages: the newest 24 boards stay.
+  for (const k of Object.keys(talesSave.d)) if (k < daysAgo(13)) delete talesSave.d[k];
+  const boards = Object.keys(talesSave.m); for (const k of boards.slice(0, Math.max(0, boards.length - 24))) delete talesSave.m[k];
+  writeJson(TALES_KEY, talesSave);
+  talesSeen = true; runTales++;
+  const n = talesFound().length;
+  talePop = { m: heard, t: 0, n, of: all.length };
+  rec.event('tale', { n, of: all.length });
+  setTimeout(() => { tone(SCALE[5], 0.18, 0.06, 'triangle'); setTimeout(() => tone(SCALE[n >= all.length ? 9 : 7], 0.3, 0.06, 'triangle'), 110); }, 420);
+  $('boardCue').textContent = `${word('retry')} ${word('taleCue', { token: messageText(heard), n: number(n), total: number(all.length) })}`;
+}
 const notice = rec.notice($('menu').firstElementChild);
 const recording = rec.toggle($('paused').firstElementChild);
 const noticeText = document.createElement('span');
@@ -447,6 +523,8 @@ let refusal = null, lesson = null, late = false;
 // A tap on a villager already on the route who cannot be entered again cuts the route back to them. The cut-off
 // hops shrink back into that villager and a ring closes on them, so the player sees what the tap did (CUT_TICKS).
 const CUT_TICKS = 40;
+const TALE_TICKS = 190; // how long a new tall tale's plate and flight last
+let talePop = null, runTales = 0; // the tall tale just found: { m, t: ticks since, n, of }; tales found in this run
 let cut = null; // { v, tail: the villagers cut off, from v on, t: 1 to 0 }
 const next = () => Math.min(LEVELS.length, Math.max(1, save.opened));
 // After the last village: the first village still short of three stars (0 before then, or when every village has them).
@@ -496,6 +574,8 @@ function begin(i, how = 'level', day = null) {
   react = level.nodes.map(() => 0); refuseT = level.nodes.map(() => 0); gone = level.nodes.map(() => 0);
   happyT = 0; puzzledT = 0; particles = []; ripples = []; grow = 1; sparks = []; morphs = []; waves = [];
   $('hint').style.display = 'none';
+  talePop = null; runTales = 0;
+  { const lv = level; setTimeout(() => { if (level === lv && talesOn()) talesOf(lv); }, 250); } // off the touch path
   layout(); paused = false; snd.release(); show('play');
   checkpoint();
   // ?seed= and ?tier= (checks) change the board; a run they changed says so, so the lab can tell it from ordinary play.
@@ -514,6 +594,7 @@ function moreBoard(n, t) {
 function setRoute(r) {
   route = r; trail = walk(level, route);
   lesson = null; if (refusal && refusal.why === 'far') refusal = null; // the lit exits belong to the old end
+  if (talePop && talePop.t < TALE_FLY[0]) talePop.t = TALE_FLY[0]; // a new tale's plate makes way for the board's own plates
   if (result === 'wrong') { result = null; wrong = null; puzzledT = 0; }
   checkpoint();
   updateBoardCue();
@@ -544,6 +625,8 @@ function refused(v, why) {
     // not next to the end of the route: the end shakes and the villagers it can reach light up (see refusalCue)
     refuseT[end] = 1;
     cue = why === 'far' ? 'notNext' : why === 'long' ? 'tooLong' : '';
+    // The vine is at its longest (MAX_HOPS): a plate says so until the route changes, and the hop dots flash.
+    if (why === 'long') lesson = { kind: 'long', v: end };
     tone(220, 0.08, 0.05, 'sine');
   } else if (why === 'oneway' || why === 'shut') {
     // a lane that runs the other way, or a shut gate: the path itself flashes red; a lane gets a no-entry sign,
@@ -597,7 +680,10 @@ function tap(v) {
   if (v === level.from) { if (route.length > 1) tone(300, 0.1, 0.05, 'sine'); setRoute([level.from]); react[v] = 0.6; return; }
   const at = route.lastIndexOf(v);
   // A villager already on the route: if the route can go on to them (a loop back), it does; otherwise the route is cut there.
-  if (at >= 0 && at < route.length - 1 && !refuse(level, trail.state, v)) { enter(v); return; }
+  const why = refuse(level, trail.state, v);
+  if (at >= 0 && at < route.length - 1 && !why) { enter(v); return; }
+  // At the longest vine, a neighbour of its end would have been a loop back: say the vine is full instead of cutting it.
+  if (at >= 0 && at < route.length - 2 && why === 'long' && linked(level, route.at(-1), v)) { refused(v, 'long'); return; }
   if (at >= 0 && at < route.length - 1) {
     cut = { v, tail: route.slice(at), t: 1 }; react[v] = 0.8;
     setRoute(route.slice(0, at + 1)); tone(SCALE[Math.max(0, at - 1)] / 2, 0.1, 0.05, 'sine'); return;
@@ -714,13 +800,14 @@ function win() {
     if (index + 1 >= LEVELS.length) save.opened = LEVELS.length + 1;
   }
   if (mode !== 'more' && !practice()) store();
-  rec.end('won', { level: recLevel(), stars: lastStars, sends, hints, ...(mode === 'more' ? { run: moreClean } : {}) });
+  rec.end('won', { level: recLevel(), stars: lastStars, sends, hints, ...(runTales ? { tales: runTales } : {}), ...(mode === 'more' ? { run: moreClean } : {}) });
   endTimer = 70;
 }
 function miss(heard) {
   result = 'wrong'; wrong = heard; fails++;
   puzzledT = 1;
   updateBoardCue();
+  noteTale(heard);
   tone(311, 0.25, 0.07, 'sawtooth', -20); setTimeout(() => tone(293.7, 0.45, 0.06, 'sawtooth', -40), 160);
   if (!reduced) shake = 5;
   if (hintDue()) $('hint').style.display = 'block';
@@ -784,6 +871,7 @@ function tick() {
   if (laneFlash && (laneFlash.t -= 1 / REFUSE_TICKS) <= 0) laneFlash = null;
   if (refusal && (refusal.t -= 1 / REFUSE_TICKS) <= 0) refusal = null;
   if (cut && (cut.t -= 1 / CUT_TICKS) <= 0) cut = null;
+  if (talePop && ++talePop.t > TALE_TICKS) talePop = null;
   if (bannerT > 0 && t - startT > 150) bannerT = Math.max(0, bannerT - 1 / 30);
   // the end of a chapter: fireworks behind the card
   if (screen === 'done' && payoff && t % (reduced ? 90 : 24) === 0) {
@@ -819,7 +907,43 @@ function draw(alpha) {
   g.restore();
   hud(time);
   banner();
+  if (screen !== 'done') taleChip(time);
 }
+// Tall tales on the board: the count under the pause button (from a player's first tale on), and for a tale just
+// found a plate under the top bar ("A new tall tale!", the news as it arrived) whose token then flies to the count.
+const taleSpot = () => ({ x: W - safe.r - 31, y: safe.t + 72 });
+function taleChip(time) {
+  if (!level || !talesOn() || !talesSeen || !taleSlot() || !taleCache.has(level)) return;
+  const all = talesOf(level); if (!all.length) return;
+  const n = talesFound().length, { x, y } = taleSpot(), full = n >= all.length;
+  // while a new tale is on its way, the count still shows the number before it
+  const landed = !talePop || reduced || talePop.t >= TALE_FLY[1], shown = landed ? n : n - 1;
+  const bump = talePop && !reduced ? Math.max(0, 1 - Math.abs(talePop.t - TALE_FLY[1] - 6) / 10) : 0;
+  g.save(); g.translate(x, y); g.scale(1 + 0.18 * bump, 1 + 0.18 * bump);
+  g.beginPath(); roundRect(g, -27, -12, 54, 24, 12); g.fillStyle = 'rgba(20,12,36,.72)'; g.fill();
+  g.lineWidth = 1.5; g.strokeStyle = full && landed ? '#ffd24a' : 'rgba(255,217,138,.55)'; g.stroke();
+  g.font = '700 12px ui-rounded, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = full && landed ? '#ffd24a' : CREAM;
+  g.fillText(`📜 ${number(shown)}/${number(all.length)}`, 0, 1);
+  g.restore();
+  if (!talePop || screen !== 'play') return;
+  const k = talePop.t, px = W / 2, py = safe.t + 103;
+  const fade = Math.min(1, k / 8, (TALE_TICKS - k) / 20);
+  if (k < TALE_FLY[0] || reduced) { // the plate: the news as it arrived, and the words
+    g.save(); g.globalAlpha = reduced ? fade : Math.min(fade, Math.max(0, Math.min(1, (TALE_FLY[0] - k) / 8)));
+    g.font = '800 14px ui-rounded, system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    const text = word('taleNew'), tw = g.measureText(text).width, w = Math.min(W - 16, tw + 62);
+    cuePlate(px, py, w, 34);
+    token(g, talePop.m, px - w / 2 + 22, py, 12);
+    g.fillStyle = '#ffe07a'; g.fillText(text, px - w / 2 + 44, py + 1, w - 52);
+    g.restore();
+  }
+  if (!reduced && k >= TALE_FLY[0] && k < TALE_FLY[1]) { // the token flies from the plate to the count
+    const q = ease((k - TALE_FLY[0]) / (TALE_FLY[1] - TALE_FLY[0]));
+    token(g, talePop.m, px + (x - px) * q, py + (y - py) * q - Math.sin(q * Math.PI) * 14, 12 - 4 * q);
+  }
+}
+const TALE_FLY = [130, 160]; // ticks: the plate until the first, the flight until the second
 function drawVillage(time, alpha) {
   paths(time);
   vine(time);
@@ -1106,12 +1230,14 @@ function juice() {
   }
   g.globalAlpha = 1;
 }
+const bubbleY = p => Math.max(p.y - R * 1.25, safe.t + 124 + R * 1.15); // the bubble is R * 2.3 high
 function listenerBubble(time) {
   const p = pos[level.to];
   const toRight = p.x < W / 2;
   const w = wrong ? R * 4.4 : R * 2.5, h = R * 2.3;
   const bx = toRight ? p.x + R * 1.3 + w / 2 : p.x - R * 1.3 - w / 2;
-  const by = p.y - R * 1.25;
+  // beside the head; never under the picture plate below the top bar (its lower edge is 120 px below the safe top)
+  const by = bubbleY(p);
   const pulse = touched ? 1 : 1 + 0.06 * Math.sin(time * 5);
   g.save(); g.translate(bx, by); g.scale(pulse, pulse); g.translate(-bx, -by);
   if (goalCue()) {
@@ -1166,12 +1292,15 @@ function hud(time) {
   else { g.beginPath(); g.moveTo(cx - 8, top + th / 2); g.lineTo(cx + 7, top + th / 2); g.moveTo(cx + 2, top + th / 2 - 6); g.lineTo(cx + 8, top + th / 2); g.lineTo(cx + 2, top + th / 2 + 6); g.stroke(); }
   // hop dots: one per hop of the shortest route; a hop past it shows as a dim dot
   const { hops, n, gap, y: dy } = hopDots();
+  // the vine is at its longest and a touch asked for more: the dots are ringed red while the refusal lasts
+  const full = refusal && refusal.why === 'long' ? Math.min(1, refusal.t * 2.5) * (reduced ? 1 : 0.6 + 0.4 * Math.sin(time * 12)) : 0;
   for (let k = 0; k < n; k++) {
     const x = cx + (k - (n - 1) / 2) * gap;
     g.beginPath(); g.arc(x, dy, k < level.min ? 5 : 4, 0, Math.PI * 2);
     if (k < hops) g.fillStyle = k < level.min ? '#ffd24a' : '#ff8a6a';
     else g.fillStyle = 'rgba(255,244,220,.25)';
     g.fill();
+    if (full) { g.strokeStyle = `rgba(255,70,60,${full})`; g.lineWidth = 2; g.stroke(); }
   }
 }
 // The row of hop dots under the top bar (46 px high, 10 px below the safe top): its centre line, first and last dot
@@ -1208,7 +1337,7 @@ function updateBoardCue() {
   if (screen === 'play' && !sending && result !== 'won') {
     const node = level.nodes[route.at(-1)];
     if (result === 'wrong') text = word('retry');
-    else if (lesson) text = word(lesson.kind === 'red' ? 'noRed' : 'asleep');
+    else if (lesson) text = word({ red: 'noRed', asleep: 'asleep', long: 'tooLong' }[lesson.kind]);
     else if (mode === 'level' && index === 0) {
       text = word(route.length === 1 ? 'firstTap' : 'firstChanged');
     } else if (goalCue()) text = word(index === 1 ? 'yellowGoal' : 'greenGoal');
@@ -1262,7 +1391,15 @@ function tutorial(time) {
   const first = mode === 'level' && index === 0;
   const retry = result === 'wrong', head = route.at(-1);
   const x = W / 2, y = safe.t + 103;
-  if (!retry && lesson) {
+  if (!retry && lesson && lesson.kind === 'long') {
+    // The vine cannot grow past MAX_HOPS: three hop dots, the number, a no-entry sign.
+    cuePlate(x, y, 132, 34);
+    for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x - 50 + k * 11, y, 4, 0, Math.PI * 2); g.fillStyle = k < 2 ? '#ffd24a' : '#ff8a6a'; g.fill(); }
+    g.font = '800 16px ui-rounded, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = CREAM;
+    g.fillText(number(MAX_HOPS), x - 2, y + 1);
+    arrow(x + 22, y);
+    noEntry(x + 46, y, 11);
+  } else if (!retry && lesson) {
     // A refusal that teaches a rule, shown until the route changes. The bow: red news, then a no-entry sign.
     // A sleepy villager: awake, then home asleep under the moon.
     const node = level.nodes[lesson.v];
@@ -1432,6 +1569,23 @@ function resultWords() {
     lines.push(labelledPicture(`🔥 ${run}`, word.count('moreRun', moreSave.run, { n: run })));
     if (moreSave.best > moreSave.run) lines.push(labelledPicture(`🏅 ${top}`, word('moreBest', { n: top })));
   }
+  // A campaign village: how far the chapter's stars have come (the last village of a chapter has its own line below).
+  if (mode === 'level' && !payoff) {
+    const c = chapterOf(index), [a, b] = CHAPTERS[c - 1]; let got = 0;
+    for (let k = a; k <= b; k++) got += save.best[k] || 0;
+    const name = word(CHAPTER_NAMES[c - 1]), stars = score(got, 3 * (b - a + 1));
+    const chip = labelledPicture(`${name} ${stars}`, word('chapterScore', { name, score: stars })); chip.id = 'chapterChip';
+    lines.push(chip);
+  }
+  // Tall tales: the count for this village, once a player has found a first one anywhere. It opens the album.
+  if (talesOn() && talesSeen && taleSlot() && talesOf(level).length) {
+    const all = talesOf(level), n = talesFound().length, chip = document.createElement('button');
+    chip.id = 'talesChip'; chip.type = 'button';
+    chip.textContent = `📜 ${number(n)}/${number(all.length)}`;
+    chip.setAttribute('aria-label', word(n >= all.length ? 'talesAll' : 'talesCount', { n: number(n), total: number(all.length) }));
+    chip.addEventListener('click', openTales);
+    lines.push(chip);
+  }
   week();
   dayButton.show(mode === 'daily' && !practice());
   tomorrow('#done .result-body > div', { on: mode === 'daily' && !practice(), zone: lineZone(), day: dailyKey ?? '', lang });
@@ -1549,6 +1703,32 @@ function postcard(where) {
   }
   return c;
 }
+// The album of a village's tall tales: each found one as its token, each missing one as a question mark, and under
+// each the fewest hops that deliver it, so there is something to aim for.
+function openTales() {
+  const all = talesOf(level), found = new Set(talesFound());
+  const where = practice() ? word('practice') : word(mode === 'daily' ? 'dailyDate' : mode === 'more' ? 'moreVillage' : 'level', { n: number(mode === 'more' ? moreN : index + 1), date: dailyKey ? date(dailyKey) : '' });
+  $('talesWhere').textContent = `${where} · ${number(found.size)}/${number(all.length)}`;
+  const per = Math.min(6, all.length), cell = 46, rows = Math.ceil(all.length / per), w = per * cell, h = rows * 62;
+  const c = $('talesGrid'); c.style.width = `${w}px`; c.style.height = `${h}px`; c.width = w * dpr; c.height = h * dpr;
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+  all.forEach(({ key, hops }, i) => {
+    const inRow = Math.min(per, all.length - Math.floor(i / per) * per);
+    const cx = (w - inRow * cell) / 2 + (i % per + 0.5) * cell, cy = Math.floor(i / per) * 62 + 22;
+    if (found.has(key)) token(x, fromKey(key), cx, cy, 15);
+    else {
+      x.beginPath(); x.arc(cx, cy, 15, 0, Math.PI * 2); x.setLineDash([4, 4]); x.strokeStyle = 'rgba(255,217,138,.7)'; x.lineWidth = 2; x.stroke(); x.setLineDash([]);
+      x.font = '800 17px ui-rounded, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffd98a'; x.fillText('?', cx, cy + 1);
+    }
+    x.font = '600 12px ui-rounded, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = found.has(key) ? 'rgba(255,244,220,.55)' : CREAM; x.fillText(`👣 ${number(hops)}`, cx, cy + 30);
+  });
+  c.setAttribute('aria-label', [word(found.size >= all.length ? 'talesAll' : 'talesCount', { n: number(found.size), total: number(all.length) }),
+    ...all.map(({ key, hops }) => `${found.has(key) ? messageText(fromKey(key)) : '?'} · ${word('taleHops', { n: number(hops) })}`)].join('. '));
+  $('talesDialog').showModal();
+}
+$('talesBack').addEventListener('click', () => $('talesDialog').close());
+$('talesDialog').addEventListener('close', () => $('talesChip')?.focus());
 $('share').addEventListener('click', () => {
   $('shareStatus').textContent = '';
   $('manualShare').hidden = true;
@@ -1744,7 +1924,7 @@ function resume() {
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('resume').addEventListener('click', resume);
 const replay = () => begin(mode === 'more' ? moreN : index, mode, dailyKey);
-const leaveRun = () => { if (result !== 'won') rec.end('left', { level: recLevel(), stars: 0, sends, hints }); };
+const leaveRun = () => { if (result !== 'won') rec.end('left', { level: recLevel(), stars: 0, sends, hints, ...(runTales ? { tales: runTales } : {}) }); };
 $('restart').addEventListener('click', () => {
   leaveRun();
   replay();
@@ -1774,11 +1954,13 @@ addEventListener('keydown', e => {
     e.preventDefault(); if (e.repeat) return;
     // Enter never cuts the route: on an earlier villager it only shakes them. Backspace takes one back (2026-12-15 playtests).
     const at = route.lastIndexOf(keyAt);
-    if (at >= 0 && (keyAt === level.from || refuse(level, trail.state, keyAt))) { react[keyAt] = 0.6; tone(150, 0.12, 0.05, 'sine'); return; }
+    const no = at >= 0 && keyAt !== level.from ? refuse(level, trail.state, keyAt) : null;
+    if (no === 'long' && linked(level, route.at(-1), keyAt)) { lastRefused = -1; refused(keyAt, 'long'); return; }
+    if (at >= 0 && (keyAt === level.from || no)) { react[keyAt] = 0.6; tone(150, 0.12, 0.05, 'sine'); return; }
     lastRefused = -1; tap(keyAt); return;
   }
   if (e.key === 'Backspace' || e.key === 'z') { backtrack(); }
-  else if (e.key === 'Enter' && route[route.length - 1] === level.to) send();
+  else if (e.key === 'Enter' && !e.repeat && route[route.length - 1] === level.to) send(); // a held key never sends: Enter adds the listener, a second press sends
 });
 
 // For browser checks: a small picture of the state.
@@ -1797,6 +1979,8 @@ window.grapevineState = () => ({
   dailyOpen: dailyOpen(), dailyAt: DAILY_AT, dailyNudges, lastTone, moreOpen: moreOpen(), more: { ...moreSave }, moreN: mode === 'more' ? moreN : null,
   cut: cut && { v: cut.v, tail: [...cut.tail], t: +cut.t.toFixed(3) }, hopDots: level ? hopDots() : null,
   lesson: lesson && lesson.kind, right: level ? same(trail.msgs.at(-1), level.want) : null, deliver: level ? deliverable() : null,
+  bubbleTop: level ? Math.round(bubbleY(pos[level.to]) - R * 1.15) : null, keyAt,
+  tales: level && talesOn() && taleSlot() ? { found: talesFound().length, total: talesOf(level).length, seen: talesSeen, pop: !!talePop } : null,
 });
 if (agentRun()) window.grapevineLevel = () => level; // only in an agent run (kit/lab.js agentRun); the check solves the level in Node from this
 window.grapevineCard = () => (sentRoute && cardWhere ? postcard(cardWhere).toDataURL('image/png') : null); // the share picture, for checks
@@ -1811,7 +1995,8 @@ function hintBottom() {
   const tp = pos[level.from], o = ghostAt[level.from] ?? { x: R * 1.3, y: -R * 1.15 };
   boxes.push([tp.x + o.x - R * 0.9, tp.y + o.y - R * 0.9, tp.x + o.x + R * 0.9, tp.y + o.y + R * 0.9]);
   const lp = pos[level.to], toRight = lp.x < W / 2, bw = R * 2.5, bx = toRight ? lp.x + R * 1.3 + bw / 2 : lp.x - R * 1.3 - bw / 2;
-  boxes.push([bx - bw / 2, lp.y - R * 2.4, bx + bw / 2, lp.y - R * 0.1]);
+  const bubbleAt = Math.max(lp.y - R * 1.25, safe.t + 124 + R * 1.15); // bubbleY(lp), written out: bots.mjs runs this function alone
+  boxes.push([bx - bw / 2, bubbleAt - R * 1.15, bx + bw / 2, bubbleAt + R * 1.15]);
   // Bound the whole path, including the 26 px lift at each end, or the still hand and two-line label.
   // Try the centre and both edges at full size before shrinking the copy on crowded boards.
   let best = null;
@@ -1859,7 +2044,7 @@ function notesLabel() {
   $('notes-button')?.setAttribute('aria-label', word('notes'));
 }
 // The options panel in the pause card (kit/settings.js draws a row of buttons per option, in the page's words).
-const OPT_LABEL = { pace: 'optPace', hints: 'optHints', marks: 'optMarks' };
+const OPT_LABEL = { pace: 'optPace', hints: 'optHints', marks: 'optMarks', tales: 'optTales' };
 const optionsPanel = set.panel($('options'), {
   label: id => word(OPT_LABEL[id]),
   name: (id, v) => word(`opt_${id}_${v}`),

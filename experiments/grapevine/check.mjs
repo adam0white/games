@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { sharedDate } from '../kit/daily.js';
-import { solve, walk, step, startState, refuse, ONEWAY, DAILY_TIERS } from './sim.js';
+import { solve, walk, step, startState, refuse, lane, ONEWAY, DAILY_TIERS } from './sim.js';
 import { LEVELS } from './levels.js';
 import { tabTo, keyShown } from '../kit/check/keys.mjs';
 import { assertTomorrow } from '../kit/check/tomorrow.mjs';
@@ -292,7 +292,7 @@ async function chapters(page, phone) {
 
   // The first-time hint on crowded boards.
   await page.evaluate(() => localStorage.clear());
-  for (const [url, name] of [['?level=1&hint=hand', 'level1'], ['?level=2&hint=hand', 'level2'], ['?level=3&hint=hand', 'level3'], ['?level=30&hint=hand', 'level30'], ['?level=52&hint=hand', 'level52'], ['?level=20&hint=hand', 'level20'], ['?tier=3&hint=hand', 'daily']]) {
+  for (const [url, name] of [['?level=1&hint=hand', 'level1'], ['?level=2&hint=hand', 'level2'], ['?level=3&hint=hand', 'level3'], ['?level=30&hint=hand', 'level30'], ['?level=52&hint=hand', 'level52'], ['?level=32&hint=hand', 'level32'], ['?level=54&hint=hand', 'level54'], ['?level=20&hint=hand', 'level20'], ['?tier=3&hint=hand', 'daily']]) {
     if (name === 'level1') {
       // Level 1 has its own pointing finger on the painter; the kit's generic drag hint would point at nothing there.
       await page.goto(`${base}/grapevine/${url}`); await until(page, () => window.grapevineState, 'state hook');
@@ -717,6 +717,115 @@ async function boardFeedback(page) {
   const receipt = (await state(page)).shareText;
   expect(receipt.includes('Swapsies!') && receipt.includes('Heard it!'), `the receipt names the swap and the listener (${receipt})`);
   assert.deepEqual(misses, [], 'board feedback');
+}
+
+// The polish round of 2026-12-22 (NOTES.md): keyboard fixes seen in a browser (lab-ebqe), the full vine, the
+// listener's bubble under the plate, the chapter chip, and tall tales.
+async function polish(page) {
+  const misses = [];
+  const expect = (condition, message) => { if (!condition) misses.push(message); };
+  const cue = () => page.textContent('#boardCue');
+  const open = async (n, extra = '') => { await page.goto(`${base}/grapevine/?level=${n}&keys=1&hint=0${extra}`); await until(page, () => window.grapevineState, 'state hook'); await page.click('#play'); await until(page, () => window.grapevineState().screen === 'play', `level ${n}`); };
+  // 1. Keys on village 1 (teller, painter, listener in one line): Enter with the ring on the last villager changes
+  //    nothing and refuses nothing; a held Enter on the listener adds them and does not send; a second press sends.
+  await open(1);
+  let st = await state(page), lv = await levelNow(page);
+  const painter = st.nodes.findIndex(n => n.kind === 'paint');
+  await tap(page, st.nodes[painter]); await page.focus('#c');
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowDown');
+  st = await state(page);
+  expect(st.keyAt === painter, `keys: Up then Down puts the ring on the last villager (ring on ${st.keyAt}, painter ${painter})`);
+  await page.keyboard.press('Enter'); await page.keyboard.press(' ');
+  st = await state(page);
+  expect(st.route.join() === [lv.from, painter].join() && !st.refusal && !st.cut, `keys: Enter on the last villager leaves the route alone and refuses nothing (${st.route}, ${JSON.stringify(st.refusal)})`);
+  // the ring sits behind the villagers: it shows above the head, and not across the rule badge below
+  const at = st.nodes[painter], white = [255, 255, 255];
+  expect(await boardInk(page, [at.x - st.R * 1.4 - 4, at.y - 5, 8, 10], white), 'keys: the ring shows beside the ringed villager');
+  expect(!(await boardInk(page, [at.x - 4, at.y + st.R * 1.4 - 3, 8, 6], white)), "keys: the ring does not cross the ringed villager's rule badge");
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.down('Enter'); await page.keyboard.down('Enter'); await page.keyboard.down('Enter'); await page.keyboard.up('Enter');
+  st = await state(page);
+  expect(st.route.at(-1) === lv.to && st.sends === 0 && !st.sending, `keys: a held Enter adds the listener and does not send (sends ${st.sends})`);
+  await page.keyboard.press('Enter');
+  expect((await state(page)).sends === 1, 'keys: a second Enter sends');
+  await until(page, () => window.grapevineState().screen === 'done', 'village 1 result');
+  // the result card: the village is not drawn under the stars (the listener's lilac is gone from the board)
+  st = await state(page);
+  expect(!(await boardInk(page, [st.nodes[lv.to].x - 14, st.nodes[lv.to].y - 4, 28, 14], [197, 143, 216])), 'result: no listener is drawn under the stars');
+  expect(/90/.test(await page.textContent('#chapterChip').catch(() => '')), `result: a campaign card shows the chapter's stars (${await page.textContent('#doneLine')})`);
+
+  // 2. The full vine on village 40: at 14 hops a tap on a neighbour already on the route says the vine is full
+  //    (a plate, a cue) and keeps the route; before, it cut the route without a word.
+  await open(40);
+  lv = await levelNow(page); st = await state(page);
+  let long = null;
+  const grow = (route, s) => {
+    if (long) return;
+    if (route.length === 15) { const v = route.slice(0, -2).find(u => u !== lv.from && lane(lv, s.node, u) !== undefined && lane(lv, s.node, u) !== -2); if (v !== undefined) long = { route, v }; return; }
+    lv.nodes.forEach((_, v) => { if (long || v === lv.to) return; const n = step(lv, s, v); if (typeof n !== 'string') grow([...route, v], n); });
+  };
+  grow([lv.from], startState(lv));
+  expect(!!long, 'village 40 has a 14-hop walk that does not arrive');
+  if (long) {
+    for (let k = 1; k < long.route.length; k++) await tap(page, st.nodes[long.route[k]]);
+    st = await state(page);
+    expect(st.hops === 14, `the walk drew 14 hops (${st.hops})`);
+    await tap(page, st.nodes[long.v]);
+    st = await state(page);
+    expect(st.hops === 14 && st.lesson === 'long' && st.refusal?.why === 'long' && !st.cut, `full vine: the tap is refused, nothing is cut (${st.hops} hops, lesson ${st.lesson}, ${JSON.stringify(st.refusal)})`);
+    expect(/as long as it can grow/.test(await cue()), `full vine: the cue says so (${await cue()})`);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await boardInk(page, 'cue', [69, 51, 80]), 'full vine: the plate is drawn under the top bar');
+  }
+  // 3. The listener's bubble starts below the plate under the top bar (its lower edge is 120 px below the safe top).
+  st = await state(page);
+  expect(st.bubbleTop >= 121, `the listener's bubble is clear of the plate (top ${st.bubbleTop})`);
+
+  // 4. Tall tales on village 20. A wrong delivery of news the village has not heard keeps a tale in its own key and
+  //    leaves grapevine-save alone; the same wrong news again adds nothing; the result card counts them and opens the
+  //    album; with the option off, nothing is kept or shown.
+  await page.evaluate(() => localStorage.removeItem('grapevine-tales'));
+  await open(20);
+  lv = await levelNow(page); st = await state(page);
+  const wrongs = [];
+  routes(lv, 5, (r, run) => { if (run.arrived && !run.correct && !wrongs.some(w => sameMsg(w.m, run.msgs.at(-1)))) wrongs.push({ r, m: run.msgs.at(-1) }); return wrongs.length >= 2 ? true : null; });
+  expect(wrongs.length === 2, `village 20 has two different wrong deliveries (${wrongs.length})`);
+  expect(st.tales && st.tales.found === 0 && st.tales.total === solve(lv, { any: true }).size - 1 && !st.tales.seen, `tall tales: none yet, of every other message the listener can hear (${JSON.stringify(st.tales)})`);
+  const saved = await page.evaluate(() => localStorage.getItem('grapevine-save'));
+  const deliver = async r => { await tap(page, st.nodes[lv.from]); for (let k = 1; k < r.length; k++) await tap(page, st.nodes[r[k]]); await until(page, () => { const s = window.grapevineState(); return !s.sending && (s.result === 'wrong' || s.result === 'won'); }, 'a delivery ends', 15000); };
+  if (wrongs.length === 2) {
+    await deliver(wrongs[0].r);
+    st = await state(page);
+    expect(st.tales.found === 1 && st.tales.seen && st.tales.pop, `tall tales: a wrong delivery keeps one (${JSON.stringify(st.tales)})`);
+    expect(/tall tale/i.test(await cue()), `tall tales: the cue names it (${await cue()})`);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('grapevine-tales')).l['20'].length) === 1, 'tall tales: kept under grapevine-tales');
+    expect(await page.evaluate(() => localStorage.getItem('grapevine-save')) === saved, 'tall tales: grapevine-save is untouched');
+    await deliver(wrongs[0].r);
+    expect((await state(page)).tales.found === 1, 'tall tales: the same wrong news twice is one tale');
+    await deliver(wrongs[1].r);
+    expect((await state(page)).tales.found === 2, 'tall tales: different wrong news is a second tale');
+    await deliver(solve(lv).best);
+    await until(page, () => window.grapevineState().screen === 'done', 'village 20 result');
+    expect(new RegExp(`2/${st.tales.total}`).test(await page.textContent('#talesChip').catch(() => '')), `tall tales: the result card counts them (${await page.textContent('#doneLine')})`);
+    expect((await state(page)).stars === 3, 'tall tales: wrong deliveries cost no stars');
+    await page.click('#talesChip');
+    expect(await page.evaluate(() => document.querySelector('#talesDialog').open && /2/.test(document.querySelector('#talesWhere').textContent) && document.querySelector('#talesGrid').width > 0), 'tall tales: the count opens the album');
+    await page.click('#talesBack');
+    expect(await page.evaluate(() => !document.querySelector('#talesDialog').open), 'tall tales: Back closes the album');
+    for (let k = 0; k < 25 && !JSON.stringify(page.context().labSent).includes('"tale"'); k++) await sleep(200);
+    expect(JSON.stringify(page.context().labSent).includes('"tale"'), 'tall tales: the lab record marks a run that found one');
+    // off: nothing kept, nothing shown
+    await page.evaluate(() => { localStorage.setItem('grapevine:set:tales', 'off'); localStorage.removeItem('grapevine-tales'); });
+    await open(20); st = await state(page);
+    expect(st.tales === null, 'tall tales off: no count');
+    await deliver(wrongs[0].r);
+    expect(await page.evaluate(() => localStorage.getItem('grapevine-tales')) === null, 'tall tales off: nothing is kept');
+    await deliver(solve(lv).best);
+    await until(page, () => window.grapevineState().screen === 'done', 'village 20 result, tales off');
+    expect(await page.evaluate(() => !document.querySelector('#talesChip')), 'tall tales off: no chip on the result card');
+    await page.evaluate(() => { localStorage.removeItem('grapevine:set:tales'); localStorage.removeItem('grapevine-tales'); });
+  }
+  assert.deepEqual(misses, [], 'polish round');
 }
 
 async function run(page, phone) {
@@ -1481,6 +1590,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     await lateGame(page);
     await openItems(page);
     await menuAndReload(page);
+    await polish(page);
     await run(page, phone);
     await firstHint(page);
     await chapters(page, phone);
