@@ -10,7 +10,7 @@ import { CAMPAIGN, LINEAGE, LOSS_ANTS, MAPS, MISSIONS, TRAITS, TIERS, BRANCH, RO
 import { makeGestures, canvasPointers } from '../gestures.js';
 import { badgeWidth, onBadge, pathPoints, takeStroke } from '../game/trails.js';
 import { GameRenderer, sky } from '../game/gl.js';
-import { pose, project, unproject, moveCamera, pickGardenPile } from '../game/camera.js';
+import { pose, project, unproject, moveCamera } from '../game/camera.js';
 import { playZoom } from '../../kit/zoom.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
 import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
@@ -590,47 +590,16 @@ function snapEnd(x, y, kind) {
 const trailMid = new Map();
 const ownsTrail = slot => Math.floor(slot / TRAILS) === ME;
 const badgeLabel = s => sim.trDry[s] ? 'dry' : sim.crew[s] >= sim.want[s] ? String(sim.crew[s]) : `${sim.crew[s]}/${sim.want[s]}`;
-function surfacePiles() {
-  const piles = [];
-  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], x = c % L0.sw, y = Math.floor(c / L0.sw); piles.push({ x, y, amount: sim.pileAmount[p], kind: sim.pileKind[p] ? 1 : 0, d: (x - cam.x) ** 2 + (y - cam.y) ** 2 }); }
-  return piles.sort((a, b) => a.d - b.d);
-}
-// Use the same ellipses for the painted beetle and Raid, including the head's last painted lunge.
-// The camera has pitch only, so the projected x axis stays horizontal.
-function beetleShape(now) {
-  const lunge = Math.max(0, 1 - (now - beastBit) / 260);
-  const bc = sim.beast[1], x = bc % L0.sw + 0.5, y = Math.floor(bc / L0.sw) + 0.5;
-  const p = toScreen(x, y, 0.6), q = toScreen(x + 1, y, 0.6), r = toScreen(x, y + 1, 0.6);
-  const ux = (q.x - p.x) * 1.7, uy = (q.y - p.y) * 1.7, vx = (r.x - p.x) * 1.7, vy = (r.y - p.y) * 1.7;
-  const ellipse = (offset, rx, ry, color) => [p.x + ux * offset, p.y, ux * rx, Math.hypot(vx, vy) * ry, color];
-  const body = [ellipse(-0.25, 1.15, 0.85, '#1c1210'), ellipse(-0.3, 0.95, 0.66, '#3a1f18'), ellipse(0.95 + lunge * 0.35, 0.5, 0.5, '#241512')];
-  return { x, y, p, ux, uy, vx, vy, body, lunge };
-}
-function paintedRaidTarget(sx, sy, fd) {
-  // The RIVAL banner is a 52 by 18 capsule with a 2 px outline.
-  const b = toScreen(fd.x, fd.y, garden() ? 4.6 : 3.2);
-  if (b.s && Math.hypot(Math.max(0, Math.abs(sx - b.x) - 17), sy - b.y) <= 10) return sim.door[FOE];
-  if (sim.beast[0] > 0 && beetleShape(lastT).body.some(([x, y, rx, ry]) => ((sx - x) / rx) ** 2 + ((sy - y) / ry) ** 2 <= 1)) return sim.beast[1];
-  return -1;
-}
-function pickTrailAt(sx, sy, cell) {
+function pickTrailAt(sx, sy) {
   let best = -1;
   for (const [k, m] of trailMid) { if (!ownsTrail(k) || !sim.trLive[k]) continue; if (onBadge(toScreen(m.x, m.y, 1.6), sx, sy, badgeLabel(k))) best = k; }
   if (best < 0) {
     // A tap is a short order: Raid sends the soldiers to that spot, Forage sends workers to a food pile under the finger.
     routeUntil = 0;
-    const fd = doorXY(FOE);
-    const exact = cell ? cell.y * L0.sw + cell.x : tool === 'raid' ? paintedRaidTarget(sx, sy, fd) : -1;
-    const pile = exact < 0 && garden() && (tool === 'raid' || tool === 'trail') && pickGardenPile(eye, sx, sy, surfacePiles());
-    if (pile) {
-      const kind = tool === 'raid' ? KIND.RAID : KIND.FORAGE, points = [pile.x, pile.y];
-      pending.push({ id: order({ type: CMD.TRAIL, kind, level: 2, points }), points, kind });
-      return;
-    }
-    const w = cell ?? toWorld(sx, sy), x = Math.floor(w.x), y = Math.floor(w.y);
-    const nearDoor = exact >= 0 ? exact === sim.door[FOE] : Math.abs(w.x - fd.x) <= 6 && Math.abs(w.y - fd.y) <= 6 || (() => { const b = toScreen(fd.x, fd.y, 3.2); return Math.abs(b.x - sx) < 34 && Math.abs(b.y - sy) < 20; })();
+    const w = toWorld(sx, sy), x = Math.floor(w.x), y = Math.floor(w.y);
+    const fd = doorXY(FOE), nearDoor = Math.abs(w.x - fd.x) <= 6 && Math.abs(w.y - fd.y) <= 6 || (() => { const b = toScreen(fd.x, fd.y, 3.2); return Math.abs(b.x - sx) < 34 && Math.abs(b.y - sy) < 20; })();
     if (tool === 'raid' && nearDoor) { const p2 = [Math.floor(fd.x), Math.floor(fd.y)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: sim.mission.goals.haul ? 3 : 2, points: p2 }), points: p2, kind: KIND.RAID }); }
-    else if (tool === 'raid' && sim.beast[0] > 0 && (exact >= 0 ? exact === sim.beast[1] : (() => { const bc = sim.beast[1], b = toScreen(bc % L0.sw + 0.5, Math.floor(bc / L0.sw) + 0.5, 1); return Math.abs(w.x - bc % L0.sw) <= 4 && Math.abs(w.y - Math.floor(bc / L0.sw)) <= 4 || Math.hypot(b.x - sx, b.y - sy) < 44; })())) { const bc = sim.beast[1], p2 = [bc % L0.sw, Math.floor(bc / L0.sw)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, points: p2 }), points: p2, kind: KIND.RAID }); toast(g(ME, CG.MAJORS) ? 'Half your soldiers go for the beetle. Tap the trail to send more.' : 'A raid trail to the beetle. You have no soldiers yet: raise some in the Nest.', 3200); }
+    else if (tool === 'raid' && sim.beast[0] > 0 && (() => { const bc = sim.beast[1], b = toScreen(bc % L0.sw + 0.5, Math.floor(bc / L0.sw) + 0.5, 1); return Math.abs(w.x - bc % L0.sw) <= 4 && Math.abs(w.y - Math.floor(bc / L0.sw)) <= 4 || Math.hypot(b.x - sx, b.y - sy) < 44; })()) { const bc = sim.beast[1], p2 = [bc % L0.sw, Math.floor(bc / L0.sw)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, points: p2 }), points: p2, kind: KIND.RAID }); toast(g(ME, CG.MAJORS) ? 'Half your soldiers go for the beetle. Tap the trail to send more.' : 'A raid trail to the beetle. You have no soldiers yet: raise some in the Nest.', 3200); }
     else if (tool === 'raid') pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, points: [x, y] }), points: [x, y], kind: KIND.RAID });
     else if (tool === 'trail') {
       // The nearest pile to the tap, not the first in the list: beside the fallen beetle lies other meat, and only the beetle's own counts.
@@ -833,8 +802,7 @@ addEventListener('keydown', e => {
   e.preventDefault(); if (e.repeat) return;
   if (onMap) {
     const p = toScreen(keyAt.x + 0.5, keyAt.y + 0.5);
-    if (tool === 'rally') act({ type: 'alarm', phase: 'start', x: p.x, y: p.y });
-    else pickTrailAt(p.x, p.y, keyAt);
+    act(tool === 'rally' ? { type: 'alarm', phase: 'start', x: p.x, y: p.y } : { type: 'tap', x: p.x, y: p.y });
     return;
   }
   if (!running) return;
@@ -1281,16 +1249,17 @@ function drawOverlay(now) {
     }
     // The beast: a great beetle that never leaves its cell, the ground it can reach, and its health over it.
     if (sim.beast[1] >= 0 && sim.beast[0] > 0) {
-      const { x, y, p, ux, uy, vx, vy, body, lunge } = beetleShape(now), B = sim.mission.beast;
+      const bc = sim.beast[1], B = sim.mission.beast, x = bc % L0.sw + 0.5, y = Math.floor(bc / L0.sw) + 0.5, p = toScreen(x, y, 0.6), q = toScreen(x + 1, y, 0.6), r2 = toScreen(x, y + 1, 0.6);
       if (p.s) {
-        const t = now / 400;
+        const ux = (q.x - p.x) * 1.7, uy = (q.y - p.y) * 1.7, vx = (r2.x - p.x) * 1.7, vy = (r2.y - p.y) * 1.7, lunge = Math.max(0, 1 - (now - beastBit) / 260), t = now / 400;
         ctx.strokeStyle = 'rgba(255, 96, 72, 0.5)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]); ctx.beginPath();
         for (let a = 0; a <= 24; a++) { const w2 = toScreen(x + Math.cos(a * 0.2618) * (B.range + 0.5), y + Math.sin(a * 0.2618) * (B.range + 0.5), 0); if (a) ctx.lineTo(w2.x, w2.y); else ctx.moveTo(w2.x, w2.y); }
         ctx.stroke(); ctx.setLineDash([]);
         const at = (a, b2) => [p.x + ux * a + vx * b2, p.y + uy * a + vy * b2];
         ctx.strokeStyle = '#120b08'; ctx.lineWidth = Math.max(1.5, Math.hypot(ux, uy) * 0.12); ctx.lineCap = 'round';
         for (let k = 0; k < 6; k++) { const side = k < 3 ? -1 : 1, j = k % 3, sway = Math.sin(t + k * 1.7) * 0.12, a0 = at((j - 1) * 0.55, side * 0.5), a1 = at((j - 1) * 0.8 + sway, side * 1.25), a2 = at((j - 1) * 1.0 + sway, side * 1.7); ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.stroke(); }
-        for (const [cx, cy, rx, ry, col] of body) { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.fill(); }
+        const body = (cx2, rx, ry, col) => { const c0 = at(cx2, 0); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(c0[0], c0[1], Math.hypot(ux, uy) * rx, Math.hypot(vx, vy) * ry, Math.atan2(uy, ux), 0, 7); ctx.fill(); };
+        body(-0.25, 1.15, 0.85, '#1c1210'); body(-0.3, 0.95, 0.66, '#3a1f18'); body(0.95 + lunge * 0.35, 0.5, 0.5, '#241512');
         ctx.strokeStyle = '#5a2c1e'; ctx.lineWidth = 1; const s0 = at(-1.3, 0), s1 = at(0.6, 0); ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
         ctx.strokeStyle = '#0d0806'; ctx.lineWidth = Math.max(2, Math.hypot(ux, uy) * 0.16);
         for (const side of [-1, 1]) { const j0 = at(1.3 + lunge * 0.35, side * 0.22), j1 = at(1.9 + lunge * 0.5, side * (0.5 - lunge * 0.3)), j2 = at(2.3 + lunge * 0.5, side * (0.15 - lunge * 0.1)); ctx.beginPath(); ctx.moveTo(j0[0], j0[1]); ctx.quadraticCurveTo(j1[0], j1[1], j2[0], j2[1]); ctx.stroke(); }
@@ -1521,7 +1490,9 @@ function frame(now) {
   if (screen !== 'paused') { ambient(dt); stepParts(dt); }
   shake = CALM ? 0 : Math.max(0, shake - dt);
   if (shake) { eye.ex += rnd(shake * 0.6); eye.ey += rnd(shake * 0.6); }
-  const piles = surfacePiles();
+  const piles = [];
+  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], x = c % L0.sw, y = Math.floor(c / L0.sw); piles.push({ x, y, amount: sim.pileAmount[p], kind: sim.pileKind[p] ? 1 : 0, d: (x - cam.x) ** 2 + (y - cam.y) ** 2 }); }
+  piles.sort((a, b) => a.d - b.d);
   const b = beacon && now - beacon.at < (beacon.life ?? 7000) ? { x: beacon.x, y: beacon.y, age: (now - beacon.at) / 1000 } : null;
   const rally = rallyAt && g(ME, CG.RALLY_HOLD) > 0 ? rallyAt : null;
   if (renderer && (screen !== 'menu' || frames < 3) && renderer.draw({ view: eye, light, ink: set.get('style') === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrances: [{ ...doorXY(ME), w: 3 }, { ...doorXY(FOE), w: 3 }], alarm: rally, beacon: b, big: Number(set.get('size')), garden: garden(), clashes: fights, frost: document.body.classList.contains('frost') ? 1 : 0, lite: set.get('plants') === 'few' })) frames++;

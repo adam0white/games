@@ -54,7 +54,7 @@ const war = await client('war'), colony = await client('game');
 const noop = () => {};
 function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl = true, saved = [], expose = '', leave = noop, recorder, manual = false, game = false } = {}) {
   const elements = new Map(), values = new Map(saved);
-  const arcs = [], tones = [], keys = [];
+  const arcs = [], tones = [];
   const canvas = new Proxy({ arc: (...args) => arcs.push(args), createImageData: (w, h) => ({ data: new Uint8Array(w * h * 4) }) }, { get: (target, key) => target[key] ?? noop });
   const element = () => {
     const attrs = new Set(), classes = new Set(), children = new Map();
@@ -82,8 +82,7 @@ function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl 
   const runtime = {
     ...actual, document, navigator: {}, location, window: {}, URLSearchParams, URL, localStorage: storage, innerWidth: width,
     innerHeight: height, devicePixelRatio: 1, performance: { now: () => 1000 },
-    addEventListener(type, fn) { if (type === 'keydown') keys.push(fn); },
-    requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop, onLeave: noop, playZoom: noop, hubLink: noop, keyBoard: () => ({ update: noop }), keyFocus: () => false,
+    addEventListener: noop, requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop, onLeave: noop, playZoom: noop, hubLink: noop, keyBoard: () => ({ update: noop }), keyFocus: () => false,
     read: storage.getItem, readJson: key => JSON.parse(storage.getItem(key)),
     write: storage.setItem, writeJson: (key, data) => storage.setItem(key, JSON.stringify(data)),
     sound: () => ({ hold: noop, release: noop, tone: (...args) => tones.push(args), unlock: noop }),
@@ -107,7 +106,7 @@ function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl 
   } finally {
     globalThis.document = savedDocument;
   }
-  return { ...page, get, values, sent, arcs, tones, keys, runtime, graphicsHooks, shared: () => new URL(shared) };
+  return { ...page, get, values, sent, arcs, tones, runtime, graphicsHooks, shared: () => new URL(shared) };
 }
 
 test('missing or failed 3D opens the help screen before the title', () => {
@@ -485,68 +484,6 @@ function controls(game, expose = '') {
   return { ...page, ...page.current(), api: page.runtime.window.game, surface: page.get('c'), nest: page.get('nest') };
 }
 const finger = (x, y, id = 1, button = 0) => ({ clientX: x, clientY: y, pointerId: id, button, isPrimary: id === 1, pointerType: button ? 'mouse' : 'touch' });
-
-test('Low Garden taps on the raised north ford heap target its cell and earn raid credit', () => {
-  const p = fixture('?tutorial=1&seed=1', 'timid', {
-    width: 390, height: 844, expose: 'low: () => Object.assign(lens, VIEW.low), GUIDE_ALL, toWorld',
-  });
-  p.get('play').click();
-  const api = p.runtime.window.game, surface = p.get('c');
-  p.low();
-  api.setCamera({ x: 79.5, y: 28.5, z: 20 });
-  const tap = y => { surface.pointerdown(finger(195, y)); surface.pointerup(finger(195, y)); };
-  assert.equal(Math.floor(p.toWorld(195, 394, 0).y), 23, 'ground behind the heap');
-  api.setTool('raid');
-  tap(394);
-  assert.deepEqual([...api.log().at(-1).points], [79, 28]);
-  api.run(1);
-  assert.ok(p.GUIDE_ALL.at(-1).done());
-  api.setTool('trail');
-  tap(394);
-  assert.equal(api.log().at(-1).kind, KIND.FORAGE);
-  assert.deepEqual([...api.log().at(-1).points], [79, 28]);
-  api.setTool('raid');
-  tap(350);
-  assert.equal(api.log().at(-1).points[1], Math.floor(p.toWorld(195, 350, 0).y), 'above the heap still picks terrain');
-});
-
-function lowRaid(mission, camera) {
-  const p = fixture('?mission=' + mission + '&seed=1', 'timid', {
-    width: 390, height: 844, expose: 'low: () => Object.assign(lens, VIEW.low), current: () => sim, keyAt',
-  });
-  p.get('play').click();
-  const api = p.runtime.window.game;
-  p.low();
-  api.setCamera(camera);
-  api.setTool('raid');
-  return { ...p, api };
-}
-
-test('Raid picks the RIVAL banner over the heap behind it', () => {
-  const p = lowRaid('crossing', { x: 123.5, y: 56.5, z: 2.7 });
-  p.pickTrailAt(216, 413);
-  assert.deepEqual([...p.api.log().at(-1).points], [123, 56]);
-});
-
-test('Raid picks the beetle body over meat but still picks visible meat nearby', () => {
-  const p = lowRaid('hunt', { x: 80.5, y: 38.5, z: 20 });
-  const sim = p.current();
-  sim.drop(40 * sim.L.sw + 80, p.runtime.FOOD.PROTEIN, 1);
-  p.pickTrailAt(195, 419);
-  assert.deepEqual([...p.api.log().at(-1).points], [80, 38]);
-  p.pickTrailAt(195, 430);
-  assert.deepEqual([...p.api.log().at(-1).points], [80, 40]);
-});
-
-test('keyboard Raid targets the announced cell even when the ring overlaps a heap', () => {
-  const p = lowRaid('crossing', { x: 27.5, y: 49.5, z: 20 });
-  const press = key => p.keys.forEach(fn => fn({ key, target: p.get('c'), preventDefault: noop }));
-  Object.assign(p.keyAt, { x: 27, y: 47 });
-  press('ArrowUp');
-  assert.equal(p.get('keySay').textContent, 'open ground');
-  press('Enter');
-  assert.deepEqual([...p.api.log().at(-1).points], [27, 46]);
-});
 
 test('a fight chip click after a missed mouse lift discards the stale trail', () => {
   const { api, surface, toScreen, fightChips } = controls(false, 'fightChips');
