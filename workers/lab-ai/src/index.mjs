@@ -6,7 +6,7 @@ import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './rive
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, isRelay, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
-import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck, clubMadeWith, clubHas } from './club.mjs';
+import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck, clubMadeWith, clubHas, clubRoom, clubTable, clubUntable } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
 // named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed. A third,
@@ -76,6 +76,11 @@ export class Board extends DurableObject {
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
+  // The club's room (club.mjs CLUB_ROOM). The room itself is asked for often, so it sets an alarm only when none is due
+  // sooner (as a read does); the club's alarm reads the expiry again when it fires. Setting a table is a write, as a join is.
+  async clubRoom(k, now, quiet) { const out = clubRoom(this.ctx.storage.sql, k, now, quiet); if (out.ok) await armQuietly(this.ctx.storage, now); return out; }
+  clubTable(q, now) { return this.clubKept(clubTable(this.ctx.storage.sql, q, now), now); }
+  clubUntable(q, now) { return this.clubKept(clubUntable(this.ctx.storage.sql, q, now), now); }
   // deleteAll leaves the alarm set, so it is deleted first.
   async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
   // A club's alarm: its idle expiry, or the next midnight UTC while it holds a day's scores, whichever comes first.

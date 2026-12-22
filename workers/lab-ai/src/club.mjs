@@ -4,6 +4,10 @@
 //   POST /lab-api/club/read        { c }                         { name, members, day, rows: [{ g, n, s }] }: today's scores
 //   POST /lab-api/club/join        { c, k }                      join on this device
 //   POST /lab-api/club/leave       { c, k }                      leave on this device
+//   POST /lab-api/club/room        { c, k } (+ q: true)          the club's room, for members only: read plus who is here and the
+//                                                                tables members have set (the room section below)
+//   POST /lab-api/club/table       { c, k, g, code }             a member sets a table for a friends' game
+//   POST /lab-api/club/untable     { c, k, code }                and takes their own away
 // Since 2026-12-22 the code travels in the body (lab-30s): a path is kept in request logs and traces, a body is not.
 // Pages cached before that still use the three older routes, which stay:
 //   POST /lab-api/club/new         { name, k }                   make a club; answers { code, name }
@@ -37,6 +41,15 @@ export const CLUB = {
   idleMs: 30 * 24 * 3600_000,
   cacheSeconds: 20, cacheVersion: 1,
 };
+// The club's room (2026-12-22, lab-03k0; owner 2026-12-03: groups play together "without sharing a link or room code for
+// each game"). A member sets a table for a friends' game: the page makes the game's usual four-letter code and tells the
+// club, and the other members see the table on the club's card and sit down with one tap. Nothing changes in the games:
+// the table is the game's own /lab-api/table/ or /lab-api/room/ under that code.
+//   games: the friends' games a table can be for. The list grows at the end only (the page shows them in this order).
+//   live: games played at the same moment (a relay or race room, nothing kept): a table for one is shown for liveMs.
+//         A turn-based table keeps its moves for a day (table.mjs TABLE.idleMs), and is shown that long.
+//   hereMs: a member is "here" for this long after their page last asked for the room.
+export const CLUB_ROOM = { games: ['pitch', 'duel', 'pair', 'lantern-race'], live: ['duel', 'lantern-race'], tables: 6, hereMs: 90_000, liveMs: 20 * 60_000, turnMs: 24 * 3600_000, labels: 32 };
 // Eight characters from 32 that cannot be misread (no I, O, 0, 1): about 10^12 codes, made on the server.
 export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
@@ -58,6 +71,9 @@ export function validateClub(kind, body) {
   const keys = Object.keys(body), only = (...f) => keys.length === f.length && f.every(k => Object.hasOwn(body, k));
   if (kind === 'read') return only('c') && goodCode(body.c) ? { c: body.c } : null;
   if (kind === 'join' || kind === 'leave') return only('c', 'k') && goodCode(body.c) && goodKey(body.k) ? { c: body.c, [kind]: body.k } : null;
+  if (kind === 'room') return (only('c', 'k') || (only('c', 'k', 'q') && body.q === true)) && goodCode(body.c) && goodKey(body.k) ? { c: body.c, k: body.k, quiet: body.q === true } : null;
+  if (kind === 'table') return only('c', 'k', 'g', 'code') && goodCode(body.c) && goodKey(body.k) && CLUB_ROOM.games.includes(body.g) && typeof body.code === 'string' && /^[A-Z]{4}$/.test(body.code) ? { c: body.c, k: body.k, g: body.g, code: body.code } : null;
+  if (kind === 'untable') return only('c', 'k', 'code') && goodCode(body.c) && goodKey(body.k) && typeof body.code === 'string' && /^[A-Z]{4}$/.test(body.code) ? { c: body.c, k: body.k, code: body.code } : null;
   if (kind === 'new' || kind === 'make') return only('name', 'k') && typeof body.name === 'string' && goodKey(body.k) ? { name: clubName(body.name), k: body.k } : null;
   if (kind === 'code') {
     if (only('join') && goodKey(body.join)) return { join: body.join };
@@ -139,9 +155,66 @@ export function clubLeave(sql, k, now) {
   if (!clubExists(sql)) return { ok: true, empty: true };
   sql.exec('DELETE FROM club_members WHERE k = ?', k);
   sql.exec('DELETE FROM club_scores WHERE k = ?', k);
+  if (hasRoom(sql)) { sql.exec('DELETE FROM club_seen WHERE k = ?', k); sql.exec('DELETE FROM club_tables WHERE k = ?', k); }
   touch(sql, now);
   return { ok: true, empty: members(sql) === 0 };
 }
+// ---------- the club's room (CLUB_ROOM) ----------
+// club_seen: when each member's page last asked for the room (a member who asked with q: true is not kept).
+// club_tables: the tables members set: the game, the game's own four-letter code, who set it and when.
+// Both are trimmed on every room call, and go with the member (clubLeave) and with the club.
+const hasRoom = sql => sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'club_seen'").toArray().length > 0;
+function roomTables(sql, now) {
+  sql.exec('CREATE TABLE IF NOT EXISTS club_seen (k TEXT PRIMARY KEY, t INTEGER NOT NULL)');
+  sql.exec('CREATE TABLE IF NOT EXISTS club_tables (g TEXT NOT NULL, code TEXT NOT NULL, k TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (g, code))');
+  sql.exec('DELETE FROM club_seen WHERE t <= ?', now - CLUB_ROOM.hereMs);
+  for (const g of CLUB_ROOM.games) sql.exec('DELETE FROM club_tables WHERE g = ? AND t <= ?', g, now - (CLUB_ROOM.live.includes(g) ? CLUB_ROOM.liveMs : CLUB_ROOM.turnMs));
+  sql.exec(`DELETE FROM club_tables WHERE g NOT IN (${CLUB_ROOM.games.map(() => '?').join(',')})`, ...CLUB_ROOM.games);
+}
+/** A member's label in the room: two small numbers made from their key, which the page shows as two words ("Amber
+ * Otter"). Nobody types it, so there is nothing to moderate, and it says nothing about the person. The key never leaves. */
+export function roomLabel(k) {
+  const h = salt => { let x = 2166136261; for (const c of salt + k) x = Math.imul(x ^ c.charCodeAt(0), 16777619); x ^= x >>> 15; x = Math.imul(x, 2246822507); return (x ^ (x >>> 13)) >>> 0; };
+  return [h('a') % CLUB_ROOM.labels, h('b') % CLUB_ROOM.labels];
+}
+const isMember = (sql, k) => sql.exec('SELECT 1 FROM club_members WHERE k = ?', k).toArray().length > 0;
+/** The room, for a member: today's rows (as clubRead), who is here and the tables that are set. quiet: look without being listed. */
+export function clubRoom(sql, k, now, quiet = false) {
+  if (!clubExists(sql)) return { ok: false, why: 'none' };
+  if (!isMember(sql, k)) return { ok: false, why: 'member' };
+  roomTables(sql, now);
+  if (quiet) sql.exec('DELETE FROM club_seen WHERE k = ?', k);
+  else sql.exec('INSERT INTO club_seen (k, t) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t', k, now);
+  // A room in use is a club in use: its idle expiry moves on, at most once an hour (a page asks every half minute).
+  if (now - (Number(meta(sql, 'touched')) || 0) >= 3600_000) touch(sql, now);
+  const read = clubRead(sql, utcDay(now));
+  // Only members are listed (a seat that was left takes its rows with it), each by label, the asker marked.
+  const here = sql.exec('SELECT s.k FROM club_seen s JOIN club_members m ON m.k = s.k ORDER BY s.k').toArray().map(r => ({ w: roomLabel(r.k), ...(r.k === k ? { me: true } : {}) }));
+  const tables = sql.exec('SELECT g, code, k, t FROM club_tables ORDER BY t DESC, code').toArray().map(r => ({ g: r.g, code: r.code, w: roomLabel(r.k), t: r.t, ...(r.k === k ? { mine: true } : {}) }));
+  return { ...read, me: roomLabel(k), here, tables, now };
+}
+/** A member sets a table. One per member per game (a new one takes the old one's place); at most CLUB_ROOM.tables a club. */
+export function clubTable(sql, { k, g, code }, now) {
+  if (!clubExists(sql)) return { ok: false, why: 'none' };
+  if (!isMember(sql, k)) return { ok: false, why: 'member' };
+  roomTables(sql, now);
+  // A table another member already set under this code stays theirs: the page then just sits down at it.
+  if (sql.exec('SELECT 1 FROM club_tables WHERE g = ? AND code = ? AND k <> ?', g, code, k).toArray().length) return { ok: true };
+  sql.exec('DELETE FROM club_tables WHERE g = ? AND k = ?', g, k);
+  if (sql.exec('SELECT COUNT(*) AS c FROM club_tables').toArray()[0].c >= CLUB_ROOM.tables) return { ok: false, why: 'many' };
+  sql.exec('INSERT INTO club_tables (g, code, k, t) VALUES (?, ?, ?, ?)', g, code, k, now);
+  touch(sql, now);
+  return { ok: true };
+}
+/** A member takes their own table away. */
+export function clubUntable(sql, { k, code }, now) {
+  if (!clubExists(sql)) return { ok: false, why: 'none' };
+  if (!isMember(sql, k)) return { ok: false, why: 'member' };
+  roomTables(sql, now);
+  sql.exec('DELETE FROM club_tables WHERE code = ? AND k = ?', code, k);
+  return { ok: true };
+}
+
 /** Keep a member's best score of the day for a game. Only a member may post; the score was vouched for by the caller. */
 export function clubPut(sql, { g, k, id, n, s }, now) {
   if (!clubExists(sql)) return { ok: false, why: 'none' };
@@ -229,12 +302,12 @@ const hex = async value => Array.from(new Uint8Array(await crypto.subtle.digest(
 const cacheKey = async (code, day) => new Request(`https://games-lab-ai.cache/club/v${CLUB.cacheVersion}/${await hex(`club ${code}`)}/${day}`);
 export const clubObject = (env, code) => env.BOARD.get(env.BOARD.idFromName(`club:${code}`));
 const limited = async (env, name, key) => { try { return !(await env[name].limit({ key })).success; } catch (error) { console.error('limiter', error); return true; } };
-const FIXED = ['new', 'make', 'read', 'join', 'leave', 'score', 'remove'];
+const FIXED = ['new', 'make', 'read', 'join', 'leave', 'room', 'table', 'untable', 'score', 'remove'];
 
 // deps.cache is a Cache (caches.default in the Worker); deps.now is a clock for the tests.
 export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = {}) {
   const url = new URL(request.url), origin = request.headers.get('Origin');
-  const m = /^\/lab-api\/club\/(new|make|read|join|leave|score|remove|[A-Z0-9]{8})$/.exec(url.pathname);
+  const m = /^\/lab-api\/club\/(new|make|read|join|leave|room|table|untable|score|remove|[A-Z0-9]{8})$/.exec(url.pathname);
   // 'code' is the older shape, with the club's code in the path.
   let kind = m ? (FIXED.includes(m[1]) ? m[1] : 'code') : null, code = kind === 'code' ? m[1] : null;
   if (!kind || (code && !goodCode(code))) return json(404, { error: 'not found' }, origin);
@@ -272,6 +345,19 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
     const body = { name: out.name, members: out.members, day, rows: out.rows };
     if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${CLUB.cacheSeconds}` } })));
     return json(200, body, origin);
+  }
+  if (kind === 'room' || kind === 'table' || kind === 'untable') {
+    // The room is asked for every half minute by each member whose club card is open, so it has the looser limit that
+    // tables have (friends on one Wi-Fi share an address); setting a table is a write and has the boards' limit.
+    if (await limited(env, kind === 'room' ? 'TABLE_JOIN' : 'PER_IP', `club${kind === 'room' ? 'room' : 'table'}:${ip}`)) return json(429, { error: 'busy' }, origin);
+    let out;
+    try {
+      const club = clubObject(env, q.c);
+      out = kind === 'room' ? await club.clubRoom(q.k, now, q.quiet) : kind === 'table' ? await club.clubTable({ k: q.k, g: q.g, code: q.code }, now) : await club.clubUntable({ k: q.k, code: q.code }, now);
+    } catch (error) { console.error(error); return json(503, { error: 'club' }, origin); }
+    if (!out.ok) return out.why === 'none' ? json(404, { error: 'none' }, origin) : out.why === 'many' ? json(409, { error: 'many' }, origin) : json(403, { error: 'member' }, origin);
+    if (kind !== 'room') return json(200, { ok: true }, origin);
+    return json(200, { name: out.name, members: out.members, day: out.day, rows: out.rows, me: out.me, here: out.here, tables: out.tables, now: out.now }, origin);
   }
   // The same per-address limit as the boards, under its own keys. The address is the limiter's key only; it is not stored.
   const making = kind === 'new' || kind === 'make';

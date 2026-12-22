@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { CLUB, CODE, ALPHABET, newClubCode, clubName, validateClub, handleClub, clubExists } from '../src/club.mjs';
+import { CLUB, CLUB_ROOM, CODE, ALPHABET, newClubCode, clubName, validateClub, handleClub, clubExists, roomLabel } from '../src/club.mjs';
 import { handleBoard, RUN } from '../src/board.mjs';
 
 // Friends' clubs (club.mjs). The real Board class runs here (index.mjs with a stand-in for the platform base class, as in
@@ -463,4 +463,85 @@ test('make: after a lost count answer the first stub is dead, and the record is 
   const lost = await call(env, '/lab-api/club/make', { name: 'Stub', k: KEY(1) });
   assert.equal(lost.status, 200);
   assert.deepEqual(await call(env, '/lab-api/club/make', { name: 'Stub', k: KEY(1) }), lost);
+});
+
+// The club's room (lab-03k0, 2026-12-22): members see who is here and sit at tables other members set.
+test('room: members only; who is here by label; a quiet look is not listed; presence fades', async () => {
+  const env = fakeEnv(), code = (await call(env, '/lab-api/club/make', { name: 'Room crew', k: KEY(1) })).body.code;
+  await call(env, '/lab-api/club/join', { c: code, k: KEY(2) });
+  const room = (k, now = DAY1, more = {}) => call(env, '/lab-api/club/room', { c: code, k, ...more }, {}, now);
+  const a = await room(KEY(1));
+  assert.equal(a.status, 200);
+  assert.deepEqual(Object.keys(a.body).sort(), ['day', 'here', 'me', 'members', 'name', 'now', 'rows', 'tables']);
+  assert.deepEqual(a.body.here, [{ w: roomLabel(KEY(1)), me: true }]); assert.deepEqual(a.body.me, roomLabel(KEY(1)));
+  assert.ok(a.body.me.every(n => Number.isInteger(n) && n >= 0 && n < CLUB_ROOM.labels));
+  const b = await room(KEY(2), DAY1 + 10_000);
+  assert.equal(b.body.here.length, 2); assert.equal(b.body.here.filter(h => h.me).length, 1);
+  assert.ok(!JSON.stringify(b.body).includes(KEY(1)) && !JSON.stringify(b.body).includes(KEY(2)), 'no member key leaves');
+  // Not a member: nothing, and nothing kept. No club: none.
+  assert.deepEqual(await room(KEY(3)), { status: 403, body: { error: 'member' } });
+  assert.deepEqual(await call(env, '/lab-api/club/room', { c: 'ZZZZZZZZ', k: KEY(1) }), { status: 404, body: { error: 'none' } });
+  assert.equal(clubExists(env.BOARD.get('club:ZZZZZZZZ').ctx.storage.sql), false);
+  // A quiet look sees the room and is not in it; it also takes an earlier listing away.
+  const q = await room(KEY(1), DAY1 + 20_000, { q: true });
+  assert.deepEqual(q.body.here, [{ w: roomLabel(KEY(2)) }]);
+  // Presence fades after CLUB_ROOM.hereMs without a call.
+  const later = await room(KEY(1), DAY1 + 10_000 + CLUB_ROOM.hereMs + 1);
+  assert.deepEqual(later.body.here, [{ w: roomLabel(KEY(1)), me: true }]);
+  for (const bad of [{ c: code }, { c: code, k: KEY(1), q: false }, { c: code, k: KEY(1), n: 'Ada' }, { c: 'bad', k: KEY(1) }]) assert.equal((await call(env, '/lab-api/club/room', bad)).status, 400, JSON.stringify(bad));
+  // A member who leaves is no longer listed, at once.
+  await room(KEY(2), DAY1 + 200_000); await call(env, '/lab-api/club/leave', { c: code, k: KEY(2) }, {}, DAY1 + 200_001);
+  assert.equal((await room(KEY(1), DAY1 + 200_002)).body.here.length, 1);
+  // The room is limited as a table join is, not as a write.
+  assert.ok(env.keys.some(k => k.startsWith('clubroom:')));
+});
+
+test('room tables: a member sets one per game, others see it and whose it is; live tables go sooner; a cap per club', async () => {
+  const env = fakeEnv(), code = (await call(env, '/lab-api/club/make', { name: 'Tables', k: KEY(1) })).body.code;
+  for (let i = 2; i <= 8; i++) await call(env, '/lab-api/club/join', { c: code, k: KEY(i) });
+  const set = (k, g, tcode, now = DAY1) => call(env, '/lab-api/club/table', { c: code, k, g, code: tcode }, {}, now);
+  const room = async (k, now = DAY1) => (await call(env, '/lab-api/club/room', { c: code, k, q: true }, {}, now)).body;
+  assert.deepEqual(await set(KEY(1), 'pitch', 'ABCD'), { status: 200, body: { ok: true } });
+  assert.deepEqual((await room(KEY(2))).tables, [{ g: 'pitch', code: 'ABCD', w: roomLabel(KEY(1)), t: DAY1 }]);
+  assert.equal((await room(KEY(1))).tables[0].mine, true);
+  // A second table for the same game takes the first one's place; another game is another table.
+  await set(KEY(1), 'pitch', 'WXYZ', DAY1 + 1); await set(KEY(1), 'duel', 'DUEL', DAY1 + 2);
+  assert.deepEqual((await room(KEY(2), DAY1 + 3)).tables.map(t => `${t.g}/${t.code}`), ['duel/DUEL', 'pitch/WXYZ']);
+  // The same code announced by a friend who sat down stays the setter's.
+  await set(KEY(2), 'pitch', 'WXYZ', DAY1 + 4);
+  assert.deepEqual((await room(KEY(2), DAY1 + 5)).tables.find(t => t.code === 'WXYZ').w, roomLabel(KEY(1)));
+  // Not a member, an unknown game, a malformed code.
+  assert.equal((await set(KEY(9), 'pitch', 'ABCD')).status, 403);
+  for (const [g, c] of [['pisti', 'ABCD'], ['constructor', 'ABCD'], ['pitch', 'abcd'], ['pitch', 'ABCDE']]) assert.equal((await set(KEY(1), g, c)).status, 400, `${g} ${c}`);
+  // A live game's table (a relay or race room keeps nothing) is shown for CLUB_ROOM.liveMs; a turn-based one for a day.
+  const t1 = DAY1 + 2 + CLUB_ROOM.liveMs;
+  assert.deepEqual((await room(KEY(2), t1)).tables.map(t => t.g), ['pitch']);
+  assert.deepEqual((await room(KEY(2), DAY1 + 1 + CLUB_ROOM.turnMs)).tables, []);
+  // At most CLUB_ROOM.tables a club.
+  const t2 = DAY1 + 3 * 86400_000;
+  for (let i = 1; i <= CLUB_ROOM.tables; i++) assert.equal((await set(KEY(i), 'pair', `AAA${'ABCDEFGH'[i]}`, t2)).status, 200);
+  assert.deepEqual(await set(KEY(7), 'pair', 'ZZZZ', t2), { status: 409, body: { error: 'many' } });
+  // The setter takes their own away; nobody else can. Leaving the club takes a member's tables with them.
+  await call(env, '/lab-api/club/untable', { c: code, k: KEY(2), code: 'AAAB' }, {}, t2);
+  assert.equal((await room(KEY(1), t2)).tables.length, CLUB_ROOM.tables);
+  await call(env, '/lab-api/club/untable', { c: code, k: KEY(1), code: 'AAAB' }, {}, t2);
+  assert.equal((await room(KEY(1), t2)).tables.length, CLUB_ROOM.tables - 1);
+  await call(env, '/lab-api/club/leave', { c: code, k: KEY(2) }, {}, t2);
+  assert.equal((await room(KEY(1), t2)).tables.length, CLUB_ROOM.tables - 2);
+  // What is stored for the room: keys and times, a game and a code. Nothing typed, no address.
+  const sql = env.BOARD.get(`club:${code}`).ctx.storage.sql;
+  assert.deepEqual(Object.keys(sql.exec('SELECT * FROM club_tables').toArray()[0]).sort(), ['code', 'g', 'k', 't']);
+  assert.deepEqual(Object.keys(sql.exec('SELECT * FROM club_seen').toArray()[0] ?? { k: 0, t: 0 }).sort(), ['k', 't']);
+});
+
+test('room: a club that is used through its room does not expire, and its alarm is not set again on every call', async () => {
+  const env = fakeEnv(), code = (await call(env, '/lab-api/club/make', { name: 'Kept', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`), st = storageOf(club);
+  let sets = 0; const real = st.setAlarm; st.setAlarm = async at => { sets++; return real(at); };
+  for (let i = 0; i < 20; i++) await call(env, '/lab-api/club/room', { c: code, k: KEY(1) }, {}, DAY1 + 60_000 + i * 30_000);
+  assert.ok(sets <= 1, `the alarm was set ${sets} times in ten minutes of asking`);
+  // Twenty-nine days of asking once a day, then the alarm: the club is still there.
+  for (let d = 1; d <= 40; d++) await call(env, '/lab-api/club/room', { c: code, k: KEY(1) }, {}, DAY1 + d * 86400_000);
+  const realNow = Date.now; Date.now = () => DAY1 + 40 * 86400_000 + 1000;
+  try { await club.alarm(); } finally { Date.now = realNow; }
+  assert.equal(clubExists(st.sql), true);
 });
