@@ -2,7 +2,7 @@ import test from 'node:test';
 import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
-import { roomRead, setTable, removeTable, ROOM_GAMES, labelWords } from '../experiments/kit/clubroom.js';
+import { roomRead, setTable, removeTable, ROOM_GAMES, labelWords } from '../experiments/today/clubroom.js';
 import { renderRoom, residents } from '../experiments/today/room.js';
 import { model } from '../experiments/today/pulse.js';
 import { startClubs } from '../experiments/today/clubs.js';

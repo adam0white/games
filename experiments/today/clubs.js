@@ -71,7 +71,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   function setPulse(value) { pulse = value; rooms?.repaint?.(); }
   async function loadRooms() {
     try {
-      const [{ startRooms }, { roomRead }] = await Promise.all([import('./room.js'), import('../kit/clubroom.js')]);
+      const [{ startRooms }, { roomRead }] = await Promise.all([import('./room.js'), import('./clubroom.js')]);
       rooms = startRooms(doc, { t, num, roomRead, getPulse: () => pulse, awaitingInvite: () => quietInvite });
     } catch { /* An older offline copy can still show the public club boards. */ }
   }

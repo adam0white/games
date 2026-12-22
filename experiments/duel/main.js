@@ -1283,6 +1283,6 @@ menu();
 // A friend's link joins their room. A first visit (no match played on this phone) stops on the friend card with the room's
 // code in the Join field, the recording notice and its switch beside it: Join opens the room, and a waiting host's match
 // and the recorder start only after that tap (lab-7rr; before, the guest played without seeing the menu or the notice).
-// host=1 (a table this player set in a club's room, kit/clubroom.js): the same link, arriving as the room's host.
+// host=1 (a table this player set in a club's room, today/clubroom.js): the same link, arriving as the room's host.
 { const code = codeFromLink(); if (code) { linkCode = code; linkRole = query.get('host') === '1' ? 'host' : 'guest'; if (save.matches > 0) openFriend(code, linkRole); else invitedTo(code); } }
 requestAnimationFrame(frame);

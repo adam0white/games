@@ -1,5 +1,5 @@
 // A club's tables use the same links as a friend would open. Keep codes out of button text.
-import { ROOM_GAMES, labelWords, setTable, removeTable } from '../kit/clubroom.js';
+import { ROOM_GAMES, labelWords, setTable, removeTable } from './clubroom.js';
 import { clubs } from '../kit/club.js';
 import { newCode } from '../kit/room.js';
 import { fnv1a } from '../kit/seed.js';

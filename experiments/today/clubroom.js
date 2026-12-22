@@ -1,6 +1,6 @@
 // A club room lists tables. The games still own their seats and connections.
-import { CLUB_NAME } from './club.js';
-import { TABLES } from '../today/words.js';
+import { CLUB_NAME } from '../kit/club.js';
+import { TABLES } from './words.js';
 
 export const ROOM_GAMES = [
   { g: 'pitch', href: code => `/small/pitch/?room=${code}` },
