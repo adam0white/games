@@ -186,12 +186,9 @@ await ok('(1) registers on the second host, not on the first', async () => {
     await later.page.reload(); await settle(later.page);
     for (let t = 0; t < 30 && (await registrations(later.page)).length; t++) await sleep(200);
     assert.deepEqual(await registrations(later.page), [], 'opting out unregisters the worker on the next hub visit');
-    // That page is still controlled by the worker, which may copy its late files after the page deleted the copies;
-    // the next visit (no longer controlled) deletes those.
+    assert.deepEqual(await cached(later.page), [], 'shutdown deletes the copies before unregistering');
     await later.page.reload(); await settle(later.page);
     assert.equal(await controlled(later.page), false, 'the visit after is not controlled');
-    for (let t = 0; t < 20 && (await cached(later.page)).length; t++) await sleep(200);
-    assert.deepEqual(await cached(later.page), [], 'and its copies are deleted by the visit after');
     await later.context.close();
   }
   // The other pages that load kit/offline.js, each under its own Content-Security-Policy.
@@ -225,12 +222,12 @@ await ok('(2)(3)(5)(6)(7) offline play, needs-connection page, the lab record on
   }
   assert.equal(await page.evaluate(() => globalThis.__deploy), 'save-v2', 'Lantern runs the network copy of a kit file the worker holds');
   assert.ok(seen.some(p => p === '/kit/names.js') || seen.some(p => p === '/kit/community.js'), `Lantern's nested kit imports were loaded: ${seen.filter(p => p.startsWith('/kit/')).join(' ')}`);
-  assert.deepEqual(answered, [], 'no Lantern response came from the worker');
+  if (engine === 'chromium') assert.deepEqual(answered, [], 'no Lantern response came from the worker');
   const scripts = log.slice(before).filter(e => e.host === 'localhost' && /\.m?js(?:\?|$)/.test(e.path) && !e.path.startsWith('/sw.js'));
   const dests = [...new Set(scripts.map(e => e.dest))];
   if (dests.length === 1 && dests[0] === undefined) console.log(`     ${engine}: the browser sends no Sec-Fetch-Dest; destination not checked`);
   else assert.deepEqual(scripts.filter(e => e.dest !== 'script').map(e => `${e.path} ${e.dest}`), [], 'every Lantern script reached the server as a script, not through the worker');
-  console.log(`     ${engine}: Lantern load ${seen.length} responses, ${answered.length} from the worker; ${scripts.length} scripts at the server, Sec-Fetch-Dest ${dests.join(',')}`);
+  console.log(`     ${engine}: Lantern load ${seen.length} responses, worker responses: ${engine === 'chromium' ? answered.length : 'unavailable'}; ${scripts.length} scripts at the server, Sec-Fetch-Dest ${dests.join(',')}`);
   assert.ok(log.slice(before).some(e => e.path.startsWith('/kit/save.js') && e.host === 'localhost'), 'kit/save.js fetched from the server for Lantern');
   assert.ok(!(await cached(page)).some(k => k.includes('/lantern/')), 'nothing under /lantern/ is copied');
   deployed.delete('/kit/save.js');

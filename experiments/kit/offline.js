@@ -45,32 +45,70 @@ export function allowed(loc = globalThis.location, nav = globalThis.navigator, s
   return siteHost(loc, nav, store) && mine !== '0' && ((on && byDefault(nav)) || mine === '1');
 }
 
+async function bounded(work, ms = 15000) {
+  let timer;
+  try {
+    return await Promise.race([work, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Offline worker timed out')), ms);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+async function register() {
+  const sw = navigator.serviceWorker;
+  const reg = await bounded(sw.register(SCRIPT, { scope: '/' }));
+  if (!reg.active) await bounded(sw.ready);
+  if (!reg.active || !allowed()) throw new Error('Offline worker unavailable');
+  return reg;
+}
+
+export let cleanupFailed = false;
 async function run() {
   if (!siteHost()) return;
   const sw = navigator.serviceWorker;
   if (!sw) return;
   if (!ON || optedOut()) {
-    const reg = await sw.getRegistration('/');
-    if (reg && new URL(reg.active?.scriptURL || reg.installing?.scriptURL || reg.waiting?.scriptURL || location.origin).pathname === SCRIPT) await reg.unregister();
-    // Unregistering keeps the copies; they go too (the cache names kit/sw.js uses).
-    if (globalThis.caches) for (const name of await caches.keys()) if (name.startsWith('pp-offline-')) await caches.delete(name);
+    cleanupFailed = true;
+    const reg = await bounded(sw.getRegistration('/'));
+    const worker = reg?.active || reg?.installing || reg?.waiting;
+    if (worker && new URL(worker.scriptURL).pathname === SCRIPT) {
+      if (!reg.active) await bounded(sw.ready);
+      await request(reg, { type: 'shutdown' });
+      if (!await bounded(reg.unregister())) throw new Error('Offline worker still registered');
+    }
+    // Also remove orphaned copies when no registration remains.
+    if (globalThis.caches) for (const name of await caches.keys()) {
+      if (name.startsWith('pp-offline-') && !await caches.delete(name)) throw new Error('Offline cleanup failed');
+    }
+    cleanupFailed = false;
     return;
   }
   if (!allowed()) return;
-  // A cached page still runs this module. Let the installed worker serve it without starting a registration offline.
-  if (navigator.onLine === false) return;
-  await sw.register(SCRIPT, { scope: '/' });
-  const reg = await sw.ready;
+  // A cached page can use its active worker without registering offline.
+  if (navigator.onLine === false) {
+    if (!(await bounded(sw.getRegistration('/')))?.active) throw new Error('Offline worker unavailable');
+    return;
+  }
+  const reg = await register();
   const urls = [location.href, ...performance.getEntriesByType('resource').map(entry => entry.name)]
     .filter(url => { try { return new URL(url).origin === location.origin; } catch { return false; } });
-  reg.active?.postMessage({ type: 'warm', page: location.href, urls: [...new Set(urls)] });
+  reg.active.postMessage({ type: 'warm', page: location.href, urls: [...new Set(urls)] });
 }
 
-// This browser's own choice, from the root page's Settings sheet: '1' keeps copies (also where they are not on by default,
-// Safari and Firefox), '0' keeps none and deletes the ones there are. Acts at once.
-export function setOffline(want, store = storage()) {
-  try { store?.setItem('kit:offline', want ? '1' : '0'); } catch {}
-  return run().catch(() => {});
+// Keep the existing preference key. Settings can retry a failed registration or cleanup.
+export async function setOffline(want, store = storage()) {
+  const previous = choice(store);
+  store.setItem('kit:offline', want ? '1' : '0');
+  if (allowed() !== want) throw new Error('Offline preference unavailable');
+  try { await run(); } catch (error) {
+    // A failed opt-in should not silently turn copying on at the next visit.
+    // Keep an opt-out even when cleanup fails so the next visit retries it.
+    if (want && choice(store) === '1') {
+      if (previous == null) store.removeItem('kit:offline');
+      else store.setItem('kit:offline', previous);
+    }
+    throw error;
+  }
 }
 
 // Catch the browser's one-use offer before the lazy Settings sheet opens. No storage or recording.
@@ -89,31 +127,56 @@ export async function promptInstall() {
 }
 
 export const copiesAvailable = () => ON && siteHost() && !!navigator.serviceWorker;
+async function request(reg, message, retry = message.type !== 'keep') {
+  const sw = navigator.serviceWorker, active = reg.active;
+  if (!active || new URL(active.scriptURL).pathname !== SCRIPT) throw new Error('Offline worker unavailable');
+  const { port1, port2 } = new MessageChannel();
+  let changed;
+  try {
+    const answer = await bounded(new Promise((resolve, reject) => {
+      // The previous v1 worker understands warm only. On upgrade it becomes
+      // redundant even when the registering page has no controller yet.
+      changed = () => { if (reg.active && reg.active !== active) resolve(null); };
+      if (retry) {
+        sw.addEventListener('controllerchange', changed);
+        active.addEventListener('statechange', changed);
+      }
+      port1.onmessage = ({ data }) => data ? resolve(data) : reject(new Error('Copy unavailable'));
+      active.postMessage(message, [port2]);
+    }), message.type === 'keep' ? 120000 : 15000);
+    if (answer) return answer;
+  } finally {
+    if (retry) {
+      sw.removeEventListener('controllerchange', changed);
+      active.removeEventListener('statechange', changed);
+    }
+    port1.close();
+  }
+  if (message.type !== 'shutdown' && !allowed()) throw new Error('Offline disabled');
+  return request(reg, message, false);
+}
+
 export async function copies(href) {
   if (!copiesAvailable() || !allowed()) throw new Error('Offline disabled');
-  const { port1, port2 } = new MessageChannel();
-  let timer, closed = false;
-  try {
-    return await new Promise((resolve, reject) => {
-      const fail = () => reject(new Error('Copy unavailable'));
-      timer = setTimeout(fail, href ? 120000 : 15000);
-      port1.onmessage = ({ data }) => data ? resolve(data) : fail();
-      navigator.serviceWorker.ready.then(({ active }) => {
-        if (closed || !active || new URL(active.scriptURL).pathname !== SCRIPT || !allowed()) return fail();
-        active.postMessage({ type: href ? 'keep' : 'inventory', href }, [port2]);
-      }).catch(fail);
-    });
-  } finally { closed = true; clearTimeout(timer); port1.close(); }
+  let reg = await bounded(navigator.serviceWorker.getRegistration('/'));
+  if (!reg?.active && allowed() && navigator.onLine !== false) reg = await register();
+  if (!reg?.active) throw new Error('Offline worker unavailable');
+  if (!allowed()) throw new Error('Offline disabled');
+  return request(reg, { type: href ? 'keep' : 'inventory', href });
 }
 
 if (globalThis.document && siteHost() && ['/', '/today/', '/party/', '/small/', '/you/'].includes(location.pathname)) {
+  const room = location.pathname !== '/you/';
+  const changed = () => dispatchEvent(new Event('picnic-install'));
+  addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    if (room) { offer = event; changed(); }
+  });
   if (!document.querySelector('link[rel="manifest"]')) {
     const link = document.createElement('link'); link.rel = 'manifest'; link.href = MANIFEST; document.head.append(link);
   }
   // /you/ allows no workers in its CSP. Only rooms have a Settings sheet.
-  if (location.pathname !== '/you/') {
-    const changed = () => dispatchEvent(new Event('picnic-install'));
-    addEventListener('beforeinstallprompt', event => { event.preventDefault(); offer = event; changed(); });
+  if (room) {
     addEventListener('appinstalled', () => { installed = true; offer = null; changed(); });
     const go = () => run().catch(() => {});
     // After load, so registering and copying never compete with the page's own first files.

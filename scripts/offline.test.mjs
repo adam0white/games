@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { siteName } from '../experiments/all/site.js';
 import { createHandler, SW_HEADERS } from '../src/worker.mjs';
 import { playOnlyPaths, reservedPaths, movePath, secondHost, playHost } from '../worker-settings.mjs';
 import { offlineGames } from './offline-games.mjs';
@@ -242,17 +245,30 @@ test('a copy only replaces another with an answer of the right type', () => {
 
 // The fetch handler run in node:vm with a stand-in for the service worker globals. Each call to worker() is a fresh
 // worker (a restart): nothing kept in memory survives, the cache does.
-function worker({ cache = new Map(), clients = {}, net, script = enabled, quota, userAgent = '' } = {}) {
+function worker({ cache = new Map(), clients = {}, net, script = enabled, quota, hasCache = true, onPut, remove } = {}) {
   const listeners = {}, fetched = [], deleted = [];
   let unregistered = false;
   const basic = res => { Object.defineProperty(res, 'type', { value: 'basic' }); return res; };
   const keyOf = key => typeof key === 'string' ? key : key.url;
   const box = {
-    self: { addEventListener: (type, fn) => { listeners[type] = fn; }, location: new URL(SITE), registration: { unregister: async () => { unregistered = true; } }, skipWaiting: async () => {}, navigator: { language: 'en', userAgent, storage: { estimate: async () => ({ quota }) } },
+    self: { addEventListener: (type, fn) => { listeners[type] = fn; }, location: new URL(SITE), registration: { unregister: async () => { unregistered = true; } }, skipWaiting: async () => {}, navigator: { language: 'en', storage: { estimate: async () => ({ quota }) } },
       clients: { get: async id => clients[id] ?? null } },
-    caches: { open: async () => ({ match: async key => cache.get(keyOf(key))?.clone(), put: async (key, res) => { cache.set(keyOf(key), res); }, keys: async () => [...cache.keys()], delete: async key => cache.delete(keyOf(key)) }), keys: async () => ['pp-offline-v1', 'games-rope-v1'], delete: async name => deleted.push(name) },
+    caches: {
+      has: async () => hasCache,
+      open: async () => {
+        hasCache = true;
+        return {
+          match: async key => cache.get(keyOf(key))?.clone(),
+          put: async (key, res) => { await onPut?.(keyOf(key), res); cache.set(keyOf(key), res); },
+          keys: async () => [...cache.keys()].map(url => new Request(url)),
+          delete: async key => cache.delete(keyOf(key)),
+        };
+      },
+      keys: async () => hasCache ? ['pp-offline-v1', 'games-rope-v1'] : ['games-rope-v1'],
+      delete: remove ?? (async name => { deleted.push(name); hasCache = false; cache.clear(); return true; }),
+    },
     fetch: async (req, init) => { const url = keyOf(req); fetched.push(url); const res = await net(url, req, init); return basic(res); },
-    URL, Response, Headers, Request, setTimeout, Promise,
+    URL, Response, Headers, Request, setTimeout, Promise, AbortController, Blob, crypto,
   };
   vm.runInNewContext(script, box, { filename: 'sw.js' });
   const later = [];
@@ -262,9 +278,9 @@ function worker({ cache = new Map(), clients = {}, net, script = enabled, quota,
     listeners.fetch({ request, clientId, resultingClientId, respondWith: p => { answer = Promise.resolve(p); }, waitUntil: p => later.push(p) });
     return answer;
   };
-  async function dispatch(type, data) {
+  async function dispatch(type, data, source = { type: 'window', url: SITE + '/' }) {
     let answer, work;
-    listeners[type]({ data, ports: [{ postMessage: result => { answer = result; } }], waitUntil: p => { work = p; } });
+    listeners[type]({ data, source, ports: [{ postMessage: result => { answer = result; } }], waitUntil: p => { work = p; } });
     await work; return answer;
   }
   return { send, fetched, cache, dispatch, deleted, get unregistered() { return unregistered; }, settle: async () => { while (later.length) await later.shift(); await new Promise(r => setTimeout(r, 10)); } };
@@ -272,65 +288,6 @@ function worker({ cache = new Map(), clients = {}, net, script = enabled, quota,
 const js = (body, more = {}) => new Response(body, { headers: { 'Content-Type': 'text/javascript', ...more } });
 const html = body => new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const stored = (body, type = 'text/javascript') => new Response(body, { headers: { 'Content-Type': type, 'X-Offline-At': String(Date.now() - 2 * 86400000) } });
-
-// lab-wxtv: an existing v1 copy must not become an online cache-first path.
-const safari = 'Macintosh AppleWebKit/605.1.15 Version/18 Safari/605.1.15';
-function tagged(body, tag = '"old"', type = 'text/javascript') {
-  return new Response(body, { headers: { 'Content-Type': type, ETag: tag, 'X-Offline-Size': String(body.length) } });
-}
-test('WebKit revalidates navigation and exact file URLs, even after a 304 on the page', async () => {
-  for (const userAgent of [safari, 'iPhone AppleWebKit/605.1.15 CriOS/140 Mobile Safari/604']) {
-    const cache = new Map([[SITE + '/vine/', tagged('page', '"html"', 'text/html')], [SITE + '/vine/a.js?v=2', tagged('script', 'W/"2"')]]);
-    const requests = [];
-    const w = worker({ userAgent, cache, net: (url, req, init) => {
-      requests.push([url, init?.headers.get('If-None-Match'), init?.cache, init?.mode]);
-      return init ? new Response(null, { status: 304 }) : js('uncached');
-    } });
-    assert.equal(await (await w.send({ path: '/vine/?daily=1', mode: 'navigate', resultingClientId: 'V' })).text(), 'page');
-    for (let i = 0; i < 2; i++) assert.equal(await (await w.send({ path: '/vine/a.js?v=2', clientId: 'V' })).text(), 'script');
-    assert.equal(await (await w.send({ path: '/vine/a.js?v=3', clientId: 'V' })).text(), 'uncached');
-    assert.deepEqual(requests, [
-      [SITE + '/vine/?daily=1', '"html"', 'no-store', 'same-origin'],
-      ...Array(2).fill([SITE + '/vine/a.js?v=2', 'W/"2"', 'no-store', 'same-origin']),
-      [SITE + '/vine/a.js?v=3', undefined, undefined, undefined],
-    ]);
-  }
-});
-
-test('only a validated 304 may return old bytes online. A cache-first mutation fails this assertion', async () => {
-  async function changed(script) {
-    const cache = new Map([[SITE + '/vine/', tagged('old page', '"html"', 'text/html')], [SITE + '/vine/main.js', tagged('stale')]]);
-    const w = worker({ userAgent: safari, cache, script, net: url => url.endsWith('/') ? html('new page') : tagged('fresh', '"new"') });
-    const response = await w.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'V' });
-    assert.equal(await response.text(), 'new page');
-    const file = await w.send({ path: '/vine/main.js', clientId: 'V' });
-    assert.equal(await file.text(), 'fresh', 'stale file served without a 304');
-    await w.settle();
-    assert.equal(await cache.get(SITE + '/vine/main.js').clone().text(), 'fresh');
-  }
-  await changed(enabled);
-  await assert.rejects(changed(enabled.replace('if (res.status !== 304) return res;', "if (req.mode !== 'navigate') return copy; if (res.status !== 304) return res;")), /stale file served without a 304/);
-});
-
-test('WebKit online errors and redirects pass through, network rejection fails, and other engines use native fetch', async () => {
-  for (const userAgent of [safari, 'AppleWebKit/537.36 Chrome/140 Safari/537.36', 'Gecko/20100101 Firefox/140']) {
-    const cache = new Map([[SITE + '/vine/main.js', tagged('stale')]]);
-    let status;
-    const w = worker({ cache, userAgent, net: (url, req, init) => {
-      if (url.endsWith('/')) return html('page');
-      assert.equal(init?.headers.get('If-None-Match'), userAgent === safari ? '"old"' : undefined);
-      if (!status) throw new TypeError('network');
-      return new Response('answer', { status });
-    } });
-    await w.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'V' });
-    const file = () => w.send({ path: '/vine/main.js', clientId: 'V' });
-    for (status of [302, 404, 500]) assert.equal((await file()).status, status);
-    status = 0; await assert.rejects(file(), /network/);
-    assert.equal(w.send({ path: '/lantern/', mode: 'navigate', resultingClientId: 'L' }), null);
-    assert.equal(w.send({ path: '/kit/save.js', clientId: 'L' }), null);
-    assert.equal(await cache.get(SITE + '/vine/main.js').clone().text(), 'stale');
-  }
-});
 
 test('a Lantern page: the worker answers none of its requests, nested imports included', async () => {
   const w = worker({ net: async url => url.endsWith('/') ? html('lantern') : js('x') });
@@ -417,18 +374,27 @@ test('on by default only in Chrome-family browsers; Safari, iOS browsers and Fir
 async function hub(path, { host = secondHost, on = true, standalone = false } = {}) {
   const src = readFileSync('experiments/kit/offline.js', 'utf8').replace(/^export /gm, '').replace(/const ON = (?:true|false);/, 'const ON = ' + on + ';');
   const events = {}, links = [], calls = [];
-  const active = { scriptURL: SITE + '/sw.js', postMessage: () => calls.push('warm') };
+  const active = Object.assign(new EventTarget(), {
+    scriptURL: SITE + '/sw.js',
+    postMessage(message, ports) { calls.push(message.type); ports?.[0].postMessage(true); },
+  });
   const reg = { active, unregister: async () => calls.push('unregister') };
   const box = {
     location: new URL('https://' + host + path), URL, Event, performance: { getEntriesByType: () => [] },
-    navigator: { userAgent: 'Chrome/140', standalone, serviceWorker: { ready: Promise.resolve(reg), register: async () => calls.push('register'), getRegistration: async () => reg } },
+    navigator: { userAgent: 'Chrome/140', standalone, serviceWorker: Object.assign(new EventTarget(), {
+      ready: Promise.resolve(reg), register: async () => { calls.push('register'); return reg; }, getRegistration: async () => reg,
+    }) },
+    localStorage: new Map(), MessageChannel, setTimeout, clearTimeout,
     caches: { keys: async () => ['pp-offline-v1', 'games-rope-v1'], delete: async key => calls.push(key) },
     document: { querySelector: () => null, createElement: () => ({}), head: { append: link => links.push(link.href) } },
     addEventListener: (type, fn) => { events[type] = fn; }, dispatchEvent() {},
   };
+  box.localStorage.getItem = box.localStorage.get;
+  box.localStorage.setItem = box.localStorage.set;
+  box.localStorage.removeItem = box.localStorage.delete;
   vm.runInNewContext(src, box);
   await events.load?.();
-  return { events, links, calls, box };
+  return { events, links, calls, box, reg };
 }
 test('only rooms register, You only links, and ON=false removes only the site registration and copies', async () => {
   for (const path of ['/', '/party/', '/today/', '/small/', '/you/']) {
@@ -439,7 +405,7 @@ test('only rooms register, You only links, and ON=false removes only the site re
     assert.deepEqual(old.links, []); assert.deepEqual(old.calls, []);
   }
   for (const path of ['/lantern/', '/move', '/move/']) assert.deepEqual((await hub(path)).links, []);
-  assert.deepEqual((await hub('/', { on: false })).calls, ['unregister', 'pp-offline-v1']);
+  assert.deepEqual((await hub('/', { on: false })).calls, ['shutdown', 'unregister', 'pp-offline-v1']);
 });
 
 test('install is manual, one use, and hidden in standalone or after installation', async () => {
@@ -462,10 +428,19 @@ test('install is manual, one use, and hidden in standalone or after installation
 const indexPath = SITE + '/kit/offline-games.json';
 const games = offlineGames('experiments');
 const vine = games.find(game => game.href === '/vine/');
-const bundle = game => [...game.start, ...game.extra];
+const bundle = game => Object.keys(game.files);
 const index = (entries = games) => new Response(JSON.stringify(entries), { headers: { 'Content-Type': 'application/json' } });
-const gameNet = url => url === indexPath ? index() : url.endsWith('/') ? html('page') :
-  url.endsWith('.css') ? new Response('body{}', { headers: { 'Content-Type': 'text/css' } }) : js('script');
+function gameNet(url) {
+  if (url === indexPath) return index();
+  const path = new URL(url).pathname;
+  const body = readFileSync(join('experiments', path === '/' ? '/all/' : path, path.endsWith('/') ? 'index.html' : ''));
+  if (path.endsWith('/')) return html(body);
+  if (path.endsWith('.css')) return new Response(body, { headers: { 'Content-Type': 'text/css' } });
+  if (path.endsWith('.svg')) return new Response(body, { headers: { 'Content-Type': 'image/svg+xml' } });
+  return js(body);
+}
+const keepVine = { type: 'keep', href: vine.href };
+const inventory = { type: 'inventory' };
 
 test('the build lists solo games in order, including exact asset URLs and shared dependencies', () => {
   assert.match(readFileSync('scripts/build.mjs', 'utf8'), /offline-games\.json.*offlineGames\('dist'\)/);
@@ -473,11 +448,11 @@ test('the build lists solo games in order, including exact asset URLs and shared
   assert.deepEqual(paths.slice(0, 6), ['/ant-promotion/', '/kitchen/', '/cinderhill/', '/exile/', '/defence/', '/fox/']);
   assert.equal(paths.length, 29);
   for (const game of games) {
-    assert.equal(game.start[0], game.href);
+    assert.equal(bundle(game)[0], game.href);
     assert.equal(nav(game.href), 'page');
     for (const path of bundle(game).slice(1)) assert.equal(ask(path), 'file', path);
   }
-  assert.ok(vine.start.includes('/kit/community.js'));
+  assert.ok(bundle(vine).includes('/kit/community.js'));
   const files = path => bundle(games.find(g => g.href === path));
   assert.ok(files('/small/night-splitlight/').includes('/kit/drag.js?v=2'));
   assert.ok(files('/ducklings/').includes('/ducklings/sim.js?v=8'));
@@ -487,14 +462,44 @@ test('the build lists solo games in order, including exact asset URLs and shared
   assert.ok(files('/exile/').includes('/exile/Build/webgl.wasm.unityweb'));
 });
 
-test('upgrade preserves v1 copies, inventory measures only held bytes, OFF removes only our cache', async () => {
-  const cache = new Map(vine.start.map(p => [SITE + p, new Response('v1', { headers: { 'X-Offline-Size': '2' } })]));
-  assert.equal(sw.CACHE, 'pp-offline-v1');
+test('upgrade from origin/main refreshes v1 Settings, keeps played files and retries an unanswered inventory on activation', async () => {
+  const show = ref => execFileSync('git', ['show', ref + ':experiments/kit/sw.js'], { encoding: 'utf8' });
+  // Once main includes this feature, keep exercising the same pre-feature worker.
+  let script = show('origin/main');
+  if (script.includes('offline-games.json')) script = show('efe24a8aaca8a214c14a9c30b4f96f261a79fd70');
+  const shell = ['/all/extras.js', '/all/rooms.js', '/kit/offline.js', '/all/rooms.css', '/you/'];
+  const old = worker({ script, net: url => {
+    const res = gameNet(url);
+    return shell.includes(new URL(url).pathname) ? new Response('old UI', { headers: res.headers }) : res;
+  } });
+  await old.dispatch('install'); await old.dispatch('activate');
+  await old.dispatch('message', { type: 'warm', page: SITE + vine.href, urls: bundle(vine).map(path => SITE + path) });
+  const { cache } = old, original = cache.get(SITE + vine.href);
+  assert.ok(original); assert.ok(!cache.has(indexPath));
+  for (const path of shell) assert.equal(await cache.get(SITE + path).clone().text(), 'old UI');
   const w = worker({ cache, net: gameNet });
+  const { box, reg } = await hub('/');
+  const first = reg.active, asked = Promise.withResolvers();
+  first.postMessage = async message => {
+    assert.equal(await old.dispatch('message', message), undefined);
+    asked.resolve();
+  };
+  const pending = box.copies();
+  await asked.promise;
   await w.dispatch('install'); await w.dispatch('activate');
-  assert.deepEqual(w.deleted, []); assert.equal(await cache.get(SITE + '/vine/').clone().text(), 'v1');
-  const report = await w.dispatch('message', { type: 'inventory' });
+  assert.equal(sw.CACHE, 'pp-offline-v1');
+  assert.deepEqual(w.deleted, []); assert.equal(cache.get(SITE + vine.href), original);
+  for (const path of shell) assert.equal(await cache.get(SITE + path).clone().text(), await gameNet(SITE + path).text());
+  let retries = 0;
+  reg.active = { scriptURL: first.scriptURL, async postMessage(message, [port]) {
+    retries++; port.postMessage(await w.dispatch('message', message));
+  } };
+  first.dispatchEvent(new Event('statechange'));
+  box.navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
+  const report = await pending;
+  assert.equal(retries, 1);
   assert.deepEqual(Array.from(report.games.filter(g => g.copied), g => g.href), ['/vine/']);
+  assert.deepEqual(report.games.map(g => g.href), games.map(g => g.href), 'the worker accepts the whole generated list in order');
   assert.equal(report.bytes, [...cache.values()].reduce((n, r) => n + Number(r.headers.get('X-Offline-Size')), 0));
   const off = worker({ cache, script: source.replace('const OFF = false;', 'const OFF = true;') });
   await off.dispatch('install'); await off.dispatch('activate');
@@ -518,13 +523,13 @@ test('keep retries a failed file, then opens the game without a visit. Eviction 
   down = true;
   assert.match(await miss('/cinderhill/?lang=tr'), /href="\/vine\/\?lang=tr"[^>]*>Gece Asması/);
   assert.match(await miss('/crumbwar/'), /Night Vine/);
-  assert.equal(await miss('/vine/?daily=1'), 'page');
+  assert.equal(await miss('/vine/?daily=1'), await gameNet(SITE + vine.href).text());
   w.cache.delete(SITE + '/kit/community.js');
   assert.doesNotMatch(await miss('/cinderhill/'), /Night Vine/);
 });
 
 test('keep cannot fetch a passed path or user-supplied URLs and respects file and quota limits', async () => {
-  const unsafe = { ...vine, extra: ['/lantern/main.js'] };
+  const unsafe = { ...vine, files: { ...vine.files, '/lantern/main.js': vine.files[vine.href] } };
   const blocked = worker({ net: () => index([unsafe]) });
   for (const href of ['/lantern/', '/move/', '/rope/', '/vine/', 'https://example.org/']) {
     assert.equal(await blocked.dispatch('message', { type: 'keep', href, urls: [SITE + '/kit/save.js'] }), null);
@@ -537,4 +542,256 @@ test('keep cannot fetch a passed path or user-supplied URLs and respects file an
   const small = worker({ net: gameNet, quota: 200 });
   const report = await small.dispatch('message', request);
   assert.ok(report.bytes <= 100); assert.ok(!report.games.find(game => game.href === vine.href).complete);
+});
+
+test('You suppresses the install promotion without retaining it or registering. Both languages keep the site name', async () => {
+  const { box, events, calls } = await hub('/you/');
+  const offer = new Event('beforeinstallprompt', { cancelable: true });
+  events.beforeinstallprompt(offer);
+  assert.ok(offer.defaultPrevented);
+  assert.equal(box.installKind(), null);
+  assert.deepEqual(calls, []);
+  for (const lang of ['en', 'tr']) assert.equal(siteName(lang), 'Pocket Picnic Party');
+});
+
+test('Fox needs every generated file, including the first job and later jobs, in both offline lists', async () => {
+  const fox = games.find(g => g.href === '/fox/');
+  const cache = new Map(bundle(fox).map(path => [SITE + path, gameNet(SITE + path)]));
+  const w = worker({ cache, net: url => {
+    if (url === indexPath) return index([fox]);
+    throw new TypeError('offline');
+  } });
+  const listed = async () => (await w.dispatch('message', inventory)).games[0].copied;
+  const miss = async () => (await w.send({ path: '/unknown/', mode: 'navigate' })).text();
+  assert.equal(await listed(), true);
+  assert.match(await miss(), /href="\/fox\/"/);
+  const moon = '/fox/jobs/moon/view.js';
+  for (const path of [moon, bundle(fox).find(p => p.startsWith('/fox/jobs/') && !p.includes('/moon/'))]) {
+    assert.ok(cache.delete(SITE + path));
+    assert.equal(await listed(), false);
+    assert.doesNotMatch(await miss(), /href="\/fox\/"/);
+    cache.set(SITE + path, gameNet(SITE + path));
+  }
+});
+
+test('inventory revalidates the index, detects same-size changes and added files, then uses the saved index offline', async () => {
+  const updated = structuredClone(vine);
+  const path = '/vine/main.js', changed = Buffer.from(await gameNet(SITE + path).arrayBuffer());
+  changed[0] ^= 1;
+  let next = false, down = false, serveChange = false;
+  const w = worker({ net: (url, req, init) => {
+    if (down) throw new TypeError('offline');
+    if (url === indexPath) {
+      assert.equal(init.cache, 'no-cache');
+      return index([next ? updated : vine]);
+    }
+    if (url === SITE + path && serveChange) return js(changed);
+    if (url.endsWith('/vine/new.js')) return js('new');
+    return gameNet(url);
+  } });
+  const listed = async () => (await w.dispatch('message', inventory)).games[0].copied;
+  assert.ok((await w.dispatch('message', keepVine)).ok);
+  assert.ok(await listed());
+  next = true;
+  updated.files[path].hash = createHash('sha256').update(changed).digest('hex');
+  assert.equal(await listed(), false);
+  assert.equal((await w.dispatch('message', keepVine)).ok, false, 'a mixed deploy cannot complete');
+  serveChange = true;
+  assert.ok((await w.dispatch('message', keepVine)).ok);
+  updated.files['/vine/new.js'] = { hash: createHash('sha256').update('new').digest('hex'), size: 3 };
+  assert.equal(await listed(), false);
+  down = true;
+  assert.equal(await listed(), false);
+  down = false;
+  assert.ok((await w.dispatch('message', keepVine)).ok);
+  down = true;
+  assert.ok(await listed());
+});
+
+test('Keep reserves the full bundle before writing, protects the room graph and index, and refuses an impossible quota', async () => {
+  const setup = worker({ net: gameNet });
+  await setup.dispatch('install');
+  const { cache } = setup;
+  const protectedKeys = [...sw.PRECACHE.map(p => SITE + p), indexPath];
+  for (const url of protectedKeys) assert.ok(cache.has(url), url);
+  const total = () => [...cache.values()].reduce((n, res) => n + Number(res.headers.get('X-Offline-Size')), 0);
+  const required = bundle(vine).reduce((n, path) => n + (cache.has(SITE + path) ? 0 : vine.files[path].size), total());
+  const stale = SITE + '/vine/old.js?v=1';
+  cache.set(stale, js('old', { 'X-Offline-At': String(Date.now() + 1000), 'X-Offline-Size': '3' }));
+  const before = [...cache.keys()];
+  const small = worker({ cache, net: gameNet, quota: 2 * (required - 1) });
+  const failed = await small.dispatch('message', keepVine);
+  assert.equal(failed.ok, false); assert.equal(failed.failure, 'space');
+  assert.deepEqual(small.fetched, [indexPath]);
+  assert.deepEqual([...cache.keys()], before);
+  const fits = worker({ cache, net: gameNet, quota: 2 * required, onPut() {
+    assert.ok(!cache.has(stale), 'eviction happens before the first write');
+    assert.ok(total() <= required);
+  } });
+  const report = await fits.dispatch('message', keepVine);
+  assert.ok(report.ok); assert.equal(report.bytes, required);
+  for (const url of protectedKeys) assert.ok(cache.has(url), url);
+  const limited = worker({ cache, net: gameNet, script: enabled.replace('MAX_ENTRIES = 2000', 'MAX_ENTRIES = ' + (cache.size - 1)) });
+  assert.equal((await limited.dispatch('message', keepVine)).failure, 'space');
+  for (const url of protectedKeys) assert.ok(cache.has(url), url);
+});
+
+test('only room windows can Keep, jobs run in sequence, and no index or bundle request follows redirects', async () => {
+  const requests = [], started = Promise.withResolvers(), release = Promise.withResolvers();
+  let blocked = true;
+  const w = worker({ net: async (url, req, init) => {
+    requests.push([url, init.mode, init.redirect]);
+    if (blocked && url !== indexPath) { started.resolve(); await release.promise; }
+    return gameNet(url);
+  } });
+  for (const source of [null, { type: 'worker', url: SITE + '/' }, { type: 'window', url: 'https://elsewhere.example/' },
+    ...['/you/', '/vine/', '/move/', '/lantern/'].map(path => ({ type: 'window', url: SITE + path }))]) {
+    assert.equal(await w.dispatch('message', keepVine, source), null);
+  }
+  assert.deepEqual(requests, []);
+  const first = w.dispatch('message', keepVine, { type: 'window', url: SITE + '/party/?lang=tr' });
+  await started.promise;
+  const second = w.dispatch('message', keepVine);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.filter(([url]) => url === indexPath).length, 1);
+  assert.ok(requests.length <= 5);
+  blocked = false; release.resolve();
+  assert.ok((await first).ok); assert.ok((await second).ok);
+  assert.equal(requests.findLastIndex(([url]) => url === indexPath), bundle(vine).length + 1);
+  for (const [url, mode, redirect] of requests) {
+    assert.equal(mode, 'same-origin', url);
+    assert.equal(redirect, 'error', url);
+  }
+});
+
+test('Keep cancels a stream as soon as it exceeds the declared file size and reports browser quota failures', async () => {
+  let cancelled = false;
+  const w = worker({ net: url => {
+    if (url !== SITE + vine.href) return gameNet(url);
+    const stream = new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(vine.files[vine.href].size + 1)); },
+      cancel() { cancelled = true; },
+    });
+    return html(stream);
+  } });
+  assert.equal((await w.dispatch('message', keepVine)).ok, false);
+  assert.ok(cancelled); assert.ok(!w.cache.has(SITE + vine.href));
+  const full = worker({ net: gameNet, onPut(url) {
+    if (url === SITE + vine.href) throw new DOMException('full', 'QuotaExceededError');
+  } });
+  assert.equal((await full.dispatch('message', keepVine)).failure, 'space');
+});
+
+test('shutdown aborts Keep, drains writes, and prevents queued jobs, warm and late tab fetches from repopulating v1', async () => {
+  const writing = Promise.withResolvers(), release = Promise.withResolvers(), late = Promise.withResolvers();
+  let signal;
+  const w = worker({
+    net: (url, req, init) => {
+      if (url.endsWith('/late.js')) return late.promise;
+      signal = init.signal;
+      return gameNet(url);
+    },
+    onPut: async url => { if (url === SITE + vine.href) { writing.resolve(); await release.promise; } },
+  });
+  const file = w.send({ path: '/late.js' });
+  const keep = w.dispatch('message', keepVine);
+  await writing.promise;
+  const queued = w.dispatch('message', keepVine);
+  const shutdown = w.dispatch('message', { type: 'shutdown' });
+  assert.ok(signal.aborted); assert.deepEqual(w.deleted, []);
+  release.resolve();
+  assert.ok(await shutdown); assert.equal(await keep, null); assert.equal(await queued, null);
+  assert.deepEqual(w.deleted, ['pp-offline-v1']);
+  late.resolve(js('network'));
+  assert.equal(await (await file).text(), 'network');
+  assert.equal(w.send({ path: '/another.js' }), null);
+  await w.dispatch('message', { type: 'warm', urls: [SITE + '/another.js'] });
+  await w.settle();
+  assert.equal(w.cache.size, 0);
+  const restarted = worker({ cache: w.cache, net: gameNet, hasCache: false });
+  await restarted.send({ path: '/vine/main.js' }); await restarted.settle();
+  assert.equal(w.cache.size, 0);
+  const failed = worker({ remove: async () => false });
+  assert.equal(await failed.dispatch('message', { type: 'shutdown' }), null);
+});
+
+test('registration and activation time out, failures propagate, and retry registers again without an active worker', async () => {
+  const { box, reg } = await hub('/');
+  const sw = box.navigator.serviceWorker;
+  box.setTimeout = fn => setTimeout(fn, 10);
+  sw.getRegistration = async () => undefined;
+  sw.register = () => new Promise(() => {});
+  await assert.rejects(box.setOffline(true), /timed out/);
+  sw.register = async () => ({ active: null });
+  sw.ready = new Promise(() => {});
+  await assert.rejects(box.setOffline(true), /timed out/);
+  sw.register = async () => { throw new Error('refused'); };
+  box.localStorage.setItem('kit:offline', '0');
+  await assert.rejects(box.setOffline(true), /refused/);
+  assert.equal(box.localStorage.getItem('kit:offline'), '0');
+  box.localStorage.removeItem('kit:offline'); // default-on browser retrying from Settings
+  let retried = 0;
+  sw.register = async () => { retried++; return reg; };
+  box.setTimeout = setTimeout;
+  assert.ok(await box.copies()); assert.equal(retried, 1);
+  sw.getRegistration = async () => reg;
+  reg.active.postMessage = (message, [port]) => port.postMessage(null);
+  await assert.rejects(box.setOffline(false), /unavailable/);
+  reg.active.postMessage = (message, [port]) => port.postMessage(true);
+  box.caches.delete = async () => { throw new Error('blocked'); };
+  await assert.rejects(box.setOffline(false), /blocked/);
+});
+
+// Exercise the Settings callbacks and actual EN/TR strings without starting a browser.
+test('Settings restores the switch, retries registration and cleanup, reports space, and offers Refresh', async () => {
+  const extras = readFileSync('experiments/all/extras.js', 'utf8');
+  const rooms = readFileSync('experiments/all/rooms.js', 'utf8');
+  const words = vm.runInNewContext(rooms.slice(rooms.indexOf('const WORDS'), rooms.indexOf('export const ROOMS')) + 'WORDS');
+  function element() {
+    return {
+      children: [], append(...nodes) { this.children.push(...nodes); },
+      replaceChildren(...nodes) { this.children = nodes; },
+      addEventListener(type, fn) { this[type] = fn; }, setAttribute(key, value) { this[key] = value; },
+      querySelectorAll() { return []; },
+    };
+  }
+  const box = { document: { createElement: element } };
+  vm.runInNewContext(extras.slice(extras.indexOf('const el ='), extras.indexOf('const two =')) +
+    'let redrawInstall;\n' + extras.slice(extras.indexOf('function appSettings')), box);
+  for (const lang of ['en', 'tr']) {
+    const body = element(), input = element(), t = key => words[lang][key];
+    const row = (title, note, on, change) => { input.change = change; return { querySelector: () => input }; };
+    let enabled = false, fail = true, complete = false;
+    const off = {
+      installKind: () => null, copiesAvailable: () => true, allowed: () => enabled,
+      async setOffline(on) { if (fail) throw new Error('failed'); enabled = on; },
+      async copies(href) {
+        return { games: [{ ...vine, copied: complete, complete }], bytes: 0, ok: !href || complete, failure: href && !complete ? 'space' : undefined };
+      },
+    };
+    box.appSettings(body, row, off, t, lang);
+    const [, status, retry, games, details] = body.children.at(-1).children;
+    const line = () => details.children[1].children[0];
+    await input.change(true);
+    assert.equal(input.disabled, false); assert.equal(input.checked, false);
+    assert.equal(status.textContent, t('unavailable')); assert.equal(retry.hidden, false);
+    fail = false;
+    await retry.click();
+    assert.equal(input.checked, true); assert.equal(input.disabled, false);
+    assert.equal(line().children[1].textContent, t('keep'));
+    await line().children[1].click();
+    const alert = line().children[2];
+    assert.equal(alert.role, 'alert');
+    assert.match(alert.textContent, lang === 'tr' ? /yeterli alan yok/ : /Not enough space/);
+    complete = true;
+    await line().children[1].click();
+    assert.match(line().children[1].textContent, lang === 'tr' ? /Kopyayı yenile/ : /Refresh copy/);
+    assert.equal(games.children[1].href, lang === 'tr' ? '/vine/?lang=tr' : '/vine/');
+    fail = true;
+    await input.change(false);
+    assert.equal(input.disabled, false); assert.equal(status.textContent, t('cleanupFailed'));
+    fail = false;
+    await retry.click();
+    assert.equal(input.checked, false); assert.equal(details.hidden, true);
+  }
 });

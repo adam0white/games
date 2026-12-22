@@ -62,17 +62,12 @@ The principles behind `curve.js`, `econ.js` and `feel.js`, their sources, and th
 
 ## Offline (2026-12-22, lab-wxtv)
 
-- The rooms catch the install offer in memory. Only a press in Settings prompts. Safari on iPhone and iPad shows the Share steps and links to /you/ for backup, restore and optional account sync. The installed app starts with separate storage. /you/ links the manifest without registering a worker under its worker-src policy.
-- The switch writes the existing `kit:offline` (1 or 0). `account-sync.js` excludes it. `move.js` treats it as a site key. No new storage keys. Turning it off unregisters the root worker and deletes only `pp-offline-` caches. For rollback deploy `OFF = true` in sw.js and `ON = false` in offline.js. The worker script is served with no-cache.
-- `scripts/offline-games.mjs` builds `/kit/offline-games.json` from the published tree. It covers the solo entries of MAIN and SMALL served by this worker. Lantern, Haul, Crumbwar and registered game scopes stay outside. Keep copies the selected game in batches of four without executing it. Update the generator for new computed URLs or asset versions.
-- Settings counts stored response body bytes from v1 headers. The list and offline miss page require the startup requests, including Unity data, to be present. Keep also checks extras such as models and lazy imports. No permanent pins. Copies can span deploys and trimming evicts individual files oldest first (30 MiB/file, 2,000 entries, 150 MiB total or half quota). Retry after a failed download or eviction. Online rooms, clubs and boards still need a connection.
+- Every page that links the manifest suppresses the automatic offer. Only the rooms retain it in memory. Only a press in Settings prompts. Safari on iPhone and iPad shows the Share steps and links to /you/ for backup, restore and optional account sync. The installed app starts with separate storage. /you/ links the manifest without registering a worker under its worker-src policy.
+- The switch writes the existing `kit:offline` (1 or 0). `account-sync.js` excludes it. `move.js` treats it as a site key. No new storage keys. Turning it off stops downloads, drains pending writes, deletes only `pp-offline-` caches and unregisters the root worker. For rollback deploy `OFF = true` in sw.js and `ON = false` in offline.js. The worker script is served with no-cache.
+- `scripts/offline-games.mjs` builds `/kit/offline-games.json` from the published tree. It covers the solo entries of MAIN and SMALL served by this worker. Lantern, Haul, Crumbwar and registered game scopes stay outside. Update the generator for new computed URLs or asset versions.
+- Settings revalidates the index and falls back to the saved index on network failure. Settings and the offline miss page list a game only when every generated URL matches its SHA-256 digest, including lazy imports, models and Unity data. Refresh checks the whole game again.
+- Only room windows can start Keep. The worker runs one Keep at a time and downloads up to four files at once without executing them. It reserves space before writing and protects the room startup files and index. Other copies can be evicted oldest first. Limits are 30 MiB per file, 2,000 entries and 150 MiB total or half the quota, whichever is smaller. Settings counts response body bytes from v1 headers.
 - Checks live in `scripts/offline.test.mjs` and `experiments/kit/check/offline.mjs`. The latter serves the index from the checkout for browser tests. Cache version 1 stays readable.
-
-### WebKit and Firefox (2026-12-22, lab-wxtv)
-
-WebKit stays opt-in. On navigations and known online files the worker sends the copy’s ETag with If-None-Match and bypasses the HTTP cache. Only a 304 can authorize that copy online. A network error on an online file still fails. Native validators and reloads go through unchanged. Measure real Safari before changing the default. Compare repeat bytes, validators and time on / and /vine/ against an uncontrolled tab and repeat with changed bytes. Check /lantern/ separately. Its pass-through cannot repair WebKit’s missing validators.
-
-Firefox remains unresolved. Passing a request through cannot by itself unregister the root worker. The check reports the matching registration on missing control. It now waits for Exile’s four Unity cache entries and cleans up failed cases before measuring another page. The previous server log and delay did not establish that the bodies had finished copying.
 
 ## Rules
 

@@ -97,56 +97,68 @@ function appSettings(body, row, off, t, lang) {
   const status = el('p'), games = el('div', 'set-copies'), details = el('details'), list = el('div');
   status.setAttribute('role', 'status');
   details.append(el('summary', '', t('choose')), list);
-  const retry = action(t('retry'), () => update());
-  const toggle = row(t('setOffline'), t('setOfflineNote'), off.allowed(), async (on, input) => {
-    input.disabled = true;
-    await off.setOffline(on);
-    input.checked = off.allowed();
-    input.disabled = false;
-    if (input.checked !== on) { status.textContent = t('unavailable'); return; }
-    update();
-  });
+  let attempt = 0, retryChoice = null;
+  const retry = action(t('retry'), () => retryChoice === null ? update() : change(retryChoice));
+  const toggle = row(t('setOffline'), t('setOfflineNote'), off.allowed(), change);
+  async function change(on) {
+    ++attempt;
+    check.disabled = true;
+    retry.hidden = true;
+    try {
+      await off.setOffline(on);
+      check.checked = on;
+      retryChoice = null;
+      return update();
+    } catch {
+      check.checked = !on;
+      retryChoice = on;
+      status.textContent = t(on ? 'unavailable' : 'cleanupFailed');
+      retry.hidden = false;
+      details.hidden = true; games.replaceChildren();
+    } finally { check.disabled = false; }
+  }
   const panel = el('div', 'set-app');
   panel.append(el('p', '', t('onlineOnly')), status, retry, games, details);
   body.append(toggle, panel);
   const check = toggle.querySelector('input');
   const title = game => game.name[lang] || game.name.en;
   async function update(href) {
+    const current = ++attempt;
     retry.hidden = true;
     if (!off.allowed()) {
-      status.textContent = ''; games.replaceChildren(); list.replaceChildren(); details.hidden = true; return;
+      status.textContent = off.cleanupFailed ? t('cleanupFailed') : '';
+      if (off.cleanupFailed) { retryChoice = false; retry.hidden = false; }
+      games.replaceChildren(); list.replaceChildren(); details.hidden = true; return;
     }
-    check.disabled = true;
     for (const b of list.querySelectorAll('button')) b.disabled = true;
     status.textContent = t(href ? 'copying' : 'checking');
     try {
       const data = await off.copies(href);
+      if (current !== attempt) return;
       const copied = data.games.filter(game => game.copied);
       const size = (data.bytes / 1e6).toLocaleString(lang, { maximumFractionDigits: 2 });
       status.textContent = t('stored', { size });
       games.replaceChildren(el('b', '', t('savedGames')));
       if (!copied.length) games.append(el('p', '', t('noCopies')));
       for (const game of copied) games.append(link(title(game), game.href));
-      if (copied.some(game => !game.complete)) games.append(el('p', '', t('partial')));
       list.replaceChildren(); details.hidden = false;
       for (const game of data.games) {
         const line = el('div', 'set-game'), name = title(game);
         line.append(el('span', '', name));
-        if (game.complete) line.append(el('small', '', t('kept')));
-        else {
-          const button = action(t('keep'), () => { button.textContent = t('copying'); update(game.href); });
-          button.setAttribute('aria-label', t('keep') + ' · ' + name);
-          line.append(button);
-        }
+        const label = t(game.complete ? 'refresh' : 'keep');
+        const button = action(label, () => { button.textContent = t('copying'); return update(game.href); });
+        button.setAttribute('aria-label', label + ' · ' + name);
+        line.append(button);
         if (game.href === href && (!data.ok || !game.complete)) {
-          const message = el('p', '', t('copyFailed')); message.setAttribute('role', 'alert'); line.append(message);
+          const message = el('p', '', t(data.failure === 'space' ? 'noSpace' : 'copyFailed')); message.setAttribute('role', 'alert'); line.append(message);
         }
         list.append(line);
       }
     } catch {
+      if (current !== attempt) return;
       status.textContent = t('unavailable'); retry.hidden = false;
       details.hidden = true; games.replaceChildren();
-    } finally { check.disabled = false; }
+    }
   }
   update();
 }
