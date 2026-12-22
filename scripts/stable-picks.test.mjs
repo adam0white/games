@@ -99,7 +99,7 @@ const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-sh
 const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/', '/defence/', '/fox/', '/murmur/', '/stairwell/', '/watch/', '/pass/', '/glance/', '/rope/'];
 const KNOWN_DAILIES = ['lantern', 'grapevine', 'harvest', 'flock', 'vine', 'sling', 'night-bells', 'wild2-face-shift', 'wild-pour'];
 const KNOWN_BOARD_DAILY = ['lantern-daily', 'sling-daily'];
-const KNOWN_CLUB = ['lantern-daily'];
+const KNOWN_CLUB = ['lantern-daily', 'sling-daily'];
 
 // Known entries keep their order; one that is gone must be gone on purpose (a removal plan, AGENTS.md); new ones follow.
 function growsAtEnd(now, known, what) {
@@ -158,6 +158,7 @@ const podwire = await import('../experiments/small/night-podwire/sim.js');
 const split = await import('../experiments/small/night-splitlight/daily.js');
 const fixit = await import('../experiments/fixit/sim.js');
 const sling = await import('../experiments/sling/sim.js');
+const shadowRooms = await import('../experiments/shadow/rooms.js'), shadowDaily = await import('../experiments/shadow/daily.js');
 const bots = await import('../workers/lab-ai/src/bots.mjs');
 const grape = await import('../experiments/grapevine/sim.js');
 const borrowed = await import('../experiments/borrowed/sim.js');
@@ -255,6 +256,7 @@ const LISTS = [
   { name: 'Splitlight CUTS', list: split.CUTS, steps: split.CUT_STEPS, fake: [3, 118, 236], draw: FP.split, won: d => JSON.stringify(split.dailyLevel(d)).includes('[3,118,236]'), days: every(9) },
   // A job the sim can make, listed twice: drawn twice as often from its day.
   { name: 'Fix-It KINDS', list: fixit.KINDS, steps: fixit.DAILY_JOBS, fake: 'screw', draw: d => fixitJobs(d).join() + ' ' + hashOf(fixit.create({ seed: fixitSeed(d), unlocked: fixitJobs(d), hearts: 3, two: true, day: fixit.DAY })), won: d => fixitJobs(d).length > fixit.KINDS.length - 1 },
+  { name: 'Shadow DAILY', list: shadowRooms.DAILY, steps: shadowRooms.DAILY_STEPS, fake: 'K.D/S.d;b2l5r3', draw: shadowDaily.dailyText, won: d => shadowDaily.dailyText(d) === 'K.D/S.d;b2l5r3' },
   { name: 'Sling grade', steps: sling.DAILY_PROGRESS, step: 21, draw: FP.sling, won: () => true, days: ['2026-11-30', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2027-05-31', '2027-06-01', '2027-06-02'] },
 ];
 const lengthOf = c => c.list ? c.list.length : null;
@@ -271,7 +273,7 @@ test('every daily list is counted whole by its last step, and the counted part k
   assert.deepEqual(seen, {
     'Night Bells DAILY_IDEAS': '79ce5dd4', 'Pour TARGETS': 'cc5d90e4', 'Harvest SHAPES': '6bbdea51', 'Harvest DIRS': 'e20f0073', 'Face Shift DAILY_MODS': '71c4f173',
     'Face Shift DAILY_NAMES': 'b994fb45', 'Saltplate DAILY_POOL': '4118bc90', 'Carbon Cabinet PLATES': '29e1afc1', 'Carbon Cabinet DAILY_KINDS': '95104328',
-    'Podwire plates': '829f4f05', 'Splitlight FAMILIES': '96de0c87', 'Splitlight CUTS': '810f89f5', 'Fix-It KINDS': '15e5b256',
+    'Podwire plates': '829f4f05', 'Splitlight FAMILIES': '96de0c87', 'Splitlight CUTS': '810f89f5', 'Fix-It KINDS': '15e5b256', 'Shadow DAILY': '690f87fd',
   });
 });
 

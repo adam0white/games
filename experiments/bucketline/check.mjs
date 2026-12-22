@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
-import { start, villages, hottest, council, play, save, replay, legal, gear, RUIN, losses, dispatch } from './sim.js';
-import { choose } from './bots.js';
+import { start, valid, council, play, save, replay, gear, dispatch } from './sim.js';
+import { execFileSync } from 'node:child_process';
+import { campaign, earned } from './campaign.js';
+import { measure, run, gate } from './measure-check.mjs';
+import { restore, record, available, nextFire } from './progress.js';
+import { tables, goalText } from './words.js';
 import { briefing } from './people.js';
 import { ask, version } from './hf/brigade-hf.js';
+
+// Keep the page's DOM and storage doubles out of the simulation checks.
+execFileSync(process.execPath,['regression-check.mjs',...process.argv.slice(2)],{cwd:import.meta.dirname,stdio:'inherit'});
 
 assert.equal(version,'4.17.0');
 const tired = briefing(0,1,3,false,false,false);
@@ -36,70 +43,85 @@ const dry = {...stocked,water:0};
 assert.equal(dispatch(dry,carry,council(dry,3)).cool[3],2);
 assert.equal(play(play(stocked,[]),[]).spare[3],0);
 
-const n = 100;
-const changes = {}, selected = {};
-let repeats = 0, refusals = 0, replays = 0;
-function run(root,bot) {
-  let s = root;
-  while (!s.outcome) {
-    const move = choose(s,bot);
-    if (bot === 'careful' && move.length) {
-      const offers = council(s,move[0]);
-      for (const i of move.slice(1)) {
-        const {action} = offers[i];
-        selected[action] = (selected[action] || 0) + 1;
-      }
-    }
-    s = play(s,move);
-  }
-  assert.deepEqual(replay(JSON.parse(JSON.stringify(save(s)))),s);
-  assert.throws(() => play(s,[]));
-  replays++;
-  return s;
-}
+// Each special order still goes to HF. Check refusal, effect, cost and expiry.
+const base = {...start({fireId:'squall'}),heat:[5,4,0,0,0,0],energy:[4,4,4,4,4,4],
+  trust:[1,2,2,2,2,2],goat:0,sparks:Array.from({length:14},()=>[])};
+assert.equal(council(base,0)[0].action,'rescue');
+const out=play(base,[0,0,1]);
+assert.ok(out.rescued && out.goat===-1 && out.spare[0]===2);
+assert.equal(council(out,0)[0].action,'line');
+const clear={...base,goat:-1};
+assert.equal(council(clear,0,'shed')[0].reason,'norm:property');
+assert.equal(play(clear,[0,0,1,'shed']).gap,-1);
+assert.ok(play(clear,[]).axe);
+const chop={...clear,heat:[7,6,0,0,0,0],wind:[1],sparks:[[[1,7]]]};
+const cut=play(chop,[1,1,2,'shed']);
+assert.deepEqual(cut.heat,[8,5,0,0,0,0]);
+assert.equal(cut.gap,1);
+assert.equal(cut.trust[1],1);
+assert.ok(!valid(cut,[1,1,2,'shed']));
+assert.equal(play({...cut,turn:0,heat:[7,6,0,0,0,0]},[]).heat[1],7);
+assert.equal(council(clear,0)[1].action,'home');
+const deal=play(clear,[0,1,2,'promise']);
+assert.equal(deal.due,1);
+assert.equal(play(deal,[]).trust[1],0);
+assert.equal(play(deal,[]).broken,1);
+const kept=play(deal,[1,3,4]);
+assert.ok(kept.kept===1 && kept.trust[1]===3 && kept.due===-1);
+const fallen=play({...clear,turn:9,wet:[0,1,0,0,0,0],heat:[5,10,0,0,0,0]},[0,1,2,'promise']);
+assert.ok(fallen.outcome==='won' && fallen.broken===1 && fallen.due===-1 && fallen.trust[1]===0);
+const ferry=[0,0,2,'river',3];
+const trip=play({...clear,water:0},ferry);
+assert.ok(trip.heat[0]===0 && trip.trips===1 && !trip.boat && trip.energy[3]===1);
+const missed=play({...clear,energy:[4,4,4,1,4,4]},ferry);
+assert.ok(!missed.trips && !missed.boat && missed.heat[0]>0);
+for(const move of [[0,2,3,'shed'],[0,0,2,'promise'],[0,2,3,'river'],[0,2,3,'river',3],[0,0,1,'other']])
+  assert.throws(()=>play(clear,move),/Invalid order/);
 
-console.log('HF',version,'· wins out of',n,'per village, seeds 1–100, no equipment');
-for (const [level,village] of villages.entries()) {
-  const wins = { careless:0, fire:0, careful:0 };
-  let repeated = 0, changed = 0, intact = 0;
-  for (let seed=1;seed<=n;seed++) {
-    const root = start({level,seed});
-    const open = council(root,hottest(root)).filter(r => r.action !== 'line');
-    if (open.length) changed++;
-    for (const {verdict,reason} of open) {
-      assert.ok(reason && ['refused','deferred','modified'].includes(verdict));
-      if (verdict === 'refused') refusals++;
-      changes[reason] = (changes[reason] || 0) + 1;
-    }
-    for (const bot of Object.keys(wins)) {
-      const s = run(root,bot);
-      if (s.outcome === 'won') {
-        wins[bot]++;
-        if (bot === 'careful' && !losses(s)) intact++;
-      }
-    }
-    for (const move of legal(root)) {
-      let s = root;
-      // If the fixed target collapses, give them rest for the remaining turns.
-      while (!s.outcome) s = play(s,s.heat[move[0]] === RUIN ? [] : move);
-      repeats++;
-      if (s.outcome === 'won') repeated++;
-    }
-  }
-  console.log(village, { ...wins, intact, repeated, changedAtPlay:changed });
-  assert.equal(repeated,0);
-  assert.equal(changed,n);
-  if (level >= 1 && level <= 3) {
-    assert.ok(wins.careless <= n*.3 && wins.careful >= n*.7 && wins.fire <= wins.careful - n*.2);
+const defaults={tool:'plain'}, prefs={tool:gear};
+const old={v:1,seed:45,unlocked:5,sound:'off',tool:'canvas',look:'dusk',motion:'still',
+  best:{0:2100,4:2034,'2027-01-01':2167},current:save(ridge),last:save(run(start({level:4})))};
+const migrated=restore(structuredClone(old),defaults,prefs);
+const {fires,...prior}=migrated;
+assert.deepEqual(prior,old);
+assert.deepEqual(replay(migrated.current),ridge);
+assert.ok(replay(migrated.last).outcome);
+assert.equal(Object.keys(fires).length,5);
+assert.equal(nextFire(migrated),campaign[1]);
+assert.equal(campaign.filter(m=>available(migrated,m)).length,10);
+assert.deepEqual(restore(JSON.parse(JSON.stringify(migrated)),defaults,prefs),migrated);
+const fresh=restore(null,defaults,prefs);
+assert.deepEqual(campaign.filter(m=>available(fresh,m)),[campaign[0]]);
+const first=run(start({fireId:campaign[0].id}));
+assert.equal(first.outcome,'won');
+record(fresh,first,earned(first));
+assert.deepEqual(fresh.fires.buckets,earned(first));
+assert.equal(nextFire(fresh),campaign[1]);
+for (const tool of gear) {
+  const s=run(start({fireId:'squall',tool}));
+  assert.deepEqual(replay(JSON.parse(JSON.stringify(save(s)))),s);
+}
+console.log('HF, shifts, special orders, old saves and gear passed.');
+const rows=campaign.map(m=>measure(m,200,3));
+gate(rows);
+// Traverse a fresh save through every chapter. A replayed win cannot erase a goal.
+for (const {m,witness} of rows) {
+  const unlocked=restore(JSON.parse(JSON.stringify(fresh)),defaults,prefs);
+  assert.ok(available(unlocked,m));
+  const s=run(start({fireId:m.id,seed:witness}));
+  assert.deepEqual(earned(s),m.goals);
+  record(fresh,s,earned(s));
+  const banked=structuredClone(fresh.fires[m.id]);
+  record(fresh,s,[]);
+  assert.deepEqual(fresh.fires[m.id],banked);
+  assert.equal(fresh.unlocked,Math.floor((m.index+1)/3));
+  assert.equal(nextFire(fresh),campaign[m.index+1]);
+  for(const table of Object.values(tables)) {
+    const t=key=>{assert.ok(table[key],key);return table[key];};
+    t(m.id);
+    if(m.lesson) t(m.lesson+'Tip');
+    for(const g of m.goals) goalText(t,g);
   }
 }
-console.log('Opening responses', { refusals, changes }, '· fixed orders tested', repeats);
-console.log('Careful bot posts', selected);
-for (const tool of gear) run(start({level:4,tool}), 'careful');
-for (let i=1;i<=31;i++) {
-  const day = '2027-01-' + String(i).padStart(2,'0');
-  const s = start({day});
-  assert.deepEqual(s,start({day,tool:'tank',seed:7}));
-  run(s,'careful');
-}
-console.log(replays,'finished runs replayed identically. HF conviction and trust controls passed.');
+assert.throws(()=>gate([rows.at(-1),rows[0]]),/reversal/);
+console.log('9,000 bot runs,',rows.reduce((n,r)=>n+r.repeats,0),'fixed orders. All gates passed.');

@@ -1,86 +1,114 @@
-# Bucket Line · first build · 2026-12-22
+# Bucket Line · campaign · 2026-12-22
 
-Unlisted at /bucketline/. Adam's test is whether a villager's refusal makes
-him change his next few orders and want another attempt. No person has played it.
+The owner finished all five original villages and said “It's fun. Let's push it through our full treatment so it's much more fun and the puzzles are ordered by difficulty and there are more gameplay elements and gamification and things to do besides the missions, etc. all that.”
+Round one covers the game. No person has played these 15 fires yet.
 
-## Node first
+## Campaign
 
-Run `node experiments/bucketline/check.mjs` with Node 26.12.0. Seeds 1–100
-per village, no earned gear. The same starting state goes to each policy.
-The first run to pass all gates preceded the scene. The final two columns
-show how the second pass and the final bot changed the result.
+Run `node experiments/bucketline/check.mjs` on Node 26.12.0.
+`node experiments/bucketline/measure-check.mjs` runs the same table with
+every opening order repeated on every seed. CI repeats them on seeds 1–3. All 537,000 fixed-order trials lost.
+Seeds 1–200, plain buckets, same boards for all policies. Rates are percentages.
+Heat is mean accumulated heat on careful wins. The last column is a seed on
+which careful earned all three goals together. Each goal must also be missed
+on at least one careful **win**. Replaying wins accumulates goals.
 
-| Village | First legal | Fire only before / final | Careful before scene | Careful final |
-| --- | ---: | ---: | ---: | ---: |
-| Willow Spring | 0 | 44 / 50 | 100 | 100 |
-| High Ridge | 0 | 14 / 15 | 100 | 100 |
-| Salt Flats | 0 | 4 / 5 | 96 | 100 |
-| Red Kiln | 0 | 3 / 0 | 92 | 99 |
-| Storm Cape | 0 | 4 / 3 | 90 | 97 |
+| Fire | Chapter | Lesson | First legal | Fire only | Careful | Heat | Difficulty | All three |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| buckets | spring | line | 0.0 | 50.0 | 100.0 | 23.5 | 17.2 | 10 |
+| pasture | spring | goat | 0.0 | 10.5 | 100.0 | 33.0 | 29.0 | 5 |
+| orchard | spring | shed | 0.0 | 7.0 | 100.0 | 33.2 | 29.9 | 4 |
+| pass | ridge | wind | 0.0 | 8.5 | 100.0 | 33.4 | 29.6 | 5 |
+| oath | ridge | promise | 0.0 | 10.5 | 100.0 | 32.8 | 28.9 | 69 |
+| crest | ridge | – | 0.0 | 7.0 | 99.5 | 51.5 | 34.0 | 14 |
+| crust | salt | well | 0.0 | 2.0 | 93.5 | 52.2 | 41.4 | 8 |
+| ford | salt | river | 0.0 | 2.5 | 90.5 | 67.4 | 47.4 | 17 |
+| marsh | salt | – | 0.0 | 5.5 | 90.0 | 71.5 | 47.9 | 4 |
+| clay | kiln | kiln | 0.0 | 6.0 | 91.5 | 73.4 | 46.7 | 85 |
+| bricks | kiln | – | 0.0 | 6.0 | 85.5 | 74.6 | 52.9 | 13 |
+| furnace | kiln | – | 0.0 | 2.0 | 85.5 | 71.3 | 53.3 | 53 |
+| jetty | cape | cape | 0.0 | 1.0 | 73.5 | 84.5 | 68.1 | 43 |
+| beacon | cape | – | 0.0 | 0.5 | 70.5 | 93.0 | 73.0 | 8 |
+| squall | cape | – | 0.0 | 0.5 | 66.5 | 94.5 | 77.3 | 6 |
 
-Each figure is wins in 100. First legal lost every time in both runs.
-The planners compare the same one-turn fire outcomes, water, wind, next
-embers and stamina. Fire only predicts assent from everyone. The real
-shift still uses HF. Careful uses the actual offers and values winning
-trust, releasing an owner from home duty and resting at the pump.
-The middle three must each meet 70% losses, 70% wins and a 20-point gap.
-All 91 fixed orders on each board lost (45,500 trials). A collapsed target
-forces rest thereafter. The test replays 1,535 finished runs from JSON,
-including four loadouts and January 2027's 31 UTC dailies.
+Difficulty = careful loss % + ¼ fire-only loss % + heat / 5. Failures
+dominate. Heat separates wins that needed more turns under fire.
+No fire may fall more than 3 points below **any** earlier one. The largest
+drop was 1.2 rounded. CI also tries the last fire before the first and must fail.
+First legal must lose ≥70%, careful must win ≥55% and beat fire only by
+≥20 points on each fire. Require ≥95% careful on the first three and
+55–75% on the last three. All 3,000 openings had a counteroffer.
 
-All 500 openings changed a post at Play. Of 3,000 opening answers, HF
-refused 1,215 (665 norm:home, 550 norm:risk) and deferred 196 for
-need:safety. The first changed answer speaks immediately. Seed 1 starts
-with Ali offering his barrel. Fatigue (norm:spent) comes later.
-The test changes conviction and voice trust independently and checks
-that HF changes the action. It also checks the spare at a dry well,
-expiry, wind, row edges, soaking and loss. Bot results say nothing about fun.
+Both planners see the next shift's fire, stamina, water, wind and embers.
+Fire only assumes assent. Careful scores HF's actual offers and values a
+rescue, spares, trust and keeping a promise. Both execute through HF.
+A fixed order can cool only the target and the selected neighbours' homes.
+Even three people leave at least two roofs untouched. Every roof starts
+burning or takes a scheduled hit by turn 6. Untouched roofs cannot go out
+without falling. The repetition test rests whenever the order is unavailable.
 
-## Rules and provenance
+## Matched trials
 
-- `people.js` presents a post and alternatives to HF 4.17.0. The HF
-  decision must match its start request. No substitute verdict exists.
-  Each consultation uses a fresh run, memoized by the complete situation.
-  The game carries energy, trust, home damage and promises across shifts.
-  HF supplies the choice and reason. The game writes the dialogue.
-- Rebuild the shipped ESM with `node experiments/bucketline/hf/build-hf.mjs`
-  after the frozen workspace install. The adapter follows Otterbend.
-  The build follows Hold Still and retains the HF and fdlibm notices.
-- Orders resolve on Send or Rest. Nothing advances while reading.
-  The brigade spends water before fire spreads. Each remaining roof
-  above zero gains one heat. At six before growth it sends two downwind.
-  Eleven destroys it. Lose two houses or leave fire after turn 14 and lose.
-  The final embers land on turn 10. Settings has the complete player rules.
-- The villages add turning wind, slower replenishment, extra kiln embers
-  and reverse spread on even turns. Opening heat uses kit grade and toward.
-  A campaign win unlocks the next village. The first three unlock a
-  larger cistern, gloves and longer soaking. Equip one in Settings.
-- The same UTC date always uses the same board and plain buckets.
-  Score is 1,000 for winning, 200 per standing house, 15 per unused
-  turn, 5 per trust and 3 per water, minus accumulated burning heat.
-  Retry keeps the seed. A new campaign game uses the next seed.
-- `bucketline:brigade` holds preferences, unlocks, local best scores,
-  one current run and the last finished replay. A new game replaces
-  the current run. Version 1 stores setup and orders. Keep this generator
-  and the HF decisions for old replays and days when changing rules.
-- Kit room tables require a Worker change and deployment outside scope
-  (workers/lab-ai/src/table.mjs, TABLE.games). No linked mode.
-  Lab recording needs the updated lab Worker deployed. No deployment here.
+Switch off only the named rule at its introduction and rerun careful.
+Changed means a different order sequence. Uses count games with an actual
+effect. All four off runs had zero uses.
 
-## Second pass and limits
+| Rule | Changed / 200 | Uses | Wins on / off | Decision |
+|---|---:|---:|---:|---|
+| Goat | 200 | 15 | 200 / 200 | Send the owner to rescue now or let others put out the fire and release the owner for the line. |
+| Shed | 200 | 200 | 200 / 200 | Spend the one firebreak and one trust to stop sparks both ways at one roof. |
+| Promise | 24 | 24 | 200 / 200 | Borrow the hottest other home's owner, then cool their roof next turn or lose their trust. |
+| River | 195 | 32 | 181 / 145 | Spend the one boat on three willing carriers for 10 cooling without well water. A failed trip still costs the boat and energy. |
 
-The lead wrote the game, gates, models, sound and registration. GPT-6.2
-Astra's isolated second pass found five quiet turns after a good opening.
-Kept its double ember strike on turn 8 and its two-turn spare bucket
-after a counteroffer. The lead added trust previews and reason-aware
-planning. The six homes keep one layout. Lines repeat. Willow Spring
-can still ease off early. Morning and dusk are selectable, morning first.
+HF 4.17.0 evaluates every ask in people.js. An owner's trust, fatigue,
+threat to their home and duty to an animal change the offer. The game
+applies the chosen action and remembers obligations. The adapter checks
+that each decision matches its start request. Identical independent asks
+share a cache. Rebuild with `node experiments/bucketline/hf/build-hf.mjs`
+after the frozen install. The bundle retains the HF and fdlibm notices.
 
-No browser opened. Inspected a phone-aspect CPU projection of the meshes.
-Exercised controls in Node with the workspace DOM simulator and checked
-the animated path with the renderer stubbed. No live lab, WebGL, phone,
-audio or native Turkish verification. Run `node experiments/kit/check/phone.mjs bucketline`
-when browsers are available. Both /bucketline/?auto=1 and the same URL
-with &lang=tr should reach body[data-auto=won] through button clicks.
-Auto skips sound, game saves and recording. Inspect the opening refusal,
-double-strike labels, tap regions and handoffs at 360 × 660.
+## State and compatibility
+
+- campaign.js owns the order, extra ember waves, rules and goals. Peak opening
+  heat rounds toward(5,9,grade(index,7)) to 5–8. Ridge turns the wind,
+  Salt halves replenishment, Kiln adds double strikes, Cape spreads both ways.
+  Water lands before spread, then fires grow. Spread at 6, ruin at 11.
+  Lose two houses or leave fire after turn 14 and lose. Last embers on turn 10.
+- progress.js reads bucketline:brigade v1. unlocked still counts villages.
+  New players earn the existing gear after fires 3, 6 and 9. Each old victory
+  credits its chapter opener with no invented goals. A five-village save has
+  five credited fires and five more available. fires maps ids to earned goals.
+  Every restore credits missing openers and recovers unlocks from chapter
+  finales before checking gear. Only finite scores survive.
+- current and last remain village and daily records. campaignCurrent and
+  campaignLast add fireId to the v1 setup under the same storage key.
+  When both exist, the menu offers both by name. Raw orders stay arrays,
+  with an optional job and third carrier. Retry uses the same seed.
+  Without fireId the original village rules apply. UTC dailies always use them.
+  Score adds 1,000 for winning, 200 per standing house, 15 per unused turn,
+  5 per trust and 3 per water, less accumulated heat.
+- seenRules tracks mechanics after the first order. Previewing a map or
+  replay leaves their first-turn tips available. Demolition costs one
+  trust even when the same order keeps a promise. Apply both before clamping.
+- `node experiments/bucketline/check.mjs --origin` runs the Node page tests
+  with the village page from Git. regression-check.mjs shares JSON storage
+  between both pages and tests Pasture, Oath and a Willow Spring win.
+- `node experiments/bucketline/daily-check.mjs --origin` compared January
+  2027 and five legacy games directly to origin/main at 38cef969 and again at efe24a8a.
+  36 boards, two policies each, all orders, scores per turn and final replay
+  states matched. CI pins the digest so shallow clones need no remote.
+
+## Tried and dropped · limits
+
+- Two spares in the opener gave no perfect careful win in 200. One gives 25.
+  A late ember on Marsh pushed its difficulty to 51.6 before Clay's 46.7.
+  Removed it. Beacon at 77% needed one more ember, now on turn 5.
+- Six homes still share one layout. Middle fires cluster. The goat, shed
+  and promise change orders more than wins at introduction. The one-turn
+  bot often lets others cool the goat's roof. Human difficulty and fun remain unknown.
+- A Node DOM run clicked all 15 witness solutions in Turkish, resumed after turn 2, replayed each result and read all 45 goals from storage. English and Turkish auto won the opener. No browser used.
+  Run `node experiments/kit/check/phone.mjs bucketline` and check
+  /bucketline/?auto=1 with English and &lang=tr for body[data-auto=won].
+  At 390 px check long offers, labels on double strikes, three carriers,
+  screens after a reload, WebGL, audio and the console. Check live recording
+  separately. No Worker or deployment changes in this round.

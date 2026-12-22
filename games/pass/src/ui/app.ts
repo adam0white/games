@@ -1,3 +1,4 @@
+import { siteMark } from '../../../../experiments/kit/mark.js';
 import { required } from '../required.ts';
 import { episodeText, INVITATIONS } from '../sim/cast-scenes.ts';
 import {
@@ -545,6 +546,7 @@ function openGameMenu() {
   dialog.querySelector('#record-controls')?.append(helpAndVersion(dialog));
   document.body.append(dialog);
   dialog.showModal();
+  siteMark(dialog.querySelector('.menu-rows > a'));
 }
 /** For the people who build the lab. An ordinary address never shows these. */
 const labTools = () => new URLSearchParams(window.location.search).get('lab') === '1';

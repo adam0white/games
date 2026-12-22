@@ -1,5 +1,6 @@
 import { createLab, FEEDBACK_LABELS, type FeedbackLabel } from '@adam0white/lab-client';
 import { feedbackPersonaControl, feedbackSharePlay } from '@adam0white/lab-kit';
+import { siteMark } from '../../../../experiments/kit/mark.js';
 import './lab.css';
 
 import { fileLab } from './file-lab.ts';
@@ -461,6 +462,7 @@ export function gameMenu(options: MenuOptions): HTMLButtonElement {
       );
       document.body.append(dialog);
       dialog.showModal();
+      siteMark(games);
     }),
     { className: 'game-menu', ariaLabel: 'Game menu' },
   );

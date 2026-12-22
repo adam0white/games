@@ -47,6 +47,9 @@ export const CHECKS = [
   ['experiments/today/check.mjs', ['chromium']], // lab-7rr: daily links and friends' links record nothing before the first input
   ['experiments/vine/check.mjs', ['chromium']],
   ['experiments/bucketline/check.mjs', []], // no browser
+  ['experiments/nighttrain/check.mjs', []], // no browser
+  ['experiments/shadow/check.mjs', []], // no browser
+  ['experiments/substitute/check.mjs', []], // no browser
 ];
 // path -> why it is left out, with its tracker item.
 export const SKIPPED = {

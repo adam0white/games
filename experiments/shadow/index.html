@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#141033">
+  <meta name="robots" content="noindex">
+  <title>My Shadow Has Plans</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="../kit/took.js"></script>
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+<main>
+  <div id="warning" role="alert" hidden></div>
+  <section id="menu">
+    <h1 data-i18n="title"></h1>
+    <p id="goal" data-i18n="goal"></p>
+    <button id="play" class="primary"></button>
+    <div class="grid2">
+      <button id="toRooms" data-i18n="rooms"></button><button id="toDaily"></button>
+      <button id="toWalk" data-i18n="walk"></button><button id="toBuild" data-i18n="build"></button>
+      <button id="toBook" data-i18n="book"></button><button id="toOptions" data-i18n="options"></button>
+    </div>
+    <p id="totals"></p>
+    <div class="row"><button id="language"></button></div>
+    <div id="notice"></div>
+    <footer id="more"></footer>
+  </section>
+  <section id="rooms">
+    <div class="bar"><button class="backBtn" data-i18n="back"></button><h2 data-i18n="rooms"></h2></div>
+    <div id="chapters"></div>
+  </section>
+  <section id="game">
+    <div class="bar"><button id="leave" data-i18n-aria="menu">☰</button><div><small id="eyebrow"></small><b id="movesLeft"></b></div><b id="parNote"></b></div>
+    <div id="mood"><span id="bond"></span><span id="pat"></span><span id="flip" data-i18n="flipped" hidden></span></div>
+    <div id="board"><canvas id="stage" aria-hidden="true"></canvas><div id="emote" hidden></div></div>
+    <div id="say" aria-live="polite"></div>
+    <div id="pad">
+      <button id="undo" data-i18n="undo"></button><button data-act="0" data-i18n-aria="dir0">▲<i></i></button><button id="hint" data-i18n="hint"></button>
+      <button data-act="3" data-i18n-aria="dir3">◀<i></i></button><button data-act="4"><span data-i18n="wait"></span><i></i></button><button data-act="1" data-i18n-aria="dir1">▶<i></i></button>
+      <button id="restart" data-i18n="restart"></button><button data-act="2" data-i18n-aria="dir2">▼<i></i></button><button data-act="5"><span data-i18n="go"></span><i></i></button>
+    </div>
+  </section>
+  <section id="end">
+    <h2 id="outcome"></h2>
+    <div id="starRow"></div>
+    <ul id="starList"></ul>
+    <p id="report"></p>
+    <div id="prizes"></div>
+    <div class="row"><button id="again" data-i18n="again"></button><button id="forward" class="primary"></button></div>
+    <div class="row"><button id="shareDay" data-i18n="share" hidden></button><button id="endMenu" data-i18n="menu"></button></div>
+    <div id="tomorrow"></div>
+    <footer id="moreEnd"></footer>
+  </section>
+  <section id="book">
+    <div class="bar"><button class="backBtn" data-i18n="back"></button><h2 data-i18n="book"></h2></div>
+    <p id="bookTotal"></p>
+    <h3 data-i18n="stickers"></h3><div id="stickers" class="tiles"></div>
+    <h3 data-i18n="medals"></h3><div id="medals" class="tiles"></div>
+    <h3 data-i18n="hats"></h3><div id="hats" class="tiles"></div>
+  </section>
+  <section id="build">
+    <div class="bar"><button class="backBtn" data-i18n="back"></button><h2 data-i18n="build"></h2></div>
+    <p data-i18n="buildIntro"></p>
+    <div id="palette"></div>
+    <div id="plot"></div>
+    <div class="row"><button id="sizeW"></button><button id="sizeH"></button><button id="test" class="primary" data-i18n="test"></button></div>
+    <p id="buildSay" aria-live="polite"></p>
+    <div class="row"><button id="buildPlay" data-i18n="buildPlay" disabled></button><button id="buildShare" data-i18n="buildShare" disabled></button></div>
+  </section>
+  <section id="options">
+    <div class="bar"><button class="backBtn" data-i18n="back"></button><h2 data-i18n="options"></h2></div>
+    <div id="prefs"></div>
+    <button id="music"></button>
+    <div id="record"></div>
+    <button id="quit" data-i18n="leave" hidden></button>
+    <h3 data-i18n="rules"></h3>
+    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
+  </section>
+</main>
+</body>
+</html>

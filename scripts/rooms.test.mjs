@@ -44,6 +44,15 @@ test('room scripts are external and the same Party popper is present before scri
   assert.match(source('all/mark.svg'), /#9ad1c4/i, 'the app mark keeps its teal rule');
 });
 
+test('Picnic owns the badge dialog and reserves its count width before the sheet loads', () => {
+  assert.match(page('games'), /id="badgeChip"[^>]+aria-controls="badgeSheet"/);
+  assert.match(page('games'), /<dialog [^>]*id="badgeSheet"/);
+  assert.match(source('all/hub.css'), /#badgeCount\s*\{[^}]*min-width: 7ch/);
+  for (const file of ['all/rooms.js', 'all/extras.js']) {
+    assert.doesNotMatch(source(file), /badgeSheet|badgeChip|openBadges|#badges/);
+  }
+});
+
 test('Settings keeps the privacy link available in its footer even if the recording controls fail', () => {
   const settings = source('all/extras.js');
   assert.doesNotMatch(settings, /rec\.append\(link\)|t\('privacy'\)/);
