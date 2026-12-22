@@ -226,7 +226,7 @@ hurries" are as they were.
 
 Checks can fail. `replayThrow` without its step to the recorded tick: `check.mjs` stops at "garden 7: the replay ends as the
 run did" (Node part, 48 replays: every stored route, real and practice patches). `why()` returning the rules' reason always:
-see the report for the browser run. `check.mjs chromium --round` runs only this round's steps; `SLING_CHROMIUM_ARGS=
+`check.mjs chromium --round` stops at "A seed that rises through a patch and flies out is told apart". `check.mjs chromium --round` runs only this round's steps; `SLING_CHROMIUM_ARGS=
 --disable-audio-output` gives the page a silent sink on a machine whose sound device is busy (on this Mac under load the
 check stopped on "The AudioContext encountered an error from the audio device"; a play script on the unchanged page logged
 the same error, so it is the machine). New lab fields: `practice` in a
@@ -237,7 +237,8 @@ word do the job); a footer rule line after every miss (noise; kept only for "onl
 for a ghost of the best route (lab-0buu; the key would grow and the idea needs an owner look first).
 
 Not verified: no person has played this round. The words' wording in Turkish was written by the builder, not read by a native
-speaker. "Only from above" was not seen in play. The replay ran in the browser in gardens 1 and 17 only (and in Node for
-all 24); not for today's garden in the browser. WebKit was not run (it fails on this Mac).
+speaker. "Only from above" was not seen in play. The replay ran in the browser in garden 1 and today's garden only (and in
+Node for all 24). WebKit was not run (it fails on this Mac). Checks on 2026-12-22, Chromium: full `check.mjs` passed with the silent-sink
+flag, `kit/check/phone.mjs sling` passed, bots.mjs 211 checks with the same lines as before the round bar timings.
 Not done: lab-mef4, lab-5ljv, lab-mwpp (need a lab-ai deploy); Stop sharing; held-arrow repeat without `?keys=1`; the clock
 that runs while aiming; gardens 17 to 24 still add no new piece.
