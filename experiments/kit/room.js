@@ -104,7 +104,9 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
       connect(); return true;
     },
     // One move at a time: a second move before the first has come back is refused (false), so nothing can be sent out of order.
-    move(ints) { if (!wanted || pending || !Array.isArray(ints)) return false; pending = { i: count, m: ints.slice() }; post({ t: 'm', i: pending.i, m: pending.m }); return true; },
+    // Only a move the table could take is sent (workers/lab-ai TABLE: one to eight whole numbers within a million): one it
+    // would drop without an answer would leave this page waiting for ever (lab-b6r).
+    move(ints) { if (!wanted || pending || !Array.isArray(ints) || ints.length < 1 || ints.length > 8 || !ints.every(x => Number.isInteger(x) && Math.abs(x) <= 1_000_000)) return false; pending = { i: count, m: ints.slice() }; post({ t: 'm', i: pending.i, m: pending.m }); return true; },
     again() { return post({ t: 'again' }); },
     leave() { pending = null; stop('off'); },
     get code() { return code; }, get seat() { return seat; }, get status() { return status; }, get waiting() { return !!pending; },
@@ -124,9 +126,37 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
 // 'closed': this seat was opened in another tab. 'full': two phones are in the room already.
 // The seat key lives in sessionStorage (`kit-relay:<game>:<code>`), so two tabs are two seats, and a phone whose old
 // socket the server still holds takes its own seat back instead of finding the room full.
+// A duplicated tab starts with a copy of sessionStorage, and so with the first tab's key: it would take that tab's seat
+// and end its match (lab-b6r). Each page therefore holds a Web Lock named by its key for as long as it lives. A page that
+// finds the lock held is a copy and makes a key of its own; a reload finds it free (the old page is gone) and keeps its
+// seat. Measured 2026-12-22 in Chromium and WebKit: 15 reloads kept the key, a window opened from the page got a new
+// one. A browser without Web Locks behaves as before.
+const heldBy = new WeakMap(); // the lock names this page holds, by lock manager (a page has one)
+function ownKey(at, key, store, locks, timers) {
+  const name = `${at}:${key}`;
+  if (!locks?.request) return Promise.resolve(key);
+  if (!heldBy.has(locks)) heldBy.set(locks, new Set());
+  const held = heldBy.get(locks);
+  if (held.has(name)) return Promise.resolve(key);
+  return new Promise(done => {
+    let said = false; const say = k => { if (!said) { said = true; timers.clearTimeout(slow); done(k); } };
+    const slow = timers.setTimeout(() => say(key), 400); // a lock manager that does not answer must not stop the room
+    const forLife = () => new Promise(() => {}); // never settles: the lock goes when the page does
+    try {
+      Promise.resolve(locks.request(name, { ifAvailable: true }, lock => {
+        if (said) return undefined; // too late to matter: the room went on with the key it had
+        if (lock) { held.add(name); say(key); return forLife(); }
+        const fresh = seatKey('', '', null), mine = `${at}:${fresh}`; try { store?.setItem(at, fresh); } catch {}
+        held.add(mine); Promise.resolve(locks.request(mine, forLife)).catch(() => {});
+        say(fresh); return undefined;
+      })).catch(() => say(key));
+    } catch { say(key); }
+  });
+}
 export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = () => {}, Socket = globalThis.WebSocket, where = globalThis.location,
-  store = (() => { try { return globalThis.sessionStorage; } catch { return null; } })(), timers = globalThis, firstTries = 3, laterTries = 6 }) {
-  let socket = null, epoch = 0, code = '', key = '', tries = 0, timer = null, wanted = false, wasLive = false, peer = false, status = 'off';
+  store = (() => { try { return globalThis.sessionStorage; } catch { return null; } })(), timers = globalThis, firstTries = 3, laterTries = 6,
+  locks = (() => { try { return globalThis.document ? globalThis.navigator?.locks ?? null : null; } catch { return null; } })() }) {
+  let socket = null, epoch = 0, code = '', key = '', tries = 0, timer = null, wanted = false, wasLive = false, peer = false, status = 'off', opened = 0, claiming = false;
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
   const setPeer = here => { if (here !== peer) { peer = here; onPeer(here); } };
   function close() { epoch++; timers.clearTimeout(timer); const old = socket; socket = null; if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch {} } }
@@ -167,7 +197,7 @@ export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = 
       else retry();
     };
   }
-  const wake = () => { if (wanted && globalThis.document?.visibilityState !== 'hidden' && (!socket || socket.readyState > 1)) { tries = 0; connect(); } };
+  const wake = () => { if (wanted && !claiming && globalThis.document?.visibilityState !== 'hidden' && (!socket || socket.readyState > 1)) { tries = 0; connect(); } };
   return {
     open(c) {
       code = cleanCode(c); if (!code) return false;
@@ -176,7 +206,12 @@ export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = 
       if (!/^[a-z0-9]{16,40}$/.test(key)) { key = seatKey(game, code, null); try { store?.setItem(at, key); } catch {} }
       globalThis.document?.addEventListener?.('visibilitychange', wake);
       globalThis.addEventListener?.('online', wake);
-      wanted = true; wasLive = false; tries = 0; setPeer(false); connect(); return true;
+      wanted = true; wasLive = false; tries = 0; setPeer(false);
+      if (!locks?.request) { connect(); return true; }
+      // Connect once this page knows the key is its own (see ownKey above). leave() or another open() in between wins.
+      say('connecting'); const mine = ++opened; claiming = true;
+      ownKey(at, key, store, locks, timers).then(k => { if (mine !== opened) return; claiming = false; if (wanted) { key = k; connect(); } });
+      return true;
     },
     send(ints) { try { if (socket && socket.readyState === 1 && Array.isArray(ints)) { socket.send(JSON.stringify({ t: 'r', d: ints })); return true; } } catch {} return false; },
     leave() { stop('off'); },
