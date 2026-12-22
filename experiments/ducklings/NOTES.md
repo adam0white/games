@@ -425,3 +425,15 @@ Fault injection 2026-12-15 (one throw from `arc` in a frame on stage 2, Chromium
 ## 2026-12-15 — the purple weed is explained, and two card lines have words
 
 An agent tester played stages 12 and on without learning what the purple patch does, and could not read the result card's icon-only lines. The weed now uses the "new in the pond" picture: the mother swims through, the duckling behind her scatters. Stage 12 shows it on every try, later weed stages once. The star conditions and the hiding ducklings carry two or three words beside their icons ("no scares", "hiding"). This changes part of "Words and pictures" (2026-11-24). No scares-left counter: one scare already costs the third star.
+
+## Edge marks and missed-duckling pictures (2026-12-22, lab-hq6e)
+
+Tester ideas from lab-7288. Presentation only: `sim.js`, the levels and the save are untouched, and `bots.mjs` prints the same numbers.
+
+- **Edge marks** (`edge.js`, `drawEdge` in `index.html`). A drop-shaped badge at the screen edge points to a bird out of view. The mother's is large with a brown rim and her picture. A waiting duckling's is smaller, drawn with that duckling's own look, with an amber rim (orange once it has been scared). No words. At most four duckling marks, nearest first; marks on one edge move apart; the bottom-left corner stays clear for Quack, and the top marks sit under the counts and the nest or pad pointer.
+- **Reach.** Ahead of her a duckling gets a mark only within 1 pond width, the reach of the peep cue, so a mark shows nobody the game does not already call out. Behind her the reach is 2.5 widths in a stage and 1.6 in the endless pond. The bird the peep cue is pointing at (speaker and arrow) gets no mark while that cue shows.
+- **Setting.** Arrows: On (default) or Off, key `ducklings:set:arrows`, in each run's start record. `?hint=0` also hides them.
+- **Not reproduced: the mother out of view.** With Up held for 9 s on stages 4, 6, 16 and 30 at 360×640 and 500×900 she stayed between 23% and 67% of the height (`updateCamera` keeps her there, and the sim stops her 0.05 above the nest). So her mark is a fail-safe; it is checked by `window.ducklingsLook(dy)`, a checks-only shift of the picture. The 2026-12-15 report of "only water and lily pads" has the draw-error lead in lab-7288; a mark by position would not show for that.
+- **Result card.** The `Missing · names` line (PR 1066, a clear with somebody missing) now starts with a picture of each missed duckling in its own look; one hiding in the reeds keeps its scared face. A lost stage shows the pictures too: with names for up to three birds or a "too few" loss, pictures only (names in the accessible name) for a longer list.
+- `ducklingsState().edge` lists the marks drawn (`who`, `id`, `dir`, `x`, `y`, `r` in CSS pixels). `check.mjs` steps: no mark for a mother in view, a mark below and above when the picture leaves her, a duckling mark in real play on stage 4, none with the setting off or `?hint=0`, the setting on the card and in the run record, the picture on the card.
+- Not checked: a person's read of the badges on a real phone.
