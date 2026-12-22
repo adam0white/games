@@ -15,6 +15,10 @@
     padding: calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); pointer-events: auto; }
   .veil { background: #120a26cc; }
   #menu.veil { background: radial-gradient(ellipse at 50% 45%, #120a26c0, #120a2640 75%); }
+  /* the pause card: nothing behind it stays readable (playtest 2026-12-15 and 2026-12-22, beads lab-efst) */
+  #paused.veil { background: #120a26f7; }
+  #pausePar[hidden], #doneRoute[hidden], #doneSeal[hidden] { display: none; }
+  .nb { white-space: nowrap; }
   h1 { font-size: 2.6em; line-height: 1; margin: .1em 0 .15em; color: #ffd98a; letter-spacing: .01em; text-shadow: 0 3px 0 #7a3b5e, 0 0 26px #ff9a3a99; }
   h2 { font-size: 1.9em; line-height: 1.1; margin: 0 0 .25em; color: #ffd98a; text-shadow: 0 3px 0 #7a3b5e; }
   p { margin: .35em 0; }
@@ -154,6 +158,7 @@
 <div id="paused" class="screen veil"><div>
   <h2 data-i18n="paused"></h2>
   <p id="scoring" class="small"></p>
+  <p id="pausePar" class="small" hidden></p>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p><button id="toMenu" data-i18n="menu"></button><button id="notesOpen" data-i18n="notebook" hidden></button></p>
   <div id="pauseOpts" class="opts"></div>
@@ -204,6 +209,7 @@
 import {
   newRun, step, walkTo, use, ready, guess, nextChapter, consistent, tileOf, dailySeed, roleId,
   ABILITIES, COST, GLOW_R, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle, years, previewDims,
+  BURN, showCost, kindsOf, seedWithRole,
 } from './sim.js';
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
 import { read, readJson, write } from '../kit/save.js';
@@ -220,7 +226,7 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus
 import { settings } from '../kit/settings.js';
 import { noteModel } from './notes.js';
 import { home, homeResult } from '../kit/home.js';
-import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, starTargets } from './cases.js';
+import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, starTargets, cleanRun, bookState, referenceYears } from './cases.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -296,6 +302,9 @@ const opts = settings('borrowed', {
   preview: { values: ['shown', 'hidden'], def: 'shown' },
   // The notebook writes down what the player has seen (tester idea, beads lab-ndmm). Off is the game as it was.
   notebook: { values: ['off', 'on'], def: 'off' },
+  // What Reveal costs in a case or a ?seed= life (owner question in lab-efst: "Reveal costs 5 and Push 13: keep?").
+  // 5 is the game as it was. The Daily always charges 5, as it ignores pace. Fixed when a life starts (s.show).
+  reveal: { values: ['5', '8', '10'], def: '5' },
 }, { rec: labRec });
 const applyOptions = () => { GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain'; };
 applyOptions();
@@ -384,6 +393,12 @@ let mode = 'free', caseN = 0, dayKey = null, seed = 0, replayed = false, freshRo
 let shownLife = LIFE, walkPhase = 0, petAt = null, squash = 0, touched = false;
 let wfx = [], sfx = [], rings = [], shake = 0, litT = null, mendT = 0, bridgeT = 0, breakT = {};
 let pz = null;
+// The star goals of the case in play ([two stars, three stars] in years), and where the HUD drew their ticks.
+let par = null, parTicks = null, burnChip = null;
+// Pointing hands drawn in the last frame (the checks read it: with hands off there are none).
+let handsDrawn = 0;
+const point = (...a) => { handsDrawn++; hand(...a); };
+const DEADLY = '#ff5a4a'; // a price that would end the life, as on the ability bar
 let vignette = null, selected = -1, reveal = null, flash = null, nope = null, heartT = 0, newRoles = 0, chapterCard = { t: 0 }, nextBtn = null, chapterMenuBtn = null;
 const hints = { ability: {} };
 // The notebook: where it was opened from ('pause' or 'game') while it is open, and its corner button when one is drawn.
@@ -405,7 +420,7 @@ function screenKeys() {
 }
 let guideKey = screenKeys();
 const NOTE_SCREENS = ['keys', 'puzzleKeys', 'lineupKeys', 'pauseKeys'];
-const guideText = () => guideKey ? t(guideKey, { n: num(SHOW) }) + (notesOn() && NOTE_SCREENS.includes(guideKey) ? ' · ' + t('notesKey') : '') : '';
+const guideText = () => guideKey ? t(guideKey, { n: num(s ? showCost(s) : SHOW) }) + (notesOn() && NOTE_SCREENS.includes(guideKey) ? ' · ' + t('notesKey') : '') : '';
 const guide = keyLine(guideText);
 const guideEl = guide.el ?? document.createElement('p');
 guideEl.id = 'gameKeys';
@@ -481,8 +496,9 @@ function continueRun() {
   if (screen === 'lineup' || screen === 'puzzle') $('pause').style.display = 'grid';
   caseN = s.plan?.case ?? 0;
   if (mode === 'case' && !caseN) mode = 'free';
+  par = mode === 'case' ? starTargets(s) : null; scoringLine(); updateGuide(true);
   syncRun(); resize();
-  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...opts.snapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
+  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...runSnapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
   interrupted = null;
 }
 $('continueRun').addEventListener('click', continueRun);
@@ -500,15 +516,20 @@ function begin(kind = 'case', n = 0) {
   const tries = save.book.tries[caseN] ?? 0;
   seed = daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : (urlSeed ?? caseSeed(caseN, tries));
   const plan = mode === 'case' ? planOf(caseN, { pace: opts.get('pace') }) : undefined;
-  s = newRun(seed, { lies: daily || LIES, plan });
+  // The Reveal price in force is fixed here and travels in the run; the Daily always charges SHOW.
+  s = newRun(seed, { lies: daily || LIES, plan, show: daily ? SHOW : Number(opts.get('reveal')) });
   if (mode === 'case') { save.book.tries[caseN] = tries + 1; store(); }
-  shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine();
+  par = mode === 'case' ? starTargets(s) : null;
+  shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine(); updateGuide(true);
   hints.ability = {};
   paused = false; snd.release();
   syncRun(); resize();
   enterChapter();
-  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...opts.snapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
+  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...runSnapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
 }
+// The settings as this run plays them: the options, with the Reveal price this run really charges (a Daily and a
+// continued life do not follow the option).
+const runSnapshot = () => ({ ...opts.snapshot(), reveal: String(showCost(s)) });
 // Fresh island: clear what belongs to the last one.
 function enterChapter() {
   walkPhase = 0; petAt = null; squash = 0;
@@ -616,7 +637,7 @@ function powerCue(time) {
   g.stroke();
   if (at && rawY === y) {
     arrow(g, rawX, y - T * .5 - 8, Math.PI / 2, color);
-    if (id === 'leap' && icon === 'stone') hand(g, rawX, y, reduced ? .5 : time % 1);
+    if (id === 'leap' && icon === 'stone') point(g, rawX, y, reduced ? .5 : time % 1);
   } else if (at) {
     if (icon === 'rock') {
       g.beginPath(); g.moveTo(rawX - 14, y + 8); g.lineTo(rawX - 10, y - 9); g.lineTo(rawX + 8, y - 12);
@@ -750,7 +771,7 @@ function openPuzzle() {
 }
 // The practice hand points at the right photo after a short look (it waited 3 s; a cold player tapped first, wrongly).
 const HAND_AFTER = 1.2;
-const practiceHand = () => !!pz?.practice && !pz.practice.result && (pz.practice.t >= HAND_AFTER || pz.practice.wrong >= 0);
+const practiceHand = () => hintsOn() && !!pz?.practice && !pz.practice.result && (pz.practice.t >= HAND_AFTER || pz.practice.wrong >= 0);
 function closePuzzle() { screen = 'play'; pz = null; tone(330, 0.12, 0.05, 'sine', -100); }
 function puzzleAct(fn) {
   if (screen !== 'puzzle' || !pz || pz.practice || pz.fx || !s.open || !settled()) return;
@@ -847,7 +868,7 @@ function photo(fr, x, y, w, h, time, frame = '#efe4c8', ctx = g) {
     ctx.strokeStyle = 'rgba(255,233,168,.18)'; ctx.lineWidth = 1;
     for (let k = 1; k < 6; k++) { ctx.beginPath(); ctx.moveTo(ix + k * iw / 6, iy + ih * 0.78); ctx.lineTo(ix + k * iw / 6 + (k - 3) * 6, iy + ih); ctx.stroke(); }
   }
-  const objs = fr.dims.map((d, k) => [d, fr.vals[k]]).filter(([d]) => d !== 3);
+  const objs = kindsOf(fr.dims).map(d => [d, fr.vals[fr.dims.indexOf(d)]]).filter(([d]) => d !== 3); // a kind held twice is drawn once
   const R = Math.min(iw * (objs.length === 1 ? 0.30 : 0.44 / objs.length), ih * 0.40);
   objs.forEach(([d, v], k) => {
     const cx = ix + iw * ((k + 0.5) / objs.length), cy = iy + ih * (pi >= 0 ? 0.58 : 0.5);
@@ -952,13 +973,13 @@ function outline(r, color, inset = 0, dash = []) {
 }
 
 const GOOD = '#ffe398', BAD = '#ff8c80';
-function candleCost(cost, x, y, time) {
+function candleCost(cost, x, y, time, col = null) {
   const label = cost ? minus(cost) : num(0);
   g.save();
   g.font = '800 16px system-ui';
   const w = g.measureText(label).width;
   candle(g, x - w / 2 - 4, y + 8, 8, 12, time);
-  puzzleText(label, x + 6, y + 1, 16, cost ? BAD : GOOD);
+  puzzleText(label, x + 6, y + 1, 16, col ?? (cost ? BAD : GOOD));
   g.restore();
 }
 
@@ -997,9 +1018,12 @@ function puzzleScene(time) {
     if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + (stuck ? 68 : 50), 12, CREAM);
     else if (!stuck && z.form === 'lie' && !z.tried.some(Boolean)) puzzleText(t('compareFaces'), cx, ty + 50, 13, CREAM);
     // a missing clue is said above the price, which still applies to a wrong tap
-    if (stuck) puzzleText(t('needClue'), cx, ty + 28, 14, GOOD);
-    puzzleText(t('wrongTap'), cx - 13, ty + (stuck ? 48 : 28), 13, BAD);
-    candleCost(PICK, cx + 60, ty + (stuck ? 48 : 28), time);
+    // With no clue held in this chapter, "still missing" read as "you overlooked one": it says where the clue is.
+    // (Every pair can be settled from the other memories: bots.mjs, the closure and the case solver.)
+    if (stuck) puzzleText(t(s.known.every(v => v === null) ? 'clueElsewhere' : 'needClue'), cx, ty + 28, 14, GOOD);
+    // a wrong tap that would end the life: the word and the price in the bar's red
+    puzzleText(t('wrongTap'), cx - 13, ty + (stuck ? 48 : 28), 13, PICK >= s.life ? DEADLY : BAD);
+    candleCost(PICK, cx + 60, ty + (stuck ? 48 : 28), time, PICK >= s.life ? DEADLY : null);
   } else if (practice) {
     // The practice says what to do in the page language too, beside its free candle.
     const title = t(torn ? 'matchEdge' : 'findLie');
@@ -1012,7 +1036,7 @@ function puzzleScene(time) {
     else if (!torn) puzzleText(t(signed ? 'practiceSeal' : 'practiceLie'), cx, ty + 26, 13, CREAM);
   } else if (fx.how === 'shown') {
     abilityIcon(g, 'who', cx - 33, ty + 3, 14, CREAM);
-    candleCost(SHOW, cx + 11, ty + 4, time);
+    candleCost(showCost(s), cx + 11, ty + 4, time);
   } else {
     trueMark(cx, ty + 5, 13);
   }
@@ -1150,7 +1174,7 @@ function puzzleScene(time) {
       });
     }
     const card = puzzleCards[target];
-    if (practiceHand()) hand(g, card.x + card.w * 0.73, card.y + card.h * 0.76, reduced ? 0.5 : time % 1);
+    if (practiceHand()) point(g, card.x + card.w * 0.73, card.y + card.h * 0.76, reduced ? 0.5 : time % 1);
     g.restore();
     return;
   }
@@ -1180,8 +1204,9 @@ function puzzleScene(time) {
       g.fillStyle = key === 'show' ? '#523867' : '#2c233b'; g.fill();
       g.strokeStyle = key === 'show' ? '#c39bff' : '#81738d'; g.lineWidth = 1.5; g.stroke();
       if (key === 'show') {
-        puzzleText(t('reveal'), middle - 26, b.y + b.h / 2, 16, SHOW >= s.life ? BAD : CREAM);
-        candleCost(SHOW, middle + 38, b.y + b.h / 2, time);
+        const price = showCost(s), die = price >= s.life;
+        puzzleText(t('reveal'), middle - 26, b.y + b.h / 2, 16, die ? DEADLY : CREAM);
+        candleCost(price, middle + 38, b.y + b.h / 2, time, die ? DEADLY : null);
       } else {
         arrow(g, middle - 40, b.y + b.h / 2, Math.PI);
         puzzleText(t('later'), middle + 8, b.y + b.h / 2, 16);
@@ -1190,7 +1215,7 @@ function puzzleScene(time) {
           const pulse = reduced ? 0 : 2 * Math.sin(time * 6);
           g.beginPath(); roundRect(g, b.x - 4 - pulse, b.y - 4 - pulse, b.w + 8 + 2 * pulse, b.h + 8 + 2 * pulse, 21);
           g.strokeStyle = GOOD; g.lineWidth = 3; g.stroke();
-          hand(g, middle + b.w * 0.3, b.y + b.h * 0.7, reduced ? 0.5 : time % 1);
+          if (hintsOn()) point(g, middle + b.w * 0.3, b.y + b.h * 0.7, reduced ? 0.5 : time % 1);
         }
       }
     }
@@ -1288,7 +1313,8 @@ function drain() {
         [0, 3, 7].forEach((k, i) => setTimeout(() => tone(SCALE[4] * 2 ** (k / 12), 0.3, 0.05, 'triangle'), 120 + i * 70));
       } else noise(0.3, 0.12, 2200);
     } else if (e.type === 'memory') {
-      const v = { dims: e.dims, values: e.values, k: 0, fresh: e.fresh, x: e.x + 0.5, y: e.y + 0.5 };
+      const once = kindsOf(e.dims); // the card shows each kind once, whatever the deal holds
+      const v = { dims: once, values: once.map(d => e.values[e.dims.indexOf(d)]), k: 0, fresh: e.fresh, x: e.x + 0.5, y: e.y + 0.5 };
       if (pz && pz.fx) pz.then = v; else vignette = v; // after a puzzle: the memory shows once the lie has torn
       burst(e.x + 0.5, e.y + 0.3, GOLD, 26);
       const n = s.found;
@@ -1417,11 +1443,10 @@ function showEnd() {
   $('doneStars').setAttribute('role', 'img'); // without a role the label is not read, and three star characters are
   $('doneStars').setAttribute('aria-label', t('starsLine', { n: num(stars) }));
   if (mode === 'case') {
-    const [two, three] = starTargets(s);
-    const parLine = t('parLine', { a: num(two), b: num(three) });
+    par = starTargets(s);
     $('doneTitle').textContent = t(solvedRun(s) ? 'solved' : 'unsolved', { n: num(caseN) });
     if (lucky && s.status === 'remembered') $('doneChose').textContent = t('guessed');
-    $('doneBest').textContent = details(t('caseOf', { n: num(caseN), total: num(CASES) }), parLine);
+    $('doneBest').replaceChildren(t('caseOf', { n: num(caseN), total: num(CASES) }), ' · ', ...parNodes());
     $('again').textContent = t(solvedRun(s) ? (caseN < CASES || nextCase(save.book) !== caseN ? 'nextCase' : 'again') : 'tryAgain');
   } else {
     if (lucky && s.status === 'remembered') $('doneChose').textContent = t('guessed');
@@ -1501,6 +1526,7 @@ function frame(now) {
 const hash = (x, y, k = 0) => { let h = (x * 374761393 + y * 668265263 + k * 1442695041) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) / 4294967296; }; // between -0.5 and 0.5 as often as 0 to 1: kept, since rock or tree on each wall depends on it
 function draw(alpha) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  handsDrawn = 0;
   notesRect = null; // set again below when the corner button is drawn
   const time = (clock + alpha) / 60;
   sky(time);
@@ -1538,7 +1564,7 @@ function draw(alpha) {
   hud(time);
   abilityBar(time);
   if (intro && screen === 'play') introScene(time);
-  if (whoHand()) { const w = bar.find(q => q.id === 'who'); hand(g, w.x + w.w / 2 + 6, w.y + w.h * 0.3, (time * 0.9) % 1); }
+  if (whoHand()) { const w = bar.find(q => q.id === 'who'); point(g, w.x + w.w / 2 + 6, w.y + w.h * 0.3, (time * 0.9) % 1); }
   if (nope && screen === 'play' && !vignette) powerCue(time);
   for (const r of rings) {
     if (!r.screen) continue;
@@ -1799,6 +1825,7 @@ function unsolved(X, Y, time) {
 }
 // The kinds of memory a lock holds. A kind you already know shows its picture, dimmed: nothing new there.
 function kinds(dims, X, Y, r, time) {
+  dims = kindsOf(dims); // a memory can hold one kind twice (lab-57c F15): one icon
   const n = dims.length;
   dims.forEach((d, k) => {
     const cx = X + (k - (n - 1) / 2) * r * 1.05, q = r * (n > 1 ? 0.5 : 0.6);
@@ -1825,7 +1852,7 @@ function mirror(p, time) {
   if (p.taken) { g.globalAlpha = k; kinds(p.dims, X, Y, rw * 0.95, time); g.globalAlpha = 1; }
   g.restore();
   if (!p.taken) {
-    const dims = previewDims(p, preview);
+    const dims = kindsOf(previewDims(p, preview));
     const by = Y - rh - T * 0.3, n = Math.max(1, dims.length), kr = n > 2 ? T * 0.26 : T * 0.3, bw = kr * 1.05 * (n - 1) + T * 0.5;
     g.beginPath(); roundRect(g, X - bw / 2, by - T * 0.19, bw, T * 0.38, T * 0.19); g.fillStyle = 'rgba(60,40,110,.92)'; g.fill(); g.strokeStyle = '#c39bff'; g.lineWidth = 2; g.stroke();
     kinds(dims, X, by, kr, time);
@@ -1862,15 +1889,36 @@ function hud(time) {
   const cx = hudL + 30, base = safe.t + 66, full = 46, h = Math.max(2, full * Math.min(1, Math.max(0, shownLife) / fullLife())); // a checkpoint from a longer candle stays in the frame
   g.beginPath(); g.ellipse(cx, base + 2, 17, 5, 0, 0, TAU); g.fillStyle = '#b08a52'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke();
   candle(g, cx, base, 16, h, time, s.status === 'faded');
-  // the price of a ready ability, marked on the wax before it is spent
+  // Where the candle burns faster than the classic pace by a fifth or more (the Old chapter, a late case): a taller
+  // flame, and the rate under the years. It was told only on the chapter card.
+  const fast = Math.round(s.burn / BURN * 10) / 10;
+  burnChip = fast > 1.2 && s.status !== 'faded' ? '×' + num(fast) : null;
+  if (burnChip) flame(g, cx, base - h - 6.4, 12 * Math.min(1.7, 0.75 + fast * 0.35), time);
+  // the price of a ready ability, marked on the wax before it is spent; in a puzzle, a price that would end the life
   const hot = ABILITIES.find(a => ready(s, a.id));
-  if (hot && s.status === 'play') {
-    const ch = Math.min(h, full * hot.cost / fullLife()), k = 0.5 + 0.5 * Math.sin(time * 7);
+  const fatal = screen === 'puzzle' && pz && !pz.practice && !pz.fx ? [showCost(s), PICK].filter(c => c >= s.life) : [];
+  const band = fatal.length ? Math.min(...fatal) : hot && s.status === 'play' ? hot.cost : 0;
+  if (band) {
+    const ch = Math.min(h, full * band / fullLife()), k = 0.5 + 0.5 * Math.sin(time * 7);
     g.save(); g.beginPath(); g.rect(cx - 9, base - h, 18, ch); g.clip();
     g.fillStyle = `rgba(255,90,70,${0.45 + 0.35 * k})`; g.fillRect(cx - 9, base - h, 18, ch);
     g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2;
     for (let i = -2; i < 8; i++) { g.beginPath(); g.moveTo(cx - 9, base - h + i * 6); g.lineTo(cx + 9, base - h + i * 6 + 8); g.stroke(); }
     g.restore();
+  }
+  // A case's star goals: a tick beside the wax at the years two and three stars need (starTargets, the same numbers
+  // as the end card), gold while the years are there, grey once they are gone. The upper one carries a small star.
+  parTicks = null;
+  if (par && s.plan) {
+    parTicks = par.map((goal, k) => {
+      const y = base - full * Math.min(1, goal / fullLife()), met = years(s) >= goal, col = met ? GOLD : 'rgba(255,243,220,.38)';
+      g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx - 16, y); g.lineTo(cx - 10, y); g.strokeStyle = INK; g.lineWidth = 5; g.stroke();
+      g.beginPath(); g.moveTo(cx - 16, y); g.lineTo(cx - 10, y); g.strokeStyle = col; g.lineWidth = 2.5; g.stroke();
+      if (k) star(g, cx - 22, y, 4.5, col, INK);
+      g.lineCap = 'butt';
+      return { goal, y: Math.round(y * 10) / 10, met };
+    });
   }
   // years left
   const low = s.life < lowAt();
@@ -1878,6 +1926,7 @@ function hud(time) {
   g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(num(Math.max(0, Math.ceil(s.life))), cx + 16, safe.t + 34);
   g.fillStyle = low ? (Math.sin(time * 8) > 0 ? '#ff6a5a' : '#ffd0c8') : '#ffe9a8'; g.fillText(num(Math.max(0, Math.ceil(s.life))), cx + 16, safe.t + 34);
   g.font = '600 11px ui-rounded, system-ui, sans-serif'; g.fillStyle = 'rgba(255,243,220,.7)'; g.fillText(t('years'), cx + 16, safe.t + 54);
+  if (burnChip) { g.font = '800 11px ui-rounded, system-ui, sans-serif'; g.fillStyle = '#ffb347'; g.fillText(burnChip, cx + 20, safe.t + 68); }
   // memories found: four slots, one per kind
   for (let d = 0; d < 4; d++) {
     const sl = slots[d], pop = sfx.find(p => p.pop === d);
@@ -1904,7 +1953,7 @@ function hud(time) {
   if (mode === 'daily') dailyMark(time);
   // the chapter's name, briefly, as it starts
   const into = s.t - s.chapterStart.t;
-  if (into < 150 && screen === 'play') {
+  if (into < 150 && screen === 'play' && !paused) { // not under the pause card
     const a = Math.min(1, (150 - into) / 40);
     g.globalAlpha = a; g.font = '800 22px ui-rounded, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     const word = details(ageLabel(s.chapter), count(s.chapter + 1, total()));
@@ -2053,14 +2102,14 @@ function tutorial(time) {
   if (whoHand()) return;
   if (!(save.taught & 1) && s.found === 0 && !s.path.length) {
     const free = s.spots.find(p => p.lock === 'free');
-    if (free) hand(g, sx(free.x + 0.5) + 6, sy(free.y + 0.5) + 4, k);
+    if (free) point(g, sx(free.x + 0.5) + 6, sy(free.y + 0.5) + 4, k);
     return;
   }
   for (const a of ABILITIES) {
     if (hints.ability[a.id] !== 1 || !ready(s, a.id)) continue;
     const b = bar.find(q => q.id === a.id);
     g.restore(); g.save(); // the bar is not shaken
-    hand(g, b.x + b.w / 2 + 6, b.y + b.h * 0.3, k);
+    point(g, b.x + b.w / 2 + 6, b.y + b.h * 0.3, k);
     return;
   }
 }
@@ -2108,7 +2157,7 @@ function memoryScene(time) {
 // ---------------------------------------------------------------- the picture choice and the reveal
 function lineup(time) {
   layoutLineup();
-  g.fillStyle = 'rgba(14,8,30,.93)'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(14,8,30,.975)'; g.fillRect(0, 0, W, H); // nothing of the island reads through (lab-efst)
   const rv = screen === 'reveal' ? reveal : null;
   g.font = '800 24px ui-rounded, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   if (rv?.outcome === 'right') trueMark(W / 2, safe.t + 34, 15);
@@ -2130,10 +2179,12 @@ function lineup(time) {
   }
   if (!rv) {
     const y = safe.t + 117, x = W / 2;
-    cross(x - 118, y, 5, BAD, 3);
-    candleCost(wrongCost(s), x - 82, y, time);
-    arrow(g, x - 45, y, 0, CREAM);
-    puzzleText(t('endsChapter'), x - 30, y + 1, 14, CREAM, 'left');
+    // a wrong name that costs at least the years left ends the life, not the chapter: say so, in the bar's red
+    const die = wrongCost(s) >= s.life, col = die ? DEADLY : CREAM;
+    cross(x - 118, y, 5, die ? DEADLY : BAD, 3);
+    candleCost(wrongCost(s), x - 82, y, time, die ? DEADLY : null);
+    arrow(g, x - 45, y, 0, col);
+    puzzleText(t(die ? 'endsLife' : 'endsChapter'), x - 30, y + 1, 14, col, 'left');
   }
   cards.forEach((c, i) => {
     const excluded = !rv && !candidates.includes(i);
@@ -2240,7 +2291,7 @@ function chapterPreview(next, x, y, time) {
 }
 function chapterScene(time) {
   const k = ease(Math.min(1, chapterCard.t / 0.4)), next = s.chapter + 1;
-  g.fillStyle = `rgba(14,8,30,${0.94 * k})`; g.fillRect(0, 0, W, H);
+  g.fillStyle = `rgba(14,8,30,${0.985 * k})`; g.fillRect(0, 0, W, H);
   g.globalAlpha = k;
   const top = safe.t + Math.max(24, (H - safe.t - safe.b - 520) / 2);
   g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -2555,7 +2606,18 @@ function bookEdges() {
 }
 $('book').addEventListener('scroll', bookEdges, { passive: true });
 // the pause card's scoring line divides by the chapters of this life (one, two or three)
-const scoringLine = () => { $('scoring').textContent = t('scoring', { base: num(SELF_POINTS), years: t('remainingYears'), rate: num(10), count: num(total()) }); };
+const scoringLine = () => {
+  $('scoring').textContent = t('scoring', { base: num(SELF_POINTS), years: t('remainingYears'), rate: num(10), count: num(total()) });
+  $('pausePar').hidden = !(s && par);
+  if (s && par) $('pausePar').replaceChildren(...parNodes());
+};
+// The star goals as words. Each goal is one unbreakable piece, so a line breaks between the goals and never inside one.
+function parNodes() {
+  return t('parLine', { a: num(par[0]), b: num(par[1]) }).split(' · ').flatMap((piece, i) => {
+    const e = document.createElement('span'); e.className = 'nb'; e.textContent = piece;
+    return i ? [' · ', e] : [e];
+  });
+}
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); mus.draw(); };
 
 function localize() {
@@ -2595,7 +2657,7 @@ $('optsButton').addEventListener('click', () => {
   $('menu').classList.toggle('optsOpen', open);
   if (!open) drawGallery();
 });
-const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: id => id === 'pace' ? t('paceNote') : id === 'notebook' ? t('notebookNote') : null };
+const optWords = { label: id => t('set_' + id), name: (id, v) => id === 'reveal' ? t('revealYears', { n: num(Number(v)) }) : t('set_' + id + '_' + v), what: id => id === 'pace' ? t('paceNote') : id === 'notebook' ? t('notebookNote') : id === 'reveal' ? t('revealNote', { n: num(SHOW) }) : null };
 // set_notebook, set_notebook_off and set_notebook_on are read through optWords above.
 const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyOptions(); redrawAll(); } }), opts.panel($('pauseOpts'), { ...optWords, only: ['look', 'pace', 'hints'], onChange: () => { applyOptions(); runSet.hints = opts.get('hints') === 'on'; redrawAll(); } })];
 function redrawAll() { for (const r of redraw) r(); }
@@ -2680,9 +2742,10 @@ function drawNotes() {
     row.append(head);
     if (m.state !== 'solved') {
       // the kinds its orb showed on the island, and nothing more
-      if (m.kinds.length) {
-        const kindsEl = noteCanvas(m.kinds.length * 24, 22, c => m.kinds.forEach((d, k) => kindIcon(c, d, 12 + k * 24, 11, 8, CREAM)), t('notesKindsA', { kinds: m.kinds.map(kindName).join(', ') }));
-        kindsEl.className = 'kinds'; kindsEl.dataset.kinds = m.kinds.join(''); head.append(kindsEl);
+      const shown = kindsOf(m.kinds);
+      if (shown.length) {
+        const kindsEl = noteCanvas(shown.length * 24, 22, c => shown.forEach((d, k) => kindIcon(c, d, 12 + k * 24, 11, 8, CREAM)), t('notesKindsA', { kinds: shown.map(kindName).join(', ') }));
+        kindsEl.className = 'kinds'; kindsEl.dataset.kinds = shown.join(''); head.append(kindsEl);
       }
       return row;
     }
@@ -2693,7 +2756,7 @@ function drawNotes() {
       const fig = document.createElement('figure'), cap = document.createElement('figcaption');
       fig.className = mark; fig.dataset.mark = mark;
       cap.textContent = mark === 'true' ? t('notesTrue') : t('notesLie');
-      const what = ph.dims.map((d, k) => valName(d, ph.vals[k])).join(', ');
+      const what = kindsOf(ph.dims).map(d => valName(d, ph.vals[ph.dims.indexOf(d)])).join(', ');
       fig.append(noteCanvas(96, 96, c => {
         photo(fr, 4, 2, 88, 88, 0, mark === 'true' ? '#fff0ac' : '#e8d8b9', c);
         if (mark === 'lie') {
@@ -2829,7 +2892,10 @@ window.borrowedState = () => ({
   liesWon: s?.puzzles ? { ...s.puzzles } : null,
   tile: T, viewTop, viewBottom, mapX, cam, touched, dailyMark: dailyDrawn,
   notes: { on: notesOn(), open: !!notesFrom, from: notesFrom, corner: !paused && (screen === 'lineup' || screen === 'puzzle') && notesRect ? centre(notesRect) : null },
-  burn: s ? s.burn : 0, lightRing: lightRing(), bookMore: $('book').dataset.more ?? '',
+  burn: s ? s.burn : 0, burnChip: s ? burnChip : null, par: s && par ? [...par] : null, parTicks: s ? parTicks : null, hands: handsDrawn,
+  reveal: s ? showCost(s) : null, deadly: s ? { name: wrongCost(s) >= s.life, reveal: showCost(s) >= s.life, pick: PICK >= s.life } : null,
+  candle: s ? { x: Math.round(hudL + 30), base: Math.round(safe.t + 66), full: 46 } : null, slots: slots.map(q => ({ x: Math.round(q.x), y: Math.round(q.y), r: Math.round(q.r) })),
+  lightRing: lightRing(), bookMore: $('book').dataset.more ?? '',
   floats: sfx.filter(p => p.spent).map(p => ({ spent: p.spent, x: Math.round(p.x), y: Math.round(p.y) })), keyboard,
   galleryCells: screen === 'menu' ? galleryCells.map(c => ({ id: c.id, found: c.found, x: Math.round(c.x), y: Math.round(c.y), r: Math.round(c.r) })) : [],
   galleryPick, albumPage: screen === 'album' ? albumIndex : null,
