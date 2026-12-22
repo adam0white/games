@@ -630,3 +630,11 @@ test('room review 2: an overdue club is not kept by a call that changes nothing;
   assert.deepEqual((await room(KEY(1), T + 600)).body.tables.map(t => `${t.g}/${t.code}`), ['pitch/SAME']);
   if (touched !== undefined) assert.equal(st2.sql.exec("SELECT v FROM club_meta WHERE k = 'touched'").toArray()[0].v, touched);
 });
+
+// Review 2026-12-22: a club copy sent under another name than the public board took shows the board's name.
+test('score: the club shows the name the public board holds for that id', async () => {
+  const env = fakeEnv(), code = (await call(env, '/lab-api/club/make', { name: 'Names', k: KEY(1) })).body.code;
+  const r = await publicDaily(env, ID(1), 'Fern', 400);
+  assert.equal((await score(env, { id: ID(1), n: 'Mira', s: 400, r, c: [[code, KEY(1)]] })).status, 200);
+  assert.deepEqual((await read(env, code)).body.rows.map(x => x.n), ['Fern']);
+});

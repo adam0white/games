@@ -431,7 +431,9 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
       return json(200, q.join ? { name: out.name, members: out.members } : { ok: true }, origin);
     }
     if (kind === 'score') {
-      if (!DAILY.includes(q.g) || !(await env.BOARD.get(env.BOARD.idFromName(q.g)).clubVouch(q.r, q.id, q.s, day))) return json(422, { error: 'run' }, origin);
+      const vouched = DAILY.includes(q.g) ? await env.BOARD.get(env.BOARD.idFromName(q.g)).clubVouchName(q.r, q.id, q.s, day) : null;
+      if (!vouched) return json(422, { error: 'run' }, origin);
+      if (typeof vouched.n === 'string' && vouched.n) q.n = vouched.n; // the public board's name for this id
       const kept = [], gone = [];
       await Promise.all(q.c.map(async ([c, k]) => {
         try { const out = await clubObject(env, c).clubPut({ g: q.g, k, id: q.id, n: q.n, s: q.s }, now); (out.ok ? kept : out.why === 'none' ? gone : []).push(c); } catch (error) { console.error(error); }
