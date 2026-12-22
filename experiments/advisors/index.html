@@ -69,6 +69,7 @@
   #recap .mark { margin: 9px 0 8px; max-width: none; }
   #recap .go { text-align: center; margin: .5em 0 0; }
   #recap .go button.link { min-height: 40px; }
+  #book > div.small #bookFaces { display: none; }
   #recap > div.tight { font-size: .92em; }
   #recap > div.tight .lead { display: none; }
   /* the book of people */
@@ -1347,7 +1348,10 @@ function turnBook(i, first = false) {
   [...$('bookFaces').children].forEach((b, k) => b.setAttribute('aria-current', String(k === book.at)));
   // the first meeting and the latest word; fewer when the page would not fit the screen
   const later = e.after && has(e.after.key) ? e.after : null;
-  for (const keep of [3, 2, 1]) {
+  panel.classList.remove('small');
+  for (const keep of [3, 2, 1, 0]) {
+    // a small screen and a long page: the row of faces gives way (the arrows still turn the pages)
+    if (keep === 0) { panel.classList.add('small'); break; }
     const shown = ms.length <= keep ? ms : keep === 1 ? [ms.at(-1)] : [ms[0], ...ms.slice(1).slice(-(keep - 1))];
     const box = $('bookLines'); box.replaceChildren();
     for (const m of shown) { const p = document.createElement('p'), tag = document.createElement('small'); tag.textContent = whenTag(m); p.append(tag); partsInto(p, m.lines); box.append(p); }
