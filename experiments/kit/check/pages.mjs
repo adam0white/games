@@ -217,16 +217,22 @@ async function cinderhillOrders(page, { base, until }) {
   await until(page, () => window.painter.log().every(o => o.state !== 'queued'), 'every order reaches the sim');
   const states = await page.evaluate(() => window.painter.log().map(o => `${o.type}:${o.state}`));
   assert.deepEqual(states, expected.map(t => `${t}:applied`), 'every order applies');
-  // WebGL context loss and restore: the page keeps running and draws again.
+  // Losing the picture pauses the colony. Continue closes the graphics dialog; Resume restarts play.
   if (await page.evaluate(() => window.painter.state().gl)) {
     assert.ok(await page.evaluate(() => window.painter.loseContext()), 'the lose-context extension is there');
     await until(page, () => window.painter.state().glLosses === 1, 'the context is lost');
-    const t = await page.evaluate(() => window.painter.state().t);
-    await until(page, t => window.painter.state().t > t + 5, 'the sim runs on with no context', 8000, t);
+    const { t, paused, gl } = await page.evaluate(() => window.painter.state());
+    assert.ok(paused && !gl && await page.isVisible('#nogl[open]'), 'context loss pauses play and shows the graphics dialog');
+    assert.equal(await page.isVisible('#nogl [data-resume]'), false, 'no Continue until the picture returns');
     await page.evaluate(() => window.painter.restoreContext());
     await until(page, () => window.painter.state().glRestored === 1 && window.painter.state().gl, 'the context comes back');
     const d = await page.evaluate(() => window.painter.state().drawn);
     await until(page, d => window.painter.state().drawn > d + 3, 'frames are drawn again after the restore', 8000, d);
+    await page.click('#nogl [data-resume]');
+    assert.equal(await page.isVisible('#nogl'), false, 'Continue closes the graphics dialog');
+    assert.deepEqual(await page.evaluate(() => [window.painter.state().paused, window.painter.state().t]), [true, t], 'no ticks until Resume');
+    await page.click('#resume');
+    await until(page, t => !window.painter.state().paused && window.painter.state().t > t + 5, 'the sim advances after Resume', 8000, t);
   }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll');
 }
@@ -367,7 +373,7 @@ export const pages = {
       await until(page, t => Math.abs(window.kitchenState().tray - t) > 0.1, 'the tray follows the finger', 20000, before);
       await finger(page, '#c', [['pointerup', x, h * 0.6]]);
     },
-    hint: { key: 'kitchen:hint', delay: 1500, moved: () => window.kitchenState().touched, alive: () => window.kitchenAlive(), legacy: { 'kitchen-save': '{"v":1,"tutorial":true}' } },
+    hint: { key: 'kitchen:hint', delay: 1500, timing: { start: '#play', checkIdle: true }, moved: () => window.kitchenState().touched, alive: () => window.kitchenAlive(), legacy: { 'kitchen-save': '{"v":1,"tutorial":true}' } },
     music: { button: '#music2', key: 'kitchen-music', on: 'Music: on', off: 'Music: off', hook: () => window.kitchenMusic?.() },
   },
   // Cinderhill, the game (experiments/cinderhill/war/, served at /cinderhill/). Settings are kit/settings.js keys, the
@@ -1042,7 +1048,9 @@ export const pageRuns = {
     await page.reload();
     await page.locator('a[href="/lantern/?daily=1&lang=tr"]').first().click();
     await until(page, () => window.lanternState?.().screen === 'dayStart', 'the daily opens from Daily');
-    assert.equal(await page.locator('#recordMenu .lab-notice a').getAttribute('href'), '/about/?lang=tr#gizlilik');
+    const privacy = page.locator('#recordDay .lab-notice a');
+    assert.ok(await privacy.isVisible(), 'the daily start card shows the privacy link');
+    assert.equal(await privacy.getAttribute('href'), '/about/?lang=tr#gizlilik');
     await page.click('#dayStartGo');
     await until(page, () => window.lanternState?.().playing, 'the daily starts');
     assert.equal(await page.evaluate(() => history.state?.lanternRun), 1, 'the run has its own history entry');
