@@ -169,6 +169,7 @@ const vineGardener = await import('../experiments/vine/gardener.js'), vineSim = 
 const alibi = await import('../experiments/alibi/sim.js');
 const channels = await import('../experiments/small/night-channels/sim.js');
 const thankful = await import('../experiments/small/thankful/sim.js');
+const sandBeds = await import('../experiments/small/night-sand/beds.js'), sandSim = await import('../experiments/small/night-sand/sim.js');
 
 // The day's draw, as each page makes it (the page's own seed where the page holds it: fixit/main.js, flock/main.js,
 // ducklings/index.html, ring/main.js RULES, borrowed/index.html). Each falls back to main's old code where a helper is new.
@@ -200,6 +201,8 @@ const FP = {
   alibi: d => hashOf(alibi.dailyCase(d)) + ' ' + hashOf(alibi.dailyCase(d, true)),
   channels: d => hashOf(channels.create(1, d)),
   thankful: d => thankful.TRAY.map(k => thankful.species(d, k)).join(','),
+  // Night Sand's bed of the day: its descriptor, then the grid the sim builds from it (sand and walls, cell by cell).
+  sand: d => { const b = sandBeds.dailyBed(d), s = sandSim.create(b.level, b.seed, { bed: b }); return b.kind + ' ' + hashOf(b) + ' ' + fnvHex(s.cells.join('')) + ' ' + fnvHex(s.walls.join('')); },
 };
 // Vine: from main on 2026-12-03 only, not checked against older code (its daily's seed moved into gardener.js that day,
 // PR 732, which says it kept these days);
@@ -226,6 +229,8 @@ const PINS = {
   alibi: { '2026-11-24': '9109e58b 5321da8e', '2026-11-27': '81c27a8a d5cac203', '2026-11-29': '5468cd55 910c6a23', '2026-12-02': '79f0007c 28f28edf' },
   channels: { '2026-11-25': '8133eb20', '2026-11-27': 'e96c56b8', '2026-11-30': '5027ca15', '2026-12-02': '277432ec' },
   thankful: { '2026-11-25': 'barley,forgetmenot,tulip,aster,sweetpea,rose,lily,lotus,lavender,blossom,dandelion,starflower', '2026-11-27': 'wheat,muscari,hollyhock,daisy,zinnia,camellia,snowdrop,primrose,lupin,sprig,marigold,allium', '2026-11-30': 'wheat,muscari,hollyhock,daisy,zinnia,camellia,snowdrop,primrose,lupin,sprig,marigold,allium', '2026-12-02': 'oats,bluebell,crocus,gerbera,cosmos,peony,iris,moonflower,foxglove,fern,sunflower,passionflower' },
+  // Night Sand's bed of the day, added 2026-12-23 with the mode itself (its first day is 2026-12-23).
+  sand: { '2026-12-23': 'seed a8f0d79 65efb8af fec98cb1', '2026-12-24': 'sieve 2d72caa7 8bc744f5 1fc5f9d4', '2026-12-25': 'lamp dae9060e 5181dd7e 6629d1f1', '2026-12-26': 'lamp 94057014 f3f0540f fec98cb1', '2026-12-28': 'pile 7fe9089c 44f799ce fec98cb1', '2027-01-01': 'lamp 190da34c 4dcf5c3 6629d1f1' },
 };
 const FLOCK_EVENINGS = { '2026-11-25': 17, '2026-11-27': 19, '2026-11-30': 3, '2026-12-02': 5 };
 

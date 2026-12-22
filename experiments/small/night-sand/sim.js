@@ -54,8 +54,8 @@ function dune(s, b) {
   if (b.hopper) {
     // A hopper above the lamp. Its board starts open: the first touch starts the stream.
     cone(s, 60, 2, 58, 20, true);
-    s.gate = { x: 92, y: 74, half: 13 };
-    s.hint = { x: 92, y: 74, toX: 60, toY: 74 };
+    s.gate = { x: b.gateX ?? 92, y: 74, half: 13 };
+    s.hint = { x: s.gate.x, y: 74, toX: 60, toY: 74 };
   }
 }
 
@@ -176,7 +176,8 @@ function layering(s, b) {
     for (let y = top; y < H - 1; y++) fill(s, x, y, blue);
   }
   const width = jar.x2 - jar.x1 - 1;
-  s.goal = { x: 60, y: jar.upper, jar, need: Math.round(0.8 * width * (jar.bottom - jar.lower)), ochre: 0, blue: 0 };
+  // flip (a far bed): blue goes in first and the ochre lies on it.
+  s.goal = { x: 60, y: jar.upper, jar, need: Math.round(0.8 * width * (jar.bottom - jar.lower)), ochre: 0, blue: 0, flip: !!b.flip };
 }
 
 function garden(s) {
@@ -191,10 +192,14 @@ function garden(s) {
 // gravity: grains in free fall speed up (1 cell a tick, then 2, 3, up to 4), as sand does (2026-11-26). The page's
 // ?v=b passes false for the old constant fall, one cell a tick.
 export const MAX_FALL = 4;
-export function create(level = 1, seed = 1, { gravity = true } = {}) {
-  if (!Number.isInteger(level) || level < 0 || level > 10) level = 1;
-  const bed = BEDS[level];
-  const s = { level, seed, rng: seed >>> 0 || 0x2aa50f3, kind: kinds[level], status: 'play', ticks: 0,
+// A bed past the tenth (a far bed or the day's bed, see beds.js) comes in as `bed`, a descriptor of the same shape as
+// the BEDS entries, with any level number; it may add wind: -1 or 1 (falling grains drift one cell that way every
+// windEvery ticks) and flip. Beds 0 to 10 never take these paths.
+export function create(level = 1, seed = 1, { gravity = true, bed: custom = null } = {}) {
+  if (!custom && (!Number.isInteger(level) || level < 0 || level > 10)) level = 1;
+  const bed = custom || BEDS[level];
+  const s = { level, seed, rng: seed >>> 0 || 0x2aa50f3, kind: custom ? custom.kind : kinds[level], status: 'play', ticks: 0,
+    bed, wind: custom && custom.wind ? Math.sign(custom.wind) : 0, windEvery: custom && custom.windEvery || 2,
     cells: new Uint8Array(N), walls: new Uint8Array(N), provenance: new Uint8Array(N), marks: new Uint8Array(N),
     poured: new Uint16Array(N), vel: new Uint8Array(N), gravity: !!gravity,
     hand: { down: false, x: 0, y: 0, load: 0, board: false, travel: 0 }, scoop: [], spill: [],
@@ -390,6 +395,7 @@ function runout(s, i, dir) {
 
 function fall(s) {
   const { cells, walls, provenance, poured, gate, vel } = s;
+  const gust = s.wind && s.ticks % s.windEvery === 0 ? s.wind : 0;
   const gateRow = gate ? gate.y * W : -W;
   const gateLeft = gate ? gateRow + Math.round(gate.x) - gate.half : -1;
   const gateRight = gate ? gateRow + Math.round(gate.x) + gate.half : -1;
@@ -418,6 +424,8 @@ function fall(s) {
           }
           v = Math.min(255, vel[i] + 1);
         }
+        // Wind (far beds only): a grain in the air is carried one cell sideways.
+        if (gust && !blocked(dest + gust)) dest += gust;
         vel[dest] = v;
       } else {
         if (s.kind === 'sieve' && grain < 5 && walls[below] === 2) provenance[i] = 1;
@@ -574,7 +582,7 @@ function measure(s) {
     }
     // Blue must lie on the ochre: its mean depth sits well above the ochre's.
     g.ochre = ochre; g.blue = blue;
-    g.ordered = !blue || !ochre || blueY / blue < ochreY / ochre - 6;
+    g.ordered = !blue || !ochre || (g.flip ? ochreY / ochre < blueY / blue - 6 : blueY / blue < ochreY / ochre - 6);
     s.progress = (Math.min(1, ochre / g.need) + Math.min(1, blue / g.need)) / 2 * (g.ordered ? 1 : 0.5);
     success = !s.hand.down && ochre >= g.need && blue >= g.need && g.ordered;
     hold = 20;
@@ -603,9 +611,17 @@ function highest(s, x1, x2, qualifying = () => true) {
 }
 
 // The moving hint, and the informed bot, start each stroke on sand that is there now.
+// How far the wind carries a grain let go at rest that falls `drop` cells (the fall speeds up as in fall()).
+export function drift(s, drop) {
+  if (!s.wind) return 0;
+  let ticks = 0;
+  for (let fallen = 0, v = 0; fallen < drop; ticks++, v++) fallen += s.gravity ? Math.min(MAX_FALL, 1 + (v >> 2)) : 1;
+  return s.wind * Math.floor(ticks / s.windEvery);
+}
 function aim(s) {
-  const g = s.goal, b = BEDS[s.level];
-  const from = (p, toX, toY) => { if (p) s.hint = { x: p.x, y: p.y + 2, toX, toY }; };
+  const g = s.goal, b = s.bed;
+  // A pour is let go upwind of where it should land.
+  const from = (p, toX, toY, landY = toY) => { if (p) s.hint = { x: p.x, y: p.y + 2, toX: clamp(toX - drift(s, landY - toY), 4, W - 5), toY }; };
   if (s.kind === 'lamp') {
     if (s.gate && Math.abs(s.gate.x - 60) > s.gate.half - 4) {
       s.hint = { x: s.gate.x, y: s.gate.y, toX: 60, toY: s.gate.y };
@@ -617,16 +633,16 @@ function aim(s) {
     const source = g.x > 60 ? 26 : 91;
     // Buried too deep: take sand off the seed and carry it back to the dune.
     if (g.depth > g.maxDepth) from(highest(s, g.x - 3, g.x + 3), source, 70);
-    else from(highest(s, source - 14, source + 14), g.x, g.y - g.maxDepth - 14);
+    else from(highest(s, source - 14, source + 14), g.x, g.y - g.maxDepth - 14, columnTop(s, g.x));
   } else if (s.kind === 'sieve') {
-    from(highest(s, 2, 41), 70, 64);
+    from(highest(s, 2, 41), 70, 64, 98);
   } else if (s.kind === 'pile') {
     const left = highest(s, 2, g.x - 22), right = highest(s, g.x + 22, W - 3);
     const p = !right || (left && left.y <= right.y) ? left : right;
-    from(p, g.x, Math.max(g.y - 4, (g.top || g.base) - 10));
+    from(p, g.x, Math.max(g.y - 4, (g.top || g.base) - 10), g.top || g.base);
   } else if (s.kind === 'layers') {
-    const blue = g.ochre >= g.need;
-    from(blue ? highest(s, 80, W - 3) : highest(s, 2, 40), g.x, g.jar.top - 10);
+    const blue = g.flip ? g.blue < g.need : g.ochre >= g.need;
+    from(blue ? highest(s, 80, W - 3) : highest(s, 2, 40), g.x, g.jar.top - 10, g.jar.bottom - 12);
   } else if (s.kind === 'glass' && b.stop) {
     const toX = !closed(s) || s.progress >= 0.9 ? g.x : g.x + 32;
     s.hint = { x: s.gate.x, y: s.gate.y, toX, toY: s.gate.y };
@@ -636,7 +652,7 @@ function aim(s) {
   } else if (s.kind === 'glass' && b.byHand) {
     const left = highest(s, 2, 33), right = highest(s, 87, W - 3);
     const p = !right || (left && left.y <= right.y) ? left : right;
-    from(p, g.x, 34);
+    from(p, g.x, 34, 60);
   }
 }
 

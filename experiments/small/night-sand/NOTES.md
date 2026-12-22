@@ -209,3 +209,51 @@ A tester calculated that a pile to the star needs more sand than the bed holds. 
 ## 2026-12-21 — lab-quwy, lab-qfof, lab-kg0r
 
 Bed 3 takes the board anywhere. Before the fix, pressing high on the slope and waiting drained 2,342 of 2,717 grains by tick 1,296 (seed 3466). The glass now extends to the board. The bed 3 fixture in `bots.mjs` checks retention for 1,800 ticks and a win after reopening either way. The lower mark reads 100%. Bed 1 reports its measured exposure. Pause offers half-speed sand on bed 3 and release-only keyboard pouring on scoop beds. Normal speed and pouring at rest remain the defaults. `check.mjs` covers the result, garden label, key line and carry.
+
+## 2026-12-22 — polish round: what comes after bed 10, slow hands, wind
+
+Owner, 2026-12-22: bring every small game to one standard ("push and polish"). Beds 1 to 10, their layouts, order and win rules, `night-sand:save` and the default pouring are unchanged; `bots.mjs` prints the same lines for them as before (diffed).
+
+Target rows (provisional, builder's):
+
+| The player decides | The game must | Before | After |
+| --- | --- | --- | --- |
+| How fast to carry a handful | let a slow hand finish a middle bed | a 2 s carry clears none of beds 4, 5, 7, 8, 9 in 30 handfuls | default the same; Touch pouring "When lifted" clears them in 2, 14, 3, 8, 9 |
+| What to do after bed 10 | offer a next bed | "Enter the garden", and a reload reopened bed 10 | "Walk on" beside it: far beds 11, 12, 13 … without end; a reload returns to the one reached |
+| Whether to come back tomorrow | have something new that day, the same for everyone | nothing | Tonight's bed, one per UTC day |
+| Whether to play a bed again | give a number to beat | nothing | moves on the card and under the percent, fewest kept (never for bed 1) |
+| Where to let go when the air moves | show and sound the wind | no wind | streaks, a pennant, a line in the instruction, a low wind sound |
+
+**Playtest first (Chromium, 390 × 844, real touch events, beds 4 to 10 from a seeded save).** The Mac was heavily loaded, so the scripted touches came out slow: 1.2 to 1.5 s a stroke. That slow hand cleared bed 4 once in 4 strokes and once not in 30 (43%), bed 5 not in 30 (7%), bed 8 not in 40 (43%): the handful runs out on the way. The same was then measured in Node at fixed hand speeds (table above; `bots.mjs` "Two-second carries"). Also found: the percent was 10 px and the bar a hairline; no cue came back for a player stuck past 10%; the way-home link sat in the result card's icon column, wrapped the title and pushed the card up over the finished bed; after bed 10 a reload reopened bed 10; a 9-cell nudge of the board wins bed 6 (a win rule: left alone, lab-4jky).
+
+**Pass lines and results.** Order as it happened: the far beds, wind and the setting were built first, from the playtest; each line below was written before its own measurement, not before the code.
+1. Far beds and the day's bed: the hint-following bot wins every made bed with mass kept. Result: 108 of 108 (48 far beds, 60 days) in the default run; `--long` plays 200 far beds and 400 days. Failed once on purpose and once by itself: the "two days in a row differ" assert caught 2027-03-10 (two stop beds), and the generator was fixed before it shipped.
+2. Nothing past bed 10 writes the old save. Result: `check.mjs chromium --only=beyond` passed in Chromium (it compares the whole old save after a far bed, the day's bed and a setting change).
+3. Wind is real and predictable: a grain let go at rest lands within one cell of `drift()`. `--mutate=wind` must exit 1.
+4. Slow hands: with "When lifted" a two-second carry clears beds 4, 7, 8, 9 in at most 12 handfuls, and by default bed 4 is not cleared in 30. Both are asserts.
+5. New screens fit 320 × 568, 390 × 844 and 1280 × 720 in Turkish. Result: looked at 320 × 568 and 1280 × 720 in Turkish. The pause card ran 72 px past a 568 px screen with its third setting row; drawn tighter, it now ends at 555.
+
+**What was built.**
+- `beds.js` makes beds past the tenth from a seed: eight kinds (pile, seed, lamp, jar, sieve, glass by hand, shut-in-time glass, hopper), each bed one of the ten beds' kinds with its own numbers, hardening along `kit/curve.js` (`toward(0, 1, grade(n − 11, 12))`). Each round of eight far beds holds every kind once. A jar may be flipped (blue first). `sim.js` `create()` takes the descriptor as `bed`; `BEDS` stays eleven long (the home counts it).
+- Wind, on some made beds only: a grain in the air moves one cell sideways every second or third tick. The hint lets go upwind by `drift()`.
+- `night-sand:more` (new key): `far` (next far bed), `moves` (fewest per bed) and `daily` (moves per day, 90 days kept). An eased run (any non-default setting, or `?v=b`) keeps no best.
+- Settings: Touch pouring, At rest (default) or When lifted. Recorded in each run's start, with `mode` and `wind`.
+- Feel: sparks from the goal on a win, a third note for a new best, a scrape when a board slides, larger percent and bar, the cue returns after 20 s idle mid-bed.
+- `?daily=1` opens the day's bed; `?day=YYYY-MM-DD` picks the day (checks).
+
+**Decisions.** Bed 10's card offers both the garden and "Walk on". The day's bed opens with the garden, after bed 1. A move is counted when a press first holds sand or the board. Bed 1 shows no moves: whether it should score is the owner's open question. The made beds are frozen from the day they ship: `bots.mjs` pins far beds 11 and 27, 2026-12-24 and one hash over 200 far beds and 400 days; change the generator only behind a dated switch.
+
+**Tried and dropped.** A three-stripe jar (ochre, blue, ochre): a poured heap is a cone 11 cells tall in a 23-cell jar, so flat bands cannot be judged fairly. Rock roofs over a lamp: the hand passes through walls, so they change nothing. A fall-speed setting for `?v=b` (lab-cw1) and a Strict rule set (lab-4jky): not built this round.
+
+**Replay on the last commit (Chromium, 390 × 844, in-page pointer events at 14 ticks a carry).** Beds 4, 6, 7, 8, 9, 10 won in 2, 1, 3, 8, 9, 13 moves. Bed 5 was not won: after 8 handfuls the cue repeated one throw (87,106 to 115,78) into the full right corner with no gain. The Node bot at the same speed clears bed 5 in 14, and the old code was not replayed in the browser for comparison, so whether players meet this is unresolved.
+
+**Review fixes, 2026-12-23** (an independent review of the round; each has a check, `bots.mjs` or `check.mjs --only=review`).
+- The number on a bed counts handfuls and takes of the board (`tally.js`), not presses: one unbroken press used to clear bed 4 "in 1 move". A handful taken after pouring 8 grains or more is a new one. The word is "handfuls" on a bed without a board and "moves" on one with a board.
+- A bed is eased from the moment any easing setting was on during it, until it is started again.
+- The day's bed follows the clock only. `?day=` with `?daily=1` is a visit: played, "nothing is kept" on the card, nothing stored. A date that is no date opens today.
+- `night-sand:more` gains `at`, the far bed the player is on (0 on beds 1 to 10): walking on, then a reload, returns to far bed 11; replaying bed 3, then a reload, returns to bed 3.
+- Far beds stop at 100000 and a round's order needs two shuffles, however far. The tier is k / (k + 12) kept to two decimals (no `exp` or `log`), so every browser makes the same bed. The generator changed for this before it shipped; the pins moved with it.
+- Bed 10's card has "Enter the garden" again, with "Walk on" beside it.
+- `scripts/stable-picks.test.mjs` pins the day's descriptor and built grid for six days from 2026-12-23 (the one file outside this folder, at the lead's request).
+
+**No person has played** the far beds, the day's bed, wind or "When lifted". The wind sound, the scrape and the sparks were not heard or seen on a phone. Turkish strings are unread by a native speaker. On the day this was written the Mac's load was over 300, so browser timings here say nothing about a phone.
