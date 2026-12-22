@@ -485,8 +485,37 @@ function controls(game, expose = '') {
 }
 const finger = (x, y, id = 1, button = 0) => ({ clientX: x, clientY: y, pointerId: id, button, isPrimary: id === 1, pointerType: button ? 'mouse' : 'touch' });
 
+test('a fight chip click after a missed mouse lift discards the stale trail', () => {
+  const { api, surface, toScreen, fightChips } = controls(false, 'fightChips');
+  api.setTool('trail');
+  const mouse = (x, y) => ({ ...finger(x, y), pointerType: 'mouse' });
+  const { x, y } = toScreen(36.5, 56.5);
+  surface.pointerdown(mouse(x, y));
+  surface.pointermove(mouse(x + 80, y));
+  fightChips.push({ x: 80, y: 200, f: { x: 80, y: 38 } });
+  surface.pointerdown(mouse(80, 200));
+  surface.pointerup(mouse(80, 200));
+  assert.equal(api.log().length, 0);
+});
+
 for (const game of [false, true]) {
   const name = game ? 'colony' : 'war';
+  test(name + ' replaces the entire trail after a missed lift', () => {
+    const { api, surface, toScreen } = controls(game);
+    api.setTool('trail');
+    const [x, y] = game ? [128, 128] : [36, 57]; // outside the snap distance of the seeds
+    const at = dx => { const p = toScreen(x + dx + 0.5, y + 0.5); return finger(p.x, p.y); };
+    surface.pointerdown(at(0));
+    surface.pointermove(at(2));
+    surface.pointermove(at(4));
+    // The lift never arrived. A new primary drag starts one cell to the left.
+    surface.pointerdown(at(-1));
+    surface.pointerup(at(-5));
+    const log = api.log();
+    assert.equal(log.length, 1);
+    assert.deepEqual([...log[0].points], [x - 1, y, x - 5, y]);
+  });
+
   test(name + ' cancels a stroke when a second finger lands on the other canvas', () => {
     const { api, surface, nest, toScreen } = controls(game);
     api.setNest(true);

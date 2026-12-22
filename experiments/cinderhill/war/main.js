@@ -653,8 +653,10 @@ function gestureTool(p) {
   return 'trail';
 }
 ui.addEventListener('pointerdown', e => { if (screen !== 'play' || !pointers.begin(ui, e)) return;
-  { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
-  if (!Gs.state.stroke) strokeW = []; { const p = P(e); run(Gs.down(p, gestureTool(p))); }; });
+  { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { if (e.isPrimary) dropTouches(); camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
+  if (e.isPrimary || !Gs.state.stroke) strokeW = [];
+  const p = P(e); run(Gs.down(p, gestureTool(p)));
+});
 ui.addEventListener('pointermove', e => { if (screen === 'play') run(Gs.move(P(e))); });
 ui.addEventListener('pointerup', e => { pointers.end(e); run(Gs.up(P(e))); });
 for (const n of ['pointercancel', 'lostpointercapture']) ui.addEventListener(n, e => { pointers.end(e); run(Gs.cancel(e.pointerId, n)); });
