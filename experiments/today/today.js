@@ -4,7 +4,7 @@
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
-import { today as dailiesNow, dailyDateKey, utcDay, utcDate, unsavedLanguage, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
+import { today as dailiesNow, dailyDateKey, utcDay, utcDate, rememberLanguage, unsavedLanguage, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
 import { model, fetchPulse, el, scoreRefresh, onScoreReturn } from './pulse.js';
 import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
@@ -13,6 +13,7 @@ import { siteName } from '/all/site.js';
 import { picnic, foodOn } from './picnic.js';
 
 const { t, lang, setLang, apply } = words(TABLES);
+rememberLanguage(lang());
 const $ = id => document.getElementById(id);
 const store = { json: k => readJson(k, null) };
 let pulse = null, pulseState = 'waiting', state = [];
@@ -104,11 +105,13 @@ function draw() {
 
 // The top bar, the tabs and Settings (all/rooms.js).
 const room = rooms({ room: 'today', lang, pick: code => {
-  setLang(code);
+  rememberLanguage(setLang(code), true);
   const url = new URL(location.href);
-  if (unsavedLanguage(lang(), true)) url.searchParams.set('lang', lang());
+  if (unsavedLanguage()) url.searchParams.set('lang', lang());
   else if (url.searchParams.has('lang')) url.searchParams.delete('lang');
-  if (url.href !== location.href) history.replaceState(history.state, '', url);
+  if (url.href !== location.href) {
+    try { history.replaceState(history.state, '', url); } catch { /* links still carry the choice */ }
+  }
   draw();
 } });
 const loadPulse = scoreRefresh(() => fetchPulse(), p => {

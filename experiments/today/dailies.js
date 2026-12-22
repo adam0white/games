@@ -98,20 +98,28 @@ export function today(store, now = new Date()) {
 // The page's day is the UTC day (the boards and most dailies change at 00:00 UTC), written in the reader's language.
 export const utcDate = (lang, opts, now = new Date()) => new Intl.DateTimeFormat(lang, { ...opts, timeZone: 'UTC' }).format(now);
 
-// words() tries to save both a language from the address and a menu choice.
-// Read it back because a browser can allow reads but refuse writes.
-export function unsavedLanguage(lang, picked = false) {
-  if (!picked) {
-    const asked = new URLSearchParams(globalThis.location?.search).get('lang');
-    if (asked?.toLowerCase().split('-')[0] !== lang) return false;
-  }
-  return read('kit:lang') !== lang;
+// words() attempts the write first. A failed write can leave an older choice readable.
+// Keep the result with this document so Back and a refused history update cannot undo it.
+const pending = new WeakMap();
+export const unsavedLanguage = () => pending.get(globalThis.document);
+export function rememberLanguage(lang, picked = false) {
+  const explicit = picked || new URLSearchParams(location.search).get('lang')?.toLowerCase().split('-')[0] === lang;
+  if (explicit && read('kit:lang') !== lang) pending.set(document, lang);
+  else pending.delete(document);
 }
 
-// Turkish links always carry the language. Only an unsaved choice needs lang=en.
-export function withLang(href, lang) {
-  const carry = lang === 'tr' || (lang === 'en' && unsavedLanguage(lang));
-  return carry ? href + (href.includes('?') ? '&' : '?') + 'lang=' + lang : href;
+// Game and room links have always carried Turkish. Only an unsaved choice adds English.
+export function withLang(href, lang, { fromSmall = false } = {}) {
+  const carry = lang === 'tr' || (lang === 'en' && unsavedLanguage() === lang);
+  if (!carry && !fromSmall) return href;
+  if (!href.startsWith('/') && !/^https?:\/\//i.test(href)) return href;
+  const origin = globalThis.location?.origin ?? 'https://pocketpicnic.party';
+  let url;
+  try { url = new URL(href, origin); } catch { return href; }
+  if (url.origin !== origin || url.hostname === 'play.adamwhite.work') return href;
+  if (fromSmall) url.searchParams.set('from', 'small');
+  if (carry) url.searchParams.set('lang', lang);
+  return href.split(/[?#]/, 1)[0] + url.search + url.hash;
 }
 
 // No streak and no day tracking here (owner, 2026-11-30: no streaks, notifications or attention hooks; on 2026-12-09 the
