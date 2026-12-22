@@ -211,6 +211,11 @@ describe('the call', () => {
       );
       expect(all.includes('Her own correction is still unsigned.')).toBe(blamed && !signed);
       expect(all.includes('That tick is mine. I’ll ring him.')).toBe(call.did.ring === 'alone');
+      expect(all).toContain('It’s quiet in here without the radio.');
+      expect(all.includes('HALIL: In pen?\nDILAN: Yes.')).toBe(call.did.stay === 'said');
+      expect(all.includes('he hears the radio in her kitchen. A man says it’ll rain after four.')).toBe(
+        did(call, 'true'),
+      );
       expect(all.includes('I can wait while you get a chair.')).toBe(call.did.stay === 'said');
       expect(all.includes('Finishes her tea, usually.')).toBe(call.did.stay === 'alone');
       expect(all.includes('I do this with Mum sometimes.')).toBe(
@@ -221,6 +226,7 @@ describe('the call', () => {
       );
       expect(all.includes('I heard you.')).toBe(!did(call, 'stay'));
       if (variant === 'delivery') {
+        expect(all.includes('DILAN: Seventeen.')).toBe(call.did.stay === 'said');
         expect(all).not.toMatch(/caretaker/i);
         expect(all.includes('Dad, you can just ring.')).toBe(!did(call, 'true'));
         expect(all.includes('seventeen on the receipt')).toBe(did(call, 'true'));
@@ -230,6 +236,7 @@ describe('the call', () => {
         expect(all.includes('I keep coming in and thinking I can hear it.')).toBe(call.did.true === 'alone');
         expect(all).not.toMatch(/ring(?:ing)? (?:my )?mum from the bus/i);
       } else {
+        expect(all).not.toMatch(/seventeen/i);
         expect(all.includes('She’s bringing it back to me.')).toBe(did(call, 'true'));
       }
       expect(all).not.toMatch(/undefined|\bfasting|prayer|tablet/i);

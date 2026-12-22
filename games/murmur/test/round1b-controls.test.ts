@@ -375,7 +375,7 @@ it('restarts the guide after leaving its answer and beginning at the second week
   tick(400);
   button('.opt').click();
   expect(document.querySelector('[data-tutorial-consequence]')?.textContent).toContain(
-    'Read Dilan’s answer above.',
+    'Read what Dilan did above.',
   );
   button('#menu').click();
   chooseSeed();
@@ -444,7 +444,7 @@ it('starts week two and leaves the next card unanswered after Next', async () =>
   expect(reachedBus).toBe(true);
 }, 120_000);
 
-it('reports a held Offer another session on the second Saturday', () => {
+it('reports a held Offer to practise closing the depot next week on the second Saturday', () => {
   const s = game.start(17);
   s.day = 13;
   s.queue = ['ece-13'];
@@ -485,7 +485,7 @@ it('reports a held Offer another session on the second Saturday', () => {
     };
     game.skipToCard();
     expect(document.querySelector('.final-input')?.textContent).toMatch(
-      /You insisted on .*Offer another session/i,
+      /You insisted on .*Offer to practise closing the depot next week/i,
     );
     expect(document.querySelector('.hands')?.textContent).toMatch(
       /Since Monday, Dilan came to trust|trust in each voice stayed/,

@@ -22,7 +22,14 @@ import { assertCastMetadata } from './cast-authority.ts';
 import type { CastChapter } from './cast-chapter.ts';
 import { releaseCastSource } from './cast-source.ts';
 import { DAY0, dayStart, LABEL, PULL, promiseReview, REVIEW_AT, WAKE, YOU } from './dilan-content.ts';
-import { CAST_RULES, GAME_VERSION, requireCurrentEdition, strengthsFor, tapStrength } from './edition.ts';
+import {
+  CAST_RULES,
+  GAME_VERSION,
+  is016Text,
+  requireCurrentEdition,
+  strengthsFor,
+  tapStrength,
+} from './edition.ts';
 import {
   callFacts,
   coffeeCount,
@@ -49,7 +56,7 @@ import { checkpointMurmur, restoreMurmur } from './hf4-session.ts';
 import { settleMurmur } from './hf4-world.ts';
 import { LAST_DAY, momentById, momentsOf, STORY_LAST_DAY, WEEK_TWO_LAST_DAY } from './moments.ts';
 import * as weekTwo from './week2.ts';
-import { thirdWeekNote, thirdWeekThreads } from './week3.ts';
+import { thirdEvening, thirdWeekNote, thirdWeekThreads } from './week3.ts';
 
 export { GAME_VERSION, isEdition } from './edition.ts';
 
@@ -231,26 +238,33 @@ function suggestionFor(s: GameState, said: Suggestion) {
   };
 }
 
+// The journal can also ask about a past card, with just the facts and trust from before it.
+export function otherVoiceInsists(
+  s: GameState,
+  m: Moment,
+  borrowed: boolean,
+  chosen: Ctx['chosen'],
+  trusted: () => boolean,
+) {
+  const n = strengthsFor(s.version).insistAfter;
+  if (!n || borrowed || m.alone !== undefined) return false;
+  const week = weekOf(m.day);
+  const recent = Object.keys(chosen)
+    .map(momentById)
+    .filter((past) => past.alone === undefined && weekOf(past.day) === week)
+    .slice(-n);
+  return (
+    recent.length === n &&
+    recent.every((past) => chosen[past.id] !== castMoment(s, past).pull.to) &&
+    (week > 1 || trusted())
+  );
+}
+
 function pullFor(s: GameState, m: Moment, c: Ctx, card: NonNullable<GameState['card']>) {
   const rules = strengthsFor(s.version);
-  // completedChoices walks the ordered facts, which also survive a recent-history copy.
-  // A quiet choice counts. An offscreen decision does not. Borrowed speech never insists.
-  // In week one the pencil can insist only while she trusts it at least as much as you.
-  const n = rules.insistAfter;
-  const recent =
-    n && !card.borrowed && m.alone === undefined
-      ? Object.keys(c.chosen)
-          .map(momentById)
-          .filter((past) => past.alone === undefined && weekOf(past.day) === c.week)
-          .slice(-n)
-      : [];
   return {
     option: m.pull.to,
-    insist:
-      n > 0 &&
-      (c.week > 1 || trustOf(s, PULL) >= trustOf(s, YOU)) &&
-      recent.length === n &&
-      recent.every((past) => c.chosen[past.id] !== castMoment(s, past).pull.to),
+    insist: otherVoiceInsists(s, m, card.borrowed, c.chosen, () => trustOf(s, PULL) >= trustOf(s, YOU)),
     strength:
       Math.min(
         1,
@@ -263,7 +277,7 @@ function pullFor(s: GameState, m: Moment, c: Ctx, card: NonNullable<GameState['c
 }
 
 function pullLineOf(m: Moment, c: Ctx, card: NonNullable<GameState['card']>): string {
-  return card.borrowed && m.pull.borrow ? m.pull.borrow : text(m.pull.line, c);
+  return card.borrowed && m.pull.borrow ? text(m.pull.borrow, c) : text(m.pull.line, c);
 }
 
 /** Thursday on, the pull borrows your ink where she trusts you more than it. */
@@ -302,6 +316,7 @@ export interface CardView {
   place: Moment['place'];
   scene: string;
   pullLine: string;
+  pullInsists?: boolean;
   pullTo: string;
   borrowed: boolean;
   hint?: string;
@@ -450,6 +465,7 @@ export function cardView(s: GameState): CardView | null {
       s.log.find((line) => line.who === 'scene' && line.at === card.openedAt)?.text ??
       castScene(s, m, text(m.scene, c)),
     pullLine: pullLineOf(m, c, card),
+    ...(pull.insist ? { pullInsists: true } : {}),
     pullTo: m.pull.to,
     borrowed: card.borrowed,
     closesAt: card.closesAt,
@@ -1159,6 +1175,7 @@ export function trustOf(s: GameState, id: string): number {
 }
 
 function aboutYou(s: GameState): string {
+  if (is016Text(s) && weekOf(s.day) === 3) return thirdEvening(s);
   const st = s.stats;
   const dYou = trustOf(s, YOU) - st.trustYouAtStart;
   if (st.borrowedHeard > 0) return 'Some of what I heard today wasn’t you.';

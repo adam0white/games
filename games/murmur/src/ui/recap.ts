@@ -67,19 +67,29 @@ const PREFERS = new Map([
   [3, 'dinner-3'],
   [4, 'shadow-4'],
   [5, 'handover-5'],
+  [12, 'close-12'],
+  [15, 'floor-15'],
+  [16, 'photos-16'],
+  [17, 'route-17'],
+  [18, 'complaint-18'],
+  [19, 'close-19'],
 ]);
 const CHECK_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   [LABEL.alarm]: ['get-up'],
   [LABEL.mum]: ['call-mum', 'listen-to-mum'],
   [LABEL.aylin]: ['dinner'],
+  [LABEL.six]: ['help-aylin'],
   [LABEL.bedtime]: ['write', 'lights-out'],
   'my board practice with Ece': ['practice-ece'],
   'my word to Ece': ['close-with-ece'],
 };
 
 export function recapLabel(label: string, missed = false, factBased = false, event?: RecapEvent): string {
+  if (label === LABEL.alarm) return 'get up by seven';
+  if (label === LABEL.bedtime) return 'put the phone down by 21:55';
   if (missed && !factBased && label === LABEL.mum) return 'evening call to Mum';
   if (label === LABEL.mum && event?.day !== undefined && event.call === false) return 'time with Mum';
+  if (label === LABEL.six) return 'help Aylin at six';
   if (label === LABEL.aylin) return 'dinner with Aylin';
   if (label === 'my board practice with Ece') return 'practise using the delivery board with Ece';
   if (label === 'my word to Ece') return 'close the depot with Ece';
@@ -105,10 +115,15 @@ export function dayRecap(day: number, events: readonly RecapEvent[], page?: Pick
       label === LABEL.mum
         ? (today.find((candidate) => candidate.fulfilled && isCall(candidate)) ?? timeWithMum)
         : today.find((candidate) => candidate.fulfilled && CHECK_ACTIONS[label]?.includes(candidate.action));
+    if (label === 'my word to Ece' && event) {
+      const close = choices.find((item) => item.moment === 'hands-12');
+      if (close) return [{ label, event: { ...event, text: `${event.text} ${close.text}`, end: close.end } }];
+    }
     return event ? [{ label, event }] : [];
   });
   // Select one key scene and the end of the day. Always include a completed call when one occurred.
   const selected = new Set([
+    choices.find((event) => event.moment === 'lunch-1'),
     choices.find((event) => event.moment === PREFERS.get(day)),
     choices.findLast(isCall),
     choices.at(-1),
@@ -134,6 +149,7 @@ export function recapThreads(threads: readonly string[], events: readonly RecapE
   return threads.flatMap((line) => {
     const source = tiedToMoment.find(([opening]) => opening.test(line))?.[1];
     const event = source ? events.findLast((candidate) => source.test(candidate.moment)) : undefined;
-    return event ? [event.text] : [];
+    if (!event && line.startsWith('Aylin came to help')) return [line];
+    return event ? [event.moment === 'shadow-4' ? `Ece, Thursday. ${event.text}` : event.text] : [];
   });
 }

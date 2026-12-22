@@ -17,8 +17,8 @@ const PHONE_READY = 'He has taken the phone from his ear to think how to put it.
 const PHONE_WAITING = 'He is looking at the clock on the cooker.';
 
 /** What is in the notebook. The two lines after "= " are Nuran's own. */
-const GULLAC = 'Güllaç is a Ramadan pudding. The thin sheets go soft in sweet milk.';
-const KADIR = 'Twenty to ten. It’s Kadir Gecesi, the night they remember the Qur’an first being revealed.';
+const GULLAC = 'For güllaç (a Ramadan pudding), thin sheets of pastry soften in sweet milk.';
+const KADIR = 'Twenty to ten. It’s Kadir Gecesi (the night they remember the Qur’an first being revealed).';
 
 const page = [
   '= Güllaç. Warm milk, not hot. One sheet at a time.',

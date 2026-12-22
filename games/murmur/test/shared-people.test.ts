@@ -72,10 +72,10 @@ describe('Ece, the courier of The Stairwell', () => {
   };
   it('has been to Lale Apartmanı by Tuesday lunch', () => {
     expect(tuesday(false)).toContain(
-      'Ece said the new caretaker at Lale Apartmanı let her sit on the step, for the length of a tea.',
+      'Ece said the new caretaker at Lale Apartmanı (Lale Apartments) let her sit on the step for a cup of tea.',
     );
     expect(tuesday(false)).not.toContain('by herself');
-    expect(tuesday(true)).toContain('She had found the street by herself.');
+    expect(tuesday(true)).toContain('She’d found yesterday’s street by herself too.');
   });
   it('lives with an aunt and has no child', () => {
     expect(tuesday(false)).toContain('her aunt’s football team');

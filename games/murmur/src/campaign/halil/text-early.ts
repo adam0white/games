@@ -56,7 +56,7 @@ export const EARLY: Record<string, CardText> = {
   'hl-1-plain': {
     scene: () => [
       'Ten to six. The queue goes round the corner. It is the same queue as last year.',
-      'The baker wraps two rounds of pide, the bread he makes for Ramadan. He doesn’t ask.',
+      'The baker wraps two rounds of pide (the bread he makes for Ramadan). He doesn’t ask.',
       'Halil pays for two.',
       'His old friend Rıza comes out with a tray on his shoulder. He delivers for the bakery during Ramadan. He looks at the two loaves.',
       'RIZA: Two. Nuran would have sent you back for a third.',
@@ -245,7 +245,7 @@ export const EARLY: Record<string, CardText> = {
     // The drummer passes about two hours before first light (claim 8).
     scene: () => [
       'Ten to four. The drum comes up the street before the drummer does.',
-      'The drummer wakes the street for sahur, the meal before dawn. Nuran always had coins ready for him.',
+      'The drummer wakes the street for sahur (the meal before dawn). Nuran always had coins ready for him.',
       'It has him up an hour before his alarm. The tea is made. The bread is on the counter.',
     ],
     pencil: () => 'Nuran would have let you rest.',
@@ -283,7 +283,7 @@ export const EARLY: Record<string, CardText> = {
       'Twenty to two. Friday prayers are over. The men put their shoes back on at the mosque gate, where there’s room.',
       'Osman finds him. He sells melons and owns the workshop Halil rents.',
       'OSMAN: Halil Usta. You look well. Come by the stall, I’ve kept dates back for you.',
-      'Usta is what people call a man who knows his trade.',
+      '(Usta is what people call a man who knows his trade.)',
       'He does not say the word rent. He is not saying it very carefully.',
       'The side gate is four steps away.',
     ],

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CARDS, CAST, type Card, dayName, PHRASE } from './cards.ts';
 import { EID_TEXT, eidVersion, lastLines } from './eid.ts';
 import { line, lines } from './lines.ts';
-import { howItCame, leftBefore, lookBack, moments } from './lookback.ts';
+import { howItCame, leftBefore, lookBack, moments, monthOf } from './lookback.ts';
 import { evening, opening } from './pages.ts';
 import { lastPicture } from './pictures.ts';
 import { canLearn, type EidHow, THREADS, type Thread } from './rules.ts';
@@ -276,6 +276,26 @@ describe('from Ramadan 15', () => {
 });
 
 describe('the look back', () => {
+  it('marks every spoken turn, including refusals and the word on Eid', () => {
+    let s = begin();
+    let spoken = 0;
+    while (s.step.kind !== 'last') {
+      const offered = accepts(s);
+      if (offered.includes('say')) spoken++;
+      s = apply(s, offered.includes('say') ? 'say' : offered.includes('quiet') ? 'quiet' : 'go');
+    }
+    expect(THREADS.flatMap((t) => monthOf(s, t)).filter((m) => m === 'you')).toHaveLength(spoken);
+    expect(monthOf(s, 'walk')).toEqual(['you', 'you', 'you', 'you', 'you']);
+    expect(howItCame(s, 'walk')).toContain(
+      'You said it on Ramadan 4, 15, 26, 30 and Eid. He refused on Ramadan 4.',
+    );
+    for (const t of ['door', 'call'] as const) {
+      expect(monthOf(s, t)[0]).toBe('you');
+      expect(howItCame(s, t)).toContain('He refused on Ramadan 1.');
+    }
+    expect(lookBack(s)).toContain('● you spoke, even if he refused');
+  });
+
   it('says only what happened', () => {
     walk((s) => {
       if (s.step.kind !== 'last') return;

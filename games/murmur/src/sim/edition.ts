@@ -1,3 +1,5 @@
+import type { Ctx, Opt } from './types.ts';
+
 export const GAME_VERSION = '0.16.0';
 export const CONTINUING_VERSION = '0.15.0';
 /** These logs replay into 0.15.0, the edition with the same first two weeks. */
@@ -12,6 +14,11 @@ export const isEdition = (v: string | undefined): v is keyof typeof editions =>
   typeof v === 'string' && Object.hasOwn(editions, v);
 
 export const is016Text = (c: { version?: string }) => c.version === '0.16.0';
+
+export const wording = (original: Opt['done'], current: Opt['done']) => (c: Ctx) => {
+  const words = is016Text(c) ? current : original;
+  return typeof words === 'function' ? words(c) : words;
+};
 
 /** Refuse an older native package before any host replay or activation. */
 export function requireCurrentNativePackage(archive: unknown): void {

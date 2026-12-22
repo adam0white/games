@@ -63,7 +63,7 @@ export interface Moment {
     to: string;
     line: string | ((c: Ctx) => string);
     /** On Thursday and Friday, when she trusts you more than the pull, the pull says this in your ink. */
-    borrow?: string;
+    borrow?: string | ((c: Ctx) => string);
     /** How hard the pull pushes here (default 0.6); tiredness adds to it. */
     strength?: number | ((c: Ctx) => number);
   };

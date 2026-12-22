@@ -6,7 +6,7 @@ import { DAY0 } from '../sim/dilan-content.ts';
 import { completed, ringRoad } from '../sim/facts.ts';
 import type { GameState } from '../sim/types.ts';
 
-type Morning = Pick<GameState, 'facts' | 'log'>;
+type Morning = Pick<GameState, 'facts' | 'log'> & Partial<Pick<GameState, 'flags'>>;
 
 /** Yesterday's choices, the one that matters most first. Each line names something that choice caused. */
 const MORNING_AFTER: Readonly<Record<number, readonly (readonly [left: string, line: string])[]>> = {
@@ -15,7 +15,10 @@ const MORNING_AFTER: Readonly<Record<number, readonly (readonly [left: string, l
     ['ece-1:pin', 'There is a message from Ece, sent yesterday: “Found it. The pin was on the wrong side.”'],
   ],
   3: [
-    ['mistake-2:own', 'Murat has sent the corrected delivery sheet. He put both their names on it.'],
+    [
+      'mistake-2:own',
+      'Murat has sent the corrected delivery sheet. He put both their names under “Corrected by”.',
+    ],
     [
       'mistake-2:system',
       'The depot group has a new message: “Nobody use Ece’s scanner until it is checked.”',
@@ -29,7 +32,10 @@ const MORNING_AFTER: Readonly<Record<number, readonly (readonly [left: string, l
     ['dinner-3:reveal-aylin', 'Aylin has sent a message: “You stayed to the end. You never do.”'],
   ],
   5: [
-    ['shadow-4:stay', 'Ece has sent a photo of her columns. There is a new one for the late bus.'],
+    [
+      'shadow-4:stay',
+      'Ece has sent a photo of her columns. Under the last delivery she’s written the time of the bus home.',
+    ],
     ['shadow-4:go', 'Ece has sent a photo of two cold teas. “Another day, then.”'],
     ['ece-4:tell', 'Ece has sent a photo of her scanner with a plaster on it. “Not guilty.”'],
     ['ece-4:let', 'Ece has sent a message: “Next week, then. Any day is fine.”'],
@@ -40,10 +46,7 @@ const MORNING_AFTER: Readonly<Record<number, readonly (readonly [left: string, l
     ['returns-8:redo', 'Ece has sent a message: “The returns tray today. Yours or mine?”'],
   ],
   10: [
-    [
-      'word-9:tomorrow',
-      'Ece has sent a message: “Today, twenty minutes. I have written down four questions.”',
-    ],
+    ['word-9:tomorrow', 'Ece has sent a message: “Today, twenty minutes. I’ve got a slip to ask you about.”'],
     ['word-9:thursday', 'Ece has sent a message: “Thursday is in my phone twice, so I can’t lose it.”'],
     [
       'word-9:no',
@@ -53,7 +56,7 @@ const MORNING_AFTER: Readonly<Record<number, readonly (readonly [left: string, l
   11: [
     [
       'error-10:aside',
-      'Yesterday’s driver has sent a photo of the parcel they had to fetch back. “It likes you.”',
+      'Yesterday’s driver sent the depot group a photo of the parcel, back on the rack. “It likes you.”',
     ],
     ['error-10:room', 'Her last message is from yesterday: “Next time say my name first, then the number.”'],
   ],
@@ -70,7 +73,7 @@ const MORNING_AFTER: Readonly<Record<number, readonly (readonly [left: string, l
   16: [
     [
       'floor-15:demonstrate',
-      'Ece has sent a photo of the loading bay. “I checked the number again. Same as yesterday.”',
+      'Ece has sent a photo of the loading bay. “I checked again. Bay two for a full van.”',
     ],
     [
       'floor-15:repeat',
@@ -86,7 +89,10 @@ const MORNING_AFTER: Readonly<Record<number, readonly (readonly [left: string, l
     ['route-17:route', 'Aylin has sent a photo of a plate with a lid on it. “Yours. It was hot at six.”'],
   ],
   19: [
-    ['complaint-18:quiet', 'The driver has sent a message: “I carried that parcel round all afternoon.”'],
+    [
+      'complaint-18:quiet',
+      'The second driver has sent a message. “I carried that extra parcel all afternoon. I brought it back last night.”',
+    ],
     ['complaint-18:call', 'The driver has sent a photo of his van. “Nothing extra in it today.”'],
   ],
 };
@@ -100,6 +106,8 @@ export const firstSceneOfDay = (s: Pick<GameState, 'log'>, at: number): boolean 
   s.log.find((line) => line.who === 'scene' && dayAt(line.at) === dayAt(at))?.at === at;
 
 export function morningAfter(s: Morning, at: number): string | undefined {
+  if (dayAt(at) === 15 && s.flags?.w2?.close === 'stay' && s.flags.w2.call !== 'mouse')
+    return 'Ece has sent a photo of the keys back on their hook at the depot.';
   const found = MORNING_AFTER[dayAt(at)]?.find(([left]) => completed(s, left));
   if (!found) return;
   const apologised = s.log.some((line) => line.who === 'scene' && /apologising to Murat/u.test(line.text));

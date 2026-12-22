@@ -136,7 +136,9 @@ it('uses completed calls rather than promise ticks for the week-two ending', () 
     { id: 'evening-11:own', day: 11, minute: dayStart(11) + 1160, who: 'dilan', how: 'call-mum' },
   ];
   // Thursday's call was a good thing to do. It was not one of the two she promised.
-  expect(weekTwoThreads(s)).toContain('Dilan kept one of the two calls she promised Mum this week.');
+  expect(weekTwoThreads(s)).toContain(
+    'Dilan promised to ring Mum on Monday and Wednesday. She kept Monday’s call.',
+  );
 });
 
 it('varies Murat’s late scenes and uses Ece’s aunt in the completed lunch', () => {

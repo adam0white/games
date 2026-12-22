@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { required } from '../src/ui/dom.ts';
+import { liveRecords, pullInsisted } from '../src/ui/journal.ts';
 
 const scene = vi.hoisted(() => ({
   show: vi.fn(),
@@ -18,7 +19,13 @@ vi.mock('../src/ui/scene/scene.ts', async (importOriginal) => ({
   mountScene: vi.fn(() => scene),
 }));
 vi.mock('../src/ui/lab.ts', () => ({
-  lab: { screen: vi.fn(), trackRun: vi.fn(), setPersonaRecording: vi.fn(), captureSave: vi.fn() },
+  lab: {
+    screen: vi.fn(),
+    milestone: vi.fn(),
+    trackRun: vi.fn(),
+    setPersonaRecording: vi.fn(),
+    captureSave: vi.fn(),
+  },
 }));
 vi.mock('../src/ui/continuity.ts', () => ({
   gateContinuity: vi.fn(async () => {}),
@@ -134,3 +141,46 @@ it('mounts the moment before the journal and routes advice, silence, and timeout
   expect(document.getElementById('day-scene')).toBeNull();
   await app.tester.flushSave();
 });
+
+it.each(['0.15.0', '0.16.0'])(
+  'shows the other voice insisting only when the %s rule fires',
+  async (version) => {
+    // The same Monday gives the pencil a run of losses and leaves its trust ahead on Tuesday.
+    const game = app.tester;
+    const s = game.start(1000, version);
+    for (const option of ['up', 'reply', 'talk', 'outside', 'walk', 'call', 'write']) {
+      game.skipToCard();
+      expect(game.say(option, option === 'walk' || option === 'write')?.chosen).toBe(option);
+    }
+    game.skipToCard();
+    expect(s.phase).toBe('evening');
+    game.next();
+    game.skipToCard();
+    expect(s.card?.moment).toBe('late-2');
+    const label = document.querySelector('.card .pull [data-voice="other"]');
+    button('#info').click();
+    const guide = document.querySelector('.info-panel')?.textContent;
+    button('.info-panel [data-close]').click();
+    const result = game.say('truth');
+    // A packed record loses the in-memory forecast.
+    const restored = structuredClone(required(liveRecords(s).at(-1)));
+    expect(restored.moment).toBe('late-2');
+    expect(pullInsisted(s, restored)).toBe(version === '0.16.0');
+    const page = document.querySelector('#journal')?.textContent;
+    if (version === '0.16.0') {
+      expect(label?.classList.contains('sr-only')).toBe(false);
+      expect(label?.textContent).toContain('The other voice insists.');
+      expect(guide).toContain('six times in a row');
+      expect(result?.chosen).toBe('lie');
+      expect(page).toContain('She went with the other voice because it insisted.');
+      expect(page).not.toContain('She turned that down');
+    } else {
+      expect(label?.textContent?.trim()).toBe('Other voice.');
+      expect(guide).not.toContain('six times in a row');
+      expect(result?.chosen).toBe('truth');
+      expect(page).not.toContain('because it insisted');
+    }
+    await game.flushSave();
+  },
+  120_000,
+);

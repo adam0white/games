@@ -10,9 +10,12 @@ import { willingness } from '../../src/ui/presentation.ts';
 import { actualChoices, mostlyQuiet, speak } from './halil.ts';
 import { frame, get, Transcript } from './transcript-dom.ts';
 
-const edition = '0.15.0';
+const edition = process.argv[2] ?? '0.15.0';
 assert(isEdition(edition));
-const dir = new URL('../../.transcripts/', import.meta.url);
+const dir = new URL(
+  edition === '0.16.0' ? '../../.transcripts/v16/' : '../../.transcripts/',
+  import.meta.url,
+);
 mkdirSync(dir, { recursive: true });
 function save(file: string, t: Transcript) {
   const text = `${t.pages.join('\n\n')}\n`;

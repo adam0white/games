@@ -136,6 +136,10 @@ export function conversationWords(s: GameState, text: string, at?: number): stri
   ) {
     return 'She drank the water and walked around the yard. She was still tired when she came back. She fell asleep at the delivery board, and Murat saw her.';
   }
+  if (text === 'She turned over. When she looked again, it was after seven.')
+    return 'She slept through the alarm. When she looked again, it was after seven.';
+  if (text === 'She lay awake past midnight because of the coffee.')
+    return 'She was still awake at midnight. She blamed the afternoon coffee.';
   if (text === 'She lay awake past midnight because of the third coffee.') {
     return 'The afternoon coffee kept her awake past midnight.';
   }
@@ -167,7 +171,7 @@ export function conversationWords(s: GameState, text: string, at?: number): stri
     'They talked for twenty minutes. Mum told her about the neighbour’s roof. Dilan laughed twice.':
       '“He says he can patch it himself,” Mum said. “He said that before the rain, too.”',
     'Mum had bought too many tomatoes. She gave Dilan instructions for three dinners.':
-      '“You can freeze it,” Mum said. “I know,” Dilan said, and wrote it down anyway.',
+      '“You can freeze the sauce,” Mum said. Dilan wrote down the recipe.',
     'Mum put the phone down to find her glasses. Dilan could hear her asking where they were, though nobody else was there.':
       '“Are they on your head?” Dilan asked. The room went quiet. “Well, there they are,” Mum said.',
   };
@@ -176,6 +180,8 @@ export function conversationWords(s: GameState, text: string, at?: number): stri
 
 /** The notebook knows her intentions. Only the day's completed messages can establish a promise. */
 export function intentionWords(s: GameState, label: string): string {
+  if (label === LABEL.bedtime)
+    return s.day < 15 ? 'I want to put my phone down by 21:55.' : 'I’d like to be in bed earlier.';
   if (label === LABEL.alarm) return 'I want to get up when the alarm rings.';
   if (label === LABEL.mum) {
     const did = (moment: string, option: string) => s.facts.some((fact) => fact.id === `${moment}:${option}`);
@@ -305,12 +311,18 @@ export function followedWords(
   records: readonly MomentRecord[],
 ): string {
   const week = records.filter((r) => weekOf(Number(r.moment.split('-').at(-1))) === weekOf(s.day));
-  const pullsTo = (r: MomentRecord) => momentById(r.moment).pull.to === r.chosen.id;
+  const pullsTo = (r: MomentRecord) => r.answer.pullWon;
   const you = week.filter((r) => r.said?.id === r.chosen.id);
   const both = you.filter(pullsTo).length;
   const yours = you.length - both;
   const pulls = week.filter((r) => r.said?.id !== r.chosen.id && pullsTo(r)).length;
-  const other = pulls ? `She did what the other voice wanted ${times(pulls)}.` : '';
+  const alone = week.length - you.length - pulls;
+  const other = [
+    pulls ? `She did what the other voice wanted ${times(pulls)}.` : '',
+    alone ? `She made her own choice ${times(alone)}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   if (!week.some((r) => r.said))
     return ['You gave her no advice this week.', other].filter(Boolean).join(' ');
   return [
@@ -445,7 +457,7 @@ export function sceneWords(s: GameState, text: string, at: number): string {
   }
   out = out.replaceAll('tenancy letter', 'lease renewal letter');
   out = boardOnFirstMention(s, out, at);
-  out = out.replace('returned parcels', 'parcels the drivers brought back');
+  if (s.version === '0.15.0') out = out.replace('returned parcels', 'parcels the drivers brought back');
   if (firstSceneOfDay(s, at)) {
     const line = morningAfter(s, at);
     // A day that starts later starts with what has been waiting since the morning.

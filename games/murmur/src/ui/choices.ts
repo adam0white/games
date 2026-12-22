@@ -11,6 +11,7 @@ import { otherChoiceWords } from './reply.ts';
 export interface LedHere {
   /** One of the four people, or the thing the choice was about. */
   person: string;
+  heading: string;
   day: string;
   yours: string;
   outcome: string;
@@ -45,7 +46,9 @@ function yourPart(record: MomentRecord): string {
   if (!record.said)
     return `${record.quiet === 'timeout' ? 'Time ran out.' : 'You said nothing.'} She chose ${quotedWords(choiceWords(record.chosen.ink))}`;
   const verb = record.insisted ? 'insisted on' : record.answer.whispered ? 'whispered' : 'suggested';
-  const words = record.answer.whispered ?? choiceWords(record.said.ink);
+  const words = record.answer.whispered
+    ? sentenceWords(record.answer.whispered)
+    : choiceWords(record.said.ink);
   const yours = `You ${verb} ${quotedWords(words)}`;
   return record.said.id === record.chosen.id ? yours : `${yours}${otherChoiceWords(record)}`;
 }
@@ -102,12 +105,13 @@ export function choicesThatLedHere(s: GameState, records: readonly MomentRecord[
     const outcome = conversationWords(s, record.done.text, record.done.at);
     const hers = record.said?.id === record.chosen.id ? quotedWords(record.chosen.ink) : '';
     const after = hers && outcome.startsWith(hers) ? outcome.slice(hers.length).trim() : outcome;
-    return [{ person, day, yours: yourPart(record), outcome, after }];
+    const heading = record.moment === 'mistake-2' ? 'Murat and the wrong depot' : person;
+    return [{ person, heading, day, yours: yourPart(record), outcome, after }];
   });
 }
 
 const REFLECTIONS: Readonly<Record<string, string>> = {
-  'mistake-2:own': 'I told Murat it was me. We fixed the deliveries in ten minutes.',
+  'mistake-2:own': 'I told Murat it was me. We fixed the list together.',
   'shadow-4:stay': 'I stayed and showed Ece the routes. Her notebook made more sense than the screen.',
   'returns-8:redo': 'I checked the returned parcels myself. Ece came back for an empty tray.',
   'floor-15:demonstrate':
@@ -122,8 +126,16 @@ const REFLECTIONS: Readonly<Record<string, string>> = {
 export function weekReflection(s: GameState, records: readonly MomentRecord[]): string {
   const pages = s.pages.filter((page) => weekOf(page.day) === weekOf(s.day));
   const own = pages.flatMap((page) => page.turnedAlone).at(-1);
-  if (own)
-    return `I heard myself say it this week. ${quotedWords(sentenceWords(own))} I knew where I got that.`;
+  if (own && s.day === 6)
+    return `I remembered your advice. ${quotedWords(sentenceWords(own))} I caught myself saying it.`;
+  if (s.day === 13 && s.flags.w2?.close === 'stay')
+    return s.flags.w2.call === 'mouse'
+      ? 'I went to sit with Ece. I ended up doing the job myself.'
+      : 'I sat beside Ece until she locked up. I never touched the mouse.';
+  if (s.day === 20 && s.version === '0.16.0')
+    return s.flags.w3?.photos === 'photos'
+      ? 'I’d forgotten Aylin had her eyes shut in that picture.'
+      : 'Mum asked for an hour. I had an hour.';
   const week = records.filter((record) => weekOf(Number(record.moment.split('-').at(-1))) === weekOf(s.day));
   // The last card has its own account on Saturday. Look for earlier advice she acted on.
   const accepted = week.filter(
@@ -192,6 +204,12 @@ export function aboutYouWords(
     undefined,
   );
   if (!best?.chosenLabel) return page.aboutYou;
+  if (page.aboutYou === RIGHT && best.moment === 'dinner-3' && best.chosen.id === 'reveal-aylin')
+    return best.done?.text.includes('didn’t hear')
+      ? 'Aylin missed my question. I’m glad I stayed for dinner.'
+      : 'You told me to ask about Aylin’s nights off. I’m glad I did.';
+  if (page.aboutYou === RIGHT && best.moment === 'lunch-1' && best.chosen.id === 'defend')
+    return 'You told me to speak up for Ece at lunch. I’m glad I did.';
   if (page.aboutYou === RIGHT) return `You told me to ${spokenAction(best.chosenLabel)}. It helped.`;
   return before ? `You talked all day again. I remember ${quotedWords(best.said?.ink ?? '')}` : page.aboutYou;
 }

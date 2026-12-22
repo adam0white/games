@@ -60,11 +60,17 @@ const nextMorning = (c: Call) =>
       ? 'In the morning Halil leaves the door open for Hacer from across the landing.'
       : 'In the morning Halil eats at the counter. He leaves the chair pulled out.';
 const selinLater = (c: Call) =>
-  c.before.call || did(c, 'true')
-    ? 'When Selin rings, he tells her what he’s doing before she asks how he is.'
-    : c.before.plain
-      ? 'When Rıza drops by, Halil tells him what happened before he’s asked.'
-      : 'When Selin rings, he answers. He says he’s fine, then asks if she has time.';
+  did(c, 'true')
+    ? 'When Selin rings, he hears the radio in her kitchen. A man says it’ll rain after four.'
+    : c.before.call
+      ? 'When Selin rings, he tells her what he’s doing before she asks how he is.'
+      : c.before.plain
+        ? 'When Rıza drops by, Halil tells him what happened before he’s asked.'
+        : 'When Selin rings, he answers. He says he’s fine, then asks if she has time.';
+const sit =
+  'HALIL, on the phone: Stay a minute, will you? It’s quiet in here without the radio. I’ll sit down.';
+const wait = ['DILAN: I can wait while you get a chair.', 'A chair scrapes across the floor.'];
+const pen = ['HALIL: In pen?', 'DILAN: Yes.'];
 
 const DELIVERY: Record<CallId, CallText> = {
   ring: {
@@ -138,18 +144,19 @@ const DELIVERY: Record<CallId, CallText> = {
   stay: {
     clock: () => '17:55',
     scene: () => [
-      'Halil rings back. Dilan reads seventeen back to him. She puts the parcel on Ece’s sheet for the next run.',
-      'HALIL, on the phone: I was going to sit down.',
+      'Halil rings back with the number. Dilan puts the parcel on Ece’s sheet for the next run.',
+      sit,
     ],
     pencil: 'That’s the address. Hang up.',
     yours: 'Tell him you can wait while he sits.',
     ready: 'The sheet is finished. The phone is still at her ear.',
     waiting: 'She puts a finger on the button to hang up.',
     said: () => [
-      'DILAN: I can wait while you get a chair.',
-      'The phone scrapes. It goes quiet long enough for her to check the light.',
-      'HALIL: I’m here.',
-      'DILAN: I know. I’m still here too.',
+      ...wait,
+      'DILAN: Seventeen.',
+      'HALIL: Yes. That’s what I’ve got.',
+      'DILAN: I’ve written it on the box now.',
+      ...pen,
     ],
     alone: (c) => [
       c.before.calls >= OFTEN
@@ -225,12 +232,14 @@ const COLLECTION: Record<CallId, CallText> = {
     said: () => [
       'HALIL: I think I want it back. Would you bring it and listen with me for a bit?',
       'SELIN: I can take the Friday bus.',
-      'HALIL: You don’t have to bring anything else.',
+      'HALIL: Will you ring me from your kitchen and let me hear it before then?',
+      'SELIN: I will.',
     ],
     alone: () => [
       'HALIL: I thought of coming up to listen with you. Then I thought I’d like it back in its place.',
-      'SELIN: Then I’ll bring it Friday. Will you wait to turn it on?',
-      'HALIL: Yes.',
+      'SELIN: Then I’ll bring it Friday.',
+      'HALIL: Ring me first, will you? I want to hear it in your kitchen.',
+      'SELIN: All right.',
     ],
     undone: () => [
       'HALIL: You can have it.',
@@ -244,8 +253,10 @@ const COLLECTION: Record<CallId, CallText> = {
       'Dilan makes out the collection slip while Halil reads her Selin’s name.',
       did(c, 'true') && 'HALIL, on the phone: She’s bringing it back to me.',
       'DILAN: That’s enough for the slip.',
+      sit,
     ],
     pencil: 'Get off the phone. Somebody else needs the line.',
+    said: () => [...wait, 'DILAN: I’ve put her full name on the slip.', ...pen],
   },
 };
 
@@ -255,7 +266,7 @@ export const callScript = (variant: CallVariant) => ({
     'October. Ten to five, at the city depot.',
     variant === 'delivery'
       ? 'Dilan’s colleague Ece delivers to Lale Apartmanı (Lale Apartments) on Tuesdays before noon. The street door sticks.'
-      : 'Dilan’s colleague Ece delivers to Lale Apartmanı on Tuesdays before noon. It’s the block where Halil’s friend Rıza used to be caretaker. The street door sticks.',
+      : 'Dilan’s colleague Ece delivers to Lale Apartmanı (Lale Apartments) on Tuesdays before noon. It’s the block where Halil’s friend Rıza used to be caretaker. The street door sticks.',
     variant === 'delivery'
       ? 'There’s a parcel at the depot with half an address. At six it goes back to the man who sent it.'
       : 'A parcel is waiting to be collected at the depot. The man who sent it hasn’t told the person it’s for.',
