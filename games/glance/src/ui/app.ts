@@ -90,10 +90,7 @@ interface Save {
 }
 
 type Sheet =
-  | { kind: 'gauge'; gauge: Gauge; who: KeeperId }
-  | { kind: 'keeper'; who: KeeperId }
-  | { kind: 'inn' }
-  | null;
+  { kind: 'gauge'; gauge: Gauge; who: KeeperId } | { kind: 'keeper'; who: KeeperId } | { kind: 'inn' } | null;
 
 const app = document.getElementById('app') as HTMLElement;
 let s: GameState | null = null;

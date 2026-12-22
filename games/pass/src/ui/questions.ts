@@ -5,9 +5,7 @@ import { VERB_WORD } from '../sim/lines.ts';
 import { availableStaffing } from './staffing.ts';
 
 export type OpenQuestion =
-  | { kind: 'request'; who: string }
-  | ({ kind: 'staff' } & StaffingDecision)
-  | ({ kind: 'table' } & TableAsk);
+  { kind: 'request'; who: string } | ({ kind: 'staff' } & StaffingDecision) | ({ kind: 'table' } & TableAsk);
 
 export function openQuestion(s: GameState): OpenQuestion | null {
   if (s.phase !== 'service') return null;

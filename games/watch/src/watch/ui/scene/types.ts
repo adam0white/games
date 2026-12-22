@@ -12,14 +12,7 @@ export type SceneLook = 'ink' | 'ember' | 'off';
 export const SCENE_LOOKS: readonly SceneLook[] = ['ink', 'ember', 'off'];
 
 export type ScenePhase =
-  | 'dusk'
-  | 'nightfall'
-  | 'night'
-  | 'midnight'
-  | 'small-hours'
-  | 'before-dawn'
-  | 'dawn'
-  | 'day';
+  'dusk' | 'nightfall' | 'night' | 'midnight' | 'small-hours' | 'before-dawn' | 'dawn' | 'day';
 export const SCENE_PHASES: readonly ScenePhase[] = [
   'dusk',
   'nightfall',
@@ -42,16 +35,7 @@ export type Build = 'adult' | 'elder' | 'young' | 'child' | 'keeper';
  * that somebody stands there, so the scene draws a dim outline with no posture.
  */
 export type Condition =
-  | 'awake'
-  | 'tired'
-  | 'asleep'
-  | 'afraid'
-  | 'frozen'
-  | 'hurt'
-  | 'down'
-  | 'praying'
-  | 'resting'
-  | 'unseen';
+  'awake' | 'tired' | 'asleep' | 'afraid' | 'frozen' | 'hurt' | 'down' | 'praying' | 'resting' | 'unseen';
 export const CONDITIONS: readonly Condition[] = [
   'awake',
   'tired',
@@ -72,11 +56,7 @@ export interface SlotRef {
 }
 
 export type Whereabouts =
-  | ({ kind: 'post' } & SlotRef)
-  | { kind: 'hall' }
-  | { kind: 'home' }
-  | { kind: 'village' }
-  | { kind: 'away' };
+  ({ kind: 'post' } & SlotRef) | { kind: 'hall' } | { kind: 'home' } | { kind: 'village' } | { kind: 'away' };
 
 export interface ScenePerson {
   id: string;

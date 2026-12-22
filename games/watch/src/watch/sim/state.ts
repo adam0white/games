@@ -35,17 +35,7 @@ import { createKeeper, type Place } from './people.ts';
  * input; dusk and night step one minute, and the three open seasons step one day (G3-3).
  */
 export type Phase =
-  | 'goal'
-  | 'dusk'
-  | 'night'
-  | 'dawn'
-  | 'fallen'
-  | 'thaw'
-  | 'spring'
-  | 'summer'
-  | 'autumn'
-  | 'fair'
-  | 'closed';
+  'goal' | 'dusk' | 'night' | 'dawn' | 'fallen' | 'thaw' | 'spring' | 'summer' | 'autumn' | 'fair' | 'closed';
 
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 
