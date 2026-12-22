@@ -133,7 +133,7 @@ const COLORS = { juice: ['#ff8a3d', '#ffc078', '#e8692a'], honey: ['#e39a12', '#
 // Opened from the small games' home (?from=small): a way back on the menu and end cards.
 const rec = home(lab('wild-pour', { lang }), { back: ['#menu .card', '#end .card'], lang });
 const options = settings('wild-pour', {
-  clockStart: { values: ['onOpen', 'onTilt'], def: 'onOpen' },
+  'clockStart': { values: ['onOpen', 'onTilt'], def: 'onOpen' },
   levelTap: { values: ['selectLevel', 'playLevel'], def: 'selectLevel' },
 }, { rec });
 options.panel($('options'), { label: t, name: (_, value) => t(value) });
