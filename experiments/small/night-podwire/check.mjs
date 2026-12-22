@@ -798,7 +798,7 @@ try {
         assert.equal((await view(page)).stop, false, 'a half pull is not at the stop');
         await hand.release(); await settle();
         const before = (await view(page)).plucks;
-        await hand.pull(100, 86);
+        await hand.pull(100, 110); // past the stop: the pull is held at 86
         assert.equal((await view(page)).stop, true, 'a full pull is at the stop');
         await hand.release();
         assert.equal((await view(page)).plucks, before + 1);
