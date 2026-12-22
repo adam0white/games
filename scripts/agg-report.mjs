@@ -5,8 +5,8 @@
 //   node scripts/agg-report.mjs --dir=<folder>   [--game=<slug>] [--from=YYYY-Www] [--to=YYYY-Www]
 //        a folder laid out like the bucket prefix (<game>/week/<id>.json), e.g. copied with Wrangler
 //   node scripts/agg-report.mjs --remote [--dry] [--game=...]
-//        read index.json and the week objects with Wrangler (the owner's login, in a human-framework checkout:
-//        --hf=<dir> or $HF_DIR, default ~/code/lab/hf-new). --dry reads the dry run under private/retune/agg-dry/v1/.
+//        read index.json and the week objects with Wrangler (the owner's login, in this checkout's lab/ by default).
+//        Override with --hf=<dir> or $HF_DIR. --dry reads the dry run under private/retune/agg-dry/v1/.
 //   node scripts/agg-report.mjs --survival [--cache=~/lab-mine/retune] [--to=YYYY-MM-DD]
 //        local only: build the aggregates from the retune cache at k=5 and k=3 (the code uses k=3) and print how much of today's play each
 //        keeps (counts only). Reads ~/lab-mine/retune/known-devices.json.
@@ -91,7 +91,7 @@ async function main() {
     const dir = opt('dir');
     for (const g of readdirSync(dir)) { const w = join(dir, g, 'week'); if (existsSync(w)) for (const f of readdirSync(w)) if (f.endsWith('.json')) docs.push(JSON.parse(readFileSync(join(w, f), 'utf8'))); }
   } else if (args.includes('--remote')) {
-    const hf = opt('hf') ?? process.env.HF_DIR ?? join(homedir(), 'code/lab/hf-new'), prefix = args.includes('--dry') ? 'private/retune/agg-dry/v1/' : 'stats/v1/';
+    const hf = opt('hf') ?? process.env.HF_DIR ?? join(import.meta.dirname, '../lab'), prefix = args.includes('--dry') ? 'private/retune/agg-dry/v1/' : 'stats/v1/';
     const index = JSON.parse(await wrangler(hf, `${prefix}index.json`));
     for (const key of Object.keys(index.written)) if (key.includes('/week/') && (!games.length || games.some(g => key.startsWith(`${prefix}${g}/`)))) docs.push(JSON.parse(await wrangler(hf, key)));
   } else { console.error('usage: node scripts/agg-report.mjs --dir=<folder> | --remote [--dry] | --survival  [--game=<slug>] [--from=YYYY-Www] [--to=YYYY-Www]'); process.exit(1); }

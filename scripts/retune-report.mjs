@@ -9,7 +9,7 @@
 //            --to=YYYY-MM-DD last day of the window, UTC, included (default today)
 //            --since=DAY     first day of history read (default 2026-11-15). A browser is new only if it has no earlier
 //                            record in any game since this day, so read the whole history, not just the window.
-//            --hf=<dir>      human-framework checkout Wrangler runs in (default $HF_DIR or ~/code/lab/hf-new)
+//            --hf=<dir>      where Wrangler runs (default $HF_DIR or this checkout's lab/)
 //            --cache=<dir>   download cache (default ~/lab-mine/retune, outside this repository)
 //            --out=<file>    also write the report there (keep it outside this repository)
 //            --offline       read only the cache
@@ -71,7 +71,7 @@ async function main() {
     console.error('usage: node scripts/retune-report.mjs --game=<slug> [--game=...] | --all  [--days=14] [--to=YYYY-MM-DD] [--since=2026-11-15] [--hf=dir] [--cache=dir] [--out=file] [--offline]');
     process.exit(1);
   }
-  const hf = opt('hf') ?? process.env.HF_DIR ?? join(homedir(), 'code/lab/hf-new'), cache = opt('cache') ?? join(homedir(), 'lab-mine', 'retune');
+  const hf = opt('hf') ?? process.env.HF_DIR ?? join(ROOT, 'lab'), cache = opt('cache') ?? join(homedir(), 'lab-mine', 'retune');
   const offline = args.includes('--offline');
   mkdirSync(join(cache, 'cache'), { recursive: true });
   if (!offline && !(await signedIn(hf))) { console.error(`Wrangler is not signed in (checked in ${hf}). Not a small sample: no report. Run \`wrangler login\` there, or pass --hf.`); process.exit(2); }
