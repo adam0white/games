@@ -99,3 +99,9 @@ No storage key or save format changed (the check reads the save's keys). Recordi
 Checks: `check.mjs` adds a first-minute section on both engines: the bed with three seeds above the words, the first-visit line, the breathing tray, the hint after idle and gone (and remembered) after the first thanks, one seed fewer per thanks, no bed on a full day, tomorrow naming the flowers `sim.js` says today's kinds grow tomorrow, one butterfly after day one, no line or hint for a returning player, everything absent in `?v=b`, and the bed clear of the words at 320 x 568 in English and Turkish. Variant b asserts the opposite of each, so each claim has a failing case. `bots.mjs`, `kit/check/phone.mjs small/thankful` and `npm run check:lane` pass. Screenshots of each step were looked at on both profiles.
 
 Not verified: a real phone, Firefox (the evidence came from Firefox on Android; checks run WebKit and Chromium only), how the buzz feels, the Turkish line by a native speaker, and whether a first-time visitor now taps. On the iPhone 13 check size (390 x 664) day one's flowers are still drawn small; the known trade-off above is unchanged.
+
+## 2026-12-21 — lab-92i0 and lab-izik
+
+Each tray choice counts once per local day. Different words under “Something else” count separately. Existing entries, including repeats, stay in the diary. See `sim.js` (`picked`, `addStar`) and the two-day case in `bots.mjs`.
+
+The tray marks today's picks and shows how many remain. Lamps now has the same name in the title and on the button. Switching to Sky skips the opaque fade and shows a pending entry immediately. The fade lasted 600 ms in code. The reported three-second delay remains unexplained. The `secondDay` check in `check.mjs` samples the first Sky frame.

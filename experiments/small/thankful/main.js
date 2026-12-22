@@ -1,4 +1,4 @@
-import {LOOKS,ROWS,TRAY,ALIAS,localDay,validDay,load,count,counts,addStar,place,member,demo,celebration,species} from './sim.js';
+import {LOOKS,ROWS,TRAY,ALIAS,localDay,validDay,load,count,counts,picked,addStar,place,member,demo,celebration,species} from './sim.js';
 import {hint} from '../../kit/hint.js';
 import * as sky from './sky.js';import * as lamps from './lamps.js';import * as garden from './garden.js';
 import {t,lang,setLang,apply} from './words.js';
@@ -43,7 +43,15 @@ for(const b of document.querySelectorAll('button'))b.addEventListener('pointerdo
 const kindName=k=>t(ALIAS[k]||k);
 for(const k of TRAY){const b=document.createElement('button');b.dataset.kind=k;b.innerHTML='<canvas width="64" height="64" aria-hidden="true"></canvas><span></span>';b.onclick=()=>{launchFrom=b.getBoundingClientRect();if(k==='spark'){sfx.open();return show('words');}return give(k);};$('tray').append(b);}
 function drawTray(){for(const b of $('tray').children){const k=b.dataset.kind,c=b.querySelector('canvas'),x=c.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,64,64);garden.flower(x,species(today,k),32,32,64,0,1.3);b.querySelector('span').textContent=kindName(k);b.setAttribute('aria-label',`${kindName(k)}: ${t(species(today,k))}`);}}
-const lookButton=document.createElement('button');lookButton.id='look';lookButton.onclick=()=>{sync();state.look=LOOKS[(LOOKS.indexOf(state.look)+1)%LOOKS.length];lookFade=performance.now();sfx.look();persist();update();};$('looks').append(lookButton);
+const lookButton=document.createElement('button');lookButton.id='look';
+lookButton.onclick=()=>{
+  sync();state.look=LOOKS[(LOOKS.indexOf(state.look)+1)%LOOKS.length];
+  // Show every saved star on the first sky frame, even mid-planting.
+  if(state.look==='sky'){lookFade=0;flight=null;}
+  else lookFade=performance.now();
+  sfx.look();persist();update();
+};
+$('looks').append(lookButton);
 let launchFrom=null;
 const NAME={sky:'Sky',lamps:'Lamps',garden:'Garden'};
 // The finger points at a real choice (the tray button nearest the middle, not Something else), with the planting words as
@@ -58,15 +66,43 @@ function persist(){if(!isDemo&&!writeJson(KEY,state))$('status').textContent=t('
 // A card is modal: the page behind it is inert (no hidden tray tap plants a thank), focus goes into it, and back to the
 // button that opened it on close (on Clear everything? focus starts on Keep it). A draft left in the words form is dropped when the form closes without planting.
 let opener=null;
-function show(name=''){if(card==='words'&&name!=='words')$('word').value='';if(!card&&name)opener=document.activeElement;card=name;cards(name);const el=name&&$(name);for(const x of document.body.children)if(x.tagName!=='SCRIPT')x.inert=!!el&&x!==el&&!x.contains(el);if(name==='words')setTimeout(()=>$('word').focus(),50);else if(el)setTimeout(()=>el.querySelector(name==='confirm'?'.close':'button,input')?.focus(),50);else if(opener){const o=opener;opener=null;if(o.isConnected&&!o.disabled)o.focus();}}
+function show(name=''){if(card==='words'&&name!=='words'){$('word').value='';$('word').setCustomValidity('');}if(!card&&name)opener=document.activeElement;card=name;cards(name);const el=name&&$(name);for(const x of document.body.children)if(x.tagName!=='SCRIPT')x.inert=!!el&&x!==el&&!x.contains(el);if(name==='words')setTimeout(()=>$('word').focus(),50);else if(el)setTimeout(()=>el.querySelector(name==='confirm'?'.close':'button,input')?.focus(),50);else if(opener){const o=opener;opener=null;if(o.isConnected&&!o.disabled)o.focus();}}
 // Tomorrow's flowers for the kinds given today: a reason to come back, drawn small under the finished day.
 const nextDay=day=>{const d=new Date(`${day}T12:00:00`);d.setDate(d.getDate()+1);return localDay(d);};
 function drawTomorrow(on){const T=$('tomorrow');T.hidden=!on;if(!on)return;const next=nextDay(today),kinds=[...new Set((state.days[today]||[]).map(i=>ALIAS[i.k]||i.k))];T.querySelector('b').textContent=t('tomorrow');const row=T.querySelector('span');row.textContent='';for(const k of kinds){const f=species(next,k),el=document.createElement('i'),c=document.createElement('canvas');c.width=c.height=56;garden.flower(c.getContext('2d'),f,28,28,56,0,1.3);el.append(c,document.createTextNode(t(f)));el.title=kindName(k);row.append(el);}}
-function update(){const done=count(state,today)===3,L=NAME[state.look];apply();keyTip.update();$('line').textContent=done?t('done'+L):t('line');const n=counts(state);const fresh=extras&&!isDemo&&Object.keys(state.days).length===0;$('info').textContent=done?(n.days===1&&n.lights===3?t('info1'):t('info',{n:n.days,f:n.lights})):fresh?t('firstTap'):'';$('tray').classList.toggle('invite',extras&&count(state,today)===0);drawTomorrow(done&&extras);$('name').textContent=t('name'+L);document.title=t('name'+L);$('ritual').classList.toggle('done',done);$('picture').hidden=!done;for(const b of $('tray').children)b.disabled=done;lookButton.textContent=t('look'+L);lookButton.setAttribute('aria-label',t('changeLook',{look:t('look'+L)}));$('sound').textContent=state.sound?t('soundOn'):t('soundOff');$('word').placeholder=t('fewWords');$('lang').lang=lang()==='tr'?'en':'tr';drawTray();}
+function update(){
+  const given=count(state,today),done=given===3,L=NAME[state.look];
+  apply();keyTip.update();
+  if(card==='words')$('word').setCustomValidity(''); // midnight or another tab may have cleared the duplicate
+  $('line').textContent=done?t('done'+L):t('line',{n:given,left:3-given});
+  const n=counts(state),fresh=extras&&!isDemo&&n.days===0;
+  $('info').textContent=done?(n.days===1&&n.lights===3?t('info1'):t('info',{n:n.days,f:n.lights})):fresh?t('firstTap'):'';
+  $('tray').classList.toggle('invite',extras&&given===0);drawTomorrow(done&&extras);
+  $('name').textContent=t('name'+L);document.title=t('name'+L);
+  $('ritual').classList.toggle('done',done);$('picture').hidden=!done;
+  for(const b of $('tray').children){
+    const k=b.dataset.kind,chosen=picked(state,today,k);
+    b.disabled=done;
+    b.setAttribute('aria-pressed',chosen);
+    // Keep keyboard focus on a picked button. addStar rejects repeats after syncing other tabs.
+    b.setAttribute('aria-disabled',done||(chosen&&k!=='spark'));
+  }
+  lookButton.textContent=t('look'+L);lookButton.setAttribute('aria-label',t('changeLook',{look:t('look'+L)}));
+  $('sound').textContent=state.sound?t('soundOn'):t('soundOff');$('word').placeholder=t('fewWords');$('lang').lang=lang()==='tr'?'en':'tr';drawTray();
+}
 function refreshDay(){const day=validDay(override)?override:localDay();if(day!==today){recQuit();today=day;pan=0;update();}}
 setInterval(refreshDay,20000); // a page left open over midnight shows the new day's flowers and tray without a tap
-function give(k,text=''){refreshDay();sync();if(!addStar(state,today,k,text))return false;const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);const n=count(state,today);if(!reduced)flight={start:performance.now(),index:n-1,x:launchFrom?launchFrom.x+launchFrom.width/2:W*.5,y:launchFrom?launchFrom.y:H*.8};snd.tone([261.63,329.63,392][n-1],1.5,.055,'sine');snd.tone(note(k),.9,.025,'triangle');help?.done();recGive(n);if(extras){caption={start:performance.now()+(reduced?0:1000),index:n-1,k};try{navigator.vibrate?.(n===3?[16,70,28]:12);}catch{}}if(n===3){bloom=performance.now();if(extras)arrive=performance.now()+1200;if(celebration(state))shoot=performance.now();}pan=0;persist();update();return true;}
-$('settings').onclick=()=>{sfx.open();show('settingsCard');};for(const b of document.querySelectorAll('.close'))b.onclick=()=>{sfx.close();show();};$('sound').onclick=()=>{sync();state.sound=!state.sound;persist();update();if(state.sound){snd.release();snd.unlock();sfx.open();}else snd.hold();};$('reset').onclick=()=>{sfx.close();show('confirm');};$('clear').onclick=()=>{sfx.clear();recQuit();state=load(null);$('word').value='';$('label').hidden=true;clearTimeout(labelTimer);snd.release();persist();pan=0;show();update();};$('wordForm').onsubmit=e=>{e.preventDefault();give('spark',$('word').value);$('word').value='';show();};
+function give(k,text=''){refreshDay();sync();if(!addStar(state,today,k,text)){update();return false;}const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);const n=count(state,today);if(!reduced)flight={start:performance.now(),index:n-1,x:launchFrom?launchFrom.x+launchFrom.width/2:W*.5,y:launchFrom?launchFrom.y:H*.8};snd.tone([261.63,329.63,392][n-1],1.5,.055,'sine');snd.tone(note(k),.9,.025,'triangle');help?.done();recGive(n);if(extras){caption={start:performance.now()+(reduced?0:1000),index:n-1,k};try{navigator.vibrate?.(n===3?[16,70,28]:12);}catch{}}if(n===3){bloom=performance.now();if(extras)arrive=performance.now()+1200;if(celebration(state))shoot=performance.now();}pan=0;persist();update();return true;}
+$('settings').onclick=()=>{sfx.open();show('settingsCard');};for(const b of document.querySelectorAll('.close'))b.onclick=()=>{sfx.close();show();};$('sound').onclick=()=>{sync();state.sound=!state.sound;persist();update();if(state.sound){snd.release();snd.unlock();sfx.open();}else snd.hold();};$('reset').onclick=()=>{sfx.close();show('confirm');};$('clear').onclick=()=>{sfx.clear();recQuit();state=load(null);$('word').value='';$('label').hidden=true;clearTimeout(labelTimer);snd.release();persist();pan=0;show();update();};
+$('word').oninput=()=>$('word').setCustomValidity('');
+$('wordForm').onsubmit=e=>{
+  e.preventDefault();
+  const word=$('word');
+  if(!give('spark',word.value)&&count(state,today)<3){
+    word.setCustomValidity(t('duplicate'));word.reportValidity();return;
+  }
+  show();
+};
 $('lang').onclick=()=>{setLang(lang()==='tr'?'en':'tr');sfx.tick();update();};
 onLeave(()=>{paused=true;snd.hold();drag=null;});document.addEventListener('visibilitychange',()=>{if(!document.hidden){paused=false;snd.release();refreshDay();}});addEventListener('focus',()=>{paused=false;snd.release();refreshDay();});
 // Where the words begin: the garden stops above them, so no flower stands behind the text.
