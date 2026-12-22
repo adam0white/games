@@ -35,6 +35,10 @@ const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.
 const { webkit, chromium, devices } = require('playwright');
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+async function step(name, action) {
+  try { return await action(); }
+  catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
+}
 async function until(page, fn, what, ms = 15000, arg) { try { await page.waitForFunction(fn, arg, { timeout: ms, polling: 50 }); } catch { throw new Error(`timed out waiting for: ${what}`); } }
 const state = page => page.evaluate(() => window.ducklingsState());
 // A finger on the canvas, as touch pointer events (the kit's phone check does the same).
@@ -389,9 +393,10 @@ async function run(name, engine, device, localizationOnly = false) {
     assert.equal((await state(page)).stage, 2);
     await until(page, () => document.querySelector('#peep:not([hidden]) svg'), 'the waiting duck shows a sound wave');
     await shot('rescue');
+    assert.match(await page.textContent('#guideLabel'), /Tap or drag.*calling duckling.*nest/);
     st = await state(page);
     const duck = st.waitingDucks[0];
-    await page.touchscreen.tap(Math.round(duck.sx), Math.round(duck.sy));
+    await step('Tap the stage 2 caller', () => page.touchscreen.tap(Math.round(duck.sx), Math.round(duck.sy)));
     await until(page, () => window.ducklingsState().line === 2, 'tap directly on the waiting duckling to rescue it', 6000);
     await until(page, () => window.ducklingsState().t > 3, 'camera has scrolled after rescue');
     st = await state(page);
@@ -439,7 +444,7 @@ async function run(name, engine, device, localizationOnly = false) {
     }
 
     await goto('?level=4');
-    await tap(page, '#play');
+    await step('Start stage 4 for a partial rescue', () => tap(page, '#play'));
     await shot('reed-pockets');
     // Sample the middle of the expected dotted guide, away from the duck and the hand.
     const pathLeadsToDuck = await page.evaluate(() => {
@@ -455,7 +460,15 @@ async function run(name, engine, device, localizationOnly = false) {
       return false;
     });
     assert.ok(pathLeadsToDuck, 'the opening guide leads to the first calling duckling in Reed pockets');
-    await leave();
+    // As in bots.mjs nestDropOff, go straight to the nest after the second rescue.
+    await follow(page, ROUTES[4].slice(0, 3));
+    await until(page, () => document.querySelectorAll('#endStars .in').length === 3, 'stage 4 partial rescue star reveal');
+    assert.equal((await state(page)).arrived, 3);
+    assert.equal(await page.getAttribute('#endStars', 'aria-label'), '1 star');
+    assert.equal(await page.textContent('#endStars'), '★☆☆');
+    assert.match(await page.innerText('#endLine'), /Missing · Pudding/);
+    await page.locator('#endStars span').last().evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+    await shot('one-star');
     await goto('?level=5');
     await tap(page, '#play');
     assert.equal((await state(page)).lesson, 'car');
@@ -614,7 +627,7 @@ async function run(name, engine, device, localizationOnly = false) {
     await leave();
     await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify(old)), kept);
     // Another tab's newer progress survives this tab's Sound switch and its next finish (stale tab, 2026-12-02).
-    await goto('?fast=8');
+    await goto('?keys=1&hint=0');
     await until(page, () => window.ducklingsState?.().screen === 'menu', 'menu ready');
     await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('ducklings-save')); localStorage.setItem('ducklings-save', JSON.stringify({ ...d, opened: 3, home: 99, stars: { ...d.stars, 2: 3 } })); });
     await page.click('#sound');
@@ -622,7 +635,8 @@ async function run(name, engine, device, localizationOnly = false) {
     assert.ok(after.opened >= 3 && after.home === 99 && after.stars[2] === 3, `the Sound switch keeps another tab's progress (${JSON.stringify(after)})`);
     await page.click('#sound');
     // A held pause key toggles once; its repeats do nothing.
-    await page.locator('#nodes button[data-level="2"]').tap();
+    await step('Start stage 2 with keyboard help', () => page.locator('#nodes button[data-level="2"]').tap());
+    await until(page, () => /arrow keys.*calling duckling.*nest/.test(document.querySelector('#guideLabel').textContent), 'stage 2 keyboard instructions before steering');
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('p');
     assert.ok((await state(page)).paused, 'p pauses');
@@ -631,6 +645,14 @@ async function run(name, engine, device, localizationOnly = false) {
     await page.keyboard.press('p');
     // Arrow keys take her out of the nest again (stage 2: in by Up, out by Down).
     await page.keyboard.down('ArrowUp');
+    await until(page, () => window.ducklingsState().t >= 2, 'two seconds of swimming up');
+    assert.ok(await page.locator('#c').evaluate(canvas => {
+      const { mom } = window.ducklingsState(), scale = canvas.width / innerWidth;
+      if (mom.sy < 30 || mom.sy > innerHeight - 30) return false;
+      // Look for her brown feathers beside the dotted route, not just an in-bounds coordinate.
+      const patch = canvas.getContext('2d').getImageData(Math.round(mom.sx * scale) - 10, Math.round(mom.sy * scale) - 10, 20, 20);
+      return patch.data.some((r, i, p) => i % 4 === 0 && r > p[i + 1] + 20 && p[i + 1] > p[i + 2] + 15 && r < 190);
+    }), 'the mother is visible after holding Up for two seconds');
     await until(page, () => window.ducklingsState().home || window.ducklingsState().over, 'up reaches the stage 2 nest', 20000);
     await page.keyboard.up('ArrowUp');
     if (!(await state(page)).over) {
