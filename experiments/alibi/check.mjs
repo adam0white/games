@@ -659,6 +659,27 @@ async function runAutoNotebook(page, profile, url, records) {
   st = await state(page);
   assert.equal(st.notes.length, 1, 'manual: a held portrait still pins a note');
   assert.equal(st.book.open, false);
+  // One rule for both notebooks: a notebook input puts the stamp down. Here a pin opens the manual notebook,
+  // Enter takes up the stamp beside it, and deleting the note puts it down, so the next portrait tap only picks.
+  await page.keyboard.press('2');
+  await page.keyboard.press('Shift+N');
+  await page.keyboard.press('Enter');
+  if (!(await state(page)).book.armed) await page.keyboard.press('Enter'); // the first Enter may go to the alibi's time
+  st = await state(page);
+  assert.equal(st.book.armed, true, 'manual: Enter takes up the stamp');
+  assert.equal(st.notebook, true, 'manual: beside the open notebook');
+  const pinned = st.notes.length;
+  await tap(page, { x: 260, y: 157 });
+  await pauseForRender(page);
+  st = await state(page);
+  assert.equal(st.notes.length, pinned - 1, 'manual: the note is deleted');
+  assert.equal(st.book.armed, false, 'manual: deleting a note puts the stamp down');
+  await tap(page, st.points.suspects[2]);
+  await pauseForRender(page);
+  st = await state(page);
+  assert.equal(st.outcome, null, 'manual: the tap after it accuses no one');
+  assert.equal(st.stars, 3);
+  if (st.notebook) await page.keyboard.press('n');
   const saved = await page.evaluate(() => { dispatchEvent(new Event('pagehide')); return sessionStorage.getItem('alibi-save'); });
   assert.deepEqual(Object.keys(JSON.parse(saved)), ['version', 'seed', 'level', 'variant', 'daily', 'hard', 'day', 'frame', 'selected',
     'rejected', 'notes', 'notebook', 'seen', 'scrolled', 'elapsed'], 'the reload checkpoint keeps its fields');
@@ -689,6 +710,24 @@ async function runAutoNotebook(page, profile, url, records) {
   await written(4);
   st = await state(page);
   assert.deepEqual(st.book.pages, [0, 4], 'marks a drag passes over, drawn but not rested on, are not written');
+  // Opening the book while the clock is held lets the clock go at the last mark the replay rested on, so the
+  // house line never speaks a mark the book calls unseen.
+  const houseAt4 = await page.locator('#house').textContent();
+  await touch(page, [['pointerdown', ticks[4]], ['pointermove', ticks[5]]]);
+  await frames(6);
+  assert.equal((await state(page)).frame, 5, 'the held clock shows mark 5');
+  assert.equal(await page.locator('#house').textContent(), houseAt4, 'a mark under a held clock is not spoken');
+  await page.keyboard.press('n');
+  await touch(page, [['pointerup', ticks[5]]]);
+  await frames(30);
+  st = await state(page);
+  assert.equal(st.book.open, true);
+  assert.equal(st.frame, 4, 'opening the book lets the clock go at the last rested mark');
+  assert.equal(st.book.page, 4);
+  assert.deepEqual(st.book.pages, [0, 4], 'nothing is written under the book');
+  assert.equal(await page.locator('#house').textContent(), houseAt4, 'and the house line stays on the rested mark');
+  await page.keyboard.press('n');
+  await pauseForRender(page);
   await visitAll(c);
   st = await state(page);
   assert.deepEqual(st.book.pages, Array.from({ length: c.beatCount }, (_, beat) => beat));
@@ -763,11 +802,22 @@ async function runAutoNotebook(page, profile, url, records) {
 
   // The tags on a page are the ones drawn when it was written: a reload reads them back and never works them out
   // again. Here the kept record loses its tags on the way out, and the page comes back without names.
-  await tamper(`for (const entry of book.seen) entry[1] = [];`);
+  await tamper(`for (const entry of book.seen) for (const token of entry[1]) if (token.kind === 'mask') token.id = null;`);
   await reloadPaused();
   st = await state(page);
   assert.equal(st.book.pages.length, c.beatCount, 'the pages came back');
   assert.ok(st.book.entries[maskOn].every(token => token.kind !== 'mask' || token.id === null), 'with the tags that were kept, not today\'s rule');
+  // The spoken page is the kept page too: with no kept name it names no masked suspect.
+  await press(page, '#resume');
+  await see(page, 'play');
+  await scrub(page, maskOn);
+  await toggleBook();
+  st = await state(page);
+  assert.equal(st.book.page, maskOn);
+  for (const person of c.cast) if (c.frames[maskOn][person.id].mask !== null) {
+    assert.ok(!st.book.said.includes(en[person.species]), 'spoken: a mask without a kept name has no name');
+  }
+  await toggleBook();
 
   // A covered house is never written down: an alibi tapped over the open book turns the page only.
   c = await openLevel(9);
@@ -816,17 +866,19 @@ async function runAutoNotebook(page, profile, url, records) {
     assert.equal(st.book.compare.own.length, 1, 'and the suspect is marked once, where the camera had them');
     const actual = c.frames[st.book.page][id].room;
     assert.equal(st.book.entries[st.book.page][st.book.compare.own[0]].room, actual);
-    assert.deepEqual(st.book.drawn.rows, [c.cast[id].claim.room], 'drawn: one marked row, the alibi room');
-    assert.deepEqual(st.book.drawn.own, st.book.compare.own, 'drawn: one marked suspect');
+    // `corners` is recorded inside the corner-drawing call itself, with the colour it stroked in: taking the
+    // call away, or giving it another colour for one suspect, fails here.
+    assert.deepEqual(st.book.drawn.rows, [{ group: c.cast[id].claim.room, colour: '#8e5562' }], 'drawn: one marked row, the alibi room');
+    assert.deepEqual(st.book.drawn.corners, [{ token: st.book.compare.own[0], colour: '#8e5562', strokes: 4 }], 'drawn: one marked suspect');
     assert.equal(st.book.drawn.page, st.book.page);
-    drawn[id] = st.book.drawn.colours;
+    drawn[id] = [...st.book.drawn.rows, ...st.book.drawn.corners].map(item => item.colour);
     const withSuspect = st.book.said;
     await tap(page, st.points.suspects[id]);
     await pauseForRender(page);
     st = await state(page);
     assert.equal(st.selected, null);
     assert.equal(st.book.open, true);
-    assert.deepEqual(st.book.drawn, { page: st.book.page, rows: [], own: [], colours: [] }, 'no suspect picked: nothing marked');
+    assert.deepEqual(st.book.drawn, { page: st.book.page, rows: [], corners: [] }, 'no suspect picked: nothing marked');
     const species = en[c.cast[id].species];
     assert.equal(withSuspect, `${st.book.said} Alibi: ${en['room' + c.cast[id].claim.room]}. Notebook: ${species}, ${en['room' + actual]}.`,
       'spoken: the page, then the two facts, and nothing else');
@@ -855,6 +907,24 @@ async function runAutoNotebook(page, profile, url, records) {
   assert.equal(st.selected, other, 'a portrait beside the open book is picked');
   assert.equal(st.stars, 3, 'and never accused');
   assert.equal(st.outcome, null);
+  // A notebook input also ends a press already in progress: stamp up, a portrait pressed, N twice, then the
+  // release. The book is shut again and the release accuses no one.
+  await toggleBook();
+  await pick(honest);
+  await page.keyboard.press('Enter');
+  if (!(await state(page)).book.armed) await page.keyboard.press('Enter'); // the first Enter may go to the alibi's time
+  assert.equal((await state(page)).book.armed, true);
+  await touch(page, [['pointerdown', st.points.suspects[honest]]]);
+  await page.keyboard.press('n');
+  await page.keyboard.press('n');
+  await touch(page, [['pointerup', st.points.suspects[honest]]]);
+  await pauseForRender(page);
+  st = await state(page);
+  assert.equal(st.book.open, false);
+  assert.equal(st.book.armed, false, 'N puts the stamp down');
+  assert.equal(st.outcome, null, 'and the release after it accuses no one');
+  assert.equal(st.stars, 3);
+  await toggleBook();
   await shot(page, profile, 'notebook-auto');
   await toggleBook();
 
