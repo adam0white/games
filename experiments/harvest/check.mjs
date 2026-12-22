@@ -595,6 +595,61 @@ async function tablet(browser) {
   await context.close();
 }
 
+// 2026-12-22 polish pass: the menu's backdrop has no HUD, the first-day cart cue, the pause line in the player's language,
+// the storm cloud's size in the rain, and the lost row standing apart on the result card.
+async function polish(browser, device, phone) {
+  const { context, page, errors } = await open(browser, { ...device });
+  const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const hudPixel = () => page.evaluate(() => { const v = window.harvestState().view, cv = document.getElementById('c'), k = cv.width / v.W; return Array.from(cv.getContext('2d').getImageData(Math.round((v.hud.x + v.hud.w * 0.6) * k), Math.round((v.hud.y + v.hud.h / 2) * k), 1, 1).data.slice(0, 3)); });
+  const green = ([r, g, b]) => g > r && g > b;
+  await page.goto(`${base}/harvest/?seed=7`);
+  await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu'); await frames();
+  let st = await state();
+  assert.ok(st.demo && green(await hudPixel()), `the field behind the menu shows no rain bar (${await hudPixel()})`);
+  await startGame(page);
+  await frames(); assert.ok(!green(await hudPixel()), 'a morning shows the rain bar (the pixel test can fail)');
+  // One or two sheaves on the back, nothing in the cart yet, the hand lifted: the arrow and the ring show the cart.
+  for (let k = 0; k < 60; k++) { st = await state(); if (st.me.carryN >= 1) break; await drive(page, { stopAt: st.t + 0.1 }); }
+  await frames(); st = await state();
+  assert.ok(st.me.carryN >= 1 && st.me.carryN < 3 && st.cart === 0, `a part load before the first unload (${st.me.carryN}, cart ${st.cart})`);
+  assert.equal(st.cue, 'cart', 'first day 1, a sheaf on the back, hand off: the cart is pointed out');
+  const fx = st.view.ox + st.me.x * st.view.c, fy = st.view.oy + st.me.y * st.view.c + st.view.lift;
+  await page.evaluate(([x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), [fx, fy]);
+  await frames(); assert.equal((await state()).cue, 'ring', 'with the hand down only the ring stays: no arrow pulls a cutting player off the wheat');
+  await page.evaluate(([x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), [fx, fy]);
+  await page.screenshot({ path: join(SHOTS, `${phone}-cart-cue.png`) });
+  for (let k = 0; k < 100; k++) { st = await state(); if (st.cart > 0) break; await drive(page, { stopAt: st.t + 0.2 }); }
+  await frames(); st = await state();
+  assert.ok(st.cart > 0 && st.cue !== 'cart' && st.cue !== 'ring', `after the first unload the cue is gone (${st.cue})`);
+  // The pause card's barn line follows a language change made from Pause.
+  await page.click('#pause'); await page.click('#options2'); await page.click('#language'); await page.click('#optionsBack');
+  assert.match(await page.textContent('#stopGain'), /Şimdi bırakırsan/, 'the pause line is in Turkish after switching');
+  await page.click('#options2'); await page.click('#language'); await page.click('#optionsBack');
+  assert.match(await page.textContent('#stopGain'), /Stopping now/, 'and in English again');
+  await page.click('#quit'); await frames();
+  st = await state(); assert.ok(st.screen === 'menu' && st.demo && green(await hudPixel()), 'Menu from a half-done morning shows the plain backdrop');
+  assert.deepEqual(errors, [], 'page errors'); await context.close();
+
+  // A player who already has day 1's star gets no cart cue; the cloud stays its size in the rain; the lost row is last.
+  const b = await open(browser, { ...device });
+  await b.page.goto(`${base}/harvest/`);
+  await setSave(b.page, { v: 1, sound: true, stars: [1, ...blank(11)], best: [14, ...blank(11)], runs: 1, daily: {}, board: [] });
+  await b.page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
+  await b.page.goto(`${base}/harvest/?level=1&time=3&seed=7`);
+  await until(b.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
+  await startGame(b.page);
+  for (let k = 0; k < 60; k++) { st = await state(b.page); if (st.me.carryN >= 1) break; await drive(b.page, { stopAt: st.t + 0.1 }); }
+  await b.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); st = await state(b.page);
+  assert.ok(st.me.carryN >= 1 && st.cue !== 'cart' && st.cue !== 'ring', `no first-day cue for a returning player (${st.cue})`);
+  await until(b.page, () => { const v = window.harvestState(); return v.t >= v.time + 4 || v.over; }, 'four seconds of rain');
+  st = await state(b.page);
+  assert.ok(st.cloud > 0.9 && st.cloud <= 1.2 + 1e-6, `the storm cloud keeps its size in the rain (${st.cloud.toFixed(3)} cells)`);
+  await until(b.page, () => window.harvestState().screen === 'end', 'the short morning ends', 20000);
+  assert.match(await b.page.locator('#ledger tr').last().getAttribute('class'), /aside/, 'what was lost stands apart, last on the card');
+  assert.match(await b.page.locator('#ledger tr').last().textContent(), /Lost to rain/);
+  assert.deepEqual(b.errors, [], 'page errors'); await b.context.close();
+}
+
 const only = process.argv[2];
 let failed = 0;
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
@@ -609,6 +664,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     await hiring(browser, device, phone);
     await today(browser, device, phone);
     await returning(browser, device, phone);
+    await polish(browser, device, phone);
     await rain(browser, device, phone);
     if (phone === 'chromium') await rain(browser, device, phone, 'reduce');
     if (phone === 'chromium') { await leaveAtTheEnd(browser, device); await staleTabAndKeys(browser, device); await small(browser); await tablet(browser); await desktop(browser); }
