@@ -112,6 +112,22 @@ export function stage() {
     box(0x87404b,x+.63,1.48,z-.31,.15,.37,.15);
     box(0xe2916b,x+.63,1.86,z-.31,.2,.06,.2);
     for (let j=0;j<3;j++) gem(j===1 ? 0x95bd46 : 0x297150,x-1.13,.24,z+.28*j,.26,.34,.25);
+    if (s.goat===i) {
+      const gx=x-1.27, gz=z+.92;
+      for(const dx of [-.14,.14]) pole(ink,gx+dx,.17,gz,.044,.14,.04);
+      gem(cream,gx,.33,gz,.29,.18,.16);
+      gem(cream,gx+.22,.52,gz,.16,.16,.16);
+      for(const d of [-1,1]) part('point',oak,gx+.22+d*.09,.7,gz,.05,.14,.05,-d*.29);
+    }
+    if (s.axe || s.gap===i) {
+      box(oak,x-1.24,.12,z-.71,.35,.07,.4);
+      if(s.axe) {
+        box(0xc5854c,x-1.24,.42,z-.71,.3,.3,.35);
+        box(ink,x-1.24,.76,z-.71,.38,.08,.4);
+      }
+    }
+    if(s.gap===i) part('halo',cream,x,.08,z,1.63,1.45,1.63,0,PI/2);
+    if(s.due===i) part('halo',0xff6699,x,1.25,z,1.47,1.23,1.47,0,PI/2);
     if (burning(h)) {
       const wind = s.wind[s.turn] || 1, dx = Math.abs(wind)===1 ? wind : 0, dz = dx ? 0 : wind/3;
       for (let j=0;j<6;j++) {
@@ -161,6 +177,10 @@ export function stage() {
     moon.intensity = look==='dawn' ? .7 : 2.2;
     for (const i of sites) cottage(i,s,t,post);
     well(s.water);
+    if (s.boat) {
+      box(oak,-2.35,.05,4.9,1,.19,.38);
+      for (const x of [-3,-2.35,-1.7]) box(cream,x,.25,4.9,.12,.04,.36);
+    }
     for (const i of sites) {
       const k = pair.indexOf(i);
       const [hx,hz]=place(i);
@@ -169,7 +189,14 @@ export function stage() {
       if (k>=0) {
         const act=pass?.plan.actions[k] ?? replies?.[i].action;
         const [tx,tz]=place(act==='home'?i:post);
-        if (act==='pump' || act==='dry') {
+        if (act==='river') {
+          const u=(k+1)/3;
+          x=-2.35+(tx+2.35)*u-.67;
+          z=4.7+(tz-4.7)*u;
+        } else if (act==='rescue' || act==='shed') {
+          x=hx-1.25;
+          z=hz+(act==='shed'?-.63:1.12);
+        } else if (act==='pump' || act==='dry') {
           x=k===0?-.95:.95;
           z=4.24;
         } else if (act!=='home') {
@@ -191,12 +218,13 @@ export function stage() {
       const {u,plan}=pass;
       for (const i of sites) if (plan.cool[i]) {
         const [x,z]=place(i);
-        const holders=pair.filter((id,k)=>i===post ? plan.actions[k]==='line' : id===i && plan.actions[k]==='home');
+        const holders=pair.filter((id,k)=>i===post ? (plan.trip || plan.actions[k]==='line') : id===i && plan.actions[k]==='home');
         if (plan.shield.includes(i)) {
           part('halo',water,x,1.1,z,1.4,1.16,1.4,0,PI/2);
         }
         if (!holders.length) continue;
         const path=holders.map(id=>[positions[id][0],1,positions[id][1]]);
+        if (i===post && plan.trip) path.unshift([-2.35,.5,4.9]);
         if (i===post && plan.water<s.water) path.unshift([0,1,4.4]);
         path.push([x,1.4,z]);
         for (let j=0;j<16;j++) {
