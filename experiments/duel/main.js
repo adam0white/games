@@ -303,7 +303,9 @@ const matchScore = i => practice ? tr('practice') : tr(solo ? 'botScore' : 'frie
 // The rules are the match's own (sim.js, untouched): a duel still ends at its own time limit, and then it starts again.
 // The partner is the gentlest bot slowed further, or nobody ('none': the other side never moves).
 const SLOW = (b => ({ ...b, react: b.react * 1.6, rate: b.rate * 0.6, speed: b.speed * 0.7 }))(rankSkill(0, 'gentle'));
-const nobody = { act: () => blank() };
+// Seed launch ends when both sides have shot: once the player has, nobody's five shots go at once for no points, so
+// the round does not sit until the time limit.
+const nobody = { act: st => { const inp = blank(); if (st.kind === 'launch' && st.phase === 'play' && st.d.shots[0] >= LAUNCH.shots) inp.releases.push({ seconds: LAUNCH.minHold }); return inp; } };
 function practiceMatch() { // a fresh run of the same duel; the page never lets a practice match end
   const seedValue = query.has('seed') ? (Number(query.get('seed')) >>> 0) + seedNo++ : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
   match = { rank: null, win: 4, deck: [practice.kind] };
