@@ -19,6 +19,7 @@
 // Not read yet (their dailies exist; their saves were not traced): Borrowed Time, Alibi, Paper Pitch, Splitlight,
 // Podwire, Saltplate, Carbon Cabinet, Firefly Ring, Thankful Garden, Follow Me.
 import { sharedDay, lineZone } from '../kit/daily.js';
+import { read } from '../kit/save.js';
 import { validBest } from '../small/wild-pour/daily.js';   // the pour's own check of a kept result
 
 export const utcDay = (now = new Date()) => new Date(now).toISOString().slice(0, 10);
@@ -96,8 +97,30 @@ export function today(store, now = new Date()) {
 
 // The page's day is the UTC day (the boards and most dailies change at 00:00 UTC), written in the reader's language.
 export const utcDate = (lang, opts, now = new Date()) => new Intl.DateTimeFormat(lang, { ...opts, timeZone: 'UTC' }).format(now);
-// From a Turkish page, links keep ?lang=tr: every game /today/ links to reads it (kit/i18n.js). English links stay bare.
-export const withLang = (href, lang) => (lang === 'tr' ? href + (href.includes('?') ? '&' : '?') + 'lang=tr' : href);
+
+// words() attempts the write first. A failed write can leave an older choice readable.
+// Keep the result with this document so Back and a refused history update cannot undo it.
+const pending = new WeakMap();
+export const unsavedLanguage = () => pending.get(globalThis.document);
+export function rememberLanguage(lang, picked = false) {
+  const explicit = picked || new URLSearchParams(location.search).get('lang')?.toLowerCase().split('-')[0] === lang;
+  if (explicit && read('kit:lang') !== lang) pending.set(document, lang);
+  else pending.delete(document);
+}
+
+// Game and room links have always carried Turkish. Only an unsaved choice adds English.
+export function withLang(href, lang, { fromSmall = false } = {}) {
+  const carry = lang === 'tr' || (lang === 'en' && unsavedLanguage() === lang);
+  if (!carry && !fromSmall) return href;
+  if (!href.startsWith('/') && !/^https?:\/\//i.test(href)) return href;
+  const origin = globalThis.location?.origin ?? 'https://pocketpicnic.party';
+  let url;
+  try { url = new URL(href, origin); } catch { return href; }
+  if (url.origin !== origin || url.hostname === 'play.adamwhite.work') return href;
+  if (fromSmall) url.searchParams.set('from', 'small');
+  if (carry) url.searchParams.set('lang', lang);
+  return href.split(/[?#]/, 1)[0] + url.search + url.hash;
+}
 
 // No streak and no day tracking here (owner, 2026-11-30: no streaks, notifications or attention hooks; on 2026-12-09 the
 // owner allowed a visit streak, which the root page keeps in hub:streak, experiments/all/played.js): only each daily's

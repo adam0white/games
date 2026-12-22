@@ -249,7 +249,7 @@ function foresee(next) {
   const lines = [], gain = {}, name = l => who(base, l);
   let bad = false;
   for (const [kind, a, b, c] of next.events) {
-    if (kind === 'goal') { lines.unshift(t(c ? 'seeConcede' : 'seeGoal')); bad ||= Boolean(c); }
+    if (kind === 'goal') { lines.unshift(t(b ? 'seeConcede' : 'seeGoal')); bad ||= Boolean(b); }
     if (kind === 'block') { lines.push(b ? t('seeSave') : t('seeBlock', { name:name(a) })); bad ||= !b; }
     if (kind === 'cut') { lines.push(c ? t('seeSteal') : t('seeCut', { name:name(b) })); bad ||= !c; }
     if (kind === 'tackle') { lines.push(t(b ? 'seeWin' : 'seeTackled', { name:name(a) })); bad ||= !b; }
@@ -257,7 +257,7 @@ function foresee(next) {
     if (kind === 'pass' && !c) lines.push(t('seePass', { from:name(a), name:name(b) }));
     if (kind === 'shield') lines.push(t('seeShield', { name:name(a) }));
     if (kind === 'half') lines.push(t('seeHalf'));
-    if (kind === 'won' || kind === 'read') gain[a] = (gain[a] || 0) + 1;
+    if (kind === 'won' || kind === 'read' || kind === 'heard') gain[a] = (gain[a] || 0) + 1;
     if (kind === 'doubt') lines.push(t('seeDoubt', { name:name(a) }));
     if (kind === 'mend') lines.push(t('seeMend', { name:name(a), from:name(b) }));
     if (kind === 'snub') lines.push(t('seeSnub', { name:name(a), from:name(b) }));
@@ -303,6 +303,7 @@ function render() {
     pressed(b, calls[sel] === order);
     b.append(el('b', callName(t, order, mateName)));
     if (no) b.append(el('small', '→ ' + callName(t, reply.action, mateName) + (s.hearts[s.on[sel]] ? ' · ' + t('costs') : '')));
+    if (order === 'rest') b.append(el('small', t('heard')));
     b.onclick = () => { calls[sel] = order; cue(no ? 'no' : 'select', b); render(); };
     $('calls').append(b);
   }

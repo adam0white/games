@@ -39,6 +39,7 @@ describe('release stamp', () => {
     const cwd = fixture();
     const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
     git('init', '--quiet');
+    git('config', 'core.fsmonitor', 'false');
     writeFileSync(join(cwd, '.gitignore'), 'node_modules/\npublic/release.json\n');
     git('add', '.');
     git(
@@ -54,6 +55,7 @@ describe('release stamp', () => {
       'fixture',
     );
     expect(stamp(cwd)).toMatchObject({ commit: git('rev-parse', 'HEAD'), dirty: false });
+    git('config', 'status.showUntrackedFiles', 'no');
     writeFileSync(join(cwd, 'changed.txt'), 'changed');
     expect(stamp(cwd).dirty).toBe(true);
   });

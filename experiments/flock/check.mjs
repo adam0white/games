@@ -318,6 +318,9 @@ async function pauseAndRelease(page, input, name) {
   const resumed = await state(page);
   assert.equal(resumed.screen, 'play', 'resume returns to the field');
   assert.equal(resumed.pressed, false, 'resume waits for a fresh pointer');
+  // With Tap set to "Stops on release" a still press is as it was before 2026-12-22: lifting stops the dog. (Under the
+  // default a short still press is a tap; the tester-feature steps at the end of this file check that.)
+  await page.evaluate(() => localStorage.setItem('flock:set:tap', 'stop'));
   await input.down(1, resumed.game.dog.x + 100, resumed.game.dog.y);
   await page.waitForFunction(from => window.flockState().game.dog.x > from + 4, resumed.game.dog.x, { polling: 30 });
   await input.up(1);
@@ -325,6 +328,8 @@ async function pauseAndRelease(page, input, name) {
   assert.equal(released.pressed, false, 'lifting clears steering');
   await page.waitForFunction(time => window.flockState().game.time > time + 0.15, released.game.time, { polling: 30 });
   assert.equal((await state(page)).game.dog.x, released.game.dog.x, 'the dog stops at release');
+  assert.equal((await state(page)).target, null, 'stops on release: no mark is left');
+  await page.evaluate(() => localStorage.removeItem('flock:set:tap'));
   return afterSecondary.game.time;
 }
 
@@ -1401,6 +1406,240 @@ try {
     for (const key of ['q', 'e']) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(60); await page.keyboard.press(key); await page.waitForTimeout(120);
       assert.equal(await page.evaluate(() => flockState().game.dog.mode), 'outrun', `${key} after an arrow circles the flock`); await page.waitForTimeout(900); }
   }); console.log('ok   flock by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
+  // Tester features, 2026-12-22 (lab-mj3n): send by tap or click, the outrun arcs for Q and E, the cross-gate lines.
+  const seeded = unlocked => `localStorage.setItem('${saveKey}', JSON.stringify({ v: 1, unlocked: ${unlocked}, best: 0, sound: false, played: true }))`;
+  const phone = async (init, play) => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+      await context.route(/^https:\/\//, route => route.abort());
+      if (init) await context.addInitScript(init);
+      const page = await context.newPage(), errors = [];
+      page.on('pageerror', e => errors.push(String(e)));
+      await page.goto(url, { waitUntil: 'load' });
+      await play(page);
+      assert.deepEqual(errors, [], 'no page errors');
+    } finally { await browser.close(); }
+  };
+  const at = async (page, x, y) => { const b = await page.locator('#field').boundingBox(); return [b.x + b.width * x / 360, b.y + b.height * y / 520]; };
+  const near = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) <= d;
+  // A real key press, and the dog's mode read by a listener that runs right after the game's own: an outrun that was
+  // never whistled cannot pass, and one that ended before the next read cannot fail.
+  const realKey = async (page, key) => {
+    await page.evaluate(() => { window.flockCheckMode = null; addEventListener('keydown', () => { window.flockCheckMode = flockState().game.dog.mode; }, { once: true }); });
+    await page.keyboard.press(key);
+    return page.evaluate(() => window.flockCheckMode);
+  };
+  // A key and the state it leaves, read in the same turn of the page: a slow machine cannot let the outrun end in between.
+  const keyNow = (page, key) => page.evaluate(key => { document.getElementById('field').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); return flockState(); }, key);
+  if (process.argv[2] !== 'webkit') try {
+    // Evening 1 keeps its rule: before the first uphill drag a tap on the fold sends nothing; a tap beside the dog does.
+    await phone(null, async page => {
+      await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
+      assert.equal(await page.locator('#start-gate').isHidden(), true, 'evening 1 has no cross-gate line');
+      const d0 = (await state(page)).game.dog;
+      await page.touchscreen.tap(...await at(page, 180, 130));
+      await page.waitForTimeout(500);
+      let now = await state(page);
+      assert.equal(now.target, null, 'evening 1: a tap on the fold leaves no mark before the first drag');
+      assert.ok(near(now.game.dog, d0, 3), 'evening 1: a tap on the fold does not send the dog');
+      await page.touchscreen.tap(...await at(page, d0.x + 70, d0.y - 4));
+      await page.waitForFunction(x => Math.abs(flockState().game.dog.x - x) < 6, d0.x + 70, { polling: 50 });
+    });
+    console.log('ok   flock tap on evening 1 keeps the drag lesson');
+    await phone(seeded(2), async page => {
+      await waitForScreen(page, 'start');
+      assert.match(await page.locator('#start-gate').innerText(), /cross-gate/, 'evening 2 names its cross-gate on the first card');
+      await page.tap('#play'); await waitForScreen(page, 'play');
+      const keep = () => page.evaluate(() => ['night-flock-2:save', 'night-flock-2:stars', 'night-flock-2:daily'].map(k => localStorage.getItem(k)));
+      const before = await keep();
+      // A tap: the mark stays, nothing is pressed, and the dog runs on to it.
+      const spot = { x: 70, y: 470 };
+      await page.touchscreen.tap(...await at(page, spot.x, spot.y));
+      await page.waitForTimeout(80);
+      let now = await state(page);
+      assert.ok(now.game.started && !now.pressed && now.target && near(now.target, spot, 4), 'a tap leaves its mark after the finger lifts: ' + JSON.stringify(now.target));
+      assert.ok(now.fx.includes('send'), 'a tap answers with its own feedback name');
+      await page.waitForFunction(p => Math.hypot(flockState().game.dog.x - p.x, flockState().game.dog.y - p.y) < 6, spot, { polling: 50 });
+      // A mouse click does the same.
+      const click = { x: 290, y: 480 };
+      await page.mouse.click(...await at(page, click.x, click.y));
+      await page.waitForFunction(p => Math.hypot(flockState().game.dog.x - p.x, flockState().game.dog.y - p.y) < 6, click, { polling: 50 });
+      // The click gave the field the keys (2026-12-22: Q and E did nothing for a player who had only clicked).
+      assert.equal((await state(page)).byKeys, false);
+      assert.equal(await realKey(page, 'q'), 'outrun', 'Q sends the dog on its outrun after a mouse click on the field');
+      assert.equal((await state(page)).byKeys, true);
+      assert.equal(await page.evaluate(() => document.querySelector('.kit-keys')?.classList.contains('on') ?? false), false, 'a click does not bring up the key line');
+      await page.waitForFunction(() => flockState().game.dog.mode !== 'outrun', null, { polling: 50 });
+      // A drag still ends where it lifts: no mark is left and the dog stops short.
+      await page.mouse.move(...await at(page, 280, 480)); await page.mouse.down();
+      await page.mouse.move(...await at(page, 60, 480), { steps: 4 }); await page.waitForTimeout(350); await page.mouse.up();
+      await page.waitForTimeout(120);
+      now = await state(page);
+      assert.equal(now.target, null, 'a drag leaves no mark when it lifts');
+      assert.ok(now.game.dog.x > 75, 'the dog stops where the drag lifted: ' + now.game.dog.x);
+      // Out and back inside a quarter of a second is a drag, however near it ends; so is a short deliberate drag.
+      for (const [name, legs] of [['a drag out and back', [[220, 480], [290, 480]]], ['a six-unit drag', [[292, 480], [294, 480], [296, 480]]]]) {
+        const from = (await state(page)).game.dog;
+        await page.mouse.move(...await at(page, 290, 480)); await page.mouse.down();
+        for (const [x, y] of legs) await page.mouse.move(...await at(page, x, y), { steps: 3 });
+        await page.mouse.up();
+        await page.waitForTimeout(120);
+        now = await state(page);
+        assert.equal(now.target, null, name + ' is not a tap: no mark is left');
+        assert.ok(now.fx.filter(f => f === 'send').length === 2, name + ' sends nothing: ' + now.fx.filter(f => f === 'send').length);
+      }
+      assert.deepEqual(await keep(), before, 'taps write nothing to the save, the stars or the daily');
+      // Taps alone bring sheep to the closed cross-gate; with the dog standing there, the line under the field says what opens it.
+      for (let i = 0; i < 160 && (await state(page)).picture !== 'hold'; i++) {
+        const { game } = await state(page), field = game.sheep.filter(s => s.status === 'field');
+        const low = field.reduce((a, s) => s.y > a.y ? s : a);
+        await page.touchscreen.tap(...await at(page, Math.min(300, Math.max(60, low.x)), Math.min(500, low.y + 26)));
+        await page.waitForTimeout(250);
+      }
+      assert.equal((await state(page)).picture, 'hold', 'taps alone bring sheep to the cross-gate');
+      await page.waitForFunction(() => /beside the gate/.test(document.getElementById('remark').textContent), null, { timeout: 8000 });
+      assert.match(await page.locator('#remark').innerText(), /keep still/, 'the gate line names the press');
+      await inViewport(page, '#remark', 'the gate line');
+      await inViewport(page, '#field-map', 'the valley map link beside the gate line');
+      // The lie-down press opens it, and the open gate names the wolf that was waiting.
+      const gate = (await state(page)).game.terrain.gate;
+      await page.mouse.move(...await at(page, gate.x, gate.y + 57)); await page.mouse.down();
+      await page.waitForFunction(() => flockState().game.terrain.gate.open, null, { timeout: 20000, polling: 50 });
+      await page.mouse.up();
+      assert.match(await page.locator('#remark').innerText(), /wolf/, 'the open gate says the wolf is next');
+    });
+    console.log('ok   flock tap and click send the dog; cross-gate lines');
+  } catch (error) { process.exitCode = 1; console.error('tap', error); }
+  if (process.argv[2] !== 'webkit') try {
+    // Tap set to "Stops on release": a tap leaves no mark and the dog stops when the finger lifts, as before the feature.
+    await phone(seeded(2) + `; localStorage.setItem('flock:set:tap', 'stop')`, async page => {
+      await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
+      const d0 = (await state(page)).game.dog;
+      await page.touchscreen.tap(...await at(page, 70, 470));
+      await page.waitForTimeout(400);
+      const now = await state(page);
+      assert.equal(now.options.tap, 'stop');
+      assert.equal(now.target, null, 'stops on release: a tap leaves no mark');
+      assert.ok(Math.hypot(now.game.dog.x - d0.x, now.game.dog.y - d0.y) < 40 && !near(now.game.dog, { x: 70, y: 470 }, 30), 'stops on release: the dog does not run on: ' + JSON.stringify(now.game.dog));
+      assert.ok(!now.fx.includes('send'));
+      // The setting is offered in Options with both choices.
+      await page.tap('#pause'); await page.tap('#options-open');
+      assert.deepEqual(await page.locator('[data-setting="tap"] button').allInnerTexts(), ['Sends the dog', 'Stops on release']);
+      assert.equal(await page.locator('[data-setting="tap"] button.on').innerText(), 'Stops on release');
+    });
+    console.log('ok   flock tap setting: stops on release');
+    // One rule for the keys: with Pause focused (Tab, not pressed) and the field clicked, Q still whistles; Enter on
+    // Pause still pauses. Reached from the map, a later evening takes the keys the same way and shows its arc.
+    await keyPlay(chromium, url, async page => {
+      await page.click('#play'); await waitForScreen(page, 'play');
+      await page.locator('#pause').focus();
+      await page.mouse.click(...await at(page, 290, 480));
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'pause', 'the click leaves Pause focused');
+      await page.waitForFunction(() => flockState().game.dog.mode === 'run' && flockState().game.started);
+      assert.equal(await realKey(page, 'q'), 'outrun', 'Q whistles while a button holds the focus');
+      await page.waitForFunction(() => flockState().game.dog.mode !== 'outrun', null, { polling: 50 });
+      assert.equal(await realKey(page, 'ArrowLeft'), 'run');
+      assert.ok((await state(page)).target, 'an arrow sets the mark while a button holds the focus');
+      await page.keyboard.press('Enter');
+      await waitForScreen(page, 'paused');
+      // By keys so far; the mouse picks evening 3 on the map. The arc shows, and its key acts, focus wherever it is.
+      await page.click('#evenings');
+      await page.getByRole('button', { name: 'Evening 3', exact: true }).click();
+      await waitForScreen(page, 'play');
+      const there = await state(page);
+      assert.equal(there.arcs.length, 1, 'the arc shows on the evening picked by mouse');
+      assert.equal(await realKey(page, there.arcs[0].key.toLowerCase()), 'outrun', 'the key the arc names acts there');
+      // Nothing is taken from a text field.
+      await page.waitForFunction(() => flockState().game.dog.mode !== 'outrun', null, { polling: 50 });
+      await page.evaluate(() => { const i = document.createElement('input'); i.id = 'probe'; document.body.append(i); i.focus(); });
+      assert.equal(await realKey(page, 'q'), 'run', 'Q typed into a text field is not a whistle');
+      assert.equal(await page.inputValue('#probe'), 'q');
+    }, { init: seeded(3) + `; localStorage.setItem('${saveKey}', JSON.stringify({ v: 1, unlocked: 3, best: 0, sound: false, played: true }))` });
+    // With ?keys=1 a held arrow repeats by the kit; held with Ctrl it must not act, on the first press or any repeat.
+    await keyPlay(chromium, url + '?keys=1', async page => {
+      await page.click('#play'); await waitForScreen(page, 'play');
+      await page.locator('#field').focus();
+      await page.keyboard.down('Control'); await page.keyboard.down('ArrowLeft');
+      await page.waitForTimeout(900);
+      await page.keyboard.up('ArrowLeft'); await page.keyboard.up('Control');
+      const quiet = await state(page);
+      assert.ok(quiet.target === null && !quiet.game.started, 'Ctrl+arrow held does nothing: ' + JSON.stringify(quiet.target));
+      await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(900); await page.keyboard.up('ArrowLeft');
+      const moved = await state(page);
+      assert.ok(moved.target && moved.target.x < moved.game.dog.x + 1 && moved.game.started, 'a held arrow alone still repeats');
+    }, { init: seeded(2) });
+    console.log('ok   flock keys act wherever the focus is; arcs follow');
+    // Evening 2 reached without its first card (from the map; Next takes the same path): the field's "new tonight" names the gate.
+    await phone(seeded(2), async page => {
+      await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
+      await selectEvening(page, 1);
+      assert.equal(await page.locator('#news-gate').isHidden(), true, 'evening 1 has no gate line on the field');
+      await selectEvening(page, 2);
+      assert.equal(await page.locator('#news').isVisible(), true);
+      assert.match(await page.locator('#news-gate').innerText(), /cross-gate/, 'evening 2 names its gate on the field');
+      await inViewport(page, '#news-gate', 'the gate line on the field');
+      // Second review. A press that jitters under 2.5 units and lifts 6 units away, with no move in between: the last
+      // stretch counts, so it is a drag, not a tap. Then a real tap's ring: H drops it with the mark, so the arrow's
+      // mark that follows does not inherit it.
+      const result = await page.evaluate(() => {
+        const field = document.getElementById('field'), box = field.getBoundingClientRect();
+        const fire = (type, x, y) => field.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+          clientX: box.left + box.width * x / 360, clientY: box.top + box.height * y / 520, bubbles: true, cancelable: true }));
+        const key = k => field.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+        const out = {};
+        fire('pointerdown', 70, 470); fire('pointermove', 72, 470); fire('pointermove', 70, 470); fire('pointerup', 76, 470);
+        out.lastStretch = { target: flockState().target, sends: flockState().fx.filter(f => f === 'send').length };
+        fire('pointerdown', 70, 470); fire('pointerup', 70, 470);
+        out.tap = { target: flockState().target, ring: flockState().ring, sends: flockState().fx.filter(f => f === 'send').length };
+        key('h');
+        out.held = { mode: flockState().game.dog.mode, target: flockState().target, ring: flockState().ring };
+        key('ArrowLeft');
+        out.arrow = { target: !!flockState().target, ring: flockState().ring };
+        return out;
+      });
+      assert.deepEqual(result.lastStretch, { target: null, sends: 0 }, 'the stretch to the lift point counts: not a tap');
+      assert.ok(result.tap.target && result.tap.ring && result.tap.sends === 1, 'a still press is a tap with its ring: ' + JSON.stringify(result.tap));
+      assert.deepEqual(result.held, { mode: 'hold', target: null, ring: false }, 'H drops the mark and its ring');
+      assert.deepEqual(result.arrow, { target: true, ring: false }, 'the arrow\'s mark does not inherit the tap\'s ring');
+    });
+    console.log('ok   flock evening 2 names its gate without the first card');
+  } catch (error) { process.exitCode = 1; console.error('ruling', error); }
+  if (process.argv[2] !== 'webkit') try {
+    // Evening 3 asks for an outrun: on keys the asked side's arc shows with its key, and it is the dog's own route.
+    await keyPlay(chromium, url, async page => {
+      await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true });
+      let now = await state(page);
+      assert.equal(now.byKeys, true, 'a field reached by Tab is played by keys');
+      assert.equal(now.arcs.length, 1, 'the asked outrun shows one arc');
+      const [arc] = now.arcs, key = arc.key;
+      assert.equal(key, now.game.terrain.outrun.x < 180 ? 'Q' : 'E', 'the arc names the key for its side');
+      assert.equal(arc.route.length, 10);
+      // Q or E as the first key of the evening starts it and sends the dog along that arc.
+      now = await keyNow(page, key.toLowerCase());
+      assert.ok(now.game.started && now.game.dog.mode === 'outrun', 'the first key can be the outrun');
+      const end = now.game.dog.route.at(-1);
+      assert.ok(near(end, arc.route.at(-1), 3), 'the dog runs the arc that was shown: ' + JSON.stringify([end, arc.route.at(-1)]));
+      assert.deepEqual(now.arcs, [], 'no preview while the dog is on its outrun');
+    }, { init: seeded(3) });
+    // Evening 2 asks for none: both arcs show, Q and E, until three outruns have been whistled by key.
+    await keyPlay(chromium, url, async page => {
+      await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true });
+      assert.deepEqual((await state(page)).arcs.map(a => [a.dir, a.key, a.strong]), [[-1, 'Q', false], [1, 'E', false]], 'both arcs show with their keys');
+      for (const key of ['q', 'e', 'q']) {
+        assert.equal((await keyNow(page, key)).game.dog.mode, 'outrun', key + ' sends the dog round');
+        await page.waitForFunction(() => flockState().game.dog.mode !== 'outrun', null, { polling: 50 });
+      }
+      assert.equal(await page.evaluate(() => localStorage.getItem('night-flock-2:keys-outrun')), '3');
+      // A new evening, not yet started, still by keys: no arcs now.
+      await page.reload({ waitUntil: 'load' });
+      await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true });
+      const later = await state(page);
+      assert.ok(later.byKeys && !later.game.started, 'the reloaded field is on keys and not started');
+      assert.deepEqual(later.arcs, [], 'the arcs stop after three outruns by key');
+    }, { init: seeded(2) });
+    console.log('ok   flock outrun arcs for Q and E');
+  } catch (error) { process.exitCode = 1; console.error('arcs', error); }
 } finally {
   await new Promise(resolve => server.close(resolve));
 }

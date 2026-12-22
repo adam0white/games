@@ -105,7 +105,9 @@ test('recording notice stays in the footer and appears once per local origin', a
   await page.goto('/');
   const notice = page.locator('#recording-footer .lk-telemetry-notice');
   await expect(notice).toBeVisible();
-  await expect(notice).toHaveText('We record and link play across games on this device.');
+  await expect(notice).toHaveText(
+    'We record and link play across games on this device; switch Recording off in the menu.',
+  );
   expect(await notice.evaluate((el) => getComputedStyle(el).position)).toBe('static');
   await expect(notice.locator('button')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
@@ -117,6 +119,8 @@ test('recording notice stays in the footer and appears once per local origin', a
     range.selectNodeContents(el);
     return {
       font: Number.parseFloat(style.fontSize),
+      body: Number.parseFloat(getComputedStyle(document.body).fontSize),
+      fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
       width: el.getBoundingClientRect().width,
       rects: [...range.getClientRects()].map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })),
       lines: range.getClientRects().length,
@@ -125,10 +129,19 @@ test('recording notice stays in the footer and appears once per local origin', a
     };
   });
   console.log('Footer metrics', metrics);
-  expect(metrics.font).toBeGreaterThanOrEqual(14);
-  expect(metrics.lines).toBe(1);
-  expect(metrics.height).toBeLessThanOrEqual(40);
-  expect(metrics.wrapper).toBeLessThanOrEqual(40);
+  expect(metrics.font).toBeGreaterThanOrEqual(metrics.body);
+  expect(metrics.fits).toBe(true);
+  // Up to three lines at 17px × 1.35, plus half a rem of padding and two borders.
+  expect(metrics.lines).toBeLessThanOrEqual(3);
+  expect(metrics.height).toBeLessThanOrEqual(80);
+  expect(metrics.wrapper).toBeLessThanOrEqual(80);
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#new')).toBeInViewport({ ratio: 1 });
+  const title = await page.locator('.title-page').boundingBox();
+  const start = await page.locator('#new').boundingBox();
+  const footer = await notice.boundingBox();
+  expect(title!.y + title!.height).toBeLessThanOrEqual(footer!.y);
+  expect(start!.y + start!.height).toBeLessThanOrEqual(footer!.y);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '32px';
   });

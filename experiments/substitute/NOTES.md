@@ -31,6 +31,7 @@ players are Human Framework (HF) people who decide for themselves. Big-leap lane
   down costs 1 ("not heard"). A goal from your call gives 1 to the scorer and
   to the passer. Calling what a wanting player wants gives 1, once a match.
   A followed call that loses the ball costs 1. Taking off a fresh player costs 1.
+  A Breather at ♥0 gives 1 and uses a sub.
 - Three subs a match. The bench restores legs and ends a grudge.
 - Gifts and reasons to say no (`people.js`): Efe long shot / wants his goal,
   Nil passes never cut / wants to dribble, holds grudges, Umut shields / wary
@@ -92,8 +93,13 @@ dailies); HF controls flip when the cause is removed.
 - Before the "not heard" rule the gaps were 27, 27, 10, 23, 3 and 7 points.
   That rule (a turned-down call costs ♥; at ♥0 HF defers effort to "hold") is
   what makes ignoring the players cost 29 to 62 points.
-- At ♥0 every order with effort reads "→ Hold". That refusal only blocks; the
-  new option is the bench or a goal. Two taps of the pre-drawn play get there.
+- At ♥0 every order with effort reads "→ Hold". The way out is the Breather
+  order (2026-12-22): offered only at ♥0, the player stands still one play, gets
+  one ♥ back, and it uses one of the three subs. With no subs left there is none.
+  Tried and dropped: a free breather (any Hold at ♥0, or once a match each) made
+  the careful coach win 100 of 100 on all six sides and cut the gaps to 9..30.
+  The obeys-assumed coach never calls a breather (he does not think about trust).
+  The careful one-play bot almost never calls one either, so the gate numbers did not move.
 - Quiet runs: the assert allows a mean longest run of 7 plays (it was 6, and
   Hounds at 6.2 and Foxes at 6.3 failed it). The longest single run is 13 of 14.
 - The forecast line shows the exact result of the play. A person who reads it
@@ -122,6 +128,6 @@ dailies); HF controls flip when the cause is removed.
   equalise, you score again), 16 to 30 against the rest. Keep-ball passing untested.
 - Ela's refusal to foul leaves her holding, which stops nothing; the new option is the bench.
 - Set pieces are all two plays long and none starts with a grudge.
-- `answers.js` holds 1142 moments. A position outside them asks HF live in the
+- `answers.js` holds 1121 moments. A position outside them asks HF live in the
   page (about 17 ms each on a desktop; not timed on a phone).
 - Season balance with carried trust and traits is not measured; the gate uses a fresh squad.

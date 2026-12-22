@@ -12,6 +12,7 @@ import {
   viewportClass,
 } from '../src/index.ts';
 import { LINKED_LIMITS, linkedTransport } from '../src/linked.ts';
+import { documentFixture } from './dom.ts';
 
 const id = 'a'.repeat(32);
 const envelopes: Record<string, unknown>[] = [];
@@ -48,6 +49,39 @@ async function waitFor(count: number) {
   await vi.waitFor(() => expect(envelopes).toHaveLength(count));
 }
 describe('linked lab client', () => {
+  it('sends only an unlinked note when recording resumes under an unchecked form', async () => {
+    const doc = documentFixture();
+    vi.stubGlobal('document', doc);
+    const lab = createLab({ game: 'voice', build: {} });
+    lab.setTelemetryOff(true);
+    lab.openSendDialog({ getRun: () => ({ seed: 3 }) });
+    const find = (key: string) => {
+      const node = doc.body.all().find((el) => el.id === key || el.className === key);
+      if (!node) throw Error(`Missing ${key}`);
+      return node;
+    };
+    expect(find('hflab-share')).toBeDefined();
+    lab.setTelemetryOff(false);
+    find('hflab-note').value = 'private';
+    await find('hflab-note').fire('input');
+    await vi.waitFor(() => expect(find('send').disabled).toBe(false));
+    await find('send').fire('click');
+    expect(envelopes).toEqual([
+      { v: 1, game: 'voice', build: {}, run: { feedbackOnly: true }, note: 'private' },
+    ]);
+    expect(lab.telemetryOn).toBe(true);
+    lab.dispose();
+  });
+
+  it('ignores a supplied run on explicitly unlinked feedback', async () => {
+    const lab = createLab({ game: 'voice', build: {} });
+    await lab.sendFeedback('Note', { unlinked: true, run: { seed: 3 }, name: 'alias' });
+    expect(envelopes).toEqual([
+      { v: 1, game: 'voice', build: {}, run: { feedbackOnly: true }, note: 'Note', name: 'alias' },
+    ]);
+    lab.dispose();
+  });
+
   it('initializes without browser location when fetch is available', () => {
     vi.stubGlobal('location', undefined);
     const fetchRelease = vi.fn(async () => Response.json({ commit: 'abc1234' }));

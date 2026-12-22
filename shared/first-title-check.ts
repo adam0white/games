@@ -76,7 +76,7 @@ export function checkSameWords(page: string, sources: string, computed: string[]
     if (
       line.length < 2 ||
       line === 'Loading…' ||
-      line === 'We record and link play across games on this device.'
+      line === 'We record and link play across games on this device; switch Recording off in the menu.'
     )
       continue;
     if (computed.some((known) => known.includes(line))) continue;

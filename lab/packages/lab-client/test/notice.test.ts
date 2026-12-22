@@ -1,11 +1,19 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
-import { claimLabNotice, claimLocalNotice, SHARED_NOTICE_KEY } from '../src/notice.ts';
+import { checkLabNotice, claimLabNotice, claimLocalNotice, SHARED_NOTICE_KEY } from '../src/notice.ts';
 
 afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
 });
+it('checks eligibility without claiming the shared notice', async () => {
+  vi.stubGlobal('location', { origin: 'https://human.adamwhite.work' });
+  expect(await checkLabNotice()).toBe(true);
+  expect(localStorage.getItem(SHARED_NOTICE_KEY)).toBeNull();
+  expect(await claimLabNotice()).toBe(true);
+  expect(await checkLabNotice()).toBe(false);
+});
+
 it('shares a single first-disclosure claim independently of recording identity', async () => {
   vi.stubGlobal('location', { origin: 'https://human.adamwhite.work' });
   expect(await claimLabNotice()).toBe(true);

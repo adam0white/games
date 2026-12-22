@@ -1,4 +1,12 @@
 import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import './community-check.mjs';
+import './social-check.mjs';
+import './ledger-check.mjs';
+import './season-check.mjs';
+import { Worker } from 'node:worker_threads';
+import { once } from 'node:events';
+import { prepared, villageState } from './community.js';
 import { start, valid, council, play, save, replay, gear, dispatch } from './sim.js';
 import { execFileSync } from 'node:child_process';
 import { campaign, earned } from './campaign.js';
@@ -8,7 +16,15 @@ import { tables, goalText } from './words.js';
 import { briefing } from './people.js';
 import { ask, version } from './hf/brigade-hf.js';
 
+// Run the independent village trials alongside the campaign in one suite lock.
+// An uncaught assertion in the worker fails this process too.
+const trials=new Worker(new URL('./village-check.mjs',import.meta.url),{workerData:'checkPreparations'});
+let completed=false;
+trials.once('message',message=>{ completed=message==='passed'; });
+const finished=once(trials,'exit');
+
 // Keep the page's DOM and storage doubles out of the simulation checks.
+execFileSync(process.execPath,['save-check.mjs'],{cwd:import.meta.dirname,stdio:'inherit'});
 execFileSync(process.execPath,['regression-check.mjs',...process.argv.slice(2)],{cwd:import.meta.dirname,stdio:'inherit'});
 
 assert.equal(version,'4.17.0');
@@ -82,7 +98,7 @@ const defaults={tool:'plain'}, prefs={tool:gear};
 const old={v:1,seed:45,unlocked:5,sound:'off',tool:'canvas',look:'dusk',motion:'still',
   best:{0:2100,4:2034,'2027-01-01':2167},current:save(ridge),last:save(run(start({level:4})))};
 const migrated=restore(structuredClone(old),defaults,prefs);
-const {fires,...prior}=migrated;
+const {fires,revision,town,ledger,drySeed,...prior}=migrated;
 assert.deepEqual(prior,old);
 assert.deepEqual(replay(migrated.current),ridge);
 assert.ok(replay(migrated.last).outcome);
@@ -125,3 +141,26 @@ for (const {m,witness} of rows) {
 }
 assert.throws(()=>gate([rows.at(-1),rows[0]]),/reversal/);
 console.log('9,000 bot runs,',rows.reduce((n,r)=>n+r.repeats,0),'fixed orders. All gates passed.');
+
+for (const standing of [0,4]) {
+  const v=villageState();
+  for (const p of v.people) p.standing=standing;
+  console.log('Standing',standing);
+  gate(campaign.map(m=>measure(m,200,0,prepared(v,1))));
+}
+// A permanent work fills the remaining slot on drill nights. Exercise
+// the complete village as well as a player who keeps the well every time.
+for (const works of [['well','tower','bell'],['well']]) {
+  const town=villageState({works,drill:true});
+  for (const p of town.people) p.standing=4;
+  console.log('Drill and',works.join('/'));
+  const ready=campaign.map(m=>measure(m,200,0,seed=>prepared(town,seed)));
+  gate(ready,true);
+  const last=ready.at(-1);
+  assert.throws(()=>gate([{...last,wins:{...last.wins,careful:161}}],true),/mastery/);
+}
+test('all six repair targets and matched spending trials',async()=>{
+  assert.equal((await finished)[0],0,'village checks');
+  assert.ok(completed,'village trials did not finish');
+});
+after(()=>console.log('Bucket Line check elapsed',process.uptime().toFixed(1),'s'));

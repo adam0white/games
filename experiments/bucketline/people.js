@@ -8,7 +8,7 @@ const roster = [
   ['spent','home','risk'], ['spent','home'], ['spent','risk'],
   ['spent','home','risk'], ['spent','home'], ['spent','risk'],
 ];
-export function briefing(i, energy, trust, ownFire, danger, ownPost, job = 'line', goat = false) {
+export function briefing(i, energy, trust, ownFire, danger, ownPost, job = 'line', goat = false, favour = false, guard = false) {
   const violates = [];
   if (energy < 2) violates.push('spent');
   if (ownFire && !ownPost) violates.push('home');
@@ -25,6 +25,11 @@ export function briefing(i, energy, trust, ownFire, danger, ownPost, job = 'line
   ];
   if (ownFire && !ownPost) options.push({ id:'home', effort:.25, needs:{ safety:.75, meaning:.35 } });
   const work = options[0];
+  if (guard && !ownPost) {
+    actor.principles=[...actor.principles,'guard'];
+    violates.push('guard');
+    options.push({id:'watchRoof',needs:{safety:1,meaning:.85}});
+  }
   if (job === 'shed') {
     work.id = 'shed';
     actor.principles = [...actor.principles,'property'];
@@ -45,13 +50,24 @@ export function briefing(i, energy, trust, ownFire, danger, ownPost, job = 'line
     work.violates.push('goat');
     options.push({id:'rescue', needs:{safety:1,meaning:1,belonging:1}});
   }
+  if (favour) {
+    // A personal commitment makes this one request worth the effort.
+    // Keep all competing offers in HF, including rescue.
+    actor.conviction=0;
+    actor.trust=1;
+    work.needs={safety:1,meaning:1,belonging:1,esteem:1,autonomy:1,competence:1};
+  }
   return { seed:fnv1a(names[i]), actor, options, plan:work.id };
 }
 
+const jobs={line:0,promise:1,shed:2,river:3};
 // Reuse identical independent HF decisions across candidate posts and replays.
 const answers = new Map();
-export function answer(i, energy, trust, ownFire, danger, ownPost, job = 'line', goat = false) {
-  const key = [i,energy,trust,+ownFire,+danger,+ownPost,job,+goat].join('/');
-  if (!answers.has(key)) answers.set(key, Object.freeze(ask(briefing(i, energy, trust, ownFire, danger, ownPost, job, goat))));
+export function answer(i, energy, trust, ownFire, danger, ownPost, job = 'line', goat = false, favour = false, guard = false) {
+  // Energy 0–5, trust 0–3 and four jobs, then six flags.
+  const key=(((i*6+energy)*4+trust)*4+jobs[job])*64 +
+    +ownFire+2*danger+4*ownPost+8*goat+16*favour+32*Boolean(guard && !ownPost);
+
+  if (!answers.has(key)) answers.set(key, Object.freeze(ask(briefing(i, energy, trust, ownFire, danger, ownPost, job, goat, favour, guard))));
   return answers.get(key);
 }

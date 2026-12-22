@@ -1,6 +1,9 @@
 :root{color-scheme:dark;--ink:#10242f;--paper:#fff5db;--foam:#88f2d6;--amber:#ffce69;--red:#ff9b74;font:15px/1.25 system-ui,sans-serif;color:var(--paper);background:#0a1921}
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 50% 26%,#244b53,transparent 75%);min-height:100svh}
+#elsewhere{display:grid;place-items:center;min-height:100svh;padding:16px;text-align:center}
+#elsewhere>div{max-width:330px;padding:24px;background:var(--ink);border:1px solid #52717a;border-radius:18px}
+#take{margin-top:20px}
 main{max-width:520px;margin:auto;padding:max(7px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
 section,[hidden],body[data-screen=options] :is(#head,#weather,#board),body[data-screen=menu] #weather{display:none!important}
 section.on{display:block!important}
@@ -113,3 +116,38 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
   #voice{font-size:14px}
   #roofs span{font-size:12px;padding:2px}
 }
+
+/* Use the same coat marks as the council. Keep longer entries in the
+   neighbour's own panel so the six names stay together on a phone. */
+body[data-screen=town] :is(#weather,#board){display:none!important}
+body[data-screen=town] #title{font:900 28px/1.1 Georgia,serif}
+#town,#changes{overflow-wrap:anywhere}
+#town .row button{min-width:0;padding:5px 4px;font-size:14px}
+#town h2{font-size:21px;color:var(--amber);margin:12px 0 6px}
+#town h3{margin:12px 0 5px;font-size:16px}
+#town p,#changes p{margin:6px 0;line-height:1.35;font-size:14px}
+#panel{margin-top:7px;display:grid;gap:5px}
+#panel:focus{outline:none}
+#panel p{margin:2px 0}
+#panel button{text-align:left}
+#panel button span{display:block;font-weight:450;font-size:14px}
+#panel .built{color:var(--foam);opacity:1}
+#panel button.built{background:#103b3b}
+.neighbour{display:grid;grid-template-columns:54px minmax(0,1fr) 28px;align-items:center;gap:4px;padding:3px 7px;height:44px}
+.neighbour b::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--coat)}
+.neighbour em{color:var(--foam);font-style:normal;text-align:right}
+.story{background:var(--paper);color:var(--ink);border-radius:3px 12px 12px;padding:10px;font-family:Georgia,serif}
+#panel .story{font-size:16px}
+#town #nextWatch,#bonuses{font-size:13px;color:var(--foam)}
+#town #dailyRecord{text-align:center;color:#c9e3ea;font-size:13px}
+#continue,#seasonReplay{width:100%;margin-top:5px}
+#changes{background:#10242f;border-radius:12px;padding:8px 12px;text-align:left}
+#changes b{color:var(--foam)}
+#town summary{cursor:pointer;padding:12px 0;min-height:43px}
+#town summary:focus-visible{outline:2px solid white}
+.neighbour span,.neighbour small{overflow:hidden;text-overflow:ellipsis}
+.neighbour span{white-space:nowrap;line-height:1.2}
+.neighbour small{text-transform:none;letter-spacing:normal;color:var(--amber)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#crew small{letter-spacing:0;text-transform:none;color:var(--amber);overflow-wrap:anywhere}
+#calls button{font-size:14px}

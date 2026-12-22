@@ -47,7 +47,8 @@ export function choose(s, bot = 'careful') {
   for (const sub of subs(s)) {
     const t = swap(s, sub);
     const said = bot === 'careful' ? council(t) : obeys(t);
-    const [A, B, C] = LANES.map(l => orders(t, l));
+    // The coach who assumes obedience does not think about trust, so a breather is not in his book.
+    const [A, B, C] = LANES.map(l => Object.keys(said[l]));
     for (const a of A) for (const b of B) for (const c of C) {
       const calls = [a, b, c];
       const v = worth(advance(t, calls, said)) - (sub ? 1 : 0);

@@ -106,5 +106,6 @@
   }
   .title .page-body {
     gap: 8px;
+    padding-block: 6px;
   }
 }

@@ -65,6 +65,18 @@ it('first_receipt_pins_build_not_start_or_preference', async () => {
   );
   expect(tie.derivedBuild).toBe('a');
 });
+it('matches only the registered short and full build without rewriting receipts', async () => {
+  const full = '27d8d902ac06e657bb53fbf050f53a3ebb779a6f';
+  const rows = [row(0, { build: full }), row(1, { build: '27d8d90' }), row(2, { build: '27d8d90-other' })];
+  const receipt = await freezeForecastCohort(rows, binding);
+  expect(receipt.metadata).toEqual(rows);
+  expect(await scoreFrozenForecast(receipt, labelsFor(receipt), '2026-10-26')).toMatchObject({
+    transferTest: false,
+    cohortCount: 2,
+    derivedBuild: '27d8d90',
+    exclusions: { 'other-build': 1 },
+  });
+});
 it('availability_unknown_is_not_label_unknown', async () => {
   const r = await freezeForecastCohort(
     [row(0, { outcomeLabelsAvailable: null, build: 'wrong' }), row(1)],
@@ -94,6 +106,8 @@ it('bounded_detached_receipt', async () => {
   first(rows).build = 'mutated';
   const r = await pending;
   expect(r.metadata).toEqual(original);
+  // Keep the original receipt shape and label binding when no receipt was late.
+  expect(r.exclusions).not.toHaveProperty('after-cutoff');
   first(r.metadata).build = 'returned-mutation';
   expect(first(rows).build).toBe('mutated');
   // Independent Node crypto oracle for the sorted-key fixture JSON.
@@ -108,12 +122,26 @@ it('bounded_detached_receipt', async () => {
   await expect(
     freezeForecastCohort(original, { ...binding, forecastSha256: '0'.repeat(64) }),
   ).rejects.toThrow();
-  await expect(
-    freezeForecastCohort(
-      Array.from({ length: 10001 }, (_, i) => row(i)),
-      binding,
-    ),
-  ).rejects.toThrow();
+});
+
+it('rejects excess metadata before visiting any row', async () => {
+  const rows = Array.from({ length: 10001 }, (_, i) => row(i, { receivedAt: '2026-10-26T01:00:00Z' }));
+  await expect(freezeForecastCohort(rows, binding)).rejects.toThrow(/^Frozen forecast: metadata-count$/);
+  Object.defineProperty(rows, '0', { get: () => row(0) });
+  await expect(freezeForecastCohort(rows, binding)).rejects.toThrow(/^Frozen forecast: metadata-count$/);
+  const receipt = await freezeForecastCohort([], binding);
+  receipt.metadata = rows;
+  await expect(scoreFrozenForecast(receipt, labelsFor(receipt), '2026-11-03')).rejects.toThrow(
+    /^Frozen forecast: metadata-count$/,
+  );
+});
+
+it('stops at the cumulative JSON byte limit before visiting later rows', async () => {
+  const rows = Array.from({ length: 6000 }, (_, i) =>
+    row(i, { receivedAt: '2026-10-26T01:00:00Z', build: '\0'.repeat(256) }),
+  );
+  Object.defineProperty(first(rows.slice(-1)), 'runId', { get: () => 'late' });
+  await expect(freezeForecastCohort(rows, binding)).rejects.toThrow(/^Frozen forecast: json-size$/);
 });
 
 function labelsFor(receipt: FrozenForecastReceipt, nQ = 20, kQ = 2, nC = 20, kC = 20): FrozenForecastLabels {
@@ -185,6 +213,31 @@ it('points_missing_differs_from_zero_positives', async () => {
     status: 'hit',
     modes: ['different', 'week 1, Saturday'],
   });
+});
+it('cuts off receipts before pinning or scoring on the earlier UTC day', async () => {
+  const rows = Array.from({ length: 20 }, (_, i) => row(i, { receivedAt: '2026-11-04T00:00:00Z' }));
+  const late = await freezeForecastCohort(rows, binding);
+  const report = await scoreFrozenForecast(late, labelsFor(late), '2026-12-01');
+  expect(report.verdict).toBe('NO_GO_MISSING_EVIDENCE');
+  expect(late.derivedBuild).toBeNull();
+  expect(late.selectedRunIds).toEqual([]);
+  expect(late.exclusions['after-cutoff']).toBe(20);
+  const last = row(19, { receivedAt: '2026-11-03T23:59:59.999999999Z' });
+  const receipt = await freezeForecastCohort([...rows.slice(0, 19).map((_, i) => row(i)), last], binding);
+  const labels = labelsFor(receipt);
+  expect(await scoreFrozenForecast(receipt, labels, '2026-10-25')).toMatchObject({
+    verdict: 'PENDING',
+    cohortCount: 0,
+    derivedBuild: null,
+    transferTest: null,
+  });
+  expect(await scoreFrozenForecast(receipt, labels, '2026-10-26')).toMatchObject({
+    verdict: 'PENDING',
+    cohortCount: 19,
+    quit: { known: 19 },
+    exclusions: { 'after-cutoff': 1 },
+  });
+  expect((await scoreFrozenForecast(receipt, labels, '2026-11-03')).verdict).toBe('GO');
 });
 it('deadline_is_explicit', async () => {
   const receipt = await cohort();

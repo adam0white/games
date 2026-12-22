@@ -610,7 +610,9 @@ body {
 }
 #lab-notice {
   flex: none;
-  font-size: var(--small-size);
+}
+.lk-telemetry-notice {
+  font-size: max(1rem, var(--body-size)) !important;
 }
 #lab-notice > * {
   margin: 0 auto;

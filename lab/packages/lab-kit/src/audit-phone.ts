@@ -36,8 +36,14 @@ export function auditPhone(root: Element = document.body): PhoneFinding[] {
     }
     return parts.join(' > ');
   };
-  const words = (el: Element) =>
-    (el.textContent ?? el.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const words = (el: Element): string => {
+    const parts: string[] = [];
+    for (const child of el.childNodes) {
+      if (child.nodeType === 3) parts.push(child.textContent ?? '');
+      else if (child instanceof win.Element && rendered(child)) parts.push(words(child));
+    }
+    return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+  };
   const add = (kind: PhoneFindingKind, el: Element, detail: string, text = words(el)) => {
     const sel = selector(el);
     const key = `${kind}|${sel}|${text}|${detail}`;
@@ -85,10 +91,10 @@ export function auditPhone(root: Element = document.body): PhoneFinding[] {
     if (!rendered(el) || (modal && !modal.contains(el))) continue;
     const onScreen = inView(el.getBoundingClientRect());
     const style = win.getComputedStyle(el);
-    if (onScreen && words(el) && style.textOverflow === 'ellipsis')
+    if (onScreen && style.textOverflow === 'ellipsis' && words(el))
       add('ellipsis', el, 'text-overflow: ellipsis');
     const clamp = style.getPropertyValue('-webkit-line-clamp') || style.getPropertyValue('line-clamp');
-    if (onScreen && words(el) && clamp && clamp !== 'none' && clamp !== '0')
+    if (onScreen && clamp && clamp !== 'none' && clamp !== '0' && words(el))
       add('clamped', el, `line-clamp: ${clamp}`);
     // Test each text node against its clipping ancestor. An overflowing layout ancestor alone
     // is not evidence that a sentence is clipped (e.g. a scene beside an intentional sheet).
@@ -133,20 +139,37 @@ export function auditPhone(root: Element = document.body): PhoneFinding[] {
   }
   const targets = elements.filter(
     (el) =>
-      el.matches(
-        'button, a[href], input:not([type=hidden]), select, textarea, summary, [contenteditable=true], [role=button], [role=link], [tabindex]',
-      ) &&
-      !el.matches(':disabled, [aria-disabled=true], [tabindex="-1"]') &&
+      (el.matches(
+        'button, a[href], input:not([type=hidden]), select, textarea, summary, [contenteditable=true], [role=button], [role=link]',
+      ) ||
+        (el.hasAttribute('tabindex') && Number(el.getAttribute('tabindex')) >= 0)) &&
+      !el.matches(':disabled, [aria-disabled=true]') &&
       rendered(el) &&
       (!modal || modal.contains(el)),
   );
-  const visibleTargets: Element[] = [];
+  const visibleTargets: { el: Element; left: number; right: number; top: number; bottom: number }[] = [];
   for (const el of targets) {
     const r = el.getBoundingClientRect();
+    let left = Math.max(0, r.left);
+    let right = Math.min(win.innerWidth, r.right);
+    let top = Math.max(0, r.top);
+    let bottom = Math.min(win.innerHeight, r.bottom);
+    let needsScroll = false;
     for (let p = el.parentElement; p; p = p.parentElement) {
       const s = win.getComputedStyle(p);
       if (!/auto|scroll|hidden|clip/.test(`${s.overflow} ${s.overflowX} ${s.overflowY}`)) continue;
       const box = p.getBoundingClientRect();
+      const x = box.left + p.clientLeft;
+      const y = box.top + p.clientTop;
+      if (/auto|scroll|hidden|clip/.test(s.overflowX || s.overflow)) {
+        left = Math.max(left, x);
+        right = Math.min(right, x + p.clientWidth);
+      }
+      if (/auto|scroll|hidden|clip/.test(s.overflowY || s.overflow)) {
+        top = Math.max(top, y);
+        bottom = Math.min(bottom, y + p.clientHeight);
+      }
+      if (needsScroll) continue;
       if (
         (p.scrollHeight > p.clientHeight + 1 &&
           (r.top < box.top - 1 || r.bottom > box.top + p.clientHeight + 1)) ||
@@ -154,32 +177,30 @@ export function auditPhone(root: Element = document.body): PhoneFinding[] {
           (r.left < box.left - 1 || r.right > box.left + p.clientWidth + 1))
       ) {
         add('action-needs-scroll', el, `Outside scroll container ${selector(p)}`);
-        break;
+        needsScroll = true;
       }
     }
-    if (!inView(r)) continue;
-    visibleTargets.push(el);
+    const width = right - left;
+    const height = bottom - top;
+    if (width <= 0 || height <= 0) continue;
+    visibleTargets.push({ el, left, right, top, bottom });
     const inlineLink =
       el.matches('a[href]') &&
       win.getComputedStyle(el).display === 'inline' &&
       !!el.parentElement &&
       [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
-    if (!inlineLink && (r.width < 44 || r.height < 44))
-      add('small-target', el, `${Math.round(r.width)}×${Math.round(r.height)}; minimum 44×44`);
-    const x = r.left + r.width / 2;
-    const y = r.top + r.height / 2;
-    if (x >= 0 && y >= 0 && x < win.innerWidth && y < win.innerHeight) {
-      const top = doc.elementFromPoint(x, y);
-      if (top && top !== el && !el.contains(top)) add('covered', el, `Centre covered by ${selector(top)}`);
-    }
+    if (!inlineLink && (width < 44 || height < 44))
+      add('small-target', el, `${Math.round(width)}×${Math.round(height)}; minimum 44×44`);
+    const hit = doc.elementFromPoint(left + width / 2, top + height / 2);
+    if (hit && hit !== el && !el.contains(hit)) add('covered', el, `Centre covered by ${selector(hit)}`);
   }
   for (let i = 0; i < visibleTargets.length; i++) {
-    const a = visibleTargets[i];
-    if (!a) continue;
-    const ar = a.getBoundingClientRect();
-    for (const b of visibleTargets.slice(i + 1)) {
+    const ar = visibleTargets[i];
+    if (!ar) continue;
+    const a = ar.el;
+    for (const br of visibleTargets.slice(i + 1)) {
+      const b = br.el;
       if (a.contains(b) || b.contains(a)) continue;
-      const br = b.getBoundingClientRect();
       if (
         Math.min(ar.right, br.right) - Math.max(ar.left, br.left) > 1 &&
         Math.min(ar.bottom, br.bottom) - Math.max(ar.top, br.top) > 1
@@ -192,6 +213,7 @@ export function auditPhone(root: Element = document.body): PhoneFinding[] {
       'hscroll',
       doc.documentElement,
       `${doc.documentElement.scrollWidth}px page / ${win.innerWidth}px viewport`,
+      '',
     );
   return findings;
 }

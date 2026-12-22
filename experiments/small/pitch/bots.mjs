@@ -1,18 +1,22 @@
-// Rules and bot checks for Paper Pitch: node bots.mjs [--mutate | --mutate=ladder | --mutate=puzzles]
+// Rules and bot checks for Paper Pitch: node bots.mjs [--mutate | --mutate=ladder | --mutate=puzzles | --mutate=keeper | --mutate=trail]
 // The rules invariants use their own geometry (an oracle written from the rules text), not the helpers in sim.js.
 // --mutate turns off "boundary points bounce" in the sim; the bounce invariant must then fail.
 // --mutate=ladder makes rungs 1 to 5 play like Easy (the old cliff); the ladder claim must then fail.
 // --mutate=puzzles wipes one puzzle's setup ink; the puzzle book claims must then fail.
+// --mutate=keeper wipes one keeper's page's setup; --mutate=trail makes the trail keep the mover's own lines. Each must fail.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { create, legal, apply, undo, xy, botTurn, mulberry32, daily, solve, clone, LEVELS, DY, MIX, RUNGS, rungTurn, fromMoves, solveAll } from './sim.js';
 import { PUZZLES } from './puzzles.js';
 import { IDEAS, checkIdea, clumsyRate } from './puzzles-rules.mjs';
+import { KEEPER } from './keeper.js';
+import { scoringChain, turnEnds, safeChain } from './keeper-rules.js';
+import { trailOf, botMs, humanMs, SIZES, records, mergeBook, pickKind } from './extras.js';
 
 const arg = process.argv.find(a => a.startsWith('--mutate'));
 const MUTATE = arg ? (arg.split('=')[1] || 'bounce') : '';
 const rules = { boundaryBounce: MUTATE !== 'bounce' };
-const what = { bounce: 'boundary points do not bounce', ladder: 'rungs 1 to 5 play like Easy', puzzles: 'one puzzle lost its setup ink' }[MUTATE];
+const what = { bounce: 'boundary points do not bounce', ladder: 'rungs 1 to 5 play like Easy', puzzles: 'one puzzle lost its setup ink', keeper: "one keeper's page lost its setup", trail: "the trail keeps the mover's own lines" }[MUTATE];
 if (MUTATE && !what) throw new Error(`unknown mutation ${MUTATE}`);
 if (MUTATE === 'ladder') MIX.fill(0, 1, 6);
 const BOOK = MUTATE === 'puzzles' ? PUZZLES.map((p, i) => (i === 5 ? { ...p, moves: '' } : p)) : PUZZLES;
@@ -220,6 +224,104 @@ function naive(s, rng, noise = 0.25) {
   assert.ok(drop(r60) <= 20, 'no cliff in the puzzle book: each page costs the 60% player at most 20 points');
   assert.ok(Math.min(...r60) >= 20, 'every puzzle stays within reach of a clumsy player');
   assert.ok(r60[r60.length - 1] < r60[0] - 30, 'the book does get harder');
+}
+
+// The keeper's pages (2026-12-22): defence puzzles. On every page Blue cannot score, every way to finish the turn is
+// searched to its end (no search runs out), at least one way is safe, the Medium bot's move is not, a safe end really
+// leaves Red no scoring chain and an unsafe one really loses to the chain the page will draw.
+{
+  const t = performance.now(), PAGES = MUTATE === 'keeper' ? KEEPER.map((p, i) => (i === 2 ? { ...p, moves: '' } : p)) : KEEPER;
+  assert.equal(PAGES.length, 8, "eight keeper's pages");
+  assert.equal(new Set(PAGES.map(p => p.id)).size, 8, 'page ids are distinct');
+  assert.ok(PAGES.every(p => !BOOK.some(b => b.id === p.id)), 'no page id is a book id');
+  const shares = [], lens = [];
+  for (const p of PAGES) {
+    const s = fromMoves(p.w, p.h, p.first, p.moves);
+    assert.ok(s.winner < 0 && s.turn === 0, `page ${p.id} starts with blue to move`);
+    assert.equal(scoringChain(s), null, `page ${p.id}: blue cannot score this turn`);
+    const ends = turnEnds(s);
+    assert.ok(ends, `page ${p.id}: every way to finish the turn was searched to its end`);
+    const safe = ends.filter(e => e.safe), unsafe = ends.filter(e => e.end === 'pass' && !e.safe);
+    assert.ok(safe.length >= 1 && unsafe.length > safe.length, `page ${p.id}: some ways are safe (${safe.length}) and more are not (${unsafe.length})`);
+    assert.ok(safe.length / ends.length <= 0.4, `page ${p.id}: at most 40% of the ways are safe`);
+    const obvious = botTurn(s, 1, mulberry32(1)).join('');
+    assert.ok(!safe.some(e => e.chain.join('') === obvious), `page ${p.id}: the Medium bot's move is not safe`);
+    for (const e of safe) { const u = clone(s); for (const d of e.chain) apply(u, d); assert.ok(u.winner < 0 && u.turn === 1, 'a safe way hands the turn to red'); assert.equal(solve(u, 7), null, 'the depth-limited solver agrees: red has no chain of 7 or fewer'); }
+    for (const e of unsafe) { const u = clone(s); for (const d of e.chain) apply(u, d); const reply = scoringChain(u); assert.ok(Array.isArray(reply), 'an unsafe way has a red chain'); for (const d of reply) { assert.equal(u.turn, 1, 'the reply is one turn'); apply(u, d); } assert.ok(u.winner === 1 && u.how === 'goal', 'the red chain scores'); }
+    assert.deepEqual(safeChain(s), safe.slice().sort((a, b) => a.chain.length - b.chain.length)[0].chain, 'the pencil shows the shortest safe way');
+    shares.push(Math.round(100 * safe.length / ends.length)); lens.push(Math.min(...safe.map(e => e.chain.length)));
+  }
+  shares.slice(1).forEach((v, i) => assert.ok(v <= shares[i], `page ${i + 2} has no larger share of safe ways than page ${i + 1}`));
+  console.log(`keeper: 8 pages, every turn end searched; safe ways % ${shares.join(' ')}; shortest safe chains ${lens.join(' ')} (${((performance.now() - t) / 1000).toFixed(1)} s)`);
+}
+
+// The page's small helpers (extras.js): the trail is the last turn of the player who is not drawing; pace and sizes.
+{
+  const trail = MUTATE === 'trail' ? (log, turn, over) => trailOf(log, 1 - turn, over) : trailOf;
+  let checked = 0;
+  for (let g = 0; g < 40; g++) {
+    const rng = mulberry32(77 + g), s = create(8, 10, g & 1), turns = [];
+    while (s.winner < 0) {
+      const p = s.turn, from = s.log.length, chain = rungTurn(s, 3 + (g % 4), rng);
+      for (let i = 0; i < chain.length; i++) {
+        apply(s, chain[i]);
+        // Mid-turn the trail is still the other side's last turn; once the turn has passed it is this whole turn.
+        if (s.winner < 0 && s.turn === p && turns.length) { assert.deepEqual(trail(s.log, s.turn), turns.at(-1), 'mid-chain: the trail is the other side\'s last turn'); checked++; }
+      }
+      const mine = Array.from({ length: s.log.length - from }, (_, i) => from + i);
+      if (s.winner < 0) { assert.deepEqual(trail(s.log, s.turn), mine, 'after a turn: the trail is that turn'); checked++; }
+      else assert.deepEqual(trail(s.log, s.turn, true), mine, 'after a goal: the trail is the last turn drawn');
+      turns.push(mine);
+    }
+  }
+  assert.deepEqual(trailOf([], 0), [], 'no trail on an empty sheet');
+  assert.equal(botMs('steady', 0), 250); assert.equal(botMs('steady', 22), 250); assert.equal(humanMs('steady'), 150);
+  const steady = Array.from({ length: 23 }, (_, i) => botMs('steady', i) + 40).reduce((a, b) => a + b), quick = Array.from({ length: 23 }, (_, i) => botMs('quick', i) + 40).reduce((a, b) => a + b);
+  assert.ok(quick <= 0.5 * steady && botMs('quick', 40) >= 90, 'quick halves a 23-line bot turn and no line is drawn in under 90 ms');
+  assert.deepEqual(SIZES.classic, [8, 10], 'the ladder pitch is 8 x 10');
+  for (const [w, h] of Object.values(SIZES)) { const s = create(w, h, 0); const rng = mulberry32(w * h); while (s.winner < 0) for (const d of rungTurn(s, 6, rng)) apply(s, d); assert.ok(s.winner >= 0, `a bot match ends on ${w} x ${h}`); }
+  console.log(`extras: trail checked at ${checked} points of 40 bot games; a 23-line bot turn takes ${(steady / 1000).toFixed(1)} s steady, ${(quick / 1000).toFixed(1)} s quick; bot games end on ${Object.keys(SIZES).join(', ')} pitches`);
+}
+
+// Review fixes (2026-12-22): counts, records and tries seen from two tabs, and what a pick does.
+{
+  // The card's count is distinct end positions: it equals a count made here by walking every chain with no shortcut.
+  const counts = [];
+  for (const p of KEEPER) {
+    const s = fromMoves(p.w, p.h, p.first, p.moves), all = new Set(), safe = new Set(), verdict = new Map();
+    (function go() {
+      for (const d of legal(s)) {
+        const u = apply(s, d), key = s.ball + ':' + s.mask.join('');
+        if (s.winner >= 0) all.add(key);
+        else if (s.turn !== 0) { all.add(key); if (!verdict.has(key)) verdict.set(key, scoringChain(s) === null); if (verdict.get(key)) safe.add(key); }
+        else go();
+        undo(s, u);
+      }
+    })();
+    const ends = turnEnds(fromMoves(p.w, p.h, p.first, p.moves));
+    assert.equal(ends.length, all.size, `page ${p.id}: every distinct end position is counted once`);
+    assert.equal(ends.filter(e => e.safe).length, safe.size, `page ${p.id}: the safe count is distinct safe positions`);
+    counts.push(`${safe.size}/${all.size}`);
+  }
+  // Two tabs: a tab opened earlier must not call a smaller chain a new best, and must see what the other saved.
+  const disk = new Map(), read = (k, d) => (disk.has(k) ? JSON.parse(disk.get(k)) : d), write = (k, v) => { disk.set(k, JSON.stringify(v)); return true; };
+  const tabB = records(read, write), tabA = records(read, write);
+  assert.equal(tabA.chain(7), true); assert.equal(tabB.chain(3), false, 'x3 in a stale tab is no new best after x7');
+  assert.equal(tabB.get().chain, 7, 'a stale tab reads the saved record'); tabA.star('post'); assert.equal(tabB.starred('post'), true);
+  assert.equal(tabB.chain(9), true); assert.equal(tabA.get().chain, 9);
+  // Tries: a miss in tab A, then a solve in tab B, is two tries and solved on the second.
+  const a = { k1: { tries: 0, solved: false } }, b = { k1: { tries: 0, solved: false } };
+  a.k1.tries++; write('book', a);
+  mergeBook(b, read('book', null)); b.k1.tries++; b.k1.solved = true; b.k1.at = b.k1.tries; write('book', b);
+  assert.deepEqual(read('book', null), { k1: { tries: 2, solved: true, at: 2 } }, 'tries from both tabs are counted');
+  mergeBook(a, read('book', null)); a.k1.tries++; a.k1.at = Math.min(a.k1.at, 9); assert.deepEqual(a.k1, { tries: 3, solved: true, at: 2 }, 'the first completion is kept');
+  assert.deepEqual(mergeBook({ k2: { tries: 4, solved: true, at: 4 } }, { k2: { tries: 2, solved: true, at: 2 } }).k2, { tries: 4, solved: true, at: 2 });
+  // A pick is announced by what it does: on page 6 after down-left, up-left, the point down-left has ink but is a dead end.
+  const k6 = fromMoves(KEEPER[5].w, KEEPER[5].h, KEEPER[5].first, KEEPER[5].moves); apply(k6, 5); apply(k6, 7);
+  assert.equal(pickKind(k6, 5, { clone, apply }), 'stuck', 'a point with ink that strands the ball is no bounce');
+  const kinds = new Set(); for (const p of KEEPER) { const s = fromMoves(p.w, p.h, p.first, p.moves); for (const d of legal(s)) kinds.add(pickKind(s, d, { clone, apply })); }
+  assert.ok(kinds.has('bounce') && kinds.has('ends'), 'bounce and ends are both told apart');
+  console.log(`review: keeper end positions safe/all ${counts.join(' ')}; records and tries merge across two tabs; a dead-end pick is named`);
 }
 
 console.log(MUTATE ? 'MUTATION NOT DETECTED' : 'all checks passed');

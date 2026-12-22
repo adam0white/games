@@ -69,6 +69,9 @@ li{padding:6px 0;border-bottom:1px solid #25493e18;display:flex;justify-content:
 #levelPicker button{padding:2px 0;border-radius:12px;min-width:0;line-height:1.1}
 #levelPicker button small{display:block;font-size:12px;color:#9b722f;letter-spacing:-1px;min-height:14px}
 #levelPicker button.here{border:2px solid #286450}
+#levelPicker button.par{background:#f6ecc9}
+#filmBar{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:6px 14px;border-radius:16px;background:#fffbede6;box-shadow:0 2px 10px #25493e14;font-size:14px;font-weight:650;pointer-events:none;z-index:2}
+#doneHow{color:#25493e;font-weight:650}
 .setting{margin:12px 0;text-align:left}
 .setting b{font-size:14px}
 .setting button{min-height:44px;padding:8px 14px;margin:4px 6px 2px 0;border-radius:14px}
@@ -79,6 +82,7 @@ li{padding:6px 0;border-bottom:1px solid #25493e18;display:flex;justify-content:
 .pick button{min-height:44px;padding:8px 14px;margin:4px 6px 2px 0;border-radius:14px}
 .desk{font-size:13px;display:none;color:#5e7468}
 @media(pointer:fine){.desk{display:block}}
+@media(max-height:780px){#opts .card{padding:14px 20px}#opts h2{font-size:28px;margin-bottom:4px}#opts .setting,#opts .pick{margin:5px 0}#opts .setting small{line-height:1.25;display:block}#opts p{margin:4px 0 0}}
 @media(max-height:620px){.card{padding:16px 18px;border-radius:26px}.hero{height:52px;margin-bottom:4px}.hero:before{font-size:60px;top:-12px;left:calc(50% - 23px)}.hero:after{top:32px;height:22px}h1{font-size:40px;margin-bottom:8px}h2{font-size:30px;margin-bottom:8px}.row{margin-top:8px}p{margin:6px 0}.card .lab-notice{margin-top:10px!important}.stars{font-size:32px;min-height:44px;margin:4px 0}.eyebrow{margin-bottom:6px}}
 </style>
 <body>
@@ -90,11 +94,12 @@ li{padding:6px 0;border-bottom:1px solid #25493e18;display:flex;justify-content:
 <div id="hud" class="hud"><div class="who"><span id="gardenLabel"></span><b id="seedsLabel"></b></div><button id="restart" data-i18n-aria="restart" aria-label="Restart">↺</button><button id="pause" data-i18n-aria="pause" aria-label="Pause">Ⅱ</button></div>
 <div id="footer" role="status"></div>
 <div id="pouch"></div>
+<div id="filmBar" hidden></div>
 <section id="menu" class="screen on"><div class="card"><div class="hero" aria-hidden="true"></div><h1 data-i18n="title">Seed Sling</h1><p data-i18n="tag"></p><p><button id="play" class="primary">Play</button></p><div class="row"><button id="daily" data-i18n="daily"></button><button id="gardens" data-i18n="gardens"></button><button id="options" data-i18n="options"></button></div><p id="bestLine" class="quiet"></p></div></section>
 <section id="paused" class="screen"><div class="card"><div class="eyebrow" data-i18n="pausedKick"></div><h2 data-i18n="paused"></h2><p><button id="resume" class="primary" data-i18n="resume"></button></p><div class="row"><button id="retry" data-i18n="restart"></button><button id="quit" data-i18n="menu"></button></div><div class="row"><button id="sound"></button><button id="music"></button><button id="options2" data-i18n="options"></button></div><p class="desk" data-i18n="keys"></p></div></section>
 <section id="opts" class="screen"><div class="card"><h2 data-i18n="optionsTitle"></h2><div id="settings"></div><div id="looks" class="pick"><b data-i18n="light"></b><button data-look="dawn" data-i18n="dawn"></button><button data-look="dusk" data-i18n="dusk"></button></div><div id="langs" class="pick"><b data-i18n="language"></b><button data-lang="en">English</button><button data-lang="tr">Türkçe</button></div><p><button id="optsBack" data-i18n="back"></button></p></div></section>
 <section id="levels" class="screen"><div class="card"><div class="eyebrow" data-i18n="gardensKick"></div><h2 data-i18n="yourGardens"></h2><div id="levelPicker"></div><p id="pickNote" class="quiet"></p><button id="levelsBack" data-i18n="back"></button></div></section>
-<section id="done" class="screen"><div class="card"><div id="doneKicker" class="eyebrow"></div><h2 id="doneTitle"></h2><div id="stars" class="stars" aria-label=""></div><p id="doneScore" class="big"></p><p id="doneBest" class="quiet"></p><p><button id="next" class="primary"></button></p><div class="row"><button id="again"></button><button id="doneMenu" data-i18n="menu"></button></div><div class="row"><button id="shareDay" hidden></button></div><div id="sharePanel" hidden><p class="eyebrow" data-i18n="board"></p><p class="quiet" data-i18n="boardNote"></p><label for="name" data-i18n="name"></label><input id="name" maxlength="16" autocomplete="off"><p><button id="share" data-i18n="share"></button></p><p id="boardStatus" class="quiet" role="status"></p><ol id="rows"></ol></div></div></section>
+<section id="done" class="screen"><div class="card"><div id="doneKicker" class="eyebrow"></div><h2 id="doneTitle"></h2><div id="stars" class="stars" aria-label=""></div><p id="doneScore" class="big"></p><p id="doneHow" class="quiet" hidden></p><p id="doneBest" class="quiet"></p><p><button id="next" class="primary"></button></p><div class="row"><button id="again"></button><button id="doneMenu" data-i18n="menu"></button><button id="film" hidden></button></div><div class="row"><button id="shareDay" hidden></button></div><div id="sharePanel" hidden><p class="eyebrow" data-i18n="board"></p><p class="quiet" data-i18n="boardNote"></p><label for="name" data-i18n="name"></label><input id="name" maxlength="16" autocomplete="off"><p><button id="share" data-i18n="share"></button></p><p id="boardStatus" class="quiet" role="status"></p><ol id="rows"></ol></div></div></section>
 <script type="module" src="./main.js"></script><script type="module" src="/notes/button.js"></script>
 <script type="module" src="../kit/took.js"></script>
 </body></html>

@@ -11,7 +11,8 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { LEVELS, level, daily, solve } from './sim.js';
+import { LEVELS, level, daily, solve, create, launch, select, choose, busy, RADIUS, step as tick } from './sim.js';
+import { watch, why, replayThrow, widen, openTo } from './page-notes.js';
 import { judge } from './proof.mjs';
 import { ROUTES } from './routes.js';
 import { assertTomorrow } from '../kit/check/tomorrow.mjs';
@@ -384,7 +385,7 @@ async function run(test, phone) {
   assert.equal(await page.locator('#levelPicker button:not([disabled])').count(), 4, 'gardens open one at a time');
   await page.click('#levelPicker button:nth-child(1)');
   st = await state(page);
-  assert.deepEqual(st.settings, { guide: 'short', pace: 'quick', pouch: 'roomy' });
+  assert.deepEqual(st.settings, { guide: 'short', pace: 'quick', pouch: 'roomy', help: 'off' });
   assert.equal(st.state.left.d, level(0).pouch.d + 2, 'a roomy pouch holds two more dandelions');
   assert.equal(st.save.look, 'dusk');
   await shot(page, phone, '12-dusk-roomy');
@@ -402,7 +403,7 @@ async function run(test, phone) {
   await shot(page, phone, '13-menu-tr');
   await page.reload(); await until(page, () => window.slingState?.().screen === 'menu', 'menu after reload');
   st = await state(page);
-  assert.equal(st.lang, 'tr'); assert.deepEqual(st.settings, { guide: 'short', pace: 'quick', pouch: 'roomy' }, 'settings stay after a reload');
+  assert.equal(st.lang, 'tr'); assert.deepEqual(st.settings, { guide: 'short', pace: 'quick', pouch: 'roomy', help: 'off' }, 'settings stay after a reload');
   assert.equal(st.gardens.g[0], 3); assert.equal(st.gardens.at, 3); assert.ok(st.save.days[DATE], 'progress and the daily stay after a reload');
   await page.click('#gardens'); await page.click('#levelPicker button:nth-child(3)');
   await shot(page, phone, '14-play-tr');
@@ -543,6 +544,129 @@ async function keyboardPod(page, name) {
 }
 
 // Other sizes: the small phone, the tablet, the desktop (with the keyboard), and a phone turned on its side mid-garden.
+// ---- 2026-12-22 round: why a seed did not take, the result card, the replay, practice, focus after a chip.
+// A pull whose seed does `want` in a garden, by the rules and the page's own notes; every pull 2 units off does the same.
+function pullThat(index, want) {
+  const fly = (dx, dy) => { const s = create(level(index)), note = {}; let reason = ''; if (!launch(s, dx, dy)) return 'none';
+    for (let i = 0; i < 900 && s.seed; i++) { const b = s.seed, px = b.x, py = b.y; tick(s); watch(note, s.level, k => !s.flowers.some(f => f.platform === k), px, py, b); for (const e of s.events) if (e.e === 'lost') reason = e.reason; s.events.length = 0; }
+    return s.flowers.length > 1 ? (note.under ? 'under-then-grew' : 'grew') : why(note, reason); };
+  for (let dx = -95; dx <= 95; dx += 5) for (let dy = 20; dy <= 95; dy += 5) if (Math.hypot(dx, dy) <= 97 && [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([x, y]) => fly(dx + x, dy + y) === want)) return { from: 0, kind: 'd', dx, dy };
+  throw new Error(`no pull in garden ${index + 1} gives ${want}`);
+}
+async function round1222(test, phone) {
+  const { page, errors } = test, at0 = errors.length;
+  const keys = () => page.evaluate(() => JSON.stringify(['sling-save', 'sling-gardens', 'sling-bests'].map(k => localStorage.getItem(k))));
+  await menu(page);
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('sling-gardens', JSON.stringify({ v: 1, g: Array(24).fill(0), at: 23 })); });
+  await menu(page, '&level=1'); await page.click('#play');
+  let st;
+  await step('A seed that rises through a patch and flies out is told apart from one that only flew out', async () => {
+    // By the notes alone: in the first gardens a seed that rises through a patch comes down on it, so no early pull shows this.
+    const l = { platforms: [{ x: 100, y: 300, w: 80, target: true }] }, note = {};
+    watch(note, l, () => true, 140, 306, { x: 141, y: 298 });
+    assert.equal(why(note, 'away'), 'under'); assert.equal(why({}, 'away'), 'away'); assert.equal(why(note, 'water'), 'water');
+    watch(note, l, () => true, 190, 290, { x: 192, y: 300 }); assert.equal(why(note, 'away'), 'near', 'a fall just past the edge is the nearer story');
+  });
+  await step('A seed spent on a patch already in bloom says so', async () => {
+    await sling(page, { from: 0, kind: 'd', dx: -25, dy: 20 }); await settle(page); st = await state(page);
+    assert.equal(st.state.flowers.length, 1); assert.equal(st.notes.tally.again, 1, 'the wasted seed is counted');
+    await shot(page, phone, '50-again');
+  });
+  await step('A seed that falls just past a patch says so, and a seed that flies out says that', async () => {
+    await sling(page, pullThat(0, 'near')); await settle(page); st = await state(page);
+    assert.equal(st.notes.tally.near, 1, 'just missed'); assert.doesNotMatch(await page.textContent('#footer'), /only as they fall/, 'the rule line goes with the next throw');
+    await page.click('#restart');
+    await sling(page, ROUTES[0][0]); await settle(page); st = await state(page);
+    assert.ok(st.notes.under && st.state.flowers.length === 2, 'the par throw rises through the first patch before it lands on it');
+    assert.ok(Math.abs(st.state.flowers[1].x - st.notes.under.x) > 40, 'the flower grows far from where the seed passed');
+    assert.ok(st.notes.trail > 10, 'the flight leaves a trail that shows the way round');
+    await sleep(1500); assert.equal((await state(page)).notes.trail, 0, 'the trail is gone in a second and a half: it is not an aim guide');
+  });
+  await step('The end card says what three stars take, keeps a best, and offers the replay', async () => {
+    // Another tab won this garden meanwhile (9 seeds): this tab's first win is still a new best.
+    await page.evaluate(() => localStorage.setItem('sling-bests', JSON.stringify({ v: 1, g: { first: [9, 99] } })));
+    await sling(page, pullThat(0, 'away')); await settle(page);
+    st = await playRoute(page, [{ ...ROUTES[0][1], from: 1 }]);
+    assert.match(await page.textContent('#doneHow'), /New best/, 'a best written by another tab counts as the one beaten');
+    assert.equal(st.state.status, 'won'); assert.equal(st.state.seeds, 3);
+    assert.match(await page.textContent('#doneHow'), /3 stars: every patch in 2 seeds/);
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-bests'))).g.first[0], 3, 'the best is kept under the garden\'s name');
+    for (const sel of ['#next', '#again', '#doneMenu', '#film']) assert.ok(await fits(page, sel), `${sel} is on screen on the end card`);
+    await shot(page, phone, '51-card');
+    await page.click('#again'); st = await playRoute(page, ROUTES[0]);
+    assert.match(await page.textContent('#doneHow'), /New best/); assert.doesNotMatch(await page.textContent('#doneHow'), /3 stars:/);
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('sling-bests'))).g.first[0], 2);
+  });
+  await step('Watch it bloom replays the run and changes nothing', async () => {
+    const before = await keys(), done = JSON.stringify((await state(page)).state.flowers);
+    await page.click('#film');
+    await until(page, () => window.slingState().screen === 'film' && window.slingState().notes.film, 'the replay runs');
+    assert.ok(await page.isVisible('#filmBar')); await shot(page, phone, '52-film');
+    await until(page, () => window.slingState().screen === 'done', 'the replay ends on the card', 20000);
+    st = await state(page);
+    assert.equal(JSON.stringify(st.state.flowers), done, 'the card has the run it had'); assert.equal(await keys(), before, 'the replay wrote nothing');
+    assert.equal(await page.isVisible('#filmBar'), false);
+    await page.click('#film'); await until(page, () => window.slingState().screen === 'film', 'the replay again');
+    // A touch on the spot where the card's main button will be: the replay closes and the button does not take the tap.
+    const at = (await state(page)).levelIndex, nb = await page.evaluate(() => { const d = document.querySelector('#done'); d.classList.add('on'); const r = document.querySelector('#next').getBoundingClientRect(); d.classList.remove('on'); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    if (phone === 'chromium') await page.touchscreen.tap(nb.x, nb.y); else await page.mouse.click(nb.x, nb.y);
+    await sleep(400); st = await state(page);
+    assert.equal(st.screen, 'done', 'a press closes the replay'); assert.equal(st.levelIndex, at, 'and starts nothing');
+    assert.equal(await keys(), before);
+  });
+  await step('A lost garden names what took the seeds', async () => {
+    await page.click('#again');
+    const out = pullThat(0, 'away');
+    for (let i = 0; i < 5; i++) { await sling(page, out); await settle(page); }
+    await until(page, () => window.slingState().screen === 'done', 'lost');
+    assert.match(await page.textContent('#doneBest'), /2 patches were still bare\. 5 seeds flew out of the garden\./);
+    assert.equal(await page.isVisible('#film'), false, 'no replay of a lost garden');
+    await shot(page, phone, '53-lost-why');
+  });
+  await step('Practice widens the patches and saves nothing; Play it for stars is a real run', async () => {
+    await page.click('#doneMenu'); const before = await keys();
+    await page.click('#options'); await page.click('#settings button:has-text("Wide patches")'); await page.click('#optsBack');
+    await menu(page, '&level=2'); await page.click('#play'); st = await state(page);
+    assert.equal(st.notes.practice, true); assert.match(await page.textContent('#gardenLabel'), /PRACTICE/);
+    const real = level(1).platforms;
+    assert.ok(st.state.level.platforms.every((p, i) => !p.target || p.w === Math.round(real[i].w * 1.5)), 'every patch is half as wide again');
+    await shot(page, phone, '54-practice');
+    st = await playRoute(page, ROUTES[1]);
+    assert.equal(st.state.status, 'won'); assert.equal(await page.isVisible('#stars'), false, 'practice shows no stars');
+    assert.match(await page.textContent('#doneBest'), /Practice saves nothing/);
+    const now = JSON.parse(await keys()), was = JSON.parse(before);
+    assert.equal(now[1], was[1], 'practice leaves the gardens\' stars and unlocks alone'); assert.equal(now[2], was[2], 'practice sets no best');
+    assert.equal(await page.textContent('#next'), 'Play it for stars'); await page.click('#next'); st = await state(page);
+    assert.equal(st.notes.practice, false); assert.deepEqual(st.state.level.platforms.map(p => p.w), real.map(p => p.w), 'the real run has the real patches');
+    await page.click('#restart'); st = await state(page);
+    assert.equal(st.notes.practice, false, 'a restart of the real run is still real');
+    await page.click('#pause'); await page.click('#options2'); await page.click('#settings button:has-text("Off")'); await page.click('#optsBack'); await page.click('#quit');
+  });
+  await step('A later garden says what it asks, and so does today\'s', async () => {
+    await menu(page, '&level=17'); await page.click('#play');
+    assert.match(await page.textContent('#footer'), /One acorn: open the fence/);
+    await page.click('#pause'); await page.click('#quit'); await page.click('#daily'); await until(page, () => window.slingState().screen === 'play', 'today\'s garden');
+    assert.match(await page.textContent('#footer'), /Nine patches/);
+    st = await playRoute(page, solve(daily(DATE)).shots);
+    assert.equal(st.state.status, 'won'); const sent = st.notes.thrown, score = st.score, saved = await keys();
+    await page.click('#film'); await until(page, () => window.slingState().screen === 'film', 'today\'s replay');
+    await until(page, () => window.slingState().screen === 'done', 'today\'s replay ends on the card', 30000);
+    st = await state(page);
+    assert.equal(st.notes.thrown, sent, 'the throws Share would send are the run\'s, untouched by the replay'); assert.equal(st.score, score); assert.equal(await keys(), saved);
+    assert.equal(st.state.status, 'won'); assert.equal(st.daily, true);
+    await page.click('#doneMenu');
+  });
+  await step('A seed chip picked from the keyboard hands focus to the garden', async () => {
+    await menu(page, '&level=9'); await page.click('#play');
+    await page.focus('#pouch button[data-kind="a"]'); await page.keyboard.press('Enter');
+    st = await state(page); assert.equal(st.state.kind, 'a');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'c', 'focus is on the garden');
+    await page.keyboard.press(' '); st = await state(page); assert.equal(st.state.seeds, 1, 'Space slings'); assert.equal(st.state.left.a, 0, 'and it was the acorn');
+  });
+  assert.deepEqual(errors.slice(at0), [], 'no page, console or network errors in the round\'s steps');
+  console.log(`ok   sling miss cues, end card, replay, practice and focus on ${phone}`);
+}
+
 async function sizes(browser) {
   for (const [name, device] of [
     ['320x568', { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }],
@@ -625,18 +749,57 @@ async function sizes(browser) {
   } finally { await test.context.close(); }
 }
 
+// Review 2026-12-22, by the notes alone. A seed that rises past a patch just outside its edge and drifts over it within
+// the tick did not pass through it.
+{
+  const l = { platforms: [{ x: 100, y: 300, w: 80, target: true }] }, edge = 100 - RADIUS, note = {};
+  watch(note, l, () => true, edge - 6, 304, { x: edge + 1, y: 298 });
+  assert.equal(note.under ?? null, null, 'a seed that crossed the patch height outside its edge is not "only from above"');
+  watch(note, l, () => true, edge + 1, 304, { x: edge + 6, y: 298 }); assert.ok(note.under, 'inside the edge it is');
+}
+// An acorn that falls just past a patch the thistle holds just missed it: the acorn could have cleared that patch.
+{
+  const s = create(level(13)), run = (dx, dy, kind) => { choose(s, kind); assert.notEqual(launch(s, dx, dy), false); let note = {}, reason = '';
+    for (let n = 0; n < 2400 && busy(s) && s.status === 'play'; n++) { const b = s.seed, px = b?.x, py = b?.y; tick(s); if (b) watch(note, s.level, openTo(s, b), px, py, b); for (const e of s.events) if (e.e === 'lost') reason = e.reason; }
+    return why(note, reason); };
+  run(0, -20, 'd'); assert.ok(s.weeds.length, 'garden 14: the thistle took a patch');
+  assert.equal(run(-32, 90, 'a'), 'near', 'garden 14: an acorn falling beside the held patch just missed');
+}
+// Watch it bloom, by the rules alone: every garden's stored route, thrown with uneven pauses and recorded as the page records
+// it, replays through replayThrow to the same garden (flowers, weeds, seeds, status), with and without the practice patches.
+for (let i = 0; i < LEVELS; i++) for (const wide of [false, true]) {
+  const make = () => create(wide ? widen(level(i)) : level(i)), a = make(), thrown = [];
+  for (const [k, sh] of ROUTES[i].entries()) {
+    for (let w = 0; w < (k * 37 + i * 11) % 90; w++) tick(a);
+    if (a.status !== 'play') break;
+    select(a, Math.min(sh.from, a.flowers.length - 1)); choose(a, sh.kind);
+    const at = a.tick, from = a.selected, held = a.kind, dx = Math.round(sh.dx * 100) / 100, dy = Math.round(sh.dy * 100) / 100;
+    if (launch(a, dx, dy) === false) break;
+    thrown.push([at, from, held, dx, dy]);
+    for (let n = 0; n < 2400 && busy(a) && a.status === 'play'; n++) tick(a);
+  }
+  const b = make();
+  for (const q of thrown) { assert.ok(replayThrow(b, q), `garden ${i + 1}: the replay makes each throw`); for (let n = 0; n < 2400 && busy(b) && b.status === 'play'; n++) tick(b); }
+  const face = s => JSON.stringify([s.flowers, s.weeds, s.broken, s.seeds, s.left, s.status, s.rootDead]);
+  assert.equal(face(b), face(a), `garden ${i + 1}${wide ? ' (practice)' : ''}: the replay ends as the run did`);
+}
 for (const i of [0, 1, 2, 8, 13]) assert.ok(still(i) && ROUTES[i]?.length, `garden ${i + 1} has a stored route that does not depend on the release tick`);
 let failed = 0;
 try {
   for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     const only = process.argv.slice(2).find(arg => !arg.startsWith('--'));
     if (only && only !== phone) continue;
-    const browser = await engine.launch();
+    // SLING_CHROMIUM_ARGS: extra Chromium flags, for a machine whose sound device is busy (--disable-audio-output gives the
+    // page a silent sink instead of a device error). Nothing is passed unless it is set.
+    const browser = await engine.launch(phone === 'chromium' && process.env.SLING_CHROMIUM_ARGS ? { args: process.env.SLING_CHROMIUM_ARGS.split(' ') } : {});
     const test = await open(browser, device);
     try {
+      // --round: only the 2026-12-22 steps (a few minutes), for work on those alone.
+      if (process.argv.includes('--round')) { await round1222(test, phone); continue; }
       await run(test, phone); console.log(`ok   sling first minute, loss, daily, settings and Turkish on ${phone}`);
       await kinds(test, phone);
       await returning(test, phone);
+      await round1222(test, phone);
       if (phone === 'chromium') await sizes(browser);
     }
     catch (e) { failed++; console.error(`FAIL sling on ${phone}: ${e.stack}`); if (test.errors.length) console.error(test.errors.join('\n')); await shot(test.page, phone, 'failure').catch(() => {}); }

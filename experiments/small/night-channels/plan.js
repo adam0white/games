@@ -126,5 +126,59 @@ function terrace(s, row) {
   return drags;
 }
 
+// The fewest cuts any route can use: every bed must be joined to a spring through open ground, so this is the cheapest
+// tree that joins them (an exact Steiner tree over the cells, cost one per new cut; Dreyfus-Wagner over the beds and
+// one root that stands for every spring). Par comes from a planner and can be beaten on 12 of the 30 gardens; this cannot
+// be. It counts only when the rules confirm the tree flowers: otherwise null, and the page claims nothing.
+export function fewest({ create, dig, tick }, level, day = null, { verify = true } = {}) {
+  const s = create(level, day), n = s.cells.length, root = n;
+  const w = i => i === root || open(s.cells[i]) ? 0 : 1;
+  const near = i => i === root ? s.sources : s.cells[i].kind === 'spring' ? [...neighbours(s, i), root] : neighbours(s, i);
+  const ends = [root, ...s.beds], all = (1 << ends.length) - 1;
+  const cost = Array.from({ length: all + 1 }, () => new Float64Array(n + 1).fill(Infinity));
+  const back = Array.from({ length: all + 1 }, () => Array(n + 1).fill(null));
+  ends.forEach((e, k) => { cost[1 << k][e] = 0; });
+  for (let mask = 1; mask <= all; mask++) {
+    const d = cost[mask];
+    for (let sub = (mask - 1) & mask; sub > 0; sub = (sub - 1) & mask) {
+      const a = cost[sub], b = cost[mask ^ sub];
+      for (let v = 0; v <= n; v++) { const c = a[v] + b[v] - w(v); if (c < d[v]) { d[v] = c; back[mask][v] = [sub]; } }
+    }
+    const todo = new Set();
+    for (let v = 0; v <= n; v++) if (d[v] < Infinity) todo.add(v);
+    while (todo.size) {
+      let best;
+      for (const i of todo) if (best === undefined || d[i] < d[best]) best = i;
+      todo.delete(best);
+      for (const m of near(best)) {
+        if (m !== root && s.cells[m].kind === 'rock') continue;
+        const c = d[best] + w(m);
+        if (c < d[m]) { d[m] = c; back[mask][m] = best; todo.add(m); }
+      }
+    }
+  }
+  if (!Number.isFinite(cost[all][root])) return null;
+  const tree = new Set();
+  const walk = (mask, v) => {
+    tree.add(v);
+    const b = back[mask][v];
+    if (b === null) return;
+    if (Array.isArray(b)) { walk(b[0], v); walk(mask ^ b[0], v); } else walk(mask, b);
+  };
+  walk(all, root);
+  // Dig outwards from the water, as a player would, so the trial matches a played route.
+  const cuts = [...tree].filter(i => i !== root && w(i)), order = [], left = new Set(cuts);
+  while (left.size) {
+    const net = new Set(s.sources);
+    for (const i of net) for (const m of neighbours(s, i)) if (open(s.cells[m]) || order.includes(m)) net.add(m);
+    const next = [...left].find(i => neighbours(s, i).some(m => net.has(m))) ?? [...left][0];
+    left.delete(next); order.push(next);
+  }
+  if (verify && !flowers({ create, dig, tick }, level, day, [order])) return null;
+  return { cuts: cuts.length, order };
+}
+// Fewest cuts of gardens 1 to 30, from fewest() above; bots.mjs claims the two agree and that each tree flowers.
+export const FEWEST = [3, 6, 7, 6, 10, 9, 12, 10, 11, 10, 4, 4, 3, 5, 6, 6, 7, 7, 10, 4, 8, 16, 10, 11, 11, 11, 7, 9, 13, 10];
+
 // Par of gardens 1 to 30, from par() above. bots.mjs claims the two agree.
 export const PARS = [3, 6, 8, 7, 10, 9, 12, 12, 13, 11, 4, 4, 3, 5, 6, 6, 7, 7, 11, 5, 9, 16, 13, 11, 11, 13, 9, 9, 13, 11];

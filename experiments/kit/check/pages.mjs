@@ -1,6 +1,6 @@
 import { MAIN, STORY } from '../../experiments/catalog.js';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { SMALL } from '../../small/catalog.js';
 import { SITE_NAME } from '../../all/site.js';
 import { FACTS } from '../../all/facts.js';
@@ -341,7 +341,7 @@ export const pages = {
       return { saved, stars, mode, level: game.level, play: document.querySelector('#play').textContent, options, pace: game.pace };
     },
     expect: { saved: flockSave, stars: flockStars, mode: 'campaign', level: 2, play: 'Play · Evening 2',
-      options: { look: 'heather', pace: 'calm', press: 'standard', aim: 'finger' }, pace: 'calm' },
+      options: { look: 'heather', pace: 'calm', press: 'standard', aim: 'finger', tap: 'send' }, pace: 'calm' },
     verifyPaused: async page => {
       await page.click('#evenings');
       assert.equal(await page.textContent('#record'), 'Daily 2/3 stars · Endless · device best 31');
@@ -584,6 +584,12 @@ async function swipeCards(page, pocket) {
       `${track}: card size, picks, surrounding positions and document scroll stay fixed in frame ${i}`);
   }
 }
+export function fakeClubTable(tables, sent, reply) {
+  if (tables.length >= 6) return reply(409, { error: 'many' });
+  tables.push({ g: sent.g, code: sent.code, w: [1, 2], t: Date.now(), mine: true });
+  return reply(200, { ok: true });
+}
+
 export const pageRuns = {
   // The all-games page: cards, filters, layout, motion, language and the redirect from the retired experiments page.
   async experiments(page, { base, until }) {
@@ -1897,6 +1903,13 @@ export const pageRuns = {
     // device and drops the parameter (2026-12-01); Not now drops it and sends nothing; a club
     // shows who shared a score today with no places; a hostile name stays text; Make adds a club; Invite copies its link; Leave
     // forgets it here and tells the server; a full club says so.
+    // Use today's date and put the bots on the two daily boards, as on the live site.
+    const clubPulse = JSON.parse(readFileSync(new URL('./pulse.json', import.meta.url), 'utf8'));
+    clubPulse.day = await page.evaluate(() => new Date().toISOString().slice(0, 10)); // the page's own UTC day: residents need today's pulse, and this page's clock is not this script's
+    const endless = clubPulse.boards.find(b => b.game === 'lantern');
+    endless.rows = endless.rows.filter(r => !r.b);
+    clubPulse.boards.find(b => b.game === 'sling-daily').rows.push({ n: 'Quick bot', s: 994_996, b: 1 });
+    await page.route('**/lab-api/pulse', route => route.fulfill({ json: clubPulse }));
     const clubSent = [], clubRows = [{ g: 'lantern-daily', n: '<img src=x onerror=alert(1)>', s: 1500 }, { g: 'lantern-daily', n: 'Mira', s: 1240 }];
     const clubs = { RAVEN234: { name: 'River crew', members: 2 }, FULLFULL: { name: 'Packed', members: 30 }, SKYP2345: { name: 'Not for me', members: 4 } };
     await page.route('**/lab-api/club/**', route => {
@@ -1911,7 +1924,16 @@ export const pageRuns = {
       const c = clubs[code]; if (!c) return reply(404, { error: 'none' });
       if (body?.join) { if (c.members >= 30) return reply(409, { error: 'full' }); c.members++; return reply(200, { name: c.name, members: c.members }); }
       if (body?.leave) { c.members--; return reply(200, { ok: true }); }
-      return reply(200, { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] });
+      const board = { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] };
+      c.tables ??= [];
+      if (kind === 'table') return fakeClubTable(c.tables, sent, reply);
+      if (kind === 'untable') { c.tables = c.tables.filter(t => t.code !== sent.code); return reply(200, { ok: true }); }
+      if (kind === 'room') {
+        const now = Date.now(), here = [{ w: [1, 2], me: true }, { w: [3, 4] }];
+        return reply(200, { ...board, me: [1, 2], here: sent.q ? here.slice(1) : here,
+          tables: c.tables.length === 6 ? c.tables : [{ g: 'pitch', code: 'QWER', w: [3, 4], t: now - 300000 }, ...c.tables], now });
+      }
+      return reply(200, board);
     });
     // The language is in Settings, outside the open sheet: close it, switch, open it again.
     const swap = async () => { await page.evaluate(() => document.querySelector('dialog.sheet[open]').close()); await pickLang(page); await page.evaluate(() => { location.hash = '#clubs'; }); await until(page, () => window.partyState().open === 'clubs', 'the clubs sheet again'); };
@@ -1941,6 +1963,33 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('.club .club-row', rows => rows.map(r => r.textContent)), ['<img src=x onerror=alert(1)>1,500', 'Mira1,240']);
     assert.equal(await page.$('.club img, .club .place'), null, 'no element from a name, and no places');
     assert.equal(await page.textContent('#clubNote'), 'You joined River crew.');
+    await until(page, () => window.partyState().clubs.clubs[0]?.room?.here === 2, 'both friends are here');
+    const room = '.club[data-code="RAVEN234"] .club-room';
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 360, height: 660 });
+    const residents = page.locator(room + ' .club-residents');
+    await residents.waitFor();
+    for (const tr of [false, true]) {
+      assert.equal(await residents.locator('h4').textContent(), tr ? 'Oda sakinleri' : 'Residents');
+      assert.deepEqual(await residents.locator('.bot:visible').allTextContents(), ['bot', 'bot']);
+      assert.match(await residents.textContent(), tr ? /Hızlı.*5 tohum, 4 sn/ : /Quick.*5 seeds, 4s/);
+      assert.equal(await residents.locator('a[href^="/sling/"]').getAttribute('href'), '/sling/?daily=1' + (tr ? '&lang=tr' : ''));
+      assert.ok(await page.$eval('#clubsSheet', el => el.scrollWidth <= el.clientWidth), 'club sheet fits at 360px');
+      await swap();
+    }
+    await page.uncheck('.club-show-bots input');
+    assert.equal(await residents.count(), 0);
+    await page.check('.club-show-bots input');
+    assert.equal(await residents.locator('.bot').count(), 2);
+    await page.setViewportSize(size);
+    assert.deepEqual(await page.$$eval(room + ' .club-label', els => els.map(e => e.textContent)), ['Blue Panda (you)', 'Calm Finch']);
+    assert.equal(await page.textContent(room + ' .club-table b'), 'Paper Pitch');
+    assert.equal(await page.textContent(room + ' .club-sit'), 'Sit down');
+    assert.match(await page.getAttribute(room + ' .club-sit', 'href'), /\/small\/pitch\/\?room=QWER(?:&src=[^&]+)?$/);
+    await page.click(room + ' .club-set');
+    assert.deepEqual(await page.$$eval(room + ' .club-choices button:visible', els => els.map(e => e.textContent)),
+      ['Paper Pitch', 'Thumb Duel', 'Know Each Other', 'Lantern Race']);
+    await page.click(room + ' .club-set');
     assert.ok(await page.$$eval('.board .row', r => r.length) >= 6, 'the public tables are still drawn'); assert.equal(await page.locator('.board .par').count(), 2, 'with their par lines');
     await page.fill('#clubName', 'Sunday <b>'); await page.click('#clubMakeGo');
     await until(page, () => window.partyState().clubs.clubs.length === 2, 'Make adds a club');
@@ -1967,7 +2016,8 @@ export const pageRuns = {
     await page.click('.club-ask .club-join');
     await until(page, () => /full/.test(document.querySelector('#clubNote').textContent), 'a full club says so');
     assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('kit:clubs'))).list.map(c => c.c), ['CREW2345']);
-    await page.unroute('**/lab-api/club/**'); await page.evaluate(() => localStorage.removeItem('kit:clubs'));
+    await page.unroute('**/lab-api/club/**'); await page.unroute('**/lab-api/pulse');
+    await page.evaluate(() => { localStorage.removeItem('kit:clubs'); localStorage.removeItem('kit:room:residents'); });
   },
   async today(page, { base, until }) {
     const day = new Date().toISOString().slice(0, 10);

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { type OnceStorage, once } from '../src/once.ts';
+import { type OnceStorage, once, reserveOnce } from '../src/once.ts';
 
 describe('once', () => {
+  it('releases an interrupted reservation without spending the once flag', () => {
+    const finish = reserveOnce('pending', null);
+    expect(once('pending', null)).toBe(false);
+    finish?.(false);
+    expect(once('pending', null)).toBe(true);
+    expect(once('pending', null)).toBe(false);
+  });
   it('survives a blocked browser storage getter', () => {
     const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     Object.defineProperty(globalThis, 'localStorage', {

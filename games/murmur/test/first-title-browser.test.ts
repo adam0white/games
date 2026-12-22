@@ -134,7 +134,7 @@ it.each(['halil', 'call'])(
     arrive();
     const disclosure = page
       .locator('.halil')
-      .getByText('We record and link play across games on this device.');
+      .getByText('We record and link play across games on this device; switch Recording off in the menu.');
     await disclosure.waitFor();
     expect(await page.evaluate(() => localStorage.getItem('hf-lab:once:telemetry-notice-v1'))).toBe('1');
     await page.reload();

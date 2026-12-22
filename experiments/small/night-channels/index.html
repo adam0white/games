@@ -40,16 +40,24 @@
   <section class="card">
     <div class="card-mark" aria-hidden="true">❧</div><h2 id="pauseTitle" data-i18n="paused">Paused</h2>
     <button class="primary" id="resume"><span data-i18n="resume">Resume</span> <span aria-hidden="true">▷</span></button>
-    <div class="secondary"><button id="gardens" data-i18n="gardens">Gardens</button><button id="sound" aria-pressed="true">Sound on</button><button id="music" aria-pressed="true">Music on</button><button id="lang"></button></div>
+    <div class="secondary"><button id="gardens" data-i18n="gardens">Gardens</button><button id="sound" aria-pressed="true">Sound on</button><button id="music" aria-pressed="true">Music on</button><button id="lang"></button><button id="openOptions" data-i18n="settings">Settings</button></div>
   </section>
 </div>
 <div class="screen" id="selection" hidden role="dialog" aria-modal="true" aria-labelledby="listTitle">
   <section class="card">
     <div class="card-mark" aria-hidden="true">❧</div><h2 id="listTitle" data-i18n="theGardens">The gardens</h2>
     <div id="levels" aria-label="Select a garden" data-i18n-aria="selectGarden"></div>
-    <button class="secondary-action" id="pickDaily" data-i18n="dailyGarden">Daily garden</button>
+    <small id="tally"></small>
+    <div class="picks"><button class="secondary-action" id="pickDaily" data-i18n="dailyGarden">Daily garden</button><button class="secondary-action" id="pickWild" hidden><span id="pickWildText">Wild garden 1</span></button></div>
     <small id="dailyBest"></small>
     <button class="primary" id="return" data-i18n="backToGarden">Back to garden</button>
+  </section>
+</div>
+<div class="screen" id="options" hidden role="dialog" aria-modal="true" aria-labelledby="optionsTitle">
+  <section class="card">
+    <h2 id="optionsTitle" data-i18n="settings">Settings</h2>
+    <div id="panel"></div>
+    <button class="primary" id="optionsBack" data-i18n="back">Back</button>
   </section>
 </div>
 <script type="module" src="./main.js"></script>

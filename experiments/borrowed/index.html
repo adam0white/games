@@ -98,6 +98,36 @@
   @media (min-width: 980px) {
     #gameKeys.on { animation: none; right: auto; left: 16px; top: 16px; max-width: min(300px, 50vw - 390px); padding: 10px; font-size: 14px; text-align: left; }
   }
+  /* The case row fades where more cases wait off its edge, so a cut cell reads as "scroll" and not as a clipped button
+     (playtest 2026-12-15, beads lab-efst). */
+  .book[data-more="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
+  .book[data-more="left"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent); }
+  .book[data-more="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 30px, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to right, transparent, #000 30px, #000 calc(100% - 30px), transparent); }
+  /* The notebook (setting "notebook", tester idea, beads lab-ndmm): a record of what the player has seen. */
+  #notes > div { background: #1c1429f7; border: 1px solid #8b6c5877; border-radius: 18px; padding-bottom: 0; text-align: left; max-width: 24em; }
+  #notesCard:focus { outline: none; }
+  #notes h2 { font-size: 1.5em; text-align: center; margin: 0; }
+  #notes h3 { font-size: 1em; margin: .8em 0 .25em; color: #ffd98a; }
+  #notes h3 small { font-weight: 400; color: #fff3dc; opacity: .8; margin-inline-start: .4em; }
+  #notes .small { margin: .15em 0; }
+  #notes > div > .small { text-align: center; }
+  #notes canvas { display: block; width: 100%; height: auto; }
+  #notesClues { display: grid; grid-template-columns: repeat(4, 44px); gap: 10px; }
+  #notesFaces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .note-memory { margin: .35em 0 .7em; padding-top: .45em; border-top: 1px solid #8b6c5855; }
+  .note-memory .head { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  #notes .note-memory .head canvas { width: 30px; flex: none; }
+  .note-memory .head { flex-wrap: wrap; }
+  .note-memory .head small { font-weight: 400; opacity: .85; flex: 1; min-width: 0; }
+  .note-memory[data-state="later"] .head small { flex: 1 1 100%; order: 3; padding-inline-start: 38px; }
+  #notes .note-memory .head .kinds { width: auto; height: 22px; margin-inline-start: auto; }
+  .note-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: .35em; }
+  .note-photos figure { margin: 0; text-align: center; font-size: 12px; line-height: 1.25; }
+  .note-photos figcaption { margin-top: 2px; }
+  .note-photos .true figcaption { color: #ffe398; } .note-photos .lie figcaption { color: #ff8c80; }
+  #notes .foot { position: sticky; bottom: 0; margin: 0; padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(#1c142900, #1c1429 30%); text-align: center; }
+  #notes .foot button { margin: 0; }
+  #notesOpen[hidden] { display: none; }
   .lab-notice { max-width: 26em; margin-left: auto !important; margin-right: auto !important; }
   @media (max-height: 700px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 132px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
 </style>
@@ -125,9 +155,21 @@
   <h2 data-i18n="paused"></h2>
   <p id="scoring" class="small"></p>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
-  <p><button id="toMenu" data-i18n="menu"></button></p>
+  <p><button id="toMenu" data-i18n="menu"></button><button id="notesOpen" data-i18n="notebook" hidden></button></p>
   <div id="pauseOpts" class="opts"></div>
   <p class="controls"><button id="sound2"></button><button id="music2"></button><button type="button" class="language"></button></p>
+</div></div>
+<div id="notes" class="screen veil"><div id="notesCard" tabindex="-1" role="dialog" aria-labelledby="notesTitle">
+  <h2 id="notesTitle" data-i18n="notebook"></h2>
+  <p class="small" data-i18n="notesWhat"></p>
+  <h3 data-i18n="notesClues"></h3>
+  <div id="notesClues"></div>
+  <h3><span data-i18n="notesFaces"></span><small id="notesFit"></small></h3>
+  <div id="notesFaces"></div>
+  <p class="small" data-i18n="notesFaceKey"></p>
+  <h3 data-i18n="notesMemories"></h3>
+  <div id="notesMemories"></div>
+  <p class="foot"><button id="notesBack" class="main" data-i18n="back"></button></p>
 </div></div>
 <div id="done" class="screen veil"><div>
   <h2 id="doneTitle"></h2>
@@ -176,6 +218,7 @@ import { t, lang, apply, setLang, num, dateLabel } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { settings } from '../kit/settings.js';
+import { noteModel } from './notes.js';
 import { home, homeResult } from '../kit/home.js';
 import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, starTargets } from './cases.js';
 
@@ -251,14 +294,22 @@ const opts = settings('borrowed', {
   pace: { values: ['normal', 'relaxed'], def: 'normal' },
   hints: { values: ['on', 'off'], def: 'on' },
   preview: { values: ['shown', 'hidden'], def: 'shown' },
+  // The notebook writes down what the player has seen (tester idea, beads lab-ndmm). Off is the game as it was.
+  notebook: { values: ['off', 'on'], def: 'off' },
 }, { rec: labRec });
-let preview;
-const applyOptions = () => {
-  GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain';
-  preview = opts.get('preview');
-};
+const applyOptions = () => { GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain'; };
 applyOptions();
-const hintsOn = () => opts.get('hints') === 'on';
+// One rule for the settings a run plays by (previews, notebook, hands): read once when the run starts, the same moment
+// as its record, and used for the whole run in drawing and input. A change in another tab applies from the next run.
+// (Hands can also be changed on this run's own pause card; that change is the player's, and applies at once.)
+let preview = 'shown';
+const runSet = { notebook: false, hints: true };
+const syncRun = () => { preview = opts.get('preview'); runSet.notebook = opts.get('notebook') === 'on'; runSet.hints = opts.get('hints') === 'on'; };
+syncRun();
+const hintsOn = () => runSet.hints;
+const notesOn = () => runSet.notebook;
+// The memories whose orb has been on screen: the notebook lists these by name, with nothing else until they are opened.
+const orbSeen = new WeakSet();
 const notice = rec.notice($('menu').firstElementChild);
 const recordingNotice = notice?.dataset.style ? null : notice;
 const recordingToggle = rec.toggle($('paused').firstElementChild);
@@ -307,7 +358,7 @@ function resize() {
   const barW = Math.min(usable - 12, 440), bx = (W - barW) / 2, by = H - safe.b - barH - 6;
   barRect = { x: bx, y: by, w: barW, h: barH };
   viewBottom = by - 4;
-  const ids = [...ABILITIES.map(a => a.id), 'who'], gap = 6, bw = (barW - gap * (ids.length - 1)) / ids.length;
+  const ids = [...ABILITIES.map(a => a.id), ...(notesOn() ? ['notes'] : []), 'who'], gap = 6, bw = (barW - gap * (ids.length - 1)) / ids.length;
   bar = ids.map((id, i) => ({ id, x: bx + i * (bw + gap), y: by, w: bw, h: barH }));
   placePowers();
   // the memory slots in the top strip, right of the candle
@@ -335,10 +386,13 @@ let wfx = [], sfx = [], rings = [], shake = 0, litT = null, mendT = 0, bridgeT =
 let pz = null;
 let vignette = null, selected = -1, reveal = null, flash = null, nope = null, heartT = 0, newRoles = 0, chapterCard = { t: 0 }, nextBtn = null, chapterMenuBtn = null;
 const hints = { ability: {} };
+// The notebook: where it was opened from ('pause' or 'game') while it is open, and its corner button when one is drawn.
+let notesFrom = null, notesRect = null;
 
 // Reuse the kit's guide and its seven-second timeout on smaller screens. Keyboard
 // players also get it without ?keys=1, even when they started with a click.
 function screenKeys() {
+  if (notesFrom) return 'notesKeys';
   if (paused) return 'pauseKeys';
   if (screen === 'puzzle') {
     if (pz.fx || pz.practice?.result) return null;
@@ -350,7 +404,8 @@ function screenKeys() {
   return screen === 'reveal' ? null : 'menuKeys';
 }
 let guideKey = screenKeys();
-const guideText = () => guideKey ? t(guideKey, { n: num(SHOW) }) : '';
+const NOTE_SCREENS = ['keys', 'puzzleKeys', 'lineupKeys', 'pauseKeys'];
+const guideText = () => guideKey ? t(guideKey, { n: num(SHOW) }) + (notesOn() && NOTE_SCREENS.includes(guideKey) ? ' · ' + t('notesKey') : '') : '';
 const guide = keyLine(guideText);
 const guideEl = guide.el ?? document.createElement('p');
 guideEl.id = 'gameKeys';
@@ -426,6 +481,7 @@ function continueRun() {
   if (screen === 'lineup' || screen === 'puzzle') $('pause').style.display = 'grid';
   caseN = s.plan?.case ?? 0;
   if (mode === 'case' && !caseN) mode = 'free';
+  syncRun(); resize();
   rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...opts.snapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
   interrupted = null;
 }
@@ -449,6 +505,7 @@ function begin(kind = 'case', n = 0) {
   shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine();
   hints.ability = {};
   paused = false; snd.release();
+  syncRun(); resize();
   enterChapter();
   rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...opts.snapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
 }
@@ -477,7 +534,8 @@ const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 // The chapter card's Menu acts on pointerdown and shows the menu at once; the click the browser sends after the touch
 // would land on the menu button under the finger (language or sound). That one click is dropped.
 let swallowClick = 0;
-document.addEventListener('pointerdown', () => { swallowClick = 0; }, true); // a new touch is not that click
+let lastDown = -1e9;
+document.addEventListener('pointerdown', () => { swallowClick = 0; lastDown = performance.now(); }, true); // a new touch is not that click
 document.addEventListener('click', e => {
   if (!swallowClick) return;
   const drop = performance.now() < swallowClick;
@@ -602,15 +660,16 @@ function placePowers() {
     box.replaceChildren(...bar.map(b => {
       const el = document.createElement('button');
       el.type = 'button'; el.dataset.power = b.id;
-      el.addEventListener('click', () => { if (screen === 'play' && !paused && s) { touched = true; press(b.id); } });
+      el.addEventListener('click', () => { if (screen === 'play' && !paused && s) { touched = true; press(el.dataset.power); } });
       return el;
     }));
   }
   bar.forEach((b, i) => {
     const el = box.children[i];
     el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
-    el.setAttribute('aria-keyshortcuts', b.id === 'who' ? 'Enter Space' : String(i + 1));
-    el.setAttribute('aria-label', b.id === 'who' ? t('who') : t('powerName', { name: t('power_' + b.id), n: COST[b.id] }));
+    el.dataset.power = b.id; // the notebook joins or leaves the bar with its setting
+    el.setAttribute('aria-keyshortcuts', b.id === 'who' ? 'Enter Space' : b.id === 'notes' ? 'N' : String(i + 1));
+    el.setAttribute('aria-label', b.id === 'who' ? t('who') : b.id === 'notes' ? t('notebook') : t('powerName', { name: t('power_' + b.id), n: COST[b.id] }));
   });
 }
 let powersShown = null;
@@ -620,6 +679,7 @@ function showPowers() {
 }
 function press(id) {
   if (id === 'who') { openLineup(); return; }
+  if (id === 'notes') { openNotes(); return; }
   nope = null;
   $('powerTip').textContent = '';
   const ok = use(s, id);
@@ -717,6 +777,7 @@ function puzzleTick() {
 }
 function puzzleTap(x, y) {
   if (!pz) return;
+  if (notesRect && inRect(notesRect, x, y)) { openNotes(); return; }
   const { later: defer, show: reveal } = puzzleButtons;
   if (defer && inRect(defer, x, y)) { puzzleAct(() => later(s)); return; }
   if (reveal && inRect(reveal, x, y)) { puzzleAct(() => showMe(s)); return; }
@@ -808,7 +869,7 @@ function photo(fr, x, y, w, h, time, frame = '#efe4c8', ctx = g) {
   ctx.restore();
   ctx.strokeStyle = 'rgba(27,20,48,.6)'; ctx.lineWidth = 1.5; ctx.strokeRect(ix, iy, iw, ih);
 }
-function trueMark(x, y, r) {
+function trueMark(x, y, r, g = canvas.getContext('2d')) {
   g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = GOLD; g.fill(); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke();
   g.beginPath(); g.moveTo(x - r * 0.5, y); g.lineTo(x - r * 0.12, y + r * 0.42); g.lineTo(x + r * 0.5, y - r * 0.4); g.strokeStyle = INK; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
 }
@@ -819,7 +880,7 @@ function wrongMark(x, y, r) {
   g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = WRONG_RED; g.fill(); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke();
   cross(x, y, r * 0.42, '#fff6ec', 3);
 }
-function cross(x, y, r, col = '#ff5a4a', wdt = 6) {
+function cross(x, y, r, col = '#ff5a4a', wdt = 6, g = canvas.getContext('2d')) {
   g.strokeStyle = col; g.lineWidth = wdt; g.lineCap = 'round';
   g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke();
 }
@@ -849,7 +910,7 @@ function tornPaper(c, edge, top, drawInside) {
   tearPath(c, edge, top);
   g.strokeStyle = '#fff0c8'; g.lineWidth = 2; g.stroke();
 }
-function sealMark(seal, x, y, r, exposed = false) {
+function sealMark(seal, x, y, r, exposed = false, g = canvas.getContext('2d')) {
   g.save();
   g.translate(x, y); g.scale(r / 16, r / 16);
   g.beginPath(); g.arc(0, 0, 16, 0, TAU);
@@ -866,7 +927,7 @@ function sealMark(seal, x, y, r, exposed = false) {
     g.beginPath(); g.moveTo(-11, 0); g.quadraticCurveTo(0, -13, 11, 0); g.quadraticCurveTo(0, 13, -11, 0); g.stroke();
     g.beginPath(); g.arc(0, 0, 3, 0, TAU); g.fill();
   }
-  if (exposed) cross(0, 0, 12, '#ff8c80', 3);
+  if (exposed) cross(0, 0, 12, '#ff8c80', 3, g);
   g.restore();
 }
 
@@ -1112,6 +1173,7 @@ function puzzleScene(time) {
     }
   });
   if (!fx) {
+    cornerNotes(puzzleTop + 4);
     for (const key of ['later', 'show']) {
       const b = puzzleButtons[key], middle = b.x + b.w / 2;
       g.beginPath(); roundRect(g, b.x, b.y, b.w, b.h, 18);
@@ -1154,6 +1216,7 @@ function layoutLineup() {
   lineupButtons = { back: { x: W / 2 - bw - 6, y: by, w: bw, h: 52 }, sure: { x: W / 2 + 6, y: by, w: bw, h: 52 } };
 }
 function lineupTap(x, y) {
+  if (notesRect && inRect(notesRect, x, y)) { openNotes(); return; }
   if (inRect(lineupButtons.back, x, y)) { screen = 'play'; selected = -1; tone(330, 0.12, 0.05, 'sine', -100); return; }
   if (inRect(lineupButtons.sure, x, y)) { if (selected >= 0) choose(selected); else { tone(150, 0.1, 0.05, 'square'); flash = { t: 0, what: 'pick' }; } return; }
   const i = cards.findIndex(c => inRect(c, x, y));
@@ -1189,7 +1252,9 @@ function drain() {
       if (e.id === 'leap') puff(e.x, e.y + 0.3, 'rgba(255,243,220,.7)', 10);
       // the years leave the candle as falling wax
       for (let k = 0; k < Math.min(14, e.cost); k++) sfx.push({ x: hudL + 30 + (Math.random() - 0.5) * 10, y: safe.t + 66 - 46 * (s.life + e.cost) / fullLife(), vx: (Math.random() - 0.5) * 2.2, vy: -Math.random() * 2, life: 1, col: '#fff0cf', size: 2 + Math.random() * 3, g: 0.25 });
-      sfx.push({ spent: e.cost, x: hudL + 12, y: viewTop + 26, t: 0, col: '#ff8a6a' });
+      // the price rises from the button that was pressed (it used to land at the island's top-left corner: playtest 2026-12-15)
+      const pressed = bar.find(b => b.id === e.id);
+      sfx.push({ spent: e.cost, x: pressed.x + pressed.w / 2, y: barRect.y - 18, t: 0, col: '#ff8a6a', align: 'center' });
       if (hints.ability[e.id] === undefined) hints.ability[e.id] = 2; // used: no more pointing
     } else if (e.type === 'nope') {
       // handled by press(); nothing to do here
@@ -1436,6 +1501,7 @@ function frame(now) {
 const hash = (x, y, k = 0) => { let h = (x * 374761393 + y * 668265263 + k * 1442695041) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) / 4294967296; }; // between -0.5 and 0.5 as often as 0 to 1: kept, since rock or tree on each wall depends on it
 function draw(alpha) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  notesRect = null; // set again below when the corner button is drawn
   const time = (clock + alpha) / 60;
   sky(time);
   if (!s || screen === 'menu') { if (GLOOM) rain(time, null); menuScene(time); return; }
@@ -1542,6 +1608,13 @@ function island(time) {
   g.beginPath(); roundRect(g, sx(0) - 6, sy(0) - 6, 7 * T + 12, s.h * T + 12, T * 0.5);
   g.fillStyle = GLOOM ? '#15111f' : '#2a1d4a'; g.fill();
   for (let y = t0; y <= t1; y++) for (let x = 0; x < s.w; x++) ground(x, y, time);
+  if (screen === 'play' && !paused) {
+    for (const p of s.spots) {
+      const X = sx(p.x + 0.5), Y = sy(p.y + 0.5);
+      if (p.taken || X < 0 || X > W || Y < viewTop || Y > viewBottom) continue;
+      orbSeen.add(p);
+    }
+  }
   const stands = s.spots.map(p => ({ y: p.y, draw: () => spot(p, time) }));
   for (let y = t0; y <= t1; y++) for (let x = 0; x < s.w; x++) {
     const c = s.grid[y * s.w + x];
@@ -1568,8 +1641,11 @@ function island(time) {
   const dk = s.spots.find(p => p.lock === 'dark');
   if (dk && !dk.open) {
     // Light measures from the memory itself, even when its direction cue sits at the screen edge.
-    if (screen === 'play' && (nope?.icon === 'dark' || document.activeElement?.dataset.power === 'glow')) {
-      g.save();
+    // It shows before any years are spent: whenever the player is near the dark patch (fainter), and when Light is
+    // focused or was tried out of reach.
+    const ring = lightRing();
+    if (ring) {
+      g.save(); g.globalAlpha = ring;
       g.beginPath(); g.rect(mapX, viewTop, s.w * T, viewBottom - viewTop); g.clip();
       g.beginPath(); g.arc(sx(dk.x + .5), sy(dk.y + .5), GLOW_R * T, 0, TAU);
       g.setLineDash([6, 5]); g.strokeStyle = ABILITY_COLOUR.glow; g.lineWidth = 2; g.stroke();
@@ -1837,12 +1913,47 @@ function hud(time) {
   }
   for (const p of sfx) {
     if (p.spent) {
-      g.globalAlpha = 1 - p.t; g.font = '800 18px ui-rounded, system-ui, sans-serif'; g.textAlign = 'left';
+      g.globalAlpha = 1 - p.t; g.font = '800 18px ui-rounded, system-ui, sans-serif'; g.textAlign = p.align ?? 'left'; g.textBaseline = 'middle';
       g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(minus(p.spent), p.x, p.y - p.t * 24); g.fillStyle = p.col; g.fillText(minus(p.spent), p.x, p.y - p.t * 24); g.globalAlpha = 1;
     } else if (p.pop === undefined) { g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.col; g.beginPath(); g.arc(p.x, p.y, p.size, 0, TAU); g.fill(); g.globalAlpha = 1; }
   }
 }
 // One face left on an early run: a hand points at Who?
+const LIGHT_NEAR = 2.5; // tiles beyond Light's reach at which its dashed ring starts to show
+// How strongly Light's reach is drawn round the unlit memory: 1 when Light is focused or was tried out of reach, 0.6
+// when the player is merely near, 0 otherwise.
+function lightRing() {
+  const dk = s?.spots.find(p => p.lock === 'dark');
+  if (!dk || dk.open || screen !== 'play') return 0;
+  if (nope?.icon === 'dark' || document.activeElement?.dataset.power === 'glow') return 1;
+  return Math.hypot(s.px - dk.x - .5, s.py - dk.y - .5) <= GLOW_R + LIGHT_NEAR ? 0.6 : 0;
+}
+const NOTE_COL = '#a8e0c8';
+// A closed notebook, for the bar and the corner button.
+function noteIcon(c, x, y, r, col) {
+  c.save(); c.translate(x, y); c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = Math.max(2, r * 0.16);
+  c.beginPath(); roundRect(c, -r * 0.66, -r * 0.82, r * 1.32, r * 1.64, r * 0.18); c.stroke();
+  c.beginPath(); c.moveTo(-r * 0.32, -r * 0.82); c.lineTo(-r * 0.32, r * 0.82); c.stroke();
+  c.lineWidth = Math.max(1.5, r * 0.11);
+  for (const k of [-0.36, 0, 0.36]) { c.beginPath(); c.moveTo(-r * 0.06, k * r); c.lineTo(r * 0.4, k * r); c.stroke(); }
+  c.restore();
+}
+// A key's name on a small dark disc, for keyboard players.
+function keyCap(label, x, y, r = 9) {
+  g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = INK; g.fill(); g.strokeStyle = 'rgba(255,243,220,.7)'; g.lineWidth = 1.5; g.stroke();
+  g.font = `800 ${Math.round(r * 1.25)}px ui-rounded, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#fff3dc'; g.fillText(label, x, y + 0.5);
+}
+// The notebook's button on the portraits and on a live puzzle: the top-left corner, opposite Pause.
+function cornerNotes(y) {
+  if (!notesOn()) return;
+  const r = notesRect = { x: Math.max(safe.l, (W - Math.min(W, 460)) / 2) + 8, y, w: 44, h: 44 };
+  g.save();
+  g.beginPath(); roundRect(g, r.x, r.y, r.w, r.h, 14); g.fillStyle = '#1b1430'; g.fill(); g.strokeStyle = NOTE_COL + 'aa'; g.lineWidth = 2; g.stroke();
+  noteIcon(g, r.x + r.w / 2, r.y + r.h / 2, 13, NOTE_COL);
+  if (keyboard) keyCap('N', r.x + r.w - 5, r.y + r.h - 5, 8);
+  g.restore();
+}
 const whoHand = () => screen === 'play' && !vignette && !intro && hintsOn() && save.runs < 4 && s.status === 'play' && consistent(s.faces, s.known).length === 1;
 function faceStrip(time) {
   const C = consistent(s.faces, s.known), one = C.length === 1 && s.status === 'play';
@@ -1907,8 +2018,8 @@ function dailyMark() {
 function abilityBar(time) {
   g.fillStyle = 'rgba(18,10,38,.88)'; g.beginPath(); roundRect(g, barRect.x - 6, barRect.y - 6, barRect.w + 12, barRect.h + 12, 22); g.fill();
   for (const b of bar) {
-    const col = ABILITY_COLOUR[b.id], isWho = b.id === 'who';
-    const hot = isWho ? s.status === 'play' && (consistent(s.faces, s.known).length === 1 || (mode !== 'case' && s.found - s.chapterStart.found >= (s.chapter === 2 ? 1 : 2))) : ready(s, b.id);
+    const isNotes = b.id === 'notes', col = isNotes ? NOTE_COL : ABILITY_COLOUR[b.id], isWho = b.id === 'who';
+    const hot = isNotes ? false : isWho ? s.status === 'play' && (consistent(s.faces, s.known).length === 1 || (mode !== 'case' && s.found - s.chapterStart.found >= (s.chapter === 2 ? 1 : 2))) : ready(s, b.id);
     const shakeX = nope && nope.id === b.id && nope.t < 0.35 ? Math.sin(nope.t * 60) * 5 * (1 - nope.t / 0.35) : 0;
     const pulse = hot ? 1 + 0.05 * Math.sin(time * 7) : 1;
     g.save(); g.translate(b.x + b.w / 2 + shakeX, b.y + b.h / 2); g.scale(pulse, pulse);
@@ -1916,10 +2027,14 @@ function abilityBar(time) {
     g.fillStyle = hot ? col : 'rgba(255,243,220,.07)'; g.fill();
     g.lineWidth = hot ? 3 : 2; g.strokeStyle = hot ? '#fff3dc' : col + '99'; g.stroke();
     const ink = hot ? INK : col;
-    abilityIcon(g, b.id, 0, -b.h * 0.14, Math.min(b.w, b.h) * 0.24, ink, time);
+    if (isNotes) noteIcon(g, 0, -b.h * 0.14, Math.min(b.w, b.h) * 0.24, ink);
+    else abilityIcon(g, b.id, 0, -b.h * 0.14, Math.min(b.w, b.h) * 0.24, ink, time);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (isWho) {
-      g.font = '800 15px ui-rounded, system-ui, sans-serif'; g.fillStyle = ink; g.fillText(t('who'), 0, b.h * 0.29);
+    // the key that presses each button, for keyboard players (playtest 2026-12-15, beads lab-efst)
+    if (keyboard) keyCap(isWho ? '↵' : isNotes ? 'N' : num(ABILITIES.findIndex(a => a.id === b.id) + 1), -b.w / 2 + 12, -b.h / 2 + 12);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (isWho || isNotes) {
+      g.font = `800 ${isNotes ? 13 : 15}px ui-rounded, system-ui, sans-serif`; g.fillStyle = ink; g.fillText(t(isNotes ? 'notesShort' : 'who'), 0, b.h * 0.29);
     } else {
       const cost = COST[b.id], deadly = cost >= s.life;
       g.font = '800 14px ui-rounded, system-ui, sans-serif'; g.fillStyle = deadly ? '#ff5a4a' : hot ? INK : '#fff3dc';
@@ -2053,6 +2168,7 @@ function lineup(time) {
   });
   for (const p of sfx) if (!p.spent && p.pop === undefined && p.y > viewTop) { g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.col; g.fillRect(p.x, p.y, p.size, p.size); g.globalAlpha = 1; }
   if (rv) return;
+  cornerNotes(safe.t + 12);
   // buttons: back to looking, or name yourself
   const bb = lineupButtons.back, bs = lineupButtons.sure, ok = selected >= 0;
   // an opaque base, so the island's "Who?" button does not show through "That's me!"
@@ -2380,7 +2496,7 @@ $('albumNext').addEventListener('click', () => updateAlbum(albumIndex + 1));
 $('albumBack').addEventListener('click', () => show(albumFrom));
 
 // ---------------------------------------------------------------- menu, pause and cards
-const cardsOn = screens(['menu', 'paused', 'done', 'album', 'share']);
+const cardsOn = screens(['menu', 'paused', 'done', 'album', 'share', 'notes']);
 function show(name) {
   screen = name; cardsOn(name);
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
@@ -2428,8 +2544,16 @@ function bookRow() {
     if (!cell || !book.clientWidth) return;
     const step = cell.getBoundingClientRect().width + 5;
     book.scrollLeft = Math.max(0, (next - 3) * step);
+    bookEdges();
   });
 }
+// Which edge of the case row has more cases beyond it: the style sheet fades that edge.
+function bookEdges() {
+  const book = $('book'), left = book.scrollLeft > 2, right = book.scrollLeft + book.clientWidth < book.scrollWidth - 2;
+  const more = left && right ? 'both' : left ? 'left' : right ? 'right' : '';
+  if (book.dataset.more !== more) book.dataset.more = more;
+}
+$('book').addEventListener('scroll', bookEdges, { passive: true });
 // the pause card's scoring line divides by the chapters of this life (one, two or three)
 const scoringLine = () => { $('scoring').textContent = t('scoring', { base: num(SELF_POINTS), years: t('remainingYears'), rate: num(10), count: num(total()) }); };
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); mus.draw(); };
@@ -2471,13 +2595,20 @@ $('optsButton').addEventListener('click', () => {
   $('menu').classList.toggle('optsOpen', open);
   if (!open) drawGallery();
 });
-const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: id => id === 'pace' ? t('paceNote') : null };
-const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyOptions(); redrawAll(); } }), opts.panel($('pauseOpts'), { ...optWords, only: ['look', 'pace', 'hints'], onChange: () => { applyOptions(); redrawAll(); } })];
+const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: id => id === 'pace' ? t('paceNote') : id === 'notebook' ? t('notebookNote') : null };
+// set_notebook, set_notebook_off and set_notebook_on are read through optWords above.
+const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyOptions(); redrawAll(); } }), opts.panel($('pauseOpts'), { ...optWords, only: ['look', 'pace', 'hints'], onChange: () => { applyOptions(); runSet.hints = opts.get('hints') === 'on'; redrawAll(); } })];
 function redrawAll() { for (const r of redraw) r(); }
+// Another tab changed a setting: the menu shows it at once; a run keeps what it started with (see syncRun).
+addEventListener('storage', e => {
+  if ((e.key !== null && !e.key.startsWith('borrowed:set:')) || screen !== 'menu') return;
+  applyOptions(); redrawAll();
+});
 let pausedFrom = 'play';
 function pause() {
   if ((screen !== 'play' && screen !== 'lineup' && screen !== 'puzzle') || paused) return;
   pausedFrom = screen; paused = true; finger = null;
+  $('notesOpen').hidden = !notesOn();
   cardsOn('paused'); $('pause').style.display = 'none'; snd.hold();
   showPowers(); // tick() does not run while paused, so the powers leave the tab order here
 }
@@ -2498,14 +2629,129 @@ function leaveRun() {
   paused = false; snd.release(); s = null; pz = null; show('menu');
 }
 $('toMenu').addEventListener('click', leaveRun);
+
+// ---------------------------------------------------------------- the notebook
+// A record of what the player has seen in this chapter, read from the run itself (nothing new is stored): the clues
+// held, the six faces with the clue that rules each one out (the face row already crosses them out), and each memory
+// with its photographs. A photograph is marked true only once the game has shown it true (a wrong tap, or the memory
+// solved) and as the lie only once the lie has torn. It never compares an unsolved photograph with anything.
+// It opens over a paused game, so the candle stands still exactly as it does on the pause card.
+const noteCanvas = (w, h, paint, label = '', scale = 3) => {
+  const c = document.createElement('canvas');
+  c.width = w * scale; c.height = h * scale;
+  // a picture that says something carries its words; a decoration is hidden from readers
+  if (label) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', label); } else c.setAttribute('aria-hidden', 'true');
+  const x = c.getContext('2d'); x.scale(scale, scale); paint(x);
+  return c;
+};
+const LOCK_POWER = { push: 'push', leap: 'leap', dark: 'glow', rewind: 'rewind' };
+const kindName = d => t(`kind${d}`), valName = (d, v) => t(`val${d}_${v}`);
+function drawNotes() {
+  const model = noteModel(s, orbSeen, preview);
+  $('notesClues').replaceChildren(...model.clues.map((v, d) => noteCanvas(44, 44, c => {
+    if (v !== null) { value(c, d, v, 22, 22, 20, 0); return; }
+    c.beginPath(); c.arc(22, 22, 19, 0, TAU); c.fillStyle = 'rgba(255,243,220,.08)'; c.fill();
+    c.setLineDash([4, 4]); c.strokeStyle = 'rgba(255,233,168,.5)'; c.lineWidth = 2; c.stroke(); c.setLineDash([]);
+    kindIcon(c, d, 22, 22, 10, 'rgba(255,233,168,.45)');
+  }, v !== null ? t('notesClueA', { kind: kindName(d), what: valName(d, v) }) : t('notesClueNoneA', { kind: kindName(d) }))));
+  $('notesFit').textContent = t('notesFit', { n: num(model.fit), total: num(FACES) });
+  $('notesFaces').replaceChildren(...model.faces.map(({ face, out, why }, i) => noteCanvas(48, 66, c => {
+    portrait(c, face, 1, 1, 46, 46, i, { age: s.chapter, dim: out });
+    if (!out) return;
+    c.strokeStyle = '#ff8c80'; c.lineWidth = 3; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(5, 43); c.lineTo(43, 5); c.stroke();
+    // under a crossed-out face: the kinds in which it differs from a clue held
+    why.forEach((d, k) => kindIcon(c, d, 24 + (k - (why.length - 1) / 2) * Math.min(15, 46 / why.length), 57, why.length > 3 ? 5 : 6.5, BAD));
+  }, t('notesFaceA', { n: num(i + 1), what: face.map((v, d) => valName(d, v)).join(', ') }) + ' ' + (out ? t('notesOutA', { why: why.map(kindName).join(', ') }) : t('notesInA')))));
+  // Only a solved memory shows its photographs. One left for later says to walk back: the notebook never saves the walk.
+  $('notesMemories').replaceChildren(...model.memories.map(m => {
+    const power = LOCK_POWER[m.lock];
+    const row = document.createElement('div'); row.className = 'note-memory'; row.dataset.lock = m.lock;
+    const head = document.createElement('div'); head.className = 'head';
+    const name = document.createElement('span'), state = document.createElement('small');
+    name.textContent = power ? t('power_' + power) : t('findOpen');
+    state.textContent = m.state === 'solved' ? (m.how === 'plain' ? t('memoryTaken') : m.how === 'shown' ? t('notesShown') : t('notesFound'))
+      : m.state === 'now' ? t('notesNow') : m.state === 'later' ? t('notesWaiting') : t('notesUnseen');
+    row.dataset.state = m.state;
+    head.append(noteCanvas(30, 30, c => {
+      if (power) abilityIcon(c, power, 15, 15, 11, ABILITY_COLOUR[power]);
+      else { c.beginPath(); c.arc(15, 15, 9, 0, TAU); c.fillStyle = GOOD; c.fill(); c.strokeStyle = INK; c.lineWidth = 2; c.stroke(); }
+    }), name, state);
+    row.append(head);
+    if (m.state !== 'solved') {
+      // the kinds its orb showed on the island, and nothing more
+      if (m.kinds.length) {
+        const kindsEl = noteCanvas(m.kinds.length * 24, 22, c => m.kinds.forEach((d, k) => kindIcon(c, d, 12 + k * 24, 11, 8, CREAM)), t('notesKindsA', { kinds: m.kinds.map(kindName).join(', ') }));
+        kindsEl.className = 'kinds'; kindsEl.dataset.kinds = m.kinds.join(''); head.append(kindsEl);
+      }
+      return row;
+    }
+    const z = s.spots[m.at].puzzle;
+    const photos = document.createElement('div'); photos.className = 'note-photos';
+    m.photos.forEach(ph => {
+      const fr = z ? z.frags[ph.i] : ph, mark = ph.mark;
+      const fig = document.createElement('figure'), cap = document.createElement('figcaption');
+      fig.className = mark; fig.dataset.mark = mark;
+      cap.textContent = mark === 'true' ? t('notesTrue') : t('notesLie');
+      const what = ph.dims.map((d, k) => valName(d, ph.vals[k])).join(', ');
+      fig.append(noteCanvas(96, 96, c => {
+        photo(fr, 4, 2, 88, 88, 0, mark === 'true' ? '#fff0ac' : '#e8d8b9', c);
+        if (mark === 'lie') {
+          c.beginPath(); roundRect(c, 4, 2, 88, 88, 7); c.fillStyle = 'rgba(13,9,28,.55)'; c.fill();
+          cross(48, 44, 18, WRONG_RED, 5, c);
+        } else trueMark(16, 14, 10, c);
+        // the seal stays clear over the dimmed lie; it is crossed only on the photograph that lied
+        if (ph.seal !== null) sealMark(ph.seal, 76, 72, 12, ph.crossed, c);
+      }, t('notesPhotoA', { n: num(ph.i + 1), what: ph.never ? t('notesNeverA', { what }) : what }) + (ph.seal === null ? '' : ' ' + t(ph.crossed ? 'notesSealOutA' : 'notesSealA', { seal: t(`seal${ph.seal}`) }))), cap);
+      photos.append(fig);
+    });
+    row.append(photos);
+    return row;
+  }));
+}
+function openNotes() {
+  if (!s || !notesOn() || notesFrom) return;
+  const from = paused ? 'pause' : 'game';
+  if (!paused) pause();
+  if (!paused) return; // nothing to pause here (a chapter card, the reveal)
+  notesFrom = from;
+  // A touch on the bar's button is followed by a click at the same point, where Back now is: that click is dropped.
+  // (Only for a press that opened it: N and the Pause button leave no such click behind.)
+  if (performance.now() - lastDown < 100 && !from.startsWith('pause')) swallowClick = performance.now() + 800;
+  drawNotes();
+  cardsOn('notes');
+  $('notesCard').scrollTop = 0; $('notesCard').focus({ preventScroll: true });
+  rec.event('notebook', { from: pausedFrom, via: from, found: s.found });
+  updateGuide();
+}
+function closeNotes() {
+  if (!notesFrom) return;
+  const from = notesFrom; notesFrom = null;
+  if (from === 'pause') { cardsOn('paused'); $('notesOpen').focus({ preventScroll: true }); }
+  else { $('notesCard').blur(); resume(); }
+  updateGuide();
+}
+$('notesOpen').addEventListener('click', openNotes);
+$('notesBack').addEventListener('click', closeNotes);
 $('again').addEventListener('click', () => begin(mode === 'daily' ? 'daily' : 'case', mode === 'case' && s && !solvedRun(s) ? caseN : 0));
 $('doneMenu').addEventListener('click', () => { s = null; show('menu'); });
 onLeave(pause);
 addEventListener('keydown', e => {
   if (!keyboard) { keyboard = true; resize(); updateGuide(true); }
   if (onControl(e)) return; // Enter on Pause pauses: it never opens the lineup
+  if (notesFrom) { // the notebook is open: its own keys only
+    if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'n' || e.key === 'N') { e.preventDefault(); if (!e.repeat) closeNotes(); }
+    else {
+      const dy = { ArrowDown: 60, ArrowUp: -60, PageDown: 400, PageUp: -400, ' ': 400 }[e.key];
+      if (dy) { e.preventDefault(); $('notesCard').scrollBy(0, dy); }
+    }
+    return;
+  }
+  // a key held down to close the notebook (or anything else) must not go on to close what is under it
+  if (e.repeat && ['Escape', 'Backspace', 'n', 'N'].includes(e.key)) { e.preventDefault(); return; }
   if (e.key === '?') { updateGuide(true); return; } // help must never buy a Reveal
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
+  if ((e.key === 'n' || e.key === 'N') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && notesOn()) { openNotes(); return; }
   if (paused) return;
   if (screen === 'lineup') {
     if (e.key === 'Backspace') { screen = 'play'; selected = -1; }
@@ -2582,6 +2828,9 @@ window.borrowedState = () => ({
   waiting: s ? s.spots.filter(p => p.puzzle && p.puzzle.seen && !p.taken).map(p => p.lock) : [],
   liesWon: s?.puzzles ? { ...s.puzzles } : null,
   tile: T, viewTop, viewBottom, mapX, cam, touched, dailyMark: dailyDrawn,
+  notes: { on: notesOn(), open: !!notesFrom, from: notesFrom, corner: !paused && (screen === 'lineup' || screen === 'puzzle') && notesRect ? centre(notesRect) : null },
+  burn: s ? s.burn : 0, lightRing: lightRing(), bookMore: $('book').dataset.more ?? '',
+  floats: sfx.filter(p => p.spent).map(p => ({ spent: p.spent, x: Math.round(p.x), y: Math.round(p.y) })), keyboard,
   galleryCells: screen === 'menu' ? galleryCells.map(c => ({ id: c.id, found: c.found, x: Math.round(c.x), y: Math.round(c.y), r: Math.round(c.r) })) : [],
   galleryPick, albumPage: screen === 'album' ? albumIndex : null,
   tip: nope ? { key: nope.key, tx: nope.at ? nope.at.x : null, ty: nope.at ? nope.at.y : null } : null,

@@ -251,9 +251,15 @@ export function makeRival(def, deadline, ghost = null) {
   return r;
 }
 function rivalRand(r) { r.r = (r.r + 0x6D2B79F5) | 0; let t = Math.imul(r.r ^ r.r >>> 15, 1 | r.r); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
-// One tick. `clock` is the level's clock, `mine` how many the player has fixed. Returns what happened: 'hurry', 'fixed', a gag, or null.
-export function stepRival(r, dt, clock, mine) {
+// One tick. `clock` is the level's clock, `mine` how many the player has fixed, `tick` the clock as a count of sim steps. Returns what happened: 'hurry', 'fixed', a gag, or null.
+export function stepRival(r, dt, clock, mine, tick = 0) {
   const was = r.n;
+  if (r.ghost?.ticks) { // a tick link: whole sim steps, so the friend fixes on exactly the step they did (no rounding)
+    const g = r.ghost.ticks;
+    while (r.n < g.length && tick >= g[r.n]) r.n++;
+    r.p = r.n + (r.n < g.length ? Math.max(0, tick - (g[r.n - 1] ?? 0)) / (g[r.n] - (g[r.n - 1] ?? 0)) : 0);
+    return r.n > was ? 'fixed' : null;
+  }
   if (r.ghost) { while (r.n < r.ghost.length && clock >= r.ghost[r.n]) r.n++; r.p = r.n + (r.n < r.ghost.length ? Math.max(0, clock - (r.ghost[r.n - 1] ?? 0)) / (r.ghost[r.n] - (r.ghost[r.n - 1] ?? 0)) : 0); return r.n > was ? 'fixed' : null; }
   if (r.stall > 0) { r.stall -= dt; if (r.stall <= 0) r.gag = null; return null; }
   if (clock >= r.next) {
@@ -275,12 +281,46 @@ export const raceText = (n, times) => `${n}.${times.map((t, i) => Math.max(1, Ma
 // of, every move at the thumb's top speed) needs at least 1.4 x this floor and 0.57 s between repairs, so no
 // person's run is refused; a forged link can still be anything above the floor. This bounds a forgery; it proves nothing.
 export const RACE_FLOOR = { total: 0.45, gap: 0.4 };
+// The second link format (2026-12-22, lab-8t2w). The first rounds every gap to a tenth of a second, so the friend's
+// stand-in could finish up to 0.05 s before or after the run it stands for, and a slower player could beat a faster one.
+// This one counts whole sim steps (RACE_HZ a second), so the stand-in fixes each item on the very step the friend did:
+//   t<level>.<pace>.<steps between one fixed and the next, base 36, joined by '-'>      for example t8.s.5k-2a-...
+// pace is the Night market setting the run was played on ('s' standard, 'r' rising), so both racers get the same level.
+// No race level is in the Night market today, so it changes nothing yet. A first-format link keeps its meaning: it never
+// starts with 't', and raceFrom reads it exactly as before. A tie goes to the friend, who ran it first.
+export const RACE_HZ = 60;
+export const raceTicksText = (n, ticks, pace = 'standard') => `t${n}.${pace === 'rising' ? 'r' : 's'}.${ticks.map((t, i) => Math.max(1, t - (ticks[i - 1] ?? 0)).toString(36)).join('-')}`;
+const RACE_V1 = /^(\d{1,2})\.([0-9a-z]{1,3}(?:-[0-9a-z]{1,3}){0,60})$/, RACE_V2 = /^t(\d{1,2})\.([sr])\.([0-9a-z]{1,3}(?:-[0-9a-z]{1,3}){0,60})$/;
+// Which format a finished run's link is written in. A tick race gives both racers RACE_HEARTS hearts, so a tick link is
+// made only from a run that rule can replay: its own steps for every repair (each agreeing with its time), and fewer
+// walk-offs than RACE_HEARTS (a run saved by the horseshoe's extra heart cannot be repeated on three). Any other run
+// is written in the first format from its times, as before tick links.
+export const RACE_HEARTS = 3;
+export function raceLinkText(n, run, pace = 'standard') {
+  const def = levelDef(n, pace), need = def?.goal?.fix, { ticks, times, lost = 0 } = run ?? {};
+  if (!def?.rival || !Array.isArray(times) || times.length < need || !times.slice(0, need).every(Number.isFinite)) return '';
+  const whole = Array.isArray(ticks) && ticks.length >= need && ticks.slice(0, need).every((k, i) => Number.isInteger(k) && Math.abs(k / RACE_HZ - times[i]) < 1 / RACE_HZ);
+  return whole && lost < RACE_HEARTS ? raceTicksText(n, ticks.slice(0, need), pace) : raceText(n, times.slice(0, need));
+}
 export function raceFrom(text) {
-  const m = /^(\d{1,2})\.([0-9a-z]{1,3}(?:-[0-9a-z]{1,3}){0,60})$/.exec(text ?? ''); if (!m) return null;
+  if (typeof text !== 'string') return null; // a stored or hand-made value of another type is no link
+  const v2 = RACE_V2.exec(text);
+  if (v2) {
+    const pace = v2[2] === 'r' ? 'rising' : 'standard', def = levelDef(Number(v2[1]), pace); if (!def?.rival) return null;
+    let t = 0; const ticks = v2[3].split('-').map(v => (t += parseInt(v, 36))), times = ticks.map(k => k / RACE_HZ);
+    return raceHumanly(def, times) ? { n: def.n, times, ticks, pace } : null;
+  }
+  const m = RACE_V1.exec(text ?? ''); if (!m) return null;
   const def = levelDef(Number(m[1])); if (!def?.rival) return null;
   let t = 0; const times = m[2].split('-').map(v => { t += parseInt(v, 36); return t / 10; });
   const humanly = t / 10 >= def.stars[0] * RACE_FLOOR.total - 1e-9 && times.every((v, i) => i === 0 || v - times[i - 1] >= RACE_FLOOR.gap - 1e-9); // the first repair has no handoff before it
   return times.length === def.goal.fix && times.every((v, i) => v > (times[i - 1] ?? 0)) && t / 10 <= def.goal.time + 1 && humanly ? { n: def.n, times } : null;
+}
+// The same bounds as a first-format link: every item of the goal, in order, inside the level's clock, no faster than a thumb.
+function raceHumanly(def, times) {
+  const total = times.at(-1);
+  return times.length === def.goal.fix && times.every((v, i) => v > (times[i - 1] ?? 0)) && total <= def.goal.time + 1
+    && total >= def.stars[0] * RACE_FLOOR.total - 1e-9 && times.every((v, i) => i === 0 || v - times[i - 1] >= RACE_FLOOR.gap - 1e-9);
 }
 
 export function starsFor(def, secs) {

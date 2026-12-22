@@ -13,12 +13,15 @@ body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.4 'Gill 
 button { color:inherit; font:inherit; cursor:pointer; min-height:44px; touch-action:manipulation }
 button:focus-visible,canvas:focus-visible { outline:2px solid var(--spot); outline-offset:3px }
 #folio { width:min(100%,550px); height:100svh; margin:auto; padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 16px); display:flex; flex-direction:column; }
-header { display:flex; align-items:center; border-bottom:1px solid var(--ink); padding:0 0 6px; gap:10px }
+header { display:flex; align-items:center; border-bottom:1px solid var(--ink); padding:0 0 6px; gap:6px }
+.brand { margin-right:4px }
 .brand { font-weight:750; font-size:13px; letter-spacing:.24em; text-transform:uppercase }
 .emblem { width:17px; height:21px; border:1.5px solid var(--ink); border-radius:80% 10% 80% 10%; transform:rotate(-14deg); position:relative }
 .emblem::after { content:''; position:absolute; width:1px; height:19px; background:var(--ink); left:7px; transform:rotate(35deg) }
-#today { margin-left:auto; background:transparent; border:1px solid var(--line); border-radius:2px; padding:4px 12px; font-size:13px; letter-spacing:.08em; text-transform:uppercase; min-height:40px }
+#today { background:transparent; border:1px solid var(--line); border-radius:2px; padding:4px 12px; font-size:13px; letter-spacing:.08em; text-transform:uppercase; min-height:40px }
 #today[aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
+#book { background:transparent; border:0; width:44px; padding:0; display:grid; place-items:center }
+#today { margin-left:auto }
 #pause { background:transparent; border:0; width:44px; display:grid; place-items:center }
 #pause span { height:14px; width:12px; border-left:3px solid; border-right:3px solid }
 #pause:disabled { visibility:hidden }
@@ -32,13 +35,17 @@ h1,h2 { font:normal clamp(42px,8svh,66px)/1.05 'Baskerville','Palatino',Georgia,
 #board { display:block; width:min(100cqw,94.7368cqh); height:auto; aspect-ratio:360 / 380; touch-action:none; user-select:none; -webkit-user-select:none }
 footer { border-top:1px solid var(--ink); padding-top:10px; }
 #controls { display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:8px }
-#count { font:normal 22px/1.2 'Baskerville','Palatino',Georgia,serif; }
-#feedback { display:block; color:var(--spot); font-size:14px }
+#count { font:normal 22px/1.2 'Baskerville','Palatino',Georgia,serif; white-space:nowrap }
+#feedback,#verdict { display:block; color:var(--spot); font-size:14px; word-spacing:.08em; font-kerning:none }
+#shelf-key { word-spacing:.08em }
+#verdict:empty,#feedback:empty { display:none }
+#verdict.good { color:var(--ink); font-weight:700 }
 #folio .kit-keys:not(.assist) { position:static; transform:none; margin:4px 0; background:var(--wash); color:var(--ink) }
 #folio .kit-keys[hidden] { display:none }
 #won { display:flex; gap:8px }
 #share { border:1px solid var(--ink); background:transparent; padding:10px 14px; border-radius:2px }
-#share[hidden] { display:none }
+#share[hidden],#again[hidden] { display:none }
+#again { border:1px solid var(--ink); background:transparent; width:44px; padding:0; border-radius:2px; font-size:20px }
 #next,#resume { border:0; background:var(--ink); color:var(--paper); padding:10px 16px; border-radius:2px }
 #marks { display:flex; gap:3px; margin:12px 0 3px }
 #marks[hidden] { display:none }
@@ -49,12 +56,32 @@ footer { border-top:1px solid var(--ink); padding-top:10px; }
 #status { color:var(--spot); font-size:13px; margin:3px 0 0 }
 #status:empty { display:none }
 #paused { display:none; position:fixed; inset:0; background:#151e1bb0; padding:18px; align-items:center; justify-content:center }
-#paused.on { display:flex }
+#paused.on,#shelf.on { display:flex }
+#shelf { display:none; position:fixed; inset:0; background:#151e1bb0; padding:12px; align-items:center; justify-content:center }
+.sheet { max-height:100%; overflow:auto }
+#shelf .sheet { padding:16px }
+#shelf h2 { font-size:34px; margin:4px 0 10px }
+#grid { display:grid; grid-template-columns:repeat(6,1fr); gap:5px }
+#grid button { min-height:52px; padding:4px 0 2px; background:var(--wash); border:1px solid var(--line); border-radius:2px; display:grid; gap:0; place-items:center; font:15px/1 'Baskerville','Palatino',Georgia,serif }
+#grid button small { font:11px/1 'Gill Sans',system-ui,sans-serif; color:var(--spot); min-height:11px; letter-spacing:.05em }
+#grid button.now { border:2px solid var(--spot) }
+#grid button.done { background:var(--paper); border-color:var(--ink) }
+#grid button:disabled { opacity:.38; cursor:default }
+#shelf-key { margin:10px 0; font-size:13px; color:var(--soft) }
+#more { margin-top:10px }
+#more summary { cursor:pointer; min-height:44px; display:flex; align-items:center; padding:0 10px; border:1px solid var(--line); background:var(--wash) }
+#options .setting { margin:10px 0 0; font-size:13px }
+#options .setting b { font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:11px; color:var(--soft) }
+#options .setting button { min-height:40px; padding:6px 12px; margin:4px 6px 0 0; background:transparent; border:1px solid var(--line); border-radius:2px }
+#options .setting button.on { background:var(--ink); color:var(--paper); border-color:var(--ink) }
+#options .setting small { color:var(--soft) }
 .sheet { width:min(340px,100%); background:var(--paper); border:1px solid var(--ink); padding:22px; box-shadow:0 10px 40px #12201744 }
-.sheet h2 { font-size:42px; margin:12px 0 20px }
+.sheet h2 { font-size:38px; margin:8px 0 14px }
 .actions { display:grid; gap:8px }
 .actions button { background:var(--wash); border:1px solid var(--line); padding:10px }
 #won:not(.on) { display:none }
+/* Narrow phones: the result and its buttons stack when they do not fit on one row (the daily row has Share and Plates). */
+@media(max-width:419px) { #controls { flex-wrap:wrap } #count { font-size:20px } #next,#share { padding:10px 12px } }
 #won { position:relative }
 @media(max-height:480px) { #folio { padding-top:0; padding-bottom:2px } #heading { margin-top:4px } h1 { font-size:26px } #latin { display:none } #marks { margin:2px 0 } header { padding:0 } footer { padding-top:0 } }
 @media(orientation:landscape) and (max-height:480px) and (min-width:530px) {
@@ -75,14 +102,15 @@ footer { border-top:1px solid var(--ink); padding-top:10px; }
 </head>
 <body>
 <main id="folio">
-<header><span class="emblem" aria-hidden="true"></span><span class="brand" lang="en" data-i18n="brand">Podwire</span><button id="today" aria-pressed="false" data-i18n="today">Today</button><button id="pause" aria-label="Pause" data-i18n-aria="pause"><span aria-hidden="true"></span></button></header>
+<header><span class="emblem" aria-hidden="true"></span><span class="brand" lang="en" data-i18n="brand">Podwire</span><button id="today" aria-pressed="false" data-i18n="today">Today</button><button id="book" aria-label="Plates" data-i18n-aria="plates"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 6.5C10 5 7 4.6 4 5v13c3-.4 6 0 8 1.5 2-1.5 5-1.9 8-1.5V5c-3-.4-6 0-8 1.5zM12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button><button id="pause" aria-label="Pause" data-i18n-aria="pause"><span aria-hidden="true"></span></button></header>
 <div id="heading"><div class="plate" id="number"></div><h1 id="species"></h1><p id="latin"></p></div>
 <div id="stage"><canvas id="board" width="360" height="380" data-i18n-aria="board" aria-label="Pull a marked section of wire down, then release to open the hanging seed pods."></canvas></div>
 <footer>
-<div id="controls"><div><span id="count" role="status"></span><span id="feedback" role="status"></span></div><div id="won"><button id="share" hidden data-i18n="share">Share</button><button id="next">Next plate →</button></div></div>
+<div id="controls"><div><span id="count" role="status"></span><span id="feedback" role="status"></span><span id="verdict" role="status"></span></div><div id="won"><button id="share" hidden data-i18n="share">Share</button><button id="again" hidden aria-label="Play this plate again" data-i18n-aria="retryPlate">↻</button><button id="next">Next plate →</button></div></div>
 <div id="marks" aria-hidden="true"></div><p role="status" id="status"></p>
 </footer></main>
-<div id="paused" role="dialog" aria-modal="true" aria-labelledby="pause-title"><div class="sheet"><div class="plate" lang="en">Podwire</div><h2 id="pause-title" data-i18n="paused">Paused</h2><div class="actions"><button id="resume" data-i18n="resume">Resume</button><button id="retry" data-i18n="restart">Restart plate</button><button id="sound"></button><button id="music"></button><button id="lang" data-i18n="otherLang">Türkçe</button></div></div></div>
+<div id="paused" role="dialog" aria-modal="true" aria-labelledby="pause-title"><div class="sheet"><div class="plate" lang="en">Podwire</div><h2 id="pause-title" data-i18n="paused">Paused</h2><div class="actions"><button id="resume" data-i18n="resume">Resume</button><button id="retry" data-i18n="restart">Restart plate</button><button id="sound"></button><button id="music"></button><button id="lang" data-i18n="otherLang">Türkçe</button></div><details id="more"><summary data-i18n="options">Options</summary><div id="options"></div></details></div></div>
+<div id="shelf" role="dialog" aria-modal="true" aria-labelledby="shelf-title"><div class="sheet"><div class="plate" id="shelf-sum"></div><h2 id="shelf-title" data-i18n="bookTitle">The plates</h2><div id="grid"></div><p id="shelf-key"></p><div class="actions"><button id="shelf-close" data-i18n="close">Close</button></div></div></div>
 <script type="module" src="./main.js"></script>
 <script type="module" src="../../kit/visit.js"></script>
 <script src="/notes/button.js" defer></script>

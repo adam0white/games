@@ -469,6 +469,131 @@ async function run(name, engine, device, localizationOnly = false) {
     assert.match(await page.innerText('#endLine'), /Missing · Pudding/);
     await page.locator('#endStars span').last().evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
     await shot('one-star');
+    // The missed duckling is drawn on the card beside its name (lab-hq6e).
+    assert.equal(await page.locator('#endLine .missed canvas.faces').getAttribute('data-count'), '1', 'one missed duckling is pictured');
+    assert.ok(await page.locator('#endLine .missed canvas.faces').evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 220 && d[i + 1] > 180 && d[i + 2] < 140) n++; return n > 60; }), 'the missed duckling picture has a yellow bird in it');
+    {
+      // Edge marks (lab-hq6e): none for a bird in view; one for the mother when the picture leaves her; off by the setting and by ?hint=0.
+      const marks = async () => (await state(page)).edge;
+      const forMom = async () => (await marks()).filter(m => m.who === 'mom');
+      await goto('?level=4');
+      await step('Edge marks: start stage 4', () => tap(page, '#play'));
+      const vp = page.viewportSize();
+      assert.deepEqual(await forMom(), [], 'no edge mark for a mother in view');
+      await step('Edge mark below for the mother out of view', async () => {
+        await page.evaluate(() => window.ducklingsLook(2.5));
+        await until(page, () => window.ducklingsState().edge.some(m => m.who === 'mom' && m.dir === 'down'), 'a mark for the mother on the bottom edge', 4000);
+        const [m] = await forMom();
+        assert.ok(m.x - m.r >= 96 && m.x + m.r <= vp.width && m.y + m.r <= vp.height && m.y > vp.height - 90, `the mark sits on the bottom edge, clear of Quack (${JSON.stringify(m)})`);
+        // The duckling the peep cue points at has no mark while that cue shows; wait for one.
+        await until(page, () => window.ducklingsState().edge.some(d => d.who === 'duck' && d.dir === 'down'), 'a smaller mark for a waiting duckling below', 8000);
+        const ducks = (await marks()).filter(d => d.who === 'duck');
+        assert.ok(ducks.length >= 1 && ducks.every(d => d.r < m.r), 'waiting ducklings out of view get smaller marks');
+        // Her brown feathers are drawn inside the mark.
+        assert.ok(await page.locator('#c').evaluate((canvas, m) => {
+          const k = canvas.width / innerWidth, p = canvas.getContext('2d').getImageData(Math.round((m.x - 8) * k), Math.round((m.y - 10) * k), Math.round(16 * k), Math.round(20 * k)).data;
+          for (let i = 0; i < p.length; i += 4) if (p[i] > p[i + 1] + 20 && p[i + 1] > p[i + 2] + 15 && p[i] < 190) return true;
+          return false;
+        }, m), 'the mother is drawn in her mark');
+        await shot('edge-mother-below');
+      });
+      await step('Edge mark above for the mother out of view', async () => {
+        await page.evaluate(() => window.ducklingsLook(-2.5));
+        await until(page, () => window.ducklingsState().edge.some(m => m.who === 'mom' && m.dir === 'up'), 'a mark for the mother on the top edge', 4000);
+        const [m] = await forMom();
+        assert.ok(m.y - m.r >= 86 && m.y < 160, `the mark sits under the counts (${JSON.stringify(m)})`);
+        await shot('edge-mother-above');
+        await page.evaluate(() => window.ducklingsLook(0));
+        await until(page, () => !window.ducklingsState().edge.some(m => m.who === 'mom'), 'the mark goes when she is back in view', 4000);
+      });
+      await step('Edge mark for a duckling she swam past', async () => {
+        // Swim up past the first waiting duckling without fetching it, then move the picture so both are below the screen.
+        const first = (await state(page)).waitingDucks.reduce((a, b) => a.y < b.y ? a : b);
+        await page.keyboard.down('ArrowUp');
+        await until(page, ([id, y]) => { const st = window.ducklingsState(); return st.mom.y > y + .3 || !st.waitingDucks.some(d => d.id === id); }, 'she swims past the first duckling', 10000, [first.id, first.y]);
+        await page.keyboard.up('ArrowUp');
+        let st = await state(page);
+        assert.ok(st.waitingDucks.some(d => d.id === first.id) && st.mom.y > first.y + .3, `the first duckling is still waiting behind her (${JSON.stringify(st.mom)})`);
+        await page.evaluate(() => window.ducklingsLook(2.5));
+        await until(page, id => window.ducklingsState().edge.some(m => m.who === 'duck' && m.id === id && m.dir === 'down'), 'a mark on the bottom edge for the duckling behind her', 8000, first.id);
+        st = await state(page);
+        for (const m of st.edge.filter(m => m.who === 'duck')) { const d = st.waitingDucks.find(d => d.id === m.id); assert.ok(d && (d.sy < 0 || d.sy > vp.height), `every duckling mark is for a waiting duckling out of view (${JSON.stringify(m)})`); }
+        await until(page, () => { const el = document.querySelector('#guideLabel'); return !el.hidden && /mother is out of view/.test(el.textContent); }, 'the mother out of view is said for a screen reader', 4000);
+        await shot('edge-duckling');
+        await page.evaluate(() => window.ducklingsLook(0));
+      });
+      await step('Edge marks that would overlap move apart', async () => {
+        // Line her up under a duckling ahead, then move the picture: both marks want the same place on the bottom edge.
+        let st = await state(page);
+        const ahead = st.waitingDucks.filter(d => d.y > st.mom.y + .25 && d.y < st.mom.y + .9).reduce((a, b) => !a || b.y < a.y ? b : a, null);
+        assert.ok(ahead, `a duckling waits ahead of her within reach (${JSON.stringify(st.waitingDucks)})`);
+        const key = ahead.sx > st.mom.sx ? 'ArrowRight' : 'ArrowLeft';
+        await page.keyboard.down(key);
+        await until(page, sx => Math.abs(window.ducklingsState().mom.sx - sx) < 8, 'she lines up under the duckling', 10000, ahead.sx);
+        await page.keyboard.up(key);
+        await page.evaluate(() => window.ducklingsLook(2.5));
+        await until(page, id => { const e = window.ducklingsState().edge; return e.some(m => m.who === 'mom' && m.dir === 'down') && e.some(m => m.who === 'duck' && m.id === id && m.dir === 'down'); }, 'her mark and the duckling mark on the bottom edge together', 8000, ahead.id);
+        st = await state(page);
+        const mom = st.edge.find(m => m.who === 'mom'), duck = st.edge.find(m => m.id === ahead.id), d = st.waitingDucks.find(d => d.id === ahead.id);
+        assert.ok(Math.abs(st.mom.sx - d.sx) < mom.r + duck.r, `the two birds are closer side to side than two marks are wide (${st.mom.sx}, ${d.sx})`);
+        const row = st.edge.filter(m => m.dir === 'down');
+        for (const a of row) for (const b of row) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= a.r + b.r, `marks do not overlap (${JSON.stringify(row)})`);
+        assert.ok(row.every(m => m.x - m.r >= 96 && m.x + m.r <= vp.width), `moved marks stay clear of Quack and on the screen (${JSON.stringify(row)})`);
+        await page.evaluate(() => window.ducklingsLook(0));
+        // A retry puts the picture back even if a check forgot to.
+        await page.evaluate(() => window.ducklingsLook(2.5));
+        await until(page, () => window.ducklingsState().edge.some(m => m.who === 'mom'), 'the picture has left her before the retry', 4000);
+        await tap(page, '#pause');
+        await tap(page, '#pauseRetry');
+        await until(page, () => { const st = window.ducklingsState(); return st.screen === 'play' && !st.paused && st.t < .5 && !st.edge.some(m => m.who === 'mom'); }, 'a retry starts with the mother in view', 6000);
+      });
+      for (const [what, query, key] of [['the Arrows setting', '?level=4', 'off'], ['?hint=0', '?level=4&hint=0', null]]) {
+        if (key) await page.evaluate(v => localStorage.setItem('ducklings:set:arrows', v), key);
+        await goto(query);
+        await step(`No edge marks with ${what}`, async () => {
+          await tap(page, '#play');
+          await page.evaluate(() => window.ducklingsLook(2.5));
+          await sleep(300);
+          assert.deepEqual(await marks(), [], `no marks with ${what}`);
+        });
+        await page.evaluate(() => localStorage.removeItem('ducklings:set:arrows'));
+      }
+      await goto('?level=1');
+      await step('A throw while drawing a mark leaves the pond drawing and the result saved', async () => {
+        const homeBefore = (await save()).home;
+        await tap(page, '#play');
+        await page.evaluate(() => { window.ducklingsEdgeThrow(1); window.ducklingsLook(2.5); });
+        await until(page, () => window.ducklingsState().edgeBroken === true, 'the injected throw is caught and the marks turn off', 4000);
+        await page.evaluate(() => window.ducklingsLook(0));
+        assert.deepEqual(await marks(), [], 'no marks after a failed draw');
+        // No clip is left on the pond: she is drawn at her place (far from the mark's place), and she is drawn again after she moves.
+        const feathers = () => page.locator('#c').evaluate(canvas => {
+          const { mom } = window.ducklingsState(), k = canvas.width / innerWidth;
+          const p = canvas.getContext('2d').getImageData(Math.round(mom.sx * k) - 10, Math.round(mom.sy * k) - 10, 20, 20).data;
+          for (let i = 0; i < p.length; i += 4) if (p[i] > p[i + 1] + 20 && p[i + 1] > p[i + 2] + 15 && p[i] < 190) return true;
+          return false;
+        });
+        await until(page, () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))), 'two more frames');
+        assert.ok(await feathers(), 'the mother is drawn after the failed mark');
+        let st = await state(page);
+        const y0 = st.mom.y;
+        await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+        await until(page, y => window.ducklingsState().mom.y > y + .1, 'she swims on after the failed mark', 6000, y0);
+        if (!(await state(page)).over) assert.ok(await feathers(), 'the mother is drawn at her new place');
+        await end();
+        assert.equal((await state(page)).over, 'nest');
+        assert.ok((await save()).home > homeBefore, 'the result after a failed mark is saved');
+      });
+      // The setting is on the card, and each run records it.
+      await goto('');
+      await page.locator('#settingsOpen').tap();
+      assert.equal(await page.locator('#settingsPanel button', { hasText: /^On$/ }).getAttribute('aria-pressed'), 'true', 'Arrows is On by default');
+      await assertTargets(page);
+      if (!process.env.VISUAL_ONLY) { // recording is off in a visual-only run
+        assert.ok(sent.some(body => JSON.stringify(body).includes('"arrows":"on"')), 'a run start records arrows: on');
+        assert.ok(sent.some(body => JSON.stringify(body).includes('"arrows":"off"')), 'a run start records arrows: off');
+      }
+    }
     await goto('?level=5');
     await tap(page, '#play');
     assert.equal((await state(page)).lesson, 'car');
@@ -530,6 +655,7 @@ async function run(name, engine, device, localizationOnly = false) {
     await end();
     assert.equal((await state(page)).why, 'dusk');
     assert.match(await page.locator('#starTip .hold').getAttribute('aria-label'), /finger down ahead/, 'a clock loss shows the held-finger tip');
+    assert.equal(await page.locator('#endLine .missed canvas.faces').getAttribute('data-count'), String((await state(page)).total - (await state(page)).arrived), 'a lost stage pictures each duckling that did not get home');
     await shot('clock-tip');
     // Retry from the pause menu restarts the same swim.
     // The purple weed shows what it does on its own stage (testers never learned it, 2026-12-15).

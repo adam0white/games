@@ -1,5 +1,6 @@
 // Seed Sling's page: input, drawing, sound, cards and saves. Every rule lives in sim.js.
 import { DT, RADIUS, MAX_PULL, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
+import { openTo, watch, why, widen, betterRun, mainCause, replayThrow } from './page-notes.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { clubScore } from '../kit/club.js';
@@ -60,6 +61,19 @@ function keep() {
   writeJson('sling-gardens', prog);
 }
 const open = () => Math.max(prog.at, Math.min(save.level, LEVELS - 1));   // the furthest garden that may be played
+// Each garden's best finish (2026-12-22, a new key): `sling-bests` = { v: 1, g: { <garden key>: [seeds, seconds] } }, fewest
+// seeds first, then the shorter time. Keyed by the garden's name in levels.js, so more gardens never move an entry.
+// Practice runs never write it.
+const bestsRead = () => { const b = readJson('sling-bests', {}), out = {}; if (b?.g && typeof b.g === 'object') for (const [k, v] of Object.entries(b.g)) if (/^[a-z]{1,16}$/.test(k) && Array.isArray(v) && Number.isInteger(v[0]) && v[0] > 0 && Number.isFinite(v[1]) && v[1] >= 0) out[k] = [v[0], Math.floor(v[1])]; return out; };
+const bests = bestsRead();
+function keepBest(key, seeds, secs) {
+  const run = [seeds, Math.floor(secs)], now = bestsRead();
+  for (const [k, v] of Object.entries(now)) if (betterRun(v, bests[k])) bests[k] = v;   // another tab may have written
+  const had = !!bests[key], isNew = betterRun(run, bests[key]);   // had: after the other tabs' bests are in
+  if (isNew) bests[key] = run;
+  writeJson('sling-bests', { v: 1, g: bests });
+  return isNew && had;   // a first finish is a best, but not a NEW best
+}
 const starSum = () => prog.g.reduce((a, b) => a + b, 0);
 
 const snd = sound({ on: () => save.sound, music: { preset: 'flute', bpm: 76, key: -2, volume: 0.8 } });
@@ -73,12 +87,16 @@ const set = settings('sling', {
   guide: { values: ['auto', 'full', 'short'], def: 'auto' },
   pace: { values: ['steady', 'quick'], def: 'steady' },
   pouch: { values: ['tight', 'roomy'], def: 'tight' },
+  help: { values: ['off', 'wide'], def: 'off' },   // practice: wider patches, the whole arc, nothing saved (lab-6tue)
 }, { rec });
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let screen = 'menu', s = null, isDaily = false, date = '', at = 0, par = 1, seconds = 0, finalScore = 0, acc = 0, last = performance.now(), clock = 0, endDelay = 0;
 let finger = null, keyAim = { dx: -44, dy: 80 }, thrown = [], shake = 0, boardEpoch = 0, boardRequest = 0, threw = false, keyed = false, optsFrom = 'menu', running = false, flash = 0;
 let particles = [], rings = [], texts = [], sparks = [], blooms = new Map(), wilt = new Map(), weedLine = null, weedLineFor = null;
+// Page-only notes (page-notes.js): the flight being watched, its fading trail, why the last seed did not take, what
+// this run lost seeds to, whether this run is practice, and the replay of a won run.
+let flight = null, trail = null, missLine = '', tally = {}, practice = false, realFor = -1, runExtra = 0, film = null, newBest = false;
 const garden = $('garden'), cv = $('c'), g = cv.getContext('2d');
 let W = 360, H = 640, dpr = 1;
 const map = { x: 0, y: 70, scale: 1 };
@@ -130,7 +148,7 @@ const redrawSettings = set.panel($('settings'), {
   label: id => t('set_' + id), name: (id, v) => t(`${id}_${v}`), what: (id, v) => t(`what_${id}_${v}`),
 });
 
-function menu() { boardEpoch++; snd.release(); finger = null; show('menu'); retext(); }
+function menu() { realFor = -1; boardEpoch++; snd.release(); finger = null; show('menu'); retext(); }
 
 function endRun(outcome, extra = {}) {
   if (!running) return;
@@ -141,17 +159,23 @@ function begin(d = false, index = prog.at) {
   endRun('restart');
   boardEpoch++; snd.unlock(); snd.release();
   finger = null; particles = []; rings = []; texts = []; sparks = []; blooms.clear(); wilt.clear(); shake = 0; flash = 0; weedLine = null; weedLineFor = null;
+  flight = null; trail = null; missLine = ''; tally = {}; film = null; newBest = false;
   const sameDay = d && isDaily && !!date && hasDaily(date);
   isDaily = d; at = Math.max(0, Math.min(LEVELS - 1, index));
   date = sameDay ? date : dayKey();   // a retry keeps the date the run began with, across midnight
-  const l = d ? dailyGarden(date) : level(at);
-  s = create(l, { extra: set.get('pouch') === 'roomy' ? 2 : 0 });
+  // Practice (a setting, off by default; never today's garden): the same garden with wider patches. "Play it for stars"
+  // on a practice card makes that garden real, restarts and retries included, until the player leaves it.
+  if (d || at !== realFor) realFor = -1;
+  practice = !d && set.get('help') === 'wide' && realFor !== at;
+  const l = d ? dailyGarden(date) : practice ? widen(level(at)) : level(at);
+  runExtra = set.get('pouch') === 'roomy' ? 2 : 0;
+  s = create(l, { extra: runExtra });
   $('flowers').replaceChildren();
   par = l.par; seconds = 0; acc = 0; endDelay = 0; finalScore = 0; threw = false; thrown = []; keyed = false; keyAim = { dx: -44, dy: 80 };
   save.runs++; store();
   show('play');
   running = true;
-  rec.start({ ...set.snapshot(), ...mus.snapshot(), look: save.look, lang: lang(), daily: d, date: d ? date : null, level: d ? null : at + 1, par, given: total(s) });
+  rec.start({ ...set.snapshot(), ...mus.snapshot(), look: save.look, lang: lang(), daily: d, date: d ? date : null, level: d ? null : at + 1, par, given: total(s), practice });
   if (d) boardTicket();
   updateHud(); pouch();
 }
@@ -188,18 +212,21 @@ function pick(k) {
   if (!s || screen !== 'play') return;
   if (choose(s, k)) fx('kind', () => tone(k === 'a' ? 300 : k === 'p' ? 760 : 520, 0.09, 0.04, 'triangle', 60));
   s.events.length = 0; pouch();
+  // A chip picked from the keyboard hands focus to the garden, so Space slings and does not press the chip again (lab-8g0v).
+  if (document.activeElement?.closest?.('#pouch')) cv.focus({ preventScroll: true });
 }
 
 function updateHud() {
   if (!s) return;
   syncFlowers();
-  $('gardenLabel').textContent = isDaily ? t('today', { d: t.day(date) }) : t('garden', { n: String(at + 1).padStart(2, '0'), max: LEVELS });
+  $('gardenLabel').textContent = isDaily ? t('today', { d: t.day(date) }) : practice ? t('practice', { n: at + 1 }) : t('garden', { n: String(at + 1).padStart(2, '0'), max: LEVELS });
   $('seedsLabel').textContent = t('n_' + s.level.key);
   const all = s.level.platforms.filter(p => p.target).length, f = $('footer');
-  const idea = !threw && s.level.idea ? t('i_' + s.level.idea) : '';
+  // The line before the first throw: the garden's new piece, or what a later garden asks (b_<key>), or today's.
+  const idea = threw ? '' : s.level.idea ? t('i_' + s.level.idea) : isDaily ? t('i_daily') : WORDS.en['b_' + s.level.key] ? t('b_' + s.level.key) : '';
   f.classList.toggle('idea', !!idea && !finger);
   f.textContent = finger && Math.hypot(finger.dx, finger.dy) >= 8 ? t('release') : s.phase === 'weed' ? t('weedTurn') : s.seed || s.pending.length ? t('flying')
-    : idea || (total(s) === 1 ? t('lastSeed') + ' ' : '') + t('patches', { a: all - remaining(s), b: all });
+    : idea || (missLine && t(missLine)) || (total(s) === 1 ? t('lastSeed') + ' ' : '') + t('patches', { a: all - remaining(s), b: all });
 }
 
 function pause() {
@@ -241,7 +268,7 @@ $('retry').onclick = () => begin(isDaily, at);
 $('quit').onclick = () => { endRun('left'); menu(); };
 $('again').onclick = () => begin(isDaily, at);
 $('doneMenu').onclick = menu;
-$('next').onclick = () => { if (s.status !== 'won') begin(isDaily, at); else if (at === LEVELS - 1) begin(true); else begin(false, at + 1); };
+$('next').onclick = () => { if (s.status === 'won' && practice) { realFor = at; begin(false, at); } else if (s.status !== 'won') begin(isDaily, at); else if (at === LEVELS - 1) begin(true); else begin(false, at + 1); };
 $('levelsBack').onclick = menu;
 $('options').onclick = () => { optsFrom = 'menu'; show('opts'); retext(); };
 $('options2').onclick = () => { optsFrom = 'paused'; show('opts'); retext(); };
@@ -256,7 +283,7 @@ function picker() {
   const box = $('levelPicker'); box.replaceChildren();
   for (let i = 0; i < LEVELS; i++) {
     const b = document.createElement('button'), st = document.createElement('small');
-    b.textContent = i + 1; b.disabled = i > open(); b.classList.toggle('here', i === prog.at);
+    b.textContent = i + 1; b.disabled = i > open(); b.classList.toggle('here', i === prog.at); b.classList.toggle('par', prog.g[i] === 3);
     b.setAttribute('aria-label', `${i + 1}. ${t('n_' + level(i).key)}`);
     st.textContent = prog.g[i] ? '★'.repeat(prog.g[i]) : i > open() ? '🔒' : '·';
     b.append(st); b.onclick = () => begin(false, i); box.append(b);
@@ -316,6 +343,8 @@ function pull(p) {
   if (armed !== was) updateHud();
 }
 garden.addEventListener('pointerdown', e => {
+  if (screen === 'film') return;   // the replay closes on the click below
+  trail = null;   // the last flight's fading trail never stays under a new pull (lab-6tue: it read as an aim guide)
   if (screen !== 'play' || s.status !== 'play' || finger) return;
   e.preventDefault(); snd.unlock();
   // A press held during a flight hurries it (2026-12-14 playtest: a six-seed garden was mostly waiting). Not in today's
@@ -335,6 +364,9 @@ garden.addEventListener('pointerdown', e => {
   finger = { id: e.pointerId, ...p, dx: 0, dy: 0, notch: 0 };
   updateHud();
 });
+// A press closes the replay. On the click, not the press: the card comes back under the finger, and a card button
+// must not take the same tap.
+garden.addEventListener('click', () => { if (screen === 'film') filmEnd(); });
 garden.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id && screen === 'play') pull(point(e)); });
 garden.addEventListener('pointerup', e => {
   if (e.pointerId === hurry) hurry = null;
@@ -356,7 +388,7 @@ function fling(dx, dy) {
   if (launch(s, dx, dy) === false) return;
   thrown.push([at, from, held, dx, dy]);
   const kind = s.seed ? s.seed.kind : s.kind;
-  keyAim = { dx, dy }; threw = true; keyed = false;
+  keyAim = { dx, dy }; threw = true; keyed = false; missLine = ''; trail = null;
   const f = s.flowers[s.selected];
   fx('sling', () => { tone(kind === 'a' ? 250 : 370, 0.18, 0.065, 'triangle', kind === 'p' ? 620 : 420); snd.noise(0.07, 0.03, 2600); });
   burst(f.x, f.y - 18, '#fffbea', 8); blooms.set('k' + s.selected, clock);
@@ -365,7 +397,7 @@ function fling(dx, dy) {
 }
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement || onControl(e)) return; // Space on Pause pauses: it never slings
-  if (isPauseKey(e)) { e.preventDefault(); if (screen === 'paused') resume(); else pause(); return; }
+  if (isPauseKey(e)) { e.preventDefault(); if (screen === 'film') filmEnd(); else if (screen === 'paused') resume(); else pause(); return; }
   if (screen !== 'play' || !s || busy(s) || s.status !== 'play') return;
   const k = e.key;
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'f', 'F', 'r', 'R', '1', '2', '3'].includes(k)) return;
@@ -422,11 +454,19 @@ function events() {
       fx('lost', () => { snd.noise(0.13, 0.06, e.reason === 'water' ? 900 : 500); tone(e.reason === 'bird' ? 620 : 220, 0.16, 0.04, e.reason === 'bird' ? 'square' : 'sine', e.reason === 'bird' ? -300 : -100); });
       burst(e.x, e.y, col, 12);
       if (e.reason === 'water') ring(e.x, e.y, '#d4ece0', 22);
-      if (WORDS.en['e_' + e.reason]) say(e.x, e.y - 18, t('e_' + e.reason), '#7a4b4b');
+      // Why it did not take (page-notes.js): the rules' reason, or "just missed" beside the patch it fell past, or
+      // "only from above" where it rose through a patch. The footer keeps the from-above rule until the next throw.
+      const cause = why(flight, e.reason), spot = cause === 'near' ? flight.near : cause === 'under' ? flight.under : e;
+      if (!film) { tally[cause] = (tally[cause] || 0) + 1; if (cause === 'under') missLine = 'whyUnder'; }   // a key: the line follows a language switch
+      if (cause === 'near') ring(spot.x, spot.y - 4, '#c98f2e', 16);
+      if (WORDS.en['e_' + cause]) say(spot.x, Math.max(34, Math.min(548, spot.y - 18)), t('e_' + cause), '#7a4b4b');
+      if (!film && cause !== e.reason) rec.event('miss', { why: cause });
     } else if (e.e === 'land') {
       // A seed on a patch that already blooms: spent, and the sling moves there.
       const f = s.flowers[e.index];
       fx('land', () => tone(330, 0.1, 0.04, 'sine', -60)); burst(f.x, f.y - 20, '#e7d6ab', 7, 0.7); blooms.set('k' + e.index, clock);
+      if (!film) tally.again = (tally.again || 0) + 1;
+      say(f.x, Math.max(34, f.y - 66), t('e_again'), '#7a4b4b');
     } else if (e.e === 'bee-release') {
       fx('beeOff', () => tone(620, 0.12, 0.03, 'sawtooth', -220)); burst(e.x, e.y, '#e7b96a', 6, 0.6);
     } else if (e.e === 'bee') {
@@ -450,7 +490,7 @@ function events() {
     } else if (e.e === 'clear') {
       const c = mid(e.platform); burst(c.x, c.y - 8, '#8b5fa8', 14);
     } else if (e.e === 'won') {
-      rec.event('bloomed', { seeds: s.seeds, chain: s.best });
+      if (!film) rec.event('bloomed', { seeds: s.seeds, chain: s.best });
     }
   }
   s.events.length = 0;
@@ -463,24 +503,27 @@ let doneInfo = null;
 // Restart or a closed tab during the bloom lost a completed win).
 let settled = null;
 function settle() {
-  const won = s.status === 'won', stars = won ? starsFor(s.seeds, par) : 0;
+  const won = s.status === 'won', stars = won && !practice ? starsFor(s.seeds, par) : 0;
   finalScore = won && s.seeds <= 999 ? score(s.seeds, seconds) : 0;
   if (won && isDaily) {
     const prev = save.days[date];
     if (!prev || s.seeds < prev.seeds || (s.seeds === prev.seeds && seconds < prev.seconds)) save.days[date] = { seeds: s.seeds, seconds: Math.floor(seconds), score: finalScore };
     save.days = Object.fromEntries(Object.entries(save.days).sort());
     save.best = Math.max(save.best, finalScore);
-  } else if (won) {
+  } else if (won && !practice) {
     prog.g[at] = Math.max(prog.g[at], stars);
     prog.at = Math.max(prog.at, Math.min(LEVELS - 1, at + 1)); keep();
+    newBest = keepBest(s.level.key, s.seeds, seconds);
   }
   store();
-  endRun(won ? 'won' : 'lost', { stars, score: finalScore, reason: s.reason || null });
+  // A practice win is not a win anywhere: no stars, no best, no unlock, and the home counts a run, not a win.
+  endRun(won ? (practice ? 'practice' : 'won') : 'lost', { stars, score: finalScore, reason: s.reason || null, practice, lostTo: won ? null : mainCause(tally)?.cause || null });
   settled = { won, stars };
 }
 function finish() {
   const { won, stars } = settled;
-  doneInfo = { won, stars, seeds: s.seeds, seconds: Math.floor(seconds), bare: remaining(s), patches: s.level.platforms.filter(p => p.target).length, reason: s.reason, chain: s.best };
+  doneInfo = { won, stars, seeds: s.seeds, seconds: Math.floor(seconds), bare: remaining(s), patches: s.level.platforms.filter(p => p.target).length, reason: s.reason, chain: s.best,
+    practice, newBest, best: isDaily ? null : bests[s.level.key] || null, cause: mainCause(tally), film: won && thrown.length > 0 };
   // A deliberately cleared field stays blank. Only a missing name gets a suggestion.
   $('name').value = read('sling-name')?.slice(0, 16) ?? profile.read().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '');
   nameBeforeEdit = $('name').value;
@@ -488,7 +531,7 @@ function finish() {
   show('done'); doneText();
   $('done').scrollTop = 0; $('done').firstElementChild.scrollTop = 0;
   const box = $('stars'); box.replaceChildren();
-  if (won) for (let i = 0; i < 3; i++) {
+  if (won && !practice) for (let i = 0; i < 3; i++) {
     const el = document.createElement('i'); el.textContent = '★'; if (i >= stars) el.className = 'off';
     box.append(el);
     setTimeout(() => { el.classList.add('in'); if (i < stars && screen === 'done') fx('star', () => tone(note(4 + i * 2), 0.3, 0.06, 'triangle')); }, calm ? 0 : 180 + i * 220);
@@ -501,17 +544,23 @@ function doneText() {
   const d = doneInfo; if (!d) return;
   // "So close" only when at least two thirds of the patches bloomed (2026-11-30: it read as mockery after 2 of 9).
   const near = d.patches > 0 && d.bare * 3 <= d.patches;
-  $('doneKicker').textContent = !d.won ? t(near ? 'lostKick' : 'lostFar', { a: d.patches - d.bare, b: d.patches }) : isDaily ? t('dailyKick', { d: date }) : t('wonKick', { n: at + 1 });
+  $('doneKicker').textContent = !d.won ? t(near ? 'lostKick' : 'lostFar', { a: d.patches - d.bare, b: d.patches }) : isDaily ? t('dailyKick', { d: date }) : d.practice ? t('practice', { n: at + 1 }) : t('wonKick', { n: at + 1 });
   $('doneTitle').textContent = d.won ? t('won') : t(d.reason === 'overgrown' ? 'lostOver' : 'lostEmpty');
-  $('stars').hidden = !d.won;
+  $('stars').hidden = !d.won || d.practice;
   $('doneScore').textContent = d.won ? t('result', { s: d.seeds, p: par, t: d.seconds }) : '';
   $('doneScore').hidden = !d.won;
   const last = !isDaily && at === LEVELS - 1;
-  $('doneBest').textContent = !d.won ? (d.reason === 'overgrown' ? t('lostOverLine') : t.count('lostEmptyLine', d.bare))
+  // What the stars ask for and how this run compares with the garden's best: the reason to play a finished garden again.
+  const how = !d.won || d.practice ? '' : [d.stars < 3 ? t(par === 1 ? 'starsHowOne' : 'starsHow', { p: par }) : d.seeds < par ? t('underPar') : '',
+    d.newBest ? t('newBest') : d.best && (d.best[0] !== d.seeds || d.best[1] !== d.seconds) ? t('yourBest', { s: d.best[0], t: d.best[1] }) : ''].filter(Boolean).join(' · ');
+  $('doneHow').textContent = how; $('doneHow').hidden = !how;
+  $('doneBest').textContent = !d.won ? (d.reason === 'overgrown' ? t('lostOverLine') : d.cause ? t.count('bareLine', d.bare) + ' ' + t.count('why_' + d.cause.cause, d.cause.n) : t.count('lostEmptyLine', d.bare))
+    : d.practice ? t('practiceLine')
     : isDaily ? t('dailyBest', { s: save.days[date].seeds, t: save.days[date].seconds })
     : (d.chain >= 3 ? t('chainBest', { n: d.chain }) + ' · ' : '') + t('stars', { n: starSum(), max: LEVELS * 3 }) + (last && prog.g.every(n => n > 0) ? ' ' + t('allDone') : '');
   $('next').hidden = d.won && isDaily;
-  $('next').textContent = !d.won ? t('retry') : last ? t('toDaily') : t('next');
+  $('next').textContent = !d.won ? t('retry') : d.practice ? t('forReal') : last ? t('toDaily') : t('next');
+  $('film').hidden = !d.film; $('film').textContent = t('film'); $('filmBar').textContent = t('filmBar');
   $('again').hidden = !d.won;
   $('again').textContent = t('again');
   $('sharePanel').hidden = !(d.won && isDaily);
@@ -748,6 +797,8 @@ function draw() {
   }
   for (const [i, p] of [...l.platforms.entries()].sort((a, b) => Number(a[1].type === 'lily') - Number(b[1].type === 'lily'))) platform(p, i);
   for (const [i, f] of s.flowers.entries()) flower(f, i, screen === 'play' && i === s.selected && s.status === 'play');
+  // The last flight, fading for a second: where the seed went, so a flower far from where it passed makes sense.
+  if (trail) { const a = Math.max(0, 1 - trail.t / 1.1) * 0.55; for (let i = 0; i < trail.pts.length; i += 8) ellipse(trail.pts[i], trail.pts[i + 1], 1.5, 1.5, `rgba(150,110,60,${a})`); }
   for (const b of l.bees) {
     const yy = b.y + Math.sin(clock * 8) * 2, ba = Math.atan2(b.vy, b.vx), ux = Math.cos(ba), uy = Math.sin(ba);
     // The ring is the catch zone from the rules; the arrow is where the bee lets the seed go.
@@ -783,13 +834,16 @@ function draw() {
     line(f.x - 5, f.y - 20, hx, hy, '#b8905699', 2); line(f.x + 5, f.y - 20, hx, hy, '#b8905699', 2);
     const x = f.x + demo.dx, y = f.y - 20 + demo.dy;
     ellipse(x, y, 9, 9, '#28645044'); ellipse(x, y, 4, 4, '#286450aa');
-    for (const [i, p] of preview(s, demo.dx, demo.dy, 46).entries()) ellipse(p.x, p.y, 2, 2, `rgba(40,100,80,${0.4 * demo.u * Math.max(0.3, 1 - i / 50)})`);
+    // The arc is the finished pull's, the one that lands on the first patch, while the hand is still pulling (lab-8g0v:
+    // the half-pulled arcs fell short of the patch and showed a miss). bots.mjs runs this block and throws the pull.
+    for (const [i, p] of preview(s, -38, 82, 46).entries()) ellipse(p.x, p.y, 2, 2, `rgba(40,100,80,${0.4 * demo.u * Math.max(0.3, 1 - i / 50)})`);
   }
   const aim = finger && Math.hypot(finger.dx, finger.dy) >= 8 ? finger : keyed ? keyAim : null;
   if (aim && screen === 'play' && !busy(s) && s.status === 'play') {
-    const guide = set.get('guide'), max = guide === 'full' ? 150 : guide === 'short' ? 9 : l.dots;
+    const guide = s.level.practice ? 'full' : set.get('guide'), max = guide === 'full' ? 150 : guide === 'short' ? 9 : l.dots;
     const pts = preview(s, aim.dx, aim.dy, max), alpha = finger ? 1 : 0.35;
-    for (const [i, p] of pts.entries()) { const r = Math.max(1.2, 2.8 - i * 0.03); ellipse(p.x, p.y, r, r, `rgba(40,100,80,${alpha * Math.max(0.25, 0.9 - i / (pts.length + 4) * 0.6)})`); }
+    for (const [i, p] of pts.entries()) { if (p.y < -2 || p.y > 566) continue;   // never over the top bar or under the ground
+      const r = Math.max(1.2, 2.8 - i * 0.03); ellipse(p.x, p.y, r, r, `rgba(40,100,80,${alpha * Math.max(0.25, 0.9 - i / (pts.length + 4) * 0.6)})`); }
     const f = s.flowers[s.selected], k = 0.42, hx = f.x + aim.dx * k, hy = f.y - 20 + aim.dy * k, power = Math.hypot(aim.dx, aim.dy) / MAX_PULL;
     // The pull's limit: a faint ring where the pouch stops, bright once the pull is at full power.
     const full = power >= 0.995;
@@ -799,6 +853,8 @@ function draw() {
   }
   for (const b of [s.seed, s.wseed]) {
     if (!b) continue;
+    // A seed above the garden: a mark at the top edge shows where it is.
+    if (b.y < -6) { const mx = Math.max(10, Math.min(350, b.x)), k = Math.min(1, -b.y / 120); g.fillStyle = b.weed ? '#8b5fa8' : '#286450'; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(mx, 2); g.lineTo(mx - 6 + k * 2, 11); g.lineTo(mx + 6 - k * 2, 11); g.fill(); g.globalAlpha = 1; }
     seedArt(b.x, b.y, b.kind, b.kind === 'a' ? clock * 9 : Math.sin(clock * 5) * 0.3, !!b.weed);
     if (!calm && Math.floor(clock * 60) % 2 === 0) particles.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 0.45, col: b.weed ? '#b79acb' : '#fffdf2', r: 1.6 });
   }
@@ -813,6 +869,54 @@ function draw() {
   g.restore();
 }
 
+// ---- Page-only notes on the seed in the air (page-notes.js): its trail, a patch it rose through, a patch it fell past.
+function noteFlight(b, px, py) {
+  if (!flight || flight.b !== b) flight = { b, pts: [], under: null, near: null };
+  if (flight.pts.length < 1400) flight.pts.push(b.x, b.y);
+  const had = flight.under;
+  watch(flight, s.level, openTo(s, b), px, py, b);
+  if (!had && flight.under) { fx('under', () => tone(160, 0.06, 0.02, 'sine', -40)); burst(flight.under.x, flight.under.y + 14, '#89a16f', 5, 0.5); }
+  if (s.seed !== b) trail = { pts: flight.pts, t: 0 };
+}
+
+// ---- Watch it bloom (2026-12-22 wildcard): the run just won, thrown again by the rules from its recorded throws, with
+// the waiting between throws cut out. It writes nothing and records one lab event. A press or Escape closes it.
+function filmStart() {
+  if (film || screen !== 'done' || !doneInfo?.film) return;
+  const l = isDaily ? dailyGarden(date) : practice ? widen(level(at)) : level(at);
+  film = { keep: s, q: thrown.map(x => x.slice()), i: 0, end: 0 };
+  s = create(l, { extra: runExtra });
+  particles = []; rings = []; texts = []; sparks = []; blooms.clear(); wilt.clear(); flight = null; trail = null; acc = 0; weedLine = null; weedLineFor = null;
+  $('filmBar').hidden = false; show('film');
+  rec.event('film', { daily: isDaily, level: isDaily ? null : at + 1, throws: film.q.length, practice });
+}
+function filmEnd() {
+  if (!film) return;
+  s = film.keep; film = null; $('filmBar').hidden = true;
+  blooms.clear(); wilt.clear(); flight = null; trail = null; weedLine = null; weedLineFor = null; acc = 0;
+  // A board post still on its way keeps Share off: doneText would switch it back on and allow a second post.
+  const held = $('share').disabled;
+  show('done'); doneText();
+  if (held) $('share').disabled = true;
+}
+function filmFrame(dt) {
+  if (s.status === 'play' && !film.end) {
+    acc += dt * 1.5;
+    while (acc >= DT && s.status === 'play') {
+      if (!busy(s)) {
+        const q = film.q[film.i];
+        if (!q) { film.end = 0.001; break; }
+        if (!replayThrow(s, q)) { film.end = 0.001; break; }   // the player's aiming time is skipped
+        film.i++; s.events.length = 0; blooms.set('k' + s.selected, clock);
+        fx('sling', () => tone(370, 0.18, 0.05, 'triangle', 420));
+      }
+      const b = s.seed, px = b?.x, py = b?.y; step(s); if (b) noteFlight(b, px, py); acc -= DT;
+      if (s.events.length) events();
+    }
+  } else { film.end += dt; if (film.end > 1.3) filmEnd(); }
+}
+$('film').onclick = filmStart;
+
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   shake *= 0.85; flash = Math.max(0, flash - dt * 1.5);
@@ -821,13 +925,14 @@ function frame(now) {
   for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < 0.5);
   for (const x of texts) x.t += dt; texts = texts.filter(x => x.t < 1.1);
   for (const k of sparks) k.t += dt; sparks = sparks.filter(k => k.t < k.life + 0.1);
+  if (trail && (trail.t += dt) > 1.1) trail = null;
   if (screen === 'play' && s) {
     if (s.status === 'play') {
       // The clock counts flight in garden time, so the quick pace buys no place on today's board.
       if (!busy(s)) hurry = null;
       const fast = hurry !== null ? HURRY : set.get('pace') === 'quick' ? 1.35 : 1;
       seconds += dt * (busy(s) ? fast : 1); acc += dt * fast;
-      while (acc >= DT) { step(s); acc -= DT; if (s.events.length) events(); if (s.status !== 'play') break; }
+      while (acc >= DT) { const b = s.seed, px = b?.x, py = b?.y; step(s); if (b) noteFlight(b, px, py); acc -= DT; if (s.events.length) events(); if (s.status !== 'play') break; }
     } else {
       if (!endDelay) {
         endDelay = 0.001; settle();
@@ -840,10 +945,12 @@ function frame(now) {
       if (endDelay > (s.status === 'won' ? 0.9 : 0.8)) finish();
     }
   }
+  if (screen === 'film' && s && film) filmFrame(dt);
   draw();
   requestAnimationFrame(frame);
 }
-window.slingState = () => ({ screen, state: s ? JSON.parse(JSON.stringify(s)) : null, map: { ...map }, daily: isDaily, date, levelIndex: at, par, seconds, score: finalScore, save: JSON.parse(JSON.stringify(save)), gardens: JSON.parse(JSON.stringify(prog)), settings: set.snapshot(), fx: fxLog(), lang: lang() });
+window.slingState = () => ({ screen, state: s ? JSON.parse(JSON.stringify(s)) : null, map: { ...map }, daily: isDaily, date, levelIndex: at, par, seconds, score: finalScore, save: JSON.parse(JSON.stringify(save)), gardens: JSON.parse(JSON.stringify(prog)), settings: set.snapshot(), fx: fxLog(), lang: lang(),
+  notes: { thrown: JSON.stringify(thrown), why: missLine && t(missLine), tally: { ...tally }, practice, film: film ? { i: film.i, of: film.q.length } : null, bests: JSON.parse(JSON.stringify(bests)), trail: trail ? trail.pts.length / 2 : 0, under: flight?.under || null, near: flight?.near || null } });
 menu(); requestAnimationFrame(frame);
 // A first visit stays on the menu, where the recording notice is, until the player starts (sweep 2026-12-02).
 if (query.get('daily') === '1' && played) $('daily').click();

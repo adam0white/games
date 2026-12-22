@@ -31,17 +31,19 @@ function check(condition, message) { console.log(`${condition ? 'ok' : 'FAIL'} $
   const page = await readFile(new URL('./main.js', import.meta.url), 'utf8');
   const start = page.indexOf('function finish()');
   const finish = page.slice(start, page.indexOf('\nfunction ', start + 1));
-  const elements = {}, events = [];
-  let best = 3;
-  runInNewContext(finish + '\nfinish();', {
+  // The page's own setStar runs too, on a save that starts with `had` stars: a finish() that stops calling it, or a
+  // setStar that stops keeping the higher star, fails one of the two runs below.
+  const setStar = page.split('\n').find(line => line.startsWith('function setStar('));
+  const elements = {}, events = [], run = had => { const save = { stars: [had, 0, 0, 0, 0, 0, 0, 0] }; runInNewContext(setStar + '\n' + page.split('\n').find(line => line.startsWith('const grade3 = ')) + '\n' + finish + '\nfinish();', {
     queue: [], activePointer: null, song: null, s: { level: 1, won: true, misses: 4, bells: [{}], t: 1 },
-    save: {}, selected: 1, LEVELS, setStar: (_, stars) => { best = Math.max(best, stars); },
-    star: () => best, store() {}, rec: { event: (_, data) => events.push(data) },
+    save, more: { stars: [] }, CLASSIC: 8, storeMore() {}, selected: 1, LEVELS,
+    store() {}, rec: { event: (_, data) => events.push(data) },
     recEnd: (_, data) => events.push(data), $: id => elements[id] ??= {},
-    strikes: [], show() {}, t: key => key, chime() {}, playTune() {}, buzz() {},
-  });
-  check(best === 3 && elements.endMark.textContent === '✦' &&
-    events.length === 2 && events.every(e => e.stars === 1), 'a one-star replay keeps the three-star best');
+    strikes: [], show() {}, t: key => key, chime() {}, playTune() {}, buzz() {}, lights: () => 0, tomorrow() {}, WORDS: { lang: () => 'en' }, slow: false, runCombo: 0, byKey: false, asked: null, // names finish() has needed since 2026-12 (the check threw before its first line)
+  }); return save.stars[0]; };
+  const kept = run(3), first = run(0);
+  check(!!setStar && kept === 3 && first === 1 && elements.endMark.textContent === '✦ ✧ ✧' && /* one star of three slots (2026-12-22) */
+    events.length === 4 && events.every(e => e.stars === 1), `a one-star replay keeps the three-star best (${kept}), and a first one-star win is saved (${first})`);
 }
 
 const nearExpected = (phase, width) => Math.abs(Math.sin(phase)) <= Math.sin(width) + 1e-10;

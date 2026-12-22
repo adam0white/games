@@ -25,6 +25,14 @@ export const KINDS = ['screw', 'pin', 'dent', 'wheel', 'rub', 'clock', 'chain', 
 export const DAILY_JOBS = [['', 18]];
 export const dailySeed = d => { let h = 2166136261; for (const ch of 'fixit-daily-' + d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 export const dailyJobs = date => onDay(KINDS, DAILY_JOBS, date);
+// Which customers of the daily stall bring a second repair depended on how fast the player was: the chance was read from
+// the shift clock when the customer reached the counter (lab-2de). From DAILY_STEADY_FROM (UTC) it is read from the
+// customer's place in the day, at about an average player's pace (three customers to a step, the first after five), so
+// everybody meets the same jobs. Earlier days keep the old rule, so no day already played changes. Patience and the
+// number of dents still follow the clock: they are the day's pace, not its jobs.
+export const DAILY_STEADY_FROM = '2026-12-28';
+export const dailyOptions = date => ({ seed: dailySeed(date), unlocked: dailyJobs(date), two: true, ...(date >= DAILY_STEADY_FROM ? { steadyTwo: true } : {}) });
+export const steadyStep = n => Math.min(LEVELS - 1, Math.max(0, Math.floor((n - 2) / 3)));
 export const TUTOR = ['screw', 'pin', 'dent']; // the first three jobs ever, one each, very patient
 export const OBJECT = { screw: 'bell', pin: 'music box', dent: 'kettle', wheel: 'wheel', rub: 'lamp', clock: 'clock', chain: 'bike', glue: 'vase', sharpen: 'knife', sew: 'teddy', pump: 'ball', oil: 'door', zip: 'jacket', spring: 'toy car', thread: 'needle', ...repairMeta('object') };
 export const COIN = { screw: 2, pin: 2, dent: 2, wheel: 3, rub: 3, clock: 2, chain: 2, glue: 3, sharpen: 3, sew: 3, pump: 3, oil: 3, zip: 3, spring: 2, thread: 3, ...repairMeta('coin') };
@@ -563,23 +571,24 @@ export const level = s => s.lv ? s.lv.ramp : Math.min(LEVELS - 1, Math.floor(s.c
 export const multiplier = s => 1 + Math.min(2, Math.floor(s.streak / 4)); // x2 after four quick jobs in a row, x3 after eight
 
 // ---------- the shift: the open stall (a day of random customers) or a map level (levels.js) when `lv` is given
-export function create({ seed = 1, unlocked = TUTOR, tutorial = false, hearts = 3, newJob = null, only = null, regular = -1, two = true, day = DAY, startLevel = 0, golden = GOLDEN_CHANCE, goldenFrom = GOLDEN_FROM, lv = null, assisted = false, ghost = null, hurry = false, patience = null, tools = null } = {}) {
+export function create({ seed = 1, unlocked = TUTOR, tutorial = false, hearts = 3, newJob = null, only = null, regular = -1, two = true, day = DAY, startLevel = 0, golden = GOLDEN_CHANCE, goldenFrom = GOLDEN_FROM, lv = null, assisted = false, ghost = null, hurry = false, patience = null, tools = null, steadyTwo = false } = {}) {
   if (lv) { // a map level brings its own seed, jobs, pace and goal
     if (lv.goal.safe || lv.goal.list) hearts = 1;
     seed = lv.seed; unlocked = lv.pool; tutorial = false; newJob = lv.intro; two = lv.two; day = Infinity; startLevel = 0;
     golden = lv.golden; goldenFrom = 4; regular = lv.regular && !lv.goal.list ? 0 : -1; hurry = lv.hurry ?? false;
   }
   const s = {
-    seed, r: seed | 0, t: 0, clock: startLevel * RAMP, day, over: null, events: [],
+    seed, r: seed | 0, t: 0, clock: startLevel * RAMP, clockN: 0, day, over: null, events: [],
     hearts, maxHearts: hearts, coins: 0, goalCoins: 0, served: 0, lost: 0, streak: 0, bestStreak: 0, log: [],
     unlocked: unlocked.filter(k => KINDS.includes(k)), tutorial, newJob, only, regular, two, golden, goldenFrom, made: 0, lastKind: null,
     queue: [], cust: null, reps: [], rep: null, stepN: 0, phase: 'work', phaseT: 0,
     finger: { down: false, blocked: false, carry: false, x: 0, y: 0 },
     lv, cleared: false, clearT: null,
     assisted: !!(lv && assisted), lanes: [], station: null, choosing: false,
-    deadline: lv?.goal.time ? lv.goal.time / (assisted ? ASSIST_RATE : 1) : null, times: [],
+    deadline: lv?.goal.time ? lv.goal.time / (assisted ? ASSIST_RATE : 1) : null, times: [], ticks: [], // ticks: the clock as whole steps at each pay (race links)
     hurry: hurry && !lv?.tickets && lv?.rule !== 'rush' ? hurry : false, patience, tools: tools ?? {}, tips: 0, calls: 0, walked: 0,
   };
+  if (steadyTwo && !lv) s.steadyTwo = true; // set only when asked for, so every other shift's state is as it was
   s.rival = makeRival(lv, s.deadline, ghost);
   if (!s.unlocked.length) s.unlocked = TUTOR.slice();
   for (let i = 0; i < 4; i++) { const c = customer(s); if (c) s.queue.push(c); }
@@ -625,7 +634,7 @@ function takeCustomer(s) {
   const more = customer(s);
   if (more) s.queue.push(more);
   const L = level(s), lv = s.lv;
-  const chance = lv ? lv.two : typeof s.two === 'number' ? s.two : s.two ? TWO_CHANCE[L] : 0;
+  const chance = lv ? lv.two : typeof s.two === 'number' ? s.two : s.two ? TWO_CHANCE[s.steadyTwo ? steadyStep(c.n) : L] : 0;
   if ((!c.tutor && !c.fresh && c.roll < chance) || c.golden) c.kinds = [c.kinds[0], c.kinds[0] === 'screw' ? 'dent' : 'screw'];
   const base = basePatience(s);
   const factor = lv?.tickets && c.kinds.length > 1 ? 1 + 0.75 * (c.kinds.length - 1) : c.kinds.length > 1 ? TWO_PATIENCE : 1;
@@ -792,7 +801,7 @@ function pay(s) {
   if (quick) { s.streak++; base += QUICK_BONUS; } else s.streak = 0;
   s.bestStreak = Math.max(s.bestStreak, s.streak);
   const coins = base * multiplier(s) * (c.regular ? 2 : 1) * (c.golden ? GOLDEN_PAY : 1);
-  s.coins += coins; s.served++; s.times?.push(s.clock);
+  s.coins += coins; s.served++; s.times?.push(s.clock); s.ticks?.push(s.clockN);
   s.log.push({ kind: c.kinds.join('+'), ms: Math.round(c.elapsed * 1000), ok: true, ...(c.golden ? { golden: true } : {}) });
   s.phase = 'works'; s.phaseT = WORKS;
   s.events.push({ e: 'paid', coins, wage, quick, kinds: c.kinds, mult: multiplier(s), regular: c.regular, golden: c.golden, hurry: !!c.hurry, streak: s.streak });
@@ -827,11 +836,11 @@ export function step(s) {
   if (s.over) return;
   s.t += DT;
   const c = s.cust;
-  if (!c.tutor && !s.cleared) s.clock += DT;
+  if (!c.tutor && !s.cleared) { s.clock += DT; s.clockN++; } // clockN counts the same steps as whole numbers
   if (s.clock >= s.day && s.phase === 'work') { end(s, 'time'); return; }
   if (s.deadline && !s.cleared && s.clock >= s.deadline) { end(s, 'time'); return; }
   if (s.rival && !s.cleared) {
-    const what = stepRival(s.rival, DT, s.clock, s.served);
+    const what = stepRival(s.rival, DT, s.clock, s.served, s.clockN);
     if (what) s.events.push({ e: 'rival', what });
     if (s.rival.n >= s.rival.goal) { end(s, 'rival'); return; }
   }

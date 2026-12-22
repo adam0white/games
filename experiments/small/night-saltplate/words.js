@@ -4,11 +4,13 @@ import { words } from '../../kit/i18n.js';
 
 export const { t, lang, setLang, apply, langs } = words({
   en: {
-    keys: 'Keys: arrows tune the plate. On plates with a bow or a finger, Shift and arrows move it. P pauses.',
+    keys: 'Keys: arrows tune the plate; minus and plus step 1 Hz. On plates with a bow or a finger, Shift and arrows move it. P pauses.',
     title: 'Saltplate',
     titleA: 'Salt',
     titleB: 'plate',
     hintTouch: 'Touch the copper mark',
+    hintDrag: 'Drag across the plate to tune',
+    printed: 'printed',
     eyebrow: 'Resonance studies',
     pause: 'Pause',
     frequency: 'Frequency',
@@ -111,11 +113,13 @@ export const { t, lang, setLang, apply, langs } = words({
     'name-18': 'Violin Ring',
   },
   tr: {
-    keys: 'Tuşlar: oklar plakayı akort eder. Yaylı ya da parmaklı plakalarda Shift ve oklar onu oynatır. P duraklatır.',
+    keys: 'Tuşlar: oklar levhayı akort eder; eksi ve artı 1 Hz oynatır. Yaylı ya da parmaklı levhalarda Shift ve oklar onu oynatır. P duraklatır.',
     title: 'Tuz Levha',
     titleA: 'Tuz',
     titleB: 'levha',
     hintTouch: 'Bakır işarete dokun',
+    hintDrag: 'Akort için levhada parmağını kaydır',
+    printed: 'basıldı',
     eyebrow: 'Rezonans çalışmaları',
     pause: 'Duraklat',
     frequency: 'Frekans',

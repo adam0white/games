@@ -7,24 +7,33 @@ const river = sites.map(() => ({action:'river'}));
 const shed = sites.map(owner => sites.map(i => ({action:i === owner ? 'shed' : 'line'})));
 export function choose(s, bot = 'careful') {
   let best = -Infinity, pick, replies, last, lastJob;
-  for (const move of legal(s)) {
-    if (bot === 'careless') return move;
-    const [post,,,job] = move;
-    if (post !== last || job !== lastJob) {
-      last = post;
-      lastJob = job;
-      replies = bot === 'careful' && move.length ? council(s,post,job)
-        : job === 'river' ? river : job === 'shed' ? shed[post] : follows;
+  const forecasts=new Map();
+  function evaluate(move,replies) {
+    const job=move[3];
+    const plan=dispatch(s,move,replies);
+    // Equivalent water, shield and firebreak effects produce the same fire.
+    // Many crew combinations have the same effects on all six roofs.
+    let key=plan.gap+1;
+    for (const x of plan.cool) key=key*16+x;
+    key=key*7+(plan.shield[0]??6);
+    key=key*16+plan.water+plan.refill;
+    let result=forecasts.get(key);
+    if (!result) {
+      const next=fire(s,plan);
+      let value=-losses(next)*500 + Math.min(4,next.water)*2;
+      for (const i of sites) {
+        const h=next.heat[i];
+        if (burning(h)) value-=10+h*3+(h>=SPREAD?6:0)+(h>=9?16:0);
+        if (h>=SPREAD && burning(h) && !next.wet[i] && downwind(i,s.wind[s.turn+1])>=0) value-=5;
+        if (next.wet[i] && s.sparks[s.turn+1]?.some(([j])=>j===i)) value+=8;
+      }
+      result={next,value};
+      forecasts.set(key,result);
     }
-    const plan = dispatch(s,move,replies);
-    const next = fire(s,plan);
-    let value = -losses(next)*500 + Math.min(4,next.water)*2;
-    for (const i of sites) {
-      const h = next.heat[i];
-      if (burning(h)) value -= 10 + h*3 + (h >= SPREAD ? 6 : 0) + (h >= 9 ? 16 : 0);
-      if (h >= SPREAD && burning(h) && !next.wet[i] && downwind(i,s.wind[s.turn+1]) >= 0) value -= 5;
-      if (next.wet[i] && s.sparks[s.turn+1]?.some(([j]) => j === i)) value += 8;
-    }
+    const {next}=result;
+    let value=result.value;
+    if (move.length===6) value-=1;
+
     if (move.length) {
       const ids = crew(move);
       value += ids.reduce((sum,i) => sum+s.energy[i],0)/(10*ids.length);
@@ -45,6 +54,24 @@ export function choose(s, bot = 'careful') {
       }
     }
     if (value > best) { best = value; pick = move; }
+  }
+  let calls;
+  for (const move of legal(s)) {
+    if (bot === 'careless') return move;
+    const [post,,,job] = move;
+    if (post !== last || job !== lastJob) {
+      calls=[];
+      last = post;
+      lastJob = job;
+      replies = bot === 'careful' && move.length ? council(s,post,job)
+        : job === 'river' ? river : job === 'shed' ? shed[post] : follows;
+      if (bot==='careful' && move.length && s.favours?.length) for (const i of s.favours) {
+        if (replies[i].plan!==replies[i].action) calls.push([i,council(s,post,job,i)]);
+      }
+    }
+    evaluate(move,replies);
+    for (const [i,answers] of calls) if (crew(move).includes(i))
+      evaluate([post,move[1],move[2],job??'line',move[4]??null,i],answers);
   }
   return pick;
 }

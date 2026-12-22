@@ -1,4 +1,5 @@
 // Phone check for Harvest Morning: node experiments/harvest/check.mjs [webkit|chromium]
+// ONLY=polish runs just the 2026-12-22 section (about a minute).
 // Serves experiments/ on a free port and plays with real touch pointer events on WebKit (iPhone 13) and Chromium (Pixel 7).
 // The finger is steered by the careful bot from brain.js, which reads the live rules state each animation frame;
 // every move reaches the game as a PointerEvent on the canvas, so the page's own input code does the work.
@@ -49,8 +50,10 @@ const tapSlot = async (page, id) => { const st = await state(page), r = st.slots
 // Play with a finger steered by the careful bot until `stop` (a page-side predicate source) is true or the morning ends.
 // Each animation frame: ask the bot where to go, then send a pointer down, move or up there (touch: aimed 34 px low,
 // the way a thumb holds below the spot it wants). A blunt scythe is answered by tapping the Sharpen slot.
-async function drive(page, { stopAt = null, ms = 60000 } = {}) {
-  await page.evaluate(async ([stopAt, ms]) => {
+// `when` is a page-side test of harvestState() (source text, `st` in scope) that also ends the drive.
+async function drive(page, { stopAt = null, ms = 60000, when = null } = {}) {
+  await page.evaluate(async ([stopAt, ms, when]) => {
+    const done = when ? new Function('st', `return ${when}`) : () => false;
     const { careful } = await import('/harvest/brain.js');
     const brain = careful(), el = document.getElementById('c'), t0 = performance.now();
     let down = false;
@@ -60,7 +63,7 @@ async function drive(page, { stopAt = null, ms = 60000 } = {}) {
     for (;;) {
       await new Promise(r => requestAnimationFrame(r));
       const st = window.harvestState(), s = window.harvestSim();
-      if (st.screen !== 'play' || st.over || (stopAt !== null && st.t >= stopAt) || performance.now() - t0 > ms) break;
+      if (st.screen !== 'play' || st.over || (stopAt !== null && st.t >= stopAt) || done(st) || performance.now() - t0 > ms) break;
       if (st.paused) continue;
       const out = brain(s), v = st.view;
       if (out && out.whet) {
@@ -80,7 +83,21 @@ async function drive(page, { stopAt = null, ms = 60000 } = {}) {
       send('move', x, y); last = { x, y };
     }
     if (down) send('up', last.x, last.y);
-  }, [stopAt, ms]);
+  }, [stopAt, ms, when]);
+}
+// A plain finger, no brain: press on the farmer, slide to a cell and hold until the page-side test `when` is true (or `ms`
+// pass), then lift. The brain's first sheaf lies beside the cart and is unloaded in the same second, so a check that needs
+// a part load early walks away from the cart first.
+async function walkTo(page, cx, cy, when, ms = 15000) {
+  return page.evaluate(async ([cx, cy, when, ms]) => {
+    const done = new Function('st', `return ${when}`), el = document.getElementById('c'), t0 = performance.now();
+    const send = (type, x, y) => el.dispatchEvent(new PointerEvent('pointer' + type, { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    let st = window.harvestState(); const v = st.view, x = v.ox + cx * v.c, y = v.oy + cy * v.c + v.lift;
+    send('down', v.ox + st.me.x * v.c, v.oy + st.me.y * v.c + v.lift); send('move', x, y);
+    for (;;) { await new Promise(r => requestAnimationFrame(r)); st = window.harvestState(); if (done(st) || st.over || st.screen !== 'play' || performance.now() - t0 > ms) break; send('move', x, y); }
+    send('up', x, y);
+    return { carryN: st.me.carryN, cart: st.cart, t: st.t };
+  }, [cx, cy, when, ms]);
 }
 async function leave(page) { await page.click('#pause'); await page.click('#quit'); await sleep(300); }
 
@@ -595,6 +612,122 @@ async function tablet(browser) {
   await context.close();
 }
 
+// 2026-12-22 polish pass: the menu's backdrop has no HUD, the first-day cart cue, the pause line in the player's language,
+// the storm cloud's size in the rain, and the lost row standing apart on the result card.
+async function polish(browser, device, phone) {
+  const { context, page, errors } = await open(browser, { ...device });
+  const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const hudPixel = () => page.evaluate(() => { const v = window.harvestState().view, cv = document.getElementById('c'), k = cv.width / v.W; return Array.from(cv.getContext('2d').getImageData(Math.round((v.hud.x + v.hud.w * 0.6) * k), Math.round((v.hud.y + v.hud.h / 2) * k), 1, 1).data.slice(0, 3)); });
+  const green = ([r, g, b]) => g > r + 20 && g > b + 20;
+  await page.goto(`${base}/harvest/?seed=7`);
+  await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu'); await frames();
+  let st = await state();
+  assert.ok(st.demo && green(await hudPixel()), `the field behind the menu shows no rain bar (${await hudPixel()})`);
+  await startGame(page);
+  await frames(); assert.ok(!green(await hudPixel()), 'a morning shows the rain bar (the pixel test can fail)');
+  // One or two sheaves on the back, nothing in the cart yet, the hand lifted: the arrow and the ring show the cart.
+  await walkTo(page, 0.5, 2.5, 'st.me.carryN >= 1'); // up and to the far column: the first sheaf is picked up out of the cart's reach
+  await frames(); st = await state();
+  assert.ok(st.me.carryN >= 1 && st.me.carryN < 3 && st.cart < 3, `a part load before a full load is in the cart (${st.me.carryN}, cart ${st.cart})`);
+  assert.equal(st.cue, 'cart', 'first day 1, a sheaf on the back, hand off: the cart is pointed out');
+  assert.ok(st.t < st.time && st.hiss === 0 && st.starTop === 0, `before the rain and the first star: no rain sound, no star reached (${st.hiss}, ${st.starTop})`);
+  const fx = st.view.ox + st.me.x * st.view.c, fy = st.view.oy + st.me.y * st.view.c + st.view.lift;
+  await page.evaluate(([x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), [fx, fy]);
+  await frames(); assert.equal((await state()).cue, 'ring', 'with the hand down only the ring stays: no arrow pulls a cutting player off the wheat');
+  await page.evaluate(([x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), [fx, fy]);
+  await page.screenshot({ path: join(SHOTS, `${phone}-cart-cue.png`) });
+  await drive(page, { when: 'st.cart >= 3 && st.me.carryN >= 1 && st.me.carryN < 3', ms: 30000 });
+  await frames(); st = await state();
+  assert.ok(st.cart >= 3 && st.me.carryN >= 1 && st.cue !== 'cart' && st.cue !== 'ring', `with a full load in the cart the cue is gone, sheaves on the back or not (${st.cue}, carrying ${st.me.carryN})`);
+  // The pause card's barn line follows a language change made from Pause.
+  await page.click('#pause'); await page.click('#options2'); await page.click('#language'); await page.click('#optionsBack');
+  assert.match(await page.textContent('#stopGain'), /Şimdi bırakırsan/, 'the pause line is in Turkish after switching');
+  await page.click('#options2'); await page.click('#language'); await page.click('#optionsBack');
+  assert.match(await page.textContent('#stopGain'), /Stopping now/, 'and in English again');
+  await page.click('#quit'); await frames();
+  st = await state(); assert.ok(st.screen === 'menu' && st.demo && green(await hudPixel()), 'Menu from a half-done morning shows the plain backdrop');
+  // The rain's gain is scheduled when its target changes, not on every frame.
+  assert.ok(st.audio !== null && st.hissCalls >= 1 && st.hiss === 0, `the rain loop exists and is silent on the menu (${st.audio}, ${st.hissCalls} schedules)`);
+  for (let i = 0; i < 5; i++) await frames();
+  assert.equal((await state()).hissCalls, st.hissCalls, 'ten menu frames schedule nothing on the rain gain');
+  assert.deepEqual(errors, [], 'page errors'); await context.close();
+
+  // A player who already has day 1's star gets no cart cue; the cloud stays its size in the rain; the lost row is last.
+  const b = await open(browser, { ...device });
+  await b.page.goto(`${base}/harvest/`);
+  await setSave(b.page, { v: 1, sound: true, stars: [1, ...blank(11)], best: [14, ...blank(11)], runs: 1, daily: {}, board: [] });
+  await b.page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
+  await b.page.goto(`${base}/harvest/?level=1&time=3&seed=7`);
+  await until(b.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
+  await startGame(b.page);
+  const bframes = () => b.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await walkTo(b.page, 0.5, 2.5, 'st.me.carryN >= 1');
+  await b.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); st = await state(b.page);
+  assert.ok(st.screen === 'play' && !st.over && st.me.carryN >= 1 && st.cart < 3, `the returning player holds a part load in a running morning, as the first-day player did (${st.screen}, over ${st.over}, ${st.me.carryN}, cart ${st.cart})`);
+  assert.ok(st.cue !== 'cart' && st.cue !== 'ring', `no first-day cue for a returning player (${st.cue})`);
+  // The rain is heard while it falls, and not on Pause.
+  await until(b.page, () => { const v = window.harvestState(); return v.t >= v.time + 1 || v.over; }, 'a second of rain');
+  st = await state(b.page);
+  assert.ok(!st.over && st.hiss > 0 && (st.audio !== 'running' || st.hissGain > 0), `rain falling: the rain loop is up (target ${st.hiss}, gain ${st.hissGain}, audio ${st.audio})`);
+  await b.page.click('#pause'); await bframes();
+  assert.equal((await state(b.page)).hiss, 0, 'no rain sound on Pause');
+  await b.page.click('#resume'); await bframes();
+  assert.ok((await state(b.page)).hiss > 0, 'the rain sound is back after Keep going');
+  await until(b.page, () => { const v = window.harvestState(); return v.t >= v.time + 4 || v.over; }, 'four seconds of rain');
+  st = await state(b.page);
+  assert.ok(st.cloud > 0.9 && st.cloud <= 1.2 + 1e-6, `the storm cloud keeps its size in the rain (${st.cloud.toFixed(3)} cells)`);
+  await until(b.page, () => window.harvestState().screen === 'end', 'the short morning ends', 20000);
+  assert.match(await b.page.locator('#ledger tr').last().getAttribute('class'), /aside/, 'what was lost stands apart');
+  assert.match(await b.page.locator('#ledger tr').last().textContent(), /Lost to rain/);
+  assert.equal((await state(b.page)).hiss, 0, 'no rain sound on the result card');
+  // The wheat's sway stops growing 4.8 s into the rain. The field is still drawn behind the card: move the finished
+  // morning's clock half a minute on and read the sway the next frame uses.
+  await b.page.evaluate(() => { window.harvestSim().t += 30; }); await bframes();
+  st = await state(b.page);
+  assert.ok(st.sway > 1.39 && st.sway <= 1.4 + 1e-9, `half a minute into the rain the wheat sways as at 4.8 s (${st.sway})`);
+
+  // An unhooked day 1 that pays into the barn. The check holds the rain back so the field is cleared dry, and counts 3
+  // grain as eaten by crows (day 1 has none): the title may not say "All in!", and the row order is Kept, To the barn,
+  // then what was lost.
+  await b.page.goto(`${base}/harvest/?level=1&seed=7`);
+  await until(b.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
+  await startGame(b.page);
+  await b.page.evaluate(() => { const s = window.harvestSim(); s.stats.eaten = 3; s.L = { ...s.L, time: s.L.time + 100 }; });
+  await drive(b.page, { when: 'st.starTop >= 1', ms: 60000 });
+  st = await state(b.page);
+  assert.ok(st.starTop === 1 && st.cart >= st.need && st.fx.includes('star') && st.hiss === 0, `the first star is marked when the cart reaches its line, before any rain (${st.starTop}, cart ${st.cart} of ${st.need})`);
+  await drive(b.page, { ms: 90000 });
+  await until(b.page, () => window.harvestState().screen === 'end', 'day 1 ends', 20000);
+  st = await state(b.page);
+  assert.ok(st.result.passed && st.result.why === 'cleared' && st.result.lost === 3 && st.gain > 0, `a cleared, paid morning with 3 lost (${st.result.why}, lost ${st.result.lost}, barn ${st.gain})`);
+  assert.ok(st.starTop >= 1 && st.starTop <= st.result.stars && st.hiss === 0, `stars marked in play never pass the stars earned (${st.starTop} of ${st.result.stars})`);
+  assert.equal(await b.page.textContent('#endTitle'), 'Safe from the rain!', 'a morning that lost grain is not titled "All in!"');
+  const rows = await b.page.locator('#ledger tr').evaluateAll(trs => trs.map(tr => [tr.className, tr.textContent]));
+  assert.deepEqual(rows.slice(-3).map(r => r[0]), ['total', '', 'aside'], `Kept, To the barn, then the lost row apart (${JSON.stringify(rows)})`);
+  assert.ok(/^Kept/.test(rows.at(-3)[1]) && rows.at(-2)[1] === `To the barn+${st.gain}` && rows.at(-1)[1] === 'Eaten by crows3', `the rows read in that order (${JSON.stringify(rows)})`);
+  assert.deepEqual(b.errors, [], 'page errors'); await b.context.close();
+
+  // Day 12's first star says the season goes on; a replay of day 12 shows the usual tip. The check fills the cart itself:
+  // a 3 s morning cannot be won by cutting.
+  const d = await open(browser, { ...device });
+  await d.page.goto(`${base}/harvest/`);
+  await setSave(d.page, { v: 1, sound: true, stars: [...Array(11).fill(1), 0], best: [...Array(11).fill(14), 0], runs: 11, daily: {}, board: [] });
+  await d.page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
+  await d.page.goto(`${base}/harvest/?level=12&time=3&seed=7`);
+  await until(d.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
+  for (const [selector, first] of [['#play', true], ['#again', false]]) {
+    await startGame(d.page, selector);
+    await d.page.evaluate(() => { window.harvestSim().cart.grain = 400; });
+    await until(d.page, () => window.harvestState().screen === 'end', 'the short day 12 ends', 30000);
+    st = await state(d.page);
+    assert.ok(st.level === 12 && st.result.passed && st.stars[11] >= 1, `day 12 won (${st.level}, ${st.result.stars} stars)`);
+    const tip = await d.page.textContent('#endTip');
+    if (first) assert.match(tip, /season goes on/, 'the first day 12 star says the season goes on');
+    else assert.doesNotMatch(tip, /season goes on/, `a replay of day 12 shows the usual tip (${tip})`);
+  }
+  assert.deepEqual(d.errors, [], 'page errors'); await d.context.close();
+}
+
 const only = process.argv[2];
 let failed = 0;
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
@@ -603,12 +736,14 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   const { context, page, errors } = await open(browser, { ...device });
   const t0 = Date.now();
   try {
+    if (process.env.ONLY === 'polish') { await context.close(); await polish(browser, device, phone); console.log(`ok   harvest polish section on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`); await browser.close(); continue; } // one short section, for a loaded machine
     await firstMorning(page, phone, context.labSent);
     assert.deepEqual(errors, [], 'page errors');
     await context.close();
     await hiring(browser, device, phone);
     await today(browser, device, phone);
     await returning(browser, device, phone);
+    await polish(browser, device, phone);
     await rain(browser, device, phone);
     if (phone === 'chromium') await rain(browser, device, phone, 'reduce');
     if (phone === 'chromium') { await leaveAtTheEnd(browser, device); await staleTabAndKeys(browser, device); await small(browser); await tablet(browser); await desktop(browser); }

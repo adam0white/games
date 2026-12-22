@@ -52,7 +52,7 @@ window.addEventListener('storage', (event) => {
     broadcast();
 });
 
-// Persona messages are deliberately independent of recording identity and its broader origin rule.
+// Persona consent is independent of recording preferences.
 import {
   isPersonaConsentMessage,
   isPersonaMessage,
@@ -146,13 +146,17 @@ window.addEventListener('message', (event: MessageEvent) => {
     !allowed(event.origin) ||
     event.source !== window.parent ||
     window.parent === window ||
-    event.data?.type !== 'hf-lab-notice-claim' ||
+    (event.data?.type !== 'hf-lab-notice-claim' && event.data?.type !== 'hf-lab-notice-check') ||
     typeof event.data.id !== 'string' ||
     !/^[a-f0-9]{32}$/.test(event.data.id)
   )
     return;
   window.parent.postMessage(
-    { type: 'hf-lab-notice-reply', id: event.data.id, show: claimLocalNotice() },
+    {
+      type: 'hf-lab-notice-reply',
+      id: event.data.id,
+      show: claimLocalNotice(event.data.type === 'hf-lab-notice-claim'),
+    },
     event.origin,
   );
 });

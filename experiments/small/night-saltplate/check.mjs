@@ -1,4 +1,4 @@
-// PLAYWRIGHT=<directory containing playwright> fnm exec --using=26.12.0 node experiments/small/night-saltplate/check.mjs [webkit|chromium]
+// PLAYWRIGHT=<directory containing playwright> fnm exec --using=26.12.0 node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester]
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -37,6 +37,7 @@ const types = {
 };
 
 assert.ok(!process.argv[2] || profiles.some(({ name }) => name === process.argv[2]), 'unknown browser');
+assert.ok(!process.argv[3] || ['run', 'recording', 'extras', 'tester'].includes(process.argv[3]), 'unknown part: ' + process.argv[3]);
 await mkdir(shots, { recursive: true });
 
 const server = createServer(async (request, response) => {
@@ -112,7 +113,8 @@ async function checkBounds(page, ids) {
     const control = page.locator(`#${id}`);
     assert.ok(await control.isVisible(), `${id} is visible`);
     const { x, y, width, height } = await control.boundingBox();
-    assert.ok(width >= 44 && height >= 44, `${id} has a 44 × 44 CSS-pixel target, not ${width} × ${height}`);
+    // 43.99997 is 44: a flex row at 320 px gives the height back with a float's rounding (failed on main, 2026-12-22).
+    assert.ok(width >= 43.99 && height >= 43.99, `${id} has a 44 × 44 CSS-pixel target, not ${width} × ${height}`);
     assert.ok(x >= 0 && y >= 0 && x + width <= viewport.width + 0.5 && y + height <= viewport.height + 0.5,
       `${id} fits in viewport: ${JSON.stringify({ x, y, width, height, viewport })}`);
   }
@@ -662,20 +664,199 @@ async function extras({ name, engine, device }) {
   }
 }
 
+// Tester features, 2026-12-22 (lab-pk1w, lab-hqr9): tune by dragging on the plate, 1 Hz keys, the printed mark,
+// Pause on a result, the tuner's distance from the screen's edge, and the pitch a screen reader hears.
+async function testerFeatures({ name, engine, device }) {
+  const browser = await engine.launch({ headless: true, timeout: 30000 });
+  try {
+    const context = await browser.newContext({ ...devices[device], serviceWorkers: 'block' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(6000);
+    page.setDefaultNavigationTimeout(15000);
+    const { errors, unexpected, lab } = await attachAudit(context, page);
+    if (name === 'webkit') await wakeDisplay(page);
+    const old = ['night-saltplate:save', 'night-saltplate:daily', 'night-saltplate:free'];
+    const kept = () => page.evaluate(keys => keys.map(key => localStorage.getItem(key)), old);
+    const seeded = JSON.stringify({ v: 1, cleared: 9, look: 'blue', sound: false });
+    await page.goto(withAgent(url));
+    await page.evaluate(save => localStorage.setItem('night-saltplate:save', save), seeded);
+    await page.goto(withAgent(url));
+    await waitFor(page, s => s?.screen === 'play' && s.level === 10, 'plate 10 opens');
+    const before = await kept();
+    const drag = async (from, dx, steps = 12) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let i = 1; i <= steps; i++) await page.mouse.move(from.x + dx * i / steps, from.y + (i % 2));
+      await page.mouse.up();
+    };
+    const span = async () => (await page.locator('#tuner').boundingBox()).width - 32;
+    const toPlate = async level => {
+      await page.tap('#pause');
+      await page.tap('#to-plates');
+      await waitFor(page, s => s?.screen === 'chooser', 'the plate list opens');
+      await page.locator('#plate-list button').nth(level - 1).tap();
+      await waitFor(page, s => s?.screen === 'play' && s.level === level, `plate ${level} opens`);
+    };
+
+    await step('the tuner keeps clear of the screen edge', async () => {
+      const gap = await page.evaluate(() => innerHeight - document.getElementById('tuner').getBoundingClientRect().bottom);
+      assert.ok(gap >= 30, `the tuner's box ends at least 30 px above the bottom edge: ${gap}`);
+      await checkBounds(page, ['lower', 'higher', 'pause']);
+    });
+    await step('a drag on a bow plate moves the bow, not the pitch', async () => {
+      await sleep(2800); // past the cue's 2.2 s delay: a cue wrongly allowed here would be up by now
+      assert.equal(await page.evaluate(() => window.saltplateCue()), false, 'no drag cue on a bow plate');
+      await drag(await platePoint(page, [0.3, 0.5]), 60);
+      // Pointer moves reach the page with its frames, so each drag's end is waited for, not read at once.
+      const s = await waitFor(page, s => s?.handle && Math.abs(s.handle[0] - 0.3) > 0.1, 'the bow followed the drag');
+      assert.deepEqual([s.drive, s.plateDrags], [0, 0], 'the pitch did not move');
+      assert.equal(await page.evaluate(() => window.saltplateCue()), false, 'no drag cue on a bow plate');
+    });
+    await step('the plate list marks printed plates', async () => {
+      await page.tap('#pause');
+      await page.tap('#to-plates');
+      await waitFor(page, s => s?.screen === 'chooser', 'the plate list opens');
+      const marks = await page.locator('#plate-list button').evaluateAll(buttons => buttons.map(b => b.querySelector('.printed')?.textContent ?? ''));
+      assert.deepEqual(marks.map(Boolean), LEVELS.map((_, i) => i < 9), 'nine printed plates carry the mark, the others none');
+      assert.match(marks[0], /✓.*printed/, 'the mark is a tick with the word for a screen reader');
+      assert.ok(await page.locator('#plate-list .printed').first().isVisible(), 'the tick is on screen');
+      await page.locator('#plate-list button').nth(1).tap();
+      await waitFor(page, s => s?.screen === 'play' && s.level === 2, 'plate 2 opens');
+    });
+    await step('the drag cue shows on the plate', async () => {
+      await page.waitForFunction(() => window.saltplateCue(), null, { timeout: 6000 });
+      const cue = await page.locator('.kit-hint[data-kind="drag"].on').evaluate(el => { const b = el.getBoundingClientRect(); return [b.left, b.top]; });
+      const box = await page.locator('#plate').boundingBox();
+      assert.ok(cue[0] > box.x && cue[0] < box.x + box.width && cue[1] > box.y && cue[1] < box.y + box.height, `the cue is on the plate: ${cue}`);
+    });
+    await step('a tap on the plate changes nothing', async () => {
+      const point = await platePoint(page, [0.5, 0.5]);
+      await page.touchscreen.tap(point.x, point.y);
+      await drag(point, 5, 3); // shorter than the dead zone
+      await sleep(200);
+      const s = await state(page);
+      assert.deepEqual([s.drive, s.active, s.t, s.plateDrags], [0, false, 0, 0], 'no pitch change, no ringing, no clock');
+    });
+    await step('a drag across the plate tunes at the rail\'s rate', async () => {
+      const width = await span();
+      await drag(await platePoint(page, [0.2, 0.6]), 8 + 100);
+      const s = await waitFor(page, s => s?.active && Math.abs(s.drive - 100 / width) < 0.004, `100 px past the dead zone is 100 px of rail (${100 / width})`);
+      await sleep(150);
+      assert.equal((await state(page)).drive, s.drive, 'and no further');
+      assert.equal(s.plateDrags, 1);
+      assert.equal(Number(await page.inputValue('#tuner')), Math.round(s.drive * 1000), 'the slider follows the drag');
+      await drag(await platePoint(page, [0.9, 0.6]), -(8 + 2 * width), 20);
+      await waitFor(page, s => s?.drive === 0, 'a drag past the low end stops at 110 Hz');
+      assert.deepEqual(await page.evaluate(() => [window.saltplateCue(), localStorage.getItem('night-saltplate:hint-drag')]), [false, '1'], 'the cue goes for good once the plate is dragged');
+    });
+    await step('a key pressed during a plate drag is kept, and a lost drag tunes nothing', async () => {
+      const width = await span(), from = await platePoint(page, [0.1, 0.6]);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + (8 + 150) * i / 10, from.y);
+      const dragged = await waitFor(page, s => Math.abs(s.drive - 150 / width) < 0.004, 'the drag tunes');
+      await page.keyboard.press('PageUp');
+      await waitFor(page, s => Math.abs(s.drive - dragged.drive - 0.1) < 0.001, 'PageUp during the drag');
+      await page.mouse.move(from.x + 8 + 159, from.y);
+      const kept = await waitFor(page, s => Math.abs(s.drive - dragged.drive - 0.1 - 9 / width) < 0.004, 'the drag goes on from the pitch PageUp set');
+      // The capture is lost and the button comes up off the plate: later moves over the plate with no button down tune nothing.
+      await page.evaluate(() => { const plate = document.getElementById('plate'); for (const id of [1, 2, 3, 4]) try { plate.releasePointerCapture(id); } catch {} });
+      const header = await page.locator('h1').boundingBox();
+      await page.mouse.move(header.x + 5, header.y + 5);
+      await page.mouse.up();
+      await page.mouse.move(from.x, from.y);
+      for (let i = 1; i <= 6; i++) await page.mouse.move(from.x + 15 * i, from.y);
+      await sleep(250);
+      assert.equal((await state(page)).drive, kept.drive, 'a move with no button down does not tune');
+      await drag(await platePoint(page, [0.9, 0.6]), -(8 + 2 * width), 20);
+      await waitFor(page, s => s?.drive === 0, 'back to 110 Hz');
+    });
+    await step('minus and plus step 1 Hz, and the slider speaks the pitch', async () => {
+      // Each key on its own, so one broken key cannot hide behind another.
+      for (const [key, hz] of [['=', 111], ['+', 112], ['-', 111], ['_', 110], ['+', 111], ['=', 112]]) {
+        await page.keyboard.press(key);
+        assert.equal((await state(page)).hz, hz, `"${key}" gives ${hz} Hz`);
+      }
+      const s = await state(page);
+      assert.equal(s.hz, 112);
+      assert.equal(await page.getAttribute('#tuner', 'aria-valuetext'), '112 Hz', 'the slider\'s spoken value is the pitch');
+      assert.equal(await page.textContent('#frequency'), '112');
+      assert.deepEqual(await page.locator('#tuner').evaluate(el => ['aria-valuemin', 'aria-valuemax', 'aria-valuenow'].map(n => el.getAttribute(n))), ['110', '440', '112']);
+      if (name === 'chromium') { // the accessibility tree itself: the value and its range are Hz, not the rail's 0 to 1000
+        const cdp = await context.newCDPSession(page);
+        const { root } = await cdp.send('DOM.getDocument');
+        const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#tuner' });
+        const node = (await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })).nodes[0];
+        const prop = id => node.properties.find(p => p.name === id)?.value.value;
+        assert.deepEqual([node.value.value, prop('valuemin'), prop('valuemax')], [112, 110, 440], 'the slider is 110 to 440 to a screen reader');
+        await cdp.detach();
+      }
+    });
+    assert.deepEqual(await kept(), before, 'the old storage keys are byte for byte as they were');
+    await step('the drag cue does not come back', async () => {
+      await page.goto(withAgent(url));
+      await waitFor(page, s => s?.screen === 'play', 'the page opens again');
+      await toPlate(2);
+      await sleep(3200);
+      assert.equal(await page.evaluate(() => window.saltplateCue()), false, 'no cue on a later visit');
+    });
+    await step('a plate prints from a drag on the plate, and Pause stays on the result', async () => {
+      await drag(await platePoint(page, [0.2, 0.4]), 8 + LEVELS[1].target * await span());
+      await waitFor(page, s => Math.abs(s.drive - LEVELS[1].target) < 0.006, 'the drag reaches the Diagonal\'s pitch');
+      await waitFor(page, s => s?.screen === 'result' && s.won, 'plate 2 prints', 15000);
+      await sleep(700);
+      await checkBounds(page, ['pause', 'next']);
+      await page.tap('#pause');
+      await waitFor(page, s => s?.screen === 'paused', 'Pause opens over a result');
+      assert.ok(await page.locator('#result.on').count(), 'the result card stays under the pause card');
+      await page.tap('#lang');
+      await page.tap('#resume');
+      await waitFor(page, s => s?.screen === 'result', 'Resume returns to the result');
+      assert.equal(await page.textContent('#result-title'), 'Baskı alındı.', 'the result card follows a language change');
+      await page.keyboard.press('p');
+      await waitFor(page, s => s?.screen === 'paused', 'the pause key opens over a result');
+      await page.tap('#lang');
+      await page.tap('#resume');
+      assert.equal(await page.textContent('#result-title'), 'Print taken.');
+      // The plate list opened from Pause closes back to Pause, on a result too.
+      await page.tap('#pause');
+      await page.tap('#to-plates');
+      await waitFor(page, s => s?.screen === 'chooser', 'the plate list opens from Pause');
+      await page.keyboard.press('Escape');
+      await waitFor(page, s => s?.screen === 'paused', 'Escape in the plate list returns to Pause');
+      await page.tap('#resume');
+      await waitFor(page, s => s?.screen === 'result', 'and Resume to the result');
+      await page.evaluate(() => localStorage.removeItem('kit:lang'));
+    });
+    assert.deepEqual(await kept(), before, 'a print of a cleared plate leaves the old storage keys as they were');
+    await waitForRuns(lab, 'night-saltplate', 1);
+    const won = runRecords(lab, 'night-saltplate').filter(r => r.data.outcome === 'won').at(-1);
+    assert.equal(won?.data.summary.plateDrags, 1, 'the run says the plate was dragged');
+    assert.deepEqual(unexpected, [], 'no external requests');
+    assert.deepEqual(errors, [], 'no browser errors');
+    console.log(`ok   saltplate ${name}: tester features (plate drag, 1 Hz keys, printed marks, Pause on results, tuner clearance)`);
+  } finally {
+    await browser.close();
+  }
+}
+
 try {
   for (const profile of profiles) {
     if (process.argv[2] && process.argv[2] !== profile.name) continue;
     try {
-      await run(profile);
-      await recording(profile);
-      await extras(profile);
+      // A third argument runs one part alone (run, recording, extras, tester), for work on that part.
+      const only = process.argv[3];
+      if (!only || only === 'run') await run(profile);
+      if (!only || only === 'recording') await recording(profile);
+      if (!only || only === 'extras') await extras(profile);
+      if (!only || only === 'tester') await testerFeatures(profile);
     } catch (error) {
       process.exitCode = 1;
       console.error(profile.name, error);
     }
   }
   // "Salt stays on" takes the time limit off a plate that loses its salt, and only there (2026-12-15 playtest).
-  if (!process.argv[2] || process.argv[2] === 'chromium') try {
+  if (!process.argv[3] && (!process.argv[2] || process.argv[2] === 'chromium')) try {
     const shaky = LEVELS.findIndex(l => l.shake) + 1, salt = page => page.evaluate(() => ({ salt: saltplateState().salt, t: saltplateState().t }));
     for (const stays of [false, true]) await keyPlay(profiles.find(p => p.name === 'chromium').engine, withAgent(`${url}?labNoAutoPause=1`), async page => {
       await waitFor(page, s => s?.screen === 'play', 'plate ' + shaky); assert.equal((await state(page)).level, shaky);

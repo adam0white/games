@@ -26,6 +26,45 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('auditPhone real geometry checks', () => {
+  it('measures reachable pixels at viewport and nested clipping edges', () => {
+    document.body.innerHTML = `
+      <button id="edge">Play</button>
+      <div style="overflow:hidden"><section style="overflow:auto">
+        <button id="partial">Save</button><button id="outside">Offscreen</button>
+      </section></div>`;
+    geometry(required('#edge'), rect(-48, 0, 50, 50));
+    geometry(required('div'), rect(100, 0, 100, 50));
+    geometry(required('section'), rect(100, 0, 52, 100), 52, 100, 200, 100);
+    geometry(required('#partial'), rect(150, 48, 50, 50));
+    geometry(required('#outside'), rect(180, 48, 50, 50));
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(null);
+    const small = auditPhone().filter((f) => f.kind === 'small-target');
+    expect(small.map((f) => f.selector)).toEqual(['#edge', '#partial']);
+    expect(small[0]?.detail).toContain('2×50');
+    expect(small[1]?.detail).toContain('2×2');
+  });
+  it('audits negative tabindex controls but skips focus-only elements and disabled controls', () => {
+    document.body.innerHTML = `
+      <button id="native" tabindex="-1">Play</button>
+      <span id="role" role="button" tabindex="-1">Save</span>
+      <span tabindex="-2">Focus</span>
+      <button disabled tabindex="-1">Off</button>`;
+    for (const el of document.body.children) geometry(el, rect(0, 0, 20, 20));
+    expect(
+      auditPhone()
+        .filter((f) => f.kind === 'small-target')
+        .map((f) => f.selector),
+    ).toEqual(['#native', '#role']);
+  });
+  it('keeps hidden text and document contents out of diagnostics', () => {
+    document.body.innerHTML =
+      '<button id="visible">Play<span hidden>private</span><span style="display:none">draft</span></button>';
+    geometry(required('button'), rect(0, 0, 20, 20));
+    vi.spyOn(document.documentElement, 'scrollWidth', 'get').mockReturnValue(window.innerWidth + 10);
+    const findings = auditPhone();
+    expect(findings.find((f) => f.kind === 'small-target')?.text).toBe('Play');
+    expect(findings.find((f) => f.kind === 'hscroll')?.text).toBe('');
+  });
   it('finds target size, centre coverage, overlap, and actions behind a scroll box', () => {
     document.body.innerHTML =
       '<div id="scroll" style="overflow:auto"><button id="first">First</button><button id="second">Second</button></div><div id="cover"></div>';
