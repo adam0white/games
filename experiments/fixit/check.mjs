@@ -1209,6 +1209,7 @@ async function polishRound(browser, device) {
       await until(page, () => window.fixitState().phase === 'work', 'a customer');
       await page.evaluate(other => {
         if (other) localStorage.setItem('fixit:best-runs', JSON.stringify({ 8: other })); // the other tab writes now
+        else localStorage.removeItem('fixit:best-runs');
         const s = window.fixitSim(); s.served = s.lv.goal.fix - 1; s.times = Array.from({ length: s.served }, (_, i) => (i + 1) * 2.75); s.ticks = s.times.map(v => Math.round(v * 60));
         s.clock = 46; s.clockN = 46 * 60; Object.defineProperty(s.rep, 'p', { get: () => 1, set() {} });
       }, other);
