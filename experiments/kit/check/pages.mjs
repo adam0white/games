@@ -887,7 +887,7 @@ export const pageRuns = {
     await page.click('#lang'); await page.click('#topLangMenu [lang=en]');
     assert.equal(await page.textContent('h1'), TITLE.en, 'picking the language in use changes nothing');
     await pickLang(page); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
-    assert.deepEqual(await page.evaluate(() => [document.title, document.querySelector('#home').getAttribute('aria-label'), document.querySelector('#brand').firstChild.className]), [`${TITLE.tr} · ${SITE_NAME.tr}`, SITE_NAME.tr, 'brand-dot leading'], 'the site’s name and leading ember in Turkish');
+    assert.deepEqual(await page.evaluate(() => [document.title, document.querySelector('#home').getAttribute('aria-label'), document.querySelector('#brand').textContent]), [`${TITLE.tr} · ${SITE_NAME.en}`, SITE_NAME.en, SITE_NAME.en], 'the site’s name is the same in Turkish');
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr', 'the address follows the language');
     assert.deepEqual([(await globe()).text, (await globe()).name], ['', 'Dil: Türkçe. Bir dil seç'], 'in Turkish the globe is named in Turkish');
     // The menu's last row asks for another language (kit/lang.js's form): Send posts the name, the page and the language
@@ -916,9 +916,9 @@ export const pageRuns = {
     await page.reload(); await ready(); assert.equal(await page.textContent('h1'), TITLE.en, 'and a reload stays in English');
     assert.equal(await page.evaluate(() => document.title), `${TITLE.en} · ${SITE_NAME.en}`, 'the tab says the title and the site\'s name');
     assert.equal(await page.getAttribute('#home', 'aria-label'), SITE_NAME.en, 'the site’s accessible name above the heading');
-    assert.deepEqual(await page.$eval('#brand .brand-dot', dot => [dot.previousSibling.textContent, dot.nextSibling.textContent, getComputedStyle(dot).verticalAlign]), ['Pocket Picnic ', 'Party', 'baseline']);
+    assert.deepEqual(await page.$eval('#brand .brand-dot', dot => [dot.previousSibling.textContent, dot.nextSibling.textContent]), ['Pocket Picnic ', 'Party']);
     assert.equal(await page.textContent('#brand'), SITE_NAME.en);
-    assert.ok(await page.$eval('#brand .brand-dot', dot => dot.offsetHeight <= parseFloat(getComputedStyle(dot).fontSize) * .15), 'the dot is punctuation-sized');
+    assert.ok(await page.$eval('#brand .brand-dot', dot => dot.offsetHeight <= parseFloat(getComputedStyle(dot).fontSize) * .4 && dot.getBoundingClientRect().bottom < dot.parentElement.getBoundingClientRect().bottom - 4), 'the ember is small and raised over the rule');
     // Since 2026-12-09 (lab-72tc) it also keeps hub:seen, the time of this visit and the last (experiments/all/played.js).
     // No card was pressed in this run, so there is no hub:opened.
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('all:set:') && k !== 'kit:lang').sort().join()), 'hub:seen,hub:streak', 'the all-games page writes only its own keys and the language');
@@ -1900,7 +1900,11 @@ export const pageRuns = {
     const clubSent = [], clubRows = [{ g: 'lantern-daily', n: '<img src=x onerror=alert(1)>', s: 1500 }, { g: 'lantern-daily', n: 'Mira', s: 1240 }];
     const clubs = { RAVEN234: { name: 'River crew', members: 2 }, FULLFULL: { name: 'Packed', members: 30 }, SKYP2345: { name: 'Not for me', members: 4 } };
     await page.route('**/lab-api/club/**', route => {
-      const r = route.request(), code = new URL(r.url()).pathname.split('/').pop(), body = r.method() === 'POST' ? r.postDataJSON() : null;
+      // The page sends the code in the body (kit/club.js, 2026-12-22): /read { c }, /join { c, k }, /leave { c, k }, /make.
+      // Each is noted here in the older shape the steps below read: a code, and { join } or { leave } or nothing.
+      const r = route.request(), kind = new URL(r.url()).pathname.split('/').pop(), sent = r.method() === 'POST' ? r.postDataJSON() : null;
+      assert.equal(r.method(), 'POST', 'every club request is a POST'); assert.ok(!/[A-Z0-9]{8}/.test(new URL(r.url()).pathname), 'no club code in an address');
+      const code = kind === 'make' ? 'new' : sent.c, body = kind === 'join' ? { join: sent.k } : kind === 'leave' ? { leave: sent.k } : kind === 'read' ? null : sent;
       clubSent.push({ code, body });
       const reply = (status, out) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(out) });
       if (code === 'new') { clubs.CREW2345 = { name: body.name.replace(/[<>]/g, ''), members: 1 }; return reply(200, { code: 'CREW2345', name: clubs.CREW2345.name }); }

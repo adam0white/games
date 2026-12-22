@@ -1,6 +1,6 @@
 {
   "name": "@adam0white/lab-client",
-  "version": "0.5.19",
+  "version": "0.5.20",
   "description": "The Human Framework game lab client: default-on pseudonymous linked play recording",
   "keywords": [
     "playtest",
@@ -11,10 +11,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/adam0white/human-framework.git",
-    "directory": "packages/lab-client"
+    "url": "git+https://github.com/adam0white/games.git",
+    "directory": "lab/packages/lab-client"
   },
-  "homepage": "https://github.com/adam0white/human-framework/tree/main/packages/lab-client#readme",
+  "homepage": "https://github.com/adam0white/games/tree/main/lab/packages/lab-client#readme",
   "publishConfig": {
     "access": "public"
   },

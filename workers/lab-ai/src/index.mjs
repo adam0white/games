@@ -6,7 +6,7 @@ import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './rive
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, isRelay, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
-import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck } from './club.mjs';
+import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck, clubMadeWith, clubHas, clubRoom, clubTable, clubUntable, roomSweep } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
 // named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed. A third,
@@ -64,20 +64,43 @@ export class Board extends DurableObject {
   // Friends' clubs (club.mjs). clubVouch runs on a public daily board and only reads. The others run on an object named
   // club:<CODE> (or club:count), which no board call can reach. A write that keeps a club sets its expiry alarm.
   clubVouch(r, id, s, day) { return clubVouch(this.ctx.storage.sql, r, id, s, day); }
+  // The same check, and the name the public board shows for that id (null when its row was trimmed): a club shows that
+  // name, so a retry sent under an edited name cannot put another name in the club than the board has.
+  clubVouchName(r, id, s, day) { const sql = this.ctx.storage.sql; if (!clubVouch(sql, r, id, s, day)) return null; return { n: sql.exec('SELECT n FROM scores WHERE id = ? AND b = 0', id).toArray()[0]?.n ?? null }; } // a failed read fails the request; the page's next score asks again
   async clubCheck(day, who) { const out = clubCheck(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
-  async clubTake(day, who) { const out = clubCount(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  async clubMadeWith(day, kh) { const out = clubMadeWith(this.ctx.storage.sql, day, kh); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
+  clubHas(k) { return clubHas(this.ctx.storage.sql, k); }
+  async clubTake(day, who, kh = '', code = '', today = utcDay(Date.now())) { const tag = await keyedTag(this.ctx.storage.sql, day, who); const out = clubCount(this.ctx.storage.sql, day, tag, kh, code, kh ? today : day); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   // A club made past a cap (another make won the race) is taken back whole.
   async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
   async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   // A removal leaves the id in club_gone for the day, so it sets the alarm that sweeps it (and keeps the idle expiry).
-  async clubRemove(id, now = Date.now()) { const out = clubRemove(this.ctx.storage.sql, id, now), at = clubExpiry(this.ctx.storage.sql, now); if (typeof at === 'number') await armDays(this.ctx.storage, now, at, true); return out; }
+  async clubRemove(id, now = Date.now()) { const out = clubRemove(this.ctx.storage.sql, id, now); await this.clubArm(now); return out; }
+  // Every club write sets the alarm the same way: the stored idle expiry (a call that changed nothing moves nothing), or
+  // sooner for the day's rows (armDays) and the room's (roomSweep). A club already past its expiry keeps the alarm it has.
+  async clubArm(now) {
+    const sql = this.ctx.storage.sql, at = clubExpiry(sql, now);
+    if (typeof at !== 'number') return;
+    const room = roomSweep(sql, now);
+    await armDays(this.ctx.storage, now, room === null ? at : Math.min(at, room), true);
+  }
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
+  // The club's room (club.mjs CLUB_ROOM). The room itself is asked for often, so it sets an alarm only when none is due
+  // sooner (as a read does); the club's alarm reads the expiry again when it fires. Setting a table is a write, as a join is.
+  // No sweep here (it reads whole tables): only an alarm by the next midnight UTC, when the room's rows are looked at again.
+  async clubRoom(k, now, quiet) {
+    const out = clubRoom(this.ctx.storage.sql, k, now, quiet);
+    if (out.ok) try { const due = Date.parse(utcDay(now)) + 86400_000, set = await this.ctx.storage.getAlarm(); if (set === null || set > due) await this.ctx.storage.setAlarm(due); } catch (error) { console.error(error); }
+    return out;
+  }
+  clubTable(q, now) { return this.clubKept(clubTable(this.ctx.storage.sql, q, now), now); }
+  clubUntable(q, now) { return this.clubKept(clubUntable(this.ctx.storage.sql, q, now), now); }
   // deleteAll leaves the alarm set, so it is deleted first.
   async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
   // A club's alarm: its idle expiry, or the next midnight UTC while it holds a day's scores, whichever comes first.
-  async clubKept(out, now) { if (out.ok) await armDays(this.ctx.storage, now, now + CLUB.idleMs, true); return out; }
+  async clubKept(out, now) { if (out.ok) await this.clubArm(now); return out; }
   // One alarm for both kinds of object. A club (club.mjs keeps its tables) expires or looks again later, and is never
   // seeded. Any other object (a public board, club:count) writes bot rows a request left for it (board.mjs boardAlarm);
   // clubExpiry answers 'none' for it, so it is never deleted whole. Both then delete what is past its keep (armDays) and
@@ -86,7 +109,8 @@ export class Board extends DurableObject {
     const sql = this.ctx.storage.sql, now = Date.now(), at = clubExpiry(sql, now);
     if (at === 'drop') { await this.ctx.storage.deleteAll(); return; }
     if (at === 'none') boardAlarm(sql, seederFor);
-    await armDays(this.ctx.storage, now, at === 'none' ? null : at, true);
+    const room = at === 'none' ? null : roomSweep(sql, now);
+    await armDays(this.ctx.storage, now, at === 'none' ? null : room === null ? at : Math.min(at, room), true);
   }
 }
 
@@ -270,7 +294,8 @@ export class Table extends DurableObject {
       // A page that is behind, or ahead of the table, gets the whole list again and replaces what it has.
       // A move the referee refuses is answered with its place: the page (kit/room.js) forgets it instead of sending it again.
       // A move past TABLE.moves is refused the same way (review 2026-12-07): sending the list again made the page resend it.
-      else if (result === 'illegal' || result === 'long') this.send(ws, { t: 'refused', i: q.i });
+      // A move made before every seat is taken is refused too (lab-b6r): unanswered, the page waited on it for ever.
+      else if (result === 'early' || result === 'illegal' || result === 'long') this.send(ws, { t: 'refused', i: q.i });
       else if (result === 'stale') { const t = this.table; this.send(ws, { t: 'you', seat: c.seat, v: t.v, game: t.game, seed: t.seed, seats: shown(t, this.on()), log: t.log, again: t.again }); }
     } else if (q.t === 'again') {
       const started = again(this.table, c.seat, this.seed(), now);

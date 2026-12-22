@@ -18,6 +18,7 @@ import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
 import { lab } from '../../kit/lab.js';
 import { hubLink } from '../../kit/home.js';
+import { siteMark } from '../../kit/mark.js';
 import { settings } from '../../kit/settings.js';
 import { openGraphics } from '../graphics.js';
 
@@ -40,7 +41,10 @@ const ROOM_URL = /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(query.get('ro
 const rec = lab('cinderhill', { lang: () => 'en' });
 rec.notice($('menuLab')); rec.toggle($('menuLab')); rec.toggle($('pauseLab'));
 // "More games" to the all-games page on the menu and the dusk card (kit/home.js): a player who came straight here finds the other games.
-hubLink('#menu .card', { lang: () => 'en' }); hubLink('#over .card', { lang: () => 'en' });
+for (const card of ['#menu .card', '#over .card']) {
+  hubLink(card, { lang: () => 'en' });
+  siteMark(card, { lang: () => 'en' });
+}
 // Both pages record under cinderhill. The lab matches setting event names to keys in the run's start.
 const settingName = id => 'war:' + id;
 const set = settings('cinderhill', {

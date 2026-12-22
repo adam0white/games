@@ -21,6 +21,7 @@ import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
+import { siteMark } from '../kit/mark.js';
 const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 
 playZoom({ surface: null }); // all of it zooms: play is taps on buttons (WCAG 1.4.4); no double-tap zoom (note #74)
@@ -107,6 +108,7 @@ const voice = {
 // On two phones each phone tells only about its own player.
 const labRec = lab('pair', { lang, trace: false });
 const rec = home(labRec, { slug: 'pair', back: ['#menu > .card'], lang });
+siteMark('#end > .card', { lang });
 const opts = settings('pair', {
   hints: { values: ['on', 'off'], def: 'on' },
   pace: { values: ['show', 'quick'], def: 'show' },

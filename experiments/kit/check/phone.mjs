@@ -23,6 +23,8 @@ import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
 import { assertTomorrow } from './tomorrow.mjs';
+import { phoneFailure, sparkSnapshot } from './phone-errors.mjs';
+import { fillPracticeBar } from './ant-practice.mjs';
 import { withViewAbort } from './view-abort.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -466,6 +468,19 @@ const GAMES = {
     await until(page, () => window.kitResults, 'self-test');
     const bad = (await page.evaluate(() => window.kitResults)).filter(r => !r.ok).map(r => r.name);
     assert.deepEqual(bad, [], 'kit self-test');
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await page.goto(`${base}/small/wild-pour/?mark=2&lang=tr&from=small`);
+    const mark = page.locator('#menu .kit-home-small + .kit-mark');
+    await mark.waitFor({ state: 'visible' });
+    assert.equal(await mark.textContent(), 'bir pocket picnic oyunu');
+    assert.equal(await mark.getAttribute('aria-hidden'), null);
+    assert.equal(await mark.locator(':scope > span').getAttribute('aria-hidden'), 'true');
+    assert.equal(await page.locator('#menu .kit-mark, #end .kit-mark').count(), 2);
+    assert.equal(await page.locator('a.kit-mark').count(), 0);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await mark.waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await mark.waitFor({ state: 'visible' });
   },
   async lantern(page) {
     const ABILITY = ['boost', 'slow', 'size', 'magnet', 'flare', 'heart', 'shield'];
@@ -1453,7 +1468,8 @@ const GAMES = {
     assert.match(await page.textContent('#who'), /^Practice · Wolf/);
     await page.click('#power'); await until(page, () => window.__ant.s.powers > 0, 'the skill is used'); assert.ok(await page.evaluate(() => window.__ant.s.player.cd <= 3), 'skills wait 3 s at most in practice');
     await page.evaluate(() => { const { s, powerOf, me } = window.__ant, m = s.mobs.find(m => powerOf(m) < me(s).power); m.x = s.player.x; m.y = s.player.y; }); await until(page, () => window.__ant.s.eaten > 0, 'eats in practice');
-    await page.evaluate(() => { window.__ant.s.player.xp = 99; }); await until(page, () => window.__ant.s.player.xp === 0 && !window.__ant.s.choosing && window.__ant.mode === 'play', 'a full bar promotes nobody in practice');
+    await page.evaluate(fillPracticeBar);
+    await until(page, () => window.__ant.s.player.xp === 0 && !window.__ant.s.choosing && window.__ant.mode === 'play', 'a full bar promotes nobody in practice');
     await page.evaluate(() => { const { s, FORMS, me } = window.__ant, p = s.player, m = s.mobs.find(m => FORMS[m.f].power > me(s).power); p.safe = 0; p.hideAt = 1e9; p.x = m.x; p.y = m.y; });
     await until(page, () => window.__ant.mode === 'dying', 'caught in practice'); await until(page, () => window.__ant.mode === 'play' && !window.__ant.s.dead, 'back as the same animal, no death card', 4000);
     assert.deepEqual(await page.evaluate(() => [window.__ant.me(window.__ant.s).name, !!window.__ant.s.nemesis]), ['Wolf', false], 'still a Wolf, and no new rival');
@@ -1537,6 +1553,7 @@ const GAMES = {
   advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
   // Human Framework round prototypes (unlisted): the game's own scripted play runs from the first screen to the end.
   bucketline: page => autoRun(page, 'bucketline', 'won'),
+  nighttrain: page => autoRun(page, 'nighttrain', 'won'),
   // Note #293: the store and each choice in exact numbers (setting "Numbers", key advisors:set:numbers, default on).
   // Read from the state, not the eased picture: right after a pick the numbers already equal the village.
   async 'advisors numbers'(page) {
@@ -4087,7 +4104,16 @@ const GAMES = {
       await open(id === 'tower' ? { ...returning, 'lantern-night': '8' } : returning, id === 'endless' || id === 'tower' ? '' : `?mode=${id}&old=1&lang=en`);
       // Round fifteen: Endless is on the menu; Tower is retired, so its row is unhidden for the check.
       if (id === 'endless' || id === 'tower') { await menuUp(); if (id === 'tower') { await page.click('#toModes'); await page.evaluate(RETIRED_ROW); } await page.click(`#${id}`); } else { await until(page, () => window.lanternMode()?.id, id); await page.click('#modePlay'); }
-      await until(page, () => window.lanternState().playing, `a ${id} run`); await sleep(300); await end(); await ended(`the ${id} run ends`); await sleep(400);
+      await until(page, () => window.lanternState().playing, `a ${id} run`); await sleep(300); await end();
+      try { await ended(`the ${id} run ends`); }
+      catch (error) {
+        if (id === 'spark') {
+          const info = await within(page.evaluate(sparkSnapshot), 1000, 'Spark diagnostics').catch(e => e.message);
+          error.message += ` — Spark ${JSON.stringify(info)}`;
+        }
+        throw error;
+      }
+      await sleep(400);
       await page.evaluate(() => { window.__r14 = 1; });
       await page.click(await page.isVisible('#toHome') ? '#toHome' : '#toMenu'); await sleep(900);
       assert.equal(await page.evaluate(() => window.__r14 ?? 'the page left'), 1, `${id}: Menu stays on Lantern (${page.url()})`);
@@ -5878,8 +5904,17 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // 'lantern' took 231 s on CI chromium in the nightly run of 2026-12-16, and passed 240 s on the PR after it.
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
     // twice on 2026-11-29), so it gets 400 s; the others keep theirs.
-    try { await within(run(page), ['lantern', 'lantern controls'].includes(game) ? 400000 : ['cinderhill', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
-    catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
+    let failure = null;
+    try {
+      await within(run(page), ['lantern', 'lantern controls'].includes(game) ? 400000 : ['cinderhill', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check');
+    } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); }
+    const message = phoneFailure(context, errors, failure?.message);
+    if (failure || message !== null) {
+      failed++;
+      console.log(`FAIL ${game} on ${phone}: ${message}`);
+      if (process.env.CHECK_STACK) console.log((failure ?? new Error(message)).stack);
+      await shot(page, 'failure').catch(() => {});
+    } else console.log(`ok   ${game} on ${phone}`);
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }
   }

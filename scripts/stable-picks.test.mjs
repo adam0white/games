@@ -99,7 +99,7 @@ const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-sh
 const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/', '/defence/', '/fox/', '/murmur/', '/stairwell/', '/watch/', '/pass/', '/glance/', '/rope/'];
 const KNOWN_DAILIES = ['lantern', 'grapevine', 'harvest', 'flock', 'vine', 'sling', 'night-bells', 'wild2-face-shift', 'wild-pour'];
 const KNOWN_BOARD_DAILY = ['lantern-daily', 'sling-daily'];
-const KNOWN_CLUB = ['lantern-daily'];
+const KNOWN_CLUB = ['lantern-daily', 'sling-daily'];
 
 // Known entries keep their order; one that is gone must be gone on purpose (a removal plan, AGENTS.md); new ones follow.
 function growsAtEnd(now, known, what) {

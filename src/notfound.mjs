@@ -86,9 +86,10 @@ export function notFound(request) {
   return new Response(request.method === 'HEAD' ? null : notFoundHtml(lang), { status: 404, headers: { ...NOT_FOUND_HEADERS, 'Content-Language': lang } });
 }
 
+// Empty since 2026-12-22 (owner: "Unhide all games"); Cinderhill, Exile and Crumbwar were here.
 // Listed pages whose own HTML asks search engines to stay away (<meta name="robots" content="noindex">); the sitemap
 // leaves them out. scripts/notfound.test.mjs reads every listed page and fails when this list and the pages differ.
-export const NOINDEX = Object.freeze(['/cinderhill/', '/exile/', '/crumbwar/']);
+export const NOINDEX = Object.freeze([]);
 
 // Every page the site lists, root first. Small games are all listed: an archived game leaves the catalog (archive/).
 export function listedPaths() {

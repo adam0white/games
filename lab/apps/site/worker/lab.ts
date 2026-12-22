@@ -47,7 +47,9 @@ import {
   type LedgerCall,
   ledgerCutover,
   PENDING_HOUR_MS,
+  PURGE_PAGE,
   publishLinkedDay,
+  purgeLinkedPayloads,
 } from './ledger.ts';
 import { translate } from './translate.ts';
 import { dailyAdmission } from './wai-budget.ts';
@@ -564,7 +566,7 @@ async function projectLinkedEvents(
   return true;
 }
 
-/** One expired receipt-day per cron, at most 1000 data deletions. The reservation counter
+/** One page of an expired receipt day per cron. The reservation counter
  * is the durable deletion manifest, including stores interrupted before their index update.
  */
 export async function cleanupLinked(env: Env, now: number): Promise<void> {
@@ -577,12 +579,12 @@ export async function cleanupLinked(env: Env, now: number): Promise<void> {
   if (!body) return;
   const state = await body.json<{ bytes: number; records: Record<string, number> }>();
   const entries = Object.entries(state.records);
-  const removed = entries.slice(0, 1000);
-  if (removed.length) await env.LAB.delete(removed.map(([key]) => key));
-  if (entries.length > removed.length) {
+  const keys = entries.slice(0, PURGE_PAGE).map(([key]) => key);
+  await purgeLinkedPayloads(env.LAB, day, keys);
+  if (entries.length > keys.length) {
     await env.LAB.put(
       first.key,
-      JSON.stringify({ bytes: state.bytes, records: Object.fromEntries(entries.slice(1000)) }),
+      JSON.stringify({ bytes: state.bytes, records: Object.fromEntries(entries.slice(keys.length)) }),
       { onlyIf: { etagMatches: body.etag } },
     );
   } else {

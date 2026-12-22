@@ -1,5 +1,6 @@
 import { lab } from '../kit/lab.js';
 import { homePlay, homeResult, hubLink } from '../kit/home.js';
+import { siteMark } from '../kit/mark.js';
 
 // A Unity WebGL build (source outside this repo; see NOTES.md). The files are gzip with Unity's own
 // unpacking, so they need no content-encoding header from the server.
@@ -42,6 +43,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 const more = document.createElement('div'); let ready = false;
 Object.assign(more.style, { position: 'fixed', right: '10px', bottom: '8px', zIndex: '6', padding: '0 6px', borderRadius: '8px', background: 'rgba(14, 20, 24, 0.72)' });
 document.body.append(more); hubLink(more, { lang: () => 'en' });
+if (!autoplay) siteMark(more, { lang: () => 'en', avoid: box });
 const turn = document.getElementById('turn'); // a tap on the turn-sideways screen does not leave the title
 const leaveTitle = e => { if (ready && !more.contains(e.target) && !turn.contains(e.target)) more.hidden = true; };
 addEventListener('pointerdown', leaveTitle, true); addEventListener('keydown', leaveTitle, true);

@@ -272,6 +272,7 @@ import { stick } from '../kit/stick.js';
 import { hint } from '../kit/hint.js';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the end cards
+import { siteMark } from '../kit/mark.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #gl, #garden' }); // the portraits on the cards zoom with the menu; menus and text zoom, the field does not (WCAG 1.4.4; note #74)
 import { t, lang, setLang, apply, animal, skill, trait, line, title as titleOf, sight as sightText, tx, rivalName, tables, EPITHETS, TITLES, LINES, FEAR, KIN } from './words.js'; // English and Turkish
 import { practiceStack, practiceStage, practicePicker, practiceTick, PRACTICE_CD, PREY_SKILLS, HUNTER_WAIT } from './practice.js'; // the practice meadow: any animal, any skill, nothing saved
@@ -546,7 +547,11 @@ const rec = lab('ant-promotion', { notice: 'b' });
 const labPace = slowPace(rec);
 const notice = rec.notice($('menu').firstElementChild), recToggle = rec.toggle($('paused').firstElementChild);
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
-for (const id of ['menu', 'dead', 'win']) hubLink($(id).firstElementChild, { lang });
+for (const id of ['menu', 'dead', 'win']) {
+  const card = $(id).firstElementChild;
+  hubLink(card, { lang });
+  siteMark(card, { lang });
+}
 const life = () => s ? { level: level(s), form: me(s).name, xp: s.player.xp } : null;
 for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winOn', 'winNew']) $(id).addEventListener('click', () => rec.start({ how: id, look: save.look, ...life() }));
 document.addEventListener('click', e => { if (e.target.closest?.('.toMenu')) rec.end('menu', life()); }, true);

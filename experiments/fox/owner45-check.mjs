@@ -1,4 +1,5 @@
 import './test-roster.mjs';
+import {measureWatch} from './check/watch-time.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {performance} from 'node:perf_hooks';
@@ -386,15 +387,20 @@ test('24-hour Night watch with all prop buyers and both repeats',()=>{
   s.watchLights=10;s.echoes=26e6;s.autoTier=3;
   s.auto={wicks:true,cloth:true,seats:true,encore:true,tour:true};
   for(const target of ['encore','tour'])assert.ok(g.act(s,{type:'order',target,when:'peak'}));
-  const live=structuredClone(s),orders=[],purchases=[],start=performance.now();
+  const purchases=[],runs=[];
   const events=(journal,state)=>[k=>journal.push([k,Math.round(state.work)]),(_,k)=>journal.push([k,Math.round(state.work)])];
-  g.offline(s,86400,...events(orders,s));
-  const elapsed=performance.now()-start;
-  console.log('Night with 24h coverage',elapsed,'ms,',orders.length,'actions');
-  assert.ok(orders.some(([k])=>k==='encore')&&orders.some(([k])=>k==='tour'));
-  assert.ok(elapsed<200,elapsed+' ms');
+  const elapsed=measureWatch(()=>{
+    const company=structuredClone(s),orders=[];
+    runs.push({company,orders});
+    return ()=>g.offline(company,86400,...events(orders,company));
+  });
+  console.log('Night with 24h coverage',elapsed,'ms,',runs[0].orders.length,'actions');
+  assert.ok(elapsed.median<200,elapsed.median+' ms CPU (median)');
   const clock={};
-  for(let t=0;t<86400;t++)g.offline(live,1,...events(purchases,live),undefined,1,clock);
-  assert.deepEqual(orders,purchases);
-  assert.ok(Math.abs(g.rate(s)/g.rate(live)-1)<1e-8);
+  for(let t=0;t<86400;t++)g.offline(s,1,...events(purchases,s),undefined,1,clock);
+  for(const {orders,company} of runs){
+    assert.ok(orders.some(([k])=>k==='encore')&&orders.some(([k])=>k==='tour'));
+    assert.deepEqual(orders,purchases);
+    assert.ok(Math.abs(g.rate(company)/g.rate(s)-1)<1e-8);
+  }
 });

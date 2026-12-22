@@ -11,8 +11,14 @@
 /* The top bar: the site's name, then Account and Settings. */
 body .rtop { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; width: 100%; max-width: none; height: var(--r-top); margin: 0; padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right), calc((100vw - var(--r-wide)) / 2)) 0 max(16px, env(safe-area-inset-left), calc((100vw - var(--r-wide)) / 2 + 16px)); background: linear-gradient(#1b1630f2, #1b1630cc 70%, #1b163000); }
 .rbrand { display: inline-flex; flex: 0 1 220px; align-items: center; min-height: 44px; min-width: 0; color: #ffb347; font: italic 400 22px/1 var(--r-serif); letter-spacing: .01em; text-transform: lowercase; text-decoration: none; white-space: nowrap; }
-.rbrand .brand-dot { display: inline-block; width: .12em; height: .12em; margin-inline: -.19em .05em; vertical-align: baseline; border-radius: 50%; background: currentColor; box-shadow: 0 0 .22em #ffb34766; }
-.rbrand .brand-dot.leading { width: 9px; height: 9px; margin-inline: 0 8px; vertical-align: .12em; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 10px #ffb347aa; }
+/* The title (owner's pick, 2026-12-22: looks 2 to 5 together, "kinda like all of the above"): the full stop of picnic.party is a raised ember over a mint rule,
+   it breathes, and now and then it drifts off like a firefly and comes back. Still under reduced motion. */
+.rbrand #brand { padding-bottom: 5px; background: linear-gradient(90deg, #9ad1c400, #9ad1c4 18%, #9ad1c4 82%, #9ad1c400) left bottom / 100% 2px no-repeat; }
+.rbrand .brand-dot { display: inline-block; width: .36em; height: .36em; margin-inline: -.16em .1em; vertical-align: .22em; border-radius: 50%; background: radial-gradient(circle, #fff6d8 0 28%, #ffb347 58%, #ffb34700 100%); box-shadow: 0 0 .4em #ffb347cc, 0 0 .9em #ff8a3d55; }
+/* "party" in mint, so the name reads as the address (look 3, also picked). */
+.rbrand .brand-tail { color: #9ad1c4; }
+@media (prefers-reduced-motion: no-preference) { .rbrand .brand-dot { animation: brand-firefly 11s ease-in-out infinite; } }
+@keyframes brand-firefly { 0%, 40%, 62%, 100% { transform: none; filter: none; } 20% { transform: scale(1.12); filter: brightness(1.25); } 68% { transform: translate(.1em, -.5em); filter: brightness(1.3); } 76% { transform: translate(.5em, -.75em) scale(.9); } 84% { transform: translate(.2em, -.95em); filter: brightness(1.4); } 93% { transform: translate(-.05em, -.3em); } }
 .rbrand:focus-visible, .rooms a:focus-visible { outline: 3px solid var(--r-amber); outline-offset: 2px; border-radius: 10px; }
 @media (min-width: 900px) { .rbrand { flex-basis: 232px; font-size: 26px; } }
 @media (max-width: 359px) { .rbrand { font-size: 19px; } }
@@ -98,3 +104,13 @@ body.room > .rtop, body.room > .rooms { visibility: visible; animation: none; }
 .sheet .set-ask { min-height: 44px; padding: 0; border: 0; background: none; color: var(--r-amber); font: 600 14px/1.3 var(--r-sans); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .sheet-foot { display: flex; flex-wrap: wrap; gap: 0 18px; border-top: 1px solid #ffffff1a; padding-top: 6px; }
 .sheet-foot a { display: inline-flex; align-items: center; min-height: 44px; color: var(--r-dim); font: 500 14px/1 var(--r-sans); text-underline-offset: 3px; }
+
+#settings { box-sizing: border-box; max-height: min(92dvh, 720px); overflow-y: auto; overscroll-behavior: contain; }
+#settings .sheet-head { z-index: 1; }
+.set-install:not(:empty) { padding-top: 10px; border-top: 1px solid #ffffff1a; }
+.set-install p, .set-offline { font: 14px/1.45 var(--r-sans); color: var(--r-dim); }
+.set-install p, .set-offline p { margin: 4px 0; }
+.set-install a { display: inline-flex; align-items: center; min-height: 44px; color: var(--r-amber); text-underline-offset: 3px; }
+.set-offline { padding-bottom: 12px; overflow-wrap: anywhere; }
+.set-offline b { display: block; margin-top: 10px; color: var(--r-paper); }
+.set-offline ul { margin: 4px 0 0; padding-inline-start: 20px; }

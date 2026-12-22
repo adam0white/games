@@ -37,3 +37,32 @@ test('only the injected request and its load diagnostics are expected, until the
   assert.equal(context.viewAbort, undefined);
   assert.equal(route, null);
 });
+
+test('phone failures include the first three unexpected errors, bounded separately', async () => {
+  const { phoneFailure } = await import('../experiments/kit/check/phone-errors.mjs');
+  const errors = ['Load failed', ...['a', 'b', 'c', 'd'].map(c => c.repeat(210))];
+  const expected = ['a', 'b', 'c'].map(c => c.repeat(200)).join(' | ');
+  const context = { labDown: true };
+  assert.equal(phoneFailure(context, errors), 'page errors: ' + expected);
+  assert.equal(phoneFailure(context, errors, 'wait failed'), 'wait failed — page errors: ' + expected);
+  assert.equal(phoneFailure(context, ['Load failed']), null);
+  assert.equal(phoneFailure({}, ['Load failed']), 'page errors: Load failed');
+  assert.equal(phoneFailure({}, [], 'wait failed'), 'wait failed');
+});
+
+test('Spark timeout identifies a live river that has not hit anything yet', async () => {
+  const { sparkSnapshot } = await import('../experiments/kit/check/phone-errors.mjs');
+  const { start, tick } = await import('../experiments/lantern/modes/spark-sim.js');
+  const game = start(34);
+  for (let i = 0; i < 18; i++) tick(game, 0.5);
+  Object.assign(game.s, { light: 0.0001, warm: 0, hearts: 0, extra: 30, safe: 0 });
+  game.s.y += 1;
+  for (let i = 0; i < 1200; i++) tick(game, 0.5);
+  const state = { screen: 'play', playing: true, paused: false, target: 0.5 };
+  const info = sparkSnapshot({ lanternState: () => state, lanternSpark: () => game });
+  assert.equal(info.seed, 34);
+  assert.equal(info.over, null);
+  assert.equal(info.hearts, 0);
+  assert.ok(info.light > 0.9 && info.t > 20);
+  assert.equal(info.paused, false);
+});

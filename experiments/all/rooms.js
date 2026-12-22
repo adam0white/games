@@ -19,12 +19,24 @@ const WORDS = {
   en: { games: 'picnic', small: 'pocket', today: 'daily', party: 'party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
     settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on the Picnic page.',
     setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Pocket page sounds', setSoundNote: 'Each game has its own Sound switch.',
-    setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.', about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
+    install: 'Install app', ios: 'In Safari, tap Share, then Add to Home Screen. The app starts with its own empty storage.',
+    carry: 'Choose “Back up all” in Safari, then “Restore from a file” in the app. An account can also carry over supported saves.', saves: 'Saves and account',
+    setOffline: 'Offline', setOfflineNote: 'Copy games as you play. Turning this off removes copies and keeps your saves.',
+    onlineOnly: 'Playing with others online, scoreboards and clubs need a connection.',
+    stored: 'This site uses about {size} MB on this device.', copiedPages: 'Game pages on this device',
+    checking: 'Checking copies…', noCopies: 'No games copied yet.', copiesUnavailable: 'Can’t check copies right now.',
+    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
   // The rooms' names and "Party" (2026-12-16): this Turkish has not been read by a native speaker.
   tr: { games: 'piknik', small: 'cep', today: 'günlük', party: 'parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
     settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Piknik sayfasındaki kısa döngüler.',
     setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Cep sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
-    setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.', about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
+    install: 'Uygulamayı yükle', ios: 'Safari’de Paylaş’a, ardından Ana Ekrana Ekle’ye dokun. Uygulama kendi boş depolama alanıyla açılır.',
+    carry: 'Safari’de “Tümünü yedekle”, ardından uygulamada “Dosyadan geri yükle” seçeneğini kullan. Desteklenen kayıtları hesapla da aktarabilirsin.', saves: 'Kayıtlar ve hesap',
+    setOffline: 'Çevrimdışı', setOfflineNote: 'Oynadıkça oyunları kopyala. Kapatınca kopyalar silinir, oyun kayıtların kalır.',
+    onlineOnly: 'Başkalarıyla çevrimiçi oynamak, puan tabloları ve kulüpler için internet bağlantısı gerekir.',
+    stored: 'Bu site cihazında yaklaşık {size} MB yer kullanıyor.', copiedPages: 'Bu cihazdaki oyun sayfaları',
+    checking: 'Kopyalar kontrol ediliyor…', noCopies: 'Henüz oyun kopyalanmadı.', copiesUnavailable: 'Kopyalar şu anda kontrol edilemiyor.',
+    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
 };
 export const ROOMS = { small: '/small/', games: '/', today: '/today/', party: '/party/' };
 // When this browser last opened Party: a time in ms. Nothing else about the visit is kept.
@@ -44,9 +56,10 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     const language = two(), turkish = language === 'tr', name = $('brand'), home = $('home');
     const full = siteName(language), last = full.lastIndexOf(' '), q = turkish ? '?lang=tr' : '';
     if (name) {
-      const dot = document.createElement('span'); dot.className = turkish ? 'brand-dot leading' : 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
-      if (turkish) name.replaceChildren(dot, full);
-      else name.replaceChildren(full.slice(0, last + 1), dot, full.slice(last + 1));
+      // The name is not translated (owner, 2026-12-22: "don't translate to other languages, use as is across").
+      const dot = document.createElement('span'); dot.className = 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
+      const tail = document.createElement('span'); tail.className = 'brand-tail'; tail.textContent = full.slice(last + 1);
+      name.replaceChildren(full.slice(0, last + 1), dot, tail);
     }
     if (home) { home.setAttribute('href', '/' + q); home.setAttribute('aria-label', full); }
     if (bar) {

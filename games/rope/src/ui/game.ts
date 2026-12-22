@@ -17,6 +17,7 @@ import {
   telemetryNotice,
   telemetryToggle,
 } from '@adam0white/lab-kit';
+import { siteMark } from '../../../../experiments/kit/mark.js';
 import {
   advanceFrame,
   approachEstimate,
@@ -2743,6 +2744,7 @@ export class Game {
       void this.newGame();
     });
     this.root.append(menu);
+    siteMark(menu.querySelector('.menu-body > a.menu-link'));
     menu.querySelectorAll('[data-menu-close]').forEach((button) => {
       button.addEventListener('click', close);
     });

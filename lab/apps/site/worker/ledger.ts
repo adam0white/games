@@ -75,7 +75,8 @@ const FLUSH_MIN_MS = 5_000;
 /** At 100,000 entries a flush waits about 105 s, so the whole-day rewrite stays rare as the day grows. */
 const FLUSH_MAX_MS = 120_000;
 const PAGE = 2_000;
-const PURGE_PAGE = 1_000;
+// Each reservation now costs a metadata read. Leave room for the other cron operations.
+export const PURGE_PAGE = 500;
 const DRAIN_PAGE = 200;
 const DRAIN_MS = 5_000;
 const CHECK_AGAIN_MS = 60_000;
@@ -86,6 +87,21 @@ const TAIL = ']}';
 
 const indexKey = (day: string) => `private/linked-index/${day}.json`;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A failed put can reserve the same key on several days. Only the stored receipt day owns it.
+ * Let read failures propagate so the caller keeps the page for retry. */
+export async function purgeLinkedPayloads(bucket: LedgerBucket, day: string, keys: string[]): Promise<void> {
+  const head = bucket.head ?? bucket.get;
+  const owned: string[] = [];
+  for (let at = 0; at < keys.length; at += 6) {
+    const batch = keys.slice(at, at + 6);
+    const objects = await Promise.all(batch.map((key) => head.call(bucket, key)));
+    for (const [i, key] of batch.entries()) {
+      if (objects[i]?.customMetadata?.indexDay === day) owned.push(key);
+    }
+  }
+  if (owned.length) await bucket.delete(owned);
+}
 
 /** Add a receipt day to the inbox directory. Old days remain discoverable. */
 export async function publishLinkedDay(
@@ -465,18 +481,19 @@ export class LinkedLedger {
     this.setMeta('etag', written.etag);
   }
 
-  /** One retention page: delete up to 1,000 linked objects; when none are left, the index and all storage. */
+  /** Retire one page of reservations, then the index and all storage once the day is empty. */
   private async purgeStep(): Promise<boolean> {
+    const day = String(this.meta('day'));
     const keys = this.sql
       .exec('SELECT key FROM rec ORDER BY rowid LIMIT ?', PURGE_PAGE)
       .toArray()
       .map((r) => String(r.key));
     if (keys.length) {
-      await this.env.LAB.delete(keys);
+      await purgeLinkedPayloads(this.env.LAB, day, keys);
       for (const key of keys) this.sql.exec('DELETE FROM rec WHERE key = ?', key);
       return false;
     }
-    await this.env.LAB.delete(indexKey(String(this.meta('day'))));
+    await this.env.LAB.delete(indexKey(day));
     await this.state.storage.deleteAlarm();
     await this.state.storage.deleteAll();
     return true;
