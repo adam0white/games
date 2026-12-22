@@ -8,6 +8,7 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier.startsWith('/') ? new URL('.' + specifier, pages).href : specifier, context);
 } });
 const { stickerSaves } = await import('../experiments/party/stickers.js');
+const { storyEvidence } = await import('../experiments/all/badge-sheet.js');
 
 function databases(t, data) {
   const request = result => {
@@ -64,4 +65,79 @@ test('a legacy Night Watch chronicle earns a sticker only after play', async t =
   save.log.push({ m: 0, i: { k: 'post', watcher: 'a', post: 'gate' } });
   data[id] = new Blob([gzipSync(JSON.stringify(save))]);
   assert.deepEqual(await stickerSaves(), ['watch']);
+});
+
+test('badges find older endings beside newer progress in the read-only story databases', async t => {
+  const book = phase => ({ record: { host: { state: { phase }, inputs: [{}] } } });
+  databases(t, {
+    'pass-journal': { head: { kitchen: book('start'), closing: book('end') } },
+    'murmur-week': { week: { first: JSON.stringify({ host: { inputs: [{ kind: 'say' }] } }), second: JSON.stringify({ host: { phase: 'end' } }) } },
+    'night-watch-pages': { info: { a: { year: 2, when: 'the thaw' } } },
+    'games-rope-v1': { pages: { 'games-rope.save.v3': { text: JSON.stringify({ over: true, season: { over: false } }) } } },
+    'stairwell-native-notebook': { notebook: { week: { save: { state: { world: { phase: 'end' } } } } } },
+  });
+  const { played, endings } = await storyEvidence();
+  assert.deepEqual(played.sort(), ['murmur', 'pass', 'rope', 'stairwell', 'watch']);
+  assert.deepEqual(endings.sort(), ['murmur', 'pass', 'stairwell']);
+  assert.deepEqual((await stickerSaves()).sort(), played);
+});
+
+test('failed reads keep only affected previous evidence, and successful empty scans clear it', async t => {
+  const previous = { played: ['murmur', 'pass'], endings: ['pass'] };
+  databases(t, { 'pass-journal': {} }); // head store unavailable, Murmur database gone
+  assert.deepEqual(await storyEvidence(previous), { played: ['pass'], endings: ['pass'] });
+  indexedDB.databases = async () => { throw Error('blocked'); };
+  assert.deepEqual(await storyEvidence(previous), previous);
+  indexedDB.databases = async () => [];
+  assert.deepEqual(await storyEvidence(previous), { played: [], endings: [] });
+});
+
+test('a stalled open or read keeps just its own evidence and closes even a late connection', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previous = { played: ['murmur', 'pass', 'watch'], endings: ['pass', 'watch'] };
+  databases(t, {
+    'games-rope-v1': { pages: { 'games-rope.save.v3': '{"over":true,"season":{"over":true}}' } },
+    'pass-journal': {}, 'murmur-week': {},
+  });
+  const open = indexedDB.open, late = {};
+  let closed = 0;
+  indexedDB.open = name => {
+    if (name === 'pass-journal') return late;
+    if (name !== 'murmur-week') return open(name);
+    const req = { result: {
+      transaction: () => ({ objectStore: () => ({ getAll: () => ({}) }) }),
+      close() { closed++; },
+    } };
+    queueMicrotask(() => req.onsuccess());
+    return req;
+  };
+  const scan = storyEvidence(previous);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(1999);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closed, 0);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await scan, { played: ['murmur', 'pass', 'rope'], endings: ['pass', 'rope'] });
+  assert.equal(closed, 1);
+  late.result = { close() { closed++; }, transaction() { assert.fail('late reads must not start'); } };
+  late.onsuccess();
+  assert.equal(closed, 2);
+  indexedDB.databases = async () => [];
+  assert.deepEqual(await storyEvidence(previous), { played: [], endings: [] });
+});
+
+test('a stalled database enumeration keeps all previous evidence and never starts late reads', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  databases(t, {});
+  const list = Promise.withResolvers();
+  indexedDB.databases = () => list.promise;
+  const previous = { played: ['rope'], endings: ['rope'] };
+  const scan = storyEvidence(previous);
+  t.mock.timers.tick(2000);
+  assert.deepEqual(await scan, previous);
+  let opened = false;
+  indexedDB.open = () => { opened = true; };
+  list.resolve([{ name: 'games-rope-v1' }]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(opened, false);
 });

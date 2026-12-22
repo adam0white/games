@@ -1,0 +1,25 @@
+#badgeSheet { width: min(100%, 760px); background: #1b1630; overflow: hidden; }
+#badgeSheet[open] { display: flex; flex-direction: column; }
+#badgeSheet .sheet-head { flex: none; background: #1b1630; border-bottom: 1px solid #efe8da1a; }
+#badgeTitle { font: italic 600 25px/1.1 var(--serif); color: #ffb347; }
+#badgeTotal { margin-right: auto; color: #9ad1c4; font: 600 14px/1 var(--sans); font-variant-numeric: tabular-nums; }
+#badgeBody { overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px max(20px, env(safe-area-inset-bottom)); }
+#badgeBody:focus-visible { outline-offset: -3px; }
+#badgeList { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 312px), 1fr)); gap: 0 22px; list-style: none; margin: 0; padding: 0; }
+#badgeList li { display: flex; align-items: center; gap: 13px; padding: 14px 0; border-bottom: 1px solid #efe8da17; break-inside: avoid; }
+.badge-copy { color: #c8c1d4; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.badge-copy strong { color: #efe8da; font: 600 17px/1.15 var(--serif); }
+.badge-copy small { color: #9ad1c4; font: 600 12px/1.25 var(--sans); font-variant-numeric: tabular-nums; }
+.badge-tick { color: #9ad1c4; margin-left: auto; font-weight: bold; }
+.badge-art { flex: none; }
+.badge-art svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 3px 1px #0b0d1466); }
+#badgeList li:nth-child(3n+2) .badge-art { --ground: #285252; --thread: #d4f6e8; --edge: #9ad1c4; }
+#badgeList li:nth-child(3n) .badge-art { --ground: #56345d; --thread: #ffe7bd; --edge: #ffb347; }
+#badgeSheet[data-look="2"] .badge-art { --thread: #fff0c9; }
+#badgeSheet[data-look="3"] .badge-art svg { filter: drop-shadow(0 0 5px #ffb34755); }
+#badgeList li:not(.earned) .badge-art { filter: saturate(.32); opacity: .7; }
+#badgeList li.earned strong { color: var(--amber); }
+@media (prefers-reduced-motion: no-preference) {
+  .press-badge { animation: badge-press .46s ease-out; }
+  @keyframes badge-press { from { transform: scale(1.13) rotate(-6deg); } 50% { transform: scale(.92); } 78% { transform: scale(1.035) rotate(1deg); } }
+}

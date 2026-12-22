@@ -36,6 +36,7 @@ const OLD_HOST = 'play.adamwhite.work';
 const MAX_BYTES = 150 * 1024 * 1024, MAX_ENTRIES = 2000, MAX_FILE = 30 * 1024 * 1024;
 // The rooms and local save controls must start offline on a cold HTTP cache. The test walks their module graphs.
 const PRECACHE = ['/', '/small/', '/today/', '/party/', '/you/',
+  '/all/badge-chip.js', '/all/badge-dailies.js', '/all/badge-halil.js', '/all/badges.js', '/all/badge-store.js', '/all/badge-sheet.js', '/all/badge-art.js', '/all/badges.css',
   '/all/extras.js', '/all/facts.js', '/all/hub.css', '/all/hub.js', '/all/icons.js', '/all/mark.svg', '/all/played.js',
   '/all/rooms.css', '/all/rooms.js', '/all/site.js', '/all/top.js',
   '/defence/campaign.js', '/defence/sites.js', '/experiments/catalog.js', '/fox/compact.js',
