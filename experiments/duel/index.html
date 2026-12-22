@@ -9,6 +9,8 @@
   html, body { margin: 0; height: 100%; background: #211a33; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 17px/1.35 ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif; color: #1b1328; }
   canvas#c { display: block; width: 100vw; height: 100dvh; touch-action: none; }
+  #duelStatus { position: fixed; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body .kit-keys:not(.assist) { bottom: env(safe-area-inset-bottom); padding: 2px 8px; }
   #probe { position: fixed; top: 0; left: 0; width: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none; }
   .hint-side { position: fixed; inset: 0; pointer-events: none; }
   #hint-top { transform: rotate(180deg); }
@@ -53,6 +55,7 @@
   .half h2 { margin: 0; font-size: 2.1em; }
   .half.c1 h2 { color: #58d0c4; }
   .half .line { font-weight: bold; color: #fff4dc; text-shadow: 0 2px 4px #000a; min-height: 1.4em; margin: 0; }
+  #score0, #score1 { white-space: nowrap; }
   .half button.ready { background: #fff4dc; color: #2a8f86; }
   .half.c0 button.re { background: #ff8a5c; color: #1b1328; }
   .half.c1 button.re { background: #58d0c4; color: #1b1328; }
@@ -82,7 +85,8 @@
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" inert role="application" aria-labelledby="duelStatus"></canvas>
+<div id="duelStatus" role="status"></div>
 <div class="hint-side" id="hint-bottom"><span></span></div>
 <div class="hint-side" id="hint-top"><span></span></div>
 <div id="probe"></div>
@@ -151,8 +155,8 @@
 </div></div>
 
 <div id="end" class="screen">
-  <div class="half top c1" id="half1"><h2 id="endT1">You win!</h2><p class="line" id="endL1"></p><button class="re" id="re1">Rematch</button></div>
-  <div class="half bottom c0" id="half0"><h2 id="endT0">You win!</h2><p class="line" id="endL0"></p><p class="line news" id="endN0"></p><button class="re" id="re0" data-main>Rematch</button><button id="endMenu" class="small" data-i18n="menu">Menu</button></div>
+  <div class="half top c1" id="half1"><h2 id="endT1">You win!</h2><p class="line"><span id="score1"></span> <span id="endL1"></span></p><button class="re" id="re1">Rematch</button></div>
+  <div class="half bottom c0" id="half0"><h2 id="endT0">You win!</h2><p class="line"><span id="score0"></span> <span id="endL0"></span></p><p class="line news" id="endN0"></p><button class="re" id="re0" data-main>Rematch</button><button id="endMenu" class="small" data-i18n="menu">Menu</button></div>
 </div>
 
 <script type="module" src="./main.js"></script>

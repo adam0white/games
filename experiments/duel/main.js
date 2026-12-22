@@ -10,7 +10,7 @@ import { readJson, writeJson } from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
-import { keyLine, keyAssist } from '../kit/keys.js';
+import { keyBoard, keyLine, keyAssist } from '../kit/keys.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -130,6 +130,7 @@ const voice = {
 // ---------------------------------------------------------------- state
 let link = null; // playing a friend by link: { f (friend.js), me (my side), m (the match for net.js drive), acc, since, ... }
 let screen = 'menu', paused = false, s = null, solo = null, bot = null, matchNo = 0, acc = 0, ready = [false, false], lastBeep = -1;
+const boardKeys = keyBoard(cv, () => s ? tr(`key-${s.kind === 'memory' ? 'pads' : CONTROL[s.kind]}`) : tr('keys'));
 const pointers = new Map(); // pointerId -> { side, x, y, at }: a finger belongs to the half it went down in, for as long as it is down
 const pending = [[], []];   // taps waiting for the next tick
 const releases = [[], []];  // completed gestures waiting for the next tick
@@ -137,6 +138,9 @@ const kb = { held: false, chargeAt: null, tap: 0, px: 0.5, py: 0.75, keys: new S
 let fx = [], texts = [], shake = 0, flash = [0, 0], confetti = 0, seedNo = 0;
 let banner = null; // { text, life }: a word across the middle (the decider, the final)
 const show = screens(['menu', 'solo', 'options', 'friend', 'gone', 'paused', 'end'], name => {
+  cv.inert = name !== 'play';
+  if (cv.inert) $('duelStatus').textContent = '';
+  else describeDuel();
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   // By link the duel does not stop: the button is a menu, not a pause, and says so.
   $('pause').classList.toggle('link', !!link); $('pause').setAttribute('aria-label', link ? tr('linkPauseButton') : tr('pauseButton'));
@@ -227,6 +231,14 @@ addEventListener('keydown', e => {
     return;
   }
   if (screen !== 'play' || paused) return;
+  if ((e.key === ' ' || e.key === 'ArrowUp') && inPlay() && s.kind === 'swipe') {
+    e.preventDefault();
+    if (!e.repeat) {
+      const i = keySide(), [x0, y0] = mirror(i, 0.5, 0.76), [x, y] = mirror(i, 0.5, 0.34);
+      releases[i].push({ x0, y0, x, y, seconds: 0.18 });
+    }
+    return;
+  }
   if (e.key === ' ') {
     e.preventDefault();
     if (!e.repeat) {
@@ -238,10 +250,6 @@ addEventListener('keydown', e => {
   if (/^[1-4]$/.test(e.key) && !e.repeat) { kb.pads.push(Number(e.key) - 1); voice.tap(keySide()); }
   if (e.key.startsWith('Arrow')) {
     kb.keys.add(e.key); e.preventDefault();
-    if (e.key === 'ArrowUp' && !e.repeat && inPlay() && s.kind === 'swipe') {
-      const i = keySide(), [x0, y0] = mirror(i, 0.5, 0.76), [x, y] = mirror(i, 0.5, 0.34);
-      releases[i].push({ x0, y0, x, y, seconds: 0.18 });
-    }
   }
 });
 addEventListener('keyup', e => {
@@ -284,6 +292,7 @@ function start(mode) {
   snd.unlock(); snd.release();
   rec.start({ ...set.snapshot(), ...mus.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
 }
+const matchScore = i => tr(solo ? 'botScore' : 'friendScore', { you: s.score[i], them: s.score[1 - i] });
 function endMatch() {
   const w = s.winner;
   load();
@@ -318,6 +327,7 @@ function endMatch() {
   nextUp = next;
   for (const i of [0, 1]) {
     $(`endT${i}`).textContent = w < 0 ? tr('drawEnd') : w === i ? (solo && i === 1 ? tr('botWins') : tr('youWin')) : lossTitle(w);
+    $(`score${i}`).textContent = matchScore(i);
     $(`endL${i}`).textContent = line[i];
     $(`re${i}`).classList.remove('ready');
     $(`re${i}`).textContent = i === 0 && next !== null ? tr('nextMatch', { rank: rankName(next, tr) }) : tr('rematch');
@@ -423,6 +433,7 @@ function endLinkMatch(w) { // my half of the end card only; the friend sees thei
   rec.end('played', { score: s.score.slice(), winner: w, solo: false, link: true, duels: s.duels.length });
   const me = link.me;
   $('endT0').textContent = w < 0 ? tr('drawEnd') : w === me ? tr('youWin') : lossTitle(w);
+  $('score0').textContent = matchScore(me);
   $('endL0').textContent = link.f.peerReady ? tr('friendReady') : '';
   $('endN0').textContent = ''; $('endN0').hidden = true; nextUp = null;
   $('re0').classList.remove('ready'); $('re0').textContent = tr('rematch');
@@ -611,6 +622,7 @@ function ringAt(x, y, color) { fx.push({ t: 'ring', x, y, r: 10, life: 0.4, max:
 // ---------------------------------------------------------------- the loop
 let last = performance.now();
 function frame(now) {
+  const phase = s?.phase;
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (link) linkFrame(now, dt);
   else if (screen === 'play' && !paused && s) {
@@ -628,6 +640,7 @@ function frame(now) {
     }
     if (s.over) endMatch();
   }
+  if (screen === 'play' && !paused && phase !== s.phase && s.phase !== 'play') describeDuel();
   tick(dt);
   draw(now / 1000);
   requestAnimationFrame(frame);
@@ -760,9 +773,23 @@ function touches() {
   }
 }
 
+const goal = () => s.kind === 'swipe' ? tr('g-swipe', SWIPE) : tr(`g-${s.kind}`);
+// A completed race with neither beetle at the finish ended on time.
+const raceTimedOut = () => s.kind === 'swipe' && Math.max(...s.d.strokes) < SWIPE.need;
+// Name the keyboard player's board and announce each duel and result once, without reading every timer tick.
+function describeDuel() {
+  const i = keySide(), name = tr(`n-${s.kind}`);
+  const details = [name];
+  if (s.phase === 'result') {
+    if (raceTimedOut()) details.push(tr('timeUp'));
+    if (s.d.winner < 0) details.push(tr('drawShort'));
+  } else details.push(goal());
+  boardKeys.update();
+  $('duelStatus').textContent = [...details, matchScore(i)].join(' · ');
+}
 // Between duels: a countdown and a picture of the next duel's control, in each half, facing its player.
 function intro(t) {
-  const left = s.timer, n = Math.ceil(left), frac = left - Math.floor(left);
+  const left = s.timer, n = Math.ceil(left), frac = left - Math.floor(left), rule = goal();
   g.fillStyle = '#160f2499'; g.fillRect(0, 0, W, H);
   for (const i of [0, 1]) withSide(i, () => {
     if (!local(i)) return;
@@ -771,7 +798,7 @@ function intro(t) {
     if (n >= 1 && n <= 3 && !banner) text(String(n), x, y, Math.min(52, k * 0.15) * sc, cols(i)[0]);
     text(tr(`n-${s.kind}`), ...P(0.5, 0.3), Math.min(30, k * 0.085), C.cream);
     pictogram(s.kind, (s.intro - left), i);
-    text(tr(`g-${s.kind}`), ...P(0.5, 0.9), fit(tr(`g-${s.kind}`), Math.min(19, k * 0.052), k * 0.9), C.gold);
+    text(rule, ...P(0.5, 0.9), fit(rule, Math.min(19, k * 0.052), k * 0.9), C.gold);
   });
 }
 function result(t) {
@@ -1003,9 +1030,12 @@ const DRAW_KIND = {
       const progress = d.strokes[i] / SWIPE.need;
       const [, by] = P(0.5, 0.7 - 0.43 * progress);
       beetle(g, x, by, k * 0.06, cols(i), { glow: 1 });
-      text(`${d.strokes[i]}/${SWIPE.need}`, ...P(0.5, 0.14), Math.min(25, k * 0.073), cols(i)[1]);
-      const prompt = i === keySide() && finePointer.matches ? tr('flickKey') : tr('flick');
-      if (s.phase === 'play') text(prompt, ...P(0.5, 0.87), Math.min(23, k * 0.065), C.cream);
+      const left = Math.ceil(SWIPE.limit - d.t);
+      const time = s.phase === 'play' ? tr('raceTime', { n: left }) : raceTimedOut() ? tr('timeUp') : '';
+      const count = `${d.strokes[i]}/${SWIPE.need}` + (time ? ' · ' + time : '');
+      text(count, ...P(0.5, 0.14), fit(count, Math.min(25, k * 0.073), k * 0.86), cols(i)[1]);
+      const prompt = i === keySide() && (finePointer.matches || keyAssist()) ? tr('flickKey') : tr('flick');
+      if (s.phase === 'play') cue(i, prompt, C.cream, 0.87);
     });
   },
   launch(d) {

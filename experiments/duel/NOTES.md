@@ -16,7 +16,7 @@ Served at `/duel/`. There is no build step. The files are:
 - The board is 1 wide and 2 tall: x runs 0..1 and y runs -1 (top) to 1 (bottom). Side 0 is the bottom player and side 1 the top. `mirror()` gives the top player the same view as the bottom player.
 - Each pointer is assigned to a side by where it went down (`pointerId` to side, set at pointerdown). It keeps that side until it lifts, even if it crosses the middle line. Pause clears all pointers. In solo mode, touches in the top half are ignored.
 - Each side sends `{held, taps, px, py, heldFor, releases}` per tick. Only presses started during a swipe or launch duel can complete those gestures. Pause and pointer cancellation discard unfinished gestures.
-- Keyboard and mouse work for the bottom side only. Space is the tap or hold, including release to launch. Keys 1-4 are the memory pads. The arrow keys move the hockey paddle. Up scores one swipe per press.
+- Keyboard and mouse work for the bottom side only. Space is the tap or hold, including release to launch. Keys 1-4 are the memory pads. The arrow keys move the hockey paddle. In Beetle Race, Space and Up each send one flick per press. Both use the same minimum gap as touch (`sim.js` SWIPE).
 
 ## Duels
 
@@ -35,7 +35,7 @@ Served at `/duel/`. There is no build step. The files are:
 A draw scores for neither side, and the match deals another duel. "Best of 5" is implemented as first to 3, so draws can make a match longer (the longest seen in 100 seeds was 8 duels). All parameters are named constants at the top of each duel in `sim.js`.
 
 - Between duels the page shows a score strip readable from both sides (pips), a 3-2-1 countdown, and a pictogram of the next duel's control for each half.
-- A match ends with confetti toward the winner. The end card has a rematch button in each half, and a rematch needs both players to tap. In solo, the bot's side is ready at once.
+- A match ends with confetti toward the winner. Each player sees their own score first, including the guest by link (`main.js` matchScore, lab-oyaz). The end card has a rematch button in each half, and a rematch needs both players to tap. In solo, the bot's side is ready at once.
 
 ## Progression and save
 
