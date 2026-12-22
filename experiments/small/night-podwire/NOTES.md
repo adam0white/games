@@ -108,15 +108,18 @@ where noted.
 | 4 | A tab holding an old daily entry (`par: null`) overwrote the par another tab saved. | The saved entry stands; this tab only fills a par the saved one lacks. |
 | 5 | A par that arrived while the book was open left the result card showing the pod count and no verdict or seal. | The footer is redrawn when the book closes; the seal is awarded when the par arrives. |
 | 6 | XVIII: with the peg clamped so the wave cannot reach the swinging pod, the line blamed timing. | Timing is named only if the wire rose to the pod's height somewhere along its swing (`reach.span`); otherwise a peg line (`missPeg`) or the place line. |
+|   | Node, 26 release times each: XVI from three grips always gives the timing line on a miss; XVIII unclamped and clamped at 168 never does; XVIII clamped at 198 opens 8 and gives the timing line on the other 18. | |
 | 7 | IX: "pluck again sooner" could be the wrong direction (too soon also fails). | The line names no direction: pluck twice; if it stays shut, change the gap. |
-| 8 | The stop bar called 85.5 a full pull. | Full means the maximum exactly (a pull past it is held there). |
+| 8 | The stop bar called 85.5 a full pull. | Full means the maximum (less 1e-6 for the key pull's arithmetic); a pull past it is held there. |
 | 9 | A result saved under `2026-02-30` was not seen once the page read that date as 2 March. | It counts as that day's first result unless the real day already has one. Nothing is written until the next save. |
 | 10 | The seal's notes kept playing on the next plate. | Each note checks that its seal is still the current one. Read in code only; sound is not observable in the check. |
 | 11 | The seal's landing was over before the result card appeared. | Its clock starts on the first frame of the result card. |
 
 Also added: a pointer step for a timed plate (IX, second release 0.85 s after the first). The Turkish footer lines
-looked run together after a full stop ("gerek.İkinci"): the space was there, Gill Sans draws it narrow at 14 px, so
-the miss and verdict lines have `word-spacing: .08em`.
+looked run together after a full stop ("gerek.İkinci"): the space was there. Two causes, seen in screenshots: Gill Sans kerns the stop against
+the next capital, and it draws the dot of a capital İ to the left of the stem, so the dot touches the stop. The miss
+and verdict lines now have `word-spacing: .08em` and `font-kerning: none`, and the IX line no longer starts a sentence
+with İ. Other Gill Sans lines that contain İ (found by `grep İ words.js`) still show the shifted dot.
 
 ### Not verified / no person has played this
 

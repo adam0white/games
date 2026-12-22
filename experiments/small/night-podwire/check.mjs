@@ -969,6 +969,30 @@ try {
         assert.match(line, /peg/);
         await context.close();
       });
+      await sub('XVI: a full pull let go at the wrong moment still says timing', async () => {
+        // Node: from x 78 the pod opens for releases at 0.3 to 0.5 s and 1.7 to 1.9 s of each 2.6 s swing; 1.1 s misses.
+        const { context, page } = await open({ width: 412, height: 915, saves: at(16) });
+        const now = (await view(page)).time, target = Math.ceil((now + .4 - 1.1) / 2.6) * 2.6 + 1.1;
+        await drag(page, 78, 120, { until: t => window.podwireView().time >= t, arg: target });
+        await missLine(page);
+        assert.match(await page.locator('#feedback').innerText(), /earlier or later/);
+        await context.close();
+      });
+      await sub('a key pull held to the end is at the stop', async () => {
+        const { context, page } = await open({ width: 412, height: 915, saves: at(4) });
+        await page.locator('#board').focus();
+        await page.keyboard.press('Enter');
+        for (let k = 0; k < 14; k++) await page.keyboard.press('ArrowDown');
+        const v = await view(page);
+        assert.equal(v.stop, true, 'depth ' + v.depth);
+        await page.keyboard.press('Escape');
+        await context.close();
+      });
+      await sub('a date that names an object property is not a saved result', async () => {
+        const { context, page } = await open({ query: '?daily&date=constructor' });
+        assert.equal(await page.locator('#today').innerText(), 'TODAY');
+        await context.close();
+      });
       await sub('IX: two plucks 0.85 s apart open the pod (timed plate by pointer)', async () => {
         const { context, page } = await open({ width: 412, height: 915, saves: at(9) });
         await drag(page, 102, 120);

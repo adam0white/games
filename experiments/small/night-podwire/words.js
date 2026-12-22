@@ -131,7 +131,7 @@ export const tables = {
     overPar: 'Par {par}. Daha az çekişle?',
     overParDaily: 'Par {par}.',
     retryPlate: 'Bu levhayı yeniden oyna',
-    missDouble: 'Bu keseye art arda iki dalga gerek. İki kez çek; açılmazsa aradaki süreyi değiştir.',
+    missDouble: 'Bu keseye art arda iki dalga gerek. Çekişi iki kez yap; açılmazsa aradaki süreyi değiştir.',
     missPeg: 'Dalga o keseye ulaşmadı. Pirinç mandalı ya da sargının başka bir yerini dene.',
     missBeat: 'Salınım henüz yeterince yüksek değil. Tel aşağı salınırken yeniden çek.',
     missTime: 'Dalga geldiğinde kese orada değildi. Daha erken ya da daha geç bırak.',

@@ -66,7 +66,10 @@ let look = query.get('look') === 'blueprint' ? 'blueprint' : set.get('look');
 const asked = new Date(askedDay(query.get('date')) + 'T00:00:00Z');
 const today = Number.isFinite(asked.getTime()) ? asked.toISOString().slice(0, 10) : askedDay(null);
 // A result saved under the alias before 2026-12-22 is that day's first result (the real day's own entry wins if both exist).
-if (query.get('date') !== today && days.days[query.get('date')]) days.days[today] ??= days.days[query.get('date')];
+{
+  const alias = query.get('date') || '';
+  if (alias !== today && /^\d{4}-\d{2}-\d{2}$/.test(alias) && Object.hasOwn(days.days, alias)) days.days[today] ??= days.days[alias];
+}
 let burstInk;
 function applyLook() {
   document.documentElement.dataset.look = look;
@@ -87,7 +90,7 @@ let lastPluck = -Infinity, trail = [], frameCount = 0, parJob = null, dayPar = n
 // wire has been (the long-exposure band). Drawn only; the wire's rules never see them.
 let reach = [], envelope = null, missFull = false, firstRelease = null, cueBad = false, stamp = null, practice = false, shelfFrom = null;
 let wasFull = false;
-const atStop = () => !!state.grip && state.grip.depth >= (state.maxPull ?? MAX_PULL);
+const atStop = () => !!state.grip && state.grip.depth >= (state.maxPull ?? MAX_PULL) - 1e-6; // a key pull adds and subtracts its way to the stop
 const EDGE = 9; // board units a press may land past the end of a winding and still take it
 function sample() {
   if (!state.ringing) return;
