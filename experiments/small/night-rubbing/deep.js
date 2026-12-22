@@ -29,7 +29,7 @@ import { screens } from '../../kit/screens.js';
 import { stick } from '../../kit/stick.js';
 import { playZoom } from '../../kit/zoom.js';
 import { lab } from '../../kit/lab.js';
-import { home } from '../../kit/home.js';
+import { backLink, home } from '../../kit/home.js';
 import { askedDay } from '../../kit/seed.js';
 
 playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -98,7 +98,8 @@ const audio = sound({ on: () => soundOn, setup: ac => {
 } });
 const { fx, bump, log: fxLog } = feedback({ canSound: () => soundOn });
 const buzz = pattern => { try { if (soundOn && navigator.vibrate) navigator.vibrate(pattern); } catch {} };
-const rec = home(lab('night-rubbing', { lang }), { back: ['#paused .card', 'header .heading'], lang });
+const rec = home(lab('night-rubbing', { lang }), { back: ['#paused .card'], lang });
+backLink('header .heading'); // A mark here would move the sheet during a stroke.
 const pad = stick(field, { when: () => mode === 'play', reach: 32, leash: 60, dead: 0 });
 
 const plateSpec = level => ({ ...PLATES[level - 1], ...(PROOFS[level - 1] ?? {}) });

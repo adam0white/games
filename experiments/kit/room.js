@@ -104,7 +104,9 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
       connect(); return true;
     },
     // One move at a time: a second move before the first has come back is refused (false), so nothing can be sent out of order.
-    move(ints) { if (!wanted || pending || !Array.isArray(ints)) return false; pending = { i: count, m: ints.slice() }; post({ t: 'm', i: pending.i, m: pending.m }); return true; },
+    // Only a move the table could take is sent (workers/lab-ai TABLE: one to eight whole numbers within a million): one it
+    // would drop without an answer would leave this page waiting for ever (lab-b6r). The copy is dense, so a hole counts.
+    move(ints) { if (!wanted || pending || !Array.isArray(ints) || ints.length < 1 || ints.length > 8 || ![...ints].every(x => Number.isInteger(x) && Math.abs(x) <= 1_000_000)) return false; pending = { i: count, m: ints.slice() }; post({ t: 'm', i: pending.i, m: pending.m }); return true; },
     again() { return post({ t: 'again' }); },
     leave() { pending = null; stop('off'); },
     get code() { return code; }, get seat() { return seat; }, get status() { return status; }, get waiting() { return !!pending; },

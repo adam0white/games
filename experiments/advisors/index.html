@@ -138,6 +138,7 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas' });
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
+import { siteMark } from '../kit/mark.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -224,6 +225,7 @@ const voice = {
 // ---------------------------------------------------------------- lab and options
 const labRec = lab('advisors', { lang });
 const rec = home(labRec, { slug: 'advisors', back: ['#menu > div'], lang });
+siteMark('#gardenUi .head', { lang });
 const opts = settings('advisors', {
   hints: { values: ['on', 'off'], def: 'on' },
   pace: { values: ['calm', 'brisk'], def: 'calm' },

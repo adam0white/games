@@ -64,6 +64,9 @@ export class Board extends DurableObject {
   // Friends' clubs (club.mjs). clubVouch runs on a public daily board and only reads. The others run on an object named
   // club:<CODE> (or club:count), which no board call can reach. A write that keeps a club sets its expiry alarm.
   clubVouch(r, id, s, day) { return clubVouch(this.ctx.storage.sql, r, id, s, day); }
+  // The same check, and the name the public board shows for that id (null when its row was trimmed): a club shows that
+  // name, so a retry sent under an edited name cannot put another name in the club than the board has.
+  clubVouchName(r, id, s, day) { const sql = this.ctx.storage.sql; if (!clubVouch(sql, r, id, s, day)) return null; return { n: sql.exec('SELECT n FROM scores WHERE id = ? AND b = 0', id).toArray()[0]?.n ?? null }; } // a failed read fails the request; the page's next score asks again
   async clubCheck(day, who) { const out = clubCheck(this.ctx.storage.sql, day, await keyedTag(this.ctx.storage.sql, day, who)); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   async clubMadeWith(day, kh) { const out = clubMadeWith(this.ctx.storage.sql, day, kh); await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   clubHas(k) { return clubHas(this.ctx.storage.sql, k); }
