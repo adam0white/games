@@ -612,6 +612,8 @@ const P = { width: 390, height: 844 };
     const byName = sel => page.$$eval(sel, ps => Object.fromEntries(ps.map(p => [p.dataset.setting, [...p.querySelectorAll('button')].findIndex(b => b.getAttribute('aria-pressed') === 'true')]).sort((a, b) => a[0].localeCompare(b[0]))));
     const same = async what => { const menu = await byName('#menuOpts .setting'), card = await byName('#pauseOpts .setting, #pauseMore .setting'); ok(Object.keys(menu).length >= 9 && JSON.stringify(menu) === JSON.stringify(card) && Object.values(menu).every(i => i >= 0), `r3 F22: each setting shows the same value on the menu and the pause card (${what}: ${JSON.stringify(menu)} / ${JSON.stringify(card)})`); return menu; };
     const was = await same('at first');
+    ok((await page.$$eval('#pauseOpts .setting', x => x.length)) === 3 && !(await page.isVisible('#pauseMore')), 'polish: the pause card shows three settings until More options');
+    ok(JSON.stringify((await pressed('#menuOpts')).slice().sort()) === JSON.stringify(both.slice().sort()) && both.length > 12, `r3 F22: menu and pause agree (${both.length} buttons)`);
     await page.click('#moreOpts'); await sleep(150);
     // every setting behind "More options" turned on the pause card: the menu follows, name by name
     for (const id of ['forecast', 'news', 'memory', 'aims', 'year2', 'ledger']) await page.click(`#pauseMore .setting[data-setting="${id}"] button[aria-pressed="false"]`);
@@ -621,8 +623,6 @@ const P = { width: 390, height: 844 };
     ok(!(await page.isVisible('#ledgerPause')), 'review 7: with ledgers turned off on the pause card, its button goes at once');
     await page.click('#pauseMore .setting[data-setting="ledger"] button[aria-pressed="false"]'); await sleep(100);
     ok(await page.isVisible('#ledgerPause'), 'review 7: turned on again, the button is back at once');
-    ok((await page.$$eval('#pauseOpts .setting', x => x.length)) === 3 && !(await page.isVisible('#pauseMore')), 'polish: the pause card shows three settings until More options');
-    ok(JSON.stringify((await pressed('#menuOpts')).slice().sort()) === JSON.stringify(both.slice().sort()) && both.length > 12, `r3 F22: menu and pause agree (${both.length} buttons)`);
     const third = sel => page.$$eval(`${sel} .setting:nth-of-type(3) button`, bs => bs.map(b => b.getAttribute('aria-pressed')));
     ok(JSON.stringify(await third('#menuOpts')) === JSON.stringify(await third('#pauseOpts')) && (await third('#pauseOpts'))[1] === 'true', 'r3 F22: the setting changed on the menu is the one pressed on the pause card');
   });
