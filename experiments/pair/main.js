@@ -13,7 +13,7 @@ import { makeClub, joinClub, clubLink } from '../kit/club.js';
 import { read, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
-import { keyLine } from '../kit/keys.js';
+import { arrow, keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -338,8 +338,14 @@ for (const id of ['choices', 'guesses']) {
     const c = e.target.closest('.choice'); if (!c) return;
     const n = Number(c.dataset.n), els = [...$(id).children];
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(c.dataset.row, n); return; }
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (step) { e.preventDefault(); const m = (n + step + els.length) % els.length; els.forEach((el, i) => { el.tabIndex = i === m ? 0 : -1; }); els[m].focus(); }
+    const dir = arrow(e);
+    if (!dir) return;
+    e.preventDefault();
+    // Up and Down wrap within the rendered column. The two grids differ in landscape.
+    const cards = dir[1] ? els.filter(el => el.offsetLeft === c.offsetLeft) : els;
+    const next = cards[(cards.indexOf(c) + (dir[1] || dir[0]) + cards.length) % cards.length];
+    els.forEach(el => { el.tabIndex = el === next ? 0 : -1; });
+    next.focus();
   });
 }
 $('submit').addEventListener('click', () => {

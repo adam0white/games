@@ -155,6 +155,17 @@ async function run(lang, device, tag) {
     assert.notEqual(o.badges[0], o.badges[1], 'both row labels have the same colour');
   });
 
+  await ok(`${tag} Up and Down focus the same column without picking an answer`, async () => {
+    for (const id of ['choices', 'guesses']) {
+      const cards = page.locator(`#${id} .choice`);
+      await cards.first().press('ArrowDown');
+      assert.ok(await cards.nth(3).evaluate(el => el === document.activeElement), `${id} down to row two`);
+      await page.keyboard.press('ArrowUp');
+      assert.ok(await cards.first().evaluate(el => el === document.activeElement), `${id} up to row one`);
+      assert.equal(await page.locator(`#${id} [aria-checked="true"]`).count(), 0);
+    }
+  });
+
   await ok(`${tag} the reveal: two plain lines per player (picked, guessed with right or wrong in words), one verdict, the running score in one place`, async () => {
     await playTo(s => s.screen === 'reveal'); await until(page, () => !document.getElementById('next').disabled, 'Next is ready'); await view('reveal-lines');
     const o = await P(page, () => ({ lines: [...document.querySelectorAll('#reveal .rline')].map(l => l.textContent.trim()), marks: [...document.querySelectorAll('#reveal .rline .mark')].map(m => m.textContent.trim()), verdict: document.getElementById('verdict').textContent.trim(), score: document.getElementById('scoreLine').textContent.trim(), fits: document.querySelector('#reveal .card').scrollWidth <= document.querySelector('#reveal .card').clientWidth + 1 }));

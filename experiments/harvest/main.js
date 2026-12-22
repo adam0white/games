@@ -244,6 +244,12 @@ function market() {
     const b = document.createElement('button');
     const swap = id === 'ox' && own >= max; // an owned ox works or rests: one tap
     b.textContent = swap ? t(save.stable ? 'oxOff' : 'oxOn') : own >= max ? t('owned') : t('buy', { n: p }); b.disabled = own >= max && !swap; b.classList.toggle('can', own < max && p <= save.bank);
+    if (own < max && p > save.bank) {
+      const shortfall = document.createElement('small');
+      shortfall.textContent = t('shortfall', { n: p - save.bank });
+      b.append(shortfall);
+      row.classList.add('short');
+    }
     b.addEventListener('click', () => {
       load();
       if (swap) { save.stable = !save.stable; store(); rec.event('ox', { stable: save.stable }); fx('ox', SFX.tap); market(); return; }

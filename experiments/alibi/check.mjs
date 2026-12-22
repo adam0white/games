@@ -1024,6 +1024,10 @@ async function checkBoardControls(page, url) {
   await key('accuse frog', button('Accuse, Frog'), 'Enter');
   assert.equal((await state(page)).screen, 'reveal');
   assert.equal(await board.count(), 0, 'no board controls during the reveal');
+  await key('show the solved case', page.locator('#skipReveal'), 'Enter');
+  assert.equal(await page.getAttribute('#resultArt', 'aria-label'),
+    'At 7:20, Frog was in the Art room but claimed to be in the Library. 3 stars.',
+    'the solved picture describes the false second mark and the stars');
 }
 
 // The items left open by the middle and late game audit: the claimed-room

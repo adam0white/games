@@ -767,14 +767,12 @@ function draw() {
     const guide = set.get('guide'), max = guide === 'full' ? 150 : guide === 'short' ? 9 : l.dots;
     const pts = preview(s, aim.dx, aim.dy, max), alpha = finger ? 1 : 0.35;
     for (const [i, p] of pts.entries()) { const r = Math.max(1.2, 2.8 - i * 0.03); ellipse(p.x, p.y, r, r, `rgba(40,100,80,${alpha * Math.max(0.25, 0.9 - i / (pts.length + 4) * 0.6)})`); }
-    if (finger) {
-      const f = s.flowers[s.selected], k = 0.42, hx = f.x + finger.dx * k, hy = f.y - 20 + finger.dy * k, power = Math.hypot(finger.dx, finger.dy) / 100;
-      // The pull's limit: a faint ring where the pouch stops, bright once the pull is at full power.
-      const full = power >= 0.995;
-      g.strokeStyle = full ? '#b89056' : '#b8905655'; g.lineWidth = full ? 2 : 1.2; g.setLineDash([2, 5]); g.beginPath(); g.arc(f.x, f.y - 20, 100 * k, 0, TAU); g.stroke(); g.setLineDash([]);
-      line(f.x - 5, f.y - 20, hx, hy, '#b89056', 1.5 + power); line(f.x + 5, f.y - 20, hx, hy, '#b89056', 1.5 + power);
-      seedArt(hx, hy, s.kind, Math.atan2(-finger.dx, finger.dy) * 0.5);
-    }
+    const f = s.flowers[s.selected], k = 0.42, hx = f.x + aim.dx * k, hy = f.y - 20 + aim.dy * k, power = Math.hypot(aim.dx, aim.dy) / MAX_PULL;
+    // The pull's limit: a faint ring where the pouch stops, bright once the pull is at full power.
+    const full = power >= 0.995;
+    g.strokeStyle = full ? '#b89056' : '#b8905655'; g.lineWidth = full ? 2 : 1.2; g.setLineDash([2, 5]); g.beginPath(); g.arc(f.x, f.y - 20, MAX_PULL * k, 0, TAU); g.stroke(); g.setLineDash([]);
+    line(f.x - 5, f.y - 20, hx, hy, '#b89056', 1.5 + power); line(f.x + 5, f.y - 20, hx, hy, '#b89056', 1.5 + power);
+    seedArt(hx, hy, s.kind, Math.atan2(-aim.dx, aim.dy) * 0.5);
   }
   for (const b of [s.seed, s.wseed]) {
     if (!b) continue;

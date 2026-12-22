@@ -123,7 +123,10 @@ function objective() {
   const shadow = s.flowers.some(f => !f.dead && f.shade > .38), tip = leader(s);
   const ripe = s.arms.filter(a => a.ripe).length;
   let glyph = 'window', title = t('goalWindow');
-  if (retryFlick && elapsed < retryFlick.until) { glyph = 'weed'; title = t(retryFlick.label); }
+  if (s.status === 'choked') { glyph = 'weed'; title = t('choked'); }
+  else if (s.status === 'dawn') { glyph = 'lamp'; title = t('dawn'); }
+  else if (s.status === 'won') title = t('reached');
+  else if (retryFlick && elapsed < retryFlick.until) { glyph = 'weed'; title = t(retryFlick.label); }
   else if (shadow) { glyph = 'flower'; title = t('goalShade'); }
   else if (!started && s.roots.length && ((mode === 'bed' && !garden.stars[s.level]) || (mode === 'daily' && !learnedCut))) {
     glyph = 'weed'; title = t(mode === 'bed' && s.level === 3 ? 'goalWeedRight' : 'goalWeedSoon');
