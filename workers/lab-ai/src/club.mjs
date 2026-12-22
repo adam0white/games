@@ -184,7 +184,7 @@ async function reportRoom(sql, env, month, n) {
       if (!clubExists(sql)) return; // the last member left during the RPC
       const usage = roomUsage(sql);
       if (usage.month === month) {
-        usage.n -= n;
+        usage.n = Math.max(0, usage.n - n); // a late answer for an earlier club with this code must not leave a debt
         usage.closed = closed;
         setMeta(sql, 'roomUsage', JSON.stringify(usage));
         if (closed) return;
@@ -419,15 +419,13 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
       const club = clubObject(env, q.c);
       const run = at => kind === 'room' ? club.clubRoom(q.k, at, q.quiet) : kind === 'table' ? club.clubTable({ k: q.k, g: q.g, code: q.code }, at) : club.clubUntable({ k: q.k, code: q.code }, at);
       out = await run(now);
-      while (out.why === 'rest') {
+      if (out.why === 'rest') {
+        // Never run the request again with a newer time: it could undo what the member did since. The page asks again.
         const date = new Date(out.month ?? now), next = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
         const at = deps.now ? deps.now() : Date.now();
-        if (at < next) {
-          const res = json(503, { error: 'rest' }, origin);
-          res.headers.set('Retry-After', String(Math.ceil((next - at) / 1000)));
-          return res;
-        }
-        out = await run(at); // the refusal did no work and the month has rolled
+        const res = json(503, { error: 'rest' }, origin);
+        res.headers.set('Retry-After', String(Math.max(1, Math.ceil((next - at) / 1000))));
+        return res;
       }
     } catch (error) { console.error(error); return json(503, { error: 'club' }, origin); }
     if (!out.ok) return out.why === 'none' ? json(404, { error: 'none' }, origin) : out.why === 'many' ? json(409, { error: 'many' }, origin) : json(403, { error: 'member' }, origin);

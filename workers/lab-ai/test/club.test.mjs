@@ -632,7 +632,7 @@ test('room: a late table counts in the newer month and a late report cannot clos
   assert.deepEqual(roomUsage(club), { month: '2026-12', n: 2 });
 });
 
-test('room: Retry-After uses response time and a refusal crossing midnight is served in the new month', async t => {
+test('room: Retry-After uses response time and a refusal crossing midnight asks the page to come back at once', async t => {
   const env = fakeEnv(), k = KEY(1), { code: c } = (await call(env, '/lab-api/club/make', { name: 'Crew', k })).body;
   const next = Date.parse('2026-12-01T00:00:00Z');
   t.mock.method(env.BOARD.get('club:count'), 'roomSpend', () => true);
@@ -645,9 +645,12 @@ test('room: Retry-After uses response time and a refusal crossing midnight is se
   assert.equal(before.status, 503);
   assert.equal(before.headers.get('Retry-After'), '1');
   const after = await delayed(next + 1000);
-  assert.equal(after.status, 200);
-  assert.equal(after.headers.get('Retry-After'), null);
-  assert.equal((await after.json()).day, '2026-12-01');
+  // Not run again with a newer time (that could undo what the member did since): refused, ask again at once.
+  assert.equal(after.status, 503);
+  assert.equal(after.headers.get('Retry-After'), '1');
+  const fresh = await handleClub(req('/lab-api/club/room', { c, k }), env, undefined, { now: () => next + 2000 });
+  assert.equal(fresh.status, 200);
+  assert.equal((await fresh.json()).day, '2026-12-01');
   assert.equal(roomUsage(env.BOARD.get('club:' + c)).n, 1);
 });
 
