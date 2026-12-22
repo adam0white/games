@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Mines the game lab's play records: pulls them from the lab's private bucket (hf-lab) with Wrangler, joins each run's
 // parts, and writes a report for every game and a timeline for every run. A local tool: it uses your own Cloudflare
-// login through Wrangler in a human-framework checkout and holds no secret.
+// login through Wrangler in this checkout's lab workspace and holds no secret.
 //
 //   node scripts/lab-mine.mjs 2026-11-26                       one receipt day (UTC), owner rows only
 //   node scripts/lab-mine.mjs 2026-11-20 2026-11-26            a range of days
 //   options: --game=<slug>   only this game (repeatable)
 //            --agent         agent runs only (?labRunSource=agent); --all both. Default: rows without runSource (the owner and testers)
 //            --out=<dir>     where to write (default ~/lab-mine/<from>[_<to>], outside this repository)
-//            --hf=<dir>      the human-framework checkout Wrangler runs in (default $HF_DIR or ~/code/lab/hf-new)
+//            --hf=<dir>      where Wrangler runs (default $HF_DIR or this checkout's lab/)
 //            --offline       read only what an earlier run downloaded into <out>/cache
 //   env:     LAB_WRANGLER    the Wrangler command (default: fnm exec --using=26.12.0 -- pnpm exec wrangler)
 //
@@ -21,6 +21,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { joinRuns } from './lab-join.mjs';
 import { count, freshStart, silentPresses } from './lab-measure.mjs';
@@ -40,7 +41,14 @@ function days(from, to) {
 function wrangler(hf, key) {
   const cmd = (process.env.LAB_WRANGLER ?? 'fnm exec --using=26.12.0 -- pnpm exec wrangler').split(' ').filter(Boolean);
   return new Promise((done, fail) => execFile(cmd[0], [...cmd.slice(1), 'r2', 'object', 'get', `hf-lab/${key}`, '--remote', '--pipe'],
-    { cwd: hf, encoding: 'buffer', maxBuffer: 64 << 20, timeout: 120000 }, (err, out) => (err ? fail(err) : done(out))));
+    { cwd: hf, encoding: 'buffer', maxBuffer: 64 << 20, timeout: 120000 }, (err, out, stderr) => {
+      if (!err) return done(out);
+      // pnpm can print its diagnostic on stdout. Never print a partial index or gzipped record.
+      const stdout = out[0] === 0x1f ? '' : out.toString().trim();
+      const message = stripVTControlCharacters([stderr.toString().trim(), stdout.startsWith('{') ? '' : stdout].filter(Boolean).join('\n'));
+      if (!err.killed && /\b(?:The specified key does not exist|NoSuchKey)\b/i.test(message)) return done(null);
+      fail(new Error((message || err.message).replaceAll(key, '<key>')));
+    }));
 }
 async function pool(items, n, fn) {
   const out = new Array(items.length); let next = 0;
@@ -54,13 +62,14 @@ export async function fetchRecords({ from, to, hf, out, offline, keep, stats = {
   const rows = [];
   for (const day of days(from, to)) {
     const file = join(cache, `index-${day}.json`);
-    if (!offline) {
-      try { writeFileSync(file, await wrangler(hf, `private/linked-index/${day}.json`)); }
-      catch { if (!existsSync(file)) { console.error(`${day}: no index (no records that day, or Wrangler failed)`); continue; } }
-    }
-    if (!existsSync(file)) continue;
-    try { for (const r of JSON.parse(readFileSync(file, 'utf8')).records ?? []) rows.push({ ...r, day }); }
-    catch { console.error(`${day}: the index is not JSON`); }
+    if (offline && !existsSync(file)) continue;
+    const data = offline ? readFileSync(file) : await wrangler(hf, `private/linked-index/${day}.json`);
+    if (data === null) { console.error(`${day}: no index (R2 key does not exist)`); continue; }
+    let index;
+    try { index = JSON.parse(data); } catch { throw new Error(`${day}: the index is not JSON`); }
+    if (!Array.isArray(index?.records)) throw new Error(`${day}: invalid index`);
+    if (!offline) writeFileSync(file, data);
+    for (const r of index.records) rows.push({ ...r, day });
   }
   const wanted = rows.filter(r => HEX.test(r.id) && HEX.test(r.player) && keep(r));
   let fetched = 0, failed = 0;
@@ -68,8 +77,9 @@ export async function fetchRecords({ from, to, hf, out, offline, keep, stats = {
     const file = join(cache, `${row.id}.json`);
     if (!existsSync(file)) {
       if (offline) { stats.missing = (stats.missing ?? 0) + 1; return null; }
-      try { writeFileSync(file, gunzipSync(await wrangler(hf, row.key ?? `linked/${row.player}/${row.id}.json.gz`))); fetched++; }
-      catch { failed++; return null; }
+      const data = await wrangler(hf, row.key ?? `linked/${row.player}/${row.id}.json.gz`);
+      if (data === null) { failed++; return null; }
+      writeFileSync(file, gunzipSync(data)); fetched++;
       if ((fetched + failed) % 25 === 0) console.error(`  ${fetched + failed} of ${wanted.length} downloaded`);
     }
     try { return { ...JSON.parse(readFileSync(file, 'utf8')), receiptDay: row.day }; } catch { return null; }
@@ -342,11 +352,16 @@ async function main() {
   if (!dates.length) { console.error('usage: node scripts/lab-mine.mjs <from day> [<to day>] [--game=slug] [--agent|--all] [--out=dir] [--hf=dir] [--offline]'); process.exit(1); }
   const [from, to = dates[0]] = dates, label = from === to ? from : `${from} to ${to}`;
   const out = opt('out')[0] ?? join(homedir(), 'lab-mine', from === to ? from : `${from}_${to}`);
-  const hf = opt('hf')[0] ?? process.env.HF_DIR ?? join(homedir(), 'code/lab/hf-new');
+  const hf = opt('hf')[0] ?? process.env.HF_DIR ?? join(import.meta.dirname, '../lab');
   const games = new Set(opt('game')), who = args.includes('--all') ? 'all' : args.includes('--agent') ? 'agent' : 'owner';
-  const keep = r => (!games.size || games.has(r.game)) && (who === 'all' || (who === 'agent') === (r.runSource === 'agent'));
+  let excluded = 0;
+  const keep = r => {
+    if (games.size && !games.has(r.game)) return false;
+    if (who === 'owner' && r.runSource === 'agent') { excluded++; return false; }
+    return who !== 'agent' || r.runSource === 'agent';
+  };
   const records = await fetchRecords({ from, to, hf, out, offline: args.includes('--offline'), keep });
-  const summary = write(out, analyse(records), `${label} (${who === 'owner' ? 'rows without runSource' : who})`);
+  const summary = write(out, analyse(records), `${label} (${who === 'owner' ? `rows without runSource, ${excluded} agent rows left out` : who})`);
   console.log(summary);
   console.log(`\nWrote ${out}/summary.md, one <game>.md per game, runs/<game>/*.txt and data.json.`);
 }

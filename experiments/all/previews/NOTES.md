@@ -219,6 +219,19 @@ VARIANTS=recipes.mjs LOCK=/tmp/lock ... node experiments/all/capture.mjs crumbwa
 A key with a colon (`slug:name`) is a candidate. It writes its own folder `OUT/<slug>-<name>/` and never touches
 `sizes.json`. After a run, look at every file before you commit it.
 
+The script stages the whole batch under `OUT`. If any take fails, it discards the batch. A regular capture
+requires a valid `sizes.json` or no manifest yet. It preserves other rows and replaces the manifest last.
+Each rename is atomic. The script rolls back earlier replacements on a publication error. A process kill
+can interrupt the sequence, so let the script finish before reading or deploying the files.
+
+The default lock is `OUT/.capture-lock`. Use the same `LOCK` directory for jobs that share a machine.
+Its parent must exist. After two minutes of contention the script exits. Check for an active capture before
+removing a leftover lock.
+
+All built-in Haul recipes open `/haul/play/?mode=practice` directly with the agent and language parameters.
+The fresh lobby hides the solo link. Run `node --test scripts/capture.test.mjs` for the fresh-profile fixture,
+failed encodes, publication rollback, manifest handling and lock checks. These tests need no browser.
+
 Each folded recipe was checked by running it at least once on 2026-11-29. Lantern and Haul ran again from the
 committed `capture.mjs`, and both passed verify.
 

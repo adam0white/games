@@ -1,6 +1,70 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { settings, firstSessions, silentPresses, afterEnd } from './lab-mine.mjs';
+
+function miner(t) {
+  const out = mkdtempSync(join(import.meta.dirname, '.mine-test-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const stub = join(out, 'wrangler.mjs'), summary = join(out, 'summary.md');
+  writeFileSync(stub, `
+    import { writeFileSync } from 'node:fs';
+    if (process.env.CASE === 'pnpm') { console.error('warning'); console.log('ERR_PNPM_VERIFY_DEPS_BEFORE_RUN'); process.exit(1); }
+    if (process.env.CASE === 'malformed') { console.log('{'); process.exit(0); }
+    if (process.env.CASE === 'missing') writeFileSync(new URL('cwd', import.meta.url), process.cwd());
+    if (process.env.CASE === 'missing') { console.error('[ERROR] The specified key does not exist.'); process.exit(1); }
+    if (process.env.CASE === 'bucket') { console.error('404 The specified bucket does not exist.'); process.exit(1); }
+    if (!process.argv[5].includes('linked-index')) { console.error('record download failed'); process.exit(1); }
+    const row = { game: 'haul', player: 'a'.repeat(32), runSource: 'agent' };
+    console.log(JSON.stringify({ records: ['haul', 'haul', 'fox'].map((game, i) => ({ ...row, game, id: String(i).repeat(32) })) }));
+  `);
+  const run = (mode, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, 'lab-mine.mjs'), '2026-12-15', '--out=' + out, ...args], {
+    cwd: out, encoding: 'utf8', env: { PATH: process.env.PATH, LAB_WRANGLER: process.execPath + ' ' + stub, CASE: mode },
+  });
+  return { run, out, summary };
+}
+
+test('Wrangler failures stop the report even with a cached index', t => {
+  const { run, out, summary } = miner(t);
+  mkdirSync(join(out, 'cache'));
+  writeFileSync(join(out, 'cache/index-2026-12-15.json'), '{"records":[]}');
+  writeFileSync(summary, 'previous report');
+  for (const [mode, message] of [['pnpm', /ERR_PNPM_VERIFY_DEPS_BEFORE_RUN/], ['bucket', /bucket does not exist/],
+    ['malformed', /index is not JSON/], ['record', /record download failed/]]) {
+    const result = run(mode, '--hf=' + out, '--all', '--game=fox');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+    assert.equal(readFileSync(summary, 'utf8'), 'previous report');
+  }
+});
+
+test('an absent R2 key is a quiet day, using the lab in this checkout by default', t => {
+  const { run, out, summary } = miner(t);
+  const result = run('missing');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(out, 'cwd'), 'utf8'), resolve(import.meta.dirname, '../lab'));
+  assert.match(result.stderr, /no index/);
+  assert.doesNotMatch(result.stderr, /Wrangler failed/);
+  assert.ok(existsSync(summary));
+});
+
+test('the summary counts excluded agent rows within the game filter, including offline', t => {
+  const { run, out, summary } = miner(t);
+  for (const args of [[], ['--offline']]) {
+    const result = run('agents', '--hf=' + out, '--game=haul', ...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /2 agent rows left out/);
+    assert.match(readFileSync(summary, 'utf8'), /2 agent rows left out/);
+  }
+  for (const flag of ['--all', '--agent']) {
+    const result = run('agents', flag, '--offline');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /3 selected/);
+    assert.doesNotMatch(result.stdout, /agent rows left out/);
+  }
+});
 
 const run = (player, started, events, start = null) => ({ player, at: started, data: { started, start, events } });
 const set = (t, name, from, to) => ({ t, type: 'setting', data: { name, from, to } });
