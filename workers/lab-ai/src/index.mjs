@@ -6,7 +6,7 @@ import { handleRiver, riverRead, riverStart, riverAdd, riverSweep } from './rive
 import { handleLangRequest, langAdd, langRead } from './langreq.mjs';
 import { ROOM, isRelay, roomName, roomMessage, relayMessage, rateWindow, needsRound, freshRound, freeId, gameOf, limitsOf, seatKey } from './room.mjs';
 import { TABLE, tableName, tableMessage, freshTable, sit, move, again, shown, writeWindow } from './table.mjs';
-import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck, clubMadeWith, clubHas, clubRoom, clubTable, clubUntable } from './club.mjs';
+import { CLUB, handleClub, clubVouch, clubMake, clubRead, clubJoin, clubLeave, clubPut, clubRemove, clubExpiry, clubCount, clubCheck, clubMadeWith, clubHas, clubRoom, clubTable, clubUntable, roomSweep } from './club.mjs';
 
 // One instance of this class (named "global") counts model calls per UTC day for the shared daily cap. A second instance,
 // named "river", holds Lantern's weekly co-op total (river.mjs); it reuses this class so that no migration is needed. A third,
@@ -78,13 +78,23 @@ export class Board extends DurableObject {
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
   // The club's room (club.mjs CLUB_ROOM). The room itself is asked for often, so it sets an alarm only when none is due
   // sooner (as a read does); the club's alarm reads the expiry again when it fires. Setting a table is a write, as a join is.
-  async clubRoom(k, now, quiet) { const out = clubRoom(this.ctx.storage.sql, k, now, quiet); if (out.ok) await armQuietly(this.ctx.storage, now); return out; }
+  // No sweep here (it reads whole tables): only an alarm by the next midnight UTC, when the room's rows are looked at again.
+  async clubRoom(k, now, quiet) {
+    const out = clubRoom(this.ctx.storage.sql, k, now, quiet);
+    if (out.ok) try { const due = Date.parse(utcDay(now)) + 86400_000, set = await this.ctx.storage.getAlarm(); if (set === null || set > due) await this.ctx.storage.setAlarm(due); } catch (error) { console.error(error); }
+    return out;
+  }
   clubTable(q, now) { return this.clubKept(clubTable(this.ctx.storage.sql, q, now), now); }
   clubUntable(q, now) { return this.clubKept(clubUntable(this.ctx.storage.sql, q, now), now); }
   // deleteAll leaves the alarm set, so it is deleted first.
   async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
   // A club's alarm: its idle expiry, or the next midnight UTC while it holds a day's scores, whichever comes first.
-  async clubKept(out, now) { if (out.ok) await armDays(this.ctx.storage, now, now + CLUB.idleMs, true); return out; }
+  // The expiry is the stored one (a call that changed nothing moves nothing), and room rows bring the alarm to midnight.
+  async clubKept(out, now) {
+    if (!out.ok) return out;
+    const sql = this.ctx.storage.sql, at = clubExpiry(sql, now), room = roomSweep(sql, now), idle = typeof at === 'number' ? at : now + CLUB.idleMs;
+    await armDays(this.ctx.storage, now, room === null ? idle : Math.min(idle, room), true); return out;
+  }
   // One alarm for both kinds of object. A club (club.mjs keeps its tables) expires or looks again later, and is never
   // seeded. Any other object (a public board, club:count) writes bot rows a request left for it (board.mjs boardAlarm);
   // clubExpiry answers 'none' for it, so it is never deleted whole. Both then delete what is past its keep (armDays) and
@@ -93,7 +103,8 @@ export class Board extends DurableObject {
     const sql = this.ctx.storage.sql, now = Date.now(), at = clubExpiry(sql, now);
     if (at === 'drop') { await this.ctx.storage.deleteAll(); return; }
     if (at === 'none') boardAlarm(sql, seederFor);
-    await armDays(this.ctx.storage, now, at === 'none' ? null : at, true);
+    const room = at === 'none' ? null : roomSweep(sql, now);
+    await armDays(this.ctx.storage, now, at === 'none' ? null : room === null ? at : Math.min(at, room), true);
   }
 }
 

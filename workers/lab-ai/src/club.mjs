@@ -160,16 +160,28 @@ export function clubLeave(sql, k, now) {
   return { ok: true, empty: members(sql) === 0 };
 }
 // ---------- the club's room (CLUB_ROOM) ----------
-// club_seen: when each member's page last asked for the room (a member who asked with q: true is not kept).
+// club_seen: when each member's page last asked for the room. A quiet look (q: true) is kept as a time below zero: it
+// lists nobody, and an older ordinary look that arrives after it cannot undo it (the newest look by request time wins).
 // club_tables: the tables members set: the game, the game's own four-letter code, who set it and when.
-// Both are trimmed on every room call, and go with the member (clubLeave) and with the club.
+// Both are trimmed on every room call and by the club's alarm (roomSweep), and go with the member (clubLeave) and with the club.
 const hasRoom = sql => sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'club_seen'").toArray().length > 0;
 function roomTables(sql, now) {
   sql.exec('CREATE TABLE IF NOT EXISTS club_seen (k TEXT PRIMARY KEY, t INTEGER NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS club_tables (g TEXT NOT NULL, code TEXT NOT NULL, k TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (g, code))');
-  sql.exec('DELETE FROM club_seen WHERE t <= ?', now - CLUB_ROOM.hereMs);
+  roomTrim(sql, now);
+}
+function roomTrim(sql, now) {
+  sql.exec('DELETE FROM club_seen WHERE abs(t) <= ?', now - CLUB_ROOM.hereMs);
   for (const g of CLUB_ROOM.games) sql.exec('DELETE FROM club_tables WHERE g = ? AND t <= ?', g, now - (CLUB_ROOM.live.includes(g) ? CLUB_ROOM.liveMs : CLUB_ROOM.turnMs));
   sql.exec(`DELETE FROM club_tables WHERE g NOT IN (${CLUB_ROOM.games.map(() => '?').join(',')})`, ...CLUB_ROOM.games);
+}
+/** For the club's alarm and its writes: delete room rows past their keep, and say when to look again (the next midnight
+ * UTC while any are left, else null). Creates no table. */
+export function roomSweep(sql, now) {
+  if (!hasRoom(sql)) return null;
+  roomTrim(sql, now);
+  const any = t => sql.exec(`SELECT 1 FROM ${t} LIMIT 1`).toArray().length > 0;
+  return any('club_seen') || any('club_tables') ? Date.parse(utcDay(now)) + 86400_000 : null;
 }
 /** A member's label in the room: two small numbers made from their key, which the page shows as two words ("Amber
  * Otter"). Nobody types it, so there is nothing to moderate, and it says nothing about the person. The key never leaves. */
@@ -183,13 +195,14 @@ export function clubRoom(sql, k, now, quiet = false) {
   if (!clubExists(sql)) return { ok: false, why: 'none' };
   if (!isMember(sql, k)) return { ok: false, why: 'member' };
   roomTables(sql, now);
-  if (quiet) sql.exec('DELETE FROM club_seen WHERE k = ?', k);
-  else sql.exec('INSERT INTO club_seen (k, t) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t', k, now);
+  sql.exec('INSERT INTO club_seen (k, t) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t WHERE abs(club_seen.t) <= abs(excluded.t)', k, quiet ? -now : now);
   // A room in use is a club in use: its idle expiry moves on, at most once an hour (a page asks every half minute).
   if (now - (Number(meta(sql, 'touched')) || 0) >= 3600_000) touch(sql, now);
   const read = clubRead(sql, utcDay(now));
   // Only members are listed (a seat that was left takes its rows with it), each by label, the asker marked.
-  const here = sql.exec('SELECT s.k FROM club_seen s JOIN club_members m ON m.k = s.k ORDER BY s.k').toArray().map(r => ({ w: roomLabel(r.k), ...(r.k === k ? { me: true } : {}) }));
+  // In label order: the order must say nothing about the keys.
+  const here = sql.exec('SELECT s.k FROM club_seen s JOIN club_members m ON m.k = s.k WHERE s.t > 0').toArray().map(r => ({ w: roomLabel(r.k), ...(r.k === k ? { me: true } : {}) }))
+    .sort((a, b) => a.w[0] - b.w[0] || a.w[1] - b.w[1] || (b.me ? 1 : 0) - (a.me ? 1 : 0));
   const tables = sql.exec('SELECT g, code, k, t FROM club_tables ORDER BY t DESC, code').toArray().map(r => ({ g: r.g, code: r.code, w: roomLabel(r.k), t: r.t, ...(r.k === k ? { mine: true } : {}) }));
   return { ...read, me: roomLabel(k), here, tables, now };
 }
@@ -200,7 +213,8 @@ export function clubTable(sql, { k, g, code }, now) {
   roomTables(sql, now);
   // A table another member already set under this code stays theirs: the page then just sits down at it.
   if (sql.exec('SELECT 1 FROM club_tables WHERE g = ? AND code = ? AND k <> ?', g, code, k).toArray().length) return { ok: true };
-  sql.exec('DELETE FROM club_tables WHERE g = ? AND k = ?', g, k);
+  // One table a member a game, and one game a code for a member (untable names a table by its code alone).
+  sql.exec('DELETE FROM club_tables WHERE k = ? AND (g = ? OR code = ?)', k, g, code);
   if (sql.exec('SELECT COUNT(*) AS c FROM club_tables').toArray()[0].c >= CLUB_ROOM.tables) return { ok: false, why: 'many' };
   sql.exec('INSERT INTO club_tables (g, code, k, t) VALUES (?, ?, ?, ?)', g, code, k, now);
   touch(sql, now);

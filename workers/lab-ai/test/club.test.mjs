@@ -531,7 +531,7 @@ test('room tables: a member sets one per game, others see it and whose it is; li
   // What is stored for the room: keys and times, a game and a code. Nothing typed, no address.
   const sql = env.BOARD.get(`club:${code}`).ctx.storage.sql;
   assert.deepEqual(Object.keys(sql.exec('SELECT * FROM club_tables').toArray()[0]).sort(), ['code', 'g', 'k', 't']);
-  assert.deepEqual(Object.keys(sql.exec('SELECT * FROM club_seen').toArray()[0] ?? { k: 0, t: 0 }).sort(), ['k', 't']);
+  assert.deepEqual(Object.keys(sql.exec('SELECT * FROM club_seen').toArray()[0]).sort(), ['k', 't']);
 });
 
 test('room: a club that is used through its room does not expire, and its alarm is not set again on every call', async () => {
@@ -539,9 +539,53 @@ test('room: a club that is used through its room does not expire, and its alarm 
   let sets = 0; const real = st.setAlarm; st.setAlarm = async at => { sets++; return real(at); };
   for (let i = 0; i < 20; i++) await call(env, '/lab-api/club/room', { c: code, k: KEY(1) }, {}, DAY1 + 60_000 + i * 30_000);
   assert.ok(sets <= 1, `the alarm was set ${sets} times in ten minutes of asking`);
-  // Twenty-nine days of asking once a day, then the alarm: the club is still there.
+  // Forty days of asking once a day, then the alarm: the club is still there.
   for (let d = 1; d <= 40; d++) await call(env, '/lab-api/club/room', { c: code, k: KEY(1) }, {}, DAY1 + d * 86400_000);
   const realNow = Date.now; Date.now = () => DAY1 + 40 * 86400_000 + 1000;
   try { await club.alarm(); } finally { Date.now = realNow; }
   assert.equal(clubExists(st.sql), true);
+});
+
+// Independent review of the room, 2026-12-22.
+test('room review: label order, a late look cannot undo a quiet one, one code one table, a no-op moves no expiry', async () => {
+  const env = fakeEnv(), code = (await call(env, '/lab-api/club/make', { name: 'Order', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`), st = storageOf(club);
+  for (const i of [3, 2]) await call(env, '/lab-api/club/join', { c: code, k: KEY(i) });
+  const room = async (k, at = DAY1, q) => (await call(env, '/lab-api/club/room', { c: code, k, ...(q ? { q: true } : {}) }, {}, at)).body;
+  for (const i of [3, 2, 1]) await room(KEY(i));
+  const here = (await room(KEY(1))).here.map(x => x.w), byLabel = [1, 2, 3].map(i => roomLabel(KEY(i))).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  assert.deepEqual(here, byLabel);
+  // A quiet look at t+100, then an ordinary look stamped t that was held up: still not listed.
+  await room(KEY(2), DAY1 + 100, true); await room(KEY(2), DAY1);
+  assert.equal((await room(KEY(1), DAY1 + 200)).here.length, 2);
+  await room(KEY(2), DAY1 + 300); assert.equal((await room(KEY(1), DAY1 + 400)).here.length, 3, 'a newer ordinary look lists again');
+  // The same code under two games is one table (the newer), so taking it away takes one.
+  const set = (g, c, at) => call(env, '/lab-api/club/table', { c: code, k: KEY(1), g, code: c }, { ip: `198.51.100.${at % 200}` }, DAY1 + at);
+  await set('duel', 'SAME', 1); await set('pitch', 'SAME', 2);
+  assert.deepEqual((await room(KEY(1), DAY1 + 500)).tables.map(t => `${t.g}/${t.code}`), ['pitch/SAME']);
+  // Taking away a table that is not there on day 29 leaves the idle expiry where it was.
+  const env2 = fakeEnv(), c2 = (await call(env2, '/lab-api/club/make', { name: 'Idle', k: KEY(1) })).body.code, st2 = storageOf(env2.BOARD.get(`club:${c2}`));
+  const before = await st2.getAlarm();
+  await call(env2, '/lab-api/club/untable', { c: c2, k: KEY(1), code: 'ABCD' }, {}, DAY1 + 29 * 86400_000);
+  assert.equal(await st2.getAlarm(), before);
+  void st;
+});
+
+test('room review: the alarm deletes room rows past their keep, a room call brings an alarm by midnight, and a poll scans nothing', async () => {
+  const env = fakeEnv(), code = (await call(env, '/lab-api/club/make', { name: 'Swept', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`), st = storageOf(club);
+  await call(env, '/lab-api/club/room', { c: code, k: KEY(1) });
+  assert.equal(await st.getAlarm(), Date.parse('2026-12-01T00:00:00Z'), 'the room alone brings the midnight alarm');
+  await call(env, '/lab-api/club/table', { c: code, k: KEY(1), g: 'duel', code: 'ABCD' });
+  await call(env, '/lab-api/club/table', { c: code, k: KEY(1), g: 'pitch', code: 'WXYZ' });
+  assert.equal(await st.getAlarm(), Date.parse('2026-12-01T00:00:00Z'), 'a table write keeps it');
+  const count = t => st.sql.exec(`SELECT COUNT(*) AS c FROM ${t}`).toArray()[0].c, fire = async at => { const real = Date.now; Date.now = () => at; try { await club.alarm(); } finally { Date.now = real; } };
+  await fire(Date.parse('2026-12-01T00:00:01Z'));
+  assert.equal(count('club_seen'), 0); assert.equal(count('club_tables'), 1, 'the turn-based table has not had its day yet');
+  assert.equal(await st.getAlarm(), Date.parse('2026-12-02T00:00:00Z'));
+  await fire(Date.parse('2026-12-02T00:00:01Z'));
+  assert.equal(count('club_tables'), 0); assert.equal(clubExists(st.sql), true);
+  assert.ok(await st.getAlarm() > Date.parse('2026-12-20T00:00:00Z'), 'then only the idle expiry is left');
+  // A poll runs no statement on the removal history.
+  const seen = [], exec = st.sql.exec.bind(st.sql); st.sql.exec = (q, ...a) => { seen.push(q); return exec(q, ...a); };
+  await call(env, '/lab-api/club/room', { c: code, k: KEY(1) }, {}, DAY1 + 3 * 86400_000);
+  assert.equal(seen.some(q => /club_gone/.test(q) && /DELETE/.test(q)), false);
 });
