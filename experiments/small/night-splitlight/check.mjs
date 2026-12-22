@@ -765,8 +765,10 @@ async function run({ name, engine, device }) {
 // hide it. An aborted request to the lab's /lab/api/linked (seen on the Mac; the kit asks, the check's catch-all refuses)
 // is left out of its error lists.
 const SECTION = process.argv[3] || '';
+assert.ok(SECTION === '' || (SECTION === 'tester' && process.argv[2] === 'chromium'), 'the tester section runs on chromium only: node check.mjs chromium tester');
+await import('./logic.test.mjs'); // the turn counter, the daily run and the free layout loader, in Node
 const known = list => list.filter(line => !line.includes('/lab/api/linked'));
-const OLD_KEYS = ['plate', 'sound', 'hint', 'best', 'daily', 'parts', 'done', 'skipped'].map(k => 'night-splitlight:' + k);
+const OLD_KEYS = ['plate', 'sound', 'hint', 'best', 'daily', 'parts', 'done', 'skipped', 'streak'].map(k => 'night-splitlight:' + k);
 const oldSaves = page => page.evaluate(keys => JSON.stringify(keys.map(k => localStorage.getItem(k))), OLD_KEYS);
 async function dragBench(page, steps, { release = true } = {}) {
   const box = await page.locator('#field').boundingBox();
@@ -830,7 +832,38 @@ async function tester({ engine }) {
     assert.equal(await page.locator('#options [data-setting="turns"]').count(), 0, 'the daily does not offer Turn counts');
     await page.click('#resume'); await waitForScreen(page, 'play');
     await openPlate(2);
+    // The daily's run says which rule it was played with (move), whatever the setting holds.
+    await waitUntil(async () => standIn.sent.filter(r => r.game === 'night-splitlight' && r.kind === 'run').map(r => JSON.stringify(r.data)).filter(d => d.includes('"mode":"daily"')),
+      list => list.length > 0, 'waiting for the daily run record');
+    for (const d of standIn.sent.filter(r => r.game === 'night-splitlight' && r.kind === 'run').map(r => JSON.stringify(r.data)).filter(d => d.includes('"mode":"daily"'))) {
+      assert.ok(d.includes('"turns":"move"') && !d.includes('"turns":"release"'), 'the daily run reports the rule it used');
+    }
+    // A key while a drag is held: the drag is counted where it stands, and the key is its own turn.
+    await dragBench(page, [60], { release: false });
+    await page.focus('#angle');
+    await page.keyboard.press('ArrowRight');
+    assert.equal((await state(page)).turns, 2, 'a key during a held drag is not absorbed into it');
+    await page.mouse.up();
+    assert.equal((await state(page)).turns, 2);
+    // The pause card while a drag is held counts the drag; a key after Resume is another turn.
+    await openPlate(2);
+    await dragBench(page, [60], { release: false });
+    await page.keyboard.press('p'); await waitForScreen(page, 'paused');
+    assert.equal((await state(page)).turns, 1, 'pausing counts the waiting drag');
+    await page.keyboard.press('p'); await waitForScreen(page, 'play');
+    await page.focus('#angle'); await page.keyboard.press('ArrowRight');
+    assert.equal((await state(page)).turns, 2);
+    await page.mouse.up();
+    assert.equal((await state(page)).turns, 2);
+    // The rule is read when a drag starts: a choice saved by another tab holds here without a reload.
     await setting('turns', 'move');
+    await openPlate(2);
+    await page.evaluate(() => localStorage.setItem('night-splitlight:set:turns', 'release'));
+    await dragBench(page, [60, 0]);
+    assert.equal((await state(page)).turns, 0, 'a setting saved elsewhere is the rule of the next drag');
+    await page.evaluate(() => localStorage.setItem('night-splitlight:set:turns', 'move'));
+    await dragBench(page, [60, 0]);
+    assert.equal((await state(page)).turns, 1);
     console.log('ok   splitlight tester: turns on release');
 
     // ---- the daily run (new key night-splitlight:streak; the daily's own record keeps its format) ----
@@ -872,11 +905,33 @@ async function tester({ engine }) {
     await page.goto(withAgent(`${url}?lang=tr&daily`)); await waitForScreen(page, 'play');
     assert.equal(await page.innerText('#optics'), 'Günlük seri: 2 gün');
     await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
+    // A run that cannot be written: the card shows the run as it was and says the progress is this session's.
+    await seedDaily({ 'night-splitlight:daily': JSON.stringify({ day: PAST, turns: 3, par: 2, seconds: 9.5 }) });
+    await page.evaluate(k => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === k) throw new Error('quota'); return set.call(this, key, value); }; }, runKey);
+    await solveByClick(page);
+    assert.equal(await run(), null);
+    assert.equal(await page.textContent('#teaser'), 'Daily run: 1 day', 'a lost write shows the run as it was');
+    assert.match(await page.innerText('#result-line'), /Progress lasts for this session\./, 'and the card says so');
+    // A date that is no date in either record: the page opens, shows no run and starts one.
+    await seedDaily({ [runKey]: JSON.stringify({ last: '2026-10-30', run: 2, best: 2 }), 'night-splitlight:daily': JSON.stringify({ day: '2026-11-40', turns: 3, par: 2, seconds: 9.5 }) });
+    assert.equal(await page.innerText('#optics'), '');
+    await solveByClick(page);
+    assert.deepEqual(await run(), { last: DAY, run: 1, best: 2 });
+    // A bench of yesterday's opened as today's (a tab kept past midnight) is covered in Node: streak.js credit().
+    await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
     console.log('ok   splitlight tester: daily run');
 
     // ---- the free bench: its own parts and key, no clock, no run, nothing of the campaign or the daily touched ----
     await page.goto(withAgent(`${url}?labPlate=3`)); await waitForScreen(page, 'play');
     const savesBefore = await oldSaves(page);
+    // A layout saved by another tab after this page opened is the one the free bench opens with.
+    await page.evaluate(() => localStorage.setItem('night-splitlight:free', JSON.stringify({ v: 1, items: [{ k: 'lamp', x: 44, y: 196, a: 0, band: -1 }, { k: 'prism', x: 180, y: 196, a: 20 }, { k: 'receiver', a: 35, band: 0 }, { k: 'receiver', a: 46, band: 5 }, { k: 'mirror', x: 250, y: 150, a: 45 }] })));
+    await page.click('#pause'); await page.click('#free'); await waitForScreen(page, 'play');
+    assert.equal((await state(page)).free.items.length, 5, 'the free bench reads its saved layout when it is entered');
+    await page.click('#free-tools [data-tool="next"]'); await page.click('#free-tools [data-tool="next"]'); await page.click('#free-tools [data-tool="next"]');
+    assert.equal((await state(page)).free.items[(await state(page)).free.selected].k, 'mirror');
+    await page.click('#free-tools [data-tool="remove"]');
+    await page.click('#daily'); await waitForScreen(page, 'play');
     await page.click('#pause');
     assert.equal(await page.innerText('#free'), 'Free bench', 'the pause card has the free bench');
     assert.equal(await page.locator('#options [data-setting="receivers"]').count(), 0, 'the Receivers option is not offered on a plate');
@@ -929,6 +984,16 @@ async function tester({ engine }) {
     await page.mouse.move(field.x + 355 * unit, field.y + 20 * unit, { steps: 5 }); await page.mouse.up();
     bench = await state(page); moved = bench.free.items[bench.free.selected];
     assert.ok(Math.hypot(moved.x - 180, moved.y - 196) <= 120.01, 'a part cannot leave the rail');
+    // A carry that is interrupted is saved where it stands and ends: the pointer's later moves carry nothing.
+    bench = await state(page); moved = bench.free.items[bench.free.selected];
+    await page.mouse.move(field.x + moved.x * unit, field.y + moved.y * unit); await page.mouse.down();
+    await page.mouse.move(field.x + (moved.x - 30) * unit, field.y + (moved.y + 20) * unit, { steps: 4 });
+    await page.evaluate(() => document.getElementById('field').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, isPrimary: true, bubbles: true })));
+    bench = await state(page);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:free')).items), bench.free.items, 'an interrupted carry is saved as it is on screen');
+    await page.mouse.move(field.x + 180 * unit, field.y + 196 * unit, { steps: 3 }); await page.mouse.up();
+    assert.deepEqual((await state(page)).free.items, bench.free.items, 'and the pointer carries nothing afterwards');
+    moved = bench.free.items[bench.free.selected];
     await page.focus('#field'); await page.keyboard.press('ArrowLeft');
     assert.ok(Math.abs((await state(page)).free.items[bench.free.selected].x - (moved.x - 4)) < 1e-6 || Math.hypot(moved.x - 4 - 180, moved.y - 196) > 120, 'the arrow keys carry the chosen part');
     const count = bench.free.items.length;
@@ -943,8 +1008,14 @@ async function tester({ engine }) {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-splitlight:free')).items.length), layout.length);
     await page.click('#pause'); await page.click('#restart'); await waitForScreen(page, 'play');
     assert.deepEqual((await state(page)).free.items.map(it => it.k), ['lamp', 'prism', 'receiver', 'receiver'], 'Reset bench puts the first layout back');
+    // With every part removed there is nothing to turn: the dial is off, also after the pause card.
+    for (let i = 0; i < 4; i++) await page.click('#free-tools [data-tool="remove"]');
+    assert.equal((await state(page)).free.items.length, 0);
+    assert.ok(await page.isDisabled('#angle'), 'no enabled dial with no part');
+    await page.click('#pause'); await page.click('#resume'); await waitForScreen(page, 'play');
+    assert.ok(await page.isDisabled('#angle'), 'Resume does not switch the empty dial on');
     // A broken or hostile saved layout is read safely.
-    await page.evaluate(() => localStorage.setItem('night-splitlight:free', JSON.stringify({ v: 1, items: [{ k: 'lamp', x: 9999, y: -50, a: 1e9, band: 77 }, { k: 'bomb' }, null, ...Array.from({ length: 9 }, () => ({ k: 'prism', x: 180, y: 196, a: 10 }))] })));
+    await page.evaluate(() => localStorage.setItem('night-splitlight:free', JSON.stringify({ v: 1, items: [{ k: 'lamp', x: 9999, y: -50, a: 1e9, band: 77 }, { k: 'bomb' }, null, { k: 'prism', x: 1e308, y: 196, a: 0 }, ...Array.from({ length: 9 }, () => ({ k: 'prism', x: 180, y: 196, a: 10 }))] })));
     await page.goto(withAgent(`${url}?free&lang=tr`)); await waitForScreen(page, 'play');
     bench = await state(page);
     assert.deepEqual(bench.free.items.map(it => it.k), ['lamp', 'prism', 'prism', 'prism'], 'unknown parts are dropped and each kind keeps its limit');

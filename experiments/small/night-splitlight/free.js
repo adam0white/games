@@ -29,16 +29,18 @@ const SPOTS = {
 };
 const RECEIVER_SPOTS = [-40, 40, 0, 140, 180, 220], RECEIVER_BANDS = [0, 5, 3, -1, 1, 4];
 
-function clean(list) {
+// A saved layout made safe: unknown kinds dropped, each kind within its limit, every number brought into the bench's
+// own range (a coordinate of 1e308 is finite and still overflows the arithmetic that follows).
+export function clean(list) {
   if (!Array.isArray(list)) return null;
   const out = [], count = {};
   for (const it of list.slice(0, 40)) {
-    if (!it || !KINDS.includes(it.k) || !Number.isFinite(it.a)) continue;
+    if (!it || typeof it !== 'object' || !KINDS.includes(it.k) || !Number.isFinite(it.a)) continue;
     if ((count[it.k] = (count[it.k] || 0) + 1) > LIMIT[it.k]) continue;
     const item = { k: it.k, a: it.a >= 0 && it.a <= TRAVEL[it.k] ? it.a : wrap(it.a, TRAVEL[it.k]) };
     if (it.k !== 'receiver') {
       if (!Number.isFinite(it.x) || !Number.isFinite(it.y)) continue;
-      [item.x, item.y] = within(it.k, it.x, it.y);
+      [item.x, item.y] = within(it.k, Math.max(0, Math.min(360, it.x)), Math.max(0, Math.min(400, it.y)));
     }
     if (it.k === 'lamp' || it.k === 'receiver') item.band = Number.isInteger(it.band) && it.band >= 0 && it.band <= 5 ? it.band : -1;
     out.push(item);
@@ -52,8 +54,8 @@ function within(kind, x, y) {
 
 // strict(): true when a coloured receiver wants its colour alone (the Receivers setting: Exact colour).
 export function freeBench({ strict = () => false } = {}) {
-  const kept = readJson(FREE_KEY, null);
-  let items = clean(kept && typeof kept === 'object' ? kept.items : null) || START();
+  const saved = () => { const kept = readJson(FREE_KEY, null); return clean(kept && typeof kept === 'object' ? kept.items : null) || START(); };
+  let items = saved();
   let sel = Math.max(0, items.findIndex(it => it.k === 'prism'));
   // Shaped like a plate's state so art.js draws it; it never starts, charges or wins.
   const state = { id: 'free', targets: [], values: [], start: [], selected: 0, started: false, elapsed: 0, charge: 0, won: false, turns: 0 };
@@ -98,8 +100,12 @@ export function freeBench({ strict = () => false } = {}) {
     items: () => items.map(it => ({ ...it })),
     selected: () => items[sel] || null,
     index: () => sel,
-    // The receivers that got their light in the last change (their colours), for the page's notes.
-    fresh: () => fresh,
+    // Read the saved layout again. The page does this each time the free bench is entered, so a tab that was open on
+    // a plate does not write its older copy over a layout another tab has saved since.
+    load() { items = saved(); sel = Math.max(0, items.findIndex(it => it.k === 'prism')); lit = new Set(); rebuild(); fresh = []; },
+    // The receivers that got their light in the last change (their colours), for the page's notes. Read once: choosing
+    // a part or asking again gives nothing.
+    fresh() { const list = fresh; fresh = []; return list; },
     lit: () => state.targets.filter(target => target.lit).length,
     full: kind => count(kind) >= LIMIT[kind],
     value: () => { const it = items[sel]; return it ? Math.max(0, Math.min(1, it.a / TRAVEL[it.k])) : 0; },
