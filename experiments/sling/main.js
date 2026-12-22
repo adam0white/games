@@ -619,9 +619,13 @@ $('share').onclick = async () => {
   if (!ready) { if (ticket === tk) ticket = null; $('share').disabled = false; $('boardStatus').textContent = t('shareFail'); return; }
   tk.sent = true;   // a retry of this Share may reuse it; the next run may not
   const run = { id, n, s: finalScore, r: tk.r };
+  // The name this ticket was first sent with: the public board keeps that one if the first answer was lost.
+  if (tk.n === undefined) tk.n = n;
   const out = await boardCall({ ...run, p: { d: date, t: thrown } });
   // A new garden can open while the board answers. Copy the accepted run before checking which screen to update.
-  if (out.rows && !agentRun()) clubScore({ g: 'sling-daily', ...run });
+  // Once a ticket, and only under the name the public board may hold: a Share pressed again, or a retry under an
+  // edited name, sends nothing more to the clubs.
+  if (out.rows && !agentRun() && !tk.club && tk.n === n) { tk.club = true; clubScore({ g: 'sling-daily', ...run }).catch(() => {}); }
   if (token !== boardEpoch) return;
   $('share').disabled = false;
   if (out.rows) {
