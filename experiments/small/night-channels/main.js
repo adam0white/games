@@ -146,7 +146,7 @@ const feel = {
   wet(i) { effects.push({ kind:'wet', i, at:clock }); audio.tone(988,.14,.03,'sine',180); buzz(10); },
   bloom(i) { effects.push({ kind:'bloom', i, at:clock }); audio.tone(523,.5,.050,'sine'); audio.tone(784,.62,.034,'sine'); pulse('bloom'); buzz([18, 50, 18]); },
   // The head of the water entering a new stretch of channel: a ripple there and one soft note, each a step up a
-  // five-note scale, so a long channel filling plays a longer run. At most one note every 70 ms.
+  // ten-note scale, so a long channel filling plays a longer run. At most one note every 70 ms.
   reach(i) {
     effects.push({ kind:'reach', i, at:clock });
     const now = performance.now();
