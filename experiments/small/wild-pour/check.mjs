@@ -76,29 +76,30 @@ async function pour(page, short = 3) {
   }, short);
 }
 
-// A thumb that also watches a moving glass (second shelf): it pours while the glass will be under the stream when the
-// drops arrive, waits just short of a pour while it will not, and lifts early enough for what is in the air and, for
-// honey, what still comes after the lift.
-async function pourAimed(page) {
-  return page.evaluate(async () => {
+// A thumb that also watches a moving glass (second shelf, level 16: honey, a glass that sways about x = 47 at 1.2 rad/s).
+// It pours while the glass will be under the stream when the honey arrives (the sway carried 1.4 s ahead: the jug's
+// turn, the honey's lag and the fall), waits just short of a pour while it will not, and lifts early enough for what
+// is in the air and still to come. In Node the same rule wins level 16 on 60 of 60 seeds, at 60 and at 30 frames a second.
+async function pourAimed(page, centre = 47, omega = 1.2) {
+  return page.evaluate(async ([centre, omega]) => {
     const el = document.getElementById('c'), st = () => window.pourState(false);
     const send = (type, x, y) => el.dispatchEvent(new PointerEvent('pointer' + type, { pointerId: 6, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, pressure: type === 'up' ? 0 : 0.5, bubbles: true, cancelable: true }));
     const frame = () => new Promise(r => requestAnimationFrame(r));
     const s0 = st(), x0 = s0.W * 0.3, y = s0.H * 0.55, span = Math.max(120, Math.min(s0.W, 520) * 0.55);
     send('down', x0, y);
-    let dx = 0, frames = 0, last = s0.glass.x, speed = 0;
-    while (frames++ < 60 * 50) {
+    let dx = 0, frames = 0, last = s0.glass.x, at = s0.t, speed = 0;
+    while (frames++ < 60 * 70) {
       const s = st(); if (s.over) break;
       if (s.inGlass + s.flying + s.flow * 0.5 >= s.target - 1) break;
-      speed = speed * 0.7 + (s.glass.x - last) * 60 * 0.3; last = s.glass.x;
-      const under = Math.abs(s.glass.x + speed * 1.2 - 48) < s.glass.w * 0.75;
-      const want = (under ? 2.05 : 0.85) / 2.4 * span;
-      dx += Math.max(-6, Math.min(3, want - dx));
+      if (s.t > at) { speed = speed * 0.5 + (s.glass.x - last) / (s.t - at) * 0.5; last = s.glass.x; at = s.t; }
+      const ahead = centre + (s.glass.x - centre) * Math.cos(omega * 1.4) + speed / omega * Math.sin(omega * 1.4);
+      const want = (Math.abs(ahead - 48) < s.glass.w * 0.75 ? 2.05 : 0.85) / 2.4 * span;
+      dx += Math.max(-12, Math.min(12, want - dx));
       send('move', x0 + dx, y);
       await frame();
     }
     send('up', x0 + dx, y);
-  });
+  }, [centre, omega]);
 }
 
 // A scripted pour that the page and Node both run: the daily seed on three levels, with a thumb that pours, pauses and
@@ -456,14 +457,14 @@ async function run(name) {
   await page.evaluate(() => localStorage.setItem('wild-pour:more', JSON.stringify({ v: 1, stars: [1, 1, 1, 1, 1, 1, 1, 0] })));
   await menu(withAgent(`${home}&level=16`));
   closed = false;
-  for (let attempt = 0; attempt < 8 && !closed; attempt++) {
+  for (let attempt = 0; attempt < 4 && !closed; attempt++) {
     await tap('Play or retry level 16', attempt ? '#retry' : '#play');
     await pourAimed(page);
     await until(page, () => window.pourState().screen === 'end', 'level 16 result', 60000);
     closed = (await state(page)).won;
     console.log(`${name}: level 16 attempt ${attempt + 1}: ${closed ? 'won' : 'lost'} (${(await state(page)).why})`);
   }
-  assert.ok(closed, 'an aiming thumb wins level 16 within eight tries');
+  assert.ok(closed, 'an aiming thumb wins level 16 within four tries');
   assert.match(await page.locator('#endClose').innerText(), /All 16 levels poured: \d+ of 48 stars\. There is a new Daily pour every day\./);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'toDaily', 'the daily is the closing card\'s main button');
   assert.equal(await page.locator('#next').isVisible(), false);
@@ -547,16 +548,17 @@ async function run(name) {
     console.log(`${name}: spill row ended ${JSON.stringify(spillLoss.slice(-3))}; "Next spill ends it" seen: ${spillLoss.some(([text]) => text === 'Next spill ends it')}`);
     assert.match(await page.locator('#endSub').innerText(), /16 spilled · this level allows 15|\d+ spilled · this level allows 15/);
 
+    // (The Right arrow is used: after a tap on Play the button has focus, and Space on a focused button is that button's.)
     // 'keys': a held key tips further by default (as before); with "Steady pour" it holds one tilt and Up and Down change it.
     await tap('Menu after the flood', '#toMenu');
     await tap('Select level 1', '#levels button:first-child'); await tap('Play level 1 by key', '#play');
-    await page.keyboard.down('Space'); await sleep(1500);
-    const ramp = (await state(page)).angle; await page.keyboard.up('Space');
+    await page.keyboard.down('ArrowRight'); await sleep(1500);
+    const ramp = (await state(page)).angle; await page.keyboard.up('ArrowRight');
     assert.ok(ramp > 1.5 && ramp < 2.1, `the default key tips further while held: ${ramp.toFixed(2)} rad after 1.5 s`);
     await tap('Pause', '#pause'); await tap('Menu', '#quit');
     await option('steady');
     await tap('Play level 1 with a steady key', '#play');
-    await page.keyboard.down('Space'); await sleep(1500);
+    await page.keyboard.down('ArrowRight'); await sleep(1500);
     const steady = (await state(page)).angle; await sleep(700);
     assert.ok(Math.abs(steady - 1.55) < 0.02 && Math.abs((await state(page)).angle - 1.55) < 0.02, `a steady key holds 1.55 rad (${steady.toFixed(2)})`);
     await page.keyboard.down('ArrowUp'); await sleep(500); await page.keyboard.up('ArrowUp');
@@ -564,7 +566,7 @@ async function run(name) {
     await page.keyboard.down('ArrowDown'); await sleep(900); await page.keyboard.up('ArrowDown');
     const lessTilt = (await state(page)).angle;
     assert.ok(moreTilt > 1.8 && lessTilt < moreTilt - 0.4, `Up pours more (${moreTilt.toFixed(2)}), Down less (${lessTilt.toFixed(2)})`);
-    await page.keyboard.up('Space'); await sleep(400);
+    await page.keyboard.up('ArrowRight'); await sleep(400);
     assert.ok((await state(page)).angle < 0.2, 'letting go stands the jug up');
     await tap('Pause', '#pause'); await tap('Menu', '#quit');
     await option('ramp');
