@@ -438,7 +438,7 @@ async function run(name) {
   }
   assert.ok(closed, 'a thumb wins level 8 within three tries');
   // 'second shelf opens' (2026-12-22): level 8's card counts the first shelf and its Next goes on to level 9.
-  assert.match(await page.locator('#endClose').innerText(), /All 8 levels poured: \d+ of 24 stars\. A second shelf is open: eight harder pours\./);
+  assert.match(await page.locator('#endClose').innerText(), /All 8 levels poured: \d+ of 24 stars\. A second shelf is open: eight new pours\./);
   assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-describedby')), /endClose/, 'the closing line is read with the focused button');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'next', 'Next leads on to the second shelf');
   assert.equal(await page.locator('#toDaily').isVisible(), false, 'the daily closes the whole set, not the first shelf');
@@ -552,22 +552,31 @@ async function run(name) {
     // 'keys': a held key tips further by default (as before); with "Steady pour" it holds one tilt and Up and Down change it.
     await tap('Menu after the flood', '#toMenu');
     await tap('Select level 1', '#levels button:first-child'); await tap('Play level 1 by key', '#play');
-    await page.keyboard.down('ArrowRight'); await sleep(1500);
-    const ramp = (await state(page)).angle; await page.keyboard.up('ArrowRight');
-    assert.ok(ramp > 1.5 && ramp < 2.1, `the default key tips further while held: ${ramp.toFixed(2)} rad after 1.5 s`);
+    // angles are read against the game's own clock (state.t), not the wall clock, so a slow machine changes nothing
+    const t0 = (await state(page)).t;
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(t0 => window.pourState(false).t - t0 > 1.5, t0, { timeout: 15000 });
+    const held = await state(page); await page.keyboard.up('ArrowRight');
+    assert.ok(held.angle > 1.5 && held.angle < 0.9 + 0.6 * (held.t - t0) + 0.25, `the default key tips further while held: ${held.angle.toFixed(2)} rad after ${(held.t - t0).toFixed(2)} s`);
     await tap('Pause', '#pause'); await tap('Menu', '#quit');
     await option('steady');
     await tap('Play level 1 with a steady key', '#play');
-    await page.keyboard.down('ArrowRight'); await sleep(1500);
-    const steady = (await state(page)).angle; await sleep(700);
-    assert.ok(Math.abs(steady - 1.55) < 0.02 && Math.abs((await state(page)).angle - 1.55) < 0.02, `a steady key holds 1.55 rad (${steady.toFixed(2)})`);
-    await page.keyboard.down('ArrowUp'); await sleep(500); await page.keyboard.up('ArrowUp');
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(() => window.pourState(false).angle > 1.54, null, { timeout: 15000 });
+    await sleep(700);
+    const steady = (await state(page)).angle;
+    assert.ok(Math.abs(steady - 1.55) < 0.02, `a steady key holds 1.55 rad (${steady.toFixed(2)})`);
+    await page.keyboard.down('ArrowUp');
+    await page.waitForFunction(() => window.pourState(false).angle > 1.85, null, { timeout: 15000 });
+    await page.keyboard.up('ArrowUp'); await sleep(200);
     const moreTilt = (await state(page)).angle;
-    await page.keyboard.down('ArrowDown'); await sleep(900); await page.keyboard.up('ArrowDown');
-    const lessTilt = (await state(page)).angle;
-    assert.ok(moreTilt > 1.8 && lessTilt < moreTilt - 0.4, `Up pours more (${moreTilt.toFixed(2)}), Down less (${lessTilt.toFixed(2)})`);
-    await page.keyboard.up('ArrowRight'); await sleep(400);
-    assert.ok((await state(page)).angle < 0.2, 'letting go stands the jug up');
+    await page.keyboard.down('ArrowDown');
+    await page.waitForFunction(a => window.pourState(false).angle < a - 0.4, moreTilt, { timeout: 15000 });
+    await page.keyboard.up('ArrowDown'); await sleep(200);
+    const lessTilt = (await state(page)).angle; await sleep(300);
+    assert.ok(Math.abs((await state(page)).angle - lessTilt) < 0.02 && lessTilt > 0.95, `Up pours more (${moreTilt.toFixed(2)}), Down less (${lessTilt.toFixed(2)}), and the tilt then holds`);
+    await page.keyboard.up('ArrowRight');
+    await page.waitForFunction(() => window.pourState(false).angle < 0.2, null, { timeout: 15000 });
     await tap('Pause', '#pause'); await tap('Menu', '#quit');
     await option('ramp');
 
@@ -579,6 +588,11 @@ async function run(name) {
     assert.ok(st.byEar && st.forecast === null, 'by ear: the mug is on and no forecast is drawn on level 1');
     assert.match(await page.locator('#banner').innerText(), /By ear/);
     await page.screenshot({ path: join(SHOTS, `${name}-7-by-ear.png`) });
+    // the sound switched off on the pause card ends by ear for that pour: the mug clears and the banner says why
+    await tap('Pause by ear', '#pause'); await tap('Sound off mid-pour', '#sound2'); await tap('Go on', '#resume');
+    assert.equal((await state(page)).byEar, false, 'by ear ends when the sound goes off mid-pour');
+    assert.match(await page.locator('#banner').innerText(), /needs the sound on/);
+    await tap('Pause again', '#pause'); await tap('Sound back on', '#sound2'); await tap('Go on again', '#resume');
     await tap('Pause', '#pause'); await tap('Menu', '#quit');
     await tap('Start the daily with by ear on', '#daily');
     st = await state(page);
@@ -605,7 +619,8 @@ async function run(name) {
     assert.ok(dayWon, 'a thumb wins the daily within three tries');
     if (await utcDay() === day) {
       assert.deepEqual(JSON.parse(await stored('wild-pour:streak')), { v: 1, day, n: 4, best: 5 }, 'the run of days grew by one');
-      assert.match(await page.locator('#endClose').innerText(), /Daily pour: 4 days in a row/);
+      assert.match((await page.locator('#endFirst').innerText()).replace(/\s+/g, ' '), /4 days in a row/, 'the run of days joins the first-try row');
+      assert.equal(await page.locator('#endClose').isVisible(), false, 'and takes no line of its own');
       assert.deepEqual(Object.keys(JSON.parse(await stored('wild-pour:daily'))).sort(), ['day', 'off', 'spilled', 'v'], 'the best keeps its format');
       await tap('Again', '#retry'); await pour(page);
       await until(page, () => window.pourState().screen === 'end', 'second daily result', 35000);

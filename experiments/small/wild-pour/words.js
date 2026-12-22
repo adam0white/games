@@ -3,7 +3,7 @@ import { words } from '../../kit/i18n.js';
 
 export const { t, lang, apply } = words({
   en: {
-    keys: 'Keys: hold Space for about a second to pour; the jug tips further while you hold. Let go to stop. P pauses.',
+    keys: 'Keys: hold Space to pour (it takes a second or two to start); the jug tips further while you hold. Let go to stop. P pauses.',
     keysSteady: 'Keys: hold Space to pour a steady trickle; Up pours more, Down less. Let go to stop. P pauses.',
     keyPour: 'A held key', ramp: 'Tips further', steady: 'Steady pour',
     spillsLast: 'Next spill ends it',
@@ -15,9 +15,9 @@ export const { t, lang, apply } = words({
     'idea-soda-small': 'Soda in a small glass',
     'idea-two-sway': 'Two glasses, both moving',
     'idea-honey-short': 'Honey in a short moving glass',
-    shelfOpen: 'A second shelf is open: eight harder pours.',
+    shelfOpen: 'A second shelf is open: eight new pours.',
     shelfSecond: 'Levels 9 to 16', shelfFirst: 'Levels 1 to 8', shelfLocked: 'Levels 9 to 16: win level 8 to open them',
-    streak: 'Daily pour: {n} days in a row', streakKeep: '{n} days in a row: pour today to keep it', streakBest: 'longest {n}',
+    streak: 'Daily pour: {n} days in a row', streakKeep: '{n} days in a row: pour today to keep it', streakBest: 'longest {n}', streakShort: '{n} days in a row',
     byEar: 'Pour by ear', off: 'Off', on: 'On',
     earHow: 'By ear: the note rises as it fills. Stop to hear the mug, then the line.',
     earNeedsSound: 'Pour by ear needs the sound on.',
@@ -70,7 +70,7 @@ export const { t, lang, apply } = words({
     signCaption: 'drops off the line',
   },
   tr: {
-    keys: 'Tuşlar: dökmek için Boşluk tuşunu bir saniye kadar basılı tut; tuttukça sürahi daha çok eğilir. Durmak için bırak. P duraklatır.',
+    keys: 'Tuşlar: dökmek için Boşluk tuşunu basılı tut (akması bir iki saniye sürer); tuttukça sürahi daha çok eğilir. Durmak için bırak. P duraklatır.',
     keysSteady: 'Tuşlar: Boşluk tuşunu basılı tutunca ince ince akar; Yukarı artırır, Aşağı azaltır. Durmak için bırak. P duraklatır.',
     keyPour: 'Basılı tutulan tuş', ramp: 'Gittikçe eğilir', steady: 'Sabit akış',
     spillsLast: 'Bir damla daha taşarsa biter',
@@ -82,9 +82,9 @@ export const { t, lang, apply } = words({
     'idea-soda-small': 'Küçük bardağa gazoz',
     'idea-two-sway': 'İki bardak, ikisi de kayıyor',
     'idea-honey-short': 'Kayan kısa bardağa bal',
-    shelfOpen: 'İkinci raf açıldı: sekiz zor döküm daha.',
+    shelfOpen: 'İkinci raf açıldı: sekiz yeni döküm.',
     shelfSecond: '9–16. seviyeler', shelfFirst: '1–8. seviyeler', shelfLocked: '9–16. seviyeler: açmak için 8. seviyeyi geç',
-    streak: 'Günün dökümü: üst üste {n} gün', streakKeep: 'Üst üste {n} gün: sürdürmek için bugün de dök', streakBest: 'en uzun {n}',
+    streak: 'Günün dökümü: üst üste {n} gün', streakKeep: 'Üst üste {n} gün: sürdürmek için bugün de dök', streakBest: 'en uzun {n}', streakShort: 'üst üste {n} gün',
     byEar: 'Kulakla dök', off: 'Kapalı', on: 'Açık',
     earHow: 'Kulakla: doldukça ses incelir. Durunca önce bardağı, sonra çizgiyi duyarsın.',
     earNeedsSound: 'Kulakla dökmek için sesi aç.',

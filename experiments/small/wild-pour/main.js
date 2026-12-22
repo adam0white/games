@@ -202,7 +202,7 @@ const dayButton = dayShare($('shareDay'), () => {
   const marks = s.glasses.map(gl => gl.n === s.L.target ? 'hit' : gl.n >= lo && gl.n <= hi ? 'near' : 'miss');
   return dayCard({ game: 'wild-pour', day: daily.day, lang: lang(), marks, score: s.won ? { n: s.stars, of: 3 } : { lost: true, of: 3 } });
 }, { lang });
-let byEar = false, earAt = 0, reveal = 0, dayRun = null;
+let byEar = false, earAt = 0, reveal = 0, dayRun = null, spillClear = 0;
 let runOpen = false, tryNo = 0, tryCounted = false, firstPerfect = false, closedAt = null;
 // A daily try counts from its first drop (or its verdict, if nothing was poured), not from the page opening: a
 // ?daily=1 link starts the daily by itself, so a reload must not use up the first try. Leaving after a drop still
@@ -266,7 +266,10 @@ let poured = save.stars.some(n => n > 0);
 function banner(text, ms = 2600) { $('banner').textContent = text; $('banner').classList.add('on'); bannerUntil = performance.now() + ms; }
 // A key let go in another app never sends its keyup here: pausing drops the held key, so Resume does not pour (F10).
 function pause() { if (mode !== 'play' || paused) return; paused = true; finger = null; keyDown = keyMore = keyLess = false; keyTilt = 0; snd.hold(); show('paused'); }
-function resume() { paused = false; snd.release(); show('play'); last = performance.now(); }
+function resume() {
+  paused = false; snd.release(); show('play'); last = performance.now();
+  if (byEar && !save.sound) { byEar = false; banner(t('earNeedsSound'), 4200); } // the sound was switched off on the pause card: the mug clears
+}
 onLeave(pause);
 
 // ---------- the phone's tilt: asked for only inside the Play tap. Touch always works.
@@ -525,13 +528,13 @@ function showEnd() {
     : s.won ? (s.stars < 3 ? t('endedStill') : '')
     : s.why === 'under' && s.inJug === 0 ? t('jugEmpty') : '';
   $('endWhy').textContent = why; $('endWhy').hidden = !why;
-  if (daily) firstRow($('endFirst'), daily.day); else { $('endFirst').hidden = true; $('endFirst').textContent = ''; }
   $('endFlourish').hidden = !(daily && firstPerfect);
   // After the eighth level there was nothing (same playtest): a closing line with the stars so far, and the daily.
   // The first shelf's last level opens the second (2026-12-22); the last level of all closes the set and points at the daily.
   const sum = a => a.reduce((x, y) => x + y, 0);
   const closing = !daily && s.won && lvl === ALL, opened = !daily && s.won && lvl === LEVELS;
-  $('endClose').hidden = !(closing || opened || (daily && s.won && dayRun > 1));
+  const runInRow = endFirstRow();
+  $('endClose').hidden = !(closing || opened || (daily && s.won && dayRun > 1 && !runInRow));
   if (closing) $('endClose').textContent = t('allDone', { n: ALL, s: sum(save.stars) + sum(shelf.stars), of: ALL * 3 }) + ' ' + t('allDoneDaily');
   else if (opened) $('endClose').textContent = t('allDone', { n: LEVELS, s: sum(save.stars), of: LEVELS * 3 }) + ' ' + t('shelfOpen');
   else if (daily && s.won && dayRun > 1) $('endClose').textContent = t('streak', { n: dayRun });
@@ -547,6 +550,15 @@ function showEnd() {
   for (const id of ['next', 'retry', 'toDaily']) $(id).removeAttribute('aria-describedby'); // not a previous result's
   primary.setAttribute('aria-describedby', ['endTitle', 'endStars', 'endLine', 'endSub', 'endWhy', 'endFlourish', 'endFirst', 'endClose'].filter(id => !$(id).hidden).join(' '));
   primary.focus();
+}
+// The daily card's first-try row; a run of days joins it as one more part, so the card grows no taller for it.
+function endFirstRow() {
+  const el = $('endFirst');
+  if (!daily) { el.hidden = true; el.textContent = ''; return false; }
+  firstRow(el, daily.day);
+  const run = s?.won && dayRun > 1 && !el.hidden;
+  if (run) el.insertAdjacentHTML('beforeend', `<span class="dot" aria-hidden="true"> · </span><span class="part run">${esc(t('streakShort', { n: dayRun }))}</span>`);
+  return run;
 }
 function again() { start(lvl, daily); }
 
@@ -750,7 +762,7 @@ function drawStream(st, col, time) {
     // the lowest drop of the run, when it is about to land in the glass, is joined to the surface
     const end = run[run.length - 1];
     const inside = end.x > gl.x - gl.w + 0.5 && end.x < gl.x + gl.w - 0.5 && end.y < surf + 1 && end.e !== undefined;
-    const lands = gl.n > 0 && inside && run.length > 1 && (end.y > surf - 9 || (landedE >= 0 && end.e - landedE < join && end.y > gl.top - 30));
+    const lands = gl.n > 0 && inside && run.length > 1 && (end.y > surf - 9 || (landedE >= 0 && end.e - landedE < join && end.y > gl.top - (st.L.sway ? 0 : 30))); // a moving glass may leave a drop that is still above its rim
     if (lands) { // straight on along the drop's own fall, kept inside the glass
       const slope = end.vy > 0.01 ? end.vx / end.vy : 0, x = Math.max(gl.x - gl.w + 1, Math.min(gl.x + gl.w - 1, end.x + slope * (surf - end.y)));
       run.push({ x, y: surf + 0.6, w: end.w * (honey ? 1.2 : 1.05) });
@@ -898,7 +910,7 @@ function drawJug(st, col) {
 const spillsLeft = st => Math.max(0, st.L.spill - st.spilled);
 // The pour ends on the spill after the allowance (sim.js: spilled > L.spill), so at none left the row says what the
 // next one does instead of "0" (2026-12-22 playtest: "fails on the drop after 0 left"; the rule is unchanged).
-function spillLabel() { const n = spillsLeft(s); $('spills').textContent = n > 0 ? t('spillsLeft', { n }) : t('spillsLast'); $('spills').classList.toggle('low', n <= 3); }
+function spillLabel() { const n = spillsLeft(s); $('spills').textContent = n > 0 ? t('spillsLeft', { n }) : t('spillsLast'); $('spills').classList.toggle('low', n <= 3); spillClear = $('spills').hidden ? 0 : $('spills').getBoundingClientRect().right + 6; }
 function hud(st) {
   const y = top + 26, gap = 22, x0 = W / 2 - (LEVELS - 1) * gap / 2;
   const first = st.L.n > LEVELS ? LEVELS : 0, at = st.L.n - first - 1; // the dots of the shelf being played
@@ -924,6 +936,7 @@ function hud(st) {
     g.beginPath();
     for (let i = from; i < to; i++) {
       const x = sx + i * gap2;
+      if (x - 5 < spillClear) continue; // the longer last-spill wording lies over the first marks
       g.moveTo(x, cy - 7);
       g.quadraticCurveTo(x + 5, cy, x, cy + 4);
       g.quadraticCurveTo(x - 5, cy, x, cy - 7);
@@ -981,7 +994,7 @@ levelsCard(); soundLabel();
 // Refresh a menu left open across UTC midnight; an in-progress run keeps its date.
 setInterval(() => { if (mode === 'menu') dailyLabel(); }, 60000);
 // Another tab finished a try: the open card or menu shows the record as it is now, not as it was when drawn.
-const refreshFirst = () => { if (mode === 'menu') dailyLabel(); else if (mode === 'end' && daily && s) { $('endLine').textContent = endLineText(); firstRow($('endFirst'), daily.day); } };
+const refreshFirst = () => { if (mode === 'menu') dailyLabel(); else if (mode === 'end' && daily && s) { $('endLine').textContent = endLineText(); endFirstRow(); } };
 addEventListener('storage', e => { if (e.key === null || e.key === FIRST_KEY || e.key === DAILY_KEY) refreshFirst(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshFirst(); });
 

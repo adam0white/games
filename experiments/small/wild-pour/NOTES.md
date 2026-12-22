@@ -55,24 +55,32 @@ Level 1 with a UTC-day seed; from 2026-12-03 the day picks the line from `TARGET
 
 ## 2026-12-22 polish round (one builder, Claude Fable 5.2)
 
-Pass lines were written before each trial; results follow each.
+Only the second shelf's pass line (planner at least 5 of 6, clumsy thumb 25% to 70% on each level) was written before its trial. The other lines below were set while the slice was built, so read them as acceptance checks, not as predictions.
 
 1. **Cold play and fixes.**
    - Pass: the spill row never reads "0" while the pour is alive. Result: at none left it reads "Next spill ends it"; rule unchanged (`check.mjs` 'spill row').
    - Pass: the menu fits 360 x 640 without scrolling in Turkish with every row it can have. Before: the card was 675 px tall and scrolled. After: 21 to 615 px (TR), 25 to 611 px (EN); Play and Daily share a row.
-   - Keys "need a 2 s hold": measured in Node, first drop at 1.13 s (juice) and 1.73 s (honey) with the key; starting the key at 1.3 to 1.6 rad instead of 0.9 gains only 0.25 to 0.4 s, because the floor is the sim's 0.87 s. So the start was left alone. What a key lacked was a way to hold a rate (a 5 s hold always ends at full tilt): hence `keyPour: steady`. The key line now says "about a second".
+   - Keys "need a 2 s hold": measured in Node, first drop at 1.13 s (juice) and 1.73 s (honey) with the key; starting the key at 1.3 to 1.6 rad instead of 0.9 gains only 0.25 to 0.4 s, because the floor is the sim's 0.87 s. So the start was left alone. What a key lacked was a way to hold a rate (a 5 s hold always ends at full tilt): hence `keyPour: steady`. The key line now says the pour takes "a second or two to start".
    - Found and fixed: at full tilt the jug was drawn empty while holding 50 drops (`jugSurface` clamped the surface to the lip); the wall sign sat under a two-line banner (moved 3 units down).
 2. **Honey look and sound** (drawing and audio only; `bots.mjs` first-shelf output identical).
    - Pass: one continuous ribbon from lip to liquid while pouring steadily; no bead in the air that is not a drop of the rules; p95 frame work under 8 ms. Result: the stream is a Catmull-Rom ribbon through the falling drops with a highlight, joined to the surface when its lowest drop follows the last landed one; honey coils where it lands, heaps and levels slowly, and its thread thins and draws back into the lip after a lift (this shows the 0.5 s lag that level 6 was blamed for). Spilled drops are flat puddles. Liquid has a light column, honey a glow; a win runs one glint across it.
    - Sound: glugs from the jug (lower and slower for honey, faster with flow), a swish as the jug leaves the table, a low blop per honey landing, a tick when the thread lets go, a soft settle note. All through the kit's `tone`/`noise`, so Sound off silences them; coil, glint and droplets are off under reduced motion.
-3. **Depth.** A second shelf of eight levels (table above), opened by a star on level 8, in its own key. Level 8's card now says the shelf is open and its Next goes to level 9; the closing card moved to level 16. The ninth cell of the level grid turns the shelf (shown locked before). Pass: planner at least 5 of 6 and the clumsy thumb between 25% and 70% on each. Result: 6 of 6 and 40.5% to 55.5%. Plus days in a row (above).
-4. **Wildcard: Pour by ear** (Level options). The glass is a mug; nothing inside shows and there is no forecast, band chime or rim bar. The pour's pitch climbs 1.6 octaves from empty to the line (it always did); when the stream stops the mug is tapped (its note now) and a bell answers with the line's note; the level starts with that bell. One drop is about half a semitone, three stars about ±1.7 semitones. At the verdict the mug clears to show the pour. Same rules and stars; never the daily; with Sound off it does not apply and says so.
+3. **Depth.** A second shelf of eight levels (table above), opened by a star on level 8, in its own key. Level 8's card now says the shelf is open and its Next goes to level 9; the closing card moved to level 16. The ninth cell of the level grid turns the shelf (shown locked before). Pass: planner at least 5 of 6 and the clumsy thumb between 25% and 70% on each. Result: 6 of 6 and 40.5% to 55.5% on the tuning seeds; on held-out seeds 4201 to 4400, never used for tuning, 64.0, 55.5, 52.5, 48.0, 47.0, 40.5, 57.0, 51.5% for levels 9 to 16 and the planner 6 of 6 (`bots.mjs --more --from=4201`). The shelf is not harder than level 8 for this bot (39.0%) and does not climb evenly, so its card says "eight new pours", not harder ones. A returning player with a star on level 8 opens on level 9. Plus days in a row (above); on the daily's win card the run joins the first-try row.
+4. **Wildcard: Pour by ear** (Level options). The glass is a mug; nothing inside shows and there is no forecast, band chime or rim bar. The pour's pitch climbs 1.6 octaves from empty to the line (it always did); when the stream stops the mug is tapped (its note now) and a bell answers with the line's note; the level starts with that bell. One drop is about half a semitone, three stars about ±1.7 semitones. At the verdict the mug clears to show the pour. Same rules and stars; never the daily; with Sound off it does not apply and says so, and switching the sound off on the pause card ends it for that pour.
 
 Bots (`node bots.mjs`, about 5 minutes): lines for levels 1 to 8 are byte-identical to before the round; the second shelf adds its own block after them (`--more [--shelf=N]` runs only that). `naive.mjs --count=200`: unchanged (glass 72.5% to 38.5%, forecast 100% except level 6 at 82.5%).
 
+## Earlier rounds (full text: `git show 5da44497:experiments/small/wild-pour/NOTES.md`)
+
+- 2026-11-24: liquid surface, clock, daily pour, independent seeds; fresh-seed difficulty and frame pacing; the particle model, one new idea per level, the frozen clumsy thumb (`thumb.mjs`), flow against tilt (`flow.mjs`).
+- 2026-11-25 and 11-26: the way back to the small games home; the forecast line (the owner picked "while learning or after a loss").
+- 2026-12-03: the daily's line varies by day (`TARGET_STEPS`). 12-08: review fixes. 12-14: a tap on the lost card pours again; level 1 says how to pour in words (lab-i2fq). 12-21: playtest fixes (lab-3byo, lab-i2fq, lab-hqr9).
+- 2026-12-22 tester features (PR 1123): first try beside the daily best (three review rounds), star thresholds on the wall sign, why a pour ended, a closing card.
+
 ## Tried and dropped
 
-- 2026-12-22: three glasses on the belt (at the belt's 34-unit gap the first glass leaves the world and its drops count as spilled; at a narrower gap the stream lands in the neighbour). A faster key start (gains 0.25 s). A no-clock practice setting (level 6's bot losses are all spills, none the clock; left for a person's note). An endless mode (the shelf and the daily's run of days came first). Tuning by one step is steep: level 15 went 0% / 36% / 68% at spill allowance 16 / 20 / 22, level 16 went 11% / 45.5% / 94.5% at band 4 / 5 / 7.
+- 2026-12-22, measured and dropped: a faster key start (starting the key at 1.3 to 1.6 rad gains 0.25 to 0.4 s; the rest is the sim's). Second-shelf variants, clumsy thumb on seeds 1 to 200, several of them changing two numbers at once: level 10 band 5 → 15%, band 8 → 74%; level 11 band 5 → 28.5%, band 7 → 72%; level 12 half-width 11 + band 6 + allowance 24 → 82.5%, half-width 9 + allowance 13 → 0%; level 14 band 5 → 21%, band 7 → 68%; level 15 half-width 9 + allowance 16 → 0%, allowance 20 → 36%, 22 → 68%, half-width 11 + allowance 24 → 100%; level 16 band 4 + allowance 14 → 11%, band 7 + allowance 16 → 94.5%. One step moves a level by 20 to 30 points.
+- 2026-12-22, considered, not built or measured: three glasses on the belt (read from the code: at the belt's gap the first glass would leave the world and its drops count as spilled); a no-clock practice setting for level 6 (the bots' level 6 losses are all spills, none the clock, so the clock is not what the model loses to; a person's "lag" may be the honey's 0.5 s, which the new thread now shows); an endless mode.
 - 2026-12-21: `?v=b` (forecast always) and `?v=c` (never), removed after the owner picked "while learning or after a loss".
 - 2026-11-26: raising level 6's spill allowance from 15 (60.5% → 81% → 92.5% at 16, 17; it breaks the frozen curve's order).
 - 2026-11-24: a static background canvas layer (no consistent frame gain); particles in the jug (flow could not be learned).
@@ -88,7 +96,7 @@ node experiments/small/wild-pour/daily.test.mjs      # daily, first try, days in
 PLAYWRIGHT=<dir with playwright> node experiments/small/wild-pour/check.mjs chromium
 ```
 
-`check.mjs` steps: menu, Play, hint, a thumb wins level 1, pause, reload, frame profile (p95 work under 8 ms), full tilt clears the HUD, failed pour restarts on one tap, level options, daily and its best, 'first try' (five steps), 'early end says why', 'second shelf opens', 'closing card' (level 16), 'spill row', 'keys', 'by ear', 'days in a row', 'menu fits' (360 x 640, EN and TR), lab records, home links, zero console errors.
+`check.mjs` steps: menu, Play, hint, a thumb wins level 1, pause, reload, frame profile (p95 work under 8 ms), full tilt clears the HUD, failed pour restarts on one tap, level options, daily and its best, 'first try' (five steps), 'early end says why', 'second shelf opens', 'closing card' (level 16), 'spill row', 'keys' (read against the game clock), 'by ear' (and the sound switched off mid-pour), 'days in a row', 'menu fits' (360 x 640, EN and TR), lab records, home links, zero console errors.
 
 ## Not verified
 
@@ -96,6 +104,7 @@ PLAYWRIGHT=<dir with playwright> node experiments/small/wild-pour/check.mjs chro
 - By ear rests on a person hearing a half-semitone step in filtered noise and a tapped note; unknown.
 - The tilt sensor, haptics (iOS ignores `vibrate`), a real phone's frame time, the Turkish (not read by a native speaker).
 - The clumsy thumb is a model. Second-shelf rates were tuned on seeds 1 to 200 and not held out.
+- The stream's ribbon joins the liquid only from below the rim when the glass moves; whether a joined ribbon ever shows a drop that then spills on a still glass was not measured.
 - The small games' home counts this game's progress out of 8 (`experiments/small/marks.js`, `catalog.js` `of: 8`); the second shelf does not show there. `docs/agent-play.md` still says "about 2 s" for Pour's keys. Both are outside this folder.
 
 ## Open
