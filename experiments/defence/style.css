@@ -283,7 +283,10 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 @media (max-height: 620px) { .siteCard .beat.one, .siteCard .ruleAfter { display: none; } }
 
 /* Keep the next wave action visible beside the other choices for a full board. */
-#status { flex: 1 1 auto; min-width: 0; max-width: 28em; }
+#status { flex: 1 1 auto; min-width: 0; max-width: 28em; min-height: 0; max-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+/* Only the hint can scroll. Call and the wave dots always have their own rows. */
+#statusLine { overflow-y: auto; overflow-wrap: anywhere; line-height: 1.15; }
+#callAction, #dots { flex: none; }
 #status[hidden], #callAction[hidden] { display: none; }
 #callAction { display: block; color: #ffd98a; font-size: .82em; text-align: center; }
 #status[data-pending="true"] { background: #57354b; border: 1px solid #ffd98a; border-radius: 12px; padding: 6px; }
@@ -316,7 +319,7 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
   #tray:has(#quickSignal:not([hidden])) .dots { display: none; }
   #tray:has(#quickSignal:not([hidden])):has(#status.call:not([hidden])) .filmCount { bottom: calc(100% + 44px); }
   #tray:has(#quickSignal:not([hidden])) #quickSignal { grid-column: 1; }
-  #tray:has(#quickSignal:not([hidden])) #p_mend { grid-column: 2; height: 60px; grid-template-rows: 28px auto; }
+  #tray:has(#quickSignal:not([hidden])) #p_mend { grid-area: 1 / 2; height: 60px; grid-template-rows: 28px auto; }
   #tray:has(#quickSignal:not([hidden])) #p_mend canvas { width: 28px; height: 28px; }
   #tray:has(#quickSignal:not([hidden])) #guardSlot { grid-column: 3; }
 }
@@ -339,10 +342,9 @@ body.side #guardNotice { left: calc(50% - 62px); }
   #menu .lab-notice { max-width: 48em; }
 }
 
-/* 0.5.0 fix round: the layout walk found Guard's first line wider than its button and Play under the fold of a long
-   map card. The line is set smaller; Play stays at the card's bottom edge while the card scrolls behind it. */
 #guard b { font-size: .86em; letter-spacing: -.01em; }
-#mapPlay { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 12px 6px #2b1422; }
+/* Play sits below the place name, in the same flow as the details. */
+#mapPlay { display: block; margin: .3em auto .5em; max-width: 100%; }
 
 /* 0.6.0: cutscenes have a dedicated reading surface and fixed navigation. */
 #storyScreen { place-items: center; background: #160d1a; pointer-events: auto; }

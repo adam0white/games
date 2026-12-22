@@ -544,7 +544,7 @@ if (mutate === 'calmwave') swapIn("t(s.phase === 'calm' && !done(s) ? 'cap_next'
 if (mutate === 'nosentline') swapIn(": goes > 0 ? t('sentLine', {", ": false ? t('sentLine', {");
 if (mutate === 'nosentstart') swapIn("...(camp.sentFor(C, id) ? { sent: camp.sentFor(C, id) } : {}), ", '');
 if (mutate === 'nomendbtn') swapIn("  if (act(s, { t: 'mend', h })) {", "  if (false) {");
-if (mutate === 'nomendtip') swapIn(": mh?.can ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare()", ": spare()");
+if (mutate === 'nomendtip') swapIn(": quick !== null ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare()", ": spare()");
 if (mutate === 'nospare') swapIn(": spare() ? spareSay() : '';", ": '';");
 if (mutate === 'nobank') swapIn("return !next ? t('spare') : t(", "return true ? t('spare') : t(");
 if (mutate === 'oldcost') swapIn("signalFree(s) ? t('signalFree') : t('signalCostWord', { n: loose(signalPrice()) })", "t(signalFree(s) ? 'signalFree' : 'holdWord')");
@@ -609,7 +609,7 @@ function page(initial, { old = null, conf = {}, store = {}, failWrite = () => fa
     apply: noop, setLang: noop, langLabel: noop, sound: () => ({}), playZoom: noop,
     screens: () => noop, lab: () => ({}), home: () => rec, hubLink: noop,
     settings: () => ({ get: id => set[id], ids: Object.keys(set), snapshot: () => ({ ...set }), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
-    hint: () => ({ done: noop }), requestAnimationFrame: noop, setTimeout: fn => { timers.push(fn); }, structuredClone,
+    hint: (_, { when }) => ({ done: noop, when }), requestAnimationFrame: noop, setTimeout: fn => { timers.push(fn); }, structuredClone,
   };
   const run = code => runInNewContext(code, globals);
   run(leave + source);
@@ -635,6 +635,36 @@ line('r6c. the tray offers a priced guard separately from calling a wave', () =>
   assert.equal(p.text('guardLabel'), 'guardOn');
 });
 const R3 = name => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8');
+line('r7grow. a preview near the lesson deadline keeps Grow until the second tap', () => {
+  const p = page(null, { conf: { training: 'auto' } });
+  const tap = (name, id) => assert.doesNotThrow(() => p.fire(id + ':click'), name);
+  tap('start training', 'play');
+  p.run(`s.prot = 40; act(s, { t: 'open', n: 2, kind: 'eat' }); s.wave = 2;
+    updateTraining(); trainingMs = 12000; updateTraining(); trainingMs += 10900; updateTraining();`);
+  assert.equal(p.state().training.key, 'grow');
+  p.fire('keydown', { key: '3' });
+  const before = p.state().prot;
+  tap('preview Grow', 'p_grow');
+  p.run('trainingMs += 200; updateTraining(); trainingLabels()');
+  assert.equal(p.text('trainingText'), 'training_grow_again');
+  assert.equal(p.run('trainingTarget'), 'p_grow');
+  assert.equal(p.state().prot, before);
+  p.run('pause(); frame(); resume(); frame()');
+  assert.equal(p.text('trainingText'), 'training_grow_again');
+  tap('confirm Grow', 'p_grow');
+  p.run('updateTraining(); trainingLabels()');
+  assert.equal(p.state().pools[2].lv, 1);
+  assert.equal(p.state().prot, before - GROW[0]);
+  assert.notEqual(p.text('trainingText'), 'training_grow_again');
+});
+line('r7hint. the first-touch hint waits for the training ring to go away', () => {
+  const p = page(null, { conf: { training: 'auto' } });
+  assert.doesNotThrow(() => p.fire('play:click'), 'start with hints and training');
+  assert.ok(p.state().trainingPoint);
+  assert.equal(p.run('help.when()'), false);
+  assert.doesNotThrow(() => p.fire('trainingSkip:click'), 'skip training');
+  assert.equal(p.run('help.when()'), true);
+});
 line('r7a. a player who only fills spots and follows training gathers, grows and signals before wave 6 and holds the gut', () => {
   // The driver sees the on-screen instruction and takes the same input path as a player.
   // Outside lessons it fills empty spots, and never buys a Grow, Signal or repair by itself.
@@ -2937,12 +2967,19 @@ line('r6cold1. a fresh challenge names the rule and protects normal marks before
   assert.match(otherTab.text('mapWarn'), /^endRun /);
   assert.equal(otherTab.data.get(RUN_KEY), latest);
 });
-line('r6cold2. Guard stays available with a Signal pool selected, explains eligibility and Mend, and reports savings', () => {
+line('r6cold2. Guard stays available with a Signal pool selected, explains eligibility separately from Mend, and reports savings', () => {
   const p = fullPage();
   p.fire('keydown', { key: '1' }); p.run('hud()');
   assert.ok(p.shown('p_signal') && p.shown('guard'), 'selecting Signal hid Guard');
   p.run("t = (key, data) => key + JSON.stringify(data); lastHud = ''; hud()");
-  assert.equal(p.text('guardDetail'), 'guardTrayDetail{"n":14,"m":12,"g":1}');
+  assert.equal(p.text('guardDetail'), 'guardTrayDetail{"n":14}');
+  for (const l of ['en', 'tr']) {
+    const words = tables[l];
+    assert.ok(!words.guardTrayDetail.includes(words.mend));
+    for (const k of ['mendHint', 'tellMend', 'tellMendScar', 'i_mend', 'i_mend_scar', 'i_mend_scar0']) {
+      assert.ok(words[k].includes(words.mend), `${l}.${k} must name the Mend button`);
+    }
+  }
   assert.match(p.run("$('guard').getAttribute('aria-label')"), /guardDetail\{"n":14\}/);
   p.run("t = key => key; handle({ e: 'guardExpired' });"); assert.equal(p.text('guardNotice'), 'guardExpired');
   p.run("handle({ e: 'guarded', x: 10, k: 'bac' }); handle({ e: 'leak' });"); assert.equal(p.text('guardNotice'), 'guardSaved');

@@ -2,7 +2,7 @@
 // Everything is drawn in code. Rules and visuals agree: a pathogen's size is its health (sim.foeRadius), a drop shrinks
 // as it fades, a pool's ring is its reach, the lining's colour is the tissue's health, the path's flow is the breath.
 import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, nextByLane, RANGE, scarIn, filmsOf, filmDue, peelers, FILM, GUARD, guardLeft, at, eaterForHost } from './sim.js';
-import { ORDER } from './sites.js';
+import { ORDER, SITES } from './sites.js';
 
 const TAU = Math.PI * 2;
 export const C = {
@@ -602,7 +602,7 @@ export function icon(g, kind, size, t = 0) {
 }
 
 // Map positions and artwork share the same 200 × 300 coordinate system as map hit testing.
-export const BODY_AT = { eye: [143, 37], gum: [63, 71], tonsil: [100, 78], airway: [122, 111], gut: [89, 167], skin: [83, 243], node: [124, 132] };
+export const BODY_AT = { eye: [143, 37], gum: [99, 68], tonsil: [100, 78], airway: [122, 111], gut: [89, 167], skin: [83, 243], node: [124, 132] };
 const BODY_LEADS = { eye: [112, 43], gum: [98, 63], airway: [98, 114], gut: [106, 166], skin: [83, 241] };
 const ROUTE_BENDS = [[120, 151], [154, 196], [16, 166], [91, 12]];
 
@@ -624,7 +624,7 @@ function portrait(g) {
   g.fillStyle = MAP.hair;
   g.beginPath(); g.moveTo(76, 45); g.quadraticCurveTo(80, 15, 104, 20); g.quadraticCurveTo(122, 20, 124, 48);
   g.quadraticCurveTo(106, 43, 101, 29); g.quadraticCurveTo(94, 44, 76, 45); g.fill();
-  for (const x of [90, 110]) { oval(g, x, 50, 2.4, 2.9); g.fill(); }
+  for (const x of [90, 110]) { oval(g, x, 46, 2.4, 2.9); g.fill(); }
   g.strokeStyle = '#744858'; g.lineCap = 'round'; g.lineWidth = 1.4;
   g.beginPath(); g.moveTo(93, 64); g.quadraticCurveTo(99, 68, 106, 63); g.stroke();
   g.strokeStyle = MAP.seam + '70'; g.lineWidth = 1.3;
@@ -722,6 +722,11 @@ export function bodyMap(g, w, h, t, state) {
     }
     const n = state.supply?.[id] ?? 0;
     for (let i = 0; i < n; i++) { g.fillStyle = C.drop; circle(g, x + MAP.organ + 7 + i * 5, y - 6, 2.2); g.fill(); }
+    // Match the numbered list. Keep clear of the lock, marks and supply dots.
+    const bx = id === 'gum' ? x - 22 : x + (x > MAP.w / 2 ? 17 : -17), by = id === 'gum' ? y : y - 16;
+    circle(g, bx, by, 11); g.fillStyle = '#fff1d3'; g.fill();
+    g.fillStyle = '#2e1c2b'; g.font = 'bold 17px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(SITES[id].n), bx, by);
   }
   g.restore();
 }

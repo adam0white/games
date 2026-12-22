@@ -293,6 +293,10 @@ function prepareTraining(fresh) {
 }
 
 function updateTraining() {
+  // A Grow preview is still awaiting confirmation. Keep the lesson on that pool
+  // across its timeout or a wave change, without stopping the simulation.
+  if (trainingActive() && pending?.t === 'grow' && lesson?.action?.t === 'grow'
+      && sel === lesson.action.n && canGrow(s, sel)) return;
   lesson = trainingActive() ? training.prompt(s, trainingMs) : null;
   if (trainingActive() && training.gathered && !trainingLogged) {
     trainingLogged = true;
@@ -656,8 +660,10 @@ function frame() {
   if (toastUntil && performance.now() > toastUntil) { toastUntil = 0; $('toast').hidden = true; }
   if (guardNoticeUntil && performance.now() > guardNoticeUntil) { guardNoticeUntil = 0; $('guardNotice').hidden = true; }
   if (screen === 'play') {
-    if (!paused && s && !done(s)) updateTraining(); else lesson = null;
-    trainingLabels();
+    if (!paused) {
+      if (s && !done(s)) updateTraining(); else lesson = null;
+      trainingLabels();
+    }
     hud(); draw(tn);
   }
   if (screen === 'map') drawMap(tn);
@@ -867,11 +873,11 @@ function hud() {
   const foeWord = k => t('k_' + (k === 'coc' ? 'clu' : k));
   const whereThreat = previewWarning(w) ? '' : '_live';
   const filmSay = w && w.why === 'film' && !w.mute ? (w.swap ? t(s.prot >= w.cost ? 'need_film_swap' : 'need_film_swap_short', { n: w.cost, miss: w.cost - s.prot }) : t(s.films?.[w.film]?.up ? 'need_film' : 'need_film_soon')) : '';
-  const prompt = w?.why === 'tears' ? t('need_tears') : filmSay && (holds || tp === null) ? filmSay : holds ? t('placeFirst', { kind: t('open_' + (w?.kind ?? 'rush')), foe: foeWord(w?.why ?? 'bac') }) : tp !== null ? t(guided() ? 'teachWait' : 'teachSignal')
+  const prompt = lesson ? '' : w?.why === 'tears' ? t('need_tears') : filmSay && (holds || tp === null) ? filmSay : holds ? t('placeFirst', { kind: t('open_' + (w?.kind ?? 'rush')), foe: foeWord(w?.why ?? 'bac') }) : tp !== null ? t(guided() ? 'teachWait' : 'teachSignal')
     : w && !w.first && !w.mute ? (w.why === 'host' ? t('need_host') : w.swap ? t(s.prot >= w.cost ? 'need_swap' : 'need_swap_short', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: w.cost, miss: w.cost - s.prot })
       : w.later ? t('need_later', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: explain.brief(s.site).find(b => b.foe === w.why)?.wave ?? s.wave + 1 }) : t((w.edge ? 'need_foe_edge' : 'need_foe') + whereThreat, { foe: foeWord(w.why), kind: t('open_' + w.kind) }))
-    : mh?.can ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare() ? spareSay() : nudgeNow !== null && sel === null ? t('nudgeSay') : '';
-  if (mh?.can) once('mend', t('tellMend', { cap: MEND.cap, scar: SCAR_COST, one: MEND.gain }));
+    : quick !== null ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare() ? spareSay() : nudgeNow !== null && sel === null ? t('nudgeSay') : '';
+  if (!lesson && mh?.can) once('mend', t('tellMend', { cap: MEND.cap, scar: SCAR_COST, one: MEND.gain }));
   if (callArmed() && (performance.now() > callArm || !canCall(s) || sel !== null)) callArm = -1;
   const confirming = callArmed();
   const status = confirming ? t('callSure', { w: s.wave + 1 }) : prompt || (s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) : t('holding', { n: s.wave }) + breath);
@@ -901,7 +907,10 @@ function hud() {
   $('prot').textContent = s.prot; $('waveHud').textContent = t('waveShort', { n: s.wave + (s.phase === 'calm' && !done(s) ? 1 : 0), of: waveCount(s) });
   for (const k of here.foes) { const m = $('m_' + k); if (m) { m.hidden = !(s.mem[k] > 0); m.style.opacity = String(0.6 + 0.4 * Math.min(1, (memoryOf(s, k) - 1) / 0.6)); } }
   $('memCap').hidden = !here.foes.some(k => s.mem[k] > 0); if (!$('memCap').hidden && !s.opts.classic) once('known', t('tellKnown'));
-  $('statusLine').textContent = status;
+  if ($('statusLine').textContent !== status) {
+    $('statusLine').textContent = status;
+    $('statusLine').scrollTop = 0;
+  }
   const call = $('callAction');
   call.hidden = !canCall(s);
   call.textContent = confirming ? t('callSure', { w: s.wave + 1 }) : t(s.phase === 'wave' ? 'callStackButton' : callBonus(s) ? 'callButton' : 'callPlainButton', { n: callBonus(s), w: s.wave + 1 });
@@ -934,12 +943,16 @@ function hud() {
   $('guardLabel').textContent = t(left ? 'guardOn' : wait ? 'guardWait' : !unlocked ? 'guardLocked' : 'guardBuy', { n: left || wait || GUARD.cost });
   $('guardDetail').textContent = !left && !wait && !ready
     ? t(unlocked ? 'guardBetween' : rule === 'one' ? 'guardGrowOne' : rule === 'wave' ? 'guardWave' : 'guardGrow', { n: grown, of: s.pools.length, w: SHIELD_WAVE })
-    : t('guardTrayDetail', { n: GUARD.secs, m: mendCost(s), g: MEND.gain });
+    : t('guardTrayDetail', { n: GUARD.secs });
   const guardWhere = t('guardDetail', { n: GUARD.secs });
   guard.setAttribute('title', guardWhere);
   guard.setAttribute('aria-label', [$('guardLabel').textContent, !$('guard').disabled || left || wait ? guardWhere : $('guardDetail').textContent, imminent ? t('guardThreat') : ''].filter(Boolean).join('. '));
   $('p_mend').hidden = ma === null && quick === null;
-  if (!$('p_mend').hidden) { $('p_mend').querySelector('.cost').textContent = mendCost(s); $('p_mend').classList.toggle('poor', s.prot < mendCost(s)); }
+  if (!$('p_mend').hidden) {
+    $('p_mend').querySelector('.cost').textContent = mendCost(s);
+    $('p_mend').classList.toggle('poor', s.prot < mendCost(s));
+    $('p_mend').classList.toggle('want', ma !== null && s.prot >= mendCost(s));
+  }
   // 0.3.3: with a pool chosen, Change shows the other kinds (each at what the change costs) and Sell
   const chg = !!p && changing() && canSell(s, sel);
   for (const k of ALL_KINDS) {
@@ -1224,6 +1237,7 @@ function mapLabels() {
     // 0.4.0: a held place shows how far it has recovered (by its marks), what was at stake there and what is next
     el('b', null, t('site_' + id) + (isHeld ? ' · ' + t('heal_' + mk) : '')),
     $('wildHistory'),
+    open ? go : el('p', 'small lock', t('lockedSite', { site: t('site_' + ORDER[i - 1]) })), ...(challenge ? [challenge] : []), warn,
     ...(!isHeld && i === 0 ? [el('p', 'small beat', t('campaignStart'))] : []),
     ...(isHeld ? [el('p', 'small beat', t(`beat_${id}_1`)), el('p', 'small beat', t(`beat_${id}_2`, { n: ORDER.filter(site => camp.held(C, site)).length, of: ORDER.length }))] : [
       el('p', 'small' + (prevBeats ? ' ruleAfter' : ''), t('rule_' + id)),
@@ -1235,7 +1249,6 @@ function mapLabels() {
     ...supplyRows.map(([k, n, cls]) => el('p', 'small ' + cls, t(k, { n, site: from }))),
     ...(traitBtn ? [traitBtn] : []),
     ...(last ? [] : [el('p', 'small how', t('supplyHow') + ' ' + t('sentHow') + (camp.sentBy(C, id) ? ' ' + t('sentSoFar', { n: camp.sentBy(C, id) }) : ''))]),
-    open ? go : el('p', 'small lock', t('lockedSite', { site: t('site_' + ORDER[i - 1]) })), ...(challenge ? [challenge] : []), warn,
   );
   const any = camp.TRAITS.some(tr => camp.traitOpen(C, tr)), mine = camp.chosen(C);
   $('marrowSub').textContent = t(any ? 'marrowSub' : 'marrowLocked');
@@ -1367,7 +1380,14 @@ $('status').addEventListener('click', () => {
   if (!callArmed()) { callArm = tn + 4000; lastHud = ''; hud(); say($('callAction').textContent); fx('ask', voice.select, () => bump('#callAction')); rec.event('call_ask', { wave: s.wave }); return; }
   callArm = -1; act(s, { t: 'call' }); pump();
 });
-$('status').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('status').click(); } }); // focusable (Tab), so a keyboard can call a wave early too
+$('status').addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('status').click(); }
+  if (e.key === 'PageDown' || e.key === 'PageUp') {
+    const line = $('statusLine');
+    e.preventDefault();
+    line.scrollTop += e.key === 'PageDown' ? line.clientHeight : -line.clientHeight;
+  }
+});
 $('guard').addEventListener('click', () => {
   if (!playing() || $('guard').hidden || !act(s, { t: 'guard' })) return;
   callArm = -1; lastHud = ''; pump();
@@ -1408,7 +1428,7 @@ addEventListener('storage', e => {
 const help = hint(canvas, {
   kind: 'tap', key: 'defence:hint', delay: 3000, label: t('hintTap'),
   bottom: () => Math.round(H - safe.b - toScreen(...(s ? site() : SITES.gut).niches[(s ? site() : SITES.gut).crossing[1]]).y),
-  when: () => screen === 'play' && !paused && hintsOn() && !!s && !s.pools.some(Boolean) && sel === null,
+  when: () => screen === 'play' && !paused && !lesson && hintsOn() && !!s && !s.pools.some(Boolean) && sel === null,
   played: hadSave || prefs.runs > 0,
 });
 
