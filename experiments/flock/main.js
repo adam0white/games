@@ -802,7 +802,7 @@ function paint() {
 }
 // Sound for what the flock does (kit/fx.js names each one in a log a check can read): a bleat when a sheep takes
 // fright, the bellwether's bell while she walks, and a low howl when eyes show at a bank.
-let wolfSeen = 0, bellAt = 0, bleatAt = 0, wasWading = false, wasUp = false;
+let wolfSeen = 0, bellAt = 0, bleatAt = 0, wasWading = false, wasUp = false, lieAt = -9;
 const lostSeen = new Set(), hunting = new Set();
 function juice() {
   // The dog leaps a gate or a wall and splashes into the water (art.js stance): one sound each time it starts.
@@ -908,7 +908,8 @@ function frame(now) {
       const lie = lieWanted();
       if (el('lie').hidden === lie) {
         el('lie').hidden = !lie;
-        if (lie) fx('lie-ready', () => audio.tone(587, .1, .014, 'sine'));
+        // Its chime at most once in four seconds: sheep stepping in and out of the gateway would ring it over and over.
+        if (lie && clock - lieAt > 4) { lieAt = clock; fx('lie-ready', () => audio.tone(587, .1, .014, 'sine')); }
       }
       if (lie) setText('lie', t(byKeys ? 'lieDownKeys' : 'lieDown'));
       const news = el('news'), showNews = !!newsKey() && game.time < 3.2;
