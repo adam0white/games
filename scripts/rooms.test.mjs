@@ -74,7 +74,7 @@ test('Picnic reads tab state and lets the explicit URL override it', () => {
 });
 
 test('the header keeps the site’s full accessible name and puts the English ember before party', () => {
-  assert.match(bars(page('games')), /aria-label="Pocket Picnic Party"><span id="brand">Pocket Picnic <span class="brand-dot" aria-hidden="true"><\/span>Party/);
+  assert.match(bars(page('games')), /aria-label="Pocket Picnic Party"><span id="brand">Pocket Picnic <span class="brand-dot" aria-hidden="true"><\/span><span class="brand-tail">Party<\/span>/);
   assert.deepEqual([...bars(page('games')).matchAll(/class="rname">([^<]+)/g)].map(m => m[1]), ['pocket', 'picnic', 'daily', 'party']);
 });
 
