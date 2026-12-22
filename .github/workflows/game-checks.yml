@@ -14,8 +14,10 @@ on:
         description: 'Run only the checks whose path contains one of these, comma-separated (empty: all)'
         required: false
         default: ''
+# One group per ref: a dispatch on one branch no longer replaces a pending dispatch on another (several threads
+# verify branches at once). Two dispatches on the same ref still queue, and the newer pending one wins.
 concurrency:
-  group: game-checks
+  group: game-checks-${{ github.ref }}
   cancel-in-progress: false
 permissions:
   contents: read
