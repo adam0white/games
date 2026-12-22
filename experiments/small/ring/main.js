@@ -149,7 +149,7 @@ function begin(k) {
   else if (k === 'practice' && practiceLevel) s = create(seed, { ...RULES, night, start: practiceLevel - 1, single: true });
   else if (k === 'practice') s = create(seed, { ...RULES, night });
   else s = create(seed, { ...RULES, night, mode: k === 'endless' ? 'endless' : 'night' });
-  jarsSeen = 0;
+  jarsSeen = 0; leftSaid = 0;
   scored = false;
   acc = 0; last = performance.now(); finger.down = false; finger.lift = false; finger.id = -1;
   effects.length = 0; pops.length = 0; banner = 0; flare = 0; shake = 0;
@@ -438,6 +438,8 @@ function tick() {
   step(s, hx, hy);
   if (finger.lift) { finger.down = false; finger.lift = false; finger.id = -1; }
   handle();
+  // The still meadow says how many rings are left after each one (for a screen reader; the HUD shows three circles).
+  if (kind === 'still' && s.phase === 'play' && s.ringsLeft !== leftSaid) { if (leftSaid) $('playStatus').textContent = t('stillLeft', { n: num(s.ringsLeft) }); leftSaid = s.ringsLeft; }
   // A jar that fills, and a moth that has just noticed the thread, have no sim event: they are read off the state.
   const jars = Math.floor(s.light / JAR);
   if (s.phase === 'play' && jars > jarsSeen) fx('jar', () => snd.tone(PENTA[Math.min(PENTA.length - 1, 3 + jars)], 0.22, 0.035, 'triangle'), () => { jarPulse = 1; });
@@ -446,7 +448,7 @@ function tick() {
     fx('mothNotice', () => { snd.tone(660, 0.07, 0.03, 'square'); setTimeout(() => snd.tone(520, 0.1, 0.03, 'square'), 80); }, () => effects.push({ type: 'notice', i, t: 0, dur: NOTICE / 60 }));
   }
 }
-let jarPulse = 0;
+let jarPulse = 0, leftSaid = 0;
 
 // The end card and its picture.
 let picture = null;
@@ -661,7 +663,7 @@ function drawThread(t) {
     g.drawImage(headSprite, finger.x - R, finger.y - R, 2 * R, 2 * R);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     // How much thread is left, as an arc round the head once more than 45% is out; it turns red in the last fifth.
-    const used = s.tlen / (s.def.thread * s.opts.threadScale);
+    const used = s.tlen / (s.def.thread * (s.opts.threadScale || 1));
     if (used > 0.45) {
       g.strokeStyle = used > 0.8 ? '#ff8a6a' : '#ffe6bd'; g.globalAlpha = used > 0.8 ? 0.95 : 0.6; g.lineWidth = used > 0.8 ? 3 : 2;
       g.beginPath(); g.arc(finger.x, finger.y, 24, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0.02, 1 - used)); g.stroke(); g.globalAlpha = 1;
@@ -1060,13 +1062,13 @@ window.__ring = Object.freeze({
   get night() { return night; },
   get idea() { return s.def?.idea || ''; },
   get easy() { return easy; },
-  get ringsLeft() { return s.ringsLeft; },
+  get ringsLeft() { return s.ringsLeft || 0; },
   get meadow() { return stillN; },
   get settings() { return set.snapshot(); },
   get challenge() { const c = kind === 'night' && !easy ? challenge(night, s.level) : null; return c && { ...c, got: !!got[c.id], tally: { ...cst } }; },
   challenges() { return readJson(CKEY, null); },
   still() { return readJson(SKEY, null); },
-  get rules() { return { fair: !!s.opts.fair, relight: !!s.opts.relight, lift: !!s.opts.lift, still: !!s.opts.still, threadScale: s.opts.threadScale }; },
+  get rules() { return { fair: !!s.opts.fair, relight: !!s.opts.relight, lift: !!s.opts.lift, still: !!s.opts.still, threadScale: s.opts.threadScale || 1 }; },
   get fx() { return fxLog(); },
   get picture() { return !!picture; },
   get shareText() { return shareText; },

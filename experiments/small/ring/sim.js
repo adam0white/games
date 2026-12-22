@@ -112,7 +112,9 @@ export function create(seed, opts = {}) {
     seed: seed >>> 0, r: (seed ^ 0x9E3779B9) | 0, // still (2026-12-22, a player's setting, off by default): fireflies, the golden one and the orb hold still while the
     // thread is down. threadScale: the thread holds that many times its length. Both are read where they are used; the
     // levels and DEFAULTS are never changed, so with them off every level plays step for step as before (bots.mjs --pin).
-    opts: { mode: 'night', start: 0, mixedScores: false, night: 0, relight: false, fair: false, lift: false, still: false, threadScale: 1, ...opts },
+    // Neither has a default key here, and ringsLeft exists only in the still meadow: scripts/stable-picks.test.mjs pins the
+    // whole state of a fresh daily, shape included.
+    opts: { mode: 'night', start: 0, mixedScores: false, night: 0, relight: false, fair: false, lift: false, ...opts },
     phase: 'play', wait: 0, tick: 0, levelTick: 0, level: 0, round: 0, def: null,
     dawn: 0, dawnMax: 1, light: 0, target: 1, score: 0, wicks: 3, bestRing: 0,
     results: new Float64Array(NIGHT), cleared: 0, reason: '', lastBonus: 0,
@@ -124,7 +126,7 @@ export function create(seed, opts = {}) {
     batPhase: 0, batT: 0, batX: 0, batY: 0, batVX: 0, batVY: 0, batTarget: -1,
     gust: 0, gustT: 0, gustDir: 1, mothT: 0, goldenDone: false,
     counts: { rings: 0, pure: 0, mixed: 0, mixedPoints: 0, mothRings: 0, snaps: 0, wicksLost: 0, eaten: 0, golden: 0 },
-    ev: [], ringsLeft: 0,
+    ev: [],
   };
   startLevel(s, Math.max(0, Math.min(NIGHT - 1, s.opts.start | 0)));
   return s;
@@ -249,7 +251,7 @@ function input(s, hx, hy) {
   }
   pushPoint(s, hx, hy); s.tlen += d;
   // The thread burns from the tail: it never holds more than THREAD units.
-  const limit = s.def.thread * s.opts.threadScale;
+  const limit = s.def.thread * (s.opts.threadScale || 1);
   while (s.tlen > limit && s.t1 - s.t0 > 2) {
     s.tlen -= Math.hypot(s.tx[s.t0 + 1] - s.tx[s.t0], s.ty[s.t0 + 1] - s.ty[s.t0]);
     s.t0++; s.burnt = true;
