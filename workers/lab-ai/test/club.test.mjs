@@ -551,19 +551,104 @@ test('room: a failed report keeps the batch until the next multiple', async t =>
   assert.deepEqual(spend.mock.calls.map(x => x.arguments), [['2026-11', 200], ['2026-11', 400]]);
 });
 
-test('room: a pending report holds the next poll but a last leave still clears storage and the alarm', async t => {
-  const env = fakeEnv(), k = KEY(1), { code: c } = (await call(env, '/lab-api/club/make', { name: 'Crew', k })).body;
-  const club = env.BOARD.get('club:' + c), st = storageOf(club), reply = Promise.withResolvers();
-  const spend = t.mock.method(env.BOARD.get('club:count'), 'roomSpend', () => reply.promise);
+const roomUsage = club => JSON.parse(storageOf(club).sql.exec("SELECT v FROM club_meta WHERE k = 'roomUsage'").toArray()[0].v);
+
+test('room: losing one committed reply counts that batch twice and closes the room early', async t => {
+  const env = fakeEnv(), { code: c } = (await call(env, '/lab-api/club/make', { name: 'Crew', k: KEY(1) })).body;
+  const counter = env.BOARD.get('club:count'), real = counter.roomSpend.bind(counter);
+  const total = () => storageOf(counter).sql.exec('SELECT total FROM club_room_spend').toArray()[0].total;
+  const warn = t.mock.method(console, 'warn', () => {}), log = t.mock.method(console, 'error', () => {});
+  real('2026-11', 299_400);
+  t.mock.method(counter, 'roomSpend').mock.mockImplementationOnce(async (month, n) => {
+    real(month, n);
+    throw new Error('lost reply');
+  });
+  await polls(env, c, 200);
+  assert.equal(log.mock.callCount(), 1);
+  assert.equal(total(), 299_600);
   await polls(env, c, 199);
-  const reporting = club.clubRoom(k, DAY1), next = club.clubRoom(k, DAY1);
+  assert.equal(299_799 - total(), 199);
+  await polls(env, c, 1);
+  assert.equal(total(), 299_800 + CLUB_ROOM.report);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal((await call(env, '/lab-api/club/room', { c, k: KEY(1) })).status, 503);
+});
+
+async function holdReport(t) {
+  const env = fakeEnv(), k = KEY(1), { code: c } = (await call(env, '/lab-api/club/make', { name: 'Crew', k })).body;
+  const club = env.BOARD.get('club:' + c), reply = Promise.withResolvers(), waits = [];
+  club.ctx.waitUntil = p => waits.push(p);
+  const spend = t.mock.method(env.BOARD.get('club:count'), 'roomSpend');
+  spend.mock.mockImplementationOnce(() => reply.promise);
+  await polls(env, c, 199);
+  const answer = async closed => {
+    assert.equal(waits.length, 1);
+    reply.resolve(closed);
+    await waits[0];
+  };
+  return { env, c, k, club, spend, answer };
+}
+
+test('room: all three routes complete while a report is pending and only its own batch is subtracted', async t => {
+  const { env, c, k, club, answer } = await holdReport(t);
+  const requests = Promise.all([
+    call(env, '/lab-api/club/room', { c, k }), call(env, '/lab-api/club/room', { c, k }),
+    call(env, '/lab-api/club/table', { c, k, g: 'duel', code: 'ABCD' }),
+    call(env, '/lab-api/club/untable', { c, k, code: 'ABCD' }),
+  ]);
+  const results = await Promise.race([requests, new Promise(resolve => setImmediate(() => resolve([])))]);
+  assert.deepEqual(results.map(r => r.status), [200, 200, 200, 200]);
+  assert.equal(roomUsage(club).n, 203);
+  await answer(true);
+  assert.deepEqual(roomUsage(club), { month: '2026-11', n: 3, closed: true });
+  assert.equal((await call(env, '/lab-api/club/room', { c, k })).status, 503);
+});
+
+test('room: a second full batch waits for the first reply and then reports without another poll', async t => {
+  const { env, c, club, spend, answer } = await holdReport(t);
+  await polls(env, c, 202);
   assert.equal(spend.mock.callCount(), 1);
+  await answer(false);
+  assert.deepEqual(spend.mock.calls.map(x => x.arguments), [['2026-11', 200], ['2026-11', 200]]);
+  assert.equal(roomUsage(club).n, 1);
+});
+
+test('room: a last leave during a report still clears storage and the alarm', async t => {
+  const { env, c, k, club, answer } = await holdReport(t), st = storageOf(club);
+  await polls(env, c, 1);
   assert.equal((await call(env, '/lab-api/club/leave', { c, k })).status, 200);
-  reply.resolve(true);
-  assert.equal((await reporting).ok, true);
-  assert.deepEqual(await next, { ok: false, why: 'none' });
+  await answer(true);
+  assert.deepEqual(await club.clubRoom(k, DAY1), { ok: false, why: 'none' });
   assert.deepEqual(st.tables(), []);
   assert.equal(st.alarm, null);
+});
+
+test('room: a late table counts in the newer month and a late report cannot close it', async t => {
+  const { env, c, k, club, answer } = await holdReport(t), next = Date.parse('2026-12-01T00:00:00Z');
+  await polls(env, c, 1, next - 2000);
+  await polls(env, c, 1, next + 1);
+  assert.equal((await call(env, '/lab-api/club/table', { c, k, g: 'duel', code: 'ABCD' }, {}, next - 1)).status, 200);
+  await answer(true);
+  assert.deepEqual(roomUsage(club), { month: '2026-12', n: 2 });
+});
+
+test('room: Retry-After uses response time and a refusal crossing midnight is served in the new month', async t => {
+  const env = fakeEnv(), k = KEY(1), { code: c } = (await call(env, '/lab-api/club/make', { name: 'Crew', k })).body;
+  const next = Date.parse('2026-12-01T00:00:00Z');
+  t.mock.method(env.BOARD.get('club:count'), 'roomSpend', () => true);
+  await polls(env, c, 200);
+  const delayed = at => {
+    const times = [next - 1500, at];
+    return handleClub(req('/lab-api/club/room', { c, k }), env, undefined, { now: () => times.shift() ?? at });
+  };
+  const before = await delayed(next - 500);
+  assert.equal(before.status, 503);
+  assert.equal(before.headers.get('Retry-After'), '1');
+  const after = await delayed(next + 1000);
+  assert.equal(after.status, 200);
+  assert.equal(after.headers.get('Retry-After'), null);
+  assert.equal((await after.json()).day, '2026-12-01');
+  assert.equal(roomUsage(env.BOARD.get('club:' + c)).n, 1);
 });
 
 test('room: members only; who is here by label; a quiet look is not listed; presence fades', async () => {

@@ -164,24 +164,40 @@ export function clubLeave(sql, k, now) {
   return { ok: true, empty: members(sql) === 0 };
 }
 // ---------- the club's room (CLUB_ROOM) ----------
+const roomUsage = sql => JSON.parse(meta(sql, 'roomUsage') || '{}');
 // Count every request reaching an existing club, including refusals. Keep the increment and the route's SQL
 // together before the first await. A guessed code must never create storage.
-export function roomRequest(sql, env, now, run) {
+export function roomRequest(sql, env, now, run, reporting) {
   if (!clubExists(sql)) return { out: { ok: false, why: 'none' } };
-  const month = utcDay(now).slice(0, 7), usage = JSON.parse(meta(sql, 'roomUsage') || '{}');
-  if (usage.month > month) return { out: run(sql) }; // a late request cannot reset a newer month
-  if (usage.month === month && usage.closed) return { out: { ok: false, why: 'rest' } };
+  const stamped = utcDay(now).slice(0, 7), usage = roomUsage(sql);
+  const month = usage.month > stamped ? usage.month : stamped; // charge late arrivals to the current month
+  if (usage.month === month && usage.closed) return { out: { ok: false, why: 'rest', month } };
   const n = usage.month === month ? usage.n + 1 : 1;
   setMeta(sql, 'roomUsage', JSON.stringify({ month, n }));
   const out = run(sql);
-  return { out, report: n % CLUB_ROOM.report === 0 ? reportRoom(sql, env, month, n) : null };
+  return { out, report: !reporting && n % CLUB_ROOM.report === 0 ? reportRoom(sql, env, month, n) : null };
 }
 async function reportRoom(sql, env, month, n) {
   try {
-    const closed = await clubObject(env, 'count').roomSpend(month, n);
-    // The last member may have left during the RPC.
-    if (clubExists(sql)) setMeta(sql, 'roomUsage', JSON.stringify({ month, n: 0, closed }));
-  } catch (error) { console.error(error); } // keep n and try the whole batch at the next multiple
+    while (n >= CLUB_ROOM.report) {
+      const closed = await clubObject(env, 'count').roomSpend(month, n);
+      if (!clubExists(sql)) return; // the last member left during the RPC
+      const usage = roomUsage(sql);
+      if (usage.month === month) {
+        usage.n -= n;
+        usage.closed = closed;
+        setMeta(sql, 'roomUsage', JSON.stringify(usage));
+        if (closed) return;
+      }
+      // Another batch may already be due, even in a new month.
+      month = usage.month;
+      n = usage.n - usage.n % CLUB_ROOM.report;
+    }
+  } catch (error) {
+    // Keep n for the next multiple. A lost reply can count the batch twice on retry.
+    // Closing slightly early is safe for a cost guard.
+    console.error(error);
+  }
 }
 
 // Only on club:count. No outbound calls. A delayed report cannot replace a newer month's total.
@@ -401,14 +417,19 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
     let out;
     try {
       const club = clubObject(env, q.c);
-      out = kind === 'room' ? await club.clubRoom(q.k, now, q.quiet) : kind === 'table' ? await club.clubTable({ k: q.k, g: q.g, code: q.code }, now) : await club.clubUntable({ k: q.k, code: q.code }, now);
+      const run = at => kind === 'room' ? club.clubRoom(q.k, at, q.quiet) : kind === 'table' ? club.clubTable({ k: q.k, g: q.g, code: q.code }, at) : club.clubUntable({ k: q.k, code: q.code }, at);
+      out = await run(now);
+      while (out.why === 'rest') {
+        const date = new Date(out.month ?? now), next = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
+        const at = deps.now ? deps.now() : Date.now();
+        if (at < next) {
+          const res = json(503, { error: 'rest' }, origin);
+          res.headers.set('Retry-After', String(Math.ceil((next - at) / 1000)));
+          return res;
+        }
+        out = await run(at); // the refusal did no work and the month has rolled
+      }
     } catch (error) { console.error(error); return json(503, { error: 'club' }, origin); }
-    if (out.why === 'rest') {
-      const date = new Date(now), next = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
-      const res = json(503, { error: 'rest' }, origin);
-      res.headers.set('Retry-After', String(Math.ceil((next - now) / 1000)));
-      return res;
-    }
     if (!out.ok) return out.why === 'none' ? json(404, { error: 'none' }, origin) : out.why === 'many' ? json(409, { error: 'many' }, origin) : json(403, { error: 'member' }, origin);
     if (kind !== 'room') return json(200, { ok: true }, origin);
     return json(200, { name: out.name, members: out.members, day: out.day, rows: out.rows, me: out.me, here: out.here, tables: out.tables, now: out.now }, origin);

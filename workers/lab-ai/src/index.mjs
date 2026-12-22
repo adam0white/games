@@ -88,18 +88,18 @@ export class Board extends DurableObject {
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
   roomSpend(month, n, limit) { return roomSpend(this.ctx.storage.sql, month, n, limit); }
-  // Only room calls wait for a pending report. Its reply resets the batch and may close the room.
+  // One background report per club. Room calls keep counting while the counter answers.
   #reporting;
   async #roomRequest(now, run, poll = false) {
-    while (this.#reporting) await this.#reporting;
-    const { out, report } = roomRequest(this.ctx.storage.sql, this.env, now, run);
-    if (report) this.#reporting = report.finally(() => { this.#reporting = null; });
-    // Arm before waiting on the counter. The last member may leave and clear the alarm during the RPC.
+    const { out, report } = roomRequest(this.ctx.storage.sql, this.env, now, run, this.#reporting);
+    if (report) {
+      this.#reporting = report.finally(() => { this.#reporting = null; });
+      this.ctx.waitUntil?.(this.#reporting);
+    }
     if (out.ok) {
       if (poll) await this.#roomAlarm(now);
       else await this.clubArm(now);
     }
-    if (report) await report;
     return out;
   }
   // The club's room (club.mjs CLUB_ROOM). The room itself is asked for often, so it sets an alarm only when none is due
