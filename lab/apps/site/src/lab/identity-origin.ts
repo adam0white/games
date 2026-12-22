@@ -1,3 +1,3 @@
-/** Pages that may use the identity bridge: https on adamwhite.work and its subdomains, and the games site's second host (exact origin). */
-export const identityParentAllowed = (origin: string): boolean =>
-  /^https:\/\/([a-z0-9-]+\.)*adamwhite\.work$/.test(origin) || origin === 'https://pocketpicnic.party';
+import { PERSONA_ORIGINS } from '../../../../packages/lab-client/src/persona.ts';
+
+export const identityParentAllowed = (origin: string): boolean => PERSONA_ORIGINS.has(origin);
