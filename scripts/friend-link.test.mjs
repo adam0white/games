@@ -26,8 +26,7 @@ test('rooms remove wake listeners when left and restore them on reopen', t => {
   }
   class Socket { constructor() { sockets.push(this); } close() {} }
   for (const connect of [relay, table]) {
-    // locks: null, as in a browser without Web Locks: the relay then connects at once (scripts/room-tab.test.mjs has the rest).
-    const r = connect({ game: 'example', Socket, where, locks: null });
+    const r = connect({ game: 'example', Socket, where });
     assert.deepEqual([visible.size, online.size], [0, 0]);
     for (let i = 0; i < 2; i++) {
       const before = sockets.length;

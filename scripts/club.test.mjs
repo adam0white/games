@@ -154,6 +154,48 @@ test('a make whose answer is lost gives one club when asked again', async () => 
   assert.notEqual(srv2.calls[0].body.k, srv2.calls[1].body.k);
 });
 
+// Independent review of the page part, 2026-12-22.
+test('review: a make with another name is another make; a refused key is replaced once; the note is this make\'s own', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  srv.lose = 1; await makeClub('Today', opts);
+  assert.deepEqual(await makeClub('Pair', opts), { code: 'ABCDEFG3', name: 'Pair' }, 'not the club the lost make made');
+  assert.notEqual(srv.calls[0].body.k, srv.calls[1].body.k);
+  // The server refuses a key that made a club today and left it: one more try with a new key.
+  const s2 = memory(), keys = []; let n = 0;
+  const fetcher = async (url, init) => { const b = JSON.parse(init.body); keys.push(b.k); return n++ ? new Response(JSON.stringify({ code: 'ABCDEFG2', name: 'Crew' })) : new Response(JSON.stringify({ error: 'made' }), { status: 409 }); };
+  assert.deepEqual(await makeClub('Crew', { store: s2, fetcher }), { code: 'ABCDEFG2', name: 'Crew' });
+  assert.equal(keys.length, 2); assert.notEqual(keys[0], keys[1]); assert.equal(clubs(s2)[0].k, keys[1]);
+});
+
+test('review: a join answered after the club was left is not listed, and its seat is given back', async () => {
+  const store = memory(), srv = server(); srv.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set(['friend']) });
+  // Tab A's join is held on its way back; tab B (same storage, its own module line) leaves meanwhile.
+  let hold; const held = new Promise(r => { hold = r; }); let first = true;
+  const slow = async (url, init) => { const out = await srv.fetcher(url, init); if (first) { first = false; await held; } return out; };
+  const a = joinClub('HHHHHHHH', { store, fetcher: slow });
+  await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+  const k = waitingOf(store).join[0].k; assert.ok(srv.clubsBy.get('HHHHHHHH').keys.has(k), 'the server sat it down');
+  // What another tab's leave does to storage: the join note goes and the key waits to be given up.
+  store.writeJson(CLUB_WAITING, { v: 1, leave: [{ c: 'HHHHHHHH', k }], join: [], make: null });
+  hold(); assert.deepEqual(await a, { error: 'net' });
+  assert.deepEqual(clubs(store), []); assert.deepEqual([...srv.clubsBy.get('HHHHHHHH').keys], ['friend']);
+  assert.deepEqual(waitingOf(store).leave, []);
+  // And the next join takes a key of its own.
+  await joinClub('HHHHHHHH', { store, fetcher: srv.fetcher }); assert.notEqual(clubs(store)[0].k, k);
+});
+
+test('review: a leave whose list write fails says so and keeps the seat; scores and removals read any 404 as none', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  const made = await makeClub('Crew', opts), write = store.writeJson; store.writeJson = (key, v) => (key === CLUB_KEY ? false : write(key, v));
+  assert.deepEqual(await leaveClub(made.code, opts), { error: 'store' });
+  assert.equal(srv.clubsBy.size, 1, 'the seat stays'); assert.deepEqual(waitingOf(store).leave, []); assert.equal(clubs(store).length, 1);
+  store.writeJson = write;
+  const page404 = async () => new Response('<html>', { status: 404 });
+  assert.deepEqual(await clubForget('RUN1', { store, fetcher: page404 }), { error: 'none' }, 'as before this change (Lantern keeps its queue rule)');
+  assert.deepEqual(await readClub(made.code, { store, fetcher: page404 }), { error: 'net' });
+  assert.equal(CLUB_WAITING.startsWith('kit-room:'), true, 'under the prefix account sync has always kept out');
+});
+
 test('storage that cannot be written: nothing is made or joined, and a seat that cannot be kept is given back', async () => {
   const blocked = { readJson: (k, f) => f, writeJson: () => false }, srv = server();
   srv.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set(['friend']) });
