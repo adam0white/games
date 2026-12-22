@@ -1,5 +1,12 @@
 # The root page (all games)
 
+## 2026-12-22 — Title, mark and install
+
+- **Title.** The owner picked from five looks and asked for all of them together: lighter, raised ember (4), a slow firefly drift (5), mint “party” (3) and the breathing ember (2). One name in every language. PR 1110.
+- **Mark in games.** `kit/mark.js` puts the title in small after each game's hub link, on a plum pill where the background is light, and hides itself where it does not fit. Preview other looks with `?mark=2|3|4`. PR 1116. Not in Lantern, The Two Voices, Haul or Crumbwar.
+- **Install.** Settings has an Install entry (the browser's own offer is kept for that press; iPhone Safari gets a how-to) and the Offline section lists games with a copy on the device. The service worker did not change. Downloading a game ahead of play, and Safari revalidation, are held on branch `feat/install` (bead lab-wxtv has the review findings). PR 1119.
+- **Lesson.** Code that runs in the hub's first card or inside a game should not assume `requestAnimationFrame`: the hub's VM tests have none, and Glance's clock test replaces it. Both failures were found only by hosted CI.
+
 ## 2026-12-22 — Picnic badges (lab-6al)
 
 The chip shares Continue’s row. A first visit shows the game count beside it on phones. `/#badges` opens a scrollable
