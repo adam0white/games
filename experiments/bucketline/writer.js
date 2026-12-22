@@ -2,10 +2,12 @@ const name='bucketline:writer';
 
 // The request lasts for the whole visit. Startup waits only for the grant
 // decision. A late release from an earlier grant cannot revoke a new one.
-export function writer(changed,host=window) {
+// `alone` is for the scripted run: it never saves, so it never takes play from a person's tab.
+export function writer(changed,host=window,alone=false) {
   const locks=host.navigator?.locks;
   let cancel, active=false;
   function claim(steal=false) {
+    cancel?.(); // an earlier grant still waiting must let go first
     return new Promise(resolve=>{
       function grant() {
         if (cancel!==lose) return;
@@ -23,11 +25,8 @@ export function writer(changed,host=window) {
       }
       cancel=lose;
       let release;
-      if (!locks?.request) {
-        if (!host.BroadcastChannel) return grant();
-        release=broadcast(new host.BroadcastChannel(name),steal,grant,lose);
-        return;
-      }
+      // Without Web Locks there is no atomic grant: play as before, one tab trusted.
+      if (alone || !locks?.request) return grant();
       const options=steal ? {steal:true} : {steal:false,ifAvailable:true};
       locks.request(name,{mode:'exclusive',...options},lock=>{
         if (!lock || cancel!==lose) return lose();
@@ -44,30 +43,5 @@ export function writer(changed,host=window) {
   }
   host.addEventListener?.('pagehide',()=>cancel?.());
   host.addEventListener?.('pageshow',event=>{ if (event.persisted) claim(); });
-  return {claim,exclusive:!!(locks?.request || host.BroadcastChannel),get active(){ return active; }};
-}
-
-// BroadcastChannel has no atomic grant. Allow a round trip for an existing
-// writer to object. Concurrent candidates rank takeover first, then random id.
-function broadcast(channel,steal,grant,lose) {
-  const id=Math.random()+Number(steal);
-  let active=false;
-  const send=type=>channel.postMessage({type,id});
-  const timer=setTimeout(()=>{
-    active=true;
-    send('held');
-    grant();
-  },100);
-  channel.onmessage=({data:other})=>{
-    if (other.type==='held') {
-      if (!active && !steal || other.id>id) lose();
-      else if (active) send('held');
-    } else if (active) {
-      if (other.type==='take') lose();
-      else send('held');
-    } else if (other.id>id) lose();
-    else send(steal?'take':'probe');
-  };
-  send(steal?'take':'probe');
-  return ()=>{ clearTimeout(timer); channel.close(); };
+  return {claim,exclusive:!alone && !!locks?.request,get active(){ return active; }};
 }

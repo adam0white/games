@@ -43,7 +43,7 @@ const prefs = {
   look:['dawn','dusk'], sound:['on','off'], motion:['full','still'], tool:gear,
 };
 const defaults = {look:'dawn',sound:'on',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?'still':'full',tool:'plain'};
-const owner=writer(ownership);
+const owner=writer(ownership,window,auto);
 const {data,update,refresh,reload}=openSave(defaults,prefs,auto,()=>warning('storage'),owner);
 function warning(id) { text('warning',t(id)); $('warning').hidden=false; }
 
@@ -655,7 +655,7 @@ $('take').onclick=async()=>{
   $('take').disabled=true;
   try { await owner.claim(true); } finally { $('take').disabled=false; }
 };
-if (!await owner.claim() && auto) await owner.claim(true);
+await owner.claim();
 requestAnimationFrame(animate);
 if (auto) {
   const { choose }=await import('./bots.js');

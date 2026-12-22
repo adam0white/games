@@ -628,30 +628,17 @@ test('a second page cannot advance a legacy overwrite past a pending win',async(
   winnings();
 });
 
-test('auto takes an occupied lock, wins and leaves the save alone',async()=>{
+test('auto runs beside a player without taking play or touching the save',async()=>{
   const locks=webLocks();
   seed(veteran);
   const a=await page('en',false,false,locks);
   const before=store.get(key);
   const b=await page('en',false,true,locks);
-  blocked(a,'en');
+  assert.equal(a.get('elsewhere').hidden,true);
+  assert.equal(a.get('app').hidden,false);
   assert.equal(b.doc.body.dataset.auto,'won');
   assert.equal(b.get('elsewhere').hidden,true);
   assert.equal(store.get(key),before);
-  assert.deepEqual(locks.requests,[false,false,true]);
+  assert.equal(locks.requests.includes(true),false);
 });
 
-test('BroadcastChannel refuses a second page and transfers play on request',async t=>{
-  seed({});
-  const host={BroadcastChannel,addEventListener(type,fn){ if (type==='pagehide') t.after(fn); }};
-  const a=await page('en',false,false,host);
-  const b=await page('tr',false,false,host);
-  blocked(b,'tr');
-  a.click('play');
-  a.click('fill');
-  await b.click('take');
-  blocked(a,'en');
-  b.click('resume');
-  b.click('fill');
-  assert.deepEqual(saved().campaignCurrent.moves,[[],[]]);
-});
