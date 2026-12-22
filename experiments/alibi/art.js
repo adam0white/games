@@ -734,6 +734,19 @@ function exterior(g, site) {
 export function trace(g, room, kind) {
   const x = room.x + room.w / 2 + 12;
   const y = room.y + 102;
+  if (kind === 'tracks') {
+    // The Stakeout's tracks clue: a line of muddy boot marks right across the floor, larger and browner than
+    // the ship's footprints, which are evidence of the theft itself.
+    for (let i = 0; i < 5; i++) {
+      g.save();
+      g.translate(room.x + 13 + i * (room.w - 30) / 4, y + 3 - (i % 2) * 6);
+      g.rotate(-.3);
+      oval(g, 0, 0, 4.4, 2.7, '#9a6336', '#4a2f1f', .9);
+      oval(g, 5.6, -.4, 2, 2, '#9a6336', '#4a2f1f', .9);
+      g.restore();
+    }
+    return;
+  }
   if (kind === 'prints' || kind === 'crumbs') {
     for (let i = 0; i < 4; i++) {
       const dx = x - 17 + i * 8, dy = y + (i % 2) * 4;

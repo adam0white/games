@@ -460,7 +460,9 @@ export const SHIFT_KINDS = [
 ];
 const SHIFT_LESSONS = { masks: 'masks', blackout: 'blackout', floors: 'floors', carrier: 'carrier' };
 const crimesAt = site => CRIME_ROOM.map((_, crime) => crime).filter(crime => [[0, 1, 2], [3, 6], [4, 7], [5, 8]][site].includes(crime));
-export function shiftSpec(n, seed, { pace = 1 } = {}) {
+// `times: 'spread'` (a Stakeout setting, 2026-12-22): every suspect is asked about a time of their own. The
+// default path draws and returns exactly what it did before.
+export function shiftSpec(n, seed, { pace = 1, times = 'dealt' } = {}) {
   const g = SHIFT.at(n, { pace });
   const draw = random((seed >>> 0) ^ Math.imul(n + 1, 0x2c1b3c6d));
   const open = SHIFT_KINDS.filter(([, from]) => n * pace >= from).map(([kind]) => kind);
@@ -475,7 +477,7 @@ export function shiftSpec(n, seed, { pace = 1 } = {}) {
   const crimes = crimesAt(site);
   // Masks and the dark need marks before the claims start, two marks need two to choose from.
   const need = on.has('masks') || on.has('blackout') ? 9 : 7;
-  return {
+  const spec = {
     chapter: 6, site, crime: crimes[Math.floor(draw() * crimes.length)],
     count: Math.round(g.count), beats: Math.max(need, Math.round(g.beats)), rooms: Math.round(g.rooms),
     staggered: on.has('staggered'), twoMarks: on.has('twoMarks'), masks: on.has('masks'),
@@ -484,14 +486,44 @@ export function shiftSpec(n, seed, { pace = 1 } = {}) {
     // (the same aids), for a player who has not reached that chapter yet.
     ...(fresh ? { fresh } : {}), ...(SHIFT_LESSONS[fresh] && on.has(fresh) ? { tutorial: SHIFT_LESSONS[fresh] } : {}),
   };
+  return times === 'spread' ? { ...spec, staggered: true, twoMarks: false } : spec;
+}
+// Does catching this liar need a mask followed? The liar wears a mask at the mark they lie about, and the room
+// they name holds another mask then, so "nobody with my face is there" does not settle it.
+export function maskFollowed(c) {
+  const lie = claims(c.cast[c.culprit]).find(mark => c.frames[mark.beat][c.culprit].room !== mark.room);
+  if (!lie || lie.beat === c.blackoutBeat) return false;
+  const frame = c.frames[lie.beat];
+  return frame[c.culprit].mask !== null && frame.some((actor, id) => id !== c.culprit && actor.room === lie.room && actor.mask !== null);
+}
+// The tracks clue (a Stakeout setting): the room where the thief stands at the first mark after the shutter,
+// when at least two suspects stand there (alone, the tracks would name the thief). Read from the dealt case; it
+// draws nothing, so no case changes. `pool` is who the camera shows in that room then.
+export function tracksClue(c) {
+  if (c.shutterBeat === null || c.shutterBeat + 1 >= c.beatCount) return null;
+  const beat = c.shutterBeat + 1;
+  if (beat === c.blackoutBeat || c.frames[beat].some(actor => actor.mask !== null)) return null;
+  const room = c.frames[beat][c.culprit].room;
+  const pool = c.frames[beat].flatMap((actor, id) => actor.room === room ? [id] : []);
+  return pool.length >= 2 ? { beat, room, pool } : null;
 }
 // The n-th case of a shift. Draws that fail the solver are replaced by the next salt.
+// `masks: 'followed'` (a Stakeout setting, 2026-12-22) keeps drawing until the liar's mask must be followed
+// (maskFollowed); a case whose alibis all sit on the dark mark can never need that, so its times are spread
+// first. If no draw of the 64 needs it, the first fair draw is dealt. The default path is as before.
 export function shiftCase(n, seed, opts = {}) {
-  const spec = shiftSpec(n, seed, opts);
+  let spec = shiftSpec(n, seed, opts);
+  const followed = opts.masks === 'followed' && spec.masks;
+  if (followed && spec.blackout && !spec.staggered) spec = { ...spec, staggered: true, twoMarks: false };
+  let first = null;
   for (let k = 0; k < 64; k++) {
     const c = createCase({ seed: (seed ^ Math.imul(k + 1, 0x7feb352d)) >>> 0, level: 100 + n, spec });
-    if (fair(c)) return { ...c, shift: n, salt: k };
+    if (!fair(c)) continue;
+    const dealt = { ...c, shift: n, salt: k };
+    if (!followed || maskFollowed(c)) return dealt;
+    first ??= dealt;
   }
+  if (first) return first;
   throw new Error(`shift case ${n} has no fair draw`);
 }
 // A shift step: a solved case moves on and may refill a life; a miss costs one.

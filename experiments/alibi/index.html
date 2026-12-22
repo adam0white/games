@@ -65,11 +65,40 @@
   #caseGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 15px; }
   #chapterTabs { display: flex; gap: 5px; margin: 12px 0 0; }
   #chapterTabs button { flex: 1; padding: 0; min-width: 0; }
-  #calendarGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 13px 0; }
-  #calendarGrid div { background: #473249; min-height: 38px; border: 1px solid #72546a; border-radius: 6px; font: 700 12px Georgia, serif; padding: 4px 0; }
+  #calendarGrid { display: grid; }
+  /* Each day is a button a thumb can hit: seven 44 px columns need a wider card than the other panels. */
+  #calendar .panel { width: 340px; padding: 14px 6px 12px; }
+  #calendarGrid { grid-template-columns: repeat(7, 44px); gap: 3px; justify-content: center; margin: 9px 0; }
+  #calendarGrid button { background: #473249; min-height: 44px; border: 1px solid #72546a; border-radius: 6px; font: 700 12px Georgia, serif; padding: 4px 0; box-shadow: none; }
   #calendarGrid span { display: block; color: #ffd18b; height: 12px; }
   #calendarGrid [aria-current="date"] { border-color: #ffe3ad; }
   #calendarGrid .marked { background: #654b51; }
+  #calendarGrid [aria-pressed="true"] { outline: 2px solid #f6c17b; outline-offset: -2px; }
+  #dayTitle { margin: 0 0 6px; font: 700 14px Georgia, serif; color: #eed6bc; }
+  #dayRow, #calendar .row { padding: 0 8px; }
+  #dayRow button { line-height: 1.15; font-size: 14px; }
+  #dayRow small, #caseGrid button small { display: block; margin-top: 2px; font-size: 12px; }
+  #caseGrid button small { margin: 0; font: 600 8px system-ui, sans-serif; color: #e9d2c2; }
+  #caseGrid button.primary small { color: #6b4433; }
+  #runLine, #casesRank { margin: 0 0 9px; font-size: 13px; line-height: 1.3; color: #ecd8c7; }
+  #runLine span, #runLine small { display: block; }
+  #runLine small, #casesRank { font-size: 12px; color: #e3c7b8; }
+  #casesRank { margin: 3px 0 0; min-height: 15px; }
+  #endModes { margin-bottom: 8px; }
+  #endModes button, #endRules { font-size: 14px; padding-inline: 6px; }
+  #endRules, #pauseRules, #challenge { width: 100%; margin-top: 8px; }
+  #rules h2, #gallery h2 { font-size: 30px; }
+  #rules, #gallery { background: #211a2bab; border-radius: 18px; }
+  #rulesNote { margin: 6px 0 0; font-size: 12px; line-height: 1.3; color: #ecd8c7; }
+  #rulesOptions .setting { margin: 8px 0 0; font-size: 12px; color: #ecd8c7; }
+  #rulesOptions .setting button { min-height: 44px; padding: 4px 12px; margin: 3px 2px 0; font-size: 13px; }
+  #rulesOptions .setting button.on { background: #f6c17b; border-color: #ffdda1; color: #39253a; }
+  #rulesOptions .setting small { display: inline-block; margin-top: 3px; line-height: 1.25; color: #e3c7b8; }
+  #rules .row, #gallery .row { margin-top: 12px; }
+  #galleryArt { width: 290px; height: 262px; display: block; margin: 8px auto 0; }
+  #gallery .panel { padding: 14px 10px; }
+  #galleryCount { margin: 4px 0 0; font: 700 14px Georgia, serif; color: #f9d6a1; }
+  #playGuide.shown.legend { top: 122px; font-size: 13px; padding: 5px 10px; }
   #calendar h2 { font-size: 30px; }
   #calendarDates { display: block; margin: 4px 0; font: 700 13px Georgia, serif; color: #eed6bc; }
   #calendarHeading { margin-top: 4px; font: 700 17px Georgia, serif; color: #f9d6a1; }
@@ -155,9 +184,10 @@
       <div class="panel">
         <h2 data-i18n="cases"></h2>
         <p id="caseStars"></p>
+        <p id="casesRank"></p>
         <div id="chapterTabs" role="group" data-i18n-aria="chapters"></div>
         <div id="caseGrid"></div>
-        <button id="caseMenu" data-i18n="menu"></button>
+        <div class="row"><button id="openGallery" data-i18n="gallery"></button><button id="caseMenu" data-i18n="menu"></button></div>
       </div>
     </section>
     <section id="paused" class="screen">
@@ -170,6 +200,23 @@
           <button id="pauseLanguage" class="language"></button>
         </div>
         <div id="options"></div>
+        <button id="pauseRules" data-i18n="rules" hidden></button>
+      </div>
+    </section>
+    <section id="rules" class="screen">
+      <div class="panel">
+        <h2 data-i18n="rules"></h2>
+        <p id="rulesNote" data-i18n="rulesNote"></p>
+        <div id="rulesOptions"></div>
+        <div class="row"><button id="rulesNew" data-i18n="shiftAgain"></button><button id="rulesBack" class="primary" data-i18n="back"></button></div>
+      </div>
+    </section>
+    <section id="gallery" class="screen">
+      <div class="panel">
+        <h2 data-i18n="gallery"></h2>
+        <p id="galleryCount"></p>
+        <canvas id="galleryArt" role="img" width="580" height="524"></canvas>
+        <div class="row"><button id="galleryBack" class="primary" data-i18n="back"></button></div>
       </div>
     </section>
     <section id="done" class="screen" aria-labelledby="result">
@@ -177,8 +224,11 @@
         <h2 id="result" class="sr-only"></h2>
         <canvas id="resultArt" role="img" width="480" height="214" data-i18n-aria="result"></canvas>
         <p id="goal" hidden></p>
+        <p id="runLine" hidden></p>
+        <div class="row" id="endModes" hidden><button id="endDaily" data-i18n="daily"></button><button id="endShift" data-i18n="shift"></button><button id="endGallery" data-i18n="gallery"></button></div>
         <div class="row"><button id="next" data-i18n="next"></button><button id="again" class="primary" data-i18n="again"></button><button id="endMenu" data-i18n="menu"></button></div>
         <button id="share" data-i18n="share" hidden></button>
+        <button id="endRules" data-i18n="rules" hidden></button>
       </div>
     </section>
     <section id="calendar" class="screen">
@@ -186,7 +236,9 @@
         <h2 data-i18n="dailyStreaks"></h2>
         <div id="calendarHeading"></div>
         <span id="calendarDates"></span>
-        <div id="calendarGrid"></div>
+        <div id="calendarGrid" role="group" data-i18n-aria="casebook"></div>
+        <p id="dayTitle"></p>
+        <div class="row" id="dayRow"><button id="dayDaily"></button><button id="dayHard"></button></div>
         <div class="row"><button id="calendarMenu" data-i18n="menu"></button></div>
       </div>
     </section>
@@ -195,6 +247,7 @@
         <canvas id="shareArt" role="img" width="720" height="504" data-i18n-aria="shareCard"></canvas>
         <div id="shareStatus" role="status"><span class="sr-only"></span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path/></svg></div>
         <div class="row"><button id="sendShare" class="primary" data-i18n="saveImage"></button><button id="closeShare" data-i18n="back"></button></div>
+        <button id="challenge" data-i18n="challenge"></button>
       </div>
     </section>
   </div>
