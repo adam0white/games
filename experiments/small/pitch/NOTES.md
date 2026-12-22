@@ -88,10 +88,13 @@ Bugs fixed: picture header overlap on narrow pitches; between card over the bott
 
 ### Checks this round (2026-12-22, Chromium only, a heavily loaded machine)
 
-- `bots.mjs` before and after: every old line identical (timings aside); exit 0. Five mutations: `keeper` and `trail` ran and were detected; the three older ones were not rerun this round.
-- The 13 polish steps pass. Proof they can fail: with five things broken on purpose in one run, the between-card, keeper and picture-header steps failed for their own reason; the star and friendly steps failed too, but through a click that timed out after the earlier failure, so those two are not proven on their own.
-- Full `check.mjs chromium` on the unchanged code failed twice for reasons of the machine (audio device errors in the console; one key press read as two under load). On the changed code the same run passed those parts.
+- `bots.mjs` before and after: every old line identical (timings aside); exit 0. Mutations `keeper` and `trail` are detected.
+- Full `check.mjs chromium` on the final build: exit 0, every part passed, the 13 polish steps included. On the unchanged code the same check had failed twice for reasons of the machine (audio device errors in the console; one key press read as two under load).
+- Proof the polish steps can fail, by breaking the page on purpose: the between-card, keeper, picture-header, star and friendly steps each failed for their own reason (two runs). The other eight steps were not broken on purpose.
+- The Turkish pass caught two things this round's work had caused, both fixed: a pinned menu line, and the picture wider than its new button.
 - `kit/check/phone.mjs` was not run this round (the lead limited browser runs to the game's own check); read, it pins nothing this round changed.
+- Not run: reduced motion (the change is read from code), Firefox, WebKit. `polish()` runs for every phone in `PHONES`, so CI will be its first WebKit run; it adds about two bot matches of time.
+- Known: the Options card scrolls by about 100 px at 320 x 568 (the card scrolls; Back is below the fold).
 
 ### Settings (kit/settings, in the Options card; all spread into `rec.start`)
 
