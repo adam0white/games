@@ -896,7 +896,9 @@ it('keeps the shared first-visit footer compact and reserves enlarged text heigh
     expect(await notice.evaluate((el) => getComputedStyle(el).fontFamily)).toBe(
       await page.evaluate(() => getComputedStyle(document.body).fontFamily),
     );
-    expect(await notice.innerText()).toBe('We record and link play across games on this device; switch Recording off in the menu.');
+    expect(await notice.innerText()).toBe(
+      'We record and link play across games on this device; switch Recording off in the menu.',
+    );
     expect(await notice.locator('button').count()).toBe(0);
     const compact = await notice.boundingBox();
     const wrapper = await page.locator('.title-spacer').boundingBox();

@@ -105,7 +105,9 @@ test('recording notice stays in the footer and appears once per local origin', a
   await page.goto('/');
   const notice = page.locator('#recording-footer .lk-telemetry-notice');
   await expect(notice).toBeVisible();
-  await expect(notice).toHaveText('We record and link play across games on this device; switch Recording off in the menu.');
+  await expect(notice).toHaveText(
+    'We record and link play across games on this device; switch Recording off in the menu.',
+  );
   expect(await notice.evaluate((el) => getComputedStyle(el).position)).toBe('static');
   await expect(notice.locator('button')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);

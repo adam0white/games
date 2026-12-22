@@ -175,7 +175,9 @@ it('keeps the same compact disclosure node in layout without another player cont
   expect(notice).not.toBeNull();
   expect(notice?.style.position).toBe('static');
   expect(notice?.style.fontFamily).toBe('inherit');
-  expect(notice?.textContent).toBe('We record and link play across games on this device; switch Recording off in the menu.');
+  expect(notice?.textContent).toBe(
+    'We record and link play across games on this device; switch Recording off in the menu.',
+  );
   expect(notice?.querySelector('button')).toBeNull();
   expect(document.body.querySelector(':scope > .lk-telemetry-notice')).toBeNull();
   await act(() => root.render(createElement(StrictMode, null, createElement(LabNotice))));
