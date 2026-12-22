@@ -264,6 +264,7 @@ function lockAndClamp(p, open) {
 
 function nextSitter(state) {
   const next = { ...state, held: 0, qsum: 0, age: 0, phaseTime: 0, laugh: 0, sneezed: false, faces: state.faces.map(neutral) };
+  delete next.patienceAge;
   // A finger still down keeps working from the fresh face.
   if (next.grab) next.grab = { ...next.grab, rebase: true };
   if (state.index + 1 < state.targets.length) return { ...next, index: state.index + 1, phase: 'play' };
@@ -324,6 +325,9 @@ export function stepBooth(state, input = {}, dt = DT) {
     next.faces = state.faces.map((f, i) => i === grab.face ? moved : f);
   } else next.grab = null;
 
+  // Optional booth help stops only the deadline. Speed bonuses, holds and moving targets use real play time.
+  if (state.mode === 'booth' && input.pausePatience) next.patienceAge = state.patienceAge ?? state.age;
+  else if (state.patienceAge !== undefined) next.patienceAge += dt;
   next.age += dt;
   next.elapsed += dt;
   const target = state.targets[state.index];
@@ -342,7 +346,7 @@ export function stepBooth(state, input = {}, dt = DT) {
     }
     if (next.held + EPSILON >= state.rung.hold) return snap(next, next.held > 0 ? next.qsum / next.held : 0);
   }
-  if (next.age + EPSILON >= state.rung.patience) {
+  if ((next.patienceAge ?? next.age) + EPSILON >= state.rung.patience) {
     return { ...next, phase: 'leave', phaseTime: 0, held: 0, streak: 0, missed: state.missed + 1,
       shots: [...state.shots, { rung: state.rung.id, ri: state.ri, index: state.index, missed: true, faces: next.faces.map(f => ({ ...f })) }] };
   }

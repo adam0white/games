@@ -23,6 +23,40 @@ const {webkit,chromium,devices}=require('playwright');
 const state=p=>p.evaluate(()=>window.faceShiftState());
 async function shot(p,name){await p.bringToFront();await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await p.screenshot({path:join(shots,name+'.png')});}
 async function wait(p,fn,arg,timeout=10000){await p.waitForFunction(fn,arg,{timeout});}
+async function step(name,run){
+ try{return await run();}catch(error){throw new Error(name+' — '+error.message,{cause:error});}
+}
+async function boothKeys(page){
+ const press=(key,why)=>step(why,()=>page.keyboard.press(key));
+ const label=text=>step('Ring says '+text,()=>wait(page,t=>document.querySelector('#part:not([hidden])')?.textContent===t,text,2000));
+ await page.goto(base.replace('&v=b','&keys=1&lang=en'));
+ await step('Cold board receives focus',()=>wait(page,()=>document.activeElement===document.querySelector('#c')));
+ await label('Head');
+ await press('c','Cycle on a head-only face');await label('Head only');
+ await press('m','Try a locked mouth');await label('Head · Mouth locked');
+ assert.equal((await state(page)).state.elapsed,0,'selection alone does not start Patience');
+ await press('ArrowRight','Stretch with one short press');
+ await step('One press widens the face',()=>wait(page,()=>window.faceShiftState().state.x>=.1,null,2000));
+ await press('Escape','Pause the booth');
+ await step('Choose pause while holding arrows',()=>page.locator('#timing').click());
+ await press('Escape','Resume the booth');
+ await step('Hold Left with timer help',async()=>{
+  await page.keyboard.down('ArrowLeft');
+  await wait(page,()=>window.faceShiftState().state.patienceAge!==undefined);
+  const before=(await state(page)).state;
+  await wait(page,n=>window.faceShiftState().state.age>n+.35,before.age);
+  const after=(await state(page)).state;
+  assert.equal(after.patienceAge,before.patienceAge);assert.ok(after.x<before.x);
+  await page.keyboard.up('ArrowLeft');
+  await wait(page,n=>window.faceShiftState().state.patienceAge>n,after.patienceAge);
+ });
+ await page.goto(base.replace('&v=b','&rung=5&lang=tr'));
+ await step('Tab to the Turkish board',()=>tabTo(page,'#c'));
+ await press('m','Select the unlocked mouth');await label('Ağız');
+ await press('ArrowUp','Raise the mouth corners');
+ await press('h','Return to the head');await label('Baş');
+ await step('Only the mouth moved',()=>wait(page,()=>{const f=window.faceShiftState().state.faces[0];return f.m>=.1&&f.w===0&&f.o===0;}));
+}
 async function aim(p,target){const st=await state(p);const origin={x:st.center.x,y:Math.min(st.center.y+100,p.viewportSize().height-120)};await p.mouse.move(origin.x,origin.y);await p.mouse.down();await p.mouse.move(origin.x+target.x*st.reach,origin.y+target.y*st.reach,{steps:10});}
 async function solve(p){for(let level=0;level<4;level++){const targets=create(17,level).targets;for(let index=0;index<targets.length;index++){await wait(p,([level,index])=>{const v=window.faceShiftState();return v.mode==='play'&&v.state.level===level&&v.state.index===index&&v.state.phase==='play';},[level,index]);await aim(p,targets[index]);await wait(p,([level,index])=>{const v=window.faceShiftState();return v.mode==='end'||v.state.level!==level||v.state.shots.length>index;},[level,index]);await p.mouse.up();}console.log(`  ${p.label}: round ${level+1} captured ${targets.length}`);}}
 // Recording: a played go sends one run record under the page's name; with the switch off nothing is sent.
@@ -41,6 +75,9 @@ async function phone(kind,device){const browser=await kind.launch({headless:true
 // no sound is made before the first touch; the first drag starts the run; a page put away mid-run sends what it has.
 async function coldOpen(kind,device,viewport){const browser=await kind.launch({headless:true});try{const context=await browser.newContext({...device,...(viewport?{viewport}:{})});const lab=await answerLab(context,new URL(base).origin);await allowLocalSend(context);const page=await context.newPage();const label=`${kind.name()}-cold-${page.viewportSize().width}x${page.viewportSize().height}`;const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('response',r=>{if(r.status()>=400)errors.push(`${r.status()} ${r.url()}`);});
  await page.goto(withAgent(base.replace('?seed=17&v=b','?seed=3')));await wait(page,()=>window.faceShiftState()?.mode==='play');let st=await state(page);assert.equal(st.game,'booth');assert.equal(st.audio,false,'no sound before the first touch');
+ await step('Show grab hint on the opening frame',async()=>{
+  assert.equal(await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(window.faceShiftState().hint)))),true);
+ });
  await assertNotice(page,'#c');const notice=await page.locator('#cold .lab-notice').boundingBox();assert.ok(notice&&notice.y>=st.faces[0].y+st.faces[0].r,'the notice sits below the face');
  const overlap=await page.evaluate(()=>{const c=document.querySelector('#cold').getBoundingClientRect(),p=document.querySelector('#pause').getBoundingClientRect();return {overflow:document.documentElement.scrollWidth>innerWidth,clash:c.top<p.bottom,coldTop:c.top};});assert.equal(overlap.overflow,false);assert.equal(overlap.clash,false);
  await page.waitForTimeout(900);assert.equal((await state(page)).state.elapsed,0,'the first sitter waits for the first touch');assert.equal(lab.sent.length,0,'nothing is sent before the first touch');await shot(page,label+'-open');
@@ -91,5 +128,6 @@ try{if(!process.argv.includes('--desktop')){if(!process.argv.includes('--chromiu
  const browser=await chromium.launch();try{const page=await browser.newPage({viewport:{width:1280,height:800}});await page.goto(base);await page.locator('#classic').click();await page.keyboard.down('ArrowRight');await page.waitForTimeout(690);await page.keyboard.up('ArrowRight');await page.keyboard.down('ArrowUp');await page.waitForTimeout(625);await page.keyboard.up('ArrowUp');await page.keyboard.down('Space');await wait(page,()=>window.faceShiftState().state.shots.length===1);await page.keyboard.up('Space');await aim(page,create(17,0).targets[1]);await wait(page,t=>{const s=window.faceShiftState().state;return s.index===1&&Math.abs(s.x-t.x)<.01&&Math.abs(s.y-t.y)<.01;},create(17,0).targets[1],1500);let during=await state(page);assert.ok(Math.abs(during.state.x-create(17,0).targets[1].x)<.01,'touch during shutter remains tracked');await page.mouse.up();await page.locator('#pause').click();await page.locator('#resume').focus();await page.keyboard.press('Space');assert.equal((await state(page)).mode,'play','Space activates focused Resume');await shot(page,'desktop-keyboard');console.log('PASS desktop: keyboard captures a photo');
  // Keys only (kit/keys.js): on the brow rung, Tab to Play and to the face; B takes the brows and Up raises them, the head stays.
  const kp=await browser.newPage({viewport:{width:1280,height:800}});await kp.goto(base.replace('seed=17','seed=5&rung=4'));await tabTo(kp,'#play');await kp.keyboard.press('Enter');await tabTo(kp,'#c',{back:true});await keyShown(kp,'#c');
- await kp.keyboard.press('b');await kp.keyboard.down('ArrowUp');await kp.waitForTimeout(500);await kp.keyboard.up('ArrowUp');const kf=(await state(kp)).state.faces[0];assert.ok(Math.abs(kf.b)>.05&&kf.w===0&&kf.o===0,`B and Up move the brows only: ${JSON.stringify(kf)}`);console.log('PASS desktop: keys pick a part');}finally{await browser.close();}
+ await kp.keyboard.press('b');await kp.keyboard.down('ArrowUp');await kp.waitForTimeout(500);await kp.keyboard.up('ArrowUp');const kf=(await state(kp)).state.faces[0];assert.ok(Math.abs(kf.b)>.05&&kf.w===0&&kf.o===0,`B and Up move the brows only: ${JSON.stringify(kf)}`);console.log('PASS desktop: keys pick a part');
+ await boothKeys(kp);console.log('PASS desktop: focused booth, short presses, locked and unlocked parts, timer help');}finally{await browser.close();}
 }finally{server.close();}

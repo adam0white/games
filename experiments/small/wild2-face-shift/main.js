@@ -4,7 +4,8 @@ import {t, lang, setLang, apply} from './words.js';
 import {readJson, writeJson} from '../../kit/save.js';
 import {sound, musicSwitch} from '../../kit/audio.js';
 import {onLeave, isPauseKey, onControl, slowPace} from '../../kit/pause.js';
-import {keyBoard, keyFocus, ring} from '../../kit/keys.js';
+import {settings} from '../../kit/settings.js';
+import {arrow, keyBoard, keyFocus, ring} from '../../kit/keys.js';
 import {screens} from '../../kit/screens.js';
 import {stick} from '../../kit/stick.js';
 import {hint} from '../../kit/hint.js';
@@ -56,22 +57,32 @@ const pad=stick(canvas,{when:()=>mode==='play'&&!pad.touch,reach:85,leash:130,de
 // Where the finger first landed: the booth picks the grabbed part from it (the stick's leash may move its centre later).
 let down=null;
 canvas.addEventListener('pointerdown',e=>{if(mode==='play'&&pad.touch?.id===e.pointerId)down={id:e.pointerId,joy:pad.touch,x:e.clientX,y:e.clientY};});
-const show=screens(['menu','paused','end'],name=>{mode=name;$('pause').style.display=name==='play'?'block':'none';if(name==='menu')menuText();});
+const show=screens(['menu','paused','end'],name=>{mode=name;$('pause').style.display=name==='play'?'block':'none';if(name==='menu')menuText();if(name==='play')keyTip.update();if(name==='paused')timingText();});
 const tone=(f=420,d=.09,v=.045,slide=0,type='triangle')=>snd.tone(f,d,v,type,slide);
 const tap=()=>{snd.unlock();tone();};
-function resetInput(){pad.drop();down=null;keys.clear();input={x:0,y:0,active:false};keyTravel={x:0,y:0};}
-let keyTravel={x:0,y:0},keyHeld=0;
+function resetInput(){pad.drop();down=null;input={x:0,y:0,active:false};resetArrows();}
 // Play recording for the game lab (kit/lab.js). Classic: one run for each go through the four rounds (unchanged).
 // Booth and daily: one run from Play (or Daily face) to the photo strip; event 'rung-cleared' for each rung.
 // Opened from the small games' home (?from=small): a way back on the menu and end cards.
 const rec=home(lab('wild2-face-shift',{lang}),{back:['#menu .card','#end .card'],lang});let runOpen=false;
 slowPace(rec); // ?labPace, agent runs only
-const mus=musicSwitch({rec,buttons:['music'],words:on=>t(on?'musicOn':'musicOff')}),recStart=info=>rec.start({...mus.snapshot(),...info});
+// Session-only alternatives. Track the choice without writing a preference into storage.
+const timings=['timed','keys','first'];
+const options=settings('wild2-face-shift',{patience:{values:timings,def:'timed'}},{rec});
+const choices=options.snapshot();
+function timingText(){$('timing').hidden=game!=='booth';$('timing').textContent=t('timing.'+choices.patience);}
+$('timing').onclick=()=>{
+ const from=choices.patience;choices.patience=timings[(timings.indexOf(from)+1)%timings.length];
+ options.track('patience',choices.patience,from);timingText();
+};
+const untimed=()=>game==='booth'&&choices.patience==='first'&&b.ri===0;
+const pauseOnArrow=()=>game==='booth'&&choices.patience==='keys'&&!pad.touch&&(keys.size>0||presses.length>0);
+const mus=musicSwitch({rec,buttons:['music'],words:on=>t(on?'musicOn':'musicOff')}),recStart=info=>rec.start({...mus.snapshot(),...(game==='booth'?choices:{}),...info});
 // Share today (kit/daycard.js): each sitter photographed or missed, in order, and the points; never the faces.
 const dayButton=dayShare($('shareDay'),()=>{if(game!=='daily'||!b||b.phase!=='done')return '';const marks=b.shots.map(x=>x.missed?'miss':'hit');return dayCard({game:'wild2-face-shift',day:b.day,lang:lang(),marks,score:{n:marks.filter(m=>m==='hit').length,of:marks.length},parts:[{n:b.score,unit:'points'}]});},{lang});
 function runEnd(outcome){if(!runOpen)return;runOpen=false;if(game==='classic')rec.end(outcome,{rounds:cleared,round:s?s.level+1:null,score:total,photos:allShots.length,best:save.best,stars:save.stars.reduce((a,n)=>a+n,0)});else rec.end(outcome,{mode:game,rungs:b?b.results.length:0,score:b?b.score:0,photos:b?b.shots.filter(x=>!x.missed).length:0,missed:b?b.missed:0,bestStreak:b?b.bestStreak:0,best:game==='daily'?dailyBest(b?.day)??0:game==='encore'?boothSave.encore??0:boothSave.best});}
 function clearFx(){flash=0;shake=0;particles=[];acc=0;visual={x:0,y:0};springs=null;pull=null;strip=[];}
-function start(kind=game){runEnd('quit');keyPart='head';keyFace=0;pending=false;coldBar(false);game=kind;tap();snd.release();resetInput();clearFx();allShots=[];total=0;cleared=0;
+function start(kind=game){runEnd('quit');keyUsed=false;resetSelection();pending=false;coldBar(false);game=kind;tap();snd.release();resetInput();clearFx();allShots=[];total=0;cleared=0;
  const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
  if(game==='classic'){seed=given?Number(requestedSeed):17;s=create(seed,0);b=null;show('play');runOpen=true;recStart({mode:'classic',seed});return;}
  s=null;seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
@@ -95,10 +106,23 @@ function menuText(){$('encoreMenu').hidden=!(boothSave.runs>0||boothSave.encore)
 function endCard(won){dayButton.show(game==='daily');tomorrow('#end .card',{on:game==='daily',zone:'utc',day:b?.day??'',lang});const booth=game!=='classic';$('stars').classList.toggle('line',booth);$('end-eyebrow').textContent=t(booth?'strip':'contact');$('end-title').textContent=booth?t(game==='daily'?'dailyDone':game==='encore'?'encoreDone':'boothDone'):t(won?'won':'lost');$('encore').hidden=game==='classic'||game==='daily';$('encore').textContent=t(game==='encore'?'encoreAgain':'encore');$('again').textContent=t(game==='encore'?'boothAgain':'again');
  if(booth){$('end-score').textContent=String(b.score);$('stats').textContent=game==='encore'?t(b.missed<ENCORE_LIVES?'statsEncoreClear':'statsEncore',{n:b.shots.filter(x=>!x.missed).length,b:boothSave.encore??b.score}):t('statsBooth',{n:b.shots.filter(x=>!x.missed).length,miss:b.missed,b:game==='daily'?dailyBest(b.day)??b.score:boothSave.best});$('stars').textContent=t('streak',{n:b.bestStreak});}
  else{$('end-score').textContent=String(total);$('stats').textContent=t('statsClassic',{n:allShots.length,b:save.best});$('stars').textContent=save.stars.map(n=>'★'.repeat(n)+'☆'.repeat(3-n)).join('  ');}
- drawAlbum();}
+ const empty=booth&&b.shots.every(sh=>sh.missed);
+ $('album').style.display=empty?'none':'';
+ if(empty)$('stars').textContent=t('noPhotos');
+ else drawAlbum();}
 // Every word on the page and the canvas comes from words.js; switching redraws the card in view.
-const keyTip=keyBoard(canvas,()=>t(game==='classic'?'keysClassic':'keys')); // the keys' line (kit/keys.js); the keys are below
-function allText(){apply();keyTip.update();soundText();menuText();for(const id of ['lang','lang2']){$(id).textContent=t('otherLang');$(id).lang=lang()==='en'?'tr':'en';}if(mode==='end')endCard(s?.phase==='won'||game!=='classic');}
+let keyPart='head',keyFace=0,keyUsed=false,keyHeld=0,keyNote='',keyAt=-1;
+const KEY_LETTER={h:'head',b:'brow',e:'eyes',m:'mouth',n:'nose',r:'ears'};
+const keyOpen=()=>Object.values(KEY_LETTER).filter(p=>p==='head'||b?.open.includes(PART_PARAM[p]));
+const keyTip=keyBoard(canvas,()=>{
+ if(game==='classic')return t('keysClassic');
+ if(!b?.open.includes('o'))return t('keysWidth');
+ const open=keyOpen();
+ if(open.length===1)return t('keysHead');
+ const parts=Object.keys(KEY_LETTER).filter(k=>open.includes(KEY_LETTER[k])).join(' ').toUpperCase();
+ return t(keyPart==='head'?'keysHead':'keysStretch')+' · '+t('keysParts',{parts})+(b.faces.length===2?' · '+t('keysTwins'):'');
+});
+function allText(){apply();keyTip.update();timingText();soundText();menuText();for(const id of ['lang','lang2']){$(id).textContent=t('otherLang');$(id).lang=lang()==='en'?'tr':'en';}if(mode==='end')endCard(s?.phase==='won'||game!=='classic');}
 for(const id of ['lang','lang2'])$(id).onclick=()=>{setLang(lang()==='en'?'tr':'en');tap();allText();};
 allText();
 // The recording notice is on the menu card, which the player sees before Play; its switch is on the pause card.
@@ -106,20 +130,56 @@ rec.notice($('menu').firstElementChild);if(COLD)rec.notice($('coldNote'));rec.to
 onLeave(pause);
 canvas.addEventListener('pointerdown',()=>{if(mode==='play'){snd.unlock();tone(240,.12,.05,130);}});
 canvas.addEventListener('pointerup',()=>{if(mode==='play'){if(game==='classic')tone(280,.09,.035,-80);else boing();}});
-const help=hint(canvas,{kind:'stick',key:'wild2-face-shift:hint',when:()=>mode==='play'&&(game==='classic'?s?.phase==='play':b?.phase==='play'),played:save.runs>0||boothSave.runs>0,travel:true,delay:1600,bottom:()=>Math.max(95,H-(cy+150*unit)),reach:55,label:t('hint')});
-addEventListener('keydown',e=>{if(isPauseKey(e)){e.preventDefault();if(mode==='play')pause();else if(mode==='paused')resume();return;}if(onControl(e)||keyPick(e))return;if(mode==='play'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(mode==='play'){if(!e.repeat)keys.add(e.key);keyUsed=true;snd.unlock();help.done();}else if(e.key===' '&&mode==='menu')start();}});
-addEventListener('keyup',e=>keys.delete(e.key));
-// Keys in the booth: C steps through the parts open on this rung (H, B, E, M and N go straight to head, brow, eyes, mouth
-// and nose), 1 and 2 pick the sitter on a twins rung, and the arrows stretch that part as a drag on it would. A ring marks it.
-const KEY_PARTS=['head','brow','eyes','mouth','nose','ears'],KEY_LETTER={h:'head',b:'brow',e:'eyes',m:'mouth',n:'nose',r:'ears'};
-let keyPart='head',keyFace=0,keyUsed=false;
-const keyOpen=()=>KEY_PARTS.filter(p=>p==='head'||b?.open.includes(PART_PARAM[p]));
-canvas.addEventListener('pointerdown',()=>{keyUsed=false;});
-function keyPick(e){if(mode!=='play'||game==='classic'||!b||keys.size||e.altKey||e.ctrlKey||e.metaKey)return false;const k=e.key.toLowerCase(),open=keyOpen();
- if((k==='1'||k==='2')&&b.faces.length===2){keyFace=+k-1;keyUsed=true;e.preventDefault();return true;}
- const p=k==='c'?open[(open.indexOf(keyPart)+1)%open.length]:open.includes(KEY_LETTER[k])?KEY_LETTER[k]:null;if(!p)return false;keyPart=p;keyUsed=true;e.preventDefault();return true;}
-function keyRing(){const spots=faceSpots(),f=Math.min(keyFace,spots.length-1),sp=spots[f],v=springs?.[f]?.p??b.faces[f],{wide,tall}=shapeOf(v),part=keyOpen().includes(keyPart)?keyPart:'head';
- if(part==='head'){ring(g,sp.x,sp.y,sp.r*1.25);return;}const [x,y]=CUE_SPOT[PART_PARAM[part]];ring(g,sp.x+x*(sp.r/100)*wide,sp.y+y*(sp.r/100)*tall,Math.max(14,sp.r*.2));}
+const help=hint(canvas,{kind:'stick',key:'wild2-face-shift:hint',when:()=>mode==='play'&&(game==='classic'?s?.phase==='play':b?.phase==='play'),played:save.runs>0||boothSave.runs>0,travel:true,delay:0,bottom:()=>Math.max(95,H-(cy+150*unit)),reach:55,label:t('hint')});
+// Capture a press even when both keyboard events arrive between two simulation ticks.
+const presses=[],partLabel=$('part');
+function resetArrows(){keys.clear();presses.length=0;keyHeld=0;}
+function resetSelection(){keyPart='head';keyFace=0;keyNote='';keyAt=-1;}
+canvas.addEventListener('pointerdown',()=>{if(game!=='classic'){keyUsed=false;resetArrows();}});
+addEventListener('keydown',e=>{
+ if(isPauseKey(e)){e.preventDefault();if(mode==='play')pause();else if(mode==='paused')resume();return;}
+ if(mode!=='play'||onControl(e)||e.altKey||e.ctrlKey||e.metaKey)return;
+ const dir=arrow(e);
+ if(game==='classic'){
+  if(dir||e.key===' '){e.preventDefault();if(!e.repeat)keys.add(e.key);snd.unlock();help.done();}
+  return;
+ }
+ if(b.phase!=='play'||pad.touch)return;
+ const k=e.key.toLowerCase(),open=keyOpen(),part=KEY_LETTER[k];
+ const twin=(k==='1'||k==='2')&&b.faces.length===2;
+ if(!dir&&!part&&k!=='c'&&!twin)return;
+ e.preventDefault();if(e.repeat)return;
+ keyUsed=true;keyAt=clock;keyNote='';
+ if(dir){
+  if(dir[1]&&!b.open.includes('o')){keyNote='↔';return;}
+  if(dir[0]&&keyPart!=='head'){keyNote='↕';return;}
+  const step=.12; // smaller than even the last booth's tolerance
+  presses.push({part:keyPart,face:keyFace,dx:dir[0]*step,dy:dir[1]*step});
+  keys.add(e.key);snd.unlock();help.done();
+ }else if(twin)keyFace=+k-1;
+ else if(part&&!open.includes(part))keyNote=part;
+ else{
+  keyPart=part||open[(open.indexOf(keyPart)+1)%open.length];
+  if(open.length===1)keyNote='only';
+  else keyTip.update();
+ }
+});
+addEventListener('keyup',e=>{keys.delete(e.key);if(!keys.size)keyHeld=0;});
+function keyRing(){
+ const sp=faceSpots()[keyFace],v=springs?.[keyFace]?.p??b.faces[keyFace],{wide,tall}=shapeOf(v);
+ const head=keyPart==='head',r=head?sp.r*1.25:Math.max(14,sp.r*.2);
+ const [lx,ly]=head?[0,0]:CUE_SPOT[PART_PARAM[keyPart]];
+ const x=sp.x+lx*sp.r/100*wide,y=sp.y+ly*sp.r/100*tall;
+ ring(g,x,y,r);
+ const name=t('part.'+keyPart),note=clock-keyAt<1.5?keyNote:'';
+ let label=name;
+ if(note==='only')label=t('onlyPart',{part:name});
+ else if(note)label+=' · '+(note==='↔'||note==='↕'?note:t('locked',{part:t('part.'+note)}));
+ if(partLabel.textContent!==label)partLabel.textContent=label;
+ partLabel.classList.toggle('active',clock-keyAt<.25);
+ partLabel.style.left=clamp(x,85,W-85)+'px';
+ partLabel.style.top=(head?y-r+14:y+r+14)+'px';
+}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // ---- Classic: the four rounds, unchanged rules (sim.js).
@@ -139,15 +199,23 @@ function local(px,py,spot,p){const {wide,tall}=shapeOf(p);return {x:(px-spot.x)/
 // visible stroke wins over the eyes or the head under it.
 function browNear(q,v){const base=-44-v.o*12-v.b*13,mid=base-3+(v.b<0?-v.b*6:0),ax=Math.abs(q.x);return ax>=12&&ax<=52&&Math.abs(q.y-mid)<=10;}
 function grabAt(px,py){const spots=faceSpots();const face=spots.length===2&&px>cx?1:0;const v=springs?.[face]?.p??b.faces[face];const q=local(px,py,spots[face],v);const part=b.open.includes('b')&&browNear(q,v)?'brow':partAt(q.x,q.y,b.open);return {face,part};}
-const COLD_MOVE=10;let grabJoy=null,springs=null,pull=null,lastPart=null,strip=[],leftAt=-9,laughAt=-9,sneezeAt=-9,swungAt=-9;
+const COLD_MOVE=10;let grabJoy=null,springs=null,pull=null,lastPart=null,strip=[],laughAt=-9,sneezeAt=-9,swungAt=-9;
 function tickBooth(){
  let inp={active:false};
+ const pausePatience=untimed()||pauseOnArrow();
  // A press is a new grab even when a release and a press fall between two ticks (review 2026-12-07 F8).
- if(pad.touch!==grabJoy){if(grabJoy&&b.grab)b={...b,grab:null};grabJoy=pad.touch;}
+ if(pad.touch!==grabJoy){if(b.grab)b={...b,grab:null};grabJoy=pad.touch;}
  if(pad.touch){if(!down||down.id!==pad.touch.id||down.joy!==pad.touch)down={id:pad.touch.id,joy:pad.touch,x:pad.touch.ox,y:pad.touch.oy};if(!down.grab)down.grab=grabAt(down.x,down.y);inp={active:true,part:down.grab.part,face:down.grab.face,dx:(pad.touch.x-down.x)/REACH,dy:(pad.touch.y-down.y)/REACH};}
- // A held arrow starts slow and is at full speed after half a second: a 0.4 s press used to overshoot (2026-12-15 playtest).
- else if(keys.size){keyHeld+=DT;const v=DT*.8*(.3+.7*Math.min(1,keyHeld/.5));keyTravel.x+=((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*v;keyTravel.y+=((keys.has('ArrowDown')?1:0)-(keys.has('ArrowUp')?1:0))*v;inp={active:true,part:keyOpen().includes(keyPart)?keyPart:'head',face:Math.min(keyFace,b.faces.length-1),dx:keyTravel.x,dy:keyTravel.y};}
- else{keyHeld=0;keyTravel={x:0,y:0};if(down&&!pad.touch)down=null;}
+ // An arrow moves relative to the current face. Each tap keeps its own part and twin.
+ // After the initial step, a held key continues on the existing acceleration curve.
+ else if(presses.length||keys.size){
+  if(keys.size)keyHeld+=DT;
+  const v=keyHeld<.25?0:DT*.8*(.3+.7*Math.min(1,keyHeld/.5));
+  const move=presses.shift()??{part:keyPart,face:keyFace,dx:(keys.has('ArrowRight')-keys.has('ArrowLeft'))*v,dy:(keys.has('ArrowDown')-keys.has('ArrowUp'))*v};
+  inp={active:true,...move};
+  b={...b,grab:null};
+ }else down=null;
+ if(pausePatience)inp.pausePatience=true;
  // Cold open: a bare tap is not a move. The first sitter waits for a press that travels COLD_MOVE px, or an arrow key.
  if(pending&&inp.active&&pad.touch&&Math.hypot(pad.touch.x-down.x,pad.touch.y-down.y)<COLD_MOVE)inp={active:false};
  if(pending&&inp.active){runOpen=true;recStart(pending);pending=false;}
@@ -155,25 +223,18 @@ function tickBooth(){
  // Twins to one face (or back): the held finger belonged to a face that is gone, so the gesture ends (review 2026-12-07 F1).
  if(b.faces.length!==before.faces.length){pad.drop();down=null;pull=null;b={...b,grab:null};}
  // A new sitter starts neutral: an arrow still held from the last one lets go, and the next press starts over.
- if(b.index!==before.index||b.ri!==before.ri){keyPart='head';keyFace=0;}
- if(!pad.touch&&keys.size&&(b.index!==before.index||b.ri!==before.ri)){keys.clear();keyHeld=0;keyTravel={x:0,y:0};b={...b,grab:null};}
- // Keys: travel stops at the face's limits, so a reversal moves the face at once (F9).
- if(!pad.touch&&keys.size&&b.grab&&b.phase==='play')keyLimit(b);
+ if(b.index!==before.index||b.ri!==before.ri){resetSelection();resetArrows();keyTip.update();if(!pad.touch)b={...b,grab:null};}
  if(b.grab&&b.phase==='play'&&b.faces.length===before.faces.length){lastPart=b.grab.part;let moved=0;for(const k of PARAMS)moved+=Math.abs(b.faces[b.grab.face][k]-before.faces[b.grab.face][k]);
   if(moved>.004&&clock-lastTone>.07){const stretch=PARAMS.reduce((a,k)=>a+Math.abs(b.faces[b.grab.face][k]),0);tone(260+stretch*90+(b.grab.part==='head'?0:120),.07,.02,40,'sine');lastTone=clock;}}
  const shot=b.shots.length>before.shots.length?b.shots[b.shots.length-1]:null;
  if(!before.sneezed&&b.sneezed&&b.phase==='play'){sneezeAt=clock;shake=calm?0:9;buzz(60);snd.noise(.22,.09,1400);tone(620,.12,.04,-380,'sine');const sp=faceSpots(b);spray(cx,sp[0].y-sp[0].r*1.15);rec.event('sneeze',{rung:b.ri+1});}
  if(b.targets[b.index]?.mod==='swing'&&b.phase==='play'&&swingSide(b)!==swingSide(before)&&before.phase==='play'){swungAt=clock;tone(440,.1,.035,-160,'sine');setTimeout(()=>{if(mode==='play')tone(330,.12,.035,140,'sine');},90);}
  if(shot&&!shot.missed){buzz(25);flash=1;shake=calm?0:5;const sp=faceSpots(before);burst(sp[0].x,sp[0].y,26);snd.noise(.065,.07,2200);tone(880,.18,.06);if(b.streak>1)tone(520+b.streak*90,.14,.04,160);if(shot.mod==='laugh'){laughAt=clock;[0,1,2,3].forEach(i=>setTimeout(()=>{if(mode==='play')tone(520-i*30,.08,.05,-60,'square');},i*120));}strip.push({...shot,at:clock});coldBar(false);if(b.shots.filter(x=>!x.missed).length===1)rec.event('first-photo',{age:shot.age});}
- if(shot&&shot.missed){buzz([40,60,40]);leftAt=clock;tone(330,.16,.045,-120);setTimeout(()=>{if(mode==='play')tone(220,.22,.045,-80);},150);strip.push({...shot,at:clock});}
+ if(shot&&shot.missed){coldBar(false);buzz([40,60,40]);tone(330,.16,.045,-120);setTimeout(()=>{if(mode==='play')tone(220,.22,.045,-80);},150);strip.push({...shot,at:clock});}
  if(before.phase==='photo'&&b.phase!=='photo'&&!calm)boing(.7);
  if(b.results.length>before.results.length){const r=b.results[b.results.length-1];rec.event('rung-cleared',{rung:b.ri+1,kind:r.rung,photos:r.photos,of:r.of,score:r.score});}
  if(b.phase==='done')boothEnd();
 }
-function keyLimit(st){const gr=st.grab,mir=st.targets[st.index]?.mod==='mirror'?-1:1;
- const lim=(v0,sign,from,cur)=>{const a=from+(-1-v0)/(sign*mir),c=from+(1-v0)/(sign*mir);return clamp(cur,Math.min(a,c),Math.max(a,c));};
- if(gr.part==='head'){keyTravel.x=lim(gr.from.w,1,gr.dx,keyTravel.x);keyTravel.y=lim(gr.from.o,1,gr.dy,keyTravel.y);}
- else{const k=PART_PARAM[gr.part];if(st.open.includes(k))keyTravel.y=lim(gr.from[k],gr.part==='nose'?1:-1,gr.dy,keyTravel.y);keyTravel.x=gr.dx;}}
 function boing(v=1){if(game==='classic'||mode!=='play')return;tone(180,.22,.05*v,260,'sine');}
 function tick(){if(mode!=='play')return;if(game==='classic')tickClassic();else tickBooth();}
 
@@ -268,7 +329,8 @@ function background(){g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);g.c
 function draw(){background();
  if((mode==='play'||mode==='paused')&&game==='classic'&&s)drawClassic();
  if((mode==='play'||mode==='paused')&&game!=='classic'&&b)drawBooth();
- if(mode==='play'&&game!=='classic'&&b&&b.phase==='play'&&(keyFocus(canvas)||keyUsed))keyRing();
+ partLabel.hidden=!(mode==='play'&&game!=='classic'&&b?.phase==='play'&&(keyFocus(canvas)||keyUsed));
+ if(!partLabel.hidden)keyRing();
  for(const p of particles){g.save();g.globalAlpha=Math.min(1,p.life);g.translate(p.x,p.y);if(p.dot)ellipse(g,0,0,3,3,p.color);else{g.rotate(p.rot+clock*3);rounded(g,-3,-5,6,10,2,p.color);}g.restore();}if(flash>0&&!calm){g.fillStyle=`rgba(255,249,224,${flash*.6})`;g.fillRect(0,0,W,H);}/* reduced motion: no full-screen shutter flash; the photo strip shows the shot */
 }
 function drawClassic(){const config=LEVELS[s.level],target=s.targets[Math.min(s.index,s.targets.length-1)];text(g,t('round',{n:s.level+1}),cx-145*unit,top+36,14,'#bcd4cf','left');text(g,t.count('photos',allShots.length+s.shots.length),cx-145*unit,top+58,14,'#8daeb0','left');
@@ -296,7 +358,7 @@ function drawBooth(){const state=b,ri=state.ri,rung=state.rung,color=rungColor(r
  // Sitter dots: taken, missed, now, to come.
  for(let i=0;i<state.targets.length;i++){const r0=state.shots.filter(x=>x.ri===state.ri&&x.rung===rung.id&&x.index===i);const sh=r0[r0.length-1];const dx=cx+60*unit+i*16;ellipse(g,dx,top+54,5,5,sh?(sh.missed?'#f68e7f':'#d9f681'):i===state.index?'#fff6e4':'#ffffff22');}
  const py=top+80+70*unit,pw=(twins?92:112)*unit,ph=(twins?110:132)*unit;
- const patience=state.phase==='play'?clamp(1-state.age/rung.patience,0,1):1;const fidget=patience<.35&&!calm?Math.sin(clock*18)*.04*(1-patience/.35):0;
+ const patience=state.phase==='play'?clamp(1-(state.patienceAge??state.age)/rung.patience,0,1):1;const fidget=patience<.35&&!calm?Math.sin(clock*18)*.04*(1-patience/.35):0;
  if(state.phase==='next'){drawIntro(state);return;}
  // The portrait(s).
  const visible=portraitVisible(state),leaving=state.phase==='leave'?state.phaseTime/.8:0;
@@ -322,18 +384,23 @@ function drawBooth(){const state=b,ri=state.ri,rung=state.rung,color=rungColor(r
  // Patience: the bar under the portrait drains; the sitter fidgets when it is low; at zero the sitter leaves.
  // It and the mood's name are drawn after the faces: a tall hat covered both (2026-12-15 playtest).
  const names=()=>{if(target.mod!=='laugh'&&leaving===0)for(const pt of portraits)text(g,t('face.'+pt.name).toLocaleUpperCase(lang()),pt.x,py+ph/2+14*unit,12,'#c2d8d1');
- const barY=py+ph/2+(target.mod==='laugh'?30:28)*unit;rounded(g,cx-60*unit,barY,120*unit,5,3,'#ffffff18');rounded(g,cx-60*unit,barY,120*unit*patience,5,3,patience<.35?'#f68e7f':'#f8c96d');
+ const barY=py+ph/2+(target.mod==='laugh'?30:28)*unit;
+ if(state.phase==='leave')return;
+ if(untimed()){text(g,t('untimed'),cx,barY+3,12,'#f8c96d');return;}
+ rounded(g,cx-60*unit,barY,120*unit,5,3,'#ffffff18');rounded(g,cx-60*unit,barY,120*unit*patience,5,3,patience<.35?'#f68e7f':'#f8c96d');
  // The bar is named until two runs have been finished on this device (2026-12-14 playtest: nothing said it was a timer).
- if((save.runs||0)+(boothSave.runs||0)<2&&state.phase==='play')text(g,t('patience'),cx+66*unit,barY+3,11,'#ffffffaa','left');};
- if(state.phase==='leave')text(g,t('leftEarly'),cx,py,22,'#f68e7f');
+ if(pauseOnArrow()&&state.phase==='play')text(g,t('stopped'),cx+66*unit,barY+3,11,'#f8c96d','left');
+ else if((save.runs||0)+(boothSave.runs||0)<2&&state.phase==='play')text(g,t('patience'),cx+66*unit,barY+3,11,'#ffffffaa','left');};
+ if(state.phase==='leave'){rounded(g,cx-78,py-20,156,40,12,'#102a32');text(g,t('timedOut'),cx,py,20,'#f68e7f');}
  // The face(s).
  const spots=faceSpots(state),lk=likeness(state),tol=tolOf(state),err=errorOf(state);const near=target.mod!=='laugh'&&err<=tol;
  spots.forEach((sp,i)=>{g.save();g.translate(sp.x,sp.y);g.scale(sp.r/100,sp.r/100);if(shake)g.translate(Math.sin(clock*80)*shake,Math.cos(clock*70)*shake);ellipse(g,0,112,96,12,'#061d2830');
   const ring=target.mod==='laugh'?Math.min(1,state.laugh):clamp(state.held/rung.hold,0,1);g.strokeStyle=near?'#d9f681':'#ffffff17';g.lineWidth=3;g.beginPath();g.arc(0,0,122,0,Math.PI*2);g.stroke();if(ring>0){g.lineWidth=7;g.strokeStyle='#d9f681';g.beginPath();g.arc(0,0,122,-Math.PI/2,-Math.PI/2+Math.PI*2*ring);g.stroke();}
   const v=springs?.[i]?.p??state.faces[i];let look={x:0,y:-120};if(pad.touch){const q=local(pad.touch.x,pad.touch.y,sp,v);look=q;}
   const laughNow=clock-laughAt<1.4?1:0;const mine=i===1?target.name2:target.name;face(g,0,0,100,v,skinOf(mine,color),{dress:lookOf(mine),look,pull:pull&&pull.face===i&&pull.part?{part:pull.part,x:pull.x,y:pull.y}:null,laugh:laughNow});
-  // After a while without a match, the part furthest off gets a pulsing ring and an arrow showing which way.
-  if(state.phase==='play'&&target.mod!=='laugh'&&(state.age>2.5||state.sneezed)&&!near&&visible){const goal=targetNow(state,i);let worst=null,size=0;for(const k of PARAMS){const e=Math.abs(state.faces[i][k]-goal[k]);if(e>size){size=e;worst=k;}}if(worst&&size>tol)drawCue(worst,goal[worst]-state.faces[i][worst],v,target.mod==='mirror');}
+  // Show the booth's grab cue immediately. Keep memory faces, Daily and Encore on their original schedule.
+  const cueNow=game==='booth'&&target.mod!=='memory';
+  if(state.phase==='play'&&target.mod!=='laugh'&&(cueNow||state.age>2.5||state.sneezed)&&!near&&visible){const goal=targetNow(state,i);let worst=null,size=0;for(const k of PARAMS){const e=Math.abs(state.faces[i][k]-goal[k]);if(e>size){size=e;worst=k;}}if(worst&&size>tol)drawCue(worst,goal[worst]-state.faces[i][worst],v,target.mod==='mirror');}
   // A part that just opened pulses for the first sitter of its rung.
   if(state.phase==='play'&&state.index===0&&state.age<3&&rung.unlock.length&&rung.unlock[0]!=='w'&&rung.unlock[0]!=='o'){const k=rung.unlock[0];drawCue(k,0,v,false,true);}
   g.restore();});
@@ -341,8 +408,18 @@ function drawBooth(){const state=b,ri=state.ri,rung=state.rung,color=rungColor(r
  // Likeness meter: how close, with the line a photo needs.
  const my=spots[0].y+(twins?82:132)*unit,mw=200*unit;rounded(g,cx-mw/2,my,mw,10,5,'#ffffff18');rounded(g,cx-mw/2,my,mw*lk,10,5,near||target.mod==='laugh'&&lk>.9?'#d9f681':lk>.5?'#f8c96d':'#f68e7f');if(target.mod!=='laugh'){g.fillStyle='#fff6e4';g.fillRect(cx-mw/2+mw*2/3-1,my-4,2,18);}
  text(g,target.mod==='laugh'?t('pullFaces'):`${t('likeness')} ${Math.round(lk*100)}%`,cx-mw/2,my+24,11,'#bcd4cf','left');text(g,near?(state.phase==='photo'?t('gotIt'):t('holdIt')):state.phase==='photo'?t('gotIt'):'',cx+mw/2,my+24,13,'#d9f681','right');
- // The strip: the photos so far, newest on the right; a missed sitter is an empty frame.
- const sy=H-bottom-48,shown=strip.slice(-7);shown.forEach((sh,i)=>{const age=clock-sh.at;const fly=calm?1:clamp(age/.45,0,1);const x=cx+(i-(shown.length-1)/2)*48;const y=sy+(1-fly)*(spots[0].y-sy);g.save();g.translate(x,y);g.rotate((i%2?1:-1)*.06);rounded(g,-20,-25,40,50,3,sh.missed?'#ffffff22':'#fff9eb');if(!sh.missed){rounded(g,-16,-21,32,32,2,'#d5e4d4');face(g,0,-5,12,sh.faces[0],skinOf(sh.name,rungColor(Math.max(0,RUNGS.findIndex(r=>r.id===sh.rung)))),{dress:lookOf(sh.name)});text(g,String(sh.points),0,18,9,'#5a6b6b');}g.restore();});
+ // Keep the strip above the keyboard guide, including after a first miss.
+ const guide=keyTip.el.classList.contains('assist')?0:keyTip.el.offsetHeight;
+ const sy=H-bottom-Math.max(48,guide+34),shown=strip.slice(-7);
+ shown.forEach((sh,i)=>{
+  const age=clock-sh.at,fly=calm?1:clamp(age/.45,0,1);
+  const x=cx+(i-(shown.length-1)/2)*48,y=sy+(1-fly)*(spots[0].y-sy);
+  g.save();g.translate(x,y);g.rotate((i%2?1:-1)*.06);
+  rounded(g,-20,-25,40,50,3,sh.missed?'#f68e7f':'#fff9eb');
+  if(sh.missed){text(g,'×',0,-6,26,'#102a32');text(g,t('missed'),0,13,11,'#102a32');}
+  else{rounded(g,-16,-21,32,32,2,'#d5e4d4');face(g,0,-5,12,sh.faces[0],skinOf(sh.name,rungColor(Math.max(0,RUNGS.findIndex(r=>r.id===sh.rung)))),{dress:lookOf(sh.name)});text(g,String(sh.points),0,18,9,'#5a6b6b');}
+  g.restore();
+ });
  if(pad.touch&&!calm){const p=pad.touch;ellipse(g,p.x,p.y,10,10,'#fff6');}
 }
 // A ring on a part and an arrow for the way to pull it (part directions as in booth.js; mirror flips them).
@@ -353,7 +430,10 @@ function drawCue(k,need,v,mirror,pulse=false){const [x,y,axis]=CUE[k];const pa=p
 // Between rungs: the next rung's name, with what is new shown on a small face.
 function drawIntro(state){const nextI=state.ri+1;const done=nextI>=state.rungs.length;const r=done?null:state.rungs[nextI];const u=clamp(state.phaseTime/.25,0,1);const res=state.results[state.results.length-1];
  g.save();g.globalAlpha=u;const title=done?t('rung.done'):r.id==='encore'?t('encoreHud',{n:r.n}):t('rung.'+r.id);text(g,title,cx,cy-10*unit,28*unit,'#fff6e4');if(r&&r.id==='encore')text(g,t(r.mod?'rung.'+r.mod:'encorePlain'),cx,cy+56*unit,18,'#f8c96d');
- if(res)text(g,`${res.photos} / ${res.of} · +${res.score}`,cx,cy+28*unit,16,'#d9f681');
+ if(res&&game==='booth'){
+  rounded(g,cx-142,cy+28*unit-16,284,32,12,'#102a32');
+  text(g,t('result',{n:state.ri+1,...res}),cx,cy+28*unit,16,res.photos?'#d9f681':'#f68e7f');
+ }else if(res)text(g,`${res.photos} / ${res.of} · +${res.score}`,cx,cy+28*unit,16,'#d9f681');
  if(r&&!done){const demo={...neutral()};const ph=Math.sin(state.phaseTime*5);const k=r.unlock[0];if(k){demo[k]=ph*.8;}else if(r.mod==='mirror'){demo.w=ph*.7;}else if(r.mod==='twins'){demo.o=ph*.6;}g.save();g.translate(cx+(r.mod==='twins'?-50*unit:0),cy+120*unit);g.scale(.62*unit,.62*unit);face(g,0,0,100,demo,rungColor(nextI));if(k&&k!=='w'&&k!=='o')drawCue(k,0,demo,false,true);g.restore();if(r.mod==='twins'){g.save();g.translate(cx+50*unit,cy+120*unit);g.scale(.62*unit,.62*unit);face(g,0,0,100,{...demo,o:-demo.o},rungColor(nextI+1));g.restore();}}
  g.restore();}
 function drawHero(){const c=$('hero'),q=c.getContext('2d');c.width=600;c.height=320;photo(q,120,165,150,190,{p:{w:-.6,o:.5,e:.9,n:-.5,m:.3},dress:LOOKS.bunny},LOOKS.bunny.skin,-.17);photo(q,465,166,150,190,{p:{w:.6,o:-.5,b:-.8,m:-.6},dress:LOOKS.grumpy},colors[1],.16);photo(q,300,150,170,218,{p:{w:.2,o:.8,b:.8,l:.6},dress:LOOKS.surprised},colors[0],-.035);}
