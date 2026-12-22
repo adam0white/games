@@ -78,6 +78,13 @@ Wildcard: **Ticking bells** (pause card; `night-bells:set:tick`, off by default)
 
 Measured: nothing here changes a rule, so the bots cannot rank these choices. `bots.mjs` is byte-identical to main's output (0 failed; careful 768/768; delayed-response wins by night unchanged).
 
+Review fixes (2026-12-22, nine findings and four weak checks, each with a check step):
+- The run of days counts a won daily for its own UTC day and judges it against that day, so a peal begun before 00:00 and finished after it follows yesterday's (it saved 1). A record dated ahead of the clock counts as absent and keeps its `best`.
+- A card says a run of days or "a new best" only after the write was read back; otherwise it shows what is stored.
+- `padKey` clears on pause, blur and a hidden page (a key let go on a hidden pad left assistive clicks dead). The card focuses its main button once, only while focus is on the page or the play surface.
+- Ticking bells ticks only for the bell whose turn it is on an ordered night; the setting follows another tab; the silent preview tone is gone. The menu lists are rebuilt only when the UTC day changed.
+- Checks: slow daily with no `?day=`; the jar read from the canvas; exact tick count; the share line from the saved best after a loss and a lost replay.
+
 ### Tried and dropped
 
 - A line on a first daily win asking the player back tomorrow: the kit's "new daily in n hours" line already says it, and the Turkish card ran long at 320x568.

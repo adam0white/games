@@ -89,18 +89,26 @@ function storeMore() {
 }
 // Days in a row the daily peal was rung (won, at normal speed), by UTC day. `night-bells:streak` {v:1, day, n, best}.
 const dayBefore = day => utcDay(new Date(Date.parse(day + 'T00:00:00Z') - 864e5));
-function streakNow() {
+// The run as it stands on UTC day `on`. A record dated ahead of the clock (a device whose clock was wrong) counts as absent,
+// so it never blocks a win; its `best` is kept (review 2026-12-22).
+function streakOn(on) {
   const d = readJson(STREAK);
   if (!(d?.v === 1 && validDay(d.day) && Number.isInteger(d.n) && d.n > 0)) return { n: 0, best: 0, day: '' };
-  const now = utcDay(), live = d.day === now || d.day === dayBefore(now);
-  return { n: live ? d.n : 0, best: Math.max(Number.isInteger(d.best) ? d.best : 0, d.n), day: d.day };
+  const best = Math.max(Number.isInteger(d.best) ? d.best : 0, d.n);
+  if (d.day > utcDay()) return { n: 0, best, day: '' };
+  return { n: d.day === on || d.day === dayBefore(on) ? d.n : 0, best, day: d.day };
 }
+const streakNow = () => streakOn(utcDay());
+// A won daily counts for its own day, the day the run was started for, and is judged against that day: a peal begun
+// before 00:00 UTC and finished after it still follows yesterday's. Returns the run to show: the new count only when the
+// write was read back, else what is stored.
 function streakWin(day) {
-  const d = streakNow();
-  if (d.day >= day) return d.n; // this day, or a later one, is already counted
+  const d = streakOn(day);
+  if (d.day >= day) return streakNow().n; // this day, or a later one, is already counted
   const n = d.day === dayBefore(day) ? d.n + 1 : 1;
   writeJson(STREAK, { v: 1, day, n, best: Math.max(d.best, n) });
-  return n;
+  const kept = readJson(STREAK);
+  return kept?.day === day && kept.n === n ? n : streakNow().n;
 }
 // The longest unbroken run of true rings at normal speed, any mode. `night-bells:records` {v:1, combo}.
 const comboBest = () => { const d = readJson(RECORDS); return d?.v === 1 && Number.isInteger(d.combo) && d.combo > 0 ? d.combo : 0; };
@@ -151,7 +159,8 @@ const set = typeof choices === 'function' ? choices('night-bells', { bells: { va
 let slow = false;
 // Wildcard (2026-12-22): Ticking bells. A soft tick at the top of every swing a bell may ring on, so the beat can be heard
 // as well as seen. A setting, off by default (`night-bells:set:tick`); it changes no rule, and the run's record carries it.
-let tickOn = set.get('tick') === 'on';
+const TICK = 'night-bells:set:tick';
+let tickOn = set.get('tick') === 'on', padKey = false, byKey = false;
 const ticking = () => tickOn;
 // The speed this page is showing (the menu button and its practice line). Every start uses it as it is at the press, so
 // a run is never scored under a card that promised practice. It follows another tab's change (`storage`, and a look at
@@ -163,10 +172,14 @@ function syncBells() {
   if ((v !== 'slow' && v !== 'normal') || v === shown) return;
   shown = v; if (mode === 'menu') drawMenu(); else labels();
 }
-// A menu left open past 00:00 UTC shows the new day's peal and run of days when the page comes back.
-function syncDay() { if (mode !== 'menu') return; selectDay(); drawMenu(); }
-addEventListener('storage', e => { if (!e.key || e.key === BELLS) syncBells(); });
-addEventListener('visibilitychange', () => { syncBells(); syncDay(); }); addEventListener('pageshow', () => { syncBells(); syncDay(); });
+// The ticking setting follows another tab the same way, so the button never disagrees with what a run does.
+function syncTick() { const v = read(TICK); if ((v !== 'on' && v !== 'off') || (v === 'on') === tickOn) return; tickOn = v === 'on'; labels(); }
+// A menu left open past 00:00 UTC shows the new day's peal and run of days when the page comes back. The same day
+// rebuilds nothing: a rebuilt list would drop keyboard focus from its buttons.
+function syncDay() { if (mode !== 'menu' || (asked || utcDay()) === today) return; selectDay(); drawMenu(); }
+addEventListener('storage', e => { if (!e.key || e.key === BELLS) syncBells(); if (!e.key || e.key === TICK) syncTick(); });
+addEventListener('visibilitychange', () => { padKey = false; syncBells(); syncTick(); syncDay(); }); addEventListener('pageshow', () => { syncBells(); syncTick(); syncDay(); });
+addEventListener('blur', () => { padKey = false; });
 let running = false;
 function recStart(level, endless) { running = true; rec.start({ ...set.snapshot(), bells: slow ? 'slow' : 'normal', pace: slow ? SLOW : 1, level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
 function recEnd(outcome, extra) {
@@ -230,13 +243,13 @@ function start(level, endless, isDaily, pace) {
   picture = null;
   const seed = isDaily ? dayNumber(today) : Number(query.get('seed')) || ((save.tries + 1) * 9137);
   s = isDaily ? create(1, seed, false, dailySpec(today)) : create(level, seed, endless);
-  slow = pace === 'slow'; rangSlow = false; tickOn = set.get('tick') === 'on'; runCombo = 0; lowSeen = [false, false, false]; apexAt = [];
+  slow = pace === 'slow'; rangSlow = false; syncTick(); runCombo = 0; lowSeen = [false, false, false]; apexAt = [];
   if (!slow) { save.tries++; store(); }
   queue = []; activePointer = null; fx = []; strikes = []; burst = 0; accumulator = 0; ropeFlash = 0; pops.fill(0); last = performance.now();
   snd.unlock(); snd.release(); startSong();
   recStart(s.level, !!endless); show('play'); layout();
 }
-function pause() { if (mode !== 'play') return; queue = []; activePointer = null; accumulator = 0; snd.hold(); show('paused'); }
+function pause() { if (mode !== 'play') return; padKey = false; queue = []; activePointer = null; accumulator = 0; snd.hold(); show('paused'); }
 function resume() {
   if (mode !== 'paused') return; queue = []; last = performance.now(); accumulator = 0; snd.unlock(); snd.release(); show('play');
   if (save.sound && musicOn && songRun !== s) startSong();
@@ -321,7 +334,8 @@ function finish() {
   if (!slow && runCombo >= 3) {
     const was = comboBest();
     if (runCombo > was) writeJson(RECORDS, { v: 1, combo: runCombo });
-    extra.push(t('runLine', { n: runCombo }) + (!was ? '' : ' · ' + (runCombo > was ? t('runNew') : t('runBest', { n: was }))));
+    const kept = comboBest(); // "a new best" only when the write was read back; else the stored best
+    extra.push(t('runLine', { n: runCombo }) + (!was ? '' : ' · ' + (runCombo > was && kept === runCombo ? t('runNew') : t('runBest', { n: kept }))));
   }
   $('endMore').hidden = !extra.length; $('endMore').textContent = extra.join('\n');
   const why = $('endWhy'); why.hidden = s.won || s.endless;
@@ -338,7 +352,8 @@ function finish() {
   $('toast').hidden = true;
   if (s.won) { chime(-1); playTune(); buzz([25, 50, 25, 50, 60]); } else buzz([70, 50, 70]);
   // A run played by keys: the card's main button takes focus once the last key press has passed.
-  if (byKey) { const run = s; setTimeout(() => { if (s === run && mode === 'end') $('next').focus({ preventScroll: true }); }, 700); }
+  // Once, and only while focus is still on the page or the play surface: a control the player has moved to keeps it.
+  if (byKey) { const run = s; setTimeout(() => { const a = document.activeElement; if (s === run && mode === 'end' && (!a || a === document.body || a === cv || a.classList?.contains('pad'))) $('next').focus({ preventScroll: true }); }, 700); }
   if (isDaily && !slow) {
     const run = s;
     makePicture().then(p => { if (s === run) picture = p; });
@@ -440,7 +455,7 @@ $('next').onclick = () => {
 };
 $('pace').onclick = () => { const pace = slow ? 'normal' : 'slow'; setBells(pace); again(pace); };
 $('bells').onclick = () => setBells(shown === 'slow' ? 'normal' : 'slow');
-$('tick').onclick = () => { tickOn = !tickOn; set.set('tick', tickOn ? 'on' : 'off'); labels(); if (ticking()) { snd.unlock(); tickSound(0); } };
+$('tick').onclick = () => { tickOn = !tickOn; set.set('tick', tickOn ? 'on' : 'off'); labels(); }; // no preview: the pause card holds the sound
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
 for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
@@ -450,11 +465,11 @@ const learning = () => mode === 'play' && !s.endless && !s.daily && s.level === 
 function tap(i) { if (mode !== 'play' || i >= s.bells.length || s.bells[i].free || queue.length) return; queue.push(i); snd.unlock(); }
 // Space or Enter on a focused pad rings as the key goes down, once. Before, on a night of two or three bells Space on a
 // focused pad rang only when the key came up (the button's click), late by the length of the press.
-let padKey = false, byKey = false;
 for (let i = 0; i < 3; i++) {
   $('pad'+i).addEventListener('pointerdown', e => { e.preventDefault(); byKey = false; if (!e.isPrimary || activePointer !== null) return; activePointer = e.pointerId; tap(i); });
   $('pad'+i).addEventListener('keydown', e => { if (e.key !== ' ' && e.key !== 'Enter') return; e.preventDefault(); padKey = true; byKey = true; if (!e.repeat) tap(i); });
   $('pad'+i).addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') setTimeout(() => { padKey = false; }); });
+  $('pad'+i).addEventListener('blur', () => { padKey = false; }); // a key let go after the pad lost focus or was hidden sends no keyup here
   $('pad'+i).addEventListener('click', e => { if (e.detail === 0 && !padKey) tap(i); });
 }
 cv.addEventListener('pointerdown', e => {
@@ -534,7 +549,8 @@ function update() {
   });
   if (ticking()) s.bells.forEach((b, i) => {
     const k = Math.floor(b.phase / Math.PI);
-    if (apexAt[i] !== undefined && k > apexAt[i] && !b.free && (b.side === undefined || ((k % 2) + 2) % 2 === b.side)) tickSound(i);
+    // Only a top the rules would let this bell ring on: its side on a handstroke night, its turn on an ordered one.
+    if (apexAt[i] !== undefined && k > apexAt[i] && !b.free && (b.side === undefined || ((k % 2) + 2) % 2 === b.side) && (!s.order || orderAhead(s) === i)) tickSound(i);
     apexAt[i] = k;
   });
   if (s.endless && !slow && s.score > save.best) { save.best = Math.floor(s.score); store(); }
