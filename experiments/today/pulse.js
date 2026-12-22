@@ -7,6 +7,8 @@
 // A pulse from before 2026-12-01 has no people and counts bests in today: the page then shows no count.
 // Names are cleaned by the server and still go into the page as text only: nothing here sets innerHTML.
 // model() never throws on a bad shape; render functions take the document, so a check can pass a stand-in.
+import { utcDay } from './dailies.js';
+
 export const PULSE_URL = '/lab-api/pulse';
 // The boards this site shows, in this order, and where each one is played. Other ids (retired boards) are left out.
 // Sling's board is its daily one since 2026-11-30 (sling-daily); the old all-time 'sling' board is no longer in the pulse.
@@ -41,10 +43,37 @@ export function model(pulse, now = Date.now()) {
 // A people count is shown only from PEOPLE_MIN up; a pulse without the server's people line shows none.
 const counted = n => Number.isInteger(n) && n >= PEOPLE_MIN;
 
+// Back can fire both pageshow and visibilitychange. Share the read, including its retry,
+// but never let an older day or club list overwrite a newer one.
+export function scoreRefresh(read, show) {
+  let pending;
+  return (codes = []) => {
+    const day = utcDay(), key = [day, ...codes].join(':');
+    if (pending?.key === key) return pending.promise;
+    const promise = read(codes).then(result => {
+      if (pending?.promise === promise && day === utcDay()) show(result);
+    }).finally(() => { if (pending?.promise === promise) pending = null; });
+    pending = { key, promise };
+    return promise;
+  };
+}
+
+export function onScoreReturn(doc, refresh) {
+  doc.defaultView.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+  doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') refresh(); });
+  doc.defaultView.addEventListener('online', () => refresh());
+}
+
 export async function fetchPulse(fetcher = globalThis.fetch, ms = 4000) {
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms);
-  try { const res = await fetcher(PULSE_URL, { signal: stop.signal, headers: { accept: 'application/json' } }); return res.ok ? await res.json() : null; }
-  catch { return null; } finally { clearTimeout(timer); }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms);
+    try {
+      const res = await fetcher(PULSE_URL, { signal: stop.signal, headers: { accept: 'application/json' } });
+      if (res.ok) return await res.json();
+      if (res.status < 500) return null;
+    } catch { /* retry a failed read once */ } finally { clearTimeout(timer); }
+  }
+  return null;
 }
 
 // "3 min ago", in the page's language.
