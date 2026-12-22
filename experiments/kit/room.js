@@ -126,17 +126,45 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
 // 'closed': this seat was opened in another tab. 'full': two phones are in the room already.
 // The seat key lives in sessionStorage (`kit-relay:<game>:<code>`), so two tabs are two seats, and a phone whose old
 // socket the server still holds takes its own seat back instead of finding the room full.
+// A duplicated tab copies sessionStorage, key included, and would take the seat from the tab still playing (lab-b6r). So a
+// page that finds a key already stored first asks this browser's other tabs who holds it: an answer means 'closed' here and
+// the other tab plays on; no answer within `askMs` (a reload, or no BroadcastChannel) and it connects as before.
 export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = () => {}, Socket = globalThis.WebSocket, where = globalThis.location,
-  store = (() => { try { return globalThis.sessionStorage; } catch { return null; } })(), timers = globalThis, firstTries = 3, laterTries = 6 }) {
+  store = (() => { try { return globalThis.sessionStorage; } catch { return null; } })(), timers = globalThis, firstTries = 3, laterTries = 6,
+  Channel = globalThis.BroadcastChannel, askMs = 200 }) {
+  let channel = null, asking = false, hidden = false; // hidden: this document is being left (pagehide), so it holds nothing
   let socket = null, epoch = 0, code = '', key = '', tries = 0, timer = null, wanted = false, wasLive = false, peer = false, status = 'off';
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
   const setPeer = here => { if (here !== peer) { peer = here; onPeer(here); } };
   function close() { epoch++; timers.clearTimeout(timer); const old = socket; socket = null; if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch {} } }
+  const away = () => { hidden = true; }, back = () => { hidden = false; };
+  function hush() { asking = false; const old = channel; channel = null; if (old) { old.onmessage = null; try { old.close(); } catch {} } }
   function stop(status) {
-    wanted = false;
+    wanted = false; hush();
     globalThis.document?.removeEventListener?.('visibilitychange', wake);
     globalThis.removeEventListener?.('online', wake);
+    globalThis.removeEventListener?.('pagehide', away);
+    globalThis.removeEventListener?.('pageshow', back);
     close(); setPeer(false); say(status);
+  }
+  // Answers other tabs that ask for this seat key, and, when `ask`, asks them first and connects only if none answers.
+  function claim(ask) {
+    hush();
+    try {
+      if (Channel) {
+        channel = new Channel(`kit-relay:${game}:${code}`); channel.unref?.(); // unref: Node only
+        const mine = channel;
+        channel.onmessage = ({ data: q }) => {
+          if (channel !== mine || !wanted || q?.k !== key) return;
+          if (q.t === 'held' && asking) stop('closed');
+          else if (q.t === 'who' && !asking && !hidden) { try { mine.postMessage({ t: 'held', k: key }); } catch {} }
+        };
+        if (ask) { asking = true; channel.postMessage({ t: 'who', k: key }); }
+      }
+    } catch { hush(); }
+    if (!asking) { connect(); return; }
+    say('connecting');
+    timer = timers.setTimeout(() => { asking = false; connect(); }, askMs);
   }
   function retry() {
     if (!wanted) return;
@@ -169,16 +197,19 @@ export function relay({ game, onFrame = () => {}, onPeer = () => {}, onStatus = 
       else retry();
     };
   }
-  const wake = () => { if (wanted && globalThis.document?.visibilityState !== 'hidden' && (!socket || socket.readyState > 1)) { tries = 0; connect(); } };
+  const wake = () => { if (wanted && !asking && globalThis.document?.visibilityState !== 'hidden' && (!socket || socket.readyState > 1)) { tries = 0; connect(); } };
   return {
     open(c) {
       code = cleanCode(c); if (!code) return false;
       const at = `kit-relay:${game}:${code}`;
       try { key = store?.getItem(at) || ''; } catch { key = ''; }
-      if (!/^[a-z0-9]{16,40}$/.test(key)) { key = seatKey(game, code, null); try { store?.setItem(at, key); } catch {} }
+      const had = /^[a-z0-9]{16,40}$/.test(key);
+      if (!had) { key = seatKey(game, code, null); try { store?.setItem(at, key); } catch {} }
       globalThis.document?.addEventListener?.('visibilitychange', wake);
       globalThis.addEventListener?.('online', wake);
-      wanted = true; wasLive = false; tries = 0; setPeer(false); connect(); return true;
+      globalThis.addEventListener?.('pagehide', away);
+      globalThis.addEventListener?.('pageshow', back);
+      close(); wanted = true; wasLive = false; hidden = false; tries = 0; setPeer(false); claim(had); return true;
     },
     send(ints) { try { if (socket && socket.readyState === 1 && Array.isArray(ints)) { socket.send(JSON.stringify({ t: 'r', d: ints })); return true; } } catch {} return false; },
     leave() { stop('off'); },
