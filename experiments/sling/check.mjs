@@ -11,8 +11,8 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { LEVELS, level, daily, solve, create, launch, step as tick } from './sim.js';
-import { DEMO, watch, why } from './page-notes.js';
+import { LEVELS, level, daily, solve, create, launch, select, choose, busy, step as tick } from './sim.js';
+import { DEMO, watch, why, replayThrow, widen } from './page-notes.js';
 import { judge } from './proof.mjs';
 import { ROUTES } from './routes.js';
 import { assertTomorrow } from '../kit/check/tomorrow.mjs';
@@ -737,6 +737,24 @@ async function sizes(browser) {
   } finally { await test.context.close(); }
 }
 
+// Watch it bloom, by the rules alone: every garden's stored route, thrown with uneven pauses and recorded as the page records
+// it, replays through replayThrow to the same garden (flowers, weeds, seeds, status), with and without the practice patches.
+for (let i = 0; i < LEVELS; i++) for (const wide of [false, true]) {
+  const make = () => create(wide ? widen(level(i)) : level(i)), a = make(), thrown = [];
+  for (const [k, sh] of ROUTES[i].entries()) {
+    for (let w = 0; w < (k * 37 + i * 11) % 90; w++) tick(a);
+    if (a.status !== 'play') break;
+    select(a, Math.min(sh.from, a.flowers.length - 1)); choose(a, sh.kind);
+    const at = a.tick, from = a.selected, held = a.kind, dx = Math.round(sh.dx * 100) / 100, dy = Math.round(sh.dy * 100) / 100;
+    if (launch(a, dx, dy) === false) break;
+    thrown.push([at, from, held, dx, dy]);
+    for (let n = 0; n < 2400 && busy(a) && a.status === 'play'; n++) tick(a);
+  }
+  const b = make();
+  for (const q of thrown) { assert.ok(replayThrow(b, q), `garden ${i + 1}: the replay makes each throw`); for (let n = 0; n < 2400 && busy(b) && b.status === 'play'; n++) tick(b); }
+  const face = s => JSON.stringify([s.flowers, s.weeds, s.broken, s.seeds, s.left, s.status, s.rootDead]);
+  assert.equal(face(b), face(a), `garden ${i + 1}${wide ? ' (practice)' : ''}: the replay ends as the run did`);
+}
 for (const i of [0, 1, 2, 8, 13]) assert.ok(still(i) && ROUTES[i]?.length, `garden ${i + 1} has a stored route that does not depend on the release tick`);
 let failed = 0;
 try {

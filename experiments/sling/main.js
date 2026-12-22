@@ -1,6 +1,6 @@
 // Seed Sling's page: input, drawing, sound, cards and saves. Every rule lives in sim.js.
 import { DT, RADIUS, MAX_PULL, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
-import { DEMO, watch, why, widen, betterRun, mainCause } from './page-notes.js';
+import { DEMO, watch, why, widen, betterRun, mainCause, replayThrow } from './page-notes.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { clubScore } from '../kit/club.js';
@@ -900,9 +900,7 @@ function filmFrame(dt) {
       if (!busy(s)) {
         const q = film.q[film.i];
         if (!q) { film.end = 0.001; break; }
-        while (s.tick < q[0] && s.status === 'play') step(s);   // the player's aiming time is skipped
-        select(s, q[1]); choose(s, q[2]);
-        if (launch(s, q[3], q[4]) === false) { film.end = 0.001; break; }
+        if (!replayThrow(s, q)) { film.end = 0.001; break; }   // the player's aiming time is skipped
         film.i++; s.events.length = 0; blooms.set('k' + s.selected, clock);
         fx('sling', () => tone(370, 0.18, 0.05, 'triangle', 420));
       }

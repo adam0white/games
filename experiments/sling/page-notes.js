@@ -1,7 +1,7 @@
 // Seed Sling, page-only notes on a flight (2026-12-22). Nothing here changes a rule or an outcome: sim.js flies the
 // seed, and these functions only read where it went, so the page can say why it did not take. The Worker that replays
 // today's garden does not import this file.
-import { RADIUS } from './sim.js';
+import { RADIUS, step, select, choose, launch } from './sim.js';
 
 // The pull the first garden demonstrates before the first throw. check.mjs holds it to a throw that lands on the first patch.
 export const DEMO = { dx: -38, dy: 82 };
@@ -53,4 +53,13 @@ export function mainCause(tally) {
   let best = '', n = 0;
   for (const c of CAUSES) { const k = (tally?.[c] || 0) + (c === 'away' ? tally?.near || 0 : 0); if (k > n) { best = c; n = k; } }
   return best ? { cause: best, n } : null;
+}
+
+// The replay's next throw: q is one recorded throw [tick, flower, kind, dx, dy] (the list today's board is sent). The
+// garden is stepped to the tick the player let go at, which skips the aiming, and the same throw is made. False when the
+// rules refuse it. Called only while nothing is in the air, as the player's throw was.
+export function replayThrow(s, q) {
+  while (s.tick < q[0] && s.status === 'play') step(s);
+  select(s, q[1]); choose(s, q[2]);
+  return launch(s, q[3], q[4]) !== false;
 }
