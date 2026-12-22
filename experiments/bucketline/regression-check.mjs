@@ -12,7 +12,8 @@ import { tables } from './words.js';
 // Exercise the page handlers, translations and kit JSON storage in Node.
 // With --origin, load the old page and its dependencies directly from Git.
 const origin = process.argv.includes('--origin');
-if (origin) originModules();
+// Earliest Bucket Line page. origin/main~40 predates the game here.
+if (origin) originModules('d121db7a');
 const doubles = {
   '../kit/lab.js':'export const lab=()=>null',
   '../kit/zoom.js':'export function playZoom(){}',
@@ -33,12 +34,14 @@ Object.defineProperty(globalThis,'localStorage',{value:{getItem:k=>store.get(k),
 Object.assign(globalThis,{window:{scrollTo(){}},addEventListener(){},requestAnimationFrame(){},matchMedia:()=>({matches:true})});
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
 let loads=0;
-async function page(lang='en',legacy=false) {
+async function page(lang='en',legacy=false,auto=false) {
   const elements=new Map();
   function element() {
     return {
       children:[],dataset:{},style:{setProperty(){}},classList:{toggle(){}},parentElement:{},
       set id(id) { elements.set(id,this); },
+      getAttribute(k) { return this[k]; },
+      click() { if (!this.disabled) this.onclick(); },
       setAttribute(k,v) { this[k]=v; },
       replaceChildren(...nodes) { this.children=nodes; },
       append(...nodes) { this.children.push(...nodes); },
@@ -48,15 +51,20 @@ async function page(lang='en',legacy=false) {
   const get=id=>elements.get(id);
   for (const [,id] of html.matchAll(/ id="([^"]+)"/g)) element().id=id;
   const labels=[...html.matchAll(/ data-i18n="([^"]+)"/g)].map(([,i18n])=>({...element(),dataset:{i18n}}));
-  globalThis.location={search:'?lang='+lang};
+  globalThis.location={search:'?lang='+lang+(auto?'&auto=1':'')};
+  let storage;
+  globalThis.addEventListener=(name,fn)=>{ if (name==='storage') storage=fn; };
+  globalThis.requestAnimationFrame=fn=>{ if (auto && fn.name!=='animate') queueMicrotask(fn); };
   globalThis.document={querySelector:()=>null,body:element(),documentElement:{},addEventListener(){},getElementById:get,createElement:element,querySelectorAll:q=>q==='[data-i18n]'?labels:[]};
+  const doc=document;
   await import((legacy?'baseline:/experiments/bucketline/main.js':'./main.js')+'?load='+ ++loads);
   const click=id=>{
+    globalThis.document=doc;
     const b=get(id);
     assert.ok(b?.onclick && !b.disabled && !b.hidden,id);
     b.onclick();
   };
-  return {get,click,labels};
+  return {get,click,labels,doc,notify:oldValue=>storage({key,oldValue,newValue:store.get(key)})};
 }
 
 const read=d=>restore(d,{tool:'plain'},{tool:gear});
@@ -216,4 +224,157 @@ test('the menu survives malformed scores and retains every finite entry',async()
   click('play');
   assert.deepEqual(saved().best,valid);
   assert.deepEqual(read({v:1,best:{...valid,crest:Infinity,ford:NaN}}).best,valid);
+});
+
+import { crew, required } from './sim.js';
+import { replaySeason } from './season.js';
+import { choose } from './bots.js';
+
+function send(page,s,move=choose(s)) {
+  const [post,,,job='line']=move;
+  if (!move.length) page.click('fill');
+  else {
+    page.click('roofs'+post);
+    if (job!=='line') page.click('ask'+job);
+    for (const i of crew(move)) if (i!==required(s,post,job)) page.click('crew'+i);
+    page.click('send');
+  }
+  return play(s,move);
+}
+
+for (const lang of ['en','tr']) {
+  test(lang+' auto wins the opener without saving',async()=>{
+    seed(veteran);
+    const before=store.get(key);
+    const a=await page(lang,false,true);
+    assert.equal(a.doc.body.dataset.auto,'won');
+    assert.equal(store.get(key),before);
+  });
+  test(lang+' village, stories, season, resume and replay',async()=>{
+    seed({});
+    const a=await page(lang);
+    a.click('play');
+    let s=start({fireId:'buckets'});
+    while (!s.outcome) s=send(a,s);
+    assert.equal(a.doc.body.dataset.screen,'end');
+    assert.ok(a.get('changes').children.length>=2);
+    a.click('forward');
+    assert.equal(a.doc.body.dataset.screen,'town');
+    for(let i=0;i<6;i++) assert.ok(a.get('neighbour'+i)['aria-label']);
+    const i=saved().town.helpers[0];
+    a.click('neighbour'+i);
+    a.click('dothanks');
+    a.click('dosit');
+    assert.equal(saved().town.people[i].events.thanks,1);
+    assert.equal(saved().town.people[i].events.sit,1);
+    a.click('tabworks');
+    assert.ok(a.get('dowell').disabled);
+    a.click('dodrill');
+    a.click('tabledger');
+    assert.ok(a.get('panel').children.length>=15);
+    a.click('continue');
+    assert.equal(saved().campaignCurrent.fireId,'pasture');
+    assert.ok(saved().campaignCurrent.prep.drill);
+    assert.equal(saved().town.drill,false);
+    const before=saved();
+    const b=await page(lang);
+    b.click('townLink');
+    b.click('switchMode');
+    b.click('continue');
+    s=send(b,replaySeason(saved().dry).current);
+    const c=await page(lang);
+    c.click('townLink');
+    c.click('switchMode');
+    c.click('continue');
+    while (!s.outcome) s=send(c,s);
+    assert.equal(saved().ledger.dryBest,1);
+    const log=saved().dry;
+    c.click('review');
+    for (const move of s.moves) c.click('advance');
+    assert.deepEqual(saved().dry,log);
+    c.click('forward');
+    c.click('tabworks');
+    c.click('dowell');
+    c.click('continue');
+    assert.equal(replaySeason(saved().dry).current.water,7);
+    assert.deepEqual(saved().campaignCurrent,before.campaignCurrent);
+    assert.deepEqual(saved().town,before.town);
+    while (c.doc.body.dataset.screen==='game') c.click('fill');
+    assert.ok(replaySeason(saved().dry).over);
+    c.click('forward');
+    c.click('continue');
+    assert.equal(saved().dry.seed,2);
+    assert.equal(saved().ledger.dryBest,1);
+  });
+}
+
+test('two current tabs cannot double-spend or rewind a resumed fire',async()=>{
+  seed({town:{evenings:2}});
+  const a=await page(), b=await page();
+  for(const p of [a,b]) {p.click('townLink');p.click('tabworks');}
+  a.click('dowell');
+  b.click('dotower');
+  assert.deepEqual(saved().town.works,['well']);
+  assert.equal(saved().town.evenings,0);
+  b.click('continue');
+  const c=await page();
+  c.click('resume');
+  b.click('fill');
+  const before=saved();
+  c.click('fill');
+  assert.deepEqual(saved(),before);
+  assert.equal(c.doc.body.dataset.screen,'menu');
+});
+
+test('a stale v1 write cannot rewind a matching daily checkpoint',async()=>{
+  const s=start({day:'2027-01-02'});
+  seed({current:save(s)});
+  const a=await page();
+  a.click('resume');
+  a.click('fill');
+  const before=store.get(key);
+  seed({current:save(s)});
+  a.notify(before);
+  assert.deepEqual(saved().current,save(play(s,[])));
+});
+
+if (origin) test('first build and new page alternate writes from two open tabs',async()=>{
+  seed({seed:10});
+  const old=await page('en',true), a=await page();
+  a.click('play');
+  let s=start({fireId:'buckets',seed:10});
+  while (!s.outcome) s=send(a,s);
+  a.click('forward');
+  a.click('neighbour0');
+  a.click('dosit');
+  const prior=store.get(key);
+  old.click('play');
+  // Negative control. The actual old writer erased both maps.
+  assert.equal(saved().fires,undefined);
+  a.notify(prior);
+  assert.deepEqual(saved().campaignLast,save(s));
+  assert.equal(saved().town.people[0].events.sit,1);
+  a.click('tabworks');
+  a.click('dodrill');
+  a.click('continue');
+  let willow=start({seed:10});
+  for (let i=0;i<2;i++) {
+    // Without a storage event the next new write still reads both copies.
+    willow=send(old,willow);
+    a.click('fill');
+    assert.deepEqual(saved().current,save(willow));
+    assert.equal(saved().campaignCurrent.moves.length,i+1);
+    assert.ok(saved().campaignCurrent.prep.drill);
+  }
+  while (!willow.outcome) {
+    const before=store.get(key);
+    willow=send(old,willow);
+    a.notify(before);
+  }
+  assert.deepEqual(saved().campaignLast,save(s));
+  assert.deepEqual(saved().last,save(willow));
+  assert.equal(saved().current,null);
+  assert.equal(saved().best[0],score(willow));
+  assert.equal(saved().unlocked,1);
+  assert.equal(saved().town.people[0].events.sit,1);
 });

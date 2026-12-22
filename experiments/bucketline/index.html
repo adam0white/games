@@ -23,7 +23,7 @@
     <div id="roofs"></div>
   </div>
   <section id="menu">
-    <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="daily" data-i18n="daily"></button></div>
+    <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="townLink" data-i18n="town"></button><button id="daily" data-i18n="daily"></button></div>
     <div id="map"></div>
     <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
     <p id="problem"></p><div id="goals"></div>
@@ -33,7 +33,19 @@
     <div id="notice"></div>
     <footer id="more"></footer>
   </section>
+  <section id="town">
+    <div class="row"><button id="townMap" data-i18n="map"></button><button id="townDaily" data-i18n="daily"></button><button id="switchMode"></button></div>
+    <p id="seasonInfo"></p>
+    <h2 id="budget" role="status"></h2>
+    <div class="row" id="tabs"></div>
+    <div id="panel" tabindex="-1"></div>
+    <p id="nextWatch"></p>
+    <button id="continue" class="primary"></button>
+    <button id="seasonReplay" data-i18n="watch" hidden></button>
+    <p id="dailyRecord"></p>
+  </section>
   <section id="game">
+    <div id="bonuses"></div>
     <div id="forecast"></div>
     <div id="tip"></div>
     <div id="jobs"></div>
@@ -56,12 +68,13 @@
     <p id="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
   </section>
   <section id="end">
-    <h2 id="outcome"></h2>
+    <h2 id="outcome" tabindex="-1"></h2>
     <p id="report"></p>
+    <div id="changes"></div>
     <p id="lesson"></p>
     <div id="results"></div>
     <b id="award"></b>
-    <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="forward"></button></div>
+    <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="town"></button></div>
     <div class="row"><button id="review" data-i18n="review"></button><button id="home" data-i18n="menu"></button></div>
     <div id="tomorrow"></div>
     <footer id="moreEnd"></footer>

@@ -1,7 +1,11 @@
 import { lab } from '../kit/lab.js';
 import { words } from '../kit/i18n.js';
 import { langLabel, targetOf } from '../kit/lang.js';
-import { readJson, writeJson } from '../kit/save.js';
+import { openSave } from './storage.js';
+import { setup, tonight, launch, launchDry, visit, advance, stamp } from './brigade.js';
+import { dryBoard } from './season.js';
+import { villageState } from './community.js';
+import { showTown, dailyRecord, bonuses, changes } from './town.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
@@ -13,7 +17,7 @@ import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, dispatch, hottest, losses, score, capacity,
   spring, sites, villages, gear, crew, jobs, required, burning, RUIN, SPREAD, LIMIT } from './sim.js';
 import { campaign, mission, earned } from './campaign.js';
-import { available, nextFire, restore, checkpoint, record, bestScore } from './progress.js';
+import { available, nextFire, bestScore } from './progress.js';
 import { names } from './people.js';
 import { village, colors } from './village.js';
 import { tables, speech, label, goalText } from './words.js';
@@ -25,7 +29,7 @@ const pressed = (b,on) => b.setAttribute('aria-pressed',String(on));
 const auto = new URLSearchParams(location.search).get('auto')==='1';
 const {t,lang,setLang,apply} = words(tables);
 playZoom({surface:null});
-const rec = auto ? null : lab('bucketline',{lang,version:'2',notice:'a'});
+const rec = auto ? null : lab('bucketline',{lang,version:'3',notice:'a'});
 rec?.notice($('notice'));
 rec?.toggle($('record'));
 for(const card of ['#more','#moreEnd']){
@@ -33,15 +37,13 @@ for(const card of ['#more','#moreEnd']){
   siteMark(card,{lang});
 }
 
-const KEY='bucketline:brigade';
 const prefs = {
   look:['dawn','dusk'], sound:['on','off'], motion:['full','still'], tool:gear,
 };
 const defaults = {look:'dawn',sound:'on',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?'still':'full',tool:'plain'};
-const stored = auto ? null : readJson(KEY);
-const data = restore(stored,defaults,prefs);
+const {data,update,refresh}=openSave(defaults,prefs,auto,()=>warning('storage'));
 function warning(id) { text('warning',t(id)); $('warning').hidden=false; }
-function persist() { if (!auto && !writeJson(KEY,data)) warning('storage'); }
+
 const options = settings('bucketline',Object.fromEntries(Object.entries(prefs)
   .map(([id,values])=>[id,{values,live:true,def:()=>data[id]}])),{rec});
 const {cue,snd,music} = audio(()=>!auto && data.sound==='on',rec,lang);
@@ -51,18 +53,20 @@ $('board').classList.toggle('flat',!draw);
 
 let screen, previous, daily=false, selected=nextFire(data)??campaign.at(-1);
 let job='line', news='';
+let dry=false, result, checkpointId, tab='people';
 let state, post, pair=[], replies, speaker, pass, film, award;
-const show = screens(['menu','options','game','end'],page=>{
+const show = screens(['menu','options','game','end','town'],page=>{
   screen=document.body.dataset.screen=page;
-  $('language').hidden=page!=='menu';
-  $('pause').hidden=page==='end';
+  $('language').hidden=page!=='menu' && page!=='town';
+  $('pause').hidden=page==='end' || page==='town';
   text('pause',t(page==='menu'?'options':'pause'));
   window.scrollTo(0,0);
 });
 const locationName = s => t(villages[s.level]);
 const best = s => bestScore(data,s);
-const setup = m => start({fireId:m.id,seed:data.seed,tool:data.tool});
-const missionNo = s => s.fireId ? (mission(s.fireId).index+1)+' · ' : '';
+
+const missionNo = s => dry ? t('season')+' '+data.dry.fires.length+' · '
+  : s.fireId ? (mission(s.fireId).index+1)+' · ' : '';
 const motion = () => !auto && data.motion==='full' && draw;
 const arrow = d => ({1:'→','-1':'←',3:'↓','-3':'↑'}[d] || '');
 function header() {
@@ -76,7 +80,7 @@ function header() {
   text('lost',t('lostCount')+' '+losses(s)+'/2');
 }
 function goalList(id,s,got) {
-  const m=mission(s.fireId);
+  const m=dry?null:mission(s.fireId);
   $(id).hidden=!m;
   if (!m) return;
   text(id,t(id==='results'?'earned':'targets')+' · '+got.length+'/3');
@@ -128,6 +132,8 @@ function savedButtons(id,fire,legacy) {
   }
 }
 function menu() {
+  refresh();
+  dry=false;
   show('menu');
   apply();
   document.title=t('title');
@@ -136,7 +142,7 @@ function menu() {
   film=pass=null;
   pair=[];
   post=-1;
-  state=daily?start({day:utcDay()}):setup(selected);
+  state=daily?start({day:utcDay()}):setup(data,selected);
   const locked=!daily && !available(data,selected);
   map();
   text('title',t('title'));
@@ -150,10 +156,12 @@ function menu() {
   const intro=(!daily && lessons(selected)) || t(villages[state.level]+'Info');
   const old=!daily && selected.index%3===0 && data.fires[selected.id] && data.best[state.level];
   const mark=best(state)?t('best',{n:best(state)}):old?t('credit',{n:old}):'';
-  text('problem',[locked?t('locked'):'',intro,mark].filter(Boolean).join(' '));
+  text('problem',[locked?t('locked'):'',intro,mark,daily?dailyRecord(t,data):bonuses(t,state)].filter(Boolean).join(' '));
   goalList('goals',state,data.fires[selected.id]??[]);
   text('play',t('play'));
   $('play').disabled=locked;
+  const revision=data.revision;
+  $('play').onclick=()=>begin(daily?start({day:utcDay()}):state,false,revision);
   savedButtons('resume',data.campaignCurrent,data.current);
   savedButtons('watch',data.campaignLast,data.last);
   $('legacy').hidden=$('resumeOld').hidden && $('watchOld').hidden;
@@ -162,7 +170,53 @@ function menu() {
   $('roofs').replaceChildren();
   if (!draw) roofs();
 }
-$('language').onclick=()=>{setLang(targetOf(lang()));menu();};
+$('language').onclick=()=>{setLang(targetOf(lang())); if (screen==='town') town(tab); else menu();};
+$('townLink').onclick=()=>town();
+$('townMap').onclick=()=>{daily=false;menu();};
+$('townDaily').onclick=()=>{daily=true;menu();};
+$('switchMode').onclick=()=>{dry=!dry;town();};
+
+function town(view='people') {
+  refresh();
+  show('town');
+  apply();
+  langLabel($('language'),lang());
+  $('board').hidden=true;
+  film=pass=null;
+  tab=view;
+  const run=dry && data.dry ? tonight(data,true) : null;
+  const v=run?.village ?? (dry?villageState():data.town);
+  const s=run?.current;
+  const pending=dry ? s && !s.outcome : data.campaignCurrent;
+  const last=!dry && data.campaignLast;
+  const retry=last && replay(last).outcome==='lost';
+  let board;
+  if (pending) board=dry?s:replay(pending);
+  else if (dry) {
+    const fresh=!run || run.over;
+    board=fresh?dryBoard(data.drySeed,0,villageState()):dryBoard(data.dry.seed,run.survived,v);
+  } else if (retry) board=setup(data,mission(last.fireId),last.seed);
+  else board=setup(data,nextFire(data)??campaign.at(-1));
+  let buttonText=t(retry?'retry':'forward')+' · '+t(board.fireId);
+  if (pending) buttonText=t('resume')+' · '+t(board.fireId);
+  else if (dry && (!run || run.over)) buttonText=t('newSeason');
+  const revision=data.revision;
+  const select=id=>town(id);
+  const buy=(id,i)=>{
+    const ok=update(d=>d.revision===revision && visit(d,dry,id,i));
+    if (ok) cue('select'); else warning('conflict');
+    select(view);
+  };
+  showTown({t,lang:lang(),d:data,v,tab,dry,board,buttonText,select,buy,
+    over:run?.over,survived:run?.survived??0});
+  $('continue').onclick=()=>{
+    if (!dry && pending) load(pending,false);
+    else begin(board,false,revision);
+  };
+  $('seasonReplay').hidden=!s?.outcome;
+  $('seasonReplay').onclick=()=>load(save(s),true);
+  $('panel').focus?.({preventScroll:true});
+}
 $('prev').onclick=()=>{selected=campaign[selected.index-1];menu();};
 $('next').onclick=()=>{selected=campaign[selected.index+1];menu();};
 $('daily').onclick=()=>{daily=true;menu();};
@@ -170,8 +224,7 @@ $('campaign').onclick=()=>{daily=false;menu();};
 
 function change(id,value) {
   options.track(id,value,data[id]);
-  data[id]=value;
-  persist();
+  update(d=>{ d[id]=value; });
   preferences();
 }
 function preferences() {
@@ -198,7 +251,7 @@ function pause() {
   const m=mission(state.fireId);
   text('rule1',t('rule1',{n:state.sparks[7].length}));
   goalList('progress',state,data.fires[m?.id]??[]);
-  if(m && screen==='game') $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
+  if(m && !dry && screen==='game') $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
   $('special').replaceChildren();
   for(const rule of m?.rules??[]) {
     const p=document.createElement('p');
@@ -220,9 +273,9 @@ function resume() {
 $('pause').onclick=$('tool').onclick=pause;
 $('return').onclick=resume;
 $('leave').onclick=()=>{
-  if (!film) rec?.end('left',{turn:pass?.next.turn??state.turn});
+  if (!film && !dry) rec?.end('left',{turn:pass?.next.turn??state.turn});
   snd.release();
-  menu();
+  if (dry) town(); else menu();
 };
 onLeave(()=>{ if (!auto && screen==='game') pause(); });
 addEventListener('keydown',event=>{
@@ -322,6 +375,7 @@ function orders(s) {
 }
 function renderOrder() {
   header();
+  text('bonuses',bonuses(t,state));
   const s=state;
   const next=s.sparks.findIndex((wave,i)=>i>=s.turn && wave.length);
   const wave=next===-1?t('clear'):t('wave')+' · '+(next===s.turn?t('now'):t('later',{n:next+1}))+' · '+
@@ -368,6 +422,7 @@ function renderOrder() {
     if (job==='promise') parts.push(plan.due<0?t('noDeal'):preview.broken>s.broken?t('willBreak'):t('owes',{name:names[plan.due]}));
     if (s.due>=0) parts.push(t(preview.kept>s.kept?'willKeep':'willBreak'));
     if (plan.relay) parts.unshift(t('relay'));
+    if (plan.drill) parts.push(t('drill')+' +1');
     if (plan.brought.length) parts.push('+'+plan.brought.length+' '+t('extra'));
     if (plan.actions.includes('dry')) parts.push(t('dry'));
     if (plan.shield.length) parts.push(t('shield'));
@@ -384,7 +439,20 @@ function renderOrder() {
   $('fill').disabled=Boolean(pass);
 }
 
-function begin(s) {
+function conflict() {
+  warning('conflict');
+  if (dry) town(); else menu();
+}
+function begin(s,resuming=false,revision=data.revision) {
+  const ok=update(d=>{
+    if (revision!==d.revision) return false;
+    if (dry) s=launchDry(d);
+    else if (!resuming) launch(d,s);
+    else if (stamp(d,s,false)!==JSON.stringify(save(s))) return false;
+  });
+  if (!ok) return conflict();
+  checkpointId=stamp(data,s,dry);
+  result=null;
   state=s;
   daily=Boolean(s.day);
   $('board').hidden=false;
@@ -394,10 +462,10 @@ function begin(s) {
   award='';
   snd.unlock();
   cue('bell');
-  rec?.start({...options.snapshot(),...music.snapshot(),mode:s.day?'daily':'campaign',...save(s)});
+  // Keep village history, preparations and seasons local.
+  const {prep,...board}=save(s);
+  if (!dry) rec?.start({...options.snapshot(),...music.snapshot(),mode:s.day?'daily':'campaign',...board});
   show('game');
-  checkpoint(data,s);
-  persist();
   nextOrder();
 }
 function nextOrder() {
@@ -406,19 +474,18 @@ function nextOrder() {
   const ember=state.sparks.slice(state.turn).flat().find(([i])=>state.heat[i]!==RUIN);
   post=state.heat.some(burning)?hottest(state):(ember?.[0]??hottest(state));
   consult();
-  if (!film) rec?.event('council',{turn:state.turn,post,answers:replies.map(r=>[r.verdict,r.reason,r.action])});
+  if (!film && !dry) rec?.event('council',{turn:state.turn,post,answers:replies.map(r=>[r.verdict,r.reason,r.action])});
 }
 function commit(move) {
   if (pass || film || screen!=='game') return;
   const plan=dispatch(state,move,replies);
   const next=play(state,move);
-  rec?.event('order',{move,actions:plan.actions,reasons:crew(move).map(i=>replies[i].reason),heat:next.heat,water:next.water});
-  // Browsing the map and watching a replay never count as learning a rule.
-  if (!state.turn && state.fireId) {
-    data.seenRules=[...new Set([...(data.seenRules??[]),...mission(state.fireId).rules])];
-  }
-  checkpoint(data,next);
-  persist();
+  if (!dry) rec?.event('order',{move,actions:plan.actions,reasons:crew(move).map(i=>replies[i].reason),heat:next.heat,water:next.water});
+  if (!update(d=>{
+    if (stamp(d,state,dry)!==checkpointId) return false;
+    result=advance(d,next,dry);
+  })) return conflict();
+  checkpointId=stamp(data,next,dry);
   cue('pass');
   pair=crew(move);
   pass={plan,next,u:0};
@@ -441,19 +508,16 @@ function settle() {
 }
 $('send').onclick=()=>commit(order());
 $('fill').onclick=()=>commit([]);
-$('play').onclick=()=>begin(daily?start({day:utcDay()}):state);
-$('retry').onclick=()=>begin(start(state));
-$('forward').onclick=()=>begin(setup(nextFire(data,mission(state.fireId)?.index)));
+$('forward').onclick=()=>town();
 $('home').onclick=menu;
 
 function finish() {
   const s=state;
   if (!film) {
-    rec?.end(s.outcome,{turn:s.turn,score:score(s),lost:losses(s),damage:s.damage});
-    const gearWon=record(data,s,earned(s));
+    if (!dry) rec?.end(s.outcome,{turn:s.turn,score:score(s),lost:losses(s),damage:s.damage});
+    const {gearWon}=result;
     if (gearWon) award=t('gearWon',{tool:t(gearWon)});
-    if (!s.day && s.outcome==='won' && !nextFire(data)) award=t('complete');
-    persist();
+    if (!dry && !s.day && s.outcome==='won' && !nextFire(data)) award=t('complete');
     cue(s.outcome==='won'?'won':'fall');
   }
   const replaying=Boolean(film);
@@ -463,18 +527,26 @@ function finish() {
   header();
   roofs();
   text('outcome',t(s.outcome==='won'?'fireOut':losses(s)>=2?'defeat':'late'));
-  text('report',t('result',{n:6-losses(s),turns:s.turn,points:score(s)})+' · '+t('best',{n:best(s)}));
+  changes(t,lang(),replaying?null:result);
+  $('lesson').hidden=dry;
+  $('retry').hidden=dry;
+  const revision=data.revision;
+  $('retry').onclick=()=>begin(s.fireId?setup(data,mission(s.fireId),s.seed):start(s),false,revision);
+  const summary=t('result',{n:6-losses(s),turns:s.turn,points:score(s)})+' · '+t('best',{n:best(s)});
+  text('report',dry ? t('survived',{n:result?.survived??tonight(data,true).survived,best:data.ledger.dryBest})
+    : summary+(s.day?' · '+dailyRecord(t,data):''));
   text('lesson',t('damage',{n:s.damage,trust:s.trust.reduce((a,b)=>a+b)*5,water:s.water*3,
     saved:(6-losses(s))*200, win:s.outcome==='won'?1000:0, time:15*(LIMIT-s.turn)}));
   goalList('results',s,earned(s));
   text('award',replaying?'':award);
-  $('forward').hidden=Boolean(s.day || s.outcome!=='won' || !nextFire(data));
+  $('outcome').focus?.({preventScroll:true});
   tomorrow('#tomorrow',{on:Boolean(s.day),zone:'utc',day:s.day,lang});
 }
 function load(record,watch) {
   try {
     const restored=replay(record);
     if (watch) {
+      result=null;
       film=record;
       $('board').hidden=false;
       news='';
@@ -482,9 +554,14 @@ function load(record,watch) {
       frame(0);
     } else if (restored.outcome) {
       $('board').hidden=false;
+      if (!update(d=>{
+        if (stamp(d,restored,false)!==JSON.stringify(record)) return false;
+        result=advance(d,restored,false);
+      })) return conflict();
       state=restored;
+      award='';
       finish();
-    } else begin(restored);
+    } else begin(restored,true);
   } catch(error) {
     console.error(error);
     warning('invalid');
@@ -510,7 +587,7 @@ $('back').onclick=()=>frame(state.turn-1);
 let last=0, time=0;
 function animate(now) {
   const dt=Math.min(.1,(now-last)/1000);
-  if (screen!=='options' && !document.hidden && dt>=1/45) {
+  if (screen!=='options' && screen!=='town' && !document.hidden && dt>=1/45) {
     last=now;
     if (motion()) time+=dt;
     if (pass) {

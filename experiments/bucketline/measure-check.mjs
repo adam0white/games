@@ -11,12 +11,12 @@ export function run(s,bot='careful') {
 const off = {goat:{goat:-1},shed:{axe:false},promise:{promises:false},river:{boat:false}};
 const used = {goat:s=>s.rescued, shed:s=>s.gap>=0, promise:s=>s.kept+s.broken>0, river:s=>s.trips>0};
 
-export function measure(m,n=200,repeatSeeds=0) {
+export function measure(m,n=200,repeatSeeds=0,prep) {
   const wins = {careless:0, fire:0, careful:0};
   let damage=0, intact=0, changed=0, uses=0, without=0, perfect=0, witness=0, repeats=0, objections=0;
   const goals = [0,0,0];
   for(let seed=1;seed<=n;seed++) {
-    const root=start({fireId:m.id,seed});
+    const root=start({fireId:m.id,seed,prep});
     if (council(root,hottest(root)).some(r=>r.action!=='line')) objections++;
     for (const bot of Object.keys(wins)) {
       const s=run(root,bot);

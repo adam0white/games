@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import './community-check.mjs';
+import { compare } from './village-check.mjs';
+import { prepared, villageState } from './community.js';
 import { start, valid, council, play, save, replay, gear, dispatch } from './sim.js';
 import { execFileSync } from 'node:child_process';
 import { campaign, earned } from './campaign.js';
@@ -82,7 +85,7 @@ const defaults={tool:'plain'}, prefs={tool:gear};
 const old={v:1,seed:45,unlocked:5,sound:'off',tool:'canvas',look:'dusk',motion:'still',
   best:{0:2100,4:2034,'2027-01-01':2167},current:save(ridge),last:save(run(start({level:4})))};
 const migrated=restore(structuredClone(old),defaults,prefs);
-const {fires,...prior}=migrated;
+const {fires,revision,town,ledger,drySeed,...prior}=migrated;
 assert.deepEqual(prior,old);
 assert.deepEqual(replay(migrated.current),ridge);
 assert.ok(replay(migrated.last).outcome);
@@ -125,3 +128,11 @@ for (const {m,witness} of rows) {
 }
 assert.throws(()=>gate([rows.at(-1),rows[0]]),/reversal/);
 console.log('9,000 bot runs,',rows.reduce((n,r)=>n+r.repeats,0),'fixed orders. All gates passed.');
+
+for (const standing of [0,4]) {
+  const v=villageState();
+  for (const p of v.people) p.standing=standing;
+  console.log('Standing',standing);
+  gate(campaign.map(m=>measure(m,200,0,prepared(v,1))));
+}
+compare();

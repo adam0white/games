@@ -1,7 +1,7 @@
-# Bucket Line · campaign · 2026-12-22
+# Bucket Line · campaign and village · 2026-12-22
 
 The owner finished all five original villages and said “It's fun. Let's push it through our full treatment so it's much more fun and the puzzles are ordered by difficulty and there are more gameplay elements and gamification and things to do besides the missions, etc. all that.”
-Round one covers the game. No person has played these 15 fires yet.
+Round one ordered the fires. Round two adds a village and Dry season. No human play of round two is known.
 
 ## Campaign
 
@@ -60,55 +60,91 @@ effect. All four off runs had zero uses.
 | Promise | 24 | 24 | 200 / 200 | Borrow the hottest other home's owner, then cool their roof next turn or lose their trust. |
 | River | 195 | 32 | 181 / 145 | Spend the one boat on three willing carriers for 10 cooling without well water. A failed trip still costs the boat and energy. |
 
-HF 4.17.0 evaluates every ask in people.js. An owner's trust, fatigue,
-threat to their home and duty to an animal change the offer. The game
-applies the chosen action and remembers obligations. The adapter checks
-that each decision matches its start request. Identical independent asks
-share a cache. Rebuild with `node experiments/bucketline/hf/build-hf.mjs`
+HF 4.17.0 evaluates every ask in people.js, with caching for identical independent asks.
+The adapter verifies the start request. Rebuild with `node experiments/bucketline/hf/build-hf.mjs`
 after the frozen install. The bundle retains the HF and fdlibm notices.
 
 ## State and compatibility
 
-- campaign.js owns the order, extra ember waves, rules and goals. Peak opening
-  heat rounds toward(5,9,grade(index,7)) to 5–8. Ridge turns the wind,
-  Salt halves replenishment, Kiln adds double strikes, Cape spreads both ways.
-  Water lands before spread, then fires grow. Spread at 6, ruin at 11.
-  Lose two houses or leave fire after turn 14 and lose. Last embers on turn 10.
-- progress.js reads bucketline:brigade v1. unlocked still counts villages.
-  New players earn the existing gear after fires 3, 6 and 9. Each old victory
-  credits its chapter opener with no invented goals. A five-village save has
-  five credited fires and five more available. fires maps ids to earned goals.
-  Every restore credits missing openers and recovers unlocks from chapter
-  finales before checking gear. Only finite scores survive.
-- current and last remain village and daily records. campaignCurrent and
-  campaignLast add fireId to the v1 setup under the same storage key.
-  When both exist, the menu offers both by name. Raw orders stay arrays,
-  with an optional job and third carrier. Retry uses the same seed.
-  Without fireId the original village rules apply. UTC dailies always use them.
-  Score adds 1,000 for winning, 200 per standing house, 15 per unused turn,
-  5 per trust and 3 per water, less accumulated heat.
-- seenRules tracks mechanics after the first order. Previewing a map or
-  replay leaves their first-turn tips available. Demolition costs one
-  trust even when the same order keeps a promise. Apply both before clamping.
-- `node experiments/bucketline/check.mjs --origin` runs the Node page tests
-  with the village page from Git. regression-check.mjs shares JSON storage
-  between both pages and tests Pasture, Oath and a Willow Spring win.
-- `node experiments/bucketline/daily-check.mjs --origin` compared January
-  2027 and five legacy games directly to origin/main at 38cef969 and again at efe24a8a.
-  36 boards, two policies each, all orders, scores per turn and final replay
-  states matched. CI pins the digest so shallow clones need no remote.
+- campaign.js sets rules, goals and waves. Peak heat rounds toward(5,9,grade(index,7)) to 5–8.
+  Water lands before spread at 6, then growth. Ruin at 11. Last embers on turn 10.
+  Lose two houses or leave fire after turn 14 and lose.
+- progress.js keeps bucketline:brigade v1. unlocked counts villages. Gear follows fires 3, 6, 9.
+  Each village win credits its chapter opener with no invented goals. Restore recovers unlocks
+  from chapter finales before checking gear. fires maps ids to goals. Only finite scores survive.
+- current and last hold village and daily records. campaignCurrent and campaignLast add fireId
+  and optional prep. The menu offers both pairs by name. Orders remain arrays with optional job
+  and third carrier. Retry keeps the seed. The first order marks seenRules. Previews never do.
+- Score adds 1,000 for winning, 200 per standing house, 15 per unused turn, 5 per trust
+  and 3 per water, less accumulated heat. Demolition and promise changes apply before clamping.
+- The UTC daily uses the original rules. `node experiments/bucketline/daily-check.mjs --origin`
+  matched origin/main at eed9ea0b on January 2027 and five legacy games. All 36 boards,
+  two policies each, orders, per-turn scores and final JSON replays matched. CI pins the digest.
 
-## Tried and dropped · limits
+## Village · round two · 2026-12-22
 
-- Two spares in the opener gave no perfect careful win in 200. One gives 25.
-  A late ember on Marsh pushed its difficulty to 51.6 before Clay's 46.7.
-  Removed it. Beacon at 77% needed one more ember, now on turn 5.
-- Six homes still share one layout. Middle fires cluster. The goat, shed
-  and promise change orders more than wins at introduction. The one-turn
-  bot often lets others cool the goat's roof. Human difficulty and fun remain unknown.
-- A Node DOM run clicked all 15 witness solutions in Turkish, resumed after turn 2, replayed each result and read all 45 goals from storage. English and Turkish auto won the opener. No browser used.
-  Run `node experiments/kit/check/phone.mjs bucketline` and check
-  /bucketline/?auto=1 with English and &lang=tr for body[data-auto=won].
-  At 390 px check long offers, labels on double strikes, three carriers,
-  screens after a reload, WebGL, audio and the console. Check live recording
-  separately. No Worker or deployment changes in this round.
+GPT-6 built the rules, measurements and page. A second GPT-6 session wrote stories.js.
+A third reviewed the Node rules. No browser, PR, push or deployment this round.
+
+- community.js replays actual dispatches. Refusal means a selected neighbour countered.
+  Collapse means energy reached zero. Each person keeps counts, outstanding repairs and a line
+  from a recorded event. The story has three visits and one independent event per neighbour.
+  HF still decides. The ledger keeps pages from past seasons. Each season starts fresh.
+- Taste choices for Adam include EVENINGS = 2, no banking. One free thank-you to a helper.
+  A visit or thanks gives +1, repairing that person's house and shed together gives +2.
+  Standing starts at 2/4. Rescue and kept word give +1, a lost house or broken word costs 2,
+  a lost goat, shed or exhaustion costs 1 (once per fire for exhaustion). See returnHome.
+- One rotating first watch (firstWatch in sim.js). Only that person's standing changes trust,
+  by at most one point, clamped to 1–2. One trial allowing 0–3 gave 77% at Jetty, above 75%.
+  check.mjs runs the original gate on 200 seeds per fire at standing 0, 2 and 4, plain gear,
+  no works or drill. All passed. Careful wins at Jetty / Beacon / Squall were respectively
+  72.5 / 68.5 / 63%, 73.5 / 70.5 / 66.5%, 73.5 / 73 / 70.5%. The opener trio stayed at 100%.
+- Each permanent work costs both evenings, alongside the original gear. Well adds one water
+  and one capacity, tower subtracts one peak heat, bell adds one energy up to cap.
+  One evening drills the next brigade for +1 on its first short relay. Turn one alone
+  wasted the bonus on most boards. Daily boards ignore preparations and leave drills intact.
+- ledger.js has 12 goals and rank thresholds 0/3/6/9/12. Chapter goals take three ordered wins
+  without a loss. Only recorded daily wins count. A missed UTC day resets only the current count.
+
+### Matched bots · village-check.mjs
+
+60 sets of 15 boards (seeds 1–900 in order), one careful attempt per fire even after losses.
+The table reports mean game score per fire, win rate and sets won outright on total points.
+Same gear, all spending through spend(). A player normally retries a loss before advancing.
+
+| Priority after thanking | Points | Won % | Outright |
+|---|---:|---:|---:|
+| Nothing, even skip thanks | 2136.16 | 90.56 | 1 |
+| Thanks only | 2134.19 | 90.33 | 2 |
+| Well first, then tower and bell, drill before repairs | 2225.49 | 96.22 | 8 |
+| Tower first, then bell and well, drill before repairs | 2225.36 | 96.22 | 3 |
+| Repairs first, bell, well, tower, drill, visits | 2224.36 | 96.11 | 11 |
+| Repairs and visits before drills, no works | 2170.01 | 93.00 | 7 |
+| Well first, repairs and visits before drills | 2210.79 | 95.44 | 12 |
+| Well first, drill and visits before repairs | 2229.70 | 96.56 | 13 |
+
+The first three building policies finish within 1.14 points. Each wins some sets outright.
+Works plus drills are strong. This tests those policies, not all possible play.
+Dry season takes every second campaign fire (stride 2), then new Squall seeds indefinitely.
+An unrepaired ruin still counts toward two. First defeat ends the run. Both bots use the
+repairs-first bell policy on the same 60 starting seeds. Careful survived 14.67 fires on
+average and fire-only 0.55. season.js reconstructs the whole run from seed, moves and choices.
+Every final state matched JSON replay. Only the latest season log stays on the device.
+
+### Recovery and remaining checks
+
+`node experiments/bucketline/check.mjs --origin` includes regression-check.mjs. It loads
+the earliest page (d121db7a) from Git, shows a stale write erasing the campaign, and tests
+both storage-event repair and alternating writes without notification. Two new tabs also
+contest one budget and checkpoint. community-check.mjs covers malformed fields, losses,
+individual memories, stories, chapter conditions, streaks, gear and replay.
+storage.js reads before updating bucketline:brigade v1. Revisions protect the new fields.
+A page running old code alone after all new tabs close can overwrite the only key.
+localStorage has no atomic compare-and-swap. Simultaneous writes remain unverified.
+
+The six roofs still share one layout. Late seasons repeat one ruleset. No human has judged
+the budget, story timing, Turkish copy or real difficulty. Node DOM doubles passed both
+languages including auto, spending, reload and replay. Run `node experiments/kit/check/phone.mjs bucketline`
+and check `?auto=1` and `?auto=1&lang=tr` for body[data-auto=won]. At 390 px check both
+languages, focus order, screen reader labels, scrolling, double strikes, three carriers,
+resume, two live tabs, WebGL, audio, recording and console errors.

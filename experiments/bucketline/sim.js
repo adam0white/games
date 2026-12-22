@@ -11,12 +11,14 @@ export const RUIN = 11, SPREAD = 6, LIMIT = 14;
 const clamp = (v, cap) => Math.min(cap, Math.max(v, 0));
 export const burning = h => h > 0 && h < RUIN;
 export const losses = s => s.heat.filter(h => h === RUIN).length;
-export const capacity = s => s.tool === 'tank' ? 9 : 6;
+export const firstWatch = seed => (seed+1)%6;
+export const works = ['well','tower','bell'];
+export const capacity = s => (s.tool === 'tank' ? 9 : 6) + Number(!!s.prep?.works.includes('well'));
 export const spring = s => s.level < 2 || s.turn % 2 === 0 ? 1 : 0;
 export const score = s => (s.outcome === 'won' ? 1000 : 0) + 200 * (6 - losses(s))
   - s.damage + 15 * (LIMIT - s.turn) + s.water * 3 + s.trust.reduce((a,b) => a+b) * 5;
 
-export function start({ level = 0, seed = 1, day = '', tool = 'plain', fireId } = {}) {
+export function start({ level = 0, seed = 1, day = '', tool = 'plain', fireId, prep } = {}) {
   // Records without a fire id (including all dailies) keep the original generator.
   const m = day ? undefined : mission(fireId);
   if (!day && fireId !== undefined && !m) throw Error('Unknown fire');
@@ -57,8 +59,22 @@ export function start({ level = 0, seed = 1, day = '', tool = 'plain', fireId } 
   };
   s.water = capacity(s);
   if (m) {
+    if (prep) {
+      const { shift, drill, works:built, ruin } = prep;
+      if (![-1,0,1].includes(shift) || typeof drill !== 'boolean' ||
+          !Array.isArray(built) || !built.every(w=>works.includes(w)) ||
+          !(ruin===-1 || sites.includes(ruin))) throw Error('Bad preparations');
+      s.prep = {shift, drill, works:[...built], ruin};
+      // One neighbour takes the first watch. Stay in the original 1–2 opening range.
+      const lead = firstWatch(seed);
+      s.trust[lead] = Math.max(1, Math.min(2, s.trust[lead]+shift));
+      if (ruin>=0) heat[ruin]=RUIN;
+      if (built.includes('tower')) heat[hottest(s)]--;
+      if (built.includes('bell')) s.energy=s.energy.map(e=>Math.min(e+1, tool==='gloves'?5:4));
+      s.water=capacity(s);
+    }
     for (const [turn,i,h] of m.extra) sparks[turn-1].push([order[i],h]);
-    Object.assign(s, { fireId, goat:m.rules.includes('goat') ? order[1] : -1, rescued:false, used:0, cleared:0,
+    Object.assign(s, { fireId, goat:m.rules.includes('goat') ? (heat[order[1]]===RUIN ? order[2] : order[1]) : -1, rescued:false, used:0, cleared:0,
       axe:m.rules.includes('shed'), gap:-1, boat:m.rules.includes('river'),
       promises:m.rules.includes('promise'), due:-1, kept:0, broken:0, trips:0 });
   }
@@ -148,8 +164,11 @@ export function dispatch(s, move, replies) {
     cool[post] += 2;
     actions[i === a ? 0 : 1] = 'line';
   }
+  // Spend the drill only if the extra cooling actually reaches fire.
+  const drill = relay && s.prep?.drill && !s.drilled && cool[post]<s.heat[post];
+  if (drill) cool[post]++;
   const due = owner >= 0 && actions[ids.indexOf(owner)] === 'line' ? owner : -1;
-  return { cool, shield, water, refill, actions, relay, brought, gap, trip, due };
+  return { cool, shield, water, refill, actions, relay, brought, gap, trip, due, drill };
 }
 
 export function fire(s, plan) {
@@ -185,6 +204,7 @@ export function play(s, move) {
   const replies = move.length ? council(s,move[0],move[3]) : [];
   const plan = dispatch(s,move,replies);
   const next = fire(s,plan);
+  if (plan.drill) next.drilled=true;
   if (s.fireId) {
     const rescue = plan.actions.includes('rescue');
     const failed = plan.due >= 0 && next.heat[plan.due] === RUIN;
@@ -218,8 +238,8 @@ export function play(s, move) {
   return { ...s, ...next, energy, trust, spare, damage, turn, outcome, moves:[...s.moves,move.slice()] };
 }
 
-export function save({ level, seed, day, tool, moves, fireId }) {
-  return { v:1, level, seed, day, tool, moves, ...(fireId ? {fireId} : {}) };
+export function save({ level, seed, day, tool, moves, fireId, prep }) {
+  return { v:1, level, seed, day, tool, moves, ...(fireId ? {fireId} : {}), ...(prep ? {prep} : {}) };
 }
 export function replay(record) {
   if (record?.v !== 1 || !Array.isArray(record.moves) || record.moves.length > LIMIT) throw Error('Bad record');
