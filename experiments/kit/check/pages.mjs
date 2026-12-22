@@ -341,7 +341,7 @@ export const pages = {
       return { saved, stars, mode, level: game.level, play: document.querySelector('#play').textContent, options, pace: game.pace };
     },
     expect: { saved: flockSave, stars: flockStars, mode: 'campaign', level: 2, play: 'Play · Evening 2',
-      options: { look: 'heather', pace: 'calm', press: 'standard', aim: 'finger' }, pace: 'calm' },
+      options: { look: 'heather', pace: 'calm', press: 'standard', aim: 'finger', tap: 'send' }, pace: 'calm' },
     verifyPaused: async page => {
       await page.click('#evenings');
       assert.equal(await page.textContent('#record'), 'Daily 2/3 stars · Endless · device best 31');

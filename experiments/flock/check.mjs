@@ -1556,6 +1556,19 @@ try {
       assert.equal(await realKey(page, 'q'), 'run', 'Q typed into a text field is not a whistle');
       assert.equal(await page.inputValue('#probe'), 'q');
     }, { init: seeded(3) + `; localStorage.setItem('${saveKey}', JSON.stringify({ v: 1, unlocked: 3, best: 0, sound: false, played: true }))` });
+    // With ?keys=1 a held arrow repeats by the kit; held with Ctrl it must not act, on the first press or any repeat.
+    await keyPlay(chromium, url + '?keys=1', async page => {
+      await page.click('#play'); await waitForScreen(page, 'play');
+      await page.locator('#field').focus();
+      await page.keyboard.down('Control'); await page.keyboard.down('ArrowLeft');
+      await page.waitForTimeout(900);
+      await page.keyboard.up('ArrowLeft'); await page.keyboard.up('Control');
+      const quiet = await state(page);
+      assert.ok(quiet.target === null && !quiet.game.started, 'Ctrl+arrow held does nothing: ' + JSON.stringify(quiet.target));
+      await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(900); await page.keyboard.up('ArrowLeft');
+      const moved = await state(page);
+      assert.ok(moved.target && moved.target.x < moved.game.dog.x + 1 && moved.game.started, 'a held arrow alone still repeats');
+    }, { init: seeded(2) });
     console.log('ok   flock keys act wherever the focus is; arcs follow');
     // Evening 2 reached without its first card (from the map; Next takes the same path): the field's "new tonight" names the gate.
     await phone(seeded(2), async page => {
@@ -1566,6 +1579,29 @@ try {
       assert.equal(await page.locator('#news').isVisible(), true);
       assert.match(await page.locator('#news-gate').innerText(), /cross-gate/, 'evening 2 names its gate on the field');
       await inViewport(page, '#news-gate', 'the gate line on the field');
+      // Second review. A press that jitters under 2.5 units and lifts 6 units away, with no move in between: the last
+      // stretch counts, so it is a drag, not a tap. Then a real tap's ring: H drops it with the mark, so the arrow's
+      // mark that follows does not inherit it.
+      const result = await page.evaluate(() => {
+        const field = document.getElementById('field'), box = field.getBoundingClientRect();
+        const fire = (type, x, y) => field.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+          clientX: box.left + box.width * x / 360, clientY: box.top + box.height * y / 520, bubbles: true, cancelable: true }));
+        const key = k => field.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+        const out = {};
+        fire('pointerdown', 70, 470); fire('pointermove', 72, 470); fire('pointermove', 70, 470); fire('pointerup', 76, 470);
+        out.lastStretch = { target: flockState().target, sends: flockState().fx.filter(f => f === 'send').length };
+        fire('pointerdown', 70, 470); fire('pointerup', 70, 470);
+        out.tap = { target: flockState().target, ring: flockState().ring, sends: flockState().fx.filter(f => f === 'send').length };
+        key('h');
+        out.held = { mode: flockState().game.dog.mode, target: flockState().target, ring: flockState().ring };
+        key('ArrowLeft');
+        out.arrow = { target: !!flockState().target, ring: flockState().ring };
+        return out;
+      });
+      assert.deepEqual(result.lastStretch, { target: null, sends: 0 }, 'the stretch to the lift point counts: not a tap');
+      assert.ok(result.tap.target && result.tap.ring && result.tap.sends === 1, 'a still press is a tap with its ring: ' + JSON.stringify(result.tap));
+      assert.deepEqual(result.held, { mode: 'hold', target: null, ring: false }, 'H drops the mark and its ring');
+      assert.deepEqual(result.arrow, { target: true, ring: false }, 'the arrow\'s mark does not inherit the tap\'s ring');
     });
     console.log('ok   flock evening 2 names its gate without the first card');
   } catch (error) { process.exitCode = 1; console.error('ruling', error); }

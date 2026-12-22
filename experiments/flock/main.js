@@ -124,12 +124,18 @@ function ended(outcome) {
 const calmStar = .78;
 let endWait = 0, message = '', messageUntil = 0, clock = 0;
 
+// The destination and its tap ring go together: every place that drops the mark drops the ring's timer with it.
+// (holdIfStill keeps its own `target = null`: bots.mjs runs that function's text, and a press is down there, so no
+// ring is drawn; the lift that follows comes through release.)
+function clearMark() {
+  target = null;
+  sentAt = -9;
+}
 function release() {
   const previous = owner;
   owner = null;
-  target = null;
+  clearMark();
   gesture = null;
-  sentAt = -9; // a pause or a new evening ends the tap's ring with its mark
   if (previous !== null && canvas.hasPointerCapture(previous)) canvas.releasePointerCapture(previous);
 }
 const display = screens(['start', 'paused', 'evenings-screen', 'end', 'options'], id => {
@@ -565,9 +571,11 @@ canvas.addEventListener('pointerup', event => {
   // drag (the same test that lets a slow drag steer). Its mark stays and the dog runs on to it. A drag still ends
   // where the finger lifts. Evening 1 keeps its rule (steer, above): until the first uphill drag, a mark above the dog
   // does not send it. With Tap set to "Stops on release" nothing is a tap.
+  // The lift point counts too: the last stretch may never have come as a move.
   const far = Math.max(gesture.far, Math.hypot(dx, dy));
+  const path = gesture.path + Math.hypot(end.x - gesture.previous.x, end.y - gesture.previous.y);
   const tap = options.get('tap') === 'send' && !flick && !gesture.held && !gesture.dragged &&
-    duration <= 1000 * (PRESS[options.get('press')] ?? .43) && far < 8 && gesture.path < 8 && steer() === target;
+    duration <= 1000 * (PRESS[options.get('press')] ?? .43) && far < 8 && path < 8 && steer() === target;
   release();
   if (tap) send(end);
 });
@@ -621,8 +629,19 @@ canvas.addEventListener('focus', () => { if (canvas.matches(':focus-visible')) i
 function keysPlay() {
   return screen === 'play' && game.status === 'play' && owner === null;
 }
+// With ?keys=1 the kit repeats a held arrow itself, and its repeats carry no Ctrl, Alt or Meta. The game remembers
+// which keys went down with one of those held (heldWithModifier, from the real keydown) and lets none of their repeats act.
+const heldWithModifier = new Set();
+function noteModifier(event) {
+  if (!event.isTrusted || event.repeat) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) heldWithModifier.add(event.key); else heldWithModifier.delete(event.key);
+}
+addEventListener('keydown', noteModifier, true);
+addEventListener('keyup', event => heldWithModifier.delete(event.key), true);
+addEventListener('blur', () => heldWithModifier.clear());
 function keysAct(event) {
-  return keysPlay() && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey;
+  return keysPlay() && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey &&
+    !(event.repeat && heldWithModifier.has(event.key));
 }
 function keyField(event) {
   if (!keysAct(event)) return;
@@ -641,7 +660,7 @@ function keyField(event) {
     event.preventDefault();
     if (event.repeat) return;
     input(true);
-    if (key === 'h') { if (!game.started || !steerable(game)) return; target = null; whistle('hold'); }
+    if (key === 'h') { if (!game.started || !steerable(game)) return; clearMark(); whistle('hold'); }
     // The arrows' marker stays after they let go, and a marker cancels the circle in the next step: after any arrow, Q and E
     // did nothing (2026-12-15 playtest). As the first key of an evening they did nothing either (2026-12-22): they now
     // start it, as a flick does.
@@ -652,7 +671,7 @@ function keyField(event) {
         step(game, 1 / 60, { x: game.dog.x, y: game.dog.y }); // the first step needs a destination: the dog's own place
         began();
       }
-      target = null;
+      clearMark();
       whistle('outrun', key === 'q' ? -1 : 1);
       if (outrunKeys < 3) write(outrunKeysKey, String(++outrunKeys));
     }
@@ -877,7 +896,7 @@ requestAnimationFrame(frame);
 // Read-only snapshot for phone checks. It cannot steer the dog or advance time.
 window.flockState = () => structuredClone({game, screen, mode, wave, saved, stars, dailyDate, pressed: owner !== null,
   lang: lang(), picture: picture?.kind ?? null, recording: rec.on, sent: rec.sent, music: musicOn, options: options.snapshot(),
-  closable: !el('close').hidden, fx: fxLog(), target, byKeys, arcs: previews()});
+  closable: !el('close').hidden, fx: fxLog(), target, byKeys, ring: clock - sentAt < .6, arcs: previews()});
 window.flockMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
 // The daily link opens on the first card with the day's field ready: the recording notice is seen before Play.
 if (query.get('daily') === '1') daily();
