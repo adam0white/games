@@ -50,6 +50,7 @@ import {
   PURGE_PAGE,
   publishLinkedDay,
   purgeLinkedPayloads,
+  type Ticket,
 } from './ledger.ts';
 import { translate } from './translate.ts';
 import { dailyAdmission } from './wai-budget.ts';
@@ -625,6 +626,54 @@ export function postFailed(route: string, err: unknown): void {
   console.error(JSON.stringify({ lab: 'post-failed', route, name, message }));
 }
 
+/** The stored record under this key, or null when its bytes cannot be read as one. An R2 failure is thrown. */
+async function storedLinked(bucket: R2Bucket, key: string): Promise<LinkedEnvelope | null> {
+  const object = await bucket.get(key);
+  if (!object?.body) return null;
+  try {
+    const inflated = await readCapped(
+      object.body.pipeThrough(
+        new DecompressionStream('gzip') as ReadableWritablePair<Uint8Array, Uint8Array>,
+      ),
+      LINKED_LIMITS.inflated,
+    );
+    return inflated ? (JSON.parse(new TextDecoder().decode(inflated)) as LinkedEnvelope) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the client's content id covers: everything but the time, the known mark, the build and the opt-in flag. */
+const linkedContent = ({
+  at: _at,
+  known: _known,
+  build: _build,
+  privacyOverride: _override,
+  ...content
+}: LinkedEnvelope) => JSON.stringify(content);
+
+/** Content IDs survive a reload; a new timestamp or a browser that has since signed in to the notes page must not
+ * make the same snapshot a conflict. */
+async function linkedDigest({ at: _at, known: _known, ...identity }: LinkedEnvelope): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(identity)));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * This record with the build and opt-in flag it was reserved with, or null when the reservation is for other content.
+ * The day's alarm indexes a stored record from its reservation, so the two must describe the same copy.
+ */
+async function asReserved(record: LinkedEnvelope, ticket: Ticket): Promise<LinkedEnvelope | null> {
+  const { build } = JSON.parse(ticket.entry) as Pick<LinkedEnvelope, 'build'>;
+  const { privacyOverride: _override, ...plain } = record;
+  // The entry leaves the flag out. The digest shows which of the two was reserved.
+  for (const flag of [{}, { privacyOverride: true as const }]) {
+    const candidate: LinkedEnvelope = { ...plain, build, ...flag };
+    if ((await linkedDigest(candidate)) === ticket.digest) return candidate;
+  }
+  return null;
+}
+
 async function postLinked(req: Request, env: Env, origin: string | null): Promise<Response> {
   const deadline = Date.now() + CAS_BUDGET_MS;
   if (!(await env.LINKED_LIMIT.limit({ key: limitKey(req, 'linked') })).success)
@@ -652,7 +701,7 @@ async function postLinked(req: Request, env: Env, origin: string | null): Promis
     refusedLinked(parsed.error, text);
     return reply(400, { error: parsed.error }, origin);
   }
-  const record = parsed.record;
+  let record = parsed.record;
   // A note is an explicit submission, including pending notes from older clients.
   // Privacy signals still suppress every kind of automatic recording.
   if (record.kind !== 'note' && privacySignal(req.headers) && !record.privacyOverride)
@@ -663,27 +712,19 @@ async function postLinked(req: Request, env: Env, origin: string | null): Promis
   if (useLedger && !env.LEDGER) return linkedAdmissionReply('capacity_busy', origin, now);
   if (!useLedger && !globalLimit.success) return reply(429, null, origin);
   const key = linkedKey(record);
-  const { data: _data, v: _v, privacyOverride: _override, ...fields } = record;
-  const canonical = JSON.stringify(record);
-  // Content IDs survive a reload; a new timestamp or a browser that has since signed in to the notes page must not
-  // make the same snapshot a conflict.
-  const { at: _at, known: _known, ...identity } = record;
-  const digest = [
-    ...new Uint8Array(
-      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(identity))),
-    ),
-  ]
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  const indexFields = ({ data: _data, v: _v, privacyOverride: _override, ...fields }: LinkedEnvelope) =>
+    fields;
+  const conflict = () => reply(409, { error: 'Record ID already has different content.' }, origin);
+  let digest = await linkedDigest(record);
   const head = () => (env.LAB.head ?? env.LAB.get).call(env.LAB, key);
   let object = await head();
   let queue = !globalLimit.success;
-  if (!object) {
+  const prepare = async () => {
     const stored = await new Response(
-      new Blob([canonical]).stream().pipeThrough(new CompressionStream('gzip')),
+      new Blob([JSON.stringify(record)]).stream().pipeThrough(new CompressionStream('gzip')),
     ).arrayBuffer();
     const size = stored.byteLength;
-    const entry = JSON.stringify({ ...fields, key, size });
+    const entry = JSON.stringify({ ...indexFields(record), key, size });
     // Include the index entry. Leave room for its delimiter and numeric fields if a racing retry wins.
     const footprint = size + new TextEncoder().encode(entry).byteLength + 32;
     const admit = () =>
@@ -708,37 +749,73 @@ async function postLinked(req: Request, env: Env, origin: string | null): Promis
       queue = true;
       admission = await ledgerOr(admit, 'capacity_busy' as const, 'prepare');
     }
-    if (admission === 'conflict')
-      return reply(409, { error: 'Record ID already has different content.' }, origin);
-    if (admission !== 'ok' && admission !== 'queued') return linkedAdmissionReply(admission, origin, now);
-    queue = admission === 'queued';
-    const result = await env.LAB.put(key, stored, {
-      onlyIf: { etagDoesNotMatch: '*' },
-      httpMetadata: { contentType: 'application/gzip' },
-      customMetadata: {
-        digest,
-        ...(useLedger ? { preparedAt: String(now) } : {}),
-        ...(record.runSource ? { runSource: record.runSource } : {}),
-        indexDay: day,
-        id: record.id,
-        player: record.player,
-        session: record.session,
-        runId: record.runId,
-        game: record.game,
-        kind: record.kind,
-        at: String(record.at),
-      },
-    });
-    object = result ?? (await head());
+    return { stored, admission };
+  };
+  if (!object) {
+    let { stored, admission } = await prepare();
+    if (admission === 'conflict') {
+      // Another build or an opt-in reserved this id and its record is not stored yet: its write failed or is under way.
+      const ticket = await ledgerOr(
+        () => ledger<Ticket | null>(env, { op: 'ticket', day, key }),
+        null,
+        'ticket',
+      );
+      if (ticket) {
+        const reserved = await asReserved(record, ticket);
+        if (!reserved) return conflict();
+        record = reserved;
+        digest = ticket.digest;
+        ({ stored, admission } = await prepare());
+        if (admission === 'conflict') return conflict();
+      } else {
+        // The reservation was settled meanwhile. The stored record, if there is one, decides below.
+        object = await head();
+        if (!object) return linkedAdmissionReply('capacity_busy', origin, now);
+      }
+    }
+    if (!object) {
+      if (admission !== 'ok' && admission !== 'queued')
+        return linkedAdmissionReply(admission as Exclude<typeof admission, 'conflict'>, origin, now);
+      queue = admission === 'queued';
+      const result = await env.LAB.put(key, stored, {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'application/gzip' },
+        customMetadata: {
+          digest,
+          ...(useLedger ? { preparedAt: String(now) } : {}),
+          ...(record.runSource ? { runSource: record.runSource } : {}),
+          indexDay: day,
+          id: record.id,
+          player: record.player,
+          session: record.session,
+          runId: record.runId,
+          game: record.game,
+          kind: record.kind,
+          at: String(record.at),
+        },
+      });
+      object = result ?? (await head());
+    }
   }
-  if (!object || object.customMetadata?.digest !== digest)
-    return reply(409, { error: 'Record ID already has different content.' }, origin);
-  const indexDay = object.customMetadata.indexDay;
+  if (!object) return conflict();
+  if (object.customMetadata?.digest !== digest) {
+    // The digest also covers the build and the opt-in flag, but the client's content id does not: the same snapshot
+    // sent again after an update or an opt-in is a retry. The first stored copy stays, and is what gets indexed.
+    const first = await storedLinked(env.LAB, key);
+    if (!first || linkedContent(first) !== linkedContent(record)) return conflict();
+    record = first;
+  }
+  const indexDay = object.customMetadata?.indexDay;
   if (!indexDay || !/^\d{4}-\d{2}-\d{2}$/.test(indexDay)) return reply(503, null, origin);
   const storedSize = object.size;
-  const entry: LinkedMeta = { ...fields, at: Number(object.customMetadata.at), key, size: storedSize };
+  const entry: LinkedMeta = {
+    ...indexFields(record),
+    at: Number(object.customMetadata?.at),
+    key,
+    size: storedSize,
+  };
   const inLedger = ledgerDay(env, indexDay);
-  const preparedAt = Number(object.customMetadata.preparedAt);
+  const preparedAt = Number(object.customMetadata?.preparedAt);
   const canQueue = () => inLedger && Date.now() - preparedAt < PENDING_HOUR_MS;
   const queued = () => reply(200, { ok: true, id: record.id, queued: true }, origin);
   const busy = () => (canQueue() ? queued() : linkedAdmissionReply('capacity_busy', origin, now));

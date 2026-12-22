@@ -224,7 +224,12 @@ export async function claimCastChapter<T>(
     ...copyCastArrival(input, source),
   });
   requireCurrent();
-  await shelf.request({ action: 'put', envelope: claim });
+  // Two tabs can build the same claim. `put` accepts a repeated revision, so compare the head as well.
+  await shelf.request({
+    action: 'putBatch',
+    envelopes: [claim],
+    expectedHeads: { [claim.castId]: revision },
+  });
   requireCurrent();
   return { initial, claim, input };
 }
@@ -256,7 +261,10 @@ export function projectCastClaimTransfer(
 ): Record<string, unknown> {
   if (portablePassport(parent)) claimPortablePerson(parent, source.game);
   const staged = { ...parent, source, transfer: { ...transfer, life } };
-  return portablePassport(staged) ? claimPortablePerson(staged, source.game) : staged.transfer;
+  if (portablePassport(staged)) return claimPortablePerson(staged, source.game);
+  if (portablePassport(parent))
+    throw new Error('This arrival would lose its saved history. Your saved history has not been replaced.');
+  return staged.transfer;
 }
 /** Fresh whole-cast admission: semantic validation precedes one atomic acceptance. */
 export async function claimCastChapterBatch<T>(

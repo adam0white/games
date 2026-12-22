@@ -141,6 +141,42 @@ export function linkedTransport(options: {
       }
     });
   };
+  /**
+   * Store new pieces, all or none. Every tab and game in this browser shares the queue, so the limit is checked against
+   * the stored rows in the transaction that adds to them. 'unavailable' means no storage: the copy stays in memory.
+   */
+  const admit = async (additions: Pending[]): Promise<'stored' | 'full' | 'unavailable'> => {
+    const connection = await db;
+    if (!connection) return 'unavailable';
+    return new Promise((resolve) => {
+      let full = false;
+      try {
+        const tx = connection.transaction('pieces', 'readwrite');
+        const store = tx.objectStore('pieces');
+        const request = store.getAll();
+        request.onsuccess = () => {
+          // Rows this client cannot use still take room.
+          const rows = request.result as (Partial<Pending> | null)[];
+          const known = new Set(rows.map((row) => row?.id));
+          const added = additions.filter((record) => !known.has(record.id));
+          const size = [...rows, ...added].reduce(
+            (sum, row) => sum + (row?.body instanceof Blob ? row.body.size : 0),
+            0,
+          );
+          full =
+            added.length > 0 &&
+            (rows.length + added.length > LINKED_LIMITS.queued || size > LINKED_LIMITS.queueBytes);
+          if (full) tx.abort();
+          else for (const record of added) store.put(record);
+        };
+        tx.oncomplete = () => resolve('stored');
+        tx.onerror = () => resolve('unavailable');
+        tx.onabort = () => resolve(full ? 'full' : 'unavailable');
+      } catch {
+        resolve('unavailable');
+      }
+    });
+  };
   const remove = (record: Pending) => {
     if (pending.delete(record.id)) bytes -= record.body.size;
     void persist(record.id);
@@ -185,7 +221,7 @@ export function linkedTransport(options: {
                   record.next < 0 ||
                   !['events', 'run', 'save', 'logs', 'note'].includes(record.kind ?? '')
                 ) {
-                  blocked = true;
+                  // Leave it as it is; it does not hold back the records beside it.
                   continue;
                 }
                 // Count the shared journal toward admission limits, but eligible()
@@ -402,19 +438,20 @@ export function linkedTransport(options: {
     if (epoch !== generation || !options.enabled() || options.link()?.player !== link.player)
       throw new Error('Lab recording is off.');
     const addedBytes = additions.reduce((sum, r) => sum + r.body.size, 0);
-    if (
-      blocked ||
-      disposed ||
-      bytes + addedBytes > LINKED_LIMITS.queueBytes ||
-      pending.size + additions.length > LINKED_LIMITS.queued
-    )
+    if (blocked || disposed) throw new Error('The background recording queue is full.');
+    // admit() counts the stored rows. This tab's own count can include rows another tab has since delivered, so it
+    // decides only when the pieces cannot be stored.
+    const overLimit = () =>
+      bytes + addedBytes > LINKED_LIMITS.queueBytes || pending.size + additions.length > LINKED_LIMITS.queued;
+    const admission = additions.length ? await admit(additions) : 'stored';
+    if (admission === 'full' || (admission === 'unavailable' && overLimit()))
       throw new Error('The background recording queue is full.');
     for (const record of additions) {
-      if (epoch !== generation || !options.enabled()) break;
+      if (admission === 'stored') durable.add(record.id);
+      if (pending.has(record.id)) continue;
       pending.set(record.id, record);
       bytes += record.body.size;
     }
-    await Promise.all(additions.map(persist));
     if (epoch !== generation || !options.enabled() || options.link()?.player !== link.player)
       throw new Error('Lab recording is off.');
     if (requireDurable && !ids.every((id) => durable.has(id) || acknowledged.has(id))) {

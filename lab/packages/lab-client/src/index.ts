@@ -80,7 +80,10 @@ export type LabOptions = {
   build?: Build;
   /** default DEFAULT_ENDPOINT */
   endpoint?: string;
-  /** capture uncaught error messages (message text only, at most 5 per session). Default true. */
+  /**
+   * capture uncaught errors: type and place as an event, message text as a log line. At most 5 in one session on
+   * one page load. Default true.
+   */
   captureErrors?: boolean;
   /** send events from localhost too (for testing the endpoint). Default false. */
   sendFromLocalhost?: boolean;
@@ -280,6 +283,8 @@ export function createLab(options: LabOptions): Lab {
     );
   };
   const stopped = recordingStopped;
+  /** Switched off by the player, or disposed. Unlike `stopped`, false for a browser privacy signal alone. */
+  const closed = () => disposed || off || getItem(local, offKey) === '1' || readLocal(RECORDING_OFF) === '1';
   const sessionKey = `${SID_KEY}:${game}`;
   const storedSession = getItem(session, sessionKey);
   const stored = storedSession?.split(':');
@@ -362,10 +367,7 @@ export function createLab(options: LabOptions): Lab {
   };
   let pendingIdentity: { unlinked: boolean } | undefined;
   let flushPending = false;
-  const reset = (keepUnlinked = false) => {
-    generation++;
-    for (const upload of explicitUploads) upload.abort();
-    explicitUploads.clear();
+  const clearAutomatic = (keepUnlinked = false) => {
     if (!keepUnlinked) {
       queue.length = 0;
       logs.length = 0;
@@ -374,7 +376,14 @@ export function createLab(options: LabOptions): Lab {
     dropSave();
     transport?.clear();
   };
+  const reset = (keepUnlinked = false) => {
+    generation++;
+    for (const upload of explicitUploads) upload.abort();
+    explicitUploads.clear();
+    clearAutomatic(keepUnlinked);
+  };
   const onIdentity = (id: string | null, value: boolean) => {
+    if (disposed) return;
     // Only events captured while waiting for the bridge have no player yet.
     if (player !== id) reset(!!pendingIdentity?.unlinked && !!id && !value);
     player = id;
@@ -587,7 +596,9 @@ export function createLab(options: LabOptions): Lab {
   let snapshot: (() => Promise<void>) | undefined;
   function flush(allowUnknownBuild = false) {
     if (stopped()) {
-      reset();
+      // A privacy signal stops automatic recording only. It must not cancel an export the player just asked for.
+      if (closed()) reset();
+      else clearAutomatic();
       return;
     }
     void transport?.drain();
@@ -702,31 +713,52 @@ export function createLab(options: LabOptions): Lab {
     syncRun();
     logs.push({ level, message: boundedLogMessage(cleaned), at: Date.now(), runId });
   };
+  let errorSession = '';
+  let errorCount = 0;
+  const captureError = (label: string, message: string) => {
+    if (stopped()) return;
+    if (errorSession !== sid) {
+      errorSession = sid;
+      errorCount = 0;
+    }
+    if (errorCount >= 5) return;
+    errorCount++;
+    push(['err', at(), label]);
+    log('error', message);
+  };
   if (typeof g.addEventListener === 'function') {
-    g.addEventListener('hf-lab-preference', () => {
+    const listen = <E extends globalThis.Event>(
+      target: EventTarget | undefined,
+      type: string,
+      handler: (event: E) => void,
+    ) => {
+      target?.addEventListener(type, handler as EventListener);
+      cleanup.push(() => target?.removeEventListener?.(type, handler as EventListener));
+    };
+    listen(g, 'hf-lab-preference', () => {
       if (off || readLocal(RECORDING_OFF) === '1') {
+        identity?.discard?.();
         player = null;
         reset();
       } else activate();
     });
-    g.addEventListener('storage', (event: StorageEvent) => {
+    listen(g, 'storage', (event: StorageEvent) => {
       if (![offKey, overrideKey, RECORDING_OFF, PLAYER_KEY, null].includes(event.key)) return;
       off = readLocal(RECORDING_OFF) === '1' || getItem(local, offKey) === '1';
       override = getItem(local, overrideKey) === '1';
       if (off || readLocal(RECORDING_OFF) === '1') {
+        identity?.discard?.();
         player = null;
         reset();
       } else activate();
     });
     if (options.captureErrors !== false) {
-      g.addEventListener('error', (e: ErrorEvent) => {
-        push(['err', at(), errorLabel(e.error, e.filename, e.lineno, e.colno)]);
-        log('error', e.message || errorLabel(e.error));
+      listen(g, 'error', (e: ErrorEvent) => {
+        captureError(errorLabel(e.error, e.filename, e.lineno, e.colno), e.message || errorLabel(e.error));
       });
-      g.addEventListener('unhandledrejection', (e: PromiseRejectionEvent) => {
-        push(['err', at(), errorLabel(e.reason)]);
-        log(
-          'error',
+      listen(g, 'unhandledrejection', (e: PromiseRejectionEvent) => {
+        captureError(
+          errorLabel(e.reason),
           e.reason instanceof Error
             ? e.reason.message
             : typeof e.reason === 'string'
@@ -755,13 +787,13 @@ export function createLab(options: LabOptions): Lab {
       cleanup.push(() => registeredSinks.delete(log));
     }
     let ended = false;
-    g.addEventListener('pagehide', () => {
+    listen(g, 'pagehide', () => {
       if (!ended) ended = push(['end', at()]);
       void snapshot?.();
       flushSave();
       flush(true);
     });
-    g.document?.addEventListener('visibilitychange', () => {
+    listen(g.document, 'visibilitychange', () => {
       if (g.document.visibilityState === 'hidden') {
         void snapshot?.();
         flushSave();
@@ -834,15 +866,19 @@ export function createLab(options: LabOptions): Lab {
     capturedGeneration = generation,
   ): Promise<string> => {
     if (!checkRun(text)) throw new Error(runRefusal(text));
-    const body = await gzip(text);
-    if (body.size > RUN_LIMITS.compressedBytes) throw new Error(compressedRefusal(body.size));
-    if (fallback && fallback !== text && (recordingStopped() || generation !== capturedGeneration))
-      return sendUnlinked(fallback, fallback);
     // Explicit note-only feedback is independent of recording identity and its resets.
     // Legacy exports and optional full runs remain cancellable when recording closes.
     const upload = fallback === text ? undefined : new AbortController();
     if (upload) explicitUploads.add(upload);
     try {
+      const body = await gzip(text);
+      if (body.size > RUN_LIMITS.compressedBytes) throw new Error(compressedRefusal(body.size));
+      if (upload) {
+        if (fallback && (recordingStopped() || generation !== capturedGeneration))
+          return await sendUnlinked(fallback, fallback);
+        // The player closed recording while the run was compressed. A privacy signal alone does not refuse this.
+        if (closed() || generation !== capturedGeneration) throw new Error('Lab recording is off.');
+      }
       const res = await fetch(`${endpoint}/run`, {
         ...(upload ? { signal: upload.signal } : {}),
         method: 'POST',
@@ -874,6 +910,7 @@ export function createLab(options: LabOptions): Lab {
     dispose() {
       disposed = true;
       reset();
+      identity?.dispose?.();
       transport?.dispose();
       for (const stop of cleanup) stop();
     },
@@ -970,18 +1007,18 @@ export function createLab(options: LabOptions): Lab {
       syncRun();
       const captured = player ? { player, session: sid, runId } : undefined;
       if (stopped()) return;
-      if (saveTimer === undefined) {
-        sendSave(value, captured);
-        saveWindow();
-        return;
-      }
       // The game may change its object before this is sent, so keep the text.
+      let text: string | undefined;
       try {
-        const text = JSON.stringify(value);
-        if (text !== undefined) heldSave = { text, link: captured };
+        text = JSON.stringify(value);
       } catch {
         /* A value that cannot be recorded never disturbs the game. */
       }
+      if (text === undefined) return;
+      if (saveTimer === undefined) {
+        sendSave(JSON.parse(text), captured);
+        saveWindow();
+      } else heldSave = { text, link: captured };
     },
     async sendFeedback(note, options = {}) {
       const text = note.trim().slice(0, 4000);
@@ -1009,8 +1046,10 @@ export function createLab(options: LabOptions): Lab {
         }
         return sendUnlinked(envelope, fallback, capturedGeneration);
       }
+      // The next run can start while this is prepared. The note and its run belong to the run of this moment.
+      const link = player ? { player, session: sid, runId } : undefined;
       try {
-        if (options.run) await transport!.send('run', options.run);
+        if (options.run) await transport!.send('run', options.run, link);
         else if (snapshot && !options.noteOnly) {
           let timeout: ReturnType<typeof setTimeout> | undefined;
           try {
@@ -1030,7 +1069,7 @@ export function createLab(options: LabOptions): Lab {
       const fallback = prepareRun(game, build, { feedbackOnly: true }, { note: text, name: options.name });
       if (stopped() || generation !== feedbackGeneration) return sendUnlinked(fallback, fallback);
       try {
-        return await transport!.send('note', { note: text }, undefined, options.name, true);
+        return await transport!.send('note', { note: text }, link, options.name, true);
       } catch (error) {
         if (stopped() || generation !== feedbackGeneration) return sendUnlinked(fallback, fallback);
         throw error;
@@ -1043,13 +1082,19 @@ export function createLab(options: LabOptions): Lab {
       if (preserve && stopped()) throw new Error('Lab recording is off.');
       syncRun();
       if (!stopped()) {
+        const asked = { session: sid, runId };
         await (identity?.ready ?? Promise.resolve());
-        const id = await transport!.send('run', run);
+        // Waiting can bring the central player id. A new session means a new identity, so the old run id is not kept.
+        const link = player
+          ? { player, session: sid, runId: sid === asked.session ? asked.runId : runId }
+          : undefined;
+        const epoch = generation;
+        const id = await transport!.send('run', run, link);
         if (extra.note || extra.name?.trim())
           await transport!.send(
             'note',
             { note: extra.note?.trim().slice(0, 4000) ?? '' },
-            undefined,
+            epoch === generation ? link : undefined,
             extra.name,
           );
         return id;

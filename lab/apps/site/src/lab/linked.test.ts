@@ -124,6 +124,9 @@ function setup(delay = { get: 0, put: 0 }) {
           etag: value.etag,
           uploaded: value.uploaded,
           customMetadata: value.customMetadata,
+          get body() {
+            return new Blob([value.bytes as Uint8Array<ArrayBuffer>]).stream();
+          },
           text: async () => new TextDecoder().decode(value.bytes),
           json: async <T>() => JSON.parse(new TextDecoder().decode(value.bytes)) as T,
         }
@@ -720,6 +723,47 @@ it('keeps a bare known-visitor mark in the record and the index, and never refus
   }
 });
 
+describe('the same snapshot sent again from another build or after opt-in', () => {
+  const events = () =>
+    envelope({
+      kind: 'events',
+      build: { c: 'aaaaaaa' },
+      data: { vp: 'phone', started: Date.now() - 1000, e: [['start', 0]] },
+    });
+  const json = (store: ReturnType<typeof setup>['store'], key: string) =>
+    JSON.parse(new TextDecoder().decode(required(store.get(key)).bytes));
+
+  it('acknowledges it, and the index and event tally keep the stored build', async () => {
+    const { store, post } = setup();
+    const first = events();
+    expect((await post(first)).status).toBe(200);
+    const index = `private/linked-index/${dayOf(Date.now())}.json`;
+    const key = linkedKey(first as Parameters<typeof linkedKey>[0]);
+    const bytes = required(store.get(key)).bytes;
+    // The first request stopped after the record was stored: its index entry and events are still missing.
+    store.delete(index);
+    for (const name of [...store.keys()].filter((name) => name.startsWith('ev/'))) store.delete(name);
+    expect((await post({ ...first, build: { c: 'bbbbbbb' } })).status).toBe(200);
+    expect(json(store, index).records).toMatchObject([{ id: first.id, build: { c: 'aaaaaaa' } }]);
+    const tally = [...store.keys()].filter((name) => name.startsWith('ev/'));
+    expect(tally.map((name) => json(store, name).b)).toEqual([{ c: 'aaaaaaa' }]);
+    expect((await post({ ...first, privacyOverride: true })).status).toBe(200);
+    expect(required(store.get(key)).bytes).toBe(bytes);
+  });
+
+  it('still refuses changed content, another source, and a stored record it cannot read', async () => {
+    const { store, post } = setup();
+    const first = envelope({ build: { c: 'aaaaaaa' } });
+    const other = { ...first, build: { c: 'bbbbbbb' } };
+    expect((await post(first)).status).toBe(200);
+    expect((await post({ ...other, data: { state: 2 } })).status).toBe(409);
+    expect((await post({ ...other, runSource: 'agent' })).status).toBe(409);
+    expect((await post({ ...other, session: 'e'.repeat(32) })).status).toBe(409);
+    required(store.get(linkedKey(first as Parameters<typeof linkedKey>[0]))).bytes = new Uint8Array([1, 2]);
+    expect((await post(other)).status).toBe(409);
+  });
+});
+
 describe('event capacity shared with the anonymous endpoint (security review 2026-11-30)', () => {
   it('anonymous batches alone cannot use up the daily event capacity that linked event records need', async () => {
     // No current client sends to /lab/api/events, but anyone can. Before the fix ~1000 forged anonymous batches made
@@ -938,7 +982,8 @@ describe('linked records kept by the day ledger (Durable Object) from the cutove
       const index = read(store, `private/linked-index/${day}.json`);
       expect(index.v).toBe(2);
       expect(index.records.map((r: { id: string }) => r.id).sort()).toEqual(ids);
-      expect(index.records[0]).toMatchObject({
+      // The 50 arrive together, so their order in the index is not fixed.
+      expect(index.records.find((r: { id: string }) => r.id === ids[0])).toMatchObject({
         key: `linked/${'b'.repeat(32)}/${ids[0]}.json.gz`,
         game: 'pass',
       });
@@ -947,6 +992,103 @@ describe('linked records kept by the day ledger (Durable Object) from the cutove
       await slot.ledger.alarm();
       expect(read(store, `private/linked-index/${day}.json`).records).toHaveLength(50);
     } finally {
+      restore();
+    }
+  });
+
+  it('acknowledges the same snapshot from another build and indexes the stored one', async () => {
+    const restore = cut('2000-01-01');
+    try {
+      const { store, post, open } = withLedger();
+      const first = envelope({ build: { c: 'aaaaaaa' } });
+      expect((await post(first)).status).toBe(200);
+      expect((await post({ ...first, build: { c: 'bbbbbbb' }, privacyOverride: true })).status).toBe(200);
+      expect((await post({ ...first, build: { c: 'bbbbbbb' }, data: { state: 2 } })).status).toBe(409);
+      const day = dayOf(Date.now());
+      await open(day).ledger.alarm();
+      expect(read(store, `private/linked-index/${day}.json`).records).toMatchObject([
+        { id: first.id, build: { c: 'aaaaaaa' } },
+      ]);
+    } finally {
+      restore();
+    }
+  });
+
+  it.each([
+    ['indexed at once', true],
+    ['queued for the alarm', false],
+  ])(
+    'stores a reserved snapshot whose first write failed when another build sends it, %s',
+    async (_, open) => {
+      const restore = cut('2000-01-01');
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const ctx = withLedger();
+        const { env, store, post } = ctx;
+        env.EVENTS_ALL = { limit: async () => ({ success: open }) };
+        const first = envelope({ build: { c: 'aaaaaaa' } });
+        const other = { ...first, build: { c: 'bbbbbbb' }, privacyOverride: true };
+        const put = env.LAB.put;
+        env.LAB.put = async () => {
+          throw new Error('R2 is down');
+        };
+        expect((await post(first)).status).toBe(500);
+        env.LAB.put = put;
+        // Changed content still meets the reservation.
+        expect((await post({ ...other, data: { state: 2 } })).status).toBe(409);
+        expect((await post({ ...other, runSource: 'agent' })).status).toBe(409);
+        expect((await post(other)).status).toBe(200);
+        expect((await post(first)).status).toBe(200);
+        const day = dayOf(Date.now());
+        const slot = ctx.open(day);
+        // The queued record is found by the first alarm that is due after its reservation.
+        await slot.ledger.alarm();
+        const { records } = read(store, `private/linked-index/${day}.json`);
+        const key = linkedKey(first as Parameters<typeof linkedKey>[0]);
+        const stored = JSON.parse(gunzipSync(required(store.get(key)).bytes).toString());
+        expect(records).toHaveLength(1);
+        expect(records[0]).toMatchObject({ id: first.id, build: stored.build });
+        expect(stored.data).toEqual(first.data);
+      } finally {
+        error.mockRestore();
+        restore();
+      }
+    },
+  );
+
+  it('takes the same snapshot from two builds at the same moment and keeps one copy', async () => {
+    const restore = cut('2000-01-01');
+    try {
+      const { store, post, open } = withLedger({ get: 5, put: 20 });
+      const first = envelope({ build: { c: 'aaaaaaa' } });
+      const answers = await Promise.all([post(first), post({ ...first, build: { c: 'bbbbbbb' } })]);
+      expect(answers.map((r) => r.status)).toEqual([200, 200]);
+      const day = dayOf(Date.now());
+      await open(day).ledger.alarm();
+      const { bytes } = required(store.get(linkedKey(first as Parameters<typeof linkedKey>[0])));
+      expect(read(store, `private/linked-index/${day}.json`).records).toMatchObject([
+        { id: first.id, build: JSON.parse(gunzipSync(bytes).toString()).build },
+      ]);
+    } finally {
+      restore();
+    }
+  });
+
+  it('does the same when the opt-in flag was on the first request only', async () => {
+    const restore = cut('2000-01-01');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { env, post } = withLedger();
+      const plain = envelope({ build: { c: 'aaaaaaa' } });
+      const put = env.LAB.put;
+      env.LAB.put = async () => {
+        throw new Error('R2 is down');
+      };
+      expect((await post({ ...plain, privacyOverride: true })).status).toBe(500);
+      env.LAB.put = put;
+      expect((await post({ ...plain, build: { c: 'bbbbbbb' } })).status).toBe(200);
+    } finally {
+      error.mockRestore();
       restore();
     }
   });

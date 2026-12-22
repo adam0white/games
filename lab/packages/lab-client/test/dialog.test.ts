@@ -280,7 +280,7 @@ describe('bounded send dialog', () => {
       lab.openSendDialog({ getRun: () => ({ seed: 1 }) });
       find('hflab-note').value = 'latest';
       await find('hflab-note').fire('input');
-      expect(results).toHaveLength(2);
+      await vi.waitFor(() => expect(results).toHaveLength(2));
       results[1]?.(new Blob(['small']));
       await settled();
       expect(find('send').disabled).toBe(false);
@@ -339,4 +339,95 @@ it('keeps quiet choices absent without opt-in', async () => {
   lab.openSendDialog({ getRun: () => ({ seed: 1 }) });
   await settled();
   expect(document.body.all().some((n) => n.children.includes("I'm stopping"))).toBe(false);
+});
+
+describe('two submissions whose receipts overlap', () => {
+  const DRAFT = 'hf-lab-feedback-draft:pass';
+  const NAME = 'hf-lab-feedback-name:pass';
+  /** Submit first/Old, leave the dialog while it is sending, then submit second/New. */
+  async function twoSubmissions() {
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    const { lab, find, document } = setup();
+    const answers: { resolve: (id: string) => void; reject: (error: Error) => void }[] = [];
+    lab.sendFeedback = () => new Promise((resolve, reject) => answers.push({ resolve, reject }));
+    const press = (text: string) =>
+      document.body
+        .all()
+        .find((node) => node.tagName === 'button' && [node.textContent, ...node.children].includes(text))
+        ?.fire('click');
+    const submit = async (note: string, name: string) => {
+      lab.openSendDialog({ getRun: () => ({ seed: 1 }) });
+      find('hflab-note').value = note;
+      find('hflab-name').value = name;
+      await find('hflab-name').fire('input');
+      await settled();
+      void find('send').fire('click');
+    };
+    await submit('first', 'Old');
+    await press('Not now');
+    await submit('second', 'New');
+    expect(answers).toHaveLength(2);
+    const [first, second] = answers;
+    if (!first || !second) throw new Error('Missing submission');
+    return { lab, find, press, values, first, second };
+  }
+
+  it('keeps the newer text when the older receipt arrives and the newer one is refused', async () => {
+    const { lab, find, press, values, first, second } = await twoSubmissions();
+    first.resolve('r-first');
+    await new Promise((done) => setTimeout(done));
+    expect(values.get(DRAFT)).toBe('second');
+    expect(values.get(NAME)).toBe('New');
+    second.reject(new Error('offline'));
+    await vi.waitFor(() => expect(find('status err').textContent).toContain('saved on this device'));
+    await press('Not now');
+    lab.openSendDialog({ getRun: () => ({ seed: 1 }) });
+    expect(find('hflab-note').value).toBe('second');
+    await settled();
+  });
+
+  it('keeps the newer name when the older receipt arrives last, and clears a sent draft', async () => {
+    const { values, first, second } = await twoSubmissions();
+    second.resolve('r-second');
+    await new Promise((done) => setTimeout(done));
+    expect(values.has(DRAFT)).toBe(false);
+    first.resolve('r-first');
+    await new Promise((done) => setTimeout(done));
+    expect(values.get(NAME)).toBe('New');
+  });
+});
+
+it('compresses a long run once per pause in typing, not once per character', async () => {
+  const { lab, find, sent } = setup();
+  const compressions = vi.fn();
+  const Original = CompressionStream;
+  vi.stubGlobal(
+    'CompressionStream',
+    class extends Original {
+      constructor(format: CompressionFormat) {
+        compressions();
+        super(format);
+      }
+    },
+  );
+  const log = Array.from({ length: 20_000 }, (_, tick) => ({ tick, action: 'wait' }));
+  lab.openSendDialog({ getRun: () => ({ seed: 1, log }) });
+  await settled();
+  expect(compressions).toHaveBeenCalledTimes(1);
+  const typed = 'the bridge does not close';
+  for (let i = 1; i <= typed.length; i++) {
+    find('hflab-note').value = typed.slice(0, i);
+    await find('hflab-note').fire('input');
+    expect(find('send').disabled).toBe(true);
+  }
+  await settled();
+  expect(compressions).toHaveBeenCalledTimes(2);
+  expect(find('send').disabled).toBe(false);
+  await find('send').fire('click');
+  expect(JSON.parse(sent[0] ?? '{}').note).toBe(typed);
 });

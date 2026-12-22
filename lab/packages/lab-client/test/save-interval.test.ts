@@ -87,6 +87,23 @@ it('keeps the save as it was when the game changes the same object later', async
   expect(saves()).toEqual([{ day: 0 }, { day: 1 }]);
 });
 
+it('keeps the first save of a minute as it was too', async () => {
+  const lab = start();
+  const state = { day: 1 };
+  lab.captureSave(state);
+  state.day = 99;
+  await settle(1);
+  expect(saves()).toEqual([{ day: 1 }]);
+  // A value with no JSON form is skipped and does not hold back the next save.
+  vi.advanceTimersByTime(SAVE_INTERVAL_MS);
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  expect(() => lab.captureSave(circular)).not.toThrow();
+  lab.captureSave({ day: 2 });
+  await settle(2);
+  expect(saves().at(-1)).toEqual({ day: 2 });
+});
+
 it('sends the held save when the page is hidden', async () => {
   const lab = start();
   lab.captureSave({ day: 1 });

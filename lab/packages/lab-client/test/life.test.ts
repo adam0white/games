@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CANONICAL_CAST, canonicalCast, castForGame } from '../src/cast.ts';
 import {
   anchorPersonaLife,
+  type CastShelf,
   claimCastChapter,
   claimCastChapterBatch,
   initialPersonaLife,
@@ -13,6 +14,7 @@ import {
   acceptPersonaBatch,
   closePersonaBranch,
   createPersona,
+  type PersonaRequest,
   type PersonaShelfState,
 } from '../src/persona.ts';
 
@@ -101,10 +103,11 @@ describe('canonical cast and bounded browser life', () => {
     const p = await envelope();
     let state: PersonaShelfState = acceptPersona({ heads: {}, revisions: [] }, p);
     const shelf = {
-      async request<T>(request: { action: string; envelope?: typeof p }) {
+      async request<T>(request: PersonaRequest) {
         if (request.action === 'prepare') return preparePersonaLife(p, hour) as T;
-        if (request.envelope) state = acceptPersona(state, request.envelope);
-        return request.envelope as T;
+        if (request.action === 'putBatch')
+          state = acceptPersonaBatch(state, request.envelopes ?? [], request.expectedHeads);
+        return request.envelopes as T;
       },
     };
     await expect(
@@ -243,4 +246,35 @@ it('skips a dead preparation and a host refusal while claiming eligible people a
     { castId: id, reason: expect.stringContaining('Idris') },
   ]);
   expect(written).toMatchObject({ expectedHeads: { [deadId]: 'closed', [id]: b.revision } });
+});
+
+it('lets only one of two identical single claims of the same head win', async () => {
+  const p = await envelope();
+  let state: PersonaShelfState = acceptPersona({ heads: {}, revisions: [] }, p);
+  let prepared = 0;
+  let open = () => {};
+  const both = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  // Neither tab writes until both have read the same head.
+  const shelf: CastShelf = {
+    async request<T>(request: PersonaRequest) {
+      if (request.action === 'prepare') {
+        if (++prepared === 2) open();
+        await both;
+        return preparePersonaLife(p, hour) as T;
+      }
+      if (request.action === 'put' && request.envelope) state = acceptPersona(state, request.envelope);
+      if (request.action === 'putBatch')
+        state = acceptPersonaBatch(state, request.envelopes ?? [], request.expectedHeads);
+      return undefined as T;
+    },
+  };
+  const claim = () =>
+    claimCastChapter(shelf, p.castId, { ...p.source, game: 'watch' }, async () => 'opening');
+  const results = await Promise.allSettled([claim(), claim()]);
+  expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+  expect(String((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason)).toContain(
+    'Continuity conflict',
+  );
 });

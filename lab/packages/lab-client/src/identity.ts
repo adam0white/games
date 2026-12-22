@@ -43,6 +43,10 @@ export function localPlayer(): string {
 }
 export function identityBridge(change: (player: string | null, off: boolean) => void): {
   setOff: (off: boolean) => void;
+  /** Recording was switched off in another tab: an answer already on its way cannot switch it on again. */
+  discard?: () => void;
+  /** Stop listening and remove the frame, once a choice made here has reached the central page. */
+  dispose?: () => void;
   ready: Promise<void>;
 } {
   let frame: HTMLIFrameElement | undefined;
@@ -54,6 +58,10 @@ export function identityBridge(change: (player: string | null, off: boolean) => 
   let revision = -1;
   let versioned = false;
   let awaiting = true;
+  let discarded = false;
+  let disposed = false;
+  let undelivered = false;
+  let stopListening: () => void = () => {};
   const finish = () => {
     clearTimeout(timer);
     awaiting = false;
@@ -70,13 +78,22 @@ export function identityBridge(change: (player: string | null, off: boolean) => 
     timer = setTimeout(finish, 2000);
   };
   begin();
-  const post = () =>
+  const post = () => {
+    // An opt-in can wait for the frame to load. An opt-out made elsewhere since then replaces it.
+    if (desired === 'on' && readLocal(OFF_KEY) === '1') {
+      if (disposed) return teardown();
+      discard();
+    }
     frame?.contentWindow?.postMessage(
-      { type: 'hf-lab-identity', action: desired, requestId },
+      // The tab where the player chose tells the central page. A discarded question only listens.
+      { type: 'hf-lab-identity', action: discarded ? 'get' : desired, requestId },
       IDENTITY_ORIGIN,
     );
+  };
   const setOff = (off: boolean) => {
     desired = off ? 'off' : 'on';
+    discarded = false;
+    undelivered = true;
     writeLocal('hf-lab-top-level-player', null);
     writeLocal(OFF_KEY, off ? '1' : null);
     if (off) writeLocal(PLAYER_KEY, null);
@@ -84,8 +101,26 @@ export function identityBridge(change: (player: string | null, off: boolean) => 
     if (!frame) finish();
     post();
   };
+  const discard = () => {
+    if (desired === 'off') return;
+    desired = 'off';
+    discarded = true;
+    requestId = randomId();
+    finish();
+  };
+  const teardown = () => {
+    stopListening();
+    frame?.remove?.();
+  };
+  const dispose = () => {
+    disposed = true;
+    finish();
+    if (!undelivered) teardown();
+  };
   const result = {
     setOff,
+    discard,
+    dispose,
     get ready() {
       return ready;
     },
@@ -124,6 +159,14 @@ export function identityBridge(change: (player: string | null, off: boolean) => 
         if (typeof nextRevision === 'number' && Number.isSafeInteger(nextRevision) && nextRevision >= 0) {
           versioned = true;
           if (nextRevision < revision) return;
+          // The central page may not know yet that another tab switched recording off.
+          if (
+            discarded &&
+            !off &&
+            readLocal(OFF_KEY) === '1' &&
+            (reply.requestId !== undefined || nextRevision === revision)
+          )
+            return;
           // While waiting, only our current request may acknowledge a local choice.
           if (awaiting && reply.requestId !== requestId) return;
           revision = nextRevision;
@@ -133,6 +176,13 @@ export function identityBridge(change: (player: string | null, off: boolean) => 
           // must never undo the latest explicit local choice.
           if ((desired === 'off' && !off) || (desired === 'on' && off)) return;
         }
+        if (disposed) {
+          // Only the answer to the choice itself shows that the central page has it.
+          if (reply.requestId !== undefined || !versioned) teardown();
+          return;
+        }
+        discarded = false;
+        undelivered = false;
         const topLevel = readLocal('hf-lab-top-level-player');
         // A partitioned iframe must not replace an accepted top-level navigation identity.
         if (desired === 'get' && topLevel && !off) change(topLevel, false);
@@ -143,6 +193,7 @@ export function identityBridge(change: (player: string | null, off: boolean) => 
         finish();
       };
       window.addEventListener('message', receive);
+      stopListening = () => window.removeEventListener?.('message', receive);
       frame.addEventListener('load', post);
       document.body.append(frame);
       // A blocked frame leaves an explicitly origin-scoped id; do not delay play.
@@ -151,6 +202,9 @@ export function identityBridge(change: (player: string | null, off: boolean) => 
     }
   };
   if (document.body) start();
-  else window.addEventListener('DOMContentLoaded', start, { once: true });
+  else {
+    window.addEventListener('DOMContentLoaded', start, { once: true });
+    stopListening = () => window.removeEventListener?.('DOMContentLoaded', start);
+  }
   return result;
 }
