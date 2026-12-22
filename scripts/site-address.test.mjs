@@ -11,7 +11,8 @@ test('the shared-history page may be framed by the site, by exact address', () =
   const headers = read('lab/apps/site/public/_headers');
   const rule = headers.slice(headers.indexOf('/lab/identity/*')).match(/frame-ancestors ([^;]*)/)[1].split(' ');
   assert.ok(rule.includes(SITE));
-  assert.ok(rule.every((host) => host === SITE || /^https:\/\/(\*\.)?adamwhite\.work$/.test(host)), rule.join(' '));
+  // Every other parent is one named game host: no wildcard and no bare domain (lab-lwa).
+  assert.ok(rule.every((host) => host === SITE || /^https:\/\/[a-z0-9-]+\.adamwhite\.work$/.test(host)), rule.join(' '));
 });
 
 test('every story game uses the one patched lab client, which knows the site', () => {
