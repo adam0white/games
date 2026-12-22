@@ -31,8 +31,8 @@ import { originAllowed, utcDay, readCapped, clientKey, addressTag } from './core
 import { shownName, rudeName, limitsFor, DAILY } from './board.mjs';
 
 export const CLUB = {
-  // The daily boards a club can show. Sling's daily joins here once its page posts a ticketed daily score.
-  games: ['lantern-daily'],
+  // Ticketed daily boards in club card order. Append new games at the end.
+  games: ['lantern-daily', 'sling-daily'],
   members: 30, perDevice: 5, name: 24, body: 512,
   // Clubs made per UTC day, for the whole world: a cap on storage that no number of addresses can pass.
   dailyNew: 500,

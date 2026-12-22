@@ -113,6 +113,22 @@ test('make, read, join, score: a friend\'s accepted daily run shows on the club,
   assert.deepEqual((await read(env, code, DAY1 + 86400_000)).body.rows, []);
 });
 
+test('Seed Sling reaches a club only after the public daily accepts the same ticket and score', async () => {
+  const env = fakeEnv(), { code } = (await call(env, '/lab-api/club/make', { name: 'Garden', k: KEY(1) })).body;
+  const g = 'sling-daily', run = { id: ID(1), n: 'Fern', s: 993_995, r: RUNID(++runs) };
+  const copy = { g, ...run, c: [[code, KEY(1)]] };
+  const post = (body, now) => handleBoard(req('/lab-api/board/' + g, body), env, undefined, { now: () => now });
+  assert.equal((await post({ start: true, r: run.r }, DAY1 - 60_000)).status, 200);
+  assert.equal((await score(env, copy)).status, 422, 'a ticket alone is not a score');
+  // The winning throws from sim.js solve for DAY1. The public board replays them.
+  const p = { d: '2026-11-30', t: [[0, 0, 'd', -5.65, 68.12], [45, 1, 'd', -41.26, 38.54], [81, 2, 'd', -35.16, 38.22],
+    [117, 3, 'd', 56.1, 76.76], [165, 4, 'd', -11.14, 87.99], [259, 8, 'd', -52.88, 40.08]] };
+  assert.equal((await post({ ...run, p }, DAY1)).status, 200);
+  assert.equal((await score(env, { ...copy, s: run.s + 1 })).status, 422);
+  assert.deepEqual((await score(env, copy)).body, { kept: [code], gone: [] });
+  assert.deepEqual((await read(env, code)).body.rows, [{ g, n: run.n, s: run.s }]);
+});
+
 test('mutation guard: a non-member key, an unknown code, a forged or reused score each post nothing', async () => {
   const env = fakeEnv();
   const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code;
