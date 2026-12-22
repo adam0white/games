@@ -711,7 +711,7 @@ test('an unavailable ranked service leaves Coach available and restores the Aren
 });
 
 test('a budget refusal offers local Coach and stops the Arena queue', async t => {
-  const p = await page(t, 'en', { home: 'arena' });
+  const p = await page(t, 'en', { home: 'arena', now: Date.parse('2026-12-22T12:00:00Z') });
   p.network.budget = 'budget-day';
   await p.press('ranked');
   await p.poll();
@@ -724,8 +724,28 @@ test('a budget refusal offers local Coach and stops the Arena queue', async t =>
   assert.equal(new URL(p.get('solo').href).searchParams.get('mode'), 'practice');
 });
 
+test('a closed Arena lobby polls once at UTC midnight and restores matching without a reload', async t => {
+  const p = await page(t, 'en', { now: Date.parse('2026-12-22T23:59:55Z') });
+  p.network.budget = 'budget-day';
+  await p.press('ranked');
+  const count = p.calls.length;
+  t.mock.timers.tick(4999);
+  await flush();
+  assert.equal(p.calls.length, count);
+  assert.equal(p.get('ranked').visible, false);
+  p.network.budget = null;
+  t.mock.timers.tick(1);
+  await flush();
+  await p.poll();
+  assert.deepEqual(p.calls.slice(count), [['GET', 'status']]);
+  assert.equal(p.get('feedback').textContent, '');
+  assert.ok(p.get('ranked').visible);
+  await p.press('ranked');
+  assert.ok(p.get('cancel-queue').visible);
+});
+
 test('the queue stops polling at closure and leaves the local game running', async t => {
-  const p = await page(t, 'tr', { reloadQueue: true });
+  const p = await page(t, 'tr', { reloadQueue: true, now: Date.parse('2026-12-22T12:00:00Z') });
   p.press('queue-practice');
   const frame = p.get('queue-game').children[0];
   p.snap.budgetReason = 'budget-month';

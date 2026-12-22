@@ -302,8 +302,9 @@ function draw() {
   $('incoming').hidden = !incoming || !initialized || offline;
   $('reload').hidden = !offline || queuePractice;
   drawHome(idle);
+  $('main-actions').hidden = $('cancel-queue').hidden = Boolean(budget);
   if (budget) {
-    for (const id of ['main-actions', 'first-goal', 'first-skip', 'invite-host', 'arena-terms', 'bot-ladder', 'tab-bots', 'cancel-queue']) $(id).hidden = true;
+    for (const id of ['first-goal', 'first-skip', 'invite-host', 'arena-terms', 'bot-ladder', 'tab-bots']) $(id).hidden = true;
     $('solo').hidden = false;
   }
   if (!queued) stopQueuePractice();
@@ -383,8 +384,13 @@ async function prepareNotice() {
 
 function schedule() {
   clearTimeout(pollTimer);
-  if (entering || budget) return;
-  if (lobby?.queued || lobby?.invite || lobby?.match) pollTimer = setTimeout(refresh, 1000);
+  if (entering) return;
+  if (budget) {
+    pollTimer = setTimeout(() => {
+      budget = null;
+      refresh();
+    }, DAY_MS - Date.now() % DAY_MS);
+  } else if (lobby?.queued || lobby?.invite || lobby?.match) pollTimer = setTimeout(refresh, 1000);
   else if (lobby?.bots?.some(bot => bot.reason === 'bot-cap')) {
     // A stale response just after reset gets a few short retries.
     const delay = resetProbes ? 1500 : Math.max(0, lobby.resetInMs ?? 1500);

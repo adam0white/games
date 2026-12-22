@@ -507,7 +507,7 @@ test('closed Arena refuses every match action, leaves queued tickets unrenewed a
   assert.ok(arena.start(claim));
   const pending = await (await call('practice', 'POST', { Cookie: other })).json();
   assert.ok((await (await call('join', 'POST', { Cookie: queued })).json()).queued);
-  env.ROOM_LEDGER = { getByName: () => ({ status: () => ({ open: false, reason: 'budget-month' }) }) };
+  env.ROOM_LEDGER = { getByName: () => ({ status: () => ({ open: false, reason: 'budget-month', month: new Date().toISOString().slice(0, 7) }) }) };
   for (const action of ['challenge', 'practice', 'join', 'fallback', 'claim', 'invite']) {
     const response = await call(action, 'POST', { Cookie });
     assert.equal(response.status, 503);

@@ -4,32 +4,24 @@ import { DAY_ROOM_HOURS, MONTH_ROOM_HOURS } from './budget-limits.mjs';
 const DAY = 86_400_000;
 const date = ms => new Date(ms).toISOString().slice(0, 10);
 
-// The single ledger receives only wall-clock intervals and random report IDs.
+// The single ledger receives only wall-clock intervals.
 // SQLite keeps integer milliseconds so short rooms and partial seconds add up.
 export class RoomLedger extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, ms INTEGER NOT NULL)');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, at INTEGER NOT NULL)');
   }
 
-  report(intervals) {
-    const now = Date.now();
+  report({ from, to }) {
     this.ctx.storage.transactionSync(() => {
-      if (this.pruned !== date(now)) this.sql.exec('DELETE FROM receipts WHERE at < ?', now - 32 * DAY);
-      for (const { id, from, to } of intervals) {
-        // A lost RPC response may cause a retry after this write committed.
-        if (!this.sql.exec('INSERT OR IGNORE INTO receipts VALUES (?, ?) RETURNING id', id, now).toArray().length) continue;
-        for (let start = from; start < to;) {
-          const end = Math.min(to, start - start % DAY + DAY);
-          this.sql.exec('INSERT INTO days VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET ms = ms + excluded.ms',
-            date(start), end - start);
-          start = end;
-        }
+      for (let start = from; start < to;) {
+        const end = Math.min(to, start - start % DAY + DAY);
+        this.sql.exec('INSERT INTO days VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET ms = ms + excluded.ms',
+          date(start), end - start);
+        start = end;
       }
     });
-    this.pruned = date(now);
     return this.status();
   }
 

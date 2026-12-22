@@ -549,13 +549,13 @@ export class Arena extends DurableObject {
     return reply;
   }
 
-  roster(id, player, closed) {
+  roster(id, player, includeStarted) {
     this.sql.exec('UPDATE players SET seen=? WHERE id=?', Date.now(), player);
     const row = this.#match(id);
     if (!row || !player || (player !== row.a && player !== row.b)) return null;
     if (row.ended === null && row.started === null && row.expires <= Date.now()) return null;
     // A closed budget still allows a running match to reconnect and settle.
-    return closed ? { ...claimFor(row), started: row.started !== null } : claimFor(row);
+    return includeStarted ? { ...claimFor(row), started: row.started !== null } : claimFor(row);
   }
 
   start(claim) {

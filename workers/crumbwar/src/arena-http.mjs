@@ -6,7 +6,7 @@ import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
 import { checkNewGuest } from './turnstile.mjs';
-import { admission } from './budget.mjs';
+import { admission, cachedAdmission } from './budget.mjs';
 import { BUDGET_CODE, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
 const admissions = new Set(['join', 'challenge', 'practice', 'fallback', 'invite', 'claim']);
@@ -149,10 +149,10 @@ export async function arenaFetch(request, env, fetcher = fetch) {
   if ((limited.has(action) || !guest.id) && await overLimit(env, request, 'arena')) {
     return fail(429, 'Too many joins. Try again in a minute.', { 'Retry-After': '60' });
   }
-  // A status poll (including a returning guest) can pair two queued players.
-  const poll = action === 'status' || action === 'guest';
-  const reason = poll || action === 'play' || admissions.has(action) ? await admission(env) : null;
-  if (reason && admissions.has(action)) return fail(503, reason);
+  if (admissions.has(action)) {
+    const reason = await admission(env);
+    if (reason) return fail(503, reason);
+  }
   const creating = !guest.id;
   if (creating) {
     // After the redirect above, so the single-use token is spent on the request that makes the guest.
@@ -166,9 +166,12 @@ export async function arenaFetch(request, env, fetcher = fetch) {
     if (url.searchParams.get('v') !== String(HAUL_VERSION)) return closeWith(UPDATE_CODE, 'game updated');
     const id = url.searchParams.get('match');
     if (!UUID.test(id)) return fail(404, 'Match unavailable.');
-    const claim = await ladder.roster(id, guest.id, reason);
-    if (reason && !claim?.started) return closeWith(BUDGET_CODE, reason);
+    const claim = await ladder.roster(id, guest.id, true);
     if (!claim) return fail(404, 'Match unavailable.');
+    if (!claim.started) {
+      const closed = await admission(env);
+      if (closed) return closeWith(BUDGET_CODE, closed);
+    }
     return env.ARENA_MATCH.getByName(id).fetch(new Request('https://match/play', {
       headers: { Upgrade: 'websocket', 'x-arena-player': guest.id, 'x-arena-match': id, 'x-arena-claim': JSON.stringify(claim) },
     }));
@@ -182,9 +185,16 @@ export async function arenaFetch(request, env, fetcher = fetch) {
   // A cached lobby can echo an entire offer. It can still take a human pair,
   // but it cannot attest to bot terms it doesn't understand.
   if (!supportsBots && action === 'fallback' && Object.keys(body).length) body.day = null;
-  if (reason && poll) body.closed = true;
-  const reply = await ladder.lobby(guest.id, action === 'guest' ? 'status' : action, body);
-  if (reason && (reply.queued || reply.invite)) reply.budgetReason = reason;
+  // A lobby refresh can also resume a running match. On a cache miss, inspect
+  // the queue without pairing, then check admission only for a ticket or invite.
+  const poll = action === 'status' || action === 'guest';
+  if (poll && cachedAdmission(env) !== null) body.closed = true;
+  let reply = await ladder.lobby(guest.id, poll ? 'status' : action, body);
+  if (poll && body.closed && (reply.queued || reply.invite)) {
+    const reason = await admission(env);
+    if (reason) reply.budgetReason = reason;
+    else if (reply.queued) reply = await ladder.lobby(guest.id, 'status', {});
+  }
   if (reply.error) return fail(reply.status, reply.error);
   // A cached pre-ladder client throws on an unknown duel mode. Require a reload
   // before it can enter a reservation whose rating terms it cannot display.

@@ -56,9 +56,7 @@ export class HaulRoom {
   }
 
   closeBudget(reason) {
-    if (!this.state) return;
-    this.closedReason = reason;
-    if (!this.state.result) return; // Send the final frame before closing the table.
+    if (!this.state?.result) return; // Send the final frame before closing the table.
     for (const ws of this.clients.keys()) {
       try { ws.close(BUDGET_CODE, reason); } catch {}
     }
@@ -71,7 +69,7 @@ export class HaulRoom {
 
   joinable() {
     if (!this.state) return true;
-    if (this.practice || this.closedReason) return false;
+    if (this.practice || this.host.clock.reason) return false;
     return !this.state.series && this.clients.size > 0 && this.clients.size + this.ghosts.size < 2 && this.state.tick < 10 * HZ && this.state.cracker.owner === null && !this.state.result;
   }
 
@@ -92,10 +90,6 @@ export class HaulRoom {
     const reserved = this.ghosts.get(resume);
     if (resume && !previous && !reserved) return refuse('refusedGone', 410, 'gone');
     const returning = previous || reserved;
-    if (returning && q.has('budget')) {
-      this.closeBudget(q.get('budget'));
-      if (!this.state) return new Response('finished', { status: 410 });
-    }
     const recover = q.get('recover') === '1' && returning?.receipt;
     const deadline = Number(q.get('deadline'));
     if (q.has('deadline') && Date.now() >= deadline) return refuse('refusedFull', 409, 'seat reservation expired');
@@ -146,7 +140,6 @@ export class HaulRoom {
     }
     if (this.state && !this.clients.size && !this.ghosts.size) {
       this.host.clock.stop();
-      this.closedReason = null;
       this.state = null;
       this.round = 0;
       this.report();
@@ -228,19 +221,19 @@ export class HaulRoom {
   maybeRematch(checked = false) {
     const voters = [...this.clients.values()];
     if (!this.state?.result || !voters.length || this.ghosts.size || !voters.every(c => c.again)) return false;
-    if (this.closedReason) return false;
+    if (this.host.clock.reason) return false;
     // Early rounds can end before the first minute report. Charge elapsed
-    // time on a vote and check the roster again after the RPC.
+    // time on a vote. The existing vote timer lets play continue if the RPC stalls.
     if (!checked && this.host.env.ROOM_LEDGER) {
-      if (!this.checking) {
-        this.checking = true;
+      if (!this.checkUntil) {
+        this.checkUntil = Date.now() + 2000;
         const state = this.state;
         this.host.ctx.waitUntil(this.host.clock.flush().then(() => {
-          this.checking = false;
+          this.checkUntil = null;
           if (this.state === state) this.maybeRematch(true);
         }));
       }
-      return false;
+      if (Date.now() < this.checkUntil) return false;
     }
     this.reset(voters.every(c => c.cloth));
     this.broadcast();
@@ -355,7 +348,7 @@ export class HaulRoom {
     this.wallTicks++;
     this.activeSteps = (this.activeSteps || 0) + 1; // bill room-minutes in wall time
     if (this.wallTicks % FRAME_EVERY === 0 || s.result) this.broadcast();
-    if (s.result && this.closedReason) return this.closeBudget(this.closedReason);
+    if (s.result && this.host.clock.reason) return this.closeBudget(this.host.clock.reason);
     if (s.result) this.lastResultReport = this.finishedAt = Date.now();
     if (this.wallTicks % HZ === 0) this.checkPeers(Date.now());
     const admissionClosed = !locked && previousTick < 10 * HZ && (s.tick >= 10 * HZ || s.cracker.owner !== null);

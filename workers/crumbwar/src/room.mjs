@@ -1,5 +1,5 @@
 // One room: one world, one tick loop, up to HUMAN_CAP people. The Durable Object is the only writer of the
-// world, so there is no locking and no cheating by racing. Nothing is stored: a room's state lives in memory
+// world, so there is no locking and no cheating by racing. A room's game state lives in memory
 // and is thrown away when the last resume window expires or the code is redeployed. See DECISIONS.md.
 import { DurableObject } from 'cloudflare:workers';
 import { addrKey } from './addr-key.mjs';
@@ -23,8 +23,7 @@ const IDLE_TICKS = 90 * C.TICK_HZ, LAG_TICKS = 8 * C.TICK_HZ, RESUME_MS = 30_000
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.clock = new RoomClock(this, reason => this.closeBudget(reason),
-      () => this.ctx.storage.setAlarm(Date.now() + 300_000));
+    this.clock = new RoomClock(this, reason => this.closeBudget(reason));
     this.world = null; this.clients = new Map(); this.ghosts = new Map(); this.timer = null; this.emptyTimer = null; this.name = ''; this.mode = null; this.cap = 0; this.burn = 0;
     this.stat = { wakes: 0, late10: 0, late50: 0, maxLate: 0, dropped: 0, bytesOut: 0, msgsOut: 0, msgsIn: 0, kicks: 0, quietMax: 0, stallMax: 0, slowWindows: 0 };
     for (const k of ROOM_COUNTS) this.stat[k] = 0; // joins, kicks by reason, refusals by reason: see metrics.mjs
@@ -46,8 +45,6 @@ export class Room extends DurableObject {
     // A socket that outlived the memory it belonged to has no ant. Close it; the page joins again.
     for (const ws of ctx.getWebSockets()) try { ws.close(4002, 'restart'); } catch {}
   }
-
-  alarm() { return this.clock.retryPending(); }
 
   closeBudget(reason) {
     if (this.haul) return this.haul.closeBudget(reason);
@@ -84,6 +81,10 @@ export class Room extends DurableObject {
   async fetch(request) {
     const q = new URL(request.url).searchParams, trusted = q.get('trusted') === '1', ip = addrKey(q.get('ip') || '?');
     const mode = q.has('mode') ? q.get('mode') : 'classic';
+    // Haul tokens and explicit Crumbwar claims must match a seat or return 410.
+    const claim = q.get('resume') && (isHaulMode(mode) || q.get('explicit') === '1');
+    const reason = this.clock.reason;
+    if (reason && !claim) return new Response(null, { status: 403, headers: { 'X-Room-Budget': reason } });
     if (isHaulMode(mode)) {
       if (this.mode && this.mode !== mode) return new Response('mode', { status: STALE_ROOM_STATUS });
       this.mode = mode;

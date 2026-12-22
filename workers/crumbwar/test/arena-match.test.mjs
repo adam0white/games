@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { unpackFrame } from '../public/haul/play/wire.js';
+import { HAUL_VERSION, unpackFrame } from '../public/haul/play/wire.js';
 import { createHaul, stepHaul, setPull, ROUND_TICKS } from '../public/haul/play/sim.js';
 import { practiceOrders } from '../public/haul/play/practice.js';
-import { POOL } from '../src/arena-config.mjs';
+import { ARENA_API, POOL } from '../src/arena-config.mjs';
+import { arenaFetch } from '../src/arena-http.mjs';
+import { newGuest } from '../src/arena-identity.mjs';
 import { FINAL_HARVEST_SPEED } from '../public/haul/play/rules.js';
 import { setup, eloDelta } from './helpers/arena.mjs';
 
@@ -505,12 +507,39 @@ test('anti-cheat round 2: a fresh socket does not refill the seat message allowa
   assert.equal(socket.closed, 1008, 'the second socket inherits the drained allowance');
 });
 
+test('a started Arena match cannot forfeit a late reconnect to a stalled ledger', async t => {
+  const h = setup(t, Date.UTC(2026, 11, 22), ['Date', 'setInterval', 'setTimeout']);
+  const a = arena(t, 'ranked', h.pair(0, 1), h.arena);
+  const left = await a.enter(0), right = await a.enter(1);
+  left.input('[1,"pull",7]');
+  right.close(1006);
+  a.advance(10_500, [left]);
+  const status = t.mock.fn(() => {
+    queueMicrotask(() => a.advance(2000, [left]));
+    return new Promise(() => {});
+  });
+  a.env.ROOM_LEDGER = { getByName: () => ({ status }) };
+  a.env.ARENA_MATCH = { getByName: () => a.match };
+  a.env.ARENA_SECRET = crypto.randomUUID();
+  const guest = await newGuest(a.env.ARENA_SECRET, Date.now(), a.players[1]);
+  const origin = 'https://arena.test';
+  const refresh = new Request(origin + ARENA_API + 'status', { headers: { Origin: origin, Cookie: guest.pair } });
+  assert.equal((await (await arenaFetch(refresh, a.env)).json()).match.id, a.claim.id);
+  const request = new Request(origin + ARENA_API + 'play?match=' + a.claim.id + '&v=' + HAUL_VERSION,
+    { headers: { Origin: origin, Cookie: guest.pair, Upgrade: 'websocket' } });
+  assert.equal((await arenaFetch(request, a.env)).status, 101);
+  a.advance(2000, [left]);
+  assert.equal(a.saved.phase, 'running');
+  assert.equal(a.match.remaining[1], 1500);
+  assert.equal(status.mock.callCount(), 0);
+});
+
 test('Arena counts waiting, grace and delayed settlement and finishes a round after closure', async t => {
   const a = arena(t);
   const intervals = [];
-  a.env.ROOM_LEDGER = { getByName: () => ({ report(rows) {
-    intervals.push(...rows);
-    return { open: false, reason: 'budget-day' };
+  a.env.ROOM_LEDGER = { getByName: () => ({ report(row) {
+    intervals.push(row);
+    return { open: false, reason: 'budget-day', day: '1970-01-01' };
   } }) };
   t.mock.method(console, 'error', () => {});
   const start = Date.now(), left = await a.enter(0);
@@ -539,24 +568,23 @@ test('Arena counts waiting, grace and delayed settlement and finishes a round af
   assert.equal(intervals[1].to - start, 70_000);
 });
 
-test('Arena retries a failed final report without losing the result cleanup deadline', async t => {
+test('Arena retries a failed final report once in memory and leaves its result cleanup alarm alone', async t => {
   const a = arena(t, 'practice');
   const attempts = [];
   t.mock.method(console, 'error', () => {});
-  a.env.ROOM_LEDGER = { getByName: () => ({ report(rows) {
-    attempts.push(rows);
+  a.env.ROOM_LEDGER = { getByName: () => ({ report(row) {
+    attempts.push(row);
     if (attempts.length === 1) throw new Error('unavailable');
     return { open: true };
   } }) };
   const left = await a.enter(0);
   a.advance(45_000, [left]);
-  await a.flush();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(left.result().reason, 'horn');
-  const deadline = a.saved.deleteAt;
-  assert.ok(a.alarmAt > Date.now() && a.alarmAt < deadline);
-  a.restart();
-  t.mock.timers.setTime(a.alarmAt);
-  await a.match.alarm();
-  assert.deepEqual(attempts[1], attempts[0]);
-  assert.equal(a.alarmAt, deadline);
+  assert.equal(a.alarmAt, a.saved.deleteAt);
+  assert.equal(attempts.length, 1);
+  a.advance(1000);
+  await a.flush();
+  assert.deepEqual(attempts, [attempts[0], attempts[0]]);
+  assert.equal(a.alarmAt, a.saved.deleteAt);
 });

@@ -168,13 +168,11 @@ export default {
     // Only a name the directory could have issued (<region>-<n>): any other prefix would create a Room object per name.
     const region = back.split('-')[0];
     const namedRoom = back !== avoid && /^[a-z]{2,5}-\d{1,5}$/.test(back) && REGIONS.has(region);
-    const reason = await admission(env);
-    // Haul may reclaim an existing seat. Never fall back to a new table.
-    if (reason && !(haul && resume && namedRoom)) return closeWith(BUDGET_CODE, reason);
     const join = (name, extra = '') => env.ROOM.get(env.ROOM.idFromName(roomName(mode, name)), { locationHint: REGIONS.has(name.split('-')[0]) ? name.split('-')[0] : hint })
-      .fetch(new Request(`https://room/?name=${name}&mode=${mode}&v=${version}&ip=${encodeURIComponent(ip)}${reason ? '&budget=' + reason : ''}${trusted ? '&trusted=1' : ''}${resume ? '&resume=' + resume : ''}${extra}`, request));
-    // A load test names its own room and size. Those rooms are never offered to anyone else.
-    if (trusted && /^lt-[a-z0-9]{1,16}$/.test(q.get('room') || '')) return join(q.get('room'), (/^\d{1,3}$/.test(q.get('cap') || '') ? '&cap=' + q.get('cap') : '') + (/^\d{1,3}$/.test(q.get('burn') || '') ? '&burn=' + q.get('burn') : ''));
+      .fetch(new Request(`https://room/?name=${name}&mode=${mode}&v=${version}&ip=${encodeURIComponent(ip)}${trusted ? '&trusted=1' : ''}${resume ? '&resume=' + resume : ''}${extra}`, request));
+    const loadTest = trusted && /^lt-[a-z0-9]{1,16}$/.test(back);
+    const roomResponse = r => r?.status === 403 && r.headers.has('X-Room-Budget')
+      ? closeWith(BUDGET_CODE, r.headers.get('X-Room-Budget')) : r;
     // Coming back after a dropped connection: the same room, if it still remembers the token.
     // `avoid`: a page that met a room of another protocol (one from before rooms could refuse) asks not to be sent there again.
     const tried = avoid ? [avoid] : [];
@@ -209,22 +207,28 @@ export default {
       if (!r || r.status >= 400) await dir.cancel(name, reservation, Boolean(address)).catch(error => console.error(error));
       if (inviteRoom && r?.status === 409) return closeWith(ROOM_FULL_CODE, 'full');
       if (!r || r.status === 409 || r.status === STALE_ROOM_STATUS) tried.push(name);
-      return r;
+      return roomResponse(r);
     };
-    if (!haul && !q.has('resume') && namedRoom) {
-      const r = await assignedJoin(region, null, back);
-      if (r && r.status !== 410 && r.status !== STALE_ROOM_STATUS) return r;
-    }
-    if (resume && namedRoom) {
+    // An explicit claim can only recover a held seat. Check the budget before any fallback.
+    if (resume && (namedRoom || loadTest)) {
       let r = await tryJoin(back, '&explicit=1');
       if (haul && r?.status === 428) r = await assignedJoin(region, back);
-      if (reason && r?.status !== 101) return closeWith(BUDGET_CODE, reason);
       if (r?.status === 101 || (haul && r && r.status !== STALE_ROOM_STATUS)) return r;
       if (!r || r.status === STALE_ROOM_STATUS) {
         tried.push(back);
         // A different table cannot honor this table's seat token.
         resume = '';
       }
+    }
+    const reason = await admission(env);
+    if (reason) return closeWith(BUDGET_CODE, reason);
+    if (loadTest) {
+      const options = ['cap', 'burn'].filter(key => /^\d{1,3}$/.test(q.get(key) || ''));
+      return roomResponse(await join(back, options.map(key => '&' + key + '=' + q.get(key)).join('')));
+    }
+    if (!haul && !q.has('resume') && namedRoom) {
+      const r = await assignedJoin(region, null, back);
+      if (r && r.status !== 410 && r.status !== STALE_ROOM_STATUS) return r;
     }
     for (let i = 0; i < 3; i++) {
       const r = await assignedJoin(hint);
