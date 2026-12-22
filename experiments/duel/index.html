@@ -29,6 +29,7 @@
   button.cool { background: #58d0c4; }
   button:disabled { opacity: .4; }
   button.small { min-width: 0; font-size: .9em; }
+  .row3 { white-space: nowrap; } .row3 button.small { padding: .45em .5em; font-size: .8em; margin: .25em .12em; } /* Options, Sound and Music on one row at 360 wide, Turkish too */
   .levels { display: grid; gap: 8px; margin: .5em 0; }
   .levels button { display: flex; justify-content: space-between; align-items: center; width: 100%; margin: 0; gap: .5em; text-align: left; }
   .levels button small { display: block; font-weight: normal; font-size: .75em; opacity: .75; }
@@ -62,6 +63,7 @@
   #end.on { display: grid; }
   .half { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: max(env(safe-area-inset-top), env(safe-area-inset-bottom), 10px) 16px 34px; box-sizing: border-box; }
   .half.top { transform: rotate(180deg); }
+  #end.desk .half.top { transform: none; } /* two players on one keyboard read an upright screen (main.js desk2) */
   .half h2 { margin: 0; font-size: 2.1em; }
   .half.c1 h2 { color: #58d0c4; }
   .half .line { font-weight: bold; color: #fff4dc; text-shadow: 0 2px 4px #000a; min-height: 1.4em; margin: 0; }
@@ -111,7 +113,7 @@
   <p><button id="play" class="cool" data-i18n="twoPlayers">Two players, one phone</button></p>
   <p><button id="toFriend" class="cool" data-i18n="friend">Play a friend</button></p>
   <p><button id="toPractice" data-i18n="practice">Practice</button></p>
-  <p><button id="toOptions" class="small" data-i18n="options">Options</button><button id="sound1" class="small">Sound: on</button><button id="music1" class="small">Music: on</button></p>
+  <p class="row3"><button id="toOptions" class="small" data-i18n="options">Options</button><button id="sound1" class="small">Sound: on</button><button id="music1" class="small">Music: on</button></p>
 </div></div>
 
 <div id="solo" class="screen"><div class="card">

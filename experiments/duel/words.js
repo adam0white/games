@@ -5,8 +5,10 @@ import { words } from '../kit/i18n.js';
 export const tables = {
   en: {
     tagline: 'Two thumbs. One phone.',
-    desk: 'Mouse works. Space is your thumb.',
-    keys: 'Space taps, holds or flicks. Arrows move the paddle. 1–4 press the circles. Enter continues.',
+    desk: 'Mouse works. Space is your thumb. Player two: Q.',
+    keys: 'Space taps, holds or flicks. Arrows move the paddle. 1–4 press the circles. Enter continues. Player two: Q, W A S D, 7 8 9 0.',
+    'key2-tap': 'Q to tap', 'key2-hold': 'Hold Q', 'key2-release': 'Hold Q, then release',
+    'key2-pads': '7 8 9 0 for the circles', 'key2-drag': 'W A S D move the paddle', 'key2-swipe': 'Q or W to flick',
     'key-tap': 'Space to tap', 'key-hold': 'Hold Space', 'key-release': 'Hold Space, then release',
     'key-pads': '1–4 for the circles', 'key-drag': 'Arrows move the paddle', 'key-swipe': 'Space or ↑ to flick',
     botScore: 'You {you}–{them} Bot', friendScore: 'You {you}–{them} Friend',
@@ -99,8 +101,10 @@ export const tables = {
   },
   tr: {
     tagline: 'İki başparmak. Tek telefon.',
-    desk: 'Fare çalışır. Boşluk tuşu senin başparmağın.',
-    keys: 'Boşlukla dokun, basılı tut veya fırlat. Oklarla raketi hareket ettir. 1–4 ile dairelere bas. Enter ile devam et.',
+    desk: 'Fare çalışır. Boşluk tuşu senin başparmağın. İkinci oyuncu: Q.',
+    keys: 'Boşlukla dokun, basılı tut veya fırlat. Oklarla raketi hareket ettir. 1–4 ile dairelere bas. Enter ile devam et. İkinci oyuncu: Q, W A S D, 7 8 9 0.',
+    'key2-tap': 'Q ile dokun', 'key2-hold': 'Q tuşunu basılı tut', 'key2-release': 'Q tuşunu basılı tut, sonra bırak',
+    'key2-pads': 'Daireler için 7 8 9 0', 'key2-drag': 'W A S D ile raketi hareket ettir', 'key2-swipe': 'Q veya W ile fırlat',
     'key-tap': 'Boşlukla dokun', 'key-hold': 'Boşluk tuşunu basılı tut', 'key-release': 'Boşluk tuşunu basılı tut, sonra bırak',
     'key-pads': 'Daireler için 1–4', 'key-drag': 'Oklarla raketi hareket ettir', 'key-swipe': 'Boşluk veya ↑ ile fırlat',
     botScore: 'Sen {you}–{them} Bot', friendScore: 'Sen {you}–{them} Arkadaşın',

@@ -135,6 +135,31 @@ const pointers = new Map(); // pointerId -> { side, x, y, at }: a finger belongs
 const pending = [[], []];   // taps waiting for the next tick
 const releases = [[], []];  // completed gestures waiting for the next tick
 const kb = { held: false, chargeAt: null, tap: 0, px: 0.5, py: 0.75, keys: new Set(), pads: [] }; // the keyboard is side 0's thumb
+// Two players on one keyboard (tester idea, 2026-12-22): in a two-player match on this device the top side has keys of
+// its own, read by position (e.code), so they sit in the same place on a Turkish keyboard: Q is its thumb, W A S D move
+// its paddle as the screen shows it, and 7 8 9 0 are its four circles in reading order. The first such key press turns
+// the top half's words to face the screen's reader (`desk2`), as a match by link does; a phone never sees any of this.
+const kb2 = { held: false, chargeAt: null, tap: 0, px: 0.5, py: -0.75, keys: new Set(), pads: [] }; // px, py: board coordinates
+const P2_MOVE = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, P2_PADS = { Digit7: 3, Digit8: 2, Digit9: 1, Digit0: 0 }, P2_PAD_KEY = ['0', '9', '8', '7'];
+let desk2 = false;
+const twoHere = () => !link && !solo;                 // two players on this device
+const upright = () => desk2 && twoHere();             // the top half's words face the reader of an upright screen
+function secondKey(e) {
+  const c = e.code;
+  if (c !== 'KeyQ' && !(c in P2_MOVE) && !(c in P2_PADS)) return false;
+  e.preventDefault();
+  if (!desk2) { desk2 = true; $('end').classList.add('desk'); }
+  if (e.repeat) return true;
+  if ((c === 'KeyQ' || c === 'KeyW') && inPlay() && s.kind === 'swipe') {
+    const [x0, y0] = mirror(1, 0.5, 0.76), [x, y] = mirror(1, 0.5, 0.34);
+    releases[1].push({ x0, y0, x, y, seconds: 0.18 });
+    return true;
+  }
+  if (c === 'KeyQ') { kb2.tap++; voice.tap(1); kb2.held = true; if (inPlay() && s.kind === 'launch') kb2.chargeAt = performance.now(); }
+  else if (c in P2_PADS) { kb2.pads.push(P2_PADS[c]); voice.tap(1); }
+  else kb2.keys.add(c);
+  return true;
+}
 let fx = [], texts = [], shake = 0, flash = [0, 0], confetti = 0, seedNo = 0;
 let banner = null; // { text, life }: a word across the middle (the decider, the final)
 // Practice (2026-12-22, lab-mvzr): one duel kind over and over, with a slow partner or nobody on the other side. While it
@@ -204,6 +229,7 @@ function heldNow(i) {
   let held = 0;
   for (const p of pointers.values()) if (p.side === i && p.duel && p.duel === s.d) held = (performance.now() - p.at) / 1000;
   if (i === keySide() && kb.chargeAt !== null && held === 0) held = (performance.now() - kb.chargeAt) / 1000;
+  if (i === 1 && twoHere() && kb2.chargeAt !== null && held === 0) held = (performance.now() - kb2.chargeAt) / 1000;
   return held;
 }
 function inputFor(i) {
@@ -225,6 +251,12 @@ function inputFor(i) {
     for (const pad of kb.pads.splice(0)) { const [x, y] = mirror(i, PADS[pad].x, PADS[pad].y); inp.taps.push({ x, y }); }
     if (kb.keys.size && !latest) [inp.px, inp.py] = mirror(i, kb.px, kb.py);
   }
+  if (i === 1 && twoHere()) { // the second player's keys
+    if (kb2.held) inp.held = true;
+    for (; kb2.tap > 0; kb2.tap--) { const [x, y] = mirror(1, 0.5, 0.5); inp.taps.push({ x, y }); }
+    for (const pad of kb2.pads.splice(0)) { const [x, y] = mirror(1, PADS[pad].x, PADS[pad].y); inp.taps.push({ x, y }); }
+    if (kb2.keys.size && !latest) { inp.px = kb2.px; inp.py = kb2.py; }
+  }
   return inp;
 }
 
@@ -235,7 +267,9 @@ addEventListener('keydown', e => {
     e.preventDefault();
     return;
   }
+  if (screen === 'end' && twoHere() && e.code === 'KeyQ' && !e.repeat) { desk2 = true; $('end').classList.add('desk'); rematch(1); return; }
   if (screen !== 'play' || paused) return;
+  if (twoHere() && !e.ctrlKey && !e.metaKey && !e.altKey && secondKey(e)) return;
   if ((e.key === ' ' || e.key === 'ArrowUp') && inPlay() && s.kind === 'swipe') {
     e.preventDefault();
     if (!e.repeat) {
@@ -263,21 +297,29 @@ addEventListener('keyup', e => {
     kb.held = false; kb.chargeAt = null;
   }
   kb.keys.delete(e.key);
+  if (e.code === 'KeyQ') {
+    if (kb2.chargeAt !== null && twoHere() && inPlay() && s.kind === 'launch') releases[1].push({ seconds: (performance.now() - kb2.chargeAt) / 1000 });
+    kb2.held = false; kb2.chargeAt = null;
+  }
+  kb2.keys.delete(e.code);
 });
 function moveKeys() {
   const v = 1.6 * DT;
   if (kb.keys.has('ArrowLeft')) kb.px -= v; if (kb.keys.has('ArrowRight')) kb.px += v;
   if (kb.keys.has('ArrowUp')) kb.py -= v; if (kb.keys.has('ArrowDown')) kb.py += v;
   kb.px = Math.max(0.1, Math.min(0.9, kb.px)); kb.py = Math.max(0.06, Math.min(0.9, kb.py));
+  for (const c of kb2.keys) { const m = P2_MOVE[c]; if (m) { kb2.px += m[0] * v; kb2.py += m[1] * v; } }
+  kb2.px = Math.max(0.1, Math.min(0.9, kb2.px)); kb2.py = Math.max(-0.9, Math.min(-0.06, kb2.py));
 }
 
 // A new match or practice starts with the keyboard's paddle at its home: it used to stay where the last match left it,
 // so the first arrow press of the next hockey duel could move it the wrong way (review, 2026-12-22).
-function homeKeys() { kb.px = 0.5; kb.py = 0.75; }
+function homeKeys() { kb.px = 0.5; kb.py = 0.75; kb2.px = 0.5; kb2.py = -0.75; }
 function clearInput() {
   pointers.clear();
   for (const list of [...pending, ...releases, kb.pads]) list.length = 0;
   kb.held = false; kb.chargeAt = null; kb.tap = 0; kb.keys.clear();
+  kb2.held = false; kb2.chargeAt = null; kb2.tap = 0; kb2.keys.clear(); kb2.pads.length = 0;
 }
 addEventListener('resize', layout);
 layout();
@@ -311,7 +353,9 @@ const SLOW = (b => ({ ...b, react: b.react * 1.6, rate: b.rate * 0.6, speed: b.s
 const nobody = { act: st => { const inp = blank(); if (st.kind === 'launch' && st.phase === 'play' && st.d.shots[0] >= LAUNCH.shots) inp.releases.push({ seconds: LAUNCH.minHold }); return inp; } };
 let practiceNo = 0; // practice counts its own seeds: with ?seed= it takes none of the numbers the ladder and friend matches use
 function practiceMatch() { // a fresh run of the same duel; the page never lets a practice match end
-  const seedValue = query.has('seed') ? ((((Number(query.get('seed')) >>> 0) ^ 0x9e3779b9) + practiceNo++) >>> 0) || 1 : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
+  // 1 + (n mod 2^32 - 1): never 0, and two practice duels in a row never share a seed (`|| 1` did both when the
+  // address's seed was 2654435769, where the XOR gives 0: review, 2026-12-22).
+  const seedValue = query.has('seed') ? 1 + ((((Number(query.get('seed')) >>> 0) ^ 0x9e3779b9) >>> 0) + practiceNo++) % 0xffffffff : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
   match = { rank: null, win: 4, deck: [practice.kind] };
   s = createMatch({ seed: seedValue, only: practice.kind, intro: FAST ? 1 : undefined, win: 4 });
   bot = practice.partner === 'slow' ? makeBot(SLOW, seedValue ^ 0x5bd1e995) : nobody;
@@ -778,7 +822,7 @@ function draw(t) {
 }
 function text(str, x, y, size, color, stroke = C.ink) {
   // By link each player holds their own phone, so words drawn for the friend's half turn round to face this reader.
-  if (link) { const m = g.getTransform(); if (m.a < 0 && m.d < 0) { g.save(); g.translate(x, y); g.rotate(Math.PI); text(str, 0, 0, size, color, stroke); g.restore(); return; } }
+  if (link || upright()) { const m = g.getTransform(); if (m.a < 0 && m.d < 0) { g.save(); g.translate(x, y); g.rotate(Math.PI); text(str, 0, 0, size, color, stroke); g.restore(); return; } }
   g.font = `bold ${Math.max(12, size)}px ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   g.lineWidth = Math.max(3, size / 7); g.strokeStyle = stroke; g.strokeText(str, x, y);
@@ -850,7 +894,8 @@ function practiceStrip(full, h) {
     const line = practice.duels ? tr('practiceCount', { won: practice.won, n: practice.duels }) : tr('practiceBand');
     text(line, (W - 60) / 2, cy - 1, fit(line, 17, W - 84), C.ink, C.cream);
   } else {
-    const word = tr('practice'), size = fit(word, 15, 140), w = g.measureText(word).width + 26, x0 = W - 64 - w;
+    // At the left edge: on the right it reached the lantern in Quick draw (tester note, 2026-12-22). Practice has no pips there.
+    const word = tr('practice'), size = fit(word, 15, 140), w = g.measureText(word).width + 26, x0 = 10;
     shadow(g, 6, 2); rrect(g, x0, cy - 17, w, 34, 17); g.fillStyle = '#fff4dcdd'; g.fill(); noShadow(g);
     g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke();
     text(word, x0 + w / 2, cy, size, C.ink, C.cream);
@@ -867,6 +912,8 @@ function touches() {
   }
 }
 
+// With nobody opposite in practice, the far half shows no instructions: nobody is there to read them (tester note, 2026-12-22).
+const empty = i => !!practice && practice.partner === 'none' && i === 1;
 const goalOf = kind => kind === 'swipe' ? tr('g-swipe', SWIPE) : tr(`g-${kind}`);
 const goal = () => goalOf(s.kind);
 // A completed race with neither beetle at the finish ended on time.
@@ -895,6 +942,10 @@ function intro(t) {
     text(tr(`n-${s.kind}`), ...P(0.5, 0.3), Math.min(30, k * 0.085), C.cream);
     pictogram(s.kind, (s.intro - left), i);
     text(rule, ...P(0.5, 0.9), fit(rule, Math.min(19, k * 0.052), k * 0.9), C.gold);
+    // On a computer each side reads its own keys under the rule (with ?keys=1 the bottom side's are in the kit's line).
+    const ctl = s.kind === 'memory' ? 'pads' : CONTROL[s.kind];
+    const keys = i === keySide() ? (finePointer.matches && !keyAssist() ? tr(`key-${ctl}`) : '') : twoHere() && (finePointer.matches || keyAssist() || desk2) ? tr(`key2-${ctl}`) : '';
+    if (keys) text(keys, ...P(0.5, 0.965), fit(keys, Math.min(15, k * 0.045), k * 0.9), C.cream);
   });
 }
 function result(t) {
@@ -1012,7 +1063,7 @@ const DRAW_KIND = {
       g.lineWidth = 4; g.strokeStyle = C.ink; g.beginPath(); g.moveTo(fx0, fy0); g.lineTo(fx0, fy0 - k * (0.1 + 0.12 * up)); g.stroke();
       g.beginPath(); g.moveTo(fx0, fy0 - k * (0.1 + 0.12 * up)); g.lineTo(fx0 + k * 0.09, fy0 - k * (0.07 + 0.12 * up)); g.lineTo(fx0, fy0 - k * (0.04 + 0.12 * up)); g.closePath(); g.fillStyle = cols(i)[0]; g.fill(); g.lineWidth = 2; g.stroke();
       for (let n = 0; n < DRAW.need; n++) { const [sx2, sy2] = P(0.42 + n * 0.16, 0.88); if (n < d.wins[i]) star(g, sx2, sy2, 13, C.gold); else { circle(g, sx2, sy2, 7); g.fillStyle = '#ffffff22'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffffff55'; g.stroke(); } }
-      if (s.phase === 'play' && d.st !== 'gap') {
+      if (s.phase === 'play' && d.st !== 'gap' && !empty(i)) {
         text(d.st === 'lit' ? tr('tapNow') : tr('waitLight'), ...P(0.5, 0.31), Math.min(22, k * 0.09), lit ? C.gold : C.cream);
       }
     });
@@ -1062,7 +1113,7 @@ const DRAW_KIND = {
       g.lineWidth = 10; g.lineCap = 'round'; g.strokeStyle = cols(i)[0]; g.beginPath(); g.moveTo(gx0, gy); g.lineTo(gx1, gy); g.stroke();
       g.lineWidth = 3; g.strokeStyle = '#ffffff22'; g.beginPath(); g.arc(...P(0.5, 1), k * 0.3, Math.PI, TAU); g.stroke();
       for (let n = 0; n < HOCKEY.need; n++) { const [sx2, sy2] = P(0.12 + n * 0.08, 0.9); if (n < d.goals[i]) star(g, sx2, sy2, 11, cols(i)[0]); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
-      if (s.phase === 'play' && d.t < 2.5) cue(i, tr('hockeyCue'), C.cream, 0.6);
+      if (s.phase === 'play' && d.t < 2.5) cue(i, tr('hockeyCue'), C.cream, 0.42);
     });
     const pk = d.puck, [px, py] = P(pk.x, pk.y), sp = Math.hypot(pk.vx, pk.vy);
     if (sp > 1) { g.strokeStyle = '#ffffff22'; g.lineWidth = k * HOCKEY.puck * 1.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(px, py); g.lineTo(px - pk.vx * k * 0.05, py - pk.vy * k * 0.05); g.stroke(); }
@@ -1081,7 +1132,9 @@ const DRAW_KIND = {
         shadow(g, 10, lit ? 2 : 6); circle(g, x, y - (lit ? 0 : 3), r); g.fillStyle = lit ? C.pads[j] : C.pads[j] + (out ? '33' : '66'); g.fill(); noShadow(g);
         g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
         circle(g, x - r * 0.3, y - r * 0.35, r * 0.16); g.fillStyle = '#ffffff55'; g.fill();
-        if (keyAssist() && i === keySide()) text(String(j + 1), x, y, Math.round(r * 0.7), '#fff'); // the key that presses it
+        // The key that presses each circle (tester idea, 2026-12-22: it showed only with ?keys=1): on a computer, and for the second keyboard player.
+        if (i === keySide() && (keyAssist() || finePointer.matches)) text(String(j + 1), x, y, Math.round(r * 0.7), '#fff');
+        else if (i === 1 && upright()) text(P2_PAD_KEY[j], x, y, Math.round(r * 0.7), '#fff');
       });
       // progress: one dot per light in the sequence
       const len = d.seq.length;
@@ -1111,7 +1164,7 @@ const DRAW_KIND = {
       const lead = d.score[i] > d.score[1 - i] + 0.05; if (lead) star(g, bx0 + bw + 14, by0, 11, C.gold);
       // the time left, on both sides
       const left = Math.max(0, BALANCE.limit - d.t), [tx, ty] = P(0.5, 0.13);
-      text(String(Math.ceil(left)), tx, ty, 22, C.cream);
+      if (!empty(i)) text(String(Math.ceil(left)), tx, ty, 22, C.cream);
     });
   },
   swipe(d) {
@@ -1130,7 +1183,7 @@ const DRAW_KIND = {
       const left = Math.ceil(SWIPE.limit - d.t);
       const time = s.phase === 'play' ? tr('raceTime', { n: left }) : raceTimedOut() ? tr('timeUp') : '';
       const count = `${d.strokes[i]}/${SWIPE.need}` + (time ? ' · ' + time : '');
-      text(count, ...P(0.5, 0.14), fit(count, Math.min(25, k * 0.073), k * 0.86), cols(i)[1]);
+      if (!empty(i)) text(count, ...P(0.5, 0.14), fit(count, Math.min(25, k * 0.073), k * 0.86), cols(i)[1]);
       const prompt = i === keySide() && (finePointer.matches || keyAssist()) ? tr('flickKey') : tr('flick');
       if (s.phase === 'play') cue(i, prompt, C.cream, 0.87);
     });
@@ -1155,6 +1208,7 @@ const DRAW_KIND = {
       const rise = Math.sin(Math.PI * flight) * (last?.points ? 0.15 : 0.045);
       seed(g, ...P(0.5, 0.25 - rise), k * 0.055, -Math.PI / 2 - flight * TAU);
       const playing = s.phase === 'play';
+      if (empty(i)) return;
       text(tr('pts', { n: d.scores[i] }), ...P(0.5, playing ? 0.39 : 0.9), Math.min(31, k * 0.08), cols(i)[1]);
       if (!playing) return;
       text(`${tr('shots', { n: shot, m: LAUNCH.shots })}${last ? ` · +${last.points}` : ''}`, ...P(0.5, 0.72), Math.min(20, k * 0.06), C.cream);
@@ -1180,7 +1234,7 @@ const DRAW_KIND = {
       else balloon(x, y, k * (0.06 + 0.24 * size), red ? (Math.sin(t * 20) > 0 ? '#ff6b6b' : cols(i)[0]) : cols(i)[0], red ? Math.sin(t * 30) * size * 2 : 0);
       for (let n = 0; n < PUMP.need; n++) { const [sx2, sy2] = P(0.12 + n * 0.08, 0.94); if (n < d.wins[i]) star(g, sx2, sy2, 11, C.gold); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
       if (s.phase === 'play' && d.st === 'pump') {
-        text(String(Math.max(0, Math.ceil(d.timer))), ...P(0.12, 0.12), Math.min(26, k * 0.07), C.cream);
+        if (!empty(i)) text(String(Math.max(0, Math.ceil(d.timer))), ...P(0.12, 0.12), Math.min(26, k * 0.07), C.cream);
         if (!popped) cue(i, red ? tr('pumpRed') : tr('pumpCue'), red ? '#ff8a8a' : C.cream, 0.13);
       }
     });
@@ -1233,7 +1287,7 @@ function fit(str, size, width) {
   const w = g.measureText(str).width; return w > width ? Math.max(12, size * width / w) : size;
 }
 // A cue line near the player's own edge: the rule of the moment in a few words.
-function cue(i, str, color = C.cream, y = 0.9) { if (str) text(str, ...P(0.5, y), fit(str, Math.min(20, k * 0.055), k * 0.86), color); }
+function cue(i, str, color = C.cream, y = 0.9) { if (str && !empty(i)) text(str, ...P(0.5, y), fit(str, Math.min(20, k * 0.055), k * 0.86), color); }
 function balloon(x, y, r, color, wob = 0) {
   g.save(); g.translate(x, y); g.rotate(wob * 0.05);
   shadow(g, 10, 4); g.beginPath(); g.ellipse(0, 0, r * 0.9, r, 0, 0, TAU); g.fillStyle = color; g.fill(); noShadow(g);
@@ -1266,7 +1320,7 @@ window.duelState = () => {
   const d = s?.d;
   return {
     screen, paused, solo, matchNo, practice: practice ? { ...practice } : null, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],
-    over: !!s?.over, winner: s?.winner ?? null, timer: s?.timer ?? null, t: s?.t ?? 0, ready: ready.slice(),
+    over: !!s?.over, seed: s?.seed ?? null, winner: s?.winner ?? null, timer: s?.timer ?? null, t: s?.t ?? 0, ready: ready.slice(),
     held: [0, 1].map(i => [...pointers.values()].some(p => p.side === i)), pointers: [...pointers.entries()].map(([id, p]) => ({ id, side: p.side })),
     board: { bx, cy, k, W, H }, d: d ? JSON.parse(JSON.stringify({ ...d, box: undefined })) : null,
     save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length, feel: feelLog().slice(-40),
