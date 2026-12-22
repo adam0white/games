@@ -30,6 +30,11 @@ export const PACE = { calm: { slack: 1.3, weed: 0.85 }, brisk: {} };   // a sett
 // The Bindweed setting (2026-12-22): 'gentle' runs bindweed at this share of its speed on the same bed. Off by default;
 // a gentle run keeps no star, no arbour best and no daily result (main.js). Nothing else reads it, so 'classic' is unchanged.
 export const GENTLE = 0.6;
+// The daily takes the new fork rule from this day (UTC day of the shared daily); earlier glasshouses keep the old one, so
+// one shared bed gives the same result before and after a deploy. The campaign and the arbour take it at once.
+export const FORK_FROM = '2026-12-26';
+// The third star is still open: every flower alive and no trellis eye held by bindweed (the page's moon-star cue asks).
+export const thirdStarOpen = s => s.flowers.every(f => !f.dead) && s.arms.every(a => a.choked < 0);
 
 // Three plants. rate: units/s in full light. turn: radians a tick. leaf: leaf size. hardy: frost does not slow it.
 export const PLANTS = {
@@ -134,7 +139,7 @@ export function createBed(level = 1, seed = 1, mode = 'bed', { pace = 'brisk', r
   // fork 'lead' (the page asks for it, 2026-12-22): two stems cut at one joint leave the leading shoot's bud. The default stays
   // 'last' because the daily's fairness filter (gardener.js fairSeed) plays beds with the defaults, and two dailies in 2027
   // would have drawn another bed under the new rule.
-  if (fork === 'lead') s.lead = true;
+  if (fork === 'lead' && !(mode === 'daily' && day < FORK_FROM)) s.lead = true;
   if (weed === 'gentle') { s.gentle = true; s.tune = { ...s.tune, weed: s.tune.weed * GENTLE }; }
   const layout = mode === 'bed' ? beds[Math.min(level, BEDS) - 1] : generate(s, progress);
   s.kind = layout.plant ?? 'grape';

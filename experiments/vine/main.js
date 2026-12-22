@@ -230,7 +230,8 @@ function result() {
   setText('outcome', line);
   const again = mode === 'endless' ? t('newArbour') : t('replant'), on = through();
   if (won && !on && mode !== 'daily') setText('outcome', (mode === 'endless' ? t('needTwoSpan') + ' ' : last ? '' : t('needTwo') + ' ') + (kept ? '' : t('starTreasure')) + (mode === 'endless' ? ' · ' + t('endlessOver', { n: score, best: saved.best }) : ''));
-  if (s.gentle && won) el('outcome').textContent += ' · ' + t('gentleNote');
+  // In the arbour the note stays for the whole run once one span was gentle: the count can pass Best without setting it.
+  if (mode === 'endless' ? eased : s.gentle && won) el('outcome').textContent += ' · ' + t('gentleNote');
   if (!storageAvailable) el('outcome').textContent += ' ' + t('noStorage');   // after the line is final, so no branch drops it
   setText('next', on ? (last ? t('enterEndless') : t('next')) : again);
   el('replay').title = again;
@@ -621,7 +622,7 @@ function answer() {
   if (s.status === 'growing') {
     // Warnings (2026-12-22): bindweed closing on the window, the moon passing its star, the last seconds before dawn.
     if (now.near > seen.near) { const f = now.near === 2 ? 208 : 156; fx('weed-near', () => { audio.tone(f,.12,.045,'sawtooth',-12); setTimeout(() => audio.tone(f * 1.06,.12,.03,'sawtooth',-12), 140); }); }
-    if (now.late && !seen.late && s.flowers.every(f => !f.dead)) fx('moon-star', () => audio.tone(784,.3,.03,'sine',-200), () => scatter(26 + 308 * s.mark / s.night, 453, 7, '#ffe7a4', { up: 30, round: true, r: 1.6, life: .8 }));
+    if (now.late && !seen.late && sim.thirdStarOpen(s)) fx('moon-star', () => audio.tone(784,.3,.03,'sine',-200), () => scatter(26 + 308 * s.mark / s.night, 453, 7, '#ffe7a4', { up: 30, round: true, r: 1.6, life: .8 }));
     if (now.dusk > seen.dusk) fx('dawn-near', () => { audio.tone(1568,.07,.022,'sine',120); setTimeout(() => audio.tone(1865,.09,.02,'sine',160), 110); });
   }
   seen = now;

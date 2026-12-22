@@ -475,6 +475,40 @@ for (const day of ['2026-12-03', '2026-12-04']) {
   report.push('uncut bindweed at the window   ' + cells.join(' · '));
 }
 
+// 23. The fork rule is dated for the daily (review 2026-12-22): the same shared bed must give the same result to a player
+// before and after a deploy, so tonight's glasshouse keeps the old rule until sim.FORK_FROM and takes the new one from it.
+// The campaign and the arbour take it at once. The bed each day draws is still chosen under the old rule (gardener.js is
+// not changed), so the played rule is vetted here: on 60 days from the switch the skilled gardener keeps two stars.
+{
+  const twoStem = (mode, day) => {
+    const s = createBed(1, mode === 'daily' ? dailyBedSeed(sim, day) : sim.bedSeed(1), mode, { fork: 'lead', day });
+    assert.ok(prune(s, 120, 380, 180, 380) > 0, `${mode} ${day ?? ''}: the two-stem flick cuts`);
+    aim(s, 160, 300);
+    for (let i = 0; i < 150 && s.status === 'growing'; i++) tick(s);
+    return s.tips.filter(t => !t.weed).length;
+  };
+  const before = new Date(Date.parse(sim.FORK_FROM) - 864e5).toISOString().slice(0, 10);
+  assert.equal(sim.FORK_FROM, '2026-12-26');
+  assert.equal(twoStem('daily', '2026-12-22'), 0, 'today\'s daily keeps the old fork rule');
+  assert.equal(twoStem('daily', before), 0, 'the daily before the switch keeps the old fork rule');
+  assert.ok(twoStem('daily', sim.FORK_FROM) > 0, 'the daily of the switch day has the new fork rule');
+  assert.ok(twoStem('bed') > 0 && twoStem('endless') > 0, 'the campaign and the arbour have the new fork rule at once');
+  let kept = 0;
+  for (let i = 0; i < 60; i++) {
+    const day = new Date(Date.parse(sim.FORK_FROM) + i * 864e5).toISOString().slice(0, 10), seed = dailyBedSeed(sim, day);
+    const ok = Object.keys(PACE).every(pace => { const s = createBed(1, seed, 'daily', { pace, fork: 'lead', day }), step = gardener('skilled', seed);
+      while (s.status === 'growing' && s.time < 200) { const a = step(s); if (a?.aim) aim(s, a.aim.x, a.aim.y); else if (a?.cut) prune(s, a.cut.from.x, a.cut.from.y, a.cut.to.x, a.cut.to.y); tick(s); }
+      return stars(s) >= 2; });
+    kept += ok;
+  }
+  assert.equal(kept, 60, `on 60 dailies from ${sim.FORK_FROM} the skilled gardener keeps two stars under the rule the page plays (${kept})`);
+  // The moon's-star cue is for a third star still open: every flower alive and no trellis eye taken by bindweed.
+  const s = createBed(9, sim.bedSeed(9));
+  assert.equal(sim.thirdStarOpen(s), true);
+  s.arms[0].choked = 3;
+  assert.equal(sim.thirdStarOpen(s), false, 'a choked eye has already cost the third star');
+}
+
 console.log(report.join('\n'));
 assert.equal(await musicClaims(), 0, 'the music claims hold');
 console.log('bots ok');
