@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listNames } from '../sim/remember.ts';
 import type { SeasonCard } from '../sim/state.ts';
 import type { Frame, FrameVillager, FrameVolume } from '../sim/view.ts';
+import { AlbumLink, Face } from './Album.tsx';
 import { Icon } from './icons.tsx';
 import { Impressions, Sacks } from './parts.tsx';
 import { PageActions } from './SheetActions.tsx';
@@ -40,6 +41,7 @@ export function ChronicleStrip({ frame }: { frame: Frame }) {
     <ol className="w-strip" aria-label="The chronicle, newest first" aria-live="off">
       {lines.map((l) => (
         <li key={`${l.year}-${l.minute}-${l.text}`} className={`w-strip-line w-strip-${l.kind}`}>
+          {l.who && <Face who={l.who} />}
           {watchWords(l.text)}
         </li>
       ))}
@@ -59,7 +61,11 @@ function VolumeLine({ v }: { v: FrameVolume }) {
 export function SeasonCardView({ card, actions }: { card: SeasonCard; actions: WatchActions }) {
   return (
     <section className="w-moment w-card" aria-label="A matter for the Keeper">
-      <p className="w-moment-text">{watchWords(card.text)}</p>
+      <p className="w-moment-text">
+        <Face who={card.who} />
+        <Face who={card.other} />
+        {watchWords(card.text)}
+      </p>
       <p className="w-card-read">{watchWords(card.read)}</p>
       <div className="w-moment-options">
         {card.options.map((o) => (
@@ -81,6 +87,7 @@ export function SeasonCardView({ card, actions }: { card: SeasonCard; actions: W
             : 'You can leave the family to themselves.'}{' '}
         The days slow while you think.
       </p>
+      {card.kind === 'birth' && <AlbumLink kind="birth" who={card.other} />}
     </section>
   );
 }
@@ -96,7 +103,10 @@ function PersonCard({ v }: { v: FrameVillager }) {
   return (
     <li className={v.watcher ? 'w-villager is-watcher' : 'w-villager'}>
       <span className="w-person-head">
-        <span className="w-person-name">{v.name}</span>
+        <span className="w-person-name">
+          <Face who={v.id} />
+          {v.name}
+        </span>
         {v.watcher ? <span className="w-badge">Guards the wall</span> : null}
       </span>
       <span className="w-person-note">{facts.join(' · ')}</span>
@@ -130,6 +140,7 @@ export function People({
           </div>
           <div className="w-sheet-body">
             <p>{frame.souls}.</p>
+            <AlbumLink />
             <ul className="w-villagers">
               {frame.villagers.map((v) => (
                 <PersonCard key={v.id} v={v} />
@@ -229,7 +240,10 @@ export function FairPage({ frame, actions }: { frame: Frame; actions: WatchActio
       <ul className="w-offers">
         {fair.offers.map((o) => (
           <li key={o.id} className={o.taken ? 'w-offer is-taken' : 'w-offer'}>
-            <h3>{o.label}</h3>
+            <h3>
+              {(o.id === 'heir' || o.id === 'heir2') && <Face who={o.target} />}
+              {o.label}
+            </h3>
             <p>{watchWords(o.text)}</p>
             {!o.taken && o.affordable && o.after < frame.grain ? (
               <div className="w-offer-after">
@@ -317,7 +331,11 @@ export function FarewellWords({ of }: { of: Frame['farewells'][number] }) {
       ) : null}
       {of.memory ? (
         <blockquote className="w-dawn-heard">
-          “{watchWords(of.memory.text)}” <cite>{of.memory.who}</cite>
+          “{watchWords(of.memory.text)}”{' '}
+          <cite>
+            <Face name={of.memory.who} />
+            {of.memory.who}
+          </cite>
         </blockquote>
       ) : null}
     </div>
@@ -337,6 +355,7 @@ export function FarewellPage({ of, onClose }: { of: Frame['farewells'][number]; 
         <h2>{of.name} has died</h2>
       </div>
       <div className="w-sheet-body">
+        <AlbumLink kind="farewell" who={of.who} />
         <FarewellWords of={of} />
         <p className="w-note">You can read this again in the chronicle, in the game menu.</p>
       </div>
@@ -415,11 +434,15 @@ export function ThawPage({ frame, actions }: { frame: Frame; actions: WatchActio
           <p className="w-met">{metWords(q.met)}</p>
         </div>
       ) : null}
+      <AlbumLink kind="thaw" />
       <h3 className="w-sub">Who lived</h3>
       <ul className="w-epilogue">
         {thaw.lived.map((p) => (
           <li key={p.who}>
-            <span className="w-epi-name">{p.who}</span>
+            <span className="w-epi-name">
+              <Face name={p.who} />
+              {p.who}
+            </span>
             <span className="w-epi-text">{watchWords(p.text)}</span>
           </li>
         ))}
@@ -434,7 +457,10 @@ export function ThawPage({ frame, actions }: { frame: Frame; actions: WatchActio
       {thaw.died.length ? (
         thaw.died.map((f) => (
           <details key={f.who} className="w-farewell-fold">
-            <summary>{f.name}</summary>
+            <summary>
+              <Face who={f.who} />
+              {f.name}
+            </summary>
             <FarewellWords of={f} />
           </details>
         ))
@@ -483,7 +509,10 @@ function Epilogue({ v }: { v: FrameVolume }) {
     <ul className="w-epilogue">
       {v.epilogue.map((e) => (
         <li key={`${e.name}-${e.text}`}>
-          <span className="w-epi-name">{e.name}</span>
+          <span className="w-epi-name">
+            <Face who={e.who} name={e.name} />
+            {e.name}
+          </span>
           <span className="w-epi-text">{watchWords(epilogueText(e.text))}</span>
         </li>
       ))}
@@ -512,6 +541,7 @@ export function ClosedPage({
         ❦
       </p>
       <Epilogue v={v} />
+      <AlbumLink />
       <p className="w-note">The village goes on. The next part brings a new question for its people.</p>
       <PageActions>
         <NextChoice year={frame.year + 1} actions={actions} onYear={() => actions.input({ k: 'continue' })} />
@@ -547,6 +577,7 @@ export function FallenPage({
         ❦
       </p>
       <Epilogue v={v} />
+      <AlbumLink />
       <p>The villagers cannot stay here. This part of the chronicle ends.</p>
       <EndTally title="The chronicle’s tally" lines={watchTally(frame)} />
 

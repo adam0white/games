@@ -10,6 +10,7 @@ import type { PageInfo } from '../protocol.ts';
 import { toldYear } from '../sim/life.ts';
 import { WATCH_SCENARIO_VERSION } from '../sim/rules.ts';
 import type { Frame, FrameVolume } from '../sim/view.ts';
+import { AlbumLink, Face } from './Album.tsx';
 import { DownloadRun, FeedbackScreen, RecordingPreference } from './exporting.tsx';
 import { Icon } from './icons.tsx';
 import { FarewellWords, SEASON_WORDS, yearWords } from './pages.tsx';
@@ -232,6 +233,7 @@ function ReadChronicle({ frame, onClose }: { frame: Frame; onClose: () => void }
                   {l.thaw ? 'The thaw' : SEASON_WORDS[l.season]},{' '}
                   {yearWords(l.thaw ? l.year : toldYear(l.year, l.season))}
                 </span>
+                {l.who && <Face who={l.who} />}
                 {watchWords(l.text)}
               </li>
             ))}
@@ -240,6 +242,7 @@ function ReadChronicle({ frame, onClose }: { frame: Frame; onClose: () => void }
         {frame.farewells.map((f) => (
           <details key={f.who} className="w-farewell-fold">
             <summary>
+              <Face who={f.who} />
               {f.name}, {yearWords(f.year)}
             </summary>
             <FarewellWords of={f} />
@@ -324,6 +327,7 @@ export function Chronicle({
       <p className="w-note">The game is paused while this menu is open.</p>
       <div className="w-sheet-body w-menu-rows">
         {pictureSettings}
+        <AlbumLink />
         <button type="button" className="w-menu-row" onClick={() => setPage('read')}>
           Read the chronicle <Decoration kind="chevron" />
         </button>

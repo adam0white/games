@@ -1833,3 +1833,54 @@ it('gives a death a page of its own, and the thaw one that says who lived and wh
     'Nobody died this winter.',
   );
 });
+
+it('opens the Turkish album directly, filters by villager and returns to the same watch without input', async () => {
+  const { useWatch } = await import('./useWatch.ts');
+  const input = vi.fn(),
+    hold = vi.fn();
+  vi.mocked(useWatch).mockReturnValue({
+    frame: dusk,
+    runIdentity: 1,
+    inputPending: false,
+    speed: 'watch',
+    error: null,
+    seed: 4242,
+    shelf: [],
+    saving: true,
+    current: 'first',
+    actions: { ...actions, input, hold },
+  });
+  const url = location.href;
+  history.replaceState(null, '', '?album=1&lang=tr');
+  const el = document.createElement('div');
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(() => root.render(createElement(App)));
+    const dialog = requireValue(el.querySelector<HTMLDialogElement>('dialog[aria-label="Köy albümü"]'));
+    expect(dialog.open).toBe(true);
+    expect(hold).toHaveBeenLastCalledWith(true);
+    expect(dialog.querySelector('.w-portrait')).not.toBeNull();
+    expect(dialog.textContent).toContain('Samira');
+    const filter = requireValue(dialog.querySelector('select'));
+    await act(() => {
+      filter.value = 'ada';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(dialog.textContent).toContain('küçük kız kardeşi Ada');
+    await act(() => requireValue(dialog.querySelector<HTMLButtonElement>('header button')).click());
+    expect(hold).toHaveBeenLastCalledWith(false);
+    expect(el.querySelector('.w-person-kian .w-face')).not.toBeNull();
+    await act(() => requireValue(el.querySelector<HTMLButtonElement>('.w-person-kian')).click());
+    await act(() =>
+      requireValue(el.querySelector<HTMLButtonElement>('.w-dusk .w-menu-row[lang="tr"]')).click(),
+    );
+    expect(el.querySelector<HTMLSelectElement>('dialog.w-album select')?.value).toBe('kian');
+    expect(el.querySelector('.w-album .w-caption')?.textContent).toContain('Ada');
+    expect(input).not.toHaveBeenCalled();
+  } finally {
+    await act(() => root.unmount());
+    el.remove();
+    history.replaceState(null, '', url);
+  }
+});

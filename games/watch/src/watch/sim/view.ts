@@ -20,6 +20,7 @@ import {
   actorReport as selfReport,
 } from './actor.ts';
 import { type Ahead, aheadOf } from './ahead.ts';
+import { type Album, villageAlbum } from './album.ts';
 import {
   DAY,
   POSTS,
@@ -274,6 +275,7 @@ export interface Frame {
   } | null;
   /** Every living villager, watchers first, then by age. */
   villagers: FrameVillager[];
+  album: Album;
 }
 
 export type AgeBand = 'child' | 'young' | 'grown' | 'old';
@@ -285,7 +287,7 @@ export interface FrameVolume {
   question: string;
   /** How the question resolved (null while open). */
   end: string | null;
-  epilogue: { name: string; text: string }[] | null;
+  epilogue: { who?: string; name: string; text: string }[] | null;
 }
 
 export interface FrameVillager {
@@ -295,6 +297,7 @@ export interface FrameVillager {
   home: SectionId;
   age: AgeBand;
   /** Their age in words ("a girl of about nine", "old"). */
+  portraitAge: number;
   ageWords: string;
   female: boolean;
   /** Old enough, well enough and here: stands the wall in winter. */
@@ -944,7 +947,7 @@ function frameVolume(s: WatchState, v: WatchState['volume']): FrameVolume {
     question: v.question,
     end: v.end ?? null,
     epilogue: v.epilogue
-      ? v.epilogue.map((e) => ({ name: s.cast[e.who]?.name ?? e.who, text: e.text }))
+      ? v.epilogue.map((e) => ({ who: e.who, name: s.cast[e.who]?.name ?? e.who, text: e.text }))
       : null,
   };
 }
@@ -1032,6 +1035,7 @@ function buildVillagers(s: WatchState): FrameVillager[] {
       look: v.look,
       home: v.home,
       age: ageBand(age),
+      portraitAge: Math.floor(age),
       ageWords: ageWords(age, female),
       female,
       watcher: isWatcher(s, p),
@@ -1151,6 +1155,7 @@ function yearFrame(s: WatchState) {
           }
         : null,
     villagers,
+    album: villageAlbum(s),
   };
 }
 

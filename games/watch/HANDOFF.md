@@ -8,6 +8,15 @@ The play host sends browser visits through the site's move page to Pocket Picnic
 
 This paragraph records the migration. Opening a page now lives it once instead of twice; see "Waits" in the README. The cold-restore test reached its 30-second timeout in the builder sandbox on both the original and migrated source. Full qualification, the real-browser smoke and clean bundle assembly need the coordinator run.
 
+## Village album, 2026-12-22
+
+Open `/watch/?album=1&lang=tr` or `?album=1&lang=en` for the opening families. Close the album and select Kian at dusk to see his pictures with Ada. To see a saved village, continue its chronicle and open Menu → Village album. Only the new album text and links switch language.
+
+- `src/watch/sim/album.ts` derives the pictures for the frame. It writes nothing to the save. The cast supplies stable features. Children inherit from the saved parent IDs or the arriving family's kin facts in `actor-life.ts`. A guardian link connects Ada and Kian. A portrait keeps the ages and known kin at that date. The roster ages with the village.
+- The chronicle dates births, departures, arrivals and thaws. The quiet watches come from completed actions in `actor-world.ts`. Farewells keep their own kin list. A finished night can add the first refusal per person and request type that winter or a recorded return after going down. No caption infers a motive.
+- `ui/Portrait.tsx` redraws Hold Still's shapes as static SVG. The Ink and Ember settings tint the sky. The map keeps its existing visibility rules. `ui/Album.tsx` owns the captions and reader.
+- `sim/album.test.ts` pins the pre-change scenario 31 dawn hashes from d514d5dd. `ui/clarity.test.ts` exercises opening, filtering and closing the album with the worker mocked. Check the layout and dialog focus on a phone separately.
+
 ## Own words, the night record and the way into the second year, 2026-12-15
 
 No rule changed, and the scenario is still 31. Three whole first winters (seeds 3, 7 and 11, posted to match the threat, lantern used) gave exactly the same grain, places, notes, wounds and tallies on every night before and after.

@@ -34,6 +34,7 @@ import type { Passing } from '../sim/passing.ts';
 import type { Press } from '../sim/state.ts';
 import { TALKS_PER_DAY, type Topic } from '../sim/talk.ts';
 import type { Frame, FrameVillager, FrameWatcher } from '../sim/view.ts';
+import { AlbumContext, AlbumLink, AlbumPage, albumLanguage, Face } from './Album.tsx';
 import { Chronicle, HopesSheet, Shelf } from './chronicle.tsx';
 import { FeedbackScreen, RecordingPreference } from './exporting.tsx';
 import { Icon } from './icons.tsx';
@@ -165,6 +166,10 @@ export function App() {
   const [pressPick, setPressPick] = useState<PressPick | null>(null);
   const latestPress = useRef<PressPick | null>(null);
   const [pageCommit, setPageCommit] = useState<HTMLElement | null>(null);
+  const [albumStart, openAlbum] = useState<number | string | null>(() =>
+    new URLSearchParams(globalThis.location?.search).get('album') === '1' ? 0 : null,
+  );
+  const [lang] = useState(albumLanguage);
   const [menu, setMenu] = useState(false);
   const cancelFileSelection = useCallback(() => {
     if (!fileSession) return;
@@ -248,7 +253,15 @@ export function App() {
         : '';
   const [restingIn, setRestingIn] = useState('');
   const resting = pauseKey !== '' && restingIn === pauseKey;
-  const held = menu || info || title || feedback || detail !== null || farewell !== null || resting;
+  const held =
+    albumStart !== null ||
+    menu ||
+    info ||
+    title ||
+    feedback ||
+    detail !== null ||
+    farewell !== null ||
+    resting;
 
   useEffect(() => {
     actions.hold(held);
@@ -306,7 +319,7 @@ export function App() {
   }, [phase]);
 
   // Keep the screen awake only while the clock runs (dusk, night, the open seasons), chronicle closed.
-  useWakeLock(frame !== null && RUNNING.has(frame.phase) && !menu);
+  useWakeLock(frame !== null && RUNNING.has(frame.phase) && !menu && albumStart === null);
 
   const fileControls = fileSession ? (
     <section aria-label="Game file">
@@ -315,6 +328,7 @@ export function App() {
       </button>
       <RecordingPreference />
       {menu && <PictureSettings {...picture} />}
+      {menu && <AlbumLink />}
       {!frame && feedback && <FeedbackScreen actions={actions} onBack={() => setFeedback(false)} />}
       <p>
         Download your game file before closing this tab. If Recording is on, the game sends a copy of the run
@@ -534,10 +548,11 @@ export function App() {
       onHit({ kind: 'section', section: hit.wall });
     }
   };
-  return (
+  const watch = (
     <div
       className={`watch phase-${displayFrame.phase}${frame.slowed ? ' is-slowed' : ''}${showPicture ? ' has-scene' : ''}`}
     >
+      {albumStart !== null && <AlbumPage start={albumStart} onClose={() => openAlbum(null)} />}
       {fileControls}
       {fileSession && menu && (
         <button type="button" onClick={closeFileMenu}>
@@ -800,6 +815,11 @@ export function App() {
       )}
     </div>
   );
+  return (
+    <AlbumContext value={{ frame: now ?? frame, lang, ember: picture.look === 'ember', open: openAlbum }}>
+      {watch}
+    </AlbumContext>
+  );
 }
 
 export function WatchStrip({
@@ -879,10 +899,14 @@ function WatchDetail({
   useEffect(() => box.current?.showModal(), []);
   return (
     <dialog className="w-scene-detail" ref={box} aria-labelledby={title} onClose={onClose}>
-      <h2 id={title}>{person ? settingWords(person.name) : 'Granary'}</h2>
+      <h2 id={title}>
+        {person && <Face who={person.id} />}
+        {person ? settingWords(person.name) : 'Granary'}
+      </h2>
       {person ? (
         <>
           <p>{watchWords(person.note)}</p>
+          <AlbumLink who={person.id} />
           <Impressions impressions={person.impressions} />
         </>
       ) : (
@@ -1004,6 +1028,7 @@ function Ticker({ frame }: { frame: Frame }) {
     <ol className="w-ticker" aria-label="What the Keeper hears">
       {recent.map((a) => (
         <li key={`${a.minute}-${a.text}`} className={`w-alert is-${a.tone ?? 'plain'}`}>
+          {a.who && <Face who={a.who} />}
           {a.text}
         </li>
       ))}
@@ -1289,6 +1314,7 @@ export function DuskPanel({
       {frame.watchers.map((w) => (
         <li key={w.id}>
           <button type="button" className={`w-person w-person-${w.id}`} onClick={() => setSelected(w.id)}>
+            <Face who={w.id} />
             <span className="w-person-head">
               <strong>{settingWords(w.name)}</strong>
               <span>{w.note}</span>
@@ -1404,7 +1430,8 @@ export function DuskPanel({
       {sel ? (
         <>
           <button type="button" className="w-chip w-order-back" onClick={() => setSelected(null)}>
-            ← {settingWords(sel.name)}
+            ← <Face who={sel.id} />
+            {settingWords(sel.name)}
           </button>
           <p className="w-note">
             {sel.note} · {whereWords(sel, frame.phase)}
@@ -1498,6 +1525,7 @@ export function DuskPanel({
           <>
             {postedLine ? (
               <p className="w-posted-line" role="status">
+                {askedWatcher && <Face who={askedWatcher.id} />}
                 {postedLine}
               </p>
             ) : null}
@@ -1533,7 +1561,10 @@ export function DuskPanel({
             </summary>
             <ul>
               {frame.day.lines.map((l) => (
-                <li key={l.text}>{watchWords(l.text)}</li>
+                <li key={l.text}>
+                  <Face who={l.who} />
+                  {watchWords(l.text)}
+                </li>
               ))}
             </ul>
           </details>
@@ -1563,11 +1594,13 @@ export function DuskPanel({
               </div>
             ) : null}
             <Impressions impressions={sel.impressions} />
+            <AlbumLink who={sel.id} />
           </>
         ) : (
           <>
             {postedLine && !(scene && !guide) ? (
               <p className="w-posted-line" role="status">
+                {askedWatcher && <Face who={askedWatcher.id} />}
                 {postedLine}
               </p>
             ) : null}
@@ -1596,7 +1629,10 @@ function MomentCard({
   const bellGone = options.length < m.options.length;
   return (
     <section className="w-moment" aria-label="A moment on the wall">
-      <p className="w-moment-text">{watchWords(m.text)}</p>
+      <p className="w-moment-text">
+        <Face who={m.who} />
+        {watchWords(m.text)}
+      </p>
       {seconds !== null ? (
         <div className="w-decision-time">
           <span>
@@ -1708,6 +1744,7 @@ export function NightPanel({
                   aria-pressed={selected === w.id}
                   onClick={() => onSelect?.(w.id)}
                 >
+                  <Face who={w.id} />
                   {settingWords(w.name)} <RosterMark w={w} />
                 </button>
               ))}
@@ -1725,6 +1762,7 @@ export function NightPanel({
             </p>
             {released ? (
               <p role="status">
+                <Face who={released.id} />
                 You let {settingWords(released.name)} go. They decide now whether to leave the wall.
               </p>
             ) : null}
@@ -1733,7 +1771,13 @@ export function NightPanel({
             {off.length ? (
               <p className="w-offwall">
                 Off the wall:{' '}
-                {off.map((w) => `${settingWords(w.name)} (${awayWords(w.place, frame.phase)})`).join(', ')}
+                {off.map((w, i) => (
+                  <span key={w.id}>
+                    {i > 0 && ', '}
+                    <Face who={w.id} />
+                    {settingWords(w.name)} ({awayWords(w.place, frame.phase)})
+                  </span>
+                ))}
               </p>
             ) : null}
           </>
@@ -1839,7 +1883,8 @@ export function NightMessages({
             .map((a) => (
               <li key={a.at} className={`is-${a.tone ?? 'plain'}`}>
                 <time>{clockWords(a.minute)}</time>{' '}
-                <span className="w-night-wall">{sectionName(a.section)}</span> {a.text}
+                <span className="w-night-wall">{sectionName(a.section)}</span> {a.who && <Face who={a.who} />}
+                {a.text}
               </li>
             ))}
         </ol>
@@ -1920,7 +1965,8 @@ function NightAccount({
       {showingChoice ? (
         <header className="lk-sheet-head w-helper-head">
           <button type="button" className="w-chip" ref={focus} onClick={() => setChoice(null)}>
-            ← {settingWords(who.name)}
+            ← <Face who={who.id} />
+            {settingWords(who.name)}
           </button>
           <p className="w-voice-who">
             {choice === 'relieve' ? 'Send relief' : 'Send help'} for {settingWords(who.name)}
@@ -1930,7 +1976,8 @@ function NightAccount({
       {!showingChoice ? (
         <header className="lk-sheet-head">
           <button type="button" className="w-chip w-account-close" ref={focus} onClick={onClose}>
-            ← {settingWords(who.name)} · {whereWords(who, frame.phase)}
+            ← <Face who={who.id} />
+            {settingWords(who.name)} · {whereWords(who, frame.phase)}
           </button>
         </header>
       ) : null}
@@ -1962,6 +2009,7 @@ function NightAccount({
                     {act.read}
                   </p>
                   <button type="button" className="w-night-act" onClick={() => dispatch(act)}>
+                    <Face who={act.input.k === 'down' ? act.input.who : act.input.by} />
                     {act.label}
                   </button>
                 </li>
@@ -1979,6 +2027,7 @@ function NightAccount({
           <section className="w-account" aria-label={settingWords(`${settingWords(who.name)} on watch`)}>
             {frame.moment ? (
               <button type="button" className="w-decision-banner" onClick={onClose}>
+                <Face who={frame.moment.who} />
                 {nameIn(frame, frame.moment.who)} {frame.moment.kind === 'downed' ? 'is down' : 'is deciding'}{' '}
                 <Decoration kind="chevron" />
               </button>
@@ -2099,7 +2148,10 @@ function Talks({ frame, actions }: { frame: Frame; actions: WatchActions }) {
                 .map((line) => (
                   <p key={line}>{line}</p>
                 ))}
-              <span className="w-voice-who">{settingWords(x.name)}</span>
+              <span className="w-voice-who">
+                <Face who={x.who} />
+                {settingWords(x.name)}
+              </span>
             </li>
           ))}
         </ul>
@@ -2119,7 +2171,10 @@ function Talks({ frame, actions }: { frame: Frame; actions: WatchActions }) {
                   .map((line) => (
                     <p key={line}>{line}</p>
                   ))}
-                <span>{settingWords(x.name)}</span>
+                <span>
+                  <Face who={x.who} />
+                  {settingWords(x.name)}
+                </span>
               </li>
             ))}
           </ul>
@@ -2137,6 +2192,7 @@ function Talks({ frame, actions }: { frame: Frame; actions: WatchActions }) {
                   aria-pressed={chosen === id}
                   onClick={() => setPicked(id)}
                 >
+                  <Face who={id} />
                   {nameIn(frame, id)}
                 </button>
               ))}
@@ -2270,7 +2326,10 @@ function AccountLines({ dawn, frame }: { dawn: NonNullable<Frame['dawn']>; frame
           {dawn.voices.map((v) => (
             <li key={`${v.who}-${v.text}`}>
               <blockquote>{v.text}</blockquote>
-              <span className="w-voice-who">{nameIn(frame, v.who)}</span>
+              <span className="w-voice-who">
+                <Face who={v.who} />
+                {nameIn(frame, v.who)}
+              </span>
             </li>
           ))}
         </ul>
@@ -2353,7 +2412,11 @@ export function DawnPanel({
         : d.voices.filter((v, i) => (d.lead ? v.who === d.lead : i === d.voices.length - 1))
       ).map((v) => (
         <blockquote className="w-dawn-heard" key={`${v.who}-${v.text}`}>
-          {v.text} <cite>{nameIn(frame, v.who)}</cite>
+          {v.text}{' '}
+          <cite>
+            <Face who={v.who} />
+            {nameIn(frame, v.who)}
+          </cite>
         </blockquote>
       ))}
       {d.unkept ? null : (
@@ -2362,6 +2425,7 @@ export function DawnPanel({
         </button>
       )}
       <Talks frame={frame} actions={actions} />
+      <AlbumLink kind="dawn" />
       {visitOpen ? (
         <section aria-label="Kian and Ada’s visit" className="w-open-choice">
           <p>
