@@ -1,6 +1,6 @@
 // Pour: the page. Drawing, input (finger, keys, and the phone's own tilt), sound, save, cards. Rules are in sim.js.
 import { create, step, band, starsFor, starsOff, starLimits, level, more, forecast, levelY, toWorld, jugAngle, jugSurface, JUG, FLOOR, LEVELS, MORE, MAX_TILT, DT, SPOUT, R } from './sim.js';
-import { readJson, writeJson } from '../../kit/save.js';
+import { readJson, writeJson as put } from '../../kit/save.js';
 import { settings } from '../../kit/settings.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl, slowPace } from '../../kit/pause.js';
@@ -45,21 +45,24 @@ function store({ tries = 0, sound = false } = {}) {
 // The second shelf (levels 9 to 16, sim.js `more`): its stars live in their own key, wild-pour:more, format v1
 // { v: 1, stars: [8 numbers 0 to 3] }, so wild-pour:save keeps its eight stars and its shape. Merged with disk on a write.
 const MORE_KEY = 'wild-pour:more', ALL = LEVELS + MORE;
-// `shelf` is what the disk is known to hold; `owed` are stars won here that no write has yet put there (a full or
-// refused storage). Every write reads the disk immediately before it, merges (the most stars per level wins), and
-// is read back; another tab's write in between is merged on the second round and on its storage event (review 2026-12-22).
+// `shelf` holds stars the disk was seen to hold; `owed` are stars won here that were not seen there after their write.
+// One read, one merge (the most stars per level), one write. The read-back only decides what a card may announce:
+// it never leads to a second write, and a read that fails writes nothing (second review 2026-12-22).
 const shelf = { v: 1, stars: Array(MORE).fill(0) }, owed = Array(MORE).fill(0);
-const diskShelf = () => { const d = readJson(MORE_KEY, null); return Array.from({ length: MORE }, (_, i) => d?.v === 1 && Array.isArray(d.stars) ? Math.max(0, Math.min(3, d.stars[i] | 0)) : 0); };
+function diskShelf() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(MORE_KEY)); } catch (e) { if (!(e instanceof SyntaxError)) return null; } // unreadable storage: not the same as empty
+  return Array.from({ length: MORE }, (_, i) => d?.v === 1 && Array.isArray(d.stars) ? Math.max(0, Math.min(3, d.stars[i] | 0)) : 0);
+}
 function storeShelf() {
+  const seen = (disk, i) => { if (disk && disk[i] > shelf.stars[i]) shelf.stars[i] = disk[i]; };
+  const disk = diskShelf();
+  for (let i = 0; i < MORE; i++) seen(disk, i);
   const want = shelf.stars.map((n, i) => Math.max(n, owed[i]));
-  let disk = diskShelf();
-  for (let round = 0; round < 2 && want.some((n, i) => n > disk[i]); round++) {
-    writeJson(MORE_KEY, { v: 1, stars: disk.map((n, i) => Math.max(n, want[i])) });
-    disk = diskShelf();
-  }
-  let saved = true;
-  for (let i = 0; i < MORE; i++) { shelf.stars[i] = disk[i]; owed[i] = want[i] > disk[i] ? want[i] : 0; if (owed[i]) saved = false; }
-  return saved;
+  let back = disk;
+  if (disk && want.some((n, i) => n > disk[i])) { writeJson(MORE_KEY, { v: 1, stars: want }); back = diskShelf(); }
+  for (let i = 0; i < MORE; i++) { seen(back, i); owed[i] = want[i] > shelf.stars[i] ? want[i] : 0; }
+  return !owed.some(n => n > 0);
 }
 storeShelf();
 const starsOf = n => n > LEVELS ? shelf.stars[n - LEVELS - 1] : save.stars[n - 1];
@@ -117,7 +120,8 @@ const tone = (f, d, v, type = 'sine', slide = 0) => { if (snd.ctx) snd.tone(f, d
 // The note of a glass holding n drops: the pour's own pitch (pourSound), and what a tap on the mug sounds in "by ear".
 const fillHz = (n, line) => Math.min(5200, 380 * Math.pow(2, 1.6 * n / line));
 const earHz = n => fillHz(n, s.L.target);
-const bell = (hz, v) => { tone(hz, 0.7, v, 'sine'); tone(hz * 2.76, 0.22, v * 0.3, 'sine'); };
+let bells = 0; // for the checks: how often the line's note was rung
+const bell = (hz, v) => { bells++; tone(hz, 0.7, v, 'sine'); tone(hz * 2.76, 0.22, v * 0.3, 'sine'); };
 const pluck = (hz, v) => { tone(hz, 0.2, v, 'triangle'); noise(0.03, v * 0.6, 2400); };
 const noise = (d, v, hz) => { if (snd.ctx) snd.noise(d, v, hz); };
 let lastDrip = 0, lastSplat = 0;
@@ -212,7 +216,7 @@ const dayButton = dayShare($('shareDay'), () => {
   const marks = s.glasses.map(gl => gl.n === s.L.target ? 'hit' : gl.n >= lo && gl.n <= hi ? 'near' : 'miss');
   return dayCard({ game: 'wild-pour', day: daily.day, lang: lang(), marks, score: s.won ? { n: s.stars, of: 3 } : { lost: true, of: 3 } });
 }, { lang });
-let byEar = false, earAt = 0, reveal = 0, dayRun = null, earQuiet = 0, bellAt = 0;
+let byEar = false, earWait = false, earAt = 0, reveal = 0, dayRun = null, earQuiet = 0, bellAt = 0;
 let runOpen = false, tryNo = 0, tryCounted = false, firstPerfect = false, closedAt = null;
 // A daily try counts from its first drop (or its verdict, if nothing was poured), not from the page opening: a
 // ?daily=1 link starts the daily by itself, so a reload must not use up the first try. Leaving after a drop still
@@ -224,22 +228,39 @@ let runOpen = false, tryNo = 0, tryCounted = false, firstPerfect = false, closed
 // only. Left as a limit: two tabs writing in the same instant.
 const MARK = Math.random().toString(36).slice(2, 10);
 let firstOff = ''; // the day this page gave up on: it writes nothing but "unknown" for that day
-// The daily's two keys are written as they always were. If one does not fit, the run of days (this round's key) gives
-// its room back first and is put back only if it still fits: the first try and the best are never worse off for it.
-function writeDay(key, value) {
-  if (writeJson(key, value)) return true;
-  let run = null;
-  try { run = localStorage.getItem(STREAK_KEY); if (run === null) return false; localStorage.removeItem(STREAK_KEY); } catch { return false; }
-  const ok = writeJson(key, value);
-  try { localStorage.setItem(STREAK_KEY, run); } catch {}
+// daily-retry:begin
+// giveUp, countTry and finish's daily block are main's, byte for byte (daily.test.mjs compares them with
+// test/daily-main.txt). They are run through dailyWrite: while it probes, a daily write that fails stops the
+// function before its failure path, the run of days (this round's key) is removed and never put back, and the same
+// function runs again from its start, so it reads storage again itself. After two such passes it runs plainly, and
+// main's own failure path applies unchanged. Nothing is read from the streak key here (second review 2026-12-22).
+let probing = false;
+const RETRY = {};
+function writeJson(key, value) {
+  const ok = put(key, value);
+  if (!ok && probing && (key === DAILY_KEY || key === FIRST_KEY)) throw RETRY;
   return ok;
 }
+function dailyWrite(fn) {
+  for (let pass = 0; pass < 2; pass++) {
+    const keep = [tryCounted, tryNo, firstOff, firstPerfect];
+    probing = true;
+    try { return fn(); }
+    catch (e) {
+      if (e !== RETRY) throw e;
+      [tryCounted, tryNo, firstOff, firstPerfect] = keep;
+      try { localStorage.removeItem(STREAK_KEY); } catch {}
+    } finally { probing = false; }
+  }
+  return fn();
+}
+// daily-retry:end
 function giveUp(day) {
   firstOff = day; tryNo = 0; firstPerfect = false;
   if (day !== dailyPour().day) return; // a pour that crossed midnight writes nothing
   const record = firstUnknown(readJson(FIRST_KEY, null), day);
   if (!record) return; // the stored record is another day's
-  if (!writeDay(FIRST_KEY, record)) { try { localStorage.removeItem(FIRST_KEY); } catch {} } // no room even for that: none is better than a false one
+  if (!writeJson(FIRST_KEY, record)) { try { localStorage.removeItem(FIRST_KEY); } catch {} } // no room even for that: none is better than a false one
 }
 function countTry(best) {
   if (tryCounted || !daily || SLOW) return;
@@ -248,7 +269,7 @@ function countTry(best) {
   if (firstOff === daily.day) return giveUp(daily.day);
   const r = firstStart(readJson(FIRST_KEY, null), daily.day, best, MARK);
   if (!r.n) return;
-  if (!writeDay(FIRST_KEY, r.record)) return giveUp(daily.day);
+  if (!writeJson(FIRST_KEY, r.record)) return giveUp(daily.day);
   if (!r.record.unknown) tryNo = r.n;
 }
 function runEnd(outcome) {
@@ -269,7 +290,7 @@ function start(n, challenge = null) {
   if (daily) prefs.byEar = 'off';
   const earAsked = prefs.byEar === 'on';
   byEar = earAsked && save.sound; prefs.byEar = byEar ? 'on' : 'off'; // the record says what was played
-  earAt = 0; reveal = 0; dayRun = null; earQuiet = 0; bellAt = 0; settleAt = 0; wasFlow = 0; glugAt = 0; tipped = false; lip = 0;
+  earWait = byEar; earAt = 0; reveal = 0; dayRun = null; earQuiet = 0; bellAt = 0; settleAt = 0; wasFlow = 0; glugAt = 0; tipped = false; lip = 0;
   spillLabel();
   waves = s.glasses.map(gl => ({ h: new Float32Array(16), v: new Float32Array(16), x: [gl.x, gl.x] }));
   mode = 'play'; paused = false; show('play'); snd.release(); heading = 'low'; told = false;
@@ -277,7 +298,7 @@ function start(n, challenge = null) {
   // Until this device has poured once, level 1 also says how in words (2026-12-14 playtest: the first try ran out of time
   // with nothing poured; the moving hand alone did not teach it).
   if (earAsked && !byEar) banner(t('earNeedsSound'), 4200);
-  else if (byEar) { banner(t('earHow'), 5200); setTimeout(() => { if (s && mode === 'play' && byEar) bell(earHz(s.L.target), 0.09); }, 350); }
+  else if (byEar) banner(t('earHow'), 5200); // the mug and the line's bell wait for the audio context (frame)
   else if (n === 1 && !daily && !poured) banner(t('tagline') + ' ' + t(matchMedia('(pointer: fine)').matches ? 'howKeys' : 'howDrag'), 9000);
   else banner(n === 1 && !daily ? t('tagline') : t('idea-' + s.L.idea));
   tone(520, 0.12, 0.08, 'triangle', 200);
@@ -293,7 +314,7 @@ function resume() {
 // The mug hides the glass only while sound really plays: an audio context that is not running for a second of play
 // (never made, refused, or the sound preference read stale from another tab) ends by ear for this pour and says why.
 const audioRuns = () => snd.ctx?.state === 'running';
-function endEar() { byEar = false; earQuiet = 0; bellAt = 0; banner(t('earNeedsSound'), 4200); rec.event('by-ear-ended', { level: lvl }); }
+function endEar() { byEar = false; earWait = false; earQuiet = 0; bellAt = 0; banner(t('earNeedsSound'), 4200); rec.event('by-ear-ended', { level: lvl }); }
 onLeave(pause);
 
 // ---------- the phone's tilt: asked for only inside the Play tap. Touch always works.
@@ -367,14 +388,17 @@ function frame(now) {
       waitForTilt = false;
       step(s, want); acc -= DT; react();
     }
-    if (s.over) finish();
+    if (s.over) dailyWrite(finish);
   } else if (mode === 'play' && !paused && s && s.over && endAt && now > endAt) { endAt = 0; showEnd(); }
   if (mode === 'play' && !paused && s) surfaces(dt);
   for (const p of fx) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.life -= dt; }
   fx = fx.filter(p => p.life > 0);
   shake *= Math.pow(0.02, dt); lineFlash = Math.max(0, lineFlash - dt); lip = Math.max(0, lip - dt * 1.4);
   if (bannerUntil && now > bannerUntil) { bannerUntil = 0; $('banner').classList.remove('on'); }
-  if (byEar && mode === 'play' && !paused && s && !s.over) { if (audioRuns()) earQuiet = 0; else if ((earQuiet += dt) > 1) endEar(); }
+  if (byEar && mode === 'play' && !paused && s && !s.over) {
+    if (!audioRuns()) { if ((earQuiet += dt) > 1) endEar(); }
+    else { earQuiet = 0; if (earWait) { earWait = false; setTimeout(() => { if (s && mode === 'play' && byEar) bell(earHz(s.L.target), 0.09); }, 350); } } // sound is confirmed: only now does the mug hide the glass
+  }
   pourSound();
   draw(now / 1000);
   if (measuring && elapsed > 0) { frameSamples.push(elapsed); workSamples.push(performance.now() - began); if (frameSamples.length > 3600) { frameSamples.shift(); workSamples.shift(); } }
@@ -405,7 +429,7 @@ function react() {
   }
   feelSounds(now);
   if (s.events.includes('out') && (finger || keyDown || (useSensor && sensor !== null))) { help.done(); if (!poured) { poured = true; bannerUntil = Math.min(bannerUntil, performance.now() + 600); } } // the player poured: lesson learned
-  if (s.poured && !tryCounted && daily) countTry(validBest(readJson(DAILY_KEY), daily.day));
+  if (s.poured && !tryCounted && daily) dailyWrite(() => countTry(validBest(readJson(DAILY_KEY), daily.day)));
   if (s.events.includes('spill')) spillLabel();
   // The deadline under the settle rules: the jug stands up and lets nothing more go; drops already falling still land
   // and count (sim.js `closed`). Said once, when it matters: something was falling or the jug was still running.
@@ -494,9 +518,9 @@ function finish() {
     const day = daily.day, live = day === dailyPour().day;
     const had = validBest(readJson(DAILY_KEY), day);
     const best = dailyBest(readJson(DAILY_KEY), day, s);
-    if (best && !writeDay(DAILY_KEY, best) && readJson(FIRST_KEY, null)) { // third review: any day's record gives way; the best always wins
+    if (best && !writeJson(DAILY_KEY, best) && readJson(FIRST_KEY, null)) { // third review: any day's record gives way; the best always wins
       try { localStorage.removeItem(FIRST_KEY); } catch {}
-      writeDay(DAILY_KEY, best); tryCounted = true; giveUp(day);
+      writeJson(DAILY_KEY, best); tryCounted = true; giveUp(day);
     }
     countTry(had);
     if (firstOff === day) giveUp(day); // a write that failed at the first drop is tried again as "unknown", so a reload cannot invent a first try
@@ -506,7 +530,7 @@ function finish() {
       const first = tryNo ? firstFinish(disk, day, tryNo, s, MARK) : null;
       if (first) {
         const { lost, ...record } = first;
-        if (!writeDay(FIRST_KEY, record)) giveUp(day);
+        if (!writeJson(FIRST_KEY, record)) giveUp(day);
         else if (lost) tryNo = record.tries; // another page holds try 1: this pour was a later try
         else firstPerfect = s.won && s.stars === 3;
       }
@@ -515,19 +539,13 @@ function finish() {
   finger = null; overAt = performance.now(); endAt = overAt + (s.won ? 900 : 350);
   rec.event(daily ? 'daily-finished' : 'level-finished', daily ? { level: lvl, won: s.won, stars: s.won ? s.stars : 0, try: tryNo || null } : { level: lvl, won: s.won, stars: s.won ? s.stars : 0 });
   runEnd(s.won ? 'won' : 'lost');
+  // By ear: a verdict that comes before the line's bell is due (an overfill) still gets it, during the verdict delay.
+  if (bellAt) { const wait = Math.max(0, bellAt - s.t) * 1000, line = earHz(s.L.target); bellAt = 0; if (byEar) setTimeout(() => { if (byEar && mode === 'play') bell(line, 0.06); }, wait); }
   if (!daily) { if (s.won) lostOn.delete(lvl); else lostOn.add(lvl); }
   if (s.won) {
     if (!daily && lvl > LEVELS) { owed[lvl - LEVELS - 1] = Math.max(owed[lvl - LEVELS - 1], s.stars); storeShelf(); }
     if (!daily && lvl <= LEVELS && s.stars > save.stars[lvl - 1]) save.stars[lvl - 1] = s.stars; store();
-    // A daily win keeps the run of days going (its own key; the best and the first try above are not touched by it).
-    // The win is credited to its own UTC day. The record is read immediately before the write and read back after it:
-    // the card names a run only when the disk holds it. A write that fails is dropped; the daily keys are not touched for it.
-    if (daily && !SLOW) {
-      const today = dailyPour().day, next = streakWin(readJson(STREAK_KEY, null), daily.day, today);
-      if (next.changed) writeJson(STREAK_KEY, next.record);
-      const back = streakNow(readJson(STREAK_KEY, null), daily.day, today);
-      dayRun = back.today ? back.n : null;
-    }
+    if (daily && !SLOW) dayRun = creditStreak(daily.day);
     buzz(s.stars === 3 ? [30, 40, 30, 40, 60] : 30);
     [523, 659, 784, 1047, 1319].slice(0, 2 + s.stars).forEach((f, i) => setTimeout(() => tone(f, 0.3, 0.08, 'triangle'), i * 90));
     for (const g2 of s.glasses) for (let i = 0; i < 18; i++) fx.push({ x: g2.x + (Math.random() - 0.5) * g2.w * 2, y: g2.top, vx: (Math.random() - 0.5) * 90, vy: -80 - Math.random() * 90, life: 1.2, color: ['#ffd23f', '#ff8a3d', '#fff'][i % 3], r: 1.2, star: true });
@@ -538,6 +556,19 @@ function finish() {
     }
   } else { tone(330, 0.25, 0.08, 'sawtooth', -150); shake = 6; buzz([60, 40, 60]); }
 }
+// streak-write:begin
+// A daily win keeps the run of days going: written after the daily's own records, one read, one merge, one write,
+// best effort. The win is credited to its own UTC day. Whatever goes wrong here is swallowed: it never reaches
+// giveUp or a daily key. Returns the run to name on the card, and only when it was read back from the disk.
+function creditStreak(day) {
+  try {
+    const today = dailyPour().day, next = streakWin(readJson(STREAK_KEY, null), day, today);
+    if (next.changed) writeJson(STREAK_KEY, next.record);
+    const back = streakNow(readJson(STREAK_KEY, null), day, today);
+    return back.today ? back.n : null;
+  } catch { return null; }
+}
+// streak-write:end
 function offText(st) {
   // The glass that decided the verdict: an overfill names the fullest, an underfill the emptiest (F13).
   const ns = st.glasses.map(gl => gl.n);
@@ -863,7 +894,7 @@ function drawGlassFront(st, gl, time) {
   // A forecast can miss by several drops. Only a settled three-star pour turns the target green.
   const perfect = st.over ? st.stars === 3 : !byEar && st.calm > 0 && starsFor(st) === 3;
   // By ear the glass is a mug: nothing inside shows until the verdict, when it clears (0.7 s) to show the pour.
-  if (byEar && s && st === s) {
+  if (byEar && !earWait && s && st === s) {
     const a = st.over ? Math.max(0, 1 - (performance.now() - overAt) / 700) : 1;
     if (a > 0) {
       g.globalAlpha = a; g.fillStyle = '#efe3cf'; g.fillRect(l, tp, r - l, bt - tp);
@@ -1051,7 +1082,7 @@ const help = hint(cv, { kind: 'tip', reach: hintReach, manual: true, key: 'wild-
 window.pourState = (details = true) => {
   const view = {
     screen: mode === 'play' && paused ? 'paused' : mode, level: lvl, playing: mode === 'play' && !paused, paused,
-    over: !!s?.over, won: !!s?.won, why: s?.why ?? '', stars: s?.stars ?? 0, inGlass: s?.inGlass ?? 0, spilled: s?.spilled ?? 0, more: shelf.stars.slice(), owed: owed.slice(), byEar, audio: snd.ctx?.state ?? 'none', idea2: s?.L.idea,
+    over: !!s?.over, won: !!s?.won, why: s?.why ?? '', stars: s?.stars ?? 0, inGlass: s?.inGlass ?? 0, spilled: s?.spilled ?? 0, more: shelf.stars.slice(), owed: owed.slice(), byEar, mug: byEar && !earWait, bells, audio: snd.ctx?.state ?? 'none', idea2: s?.L.idea,
     inJug: s?.inJug ?? 0, flying: s?.flying ?? 0, angle: s?.angle ?? 0, t: s?.t ?? 0, target: s?.L.target ?? 0, saved: save.stars.slice(),
     sensor: sensor !== null, seed: s?.seed, liquid: s?.L.liquid, idea: s?.L.idea, flow: s?.flow ?? 0, glasses: s ? s.glasses.map(gl => gl.n) : [],
     foam: s ? Math.max(...s.glasses.map(gl => gl.foam)) : 0, band: s?.L.band ?? 0, v: 'a', forecast: s && forecastOn() ? forecast(s) : null,

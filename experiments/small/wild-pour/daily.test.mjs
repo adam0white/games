@@ -146,3 +146,158 @@ assert.equal(iv(1410, 1760, true).why, 'over', 'settle: the overpour lands and l
   assert.notEqual(run(16, { settle: true, shelf2: true }), run(8, { settle: true }));
 }
 console.log('daily: 22 checks passed (UTC rollover, seed, ranking, failure, stale and malformed saves); first try: counted at start, set once, unknown never made up; days in a row; second shelf leaves the first unchanged');
+
+// ---------- the daily's records under a full disk and two tabs (second review of 2026-12-22). main.js's giveUp,
+// countTry and finish's daily block must be origin/main's byte for byte (test/daily-main.txt was cut from it), and
+// with the run of days in the way the records must end exactly as main's do without it. The page's own source is run
+// here: the three pieces above, plus the retry wrapper and the streak write, cut from main.js by their markers.
+{
+  const { readFileSync } = await import('node:fs');
+  const here = new URL('.', import.meta.url);
+  const page = readFileSync(new URL('main.js', here), 'utf8'), fixture = readFileSync(new URL('test/daily-main.txt', here), 'utf8');
+  const between = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, `main.js holds ${from}`); return src.slice(a, b + to.length); };
+  const A = between(page, 'function giveUp(day) {', '  if (!r.record.unknown) tryNo = r.n;\n}\n');
+  const B = between(page, '  if (daily && !SLOW) {\n    // The best is written first', '    } else tryNo = 0;\n  }\n');
+  const [mainA, mainB] = fixture.split("/*---- finish's daily block ----*/\n");
+  assert.equal(A, mainA, 'giveUp and countTry are main\'s, byte for byte');
+  assert.equal(B, mainB, 'the daily block of finish is main\'s, byte for byte');
+  const retry = between(page, '// daily-retry:begin', '// daily-retry:end'), streak = between(page, '// streak-write:begin', '// streak-write:end');
+
+  // An in-memory localStorage with a size limit (keys and values, in characters) and a hook called before every call.
+  class Disk {
+    constructor() { this.data = new Map(); this.cap = Infinity; this.peak = 0; this.hook = null; this.removed = 0; }
+    get size() { let n = 0; for (const [k, v] of this.data) n += k.length + v.length; return n; }
+    call(op, key) { const hook = this.hook; if (hook) { this.hook = null; const again = hook(op, key); if (again !== false) this.hook = hook; } } // the hook's own storage calls do not re-enter it
+    getItem(key) { this.call('get', key); return this.data.has(key) ? this.data.get(key) : null; }
+    setItem(key, value) {
+      this.call('set', key);
+      const grow = key.length + String(value).length - (this.data.has(key) ? key.length + this.data.get(key).length : 0);
+      if (this.size + grow > this.cap) throw new Error('QuotaExceededError');
+      this.data.set(key, String(value)); this.peak = Math.max(this.peak, this.size);
+    }
+    removeItem(key) { this.call('remove', key); if (key === STREAK_KEY) this.removed++; this.data.delete(key); }
+    json(key) { return this.data.has(key) ? JSON.parse(this.data.get(key)) : null; }
+  }
+  const DAY = '2026-12-22', BEFORE = '2026-12-21';
+  // One tab: main's functions around its own page state. `mine` adds this round's wrapper and streak write.
+  function tab(disk, mark, mine) {
+    const readJson = (key, fallback = null) => { try { return JSON.parse(disk.getItem(key)) ?? fallback; } catch { return fallback; } };
+    const put = (key, value) => { try { disk.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
+    const body = `
+      let tryNo = 0, tryCounted = false, firstPerfect = false, firstOff = '', s = null, daily = null;
+      const SLOW = false, MARK = mark;
+      ${mine ? retry + '\n' + streak : 'const writeJson = put, dailyWrite = fn => fn(), creditStreak = () => null;'}
+      ${A}
+      function finish() {
+      ${B}
+        if (s.won) creditStreak(daily.day);
+      }
+      return {
+        start() { daily = { day: DAY }; tryNo = 0; tryCounted = false; firstPerfect = false; },
+        drop() { if (!tryCounted && daily) dailyWrite(() => countTry(validBest(readJson(DAILY_KEY), daily.day))); },
+        end(state) { s = state; dailyWrite(finish); },
+      };`;
+    const env = { put, readJson, localStorage: disk, dailyPour: () => ({ day: DAY }), validBest, dailyBest, validFirst, firstStart, firstFinish, firstUnknown, streakWin, streakNow, DAILY_KEY, FIRST_KEY, STREAK_KEY, DAY, mark };
+    return new Function(...Object.keys(env), body)(...Object.values(env));
+  }
+  const pourWon = off => ({ won: true, stars: off <= 3 ? 3 : 1, inGlass: 34 + off, L: { target: 34 }, spilled: 0, why: 'ok' });
+  const first9 = { v: 1, day: DAY, tries: 9, first: { won: true, stars: 2, off: 4, spilled: 1, why: 'ok' } };
+  const run3 = { v: 1, day: BEFORE, n: 3, best: 5 };
+  const pourLost = { won: false, stars: 0, inGlass: 29, L: { target: 34 }, spilled: 0, why: 'under' };
+  // Each sequence: what is on the disk, then the steps. `full(room)` fixes the disk's size limit at that moment: in
+  // this round's build to what the disk then holds plus `room`, on main to the very same number (main's disk has
+  // no run of days, so it has that much more room). `let(step)` lets the other tab in at the review's moment: in this
+  // round's build right after the run of days is removed, on main (which removes nothing) where `let` is called.
+  const sequences = {
+    'try 10 on a full disk (first review)': {
+      seed: { [FIRST_KEY]: first9, [DAILY_KEY]: { v: 1, day: DAY, off: 4, spilled: 1 } },
+      steps: ({ a, full }) => { a.start(); full(0); a.drop(); },
+    },
+    'a retry must not write over a better best': {
+      seed: {},
+      steps: ({ a, b, full, letIn }) => {
+        a.start(); a.drop(); b.start(); b.drop();
+        full(40); // the best fits or the run of days, not both
+        letIn(() => b.end(pourWon(0)), 'before');
+        a.end(pourWon(5));
+      },
+    },
+    'a retry must not erase a first try finished meanwhile': {
+      seed: {},
+      steps: ({ a, b, disk, full, letIn }) => {
+        a.start(); a.drop();
+        disk.data.set(FIRST_KEY, JSON.stringify({ ...disk.json(FIRST_KEY), tries: 9 }));
+        b.start(); full(0);
+        letIn(() => a.end(pourLost), 'after');
+        b.drop();
+      },
+    },
+    'another tab takes the released room': {
+      seed: { [FIRST_KEY]: first9, [DAILY_KEY]: { v: 1, day: BEFORE, off: 12, spilled: 10 } },
+      steps: ({ a, b, full, letIn }) => {
+        a.start(); full(0);
+        letIn(() => { b.start(); b.drop(); b.end(pourWon(1)); }, 'after');
+        a.drop();
+      },
+    },
+    'another tab refills the released room (the second pass)': {
+      seed: {},
+      steps: ({ a, b, disk, full, letIn }) => {
+        a.start(); a.drop(); b.start(); b.drop();
+        disk.data.set(DAILY_KEY, JSON.stringify({ v: 1, day: DAY, off: 4, spilled: 1 }));
+        full(0);
+        letIn(() => b.end(pourWon(1)), 'after'); // its new run of days takes the room again
+        a.end(pourLost);
+      },
+    },
+    'the streak key cannot be read once': {
+      seed: { [FIRST_KEY]: first9, [DAILY_KEY]: { v: 1, day: DAY, off: 4, spilled: 1 } },
+      steps: ({ a, disk, full }) => { disk.failStreakRead = true; a.start(); full(0); a.drop(); },
+    },
+  };
+  const world = (name, mine, limit) => {
+    const disk = new Disk(), { seed, steps } = sequences[name];
+    for (const [key, value] of Object.entries(seed)) disk.data.set(key, JSON.stringify(value));
+    if (mine) disk.data.set(STREAK_KEY, JSON.stringify(run3));
+    const queue = [], raw = { get: disk.getItem.bind(disk), remove: disk.removeItem.bind(disk) };
+    disk.getItem = key => { if (key === STREAK_KEY && disk.failStreakRead) { disk.failStreakRead = false; throw new Error('SecurityError'); } return raw.get(key); };
+    disk.removeItem = key => { raw.remove(key); if (key === STREAK_KEY) while (queue.length) queue.shift()(); };
+    const full = room => { disk.cap = mine ? disk.size + room : limit; disk.limit = disk.cap; };
+    // on main the other tab's step runs before or after the step that follows, as the sequence says
+    let afterMain = null;
+    const letIn = (step, where) => { if (mine) queue.push(step); else if (where === 'before') step(); else afterMain = step; };
+    steps({ a: tab(disk, 'aaaaaaaa', mine), b: tab(disk, 'bbbbbbbb', mine), disk, full, letIn });
+    afterMain?.();
+    assert.equal(queue.length, 0, `${name}: the other tab had its turn`);
+    return disk;
+  };
+  for (const name of Object.keys(sequences)) {
+    const mine = world(name, true);                 // this round: the run of days is on the disk too
+    const main = world(name, false, mine.limit);    // main: the same size limit, no run of days
+    assert.ok(mine.removed >= 1, `${name}: the run of days was in the way and gave its room`);
+    assert.deepEqual(mine.json(DAILY_KEY), main.json(DAILY_KEY), `${name}: the best ends as on main`);
+    assert.deepEqual(mine.json(FIRST_KEY), main.json(FIRST_KEY), `${name}: the first try ends as on main`);
+    const kept = mine.json(STREAK_KEY);
+    assert.ok(kept === null || kept.day === DAY, `${name}: yesterday's run is never put back (${JSON.stringify(kept)})`);
+    console.log(`daily records, ${name}: best ${JSON.stringify(mine.json(DAILY_KEY))}, first ${JSON.stringify(mine.json(FIRST_KEY))}, run ${JSON.stringify(kept)}`);
+  }
+
+  // Bonus stars: this tab remembers [1, 0], another tab saved [3, 0]; two stars are won on level 10 and one read of
+  // the shelf fails (n = 1 before the write, 2 the read-back). The other tab's stars stay, and nothing false is announced.
+  const shelfCode = between(page, 'const shelf = {', '\n}\nstoreShelf();\n');
+  for (const n of [1, 2]) {
+    const disk = new Disk(), KEY = 'wild-pour:more', eight = (a, b) => ({ v: 1, stars: [a, b, 0, 0, 0, 0, 0, 0] });
+    const readJson = (key, fallback = null) => { try { return JSON.parse(disk.getItem(key)) ?? fallback; } catch { return fallback; } };
+    const writeJson = (key, value) => { try { disk.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
+    disk.data.set(KEY, JSON.stringify(eight(1, 0)));
+    const own = new Function('localStorage', 'readJson', 'writeJson', 'MORE', 'MORE_KEY', `${shelfCode}\nreturn { shelf, owed, storeShelf };`)(disk, readJson, writeJson, 8, KEY);
+    disk.data.set(KEY, JSON.stringify(eight(3, 0)));
+    let reads = 0; disk.hook = op => { if (op === 'get' && ++reads === n) throw new Error('SecurityError'); return true; };
+    own.owed[1] = 2;
+    assert.equal(own.storeShelf(), false, 'a win not seen on the disk is not announced');
+    disk.hook = null;
+    assert.deepEqual(disk.json(KEY), n === 1 ? eight(3, 0) : eight(3, 2), `bonus stars: read ${n} fails and no star is lost`);
+    assert.equal(own.storeShelf(), true); assert.deepEqual(disk.json(KEY), eight(3, 2), 'the win is saved on the next try');
+  }
+  console.log('bonus stars: a failed read or read-back loses no star');
+}

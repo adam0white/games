@@ -412,6 +412,7 @@ async function run(name) {
   assert.ok(Math.abs((await state(page)).inGlass - (await state(page)).target) < 9, 'the slowed pour would have beaten the seeded best');
   assert.deepEqual([await stored('wild-pour:daily'), await stored('wild-pour:daily-first')], keysBefore, 'a slowed daily leaves the best and the first try byte for byte');
 
+  await always(async () => { // from here to the closing card nothing depends on the date
   // 'early end says why': a thumb that lifts at the band's low edge wins under three stars with time left, and the card
   // says the still glass ended it (the level 1 pour above lifts three short, which is three stars and shows nothing).
   await menu(withAgent(`${home}&level=1`));
@@ -439,7 +440,6 @@ async function run(name) {
   }
   assert.ok(closed, 'a thumb wins level 8 within three tries');
   // 'second shelf opens' (2026-12-22): level 8's card counts the first shelf and its Next goes on to level 9.
-  await always(async () => {
   assert.match(await page.locator('#endClose').innerText(), /All 8 levels poured: \d+ of 24 stars\. Eight bonus pours are open\./);
   assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-describedby')), /endClose/, 'the closing line is read with the focused button');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'next', 'Next leads on to the second shelf');
@@ -591,7 +591,8 @@ async function run(name) {
     await option('on');
     await tap('Play level 1 by ear', '#play');
     st = await state(page);
-    assert.ok(st.byEar && st.forecast === null, 'by ear: the mug is on and no forecast is drawn on level 1');
+    assert.ok(st.byEar && st.forecast === null, 'by ear: no forecast is drawn on level 1');
+    await until(page, () => window.pourState().mug, 'the mug hides the glass once sound is confirmed running', 5000);
     assert.match(await page.locator('#banner').innerText(), /By ear/);
     await page.screenshot({ path: join(SHOTS, `${name}-7-by-ear.png`) });
     // a pour by ear reaches its verdict still by ear, and its stars are the sim's usual rule for that distance
@@ -609,6 +610,14 @@ async function run(name) {
     assert.ok(earWin, 'a thumb wins level 1 by ear within four tries');
     assert.equal(earWin.stars, starsOff(Math.abs(earWin.inGlass - earWin.target), levelOf(1).band), `by ear scores as always (${earWin.inGlass} for ${earWin.target}: ${earWin.stars} stars)`);
     assert.equal(await page.locator('#endStars span:not(.off)').count(), earWin.stars, 'and the card shows those stars');
+    // an overfill is judged before the line's bell is due: the bell still rings, before the card
+    const rung = (await state(page)).bells;
+    await tap('Again by ear, to overfill', '#retry');
+    await pour(page, -16);
+    await until(page, () => window.pourState().screen === 'end', 'an overfill by ear', 40000);
+    const over = await state(page);
+    assert.equal(over.why, 'over', `the by-ear pour overfilled (${over.inGlass} for ${over.target})`);
+    assert.equal(over.bells - rung, 2, 'by ear: one bell at the start and one after the overfill');
     await tap('Again by ear, to switch the sound off', '#retry');
     // the sound switched off on the pause card ends by ear for that pour: the mug clears and the banner says why
     await tap('Pause by ear', '#pause'); await tap('Sound off mid-pour', '#sound2'); await tap('Go on', '#resume');
@@ -788,7 +797,10 @@ async function run(name) {
     await open(p, '&level=1');
     await p.tap('#menu summary'); await p.tap('#options [data-value="on"]');
     await p.tap('#levels button:first-child'); await p.tap('#play');
+    assert.equal((await state(p)).mug, false, 'without confirmed sound the glass shows from the first frame');
+    await p.evaluate(() => { window.__mug = false; const watch = () => { const st = window.pourState(false); if (st.mug) window.__mug = true; if (st.byEar) requestAnimationFrame(watch); }; watch(); });
     await until(p, () => !window.pourState().byEar, 'by ear ends without an audio context', 6000);
+    assert.equal(await p.evaluate(() => window.__mug), false, 'the mug never hid the glass');
     const deaf = await state(p);
     assert.ok(deaf.playing && deaf.audio !== 'running', `the pour goes on with the glass shown (audio ${deaf.audio})`);
     assert.match(await p.locator('#banner').innerText(), /needs the sound on/);

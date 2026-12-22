@@ -53,7 +53,7 @@ Level 1 with a UTC-day seed; from 2026-12-03 the day picks the line from `TARGET
 - A try counts from its first drop. Leaving a first pour reads "not finished" all day. A day already won before the record existed is `unknown`: only the best shows. Any doubt (a failed write, two tabs) becomes `unknown`; nothing is invented. A pour that crosses 00:00 UTC writes nothing to the first-try key. A `?labPace` daily writes no key. Limit left: two tabs writing in the same instant can lose one count.
 - Days in a row (2026-12-22): a day counts when any try wins it, the widest rule, so it takes no side on lab-3byo. Shown on the menu from the second day and on the daily's win card. A tab still on an earlier day writes nothing.
 
-## 2026-12-22 polish round (one builder, Claude Fable 5.2)
+## 2026-12-22 polish round
 
 Only the second shelf's pass line (planner at least 5 of 6, clumsy thumb 25% to 70% on each level) was written before its trial. The other lines below were set while the slice was built, so read them as acceptance checks, not as predictions.
 
@@ -79,10 +79,11 @@ Bots (`node bots.mjs`, about 5 minutes): lines for levels 1 to 8 are byte-identi
 
 ## Review of 2026-12-22 (PR 1164; five medium, six low, seven weak checks; all fixed)
 
-- **The daily's records come first.** They are written exactly as before; if one does not fit, the run of days gives its room back and is put back only if it still fits (`writeDay`). The run is written after them, read immediately before the write and read back after it; the card names a run only when the disk holds it. A failed write is dropped: `giveUp` is never called for it.
-- **Run-of-days rule.** A win is credited to its own UTC day D. A stored day equal to D or later is left untouched, D the day after the stored day adds one, anything else starts at 1. A stored date that is not a real date, or is later than tomorrow by the clock, counts as absent.
-- **Bonus stars** (`wild-pour:more`): every write reads the disk just before, merges (most stars per level), and is read back. `shelf` holds what the disk holds; `owed` holds wins not yet written. An unsaved win says so on its card, counts no star, opens nothing, and is tried again when the menu is drawn. The storage listener merges another tab's stars and writes back if that tab wrote over them.
-- **By ear** hides the glass only while the audio context is running; a second of play without it ends by ear for that pour with "needs the sound on". The line's bell runs on the game clock, so a pause cannot swallow it.
+- **The daily's records come first** (second review). `giveUp`, `countTry` and the daily block of `finish` are origin/main's byte for byte (`test/daily-main.txt`; `daily.test.mjs` compares). They run through `dailyWrite`: a daily write that fails while it probes stops the function before its failure path, the run of days is removed and never put back, and the same function runs again from its start, reading storage itself. After two such passes it runs plainly and main's failure path applies. Two passes, not one, because another tab can write a new run into the freed room. Under a full disk the run of days is lost; that is accepted.
+- **Run of days**: written after the daily records by `creditStreak`, one read, one merge, one write, everything swallowed. A win is credited to its own UTC day D: a stored day equal to D or later is untouched, D the day after adds one, anything else starts at 1; a stored date that is not real or is later than tomorrow counts as absent. The card names a run only when it was read back.
+- **Bonus stars** (`wild-pour:more`): one read, merge by the most stars per level, one write; a read that throws writes nothing. The read-back only decides what the card says (`owed`: a win not seen on disk says "could not be saved", counts no star, opens nothing, and is offered again when the menu is drawn). The storage listener merges another tab's stars.
+- **By ear**: the glass shows until the audio context is confirmed running, then the mug hides it; a second of play without sound ends by ear for that pour with "needs the sound on". The line's bell runs on the game clock (a pause cannot swallow it) and still sounds in the verdict delay after an overfill.
+- `daily.test.mjs` replays six full-disk and two-tab sequences (five from the reviews, one that needs the second pass) against main's functions and this build under one size limit and requires the best and the first try to end the same; it also fails one read of the bonus stars before and after their write.
 - **The home page** still counts levels 1 to 8 as the game (`catalog.js`, `marks.js` untouched). In the game, levels 9 to 16 are called bonus pours, so "Finished" on the home is true.
 - Also: the key line follows the key setting; spill marks are measured again after a resize; `bots.mjs --shelf` refuses a level outside 9 to 16.
 
@@ -112,7 +113,7 @@ PLAYWRIGHT=<dir with playwright> node experiments/small/wild-pour/check.mjs chro
 - No person has played the second shelf, the steady key, by ear, or seen the new honey. The sounds were not heard by anyone: they were written from numbers.
 - By ear rests on a person hearing a half-semitone step in filtered noise and a tapped note; unknown.
 - The tilt sensor, haptics (iOS ignores `vibrate`), a real phone's frame time, the Turkish (not read by a native speaker).
-- The clumsy thumb is a model. Second-shelf rates were tuned on seeds 1 to 200 and not held out.
+- The clumsy thumb is a model. Second-shelf rates were tuned on seeds 1 to 200; the held-out rates are in the round above.
 - The stream's ribbon joins the liquid only from below the rim when the glass moves; whether a joined ribbon ever shows a drop that then spills on a still glass was not measured.
 - The small games' home counts this game's progress out of 8 (`experiments/small/marks.js`, `catalog.js` `of: 8`); the second shelf does not show there. `docs/agent-play.md` still says "about 2 s" for Pour's keys. Both are outside this folder.
 
