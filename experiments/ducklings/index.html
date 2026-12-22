@@ -710,7 +710,7 @@ function drawShare() {
 $('endShare').addEventListener('click', async () => {
   const button = $('endShare'), crossed = s.checkpoints.filter(pad => pad.got).length;
   const how = await shareImage(shareBlob ?? drawShare(), { name: `follow-me-${dailyDay}.png`, text: t('shareText', { date: dateLabel(dailyDay), pads: number(crossed), score: number(s.score) }) });
-  button.dataset.shared = how; note2('share', { how });
+  button.dataset.shared = how; // no lab event: one after the run's end is sent at once, and Share makes no network call (kit/share.js)
   if (how === 'saved' || how === 'failed') { button.textContent = t(how === 'saved' ? 'shareSaved' : 'shareFailed'); later(2000, () => { button.textContent = t('share'); }); }
 });
 // The empty nest (2026-12-22): she sits in the nest with too few home, nobody following and birds still waiting. No rule
@@ -847,10 +847,12 @@ function finish() {
   // Today's pond: when the next one comes (kit/tomorrow.js), and a picture to share. The picture is made now, so the
   // tap on Share goes straight to the phone's share sheet.
   tomorrow('#end > div', { on: mode === 'daily', zone: 'utc', day: dailyDay ?? '', lang });
-  $('endShare').hidden = mode !== 'daily'; $('endShare').style.display = mode === 'daily' ? '' : 'none';
+  const canShare = mode === 'daily' && !s.reach; // a pond swum with the easier pickup keeps no best, so it has no picture to compare either
+  $('endShare').hidden = !canShare; $('endShare').style.display = canShare ? '' : 'none';
   shareBlob = null;
-  if (mode === 'daily') { $('endShare').textContent = t('share'); delete $('endShare').dataset.shared; try { canvasBlob(drawShare()).then(blob => { shareBlob = blob; }); } catch { /* no picture: the button says so when tapped */ } }
-  $('endScore').textContent = t(fresh ? 'scoreNew' : 'scoreBest', { score: number(s.score), best: number(best) });
+  if (canShare) { $('endShare').textContent = t('share'); delete $('endShare').dataset.shared; try { canvasBlob(drawShare()).then(blob => { shareBlob = blob; }); } catch { /* no picture: the button says so when tapped */ } }
+  // With the brush pickup and no best yet there is nothing to compare with: the points alone, not "best 0".
+  $('endScore').textContent = s.endless && s.reach && !best ? countText('points', s.score) : t(fresh ? 'scoreNew' : 'scoreBest', { score: number(s.score), best: number(best) });
   $('endStars').setAttribute('aria-label', starCount(got));
   const spans = [...$('endStars').children];
   $('endStars').style.display = s.endless ? 'none' : '';

@@ -582,15 +582,16 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
   await step('Today\'s pond: date, week, time left, share (Turkish, a phone 13 hours ahead of UTC)', async () => {
     const size = page.viewportSize();
     const ctx = await page.context().browser().newContext({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2, timezoneId: 'Pacific/Auckland', locale: 'tr-TR' });
-    const p = await ctx.newPage(), away = [], problems = [];
+    const p = await ctx.newPage(), posts = [], problems = [];
     try {
-      await ctx.route('**', r => { const u = r.request().url(); if (u.startsWith(base) || u.startsWith('blob:') || u.startsWith('data:')) return r.continue(); away.push(u); return r.abort(); });
+      await ctx.route('**', r => { const u = r.request().url(); if (u.startsWith(base) || u.startsWith('blob:') || u.startsWith('data:')) return r.continue(); const b = r.request().postDataBuffer(); if (b) { try { posts.push(gunzipSync(b).toString()); } catch { posts.push(b.toString()); } } return r.abort(); });
       p.on('pageerror', e => problems.push(String(e)));
       await p.clock.setFixedTime(new Date('2026-12-30T12:00:00Z'));
       const seeded = fullSave({}, { endless: 777, days: { '2026-12-28': { pads: 3, best: 900 }, '2026-12-29': { pads: 5, best: 2000 }, '2026-11-01': { pads: 1, best: 10 } }, met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } });
       const open = async query => { await p.goto(`${base}/ducklings/?lang=tr&${query}`); await p.waitForFunction(() => window.ducklingsState); };
       await p.addInitScript(() => { window.ducklingsCanvasText = new Set(); for (const key of ['fillText', 'strokeText']) { const draw = CanvasRenderingContext2D.prototype[key]; CanvasRenderingContext2D.prototype[key] = function (value, ...args) { window.ducklingsCanvasText.add(String(value)); return draw.call(this, value, ...args); }; } });
       await open('fast=5');
+      await p.evaluate(() => localStorage.setItem('hf-lab-send-localhost', '1')); // recording on, as on the live site
       await putSave(p, seeded);
       await open('fast=5');
       await tap(p, '#daily');
@@ -618,7 +619,6 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
       // Share: one call, one PNG, no request to anywhere.
       await p.evaluate(() => { window.shares = []; navigator.canShare = () => true; navigator.share = async d => { window.shares.push({ files: (d.files || []).map(f => [f.name, f.type, f.size]), text: d.text }); }; });
       assert.equal(await p.textContent('#endShare'), 'Paylaş');
-      const before = away.length;
       await p.locator('#endShare').tap();
       await until(p, () => window.ducklingsState().shared === 'shared', 'the share', 5000);
       const shares = await p.evaluate(() => window.shares);
@@ -626,7 +626,8 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
       assert.deepEqual(shares[0].files.map(f => f.slice(0, 2)), [['follow-me-2026-12-30.png', 'image/png']]);
       assert.ok(shares[0].files[0][2] > 20000, `a real picture (${shares[0].files[0][2]} bytes)`);
       assert.match(shares[0].text, /^Peşimden Gel, 30 Ara günün göleti: \d+ nilüfer, [\d.]+ puan$/);
-      assert.equal(away.length, before, 'sharing sends no request');
+      await sleep(1500);
+      assert.ok(posts.length > 0 && !posts.some(b => b.includes('"share"')), `sharing tells the lab nothing (${posts.length} posts seen)`);
       await p.waitForFunction(() => document.querySelectorAll('#endStars span').length === 3);
       const over = await p.evaluate(() => { const r = document.querySelector('.screen.on > div').getBoundingClientRect(); return r.bottom > innerHeight + 1 || document.querySelector('.screen.on').scrollHeight > innerHeight + 1 ? `${r.bottom} of ${innerHeight}` : ''; });
       assert.equal(over, '', `${name} tr today card fits the viewport`);
@@ -716,7 +717,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await end();
     const kept = await save();
     assert.deepEqual([kept.endless, kept.pads], [4321, undefined], 'no best and no most pads are written');
-    assert.equal(await page.locator('#starTip .nobest').getAttribute('aria-label'), lang === 'tr' ? 'Yanından geçince alma açık, bu yüzden bu gölette rekor tutulmaz' : 'Brush past is on, so this pond keeps no best');
+    assert.equal(await page.locator('#starTip .nobest').getAttribute('aria-label'), lang === 'tr' ? '“Yanından geçince” açık, bu yüzden bu gölette rekor tutulmaz' : 'Brush past is on, so this pond keeps no best');
     await page.waitForFunction(() => document.querySelectorAll('#endStars span').length === 3);
     await fits(page, `${name} ${lang} brush card`);
     await shot(`${lang}-brush-card`);
@@ -770,6 +771,8 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await end();
     let kept = await save();
     assert.deepEqual([kept.daily, kept.days], [undefined, undefined], 'no best and no day are written');
+    assert.match(await page.textContent('#endScore'), /^[\d,]+ pts$/, 'the card gives the points alone, not "best 0"');
+    assert.equal(await page.locator('#endShare').isVisible(), false, 'and no picture to share');
     await goto('?level=1&fast=2');
     await tap(page, '#play');
     const st = await state(page);

@@ -305,7 +305,7 @@ export const tables = {
     set_reach: 'Yavruyu sıraya alma',
     set_reach_touch: 'Dokununca',
     set_reach_brush: 'Yanından geçince',
-    brushNoBest: 'Yanından geçince alma açık, bu yüzden bu gölette rekor tutulmaz',
+    brushNoBest: '“Yanından geçince” açık, bu yüzden bu gölette rekor tutulmaz',
     capBrushNoBest: 'rekor tutulmaz',
     set_feathers: 'Süre tüyleri',
     set_feathers_on: 'Açık',
