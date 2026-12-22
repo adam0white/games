@@ -1418,6 +1418,8 @@ try {
   };
   const at = async (page, x, y) => { const b = await page.locator('#field').boundingBox(); return [b.x + b.width * x / 360, b.y + b.height * y / 520]; };
   const near = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) <= d;
+  // A key and the state it leaves, read in the same turn of the page: a slow machine cannot let the outrun end in between.
+  const keyNow = (page, key) => page.evaluate(key => { document.getElementById('field').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); return flockState(); }, key);
   if (process.argv[2] !== 'webkit') try {
     // Evening 1 keeps its rule: before the first uphill drag a tap on the fold sends nothing; a tap beside the dog does.
     await phone(null, async page => {
@@ -1451,6 +1453,12 @@ try {
       const click = { x: 290, y: 480 };
       await page.mouse.click(...await at(page, click.x, click.y));
       await page.waitForFunction(p => Math.hypot(flockState().game.dog.x - p.x, flockState().game.dog.y - p.y) < 6, click, { polling: 50 });
+      // The click gave the field the keys (2026-12-22: Q and E did nothing for a player who had only clicked).
+      assert.equal((await state(page)).byKeys, false);
+      await page.keyboard.press('q');
+      assert.equal((await state(page)).byKeys, true, 'Q is taken after a mouse click on the field');
+      assert.equal(await page.evaluate(() => document.querySelector('.kit-keys')?.classList.contains('on') ?? false), false, 'a click does not bring up the key line');
+      await page.waitForFunction(() => flockState().game.dog.mode !== 'outrun', null, { polling: 50 });
       // A drag still ends where it lifts: no mark is left and the dog stops short.
       await page.mouse.move(...await at(page, 280, 480)); await page.mouse.down();
       await page.mouse.move(...await at(page, 60, 480), { steps: 4 }); await page.waitForTimeout(350); await page.mouse.up();
@@ -1491,8 +1499,7 @@ try {
       assert.equal(key, now.game.terrain.outrun.x < 180 ? 'Q' : 'E', 'the arc names the key for its side');
       assert.equal(arc.route.length, 10);
       // Q or E as the first key of the evening starts it and sends the dog along that arc.
-      await page.keyboard.press(key.toLowerCase());
-      now = await state(page);
+      now = await keyNow(page, key.toLowerCase());
       assert.ok(now.game.started && now.game.dog.mode === 'outrun', 'the first key can be the outrun');
       const end = now.game.dog.route.at(-1);
       assert.ok(near(end, arc.route.at(-1), 3), 'the dog runs the arc that was shown: ' + JSON.stringify([end, arc.route.at(-1)]));
@@ -1503,8 +1510,7 @@ try {
       await tabTo(page, '#play'); await page.keyboard.press('Enter'); await tabTo(page, '#field', { back: true });
       assert.deepEqual((await state(page)).arcs.map(a => [a.dir, a.key, a.strong]), [[-1, 'Q', false], [1, 'E', false]], 'both arcs show with their keys');
       for (const key of ['q', 'e', 'q']) {
-        await page.keyboard.press(key);
-        assert.equal((await state(page)).game.dog.mode, 'outrun', key + ' sends the dog round');
+        assert.equal((await keyNow(page, key)).game.dog.mode, 'outrun', key + ' sends the dog round');
         await page.waitForFunction(() => flockState().game.dog.mode !== 'outrun', null, { polling: 50 });
       }
       assert.equal(await page.evaluate(() => localStorage.getItem('night-flock-2:keys-outrun')), '3');

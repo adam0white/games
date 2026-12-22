@@ -70,7 +70,7 @@ let game, screen, lastFrame = null, owner = null, target = null, fromFields = 'p
 let gesture = null, tutorialMoved = false;
 // Send by tap (2026-12-22): a short still press leaves its mark, and the dog runs on to it after the finger or the mouse
 // button lifts, as the arrows' mark always has. sentAt times the mark's ring; byKeys says which words and pictures to use.
-let sentAt = -9, byKeys = false, gateWait = 0;
+let sentAt = -9, byKeys = false, gateWait = 0, mousePlay = false;
 const outrunKeysKey = 'night-flock-2:keys-outrun'; // how many outruns were whistled by key (the Q and E arcs stop at 3)
 let outrunKeys = Number(read(outrunKeysKey)) || 0;
 let dailyDate = '', dailySeed = 0;
@@ -485,6 +485,10 @@ canvas.addEventListener('pointerdown', event => {
   event.preventDefault();
   owner = event.pointerId;
   input(false);
+  // A mouse press on the field lets the keys reach it without focus (the press is prevented, so the browser gives it
+  // none): the arrows, H, Q and E then work for a player who clicks and types. No ring and no key line: those are for
+  // a field reached by Tab.
+  mousePlay = event.pointerType === 'mouse';
   target = point(event);
   gesture = {start: target, anchor: target, previous: target, arc: 0, began: event.timeStamp, stillFor: 0, held: false};
   try { canvas.setPointerCapture(owner); } catch { /* Dispatched pointers have no capture. */ }
@@ -598,7 +602,8 @@ const keyTip = keyBoard(canvas, () => t('keys'));
 // A field reached by Tab is being played by keys: the arcs and the key words show before the first arrow.
 canvas.addEventListener('focus', () => { if (canvas.matches(':focus-visible')) input(true); });
 function keyField(event) {
-  if (onControl(event) || event.target !== canvas || screen !== 'play' || game.status !== 'play' || owner !== null || event.altKey || event.ctrlKey || event.metaKey) return;
+  const onField = event.target === canvas || mousePlay && (event.target === document.body || event.target === document.documentElement);
+  if (onControl(event) || !onField || screen !== 'play' || game.status !== 'play' || owner !== null || event.altKey || event.ctrlKey || event.metaKey) return;
   const k = arrow(event), key = event.key.toLowerCase();
   if (k) {
     event.preventDefault();
