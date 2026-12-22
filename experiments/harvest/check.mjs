@@ -630,6 +630,7 @@ async function polish(browser, device, phone) {
   await frames(); st = await state();
   assert.ok(st.me.carryN >= 1 && st.me.carryN < 3 && st.cart < 3, `a part load before a full load is in the cart (${st.me.carryN}, cart ${st.cart})`);
   assert.equal(st.cue, 'cart', 'first day 1, a sheaf on the back, hand off: the cart is pointed out');
+  assert.ok(st.t < st.time && st.hiss === 0 && st.starTop === 0, `before the rain and the first star: no rain sound, no star reached (${st.hiss}, ${st.starTop})`);
   const fx = st.view.ox + st.me.x * st.view.c, fy = st.view.oy + st.me.y * st.view.c + st.view.lift;
   await page.evaluate(([x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), [fx, fy]);
   await frames(); assert.equal((await state()).cue, 'ring', 'with the hand down only the ring stays: no arrow pulls a cutting player off the wheat');
@@ -645,6 +646,10 @@ async function polish(browser, device, phone) {
   assert.match(await page.textContent('#stopGain'), /Stopping now/, 'and in English again');
   await page.click('#quit'); await frames();
   st = await state(); assert.ok(st.screen === 'menu' && st.demo && green(await hudPixel()), 'Menu from a half-done morning shows the plain backdrop');
+  // The rain's gain is scheduled when its target changes, not on every frame.
+  assert.ok(st.audio !== null && st.hissCalls >= 1 && st.hiss === 0, `the rain loop exists and is silent on the menu (${st.audio}, ${st.hissCalls} schedules)`);
+  for (let i = 0; i < 5; i++) await frames();
+  assert.equal((await state()).hissCalls, st.hissCalls, 'ten menu frames schedule nothing on the rain gain');
   assert.deepEqual(errors, [], 'page errors'); await context.close();
 
   // A player who already has day 1's star gets no cart cue; the cloud stays its size in the rain; the lost row is last.
@@ -655,16 +660,72 @@ async function polish(browser, device, phone) {
   await b.page.goto(`${base}/harvest/?level=1&time=3&seed=7`);
   await until(b.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
   await startGame(b.page);
+  const bframes = () => b.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   await walkTo(b.page, 0.5, 2.5, 'st.me.carryN >= 1');
   await b.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); st = await state(b.page);
-  assert.ok(st.me.carryN >= 1 && st.cue !== 'cart' && st.cue !== 'ring', `no first-day cue for a returning player (${st.cue})`);
+  assert.ok(st.screen === 'play' && !st.over && st.me.carryN >= 1 && st.cart < 3, `the returning player holds a part load in a running morning, as the first-day player did (${st.screen}, over ${st.over}, ${st.me.carryN}, cart ${st.cart})`);
+  assert.ok(st.cue !== 'cart' && st.cue !== 'ring', `no first-day cue for a returning player (${st.cue})`);
+  // The rain is heard while it falls, and not on Pause.
+  await until(b.page, () => { const v = window.harvestState(); return v.t >= v.time + 1 || v.over; }, 'a second of rain');
+  st = await state(b.page);
+  assert.ok(!st.over && st.hiss > 0 && (st.audio !== 'running' || st.hissGain > 0), `rain falling: the rain loop is up (target ${st.hiss}, gain ${st.hissGain}, audio ${st.audio})`);
+  await b.page.click('#pause'); await bframes();
+  assert.equal((await state(b.page)).hiss, 0, 'no rain sound on Pause');
+  await b.page.click('#resume'); await bframes();
+  assert.ok((await state(b.page)).hiss > 0, 'the rain sound is back after Keep going');
   await until(b.page, () => { const v = window.harvestState(); return v.t >= v.time + 4 || v.over; }, 'four seconds of rain');
   st = await state(b.page);
   assert.ok(st.cloud > 0.9 && st.cloud <= 1.2 + 1e-6, `the storm cloud keeps its size in the rain (${st.cloud.toFixed(3)} cells)`);
   await until(b.page, () => window.harvestState().screen === 'end', 'the short morning ends', 20000);
-  assert.match(await b.page.locator('#ledger tr').last().getAttribute('class'), /aside/, 'what was lost stands apart, last on the card');
+  assert.match(await b.page.locator('#ledger tr').last().getAttribute('class'), /aside/, 'what was lost stands apart');
   assert.match(await b.page.locator('#ledger tr').last().textContent(), /Lost to rain/);
+  assert.equal((await state(b.page)).hiss, 0, 'no rain sound on the result card');
+  // The wheat's sway stops growing 4.8 s into the rain. The field is still drawn behind the card: move the finished
+  // morning's clock half a minute on and read the sway the next frame uses.
+  await b.page.evaluate(() => { window.harvestSim().t += 30; }); await bframes();
+  st = await state(b.page);
+  assert.ok(st.sway > 1.39 && st.sway <= 1.4 + 1e-9, `half a minute into the rain the wheat sways as at 4.8 s (${st.sway})`);
+
+  // An unhooked day 1 that pays into the barn. The check holds the rain back so the field is cleared dry, and counts 3
+  // grain as eaten by crows (day 1 has none): the title may not say "All in!", and the row order is Kept, To the barn,
+  // then what was lost.
+  await b.page.goto(`${base}/harvest/?level=1&seed=7`);
+  await until(b.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
+  await startGame(b.page);
+  await b.page.evaluate(() => { const s = window.harvestSim(); s.stats.eaten = 3; s.L = { ...s.L, time: s.L.time + 100 }; });
+  await drive(b.page, { when: 'st.starTop >= 1', ms: 60000 });
+  st = await state(b.page);
+  assert.ok(st.starTop === 1 && st.cart >= st.need && st.fx.includes('star') && st.hiss === 0, `the first star is marked when the cart reaches its line, before any rain (${st.starTop}, cart ${st.cart} of ${st.need})`);
+  await drive(b.page, { ms: 90000 });
+  await until(b.page, () => window.harvestState().screen === 'end', 'day 1 ends', 20000);
+  st = await state(b.page);
+  assert.ok(st.result.passed && st.result.why === 'cleared' && st.result.lost === 3 && st.gain > 0, `a cleared, paid morning with 3 lost (${st.result.why}, lost ${st.result.lost}, barn ${st.gain})`);
+  assert.ok(st.starTop >= 1 && st.starTop <= st.result.stars && st.hiss === 0, `stars marked in play never pass the stars earned (${st.starTop} of ${st.result.stars})`);
+  assert.equal(await b.page.textContent('#endTitle'), 'Safe from the rain!', 'a morning that lost grain is not titled "All in!"');
+  const rows = await b.page.locator('#ledger tr').evaluateAll(trs => trs.map(tr => [tr.className, tr.textContent]));
+  assert.deepEqual(rows.slice(-3).map(r => r[0]), ['total', '', 'aside'], `Kept, To the barn, then the lost row apart (${JSON.stringify(rows)})`);
+  assert.ok(/^Kept/.test(rows.at(-3)[1]) && rows.at(-2)[1] === `To the barn+${st.gain}` && rows.at(-1)[1] === 'Eaten by crows3', `the rows read in that order (${JSON.stringify(rows)})`);
   assert.deepEqual(b.errors, [], 'page errors'); await b.context.close();
+
+  // Day 12's first star says the season goes on; a replay of day 12 shows the usual tip. The check fills the cart itself:
+  // a 3 s morning cannot be won by cutting.
+  const d = await open(browser, { ...device });
+  await d.page.goto(`${base}/harvest/`);
+  await setSave(d.page, { v: 1, sound: true, stars: [...Array(11).fill(1), 0], best: [...Array(11).fill(14), 0], runs: 11, daily: {}, board: [] });
+  await d.page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
+  await d.page.goto(`${base}/harvest/?level=12&time=3&seed=7`);
+  await until(d.page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
+  for (const [selector, first] of [['#play', true], ['#again', false]]) {
+    await startGame(d.page, selector);
+    await d.page.evaluate(() => { window.harvestSim().cart.grain = 400; });
+    await until(d.page, () => window.harvestState().screen === 'end', 'the short day 12 ends', 30000);
+    st = await state(d.page);
+    assert.ok(st.level === 12 && st.result.passed && st.stars[11] >= 1, `day 12 won (${st.level}, ${st.result.stars} stars)`);
+    const tip = await d.page.textContent('#endTip');
+    if (first) assert.match(tip, /season goes on/, 'the first day 12 star says the season goes on');
+    else assert.doesNotMatch(tip, /season goes on/, `a replay of day 12 shows the usual tip (${tip})`);
+  }
+  assert.deepEqual(d.errors, [], 'page errors'); await d.context.close();
 }
 
 const only = process.argv[2];

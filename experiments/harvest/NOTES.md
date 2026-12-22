@@ -412,11 +412,11 @@ Turkish, 320x568, 1280x720 and the next day were looked at once each in short se
 | The wheat's sway used the same uncapped term: after a minute of rain standing wheat swung almost flat | capped at 1.4 |
 | The field behind the menu, Days and Options showed a rain bar reading "0/69" and five hire slots | a demo field draws no HUD and no verge; Menu from a half-done morning also returns to it |
 | Pause, Options, Türkçe, Back: the "Stopping now adds…" line stayed English; the key line too | both follow the language |
-| "Eaten by crows 3" sat in red between Kept and To the barn and read as taken from Kept | the lost row is last, smaller, not red |
-| Day 12's card was like any other; the season going on was not said | one line (`seasonOn`) |
+| "Eaten by crows 3" sat in red between Kept and To the barn and read as taken from Kept | the lost row is last, smaller, not red; "All in! Safe and dry!" titles only a morning that lost nothing (it checked `soaked` alone, so it could sit above "Eaten by crows 3"), else "Safe from the rain!" |
+| Day 12's card was like any other; the season going on was not said | one line (`seasonOn`), only when day 12's star is new; a replay shows the usual tip |
 | `?keys=1`: the key line lies on the rain bar for 7 s (lab-kg0r) | tried at the foot of the screen and dropped: there it covers the neighbours' prices and the Sharpen label (390, 320 and 1280 wide). Needs a kit option; left as it was |
-| A first player with one sheaf is not shown the cart until the back is full (lab-1jac) | first-ever day 1, from the first sheaf until a full load (3) is in the cart: a slow ring on the cart, and an arrow only while the hand is off the screen, so nobody cutting is pulled away for a load of one |
-| The rain made no sound of its own; a star reached in the field lit silently | a quiet looped hiss whose gain follows the front (0.03 at most); a chime, sparks and a pop on the HUD star, once per star a morning |
+| A first player with one sheaf is not shown the cart until the back is full (lab-1jac) | day 1 until it is first won (so a failed retry and a wiped save show it again: intended, it is the player who still needs it), from the first sheaf until a full load (3) is in the cart: a slow ring on the cart, and an arrow only while the hand is off the screen, so nobody cutting is pulled away for a load of one |
+| The rain made no sound of its own; a star reached in the field lit silently | a quiet looped hiss whose gain follows the front (0.03 at most, scheduled only when its target changes); a chime, sparks and a pop on the HUD star, once per star a morning |
 
 Left as found: the day banner covers the top row for 3 s on days with neighbours; the rain's grey box also covers the grass
 corners of shaped fields; the nest bonus is paid when the rain takes other wheat before it reaches the nest (rule, not
