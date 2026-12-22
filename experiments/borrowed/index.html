@@ -79,7 +79,7 @@
   .opts .setting button.on { background: #ffb347; color: #3a1a10; border-color: #ffb347; }
   .opts small { opacity: .75; }
   #menuOpts[hidden] { display: none; }
-  #menu.optsOpen #gallery, #menu.optsOpen #galleryPick, #menu.optsOpen #bestLine { display: none; }
+  #menu.optsOpen #gallery, #menu.optsOpen #galleryPick, #menu.optsOpen #bestLine, #menu.optsOpen #hero { display: none; }
   @media (max-height: 600px) { #menu #hero { display: none; } #menu #gallery { height: 62px; margin: .2em auto 0; } #menu .controls button { margin-top: .15em; margin-bottom: .15em; } /* Options, Sound and the language button share one row, so the English menu fits 320x568 */ #menu .controls { gap: 4px; } #menu .controls button:not(.language) { padding-inline: 9px; } #menu .controls .language { min-width: 56px; padding-inline: 8px; } /* The privacy link ends the notice's last line: 15 px padding above and below makes its box 44 px, and a negative top margin keeps that box from opening a blank line */ #menu .lab-notice { margin-top: .3em !important; } #menu .lab-notice a { display: inline-block; min-height: 0; padding: 15px 0; margin: -15px 0 0 .3em; } #menu h1 { margin-top: .1em; margin-bottom: .15em; } }
   @media (max-height: 720px) { #menu:has(#continueRun:not([hidden])) #hero { height: 52px; } }
   /* Once the Album button joins the controls they take two rows; a shorter gallery keeps the menu on one screen */
@@ -2674,7 +2674,9 @@ function drawNotes() {
       cap.textContent = mark === 'true' ? t('notesTrue') : mark === 'lie' ? t('notesLie') : t('notesOpen');
       fig.append(noteCanvas(96, 96, c => {
         photo(fr, 4, 2, 88, 88, 0, mark === 'true' ? '#fff0ac' : '#e8d8b9', c);
-        if (fr.seal !== undefined) sealMark(fr.seal, 76, 72, 12, s.exposed.includes(fr.seal), c);
+        // a seal is crossed only on a photograph already marked as the lie: a crossed seal on an unsolved one would name it
+        if (fr.seal !== undefined) sealMark(fr.seal, 76, 72, 12, mark === 'lie', c);
+        if (fr.seal !== undefined) fig.dataset.seal = mark === 'lie' ? 'crossed' : 'plain';
         if (mark === 'lie') {
           c.beginPath(); roundRect(c, 4, 2, 88, 88, 7); c.fillStyle = 'rgba(13,9,28,.55)'; c.fill();
           cross(48, 44, 18, WRONG_RED, 5, c);
@@ -2696,6 +2698,8 @@ function openNotes() {
   if (!paused) pause();
   if (!paused) return; // nothing to pause here (a chapter card, the reveal)
   notesFrom = from;
+  // A touch on the bar's button is followed by a click at the same point, where Back now is: that click is dropped.
+  swallowClick = performance.now() + 800;
   drawNotes();
   cardsOn('notes');
   $('notesCard').scrollTop = 0; $('notesCard').focus({ preventScroll: true });

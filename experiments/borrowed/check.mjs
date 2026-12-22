@@ -1195,6 +1195,12 @@ async function notebookTour(browser, phone) {
       m = await marks('free');
       assert.equal(m.marks[other], 'true', 'the photograph shown true is marked true');
       assert.equal(m.marks[right], 'open', 'the other photograph stays unchecked: the lie is not worked out');
+      await closeNotes('puzzle');
+      // signed photographs: with the lie's seal already exposed elsewhere, the notebook still crosses no seal here
+      await page.evaluate(() => { const s = window.borrowedSim(), z = s.open.puzzle; z.frags.forEach((f, i) => { f.seal = i; }); s.exposed.push(z.liar); });
+      await openNotes((await state(page)).notes.corner, 'a puzzle with seals');
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#notesMemories [data-lock="free"] figure')].map(f => f.dataset.seal)), ['plain', 'plain'], 'an exposed seal is not crossed on an unsolved photograph');
+      await page.evaluate(() => { const s = window.borrowedSim(), z = s.open.puzzle; z.frags.forEach(f => { delete f.seal; }); s.exposed.length = 0; });
       await shot(page, phone, 'notes-1-puzzle');
       await closeNotes('puzzle');
     });
@@ -1203,6 +1209,13 @@ async function notebookTour(browser, phone) {
       await until(page, () => window.borrowedState().screen === 'play', 'left for later', 3000);
       await openNotes((await state(page)).buttons.notes, 'the bar');
       assert.equal((await marks('free')).state, 'seen');
+      await closeNotes('play');
+      // a real touch: the click that follows it lands where Back is, and must not close the notebook
+      const real = (await state(page)).buttons.notes;
+      await page.touchscreen.tap(Math.round(real.x), Math.round(real.y));
+      await sleep(500);
+      assert.ok((await state(page)).notes.open, 'the notebook stays open after a real touch on its bar button');
+      await sleep(400); // past the dropped-click window
       await closeNotes('play');
       await page.keyboard.press('n');
       await until(page, () => window.borrowedState().notes.open, 'N opens the notebook', 3000);
@@ -1224,7 +1237,12 @@ async function notebookTour(browser, phone) {
       let st = await state(page);
       await tap(page, st.buttons.who);
       await until(page, () => window.borrowedState().screen === 'lineup' && window.borrowedState().notes.corner, 'the portraits have the notebook in their corner', 3000);
-      st = await openNotes((await state(page)).notes.corner, 'Who?');
+      const corner = (await state(page)).notes.corner;
+      await page.touchscreen.tap(Math.round(corner.x), Math.round(corner.y));
+      await until(page, () => window.borrowedState().notes.open, 'a real touch on the corner opens the notebook', 3000);
+      await sleep(500);
+      st = await state(page);
+      assert.ok(st.notes.open && st.paused, 'and it stays open');
       const m = await marks('free');
       assert.equal(m.state, 'solved');
       assert.equal(m.marks[z.liar], 'lie', 'once the lie has torn it is marked as the lie');
