@@ -1537,7 +1537,6 @@ const GAMES = {
   advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
   // Human Framework round prototypes (unlisted): the game's own scripted play runs from the first screen to the end.
   holdstill: page => autoRun(page, 'holdstill', 'done'),
-  otterbend: page => autoRun(page, 'otterbend', 'won'),
   bucketline: page => autoRun(page, 'bucketline', 'won'),
   // Note #293: the store and each choice in exact numbers (setting "Numbers", key advisors:set:numbers, default on).
   // Read from the state, not the eased picture: right after a pick the numbers already equal the village.

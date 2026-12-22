@@ -26,7 +26,6 @@
     { "slug": "kitchen", "name": "Sky Kitchen", "fresh": true },
     { "slug": "saves", "name": "Archived game saves" },
     { "slug": "holdstill", "name": "Hold Still", "fresh": true },
-    { "slug": "otterbend", "name": "Otterbend", "fresh": true },
     { "slug": "bucketline", "name": "Bucket Line", "fresh": true }
   ]
 }
