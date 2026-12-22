@@ -1831,18 +1831,20 @@ new MutationObserver(() => { if (screen === 'play') fitSay(); }).observe($('say'
 // gain. Sound off (the mute button by the language button, and Settings) sets that gain to 0, stops the short sounds (kit sound's on())
 // and suspends the context, on every screen; it is kept under lantern:set:sound. Music off stops both scores.
 let water, waterGain, drone, droneGain, master = null, menuSong = null, streak = 0, song = null, passed = new WeakSet(), musicOn = read('lantern-music') !== '0', soundOn = read('lantern:set:sound') !== '0';
-function syncMaster() { if (master) master.gain.value = soundOn && !paused ? 1 : 0; }
+function syncMaster(output = master) { if (output) output.gain.value = soundOn && !paused ? 1 : 0; }
 const snd = sound({ on: () => soundOn, dest: () => master, setup: ac => { // the river and the low drone, built once
-  master = ac.createGain(); syncMaster(); master.connect(ac.destination);
+  const output = ac.createGain(); syncMaster(output); output.connect(ac.destination);
   const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   const n = ac.createBufferSource(); n.buffer = buf; n.loop = true;
   water = ac.createBiquadFilter(); water.type = 'bandpass'; water.frequency.value = 500; water.Q.value = 0.6;
-  waterGain = ac.createGain(); waterGain.gain.value = 0.05; n.connect(water).connect(waterGain).connect(master); n.start();
+  const river = ac.createGain(); river.gain.value = 0.05; n.connect(water).connect(river).connect(output); n.start();
   drone = ac.createOscillator(); drone.type = 'sine'; drone.frequency.value = 55;
-  droneGain = ac.createGain(); droneGain.gain.value = 0; drone.connect(droneGain).connect(master); drone.start();
-  song = music(ac, master); song.volume(0.8);
-  menuSong = menuMusic(ac, master, { seed: 1 });
+  droneGain = ac.createGain(); droneGain.gain.value = 0; drone.connect(droneGain).connect(output); drone.start();
+  const score = music(ac, output); score.volume(0.8);
+  menuSong = menuMusic(ac, output, { seed: 1 });
+  // A failed menu setup closes this context. Never start its run score.
+  master = output; waterGain = river; song = score;
 } });
 const audio = () => snd.unlock();
 function soundSet(on) { // the mute button and the Settings row, through opts (onChange below)
@@ -3697,7 +3699,7 @@ addEventListener('pointermove', e => {
 function resume() {
   if (!paused || resumeAt) return;
   // Safari may only resume inside this gesture. Run the clock with the master muted until goOn().
-  if (!snd.ctx) audio();
+  if (!snd.ctx && audio()) song.start(s.seed);
   syncMaster(); snd.release();
   resumeAt = performance.now() + RESUME_LOOK; target = s.x; slide = 0; lookFrom = mouseAt && { ...mouseAt }; show('play');
   const beat = $('resumeBeat'); beat.hidden = false; beat.querySelector('i').getAnimations?.().forEach(a => a.cancel()); beat.style.setProperty('--look', `${RESUME_LOOK}ms`); beat.classList.remove('run'); void beat.offsetWidth; beat.classList.add('run');

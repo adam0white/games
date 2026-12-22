@@ -309,7 +309,8 @@ const snd = sound({ on: () => data.sound, music: { preset: 'river', bpm: 80, vol
   let v = 0; for (let i = 0; i < len; i++) { v = v * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = v; }
   const n = ac.createBufferSource(); n.buffer = buf; n.loop = true;
   const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
-  water = ac.createGain(); water.gain.value = 0; n.connect(f).connect(water).connect(ac.destination); n.start();
+  const gain = ac.createGain(); gain.gain.value = 0; n.connect(f).connect(gain).connect(ac.destination); n.start();
+  water = gain;
 } });
 const tone = (...a) => { if (snd.ctx) snd.tone(...a); };
 const noise = (...a) => { if (snd.ctx) snd.noise(...a); };

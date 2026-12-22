@@ -349,6 +349,36 @@ function handLab() {
 }
 const until = async (ready, ms = 3000) => { for (let t = 0; t < ms && !ready(); t += 5) await new Promise(done => setTimeout(done, 5)); assert.ok(ready()); };
 
+for (const phase of ['upload', 'drain']) test(`online during a failing ${phase} retries once after it settles`, async () => {
+  page();
+  const { lab } = await load(), up = handLab(), key = 'hf-lab-kit-queue';
+  let online;
+  globalThis.addEventListener = (type, fn) => { if (type === 'online') online = fn; };
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  rec.event('buy');
+  await until(() => up.calls.length === 1);
+  if (phase === 'drain') {
+    up.calls[0].answer({ status: 503 });
+    await until(() => warnings(document.body).length);
+    online();
+    await until(() => up.calls.length === 2);
+  }
+  const count = up.calls.length;
+  online(); online();
+  rec.event('later'); // a new upload after going online must not hold the retry back
+  await until(() => up.calls.length === count + 1);
+  assert.notEqual(up.calls[count].r.id, up.calls[0].r.id);
+  up.calls[count - 1].answer({ status: 503 });
+  await until(() => up.calls.length === count + 2);
+  assert.equal(up.calls.at(-1).r.id, up.calls[0].r.id);
+  up.calls.at(-1).answer({ status: 503 });
+  up.calls[count].answer({ status: 503 });
+  await until(() => JSON.parse(localStorage.getItem(key))[0].n === count);
+  await settle();
+  assert.equal(up.calls.length, count + 2, 'a failed retry waits for another trigger');
+});
+
 test('two recorders on one page share the two places', async () => {
   page();
   const { lab } = await load();

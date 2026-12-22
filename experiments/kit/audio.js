@@ -24,20 +24,15 @@ import { settings } from './settings.js';
 import { read } from './save.js';
 
 const asleep = c => c.state === 'suspended' || c.state === 'interrupted';
+const cueNow = performance.now.bind(performance); // slowPace() may later scale the game clock
 export function sound({ on = () => true, setup = null, floor = 0.0001, music: bed = null, dest = null } = {}) {
   let ctx = null, held = false, song = null, since = 0, seed = 1, playing = false;
-  let pausedRunning = false, allowCue = false, pendingCue = null;
-  // Only the first synchronous effect of an unlock or a release of a running clock may wait.
-  function allowFirstCue() {
-    pendingCue = null;
-    allowCue = true;
-    queueMicrotask(() => { allowCue = false; });
-  }
+  let pausedRunning = false, unlocking = false, releaseUntil = 0, pending = null;
   function playPending() {
-    if (!pendingCue || ctx.state !== 'running') return;
-    const { play, args, until } = pendingCue;
-    pendingCue = null; // several resume promises and statechange can all report the same wake
-    if (performance.now() < until) play(...args);
+    if (!pending || ctx.state !== 'running') return;
+    const { cues, until } = pending;
+    pending = null; // several resume promises and statechange can all report the same wake
+    if (cueNow() < until) for (const { play, args } of cues) play(...args);
   }
   function wake() {
     try {
@@ -61,8 +56,8 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
         try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch {}
         const ac = new (window.AudioContext || window.webkitAudioContext)();
         try {
-          setup?.(ac);
           ac.addEventListener?.('statechange', playPending);
+          setup?.(ac);
         } catch {
           try { ac.close().catch(() => {}); } catch {}
           return null;
@@ -87,9 +82,10 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
   function effectContext(play, args) {
     const ac = held ? null : get();
     if (!ac || ac.state === 'running') return ac;
-    if (allowCue && asleep(ac)) {
-      allowCue = false;
-      pendingCue = { play, args, until: performance.now() + 150 };
+    if ((unlocking || releaseUntil) && asleep(ac)) {
+      unlocking = false;
+      pending ??= { cues: [], until: releaseUntil || cueNow() + 150 };
+      pending.cues.push({ play, args });
     }
     return null;
   }
@@ -97,16 +93,23 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
     get ctx() { return ctx; },
     get song() { return song; },
     unlock() {
-      allowFirstCue();
+      // An unlock inside release belongs to the same chord. Alone it gets one cue.
+      if (!releaseUntil) {
+        pending = null; unlocking = true;
+        queueMicrotask(() => { unlocking = false; });
+      }
       return get();
     },
     hold() {
-      allowCue = false; pendingCue = null;
+      unlocking = false; releaseUntil = 0; pending = null;
       if (!held) pausedRunning = ctx?.state === 'running';
       held = true; conduct(); try { ctx?.suspend().catch(() => {}); } catch {}
     },
     release() {
-      if (held && pausedRunning) allowFirstCue();
+      if (held && pausedRunning) {
+        releaseUntil = cueNow() + 150;
+        queueMicrotask(() => { releaseUntil = 0; });
+      }
       held = false; if (ctx && on()) wake(); conduct();
     },
     // A note that fades out. `slide` moves the pitch by that many hertz over the note.
