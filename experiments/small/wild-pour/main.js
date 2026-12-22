@@ -386,15 +386,16 @@ function surfaces(dt) {
 function finish() {
   if (daily && !SLOW) {
     // The best is written first, as it always was, so the newer record can never cost it: if the best does not fit,
-    // a first-try record of the same day gives its room back (never another day's) and the best is written again.
+    // the first-try record gives its room back, whatever its day, and the best is written again.
     const day = daily.day, live = day === dailyPour().day;
     const had = validBest(readJson(DAILY_KEY), day);
     const best = dailyBest(readJson(DAILY_KEY), day, s);
-    if (best && !writeJson(DAILY_KEY, best) && readJson(FIRST_KEY, null)?.day === best.day) {
+    if (best && !writeJson(DAILY_KEY, best) && readJson(FIRST_KEY, null)) { // third review: any day's record gives way; the best always wins
       try { localStorage.removeItem(FIRST_KEY); } catch {}
       writeJson(DAILY_KEY, best); tryCounted = true; giveUp(day);
     }
     countTry(had);
+    if (firstOff === day) giveUp(day); // a write that failed at the first drop is tried again as "unknown", so a reload cannot invent a first try
     if (live && tryNo && firstOff !== day) {
       const disk = readJson(FIRST_KEY, null), kept = validFirst(disk, day);
       if (!kept || kept.unknown) tryNo = 0; // gone, or made unknown by another page
