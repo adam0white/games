@@ -669,7 +669,7 @@ async function runAutoNotebook(page, profile, url, records) {
   assert.equal(st.book.armed, true, 'manual: Enter takes up the stamp');
   assert.equal(st.notebook, true, 'manual: beside the open notebook');
   const pinned = st.notes.length;
-  await tap(page, { x: 260, y: 157 });
+  await tap(page, st.points.notes[0].remove);
   await pauseForRender(page);
   st = await state(page);
   assert.equal(st.notes.length, pinned - 1, 'manual: the note is deleted');
@@ -726,6 +726,17 @@ async function runAutoNotebook(page, profile, url, records) {
   assert.equal(st.book.page, 4);
   assert.deepEqual(st.book.pages, [0, 4], 'nothing is written under the book');
   assert.equal(await page.locator('#house').textContent(), houseAt4, 'and the house line stays on the rested mark');
+  await page.keyboard.press('n');
+  await pauseForRender(page);
+  // A mark reached and covered in the same tick was never drawn: it is not written.
+  await page.evaluate(() => {
+    for (const key of ['ArrowRight', 'n']) dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  });
+  await frames(30);
+  st = await state(page);
+  assert.equal(st.frame, 5);
+  assert.equal(st.book.open, true);
+  assert.deepEqual(st.book.pages, [0, 4], 'a mark covered in the tick it was reached is not written');
   await page.keyboard.press('n');
   await pauseForRender(page);
   await visitAll(c);

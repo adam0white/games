@@ -1115,10 +1115,11 @@ function writePage(frame) {
 }
 // One rule for both notebooks: any notebook input (N, a pin, a page turn, a deleted note, a book button) puts
 // the stamp down and drops a press already in progress, so a release after it can never accuse. A held clock
-// lets go at the last mark the replay rested on.
+// lets go: with the self-filling notebook at the last mark the replay rested on, otherwise where it is, as a
+// cancelled press does.
 function notebookTouched() {
   stampArmed = false;
-  if (pointer?.type === 'clock') time = lastRest;
+  if (pointer?.type === 'clock') time = autoBook() ? lastRest : beatNow();
   pointer = null;
 }
 // The case a set of pages belongs to: the same fields the reload checkpoint identifies its case by.
@@ -1136,8 +1137,9 @@ function bookCompare(beat = bookPage) {
 }
 function openBook() {
   notebookTouched();
-  // A mark that is in view and let go of counts as rested on the moment the book covers it.
-  if (!c.practice && time === beatNow()) writePage(board[beatNow()]);
+  // A mark that was drawn and spoken with the clock let go counts as rested on the moment the book covers it.
+  // A mark the replay reached in this same tick was never drawn, and is not written.
+  if (rest.beat === beatNow() && rest.frames >= 1 && time === rest.beat) writePage(board[rest.beat]);
   notebook = true;
   bookPage = beatNow();
   bookOpens++;
