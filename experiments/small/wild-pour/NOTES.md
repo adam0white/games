@@ -425,3 +425,37 @@ The session's lab record shows what went wrong: a press held still for 2 s, Spac
 - Blue marks the winning range on the forecast. Green on the target requires three stars after the pour settles (`main.js`, `drawGlassFront`). With seed 3, ask for full tilt from step one, then release. Level 1 after 235 steps scores 29/34 (two stars). Level 3 after 302 steps scores 34/40 (one), after 351 steps 40/40 (three). Only the last went green in a Node replay with a mock canvas.
 - Level options keep selection then Play and an immediate clock by default. Players can start from a level button and wait for the first tilt. The daily always starts its clock on open and keeps the best win.
 - `check.mjs` covers the menu switch, spill label, result focus, Enter and the level options. Browser verification is pending. The reported early accessibility exposure on level 4 remains unconfirmed. The clock freezes at the verdict, so time left behind the card does not establish early exposure.
+
+## 2026-12-22 — the first try beside the best, and playtest items (lab-r51v; lab-3byo, lab-hqr9)
+
+Testers: unlimited retries make the daily a lookup. Which try the daily records is the owner's open question (lab-3byo), so `wild-pour:daily`, `dailyBest` and the best line are unchanged. Added beside them:
+
+- **First try** (`daily.js`: `FIRST_KEY`, `validFirst`, `firstStart`, `firstFinish`; pinned in `daily.test.mjs`). New key `wild-pour:daily-first`: `{ v: 1, day, tries, first }`, `first` null until try 1 ends, then `{ won, stars, off, spilled, why }`; or `{ v: 1, day, tries, unknown: true }`. The daily card and the daily result show "First try ★★☆ · Best ★★★ · Tries: 3" (`#dailyFirst`, `#endFirst`; stars also as words for a screen reader). The best's stars come from its distance by the sim's rule (`starsOff`).
+- Decisions. A try counts from its **first drop** (or its verdict when nothing was poured), so leaving a poor first pour does not keep the first try open: it reads "First try: not finished" all day. Opening the daily and leaving before any drop counts nothing, because a `?daily=1` link starts the daily by itself. A lost first try reads "missed". A day whose best already exists when the record is first made is **unknown**: no row at all, only the best, never an invented first try. A day lost (never won) before this shipped leaves no trace, so on the day this ships its next try is taken as the first. A `?labPace` daily writes neither key. A three-star first try gets a gold pill on the card ("Three stars on the first try!"), a second burst and two notes; the row's stars glow that day.
+- The share card is unchanged: `kit/daycard.js` takes only its own marks and units, so the first try cannot go in without a kit change. The `daily-finished` lab event carries `try` (the try's number, null when unknown), so the owner's question can be read from the records.
+
+Playtest items, each checked against the code first:
+
+- **Honey in the air at 0 s**: not thrown away. Under `settle` (2026-12-08) falling drops land and count; what stops is the jug (level 2 and 6 replays: 2 drops in the air at the deadline, both counted). Scoring unchanged. Now said: a banner at 0 ("Time! Falling drops still count.") when something is falling or the jug is tipped, and a line on the card.
+- **A try that ended with 28 s left, no reason**: the settled verdict. Standing still in the band for a second ends the pour (a level 6 replay that stops at the low edge ends at 17.2 s, 27.8 s left, one star). Rule unchanged. Now a bar along the rim fills while that second counts, and a win under three stars says "The glass stood still in the band for a second, so the pour was counted." The spill card names the limit ("16 spilled · this level allows 15"); an empty jug says so.
+- **Nothing after eight levels**: winning level 8 shows "All 8 levels poured: n of 24 stars. There is a new Daily pour every day." (not "a new line": the line can repeat for days) and a Daily pour button (focused).
+- **Spill row unlabelled**: already labelled (2026-12-21). It turns red at 3 left. Known and left: the pour fails on the drop after "0 left".
+- **Top 380 px empty**: it is the HUD (104 px) plus the room the jug needs to turn; `jugClearance` is checked, so it cannot shrink. The wall right of the jug's turn now carries a sign: the band drawn large with the stars per part and the drops off the line each allows.
+- **No mark at the star cut-offs**: the band now has a gold (two stars) and a green (three stars) part and ticks on both walls at the one- and two-star edges, from `starLimits` in `sim.js` (which `starsFor` uses). One drop is about 1 px on a phone, which is why the sign shows it large. These show what the rules already were; they are on for everyone, not a setting.
+- **Green line at two stars**: fixed 2026-12-21; read again in `drawGlassFront` (green needs a settled three stars).
+- The banner was half the screen wide at most (its `left: 50%` shrank it); it now takes the width it needs.
+
+Checks: `daily.test.mjs`; `check.mjs` steps 'first try', 'first try unknown', 'first try: slowed run', 'closing card', 'early end says why'. `bots.mjs` output identical before and after. Not checked by a person; the sign, the ticks and the rim bar are canvas drawing and were looked at in screenshots only (360 x 740, English and Turkish).
+
+### Review fixes, same day (two rounds)
+
+One rule for every doubtful case: when the first try cannot be known for certain, the day's record becomes `{ v: 1, day, tries, unknown: true }` and only the best shows (the path a pre-feature day already takes): no "not finished", no flourish, and the lab event's `try` is null.
+
+- That covers a first-try write that fails (`giveUp` in `main.js`, `firstUnknown` in `daily.js`; if even the unknown record does not fit, the day's record is removed) and a best that did not fit beside the record. The page then writes nothing but "unknown" for that day.
+- The best is written first at the verdict, as before this change. If it does not fit, a first-try record **of the same day** gives its room back and the best is written again; another day's record is never removed or overwritten from a verdict.
+- A pour that crosses 00:00 UTC writes nothing to this key and deletes nothing; its card shows the best only.
+- While try 1 is open the record carries `by`, a random mark of the page that holds it. Two tabs that both started "try 1" are told apart at the verdict: the page without the stored mark counts as a later try. "First try: not finished" shows only for this page's own open try; another page's open try shows the best and the tries only. **Limit left**: two tabs writing in the same instant can still lose one count.
+- Storage is read at the first drop and at the verdict, not per step.
+- The result card and the menu redraw the best line and the row on a `storage` event and when the page becomes visible.
+- The rim bar shows only inside the band. The focused button's description holds the shown new lines, and a previous result's description is cleared.
+- Checks: stars per distance and two-glass cases in `daily.test.mjs` come from hand-written tables; `check.mjs` has its own early-end pour (lifts 8 short), steps 'first try: storage fails', and skips (says so) the first-try steps when the UTC date changes during them.
