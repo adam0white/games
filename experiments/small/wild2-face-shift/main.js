@@ -1,5 +1,5 @@
 import {create, step, DT, LEVELS, starsFor} from './sim.js';
-import {createBooth, stepBooth, RUNGS, PARAMS, PART_PARAM, REACH, PHOTO_TIME, NEXT_TIME, MEMORY_TIME, SWING_TIME, ENCORE_LIVES, FACES, FREE_SHOTS, lookalike, freeShot, swingSide, targetNow, portraitVisible, partAt, likeness, errorOf, tolOf, neutral, CUE_SPOT} from './booth.js';
+import {createBooth, stepBooth, RUNGS, PARAMS, PART_PARAM, REACH, PHOTO_TIME, NEXT_TIME, MEMORY_TIME, SWING_TIME, ENCORE_LIVES, FACES, FREE_SHOTS, FREE_KNOWN, lookalike, freeShot, swingSide, targetNow, portraitVisible, partAt, likeness, errorOf, tolOf, neutral, CUE_SPOT} from './booth.js';
 import {t, lang, setLang, apply} from './words.js';
 import {readJson, writeJson} from '../../kit/save.js';
 import {sound, musicSwitch} from '../../kit/audio.js';
@@ -35,7 +35,7 @@ function readAlbum(){const d=readJson(ALBUM_KEY),out={};if(d?.v===1&&d.s&&typeof
 let album=readAlbum();
 // Adds this run's photos; returns the sitters that are new to the album.
 function albumAdd(shots){const disk=readAlbum(),fresh=[];for(const n of SITTERS){const a=album[n],d=disk[n];if(a||d)album[n]=[Math.max(a?.[0]??0,d?.[0]??0),Math.max(a?.[1]??0,d?.[1]??0)];}
- for(const sh of shots){if(sh.missed||!FACES[sh.name])continue;const q=Math.round(clamp(sh.quality,0,1)*100);if(!album[sh.name]){album[sh.name]=[0,0];fresh.push(sh.name);}album[sh.name][0]++;album[sh.name][1]=Math.max(album[sh.name][1],q);}
+ for(const sh of shots){if(sh.missed)continue;const q=Math.round(clamp(sh.quality,0,1)*100);for(const who of [sh.shown??sh.name,sh.name2]){if(!FACES[who])continue;if(!album[who]){album[who]=[0,0];fresh.push(who);}album[who][0]++;album[who][1]=Math.max(album[who][1],q);}} // a swinging sitter is the mood shown at the shutter; twins are both in
  writeJson(ALBUM_KEY,{v:1,s:album});return fresh;}
 const query=new URLSearchParams(location.search);
 // ?day= must be a real calendar day no later than today (UTC); anything else plays today (review 2026-12-07 F4).
@@ -68,11 +68,13 @@ function boothLayout(){
  const tip=tipEl,kOff=tip&&tip.classList.contains('assist')&&tip.classList.contains('on')?tip.offsetHeight+8:0,t0=top+kOff;
  const guide=tip&&!tip.classList.contains('assist')?tip.offsetHeight:0;
  if(W>H*1.25&&H<560){
-  const u=Math.min((H-t0-bottom-64)/335,(W*.5-30)/270,1.25),px=Math.max(W*.26,16+150*u),ps=1.1;
-  L={land:true,u,ps,top:t0,px,py:t0+68+66*u*ps,fx:W*.66,fy:t0+10+162*u,hx:Math.max(16,px-145*u),sx:px,sy:H-bottom-32,stripMax:5,ix:W/2,iy:t0+(H-t0-bottom)*.36,dotMax:Infinity};
+  // The face needs 190 units above its centre (pricked ears on a long head, a bobble hat) and the meter with its lights below.
+  const u=Math.min((H-t0-bottom-guide-70)/322,(W*.5-30)/270,1.25),px=Math.max(W*.26,16+150*u),ps=Math.min(1.1,(H-t0-bottom-guide-190)/(132*u));
+  L={land:true,u,ps,top:t0,px,py:t0+68+66*u*ps,fx:W*.66,fy:t0+4+190*u,hx:Math.max(16,px-145*u),sx:px,sy:H-bottom-guide-32,stripMax:5,ix:W/2,iy:t0+(H-t0-bottom)*.36,dotMax:Infinity};
  }else{
-  const u=Math.min((W-40)/360,(H-t0-bottom-115)/510,1.25),stripY=H-bottom-Math.max(48,guide+34);
-  const S=Math.max(0,stripY-34-(t0+118+437*u)),ps=1+Math.min(.3,S/500),grow=(ps-1)*132*u,hd=Math.min(60*u,(S-grow)*.5),off=Math.max(0,S-grow-hd)*.25;
+  // The lights under the meter end 62 px below it and the strip's photos reach 27 px above its line: the face is sized so both fit.
+  const stripY=H-bottom-Math.max(48,guide+34),u=Math.min((W-40)/360,(H-t0-bottom-115)/510,(stripY-t0-181)/437,1.25);
+  const S=Math.max(0,stripY-31-(t0+150+437*u)),ps=1+Math.min(.3,S/500),grow=(ps-1)*132*u,hd=Math.min(60*u,(S-grow)*.5),off=Math.max(0,S-grow-hd)*.25;
   // Cold open: the strip of words at the foot must not reach the meter's label; give back headroom on a short screen.
   let fy=t0+88+305*u+off+grow+hd;if(pending){const lim=H-$('cold').offsetHeight+14-(132*u+34);if(fy>lim)fy-=Math.min(fy-lim,off+hd);}
   L={land:false,u,ps,top:t0,px:W/2,py:t0+80+70*u+off+grow/2,fx:W/2,fy,hx:W/2-145*u,sx:W/2,sy:stripY,stripMax:7,ix:W/2,iy:fy-75*u,dotMax:W-Math.max(16,(W-500)/2)-64};
@@ -98,7 +100,8 @@ const timings=['timed','keys','first'];
 const options=settings('wild2-face-shift',{patience:{values:timings,def:'timed'},pips:{values:['on','off'],def:'on'}},{rec});
 const choices={patience:options.snapshot().patience};let pipsOn=options.get('pips')==='on',pipsDrawn=0;
 function pipsText(){$('pipsSet').hidden=game==='classic'||game==='free';$('pipsSet').textContent=t(pipsOn?'pips.on':'pips.off');}
-$('pipsSet').onclick=()=>{pipsOn=options.set('pips',pipsOn?'off':'on')==='on';pips={id:'',ok:{},at:{}};pipsText();};
+$('pipsSet').onclick=()=>{const from=pipsOn?'on':'off',to=pipsOn?'off':'on',stored=options.get('pips');pipsOn=options.set('pips',to)==='on';if(stored===to)options.track('pips',to,from); // another tab already saved this value: the kit sees no change, so record what this page showed
+ pips={id:'',ok:{},at:{}};pipsText();};
 function timingText(){pipsText();$('timing').hidden=game!=='booth';$('timing').textContent=t('timing.'+choices.patience);}
 $('timing').onclick=()=>{
  const from=choices.patience;choices.patience=timings[(timings.indexOf(from)+1)%timings.length];
@@ -116,8 +119,9 @@ function start(kind=game){runEnd('quit');assisted=kind==='booth'&&choices.patien
  const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
  if(game==='classic'){seed=given?Number(requestedSeed):17;s=create(seed,0);b=null;show('play');runOpen=true;recStart({mode:'classic',seed});return;}
  s=null;seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
- b=game==='daily'?createBooth({mode:'daily',day:today()}):game==='encore'?createBooth({mode:'encore',seed}):game==='free'?createBooth({mode:'free',seed}):createBooth({seed,from});show('play');if(game==='free')return; // the mirror booth opens no run: no score, and no win for the small games' home
- runOpen=true;recStart(game==='daily'?{mode:'daily',day:b.day}:game==='encore'?{mode:'encore',seed}:{mode:'booth',seed,rung:from+1});}
+ b=game==='daily'?createBooth({mode:'daily',day:today()}):game==='encore'?createBooth({mode:'encore',seed}):game==='free'?createBooth({mode:'free',seed}):createBooth({seed,from});show('play');runOpen=true;recStart(game==='daily'?{mode:'daily',day:b.day}:game==='encore'?{mode:'encore',seed}:game==='free'?{mode:'free'}:{mode:'booth',seed,rung:from+1});}
+// The mirror booth is a run of its own (mode 'free'), so its taps stay in its own record and never ride into the next
+// run's trace (kit/lab.js keeps input between runs for the next start). It ends 'quit': no score, and no win for the home.
 // The first sitter, ready before any tap: no sound and no record until the finger lands on the face.
 function coldStart(){assisted=choices.patience!=='timed';game='booth';s=null;clearFx();allShots=[];total=0;cleared=0;const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
  seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
@@ -129,17 +133,22 @@ function end(won){allShots.push(...s.shots);total+=s.score;save.runs++;save.best
 function success(){cleared++;rec.event('round-cleared',{round:s.level+1,stars:starsFor(s)});save.stars[s.level]=Math.max(save.stars[s.level],starsFor(s));store();if(s.level===LEVELS.length-1){end(true);return;}allShots.push(...s.shots);total+=s.score;s=create(seed,s.level+1);visual={x:0,y:0};tone(660,.2,.06,220);}
 let freshNames=[];
 function boothEnd(){const photos=b.shots.filter(x=>!x.missed).length;freshNames=game==='free'||assisted?[]:albumAdd(b.shots);if(game==='free'){}else if(game==='daily'){const prev=readJson(DAILY_KEY);const keep=prev?.v===1&&typeof prev.day==='string'&&prev.day>b.day&&prev.day<=realDay()?prev:{v:1,day:b.day,best:Math.max(dailyBest(b.day)??0,b.score)};writeJson(DAILY_KEY,keep);}else if(game==='encore'){boothSave.encore=Math.max(boothSave.encore??0,b.score);boothSave.photos+=photos;storeBooth();}else{boothSave.runs++;if(!assisted){boothSave.best=Math.max(boothSave.best,b.score);boothSave.bestStreak=Math.max(boothSave.bestStreak,b.bestStreak);}boothSave.photos+=photos;storeBooth();}
-const won=game==='encore'?b.missed<ENCORE_LIVES:photos>0;runEnd(won?'won':'lost');resetInput();show('end');endCard(won);if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}}
+const won=game==='encore'?b.missed<ENCORE_LIVES:photos>0;runEnd(game==='free'?'quit':won?'won':'lost');resetInput();show('end');endCard(won);if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}}
 $('play').onclick=()=>start('booth');$('encore').onclick=()=>start('encore');$('encoreMenu').onclick=()=>start('encore');$('daily').onclick=()=>start('daily');$('classic').onclick=()=>start('classic');$('free').onclick=()=>start('free');$('albumOpen').onclick=()=>{tap();show('albumCard');drawAlbumGrid();};$('albumBack').onclick=()=>{tap();show('menu');};
-$('shutter').onclick=()=>{if(mode!=='play'||game!=='free'||b.phase!=='play')return;snd.unlock();pad.drop();down=null;b=freeShot({...b,grab:null});};
-$('saveStrip').onclick=async()=>{const how=await shareImage(stripPicture(),{name:'face-shift-strip.png'});const el=$('saveStrip');el.dataset.saved=how;el.textContent=t(how==='shared'?'stripShared':how==='saved'?'stripSaved':how==='cancelled'?'saveStrip':'stripFailed');setTimeout(()=>{el.textContent=t('saveStrip');},2000);rec.event('strip-saved',{how,mode:game});};$('again').onclick=()=>start(game==='encore'?'booth':game);$('restart').onclick=()=>start();$('pause').onclick=pause;$('resume').onclick=resume;
+$('shutter').onclick=()=>{if(mode!=='play'||game!=='free'||b.phase!=='play')return;snd.unlock();pad.drop();down=null;const n=b.shots.length;b=freeShot({...b,grab:null});if(b.shots.length===n)return;
+ const shot=b.shots[n],sp=faceSpots()[0];buzz(25);flash=1;shake=calm?0:5;burst(sp.x,sp.y,26);snd.noise(.065,.07,2200);tone(880,.18,.06);strip.push({...shot,at:clock});rec.event('free-snap',{name:shot.name,score:shot.points});};
+$('shutter').addEventListener('keydown',e=>{if(e.repeat)e.preventDefault();}); // a held Enter or Space is one photo
+// One answer at a time: a share that finishes after another card, or another tap, has come is ignored; a closed sheet sends nothing.
+let saveTurn=0,saveTimer=0,cardTurn=0;
+$('saveStrip').onclick=async()=>{const turn=++saveTurn,card=cardTurn,from=game,el=$('saveStrip');const how=await shareImage(stripPicture(),{name:'face-shift-strip.png'});if(turn!==saveTurn||card!==cardTurn||mode!=='end')return;
+ el.dataset.saved=how;clearTimeout(saveTimer);el.textContent=t(how==='shared'?'stripShared':how==='saved'?'stripSaved':how==='cancelled'?'saveStrip':'stripFailed');saveTimer=setTimeout(()=>{if(card===cardTurn)el.textContent=t('saveStrip');},2000);if(how==='shared'||how==='saved')rec.event('strip-saved',{how,mode:from});};$('again').onclick=()=>start(game==='encore'?'booth':game);$('restart').onclick=()=>start();$('pause').onclick=pause;$('resume').onclick=resume;
 for(const id of ['toMenu','endMenu'])$(id).onclick=()=>{runEnd('quit');pending=false;coldBar(false);snd.release();tap();resetInput();show('menu');};
 function soundText(){$('sound').textContent=t(save.sound?'soundOn':'soundOff');mus.draw();}
 $('sound').onclick=()=>{save.sound=!save.sound;soundSet=true;store();soundText();if(save.sound)tap();};
 function menuText(){$('albumOpen').textContent=t('album',{n:Object.keys(album).length,m:SITTERS.length});$('encoreMenu').hidden=!(boothSave.runs>0||boothSave.encore);$('encoreMenu').textContent=t('encore');const best=dailyBest(today());$('dailyLine').textContent=best===null?t('dailyNone'):t('dailyBest',{n:best});}
-function endCard(won){dayButton.show(game==='daily');tomorrow('#end .card',{on:game==='daily',zone:'utc',day:b?.day??'',lang});const booth=game!=='classic';$('stars').classList.toggle('line',booth);$('end-eyebrow').textContent=t(booth?'strip':'contact');$('end-title').textContent=booth?t(game==='daily'?'dailyDone':game==='encore'?'encoreDone':game==='free'?'freeDone':'boothDone'):t(won?'won':'lost');$('encore').hidden=game==='classic'||game==='daily'||game==='free';$('encore').textContent=t(game==='encore'?'encoreAgain':'encore');$('again').textContent=t(game==='encore'?'boothAgain':'again');
+function endCard(won){cardTurn++;clearTimeout(saveTimer);delete $('saveStrip').dataset.saved;dayButton.show(game==='daily');tomorrow('#end .card',{on:game==='daily',zone:'utc',day:b?.day??'',lang});const booth=game!=='classic';$('stars').classList.toggle('line',booth);$('end-eyebrow').textContent=t(booth?'strip':'contact');$('end-title').textContent=booth?t(game==='daily'?'dailyDone':game==='encore'?'encoreDone':game==='free'?'freeDone':'boothDone'):t(won?'won':'lost');$('encore').hidden=game==='classic'||game==='daily'||game==='free';$('encore').textContent=t(game==='encore'?'encoreAgain':'encore');$('again').textContent=t(game==='encore'?'boothAgain':'again');
  $('albumLine').textContent=!booth||game==='free'?'':assisted?t('assistedNote'):freshNames.length?t(freshNames.length>3?'albumMore':'albumNew',{names:freshNames.slice(0,3).map(n=>t('face.'+n)).join(', '),n:freshNames.length-3}):t('albumHas',{n:Object.keys(album).length,m:SITTERS.length});$('saveStrip').hidden=!booth||b.shots.every(sh=>sh.missed);$('saveStrip').textContent=t('saveStrip');
- if(game==='free'){$('end-score').textContent='';$('stats').textContent=t('statsFree',{names:b.shots.map(sh=>t('face.'+sh.name)).join(', ')});$('stars').textContent='';}
+ if(game==='free'){$('end-score').textContent='';$('stats').textContent=t('statsFree',{names:b.shots.map(sh=>sh.name?t('face.'+sh.name):'?').join(', ')});$('stars').textContent='';}
  else if(booth){$('end-score').textContent=String(b.score);$('stats').textContent=game==='encore'?t(b.missed<ENCORE_LIVES?'statsEncoreClear':'statsEncore',{n:b.shots.filter(x=>!x.missed).length,b:boothSave.encore??b.score}):t('statsBooth',{n:b.shots.filter(x=>!x.missed).length,miss:b.missed,b:game==='daily'?dailyBest(b.day)??b.score:boothSave.best});$('stars').textContent=t('streak',{n:b.bestStreak});}
  else{$('end-score').textContent=String(total);$('stats').textContent=t('statsClassic',{n:allShots.length,b:save.best});$('stars').textContent=save.stars.map(n=>'★'.repeat(n)+'☆'.repeat(3-n)).join('  ');}
  const empty=booth&&b.shots.every(sh=>sh.missed);
@@ -182,7 +191,7 @@ addEventListener('keydown',e=>{
   return;
  }
  if(b.phase!=='play'||pad.touch)return;
- if(game==='free'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();$('shutter').click();return;}
+ if(game==='free'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();if(!e.repeat)$('shutter').click();return;}
  const k=e.key.toLowerCase(),open=keyOpen(),part=KEY_LETTER[k];
  const twin=(k==='1'||k==='2')&&b.faces.length===2;
  if(!dir&&!part&&k!=='c'&&!twin)return;
@@ -267,7 +276,7 @@ function tickBooth(){
  const shot=b.shots.length>before.shots.length?b.shots[b.shots.length-1]:null;
  if(!before.sneezed&&b.sneezed&&b.phase==='play'){sneezeAt=clock;shake=calm?0:9;buzz(60);snd.noise(.22,.09,1400);tone(620,.12,.04,-380,'sine');const sp=faceSpots(b);spray(L.px,L.py);rec.event('sneeze',{rung:b.ri+1});}
  if(b.targets[b.index]?.mod==='swing'&&b.phase==='play'&&swingSide(b)!==swingSide(before)&&before.phase==='play'){swungAt=clock;tone(440,.1,.035,-160,'sine');setTimeout(()=>{if(mode==='play')tone(330,.12,.035,140,'sine');},90);}
- if(shot&&!shot.missed){buzz(25);flash=1;shake=calm?0:5;const sp=faceSpots(before);burst(sp[0].x,sp[0].y,26);snd.noise(.065,.07,2200);tone(880,.18,.06);if(b.streak>1)tone(520+b.streak*90,.14,.04,160);if(shot.mod==='laugh'){laughAt=clock;[0,1,2,3].forEach(i=>setTimeout(()=>{if(mode==='play')tone(520-i*30,.08,.05,-60,'square');},i*120));}strip.push({...shot,at:clock});coldBar(false);if(game==='free')rec.event('free-snap',{name:shot.name,score:shot.points});else{const q=shot.quality;pop={at:clock,word:t(shot.mod==='laugh'?'gradeLaugh':q>=.75?'grade3':q>=.45?'grade2':'grade1'),points:shot.points,top:shot.mod!=='laugh'&&q>=.75};if(pop.top)setTimeout(()=>{if(mode==='play')tone(1320,.16,.04,180,'sine');},110);if(b.shots.filter(x=>!x.missed).length===1)rec.event('first-photo',{age:shot.age});}}
+ if(shot&&!shot.missed){buzz(25);flash=1;shake=calm?0:5;const sp=faceSpots(before);burst(sp[0].x,sp[0].y,26);snd.noise(.065,.07,2200);tone(880,.18,.06);if(b.streak>1)tone(520+b.streak*90,.14,.04,160);if(shot.mod==='laugh'){laughAt=clock;[0,1,2,3].forEach(i=>setTimeout(()=>{if(mode==='play')tone(520-i*30,.08,.05,-60,'square');},i*120));}strip.push({...shot,at:clock});coldBar(false);if(game!=='free'){const q=shot.quality;pop={at:clock,word:t(shot.mod==='laugh'?'gradeLaugh':q>=.75?'grade3':q>=.45?'grade2':'grade1'),points:shot.points,top:shot.mod!=='laugh'&&q>=.75};if(pop.top)setTimeout(()=>{if(mode==='play')tone(1320,.16,.04,180,'sine');},110);if(b.shots.filter(x=>!x.missed).length===1)rec.event('first-photo',{age:shot.age});}}
  if(shot&&shot.missed){coldBar(false);buzz([40,60,40]);tone(330,.16,.045,-120);setTimeout(()=>{if(mode==='play')tone(220,.22,.045,-80);},150);strip.push({...shot,at:clock});}
  if(before.phase==='photo'&&b.phase!=='photo'&&!calm)boing(.7);
  if(b.results.length>before.results.length){const r=b.results[b.results.length-1];rec.event('rung-cleared',{rung:b.ri+1,kind:r.rung,photos:r.photos,of:r.of,score:r.score});}
@@ -486,7 +495,7 @@ function partGlyph(k,x,y,c){g.save();g.translate(x,y);g.strokeStyle=c;g.fillStyl
  else{g.moveTo(-5,5);g.lineTo(-1,-7);g.lineTo(5,5);g.closePath();g.stroke();}
  g.restore();}
 // The mirror booth (wildcard, 2026-12-22): no sitter. The card shows the sitter your face is nearest to, and your face wears its look.
-function drawFree(state){const unit=L.u,top=L.top,cx=L.px,hx=L.hx,who=lookalike(state.faces[0]),known=who.score>=.4,name=known?who.name:null;
+function drawFree(state){const unit=L.u,top=L.top,cx=L.px,hx=L.hx,who=lookalike(state.faces[0]),known=who.score>=FREE_KNOWN,name=known?who.name:null;
  text(g,t('freeHud',{n:Math.min(FREE_SHOTS,state.shots.length+(state.phase==='photo'?0:1)),m:FREE_SHOTS}),hx,top+30,14,'#bcd4cf','left');
  const py=L.py,pw=112*unit*L.ps,ph=132*unit*L.ps,col=colors[1];
  g.save();g.translate(cx,py);g.rotate(-.045);if(name)photo(g,0,0,pw,ph,{p:FACES[name],dress:lookOf(name)},skinOf(name,col));else{rounded(g,-pw/2,-ph/2,pw,ph,6,'#f6d98f');text(g,'?',0,0,48*unit,'#a9692c');}g.restore();
@@ -519,7 +528,7 @@ function drawAlbum(){const c=$('album'),q=c.getContext('2d');c.width=640;c.heigh
  if(pick.length<=4){c.height=190;c.style.height='95px';}
  pick.forEach((sh,i)=>{const col=i%4,row=Math.floor(i/4);const x=85+col*157+(pick.length<4?(4-pick.length)*78.5:0),y=95+row*190;q.save();q.translate(x,y);q.rotate(((i*7)%5-2)*.025);q.shadowColor='#081f3940';q.shadowBlur=12;q.shadowOffsetY=6;rounded(q,-68,-85,136,170,5,'#fff9eb');q.shadowColor='transparent';rounded(q,-60,-77,120,120,3,'#d5e4d4');const col0=shotColor(sh);face(q,sh.faces.length===2?-24:0,-14,sh.faces.length===2?26:44,sh.faces[0],skinOf(sh.name,col0),{dress:lookOf(sh.name)});if(sh.faces.length===2)face(q,24,-14,26,sh.faces[1],col0);
   if(sh.target){q.fillStyle='#fff9eb';q.beginPath();q.roundRect(26,-80,40,46,3);q.fill();face(q,46,-58,14,sh.target,skinOf(sh.name,col0),{dress:lookOf(sh.name)});}
-  if(sh.mod==='free'){let nm=t('face.'+sh.name),px=20;q.font=`800 ${px}px ui-rounded, Trebuchet MS, sans-serif`;const w=q.measureText(nm).width;if(w>124)px=px*124/w;text(q,nm,0,64,px,'#d35f51');}else text(q,String(sh.points),0,64,22,'#d35f51');q.restore();});}
+  if(sh.mod==='free'){let nm=sh.name?t('face.'+sh.name):'?',px=20;q.font=`800 ${px}px ui-rounded, Trebuchet MS, sans-serif`;const w=q.measureText(nm).width;if(w>124)px=px*124/w;text(q,nm,0,64,px,'#d35f51');}else text(q,String(sh.points),0,64,22,'#d35f51');q.restore();});}
 // The picture the Save button shares: the end card's photos on cream paper with the score. No name, mark or link on it.
 function stripPicture(){const a=$('album'),c=document.createElement('canvas'),q=c.getContext('2d');c.width=640;c.height=a.height+(game==='free'?24:96);q.fillStyle='#f8eedb';q.fillRect(0,0,c.width,c.height);q.drawImage(a,0,12);if(game!=='free')text(q,String(b.score),320,a.height+50,54,'#d35f51');return c;}
 // The album card: every sitter, in the order they were added to the game; a sitter not yet photographed is a blank back.

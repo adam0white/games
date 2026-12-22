@@ -103,7 +103,7 @@ export function encoreRungs(seed) {
 // The mirror booth (2026-12-22, a wildcard): no sitter and no clock. Pull any face; the booth says which sitter it looks
 // like; the shutter (freeShot) takes it as it is; FREE_SHOTS photos make a strip. A mode of its own: no ladder, daily or
 // encore path reads any of this.
-export const FREE_SHOTS = 4;
+export const FREE_SHOTS = 4, FREE_KNOWN = 0.4; // below FREE_KNOWN the booth names nobody: the card shows '?', and the photo keeps no name or costume
 const FREE_RUNG = Object.freeze({ id: 'free', unlock: [...PARAMS], mod: 'free', pool: [], count: 1, tol: 0.2, hold: 1, patience: Infinity });
 // Which named face a face is nearest to (the largest gap over the seven numbers, as the booth judges a copy), and how near: 1 exact, 0 at 0.8 off.
 export function lookalike(face) {
@@ -114,7 +114,7 @@ export function lookalike(face) {
 export function freeShot(state) {
   if (state.mode !== 'free' || state.phase !== 'play' || state.shots.length >= FREE_SHOTS) return state;
   const who = lookalike(state.faces[0]);
-  const shot = { rung: 'free', ri: 0, index: state.shots.length, name: who.name, mod: 'free', points: Math.round(who.score * 100), quality: +who.score.toFixed(3), age: +state.age.toFixed(3), faces: [{ ...state.faces[0] }] };
+  const shot = { rung: 'free', ri: 0, index: state.shots.length, name: who.score >= FREE_KNOWN ? who.name : null, mod: 'free', points: Math.round(who.score * 100), quality: +who.score.toFixed(3), age: +state.age.toFixed(3), faces: [{ ...state.faces[0] }] };
   return { ...state, phase: 'photo', phaseTime: 0, held: 0, shots: [...state.shots, shot] };
 }
 
@@ -390,7 +390,8 @@ function snap(state, quality) {
   const streak = quick ? state.streak + 1 : 0;
   const t = state.targets[state.index];
   const shot = { rung: state.rung.id, ri: state.ri, index: state.index, name: t.name, mod: t.mod, points, quality: +quality.toFixed(3), age: +state.age.toFixed(3),
-    faces: state.faces.map(f => ({ ...f })), target: { ...targetNow(state) }, ...(t.p2 ? { target2: { ...targetNow(state, 1) } } : {}) };
+    faces: state.faces.map(f => ({ ...f })), target: { ...targetNow(state) }, ...(t.p2 ? { target2: { ...targetNow(state, 1) }, name2: t.name2 } : {}),
+    ...(t.mod === 'swing' ? { shown: swingSide(state) ? t.nameAlt : t.name } : {}) };
   // target: the pose the sitter showed at the shutter (a moving or swinging sitter's live pose), as the contact sheet draws it.
   return { ...state, phase: 'photo', phaseTime: 0, score: state.score + points, rungScore: state.rungScore + points, rungPhotos: state.rungPhotos + 1,
     streak, bestStreak: Math.max(state.bestStreak, streak), shots: [...state.shots, shot] };

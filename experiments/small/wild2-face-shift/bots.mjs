@@ -443,6 +443,7 @@ console.log(`PASS: booth, ${SEEDS * 2} seeded climbs of ${RUNGS.length} rungs; 1
 // The mirror booth (2026-12-22): no sitter, no clock; the shutter takes the face as it is; four photos end it.
 {
   const { freeShot, lookalike, FREE_SHOTS, FACES, neutral } = booth;
+  { let n0 = createBooth({ mode: 'free' }); n0 = stepBooth(n0, {}, DT); assert.equal(freeShot(n0).shots[0].name, null, 'a face at rest is photographed with no name and no costume'); }
   for (const [name, p] of Object.entries(FACES)) { const who = lookalike({ ...neutral(), ...p }); assert.equal(who.name, name, `${name} looks like itself`); assert.equal(who.score, 1); }
   assert.ok(lookalike(neutral()).score < 0.4, 'a face at rest looks like nobody in particular');
   let f = createBooth({ mode: 'free', seed: 3 });
@@ -454,11 +455,17 @@ console.log(`PASS: booth, ${SEEDS * 2} seeded climbs of ${RUNGS.length} rungs; 1
     for (let i = 0; i < 30; i++) f = stepBooth(f, { active: true, part: 'head', face: 0, dx: 0.2 * n, dy: 0 }, DT);
     const pulled = { ...f.faces[0] };
     f = freeShot(f); assert.equal(f.shots.length, n); assert.deepEqual(f.shots[n - 1].faces[0], pulled, 'the photo is the face as pulled');
+    if (n === 4) assert.equal(f.shots[3].name, 'wide', 'a head pulled wide is photographed as Wide');
     assert.equal(freeShot(f), f, 'no second photo during the flash');
     for (let i = 0; i < 60; i++) f = stepBooth(f, {}, DT);
     assert.equal(f.phase, n < FREE_SHOTS ? 'play' : 'done');
     if (n < FREE_SHOTS) assert.deepEqual(f.faces[0], pulled, 'the face stays as it was pulled');
   }
   assert.equal(f.score, 0); assert.equal(f.results.length, 0);
+  // Who is on a photo (for the album): both twins, and the mood a swinging sitter showed at the shutter.
+  const c = climb(1, false).state, tw = c.shots.filter(x => x.rung === 'twins' && !x.missed), sw = c.shots.filter(x => x.rung === 'swing' && !x.missed);
+  assert.ok(tw.length && tw.every(x => FACES[x.name] && FACES[x.name2]), 'a twins photo names both sitters');
+  assert.ok(sw.length && sw.every(x => FACES[x.shown]), 'a mood-swing photo names the mood shown');
+  for (const x of sw) { const goal = FACES[x.shown]; for (const k of Object.keys(goal)) assert.ok(Math.abs(x.target[k] - goal[k]) <= 0.1 + 1e-9, `the named mood ${x.shown} is the one photographed (${k})`); }
   console.log('PASS: mirror booth, every sitter is its own lookalike; idle, shutter, four photos, no score.');
 }
