@@ -1,5 +1,6 @@
-import { LEVELS, SHAPES, createPlate, tick, impression, setHandle, dailySpec, freeSpec } from './sim.js';
-import { drawPlate, picture } from './art.js';
+import { LEVELS, SHAPES, createPlate, tick, impression, setHandle, dailySpec, freeSpec, runSpec, RUN_SECONDS } from './sim.js';
+import { drawPlate, picture, thumb } from './art.js';
+import { follow } from '../../kit/feel.js';
 import { t, lang, setLang, apply, langs } from './words.js';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
@@ -12,6 +13,7 @@ import { playZoom } from '../../kit/zoom.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
+import { feedback } from '../../kit/fx.js';
 import { askedDay } from '../../kit/seed.js';
 
 playZoom({ surface: '#plate, #tuner' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -26,6 +28,9 @@ const instruction = document.querySelector('.instruction');
 const key = 'night-saltplate:save';
 const DAILY_KEY = 'night-saltplate:daily';
 const FREE_KEY = 'night-saltplate:free';
+const RUN_KEY = 'night-saltplate:run'; // { v: 1, best, runs }: the print run's best count of prints, and runs finished
+const STREAK_KEY = 'night-saltplate:streak'; // { v: 1, last, run, best, days }: days in a row with the daily figure printed
+const whole = value => Number.isInteger(value) && value > 0 ? value : 0;
 const prefs = readJson(key, {});
 const clearCount = value => Number.isInteger(value) && value >= 0 && value <= LEVELS.length ? value : 0;
 let cleared = clearCount(prefs.cleared);
@@ -43,6 +48,7 @@ let freeShape = shapes.includes(readJson(FREE_KEY, {}).shape) ? readJson(FREE_KE
 const freeSpecs = Object.fromEntries(shapes.map(shape => [shape, freeSpec(shape)]));
 let daily = null;
 let mode = 'plates';
+let run = null; // the print run: { seed, index, prints, banked (frames of the figures already printed), nextAt, over }
 let state, drive, active, screen, lastTime, debt = 0, needsPaint = true;
 let introStart = 0, litStart = -1, lockRung = -10, pictures = 0;
 const pitch = (value = drive) => Math.round(110 + 330 * value);
@@ -59,7 +65,8 @@ function speakPitch() {
 // ---------- sound ----------
 // The tuned tone is a bowed voice (a fundamental and a few harmonics through a soft low-pass), so a
 // phone speaker that cannot play 110 Hz still gives its pitch. A second voice holds the drone.
-let voice, drone, master;
+let voice, drone, master, hiss;
+let sing = 0, motion = 0, voiceTick = 0;
 function makeVoice(ac, wave, out) {
   const osc = ac.createOscillator();
   const filter = ac.createBiquadFilter();
@@ -86,20 +93,44 @@ const audio = sound({ on: () => audible, setup(ac) {
   master.connect(ac.destination);
   voice = makeVoice(ac, wave, master);
   drone = makeVoice(ac, wave, master);
+  // The salt itself: a hiss that follows how fast the grains are moving, so a figure forming is heard to settle.
+  const buffer = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), data = buffer.getChannelData(0);
+  for (let i = 0, n = 1; i < data.length; i++) { n = (n * 16807) % 2147483647; data[i] = n / 1073741823.5 - 1; }
+  const grit = ac.createBufferSource(), band = ac.createBiquadFilter();
+  grit.buffer = buffer; grit.loop = true;
+  band.type = 'bandpass'; band.frequency.value = 5200; band.Q.value = 0.7;
+  hiss = ac.createGain();
+  hiss.gain.value = 0;
+  grit.connect(band).connect(hiss).connect(master);
+  grit.start();
 } });
 function setVoice(v, hz, level) {
   const now = audio.ctx.currentTime;
   v.osc.frequency.setTargetAtTime(hz, now, 0.045);
-  v.filter.frequency.setTargetAtTime(Math.min(3600, hz * 7), now, 0.05);
+  v.filter.frequency.setTargetAtTime(Math.min(4200, hz * (v === voice ? 6 + 5 * sing : 7)), now, 0.05);
   v.depth.gain.setTargetAtTime(hz * 0.004, now, 0.2);
   v.gain.gain.setTargetAtTime(level, now, level ? 0.06 : 0.04);
 }
 function ring() {
   if (!audio.ctx || !voice) return;
   const on = active && audible && screen === 'play';
-  setVoice(voice, pitch(), on ? 0.05 : 0);
+  // The voice opens and swells a little as the figure forms (`sing` follows the Impression meter): the plate is heard to answer.
+  setVoice(voice, pitch(), on ? 0.045 + 0.03 * sing : 0);
   const spec = state.spec;
   setVoice(drone, 110 + 330 * (spec.droneDrive ?? 0), on && spec.drone !== undefined ? 0.03 : 0);
+  hiss.gain.setTargetAtTime(on ? Math.max(0, Math.min(0.05, (motion - 0.0006) * 9)) : 0, audio.ctx.currentTime, 0.07);
+}
+// How far the grains moved this frame (a sample of them, mean per grain, in plate widths). Read only: the sim is not touched.
+const before = new Float32Array(2 * 128);
+function saltMotion(fresh = false) {
+  const grains = state.grains;
+  let sum = 0, count = 0;
+  for (let i = 0, k = 0; i < grains.length && k < before.length; i += 6, k += 2) {
+    const grain = grains[i];
+    if (!grain.gone && !fresh) { sum += Math.abs(grain.x - before[k]) + Math.abs(grain.y - before[k + 1]); count++; }
+    before[k] = grain.x; before[k + 1] = grain.y;
+  }
+  return count ? sum / count : 0;
 }
 // The plate's own ring: inharmonic partials, as a struck plate has, when a figure locks in.
 function plateRing(hz) {
@@ -122,6 +153,23 @@ function dailyRecord() {
   const saved = readJson(DAILY_KEY, {});
   return saved && saved.day === today ? saved : { v: 1, day: today, best: null, tries: 0 };
 }
+
+function runRecord() {
+  const saved = readJson(RUN_KEY, {}) || {};
+  return { v: 1, best: whole(saved.best), runs: whole(saved.runs) };
+}
+function streakRecord() {
+  const saved = readJson(STREAK_KEY, {}) || {};
+  return { v: 1, last: typeof saved.last === 'string' ? saved.last : '', run: whole(saved.run), best: whole(saved.best), days: whole(saved.days) };
+}
+const dayBefore = day => new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10);
+// Days in a row up to today or yesterday (a streak is still alive until today's figure is missed).
+function streakNow(day = askedDay(query.get('date'))) {
+  const streak = streakRecord();
+  return streak.last === day || streak.last === dayBefore(day) ? streak.run : 0;
+}
+// A plate, a daily figure or a print run that has come to its card.
+const finished = () => !!state && (mode === 'run' ? !!run?.over : state.won || state.failed);
 
 // ---------- words ----------
 function settings() {
@@ -146,7 +194,7 @@ function texts() {
   plate.setAttribute('aria-label', t('plateLabel'));
   settings();
   if (state) caption();
-  if (state && (state.won || state.failed)) resultWords();
+  if (finished()) resultWords();
   const cueWords = cueBox?.querySelector('.label'); // the kit copied the label when the cue was made
   if (cueWords) cueWords.textContent = t('hintDrag');
 }
@@ -161,12 +209,20 @@ function caption() {
   if (mode === 'free') {
     byId('number').textContent = t('freeCaption');
     byId('level-name').textContent = t(freeShape);
-    instruction.textContent = t('freeLine');
+    const held = spec.drone !== undefined;
+    instruction.textContent = held ? t('heldLine', { hz: pitch(spec.droneDrive) }) : t('freeLine');
     byId('shape').textContent = t('shapeButton', { shape: t(freeShape) });
+    byId('hold').textContent = t(held ? 'toneLess' : 'toneMore');
+    byId('hold').setAttribute('aria-label', t(held ? 'releaseTone' : 'holdTone'));
+    byId('hold').setAttribute('aria-pressed', String(held));
   } else if (mode === 'daily') {
     byId('number').textContent = t('dailyCaption', { day: today });
     byId('level-name').textContent = specName(spec);
     instruction.textContent = t('dailyLine');
+  } else if (mode === 'run') {
+    byId('number').textContent = t('runCaption', { n: run.prints });
+    byId('level-name').textContent = specName(spec);
+    if (screen !== 'result') instruction.textContent = t('runLine', { s: RUN_SECONDS });
   } else {
     byId('number').textContent = t('plateNumber', { n: two(spec.level), total: two(LEVELS.length) });
     byId('level-name').textContent = specName(spec);
@@ -190,7 +246,7 @@ const show = screens(['paused', 'result', 'chooser'], name => {
   work.dataset.screen = name;
   // A printed or shaken-off plate keeps its card under the pause card and the plate list; Pause stays on the result
   // (2026-12-22, lab-hqr9: it used to vanish there, so sound, language and the plate list could not be reached).
-  const over = name === 'result' || (name !== 'play' && !!(state && (state.won || state.failed)));
+  const over = name === 'result' || (name !== 'play' && finished());
   byId('controls').style.visibility = over ? 'hidden' : '';
   byId('result').classList.toggle('on', over);
   tunePointer = null;
@@ -204,9 +260,12 @@ const show = screens(['paused', 'result', 'chooser'], name => {
 function tools() {
   const open = cleared > 0;
   byId('daily').hidden = !open || mode !== 'plates';
+  // A dot on Daily until today's figure is printed.
+  const kept = readJson(DAILY_KEY, {});
+  byId('daily').classList.toggle('due', !(kept && kept.day === askedDay(query.get('date')) && kept.best !== null));
   byId('free').hidden = !open || mode === 'free';
   byId('home').hidden = mode === 'plates';
-  byId('resalt').hidden = mode !== 'free';
+  byId('resalt').hidden = byId('hold').hidden = mode !== 'free';
   work.dataset.mode = mode;
   // Two gauges or the instrument's buttons share the row with the pitch: its label goes.
   work.classList.toggle('busy', mode !== 'plates' || !!state.spec.shake);
@@ -227,7 +286,8 @@ let runShape = freeShape;
 function runEnd(outcome) {
   if (!runOpen) return;
   runOpen = false;
-  if (runMode === 'free') rec.end(outcome, { mode: runMode, shape: runShape, pictures });
+  if (runMode === 'free') rec.end(outcome, { mode: runMode, shape: runShape, pictures, tones });
+  else if (runMode === 'run') rec.end(outcome, { mode: runMode, prints: run.prints, figures: run.index + 1, plateDrags });
   else rec.end(outcome, { level: state.level, match: Math.round(state.match * 100), grains: state.grains.length, cleared, mode: runMode, plateDrags, ...(runMode === 'daily' ? { day: today } : {}) });
 }
 function runStart() {
@@ -236,17 +296,23 @@ function runStart() {
   runMode = mode;
   runShape = freeShape;
   if (mode === 'free') rec.start({ mode, shape: freeShape, look });
+  else if (mode === 'run') rec.start({ mode, look });
   else rec.start({ level: state.level, look, mode, ...set.snapshot(), ...(mode === 'daily' ? { day: today, figure: state.spec.shape + ':' + state.spec.mode } : {}) });
 }
 
-function start(spec, seed) {
-  if (state) runEnd('quit');
+// keep: the next figure of a print run, or the instrument taking or dropping its second tone. The run that is being
+// recorded goes on, the tuner stays where it is and the plate goes on ringing.
+function start(spec, seed, keep = false) {
+  if (state && !keep) runEnd('quit');
+  const held = keep ? drive : 0, ringing = keep && active;
   state = createPlate(spec, seed);
   state.saltStays = mode === 'plates' && set.get('salt') === 'stays';
   drive = 0;
   active = false;
-  pictures = 0;
-  plateDrags = 0;
+  if (!keep) { pictures = 0; plateDrags = 0; tones = 0; }
+  sing = motion = 0;
+  saltMotion(true);
+  plate.classList.remove('snap');
   ended = null;
   litStart = -1;
   lockRung = -10;
@@ -266,9 +332,13 @@ function start(spec, seed) {
   byId('salt-gauge').hidden = !spec.shake;
   byId('salt-bar').style.transform = 'scaleX(1)';
   byId('salt-gauge').classList.remove('warn');
-  byId('clock').hidden = mode !== 'daily';
-  byId('clock-value').textContent = '0.0';
+  byId('clock').hidden = mode !== 'daily' && mode !== 'run';
+  byId('clock').classList.remove('warn');
+  byId('clock-value').textContent = mode === 'run' ? runLeft().toFixed(1) : '0.0';
+  // Where a print begins on the Impression meter.
+  byId('match-bar').parentElement.style.setProperty('--at', (Math.min(1, spec.threshold) * 100) + '%');
   tools();
+  if (keep) { setDrive(held); active = ringing; }
   show('play');
   caption();
 }
@@ -283,6 +353,70 @@ function beginDaily() {
   daily ??= dailySpec(today);
   const record = dailyRecord();
   start(daily, daily.seed + record.tries);
+}
+// The print run: figure after figure for RUN_SECONDS of ringing, each at a pitch of its own. ?runSeed=<n> fixes the run (checks).
+const runLeft = () => Math.max(0, RUN_SECONDS - (run.banked + (state?.won ? 0 : state?.frames ?? 0)) / 60);
+function beginRun() {
+  mode = 'run';
+  const asked = Number(query.get('runSeed'));
+  run = { seed: Number.isInteger(asked) && asked > 0 ? asked : 1 + Math.floor(Math.random() * 0x7ffffffe), index: 0, prints: 0, banked: 0, nextAt: 0, over: false, tick: 6 };
+  const spec = runSpec(run.seed, 0);
+  start(spec, spec.seed);
+}
+// A figure of the run printed: the plate rings a step higher each time, the salt hops, and the next figure comes on
+// its own (the clock waits meanwhile).
+function runPrinted() {
+  run.prints++;
+  run.banked += state.frames;
+  run.nextAt = performance.now() + (calm.matches ? 450 : 700);
+  litStart = performance.now();
+  rec.event('run-print', { n: run.prints, figure: state.spec.shape + ':' + state.spec.mode, seconds: Math.round(state.t * 10) / 10 });
+  caption();
+  bump(byId('number'));
+  const step = Math.min(12, run.prints - 1);
+  audio.tone(440 * 2 ** (step / 12), 0.5, 0.05, 'triangle');
+  audio.tone(660 * 2 ** (step / 12), 0.7, 0.035, 'triangle');
+  audio.noise(0.2, 0.04, 6500);
+  buzz(30);
+}
+function runNext() {
+  run.nextAt = 0;
+  run.index++;
+  const spec = runSpec(run.seed, run.index);
+  start(spec, spec.seed, true);
+}
+function runOver() {
+  active = false;
+  run.over = true;
+  const record = runRecord(), fresh = run.prints > record.best;
+  record.best = Math.max(record.best, run.prints);
+  record.runs++;
+  writeJson(RUN_KEY, record);
+  rec.event('run-over', { prints: run.prints, best: record.best });
+  runEnd('won');
+  ended = { kind: 'run', prints: run.prints, best: record.best, fresh: fresh && run.prints > 0 };
+  resultWords();
+  result('run');
+  tools();
+  if (ended.fresh) printChord(330); else plateRing(220);
+  buzz([30, 40, 80]);
+}
+// The instrument's second tone (an experiment, 2026-12-22): hold the tone that is sounding and tune another against it.
+// The salt on the plate stays where it is and starts to move to the places both tones leave still.
+let tones = 0;
+function holdTone() {
+  if (mode !== 'free' || screen !== 'play') return;
+  const taking = state.spec.drone === undefined;
+  const { grains, handle } = state;
+  start(taking ? freeSpec(freeShape, drive) : freeSpecs[freeShape], 0x5a17 + shapes.indexOf(freeShape), true);
+  state.grains = grains;
+  state.handle = handle;
+  // The change of tone shakes the settled salt loose, as a retune does (the sim stirs at its next step).
+  state.lastStirDrive = -1;
+  introStart = 0;
+  if (taking) { tones++; audio.unlock(); plateRing(pitch()); }
+  rec.event('second-tone', { on: taking, hz: pitch() });
+  wake();
 }
 function beginFree(shape = freeShape) {
   mode = 'free';
@@ -303,6 +437,14 @@ let ended = null;
 function resultWords() {
   if (!ended) return;
   const { kind, final, seconds, best, hz, grains, salt } = ended;
+  if (kind === 'run') {
+    byId('result-label').textContent = t(ended.fresh ? 'runNewBest' : 'runBest', { n: best });
+    byId('result-title').textContent = t(ended.prints === 1 ? 'runDoneOne' : 'runDone', { n: ended.prints, s: RUN_SECONDS });
+    byId('next').textContent = t('runAgain');
+    byId('replay').textContent = t('back');
+    instruction.textContent = t(ended.prints ? 'runAfter' : 'runNone');
+    return;
+  }
   if (kind === 'failed') {
     byId('result-label').textContent = t('saltLeft') + ' · ' + salt + '%';
     byId('result-title').textContent = t('shookOff');
@@ -316,12 +458,12 @@ function resultWords() {
     byId('result-title').textContent = t('dailyDone', { s: seconds.toFixed(1) });
     byId('next').textContent = t('back');
   } else {
-    byId('result-label').textContent = t('plateNumber', { n: two(state.level), total: two(LEVELS.length) });
+    byId('result-label').textContent = t('printedOf', { n: cleared, total: LEVELS.length });
     byId('result-title').textContent = final ? t('setComplete') : t('printTaken');
     byId('next').textContent = final ? t('again') : t('next');
   }
   byId('replay').textContent = t('reprint');
-  instruction.textContent = t('grainsLine', { hz, grains });
+  instruction.textContent = t('grainsLine', { hz, grains }) + (kind === 'daily' && ended.streak > 1 ? ' ' + t('streak', { n: ended.streak }) : '');
 }
 function finish() {
   active = false;
@@ -333,9 +475,18 @@ function finish() {
     record.best = record.best === null ? seconds : Math.min(record.best, seconds);
     record.tries++;
     writeJson(DAILY_KEY, record);
-    rec.event('daily-printed', { day: today, seconds });
+    // Days in a row: counted once a day, at the day's first print.
+    const streak = streakRecord();
+    if (streak.last !== today) {
+      streak.run = streak.last === dayBefore(today) ? streak.run + 1 : 1;
+      streak.last = today;
+      streak.best = Math.max(streak.best, streak.run);
+      streak.days++;
+      writeJson(STREAK_KEY, streak);
+    }
+    rec.event('daily-printed', { day: today, seconds, streak: streak.run });
     runEnd('won');
-    ended = { kind: 'daily', seconds, best: record.best, ...shown };
+    ended = { kind: 'daily', seconds, best: record.best, streak: streak.last === today ? streak.run : 0, ...shown };
   } else {
     cleared = Math.max(cleared, state.level);
     save();
@@ -370,7 +521,7 @@ function pauseAsked() {
 }
 function resume() {
   if (screen !== 'paused') return;
-  if (state.won || state.failed) { show('result'); audio.release(); return; }
+  if (finished()) { show('result'); audio.release(); return; }
   show('play');
   audio.release();
   // Sound turned on while paused: a plate already ringing starts its voice now, not at the next touch (F17).
@@ -509,7 +660,8 @@ byId('salt-stays').addEventListener('click', () => {
 byId('sound').addEventListener('click', () => { audible = !audible; settings(); save(); });
 byId('lang').addEventListener('click', () => { setLang(lang() === 'tr' ? 'en' : 'tr'); texts(); });
 function restartCurrent() {
-  if (mode === 'daily') beginDaily();
+  if (mode === 'run') beginRun();
+  else if (mode === 'daily') beginDaily();
   else if (mode === 'free') beginFree();
   else begin(state.level);
 }
@@ -532,11 +684,13 @@ byId('next').addEventListener('click', () => {
     if (finger) { setHandle(state, ...finger); reportPosition(); }
     return;
   }
+  if (mode === 'run') return beginRun();
   if (mode === 'daily') return begin(cleared % LEVELS.length + 1);
   begin(state.level % LEVELS.length + 1);
 });
 byId('replay').addEventListener('click', () => {
   if (resultCard.dataset.kind === 'failed') return openChooser();
+  if (mode === 'run') return begin(cleared % LEVELS.length + 1);
   restartCurrent();
 });
 byId('share').addEventListener('click', () => sharePicture());
@@ -545,6 +699,8 @@ byId('free').addEventListener('click', () => beginFree());
 byId('home').addEventListener('click', () => begin(cleared % LEVELS.length + 1));
 byId('shape').addEventListener('click', () => beginFree(shapes[(shapes.indexOf(freeShape) + 1) % shapes.length]));
 byId('resalt').addEventListener('click', () => beginFree());
+byId('hold').addEventListener('click', holdTone);
+byId('to-run').addEventListener('click', () => { if (cleared >= RUN_OPENS) { audio.release(); beginRun(); } });
 byId('picture').addEventListener('click', () => sharePicture());
 byId('number').addEventListener('click', () => { if (mode === 'plates') openChooser(); });
 byId('to-plates').addEventListener('click', () => openChooser());
@@ -552,23 +708,36 @@ byId('to-plates').addEventListener('click', () => openChooser());
 // a printed or shaken-off plate keeps its result card (review 2026-12-07, F5).
 let chooserFrom = 'play';
 byId('chooser-close').addEventListener('click', () => {
-  const back = chooserFrom === 'paused' ? 'paused' : state.won || state.failed ? 'result' : 'play';
+  const back = chooserFrom === 'paused' ? 'paused' : finished() ? 'result' : 'play';
   show(back);
   if (back === 'paused') byId('to-plates').focus({ preventScroll: true });
   else audio.release();
 });
 
+// The print run opens once the six square plates are printed.
+const RUN_OPENS = 6;
+let figures = [];
 function openChooser() {
   if (screen !== 'chooser') chooserFrom = screen;
   const list = byId('plate-list');
   list.replaceChildren();
+  figures = [];
+  const record = runRecord(), locked = cleared < RUN_OPENS;
+  byId('to-run').disabled = locked;
+  byId('to-run').textContent = locked ? t('runLocked', { n: two(RUN_OPENS) }) : record.best ? t('runButtonBest', { n: record.best }) : t('runButton');
+  const days = streakNow();
+  byId('chooser-count').textContent = t('printedOf', { n: cleared, total: LEVELS.length }) + (days > 1 ? ' · ' + t('streak', { n: days }).replace(/\.$/, '') : '');
   LEVELS.forEach((spec, index) => {
     const button = document.createElement('button');
     button.className = 'pick' + (index < cleared ? ' done' : '');
     button.disabled = index > cleared;
-    button.innerHTML = '<span class="mono"></span><span class="nm"></span>';
+    button.innerHTML = '<span class="mono"></span><canvas class="fig" width="88" height="88" aria-hidden="true"></canvas><span class="nm"></span>';
     button.firstChild.textContent = two(index + 1);
     button.lastChild.textContent = t('name-' + (index + 1));
+    // The gallery: a printed plate shows its figure in salt, the others their bare shape.
+    const figure = button.querySelector('canvas');
+    thumb(figure, spec, look, false);
+    if (index < cleared) figures.push(() => thumb(figure, spec, look, true));
     if (index < cleared) { // printed: a tick to see, the word for a screen reader
       const mark = document.createElement('span');
       mark.className = 'printed';
@@ -582,14 +751,21 @@ function openChooser() {
   });
   audio.hold();
   show('chooser');
-  list.querySelector('button:not([disabled]):last-of-type')?.focus({ preventScroll: true });
+  const current = list.querySelector('button:not([disabled]):last-of-type');
+  current?.focus({ preventScroll: true });
+  current?.scrollIntoView({ block: 'nearest' });
+  // The figures are drawn a few each frame, newest first: a plate's lines are worked out the first time it is shown.
+  const draw = () => { if (screen !== 'chooser') return; figures.pop()?.(); figures.pop()?.(); if (figures.length) requestAnimationFrame(draw); };
+  requestAnimationFrame(draw);
 }
 
 async function sharePicture() {
   const spec = state.spec;
   const name = mode === 'free' ? t(freeShape) : specName(spec);
-  const image = picture(plate, name, pitch() + ' Hz', look);
-  const text = mode === 'daily' && state.won
+  const overRun = mode === 'run' && run.over;
+  const image = picture(plate, overRun ? t('title') : name, overRun ? t('runPicture', { n: run.prints, s: RUN_SECONDS }) : pitch() + ' Hz', look);
+  const text = overRun ? t('shareRun', { n: run.prints, s: RUN_SECONDS })
+    : mode === 'daily' && state.won
     ? t('shareDaily', { day: today, name, s: state.t.toFixed(1) })
     : t('shareText', { name, hz: pitch() });
   const how = await shareImage(image, { name: 'saltplate-' + (spec.id || 'plate') + '.png', text });
@@ -645,9 +821,16 @@ new ResizeObserver(resize).observe(plate);
 // past the pitch can go back to it; and on phones that can, each tenth of impression gained is a small tick in the hand.
 let warm = { best: 0, at: 0, step: 0 };
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
+// The meter warms as the figure forms: slate when cold, red on the way, gold from the mark where a print begins.
+const WARMTH = [[108, 127, 120], [164, 59, 33], [217, 165, 49]];
+function warmth(m, at) {
+  const u = Math.max(0, Math.min(1, m / Math.max(0.01, at))) * 2, k = Math.min(1, Math.floor(u)), f = Math.min(1, u - k);
+  return 'rgb(' + WARMTH[k].map((from, i) => Math.round(from + (WARMTH[k + 1][i] - from) * f)).join(',') + ')';
+}
 function showImpression(m) {
   const bar = byId('match-bar');
   bar.style.transform = 'scaleX(' + m + ')';
+  bar.style.background = warmth(m, Math.min(1, state.spec.threshold));
   const value = String(Math.round(m * 100));
   if (bar.parentElement.getAttribute('aria-valuenow') !== value) bar.parentElement.setAttribute('aria-valuenow', value);
   const step = Math.floor(m * 10);
@@ -666,20 +849,38 @@ function frame(now) {
   lastTime = now;
   const begun = performance.now();
   let worked = false;
-  if (screen === 'play' && active) {
+  if (mode === 'run' && run.nextAt && screen === 'play' && now >= run.nextAt) runNext();
+  if (screen === 'play' && active && !(mode === 'run' && state.won)) {
     debt += dt;
+    let moved = 0, ticks = 0;
     while (debt >= 1 / 60) {
       debt -= 1 / 60;
       const was = state.progress;
       tick(state, drive);
+      moved += saltMotion(); ticks++;
       if (was === 0 && state.progress > 0 && state.t - lockRung > 1.5) {
+        // The figure snaps into place: the plate rings, the hand feels it, and the plate gives a small start.
         lockRung = state.t; buzz(25);
         plateRing(pitch());
+        if (!calm.matches) { plate.classList.remove('snap'); void plate.offsetWidth; plate.classList.add('snap'); }
       }
-      if (state.won) { finish(); break; }
+      if (state.won) { if (mode === 'run') runPrinted(); else finish(); break; }
       if (state.failed) { shookOff(); break; }
+      if (mode === 'run' && runLeft() <= 0) { runOver(); break; }
     }
-    showImpression(impression(state, drive));
+    const shown = finished() ? 0 : impression(state, drive);
+    if (!finished()) showImpression(shown);
+    // Sound follows the salt: the hiss by how fast the grains move, the voice by the meter. Set a few times a second.
+    if (ticks) motion = follow(motion, moved / ticks, dt, 14);
+    sing = follow(sing, Math.max(0, Math.min(1, shown / Math.min(1, state.spec.threshold))), dt, 5);
+    if (++voiceTick % 4 === 0 && audio.ctx && voice) ring();
+    if (mode === 'run' && !run.over) {
+      const left = runLeft();
+      byId('clock-value').textContent = left.toFixed(1);
+      byId('clock').classList.toggle('warn', left <= 10);
+      // The last five seconds tick.
+      if (left <= 5 && Math.ceil(left) < run.tick && left > 0) { run.tick = Math.ceil(left); audio.tone(880, 0.05, 0.03); }
+    }
     if (state.spec.shake) {
       byId('salt-bar').style.transform = 'scaleX(' + state.salt + ')';
       // The first grains leaving: the gauge turns red and the plate hisses once.
@@ -748,11 +949,16 @@ const tunerHint = hint(tuner, { kind: 'tap', key: 'night-saltplate:hint', when: 
 const handleHint = hint(plate, { kind: 'drag', key: 'night-saltplate:hint-handle', when: () => screen === 'play' && active && !!state.spec.handle,
   played: false, delay: 3500, reach: 40,
   bottom: () => { const box = plate.getBoundingClientRect(); return innerHeight - box.top - box.height * 0.62; } });
+const { bump } = feedback({ canSound: () => audible });
+// Every button answers a press with a small pulse (none under reduced motion: the kit's rule).
+document.addEventListener('click', event => { const button = event.target.closest?.('button'); if (button && !button.disabled) bump(button); });
+window.saltplateRun = () => run && { ...run, left: runLeft(), target: state.spec.target, best: runRecord().best };
+window.saltplateSound = () => ({ sing, motion, hiss: hiss ? hiss.gain.value : null });
 window.saltplateState = () => ({
   level: state.level, screen, drive, active: active && screen === 'play', t: state.t,
   match: state.match, progress: state.progress, won: state.won, look, sound: audible, cleared,
   mode, handle: state.handle ? [...state.handle] : null, failed: !!state.failed, salt: state.salt ?? 1, lang: lang(),
-  hz: pitch(), plateDrags,
+  hz: pitch(), plateDrags, target: state.spec.target, held: state.spec.droneDrive ?? null, streak: streakNow(), day: today,
 });
 window.saltplateCue = () => dragHint.shown;
 window.saltplatePerf = () => {

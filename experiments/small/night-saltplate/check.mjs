@@ -1,4 +1,4 @@
-// PLAYWRIGHT=<directory containing playwright> fnm exec --using=26.12.0 node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester]
+// PLAYWRIGHT=<directory containing playwright> fnm exec --using=26.12.0 node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester|polish]
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -37,7 +37,7 @@ const types = {
 };
 
 assert.ok(!process.argv[2] || profiles.some(({ name }) => name === process.argv[2]), 'unknown browser');
-assert.ok(!process.argv[3] || ['run', 'recording', 'extras', 'tester'].includes(process.argv[3]), 'unknown part: ' + process.argv[3]);
+assert.ok(!process.argv[3] || ['run', 'recording', 'extras', 'tester', 'polish'].includes(process.argv[3]), 'unknown part: ' + process.argv[3]);
 await mkdir(shots, { recursive: true });
 
 const server = createServer(async (request, response) => {
@@ -300,7 +300,8 @@ async function clear(page, level, marker = false) {
   const result = await waitFor(page, s => s?.screen === 'result', `plate ${level} clears from one touch`, marker ? 59000 : 15000);
   const wallSeconds = (performance.now() - start) / 1000;
   assert.ok(result.won, `plate ${level} reports a win`);
-  assert.equal(await page.textContent('#result-label'), await page.textContent('#number'), 'the print names its plate');
+  // 2026-12-22: the card counts the plates printed ("Plate 02 / 18" beside the seal read as a score to a tester).
+  assert.equal(await page.textContent('#result-label'), `Printed ${(await state(page)).cleared} of ${LEVELS.length}`, 'the print says how many plates are printed');
   assert.ok(result.cleared >= level, `plate ${level} is saved as cleared`);
   if (marker) assert.ok(wallSeconds < 60, 'first visible notch leads to a clear in under 60 wall seconds');
   assert.ok(await page.locator('#result.on').isVisible(), 'kit result is visible');
@@ -840,6 +841,292 @@ async function testerFeatures({ name, engine, device }) {
   }
 }
 
+// Polish round, 2026-12-22: keys typed in a field, reduced motion, the daily on a page left open past 00:00 UTC, the
+// warming Impression meter, the gallery, days in a row, the print run, the instrument's second tone, the salt's sound.
+async function polish({ name, engine, device }) {
+  const browser = await engine.launch({ headless: true, timeout: 30000 });
+  try {
+    const open = async (options = {}, { cleared = 18, sound = false, query = '', storage = {} } = {}) => {
+      const context = await browser.newContext({ ...devices[device], serviceWorkers: 'block', ...options });
+      const page = await context.newPage();
+      page.setDefaultTimeout(6000);
+      page.setDefaultNavigationTimeout(15000);
+      const audit = await attachAudit(context, page);
+      if (name === 'webkit') await wakeDisplay(page);
+      await page.goto(withAgent(url));
+      await page.evaluate(([save, more]) => { localStorage.setItem('night-saltplate:save', save); for (const [key, value] of Object.entries(more)) localStorage.setItem(key, value); },
+        [JSON.stringify({ v: 1, cleared, look: 'blue', sound }), storage]);
+      await page.goto(withAgent(url + query));
+      await waitFor(page, s => s?.screen === 'play', 'the page opens on a plate');
+      return { context, page, ...audit };
+    };
+    const old = ['night-saltplate:save', 'night-saltplate:daily', 'night-saltplate:free'];
+    const kept = page => page.evaluate(keys => keys.map(key => localStorage.getItem(key)), old);
+    const tap = async (page, fraction) => { const point = await tunerPoint(page, fraction); await page.touchscreen.tap(point.x, point.y); };
+    const clean = ({ errors, unexpected }) => { assert.deepEqual(unexpected, [], 'no external requests'); assert.deepEqual(errors, [], 'no browser errors'); };
+
+    // ---- one page: keys, meter, gallery, print run ----
+    let a = await open({}, { cleared: 2, query: '?runSeed=5' });
+    let page = a.page;
+    await step('a key typed in a field is text: it tunes nothing, pauses nothing and keeps its own action', async () => {
+      const seen = await page.evaluate(() => {
+        const field = document.createElement('textarea');
+        field.id = 'check-field';
+        document.body.append(field);
+        field.focus();
+        window.checkKeys = [];
+        addEventListener('keydown', event => window.checkKeys.push([event.key, event.defaultPrevented]));
+        return document.activeElement === field;
+      });
+      assert.ok(seen, 'the field has the keys');
+      const before = await state(page);
+      for (const key of ['ArrowRight', 'ArrowUp', 'PageUp', 'p', '-', '=']) await page.keyboard.press(key);
+      const after = await state(page);
+      assert.deepEqual([after.hz, after.screen, after.active], [before.hz, 'play', false], 'the plate is as it was');
+      assert.deepEqual(await page.evaluate(() => window.checkKeys), ['ArrowRight', 'ArrowUp', 'PageUp', 'p', '-', '='].map(key => [key, false]), 'no key was taken from the field');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'check-field', 'the field keeps the focus');
+      assert.equal(await page.inputValue('#check-field'), 'p-=', 'the typed letters are in the field');
+      await page.keyboard.press('Escape');
+      await waitFor(page, s => s?.screen === 'paused', 'Escape still pauses from a field');
+      await page.evaluate(() => document.getElementById('check-field').remove());
+      await page.tap('#resume');
+      await page.keyboard.press('ArrowRight');
+      assert.equal((await waitFor(page, s => s?.active, 'an arrow outside a field tunes')).hz, before.hz + 3);
+    });
+    await step('the Impression meter warms and marks where a print begins', async () => {
+      const meter = () => page.evaluate(() => ({ colour: getComputedStyle(document.getElementById('match-bar')).backgroundColor,
+        at: document.querySelector('.meter.warm').style.getPropertyValue('--at'), mark: document.querySelector('.meter .at').getBoundingClientRect().width }));
+      const cold = await meter();
+      assert.equal(cold.at, LEVELS[2].threshold * 100 + '%', 'the mark is at the plate\'s print threshold');
+      assert.ok(cold.mark >= 1, 'the mark is drawn');
+      await tap(page, LEVELS[2].target);
+      await waitFor(page, s => s?.won, 'plate 3 prints', 9000);
+      const warm = await meter();
+      assert.notEqual(warm.colour, cold.colour, 'the bar changed colour on the way');
+      assert.equal(warm.colour, 'rgb(217, 165, 49)', 'and is gold at a print');
+      assert.equal(await page.textContent('#result-label'), 'Printed 3 of 18', 'the card counts the printed plates');
+    });
+    await step('the plate list is a gallery, and the print run waits for plate 6', async () => {
+      await page.tap('#pause');
+      await page.tap('#to-plates');
+      await waitFor(page, s => s?.screen === 'chooser', 'the plate list opens');
+      await page.waitForTimeout(400);
+      const tiles = await page.locator('#plate-list button').evaluateAll(buttons => buttons.map(button => {
+        const canvas = button.querySelector('canvas'), data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        let salt = 0, any = 0;
+        for (let i = 0; i < data.length; i += 4) { if (data[i + 3] > 0) any++; if (data[i + 3] > 200 && data[i] > 230 && data[i + 1] > 220) salt++; }
+        return [any > 500, salt > 60];
+      }));
+      assert.deepEqual(tiles.map(([shape]) => shape), LEVELS.map(() => true), 'every plate shows its shape');
+      assert.deepEqual(tiles.map(([, figure]) => figure), LEVELS.map((_, i) => i < 3), 'only the three printed plates show their figure in salt');
+      assert.equal(await page.textContent('#chooser-count'), 'Printed 3 of 18');
+      assert.ok(await page.locator('#to-run').isDisabled(), 'the print run is closed before plate 6');
+      assert.match(await page.textContent('#to-run'), /after plate 06/);
+      const card = await page.locator('#chooser .card').boundingBox(), view = page.viewportSize();
+      assert.ok(card.y >= 0 && card.y + card.height <= view.height && card.x >= 0 && card.x + card.width <= view.width, 'the gallery card is on the screen: ' + JSON.stringify(card));
+      await page.setViewportSize({ width: 360, height: 640 });
+      await page.evaluate(() => document.getElementById('lang').click());
+      await page.tap('#chooser-close'); await page.tap('#to-plates');
+      const small = await page.locator('#chooser .card').boundingBox();
+      assert.ok(small.y >= 0 && small.y + small.height <= 640, 'and in Turkish at 360 x 640: ' + JSON.stringify(small));
+      const spill = await page.locator('#plate-list button, #chooser .actions button').evaluateAll(buttons => buttons.filter(b => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map(b => b.textContent));
+      assert.deepEqual(spill, [], 'no tile\'s words spill in Turkish');
+      await screenshot(page, name, 'polish-gallery-tr');
+      await page.evaluate(() => { document.getElementById('lang').click(); localStorage.removeItem('kit:lang'); });
+      await page.setViewportSize(view);
+    });
+    await a.context.close();
+
+    a = await open({}, { cleared: 18, query: '?runSeed=5', storage: { 'night-saltplate:daily': JSON.stringify({ v: 1, day: '2026-11-30', best: 4.2, tries: 1 }) } });
+    page = a.page;
+    const before = await kept(page);
+    await step('the print run: figure after figure at pitches of their own, a best count, no old key touched', async () => {
+      await page.tap('#number');
+      await waitFor(page, s => s?.screen === 'chooser', 'the plate list opens');
+      assert.equal(await page.textContent('#to-run'), 'Print run');
+      await page.tap('#to-run');
+      const first = await waitFor(page, s => s?.mode === 'run' && s.screen === 'play', 'the run opens on its first figure');
+      assert.equal(first.active, false, 'the clock waits for the first touch');
+      assert.equal(await page.textContent('#clock-value'), '90.0');
+      const figures = [];
+      for (let n = 1; n <= 3; n++) {
+        const now = await page.evaluate(() => ({ ...window.saltplateRun(), name: document.getElementById('level-name').textContent }));
+        figures.push(now.name);
+        assert.equal(now.index, n - 1, 'figure ' + n);
+        await tap(page, now.target);
+        await page.waitForFunction(n => window.saltplateRun().prints === n, n, { timeout: 9000 });
+        const at = (await state(page)).drive;
+        assert.match(await page.textContent('#number'), new RegExp(`Print run · ${n} printed`), 'the caption counts the prints');
+        await page.waitForFunction(n => window.saltplateRun().index === n && !window.saltplateState().won, n, { timeout: 3000 });
+        const next = await state(page);
+        assert.ok(next.drive === at && Math.abs(at - now.target) < 0.01 && next.active, 'the tuner keeps its place and the plate goes on ringing: ' + JSON.stringify([next.drive, at, now.target, next.active]));
+      }
+      assert.ok(figures[0] !== figures[1] && figures[1] !== figures[2], 'no figure twice in a row: ' + figures.join(', '));
+      await fits(page, 'the print run');
+      await screenshot(page, name, 'polish-run');
+      // Pause holds the clock.
+      await page.tap('#pause');
+      const held = await page.evaluate(() => window.saltplateRun().left);
+      await page.waitForTimeout(700);
+      assert.equal(await page.evaluate(() => window.saltplateRun().left), held, 'the clock waits while paused');
+      await page.tap('#resume');
+      const over = await waitFor(page, s => s?.screen === 'result', 'the run ends when its clock runs out', 110000);
+      assert.equal(over.mode, 'run');
+      assert.equal(await page.locator('#result').getAttribute('data-kind'), 'run');
+      const prints = await page.evaluate(() => window.saltplateRun().prints);
+      assert.ok(prints >= 3, 'three prints or more: ' + prints);
+      assert.equal(await page.textContent('#result-title'), `${prints} prints in 90 s.`);
+      assert.equal(await page.textContent('#result-label'), `New best · ${prints}`);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-saltplate:run'))), { v: 1, best: prints, runs: 1 }, 'the best count is kept under its own key');
+      assert.deepEqual(await kept(page), before, 'the old storage keys are as they were');
+      await checkBounds(page, ['next', 'replay', 'share']);
+      await fits(page, 'the run\'s card');
+      await screenshot(page, name, 'polish-run-over');
+      // Pause over the run's card, and Turkish there.
+      await page.tap('#pause');
+      await waitFor(page, s => s?.screen === 'paused', 'Pause opens over the run\'s card');
+      await page.tap('#lang');
+      await page.tap('#resume');
+      await waitFor(page, s => s?.screen === 'result', 'Resume goes back to the card');
+      assert.equal(await page.textContent('#result-title'), `90 saniyede ${prints} baskı.`);
+      await fits(page, 'the run\'s card in Turkish');
+      await screenshot(page, name, 'polish-run-over-tr');
+      await page.evaluate(() => { document.getElementById('lang').click(); localStorage.removeItem('kit:lang'); });
+      await waitForRuns(a.lab, 'night-saltplate', 1);
+      const record = runRecords(a.lab, 'night-saltplate').filter(r => r.data.start?.mode === 'run').at(-1);
+      assert.equal(record?.data.outcome, 'won');
+      assert.equal(record.data.summary.prints, prints, 'the lab record carries the count');
+      assert.equal(record.data.events.filter(event => event.type === 'run-print').length, prints, 'and each print');
+      await page.tap('#next');
+      const again = await waitFor(page, s => s?.mode === 'run' && s.screen === 'play' && !s.active, 'Run again opens a new run');
+      assert.equal(await page.evaluate(() => window.saltplateRun().prints), 0);
+      await page.tap('#home');
+      await waitFor(page, s => s?.mode === 'plates', 'Plates leaves the run');
+      await page.tap('#number');
+      assert.equal(await page.textContent('#to-run'), `Print run · best ${prints}`, 'the plate list shows the best run');
+      await page.tap('#chooser-close');
+      void again;
+    });
+    clean(a);
+    await a.context.close();
+
+    // ---- the daily: the day on an open page, days in a row ----
+    a = await open({}, { cleared: 18, storage: { 'night-saltplate:streak': JSON.stringify({ v: 1, last: '2026-12-29', run: 2, best: 4, days: 7 }) } });
+    page = a.page;
+    await step('the daily figure follows the UTC day on a page left open, and counts days in a row', async () => {
+      await page.clock.setFixedTime(new Date('2026-12-30T23:59:40Z'));
+      assert.ok(await page.locator('#daily').evaluate(el => el.classList.contains('due')), 'Daily carries its dot before today\'s print');
+      await page.tap('#daily');
+      const first = await waitFor(page, s => s?.mode === 'daily', 'the daily opens');
+      assert.equal(first.day, '2026-12-30');
+      await tap(page, first.target);
+      await waitFor(page, s => s?.screen === 'result' && s.won, 'the daily prints', 15000);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-saltplate:streak'))), { v: 1, last: '2026-12-30', run: 3, best: 4, days: 8 }, 'a third day in a row');
+      assert.match(await page.textContent('.instruction'), /3 days in a row\./, 'the card says so');
+      await fits(page, 'the daily card with a streak');
+      await screenshot(page, name, 'polish-daily-streak');
+      await page.tap('#replay');
+      const second = await waitFor(page, s => s?.mode === 'daily' && s.screen === 'play', 'Reprint');
+      await tap(page, second.target);
+      await waitFor(page, s => s?.screen === 'result' && s.won, 'the daily prints again', 15000);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-saltplate:streak')).run), 3, 'a second print on the same day adds nothing');
+      await page.tap('#next');
+      await waitFor(page, s => s?.mode === 'plates' && s.screen === 'play', 'back to the plates');
+      assert.ok(!(await page.locator('#daily').evaluate(el => el.classList.contains('due'))), 'the dot is gone once today is printed');
+      // Midnight UTC passes with the page open.
+      await page.clock.setFixedTime(new Date('2026-12-31T00:00:20Z'));
+      await page.tap('#daily');
+      const next = await waitFor(page, s => s?.mode === 'daily' && s.screen === 'play', 'the daily opens after midnight');
+      assert.equal(next.day, '2026-12-31', 'it is the new day\'s figure');
+      assert.match(await page.textContent('#number'), /2026-12-31/);
+      assert.ok(Math.abs(next.target - dailySpec('2026-12-31').target) < 1e-9, 'at the new day\'s pitch');
+      await tap(page, next.target);
+      await waitFor(page, s => s?.screen === 'result' && s.won, 'the new day prints', 15000);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-saltplate:streak')).run), 4, 'a fourth day');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night-saltplate:daily')).day), '2026-12-31', 'recorded under the new day');
+    });
+    clean(a);
+    await a.context.close();
+
+    // ---- the instrument's second tone, and the salt's sound ----
+    a = await open({}, { cleared: 18, sound: true });
+    page = a.page;
+    await step('the instrument holds a second tone (experiment)', async () => {
+      await page.tap('#free');
+      await waitFor(page, s => s?.mode === 'free', 'the instrument opens');
+      assert.equal(await page.textContent('#hold'), '+ Tone');
+      await tap(page, 2 / 7);
+      const one = await waitFor(page, s => s?.active, 'the plate rings');
+      await page.tap('#hold');
+      const two = await waitFor(page, s => s?.held !== null, 'the tone is held');
+      assert.ok(Math.abs(two.held - one.drive) < 0.001 && two.active && Math.abs(two.drive - one.drive) < 0.001, 'at the pitch that was sounding, and the plate rings on');
+      assert.deepEqual([await page.textContent('#hold'), await page.locator('#hold').getAttribute('aria-pressed')], ['− Tone', 'true']);
+      assert.ok(await page.locator('#drone-mark').isVisible(), 'the held tone is marked on the rail');
+      assert.match(await page.textContent('.instruction'), /Holding \d+ Hz/);
+      await tap(page, 0.62);
+      await page.waitForTimeout(2500);
+      await fits(page, 'the instrument with a second tone');
+      await checkBounds(page, ['hold', 'resalt', 'home']);
+      await screenshot(page, name, 'polish-second-tone');
+      await page.tap('#hold');
+      const back = await waitFor(page, s => s?.held === null, 'the tone is let go');
+      assert.ok(back.active && back.mode === 'free');
+      assert.ok(!(await page.locator('#drone-mark').isVisible()));
+    });
+    await step('the salt is heard while it moves, the voice follows the meter, and Sound off silences both', async () => {
+      await page.tap('#home');
+      await page.tap('#number');
+      await page.locator('#plate-list button').nth(1).tap();
+      await waitFor(page, s => s?.level === 2 && s.screen === 'play', 'plate 2');
+      await tap(page, LEVELS[1].target);
+      let loud = 0, moved = 0;
+      for (let i = 0; i < 12; i++) { const v = await page.evaluate(() => window.saltplateSound()); loud = Math.max(loud, v.hiss ?? 0); moved = Math.max(moved, v.motion); await page.waitForTimeout(50); }
+      assert.ok(moved > 0.001, 'the grains are moving: ' + moved);
+      assert.ok(loud > 0.003, 'and the hiss is up: ' + loud);
+      await waitFor(page, s => s?.won, 'plate 2 prints', 9000);
+      const end = await page.evaluate(() => window.saltplateSound());
+      assert.ok(end.sing > 0.5, 'the voice opened as the figure formed: ' + end.sing);
+      await page.waitForTimeout(600);
+      assert.ok((await page.evaluate(() => window.saltplateSound())).hiss < 0.002, 'the hiss dies with the print');
+      await page.tap('#replay');
+      await page.tap('#pause'); await page.tap('#sound'); await page.tap('#resume');
+      await tap(page, 0.6);
+      await page.waitForTimeout(400);
+      const off = await page.evaluate(() => window.saltplateSound());
+      assert.ok(off.motion > 0.0005 && off.hiss < 0.0005, 'Sound off: salt moves, no hiss: ' + JSON.stringify(off));
+    });
+    clean(a);
+    await a.context.close();
+
+    // ---- reduced motion ----
+    a = await open({ reducedMotion: 'reduce' }, { cleared: 1 });
+    page = a.page;
+    await step('reduced motion: no start of the plate, no stamp, the salt on the plate at once', async () => {
+      await tap(page, LEVELS[1].target);
+      await waitFor(page, s => s?.progress > 0 || s?.won, 'the figure locks', 9000);
+      assert.ok(!(await page.locator('#plate').evaluate(el => el.classList.contains('snap'))), 'the plate does not start');
+      await waitFor(page, s => s?.screen === 'result', 'plate 2 prints', 9000);
+      assert.equal(await page.locator('#result .seal').evaluate(el => getComputedStyle(el).animationName), 'none', 'the seal is not stamped');
+    });
+    clean(a);
+    await a.context.close();
+    a = await open({}, { cleared: 1 });
+    page = a.page;
+    await step('with motion: the plate starts when the figure locks, and the seal is stamped', async () => {
+      await tap(page, LEVELS[1].target);
+      await waitFor(page, s => s?.progress > 0 || s?.won, 'the figure locks', 9000);
+      assert.ok(await page.locator('#plate').evaluate(el => el.classList.contains('snap')), 'the plate starts');
+      await waitFor(page, s => s?.screen === 'result', 'plate 2 prints', 9000);
+      assert.equal(await page.locator('#result .seal').evaluate(el => getComputedStyle(el).animationName), 'seal-stamp');
+    });
+    clean(a);
+    await a.context.close();
+    console.log(`ok   saltplate ${name}: polish (keys in a field, meter, gallery, print run, daily day and streak, second tone, salt's sound, reduced motion)`);
+  } finally {
+    await browser.close();
+  }
+}
+
 try {
   for (const profile of profiles) {
     if (process.argv[2] && process.argv[2] !== profile.name) continue;
@@ -850,6 +1137,7 @@ try {
       if (!only || only === 'recording') await recording(profile);
       if (!only || only === 'extras') await extras(profile);
       if (!only || only === 'tester') await testerFeatures(profile);
+      if (!only || only === 'polish') await polish(profile);
     } catch (error) {
       process.exitCode = 1;
       console.error(profile.name, error);

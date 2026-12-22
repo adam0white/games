@@ -580,3 +580,27 @@ export function picture(canvas, caption, sub, look) {
   c.fillText(sub, side - 40, side + 86);
   return out;
 }
+
+// A small picture of a plate for the gallery: its bare shape, and once printed its figure in salt.
+export function thumb(canvas, spec, look, printed) {
+  const palette = look === 'oxide' ? PALETTES.oxide : PALETTES.steel;
+  const c = canvas.getContext('2d');
+  const shape = outline(spec.shape ?? 'square');
+  c.setTransform(canvas.width / SIZE, 0, 0, canvas.height / SIZE, 0, 0);
+  c.clearRect(0, 0, SIZE, SIZE);
+  c.fillStyle = palette.plate[1];
+  c.globalAlpha = printed ? 1 : 0.3;
+  c.fill(shape);
+  c.globalAlpha = 1;
+  if (!printed) return;
+  const marked = engraving(spec);
+  c.save();
+  c.clip(shape);
+  c.lineCap = 'round';
+  c.strokeStyle = c.fillStyle = palette.salt[2];
+  c.lineWidth = 13;
+  if (!marked.drone) c.stroke(marked.lines);
+  for (const [x, y] of marked.spots) circle(c, EDGE + x * SPAN, EDGE + y * SPAN, 15, palette.salt[2]);
+  for (const [x, y] of marked.crests) circle(c, EDGE + x * SPAN, EDGE + y * SPAN, 13, palette.powder);
+  c.restore();
+}

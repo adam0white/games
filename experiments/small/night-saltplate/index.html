@@ -26,6 +26,7 @@
           <button id="daily" class="small" data-i18n="daily" hidden>Daily</button>
           <button id="free" class="small" data-i18n="free" hidden>Instrument</button>
           <button id="resalt" class="small" data-i18n="saltAgain" hidden>Salt again</button>
+          <button id="hold" class="small" aria-pressed="false" hidden>+ Tone</button>
         </span>
       </figcaption>
       <div class="stage">
@@ -51,7 +52,7 @@
             <button id="higher" data-i18n-aria="higher">+1</button>
           </div>
           <div class="gauges">
-            <div class="match"><span id="match-label" class="mono" data-i18n="impression">Impression</span><div class="meter" role="meter" aria-labelledby="match-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="match-bar"></span></div></div>
+            <div class="match"><span id="match-label" class="mono" data-i18n="impression">Impression</span><div class="meter warm" role="meter" aria-labelledby="match-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="match-bar"></span><i class="at" aria-hidden="true"></i></div></div>
             <div class="match" id="salt-gauge" hidden><span class="mono" data-i18n="salt">Salt</span><div class="meter salt"><span id="salt-bar"></span></div></div>
             <div class="match" id="clock" hidden><span class="mono" data-i18n="time">Time</span><span class="clock"><span id="clock-value">0.0</span> s</span></div>
             <span id="best" hidden></span>
@@ -84,8 +85,9 @@
   </section>
   <section id="chooser" class="overlay" role="dialog" aria-modal="true" aria-labelledby="chooser-title">
     <div class="card wide"><h2 id="chooser-title" data-i18n="plates">Plates</h2>
+      <span class="mono" id="chooser-count"></span>
       <div id="plate-list" class="plate-list"></div>
-      <button id="chooser-close" data-i18n="close">Close</button>
+      <div class="actions"><button id="to-run">Print run</button><button id="chooser-close" data-i18n="close">Close</button></div>
     </div>
   </section>
   <script type="module" src="./main.js"></script>
