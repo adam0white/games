@@ -1,11 +1,11 @@
-// Spike S3: frame times of the trail painter (/cinderhill/) in emulated phones. Playwright WebKit with the iPhone 13
+// Spike S3: frame times of the trail painter (/cinderhill/painter.html) in emulated phones. Playwright WebKit with the iPhone 13
 // profile and Chromium with the Pixel 7 profile, at 2,000 and 5,000 ants. For each: open the page, draw a trail from
 // the entrance to the nearest food pile, let the ants take it for a few seconds, then sample every frame for a while.
 // Reports frame time (mean, p95), the page's own work per frame, the sim tick, the GPU the browser reports, and the
 // time from a finger lift to the order applying in the sim.
 // This runs on a Mac. An emulated phone is a desktop browser with a phone-sized window, touch and a user agent: the CPU
 // and GPU are the Mac's (or, for headless Chromium, a software renderer). It is not a phone. On a real phone open
-// /cinderhill/?fps=1 for the same numbers on screen.
+// /cinderhill/painter.html?ants=2000&fps=1 for the same numbers on screen.
 // Usage: PLAYWRIGHT=<dir with playwright> node s3.mjs [--seconds=10] [--warm=4] [--ants=2000,5000] [--only=webkit|chromium|chromium-gpu] [--look=ink|ember|field]
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -44,7 +44,7 @@ for (const [name, engine, device, launch] of RUNS) {
   for (const ants of COUNTS) {
     const context = await browser.newContext({ ...device }), page = await context.newPage();
     const errors = []; page.on('pageerror', e => errors.push(String(e)));
-    await page.goto(`${base}/cinderhill/?ants=${ants}&look=${LOOK}&labRunSource=agent`);
+    await page.goto(`${base}/cinderhill/painter.html?ants=${ants}&look=${LOOK}&labRunSource=agent`);
     await page.evaluate(() => localStorage.setItem('cinderhill:hint', '1')); // no first-time help over the sample
     await page.reload();
     await page.waitForFunction(() => window.painter);

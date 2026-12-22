@@ -866,19 +866,29 @@ function draw(now) {
 }
 
 // The nearest animal you can eat, when none is on the screen (tester t1, note #89). null while food is in view.
-function foodOff(p) {
-  const F = me(s), hw = W / zoom / 2, hh = H / zoom / 2; let best = null, near = Infinity;
+function foodOff(p, view) {
+  const F = me(s), hw = W / zoom / 2, hh = H / zoom / 2;
+  let id = null, dx, dy, near = Infinity;
   for (const m of s.mobs) {
     if (powerOf(m) >= F.power) continue;
-    if (Math.abs(m.x - p.x) < hw && Math.abs(m.y - p.y) < hh) return null;
-    const d = Math.hypot(m.x - p.x, m.y - p.y); if (d < near) { near = d; best = m; }
+    const x = m.x - p.x, y = m.y - p.y;
+    const pos = view.me.w === undefined ? null : view.at(m.x, m.y, foodPoint);
+    if (pos ? pos[2] > 0 && pos[0] > 0 && pos[0] < W && pos[1] > 0 && pos[1] < H
+            : Math.abs(x) < hw && Math.abs(y) < hh) return null;
+    const d = Math.hypot(x, y);
+    if (d >= near) continue;
+    near = d; id = m.id;
+    // Behind the camera the projected direction reverses. Keep the ground direction there.
+    if (pos && pos[2] > 0) { dx = pos[0] - view.me.x; dy = pos[1] - view.me.y; }
+    else { dx = x; dy = y; }
   }
-  return best;
+  return id === null ? null : { id, angle: Math.atan2(dy, dx) };
 }
+const foodPoint = [];
 function overlay(edge, p, view) {
   // a green arrow to the nearest food off the screen
-  const food = s.dead ? null : foodOff(p); arrowTo = food ? food.id : null;
-  if (food) edgeArrow(Math.atan2(food.y - p.y, food.x - p.x), '#3fd14a', 1.1);
+  const food = s.dead ? null : foodOff(p, view); arrowTo = food ? food.id : null;
+  if (food) edgeArrow(food.angle, '#3fd14a', 1.1);
   // arrows to hunters off the screen
   for (const m of edge) {
     const a = Math.atan2(m.y - p.y, m.x - p.x), k = Math.min((W / 2 - 22) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - 22) / Math.abs(Math.sin(a) || 1e-6));
@@ -1006,7 +1016,7 @@ function draw3d(now) {
   for (const f of floats) { const [x, y] = R.project(f.x, 24 + f.age * 34, f.y); g.globalAlpha = Math.max(0, 1 - f.age); label(x, y, f.text, f.c || '#ffe23a', size * (f.big || 1)); g.globalAlpha = 1; }
   // where things are on the screen, for the rival's tag and bubble: feet on the ground, number over the head
   const box = (m, M) => { const [x, y, w] = R.project(m.x, 0, m.y), top = R.project(m.x, high(M), m.y)[1]; return { x, y, w, r: M.r * zoom * 1.1, top: top - 4 - size * 2.2 }; };
-  const nm = nemesisMob(s), view = { at: (x, y) => R.project(x, 0, y), me: box(p, F), rival: null };
+  const nm = nemesisMob(s), view = { at: (x, y, out) => R.project(x, 0, y, out), me: box(p, F), rival: null };
   view.me.top += size;
   if (nm) { const v = view.rival = box(nm, FORMS[nm.f]); v.on = v.w > 0 && v.x > -v.r && v.x < W + v.r && v.y > -v.r && v.top < H; } // w <= 0: behind the camera
   overlay(edge, p, view);

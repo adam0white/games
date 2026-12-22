@@ -239,7 +239,7 @@ async function cinderhillOrders(page, { base, until }) {
 
 export const pages = {
   sling: {
-    seeds: saved('sling-save', { v: 1, stars: stars(15), best: 840, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } }, sound: true, look: 'dusk', level: 1, runs: 4 }, 'sling:hint', { 'sling-name': 'seed-check', 'sling-board-id': '11111111-1111-4111-8111-111111111111', 'sling-gardens': JSON.stringify({ v: 1, g: [3, 2, ...Array(22).fill(0)], at: 2 }) }),
+    seeds: saved('sling-save', { v: 1, stars: stars(15), best: 840, days: { '2026-11-20': { seeds: 3, seconds: 19, score: 840 } }, sound: true, look: 'dusk', level: 1, runs: 4 }, 'sling:hint', { 'kit:name': 'shared-check', 'sling-name': 'seed-check', 'sling-board-id': '11111111-1111-4111-8111-111111111111', 'sling-gardens': JSON.stringify({ v: 1, g: [3, 2, ...Array(22).fill(0)], at: 2 }) }),
     saveKey: 'sling-save', changed: { 'sling-save': { runs: 1 } }, sound: '#sound', menu: '#quit', zoom: '#c', // menus zoom, the play surface does not (kit/zoom.js playZoom)
     state: () => { const s = window.slingState?.(); return s && { ...s, t: s.seconds, paused: s.screen === 'paused' }; },
     verify: () => window.slingState().save,
@@ -253,12 +253,19 @@ export const pages = {
     // Today's garden in Turkish, slung with Space until it ends (2026-11-30): the eyebrow follows the result ("Az kaldı"
     // only with two thirds of the patches in bloom), Share today copies a spoiler-free card, the line under it (kit/tomorrow.js) goes to /today/?lang=tr.
     async after(page, { until, sleep, base }) {
-      await page.route('**/lab-api/board/sling-daily', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"rows":[]}' }));
+      const methods = [];
+      await page.route('**/lab-api/board/sling-daily', route => {
+        methods.push(route.request().method());
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"rows":[]}' });
+      });
       await page.goto(`${base}/sling/?lang=tr&hint=0&labRunSource=agent&daily=1`); await until(page, () => window.slingState?.().screen === 'play' && window.slingState().daily, 'today\'s garden', 15000);
       await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
       for (let i = 0; i < 80 && await page.evaluate(() => window.slingState().screen) === 'play'; i++) { await page.keyboard.press(' '); await sleep(400); }
       await until(page, () => window.slingState().screen === 'done', 'today\'s garden ends', 15000);
       const { won, patches } = await page.evaluate(() => { const s = window.slingState().state; return { won: s.status === 'won', patches: s.level.platforms.filter(p => p.target).length }; });
+      assert.ok(methods.every(method => method === 'GET'), 'agent daily never requests a ticket or posts a score');
+      assert.equal(await page.inputValue('#name'), 'seed-check', 'Sling keeps its own name');
+      if (won) assert.ok(await page.isDisabled('#share'), 'automated runs can only read the board');
       const kicker = await page.textContent('#doneKicker');
       if (!won) assert.ok(kicker === 'Az kaldı' || new RegExp(`^${patches} yatağın (\\d+) tanesi çiçekte$`).test(kicker), `the lost eyebrow: ${kicker}`);
       assert.equal(await page.textContent('#shareDay'), 'Bugünü paylaş'); assert.match(await page.textContent('a.kit-tomorrow'), / · Bugünün oyunları →$/);
@@ -414,6 +421,32 @@ export const pages = {
       assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:campaign')), camp, 'tutorial: an unfinished tutorial writes no campaign result');
       await page.click('#again'); await until(page, () => window.game.state().screen === 'play', 'tutorial: again');
       assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival]; }), [true, 0, false], 'tutorial: again starts at step 1 with the rival held');
+      // The original false pass: two yellow trails, a plain tunnel, a diet order and a raid on friendly ground.
+      await page.evaluate(async () => {
+        const { CMD, KIND } = await import('/cinderhill/war/sim.js'), g = window.game;
+        for (let i = 0; i < 2; i++) g.order({ type: CMD.TRAIL, kind: KIND.FORAGE, points: [27, 49] });
+        g.setNest(true);
+        g.order({ type: CMD.DIG, cells: [10, 20] });
+        g.order({ type: CMD.DIET, share: 1 });
+        g.order({ type: CMD.TRAIL, kind: KIND.RAID, points: [39, 60] });
+        g.run(1);
+      });
+      await until(page, () => window.game.tutorial().step === 1, 'tutorial: still needs meat');
+      assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:taught')), null);
+      await page.evaluate(async () => {
+        const { CMD, KIND, ROOM } = await import('/cinderhill/war/sim.js'), g = window.game;
+        g.order({ type: CMD.ROOM, kind: ROOM.REST, cells: [36, 16] });
+        g.setNest(false);
+        g.order({ type: CMD.TRAIL, kind: KIND.FORAGE, points: [45, 66] });
+        g.run(2300);
+      });
+      await until(page, () => window.game.tutorial().step === 5, 'tutorial: soldier hatched, still needs the ford');
+      assert.equal(await page.evaluate(() => window.game.tutorial().rival), false);
+      await page.evaluate(async () => {
+        const { CMD, KIND } = await import('/cinderhill/war/sim.js');
+        window.game.order({ type: CMD.TRAIL, kind: KIND.RAID, points: [79, 28] });
+      });
+      await until(page, () => window.game.tutorial().rival && localStorage.getItem('cinderhill:war:taught') === '1', 'tutorial: the raid on the north ford wakes the rival');
     },
   },
   // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.

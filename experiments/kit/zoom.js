@@ -23,7 +23,7 @@ export function noZoom() {
   document.addEventListener('dblclick', stop, { passive: false });
   let lastEnd = 0;
   document.addEventListener('touchend', e => {
-    const now = e.timeStamp, control = e.target.closest?.('button, a, input, select, textarea, label');
+    const now = e.timeStamp, control = e.target.closest?.('button, a, input, select, textarea, label, summary');
     if (now - lastEnd < 350 && !control && e.cancelable) e.preventDefault(); // the second tap of a double tap
     lastEnd = now;
   }, { passive: false });
@@ -58,7 +58,7 @@ export function playZoom({ surface = 'canvas' } = {}) {
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
   let lastEnd = 0;
   document.addEventListener('touchend', e => {
-    const now = e.timeStamp, control = e.target.closest?.('button, a, input, select, textarea, label');
+    const now = e.timeStamp, control = e.target.closest?.('button, a, input, select, textarea, label, summary');
     if (now - lastEnd < 350 && !control && e.cancelable) e.preventDefault(); // the second tap of a double tap
     lastEnd = now;
   }, { passive: false });

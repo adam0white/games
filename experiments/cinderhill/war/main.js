@@ -5,10 +5,12 @@ import { freePile } from './ai.js';
 import { NetHost, roomLink, roomSeed, roomOptions, roomSim } from './wire.js';
 import { newCode, cleanCode, shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
-import { CMD, KIND, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAILS, PATH_MAX, MAX_PILES, C, TICK_HZ, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
-import { CAMPAIGN, LINEAGE, LOSS_ANTS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
-import { makeGestures } from '../gestures.js';
+import { CMD, KIND, FOOD, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAILS, PATH_MAX, MAX_PILES, C, TICK_HZ, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
+import { CAMPAIGN, LINEAGE, LOSS_ANTS, MAPS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
+import { makeGestures, canvasPointers } from '../gestures.js';
+import { badgeWidth, onBadge, pathPoints, takeStroke } from '../game/trails.js';
 import { GameRenderer, sky } from '../game/gl.js';
+import { pose, project, unproject, moveCamera } from '../game/camera.js';
 import { playZoom } from '../../kit/zoom.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
 import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
@@ -30,6 +32,8 @@ if (PORTAL) $('friends')?.remove();
 const NET = PORTAL ? '' : cleanCode(query.get('room')), NET_BOT = NET && /^[012]$/.test(query.get('bot') ?? '') ? Number(query.get('bot')) : null;
 const NET_BOT_SIDE = query.get('botSide') === '0' ? 0 : 1;
 const ME = NET && query.get('side') === '1' ? 1 : 0, FOE = 1 - ME;
+// A siege ends at dusk in favour of colony 1 (Sim.judge).
+const HOLDER = 1, defending = ME === HOLDER;
 const ROOM_URL = /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(query.get('roomHost') ?? '') ? query.get('roomHost') : 'wss://games-cinderhill.adamwhite.workers.dev';
 
 // ---- recording and settings: every taste choice is a setting with a default, and each change is recorded ----
@@ -37,6 +41,8 @@ const rec = lab('cinderhill', { lang: () => 'en' });
 rec.notice($('menuLab')); rec.toggle($('menuLab')); rec.toggle($('pauseLab'));
 // "More games" to the all-games page on the menu and the dusk card (kit/home.js): a player who came straight here finds the other games.
 hubLink('#menu .card', { lang: () => 'en' }); hubLink('#over .card', { lang: () => 'en' });
+// Both pages record under cinderhill. The lab matches setting event names to keys in the run's start.
+const settingName = id => 'war:' + id;
 const set = settings('cinderhill', {
   rival: { values: ['timid', 'steady', 'bold'], def: 'timid', key: 'cinderhill:war:rival' },
   manners: { values: ['natural', 'sharp'], def: 'natural', key: 'cinderhill:war:manners' },
@@ -57,7 +63,7 @@ const set = settings('cinderhill', {
   visitor: { values: ['comes', 'hungry', 'never'], def: 'comes', key: 'cinderhill:war:visitor' },
   day: { values: ['12', '20', '30'], def: '20', key: 'cinderhill:war:day' },
   falls: { values: ['lean', 'fair', 'rich'], def: 'fair', key: 'cinderhill:war:falls' },
-}, { rec });
+}, { rec: { event: (type, data) => rec.event(type, { ...data, name: settingName(data.name) }) } });
 const LABEL = { manners: 'Rival\'s speed', idle: 'Idle workers', guide: 'First steps', caste: 'Your third caste', rival: 'Rival', view: 'View', light: 'Light', style: 'Style', plants: 'Plants', size: 'Ants', sound: 'Sound', finger: 'One finger', nest: 'The Nest', forks: 'Forks', growth: 'Growth in a mission', home: 'The home hill', visitor: 'The weevil', day: 'High Summer: length', falls: 'High Summer: windfalls' };
 const NAME = { lush: 'Plants', natural: 'Human pace', sharp: 'Instant', warn: 'Tell me', pause: 'Tell me, then pause', quiet: 'Say nothing', once: 'Shown until done once', always: 'Shown every game', off: 'Hidden', full: 'Fills the screen', sheet: 'Slides over the lower half', 12: 'Twelve minutes', 20: 'Twenty minutes', 30: 'Thirty minutes', lean: 'Lean: a third less food falls', fair: 'Fair', rich: 'Rich: half as much again', comes: 'Comes for your stores', hungry: 'Comes hungry, and harder to kill', never: 'Never comes', carried: 'Kept from mission to mission', bare: 'A new hill every mission', mission: 'Grow the hill in each mission', deeds: 'Deeds alone open tools (no growth)', spitter: 'Spitters', warden: 'Wardens', timid: 'Timid', steady: 'Steady', bold: 'Bold', tilt: 'Tilted', top: 'Top down', low: 'Low', cycle: 'Day to dusk', day: 'Day', ember: 'Ember', relief: 'Painted', ink: 'Ink', garden: 'Garden', few: 'None: lighter', 1: 'True size', 1.5: 'Larger', hill: 'Draws from your hill, moves the view elsewhere', draw: 'Always draws', kept: 'Kept for the campaign', free: 'Can be changed between missions', all: 'Music & effects', fx: 'Effects', off: 'Off' };
 const MOOD = { timid: 0, steady: 1, bold: 2 };
@@ -76,7 +82,12 @@ const TEXT = {
   hunt: { sub: 'Open ground. A great beetle on a dead vole. Two hungry hills.', goals: ['First kill it. Then carry forty loads of its meat home before the rival does. The hill that hurt it more starts six loads ahead.', 'It bites whatever comes inside the red ring, two ants at a time, and it never leaves the body. A few soldiers die there for little: raise a dozen in the Nest first, then tap Raid and tap the beetle.', 'When it falls, draw a Forage trail to the body and send most of your workers. Keep soldiers on it: the rival wants the same meat.', 'At dusk, more meat home wins. If the beetle still lives, more harm wins.'], clock: ['Dusk'], won: 'The beetle is yours', end: 'dusk' },
   stones: { sub: 'Four standing stones. Stand by them longer than the rival does.', goals: ['A stone pays a point a second to the colony with more ants beside it. It takes three ants at least.', 'First to 400 points wins. At dusk, more points wins.', 'Draw a raid trail to a stone and your soldiers stand there.', 'Two stones stand on the fords. One stands on each far flank.'], clock: ['Dusk'], won: 'The stones are yours', end: 'dusk' },
   larder: { sub: 'A lean season. Their stores are full. So are yours.', goals: ['Carry ten loads home from the rival\'s store. A load counts when the thief reaches your own store with it.', 'Tap Raid, then tap the rival door. Every soldier goes, and workers go along to carry. The soldiers hold the store while the workers take from it.', 'Half the rival\'s soldiers stand on a ford. Raid while they are away, and mind your own door.', 'At dusk, more loads carried home wins.'], clock: ['Dusk'], won: 'Their larder is yours', end: 'dusk' },
-  narrows: { sub: 'A ridge of stone. One pass. Their queen is frail, and dusk is on her side.', goals: ['Kill the rival queen before dusk. If she lives to see it, you have lost.', 'There is one way through the ridge, and the rich food lies in it.', 'The rival will not march on your hill. It will hold the pass and its own door.', 'Two ways in. Storm the pass: grow, raise soldiers, draw a raid to the rival door. Or go under the ridge: open Nest, pick Tunnel and drag through the clay toward the rival nest, then pick Strike. The ground under the ridge is soft loam: a cell takes half the time and costs no seed. It is the harder way: a long dig, the rival hears it, and its soldiers are at home.'], clock: ['Dusk'], won: 'The ridge is yours', end: 'dusk' },
+  narrows: defending ? {
+    sub: 'A ridge of stone. One pass. Defend your queen until dusk.',
+    goals: ['Keep your queen alive until dusk to win. You can also win by killing the rival queen.',
+      'Guard the pass and your door. Watch for tunnels under the ridge too.'],
+    clock: ['Dusk'], won: 'You held the ridge', end: 'dusk',
+  } : { sub: 'A ridge of stone. One pass. Their queen is frail, and dusk is on her side.', goals: ['Kill the rival queen before dusk. If she lives to see it, you have lost.', 'There is one way through the ridge, and the rich food lies in it.', NET ? 'Guard your own queen too. The rival can raid your hill.' : 'The rival will not march on your hill. It will hold the pass and its own door.', 'Two ways in. Storm the pass: grow, raise soldiers, draw a raid to the rival door. Or go under the ridge: open Nest, pick Tunnel and drag through the clay toward the rival nest, then pick Strike. The ground under the ridge is soft loam: a cell takes half the time and costs no seed. It is the harder way: a long dig, the rival hears it, and its soldiers are at home.'], clock: ['Dusk'], won: 'The ridge is yours', end: 'dusk' },
   wall: { sub: 'A wall of stone, whole. The only way to the other queen is through the clay.', goals: ['Kill the rival queen, or have the larger colony at dusk.', 'No ant can cross the wall. Open Nest, pick Tunnel and drag through the clay toward the rival nest. A tunnel costs nothing to dig.', 'When you are through, pick Strike and tap inside the rival nest. Your soldiers go that way for the queen.', 'The rival digs too, and you will hear it. A Guard post where its tunnel comes in keeps soldiers there to meet it.'], clock: ['Dusk'], won: 'The wall did not save them', end: 'dusk' },
   frost: { sub: 'Autumn. The frost is coming.', goals: ['Half way through, the frost takes all the food outside.', 'In the cold the hill eats four times as fast. Dig stores and fill them with seeds.', 'Have the larger colony at the thaw. A small hill with full stores outlives a big hungry one.', 'Raiders can carry off the rival\'s stores.'], clock: ['Frost', 'Thaw'], won: 'The hill sees the thaw', end: 'the thaw' },
 };
@@ -159,7 +170,7 @@ const longOpts = id => { const m = MISSIONS[id]; if (!m.long) return {}; const d
 const newHost = () => !NET && way === 'quick' ? new Host({ seed, mission: STEPS[0], ...QUICK, ai: { [FOE]: quickMind() } }) : NET ? new NetHost(roomOptions({ code: NET, mission: missionId, bot: NET_BOT, botSide: NET_BOT_SIDE }), { team: ME, onStart: () => netStarted(), onSeats: s => netSeats(s) }) : new Host({ seed, mission: missionId, ...lateOpts(missionId), ...longOpts(missionId), ...(visitorOf(missionId) ? { pest: visitorOf(missionId) } : {}), ...(hillOf(missionId) ? { nests: hillOf(missionId).nests } : {}), ...(sidesOf(missionId) ? { sides: sidesOf(missionId) } : {}), antsBy: startAnts(), traits: traitsNow(), tiers: set.get('growth') !== 'deeds', ai: { [FOE]: MOOD[set.get('rival')] } });
 let host = newHost(), sim = host.sim;
 let shownMenu = 'menu', screen = 'menu', tool = 'trail', nestOpen = false, running = false, speed = 1, lastT = 0;
-const Gs = makeGestures();
+const Gs = makeGestures(), pointers = canvasPointers(dropTouches);
 const L0 = sim.L;
 const doorXY = t => { const c = sim.door[t]; return { x: c % L0.sw + 0.5, y: Math.floor(c / L0.sw) + 0.5 }; };
 const g = (t, k) => sim.cg[t * CG.SIZE + k];
@@ -190,21 +201,9 @@ let homeChip = null; // where the tap target for the way home is drawn in the Ne
 const VIEW = { top: { pitch: 0, fk: 2.2 }, tilt: { pitch: 0.72, fk: 1.7 }, low: { pitch: 1.24, fk: 0.86 } };
 const lens = { ...VIEW.low };
 let nestLift = 0, eye = null, camGoal = null, shake = 0;
-function pose(c = cam) { const f = lens.fk * H, D = f / c.z, s = Math.sin(lens.pitch), co = Math.cos(lens.pitch), y = c.y + nestLift / (c.z * Math.max(0.3, co)); return { ex: c.x, ey: y + D * s, ez: D * co, sin: s, cos: co, f, dist: D }; }
 const zMin = () => Math.min(W / L0.sw, H / L0.sh) * 1.1;
-function clampCam() { cam.z = Math.max(zMin(), Math.min(44, cam.z)); cam.x = Math.max(0, Math.min(L0.sw, cam.x)); cam.y = Math.max(0, Math.min(L0.sh, cam.y)); eye = pose(); }
-function toWorld(sx, sy, h = 0) {
-  const v = eye, qx = (sx - W / 2) / v.f;
-  let qy = (sy - H / 2) / v.f;
-  if (v.sin > 0.05) qy = Math.max(qy, (0.05 - v.cos) / v.sin);
-  const dz = -qy * v.sin - v.cos, t = (h - v.ez) / dz;
-  return { x: v.ex + qx * t, y: v.ey + (qy * v.cos - v.sin) * t };
-}
-function project(v, wx, wy, h = 0) {
-  const dy = wy - v.ey, dh = h - v.ez, zc = -dy * v.sin - dh * v.cos;
-  if (zc < 0.05) return { x: -1e5, y: -1e5, s: 0 };
-  return { x: W / 2 + v.f * (wx - v.ex) / zc, y: H / 2 - v.f * (-dy * v.cos + dh * v.sin) / zc, s: v.f / zc };
-}
+function clampCam() { cam.z = Math.max(zMin(), Math.min(44, cam.z)); cam.x = Math.max(0, Math.min(L0.sw, cam.x)); cam.y = Math.max(0, Math.min(L0.sh, cam.y)); eye = pose(cam, lens, W, H, nestLift); }
+const toWorld = (x, y, h) => unproject(eye, x, y, sim, garden(), h);
 const toScreen = (x, y, h) => project(eye, x, y, h);
 function resize() {
   W = innerWidth; H = innerHeight; dpr = Math.min(dprCap, devicePixelRatio || 1);
@@ -319,7 +318,7 @@ function opening() {
   // Fit the two food colours and the door below the guide and above the controls, using the chosen lens.
   let min = zMin(), max = Math.max(min, Math.min(20, W / 24, H / 32));
   const fits = z => {
-    const view = pose({ ...cam, z });
+    const view = pose({ ...cam, z }, lens, W, H, nestLift);
     return landmarks.every(({ x, y }) => {
       const p = project(view, x, y);
       return p.x >= 32 && p.x <= W - 32 && p.y >= Math.min(200, H / 3) && p.y <= H - 90;
@@ -373,7 +372,10 @@ function growPane() {
   if (can && tier === 0 && sim.tick > 400 && !(nestOpen && $('diet').dataset.tab === 'grow')) once('grow', 'Seeds to spare. Open Nest, then Grow: the queen\'s chamber can be widened.', 4200);
 }
 function startRun() {
-  rec.start({ ...set.snapshot(), ...(NET && MISSIONS[missionId].long ? { day: String(dayLength()) } : {}), caste: camp.caste ?? 'none', way: camp.forks.way ?? 'none', craft: camp.forks.craft ?? 'none', nodes: nodesNow().join('+') || 'none', mode: NET ? 'room' : way === 'quick' ? 'skirmish' : 'war', mission: missionId, ants: sim.cfg.antsBy?.[ME] ?? sim.cfg.ants, road: late(missionId) ? 'late' : camp.forks.road === missionId ? 'first' : 'none', hill: hillOf(missionId)?.from ?? 'new', dug: sim.cfg.nests ? sim.cfg.nests[ME].length / 3 : 0, look: `war:${set.get('view')}/${set.get('light')}/${set.get('style')}`, seed, v: 1 });
+  const snapshot = set.snapshot();
+  if (NET && MISSIONS[missionId].long) snapshot.day = String(dayLength());
+  const choices = Object.fromEntries(Object.entries(snapshot).map(([id, value]) => [settingName(id), value]));
+  rec.start({ ...choices, caste: camp.caste ?? 'none', way: camp.forks.way ?? 'none', craft: camp.forks.craft ?? 'none', nodes: nodesNow().join('+') || 'none', mode: NET ? 'room' : way === 'quick' ? 'skirmish' : 'war', mission: missionId, ants: sim.cfg.antsBy?.[ME] ?? sim.cfg.ants, road: late(missionId) ? 'late' : camp.forks.road === missionId ? 'first' : 'none', hill: hillOf(missionId)?.from ?? 'new', dug: sim.cfg.nests ? sim.cfg.nests[ME].length / 3 : 0, look: `war:${set.get('view')}/${set.get('light')}/${set.get('style')}`, seed, v: 1 });
   runWay = way; marched = false;
   if (runWay === 'quick') host.ai[FOE] = quickMind(); else if (!NET) { host.ai[FOE] = rivalMind(); pickCaste(); } // a room's rules come from its link, not this page's campaign
   running = true; opening(); guideStart(); if (teaching) host.ai[FOE] = null; /* the rival waits for the tutorial */
@@ -481,7 +483,7 @@ $('treeBtn').addEventListener('click', () => { const open = $('tree').hidden; $(
 let freshArmed = false;
 renderPath();
 function toMenu() { dropTouches(); if (running && !NET) { rec.end('left', summary()); running = false; } /* a room's match runs on: the menu's 'Back to the match' returns to it */ document.body.classList.remove('frost'); if (nestOpen) setNest(false); $('toast').classList.remove('on'); setScreen('menu'); renderPath(); }
-function dropTouches() { run(Gs.reset('pause')); strokeW = []; nestDrag = null; if (keyPaint) { keyPaint = false; paint = null; } }
+function dropTouches() { run(Gs.reset('pause')); strokeW = []; nestDrag = nestPinch = paint = null; keyPaint = false; nestPts.clear(); }
 function pauseGame() { if (screen !== 'play') return; dropTouches(); redraw(); setScreen('paused'); snd.hold(); }
 function resume() { if (graphics.blocked() || renderer?.lost) return; $('idlePause').hidden = true; setScreen('play'); lastT = 0; snd.release(); startSong(); }
 function restart(newSeed = true) {
@@ -489,7 +491,7 @@ function restart(newSeed = true) {
   dropTouches();
   if (running) rec.end('restart', summary());
   if (newSeed && !(qSeed > 0)) seed = 1 + Math.floor(Math.random() * 9999);
-  host = newHost(); sim = host.sim; document.body.classList.remove('frost'); roomButtons(); sel = -1; floats = []; pulses = []; heard = []; told.heardAt = 0; beacon = null; parts.length = 0; trailSig = '?'; told.clear(); told.fullAt = told.popAt = told.qAt = 0; builds.clear(); firstTrail = false; danger = 0; setSpeed(1);
+  host = newHost(); sim = host.sim; document.body.classList.remove('frost'); roomButtons(); sel = -1; floats = []; pulses = []; pending = []; heard = []; told.heardAt = 0; beacon = null; parts.length = 0; trailSig = '?'; told.clear(); told.fullAt = told.popAt = told.qAt = 0; builds.clear(); firstTrail = false; danger = 0; setSpeed(1);
   if (tool !== 'trail') setTool('trail'); if (nestOpen) setNest(false);
   uploadTerrain(); uploadAnts(); startRun(); resume();
 }
@@ -568,7 +570,6 @@ for (const b of document.querySelectorAll('#levels [data-level]')) b.addEventLis
 $('erase').addEventListener('click', () => { if (sel < 0) return; order({ type: CMD.ERASE, trail: sel }); sel = -1; routeUntil = 0; tone(260, 0.12, 0.05, 'triangle', -80); setTimeout(hud, 80); });
 
 let preview = null, strokeW = [], pending = [], rallyAt = null;
-function strokeTake(pts) { if (pts.length < strokeW.length) strokeW = []; for (let i = strokeW.length; i < pts.length; i++) { const w = toWorld(pts[i][0], pts[i][1]); strokeW.push([w.x, w.y]); } }
 function trailPoints() {
   const pts = [];
   for (const [wx, wy] of strokeW) { const x = Math.floor(wx), y = Math.floor(wy), l = pts[pts.length - 1]; if (!l || l[0] !== x || l[1] !== y) pts.push([x, y]); }
@@ -588,9 +589,10 @@ function snapEnd(x, y, kind) {
 }
 const trailMid = new Map();
 const ownsTrail = slot => Math.floor(slot / TRAILS) === ME;
+const badgeLabel = s => sim.trDry[s] ? 'dry' : sim.crew[s] >= sim.want[s] ? String(sim.crew[s]) : `${sim.crew[s]}/${sim.want[s]}`;
 function pickTrailAt(sx, sy) {
-  let best = -1, bd = 30 * 30;
-  for (const [k, m] of trailMid) { if (!ownsTrail(k) || !sim.trLive[k]) continue; const p = toScreen(m.x, m.y, 1.6), d = (p.x - sx) ** 2 + (p.y - sy) ** 2; if (d < bd) { bd = d; best = k; } }
+  let best = -1;
+  for (const [k, m] of trailMid) { if (!ownsTrail(k) || !sim.trLive[k]) continue; if (onBadge(toScreen(m.x, m.y, 1.6), sx, sy, badgeLabel(k))) best = k; }
   if (best < 0) {
     // A tap is a short order: Raid sends the soldiers to that spot, Forage sends workers to a food pile under the finger.
     routeUntil = 0;
@@ -611,12 +613,15 @@ function pickTrailAt(sx, sy) {
 }
 function act(a) {
   switch (a.type) {
-    case 'preview': preview = a; strokeTake(a.points); break;
+    case 'preview': preview = a; strokeW = takeStroke(strokeW, a.points, toWorld); break;
     case 'clear': preview = null; break;
-    case 'pan': { const o = toWorld(W / 2, H / 2), w = toWorld(W / 2 + a.dx, H / 2 + a.dy); cam.x -= w.x - o.x; cam.y -= w.y - o.y; camGoal = null; clampCam(); break; }
-    case 'zoom': { const b = toWorld(a.x, a.y); cam.z *= a.f; clampCam(); const c = toWorld(a.x, a.y); cam.x += b.x - c.x; cam.y += b.y - c.y; camGoal = null; clampCam(); break; }
+    case 'pan':
+    case 'zoom':
+      camGoal = null;
+      moveCamera(cam, a, toWorld, clampCam);
+      break;
     case 'order': {
-      strokeTake(a.points);
+      strokeW = takeStroke(strokeW, a.points, toWorld);
       const points = trailPoints(); strokeW = []; if (!points) break;
       const kind = tool === 'raid' ? KIND.RAID : KIND.FORAGE;
       const end = snapEnd(points[points.length - 2], points[points.length - 1], kind);
@@ -647,13 +652,14 @@ function gestureTool(p) {
   if (set.get('finger') === 'hill' && p) { const d = doorXY(ME), q = toScreen(d.x, d.y, 0); if (Math.hypot(q.x - p.x, q.y - p.y) > DOOR_PX) return 'camera'; }
   return 'trail';
 }
-ui.addEventListener('pointerdown', e => { if (screen !== 'play') return;
-  { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
-  if (!Gs.state.stroke) strokeW = []; try { ui.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } { const p = P(e); run(Gs.down(p, gestureTool(p))); }; });
+ui.addEventListener('pointerdown', e => { if (screen !== 'play' || !pointers.begin(ui, e)) return;
+  { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { if (e.isPrimary) dropTouches(); camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
+  if (e.isPrimary || !Gs.state.stroke) strokeW = [];
+  const p = P(e); run(Gs.down(p, gestureTool(p)));
+});
 ui.addEventListener('pointermove', e => { if (screen === 'play') run(Gs.move(P(e))); });
-ui.addEventListener('pointerup', e => { if (screen === 'play') run(Gs.move(P(e))); run(Gs.up(P(e))); });
-ui.addEventListener('pointercancel', e => run(Gs.cancel(e.pointerId, 'pointercancel')));
-ui.addEventListener('lostpointercapture', e => run(Gs.cancel(e.pointerId, 'lostpointercapture')));
+ui.addEventListener('pointerup', e => { pointers.end(e); run(Gs.up(P(e))); });
+for (const n of ['pointercancel', 'lostpointercapture']) ui.addEventListener(n, e => { pointers.end(e); run(Gs.cancel(e.pointerId, n)); });
 ui.addEventListener('contextmenu', e => e.preventDefault());
 ui.addEventListener('wheel', e => { if (screen !== 'play') return; e.preventDefault(); act({ type: 'zoom', f: Math.exp(-e.deltaY * 0.0015), x: e.clientX, y: e.clientY }); }, { passive: false });
 $('mini').addEventListener('pointerdown', e => { const r = $('mini').getBoundingClientRect(); camGoal = null; cam.x = (e.clientX - r.left) / r.width * L0.sw; cam.y = (e.clientY - r.top) / r.height * L0.sh; clampCam(); e.stopPropagation(); });
@@ -668,6 +674,7 @@ function paintAt(e) {
   paintCell(...nestCell(e));
 }
 function paintCell(x, y) {
+  if (paint.cells.length >= 512) return; // the sim and the room take 256 cells per order
   const k = y * L0.nw + x;
   if (x < 0 || x >= L0.nw || y < 0 || y >= L0.nh || (sim.owner(k) !== ME && !(sim.mayBreach(ME) && (paint.tool === 'tunnel' || paint.tool === 'clear'))) || paint.seen.has(k)) return; // the sim refuses what it must
   paint.seen.add(k); paint.cells.push(x, y);
@@ -692,24 +699,28 @@ function nestZoomAt(f, cx, cy) {
 }
 // What a stroke will cost: a room cell costs a seed (when it is dug, or at once on a tunnel that was dug for nothing); a plain tunnel costs nothing.
 const paintCost = () => { if (!paint || !ROOM_OF[paint.tool]) return 0; const kind = ROOM_OF[paint.tool]; let n = 0; for (let j = 0; j < paint.cells.length; j += 2) { const k = paint.cells[j + 1] * L0.nw + paint.cells[j], clay = sim.mat[L0.nestBase + k] === MAT.CLAY; if (clay ? !(sim.mark[k] === ME + 1 && sim.room[k] && sim.room[k] !== PLUG) : sim.bare[k] && sim.room[k] !== kind) n++; } return n * sim.cfg.digSugar; };
+nestCanvas.addEventListener('contextmenu', e => e.preventDefault());
 nestCanvas.addEventListener('pointerdown', e => {
+  if (screen !== 'play' || e.button !== 0 || !pointers.begin(nestCanvas, e)) return;
   if (homeChip && !nestPts.size) { const r = nestCanvas.getBoundingClientRect(); if (Math.abs(e.clientX - r.left - homeChip.x) <= 40 && e.clientY - r.top <= 34) { nestHome(); return; } } // the way home: no stroke starts under it
-  try { nestCanvas.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
   nestPts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (keyPaint) { keyPaint = false; paint = null; }
   if (nestPts.size === 2) { const [p, q] = [...nestPts.values()]; if (paint) rec.event('nestPinch', { cut: paint.cells.length / 2, at: sim.tick }); paint = null; nestDrag = null; nestPinch = { d: Math.hypot(p.x - q.x, p.y - q.y) || 1, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; return; }
   if (nestPts.size > 2 || nestDrag) return;
   nestDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
   if (nestTool !== 'look' && nestTool !== 'strike' && nestTool !== 'door' && running) { paint = { cells: [], seen: new Set(), tool: nestTool }; paintAt(e); if (!paint.cells.length) paint = null; }
 });
-nestCanvas.addEventListener('pointermove', e => {
+function nestMove(e) {
   const pt = nestPts.get(e.pointerId); if (pt) { pt.x = e.clientX; pt.y = e.clientY; }
   if (nestPinch && nestPts.size >= 2) { const [p, q] = [...nestPts.values()], d = Math.hypot(p.x - q.x, p.y - q.y) || 1, x = (p.x + q.x) / 2, y = (p.y + q.y) / 2; nestPan(x - nestPinch.x, y - nestPinch.y); nestZoomAt(d / nestPinch.d, x, y); nestPinch = { d, x, y }; return; }
   if (!nestDrag || e.pointerId !== nestDrag.id) return;
   if (paint) { const n = Math.max(1, Math.ceil(Math.hypot(e.clientX - nestDrag.x, e.clientY - nestDrag.y) / (nestCam.z * 0.5))); for (let j = 1; j <= n; j++) paintAt({ clientX: nestDrag.x + (e.clientX - nestDrag.x) * j / n, clientY: nestDrag.y + (e.clientY - nestDrag.y) * j / n }); }
   else nestPan(e.clientX - nestDrag.x, e.clientY - nestDrag.y);
   nestDrag.x = e.clientX; nestDrag.y = e.clientY; nestDrag.far = Math.max(nestDrag.far | 0, Math.hypot(e.clientX - nestDrag.x0, e.clientY - nestDrag.y0));
-});
+}
+nestCanvas.addEventListener('pointermove', nestMove);
 nestCanvas.addEventListener('pointerup', e => {
+  pointers.end(e);
+  if (nestDrag?.id === e.pointerId) nestMove(e);
   nestPts.delete(e.pointerId);
   if (nestPinch) { if (nestPts.size < 2) nestPinch = null; if (nestPts.size === 0) nestDrag = null; return; }
   if (!nestDrag || e.pointerId !== nestDrag.id) return;
@@ -743,7 +754,7 @@ function strikeAt(x, y) {
   if (!g(ME, CG.MAJORS)) toast('You have no soldiers yet. Raise some under Young.', 2600);
   order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, under: [x, y] }); navigator.vibrate?.(20);
 }
-for (const n of ['pointercancel', 'lostpointercapture']) nestCanvas.addEventListener(n, e => { nestPts.delete(e.pointerId); if (nestPts.size < 2) nestPinch = null; if (nestDrag && e.pointerId !== nestDrag.id) return; nestDrag = null; paint = null; });
+for (const n of ['pointercancel', 'lostpointercapture']) nestCanvas.addEventListener(n, e => { pointers.end(e); nestPts.delete(e.pointerId); if (nestPts.size < 2) nestPinch = null; if (nestDrag && e.pointerId !== nestDrag.id) return; nestDrag = null; paint = null; });
 
 // ---- keys: a ring on the map and one in the nest. Arrows move it (Shift: four cells), Enter or Space acts there as a tap
 // would. In the nest, Enter with a room in hand starts a stroke, arrows carry it, Enter again sends it, Escape drops it.
@@ -808,31 +819,47 @@ const told = new Set();
 // First steps: six things to do in the first mission, each ticked off by what the hill shows, not by a tap.
 // The page reads sim state only; the steps give no order and change no rule.
 const GUIDE_KEY = 'cinderhill:war:guided';
-const myTrails = kind => { let n = 0; for (let k = 0; k < TRAILS; k++) if (sim.trLive[ME * TRAILS + k] && sim.trKind[ME * TRAILS + k] === kind) n++; return n; };
+// Check the accepted path and the same nearby pile a forager would pick up at its end.
+function myTrails(kind, matches) {
+  let n = 0;
+  for (let s = ME * TRAILS; s < (ME + 1) * TRAILS; s++) {
+    if (!sim.trLive[s] || sim.trKind[s] !== kind || !sim.trLevel[s]) continue;
+    const end = sim.trPath[s * PATH_MAX + sim.trLen[s] - 1];
+    if (!matches || matches(end, s)) n++;
+  }
+  return n;
+}
+const toFood = food => myTrails(KIND.FORAGE, end => sim.pileKind[sim.pileNear(end)] === food) > 0;
+const northFord = end => {
+  const x = end % L0.sw, y = Math.floor(end / L0.sw), mid = L0.sw >> 1;
+  return x >= mid - 2 && x <= mid + 1 && Math.abs(y - QUICK_FORD[1]) <= MAPS.crossing.gapHalf;
+};
+const seedStep = { say: '<b>Tap the ringed seeds.</b> Send workers to yellow food.', done: () => toFood(FOOD.SUGAR) || g(ME, CG.LOADS_S) > 0 };
 const GUIDE_ALL = [
-  { say: '<b>Tap the ringed seeds.</b> Watch your workers carry them back to HOME.', done: () => myTrails(KIND.FORAGE) > 0 },
-  { say: '<b>Yellow is seeds, red is meat.</b> Draw a second trail, to red food: soldiers are raised on meat.', done: () => myTrails(KIND.FORAGE) > 1 || g(ME, CG.LOADS_P) > 0 },
+  seedStep,
+  { say: '<b>Tap red meat.</b> Send workers to red food. Soldiers eat meat.', lesson: '<b>Tap red meat once.</b> Wait for your workers to bring meat HOME.', done: () => g(ME, CG.LOADS_P) > 0 || (!teaching && toFood(FOOD.PROTEIN)) },
   { say: '<b>Open the Nest</b> on the bar below. The hill lives down there.', done: () => nestOpen },
-  { say: '<b>Dig a room.</b> Tap Dig rooms, pick Quarters, and drag one finger in the earth beside a tunnel. Each cell costs a seed.', done: () => g(ME, CG.MARKS) > 0 || g(ME, CG.CAP_FOOD) > guideCap },
-  { say: '<b>Raise soldiers.</b> In the Nest, on Young, tap 1 in 4. A young soldier eats 3 meat.', done: () => g(ME, CG.DIET) > 0 },
-  { say: '<b>Take a ford.</b> On the surface, tap Raid, then drag from your hill to a ford. Your soldiers stand there.', done: () => myTrails(KIND.RAID) > 0 },
+  { say: '<b>Mark Quarters.</b> In Dig rooms, pick Quarters. Paint a tunnel or the earth beside it.', done: () => sim.room.some((r, k) => r === ROOM.REST && sim.owner(k) === ME) },
+  { say: '<b>Raise a soldier.</b> On Young try 1 in 4. Add Quarters if full. Wait for a soldier to hatch. Tap 1× to speed up.', done: () => g(ME, CG.MAJORS) > g(ME, CG.SPECIALS) },
+  { say: '<b>Order a raid.</b> On the surface, pan northeast to the creek. Tap Raid, then tap the north ford by the red meat.', done: () => myTrails(KIND.RAID, northFord) > 0 },
 ];
-// The Skirmish's three: the fight is already on its way, so the steps only say how to feed it.
+// The Skirmish starts with soldiers and one march to the north ford.
 const GUIDE_QUICK = [
-  { say: '<b>Tap the ringed seeds.</b> Watch your workers carry them back to HOME.', done: () => myTrails(KIND.FORAGE) > 0 },
-  { say: '<b>The ford is being fought over.</b> Tap Raid, then drag from HOME to the ford to send more soldiers.', done: () => { let n = 0; for (let k = 0; k < TRAILS; k++) if (sim.trLive[ME * TRAILS + k] && sim.trKind[ME * TRAILS + k] === KIND.RAID) n += sim.trLevel[ME * TRAILS + k] > 2 ? 2 : 1; return n > 1; } },
-  { say: '<b>Raise more soldiers.</b> Open Nest, then tap 1 in 4. Each one eats 3 red meat.', done: () => g(ME, CG.DIET) > 0 },
+  seedStep,
+  { say: '<b>Reinforce the north ford.</b> Tap Raid, then tap the red meat on the creek. Or set the opening raid to Most.', done: () => myTrails(KIND.RAID, northFord) > 1 || myTrails(KIND.RAID, (end, s) => northFord(end) && sim.trLevel[s] === 3) > 0 },
+  { say: '<b>Set the soldier diet.</b> Open Nest, then tap 1 in 4. Each soldier needs 3 meat.', done: () => g(ME, CG.DIET) === 1 },
 ];
 let GUIDE = GUIDE_ALL; const QUICK_KEY = 'cinderhill:war:skirmished', guideKey = () => (GUIDE === GUIDE_QUICK ? QUICK_KEY : GUIDE_KEY);
-let guideStep = -1, guideCap = 0, guideEnd = 0, guideDid = [], teaching = false;
+let guideStep = -1, guideEnd = 0, guideDid = [], teaching = false;
 function guideStart() {
   GUIDE = runWay === 'quick' ? GUIDE_QUICK : GUIDE_ALL;
   let seen = false; try { seen = !!localStorage.getItem(guideKey()); } catch { /* no storage */ }
-  const v = set.get('guide'); teaching = teach && runWay === 'lesson'; guideStep = teaching || (!NET && missionId === STEPS[0] && v !== 'off' && (v === 'always' || !seen)) ? 0 : -1; guideCap = g(ME, CG.CAP_FOOD); guideEnd = 0; guideDid = []; guideShow();
+  const v = set.get('guide'); teaching = teach && runWay === 'lesson'; guideStep = teaching || (!NET && missionId === STEPS[0] && v !== 'off' && (v === 'always' || !seen)) ? 0 : -1; guideEnd = 0; guideDid = []; guideShow();
 }
 function guideShow() {
   const el = $('guide'), on = guideStep >= 0; el.hidden = !on; document.body.classList.toggle('guided', on); document.body.classList.toggle('teaching', on && teaching); if (!on) return;
-  $('guideText').innerHTML = guideStep < GUIDE.length ? (teaching ? '<i>Tutorial.</i> ' : '') + GUIDE[guideStep].say : teaching ? '<b>Tutorial done.</b> The rival hill wakes now. Have more ants at dusk, or kill the rival queen.' : '<b>That is the whole hill:</b> feed, dig, raise, raid. Have more ants at dusk, or kill the rival queen.';
+  const step = GUIDE[guideStep];
+  $('guideText').innerHTML = step ? (teaching ? '<i>Tutorial.</i> ' + (step.lesson ?? step.say) : step.say) : teaching ? '<b>Tutorial done.</b> The rival hill wakes now. Have more ants at dusk, or kill the rival queen.' : '<b>That is the whole hill:</b> feed, dig, raise, raid. Have more ants at dusk, or kill the rival queen.';
   $('guideN').textContent = guideStep < GUIDE.length ? `${Math.min(GUIDE.length, guideDid.filter(Boolean).length + 1)} of ${GUIDE.length}` : ''; $('guideSkip').textContent = guideStep < GUIDE.length ? 'Skip' : 'Done'; $('guideSkip').hidden = teaching && guideStep < GUIDE.length;
 }
 /** All six steps done in the tutorial: kept, the rival wakes, and the menu shows the whole campaign from now on. */
@@ -955,7 +982,11 @@ function news() {
         else { toast('Rival soldiers are coming under ground!', 4200, true); tone(196, 0.5, 0.07, 'sawtooth', -30); setTimeout(() => tone(185, 0.6, 0.07, 'sawtooth', -30), 380); navigator.vibrate?.([20, 60, 20]); }
       } else if (runWay === 'quick' && c === KIND.RAID && sim.tick < 40) { /* the Skirmish's own two opening marches: nobody drew them */ }
       else if (a === ME) {
-        const q = pending.find(q => !q.done); if (q) { q.done = true; pulses.push({ pts: q.points, at: now, bad: false }); }
+        const q = pending.find(q => !q.done); if (q) {
+          q.done = true;
+          const slot = a * TRAILS + b;
+          pulses.push({ pts: pathPoints(sim.trPath, slot * PATH_MAX, sim.trLen[slot], L0.sw), at: now, bad: false });
+        }
         sel = b; showRoute(7000); tone(620, 0.14, 0.06, 'triangle', -180); setTimeout(() => tone(930, 0.18, 0.05, 'triangle', 120), 110); navigator.vibrate?.(30);
         if (!firstTrail && (runWay !== 'quick' || myTrails(KIND.FORAGE) > 0)) { firstTrail = true; clearTimeout(toastTimer); $('toast').classList.remove('on'); }
       } else if (c === KIND.RAID) {
@@ -987,6 +1018,7 @@ function news() {
   danger = Math.max(0, danger - 0.01);
 }
 function finish(w, reason) {
+  link?.leave(); // The terminal tick has been applied locally. Each seat can now close independently.
   won = w;
   const s = summary(), T = (t, k) => g(t, k);
   rec.end(w ? 'won' : 'lost', { ...s, reason });
@@ -1026,7 +1058,7 @@ function finish(w, reason) {
   $('next').hidden = false; $('next').textContent = forkNext ? (forkNext === 'caste' ? 'Choose a third caste' : forkNext === 'craft' ? 'Choose a craft' : 'Choose a way of living') : !camp.done[nx] ? `Next: ${MISSIONS[nx].name}` : 'The missions';
   $('overKicker').textContent = reason === REASON.BEAST ? 'The beetle is carried off' : reason === REASON.POINTS ? 'The stones have chosen' : reason === REASON.HAUL ? 'The larder is bare' : reason === REASON.QUEEN ? (w ? 'The rival queen is dead' : 'Your queen is dead') : text.end === 'dusk' ? 'Dusk' : 'The thaw';
   $('overTitle').textContent = w ? text.won : sim.mission.goals.beast && g(ME, CG.QUEEN_HP) > 0 ? 'The rival took the beetle' : 'The hill is lost'; $('overTitle').classList.toggle('lost', !w);
-  $('overWhy').textContent = reason === REASON.QUEEN ? (w ? (sim.mission.map === 'wall' ? 'Her colony scatters. The wall did not save her.' : sim.mission.map === 'pass' ? 'Her colony scatters. The ridge is yours.' : sim.mission.map === 'meadow' ? 'Her colony scatters. The meadow is yours to the far bank.' : 'Her colony scatters. Both fords are yours now.') : 'Without her the colony has no tomorrow.') : sim.mission.goals.carry && sim.fallen ? `${sim.carried(ME)} loads of the beetle home to the rival's ${sim.carried(FOE)}.` : sim.mission.goals.beast ? `Your ants did it ${T(ME, CG.HARM)} harm. The rival's did it ${T(FOE, CG.HARM)}.` : sim.mission.goals.points ? `${T(ME, CG.POINTS)} points to the rival's ${T(FOE, CG.POINTS)}.` : sim.mission.goals.dusk === 'holder' ? 'Dusk fell and their queen still lives.' : sim.mission.goals.haul ? `You carried home ${T(ME, CG.HAUL)} of their loads. They carried home ${T(FOE, CG.HAUL)} of yours.` : w ? `At ${text.end} you stood ${s.adults} to ${s.foe}.` : `At ${text.end} the rival stood ${s.foe} to your ${s.adults}.`;
+  $('overWhy').textContent = reason === REASON.QUEEN ? (w ? (sim.mission.map === 'wall' ? 'Her colony scatters. The wall did not save her.' : sim.mission.map === 'pass' ? 'Her colony scatters. The ridge is yours.' : sim.mission.map === 'meadow' ? 'Her colony scatters. The meadow is yours to the far bank.' : 'Her colony scatters. Both fords are yours now.') : 'Without her the colony has no tomorrow.') : sim.mission.goals.carry && sim.fallen ? `${sim.carried(ME)} loads of the beetle home to the rival's ${sim.carried(FOE)}.` : sim.mission.goals.beast ? `Your ants did it ${T(ME, CG.HARM)} harm. The rival's did it ${T(FOE, CG.HARM)}.` : sim.mission.goals.points ? `${T(ME, CG.POINTS)} points to the rival's ${T(FOE, CG.POINTS)}.` : sim.mission.goals.dusk === 'holder' ? (defending ? 'Dusk fell and your queen still lives.' : 'Dusk fell and their queen still lives.') : sim.mission.goals.haul ? `You carried home ${T(ME, CG.HAUL)} of their loads. They carried home ${T(FOE, CG.HAUL)} of yours.` : w ? `At ${text.end} you stood ${s.adults} to ${s.foe}.` : `At ${text.end} the rival stood ${s.foe} to your ${s.adults}.`;
   const rows = [['', 'You', 'Rival'], ['Ants at the end', T(ME, CG.ADULTS), T(FOE, CG.ADULTS)], ['Soldiers', T(ME, CG.MAJORS), T(FOE, CG.MAJORS)], ['Born', T(ME, CG.BORN), T(FOE, CG.BORN)], ['Fallen', T(ME, CG.DIED), T(FOE, CG.DIED)], ['Of yours: fighting, hunger, beetle, weevil', lostRun.join(', '), ''], ['Loads carried home', T(ME, CG.LOADS_S) + T(ME, CG.LOADS_P), T(FOE, CG.LOADS_S) + T(FOE, CG.LOADS_P)], ['Loads stolen', T(ME, CG.STOLEN), T(FOE, CG.STOLEN)]]; if (sim.mission.beast) rows.splice(1, 0, ['Harm to the beetle', T(ME, CG.HARM), T(FOE, CG.HARM)], ['Its meat carried home', sim.carried(ME), sim.carried(FOE)]);
   $('tally').textContent = '';
   rows.forEach((r, i) => r.forEach((v, j) => { const el = document.createElement(j ? 'b' : 'span'); el.textContent = v; if (!i) el.className = 'h'; if (j === 2) el.classList.add('foe'); $('tally').append(el); }));
@@ -1056,7 +1088,12 @@ function hud() {
   const G2 = sim.mission.goals, goal = (G2.points | 0) || (G2.haul | 0), slot = G2.points ? CG.POINTS : G2.haul ? CG.HAUL : G2.beast ? CG.HARM : CG.ADULTS, meat = !!G2.carry && sim.fallen, us = meat ? sim.carried(ME) : g(ME, slot), them = meat ? sim.carried(FOE) : g(FOE, slot);
   const plain = !meat && !goal && !G2.beast, qp = n => Math.max(0, Math.ceil(100 * g(n, CG.QUEEN_HP) / sim.cfg.queenHp)), ql = plain && (qp(ME) < 100 || qp(FOE) < 100) ? `Queens: yours ${qp(ME)}% · rival ${qp(FOE)}%` : ''; if ($('queens').textContent !== ql) $('queens').textContent = ql;
   $('vsUs').textContent = meat ? `Meat home: you ${us} / ${G2.carry}` : goal ? `You ${us} / ${goal}` : G2.beast ? `Harm: you ${us}` : `Ants: you ${us}`; $('vsThem').textContent = G2.beast ? `rival ${them}` : plain ? `rival ${them}` : `${them} Rival`; $('bar2').firstElementChild.style.width = `${(100 * us / Math.max(1, us + them)).toFixed(1)}%`;
-  if (G2.dusk === 'holder') { const pct = Math.max(0, Math.ceil(100 * g(FOE, CG.QUEEN_HP) / sim.cfg.queenHp)); $('vsUs').textContent = `Ants: you ${us}`; $('vsThem').textContent = `Rival queen ${pct}%`; $('bar2').firstElementChild.style.width = `${100 - pct}%`; }
+  if (G2.dusk === 'holder') {
+    const pct = qp(HOLDER);
+    if (defending) $('vsUs').textContent = `Your queen ${pct}%`;
+    else $('vsThem').textContent = `Rival queen ${pct}%`;
+    $('bar2').firstElementChild.style.width = `${defending ? pct : 100 - pct}%`;
+  }
   if (sim.cfg.truce && sim.tick >= sim.cfg.truce && !told.has('noon')) { told.add('noon'); toast('Noon. The truce is over: a raid can go down a door now, and the queens can be hurt.', 6000, true); tone(294, 0.5, 0.06, 'sawtooth', -20); }
   const toFrost = sim.cfg.frostTick > sim.tick || sim.cfg.truce > sim.tick, left = Math.max(0, (sim.cfg.frostTick > sim.tick ? sim.cfg.frostTick : sim.cfg.truce > sim.tick ? sim.cfg.truce : sim.cfg.duskTick) - sim.tick) / 20; $('dusk').textContent = `${TEXT[sim.mission.id].clock[toFrost ? 0 : TEXT[sim.mission.id].clock.length - 1]} in ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
   if (g(ME, CG.SUGAR) === 0 && sim.tick > 600) once('hungry', 'No seeds in store. Draw a trail to yellow food, or the colony starves.', 3600, true);
@@ -1181,7 +1218,7 @@ function drawMini() {
   for (let k = 0; k < sim.sites.length; k++) { const c = sim.sites[k], hold = sim.siteHold[k]; mctx.fillStyle = hold === ME ? '#ffb057' : hold === FOE ? '#8fb0ff' : '#e8e0d6'; mctx.fillRect(c % w - 2, Math.floor(c / w) - 4, 4, 8); }
   for (const t of [ME, FOE]) { const d = doorXY(t); mctx.strokeStyle = t !== ME ? '#8fb0ff' : '#ffb057'; mctx.lineWidth = 1.5; mctx.beginPath(); mctx.arc(d.x, d.y, 3.5, 0, 7); mctx.stroke(); if (sim.side[t] >= 0) { mctx.beginPath(); mctx.arc(sim.side[t] % L0.sw + 0.5, Math.floor(sim.side[t] / L0.sw) + 0.5, 2, 0, 7); mctx.stroke(); } }
   for (const f of fights) { const k = (performance.now() / 600) % 1; mctx.strokeStyle = `rgba(255, 70, 50, ${1 - k * 0.7})`; mctx.lineWidth = 2.5; mctx.beginPath(); mctx.arc(f.x, f.y, 4 + 7 * k, 0, 7); mctx.stroke(); mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.arc(f.x, f.y, 2.4, 0, 7); mctx.fill(); }
-  if (eye) { const a = toWorld(0, 0), b = toWorld(W, H), c = toWorld(W, 0), d = toWorld(0, H); mctx.strokeStyle = 'rgba(255,255,255,0.8)'; mctx.lineWidth = 1; mctx.beginPath(); mctx.moveTo(a.x, a.y); mctx.lineTo(c.x, c.y); mctx.lineTo(b.x, b.y); mctx.lineTo(d.x, d.y); mctx.closePath(); mctx.stroke(); }
+  if (eye) { const a = toWorld(0, 0, 0), b = toWorld(W, H, 0), c = toWorld(W, 0, 0), d = toWorld(0, H, 0); mctx.strokeStyle = 'rgba(255,255,255,0.8)'; mctx.lineWidth = 1; mctx.beginPath(); mctx.moveTo(a.x, a.y); mctx.lineTo(c.x, c.y); mctx.lineTo(b.x, b.y); mctx.lineTo(d.x, d.y); mctx.closePath(); mctx.stroke(); }
 }
 
 // ---- the overlay ----
@@ -1203,7 +1240,7 @@ function drawOverlay(now) {
       if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
       ctx.strokeStyle = css; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();
       const selected = s % TRAILS === shown;
-      const label = sim.trDry[s] ? 'dry' : sim.crew[s] >= sim.want[s] ? String(sim.crew[s]) : `${sim.crew[s]}/${sim.want[s]}`, w = 30 + label.length * 7.5;
+      const label = badgeLabel(s), w = badgeWidth(label);
       ctx.fillStyle = selected ? css : 'rgba(26, 18, 14, 0.92)'; ctx.strokeStyle = selected ? '#fff8ea' : css; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - 12, w, 22, 11); ctx.fill(); ctx.stroke();
       ctx.fillStyle = selected ? '#1b0f08' : '#f3e6d6';
@@ -1260,8 +1297,10 @@ function drawOverlay(now) {
     }
     drawFights(now);
     if (rallyAt && now - rallyAt.at < 30000 && g(ME, CG.RALLY_HOLD) > 0) { const p = toScreen(rallyAt.x, rallyAt.y, 0), k = (now / 900) % 1; ctx.strokeStyle = `rgba(255, 90, 60, ${1 - k})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * (1 + 2.5 * k), p.s * (1 + 2.5 * k) * Math.max(0.3, eye.cos), 0, 0, 7); ctx.stroke(); }
-    // Food off screen near home: an arrow at the edge until the first trail is laid.
-    if (!firstTrail) drawGhost(now); else if (teaching && guideStep === 1) drawGhost(now, 1); drawIdle(now);
+    // Keep the target ring until the requested trail exists, even after an unrelated order.
+    if (guideStep === 0 || !firstTrail) drawGhost(now);
+    else if (GUIDE === GUIDE_ALL && guideStep === 1 && !toFood(FOOD.PROTEIN)) drawGhost(now, FOOD.PROTEIN);
+    drawIdle(now);
   }
   for (const f of floats) {
     const k = (now - f.at) / 1100; if (k > 1) continue;
@@ -1450,13 +1489,13 @@ function frame(now) {
   clampCam();
   if (screen !== 'paused') { ambient(dt); stepParts(dt); }
   shake = CALM ? 0 : Math.max(0, shake - dt);
-  const view = shake ? pose({ x: cam.x + rnd(shake * 0.6), y: cam.y + rnd(shake * 0.6), z: cam.z }) : eye;
+  if (shake) { eye.ex += rnd(shake * 0.6); eye.ey += rnd(shake * 0.6); }
   const piles = [];
   for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], x = c % L0.sw, y = Math.floor(c / L0.sw); piles.push({ x, y, amount: sim.pileAmount[p], kind: sim.pileKind[p] ? 1 : 0, d: (x - cam.x) ** 2 + (y - cam.y) ** 2 }); }
   piles.sort((a, b) => a.d - b.d);
   const b = beacon && now - beacon.at < (beacon.life ?? 7000) ? { x: beacon.x, y: beacon.y, age: (now - beacon.at) / 1000 } : null;
   const rally = rallyAt && g(ME, CG.RALLY_HOLD) > 0 ? rallyAt : null;
-  if (renderer && (screen !== 'menu' || frames < 3) && renderer.draw({ view, light, ink: set.get('style') === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrances: [{ ...doorXY(ME), w: 3 }, { ...doorXY(FOE), w: 3 }], alarm: rally, beacon: b, big: Number(set.get('size')), garden: garden(), clashes: fights, frost: document.body.classList.contains('frost') ? 1 : 0, lite: set.get('plants') === 'few' })) frames++;
+  if (renderer && (screen !== 'menu' || frames < 3) && renderer.draw({ view: eye, light, ink: set.get('style') === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrances: [{ ...doorXY(ME), w: 3 }, { ...doorXY(FOE), w: 3 }], alarm: rally, beacon: b, big: Number(set.get('size')), garden: garden(), clashes: fights, frost: document.body.classList.contains('frost') ? 1 : 0, lite: set.get('plants') === 'few' })) frames++;
   drawOverlay(now);
   if (nestOpen) drawNest(now);
   if (now - lastHud > 250) { lastHud = now; if (screen !== 'menu') hud(); }

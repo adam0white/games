@@ -13,7 +13,7 @@ import {
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS } from '../sim/stories.ts';
 import { freshWords } from './day-log.ts';
-import { pendingParcelAtDoor } from './plain-guidance.ts';
+import { departureLine, pendingParcelAtDoor } from './plain-guidance.ts';
 
 /** Game minutes in one second. Automatic chooses its own rate between Slow and Fast. */
 export const SPEEDS = [
@@ -204,7 +204,10 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
   if (now.length && !warned) return stopped(said(now));
   const passed = new Set(opening.filter((warning) => warning.at <= start).map((warning) => warning.key));
   const line = state.lineNo;
-  const tasks = new Set(openTasks(state).map((task) => task.id));
+  const orders = openTasks(state);
+  const tasks = new Set(orders.map((task) => task.id));
+  // After a shift or sleep the resident may go straight out. Keep the time the player saw.
+  const returns = orders.map((order) => ({ who: order.for, at: parcelReturn(state, order) }));
   const faces = new Set(faceToFace(state));
   const home = new Set(state.residents.filter((resident) => resident.where === 'home').map((r) => r.id));
   const working = !!state.k.walk || state.k.busyUntil > start;
@@ -237,6 +240,13 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
             : `${RESIDENTS[words.who as Rid].name} spoke.`,
       );
     if (openTasks(state).some((task) => !tasks.has(task.id))) return stopped('A new order came in.');
+    const expected = returns.find((entry) => entry.at === state.minute);
+    if (expected)
+      return stopped(
+        faceToFace(state).includes(expected.who)
+          ? `${RESIDENTS[expected.who].name} is here.`
+          : departureLine(state, expected.who),
+      );
     if (task) continue;
     const face = faceToFace(state).find((face) => !faces.has(face));
     if (face) return stopped(`${RESIDENTS[face].name} is here.`);
@@ -255,7 +265,7 @@ export function dueJob(state: GameState): Task | undefined {
     .filter((warning) => warning.key.startsWith('leave:') && warning.at <= state.minute)
     .sort((a, b) => a.at - b.at)
     .map((warning) => state.tasks.find((task) => `leave:${task.id}` === warning.key));
-  return due.find((task) => task !== undefined && task.by >= state.minute);
+  return due.find((task) => task !== undefined && task.by >= state.minute && !deferParcel(state, task));
 }
 
 /**
@@ -313,6 +323,19 @@ export function backAt(state: GameState, who: Rid): number | undefined {
   if (work) return midnight + work[1];
   return midnight + (state.minute % 1440 < 720 ? 0 : 1440) + 930;
 }
+
+function parcelReturn(state: GameState, task: Task): number | undefined {
+  if (task.kind !== 'parcel' || task.wrongDoor || task.custody) return undefined;
+  const at = backAt(state, task.for);
+  return at !== undefined && at > state.minute ? at : undefined;
+}
+
+/** An on-time first visit counts even if the door stays closed. */
+export function deferParcel(state: GameState, task: Task): boolean {
+  const at = parcelReturn(state, task);
+  return at !== undefined && (task.tried !== undefined || at <= task.by);
+}
+
 export function absenceWords(state: GameState, who: Rid): string {
   const at = backAt(state, who);
   const where = state.residents.find((entry) => entry.id === who)?.where;

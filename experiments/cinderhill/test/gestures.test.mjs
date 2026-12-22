@@ -136,3 +136,19 @@ test('pointercancel and a reset mid-stroke: no order, and the finger left down s
   seen.push(...g.move(P(2, 200, 100, 132)), ...g.up(P(2, 200, 100, 148)));
   assert.deepEqual(orders(seen), []);
 });
+
+test('long strokes bound the preview and retain both endpoints, including a short last segment', () => {
+  const g = makeGestures();
+  g.down(P(1, 1, 1, 0, true), 'trail');
+  for (let i = 1; i <= 5000; i++) g.move(P(1, i % 2 ? 90 : 10, 10, i));
+  assert.ok(g.state.stroke.points.length <= 512);
+  const [{ points }] = orders(g.up(P(1, 12, 10, 5001)));
+  assert.deepEqual(points[0], [1, 1]);
+  assert.deepEqual(points.at(-1), [12, 10]);
+});
+
+test('the release displacement counts toward the drag threshold', () => {
+  const g = makeGestures();
+  g.down(P(1, 12, 12, 0, true), 'trail');
+  assert.deepEqual(orders(g.up(P(1, 52, 12, 80)))[0]?.points, [[12, 12], [52, 12]]);
+});

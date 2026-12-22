@@ -367,10 +367,11 @@ const aid = stuck(el('aid'), {
     // A skipped plate opens the next one and leaves no best: the plate stays unlit on the result card's row.
     const next = state.id + 1;
     runEnd('skipped');
-    high = Math.max(high, lastPlate(), next);
+    const previous = Math.max(high, lastPlate());
+    high = Math.max(previous, next);
     write(key + 'plate', high);
     const skipped = readJson(key + 'skipped', []);
-    if (Array.isArray(skipped) && !skipped.includes(state.id) && !(best()[state.id] > 0)) writeJson(key + 'skipped', [...skipped, state.id]);
+    if (next > previous && Array.isArray(skipped) && !skipped.includes(state.id) && !(best()[state.id] > 0)) writeJson(key + 'skipped', [...skipped, state.id]);
     restart(next, 'plates');
   },
 });

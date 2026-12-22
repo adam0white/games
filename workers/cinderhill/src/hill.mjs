@@ -239,11 +239,12 @@ export class Hill {
   // ---- messages ----
 
   message(ws, data) {
+    const seat = ws.deserializeAttachment()?.seat;
+    if (!Number.isInteger(seat) || seat < 0 || seat >= SEATS) { this.stat.bad++; return; }
     this.pump();
     let m;
     try { m = typeof data === 'string' && data.length < (this.cfg?.game === 'war' ? 16384 : 4096) ? JSON.parse(data) : null; } catch { m = null; }
-    const seat = ws.deserializeAttachment()?.seat;
-    if (!m || seat === undefined) { this.stat.bad++; return; }
+    if (!m) { this.stat.bad++; return; }
     if (m.t === 'cmd') return this.command(ws, seat, m);
     if (m.t === 'hash') return this.hash(ws, seat, m);
     this.stat.bad++;

@@ -239,14 +239,20 @@ export function App() {
   const farewell = (!title && now?.farewells[told.current.count]) || null;
 
   const phase = frame?.phase;
-  // A season the player stopped runs again at the fair, at the winter and in another village.
-  const season = phase && SEASON_PHASES.has(phase) ? `${runIdentity}` : '';
+  // A pause belongs to this night or this stretch of open seasons in the current run.
+  const pauseKey =
+    phase === 'night'
+      ? `${runIdentity}:night:${frame?.nightStart}`
+      : phase && SEASON_PHASES.has(phase)
+        ? `${runIdentity}:seasons`
+        : '';
   const [restingIn, setRestingIn] = useState('');
-  const resting = season !== '' && restingIn === season;
+  const resting = pauseKey !== '' && restingIn === pauseKey;
+  const held = menu || info || title || feedback || detail !== null || farewell !== null || resting;
 
   useEffect(() => {
-    actions.hold(menu || info || title || feedback || detail !== null || farewell !== null || resting);
-  }, [menu, info, title, feedback, detail, farewell, resting, actions]);
+    actions.hold(held);
+  }, [held, actions]);
 
   const previousPhase = useRef(phase);
   const ready = frame !== null;
@@ -550,6 +556,7 @@ export function App() {
             </>
           ) : (
             <p className="w-where">
+              {resting && phase === 'night' && <strong>Paused · </strong>}
               <span className="w-desktop-name">The Night Watch · </span>
               {passes ? passingHeader(passes) : headerLine(frame)} ·{' '}
               {((passes?.frame ?? frame).souls.split(' in ')[0] ?? '').toLowerCase()}
@@ -616,11 +623,18 @@ export function App() {
                     {label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="w-speed w-pause"
+                  onClick={() => setRestingIn(resting ? '' : pauseKey)}
+                >
+                  {resting ? 'Resume' : 'Pause'}
+                </button>
               </fieldset>
             ) : null}
           </div>
         ) : null}
-        <div className="w-mapwrap lk-scene" inert={menu || feedback}>
+        <div className="w-mapwrap lk-scene" inert={menu || feedback || (resting && phase === 'night')}>
           {showPicture ? (
             <WatchScene
               key={runIdentity}
@@ -729,6 +743,7 @@ export function App() {
                 <NightPanel
                   frame={frame}
                   actions={actions}
+                  paused={held}
                   selected={selected}
                   onClose={() => setSelected(null)}
                   onSelect={setSelected}
@@ -757,7 +772,7 @@ export function App() {
                   actions={actions}
                   resting={resting}
                   reading={menu || feedback || farewell !== null}
-                  onRest={(on) => setRestingIn(on ? season : '')}
+                  onRest={(on) => setRestingIn(on ? pauseKey : '')}
                 />
               ) : null}
               {!showingTitle && frame.phase === 'fair' ? <FairPage frame={frame} actions={actions} /> : null}
@@ -1570,13 +1585,11 @@ function MomentCard({
   seconds,
   ropeSnapped,
   actions,
-  onLet,
 }: {
   m: Moment;
   seconds: number | null;
   ropeSnapped: boolean;
   actions: WatchActions;
-  onLet: () => void;
 }) {
   // F-1596: a moment opened before the rope snapped still lists the bell; it cannot ring now, so it goes.
   const options = ropeSnapped ? m.options.filter((o) => o.id !== 'bell') : m.options;
@@ -1609,10 +1622,7 @@ function MomentCard({
       <button
         type="button"
         className="w-moment-let"
-        onClick={() => {
-          actions.input({ k: 'answer', id: m.id, choice: 'silence' });
-          onLet();
-        }}
+        onClick={() => actions.input({ k: 'answer', id: m.id, choice: 'silence' })}
       >
         …or say nothing. The watcher decides without your advice.
       </button>
@@ -1623,6 +1633,7 @@ function MomentCard({
 export function NightPanel({
   frame,
   actions,
+  paused = false,
   selected = null,
   onClose,
   onSelect,
@@ -1631,16 +1642,15 @@ export function NightPanel({
 }: {
   frame: Frame;
   actions: WatchActions;
+  paused?: boolean;
   selected?: WatcherId | null;
   onClose?: () => void;
   onSelect?: (id: WatcherId) => void;
   onHelper?: (open: boolean) => void;
   onRequest?: WatchActions['input'];
 }) {
-  const [dismissedMoment, setDismissedMoment] = useState<number | null>(null);
   // The one who is deciding is met with the decision, not with their panel.
-  const deciding =
-    frame.moment && frame.moment.id !== dismissedMoment && frame.moment.who === selected ? selected : null;
+  const deciding = frame.moment?.who === selected ? selected : null;
   const who = frame.watchers.find((w) => w.id === selected && w.id !== deciding);
   const [release, setRelease] = useState<{ id: number; who: WatcherId } | null>(null);
   const released =
@@ -1676,14 +1686,15 @@ export function NightPanel({
     lastWear.current = wear;
   }, [wear]);
   return (
-    <div className="w-night">
+    <fieldset className="w-night" disabled={paused}>
       <div className="lk-sheet-body" ref={body} hidden={Boolean(who?.account)}>
-        {frame.moment && frame.moment.id !== dismissedMoment ? (
-          <NightMoment
-            frame={frame}
+        {frame.moment ? (
+          <MomentCard
+            key={frame.moment.id}
+            m={frame.moment}
+            seconds={frame.decisionSeconds}
+            ropeSnapped={frame.rope.snapped}
             actions={momentActions}
-            dismissed={dismissedMoment}
-            onDismiss={setDismissedMoment}
           />
         ) : (
           <>
@@ -1783,7 +1794,7 @@ export function NightPanel({
           <Rope wear={frame.rope.wear} snapped={frame.rope.snapped} />
         </button>
       </footer>
-    </div>
+    </fieldset>
   );
 }
 
@@ -2046,32 +2057,6 @@ function NightAccount({
         </footer>
       ) : null}
     </>
-  );
-}
-
-/** A decision occupies the sheet body; the scene and the action row keep their own space. */
-function NightMoment({
-  frame,
-  actions,
-  dismissed,
-  onDismiss,
-}: {
-  frame: Frame;
-  actions: WatchActions;
-  dismissed: number | null;
-  onDismiss: (id: number) => void;
-}) {
-  const m = frame.moment;
-  if (!m || m.id === dismissed) return null;
-  return (
-    <MomentCard
-      key={m.id}
-      m={m}
-      seconds={frame.decisionSeconds}
-      ropeSnapped={frame.rope.snapped}
-      actions={actions}
-      onLet={() => onDismiss(m.id)}
-    />
   );
 }
 

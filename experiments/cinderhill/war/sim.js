@@ -1459,10 +1459,11 @@ export class Sim {
     return finish(h);
   }
 
-  /** Everything needed to carry on from here: plain copies of the state arrays. Queued orders are not saved. */
+  /** A sim checkpoint, independent of the page's campaign saves. */
   save() {
     const out = { v: WAR_VERSION, cfg: { ...this.cfg }, tick: this.tick, n: this.n, bn: this.bn, result: this.result, why: this.why, nextId: this.nextId, a: {} };
     for (const [k, a, len] of this.stateArrays()) out.a[k] = a.slice(0, len ?? a.length);
+    if (this.queue.length) out.queue = structuredClone(this.queue);
     return out;
   }
 
@@ -1472,7 +1473,9 @@ export class Sim {
     delete sim.cfg.restoring;
     generate(sim, true); // the fixed layout (doors, stores, rooms); the terrain itself comes from the save
     sim.tick = s.tick; sim.n = s.n; sim.bn = s.bn; sim.result = s.result; sim.why = s.why | 0; sim.nextId = s.nextId;
-    for (const k of Object.keys(s.a)) sim[k].set(s.a[k]);
+    // Plain JSON encodes typed arrays as integer-keyed objects without a length.
+    for (const [k, a] of Object.entries(s.a)) sim[k].set(a.length === undefined ? Object.values(a) : a);
+    for (const order of s.queue ?? []) sim.order(order);
     for (let t = 0; t < TEAMS; t++) if (sim.side[t] >= 0) { const up = sim.side[t], dn = sim.L.nestBase + (up % sim.L.sw); sim.link[up] = dn; sim.link[dn] = up; }
     for (let t = 0; t < TEAMS; t++) sim.restat(t);
     sim.recount(); sim.rebuildFields();

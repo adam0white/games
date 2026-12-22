@@ -37,6 +37,28 @@ function setup() {
 }
 const cmd = (id, n = 4) => JSON.stringify({ t: 'cmd', id, tick: 0, cmd: { ints: Array(n).fill(7) } });
 
+for (const seat of ['0', 0.5, NaN, null, -1, SEATS, undefined]) {
+  test(`rejects a socket attachment with seat ${typeof seat} ${seat} before processing orders`, () => {
+    const r = setup(), ws = r.join(), valid = ws.deserializeAttachment();
+    ws.serializeAttachment({ seat });
+    r.hill.message(ws, cmd(1));
+    r.tick(50);
+    assert.equal(r.rows(), 0);
+    assert.equal(r.hill.stat.bad, 1);
+    assert.equal(r.hill.rate.size, 0);
+    assert.equal(r.hill.bytes.size, 0);
+    ws.serializeAttachment(valid);
+    r.hill.message(ws, cmd(1));
+    r.tick(50);
+    assert.equal(r.rows(), 1, 'seat zero can still use the same order id');
+    ws.serializeAttachment({ seat });
+    const before = ws.sent.length;
+    r.hill.message(ws, cmd(1));
+    assert.equal(ws.sent.length, before, 'no duplicate acknowledgement');
+    assert.equal(r.hill.stat.bad, 2);
+  });
+}
+
 test('one seat cannot flood the room with orders: at most CMD_PER_SECOND new orders a rolling second are kept', () => {
   const r = setup(), ws = r.join();
   for (let id = 1; id <= 1000; id++) r.hill.message(ws, cmd(id));

@@ -6,6 +6,7 @@
  *   replay/<id>.json      the game's own export, to load with the game's "Replay a run file"
  *   index.html            every run with its note, newest first; open it in a browser
  * Options: --days=N (default 30) limits which runs are downloaded. --suggest opts into Clef suggestions.
+ * --game=slug limits downloads and the local report to one game. Cached receipts still cover every game.
  * `npm run lab:inbox -- --drain` reads missing linked payloads with eight readers for up to one hour.
  * Readers share request pacing and a five-minute pause when the account API throttles.
  * Runs report phase times and keep the entire cache. Only one invocation may write the cache at a time.
@@ -128,6 +129,10 @@ const root = join(import.meta.dirname, '..');
 const dir = join(root, '.lab-inbox');
 const BUCKET = 'hf-lab';
 const days = Number(process.argv.find((a) => a.startsWith('--days='))?.slice(7) ?? 30);
+const gameArgs = process.argv.filter((arg) => arg === '--game' || arg.startsWith('--game='));
+const game = gameArgs[0]?.slice('--game='.length);
+if (gameArgs.length > 1 || (game !== undefined && !/^[a-z][a-z0-9-]{0,47}$/.test(game)))
+  throw new Error('Expected one --game=slug');
 
 // Hourly runs leave time to render within a 90-second heartbeat. An explicit
 // drain gets one hour and eight payload readers; receipts still refresh first.
@@ -311,7 +316,7 @@ const index = (
 };
 const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 const entries = index.runs
-  .filter((r) => r.key.slice(5, 15) >= since)
+  .filter((r) => (game === undefined || r.game === game) && r.key.slice(5, 15) >= since)
   .sort((a, b) => b.key.localeCompare(a.key));
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -371,6 +376,7 @@ for (const day of receiptDays) {
     rmSync(`${dayFile}.download`, { force: true });
   }
   for (const entry of retained.values()) {
+    if (game !== undefined && entry.game !== game) continue;
     if (
       !/^[a-f0-9]{32}$/.test(entry.id) ||
       !/^[a-f0-9]{32}$/.test(entry.player) ||
@@ -568,7 +574,7 @@ writeFileSync(
 <style>body{font:17px/1.5 Literata,Georgia,serif;background:#F3ECDD;color:#23201B;max-width:44rem;margin:0 auto;padding:16px}
 .badge{border:1px solid currentColor;border-radius:.25rem;padding:0 .3rem}h2{font-size:1.1rem;margin:1.4rem 0 .2rem}small,.soft{color:#6E665A;font-weight:400}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:2px solid #C2412D}
 @media (prefers-color-scheme:dark){body{background:#1E1B16;color:#E8DFCC}small,.soft{color:#9A9080}}</style>
-<h1>Lab inbox</h1><p class="soft">Private, on this machine only. ${entries.length} runs in the last ${days} days. Made ${new Date().toISOString().slice(0, 16)} by npm run lab:inbox.</p>
+<h1>Lab inbox${game ? ` · ${esc(game)}` : ''}</h1><p class="soft">Private, on this machine only. ${entries.length} runs in the last ${days} days. Made ${new Date().toISOString().slice(0, 16)} by npm run lab:inbox.</p>
 ${spendStopped ? `<p><strong>${esc(spendStop())}</strong></p>\n` : ''}${rows.join('\n') || '<p>No legacy runs yet.</p>'}
 <h2>One cast</h2><p>${personas.milestones} received run milestones (${personas.rows.length} revision records) · ${personas.joins} shared-only linked cross-game branches · ${personas.fileJoins} file-origin linked cross-game branches · ${personas.incomplete} incomplete replay uploads excluded. <a href="one-cast.json">Private continuity measurements</a></p>
 <p class="soft">Counts include agent and unattributed records. Counts use complete received exports, deduplicated by player, game, run, probe, cast and stage. File/local imports are separate. Missing, recording-off and privacy-suppressed plays are outside these counts. Recognition and attachment require the player's words.</p>

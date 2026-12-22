@@ -263,6 +263,21 @@ test.each([['Burak', 'flat 3', false]] as const)(
   },
 );
 
+test('the first delivery result stays until the next trip without requiring Done', async () => {
+  const { app, world, advanceTo } = await playing(453);
+  for (let trip = 0; trip < 2; trip++) {
+    element('[data-a=go]').click();
+    await vi.waitFor(() => expect(document.querySelector('.travel-status')).toBeTruthy());
+    advanceTo(world.k.walk?.at1 ?? world.minute);
+    app.render();
+  }
+  expect(element('.tutorial-prompt button').textContent).toBe('Done');
+  document.querySelector<HTMLButtonElement>('[aria-label="Close conversation"]')?.click();
+  element('[data-a=go]').click();
+  await vi.waitFor(() => expect(document.querySelector('.travel-status')).toBeTruthy());
+  expect(document.querySelector('.tutorial-prompt')).toBeNull();
+});
+
 test('the running clock saves what a trip brought, at the minute it happened', async () => {
   const { app, world, frame } = await playing(453, GAME_VERSION);
   const gained = () => ({

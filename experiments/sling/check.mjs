@@ -137,6 +137,11 @@ const still = i => { const l = level(i); return !l.wind && !l.birds.length; };
 
 async function run(test, phone) {
   const { page, requests, errors, labSent } = test;
+  // Exercise player Share, retries and proof against the stub board on this loopback server.
+  // Only stub the exported board predicate. The recorder still marks these runs as automated.
+  await page.route(base + '/kit/lab.js', route => route.fulfill({
+    contentType: 'text/javascript', body: "export { lab } from './lab.js?recorder'; export const agentRun = () => false;",
+  }), { times: 1 });
   await menu(page);
   assert.match(await page.textContent('#menu'), /The game lab records play/, 'the recording notice comes before play');
   assert.equal(await page.locator('.kit-home-small').count(), 0, 'no link to the small games when the page was opened directly');
@@ -229,6 +234,7 @@ async function run(test, phone) {
   assert.equal(await page.textContent('#play'), 'Play garden 4', 'the menu offers the furthest garden');
 
   // Today's garden and its board.
+  await page.evaluate(() => localStorage.setItem('kit:name', 'Ivy'));
   const d0 = Date.now(), frozen0 = await page.evaluate(() => { window.__beat = 0; window.__gap = 0; let last = performance.now(); const tick = () => { const now = performance.now(); window.__gap = Math.max(window.__gap, now - last); last = now; window.__beat++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 0; });
   await page.click('#daily');
   await until(page, () => { const s = window.slingState(); return s.screen === 'play' && s.daily; }, 'today\'s garden starts', 12000);
@@ -244,6 +250,8 @@ async function run(test, phone) {
   assert.equal(requests.filter(r => r.method === 'GET').length, 1, 'one board read after the daily win');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'nothing is shared without the Share button');
   assert.equal(await page.evaluate(() => localStorage.getItem('sling-board-id')), null, 'no board identity before Share');
+  assert.equal(await page.inputValue('#name'), 'Ivy');
+  assert.equal(await page.evaluate(() => localStorage.getItem('sling-name')), null, 'prefill alone saves nothing');
   // Share today (kit/daycard.js): with no share sheet the card is copied; it holds the stars, never the seeds or throws.
   assert.equal(await page.textContent('#doneKicker'), `TODAY · ${DATE}`);
   assert.equal(await page.textContent('#shareDay'), 'Share today'); assert.ok(await fits(page, '#shareDay'), 'Share today is on screen');
@@ -263,6 +271,7 @@ async function run(test, phone) {
   await until(page, () => /again/i.test(document.querySelector('#boardStatus').textContent), 'the first Share asks for another run');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'the first Share posts nothing');
   assert.equal(await page.evaluate(() => localStorage.getItem('sling-name')), 'Fern');
+  assert.equal(await page.evaluate(() => localStorage.getItem('kit:name')), 'Ivy', 'a local choice keeps its own name');
   // The next run takes one ticket when it starts, and Share sends the score with that ticket.
   await page.click('#again');
   await until(page, () => window.slingState().screen === 'play', 'today\'s garden again');

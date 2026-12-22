@@ -5,9 +5,11 @@ import { Host, CMD, SLOT, SURFACE, NEST, FIELD, SEED, G as GI } from '../host.js
 import { PATH_MAX } from '../sim/flow.js';
 import { START } from '../sim/colony.js';
 import { EVENT, line } from '../sim/sim.js';
-import { makeGestures } from '../gestures.js';
+import { makeGestures, canvasPointers } from '../gestures.js';
+import { badgeWidth, onBadge, pathPoints, takeStroke } from './trails.js';
 import { LabRecord } from '../labrec.js';
 import { GameRenderer, sky } from './gl.js';
+import { pose, project, unproject, moveCamera } from './camera.js';
 import { drawCutaway } from './nest.js';
 import { playZoom } from '../../kit/zoom.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
@@ -41,7 +43,7 @@ class GameHost extends Host {
 const newHost = () => (free ? new GameHost(free) : new GameHost(START.ants, SEED, { colony: true }));
 let host = newHost();
 let screen = 'menu', tool = 'trail', nestOpen = false, nestAuto = 0;
-const Gs = makeGestures();
+const Gs = makeGestures(), pointers = canvasPointers(dropTouches);
 
 // ---- sound: effects through the kit, and a generative score that follows the hour and the danger ----
 let song = null;
@@ -84,22 +86,11 @@ const nestCam = { x: L0.nw / 2 + 0.5, y: 0, z: 10 };
 const VIEW = { top: { pitch: 0, fk: 2.2 }, tilt: { pitch: 0.72, fk: 1.7 }, low: { pitch: 1.24, fk: 0.86 } };
 const lens = { ...VIEW.low };
 let nestLift = 0;   // CSS px the picture rides up while the nest panel covers the lower screen, so the door stays in view
-function pose(c = cam) { const f = lens.fk * H, D = f / c.z, s = Math.sin(lens.pitch), co = Math.cos(lens.pitch), y = c.y + nestLift / (c.z * Math.max(0.3, co)); return { ex: c.x, ey: y + D * s, ez: D * co, sin: s, cos: co, f, dist: D }; }
 let eye = null;   // this frame's pose, shared by the picture and by every pick
 const zMin = () => Math.min(W / L0.sw, H / L0.sh) * 1.2;
-function clampCam() { cam.z = Math.max(zMin(), Math.min(44, cam.z)); cam.x = Math.max(0, Math.min(L0.sw, cam.x)); cam.y = Math.max(0, Math.min(L0.sh, cam.y)); eye = pose(); }
-function toWorld(sx, sy, h = 0) {
-  const v = eye, qx = (sx - W / 2) / v.f;
-  let qy = (sy - H / 2) / v.f;
-  if (v.sin > 0.05) qy = Math.max(qy, (0.05 - v.cos) / v.sin);   // a point in the sky picks the ground just under the horizon, straight below it on screen
-  const dz = -qy * v.sin - v.cos, t = (h - v.ez) / dz;
-  return { x: v.ex + qx * t, y: v.ey + (qy * v.cos - v.sin) * t };
-}
-function toScreen(wx, wy, h = 0) {
-  const v = eye, dy = wy - v.ey, dh = h - v.ez, zc = -dy * v.sin - dh * v.cos;
-  if (zc < 0.05) return { x: -1e5, y: -1e5, s: 0 };
-  return { x: W / 2 + v.f * (wx - v.ex) / zc, y: H / 2 - v.f * (-dy * v.cos + dh * v.sin) / zc, s: v.f / zc };
-}
+function clampCam() { cam.z = Math.max(zMin(), Math.min(44, cam.z)); cam.x = Math.max(0, Math.min(L0.sw, cam.x)); cam.y = Math.max(0, Math.min(L0.sh, cam.y)); eye = pose(cam, lens, W, H, nestLift); }
+const toWorld = (x, y, h) => unproject(eye, x, y, host.sim, false, h);
+const toScreen = (x, y, h) => project(eye, x, y, h);
 // Where the camera is heading by itself (the opening, the first trail); any pan or zoom by the player ends it.
 let camGoal = null;
 function resize() {
@@ -259,9 +250,7 @@ function order(o) { const e = host.order(o); labrec.order(o, e); return e; }
 const crewTrail = () => stats.trails.find(tr => tr.seq === crewSeq) ?? stats.trails.find(tr => tr.newest) ?? null;
 function crewStep(delta, level) {
   const tr = crewTrail(); if (!tr || screen !== 'play') return;
-  order(level ? { type: CMD.CREW, seq: tr.seq, delta: 0, level } : { type: CMD.CREW, seq: tr.seq, delta });
-  tone(level ? 500 + 90 * level : delta > 0 ? 700 : 500, 0.08, 0.04, 'triangle', delta < 0 ? -120 : 120);
-  showRoute(); setTimeout(hud, 80);
+  pending.push({ e: order(level ? { type: CMD.CREW, seq: tr.seq, delta: 0, level } : { type: CMD.CREW, seq: tr.seq, delta }) });
 }
 $('crewPlus').addEventListener('click', () => crewStep(1)); $('crewMinus').addEventListener('click', () => crewStep(-1));
 for (const b of document.querySelectorAll('#levels [data-level]')) b.addEventListener('click', () => crewStep(0, Number(b.dataset.level)));
@@ -269,10 +258,9 @@ for (const b of document.querySelectorAll('#levels [data-level]')) b.addEventLis
 let follow = null;
 const FOLLOW_LENS = { pitch: 1.1, fk: 1.0 };
 const WHY = { onTrail: 'walking her trail', carrying: 'carrying food home', searching: 'searching for food', resting: 'resting by the door', toRest: 'heading back to rest', remembers: 'going back to food she remembers', queued: 'waiting at the door', goingOut: 'on her way out', waitingIn: 'waiting inside', recalled: 'called home', gaveUp: 'coming home empty', stuck: 'stuck', tooLongForTrail: 'out too long, heading in', toDig: 'going to dig', digging: 'digging', crewFull: 'waiting for digging work', noDig: 'waiting for digging work', nursing: 'tending the brood', noAlarm: 'on guard', toAlarm: 'running to the alarm', atAlarm: 'holding the alarm' };
-function pickAntAt(sx, sy, probe = false) {
+function pickAntAt(sx, sy) {
   const s = host.sim; let best = -1, bd = 34 * 34;
   for (let i = 0; i < s.n; i++) { if (s.layer[i] !== 0 || s.hp[i] === 0 || s.team[i] !== 0) continue; const p = toScreen(s.x[i] / 256, s.y[i] / 256, 0.1); if (!p.s) continue; const d = (p.x - sx) ** 2 + (p.y - sy) ** 2; if (d < bd) { bd = d; best = i; } }
-  if (probe) return best < 0 ? Infinity : bd;
   if (best < 0) return false;
   follow = { i: best, back: { ...cam }, z: Math.max(cam.z, 30), loads: 0, carry: s.carry[best], opened: false, since: host.tick };
   camGoal = null; document.body.classList.add('follow'); tone(740, 0.12, 0.04, 'sine', 200); navigator.vibrate?.(10);
@@ -309,18 +297,14 @@ function followStep(dt) {
     nestCam.y += (Math.max(0, s.y[f.i] / 256 - 8) - nestCam.y) * g;
   }
 }
-function pickTrailAt(sx, sy, probe = false) {
-  let best = null, bd = 26 * 26;
-  for (const tr of stats.trails) { const m = trailMid.get(tr.slot); if (!m) continue; const p = toScreen(m.x, m.y, 1.6), d = (p.x - sx) ** 2 + (p.y - sy) ** 2; if (d < bd) { bd = d; best = tr; } }
-  if (probe) return best ? bd : Infinity;
+const badgeLabel = tr => tr.want === null || tr.on >= tr.want ? String(tr.on) : `${tr.on}/${tr.want}`;
+function pickTrailAt(sx, sy) {
+  let best = null;
+  for (const tr of stats.trails) { const m = trailMid.get(tr.slot); if (!m) continue; if (onBadge(toScreen(m.x, m.y, 1.6), sx, sy, badgeLabel(tr))) best = tr; }
   if (!best) return false;
   crewSeq = best.seq; showRoute(); hud(); tone(600, 0.05, 0.03, 'triangle'); return true;
 }
 // The stroke, kept as ground points: each sample is placed with the camera as it was when the finger was there.
-function strokeTake(screenPts) {
-  if (screenPts.length < strokeW.length) strokeW = [];
-  for (let i = strokeW.length; i < screenPts.length; i++) { const w = toWorld(screenPts[i][0], screenPts[i][1]); strokeW.push([w.x, w.y]); }
-}
 function trailPoints() {
   const pts = [];
   for (const [wx, wy] of strokeW) { const x = Math.floor(wx), y = Math.floor(wy), l = pts[pts.length - 1]; if (!l || l[0] !== x || l[1] !== y) pts.push([x, y]); }
@@ -330,34 +314,61 @@ function trailPoints() {
 const alarmOrder = hold => order({ type: CMD.ALARM, layer: SURFACE, x: alarmAt.cx, y: alarmAt.cy, hold });
 function act(a) {
   switch (a.type) {
-    case 'preview': preview = a; strokeTake(a.points); break;
+    case 'preview': preview = a; strokeW = takeStroke(strokeW, a.points, toWorld); break;
     case 'clear': preview = null; break;
-    case 'pan': { const w = toWorld(W / 2 + a.dx, H / 2 + a.dy); cam.x -= w.x - cam.x; cam.y -= w.y - cam.y; camGoal = null; endFollow(false); clampCam(); break; }
-    case 'zoom': { if (follow) { follow.z = Math.max(14, Math.min(44, follow.z * a.f)); break; } const b = toWorld(a.x, a.y); cam.z *= a.f; clampCam(); const c = toWorld(a.x, a.y); cam.x += b.x - c.x; cam.y += b.y - c.y; camGoal = null; clampCam(); break; }
+    case 'pan':
+    case 'zoom':
+      if (a.type === 'pan') endFollow(false);
+      else if (follow) { follow.z = Math.max(14, Math.min(44, follow.z * a.f)); break; }
+      camGoal = null;
+      moveCamera(cam, a, toWorld, clampCam);
+      break;
     case 'order': {
       if (a.tool !== 'trail') break;
-      strokeTake(a.points);
+      strokeW = takeStroke(strokeW, a.points, toWorld);
       const points = trailPoints(); strokeW = []; if (!points) break;
-      pending.push({ e: order({ type: CMD.TRAIL, layer: SURFACE, points }), points });   // the sim answers on its next tick: see settle()
-      tone(520, 0.05, 0.03, 'triangle');
+      pending.push({ e: order({ type: CMD.TRAIL, layer: SURFACE, points }) });
       break;
     }
     case 'alarm': {
       if (a.phase === 'start') {
         const w = toWorld(a.x, a.y), cx = Math.floor(w.x), cy = Math.floor(w.y);
-        alarmAt = { x: cx + 0.5, y: cy + 0.5, cx, cy, tick: host.tick }; alarmOrder(400);
-        tone(880, 0.25, 0.05, 'sawtooth', -300); shake = 0.25; navigator.vibrate?.(12);
+        alarmAt = { x: cx + 0.5, y: cy + 0.5, cx, cy, tick: host.tick };
+        pending.push({ e: alarmOrder(400), alarm: alarmAt });
       } else if (a.phase === 'end' && alarmAt) { alarmOrder(1); alarmAt = null; }   // the cell called at the start, wherever the view is now
       break;
     }
-    case 'tap': if (follow) endFollow(); else if (pickAntAt(a.x, a.y, true) < pickTrailAt(a.x, a.y, true)) pickAntAt(a.x, a.y); else pickTrailAt(a.x, a.y); break;   // whichever is nearer the finger: an ant or a trail's badge
+    case 'tap': if (follow) endFollow(); else if (!pickTrailAt(a.x, a.y)) pickAntAt(a.x, a.y); break;
   }
 }
-/** What the sim said to the trails drawn since the last tick: only a trail it took is shown as laid. */
+/** The host settles all orders for a tick together. Match accepted strokes to the newest paths in order. */
 function settle() {
-  for (const q of pending) {
-    if (q.e.state === 'queued') continue;
-    const pts = q.points, ok = q.e.state === 'applied';
+  if (!pending.length) return;
+  const F = host.sim.flow;
+  const trails = pending.filter(q => q.e.type === 'trail' && q.e.state === 'applied');
+  if (trails.length) {
+    const slots = Array.from({ length: SLOT.TRAILS }, (_, k) => k).sort((a, b) => F.seq[SLOT.TRAIL0 + b] - F.seq[SLOT.TRAIL0 + a]);
+    for (const [i, q] of trails.reverse().entries()) q.slot = slots[i];
+  }
+  for (const { e, alarm, digs, slot } of pending) {
+    if (e.state === 'queued') continue;
+    const ok = digs ? digs.some(d => d.state === 'applied') : e.state === 'applied';
+    if (e.type !== 'trail') {
+      if (!ok) {
+        if (alarm && alarm === alarmAt) alarmAt = null;
+        tone(150, 0.22, 0.07, 'sawtooth', -40);
+        toast(alarm ? 'Call the guards on open ground.' : digs ? 'Nothing to dig there.' : 'That crew is unavailable.');
+      } else if (alarm) {
+        tone(880, 0.25, 0.05, 'sawtooth', -300); shake = 0.25; navigator.vibrate?.(12);
+      } else if (digs) tone(180, 0.1, 0.06, 'square', -60);
+      else {
+        tone(e.level ? 500 + 90 * e.level : e.delta > 0 ? 700 : 500, 0.08, 0.04, 'triangle', e.delta < 0 ? -120 : 120);
+        showRoute(); hud();
+      }
+      continue;
+    }
+    if (ok && slot === undefined) continue; // already replaced by a later stroke
+    const pts = ok ? pathPoints(F.path, slot * PATH_MAX, F.pathLen[slot], L0.sw) : e.points;
     pulses.push({ pts, at: performance.now(), bad: !ok });
     if (ok) {
       for (let i = 0; i < pts.length; i += 2) puff(pts[i] + 0.5, pts[i + 1] + 0.5, 0.2, { vx: rnd(0.5), vy: rnd(0.5), vh: 0.8, size: 0.5, grow: 0.5, col: [1, 0.7, 0.3], a: 0.7, life: 0.7 });
@@ -382,11 +393,14 @@ function frameTrail(pts) {
 }
 function run(actions) { for (const a of actions) act(a); }
 const P = e => ({ id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), kind: e.pointerType, button: e.button, primary: e.isPrimary });
-ui.addEventListener('pointerdown', e => { if (screen !== 'play') return; if (!Gs.state.stroke) strokeW = []; try { ui.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } run(Gs.down(P(e), tool === 'dig' ? 'camera' : tool)); });
+ui.addEventListener('pointerdown', e => {
+  if (screen !== 'play' || !pointers.begin(ui, e)) return;
+  if (e.isPrimary || !Gs.state.stroke) strokeW = [];
+  run(Gs.down(P(e), tool === 'dig' ? 'camera' : tool));
+});
 ui.addEventListener('pointermove', e => { if (screen === 'play') run(Gs.move(P(e))); });
-ui.addEventListener('pointerup', e => { if (screen === 'play') run(Gs.move(P(e))); run(Gs.up(P(e))); });   // the last stretch of the stroke counts
-ui.addEventListener('pointercancel', e => run(Gs.cancel(e.pointerId, 'pointercancel')));
-ui.addEventListener('lostpointercapture', e => run(Gs.cancel(e.pointerId, 'lostpointercapture')));
+ui.addEventListener('pointerup', e => { pointers.end(e); run(Gs.up(P(e))); });   // the last stretch of the stroke counts
+for (const n of ['pointercancel', 'lostpointercapture']) ui.addEventListener(n, e => { pointers.end(e); run(Gs.cancel(e.pointerId, n)); });
 ui.addEventListener('contextmenu', e => e.preventDefault());
 ui.addEventListener('wheel', e => { if (screen !== 'play') return; e.preventDefault(); act({ type: 'zoom', f: Math.exp(-e.deltaY * 0.0015), x: e.clientX, y: e.clientY }); }, { passive: false });
 // The first drag, shown and not told: a ghost finger draws from the door to the nearest food until the player has
@@ -404,21 +418,28 @@ function mark(x, y) {
     const k = cy * L0.nw + cx; if (!digMarks.seen.has(k) && digMarks.cells.length < 2048) { digMarks.seen.add(k); digMarks.cells.push(cx, cy); }
   }
 }
+nestCanvas.addEventListener('contextmenu', e => e.preventDefault());
 nestCanvas.addEventListener('pointerdown', e => {
-  if (screen !== 'play') return;
+  if (screen !== 'play' || e.button !== 0 || !pointers.begin(nestCanvas, e)) return;
   if (nestDrag) { nestDrag = null; digMarks = null; return; }   // a second finger ends the first one's stroke and marks nothing
-  try { nestCanvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
   nestDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, dig: tool === 'dig' }; nestAuto = 0;
   if (nestDrag.dig) { digMarks = { seen: new Set(), cells: [], last: nestCell(e) }; mark(...digMarks.last); }
 });
-nestCanvas.addEventListener('pointermove', e => {
+function nestMove(e) {
   if (!nestDrag || e.pointerId !== nestDrag.id) return;
   if (nestDrag.dig) { const c = nestCell(e); line(digMarks.last[0], digMarks.last[1], c[0], c[1], mark); digMarks.last = c; }
   else { nestCam.x -= (e.clientX - nestDrag.x) / nestCam.z; nestCam.y -= (e.clientY - nestDrag.y) / nestCam.z; nestDrag.x = e.clientX; nestDrag.y = e.clientY; nestCam.x = Math.max(8, Math.min(L0.nw - 8, nestCam.x)); nestCam.y = Math.max(0, Math.min(L0.nh - 10, nestCam.y)); }
-});
+}
+nestCanvas.addEventListener('pointermove', nestMove);
 function nestUp(e, ok) {
+  pointers.end(e);
+  if (ok) nestMove(e);
   if (!nestDrag || e.pointerId !== nestDrag.id) return;
-  if (nestDrag.dig && ok && screen === 'play' && digMarks?.cells.length) { const c = digMarks.cells; for (let k = 0; k < c.length; k += 512) order({ type: CMD.DIG, cells: c.slice(k, k + 512) }); tone(180, 0.1, 0.06, 'square', -60); }
+  if (nestDrag.dig && ok && screen === 'play' && digMarks?.cells.length) {
+    const c = digMarks.cells, digs = [];
+    for (let k = 0; k < c.length; k += 512) digs.push(order({ type: CMD.DIG, cells: c.slice(k, k + 512) }));
+    pending.push({ e: digs[0], digs }); // one sound per stroke, even for several batches
+  }
   nestDrag = null; digMarks = null;
 }
 nestCanvas.addEventListener('pointerup', e => nestUp(e, true));
@@ -540,7 +561,7 @@ function drawOverlay(now) {
       const p = toScreen(m.x, m.y, 1.6), q = toScreen(m.x, m.y, 0.05), css = TRAIL_CSS[(tr.slot - SLOT.TRAIL0) % 4];
       if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
       ctx.strokeStyle = css; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();   // a flag pole
-      const label = tr.want === null || tr.on >= tr.want ? String(tr.on) : `${tr.on}/${tr.want}`, w = 30 + label.length * 7.5;
+      const label = badgeLabel(tr), w = badgeWidth(label);
       ctx.fillStyle = tr === sel ? css : 'rgba(26, 18, 14, 0.92)'; ctx.strokeStyle = tr === sel ? '#fff8ea' : css; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - 12, w, 22, 11); ctx.fill(); ctx.stroke();
       const ink = tr === sel ? '#1b0f08' : '#f3e6d6'; ctx.fillStyle = ink;
@@ -647,10 +668,10 @@ function frame(now) {
   if (screen !== 'paused') { ambient(dt); stepParts(dt); }
   if (nestAuto && now > nestAuto) { nestAuto = 0; if (tool !== 'dig') setNest(false, true); }
   shake = Math.max(0, shake - dt);
-  const view = shake ? pose({ x: cam.x + rnd(shake * 0.6), y: cam.y + rnd(shake * 0.6), z: cam.z }) : eye;
+  if (shake) { eye.ex += rnd(shake * 0.6); eye.ey += rnd(shake * 0.6); }
   const piles = stats.piles.map(p => ({ x: p.x, y: p.y, amount: p.amount, kind: host.sim.pileKind?.[p.p] ? 1 : 0 }));
   const b = beacon && now - beacon.at < 7000 ? { x: beacon.x, y: beacon.y, age: (now - beacon.at) / 1000 } : null;
-  if (renderer && renderer.draw({ view, light, ink: set.style === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrance: { ...entrance(), w: 3 }, alarm: stats.alarm ? alarmAt : null, beacon: b, big: Number(set.size) })) frames.drawn++;
+  if (renderer && renderer.draw({ view: eye, light, ink: set.style === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrance: { ...entrance(), w: 3 }, alarm: stats.alarm ? alarmAt : null, beacon: b, big: Number(set.size) })) frames.drawn++;
   drawOverlay(now);
   if (nestOpen) drawNestPanel(now);
   if (now - lastHud > 250) { lastHud = now; if (screen !== 'menu') { hud(); chipPlaces(); } }

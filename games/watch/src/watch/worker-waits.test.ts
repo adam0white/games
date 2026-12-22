@@ -4,6 +4,7 @@ import { beforeAll, expect, it, vi } from 'vitest';
 import { labRecord } from './lab-record.ts';
 import type { MainToWorker, WorkerReply } from './protocol.ts';
 import { WATCH_OLD_SAVE } from './sim/hf4.ts';
+import { Pacer } from './sim/pace.ts';
 import { type LogEntry, type RunSummary, WATCH_SCENARIO_VERSION, WatchRun } from './sim/run.ts';
 import { listPages, loadPage, savePage } from './store.ts';
 
@@ -262,11 +263,17 @@ it('passes over the ticks sent while a season day was lived, and keeps the villa
   await open(pageId);
   send({ type: 'speed', speed: 'seasons' });
   const sentAt = Date.now();
-  for (let i = 0; i < 40; i++) send({ type: 'tick', dtMs: 250, sentAt });
+  // The first day ends after the eight-second autosave interval. Every other tick
+  // was sent while it ran. Keep the real timers for IndexedDB and the wait below.
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(sentAt + 10_000);
+  try {
+    for (let i = 0; i < 40; i++) send({ type: 'tick', dtMs: 250, sentAt });
+  } finally {
+    clock.mockRestore();
+  }
   send({ type: 'export', requestId: 50 });
   const now = of('exported').at(-1)?.data.endMinute ?? 0;
-  expect(now).toBeGreaterThan(from);
-  expect(now).toBeLessThanOrEqual(from + 2 * 1440);
+  expect(now).toBe(from + 1440);
   await until(async () => expect((await loadPage(pageId))?.state.minute).toBe(now));
   send({ type: 'hold', on: true });
   await savePage([info], text);
@@ -294,3 +301,66 @@ it('waits with the weeks to the thaw while a page is being read', async () => {
   send({ type: 'init', gen: 2, seed: SEED, scenarioVersion: WATCH_SCENARIO_VERSION });
   await settled();
 }, 300_000);
+
+it('drops a partial spring day on hold so the first resumed frame advances only one day', () => {
+  const run = new WatchRun(SEED);
+  run.state.phase = 'spring';
+  const pacer = new Pacer();
+  expect(pacer.tick(run, 100)).toBe(0);
+  expect(pacer.rate(run)).toBe(7);
+  pacer.held = true;
+  expect(pacer.tick(run, 250)).toBe(0);
+  pacer.held = false;
+  expect(pacer.tick(run, 200)).toBe(1);
+});
+
+it('holds the night and a partly elapsed decision until resumed', async () => {
+  await startWorker();
+  send({ type: 'init', gen: 1, seed: SEED, scenarioVersion: WATCH_SCENARIO_VERSION });
+  await settled();
+  send({ type: 'input', input: { k: 'start' } });
+  send({ type: 'input', input: { k: 'begin' } });
+  send({ type: 'speed', speed: 'days' });
+  const frame = () => of('frame').at(-1)?.frame;
+  const start = frame()?.minute;
+  send({ type: 'hold', on: true });
+  ticks(40);
+  send({ type: 'hold', on: false });
+  expect(frame()?.minute).toBe(start);
+  for (let i = 0; i < 200 && !frame()?.moment && phase() === 'night'; i++) ticks(1);
+  expect(frame()?.moment).toBeTruthy();
+  ticks(20);
+  const minute = frame()?.minute;
+  const seconds = frame()?.decisionSeconds;
+  expect(seconds).toBeGreaterThan(1);
+  const moment = frame()?.moment;
+  if (!moment) throw new Error('Missing first decision');
+  const inputs = [
+    { k: 'bell' },
+    { k: 'lantern', section: 'west' },
+    { k: 'answer', id: moment.id, choice: 'let' },
+  ] as const;
+  let requestId = 2;
+  const attempt = () => {
+    for (const input of inputs) send({ type: 'input', input, requestId: ++requestId });
+    send({ type: 'export', requestId: ++requestId });
+    return of('exported')
+      .at(-1)
+      ?.data.inputs.slice(2)
+      .map(({ i }) => i);
+  };
+  send({ type: 'hold', on: true });
+  expect(attempt()).toEqual([]);
+  expect(of('frame').at(-1)?.inputAck).toBe(5);
+  ticks(500);
+  expect(frame()).toMatchObject({ minute, decisionSeconds: seconds, rate: 0 });
+  send({ type: 'hold', on: false });
+  expect(frame()).toMatchObject({ minute, decisionSeconds: seconds });
+  ticks(4);
+  expect(frame()?.decisionSeconds).toBe(Number(seconds) - 1);
+  expect(attempt()).toEqual(inputs);
+  // The menu holds the clock while the player sets the next night.
+  send({ type: 'hold', on: true });
+  send({ type: 'input', input: { k: 'winter', winter: 'milder' } });
+  expect(frame()?.winterSetting).toEqual({ active: 'hard', next: 'milder' });
+}, 120_000);
