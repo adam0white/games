@@ -68,6 +68,10 @@ async function run(lang, device, tag) {
   });
   const view = async name => { await shot(page, `page-${name}-${tag}`); views.push([name, await audit(page)]); };
   const on = (screen, what = screen) => until(page, screen => window.pairState?.().screen === screen, what, screen);
+  const tap = async (step, selector) => {
+    try { await page.click(selector); }
+    catch (e) { throw new Error(`${step}: ${e.message}`); }
+  };
   const refuse = yes => P(page, yes => { window.__refuse = yes; }, yes);
   // One step of a one-phone game, whatever the screen: Ready, answer, Next, finish the set, the fun question.
   const looked = new Set();
@@ -134,6 +138,9 @@ async function run(lang, device, tag) {
     const again = await text(page, '#passTitle');
     assert.match(again, /keep the phone|sende kalsın/, `the second question's first card: ${again}`);
     assert.ok(await P(page, () => document.getElementById('pass').classList.contains('stay')), 'the hand-over picture still moves');
+    assert.equal(await text(page, '#say'), '', 'the first verdict is still in the live region');
+    assert.equal(await P(page, () => { window.dispatchEvent(new Event('blur')); return pairState().paused; }), false, 'a hand-over auto-paused');
+    assert.ok(await seen(page, '#flowGo'), 'Less passing disappeared after question one');
   });
 
   await ok(`${tag} answer cards: each is named by its own words, and each row's label carries that player's colour`, async () => {
@@ -161,6 +168,7 @@ async function run(lang, device, tag) {
   await ok(`${tag} the end hub: the score in a plain sentence, each player's line, a list of places to go; "what you found out" is the main button`, async () => {
     await playTo(s => s.screen === 'end'); await view('end-hub');
     assert.deepEqual(await mains(page), ['learnedGo']);
+    assert.ok(await seen(page, '#endFun'), 'the score title is on by default');
     assert.match(await text(page, '#endTitle'), /Out of \d+ guesses, \d+ were right|\d+ tahminden \d+ tanesi doğru/);
     assert.match(await text(page, '#endEach'), /Kai/);
     const rows = await P(page, () => [...document.querySelectorAll('#hubRows .hubRow')].filter(b => b.getClientRects().length > 0).map(b => b.id));
@@ -169,6 +177,14 @@ async function run(lang, device, tag) {
     const cards = await P(page, () => ({ box: document.getElementById('gamesBox').getClientRects().length > 0, n: document.querySelectorAll('#gamesBox .gameCard').length, picks: document.querySelectorAll('#gamesBox .gameCard.pick').length, thumbs: document.querySelectorAll('#gamesBox .gameCard .thumb').length, hooks: [...document.querySelectorAll('#gamesBox .gameCard .hook')].map(h => h.textContent.trim().split(/\s+/).length) }));
     assert.ok(cards.box && cards.n >= 1 && cards.n <= 3, `${cards.n} next-game cards`);
     assert.equal(cards.picks, 1, 'not exactly one pick'); assert.equal(cards.thumbs, cards.n, 'a card with no picture');
+  });
+
+  await ok(`${tag} skipping the other player's details leaves the row unticked`, async () => {
+    await tap('open partner details', '#fillRow'); await on('about');
+    await tap('skip partner details', '#aboutSkip'); await on('end');
+    assert.ok(await seen(page, '#fillRow'));
+    assert.equal(await seen(page, '#fillRow.seen'), false);
+    assert.equal(await page.getAttribute('#fillRow', 'aria-description'), null);
   });
 
   await ok(`${tag} Keep when the phone refuses the write: the screen says so, Keep stays, nothing is kept; then it works`, async () => {
@@ -247,6 +263,7 @@ async function run(lang, device, tag) {
     await until(page, () => window.pairState().argue?.phase === 'done', 'the result', null, 15000); await view('end-argue-done');
     await page.click('#argueBack'); await until(page, () => !window.pairState().argue, 'the hub again');
     assert.equal((await state(page)).screen, 'end'); assert.ok(await seen(page, '#hubRows'));
+    assert.equal(await text(page, '#say'), '', 'the argument result is still in the live region');
     assert.deepEqual(await mains(page), ['funRow']);
   });
 
@@ -316,6 +333,40 @@ async function run(lang, device, tag) {
     assert.ok(traces.length >= 2, 'no record with a trace was looked at');
     const input = items.filter(x => Array.isArray(x) && INPUT.has(x[1]));
     assert.equal(input.length, 0, `${input.length} input items in the trace (${[...new Set(input.map(x => x[1]))].join(', ')})`);
+  });
+
+  await ok(`${tag} the scale stays in order and the result is accessible only after the reveal`, async () => {
+    for (const id of ['temp', 'spicy']) {
+      const [cards, opts] = await P(page, id => { pairCheck.question(id); return [pairCheck.cards(), pairCheck.opts()]; }, id);
+      assert.deepEqual(cards, opts, id);
+    }
+    // Inspect in the same task as the render, before even the quick timer can fire.
+    const hiddenMarks = start => {
+      if (start) pairCheck.question('temp', 'reveal');
+      return [...document.querySelectorAll('#reveal .mark')].map(el => !!el.closest('[aria-hidden="true"]'));
+    };
+    assert.deepEqual(await P(page, hiddenMarks, true), [true, true]);
+    await until(page, () => !document.getElementById('next').disabled, 'temperature verdict');
+    assert.deepEqual(await P(page, hiddenMarks, false), [false, false]);
+    assert.ok(await text(page, '#say'));
+    await tap('advance past the temperature verdict', '#next'); await on('pass');
+    assert.equal(await text(page, '#say'), '');
+  });
+
+  await ok(`${tag} switch to Less passing after question one and turn off labels from Pause`, async () => {
+    await tap('switch to Less passing on question two', '#flowGo');
+    assert.equal(await P(page, () => pairState().flow), 'batch');
+    assert.match(await text(page, '#passTitle'), /7/);
+    await tap('pause at the batch hand-over', '#pause');
+    await tap('turn off result labels', '#pauseOpts [data-setting="labels"] [data-value="off"]');
+    await tap('resume the batch hand-over', '#resume');
+    await P(page, () => pairCheck.end()); await on('end');
+    assert.equal(await seen(page, '#endFun'), false);
+    assert.ok(await seen(page, '#endEach'));
+    await tap('show the picks without personality labels', '#learnedGo'); await on('learned');
+    assert.equal(await seen(page, '#styleLines'), false);
+    assert.ok(await seen(page, '#sameList'));
+    assert.doesNotMatch(await text(page, '#sameList'), /Opposites|Zıt kutuplar/);
   });
 
   await ok(`${tag} the screen rule held on every screen looked at (${views.length} views)`, async () => {

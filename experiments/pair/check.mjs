@@ -153,6 +153,39 @@ const batchProblems = M => {
 };
 await line('1b. all in one go: one player answers every question, one hand-over, the other answers; no screen shows the first player\'s answers early', () => { const p = batchProblems(G); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
 await line('1b. known bad: a screen that shows the first player\'s answers to the second is caught', () => assert.ok(batchProblems(BAD.batchpeek).length > 0));
+await line('1b. Less passing keeps every submitted answer and reveals each question once, even halfway through a hand-over', () => {
+  for (const first of [0, 1]) for (const step of [0, 1]) for (const at of [0, 1, 2, real.N - 2, real.N]) {
+    const reveals = [];
+    const { g, turns } = scripted(G, { first, sets: 2, onStep(g) {
+      if (g.phase === 'pass' && g.flow === 'turns' && g.i === at && g.step === step) {
+        const player = G.turn(g), keep = G.keeps(g);
+        assert.ok(G.act(g, { t: 'batch' }));
+        assert.equal(G.turn(g), player);
+        assert.equal(G.keeps(g), keep);
+        assert.equal(G.canBatch(g), false);
+      }
+      if (g.phase === 'reveal') reveals.push(g.i);
+    } });
+    assert.equal(g.flow, 'batch');
+    assert.deepEqual(reveals, g.qs.map((_, i) => i));
+    assert.equal(G.scoreOf(g), 2 * g.qs.length);
+    const end = at < real.N ? real.N : g.qs.length, player = (first + at + step) % 2;
+    assert.deepEqual(turns.slice(2 * at + step, 2 * end), [
+      ...Array.from({ length: end - at }, (_, i) => [at + i, player]),
+      ...Array.from({ length: end - at - step }, (_, i) => [at + step + i, 1 - player]),
+    ]);
+  }
+});
+await line('1b. room temperature and spice keep their order, other choices shuffle with None last', () => {
+  const order = id => {
+    let rank = 1;
+    return G.answerOrder(Q.get(id), () => rank -= 0.1).map(({ o }) => o.id);
+  };
+  for (const id of ['temp', 'spicy']) assert.deepEqual(order(id), Q.get(id).opts.map(o => o.id));
+  const dinner = order('dinner');
+  assert.equal(dinner.at(-1), 'dinner.none');
+  assert.notDeepEqual(dinner, Q.get('dinner').opts.map(o => o.id));
+});
 await line(`1b. keep going: after ${real.N} questions the game offers ${real.EXTRA} more, all different, same mix rules, until the bank or ${real.MAX_SETS} sets run out`, () => {
   for (const flow of ['turns', 'batch']) {
     const { g } = scripted(G, { flow, sets: 3 });

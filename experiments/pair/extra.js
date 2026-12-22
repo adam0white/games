@@ -40,7 +40,7 @@ export function nextGames(games, trait) {
   const rest = games.filter(x => x !== pick.game), hooked = rest.filter(x => HOOKS.includes(x.slug)).sort((a, b) => HOOKS.indexOf(a.slug) - HOOKS.indexOf(b.slug));
   return [pick.game, ...[...hooked, ...rest.filter(x => !hooked.includes(x))].slice(0, OTHERS)];
 }
-export async function drawGames(box, trait, onTap) {
+export async function drawGames(box, trait, onTap, labels = true) {
   const games = await gamesForTwo(), shown = nextGames(games, trait);
   box.hidden = !shown.length;
   if (!shown.length) return [];
@@ -57,7 +57,7 @@ export async function drawGames(box, trait, onTap) {
     else pic.textContent = name(x).slice(0, 1);
     const words = document.createElement('span'); words.className = 'gameWords';
     const b = document.createElement('b'); b.textContent = name(x);
-    const hook = document.createElement('span'); hook.className = 'hook'; hook.textContent = k ? (HOOKS.includes(x.slug) ? t('hook_' + x.slug) : '') : pick.why;
+    const hook = document.createElement('span'); hook.className = 'hook'; hook.textContent = k || !labels ? (HOOKS.includes(x.slug) ? t('hook_' + x.slug) : '') : pick.why;
     words.append(b, hook);
     if (!k) { const tag = document.createElement('span'); tag.className = 'pickTag'; tag.textContent = t('recTitle'); words.prepend(tag); }
     a.append(pic, words); a.addEventListener('click', e => onTap?.(e, x));
@@ -123,7 +123,7 @@ export async function drawPromo(box, step, trait, k, onTap) {
   } else {
     const pick = recommend(games, trait); shown = [pick.game];
     const h = document.createElement('h3'); h.textContent = t('recTitle');
-    const why = document.createElement('p'); why.className = 'small'; why.textContent = pick.why;
+    const why = document.createElement('p'); why.className = 'small promoWhy'; why.textContent = pick.why;
     const go = linkFor(pick.game, onTap); go.className = 'pickLink'; go.textContent = t('recPlay', { game: nameOf(pick.game) });
     box.append(h, why, go);
   }
