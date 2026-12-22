@@ -598,7 +598,7 @@ function finish() {
         const words = document.createElement('small');
         words.textContent = t('missed', { names });
         wrap.append(words);
-      } else { faces.setAttribute('role', 'img'); faces.setAttribute('aria-label', t('missed', { names })); }
+      } else { faces.removeAttribute('aria-hidden'); faces.setAttribute('role', 'img'); faces.setAttribute('aria-label', t('missed', { names })); }
       endLine.append(wrap);
     }
     if (s.why === 'short') endLine.append(graphic(t('goal', { n: number(need), total: number(s.total) }),
@@ -1609,7 +1609,7 @@ function oneFrame(now) {
   if (s.endless && playTop) drawBand();
   if (set.get('look') === 'evening') drawEvening();
   if (flash > 0) { g.fillStyle = `rgba(255,90,80,${flash * 0.4})`; g.fillRect(0, 0, W, H); }
-  if (screen === 'play') { drawGuide(now); drawHud(now); drawEdge(now); } else edgeMarks = [];
+  if (screen === 'play') { drawGuide(now); drawEdge(now); drawHud(now); } else edgeMarks = [];
 }
 
 // ---------------------------------------------------------------- the menu picture: a mother and her line in a curve

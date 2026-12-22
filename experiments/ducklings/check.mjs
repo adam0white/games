@@ -486,8 +486,10 @@ async function run(name, engine, device, localizationOnly = false) {
         const [m] = await forMom(), all = await marks();
         assert.ok(m.x - m.r >= 96 && m.x + m.r <= vp.width && m.y + m.r <= vp.height && m.y > vp.height - 90, `the mark sits on the bottom edge, clear of Quack (${JSON.stringify(m)})`);
         for (const a of all) for (const b of all) if (a !== b && a.dir === b.dir) assert.ok(Math.abs(a.x - b.x) >= a.r + b.r, `marks do not overlap (${JSON.stringify(all)})`);
-        const ducks = all.filter(d => d.who === 'duck');
-        assert.ok(ducks.every(d => d.r < m.r), 'waiting ducklings out of view get smaller marks');
+        // The duckling the peep cue points at has no mark while that cue shows; wait for one.
+        await until(page, () => window.ducklingsState().edge.some(d => d.who === 'duck' && d.dir === 'down'), 'a smaller mark for a waiting duckling below', 8000);
+        const ducks = (await marks()).filter(d => d.who === 'duck');
+        assert.ok(ducks.length >= 1 && ducks.every(d => d.r < m.r), 'waiting ducklings out of view get smaller marks');
         // Her brown feathers are drawn inside the mark.
         assert.ok(await page.locator('#c').evaluate((canvas, m) => {
           const k = canvas.width / innerWidth, p = canvas.getContext('2d').getImageData(Math.round((m.x - 8) * k), Math.round((m.y - 10) * k), Math.round(16 * k), Math.round(20 * k)).data;
@@ -593,6 +595,7 @@ async function run(name, engine, device, localizationOnly = false) {
     await end();
     assert.equal((await state(page)).why, 'dusk');
     assert.match(await page.locator('#starTip .hold').getAttribute('aria-label'), /finger down ahead/, 'a clock loss shows the held-finger tip');
+    assert.equal(await page.locator('#endLine .missed canvas.faces').getAttribute('data-count'), String((await state(page)).total - (await state(page)).arrived), 'a lost stage pictures each duckling that did not get home');
     await shot('clock-tip');
     // Retry from the pause menu restarts the same swim.
     // The purple weed shows what it does on its own stage (testers never learned it, 2026-12-15).
