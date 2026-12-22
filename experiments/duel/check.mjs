@@ -890,7 +890,19 @@ async function polish(browser) {
       for (let n = 0; n < 3000; n++) { const st = await state(page); if (st.seed !== first) break; if (st.phase === 'play') await page.touchscreen.tap(180, 560); await sleep(35); }
       const next = (await state(page)).seed;
       assert.ok(first > 0 && next > 0 && next !== first, `seeds ${first} then ${next}`);
-      await page.tap('#pause'); await page.tap('#quit');
+      await page.tap('#pause'); await page.tap('#otherDuel');
+    });
+    await step('nobody\'s half has no instruction in the other duels that write one (race, launch, balloon)', async () => {
+      for (const [kind, words0] of [['swipe', /^0\/17/], ['launch', /^Hold, release/], ['pump', /^Tap to pump$/]]) {
+        await page.tap(`#kinds [data-kind="${kind}"]`);
+        await until(page, () => window.duelState().phase === 'play', `practice ${kind}`);
+        await sleep(150);
+        const seen = (await words(page)).filter(w => words0.test(w.text));
+        assert.deepEqual(seen.map(w => w.up), [1], `${kind}: ${JSON.stringify(seen)}`);
+        await capture(page, join(SHOTS, `polish-practice-${kind}-nobody.png`));
+        await page.tap('#pause'); await page.tap('#otherDuel');
+      }
+      await page.tap('#practiceBack');
     });
     assert.deepEqual(errors, [], 'page errors in practice (polish)');
     await context.close();
@@ -960,6 +972,24 @@ async function polish(browser) {
       assert.equal((await state(page)).run, null);
       await page.tap('#toRun');
       assert.match(await page.textContent('#runToday'), new RegExp(`^Today: ${ended.run.wins} · 5 days in a row$`));
+    });
+    await step('a run paused and resumed keeps its hearts and wins; a run closed with a duel played counts once', async () => {
+      await page.tap('#runGo');
+      let st = await state(page);
+      for (let n = 0; n < 4000 && st.run.duels < 1; n++) { if (st.phase === 'play' && st.kind === 'tug') await page.touchscreen.tap(180, 560); else if (st.phase === 'play' && st.kind === 'draw' && st.d?.st === 'wait') await page.touchscreen.tap(180, 560); else if (st.phase === 'play' && st.kind === 'pump' && st.d?.st === 'pump' && !st.d.popped[0]) await page.touchscreen.tap(180, 560); await sleep(30); st = await state(page); }
+      assert.equal(st.run.duels, 1);
+      const held = [st.run.hearts, st.run.wins];
+      await page.tap('#pause'); assert.equal((await state(page)).paused, true);
+      await page.tap('#resume'); st = await state(page);
+      assert.deepEqual([st.paused, st.run.hearts, st.run.wins], [false, ...held]);
+      const runs = JSON.parse((await kept())[2]).runs;
+      await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+      st = await state(page);
+      assert.equal(st.screen, 'menu'); assert.equal(st.run, null);
+      assert.equal(JSON.parse((await kept())[2]).runs, runs + 1, 'the closed run counts');
+      const once = await kept();
+      await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+      assert.deepEqual(await kept(), once, 'and only once');
     });
     assert.deepEqual(errors, [], 'page errors in the run');
     await context.close();
@@ -1032,6 +1062,7 @@ async function polish(browser) {
       await page.keyboard.down('KeyA'); await page.keyboard.down('KeyS'); await page.keyboard.down('ArrowRight'); await sleep(400);
       const pads = (await state(page)).d.pads;
       await page.keyboard.up('KeyA'); await page.keyboard.up('KeyS'); await page.keyboard.up('ArrowRight');
+      await capture(page, join(SHOTS, 'polish-keyboard-two-hockey.png'));
       assert.ok(pads[1].x < 0.4 && pads[1].y > -0.7 && pads[0].x > 0.6, `both paddles moved (${JSON.stringify(pads)})`);
     });
     await page.goto(`${base}/duel/?seed=5&only=launch&fast=1`);

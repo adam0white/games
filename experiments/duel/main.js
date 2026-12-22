@@ -152,7 +152,7 @@ function secondKey(e) {
   const c = e.code;
   if (c !== 'KeyQ' && !(c in P2_MOVE) && !(c in P2_PADS)) return false;
   e.preventDefault();
-  if (!desk2) { desk2 = true; $('end').classList.add('desk'); }
+  if (!desk2) { desk2 = true; $('end').classList.add('upright'); }
   if (e.repeat) return true;
   if ((c === 'KeyQ' || c === 'KeyW') && inPlay() && s.kind === 'swipe') {
     const [x0, y0] = mirror(1, 0.5, 0.76), [x, y] = mirror(1, 0.5, 0.34);
@@ -190,7 +190,7 @@ const pset = settings('duel', { partner: { values: ['slow', 'none'], def: 'slow'
 // Two more options of their own (2026-12-22), each in a new key: Buzz (duel:set:buzz, a short vibration on results, where
 // the phone has one) and the Announcer (duel:set:voice, an experiment: the phone's own voice calls the duels; off by default).
 const fset = settings('duel', { buzz: { values: ['on', 'off'], def: 'on' }, voice: { values: ['off', 'on'], def: 'off' } }, { rec });
-function buzz(pattern) { if (fset.get('buzz') !== 'on' || calm || !navigator.vibrate) return; try { navigator.vibrate(pattern); } catch {} }
+function buzz(pattern) { if (fset.get('buzz') !== 'on' || calm || !navigator.vibrate || navigator.userActivation?.hasBeenActive === false) return; /* a browser refuses a buzz before the first tap */ try { navigator.vibrate(pattern); } catch {} }
 const spoken = []; // what the announcer was asked to say, newest last (the test hook reads it)
 function announce(words) {
   if (fset.get('voice') !== 'on' || !words) return;
@@ -220,7 +220,7 @@ cv.addEventListener('pointerdown', e => {
   snd.unlock();
   const [vx, vy] = view(e.clientX, e.clientY), side = sideAt(vy), [x, y] = toBoard(vx, vy);
   const at = performance.now();
-  if (desk2 && e.pointerType === 'touch' && side === 1 && twoHere()) { desk2 = false; $('end').classList.remove('desk'); } // a second player across the glass again
+  if (desk2 && e.pointerType === 'touch' && side === 1 && twoHere()) { desk2 = false; $('end').classList.remove('upright'); } // a second player across the glass again
   const gesture = gesturePlay() && local(side)
     && ![...pointers.values()].some(p => p.side === side && p.duel === s.d);
   pointers.set(e.pointerId, { side, x, y, x0: x, y0: y, at, duel: gesture ? s.d : null });
@@ -290,7 +290,7 @@ addEventListener('keydown', e => {
     e.preventDefault();
     return;
   }
-  if (screen === 'end' && twoHere() && e.code === 'KeyQ' && !e.repeat) { desk2 = true; $('end').classList.add('desk'); rematch(1); return; }
+  if (screen === 'end' && twoHere() && e.code === 'KeyQ' && !e.repeat) { desk2 = true; $('end').classList.add('upright'); rematch(1); return; }
   if (screen !== 'play' || paused) return;
   if (twoHere() && !e.ctrlKey && !e.metaKey && !e.altKey && secondKey(e)) return;
   if ((e.key === ' ' || e.key === 'ArrowUp') && inPlay() && s.kind === 'swipe') {

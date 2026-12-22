@@ -52,7 +52,9 @@ without repeats; a draw scores for nobody; hard cap 12 duels.
 
 ## 2026-12-22: polish round
 
-### Pass lines (written before each slice was measured) and results
+### Pass lines and results
+
+Only the run's bot claims (slice 3) were written before their numbers; the climb per win and the medal counts were then chosen from the table. The pass lines of slices 1, 2 and 4 were written with their checks, after the code.
 
 1. **Cold play and tester notes.** Pass: the Practice pill is clear of the lantern at 360 wide; with Nobody opposite the far half shows no instruction; Options, Sound and Music fit one row and the menu card is whole at 360x640 in both languages; `?seed=2654435769` gives two different practice seeds. Result: `check.mjs polish` asserts each.
 2. **Second keyboard player.** Pass: in a two-player match Q, W A S D and 7 8 9 0 play the top side and nothing else changes for a phone; against the bot those keys do nothing; Memory shows a key on each circle on a computer. Result: asserted at 1280x800 (memory, hockey, launch, tug, end card, solo).
