@@ -195,7 +195,7 @@ export function clubRoom(sql, k, now, quiet = false) {
   if (!clubExists(sql)) return { ok: false, why: 'none' };
   if (!isMember(sql, k)) return { ok: false, why: 'member' };
   roomTables(sql, now);
-  sql.exec('INSERT INTO club_seen (k, t) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t WHERE abs(club_seen.t) <= abs(excluded.t)', k, quiet ? -now : now);
+  sql.exec('INSERT INTO club_seen (k, t) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t WHERE abs(club_seen.t) < abs(excluded.t) OR (abs(club_seen.t) = abs(excluded.t) AND excluded.t < 0)', k, quiet ? -now : now); // on a tie the quiet look wins
   // A room in use is a club in use: its idle expiry moves on, at most once an hour (a page asks every half minute).
   if (now - (Number(meta(sql, 'touched')) || 0) >= 3600_000) touch(sql, now);
   const read = clubRead(sql, utcDay(now));
@@ -214,10 +214,12 @@ export function clubTable(sql, { k, g, code }, now) {
   // A table another member already set under this code stays theirs: the page then just sits down at it.
   if (sql.exec('SELECT 1 FROM club_tables WHERE g = ? AND code = ? AND k <> ?', g, code, k).toArray().length) return { ok: true };
   // One table a member a game, and one game a code for a member (untable names a table by its code alone).
+  // A request that was held up does not take the place of a table this member set after it.
+  if (sql.exec('SELECT 1 FROM club_tables WHERE k = ? AND (g = ? OR code = ?) AND t > ?', k, g, code, now).toArray().length) return { ok: true };
   sql.exec('DELETE FROM club_tables WHERE k = ? AND (g = ? OR code = ?)', k, g, code);
   if (sql.exec('SELECT COUNT(*) AS c FROM club_tables').toArray()[0].c >= CLUB_ROOM.tables) return { ok: false, why: 'many' };
   sql.exec('INSERT INTO club_tables (g, code, k, t) VALUES (?, ?, ?, ?)', g, code, k, now);
-  touch(sql, now);
+  touch(sql, Math.max(now, Number(meta(sql, 'touched')) || 0)); // never backwards
   return { ok: true };
 }
 /** A member takes their own table away. */

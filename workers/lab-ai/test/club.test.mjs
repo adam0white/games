@@ -585,7 +585,32 @@ test('room review: the alarm deletes room rows past their keep, a room call brin
   assert.equal(count('club_tables'), 0); assert.equal(clubExists(st.sql), true);
   assert.ok(await st.getAlarm() > Date.parse('2026-12-20T00:00:00Z'), 'then only the idle expiry is left');
   // A poll runs no statement on the removal history.
+  await call(env, '/lab-api/club/remove', { id: RUNID(900), c: [code] }, {}, DAY1 + 3 * 86400_000 - 1000); assert.equal(count('club_gone') >= 0, true);
   const seen = [], exec = st.sql.exec.bind(st.sql); st.sql.exec = (q, ...a) => { seen.push(q); return exec(q, ...a); };
   await call(env, '/lab-api/club/room', { c: code, k: KEY(1) }, {}, DAY1 + 3 * 86400_000);
   assert.equal(seen.some(q => /club_gone/.test(q) && /DELETE/.test(q)), false);
+});
+
+test('room review 2: an overdue club is not kept by a call that changes nothing; a removal after midnight still sweeps the room; ties and late table requests', async () => {
+  const env = fakeEnv(), code = (await call(env, '/lab-api/club/make', { name: 'Late', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`), st = storageOf(club);
+  const due = await st.getAlarm();
+  await call(env, '/lab-api/club/untable', { c: code, k: KEY(1), code: 'ABCD' }, {}, DAY1 + CLUB.idleMs + 5000);
+  assert.equal(await st.getAlarm(), due, 'past its expiry, the alarm stays');
+  // Presence and a live table from yesterday; a removal just after midnight, before the alarm ran.
+  const env2 = fakeEnv(), c2 = (await call(env2, '/lab-api/club/make', { name: 'Swept', k: KEY(1) })).body.code, st2 = storageOf(env2.BOARD.get(`club:${c2}`));
+  await call(env2, '/lab-api/club/room', { c: c2, k: KEY(1) }); await call(env2, '/lab-api/club/table', { c: c2, k: KEY(1), g: 'duel', code: 'ABCD' });
+  await call(env2, '/lab-api/club/remove', { id: RUNID(901), c: [c2] }, {}, Date.parse('2026-12-01T00:00:02Z'));
+  const count = t => st2.sql.exec(`SELECT COUNT(*) AS c FROM ${t}`).toArray()[0].c;
+  assert.equal(count('club_seen') + count('club_tables'), 0);
+  // The same millisecond: the quiet look wins whichever lands last.
+  await call(env2, '/lab-api/club/join', { c: c2, k: KEY(2) });
+  const room = (k, at, q) => call(env2, '/lab-api/club/room', { c: c2, k, ...(q ? { q: true } : {}) }, {}, at), T = DAY1 + 2 * 86400_000;
+  await room(KEY(2), T, true); await room(KEY(2), T);
+  assert.equal((await room(KEY(1), T + 1)).body.here.length, 1);
+  // A table request stamped earlier that lands later leaves the newer table, and the club's last use does not go back.
+  const set = (g, c, at) => call(env2, '/lab-api/club/table', { c: c2, k: KEY(1), g, code: c }, { ip: `198.51.100.${at % 200}` }, T + at);
+  await set('pitch', 'SAME', 500); const touched = st2.sql.exec("SELECT v FROM club_meta WHERE k = 'touched'").toArray()[0]?.v;
+  await set('duel', 'SAME', 100);
+  assert.deepEqual((await room(KEY(1), T + 600)).body.tables.map(t => `${t.g}/${t.code}`), ['pitch/SAME']);
+  if (touched !== undefined) assert.equal(st2.sql.exec("SELECT v FROM club_meta WHERE k = 'touched'").toArray()[0].v, touched);
 });

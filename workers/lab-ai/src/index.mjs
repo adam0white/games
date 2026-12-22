@@ -72,7 +72,15 @@ export class Board extends DurableObject {
   async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
   async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
   // A removal leaves the id in club_gone for the day, so it sets the alarm that sweeps it (and keeps the idle expiry).
-  async clubRemove(id, now = Date.now()) { const out = clubRemove(this.ctx.storage.sql, id, now), at = clubExpiry(this.ctx.storage.sql, now); if (typeof at === 'number') await armDays(this.ctx.storage, now, at, true); return out; }
+  async clubRemove(id, now = Date.now()) { const out = clubRemove(this.ctx.storage.sql, id, now); await this.clubArm(now); return out; }
+  // Every club write sets the alarm the same way: the stored idle expiry (a call that changed nothing moves nothing), or
+  // sooner for the day's rows (armDays) and the room's (roomSweep). A club already past its expiry keeps the alarm it has.
+  async clubArm(now) {
+    const sql = this.ctx.storage.sql, at = clubExpiry(sql, now);
+    if (typeof at !== 'number') return;
+    const room = roomSweep(sql, now);
+    await armDays(this.ctx.storage, now, room === null ? at : Math.min(at, room), true);
+  }
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
@@ -89,12 +97,7 @@ export class Board extends DurableObject {
   // deleteAll leaves the alarm set, so it is deleted first.
   async clubLeave(k, now) { const out = clubLeave(this.ctx.storage.sql, k, now); if (out.empty) { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return out; } return this.clubKept(out, now); }
   // A club's alarm: its idle expiry, or the next midnight UTC while it holds a day's scores, whichever comes first.
-  // The expiry is the stored one (a call that changed nothing moves nothing), and room rows bring the alarm to midnight.
-  async clubKept(out, now) {
-    if (!out.ok) return out;
-    const sql = this.ctx.storage.sql, at = clubExpiry(sql, now), room = roomSweep(sql, now), idle = typeof at === 'number' ? at : now + CLUB.idleMs;
-    await armDays(this.ctx.storage, now, room === null ? idle : Math.min(idle, room), true); return out;
-  }
+  async clubKept(out, now) { if (out.ok) await this.clubArm(now); return out; }
   // One alarm for both kinds of object. A club (club.mjs keeps its tables) expires or looks again later, and is never
   // seeded. Any other object (a public board, club:count) writes bot rows a request left for it (board.mjs boardAlarm);
   // clubExpiry answers 'none' for it, so it is never deleted whole. Both then delete what is past its keep (armDays) and
