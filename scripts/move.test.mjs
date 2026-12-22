@@ -502,3 +502,8 @@ test('18: a handoff after reset leaves progress blank until the player chooses',
   await importSite(old, here, { replace: ['lantern'], expected: stale.choiceHashes });
   assert.equal(here.getItem('lantern-night'), '7');
 });
+
+test('shared browser: neither account marker travels in either move mode', async () => {
+  const store = new Store({ 'hub:acct:owner': 'aaaa0000aaaa0000', 'hub:acct:shared': 'bbbb0000bbbb0000' });
+  for (const mode of ['same-browser', 'another-device']) assert.deepEqual((await collectSite(store, { mode })).localStorage, {});
+});

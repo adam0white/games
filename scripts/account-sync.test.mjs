@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
-import { syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy } from '../experiments/kit/account.js';
+import { createAccount, signIn, signOut, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
 import { savedGames, resetGames } from '../experiments/you/local-saves.js';
 import { readdirSync, statSync } from 'node:fs';
@@ -136,13 +136,13 @@ class Store {
   dump() { return Object.fromEntries([...this.map].filter(([k]) => k !== RECORD && k !== TOOK).sort()); }
 }
 // The account Worker's group endpoints, in memory, with its version rule (409 with the current version on a mismatch).
-function server() {
+function server(account = 'abcd0001abcd0001') {
   const groups = new Map(); const log = []; const race = new Set(); const onGet = new Map();
   const fetch = async (url, init = {}) => {
     const path = new URL(url, 'https://pocketpicnic.party').pathname.replace('/account-api/', ''), method = init.method ?? 'GET';
     log.push(`${method} ${path}`);
     const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-    if (path === 'state') return reply(200, { account: 'abcd0001abcd0001', passkeys: 1, groups: [...groups].map(([slug, g]) => ({ slug, version: g.version, updatedAt: g.at, size: g.body.length })) });
+    if (path === 'state') return reply(200, { account, passkeys: 1, groups: [...groups].map(([slug, g]) => ({ slug, version: g.version, updatedAt: g.at, size: g.body.length })) });
     const slug = path.slice('group/'.length), g = groups.get(slug);
     if (method === 'GET') onGet.get(slug)?.();
     if (method === 'GET') return g ? reply(200, { slug, version: g.version, body: g.body }) : reply(404, { version: 0 });
@@ -159,6 +159,137 @@ function server() {
 }
 const signedIn = (entries = {}) => new Store({ ...entries, [RECORD]: '{"groups":{}}' });
 const sync = (store, srv) => syncAccount({ storage: store, fetch: srv.fetch });
+
+// Exercise the real ceremony entry points and inspect the requests, including automatic page passes.
+const first = 'aaaa0000aaaa0000', second = 'bbbb0000bbbb0000';
+const leftovers = { 'kit:lang': 'tr', 'kit:name': 'Ada', 'sling-name': 'A', 'sling-best': '8',
+  'hf-watch-scene-look': 'ink', 'unknown-save': 'old', 'kit:music': '0' };
+function sharedBrowser(t, storage = new Store(leftovers)) {
+  const a = server(first), b = server(second);
+  let current = a;
+  const credential = async () => ({ rawId: new ArrayBuffer(1), response: { clientDataJSON: new ArrayBuffer(1) } });
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'credentials');
+  Object.defineProperty(navigator, 'credentials', { configurable: true, value: { create: credential, get: credential } });
+  t.after(() => previous ? Object.defineProperty(navigator, 'credentials', previous) : delete navigator.credentials);
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.endsWith('/options')) return Response.json({ id: 'test', options: { challenge: 'AA', user: { id: 'AA' } } });
+    if (url.endsWith('/verify') || url.endsWith('/signout')) return Response.json({ ok: true });
+    return current.fetch(url, init);
+  });
+  const opts = { storage };
+  return { storage, a, b, create: () => createAccount(opts), signin: () => signIn(opts), out: () => signOut(opts),
+    switchTo: (srv = b) => { current = srv; },
+    pass: options => syncAccount({ ...opts, sendOnly: true, settings: true, cards: true, ...options }) };
+}
+const writes = srv => srv.log.filter(line => /^(PUT|DELETE) /.test(line));
+
+test('shared browser: first guest uploads automatically, sign-out keeps data and only an opaque owner tag', async t => {
+  const x = sharedBrowser(t);
+  const result = await x.create();
+  assert.ok(!result.browserChoice);
+  assert.equal((await x.a.body('site')).localStorage['kit:name'], 'Ada');
+  assert.equal((await x.a.body('sling')).localStorage['sling-name'], 'A');
+  await x.out();
+  assert.deepEqual(Object.fromEntries(x.storage.map), { ...leftovers, 'hub:acct:owner': first });
+  assert.deepEqual(await x.pass(), { signedIn: false });
+  x.storage.setItem('kit:lang', 'en');
+  const again = await x.signin();
+  assert.ok(!again.browserChoice);
+  assert.equal((await x.a.body('site')).localStorage['kit:lang'], 'en');
+});
+
+test('shared browser: new account waits through every automatic pass and sign-in until explicit import', async t => {
+  const x = sharedBrowser(t);
+  await x.create(); await x.out(); x.switchTo();
+  const result = await x.create();
+  assert.deepEqual(writes(x.b), []);
+  assert.equal(result.browserChoice.account, second);
+  assert.equal(x.storage.getItem(RECORD), null, 'the previous client sees a guest');
+  for (const options of [{}, { settings: false, keepalive: true }, { sendOnly: false }]) {
+    assert.deepEqual((await x.pass(options)).browserChoice, result.browserChoice);
+    assert.deepEqual(writes(x.b), []);
+  }
+  await x.out();
+  const again = await x.signin();
+  assert.equal(again.browserChoice.account, second);
+  await x.pass({ browser: { ...result.browserChoice, pick: 'bring' } });
+  assert.deepEqual(writes(x.b), [], 'an earlier session cannot consent for this one');
+  const brought = await x.pass({ browser: { ...again.browserChoice, pick: 'bring' } });
+  assert.ok(!brought.browserChoice);
+  assert.equal((await x.b.body('site')).localStorage['kit:name'], 'Ada');
+  assert.equal((await x.b.body('sling')).localStorage['sling-name'], 'A');
+  assert.equal((await x.b.body('misc-unknown')).localStorage['unknown-save'], 'old');
+  assert.equal(x.storage.getItem('hub:acct:owner'), second);
+});
+
+for (const existing of [false, true]) test(`shared browser: leave keeps ${existing ? 'existing' : 'new'} account intact across reload and re-entry`, async t => {
+  const x = sharedBrowser(t);
+  await x.create(); await x.out(); x.switchTo();
+  if (existing) {
+    await sync(signedIn({ 'kit:name': 'Bee', 'kit:lang': 'en', 'sling-name': 'B', 'hf-watch-scene-look': 'sea' }), x.b);
+    x.b.log.length = 0;
+  }
+  const result = await (existing ? x.signin() : x.create());
+  assert.deepEqual(writes(x.b), []);
+  assert.equal(x.storage.getItem('kit:name'), 'Ada');
+  const left = await x.pass({ browser: { ...result.browserChoice, pick: 'leave' } });
+  assert.deepEqual(left.waiting, [], 'a game name alone cannot replace progress');
+  await x.pass({ browser: { ...result.browserChoice, pick: 'bring' } });
+  await x.pass({ sendOnly: false });
+  assert.equal(x.storage.getItem('kit:name'), existing ? 'Bee' : 'Ada');
+  assert.equal(x.storage.getItem('kit:lang'), existing ? 'en' : 'tr');
+  assert.equal(x.storage.getItem('sling-name'), existing ? 'B' : 'A');
+  assert.equal(x.storage.getItem('hf-watch-scene-look'), existing ? 'sea' : 'ink');
+  assert.equal(x.storage.getItem('kit:music'), '0');
+  assert.equal(x.storage.getItem('sling-best'), '8');
+  assert.equal(x.storage.getItem(RECORD), null);
+  x.storage.setItem('hub:opened', '{"sling":5}');
+  await x.pass({ settings: false, keepalive: true });
+  await x.pass(); await x.out();
+  assert.ok(!(await x.signin()).browserChoice);
+  assert.deepEqual(writes(x.b), []);
+});
+
+test('shared browser: an upgrade remembers a legacy record even if the first action is sign-out', async t => {
+  const x = sharedBrowser(t, new Store({ ...leftovers, [RECORD]: JSON.stringify({ account: first, groups: {} }) }));
+  await x.out(); x.switchTo();
+  const pending = await x.signin();
+  assert.deepEqual(writes(x.b), []);
+  const c = server('cccc0000cccc0000');
+  x.switchTo(c);
+  assert.equal((await x.pass({ browser: { ...pending.browserChoice, pick: 'bring' } })).browserChoice.account, 'cccc0000cccc0000');
+  assert.deepEqual(writes(c), [], 'a stale choice is for a different account');
+});
+
+test('shared browser: a pass in progress cannot send a second group or restore a record after sign-out', async t => {
+  const x = sharedBrowser(t);
+  await x.create();
+  x.storage.setItem('kit:name', 'Another');
+  x.storage.setItem('sling-name', 'Another');
+  const fetch = async (url, init) => {
+    const r = await x.a.fetch(url, init);
+    if (init.method === 'PUT') {
+      await x.out(); x.switchTo(); await x.create();
+    }
+    return r;
+  };
+  await assert.rejects(x.pass({ fetch }), { status: 409 });
+  assert.equal(x.storage.getItem(RECORD), null);
+  assert.deepEqual(writes(x.b), []);
+});
+
+test('shared browser: blocked storage cannot turn an unknown owner into a first upload', async t => {
+  const x = sharedBrowser(t);
+  t.mock.method(x.storage, 'setItem', (key, value) => {
+    if (key === 'hub:acct:owner') throw new Error('quota');
+    Store.prototype.setItem.call(x.storage, key, value);
+  });
+  await assert.rejects(x.create(), /quota/);
+  assert.deepEqual(writes(x.a), []);
+  t.mock.method(x.storage, 'getItem', () => { throw new Error('blocked'); });
+  assert.deepEqual(await x.pass(), { signedIn: false });
+  assert.deepEqual(writes(x.a), []);
+});
 
 test('accept a save once, browse on both devices, then get a prompt only for real new progress', async () => {
   const srv = server(), a = signedIn({ 'lantern-night': '4', 'hub:party': '100' }), b = signedIn();
@@ -404,7 +535,7 @@ test('a server body cannot write device keys, the record, or another game\'s key
   srv.groups.set('lantern', { version: 1, body: await encodeBody({ localStorage: { 'lantern-night': '9', 'hf-lab-player': 'evil', [RECORD]: '{}', 'night-vine:save': 'x', 'notes.k': 'x' }, indexedDB: {} }) });
   const b = signedIn({ 'hf-lab-player': 'mine' });
   await sync(b, srv);
-  assert.deepEqual(b.dump(), { 'hf-lab-player': 'mine', 'lantern-night': '9' });
+  assert.deepEqual(b.dump(), { 'hf-lab-player': 'mine', 'lantern-night': '9', 'hub:acct:owner': 'abcd0001abcd0001' });
 });
 
 test('a take never writes over a game that changed during the pass, and the pass on the way out only sends', async () => {
@@ -816,10 +947,10 @@ test('a write that fails half way puts this browser\'s copy back', async () => {
   // Through a sync: the take fails, the game is named as failed, the local copy is whole and nothing is recorded as taken.
   const srv = server();
   const a = signedIn({ 'lantern-night': '9', 'lantern-best': '4' }); await sync(a, srv);
-  const b = new Failing({ [RECORD]: '{"groups":{}}', 'lantern-start': '1', 'lantern-howto-seen': '1' }, 1);
+  const b = new Failing({ [RECORD]: '{"account":"abcd0001abcd0001","groups":{}}', 'hub:acct:owner': 'abcd0001abcd0001', 'lantern-start': '1', 'lantern-howto-seen': '1' }, 1);
   const r = await sync(b, srv);
   assert.deepEqual([r.failed, r.taken], [['lantern'], []]);
-  assert.deepEqual(b.dump(), { 'lantern-howto-seen': '1', 'lantern-start': '1' });
+  assert.deepEqual(b.dump(), { 'lantern-howto-seen': '1', 'lantern-start': '1', 'hub:acct:owner': 'abcd0001abcd0001' });
 });
 
 // M4: a database written during the pass stops the take.

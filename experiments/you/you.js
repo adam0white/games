@@ -1,9 +1,9 @@
 // /you/: the optional account page (games bead lab-72tc; owner, 2026-12-09: "Entirely optional and not pushed"). Reached
 // only from the root page's footer line. A guest's visit makes no request to the account server: everything that talks
-// to it starts after a button press, or from hub:acct, which only a sign-up or sign-in writes.
+// to it starts after a button press, or if this browser is signed in.
 import { words } from '/kit/i18n.js';
-import { HOST, passkeysWork, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict, EmptyCopy, keptGroups } from '/kit/account.js';
-import { RECORD, readRecord, hashGroup } from '/kit/account-sync.js';
+import { HOST, passkeysWork, accountRecord, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict, EmptyCopy, keptGroups } from '/kit/account.js';
+import { hashGroup } from '/kit/account-sync.js';
 import { WATCH_SCENE_GROUP } from '/kit/move.js';
 import { offlineLine } from '/you/offline.js';
 import { SMALL } from '/small/catalog.js';
@@ -26,7 +26,7 @@ const W = words({
     storedHead: 'What an account keeps',
     stored1: 'Each game\'s saves and settings from this browser, and the site\'s own settings (such as language and music). That includes which games you opened, your results list on the Pocket page, and the friends\' clubs you joined (their codes and your member keys).',
     stored2: 'Your passkey\'s public key. The passkey itself stays on your device or in your passkey manager.',
-    stored3: 'No email and no name, unless a game\'s save holds a name you typed in that game.',
+    stored3: 'No email. Settings and saves can include names you entered in games.',
     stored4: 'Not the lab\'s play records or this browser\'s play-record id: those stay with this device.',
     ladders: 'Haul\'s and Crumbwar\'s ladders are separate and not part of an account.',
     lost: 'Signing out or losing a passkey never removes saves from this device. Bringing your account\'s saves in replaces that game\'s save here, and only when you choose.',
@@ -44,6 +44,12 @@ const W = words({
     signoutNote: 'Signing out or deleting the account leaves this device\'s saves as they are.',
     confirmText: 'Delete the account and every save it keeps? This cannot be undone. This device\'s saves stay.',
     confirmYes: 'Yes, delete it', confirmNo: 'Keep my account',
+    browserChoice: 'Another account used this browser. Sync is paused.',
+    browserNote: 'Only bring in settings, names, clubs and game saves if they belong to you. Otherwise, use your account’s settings and leave uploads off.',
+    browserReview: 'Change upload choice',
+    browserLeave: 'Use my account’s settings', browserBring: 'Bring in this browser’s data',
+    accountOnly: 'Signed in. This browser uses your account’s settings. New saves and changes stay in this browser.',
+    checking: 'Checking your account…',
     summary: 'Signed in. This browser\'s saves are kept in your account.', passkeys: 'Passkeys: {n}.',
     synced: 'Synced {when}', notYet: 'Not synced yet', other: 'Other saved data', otherRow: 'Settings and other saved data',
     otherWhat: 'What is in "Settings and other saved data"?', otherIn: '{n} groups: the site\'s settings (language, music, clubs), saves of pages that are gone, and saved data this page has no game name for. Each is kept and synced like a game.', 'otherIn.one': '1 group: the site\'s settings (language, music, clubs), or saved data this page has no game name for. It is kept and synced like a game.',
@@ -76,7 +82,7 @@ const W = words({
     storedHead: 'Hesap neleri tutar',
     stored1: 'Bu tarayıcıdaki her oyunun kayıtları ve ayarları, bir de sitenin kendi ayarları (dil ve müzik gibi). Hangi oyunları açtığın, Cep sayfasındaki sonuç listen ve katıldığın arkadaş kulüpleri (kodları ve üye anahtarların) da buna dahil.',
     stored2: 'Geçiş anahtarının açık anahtarı. Geçiş anahtarının kendisi cihazında ya da anahtar yöneticinde kalır.',
-    stored3: 'E-posta yok, ad yok; bir oyunun kaydı o oyunda yazdığın bir adı tutmuyorsa.',
+    stored3: 'E-posta yok. Ayarlar ve kayıtlar oyunlarda yazdığın adları içerebilir.',
     stored4: 'Laboratuvarın oyun kayıtları ve bu tarayıcının oyun kaydı kimliği değil: onlar bu cihazda kalır.',
     ladders: 'Haul ve Crumbwar sıralamaları ayrıdır, hesaba dahil değildir.',
     lost: 'Çıkış yapmak ya da bir geçiş anahtarını kaybetmek bu cihazdaki kayıtları asla silmez. Hesabındaki kayıtları getirmek o oyunun buradaki kaydının yerine geçer, ve yalnızca sen seçtiğinde.',
@@ -94,6 +100,12 @@ const W = words({
     signoutNote: 'Çıkış yapmak ya da hesabı silmek bu cihazdaki kayıtları olduğu gibi bırakır.',
     confirmText: 'Hesap ve tuttuğu bütün kayıtlar silinsin mi? Bu geri alınamaz. Bu cihazdaki kayıtlar kalır.',
     confirmYes: 'Evet, sil', confirmNo: 'Hesabım kalsın',
+    browserChoice: 'Bu tarayıcıda başka bir hesap kullanılmış. Eşitleme duraklatıldı.',
+    browserNote: 'Ayarlar, adlar, kulüpler ve oyun kayıtları sana aitse hesabına aktar. Değilse hesabındaki ayarları kullan ve yüklemeyi kapalı tut.',
+    browserReview: 'Yükleme tercihini değiştir',
+    browserLeave: 'Hesabımdaki ayarları kullan', browserBring: 'Bu tarayıcıdaki verileri aktar',
+    accountOnly: 'Giriş yaptın. Bu tarayıcı hesabındaki ayarları kullanıyor. Yeni kayıtlar ve değişiklikler bu tarayıcıda kalır.',
+    checking: 'Hesabın kontrol ediliyor…',
     summary: 'Giriş yaptın. Bu tarayıcının kayıtları hesabında tutuluyor.', passkeys: 'Geçiş anahtarları: {n}.',
     synced: 'Eşitlendi: {when}', notYet: 'Henüz eşitlenmedi', other: 'Diğer kayıtlı veriler', otherRow: 'Ayarlar ve diğer kayıtlı veriler',
     // 2026-12-10: this Turkish has not been read by a native speaker.
@@ -160,14 +172,17 @@ function sayError(error) {
 
 function render() {
   if (view === 'elsewhere' || view === 'nokeys') return;
-  const record = readRecord(localStorage.getItem(RECORD));
+  const record = accountRecord();
   if (!record) { show('guest'); return; }
   show('account');
-  $('summary').textContent = `${t('summary')}${last?.passkeys ? ' ' + t('passkeys', { n: last.passkeys }) : ''}`;
+  $('browser-choice').hidden = !last?.browserChoice;
+  $('browser-review').hidden = !last?.accountOnly || !!last.browserChoice;
+  const summary = last?.browserChoice ? 'browserChoice' : last?.accountOnly ? 'accountOnly' : last ? 'summary' : 'checking';
+  $('summary').textContent = `${t(summary)}${last?.passkeys ? ' ' + t('passkeys', { n: last.passkeys }) : ''}`;
   // One line per game, by name; everything without a game name is one row (rows.js). The time is short; the full one is
   // the tooltip.
   const list = $('games'); list.replaceChildren();
-  const { rows, other } = rowsOf(keptGroups(record, emptyHash), names(), lang());
+  const { rows, other } = rowsOf(last?.accountOnly ? last.groups : keptGroups(record, emptyHash), names(), lang());
   const row = (slug, name, t0) => {
     const li = el('li'); li.dataset.slug = slug;
     const href = saveGameHref(slug, lang());
@@ -240,10 +255,16 @@ async function run(work, ok) {
 }
 const afterSync = (result, fine) => {
   if (result?.ended) return t('ended');
+  if (result?.browserChoice) return '';
   if (result?.failed?.length) return t('someFailed', { names: namesOf(result.failed) });
   if (result?.choices?.length) return t('choices', { names: namesOf(result.choices) });
   if (result?.openFirst?.length) return t('openFirst', { names: namesOf(result.openFirst) });
   if (result?.differs?.length) return t('differs', { names: namesOf(result.differs) });
+  if (result?.accountOnly) {
+    const saved = localStorage.getItem('kit:lang');
+    if (saved && saved !== lang()) { setLang(saved); drawWords(); }
+    return result.waiting.length ? t('available') : '';
+  }
   return fine;
 };
 // A pick settles that game over the version its card showed, then a pass that only sends. If the account changed on
@@ -279,7 +300,17 @@ async function refreshAfterLocalChange(slugs) {
 
 $('create').addEventListener('click', () => run(createAccount, r => afterSync(r, t('created'))));
 $('signin').addEventListener('click', () => run(signIn, r => afterSync(r, r?.waiting?.length ? t('available') : t('welcome'))));
-$('bring').addEventListener('click', () => run(() => syncAccount(), r => afterSync(r, r?.conflicts?.length ? t('done') : t('brought'))));
+$('browser-review').addEventListener('click', () => {
+  last.browserChoice = last.accountOnly;
+  render();
+});
+for (const pick of ['leave', 'bring']) {
+  $('browser-' + pick).addEventListener('click', () => run(() => syncAccount({
+    sendOnly: true, settings: true, cards: true, browser: { ...last?.browserChoice, pick },
+  }), r => afterSync(r, t('done'))));
+}
+$('bring').addEventListener('click', () => run(() => syncAccount({ browser: { ...last?.accountOnly, pick: 'restore' } }),
+  r => afterSync(r, r?.conflicts?.length ? t('done') : t('brought'))));
 $('add').addEventListener('click', () => run(async () => { await addPasskey(); return passOnLoad(); }, r => afterSync(r, t('added'))));
 $('signout').addEventListener('click', () => run(async () => { await signOut(); last = null; }, () => t('out')));
 $('delete').addEventListener('click', () => { $('confirm').hidden = false; $('confirmYes').focus(); });

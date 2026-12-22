@@ -71,7 +71,7 @@
     <ul class="facts">
       <li data-i18n="stored1">Each game's saves and settings from this browser, and the site's own settings (such as language and music). That includes which games you opened, your results list on the Pocket page, and the friends' clubs you joined (their codes and your member keys).</li>
       <li data-i18n="stored2">Your passkey's public key. The passkey itself stays on your device or in your passkey manager.</li>
-      <li data-i18n="stored3">No email and no name, unless a game's save holds a name you typed in that game.</li>
+      <li data-i18n="stored3">No email. Settings and saves can include names you entered in games.</li>
       <li data-i18n="stored4">Not the lab's play records or this browser's play-record id: those stay with this device.</li>
       <li data-i18n="unityNote">Unity games' saved files (Exile) are not kept in an account; they stay in the browser that saved them.</li>
       <li data-i18n="ladders">Haul's and Crumbwar's ladders are separate and not part of an account.</li>
@@ -82,6 +82,14 @@
 
   <section id="account" hidden>
     <p id="summary" class="lead"></p>
+    <button type="button" id="browser-review" hidden data-i18n="browserReview">Change upload choice</button>
+    <div id="browser-choice" class="waiting" hidden>
+      <p data-i18n="browserNote">Only bring in settings, names, clubs and game saves if they belong to you. Otherwise, use your account’s settings and leave uploads off.</p>
+      <div class="actions">
+        <button type="button" id="browser-leave" data-i18n="browserLeave">Use my account’s settings</button>
+        <button type="button" id="browser-bring" data-i18n="browserBring">Bring in this browser’s data</button>
+      </div>
+    </div>
     <div id="waiting" class="waiting" hidden>
       <p id="waitingNames"></p>
       <!-- Still true after review round three: kit/took.js reloads an open tab of a game when it is brought in, but only

@@ -335,3 +335,64 @@ test('19: a refused second move database rolls back the first and permits retry'
   assert.equal(first.stores.week.records.size, 1);
   assert.equal(databases['murmur-source-archives'].stores['full-sources'].records.size, 1);
 });
+
+for (const [lang, pick] of [['en', 'leave'], ['tr', 'bring']]) test(`shared browser: /you/ waits for an explicit ${pick} in ${lang}`, async t => {
+  const writes = [];
+  const app = setup(t, {
+    data: { [RECORD]: JSON.stringify({ account: 'aaaaaaaa', groups: {} }), 'kit:lang': lang, 'kit:name': 'Ada' },
+    lookup: async (path, init) => {
+      if (init.method === 'PUT') { writes.push(path); return Response.json({ version: 1 }); }
+      return Response.json({ account: 'bbbbbbbb', passkeys: 1, groups: [] });
+    },
+  });
+  await app.run();
+  await until(() => !window.youState().busy);
+  assert.deepEqual(writes, []);
+  assert.equal(app.get('browser-choice').hidden, false);
+  assert.match(app.get('summary').textContent, lang === 'tr' ? /başka bir hesap/i : /another account/i);
+  await app.get('browser-' + pick).click();
+  assert.equal(app.get('browser-choice').hidden, true);
+  assert.deepEqual(writes, pick === 'leave' ? [] : ['/account-api/group/site']);
+  if (pick === 'leave') {
+    assert.equal(app.get('browser-review').hidden, false);
+    await app.get('browser-review').click();
+    assert.equal(app.get('browser-choice').hidden, false);
+    assert.deepEqual(writes, []);
+    await app.get('browser-bring').click();
+    assert.deepEqual(writes, ['/account-api/group/site']);
+  }
+});
+
+test('shared browser: using account settings still leaves progress for Bring them in', async t => {
+  const lookup = await accountCopy('sling', { localStorage: { 'sling-name': 'Bee', 'sling-best': '5' } });
+  const writes = [];
+  const app = setup(t, {
+    data: { [RECORD]: JSON.stringify({ account: 'aaaaaaaa', groups: {} }), 'sling-name': 'Ada', 'sling-best': '9' },
+    lookup: (path, init) => {
+      if (init.method !== 'GET') writes.push(path);
+      return lookup(path);
+    },
+  });
+  await app.run();
+  await until(() => !window.youState().busy);
+  assert.equal(app.get('browser-choice').hidden, false);
+  assert.equal(app.get('waiting').hidden, true);
+  await app.get('browser-leave').click();
+  assert.equal(app.storage.getItem('sling-name'), 'Bee');
+  assert.equal(app.storage.getItem('sling-best'), '9');
+  assert.equal(app.get('waiting').hidden, false);
+  app.storage.setItem('sling-best', '10');
+  await app.get('bring').click();
+  assert.equal(app.storage.getItem('sling-best'), '10', 'local play after the offer requires another press');
+  await app.get('bring').click();
+  assert.equal(app.storage.getItem('sling-best'), '5');
+  assert.deepEqual(writes, []);
+});
+
+test('shared browser: blocked storage leaves /you/ usable without account requests', async t => {
+  const app = setup(t);
+  t.mock.method(app.storage, 'getItem', () => { throw new Error('blocked'); });
+  await app.run();
+  assert.equal(window.youState().view, 'guest');
+  assert.deepEqual(app.requests.filter(path => path.startsWith('/account-api/')), []);
+});
