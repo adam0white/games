@@ -125,7 +125,7 @@ test('NEW routes only the two game paths and OLD routes only Arena, carry and he
     const [path, ...lines] = rule.split('\n');
     return [path, lines.join('\n')];
   }));
-  assert.match(blocks['/crumbwar/*'], /X-Robots-Tag: noindex/i);
+  assert.doesNotMatch(blocks['/crumbwar/*'], /noindex/i);
   assert.doesNotMatch(blocks['/haul/*'], /noindex/i);
   assert.equal(blocks['https://pocketpicnic.party/haul/*'], undefined);
   assert.match(blocks['/haul/carry/*'], /Cache-Control: no-store/);

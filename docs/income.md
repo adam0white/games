@@ -83,7 +83,7 @@ bring US COPPA rules into play (from memory). Any family product in row 6 needs 
 | Sky Kitchen | Live | `kitchen-itch.zip` | same zip | `kitchen-strict.zip` | No: exclusivity |
 | Cinderhill | Live | `cinderhill-itch.zip` (solo; no friends' rooms) | same zip | `cinderhill-strict.zip`; best on a computer | No: exclusivity |
 | Haul | Live | Link out only (needs its server) | No | No | No |
-| Crumbwar | Live (listed on the site, `noindex`) | Link out only (needs its server) | No | No | No |
+| Crumbwar | Live | Link out only (needs its server) | No | No | No |
 | Exile | Live, publication on hold | Not now (on hold; see `docs/store/exile.md`) | No | No | No |
 
 The zips come from `node scripts/portal-zip.mjs <slug>` and `--portal=strict`; each game's page is `docs/store/<slug>.md`.
