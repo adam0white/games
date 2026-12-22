@@ -96,12 +96,11 @@ export async function removePasskey(ref, { storage = localStorage } = {}) {
   return { signedOut: !!r?.signedOut };
 }
 /** Ends the session and forgets the shared nickname on this browser. Game saves stay. */
-export async function signOut({ storage } = {}) {
+export async function signOut({ storage = localStorage } = {}) {
   const r = await api('signout', { method: 'POST' });
   if (!r.ok && r.status !== 401) throw new ApiError(r.status, r.data);
-  for (const key of [RECORD, 'kit:name']) {
-    try { (storage ?? localStorage).removeItem(key); } catch { /* storage blocked, session already ended */ }
-  }
+  storage.removeItem(RECORD);
+  try { storage.removeItem('kit:name'); } catch { /* the session has ended; the name stays if storage refuses */ }
 }
 /** Deletes the account and every save the server holds for it, at once. This browser's saves stay. */
 export async function deleteAccount({ storage = localStorage } = {}) {
