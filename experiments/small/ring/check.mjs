@@ -1,5 +1,5 @@
 // Phone acceptance: PLAYWRIGHT=<directory containing playwright> node check.mjs [webkit|chromium] [--quick | --orb]
-// --orb runs only the red orb's card and level and the small-screen menus.
+// --orb runs only the red orb's card and level and the small-screen menus; --polish only the 2026-12-22 block (options, still meadow, challenge).
 // Real mouse gestures only; positions are read from window.__ring, the page's simulation is never changed.
 // Serves experiments/ (the parent of lab/), so ../../kit/ imports resolve as on the site.
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
@@ -7,12 +7,13 @@ import { keyPlay, playFocus } from '../../kit/check/keys.mjs';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const SHOTS = process.env.SHOTS || '/private/tmp/claude-504/-Users-abdul-code/e727a231-6be3-4081-a695-31f6b5ca1a96/scratchpad/ring-shots';
+const SHOTS = process.env.SHOTS || join(tmpdir(), 'ring-shots');
 const QUICK = process.argv.includes('--quick');
 await mkdir(SHOTS, { recursive: true });
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
@@ -670,6 +671,125 @@ async function orbCheck(browser, device, phone) {
 
 // Play recording: the notice is on the menu before Play; a played practice level sends one record under 'ring';
 // with the switch off in the pause card the next level sends nothing.
+// 2026-12-22 polish round: the options card and its two easier options, the still meadow, the challenges.
+// The mouse here is the real one. Where the clock matters (the challenge) the page runs with ?labPace, since a loaded
+// machine draws a ring in seconds; the eased night and the still meadow need no pace, which is their point.
+async function polishCheck(browser, device, phone) {
+  const test = await open(browser, device), { page } = test;
+  const keysOf = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('ring:')).sort());
+  const flies = () => page.evaluate(() => window.__ring.creatures().filter(c => c.kind === 'firefly').map(c => `${c.i}:${c.x.toFixed(2)},${c.y.toFixed(2)}`).join(' '));
+  const NIGHTS3 = '{"v":1,"open":3,"pick":0,"best":[0,0,0]}';
+  // --polish=options|still|challenge|small runs one part (each fits a five-minute browser session on a loaded machine).
+  const part = (process.argv.find(a => a.startsWith('--polish=')) || '').slice(9), want = name => !part || part === name;
+  const vp = page.viewportSize(); let total = 0;
+  try {
+    if (want('options')) {
+    await seeded(page, { 'ring:v1': OLD, 'ring:nights': NIGHTS3, 'ring:hint': '1' });
+    assert.deepEqual(await keysOf(), ['ring:hint', 'ring:nights', 'ring:v1'], 'an old save: nothing new is written at load');
+    for (const id of ['#still', '#opts', '#orb', '#daily', '#endless']) assert.ok(await visibleIn(page, id), `${id} is in sight on the menu`);
+    assert.ok(await noOverflow(page), 'the menu does not scroll');
+    assert.deepEqual(await ring(page, 'r.settings'), { still: 'off', thread: 'normal', close: 'lift' }, 'the defaults are today\'s rules');
+    await page.click('#opts');
+    assert.ok(await page.isVisible('#options') && !(await page.isVisible('#menu')), 'the options card opens');
+    assert.equal(await page.locator('#setPanel .setting').count(), 3, 'three options');
+    await shot(page, phone, 'polish-options');
+    await page.click('#setPanel [data-setting="still"] [data-value="on"]'); await page.click('#setPanel [data-setting="thread"] [data-value="long"]');
+    assert.equal(await page.evaluate(() => localStorage.getItem('ring:set:still') + localStorage.getItem('ring:set:thread')), 'onlong');
+    await page.click('#optsBack'); assert.ok(await page.isVisible('#menu'), 'Back returns to the menu');
+    // An eased night: under a live thread no firefly moves; after the lift they do. A slow real mouse ring then scores.
+    await page.click('#play'); await until(page, () => window.__ring.mode === 'play' && window.__ring.phase === 'play', 'eased night');
+    assert.deepEqual(await ring(page, '[r.easy, r.rules.still, r.rules.threadScale, r.challenge]'), [true, true, 1.5, null], 'the run is marked easier and carries no challenge');
+    await page.mouse.move(40, vp.height - 60); await page.mouse.down(); await page.mouse.move(52, vp.height - 60); await sleep(300);
+    const a = await flies(); await page.mouse.move(64, vp.height - 60); await sleep(500); const b = await flies();
+    assert.ok(await ring(page, 'r.threadPoints') > 0, 'the thread is down');
+    assert.equal(b, a, 'fireflies wait while the thread is down');
+    await page.mouse.up(); await sleep(500);
+    assert.notEqual(await flies(), b, 'and move again after the lift');
+    let scored = false;
+    for (let tries = 0; tries < 4 && !scored && await ring(page, 'r.level') === 0; tries++) { const p = await plan(page); if (!p) { await sleep(300); continue; } const c0 = await ring(page, 'r.counts.pure'); await draw(page, p.pts); await sleep(200); scored = await ring(page, 'r.counts.pure') > c0; }
+    assert.ok(scored, 'a slow ring by the real mouse catches the waiting fireflies');
+    await shot(page, phone, 'polish-eased');
+    assert.equal(await ring(page, 'r.save().bestRing'), JSON.parse(OLD).bestRing, 'an eased run keeps no biggest ring');
+    await page.click('#pause'); assert.ok(await page.isVisible('#opts2'), 'options are on the pause card too'); await page.click('#toMenu');
+    // Today's meadow under an easier option is not the scored run.
+    await page.click('#daily'); await until(page, () => window.__ring.mode === 'play', 'eased daily');
+    await page.mouse.move(40, vp.height - 60); await page.mouse.down(); await page.mouse.move(60, vp.height - 60); await page.mouse.up(); await sleep(150);
+    assert.deepEqual(await ring(page, 'Object.keys(r.save().daily)'), [], 'an eased daily does not use up the scored run');
+    await page.click('#pause'); await page.click('#toMenu');
+    await page.click('#opts'); await page.click('#setPanel [data-setting="still"] [data-value="off"]'); await page.click('#setPanel [data-setting="thread"] [data-value="normal"]'); await page.click('#optsBack');
+    }
+    if (want('still')) {
+    await seeded(page, { 'ring:v1': OLD, 'ring:nights': NIGHTS3, 'ring:hint': '1' });
+    // The still meadow: nothing moves, three rings by the real mouse end it, the best is kept under its own key.
+    await page.click('#still'); await until(page, () => window.__ring.mode === 'play' && window.__ring.kind === 'still', 'still meadow');
+    assert.deepEqual(await ring(page, '[r.easy, r.ringsLeft, r.meadow]'), [false, 3, 1]);
+    assert.match(await page.textContent('#playStatus'), /Still meadow 1/);
+    const s0 = await flies(); await sleep(700); assert.equal(await flies(), s0, 'the still meadow holds still');
+    await shot(page, phone, 'polish-still');
+    for (let k = 0; k < 8 && await ring(page, 'r.mode') === 'play' && await ring(page, 'r.ringsLeft') > 0; k++) {
+      while (await ring(page, 'r.rekindle') > 0) await sleep(60);
+      const p = await plan(page), left = await ring(page, 'r.ringsLeft');
+      await draw(page, p ? p.pts : lassoPath(60, vp.height - 90, 30, vp.width, vp.height)); await sleep(250);
+      if (k === 0) await shot(page, phone, 'polish-still-ring');
+      assert.ok(await ring(page, 'r.mode') !== 'play' || await ring(page, 'r.ringsLeft') <= left, 'a ring is spent or the meadow ended');
+    }
+    await until(page, () => window.__ring.mode === 'end', 'the still meadow ends after three rings', 15000);
+    total = await ring(page, 'r.score');
+    assert.equal(await page.textContent('#endTop'), 'Still meadow 1'); assert.ok(await page.isVisible('#stillNav') && await page.isVisible('#stars') && !(await page.isVisible('#jarRow')));
+    assert.ok(total > 0, 'three rings scored'); assert.equal((await ring(page, 'r.still()')).best['1'], total, 'the meadow\'s best is kept in ring:still');
+    assert.equal(await ring(page, 'r.save().bestRing'), JSON.parse(OLD).bestRing, 'the still meadow does not touch the biggest ring');
+    await shot(page, phone, 'polish-still-end');
+    await page.click('#stillNext'); await until(page, () => window.__ring.mode === 'play' && window.__ring.meadow === 2, 'next meadow');
+    assert.equal((await ring(page, 'r.still()')).at, 2); assert.notEqual(await flies(), s0, 'meadow 2 is another layout');
+    await page.click('#pause'); await page.click('#toMenu');
+    assert.ok(await noOverflow(page), 'the menu with a still best does not scroll');
+    }
+    if (want('challenge')) {
+    // A challenge, earned with the real mouse at a slowed clock: night 1 level 1 asks for full jars and a ring of 7.
+    let earnedIt = false;
+    for (let tries = 0; tries < 3 && !earnedIt; tries++) {
+      await seeded(page, { 'ring:v1': OLD, 'ring:nights': NIGHTS3, 'ring:hint': '1' }, '&labRunSource=agent&labPace=0.12');
+      await page.click('#play'); await until(page, () => window.__ring.mode === 'play' && window.__ring.phase === 'play', 'night for the challenge');
+      assert.match(await page.textContent('#playStatus'), /Challenge: A ring of 7 or more/, 'the level says its challenge');
+      assert.deepEqual(await ring(page, '[r.challenge.id, r.challenge.kind, r.challenge.n, r.challenge.got]'), ['1-1', 'ring', 7, false]);
+      if (!tries) await shot(page, phone, 'polish-challenge-banner');
+      while (await ring(page, 'r.level') === 0 && await ring(page, 'r.mode') === 'play') {
+        if (await ring(page, 'r.rekindle') > 0) { await sleep(60); continue; }
+        const p = await plan(page), st = await snapshot(page), dawn = await ring(page, 'r.dawnLeft'), best = await ring(page, 'r.challenge.tally.best');
+        if (!p || !(p.n >= 9 || (best >= 7 && p.n * p.n >= st.target - st.light) || (best >= 7 && p.n >= 4) || (dawn < 0.5 && p.n >= 7) || dawn < 0.2)) { await sleep(150); continue; }
+        await draw(page, p.pts); await sleep(150);
+      }
+      earnedIt = (await ring(page, 'r.challenges()'))?.got?.['1-1'] === 1;
+      console.log(`     challenge try ${tries + 1}: ${earnedIt ? 'earned' : 'not earned'}`);
+    }
+    assert.ok(earnedIt, 'full jars and a ring of 7 earn night 1 level 1\'s challenge');
+    assert.ok((await ring(page, 'r.fx')).includes('challenge'), 'the challenge answers with its own feedback');
+    await shot(page, phone, 'polish-challenge-done');
+    assert.ok((await keysOf()).includes('ring:challenges'));
+    await page.click('#pause'); assert.match(await page.textContent('#pauseGoal'), /^Challenge/); await page.click('#toMenu');
+    assert.match(await page.textContent('#nightName'), /★ 1\/8/, 'the chooser counts the night\'s challenges');
+    }
+    assert.deepEqual(test.errors.filter(e => !/AudioContext/.test(e)), [], 'no console errors');
+    // The new cards on the smallest phone, both languages.
+    if (want('small')) {
+    const smallTest = await open(browser, { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    try {
+      for (const language of ['en', 'tr']) {
+        await seeded(smallTest.page, { 'ring:v1': OLD, 'ring:nights': NIGHTS3, 'ring:hint': '1', 'ring:still': '{"v":1,"at":3,"best":{"3":88}}', 'ring:challenges': '{"v":1,"got":{"1-1":1,"1-2":1}}' }, '&from=small', language);
+        assert.ok(await noOverflow(smallTest.page), `320 ${language}: the menu with every new button does not scroll`);
+        for (const id of ['#still', '#opts', '#orb']) assert.ok(await visibleIn(smallTest.page, id), `320 ${language}: ${id} in sight`);
+        await smallTest.page.click('#opts');
+        assert.ok(await smallTest.page.evaluate(() => { const c = document.querySelector('#options > div'); return c.scrollHeight <= c.clientHeight + 1; }), `320 ${language}: the options card fits`);
+        assert.ok(await visibleIn(smallTest.page, '#optsBack'), `320 ${language}: Back is in sight`);
+        await cleanWords(smallTest.page, `320 ${language} options`, language === 'tr');
+        await shot(smallTest.page, phone, `polish-320-options-${language}`);
+        await smallTest.page.click('#optsBack'); await shot(smallTest.page, phone, `polish-320-menu-${language}`);
+      }
+    } finally { await smallTest.context.close(); }
+    }
+    console.log(`ok   ring polish${part ? ' (' + part + ')' : ''} on ${phone}: options, eased night, still meadow (${total}), challenge`);
+  } finally { await test.context.close(); }
+}
 async function recording(browser, device, phone) {
   const test = await open(browser, device), { page, lab } = test;
   try {
@@ -700,12 +820,12 @@ try {
     if (only && only !== phone) continue;
     const browser = await engine.launch();
     const test = await open(browser, device);
-    try { if (process.argv.includes('--orb')) { await orbCheck(browser, device, phone); await tiny(browser); continue; } await run(test, phone); console.log(`ok   ring on ${phone} (${device.viewport.width}x${device.viewport.height})`); await turkish(browser, device, phone); await recording(browser, device, phone); await turkishHint(browser, device, phone); await improved(browser, device, phone); await ideas(browser, device, phone); await tiny(browser); await orbCheck(browser, device, phone); if (phone === 'chromium') { await small(browser); await turkishSmall(browser); } }
+    try { if (process.argv.some(a => a === '--polish' || a.startsWith('--polish='))) { await polishCheck(browser, device, phone); if (process.argv.includes('--polish')) await tiny(browser); continue; } if (process.argv.includes('--orb')) { await orbCheck(browser, device, phone); await tiny(browser); continue; } await run(test, phone); console.log(`ok   ring on ${phone} (${device.viewport.width}x${device.viewport.height})`); await turkish(browser, device, phone); await recording(browser, device, phone); await turkishHint(browser, device, phone); await improved(browser, device, phone); await ideas(browser, device, phone); await tiny(browser); await orbCheck(browser, device, phone); await polishCheck(browser, device, phone); if (phone === 'chromium') { await small(browser); await turkishSmall(browser); } }
     catch (e) { failed++; console.error(`FAIL ring on ${phone}: ${e.stack}`); if (test.errors.length) console.error(test.errors.join('\n')); await shot(test.page, phone, 'failure').catch(() => {}); }
     finally { await test.context.close(); await browser.close(); }
   }
   // Keys only (kit/keys.js): Tab to Play and to the field; Space puts the thread down, held arrows draw a loop, Space lifts it.
-  if (!process.argv.includes('webkit')) try { await keyPlay(chromium, `${base}/small/ring/`, async page => {
+  if (!process.argv.includes('webkit') && !process.argv.some(a => a.startsWith('--polish'))) try { await keyPlay(chromium, `${base}/small/ring/`, async page => {
     await playFocus(page, '#play', '#c');
     const fx0 = await page.evaluate(() => window.__ring.fx.length); await page.keyboard.press(' '); let drawn = 0;
     for (const k of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) { await page.keyboard.down(k); await sleep(450); await page.keyboard.up(k); drawn = Math.max(drawn, await page.evaluate(() => window.__ring.threadPoints)); }

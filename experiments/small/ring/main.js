@@ -1,4 +1,6 @@
-import { create, step, dropThread, dailySeed, stars, mulberry, asleep, DT, W as FW, H as FH, LX, LY, JAR, NIGHT, NIGHTS, MAXC, FLY, MOTH, GOLD, ORB, ORB_R, THORN, NOTICE } from './sim.js';
+import { create, step, dropThread, dailySeed, stars, mulberry, asleep, DT, W as FW, H as FH, LX, LY, JAR, NIGHT, NIGHTS, MAXC, FLY, MOTH, GOLD, ORB, ORB_R, THORN, NOTICE, CLOSE, MIN_RING, STILL_RINGS, STILL_STARS, stillSeed, stillStars } from './sim.js';
+import { blank, tally, earned, challenge, CHALLENGES, TOTAL } from './challenges.js';
+import { settings } from '../../kit/settings.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
@@ -14,6 +16,7 @@ import { lab } from '../../kit/lab.js';
 import { t, lang, apply, setLang, num, dateLabel } from './words.js';
 import { askedDay } from '../../kit/seed.js';
 
+const word = t; // for drawing functions whose own `t` is the time
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
 const canvas = $('c'), g = canvas.getContext('2d');
@@ -36,7 +39,13 @@ const persistNights = () => writeJson(NKEY, nights);
 const practiceNight = Math.max(0, Math.min(NIGHTN, Number(query.get('night')) | 0)) - 1;
 // The page plays with fair moths (a moth hovers a moment before it chases) and relight (a full jar relights one wick).
 // ?v=b plays without lift (2026-11-26), to compare: a lift closes a ring only near the thread's tail, as before.
-const RULES = { fair: true, relight: true, lift: query.get('v') !== 'b' };
+const BASE = { fair: true, relight: true };
+// Challenges earned (one per level of each night) and the still meadow have their own keys; ring:v1 and ring:nights keep their shape.
+const CKEY = 'ring:challenges', SKEY = 'ring:still';
+const csaved = readJson(CKEY, null), got = csaved && typeof csaved.got === 'object' && csaved.got ? csaved.got : {};
+const ssaved = readJson(SKEY, null), still = { v: 1, at: 1, best: {}, ...(ssaved && typeof ssaved === 'object' ? ssaved : {}) };
+still.at = Math.max(1, Math.min(9999, still.at | 0)); if (!still.best || typeof still.best !== 'object') still.best = {};
+const gotIn = n => CHALLENGES[n].reduce((k, _, l) => k + (got[`${n + 1}-${l + 1}`] ? 1 : 0), 0);
 const snd = sound({ on: () => save.sound });
 const { fx, bump, log: fxLog } = feedback({ canSound: () => save.sound, size: 1000 });
 
@@ -105,7 +114,7 @@ addEventListener('resize', layout); layout();
 // Runs
 let s = create(1, { start: 0 }), mode = 'menu', kind = 'night', night = 0, scored = false, acc = 0, last = performance.now(), endAt = 0, jarsSeen = 0;
 const finger = { id: -1, down: false, lift: false, x: 0, y: 0 };
-const show = screens(['menu', 'paused', 'end', 'orbCard'], name => {
+const show = screens(['menu', 'paused', 'end', 'orbCard', 'options'], name => {
   $('pause').classList.toggle('on', name === 'play');
   if (name === 'menu' || name === 'end') $('playStatus').textContent = '';
 });
@@ -113,6 +122,18 @@ const show = screens(['menu', 'paused', 'end', 'orbCard'], name => {
 // Opened from the small games' home, the menu and end cards get the way back, and a finished run is reported there.
 const rec = home(lab('ring', { lang, notice: 'b' }), { back: ['#menu > div', '#end > div'], lang });
 slowPace(rec); // ?labPace, agent runs only
+// Options (owner, 2026-11-27: choices ship as settings with today's behaviour as the default). 'still' and 'thread' make
+// the game easier, so a run under either keeps no best, earns no challenge and is not today's scored meadow. 'close' is
+// the 2026-11-26 lift rule and its old alternative, until now only ?v=b.
+const set = settings('ring', { still: { values: ['off', 'on'], def: 'off' }, thread: { values: ['normal', 'long'], def: 'normal' }, close: { values: ['lift', 'cross'], def: 'lift' } }, { rec });
+const rules = () => ({ ...BASE, lift: query.get('v') !== 'b' && set.get('close') === 'lift', still: set.get('still') === 'on', threadScale: set.get('thread') === 'long' ? 1.5 : 1 });
+let easy = false, cst = blank(), runGot = [], stillN = 1;
+const redrawSet = set.panel($('setPanel'), { label: id => t('set_' + id), name: (id, v) => t(`set_${id}_${v}`) });
+let optsFrom = 'menu';
+function openOpts(from) { optsFrom = from; $('optsNext').hidden = from !== 'paused'; redrawSet(); show('options'); }
+$('opts').addEventListener('click', () => openOpts('menu'));
+$('opts2').addEventListener('click', () => openOpts('paused'));
+$('optsBack').addEventListener('click', () => show(optsFrom));
 let running = false;
 function recEnd(outcome, extra) { if (!running) return; running = false; rec.end(outcome, { kind, night: night + 1, score: s.score, level: s.level + 1, cleared: s.cleared, bestRing: s.bestRing, ...extra }); }
 function begin(k) {
@@ -122,7 +143,9 @@ function begin(k) {
   const seed = k === 'daily' ? dailySeed(today) : (Math.random() * 4294967296) >>> 0;
   // The red orb (t1, 2026-12-18): its own single level, never part of a night, the daily or endless; nothing is saved.
   // Practice: ?level= plays one level, ?night= alone plays that whole night, open or not, without saving a score.
+  const RULES = rules(); easy = RULES.still || RULES.threadScale !== 1; runGot = []; stillN = still.at;
   if (k === 'orb') s = create(seed, { ...RULES, orb: true, single: true });
+  else if (k === 'still') s = create(stillSeed(stillN), { ...RULES, mode: 'still' });
   else if (k === 'practice' && practiceLevel) s = create(seed, { ...RULES, night, start: practiceLevel - 1, single: true });
   else if (k === 'practice') s = create(seed, { ...RULES, night });
   else s = create(seed, { ...RULES, night, mode: k === 'endless' ? 'endless' : 'night' });
@@ -133,10 +156,10 @@ function begin(k) {
   for (let i = 0; i < NP; i++) pl[i] = 0;
   handle();
   mode = 'play'; show('play');
-  running = true; rec.start({ kind, night: night + 1, level: s.level + 1, lang: lang() });
+  running = true; rec.start({ ...set.snapshot(), kind, night: night + 1, level: s.level + 1, lang: lang(), ...(k === 'still' ? { meadow: stillN } : {}) });
 }
 function reserveDaily() {
-  if (kind !== 'daily' || save.daily[today]) return;
+  if (kind !== 'daily' || easy || save.daily[today]) return;
   Object.assign(save.daily, readJson(KEY, null)?.daily);
   if (save.daily[today]) return;
   scored = true;
@@ -152,7 +175,9 @@ function pauseGame() {
   show('paused');
 }
 function pauseText() {
-  $('pauseLine').textContent = kind === 'orb' ? t('pauseOrb', { score: num(s.score) }) : kind === 'endless' ? t('pauseEndless', { score: num(s.score) }) : kind === 'practice' ? t('pausePractice', { n: num(s.level + 1) }) : night ? t('pauseNightN', { night: num(night + 1), n: num(s.level + 1), total: num(NIGHT), score: num(s.score) }) : t('pauseNight', { n: num(s.level + 1), total: num(NIGHT), score: num(s.score) });
+  const c = kind === 'night' && !easy ? challenge(night, s.level) : null;
+  $('pauseGoal').textContent = c ? t(got[c.id] ? 'pauseGoalDone' : 'pauseGoal', { what: t('ch_' + c.kind, { n: num(c.n) }) }) : '';
+  $('pauseLine').textContent = kind === 'still' ? t('pauseStill', { n: num(stillN), score: num(s.score) }) : kind === 'orb' ? t('pauseOrb', { score: num(s.score) }) : kind === 'endless' ? t('pauseEndless', { score: num(s.score) }) : kind === 'practice' ? t('pausePractice', { n: num(s.level + 1) }) : night ? t('pauseNightN', { night: num(night + 1), n: num(s.level + 1), total: num(NIGHT), score: num(s.score) }) : t('pauseNight', { n: num(s.level + 1), total: num(NIGHT), score: num(s.score) });
 }
 function resume() { if (mode !== 'paused') return; snd.release(); mode = 'play'; last = performance.now(); acc = 0; show('play'); }
 function toMenu() { recEnd('quit'); snd.release(); mode = 'menu'; menuText(); show('menu'); }
@@ -176,6 +201,10 @@ $('nightPrev').addEventListener('click', () => pickNight(-1));
 $('nightNext').addEventListener('click', () => pickNight(1));
 $('daily').addEventListener('click', () => begin('daily'));
 $('endless').addEventListener('click', () => { if (save.endless) begin('endless'); });
+$('still').addEventListener('click', () => begin('still'));
+function stillStep(d) { still.at = Math.max(1, Math.min(9999, stillN + d)); writeJson(SKEY, still); begin('still'); }
+$('stillPrev').addEventListener('click', () => stillStep(-1));
+$('stillNext').addEventListener('click', () => stillStep(1));
 // The red orb's card: a short looping demo, then its level (t1's answer #334: a demo, then a level that uses the piece).
 function openOrb() { recEnd('quit'); mode = 'orbCard'; demoT0 = performance.now(); show('orbCard'); }
 $('orb').addEventListener('click', openOrb);
@@ -194,6 +223,7 @@ function allText() {
   if (words) words.textContent = t('hintLabel');
   menuText();
   if (mode === 'paused') pauseText();
+  redrawSet();
 }
 for (const id of ['lang', 'lang2']) $(id).addEventListener('click', () => { setLang(lang() === 'en' ? 'tr' : 'en'); lastScore = -1; allText(); });
 function menuText() {
@@ -208,7 +238,9 @@ function menuText() {
   // The chooser shows once a second night is open; before that, one quiet line says how to open it.
   const many = nights.open > 1 && !practising;
   $('nights').hidden = !many;
-  $('nightName').textContent = t('nightOf', { n: num(pick + 1), open: num(nights.open) });
+  $('nightName').textContent = gotIn(pick) ? t('chNight', { n: num(pick + 1), open: num(nights.open), got: num(gotIn(pick)), of: num(NIGHT) }) : t('nightOf', { n: num(pick + 1), open: num(nights.open) });
+  const sb = still.best[still.at] || 0;
+  $('stillNote').textContent = sb ? t('stillNoteBest', { n: num(still.at), best: num(sb), stars: '★'.repeat(stillStars(sb)) }) : t('stillNote', { n: num(still.at) });
   $('nightPrev').disabled = pick === 0; $('nightNext').disabled = pick >= nights.open - 1;
   $('nightNote').textContent = practising || nights.open >= NIGHTN ? '' : t('nightLocked', { n: num(nights.open + 1), k: num(OPEN) });
 }
@@ -288,11 +320,17 @@ const threadCopy = new Float32Array(1024);
 let threadCopyN = 0;
 function bannerHeading() {
   const title = t(...bannerTitle);
-  return bannerTip[0] === 'missed' ? title : title + ' · ' + t('jarGoal', { n: num(s.target / JAR) });
+  return bannerTip[0] === 'missed' || kind === 'still' ? title : title + ' · ' + t('jarGoal', { n: num(s.target / JAR) });
+}
+// The level's challenge, for the banner and the pause card: only on a night, and not under an easier option.
+function goalLine() {
+  const c = kind === 'night' && !easy && bannerTip && bannerTip[0] !== 'missed' ? challenge(night, s.level) : null;
+  return c ? `${got[c.id] ? '★' : '☆'} ${t('ch_' + c.kind, { n: num(c.n) })}` : '';
 }
 function showBanner(tip, duration) {
   bannerTip = tip; banner = duration;
-  $('playStatus').textContent = bannerHeading() + '. ' + t(...tip);
+  const goal = goalLine();
+  $('playStatus').textContent = bannerHeading() + '. ' + t(...tip) + (goal ? '. ' + t('chAria') + ': ' + goal.slice(2) : '');
 }
 function missText(e, key) {
   const text = t(key);
@@ -301,19 +339,26 @@ function missText(e, key) {
 }
 function handle() {
   for (const e of s.ev) {
+    if (e.type === 'level') cst = blank(); else tally(cst, e, s);
     if (e.type === 'level') {
-      jarsSeen = 0;
-      bannerTitle = kind === 'orb' ? ['orbTitle'] : kind === 'endless' ? (e.round ? ['round', { n: e.round + 1 }] : ['endless']) : night ? ['levelNight', { night: num(night + 1), n: num(e.level + 1) }] : ['level', { n: e.level + 1 }];
-      showBanner(kind === 'orb' ? ['idea_orb'] : kind === 'endless' && e.round ? ['freshJars'] : night ? ['idea_' + s.def.idea] : ['tip' + e.level], calm ? 1.6 : 2.2);
+      jarsSeen = 0; nearSaid = false;
+      bannerTitle = kind === 'still' ? ['stillTitle', { n: num(stillN) }] : kind === 'orb' ? ['orbTitle'] : kind === 'endless' ? (e.round ? ['round', { n: e.round + 1 }] : ['endless']) : night ? ['levelNight', { night: num(night + 1), n: num(e.level + 1) }] : ['level', { n: e.level + 1 }];
+      showBanner(kind === 'still' ? ['stillTip'] : kind === 'orb' ? ['idea_orb'] : kind === 'endless' && e.round ? ['freshJars'] : night ? ['idea_' + s.def.idea] : ['tip' + e.level], calm ? 1.6 : 2.2);
       fx('level', () => { snd.tone(392, 0.3, 0.03, 'sine'); setTimeout(() => snd.tone(587.33, 0.4, 0.03, 'sine'), 140); }, () => { flare = Math.max(flare, 0.6); });
     } else if (e.type === 'ring') {
       fx(e.called ? 'ringCalled' : 'ring', () => { chime(e.n); if (e.gold) setTimeout(() => chime(9), 200); if (e.called) setTimeout(() => snd.tone(1760, 0.25, 0.03, 'triangle'), 260); }, () => {
         effects.push({ type: 'ring', poly: e.poly, caught: e.caught, n: e.n, col: e.color, x: e.x, y: e.y, t: 0, dur: calm ? 0.55 : 0.95 });
-        pops.push({ x: e.x, y: e.y, t: 0, text: `+${num(e.points)}${e.called ? ' ×2' : ''}${e.doubled ? ' ×2' : ''}` });
+        pops.push({ x: e.x, y: e.y, t: 0, text: `+${num(e.points)}${e.called ? ' ×2' : ''}${e.doubled ? ' ×2' : ''}`, size: 18 + Math.min(16, 2 * e.n), col: COLOR[e.color] });
         if (e.doubled) effects.push({ type: 'orbDouble', x: e.x, y: e.y, t: 0, dur: 0.8 });
+        // A big ring answers bigger: sparks along the whole thread, a wider flare, a short buzz.
+        if (e.n >= 5) {
+          for (let q = 0; q < e.poly.length; q += 6) burst(X(e.poly[q]), Y(e.poly[q + 1]), 2, e.color, 55, 0.7);
+          flare = Math.max(flare, 0.5); if (!calm && e.n >= 7) shake = Math.max(shake, 3);
+          navigator.vibrate?.(e.n >= 7 ? 25 : 12);
+        }
       });
       if (e.doubled) fx('orbDouble', () => setTimeout(() => { snd.tone(988, 0.3, 0.04, 'triangle'); setTimeout(() => snd.tone(1976, 0.35, 0.03, 'triangle'), 90); }, 180));
-      if (e.n > save.bestRing) { save.bestRing = e.n; persist(); }
+      if (e.n > save.bestRing && !easy && kind !== 'still') { save.bestRing = e.n; persist(); }
     } else if (e.type === 'mixed') {
       fx('mixed', () => { snd.tone(110, 0.28, 0.16, 'triangle', -50); snd.noise(0.18, 0.22, 260); }, () => {
         effects.push({ type: 'mixed', poly: e.poly, x: e.x, y: e.y, t: 0, dur: 0.75 });
@@ -371,14 +416,23 @@ function handle() {
     else if (e.type === 'relight') fx('relight', () => { snd.tone(784, 0.3, 0.04, 'triangle'); setTimeout(() => snd.tone(1175, 0.35, 0.04, 'triangle'), 120); }, () => { relightPulse = 1; pops.push({ x: 60, y: 30, t: -0.2, text: t('relight') }); });
     else if (e.type === 'end' || e.type === 'full') {
       if (e.full === false) showBanner(['missed'], 1.5);
+      else if (!calm) for (let k = 0, n = Math.round(s.target / JAR); k < n; k++) { const j = jarBox(k, n); burst(j.x + j.w / 2, j.y + j.h / 2, 5, 3, 55, 0.7); }
+      // The level's challenge: the tally of this level against challenges.js. Earned once, kept in its own key.
+      const c = e.type === 'end' && kind === 'night' && !easy ? challenge(night, e.level) : null;
+      if (c && earned(night, e.level, cst)) {
+        runGot.push(c.id);
+        const fresh = !got[c.id];
+        if (fresh) { got[c.id] = 1; writeJson(CKEY, { v: 1, got }); if (running) rec.event('challenge', { id: c.id }); }
+        fx(fresh ? 'challenge' : 'challengeAgain', () => { if (fresh) [1046.5, 1318.5, 1568, 2093].forEach((f, k) => setTimeout(() => snd.tone(f, 0.3, 0.035, 'triangle'), 320 + k * 70)); }, () => { pops.push({ x: LX, y: 100, t: -0.5, text: t('chDone'), size: 20, col: '#ffd27a' }); if (fresh) flare = 1; });
+      }
       fx(e.full !== false ? 'levelFull' : 'levelShort', () => {
         if (e.full !== false) { for (let k = 0; k < 3; k++) setTimeout(() => snd.tone(1318.5 + k * 260, 0.35, 0.04, 'triangle'), k * 90); }
         else snd.tone(196, 0.5, 0.06, 'sine', -40);
       }, () => { if (e.bonus) pops.push({ x: LX, y: 70, t: -0.3, text: t('dawnBonus', { n: num(e.bonus) }) }); });
-    } else if (e.type === 'over') fx('over', null, () => { mode = 'ending'; endAt = performance.now() + 1400; show('ending'); });
+    } else if (e.type === 'over') fx('over', () => { if (e.reason === 'dawn') [0, 260, 420, 900, 1020].forEach((d, k) => setTimeout(() => snd.tone(2300 + 240 * (k % 3), 0.09, 0.018, 'sine', 500), d)); }, () => { mode = 'ending'; endAt = performance.now() + 1400; show('ending'); });
   }
 }
-let callPulse = 0, relightPulse = 0, misses = 0;
+let callPulse = 0, relightPulse = 0, misses = 0, nearSaid = false, nearOn = false;
 function tick() {
   const hx = finger.down ? toFieldX(finger.x) : NaN, hy = finger.down ? toFieldY(finger.y) : NaN;
   step(s, hx, hy);
@@ -427,8 +481,14 @@ function finish() {
   if (wicks) top = t('endWicksTop');
   if (kind === 'endless') {
     top = t('endless'); title = s.round ? t(s.round === 1 ? 'rounds1' : 'roundsN', { n: num(s.round) }) : t('dawnCame');
-    const better = s.score > save.endlessBest; if (better) save.endlessBest = s.score;
+    const better = !easy && s.score > save.endlessBest; if (better) save.endlessBest = s.score;
     lines.push(better ? t('newBestDevice') : t('bestDevice', { n: num(save.endlessBest) }));
+  } else if (kind === 'still') {
+    // The still meadow: three rings' squares against the meadow's own best, kept in ring:still (the last 60 meadows played).
+    const was = still.best[stillN] || 0, better = !easy && s.score > was;
+    top = t('stillTitle', { n: num(stillN) }); title = t('stillT' + stillStars(s.score));
+    if (better) { still.best[stillN] = s.score; const keys = Object.keys(still.best); while (keys.length > 60) delete still.best[keys.shift()]; writeJson(SKEY, still); }
+    lines.push(better ? t('stillNewBest') : t('stillBest', { n: num(was) }), t('stillGoal', { a: num(STILL_STARS[0]), b: num(STILL_STARS[1]), c: num(STILL_STARS[2]) }));
   } else if (kind === 'orb') {
     top = t('orbTitle'); title = t(s.cleared ? 'jarsFull' : wicks ? 'endWicksTitle' : 'dawnFirst');
     lines.push(t('practiceNote'));
@@ -447,8 +507,14 @@ function finish() {
       top = t('dailyTop', { date: dateLabel(today) });
       if (scored) { save.daily[today] = { score: s.score, fills: fills.map(f => Math.round(f * 100) / 100), stars: st, ring: s.bestRing }; lines.push(t('scoredRun')); }
       else if (save.daily[today]) lines.push(t('practiceDaily', { n: num(save.daily[today].score) }));
-    } else if (night === 0 && s.score > save.best) { save.best = s.score; lines.push(t('newBestNight')); }
-    else if (night > 0 && s.score > (nights.best[night] || 0)) { nights.best[night] = s.score; lines.push(t('newBestNight')); }
+    } else if (!easy && night === 0 && s.score > save.best) { save.best = s.score; lines.push(t('newBestNight')); }
+    else if (!easy && night > 0 && s.score > (nights.best[night] || 0)) { nights.best[night] = s.score; lines.push(t('newBestNight')); }
+    // Challenges: how many of the 24 are done, and one of this night's that is still open.
+    if (kind === 'night' && !easy) {
+      const open = CHALLENGES[night].findIndex((_, l) => !got[`${night + 1}-${l + 1}`]), c = open >= 0 ? challenge(night, open) : null;
+      lines.push(t('chCount', { n: num(Object.keys(got).length), total: num(TOTAL) }));
+      if (c) lines.push(t('chNext', { level: num(open + 1), what: t('ch_' + c.kind, { n: num(c.n) }) }));
+    }
     // The next night opens when this one ends, by dawn or by wicks, with OPEN levels or more full.
     if (kind === 'night' && s.cleared >= OPEN && night + 1 === nights.open && nights.open < NIGHTN) {
       nights.open++; nights.pick = night + 1; lines.push(t('nightOpened', { n: num(nights.open) }));
@@ -457,31 +523,43 @@ function finish() {
     }
     persistNights();
   }
-  if (s.bestRing > save.bestRing) save.bestRing = s.bestRing;
+  if (easy) lines.push(t(kind === 'daily' && !save.daily[today] ? 'easedDaily' : 'easedNote'));
+  if (s.bestRing > save.bestRing && !easy && kind !== 'still') save.bestRing = s.bestRing;
   persist();
   if (running) {
     rec.event('dawn', { kind, night: night + 1, stars: st, cleared: s.cleared, wicks });
     if (kind === 'daily') rec.event('daily-finished', { scored, stars: st });
     // A win requires a catch and reaching dawn, or filling the jars in single-level practice.
-    const won = (kind === 'practice' && practiceLevel) || kind === 'orb' ? s.cleared > 0 : !wicks && s.score > 0;
-    recEnd(won ? 'won' : 'lost', { stars: st, round: s.round || 0 });
+    const won = kind === 'still' ? stillStars(s.score) > 0 : (kind === 'practice' && practiceLevel) || kind === 'orb' ? s.cleared > 0 : !wicks && s.score > 0;
+    recEnd(won ? 'won' : 'lost', { stars: kind === 'still' ? stillStars(s.score) : st, round: s.round || 0, easy, challenges: runGot.length });
   }
-  shareText = t('shareLine', { title: t('title'), top, score: num(s.score), ring: num(s.bestRing) }) + (kind === 'night' || kind === 'daily' ? ' ' + '★'.repeat(st) + '☆'.repeat(3 - st) : '');
+  const shownStars = kind === 'still' ? stillStars(s.score) : st;
+  shareText = t('shareLine', { title: t('title'), top, score: num(s.score), ring: num(s.bestRing) }) + (kind === 'night' || kind === 'daily' || kind === 'still' ? ' ' + '★'.repeat(shownStars) + '☆'.repeat(3 - shownStars) : '');
   $('endTop').textContent = top; $('endTitle').textContent = title; $('endLine').textContent = lines.join(' ');
   $('total').textContent = num(s.score); $('bestRing').textContent = num(s.bestRing);
-  const showJars = kind !== 'endless';
-  $('jarRow').style.display = showJars ? 'block' : 'none'; $('stars').style.display = kind === 'night' || kind === 'daily' ? 'block' : 'none';
-  $('stars').textContent = '★'.repeat(st) + '☆'.repeat(3 - st);
+  const showJars = kind !== 'endless' && kind !== 'still', shown = kind === 'still' ? stillStars(s.score) : st;
+  $('jarRow').style.display = showJars ? 'block' : 'none'; $('stars').style.display = kind === 'night' || kind === 'daily' || kind === 'still' ? 'block' : 'none';
+  $('stars').textContent = '★'.repeat(shown) + '☆'.repeat(3 - shown);
+  $('stillNav').hidden = kind !== 'still'; $('stillPrev').disabled = stillN <= 1;
   const jr = $('jarRow'), jc = jr.getContext('2d');
   jc.clearRect(0, 0, jr.width, jr.height);
   if (kind === 'practice' || kind === 'orb') jarRow(jc, jr.width / 2 - 40, 14, 80, [fills[s.level]], 1);
   else jarRow(jc, 0, 14, jr.width, fills, NIGHT);
+  // Under each level's jar, its challenge: bright when done in this run, dim when done before, a dot when still open.
+  if (kind === 'night' && !easy) {
+    jc.textAlign = 'center'; jc.font = '24px Georgia, serif';
+    for (let l = 0; l < NIGHT; l++) {
+      const id = `${night + 1}-${l + 1}`, now = runGot.includes(id);
+      jc.fillStyle = now ? '#ffd27a' : got[id] ? '#ffd27a77' : '#f3e6cf44';
+      jc.fillText(now || got[id] ? '★' : '·', jr.width / NIGHT * (l + 0.5), 112);
+    }
+  }
   $('saveNote').textContent = '';
   // The picture is drawn and encoded after the card is up, each in its own task, never in the frame that ended the night:
   // in that frame it cost 31 ms on WebKit and 23 ms on Chromium.
   picture = null; picCanvas = null;
   const ask = ++picAsk;
-  picLater = () => makePicture(top, title, fills, st, ask);
+  picLater = () => makePicture(top, title, fills, shown, ask);
   setTimeout(() => { if (ask === picAsk && mode === 'end' && !picCanvas) picLater(); }, 300);
   show('end');
 }
@@ -494,10 +572,10 @@ function makePicture(top, title, fills, st, ask) {
   x.drawImage(glowSprite, 260, -40, 200, 200);
   x.textAlign = 'center'; x.fillStyle = '#ffd9a0'; x.font = '44px Georgia, serif'; x.fillText(t('title'), 360, 70);
   x.fillStyle = '#f3e6cfbb'; x.font = '22px Georgia, serif'; x.fillText(top, 360, 108);
-  if (kind === 'endless') { x.font = '30px Georgia, serif'; x.fillStyle = '#f3e6cf'; x.fillText(title, 360, 210); }
+  if (kind === 'endless' || kind === 'still') { x.font = '30px Georgia, serif'; x.fillStyle = '#f3e6cf'; x.fillText(title, 360, 210); }
   else jarRow(x, 40, 140, 640, kind === 'practice' || kind === 'orb' ? fills.slice(s.level, s.level + 1) : fills, kind === 'practice' || kind === 'orb' ? 1 : NIGHT);
   x.fillStyle = '#ffd27a'; x.font = '40px Georgia, serif';
-  if (kind === 'night' || kind === 'daily') x.fillText('★'.repeat(st) + '☆'.repeat(3 - st), 360, 300);
+  if (kind === 'night' || kind === 'daily' || kind === 'still') x.fillText('★'.repeat(st) + '☆'.repeat(3 - st), 360, 300);
   x.fillStyle = '#f3e6cf'; x.font = '26px Georgia, serif'; x.fillText(t('picScore', { score: num(s.score), ring: num(s.bestRing) }), 360, 360);
   picCanvas = c;
   setTimeout(() => { try { c.toBlob(b => { if (ask === picAsk) picture = b; }, 'image/png'); } catch {} }, 0);
@@ -508,7 +586,7 @@ $('savePic').addEventListener('click', async () => {
   // A tap before the picture is ready draws it now and shares the canvas (kit/share.js encodes it).
   const source = picture || picCanvas || picLater?.();
   if (!source) { $('saveNote').textContent = t('picNotReady'); return; }
-  const name = t('imageName', { name: kind === 'daily' ? today : kind === 'orb' ? 'red-orb' : night ? `night-${night + 1}` : 'night' });
+  const name = t('imageName', { name: kind === 'daily' ? today : kind === 'still' ? `still-${stillN}` : kind === 'orb' ? 'red-orb' : night ? `night-${night + 1}` : 'night' });
   const how = await shareImage(source, { name, text: `${shareText}\n${withSrc(location.origin + location.pathname)}` });
   if (how === 'shared') $('saveNote').textContent = t('shared');
   else if (how === 'saved') $('saveNote').textContent = t('saved');
@@ -533,7 +611,7 @@ function polyPath(poly, k, cx, cy) {
 }
 const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 function drawLantern(t) {
-  const x = X(LX), y = Y(LY), u = sc, glow = 1 + 0.06 * Math.sin(t * 2.1) + flare * 0.6;
+  const x = X(LX), y = Y(LY), u = sc, fill = kind === 'still' ? 0 : Math.min(1, s.light / s.target), glow = 1 + 0.06 * Math.sin(t * 2.1) + flare * 0.6 + 0.3 * fill;
   g.globalCompositeOperation = 'lighter';
   g.globalAlpha = 0.55; const R = 90 * u * glow; g.drawImage(glowSprite, x - R, y - R, 2 * R, 2 * R);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
@@ -544,10 +622,22 @@ function drawLantern(t) {
   g.strokeStyle = '#3b2a18'; g.lineWidth = 1.6 * u; g.strokeRect(x - 7 * u, y - 8 * u, 14 * u, 17 * u);
   g.fillStyle = '#3b2a18'; g.beginPath(); g.moveTo(x - 10 * u, y - 8 * u); g.lineTo(x + 10 * u, y - 8 * u); g.lineTo(x + 4 * u, y - 15 * u); g.lineTo(x - 4 * u, y - 15 * u); g.fill();
   g.strokeStyle = '#3b2a18'; g.lineWidth = 1.4 * u; g.beginPath(); g.arc(x, y - 17 * u, 3.5 * u, Math.PI, 0); g.stroke();
+  // While the lamp rekindles after a ring, an arc closes round it: the thread can start again when it is whole.
+  if (s.rekindle > 0 && s.phase === 'play') {
+    g.strokeStyle = '#ffd9a0'; g.globalAlpha = 0.55; g.lineWidth = 2 * u; g.beginPath();
+    g.arc(x, y, 22 * u, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - s.rekindle / s.def.rekindle)); g.stroke(); g.globalAlpha = 1;
+  }
+  // The colour the lantern asks for (it pays double) is shown at the lantern too, where the eyes are.
+  if (s.def.call && s.phase === 'play' && s.call >= 0) {
+    const r = (9 + 4 * callPulse) * u, cy2 = y - 34 * u;
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.95; g.drawImage(sprites[s.call], x - 12 * u - r * 2, cy2 - r * 2, r * 4, r * 4); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.fillStyle = COLOR[s.call]; g.font = `${Math.round(15 * Math.max(1, u))}px Georgia, serif`; g.textAlign = 'left'; g.fillText('×2', x - 2 * u, cy2 + 5 * u);
+  }
 }
 function drawThread(t) {
   const a = s.t0, b = s.t1, n = b - a;
   threadCopyN = 0;
+  if (!finger.down) nearOn = false;
   if (n < 1 && !finger.down) return;
   for (let k = a; k < b && threadCopyN < 1020; k++) { threadCopy[threadCopyN++] = X(s.tx[k]); threadCopy[threadCopyN++] = Y(s.ty[k]); }
   g.lineCap = 'round'; g.lineJoin = 'round';
@@ -570,6 +660,17 @@ function drawThread(t) {
     g.globalCompositeOperation = 'lighter'; g.globalAlpha = dim;
     g.drawImage(headSprite, finger.x - R, finger.y - R, 2 * R, 2 * R);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    // How much thread is left, as an arc round the head once more than 45% is out; it turns red in the last fifth.
+    const used = s.tlen / (s.def.thread * s.opts.threadScale);
+    if (used > 0.45) {
+      g.strokeStyle = used > 0.8 ? '#ff8a6a' : '#ffe6bd'; g.globalAlpha = used > 0.8 ? 0.95 : 0.6; g.lineWidth = used > 0.8 ? 3 : 2;
+      g.beginPath(); g.arc(finger.x, finger.y, 24, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0.02, 1 - used)); g.stroke(); g.globalAlpha = 1;
+    }
+    // Close enough to the thread's start to lift: one soft tick, and the first times the words.
+    const near = n > 3 && s.opts.lift && s.tlen >= MIN_RING && Math.hypot(toFieldX(finger.x) - s.tx[a], toFieldY(finger.y) - s.ty[a]) < CLOSE;
+    if (near && !nearOn) fx('closeNear', () => snd.tone(1320, 0.06, 0.02, 'sine'), () => { if (!nearSaid && misses > 0 && misses < 5) { nearSaid = true; $('playStatus').textContent = word('closeNear'); } });
+    nearOn = near;
+    if (near) { g.strokeStyle = '#fff4d6'; g.globalAlpha = 0.9; g.lineWidth = 2.5; g.beginPath(); g.arc(X(s.tx[a]), Y(s.ty[a]), CLOSE * sc * 0.5 + 4, 0, 6.283); g.stroke(); g.globalAlpha = 1; }
     if (n > 3) {
       const sx = X(s.tx[a]), sy = Y(s.ty[a]), d = Math.hypot(finger.x - sx, finger.y - sy);
       if (d < 120 && s.tlen > 90) { g.strokeStyle = '#ffe6bd'; g.globalAlpha = 0.25 + 0.4 * (1 - d / 120); g.lineWidth = 1.5; g.beginPath(); g.arc(sx, sy, 34 * sc * 0.5 + 4, 0, 6.283); g.stroke(); g.globalAlpha = 1; }
@@ -596,19 +697,21 @@ function drawCreatures(t) {
   for (let i = 0; i < MAXC; i++) {
     const k = s.kind[i];
     if (k !== FLY && k !== GOLD) continue;
-    const x = X(s.x[i]), y = Y(s.y[i]), sleeping = life.sleep && asleep(s, i), b = sleeping ? 0 : brightness(k, s.col[i], s.blink[i]);
+    const x = X(s.x[i]), y = Y(s.y[i]), sleeping = life.sleep && asleep(s, i), b = sleeping ? 0 : brightness(k, s.col[i], kind === 'still' ? (s.blink[i] + t * (0.5 + 0.12 * s.col[i])) % 1 : s.blink[i]);
     // Fading in over 40 steps; with a life span, fading out over the last second of it.
     let fade = Math.min(1, s.age[i] / 40);
     if (life.span && k === FLY) fade = Math.min(fade, Math.max(0.15, (life.span - s.age[i]) / 60));
     const R = (k === GOLD ? 20 : s.heavy[i] ? 19 : 12) * (0.75 + 0.35 * b) * Math.max(0.8, sc);
-    g.globalAlpha = (sleeping ? 0.16 : 0.35 + 0.65 * b) * fade;
+    g.globalAlpha = (sleeping ? 0.3 : 0.35 + 0.65 * b) * fade;
     g.drawImage(sprites[k === GOLD ? 3 : s.col[i]], x - R, y - R, 2 * R, 2 * R);
   }
   g.globalCompositeOperation = 'source-over';
-  // Big fireflies wear a second, thin ring; sleepers a small closed eye.
-  if (life.big || life.sleep) for (let i = 0; i < MAXC; i++) {
+  // Big fireflies wear a second, thin ring; sleepers a small closed eye and a drifting z; the called colour a slow halo.
+  if (life.big || life.sleep || s.def.call) for (let i = 0; i < MAXC; i++) {
     if (s.kind[i] !== FLY) continue;
     const x = X(s.x[i]), y = Y(s.y[i]);
+    if (s.def.call && s.col[i] === s.call) { const p = calm ? 0.5 : (t * 0.8 + i * 0.37) % 1; g.strokeStyle = COLOR[s.col[i]]; g.globalAlpha = 0.5 * (1 - p); g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, (9 + 9 * p) * Math.max(0.8, sc), 0, 6.283); g.stroke(); }
+    if (life.sleep && asleep(s, i)) { const p = calm ? 0.4 : (t * 0.5 + i * 0.41) % 1; g.fillStyle = '#cfc6b8'; g.globalAlpha = 0.7 * (1 - p); g.font = '11px Georgia, serif'; g.textAlign = 'left'; g.fillText('z', x + 5 + 3 * p, y - 6 - 9 * p); }
     if (s.heavy[i]) { g.strokeStyle = COLOR[s.col[i]]; g.globalAlpha = 0.55; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, 15 * Math.max(0.8, sc), 0, 6.283); g.stroke(); }
     if (life.sleep && asleep(s, i)) { g.strokeStyle = '#cfc6b8'; g.globalAlpha = 0.5; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y - 2, 3.5, 0.3, 2.84); g.stroke(); }
   }
@@ -739,12 +842,16 @@ function drawEffects(dt) {
     }
     g.globalAlpha = 1;
   }
-  g.textAlign = 'center'; g.font = '18px Georgia, serif';
+  g.textAlign = 'center';
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i]; p.t += dt;
     if (p.t > 1.2) { pops.splice(i, 1); continue; }
-    g.globalAlpha = Math.max(0, Math.min(1, 1 - p.t / 1.2)); g.fillStyle = '#ffe6bd';
-    g.fillText(p.text, X(p.x), Y(p.y) - (calm ? 0 : p.t * 30));
+    if (p.t < 0) continue;
+    // A pop arrives a little large and settles; bigger rings write bigger numbers in their own colour.
+    const size = (p.size || 18) * (calm ? 1 : 1 + 0.35 * Math.max(0, 1 - p.t / 0.18));
+    g.font = `${Math.round(size)}px Georgia, serif`;
+    g.globalAlpha = Math.max(0, Math.min(1, 1 - p.t / 1.2)); g.fillStyle = '#05080f'; g.fillText(p.text, X(p.x) + 1, Y(p.y) - (calm ? 0 : p.t * 30) + 1);
+    g.fillStyle = p.col || '#ffe6bd'; g.fillText(p.text, X(p.x), Y(p.y) - (calm ? 0 : p.t * 30));
   }
   g.globalAlpha = 1;
 }
@@ -762,7 +869,7 @@ function drawParticles(dt) {
 function drawHud(t) {
   if (s.score !== lastScore) { lastScore = s.score; scoreText = num(s.score); }
   const cy = safeTop + 10;
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < (kind === 'still' ? 0 : 3); k++) {
     const x = 16 + k * 16, y = cy + 4, lit = k < s.wicks;
     g.fillStyle = '#d9c9a8'; g.fillRect(x - 3, y + 10, 6, 14);
     g.fillStyle = '#2a2018'; g.fillRect(x - 0.6, y + 6, 1.2, 4);
@@ -781,11 +888,11 @@ function drawHud(t) {
     g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.9; g.drawImage(sprites[s.call], x - r * 2, y - r * 2, r * 4, r * 4); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     g.fillStyle = '#ffe6bd'; g.fillText('×2', x + 12, y + 5);
   }
-  const jars = Math.round(s.target / JAR), left = 64, right = VW - 60, span = right - left;
-  const gap = Math.min(40, span / jars), w = Math.min(26, gap * 0.7), h = w * 1.3, x0 = (VW - gap * jars) / 2;
+  if (kind === 'still') { stillHud(cy); return; }
+  const jars = Math.round(s.target / JAR), gap = jarBox(0, jars).gap, w = jarBox(0, jars).w, h = w * 1.3;
   for (let k = 0; k < jars; k++) {
     const f = Math.max(0, Math.min(1, (s.light - k * JAR) / JAR));
-    const jx = x0 + gap * k + (gap - w) / 2;
+    const jx = jarBox(k, jars).x;
     drawJar(g, jx, cy, w, h, f, f >= 1 ? 1 : 0.4 + 0.2 * Math.sin(t * 3));
     if (jarPulse > 0 && k === jarsSeen - 1) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = jarPulse * 0.8; g.drawImage(glowSprite, jx + w / 2 - 30, cy + h / 2 - 30, 60, 60); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   }
@@ -793,6 +900,22 @@ function drawHud(t) {
   g.fillStyle = '#ffffff16'; g.fillRect(bx, by, bw, 4);
   g.fillStyle = frac < 0.25 ? '#ff9a6c' : '#8fb2ff'; g.fillRect(bx, by, bw * frac, 4);
   g.fillStyle = '#ffd9a0'; g.beginPath(); g.arc(bx + bw * frac, by + 2, 3, 0, 6.283); g.fill();
+}
+// Where jar k of n sits in the band at the top (the HUD and the sparks when a level fills use the same place).
+function jarBox(k, n) {
+  const span = VW - 124, gap = Math.min(40, span / n), w = Math.min(26, gap * 0.7);
+  return { x: (VW - gap * n) / 2 + gap * k + (gap - w) / 2, y: safeTop + 10, w, h: w * 1.3, gap };
+}
+// The still meadow has no jars and no dawn: three threads to spend, and what each star asks.
+function stillHud(cy) {
+  for (let k = 0; k < STILL_RINGS; k++) {
+    const x = VW / 2 + (k - 1) * 34, y = cy + 14, left = k < s.ringsLeft;
+    g.strokeStyle = left ? '#fff0cf' : '#ffe2b044'; g.lineWidth = left ? 2.2 : 1.4;
+    g.beginPath(); g.arc(x, y, 10, 0, 6.283); g.stroke();
+    if (left) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5; g.drawImage(glowSprite, x - 16, y - 16, 32, 32); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  }
+  g.fillStyle = '#f3e6cfaa'; g.font = '12px Georgia, serif'; g.textAlign = 'center';
+  g.fillText(t('stillGoal', { a: num(STILL_STARS[0]), b: num(STILL_STARS[1]), c: num(STILL_STARS[2]) }), VW / 2, cy + 46);
 }
 function drawBanner(dt) {
   if (banner <= 0) return;
@@ -803,11 +926,14 @@ function drawBanner(dt) {
   const fit = (text, px, y) => { g.font = `${px}px Georgia, serif`; const w = g.measureText(text).width, room = VW - 24; if (w > room) g.font = `${Math.floor(px * room / w)}px Georgia, serif`; g.fillText(text, VW / 2, y); };
   g.fillStyle = '#ffd9a0'; fit(bannerHeading(), 34, Y(150));
   g.fillStyle = '#f3e6cf'; fit(t(...bannerTip), 18, Y(150) + 32);
+  const goal = goalLine();
+  if (goal) { g.fillStyle = '#ffd27a'; fit(goal, 16, Y(150) + 60); }
   g.globalAlpha = 1;
 }
 function render(t, dt) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.drawImage(back, 0, 0, VW, VH);
+  drawSky(t);
   if (mode === 'menu') { menuDrift(t); return; }
   if (mode === 'orbCard') { menuDrift(t); drawDemo(performance.now()); return; }
   const dawn = s.dawnMax ? 1 - s.dawn / s.dawnMax : 0;
@@ -869,6 +995,24 @@ function drawDemo(now) {
     dg.globalAlpha = 1;
   }
 }
+// A few stars twinkle, and now and then one falls (never under reduced motion).
+const SKY = Array.from({ length: 14 }, (_, i) => [mulberry(900 + i), mulberry(950 + i) * 0.36, 0.6 + mulberry(990 + i) * 1.8]);
+let fallAt = 6, fallX = 0.3, fallY = 0.1;
+function drawSky(t) {
+  for (const [x, y, w] of SKY) {
+    const a = calm ? 0.5 : 0.35 + 0.45 * Math.sin(t * w + x * 40);
+    g.globalAlpha = Math.max(0, a); g.fillStyle = '#fff3dc'; g.fillRect(x * VW, band * 0.2 + y * VH, 1.6, 1.6);
+  }
+  g.globalAlpha = 1;
+  if (calm) return;
+  if (t > fallAt + 0.7) { fallAt = t + 7 + Math.random() * 12; fallX = 0.15 + Math.random() * 0.6; fallY = 0.04 + Math.random() * 0.2; }
+  const p = (t - fallAt) / 0.7;
+  if (p > 0 && p < 1) {
+    const x = (fallX + 0.22 * p) * VW, y = (fallY + 0.1 * p) * VH, gr = g.createLinearGradient(x - 46, y - 21, x, y);
+    gr.addColorStop(0, '#fff3dc00'); gr.addColorStop(1, '#fff3dc');
+    g.strokeStyle = gr; g.globalAlpha = Math.sin(Math.PI * p) * 0.8; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x - 46, y - 21); g.lineTo(x, y); g.stroke(); g.globalAlpha = 1;
+  }
+}
 // The menu shows a few fireflies drifting over the meadow.
 function menuDrift(t) {
   g.globalCompositeOperation = 'lighter';
@@ -915,7 +1059,14 @@ window.__ring = Object.freeze({
   get counts() { return { ...s.counts }; },
   get night() { return night; },
   get idea() { return s.def?.idea || ''; },
-  get rules() { return { fair: !!s.opts.fair, relight: !!s.opts.relight }; },
+  get easy() { return easy; },
+  get ringsLeft() { return s.ringsLeft; },
+  get meadow() { return stillN; },
+  get settings() { return set.snapshot(); },
+  get challenge() { const c = kind === 'night' && !easy ? challenge(night, s.level) : null; return c && { ...c, got: !!got[c.id], tally: { ...cst } }; },
+  challenges() { return readJson(CKEY, null); },
+  still() { return readJson(SKEY, null); },
+  get rules() { return { fair: !!s.opts.fair, relight: !!s.opts.relight, lift: !!s.opts.lift, still: !!s.opts.still, threadScale: s.opts.threadScale }; },
   get fx() { return fxLog(); },
   get picture() { return !!picture; },
   get shareText() { return shareText; },

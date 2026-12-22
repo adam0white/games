@@ -60,6 +60,14 @@ export const NIGHTS = [
 export const ORB_LEVEL = { colors: 2, only: [0, 1], flies: 20, moths: 2, bat: false, wind: false, golden: false, jars: 7, secs: 34, idea: 'orb', orb: 2, orbSpeed: 0.3, orbPull: 0.01 };
 export const ORB_BACK = 150, ORB_R = 9;
 
+// The still meadow (2026-12-22): a separate mode, never part of a night, the daily or endless. The fireflies flock for a
+// few seconds with nobody watching, then hold still; there is no dawn, no moth and no bat, and the thread closes three
+// rings. The score is the three rings' squares, so the whole of it is where the thread goes. Meadow n has its own seed.
+export const STILL = { colors: 3, flies: 24, moths: 0, bat: false, wind: false, golden: false, jars: 5, secs: 60, idea: 'still' };
+export const STILL_RINGS = 3, STILL_SETTLE = 150, STILL_STARS = [25, 45, 70];
+export const stillSeed = n => hashString(`ring:still:${n}`);
+export const stillStars = score => (score >= STILL_STARS[0] ? 1 : 0) + (score >= STILL_STARS[1] ? 1 : 0) + (score >= STILL_STARS[2] ? 1 : 0);
+
 export function mulberry(a) {
   let t = (a + 0x6D2B79F5) | 0;
   t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -75,8 +83,8 @@ export function hashString(text) {
 export const dailySeed = date => hashString(`ring:${date}`);
 
 // The layout of level i for a seed: which colours, where the fireflies start, wind direction, when the golden one comes.
-export function levelDef(seed, i, night = 0, orb = false) {
-  const base = { ...DEFAULTS, ...(orb ? ORB_LEVEL : NIGHTS[night][i]) }, g = { r: hashString(orb ? `${seed}:orb:${i}` : night ? `${seed}:${night}:${i}` : `${seed}:${i}`) | 0 };
+export function levelDef(seed, i, night = 0, orb = false, still = false) {
+  const base = { ...DEFAULTS, ...(still ? STILL : orb ? ORB_LEVEL : NIGHTS[night][i]) }, g = { r: hashString(still ? `${seed}:still` : orb ? `${seed}:orb:${i}` : night ? `${seed}:${night}:${i}` : `${seed}:${i}`) | 0 };
   const pick = [0, 1, 2];
   for (let k = 2; k > 0; k--) { const j = Math.floor(rnd(g) * (k + 1)); const t = pick[k]; pick[k] = pick[j]; pick[j] = t; }
   const colors = base.only ? base.only.slice() : pick.slice(0, base.colors), pos = new Float64Array(base.flies * 2), cols = new Int8Array(base.flies);
@@ -101,7 +109,10 @@ export function levelDef(seed, i, night = 0, orb = false) {
 
 export function create(seed, opts = {}) {
   const s = {
-    seed: seed >>> 0, r: (seed ^ 0x9E3779B9) | 0, opts: { mode: 'night', start: 0, mixedScores: false, night: 0, relight: false, fair: false, lift: false, ...opts },
+    seed: seed >>> 0, r: (seed ^ 0x9E3779B9) | 0, // still (2026-12-22, a player's setting, off by default): fireflies, the golden one and the orb hold still while the
+    // thread is down. threadScale: the thread holds that many times its length. Both are read where they are used; the
+    // levels and DEFAULTS are never changed, so with them off every level plays step for step as before (bots.mjs --pin).
+    opts: { mode: 'night', start: 0, mixedScores: false, night: 0, relight: false, fair: false, lift: false, still: false, threadScale: 1, ...opts },
     phase: 'play', wait: 0, tick: 0, levelTick: 0, level: 0, round: 0, def: null,
     dawn: 0, dawnMax: 1, light: 0, target: 1, score: 0, wicks: 3, bestRing: 0,
     results: new Float64Array(NIGHT), cleared: 0, reason: '', lastBonus: 0,
@@ -113,7 +124,7 @@ export function create(seed, opts = {}) {
     batPhase: 0, batT: 0, batX: 0, batY: 0, batVX: 0, batVY: 0, batTarget: -1,
     gust: 0, gustT: 0, gustDir: 1, mothT: 0, goldenDone: false,
     counts: { rings: 0, pure: 0, mixed: 0, mixedPoints: 0, mothRings: 0, snaps: 0, wicksLost: 0, eaten: 0, golden: 0 },
-    ev: [],
+    ev: [], ringsLeft: 0,
   };
   startLevel(s, Math.max(0, Math.min(NIGHT - 1, s.opts.start | 0)));
   return s;
@@ -133,9 +144,9 @@ function edge(s, i, kind, col) {
 }
 
 function startLevel(s, i) {
-  const endless = s.opts.mode === 'endless';
-  s.level = endless ? NIGHT - 1 : i;
-  const def = s.def = levelDef(s.seed, s.level, endless ? 0 : s.opts.night, !endless && !!s.opts.orb);
+  const endless = s.opts.mode === 'endless', still = s.opts.mode === 'still';
+  s.level = endless ? NIGHT - 1 : still ? 0 : i;
+  const def = s.def = levelDef(s.seed, s.level, endless ? 0 : s.opts.night, !endless && !!s.opts.orb, still);
   s.kind.fill(0); s.wait2.fill(0); s.batPhase = 0; s.gust = 0; s.goldenDone = false; s.batTarget = -1; s.bigN = 0;
   for (let k = 0; k < def.flies; k++) spawn(s, k, FLY, def.cols[k], def.pos[2 * k], def.pos[2 * k + 1]);
   // Short lives: the first fireflies are of different ages, so they do not all go out at once.
@@ -148,6 +159,8 @@ function startLevel(s, i) {
   s.dawnMax = s.dawn = (endless ? Math.max(24, def.secs - 2 * s.round) : def.secs) * 60;
   s.batT = def.batFirst; s.gustT = def.gustEvery + Math.floor(rnd(s) * 120); s.mothT = 120;
   clearThread(s);
+  // The still meadow: the flock gathers unseen for a moment, then nothing moves again.
+  if (still) { s.hx = NaN; for (let k = 0; k < STILL_SETTLE; k++) move(s); s.ringsLeft = STILL_RINGS; s.target = 1e9; }
   s.ev.push({ type: 'level', level: s.level, round: s.round });
 }
 
@@ -236,7 +249,8 @@ function input(s, hx, hy) {
   }
   pushPoint(s, hx, hy); s.tlen += d;
   // The thread burns from the tail: it never holds more than THREAD units.
-  while (s.tlen > s.def.thread && s.t1 - s.t0 > 2) {
+  const limit = s.def.thread * s.opts.threadScale;
+  while (s.tlen > limit && s.t1 - s.t0 > 2) {
     s.tlen -= Math.hypot(s.tx[s.t0 + 1] - s.tx[s.t0], s.ty[s.t0 + 1] - s.ty[s.t0]);
     s.t0++; s.burnt = true;
   }
@@ -253,6 +267,7 @@ function ring(s) {
     if (k === FLY) { mask |= 1 << s.col[i]; n += s.heavy[i] ? 2 : 1; } else if (k === GOLD) gold++; else if (k === ORB) orbs++; else moths++;
   }
   s.counts.rings++; s.rekindle = s.def.rekindle;
+  if (s.ringsLeft > 0) s.ringsLeft--;
   const colours = (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
   const poly = Array.from(s.poly.subarray(0, 2 * s.pn));
   if (colours > 1) {
@@ -351,7 +366,7 @@ function nearestThread(s, x, y) {
 }
 
 function move(s) {
-  const def = s.def, down = s.hx === s.hx;
+  const def = s.def, down = s.hx === s.hx, held = s.opts.still && down && s.t1 > s.t0;
   const wind = s.gust > 0 ? s.gustDir * def.gust * Math.sin(Math.PI * s.gust / 90) : 0;
   s.cx.fill(0); s.cy.fill(0); s.cn.fill(0);
   for (let i = 0; i < MAXC; i++) if (s.kind[i] === FLY && s.scare[i] === 0) { const c = s.col[i]; s.cx[c] += s.x[i]; s.cy[c] += s.y[i]; s.cn[c]++; }
@@ -370,6 +385,8 @@ function move(s) {
       }
       continue;
     }
+    // The setting 'fireflies wait while you draw': everything but the moths holds its place and its blink.
+    if (held && k !== MOTH) continue;
     s.age[i]++;
     let ax = 0, ay = 0, max = 0.55;
     if (k === FLY && def.life && s.age[i] > def.life * 60) { s.kind[i] = NONE; s.wait2[i] = 40; s.ev.push({ type: 'fade', x: s.x[i], y: s.y[i], color: s.col[i] }); continue; }
@@ -559,6 +576,11 @@ export function step(s, hx, hy) {
   if (s.phase === 'interlude') {
     clearThread(s); s.hx = NaN;
     if (--s.wait <= 0) { s.phase = 'play'; startLevel(s, s.opts.mode === 'endless' ? s.level : s.level + 1); }
+    return s;
+  }
+  if (s.opts.mode === 'still') {
+    s.tick++; input(s, hx, hy);
+    if (s.ringsLeft <= 0) { s.phase = 'done'; s.reason = 'rings'; clearThread(s); s.ev.push({ type: 'over', reason: 'rings' }); }
     return s;
   }
   s.tick++; s.levelTick++; s.dawn--;
