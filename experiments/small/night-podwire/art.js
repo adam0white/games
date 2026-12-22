@@ -451,7 +451,15 @@ function fretsAndEnds(c, s, p, u) {
   }
 }
 
-function wire(c, s, p, u, trail) {
+// How far the beat ring is swollen (0 to 1). It reads the ringing wire itself (s.u), not the drawn shape: while a finger
+// holds a pull the drawn shape is always down, so the ring stayed full and stopped showing the beat exactly when the
+// player needed it (lab-6tw5 F4).
+export function beatOf(s) {
+  if (!s.live || plates[s.level - 1].idea !== 'pump' || !s.ringing) return 0;
+  const [left, right] = s.zones[0], down = s.u[Math.round(((left + right) / 2 - LEFT) / SPACING)];
+  return Math.max(0, Math.min(1, down / 14));
+}
+function wire(c, s, p, u, trail, exposure) {
   for (const [left, right] of s.zones) {
     const mid = (left + right) / 2;
     const y = 266;
@@ -467,6 +475,18 @@ function wire(c, s, p, u, trail) {
     c.globalAlpha = .1 + .07 * k;
     trace(c, old, 0, p.blush, 2.2);
   });
+  if (exposure) {
+    // Long exposure (a setting): the highest the wire has stood at each place since the last pluck, as one
+    // pale band. A standing wave shows its still points; a travelling crest shows how high it stood on the way.
+    // Only the side the pods hang on: the pull itself would fill the whole lower half.
+    c.beginPath();
+    c.moveTo(X(0), 250);
+    for (let i = 0; i < exposure.lo.length; i++) c.lineTo(X(i), 250 + exposure.lo[i]);
+    c.lineTo(X(exposure.lo.length - 1), 250);
+    c.closePath();
+    c.globalAlpha = .16; c.fillStyle = p.blush; c.fill();
+    c.globalAlpha = .5; c.strokeStyle = p.blush; c.lineWidth = .7; c.stroke();
+  }
   c.globalAlpha = .28;
   trace(c, u, 3, p.shadow, 2);
   c.globalAlpha = 1;
@@ -496,14 +516,12 @@ function wire(c, s, p, u, trail) {
   fittings(c, s, p, u);
   // On the pumping plate the wire shows its own beat: a ring under the winding swells as the wire swings
   // down to its lowest point, which is when a pull adds to the swing instead of cancelling it.
-  if (s.live && plates[s.level - 1].idea === 'pump' && s.ringing) {
+  const beat = beatOf(s);
+  if (beat > .05) {
     const [left, right] = s.zones[0], mid = (left + right) / 2;
-    const beat = Math.max(0, Math.min(1, heightAt(u, mid) - 250 > 0 ? (heightAt(u, mid) - 250) / 14 : 0));
-    if (beat > .05) {
-      c.globalAlpha = .25 + .6 * beat;
-      ellipse(c, mid, 266, 6 + 10 * beat, 3 + 4 * beat, null, p.blush, 1.4 + beat);
-      c.globalAlpha = 1;
-    }
+    c.globalAlpha = .25 + .6 * beat;
+    ellipse(c, mid, 266, 6 + 10 * beat, 3 + 4 * beat, null, p.blush, 1.4 + beat);
+    c.globalAlpha = 1;
   }
   // The crest: a bright bead rides the highest point of an upward wave.
   let top = 0, at = -1;
@@ -517,6 +535,26 @@ function wire(c, s, p, u, trail) {
   }
 }
 
+// After a pluck that left a pod shut: a chalk tick where the wire stood highest under that pod, and a dotted line
+// over the gap it still had to cross. `marks` is one { x, reach } per pod (null for none), kept by the page.
+function highWater(c, s, p, marks) {
+  s.pods.forEach((pod, k) => {
+    const m = marks[k];
+    if (!m || pod.open || pod.type === 'tuned' || m.reach < 3) return;
+    const y = 250 - Math.min(m.reach, pod.height), tip = 250 - pod.height;
+    c.save();
+    c.globalAlpha = .85;
+    c.setLineDash([1.5, 3]);
+    line(c, m.x, y - 1.5, m.x, tip + 1, p.blush, 1.2);
+    c.setLineDash([]);
+    line(c, m.x - 8, y, m.x + 8, y, p.paper, 4);
+    line(c, m.x - 8, y, m.x + 8, y, p.blush, 1.8);
+    line(c, m.x - 8, y - 2.5, m.x - 8, y + 2.5, p.blush, 1.2);
+    line(c, m.x + 8, y - 2.5, m.x + 8, y + 2.5, p.blush, 1.2);
+    c.restore();
+  });
+}
+
 // The drawn finger plays the plate's cue gestures on a loop. Each pull reaches down, holds and lets go;
 // each tap presses a fret peg. Releases are spaced exactly as cueWait says, so copying it works.
 const APPROACH = .35, TUG = 1.15, HOLD = .3, LIFT = .5;
@@ -527,7 +565,10 @@ function timeline(s) {
     const g = gestures[0], period = s.pods.find(p => p.swing).swing[1];
     const release = cueWait(s, g) + s.time;
     const local = s.time - (release - period);
-    return { local, length: period, events: [{ ...g, kind: 'pull', start: period - APPROACH - TUG - HOLD, release: period }] };
+    // The loop wraps at the release, so the finger's lift belongs to the start of the next turn (lab-yoip F13:
+    // the hand used to vanish at the release and the let-go was never drawn).
+    return { local, length: period, events: [{ ...g, kind: 'pull', start: period - APPROACH - TUG - HOLD, release: period },
+      { ...g, kind: 'pull', start: -1, release: 0 }] };
   }
   const events = [];
   let clock = 0, previous = null;
@@ -646,7 +687,7 @@ function cue(c, s, p, reduced) {
   c.restore();
 }
 
-export function draw(c, s, { look = 'herbarium', cue: showCue = false, reduced = false, wire: u = s.u, trail = [] } = {}) {
+export function draw(c, s, { look = 'herbarium', cue: showCue = false, reduced = false, wire: u = s.u, trail = [], exposure = null, marks = null } = {}) {
   if (!s) return;
   const p = palettes[look] || palettes.herbarium;
   const cache = backdrop(s, p);
@@ -661,7 +702,8 @@ export function draw(c, s, { look = 'herbarium', cue: showCue = false, reduced =
     pod(c, p, item, s.time, x);
   }
   fretsAndEnds(c, s, p, u);
-  wire(c, s, p, u, reduced ? [] : trail);
+  if (marks) highWater(c, s, p, marks);
+  wire(c, s, p, u, reduced ? [] : trail, exposure);
   for (const item of s.pods) {
     if (item.open && !reduced) seeds(c, p, item, s.time - item.openedAt, s.seed, podX(s, item));
   }
