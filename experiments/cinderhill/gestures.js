@@ -20,6 +20,30 @@ export const TAP_PX = 10; // a stroke shorter than this is a tap
 export const STEP_PX = 6; // stroke points are kept this far apart
 export const RENEW_MS = 10000; // a held alarm is renewed this often
 
+// Bound the preview before either page converts it to a 64-point order.
+function sample(st, x, y) {
+  if (st.points.length >= 512) st.points = st.points.filter((_, i) => i % 2 === 0);
+  st.points.push([x, y]);
+}
+
+// Same-canvas touches may pinch. A gesture split across the two views has no target.
+export function canvasPointers(cancel) {
+  const down = new Map();
+  let first;
+  return {
+    begin(canvas, e) {
+      // A new primary pointer replaces any lost lifts of its own type only.
+      if (e.isPrimary) for (const [id, type] of down) if (type === e.pointerType) down.delete(id);
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
+      if (!down.size) first = canvas;
+      down.set(e.pointerId, e.pointerType);
+      if (first !== canvas) { first = null; cancel(); return false; }
+      return true;
+    },
+    end(e) { down.delete(e.pointerId); },
+  };
+}
+
 export function makeGestures() {
   const s = { pointers: new Map(), dead: false, stroke: null, pinch: null, pan: null, panMoved: 0, cancels: 0 };
 
@@ -36,7 +60,7 @@ export function makeGestures() {
     /** p: { id, x, y, t, kind: 'touch' | 'mouse' | 'pen', button, primary }. A primary pointer going down means no
      *  other pointer is down any more, so pointers whose lift was never seen (after a reset) are forgotten here. */
     down(p, tool) {
-      if (s.pointers.has(p.id)) return [];
+      if (!p.primary && s.pointers.has(p.id)) return [];
       const out0 = [];
       if (p.primary && s.pointers.size) { out0.push(...endStroke('stale')); s.pointers.clear(); s.dead = false; s.pinch = null; s.pan = null; }
       s.pointers.set(p.id, { x: p.x, y: p.y });
@@ -64,11 +88,11 @@ export function makeGestures() {
       if (s.pinch && (p.id === s.pinch.a || p.id === s.pinch.b)) {
         const A = s.pointers.get(s.pinch.a), B = s.pointers.get(s.pinch.b);
         const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, d = Math.max(1, Math.hypot(A.x - B.x, A.y - B.y));
-        const out = [{ type: 'pan', dx: mx - s.pinch.mx, dy: my - s.pinch.my }, { type: 'zoom', f: d / s.pinch.d, x: mx, y: my }];
+        const out = [{ type: 'pan', x: mx, y: my, dx: mx - s.pinch.mx, dy: my - s.pinch.my }, { type: 'zoom', f: d / s.pinch.d, x: mx, y: my }];
         s.pinch.mx = mx; s.pinch.my = my; s.pinch.d = d;
         return out;
       }
-      if (s.pan === p.id) { s.panMoved += Math.hypot(dx, dy); return [{ type: 'pan', dx, dy }]; }
+      if (s.pan === p.id) { s.panMoved += Math.hypot(dx, dy); return [{ type: 'pan', x: p.x, y: p.y, dx, dy }]; }
       const st = s.stroke;
       if (!st || st.id !== p.id) return [];
       st.len += Math.hypot(dx, dy);
@@ -79,14 +103,14 @@ export function makeGestures() {
       }
       const last = st.points[st.points.length - 1];
       if (Math.hypot(p.x - last[0], p.y - last[1]) < STEP_PX) return [];
-      st.points.push([p.x, p.y]);
+      sample(st, p.x, p.y);
       return [{ type: 'preview', tool: st.tool, points: st.points }];
     },
     up(p) {
       if (!s.pointers.has(p.id)) return [];
-      const q = s.pointers.get(p.id); q.x = p.x ?? q.x; q.y = p.y ?? q.y;
+      const q = s.pointers.get(p.id);
+      const out = p.x != null && p.y != null && (p.x !== q.x || p.y !== q.y) ? this.move(p) : [];
       s.pointers.delete(p.id);
-      const out = [];
       if (s.pinch && (p.id === s.pinch.a || p.id === s.pinch.b)) s.pinch = null;
       if (s.pan === p.id) {
         s.pan = null;
@@ -98,7 +122,11 @@ export function makeGestures() {
         out.push({ type: 'clear', why: 'lift' });
         if (st.tool === 'alarm') out.push(st.alarm ? { type: 'alarm', phase: 'end', x: st.alarm.x, y: st.alarm.y } : { type: 'tap', x: st.x0, y: st.y0 });
         else if (st.tool === 'trail' && st.len < TAP_PX) out.push({ type: 'tap', x: st.x0, y: st.y0 });
-        else out.push({ type: 'order', tool: st.tool, points: st.points });
+        else {
+          const last = st.points.at(-1);
+          if (last[0] !== q.x || last[1] !== q.y) sample(st, q.x, q.y);
+          out.push({ type: 'order', tool: st.tool, points: st.points });
+        }
       }
       if (s.pointers.size === 0) { s.dead = false; s.pinch = null; s.pan = null; }
       return out;

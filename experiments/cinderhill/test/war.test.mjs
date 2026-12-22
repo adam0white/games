@@ -901,3 +901,46 @@ test('Idle workers: the pile worth a trail is the nearest one no forage trail of
   for (let p = 0; p < s.pileAmount.length; p++) s.pileAmount[p] = Math.min(s.pileAmount[p], 5);
   assert.equal(freePile(s, 0), -1, 'scraps are not worth a trail');
 });
+
+test('a war save survives plain JSON, including old version 8 saves with no queue', () => {
+  const s = new Sim({ seed: 1 });
+  const saved = JSON.parse(JSON.stringify(s.save()));
+  assert.equal(saved.v, 8);
+  assert.equal('queue' in saved, false);
+  assert.equal(Sim.load(saved).hash(), s.hash());
+});
+
+test('queued orders survive a save in tick and insertion order, independent of the live queue', () => {
+  const sim = new Sim({ seed: 1 });
+  sim.order({ tick: 15, team: 0, type: CMD.DIET, share: 2 });
+  sim.order({ tick: 0, team: 0, type: CMD.TRAIL, points: [27, 49] });
+  sim.order({ tick: 15, team: 0, type: CMD.DIET, share: 1 });
+  const saved = sim.save(), direct = Sim.load(saved);
+  assert.deepEqual(direct.queue, sim.queue);
+  assert.notEqual(saved.queue[0].points, sim.queue[0].points);
+  assert.notEqual(direct.queue[0].points, saved.queue[0].points);
+  const json = Sim.load(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(json.queue, sim.queue);
+  for (let t = 0; t < 250; t++) {
+    sim.step(); direct.step(); json.step();
+    if ([0, 14, 15, 249].includes(t)) {
+      assert.equal(direct.hash(), sim.hash());
+      assert.equal(json.hash(), sim.hash());
+    }
+  }
+  assert.equal(json.g(0, CG.DIET), 1);
+  assert.equal(Sim.load(saved).queue.length, 3);
+});
+
+test('a restored replay agrees through the same-tick store deliveries on The Crossing', () => {
+  // lab-5w7.67. On tick 193 three carriers find their local bin full.
+  // Retrying those deliveries would change the version 8 replay.
+  const run = new Host({ seed: 1, ai: { 0: 1, 1: 1 } }).run(194);
+  assert.equal(run.sim.hash(), 3269895230);
+  const replay = new Sim({ seed: 1 });
+  for (const order of run.log) replay.order(order);
+  while (replay.tick < 193) replay.step();
+  const restored = Sim.load(JSON.parse(JSON.stringify(replay.save())));
+  restored.step();
+  assert.equal(restored.hash(), run.sim.hash());
+});

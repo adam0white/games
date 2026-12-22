@@ -1,6 +1,6 @@
 # Cinderhill: notes
 
-Working name for the ant colony game specified in `docs/design/colony/`. This directory holds the M0 work: the deterministic sim core, its tests, the spikes and the trail painter. `/cinderhill/` is the trail painter (M0 roadmap item, spike S3); the determinism check page moved to `/cinderhill/check.html`.
+Working name for the ant colony game specified in `docs/design/colony/`. This directory holds the M0 work: the deterministic sim core, its tests, the spikes and the trail painter. `/cinderhill/` is the war game. Open `/cinderhill/painter.html` for the trail painter (M0 roadmap item, spike S3); the determinism check page moved to `/cinderhill/check.html`.
 
 ## What exists (2026-11-25)
 
@@ -20,7 +20,7 @@ Working name for the ant colony game specified in `docs/design/colony/`. This di
 | `test/` | `node --test` suites; CI runs them in the `changes` job (step "Cinderhill sim") |
 | `spikes/` | S1, S2, S3, S4, the trail-shape cases (`trail-shape.mjs`) and the workerd harness; the planted fault `mutant.js` |
 | `check.html`, `check.js`, `quick.js` | The determinism check page; the phone check runs the short and the long check in WebKit and Chromium (`cinderhill check`), and `test/page.test.mjs` checks both expected totals in Node. `quick.js` holds the short check (`EXPECTED`) and the long one (`LONG`, `EXPECTED_LONG`: S2's 12,000 ticks of 2,000 ants), which the page runs in slices and reports as one copyable line |
-| `index.html`, `painter.js` | The trail painter page: menu, pause card, tool strip, HUD, the ant card, the frame sampler (`?fps=1`) |
+| `painter.html`, `painter.js` | The trail painter page: menu, pause card, tool strip, HUD, the ant card, the frame sampler (`?fps=1`) |
 | `host.js` | Runs the sim for the page: 20 ticks a second from the frame clock (at most 4 a frame), the command log, crews and the "why" for one ant |
 | `gestures.js` | The touch rules as a pure reducer (pointer events in, preview, order, alarm, pan and zoom actions out); `test/gestures.test.mjs` |
 | `render.js` | WebGL2: the ground as one full-screen pass (terrain and scent as textures), ants as one instanced draw with a procedural body, interpolated between ticks; context loss and restore |
@@ -1460,7 +1460,7 @@ Not verified: a person's play with any of this; a real phone; whether 3 to 5 sec
 Owner: "drop /war/ route; this is the cinder hill."
 
 - `/cinderhill/` (`index.html`) is the game. Its code stays in `war/`; the page loads `./war/main.js`. No storage key, lab slug or room format changed, so saves, settings and room links carry over.
-- `/cinderhill/war/` is a redirect that keeps the query and the hash, so old links and room links still open.
+- `/cinderhill/war/` is a redirect that keeps the query and the hash, so old links and room links still open. The site Worker also redirects `/war` and `/war/` with the query (`pageMoved`, lab-2fwo).
 - The trail painter moved to `/cinderhill/painter.html` (same folder, so its imports hold). Its phone checks follow it (`page: 'painter.html'` in `kit/check/pages.mjs`). The one-colony page stays at `/cinderhill/game/`. Neither is linked from the game or listed anywhere (see the fold below).
 - Checked by touch at 414 by 774 on a local server: the old room link lands on `/cinderhill/` with its query and hash; the game starts; the painter and the one-colony page load; no failed requests.
 
@@ -1625,3 +1625,9 @@ At the default Tilted view and True size, the door and the centre of the old set
 | 1280 × 800 | 13.00 → 20.00 | 1.47 × 13.00 → 1.47 × 19.71 = 19.1 → 29.0 | 1.96 × 13.00 → 1.96 × 19.71 = 25.5 → 38.6 |
 
 Browser check for the lead. At 360 × 640, load `/cinderhill/?lang=en` and `?lang=tr` with an init script that returns null from `HTMLCanvasElement.prototype.getContext` for `webgl2` only. Run once with `WebGL2RenderingContext` hidden and once with it present. Check the help, language button, Tab order and Games link, and confirm the title never appears. Repeat the unavailable case at `/cinderhill/painter.html` and `/cinderhill/game/`. With WebGL2 enabled, open `/cinderhill/?tutorial=1&seed=1` at each measured size. Press Play, check HOME and the ringed seeds immediately, tap the pile and watch workers leave and return. During play, get `WEBGL_lose_context` from the WebGL2 context of `#gl`. Call `loseContext()`, confirm the notice and stopped solo tick, then call `restoreContext()` after the loss event. Confirm Continue, Resume, same run, and preserved campaign save across reload.
+
+## Room and replay checks (2026-12-22)
+
+- The war page prefixes setting names with `war:` in both change events and run starts. For older records, split by run mode. Events between runs with bare names remain ambiguous (lab-5w7.56, `test/page.test.mjs`).
+- The version 8 sim checkpoint keeps pending orders when present and reads integer-keyed JSON copies of typed arrays. The page still saves only campaign progress and preferences, never this checkpoint (lab-5w7.54).
+- Keep the current store fallback pending a rule decision (lab-5w7.67). The Crossing, seed 1, two steady bots, tick 193. Three carriers at cell 18523 found no adjacent space. Retrying there changed the tick 194 hash from 3269895230 to 45540071 with the same eight orders. The replay in `test/war.test.mjs` pins the current hash.
