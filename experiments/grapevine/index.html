@@ -122,6 +122,13 @@
   #options .setting b { font-weight: 700; color: #ffd98a; }
   #options .setting button { min-width: 0; min-height: 44px; margin: 2px; padding: .2em .7em; font-size: 14px; }
   #options .setting button.on { background: #ffb34733; border-color: #ffb347; }
+  /* The pause card has four option rows since tall tales: on the smallest phones Start over and Menu share a row
+     and the title is smaller, so the card is no taller than it was with three. */
+  @media (max-width: 340px), (max-height: 600px) {
+    #paused #restart, #paused #toMenu { min-width: 0; padding-inline: .9em; margin-inline: .15em; }
+    #paused h2 { font-size: 1.6em; margin: 0; }
+    #paused p { margin: .2em 0; }
+  }
   @media (max-height: 720px) {
     #menu > div { padding-block: calc(4px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-bottom)); }
     #grid { gap: 4px; margin: 6px 0; }
@@ -369,16 +376,27 @@ setMarks(set.get('marks'));
 // Practice boards (?seed=, ?tier= on the daily) keep none. grapevine-save and grapevine-more are not touched.
 const TALES_KEY = 'grapevine-tales';
 const talesSave = { v: 1, l: {}, d: {}, m: {} };
-function freshTales() { // another tab may have found some: keep both tabs' tales
-  const theirs = readJson(TALES_KEY, {}) ?? {};
+// Kept data is read as untrusted: anything that is not { l, d, m } of lists of message keys (numbers) counts as empty, so a damaged
+// key can never stop the page. Another tab may have found tales: every read merges the two (a union, never a loss).
+const taleLists = part => Object.fromEntries(Object.entries(part && typeof part === 'object' && !Array.isArray(part) ? part : {})
+  .map(([id, list]) => [id, Array.isArray(list) ? list.filter(k => Number.isFinite(k)) : []]));
+function freshTales() {
+  let theirs = null;
+  try { theirs = readJson(TALES_KEY, null); } catch { theirs = null; }
   for (const k of ['l', 'd', 'm']) {
-    const out = { ...(theirs[k] && typeof theirs[k] === 'object' ? theirs[k] : {}) };
-    for (const [id, list] of Object.entries(talesSave[k])) out[id] = [...new Set([...(Array.isArray(out[id]) ? out[id] : []), ...list])];
+    const out = taleLists(theirs && typeof theirs === 'object' ? theirs[k] : null);
+    for (const [id, list] of Object.entries(talesSave[k])) out[id] = [...new Set([...(out[id] ?? []), ...list])];
     talesSave[k] = out;
   }
+  // What is kept, by rules that do not depend on which tab wrote last: daily tales for two weeks (a daily can be
+  // opened for one), and the 24 More villages furthest along the road (a village's number never goes down).
+  for (const k of Object.keys(talesSave.d)) if (!(k >= daysAgo(13))) delete talesSave.d[k];
+  const far = k => { const [n, tr] = k.split(':').map(Number); return (Number.isFinite(n) ? n : -1) * 8 + (Number.isFinite(tr) ? tr : 0); };
+  for (const k of Object.keys(talesSave.m).sort((a, b) => far(b) - far(a) || (a < b ? -1 : 1)).slice(24)) delete talesSave.m[k];
+  if (['l', 'd', 'm'].some(k => Object.values(talesSave[k]).some(list => list.length))) talesSeen = true;
 }
+let talesSeen = false; // a first tale was found on this device
 freshTales();
-let talesSeen = ['l', 'd', 'm'].some(k => Object.values(talesSave[k]).some(list => list.length)); // a first tale was found on this device
 const talesOn = () => set.get('tales') === 'on';
 // The tales a board can tell: the keys of every message its listener can hear (sim.js solve, any), bar the wanted
 // one, each with the fewest hops that deliver it. Worked out once per board, off the touch path (begin() asks for it
@@ -404,19 +422,17 @@ function noteTale(heard) {
   const slot = taleSlot(); if (!slot || !talesOn()) return;
   const all = talesOf(level), key = msgKey(heard);
   if (!all.some(x => x.key === key)) return;
-  freshTales();
+  freshTales(); // the newest kept data first, so this write cannot undo another tab's
   const list = talesSave[slot[0]][slot[1]] ??= [];
-  if (list.includes(key)) return;
+  if (list.includes(key)) return; // another tab found it: freshTales has already made the count and album show
   list.push(key);
-  // Daily villages can be opened for a week: tales older than two weeks go. More villages: the newest 24 boards stay.
-  for (const k of Object.keys(talesSave.d)) if (k < daysAgo(13)) delete talesSave.d[k];
-  const boards = Object.keys(talesSave.m); for (const k of boards.slice(0, Math.max(0, boards.length - 24))) delete talesSave.m[k];
-  writeJson(TALES_KEY, talesSave);
+  try { writeJson(TALES_KEY, talesSave); } catch { /* storage refused: the tale lasts for this visit */ }
   talesSeen = true; runTales++;
   const n = talesFound().length;
   talePop = { m: heard, t: 0, n, of: all.length };
   rec.event('tale', { n, of: all.length });
-  setTimeout(() => { tone(SCALE[5], 0.18, 0.06, 'triangle'); setTimeout(() => tone(SCALE[n >= all.length ? 9 : 7], 0.3, 0.06, 'triangle'), 110); }, 420);
+  const lv = level, run = startT, here = () => level === lv && startT === run && screen === 'play' && !paused; // not after Menu or Start over
+  setTimeout(() => { if (!here()) return; tone(SCALE[5], 0.18, 0.06, 'triangle'); setTimeout(() => { if (here()) tone(SCALE[n >= all.length ? 9 : 7], 0.3, 0.06, 'triangle'); }, 110); }, 420);
   $('boardCue').textContent = `${word('retry')} ${word('taleCue', { token: messageText(heard), n: number(n), total: number(all.length) })}`;
 }
 const notice = rec.notice($('menu').firstElementChild);
@@ -574,7 +590,7 @@ function begin(i, how = 'level', day = null) {
   react = level.nodes.map(() => 0); refuseT = level.nodes.map(() => 0); gone = level.nodes.map(() => 0);
   happyT = 0; puzzledT = 0; particles = []; ripples = []; grow = 1; sparks = []; morphs = []; waves = [];
   $('hint').style.display = 'none';
-  talePop = null; runTales = 0;
+  talePop = null; runTales = 0; freshTales();
   { const lv = level; setTimeout(() => { if (level === lv && talesOn()) talesOf(lv); }, 250); } // off the touch path
   layout(); paused = false; snd.release(); show('play');
   checkpoint();
@@ -593,8 +609,9 @@ function moreBoard(n, t) {
 // ---------------------------------------------------------------- route editing (shared by tap and drag)
 function setRoute(r) {
   route = r; trail = walk(level, route);
-  lesson = null; if (refusal && refusal.why === 'far') refusal = null; // the lit exits belong to the old end
-  if (talePop && talePop.t < TALE_FLY[0]) talePop.t = TALE_FLY[0]; // a new tale's plate makes way for the board's own plates
+  lesson = null; if (refusal && (refusal.why === 'far' || refusal.why === 'long')) refusal = null; // the lit exits and the full-vine flash belong to the old route
+  // a new tale's plate makes way for the board's own plates (with reduced motion there is no flight: the count is already right)
+  if (talePop) { if (reduced) talePop = null; else if (talePop.t < TALE_FLY[0]) talePop.t = TALE_FLY[0]; }
   if (result === 'wrong') { result = null; wrong = null; puzzledT = 0; }
   checkpoint();
   updateBoardCue();
@@ -680,10 +697,7 @@ function tap(v) {
   if (v === level.from) { if (route.length > 1) tone(300, 0.1, 0.05, 'sine'); setRoute([level.from]); react[v] = 0.6; return; }
   const at = route.lastIndexOf(v);
   // A villager already on the route: if the route can go on to them (a loop back), it does; otherwise the route is cut there.
-  const why = refuse(level, trail.state, v);
-  if (at >= 0 && at < route.length - 1 && !why) { enter(v); return; }
-  // At the longest vine, a neighbour of its end would have been a loop back: say the vine is full instead of cutting it.
-  if (at >= 0 && at < route.length - 2 && why === 'long' && linked(level, route.at(-1), v)) { refused(v, 'long'); return; }
+  if (at >= 0 && at < route.length - 1 && !refuse(level, trail.state, v)) { enter(v); return; }
   if (at >= 0 && at < route.length - 1) {
     cut = { v, tail: route.slice(at), t: 1 }; react[v] = 0.8;
     setRoute(route.slice(0, at + 1)); tone(SCALE[Math.max(0, at - 1)] / 2, 0.1, 0.05, 'sine'); return;
@@ -1723,7 +1737,8 @@ function openTales() {
     x.font = '600 12px ui-rounded, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillStyle = found.has(key) ? 'rgba(255,244,220,.55)' : CREAM; x.fillText(`👣 ${number(hops)}`, cx, cy + 30);
   });
-  c.setAttribute('aria-label', [word(found.size >= all.length ? 'talesAll' : 'talesCount', { n: number(found.size), total: number(all.length) }),
+  const head = word(found.size >= all.length ? 'talesAll' : 'talesCount', { n: number(found.size), total: number(all.length) });
+  c.setAttribute('aria-label', [head.replace(/[.!]$/u, ''),
     ...all.map(({ key, hops }) => `${found.has(key) ? messageText(fromKey(key)) : '?'} · ${word('taleHops', { n: number(hops) })}`)].join('. '));
   $('talesDialog').showModal();
 }
