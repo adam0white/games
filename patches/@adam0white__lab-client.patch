@@ -33,7 +33,7 @@ index 8ffd3f7..2c8f98e 100644
  export * from './cast.ts';
  export * from './life.ts';
 diff --git a/dist/index.js b/dist/index.js
-index e6c4323..70a7111 100644
+index e6c4323..b9659d8 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -85,6 +85,8 @@ const setItem = (s, k, v) => {
@@ -45,10 +45,11 @@ index e6c4323..70a7111 100644
  export function createLab(options) {
      if (options.deferRecording === true && options.preservation !== 'preserve')
          throw new Error('deferRecording requires preservation: preserve.');
-@@ -186,6 +188,36 @@ export function createLab(options) {
+@@ -186,18 +188,55 @@ export function createLab(options) {
      let transport;
      const explicitUploads = new Set();
      let generation = 0;
+-    const reset = () => {
 +    // Every autosave is a full snapshot. Send the first at once, then only the newest, at most one a minute.
 +    let heldSave;
 +    let saveTimer;
@@ -79,18 +80,106 @@ index e6c4323..70a7111 100644
 +        // Timers must not keep server-side consumers alive.
 +        saveTimer.unref?.();
 +    };
-     const reset = () => {
++    let pendingIdentity;
++    let flushPending = false;
++    const reset = (keepUnlinked = false) => {
          generation++;
          for (const upload of explicitUploads)
-@@ -193,6 +225,7 @@ export function createLab(options) {
+             upload.abort();
          explicitUploads.clear();
-         queue.length = 0;
-         logs.length = 0;
+-        queue.length = 0;
+-        logs.length = 0;
++        if (!keepUnlinked) {
++            queue.length = 0;
++            logs.length = 0;
++            flushPending = false;
++        }
 +        dropSave();
          transport?.clear();
      };
      const onIdentity = (id, value) => {
-@@ -392,6 +425,9 @@ export function createLab(options) {
++        // Only events captured while waiting for the bridge have no player yet.
+         if (player !== id)
+-            reset();
++            reset(!!pendingIdentity?.unlinked && !!id && !value);
+         player = id;
+         off = value;
+         writeLocal(RECORDING_OFF, value ? '1' : null);
+@@ -216,6 +255,21 @@ export function createLab(options) {
+         }
+         g.dispatchEvent?.(new Event('hf-lab-preference'));
+     };
++    const waitForIdentity = (ready) => {
++        // An explicit "on" can request identity again with an old player's events still queued.
++        const request = { unlinked: pendingIdentity?.unlinked ?? (!queue.length && !logs.length) };
++        pendingIdentity = request;
++        void ready.then(() => {
++            if (pendingIdentity !== request)
++                return;
++            pendingIdentity = undefined;
++            replayJournal();
++            if (flushPending) {
++                flushPending = false;
++                flush(true);
++            }
++        });
++    };
+     const activate = () => {
+         if (disposed ||
+             deferred ||
+@@ -229,8 +283,14 @@ export function createLab(options) {
+                 player = readLocal(PLAYER_KEY);
+             return;
+         }
+-        player = localPlayer();
+-        identity ??= identityBridge(onIdentity);
++        const localId = localPlayer();
++        if (player && player !== localId)
++            reset(!!pendingIdentity?.unlinked);
++        player = localId;
++        if (!identity) {
++            identity = identityBridge(onIdentity);
++            waitForIdentity(identity.ready);
++        }
+     };
+     const startTransport = () => {
+         if (transport || deferred || disposed)
+@@ -273,7 +333,8 @@ export function createLab(options) {
+         /^[a-f0-9]{32}$/.test(entry.id) &&
+         (entry.kind === 'events' || entry.kind === 'logs') &&
+         !!entry.link &&
+-        entry.link.player === player &&
++        typeof entry.link.player === 'string' &&
++        /^[a-f0-9]{32}$/.test(entry.link.player) &&
+         /^[a-f0-9]{32}$/.test(entry.link.session) &&
+         /^[a-f0-9]{32}$/.test(entry.link.runId) &&
+         typeof entry.at === 'number' &&
+@@ -305,10 +366,12 @@ export function createLab(options) {
+                 if (!raw || new TextEncoder().encode(raw).byteLength > 128 * 1024)
+                     throw new Error('invalid chunk');
+                 const entry = JSON.parse(raw);
+-                if (`${journalPrefix}${entry.id}` !== key ||
+-                    !validEntry(entry) ||
+-                    Date.now() - entry.at > 7 * 86400000)
++                if (`${journalPrefix}${entry.id}` !== key || !validEntry(entry))
+                     throw new Error('invalid chunk');
++                if (entry.link.player !== player || Date.now() - entry.at > 7 * 86400000) {
++                    setItem(local, key, null);
++                    continue;
++                }
+                 entries.push(entry);
+             }
+             catch {
+@@ -377,7 +440,7 @@ export function createLab(options) {
+         }
+     };
+     const replayJournal = () => {
+-        if (stopped())
++        if (pendingIdentity || !player || stopped())
+             return;
+         const epoch = generation;
+         for (const entry of readJournal())
+@@ -392,6 +455,9 @@ export function createLab(options) {
              return;
          const next = runKey?.();
          if (observedKey !== undefined && next !== observedKey) {
@@ -100,7 +189,18 @@ index e6c4323..70a7111 100644
              runId = randomId();
              if (!preserve)
                  setItem(session, runStorageKey, runId);
-@@ -493,7 +529,7 @@ export function createLab(options) {
+@@ -409,6 +475,10 @@ export function createLab(options) {
+         void transport?.drain();
+         if (!buildKnown && !allowUnknownBuild)
+             return;
++        if (pendingIdentity) {
++            flushPending = true;
++            return;
++        }
+         if (!queue.length && !logs.length) {
+             replayJournal();
+             return;
+@@ -493,7 +563,7 @@ export function createLab(options) {
          return true;
      };
      if (!buildKnown && typeof fetch === 'function') {
@@ -109,7 +209,7 @@ index e6c4323..70a7111 100644
              ? `/${globalThis.location.pathname.split('/').filter(Boolean)[0]}/release.json?lab-client=0.4.8`
              : '/release.json?lab-client=0.4.8', { cache: 'no-store', credentials: 'omit' })
              .then((r) => (r.ok ? r.json() : {}))
-@@ -583,11 +619,13 @@ export function createLab(options) {
+@@ -583,11 +653,13 @@ export function createLab(options) {
              if (!ended)
                  ended = push(['end', at()]);
              void snapshot?.();
@@ -123,7 +223,19 @@ index e6c4323..70a7111 100644
                  flush(true);
              }
              else
-@@ -818,10 +856,22 @@ export function createLab(options) {
+@@ -647,7 +719,10 @@ export function createLab(options) {
+         else {
+             activate();
+             startTransport();
+-            identity?.setOff(false);
++            if (identity) {
++                identity.setOff(false);
++                waitForIdentity(identity.ready);
++            }
+             if (wasDeferred) {
+                 if (fresh)
+                     push(['start', 0]);
+@@ -818,10 +893,22 @@ export function createLab(options) {
                  return;
              syncRun();
              const captured = player ? { player, session: sid, runId } : undefined;
@@ -150,7 +262,7 @@ index e6c4323..70a7111 100644
          },
          async sendFeedback(note, options = {}) {
              if (options.sharePlay === true)
-@@ -829,6 +879,7 @@ export function createLab(options) {
+@@ -829,6 +916,7 @@ export function createLab(options) {
              await (identity?.ready ?? Promise.resolve());
              if (!deferred)
                  syncRun();

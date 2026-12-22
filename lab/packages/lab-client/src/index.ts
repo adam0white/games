@@ -359,17 +359,23 @@ export function createLab(options: LabOptions): Lab {
     // Timers must not keep server-side consumers alive.
     (saveTimer as unknown as { unref?: () => void }).unref?.();
   };
-  const reset = () => {
+  let pendingIdentity: { unlinked: boolean } | undefined;
+  let flushPending = false;
+  const reset = (keepUnlinked = false) => {
     generation++;
     for (const upload of explicitUploads) upload.abort();
     explicitUploads.clear();
-    queue.length = 0;
-    logs.length = 0;
+    if (!keepUnlinked) {
+      queue.length = 0;
+      logs.length = 0;
+      flushPending = false;
+    }
     dropSave();
     transport?.clear();
   };
   const onIdentity = (id: string | null, value: boolean) => {
-    if (player !== id) reset();
+    // Only events captured while waiting for the bridge have no player yet.
+    if (player !== id) reset(!!pendingIdentity?.unlinked && !!id && !value);
     player = id;
     off = value;
     writeLocal(RECORDING_OFF, value ? '1' : null);
@@ -386,6 +392,20 @@ export function createLab(options: LabOptions): Lab {
     }
     g.dispatchEvent?.(new Event('hf-lab-preference'));
   };
+  const waitForIdentity = (ready: Promise<void>) => {
+    // An explicit "on" can request identity again with an old player's events still queued.
+    const request = { unlinked: pendingIdentity?.unlinked ?? (!queue.length && !logs.length) };
+    pendingIdentity = request;
+    void ready.then(() => {
+      if (pendingIdentity !== request) return;
+      pendingIdentity = undefined;
+      replayJournal();
+      if (flushPending) {
+        flushPending = false;
+        flush(true);
+      }
+    });
+  };
   const activate = () => {
     if (
       disposed ||
@@ -400,8 +420,13 @@ export function createLab(options: LabOptions): Lab {
       if (preservationStatus === 'existing-local') player = readLocal(PLAYER_KEY);
       return;
     }
-    player = localPlayer();
-    identity ??= identityBridge(onIdentity);
+    const localId = localPlayer();
+    if (player && player !== localId) reset(!!pendingIdentity?.unlinked);
+    player = localId;
+    if (!identity) {
+      identity = identityBridge(onIdentity);
+      waitForIdentity(identity.ready);
+    }
   };
   const startTransport = () => {
     if (transport || deferred || disposed) return;
@@ -442,7 +467,8 @@ export function createLab(options: LabOptions): Lab {
     /^[a-f0-9]{32}$/.test(entry.id) &&
     (entry.kind === 'events' || entry.kind === 'logs') &&
     !!entry.link &&
-    entry.link.player === player &&
+    typeof entry.link.player === 'string' &&
+    /^[a-f0-9]{32}$/.test(entry.link.player) &&
     /^[a-f0-9]{32}$/.test(entry.link.session) &&
     /^[a-f0-9]{32}$/.test(entry.link.runId) &&
     typeof entry.at === 'number' &&
@@ -473,12 +499,11 @@ export function createLab(options: LabOptions): Lab {
       try {
         if (!raw || new TextEncoder().encode(raw).byteLength > 128 * 1024) throw new Error('invalid chunk');
         const entry = JSON.parse(raw) as JournalEntry;
-        if (
-          `${journalPrefix}${entry.id}` !== key ||
-          !validEntry(entry) ||
-          Date.now() - entry.at > 7 * 86400000
-        )
-          throw new Error('invalid chunk');
+        if (`${journalPrefix}${entry.id}` !== key || !validEntry(entry)) throw new Error('invalid chunk');
+        if (entry.link.player !== player || Date.now() - entry.at > 7 * 86400000) {
+          setItem(local, key, null);
+          continue;
+        }
         entries.push(entry);
       } catch {
         journalBlocked = true;
@@ -536,7 +561,7 @@ export function createLab(options: LabOptions): Lab {
     }
   };
   const replayJournal = () => {
-    if (stopped()) return;
+    if (pendingIdentity || !player || stopped()) return;
     const epoch = generation;
     for (const entry of readJournal()) void sendEntry(entry, epoch);
   };
@@ -566,6 +591,10 @@ export function createLab(options: LabOptions): Lab {
     }
     void transport?.drain();
     if (!buildKnown && !allowUnknownBuild) return;
+    if (pendingIdentity) {
+      flushPending = true;
+      return;
+    }
     if (!queue.length && !logs.length) {
       replayJournal();
       return;
@@ -786,7 +815,10 @@ export function createLab(options: LabOptions): Lab {
     } else {
       activate();
       startTransport();
-      identity?.setOff(false);
+      if (identity) {
+        identity.setOff(false);
+        waitForIdentity(identity.ready);
+      }
       if (wasDeferred) {
         if (fresh) push(['start', 0]);
         replayJournal();

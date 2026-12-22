@@ -1,6 +1,8 @@
-Client 0.5.19 is a source candidate: its coarse-life clock uses HF 4.17 projection while retaining the existing serialized shelf clock format. Publication and consumer adoption remain open.
-
 # Lab client
+
+Until the next client release, the six story games apply [the pnpm patch](../../../patches/@adam0white__lab-client.patch) to 0.5.19 to keep recording when the identity frame replaces the local player id on a first visit (lab-g0vg). See the regression in `test/navigation-journal.test.ts`.
+
+Client 0.5.19 uses HF 4.17 projection for the coarse-life clock and retains the serialized shelf clock format.
 
 Client 0.5.18 is a source candidate. `createLab({ game, preservation: 'preserve', deferRecording: true })` keeps this instance from recording or retrying pending data until an explicit `setEventsOff(false)`, `setTelemetryOff(false)`, or feedback with `sharePlay: true`. While deferred, feedback without sharing sends only the unlinked note, even when a run is supplied. Using `deferRecording: true` without `preservation: 'preserve'` throws before initialization. The option does not change saved preferences or create recording storage during construction. Preserving mode continues to refuse incompatible identities or sessions. Feedback names are stored under `hf-lab-feedback-name:<game>`; the earlier unscoped name is left untouched. Publication and host adoption are separate gates.
 
@@ -86,7 +88,9 @@ Each later checkpoint uses the last accepted revision as `parentRevision`. `watc
 
 Recording and continuing-person linkage follow the single recording switch. First-visit disclosure covers linkage across games on this device. Old shelf epoch receipts may still be used by older hosts, but they are not permission gates. Loaded runs, admission snapshots and transactional parent checks remain unchanged. File export and local play remain available. Character analysis still requires separate opt-in.
 
-Regular event and log flushes first save immutable localStorage chunks, then use the linked outbox. Each chunk keeps its captured build, source, viewport, player/session/run and time. Independent keys prevent tabs from replacing each other's copies. A journal entry retires only after its linked piece receives the exact stored ACK; durable queue acceptance alone does not retire it. Opt-out, reset, mismatched/expired/invalid entries retain their original bytes. Unreadable or ineligible journal entries block new journal admission, rather than guessing their size or deleting them. Admission is bounded to 256 chunks, 256 events, 60 log lines and 128 KiB per game. At capacity, old copies remain and the 40-event memory queue can reject later events. A crash before flush, denied storage or never revisiting can still leave gaps.
+Events and logs wait in memory until the identity frame replies or its two-second timer expires. A flush requested during that wait, including on page hide, runs as soon as identity settles. If the page is destroyed first, the queue is lost. Turning recording off discards the queue.
+
+Regular flushes first save immutable localStorage chunks, then use the linked outbox. Each chunk keeps its captured build, source, viewport, player/session/run and time. Independent keys prevent tabs from replacing each other's copies. The client removes well-formed chunks for another player or older than seven days without sending them. Eligible chunks stay until the linked piece receives the exact stored ACK. Damaged or oversized entries stay in storage and block new entries. Admission is bounded to 256 chunks, 256 events, 60 log lines and 128 KiB per game. At capacity, old copies remain and the 40-event memory queue can reject later events. A crash before flush, denied storage or never revisiting can still leave gaps.
 
 ## Preserving initialization (new in this candidate)
 
