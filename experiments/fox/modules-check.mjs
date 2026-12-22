@@ -15,6 +15,7 @@ function scan(file, parent = import.meta.url) {
 }
 assert.ok(new SourceTextModule('export const broken = await\nimport("./missing.js")').hasTopLevelAwait());
 scan('./main.js');
+scan('./jobs/moon/c.js');
 for(const file of ['scene-art','drill','transfer','copy','stall','trace','passage','practice','applause'])scan('./'+file+'.js');
 for (const [i,id] of list.entries())
   for (const file of ['rules','view',...(i>=6?['text']:[])]) scan('./jobs/'+id+'/'+file+'.js');

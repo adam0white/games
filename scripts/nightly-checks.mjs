@@ -24,7 +24,7 @@ export const CHECKS = [
   ['experiments/fixit/check.mjs', ['chromium'], [], 1200], // 526 s on a busy machine (2026-12-02)
   ['experiments/grapevine/check.mjs', ['chromium']],
   ['experiments/harvest/check.mjs', ['chromium']],
-  ['experiments/fox/check.mjs', []], // no browser
+  ['experiments/fox/check.mjs', [], [], 2400], // no browser; the whole suite took 23 minutes on the Mac mini (2026-12-21)
   ['experiments/fox/jobs/bird/check.mjs', []], // no browser
   ['experiments/fox/jobs/answer/check.mjs', []], // no browser
   ['experiments/fox/jobs/call/check.mjs', []], // no browser

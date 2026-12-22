@@ -1,11 +1,18 @@
-import { mountC } from './c.js';
-export { mountC };
 import * as A from './a.js';
 import * as B from './b.js';
 import * as company from '../../cast/index.js';
 import { timeline } from './marks.js';
 import { words as W } from '../../text.js';
 import { clamp, windowAt, markedSlip, habit, IMPACT } from './lesson.js';
+
+// The title uses A until both the lighting and this renderer are ready.
+let lit;
+export async function warmC() {
+  lit ??= await import('./c.js');
+}
+export function mountC(...args) {
+  return lit.mountC(...args);
+}
 
 export function mount(canvas, { look = 'a', motion = 'full', handed } = {}) {
   if (look === 'c') return mountC(canvas, { motion, handed });
