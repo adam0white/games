@@ -19,6 +19,7 @@ import { SMALL, playersOf as pocketPlayers } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
 import { rooms } from '/all/rooms.js';
+import { unsavedLanguage, withLang } from '../today/dailies.js';
 import { PREVIEWS, LARGE, FACTS } from '/all/facts.js';
 import { read, readJson, writeJson } from '/kit/save.js';
 import { iconUrl } from './icons.js';
@@ -103,11 +104,16 @@ let who = Object.hasOwn(WHO, OLD_WHO[asked] ?? asked) ? OLD_WHO[asked] ?? asked 
 if (!WHO[who].length || (explicitGame && !allows(who, selection.slug))) who = 'all';
 const shown = () => WHO[who];
 const tr = () => W.lang() === 'tr';
-// A game reads the language from its address, so a Turkish visitor gets Turkish there even where storage is blocked.
-const langQuery = () => W.lang() === 'en' ? '' : `?lang=${W.lang()}`;
+const langQuery = () => withLang('', W.lang());
 // The address follows the language and the filter, so a reload or Back brings the same page back.
-function address() {
-  try { const u = new URL(location.href); if (W.lang() === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', W.lang()); if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who); history.replaceState(history.state, '', u); } catch { /* the choice still holds for this visit */ }
+function address(picked = false) {
+  try {
+    const u = new URL(location.href);
+    if (tr() || unsavedLanguage(W.lang(), picked)) u.searchParams.set('lang', W.lang());
+    else u.searchParams.delete('lang');
+    if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who);
+    history.replaceState(history.state, '', u);
+  } catch { /* the choice still holds for this visit */ }
 }
 if (who !== asked || (who !== 'all' && !selection.explicitWho) || new URLSearchParams(location.search).has('lang')) address();
 const lineOf = game => (tr() && game.tr) || game.line;
@@ -582,7 +588,7 @@ function text() {
   // The Continue row before the games: the Trailer's picture is sized from where the Trailer starts (fit()).
   drawView(); drawMotion(); drawWho(); drawCont(); draw();
 }
-const room = rooms({ room: 'games', lang: W.lang, pick: code => { W.setLang(code); address(); text(); }, motion: { on: () => !still(), toggle: () => $('motion').click() } });
+const room = rooms({ room: 'games', lang: W.lang, pick: code => { W.setLang(code); address(true); text(); }, motion: { on: () => !still(), toggle: () => $('motion').click() } });
 noteVisit(); text();
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.

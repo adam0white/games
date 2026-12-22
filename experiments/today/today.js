@@ -4,7 +4,7 @@
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
-import { today as dailiesNow, dailyDateKey, utcDay, utcDate, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
+import { today as dailiesNow, dailyDateKey, utcDay, utcDate, unsavedLanguage, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
 import { model, fetchPulse, el, scoreRefresh, onScoreReturn } from './pulse.js';
 import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
@@ -105,7 +105,10 @@ function draw() {
 // The top bar, the tabs and Settings (all/rooms.js).
 const room = rooms({ room: 'today', lang, pick: code => {
   setLang(code);
-  const url = new URL(location.href); if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url); }
+  const url = new URL(location.href);
+  if (unsavedLanguage(lang(), true)) url.searchParams.set('lang', lang());
+  else if (url.searchParams.has('lang')) url.searchParams.delete('lang');
+  if (url.href !== location.href) history.replaceState(history.state, '', url);
   draw();
 } });
 const loadPulse = scoreRefresh(() => fetchPulse(), p => {

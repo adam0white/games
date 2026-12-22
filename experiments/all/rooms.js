@@ -11,7 +11,7 @@
 import { topBar } from './top.js';
 import { siteName } from './site.js';
 import { read, readJson, write } from '../kit/save.js';
-import { today } from '../today/dailies.js';
+import { today, withLang } from '../today/dailies.js';
 import { NEWS } from '../today/news.js';
 import { newsSince, SEEN } from './played.js';
 
@@ -41,8 +41,8 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   const gear = $('gear');
   if (gear) { gear.innerHTML = GEAR; gear.hidden = false; gear.setAttribute('aria-haspopup', 'dialog'); }
   function draw() {
-    const language = two(), turkish = language === 'tr', name = $('brand'), home = $('home');
-    const full = siteName(language), last = full.lastIndexOf(' '), q = turkish ? '?lang=tr' : '';
+    const language = two(), name = $('brand'), home = $('home');
+    const full = siteName(language), last = full.lastIndexOf(' '), q = withLang('', language);
     if (name) {
       // The name is not translated (owner, 2026-12-22: "don't translate to other languages, use as is across").
       const dot = document.createElement('span'); dot.className = 'brand-dot'; dot.setAttribute('aria-hidden', 'true');

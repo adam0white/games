@@ -19,6 +19,7 @@
 // Not read yet (their dailies exist; their saves were not traced): Borrowed Time, Alibi, Paper Pitch, Splitlight,
 // Podwire, Saltplate, Carbon Cabinet, Firefly Ring, Thankful Garden, Follow Me.
 import { sharedDay, lineZone } from '../kit/daily.js';
+import { read } from '../kit/save.js';
 import { validBest } from '../small/wild-pour/daily.js';   // the pour's own check of a kept result
 
 export const utcDay = (now = new Date()) => new Date(now).toISOString().slice(0, 10);
@@ -96,8 +97,22 @@ export function today(store, now = new Date()) {
 
 // The page's day is the UTC day (the boards and most dailies change at 00:00 UTC), written in the reader's language.
 export const utcDate = (lang, opts, now = new Date()) => new Intl.DateTimeFormat(lang, { ...opts, timeZone: 'UTC' }).format(now);
-// From a Turkish page, links keep ?lang=tr: every game /today/ links to reads it (kit/i18n.js). English links stay bare.
-export const withLang = (href, lang) => (lang === 'tr' ? href + (href.includes('?') ? '&' : '?') + 'lang=tr' : href);
+
+// words() tries to save both a language from the address and a menu choice.
+// Read it back because a browser can allow reads but refuse writes.
+export function unsavedLanguage(lang, picked = false) {
+  if (!picked) {
+    const asked = new URLSearchParams(globalThis.location?.search).get('lang');
+    if (asked?.toLowerCase().split('-')[0] !== lang) return false;
+  }
+  return read('kit:lang') !== lang;
+}
+
+// Turkish links always carry the language. Only an unsaved choice needs lang=en.
+export function withLang(href, lang) {
+  const carry = lang === 'tr' || (lang === 'en' && unsavedLanguage(lang));
+  return carry ? href + (href.includes('?') ? '&' : '?') + 'lang=' + lang : href;
+}
 
 // No streak and no day tracking here (owner, 2026-11-30: no streaks, notifications or attention hooks; on 2026-12-09 the
 // owner allowed a visit streak, which the root page keeps in hub:streak, experiments/all/played.js): only each daily's
