@@ -13,7 +13,7 @@ const P = (kind, need) => ({ kind, need });
 
 // Each line adds one thing to read. Weather weights: clear, rain, frost, storm.
 export const lines = [
-  { id: 'meadow', nights: 7, coin: 5, rails: 8, sky: [8, 0, 0, 0],
+  { id: 'meadow', nights: 7, coin: 5, rails: 9, sky: [8, 0, 0, 0],
     plan: [P('plain', 10), P('plain', 10), P('plain', 10)] },
   { id: 'river', nights: 8, coin: 6, rails: 6, sky: [5, 4, 0, 0],
     plan: [P('plain', 10), P('bridge', 13), P('plain', 10), P('plain', 8)] },
@@ -28,7 +28,31 @@ export const lines = [
 ];
 export const SKY = ['clear', 'rain', 'frost', 'storm'];
 
-export function start({ level = 0, seed = 1, day = '', gear = 'none', trust = [.5, .5, .5, .5] } = {}) {
+// Fixed short shifts. A puzzle uses the same crew, orders and payday as a line.
+export const puzzles = [
+  { id: 'delivery', level: 0, seed: 2, coin: 0, rails: 4, sky: ['clear'],
+    plan: [P('plain', 7)] },
+  { id: 'downpour', level: 1, seed: 1, coin: 0, rails: 7, sky: ['clear', 'rain'],
+    plan: [P('plain', 7), P('bridge', 8)] },
+  { id: 'rock', level: 2, seed: 3, coin: 3, rails: 7, sky: ['frost', 'storm'],
+    plan: [P('plain', 7), P('tunnel', 9)] },
+  { id: 'crossing', level: 4, seed: 1, coin: 3, rails: 3, sky: ['clear', 'rain', 'storm'],
+    plan: [P('plain', 7), P('bridge', 8), P('tunnel', 7)] },
+];
+
+export function start({ level = 0, seed = 1, day = '', gear = 'none', trust = [.5, .5, .5, .5], puzzle } = {}) {
+  if (!day && puzzle !== undefined) {
+    const p = puzzles.find(p => p.id === puzzle);
+    if (!p) throw new Error('Unknown puzzle');
+    const s = start({ level: p.level, seed: p.seed });
+    s.setup.puzzle = puzzle;
+    s.works = sites(p.plan);
+    s.sky = [...p.sky];
+    s.nights = p.sky.length;
+    s.rails = p.rails;
+    s.coin = p.coin;
+    return s;
+  }
   if (day) { seed = fnv1a('nighttrain:' + day); level = 1 + seed % 4; gear = 'none'; trust = [.5, .5, .5, .5]; }
   const line = lines[level];
   if (!line || !GEAR.includes(gear) || (seed >>> 0) !== seed || trust.length !== 4
@@ -40,7 +64,7 @@ export function start({ level = 0, seed = 1, day = '', gear = 'none', trust = [.
     while ((roll -= line.sky[kind]) >= 0) kind++;
     return night ? SKY[kind] : 'clear';
   });
-  const works = line.plan.map(({ kind, need }) => ({ kind, need, done: 0, shored: kind !== 'tunnel' }));
+  const works = sites(line.plan);
   if (gear === 'timber') { const first = works.find(w => w.kind === 'tunnel'); if (first) first.shored = true; }
   return {
     setup: { level, seed, day, gear, trust: [...trust] }, night: 0, nights: line.nights, sky, works,
@@ -52,6 +76,9 @@ export function start({ level = 0, seed = 1, day = '', gear = 'none', trust = [.
   };
 }
 
+function sites(plan) {
+  return plan.map(({ kind, need }) => ({ kind, need, done: 0, shored: kind !== 'tunnel' }));
+}
 export const done = w => w.done >= w.need;
 export const finished = s => s.works.every(done);
 // Where a gang would work tonight: the first unfinished stretch of its kind.
@@ -80,11 +107,15 @@ export function reply(s, i, order) {
   const c = s.crews[i], job = order.job;
   if (c.hurt) return { action: 'camp', verdict: 'hurt', reason: 'hurt' };
   if (job === 'camp') return { action: 'camp', verdict: 'assented', reason: '' };
-  return answer(i, {
+  const result = answer(i, {
     job, skilled: SKILL[i] === job, energy: c.energy, streak: c.streak, pushed: c.pushed, scare: c.scare,
     owed: !!c.owed, danger: danger(s, job), promise: order.promise || '', insist: !!order.insist,
     canShore: job === 'tunnel' && danger(s, job), base: c.base, ledger: c.ledger,
   });
+  // Equivalent offers share an answer. Only the offered job changes name.
+  // Keep the foreman's alternative (camp or shore) and verdict intact.
+  if (result.plan === job) return result;
+  return { ...result, plan: job, action: result.action === result.plan ? job : result.action };
 }
 export const replies = (s, orders) => orders.map((order, i) => reply(s, i, order));
 export const trust = (s, i) => standing(i, s.crews[i].base, s.crews[i].ledger);
@@ -105,7 +136,8 @@ function check(s, move) {
   if (new Set(buy).size !== buy.length || buy.some(b => !['rails', 'lamps', 'timber', 'feast'].includes(b))) throw new Error('Bad purchase');
   if (buy.includes('lamps') && s.lamps) throw new Error('Lamps are lit');
   if (buy.includes('timber') && site(s, 'shore') < 0) throw new Error('Nothing to timber');
-  if (new Set(settle).size !== settle.length || settle.some(i => s.crews[i]?.owed !== 'pay')) throw new Error('Nothing to settle');
+  if (new Set(settle).size !== settle.length || settle.some(i => !Number.isInteger(i) || !s.crews[i])) throw new Error('Bad settlement');
+  if (settle.some(i => s.crews[i].owed !== 'pay')) throw new Error('Nothing to settle');
   const cost = buy.reduce((sum, b) => sum + PRICE[b], 0) + settle.length * PRICE.settle;
   if (cost > s.coin) throw new Error('Not enough coin');
   return { orders, buy, settle, cost, fire };
@@ -141,6 +173,7 @@ export function play(s, move) {
   // Each gang works one site tonight, fixed at dusk. Rock nobody has timbered
   // can still be cut by a foreman willing to risk it.
   const dusk = Object.fromEntries(['track', 'bridge', 'tunnel', 'shore'].map(job => [job, site(n, job)]));
+  const unsafe = heard.map(r => danger(n, r.action));
   if (dusk.tunnel < 0) dusk.tunnel = dusk.shore;
   const made = [];
   heard.forEach((r, i) => {
@@ -152,7 +185,7 @@ export function play(s, move) {
     if (obeyed && order.promise && job !== 'camp') made.push([i, order.promise]);
     if (r.verdict === 'complied') { c.pushed++; c.ledger.push('-0.5'); n.tally.pushed++; }
     // Danger is real: bad footing, and tired hands pushed past their word.
-    const risky = job !== 'camp' && (danger(n, job) || (r.verdict === 'complied' && (c.streak >= 3 || c.energy <= 1)));
+    const risky = job !== 'camp' && (unsafe[i] || (r.verdict === 'complied' && (c.streak >= 3 || c.energy <= 1)));
     if (risky && mulberry32(fnv1a(`slip:${s.setup.seed}:${s.night}:${i}`))() < .34) hurt = true;
     if (hurt) {
       c.hurt = 2; c.scare = 3; n.tally.hurt++; events.push(['hurt', i, job]);

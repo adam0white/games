@@ -26,20 +26,22 @@ canvas#valley{display:block;width:100%;aspect-ratio:12/7;height:auto}
 #bars{display:flex;gap:4px;margin-top:5px}
 #bars span{flex:var(--w,1);min-width:0;position:relative;border-radius:7px;background:#18223f;border:1px solid #33457a;font-size:11.5px;font-weight:750;text-align:center;padding:2px 0;overflow:hidden;white-space:nowrap}
 #bars span i{position:absolute;inset:0 auto 0 0;background:#2f6a5c;z-index:0}
+#bars span i.gain{background:repeating-linear-gradient(-45deg,#825f24 0 4px,#674917 4px 8px)}
 #bars span.risk{border-color:var(--red)}
 #bars span.done i{background:#3f8f6c}
 #bars span b{position:relative}
 #problem{min-height:2.6em;margin-top:8px;color:#dfe7f7}
 #where{text-align:center;flex:3}
 #prev,#next{flex:.6;font-size:20px}
-#status{font-size:12.5px;font-weight:720;margin-top:6px;gap:8px}
-#sky{flex:1;display:flex;gap:4px}
-#sky em{font-style:normal;border-radius:7px;padding:2px 6px;background:#18223f;border:1px solid #33457a}
+#status{font-size:12px;font-weight:720;margin-top:6px;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#sky{flex:1;display:flex;gap:3px}
+#sky em{font-style:normal;border-radius:7px;padding:2px 4px;background:#18223f;border:1px solid #33457a}
 #sky em:first-child{background:#2a3a6c;border-color:var(--lamp)}
-#due{font-size:12px;color:var(--lamp);min-height:1.2em;margin-top:2px;font-weight:700}
+#due{display:flex;justify-content:space-between;font-size:12px;color:var(--lamp);min-height:1.2em;margin-top:2px;font-weight:700}
+#due span+span{color:var(--mint)}
 #voice{margin-top:4px;min-height:44px;padding:7px 10px;border-radius:12px;background:#f6ecd6;color:#1d1730;font:600 14.5px/1.25 Georgia,serif}
-#crew{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}
-#crew button{display:grid;grid-template-columns:44px 1fr;gap:1px 7px;text-align:left;padding:5px 6px;min-height:62px;border-left:5px solid var(--coat);font-weight:600}
+#crew{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}
+#crew button{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 5px;text-align:left;padding:5px 6px;min-height:62px;border-left:5px solid var(--coat);font-weight:600}
 #crew canvas{grid-row:1/4;width:44px;height:44px;border-radius:9px;align-self:center}
 #crew b{font-size:14px;line-height:1.1}
 #crew em{font-style:normal;font-size:11.5px;opacity:.86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -48,11 +50,13 @@ canvas#valley{display:block;width:100%;aspect-ratio:12/7;height:auto}
 #crew [aria-pressed=true]{background:#2a3a6c;color:var(--paper);border-color:var(--lamp);border-left-color:var(--coat);box-shadow:0 0 0 1px var(--lamp) inset}
 #jobs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px}
 #jobs button{padding:4px 0;font-size:12px;min-height:40px}
+#jobs .unsafe{border-color:var(--red);box-shadow:inset 0 -3px var(--red)}
 #deal,#shop{display:flex;gap:4px;margin-top:5px}
 #deal button,#shop button{flex:1 1 0;font-size:12px;line-height:1.1;min-height:38px;padding:3px 5px}
-#deal:empty{min-height:38px;border:1px dashed #2a3a6c;border-radius:11px}
-#shop button{background:#16203c;font-weight:650}
-#effect{font-size:12.5px;text-align:center;margin-top:5px;min-height:1.3em;font-weight:650;color:#dfe7f7}
+#deal span{flex:3;align-self:center;text-align:center;font-size:12px;color:#dfe7f7}
+#shop button[aria-pressed=false]{background:#16203c;font-weight:650}
+#effect{display:grid;place-items:center;font-size:12.5px;text-align:center;margin-top:5px;min-height:2.5em;font-weight:650;color:#dfe7f7}
+#effect.warn{color:var(--red)}
 #options p,#roster p{margin:.6em 0;color:#dfe7f7}
 #options h2,#end h2{margin:12px 0}
 #options button{margin:4px 5px 4px 0}
@@ -63,14 +67,26 @@ canvas#valley{display:block;width:100%;aspect-ratio:12/7;height:auto}
 #people b{font-size:16px}#people em{font-style:normal;font-size:12.5px;opacity:.85}
 #people span{font-size:13px}
 #people meter{width:100%;height:10px}
-@media(max-height:700px){
-  body[data-screen=game] #board{max-width:300px;margin:auto}
-  #voice{font-size:13.5px;min-height:40px;padding:5px 8px}
-  #crew button{min-height:50px;padding:2px 5px}
-  #crew canvas{width:40px;height:40px}
+@media(max-width:400px){
+  #bars span{font-size:10.5px}
+  #sky em{padding:2px 3px}
+  #crew b{font-size:13px}
+  #deal button,#shop button{padding:2px}
+}
+@media(max-height:760px),(max-width:380px){
+  body[data-screen=game] #board{max-width:360px;margin:auto}
+  body[data-screen=game] #valley{height:clamp(122px,100svh - 520px,210px)}
+  #voice{font-size:13.5px;min-height:44px;padding:5px 8px}
+  #crew button{min-height:54px;padding:2px 5px}
+  #crew canvas{width:38px;height:38px}
   h1{font-size:18px}
   .row{margin-top:5px}#crew,#jobs{margin-top:4px}#deal,#shop{margin-top:4px}
-  button{min-height:38px}#jobs button{min-height:36px}#deal button,#shop button{min-height:34px}
+  button{min-height:38px}#jobs button,#deal button,#shop button{min-height:38px}
+}
+@media(max-width:380px){
+  body[data-screen=game] #valley{max-height:140px}
+  body[data-screen=game] main:has(#warning:not([hidden])) #valley{max-height:112px}
+  body[data-screen=game] small{font-size:11px;letter-spacing:.025em}
 }
 @media(orientation:landscape) and (max-height:570px) and (min-width:660px){
   body[data-screen=game] main{max-width:960px;display:grid;grid-template-columns:44% 1fr;gap:4px 10px}

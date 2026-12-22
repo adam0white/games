@@ -1,42 +1,74 @@
+import { words } from '../kit/i18n.js';
+
 // Every word the player reads. English only in the first build.
-export const tables = { en: {
+const tables = { en: {
   title: 'The Night Train', subtitle: 'A railway built on your word',
-  campaign: 'The lines', daily: 'Tonight’s line', options: 'Settings', pause: 'Pause', menu: 'Menu', resume: 'Resume',
-  play: 'Start the works', close: 'Close', leave: 'Save & leave', retry: 'Try this line again', forward: 'Next line',
+  campaign: 'Campaign', daily: 'Daily', puzzles: 'Puzzles', options: 'Settings', pause: 'Pause', menu: 'Menu', resume: 'Resume',
+  play: 'Play', close: 'Close', leave: 'Save & leave', retry: 'Try again', forward: 'Next line',
   prev: 'Previous line', next: 'Next line', roster: 'The crews', ride: 'Ride the line', depot: 'Wagon',
   storage: 'Could not save on this device.', invalid: 'This save cannot be read.',
   meadow: 'Meadow Branch', river: 'Alder River', hill: 'Ash Hill', frost: 'Frost Fen', gorge: 'Kettle Gorge', coast: 'Storm Coast',
-  meadowInfo: 'Seven nights, open ground. Learn when a gang says no.',
-  riverInfo: 'A bridge. Nobody works a wet span without lamps.',
-  hillInfo: 'A tunnel. Rock must be timbered before most will cut it.',
-  frostInfo: 'Frost drains anyone working outside. Coin is short on payday.',
-  gorgeInfo: 'Two bridges, a tunnel and storms. Plan the dry nights.',
-  coastInfo: 'Twelve nights of weather. Everything you promised comes due.',
-  locked: 'Open the line before it first.', best: 'Best {n}', stars: '{n} ★',
+  meadowInfo: 'Lay 30 yards in seven nights. Each yard of track takes one rail. Send a crew to haul more.',
+  riverInfo: 'Build the bridge between showers or buy lamps for the rain.',
+  hillInfo: 'Brace the tunnel before you dig. A crew takes one night. Timber works at once.',
+  frostInfo: 'Frost costs an extra point of energy outdoors. Watch the next payday.',
+  gorgeInfo: 'Two bridges and a tunnel. Use dry nights for the bridges.',
+  coastInfo: 'Twelve nights, two tunnels. Save indoor work for storms.',
+  delivery: 'Last delivery', downpour: 'Before the rain', rock: 'Frozen rock', crossing: 'Last crossing',
+  deliveryInfo: 'One night. Lay seven yards with four rails and no coin. Who can deliver in time?',
+  downpourInfo: 'Two nights. The bridge needs eight yards. Rain starts tomorrow and you can’t afford lamps.',
+  rockInfo: 'Two nights. A storm follows the frost. You have enough coin for one purchase.',
+  crossingInfo: 'Three nights. Rain, then a storm. You need four rails and a safe tunnel.',
+  deliveryHint: 'Hale can haul three rails before Rook and Isla lay track.',
+  downpourHint: 'Try all four on the bridge while it’s dry. Give Hale tomorrow off.',
+  rockHint: 'Buy timber now. Rook can start digging while the others lay track.',
+  crossingHint: 'Finish the bridge first. Brace the tunnel while the others finish the track.',
+  solved: 'Puzzle solved. Your campaign is unchanged.', nextPuzzle: 'Next puzzle',
+  locked: 'Finish the previous line to unlock this one.', best: 'Best {n}',
   look: 'Light', moon: 'Moonlit', ember: 'Lantern glow', sound: 'Sound', on: 'On', off: 'Off',
   motion: 'Motion', full: 'Full', still: 'Reduced', gear: 'Wagon',
-  none: 'Empty', cook: 'Cook car · camp rests more', lamps: 'Lamp wagon · wet bridges are safe',
-  timber: 'Timber stock · first tunnel is shored', wire: 'Telegraph · the whole forecast',
+  none: 'Empty', cook: 'Cook car · camp rests more', lamps: 'Lamp wagon · safe bridges in rain',
+  timber: 'Timber stock · first tunnel is shored', wire: 'Telegraph · see six nights',
   gearLocked: '{n} ★ to unlock',
-  night: 'Night {n} of {m}', goal: 'Finish the line by the last night',
+  night: 'Night {n} of {m}', goal: '{n} yards left → {m} by dawn',
   clear: 'Clear', rain: 'Rain', frost_: 'Frost', storm: 'Storm',
-  rails: 'Rails', coin: 'Coin', payday: 'Payday tonight · you owe {n}', paydayIn: 'Payday in {n} · you owe {c}',
-  track: 'Lay track', bridge: 'Bridge', tunnel: 'Tunnel', haul: 'Haul rails', shore: 'Timber the rock', camp: 'Rest in camp',
-  trackShort: 'Track', bridgeShort: 'Bridge', tunnelShort: 'Tunnel', haulShort: 'Haul', shoreShort: 'Timber', campShort: 'Camp',
+  rails: 'Rails', coin: 'Coin', payday: 'Pay {n} now · {m} later', paydayIn: 'Night {n} pay · {c} coin', closing: 'Final pay · {n} coin',
+  track: 'Lay track', bridge: 'Build bridge', tunnel: 'Dig tunnel', haul: 'Haul rails', shore: 'Brace the tunnel', camp: 'Rest in camp',
+  trackShort: 'Track', bridgeShort: 'Bridge', tunnelShort: 'Tunnel', haulShort: 'Haul', shoreShort: 'Brace', campShort: 'Camp',
+  trackAbbr: 'Tr', bridgeAbbr: 'Br', tunnelAbbr: 'Tu',
   skilltrack: 'track', skillbridge: 'bridge', skilltunnel: 'tunnel', skillhaul: 'haul',
-  gangtrack: 'Track gang', gangbridge: 'Bridge gang', gangtunnel: 'Tunnel gang', ganghaul: 'Haulers',
-  askRest: 'Promise: night off', askPay: 'Promise: bonus ({n})', insist: 'Insist', asIs: 'Take their answer',
-  withdraw: 'Withdraw', promisedRest: 'night off promised', promisedPay: 'bonus pending', insisted: 'insisted',
-  buyRails: 'Rails +{n} · {c}', buyLamps: 'Lamps · {c}', buyTimber: 'Timber · {c}', buyFeast: 'Feast · {c}', settle: 'Settle with {name} · {c}',
-  send: 'Send the night shift', sendLast: 'Last night: send them',
-  tip: 'Tap a foreman, give the order, read the answer.',
-  tonight: 'Tonight', plan: '{parts}', nothing: 'Nobody is working.',
-  outTrack: 'track +{n}', outBridge: 'bridge +{n}', outTunnel: 'tunnel +{n}', outRails: 'rails +{n}', outShore: 'rock timbered',
-  owesRest: 'owed a night off', owesPay: 'owed a bonus', restDue: 'night off due', hurt: 'laid up',
-  yes: 'Yes', wont: 'Refuses', rather: 'Would rather', under: 'Under protest',
+  gangtrack: 'Track crew', gangbridge: 'Bridge crew', gangtunnel: 'Tunnel crew', ganghaul: 'Haulers',
+  askRest: 'Rest tomorrow', askPay: '{n} coin bonus', insist: 'Insist',
+  promisedRest: 'rest next', promisedPay: 'bonus', owesRest: 'owe rest', owesPay: 'owe pay', restDue: 'rest due',
+  hurt: 'Injured', injury: 'Will get hurt', refuses: 'No', energy: 'Energy {n}, nights worked {m}',
+  buyRails: '+{n} rails · {c}', buyLamps: 'Lamps · {c}', buyTimber: 'Timber · {c}', buyFeast: 'Feast · {c}', settle: 'Pay {name} · {c}',
+  send: 'Send crews · +{n} yd', sendLast: 'Send final shift · +{n} yd', working: 'Night shift · +{n} yd',
+  skip: 'See results', unsafe: 'Dangerous tonight',
+  tip: 'Offer a bonus or rest tomorrow. Camp lets them rest now.',
+  changeTip: 'Tap a crew, then a job. Send when the plan looks right.',
+  willHurt: '{name} will get hurt and miss two nights. Change the job.',
+  willBreak: 'You’ll break your promise to {name} ({what}).',
+  shortPay: 'You can’t cover the bonuses. Spend less or offer rest.',
+  ready: 'This shift finishes the line!',
+  noRails: '{name} runs out of rails. Buy more or haul earlier.',
+  noWork: '{name} has no work left here. Change jobs or rest.',
+  recover: 'Injured crews rest in camp until they recover.',
+  braceTip: 'Brace for tomorrow or buy timber to dig safely now.',
+  braceTomorrow: 'One crew can make the tunnel safe for tomorrow.',
+  lampTip: 'Buy lamps to make the bridge safe in rain.',
+  stormTip: 'Track and bridges are dangerous in a storm.',
+  payTip: 'Pay this crew to settle the missed bonus.',
+  restTip: 'Choose Camp to give this crew the night off.',
+  pushTip: 'Forcing a yes costs trust. Tired crews can get hurt.',
+  restDeal: 'Give this crew Camp next night to keep your word.',
+  payDeal: 'The bonus comes out on payday or when the line closes.',
+  haulTip: 'Crews work in order. Later crews can use these rails.',
+  campTip: 'Camp restores energy and resets the nights worked.',
+  frostTip: 'Frost costs one extra energy outdoors.',
+  visitTip: 'One free visit per night · {name}', noneYet: 'none yet',
   won: 'The night train runs', lost: 'The train waits at the gap',
-  wonReport: 'Finished with {n} night(s) to spare.', lostReport: '{n} yards of work were left.',
-  tallies: 'Promises kept {kept} · broken {broken} · insisted {pushed} · hurt {hurt}',
+  wonReport: 'Nights to spare · {n}.', lostReport: '{n} yards of work were left.',
+  tallies: 'Kept {kept} · Broken {broken} · Forced {pushed} · Hurt {hurt}.',
   points: '{n} points', award: 'New in the wagon: {gear}', complete: 'Every line is open. The crews remember you.',
   carried: 'What the crews think of you travels to the next line.',
   whistle: 'Whistle', again: 'Ride again', trustWord: 'Trust', remembers: 'Remembers',
@@ -44,39 +76,39 @@ export const tables = { en: {
   memKept: 'a promise kept', memBroken: 'a promise broken', memPushed: 'being pushed', memGood: 'a kindness', memHurt: 'an accident',
   noMemory: 'Nothing yet. You have not worked together.',
   rules: 'How it works',
-  rule1: 'Each night, give every gang one job. They answer before you send them. A no costs nothing to hear.',
-  rule2: 'A gang tires after a few nights in a row. A promised night off or a bonus can buy one more. Insisting works on “not tonight”, never on “no”, and it costs trust. ⚡ is strength left, ☾ is nights worked in a row.',
-  rule3: 'A promise comes due: the night off tomorrow, the bonus on the next payday. Break one and that gang downs tools until you make it good.',
-  rule4: 'Wet bridges, storms and untimbered rock are dangerous. Lamps, timber and patience make them safe.',
-  rule6: 'Each evening you may sit at one gang’s fire. It costs nothing, they talk, and they remember that you came.',
-  rule5: 'Finish every stretch before the last night ends. Each finished stretch releases 2 coin.',
-  eventKept: '{name}: promise kept ({what}).', eventBroke: '{name}: promise broken ({what}). They down tools.',
-  eventHurt: '{name}’s gang had an accident. Two nights laid up. Everyone saw.',
-  eventBuilt: 'A stretch is finished. The company releases 2 coin.', eventSettled: 'You made it right with {name}.',
-  whatRest: 'night off', whatPay: 'bonus',
-  sit: 'Sit at their fire', sitting: 'At their fire ✓',
+  rule1: 'Tap a crew, then a job. Try offers for free. Send commits all four orders. Crews work from left to right, top row first.',
+  rule2: 'Each yard of track uses one rail. Haul brings three rails, or five with Isla. Only crews working later can use them tonight. Each job targets one stretch per night. Spare work never carries over.',
+  rule3: '♥ shows trust. ⚡ shows energy. ☾ counts nights worked in a row. Camp restores two energy and resets that count. A feast gives everyone one energy and builds trust.',
+  rule4: 'Rest tomorrow means Camp next shift. Bonuses cost two coin on the next payday, every third night, or at the end. Pay a missed bonus for three coin. Insisting costs trust if it forces a yes.',
+  rule5: 'The first weather tile is tonight. Lamps protect bridges in rain. Storms put track and bridges at risk. Brace a tunnel for tomorrow or buy timber now. Frost costs extra energy outside the tunnel.',
+  rule6: 'Visit one crew each night for free to build trust. Finishing a stretch earns two coin. Finish all stretches by the last night.',
+  rule7: 'Campaign trust carries over. Daily lines and puzzles start fresh. Puzzles have a separate save and earn check marks.',
+  starTip: '★ Finish. ★ No injuries or broken promises. ★ Finish early without forcing a yes.',
+  event_kept: '{name} · kept', event_broke: '{name} · broken', event_hurt: '{name} hurt', event_settled: '{name} repaid',
+  eventBuilt: 'Built · +{n} coin', whatRest: 'rest', whatPay: 'bonus',
+  sit: 'Visit +♥', sitting: 'Visiting ✓',
   fire0a: 'My gang heard what you promised the others. They keep count.',
-  fire0b: 'Three nights we give freely. A fourth, you ask for properly.',
-  fire0c: 'For you they would do a fifth night, if you gave your word on the sixth.',
-  fire1a: 'A man who breaks his word once will do it twice. I don’t wait for twice.',
+  fire0b: 'Three nights straight. What’s a fourth worth to you?',
+  fire0c: 'We can work late if you keep your word.',
+  fire1a: 'Break your word once and I’m done.',
   fire1b: 'I don’t put men on a wet span without lamps. Nobody should.',
   fire1c: 'You have kept faith with us. I’ll remember that at the next river.',
   fire2a: 'Coin talks. Words, I’ve heard before.',
-  fire2b: 'Bare rock doesn’t scare me. Trusting the one who sends me in does.',
-  fire2c: 'Say the word and I’ll cut untimbered rock tonight. It might cost us.',
-  fire3a: 'The horses rest when they’re tired. Odd that men don’t get the same.',
+  fire2b: 'I can cut bare rock. Can I trust you to keep us safe?',
+  fire2c: 'I’ll risk bare rock for you. It might cost us.',
+  fire3a: 'Even the horses get to rest.',
   fire3b: 'Short of rails? Send us. We bring five where the others bring three.',
-  fire3c: 'Payday is every third night. The gangs count the days. So should you.',
+  fire3c: 'Payday’s every third night. We keep count.',
 } };
+export const { t, lang, apply } = words(tables);
 
-const first = name => name;
 // A foreman's answer in their own voice. `r` is HF's resolution for one ask.
 export function speech(t, name, r, order, c) {
   const job = t(order.job + 'Short').toLowerCase();
-  if (r.verdict === 'hurt') return `${first(name)}: “We’re laid up. Ask me in ${c.hurt} night${c.hurt > 1 ? 's' : ''}.”`;
+  if (r.verdict === 'hurt') return `${name}: “We’re laid up. Ask me in ${c.hurt} night${c.hurt > 1 ? 's' : ''}.”`;
   if (order.job === 'camp') return `${name}: “${c.owed === 'rest' ? 'About time. Then we’re square.' : c.rest ? 'As you promised. Thank you.' : 'We’ll take the rest.'}”`;
   if (r.verdict === 'assented') {
-    if (order.promise === 'rest') return `${name}: “One more night, then. And tomorrow we sleep. Your word.”`;
+    if (order.promise === 'rest') return `${name}: “One more shift. Tomorrow we sleep.”`;
     if (order.promise === 'pay') return `${name}: “For a bonus on payday, we’ll do it. Don’t forget.”`;
     return `${name}: “${cap(job)}. We’re on it.”`;
   }
@@ -86,10 +118,10 @@ export function speech(t, name, r, order, c) {
   if (reason === 'norm:spent') return `${name}: “The gang is spent. They can’t lift a hammer tonight.”`;
   if (reason === 'norm:risk') return r.action === 'shore'
     ? `${name}: “Not into bare rock. We’ll timber it first.”`
-    : `${name}: “Not in this. Somebody dies on a night like tonight.”`;
+    : `${name}: “Too dangerous. We’ll stay in camp.”`;
   if (order.promise === 'rest') return `${name}: “You promise a lot. We’d rather rest tonight.”`;
   if (order.promise === 'pay') return `${name}: “Coin won’t carry a tired gang. Not tonight.”`;
-  if (r.action === 'camp' && c.streak >= 2) return `${name}: “${c.streak} nights straight. The gang needs a rest.”`;
+  if (r.action === 'camp' && c.streak >= 2) return `${name}: “${c.streak} nights straight. We need a rest.”`;
   return `${name}: “We’ve done enough on your say-so. Not tonight.”`;
 }
 const cap = text => text[0].toUpperCase() + text.slice(1);

@@ -79,7 +79,7 @@ export function valley(canvas) {
     if (chosen) for (let k = 0; k < 10; k++) bead(0xfff3c4, x + cos(k / 10 * 2 * PI + t) * .42, .16, z + sin(k / 10 * 2 * PI + t) * .3, .035);
   }
 
-  return function draw(s, { time = 0, look = 'moon', orders = [], pick = -1, run = null, ride = false, flash = 0 } = {}) {
+  return function draw(s, { time = 0, look = 'moon', replies = [], pick = -1, pass = null, run = null, ride = false, flash = 0 } = {}) {
     const L = looks[look] || looks.moon, parts = layout(s), sky = s.sky[min(s.night, s.nights - 1)];
     const w = canvas.clientWidth || 360, h = canvas.clientHeight || 240, dpr = min(2, globalThis.devicePixelRatio || 1);
     if (canvas.width !== floor(w * dpr) || canvas.height !== floor(h * dpr)) renderer.setSize(w * dpr, h * dpr, false);
@@ -99,8 +99,18 @@ export function valley(canvas) {
     bead(look === 'ember' ? 0xffd9a0 : 0xf4f7ff, 4.2, 4.6, -6, .8);
 
     // The line, stretch by stretch.
+    const progress = s.works.map((wk, i) => {
+      const gain = pass ? (pass.next.works[i].done - wk.done) * pass.u : 0;
+      return min(1, (wk.done + gain) / wk.need);
+    });
     parts.forEach(([a, b], i) => {
-      const wk = s.works[i], f = min(1, wk.done / wk.need), len = b - a, mid = (a + b) / 2, built = a + len * f;
+      const wk = s.works[i], f = progress[i], len = b - a, mid = (a + b) / 2, built = a + len * f;
+      if (pass && pass.next.works[i].done > wk.done) {
+        for (let j = 0; j < 5; j++) {
+          const u = (pass.u * 3 + j / 5) % 1;
+          bead(0xffd87a, built + sin(j * 5) * u * .42, .3 + u * (1 - u) * 2, .45, .08 * (1 - u));
+        }
+      }
       if (wk.kind === 'plain') {
         box(0x5a4c40, mid, .03, 0, len, .08, .95);
         if (f > 0) { box(0x8d867e, a + len * f / 2, .08, 0, len * f, .06, .8); }
@@ -132,15 +142,15 @@ export function valley(canvas) {
     for (const [dx, dz] of [[-.5, 0], [.05, -.25], [.55, .1]]) cone(0xe6d8ae, cx + dx, .3, cz + dz, .75, .62, .75, 0, PI / 4);
     bead(0xff9b4a, cx, .16 + sin(time * 9) * .01, cz + .6, .2 + sin(time * 13) * .03); bead(0xffd24a, cx, .28, cz + .6, .11);
 
-    // Gangs stand where their order sends them.
+    // A crew that said no stays at camp or braces the tunnel instead.
     s.crews.forEach((c, i) => {
-      const job = orders[i]?.job || 'camp', w = job === 'camp' || job === 'haul' ? -1 : site(s, job === 'tunnel' && site(s, 'tunnel') < 0 ? 'shore' : job);
+      const job = replies[i]?.action || 'camp', w = job === 'camp' || job === 'haul' ? -1 : site(s, job === 'tunnel' && site(s, 'tunnel') < 0 ? 'shore' : job);
       let x = cx - .7 + i * .45, z = cz - .5 + (i % 2) * .5, busy = false;
       if (c.hurt) { x = cx + 1.2; z = cz + .2 + i * .1; }
       else if (job === 'haul') { const u = (sin(time * .7 + i) + 1) / 2; x = X0 + u * 1.6; z = .55; busy = true; box(0x7a5a3c, x - .35, .2, z, .34, .16, .24); }
       else if (w >= 0) {
         const [a, b] = parts[w], wk = s.works[w];
-        x = min(b - .1, a + (b - a) * min(1, wk.done / wk.need) + .12); z = (i % 2 ? -.5 : .5) * (1 + (i > 1 ? .5 : 0)); busy = true;
+        x = min(b - .1, a + (b - a) * progress[w] + .12); z = (i % 2 ? -.5 : .5) * (1 + (i > 1 ? .5 : 0)); busy = true;
         if (wk.kind === 'tunnel') { x = a - .3 - (i > 1 ? .3 : 0); }
       }
       if (!run) { G = [x, 0, z, 1.7]; gang(i, 0, 0, time, busy, pick === i); G = [0, 0, 0, 1]; }

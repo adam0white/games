@@ -107,6 +107,25 @@ assert.equal(site(s, 'tunnel'), -1); assert.equal(danger(s, 'tunnel'), true);
 n = play(s, { orders: [camp, camp, { job: 'shore' }, camp] });
 assert.equal(n.works[1].shored, true); assert.equal(danger(n, 'tunnel'), false);
 
+// A different equally skilled job must not send the crew back to the first one.
+s = start({ level: 2, seed: 1 });
+for (const job of ['track', 'bridge', 'track']) {
+  const r = reply(s, 3, { job });
+  assert.equal(r.plan, job);
+  assert.equal(r.action, job);
+  n = play(s, { orders: [camp, camp, camp, { job }] });
+  assert.equal(n.works[site(s, job)].done, 2);
+}
+
+// Bracing tonight protects tomorrow. Only buying timber protects tonight.
+s = start({ level: 2, seed: 4 });
+const cut = { job: 'tunnel', promise: 'pay' };
+for (const job of ['camp', 'shore']) {
+  n = play(s, { orders: [{ job }, camp, cut, camp] });
+  assert.equal(n.last.said[2].hurt, true);
+}
+assert.equal(play(s, { orders: [camp, camp, cut, camp], buy: ['timber'] }).last.said[2].hurt, false);
+
 // Illegal evenings are refused before anything changes.
 s = fresh();
 for (const move of [{ orders: [camp, camp, camp] }, { orders: all('dig') }, { orders: all('camp'), buy: ['rails', 'rails'] },
@@ -120,4 +139,28 @@ n = play(play(fresh(), { orders: all('camp'), fire: 1 }), { orders: [{ job: 'tra
 const saved = JSON.parse(JSON.stringify(save(n)));
 assert.deepEqual(Object.keys(saved), ['v', 'setup', 'moves']);
 assert.throws(() => replay({ v: 2, moves: [] }));
+assert.deepEqual(replay(save(start())), start());
+
+// Each puzzle has a clean solution, even without visits. Sending everyone
+// straight to the track fails. The orders are in the order shown on the page.
+const track = { job: 'track' }, bridge = { job: 'bridge' }, tunnel = { job: 'tunnel' };
+const bonus = order => ({ ...order, promise: 'pay' });
+const span = { orders: [bridge, bonus(bridge), bridge, bridge] };
+for (const [puzzle, moves] of [
+  ['delivery', [{ orders: [track, { job: 'haul' }, bonus(track), track] }]],
+  ['downpour', [span, { orders: [track, camp, bonus(track), track] }]],
+  ['rock', [{ orders: [track, track, tunnel, bonus(track)], buy: ['timber'] },
+    { orders: [bonus(tunnel), tunnel, tunnel, camp] }]],
+  ['crossing', [span, { orders: [track, { job: 'shore', promise: 'rest' }, bonus(track), track], buy: ['rails'] },
+    { orders: [tunnel, camp, { ...tunnel, promise: 'rest' }, tunnel] }]],
+]) {
+  const root = start({ puzzle });
+  const solved = moves.reduce(play, root);
+  assert.equal(solved.outcome, 'won', puzzle);
+  assert.equal(solved.tally.broken + solved.tally.pushed + solved.tally.hurt, 0);
+  assert.deepEqual(replay(JSON.parse(JSON.stringify(save(solved)))), solved);
+  let missed = root;
+  while (!missed.outcome) missed = play(missed, { orders: all(site(missed, 'track') < 0 ? 'camp' : 'track') });
+  assert.equal(missed.outcome, 'lost');
+}
 console.log('rules ok');
