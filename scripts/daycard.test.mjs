@@ -45,7 +45,9 @@ test('Turkish: the title, the day and the units', () => {
 test('the day is read from its digits, never moved by a time zone, and a bad day gives no card', () => {
   assert.equal(dayLabel('2026-01-01'), 'Jan 1');
   assert.equal(dayLabel('2026-12-31'), 'Dec 31');
-  for (const bad of ['', '2026-13-01', '2026-12-00', '2026-1-1', 'Dec 1', null, 20261201]) {
+  assert.equal(dayLabel('2000-02-29'), 'Feb 29');
+  assert.equal(dayLabel('2024-02-29', 'tr'), '29 Şub');
+  for (const bad of ['', '2026-02-30', '2026-02-29', '1900-02-29', '2026-04-31', '2026-13-01', '2026-12-00', '2026-1-1', 'Dec 1', null, 20261201]) {
     assert.equal(dayLabel(bad), '');
     assert.equal(dayCard({ game: 'vine', day: bad }), '', `no card for day ${bad}`);
   }

@@ -141,8 +141,7 @@ export function recordingAllowed(get, game, privacySignal) {
 // records within 3 s; the lab's counters commit about one write per round trip, so four got 503). A send waits for a
 // place, first come first served, and its LATE_MS timer starts only once it has one. still() is checked once it has its
 // place: false gives the place back unsent (GONE). A send that hangs gives its place up after LATE_MS, once, so the
-// parts and records behind it still go. With wait, the caller still gets the late answer (drain, which sends one at a
-// time and waited for it before); without, it gets 'timeout' at once and late() gets the answer if one comes.
+// parts and records behind it still go. The caller gets LATE and late() gets the answer if one comes.
 const SENDS = 2, LATE_MS = 30000, GONE = Symbol('gone'), LATE = Symbol('late');
 let sending = 0; const waiting = [];
 const place = () => sending < SENDS ? (sending++, Promise.resolve()) : new Promise(go => waiting.push(go));
@@ -152,7 +151,7 @@ const free = () => { const go = waiting.shift(); if (go) go(); else sending--; }
 const inFlight = new Set(), helds = new Set();
 const isHeld = id => [...helds].some(list => list().some(h => h.id === id));
 let offs = 0, optedOutHere = false;
-async function limited(send, still, { wait = false, late = () => {} } = {}) {
+async function limited(send, still, late) {
   await place();
   let go = false; try { go = still(); } catch {}
   if (!go) { free(); return GONE; }
@@ -163,9 +162,8 @@ async function limited(send, still, { wait = false, late = () => {} } = {}) {
   try {
     const first = await Promise.race([sent, gaveUp]);
     if (first !== LATE) return first;
-    if (wait) return await sent;
     sent.then(late, () => late('network')).catch(() => {});
-    return 'timeout';
+    return LATE;
   } finally { clearTimeout(timer); release(); }
 }
 
@@ -289,9 +287,10 @@ export function lab(game, options = {}) {
   const current = r => isHex(r.player) && r.player === get('localStorage', PLAYER) && allowedFor(r.game);
   const writeQueue = q => saveQueue(q.filter(x => fresh(x) && allowedFor(x.r.game)));
   const enqueue = r => { if (JSON.stringify(r).length > QUEUE_BYTES / 4) return; const q = readQueue(); if (!q.some(x => x.r?.id === r.id)) q.push({ r, n: 0 }); writeQueue(q); };
-  let draining = false;
+  let draining = false, resumeDrain = false;
   async function drain() {
     if (draining || !on()) return; draining = true;
+    const deferred = new Set();
     try {
       for (const item of readQueue()) {
         if (!on()) break;
@@ -299,15 +298,27 @@ export function lab(game, options = {}) {
         if (!fresh(item) || !current(item.r)) { dequeue(item.r.id); continue; }
         // The list was read before the wait for a place: by then a send of this page may have taken the record, or
         // recording may be off for this game or that one.
-        const id = item.r.id;
+        const { id, kind, runId } = item.r, key = `${kind}:${runId}`;
+        if (deferred.has(key)) continue; // keep parts of one run in order
         const still = () => on() && current(item.r) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
         // The privacy flag says what holds when it is sent, not what held when the record was made.
         const out = () => { const o = { ...item.r }; delete o.privacyOverride; if (signal()) o.privacyOverride = true; return o; };
-        const answer = await limited(() => post(out(), still), still, { wait: true });
+        const answer = await limited(() => post(out(), still), still, a => {
+          if (a !== GONE && settle(id, a) && (a === 'ok' || a === 'skip')) {
+            // Pick up any deferred parts in order, even if another post is under way.
+            if (draining) resumeDrain = true;
+            else drain().catch(() => {});
+          }
+        });
+        // Timeout is not a refusal. Keep this id for the next drain and let other runs through.
+        if (answer === LATE) { if (runId) deferred.add(key); continue; }
         if (answer === GONE || !settle(id, answer)) continue;
         if (answer !== 'ok' && answer !== 'skip') { warn(answer); break; }
       }
-    } finally { draining = false; }
+    } finally {
+      draining = false;
+      if (resumeDrain) { resumeDrain = false; drain().catch(() => {}); }
+    }
   }
   // A drained record's answer: stored or never retried leaves the queue, anything else counts one try. False when the
   // record has left the queue meanwhile.
@@ -337,12 +348,12 @@ export function lab(game, options = {}) {
       // leaves noticed false, and the final record, accepted while the notice showed, still goes (before the cap it was
       // posted in the same tick).
       const still = () => offs === was && current(r);
-      try { answer = await limited(() => post(r, still), still, { late: a => { if (a === 'ok' || a === 'skip') dequeue(r.id); } }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
+      try { answer = await limited(() => post(r, still), still, a => { if (a === 'ok' || a === 'skip') dequeue(r.id); }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
       if (answer === GONE) return;
       if (answer === 'ok' || answer === 'skip') dequeue(r.id);
       if (!still()) return;
       if (answer === 'ok') { clearWarn(); drain().catch(() => {}); return; }
-      if (answer !== 'skip') warn(answer);
+      if (answer !== 'skip') warn(answer === LATE ? 'timeout' : answer);
     }).catch(() => {});
     chains.set(key, next);
     next.then(() => { if (chains.get(key) === next) chains.delete(key); });

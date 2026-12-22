@@ -34,3 +34,11 @@ test('a blur right after Tab does not pause; any other blur does', async () => {
   fire('pagehide');
   assert.equal(pauses, 7, 'pagehide still pauses');
 });
+
+test('a held pause key toggles only on the initial press', async () => {
+  const { isPauseKey } = await import('../experiments/kit/pause.js');
+  for (const key of ['p', 'P', 'Escape']) {
+    assert.equal(isPauseKey({ key }), true);
+    assert.equal(isPauseKey({ key, repeat: true }), false);
+  }
+});

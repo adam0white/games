@@ -23,6 +23,7 @@ import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
 import { assertTomorrow } from './tomorrow.mjs';
+import { withViewAbort } from './view-abort.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // The notes page builds its games menu and picker from kit/games.json. Exclude the site's own pages and shared assets.
@@ -799,7 +800,12 @@ const GAMES = {
     await page.goto(`${base}/lantern/?view=3d&x=1`); await until(page, () => window.lanternState().view === '3d' && window.lanternState().viewReady, '?view=3d opens 3D', 20000);
     assert.equal((await saved())['lantern-view'], undefined, '?view=3d does not change the saved view');
     await page.goto(`${base}/lantern/`); assert.equal((await state()).view, '2d', 'without ?view the saved view (2D) comes back');
-    await page.route('**/view3d.js*', r => r.abort()); page.context().viewBad = true; await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => !document.querySelector('#controls .viewNote').hidden, 'a failed 3D load says so'); assert.equal((await state()).view, '2d', 'no 3D: the river stays 2D'); await page.unroute('**/view3d.js*');
+    await page.click('#toSettings'); await page.click('#toView');
+    await withViewAbort(page, async () => {
+      await page.click('[data-view="3d"]');
+      await until(page, () => !document.querySelector('#controls .viewNote').hidden, 'a failed 3D load says so');
+      assert.equal((await state()).view, '2d', 'no 3D: the river stays 2D');
+    });
     await page.reload(); await page.click('#toSettings'); await page.click('#toView'); await page.click('[data-view="3d"]'); await until(page, () => window.lanternState().view === '3d' && window.lanternState().viewReady, '3D starts', 20000); assert.equal((await saved())['lantern-view'], '3d');
     assert.ok(await page.isEnabled('[data-steer="tilt"]'), 'tilt is offered in 3D');
     await page.click('#controls .back'); await page.click('#settings .back');
@@ -2491,7 +2497,7 @@ const GAMES = {
         await page.evaluate(() => { Object.assign(window.lanternSim(), { t: 40, taken: 9, embersMissed: 2, grazes: 2, extra: 80, safe: 5, light: 0.00001, warm: 0 }); });
         await until(page, () => window.lanternState().screen === 'card', 'the daily card');
         assert.ok(await page.isVisible('#ask'), `${label}: the daily's leaderboard question`);
-        assert.deepEqual(await fit('#card > div', true), [], `${label} daily card with the question`);
+        assert.deepEqual(await fit('#card > div', size.width > size.height), [], `${label} daily card with the question`);
       }
     }
     // The pause card (blind player, 2026-12-01, 844x390 Turkish: Controls was cut off and the language button sat on the title):
@@ -2788,23 +2794,25 @@ const GAMES = {
       const withLine = heights(); a.style.display = 'none'; const without = heights(); a.style.display = 'flex';
       const scrolls = ({ content, visible }) => content > visible + 1;
       const mark = document.getElementById('siteMark');
-      return { withLine, without, others, gained: scrolls(withLine) && !scrolls(without), last: mark?.parentElement?.lastElementChild === mark, afterLine: !!mark && Boolean(a.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING), wide: document.documentElement.scrollWidth > innerWidth };
+      return { withLine, without, others, gained: scrolls(withLine) && !scrolls(without), last: mark?.parentElement?.lastElementChild === mark, afterLine: !!mark && Boolean(a.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING), wide: document.documentElement.scrollWidth > innerWidth || scroller.scrollWidth > scroller.clientWidth + 1 };
     });
     const size0 = page.viewportSize();
-    for (const size of [size0, { width: 375, height: 667 }, { width: 844, height: 390 }]) {
+    for (const size of [size0, { width: 360, height: 640 }, { width: 375, height: 667 }, { width: 390, height: 664 }, { width: 844, height: 390 }]) {
       const at = `${size.width}x${size.height}`;
       await page.setViewportSize(size);
       // 1. Today's river: the line on the result card, with the name question open (a returning player who has not decided) and without it.
-      for (const entries of [returning, { ...returning, 'lantern-share': '' }]) {
-        await daily(page, 'en', entries);
+      const cases = [['en', returning], ['en', { ...returning, 'lantern-share': '' }]];
+      if (size.width === 360) cases.unshift(['tr', returning]);
+      for (const [lang, entries] of cases) {
+        await daily(page, lang, entries);
         const asked = await page.isVisible('#ask');
         assert.equal(asked, !('lantern-share' in entries), `the name question is ${asked ? 'open' : 'closed'} as the save says (${at})`);
-        await assertTomorrow(page, true);
+        await assertTomorrow(page, true, lang);
         const { withLine, without, ...layout } = await place();
-        // lab-if8a (remove when the bead closes): with the name question open, the line can add a scrollbar on Linux.
-        const knownScroll = process.platform === 'linux' && asked && layout.gained === true;
-        if (knownScroll) console.log(`KNOWN lantern tomorrow lab-if8a (${at}, question open) ${JSON.stringify({ withLine, without })}`);
-        assert.deepEqual(layout, { others: [], gained: knownScroll, last: true, afterLine: true, wide: false }, `the line's place on the daily card (${at}, question ${asked ? 'open' : 'closed'}) ${JSON.stringify({ withLine, without, ...layout })}`);
+        const where = `${at} ${lang}, question ${asked ? 'open' : 'closed'}`;
+        // A card that already scrolled without the link used to pass. Check the whole portrait card.
+        if (size.width <= size.height) assert.ok(withLine.content <= withLine.visible + 1, `daily card overflows (${where}) ${JSON.stringify(withLine)}`);
+        assert.deepEqual(layout, { others: [], gained: false, last: true, afterLine: true, wide: false }, `the line's place on the daily card (${where}) ${JSON.stringify({ withLine, without, ...layout })}`);
       }
       // 2. The pause card of the next daily run never shows it (the card keeps #resultActions between runs).
       await page.click('#go'); await until(page, () => ['dayStart', 'play'].includes(window.lanternState().screen), 'Play again');
@@ -4614,9 +4622,10 @@ const GAMES = {
     await page.setViewportSize({ width: 390, height: 844 }); await open('en'); await run(); await sleep(200);
     assert.match(await page.getAttribute('#fuel', 'aria-valuetext'), /^Flame \d+%$/);
     assert.match(await page.getAttribute('#hearts', 'aria-label'), /^\d of \d hearts$/);
-    // 8. After a run, focus is on the result heading, not a restart button.
+    // 8. After a run, the result heading is announced before the main action takes focus.
     await lose(); assert.equal(await focused(), 'title', 'the result card focuses its heading');
     assert.equal(await page.getAttribute('#say', 'role'), 'status'); assert.equal(await page.textContent('#say'), await page.textContent('#line'), 'the result line is read out');
+    await until(page, () => document.activeElement === document.getElementById('sameRiver'), 'the main retry takes focus after the quiet time');
     // 8. Settings opens on its heading; Escape gives focus back to the button that opened it. (13, the More settings toggle: one page since round fifteen.)
     await open('en'); await page.evaluate(() => document.getElementById('toSettings').click()); await until(page, () => window.lanternState().screen === 'settings', 'Settings');
     assert.equal(await focused(), 'settings h2', 'Settings opens with focus on its heading');
@@ -5828,11 +5837,11 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       errors.push(String(error));
     };
     page.on('pageerror', recordError);
-    page.on('console', m => { if (m.type() === 'error') recordError(m.text()); });
+    page.on('console', m => { if (m.type() === 'error' && !context.viewAbort?.expected(m)) recordError(m.text()); });
     // A load the page or the check cut short (a reload, a preview frame taken down) is not a page error; WebKit reports
     // it as 'Load request cancelled', Chromium as net::ERR_ABORTED (Lantern nightly and the small home on a PR,
     // 2026-11-26). A missing file still fails through the 4xx response below.
-    page.on('requestfailed', r => { const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED|Blocked by Web Inspector/i.test(why)) return; errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+    page.on('requestfailed', r => { if (r === context.viewAbort?.request) return; const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED|Blocked by Web Inspector/i.test(why)) return; errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     // Lantern's check is the longest: its seven ability showings (note #123) took it past 150 s on WebKit.
     // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
     // Ant Promotion's Garden look (PR 939) took its check from 30 s to 97 s alone on CI chromium, and past 150 s beside ten
@@ -5841,7 +5850,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // 'lantern' took 231 s on CI chromium in the nightly run of 2026-12-16, and passed 240 s on the PR after it.
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
     // twice on 2026-11-29), so it gets 400 s; the others keep theirs.
-    try { await within(run(page), ['lantern', 'lantern controls'].includes(game) ? 400000 : ['cinderhill', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
+    try { await within(run(page), ['lantern', 'lantern controls'].includes(game) ? 400000 : ['cinderhill', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
     catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }

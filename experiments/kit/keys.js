@@ -63,7 +63,7 @@ if (assist && typeof addEventListener === 'function') {
 // game did not use the press. After a mouse click focus is on the page, so Enter did nothing on most menus and cards
 // (2026-12-15 playtest). The button must be in view both before the press and after the game has seen it.
 const MAIN = '#resume, #play, #next, #again, #rematch, button.main, button.primary, button[data-main]'; // data-main: a game's own mark
-export const mainButton = () => [...document.querySelectorAll(MAIN)].find(b => !b.disabled && onTop(b)) ?? null;
+export const mainButton = (root = document) => [...root.querySelectorAll(MAIN)].find(b => !b.disabled && !b.closest('[inert]') && onTop(b)) ?? null;
 if (assist && typeof addEventListener === 'function') addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.repeat || e.target?.closest?.('button, a, input, select, textarea, summary')) return;
   const b = mainButton();
@@ -75,17 +75,28 @@ if (assist && typeof addEventListener === 'function') addEventListener('keydown'
 // For `quiet` ms after it opens, Enter and Space do nothing: a press meant for the board used to skip the card (2026-12-15
 // playtest, Night Sand). After that Enter presses the main button when focus is on no control; Space is left to the game.
 export function cardKeys(main, { quiet = 700 } = {}) {
-  let at = -Infinity, eaten = false;
+  let settling = false, timer;
+  const eaten = new Set();
+  const typing = e => e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName);
   const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
   addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (typing(e)) return;
     const b = main(); if (!b) return;
-    if (Date.now() - at < quiet || (e.repeat && eaten)) { eaten = true; stop(e); return; }
-    eaten = false;
-    if (e.key === 'Enter' && !e.repeat && !e.target.closest?.('button, a, input, select, textarea, summary')) { stop(e); b.click(); }
+    // The first repeat can arrive after quiet time if the player held the key on the board.
+    if (settling || e.repeat) { eaten.add(e.key); stop(e); return; }
+    eaten.delete(e.key);
+    if (e.key === 'Enter' && !e.target.closest?.('button, a, input, select, textarea, summary, [role=button], [role=link]')) { stop(e); b.click(); }
   }, true);
-  addEventListener('keyup', e => { if (eaten && (e.key === 'Enter' || e.key === ' ')) { eaten = false; stop(e); } }, true);
-  return { shown() { at = Date.now(); } };
+  addEventListener('keyup', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (eaten.delete(e.key) || (!typing(e) && settling && main())) stop(e);
+  }, true);
+  return { shown() {
+    settling = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => { settling = false; }, quiet);
+  } };
 }
 
 export const keyFocus = el => document.activeElement === el && (assist || el.matches(':focus-visible'));

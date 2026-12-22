@@ -27,6 +27,15 @@ const KEY = 'kit:lang';
 const short = code => String(code || '').toLowerCase().split('-')[0];
 export const textOf = (tables, lang, key) => tables[lang]?.[key] ?? tables.en?.[key] ?? key;
 
+function updateLangQuery(lang) {
+  try {
+    const u = new URL(location.href);
+    if (!u.searchParams.has('lang') || u.searchParams.get('lang') === lang) return;
+    u.searchParams.set('lang', lang);
+    history.replaceState(history.state, '', u);
+  } catch { /* the language still holds for this visit */ }
+}
+
 export function words(tables) {
   const langs = ['en', ...Object.keys(tables).filter(l => l !== 'en')];
   const has = l => Object.prototype.hasOwnProperty.call(tables, l);
@@ -40,7 +49,7 @@ export function words(tables) {
     const saved = short(read(KEY));
     if (back && saved && has(saved)) {
       // The address is corrected too, so a reload, or a link copied from it, keeps the language on screen.
-      if (asked && asked !== saved) try { const u = new URL(location.href); u.searchParams.set('lang', saved); history.replaceState(history.state, '', u); } catch { /* the language still holds for this visit */ }
+      if (asked && asked !== saved) updateLangQuery(saved);
       return saved;
     }
     if (asked && has(asked)) { write(KEY, asked); return asked; }
@@ -83,6 +92,7 @@ export function words(tables) {
     if (has(l)) {
       if (current !== l) { pluralRules = dayFormat = undefined; current = l; }
       write(KEY, l); setDoc();
+      if (!pseudo) updateLangQuery(l);
     }
     return current;
   }

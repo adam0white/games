@@ -56,7 +56,10 @@ export const cardWords = lang => CARD_WORDS[tongue(lang)];
 // 'Dec 1' or '1 Ara', read from the date's own digits: never through a Date, which would move it to the phone's zone.
 export function dayLabel(day, lang = 'en') {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day ?? ''));
-  if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return '';
+  if (!m) return '';
+  const year = +m[1], leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [0, 31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (!(+m[3] >= 1 && +m[3] <= days[+m[2]])) return '';
   const month = MONTHS[tongue(lang)][+m[2] - 1], date = String(+m[3]);
   return tongue(lang) === 'tr' ? `${date} ${month}` : `${month} ${date}`;
 }

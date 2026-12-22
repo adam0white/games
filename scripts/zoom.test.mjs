@@ -45,3 +45,24 @@ test('a page that imports kit/zoom.js calls playZoom()', () => {
   const bad = files.filter(file => /kit\/zoom\.js/.test(readFileSync(join(root, file), 'utf8')) && !/\bplayZoom\(/.test(readFileSync(join(root, file), 'utf8')) && !file.startsWith('kit/'));
   assert.deepEqual(bad, []);
 });
+
+test('rapid taps still activate a summary or its children, but not the canvas', async () => {
+  const { playZoom, noZoom } = await import('../experiments/kit/zoom.js');
+  for (const install of [playZoom, noZoom]) {
+    const events = {};
+    globalThis.window = {};
+    globalThis.document = { querySelector: () => ({}), createElement: () => ({}), head: { prepend() {} }, addEventListener(type, fn) { events[type] = fn; } };
+    try {
+      install();
+      function tap(tag, timeStamp) {
+        let cancelled = false;
+        const target = { closest: selector => selector.split(/,\s*/).includes(tag) };
+        events.touchend({ target, timeStamp, cancelable: true, preventDefault() { cancelled = true; } });
+        return cancelled;
+      }
+      assert.equal(tap('button', 500), false);
+      assert.equal(tap('summary', 600), false);
+      assert.equal(tap('canvas', 700), true);
+    } finally { delete globalThis.window; delete globalThis.document; }
+  }
+});

@@ -166,3 +166,27 @@ test('repeated draws reuse the current locale formatters', async t => {
   }
   assert.equal(made.length, 4, 'one constructor per formatter and locale across 120 draws');
 });
+
+test('a switch survives reload without losing the rest of the address or history state', async () => {
+  const { words } = await import('../experiments/kit/i18n.js');
+  const tables = { en: {}, tr: {} }, state = { position: 4 };
+  let saved;
+  globalThis.location = new URL('https://example.test/pair/?lang=tr&daily=1#play');
+  globalThis.history = { state, replaceState(s, _, url) { this.state = s; globalThis.location = new URL(url); } };
+  globalThis.localStorage = { getItem: () => saved, setItem: (_, v) => { saved = v; } };
+  try {
+    const w = words(tables);
+    assert.equal(w.lang(), 'tr');
+    w.setLang('en');
+    assert.equal(words(tables).lang(), 'en');
+    assert.equal(saved, 'en');
+    assert.equal(history.state, state);
+    assert.equal(location.href, 'https://example.test/pair/?lang=en&daily=1#play');
+    delete globalThis.localStorage;
+    w.setLang('tr');
+    assert.equal(words(tables).lang(), 'tr');
+    location.search = '?daily=1';
+    w.setLang('en');
+    assert.equal(location.search, '?daily=1');
+  } finally { delete globalThis.location; delete globalThis.history; delete globalThis.localStorage; }
+});
