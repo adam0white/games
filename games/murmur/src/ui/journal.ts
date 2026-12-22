@@ -183,15 +183,17 @@ function replayer(
     consumed = Math.max(consumed, s.applied);
     while (history.phase === 'day' && history.minute < s.minute) minute();
   };
-  /** Outcome lines stay hidden until the player's clock reaches them. */
-  const read = (s: GameState): MomentRecord[] => {
-    const visibleAt = journalMinute(s);
-    return raw.map((r) => {
-      const shown = r.done && r.done.at <= visibleAt ? r.done : undefined;
-      return { ...r, done: shown, completed: shown !== undefined };
-    });
-  };
+  const read = (s: GameState) => visibleRecords(raw, s);
   return { history, raw, catchUp, read, consumed: () => consumed };
+}
+
+/** Outcome lines stay hidden until the player's clock reaches them. */
+function visibleRecords(raw: MomentRecord[], s: GameState): MomentRecord[] {
+  const visibleAt = journalMinute(s);
+  return raw.map((r) => {
+    const shown = r.done && r.done.at <= visibleAt ? r.done : undefined;
+    return { ...r, done: shown, completed: shown !== undefined };
+  });
 }
 
 /**
@@ -212,16 +214,19 @@ const replayed = new WeakMap<GameState, Replayed>();
  * Checking a save replays the whole week, and the journal needs the same replay. `watch` collects the records on the
  * way; `keep` then hands them to the journal with a separate copy of the game, so opening a save replays it once.
  */
-export function journalWatch(): { watch: ReplayWatch; keep: (s: GameState) => void } {
+export function journalWatch() {
   const raw: MomentRecord[] = [];
   const record = recorder(raw);
+  const watch: ReplayWatch = (s, act, input) => {
+    if (input) record(s, act, input.kind === 'quiet' ? 'explicit' : null);
+    else if (runsOut(s)) record(s, act, 'timeout');
+    else act();
+  };
   return {
-    watch(s, act, input) {
-      if (input) record(s, act, input.kind === 'quiet' ? 'explicit' : null);
-      else if (runsOut(s)) record(s, act, 'timeout');
-      else act();
-    },
-    keep: (s) => void replayed.set(s, { history: forkState(s), raw, consumed: s.applied }),
+    watch,
+    raw,
+    read: (s: GameState) => visibleRecords(raw, s),
+    keep: (s: GameState) => void replayed.set(s, { history: forkState(s), raw, consumed: s.applied }),
   };
 }
 

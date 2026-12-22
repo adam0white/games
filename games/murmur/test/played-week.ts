@@ -50,7 +50,7 @@ export interface PlayedWeek {
 export function playWeek(
   seed: number,
   player: Player,
-  { from, replies = false }: { from?: GameState; replies?: boolean } = {},
+  { from, replies = false, through }: { from?: GameState; replies?: boolean; through?: string } = {},
 ): PlayedWeek {
   const s = from ?? newGame(seed, GAME_VERSION);
   const shown: Shown[] = [];
@@ -117,7 +117,12 @@ export function playWeek(
     );
     if (replies || !a.said || (a.said === a.chosen && !a.insisted))
       add('reply', moment, a.at, replyWords(s, a));
+    if (moment === through) {
+      results();
+      return { state: s, shown, taps };
+    }
   }
+  if (through) throw Error(`The week ended before ${through}.`);
   results();
   const events = recapEvents(s);
   const final = s.final!;
