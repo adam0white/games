@@ -2,8 +2,7 @@
 import { CAST } from './canonical-cast.ts';
 import type { GameState, GameStateSnapshot } from './types.ts';
 export type CastAdmission =
-  | { kind: 'local' }
-  | { kind: 'shared'; expectedHeads: Record<string, string | null> };
+  { kind: 'local' } | { kind: 'shared'; expectedHeads: Record<string, string | null> };
 export function assertCastMetadata(
   s: Pick<GameState | GameStateSnapshot, 'castChapter' | 'castAdmission' | 'castHeads'>,
 ): void {

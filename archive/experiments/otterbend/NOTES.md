@@ -1,8 +1,6 @@
 # Otterbend
 
-Unlisted until Adam plays. No person has played this build. The question for Adam is
-whether Mina's first refusal gave you a better idea for the park and whether you
-still wanted to manage it at ten minutes. A bot cannot answer either.
+Owner, 2026-12-22 — "Otter bend, it's too basic. I don't see how we can make it more fun."
 
 ## Run
 

@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       games: ${{ steps.affected.outputs.games }}
+      matrix: ${{ steps.affected.outputs.matrix }}
       count: ${{ steps.affected.outputs.count }}
       total: ${{ steps.affected.outputs.total }}
       phone: ${{ steps.affected.outputs.phone }}
@@ -106,7 +107,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: ${{ fromJSON(needs.changes.outputs.games) }}
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    # Each shard writes a distinct output only after check-game succeeds.
+    outputs:
+      murmur1: ${{ steps.check.outputs.murmur1 }}
+      murmur2: ${{ steps.check.outputs.murmur2 }}
+      murmur3: ${{ steps.check.outputs.murmur3 }}
+      murmur4: ${{ steps.check.outputs.murmur4 }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -124,9 +131,17 @@ jobs:
       - run: node scripts/prepare-game.mjs "$GAME"
         env:
           GAME: ${{ matrix.game }}
-      - run: node scripts/check-game.mjs "$GAME"
+      # Murmur's test script also caps concurrent renders at two. Five competing
+      # children hit render-dilan's 300 s timeout (run 51092700982, attempt 2).
+      - id: check
         env:
           GAME: ${{ matrix.game }}
+          MURMUR_SHARD: ${{ matrix.shard }}
+        run: |
+          node scripts/check-game.mjs "$GAME"
+          if [ -n "$MURMUR_SHARD" ]; then
+            echo "murmur${MURMUR_SHARD%/*}=$MURMUR_SHARD" >> "$GITHUB_OUTPUT"
+          fi
   # The experiments' phone check (experiments/kit/check/phone.mjs) on Chromium and WebKit. It needs only `changes`,
   # so an experiment-only PR does not wait on game suites. Playwright is not a repository dependency: it is installed
   # at the exact version the check passes with locally into a temp directory that PLAYWRIGHT points at. The check
@@ -189,6 +204,8 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           WORKERS: ${{ needs.changes.result }}
           GAMES: ${{ needs.games.result }}
+          SELECTED_GAMES: ${{ needs.changes.outputs.games }}
+          GAME_OUTPUTS: ${{ toJSON(needs.games.outputs) }}
           BUILD: ${{ needs.changes.result }}
           COUNT: ${{ needs.changes.outputs.count }}
           TOTAL: ${{ needs.changes.outputs.total }}

@@ -28,14 +28,14 @@
     "pixi.js": "8.23.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@types/node": "26.6.11",
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "26.6.12",
     "fake-indexeddb": "6.2.9",
     "happy-dom": "21.0.4",
     "typescript": "7.0.2",
-    "vite": "8.4.1",
+    "vite": "8.4.3",
     "vitest": "5.1.2",
-    "wrangler": "4.171.1"
+    "wrangler": "4.173.1"
   },
   "packageManager": "pnpm@12.16.1+sha512.091d1dee7927575661b25dab3c2ae31cafc1c54d6b71ed6a6600cf0c1cb10434a447eae14015f1b23e2e6bedeed79df94a932e2164d2832280dce3fb32f656d1"
 }

@@ -62,6 +62,8 @@ Code that is no longer built, deployed or checked. Nothing under `archive/` is s
 | `archive/games/lefthand/` | The Left Hand, carrying aid through a snowy village. [Export a save](https://pocketpicnic.party/saves/lefthand/). | 2026-12-15 | Owner approved closure on 2026-12-15. |
 | `archive/games/warren/` | The Warren, digging a village refuge. [Export a save](https://pocketpicnic.party/saves/warren/). | 2026-12-15 | Owner approved closure on 2026-12-15. |
 | `archive/games/word/` | His Word, resolving a tailor's conflicting promises. [Export a save](https://pocketpicnic.party/saves/word/). | 2026-12-15 | Owner approved closure on 2026-12-15. |
+| `archive/experiments/holdstill/` | Hold Still, a family portrait experiment. | 2026-12-22 | The owner enjoyed it but saw no standalone game. The Night Watch took its faces and kept portraits (games PR 1107). Old links go to `/watch/`. |
+| `archive/experiments/otterbend/` | Otterbend, a riverside zoo run with keepers who can refuse orders. | 2026-12-22 | The owner found it too basic (see `docs/big-leap.md`). Old links go to `/`. |
 
 ## Restore an experiment
 

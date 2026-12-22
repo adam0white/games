@@ -19,7 +19,9 @@ import {
   type WatchPerson as Person,
   actorReport as selfReport,
 } from './actor.ts';
+import { type AgeBand, ageBand } from './age-band.ts';
 import { type Ahead, aheadOf } from './ahead.ts';
+import { type Album, villageAlbum } from './album.ts';
 import {
   DAY,
   POSTS,
@@ -274,9 +276,10 @@ export interface Frame {
   } | null;
   /** Every living villager, watchers first, then by age. */
   villagers: FrameVillager[];
+  album: Album;
 }
 
-export type AgeBand = 'child' | 'young' | 'grown' | 'old';
+export { type AgeBand, ageBand } from './age-band.ts';
 
 export interface FrameVolume {
   n: number;
@@ -285,7 +288,7 @@ export interface FrameVolume {
   question: string;
   /** How the question resolved (null while open). */
   end: string | null;
-  epilogue: { name: string; text: string }[] | null;
+  epilogue: { who?: string; name: string; text: string }[] | null;
 }
 
 export interface FrameVillager {
@@ -904,10 +907,6 @@ function count(n: number): string {
   return UNITS[n - 1] ?? String(n);
 }
 
-export function ageBand(age: number): AgeBand {
-  return age < 13 ? 'child' : age < 20 ? 'young' : age < 58 ? 'grown' : 'old';
-}
-
 function ageWords(age: number, female: boolean): string {
   if (age < 2) return 'a baby';
   if (age < 13) return `a ${female ? 'girl' : 'boy'} of about ${count(Math.round(age))}`;
@@ -944,7 +943,7 @@ function frameVolume(s: WatchState, v: WatchState['volume']): FrameVolume {
     question: v.question,
     end: v.end ?? null,
     epilogue: v.epilogue
-      ? v.epilogue.map((e) => ({ name: s.cast[e.who]?.name ?? e.who, text: e.text }))
+      ? v.epilogue.map((e) => ({ who: e.who, name: s.cast[e.who]?.name ?? e.who, text: e.text }))
       : null,
   };
 }
@@ -1151,6 +1150,7 @@ function yearFrame(s: WatchState) {
           }
         : null,
     villagers,
+    album: villageAlbum(s),
   };
 }
 

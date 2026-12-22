@@ -9,16 +9,7 @@ import type { CookId } from './cooks.ts';
 
 /** Why a cook wants something else first. The keys are the kitchen's own names for those things. */
 export type FirstThing =
-  | 'bathroom'
-  | 'prayer'
-  | 'breath'
-  | 'smoke'
-  | 'score'
-  | 'call'
-  | 'minute'
-  | 'break'
-  | 'meal'
-  | 'home';
+  'bathroom' | 'prayer' | 'breath' | 'smoke' | 'score' | 'call' | 'minute' | 'break' | 'meal' | 'home';
 /** Why a cook says no or not now, when they name no other thing to do. */
 export type Reason = 'bladder' | 'hungry' | 'thirsty' | 'rest' | 'tired' | 'leisure' | 'effort' | 'later';
 

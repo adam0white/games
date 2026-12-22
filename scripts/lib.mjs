@@ -85,9 +85,22 @@ export function gamesToCheck(registry, paths, event) {
   if (paths.some(p => p.startsWith(FRAMEWORK_PATCH))) return affected;
   return registry.games.filter(g => paths.some(p => p.startsWith(`games/${g.slug}/`))).map(g => g.slug);
 }
+// Native Vitest shards partition the discovered files, including new ones.
+const murmurShards = ['1/4', '2/4', '3/4', '4/4'];
+export function gameMatrix(games) {
+  return games.flatMap(game => game === 'murmur' ? murmurShards.map(shard => ({ game, shard })) : [{ game }]);
+}
 export function checkResults(results, count, total = count) {
   for (const job of ['tools', 'changes', 'workers']) if (results[job] !== 'success') throw new Error(`${job} ${results[job]}`);
   if (results.games !== (count === 0 ? 'skipped' : 'success')) throw new Error(`games ${results.games}`);
+  const selected = results.selectedGames ?? [];
+  if (!Array.isArray(selected) || selected.length !== count) throw new Error('Missing or inconsistent game selection');
+  // Matrix success alone cannot tell us whether a particular shard ran.
+  if (selected.includes('murmur')) {
+    for (const [index, shard] of murmurShards.entries()) {
+      if (results.gameOutputs?.[`murmur${index + 1}`] !== shard) throw new Error(`Missing Murmur shard ${shard}`);
+    }
+  }
   if (results.build !== (total === 0 ? 'skipped' : 'success')) throw new Error(`build ${results.build}`);
 }
 export function assertFrameworkGraph(packages, version) {
