@@ -587,10 +587,11 @@ const runOf = (kept, n) => { const text = Object.hasOwn(kept, n) ? kept[n] : nul
 const bestRun = n => runOf(runsKept(), n);
 function keepRun(n, text) {
   const run = raceFrom(text); if (!run?.ticks || run.n !== n) return;
-  // Read again at the moment of writing, so a faster run another tab kept meanwhile is not replaced by a slower one.
+  // One synchronous step: the stored map is read here, the new run is compared with the entry in that same value, and
+  // that same value is written back with the entry replaced. Nothing read earlier (the card's "Race your best" label,
+  // another call) takes part, so a faster run another tab kept in the meantime is never replaced by a slower one.
   const kept = runsKept(), was = runOf(kept, n);
-  if (was && was.ticks.at(-1) <= run.ticks.at(-1)) return;
-  writeJson(RUNS_KEY, { ...kept, [n]: text });
+  if (!was || run.ticks.at(-1) < was.ticks.at(-1)) writeJson(RUNS_KEY, { ...kept, [n]: text });
 }
 const versus = (friend, self) => translate(racing?.self ? self : friend);
 let raceLink = '';
@@ -1093,6 +1094,14 @@ const END_GUARD = 400;
 const endReady = () => { const now = performance.now(); return now - benchDown > END_GUARD && now - endShown > END_GUARD; }; // and the card itself has been up that long
 // Try again after a lost run on the slower clocks keeps them (2026-12-15 playtest: it went back to the normal level);
 // "Normal clocks" on the same card goes back. begin() drops the help by itself once the level is cleared.
+// The guard belongs to the card: while it holds, no button on a result card is pressed, whatever it starts (Try again,
+// Next, Slower clocks, Normal clocks, Race your best, and any button added later). Menu, Challenge a friend and the
+// daily's share and save buttons start no run and are exempt.
+const END_FREE = ['toMenu', 'challenge', 'shareDaily', 'downloadDaily'];
+$('end').addEventListener('click', e => {
+  const b = e.target.closest?.('button');
+  if (b && !END_FREE.includes(b.id) && !endReady()) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 $('again').addEventListener('click', () => { if (!endReady()) return; const slow = mode === 'level' && !!s?.assisted && !s.cleared; begin(mode, lvN, slow, racing, slow); });
 $('unassist').addEventListener('click', () => { if (screen === 'end' && mode === 'level' && endReady()) begin('level', lvN, false, racing); });
 $('raceSelf').addEventListener('click', () => {
@@ -1179,10 +1188,11 @@ onLeave(pause);
 // the focus keeps it, so Enter still opens the level the player was on.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || screen !== 'menu' || playing) return;
-  const was = today; refreshDay(); if (today === was) return;
-  const tile = document.activeElement?.closest?.('.lv[data-level]')?.dataset.level;
+  // Also when another tab changed the save meanwhile: Play must name the level it opens. Unchanged day and save: no redraw.
+  const was = today, text = saveText; refreshDay(); syncSave(); if (today === was && saveText === text) return;
+  const at = document.activeElement, tile = at?.closest?.('.lv[data-level]')?.dataset.level, id = at?.id;
   menu();
-  if (tile) document.querySelector(`.lv[data-level="${tile}"]`)?.focus();
+  if (tile) document.querySelector(`.lv[data-level="${tile}"]`)?.focus(); else if (id && document.activeElement !== $(id)) $(id)?.focus();
 });
 addEventListener('keydown', e => {
   if (onControl(e)) return;
