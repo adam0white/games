@@ -249,6 +249,120 @@ async function localizedScreens(page, goto, shot) {
   await capture('tr', 'reduced-motion');
 }
 
+// The polish round of 2026-12-22 (NOTES.md): ways out of dead ends, and what came with them. Every step here failed before its change.
+const fullSave = (stars = {}, more = {}) => ({ v: 1, sound: false, opened: 40, stars: { ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 1, 3])), ...stars }, best: {}, endless: 0, home: 40, album: {}, looks: {}, taught: true, ...more });
+const putSave = (page, value) => page.evaluate(v => { localStorage.setItem('ducklings-save', JSON.stringify(v)); localStorage.setItem('ducklings:hint', '1'); }, value);
+// A card fits: nothing on the shown screen runs past the viewport.
+async function fits(page, what) {
+  const over = await page.evaluate(() => {
+    const el = document.querySelector('.screen.on > div'); if (!el) return 'no card';
+    const r = el.getBoundingClientRect();
+    return r.top < -1 || r.bottom > innerHeight + 1 || r.left < -1 || r.right > innerWidth + 1 || document.querySelector('.screen.on').scrollHeight > innerHeight + 1 ? JSON.stringify([r.top, r.bottom, r.left, r.right, innerWidth, innerHeight]) : '';
+  });
+  assert.equal(over, '', `${what} fits the viewport`);
+}
+async function polish({ page, goto, shot, leave, end, save, name }) {
+  const kept = await save();
+  // 1. The empty nest: she sits in the nest with too few home and birds still waiting. Stage 12, straight for the nest.
+  for (const lang of ['en', 'tr']) {
+    await putSave(page, fullSave());
+    await goto('?level=12&fast=3', lang);
+    await step(`Empty nest (${lang}): start stage 12`, () => tap(page, '#play'));
+    let st = await state(page);
+    assert.equal(st.backCue, null, 'no go-back cue at the start');
+    await finger(page, [['pointerdown', st.nest.sx, Math.max(100, st.nest.sy)]]);
+    for (let i = 0; i < 200 && !(st = await state(page)).home; i++) { await finger(page, [['pointermove', st.nest.sx, Math.max(100, st.nest.sy)]]); await sleep(50); }
+    assert.ok(st.home && st.arrived < st.need, `she reaches the nest with too few home (${st.arrived} of ${st.need}, waiting ${st.lost})`);
+    const t0 = st.t;
+    await until(page, () => window.ducklingsState().backCue !== null, 'the go-back cue', 4000);
+    st = await state(page);
+    assert.ok(st.t - t0 < 2 + .3, `the cue shows within 2 s of coming home (${(st.t - t0).toFixed(2)} s)`);
+    assert.equal(st.guide, lang === 'tr' ? 'Yavrular bekliyor. Geri dön, onları al.' : 'They are waiting. Go back for them.');
+    assert.ok(await page.locator('#backCue').isVisible(), 'the badge over the nest shows');
+    assert.equal(st.over, null, 'the level is still on');
+    if (lang === 'en') await shot('go-back-cue');
+    // Swim out of the nest: the cue goes.
+    await finger(page, [['pointermove', st.mom.sx, st.mom.sy + 220]]);
+    await until(page, () => !window.ducklingsState().home, 'she leaves the nest', 6000);
+    const left = (await state(page)).t;
+    await until(page, () => window.ducklingsState().backCue === null, 'the cue goes when she leaves', 3000);
+    assert.ok((await state(page)).t - left < .5 + .3, 'the cue is gone within half a second of leaving');
+    assert.equal(await page.locator('#backCue').isVisible(), false);
+    await finger(page, [['pointerup', 0, 0]]);
+    await leave();
+  }
+  // A bird far behind her gets its edge mark while the cue shows, whatever the reach of the marks.
+  await step('Empty nest: the bird to go back for is marked when out of view', async () => {
+    await goto('?level=8&fast=3');
+    await tap(page, '#play');
+    let st = await state(page);
+    await finger(page, [['pointerdown', st.nest.sx, Math.max(100, st.nest.sy)]]);
+    for (let i = 0; i < 400 && !(st = await state(page)).home && !st.over; i++) { await finger(page, [['pointermove', st.nest.sx, Math.max(100, st.nest.sy)]]); await sleep(50); }
+    if (st.over) return; // cars may end this try; the rule is covered by stage 12 above
+    await until(page, () => window.ducklingsState().backCue !== null || window.ducklingsState().over, 'the cue or an end', 6000);
+    st = await state(page);
+    if (st.over || st.backCue === null) return;
+    const target = st.waitingDucks.find(d => d.id === st.backCue);
+    if (target.sy > page.viewportSize().height) assert.ok(st.edge.some(m => m.who === 'duck' && m.id === st.backCue), 'an edge mark points at the bird to go back for');
+    await finger(page, [['pointerup', 0, 0]]);
+    await leave();
+  });
+  // The settle ring and the cue never show together: the ring needs the minimum home, the cue needs it missing.
+  await step('No go-back cue while the settle ring fills on stage 4', async () => {
+    await goto('?level=4');
+    await tap(page, '#play');
+    const watch = page.evaluate(() => new Promise(done => { let seen = false; const id = setInterval(() => { const st = window.ducklingsState(); if (st.backCue !== null) seen = true; if (st.over) { clearInterval(id); done(seen); } }, 30); }));
+    await follow(page, ROUTES[4].slice(0, 3));
+    assert.equal(await watch, false, 'the cue never showed on the partial rescue');
+    await until(page, () => window.ducklingsState().screen === 'end', 'end card');
+  });
+  // 1b. The Lake shut by two stars: two stars on every stage up to 32.
+  await step('A shut Lake offers stage 1 for stars', async () => {
+    await putSave(page, fullSave(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 1, i < 32 ? 2 : 0])), { opened: 33 }));
+    await goto('');
+    assert.equal(await page.textContent('#play'), 'Earn stars · stage 1');
+    await page.locator('#chapters button').nth(5).click();
+    assert.equal(await page.textContent('#play'), 'Earn stars · stage 1', 'the Lake tab has the button');
+    assert.match(await page.locator('#gate').getAttribute('aria-label'), /Lake opens with 66 stars; you have 64/);
+    await shot('lake-gate-map');
+    await tap(page, '#play');
+    let st = await state(page);
+    assert.equal(st.stage, 1, 'it starts stage 1');
+    // A stage that holds one or two stars says what the third takes until she has swum three seconds.
+    await until(page, () => window.ducklingsState().starGoal, 'the three-star conditions show before the first touch', 3000);
+    assert.match(await page.locator('#starGoal').getAttribute('aria-label'), /Three stars: bring all 1 home, no hits, no scares/);
+    await shot('star-goal');
+    await leave();
+  });
+  // 1c. After the last nest the menu names the earliest stage under three stars, then the endless pond.
+  await step('After stage 40 the main button names the stage short of stars', async () => {
+    await putSave(page, fullSave({ 7: 2, 31: 1 }));
+    await goto('?fast=4');
+    assert.equal(await page.textContent('#play'), 'Earn stars · stage 31', 'the fewest stars first');
+    await putSave(page, fullSave({ 7: 2 }));
+    await goto('?fast=4');
+    assert.equal(await page.textContent('#play'), 'Earn stars · stage 7');
+    await tap(page, '#play');
+    let st = await state(page);
+    assert.equal(st.stage, 7);
+    await until(page, () => window.ducklingsState().starGoal, 'the three-star conditions on stage 7', 3000);
+    await finger(page, [['pointerdown', st.mom.sx, st.mom.sy + 60]]);
+    await until(page, () => window.ducklingsState().t > 3.2, 'three seconds of swimming');
+    assert.equal((await state(page)).starGoal, false, 'the conditions leave after three seconds');
+    await finger(page, [['pointerup', 0, 0]]);
+    await leave();
+    await putSave(page, fullSave());
+    await goto('?fast=4');
+    assert.equal(await page.textContent('#play'), 'Endless pond', 'with every star the main button is the endless pond');
+    await tap(page, '#play');
+    assert.equal((await state(page)).mode, 'endless');
+    await leave();
+    await page.locator('#chapters button').nth(1).click();
+    assert.match(await page.textContent('#play'), /Play 8/, 'a picked chapter still plays its stage');
+  });
+  await putSave(page, kept);
+}
+
 async function run(name, engine, device, localizationOnly = false) {
   const browser = await engine.launch();
   const context = await browser.newContext({ ...device, locale: 'en-US' });
@@ -303,6 +417,12 @@ async function run(name, engine, device, localizationOnly = false) {
       await localizedScreens(page, goto, shot);
       assert.deepEqual(errors, [], 'page errors');
       console.log(`ok   ${name} (both languages and layouts)`);
+      return true;
+    }
+    if (process.env.POLISH_ONLY) { // a builder's short run: only the 2026-12-22 steps
+      await polish({ page, goto, shot, leave, end, save, name });
+      assert.deepEqual(errors, [], 'page errors');
+      console.log(`ok   ${name} (polish steps only)`);
       return true;
     }
     if (!process.env.VISUAL_ONLY) await page.evaluate(() => localStorage.setItem('hf-lab-send-localhost', '1'));
@@ -727,14 +847,23 @@ async function run(name, engine, device, localizationOnly = false) {
     await end();
     assert.equal(await page.locator('#next').isVisible(), false, 'no way on without the stars');
     assert.match(await page.locator('#starTip .gate').getAttribute('aria-label'), /Marsh opens with 36 stars; you have \d+/);
-    await until(page, () => getComputedStyle(document.querySelector('#endlessNext')).display !== 'none', 'the shut chapter offers the endless pond');
+    // The way out (2026-12-22): the card and the shut chapter's map offer the earliest stage that holds the fewest stars.
+    await until(page, () => getComputedStyle(document.querySelector('#earn')).display !== 'none', 'the shut chapter offers a stage to earn stars on');
+    assert.equal(await page.textContent('#earn'), 'Earn stars · stage 2', 'stage 1 holds three stars, stage 2 none');
+    assert.equal(await page.locator('#endlessNext').isVisible(), false, 'one way on, not two');
+    await assertTargets(page);
     await shot('marsh-gate-card');
-    await tap(page, '#endMenu');
+    await step('The gate card\'s button starts that stage', async () => { await tap(page, '#earn'); assert.equal((await state(page)).stage, 2); await leave(); });
+    assert.equal(await page.textContent('#play'), 'Earn stars · stage 2', 'the menu\'s main button is the way on, not a replay of stage 24');
     await page.locator('#chapters button').nth(4).click();
     assert.equal(await page.locator('#gate').isVisible(), true, 'the shut chapter shows the stars it needs');
     assert.equal(await page.locator('#nodes button:disabled').count(), 8);
-    assert.match(await page.textContent('#play'), /River/, 'the play button names an open stage');
+    assert.equal(await page.textContent('#play'), 'Earn stars · stage 2', 'the shut chapter\'s main button earns stars');
+    await page.locator('#chapters button').nth(3).click();
+    assert.match(await page.textContent('#play'), /Play 24/, 'a chapter the player picks is played as before');
+    await page.locator('#chapters button').nth(4).click();
     await shot('marsh-gate-map');
+    await step('The shut chapter\'s button starts that stage', async () => { await tap(page, '#play'); assert.equal((await state(page)).stage, 2); await leave(); });
     await page.evaluate(old => localStorage.setItem('ducklings-save', JSON.stringify(old)), kept);
 
     // Today's pond: an endless pond laid from the date, with its own best.
@@ -910,6 +1039,7 @@ async function run(name, engine, device, localizationOnly = false) {
       await shot('loss');
     }
 
+    await polish({ page, goto, shot, leave, end, save, name });
     if (name === 'webkit-iphone13' || name === 'chromium-360x640') {
       await localizedScreens(page, goto, shot);
     }

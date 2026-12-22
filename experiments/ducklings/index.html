@@ -60,10 +60,14 @@
   #runStats .icon { width: 16px; height: 16px; }
   .goal { border: 1px dashed #9f7951; border-radius: 7px; padding: 0 4px; }
   .goal.met { border-style: solid; border-color: #72a78a; background: #e1eed6; }
-  #peep, #nestDirection, #padDirection { position: fixed; transform: translateX(-50%); display: flex; align-items: center;
+  #peep, #nestDirection, #padDirection, #backCue { position: fixed; transform: translateX(-50%); display: flex; align-items: center;
     padding: 2px 4px; border-radius: 10px; background: #fff5c8; color: #76501e; border: 1px solid #d99635; pointer-events: none; }
   #nestDirection { top: calc(79px + env(safe-area-inset-top)); }
   #padDirection { top: calc(120px + env(safe-area-inset-top)); }
+  #backCue { gap: 2px; padding: 3px 7px; font-weight: 800; font-size: 14px; background: #fff5c8; border: 2px solid #d9532b; color: #70320a; }
+  #backCue .icon { width: 20px; height: 20px; }
+  #starGoal { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
+  #starGoal .icon { width: 16px; height: 16px; }
   [hidden] { display: none !important; }
   #flockHud.low { background: #ffe1ae; color: #70320a; }
   #lightMeter { display: block; overflow: hidden; border-radius: 6px; background: #e6d9b9; margin-top: 4px; height: 6px; }
@@ -146,7 +150,7 @@
   #endActions button { min-width: 80px; margin: 0; font-size: 15px; }
   #endActions button.main { min-width: 130px; }
   #end #postcard { filter: drop-shadow(0 2px 0 #6eac9566); }
-  #end #next, #end #endlessNext { margin-inline: 0; width: 100%; border-radius: 16px; }
+  #end #next, #end #endlessNext, #end #earn { margin-inline: 0; width: 100%; border-radius: 16px; }
   #endStars { font-size: 2.65em; letter-spacing: .06em; }
   @media (max-height: 690px) {
     #menuArt { height: 92px; width: 240px; }
@@ -195,10 +199,12 @@
 <div id="peep" role="img" hidden></div>
 <div id="nestDirection" role="img" data-i18n-aria="nestAhead" hidden></div>
 <div id="padDirection" role="img" data-i18n-aria="padsRefill" hidden></div>
+<div id="backCue" aria-hidden="true" hidden></div>
 <div id="heartState" role="img" hidden></div>
 <div id="flockHud" hidden>
   <div id="flockCount"></div>
   <div id="runStats"></div>
+  <div id="starGoal" role="img" hidden></div>
   <div id="lightMeter" aria-hidden="true" hidden><div id="lightFill"></div></div>
   <div id="sunRule" role="img" hidden></div>
   <div id="padReward" class="screen-reader" hidden></div>
@@ -236,7 +242,7 @@
   <div id="endLine"></div>
   <div id="starTip"></div>
   <p class="score" id="endScore"></p>
-  <p><button id="next" class="main"></button><button id="endlessNext" class="main" data-i18n="endlessNext" style="display:none"></button></p>
+  <p><button id="next" class="main"></button><button id="earn" class="main" style="display:none"></button><button id="endlessNext" class="main" data-i18n="endlessNext" style="display:none"></button></p>
   <div id="endActions"><button id="again" data-i18n="retry"></button><button id="endMenu" data-i18n="map"></button><button id="endAlbum" hidden></button></div>
 </div></div>
 
@@ -297,6 +303,27 @@ const open = n => (n <= data.opened && gateOk(n)) || n === preview;
 const lastOpen = () => { for (let n = Math.min(LAST_STAGE, Number(data.opened) || 1); n > 1; n--) if (open(n)) return n; return 1; };
 let stage = preview || lastOpen();
 let tab = chapterOf(stage);
+// Ways out of a dead end (2026-12-22). A chapter that waits for stars, and the map after the last nest, name a stage
+// where stars can still be earned: the earliest open stage that holds the fewest, among the stages before `end`.
+const STAR_MAX = LAST_STAGE * 3;
+const starTotal = () => starsBefore(data.stars, LAST_STAGE + 1);
+const heldOn = n => Math.max(0, Math.min(3, Number(data.stars[n]) || 0));
+function earnStage(end = LAST_STAGE + 1) {
+  let pick = 0, low = 3;
+  for (let n = 1; n < end; n++) if (open(n) && heldOn(n) < low) { low = heldOn(n); pick = n; }
+  return pick;
+}
+// The stage the player has reached but cannot play for want of stars, or 0.
+const gated = () => { const n = Number(data.opened) || 1; return n <= LAST_STAGE && !open(n) && !gateOk(n) ? n : 0; };
+// What the menu's main button does. `picked`: the player chose a chapter tab, so the button plays that chapter.
+let picked = false;
+function mainGoal() {
+  if (preview) return { kind: 'stage', n: stage };
+  const g = gated();
+  if (g && (tab === chapterOf(g) || !picked)) { const n = earnStage(CHAPTERS[chapterOf(g)].first); if (n) return { kind: 'earn', n }; }
+  if (!picked && heldOn(LAST_STAGE) > 0) { const n = earnStage(); return n ? { kind: 'earn', n } : { kind: 'endless' }; }
+  return { kind: 'stage', n: stage };
+}
 // The daily pond: one endless pond a day, the same for every player, laid from the date (UTC).
 const today = () => new Date().toISOString().slice(0, 10);
 const dailySeed = day => { let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
@@ -389,7 +416,7 @@ const set = settings('ducklings', {
 let pace = Number(set.get('pace')) || 1;
 const cards = screens(['menu', 'paused', 'end', 'albumCard', 'settingsCard']);
 
-const card = cardKeys(() => screen !== 'end' ? null : ['next', 'endlessNext', 'again'].map($).find(b => b.offsetParent !== null) ?? null);
+const card = cardKeys(() => screen !== 'end' ? null : ['next', 'earn', 'endlessNext', 'again'].map($).find(b => b.offsetParent !== null) ?? null);
 let stale = false; // a resize clears the canvas, and only play draws: the result card then sat over a flat green field (2026-12-15 playtest)
 addEventListener('resize', () => { stale = screen === 'end'; });
 function show(name) {
@@ -397,7 +424,7 @@ function show(name) {
   screen = name; cards(name);
   const play = name === 'play';
   $('flockHud').hidden = $('heartState').hidden = !play;
-  for (const id of ['nestDirection', 'peep', 'padDirection', 'guideLabel']) $(id).hidden = true;
+  for (const id of ['nestDirection', 'peep', 'padDirection', 'guideLabel', 'backCue']) $(id).hidden = true;
   $('pause').style.display = play ? 'grid' : 'none'; $('quack').style.display = play ? 'block' : 'none';
   if (name === 'menu') menu();
 }
@@ -408,7 +435,10 @@ const countText = (key, n) => t(key, { n: number(n) });
 const starCount = n => countText(n === 1 ? 'oneStar' : 'stars', n);
 
 function setPlayLabel() {
-  const chapter = chapterOf(stage);
+  const chapter = chapterOf(stage), goal = mainGoal();
+  $('play').dataset.goal = goal.kind;
+  if (goal.kind === 'earn') { $('play').textContent = countText('earnStars', goal.n); return; }
+  if (goal.kind === 'endless') { $('play').textContent = t('endless'); return; }
   $('play').textContent = chapter === tab
     ? t('play', { n: number(stage), level: levelName(stage) })
     : t('playChapter', { n: number(stage), chapter: chapterName(chapter) });
@@ -454,7 +484,7 @@ function drawMap() {
     button.style.setProperty('--chapter', c.color);
     button.setAttribute('aria-pressed', String(i === tab));
     button.addEventListener('click', () => {
-      tab = i;
+      tab = i; picked = true;
       let candidate = Math.min(data.opened, c.last);
       while (candidate >= c.first && !open(candidate)) candidate--;
       if (candidate >= c.first && chapterOf(stage) !== i) stage = candidate;
@@ -525,7 +555,9 @@ function begin(kind = 'stage') {
   parts = []; ripples = []; disp = new Map(); heads = new Map(); hops = new Map(); runners = []; nestDucks = []; turnLog = [];
   finger = destination = null; keys.clear(); wantQuack = false; trailT = 0; trailShows = 0; shake = 0; flash = 0; recCount = 0; homeGlow = 0; quackShow = 0; hurtT = 0;
   waitTouch = true;
-  caller = null; peepT = 0;
+  caller = null; peepT = 0; backSince = null; backTarget = null;
+  // A stage that already holds one or two stars says what the third takes, until she has swum for three seconds.
+  starGoalOn = !endless && heldOn(stage) > 0 && heldOn(stage) < 3;
   $('quack').hidden = true; $('quack').classList.remove('cue');
   lastTap = touchRing = padGain = null;
   sawCar = false;
@@ -540,6 +572,24 @@ function begin(kind = 'stage') {
   rec.start({ stage: s.stage, mode, ...set.snapshot(), ...mus.snapshot() });
 }
 let dailyDay = null, party = 0, wakeT = 0;
+// The empty nest (2026-12-22): she sits in the nest with too few home, nobody following and birds still waiting. No rule
+// ends that, so after BACK_AFTER game seconds the pond says "go back": a route to the nearest waiting bird, a badge over
+// the nest, the words for a screen reader, and an edge mark for that bird however far it is (drawEdge).
+const BACK_AFTER = 1.2;
+let backSince = null, backTarget = null, starGoalOn = false;
+function watchBack() {
+  const stuck = !s.endless && !s.over && s.home && !s.line.length && s.lost.length > 0 && s.arrived.length < LEVELS[s.stage].need;
+  backSince = stuck ? backSince ?? s.t : null;
+  backTarget = stuck && s.t - backSince >= BACK_AFTER
+    ? s.lost.reduce((a, l) => Math.hypot(l.x - s.mom.x, l.y - s.mom.y) < Math.hypot(a.x - s.mom.x, a.y - s.mom.y) ? l : a) : null;
+  const el = $('backCue');
+  el.hidden = !backTarget;
+  if (!backTarget) return;
+  const down = backTarget.y < s.mom.y, key = lang() + s.lost.length + down;
+  if (el.dataset.key !== key) { el.dataset.key = key; el.innerHTML = icon('waiting') + number(s.lost.length) + icon(down ? 'down' : 'up'); }
+  el.style.left = `${Math.max(40, Math.min(W / dpr - 40, sx(s.nest.x) / dpr))}px`;
+  el.style.top = `${Math.max(inset.top + 92, sy(s.nest.y + NEST_R) / dpr - 40)}px`;
+}
 const note2 = (type, d) => { if (recCount < 150) { recCount++; rec.event(type, d); } };
 
 // The missed ducklings in a row, each with the look it had in the pond; one hiding in the reeds keeps its scared face.
@@ -639,12 +689,20 @@ function finish() {
     tip.append(graphic(t('gateNeed', { need: number(need), held: number(held), chapter: chapterName(chapterOf(s.stage + 1)) }),
       '🔒 ★' + number(held) + ' / ' + number(need), 'stat condition gate'));
   }
+  // The last nest says how many stars the whole trail holds.
+  if (!s.endless && won && s.stage === LAST_STAGE) tip.append(graphic(t('starTotal', { n: number(starTotal()), total: number(STAR_MAX) }),
+    '<span aria-hidden="true">★ ' + number(starTotal()) + ' / ' + number(STAR_MAX) + '</span>', 'stat condition total'));
   $('next').style.display = nextOk ? '' : 'none';
   if (nextOk) $('next').textContent = chapter === chapterOf(s.stage + 1) ? countText('next', s.stage + 1) : t('nextChapterName', { chapter: chapterName(chapterOf(s.stage + 1)) });
   // The last nest opens onto the endless pond instead of a dead end.
-  const onward = !s.endless && won && (s.stage === LAST_STAGE || (s.stage + 1 <= data.opened && !gateOk(s.stage + 1)));
+  // A chapter that waits for stars offers the stage where they are easiest to earn; the last nest opens onto the endless pond.
+  const shut = !s.endless && won && s.stage < LAST_STAGE && s.stage + 1 <= data.opened && !gateOk(s.stage + 1);
+  const earnAt = shut ? earnStage(CHAPTERS[chapterOf(s.stage + 1)].first) : 0;
+  $('earn').style.display = earnAt ? '' : 'none'; $('earn').dataset.stage = earnAt;
+  if (earnAt) $('earn').textContent = countText('earnStars', earnAt);
+  const onward = !s.endless && won && (s.stage === LAST_STAGE || (shut && !earnAt));
   $('endlessNext').style.display = onward ? '' : 'none';
-  $('again').className = nextOk || onward ? '' : 'main';
+  $('again').className = nextOk || onward || earnAt ? '' : 'main';
   if (won) burst(s.nest.x, s.nest.y, 'spark', still ? 8 : 40);
   // A chapter's last nest and the final nest get their own picture, and open the album.
   postcardKind = won && !s.endless ? (s.stage === LAST_STAGE ? 'final' : s.stage === CHAPTERS[chapter].last ? 'chapter' : 'plain') : 'plain';
@@ -771,10 +829,17 @@ $('pauseRetry').addEventListener('click', () => {
   begin(mode);
 });
 $('pauseMenu').addEventListener('click', () => {
+  picked = false;
   if (playing) { endRun('left', { stage: s.stage, arrived: s.arrived.length, collected: s.joins, stars: 0, score: s.score, mode }); playing = false; paused = false; snd.release(); }
   show('menu');
 });
-$('play').addEventListener('click', () => begin('stage'));
+$('play').addEventListener('click', () => {
+  const goal = mainGoal();
+  if (goal.kind === 'endless') { begin('endless'); return; }
+  stage = goal.n; tab = chapterOf(stage);
+  begin('stage');
+});
+$('earn').addEventListener('click', () => { const n = Number($('earn').dataset.stage); if (!n || !open(n)) return; stage = n; tab = chapterOf(n); begin('stage'); });
 $('endless').addEventListener('click', () => begin('endless'));
 $('daily').addEventListener('click', () => begin('daily'));
 $('again').addEventListener('click', () => begin(mode));
@@ -789,6 +854,7 @@ const drawSettings = set.panel($('settingsPanel'), {
 for (const [id, from] of [['settingsOpen', 'menu'], ['settings2', 'paused']]) $(id).addEventListener('click', () => { settingsFrom = from; drawSettings(); show('settingsCard'); });
 $('settingsBack').addEventListener('click', () => show(settingsFrom));
 $('endMenu').addEventListener('click', () => {
+  picked = false;
   if (s.stage && open(s.stage + 1) && s.stage < LAST_STAGE && s.over === 'nest') stage = s.stage + 1;
   tab = chapterOf(stage);
   show('menu');
@@ -1158,7 +1224,7 @@ function drawEdge(now) {
     if (l.flee > 0) continue;
     if (!edgeMark(sx(l.x), sy(l.y), seen, 0)) { known.set(l.id, { x: l.x, y: l.y }); continue; } // in view: no mark, and now known
     const k = known.get(l.id), shown = k && Math.hypot(k.x - l.x, k.y - l.y) < .05;
-    if (l !== calling && inReach(l.y - s.mom.y, s.endless) && (!s.endless || shown)) hidden.push(l);
+    if (l === backTarget || (l !== calling && inReach(l.y - s.mom.y, s.endless) && (!s.endless || shown))) hidden.push(l);
   }
   hidden.sort((a, b) => Math.abs(a.y - s.mom.y) - Math.abs(b.y - s.mom.y));
   hidden.slice(0, 4)
@@ -1303,6 +1369,7 @@ function drawGuide(now) {
   }
   const spec = s.endless ? null : LEVELS[s.stage];
   if (s.endless) {
+    $('backCue').hidden = true;
     const pad = s.checkpoints.find(p => !p.got);
     if (pad && padCueShows(waitTouch, timeLeft(s), s.best, s.mom.y)) {
       const edge = sy(pad.y) < playTop + 34 * dpr;
@@ -1319,6 +1386,13 @@ function drawGuide(now) {
   }
   if (s.stage > 24 || s.hazards.some(h => h.kind === 'weed')) watchIntro(now);
   if (s.stage > 24) drawRoam();
+  watchBack();
+  if (backTarget) {
+    $('quack').classList.remove('cue');
+    showGuideLabel('goBack');
+    drawRoute([s.mom.x, s.mom.y], [[backTarget.x, backTarget.y]], now);
+    return;
+  }
   if (s.stage === 5) {
     drawRoadGuide(now);
     return;
@@ -1475,8 +1549,9 @@ function drawHud(now) {
   const low = s.endless && leftTime <= 10;
   const faster = s.endless && duskRate(s.t) > 1;
   const reward = s.endless && padGain && now - padGain.t0 < 1400 ? padGain : null;
+  const goalRow = starGoalOn && !s.endless && (waitTouch || s.t < 3);
   const key = [lang(), s.stage, s.total, following, waiting, home, s.home, s.hearts, remaining, low, faster,
-    s.score, reward?.add, reward?.scares].join('|');
+    s.score, reward?.add, reward?.scares, goalRow].join('|');
   if (key !== hudKey) {
     hudKey = key;
     $('heartState').setAttribute('aria-label', countText('hearts', s.hearts));
@@ -1501,6 +1576,12 @@ function drawHud(now) {
       stats.replaceChildren(graphic(countText('seconds', remaining), icon('clock') + number(remaining)));
     } else {
       stats.textContent = countText('stage', s.stage);
+    }
+    $('starGoal').hidden = !goalRow;
+    if (goalRow) {
+      $('starGoal').setAttribute('aria-label', countText('starGoal', s.total));
+      $('starGoal').innerHTML = '<span aria-hidden="true">' + number(3) + '★ =</span><span class="stat">' + icon('nest') + number(s.total) + '/' + number(s.total) + '</span>'
+        + '<span class="stat">' + icon('heart') + icon('cross') + '</span><span class="stat">' + icon('scatter') + icon('cross') + '</span>';
     }
     $('flockHud').classList.toggle('low', low);
     $('sunRule').hidden = !s.endless;
@@ -1908,7 +1989,8 @@ window.ducklingsState = () => ({
   nest: s.nest ? { sx: sx(s.nest.x) / dpr, sy: sy(s.nest.y) / dpr } : null,
   lesson: !s.endless ? LEVELS[s.stage].lesson ?? null : null,
   waitingDucks: s.lost.map(l => ({ sx: sx(l.x) / dpr, sy: sy(l.y) / dpr, y: l.y, id: l.id })),
-  edgeBroken,
+  edgeBroken, backCue: backTarget ? backTarget.id : null, guide: $('guideLabel').hidden ? null : $('guideLabel').textContent,
+  starGoal: !$('starGoal').hidden, goal: mainGoal(), starTotal: starTotal(),
   edge: edgeMarks.map(m => ({ who: m.who, id: m.id ?? null, dir: m.dir, x: m.x / dpr, y: m.y / dpr, r: m.r / dpr })),
   opened: data.opened, sound: data.sound, taught: data.taught, hudPeeks, rollCalls,
   playTop: playTop / dpr, intro: intro?.kind ?? null, introRun: [...introRun], met: Object.keys(data.met || {}), postcard: postcardKind,
