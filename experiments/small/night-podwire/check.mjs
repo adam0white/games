@@ -60,6 +60,27 @@ async function step(name, action) {
   assert.equal(pegAt(s, 186, y), -1, 'a press on the drawn wire takes the wire');
   assert.equal(pegAt(s, 180, 304), 0, 'a press on the drawn peg clamps it');
 }
+// 2026-12-22. The beat ring reads the ringing wire, not the held shape: with a full pull held on a ringing plate X the
+// ring still closes when the wire under the winding swings up (it used to stay full while the finger was down).
+{
+  const { create, grab, pull, release, tick, at, BASE, plates } = await import('./sim.js');
+  const { beatOf, cuePose } = await import('./art.js');
+  const level = plates.findIndex(p => p.idea === 'pump') + 1, s = create(level, level * 417);
+  grab(s, 180, BASE + at(s, 180)); pull(s, BASE + 36); release(s);
+  let low = 1, high = 0;
+  for (let n = 0; n < 720; n++) {
+    tick(s);
+    if (n === 60) { assert.ok(grab(s, 180, BASE + at(s, 180))); pull(s, BASE + at(s, 180) + 36); }
+    if (n > 60) { const b = beatOf(s); low = Math.min(low, b); high = Math.max(high, b); }
+  }
+  assert.ok(s.grip && s.grip.depth > 30, 'the pull is still held');
+  assert.ok(low === 0 && high > .5, 'the beat ring opens and closes under a held pull (' + low.toFixed(2) + ' to ' + high.toFixed(2) + ')');
+  // Quaking grass: the drawn finger's let-go is drawn just after the release (the loop used to wrap before it).
+  const q = plates.findIndex(p => p.idea === 'moving') + 1, g = create(q, q * 417);
+  let lifted = 0, pulled = 0;
+  for (let n = 0; n < 240 * 6; n++) { tick(g); const pose = cuePose(g).pose; if (pose?.lifted > 0) lifted++; if (pose?.tug > 0) pulled++; }
+  assert.ok(pulled > 100 && lifted > 100, 'the drawn finger on Quaking grass pulls and then lifts (' + pulled + ', ' + lifted + ' ticks)');
+}
 const boardRect = page => page.evaluate(() => document.querySelector('#board').getBoundingClientRect().toJSON());
 
 async function wakeDisplay(page) {
@@ -738,6 +759,127 @@ try {
       assert.deepEqual((await view(page)).burstAt, [Math.round(other)], 'the burst marks the pod that just opened (first ' + first + ', then ' + other + ')');
     } finally { await browser.close(); }
     console.log('ok   night-podwire bursts mark the pod that opened');
+  }
+  // 2026-12-22 round: the end of a winding, the miss mark, the result against par, the book of plates, options.
+  if (!selected.includes('webkit')) {
+    const browser = await chromium.launch();
+    try {
+      const open = async (bookSave, query = '') => {
+        const context = await browser.newContext(profiles.chromium[1]);
+        await answerLab(context, base);
+        await context.addInitScript(([key, value]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); if (value) localStorage.setItem(key, JSON.stringify(value)); } }, [bookKey, bookSave]);
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + route + query); await ready(page);
+        return { context, page, errors, hand: await finger(page, 'chromium') };
+      };
+      const press = async (page, x, y) => { const p = await wirePoint(page, x, y); await page.mouse.move(p.x, p.y); await page.mouse.down(); };
+      {
+        // Rattlebox (XII): the drawn finger points at the very end of the winding (x 72).
+        const { context, page, errors } = await open({ v: 1, reached: 12, done: false, best: {} });
+        await step('XII: a press 14 units past the winding takes nothing', async () => {
+          await press(page, 58, 250); assert.equal((await view(page)).grip, null); await page.mouse.up();
+        });
+        await step('XII: a press 5 units past the winding takes its end', async () => {
+          await press(page, 67, 250); assert.equal((await view(page)).grip, 8, 'node 8 is x 72'); await page.mouse.up();
+        });
+        assert.deepEqual(errors, []);
+        await context.close();
+      }
+      {
+        // Milkweed (IV): after the far pod opens, a full pull at the wrong place leaves a mark under the near pod and says why.
+        const { context, page, hand } = await open({ v: 1, reached: 4, done: false, best: {} });
+        const settle = () => page.waitForFunction(() => window.podwireView().wire.every(u => u === 0), null, { timeout: 30_000 });
+        await hand.pull(93, 86); await hand.release();
+        await page.waitForFunction(() => window.podwireView().opened === 1, null, { timeout: 20_000 });
+        await settle();
+        await hand.pull(100, 86); await hand.release();
+        await step('IV: a full pull that misses says to move, not to pull farther', () => page.getByText('The crest did not reach. Try another place on the winding.').waitFor({ timeout: 20_000 }));
+        const v = await view(page), shut = v.pods.findIndex(pod => !pod.open);
+        assert.ok(v.reach[shut] > 3 && v.reach[shut] < v.pods[shut].height, 'the miss mark stands below the pod (' + v.reach[shut] + ' of ' + v.pods[shut].height + ')');
+        // Then the far-side pluck, over par: the card says so and offers the plate again.
+        await settle();
+        await hand.pull(267, 86); await hand.release();
+        await step('IV: won over par', () => page.locator('#won.on').waitFor());
+        assert.match(await page.locator('#count').innerText(), /3 plucks · par 2/);
+        assert.match(await page.locator('#verdict').innerText(), /Par is 2/);
+        assert.equal((await view(page)).seal, null, 'no seal over par');
+        await step('IV: Again restarts the same plate', async () => {
+          await page.tap('#again');
+          const again = await view(page);
+          assert.deepEqual([again.level, again.plucks, again.screen], [4, 0, 'play']);
+        });
+        await hand.pull(93, 86); await hand.release();
+        await page.waitForFunction(() => window.podwireView().opened === 1, null, { timeout: 20_000 });
+        await settle();
+        await hand.pull(267, 86); await hand.release();
+        await step('IV: won at par', () => page.locator('#won.on').waitFor());
+        assert.match(await page.locator('#verdict').innerText(), /At par ◆/);
+        assert.equal(await page.locator('#again').isHidden(), true, 'no Again at par');
+        assert.equal((await view(page)).seal, 'par');
+        assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).best[4], bookKey), 2, 'the better result is the best');
+        // The book: every plate, the reached ones open, a tap plays that plate.
+        await step('book opens from the result', async () => {
+          await page.tap('#book');
+          await page.locator('#shelf.on').waitFor();
+          assert.equal(await page.locator('#grid button').count(), 18);
+          assert.equal(await page.locator('#grid button:disabled').count(), 13, 'plates VI on are not reached yet');
+          assert.equal(await page.locator('#grid button[data-level="4"] small').innerText(), '◆');
+          assert.match(await page.locator('#shelf-sum').innerText(), /1 of 18/);
+        });
+        await step('Escape closes the book back to the result', async () => {
+          await page.keyboard.press('Escape');
+          assert.equal((await view(page)).screen, 'won');
+        });
+        await step('a tap in the book plays that plate', async () => {
+          await page.tap('#book'); await page.tap('#grid button[data-level="1"]');
+          const picked = await view(page);
+          assert.deepEqual([picked.level, picked.screen, picked.plucks], [1, 'play', 0]);
+        });
+        // Options: the print is a setting now and stays after a reload; a run's start record carries the options.
+        await page.tap('#pause'); await page.tap('#more summary');
+        await page.locator('#options [data-setting="look"] [data-value="blueprint"]').tap();
+        await page.locator('#options [data-setting="exposure"] [data-value="on"]').tap();
+        assert.equal((await view(page)).look, 'blueprint');
+        await page.reload(); await ready(page);
+        assert.equal((await view(page)).look, 'blueprint', 'the print stays after a reload');
+        assert.equal(await page.evaluate(() => localStorage.getItem('night-podwire:set:exposure')), 'on');
+        const sheet = await page.evaluate(() => { document.querySelector('#pause').click(); const r = document.querySelector('#paused .sheet').getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; });
+        assert.ok(sheet[0] >= 0 && sheet[1] <= sheet[2], 'the pause card fits the screen');
+        await context.close();
+      }
+      {
+        // Turkish at 360 by 740: the result line, the verdict and the buttons stay inside the screen.
+        const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+        await answerLab(context, base);
+        await context.addInitScript(key => localStorage.setItem(key, JSON.stringify({ v: 1, reached: 2, done: false, best: {} })), bookKey);
+        const page = await context.newPage();
+        await page.goto(base + route + '?lang=tr'); await ready(page);
+        const hand = await finger(page, 'chromium');
+        await hand.pull(99, 30); await hand.release();
+        await step('TR: the short wave is said in Turkish', () => page.getByText('Dalga yetişmedi. Daha fazla çek.').waitFor());
+        await page.waitForFunction(() => window.podwireView().wire.every(u => u === 0), null, { timeout: 30_000 });
+        await hand.pull(99, 86); await hand.release();
+        await page.locator('#won.on').waitFor();
+        assert.match(await page.locator('#verdict').innerText(), /Par 1\. Daha az çekişle\?/);
+        assert.ok((await page.locator('#count').boundingBox()).height < 30, 'the result is one line');
+        const out = await page.evaluate(() => [...document.querySelectorAll('#controls *, header *')].filter(el => el.checkVisibility() && (el.getBoundingClientRect().right > innerWidth + .5 || el.getBoundingClientRect().left < -.5)).map(el => el.id || el.tagName));
+        assert.deepEqual(out, [], 'nothing runs off a 360 px screen in Turkish');
+        await context.close();
+      }
+      {
+        // A date the calendar does not have names a real day; and on a day when the drawn gesture opens nothing, no hand is drawn.
+        const { context, page } = await open(null, '?daily&date=2026-02-30');
+        assert.equal((await view(page)).today, '2026-03-02');
+        await page.goto(base + route + '?daily&date=2027-09-11'); await ready(page);
+        assert.equal((await view(page)).cueBad, true, 'the plate gesture opens nothing on 2027-09-11, so it is not drawn');
+        await page.goto(base + route + '?daily&date=2026-12-04'); await ready(page);
+        assert.equal((await view(page)).cueBad, false);
+        await context.close();
+      }
+    } finally { await browser.close(); }
+    console.log('ok   night-podwire 2026-12-22: winding ends, miss mark, par verdict, book, options');
   }
 } finally {
   await new Promise(done => server.close(done));

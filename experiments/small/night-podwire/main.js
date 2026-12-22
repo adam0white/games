@@ -1,6 +1,6 @@
 import { create, grab, pull, release, tick, cancel, fret, heldShape, pitchOf, partials, daily, podX, TICK, plates, PARS, MAX_PULL, COUNT, at, BASE, SPACING } from './sim.js';
 import { draw, backdrop, PEG_REACH, pegAt } from './art.js';
-import { parSteps } from './solve.js';
+import { parSteps, followCue } from './solve.js';
 import { t, lang, setLang, apply, plantName, roman, dateLabel } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { withSrc } from '../../kit/friend.js';
@@ -14,6 +14,7 @@ import { home } from '../../kit/home.js';
 import { playZoom } from '../../kit/zoom.js';
 import { shareLink } from '../../kit/room.js';
 import { askedDay } from '../../kit/seed.js';
+import { settings } from '../../kit/settings.js';
 
 playZoom({ surface: '#board' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
@@ -45,10 +46,32 @@ const days = { v: 1, days: { ...(readDays()?.days || {}) } };
 const audio = sound({ on: () => save.sound, music: { preset: 'flute', bpm: 70, key: 1, volume: 0.7 } });
 let mus = null;
 const query = new URLSearchParams(location.search);
-const look = query.get('look') === 'blueprint' ? 'blueprint' : 'herbarium';
-const today = askedDay(query.get('date'));
-document.documentElement.dataset.look = look;
-document.querySelector('meta[name="theme-color"]').content = look === 'blueprint' ? '#15374b' : '#f5efde';
+// Play recording for the game lab: one run is one plate, from the first pull of the wire to all pods open,
+// a restart, or leaving it for another plate. The daily plate is recorded the same way with mode 'daily'.
+// Opened from the small games' home (?from=small): a way back on the pause card and beside Next plate.
+const rec = home(lab('night-podwire', { lang }), { back: ['#paused .sheet', '#won'], lang });
+mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
+// Options (2026-12-22), each with today's behaviour as its default; none changes a rule of the wire.
+//   look: the print (Blueprint used to be reachable only by ?look=blueprint, which still works for one visit)
+//   impact: 'calm' drops the freeze, slow motion and shake when a pod bursts
+//   exposure: the wildcard, a pale band of everywhere the wire has been since the last pluck
+const set = settings('night-podwire', {
+  look: { values: ['herbarium', 'blueprint'], def: 'herbarium' },
+  impact: { values: ['full', 'calm'], def: 'full' },
+  exposure: { values: ['off', 'on'], def: 'off' },
+}, { rec });
+let look = query.get('look') === 'blueprint' ? 'blueprint' : set.get('look');
+// A date the calendar does not have (?date=2026-02-30) names a real day (2 March): use that day's own key, so it
+// cannot keep a second result for the same plate (lab-6tw5 F7).
+const asked = new Date(askedDay(query.get('date')) + 'T00:00:00Z');
+const today = Number.isFinite(asked.getTime()) ? asked.toISOString().slice(0, 10) : askedDay(null);
+let burstInk;
+function applyLook() {
+  document.documentElement.dataset.look = look;
+  document.querySelector('meta[name="theme-color"]').content = look === 'blueprint' ? '#15374b' : '#f5efde';
+  burstInk = look === 'blueprint' ? '#f3d9a0' : '#b0612f';
+}
+applyLook();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let state, screen, mode = 'plates', pointer = null, last = 0, carry = 0, knownOpened = 0, winTime = null;
 // Feel, drawn and felt only (the wire's rules never see it): a short freeze when a pod bursts, slow motion as the
@@ -57,16 +80,48 @@ let state, screen, mode = 'plates', pointer = null, last = 0, carry = 0, knownOp
 let freeze = 0, slow = 0, shake = 0, bursts = [], pullStep = 0;
 // Chrome ignores (and logs) vibrate before the page's first completed tap; skip it until then.
 const buzz = pattern => { if (!reduced.matches && save.sound && navigator.userActivation?.hasBeenActive !== false) try { navigator.vibrate?.(pattern); } catch {} };
-const burstInk = look === 'blueprint' ? '#f3d9a0' : '#b0612f';
 let lastPluck = -Infinity, trail = [], frameCount = 0, parJob = null, dayPar = null;
+// Since the last pluck: the highest the wire stood under each pod (the chalk tick a miss leaves) and everywhere the
+// wire has been (the long-exposure band). Drawn only; the wire's rules never see them.
+let reach = [], envelope = null, missDepth = 0, firstRelease = null, cueBad = false, stamp = null, practice = false, shelfFrom = null;
+const EDGE = 9; // board units a press may land past the end of a winding and still take it
+function sample() {
+  if (!state.ringing) return;
+  state.pods.forEach((pod, k) => {
+    if (pod.open || pod.type === 'tuned') return;
+    const x = podX(state, pod), r = -at(state, x);
+    if (!reach[k] || r > reach[k].reach) reach[k] = { x, reach: r };
+  });
+  if (envelope) for (let i = 0; i < COUNT; i++) {
+    const u = state.u[i];
+    if (u < envelope.lo[i]) envelope.lo[i] = u;
+    if (u > envelope.hi[i]) envelope.hi[i] = u;
+  }
+}
+function freshMarks() {
+  reach = state.pods.map(() => null);
+  envelope = { lo: Array(COUNT).fill(0), hi: Array(COUNT).fill(0) };
+}
+// Why the last pluck opened nothing, in the order a player can act on it: depth, then timing, then place.
+function missCause() {
+  if (missDepth < (state.maxPull ?? MAX_PULL) * .9) return 'short';
+  const shut = state.pods.filter(pod => !pod.open);
+  if (shut.some(pod => pod.type === 'double')) return 'missDouble';
+  if (state.live) return 'missBeat';
+  if (shut.some(pod => pod.swing)) return 'missTime';
+  if (shut.every(pod => pod.type === 'tuned')) return 'missTuned';
+  const near = Math.max(...state.pods.map((pod, k) => pod.open || pod.type === 'tuned' ? 0 : (reach[k]?.reach || 0) / pod.height));
+  return near >= .85 ? 'missNear' : 'missPlace';
+}
 const burstSeen = new WeakSet();
 let burstAt = [];
 const card = cardKeys(() => screen === 'won' ? $('next') : null);
-const show = screens(['paused', 'won'], name => {
+const show = screens(['paused', 'won', 'shelf'], name => {
   if (name === 'won' && screen !== 'won') card.shown();
   screen = name;
   $('pause').disabled = name !== 'play';
-  $('folio').inert = name === 'paused';
+  $('folio').inert = name === 'paused' || name === 'shelf';
+  $('shelf').hidden = name !== 'shelf';
   $('paused').hidden = name !== 'paused'; // kit/keys.js checks for open modal dialogs before returning focus
   keyTip.el.hidden = name !== 'play';
 });
@@ -104,9 +159,15 @@ function resultLine() {
 }
 function updateFooter() {
   const n = state.pods.length;
-  $('count').textContent = screen === 'won'
-    ? (mode === 'plates' && state.level === TOTAL && book.done ? t('collected') : resultLine())
-    : t(n === 1 ? 'podsOne' : 'podsOther', { n: knownOpened, total: n });
+  $('count').textContent = screen === 'won' ? resultLine() : t(n === 1 ? 'podsOne' : 'podsOther', { n: knownOpened, total: n });
+  // Under the result: how it stands against par and, when it is over, a way to play the plate again at once.
+  const par = parOf(), won = screen === 'won', counted = won && !practice && par != null;
+  const key = !counted ? '' : state.plucks < par ? 'underPar' : state.plucks === par ? 'atPar' : 'overPar';
+  const lines = [key ? t(key, { par }) : '', won && mode === 'plates' && state.level === TOTAL && book.done ? t('collected') : ''];
+  $('verdict').textContent = lines.filter(Boolean).join(' · ');
+  $('verdict').className = key && key !== 'overPar' ? 'good' : '';
+  $('again').hidden = !(won && mode === 'plates' && key === 'overPar');
+  if (mode === 'plates' && state.level < TOTAL) $('next').textContent = t($('again').hidden ? 'next' : 'nextShort'); // room for Again at 360 px
   $('marks').hidden = mode === 'daily';
   [...$('marks').children].forEach((mark, i) => {
     const level = i + 1, best = book.best[level];
@@ -135,17 +196,14 @@ function updateHeading() {
   $('sound').textContent = save.sound ? t('soundOn') : t('soundOff'); mus?.draw();
   document.title = t('brand');
 }
-// Play recording for the game lab: one run is one plate, from the first pull of the wire to all pods open,
-// a restart, or leaving it for another plate. The daily plate is recorded the same way with mode 'daily'.
-// Opened from the small games' home (?from=small): a way back on the pause card and beside Next plate.
-const rec = home(lab('night-podwire', { lang }), { back: ['#paused .sheet', '#won'], lang });
-mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let running = false;
 function recEnd(outcome) {
   if (!running) return;
   running = false;
   rec.end(outcome, { plate: state.level, plucks: state.plucks, opened: knownOpened, pods: state.pods.length,
-    secs: Math.round(state.time * 10) / 10, mode, par: parOf() });
+    secs: Math.round(state.time * 10) / 10, mode, par: parOf(),
+    // `secs` counts the idle time before the first pluck too; this counts from the first release (lab-6tw5 F16).
+    playSecs: firstRelease === null ? 0 : Math.round((state.time - firstRelease) * 10) / 10 });
 }
 function start(level, which = 'plates') {
   recEnd('quit');
@@ -156,10 +214,14 @@ function start(level, which = 'plates') {
     state = create(d.level, d.seed, { spread: d.spread });
     dayPar = Number.isInteger(days.days[today]?.par) ? days.days[today].par : null;
     parJob = dayPar === null ? parSteps(d.level, d.seed, { spread: d.spread }) : null;
+    // A daily board moves the pods. On a day when the plate's drawn gesture opens nothing there (2027-09-11 is one),
+    // no hand is better than a wrong one (lab-6tw5 F8).
+    cueBad = followCue(create(d.level, d.seed, { spread: d.spread })) === 0;
   } else {
     state = create(level, level * 417);
-    parJob = null;
+    parJob = null; cueBad = false;
   }
+  freshMarks(); firstRelease = null; stamp = null; practice = false;
   pointer = null; last = 0; carry = 0; knownOpened = 0; winTime = null;
   showFeedback('');
   lastPluck = -Infinity; trail = []; freeze = slow = shake = 0; bursts = [];
@@ -185,6 +247,42 @@ function resume() {
   last = 0; audio.release(); show('play');
   board.focus({ preventScroll: true }); // the keys need the board (2026-12-15: they died after a pause)
 }
+// The book of plates: every plate reached, its best against par, and a tap to play it again.
+function drawShelf() {
+  const grid = $('grid');
+  grid.textContent = '';
+  let good = 0;
+  for (let level = 1; level <= TOTAL; level++) {
+    const best = book.best[level], par = PARS[level - 1], open = level <= book.reached || book.done;
+    if (best && best <= par) good++;
+    const b = document.createElement('button'), mark = document.createElement('small');
+    b.type = 'button'; b.dataset.level = level; b.disabled = !open;
+    b.className = (best ? 'done' : '') + (mode === 'plates' && level === state.level ? ' now' : '');
+    mark.textContent = !best ? '' : best < par ? '◆◆' : best === par ? '◆' : best + '/' + par;
+    b.append(roman(level), mark);
+    b.setAttribute('aria-label', t(best ? 'bookPlateBest' : open ? 'bookPlate' : 'bookLocked', { n: roman(level), name: plantName(level), best, par }));
+    b.onclick = () => { start(level); board.focus({ preventScroll: true }); };
+    grid.append(b);
+  }
+  $('shelf-sum').textContent = t('bookSum', { n: good, total: TOTAL });
+  $('shelf-key').textContent = t('bookKey');
+}
+function openShelf() {
+  if (screen !== 'play' && screen !== 'won') return;
+  shelfFrom = screen;
+  if (screen === 'play') { abandonGrip(); audio.hold(); }
+  drawShelf(); show('shelf');
+  ($('grid').querySelector('.now') || $('shelf-close')).focus({ preventScroll: true });
+}
+function closeShelf() {
+  if (screen !== 'shelf') return;
+  if (shelfFrom === 'won') { last = 0; audio.release(); show('won'); } else resume();
+}
+$('book').onclick = openShelf;
+$('marks').onclick = openShelf;
+$('shelf-close').onclick = closeShelf;
+$('shelf').onclick = e => { if (e.target === $('shelf')) closeShelf(); };
+$('again').onclick = () => start(state.level, mode);
 $('pause').onclick = pause;
 $('resume').onclick = resume;
 $('retry').onclick = () => start(state.level, mode);
@@ -194,7 +292,7 @@ $('next').onclick = () => {
   else start(state.level % TOTAL + 1);
 };
 $('today').onclick = () => {
-  if (screen === 'paused') return;
+  if (screen === 'paused' || screen === 'shelf') return;
   if (mode === 'daily') start(book.done ? TOTAL : book.reached);
   else start(1, 'daily');
 };
@@ -205,7 +303,7 @@ $('sound').onclick = () => {
 };
 $('lang').onclick = () => {
   setLang(lang() === 'tr' ? 'en' : 'tr');
-  apply(); keyTip.update(); updateHeading(); updateFooter();
+  apply(); keyTip.update(); updateHeading(); updateFooter(); drawOptions();
   if (feedback) showFeedback(feedback);
 };
 $('share').onclick = async () => {
@@ -225,7 +323,7 @@ new ResizeObserver(() => { if (pointer !== KEY) abandonGrip(); }).observe(board)
 addEventListener('keydown', e => {
   if (isPauseKey(e) && !e.repeat) {
     if (e.key === 'Escape' && pointer === KEY) { abandonGrip(); return; }
-    if (screen === 'paused') resume(); else pause();
+    if (screen === 'shelf') closeShelf(); else if (screen === 'paused') resume(); else pause();
   } else if (!isPauseKey(e)) keyWire(e);
 });
 // Keys: Left and Right move a ring along the wire, Enter or Space takes the wire there, Down and Up set how far it is
@@ -287,7 +385,11 @@ board.addEventListener('pointerdown', e => {
     }
     return;
   }
-  if (!grab(state, x, y)) return;
+  // A thumb that lands just past the end of a winding still takes it there (Rattlebox's drawn finger points at the
+  // very end of its winding, where a press one pixel out used to do nothing and say nothing).
+  let gx = x;
+  if (!state.zones.some(([a, b]) => x >= a && x <= b)) gx = state.zones.flat().find(end => Math.abs(x - end) <= EDGE) ?? x;
+  if (!grab(state, gx, y)) return;
   showFeedback('');
   pullStep = 0; buzz(6);
   pointer = e.pointerId; board.setPointerCapture(pointer); audio.unlock();
@@ -331,8 +433,10 @@ function letGo() {
   pointer = null;
   if (release(state)) {
     showFeedback('');
-    pendingMiss = depth < (state.maxPull ?? MAX_PULL) ? 'short' : 'miss';
+    pendingMiss = 'miss'; missDepth = depth; // the line is chosen when it is shown, from what the wave then did
     lastPluck = state.time;
+    firstRelease ??= state.time;
+    freshMarks();
     pluckSound(index, depth);
     buzz(Math.round(10 + depth / MAX_PULL * 22));
   } else if (byKey) showFeedback('cancelled');
@@ -371,18 +475,26 @@ function won() {
     days.days[today] = { plucks: state.plucks, par: dayPar };
   } else {
     store();
+    practice = true;
     if (!$('status').textContent) $('status').textContent = t('practice'); // a replay of today's plate is practice
     return;
   }
   store();
+  // A seal pressed on the plate and three notes of the wire, for a result at or under par.
+  const par = parOf();
+  if (par != null && state.plucks <= par) {
+    stamp = { at: performance.now(), under: state.plucks < par };
+    const open = pitchOf(state, (COUNT - 1) >> 1).freq;
+    (stamp.under ? [4, 5, 6, 8] : [4, 5, 6]).forEach((h, k) => setTimeout(() => { if (screen !== 'paused') audio.tone(open * h, .5, .045, 'sine'); }, 520 + k * 110));
+  }
 }
 function frame(now) {
   const began = performance.now();
-  if (screen !== 'paused') {
+  if (screen !== 'paused' && screen !== 'shelf') {
     const dt = last ? Math.min(.1, (now - last) / 1000) : 0;
     if (freeze > 0) freeze -= dt;
     else { carry += slow > 0 ? dt * .3 : dt; slow -= dt; }
-    while (carry >= TICK) { tick(state); carry -= TICK; }
+    while (carry >= TICK) { tick(state); sample(); carry -= TICK; }
     shake = Math.max(0, shake - dt * 6);
     for (const b of bursts) b.age += dt;
     bursts = bursts.filter(b => b.age < .5);
@@ -396,7 +508,7 @@ function frame(now) {
       const pod = fresh.at(-1) ?? opened.at(-1);
       popSound(pod, knownOpened);
       if (!reduced.matches) {
-        freeze = final ? .11 : .06; slow = final ? .5 : 0; shake = final ? 1 : .6;
+        if (set.get('impact') === 'full') { freeze = final ? .11 : .06; slow = final ? .5 : 0; shake = final ? 1 : .6; }
         burstAt = fresh.map(p => Math.round(podX(state, p)));
         for (const p of fresh) bursts.push({ x: podX(state, p), y: 250 - (p.type === 'tuned' ? 66 : p.height) - 26, age: 0, big: final }); // the husk's middle (art.js hang + half a pod)
       }
@@ -404,11 +516,12 @@ function frame(now) {
       updateFooter();
     } else if (pendingMiss && state.time - lastPluck >= (state.rich ? 2.8 : 1)) {
       // One crossing on I–VI takes 0.78 s. Give slower reflections until the hand returns.
-      showFeedback(pendingMiss);
+      showFeedback(missCause());
+      audio.tone(70, .16, .05, 'sine'); // a dull knock: nothing opened
     }
     if (!running && winTime === null && state.plucks > 0 && screen === 'play') {
       running = true;
-      rec.start({ ...mus.snapshot(), plate: state.level, pods: state.pods.length, mode, v: 'a' });
+      rec.start({ ...mus.snapshot(), ...set.snapshot(), plate: state.level, pods: state.pods.length, mode, v: 'a' });
     }
     if (state.won && winTime === null) won();
     if (state.won && screen === 'play' && state.time - winTime >= .65) {
@@ -431,7 +544,9 @@ function frame(now) {
   if (board.width !== w || board.height !== h) { board.width = w; board.height = h; }
   const jolt = shake * shake * 3 * w / 360;
   ctx.setTransform(w / 360, 0, 0, h / 380, jolt * Math.sin(now * .09), jolt * Math.cos(now * .113));
-  draw(ctx, state, { look, cue: inWorldCue(), reduced: reduced.matches, wire: heldShape(state), trail });
+  draw(ctx, state, { look, cue: inWorldCue() && !cueBad, reduced: reduced.matches, wire: heldShape(state), trail,
+    marks: state.plucks && !state.won ? reach : null, exposure: set.get('exposure') === 'on' && state.plucks ? envelope : null });
+  if (stamp && screen === 'won') seal(now);
   if (screen === 'play' && keyFocus(board) && keyX !== null) ring(ctx, keyX, BASE + at(state, keyX), pointer === KEY ? 7 : 11);
   for (const b of bursts) {
     const k = b.age / .5, r = (b.big ? 12 : 8) + k * (b.big ? 90 : 55);
@@ -443,6 +558,7 @@ function frame(now) {
     }
     ctx.restore();
   }
+  // (the seal is drawn by seal() above)
   // Today's par is worked out by the look-ahead player a little at a time, inside what is left of the frame.
   if (parJob) {
     let r;
@@ -456,12 +572,33 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+// The seal: a pressed ring with one diamond for par and two for under par. It lands with a small overshoot.
+function seal(now) {
+  const age = (now - stamp.at) / 1000 - .35;
+  if (age < 0) return;
+  const k = reduced.matches ? 1 : Math.min(1, age / .22), size = 1 + (1 - k) * 1.4;
+  ctx.save();
+  ctx.translate(52, 50); ctx.rotate(-.21); ctx.scale(size, size);
+  ctx.globalAlpha = .25 + .65 * k; ctx.strokeStyle = burstInk; ctx.fillStyle = burstInk;
+  ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = .9; ctx.beginPath(); ctx.arc(0, 0, 19.5, 0, Math.PI * 2); ctx.stroke();
+  for (const x of stamp.under ? [-7.5, 7.5] : [0]) {
+    ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x + 6.5, 0); ctx.lineTo(x, 9); ctx.lineTo(x - 6.5, 0); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+const drawOptions = set.panel($('options'), {
+  label: id => t('opt_' + id), name: (id, v) => t('opt_' + id + '_' + v),
+  what: id => id === 'exposure' ? t('opt_exposure_what') : null,
+  onChange: (id, v) => { if (id === 'look') { look = v; applyLook(); } },
+});
 requestAnimationFrame(frame);
 window.podwireView = () => ({
   level: state.level, screen, mode, grip: state.grip?.i ?? null, opened: knownOpened, total: state.pods.length,
   plucks: state.plucks, time: state.time, cue: inWorldCue(), sound: save.sound, wire: state.u.slice(),
   pods: state.pods.map(({ x, height, open, type }) => ({ x, height, open, type })), zones: state.zones.map(z => [...z]),
   frets: (state.frets || []).map(f => ({ x: nodeX(f.i), on: f.on })), par: parOf(), today, lang: lang(), burstAt: [...burstAt],
+  reach: reach.map(m => m ? Math.round(m.reach * 10) / 10 : null), cueBad, look, seal: stamp ? (stamp.under ? 'under' : 'par') : null,
 });
 
 // The notice is under the plate from the first moment (this page has no start card); the switch is on the pause card.
