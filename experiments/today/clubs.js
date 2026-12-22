@@ -3,7 +3,7 @@
 // (owner rule, 2026-11-30: social play yes, compulsion loops no). Opening /today/?club=CODE shows that club's name with a
 // Join button (2026-12-01); only a tap joins, and Join or Not now drops the parameter. Names arrive cleaned by the server
 // and still go in as text only.
-import { clubs, makeClub, joinClub, leaveClub, readClub, clubLink, clubFromLink, CLUB_MAX, CLUB_NAME } from '../kit/club.js';
+import { clubs, makeClub, joinClub, leaveClub, retryClubCleanup, readClub, clubLink, clubFromLink, CLUB_MAX, CLUB_NAME } from '../kit/club.js';
 import { shareLink } from '../kit/room.js';
 import { el, scoreText, scoreRefresh, onScoreReturn } from './pulse.js';
 
@@ -48,7 +48,7 @@ export function renderInvite(doc, invite, { t }) {
 
 export function startClubs({ doc = document, t, num, where = location, onChange = () => {} }) {
   const $ = id => doc.getElementById(id);
-  let infos = {}, note = '', noteCode = '', joining = clubFromLink(where), invite = null, busy = false;
+  let infos = {}, note = '', noteCode = '', joining = clubFromLink(where), invite = null, busy = null;
   // Leave takes a second tap: the first turns the button into "Tap again to leave" for this club only (no dialog). It
   // turns back when focus leaves it, after a few seconds, or on any other club action.
   let armed = '', disarm = 0;
@@ -57,6 +57,22 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     clearTimeout(disarm); armed = '';
     for (const b of $('clubs')?.querySelectorAll('.club-leave.armed') ?? []) { b.classList.remove('armed'); b.textContent = t('clubLeave'); }
   };
+  // The saved membership remains intact until Leave succeeds. A stale tab may retry only its original seat.
+  const departures = new Map();
+  async function finishLeave(club) {
+    departures.set(club.c, club);
+    const out = await leaveClub(club.c, { key: club.k });
+    if (out.ok) {
+      departures.delete(club.c);
+      delete infos[club.c];
+      note = t('clubLeft', { name: club.n }); noteCode = '';
+    } else {
+      note = out.error === 'busy' ? t('clubBusy') : doc.documentElement.lang === 'tr'
+        ? 'Ayrılma işlemi tamamlanmadı. Bağlantı geri geldiğinde yeniden denemek için bu sayfayı açık tut.'
+        : 'Leave is pending. Keep this page open to retry when you reconnect.';
+      noteCode = club.c;
+    }
+  }
   const state = () => ({ clubs: clubs().map(x => ({ code: x.c, name: x.n, members: infos[x.c]?.members ?? null, rows: infos[x.c]?.rows?.length ?? null, error: infos[x.c]?.error ?? null })), note, joining, invite, armed });
 
   function draw() {
@@ -86,7 +102,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
           // The label changes in place, so the focus (and a keyboard's second press) stays on this button.
           unarm(); armed = club.c; leave.textContent = t('clubLeaveSure'); leave.classList.add('armed'); disarm = setTimeout(calm, LEAVE_WAIT); return;
         }
-        unarm(); busy = true; await leaveClub(club.c); delete infos[club.c]; note = t('clubLeft', { name: club.n }); noteCode = ''; busy = false; draw(); onChange();
+        unarm(); busy = finishLeave(club); await busy; busy = null; draw(); onChange();
       });
       tools.append(invite, leave); card.append(tools);
       if (noteCode === club.c && note) { const p = el(doc, 'p', 'club-note', note); card.append(p); }
@@ -116,7 +132,17 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     draw(); onChange();
   });
   const refresh = () => load(clubs().map(c => c.c));
-  onScoreReturn(doc, refresh);
+  onScoreReturn(doc, async () => {
+    // The connection can return before the failed request settles.
+    if (busy) await busy;
+    await retryClubCleanup();
+    if (!busy && departures.size) {
+      busy = Promise.all([...departures.values()].map(finishLeave));
+      await busy;
+      busy = null;
+    }
+    await refresh();
+  });
 
   function dropLink() { const url = new URL(where.href); url.searchParams.delete('club'); history.replaceState(history.state, '', url); }
   // A link: show the club's name and ask. A club this device is in already, or one that is gone, needs no question.
@@ -130,10 +156,11 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
   }
 
   async function join(code) {
-    if (busy) return; busy = true; unarm();
+    if (busy) return; unarm();
     dropLink();
-    const out = await joinClub(code);
-    busy = false; joining = ''; invite = null;
+    busy = joinClub(code, { name: invite.name });
+    const out = await busy;
+    busy = null; joining = ''; invite = null;
     note = out.error ? t(out.error === 'full' ? 'clubFull' : out.error === 'none' ? 'clubNoSuch' : out.error === 'max' ? 'clubTooMany' : 'clubJoinOff') : t('clubJoined', { name: out.name });
     noteCode = '';
     await refresh();
@@ -143,9 +170,10 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     e.preventDefault(); if (busy) return; unarm();
     const name = $('clubName').value.trim();
     if (!name) { $('clubName').focus(); return; }
-    busy = true; $('clubMakeGo').disabled = true;
-    const out = await makeClub(name);
-    busy = false; $('clubMakeGo').disabled = false;
+    $('clubMakeGo').disabled = true;
+    busy = makeClub(name);
+    const out = await busy;
+    busy = null; $('clubMakeGo').disabled = false;
     if (out.error) { note = t(out.error === 'max' ? 'clubTooMany' : out.error === 'busy' ? 'clubBusy' : 'clubMakeOff'); noteCode = ''; draw(); return; }
     $('clubName').value = '';
     note = t('clubMade'); noteCode = out.code;

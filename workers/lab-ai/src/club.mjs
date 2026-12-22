@@ -1,4 +1,7 @@
 // Friends' clubs (2026-11-30): a small private board for a group of friends on a daily game, shared by link. No account.
+//   POST /lab-api/club/create      { name, k }                   same key returns the same club
+//   POST /lab-api/club/access      { code } plus optional join or leave (member key)
+//   Cached pages still use the following three routes for one release:
 //   POST /lab-api/club/new         { name, k }                   make a club; answers { code, name }
 //   GET  /lab-api/club/<CODE>                                    { name, members, day, rows: [{ g, n, s }] }: today's scores
 //   POST /lab-api/club/<CODE>      { join: k } | { leave: k }    join or leave on this device
@@ -49,7 +52,13 @@ export const clubName = v => {
 export function validateClub(kind, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const keys = Object.keys(body), only = (...f) => keys.length === f.length && f.every(k => Object.hasOwn(body, k));
-  if (kind === 'new') return only('name', 'k') && typeof body.name === 'string' && goodKey(body.k) ? { name: clubName(body.name), k: body.k } : null;
+  if (kind === 'access' && goodCode(body.code)) {
+    if (only('code')) return { code: body.code };
+    if (only('code', 'join') && goodKey(body.join)) return { code: body.code, join: body.join };
+    if (only('code', 'leave') && goodKey(body.leave)) return { code: body.code, leave: body.leave };
+    return null;
+  }
+  if (kind === 'new' || kind === 'create') return only('name', 'k') && typeof body.name === 'string' && goodKey(body.k) ? { name: clubName(body.name), k: body.k } : null;
   if (kind === 'code') {
     if (only('join') && goodKey(body.join)) return { join: body.join };
     if (only('leave') && goodKey(body.leave)) return { leave: body.leave };
@@ -190,59 +199,82 @@ const json = (status, body, origin) => new Response(JSON.stringify(body), {
   status,
   headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(originAllowed(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}) },
 });
-const cacheKey = (code, day) => new Request(`https://games-lab-ai.cache/club/v${CLUB.cacheVersion}/${code}/${day}`);
+const digest = async value => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+async function cacheKey(code, day) {
+  const hash = Array.from(await digest(code), b => b.toString(16).padStart(2, '0')).join('');
+  return new Request(`https://games-lab-ai.cache/club/v${CLUB.cacheVersion}/${hash}/${day}`);
+}
 export const clubObject = (env, code) => env.BOARD.get(env.BOARD.idFromName(`club:${code}`));
 const limited = async (env, name, key) => { try { return !(await env[name].limit({ key })).success; } catch (error) { console.error('limiter', error); return true; } };
 
 // deps.cache is a Cache (caches.default in the Worker); deps.now is a clock for the tests.
 export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = {}) {
   const url = new URL(request.url), origin = request.headers.get('Origin');
-  const m = /^\/lab-api\/club\/(new|score|remove|[A-Z0-9]{8})$/.exec(url.pathname);
-  const kind = m ? (['new', 'score', 'remove'].includes(m[1]) ? m[1] : 'code') : null, code = kind === 'code' ? m[1] : null;
+  const m = /^\/lab-api\/club\/(new|create|access|score|remove|[A-Z0-9]{8})$/.exec(url.pathname);
+  let kind = m ? (['new', 'create', 'access', 'score', 'remove'].includes(m[1]) ? m[1] : 'code') : null, code = kind === 'code' ? m[1] : null;
   if (!kind || (code && !goodCode(code))) return json(404, { error: 'not found' }, origin);
   if (origin ? !originAllowed(origin) : request.method !== 'GET') return json(403, { error: 'origin' }, null);
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
   }
   const now = deps.now ? deps.now() : Date.now(), day = utcDay(now), cache = deps.cache, ip = clientKey(request);
-  const forget = codes => { if (cache) for (const c of codes) ctx.waitUntil(cache.delete(cacheKey(c, day))); };
+  const forget = codes => { if (cache) for (const c of codes) ctx.waitUntil(cacheKey(c, day).then(key => cache.delete(key))); };
 
-  if (request.method === 'GET') {
-    if (!code) return json(405, { error: 'method' }, origin);
-    if (cache) { const hit = await cache.match(cacheKey(code, day)); if (hit) return json(200, await hit.json(), origin); }
+  let q;
+  if (request.method === 'POST') {
+    if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return json(400, { error: 'type' }, origin);
+    if (Number(request.headers.get('Content-Length') || 0) > CLUB.body) return json(413, { error: 'size' }, origin);
+    let text;
+    try { text = await readCapped(request, CLUB.body); } catch { return json(400, { error: 'body' }, origin); }
+    if (text === null || text.length > CLUB.body) return json(413, { error: 'size' }, origin);
+    let body;
+    try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
+    q = validateClub(kind, body);
+    if (!q) return json(400, { error: 'fields' }, origin);
+    if (kind === 'access') {
+      code = q.code;
+      kind = q.join || q.leave ? 'code' : 'read';
+    }
+  } else if (request.method === 'GET' && code) kind = 'read';
+  else return json(405, { error: 'method' }, origin);
+
+  if (kind === 'read') {
+    const key = cache && await cacheKey(code, day);
+    if (cache) { const hit = await cache.match(key); if (hit) return json(200, await hit.json(), origin); }
     // A miss reaches the object, so misses are limited per address: guessing codes costs one try each, at TABLE_JOIN's pace.
     if (await limited(env, 'TABLE_JOIN', `clubread:${ip}`)) return json(429, { error: 'busy' }, origin);
     let out;
     try { out = await clubObject(env, code).clubRead(day); } catch (error) { console.error(error); return json(503, { error: 'club' }, origin); }
     if (!out.ok) return json(404, { error: 'none' }, origin);
     const body = { name: out.name, members: out.members, day, rows: out.rows };
-    if (cache) ctx.waitUntil(cache.put(cacheKey(code, day), new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${CLUB.cacheSeconds}` } })));
+    if (cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${CLUB.cacheSeconds}` } })));
     return json(200, body, origin);
   }
-  if (request.method !== 'POST') return json(405, { error: 'method' }, origin);
-  if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return json(400, { error: 'type' }, origin);
-  if (Number(request.headers.get('Content-Length') || 0) > CLUB.body) return json(413, { error: 'size' }, origin);
-  let text;
-  try { text = await readCapped(request, CLUB.body); } catch { return json(400, { error: 'body' }, origin); }
-  if (text === null || text.length > CLUB.body) return json(413, { error: 'size' }, origin);
-  let body;
-  try { body = JSON.parse(text); } catch { return json(400, { error: 'json' }, origin); }
-  const q = validateClub(kind, body);
-  if (!q) return json(400, { error: 'fields' }, origin);
   // The same per-address limit as the boards, under its own keys. The address is the limiter's key only; it is not stored.
-  if (await limited(env, 'PER_IP', `club${kind === 'new' ? 'new' : ''}:${ip}`)) return json(429, { error: 'busy' }, origin);
+  const making = kind === 'new' || kind === 'create';
+  if (await limited(env, 'PER_IP', `club${making ? 'new' : ''}:${ip}`)) return json(429, { error: 'busy' }, origin);
 
   try {
-    if (kind === 'new') {
+    if (making) {
+      // The page can persist the code before making the request. Only the matching member key can recover a lost reply.
+      const bytes = kind === 'create' && await digest(q.k);
+      const fixed = bytes && newClubCode(n => bytes.slice(0, n));
+      const existing = async () => {
+        const name = await clubObject(env, fixed).clubMade(q.k);
+        return name && json(200, { code: fixed, name }, origin);
+      };
       // Check both caps, make the club, then count it: a make that fails counts nothing.
       const counter = env.BOARD.get(env.BOARD.idFromName('club:count')), who = await addressTag('club', day, request);
       const capped = why => (why === 'address' ? json(429, { error: 'busy' }, origin) : json(503, { error: 'daily cap' }, origin));
       const may = await counter.clubCheck(day, who);
-      if (!may.ok) return capped(may.why);
+      if (!may.ok) return (fixed && await existing()) || capped(may.why);
       // A new code is drawn on the rare chance that one is already a club.
       for (let i = 0; i < 3; i++) {
-        const c = newClubCode(deps.random), club = clubObject(env, c), out = await club.clubMake(q.name, q.k, now);
-        if (!out.ok) continue;
+        const c = fixed || newClubCode(deps.random), club = clubObject(env, c), out = await club.clubMake(q.name, q.k, now);
+        if (!out.ok) {
+          if (fixed) return await existing() || json(409, { error: 'taken' }, origin);
+          continue;
+        }
         const took = await counter.clubTake(day, who);
         if (!took.ok) { await club.clubDrop(); return capped(took.why); }
         return json(200, { code: c, name: out.name }, origin);

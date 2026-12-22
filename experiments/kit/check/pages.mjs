@@ -1867,10 +1867,13 @@ export const pageRuns = {
     const clubSent = [], clubRows = [{ g: 'lantern-daily', n: '<img src=x onerror=alert(1)>', s: 1500 }, { g: 'lantern-daily', n: 'Mira', s: 1240 }];
     const clubs = { RAVEN234: { name: 'River crew', members: 2 }, FULLFULL: { name: 'Packed', members: 30 }, SKYP2345: { name: 'Not for me', members: 4 } };
     await page.route('**/lab-api/club/**', route => {
-      const r = route.request(), code = new URL(r.url()).pathname.split('/').pop(), body = r.method() === 'POST' ? r.postDataJSON() : null;
+      const r = route.request(), path = new URL(r.url()).pathname, body = r.postDataJSON();
+      assert.equal(r.method(), 'POST');
+      assert.ok(['/lab-api/club/access', '/lab-api/club/create'].includes(path));
+      const code = body.code;
       clubSent.push({ code, body });
       const reply = (status, out) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(out) });
-      if (code === 'new') { clubs.CREW2345 = { name: body.name.replace(/[<>]/g, ''), members: 1 }; return reply(200, { code: 'CREW2345', name: clubs.CREW2345.name }); }
+      if (path === '/lab-api/club/create') { clubs.CREW2345 = { name: body.name.replace(/[<>]/g, ''), members: 1 }; return reply(200, { code: 'CREW2345', name: clubs.CREW2345.name }); }
       const c = clubs[code]; if (!c) return reply(404, { error: 'none' });
       if (body?.join) { if (c.members >= 30) return reply(409, { error: 'full' }); c.members++; return reply(200, { name: c.name, members: c.members }); }
       if (body?.leave) { c.members--; return reply(200, { ok: true }); }
@@ -1883,14 +1886,14 @@ export const pageRuns = {
     await page.click('.club-ask .club-skip');
     await until(page, () => !window.partyState().clubs.invite, 'Not now puts the question away');
     assert.equal(new URL(page.url()).searchParams.has('club'), false, 'Not now drops ?club=');
-    assert.deepEqual(clubSent.filter(x => x.body), [], 'Not now sends nothing');
+    assert.deepEqual(clubSent.map(x => x.body), [{ code: 'SKYP2345' }], 'Not now sends nothing after the read');
     assert.equal(await page.evaluate(() => localStorage.getItem('kit:clubs')), null, 'and keeps nothing');
     await page.goto(`${base}/today/?club=RAVEN234&lang=en`);
     await until(page, () => window.partyState?.().clubs?.invite?.code === 'RAVEN234', 'the link shows the club');
     assert.equal(await page.textContent('.club-ask .club-name'), 'River crew');
     assert.equal(await page.textContent('.club-ask .club-join'), 'Join');
     assert.equal(new URL(page.url()).searchParams.get('club'), 'RAVEN234', 'the address keeps ?club= until a tap');
-    assert.deepEqual(clubSent.filter(x => x.body), [], 'opening a link joins nothing');
+    assert.deepEqual(clubSent.map(x => x.body), [{ code: 'SKYP2345' }, { code: 'RAVEN234' }], 'opening a link joins nothing');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll with the question');
     await swap(); assert.equal(await page.textContent('.club-ask .club-join'), 'Katıl'); await swap();
     await page.click('.club-ask .club-join');
@@ -1923,7 +1926,7 @@ export const pageRuns = {
     await page.click('.club[data-code="CREW2345"] .club-invite'); assert.equal(await page.textContent('.club[data-code="RAVEN234"] .club-leave'), 'Leave', 'another action puts the question away');
     await page.click('.club[data-code="RAVEN234"] .club-leave'); await page.click('.club[data-code="RAVEN234"] .club-leave');
     await until(page, () => window.partyState().clubs.clubs.length === 1, 'Leave forgets the club');
-    assert.deepEqual(clubSent.filter(x => x.body?.leave).map(x => x.body), [{ leave: joined.body.join }], 'leaving sends the same member key, once');
+    assert.deepEqual(clubSent.filter(x => x.body?.leave).map(x => x.body), [{ code: 'RAVEN234', leave: joined.body.join }], 'leaving sends the same member key, once');
     page.context().clubFull = true;
     await page.goto(`${base}/today/?club=FULLFULL&lang=en`);
     await until(page, () => window.partyState?.().clubs?.invite?.code === 'FULLFULL', 'a full club is asked about too');
