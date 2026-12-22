@@ -52,6 +52,7 @@ export const UNLISTED = [
   ['/saves/', 'Archived game saves', 'Export the saves from games that have closed.'],
   ['/holdstill/', 'Hold Still', 'Photograph a family with ideas of their own.'],
   ['/otterbend/', 'Otterbend', 'Run a riverside zoo with keepers who have plans of their own.'],
+  ['/bucketline/', 'Bucket Line', 'Save a burning village with a bucket brigade.'],
 ];
 
 // The all-games page's address, and the other pages it links to as one card each.

@@ -48,6 +48,7 @@ export const CHECKS = [
   ['experiments/vine/check.mjs', ['chromium']],
   ['experiments/holdstill/check.mjs', []], // no browser
   ['experiments/otterbend/check.mjs', []], // no browser
+  ['experiments/bucketline/check.mjs', []], // no browser
 ];
 // path -> why it is left out, with its tracker item.
 export const SKIPPED = {
