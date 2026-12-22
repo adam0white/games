@@ -6,7 +6,7 @@
 //   clubs()                                   [{ c: CODE, k: member key, n: name }] on this device, at most CLUB_MAX
 //   await makeClub('River crew')              { code, name } | { error }
 //   await joinClub(code)                      { name, members } | { error: 'full' | 'none' | 'max' | 'net' }
-//   await leaveClub(code)                     always forgets it here; tells the server when it can, and again later if not
+//   await leaveClub(code)                     forgets it here and tells the server, again later if it cannot now; { error: 'store' } when this device cannot write
 //   await readClub(code)                      { name, members, day, rows: [{ g, n, s }] } | { error }
 //   clubScore({ g, id, n, s, r })             nothing at all when this device is in no club
 //   clubForget(id)                            take that public board id's rows off this device's clubs
@@ -113,8 +113,6 @@ export function makeClub(name, opts = {}) {
       if (out.error === 'made') { wait(mine, opts.store); if (tries < 1) continue; return { error: 'net' }; }
       if (out.error || !cleanClubCode(out.code)) return { error: out.error ?? 'net' };
       const n = text(out.name, CLUB_NAME), list = clubs(opts.store); // read again: another tab may have changed it meanwhile
-      // The note is gone: another tab finished this same make first. Its list says how that ended; a club it has since left is not listed again.
-      if (waiting(opts.store).make?.k !== k && !list.some(x => x.c === out.code)) return { error: 'net' };
       const kept = list.some(x => x.c === out.code) || (list.length < CLUB_MAX && save([...list, { c: out.code, k, n }], opts.store) !== false);
       wait(w => { mine(w); if (!kept) w.leave.push({ c: out.code, k }); }, opts.store);
       if (!kept) { await settle(opts); return { error: list.length >= CLUB_MAX ? 'max' : 'store' }; }
