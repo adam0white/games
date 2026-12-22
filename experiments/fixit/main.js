@@ -1,7 +1,7 @@
 // Fix-It Stall: the page. View, input, sound, save, cards. The rules are in sim.js.
 import { create, dailySeed, dailyOptions, step, input, guide, hint, multiplier, goalState, stars, selectLane, chooseTicket, lampAt, DAY, RAMP, DT, KINDS, TUTOR, OBJECT, HIT, zipStuck, WORKS, LEAVE, LEVELS, callNext, HURRY_TIP, QUEUE_SEEN, TEA_STEP, TEA_MAX, quickBy } from './sim.js';
 import { cost } from '../kit/econ.js';
-import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceTicksText, raceFrom } from './levels.js';
+import { COUNT, ORDER, OPEN_ORDER, INTRO, BUSY_END, CHAPTERS, ASSIST_RATE, STAR_BONUS, canAssist, levelDef, goalLine, levelReward, resultSeconds, raceText, raceTicksText, raceFrom } from './levels.js';
 import { plan, SKILLS } from './moves.js';
 import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin, sillyList, drawSilly, goalIcon, symbol, starShape, C, circle, rrect, star, wage, tapFinger } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
@@ -238,7 +238,7 @@ const startControl = () => {
     ].filter(Boolean).join(' ');
   }
 };
-let endShown = 0; // when the end card came up: a tap already on its way to the bench must not press Try again or Next
+let endShown = 0, benchDown = -1e9; // when the end card came up; when the bench was last touched
 const show = screens(['menu', 'shop', 'paused', 'end'], name => {
   screen = name;
   if (name === 'end') endShown = performance.now();
@@ -586,9 +586,12 @@ let raceLink = '';
 function raceOffer() { // after a won race without the slower clock: a link that carries this run
   // A link in whole sim steps, with the Night market pace the run was played on (levels.js, the second link format).
   const pace = lvN > BUSY_END && s.lv.patience < levelDef(lvN).patience ? 'rising' : 'standard';
-  const text = s.lv.rival && s.cleared && !s.assisted && s.ticks?.length >= s.lv.goal.fix ? raceTicksText(lvN, s.ticks.slice(0, s.lv.goal.fix), pace) : '';
+  // The steps must be the run's own: one for each repair, each agreeing with its time. If they are not (a run whose
+  // times were set by a check, kit/check/phone.mjs), the link is written in the first format from the times, as before.
+  const need = s.lv.goal.fix, whole = s.ticks?.length >= need && s.times.length >= need && s.ticks.slice(0, need).every((k, i) => Math.abs(k * DT - s.times[i]) < DT);
+  const text = !(s.lv.rival && s.cleared && !s.assisted && s.times.length >= need) ? '' : whole ? raceTicksText(lvN, s.ticks.slice(0, need), pace) : raceText(lvN, s.times.slice(0, need));
   raceLink = text && raceFrom(text) ? withSrc(`${location.origin}${location.pathname}?race=${text}`) : ''; // never offer a link the friend's page would refuse
-  if (raceLink && pace === 'standard' && reachable(lvN)) keepRun(lvN, text);
+  if (raceLink && whole && pace === 'standard' && reachable(lvN)) keepRun(lvN, text);
 }
 function finishPractice() {
   store(); rec.end(s.cleared ? 'won' : 'closed', { ...summary(), why: s.over, race: true });
@@ -942,6 +945,7 @@ function sparks(x, y, n, col) { for (let i = 0; i < n; i++) bits.push({ x, y, vx
 // ---------- input: one finger (or the mouse) on the bench, in object-local units
 const toLocal = e => ({ x: (e.clientX - boxX) / unit, y: (e.clientY - boxY) / unit });
 cv.addEventListener('pointerdown', e => {
+  benchDown = performance.now();
   if (playing && !paused && card > 0) { e.preventDefault(); startNow(); return; } // a tap on the goal card starts the level
   if (!playing || paused) return;
   // A tap on a queued person calls them, even while another finger holds a repair. The hit areas are cleared after a
@@ -1069,13 +1073,17 @@ assistLevel.id = 'assistLevel';
 $('menuAssist').prepend(assistLevel);
 $('menuAssist').addEventListener('click', () => { if (screen === 'menu' && menuHelp) begin('level', menuHelp, true); });
 $('assist').addEventListener('click', () => { if (screen === 'end' && mode === 'level' && !s.cleared && canAssist(save.attempts[lvN])) begin('level', lvN, true); });
-const END_GUARD = 300; // ms after the end card appears before Try again and Next take a press
+// A tap on its way to the bench must not press Try again or Next on a card that has just come up under the thumb: the
+// card's buttons wait until the bench has been left alone for END_GUARD ms. (The guard before this counted 500 ms from
+// the end of play and had lapsed before the card showed, 700 to 900 ms later.)
+const END_GUARD = 400;
+const endReady = () => performance.now() - benchDown > END_GUARD;
 // Try again after a lost run on the slower clocks keeps them (2026-12-15 playtest: it went back to the normal level);
 // "Normal clocks" on the same card goes back. begin() drops the help by itself once the level is cleared.
-$('again').addEventListener('click', () => { if (performance.now() - endShown > END_GUARD) begin(mode, lvN, mode === 'level' && !!s?.assisted && !s.cleared, racing); });
-$('unassist').addEventListener('click', () => { if (screen === 'end' && mode === 'level' && performance.now() - endShown > END_GUARD) begin('level', lvN, false, racing); });
+$('again').addEventListener('click', () => { if (endReady()) begin(mode, lvN, mode === 'level' && !!s?.assisted && !s.cleared, racing); });
+$('unassist').addEventListener('click', () => { if (screen === 'end' && mode === 'level' && endReady()) begin('level', lvN, false, racing); });
 $('raceSelf').addEventListener('click', () => {
-  const mine = screen === 'end' && mode === 'level' && performance.now() - endShown > END_GUARD ? bestRun(lvN) : null;
+  const mine = screen === 'end' && mode === 'level' && endReady() ? bestRun(lvN) : null;
   if (mine) begin('level', lvN, false, { ticks: mine.ticks, pace: mine.pace, self: true });
 });
 $('raceFriend').addEventListener('click', () => { if (screen === 'menu' && friend) begin('level', friend.n, false, friend.ticks ? { ticks: friend.ticks, pace: friend.pace } : friend.times); });
@@ -1085,7 +1093,7 @@ $('challenge').addEventListener('click', async () => {
   const said = $('raceStatus');
   if (how === 'shown') { said.textContent = raceLink; said.classList.add('link'); } else { said.textContent = translate(how === 'copied' ? 'raceCopied' : 'raceShared'); said.classList.remove('link'); }
 });
-$('next').addEventListener('click', () => { if (performance.now() - endShown > END_GUARD) begin('level', Math.min(COUNT, lvN + 1)); });
+$('next').addEventListener('click', () => { if (endReady()) begin('level', Math.min(COUNT, lvN + 1)); });
 $('open').addEventListener('click', () => begin('open'));
 $('daily').addEventListener('click', () => begin('daily'));
 $('toShop').addEventListener('click', () => { snd.unlock(); show('shop'); });

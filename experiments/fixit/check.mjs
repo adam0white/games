@@ -1,4 +1,4 @@
-// Phone smoke test for Fix-It Stall: node experiments/fixit/check.mjs [webkit|chromium] [--words]
+// Phone smoke test for Fix-It Stall: node experiments/fixit/check.mjs [webkit|chromium] [--words|--cold-results|--polish]
 // Serves experiments/ on a free port, plays with real touch pointer events on WebKit (iPhone 13) and Chromium (Pixel 7),
 // and fails on any page or console error. Screenshots go to $SHOTS (default: a folder in the OS temp directory).
 // Levels are played to their end; the open and daily stalls are shortened with ?day= where a whole shift is played.
@@ -1419,6 +1419,12 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   if (args.includes('--words')) {
     try { await checkWords(browser, device, phone); console.log(`ok   words on ${phone}`); }
     catch (error) { failed++; console.log(error); }
+    finally { await browser.close(); }
+    continue;
+  }
+  if (args.includes('--polish')) { // only the 2026-12-22 polish-round step: a short run for a busy machine
+    try { await polishRound(browser, device); console.log(`ok   polish round on ${phone}`); }
+    catch (e) { failed++; console.log(e); }
     finally { await browser.close(); }
     continue;
   }
