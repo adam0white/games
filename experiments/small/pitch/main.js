@@ -1,6 +1,7 @@
-import { create, clone, legal, apply, xy, target, bounces, botTurn, daily, mulberry32, hashString, snapshot, DX, DY, rungTurn, RUNGS, rungOfLevel, levelOfRung, fromMoves, solve } from './sim.js';
+import { create, clone, legal, apply, xy, target, bounces, botTurn, daily, mulberry32, hashString, snapshot, DX, DY, rungTurn, rungOfLevel, levelOfRung, fromMoves, solve } from './sim.js';
 import { t, lang, apply as applyWords, setLang, dateLabel, rungName } from './words.js';
-import { dailySeat, dailyTurn, utcDay } from './rebound.js';
+import { dailySeat, resultBoard, utcDay } from './rebound.js';
+import { defaults, readSave, retryCredit, openDaily, setting, match, report } from './storage.js';
 import { PUZZLES } from './puzzles.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound, musicSwitch } from '../../kit/audio.js';
@@ -18,28 +19,13 @@ import { langLabel } from '../../kit/lang.js';
 import { feedback } from '../../kit/fx.js';
 
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
-const KEY = 'pitch:v1';
 const INK = ['#1d4fb8', '#c4302b'], GRAPHITE = '#4b4a47', PAPER = '#f6f1e4', GRID = '#a9c3e099';
 const HUMAN_MS = 150, BOT_MS = 250, BOT_WAIT = 380, DEMO_MS = 420;
 const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
-const loaded = readJson(KEY, null);
-const save = Object.assign({ played: 0, level: 0, lossStreak: 0, wins: 0, sound: true, daily: {}, name: '' }, loaded || {});
-// Another tab may have written since this one read: merge what it saved instead of writing over it (review 2026-12-07).
-// Only a daily move may replace a day. A sound/name change from a stale page must
-// carry forward the disk copy, including the absence of a finished chain.
-const readSave = () => readJson(KEY, null);
-const store = (disk = readSave(), day, record) => {
-  if (disk && typeof disk === 'object') {
-    for (const k of ['played', 'wins']) if (Number(disk[k]) > save[k]) save[k] = Number(disk[k]);
-    if (!ladderMine) for (const k of ['level', 'lossStreak']) if (Number.isFinite(disk[k])) save[k] = disk[k];
-  }
-  const daily = { ...disk?.daily };
-  if (day) daily[day] = record;
-  if (!writeJson(KEY, { ...save, daily })) return false;
-  save.daily = daily;
-  return true;
-};
+const loaded = readSave();
+const save = { ...defaults, ...loaded, daily: { ...loaded?.daily } };
+retryCredit();
 // New state since 2026-11-24, under its own key so the old save keeps its format: the ladder rung (0 to 7) and the
 // puzzle book ({ <id>: { tries, solved } }). A player with an old save starts on the rung of their old level.
 const MORE = 'pitch:more';
@@ -79,11 +65,18 @@ const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
 let L = { cell: 40, ox: 0, oy: 0 }, W = innerWidth, H = innerHeight, dpr = 1, safe = { top: 0, bottom: 0 };
 // Play recording for the game lab. One run is a match against the bot, a two-player match, a friend's table match
 // or today's pitch. The data holds modes, levels and results only: never a name, a typed word or a table code.
-const rec = home(lab('pitch', { lang }), { back: ['#menu .card', '#end .card'], lang });
+const recording = lab('pitch', { lang });
+const rec = home(recording, { back: ['#menu .card', '#end .card'], lang });
 mus = musicSwitch({ rec, buttons: ['musicMenu', 'musicPause'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let running = false;
 function recStart(info) { recEnd('quit'); running = true; rec.start({ ...mus.snapshot(), ...info }); }
-function recEnd(outcome) { if (!running) return; running = false; rec.end(outcome, recSummary()); }
+function recEnd(outcome) {
+  if (!running) return;
+  running = false;
+  // A daily goal already owns a durable home credit. End the lab run just once.
+  if (outcome !== 'quit' && !(mode === 'daily' && outcome === 'won')) report(outcome);
+  recording.end(outcome, recSummary());
+}
 function recSummary() { return { mode, level: mode === 'bot' ? levelOfRung(level) : level, ...(mode === 'bot' ? { rung: level } : {}), goals: score.slice(), games: game + 1, ...(mode === 'daily' && dailyRec ? { tries: dailyRec.used, solved: dailyRec.solved } : {}), ...(mode === 'puzzle' ? { puzzle: PUZZLES[puzzle]?.id, n: puzzle + 1, tries: bookRec()?.tries ?? 0, solved: !!bookRec()?.solved } : {}) }; }
 const paperLayer = document.createElement('canvas'), inkLayer = document.createElement('canvas');
 
@@ -353,7 +346,7 @@ function busy() { return !!anim || queue.length > 0 || paused || screen !== 'pla
 // A player may tap again while their own bounce is still being drawn; that line is finished at once.
 function canTap() {
   return !!s && L.cell > 0 && mode !== 'demo' && !paused && screen === 'play' && !ended && !queue.length && s.winner < 0 && !isBot(s.turn)
-    && (mode !== 'daily' || dailyOwner?.active === true)
+    && (mode !== 'daily' || (dailyOwner?.active === true && !turn.saving))
     && ((mode !== 'daily' && mode !== 'puzzle') || s.turn === 0) && (!anim || anim.player === s.turn)
     && (mode !== 'table' || (roomSeat === s.turn && room.status === 'live' && !room.waiting && !!roomSeats[1 - roomSeat]));
 }
@@ -372,21 +365,26 @@ function step() {
     }
   }
 }
-function startSegment(d, dur) {
+async function startSegment(d, dur) {
   if (anim) settle();
   const from = s.ball, player = s.turn, to = target(s, d), wasBounce = bounces(s, to);
   // A chain belongs to one turn on one sheet: a new sheet (restart, next goal, puzzle) or a new mover starts it again.
   if (s !== chainSheet || player !== chainMover) chain = 0;
   chainSheet = s; chainMover = player;
   if (mode === 'daily') {
-    const move = turn.step(d);
+    const current = turn;
+    current.saving = true;
+    const move = await current.step(d);
+    current.saving = false;
+    if (current !== turn) return;
     if (!move) return toMenu(); // midnight, or the saved turn changed under this page
     if (move.retry) return toast(t('saveFailed'), INK[1]);
     s = move.board;
     chainSheet = s;
     dailyRec = turn.record;
+    save.daily[today.date] = dailyRec;
     if (move.written) delete unsavedDays[today.date];
-    else unsavedDays[today.date] = save.daily[today.date] = dailyRec;
+    else unsavedDays[today.date] = dailyRec;
     if (dailyRec.solved || (!dailyRec.chain && dailyRec.used === 3)) {
       // The first committed result for this day and try owns the home win. Neither
       // the animation nor opening a saved result can finish the run again.
@@ -508,12 +506,11 @@ function botResult() {
   if (botSaved?.s === s) return botSaved.was;
   const winner = score[0] > score[1] ? 0 : 1, was = level;
   matchRung = level; ladderMine = true;
-  save.played++;
-  // A win climbs one rung of the ladder; two losses in a row step down one. The old `level` follows the rung.
-  if (winner === 0) { save.wins++; more.rung = Math.min(RUNGS - 1, level + 1); save.lossStreak = 0; }
-  else { more.rung = level; save.lossStreak++; if (save.lossStreak >= 2) { more.rung = Math.max(0, level - 1); save.lossStreak = 0; } }
-  save.level = levelOfRung(more.rung);
-  store(); storeMore();
+  match(winner === 0, level, (fields, rung) => {
+    Object.assign(save, fields);
+    more.rung = rung;
+    storeMore();
+  });
   recEnd(winner === 0 ? 'won' : 'lost');
   botSaved = { s, was };
   return was;
@@ -701,11 +698,13 @@ async function startDaily() {
   const date = utcDate();
   $('daily').disabled = true;
   const owner = await dailySeat(date);
+  const puzzle = today?.date === date ? today : daily(date);
+  const opened = await openDaily(puzzle, owner, { memory: unsavedDays[date] });
   $('daily').disabled = false;
   if (screen !== 'menu' || date !== utcDate()) return owner?.release();
   dailyOwner = owner;
-  if (!today || today.date !== date) today = daily(date);
-  turn = dailyTurn(today, readSave, (disk, rec) => owner?.active && store(disk, date, rec), { memory: unsavedDays[date] });
+  today = puzzle;
+  turn = opened;
   dailyRec = turn.record;
   mode = 'daily'; after = []; paused = false; game = 0;
   show(null); $('hud').classList.add('on'); $('turn').classList.add('on');
@@ -740,8 +739,8 @@ function revealSegs() {
 const revealSource = () => (mode === 'puzzle' ? { state: puzzleState(), solution: solve(puzzleState(), 7) } : today);
 function dailyResult() {
   // The picture: the winning chain in blue ink, or the answer in dashed pencil after three misses.
-  s = clone(today.state); attemptStart = s.log.length; ended = true; anim = null; queue = [];
-  if (dailyRec.solved && dailyRec.path) for (const [from, to] of dailyRec.path) { const d = DX.findIndex((_, k) => s.g.next[from * 8 + k] === to); if (d >= 0 && s.ball === from) apply(s, d); }
+  if (dailyRec.solved) retryCredit();
+  s = resultBoard(today, dailyRec); attemptStart = today.state.log.length; ended = true; anim = null; queue = [];
   reveal = !dailyRec.solved;
   if (reveal) { const t = clone(today.state); for (const d of today.solution) apply(t, d); s.ball = t.ball; }
   layout(); updateHud();
@@ -1069,7 +1068,7 @@ function refreshMenu() {
   for (const id of ['soundMenu', 'soundPause']) $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff');
   mus?.draw();
 }
-function toggleSound() { save.sound = !save.sound; store(); refreshMenu(); if (save.sound) { snd.unlock(); snd.tone(660, 0.1, 0.06, 'triangle'); } }
+function toggleSound() { save.sound = !save.sound; setting('sound', save.sound); refreshMenu(); if (save.sound) { snd.unlock(); snd.tone(660, 0.1, 0.06, 'triangle'); } }
 
 $('play').onclick = () => startMatch('bot');
 $('two').onclick = () => startMatch('two');
@@ -1079,7 +1078,7 @@ $('bookMenu').onclick = () => { show('menu'); refreshMenu(); };
 // Every button answers with a click of sound (once audio is open) and its own press motion (CSS).
 document.addEventListener('click', e => { if (e.target.closest?.('button')) fx('button', () => snd.tone(1250, 0.025, 0.025, 'square')); }, true);
 $('friend').onclick = friendCard;
-$('friendName').oninput = e => { save.name = e.target.value.slice(0, 24); store(); };
+$('friendName').oninput = e => { save.name = e.target.value.slice(0, 24); setting('name', save.name); };
 $('newTable').onclick = () => { snd.unlock(); openRoom(newCode(), true); };
 $('joinForm').onsubmit = e => {
   e.preventDefault();

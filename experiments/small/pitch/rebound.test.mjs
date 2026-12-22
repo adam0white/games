@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, clone, daily, snapshot } from './sim.js';
-import { dailySeat, dailyTurn, replay } from './rebound.js';
+import { dailySeat, dailyTurn, replay, resultBoard } from './rebound.js';
+import { openDaily, setting, match, report } from './storage.js';
 
 const date = '2026-11-24', tomorrow = '2026-11-25', puzzle = daily(date);
 const [first, second, goal] = puzzle.solution;
@@ -139,4 +140,135 @@ test('simultaneous entrants get only one writer', async () => {
     try { assert.equal(owners.filter(o => o?.active).length, 1); }
     finally { for (const owner of owners) await owner?.release(); }
   }
+});
+
+test('a missing solved flag still permits a complete second try, including a reload', () => {
+  const t = tabs({ used: 1 });
+  t.open().step(first);
+  assert.equal(t.saved.solved, false);
+  const turn = t.open();
+  assert.ok(turn.resumed);
+  turn.step(second);
+  turn.step(goal);
+  assert.equal(t.saved.used, 2);
+  assert.equal(t.saved.solved, true);
+});
+
+test('invalid try counts cannot start a turn', () => {
+  for (const used of [null, false, true, '1', 1.5, -1, 4, undefined]) {
+    const t = tabs({ used });
+    assert.equal(t.open().step(first), null, String(used));
+    assert.equal(t.writes, 0);
+  }
+});
+
+function storage(t, record = old) {
+  const data = new Map([['pitch:v1', JSON.stringify({ daily: { [date]: record }, sound: true })]]);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const blocked = new Set();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => data.get(key) ?? null,
+    setItem(key, value) {
+      if (blocked.has(key)) throw Error('full');
+      data.set(key, value);
+    },
+  } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  return {
+    blocked,
+    get save() { return JSON.parse(data.get('pitch:v1')); },
+    get day() { return this.save.daily[date]; },
+    get wins() { return JSON.parse(data.get('hub:results') ?? '{}').pitch?.wins ?? 0; },
+    open: () => openDaily(puzzle, { active: true }, { now: () => date }),
+  };
+}
+
+test('a queued goal, sound, name and ladder changes share the lock and merge their fields', async t => {
+  const disk = storage(t, third), turn = await disk.open();
+  await turn.step(second);
+  const before = disk.save;
+  let writes;
+  await navigator.locks.request('pitch:v1', () => {
+    writes = [turn.step(goal), setting('sound', false), setting('name', 'Blue'), match(true, 0), match(true, 0)];
+    assert.deepEqual(disk.save, before, 'none may write while another tab holds the lock');
+  });
+  await Promise.all(writes);
+  assert.equal(disk.day.solved, true);
+  assert.equal(disk.day.chain, undefined);
+  assert.equal(disk.save.sound, false);
+  assert.equal(disk.save.name, 'Blue');
+  assert.equal(disk.save.wins, 2);
+  assert.equal(disk.save.played, 2);
+  assert.equal(await (await disk.open()).step(goal), null);
+  assert.equal(disk.wins, 1);
+});
+
+test('without Web Locks the try is spent but only this turn can continue the chain', async t => {
+  const disk = storage(t);
+  t.mock.getter(navigator, 'locks', () => undefined);
+  const turn = await disk.open();
+  await turn.step(first);
+  assert.deepEqual(disk.day, { used: 3, solved: false });
+  assert.equal((await disk.open()).resumed, null);
+  await turn.step(second);
+  await turn.step(goal);
+  assert.equal(disk.day.solved, true);
+  assert.equal(disk.wins, 1);
+});
+
+test('a rejected home win retries once even if clearing pending credit fails', async t => {
+  const disk = storage(t), turn = await disk.open();
+  disk.blocked.add('hub:results');
+  for (const d of puzzle.solution) await turn.step(d);
+  assert.equal(disk.day.solved, true);
+  assert.equal(disk.wins, 0);
+  disk.blocked.clear();
+  disk.blocked.add('pitch:v1');
+  await disk.open();
+  assert.equal(disk.wins, 1);
+  disk.blocked.clear();
+  await Promise.all([disk.open(), disk.open()]);
+  assert.equal(disk.wins, 1);
+  assert.deepEqual(Object.keys(disk.day).sort(), ['path', 'solved', 'used']);
+});
+
+test('a malformed result omits the whole path and a valid one draws the goal', () => {
+  const board = clone(puzzle.state);
+  for (const d of puzzle.solution) apply(board, d);
+  const path = board.log.slice(-3).map(edge => edge.slice(0, 2));
+  const draw = path => snapshot(resultBoard(puzzle, { solved: true, path }));
+  assert.deepEqual(draw(path), snapshot(board));
+  for (const bad of [[null], {}, [path[0], null], [path[0]], [[0, 1]], [...path, path[0]]]) {
+    assert.deepEqual(draw(bad), snapshot(puzzle.state));
+  }
+});
+
+test('leaving Daily cancels a move queued behind a save', async t => {
+  const disk = storage(t), owner = await dailySeat(date);
+  const turn = await openDaily(puzzle, owner, { now: () => date });
+  let move;
+  await navigator.locks.request('pitch:v1', () => {
+    move = turn.step(first);
+    owner.release();
+  });
+  assert.equal(await move, null);
+  assert.deepEqual(disk.day, old);
+});
+
+test('pending goals from separate days survive an outage and a later match win', async t => {
+  const disk = storage(t);
+  disk.blocked.add('hub:results');
+  for (const day of [date, tomorrow, '2026-11-26']) {
+    const board = daily(day);
+    const turn = await openDaily(board, { active: true }, { now: () => day });
+    for (const d of board.solution) await turn.step(d);
+    assert.equal(turn.record.solved, true);
+  }
+  disk.blocked.clear();
+  await report('won');
+  await disk.open();
+  assert.equal(disk.wins, 4);
 });
