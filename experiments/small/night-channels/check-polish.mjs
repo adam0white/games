@@ -53,12 +53,15 @@ export async function polish(chromium, origin, only = []) {
       }
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
+    // The first recorded run that fits, waited for; and one named event of a record, as text.
+    const run = async fits => { for (let t = 0; t < 8000 && !lab.sent.some(r => r.kind === 'run' && fits(r)); t += 100) await delay(100); const r = lab.sent.find(r => r.kind === 'run' && fits(r)); assert.ok(r, 'the run was recorded'); return r; };
+    const find = (record, name) => JSON.stringify((record.data.events ?? []).filter(e => JSON.stringify(e).includes('"' + name + '"')));
     // One tap per cell, for cuts that are not one line (a branching tree).
     async function taps(ids) { for (const i of ids) { await draw([i]); await delay(30); } }
     const win = async drags => { for (const d of drags) await draw(d); await page.waitForFunction(() => window.channelView().screen === 'won', null, { timeout: 90000, polling: 100 }); };
     const list = async () => { const v = await view(page); if (v.screen === 'won' && v.level === sim.GARDENS && !v.day && !v.wild) await page.tap('#next'); else { await page.tap('#pause'); await page.tap('#gardens'); } await page.waitForFunction(() => window.channelView().screen === 'selection'); };
     const card = () => page.evaluate(() => { const c = document.querySelector('.screen.on .card'), r = c.getBoundingClientRect(); return { over: c.scrollHeight - c.clientHeight, bottom: Math.round(r.bottom), height: innerHeight, wide: document.documentElement.scrollWidth - innerWidth }; });
-    return { context, page, lab, errors, draw, taps, win, list, card, close: () => context.close() };
+    return { context, page, lab, errors, draw, taps, win, list, card, run, find, close: () => context.close() };
   }
   const all = Object.fromEntries(PARS.map((p, k) => [k + 1, p]));
   const finished = { [SAVE]: JSON.stringify({ unlocked: 30, completed: true, sound: true }), [BESTS]: JSON.stringify(all) };
@@ -103,7 +106,7 @@ export async function polish(chromium, origin, only = []) {
       await a.close();
     });
     await part('garden 30 ends with the finale, and the wild gardens keep their own bests', async () => {
-      const a = await open({ query: '?hint=0', seed: finished });
+      const a = await open({ query: '?hint=0&labRunSource=agent', seed: finished, send: true });
       const before = await a.page.evaluate(k => k.map(x => localStorage.getItem(x)), [SAVE, BESTS]);
       await a.win(par(sim, 30).drags);
       assert.ok((await view(a.page)).effects.includes('finale'), 'the last garden plays the finale');
@@ -121,6 +124,13 @@ export async function polish(chromium, origin, only = []) {
       assert.equal(await a.page.evaluate(k => localStorage.getItem(k), WILD), JSON.stringify({ 1: v.fewest }));
       assert.deepEqual(await a.page.evaluate(k => k.map(x => localStorage.getItem(x)), [SAVE, BESTS]), before, 'the campaign save and bests are untouched');
       assert.equal(await a.page.locator('#share').isVisible(), false, 'a wild garden has no daily share');
+      // A wild garden is recorded as wild N with no garden number: it borrows garden 10's generator but is not garden 10.
+      const wildRun = await a.run(r => r.data.start?.wild === 1);
+      assert.equal(wildRun.data.start.garden, null); assert.equal(wildRun.data.summary.garden, null); assert.equal(wildRun.data.summary.wild, 1);
+      assert.equal(wildRun.data.start.daily, false);
+      const done = a.find(wildRun, 'garden-complete');
+      assert.ok(done.includes('"garden":null') && done.includes('"wild":1'), 'garden-complete names the wild garden: ' + done);
+      assert.equal(a.lab.sent.filter(r => r.kind === 'run' && r.data.start?.garden === 10).length, 0, 'nothing is recorded as garden 10');
       await a.page.tap('#next'); await ready(a.page);
       assert.equal((await view(a.page)).wild, 2, 'Next goes to the next wild garden');
       await a.page.reload(); await ready(a.page);
@@ -135,12 +145,12 @@ export async function polish(chromium, origin, only = []) {
       await a.page.tap('#pause'); await a.page.tap('#openOptions');
       await a.page.tap('#panel [data-setting=look] [data-value=clay]');
       assert.equal(await a.page.locator('html').getAttribute('data-look'), 'clay');
-      await a.page.tap('#panel [data-setting=cuts] [data-value=par]');
+      await a.page.tap('#panel [data-setting=allowance] [data-value=par]');
       assert.equal((await view(a.page)).state.remaining, PARS[29], 'an untouched garden takes the par budget at once');
       await a.page.tap('#panel [data-setting=pace] [data-value=steady]');
       await a.page.reload(); await ready(a.page);
       let v = await view(a.page);
-      assert.deepEqual(v.settings, { look: 'clay', pace: 'steady', cuts: 'par' }, 'the choices survive a reload');
+      assert.deepEqual(v.settings, { look: 'clay', pace: 'steady', allowance: 'par' }, 'the choices survive a reload');
       assert.equal(v.look, 'clay'); assert.equal(v.state.budget, PARS[29]);
       await a.page.tap('#daily'); await ready(a.page);
       v = await view(a.page);
@@ -163,19 +173,26 @@ export async function polish(chromium, origin, only = []) {
       for (let t = 0; t < 8000 && a.lab.sent.filter(r => r.kind === 'run' && r.data.outcome === 'won').length < 2; t += 100) await delay(100);
       const runs = a.lab.sent.filter(r => r.kind === 'run' && r.data.outcome === 'won');
       assert.ok(runs.length >= 2, 'both runs were recorded');
-      assert.equal(runs[0].data.start.look, 'clay'); assert.equal(runs[0].data.start.pace, 'steady'); assert.equal(runs[0].data.start.cuts, 'par');
+      assert.equal(runs[0].data.start.look, 'clay'); assert.equal(runs[0].data.start.pace, 'steady'); assert.equal(runs[0].data.start.allowance, 'par');
+      assert.equal(runs[0].data.start.cuts, undefined, 'the setting does not share a name with the cuts count'); assert.equal(typeof runs[0].data.summary.cuts, 'number');
       assert.equal(runs.at(-1).data.start.pace, 'fast');
       // A change outside a run goes at once as its own record; one inside a run goes with that run's events.
       const changes = JSON.stringify(a.lab.sent.flatMap(r => r.data?.events ?? []).filter(e => JSON.stringify(e).includes('setting')));
-      for (const id of ['look', 'cuts', 'pace']) assert.ok(changes.includes('"' + id + '"'), 'a change of ' + id + ' is recorded: ' + changes.slice(0, 300));
-      // ?look= still opens a palette, as a press on the setting would.
+      for (const id of ['look', 'allowance', 'pace']) assert.ok(changes.includes('"' + id + '"'), 'a change of ' + id + ' is recorded: ' + changes.slice(0, 300));
+      // ?look= opens a palette for that page view only: the chosen Terracotta is still the saved setting afterwards.
+      const kept = await a.page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.includes(':set:')).sort()));
       await a.page.goto(url + '?look=moon&hint=0'); await ready(a.page);
       assert.equal(await a.page.locator('html').getAttribute('data-look'), 'moon');
+      assert.equal((await view(a.page)).settings.look, 'clay', 'the address does not change the setting');
+      assert.equal(await a.page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.includes(':set:')).sort())), kept, 'the address writes no setting');
+      assert.ok(!kept.includes(':set:cuts'), 'no setting is stored under the old name');
+      await a.page.goto(url + '?hint=0'); await ready(a.page);
+      assert.equal(await a.page.locator('html').getAttribute('data-look'), 'clay', 'without the address the chosen palette is back');
       assert.deepEqual(a.errors, []);
       await a.close();
     });
     await part('the shared daily line links to its day, and only a real past day opens', async () => {
-      const a = await open({ query: '?hint=0', seed: finished });
+      const a = await open({ query: '?hint=0&labRunSource=agent', seed: finished, send: true });
       await a.page.tap('#daily'); await ready(a.page);
       await a.page.waitForFunction(() => window.channelView().fewest !== null);
       const day = (await view(a.page)).day, map = (await view(a.page)).state.cells.map(c => c.kind);
@@ -188,9 +205,29 @@ export async function polish(chromium, origin, only = []) {
       assert.match(lines[1], /✦$/, 'a fewest-cuts daily carries the mark');
       const link = new URL(lines[2]);
       assert.equal(link.searchParams.get('daily'), day); assert.equal(link.pathname, '/small/night-channels/');
+      // Today's daily is a result, as before: its best is kept, and its records now name the day.
+      const few = fewest(sim, 10, day).cuts;
+      assert.equal(await a.page.evaluate(k => localStorage.getItem(k), SAVE + ':best:' + day), String(few));
+      const todayRun = await a.run(r => r.data.start?.daily === true);
+      assert.equal(todayRun.data.start.day, day); assert.equal(todayRun.data.start.late, undefined); assert.equal(todayRun.data.summary.late, undefined);
+      assert.ok(a.find(todayRun, 'daily-finished').includes('"day":"' + day + '"'), 'daily-finished names the day');
       await a.close();
       // Two days later, on a device that never played: the link opens that day's garden; Daily garden goes to today's.
-      const b = await open({ query: '?daily=' + day + '&hint=0', time: '2026-11-26T18:00:00Z' });
+      // A past day is a visit, not a result: it keeps no best (here it would have lowered 99), and its records say late.
+      const b = await open({ query: '?daily=' + day + '&hint=0&labRunSource=agent', time: '2026-11-26T18:00:00Z', send: true, seed: { [SAVE + ':best:' + day]: '99' } });
+      assert.equal(await b.page.locator('#result').innerText(), 'The garden of ' + day + ' · a visit');
+      const bests = () => b.page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.includes(':best:'))));
+      const held = await bests();
+      await b.taps(fewest(sim, 10, day).order); await b.win([]);
+      assert.equal(await b.page.locator('#result').innerText(), few + ' cuts · a visit, not kept');
+      assert.equal(await b.page.locator('#share').isVisible(), false, 'a visit has no result to share');
+      assert.equal(await bests(), held, 'a visit writes no best for any day');
+      const lateRun = await b.run(r => r.data.start?.late === true);
+      assert.equal(lateRun.data.start.day, day); assert.equal(lateRun.data.summary.late, true); assert.equal(lateRun.data.summary.day, day);
+      assert.equal(b.find(lateRun, 'daily-finished'), '[]', 'a visit is not a daily finish');
+      assert.ok(b.find(lateRun, 'garden-complete').includes('"late":true'));
+      assert.deepEqual(b.errors, []);
+      await b.page.tap('#retry'); await ready(b.page);
       let v = await view(b.page);
       assert.equal(v.day, day); assert.deepEqual(v.state.cells.map(c => c.kind), map, 'the same garden as the sender played');
       assert.equal(await b.page.locator('#daily').isVisible(), true);
@@ -221,6 +258,22 @@ export async function polish(chromium, origin, only = []) {
       await a.page.locator('#garden').focus(); await a.page.keyboard.press('ArrowDown');
       assert.equal(await a.page.locator('#result').innerText(), 'Satır 3 · sütun 2 · toprak');
       await a.close();
+      // With no cuts left the line says to wait or replant; moving the ring does not cover it (steady water, par-only
+      // cuts, garden 22: sixteen cuts spent and a long wait for the water).
+      const b = await open({ query: '?hint=0', seed: finished });
+      await b.page.tap('#pause'); await b.page.tap('#openOptions');
+      await b.page.tap('#panel [data-setting=allowance] [data-value=par]'); await b.page.tap('#panel [data-setting=pace] [data-value=steady]');
+      await b.page.tap('#optionsBack'); await b.page.tap('#gardens');
+      await b.page.locator('#levels button').nth(21).tap(); await ready(b.page);
+      for (const d of par(sim, 22).drags) await b.draw(d);
+      assert.equal((await view(b.page)).state.remaining, 0);
+      const line = await b.page.locator('#result').innerText();
+      assert.equal(line, 'Wait or replant ↺');
+      await b.page.locator('#garden').focus(); await b.page.keyboard.press('ArrowDown'); await b.page.keyboard.press('ArrowRight');
+      const after = await view(b.page);
+      if (after.screen !== 'won') assert.equal(await b.page.locator('#result').innerText(), line, 'the ring moves; the line stays');
+      else assert.fail('the garden flowered before the keys were pressed: pick a slower garden');
+      await b.close();
     });
     await part('reduced motion: a finished garden is painted once, then left until it changes', async () => {
       const counts = {};

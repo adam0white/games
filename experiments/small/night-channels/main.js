@@ -102,13 +102,15 @@ function planned(n, date) {
 const parOf = (n, date) => date ? planned(n, date)?.cuts ?? null : PARS[n - 1] ?? null;
 // The fewest cuts any route can use (plan.js fewest): null while unknown or when the rules do not confirm it.
 const fewOf = (n, date) => date ? planned(n, date)?.fewest ?? null : FEWEST[n - 1] ?? null;
+// late: the daily on screen is a past day opened from a shared link. It is a visit: it saves no best and is no daily result.
+let late = false;
 let level = saved.unlocked, day = null, wild = 0, state = create(level), screen = 'play';
 // What the generator is seeded with: a date for the daily, 'wild/N' for a wild garden, nothing for the thirty.
 const seedOf = () => day ?? (wild ? 'wild/' + wild : null);
 let wildBests = readBests(wildKey);
 const wildOpen = () => gardenBests[GARDENS] !== undefined;
 const wildNext = () => 1 + Math.max(0, ...Object.keys(wildBests).map(Number).filter(Number.isInteger));
-const bestNow = () => day ? bestOn(day) : wild ? wildBests[wild] ?? null : gardenBests[level] ?? null;
+const bestNow = () => late ? null : day ? bestOn(day) : wild ? wildBests[wild] ?? null : gardenBests[level] ?? null;
 let pointer = null, previous = null, lastSound = -Infinity, line = null;
 let elapsed = 0, carry = 0, lastFrame = null, blooms = 0, clock = 0;
 let touched = false, connected = false, lastCutTick = 0, lastCutAt = -Infinity, hurry = false;
@@ -199,12 +201,13 @@ function update() {
   get('openList').hidden = state.won;
   get('nextText').textContent = wild ? t('nextWild', { n: wild + 1 }) : !day && level < GARDENS ? t('nextNamed', { name: t('t' + (level + 1)) }) : t('gardens');
   get('daily').hidden = day === today(); // a linked earlier day keeps the way to today's garden
-  get('share').hidden = !(day && state.won);
+  get('share').hidden = !(day && state.won) || late;
   get('shareText').textContent = shared || t('share');
   const result = get('result');
   const spent = state.budget - state.remaining, p = parNow(), f = fewNow(), b = bestNow();
   result.classList.toggle('won', state.won);
-  if (state.won) result.textContent = f !== null && spent <= f ? t('wonFewest', { n: spent })
+  if (state.won && late) result.textContent = t('lateWon', { n: spent });
+  else if (state.won) result.textContent = f !== null && spent <= f ? t('wonFewest', { n: spent })
     : p === null ? t('wonPar', { n: spent, par: '–' })
     : spent < p ? t('underPar', { n: spent, d: p - spent }) : t('wonPar', { n: spent, par: p });
   else if (state.remaining === 0 ? isolatedBed() : touched && cutsNeeded(state) > state.remaining) result.textContent = t('isolated');
@@ -212,6 +215,7 @@ function update() {
   else if (thirsty()) result.textContent = t('thirsty');
   else if (state.remaining === 0 && !hurry) result.textContent = t('waitOrReplant');
   else if (hurry) result.textContent = t('running');
+  else if (!touched && late) result.textContent = t('lateOpen', { date: day });
   // Before the first cut: the target. Par at first; once par is made, the fewest cuts there are, if that is fewer.
   else if (!touched && b !== null && f !== null && b <= f) result.textContent = t('bestDone', { n: b });
   else if (!touched && b !== null && f !== null && p !== null && b <= p) result.textContent = t('bestFewest', { n: b, f });
@@ -254,43 +258,47 @@ const rec = home(lab('night-channels', { lang, notice: 'b' }), { back: ['#paused
 mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 // Player settings, each with today's behaviour as its default (owner, 2026-11-27; beads lab-864i F17, lab-cw1):
 // look, the palette, which only ?look=clay reached before; pace, whether the water hurries once every bed is joined;
-// cuts, whether the thirty gardens give spare cuts (as always) or exactly par.
+// allowance, whether the thirty gardens give spare cuts (as always) or exactly par.
 const set = settings('night-channels', {
   look: { values: ['moon', 'clay'], def: 'moon' },
   pace: { values: ['fast', 'steady'], def: 'fast' },
   // A harder way through the thirty: no spare cuts, the budget is par. The daily and the wild gardens keep theirs.
-  cuts: { values: ['spare', 'par'], def: 'spare' },
+  // Named allowance, not cuts: a run's summary already has a number called cuts.
+  allowance: { values: ['spare', 'par'], def: 'spare' },
 }, { rec });
-// ?look=clay still opens the terracotta palette, as a press on the setting would, so the panel shows it.
-if (['moon', 'clay'].includes(query.get('look'))) set.quiet(() => set.set('look', query.get('look')));
-look = set.get('look');
+// ?look=clay still opens the terracotta palette, for this page view only: the address never writes the saved setting
+// (review 2026-12-22: ?look=moon overwrote a chosen Terracotta). A press on the panel takes over from the address.
+look = ['moon', 'clay'].includes(query.get('look')) ? query.get('look') : set.get('look');
 document.documentElement.dataset.look = look;
 const drawOptions = set.panel(get('panel'), {
   label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: (id, v) => id === 'look' ? null : t('what_' + id + '_' + v),
   onChange: (id, v) => {
     if (id === 'look') { look = v; document.documentElement.dataset.look = v; wonPainted = false; paint(); }
     // A garden not yet cut takes the new budget at once; one under way keeps the budget it started with.
-    if (id === 'cuts' && !touched && !state.won) { tighten(); update(); }
+    if (id === 'allowance' && !touched && !state.won) { tighten(); update(); }
   },
 });
 let running = false;
+// Which garden a record is about. A wild garden is never garden 10 (it only borrows the generator): garden is null and
+// wild is its number. A daily names its day; a past day opened from a link is marked late, so it is not a daily finish.
+const which = () => ({ garden: wild ? null : level, daily: Boolean(day), ...(wild ? { wild } : {}), ...(day ? { day } : {}), ...(late ? { late: true } : {}) });
 tighten(); // the garden the page opened on
 
 function recEnd(outcome) {
   if (!running) return;
   running = false;
-  rec.end(outcome, { garden: level, daily: Boolean(day), ...(wild ? { wild } : {}), cuts: state.budget - state.remaining, budget: state.budget, par: parNow(), bloomed: blooms, beds: state.beds.length, secs: Math.round(elapsed * 10) / 10 });
+  rec.end(outcome, { ...which(), cuts: state.budget - state.remaining, budget: state.budget, par: parNow(), bloomed: blooms, beds: state.beds.length, secs: Math.round(elapsed * 10) / 10 });
 }
 // Under the "par" cuts setting a garden of the thirty starts with exactly par cuts.
 function tighten() {
   if (seedOf()) return;
   const full = create(level).budget;
-  state.budget = state.remaining = set.get('cuts') === 'par' ? Math.min(full, PARS[level - 1] ?? full) : full;
+  state.budget = state.remaining = set.get('allowance') === 'par' ? Math.min(full, PARS[level - 1] ?? full) : full;
 }
 function start(n, date = null, w = 0) {
   recEnd(state.won ? 'won' : state.remaining === 0 ? 'lost' : 'quit');
   lift();
-  level = n; day = date; wild = date ? 0 : w; state = create(n, seedOf()); tighten(); touched = false; blooms = 0;
+  level = n; day = date; wild = date ? 0 : w; late = Boolean(date) && date !== today(); state = create(n, seedOf()); tighten(); touched = false; blooms = 0;
   wonPainted = false; reachStep = 0;
   reached = new Set(state.cells.flatMap((c, i) => c.water > .02 ? [i] : []));
   elapsed = carry = 0; lastFrame = null; connected = false; lastCutTick = 0; lastCutAt = -Infinity; hurry = false;
@@ -304,7 +312,9 @@ function start(n, date = null, w = 0) {
 function win() {
   lift();
   const spent = state.budget - state.remaining;
-  if (day) {
+  if (late) {
+    // Nothing is kept: a best written days later would change a past day's result.
+  } else if (day) {
     const cuts = Math.min(spent, bestOn(day) ?? Infinity);
     dailyBests.set(day, cuts);
     reportSave(writeJson(key + ':best:' + day, cuts));
@@ -320,8 +330,8 @@ function win() {
     gardenBests[level] = Math.min(spent, gardenBests[level] ?? Infinity);
     reportSave(writeJson(bestKey, gardenBests) && unlockSaved);
   }
-  rec.event('garden-complete', { garden: level, daily: Boolean(day), ...(wild ? { wild } : {}), cuts: spent, budget: state.budget, par: parNow(), fewest: fewNow() });
-  if (day) rec.event('daily-finished', { cuts: spent, par: parNow() });
+  rec.event('garden-complete', { ...which(), cuts: spent, budget: state.budget, par: parNow(), fewest: fewNow() });
+  if (day && !late) rec.event('daily-finished', { cuts: spent, par: parNow(), day });
   recEnd('won');
   feel.win({ fewest: fewNow() !== null && spent <= fewNow(), finale: !day && !wild && level === GARDENS });
   show('won');
@@ -475,7 +485,7 @@ function cut(x,y) {
   if (what !== 'cut') return;
   // Sand soaks up about ten times what soil does (sim.js), and nothing said so: the garden's first sand cut does.
   if (c.kind === 'sand' && state.cells.filter(k => k.kind === 'sand' && k.dug).length === 1) say('sandDrinks');
-  if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), garden: level, daily: Boolean(day), ...(wild ? { wild } : {}), budget: state.budget, par: parNow() }); }
+  if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), ...which(), budget: state.budget, par: parNow() }); }
   touched = true; hintControl.done();
   lastCutTick = state.ticks; lastCutAt = performance.now(); hurry = false;
   connected = state.beds.every(b => wetNetwork(state).has(b));
@@ -518,6 +528,7 @@ const keyTip = keyBoard(canvas, () => (keyPen ? t('spadeDown') + ' ' : '') + t('
 // The window losing focus also fires blur here, with the garden still the focused element: the spade stays down then (a
 // pause, where the page pauses, lifts it). It used to lift with no cue (2026-12-15 playtest).
 canvas.addEventListener('blur', () => { if (keyPen && document.activeElement !== canvas) lift(); });
+const stuck = () => !state.won && (state.remaining === 0 || thirsty() || (touched && cutsNeeded(state) > state.remaining));
 function cellWords(i) {
   const c = state.cells[i];
   const what = c.kind === 'rock' ? 'stone' : c.kind === 'spring' ? 'spring' : c.kind === 'bed' ? (c.growth >= 1 ? 'bedOpen' : 'bed')
@@ -535,8 +546,9 @@ function keyDig(e) {
     keyCell = y * state.cols + x;
     if (keyPen) cut(x, y);
     // Where the ring is and what lies there, in the result line (it is a live region), for a move that cut nothing
-    // or was not refused: a refusal's own word stays (bead lab-864i F11).
-    if (moved && !(said && saidText === null && performance.now() < saidUntil)) say('cell', cellWords(keyCell));
+    // or was not refused: a refusal's own word stays (bead lab-864i F11). Not while the line tells the player to
+    // wait or replant: that word and the Replant pulse stay (review 2026-12-22).
+    if (moved && !stuck() && !(said && saidText === null && performance.now() < saidUntil)) say('cell', cellWords(keyCell));
   } else if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault(); if (e.repeat) return;
     if (keyPen) { lift(); return; }
@@ -613,7 +625,7 @@ function frame(now) {
   paint();
 }
 // A read-only snapshot lets browser checks inspect running water after a real drag.
-window.channelView = () => ({screen, state:structuredClone(state), geometry:geometry(canvas,state),
+window.channelView = () => ({screen, late, state:structuredClone(state), geometry:geometry(canvas,state),
   level, day, wild, best:bestOn(day), unlocked:saved.unlocked, look, gardens:GARDENS, par:parNow(), fewest:fewNow(), hurry,
   gardenBest:gardenBests[level] ?? null, wildBest:wildBests[wild] ?? null, lang:lang(), paints, settings:set.snapshot(), effects:effects.map(f => f.kind)});
 words();
