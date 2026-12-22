@@ -86,6 +86,8 @@
   #menu .lab-notice > span { min-width: 0; }
   #end .stats { gap: 4px 7px; }
   .desk { display: none; font-size: .85em; }
+  #repairKeys { position: fixed; bottom: calc(4px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; margin: 0; padding: 0 12px; border-radius: 10px; background: #fff1d6; font: bold 22px/28px system-ui; white-space: nowrap; pointer-events: none; }
+  #repairKeys:empty { padding: 0; }
   .st { color: #d9a93e; -webkit-text-stroke: .6px #3a2216; }
   .map { margin: .3em 0 .4em; text-align: left; }
   .chap { font-size: .8em; font-weight: bold; color: #8a4a22; margin: .5em 2px .25em; }
@@ -143,11 +145,12 @@
     #menu #map { padding: 1px 1px 3px; margin-block: .15em; }
     #menu .grid { gap: 4px; }
   }
-  @media (pointer: fine) { .desk { display: block; } }
+  @media (pointer: fine) and (min-width: 700px) { .desk { display: block; } }
 </style>
 </head>
 <body>
 <canvas id="c" role="img" data-i18n-aria="title"></canvas>
+<p id="repairKeys" role="status"></p>
 <div id="probe"></div>
 <button id="pause" data-i18n-aria="pause"></button>
 <div id="tickets" class="tickets" hidden></div>
@@ -173,7 +176,7 @@
     <div><button id="open" data-i18n="open"></button><p id="openLine" class="sub"></p></div>
     <div><button id="daily" data-i18n="daily"></button><p id="dailyLine" class="sub"></p></div>
   </div>
-  <p class="desk sub" data-i18n="keyboard"></p>
+  <p class="desk sub" id="keyHelp"></p>
   <p class="utility"><button id="toShop" data-i18n="shop"></button><button id="sound1" class="small"></button><button id="music1" class="small"></button><button id="optsMenu" class="small opts" data-i18n-aria="options" data-i18n-title="options" aria-expanded="false" aria-controls="prefsMenu">⚙</button></p>
   <div id="prefsMenu" class="prefs" hidden></div>
 </div></div>

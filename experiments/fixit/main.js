@@ -8,7 +8,7 @@ import { read, write } from '../kit/save.js';
 import { shareLink } from '../kit/room.js';
 import { withSrc } from '../kit/friend.js';
 import { sound, musicSwitch } from '../kit/audio.js';
-import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
+import { onLeave, isPauseKey, onControl, slowPace } from '../kit/pause.js';
 import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
@@ -199,16 +199,19 @@ function goalShape(def, deadline = def.goal.time) {
   const goal = def.goal;
   const parts = goalState({ lv: def, served: 0, goalCoins: 0 }).parts;
   const labels = parts.map(({ kind, need }) => translate(`${kind === 'coins' ? 'base' : kind}Goal`, { n: num(need) }));
+  if (goal.coins) labels.push(translate('baseRule'), translate('bonusRule'));
   if (deadline) labels.push(translate('timeGoal', { n: num(deadline) }));
   if (def.rival) labels.push(translate('rivalGoal'));
   if (goal.safe || goal.list) labels.push(translate('safeGoal'));
   return { parts, deadline, safe: !!(goal.safe || goal.list), label: labels.join(' ') };
 }
 const goalKind = { coins: 'basePay', list: 'fixed', fix: 'fixed', order: 'fixed', rush: 'fixed', blackout: 'fixed', boss: 'fixed' };
+let lesson = [];
 const startControl = () => {
   const visible = screen === 'play' && playing && !!card;
   $('startLevel').hidden = $('briefText').hidden = !visible;
   if (visible) {
+    lesson = s.hurry && showCallHint() ? ['hurryCall', 'hurryTip'].map(key => translate(key, { n: num(HURRY_TIP) })) : [];
     positionStart();
     const target = s.assisted ? 2 : 3;
     $('briefText').textContent = [
@@ -216,6 +219,7 @@ const startControl = () => {
       s.assisted ? translate('assistLevel', { n: num(lvN) }) : '',
       s.lv.intro && !cleared(lvN) ? translate('newRepair', { object: translate(s.lv.intro) }) : '',
       goalShape(s.lv, s.deadline ? Math.ceil(s.deadline) : undefined).label,
+      ...lesson,
       translate('starTarget', { stars: starsLabel(target), time: seconds(s.lv.stars[3 - target]) }),
     ].filter(Boolean).join(' ');
   }
@@ -269,8 +273,7 @@ function shiftMenu(id, unlocked, required, best, duration) {
   $(id).hidden = !unlocked;
   const line = $(id + 'Line'), modeName = translate(id), time = seconds(duration);
   if (!unlocked) {
-    const lock = metric('lock', num(required) + ' ✓', translate('modeLocked', { mode: modeName, n: num(required) }));
-    line.replaceChildren(modeName, ' ', lock);
+    line.textContent = translate('modeLocked', { mode: modeName, n: num(required) });
     return;
   }
   const description = translate('shiftDetails', { mode: modeName, time });
@@ -426,6 +429,7 @@ const runMetadata = () => ({
 });
 function begin(how = 'level', n = null, assisted = false, ghost = null) {
   syncSave();
+  updateKeyHelp();
   snd.unlock(); racing = how === 'level' && !only ? ghost : null; rivalSays = null;
   mode = only ? 'open' : how; daily = mode === 'daily';
   const hearts = daily ? 3 : 3 + (has('charm') ? 1 : 0);
@@ -748,7 +752,13 @@ function drain() {
   s.events.length = 0;
   renderTickets();
   const key = s.cust && `${s.cust.n}:${s.stepN}`;
+  if (kb?.target && (kb.target !== s.rep || s.phase !== 'work' || s.over)) {
+    // Lift between steps, even when the next repair is on the same object.
+    if (kb.down) input(s, { type: 'cancel', x: kb.x, y: kb.y });
+    kb = null;
+  }
   if (key !== jobKey) { // a new job on the bench: note how often this kind was seen before, for the hint
+    arrowIndex = 0;
     jobKey = key;
     const k = s.rep.kind; seenBase = save.seen[k] ?? 0; noteSeen(k);
     pop = 0;
@@ -878,6 +888,7 @@ cv.addEventListener('pointerdown', e => {
   }
   if (finger || kb) return;
   e.preventDefault();
+  arrowIndex = 0;
   finger = { id: e.pointerId };
   try { cv.setPointerCapture(e.pointerId); } catch {}
   if (s.choosing) {
@@ -913,13 +924,22 @@ mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => translate(o
 const prefs = settings('fixit', {
   motion: { values: ['full', 'calm'], def: () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full', live: true }, // follows a changed system setting until the player picks
   callHint: { values: ['first', 'always', 'off'], def: 'first' },
+  repairKeys: { values: ['hold', 'arrows'], def: 'hold' },
   nightPace: { values: ['standard', 'rising'], def: 'standard' },
 }, { rec });
 calm = prefs.get('motion') === 'calm';
+let useArrows = prefs.get('repairKeys') === 'arrows', arrowIndex = 0;
+const keyHelp = () => translate(useArrows ? 'keyboardArrows' : 'keyboard');
+const keyGuide = keyLine(keyHelp);
+function updateKeyHelp() {
+  useArrows = prefs.get('repairKeys') === 'arrows';
+  $('keyHelp').textContent = keyHelp();
+  keyGuide.update();
+}
 const prefsPanels = ['prefsMenu', 'prefsPause'].map(id => prefs.panel($(id), {
   only: id === 'prefsMenu' ? prefs.ids : prefs.ids.filter(name => name !== 'nightPace'),
   label: id => translate('opt_' + id), name: (id, v) => translate(`opt_${id}_${v}`),
-  onChange: (id, v) => { if (id === 'motion') calm = v === 'calm'; for (const d of prefsPanels) d?.(); },
+  onChange: (id, v) => { if (id === 'motion') calm = v === 'calm'; if (id === 'repairKeys') updateKeyHelp(); },
 }));
 for (const [btn, panel] of [['optsMenu', 'prefsMenu'], ['optsPause', 'prefsPause']]) $(btn).addEventListener('click', () => {
   const open = $(panel).hidden; $(panel).hidden = !open; $(btn).setAttribute('aria-expanded', String(open));
@@ -946,6 +966,7 @@ document.addEventListener('DOMContentLoaded', syncNotes, { once: true });
 function translatePage() {
   document.title = translate('title');
   apply();
+  updateKeyHelp();
   updateSound();
   updateRecording();
   syncNotes();
@@ -1001,8 +1022,26 @@ for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => {
   if (save.sound) { snd.unlock(); tone(660, 0.1, 0.06, 'triangle'); }
   updateSound();
 });
-// The keyboard: holding Space does the job in front of you at an everyday pace (moves.js, the same finger paths the
-// bots use), one step per sim tick. Letting go lifts the finger. Every repair can be done this way.
+// Both options follow the same finger path at the same pace. A held Space continues across
+// repairs. Each arrow sequence needs fresh presses and applies only to the current repair.
+const arrows = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+const arrowNames = { '←': 'arrowLeft', '→': 'arrowRight', '↑': 'arrowUp', '↓': 'arrowDown' };
+const sequences = {
+  screw: '↑→↓←', pin: '↑↑', dent: '↓↓↓', wheel: '↓→', rub: '←→←→', clock: '↑→↓',
+  chain: '→↑', glue: '→←', sharpen: '→→→', sew: '←↓→↓', pump: '↓↑↓↑', oil: '↑↓↑',
+  zip: '↑←→↑', spring: '←←→', thread: '↑↑→', wind: '→←→←', balance: '←→', trace: '↓←↓→',
+};
+const keyboardFinger = target => ({ target, plan: [], i: 0, key: null, x: 50, y: 110, down: false });
+function arrowPress(e) {
+  if (e.repeat || kb || finger || s.phase !== 'work' || s.choosing) return;
+  const sequence = sequences[s.rep.kind];
+  if (arrows[e.key] !== sequence[arrowIndex]) return;
+  if (++arrowIndex === sequence.length) {
+    arrowIndex = 0;
+    kb = keyboardFinger(s.rep);
+  }
+  updateBenchLabel();
+}
 function kbStep() {
   const lift = () => { if (kb.down) { input(s, { type: 'up', x: kb.x, y: kb.y }); kb.down = false; } };
   if (s.phase !== 'work') { lift(); kb.plan = []; kb.i = 0; return; }
@@ -1018,10 +1057,11 @@ function kbStep() {
 }
 function kbRelease() { if (!kb) return; if (kb.down && playing && !paused) { input(s, { type: 'up', x: kb.x, y: kb.y }); drain(); } kb = null; }
 const isSpace = e => e.key === ' ' || e.code === 'Space';
-addEventListener('keyup', e => { if (isSpace(e)) kbRelease(); });
+addEventListener('keyup', e => { if (isSpace(e) && !useArrows) kbRelease(); });
 addEventListener('blur', kbRelease);
 function pause() {
   if (!playing || paused || s.cleared) return;
+  arrowIndex = 0;
   // Space held at pause lets go without acting, like a finger: a release here could finish the goal behind the pause card.
   if (kb?.down) { input(s, { type: 'cancel', x: kb.x, y: kb.y }); drain(); }
   kb = null;
@@ -1038,9 +1078,20 @@ $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopProp
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 onLeave(pause);
 addEventListener('keydown', e => {
+  if (onControl(e)) return;
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
   if (isSpace(e) && playing && !paused && card > 0) { e.preventDefault(); if (!e.repeat) startNow(); return; }
-  if (isSpace(e) && playing && !paused && !e.target.closest?.('button')) { e.preventDefault(); if (!kb && !finger && !e.repeat) kb = { plan: [], i: 0, key: null, x: 50, y: 110, down: false }; return; }
+  if (playing && !paused && !card && useArrows && arrows[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault(); arrowPress(e); return;
+  }
+  if (isSpace(e) && playing && !paused) {
+    e.preventDefault();
+    if (!kb && !finger && !e.repeat) {
+      if (!useArrows) kb = keyboardFinger(null);
+      else if (s.choosing) { chooseTicket(s, s.stepN); drain(); }
+    }
+    return;
+  }
   // Space is the repair key, so on a lost card it does nothing: a press meant for the bench restarted the level before the
   // card could be read (2026-12-15 playtest). Enter still goes on from any card.
   if (isSpace(e) && screen === 'end' && mode === 'level' && !s.cleared) { if (!e.target.closest?.('button, a, input')) e.preventDefault(); return; }
@@ -1056,12 +1107,29 @@ let benchLabelKey = '';
 function updateBenchLabel() {
   const visible = screen === 'play' && !card;
   if (cv.getAttribute('aria-hidden') !== String(!visible)) cv.setAttribute('aria-hidden', String(!visible));
-  if (!visible || !s?.rep) return;
-  const move = repairCue(s.rep), key = `${lang()}:${jobKey}:${move}:${s.choosing}`;
+  if (!visible || !s?.rep) {
+    $('repairKeys').replaceChildren();
+    benchLabelKey = '';
+    return;
+  }
+  const showKeys = useArrows && playing && !kb && !finger && s.phase === 'work';
+  const remaining = showKeys && !s.choosing ? sequences[s.rep.kind].slice(arrowIndex) : '';
+  const move = repairCue(s.rep), key = `${lang()}:${jobKey}:${move}:${s.choosing}:${remaining}`;
   if (benchLabelKey === key) return;
   benchLabelKey = key;
+  const prompt = $('repairKeys');
+  prompt.replaceChildren();
+  if (showKeys && s.choosing) prompt.textContent = translate('ticketKey');
+  else if (remaining) {
+    const symbols = document.createElement('span'), spoken = document.createElement('span');
+    symbols.setAttribute('aria-hidden', 'true');
+    symbols.textContent = [...remaining].join(' ');
+    spoken.className = 'sr-only';
+    spoken.textContent = [...remaining].map(a => translate(arrowNames[a])).join(', ');
+    prompt.append(symbols, spoken);
+  }
   const step = num(s.stepN + 1);
-  cv.setAttribute('aria-label', s.choosing ? translate('chooseTicket', { n: step }) : translate('benchProgress', {
+  cv.setAttribute('aria-label', s.choosing ? translate('chooseTicket', { n: step }) : translate(s.reps.length === 1 ? 'benchSingle' : 'benchProgress', {
     object: translate(s.rep.kind), move: translate(move), step, total: num(s.reps.length),
   }));
 }
@@ -1272,10 +1340,13 @@ function hurriedMarks(c, hx, hy, R, frac, t) {
   const cr = Math.max(7, R * 0.38), bx = hx - cr * 0.9, by = hy - rr - cr * 0.6;
   coin(g, bx, by, cr);
   ink('+' + HURRY_TIP, bx + cr + 1, by + 1, Math.max(11, R * 0.55), '#ffe27a');
-  const hint = prefs.get('callHint');
-  if (!NO_HAND && s.queue[0] !== c && !s.lanes.length && (hint === 'always' || hint === 'first' && (save.seen.call ?? 0) < 3)) tapFinger(g, hx + R * 0.3, hy + R * 1.7, Math.max(18, R * 0.9), calm ? 0.2 : t);
+  if (s.queue[0] !== c && !s.lanes.length && showCallHint()) tapFinger(g, hx + R * 0.3, hy + R * 1.7, Math.max(18, R * 0.9), calm ? 0.2 : t);
 }
 const NO_HAND = new URLSearchParams(location.search).get('hint') === '0'; // ?hint=0, as in kit/hint.js
+function showCallHint() {
+  const hint = prefs.get('callHint');
+  return !NO_HAND && (hint === 'always' || hint === 'first' && (save.seen.call ?? 0) < 3);
+}
 function rushPeople(t) {
   const R = Math.min(27, (benchTop - top - 90) / 3.35);
   const meters = $('tickets').querySelectorAll('.lane i');
@@ -1413,7 +1484,7 @@ function job(t, dt) {
     g.beginPath(); g.arc(px, py, 14 + 10 * (1 - b) + 3 * Math.sin(t * 12), 0, Math.PI * 2); g.stroke();
     if (b > 0.2) drawGhost(g, gd, t, 0.9 * a, calm);
   }
-  if (kb && s.phase === 'work') { // the keyboard's finger: a fingertip that presses while Space is held
+  if (kb && s.phase === 'work') {
     g.fillStyle = kb.down ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.2)'; g.beginPath(); g.arc(kb.x, kb.y, kb.down ? 7 : 5, 0, Math.PI * 2); g.fill();
     g.strokeStyle = C.ink; g.lineWidth = 1.2; g.stroke();
   }
@@ -1649,7 +1720,7 @@ const RIVAL_LOOK = { ...looks(4321), hat: 9, shirt: '#b5302a', tache: true }, FR
 // The goal card uses the same symbols as the live counter. The run waits for a tap or Space.
 function briefLayout() {
   const cw = Math.min(W - 32, 340), intro = cleared(lvN) ? null : s.lv.intro;
-  const ch = (intro ? 211 : 147) + (s.lv.goal.safe || s.lv.goal.list ? 21 : 0) + (s.lv.goal.coins ? 21 : 0) + (s.lv.rival ? 26 : 0);
+  const ch = (intro ? 211 : 147) + (s.lv.goal.safe || s.lv.goal.list ? 21 : 0) + (s.lv.goal.coins ? 42 : 0) + (s.lv.rival ? 26 : 0) + lesson.length * 21;
   const y = Math.max(top + 65, Math.min(H - bottomInset - ch - 12, boxY + S / 2 - ch / 2 - 20));
   return { x: (W - cw) / 2, y, cw, ch, intro };
 }
@@ -1704,9 +1775,16 @@ function goalCard(t) {
     yy += 26;
   }
   if (lv.goal.coins) { // gold bonus coins, crossed out: only the green tokens count
+    wage(g, x + 23, yy, 8);
+    cardText(translate('baseRule'), x + 38, yy, 14, cw - 51, 'left');
+    yy += 21;
     coin(g, x + 23, yy, 8);
     g.strokeStyle = C.red; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + 16, yy + 7); g.lineTo(x + 30, yy - 7); g.stroke();
-    cardText(translate('baseRule'), x + 38, yy, 14, cw - 51, 'left');
+    cardText(translate('bonusRule'), x + 38, yy, 14, cw - 51, 'left');
+    yy += 21;
+  }
+  for (const line of lesson) {
+    cardText(line, cx, yy, 14, cw - 24, 'center');
     yy += 21;
   }
   const target = s.assisted ? 2 : 3;
@@ -1818,5 +1896,3 @@ function restoreAfterReload() {
 if (!restoreAfterReload()) show('menu');
 translatePage();
 requestAnimationFrame(frame);
-// With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
-keyLine(() => translate('keyboard'));
