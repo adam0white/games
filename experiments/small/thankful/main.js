@@ -2,6 +2,7 @@ import {LOOKS,ROWS,TRAY,ALIAS,localDay,validDay,load,count,counts,picked,addStar
 import {hint} from '../../kit/hint.js';
 import * as sky from './sky.js';import * as lamps from './lamps.js';import * as garden from './garden.js';
 import {t,lang,setLang,apply} from './words.js';
+import {memory,visible,grove,moon,light,notePlace,noteRoom,signs} from './back.js';import {diary} from './diary.js';import {settings} from '../../kit/settings.js';
 import {readJson,writeJson} from '../../kit/save.js';import {sound} from '../../kit/audio.js';import {onLeave,onControl} from '../../kit/pause.js';import {keyBoard,keyFocus,arrow,nearest,ring} from '../../kit/keys.js';import {playZoom} from '../../kit/zoom.js';import {screens} from '../../kit/screens.js';import {lab,agentRun} from '../../kit/lab.js';import {home} from '../../kit/home.js';
 const $=id=>document.getElementById(id),query=new URLSearchParams(location.search),override=query.get('day'),isDemo=query.has('demo'),KEY='thankful:v1';
 let today=validDay(override)?override:localDay(),state=isDemo?demo(today,Number(query.get('demo'))||0):load(readJson(KEY)),W=0,H=0,dpr=1,pan=0,drag=null,hits=[],flight=null,bloom=0,shoot=0,paused=false,card='',labelTimer,lookFade=0;
@@ -12,17 +13,20 @@ if(LOOKS.includes(query.get('look')))state.look=query.get('look');
 // flowers; b is the page as it was before them.
 const V=query.get('v')==='b'?'b':'a',extras=V==='a';let caption=null,petals=null,arrive=0,bedAt=null,flying=0;
 let pad=null;
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,renderers={sky,lamps,garden},cv=$('c'),g=cv.getContext('2d'),snd=sound({on:()=>state.sound,setup:ac=>{pad=ac.createGain();pad.gain.value=0;pad.connect(ac.destination);for(const f of [130.815,196]){const o=ac.createOscillator();o.frequency.value=f;o.connect(pad);o.start();}}}),cards=screens(['settingsCard','confirm','words']);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,renderers={sky,lamps,garden},cv=$('c'),g=cv.getContext('2d'),snd=sound({on:()=>state.sound,setup:ac=>{pad=ac.createGain();pad.gain.value=0;pad.connect(ac.destination);for(const f of [130.815,196]){const o=ac.createOscillator();o.frequency.value=f;o.connect(pad);o.start();}}}),cards=screens(['settingsCard','confirm','words','back']);
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const keyTip=keyBoard(cv,()=>t('keys'));
 // Play recording for the game lab. One run is the day's thanks: it starts with the first thank given in this
 // visit and ends 'won' with the third. Record only the count, with no input trace.
 // Opened from the small games' home (?from=small): a way back on the settings card and under the tray, and a finished day reported there.
 const rec=home(lab('thankful',{lang,trace:false}),{back:['#settingsCard .card','#ritual'],lang});let running=false;
+// Options (owner, 2026-11-27: choices ship as settings with a default, and the record says who changed what).
+// hours: the garden's sky is always night (the default, as it always was) or follows the phone's clock.
+const set=settings('thankful',{hours:{values:['night','clock'],def:'night'}},{rec});let backs=0; // backs: times the diary was opened this visit (a count; never what was read)
 rec.notice($('ritual'));rec.toggle($('settingsCard').firstElementChild);
 // A day that ends unfinished (the garden cleared, or midnight passed) ends its run as a quit, so one run never holds two days.
 function recQuit(){if(running){running=false;rec.end('quit',{look:state.look});}}
-function recGive(n){if(isDemo)return;if(!running){running=true;rec.start({day:today===localDay()?'today':'set',look:state.look,already:n-1,lang:lang()});}rec.event('thanks',{n});if(n===3){running=false;rec.event('daily-finished',{look:state.look});rec.end('won',{thanks:3,look:state.look});}}
+function recGive(n){if(isDemo)return;if(!running){running=true;rec.start({...set.snapshot(),day:today===localDay()?'today':'set',look:state.look,already:n-1,lang:lang()});}rec.event('thanks',{n});if(n===3){running=false;rec.event('daily-finished',{look:state.look});rec.end('won',{thanks:3,look:state.look,back:backs});}}
 
 // Sound and motion for every action. Each kind has its own note (a pentatonic scale), so a day is a little chord.
 const PENT=[0,2,4,7,9,12,14,16,19,21,24,26],note=k=>392*2**(PENT[Math.max(0,TRAY.indexOf(ALIAS[k]||k))]/12);
@@ -66,7 +70,7 @@ function persist(){if(!isDemo&&!writeJson(KEY,state))$('status').textContent=t('
 // A card is modal: the page behind it is inert (no hidden tray tap plants a thank), focus goes into it, and back to the
 // button that opened it on close (on Clear everything? focus starts on Keep it). A draft left in the words form is dropped when the form closes without planting.
 let opener=null;
-function show(name=''){if(card==='words'&&name!=='words'){$('word').value='';$('word').setCustomValidity('');}if(!card&&name)opener=document.activeElement;card=name;cards(name);const el=name&&$(name);for(const x of document.body.children)if(x.tagName!=='SCRIPT')x.inert=!!el&&x!==el&&!x.contains(el);if(name==='words')setTimeout(()=>$('word').focus(),50);else if(el)setTimeout(()=>el.querySelector(name==='confirm'?'.close':'button,input')?.focus(),50);else if(opener){const o=opener;opener=null;if(o.isConnected&&!o.disabled)o.focus();}}
+function show(name=''){if(card==='words'&&name!=='words'){$('word').value='';$('word').setCustomValidity('');}if(!card&&name)opener=document.activeElement;if(name){$('label').hidden=true;clearTimeout(labelTimer);}card=name;cards(name);const el=name&&$(name);for(const x of document.body.children)if(x.tagName!=='SCRIPT')x.inert=!!el&&x!==el&&!x.contains(el);if(name==='words')setTimeout(()=>$('word').focus(),50);else if(el)setTimeout(()=>el.querySelector(name==='confirm'?'.close':'button,input')?.focus(),50);else if(opener){const o=opener;opener=null;if(o.isConnected&&!o.disabled)o.focus();}}
 // Tomorrow's flowers for the kinds given today: a reason to come back, drawn small under the finished day.
 const nextDay=day=>{const d=new Date(`${day}T12:00:00`);d.setDate(d.getDate()+1);return localDay(d);};
 function drawTomorrow(on){const T=$('tomorrow');T.hidden=!on;if(!on)return;const next=nextDay(today),kinds=[...new Set((state.days[today]||[]).map(i=>ALIAS[i.k]||i.k))];T.querySelector('b').textContent=t('tomorrow');const row=T.querySelector('span');row.textContent='';for(const k of kinds){const f=species(next,k),el=document.createElement('i'),c=document.createElement('canvas');c.width=c.height=56;garden.flower(c.getContext('2d'),f,28,28,56,0,1.3);el.append(c,document.createTextNode(t(f)));el.title=kindName(k);row.append(el);}}
@@ -76,8 +80,11 @@ function update(){
   if(card==='words')$('word').setCustomValidity(''); // midnight or another tab may have cleared the duplicate
   $('line').textContent=done?t('done'+L):t('line',{n:given,left:3-given});
   const n=counts(state),fresh=extras&&!isDemo&&n.days===0;
-  $('info').textContent=done?(n.days===1&&n.lights===3?t('info1'):t('info',{n:n.days,f:n.lights})):fresh?t('firstTap'):'';
-  $('tray').classList.toggle('invite',extras&&given===0);drawTomorrow(done&&extras);
+  // "New flowers tomorrow" and tomorrow's flowers belong to the garden; the sky and the lamps grow none (lab-92i0).
+  const flowers=state.look==='garden';
+  $('info').textContent=done?(!flowers?t('infoPlain',{n:n.days,f:n.lights}):n.days===1&&n.lights===3?t('info1'):t('info',{n:n.days,f:n.lights})):fresh?t('firstTap'):'';
+  $('tray').classList.toggle('invite',extras&&given===0);drawTomorrow(done&&extras&&flowers);drawMemory(done);
+  $('back').lang=lang();if(card==='back')book.redraw();drawOptions();
   $('name').textContent=t('name'+L);document.title=t('name'+L);
   $('ritual').classList.toggle('done',done);$('picture').hidden=!done;
   for(const b of $('tray').children){
@@ -90,9 +97,26 @@ function update(){
   lookButton.textContent=t('look'+L);lookButton.setAttribute('aria-label',t('changeLook',{look:t('look'+L)}));
   $('sound').textContent=state.sound?t('soundOn'):t('soundOff');$('word').placeholder=t('fewWords');$('lang').lang=lang()==='tr'?'en':'tr';drawTray();
 }
+// Coming back: one earlier day, by its flowers and how long ago it was (never how long the player was away). It opens the
+// diary on that day, where its words can be read. Once today is done the same place holds a plain Look back button.
+function drawMemory(done){const M=$('memory'),B=$('lookBack'),m=extras?memory(state.days,today):null;B.hidden=!done||!extras||!Object.keys(state.days).length;$('lookBack2').hidden=!extras||!Object.keys(state.days).length;M.hidden=done||!m;if(!m||done)return;
+  // A short screen has no room above the tray (the garden would lose it): there the button takes the place of the drag hint under the tray, at no cost in height.
+  const low=innerHeight<700;if(M.classList.contains('low')!==low||!M.isConnected){M.classList.toggle('low',low);(low?$('tray'):$('info')).after(M);}
+  M.dataset.day=m.day;M.textContent='';const items=state.days[m.day],c=document.createElement('canvas');c.width=48*items.length;c.height=48;c.style.width=24*items.length+'px';c.setAttribute('aria-hidden','true');
+  items.forEach((item,i)=>garden.flower(c.getContext('2d'),species(m.day,item.k),24+i*48,24,46));const s=document.createElement('span');s.textContent=t('ago_'+m.why);M.append(s,c);M.setAttribute('aria-label',t('agoOpen',{when:t('ago_'+m.why)}));}
+function openBack(day=''){backs++;sfx.open();book.open(day);show('back');}
+// Show a day in the garden: bring its place to the middle, ring it and read its note, as a tap on it does.
+function goTo(day){const i=days().indexOf(day);show();if(i<0)return;const lc=lastCol(),anchor=Math.min(W-46,W/2+lc*COL*zoom/2);pan=Math.max(0,Math.min(maxPan(),W/2-anchor-(place(i).x-lc-.5)*COL*zoom));keySel={day,index:0};
+  setTimeout(()=>{const p=hits.find(p=>p.day===day);if(p){label(p);sfx.flower(p.k);garden.poke(p.day,p.index,performance.now());}},reduced?60:160);}
+async function keep(blob,name){let file,canShare=false;try{file=new File([blob],name,{type:'image/png'});canShare=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]}));}catch{}if(canShare){try{await navigator.share({files:[file]});return;}catch(e){if(e?.name==='AbortError')return;}}/* no file sharing, or it failed: save the picture instead */const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+const book=diary({days:()=>state.days,onEmpty:()=>{if(card==='back')show();},onDay:goTo,onTurn:()=>sfx.rustle(),onKeep:(blob,name)=>{sfx.share();keep(blob,name);}});
+$('memory').onclick=()=>openBack($('memory').dataset.day);addEventListener('resize',()=>drawMemory(count(state,today)===3));$('lookBack').onclick=$('lookBack2').onclick=()=>openBack(count(state,today)?today:'');
+// The option in use, read when it changes (here or in another tab), not from storage every frame.
+let hoursNow=set.get('hours'),drawOptions=()=>{};drawOptions=set.panel($('options'),{label:()=>t('hours'),name:(id,v)=>t('hours_'+v),what:()=>t('hoursNote'),onChange:()=>{hoursNow=set.get('hours');sfx.tick();}});
+addEventListener('storage',()=>{hoursNow=set.get('hours');});
 function refreshDay(){const day=validDay(override)?override:localDay();if(day!==today){recQuit();today=day;pan=0;update();}}
 setInterval(refreshDay,20000); // a page left open over midnight shows the new day's flowers and tray without a tap
-function give(k,text=''){refreshDay();sync();if(!addStar(state,today,k,text)){update();return false;}const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);const n=count(state,today);if(!reduced)flight={start:performance.now(),index:n-1,x:launchFrom?launchFrom.x+launchFrom.width/2:W*.5,y:launchFrom?launchFrom.y:H*.8};snd.tone([261.63,329.63,392][n-1],1.5,.055,'sine');snd.tone(note(k),.9,.025,'triangle');help?.done();recGive(n);if(extras){caption={start:performance.now()+(reduced?0:1000),index:n-1,k};try{navigator.vibrate?.(n===3?[16,70,28]:12);}catch{}}if(n===3){bloom=performance.now();if(extras)arrive=performance.now()+1200;if(celebration(state))shoot=performance.now();}pan=0;persist();update();return true;}
+function give(k,text=''){refreshDay();sync();if(!addStar(state,today,k,text)){update();return false;}tallyV=null;const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);const n=count(state,today);if(!reduced)flight={start:performance.now(),index:n-1,x:launchFrom?launchFrom.x+launchFrom.width/2:W*.5,y:launchFrom?launchFrom.y:H*.8};snd.tone([261.63,329.63,392][n-1],1.5,.055,'sine');snd.tone(note(k),.9,.025,'triangle');help?.done();recGive(n);if(extras){caption={start:performance.now()+(reduced?0:1000),index:n-1,k};try{navigator.vibrate?.(n===3?[16,70,28]:12);}catch{}}if(n===3){bloom=performance.now();if(extras)arrive=performance.now()+1200;if(celebration(state))shoot=performance.now();}pan=0;persist();update();return true;}
 $('settings').onclick=()=>{sfx.open();show('settingsCard');};for(const b of document.querySelectorAll('.close'))b.onclick=()=>{sfx.close();show();};$('sound').onclick=()=>{sync();state.sound=!state.sound;persist();update();if(state.sound){snd.release();snd.unlock();sfx.open();}else snd.hold();};$('reset').onclick=()=>{sfx.close();show('confirm');};$('clear').onclick=()=>{sfx.clear();recQuit();state=load(null);$('word').value='';$('label').hidden=true;clearTimeout(labelTimer);snd.release();persist();pan=0;show();update();};
 $('word').oninput=()=>$('word').setCustomValidity('');
 $('wordForm').onsubmit=e=>{
@@ -112,6 +136,12 @@ function resize(){W=innerWidth;H=innerHeight;dpr=Math.min(2,devicePixelRatio||1)
 // otherwise sort its whole history once per day drawn, every frame (review 2026-12-07).
 let dayList=null,dayOf=null,dayCount=-1,dayToday='';
 const days=()=>{const n=Object.keys(state.days).length;if(dayOf!==state.days||dayCount!==n||dayToday!==today){dayOf=state.days;dayCount=n;dayToday=today;dayList=[...new Set([...Object.keys(state.days),today])].sort();}return dayList;};
+// The counts, kept until the days change: a year of days would otherwise be counted twice a frame.
+let tallyOf=null,tallyV=null;const tally=()=>{if(tallyOf!==state.days||!tallyV){tallyOf=state.days;tallyV=counts(state);}return tallyV;};
+let cull=true,lastTime=0,ambient=null;
+// The month signs' words, kept until the days or the language change (one per column: back.js signs).
+let signOf=null,signLang='',signList=[];
+const signTexts=()=>{const all=days();if(signOf!==all||signLang!==lang()){signOf=all;signLang=lang();const loc=signLang==='tr'?'tr-TR':'en-GB';signList=signs(all).map(s=>({col:s.col,text:s.parts.map(p=>new Date(p.ym+'-15T12:00:00').toLocaleDateString(loc,p.year?{month:'short',year:'numeric'}:{month:'short'}).toLocaleUpperCase(signLang)).join(' · ')}));}return signList;};
 const COL=66;
 const lastCol=()=>Math.floor((days().length-1)/ROWS);
 // A young garden is drawn larger and in the middle; from about four columns on it is the full field, anchored right.
@@ -125,14 +155,21 @@ function band(h,bottom,floor=150){const top=(state.look==='sky'?84:128);return {
 let zoom=zoomFor(innerWidth),bottomNow=0;
 const maxPan=()=>Math.max(0,lastCol()*COL*zoom-W+92);
 function points(day,i,time,bd,w,offset,z,items=state.days[day]||[]){const q=place(i),lc=lastCol(),col=COL*z,radius=Math.min(17,(bd.bottom-bd.top)/ROWS*.3)*z,anchor=Math.min(w-46,w/2+lc*col/2),cx=anchor+(q.x-lc-.5)*col+offset,cy=bd.top+q.y*(bd.bottom-bd.top),drift=reduced?0:Math.sin(time/2600+i)*2;return items.map((item,n)=>{const p=member(day,n);return {...p,x:cx+p.dx*radius,y:cy+p.dy*radius+drift,cx,cy,item,day,k:item.k,species:species(day,item.k),index:n,radius};});}
-function scene(ctx,w,h,offset,time,bottom,z,animate=false){const r=renderers[state.look],bd=band(h,bottom,animate?60:150),t=reduced?0:time;r.background(ctx,w,h,t,bd,offset);const found=[],all=days();let mine=null;const garden_=extras&&state.look==='garden',left=3-count(state,today);if(animate){bedAt=null;flying=0;}
+function scene(ctx,w,h,offset,time,bottom,z,animate=false){const r=renderers[state.look],bd=band(h,bottom,animate?60:150),t=reduced?0:time;const all=days(),lc=lastCol();
+// What the garden has grown into and the light it stands in: trees for the days with thanks, and, when the player chose it, the hour and the moon.
+if(state.look==='garden'){const now=new Date();ambient={trees:extras?grove(tally().days):0,light:hoursNow==='clock'?light(now.getHours()+now.getMinutes()/60):null,moon:moon(today)};}else ambient=null;
+r.background(ctx,w,h,t,bd,offset,ambient);const found=[];let mine=null;const garden_=extras&&state.look==='garden',left=3-count(state,today);if(animate){bedAt=null;flying=0;}
 if(garden_&&left>0){const i=all.indexOf(today),full=points(today,i,t,bd,w,offset,z,[{k:'spark'},{k:'spark'},{k:'spark'}]);const p0=full[0],depth=p0?.82+.36*(p0.cy-bd.top)/Math.max(1,bd.bottom-bd.top):1,root=p0&&{x:full.reduce((n,p)=>n+p.x,0)/3,y:Math.max(...full.map(p=>p.y))+p0.radius*1.05*depth};
 // Only where it is clear of the words below the garden (a short screen leaves the garden little room).
 if(root&&p0.cx>-60&&p0.cx<w+60&&(!animate||root.y<lineTop-p0.radius*.6)){garden.bed(ctx,root,left,t,p0.radius,z,reduced||!animate);if(animate)bedAt={...root,seeds:left};}}
-for(let i=0;i<all.length;i++){const day=all[i],ps=points(day,i,t,bd,w,offset,z);if(!ps.length||ps[0].cx< -60||ps[0].cx>w+60)continue;const shown=animate&&flight&&day===today?ps.filter(p=>p.index!==flight.index):ps;if(day===today)mine=ps;if(shown.length)r.cluster(ctx,shown,t,{today:day===today,band:bd,radius:ps[0].radius,zoom:z});found.push(...shown);}
-if(garden_&&animate)flying=found.length?Math.min(7,counts(state).complete):0;if(garden_)garden.visitors(ctx,Math.min(7,counts(state).complete),t,found,w,h,animate&&!reduced?arrive:0,reduced||!animate,z);
+// Only the days whose places can be on the screen are worked out (back.js visible).
+const [i0,i1]=cull?visible(all.length,lc,Math.min(w-46,w/2+lc*COL*z/2),COL*z,offset,w):[0,all.length];
+// A long garden names its months: a small sign above the first day of each, so a drag through a year has landmarks.
+if(animate&&all.length>ROWS*5){ctx.textAlign='center';ctx.font='500 10px system-ui, sans-serif';ctx.fillStyle='rgba(249,238,214,.5)';const c0=Math.floor(i0/ROWS),c1=Math.floor((i1-1)/ROWS);for(const s of signTexts())if(s.col>=c0&&s.col<=c1)ctx.fillText(s.text,Math.min(w-46,w/2+lc*COL*z/2)+(s.col-lc)*COL*z+offset,bd.top-13);}
+for(let i=i0;i<i1;i++){const day=all[i],ps=points(day,i,t,bd,w,offset,z);if(!ps.length||ps[0].cx< -60||ps[0].cx>w+60)continue;const shown=animate&&flight&&day===today?ps.filter(p=>p.index!==flight.index):ps;if(day===today)mine=ps;if(shown.length)r.cluster(ctx,shown,t,{today:day===today,band:bd,radius:ps[0].radius,zoom:z});found.push(...shown);}
+if(garden_&&animate)flying=found.length?Math.min(7,tally().complete):0;if(garden_)garden.visitors(ctx,Math.min(7,tally().complete),t,found,w,h,animate&&!reduced?arrive:0,reduced||!animate,z);
 return {found,mine};}
-function draw(time){requestAnimationFrame(draw);if(paused)return;g.setTransform(dpr,0,0,dpr,0,0);measure();
+function draw(time){requestAnimationFrame(draw);if(paused)return;lastTime=time;g.setTransform(dpr,0,0,dpr,0,0);measure();
 const foot=state.look==='garden'?44:26,room=(lineTop-8-band(H,0).top-150)/foot,zt0=Math.max(1,Math.min(zoomFor(W),room)),zt=rowCap(zt0,lineTop-foot*zt0-8-band(H,0).top);zoom+=(zt-zoom)*(reduced?1:.05);const target=lineTop-foot*zoom-8;bottomNow=bottomNow?bottomNow+(target-bottomNow)*(reduced?1:.05):target;
 const result=scene(g,W,H,pan,time,bottomNow,zoom,true),mine=result.mine;hits=result.found;
 if(lookFade&&!reduced){const u=Math.max(0,(time-lookFade)/600);if(u>1)lookFade=0;else{g.fillStyle=`rgba(7,21,40,${1-u})`;g.fillRect(0,0,W,H);}}
@@ -157,10 +194,15 @@ items.forEach((item,i)=>{const x=216+(i-1)*118;ctx.fillStyle='rgba(255,255,255,.
 ctx.fillStyle='rgba(255,248,230,.6)';ctx.font='10px system-ui, sans-serif';ctx.fillText(countLine(n),216,532);
 canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Picture unavailable')),'image/png');}catch(error){reject(error);}});}
 async function picture(){const blob=await pictureBlob();return {width:1080,height:1350,bytes:blob.size};}
-$('picture').onclick=async()=>{refreshDay();if(count(state,today)<3)return;sfx.share();try{const blob=await pictureBlob();let file,canShare=false;try{file=new File([blob],'thankful.png',{type:'image/png'});canShare=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]}));}catch{}if(canShare){try{await navigator.share({files:[file]});return;}catch(e){if(e?.name==='AbortError')return;}}/* no file sharing, or it failed: save the picture instead */const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='thankful.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{}};
-function label(p){const L=$('label');L.textContent='';const c=document.createElement('canvas');c.width=c.height=88;garden.flower(c.getContext('2d'),p.species,44,44,88,0,1.3);const date=document.createElement('p');date.textContent=fmt(p.day);const text=document.createElement('p');text.textContent=p.item.t||(p.item.k==='spark'?t('sparkLabel'):kindName(p.item.k));const fl=document.createElement('p');fl.className='flower';fl.textContent=t(p.species);L.append(c,date,text,fl);L.hidden=false;pulse(L);clearTimeout(labelTimer);labelTimer=setTimeout(()=>L.hidden=true,5000);}
+$('picture').onclick=async()=>{refreshDay();if(count(state,today)<3)return;sfx.share();try{await keep(await pictureBlob(),'thankful.png');}catch{}};
+function label(p){const L=$('label');L.textContent='';const c=document.createElement('canvas');c.width=c.height=88;garden.flower(c.getContext('2d'),p.species,44,44,88,0,1.3);const date=document.createElement('p');date.textContent=fmt(p.day)+(p.day.slice(0,4)===today.slice(0,4)?'':' '+p.day.slice(0,4));const text=document.createElement('p');text.textContent=p.item.t||(p.item.k==='spark'?t('sparkLabel'):kindName(p.item.k));const fl=document.createElement('p');fl.className='flower';fl.textContent=t(p.species);L.append(c,date,text,fl);
+// The rest of that day, so one tap reads the whole day; and the note stands clear of the flower it is about.
+const rest=(state.days[p.day]||[]).filter((x,i)=>i!==p.index).map(x=>x.t||(x.k==='spark'?t('sparkLabel'):kindName(x.k)));if(rest.length){const also=document.createElement('p');also.className='also';also.textContent=t('alsoDay',{list:rest.join(' · ')});L.append(also);}
+L.style.maxWidth='';L.hidden=false;const room=Math.floor(noteRoom(p,W))-1;if(L.offsetWidth>room)L.style.maxWidth=room+'px';const at=notePlace(p,W,L.offsetWidth,L.offsetHeight,lineTop);L.style.left=at.left+'px';L.style.top=at.top+'px';pulse(L);clearTimeout(labelTimer);labelTimer=setTimeout(()=>L.hidden=true,5000);}
 cv.onpointerdown=e=>{refreshDay();$('label').hidden=true;drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan,moved:false};cv.setPointerCapture(e.pointerId);};cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id)return;const delta=e.clientX-drag.x;if(Math.abs(delta)>7)drag.moved=true;pan=Math.max(0,Math.min(maxPan(),drag.pan+delta));};cv.onpointerup=e=>{if(!drag)return;if(drag.moved)sfx.rustle();else{const p=[...hits].sort((a,b)=>Math.hypot(a.x-e.clientX,a.y-e.clientY)-Math.hypot(b.x-e.clientX,b.y-e.clientY)).find(p=>Math.hypot(p.x-e.clientX,p.y-e.clientY)<26*Math.max(1,zoom*.8));if(p){label(p);sfx.flower(p.k);garden.poke(p.day,p.index,performance.now());}}drag=null;};cv.onpointercancel=()=>drag=null;
-if(agentRun())window.__thankful={picture,get state(){return state;},give,get today(){return today;},get look(){return state.look;},get lights(){return hits;},get zoom(){return zoom;},get variant(){return V;},get bed(){return bedAt;},get visitors(){return flying;},get lineTop(){return lineTop;},get bottom(){return bottomNow;}};$('demo').hidden=!isDemo;update();requestAnimationFrame(draw);
+if(agentRun())window.__thankful={picture,get state(){return state;},give,get today(){return today;},get look(){return state.look;},get lights(){return hits;},get zoom(){return zoom;},get variant(){return V;},get bed(){return bedAt;},get visitors(){return flying;},get lineTop(){return lineTop;},get bottom(){return bottomNow;},get pan(){return pan;},get maxPan(){return maxPan();},get ambient(){return ambient;},get book(){return {month:book.month,months:book.months};},goTo,
+ // For the check: the lights as they would be with every day worked out, at the same moment as `lights`.
+ reference(){const c=document.createElement('canvas');c.width=W;c.height=H;const keep=[bedAt,flying];cull=false;try{return scene(c.getContext('2d'),W,H,pan,lastTime,bottomNow,zoom,true).found.map(p=>[p.day,p.index,p.x,p.y]);}finally{cull=true;[bedAt,flying]=keep;}}};$('demo').hidden=!isDemo;update();requestAnimationFrame(draw);
 
 addEventListener('pointerdown',()=>{const ac=snd.unlock();if(ac&&pad)pad.gain.setTargetAtTime(.006,ac.currentTime,2);},{once:true});
 
