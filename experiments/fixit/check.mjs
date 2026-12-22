@@ -1438,6 +1438,7 @@ async function checkWords(browser, device, phone) {
       await until(page, () => window.fixitState().screen === 'end', 'a walk-off loss', 20000);
       assert.equal((await state(page)).over, 'lost');
       await capture('loss');
+      await page.waitForTimeout(450); // result-card buttons take no press in the card's first 400 ms
       await page.locator('#assist').tap();
       assert.ok((await state(page)).assisted, 'the helper starts an assisted retry');
       await capture('assisted-briefing');
