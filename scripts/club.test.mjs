@@ -2,7 +2,7 @@
 // (experiments/today/clubs.js renderClub). The server side is tested in workers/lab-ai/test/club.test.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clubs, makeClub, joinClub, leaveClub, readClub, clubScore, clubForget, clubLink, clubFromLink, cleanClubCode, memberKey, CLUB_KEY, CLUB_MAX } from '../experiments/kit/club.js';
+import { clubs, makeClub, joinClub, leaveClub, readClub, clubScore, clubForget, clubLink, clubFromLink, cleanClubCode, memberKey, CLUB_KEY, CLUB_MAX, CLUB_WAITING } from '../experiments/kit/club.js';
 import { renderClub, renderInvite, CLUB_GAMES } from '../experiments/today/clubs.js';
 import { TABLES } from '../experiments/today/words.js';
 import { CLUB } from '../workers/lab-ai/src/club.mjs';
@@ -36,25 +36,206 @@ test('links: /today/?club=CODE, read back only when it is a real code', () => {
   assert.equal(cleanClubCode('<script>'), '');
 });
 
+// A stand-in for the club server's body routes: clubs by code with their member keys, and a switch for the network.
+function server() {
+  const clubsBy = new Map(), calls = []; let n = 0;
+  const s = { clubsBy, calls, down: false, lose: 0, full: new Set(),
+    fetcher: async (url, init = {}) => {
+      const kind = url.split('/').pop(), body = JSON.parse(init.body);
+      if (s.down) throw new Error('offline');
+      calls.push({ kind, body, method: init.method, url });
+      const reply = (status, out) => new Response(JSON.stringify(out), { status });
+      let out;
+      if (kind === 'make') {
+        let code = [...clubsBy].find(([, c]) => c.madeBy === body.k)?.[0];
+        if (!code) { code = `ABCDEFG${'23456789'[n++]}`; clubsBy.set(code, { name: body.name, keys: new Set([body.k]), madeBy: body.k }); }
+        out = reply(200, { code, name: clubsBy.get(code).name });
+      } else {
+        const c = clubsBy.get(body.c);
+        if (!c) out = reply(404, { error: 'none' });
+        else if (kind === 'join') { if (s.full.has(body.c) && !c.keys.has(body.k)) out = reply(409, { error: 'full' }); else { c.keys.add(body.k); out = reply(200, { name: c.name, members: c.keys.size }); } }
+        else if (kind === 'leave') { c.keys.delete(body.k); if (!c.keys.size) clubsBy.delete(body.c); out = reply(200, { ok: true }); }
+        else out = reply(200, { name: c.name, members: c.keys.size, day: '2026-12-22', rows: [] });
+      }
+      // lose: the server did the work and the answer never arrived.
+      if (s.lose > 0) { s.lose--; throw new Error('reply lost'); }
+      return out;
+    } };
+  return s;
+}
+const waitingOf = store => store.readJson(CLUB_WAITING, null);
+
 test('make, join, leave: what is sent and what is kept', async () => {
-  const store = memory(), { calls, fetcher } = fakeFetch((url, body) => url.endsWith('/new') ? [200, { code: 'ABCDEFGH', name: body.name }] : url.endsWith('/ZZZZZZZZ') ? [404, { error: 'none' }] : url.endsWith('/FFFFFFFF') ? [409, { error: 'full' }] : [200, { name: 'Their club', members: 3, ok: true }]);
-  const opts = { store, fetcher };
-  assert.deepEqual(await makeClub('River crew', opts), { code: 'ABCDEFGH', name: 'River crew' });
-  assert.equal(calls[0].url, '/lab-api/club/new'); assert.deepEqual(Object.keys(calls[0].body).sort(), ['k', 'name']);
-  const k = clubs(store)[0].k; assert.equal(calls[0].body.k, k);
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  srv.clubsBy.set('HHHHHHHH', { name: 'Their club', keys: new Set(['x', 'y']) }); srv.clubsBy.set('FFFFFFFF', { name: 'Packed', keys: new Set(['x']) }); srv.full.add('FFFFFFFF');
+  const made = await makeClub('River crew', opts);
+  assert.deepEqual(made, { code: 'ABCDEFG2', name: 'River crew' });
+  assert.equal(srv.calls[0].url, '/lab-api/club/make'); assert.deepEqual(Object.keys(srv.calls[0].body).sort(), ['k', 'name']);
+  const k = clubs(store)[0].k; assert.equal(srv.calls[0].body.k, k);
   assert.deepEqual(await joinClub('HHHHHHHH', opts), { name: 'Their club', members: 3 });
-  assert.deepEqual(calls[1].body, { join: clubs(store)[1].k }); assert.notEqual(clubs(store)[1].k, k, 'a new key for each club');
+  assert.deepEqual(srv.calls[1].body, { c: 'HHHHHHHH', k: clubs(store)[1].k }); assert.notEqual(clubs(store)[1].k, k, 'a new key for each club');
   assert.deepEqual(await joinClub('ZZZZZZZZ', opts), { error: 'none' }); assert.deepEqual(await joinClub('FFFFFFFF', opts), { error: 'full' });
-  assert.deepEqual(clubs(store).map(c => c.c), ['ABCDEFGH', 'HHHHHHHH'], 'a refused join keeps nothing');
-  await joinClub('HHHHHHHH', opts); assert.equal(clubs(store).length, 2, 'joining again is the same club, same key'); assert.equal(calls.at(-1).body.join, clubs(store)[1].k);
-  await leaveClub('HHHHHHHH', opts); assert.deepEqual(calls.at(-1).body, { leave: calls[1].body.join });
-  assert.deepEqual(clubs(store).map(c => c.c), ['ABCDEFGH']);
-  const down = { store, fetcher: async () => { throw new Error('offline'); } };
-  await leaveClub('ABCDEFGH', down); assert.deepEqual(clubs(store), [], 'leaving offline still forgets the club here');
-  for (let i = 0; i < CLUB_MAX; i++) await joinClub(`AAAAAAA${'23456789'[i]}`, opts);
-  const before = calls.length;
+  assert.deepEqual(clubs(store).map(c => c.c), ['ABCDEFG2', 'HHHHHHHH'], 'a refused join keeps nothing');
+  assert.deepEqual(waitingOf(store), { v: 1, leave: [], join: [], make: null }, 'and nothing is left waiting');
+  await joinClub('HHHHHHHH', opts); assert.equal(clubs(store).length, 2, 'joining again is the same club, same key'); assert.equal(srv.calls.at(-1).body.k, clubs(store)[1].k);
+  assert.equal(srv.clubsBy.get('HHHHHHHH').keys.size, 3);
+  const theirs = clubs(store)[1].k;
+  assert.deepEqual(await leaveClub('HHHHHHHH', opts), { ok: true }); assert.deepEqual(srv.calls.at(-1), { kind: 'leave', body: { c: 'HHHHHHHH', k: theirs }, method: 'POST', url: '/lab-api/club/leave' });
+  assert.deepEqual(clubs(store).map(c => c.c), ['ABCDEFG2']);
+  assert.ok(srv.calls.every(c => c.method === 'POST' && !/[A-Z0-9]{8}/.test(c.url)), 'the code is never in an address (lab-30s)');
+  for (let i = 0; i < CLUB_MAX - 1; i++) { srv.clubsBy.set(`AAAAAAA${'23456789'[i]}`, { name: 'x', keys: new Set(['x']) }); await joinClub(`AAAAAAA${'23456789'[i]}`, opts); }
+  const before = srv.calls.length;
   assert.deepEqual(await makeClub('Six', opts), { error: 'max' }); assert.deepEqual(await joinClub('BBBBBBBB', opts), { error: 'max' });
-  assert.equal(calls.length, before, 'over the limit nothing is sent');
+  assert.equal(srv.calls.length, before, 'over the limit nothing is sent');
+});
+
+// lab-igx, 2026-12-22. Each case below lost a seat, a key or a club before.
+test('leaving offline keeps the key and finishes when the server can be reached', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  srv.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set(['friend']) });
+  await joinClub('HHHHHHHH', opts); const k = clubs(store)[0].k;
+  srv.down = true;
+  assert.deepEqual(await leaveClub('HHHHHHHH', opts), { error: 'net' });
+  assert.deepEqual(clubs(store), [], 'the club is forgotten here at once');
+  assert.deepEqual(waitingOf(store).leave, [{ c: 'HHHHHHHH', k }], 'and its key waits');
+  assert.ok(srv.clubsBy.get('HHHHHHHH').keys.has(k), 'the server still holds the seat');
+  srv.down = false;
+  await readClub('HHHHHHHH', opts); await new Promise(r => setTimeout(r, 5)); // any later club call asks again
+  assert.ok(!srv.clubsBy.get('HHHHHHHH').keys.has(k), 'the seat is given up with the original key');
+  assert.deepEqual(waitingOf(store).leave, []);
+});
+
+test('joining again after an unfinished leave: the old seat goes first and the new seat has its own key', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  srv.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set(['friend']) });
+  await joinClub('HHHHHHHH', opts); const old = clubs(store)[0].k;
+  srv.down = true; await leaveClub('HHHHHHHH', opts);
+  assert.deepEqual(await joinClub('HHHHHHHH', opts), { error: 'net' }, 'still offline: nothing joins, the leave still waits');
+  srv.down = false;
+  assert.deepEqual(await joinClub('HHHHHHHH', opts), { name: 'Crew', members: 2 });
+  const now = clubs(store)[0].k; assert.notEqual(now, old);
+  assert.deepEqual([...srv.clubsBy.get('HHHHHHHH').keys].sort(), ['friend', now].sort(), 'one seat, the new one');
+  assert.deepEqual(srv.calls.slice(-2).map(c => c.kind), ['leave', 'join'], 'the leave is sent before the join');
+  // A stale leave asked again cannot touch the new seat: it names the old key.
+  await srv.fetcher('/lab-api/club/leave', { method: 'POST', body: JSON.stringify({ c: 'HHHHHHHH', k: old }) });
+  assert.ok(srv.clubsBy.get('HHHHHHHH').keys.has(now));
+});
+
+test('a join whose answer is lost takes one seat however often it is asked again', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  srv.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set(['friend']) });
+  srv.lose = 2;
+  assert.deepEqual(await joinClub('HHHHHHHH', opts), { error: 'net' }); assert.deepEqual(await joinClub('HHHHHHHH', opts), { error: 'net' });
+  assert.deepEqual(clubs(store), [], 'not a member here until the server answers');
+  assert.equal(waitingOf(store).join.length, 1, 'the key waits');
+  assert.deepEqual(await joinClub('HHHHHHHH', opts), { name: 'Crew', members: 2 });
+  assert.equal(srv.clubsBy.get('HHHHHHHH').keys.size, 2, 'one seat for three tries');
+  assert.deepEqual(waitingOf(store).join, []);
+  // The key survives a reload: the record is in storage, not in the page.
+  const store2 = memory(), srv2 = server(), o2 = { store: store2, fetcher: srv2.fetcher };
+  srv2.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set() }); srv2.lose = 1;
+  await joinClub('HHHHHHHH', o2); const kept = waitingOf(store2).join[0].k;
+  await joinClub('HHHHHHHH', o2); assert.equal(clubs(store2)[0].k, kept);
+});
+
+test('a make whose answer is lost gives one club when asked again', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  srv.lose = 1;
+  assert.deepEqual(await makeClub('Crew', opts), { error: 'net' });
+  assert.equal(srv.clubsBy.size, 1, 'the server made it');
+  assert.deepEqual(await makeClub('Crew', opts), { code: 'ABCDEFG2', name: 'Crew' });
+  assert.equal(srv.clubsBy.size, 1, 'and the second ask found it');
+  assert.equal(waitingOf(store).make, null);
+  await makeClub('Another', opts); assert.equal(srv.clubsBy.size, 2, 'a make after a finished one is a new club');
+  // The next day the key is not used again (the server keeps its record for the UTC day only).
+  const s2 = memory(), srv2 = server(); srv2.lose = 1;
+  await makeClub('Late', { store: s2, fetcher: srv2.fetcher, now: () => Date.parse('2026-12-22T23:59:00Z') });
+  await makeClub('Late', { store: s2, fetcher: srv2.fetcher, now: () => Date.parse('2026-12-23T00:01:00Z') });
+  assert.notEqual(srv2.calls[0].body.k, srv2.calls[1].body.k);
+});
+
+// Independent review of the page part, 2026-12-22.
+test('review: a make with another name is another make; a refused key is replaced once; the note is this make\'s own', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  srv.lose = 1; await makeClub('Today', opts);
+  assert.deepEqual(await makeClub('Pair', opts), { code: 'ABCDEFG3', name: 'Pair' }, 'not the club the lost make made');
+  assert.notEqual(srv.calls[0].body.k, srv.calls[1].body.k);
+  // The server refuses a key that made a club today and left it: one more try with a new key.
+  const s2 = memory(), keys = []; let n = 0;
+  const fetcher = async (url, init) => { const b = JSON.parse(init.body); keys.push(b.k); return n++ ? new Response(JSON.stringify({ code: 'ABCDEFG2', name: 'Crew' })) : new Response(JSON.stringify({ error: 'made' }), { status: 409 }); };
+  assert.deepEqual(await makeClub('Crew', { store: s2, fetcher }), { code: 'ABCDEFG2', name: 'Crew' });
+  assert.equal(keys.length, 2); assert.notEqual(keys[0], keys[1]); assert.equal(clubs(s2)[0].k, keys[1]);
+});
+
+test('review: a join answered after the club was left is not listed, and its seat is given back', async () => {
+  const store = memory(), srv = server(); srv.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set(['friend']) });
+  // Tab A's join is held on its way back; tab B (same storage, its own module line) leaves meanwhile.
+  let hold; const held = new Promise(r => { hold = r; }); let first = true;
+  const slow = async (url, init) => { const out = await srv.fetcher(url, init); if (first) { first = false; await held; } return out; };
+  const a = joinClub('HHHHHHHH', { store, fetcher: slow });
+  await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+  const k = waitingOf(store).join[0].k; assert.ok(srv.clubsBy.get('HHHHHHHH').keys.has(k), 'the server sat it down');
+  // What another tab's leave does to storage: the join note goes and the key waits to be given up.
+  store.writeJson(CLUB_WAITING, { v: 1, leave: [{ c: 'HHHHHHHH', k }], join: [], make: null });
+  hold(); assert.deepEqual(await a, { error: 'net' });
+  assert.deepEqual(clubs(store), []); assert.deepEqual([...srv.clubsBy.get('HHHHHHHH').keys], ['friend']);
+  assert.deepEqual(waitingOf(store).leave, []);
+  // And the next join takes a key of its own.
+  await joinClub('HHHHHHHH', { store, fetcher: srv.fetcher }); assert.notEqual(clubs(store)[0].k, k);
+});
+
+test('review: a leave whose list write fails says so and keeps the seat; scores and removals read any 404 as none', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  const made = await makeClub('Crew', opts), write = store.writeJson; store.writeJson = (key, v) => (key === CLUB_KEY ? false : write(key, v));
+  assert.deepEqual(await leaveClub(made.code, opts), { error: 'store' });
+  assert.equal(srv.clubsBy.size, 1, 'the seat stays'); assert.deepEqual(waitingOf(store).leave, []); assert.equal(clubs(store).length, 1);
+  store.writeJson = write;
+  const page404 = async () => new Response('<html>', { status: 404 });
+  assert.deepEqual(await clubForget('RUN1', { store, fetcher: page404 }), { error: 'none' }, 'as before this change (Lantern keeps its queue rule)');
+  assert.deepEqual(await readClub(made.code, { store, fetcher: page404 }), { error: 'net' });
+  assert.equal(CLUB_WAITING.startsWith('kit-room:'), true, 'under the prefix account sync has always kept out');
+});
+
+test('review 2: a club listed again cancels its waiting leave; a leave that cannot be noted keeps the club', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  const made = await makeClub('Crew', opts), mine = clubs(store)[0];
+  srv.down = true; await leaveClub(made.code, opts); assert.equal(waitingOf(store).leave.length, 1);
+  store.writeJson(CLUB_KEY, { v: 1, list: [mine] }); // an account brings the club back, same key
+  srv.down = false; await readClub(made.code, opts); await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(waitingOf(store).leave, []); assert.ok(srv.clubsBy.get(made.code).keys.has(mine.k), 'the seat is kept');
+  // The waiting record cannot be written: the leave is refused and nothing is removed.
+  const s3 = memory(), srv3 = server(), m3 = await makeClub('Stay', { store: s3, fetcher: srv3.fetcher }), w3 = s3.writeJson;
+  s3.writeJson = (k, v) => (k === CLUB_WAITING ? false : w3(k, v));
+  assert.deepEqual(await leaveClub(m3.code, { store: s3, fetcher: srv3.fetcher }), { error: 'store' }); assert.equal(clubs(s3).length, 1);
+});
+
+test('storage that cannot be written: nothing is made or joined, and a seat that cannot be kept is given back', async () => {
+  const blocked = { readJson: (k, f) => f, writeJson: () => false }, srv = server();
+  srv.clubsBy.set('HHHHHHHH', { name: 'Crew', keys: new Set(['friend']) });
+  assert.deepEqual(await makeClub('Crew', { store: blocked, fetcher: srv.fetcher }), { error: 'store' });
+  assert.deepEqual(await joinClub('HHHHHHHH', { store: blocked, fetcher: srv.fetcher }), { error: 'store' });
+  assert.equal(srv.calls.length, 0, 'no request: no seat to lose');
+  // The waiting record can be written and the list cannot (it is full of something else): the seat goes back.
+  const half = memory(), write = half.writeJson; half.writeJson = (k, v) => (k === CLUB_KEY ? false : write(k, v));
+  assert.deepEqual(await joinClub('HHHHHHHH', { store: half, fetcher: srv.fetcher }), { error: 'store' });
+  assert.deepEqual([...srv.clubsBy.get('HHHHHHHH').keys], ['friend'], 'the seat was given back');
+  assert.deepEqual(await makeClub('Mine', { store: half, fetcher: srv.fetcher }), { error: 'store' });
+  assert.equal(srv.clubsBy.size, 1, 'the club made was left again, and so deleted');
+});
+
+test('two tabs: each change reads the list again, so neither undoes the other', async () => {
+  const store = memory(), srv = server(), opts = { store, fetcher: srv.fetcher };
+  for (const c of ['HHHHHHHH', 'JJJJJJJJ']) srv.clubsBy.set(c, { name: c, keys: new Set(['friend']) });
+  // The other tab joins JJJJJJJJ while this tab's join of HHHHHHHH is on its way.
+  const slow = { store, fetcher: async (url, init) => { const out = await srv.fetcher(url, init); if (url.endsWith('/join')) store.writeJson(CLUB_KEY, { v: 1, list: [...clubs(store), { c: 'JJJJJJJJ', k: KEY, n: 'Other tab' }] }); return out; } };
+  await joinClub('HHHHHHHH', slow);
+  assert.deepEqual(clubs(store).map(c => c.c).sort(), ['HHHHHHHH', 'JJJJJJJJ']);
+  // The other tab joined the same club first: its seat stays, this tab's is given back.
+  const s2 = memory(), other = { store: s2, fetcher: async (url, init) => { const out = await srv.fetcher(url, init); if (url.endsWith('/join')) s2.writeJson(CLUB_KEY, { v: 1, list: [{ c: 'HHHHHHHH', k: KEY, n: 'First' }] }); return out; } };
+  srv.clubsBy.get('HHHHHHHH').keys.add(KEY);
+  const before = srv.clubsBy.get('HHHHHHHH').keys.size;
+  assert.equal((await joinClub('HHHHHHHH', other)).name, 'HHHHHHHH');
+  assert.equal(clubs(s2)[0].k, KEY); assert.equal(srv.clubsBy.get('HHHHHHHH').keys.size, before, 'no extra seat is left');
 });
 
 test('scores: nothing is sent from a device in no club; otherwise one request with every club', async () => {
@@ -67,13 +248,20 @@ test('scores: nothing is sent from a device in no club; otherwise one request wi
   assert.deepEqual(calls[0], { url: '/lab-api/club/score', method: 'POST', body: { g: 'lantern-daily', id: 'player-id', n: 'Ada', s: 500, r: 'run-id', c: [['ABCDEFGH', KEY], ['HHHHHHHH', KEY.toUpperCase()]] } });
   await clubForget('player-id', opts);
   assert.deepEqual(calls[1].body, { id: 'player-id', c: ['ABCDEFGH', 'HHHHHHHH'] }, 'a removal names the codes, never the member keys');
+  // A club left here and still waiting on the server gets no score: it is not in the list.
+  assert.equal(store.m.has(CLUB_WAITING), false, 'scores never touch the waiting record');
 });
 
 test('reading a club: the shape is checked; an error says which', async () => {
-  const opts = { fetcher: async () => new Response(JSON.stringify({ name: 'Crew', members: 2, day: '2026-11-30', rows: [{ g: 'lantern-daily', n: 'Ada', s: 9.7 }, { g: 1 }, null, { g: 'lantern-daily', n: 'x'.repeat(50), s: 3 }] })) };
+  const sent = [];
+  const opts = { fetcher: async (url, init) => { sent.push([url, init.method, init.body]); return new Response(JSON.stringify({ name: 'Crew', members: 2, day: '2026-11-30', rows: [{ g: 'lantern-daily', n: 'Ada', s: 9.7 }, { g: 1 }, null, { g: 'lantern-daily', n: 'x'.repeat(50), s: 3 }] })); }, store: memory() };
   assert.deepEqual(await readClub('ABCDEFGH', opts), { name: 'Crew', members: 2, day: '2026-11-30', rows: [{ g: 'lantern-daily', n: 'Ada', s: 9 }, { g: 'lantern-daily', n: 'x'.repeat(32), s: 3 }] });
-  assert.deepEqual(await readClub('ABCDEFGH', { fetcher: async () => new Response('{}', { status: 404 }) }), { error: 'none' });
-  assert.deepEqual(await readClub('ABCDEFGH', { fetcher: async () => new Response('<html>', { status: 200 }) }), { error: 'net' });
+  assert.deepEqual(sent, [['/lab-api/club/read', 'POST', '{"c":"ABCDEFGH"}']]);
+  assert.deepEqual(await readClub('ABCDEFGH', { store: memory(), fetcher: async () => new Response('{"error":"none"}', { status: 404 }) }), { error: 'none' });
+  // A 404 that is not the club server's own (a missing route, an edge page) is a failed request, not a deleted club.
+  assert.deepEqual(await readClub('ABCDEFGH', { store: memory(), fetcher: async () => new Response('{}', { status: 404 }) }), { error: 'net' });
+  assert.deepEqual(await readClub('ABCDEFGH', { store: memory(), fetcher: async () => new Response('<html>not found</html>', { status: 404 }) }), { error: 'net' });
+  assert.deepEqual(await readClub('ABCDEFGH', { store: memory(), fetcher: async () => new Response('<html>', { status: 200 }) }), { error: 'net' });
 });
 
 // ---------- the card ----------

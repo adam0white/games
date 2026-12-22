@@ -208,8 +208,9 @@ test('club scores refresh on return and reconnect, retrying only a failed read',
   const codes = ['ABCDEFGH', 'YYYYYYYY'];
   localStorage.setItem('kit:clubs', JSON.stringify({ v: 1, list: codes.map(c => ({ c, n: 'Crew', k: 'x'.repeat(24) })) }));
   const calls = [0, 0];
-  globalThis.fetch = async url => {
-    const i = codes.indexOf(url.split('/').at(-1));
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, '/lab-api/club/read'); // the code is in the body (kit/club.js, 2026-12-22)
+    const i = codes.indexOf(JSON.parse(init.body).c);
     if (++calls[i] === 2 && i === 0) throw new Error('offline');
     return Response.json({ members: 3, rows: Array(calls[i]).fill({ g: 'lantern-daily', n: 'X', s: 1 }) });
   };

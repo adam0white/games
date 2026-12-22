@@ -36,7 +36,7 @@ export const TABLES = {
     clubCopied: 'Link copied. Send it to a friend.', clubShow: 'Send this link: {url}', clubMade: 'Club made. Invite your friends with its link.',
     clubJoined: 'You joined {name}.', clubFull: 'That club is full.', clubNoSuch: 'That club link does not work any more.',
     clubTooMany: 'This device is in five clubs, the most it can be in. Leave one first.', clubJoinOff: 'Could not join just now. Open the link again later.',
-    clubBusy: 'Too many tries. Wait a minute.', clubMakeOff: 'Could not make the club just now.',
+    clubBusy: 'Too many tries. Wait a minute.', clubMakeOff: 'Could not make the club just now.', clubLeaveOff: 'Could not leave just now. Try again.',
     clubGone: 'This club has closed.', clubOff: 'This club needs a connection.',
     clubJoinAsk: 'A friend sent you this club. Join it on this device?', clubJoin: 'Join', clubNotNow: 'Not now',
     // the shared boards
@@ -77,7 +77,7 @@ export const TABLES = {
     clubCopied: 'Bağlantı kopyalandı. Bir arkadaşına gönder.', clubShow: 'Bu bağlantıyı gönder: {url}', clubMade: 'Kulüp kuruldu. Arkadaşlarını bağlantısıyla davet et.',
     clubJoined: '{name} kulübüne katıldın.', clubFull: 'Bu kulüp dolu.', clubNoSuch: 'Bu kulüp bağlantısı artık çalışmıyor.',
     clubTooMany: 'Bu cihaz beş kulüpte, en fazlası bu. Önce birinden ayrıl.', clubJoinOff: 'Şu an katılınamadı. Bağlantıyı sonra yeniden aç.',
-    clubBusy: 'Çok fazla deneme. Bir dakika bekle.', clubMakeOff: 'Kulüp şu an kurulamadı.',
+    clubBusy: 'Çok fazla deneme. Bir dakika bekle.', clubMakeOff: 'Kulüp şu an kurulamadı.', clubLeaveOff: 'Şu an ayrılınamadı. Yeniden dene.',
     clubGone: 'Bu kulüp kapandı.', clubOff: 'Bu kulüp için bağlantı gerekir.',
     clubJoinAsk: 'Bir arkadaşın sana bu kulübü gönderdi. Bu cihazda katılmak ister misin?', clubJoin: 'Katıl', clubNotNow: 'Şimdi değil',
     b_lantern: 'Fener · sonsuz nehir', 'b_lantern-daily': 'Fener · Günün nehri', b_sling: 'Tohum Sapanı', 'b_sling-daily': 'Tohum Sapanı · Bugünün bahçesi',

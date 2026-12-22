@@ -90,7 +90,10 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
           // The label changes in place, so the focus (and a keyboard's second press) stays on this button.
           unarm(); armed = club.c; leave.textContent = t('clubLeaveSure'); leave.classList.add('armed'); disarm = setTimeout(calm, LEAVE_WAIT); return;
         }
-        unarm(); busy = true; await leaveClub(club.c); delete infos[club.c]; note = t('clubLeft', { name: club.n }); noteCode = ''; busy = false; draw(); onChange();
+        unarm(); busy = true; const left = await leaveClub(club.c);
+        // 'store': this device could not write the change, so the club and its seat stay (kit/club.js).
+        if (left?.error === 'store') { note = t('clubLeaveOff'); noteCode = club.c; busy = false; draw(); return; }
+        delete infos[club.c]; note = t('clubLeft', { name: club.n }); noteCode = ''; busy = false; draw(); onChange();
       });
       tools.append(invite, leave); card.append(tools);
       if (noteCode === club.c && note) { const p = el(doc, 'p', 'club-note', note); card.append(p); }
