@@ -1349,9 +1349,10 @@ function turnBook(i, first = false) {
   // the first meeting and the latest word; fewer when the page would not fit the screen
   const later = e.after && has(e.after.key) ? e.after : null;
   panel.classList.remove('small');
-  for (const keep of [3, 2, 1, 0]) {
-    // a small screen and a long page: the row of faces gives way (the arrows still turn the pages)
-    if (keep === 0) { panel.classList.add('small'); break; }
+  // a small screen and a long page: one meeting fewer, then the row of faces gives way before the memory does
+  // (the arrows still turn the pages)
+  for (const [keep, faces] of [[3, true], [2, true], [3, false], [2, false], [1, false]]) {
+    panel.classList.toggle('small', !faces);
     const shown = ms.length <= keep ? ms : keep === 1 ? [ms.at(-1)] : [ms[0], ...ms.slice(1).slice(-(keep - 1))];
     const box = $('bookLines'); box.replaceChildren();
     for (const m of shown) { const p = document.createElement('p'), tag = document.createElement('small'); tag.textContent = whenTag(m); p.append(tag); partsInto(p, m.lines); box.append(p); }
@@ -1417,7 +1418,7 @@ function renderRecap() {
   panel.classList.remove('tight'); rows(3);
   // the choices that mattered: as many as the screen holds, the weightiest kept longest
   let list = r.choices.slice();
-  for (;;) {
+  const choices = () => {
     const box = $('recapChoices'); box.replaceChildren();
     if (list.length) box.append(el('h3', '', t('recapChoices')));
     for (const c of list) {
@@ -1426,12 +1427,13 @@ function renderRecap() {
       if (c.then) { const then = el('span', 'then'); partsInto(then, c.then); p.append(then); }
       box.append(p);
     }
-    if (list.length <= 1 || fits()) break;
-    const drop = list.reduce((worst, c) => (c.weight <= worst.weight ? c : worst), list[0]);
-    list = list.filter(c => c !== drop);
-  }
-  // a small screen: fewer names (the book has them all), then smaller words
+  };
+  const drop = () => { const least = list.reduce((worst, c) => (c.weight <= worst.weight ? c : worst), list[0]); list = list.filter(c => c !== least); choices(); };
+  // a small screen: down to two choices, then fewer names (the book has them all), then one choice, then smaller words
+  choices();
+  while (list.length > 2 && !fits()) drop();
   for (const cap of [2, 1]) { if (fits()) break; rows(cap); }
+  while (list.length > 1 && !fits()) drop();
   if (!fits()) panel.classList.add('tight');
   recapData.shown = list.length;
 }
