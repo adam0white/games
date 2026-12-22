@@ -787,3 +787,9 @@ reports two liars on a planted second lie.
 ## 2026-12-14 — Enter and the selected suspect (lab-h8jp)
 
 A blind playtest lost a star on case 1: the guide said to go to the alibi's time and Enter accused. Now, while the guide's cue is `jump`, Enter goes to the alibi's time; otherwise it accuses as before (Shift+number still accuses at once). Pressing the selected suspect's number again keeps the selection (it used to deselect without a sign, and Enter then did nothing). `check.mjs --profile=pixel` asserts both; its Turkish menu section fails the same way on unchanged main (lab-lzwr). Tab no longer opens Pause (kit/pause.js). Not done: portraits, house and Accuse as named controls (lab-r7yc), pacing (lab-y1ox).
+
+## 2026-12-21 — Playtest fixes (lab-r7yc, lab-55gm, lab-ikfz, lab-jtkx, lab-lzwr)
+
+- The board buttons and range share the canvas coordinates. The canvas keeps pointer input for drags and holds. `describeHouse` reads the settled observation and uses the drawing's `maskTag` rule. Keep untagged identities and the rooms behind floor sounds private.
+- The 2026-12-15 Hard Daily at 7:15 puts four masks in the chest room, including the carrier. Use it to check the fourth position and tags. Case 12 has two times to check the hint border.
+- Four unbreakable labels competed for 284 px in the menu. The two-column grid keeps the streak and audio toggles on separate rows. Browser verification is pending in `check.mjs` (`checkSoundLabel`, `checkLanguages`, `checkBoardControls`, `checkGuides`, `checkOpenItems`).

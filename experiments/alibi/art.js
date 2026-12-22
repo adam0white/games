@@ -485,9 +485,9 @@ export function roomLayout(count) {
 }
 
 export function roomPoint(room, slot) {
-  const offsets = [-1.15, 0, 1.15, .53];
-  return { x: room.x + room.w / 2 + offsets[slot] * Math.min(32, (room.w - 16) / 3),
-    y: room.y + [86, 95, 85, 74][slot] };
+  // Keep a fourth face above the row, clear of its three mask tags.
+  if (slot === 3) return { x: room.x + room.w - 21, y: room.y + 30 };
+  return { x: room.x + room.w / 2 + (slot - 1) * Math.min(37, room.w / 2 - 18), y: room.y + 90 };
 }
 
 function window(g, x, y, w = 31, h = 31) {

@@ -150,6 +150,7 @@ const dateLabel = (day, style = 'longDate') => locales[lang()][style].format(dat
 
 let c = createCase({ seed, level: 1 });
 let board = [];
+let boardState = null;
 let maskOnBeat = -1;
 let cast = [];
 let rooms = [];
@@ -258,6 +259,7 @@ function syncProfile() {
 const persist = () => save.writeJson(KEY, profile);
 const playing = () => screen === 'play';
 const setScreen = next => {
+  const fromKeyboard = next === 'play' && document.activeElement?.matches('button:focus-visible');
   stampArmed = false;
   if (next === 'paused') snd.hold();
   if (next !== 'play') {
@@ -267,6 +269,9 @@ const setScreen = next => {
   }
   screen = next;
   showCards(next);
+  $('board').hidden = !playing();
+  if (!playing()) boardState = null;
+  if (fromKeyboard) $('board').focus({ preventScroll: true });
   $('pause').hidden = !playing();
   $('skipReveal').hidden = next !== 'reveal';
 };
@@ -279,7 +284,7 @@ const starTotal = () => `${t('starTotal', {
 
 function updateMenu() {
   const current = validLevel(forceLevel) ? forceLevel : profile.level;
-  $('progress').textContent = `${number(current)}/${number(CASES.length)}`;
+  $('progress').textContent = newcomer() ? t('practice') : t('currentCase', { n: number(current), total: number(CASES.length) });
   $('learn').classList.toggle('fresh', newcomer());
   $('caseStars').textContent = starTotal();
   if (screen === 'done') updateGoal();
@@ -400,6 +405,15 @@ function loadBoard(next) {
   rooms = roomLayout(c.spec.rooms);
   board = Array.from({ length: c.beatCount }, (_, beat) => observe(c, beat));
   maskOnBeat = c.frames.findIndex(frame => frame.some(actor => actor.mask !== null));
+  $('timeline').max = c.beatCount - 1;
+  $('suspects').replaceChildren(...portraitPoints().map(({ x, y }, id) => {
+    const button = document.createElement('button');
+    button.style.left = `${x}px`;
+    button.style.top = `${y}px`;
+    button.setAttribute('aria-keyshortcuts', String(id + 1));
+    button.onclick = () => choosePortrait(id);
+    return button;
+  }));
 }
 
 function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKey(), restoredCase = null) {
@@ -760,6 +774,96 @@ function inspect(id) {
   hintReady = phase;
 }
 
+function choosePortrait(id, accuse = stampArmed) {
+  notebook = false;
+  if (!accuse) return inspect(id);
+  stampArmed = false;
+  accuseId(id);
+}
+
+function toggleStamp() {
+  stampArmed = !stampArmed;
+  notebook = false;
+  wrongNotice = false;
+}
+
+$('accuse').onclick = toggleStamp;
+$('timeline').oninput = event => {
+  stampArmed = false;
+  scrub(event.target.valueAsNumber, true);
+};
+
+const roomName = room => c.spec.floors
+  ? `${t('room' + room)} (${t(floorOf(rooms.length, room) ? 'lower' : 'upper')})` : t('room' + room);
+const maskTag = (frame, actor) => {
+  if (actor.mask === null) return null;
+  const tags = maskGuide();
+  if (!tags || !(frame.beat === maskOnBeat || tags === 'all' && frame.exchange)) return null;
+  return cast[c.frames[frame.beat].findIndex(entry => entry.mask === actor.mask)];
+};
+
+// Speak only what the camera shows. A mask has a name only while its tag is drawn.
+function describeHouse(frame) {
+  if (frame.shutter) return t('shutterCue');
+  const lines = [t('house', { time: formatTime(frame.beat) })];
+  if (frame.exchange) lines.push(t('exchange', { a: t('mask' + frame.exchange[0]), b: t('mask' + frame.exchange[1]) }));
+  for (const [room] of rooms.entries()) {
+    const items = [];
+    for (const actor of frame.actors) {
+      if (actor.room !== room) continue;
+      const tag = maskTag(frame, actor);
+      const name = actor.mask === null ? t(cast[actor.portrait].species) : t('mask' + actor.mask);
+      items.push([name, tag && t(tag.species), actor.carry && t('carrying')].filter(Boolean).join(' '));
+    }
+    for (const sound of frame.sounds) if (sound.room === room) items.push(t('sound' + sound.sound));
+    if (!frame.blackout) for (const clue of frame.evidence) if (clue.room === room) items.push(t(clue.kind));
+    if (items.length) lines.push([roomName(room), ...items].join(', '));
+  }
+  for (const floor of [0, 1]) {
+    const sounds = frame.heard.filter(item => item.floor === floor);
+    if (sounds.length) lines.push([t(floor ? 'lower' : 'upper'), ...sounds.map(item => t('sound' + item.sound))].join(', '));
+  }
+  return lines.join('. ');
+}
+
+// Keep focus on the same control as the canvas animates. Announce a new
+// statement on selection and a new room list only when the clock settles.
+function updateBoard(frame) {
+  const previous = boardState;
+  const beat = time === frame.beat ? frame.beat : null;
+  const person = notebook ? null : cast[selected];
+  const armed = stampArmed;
+  const ready = canAccuse() && !run.outcome;
+  if (previous && previous.beat === beat && previous.person === person && previous.armed === armed
+      && previous.ready === ready && previous.run === run) return;
+  boardState = { beat, person, armed, ready, run };
+  if (beat !== null && beat !== previous?.beat) {
+    $('timeline').value = beat;
+    $('timeline').setAttribute('aria-valuetext', formatTime(beat));
+    $('house').textContent = describeHouse(frame);
+  }
+  if (!previous || previous.person !== person) {
+    const marks = person ? claims(person) : [];
+    $('statement').textContent = person ? t('alibi', {
+      name: t(person.species), marks: marks.map(m => `${formatTime(m.beat)}, ${roomName(m.room)}`).join('. '),
+    }) : '';
+    $('alibis').replaceChildren(...marks.map(({ beat, room }) => {
+      const button = document.createElement('button');
+      button.setAttribute('aria-label', t('visit', { time: formatTime(beat), room: roomName(room) }));
+      button.onclick = () => { stampArmed = false; scrub(beat, true); };
+      return button;
+    }));
+  }
+  $('accuse').hidden = !ready;
+  $('accuse').setAttribute('aria-label', t(armed ? 'cancel' : 'accuse'));
+  for (const { id, species, sound } of cast) {
+    const button = $('suspects').children[id];
+    const label = [armed && t('accuse'), t(species), c.spec.blackout && t('sound' + sound), run.rejected.includes(id) && t('cleared')];
+    button.setAttribute('aria-label', label.filter(Boolean).join(', '));
+    button.setAttribute('aria-pressed', selected === id);
+  }
+}
+
 function finishReveal() {
   if (screen !== 'reveal') return;
   showResult(true);
@@ -1029,19 +1133,12 @@ function release(e) {
     scrubAt(p.x, true);
     if (!moved && needsLoupe()) loupe = { center: beatNow(), at: phase };
   }
-  if (type === 'suspect') { notebook = false; inspect(suspect); }
-  if (type === 'accusation' && nearestId(p) === suspect) {
-    stampArmed = false;
-    accuseId(suspect);
-  }
+  if (type === 'suspect') choosePortrait(suspect, false);
+  if (type === 'accusation' && nearestId(p) === suspect) choosePortrait(suspect, true);
   if (type === 'stamp') {
     const id = nearestId(p, true);
     if (id !== null) { stampArmed = false; accuseId(id); }
-    else if (!moved && Math.hypot(p.x - start.x, p.y - start.y) <= 10) {
-      stampArmed = !stampArmed;
-      notebook = false;
-      wrongNotice = false;
-    }
+    else if (!moved && Math.hypot(p.x - start.x, p.y - start.y) <= 10) toggleStamp();
   }
 }
 
@@ -1053,13 +1150,15 @@ canvas.addEventListener('pointerdown', begin);
 canvas.addEventListener('pointermove', move);
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, release);
 addEventListener('keydown', e => {
-  if (onControl(e)) return; // Enter on Pause pauses: it never accuses the suspect in view
+  if (onControl(e) && e.target !== $('timeline')) return; // Enter on Pause pauses
   if (isPauseKey(e)) {
     if (playing()) pause();
     else if (screen === 'paused') resume();
     return;
   }
   if (!playing()) return;
+  // Tab and screen reader modifiers must leave Accuse armed while moving to a portrait.
+  if (!['n', 'N', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(e.key) && !/^[1-8]$/.test(e.key)) return;
   const armed = stampArmed;
   stampArmed = false;
   if (e.key.toLowerCase() === 'n') {
@@ -1071,6 +1170,8 @@ addEventListener('keydown', e => {
     scrub(beatNow() + (e.key === 'ArrowLeft' ? -1 : 1), true);
   } else if (/^[1-8]$/.test(e.key) && cast[Number(e.key) - 1]) {
     const id = Number(e.key) - 1;
+    // The next Enter belongs to the numbered suspect, not a previously focused portrait.
+    if (e.target?.closest?.('#board button')) $('board').focus({ preventScroll: true });
     if (e.shiftKey) accuseId(id);
     // A number key always selects: pressing the selected suspect's number again used to deselect without a sign, and
     // Enter then did nothing (2026-12-14 playtest, beads lab-h8jp). A tap on a portrait still toggles.
@@ -1337,12 +1438,12 @@ function drawExchange(frame, actors) {
   const duo = frame.exchange.map(mask => actors.find(actor => actor.mask === mask));
   if (duo.some(actor => !actor)) return;
   const room = rooms[duo[0].room];
-  const x = room.x + room.w / 2 + 9;
-  const y = room.y + 40;
-  rect(g, x - 35, y - 13, 71, 27, 8, '#fff1d9', '#945b6f', 1.6);
-  costume(g, x - 20, y, 21, frame.exchange[0]);
-  costume(g, x + 20, y, 21, frame.exchange[1]);
-  text(g, '⇄', x, y, 14, INK);
+  const x = room.x + room.w - 33;
+  const y = room.y + 22;
+  rect(g, x - 30, y - 13, 60, 27, 8, '#fff1d9', '#945b6f', 1.6);
+  costume(g, x - 18, y, 20, frame.exchange[0]);
+  costume(g, x + 18, y, 20, frame.exchange[1]);
+  text(g, '⇄', x, y, 13, INK);
 }
 
 function drawScene(frame, staticScene = false) {
@@ -1386,7 +1487,6 @@ function drawScene(frame, staticScene = false) {
     }
   }
   if (!staticScene) {
-    // Tags go on top: on the exchange mark they matter more than the bubble.
     drawExchange(frame, actors);
     drawMaskTags(frame, actors);
     drawTrail(frame, actors);
@@ -1437,23 +1537,24 @@ function floorSoundPoint(frame, sound) {
 
 const TAG = '#fff4e0';
 function drawMaskTags(frame, actors) {
-  const tags = maskGuide();
-  if (!tags || !(frame.beat === maskOnBeat || (tags === 'all' && frame.exchange))) return;
-  const wearers = c.frames[frame.beat];
   for (const actor of actors) {
-    if (actor.mask === null) continue;
-    const id = wearers.findIndex(entry => entry.mask === actor.mask);
-    if (id < 0) continue;
-    const x = actor.x;
-    const y = actor.y - 33;
+    const tag = maskTag(frame, actor);
+    if (!tag) continue;
+    const upper = actor.slot === 3;
+    const x = actor.x - (upper ? 30 : 0);
+    const y = actor.y - (upper ? 9 : 35);
+    g.save();
+    g.translate(x, y);
+    if (upper) g.rotate(-Math.PI / 2);
     g.beginPath();
-    g.moveTo(x - 4, y + 9);
-    g.lineTo(x, y + 14);
-    g.lineTo(x + 4, y + 9);
+    g.moveTo(-5, 12);
+    g.lineTo(0, 17);
+    g.lineTo(5, 12);
     g.fillStyle = TAG;
     g.fill();
-    dot(x, y, 11, TAG, '#945b6f', 1.4);
-    animal(g, x, y, 19, cast[id].species, { head: true });
+    g.restore();
+    dot(x, y, 14, TAG, '#945b6f', 1.4);
+    animal(g, x, y, 26, tag.species, { head: true });
   }
 }
 
@@ -1480,9 +1581,9 @@ function teachingCue(frame) {
   return outlineState(frame) ? 'compare' : 'compareSign';
 }
 
-// The guide line in words on screen, in campaign cases 1 to WORDS_UNTIL (tester t1, note #268). Later cases and the Daily keep it for screen readers.
+// The guide line in words on screen, in campaign cases 1 to WORDS_UNTIL (tester t1, note #268).
 const WORDS_UNTIL = 7;
-// hints: auto shows the words in cases 1 to 7, always in every case, off never.
+// Auto also explains the sound badges during a blackout (updateGuide).
 const wordsShown = () => !c.practice && (options.get('hints') === 'always' || options.get('hints') === 'auto' && !daily && !inShift() && WORDS_UNTIL >= c.level);
 function updateGuide(cue) {
   const key = cue === 'wrong' ? (inShift() ? (shiftRun.lives === 1 ? 'wrongLifeCue' : 'wrongLivesCue') : run.stars === 1 ? 'wrongOneCue' : 'wrongManyCue') : `${cue}Cue`;
@@ -1491,12 +1592,21 @@ function updateGuide(cue) {
   const guide = $('playGuide');
   if (guide.textContent !== message) guide.textContent = message;
   guide.dataset.cue = cue;
-  guide.classList.toggle('shown', wordsShown());
+  const legend = options.get('hints') === 'auto' && ['blackout', 'blackoutJump', 'floors'].includes(cue);
+  guide.classList.toggle('shown', wordsShown() || legend);
 }
 
 function ghostTap(x, y, pulse) {
   dot(x, y, 9 + pulse * 7, '#fff1ce18', '#fff1ce', 1.6);
   hand(g, x + 5, y + pulse * 7);
+}
+
+function hintClaim(person, mark, pulse) {
+  const point = claimPoint(person, mark);
+  // On a split card frame the target half. A hand can hide the other time.
+  if (person.claim2) rect(g, point.x - 67, 64, 74, 43, 9, null, '#8e5562', 1.5 + pulse);
+  else ghostTap(point.x, point.y, pulse);
+  markTick(mark.beat);
 }
 
 function corners(x, y, w, h, color = CREAM) {
@@ -1652,9 +1762,7 @@ function drawTeaching(frame, cue) {
   const person = cast[selected];
   const target = jumpMark(person, frame.beat);
   if (cue === 'jump' || cue === 'shutter') {
-    const point = claimPoint(person, target);
-    ghostTap(point.x, point.y, pulse);
-    markTick(target.beat);
+    hintClaim(person, target, pulse);
     if (cue === 'jump' && !help.shown) drawTimelineLesson();
     return;
   }
@@ -1669,9 +1777,7 @@ function drawTeaching(frame, cue) {
       corners(x, y, 16 + pulse * 2, 13 + pulse * 2);
     } else if (heard) corners(heard.x, heard.y, 16 + pulse * 2, 13 + pulse * 2);
     if (cue === 'blackoutJump') {
-      const point = claimPoint(person, target);
-      ghostTap(point.x, point.y, pulse);
-      markTick(target.beat);
+      hintClaim(person, target, pulse);
       return;
     }
   } else {
@@ -1687,9 +1793,7 @@ function drawTeaching(frame, cue) {
     }
     if (cue === 'secondMark') {
       const other = claims(person).find(mark => mark !== here);
-      const point = claimPoint(person, other);
-      ghostTap(point.x, point.y, pulse);
-      markTick(other.beat);
+      hintClaim(person, other, pulse);
     }
     if (!help.shown) drawTimelineLesson();
   }
@@ -1736,8 +1840,10 @@ function drawTrail(frame, actors) {
     const seat = c.frames[c.trail.beat][c.carrier];
     for (const actor of actors) {
       if (actor.room !== c.trail.room || actor.slot === seat.slot) continue;
-      dot(actor.x + 13, actor.y - 27, 9, '#fff1d3', '#90586c');
-      heldItem(g, actor.x + 13, actor.y - 27, 14, c.crime);
+      const x = actor.x + (actor.slot === 3 ? -27 : 9);
+      const y = actor.y - (actor.slot === 3 ? 5 : 30);
+      dot(x, y, 9, '#fff1d3', '#90586c');
+      heldItem(g, x, y, 14, c.crime);
     }
   }
 }
@@ -1893,6 +1999,7 @@ function draw() {
   drawScene(frame);
   heading(frame);
   if (cue && step === null) updateGuide(cue);
+  if (playing()) updateBoard(frame);
   drawClaim(frame);
   drawPortraits();
   drawReplay(frame);
