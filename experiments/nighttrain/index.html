@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b1530">
+  <meta name="robots" content="noindex">
+  <title>The Night Train</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="../kit/took.js"></script>
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+<main>
+  <div id="warning" role="alert" hidden></div>
+  <header id="head">
+    <div><small id="eyebrow"></small><h1 id="title"></h1></div>
+    <button id="pause"></button>
+  </header>
+  <div id="board">
+    <canvas id="valley" width="960" height="560" aria-hidden="true"></canvas>
+    <button id="whistle" data-i18n="whistle" hidden></button>
+  </div>
+  <div id="bars" role="list"></div>
+  <section id="menu">
+    <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="daily" data-i18n="daily"></button></div>
+    <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
+    <p id="problem"></p>
+    <div class="row"><button id="play" class="primary" data-i18n="play"></button><button id="resume" data-i18n="resume"></button></div>
+    <div class="row"><button id="book" data-i18n="roster"></button><button id="wagon"></button><button id="rideMenu" data-i18n="ride"></button></div>
+    <div id="notice"></div>
+    <footer id="more"></footer>
+  </section>
+  <section id="game">
+    <div id="status"><span id="sky"></span><b id="railsN"></b><b id="coinN"></b></div>
+    <div id="due"></div>
+    <div id="voice" aria-live="polite"></div>
+    <div id="crew"></div>
+    <div id="jobs"></div>
+    <div id="deal"></div>
+    <div id="shop"></div>
+    <div id="effect" role="status"></div>
+    <button id="send" class="primary wide"></button>
+  </section>
+  <section id="options">
+    <div class="row"><h2 data-i18n="options"></h2><button id="return" class="primary"></button></div>
+    <div id="prefs"></div>
+    <button id="music"></button>
+    <div id="record"></div>
+    <button id="leave" data-i18n="leave"></button>
+    <h2 data-i18n="rules"></h2>
+    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p><p data-i18n="rule5"></p><p data-i18n="rule6"></p>
+  </section>
+  <section id="roster">
+    <div class="row"><h2 data-i18n="roster"></h2><button id="shut" class="primary" data-i18n="close"></button></div>
+    <p data-i18n="carried"></p>
+    <div id="people"></div>
+  </section>
+  <section id="end">
+    <h2 id="outcome"></h2>
+    <p id="report"></p>
+    <p id="lesson"></p>
+    <b id="award"></b>
+    <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="forward"></button></div>
+    <div class="row"><button id="rideEnd" data-i18n="ride"></button><button id="bookEnd" data-i18n="roster"></button><button id="home" data-i18n="menu"></button></div>
+    <div id="tomorrow"></div>
+    <footer id="moreEnd"></footer>
+  </section>
+  <section id="ride">
+    <div class="row"><button id="rideAgain" data-i18n="again"></button><button id="rideBack" class="primary" data-i18n="menu"></button></div>
+  </section>
+</main>
+</body>
+</html>
