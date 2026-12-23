@@ -2443,6 +2443,7 @@ async function runPolish(browser, device, origin, profile) {
   const hardDare = () => `&dare=${Math.floor(Date.parse(`${past}T00:00:00Z`) / 86400000).toString(36)}.80.13`;
   await within('locked challenge', () => ({ level: 10, stars: full(1, 9), query: hardDare() }), async (page, { fresh }) => {
     assert.equal((await state(page)).screen, 'menu', 'a Hard Daily challenge does not open while the Hard Daily is locked');
+    assert.ok(await page.locator('#dareLocked').isVisible());
     assert.match(await page.locator('#dareLocked').innerText(), /challenge.*Hard Daily, 1:20 to beat.*case 14/s, 'and the menu says what was sent and what opens it');
     await checkFit(page);
     await shot(page, profile, 'polish-dare-locked');
