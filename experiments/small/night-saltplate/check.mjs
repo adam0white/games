@@ -1572,7 +1572,7 @@ async function round2({ name, engine, device }) {
       await press(page, 'next');
       assert.equal((await gauge()).said, '100', 'fresh salt reads 100');
     });
-    for (const [language, note, spoken, keysLine] of [['en', 'not on plate yet\nShift+arrow: centre', /^No finger on the plate yet/, 'Shift + arrows'], ['tr', 'henüz konmadı\nShift+ok: ortaya', /^Levhada henüz parmak yok/, 'Shift + oklar']]) {
+    for (const [language, note, spoken, keysLine] of [['en', 'not on plate yet\nShift+arrow: centre', 'No finger on the plate yet. The first press of a Finger arrow button, or of Shift and an arrow key, puts it in the centre.', 'Shift + arrows'], ['tr', 'henüz konmadı\nShift+ok: ortaya', 'Levhada henüz parmak yok. Parmak ok düğmelerinden birine ya da Shift ile bir ok tuşuna ilk basış parmağı ortaya koyar.', 'Shift + oklar']]) {
       await on(`a finger plate says no finger is on it yet, and where the first press puts it (${language})`, { cleared: 17, query: '&lang=' + language, viewport: { width: 360, height: 740 } }, async ({ page }) => {
         const row = () => page.evaluate(() => { const row = document.getElementById('handle-tools'), note = document.getElementById('handle-note'); return { note: note.textContent, spoken: document.getElementById('position').textContent, height: row.getBoundingClientRect().height, spill: row.lastElementChild.previousElementSibling.getBoundingClientRect().right - document.querySelector('.readouts').getBoundingClientRect().right, plate: document.getElementById('plate').getBoundingClientRect().width, seen: note.getBoundingClientRect().height > 20 }; });
         for (const [width, height] of [[360, 740], [320, 568]]) for (const level of [18, 13]) {
@@ -1580,7 +1580,7 @@ async function round2({ name, engine, device }) {
           await pick(page, level);
           await sleep(900);
           const empty = await row();
-          assert.equal(empty.note, note); assert.match(empty.spoken, spoken);
+          assert.equal(empty.note, note); assert.equal(empty.spoken, spoken);
           assert.ok(empty.seen && empty.spill <= 0.5, `it is in sight and fits at ${width}: ` + JSON.stringify(empty));
           await fits(page, `plate ${level} with no finger at ${width}`);
           await shot(page, `finger-${level}-${width}-${language}`);
@@ -1590,6 +1590,14 @@ async function round2({ name, engine, device }) {
           assert.equal(placed.note, keysLine);
           assert.ok(Math.abs(placed.height - empty.height) < 0.5 && Math.abs(placed.plate - empty.plate) < 0.5, 'and nothing moves: ' + JSON.stringify([empty, placed]));
         }
+        // What the words say: a plain arrow only tunes; Shift + arrow (above) or an arrow button places the finger.
+        await pick(page, 13);
+        await page.keyboard.press('ArrowRight');
+        const tuned = await state(page);
+        assert.ok(tuned.drive > 0 && tuned.handle === null, 'a plain arrow tunes and places no finger: ' + JSON.stringify(tuned));
+        assert.equal((await row()).spoken, spoken);
+        await page.evaluate(() => document.querySelector('#handle-tools button[data-key=ArrowRight]').click());
+        assert.ok(Math.abs((await state(page)).handle[0] - 0.52) < 1e-9, 'an arrow button places it');
         await pick(page, 18);
         const at = await platePoint(page, [0.3, 0.4]);
         await page.mouse.move(at.x, at.y); await page.mouse.down();
@@ -1675,22 +1683,28 @@ async function round2({ name, engine, device }) {
       await page.setViewportSize({ width: 320, height: 568 }); await sleep(150);
       await fits(page, 'plate 17 at 320');
     });
-    await on('the stiff plate catches a drag on a slow page (five frames in six dropped), and still not a press', { time: noon, cleared: 14 }, async ({ page, clock }) => {
+    await on('the stiff plate catches a drag on a slow page (five frames in six dropped) at each of the six phases, and still not a press', { time: noon, cleared: 14 }, async ({ page, clock }) => {
       assert.equal((await state(page)).level, 15);
-      await page.evaluate(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = call => { let n = 6; const wait = at => (--n ? raf(wait) : call(at)); return raf(wait); }; });
+      await page.evaluate(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = call => { let n = 6; const wait = at => { window.checkLeft = --n; return n ? raf(wait) : call(at); }; return raf(wait); }; });
       const pointer = type => page.evaluate(type => document.getElementById('tuner').dispatchEvent(new PointerEvent(type, { pointerId: 9, bubbles: true })), type);
       const { target } = await state(page);
       await clock.runFor(400);
-      await drive(page, target - 0.09); await clock.runFor(1000);
-      await pointer('pointerdown'); await drive(page, target); await clock.runFor(400);
-      assert.equal((await state(page)).caught, false, 'a press 0.09 up the rail is a jump');
-      await pointer('pointerup');
-      await drive(page, 0); await clock.runFor(1000);
-      await pointer('pointerdown'); await clock.runFor(400);
-      for (let ms = 16; ms <= 400; ms += 16) { await drive(page, target * ms / 400); await clock.runFor(16); } // about 0.12 a frame of 96 ms
-      await drive(page, target); await clock.runFor(400);
-      assert.equal((await state(page)).caught, true, 'a 0.4 s slide catches');
-      await pointer('pointerup');
+      // One phase alone can catch by luck without the rule for slow pages: each phase is tried.
+      const caught = { press: [], slide: [] };
+      for (let phase = 0; phase < 6; phase++) {
+        const reach = async () => { for (let n = 0; n < 12; n++) { if (await page.evaluate(() => window.checkLeft) === phase) return; await clock.runFor(16); } assert.fail('phase ' + phase + ' does not come'); };
+        await drive(page, target - 0.09); await clock.runFor(1000); await reach(); // the second's rest lets any earlier step be forgotten
+        await pointer('pointerdown'); await drive(page, target); await clock.runFor(400);
+        caught.press.push((await state(page)).caught);
+        await pointer('pointerup');
+        await drive(page, 0); await clock.runFor(1000);
+        await pointer('pointerdown'); await clock.runFor(400); await reach();
+        for (let ms = 16; ms <= 400; ms += 16) { await drive(page, target * ms / 400); await clock.runFor(16); } // about 0.12 a frame of 96 ms
+        await drive(page, target); await clock.runFor(400);
+        caught.slide.push((await state(page)).caught);
+        await pointer('pointerup');
+      }
+      assert.deepEqual(caught, { press: Array(6).fill(false), slide: Array(6).fill(true) }, 'a press 0.09 up the rail is a jump, a 0.4 s slide catches');
     });
     if (failures.length) throw new Error(`${failures.length} of the round two steps failed`);
     console.log(`ok   saltplate ${name}: round two`);

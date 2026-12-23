@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 
 // --mutate breaks the salt's drift to the still lines; --mutate=handle makes the bow and the finger do
 // nothing; --mutate=stiff takes the stiff plate's bent peak away; --mutate=mode adds a figure to a shape;
-// --mutate=slow judges a slow page's drag by its step alone, as before 2026-12-22. Each must fail a claim below.
+// --mutate=slow judges a slow page's drag by its step alone, as before 2026-12-22; --mutate=sixty gives a 60 Hz page's long
+// frames a wider step; --mutate=flick never forgets a flick. Each must fail a claim below.
 const MUTATIONS = {
   drift: [['const travel = Math.min(0.0095, distance * 0.38);', 'const travel = 0;']],
   handle: [
@@ -13,6 +14,8 @@ const MUTATIONS = {
   stiff: [['if (spec.stiff && mode.id === spec.mode && !caught) offset = Math.max(offset, 0.22);', '']],
   mode: [["      { id: 'lace', d: 0.98, f: sqPair(3, 2, 1) },", "      { id: 'lace', d: 0.98, f: sqPair(3, 2, 1) }, { id: 'added', d: 0.6, f: sqPair(4, 1, 1) },"]],
   slow: [['const reach = 0.06 * span;', 'const reach = 0.06;']],
+  sixty: [['return dragged && seconds > 1 / 40 ? seconds * 60 : 1;', 'return dragged ? Math.ceil(seconds * 60) : 1;']],
+  flick: [['else if (state.flicked > 0) state.flicked--;', '']],
 };
 const mutateArg = process.argv.find(arg => arg.startsWith('--mutate'));
 const mutation = mutateArg ? (mutateArg.split('=')[1] || 'drift') : null;
@@ -263,6 +266,7 @@ const at = target => () => target;
   check(!wins(stiff, { drive: at(stiff.target) }), `${stiff.name}: a jump onto the pitch lands on the quiet branch`);
   check(!wins(stiff, { drive: frame => Math.max(stiff.target, stiff.target + 0.1 - frame * 0.004) }), `${stiff.name}: sliding down from above stays quiet`);
   check(wins(stiff, { drive: frame => Math.min(stiff.target, stiff.target - 0.1 + frame * 0.004) }), `${stiff.name}: sliding up from below catches the loud branch`);
+  // These slides start on a frame; the page's own loop, at any phase, is played further down.
   // A drag on a slow page (several ticks a frame, the finger seen once a frame) catches as it does at one tick a frame:
   // judged by its speed per tick. `frames` ticks a frame; the pitch goes from 0 to the plate's in `seconds`.
   const slid = (seconds, frames) => {
@@ -281,6 +285,47 @@ const at = target => () => target;
   const press = createPlate(stiff, 7);
   for (let i = 0; i < 200; i++) tick(press, i < 120 ? stiff.target - 0.09 : stiff.target);
   check(!press.caught, `${stiff.name}: a press 0.09 up the rail after two seconds is still a jump`);
+  // The page's loop (frame() in main.js): frames at `fps` from a start `phase` of a frame, time stamps rounded to 0.1 ms as a
+  // browser gives them, so a 60 Hz page runs 0, 1 or 2 ticks a frame. `path` is the finger's place after t seconds. No salt:
+  // only the branch is asked. `before` is the rule of the first stiff plate, worked out here from the same ticks.
+  const paged = (fps, phase, path, seconds) => {
+    const state = createPlate(stiff, 7);
+    state.grains = [];
+    let last = null, debt = 0, drive = null, dragged = false, was = null, before = false;
+    for (let n = 0; ; n++) {
+      const now = Math.round((n + phase) / fps * 1e4) / 10;
+      if (now > seconds * 1000) return { caught: state.caught, before };
+      const dt = last === null ? 0 : Math.min(0.12, (now - last) / 1000);
+      last = now;
+      const to = Math.round(path(now / 1000) * 1000) / 1000;
+      if (to !== drive) { drive = to; dragged = true; }
+      debt += dt;
+      while (debt >= 1 / 60) {
+        debt -= 1 / 60;
+        tick(state, drive, sim.changeSpan(dragged, dt));
+        dragged = false;
+        const step = was === null ? 1 : Math.abs(drive - was);
+        if (drive < stiff.target - 0.1 || drive > stiff.target + 0.03 || step > 0.06) before = false;
+        else if (was < stiff.target - 0.035 && drive >= stiff.target - 0.035) before = true;
+        was = drive;
+      }
+    }
+  };
+  const PHASES = 40, phases = run => Array.from({ length: PHASES }, (_, n) => run(n / PHASES));
+  const slide = seconds => t => stiff.target * Math.max(0, Math.min(1, (t - 0.5) / seconds));
+  let both = 0;
+  for (const fps of [50, 60, 120]) for (const seconds of [0.05, 0.07, 0.1, 0.13, 0.15, 0.2, 0.3, 0.5]) {
+    const runs = phases(phase => paged(fps, phase, slide(seconds), 1.5));
+    if (new Set(runs.map(run => run.before)).size === 2) both++;
+    check(runs.every(run => run.caught === run.before), `${stiff.name}: at ${fps} Hz a ${seconds} s slide ends as under the first rule, at each of ${PHASES} phases`);
+  }
+  check(both >= 12, `${stiff.name}: the comparison holds slides that catch at some phases and not at others (${both})`);
+  for (const fps of [10, 15, 20, 30]) for (const seconds of [0.2, 0.3, 0.5, 1]) check(phases(phase => paged(fps, phase, slide(seconds), 2.5)).every(run => run.caught), `${stiff.name}: at ${fps} frames a second a ${seconds} s slide catches at every phase`);
+  // A flick to just below, a rest, then a slow slide up: the flick is forgotten.
+  for (const fps of [10, 15, 20]) for (const [gap, seconds] of [[0.06, 0.2], [0.05, 0.3], [0.05, 0.15]]) {
+    const path = t => t < 0.5 ? 0 : t < 3 ? (stiff.target - gap) * Math.min(1, (t - 0.5) / 0.05) : Math.min(stiff.target, stiff.target - gap + gap * (t - 3) / seconds);
+    check(phases(phase => paged(fps, phase, path, 4)).every(run => run.caught), `${stiff.name}: at ${fps} frames a second a flick, a rest and a slide of ${gap} in ${seconds} s catch at every phase`);
+  }
   const powder = byIdea('powder');
   const dusted = play(powder, seeds[0], { drive: at(powder.target) });
   check(dusted.won && dusted.powderMatch > 0.8 && dusted.saltMatch > 0.8, `${powder.name}: salt on the still lines and powder on the loudest places (${dusted.saltMatch.toFixed(2)}, ${dusted.powderMatch.toFixed(2)})`);

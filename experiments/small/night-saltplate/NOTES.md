@@ -15,7 +15,7 @@ Tune a tone so the salt on a vibrating plate draws the engraved Chladni figure; 
 
 From the repository root:
 
-- `node experiments/small/night-saltplate/bots.mjs` (328 checks; `--mutate`, `--mutate=handle`, `--mutate=stiff`, `--mutate=mode`, `--mutate=slow` each exit 1).
+- `node experiments/small/night-saltplate/bots.mjs` (378 checks; `--mutate`, `--mutate=handle`, `=stiff`, `=mode`, `=slow`, `=sixty`, `=flick` each exit 1).
 - `PLAYWRIGHT=<folder with playwright> node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester|polish|records|round2]`. The `records` part moves the clock by hand. The `polish` part lets a print run's 90 s clock run out, so it takes about three minutes.
 - `node scripts/i18n.test.mjs`, `node scripts/stable-picks.test.mjs`.
 
@@ -78,11 +78,15 @@ The print run's and the new pitches' lines were written into `bots.mjs` before t
 - **Daily record** (`dailyAfter` in `streak.js`; replaces the earlier ruling to leave it). An older day finished late no longer replaces a newer day's best and tries. A stored day more than one ahead of the clock, or no real day, blocks nothing; a `?date=` far ahead does not take today's record. The card names a best only when it is stored; otherwise it says "Daily · <day>". Key and format unchanged.
 - **Finish and sound**: each button writes only its own field, and a print only `cleared`, so another tab's choice stays.
 - **Salt gauge**: 58 px (44), a mark where the plate is lost (86 % on plate 17, 80 % on 18), none when the salt stays on; `role="meter"` with a value.
-- **Finger plates (13, 18)**: until a finger is down the row says "not on plate yet / Shift+arrow: centre". The start is unchanged (no finger; the first arrow press puts it one step from the centre).
+- **Finger plates (13, 18)**: until a finger is down the row says "not on plate yet / Shift+arrow: centre". The spoken text names the Finger arrow buttons and Shift with an arrow key: a plain arrow tunes. The start is unchanged (no finger; the first arrow press puts it one step from the centre).
 - **Plate list**: the focus goes to the open plate, else to the plate the page would open next. With 0 to 16 printed it went nowhere.
 - **Plate 1 for a screen reader**: the tuner is described by where the copper mark stands among the printed numbers ("between 220 and 330 Hz, nearer 330"). The exact pitch is plate 1's answer, so it is not said.
 - **Phone buzz** on/off on the pause card. Salt and Pitches share a row, so the card is no taller.
-- **Stiff plate on a slow page**: a page that runs n ticks a frame sees the finger once in n ticks, so a slow slide looked like a jump. The page now tells `tick` how many ticks a drag's step took, and the limit is 0.06 a tick. A press, a key, or one tick a frame: the old rule exactly (400 random traces, 60,000 ticks against the old `sim.js`: no difference). Slides of 0.3, 0.5 and 1 s catch at 1 to 7 ticks a frame; a 0.1 s flick at none. Limit: a flick that starts or ends inside a long frame can read as slower than it was.
+- **Stiff plate on a slow page**: a page with long frames sees the finger once in several ticks, so a slow slide looked like a jump. After a frame longer than 25 ms the page tells `tick` how many ticks the frame lasted (`changeSpan`), and a drag's limit is 0.06 a tick. A press, a key, or a frame up to 25 ms: the first rule exactly.
+  - Why the frame's length and not the ticks it ran: a 60 Hz page runs 0, 1 or 2 ticks a frame because its time stamps are rounded. A first version counted ticks and let fast flicks catch about twice as often at 60 Hz.
+  - Measured through a copy of the page's loop against the old `sim.js`: 50, 60, 120 and 144 Hz, stamps exact or rounded to 0.1 or 1 ms, slides of 0.05 to 0.5 s, 93 start phases: no run ends differently. One dropped frame on a 60 Hz page (33 ms) is a long frame and is judged by its speed.
+  - At 10 to 30 frames a second, slides of 0.2 s and more catch at every phase. Limit: at 10 a flick of 0.1 s catches at 46 of 93 phases (5 before), because one or two frames cannot show its speed; at 15 to 30 at none.
+  - A flick is forgotten after a still frame and a half, so a rest and then a slow slide catches.
 - **Old dailies**: `bots.mjs` pins the finished plates of 32 days (2026-12-06 on). A figure added to a shape fails it (`--mutate=mode`).
 - Not verified: no person has played this; no real slow phone was tried (frames were dropped in the check); no screen reader was used; the Turkish is not read by a native speaker.
 

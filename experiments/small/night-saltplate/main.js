@@ -1,4 +1,4 @@
-import { LEVELS, SHAPES, createPlate, tick, impression, setHandle, dailySpec, freeSpec, runSpec, RUN_SECONDS, retuned } from './sim.js';
+import { LEVELS, SHAPES, createPlate, tick, changeSpan, impression, setHandle, dailySpec, freeSpec, runSpec, RUN_SECONDS, retuned } from './sim.js';
 import { drawPlate, picture, thumb } from './art.js';
 import { follow } from '../../kit/feel.js';
 import { t, lang, setLang, apply, langs } from './words.js';
@@ -914,12 +914,11 @@ function frame(now) {
   if (mode === 'run' && run.nextAt && screen === 'play' && now >= run.nextAt) runNext();
   if (screen === 'play' && active && !(mode === 'run' && state.won)) {
     debt += dt;
-    let moved = 0, ticks = 0, due = 0;
-    for (let left = debt; left >= 1 / 60; left -= 1 / 60) due++; // the ticks this frame will run: one at 60 Hz, more on a slow page
+    let moved = 0, ticks = 0;
     while (debt >= 1 / 60) {
       debt -= 1 / 60;
       const was = state.progress;
-      tick(state, drive, change === 'slide' ? due : 1);
+      tick(state, drive, changeSpan(change === 'slide', dt));
       change = null;
       moved += saltMotion(); ticks++;
       if (was === 0 && state.progress > 0 && state.t - lockRung > 1.5) {
