@@ -766,7 +766,7 @@ function finish() {
   reread();
   endRun(won ? 'nest' : 'lost-all', { stage: s.stage, arrived: n, collected: s.joins, stars: got, score: s.score, why: s.why, mode });
   data.home += n; data.looks ||= {};
-  for (const f of s.arrived) { data.album[f.name] = (data.album[f.name] || 0) + 1; sawLook(f); data.looks[f.name.split(' ')[0]] = f.trait; } // sawLook first: a save without `seen` still holds its old look in `looks`
+  for (const f of s.arrived) { sawLook(f); data.album[f.name] = (data.album[f.name] || 0) + 1; data.looks[f.name.split(' ')[0]] = f.trait; } // sawLook first: it reads the save as it was, where `looks` may hold a look that `seen` lacks
   // The birds in line at each sun pad of an endless pond are seen too: their looks join the album, the home count does not move.
   for (const f of padSeen) sawLook(f);
   padSeen = [];

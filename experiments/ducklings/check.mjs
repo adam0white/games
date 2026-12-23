@@ -365,6 +365,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await goto('?fast=2');
     await win1();
     assert.match(await page.locator('#starTip .gate').getAttribute('aria-label'), /Lake opens with 66 stars; you have 65/, 'still shut: the card counts');
+    await fitsBoth(page, shot, `${name} card of a shut chapter`, 'gate-counting');
     await putSave(page, twos({ 32: 3 }));
     for (const lang of ['tr', 'en']) {
       await putSave(page, twos({ 32: 3 }));
@@ -636,6 +637,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     assert.equal(st.arrived, 4);
     for (const [i, trait] of st.arrivedLooks) assert.ok(st.seen[Object.keys(st.seen)[i]].includes(trait) && kept[Object.keys(st.seen)[i]].includes(trait), `name ${i} keeps the look ${trait}`);
     assert.ok(kept.Pip.includes('loud'), 'a look kept before stays');
+    for (const bird of Object.keys(kept)) if (bird !== 'Pip') assert.deepEqual([...kept[bird]].sort(), [...new Set(st.arrivedLooks.filter(([i]) => Object.keys(st.seen)[i] === bird).map(([, look]) => look))].sort(), `${bird} has only the looks that came home`);
   });
   await step('Album: a save from before the looks were listed keeps its look when that duckling comes home with another', async () => {
     const names = ['Pip', 'Dot', 'Bean', 'Sunny', 'Nib', 'Puff', 'Wren', 'Fig', 'Moss', 'Tuft', 'Bun', 'Pebble', 'Clover', 'Button', 'Pudding', 'Sprout'];
@@ -651,6 +653,15 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     assert.notEqual(look, 'brave', 'stage 1 brings home another look');
     assert.deepEqual([...(await save()).seen[bird]].sort(), ['brave', look].sort(), `${bird} keeps the old look beside the new one`);
     assert.equal(st.looksSeen, before + 1);
+    // A duckling that comes home for the first time has the one look it came with.
+    await putSave(page, fullSave());
+    await goto('?level=1&fast=2');
+    assert.equal((await state(page)).looksSeen, 0);
+    await tap(page, '#play');
+    st = await state(page);
+    await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+    await end();
+    assert.deepEqual([(await save()).seen, (await state(page)).looksSeen], [{ [bird]: [look] }, 1], 'a first homecoming adds one look');
   });
   await step('Album: the birds in line at a sun pad are seen, the home count does not move', async () => {
     await putSave(page, fullSave({}, { met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
@@ -938,6 +949,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     assert.deepEqual([kept.stars[1], kept.swift], [3, undefined], 'three stars are kept, no time is');
     assert.equal(await page.locator('#starTip .swift').count(), 0, 'and the card shows no time to beat');
     assert.equal(await page.locator('#starTip .nobest').innerText(), 'Brush past: no time kept', 'and says why');
+    await fitsBoth(page, shot, `${name} brush stage card`, 'brush-stage-card');
     await page.evaluate(() => localStorage.removeItem('ducklings:set:reach'));
   });
   if (!process.env.VISUAL_ONLY && !process.env.POLISH_ONLY) await step('Each run records the three new settings', async () => {
