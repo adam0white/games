@@ -25,7 +25,7 @@ export async function playByKeys(page, ok = assert.ok) {
   const said = () => page.textContent('#keySay');
   const step = () => page.evaluate(() => window.game.tutorial().step);
   const run = n => page.evaluate(ticks => { for (let i = 0; i < ticks; i += 20) window.game.run(20); }, n);
-  const logged = () => page.evaluate(() => window.game.log().length);
+  const logged = () => page.evaluate(() => window.game.log().filter(o => o.team === 0).length); // the rival's orders are in the same log
   async function move(part, x, y) {
     const at = (await keys())[part];
     for (const [from, to, less, more] of [[at.x, x, 'ArrowLeft', 'ArrowRight'], [at.y, y, 'ArrowUp', 'ArrowDown']]) {
@@ -40,8 +40,8 @@ export async function playByKeys(page, ok = assert.ok) {
   async function order(x, y) {
     const before = await logged();
     await press('Enter');
-    await until(n => window.game.log().length > n, `the order at ${x},${y}`, before);
-    const o = await page.evaluate(() => window.game.log().at(-1));
+    await until(n => window.game.log().filter(o => o.team === 0).length > n, `the order at ${x},${y}`, before);
+    const o = await page.evaluate(() => window.game.log().filter(o => o.team === 0).at(-1));
     assert.deepEqual(o.points, [x, y], 'the order goes to the cell under the ring');
   }
   const atDoor = async what => {
@@ -57,6 +57,7 @@ export async function playByKeys(page, ok = assert.ok) {
   await keyShown(page, '#c');
   await atDoor('tutorial');
   ok(await drawn('c'), 'the map ring shows while the map has focus');
+  await press('Tab'); ok(!await drawn('c'), 'the map ring goes when a button has the focus'); await press('Shift+Tab');
 
   // Food. The guide asks for seeds, then for red meat, so the line tells one from the other.
   await move('map', 27, 49); ok(/^seeds, \d+ left/.test(await said()), `seeds: "${await said()}"`);
@@ -68,10 +69,10 @@ export async function playByKeys(page, ok = assert.ok) {
 
   // The nest. The ring stays in sight all the way down, and a dropped stroke gives no order.
   await use('#nestBtn'); await until(() => window.game.tutorial().step === 3, 'the nest opens');
-  ok(!await drawn('c'), 'no map ring once a button has the focus');
   await use('#diet .tabs [data-tab="dig"]'); await use('[data-room="rest"]');
   await go('#nest', { back: true }); await keyShown(page, '#nest');
   ok(await drawn('nest'), 'the nest ring shows while the nest has focus');
+  await press('Tab'); ok(!await drawn('nest'), 'the nest ring goes when a button has the focus'); await press('Shift+Tab');
   const hidden = [];
   for (let i = 0; i < 61; i++) {
     await press('ArrowDown');
