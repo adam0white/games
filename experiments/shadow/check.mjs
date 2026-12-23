@@ -374,6 +374,10 @@ const plain = (room, st, candle, paid) => {
   }
   for (const bad of [null, 5, [], {}]) assert.equal(openWalk(bad), null);
 }
+// Two doors are a choice: at most one pair in ten has a door that is both longer and poorer (43 in 100 before 2026-12-23).
+{ let bad = 0, all = 0; const prize = d => d.has.filter(x => x === 'moth' || x === 'gem').length, worse = (x, y) => x.best > y.best && x.add - x.best < y.add - y.best && prize(x) <= prize(y);
+  for (let s = 1; s <= 60; s++) for (const bond of [1, 2, 3]) for (const n of [0, 1, 3, 6, 10]) { const w = newWalk(s * 7919); w.bond = bond; w.n = n; const [a, b] = offer(w); if (b) { all++; bad += worse(a, b) || worse(b, a); } }
+  console.log('Walk doors with no real choice:', bad, 'of', all); assert.ok(all > 800 && bad / all < .1); }
 // Whole walks with real moves. 60 seeds each with CHECK_ALL=1.
 {
   const many = process.env.CHECK_ALL === '1' ? 60 : 16, all = [];

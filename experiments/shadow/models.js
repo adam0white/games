@@ -172,7 +172,7 @@ const F = {
   },
   plant(p, w, d, c, n) {
     p.add(block(.8, .16, .8), c.b).add(tube(.27, .2, .26, 12), c.t1, 0, .16, 0, { smooth: true }).add(tube(.29, .29, .05, 12), c.a, 0, .4, 0);
-    for (let i = 0; i < 7; i++) { const a = i * 2.4 + n; p.add(new T.ConeGeometry(.085, .34, 5), i % 2 ? c.leaf : shade(c.leaf, .75), Math.cos(a) * .15, .54, Math.sin(a) * .15, { rx: Math.sin(a) * .7, rz: -Math.cos(a) * .7 }); }
+    for (let i = 0; i < 6; i++) { const a = i * 1.05 + n; p.add(ball(.13, 8, 6), i % 2 ? c.leaf : shade(c.leaf, .75), Math.cos(a) * .15, .5 + (i % 3) * .05, Math.sin(a) * .15, { smooth: true }); }
   },
   umbrellas(p, w, d, c) { p.add(block(.84, .12, .84), c.b).add(tube(.24, .2, .4, 12), c.a, 0, .12, 0, { smooth: true }).add(tube(.25, .25, .05, 12), c.c, 0, .5, 0); for (const [x, z, h, r] of [[-.08, .04, .34, .25], [.09, -.05, .3, -.2], [.02, .1, .26, -.05]]) p.add(tube(.05, .03, h, 6), h > .32 ? c.t1 : c.t2, x, .46, z, { rz: r }).add(ball(.045, 7, 5), c.c, x - Math.sin(r) * h, .46 + h, z); },
   steps(p, w, d, c) { const n = 3, across = w > d; for (let i = 0; i < n; i++) p.add(across ? block((w - .08) * (1 - i / n), .17, d - .08, .02) : block(w - .08, .17, (d - .08) * (1 - i / n), .02), [c.b, c.a, c.b][i], across ? (w - .08) * i / n / 2 : 0, i * .165, across ? 0 : -(d - .08) * i / n / 2); for (let i = 0; i < n; i++) p.add(across ? block((w - .08) / n - .06, .015, d * .5, .003) : block(w * .5, .015, (d - .08) / n - .06, .003), c.t1, across ? -(w - .08) / 2 + (w - .08) * (i + .5) / n : 0, (across ? i : n - 1 - i) * .165 + .17, across ? 0 : -(d - .08) / 2 + (d - .08) * (i + .5) / n); },
@@ -199,7 +199,7 @@ const F = {
 };
 const SETS = [
   { one: ['drawers', 'toys', 'pouf'], wide: ['bed'], deep: ['bed'] }, { one: ['umbrellas', 'plant', 'drawers'], wide: ['bench', 'drawers'], deep: ['bench'] },
-  { one: ['post'], wide: ['steps'], deep: ['steps'] }, { one: ['table', 'sofa', 'plant'], wide: ['sofa'], deep: ['sofa'] },
+  { one: ['post'], wide: ['trunk'], deep: ['trunk'] }, { one: ['table', 'sofa', 'plant'], wide: ['sofa'], deep: ['sofa'] },
   { one: ['stove', 'counter', 'crate'], wide: ['counter'], deep: ['crate'] }, { one: ['barrel', 'plant', 'crate'], wide: ['bench'], deep: ['barrel'] },
   { one: ['vase', 'pouf'], wide: ['sofa'], deep: ['bench'] }, { one: ['boxes', 'books', 'trunk'], wide: ['trunk'], deep: ['roll'] },
 ];

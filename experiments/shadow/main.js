@@ -154,10 +154,11 @@ $('play').onclick = () => { const [c, i] = nextUp(); playRoom(c, i); };
 $('toRooms').onclick = () => { drawRooms(); show('rooms'); };
 $('toDaily').onclick = () => playDaily();
 $('toWalk').onclick = () => startWalk();
-$('toBuild').onclick = () => {
+$('toBuild').onclick = openBuild;
+function openBuild() {
   pull(); if (plot && !warned && data.draft && data.draft !== plotText(plot)) { plot = null; good = ''; }      // another tab built on
   drawBuild(); show('build');
-};
+}
 $('toBook').onclick = () => { drawBook(); show('book'); };
 $('toOptions').onclick = () => { from = 'menu'; drawOptions(); show('options'); };
 
@@ -350,7 +351,7 @@ function draw(snap) {
     const price = !!last && costs(room, st, act), waits = game.ask?.st === st && game.ask.a === act;
     if (waits && act < 4) bright.push(st.s + [-room.w, st.mir ? -1 : 1, room.w, st.mir ? 1 : -1][act]);
     mark.textContent = price ? '−♥' : sign; mark.className = cls; b.classList.toggle('cost', price); b.classList.toggle('asked', waits);
-    under.textContent = waits ? t(game.ask.ring ? 'askGo' : 'askMore') : price || act === GO && will === 'seePlan' ? '' : sign ? t({ seeStay: 'markStay', seePlan: 'markPlan', seeFlee: 'markFlee' }[will]) : '';
+    under.textContent = waits ? t(game.ask.ring ? 'askGo' : 'askMore') : act === GO && will === 'seePlan' ? '' : sign ? t({ seeStay: 'markStay', seePlan: 'markPlan', seeFlee: 'markFlee' }[will]) : '';
     b.setAttribute('aria-label', t(act === WAIT ? 'wait' : act === GO ? 'go' : 'dir' + act) + (price ? ', ' + t('seeCost') : will ? ', ' + t(will) : ''));
     off(b, st.out === 'lost' || act === GO && st.pat > 3);      // nothing left that she wants: her turn would only cost a move
     if (act === GO) { b.classList.toggle('gone', !room.wishes.length); b.classList.toggle('offer', game.tip === 'tipWish' && !st.t); }
@@ -464,8 +465,8 @@ function sayLost(st) {
   let line;
   if (g.walk) { const n = rescue(g.room, g.trail, g.walk); g.lost = { st, n }; line = n ? t.count('walkBack', n) : t('walkLost'); }
   else {
-    g.lost = { st, ...takeBack(g) }; const { why, at } = g.lost, { who, n } = short(g.room, st);
-    line = st.out ? t.count('out' + who, n) : t('why' + why, { m: at });
+    g.lost = { st, ...takeBack(g) }; const { why } = g.lost, { who, n } = short(g.room, st);
+    line = st.out ? t.count('out' + who, n) : t('why' + why, { when: g.lost.n > 1 ? t('movesAgo', { n: g.lost.n }) : t('lastMove') });
   }
   if (news || st.out || !$('say').textContent) say(line, 'her');      // playing on, her own words keep their place
   if (news) { fails.set(g.id, (fails.get(g.id) || 0) + 1); g.lost.since = performance.now(); cue.lost(); }
@@ -528,7 +529,7 @@ function hint() {
   if (!path) return capped ? say(t('hintNone'), 'her') : sayLost(st);
   game.ask = game.point = null; game.offer = false; cue.hint();
   if (asked) { game.hinted = true; asked.shown = path[0]; } else game.hint = { st, cells: goal.cells, best: path.length };
-  const line = asked ? t('hintSay', { dir: t('dir' + path[0]) }) : t(GOAL[goal.kind]);
+  const line = asked ? t('hintSay', { dir: t('dir' + path[0]) }) : t(goal.kind === 'own' && goal.cells[0] === st.s ? 'goalBack' : GOAL[goal.kind]);
   say(aim ? t(hers ? 'aimHappy' : 'aimOff', { line }) : line, 'her'); draw();
 }
 for (const b of document.querySelectorAll('#pad [data-act]')) b.onclick = () => act(+b.dataset.act);
@@ -537,7 +538,7 @@ $('bond').onclick = () => { if (cur().out) return; meet('bond' + cur().bond); sa
 $('page').onclick = () => { if (cur().out) return; game.told = true; if (!data.told) { data.told = 1; persist(); } say(t(hasPage(game.trail, game.page) ? 'pageHeld' : 'tipPage'), 'tip'); draw(); };
 $('pat').onclick = () => { if (cur().out) return; meet('pat'); say(t('rule4'), 'tip'); draw(); };
 $('leave').onclick = () => { if (cur().out && (cur().out === 'won' || game.walk)) return finish(game, cur()); from = 'game'; drawOptions(); show('options'); };
-$('quit').onclick = () => { if (game.mode === 'walk') return sure($('quit'), endWalk); stopEnd(); if (cur().out === 'lost') endLost(); else rec?.end('left', { t: cur().t }); game = null; menu(); };
+$('quit').onclick = () => { if (game.mode === 'walk') return sure($('quit'), endWalk); stopEnd(); if (cur().out === 'lost') endLost(); else rec?.end('left', { t: cur().t }); const made = game.mode === 'build'; game = null; if (made) openBuild(); else menu(); };
 addEventListener('keydown', e => {
   // On the end card Enter and Space go on, once the card has been seen.
   if (screen === 'end' && !onControl(e) && !e.repeat && (e.key === 'Enter' || e.key === ' ') && performance.now() - endedAt > 700) { e.preventDefault(); return $('forward').click(); }
@@ -769,6 +770,7 @@ $('test').onclick = () => {
     if (good && good !== SAMPLE && !data.made) { pull(); data.made = 1; news = prizes(); persist(); }
     rec?.event('build', { ok: !!good, n: hit.room?.best || 0, size: plot.w * plot.h, capped: hit.capped });
     drawBuild();
+    if (good) $('buildPlay').scrollIntoView?.({ block: 'end' });
     text('buildSay', [need ? t('buildNeed') : good ? t.count('buildOk', hit.room.best) : hit.capped ? t('buildBig') : `${t('buildNo')} ${t(whyNone(textOf))}`, ...news].join(' · '));
   }, 30);
 };

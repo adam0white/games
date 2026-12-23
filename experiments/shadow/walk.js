@@ -43,7 +43,10 @@ export function offer(walk, list = WALK, best = BEST) {
   const rand = mulberry32((walk.seed + Math.imul(walk.n + 1, 0x9e3779b1)) >>> 0);      // from the seed and the place, so a kept walk goes on with the same doors
   const take = from => from.splice(rand() * from.length | 0, 1)[0];
   const one = take(found), a = door(walk, one, list, best);
-  const other = found.filter(k => { const b = door(walk, k, list, best); return b.has.join() !== a.has.join() || Math.abs(b.best - a.best) > 1; });
+  // The other door must be a choice: other pieces or another length, and neither door both longer and poorer than the other.
+  const worth = d => d.add - d.best, prize = d => d.has.filter(x => x === 'moth' || x === 'gem').length;
+  const worse = (x, y) => x.best > y.best && worth(x) < worth(y) && prize(x) <= prize(y);
+  const other = found.filter(k => { const b = door(walk, k, list, best); return (b.has.join() !== a.has.join() || Math.abs(b.best - a.best) > 1) && !worse(a, b) && !worse(b, a); });
   walk.doors = [one, ...(found.length ? [take(other.length ? other : found)] : [])].sort((x, y) => x - y);
   return offer(walk, list, best);
 }

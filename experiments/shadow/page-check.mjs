@@ -246,7 +246,7 @@ await scene('daily: a word for how hard, on the menu and in the room, and no pap
 await scene('ask: a move that costs trust looks different, asks first, and pays only when it is pressed again after half a second', async () => {
   for (const lang of ['en', 'tr']) {
     const w = tables[lang], p = await open({ query: '?lang=' + lang, storage: kept({ rooms: { [idOf(CHAPTERS[0][0])]: solved } }) }); enter(p, 0, 1);      // up: she would step into light
-    assert.ok(button(p, 0).classList.contains('cost')); assert.match(button(p, 0).textContent, /−♥/); assert.equal(button(p, 0).querySelector('small').textContent, ''); assert.equal(p.crosses.length, 0); assert.ok(button(p, 0).getAttribute('aria-label').includes(w.seeCost)); assert.ok(!button(p, 1).classList.contains('cost'));
+    assert.ok(button(p, 0).classList.contains('cost')); assert.match(button(p, 0).textContent, /−♥/); assert.equal(button(p, 0).querySelector('small').textContent, w.markStay); assert.equal(p.crosses.length, 0); assert.ok(button(p, 0).getAttribute('aria-label').includes(w.seeCost)); assert.ok(!button(p, 1).classList.contains('cost'));
     tap(p, 0); assert.deepEqual([p.st.t, p.st.bond, asked(p, 0)], [0, 2, true]); assert.equal(p.$('say').textContent, w.askStay.replace('{d}', '▲')); assert.ok(button(p, 0).textContent.includes(w.askMore)); assert.equal(p.crosses.length, 1); assert.equal(p.$('emote').hidden, true);
     p.clock.now += 300; tap(p, 0); assert.equal(p.st.t, 0); assert.equal(asked(p, 0), true);      // two fast presses: the second does nothing, and the half second still counts from the first
     p.clock.now += 201; tap(p, 0); assert.deepEqual([p.st.t, p.st.bond], [1, 1]);

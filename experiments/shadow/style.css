@@ -1,6 +1,6 @@
 :root { color-scheme: dark; --ink: #f6f1ff; --dim: #b9b2e6; --bg: #141033; --card: #231d55; --line: #4a3fa6; --gold: #ffd966; --mint: #5fe3d0; --rose: #ff8aa8; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: radial-gradient(120% 80% at 50% 0%, #2a2270 0%, var(--bg) 60%); color: var(--ink); font: 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+html { background: var(--bg); } html, body { margin: 0; height: 100%; } body { background: radial-gradient(120% 100vh at 50% 0, #2a2270 0%, var(--bg) 60%) no-repeat; color: var(--ink); font: 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 480px; margin: 0 auto; min-height: 100%; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
 section { display: none; flex-direction: column; gap: 8px; flex: 1; }
 section.on { display: flex; }

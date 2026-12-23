@@ -347,6 +347,14 @@ The pieces of the room maker and the walk doors are drawn in `style.css` (`.ic[d
 into a few meshes and the light pools are painted once a room. The numbers of draw calls were not measured again. `check.mjs` does not test where
 the light is painted: look at a picture after changing it. Sounds are made in `sound.js`, never heard by anyone yet.
 
+## Two first-time players (2026-12-23)
+
+Two agents who read no code played by pictures and touches: 24 rooms, the daily, the walk and the room maker each. The first would have stopped at
+Bedroom 6 (a door hid a square) or Stairs 1; the second at Stairs 1 or 2, "tired but pleased" after Stairs 8. Best liked by both: using her refusal
+or her sulk to park her on her door, the diary, Take back. Changed after the second: a hint on the square she stands on says to lead her off first;
+a turn that costs a ♥ and wins one says both; a lost room says "3 moves ago", not "after move 6"; walk doors are a real choice. Both plan more
+than a person does, so their tries say little about difficulty. Still open: Stairs 1 is a jump (places 1 and 2 of a chapter are fixed).
+
 ## Checked, and not
 
 Opened in Chromium at 360 by 660: menu, room list, room 1, six rooms from
