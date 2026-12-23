@@ -1,6 +1,6 @@
 // Rebuild expressions and the last dispatch from the same short log on
 // play, resume and replay. No previews, timers or extra replay fields.
-import { sites, start, save, play, burning, RUIN, creditor } from './sim.js';
+import { sites, start, save, play, burning, RUIN, SPREAD, creditor } from './sim.js';
 import { shown as names } from './words.js';
 
 export function moments(final,t) {
@@ -23,6 +23,11 @@ export function moments(final,t) {
       hurt.add(i);
       say(i,'broken');
     }
+    // A badly burning roof nobody cooled. Promises, favours and sheds move
+    // trust for reasons of their own and say so elsewhere.
+    const left=sites.filter(i=>burning(s.heat[i]) && s.heat[i]>=SPREAD && next.heat[i]!==RUIN &&
+      next.trust[i]<s.trust[i] && i!==s.due && i!==move[5] && !(move[3]==='shed' && i===move[0]));
+    if (left.length) beats.push({i:left[0],key:'ignored',text:t('ignored',{name:left.map(i=>names[i]).join(', ')})});
     if (next.rescued && !s.rescued) say(s.goat,'freed');
     for (const i of sites) {
       if (s.energy[i] && !next.energy[i]) worn.add(i);

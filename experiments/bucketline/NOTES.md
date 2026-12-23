@@ -8,11 +8,8 @@ Round one ordered the fires. Round two adds a village and Dry season.
 The six faces use fixed SVG parts. `moments.js` replays the saved orders for mood and dispatch events. A preview never changes a face. `words.js` pairs each line with HF’s actual offer and reason in English and Turkish.
 The only new save data is optional `guidance` in `bucketline:brigade` v1. The existing writer stores it on dispatch, pause, page exit, skip and the evening introduction. No new replay fields.
 
-The full `measure-check.mjs` sweep rejected all 537,000 repeated orders. Every reason `people.answer` can give has both translations.
-
 ### Review fixes
 
-- The pick prompt counts the neighbours who agree now. Under two, it asks for a counter-offer.
 - On the guided fire the reply stays neutral each turn until the player taps a roof or a neighbour. Refusals to leave home when embers are due have their own lines.
 - A full order speaks through the called favour, else the first objection, else the first name, in saved order. Live and replay share `speak()`.
 - Text slots have fixed heights and scroll when longer. Rows that come and go keep their space for the whole fire. Heights come from macOS text metrics at 360 and 390 px in both languages, not from a browser. A veteran's first fire can join up to four tips, which then scroll.
@@ -21,51 +18,45 @@ The full `measure-check.mjs` sweep rejected all 537,000 repeated orders. Every r
 
 Three players and three checkers. Rules, boards, scores and saves are unchanged. `aims.js` holds the display sums.
 
-- “Guard my roof” is now “Stay home”. It never stopped embers (`fire()` ignores `watchRoof`). The answer lists the bucket, the trust and “Does not stop embers”. Refused lines turn down the order and keep the person available. Ada blames heat only for `norm:risk`. A refused shed has its own lines.
+- “Guard my roof” is now “Stay home”. It never stopped embers (`fire()` ignores `watchRoof`). The answer lists the bucket, the trust and that embers can still land. Refused lines turn down the order and keep the person available. Ada blames heat only for `norm:risk`. A refused shed has its own lines.
 - `campaignCurrent` holds one fire, so any new campaign fire deletes a saved one. Resume is the main button when a fire is saved. The other button says “Start over” or “Play” and names the fire and turn it deletes. One tap on it is the choice. There is no second confirmation. Try again after a replay goes to the menu if a fire is saved.
 - Rest ignores a second real tap within 500 ms. Scripted clicks are not `isTrusted` and always count.
 - Goals show under Continue in the village and in two fixed rows during the fire, with the total heat so far and the ember falls left. A star fills early only if nothing later can take it back. A cross means it can no longer be earned.
 - The last embers land on turn 10 on every board, so “you win when the embers run out” is true. With no fire burning, the first choice is the next roof that would catch dry within the time a soak lasts. If there is none, the line says to rest.
 - The person called Su in `people.js` is shown as Nur (`shown` in words.js). Never edit `names`: it seeds every answer, so boards and replays would change.
 - Turkish `İtibar` is now `Yakınlık` everywhere. `Koru −1` is now `Siper −1`, because “koru” also reads as “the ember”.
-- The goal rows add 40 px. Between about 750 and 860 px tall, a smaller board gives back about half. Under about 690 px it was already at its 270 px minimum, so Send sits 40 px lower there.
 - The top line drops the village name for a daily, a Dry season fire and a campaign replay, so the turn stays on one line. The menu and the village still name the fire.
 
 ### Village round · 2026-12-22
 
 Rules, boards, scores and balance are unchanged. The village used to show everything after the first win.
 
-- `parts()` in guide.js paces the village by distinct campaign wins. After win 1 it shows the neighbours, one sentence and the next fire. Win 2 adds Works and trust, 3 the Ledger, 4 first watch and closeness, 5 Dry season. On the first visit thanks shows only where it restores trust or opens a story. Each gets one sentence while the count matches. Only a save with the optional `paced: true` is paced. `begin()` sets it on a newcomer’s first fire, so every older save sees everything. A part already used stays.
+- `parts()` in guide.js paces the village by distinct campaign wins. After win 1 it shows the neighbours, one sentence and the next fire. Win 2 adds Works and trust, 3 (or a badge) the Ledger, 4 first watch and closeness, 5 Dry season. On the first visit thanks shows only where it restores trust or opens a story. Each gets one sentence while the count matches. Only a save with the optional `paced: true` is paced. `begin()` sets it on a newcomer’s first fire, so every older save sees everything. A part already used stays.
 - The screen calls standing “closeness” (`Yakınlık`). Code and saves keep `standing`. The old line “Low standing starts at 1 trust, high at 2” was misleading: closeness moves only the first watch person, to 1 when it is 0–1 and to 2 when it is 3–4. Checked on all 15 campaign fires × 120 seeds. Dry season uses the same rule. The village now shows each person’s real trust in the next fire (♥), read from the board itself, and names first watch only when it changes something.
-- The fire warns “will be exhausted, closeness −1” before Send, first in the `#effect` slot. Not in a daily, not at closeness 0, not twice in one fire. It matched the charge in all 1,660 simulated fires. A new player can meet the word here before the village explains it at win 4.
+- The fire warns “will be exhausted, closeness −1” before Send, first in the `#effect` slot. Not in a daily, not at closeness 0, not twice in one fire. It matched the charge in all 1,660 simulated fires.
 - **A daily no longer touches the village.** These notes documented only its badge. Nothing said it should spend evenings, move standing or cause repairs, so `launch()` and `advance()` skip the village when `s.day` is set. So a daily win no longer brings two evenings or pays for a building either. It keeps its score, date, streak and badge. It leaves `townWin` alone, so a daily after a campaign win no longer replaces the win that pays. A daily that was already started on the old build has already lost its evenings.
 - Continue, Try again and Play say how many unused evenings the fire will throw away. Works names the building that helps next, or why none does. An idle one says “Not next fire”.
 - Campaign, Village and Daily are one row above the header on the menu and in the village. Settings opens from both villages. The menu opens on the saved or next fire.
-- Words on the first visit, before → after: English 128 → 86, Turkish 111 → 61. Counted in the simulated page.
 - Test fixtures changed: three older regression tests (and the `--origin` two-tab one) start from a save with one daily, so all parts show. `townMap` became `campaign`. The social check gets its evenings from an old village fire because a daily no longer brings any. Their assertions are unchanged.
-- Not checked in a browser. Look at 360 and 390 px for: the three-button row, the two-line ♥ column, the long repair text and “Win fire 3” inside the gear buttons. Turkish was not read by a native speaker.
 
 ### Taste choices
 
 - Recognise Ada by her flour cloth, Can by his cap, Ece by her frames, Ali by his knit hat, Nur by her sunflower and Cem by his neckerchief. Use 32 px on roofs, 56 in replies and 96 in profiles.
 - Start on Dawn with cream speech cards. Choose Dusk for plum. Keep the village list compact with one memory under each name and the closeness word above ♥.
-- Alternate two lines by turn for each verdict. Keep the answer visible until the next choice. Allow Send to skip the reading acknowledgement.
 
-### Browser checklist · pending
+### Calm first fire · 2026-12-22
 
-Use a disposable test origin at `/bucketline/`. Repeat in English and Turkish at 390×844, 360×660 and 1280×800. Leave real saves alone.
+Two new players named the first fire screen as the place to quit. Rules, boards, scores, balance and saves are unchanged.
 
-1. Open a fresh village. Check six distinct faces, introductions, one sentence and one primary action. Compare Dawn and Dusk. Check wrapping, overlap, tap targets, zoom at 200% and AA contrast in normal, selected and focused states.
-2. On fresh fire 1, tap Can’s roof. Check the reply is neutral first. Then compare Ada’s refusal, Cem’s alternative and Can’s agreement. Follow roof → pair → read → Send. Pause and reload after each step and expect the pick step after a dropped pair. Check no roof, neighbour or Send button moves across the fire, at 390 and 360 px. Check Skip persists and an old save gets no onboarding.
-3. Win on seed 1 with plain buckets. Use roof → pair in order. Can → Can/Ece, Cem → Ece/Ali, Nur → Can/Nur, Ada → Ada/Nur, Ali → Ada/Ali, Rest, Ece → Ece/Ali, Can → Ada/Can, Nur → Can/Ece, Cem → Ali/Nur. Check the first visit has no tabs, then visit, thank, repair, drill and build as wins 2–5 bring each part. Check memories, filled icons and next-fire effects.
-4. Check the opening tips on fires 2 (goat), 3 (shed), 4 (wind), 5 (promise) and 8 (boat). Check the well on fire 7 turn 2, double embers on fire 10 turn 6 and reverse spread on fire 13 turn 2.
-5. In isolated storage set `bucketline:brigade` to `{"v":1,"seed":3,"unlocked":5,"town":{"favours":[5]}}` and reload. Fire 5 → Ada’s roof → Promise → add Ada to Cem → Send. Target Cem with Ada and Cem, call Cem’s favour and send. Check both beats. Repeat from the fixture with Rest instead. Check hurt, then compare replay with live answers and expressions.
-6. Compare heat 0/1, 5/6, 8/9 and 10/11 in greyscale. Check open spread pulses, wind drift, wet glints, firebreaks, both ember waves against the next two turns and pips against the water count. Disable WebGL and repeat with the flat board.
-7. On a midrange phone record a busy Cape turn. Target 60 fps (16.7 ms), no shifting controls or double dispatch, input back within 600 ms. Pause mid-pass. Test both OS reduced motion and Still for immediate changes without pulses or tweens.
-8. Listen for silence before a gesture, low wind, heat-dependent crackle, bucket pass, splash, hiss on hot roofs, collapse bell and distinct promise/win cues. Rapidly tap, mute sound, toggle music separately, background and resume. Check for clipping or sound leakage.
-9. Win, lose, retry and replay. Check staggered stars, new versus banked ledger goals, story portraits, rank and UTC daily streak. Check no duplicate rewards. Resume Dry season. Take over in a second tab and verify the old tab stops writing.
-10. Complete a fire and visit using Tab, Shift+Tab, Space, Enter and Escape/P. Check focus after each transition and spoken roof, answer, order and result with a screen reader. Inspect console, recording notice and network for errors or new requests. At `?auto=1` expect `document.body.dataset.auto === 'won'` with no save change.
-11. Save a fire on turn 3. Check Resume leads on every fire and the other button names what it deletes. In the fire, check the two goal rows, the top line in Dry season and a replay, a “+spare” card and a used favour at 360 px in both languages. Double tap Rest and expect one turn. After Send on a small phone, check the page does not scroll.
+- `stages()` in guide.js decides what a paced, guided first fire shows. It replays the orders, so a reload keeps the stage and no field is saved. The ember marks are on the roofs from the start. The ember line comes with the first roof tapped, or at once if one lands this turn. Lost, spread, trust and energy each come before they can change an order. regression-check.mjs proves that on 60 boards with three policies. One sentence a turn, in the goal rows. Goals wait for fire 2. Skip shows everything.
+- `advice()` in aims.js is the only source of advice. The guide tip and the line above Send both read it.
+- `#bar` is sticky and holds the effect line, Rest and Send. Under 836 px tall the readouts move below the people, so the bar covers nobody. Favour fires with jobs do the same up to 900 px, so the call button is clear too. The readouts can sit under the bar until scrolled. Measured at 390×844, 390×664 and 360×640 in both languages on fires 1, 2 and 4: Send on screen every turn, nothing tappable moved.
+- A daily no longer cancels the guide (`untaught`). A daily-only save from an older build gets the guide but keeps the full screen, because it has no `paced`.
+- A badge opens the Ledger before win 3. Its closeness goal, the closeness rows and the order warning wait for win 4.
+- Trust looked as if a visit lowered it. The board seed draws 1 or 2 for each person at each fire. The village now says so. A called favour costs 1 in the fire and 1 more at the next start unless thanked.
+- `events.sit` stops at 3, so the page names no count there.
+- Heat goals, careful wins that met them, seeds 1–200: buckets 99, pasture 184, pass 123, oath 166. Limits unchanged.
+- Not checked: a real phone, a screen reader, a native Turkish reader, landscape on a phone.
 
 ## Campaign
 

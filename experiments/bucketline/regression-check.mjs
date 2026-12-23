@@ -1135,7 +1135,9 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.equal(panel()[0].textContent,t.guideTown);
     assert.equal(panel().filter(el=>el.className==='neighbour').length,6);
     assert.equal(panel().length,7);
-    for (const id of ['tabworks','tabledger']) assert.ok(!has(a,id),id);
+    assert.ok(!has(a,'tabworks'));
+    // The ledger comes with the first badge, and only then.
+    assert.equal(has(a,'tabledger'),saved().ledger.goals.length>0);
     assert.equal(a.get('switchMode').hidden,true);
     assert.equal(all(a.get('nextWatch')),'');
     assert.equal(a.get('dailyRecord').textContent,'');
@@ -1163,7 +1165,10 @@ for (const [lang,t] of Object.entries(tables)) {
     const order=[[2,'newWorks'],[3,'newLedger'],[4,'newWatch'],[5,'newDry']];
     const seen=p=>[has(p,'tabworks'),has(p,'tabledger'),all(p.get('panel')).includes(t.watchName),!p.get('switchMode').hidden];
     for (const [n,key] of order) {
-      seed(wins(n));
+      const d=wins(n);
+      // A badge opens the ledger sooner. That has its own test below.
+      if (n<3) Object.assign(d.ledger,{goals:[],pending:[]});
+      seed(d);
       const a=await page(lang);
       a.click('townLink');
       assert.deepEqual(seen(a),order.map(([k])=>k<=n),n+' wins');
@@ -1473,3 +1478,267 @@ test('closeness is one word, and it moves only the first watch',()=>{
     assert.equal(now[lead],level<2?1:level>2?2:base[lead]);
   }
 });
+
+// Calm first fire, and one true sentence at a time.
+import { stages } from './guide.js';
+import { advice } from './aims.js';
+import { moments } from './moments.js';
+import { earned } from './campaign.js';
+
+const first=(n,more={})=>start({fireId:'buckets',seed:n,prep:prepared(villageState(),n),...more});
+const orders={rest:()=>[],careless:s=>choose(s,'careless'),careful:s=>choose(s,'careful')};
+const waits=p=>[p.get('wind').dataset.wait==='true',p.get('lost').dataset.wait==='true',p.get('forecast').dataset.wait==='true',
+  !all(p.get('crew0')).includes('⚡'),!all(p.get('crew0')).includes('♥')];
+
+test('the first fire never hides a readout that bears on the next order',()=>{
+  let states=0;
+  for (let n=1;n<=60;n++) for (const pick of Object.values(orders)) for (let s=first(n);!s.outcome;s=play(s,pick(s))) {
+    const {shown}=stages(s,true), rest=play(s,[]), at=[n,s.turn].join();
+    const reasons=sites.filter(i=>s.heat[i]!==11).flatMap(i=>council(s,i).map(r=>r.reason));
+    const landing=i=>s.sparks[s.turn].filter(([j])=>j===i).reduce((sum,[,h])=>sum+h,0);
+    const grows=i=>Number(s.heat[i]>0 && s.heat[i]<11);
+    states++;
+    assert.ok(shown.has('embers'),at);
+    if (s.sparks[s.turn].length) assert.ok(stages(s,false).shown.has('embers'),at);
+    if (rest.heat.includes(11)) assert.ok(shown.has('lost'),at);
+    if (sites.some(i=>rest.heat[i]!==11 && rest.heat[i]-s.heat[i]>grows(i)+landing(i))) assert.ok(shown.has('spread'),at);
+    if (reasons.includes('norm:risk')) assert.ok(shown.has('trust'),at);
+    if (reasons.includes('norm:spent')) assert.ok(shown.has('energy'),at);
+  }
+  assert.ok(states>1000);
+});
+
+for (const [lang,t] of Object.entries(tables)) {
+  test(lang+' the first fire starts calm, keeps its stage on reload, and a skip shows everything',async()=>{
+    seed({});
+    const a=await page(lang);
+    a.click('play');
+    let s=replay(saved().campaignCurrent);
+    assert.deepEqual(waits(a),[true,true,s.sparks[0].length===0,true,true]);
+    assert.ok(!all(a.get('aims')).includes(t.aimHeat));
+    // Whoever stays home for an ember has its mark on their roof already.
+    for (const [i] of [...s.sparks[0],...s.sparks[1]]) assert.ok(all(a.get('roofs'+i)).includes('+'));
+    for (const i of sites) assert.ok(!a.get('crew'+i)['aria-label'].includes(t.earnsTrust));
+    a.click('roofs'+hottest(s));
+    assert.equal(a.get('forecast').dataset.wait,'false');
+    assert.equal(all(a.get('aims')),t.newEmbers);
+    const news=new Set();
+    while (!s.outcome) {
+      s=send(a,s);
+      if (s.outcome) break;
+      const now=stages(s,false), text=now.news?t['new'+now.news[0].toUpperCase()+now.news.slice(1)]:'';
+      assert.equal(all(a.get('aims')),text);
+      if (text) { assert.ok(!news.has(text)); news.add(text); }
+      assert.ok(all(a.get('guide')) || a.get('prompt').textContent,'a tip on turn '+(s.turn+1));
+      const b=await page(lang);
+      b.click('resume');
+      assert.deepEqual(waits(b),waits(a));
+      assert.equal(all(b.get('aims')),text);
+    }
+    assert.ok(news.size);
+    assert.equal(s.outcome,'won');
+    assert.ok(all(a.get('results')).includes(t.starsNew));
+
+    seed({});
+    const c=await page(lang);
+    c.click('play');
+    c.click('skip');
+    assert.deepEqual(waits(c),[false,false,false,false,false]);
+    assert.ok(all(c.get('aims')).includes(t.aimHeat));
+    // Dailies, later fires and older saves were never calm.
+    for (const [data,id] of [[veteran,'play'],[{},'daily'],[wins(1),'play']]) {
+      seed(data);
+      const p=await page(lang);
+      p.click(id);
+      if (p.doc.body.dataset.screen!=='game') p.click('play');
+      assert.deepEqual(waits(p),[false,false,false,false,false]);
+    }
+  });
+  test(lang+' a daily, opened or played, leaves the guide on the first campaign fire',async()=>{
+    for (const played of [false,true]) {
+      seed({});
+      const a=await page(lang);
+      a.click('daily');
+      if (a.doc.body.dataset.screen!=='game') a.click('play');
+      assert.equal(a.get('guide').hidden,true);
+      if (played) while (a.doc.body.dataset.screen==='game') a.click('fill');
+      const b=await page(lang);
+      b.click('campaign');
+      b.click('play');
+      const s=replay(saved().campaignCurrent);
+      guided(b,fill(t.guideRoof,{name:shownNames[hottest(s)],n:s.heat[hottest(s)]}));
+      assert.equal(b.get('wind').dataset.wait,'true');
+    }
+  });
+  test(lang+' a replay on a fresh page reaches its end and states no village cost',async()=>{
+    const drained=s=>{
+      for (let q=start(save(s)),k=0;k<s.moves.length;k++) {
+        const next=play(q,s.moves[k]);
+        if (sites.some(i=>q.energy[i] && !next.energy[i])) return true;
+        q=next;
+      }
+    };
+    const step=p=>{
+      const seen=[];
+      while (p.doc.body.dataset.screen==='game') { seen.push(p.get('effect').textContent); p.click('advance'); }
+      assert.equal(p.doc.body.dataset.screen,'end');
+      assert.doesNotMatch(seen.join(),/closeness|yakınlık/i);
+      return seen.length;
+    };
+    const s=Array.from({length:60},(_,k)=>run(first(k+1))).find(drained);
+    seed({...veteran,campaignLast:save(s)});
+    const a=await page(lang);
+    a.click('watch');
+    assert.ok(step(a)>=s.moves.length);
+    // Dry season keeps its last fire in the season.
+    const drySeed=Array.from({length:60},(_,k)=>k+1).find(n=>drained(run(dryBoard(n,0,villageState(),2))));
+    seed({...veteran,drySeed});
+    let b=await page(lang), done;
+    b.click('townLink'); b.click('switchMode'); b.click('continue');
+    for (done=replaySeason(saved().dry).current;!done.outcome;) done=send(b,done,choose(done,'careful'));
+    assert.ok(drained(done),'the season fire tires someone out');
+    b=await page(lang);
+    b.click('townLink');
+    if (b.get('seasonReplay').hidden) b.click('switchMode');
+    b.click('seasonReplay');
+    assert.ok(step(b)>=done.moves.length);
+  });
+  test(lang+' a badge opens the ledger, which says so until it is opened',async()=>{
+    const d=wins(1);
+    d.ledger.goals=['rest'];
+    seed(d);
+    const a=await page(lang);
+    a.click('townLink');
+    assert.ok(has(a,'tabledger') && !has(a,'tabworks'));
+    assert.ok(all(a.get('milestones')).includes(t.newLedger));
+    a.click('tabledger');
+    // The closeness goal waits for the word to be explained.
+    assert.doesNotMatch(all(a.get('panel')),/closeness|yakınlık/i);
+    a.click('tabpeople');
+    assert.ok(!all(a.get('milestones')).includes(t.newLedger));
+    assert.deepEqual(saved().guidance.seen,['ledger']);
+    const b=await page(lang);
+    b.click('townLink');
+    assert.ok(!all(b.get('milestones')).includes(t.newLedger),'opened stays opened');
+  });
+  test(lang+' a first win names what people did and no closeness',async()=>{
+    const hit=Array.from({length:60},(_,k)=>first(k+1)).find(s=>moments(run(s),k=>k).worn.size && run(s).outcome==='won');
+    seed({paced:true,guidance:{step:'done'},campaignCurrent:save(hit)});
+    const a=await page(lang);
+    a.click('resume');
+    let s=hit, tired=false;
+    while (!s.outcome) {
+      const move=choose(s,'careful');
+      if (move.length) {
+        if (a.get('roofs'+move[0])['aria-pressed']!=='true') a.click('roofs'+move[0]);
+        const [,i,j]=move;
+        if (!move[3] || move[3]==='line') {
+          a.click('crew'+i); a.click('crew'+j);
+          tired||=a.get('effect').textContent.includes(t.tiresOnly.replace('{name}','').trim());
+          assert.doesNotMatch(a.get('effect').textContent,/closeness|yakınlık/i);
+          a.click('crew'+i); a.click('crew'+j);
+        }
+      }
+      s=send(a,s,move);
+    }
+    assert.ok(tired);
+    assert.doesNotMatch(all(a.get('changes')),/closeness|yakınlık/i);
+    for (const row of a.get('changes').children.filter(el=>texts(el).length>1))
+      assert.ok(!all(row).endsWith('| '+t.hitCollapse),all(row));
+  });
+  test(lang+' one bucket for two says who goes without',async()=>{
+    const s=[[5,4,5],[0,1,3],[2,2,5],[0,0,1],[3,2,3],[4,3,4]].reduce(play,start({fireId:'buckets',seed:42})), post=1, i=0, j=1;
+    assert.equal(s.water,1);
+    for (const k of [i,j]) assert.equal(council(s,post)[k].action,'line');
+    const a=await open(s,lang);
+    if (a.get('roofs'+post)['aria-pressed']!=='true') a.click('roofs'+post);
+    a.click('crew'+i); a.click('crew'+j);
+    assert.ok(a.get('effect').textContent.includes(fill(t.dryFor,{name:shownNames[j]})),a.get('effect').textContent);
+    assert.ok(!a.get('effect').textContent.split(' · ').includes(t.dry));
+  });
+  test(lang+' the turn says whose roof was left burning, and only when trust fell',()=>{
+    const say=(k,v={})=>fill(t[k],v);
+    let told=0;
+    for (let n=1;n<=40;n++) for (let s=first(n);!s.outcome;) {
+      const next=play(s,[]), beat=moments(next,say).beats.find(b=>b.key==='ignored');
+      const fell=sites.filter(i=>next.trust[i]<s.trust[i] && s.heat[i]>=6 && s.heat[i]<11 && next.heat[i]!==11);
+      assert.equal(Boolean(beat),fell.length>0,n+' '+s.turn);
+      if (beat) { told++; for (const i of fell) assert.ok(beat.text.includes(shownNames[i])); }
+      s=next;
+    }
+    assert.ok(told>10);
+  });
+  test(lang+' the tip and the line above Send never disagree when no roof burns',async()=>{
+    const {guide}=await import('./guide.js');
+    const coach=guide(), say=(k,v={})=>fill(t[k],v);
+    coach.begin({guidance:{step:'evening',seen:[]}});
+    let wet=0;
+    for (let n=1;n<=60;n++) for (let s=first(n);!s.outcome;s=play(s,choose(s))) {
+      if (s.heat.some(h=>h>0 && h<11)) continue;
+      const tip=coach.prompt(s,[],0,council(s,0),say), i=threatened(s);
+      if (i<0) assert.equal(tip,t.guideHold);
+      else {
+        assert.ok(tip.includes(shownNames[i]));
+        assert.equal(tip,say(advice(s).kind==='wet'?'guideWet':'guideRest',{name:shownNames[i]}));
+        const low={...s,water:1};
+        if (advice(low).kind==='wet') {
+          wet++;
+          assert.equal(coach.prompt(low,[],0,council(low,0),say),fill(t.guideWet,{name:shownNames[i]}));
+        }
+      }
+    }
+    assert.ok(wet,'one bucket is enough to wet a roof');
+    // With an empty well and no spare, never ask anyone to cool.
+    for (let n=1;n<=60;n++) for (let s=first(n);!s.outcome;s=play(s,s.turn%2?[]:choose(s,'careless'))) {
+      const empty={...s,water:0,spare:sites.map(()=>0)}, i=advice(empty).roof ?? hottest(empty);
+      if (['cool','wet'].includes(advice(empty).kind)) assert.ok(council(empty,i).some(r=>r.action==='screen'),n+' '+s.turn);
+      assert.ok(advice({...empty,heat:[0,8,0,0,0,0]}).kind!=='cool' || council({...empty,heat:[0,8,0,0,0,0]},1).some(r=>r.action==='screen'));
+    }
+  });
+  test(lang+' the village says what an evening displaces and when a spare will not come',async()=>{
+    const d=wins(2);
+    Object.assign(d.town,{evenings:1,works:['well'],favours:[5],covers:[],debt:[],drill:false,restored:[]});
+    const board=setup(d,campaign[2],d.seed), i=board.heat.findIndex(h=>h>0);
+    assert.ok(board.prep.works.length && i>=0 && i<5);
+    d.town.people[i].damage=['shed'];
+    seed(d);
+    const a=await page(lang);
+    a.click('townLink');
+    a.click('neighbour'+i);
+    assert.ok(all(a.get('dosit')).includes(t.displaces));
+    assert.ok(all(a.get('dorebuild')).includes(t.spareLate));
+    a.click('toPeople');
+    assert.ok(a.get('neighbour'+i));
+    a.click('neighbour'+board.heat.indexOf(0));
+    assert.ok(!all(a.get('panel')).includes(t.spareLate));
+    a.click('dosit');
+    assert.equal(all(a.get('panel')).includes(t.displaces),false);
+  });
+  test(lang+' a visit shows its story once, and a full count names no number',async()=>{
+    const {stories}=await import('./stories.js');
+    const d=wins(1);
+    d.town.evenings=2;
+    seed(d);
+    const a=await page(lang);
+    a.click('townLink'); a.click('neighbour1'); a.click('dosit');
+    const page1=stories[1].find(([id])=>!id)[lang==='tr'?2:1];
+    assert.equal((all(a.get('panel'))+all(a.get('milestones'))).split(page1).length-1,1);
+    assert.ok(all(a.get('panel')).includes(t.storyNext1));
+    a.click('toPeople');
+    a.click('neighbour1');
+    assert.ok(all(a.get('panel')).includes(page1),'it stays on the page afterwards');
+    d.town.people[1].events.sit=3;
+    seed(d);
+    const b=await page(lang);
+    b.click('townLink'); b.click('neighbour1');
+    assert.ok(all(b.get('panel')).includes(t.hitSit));
+    assert.ok(!all(b.get('panel')).includes(fill(t.times,{what:t.hitSit,n:3})));
+  });
+  test(lang+' behind a firebreak nobody blames the embers',()=>{
+    const say=(k,v={})=>fill(t[k],v);
+    const reply={name:'Ece',action:'watchRoof',plan:'line',reason:'norm:guard',verdict:'refused'};
+    const {quote,detail}=answerWords(say,reply,4,{gap:true,trust:1});
+    assert.ok(quote.includes(t.behindGap));
+    assert.ok(!detail.includes(t['norm:guard']));
+  });
+}

@@ -1,6 +1,6 @@
 // What the fire screen says about the goals and the next embers. Display only.
 import { mission, earned } from './campaign.js';
-import { burning, RUIN } from './sim.js';
+import { burning, council, hasSpare, hottest, RUIN, SPREAD } from './sim.js';
 import { shown } from './words.js';
 
 // Falls still to come. The last lands on turn 10, the first turn that can win.
@@ -13,6 +13,24 @@ export function threatened(s) {
   for (let k=0;k<reach;k++) for (const [i] of s.sparks[s.turn+k] ?? [])
     if (s.heat[i]!==RUIN && i!==s.gap && s.wet[i]<=k) return i;
   return -1;
+}
+// Whether anyone would keep the embers off that roof this turn.
+export const canWet=(s,i)=>council(s,i).some((r,j)=>r.action==='screen' ||
+  r.action==='line' && (s.water>0 || hasSpare(s,j)));
+// The one piece of advice for this turn. The guide and the line above Send
+// both read it, so they cannot disagree.
+export function advice(s) {
+  const ember=threatened(s);
+  if (!s.heat.some(burning))
+    return ember<0?{kind:'hold'}:{kind:canWet(s,ember)?'wet':'rest',roof:ember};
+  const roof=hottest(s);
+  if (s.water<2 && (s.heat[roof]<SPREAD || !canWet(s,roof))) {
+    // One bucket is no pair, but it is enough to wet a cold roof in time.
+    const now=s.sparks[s.turn].find(([i])=>!s.heat[i] && !s.wet[i] && i!==s.gap)?.[0];
+    if (now!==undefined && canWet(s,now)) return {kind:'wet',roof:now};
+    return {kind:'water'};
+  }
+  return {kind:'cool',roof};
 }
 // Fight the hottest fire. With none, wet the roof that needs it.
 export function firstRoof(s,hottest) {

@@ -70,6 +70,9 @@ body[data-screen=game] #eyebrow{white-space:nowrap;letter-spacing:.05em}
 /* Always two lines of two, so a longer count cannot push the crew. */
 #aims{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;height:32px;margin:5px 0 3px;font-size:12px;line-height:16px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 #aims span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#aims [data-state=news]{grid-column:1/-1;white-space:normal;color:var(--foam)}
+/* A first fire keeps the space of what it has not shown yet. */
+[data-wait=true]{visibility:hidden}
 #aims [data-state=done],#aims [data-state=falls]{color:var(--amber)}
 #aims [data-state=missed]{color:#bdd3db}
 #water{color:#94edff;text-align:center}
@@ -250,3 +253,49 @@ body[data-look=dusk] #reply[data-kind=refused] #reason{color:#ffba99}
 #game.hasJobs #jobs{min-height:44px}
 /* The heading takes focus. Outline its words, not the whole row. */
 #end #outcome{width:fit-content;margin-inline:auto}
+
+/* Rest, Send and what they would do stay on screen. The bar keeps its place
+   in the page, so scrolling to the end shows everything above it. */
+#bar{position:sticky;bottom:0;z-index:2;margin:0 -10px;padding:1px 10px max(6px,env(safe-area-inset-bottom));background:#0d212b}
+html:has(body[data-screen=game]){scroll-padding-bottom:112px}
+/* On a short phone the people come right under the map, so the bar covers
+   nobody. The roofs already mark embers and heat. The longer readouts follow
+   below. A first fire keeps its one new sentence at the top. */
+@media(max-height:835px) and (max-width:659px),(orientation:landscape) and (max-height:570px) and (max-width:950px){
+  body[data-screen=game] #title{font-size:15.5px;white-space:nowrap}
+  body[data-screen=game] #board{max-width:clamp(250px,36svh,320px)}
+  body[data-screen=game] #game{display:flex!important;flex-direction:column}
+  #game>*{flex:none}
+  #game>:is(#bonuses,#forecast,#tip),#game:not(.hasGuide)>#aims{order:1}
+  #bar{order:2;padding-top:0}
+  #aims{margin:3px 0 0}
+  #guide{height:50px;margin:3px 0}
+  #prompt{font-size:12px}
+  #jobs{margin:3px 0}
+  #reply{height:72px;padding-block:4px}
+  #voice{font-size:14px}
+  #reason{font-size:12px}
+  #pick{margin:4px 0 3px}
+  #crew{gap:4px}
+  #crew button{padding:2px 1px;font-size:12px}
+  #crew b{font-size:13px}
+  #effect{margin:4px 0 0}
+  #send{min-height:44px}
+}
+@media(max-height:655px) and (max-width:659px){
+  body[data-screen=game]:has(#game.hasJobs.hasFavour) #board{max-width:226px}
+}
+/* Fires with a row of jobs need the room on a taller phone too. */
+@media(min-height:836px) and (max-height:900px) and (max-width:659px){
+  body[data-screen=game]:has(#game.hasJobs) #board{max-width:280px}
+  #game.hasJobs #reply{height:76px;padding-block:4px}
+  #game.hasJobs #voice{font-size:15px}
+  #game.hasJobs #reason{font-size:12px}
+  #game.hasJobs #crew button{padding:3px 2px;font-size:13px}
+  #game.hasJobs #crew b{font-size:14px}
+  /* The favour button belongs with the people, above the bar. */
+  body[data-screen=game] #game.hasJobs.hasFavour{display:flex!important;flex-direction:column}
+  #game.hasJobs.hasFavour>*{flex:none}
+  #game.hasJobs.hasFavour>:is(#bonuses,#aims,#forecast,#tip){order:1}
+  #game.hasJobs.hasFavour #bar{order:2}
+}

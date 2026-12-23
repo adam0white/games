@@ -1,8 +1,8 @@
 import { utcDay } from '../kit/daily.js';
 import { face } from './faces.js';
 import { memoryMood } from './moments.js';
-import { works, sites, firstWatch } from './sim.js';
-import { allowed, price, chapters, MAX, NEUTRAL } from './community.js';
+import { works, sites, firstWatch, burning } from './sim.js';
+import { allowed, spend, price, chapters, MAX, NEUTRAL } from './community.js';
 import { memories, stories } from './stories.js';
 import { goals, rank, streak } from './ledger.js';
 import { label, shown as names } from './words.js';
@@ -25,6 +25,9 @@ const signed=n=>n>0?'+'+n:'−'+-n;
 // What a building or a drill is called once it is there.
 const builtName=(t,id)=>t(id+'Built');
 const fact=(t,id)=>label(t,'hit',id);
+// The save counts visits only up to the three story pages, so name no number
+// it cannot know.
+const tally=(t,k,n)=>n<2 || k==='sit' && n>2 ? fact(t,k) : t('times',{what:fact(t,k),n});
 export function dailyRecord(t,d) {
   const today=utcDay(), {current,best}=streak(d.ledger,today);
   return t('dailyStats',{n:current,best,points:d.best[today]??'—'});
@@ -65,7 +68,7 @@ export function achievements(id,t,lang,before,l) {
 }
 
 // A daily has no way back to the village, so it only names what was lost.
-export function changes(t,result,{moods,beats,fallen},away=false) {
+export function changes(t,result,{moods,beats,fallen},away=false,close=true) {
   const el=$('changes');
   el.replaceChildren();
   el.hidden=!result;
@@ -83,12 +86,13 @@ export function changes(t,result,{moods,beats,fallen},away=false) {
   for (const [i,events] of result.facts.entries()) {
     const lines=[];
     for (const key of ['home','goat','scorch','shed','kept','broken','override','rescue','collapse']) {
-      if (events[key]) lines.push(fact(t,key)+(events[key]>1?' ×'+events[key]:''));
+      if (events[key]) lines.push(tally(t,key,events[key]));
     }
-    if (result.delta[i]) lines.push(t('closer',{n:signed(result.delta[i])}));
-    if (!lines.length) {
+    if (close && result.delta[i]) lines.push(t('closer',{n:signed(result.delta[i])}));
+    // A win starts each row with what they did, not with what it cost.
+    if (!lines.length || result.won) {
       const key=['spare','barrel','river','watchRoof','screen','pump','line','safe'].find(k=>events[k]);
-      if (key) lines.push(fact(t,key));
+      if (key) lines.unshift(fact(t,key));
     }
     const row=add(el,'div','');
     row.append(face(i,moods[i]));
@@ -108,7 +112,7 @@ function workIcon(id) {
   icon.innerHTML='<svg width="40" height="40" viewBox="0 0 40 40" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[id]+'"/></svg>';
   return icon;
 }
-export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,survived}) {
+export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,survived,later,before}) {
   const tr=lang==='tr'?1:0, l=d.ledger;
   document.title=t('title');
   text('title',dry?t('season'):t('town'));
@@ -144,9 +148,20 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
     const b=button($('tabs'),'tab'+id,t(id),()=>select(id));
     b.setAttribute('aria-pressed',String(tab===id || (id==='people' && sites.includes(tab))));
   }
+  // The ledger came early, with a badge. Say so until it is opened.
+  if (show.early && tab!=='ledger') add($('milestones'),'p',t('newLedger'));
   const memory=(p,i)=>p.last?memories[p.last][tr]:t('intro'+i);
   // One evening spent here leaves too few for a building. Say so first.
   const building=()=>show.works && works.some(id=>allowed(v,id,undefined,legacy));
+  // What this evening would change in the fire that comes next.
+  function warnings(id,i) {
+    if (!later || over || !allowed(v,id,i,legacy)) return [];
+    const next=structuredClone(v);
+    spend(next,id,i,legacy);
+    const then=later(next);
+    return [board.prep?.works.length && !then.prep?.works.length && t('displaces'),
+      id==='rebuild' && !legacy && burning(then.heat[i]) && t('spareLate')].filter(Boolean);
+  }
   function action(id,i,parent=panel) {
     const b=button(parent,'do'+id,t(id),()=>buy(id,i));
     b.disabled=over || !allowed(v,id,i,legacy);
@@ -163,6 +178,7 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
         if (show.watch && gain) lines.push(t('closer',{n:signed(gain)})+'.');
         if (show.watch && id==='rebuild') lines.push(t('coverRisk'));
       }
+      lines.push(...warnings(id,i));
       add(b,'span',lines.join(' '));
       b.className='choice';
     }
@@ -214,7 +230,7 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
     }
     const drill=action('drill');
     drill.textContent=t('drill')+' · '+(v.drill?'✓':t('once'));
-    add(drill,'span',[t('drillEffect'),!drill.disabled && building()?t('bothNeeded'):''].filter(Boolean).join(' '));
+    add(drill,'span',[t('drillEffect'),...warnings('drill'),!drill.disabled && building()?t('bothNeeded'):''].filter(Boolean).join(' '));
     if (v.drill) drill.className='built';
     const row=add(panel,'div','');
     row.className='works';
@@ -234,6 +250,8 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
     add(panel,'p',t('chapterRule'));
     for (const [id,copy] of Object.entries(goals)) {
       const won=l.goals.includes(id);
+      // Closeness has not been explained yet.
+      if (id==='high' && !show.watch && !won && !l.pending.includes(id)) continue;
       const row=add(panel,'p',(won?'★ ':'☆ ')+copy[tr]);
       row.className=won?'built':'';
       const status=add(row,'span',t(won?'known':l.pending.includes(id)?'banked':'pending'));
@@ -251,6 +269,10 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
     }
   } else {
     const p=v.people[tab];
+    button(panel,'toPeople','‹ '+t('people'),()=>{
+      select('people');
+      $('neighbour'+tab)?.focus?.({preventScroll:true});
+    });
     const portrait=add(panel,'div','');
     portrait.className='profile';
     portrait.append(face(tab,memoryMood(p),96));
@@ -270,10 +292,12 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
     if (show.watch) add(panel,'p',t('closeRule'));
     const pages=chapters(p,tab);
     add(panel,'h3',t('stories')+' · '+pages.length+'/4');
-    for (const row of pages) story(panel,tab,row[tr+1],'',memoryMood({last:row[0]}));
+    // A page opened just now is already at the top of the screen.
+    const fresh=before?collected(l,tab).filter(row=>!before.pages[tab].includes(row)):[];
+    for (const row of pages) if (!fresh.includes(row)) story(panel,tab,row[tr+1],'',memoryMood({last:row[0]}));
     const trigger=stories[tab].find(([key])=>key)[0];
-    if (!p.events[trigger]) add(panel,'p',t('eventHint')+' · '+fact(t,trigger));
-    const past=Object.entries(p.events).filter(([k])=>Object.hasOwn(memories,k)).map(([k,n])=>fact(t,k)+' ×'+n);
+    if (!p.events[trigger]) add(panel,'p',t('storyNext'+tab));
+    const past=Object.entries(p.events).filter(([k])=>Object.hasOwn(memories,k)).map(([k,n])=>tally(t,k,n));
     if (past.length) {
       add(panel,'h3',t('history'));
       add(panel,'p',past.join(' · '));

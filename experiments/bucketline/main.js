@@ -21,10 +21,10 @@ import { campaign, mission, earned } from './campaign.js';
 import { available, nextFire, bestScore, checkpointKey } from './progress.js';
 import { village, colors } from './village.js';
 import { tables, answerWords, label, goalText, shown as names } from './words.js';
-import { aims, falls, threatened, firstRoof } from './aims.js';
+import { aims, advice, canWet, falls, threatened, firstRoof } from './aims.js';
 import { face } from './faces.js';
 import { moments } from './moments.js';
-import { guide, newcomer, parts } from './guide.js';
+import { guide, newcomer, parts, stages } from './guide.js';
 import { audio } from './sound.js';
 
 const page=document;
@@ -65,7 +65,14 @@ const recap=()=>{ moment=moments(state,t); dirty=true; };
 function ambience() {
   bed?.(screen==='game' && !film ? state.heat.reduce((sum,h)=>sum+(burning(h)?h:0),0) : null);
 }
-let dry=false, result, checkpointId, tab='people', closeness;
+let dry=false, result, checkpointId, tab='people', closeness, closeTold=true;
+// The readouts a first fire has brought in. No list means all of them.
+let stage;
+const shows=part=>!stage || stage.shown.has(part);
+function restage() {
+  const calm=guiding && coach.step!=='done' && data.paced===true && !film;
+  stage=calm?stages(state,asked || coach.step!=='roof'):null;
+}
 let state, post, pair=[], replies, speaker, pass, film, award;
 const show = screens(['menu','options','game','end','town'],page=>{
   screen=document.body.dataset.screen=page;
@@ -95,7 +102,10 @@ function header() {
   // One line at 360px. Pad with a figure space so turn 10 is no wider, and
   // drop the place where a date, a season or a replay already fills the line.
   const turn=t(film?'replayTurn':'turn',{n:String(s.turn+Number(!s.outcome)).padStart(2,'\u2007')}).replaceAll(' ','\u00a0');
-  text('eyebrow',(s.day?s.day+' · ':missionNo(s))+(s.day||dry||film&&s.fireId?'':locationName(s)+' · ')+turn);
+  text('eyebrow',[(s.day?s.day+' · ':missionNo(s))+(s.day||dry||film&&s.fireId?'':locationName(s)),shows('embers')&&turn]
+    .filter(Boolean).join(' · ').replace(' ·  · ',' · '));
+  $('wind').dataset.wait=String(!shows('spread'));
+  $('lost').dataset.wait=String(!shows('lost'));
   text('title',t('goal'));
   const wind=s.wind[s.turn];
   const both=s.level===4 && s.turn%2===1;
@@ -269,7 +279,11 @@ function town(view='people',before) {
   // Settings describes the fire this page leads to.
   state=board;
   const welcome=data.guidance?.step==='evening' && !dry && v.evenings && data.ledger.townWin;
-  if (welcome) update(d=>{ d.guidance={step:'done'}; });
+  const unlocked=parts(data);
+  if (welcome) update(d=>{ d.guidance={...d.guidance,step:'done'}; });
+  if (view==='ledger' && unlocked.early) update(d=>{
+    d.guidance={...d.guidance,step:d.guidance?.step??'done',seen:[...(d.guidance?.seen??[]),'ledger']};
+  });
   const revision=data.revision;
   const select=id=>town(id);
   const buy=(id,i)=>{
@@ -278,7 +292,12 @@ function town(view='people',before) {
     if (ok) cue('select'); else warning('conflict');
     town(view,ok?prior:null);
   };
-  showTown({t,lang:lang(),d:data,v,tab,dry,board,select,buy,show:parts(data),
+  // The board this village would get after one more evening is spent.
+  const later=!pending && !(dry && (!run || run.over)) && (village=>dry
+    ? dryBoard(data.dry.seed,run.survived,village,data.dry.v??1)
+    : setup({...data,town:village},mission(board.fireId),board.seed));
+  achievements('milestones',t,lang(),before,data.ledger);
+  showTown({t,lang:lang(),d:data,v,tab,dry,board,select,buy,show:unlocked,later,before,
     pending:Boolean(pending),over:run?.over,survived:run?.survived??0});
   goalList('townGoals',board,data.fires[board.fireId]??[]);
   $('continue').onclick=()=>{
@@ -287,7 +306,6 @@ function town(view='people',before) {
   };
   $('seasonReplay').hidden=!s?.outcome;
   $('seasonReplay').onclick=()=>load(save(s),true);
-  achievements('milestones',t,lang(),before,data.ledger);
   $(view==='people' && !before?'continue':'panel').focus?.({preventScroll:true});
 }
 $('prev').onclick=()=>{selected=campaign[selected.index-1];menu();};
@@ -531,8 +549,9 @@ function shedRefusal(s) {
 }
 const labelMood=mood=>t('mood'+mood[0].toUpperCase()+mood.slice(1));
 function says(i) {
-  return answerWords(t,replies[i],state.turn,{spare:hasSpare(state,i),
-    promised:job==='promise' && required(state,post,job)===i,called:i===call,trust:state.trust[i]});
+  return answerWords(t,replies[i],state.turn,{gap:state.gap===i,spare:hasSpare(state,i),
+    promised:job==='promise' && required(state,post,job)===i,called:i===call,
+    trust:shows('trust')?state.trust[i]:undefined});
 }
 function replyBubble() {
   const {beats,moods}=moment;
@@ -579,18 +598,22 @@ $('readAnswer').onclick=()=>{
 $('skip').onclick=()=>{
   coach.skip();
   rememberTips();
-  showGuide();
+  // Everything appears at once, in the space it already had.
+  renderOrder();
   $('roofs'+post).focus?.({preventScroll:true});
 };
 addEventListener('pagehide',rememberTips,true);
 // No roof burns and the fire goes on. Say what ends it and what to do now.
 function toWait(s) {
   const i=threatened(s);
-  return t(i<0?'hold':'prepare',{n:falls(s),name:names[i]});
+  // The guide gives the advice while it is on. This line gives the state.
+  if (guiding && coach.step==='evening') return t('waiting',{n:falls(s)});
+  return t(i<0?'hold':canWet(s,i)?'prepare':'thirsty',{n:falls(s),name:names[i]});
 }
 function renderOrder() {
   dirty=true;
   if (guiding) coach.picked(pair.length===size());
+  restage();
   header();
   text('bonuses',bonuses(t,state));
   const s=state;
@@ -599,9 +622,13 @@ function renderOrder() {
     s.sparks[next].map(([i,h])=>names[i]+' +'+h).join(' / ');
   $('forecast').replaceChildren(wave);
   const thresholds=document.createElement('span');
-  thresholds.textContent=t('heat')+' · '+t('emberKey');
+  thresholds.textContent=[shows('spread')&&t('heat'),t('emberKey')].filter(Boolean).join(' · ');
   $('forecast').append(thresholds);
-  $('aims').replaceChildren(...[...aims(t,s),{state:'falls',text:t('falls',{n:falls(s)})}].map(aim=>{
+  $('forecast').dataset.wait=String(!shows('embers'));
+  // Goals wait for the second fire. Their rows explain what just appeared.
+  const rows=stage?[{state:'news',text:stage.news?label(t,'new',stage.news):''}]
+    :[...aims(t,s),{state:'falls',text:falls(s)?t('falls',{n:falls(s)}):t('clear')}];
+  $('aims').replaceChildren(...rows.map(aim=>{
     const line=document.createElement('span');
     line.textContent=aim.text;
     line.dataset.state=aim.state;
@@ -611,7 +638,7 @@ function renderOrder() {
   replyBubble();
   $('pick').replaceChildren(t(job==='river'?'pickRiver':'pick',{name:names[post]}));
   const stats=document.createElement('span');
-  stats.textContent=t('stats');
+  stats.textContent=[shows('energy')&&t('statEnergy'),shows('trust')&&t('statTrust')].filter(Boolean).join('  ');
   $('pick').append(stats);
   const ready=pair.length===size();
   const plan=ready?dispatch(s,order(),replies):null;
@@ -643,7 +670,7 @@ function renderOrder() {
     const mark=[s.favours?.includes(i)?t('favour'):s.prep?.favours?.includes(i)?t('favourUsed'):'',s.prep?.covers?.includes(i)?t('cover'):'',
       s.prep?.restored?.includes(i)?t('restored'):''].filter(Boolean).join(' · ');
     const {quote,detail}=says(i);
-    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),mark,hasSpare(s,i)?t('hasSpare'):'',t('energy')+' '+s.energy[i],t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
+    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),mark,hasSpare(s,i)?t('hasSpare'):'',shows('energy')&&t('energy')+' '+s.energy[i],shows('trust')&&t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
     pressed(b,pair.includes(i));
     b.replaceChildren();
     if (mark) {
@@ -652,9 +679,9 @@ function renderOrder() {
       b.append(tag);
     }
     const change=preview ? Math.sign(preview.trust[i]-s.trust[i]) : 0;
-    const trust=' ♥ '+s.trust[i]+(change>0?'↑':change<0?'↓':'');
+    const trust='♥ '+s.trust[i]+(change>0?'↑':change<0?'↓':'');
     const action=r.action==='line' && hasSpare(s,i)?t('carrySpare'):t(r.action);
-    for (const [tag,content] of [['b',names[i]],['em',action],['span','⚡'+s.energy[i]+trust]]) {
+    for (const [tag,content] of [['b',names[i]],['em',action],['span',[shows('energy')&&'⚡'+s.energy[i],shows('trust')&&trust].filter(Boolean).join(' ')||'\u00a0']]) {
       const el=document.createElement(tag);
       el.textContent=content;
       if (tag==='b' && hasSpare(s,i)) {
@@ -678,13 +705,16 @@ function renderOrder() {
     if (plan.relay) lines.unshift(t('relay'));
     if (plan.drill) lines.push(t('drillBuilt')+' +1');
     if (plan.brought.length) lines.push('+'+plan.brought.length+' '+t('extra'));
-    if (plan.actions.includes('dry')) lines.push(t('dry'));
+    // A lone last bucket still pours, so only one of the two goes without.
+    const without=crew(order()).filter((_,k)=>plan.actions[k]==='dry');
+    if (without.length) lines.push(s.water?t('dryFor',{name:without.map(i=>names[i]).join(', ')}):t('dry'));
     if (plan.shield.length) lines.push(t('shield'));
     lines.push(t('water')+' '+s.water+'→'+preview.water);
     // Running someone out of energy costs closeness once a fire. First, so a
-    // long line cannot scroll it away.
-    const worn=s.day?[]:sites.filter(i=>s.energy[i] && !preview.energy[i] && closeness[i] && !moment.worn.has(i));
-    if (worn.length) lines.unshift(t(worn.length>1?'tiresAll':'tires',{name:worn.map(i=>names[i]).join(', ')}));
+    // long line cannot scroll it away. A replay is over, and today's closeness
+    // says nothing about it. Before closeness is explained, only say they tire.
+    const worn=s.day||film?[]:sites.filter(i=>s.energy[i] && !preview.energy[i] && (!closeTold || closeness[i]) && !moment.worn.has(i));
+    if (worn.length) lines.unshift(t(!closeTold?'tiresOnly':worn.length>1?'tiresAll':'tires',{name:worn.map(i=>names[i]).join(', ')}));
     effect=lines.join(' · ');
   }
   text('effect',effect);
@@ -718,10 +748,11 @@ function begin(s,resuming=false,revision=data.revision) {
   daily=Boolean(s.day);
   $('board').hidden=false;
   if (!daily && !dry) selected=mission(s.fireId)??campaign[s.level*3];
+  closeTold=parts(data).watch;
   closeness=(dry?tonight(data,true).village:data.town).people.map(p=>p.standing);
   film=pass=null;
   coach.begin(data);
-  guiding=!auto && !dry && s.fireId==='buckets' && coach.step!=='done';
+  guiding=!auto && !dry && s.fireId==='buckets' && coach.step!=='done' && !data.fires[s.fireId];
   recap();
   award='';
   snd.unlock();
@@ -738,6 +769,8 @@ function nextOrder() {
   pair=[];
   job='line';
   post=firstRoof(state,hottest(state));
+  // Light the roof the guide is about to name.
+  if (guiding && coach.step==='evening') post=advice(state).roof??post;
   consult();
   if (!film && !dry) rec?.event('council',{turn:state.turn,post,answers:replies.map(r=>[r.verdict,r.reason,r.action])});
 }
@@ -812,7 +845,7 @@ function finish() {
   header();
   roofs();
   text('outcome',t(s.outcome==='won'?'fireOut':losses(s)>=2?'defeat':'late'));
-  changes(t,replaying?null:result,moment,Boolean(s.day));
+  changes(t,replaying?null:result,moment,Boolean(s.day),closeTold);
   achievements('honours',t,lang(),result?.before,data.ledger);
   text('dailyStreak',s.day?dailyRecord(t,data):'');
   $('lesson').hidden=dry;
@@ -835,6 +868,12 @@ function finish() {
   text('lesson',t('damage',{n:s.damage,trust:s.trust.reduce((a,b)=>a+b)*5,water:s.water*3,
     saved:(6-losses(s))*200, win:s.outcome==='won'?1000:0, time:15*(LIMIT-s.turn)}));
   goalList('results',s,earned(s));
+  // The first fire kept its goals back. Say what the stars are.
+  if (stage && !replaying && s.outcome==='won') {
+    const line=document.createElement('span');
+    line.textContent=t('starsNew');
+    $('results').prepend(line);
+  }
   text('award',replaying?'':award);
   $('outcome').focus?.({preventScroll:true});
   tomorrow('#tomorrow',{on:Boolean(s.day),zone:'utc',day:s.day,lang});
@@ -851,6 +890,7 @@ function load(record,watch) {
       frame(0);
     } else if (restored.outcome) {
       $('board').hidden=false;
+      closeTold=parts(data).watch;
       if (!update(d=>{
         if (stamp(d,restored,false)!==JSON.stringify(record)) return false;
         const before=snapshot(d.ledger);
