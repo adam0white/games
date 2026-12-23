@@ -116,6 +116,15 @@ export function sendTaps(m, queue) {
   credit[0] -= n * TICKS;
   return queue.splice(0, n);
 }
+// This phone's taps for one tick by link. A tap made while the count-in still shows is dropped here, as it is on one
+// phone: sent, it would land a delay later, in play, and give a point away (2026-12-22). `phase` is what this phone shows.
+export function tapsFor(m, queue, phase) {
+  if (phase === 'intro') queue.length = 0;
+  return sendTaps(m, queue);
+}
+// Beetle sumo reads only `held`: a press let go of before any tick saw it still counts as held for the tick that takes its
+// tap, so it shoves. A key for one of Memory's circles (`pad`) is not a thumb on the glass.
+export const tapHolds = (kind, taps) => kind === 'sumo' && taps.some(t => !t.pad);
 export function drive(m, acc, sample) {
   while (acc >= DT && !m.s.over) {
     if (m.ls.canSample()) m.ls.push(encode(sample()));

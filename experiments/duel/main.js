@@ -18,7 +18,7 @@ import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { newCode, cleanCode, codeFromLink, linkFor, share } from '../kit/room.js';
 import { sameMath } from '../kit/samemath.js';
-import { FRIEND_KINDS, PER_TICK, drive, stateHash, sendTaps } from './net.js';
+import { FRIEND_KINDS, PER_TICK, drive, stateHash, tapsFor, tapHolds } from './net.js';
 import { friendLink } from './friend.js';
 import { t as tr, apply as applyWords, lang } from './words.js';
 keyLine(() => tr('keys')); // with ?keys=1 (docs/agent-play.md)
@@ -256,6 +256,11 @@ function heldNow(i) {
   if (i === 1 && twoHere() && kb2.chargeAt !== null && held === 0) held = (performance.now() - kb2.chargeAt) / 1000;
   return held;
 }
+// A keyboard's presses since the last tick, as taps on side i's half: its thumb, then its circles.
+function keyTaps(b, i, list) {
+  for (; b.tap > 0; b.tap--) { const [x, y] = mirror(i, 0.5, 0.5); list.push({ x, y }); }
+  for (const pad of b.pads.splice(0)) { const [x, y] = mirror(i, PADS[pad].x, PADS[pad].y); list.push({ x, y, pad: true }); }
+}
 function inputFor(i) {
   const inp = blank();
   let latest = null;
@@ -266,21 +271,22 @@ function inputFor(i) {
   inp.heldFor = heldNow(i);
   if (latest) { inp.px = latest.x; inp.py = latest.y; }
   // By link one tick carries at most PER_TICK taps and releases (net.js); the rest wait for the next tick.
-  // By link the page also sends no more taps than the tap cap lets land (net.js sendTaps), so none of this phone's is dropped.
-  inp.taps = link ? sendTaps(link.m, pending[i]) : pending[i].splice(0);
+  // By link the page also sends no more taps than the tap cap lets land (net.js sendTaps), so none of this phone's is dropped;
+  // the keyboard's taps join the same queue first.
+  if (link) keyTaps(kb, i, pending[i]);
+  inp.taps = link ? tapsFor(link.m, pending[i], s.phase) : pending[i].splice(0);
   inp.releases = link ? releases[i].splice(0, PER_TICK.releases) : releases[i].splice(0);
   if (i === keySide()) { // the keyboard, in this side's own frame
     if (kb.held) inp.held = true;
-    for (; kb.tap > 0; kb.tap--) { const [x, y] = mirror(i, 0.5, 0.5); inp.taps.push({ x, y }); }
-    for (const pad of kb.pads.splice(0)) { const [x, y] = mirror(i, PADS[pad].x, PADS[pad].y); inp.taps.push({ x, y }); }
+    if (!link) keyTaps(kb, i, inp.taps);
     if (kb.keys.size && !latest) [inp.px, inp.py] = mirror(i, kb.px, kb.py);
   }
   if (i === 1 && twoHere()) { // the second player's keys
     if (kb2.held) inp.held = true;
-    for (; kb2.tap > 0; kb2.tap--) { const [x, y] = mirror(1, 0.5, 0.5); inp.taps.push({ x, y }); }
-    for (const pad of kb2.pads.splice(0)) { const [x, y] = mirror(1, PADS[pad].x, PADS[pad].y); inp.taps.push({ x, y }); }
+    keyTaps(kb2, 1, inp.taps);
     if (kb2.keys.size && !latest) { inp.px = kb2.px; inp.py = kb2.py; }
   }
+  if (tapHolds(s.kind, inp.taps)) inp.held = true;
   return inp;
 }
 
@@ -485,9 +491,9 @@ function toRun() { drawRunCard(); screen = 'run'; show('run'); }
 document.addEventListener('visibilitychange', () => { if (screen === 'run') drawRunCard(); });
 function endMatch() {
   const w = s.winner;
+  if (link) return endLinkMatch(w);
   load();
   save.matches++;
-  if (link) return endLinkMatch(w);
   const line = ['', ''], news = ['', ''];
   let next = null;
   if (solo) {
@@ -537,6 +543,7 @@ let nextUp = null; // after a ladder win: the rank the one-tap button plays next
 function rematch(i) {
   if (screen !== 'end') return;
   if (link) { // my vote goes to the friend; the host starts the next match when both have voted
+    if (i === 0 && linkLost()) return toBot(); // the button says so (endLinkMatch)
     if (i !== 0 || !['match', 'meeting'].includes(link.f.state)) return;
     link.f.again(); $('re0').classList.add('ready'); $('re0').textContent = tr('ready'); voice.ready();
     return;
@@ -563,17 +570,17 @@ function pause() {
 function resume() { if (!paused) return; paused = false; screen = 'play'; show('play'); snd.release(); }
 onLeave(pause);
 // A run that is closed with duels played counts as it stands (the page goes to its menu, so a page brought back does not count it twice).
-addEventListener('pagehide', () => { hush(); if (run && !run.done && run.r.duels) toMenu(); else if (owed.length) saveRuns(); });
+addEventListener('pagehide', () => { hush(); if (run && !run.done && run.r.duels) toMenu(); else if (owed.length) saveRuns(); fileLink(); });
 
 // ---------------------------------------------------------------- playing a friend by link (friend.js, net.js, kit lockstep)
 // Each phone runs the same seeded match; a tick is stepped once both thumbs' inputs for it are here. Portable maths
 // (kit/samemath.js) while linked, so an iPhone and an Android compute the same duel; the plain Math otherwise, as before.
-const WAIT_SHOW = 300, WAIT_HIDE = 500, WAIT_OFFER = 10000, GUEST_OFFER = 15000;
+const WAIT_SHOW = 300, WAIT_HIDE = 500, WAIT_OFFER = 10000, GUEST_OFFER = 15000, AGREE_WAIT = 2500;
 function openFriend(code, role) {
   closeLink(); s = null; solo = null;
   const seedFor = query.has('seed') ? () => (Number(query.get('seed')) >>> 0) + seedNo++ : undefined;
-  link = { me: role === 'host' ? 0 : 1, m: null, acc: 0, since: performance.now(), stalledAt: null, clearAt: 0, wait: false, stalls: 0, matches: 0 };
-  link.f = friendLink({ role, onGo: startLink, onAgain: friendReady, onLeft: () => endLink('friendLeft'), onState: friendState,
+  link = { me: role === 'host' ? 0 : 1, m: null, acc: 0, since: performance.now(), stalledAt: null, clearAt: 0, wait: false, stalls: 0, matches: 0, overAt: null, filed: false };
+  link.f = friendLink({ role, onGo: startLink, onAgain: friendReady, onLeft: () => linkGone('friendLeft'), onState: friendState,
     only: ONLY, intro: FAST ? 1 : 0, ...(seedFor ? { newSeed: seedFor } : {}) });
   $('fHost').hidden = role !== 'host'; $('fCode').textContent = code; $('fNote').textContent = '';
   $('fJoin').value = role === 'host' ? '' : code; $('fFallback').hidden = true;
@@ -592,7 +599,7 @@ function invitedTo(code) {
   $('fJoinGo').focus({ preventScroll: true });
 }
 function closeLink() {
-  if (link) { link.f.leave(); link = null; }
+  if (link) { fileLink(); link.f.leave(); link = null; }
   practice = null;
   flip = false; useMath(Math); $('wait').hidden = true;
 }
@@ -601,12 +608,13 @@ const STATUS = { off: 'connecting', connecting: 'connecting', alone: 'waitingFri
 const STUCK = ['failed', 'full', 'closed', 'version'];
 function friendState(state) {
   if (!link) return;
-  if (link.m && STUCK.includes(state)) return endLink('unreachable');
+  if (link.m && STUCK.includes(state)) return linkGone('unreachable');
   $('fStatus').textContent = tr(STATUS[state] ?? 'connecting');
   if (STUCK.includes(state)) $('fFallback').hidden = false;
 }
 function startLink(go, ls) {
   if (!link) return;
+  fileLink(); link.overAt = null; link.filed = false;
   useMath(sameMath); flip = link.me === 1; matchNo++; link.matches++;
   s = createMatch({ seed: go.seed, only: FRIEND_KINDS.includes(go.only) ? go.only : null, first: go.first, intro: go.intro || undefined, kinds: FRIEND_KINDS });
   solo = null; bot = null;
@@ -617,7 +625,7 @@ function startLink(go, ls) {
   $('wait').hidden = true;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
-  rec.start({ ...mus.snapshot(), solo: false, link: true, only: go.only, first: s.first });
+  rec.start({ ...mus.snapshot(), look: set.get('look'), solo: false, link: true, only: go.only, first: s.first }); // the one option of its own a match by link has
 }
 function onTick() { // after each stepped tick, on both phones alike
   for (const e of s.events) handle(e);
@@ -628,15 +636,30 @@ function onTick() { // after each stepped tick, on both phones alike
 }
 // "So close" only when one more duel would have changed it (2026-12-15: it stood over 0-3).
 function lossTitle(w) { return tr(s.score[w] - s.score[1 - w] <= 1 ? 'soClose' : 'goodGame'); }
+// A finished match by link is counted (the match count, the lab record) once, when the friend's phone has reported the
+// same last tick, or when it can no longer do so: the friend is gone, or this player moves on. Never after a mismatch.
+function fileLink() {
+  if (!link?.m || !s?.over || link.filed || link.m.ls.mismatch !== null) return;
+  link.filed = true;
+  load(); save.matches++; store();
+  rec.end('played', { score: s.score.slice(), winner: s.winner, solo: false, link: true, duels: s.duels.length });
+}
+const linkLost = () => link.f.state === 'left' || STUCK.includes(link.f.state);
+// The friend left or the room went. A match that was already decided is shown and counted; the friend's last inputs came
+// before the goodbye (friend.js flush), so its closing ticks can still be stepped here.
+function linkGone(key) {
+  if (link?.m && s?.phase === 'result') drive(link.m, 1, blank);
+  if (link?.m && link.m.ls.mismatch !== null && !link.filed) return endLink('outOfStep');
+  if (link?.m && s?.over && screen === 'play') { fileLink(); endMatch(); } else endLink(key);
+}
 function endLinkMatch(w) { // my half of the end card only; the friend sees theirs on their own phone
-  store(); paused = false;
-  rec.end('played', { score: s.score.slice(), winner: w, solo: false, link: true, duels: s.duels.length });
-  const me = link.me;
+  paused = false;
+  const me = link.me, lost = linkLost();
   $('endT0').textContent = w < 0 ? tr('drawEnd') : w === me ? tr('youWin') : lossTitle(w);
   $('score0').textContent = matchScore(me);
-  $('endL0').textContent = link.f.peerReady ? tr('friendReady') : '';
-  $('endN0').textContent = ''; $('endN0').hidden = true; nextUp = null;
-  $('re0').classList.remove('ready'); $('re0').textContent = tr('rematch');
+  $('endL0').textContent = !lost && link.f.peerReady ? tr('friendReady') : '';
+  $('endN0').textContent = lost ? tr(link.f.state === 'left' ? 'friendLeft' : 'unreachable') : ''; $('endN0').hidden = !lost; nextUp = null;
+  $('re0').classList.remove('ready'); $('re0').textContent = tr(lost ? 'playBot' : 'rematch');
   $('half1').classList.add('ghost');
   $('half0').classList.toggle('c0', me === 0); $('half0').classList.toggle('c1', me === 1); // my half in my colour
   ready = [false, false]; $('wait').hidden = true;
@@ -647,7 +670,8 @@ function endLinkMatch(w) { // my half of the end card only; the friend sees thei
 function friendReady() { if (screen === 'end' && link) $('endL0').textContent = tr('friendReady'); }
 function endLink(key) { // the link is over: the friend left, could not be reached, or the phones disagreed
   if (!link) return;
-  if (s && !s.over) rec.end('left', { score: s.score.slice(), solo: false, link: true, duels: s.duels.length, why: key });
+  fileLink();
+  if (s && !link.filed) rec.end('left', { score: s.score.slice(), solo: false, link: true, duels: s.duels.length, why: key });
   closeLink(); s = null; paused = false; snd.release();
   $('goneLine').textContent = tr(key);
   screen = 'gone'; show('gone');
@@ -671,8 +695,15 @@ function linkFrame(now, dt) {
       $('waitButtons').hidden = waited < WAIT_OFFER;
     }
   }
-  if (L.m?.ls.mismatch !== null && L.m?.ls.mismatch !== undefined) return endLink('outOfStep');
-  if (L.m && s?.over && screen === 'play') endMatch();
+  if (!L.filed && L.m?.ls.mismatch !== null && L.m?.ls.mismatch !== undefined) return endLink('outOfStep');
+  if (L.m && s?.over) {
+    if (!L.filed && L.f.agreed(L.m.ls.tick, stateHash(s))) fileLink();
+    if (screen === 'play') { // the end card waits for the friend's last tick, but not for long
+      L.overAt ??= now;
+      if (L.filed || now - L.overAt >= AGREE_WAIT) endMatch();
+      else if (now - L.overAt >= WAIT_SHOW) { $('wait').hidden = paused; $('waitLine').textContent = tr('waitBanner'); $('waitButtons').hidden = true; }
+    }
+  }
   // A guest whose host has not turned up: keep waiting, and offer the bot.
   if (!L.m && screen === 'friend' && L.f.role === 'guest' && now - L.since >= GUEST_OFFER) $('fFallback').hidden = false;
 }
@@ -877,7 +908,7 @@ function frame(now) {
     if (run && s.duels.length && s.phase !== 'result') { if (run.r.over) endRun(); else runMatch(); }
     else if (s.over) { if (practice) practiceMatch(); else endMatch(); }
   }
-  if (screen === 'play' && !paused && phase !== s.phase && s.phase !== 'play') describeDuel();
+  if (screen === 'play' && !paused && phase !== s.phase && s.phase !== 'play' && !s.over) describeDuel();
   tick(dt);
   draw(now / 1000);
   requestAnimationFrame(frame);

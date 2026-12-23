@@ -32,6 +32,7 @@ export function friendLink({ role, onGo = () => {}, onAgain = () => {}, onLeft =
   let peerNonce = null, helloAt = -1e9, pingAt = -1e9, pingFirst = null, pingN = 0;
   const pingSent = new Map(), rtts = [];
   let go = null, goAt = -1e9, goConfirmed = false, ls = null, sentAt = -1e9;
+  let peerCheck = { tick: -1, hash: 0 }; // the friend's latest state check in this match, read off the input frames as they pass
   let mineAgain = 0, theirAgain = 0, againAt = -1e9, peerGoneAt = null, wasLost = false;
   const send = ints => r.send(ints);
 
@@ -42,7 +43,7 @@ export function friendLink({ role, onGo = () => {}, onAgain = () => {}, onLeft =
   }
   function gone(why) { if (left) return; left = true; update(); onLeft(why); }
   function start(g) {
-    go = g; goConfirmed = !host; sentAt = -1e9;
+    go = g; goConfirmed = !host; sentAt = -1e9; peerCheck = { tick: -1, hash: 0 };
     ls = lockstep({ id: g.id, delay: g.delay, adapt: adaptFor(g.delay), fill: hold });
     update(); onGo(g, ls);
   }
@@ -74,12 +75,21 @@ export function friendLink({ role, onGo = () => {}, onAgain = () => {}, onLeft =
       start({ id, seed: seed >>> 0, delay, only: KINDS[onlyAt] ?? null, first: KINDS[firstAt] ?? null, intro: introMs > 0 ? Math.min(introMs, INTRO_MAX_MS) / 1000 : 0 });
     } else if (type === MSG.input && ls) {
       if (host && !goConfirmed && q[1] === go.id) goConfirmed = true;
-      ls.receive(q.slice(1), t);
+      if (ls.receive(q.slice(1), t) && Number.isInteger(q[3]) && q[3] > peerCheck.tick) peerCheck = { tick: q[3], hash: q[4] >>> 0 }; // the frame: kit/lockstep.js
     } else if (type === MSG.again && Number.isInteger(q[1])) {
       if (q[1] > theirAgain) { theirAgain = q[1]; if (go && q[1] === go.id) onAgain(); }
     } else if (type === MSG.bye) gone('bye');
   }
-  function onPeer(here) { peer = here; peerGoneAt = here ? null : now(); update(); }
+  function onPeer(here) {
+    peer = here; peerGoneAt = here ? null : now();
+    // The friend's page went before a match began (a reload while meeting): the next page has a nonce and a round trip of
+    // its own. Kept, the old nonce made the host start at once and then end the match at the new page's first hello.
+    if (!here && !go) { peerNonce = null; pingFirst = null; pingAt = -1e9; pingSent.clear(); rtts.length = 0; }
+    update();
+  }
+  // Everything the lockstep still has to say, now: before a goodbye or a rematch vote, so the friend has this phone's last
+  // inputs and final check first. Three frames at most: the relay closes a socket that sends over 30 a second.
+  function flush(t) { for (let n = 0; ls && n < 3; n++) { const f = ls.frame(t); if (!f) return; send([MSG.input, ...f]); sentAt = t; } }
   function onStatus(s) {
     status = s;
     if (s === 'waiting') wasLost = true;
@@ -106,8 +116,10 @@ export function friendLink({ role, onGo = () => {}, onAgain = () => {}, onLeft =
   return {
     open(code) { return r.open(code); },
     pump,
-    again() { if (go && !left) { mineAgain = go.id; againAt = -1e9; pump(); } },
-    leave() { if (status === 'live') { send([MSG.bye]); send([MSG.bye]); } left = true; r.leave(); },
+    again() { if (go && !left) { mineAgain = go.id; againAt = -1e9; if (status === 'live') flush(now()); pump(); } },
+    // Whether the friend's phone has reported this same state for this tick: at the last tick, both saw the match end alike.
+    agreed(tick, hash) { return peerCheck.tick === tick && peerCheck.hash === hash >>> 0; },
+    leave() { if (status === 'live') { flush(now()); send([MSG.bye]); send([MSG.bye]); } left = true; r.leave(); },
     get state() { return state; }, get code() { return r.code; }, get role() { return role; }, get me() { return host ? 0 : 1; },
     get go() { return go; }, get ls() { return ls; }, get peer() { return peer; }, get peerReady() { return !!go && theirAgain === go.id; },
     get rtt() { return rtts.length ? [...rtts].sort((a, b) => a - b)[rtts.length >> 1] : null; },

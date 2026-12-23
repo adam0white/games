@@ -5,7 +5,8 @@
 // claims must then fail.
 import { createMatch, step, KINDS, DT, LAUNCH } from './sim.js';
 import { makeBot, STRENGTHS } from './brain.js';
-import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK, TAP_CAP, sendTaps } from './net.js';
+import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK, TAP_CAP, sendTaps, tapsFor, tapHolds, drive, stateHash } from './net.js';
+import { friendLink } from './friend.js';
 import { blank } from './sim.js';
 import { linkMatch, replay, mulberry } from './channel.mjs';
 import { lockstep } from '../kit/lockstep.js';
@@ -222,5 +223,84 @@ export function linkClaims({ claim, quick = false, late = false }) {
     }
     const f = v => Math.round(v);
     claim(per.own6 >= 95 && per.own15 >= 95 && per.shared15 < 90, `Seed Launch by link: letting go at the mark on this phone's own meter scores ${f(per.own6)} a shot at 6 ticks and ${f(per.own15)} at 15 (on the duel's shared meter, a delay behind: ${f(per.shared6)} and ${f(per.shared15)})`);
+  }
+
+  // 8j. A tap during the count-in (2026-12-22). The bottom seat taps once, 4 ticks before the go, as the page queues it
+  // (net.js tapsFor); the top seat is idle. On one phone it does nothing; by link it used to land in play, a delay later.
+  {
+    const idle = { act: () => blank() }, N = quick ? 10 : 40;
+    const early = drop => { const m = {}, queue = []; let done = false; return { act(s) {
+      if (!done && s.phase === 'intro' && s.timer <= 4.5 * DT) { done = true; queue.push({ x: 0.5, y: 0.5 }); }
+      return { ...blank(), taps: drop ? tapsFor(m, queue, s.phase) : sendTaps(m, queue) }; } }; };
+    const landed = (drop, D) => { let n = 0; for (const only of FRIEND_KINDS) for (let seed = 1; seed <= N; seed++) {
+      const r = linkMatch({ seed, only, intro: 0.3, delay: D, latency: 0, adapt: false, sendMs: 1, bots: [early(drop), idle], limit: 1200 });
+      n += r.phones[0].pairs.reduce((k, [x]) => k + x.taps.length, 0);
+    } return n; };
+    const all = FRIEND_KINDS.length * N, before = landed(false, 6), after = [6, 10, 15].map(D => landed(true, D));
+    claim(before === all && after.every(n => n === 0), `a tap 4 ticks before the go never reaches a duel by link (${after.join(', ')} of ${all} at 6, 10 and 15 ticks of delay; sent without the rule, ${before})`);
+  }
+
+  // 8k. Three presses in one tick (a stall, or fast keys on Memory) all arrive, in order, over the next ticks; and a press
+  // let go of before a tick saw it still shoves in Beetle sumo, which a circle's key does not.
+  {
+    const m = {}, queue = [0, 1, 2].map(n => ({ x: n / 10, y: 0.5, pad: true })), got = [];
+    for (let t = 0; t < 4; t++) got.push(...decode(encode({ ...blank(), taps: tapsFor(m, queue, 'play') })).taps.map(a => a.x));
+    claim(JSON.stringify(got) === '[0,0.1,0.2]', `three presses made in one tick all reach both phones, in order (${got.join(', ')})`);
+    const shoves = tap => { const s = createMatch({ seed: 3, only: 'sumo', intro: 0.05 }); while (s.phase === 'intro') step(s, [blank(), blank()]); s.events.length = 0;
+      const inp = { ...blank(), taps: [tap] }; inp.held = tapHolds(s.kind, inp.taps); step(s, [decode(encode(inp)), blank()]); return s.events.filter(e => e.side === 0 && (e.e === 'shove' || e.e === 'whiff')).length; };
+    claim(shoves({ x: 0.5, y: 0.5 }) === 1 && shoves({ x: 0.5, y: 0.5, pad: true }) === 0 && !tapHolds('launch', [{ x: 0.5, y: 0.5 }]), 'Beetle sumo: a press shorter than a tick shoves once; a circle\'s key does not; no other duel turns a tap into a hold');
+  }
+
+  // 8l and 8m run friend.js itself, on a relay in memory with a clock of its own (30 ms each way, the frames in order).
+  const room = () => {
+    let now = 0; const wire = [], seats = [], pages = [];
+    const at = (ms, fn) => wire.push({ at: now + ms, fn });
+    const page = (role, { slow = 0, ...on } = {}) => { // slow: ms added to each frame this page sends
+      let h = null; const seat = { hooks: null, here: true };
+      const others = () => seats.filter(s => s !== seat && s.here);
+      const link = friendLink({ role, now: () => now, newSeed: () => 77, intro: 0.1, only: 'tug', ...on, relay: hooks => { h = seat.hooks = hooks; return {
+        open() {}, leave() { p.close(); }, code: 'ABCD', send(q) { const text = JSON.stringify(q); for (const o of others()) at(30 + slow, () => { if (o.here) o.hooks.onFrame(JSON.parse(text)); }); return true; } }; } });
+      const p = { link, seat, close() { if (!seat.here) return; seat.here = false; for (const o of others()) at(30, () => { if (o.here) o.hooks.onPeer(others().some(x => x !== o)); }); } };
+      seats.push(seat); pages.push(p);
+      h.onStatus('live'); if (others().length) h.onPeer(true); for (const o of others()) at(30, () => { if (o.here) o.hooks.onPeer(true); });
+      return p;
+    };
+    const run = (until, each = () => {}) => { for (; now < until; now++) {
+      for (let i = 0; i < wire.length; i++) if (wire[i].at <= now) { wire.splice(i, 1)[0].fn(); i--; }
+      if (now % 16 === 0) for (const p of pages) if (p.seat.here) p.link.pump(now);
+      each(now);
+    } };
+    return { page, run, get now() { return now; } };
+  };
+
+  // 8l. A guest whose page reloads while the phones are meeting plays the match (2026-12-22): the host used to keep the
+  // old page's nonce, start at once, and end the match at the new page's first hello (here on its way as the host starts).
+  {
+    const play = reload => { const r = room(), left = []; let g;
+      const h = r.page('host', { onLeft: why => left.push(why) }); g = r.page('guest');
+      if (reload) { r.run(100); g.close(); r.run(1800); g = r.page('guest', { slow: 20 }); }
+      r.run(5000); return { states: [h.link.state, g.link.state], left }; };
+    const [plain, again] = [play(false), play(true)], ok = x => x.states.every(s => s === 'match') && !x.left.length;
+    claim(ok(plain) && ok(again), `a guest that reloads while the phones meet gets its match (host ${again.states[0]}, guest ${again.states[1]}${again.left.length ? `, the host was told "${again.left}"` : ''})`);
+  }
+
+  // 8m. The last word (2026-12-22): both phones can tell that the friend's phone saw the same last tick, without a new
+  // message; a player who leaves the moment their match ends still sends theirs first; a different state is never agreed.
+  {
+    const play = ({ lie = false, leave = false } = {}) => { const r = room(), ps = [], out = [null, null], byes = [];
+      const make = (role, me) => { const p = r.page(role, { onLeft: why => byes.push([me, why, ps[me].agreed()]), onGo: (go, ls) => {
+        const s = createMatch({ seed: go.seed, only: go.only, intro: go.intro }), bot = makeBot(me ? 'clumsy' : 'careful', me + 1);
+        Object.assign(ps[me], { s, bot, acc: 0, last: r.now, m: { ls, s, me, onTick() { s.events.length = 0; if (s.over) ls.check(ls.tick, (stateHash(s) ^ (lie && me === 1 ? 1 : 0)) >>> 0); } } });
+      } }); ps[me] = Object.assign(p, { agreed: () => !!p.m && p.s.over && p.link.agreed(p.m.ls.tick, stateHash(p.s)) }); };
+      make('host', 0); make('guest', 1);
+      r.run(120_000, now => { if (now % 16) return; for (const p of ps) { if (!p.m || !p.seat.here) continue;
+        p.acc = drive(p.m, Math.min(0.1, p.acc + (now - p.last) / 1000), () => p.bot.act(p.s, p.m.me)).acc; p.last = now;
+        if (p.agreed()) out[p.m.me] ??= now;
+        if (leave && p.m.me === 1 && p.s.over) p.link.leave(); } });
+      return { over: ps.map(p => p.s.over), agreed: ps.map(p => p.agreed()), mismatch: ps.map(p => p.m.ls.mismatch), byes, tick: ps.map(p => p.m.ls.tick) }; };
+    const plain = play(), lie = play({ lie: true }), left = play({ leave: true });
+    claim(plain.over.every(Boolean) && plain.agreed.every(Boolean) && plain.mismatch.every(m => m === null), `the last tick is agreed on both phones (tick ${plain.tick.join(' and ')})`);
+    claim(!lie.agreed[0] && lie.mismatch[0] === lie.tick[0], `a phone whose last state differs is never agreed with, and is caught at the last tick (${lie.mismatch[0]})`);
+    claim(left.byes.length === 1 && left.byes[0][0] === 0 && left.byes[0][1] === 'bye' && left.byes[0][2], `a player who leaves the moment the match ends sends their last state before the goodbye (${JSON.stringify(left.byes)})`);
   }
 }
