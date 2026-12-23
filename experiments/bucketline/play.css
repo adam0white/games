@@ -142,3 +142,4 @@
   [data-screen=game] #say{height:110px}
 }
 #jobs [data-away=true]{display:none}
+[data-screen=game] #game[data-rest=true] #fill{background:var(--amber);color:#2b1620}

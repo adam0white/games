@@ -14,7 +14,8 @@ The player said there was too much on the screen. The picture is now the whole c
 - Pause holds what left the screen: fire number and place, the full goals, what helps here, the limits and the key.
 - Three layouts were drawn with the real renderer: the well between the rows, the well at the bottom, people beside their houses. The first won. With the well at the bottom the line crosses the front houses. With people beside the houses the third column’s answers leave the screen.
 - Dry season shows no stars, because its fires earn none.
-- Seen in Chromium, both languages, 390×844 and 360×640: fires 1 and 2 played through, fires 9 and 12 from saves, a daily, Dry season at dusk with reduced motion. Not tried: a real phone, a real screen reader, Safari, a new player. Landscape and very short screens fit but are tight.
+- Seen in Chromium, both languages, 390×844 and 360×640: fires 1 and 2 won by following the guide, the goat freed, turn 1 by keyboard alone, fires 9 and 12 from saves, a daily, Dry season at dusk with reduced motion. The menu, village and result pictures match the old build pixel for pixel in English at 390×844. Not tried: a real phone, a real screen reader, Safari, a new player, fires 3–8, 10, 11 and 13–15.
+- Still tight: in landscape the ember marks lie under the faces and answers. On fire 12 at 360×640 the bars and marks crowd. A refuser’s ⚡ and ♥ take one tap to see.
 
 ## Presentation · round three
 

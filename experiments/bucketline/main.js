@@ -861,6 +861,8 @@ function scene(plan,preview) {
   $('board').style.setProperty('--column',lie.column*lie.k+'px');
   $('board').style.setProperty('--person',lie.person+'px');
   $('game').dataset.ready=String(!$('send').disabled);
+  // With nothing to wet or put out, Rest is the move.
+  $('game').dataset.rest=String(!film && !pass && !pair.length && !s.heat.some(burning) && threatened(s)<0);
   sentence();
 }
 // What matters most now, in one sentence. A face goes with it if someone says it.

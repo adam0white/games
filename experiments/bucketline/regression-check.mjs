@@ -2496,7 +2496,7 @@ for (const [lang,t] of Object.entries(tables)) test(lang+' the hearts of fire 2 
 });
 
 test('the fire screen’s own lines are one sentence each, in both languages',()=>{
-  const lines=/^(guide(?!Read|Town)[A-Z]|new(Lost|Spread|Trust|Energy|Embers|Goat|Favour)$|wait[SWR]|(line|goat|shed|promise|river|wind|well|kiln|cape)Tip$|dueNow|owesNext|pickFor|whichRoof|fallsNow|stillFalls|breaksWord|farSparks)/;
+  const lines=/^(guide(?!Read|Town)[A-Z]|new(Lost|Spread|Trust|Energy|Embers|Goat|Favour)$|wait[SWR]|(line|goat|shed|promise|river|wind|well|kiln|cape)Tip$|dueNow|owesNext|pickFor|whichRoof|fallsNow|stillFalls|breaksWord|farSparks|helpSpare)/;
   for (const [lang,t] of Object.entries(tables)) for (const [key,text] of Object.entries(t)) if (lines.test(key) && typeof text==='string')
-    assert.ok(!/[.!?]\s/.test(text.replace(/\d+\. /g,'')),lang+' '+key+': '+text);
+    assert.ok(!/[.!?]\s/.test(text.replace(/(\d|\{n\})\. /g,'')),lang+' '+key+': '+text);
 });
