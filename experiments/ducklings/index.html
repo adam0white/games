@@ -22,7 +22,7 @@
   button.main:active { transform: translateY(3px); box-shadow: 0 1px 0 #d9801a; }
   button:disabled { opacity: .4; }
   #endStars { font-size: 3em; line-height: 1.1; min-height: 1.2em; }
-  #endStars span { display: inline-block; color: #c9d8d0; transform: scale(.4); opacity: 0; transition: transform .35s cubic-bezier(.3,1.8,.5,1), opacity .2s; }
+  #endStars span { display: inline-block; padding-block: .15em; margin-block: -.15em; color: #c9d8d0; transform: scale(.4); opacity: 0; transition: transform .35s cubic-bezier(.3,1.8,.5,1), opacity .2s; }
   #endStars span.in { transform: scale(1); opacity: 1; }
   #endStars span.got { color: #ffb41f; text-shadow: 0 3px 0 #c97a00; }
   .score { font-size: 1.3em; font-weight: bold; color: #2f6b5e; }
@@ -39,7 +39,8 @@
   .language .icon { width: 20px; height: 20px; }
   #menu > div, #paused > div { position: relative; }
   #paused .language { top: 12px; right: 12px; }
-  #paused h2 { margin-inline: 55px; font-size: 1.7em; line-height: 1.1; }
+  /* Room for a fallback font's taller letters; the margins take it back. */
+  #paused h2 { margin: -.1em 55px 0; padding-block: .2em; font-size: 1.7em; line-height: 1.1; }
   #quackDemo { position: relative; display: grid; place-items: center; margin: 0 auto; width: 60px; height: 29px; }
   #quackDemo .icon { position: absolute; }
   #quackDemo .icon:nth-child(2) { width: 17px; height: 17px; left: 2px; top: 12px; animation: group-left 2.4s ease-in-out infinite; }
@@ -184,7 +185,7 @@
   #paused .row button { flex: 1; min-width: 0; margin: 0; padding-inline: .6em; }
   #end > div, #paused > div { background: #fff9df; padding: 20px 14px; border: 2px solid #fffef0; border-radius: 27px; box-shadow: 0 9px 0 #265f5888; }
   #end #postcard { display: block; width: 100%; height: 106px; }
-  #end h2 { margin: 0; letter-spacing: -.03em; line-height: 1.05; }
+  #end h2 { margin: -.2em 0; padding-block: .2em; letter-spacing: -.03em; line-height: 1.05; }
   #endLine { font-weight: 700; }
   #endActions { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px; }
   #endActions button { min-width: 72px; margin: 0; font-size: 15px; padding-inline: .9em; }
