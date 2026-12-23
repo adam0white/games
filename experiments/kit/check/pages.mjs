@@ -1925,7 +1925,7 @@ export const pageRuns = {
       const reply = (status, out) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(out) });
       if (code === 'new') { clubs.CREW2345 = { name: body.name.replace(/[<>]/g, ''), members: 1 }; return reply(200, { code: 'CREW2345', name: clubs.CREW2345.name }); }
       const c = clubs[code]; if (!c) return reply(404, { error: 'none' });
-      if (body?.join) { if (c.members >= 30) return reply(409, { error: 'full' }); c.members++; return reply(200, { name: c.name, members: c.members }); }
+      if (body?.join) { if (c.members >= 30) { page.context().faults.request(r, 409); return reply(409, { error: 'full' }); } c.members++; return reply(200, { name: c.name, members: c.members }); }
       if (body?.leave) { c.members--; return reply(200, { ok: true }); }
       const board = { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] };
       c.tables ??= [];
@@ -2013,7 +2013,6 @@ export const pageRuns = {
     await page.click('.club[data-code="RAVEN234"] .club-leave'); await page.click('.club[data-code="RAVEN234"] .club-leave');
     await until(page, () => window.partyState().clubs.clubs.length === 1, 'Leave forgets the club');
     assert.deepEqual(clubSent.filter(x => x.body?.leave).map(x => x.body), [{ leave: joined.body.join }], 'leaving sends the same member key, once');
-    page.context().clubFull = true;
     await page.goto(`${base}/today/?club=FULLFULL&lang=en`);
     await until(page, () => window.partyState?.().clubs?.invite?.code === 'FULLFULL', 'a full club is asked about too');
     await page.click('.club-ask .club-join');

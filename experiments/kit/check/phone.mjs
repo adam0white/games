@@ -26,6 +26,7 @@ import { assertTomorrow } from './tomorrow.mjs';
 import { phoneFailure, sparkSnapshot } from './phone-errors.mjs';
 import { fillPracticeBar } from './ant-practice.mjs';
 import { withViewAbort } from './view-abort.mjs';
+import { faults } from './faults.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // The notes page builds its games menu and picker from kit/games.json. Exclude the site's own pages and shared assets.
@@ -502,7 +503,7 @@ const GAMES = {
     await page.evaluate(() => { localStorage.setItem('lantern:set:outline', '1'); localStorage.setItem('lantern:set:haptics', '1'); });
     await page.reload();
     // One drawing error must not freeze the game: the next frame is asked for before this one draws.
-    page.context().badFrame = true; // the error below is meant, so it is not a page error
+    page.context().faults.throws('lab check: one bad frame'); // the error below is meant, so it is not a page error
     const framesAfter = await page.evaluate(async () => {
       const C = CanvasRenderingContext2D.prototype, fill = C.fillRect; let thrown = false, n = 0;
       C.fillRect = function (...a) { if (!thrown) { thrown = true; throw new Error('lab check: one bad frame'); } return fill.apply(this, a); };
@@ -683,7 +684,10 @@ const GAMES = {
     await page.route('**/lab-api/board/lantern', async route => {
       const r = route.request();
       if (mode === 'hang') return;
-      if (mode === '401') return route.fulfill({ status: 401, contentType: 'application/json', body: '{"rows":[{"n":"Bad","s":5}]}' });
+      if (mode === '401') { // meant, so this request's own network errors are not page errors
+        page.context().faults.request(r, 401);
+        return route.fulfill({ status: 401, contentType: 'application/json', body: '{"rows":[{"n":"Bad","s":5}]}' });
+      }
       if (mode === 'html') return route.fulfill({ status: 200, contentType: 'text/html', body: '<html>not found</html>' });
       if (r.method() !== 'POST') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: listed() }) });
       const b = r.postDataJSON(); if (b.start) { starts.push(b); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
@@ -706,7 +710,6 @@ const GAMES = {
     // The shared board. That run sent nothing: sharing is off until the player says yes (note #155); the card asks once. Every bad answer leaves the phone's own board.
     assert.equal(posts.length, 0, 'no score is sent before the player says yes'); await page.click('#board .back');
     const openBoard = async () => { const n = (await state()).asked; await page.click('#toBoard'); await until(page, n => window.lanternState().asked > n, 'the shared board answered or was given up', 9000, n); };
-    page.context().boardBad = true; // the bad answers below are meant, so their network errors are not page errors
     for (const m of ['401', 'html', 'hang']) {
       mode = m; await openBoard(); st = await state(); assert.equal(st.shared, -1, `${m}: no shared rows`); assert.equal(await page.isVisible('#tabs'), false, `${m}: no tabs`); assert.equal(await page.isVisible('#share') && !(await page.isChecked('#share')), true, `${m}: the tick shows, unticked (round fourteen: the choice is always on the Leaderboard)`);
       assert.match(await page.textContent('#rows'), /Rio/, `${m}: the phone's board shows`); assert.match(await page.textContent('#boardHint'), /only when you choose to share/); await page.click('#board .back');
@@ -4091,7 +4094,10 @@ const GAMES = {
     const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'lantern:set:river': 'classic', 'lantern-music': '0', 'notes.k': 'check', 'lantern-pulsed': '1', 'lantern-best-endless': '5', 'lantern:set:outline': '1' };
     const errors = []; page.on('pageerror', e => errors.push(String(e)));
     let boardDown = false;
-    await page.route('**/lab-api/board/**', route => boardDown ? route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"down"}' }) : route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    await page.route('**/lab-api/board/**', route => {
+      if (boardDown) { page.context().faults.request(route.request(), 401); return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"down"}' }); }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' });
+    });
     const open = async (entries = returning, query = '') => {
       await page.goto(`${base}/lantern/`);
       await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
@@ -4234,7 +4240,7 @@ const GAMES = {
     if (await page.isVisible('#askNo')) { await page.click('#askNo'); assert.equal(await focused(), 'go', '"No" on the name prompt moves focus to Play again'); }
     else assert.fail('the name prompt shows after an endless run');
     // 5. The share tick shows on the Leaderboard while the board is down and the player does not share, and it works both ways.
-    await open({ ...returning, 'lantern-name': 'Rio' }); await menuUp(); boardDown = true; page.context().boardBad = true;
+    await open({ ...returning, 'lantern-name': 'Rio' }); await menuUp(); boardDown = true;
     await page.click('#toBoard'); await sleep(1200);
     assert.equal(await page.isVisible('#shareRow'), true, 'the share tick shows with the board down and sharing off');
     await page.check('#share'); await until(page, () => localStorage.getItem('lantern-share') === '1', 'ticking shares');
@@ -4266,7 +4272,7 @@ const GAMES = {
     const posts = []; let boardDown = false;
     await page.route('**/lab-api/board/**', route => {
       const r = route.request(); if (r.method() === 'POST') posts.push(r.postDataJSON());
-      if (boardDown) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"down"}' });
+      if (boardDown) { page.context().faults.request(r, 401); return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"down"}' }); }
       return route.fulfill({ status: 200, contentType: 'application/json', body: r.method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' });
     });
     const open = async (p, entries = returning, query = '') => {
@@ -4288,10 +4294,10 @@ const GAMES = {
     assert.equal(posts.filter(b => b.s !== undefined || b.m !== undefined).length, sentBefore, 'no score and no distance after another tab stopped sharing');
     // 2. F5: with the shared board down, a sharing player still sees the tick, so sharing can be stopped.
     await open(page, { ...returning, 'lantern-share': '1', 'lantern-board-id': id, 'lantern-name': 'Rio' }); await menuUp(page);
-    boardDown = true; page.context().boardBad = true;
+    boardDown = true;
     const n = (await page.evaluate(() => window.lanternState().asked)); await page.click('#toBoard'); await until(page, n => window.lanternState().asked > n, 'the board was asked', 9000, n);
     assert.equal(await page.isVisible('#shareRow'), true, 'the share tick shows while the board is down'); assert.equal(await page.isChecked('#share'), true);
-    boardDown = false; // boardBad stays: the runner reads it after the check
+    boardDown = false;
     // 3. F2 and F3: a deep link to today's river or to a race room shows the recording notice and its switch on its own first card, and
     // a room's code is never in a button's words (the recording keeps a pressed button's aria-label or text).
     await open(page, { 'hf-lab-send-localhost': '1' }, '?daily=1');
@@ -4395,8 +4401,8 @@ const GAMES = {
     for (let i = 0; i < 40 && !labSent(page).some(r => r.game === 'lantern'); i++) await sleep(100);
     assert.ok(labSent(page).some(r => r.game === 'lantern'), 'the lab recorded the races'); assert.doesNotMatch(JSON.stringify(labSent(page)), /KITE|SOLO/, 'no room code in anything the lab recorded');
     // 12. F4: a club that does not answer keeps the board id queued, and a later visit takes it off.
-    let clubOk = false; const clubAsks = []; page.context().clubFull = true;
-    await page.route('**/lab-api/club/**', route => { clubAsks.push(route.request().postDataJSON()); return clubOk ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }) : route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"full"}' }); });
+    let clubOk = false; const clubAsks = [];
+    await page.route('**/lab-api/club/**', route => { clubAsks.push(route.request().postDataJSON()); if (!clubOk) page.context().faults.request(route.request(), 409); return clubOk ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }) : route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"full"}' }); });
     const clubbed = { ...returning, 'kit:clubs': JSON.stringify({ v: 1, list: [{ c: 'ABCDEFGH', k: 'abcdefghijklmnop', n: 'Crew' }] }), 'lantern-board-gone': JSON.stringify([id]) };
     await open(page, clubbed); await menuUp(page); for (let i = 0; i < 40 && !clubAsks.length; i++) await sleep(100);
     assert.deepEqual(clubAsks[0], { id, c: ['ABCDEFGH'] }, 'the queued id is taken off the clubs too'); await sleep(300);
@@ -5847,11 +5853,11 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     const context = await browser.newContext(options), page = await context.newPage(), errors = [];
     context.checkName = `${phone}-${game.replaceAll(/[^a-z0-9-]/gi, '-')}`;
     // Answer the lab endpoint here, so no check ever reaches it. Records are kept for the assertions.
-    context.labSent = []; context.labTried = 0;
+    context.labSent = []; context.labTried = 0; context.faults = faults();
     await context.route('https://human.adamwhite.work/**', async route => {
       const req = route.request(), cors = { 'access-control-allow-origin': base, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type' };
       context.labTried++;
-      if (context.labDown) return route.abort('connectionrefused');
+      if (context.labDown) { context.faults.request(req); return route.abort('connectionrefused'); }
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       const record = JSON.parse(gunzipSync(req.postDataBuffer()).toString()); context.labSent.push(record);
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, id: record.id }) });
@@ -5892,12 +5898,12 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       }
       errors.push(String(error));
     };
-    page.on('pageerror', recordError);
-    page.on('console', m => { if (m.type() === 'error' && !context.viewAbort?.expected(m)) recordError(m.text()); });
+    page.on('pageerror', e => { if (!context.faults.raised(e)) recordError(e); });
+    page.on('console', m => { if (m.type() === 'error' && !context.viewAbort?.expected(m) && !context.faults.logged(m)) recordError(m.text()); });
     // A load the page or the check cut short (a reload, a preview frame taken down) is not a page error; WebKit reports
     // it as 'Load request cancelled', Chromium as net::ERR_ABORTED (Lantern nightly and the small home on a PR,
     // 2026-11-26). A missing file still fails through the 4xx response below.
-    page.on('requestfailed', r => { if (r === context.viewAbort?.request) return; const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED|Blocked by Web Inspector/i.test(why)) return; errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+    page.on('requestfailed', r => { if (r === context.viewAbort?.request || context.faults.failed(r)) return; const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED|Blocked by Web Inspector/i.test(why)) return; errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400 && !context.faults.answered(r)) errors.push(`${r.status()} ${r.url()}`); });
     // Lantern's check is the longest: its seven ability showings (note #123) took it past 150 s on WebKit.
     // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
     // Ant Promotion's Garden look (PR 939) took its check from 30 s to 97 s alone on CI chromium, and past 150 s beside ten
@@ -5910,7 +5916,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     try {
       await within(run(page), ['lantern', 'lantern controls'].includes(game) ? 400000 : ['cinderhill', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check');
     } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); }
-    const message = phoneFailure(context, errors, failure?.message);
+    const message = phoneFailure(errors, failure?.message);
     if (failure || message !== null) {
       failed++;
       console.log(`FAIL ${game} on ${phone}: ${message}`);
