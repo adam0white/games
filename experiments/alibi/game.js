@@ -340,6 +340,8 @@ const dared = (() => {
   return { day: date, hard: link.extra >= 10, stars, seconds: link.score };
 })();
 let dare = null;
+// A challenge on a Hard Daily this player has not unlocked: the menu says what it is and what opens it.
+const dareLocked = () => Boolean(dared?.hard) && !hardUnlocked() && dared.day >= CASEBOOK_FROM && dared.day <= dayKey();
 let run = freshRun();
 let variant = 0;
 let lossReveal = false;
@@ -422,9 +424,11 @@ const tickX = beat => replay.x + (replay.endX - replay.x) * beat / (c.beatCount 
 // The strip lies on the timeline it magnifies (2026-12-22): it used to cover the
 // lower row of portraits and take their taps. It goes after three idle seconds.
 const LOUPE = { y: replay.y, w: 52, h: 46, gap: 4, idle: 3 };
-// The ‹ and › at the ends of the timeline: a tap steps one mark, a drag from there scrubs.
+// The ‹ and › at the ends of the timeline: a tap steps one mark, a drag from there scrubs. A tap nearer to the
+// end mark than to the arrow, or on the row of times under the line, is a tap on that mark.
 const ARROWS = [{ x: 27, step: -1 }, { x: 333, step: 1 }];
-const arrowAt = p => ARROWS.find(arrow => Math.abs(p.x - arrow.x) <= 14)?.step ?? 0;
+const arrowAt = p => p.y > replay.y + 13 ? 0
+  : ARROWS.find(({ x, step }) => Math.abs(p.x - x) < Math.abs(p.x - (step < 0 ? replay.x : replay.endX)))?.step ?? 0;
 const needsLoupe = () => tickX(1) - tickX(0) < 32;
 function loupeMarks() {
   if (!loupe) return [];
@@ -525,6 +529,8 @@ function updateMenu() {
   $('progress').textContent = to.kind === 'practice' ? t('practice') : to.kind === 'daily' ? t('daily') : to.kind === 'shift' ? t('shift')
     : to.kind === 'replay' ? caseLabel(to.level) : t('currentCase', { n: number(to.level), total: number(CASES.length) });
   $('learn').classList.toggle('fresh', newcomer());
+  $('dareLocked').hidden = !dareLocked();
+  if (dareLocked()) $('dareLocked').textContent = t('dareLocked', { time: clockLabel(dared.seconds), n: number(CHAPTER_TWO_END) });
   $('caseStars').textContent = starTotal();
   if (screen === 'done') updateGoal();
   const today = dayKey();
@@ -537,7 +543,7 @@ function updateMenu() {
   // A run in progress is named, and the button goes on with it.
   const kept = keptShift()?.state;
   shiftNote.textContent = !shiftUnlocked() ? t('unlockCase', { n: number(SHIFT_OPENS) })
-    : shiftMoved ? t('shiftElsewhere')
+    : kept && shiftMoved ? t('shiftElsewhere')
     : kept ? t(kept.lives === 1 ? 'shiftKeptOne' : 'shiftKept', { n: number(kept.n + 1), lamps: number(kept.lives) })
       : shiftSave.best ? t('shiftBest', { n: number(shiftSave.best) }) : '';
   if (shiftNote.textContent) $('shift').append(shiftNote);
@@ -742,6 +748,7 @@ function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKe
   timeNote = null;
   galleryNote = false;
   hintReady = phase;
+  shiftMoved = false;
   setScreen('play');
   step = null;
   if (!restoredCase?.shift) shiftRun = null;
@@ -783,14 +790,12 @@ function startShift() {
     shiftSave.runs++;
     persistShift();
   }
-  shiftMoved = false;
   dealShift(shiftShape({ n: 0, lives: SHIFT_LIVES, clean: 0, seed: (Date.now() ^ Math.imul(shiftSave.runs, 0x9e3779b1)) >>> 0, pace: brisk() ? 1.5 : 1, ...rules }));
   keepShift(true);
 }
 // The menu's Stakeout button: the run in progress if there is one (RUN_KEY), else a new run.
 function openShift() {
   const kept = keptShift();
-  shiftMoved = false;
   if (!kept) return startShift();
   shiftTick = kept.tick;
   dealShift(kept.state);
@@ -975,7 +980,7 @@ $('challenge').onclick = async () => {
     } catch { return; }
   }
   let how = 'shown';
-  try { how = await shareLink(url, t('dareWords', { date: dateLabel(day), time: clockLabel(solvedSeconds) })); } catch { /* shown below */ }
+  try { how = await shareLink(url, t(hard ? 'dareWordsHard' : 'dareWords', { n: number(CHAPTER_TWO_END), date: dateLabel(day), time: clockLabel(solvedSeconds) })); } catch { /* shown below */ }
   const field = $('dareField');
   field.hidden = how === 'shared' || how === 'copied';
   $('dareNote').hidden = field.hidden;
@@ -2317,6 +2322,7 @@ function drawScene(frame, staticScene = false) {
       heldItem(g, actor.x + 12, actor.y - 12, 19, c.crime);
     }
   }
+  if (!staticScene && tracks?.beat === frame.beat) trace(g, rooms[tracks.room], 'tracksSign');
   if (!staticScene) {
     drawExchange(frame, actors);
     drawMaskTags(frame, actors);
@@ -2425,12 +2431,14 @@ const wordsShown = () => !c.practice && (options.get('hints') === 'always' || op
 function updateGuide(cue) {
   const key = cue === 'wrong' ? (inShift() ? (shiftRun.lives === 1 ? 'wrongLifeCue' : 'wrongLivesCue') : run.stars === 1 ? 'wrongOneCue' : 'wrongManyCue') : `${cue}Cue`;
   const vars = cue === 'jump' ? { time: formatTime(jumpMark(cast[selected], beatNow()).beat) }
-    : cue === 'bookUnseen' ? { time: formatTime(bookPage) } : { n: number(inShift() ? shiftRun.lives : run.stars) };
-  const message = t(key, vars);
+    : cue === 'bookUnseen' ? { time: formatTime(bookPage) } : cue === 'tracks' ? { room: roomName(tracks.room) } : { n: number(inShift() ? shiftRun.lives : run.stars) };
+  // A case opened by a friend's link says so, and the time to beat, until the first alibi is opened.
+  const challenged = dare !== null && !seen.size && cue === 'inspect';
+  const message = challenged ? t('dareOpen', { time: clockLabel(dare.seconds) }) : t(key, vars);
   const guide = $('playGuide');
   if (guide.textContent !== message) guide.textContent = message;
   guide.dataset.cue = cue;
-  const legend = options.get('hints') === 'auto' && ['blackout', 'blackoutJump', 'floors'].includes(cue) || cue === 'tracks' && options.get('hints') !== 'off';
+  const legend = challenged || options.get('hints') === 'auto' && ['blackout', 'blackoutJump', 'floors'].includes(cue) || cue === 'tracks' && options.get('hints') !== 'off';
   // Alone (no words line for the case), the legend is a short strip under the alibi card, clear of the room signs.
   guide.classList.toggle('legend', legend && !wordsShown());
   // Over the open self-filling notebook the words sit above it, in the space the alibi card and the sound

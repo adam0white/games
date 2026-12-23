@@ -747,6 +747,21 @@ export function trace(g, room, kind) {
     }
     return;
   }
+  if (kind === 'tracksSign') {
+    // The same boot marks on a plate high on the wall, drawn over the scene: suspects standing on the floor's
+    // tracks hide them.
+    const px = room.x + room.w / 2 + 2, py = room.y + 20;
+    rect(g, px - 15, py - 12, 30, 24, 7, '#fff1d9', '#7a4a2c', 1.6);
+    for (const [dx, dy] of [[-6, 4], [4, -4]]) {
+      g.save();
+      g.translate(px + dx, py + dy);
+      g.rotate(-.3);
+      oval(g, 0, 0, 4.6, 3, '#9a6336', '#4a2f1f', .9);
+      oval(g, 6, -.4, 2.1, 2.2, '#9a6336', '#4a2f1f', .9);
+      g.restore();
+    }
+    return;
+  }
   if (kind === 'prints' || kind === 'crumbs') {
     for (let i = 0; i < 4; i++) {
       const dx = x - 17 + i * 8, dy = y + (i % 2) * 4;

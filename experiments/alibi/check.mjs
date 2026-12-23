@@ -2140,18 +2140,41 @@ async function runPolish(browser, device, origin, profile) {
     await touch(page, gesture(st.arrows[0], st.points.clock.ticks[8]));
     await pauseForRender(page);
     assert.equal((await state(page)).frame, 8, 'a drag that starts on an arrow still scrubs');
+    // A tap on an end mark, on its dot or on its time, is a tap on that mark, not on the arrow beside it.
+    const [first, last] = [0, 9].map(beat => st.points.clock.ticks[beat]);
+    for (const [end, beat, dx, dy] of [[first, 0, -6, 0], [first, 0, -1, 0], [first, 0, -12, 20], [last, 9, 1, 0], [last, 9, 6, 0], [last, 9, 12, 20]]) {
+      await scrub(page, 5);
+      await tap(page, { x: end.x + dx * scale, y: end.y + dy * scale });
+      await pauseForRender(page);
+      assert.equal((await state(page)).frame, beat, `a tap ${dx},${dy} from the centre of mark ${beat} goes to that mark`);
+    }
     // Finding 12: "Hints: Early cases" pointed at the first portrait at once in every case.
     await shot(page, profile, 'polish-strip');
+  });
+  // How often the pointing hand is filled on the game canvas in one drawn frame, counted at the canvas itself.
+  const handsDrawn = page => page.evaluate(async () => {
+    const proto = CanvasRenderingContext2D.prototype;
+    const fill = proto.fill;
+    const frame = () => new Promise(requestAnimationFrame);
+    let count = 0;
+    await frame();
+    proto.fill = function (...args) { if (this.canvas.id === 'c' && this.fillStyle === '#fff0cc') count++; return fill.apply(this, args); };
+    await frame();
+    await frame();
+    proto.fill = fill;
+    return count;
   });
   await within('pointing hand', { level: 21, stars: full(1, 20) }, async page => {
     await pick(page, 20);
     await delay(1000);
     assert.equal((await state(page)).handWaits, true, 'case 20, one second in: the hand waits');
+    assert.equal(await handsDrawn(page), 0, 'and none is drawn');
     await shot(page, profile, 'polish-case20-1s');
     await press(page, '#pause');
     await press(page, '#options [data-setting="hints"] [data-value="always"]');
     await press(page, '#resume');
     assert.equal((await state(page)).handWaits, false, 'Hints: Always points at once');
+    assert.ok(await handsDrawn(page) > 0, 'and the hand is drawn');
     await press(page, '#pause');
     await press(page, '#options [data-setting="hints"] [data-value="auto"]');
     await press(page, '#toMenu');
@@ -2277,6 +2300,7 @@ async function runPolish(browser, device, origin, profile) {
     await press(second, '#rulesOptions [data-setting="times"] [data-value="spread"]');
     await press(second, '#rulesOptions [data-setting="clues"] [data-value="prints"]');
     await shot(second, profile, 'polish-rules');
+    assert.ok((await second.locator('#rulesOptions small').evaluateAll(list => list.map(line => parseFloat(getComputedStyle(line).fontSize)))).every(size => size >= 12), 'what each rule does is set at 12 px or more');
     await press(second, '#rulesBack');
     await second.reload();
     await see(second, 'paused');
@@ -2294,6 +2318,35 @@ async function runPolish(browser, device, origin, profile) {
     assert.equal(await local(second, 'alibi-shift'), kept, 'a run under other rules leaves alibi-shift byte-identical');
     assert.deepEqual(JSON.parse(await local(second, 'alibi-shift-alt')), { best: { 'spread,dealt,prints': 1 } }, 'and keeps its own best');
     assert.match(await second.locator('#goal').innerText(), /Other rules: best 1\. Not ranked\./);
+  });
+
+  // The tracks clue in a full room: the marks are in view above the suspects, and the words name the room.
+  await within('muddy tracks', { level: 20, stars: full(1, 19), extra: { 'alibi-shift-run': JSON.stringify({ n: 1, lives: 3, clean: 0, seed: 4258, pace: 1, clues: 'prints', rejected: [], tick: 1 }) } }, async page => {
+    await play(page, '#shift');
+    const { tracks } = await state(page);
+    assert.deepEqual(tracks, { beat: 2, room: 0 }, 'this case has tracks');
+    const c = await shownCase(page);
+    assert.equal(c.frames[tracks.beat].filter(actor => actor.room === tracks.room).length, 3, 'and three suspects stand on them');
+    // Boot-brown pixels in the upper half of a room, where no suspect stands.
+    const mud = room => page.evaluate(room => {
+      const canvas = document.getElementById('c');
+      const box = canvas.getBoundingClientRect();
+      const dpr = canvas.width / box.width;
+      const sign = window.alibiState().points.signs[room];
+      const at = [(sign.x - box.left) * dpr, (sign.y - box.top - sign.size / 2) * dpr, sign.size * 2 * dpr, sign.size * dpr].map(Math.round);
+      const { data } = canvas.getContext('2d').getImageData(...at);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === 154 && data[i + 1] === 99 && data[i + 2] === 54) count++;
+      return count;
+    }, room);
+    await scrub(page, tracks.beat);
+    assert.ok(await mud(0) >= 20, 'the tracks show above the suspects');
+    assert.equal(await mud(1), 0, 'in that room only');
+    assert.match(await page.locator('#playGuide').innerText(), /Muddy tracks, Kitchen/, 'the words name the room');
+    assert.ok(await page.locator('#playGuide').evaluate(line => line.classList.contains('shown')));
+    await shot(page, profile, 'polish-tracks');
+    await scrub(page, tracks.beat + 1);
+    assert.equal(await mud(0), 0, 'and at that time only');
   });
 
   // Finding 10: the Daily's cards. Build item 9: links. Idea A: the casebook. Idea D: a friend's time by link.
@@ -2372,12 +2425,31 @@ async function runPolish(browser, device, origin, profile) {
     const dared = await fresh();
     await dared.goto(`${base}&dare=${number}.80.3`);
     await see(dared, 'play');
+    const said = dared.locator('#playGuide');
+    await until(dared, () => /solved this case in 1:20/.test(document.getElementById('playGuide').textContent));
+    assert.ok(await said.evaluate(line => line.classList.contains('shown')), 'the board says it is a challenge and names the time to beat');
+    await shot(dared, profile, 'polish-dare');
+    await tap(dared, (await state(dared)).points.suspects[0]);
+    await pauseForRender(dared);
+    assert.doesNotMatch(await said.innerText(), /1:20/, 'until the first alibi is opened');
     await solveNow(dared);
     assert.match(await dared.locator('#runLine').innerText(), /You were faster: \d+:\d\d against 1:20\./, 'the card compares the two times');
     assert.equal(await local(dared, 'alibi-save'), saved, 'and a past day by link is a casebook case: alibi-save is untouched');
   });
   await within('locked link', { level: 10, stars: full(1, 9), query: '&daily=hard' }, async page => {
     assert.equal((await state(page)).screen, 'menu', '?daily=hard stays on the menu while the Hard Daily is locked');
+    assert.equal(await page.locator('#dareLocked').isVisible(), false);
+  });
+  const hardDare = () => `&dare=${Math.floor(Date.parse(`${past}T00:00:00Z`) / 86400000).toString(36)}.80.13`;
+  await within('locked challenge', () => ({ level: 10, stars: full(1, 9), query: hardDare() }), async (page, { fresh }) => {
+    assert.equal((await state(page)).screen, 'menu', 'a Hard Daily challenge does not open while the Hard Daily is locked');
+    assert.match(await page.locator('#dareLocked').innerText(), /challenge.*Hard Daily, 1:20 to beat.*case 14/s, 'and the menu says what was sent and what opens it');
+    await checkFit(page);
+    await shot(page, profile, 'polish-dare-locked');
+    await page.evaluate(stars => localStorage.setItem('alibi-save', JSON.stringify({ level: 15, campaignVersion: 2, stars, sound: false })), full(1, 14));
+    const open = await fresh();
+    assert.deepEqual([(await state(open)).screen, (await state(open)).hard, (await state(open)).dare?.seconds], ['play', true, 80], 'once unlocked the same link opens the case');
+    assert.equal(await open.locator('#dareLocked').isVisible(), false);
   });
   // A link's reader is often a first-time player: no save at all.
   for (const [query, hardDay] of [['&daily=1', false], [`&dare=${Math.floor(Date.parse(`${past}T00:00:00Z`) / 86400000).toString(36)}.80.3`, false], [`&dare=${Math.floor(Date.parse(`${past}T00:00:00Z`) / 86400000).toString(36)}.80.13`, true]]) {
@@ -2423,7 +2495,6 @@ async function runPolish(browser, device, origin, profile) {
     await press(page, '#next');
     await see(page, 'menu');
     assert.equal(await local(page, 'alibi-shift-run'), newest, 'a stale Next leaves the checkpoint as it is');
-    // A reload of a tab whose run went on elsewhere opens the menu, not its old case.
     await play(page, '#shift');
     await miss(page); // last lamp: this run ends here and the checkpoint goes
     await until(page, () => window.alibiState().screen === 'done');
@@ -2431,6 +2502,29 @@ async function runPolish(browser, device, origin, profile) {
     await press(other, '#next');
     await see(other, 'menu');
     assert.equal(await local(other, 'alibi-shift-run'), null, 'and the other tab cannot bring it back');
+    assert.doesNotMatch(await other.locator('#shift').innerText(), /another tab/, 'nor does its menu name a run that is over');
+  });
+  // A reload of a tab whose run went on, or ended, in another tab opens the menu, not its old case.
+  await within('stakeout: stale reload', { level: 20, stars: full(1, 19), extra: { 'alibi-shift-run': JSON.stringify({ n: 1, lives: 1, clean: 0, seed: 4242, pace: 1, rejected: [], tick: 3 }) } }, async (page, { fresh }) => {
+    const other = await fresh();
+    await play(page, '#shift');
+    await play(other, '#shift');
+    await solveNow(page);
+    const ahead = await local(page, 'alibi-shift-run');
+    await other.reload();
+    await other.waitForFunction(() => window.alibiState);
+    assert.equal((await state(other)).screen, 'menu', 'a reload of the stale tab opens the menu');
+    assert.equal(await local(other, 'alibi-shift-run'), ahead, 'and leaves the newer checkpoint');
+    await play(other, '#shift');
+    assert.equal((await state(other)).shift.n, 2, 'its Stakeout button goes on with the newer run');
+    await press(page, '#next');
+    await see(page, 'play');
+    await miss(page); // the last lamp: the run ends
+    await see(page, 'done');
+    await other.reload();
+    await other.waitForFunction(() => window.alibiState);
+    assert.equal((await state(other)).screen, 'menu', 'and so does a reload after the run ended elsewhere');
+    assert.equal(await local(other, 'alibi-shift-run'), null);
   });
   // New stakeout in a stale tab, from Rules and from the card of a lost run, leaves another tab's run alone.
   const keptRun = (n, lives, tick) => ({ 'alibi-shift-run': JSON.stringify({ n, lives, clean: 0, seed: 4242, pace: 1, rejected: [], tick }) });
@@ -2598,25 +2692,36 @@ async function runPolish(browser, device, origin, profile) {
   });
   // Rules opened inside the pause that follows the last lamp: the result still comes.
   await within('rules after the last lamp', { level: 20, stars: full(1, 19), extra: { 'alibi-shift-run': JSON.stringify({ n: 4, lives: 1, clean: 0, seed: 4243, pace: 1, rejected: [], tick: 2 }) } }, async page => {
+    // The finished picture of this very loss, from a page that asks for no motion: it is drawn at its end at once.
+    const drawn = () => page.evaluate(() => { const { data } = document.getElementById('resultArt').getContext('2d').getImageData(0, 0, 480, 214); let sum = 0; for (let i = 0; i < data.length; i++) sum = (sum * 31 + data[i]) | 0; return sum; });
+    const run = await local(page, 'alibi-shift-run');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await play(page, '#shift');
+    await miss(page);
+    await see(page, 'done');
+    const finished = await drawn();
+    await press(page, '#endMenu');
+    await page.evaluate(run => localStorage.setItem('alibi-shift-run', run), run);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await play(page, '#shift');
     await miss(page);
     await page.evaluate(() => { document.getElementById('pause').click(); document.getElementById('pauseRules').click(); });
     assert.equal((await state(page)).screen, 'rules');
     await delay(1100); // longer than the loss pause; nothing may show the result behind the Rules card
     assert.equal((await state(page)).screen, 'rules');
+    // Closing Rules shows the result. Rules is opened again at once, so the picture stops at its start.
+    await page.evaluate(() => { document.getElementById('rulesBack').click(); document.getElementById('endRules').click(); });
+    assert.equal((await state(page)).screen, 'rules');
+    assert.notEqual(await drawn(), finished, 'the picture has only begun');
+    await delay(300);
+    await pauseForRender(page);
     await press(page, '#rulesBack');
     await see(page, 'done');
     assert.match(await page.locator('#goal').innerText(), /Stakeout over/, 'closing Rules shows the result of the lost run');
-    // Rules opened while the result picture is still moving: back on the card it is drawn to its end, not frozen.
-    await page.evaluate(() => { document.getElementById('endRules').click(); document.getElementById('rulesBack').click(); });
-    await see(page, 'done');
-    const drawn = () => page.evaluate(() => { const data = document.getElementById('resultArt').getContext('2d').getImageData(0, 0, 480, 214).data; let sum = 0; for (let i = 0; i < data.length; i += 97) sum += data[i]; return sum; });
-    await delay(2200); // the picture moves by wall time, 1.4 s
+    // Back on the card the picture is drawn to its end, not left where it stopped (it moves by wall time, 1.4 s).
+    await delay(1600);
     await pauseForRender(page);
-    const moved = await drawn();
-    await page.evaluate(() => { document.getElementById('endRules').click(); document.getElementById('rulesBack').click(); });
-    await pauseForRender(page);
-    assert.equal(moved, await drawn(), 'the picture had reached its end');
+    assert.equal(await drawn(), finished, 'the picture reaches its end');
   });
   // A link is read with care: nothing in the address stops the game from starting.
   for (const query of ['&dare=1njcht.80.3', '&dare=zzzzzzz.1.1', '&dare=0.0.0', '&dare=2s8.999999999.3', '&dare=..', '&dare=5yc.80.3.%3Cb%3E', '&daily=1&day=9999-99-99',
