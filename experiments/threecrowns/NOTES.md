@@ -118,9 +118,9 @@ Offers: sit, stay home, their idea. A ribbon adds belonging to sitting. A mend a
 - Without WebGL the names carry the map's marks in words, and "Another way round" goes through the lines the bots know.
 - Boards come only from seeds the `short` bot wins: 12 a level, 120 daily, then they repeat. `node boards.mjs check` replays the lists in `main.js`; run it after every change to a rule number, and search again (`node boards.mjs 160 write`) if a board is lost. It also holds the order:
   - Levels 2 and 3 begin with four boards that at least five of the six map-only habits win too. On all twelve of level 5 a bot is refused over a thread; so on level 6.
-  - Level 4: on all twelve the cheap way to somebody who ends up seated crosses a stream no guest holds, and the dry way costs 2 to 3 planks more. Only 18 of 121 won boards do this.
+  - Level 4: on all twelve, in the game of at least one of two careful bots, the cheap way to somebody who ends up seated crosses a stream no guest holds, and the dry way costs 2 to 3 planks more. Only 18 of 121 won boards do this.
   - Levels 3 to 6 prefer a win without a carried house and the third star in reach. Exceptions, both on level 4: seed 49 (no win without a carry found) and seed 37 (star not found). The five-turn planner wins every listed campaign board but does not aim for that star, so a wider search looks for it. Not found does not mean impossible.
-- Puzzles: `node puzzles.check.mjs`, all twelve checked again after the rule changes of 2026-12-23. Ten positions are new. "Round the Back" (a scolding opens the way) and "No Turn to Spare" went, because no position was found that turned on the first and the second had two answers; "Which Crown First?" and "A House on the Move" came.
+- Puzzles: `node puzzles.check.mjs`, all twelve checked again after the rule changes of 2026-12-23. Ten positions are new. No position was found that turns on a kept thing.
 - Stars: win, win with a turn to spare, two guests more than the crowns needed. They add up over several suppers. The bot does not aim for the third.
 - The board's rectangle must not change while a line is drawn, so the panel under it has a fixed height. Longer words need a check at 360x640 with three and four replies.
 - On a slow phone `scene.js` lowers its pixels, then its shadow, once.
@@ -146,7 +146,6 @@ Measured on seeds 1000 to 1099, before and after the rule changes of 2026-12-23 
 | Planks to the friend when a ribbon is tied | 2.4, 2.8, 2.5, 2.9 | 4.7, 5.1, 5.0, 4.7 |
 | Ribbons kept by the careful bot, % | 100, 98, 91, 93 | 99, 100, 96, 94 |
 | Careful bot with ribbons / without, % | 91/74, 74/55, 62/36, 40/22 | 80/76, 83/70, 59/39, 43/28 |
-| Planks held on turns 8 and later | 6.7, 6.5, 6.5, 6.4 | 6.2, 6.2, 6.2, 6.1 |
 | Late turns in which the four likeliest moves end differently, % | 37, 40, 44, 33 | 35, 43, 36, 30 |
 
 - Level 1 is a lesson: ignoring the people still wins most games there.
@@ -154,7 +153,6 @@ Measured on seeds 1000 to 1099, before and after the rule changes of 2026-12-23 
 - A broken promise was followed by a win in 6 of 606 games.
 - Weak spots: a fixed rule for the reply does as well as looking ahead, so the choices are whom, when and by which way.
 - Not fixed: late slack. On turns 8 to 12 only 15 to 19% of turns meet a no (it was 26 to 32%, mostly the last crown's), and planks are hardly ever what stops a line. Tried: a cap of 5, 6 or 7, income 1 or 3, no plank from a seated home, dearer mending, cheaper doors, rougher ground, later ovens, one turn fewer. None made more late turns matter without losing too many games. Level 3 starts with 4 planks because that helped a little there.
-- On level 2 the careful bot now meets a proud crown in 11 of 104 asks. A player who ignores the people meets one in about 4 of 10.
 
 ## Tried and dropped
 - Crowns bought with 2 planks: every game ended on the same small fee.
