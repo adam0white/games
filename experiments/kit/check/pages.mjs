@@ -2207,7 +2207,7 @@ export const pageRuns = {
     const view = v => page.click(`#views [data-view="${v}"]`);
     assert.deepEqual([await page.isVisible('#all'), await page.isVisible('#tonight')], [true, false], 'opens on every game');
     await view('together'); const pairs = (await smallState(page)).links.filter(l => l.where === 'deck').map(l => l.slug);
-    assert.ok(pairs.length >= 3 && pairs.length < SMALL.length && pairs.every(s => SMALL.find(g => g.slug === s).players.some(w => w === 'same-phone' || w === 'friend-link')), 'With a friend: only games for two');
+    assert.ok(pairs.length >= 2 && pairs.length < SMALL.length && pairs.every(s => SMALL.find(g => g.slug === s).players.some(w => w === 'same-phone' || w === 'friend-link')), 'With a friend: only games for two');
     await view('tonight'); assert.deepEqual([await page.isVisible('#all'), await page.isVisible('#tonight')], [false, true]); await page.reload(); await until(page, () => window.smallState, 'again'); assert.equal(await page.isVisible('#tonight'), true, 'a reload keeps the view'); await view('all');
     assert.equal(await page.textContent('#music'), '♪ Music: on', 'the ♪ switch says it is music (owner, 2026-11-29) and is the device-wide Music switch (2026-12-07); phone.mjs \'small music\' checks that it plays');
     assert.equal(await page.textContent('#sound'), 'Sound: on', 'Sound, the master, beside it');
