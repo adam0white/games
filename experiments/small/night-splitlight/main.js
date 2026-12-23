@@ -6,6 +6,7 @@ import { lab, agentRun } from '../../kit/lab.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
 import { keyLine } from '../../kit/keys.js';
 import { shareLink } from '../../kit/room.js';
+import { tomorrow } from '../../kit/tomorrow.js';
 import { withSrc } from '../../kit/friend.js';
 import { read, readJson, readNumber, write, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
@@ -13,9 +14,11 @@ import { settings } from '../../kit/settings.js';
 import { stuck } from '../../kit/stuck.js';
 import { playZoom } from '../../kit/zoom.js';
 import { bandColour, draw, effects, receiverPoint } from './art.js';
+import { isLit, lightNews, ordinals } from './cues.js';
 import { controlsOf, denseLights, exposeFor, fed, makeBench, setValue, trace } from './bench.js';
 import { current, dailyLevel, today } from './daily.js';
 import { freeBench } from './free.js';
+import { film } from './film.js';
 import { liveRun as runAlive, readRun, saveDaily } from './streak.js';
 import { DIAL_KEYS, turnCounter } from './turns.js';
 // The day of the bench on screen. A shared link (?daily&day=) opens its day; Today from the plates opens the real UTC
@@ -47,16 +50,17 @@ let high = lastPlate(), audible = read(key + 'sound') !== 'off';
 const audio = sound({ on: () => audible, music: { preset: 'bell', bpm: 72, key: 4, volume: 0.85 } });
 let mus = null;
 let level, state, rules, dense, screen, reveal = 0, previous = performance.now(), redraw = true, mode = 'plates';
-let parInfo = { par: 1 }, lastKeyTurn = -Infinity, nextTickSound = 0;
+let parInfo = { par: 1 }, lastKeyTurn = -Infinity, nextTickSound = 0, nextChargeSound = 0;
 // The hint (kit/stuck.js): the trace at the plate's answer, drawn as dashed last legs (art.js target) once asked for.
 let ghost = null, lastWords = '';
 // Each colour is a pitch of a pentatonic scale on C, red lowest, so any set of receivers sounds as a chord.
 const PITCH = [261.63, 293.66, 329.63, 392, 440, 523.25];
 // White sounds as an open C major triad on the same pitches as the colours, so it never beats against red.
 const WHITE = [261.63, 392, 523.25];
-const litCount = () => state.targets.filter(target => target.lit || target.fed).length;
+const litCount = () => state.targets.filter(isLit).length;
 // Sparks, rings and the flash of an exposure, in canvas units (art.js effects). Haptics where the browser has them.
-const fx = { sparks: [], rings: [], flash: 0 };
+// sweeps: the spectrum running round the rail from a receiver when the plate is exposed ({ at: angle, age, wide }).
+const fx = { sparks: [], rings: [], sweeps: [], flash: 0 };
 const buzz = pattern => { try { if (audible && !reducedMotion.matches && navigator.vibrate) navigator.vibrate(pattern); } catch {} };
 function spark(target, n, speed) {
   if (reducedMotion.matches) return;
@@ -73,8 +77,10 @@ function stepFx(dt) {
   fx.rings = fx.rings.filter(r => r.age < .7);
   for (const p of fx.sparks) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .96; p.vy = p.vy * .96 + 40 * dt; }
   fx.sparks = fx.sparks.filter(p => p.life > 0);
+  for (const w of fx.sweeps) w.age += dt;
+  fx.sweeps = fx.sweeps.filter(w => w.age < 1.2);
 }
-const fxLive = () => fx.flash > 0 || fx.rings.length || fx.sparks.length;
+const fxLive = () => fx.flash > 0 || fx.rings.length || fx.sparks.length || fx.sweeps.length;
 const best = () => { const b = readJson(key + 'best', {}); return b && typeof b === 'object' ? b : {}; };
 
 const show = screens(['paused', 'result'], name => {
@@ -83,10 +89,12 @@ const show = screens(['paused', 'result'], name => {
   document.querySelector('.instrument').inert = name === 'paused';
   el('pause').disabled = name === 'result';
   // No enabled dial with nothing to turn (the free bench with every part removed).
-  slider.disabled = name === 'result' || (mode === 'free' && !free.selected());
+  // Nor while an exposed plate waits for its result (a pause and Resume in those 1.4 s used to switch the dial on).
+  slider.disabled = name === 'result' || !!state?.won || (mode === 'free' && !free.selected());
   document.body.classList.toggle('finished', name === 'result');
+  fitName(); // on its side the name shares its row with the buttons while the result is up
   previous = performance.now();
-  if (returningToPlay) (slider.disabled ? el('free-tools').querySelector('button:not(:disabled)') : slider)?.focus({ preventScroll: true });
+  if (returningToPlay) (!slider.disabled ? slider : mode === 'free' ? el('free-tools').querySelector('button:not(:disabled)') : el('pause'))?.focus({ preventScroll: true });
   else if (name !== 'play') el(name === 'paused' ? 'resume' : 'next').focus({ preventScroll: true });
 });
 
@@ -105,12 +113,21 @@ const set = settings('night-splitlight', {
   turns: { values: ['move', 'release'], def: 'move' },
   // The free bench only: a coloured receiver lights for any light that holds its colour, or for its colour alone.
   receivers: { values: ['any', 'exact'], def: 'any' },
+  // The free bench only, the polish round's wildcard: the bench keeps the light that has crossed it (film.js).
+  trails: { values: ['off', 'on'], def: 'off' },
+  // Numbers beside the colours, 1 red to 6 violet (cues.js, art.js). Its button is on the pause card of every bench, in a
+  // row that was there already: a plate's options have no room for a sixth row.
+  marks: { values: ['off', 'on'], def: 'off' },
 }, { rec });
+const marksOn = () => set.get('marks') === 'on';
+const exposure = film();
+let filmDue = false;
+const trailsOn = () => mode === 'free' && set.get('trails') === 'on';
 // The free bench (free.js): its own parts, its own key, no run and no result.
 const free = freeBench({ strict: () => set.get('receivers') === 'exact' });
 // The options on the pause card are those of the bench in play.
 // Turn counts is for the plates: the daily is one bench with one score for everyone, so it keeps the one rule.
-const shown = [], PLAY_OPTIONS = ['plates', 'look', 'dial', 'beams', 'turns'], DAILY_OPTIONS = ['plates', 'look', 'dial', 'beams'], FREE_OPTIONS = ['receivers', 'look', 'dial'];
+const shown = [], PLAY_OPTIONS = ['plates', 'look', 'dial', 'beams', 'turns'], DAILY_OPTIONS = ['plates', 'look', 'dial', 'beams'], FREE_OPTIONS = ['receivers', 'trails', 'look', 'dial'];
 shown.push(...PLAY_OPTIONS);
 LEVELS = LEVEL_SETS[set.get('plates')] || LEVEL_SETS.wide;
 // ?look=oxide sets the finish like a press on the setting would, so the panel shows it and Nocturne switches back
@@ -122,12 +139,13 @@ document.documentElement.dataset.dial = set.get('dial');
 let tinted = set.get('beams') === 'tinted';
 const drawOptions = set.panel(el('options'), {
   only: shown,
-  label: id => t({ plates: 'setPlates', look: 'setLook', dial: 'setDial', beams: 'setBeams', turns: 'setTurns', receivers: 'setReceivers' }[id]),
+  label: id => t({ plates: 'setPlates', look: 'setLook', dial: 'setDial', beams: 'setBeams', turns: 'setTurns', receivers: 'setReceivers', trails: 'setTrails' }[id]),
   name: (id, v) => t('set-' + v),
   onChange: (id, v) => {
     if (id === 'dial') document.documentElement.dataset.dial = v;
     if (id === 'beams') { tinted = v === 'tinted'; redraw = true; }
     if (id === 'receivers' && mode === 'free') { free.retrace(); freeChanged(); texts(); }
+    if (id === 'trails') { exposure.clear(); filmDue = v === 'on'; redraw = true; if (state) texts(); }
     if (id === 'look') { look = v; document.documentElement.dataset.look = look; redraw = true; }
     if (id === 'plates') { LEVELS = LEVEL_SETS[v] || LEVEL_SETS.wide; if (state && mode === 'plates') restart(state.id, 'plates'); }
   },
@@ -163,23 +181,47 @@ function texts() {
   el('plate').textContent = mode === 'free' ? t('freePlate') : mode === 'daily' ? t(pastDay ? 'sharedPlate' : 'dailyPlate', { day: dayLabel() }) : t('plate', { n: String(state.id).padStart(2, '0'), of: String(COUNT).padStart(2, '0') });
   el('plate-name').textContent = mode === 'free' ? t('freeName') : mode === 'daily' ? t(pastDay ? 'sharedName' : 'dailyName') : t(level.key);
   const run = runLine(liveRun());
-  el('optics').textContent = mode === 'free' ? t(set.get('receivers') === 'exact' ? 'freeExact' : 'freeHow')
-    : mode === 'daily' ? (pastDay || state.won ? '' : run) : level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
+  optics();
   el('daily').textContent = mode === 'plates' ? t('today') : t('plates');
   el('daily').setAttribute('aria-label', el('daily').textContent + (mode === 'plates' && run ? ', ' + run : ''));
   el('daily').classList.toggle('done', mode === 'plates' && dailySave()?.day === nowDay());
   el('free').textContent = mode === 'free' ? t('plates') : t('freeOpen');
   if (mode === 'free') el('restart').textContent = t('freeReset');
-  if (mode === 'daily' && state.won && !pastDay) el('teaser').textContent = runLine(shownRun);
+  if (card) resultWords(); // an exposed plate's result follows a language switch too
   shown.splice(0, shown.length, ...(mode === 'free' ? FREE_OPTIONS : mode === 'daily' ? DAILY_OPTIONS : PLAY_OPTIONS));
   tools();
   syncDial();
   nameDial();
   el('sound').textContent = audible ? t('soundOn') : t('soundOff');
   el('sound').setAttribute('aria-pressed', String(audible)); mus?.draw();
+  el('marks').textContent = marksOn() ? t('marksOn') : t('marksOff');
+  el('marks').setAttribute('aria-pressed', String(marksOn()));
+  el('pick').textContent = t('choose'); el('pick').hidden = mode !== 'plates';
   readout();
   fitName();
   aid.draw(); drawOptions();
+}
+// The one line over the bench. A coach line (below) comes first while it is up. The daily shows its run, and before a
+// player has any run record, what the daily is. Only the run's own key is read for that, never the daily's record.
+function optics() {
+  el('optics').textContent = coach ? t(coach)
+    : mode === 'free' ? t(set.get('receivers') === 'exact' ? 'freeExact' : trailsOn() ? 'freeTrails' : 'freeHow')
+    : mode === 'daily' ? (pastDay || state.won ? '' : runLine(liveRun()) || (storedRun() ? '' : t('dailyHow')))
+    : level.idea === 'porro' ? t('reflection') : level.idea === 'gratingMirror' ? t('whiteLight') : '';
+}
+// One short line at the moment it matters, each shown once (new key night-splitlight:told, { id: 1 }; a lost write only
+// shows a line again). It stays 8 seconds, or until the plate is exposed or another bench opens. The flag is written by
+// the first frame that has the line on screen (frame()), so a line nobody could see is not spent.
+const told = () => { const v = readJson(key + 'told', null); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+function tell(id) { const v = told(); if (!v[id]) writeJson(key + 'told', { ...v, [id]: 1 }); }
+let coach = '', coachTimer = 0, unsaid = null; // unsaid: { id, on: the screen the line shows on }
+function hush() { clearTimeout(coachTimer); unsaid = null; if (!coach) return; coach = ''; if (state) optics(); }
+// aloud: also read the line out. Not for a line shown as a plate opens: the plate's own name and dial are being read
+// then, and that announcement stays exactly as it was (the line is the bench's description, #optics, all the same).
+function coachLine(id, word, aloud = true) {
+  if (coach === word || told()[id]) return;
+  coach = word; unsaid = { id, on: 'play' }; clearTimeout(coachTimer); coachTimer = setTimeout(hush, 8000);
+  optics(); if (aloud) el('say').textContent = t(word);
 }
 // The dial's name, on its label and on the range itself (a tool that reads only the control still gets it).
 const FREE_WORD = { lamp: 'turnLamp', prism: 'turnPrism', mirror: 'turnMirror', receiver: 'moveReceiver' };
@@ -195,8 +237,34 @@ function fitName() {
   if (name.scrollWidth > name.clientWidth + 1) name.classList.add('two');
 }
 addEventListener('resize', fitName);
+// The receivers in words, for a screen reader: one line each, the colour it wants and whether it has it. The list is not
+// live, and a line is written only when it changes. What is spoken comes from `news`, once the player's move rests; the
+// count beside the plate's name is not spoken any more (it was, on every change during a drag).
+const lightLine = target => {
+  const n = ordinals(state.targets)[state.targets.indexOf(target)];
+  return t(isLit(target) ? 'lightOn' : 'lightOff', { colour: colourWord(target.band), n: n ? ' ' + n : '' });
+};
+function lightList() {
+  const box = el('lights');
+  while (box.children.length > state.targets.length) box.lastChild.remove();
+  state.targets.forEach((target, i) => {
+    const row = box.children[i] || box.appendChild(document.createElement('li')), line = lightLine(target);
+    if (row.textContent !== line) row.textContent = line;
+  });
+}
+const news = lightNews({ read: () => screen === 'play' ? state.targets : null, say: changed => { el('light-say').textContent = changed.map(lightLine).join('. ') + '.'; } });
+let shownTurns = 0;
 function readout() {
   el('captured').textContent = litCount() + ' / ' + state.targets.length;
+  lightList();
+  // A counted turn shows: the count pulses once. The first time a plate goes over par, one line says how to look first.
+  if (mode !== 'free' && state.turns > shownTurns) {
+    const box = el('turns'); box.classList.remove('tick'); void box.offsetWidth; box.classList.add('tick');
+    if (!state.won) tickSound();
+    // Not on the opening plate: there nothing has said yet what a turn is.
+    if (mode === 'plates' && state.id > 1 && !state.won && state.turns > parInfo.par && turnRule() === 'move') coachLine('over', 'coachOver');
+  }
+  shownTurns = state.turns;
   const counts = { n: state.turns, par: parInfo.par }, none = mode === 'free' && t('freeNoPar');
   el('turns').replaceChildren(Object.assign(document.createElement('span'), { className: 'long', textContent: none || t('turns', counts) }),
     Object.assign(document.createElement('span'), { className: 'short', textContent: none || t('turnsShort', counts) }));
@@ -206,7 +274,7 @@ function readout() {
 const TOOL_ICON = {
   lamp: '<path d="M3 9h8v6H3zM11 12h6"/>', prism: '<path d="M10 6 18 20H2Z"/>', mirror: '<path d="M4 20 16 8"/><path d="M7 21 19 9" opacity=".45"/>',
   receiver: '<rect x="2" y="10" width="15" height="6" rx="3" transform="rotate(-38 9.5 13)"/><circle cx="15" cy="18" r="1.6"/>',
-  next: '<path d="M4 12h14M13 6l6 6-6 6"/>', colour: '<circle cx="12" cy="12" r="7"/>', remove: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
+  next: '<path d="M4 12h14M13 6l6 6-6 6"/>', colour: '<circle cx="12" cy="12" r="7"/><text x="12" y="16" text-anchor="middle"></text>', remove: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
 };
 const PLUS = '<path d="M20 2v6M17 5h6"/>';
 const TOOLS = [['lamp', 'addLamp'], ['prism', 'addPrism'], ['mirror', 'addMirror'], ['receiver', 'addReceiver'], ['next', 'nextPart'], ['colour', 'nextColour'], ['remove', 'removePart']];
@@ -219,6 +287,7 @@ el('free-tools').replaceChildren(...TOOLS.map(([id]) => {
   b.onclick = () => {
     audio.unlock();
     if (mode !== 'free' || screen !== 'play') return;
+    el('light-say').textContent = ''; // so the same words after another press are a change, and are read out again
     endCarry(); // a tool pressed while a part is carried (by keyboard, by another finger) ends the carry first
     if (id === 'next') free.next(); else if (id === 'colour') free.colour(); else if (id === 'remove') free.remove(); else free.add(id);
     freeChanged();
@@ -240,7 +309,10 @@ function tools() {
     const id = b.dataset.tool, word = TOOLS.find(([tool]) => tool === id)[1];
     b.disabled = id === 'next' ? free.items().length < 2 : id === 'colour' ? !(it && 'band' in it) : id === 'remove' ? !it : free.full(id);
     b.setAttribute('aria-label', id === 'colour' && it && 'band' in it ? `${t(word)}: ${colourWord(it.band)}` : t(word));
-    if (id === 'colour') b.querySelector('circle').style.fill = it && 'band' in it ? bandColour(it.band) : 'none';
+    if (id === 'colour') {
+      b.querySelector('circle').style.fill = it && 'band' in it ? bandColour(it.band) : 'none';
+      b.querySelector('text').textContent = marksOn() && it?.band >= 0 ? it.band + 1 : '';
+    }
   }
   if (screen === 'play') slider.disabled = !it;
 }
@@ -250,8 +322,10 @@ function freeChanged() {
   const now = performance.now();
   const lit = free.fresh();
   if (now >= nextTickSound && lit.length) { tone(lit[0], .35, .04); buzz(8); nextTickSound = now + 90; }
+  filmDue = trailsOn();
   redraw = true;
   syncDial(); nameDial(); readout(); tools();
+  news.moved();
 }
 const here = () => mode === 'free' ? free.value() : state.values[state.selected];
 
@@ -285,9 +359,10 @@ function markChips() {
   document.body.classList.toggle('teach-parts', controlsOf(level).length > 1 && !read(key + 'parts'));
 }
 function select(i) {
-  if (!state || screen !== 'play' || i === state.selected) return;
+  if (!state || state.won || screen !== 'play' || i === state.selected) return;
   settleTurn(); // a drag still waiting is counted before another part is chosen
   state.selected = i;
+  steering.rebase(); // a finger still on the bench turns the new part from where that part stands
   lastKeyTurn = -1e9; // moving another part is another turn
   if (controlsOf(level).length > 1) write(key + 'parts', '1');
   syncDial();
@@ -301,10 +376,10 @@ function dailySave() { const d = readJson(key + 'daily', null); return d && type
 // The daily run: how many days in a row today's bench was exposed, in its own key ({ last, run, best }); the daily's own
 // record is written as before and never read for the run (it cannot say when its bench was finished). Days are
 // the shared UTC day. A gap is never shown as a loss: a run that is not alive shows nothing, and the next bench starts one.
-// (streak.js holds the rules.) shownRun is the run on the result card: what storage held once the write was tried.
+// (streak.js holds the rules.)
 const storedRun = () => readRun(readJson(key + 'streak', null));
 const liveRun = () => runAlive(storedRun(), nowDay());
-let shownRun = 0;
+let card = null; // the exposed plate's result: what was decided when it was exposed (finishPlate), put in words by resultWords
 const runLine = n => n >= 1 ? t(n === 1 ? 'run1' : 'runN', { n }) : '';
 function open(next, nextMode = 'plates', day = nowDay()) {
   if (state) { endCarry(); turns.drop(); runEnd('quit'); }
@@ -313,22 +388,28 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   const was = mode;
   mode = nextMode;
   if (mode === 'daily') { benchDay = day; pastDay = day !== nowDay(); }
-  fx.sparks = []; fx.rings = []; fx.flash = 0;
+  fx.sparks = []; fx.rings = []; fx.sweeps = []; fx.flash = 0;
+  for (const id of glints) clearTimeout(id);
+  exposure.clear(); filmDue = trailsOn();
   if (mode === 'free') {
     // The free bench has no run: one event says it was opened, and with how many parts.
     if (was !== 'free') free.load(); // the layout as saved now, unless this page's last write of it failed (free.js)
-    if (was !== 'free') rec.event('free-bench', { parts: free.items().length, receivers: set.get('receivers') });
+    if (was !== 'free') rec.event('free-bench', { parts: free.items().length, receivers: set.get('receivers'), trails: set.get('trails') });
     ({ level, state, rules, dense } = free.view());
     parInfo = { par: 0 };
   } else {
     level = mode === 'daily' ? dailyLevel(benchDay) : LEVELS[next - 1];
     state = makeBench(level);
-    const parRule = mode === 'daily' && benchDay < PLAY_PAR_FROM ? solverPar : playPar;
-    parInfo = parRule(level, state.targets, state.start, level.answer);
+    const parRule = benchDay < PLAY_PAR_FROM ? solverPar : playPar;
+    parInfo = mode === 'daily' ? parRule(level, state.targets, state.start, level.answer) : platePar(level);
+    // The pars the result's row will ask for, worked out here and not in the frame that exposes the plate.
+    if (mode === 'plates') { const b = best(); LEVELS.forEach((plate, i) => atPar(plate, b[i + 1])); }
     retrace();
   }
-  reveal = 0;
+  reveal = 0; card = null;
   redraw = true;
+  hush(); shownTurns = 0;
+  if (mode === 'free') tell('free'); // a player who has been here needs no pointer to it
   aid.level(mode + ':' + state.id);
   ghost = aid.hinted && mode === 'plates' ? trace(level, level.answer) : null;
   if (el('share-text')) el('share-text').hidden = true;
@@ -338,9 +419,12 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   chips();
   texts();
   callControl();
+  // The second plate onwards, once: what the count beside "par" is.
+  if (mode === 'plates' && state.id > 1) coachLine('turn', 'coachTurn', false);
   audio.release();
   show('play');
   tools();
+  el('light-say').textContent = ''; news.reset(state.targets);
 }
 // A plate that moves something else than the plate before it says so: the dial's label pulses, and the line is read
 // aloud (2026-12-14: plate 7 turns the mirror, not the glass, and nothing told the player). Every plate is announced.
@@ -366,6 +450,9 @@ function setControl(i, position, source = 'key') {
   if (screen !== 'play' || state.won) return;
   advance(performance.now());
   if (state.won || !Number.isFinite(position)) return;
+  // A drag that waits is settled before anything but itself changes the bench: here the part still stands where the drag
+  // left it (review 3: Shift+arrow after a drag away and back counted two turns, and the reverse counted one).
+  if (turns.claim(source, i)) afterTurn();
   // A press that moves nothing (a still mouse button, a tap at the dial's end) neither starts the clock nor the run.
   if (state.values[i] === Math.max(0, Math.min(1, position))) return;
   const from = state.values[i];
@@ -395,9 +482,11 @@ function setControl(i, position, source = 'key') {
   // (2026-12-14, lab-b38c: the count showed the setting before this one until a frame came).
   for (const target of state.targets) { target.fed = fedNow(target, rules); target.lit = target.fed; if (!target.fed) target.charge = 0; }
   redraw = true;
+  if (source === 'key') steering.rebase(); // a finger still on the bench steers on from here
   syncDial();
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1 && state.values[0] < .3);
   readout();
+  news.moved();
 }
 // The bench and the daily can start between dial ticks. Keep that precision until the player moves to another tick.
 const dialTick = () => Math.round(here() * 1000);
@@ -422,7 +511,18 @@ function chord() {
   audio.tone(65.41 * 2, 2.2, .05, 'sine');
   list.forEach(f => { audio.tone(f, 2.4, .05, 'triangle'); audio.tone(f * 2, 1.4, .012, 'sine'); });
   window.splitlightChord = list;
+  return list;
 }
+// After the chord its notes run upward an octave higher, one by one: the light settling on the plate. The finished
+// spectrum runs all six colours twice as far. Timers, so a new bench can stop what has not sounded yet.
+let glints = [];
+function glint(list, finale) {
+  for (const id of glints) clearTimeout(id);
+  const run = finale ? [...PITCH, ...PITCH.map(f => f * 2)] : list;
+  glints = run.map((f, i) => setTimeout(() => audio.tone(f * 2, .5, finale ? .028 : .022, 'sine'), 140 + i * (finale ? 85 : 110)));
+}
+// A counted turn: one dry tick, low, so the count is heard as well as seen.
+const tickSound = () => audio.tone(180, .045, .028, 'triangle', -60);
 
 function pause() {
   if (screen !== 'play') return;
@@ -442,14 +542,15 @@ el('pause').onclick = pause;
 el('resume').onclick = resume;
 onLeave(pause);
 addEventListener('keydown', event => {
-  if (!isPauseKey(event) || event.repeat || screen === 'result') return;
+  // An open plate picker takes Escape for itself, and the pause card under it stays.
+  if (!isPauseKey(event) || event.repeat || screen === 'result' || el('picker').open) return;
   event.preventDefault();
   if (screen === 'paused') resume(); else pause();
 });
 function restart(n, nextMode = mode, day = benchDay) { open(n, nextMode, day); audio.unlock(); }
 el('again').onclick = () => restart(state.id, mode);
 // On the free bench the same button puts the first layout back.
-el('restart').onclick = () => { if (mode !== 'free') { restart(state.id, mode); return; } endCarry(); free.reset(); freeChanged(); resume(); };
+el('restart').onclick = () => { if (mode !== 'free') { restart(state.id, mode); return; } el('light-say').textContent = ''; endCarry(); free.reset(); exposure.clear(); freeChanged(); resume(); };
 el('free').onclick = () => restart(high, mode === 'free' ? 'plates' : 'free');
 el('first').onclick = () => restart(1, 'plates');
 el('daily').onclick = () => { if (screen === 'play' || screen === 'result') restart(high, mode === 'plates' ? 'daily' : 'plates', nowDay()); };
@@ -458,7 +559,14 @@ el('sound').onclick = () => {
   write(key + 'sound', audible ? 'on' : 'off');
   texts();
 };
-el('lang').onclick = () => { lang.setLang(lang.lang() === 'tr' ? 'en' : 'tr'); texts(); chips(); };
+el('lang').onclick = () => {
+  lang.setLang(lang.lang() === 'tr' ? 'en' : 'tr'); texts(); chips();
+  // The first plate's moving hint keeps a line of words for reduced motion, and the plate is read aloud once: both
+  // follow the language (they stayed in the language the page opened in).
+  const words = document.querySelector('.kit-hint .label'); if (words) words.textContent = t('hint');
+  lastWords = ''; callControl();
+  el('light-say').textContent = ''; // what it last said is in the language before; the list has it in this one
+};
 
 // ---------- a hint, then a way past (kit/stuck.js) ----------
 // After a minute on one plate a Hint button appears by the dial, after two a Skip button; both are always on the pause
@@ -483,6 +591,12 @@ const aid = stuck(el('aid'), {
   },
 });
 aid.buttons(el('aid-menu'));
+// Choose plate, beside them: from the middle of a plate to any plate reached. It only opens that plate. The plate left
+// behind ends as a restart ends it; nothing is exposed, skipped or counted.
+const pick = Object.assign(document.createElement('button'), { id: 'pick', type: 'button', onclick: openPicker });
+pick.setAttribute('aria-haspopup', 'dialog');
+el('aid-menu').append(pick);
+el('marks').onclick = () => { set.set('marks', marksOn() ? 'off' : 'on'); redraw = true; texts(); };
 el('share').onclick = shareResult;
 
 // ---------- input ----------
@@ -494,7 +608,7 @@ const turns = turnCounter({
   get: c => state.values[c], add: () => { state.turns++; }, won: () => state.won,
   put: (c, v) => { if (setValue(state, c, v)) { retrace(); for (const target of state.targets) { target.fed = fedNow(target, rules); target.lit = target.fed; if (!target.fed) target.charge = 0; } } },
 });
-const afterTurn = () => { redraw = true; if (state && mode !== 'free') { syncDial(); readout(); } };
+const afterTurn = () => { redraw = true; if (state && mode !== 'free') { syncDial(); readout(); news.moved(); } };
 const settleTurn = () => { if (turns.settle()) afterTurn(); };
 const openGesture = event => { turns.open(event.pointerId, turnRule() === 'release'); afterTurn(); };
 const closeGesture = event => { turns.close(event.pointerId); afterTurn(); };
@@ -531,6 +645,28 @@ for (const [id, step] of [['minus', -1], ['plus', 1]]) {
     setControl(state.selected, (tick + step) / 1000);
   };
 }
+// Keys from anywhere on the page: with nothing focused the arrows turn the chosen part (the dial takes the focus), Shift
+// makes a step ten ticks, and 1 to 9 choose a part. They count as the dial's own arrow keys do (a run of keys is a turn).
+// Each key that moves a part or chooses one, the dial's own included, first settles a waiting drag and ends a carry, then
+// acts. None acts on an exposed plate or under a card.
+addEventListener('keydown', event => {
+  if (screen !== 'play' || !state || state.won || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+  const at = document.activeElement, loose = !at || at === document.body || at === document.documentElement, dial = at === slider;
+  if (mode === 'plates' || mode === 'daily') {
+    const n = /^[1-9]$/.test(event.key) ? Number(event.key) : 0;
+    if (n && n <= controlsOf(level).length && controlsOf(level).length > 1 && (loose || dial)) { event.preventDefault(); select(n - 1); return; }
+  }
+  const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+  if (!DIAL_KEYS.has(event.key) || slider.disabled || !(dial || (loose && step))) return;
+  advance(performance.now()); // the light so far may have exposed the plate
+  if (state.won) { event.preventDefault(); return; }
+  interrupt();
+  if (dial && !(step && event.shiftKey)) return; // the browser moves the dial for this one
+  event.preventDefault();
+  if (!dial) slider.focus({ preventScroll: true });
+  const tick = Math.max(0, Math.min(1000, dialTick() + step * (event.shiftKey ? 10 : 1)));
+  if (tick !== dialTick()) setControl(state.selected, tick / 1000);
+});
 canvas.style.touchAction = 'none';
 let mouseX = null;
 // A tap on a part chooses it; a drag anywhere on the bench moves the chosen part.
@@ -614,6 +750,11 @@ const help = hint(document.querySelector('.cue'), {
   label: t('hint'),
 });
 
+// The page moves the focus itself (Next on a result, the dial on a new plate). After a touch or a click that focus
+// shows no ring (style.css .by-pointer); any key but a modifier brings the ring back.
+addEventListener('pointerdown', () => document.body.classList.add('by-pointer'), true);
+addEventListener('keydown', event => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) document.body.classList.remove('by-pointer'); }, true);
+
 // ---------- drawing ----------
 new ResizeObserver(() => { redraw = true; }).observe(canvas);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -626,23 +767,29 @@ function paint(time) {
   // The part the dial moves is ringed whenever the bench holds more than one part, so a lone mirror beside a fixed
   // prism reads as the thing to turn.
   const selectedPart = mode === 'free' ? -1 : controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
-  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted, turns.before());
+  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted, turns.before(), marksOn());
+  if (trailsOn()) {
+    if (filmDue) { exposure.expose(dense, w, h); filmDue = false; }
+    exposure.draw(ctx, time);
+  }
   if (mode === 'free') free.overlay(ctx);
   if (fxLive()) effects(ctx, fx);
   redraw = false;
 }
 const moving = () => state.targets.some(target => target.swing) && state.started && !state.won;
+const fading = () => trailsOn() && exposure.live();
 const glowing = () => fxLive() || state.won || !!ghost || state.targets.some(target => target.fed) || level.parts.some(p => p.kind === 'grating');
 
 // ---------- results and sharing ----------
 const turnWords = n => t(n === 1 ? 'turn1' : 'turnN', { n });
 function finishPlate() {
   turns.settle();
+  hush();
   // A plate whose parts left their start took at least one turn, whatever counted it: a best is never 0.
   if (state.turns < 1 && state.values.some((v, c) => v !== state.start[c])) state.turns = 1;
   rec.event('plate-exposed', { level: state.id, mode, seconds: Math.round(state.elapsed * 10) / 10, turns: state.turns, par: parInfo.par });
-  let saved = true, wasDark = false;
-  shownRun = liveRun();
+  let saved = true, wasDark = false, hadBest = 0, keptBest = 0, run = 0;
+  if (mode === 'daily') run = liveRun();
   if (mode === 'daily' && !pastDay) {
     const was = dailySave();
     const mine = { day: benchDay, turns: state.turns, par: parInfo.par, seconds: Math.round(state.elapsed * 10) / 10 };
@@ -658,7 +805,7 @@ function finishPlate() {
       // no credit. When the run cannot be written the card shows the run as storage holds it and says the progress is
       // this session's.
       const done = saveDaily({ run: () => readJson(key + 'streak', null), putDaily: v => writeJson(key + 'daily', v), putRun: v => writeJson(key + 'streak', v) }, keep, benchDay, nowDay());
-      shownRun = runAlive(done.run, nowDay());
+      run = runAlive(done.run, nowDay());
       saved = done.saved;
     }
   } else if (mode !== 'daily') {
@@ -666,76 +813,123 @@ function finishPlate() {
     saved = write(key + 'plate', high);
     const skipped = readJson(key + 'skipped', []);
     const b = best();
+    hadBest = b[state.id] > 0 ? b[state.id] : 0;
     // Check before removing the skip. Otherwise the last gap looks like a replay.
     wasDark = !exposedPlate(state.id, b, skipped);
     if (Array.isArray(skipped) && skipped.includes(state.id)) writeJson(key + 'skipped', skipped.filter(n => n !== state.id));
     // Every write the campaign needs counts: a lost best or a lost finish is a session-only result too (2026-12-07 review).
-    if (!(b[state.id] > 0 && b[state.id] <= state.turns)) { b[state.id] = state.turns; saved = writeJson(key + 'best', b) && saved; }
+    if (!(hadBest && hadBest <= state.turns)) saved = writeJson(key + 'best', { ...best(), [state.id]: state.turns }) && saved;
+    keptBest = best()[state.id] > 0 ? best()[state.id] : 0; // read back: only a best that storage holds is announced
     if (state.id === COUNT) saved = write(key + 'done', '1') && saved;
   }
   runEnd('won');
-  const secs = (Math.round(state.elapsed * 10) / 10).toFixed(1);
-  let line = t('resultLine', { turns: turnWords(state.turns), par: parInfo.par, secs });
-  if (state.turns <= parInfo.par) line += ' · ' + t('atPar');
-  if (aid.hinted && mode === 'plates') line += ' · ' + t('withHint');
-  const parts = [line + '.'];
-  const ds = dailySave(), bestToday = ds?.day === benchDay ? ds.turns : undefined;
-  if (mode === 'daily' && bestToday < state.turns) parts.push(t('dailyBest', { turns: turnWords(bestToday) }));
-  if (!saved) parts.push(t('savedSession'));
-  el('result-line').textContent = parts.join(' ');
-  chord();
+  const notes = chord();
   for (const target of state.targets) spark(target, 30, 120);
   if (!reducedMotion.matches) fx.flash = 1;
-  buzz([20, 50, 35]);
   // The last dark plate completes the spectrum wherever it stands (2026-12-15: only plate 18 could).
   const finale = mode === 'plates' && (state.id === COUNT || wasDark && high === COUNT && Number.isFinite(best()[COUNT]) && !firstDark());
   const dark = finale ? firstDark() : 0;
-  pips(finale);
-  if (mode === 'daily' && !pastDay) { el('teaser').textContent = runLine(shownRun); el('optics').textContent = ''; }
-  el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
-  el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
+  // The closing moment: the spectrum runs round the rail from each receiver (twice round, and wider, when the last
+  // plate is done), and the chord's notes follow one by one. All inside the 1.4 s the bench already holds before the result.
+  const whole = finale && !dark;
+  if (!reducedMotion.matches) state.targets.forEach((target, i) => { fx.sweeps.push({ at: target.angle, age: -i * .08, wide: whole }); if (whole) fx.sweeps.push({ at: target.angle + Math.PI, age: -.3 - i * .08, wide: true }); });
+  glint(notes, whole);
+  buzz(whole ? [20, 50, 35, 50, 60] : [20, 50, 35]);
+  const ds = dailySave();
+  card = {
+    saved, hadBest, keptBest, finale, dark, whole, run,
+    hinted: aid.hinted && mode === 'plates',
+    bestToday: mode === 'daily' && ds?.day === benchDay && ds.turns < state.turns ? ds.turns : 0,
+    // A run of one day also says what the next bench does to it (the run's one introduction). Only when the stored run
+    // holds today: after a lost write the run shown is yesterday's, and the next bench starts at 1.
+    runNext: run === 1 && storedRun()?.last === nowDay(),
+    // Once, after the third plate or a later one: where the free bench is (the fan and the bounce are both known by then).
+    freeNew: mode === 'plates' && !finale && state.id >= 3 && !told().free,
+  };
+  if (card.freeNew) unsaid = { id: 'free', on: 'result' };
+  resultWords();
+  optics(); // the daily's line goes from the bench to the result
+  // The daily's result says when the next bench comes (kit/tomorrow.js: one quiet line, no countdown).
+  tomorrow('#result', { on: mode === 'daily' && !pastDay, zone: 'utc', day: benchDay, lang: lang.lang });
   el('next').onclick = () => restart(mode === 'daily' ? high : finale ? dark || 1 : state.id + 1, 'plates');
   el('share').hidden = mode !== 'daily';
   el('again').hidden = mode === 'daily';
   slider.disabled = true;
   document.body.classList.remove('guide');
 }
+// The result in words, from what finishPlate decided. Also run by texts(), so a language switch while the exposed plate
+// waits for its result reaches every line of it. It writes nothing to storage.
+function resultWords() {
+  const secs = (Math.round(state.elapsed * 10) / 10).toFixed(1), { hadBest, keptBest, finale, dark, whole } = card;
+  let line = t('resultLine', { turns: turnWords(state.turns), par: parInfo.par, secs });
+  if (state.turns <= parInfo.par) line += ' · ' + t('atPar');
+  if (card.hinted) line += ' · ' + t('withHint');
+  // A plate played before: a better count says so, and otherwise the count that storage holds is named when it is another.
+  if (hadBest && state.turns < hadBest && keptBest === state.turns) line += ' · ' + t('newBest');
+  const parts = [line + '.'];
+  if (hadBest && keptBest && keptBest !== state.turns) parts.push(t('bestLine', { turns: turnWords(keptBest) }));
+  if (card.bestToday) parts.push(t('dailyBest', { turns: turnWords(card.bestToday) }));
+  if (!card.saved) parts.push(t('savedSession'));
+  el('result-line').textContent = parts.join(' ');
+  const gold = pips(finale);
+  // With every plate exposed the row's next goal is named: how many are at par.
+  if (whole) el('teaser').textContent = gold === COUNT ? t('parAll') : t('parCount', { p: gold, of: COUNT });
+  if (mode === 'daily' && !pastDay) el('teaser').textContent = runLine(card.run) + (card.runNext ? ' · ' + t('runNext') : '');
+  if (card.freeNew) el('teaser').textContent = t('freeNew');
+  el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
+  el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
+}
+// A plate's par by the play rule (solver.js), worked out once a plate.
+const pars = new Map();
+function platePar(plate) {
+  if (!pars.has(plate)) { const bench = makeBench(plate); pars.set(plate, playPar(plate, bench.targets, bench.start, plate.answer)); }
+  return pars.get(plate);
+}
+// At par: 1 turn always is, more turns than parts never is, and only between those is the plate's own par needed.
+const atPar = (plate, turns) => Number.isFinite(turns) && (turns <= 1 || (turns <= controlsOf(plate).length && turns <= platePar(plate).par));
 const exposedPlate = (n, b = best(), skipped = readJson(key + 'skipped', [])) => Number.isFinite(b[n]) || (n < high && !(Array.isArray(skipped) && skipped.includes(n)));
 // After the last plate: the first plate still dark, or 0. "Spectrum complete" used to show with plates dark and no way back
 // to them but the whole row again (2026-12-15 playtest).
 const firstDark = () => { for (let n = 1; n < COUNT; n++) if (!exposedPlate(n)) return n; return 0; };
+// Every plate as the player's saves have it now: exposed, at par, the one on screen.
+function plateMarks() {
+  const b = best(), skipped = readJson(key + 'skipped', []);
+  return LEVELS.map((plate, i) => {
+    const n = i + 1, at = atPar(plate, b[n]), done = exposedPlate(n, b, skipped);
+    return { n, plate, at, done, look: (at ? 'gold' : done ? 'lit' : '') + (n === state.id ? ' now' : '') };
+  });
+}
 // The plates as a row of pips on the result card: lit when exposed, gold at par, ringed for the one just played.
 function pips(finale) {
   const row = el('pips');
   el('choose').hidden = mode === 'daily';
-  if (mode === 'daily') { el('teaser').textContent = ''; return; }
-  const b = best(), skipped = readJson(key + 'skipped', []);
-  row.replaceChildren();
-  el('plates').replaceChildren();
-  let lit = 0, gold = 0;
-  LEVELS.forEach((plate, i) => {
-    const n = i + 1, turns = b[n], at = Number.isFinite(turns) && turns <= controlsOf(plate).length;
-    const done = exposedPlate(n, b, skipped);
-    if (done) lit++; if (at) gold++;
-    const pip = document.createElement('i');
-    pip.className = (at ? 'gold' : done ? 'lit' : '') + (n === state.id ? ' now' : '');
-    row.append(pip);
+  if (mode === 'daily') { el('teaser').textContent = ''; return 0; }
+  const marks = plateMarks(), gold = marks.filter(m => m.at).length;
+  row.replaceChildren(...marks.map(m => Object.assign(document.createElement('i'), { className: m.look })));
+  row.setAttribute('aria-label', t('pips', { n: marks.filter(m => m.done).length, of: COUNT, p: gold }));
+  const next = LEVELS[state.id];
+  el('teaser').textContent = next && !finale ? t('teaser', { name: t(next.key) }) : '';
+  return gold;
+}
+// The plate picker, from the result and from a plate's pause card. Filled each time it opens, so a best, a skip or a
+// plate reached in another tab is there too.
+function openPicker() {
+  high = Math.max(high, lastPlate());
+  el('plates').replaceChildren(...plateMarks().map(({ n, plate, at, done, look }) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = n;
     button.disabled = n > high;
-    button.className = pip.className;
+    button.className = look;
     if (n === state.id) button.setAttribute('aria-current', 'true');
     const status = done ? t('exposed') + (at ? ', ' + t('atPar') : '') : t('dark');
     button.setAttribute('aria-label', `${n}. ${t(plate.key)}, ${status}`);
     button.onclick = () => { el('picker').close(); restart(n, 'plates'); };
-    el('plates').append(button);
-  });
-  row.setAttribute('aria-label', t('pips', { n: lit, of: COUNT, p: gold }));
-  const next = LEVELS[state.id];
-  el('teaser').textContent = next && !finale ? t('teaser', { name: t(next.key) }) : '';
+    return button;
+  }));
+  el('picker').showModal();
 }
-el('choose').onclick = () => el('picker').showModal();
+el('choose').onclick = openPicker;
 // The day's kept run when there is one (its turns and its seconds together), else the run on screen. A worse replay of
 // the daily used to share the best run's turns with the replay's seconds.
 function shared() {
@@ -803,8 +997,10 @@ function advance(now) {
   }
   aid.tick(Math.min(dt, 1)); // play time on this plate, for the hint and the skip; a stalled tab adds a second at most
   if (!state.started) return;
-  const before = state.targets.map(target => target.fed).join() + state.charge;
+  const before = state.targets.map(target => target.fed).join() + state.charge, charging = state.charge > 0;
   exposeFor(state, rules, dt);
+  // Every receiver has its light and the plate begins to charge: a tone that rises for as long as the charge takes.
+  if (!charging && state.charge > 0 && now >= nextChargeSound) { audio.tone(196, .42, .035, 'sine', 196); nextChargeSound = now + 600; }
   if (before !== state.targets.map(target => target.fed).join() + state.charge) { redraw = true; readout(); }
   if (state.won) finishPlate();
 }
@@ -813,7 +1009,10 @@ function frame(now) {
   stepFx(Math.min(.05, Math.max(0, (now - fxLast) / 1000))); fxLast = now;
   advance(now);
   // With reduced motion the bench is drawn at a fixed time, so a still bench is painted only when something changed.
-  if (redraw || moving() || (!reducedMotion.matches && glowing())) paint(now / 1000);
+  // The film of Long exposure fades there too, or its light would stay until the next change.
+  if (redraw || moving() || fading() || (!reducedMotion.matches && glowing())) paint(now / 1000);
+  // A line shown once is spent when a frame has it on screen.
+  if (unsaid && screen === unsaid.on) { tell(unsaid.id); unsaid = null; }
   requestAnimationFrame(frame);
 }
 // Recording can be switched off at the notice or on the pause card.
@@ -825,9 +1024,9 @@ const asked = new URLSearchParams(location.search), labPlate = asked.get('labRun
 open(Number.isInteger(labPlate) && labPlate >= 1 && labPlate <= COUNT ? labPlate : high, asked.has('free') ? 'free' : asked.has('daily') ? 'daily' : 'plates', today);
 paint(0);
 window.splitlightState = () => ({
-  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: here(), free: mode === 'free' ? { items: free.items(), selected: free.index() } : undefined, values: state.values.slice(), selected: state.selected,
+  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: here(), free: mode === 'free' ? { items: free.items(), selected: free.index(), film: exposure.count(), fading: fading() } : undefined, values: state.values.slice(), selected: state.selected,
   elapsed: state.elapsed, started: state.started, won: state.won, screen, sound: audible, turns: state.turns, par: parInfo.par, charge: state.charge,
-  hinted: aid.hinted, plates: set.get('plates'), look,
+  hinted: aid.hinted, plates: set.get('plates'), look, sweeps: fx.sweeps.length,
   targets: state.targets.map(target => ({ ...target })),
 });
 // For checks and the bots' page runs: the answer the receivers were placed from.

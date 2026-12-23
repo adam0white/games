@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { haulAdapter as game } from './haul-adapter.mjs';
+import { RoomClock } from './budget.mjs';
 import { POOL } from './arena-config.mjs';
 
 const GRACE_MS = 12_000, HEARTBEAT_MS = 12_000, WATCHDOG_MS = 120_000;
@@ -17,6 +18,8 @@ export class ArenaMatch extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.saved = ctx.storage.kv.get('match');
+    // The ladder already admitted both seats. This object never rematches.
+    this.clock = new RoomClock(this);
     this.peers = [null, null];
     this.missingSince = [null, null];
     this.remaining = [GRACE_MS, GRACE_MS];
@@ -76,6 +79,8 @@ export class ArenaMatch extends DurableObject {
     ws.accept();
     const peer = { ws, heard: now, bucket: this.buckets[seat] ??= { refill: now, tokens: 20 } };
     this.peers[seat] = peer;
+    // Standard sockets also hold the match awake while waiting for a peer.
+    this.clock.start();
     if (previous) previous.ws.close(4001, 'seat replaced');
     ws.addEventListener('message', e => this.message(seat, peer, e.data));
     ws.addEventListener('close', () => this.drop(seat, peer));
@@ -161,6 +166,7 @@ export class ArenaMatch extends DurableObject {
   drop(seat, peer) {
     if (this.peers[seat] !== peer) return;
     this.peers[seat] = null;
+    if (this.saved.phase !== 'running' && !this.peers.some(Boolean)) this.clock.stop();
     if (this.saved.phase === 'running') {
       this.missingSince[seat] = Date.now();
       this.notifyAbsence(seat, this.missingSince[seat]);
@@ -231,6 +237,7 @@ export class ArenaMatch extends DurableObject {
     }
     this.pendingResult = null;
     clearInterval(this.timer);
+    if (!this.peers.some(Boolean)) this.clock.stop();
     if (this.saved.result.reason === 'horn') this.broadcast();
     this.requestDelivery();
   }

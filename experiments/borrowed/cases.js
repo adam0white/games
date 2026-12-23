@@ -11,7 +11,7 @@
 import { gradient } from '../kit/curve.js';
 import { visitMemory } from './visit.js';
 import { CHAPTERS, LIFE, years, newRun, nextChapter, guess, consistent, tileOf,
-  SPEED, LOCK_ABILITY, COST, SHOW, solvePuzzle } from './sim.js';
+  SPEED, LOCK_ABILITY, COST, showCost, solvePuzzle } from './sim.js';
 
 export const CASES = 12; // the book; after case 12 Play replays the case with the fewest stars
 export const PER_CHAPTER = 45; // the classic candle is 135 years for three chapters
@@ -63,8 +63,8 @@ export function proofRoute(s) {
       const z = p.puzzle;
       const next = [...known];
       p.dims.forEach(d => { next[d] = s.faces[s.answer][d]; });
-      // A Reveal is a legal five-year expense if these photographs cannot yet be deduced.
-      const reveal = z && solvePuzzle(s.faces, known, z, seals) < 0 ? SHOW : 0;
+      // A Reveal is a legal expense, at the run's own price, if these photographs cannot yet be deduced.
+      const reveal = z && solvePuzzle(s.faces, known, z, seals) < 0 ? showCost(s) : 0;
       const seal = z?.frags[z.liar].seal;
       const travel = Math.hypot(from.x - p.x, from.y - p.y) / SPEED * s.burn;
       const price = COST[LOCK_ABILITY[p.lock]] ?? 0;
@@ -76,6 +76,31 @@ export function proofRoute(s) {
   return best;
 }
 
+// The reference route, replayed on the original deal with the run's own Reveal price: walking, abilities and any
+// Reveal a proof needs are paid as a player pays them. Returns the finished copy; the player's run is not touched.
+function replayRoute(s) {
+  // Copies: the replay must not touch the player's run, whose order, lies and plan it shares otherwise.
+  const fresh = newRun(s.seed, structuredClone({ ...s.opts, order: s.order, lies: s.lies, plan: s.plan ?? undefined, show: s.show }));
+  do {
+    for (const lock of proofRoute(fresh).locks) {
+      const spot = fresh.spots.find(p => p.lock === lock);
+      if (!spot.taken) visitMemory(fresh, spot);
+    }
+    const [face] = consistent(fresh.faces, fresh.known);
+    guess(fresh, face);
+  } while (nextChapter(fresh));
+  return fresh;
+}
+// "Today's sure route": the years the reference route keeps on this deal, or null when it does not prove every self.
+// For the Daily end card; it sets no star and no score.
+const routeByRun = new WeakMap();
+export function referenceYears(s) {
+  if (routeByRun.has(s)) return routeByRun.get(s);
+  let out = null;
+  try { const fresh = replayRoute(s); if (solvedRun(fresh)) out = years(fresh); } catch { /* no number is shown */ }
+  routeByRun.set(s, out);
+  return out;
+}
 const targetsByRun = new WeakMap();
 export function starTargets(s) {
   if (targetsByRun.has(s)) return targetsByRun.get(s);
@@ -85,16 +110,7 @@ export function starTargets(s) {
   // Regenerate from the original deal, including for checkpoints. What the player did never sets their par.
   let targets = standard;
   try {
-    // Copies: the replay must not touch the player's run, whose order, lies and plan it shares otherwise.
-    const fresh = newRun(s.seed, structuredClone({ ...s.opts, order: s.order, lies: s.lies, plan: s.plan }));
-    do {
-      for (const lock of proofRoute(fresh).locks) {
-        const spot = fresh.spots.find(p => p.lock === lock);
-        if (!spot.taken) visitMemory(fresh, spot);
-      }
-      const [face] = consistent(fresh.faces, fresh.known);
-      guess(fresh, face);
-    } while (nextChapter(fresh));
+    const fresh = replayRoute(s);
     // A reference route that fails to prove every self keeps the standard goals.
     if (solvedRun(fresh) && years(fresh) > 1) {
       const three = Math.min(standard[1], years(fresh));
@@ -111,11 +127,22 @@ export function starsOf(s) {
   if (!solvedRun(s)) return 0;
   return 1 + starTargets(s).filter(target => years(s) >= target).length;
 }
-// The next case Play deals: the first unsolved one; when all are solved, the lowest with fewer than three stars,
-// else the last.
+// A clean proof: the case solved with no Reveal and no wrong photo tap. It earns a wax seal beside the stars; no
+// price, star or score depends on it. Without the photograph puzzles (?lies=0) there is nothing to prove, so no seal.
+export const cleanRun = s => solvedRun(s) && s.lies && s.puzzles.shown === 0 && s.puzzles.wrong === 0;
+// The next case Play deals: the first unsolved one; when all are solved, the lowest with fewer than three stars;
+// with three stars everywhere, the lowest without a seal (book.clean, absent in older saves); else the last.
 export function nextCase(book) {
-  const stars = book?.stars ?? {};
+  const stars = book?.stars ?? {}, clean = book?.clean ?? {};
   for (let n = 1; n <= CASES; n++) if (!stars[n]) return n;
   for (let n = 1; n <= CASES; n++) if (stars[n] < 3) return n;
+  for (let n = 1; n <= CASES; n++) if (!clean[n]) return n;
   return CASES;
+}
+// 'cases' while a case lacks three stars, 'seals' while only seals are left, 'done' when nothing is.
+export function bookState(book) {
+  const stars = book?.stars ?? {}, clean = book?.clean ?? {};
+  for (let n = 1; n <= CASES; n++) if (!(stars[n] >= 3)) return 'cases';
+  for (let n = 1; n <= CASES; n++) if (!clean[n]) return 'seals';
+  return 'done';
 }

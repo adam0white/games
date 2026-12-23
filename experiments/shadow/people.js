@@ -43,12 +43,17 @@ export function* situations() {
 }
 
 const ACT = { s: 'stay', c: 'copy', w: 'wish', h: 'shade' }, VERDICT = { a: 'assented', r: 'refused', d: 'deferred', m: 'modified' };
-const READY = new Map(Object.entries(TABLE).map(([k, hit]) => {
+// A search asks this hundreds of thousands of times, so the answers are found by number and not by the text key.
+const PLAN = { copy: 0, stay: 1, wish: 2 };
+const spot = s => ((((((s.bond * 5 + s.pat) * 3 + PLAN[s.plan]) * 2 + +s.copy) * 2 + +s.glare) * 2 + +s.wish) * 2 + +s.shade) * 2 + +s.lit;
+const READY = [];
+for (const s of situations()) {
+  const hit = TABLE[keyOf(s)]; if (!hit) continue;
   const [a, v, reason] = hit.split('|');
-  return [k, Object.freeze({ action: ACT[a], verdict: VERDICT[v], reason })];
-}));
+  READY[spot(s)] = Object.freeze({ action: ACT[a], verdict: VERDICT[v], reason });
+}
 export function answer(sit) {
-  const hit = READY.get(keyOf(sit));
+  const hit = READY[spot(sit)];
   if (!hit) throw new Error('No HF answer for ' + keyOf(sit));
   return hit;
 }

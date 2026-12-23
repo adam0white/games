@@ -1,15 +1,31 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setTelemetryOff, TELEMETRY_NOTICE, telemetryNotice, telemetryToggle } from '../src/telemetry.ts';
 
-const { claim } = vi.hoisted(() => ({ claim: vi.fn() }));
+const { claim, check } = vi.hoisted(() => ({ claim: vi.fn(), check: vi.fn() }));
+let intersect: (visible: boolean) => void;
 vi.mock('@adam0white/lab-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@adam0white/lab-client')>()),
   claimLabNotice: claim,
+  checkLabNotice: check,
 }));
 beforeEach(() => {
+  check.mockReset().mockResolvedValue(true);
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+        intersect = (visible) => callback([{ isIntersecting: visible, intersectionRatio: Number(visible) }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
   claim.mockReset().mockResolvedValue(true);
 });
 afterEach(() => {
+  window.dispatchEvent(new Event('pagehide'));
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   document.body.replaceChildren();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -21,6 +37,102 @@ function memoryStorage() {
     setItem: (key: string, value: string) => void data.set(key, value),
   };
 }
+it('counts four uninterrupted foreground seconds on screen and retries after navigation', async () => {
+  const storage = memoryStorage();
+  const key = 'hf-lab:once:telemetry-notice-v1';
+  const mount = async () => {
+    const node = telemetryNotice(storage);
+    if (!node) throw Error('Missing disclosure');
+    expect(storage.getItem(key)).toBeNull();
+    await vi.waitFor(() => expect(node.style.visibility).toBe('visible'));
+    document.body.append(node);
+    return node;
+  };
+  const first = await mount();
+  vi.useFakeTimers();
+  vi.advanceTimersByTime(5000);
+  document.body.click();
+  vi.advanceTimersByTime(20);
+  expect(first.isConnected).toBe(true);
+  intersect(true);
+  vi.advanceTimersByTime(2000);
+  window.dispatchEvent(new Event('pagehide'));
+  first.remove();
+  vi.useRealTimers();
+  await mount();
+  vi.useFakeTimers();
+  intersect(true);
+  vi.advanceTimersByTime(3000);
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  document.dispatchEvent(new Event('visibilitychange'));
+  vi.advanceTimersByTime(5000);
+  visibility.mockReturnValue('visible');
+  document.dispatchEvent(new Event('visibilitychange'));
+  vi.advanceTimersByTime(3000);
+  intersect(false);
+  vi.advanceTimersByTime(5000);
+  intersect(true);
+  vi.advanceTimersByTime(3999);
+  expect(storage.getItem(key)).toBeNull();
+  expect(claim).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(storage.getItem(key)).toBe('1');
+  expect(claim).toHaveBeenCalledOnce();
+});
+
+it('resumes the display interval after a cached navigation', async () => {
+  const storage = memoryStorage();
+  const node = telemetryNotice(storage);
+  if (!node) throw Error('Missing disclosure');
+  document.body.append(node);
+  await vi.waitFor(() => expect(node.style.visibility).toBe('visible'));
+  vi.useFakeTimers();
+  intersect(true);
+  vi.advanceTimersByTime(3000);
+  window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+  vi.advanceTimersByTime(5000);
+  expect(claim).not.toHaveBeenCalled();
+  window.dispatchEvent(new Event('pageshow'));
+  vi.advanceTimersByTime(4000);
+  expect(claim).toHaveBeenCalledOnce();
+});
+
+it('refreshes Recording on preference, storage and focus until the sheet closes', async () => {
+  let on = false;
+  const read = vi.fn(() => on);
+  const label = telemetryToggle({
+    get telemetryOn() {
+      return read();
+    },
+  });
+  const input = label.querySelector('input');
+  if (!input) throw Error('Missing recording switch');
+  const sheet = document.createElement('dialog');
+  sheet.append(label);
+  document.body.append(sheet);
+  sheet.showModal();
+  for (const event of ['hf-lab-preference', 'storage', 'focus']) {
+    on = !on;
+    window.dispatchEvent(new Event(event));
+    expect(input.checked).toBe(on);
+  }
+  sheet.close();
+  read.mockClear();
+  for (const event of ['hf-lab-preference', 'storage', 'focus']) window.dispatchEvent(new Event(event));
+  expect(read).not.toHaveBeenCalled();
+  const custom = telemetryToggle({
+    get telemetryOn() {
+      return read();
+    },
+  });
+  document.body.append(custom);
+  custom.remove();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  read.mockClear();
+  window.dispatchEvent(new Event('focus'));
+  expect(read).not.toHaveBeenCalled();
+});
+
 it('shows one compact disclosure without another control and retains Recording off', async () => {
   const storage = memoryStorage();
   const notice = telemetryNotice(storage);
@@ -40,6 +152,7 @@ it('shows one compact disclosure without another control and retains Recording o
       on = !off;
     },
   });
+  document.body.append(label);
   const input = label.querySelector('input');
   expect(input?.checked).toBe(true);
   if (input) {
@@ -49,9 +162,9 @@ it('shows one compact disclosure without another control and retains Recording o
   expect(on).toBe(false);
   expect(input?.checked).toBe(false);
 });
-it('removes the same mounted node when the asynchronous shared claim is already taken', async () => {
+it('removes the same mounted node when the shared notice was already seen', async () => {
   let reply: ((show: boolean) => void) | undefined;
-  claim.mockImplementation(
+  check.mockImplementation(
     () =>
       new Promise<boolean>((resolve) => {
         reply = resolve;
@@ -66,8 +179,8 @@ it('removes the same mounted node when the asynchronous shared claim is already 
   await vi.waitFor(() => expect(notice.isConnected).toBe(false));
   expect(document.querySelector('.lk-telemetry-notice')).toBeNull();
 });
-it('keeps the same readable node and once-origin fallback if the central claim fails', async () => {
-  claim.mockRejectedValue(new Error('Blocked frame'));
+it('keeps the same readable node and once-origin fallback if the central check fails', async () => {
+  check.mockRejectedValue(new Error('Blocked frame'));
   const storage = memoryStorage();
   const notice = telemetryNotice(storage);
   if (!notice) throw Error('Missing fallback disclosure');
@@ -98,8 +211,10 @@ it('lets clicks reach controls first and leaves on a click after it has been see
   control.click();
   await new Promise(requestAnimationFrame);
   expect(notice.isConnected).toBe(true);
-  const now = performance.now();
-  vi.spyOn(performance, 'now').mockReturnValue(now + 4000);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  intersect(true);
+  vi.advanceTimersByTime(4000);
+  vi.useRealTimers();
   control.click();
   expect(notice.isConnected).toBe(true);
   await new Promise(requestAnimationFrame);

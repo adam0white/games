@@ -720,7 +720,7 @@ function measureModal(state, spec) {
   return state.match;
 }
 
-function tickModal(state, drive) {
+function tickModal(state, drive, span) {
   const spec = state.spec;
   if (state.won || state.failed) return state;
   state.frames++;
@@ -734,11 +734,19 @@ function tickModal(state, drive) {
   // A stiff plate's tone bends upward as it grows (a hardening spring): the loud branch is caught
   // only by sliding up into it from below. A jump onto the pitch lands on the quiet branch.
   if (spec.stiff) {
-    const jump = state.lastDrive === null ? 1 : Math.abs(drive - state.lastDrive);
+    // `span`: the ticks the change of pitch took. A slow page runs several ticks a frame and sees the finger once, so a
+    // drag's step is judged by its speed per tick; a press or a key is a jump whatever the frame rate (span 1).
+    // The last step of a flick is short because the finger stopped inside the frame: after a step that was too fast, a
+    // slow page's next one does not catch either. `flicked` counts down over a still frame and a half, so the next frame's
+    // step finds it set and a slide begun after a rest does not. At span 1 none of this applies: the rule is jump <= 0.06.
+    const reach = 0.06 * span;
+    const jump = state.lastDrive === null ? Infinity : Math.abs(drive - state.lastDrive);
     const below = drive < spec.target - 0.035;
     const band = drive >= spec.target - 0.1 && drive <= spec.target + 0.03;
-    if (!band || jump > 0.06) state.caught = false;
-    if (band && jump <= 0.06 && state.lastDrive !== null && state.lastDrive < spec.target - 0.035 && !below) state.caught = true;
+    if (!band || jump > reach) state.caught = false;
+    if (band && jump <= reach && !(span > 1 && state.flicked > 0) && state.lastDrive !== null && state.lastDrive < spec.target - 0.035 && !below) state.caught = true;
+    if (jump > 0) state.flicked = span > 1 && jump > reach ? 1.5 * span : 0;
+    else if (state.flicked > 0) state.flicked--;
   }
   state.lastDrive = drive;
   if (state.lastStirDrive === null) state.lastStirDrive = drive;
@@ -834,9 +842,15 @@ function tickModal(state, drive) {
   return state;
 }
 
-export function tick(state, drive = null) {
+// The span to give `tick` for a change of pitch seen after a frame of `seconds`. Frames up to 25 ms keep span 1: a 60 Hz page
+// runs 0, 1 or 2 ticks a frame (its time stamps are rounded), so the number of ticks does not tell a slow page.
+export function changeSpan(dragged, seconds) {
+  return dragged && seconds > 1 / 40 ? seconds * 60 : 1;
+}
+
+export function tick(state, drive = null, span = 1) {
   if (state.spec?.kind === 'classic' || !state.spec) return tickClassic(state, drive);
-  return tickModal(state, drive);
+  return tickModal(state, drive, span);
 }
 
 // Display only. A neighbouring mode can leave almost no salt on the engraved lines.
@@ -899,8 +913,13 @@ export function marks(spec) {
 }
 
 // Free play: any shape, any pitch, the bow where you put it.
-export function freeSpec(shape) {
-  return { kind: 'modal', free: true, shape, mode: SHAPES[shape].modes[0].id, target: 0, threshold: 2, hold: 1, id: 'free-' + shape, level: 0, handle: null };
+// With `held` (a place on the tuner, 2026-12-22) the plate keeps that tone sounding as a second tone: salt rests only
+// where both tones are still, as on the Duet plate.
+export function freeSpec(shape, held = null) {
+  const spec = { kind: 'modal', free: true, shape, mode: SHAPES[shape].modes[0].id, target: 0, threshold: 2, hold: 1, id: 'free-' + shape, level: 0, handle: null };
+  if (held === null) return spec;
+  const droneDrive = Math.round(Math.max(0, Math.min(1, held)) * 1000) / 1000;
+  return { ...spec, drone: 'held', droneDrive, id: 'free-' + shape + '-' + droneDrive };
 }
 
 // The daily figure: a shape and one of its modes, chosen by the date, the same for everyone.
@@ -928,8 +947,8 @@ export const POOL_STEPS = [['', 28]];
 // ninety days of turns; change them only for days no one has played.
 export const TUNE_FROM = '2026-12-22', TUNE_RING = 1.06, TUNE_CLEAR = 0.05, TUNE_EDGE = 0.03;
 export const tuned = (place, turn) => (place + turn) % TUNE_RING;
-export function dailyTune(day, shape, mode) {
-  if (!(day >= TUNE_FROM)) return 0;
+// The turns that hide a figure's pitch: it stays on the tuner, and its place in the plates falls to another figure.
+function turnsFor(shape, mode) {
   const places = SHAPES[shape].modes.map(item => item.d), place = SHAPES[shape].modes.find(item => item.id === mode).d;
   const turns = [];
   for (let k = 1; k < 212; k++) {
@@ -938,6 +957,11 @@ export function dailyTune(day, shape, mode) {
     const rival = Math.min(...places.filter(other => other !== place).map(other => Math.abs(place - tuned(other, turn))));
     if (Math.abs(place - now) - rival >= TUNE_CLEAR) turns.push(turn);
   }
+  return turns;
+}
+export function dailyTune(day, shape, mode) {
+  if (!(day >= TUNE_FROM)) return 0;
+  const turns = turnsFor(shape, mode);
   return turns.length ? turns[fnv1a(day + ':tune') % turns.length] : 0;
 }
 export function dailySpec(day) {
@@ -946,4 +970,41 @@ export function dailySpec(day) {
   const place = SHAPES[shape].modes.find(item => item.id === mode).d, tune = dailyTune(day, shape, mode);
   return { kind: 'modal', daily: day, shape, mode, ...(tune ? { tune } : {}), target: tune ? tuned(place, tune) : place,
     threshold: 0.85, hold: 0.8, id: 'daily-' + day, level: 0, seed: hash };
+}
+
+// The print run (2026-12-22): figure after figure against a clock, each at a pitch of its own, so a pitch learned in
+// the plates or on an earlier figure prints nothing. The figures are the daily's first 28 (pinned here: a later daily
+// figure does not move a run), never the same one twice in a row; the turn comes from the same rule as the day's tuning.
+// A run is its seed: the same seed gives the same figures and pitches.
+export const RUN_SECONDS = 90;
+const RUN_POOL = DAILY_POOL.slice(0, 28);
+export function runSpec(seed, index) {
+  let at = fnv1a('run:' + seed + ':0') % RUN_POOL.length;
+  for (let i = 1; i <= index; i++) at = (at + 1 + fnv1a('run:' + seed + ':' + i) % (RUN_POOL.length - 1)) % RUN_POOL.length;
+  const [shape, mode] = RUN_POOL[at];
+  const place = SHAPES[shape].modes.find(item => item.id === mode).d, turns = turnsFor(shape, mode);
+  const tune = turns.length ? turns[fnv1a('run:' + seed + ':' + index + ':tune') % turns.length] : 0;
+  return { kind: 'modal', run: index, shape, mode, ...(tune ? { tune } : {}), target: tune ? tuned(place, tune) : place,
+    threshold: 0.85, hold: 0.8, id: 'run-' + seed + '-' + index, level: 0, seed: fnv1a('run:' + seed + ':' + index + ':salt') };
+}
+
+// New pitches (the player's setting, 2026-12-22; testers: a plate prints first try at yesterday's pitch, and plates 17
+// and 18 do not challenge a player who knows the figures). A plate of the second set (7 to 18) with its shape's figures
+// turned round the tuner as the daily's are: the same figure, bow, finger and time limit, at a pitch that has to be
+// found again. `pick` chooses among the turns that keep the plate playable: the stiff plate's pitch leaves room to slide
+// up into it, and the Duet's fixed tone stays on the tuner. The six square plates have no turn (they are the first
+// version's simulation) and come back as they are.
+export function retuned(level, pick) {
+  const base = LEVELS[level - 1];
+  if (!base || base.kind !== 'modal') return base;
+  const place = id => SHAPES[base.shape].modes.find(item => item.id === id).d;
+  const turns = turnsFor(base.shape, base.mode).filter(turn => {
+    if (base.stiff && tuned(place(base.mode), turn) < 0.15) return false;
+    if (base.drone) { const drone = tuned(place(base.drone), turn); if (drone < TUNE_EDGE || drone > 1 - TUNE_EDGE) return false; }
+    return true;
+  });
+  if (!turns.length) return base;
+  const k = Math.abs(Math.floor(pick)) % turns.length, tune = turns[k];
+  const { compiled, answer, ...spec } = base;
+  return { ...spec, tune, target: tuned(place(base.mode), tune), ...(base.drone ? { droneDrive: tuned(place(base.drone), tune) } : {}), id: base.id + '-turn-' + k, turns: turns.length };
 }

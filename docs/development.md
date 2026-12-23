@@ -24,7 +24,7 @@ Before the full `pnpm check`, run `node scripts/prepare-game.mjs <slug>` for eve
 
 ## The game registry
 
-`games.json` lists every live imported game. Retired games are in `archive/`. Each entry records the original source commit and the save schema. `legacyOrigin` records a dedicated old subdomain when there is one. Every game installs the registry's exact Human Framework (HF) version from npm. The Lab packages (`@adam0white/lab-client` and `@adam0white/lab-kit`) are either immutable published release files or checked-in vendor archives with their notices. The games and the Lab client resolve the same HF version, 4.17.0. Lab client 0.5.20 projects the retained coarse life clock through HF 4, and the installed dependency graph has no legacy engine alias.
+`games.json` lists every live imported game. Retired games are in `archive/`. Each entry records the original source commit and the save schema. `legacyOrigin` records a dedicated old subdomain when there is one. Every game installs the registry's exact Human Framework (HF) version from npm. The Lab packages (`@adam0white/lab-client` and `@adam0white/lab-kit`) are either immutable published release files or checked-in vendor archives with their notices. The games and the Lab client resolve the same HF version, 4.17.0. Lab client 0.5.21 projects the retained coarse life clock through HF 4, and the installed dependency graph has no legacy engine alias.
 
 Live games keep their original history as unsquashed subtree imports. [Source lineage](migration-lineage.md) gives the commands to retrieve and verify each import, including the historical signed import for Neighbours.
 

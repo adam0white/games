@@ -248,7 +248,7 @@ it('uses real preserving SDK initialization and informational notice without cha
     const { sitePersonaShelf } = await import('./cast-runtime.ts');
     expect(sitePersonaShelf).toBeUndefined();
     const { LabNotice: FileNotice } = await import('./LabNotice.tsx');
-    // Recording is off in this profile: kit 0.5.37 says nothing rather than claim recording, and writes nothing.
+    // Recording is off in this profile: the kit says nothing rather than claim recording, and writes nothing.
     const silent = await mount(createElement(FileNotice));
     expect(silent.container.querySelector('.lk-telemetry-notice')).toBeNull();
     expect(snapshot()).toEqual(before);
@@ -295,8 +295,31 @@ it('uses real preserving SDK initialization and informational notice without cha
     expect(nativeSession.getItem('hf-lab-run:voice')).toMatch(/^[a-f0-9]{32}$/);
     expect(nativeSession.getItem('hf-lab-session:well')).toBeNull();
     const { LabNotice: NativeNotice } = await import('./LabNotice.tsx');
+    let onScreen: (() => void) | undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        private readonly callback: (entries: Partial<IntersectionObserverEntry>[]) => void;
+        constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+          this.callback = callback;
+        }
+        observe(node: Element) {
+          if (node.matches('.lk-telemetry-notice'))
+            onScreen = () => this.callback([{ isIntersecting: true, intersectionRatio: 1 }]);
+        }
+        disconnect() {}
+      },
+    );
     const nativeFirst = await mount(createElement(NativeNotice));
     expect(nativeFirst.container.querySelector('.lk-telemetry-notice')).not.toBeNull();
+    // The notice counts as seen only after four seconds in view.
+    await vi.waitFor(() => expect(onScreen).toBeDefined(), 4000);
+    vi.useFakeTimers();
+    onScreen?.();
+    vi.advanceTimersByTime(3999);
+    expect(nativeLocal.getItem('hf-lab:once:telemetry-notice-v1')).toBeNull();
+    vi.advanceTimersByTime(1);
+    vi.useRealTimers();
     expect(nativeLocal.getItem('hf-lab:once:telemetry-notice-v1')).toBe('1');
     const nativeAgain = await mount(createElement(NativeNotice));
     expect(nativeAgain.container.querySelector('.lk-telemetry-notice')).toBeNull();
@@ -304,6 +327,7 @@ it('uses real preserving SDK initialization and informational notice without cha
       metadata.mock.calls.every(([url]) => url === '/lab/release.json' || url.startsWith('/release.json')),
     ).toBe(true);
   } finally {
+    vi.useRealTimers();
     for (const lab of labs) lab.dispose();
     vi.unstubAllGlobals();
     history.replaceState(null, '', '/');

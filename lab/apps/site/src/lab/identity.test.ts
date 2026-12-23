@@ -71,6 +71,8 @@ it('uses the same effective continuity consent for GET and real Shelf requests w
     if (!reply) throw new Error('Receiver did not answer');
     return reply;
   };
+  expect(await send('hf-lab-notice-check', {})).toMatchObject({ show: true });
+  expect(values.has('hf-lab-notice-shared-v1')).toBe(false);
   // Four effective states, one genuine read request for each. No favorable receiver stub.
   for (const [stored, enabled] of [
     [null, true],

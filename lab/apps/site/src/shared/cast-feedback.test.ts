@@ -61,6 +61,15 @@ it('opens safe feedback from admission refusal without starting a game', async (
     sharePlay: undefined,
     run: { feedbackOnly: true },
   });
+  const declined = { sharePlay: false, unlinked: true, run: { seed: 1 } };
+  await options.lab.sendFeedback('Note', declined);
+  expect(controls.send).toHaveBeenLastCalledWith(
+    'Note',
+    expect.objectContaining({
+      unlinked: true,
+      run: { feedbackOnly: true },
+    }),
+  );
   expect(controls.fresh).not.toHaveBeenCalled();
   expect(ordinary.textContent).not.toContain('Unsupported authored role. Shelf unchanged.');
 });

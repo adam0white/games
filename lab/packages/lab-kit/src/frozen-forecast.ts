@@ -50,7 +50,9 @@ const exclusions = [
   'duplicate-run',
   'other-build',
 ] as const;
-export type ForecastExclusion = (typeof exclusions)[number];
+export type ForecastExclusion = (typeof exclusions)[number] | 'after-cutoff';
+// A zero for a new reason would change every existing receipt hash.
+type ExclusionCounts = Record<(typeof exclusions)[number], number> & { 'after-cutoff'?: number };
 export type FrozenForecastReceipt = {
   schemaVersion: 1;
   binding: ForecastStudyBinding;
@@ -58,7 +60,7 @@ export type FrozenForecastReceipt = {
   metadataSha256: string;
   derivedBuild: string | null;
   selectedRunIds: string[];
-  exclusions: Record<ForecastExclusion, number>;
+  exclusions: ExclusionCounts;
   overflowCount: number;
   receiptSha256: string;
 };
@@ -82,17 +84,24 @@ const metadataKeys = [
   'completeDataAvailable',
   'outcomeLabelsAvailable',
 ];
+// The registration uses the short id. Release stamps use the full source commit.
+const sourceBuild = '27d8d90';
+const sourceCommit = '27d8d902ac06e657bb53fbf050f53a3ebb779a6f';
+const deadline = '2026-11-03';
 const cutoff = '2026-10-25T17:19:27.729743+00:00';
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+function checkMetadataCount(metadata: unknown) {
+  if (!Array.isArray(metadata) || metadata.length > 10000) fail('metadata-count');
+}
 export async function freezeForecastCohort(
   metadata: readonly ForecastRunMetadata[],
   binding: ForecastStudyBinding,
 ): Promise<FrozenForecastReceipt> {
+  checkMetadataCount(metadata);
   // Snapshot both arguments before any await; never retain caller-owned state across hashing.
   const input = snapshot({ metadata, binding });
   object(input.binding, Object.keys(fixedBinding));
   if (canonical(input.binding) !== canonical(fixedBinding)) fail('study-binding');
-  if (!Array.isArray(input.metadata) || input.metadata.length > 10000) fail('metadata-count');
   const receipts = new Set<string>();
   const timed = input.metadata.map((row) => {
     object(row, metadataKeys);
@@ -110,7 +119,7 @@ export async function freezeForecastCohort(
     const received = row.receivedAt === null ? null : time(row.receivedAt);
     const started = row.startedAt === null ? null : time(row.startedAt);
     if (received !== null && started !== null && received < started) fail('receipt-before-start');
-    return { row, received, started };
+    return { row, received };
   });
   timed.sort((a, b) =>
     a.received === b.received
@@ -123,45 +132,50 @@ export async function freezeForecastCohort(
             ? -1
             : 1,
   );
-  const counts = Object.fromEntries(exclusions.map((e) => [e, 0])) as Record<ForecastExclusion, number>;
-  const seen = new Set<string>();
-  const selected: string[] = [];
-  let build: string | null = null;
-  let overflow = 0;
-  for (const { row, received, started } of timed) {
-    let reason: ForecastExclusion | undefined;
-    if (row.game !== 'goodhands') reason = 'wrong-game';
-    else if (row.provenance === 'unknown') reason = 'unverified-human';
-    else if (row.provenance !== 'human-attested') reason = row.provenance;
-    else if (row.runKind !== 'fresh') reason = 'not-fresh';
-    else if (received === null || started === null || row.build === null) reason = 'incomplete-metadata';
-    else if (!['explicit-recording', 'explicit-run-send'].includes(row.authorization))
-      reason = 'no-explicit-authorization';
-    else if (row.completeDataAvailable !== true) reason = 'unavailable-data';
-    else if (row.outcomeLabelsAvailable !== true) reason = 'unavailable-labels';
-    else if (started <= time(cutoff)) reason = 'not-after-freeze';
-    else if (seen.has(row.runId)) reason = 'duplicate-run';
-    else {
-      seen.add(row.runId);
-      build ??= row.build;
-      if (row.build !== build) reason = 'other-build';
-      else if (selected.length < 20) selected.push(row.runId);
-      else overflow++;
-    }
-    if (reason) counts[reason]++;
-  }
   const ordered = timed.map((t) => t.row);
   const body = {
     schemaVersion: 1 as const,
     binding: input.binding,
     metadata: ordered,
     metadataSha256: await hash(ordered),
-    derivedBuild: build,
-    selectedRunIds: selected,
-    exclusions: counts,
-    overflowCount: overflow,
+    ...select(ordered, deadline),
   };
   return { ...body, receiptSha256: await hash(body) };
+}
+
+// All timestamps have been validated as UTC and the rows are in receipt order.
+function select(ordered: ForecastRunMetadata[], through: string) {
+  const counts = Object.fromEntries(exclusions.map((e) => [e, 0])) as ExclusionCounts;
+  const seen = new Set<string>();
+  const selected: string[] = [];
+  let build: string | null = null;
+  let overflow = 0;
+  for (const row of ordered) {
+    let reason: ForecastExclusion | undefined;
+    if (row.game !== 'goodhands') reason = 'wrong-game';
+    else if (row.provenance === 'unknown') reason = 'unverified-human';
+    else if (row.provenance !== 'human-attested') reason = row.provenance;
+    else if (row.runKind !== 'fresh') reason = 'not-fresh';
+    else if (row.receivedAt === null || row.startedAt === null || row.build === null)
+      reason = 'incomplete-metadata';
+    else if (row.receivedAt.slice(0, 10) > through) reason = 'after-cutoff';
+    else if (!['explicit-recording', 'explicit-run-send'].includes(row.authorization))
+      reason = 'no-explicit-authorization';
+    else if (row.completeDataAvailable !== true) reason = 'unavailable-data';
+    else if (row.outcomeLabelsAvailable !== true) reason = 'unavailable-labels';
+    else if (time(row.startedAt) <= time(cutoff)) reason = 'not-after-freeze';
+    else if (seen.has(row.runId)) reason = 'duplicate-run';
+    else {
+      seen.add(row.runId);
+      const identity = row.build === sourceCommit ? sourceBuild : row.build;
+      build ??= identity;
+      if (identity !== build) reason = 'other-build';
+      else if (selected.length < 20) selected.push(row.runId);
+      else overflow++;
+    }
+    if (reason) counts[reason] = (counts[reason] ?? 0) + 1;
+  }
+  return { derivedBuild: build, selectedRunIds: selected, exclusions: counts, overflowCount: overflow };
 }
 
 export type ForecastUnknownReason =
@@ -226,7 +240,7 @@ export type FrozenForecastReport = {
   derivedBuild: string | null;
   transferTest: boolean | null;
   cohortCount: number;
-  exclusions: Record<ForecastExclusion, number>;
+  exclusions: ExclusionCounts;
   overflowCount: number;
   quit: ForecastOutcomeReport;
   confusion: ForecastOutcomeReport;
@@ -326,6 +340,9 @@ export async function scoreFrozenForecast(
   labels: FrozenForecastLabels,
   reviewDate: string,
 ): Promise<FrozenForecastReport> {
+  // Inspect the length without invoking an unvalidated getter.
+  const metadata = Object.getOwnPropertyDescriptor(receipt ?? {}, 'metadata');
+  if (metadata && 'value' in metadata) checkMetadataCount(metadata.value);
   const input = snapshot({ receipt, labels, reviewDate });
   const r = input.receipt;
   const l = input.labels;
@@ -368,12 +385,15 @@ export async function scoreFrozenForecast(
       'explicit-no-opening-interview-confusion',
     );
   }
+  // An earlier review sees a prefix of the frozen cohort. Keep the label binding to the full receipt.
+  const available = input.reviewDate < deadline ? select(r.metadata, input.reviewDate) : r;
+  const reviewed = l.labels.filter((label) => available.selectedRunIds.includes(label.runId));
   const q = outcome(
-    l.labels.map((v) => v.quit),
+    reviewed.map((v) => v.quit),
     true,
   );
   const c = outcome(
-    l.labels.map((v) => v.confusion),
+    reviewed.map((v) => v.confusion),
     false,
   );
   const nq = q.known;
@@ -384,7 +404,7 @@ export async function scoreFrozenForecast(
   const sumNumerator = (nq + 63 * kq) * nc + 81 * nq * (nc - kc);
   const common = 81 * nq * nc;
   const gates: FrozenForecastReport['gates'] = {
-    cohort: r.selectedRunIds.length === 20,
+    cohort: available.selectedRunIds.length === 20,
     quitCoverage: nq >= 16,
     confusionCoverage: nc >= 16,
     brier: nq && nc ? 50 * sumNumerator <= 23 * common : null,
@@ -414,7 +434,7 @@ export async function scoreFrozenForecast(
     ? Object.values(gates).every((v) => v === true)
       ? 'GO'
       : 'NO_GO_OBSERVED_FAILURE'
-    : input.reviewDate < '2026-11-03'
+    : input.reviewDate < deadline
       ? 'PENDING'
       : 'NO_GO_MISSING_EVIDENCE';
   return {
@@ -423,11 +443,11 @@ export async function scoreFrozenForecast(
     humanEvidenceVerified: false,
     receiptSha256: r.receiptSha256,
     reviewDate: input.reviewDate,
-    derivedBuild: r.derivedBuild,
-    transferTest: r.derivedBuild === null ? null : r.derivedBuild !== '27d8d90',
-    cohortCount: r.selectedRunIds.length,
-    exclusions: r.exclusions,
-    overflowCount: r.overflowCount,
+    derivedBuild: available.derivedBuild,
+    transferTest: available.derivedBuild === null ? null : available.derivedBuild !== sourceBuild,
+    cohortCount: available.selectedRunIds.length,
+    exclusions: available.exclusions,
+    overflowCount: available.overflowCount,
     quit: q,
     confusion: c,
     meanBrierImprovement: common ? (common - 2 * sumNumerator) / (4 * common) : null,

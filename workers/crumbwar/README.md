@@ -9,7 +9,7 @@ One Worker serves Haul and the three Crumbwar modes on `pocketpicnic.party`.
 
 One Durable Object runs each room. Casual Haul admits up to two human seats. Practice has a separate directory and one human seat per table. Both use Haul's order protocol. The other modes stream individual ant movement. Modes have separate rooms and directories.
 
-**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Crumbwar and Haul’s carry page send `noindex` on `pocketpicnic.party`. Haul itself allows indexing.
+**Owner decision (2026-11-23).** The owner asked for this game: massively multiplayer, built on Cloudflare with Durable Objects, with bots to fill rooms. That is the owner decision that `AGENTS.md` requires for multiplayer and for new server infrastructure. It covers this Worker only. Crumbwar and Haul allow indexing on `pocketpicnic.party`. Haul’s carry page sends `noindex`.
 
 This is a technical base. The design choices and their costs are in [DECISIONS.md](DECISIONS.md). Art and game feel come later.
 
@@ -45,6 +45,27 @@ node loadtest/load.mjs --url wss://pocketpicnic.party --key <key> --clients 60 -
 
 `GET /crumbwar/api/metrics?lt=<key>` returns hourly totals for the last 14 days, per region: joins, refusals and kicks by reason, room-minutes, peak people. See [DECISIONS.md](DECISIONS.md), "Metrics read path".
 
+**Awake room time.** Crumbwar and Haul share admission limits of **60 room-hours per UTC day and 550 in any 31 UTC days**. Joins immediately use the last verdict in the Worker isolate. A cold isolate starts open. The first request on a cold or stale cache starts a background read with a two-second deadline. The cache goes stale after 30 seconds or at UTC midnight. Failed reads keep the previous verdict. Closures expire at `until`. Usage can exceed these limits.
+
+Existing reservations can start and Haul rounds can finish. Rooms decide from their own reports. A unanimous Haul vote starts the rematch immediately if the room is open. A closed room refuses a fresh seat and checks for raised limits in the background. An open reply lets the next attempt in. At expiry the lobby refreshes a refused bot rematch offer.
+
+Rooms checkpoint cumulative awake time each minute and on stop. The ledger charges increases to the UTC day it receives them. After a failed final report the next run includes the saved time. See [Shared room budget](DECISIONS.md#shared-room-budget-2026-12-22) for reset, stall and retention limits.
+
+[Workers Paid](https://developers.cloudflare.com/durable-objects/platform/pricing/) includes 400,000 GB-s of Durable Object duration and 1 million Durable Object requests per month. All Workers on the account share both allowances. Cloudflare rounds each overage up to the next million units. Even 1 GB-s over the allowance costs $12.50.
+
+Each awake room uses 128 MB for billing. One room-hour uses 3,600 × 0.128 = 460.8 GB-s.
+
+Account analytics checked on 2026-12-22 covered 2026-11-22 to 2026-12-23. The account used 3,562 GB-s, under 1% of the allowance. This Worker used 2,268 GB-s of that total. The busiest day used 737 GB-s.
+
+We reserve 100,000 GB-s for other Workers and planned club rooms. We keep another 40,000 GB-s as margin. That leaves 260,000 GB-s, or 564 whole room-hours. The admission limit is 550 room-hours (253,440 GB-s) in any 31 UTC days, because the allowance resets on the subscription's renewal date and not on the 1st. That averages about 18 room-hours a day. The daily limit allows 60 on a busy day.
+
+The ledger does not limit Durable Object requests. Each incoming WebSocket message counts as 1/20 of a request. Heavy use can add $0.15 per started million excess requests. The ledger also excludes Worker requests and CPU even for refused joins, duration outside measured intervals, storage, logs, traces and other Workers.
+
+The owner can set an account-wide Durable Objects spending limit or email alert under [Billing → Spend Management](https://developers.cloudflare.com/billing/manage/spend-management/). This change sets neither.
+
+- Read `budget` on authenticated metrics or single-room status for global UTC room-hours, limits, `open`, `reason` and `until`. The expiry is UTC epoch milliseconds or `null` while open. Regional status keeps its list and returns the same JSON in `X-Room-Budget`. Each answer reads the ledger again and is `null` if that takes over two seconds.
+- To raise the limits, edit `DAY_ROOM_HOURS` or `MONTH_ROOM_HOURS` in [src/budget-limits.mjs](src/budget-limits.mjs) and redeploy. Set either to zero and redeploy to close new online play while the ledger is reachable.
+
 **Before a deploy that changes `public/crumbwar/shared/` or `src/net.mjs`:** a test fails until you decide whether old pages and new rooms can still play together. If they cannot, raise `PROTO` in `shared/config.js`, then record the new fingerprint the test prints. The Worker then reloads old pages and stops sending people to rooms still running the old code. See [DECISIONS.md](DECISIONS.md), "Version check".
 
 A load test names its own room (`--room`, sent as `lt-<name>`), may raise the room's cap (`--cap`) and may overload the room on purpose (`--burn`). Both need the `LOADTEST_KEY` secret. `lt-` rooms never appear in the directory, so no player is sent to one. `GET /crumbwar/api/status?lt=<key>&room=<name>` returns a room's counters, and without `room` it lists the region's rooms.
@@ -67,7 +88,7 @@ Both games share an automatic transfer that retries a failed or unfinished attem
 
 Watching it: `GET /crumbwar/api/health` lists rooms that were lost or ran slow in the last 6 hours, and the workflow `.github/workflows/crumbwar-watch.yml` turns new entries into a GitHub issue labelled `crumbwar-alert`. Joins are limited to 60 a minute per address. Both are described in [DECISIONS.md](DECISIONS.md) under "Alerts" and "Rooms and scaling".
 
-`npx wrangler rollback` returns to the previous version. To remove the game, run `npx wrangler delete`: the routes go with the Worker, and `/crumbwar/` then falls through to the static site, which has no such path. The Arena ladder persists ranked profiles and results. Preserve its bindings and migrations. A deploy does not close open sockets at once: an occupied room can run the old code for minutes (seen 2026-11-24). Pages and rooms of another `PROTO` are kept apart by the version check. A rollback past the version check removes it.
+`npx wrangler rollback` returns to the previous version, but Cloudflare refuses to cross a Durable Object migration. It cannot go back past `v3-room-ledger` (2026-12-22). To undo something from before that, deploy forward: keep the `RoomLedger` class, its migration and the other migrations, and revert only the other code. To switch off the room limit alone, remove only the `ROOM_LEDGER` binding and deploy. A missing binding admits play. To remove the game, run `npx wrangler delete`: the routes go with the Worker, and `/crumbwar/` then falls through to the static site, which has no such path. The Arena ladder persists ranked profiles and results. Preserve its bindings and migrations. A deploy does not close open sockets at once: an occupied room can run the old code for minutes (seen 2026-11-24). Pages and rooms of another `PROTO` are kept apart by the version check. A rollback past the version check removes it.
 
 ## Mode checks
 

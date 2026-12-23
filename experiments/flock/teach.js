@@ -1,10 +1,11 @@
 // What the page pictures for the player at this moment. No page or sim imports, so the bots read the same answer.
 //   cue(game) -> null or { kind, ... }
-//     'drag'    the first evening: a finger behind the flock, moving uphill
+//     'drag'    the first evening: a finger behind the flock, moving uphill; `from` is the rearmost sheep
 //     'outrun'  the bellwether grazes apart: flick towards `dir` (-1 left, 1 right)
 //     'circle'  the dog is on its outrun: nothing to do
 //     'wolf'    eyes or a wolf at { x, y }: take the dog there
-//     'bring'   drive the flock to { x, y }: the next bridge, cross-gate or lane, or else the fold
+//     'bring'   drive the flock to { x, y }: the next bridge, cross-gate or lane, or else the fold. `from` is the rearmost
+//               sheep: the dotted line starts at it, and the scripted players drive from behind it
 //     'hold'    sheep wait at the closed cross-gate: press and keep still at { x, y }
 //     'edge'    a sheep is on a bank: put the dog at { x, y }, on the far side of it
 export const HOLD_BELOW = 57;
@@ -31,11 +32,17 @@ export function waiting(game) {
     Math.abs(s.x - gate.x) < gate.width / 2);
 }
 
+// The sheep the drive starts from: the one farthest down the field.
+export function rearmost(game) {
+  let rear = null;
+  for (const s of game.sheep) if (s.status === 'field' && (!rear || s.y > rear.y)) rear = s;
+  return rear;
+}
+
 // The next narrow place the lowest sheep has still to pass: the bridge, the cross-gate or the lane.
 export function opening(game) {
   const { bridge, gate, lane } = game.terrain;
-  let rear = null;
-  for (const s of game.sheep) if (s.status === 'field' && (!rear || s.y > rear.y)) rear = s;
+  const rear = rearmost(game);
   if (!rear) return null;
   let next = null;
   for (const b of [bridge, gate, lane]) if (b && rear.y >= b.y + b.height - .1 && (!next || b.y > next.y)) next = b;
@@ -53,11 +60,11 @@ export function cue(game) {
   const wolf = game.wolf;
   if (wolf && (wolf.phase === 'eyes' || wolf.active)) return { kind: 'wolf', x: wolf.x, y: wolf.y };
   if (gate && !gate.open && waiting(game).length) return { kind: 'hold', x: gate.x, y: gate.y + HOLD_BELOW };
-  const next = opening(game);
-  if (next) return { kind: 'bring', x: next.x, y: next.y + next.height };
-  if (game.level === 1) return { kind: 'drag' };
+  const next = opening(game), rear = rearmost(game), from = rear && { x: rear.x, y: rear.y };
+  if (next) return { kind: 'bring', x: next.x, y: next.y + next.height, from };
+  if (game.level === 1) return { kind: 'drag', from };
   // Nothing narrow is left: the line runs to the fold.
-  return { kind: 'bring', x: game.gate.x, y: game.gate.y, fold: true };
+  return { kind: 'bring', x: game.gate.x, y: game.gate.y, fold: true, from };
 }
 
 // While the dog circles an uncalled bellwether, a finger on the field does not call it off.

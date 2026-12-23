@@ -1,12 +1,14 @@
 /** Shared label for the central page for continuing people. */
 export const PEOPLE_ACROSS_GAMES = 'People across games';
 
-/** Separate fictional continuity and historical recording choices. The host owns admission and snapshots. */
+/** Fictional continuity controls. The host owns admission and snapshots. */
 export type PersonaControls = {
   enabled: boolean;
   setEnabled(value: boolean): void;
-  recordingAllowed: boolean;
-  allowRecording(value: boolean): void;
+  /** @deprecated Ignored. Recording uses the menu switch. */
+  recordingAllowed?: boolean;
+  /** @deprecated Ignored. Recording uses the menu switch. */
+  allowRecording?(value: boolean): void;
 };
 export function personaControls(options: PersonaControls): HTMLElement {
   const panel = document.createElement('section');
@@ -41,7 +43,13 @@ export function feedbackPersonaControl(lab: FeedbackPersonaLab): HTMLElement | n
   return label;
 }
 
-/** Pass this value as sendFeedback's sharePlay option on Submit. */
+/** Read the checkbox for previews. Use feedbackShareOptions for submission. */
 export function feedbackSharePlay(control: HTMLElement | null): boolean {
   return control?.querySelector('input')?.checked === true;
+}
+
+/** Preserve an explicit refusal even if recording changes after the form opens. */
+export function feedbackShareOptions(control: HTMLElement | null) {
+  const sharePlay = feedbackSharePlay(control);
+  return control && !sharePlay ? { sharePlay, unlinked: true } : { sharePlay };
 }

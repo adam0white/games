@@ -38,19 +38,21 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Face Shift | `/small/wild2-face-shift/` | Arrows stretch the part in the ring. C changes the part (or H, B, E, M, N). 1 and 2 pick the twin. |
 | Harvest Morning | `/harvest/` | Hold arrows or WASD to walk. Space or E sharpens. 1 to 4 hire. |
 | Night Vine | `/vine/` | Arrows move the lamp. X cuts across at the lamp. |
-| Pour | `/small/wild-pour/` | HOLD Space or the Right arrow for about 2 s to tip the jug; let go to stop. A short tap pours nothing. |
+| Pour | `/small/wild-pour/` | HOLD Space or the Right arrow to tip the jug; let go to stop. The first drop leaves about 1.1 s after the key goes down (honey: 1.7 s) and lands about 0.9 s later; the jug tips further while the key is held. A press under a second pours nothing. |
 | Paper Pitch | `/small/pitch/` | An arrow moves the ring to the point that way from the ball; the same arrow again steps to the next. Enter or Space draws the line. |
 | Podwire | `/small/night-podwire/` | Left and Right move the ring. Enter or Space takes the wire. Down and Up pull it. Enter lets go. Escape puts it back. C clamps a peg. |
 | Saltplate | `/small/night-saltplate/` | Arrows tune the tone (Right and Up raise it). Shift and arrows move the bow or the finger on plates that have one. |
+| Splitlight | `/small/night-splitlight/` | Arrows turn the chosen part one step of 1000 (Shift: ten); a run of presses is one turn. Home, End, Page Up and Page Down work with the dial focused. 1 and 2 pick the part on plates with two. Escape or P pauses; Choose plate on the pause card opens any plate reached. On the free bench (`?free`) the same arrows turn the part, and with the bench itself focused (Tab) they carry it. The list labelled Receivers says in words which receivers have their light. |
 | Seed Sling | `/sling/` | Arrows aim. Space slings. F picks a flower. 1 2 3 pick a seed. R restarts. |
 | Grapevine | `/grapevine/` | Arrows move the ring. Enter or Space adds that villager and never shortens the route. Backspace takes one back. Enter on the listener adds them, and Enter again sends. |
 | Alibi | `/alibi/` | Left and Right step the time. Number keys pick a suspect. Enter goes to the alibi time; there, the first Enter takes up the stamp and the second accuses. N opens the notebook. |
 | Borrowed Time | `/borrowed/` | The powers are buttons (Tab, then Enter). In the gallery, arrows move the ring and Enter or Space shows the role. |
 | Fix-It Stall | `/fixit/` | Hold Space to work on the item. |
 | The Fox Ate the Moon | `/fox/` | Space or Enter takes hold and stays held; press again to lift. Arrows slide (Shift: fine). Press Space twice to confirm a Bow, Tour or School. Escape or P pauses. For tap-only play and later stages: `?labRunSource=agent&labAssist=1&labStage=first-bow` (or `bird`, `tour`, `school`, `street`, `night`); add `&labShow=street` for a scored show in any named part. With the agent flag, `window.__foxCue.hand` gives the held hand in screen pixels or null. `latched` reports the keyboard hold. See `experiments/fox/NOTES.md`. |
-| Two Advisors, Know Each Other | `/advisors/`, `/pair/` | Buttons only: Tab and Enter. |
+| Two Advisors | `/advisors/` | Left and Right choose a side; either arrow, Enter or Space reads on a card with no choice. A third course is a button (Tab, Enter). In the garden the arrows walk and Enter talks to whoever is near (again for what came later). Escape or P pauses. Menus, the recap, the book and the ledgers are buttons. |
+| Know Each Other | `/pair/` | Buttons only: Tab and Enter. |
 
 ## Not yet keyboard-playable or not checked
 
-Splitlight's mirrors, Harvest Morning's carry limit display and the canvas controls of Alibi and Saltplate have no
-accessible names yet (lab-r7yc, lab-eg37). Ask in the tracker before relying on a game not listed here.
+Harvest Morning's carry limit display and the canvas controls of Alibi and Saltplate have no accessible names yet
+(lab-r7yc, lab-eg37). Ask in the tracker before relying on a game not listed here.

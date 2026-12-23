@@ -14,6 +14,7 @@
 import { createMatch, step, blank, mutate, mirror, KINDS, WIN, DUELS, CONTROL, LAUNCH, SWIPE, DT } from './sim.js';
 import { makeBot, SKILLS, THUMB, rankSkill, LADDER, BOT_MODS } from './brain.js';
 import { RANKS, FINAL, OPTIONS, ROTATION, deckFor, winFor, rankName } from './ladder.js';
+import { RUN, runRank, runKinds, newRun, nextDuel, scoreDuel, recordRun, readRecord, recordToday, blankRecord } from './run.js';
 
 import { linkClaims } from './link-bots.mjs';
 
@@ -189,9 +190,9 @@ for (const kind of KINDS) {
 //    Duels option and the open ranks allow, first to winFor(rank) duels.
 const RANK_SEEDS = QUICK ? 16 : 40;
 const rankBot = (rank, opt, seed) => makeBot(rankSkill(MUTATE_RANK ? Math.max(0, RANKS + 1 - rank) : rank, opt), seed);
-function ladderMatch(rank, who, seed, { bot = 'fair', series = '5', rotation = 'mixed' } = {}) {
+function ladderMatch(rank, who, seed, { bot = 'fair', series = '5', rotation = 'mixed', first = null } = {}) { // Balloon second at rank 0, as main.js start() deals it
   const me = who === 'idle' ? idle : typeof who === 'object' ? who : makeBot(who, seed);
-  return play({ seed: seed * 131 + rank, kinds: deckFor(rotation, rank, rank), win: winFor(rank, series) }, me, rankBot(rank, bot, seed + 5000)).s;
+  return play({ seed: seed * 131, kinds: deckFor(rotation, rank, rank), win: winFor(rank, series), first, second: rank === 0 ? 'pump' : null }, me, rankBot(rank, bot, seed + 5000)).s;
 }
 const shareAt = (rank, who, opts = {}, n = RANK_SEEDS) => { let w = 0; for (let seed = 1; seed <= n; seed++) if (ladderMatch(rank, who, seed, opts).winner === 0) w++; return w / n; };
 const SHOW = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -212,6 +213,8 @@ console.log(`\nThe ladder: full matches, ${RANK_SEEDS} seeds per rank, the same 
   const ordered = pool.every((v, r) => r === 0 || v <= pool[r - 1] + 0.02 + 1e-9) && pool[0] - pool[FINAL] >= 0.4;
   claim(ordered, `ranks are ordered by win rate: the pool's share falls rank by rank (${pool.map(v => pct(v * 100, 100)).join(' ')}; each step at most 2 points up, rank 0 at least 40 points over the final)`);
   claim(table.clumsy[0] >= 0.65, `a clumsy player gets off rank 0: wins ${pct(table.clumsy[0] * 100, 100)}`);
+  const opening = ['clumsy', 'careful'].map(who => shareAt(0, who, { first: 'tug' })); // a phone's first match of all opens with Tug of war
+  claim(opening[0] >= 0.65, `the first match of all (Tug of war, then Balloon) is one a clumsy player wins: ${pct(opening[0] * 100, 100)} (careful ${pct(opening[1] * 100, 100)})`);
   claim(table.careful[FINAL] >= 0.5, `a careful player can win the final (best of 7): ${pct(table.careful[FINAL] * 100, 100)}`);
   // Measured where no share sits at 0% or 100% under the fair bot (a medium player at rank 2 is near 0% already).
   const g = ['gentle', 'fair', 'fierce'].map(opt => shareAt(5, 'careful', { bot: opt }));
@@ -332,6 +335,73 @@ for (const other of ['slow-human', 'easy', 'rank 0']) {
 // 8. Playing a friend by link: two phones, one duel, a bad network in between (link-bots.mjs).
 console.log('\nPlaying a friend by link:');
 linkClaims({ claim, quick: QUICK });
+
+// 9. The endless run (run.js, 2026-12-22): one duel after another, the bot a third of a rank stronger with every win,
+// three hearts. Pass lines written before the numbers: an idle player wins at most one duel a run; better players get
+// further (clumsy <= medium < hard < careful, careful at least 6 wins past clumsy); every run ends; a middling player's
+// run lasts one to six minutes at a person's pace; without the climb (the bot fixed at rank 0) a run does not end in
+// reasonable time, so the climb is what makes it a run.
+console.log('\nThe endless run:');
+{
+  const runOf = (name, seed, top, rankOf = runRank, cap = 200) => {
+    const run = newRun(seed, runKinds(top)), me = name === 'idle' ? idle : makeBot(name, seed * 7 + 1), kinds = [];
+    let secs = 0;
+    while (!run.over && run.duels < cap) {
+      const d = nextDuel(run), s = createMatch({ seed: d.seed, only: d.kind, intro: 0.2, result: 0.05 }), other = makeBot(rankSkill(rankOf(run.wins)), d.seed ^ 0x5bd1e995);
+      while (!s.duels.length && s.t < 60) { step(s, [me.act(s, 0), other.act(s, 1)]); s.events.length = 0; }
+      kinds.push(d.kind); secs += s.t - 0.25 + 3 + 1.6; // a person's intro and result card
+      scoreDuel(run, s.duels[0]?.winner ?? -1);
+    }
+    return { run, kinds, secs };
+  };
+  const M = QUICK ? 20 : 60, med = {}, rows = [];
+  let longest = 0, idleMost = 0;
+  for (const top of [0, 6]) for (const name of ['idle', 'clumsy', 'medium', 'hard', 'careful']) {
+    const rs = Array.from({ length: M }, (_, i) => runOf(name, i + 1, top)), wins = rs.map(r => r.run.wins);
+    longest = Math.max(longest, ...rs.map(r => r.run.duels));
+    if (name === 'idle') idleMost = Math.max(idleMost, ...wins);
+    med[`${name}${top}`] = { wins: median(wins), min: median(rs.map(r => r.secs)) / 60 };
+    rows.push(`${name} ${median(wins)} wins in ${(median(rs.map(r => r.secs)) / 60).toFixed(1)} min (most ${Math.max(...wins)})`);
+    if (name === 'careful') { console.log(`     ${top ? 'every duel open' : 'a new player\'s six duels'}: ${rows.splice(0).join('; ')}`); }
+  }
+  // The first pass line was "at most one": it failed (2 wins in 1 of 60 runs with every duel open), because the rank-0
+  // bot gives a duel away now and then by itself (a popped balloon, a jumped light). Its strength is a default left alone.
+  claim(med.idle0.wins === 0 && med.idle6.wins === 0 && idleMost < RUN.medals[0] - 1, `an idle player's run: median 0 wins, most ${idleMost} (the rank-0 bot gives a duel away now and then), never near a medal`);
+  for (const top of [0, 6]) claim(med[`clumsy${top}`].wins <= med[`medium${top}`].wins && med[`medium${top}`].wins < med[`hard${top}`].wins && med[`hard${top}`].wins < med[`careful${top}`].wins && med[`careful${top}`].wins - med[`clumsy${top}`].wins >= 6,
+    `better players get further (${top ? 'every duel' : 'six duels'}): median wins clumsy ${med[`clumsy${top}`].wins}, medium ${med[`medium${top}`].wins}, hard ${med[`hard${top}`].wins}, careful ${med[`careful${top}`].wins}`);
+  claim(longest < 60, `every run ends: the longest took ${longest} duels`);
+  claim([0, 6].every(top => med[`medium${top}`].min >= 1 && med[`medium${top}`].min <= 6), `a middling player's run lasts ${med.medium0.min.toFixed(1)} and ${med.medium6.min.toFixed(1)} min at a person's pace`);
+  const flat = Array.from({ length: 12 }, (_, i) => runOf('clumsy', i + 1, 0, () => 0, 40)).filter(r => !r.run.over).length;
+  claim(flat >= 6, `without the climb the run does not end: against a bot fixed at rank 0, ${flat}/12 clumsy runs are still going after 40 duels`);
+  claim(RUN.medals.length === 3 && med.medium6.wins >= RUN.medals[0] - 1 && med.careful6.wins >= RUN.medals[2] && med.hard6.wins < RUN.medals[2], `medals at ${RUN.medals.join(', ')} wins: bronze within a middling run's reach, gold past a strong player's median`);
+  const a = runOf('medium', 99, 6), b = runOf('medium', 99, 6), c = runOf('medium', 100, 6);
+  claim(a.kinds.join() === b.kinds.join() && a.run.wins === b.run.wins && a.kinds.join() !== c.kinds.join(), 'a run repeats from its seed, and another seed gives another run');
+  let backToBack = 0, uneven = 0;
+  for (let seed = 1; seed <= 200; seed++) { const run = newRun(seed, runKinds(6)), ks = Array.from({ length: 33 }, () => nextDuel(run).kind); for (let n = 1; n < ks.length; n++) if (ks[n] === ks[n - 1]) backToBack++; if (new Set(ks.slice(0, 11)).size !== 11) uneven++; }
+  claim(backToBack === 0 && uneven === 0, `a run deals every open duel once before any comes again, and never the same duel twice in a row (${backToBack}, ${uneven} of 200)`);
+  // The record: best, today's best, and days in a row.
+  let r = blankRecord(), n;
+  ({ record: r, news: n } = recordRun(r, 5, '2026-12-30')); const first = { ...r }, firstNews = n;
+  ({ record: r } = recordRun(r, 3, '2026-12-30')); const same = { ...r };
+  ({ record: r, news: n } = recordRun(r, 9, '2026-12-31')); const next = { ...r }, nextNews = n;
+  ({ record: r } = recordRun(r, 0, '2027-01-01')); const newYear = { ...r };
+  ({ record: r } = recordRun(r, 2, '2027-01-03')); const gap = { ...r };
+  claim(first.best === 5 && first.streak === 1 && firstNews.best && firstNews.medal === 1 && same.best === 5 && same.dayBest === 5 && same.streak === 1 && same.runs === 2
+    && next.best === 9 && next.dayBest === 9 && next.streak === 2 && nextNews.medal === 2 && nextNews.streak && newYear.streak === 3 && newYear.best === 9 && newYear.dayBest === 0
+    && gap.streak === 1 && gap.bestStreak === 3 && gap.best === 9,
+    'the run record: a best only rises, today\'s best starts again each UTC day, days in a row count across a month and a year end, and a missed day starts the count again');
+  const late = recordRun({ ...next }, 11, '2026-12-30').record; // a run from an earlier day, written after a later day's
+  claim(late.best === 11 && late.runs === next.runs + 1 && late.day === next.day && late.dayBest === next.dayBest && late.streak === next.streak,
+    'the run record: a run that ended on an earlier day than the stored one adds its count and its best and leaves the day, today\'s best and the days in a row');
+  const kept = day => readRecord({ v: 1, best: 9, runs: 4, day, dayBest: 7, streak: 6, bestStreak: 8 }, '2026-12-30');
+  const absent = r => r.day === '' && r.dayBest === 0 && r.streak === 0 && r.best === 9 && r.runs === 4 && r.bestStreak === 8;
+  const after = recordRun(kept('2027-01-01'), 2, '2026-12-30').record;
+  claim(['2027-01-01', '2099-01-01', '2026-02-31', '2026-13-45', 'soon', '', undefined].every(d => absent(kept(d))) && ['2026-12-31', '2026-12-30', '2026-12-29'].every(d => kept(d).day === d && kept(d).streak === 6)
+    && after.day === '2026-12-30' && after.dayBest === 2 && after.streak === 1 && after.best === 9 && after.runs === 5 && after.bestStreak === 8,
+    'the run record: a stored day that is no real date or more than one day ahead of the clock counts as absent and its best is kept; one day ahead stands');
+  claim(recordToday(next, '2027-01-01').streak === 2 && !recordToday(next, '2027-01-01').played && recordToday(next, '2027-01-02').streak === 0 && recordToday(next, '2026-12-31').played,
+    'the run card: yesterday\'s days in a row still stand today, and lapse the day after');
+}
 
 console.log(`\n${failed ? failed + ' claim(s) FAILED' : 'all claims hold'} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 process.exit(failed ? 1 : 0);

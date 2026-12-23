@@ -1,5 +1,5 @@
 /** Shared origin-wide telemetry preference and first-visit notice. Transport belongs to the client. */
-import { type FlagStorage, once } from './once.ts';
+import { type FlagStorage, reserveOnce } from './once.ts';
 
 export type TelemetryLab = {
   readonly telemetryOn?: boolean;
@@ -38,7 +38,18 @@ export function setTelemetryOff(lab: TelemetryLab, off: boolean): void {
   else lab.setEventsOff?.(off);
 }
 
-/** One notice per origin, shared by all games. The caller mounts it on first visit. */
+// Hosts can remove a whole custom sheet without dispatching a dialog close event.
+function onRemoval(node: HTMLElement, cleanup: () => void) {
+  const observer = new MutationObserver((changes) => {
+    if (!node.isConnected && changes.some((c) => [...c.removedNodes].some((n) => n.contains(node)))) {
+      observer.disconnect();
+      cleanup();
+    }
+  });
+  observer.observe(node.ownerDocument, { childList: true, subtree: true });
+  return () => observer.disconnect();
+}
+
 /** The recording notice stays at least this long before a click can dismiss it. */
 const NOTICE_MIN_MS = 4000;
 
@@ -48,7 +59,8 @@ export function telemetryNotice(
 ): HTMLElement | null {
   const preserve = options.preservation === 'preserve';
   if (recordingOffHere()) return null;
-  if (!preserve && !once('telemetry-notice-v1', storage)) return null;
+  const finish = preserve ? undefined : reserveOnce('telemetry-notice-v1', storage);
+  if (!preserve && !finish) return null;
   const notice = document.createElement('p');
   notice.className = 'lk-telemetry-notice';
   notice.setAttribute('role', 'status');
@@ -69,44 +81,107 @@ export function telemetryNotice(
   // After a few seconds on screen, the next click or tap anywhere dismisses it. The click reaches its control first:
   // removal waits one frame, so the layout never moves under the finger. Tab and other keys leave it in place.
   // Recording stays on; the one menu switch is unchanged.
-  const show = () => {
-    notice.style.visibility = 'visible';
-    const doc = notice.ownerDocument;
-    const shownAt = performance.now();
-    const dismiss = () => {
-      if (performance.now() - shownAt < NOTICE_MIN_MS) return;
-      doc.removeEventListener('click', dismiss, true);
-      (doc.defaultView ?? globalThis).requestAnimationFrame(() => notice.remove());
-    };
-    doc.addEventListener('click', dismiss, true);
+  const doc = notice.ownerDocument;
+  const view = doc.defaultView ?? window;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onScreen = false;
+  let done = false;
+  const dismiss = () => {
+    doc.removeEventListener('click', dismiss, true);
+    view.requestAnimationFrame(() => notice.remove());
   };
-  if (preserve) {
-    // Informational only: do not claim or rewrite an existing notice on either origin.
-    show();
-    return notice;
+  const stop = () => {
+    done = true;
+    clearTimeout(timer);
+    observer.disconnect();
+    stopWatching();
+    doc.removeEventListener('visibilitychange', restart);
+    view.removeEventListener('pagehide', hide);
+    view.removeEventListener('pageshow', restart);
+  };
+  const cancel = () => {
+    stop();
+    finish?.(false);
+  };
+  const hide = (event: PageTransitionEvent) => {
+    if (!event.persisted) return cancel();
+    clearTimeout(timer);
+    view.addEventListener('pageshow', restart, { once: true });
+  };
+  let claim: (() => Promise<boolean>) | undefined;
+  function restart() {
+    clearTimeout(timer);
+    if (!onScreen || doc.visibilityState !== 'visible') return;
+    timer = setTimeout(() => {
+      if (!notice.isConnected || doc.visibilityState !== 'visible') return;
+      stop();
+      finish?.(true);
+      void claim?.().catch(() => {
+        // The local flag still applies if shared storage is blocked.
+      });
+      doc.addEventListener('click', dismiss, true);
+    }, NOTICE_MIN_MS);
   }
-  // Await central notice state when the peer supports it; blocked frames use once/origin.
-  notice.style.visibility = 'hidden';
-  void import('@adam0white/lab-client')
-    .then(async (client) => {
-      const claimed = typeof client.claimLabNotice === 'function' ? await client.claimLabNotice() : true;
-      if (claimed) show();
-      else notice.remove();
-    })
-    .catch(show);
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const entry = entries.at(-1);
+      if (done || !entry) return;
+      onScreen = entry.isIntersecting && entry.intersectionRatio >= 1;
+      restart();
+    },
+    { threshold: 1 },
+  );
+  const show = () => {
+    if (done) return;
+    notice.style.visibility = 'visible';
+    doc.addEventListener('visibilitychange', restart);
+    observer.observe(notice);
+  };
+  const stopWatching = onRemoval(notice, cancel);
+  view.addEventListener('pagehide', hide);
+  if (preserve) show();
+  else {
+    notice.style.visibility = 'hidden';
+    void import('@adam0white/lab-client')
+      .then(async (client) => {
+        if (typeof client.claimLabNotice === 'function') claim = client.claimLabNotice;
+        if ('checkLabNotice' in client && !(await client.checkLabNotice())) {
+          if (done) return;
+          stop();
+          finish?.(true);
+          notice.remove();
+        } else show();
+      })
+      .catch(show);
+  }
   return notice;
 }
 
-/** Create on menu open so another game's preference change is reflected. */
+/** Create on menu open. Keep the switch current until close or removal. */
 export function telemetryToggle(lab: TelemetryLab): HTMLLabelElement {
   const label = document.createElement('label');
   const input = document.createElement('input');
   input.type = 'checkbox';
-  input.checked = telemetryOn(lab);
+  const refresh = () => {
+    input.checked = telemetryOn(lab);
+  };
+  refresh();
   input.addEventListener('change', () => {
     setTelemetryOff(lab, !input.checked);
-    input.checked = telemetryOn(lab);
+    refresh();
   });
+  const events = ['storage', 'focus', 'hf-lab-preference'];
+  const close = (event: Event) => {
+    if (event.target === label.closest('dialog')) cleanup();
+  };
+  const cleanup = () => {
+    stopWatching();
+    for (const event of events) window.removeEventListener(event, refresh);
+    document.removeEventListener('close', close, true);
+  };
+  const stopWatching = onRemoval(label, cleanup);
+  for (const event of events) window.addEventListener(event, refresh);
+  document.addEventListener('close', close, true);
   label.append(input, ' Recording');
   return label;
 }

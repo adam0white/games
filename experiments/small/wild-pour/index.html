@@ -25,13 +25,26 @@
   button.main { background: #ff8a3d; color: #3b2a3f; font-size: 1.35em; min-width: 8em; } /* dark on orange: 5.6:1 (cream was 2.2:1) */
   button.small { min-width: 0; font-size: .9em; }
   #levels { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: .4em 0; }
-  #levels button { min-width: 52px; width: 52px; height: 56px; padding: 0; margin: 0; font-size: 1em; line-height: 1; display: grid; place-items: center; border-radius: 14px; }
+  #levels button { min-width: 52px; width: 52px; height: 50px; padding: 0; margin: 0; font-size: 1em; line-height: 1; display: grid; place-items: center; border-radius: 14px; }
   #levels button small { display: block; font-size: 14px; color: #c98a00; letter-spacing: -1px; }
   #levels button.cur { background: #ffcf8f; }
   #levels button:disabled { opacity: .35; }
+  #levels button.flip { background: #fff6ea; }
+  #levels button.flip small { font-size: 11px; letter-spacing: 0; color: #3b2a3f; }
+  .run { color: #8a4b00; }
+  /* The menu fits a 360 by 640 phone without scrolling (2026-12-22): a smaller title, Play and the daily on one row. */
+  #menu .card { padding: 12px 14px 10px; margin: 8px 0 12px; }
+  #menu h1 { font-size: 2.3em; }
+  #menu p { margin: .2em 0; }
+  #menu .starts { display: flex; align-items: center; justify-content: center; gap: 8px; margin: .3em 0; }
+  #menu .starts button { margin: 0; }
+  #menu #play { min-width: 5.2em; }
+  #menu #daily { min-width: 0; padding-inline: .7em; font-size: .92em; line-height: 1.15; }
+  #menu #dailyBest { font-size: .8em; }
+  #menu .first { font-size: .82em; }
   #menu .controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: 12px; }
   #menu summary { cursor: pointer; line-height: 44px; font-size: .9em; }
-  #options button { min-width: 0; padding-inline: .6em; font-size: .9em; }
+  #options button { min-width: 52px; padding-inline: .6em; font-size: .9em; }
   #options button.on { background: #ffcf8f; text-decoration: underline; }
   #spills { position: fixed; transform: translateY(-50%); font: bold 13px system-ui; color: #301e22; background: #fff6ea; padding: 2px 6px; border-radius: 6px; pointer-events: none; }
   /* Keep the kit's diagnostic above the spill row, between the clock and the hint. */
@@ -72,11 +85,11 @@
 <div id="menu" class="screen on"><div class="card">
   <h1>Pour</h1>
   <p class="sub" data-i18n="tagline">Fill it to the line.</p>
-  <p><button id="play" class="main" data-i18n="play">Play</button></p>
+  <div class="starts"><button id="play" class="main" data-i18n="play">Play</button><button id="daily" data-i18n="daily">Daily pour</button></div>
   <div id="levels"></div>
-  <p><button id="daily" data-i18n="daily">Daily pour</button></p>
   <p id="dailyBest" class="sub"></p>
   <p id="dailyFirst" class="sub first" hidden></p>
+  <p id="streak" class="sub first run" hidden></p>
   <div class="controls">
     <button id="sound1" class="small">Sound: on</button>
     <details><summary data-i18n="options">Level options</summary><div id="options"></div></details>

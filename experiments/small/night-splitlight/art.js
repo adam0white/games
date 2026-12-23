@@ -3,6 +3,7 @@
 // Light is drawn from a dense set of wavelengths (drawing only; the rules use six bands), so a split beam is a
 // continuous fan, and glow is wide translucent strokes added with 'lighter' (no shadowBlur in the frame loop).
 import { CENTER, RAIL, receiverAngle } from './bench.js';
+import { rayMarks } from './cues.js';
 
 const LOOKS = {
   nocturne: { bg: '#080f1c', edge: '#182b3d', plate: '#101d2d', metal: '#9eafbb', ink: '#556c79', glass: '#b9edf3', well: '#0b1420' },
@@ -34,6 +35,28 @@ function screw(ctx, x, y, p) {
   circle(ctx, x - .4, y - .5, 2.1, p.metal);
   ctx.strokeStyle = '#384650'; ctx.lineWidth = .8;
   ctx.beginPath(); ctx.moveTo(x - 1.4, y + .9); ctx.lineTo(x + 1.2, y - 1.1); ctx.stroke();
+}
+
+// ---------- Colour numbers (setting `marks`, off by default; cues.js) ----------
+// 1 red to 6 violet: in the ring of a coloured receiver, on a coloured filter and a coloured lamp, and outside the rail where each
+// colour of the beam meets it. Never on the share picture.
+const MARK_R = R + 29;
+function digits(ctx, x, y, text, colour) {
+  ctx.save();
+  ctx.font = '700 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#05090ecc'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y + .6);
+  ctx.fillStyle = colour; ctx.fillText(text, x, y + .6);
+  ctx.restore();
+}
+function badge(ctx, x, y, band) {
+  circle(ctx, x, y, 7.5, '#0b131c', bandColour(band), 1.3);
+  digits(ctx, x, y, String(band + 1), '#f7fbff');
+}
+function rayNumbers(ctx, rays) {
+  for (const mark of rayMarks(rays, MARK_R)) {
+    const [x, y] = polar(MARK_R, mark.angle), half = mark.text.length * 3;
+    digits(ctx, Math.max(half, Math.min(360 - half, x)), y, mark.text, mark.bands.length === 1 ? bandColour(mark.bands[0]) : '#f7fbff');
+  }
 }
 
 // ---------- the still plate, cached ----------
@@ -218,7 +241,7 @@ function bloom(ctx, x, y, r, colour, alpha) {
   g.addColorStop(0, colour(alpha)); g.addColorStop(.35, colour(alpha * .45)); g.addColorStop(1, colour(0));
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
 }
-function receivers(ctx, state, rules, time, p) {
+function receivers(ctx, state, rules, time, p, marks) {
   for (const target of state.targets || []) {
     const at = receiverAngle(target, state.elapsed || 0);
     const colour = a => bandColour(target.band, a);
@@ -250,10 +273,13 @@ function receivers(ctx, state, rules, time, p) {
       const [x, y] = polar(R - 17, at);
       const fill = state.won ? 1 : on ? Math.min(1, state.charge || 0) : 0;
       circle(ctx, x, y, 7.5, 'rgba(5,9,14,.82)', colour(on ? 1 : .32), on ? 1.8 : 1);
-      if (on && fill <= 0) circle(ctx, x, y, 2, colour(.95));
+      // With the colour numbers on, the ring holds the receiver's number and fills along its edge.
+      const number = marks && target.band >= 0;
+      if (on && fill <= 0 && !number) circle(ctx, x, y, 2, colour(.95));
+      if (number) digits(ctx, x, y, String(target.band + 1), '#f7fbff');
       if (fill > 0) {
-        ctx.beginPath(); ctx.arc(x, y, 4.6, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2);
-        ctx.strokeStyle = colour(1); ctx.lineWidth = 3.4; ctx.lineCap = 'butt'; ctx.stroke(); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(x, y, number ? 8 : 4.6, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2);
+        ctx.strokeStyle = colour(1); ctx.lineWidth = number ? 3 : 3.4; ctx.lineCap = 'butt'; ctx.stroke(); ctx.lineCap = 'round';
       }
     }
     if (target.band < 0) {
@@ -324,14 +350,26 @@ export function effects(ctx, fx) {
     ctx.strokeStyle = bandColour(s.band, a); ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * .035, s.y - s.vy * .035); ctx.stroke();
   }
+  // The spectrum runs round the rail both ways from the receiver, six thin arcs, and fades as it goes.
+  for (const w of fx.sweeps || []) {
+    if (w.age <= 0) continue;
+    const u = Math.min(1, w.age / 1.2), reach = (1 - (1 - u) ** 2) * Math.PI * (w.wide ? 1 : .55);
+    ctx.lineCap = 'round';
+    for (let band = 0; band < 6; band++) {
+      ctx.strokeStyle = bandColour(band, (1 - u) * (w.wide ? .75 : .55)); ctx.lineWidth = w.wide ? 2.2 : 1.6;
+      const r = R + 6.5 + band * (w.wide ? 2.6 : 1.9);
+      for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(CX, CY, r, w.at + side * reach * .55, w.at + side * reach, side < 0); ctx.stroke(); }
+    }
+  }
   if (fx.flash > 0) { ctx.fillStyle = `rgba(255,246,226,${fx.flash * .32})`; ctx.fillRect(0, 0, 360, 400); }
   ctx.restore();
 }
 
 // state: the bench; rules: the six-band trace (what the rules see); dense: the drawing trace; time in seconds.
 // ghost: the six-band trace at the plate's answer, drawn when the player asked for a hint (kit/stuck.js).
+// marks: the colours' numbers (above).
 // before: the six-band trace as it stood when the drag in hand began (Turns: On release), drawn as thin dashed lines.
-export function draw(ctx, state, rules, dense, time, look = 'nocturne', selectedPart = -1, ghost = null, tinted = false, before = null) {
+export function draw(ctx, state, rules, dense, time, look = 'nocturne', selectedPart = -1, ghost = null, tinted = false, before = null, marks = false) {
   const p = LOOKS[look] || LOOKS.nocturne;
   ctx.save();
   still(ctx, p, look);
@@ -341,6 +379,11 @@ export function draw(ctx, state, rules, dense, time, look = 'nocturne', selected
   light(ctx, dense, time, strength, tinted);
   if (ghost && !state.won) target(ctx, state, ghost, time);
   dense.parts.forEach((q, i) => part(ctx, q, i === selectedPart, look, time));
-  receivers(ctx, state, rules, time, p);
+  receivers(ctx, state, rules, time, p, marks);
+  if (marks) {
+    for (const q of dense.parts) if (q.kind === 'filter') badge(ctx, q.b.x + (q.b.x - q.a.x) / q.len * 11, q.b.y + (q.b.y - q.a.y) / q.len * 11, q.band);
+    for (const src of dense.sources || []) if (src.band >= 0) { const a = (src.dir || 0) * Math.PI / 180; badge(ctx, src.at[0] - Math.cos(a) * 18, src.at[1] - Math.sin(a) * 18, src.band); }
+    rayNumbers(ctx, rules.rays);
+  }
   ctx.restore();
 }

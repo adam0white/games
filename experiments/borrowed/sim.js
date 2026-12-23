@@ -35,6 +35,14 @@ export const WRONG = 30; // years a wrong name costs with puzzles
 export const wrongCost = s => s.lies ? WRONG : 15;
 export const PICK = 12; // years a wrong pick in a puzzle costs (you said a true picture lies)
 export const SHOW = 5; // years "Show me" costs; below PICK / 2, so a blind tap never beats paying
+// The Reveal price a run plays by. The setting "reveal" (8 or 10, the page's Options) puts s.show on a case or a
+// ?seed= life; a run without it charges SHOW. The Daily never carries it. The field exists only when the price is not
+// SHOW, so a default run is the same object as before, key for key (the Daily pins hash the whole run).
+export const SHOWS = [SHOW, 8, 10];
+export const showCost = s => s.show ?? SHOW;
+// The kinds a memory or a photograph shows, each once. A deal can give a memory the same kind twice (dims [d, d], the
+// child's dark memory when no second entry kind worked); the deal stays as it is and only the drawing reads this.
+export const kindsOf = dims => [...new Set(dims)];
 export const SELF_POINTS = 100; // points for each self named right; each right name keeps one third of the 10-points-per-year bonus
 export const SPEED = 3.2; // tiles a second
 export const LEAP_TICKS = 32;
@@ -469,8 +477,33 @@ export function newRun(seed, opts = {}) {
     used: { glow: 0, push: 0, leap: 0, rewind: 0 }, spent: 0, found: 0, tiles: 0, events: [],
     puzzles: { found: 0, wrong: 0, shown: 0, later: 0, years: 0 }, open: null,
   };
+  if (SHOWS.includes(opts.show) && opts.show !== SHOW) s.show = opts.show;
   buildChapter(s, 0);
   return s;
+}
+// The answers of a classic life's three chapters as roles, without playing it.
+export function rolesOf(seed) {
+  const s = newRun(seed), out = [];
+  for (let k = 0; k < CHAPTERS.length; k++) {
+    if (k) { s.status = 'named'; nextChapter(s); }
+    out.push(roleId(s.faces[s.answer]));
+  }
+  return out;
+}
+// "Look for a lost self": a seed at or after `from` whose classic life has the role among its three answers. About one
+// seed in five does. Of the first SEEK_PICK such seeds it takes the one whose other answers add the most roles from
+// `want` (the roles the gallery still lacks), the earliest on a tie. After `tries` seeds with none it gives up (null).
+export const SEEK_PICK = 6;
+export function seedWithRole(role, from = 1, tries = 200, want = []) {
+  let best = null, most = -1, seen = 0;
+  for (let i = 0; i < tries && seen < (want.length ? SEEK_PICK : 1); i++) {
+    const seed = (from + i) >>> 0, roles = rolesOf(seed);
+    if (!roles.includes(role)) continue;
+    seen++;
+    const adds = new Set(roles.filter(r => want.includes(r))).size;
+    if (adds > most) { most = adds; best = seed; }
+  }
+  return best;
 }
 export const chapterSeed = (seed, k) => (Math.imul((seed >>> 0) ^ 0x5bd1e995, 0x9e3779b1) + Math.imul(k + 1, 0x85ebca6b)) >>> 0;
 
@@ -721,12 +754,13 @@ export function pickLie(s, i) {
   if (s.life <= 0) fade(s);
   return false;
 }
-// Pay SHOW years to be shown the lie.
+// Pay the run's Reveal price (SHOW years unless the run carries another) to be shown the lie.
 export function showMe(s) {
   const p = s.open;
   if (!p || s.status !== 'play') return false;
-  s.life -= SHOW; s.puzzles.years += SHOW;
-  s.events.push({ type: 'shown', cost: SHOW, liar: p.puzzle.liar, lock: p.lock });
+  const cost = showCost(s);
+  s.life -= cost; s.puzzles.years += cost;
+  s.events.push({ type: 'shown', cost, liar: p.puzzle.liar, lock: p.lock });
   if (s.life <= 0) { fade(s); return true; }
   solved(s, p, 'shown');
   return true;

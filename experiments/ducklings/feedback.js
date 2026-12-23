@@ -7,6 +7,9 @@ export function starFeedback({ total, arrived, hits, scatters }) {
   return goals;
 }
 
+// A time as the card shows it, in tenths of a second, rounded up: a time just over a par never reads as the par itself.
+export function shownSeconds(seconds) { return Math.ceil(seconds * 10 - 1e-6) / 10; }
+
 export function warningOnScreen(y, height) { return y >= 0 && y < height; }
 
 // The offscreen nest marker sits at markerTop. It shows only once the nest has nearly left the screen,

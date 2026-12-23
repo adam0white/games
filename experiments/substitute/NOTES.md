@@ -1,133 +1,200 @@
 # The Substitute
 
-Coach three-a-side footballers who sometimes ignore your drawn play. The five
-players are Human Framework (HF) people who decide for themselves. Big-leap lane.
+Coach three-a-side footballers who sometimes ignore your drawn play. The five players are Human Framework (HF) people
+who decide for themselves. Big-leap lane.
 
 ## Run
 
 - Page: `experiments/substitute/` (three.js from `../kitchen/vendor/r187`).
-- Gate: `node experiments/substitute/check.mjs` (about 5 s idle). `CHECK_ALL=1`
-  asks HF again for every stored answer instead of a sample of about 220.
-- After any change to rules, briefings or bots: `node experiments/substitute/build.mjs`.
-  It rewrites `pieces.js` (set pieces found by search) and `answers.js` (HF's
-  answers for every moment the check meets, asked live). A stale file fails the check.
-- `?auto=1` plays the first match through real clicks with the careful coach and
-  sets `body[data-auto=won]`. It skips sound, saves and recording.
+- Gate: `node experiments/substitute/check.mjs` (30 s on a quiet desktop, 60 s on a busy one). It runs
+  `pieces-check.mjs`, `season-check.mjs` and `page-check.mjs` (the real `main.js` on a stand-in browser: no layout, no picture); each also runs alone.
+  `CHECK_ALL=1` checks every stored answer, all the other line-ups, blind scripts on all six sides and every
+  first play of the puzzles.
+- After any change to rules, briefings, bots or puzzles: `node experiments/substitute/build.mjs`. It rewrites
+  `answers.js` (HF's answers for every moment the check meets, asked live). A stale file fails the check.
+- `build.mjs win` lists candidates for "Win it back"; `win write` appended them once and now refuses. Rows in `pieces.js`
+  never move or change: saves keep solved puzzles by number. All 24 are pinned by hashes.
+- `?auto=1` plays the first match through real clicks with the careful coach and sets `body[data-auto=won]`. It skips
+  sound, saves and recording.
+- `club.js` (pure): the save, merging two tabs, the two puzzle lists, crediting a match, `carry()` (the one rule for
+  hearts, grudges and traits between matches), the talk, the orders chosen for you, small timing rules.
 
 ## Rules (all in `sim.js`, pure, runs in Node)
 
-- Three lanes, four rows. Row 0 is our goal line. A player keeps a lane.
-  A match is 14 plays, half-time after 7. Most goals wins. A draw is not a win.
-- One idea: two players on the same row of a lane mark each other. A marked
-  carrier loses the ball. A pass to a marked player is cut out. A shot from
-  their two rows scores if the shooter is not marked. Same for them at our end.
-- Each play: their move is shown first (red arrows). Their carrier has one to
-  three ready moves and takes the first you leave open. You give each of your
-  three one order; each shows the player's real answer before the whistle.
-  It resolves with no dice: foul, shots, moves, pass, tackles.
-- Legs (⚡): a move costs 1 (sprint 2). Legs return only on the bench (+1 a
-  play) and at half-time (+1). Three legs each, Ela five.
-- Trust (♥ 0..3, sent to HF as trust .1/.3/.6/1): a call the player turned
-  down costs 1 ("not heard"). A goal from your call gives 1 to the scorer and
-  to the passer. Calling what a wanting player wants gives 1, once a match.
-  A followed call that loses the ball costs 1. Taking off a fresh player costs 1.
-  A Breather at ♥0 gives 1 and uses a sub.
-- Three subs a match. The bench restores legs and ends a grudge.
-- Gifts and reasons to say no (`people.js`): Efe long shot / wants his goal,
-  Nil passes never cut / wants to dribble, holds grudges, Umut shields / wary
-  until ♥♥, Kaan sprints two rows / stops at one ⚡, Ela five legs / never fouls.
-  HF gets principles `spent`, `snub`, `foul` and needs esteem, autonomy, safety, leisure.
-- HF only: `people.js` builds the briefing, `kit/people/hf.js` `ask()` answers,
-  the sim does what the answer says. `answers.js` is a store of those answers.
+- Three lanes, four rows. Row 0 is our goal line. A player keeps a lane. A match is 14 plays, half-time after 7. Most
+  goals wins. A draw is not a win.
+- One idea: two players on the same row of a lane mark each other. A marked carrier loses the ball. A pass to a marked
+  player is cut out. A shot from their two rows scores if the shooter is not marked. Same for them at our end.
+- Each play: their move is shown first (red arrows). Their carrier has one to three ready moves and takes the first you
+  leave open. You give each of your three one order; each shows the player's real answer before the whistle. It resolves
+  with no dice: foul, shots, moves, pass, tackles.
+- Shot clock (`CLOCK`, `s.poss`): the side that ends four plays in a row with the ball and no goal gives it up in the
+  same lane (event `late`). A steal, a goal and half-time empty the count. No whistle on the last play before half-time.
+- Covering defender (`covers()`): half the time a defender whose man can reach the last row in one play makes for his goal
+  line first. That is a man on row 2, or Kaan on row 1 with two legs; with the ball or without. Own hash, so the other
+  draws did not move. Neither this nor the clock applies in puzzles. A tip (`tipCover`, once per save) says what to do.
+- Legs (⚡): a move costs 1 (sprint 2). They return on the bench (+1 a play) and at half-time (+1). Three each, Ela five.
+  Three subs a match; the bench also ends a grudge.
+- Trust (♥ 0..3, sent to HF as .1/.3/.6/1). Minus 1: a turned-down call ("not heard"), a followed call that loses the
+  ball, taking off a fresh player. Plus 1: a goal from your call (scorer and passer), calling what a wanting player
+  wants (once a match), a Breather at ♥0 (uses a sub; HF answers it as an order of its own and may refuse it).
+- Gifts and reasons to say no (`people.js`): Efe long shot / wants his goal, Nil passes never cut / wants to dribble,
+  holds grudges, Umut shields / wary until ♥♥, Kaan sprints two rows / stops at one ⚡, Ela five legs / never fouls. HF
+  gets principles `spent`, `snub`, `foul` and needs esteem, autonomy, safety, leisure.
+- HF only: `people.js` builds the briefing, `kit/people/hf.js` answers, the sim does what the answer says.
 
 ## Modes and things to earn
 
-- Season: six opponents in measured order (below). Trust, grudges, line-up and
-  traits carry between matches (trust is pulled to 1..2 overnight).
-- Set pieces: 12 real match positions, "score within 2 plays", one sub. Each
-  fails for the usual play and for the obeys-assumed coach. Ordered by the
-  share of first plays that still score: 18% down to 1%.
-- Daily: one fixture per UTC date (seed and opponent from two hashes of the
-  day), fixed squad, no traits. Seven days of 2027 are pinned in the check. To
-  add an opponent, append and add a `TEAM_STEPS` step; never reorder `teams`.
-  Careful coach over 360 days: 319 wins (sunday 61/0/0, bus 51/0/0, hounds
-  50/1/0, foxes 60/0/8, mirrors 44/21/3, crown 53/0/8).
-- Earned: 5 traits (one per player), 8 trophies, 5 kit colours by trophy count.
-  Squad room: line-up swap, trust, grudges, traits, kits, cups.
+- Season: six opponents in the order of `season` in `sim.js` (places in `teams`, which must never be reordered: the
+  daily picks by index). Trust, grudges, line-up and traits carry between matches. Overnight ♥♥♥ becomes ♥♥ and ♥0 stays
+  ♥0. A match you scored in leaves a grudge: Nil at Efe if he scored most, else Efe at whoever did.
+- Dressing room: every season match after the first starts there. Starters come first, each with the lane. One true line per
+  player (`notesOf`) and one talk, given at Kick off: a heart (up to two; a starter up to three, which lasts one match) or
+  a grudge between two starters. At least three talks were on offer in every room of the measured seasons (asserted).
+  Squad changes the line-up and comes back. Menu keeps it waiting. Not after a puzzle or a daily.
+- Second leg (places 6..11, `leg:2` in the record): opens when all six are beaten, after an ending screen (an old save
+  with six beaten goes straight in). Each side starts a goal up. One challenge a match for a star (`dares`):
+  shown in the dressing room, as the first tip, short in the header all match, and on the end card when missed.
+  `conceded()` leaves the first goal out of the points, the clean-sheet trophy and the Brave trait.
+- Brave (Umut's trait): wary of their goal line only. As "never wary" it let the assumes-yes coach win 98 to 100% late
+  on.
+- Puzzles (`pieces` in code): real match positions, two plays, one sub, in two lists (`lists` in `club.js`), each in its
+  own order by the share of first plays that can still work. Each fails for the usual play, the orders the page chose
+  and the assumes-yes coach. "Score a goal": the first twelve, 17.9% down to 2.2%. "Win it back" (row field 12 is `'win'`): the
+  next twelve, 17.5% down to 0.7%; won when the ball is ours with no goal let in. It opens after the first season match,
+  won or lost, and is offered on that end card. The bench is needed in 5 7 9 10 11 12. In all but 8 and 11 the
+  assumes-yes plan would work if everyone obeyed, so a refusal is what stops it. Asking first, one play ahead, solves 1
+  to 7 and 9.
+- How the ball is won: every pass arrow covered and the man in the carrier's lane ending on the carrier's row. Left free
+  there he keeps it. A one-row dribble is stopped only by stepping up onto his row; a two-row one not at all in that
+  play. A carrier ready to shoot is stopped only by a hard tackle. Puzzles 4, 10 and 11 are the first of these
+  three sorts; each has its own tip (`backTip`) until one of that sort is solved. The check holds this true in 9173 plays.
+- "This one is gone": after a first play, `gone()` in `bots.js` tries every order and change that is left. If none works
+  the page says so at once: Try again (main) or Play on. It names no order. 4729 of the 5032 first plays that do not end
+  the puzzle lead there. It takes the place of the orders, right under the pitch, so a double tap on Play it does not
+  land on Try again.
+- Daily: one fixture per UTC date (seed and opponent from two hashes of the day), fixed squad, no traits. Seven days of
+  2027 are pinned in the check. To add an opponent, append and add a `TEAM_STEPS` step; never reorder `teams`. Careful
+  coach over 360 days: 320 wins.
+- Earned: 5 traits (one per player), 10 trophies, 6 stars, 5 kit colours by trophy count. `cupPieces` is for the first
+  twelve puzzles only, `cupBack` for "Win it back". Traits count season matches only. Squad room: line-up swap, trust,
+  grudges, traits, kits, cups.
 
 ## Gate numbers (check.mjs, 100 seeds each, same start per coach, W/D/L)
 
-| opponent | careless | pre-drawn | obeys-assumed | careful | gap |
-|---|---|---|---|---|---|
-| sunday | 0/0/100 | 0/7/93 | 68/18/14 | 100/0/0 | 32 |
-| bus | 0/0/100 | 0/0/100 | 50/44/6 | 99/1/0 | 49 |
-| hounds | 0/0/100 | 0/2/98 | 34/24/42 | 96/2/2 | 62 |
-| foxes | 0/0/100 | 0/0/100 | 60/17/23 | 91/6/3 | 31 |
-| mirrors | 0/0/100 | 0/0/100 | 45/43/12 | 85/13/2 | 40 |
-| crown | 0/0/100 | 0/0/100 | 46/0/54 | 75/17/8 | 29 |
+Efe, Nil and Umut start here. The 20-point gap and the 70 losses for `press` are asserted for them only.
 
-Pre-drawn = pressing Play on the regular coach's play that the page draws.
-Careless = first legal order for everyone. Obeys-assumed = the careful coach's
-one-play search with every player pictured doing as told. Careful = the same
-search with the real answers. Asserted ladder order: careful wins never rise.
+| opponent | first order | ignores no | only Play it | assumes yes | asks first | gap | sits on lead |
+|---|---|---|---|---|---|---|---|
+| sunday | 0/0/100 | 0/25/75 | 0/21/79 | 65/34/1 | 100/0/0 | 35 | 91/9/0 |
+| bus | 0/0/100 | 0/4/96 | 0/1/99 | 50/38/12 | 93/4/3 | 43 | 100/0/0 |
+| hounds | 0/0/100 | 0/7/93 | 0/4/96 | 31/29/40 | 94/3/3 | 63 | 95/5/0 |
+| mirrors | 0/0/100 | 0/5/95 | 0/4/96 | 45/41/14 | 88/10/2 | 43 | 95/5/0 |
+| foxes | 0/0/100 | 0/5/95 | 0/1/99 | 48/25/27 | 84/6/10 | 36 | 97/3/0 |
+| crown | 0/0/100 | 0/5/95 | 0/4/96 | 48/0/52 | 80/12/8 | 32 | 86/14/0 |
 
-Middle of the match, in the careful coach's positions, by third (plays 1-5,
-6-10, 11-14). "Turned down" = a player would not do what the obeys coach calls.
+- `careless`: the first order in the list. `usual`: the regular plan, whatever they answer. `press`: the orders the page
+  chose (`preset`; until the first season win the first play keeps Nil's refused pass, to teach it). These hardly
+  defend: they show that a match needs thought, not that the players matter. Against Sunday `press` lost 67 before
+  the covering defender.
+- `obeys`: one play ahead, pictures everyone doing as told. `careful`: the same search with the real answers. Their gap
+  is the evidence that the players matter. `keep`: careful until he leads, then keeps the ball and does not score.
 
-| opponent | obeys play differs % | obeys play turned down % | orders on offer turned down % | quiet run, mean / longest |
-|---|---|---|---|---|
-| sunday | 44, 38, 81 | 45, 39, 81 | 13, 14, 26 | 3.6 / 9 |
-| bus | 44, 35, 54 | 45, 38, 60 | 12, 12, 27 | 5.1 / 13 |
-| hounds | 42, 35, 53 | 42, 38, 53 | 10, 11, 26 | 5.7 / 13 |
-| foxes | 35, 27, 32 | 35, 27, 35 | 12, 10, 18 | 6.3 / 13 |
-| mirrors | 46, 36, 55 | 44, 39, 55 | 10, 13, 31 | 4.8 / 12 |
-| crown | 37, 53, 66 | 34, 47, 67 | 10, 13, 23 | 4.3 / 9 |
+Other line-ups (`CHECK_ALL=1` or `build.mjs`, 100 seeds, in season order; left, middle, right):
 
-Also asserted: on the first play of the first match (100 seeds) Nil refuses the
-usual pass to Efe (`norm:snub`) and names her own pass; every finished run
-(2785) replays exactly from its saved JSON (season, carried start, set pieces,
-dailies); HF controls flip when the cause is removed.
+| line-up | only Play it, losses | assumes yes, wins | asks first, wins |
+|---|---|---|---|
+| Efe, Ela, Kaan | 78 96 76 56 96 50 | 100 96 100 94 97 94 | 100 100 100 97 100 96 |
+| Kaan, Ela, Efe | 55 78 70 72 71 65 | 99 99 97 94 95 98 | 100 99 98 98 98 100 |
+| Kaan, Nil, Umut | 100 100 100 100 100 100 | 99 57 63 60 62 65 | 100 99 99 98 99 98 |
+| Kaan, Ela, Umut | 56 78 70 72 71 65 | 100 73 65 77 64 84 | 100 100 100 100 100 100 |
+| Ela, Nil, Efe | 100 100 100 100 100 100 | 66 86 86 92 97 88 | 100 100 100 100 100 100 |
+| Efe, Kaan, Ela | 78 96 76 56 96 50 | 100 95 96 97 98 96 | 100 100 98 100 100 99 |
+| Nil, Kaan, Ela | 80 97 83 84 97 75 | 88 93 93 93 90 87 | 100 95 97 100 99 100 |
+
+Asserted for these: asks first wins at least 70; only Play it wins at most 20 and loses at least 45 (the rest are draws).
+These limits hold today's level. They also passed before the covering rule grew, so they do not show an improvement.
+
+Carried seasons (`season-check.mjs`, 60 seasons, 120 for assumes yes + talk; wins % by place, first leg then second):
+
+| coach | first leg | second leg |
+|---|---|---|
+| asks first + talk | 100 95 100 100 100 100 | 100 100 98 100 98 100 |
+| assumes yes + talk | 54 53 43 53 43 47 | 61 46 46 56 52 59 |
+| assumes yes, no talk | 57 23 12 15 17 8 | 10 3 5 2 8 7 |
+| assumes yes, only ever listens (30 seasons) | 53 17 23 20 23 20 | 20 3 7 3 17 13 |
+| assumes yes + talk, each match again until won | 56 19 33 36 55 52 | 70 36 54 39 66 63 |
+
+Asserted: asks first at least 70 and 20 above assumes yes at every place, and assumes yes at least 40 from the second
+match on. That last one is for matches played once: a coach who repeats each match until he wins falls to 19 at the Bus.
+Second leg with a fresh squad: asks first 100 80 93 88 75 78, assumes yes 67 27 20 17 25 12. Stars, share of asks-first
+wins that meet the challenge without trying: 58 58 42 52 17 60% (asserted 5 to 80). Tried and dropped: win without a sub
+(0%), a grudge ended by a pass (0 to 1%), no goal let in (97 to 100%). With a carried squad the second leg is not
+harder: it is longer, and the star is what is new in it.
+
+Season order over 500 seeds, careful wins %: sunday 100.0, bus 92.8, hounds 92.4, mirrors 87.8, foxes 83.0, crown 80.8
+(asserted: never up by more than 2 points). Hounds is third because `obeys` wins 31% there and 50% against the Bus.
+
+Also asserted: a tester's opening called blind scores in at most 85 of 100 seeds (58 to 79, was 99 to 100), and so do a
+reviewer's with Kaan on the left (46 to 63, was 92 to 100) and the best three-play script the search finds with each of
+five line-ups, Kaan in each lane among them: at most 79, before 93 to 100 with several. (Three more line-ups were searched
+once by hand: at most 72.) The search tries only scripts that score on seed 1, 2 or 3, with no change or
+Breather. The first aim, no script that scores on all of seeds 1-12, fails on Hounds (189 do). No possession over four
+plays. Mean longest run of quiet plays: careful 2.1 to 2.7 (limit 3.2), keep 3.2 to 3.6 (limit 4; was 6.5 to 8.2). On
+the first play Nil refuses the usual pass to Efe and names her own. Every finished run replays exactly from its JSON. HF
+controls flip when the cause is removed. What the assumes-yes coach would call differs in 29 to 59% of plays.
 
 ## Weak points (read before retuning)
 
-- Before the "not heard" rule the gaps were 27, 27, 10, 23, 3 and 7 points.
-  That rule (a turned-down call costs ♥; at ♥0 HF defers effort to "hold") is
-  what makes ignoring the players cost 29 to 62 points.
-- At ♥0 every order with effort reads "→ Hold". The way out is the Breather
-  order (2026-12-22): offered only at ♥0, the player stands still one play, gets
-  one ♥ back, and it uses one of the three subs. With no subs left there is none.
-  Tried and dropped: a free breather (any Hold at ♥0, or once a match each) made
-  the careful coach win 100 of 100 on all six sides and cut the gaps to 9..30.
-  The obeys-assumed coach never calls a breather (he does not think about trust).
-  The careful one-play bot almost never calls one either, so the gate numbers did not move.
-- Quiet runs: the assert allows a mean longest run of 7 plays (it was 6, and
-  Hounds at 6.2 and Foxes at 6.3 failed it). The longest single run is 13 of 14.
-- The forecast line shows the exact result of the play. A person who reads it
-  has what the careful coach has: 100, 99, 96, 91 wins on the first four sides.
-- Opponent settings came from a random search (scratch script, not kept).
+- Ignoring the players costs 20 points only with the usual three. With Efe, Ela and Kaan it costs 0 to 4 in fresh matches,
+  because those three rarely refuse, and line-ups with Ela or Kaan stay close in carried seasons too. A player can choose
+  them. Only pressing Play it also loses less than 70 there (down to 50, see the table). No rule
+  tried closed this without either pushing the usual three below 40 for assumes yes in carried seasons or making puzzles
+  unsolvable: Ela or Kaan wanting something, Umut wary until ♥♥♥, one "not heard" a play, a heart floor, legs that carry
+  between matches (one or two fewer for those who played), Kaan with one leg fewer, Kaan resting more.
+- The covering rule made only Play it slightly better with Kaan on the left (Kaan, Ela, Efe at
+  Sunday: 79 losses before, 59 after, same seeds).
+
+- Sitting on a lead still works: `keep` wins 80 to 100. The target was 15 fewer than careful. A coach who reads the
+  whole forecast can defend a lead one play at a time. The next idea must act on more than one play at a time. Failed:
+  the side behind goes all out, a free step for the side that gets the ball, three dots for the leader, a cover chance
+  per side.
+- The "not heard" rule (a turned-down call costs ♥; at ♥0 HF defers effort to "hold") is what makes ignoring the players
+  cost 32 to 63 points with the usual three. Before it the gaps were 27, 27, 10, 23, 3 and 7.
+- The Breather is almost never on offer to a coach who asks first: 4 of 8,400 plays (35% for assumes yes). Failed: a
+  free Breather gave careful 100 of 100 everywhere and cut the gaps to 9..30.
+- Failed for the season: more cooling of hearts overnight, two talks after a loss (`obeys` reached 95% at the last
+  place).
+- Rejected before building: marking the last scorer, limiting Umut's shield, a clock of 3 or 5 plays, a floor of one
+  heart overnight, fewer subs as a hard mode, hiding the forecast, chance, new opponents or players.
+- Without the ball, standing still won it in none of 479 match positions. So for "Win it back" the test "fails for the
+  usual play" says little; the assumes-yes test is the one that sorts them.
 
 ## Storage and kit
 
-- `substitute:club` (one JSON save), `substitute:set:sound|motion|pace|arrows|kit`
-  (kit/settings.js). Kit-wide keys it touches: language and music.
-- Kit modules: seed, daily, save, i18n, lang, settings, lab (slug `substitute`),
-  audio, fx, screens, pause, zoom, home, tomorrow, took, people/hf.
+- `substitute:club` holds one JSON save. `open:{season,pieces,daily}` is the match in progress of each mode; the old
+  single `current` is moved into its mode on load. Before each change the page reads the save again and merges it:
+  counts take the higher, lists the union, hearts and grudges come from the higher `seed`. A season match with a lower
+  `seed` than the save was already ended in another tab: it is neither credited nor kept. If two tabs play different
+  season matches at once, only the first to end counts.
+- A match record's `v` is the rules it is played by (`s.rules`). 1: before the shot clock, the covering defender, the asked
+  Breather, today's Brave and Foxes' present habit. 2: with them. An old match is played on and credited by its own rules.
+  Dailies take 2 from `RULES_FROM` (2026-12-26); never move that date. Change a rule again: add 3 and a new date. The club
+  save around the matches stays `v:1`.
+- `clockTold`, `coverTold`: that tip was shown. `beaten`: ids of beaten sides; the old count `unlocked` is turned into ids
+  on load, and `opened` keeps the side that was next, so nothing locks again.
+- Also `substitute:set:sound|motion|pace|arrows|kit` (kit/settings.js). Kit-wide keys it touches: language and music.
 
-## Not verified / no person has played
+## Not verified
 
-- No person has played this. Fun, pacing and whether the refusals feel fair
-  are untested. All balance numbers come from three bots that look one play
-  ahead; a person may find a line they miss.
-- Looked at in Chromium at 360x660: menu, first play, a mid-match refusal, a
-  substitution, a pass in flight, end card, squad room, a set piece, a daily
-  play, Turkish first play and settings, 740x360 landscape. Console clean;
-  `?auto=1` won in English and Turkish. Not looked at: a goal or a loss as it
-  plays, real phones, Safari, Firefox, a screen reader, sound by ear.
-- At 360x640 the play screen overflows by 4 px. Turkish was not read by a native speaker.
-- Holding everyone while ahead (bot test): 100 of 100 against Sunday Legs (they
-  equalise, you score again), 16 to 30 against the rest. Keep-ball passing untested.
-- Ela's refusal to foul leaves her holding, which stops nothing; the new option is the bench.
-- Set pieces are all two plays long and none starts with a grudge.
-- `answers.js` holds 1121 moments. A position outside them asks HF live in the
-  page (about 17 ms each on a desktop; not timed on a phone).
-- Season balance with carried trust and traits is not measured; the gate uses a fresh squad.
+- No person has played this. Fun, pacing and whether refusals feel fair are unknown. All numbers come from bots that
+  look one play ahead (puzzles: a full search).
+- Seen in Chromium on 2026-12-22, English and Turkish: first plays with their tips, dressing room, ending, second leg, "Win
+  it back", "this one is gone" (360x640), squad room (360x640), first play at 740x360. No play screen seen at 360x640
+  scrolls; 740x360 is 1 px too tall. Menu, puzzle menu and the season's last end card scroll at 360x640.
+- Never looked at: a goal or a loss as it plays, real phones, Safari, Firefox, a screen reader, sound. No native Turkish
+  reader.
+- Measured in the Mac system font, not on a phone.
+- The search behind "this one is gone" took at most 2.3 ms on a desktop over all 5032 first plays, with no live HF call.
+  Not timed on a phone. A position outside `answers.js` (2884 moments, 225 kB before compression) asks HF live, about 17
+  ms.

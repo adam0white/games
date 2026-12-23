@@ -20,6 +20,7 @@ it('falls back to legacy dialog options when peer metadata is unavailable', asyn
     (b) => b.textContent === 'Feedback',
   ) as HTMLButtonElement;
   send.click();
-  await vi.waitFor(() => expect(openSendDialog).toHaveBeenCalledWith({ getRun }));
+  await vi.waitFor(() => expect(openSendDialog).toHaveBeenCalledWith({ getRun: expect.any(Function) }));
+  expect(openSendDialog.mock.calls[0]?.[0].getRun()).toEqual(getRun());
   document.body.replaceChildren();
 });

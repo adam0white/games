@@ -1,5 +1,7 @@
 // The front door. It serves nothing itself: the page is static (public/), and this code only chooses a room
 // for a WebSocket and hands the socket to that room's Durable Object.
+export { RoomLedger } from './ledger.mjs';
+import { admission, budgetTotals } from './budget.mjs';
 export { Room } from './room.mjs';
 export { Directory } from './directory.mjs';
 export { Arena } from './arena-ladder.mjs';
@@ -11,7 +13,7 @@ import { addrKey } from './addr-key.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
 import { HAUL_ADDRESS_LIMIT_CODE, HAUL_VERSION, PRACTICE_MODE, isHaulMode } from '../public/haul/play/wire.js';
 import { PROTO } from '../public/crumbwar/shared/config.js';
-import { pageVerdict, UPDATE_CODE, ROOM_FULL_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
+import { pageVerdict, BUDGET_CODE, UPDATE_CODE, ROOM_FULL_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { summarize, HOUR, KEEP_HOURS, hourOf } from './metrics.mjs';
 import { CARRY_PATH, NEW_ORIGIN, OLD_ORIGIN } from '../public/haul/carry-protocol.js';
 
@@ -102,7 +104,7 @@ export default {
       return new Response(null, { status: asset.status, headers });
     }
     if (path === '/haul' || path === '/crumbwar') return moved(url, path + '/');
-    if (path.startsWith(ARENA_API) || path.startsWith(LEGACY_ARENA_API)) return arenaFetch(request, env);
+    if (path.startsWith(ARENA_API) || path.startsWith(LEGACY_ARENA_API)) return arenaFetch(request, env, fetch, ctx);
     if (url.origin !== OLD_ORIGIN && path.startsWith('/crumbwar/')) {
       const redirect = oldHaulPage(request, url);
       if (redirect) return redirect;
@@ -116,7 +118,11 @@ export default {
       if (!trusted) return new Response('not found', { status: 404 });
       const region = q.get('region') || 'enam';
       const body = q.get('room') ? await env.ROOM.getByName(roomName(mode, q.get('room'))).stats() : await env.DIRECTORY.getByName(directoryName(mode, region)).list();
-      return Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
+      const budget = await budgetTotals(env);
+      // Keep the regional list an array for existing tools.
+      return Response.json(q.get('room') ? { ...body, budget } : body, {
+        headers: { 'Cache-Control': 'no-store', 'X-Room-Budget': JSON.stringify(budget) },
+      });
     }
     // The watch job reads this. It needs no key: an alert names a room, a head count and a tick rate, nothing about a
     // player, and only the last six hours are shown. Alerts from load test rooms are shown to the load test key only.
@@ -138,7 +144,7 @@ export default {
       // A region whose directory fails is logged and named in missing, so its gap is not read as an empty hour.
       const missing = [];
       await Promise.all([...REGIONS, 'lt'].map(async r => { byRegion[r] = await env.DIRECTORY.getByName(directoryName(mode, r)).metrics(since).catch(error => { console.error('metrics', r, String(error?.message ?? error)); missing.push(r); return []; }); }));
-      return Response.json({ now: Date.now(), hours, mode, protocol: version, ...summarize(byRegion), missing: missing.sort() }, { headers: { 'Cache-Control': 'no-store' } });
+      return Response.json({ now: Date.now(), hours, mode, protocol: version, ...summarize(byRegion), budget: await budgetTotals(env), missing: missing.sort() }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (path !== (standalone ? '/haul/socket' : '/crumbwar/play')) return new Response('not found', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
@@ -158,13 +164,17 @@ export default {
       if (!ok) { count(env, 'join', 'limited', where, mode); refuse(env, ctx, hint, 'refusedLimited', mode); return new Response('too many joins, wait a minute', { status: 429, headers: { 'Retry-After': '30' } }); }
     }
     let resume = /^[0-9a-f]{16}$/.test(q.get('resume') || '') ? q.get('resume') : '';
+    const back = q.get('room') || '', avoid = /^[a-z]{2,5}-\d{1,5}$/.test(q.get('avoid') || '') ? q.get('avoid') : '';
+    // Only a name the directory could have issued (<region>-<n>): any other prefix would create a Room object per name.
+    const region = back.split('-')[0];
+    const namedRoom = back !== avoid && /^[a-z]{2,5}-\d{1,5}$/.test(back) && REGIONS.has(region);
     const join = (name, extra = '') => env.ROOM.get(env.ROOM.idFromName(roomName(mode, name)), { locationHint: REGIONS.has(name.split('-')[0]) ? name.split('-')[0] : hint })
       .fetch(new Request(`https://room/?name=${name}&mode=${mode}&v=${version}&ip=${encodeURIComponent(ip)}${trusted ? '&trusted=1' : ''}${resume ? '&resume=' + resume : ''}${extra}`, request));
-    // A load test names its own room and size. Those rooms are never offered to anyone else.
-    if (trusted && /^lt-[a-z0-9]{1,16}$/.test(q.get('room') || '')) return join(q.get('room'), (/^\d{1,3}$/.test(q.get('cap') || '') ? '&cap=' + q.get('cap') : '') + (/^\d{1,3}$/.test(q.get('burn') || '') ? '&burn=' + q.get('burn') : ''));
+    const loadTest = trusted && /^lt-[a-z0-9]{1,16}$/.test(back);
+    const roomResponse = r => r?.status === 403 && r.headers.has('X-Room-Budget')
+      ? closeWith(BUDGET_CODE, r.headers.get('X-Room-Budget')) : r;
     // Coming back after a dropped connection: the same room, if it still remembers the token.
     // `avoid`: a page that met a room of another protocol (one from before rooms could refuse) asks not to be sent there again.
-    const back = q.get('room') || '', avoid = /^[a-z]{2,5}-\d{1,5}$/.test(q.get('avoid') || '') ? q.get('avoid') : '';
     const tried = avoid ? [avoid] : [];
     const tryJoin = async (name, extra) => {
       try { return await join(name, extra); }
@@ -197,16 +207,10 @@ export default {
       if (!r || r.status >= 400) await dir.cancel(name, reservation, Boolean(address)).catch(error => console.error(error));
       if (inviteRoom && r?.status === 409) return closeWith(ROOM_FULL_CODE, 'full');
       if (!r || r.status === 409 || r.status === STALE_ROOM_STATUS) tried.push(name);
-      return r;
+      return roomResponse(r);
     };
-    // Only a name the directory could have issued (<region>-<n>): any other prefix would create a Room object per name.
-    const region = back.split('-')[0];
-    const namedRoom = back !== avoid && /^[a-z]{2,5}-\d{1,5}$/.test(back) && REGIONS.has(region);
-    if (!haul && !q.has('resume') && namedRoom) {
-      const r = await assignedJoin(region, null, back);
-      if (r && r.status !== 410 && r.status !== STALE_ROOM_STATUS) return r;
-    }
-    if (resume && namedRoom) {
+    // An explicit claim can only recover a held seat. Check the budget before any fallback.
+    if (resume && (namedRoom || loadTest)) {
       let r = await tryJoin(back, '&explicit=1');
       if (haul && r?.status === 428) r = await assignedJoin(region, back);
       if (r?.status === 101 || (haul && r && r.status !== STALE_ROOM_STATUS)) return r;
@@ -215,6 +219,16 @@ export default {
         // A different table cannot honor this table's seat token.
         resume = '';
       }
+    }
+    const closed = admission(env, ctx);
+    if (closed) return closeWith(BUDGET_CODE, JSON.stringify(closed));
+    if (loadTest) {
+      const options = ['cap', 'burn'].filter(key => /^\d{1,3}$/.test(q.get(key) || ''));
+      return roomResponse(await join(back, options.map(key => '&' + key + '=' + q.get(key)).join('')));
+    }
+    if (!haul && !q.has('resume') && namedRoom) {
+      const r = await assignedJoin(region, null, back);
+      if (r && r.status !== 410 && r.status !== STALE_ROOM_STATUS) return r;
     }
     for (let i = 0; i < 3; i++) {
       const r = await assignedJoin(hint);

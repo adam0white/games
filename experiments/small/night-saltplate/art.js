@@ -213,6 +213,7 @@ export function outline(shape) {
 }
 
 const engravings = new Map();
+export const engravingsHeld = () => engravings.size; // for bots.mjs
 // The engraved target (and its lit copy for the moment it prints), per plate.
 function engraving(spec) {
   if (engravings.has(spec.id)) return engravings.get(spec.id);
@@ -224,6 +225,9 @@ function engraving(spec) {
     result.spots = found.spots;
     result.crests = found.crests;
   }
+  // Run figures, daily figures and turned plates each have an id of their own: keep the plates and the newest of
+  // the rest, sixty in all, so a long sitting does not hold every figure it has drawn.
+  if (engravings.size >= 60) for (const id of engravings.keys()) if (!/^plate-\d+$/.test(id)) { engravings.delete(id); break; }
   engravings.set(spec.id, result);
   return result;
 }
@@ -462,7 +466,7 @@ function handle(ctx, state, palette, time, active) {
   const x = EDGE + state.handle[0] * SPAN;
   const y = EDGE + state.handle[1] * SPAN;
   if (kind === 'damp') return fingertip(ctx, x, y, palette);
-  const pulse = active ? 0.5 + 0.5 * Math.sin(time * 18) : 0;
+  const pulse = active && time ? 0.5 + 0.5 * Math.sin(time * 18) : 0;
   ctx.save();
   ctx.globalAlpha = 0.25 + 0.25 * pulse;
   circle(ctx, x, y, 14 + 3 * pulse, '#ffcf8a');
@@ -497,7 +501,9 @@ function fingertip(ctx, x, y, palette) {
 
 // options: look, active, time, progress (0..1, the print taking hold), lit (seconds since the print,
 // or -1), intro (0..1 while the salt first falls)
-export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0, progress = 0, lit = -1, intro = 1, saltTime = state.t ?? 0 } = {}) {
+export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0, progress = 0, lit = -1, intro = 1, saltTime = state.t ?? 0, still = false } = {}) {
+  // still (reduced motion): no hop, no sweep of light, no pulsing bow, fingerprint or lamp.
+  if (still) time = 0;
   const { width, height } = ctx.canvas;
   const palette = look === 'oxide' ? PALETTES.oxide : PALETTES.steel;
   const spec = state.spec;
@@ -532,11 +538,11 @@ export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0
     }
     ctx.globalAlpha = 1;
   }
-  salt(ctx, state.grains, palette, spec.shape, { intro, hop: lit >= 0 ? lit / 0.9 : -1, time: saltTime });
+  salt(ctx, state.grains, palette, spec.shape, { intro, hop: lit >= 0 && !still ? lit / 0.9 : -1, time: saltTime });
   handle(ctx, state, palette, time, active);
 
   // A sweep of light across the plate when the print is taken.
-  if (lit >= 0 && lit < 1.2) {
+  if (lit >= 0 && lit < 1.2 && !still) {
     const along = lit / 1.2;
     const x = -80 + along * 560;
     const sweep = ctx.createLinearGradient(x - 70, x - 140, x + 70, x + 0);
@@ -577,4 +583,28 @@ export function picture(canvas, caption, sub, look) {
   c.textAlign = 'right';
   c.fillText(sub, side - 40, side + 86);
   return out;
+}
+
+// A small picture of a plate for the gallery: its bare shape, and once printed its figure in salt.
+export function thumb(canvas, spec, look, printed) {
+  const palette = look === 'oxide' ? PALETTES.oxide : PALETTES.steel;
+  const c = canvas.getContext('2d');
+  const shape = outline(spec.shape ?? 'square');
+  c.setTransform(canvas.width / SIZE, 0, 0, canvas.height / SIZE, 0, 0);
+  c.clearRect(0, 0, SIZE, SIZE);
+  c.fillStyle = palette.plate[1];
+  c.globalAlpha = printed ? 1 : 0.3;
+  c.fill(shape);
+  c.globalAlpha = 1;
+  if (!printed) return;
+  const marked = engraving(spec);
+  c.save();
+  c.clip(shape);
+  c.lineCap = 'round';
+  c.strokeStyle = c.fillStyle = palette.salt[2];
+  c.lineWidth = 13;
+  if (!marked.drone) c.stroke(marked.lines);
+  for (const [x, y] of marked.spots) circle(c, EDGE + x * SPAN, EDGE + y * SPAN, 15, palette.salt[2]);
+  for (const [x, y] of marked.crests) circle(c, EDGE + x * SPAN, EDGE + y * SPAN, 13, palette.powder);
+  c.restore();
 }

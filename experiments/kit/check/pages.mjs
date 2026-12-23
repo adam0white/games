@@ -70,8 +70,11 @@ async function commandFlock(page, { until }, command) {
   const start = at(dog.x, dog.y);
   const acted = () => until(page, mode => window.flockState().game.dog.mode === mode, `dog obeys the ${command} command`, 4000, command);
   if (command === 'hold') {
-    await pointerDrag(page, start, start, { beforeMove: acted });
+    // The lesson ends when the lie-down has opened the gate, which it does within 125 units of it.
+    const { gate } = terrain, spot = Math.hypot(dog.x - gate.x, dog.y - gate.y) < 105 ? start : at(gate.x, gate.y + 57);
+    await pointerDrag(page, spot, spot, { beforeMove: acted });
     await acted();
+    await until(page, () => window.flockState().game.terrain.gate.open, 'the lie-down opens the cross-gate', 18000);
     return;
   }
   const direction = Math.sign(terrain.outrun.x - dog.x);
@@ -341,7 +344,7 @@ export const pages = {
       return { saved, stars, mode, level: game.level, play: document.querySelector('#play').textContent, options, pace: game.pace };
     },
     expect: { saved: flockSave, stars: flockStars, mode: 'campaign', level: 2, play: 'Play · Evening 2',
-      options: { look: 'heather', pace: 'calm', press: 'standard', aim: 'finger', tap: 'send' }, pace: 'calm' },
+      options: { look: 'heather', pace: 'calm', press: 'standard', aim: 'finger', tap: 'send', lie: 'button', lantern: 'off' }, pace: 'calm' },
     verifyPaused: async page => {
       await page.click('#evenings');
       assert.equal(await page.textContent('#record'), 'Daily 2/3 stars · Endless · device best 31');

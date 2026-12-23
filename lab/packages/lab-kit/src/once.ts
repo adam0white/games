@@ -13,6 +13,13 @@ const memory = new Set<string>();
 const storageMemory = new WeakMap<OnceStorage, Set<string>>();
 
 export function once(key: string, storage?: OnceStorage | null): boolean {
+  const finish = reserveOnce(key, storage);
+  finish?.(true);
+  return !!finish;
+}
+
+/** Suppress duplicates in memory while a hint is pending. Cancel if it never became visible. */
+export function reserveOnce(key: string, storage?: OnceStorage | null) {
   let target = storage;
   if (target === undefined) {
     try {
@@ -27,15 +34,23 @@ export function once(key: string, storage?: OnceStorage | null): boolean {
     storageMemory.set(target, seen);
   }
   const storedKey = `hf-lab:once:${key}`;
-  if (seen.has(storedKey)) return false;
+  if (seen.has(storedKey)) return;
   seen.add(storedKey);
   if (target) {
     try {
-      if (target.getItem(storedKey) !== null) return false;
-      target.setItem(storedKey, '1');
+      if (target.getItem(storedKey) !== null) return;
     } catch {
       // The same memory record applies whether reading or writing failed.
     }
   }
-  return true;
+  return (commit: boolean) => {
+    if (!commit) seen.delete(storedKey);
+    else {
+      try {
+        target?.setItem(storedKey, '1');
+      } catch {
+        // Keep the in-memory flag.
+      }
+    }
+  };
 }

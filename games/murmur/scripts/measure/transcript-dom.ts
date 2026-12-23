@@ -21,6 +21,7 @@ for (const key of [
   'MouseEvent',
   'Event',
   'MutationObserver',
+  'IntersectionObserver',
 ])
   Object.defineProperty(globalThis, key, { value: win[key], configurable: true });
 Object.assign(globalThis, {

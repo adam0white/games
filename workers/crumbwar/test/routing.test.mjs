@@ -8,7 +8,7 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const root = new URL('../', import.meta.url).pathname;
   let source = fs.readFileSync(root + 'src/index.mjs', 'utf8');
-  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
+  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch|RoomLedger) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
   const worker = (await import('data:text/javascript,' + encodeURIComponent(source))).default;
   const calls = [], points = [];
   const env = { LOADTEST_KEY: 'test-key', METRICS: { writeDataPoint: x => points.push(x) }, ROOM: {
@@ -149,7 +149,7 @@ test('NEW routes only the two game paths and OLD routes only Arena, carry and he
 
 test('the carry probe allows only NEW and requests outside the game paths never fetch games-static', async t => {
   const url = new URL('../src/index.mjs', import.meta.url);
-  const source = fs.readFileSync(url, 'utf8').replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '')
+  const source = fs.readFileSync(url, 'utf8').replace(/export \{ (Room|Directory|Arena|ArenaMatch|RoomLedger) \} from '[^']+';\n/g, '')
     .replace(/from '([^']+)';/g, (_, spec) => `from '${new URL(spec, url).href}';`);
   const worker = (await import('data:text/javascript,' + encodeURIComponent(source))).default;
   const old = 'https://play.adamwhite.work', next = 'https://pocketpicnic.party';
@@ -217,7 +217,7 @@ test('anti-cheat round 2: a resume names only a region room, and health reads ar
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const root = new URL('../', import.meta.url).pathname;
   let source = fs.readFileSync(root + 'src/index.mjs', 'utf8');
-  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
+  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch|RoomLedger) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
   const worker = (await import('data:text/javascript,' + encodeURIComponent(source))).default;
   const rooms = [], counts = new Map();
   let alertReads = 0;
@@ -247,7 +247,7 @@ test('anti-cheat round 2: a resume names only a region room, and health reads ar
 
 test('health and socket joins apply their rate limits to IPv6 prefixes', async () => {
   const url = new URL('../src/index.mjs', import.meta.url);
-  const source = fs.readFileSync(url, 'utf8').replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '')
+  const source = fs.readFileSync(url, 'utf8').replace(/export \{ (Room|Directory|Arena|ArenaMatch|RoomLedger) \} from '[^']+';\n/g, '')
     .replace(/from '([^']+)';/g, (_, spec) => `from '${new URL(spec, url).href}';`);
   const worker = (await import('data:text/javascript,' + encodeURIComponent(source))).default;
   const seen = new Set();
@@ -289,7 +289,7 @@ test('a room nobody joined stores nothing; a running room still leaves its mark'
 test('metrics name a region whose directory failed and log it', async t => {
   const root = new URL('../', import.meta.url).pathname;
   let source = fs.readFileSync(root + 'src/index.mjs', 'utf8');
-  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
+  source = source.replace(/export \{ (Room|Directory|Arena|ArenaMatch|RoomLedger) \} from '[^']+';\n/g, '').replace(/from '([^']+)';/g, (_, spec) => `from '${pathToFileURL(root + 'src/' + spec).href}';`);
   const worker = (await import('data:text/javascript,' + encodeURIComponent(source) + '%0A//metrics-missing')).default;
   const errors = t.mock.method(console, 'error', () => {});
   const env = { LOADTEST_KEY: 'test-key', METRICS: { writeDataPoint: () => {} }, DIRECTORY: { getByName: name => ({ metrics: async () => { if (name === 'dir:enam') throw new Error('storage down'); return []; } }) } };

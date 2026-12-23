@@ -76,6 +76,8 @@ simulator was not available on the build machine (no full Xcode), so phone check
 
 Shared files changed under `pt1.5` without a new label (2026-12-22, games PRs 1111 and 1114, beads lab-igx, lab-30s, lab-b6r): `games-lab-ai` version 9682e843 (deployed 18:33 UTC from 573ecb11; Lantern and Sling sim and policy files unchanged) and `experiments/kit/club.js`, plus one line in `kit/room.js` that Lantern does not use. Lantern's behaviour did not change: `clubScore`, `clubForget` and `shareLink` send the same requests and give the same results as before for every answer (compared by an independent reviewer), and Lantern's own browser check (`phone.mjs lantern chromium`) passed on this code at bf15f9e4, run on the Mac before the last rebase onto main; that rebase added only what main already carried (games PRs 1110 and 1113). What changed is for the clubs page: club codes travel in request bodies, and a leave made offline is finished later.
 
+Also 2026-12-22 (bead lab-b6r): `experiments/kit/room.js` changed in `relay()` only, which Lantern never calls (Thumb Duel is its one user). `shareLink`, `linkFor` and the code helpers Lantern imports are unchanged.
+
 Known limits of the frozen build:
 
 - 2026-12-08: iOS keeps a home-screen web app's storage apart from Safari's (from documentation read from memory; not checked

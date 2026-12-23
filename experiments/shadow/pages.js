@@ -1,0 +1,47 @@
+// Made by build-pages.mjs: room id, and the square where the paper lies (row by row from 0).
+export const PAGES = {
+  '1jkw1v2': 2, // 1.2, 2 moves more
+  'i8hnpv': 10, // 1.4, 4 moves more
+  'gocvrz': 11, // 1.5, 2 moves more
+  'pifo0p': 0, // 1.6, 3 moves more
+  '1ddjuej': 19, // 2.2, 2 moves more
+  'rbzg0c': 3, // 2.3, 2 moves more
+  '7p10g5': 4, // 2.5, 2 moves more
+  'emeusf': 1, // 3.1, 5 moves more
+  'iesbio': 26, // 3.2, 3 moves more
+  'dpc3qg': 24, // 3.3, 4 moves more
+  'e1t0qr': 27, // 3.4, 4 moves more
+  '18ivrj7': 30, // 3.5, 3 moves more
+  'h7mqmk': 4, // 3.6, 4 moves more
+  '7phsrk': 6, // 4.1, 2 moves more
+  '188cnb0': 2, // 4.2, 4 moves more
+  '1tfle3t': 2, // 4.3, 3 moves more
+  '1xljkbi': 0, // 4.4, 3 moves more
+  '1hgiynt': 6, // 4.5, 3 moves more
+  'f8etwb': 10, // 4.6, 2 moves more
+  'sjt3da': 4, // 4.7, 4 moves more
+  '18jwwu2': 34, // 4.8, 4 moves more
+  'ktpw82': 6, // 4.9, 5 moves more
+  '1s8t3z2': 18, // 5.1, 3 moves more
+  '106snmk': 14, // 5.2, 5 moves more
+  'pzf7n': 0, // 5.3, 3 moves more
+  'x9y8k9': 23, // 5.4, 4 moves more
+  'jgrv2m': 14, // 5.5, 4 moves more
+  '1ce5l2z': 2, // 5.6, 2 moves more
+  'xww60z': 20, // 5.7, 4 moves more
+  '17w9xas': 4, // 5.8, 5 moves more
+  '6rvx0e': 1, // 6.1, 3 moves more
+  '1xgop6a': 18, // 6.2, 3 moves more
+  '14i68z6': 5, // 6.3, 4 moves more
+  'wm7ek': 0, // 6.4, 4 moves more
+  'ke1bf5': 5, // 6.5, 5 moves more
+  'ub1srb': 4, // 7.1, 2 moves more
+  '1h27u73': 23, // 7.2, 3 moves more
+  'esjlkm': 22, // 7.3, 5 moves more
+  '1e7hf21': 9, // 7.4, 4 moves more
+  'b1r22u': 2, // 7.5, 3 moves more
+  '11izk1x': 36, // 8.1, 5 moves more
+  '1ykzhxg': 5, // 8.2, 3 moves more
+  '4zgpyu': 3, // 8.3, 5 moves more
+  'qw30id': 18, // 8.4, 5 moves more
+};

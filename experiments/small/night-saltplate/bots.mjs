@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 // --mutate breaks the salt's drift to the still lines; --mutate=handle makes the bow and the finger do
-// nothing; --mutate=stiff takes the stiff plate's bent peak away. Each must fail a claim below.
+// nothing; --mutate=stiff takes the stiff plate's bent peak away; --mutate=mode adds a figure to a shape;
+// --mutate=slow judges a slow page's drag by its step alone, as before 2026-12-22; --mutate=sixty gives a 60 Hz page's long
+// frames a wider step; --mutate=flick never forgets a flick. Each must fail a claim below.
 const MUTATIONS = {
   drift: [['const travel = Math.min(0.0095, distance * 0.38);', 'const travel = 0;']],
   handle: [
@@ -10,6 +12,10 @@ const MUTATIONS = {
     ["else if (spec.handle === 'damp' && handle) e = Math.exp(-14 * mode.f(handle[0], handle[1]) ** 2);", ''],
   ],
   stiff: [['if (spec.stiff && mode.id === spec.mode && !caught) offset = Math.max(offset, 0.22);', '']],
+  mode: [["      { id: 'lace', d: 0.98, f: sqPair(3, 2, 1) },", "      { id: 'lace', d: 0.98, f: sqPair(3, 2, 1) }, { id: 'added', d: 0.6, f: sqPair(4, 1, 1) },"]],
+  slow: [['const reach = 0.06 * span;', 'const reach = 0.06;']],
+  sixty: [['return dragged && seconds > 1 / 40 ? seconds * 60 : 1;', 'return dragged ? Math.ceil(seconds * 60) : 1;']],
+  flick: [['else if (state.flicked > 0) state.flicked--;', '']],
 };
 const mutateArg = process.argv.find(arg => arg.startsWith('--mutate'));
 const mutation = mutateArg ? (mutateArg.split('=')[1] || 'drift') : null;
@@ -260,6 +266,66 @@ const at = target => () => target;
   check(!wins(stiff, { drive: at(stiff.target) }), `${stiff.name}: a jump onto the pitch lands on the quiet branch`);
   check(!wins(stiff, { drive: frame => Math.max(stiff.target, stiff.target + 0.1 - frame * 0.004) }), `${stiff.name}: sliding down from above stays quiet`);
   check(wins(stiff, { drive: frame => Math.min(stiff.target, stiff.target - 0.1 + frame * 0.004) }), `${stiff.name}: sliding up from below catches the loud branch`);
+  // These slides start on a frame; the page's own loop, at any phase, is played further down.
+  // A drag on a slow page (several ticks a frame, the finger seen once a frame) catches as it does at one tick a frame:
+  // judged by its speed per tick. `frames` ticks a frame; the pitch goes from 0 to the plate's in `seconds`.
+  const slid = (seconds, frames) => {
+    const state = createPlate(stiff, 7), length = Math.round(seconds * 60);
+    let seen = 0;
+    for (let at = 0; at < length + 14; at += frames) {
+      const now = stiff.target * Math.min(1, at / length);
+      for (let i = 0; i < frames; i++) tick(state, now, i === 0 && now !== seen ? frames : 1);
+      seen = now;
+    }
+    return state.caught;
+  };
+  for (const seconds of [0.3, 0.5, 1]) for (let frames = 1; frames <= 7; frames++) check(slid(seconds, frames), `${stiff.name}: a ${seconds} s slide catches at ${frames} ticks a frame`);
+  for (let frames = 1; frames <= 7; frames++) check(!slid(0.1, frames), `${stiff.name}: a 0.1 s flick does not catch at ${frames} ticks a frame`);
+  // A press (span 1) is a jump however long the pitch had stood still before it.
+  const press = createPlate(stiff, 7);
+  for (let i = 0; i < 200; i++) tick(press, i < 120 ? stiff.target - 0.09 : stiff.target);
+  check(!press.caught, `${stiff.name}: a press 0.09 up the rail after two seconds is still a jump`);
+  // The page's loop (frame() in main.js): frames at `fps` from a start `phase` of a frame, time stamps rounded to 0.1 ms as a
+  // browser gives them, so a 60 Hz page runs 0, 1 or 2 ticks a frame. `path` is the finger's place after t seconds. No salt:
+  // only the branch is asked. `before` is the rule of the first stiff plate, worked out here from the same ticks.
+  const paged = (fps, phase, path, seconds) => {
+    const state = createPlate(stiff, 7);
+    state.grains = [];
+    let last = null, debt = 0, drive = null, dragged = false, was = null, before = false;
+    for (let n = 0; ; n++) {
+      const now = Math.round((n + phase) / fps * 1e4) / 10;
+      if (now > seconds * 1000) return { caught: state.caught, before };
+      const dt = last === null ? 0 : Math.min(0.12, (now - last) / 1000);
+      last = now;
+      const to = Math.round(path(now / 1000) * 1000) / 1000;
+      if (to !== drive) { drive = to; dragged = true; }
+      debt += dt;
+      while (debt >= 1 / 60) {
+        debt -= 1 / 60;
+        tick(state, drive, sim.changeSpan(dragged, dt));
+        dragged = false;
+        const step = was === null ? 1 : Math.abs(drive - was);
+        if (drive < stiff.target - 0.1 || drive > stiff.target + 0.03 || step > 0.06) before = false;
+        else if (was < stiff.target - 0.035 && drive >= stiff.target - 0.035) before = true;
+        was = drive;
+      }
+    }
+  };
+  const PHASES = 40, phases = run => Array.from({ length: PHASES }, (_, n) => run(n / PHASES));
+  const slide = seconds => t => stiff.target * Math.max(0, Math.min(1, (t - 0.5) / seconds));
+  let both = 0;
+  for (const fps of [50, 60, 120]) for (const seconds of [0.05, 0.07, 0.1, 0.13, 0.15, 0.2, 0.3, 0.5]) {
+    const runs = phases(phase => paged(fps, phase, slide(seconds), 1.5));
+    if (new Set(runs.map(run => run.before)).size === 2) both++;
+    check(runs.every(run => run.caught === run.before), `${stiff.name}: at ${fps} Hz a ${seconds} s slide ends as under the first rule, at each of ${PHASES} phases`);
+  }
+  check(both >= 12, `${stiff.name}: the comparison holds slides that catch at some phases and not at others (${both})`);
+  for (const fps of [10, 15, 20, 30]) for (const seconds of [0.2, 0.3, 0.5, 1]) check(phases(phase => paged(fps, phase, slide(seconds), 2.5)).every(run => run.caught), `${stiff.name}: at ${fps} frames a second a ${seconds} s slide catches at every phase`);
+  // A flick to just below, a rest, then a slow slide up: the flick is forgotten.
+  for (const fps of [10, 15, 20]) for (const [gap, seconds] of [[0.06, 0.2], [0.05, 0.3], [0.05, 0.15]]) {
+    const path = t => t < 0.5 ? 0 : t < 3 ? (stiff.target - gap) * Math.min(1, (t - 0.5) / 0.05) : Math.min(stiff.target, stiff.target - gap + gap * (t - 3) / seconds);
+    check(phases(phase => paged(fps, phase, path, 4)).every(run => run.caught), `${stiff.name}: at ${fps} frames a second a flick, a rest and a slide of ${gap} in ${seconds} s catch at every phase`);
+  }
   const powder = byIdea('powder');
   const dusted = play(powder, seeds[0], { drive: at(powder.target) });
   check(dusted.won && dusted.powderMatch > 0.8 && dusted.saltMatch > 0.8, `${powder.name}: salt on the still lines and powder on the loudest places (${dusted.saltMatch.toFixed(2)}, ${dusted.powderMatch.toFixed(2)})`);
@@ -431,6 +497,23 @@ for (const spec of MODAL.filter(spec => spec.handle)) {
 
 // The daily figure: the same for everyone on a day, different across days, and always printable.
 check(dailySpec('2026-11-24').mode === dailySpec('2026-11-24').mode && dailySpec('2026-11-24').seed === dailySpec('2026-11-24').seed, 'one daily figure per date');
+// What a day's plate does is pinned, not only its pitch: every figure of a shape sounds a little on every plate of that shape,
+// so a figure added to SHAPES would change days people have played. If this fails for that reason, date the new figure
+// (modeList and turnsFor in sim.js) instead of changing the pin. Days before and after TUNE_FROM, all four shapes.
+{
+  const pin = createHash('sha256'), shapes = new Set();
+  let printed = 0;
+  for (let n = 0; n < 32; n++) {
+    const day = new Date(Date.parse('2026-12-06') + n * 864e5).toISOString().slice(0, 10), spec = dailySpec(day), state = createPlate(spec, spec.seed);
+    shapes.add(spec.shape);
+    const off = spec.target > 0.5 ? spec.target - 0.13 : spec.target + 0.13;
+    for (let frame = 0; frame < 400 && !state.won; frame++) tick(state, frame < 60 ? off : spec.target);
+    if (state.won) printed++;
+    pin.update(JSON.stringify([day, spec.shape, spec.mode, state.frames, state.match, state.grains.map(grain => [grain.x, grain.y])]));
+  }
+  const digest = pin.digest('hex').slice(0, 16);
+  check(digest === '262585236f704aa7' && printed === 32 && shapes.size === 4, `the finished plates of 32 days are the pinned ones (${digest}, ${printed} printed, ${shapes.size} shapes)`);
+}
 const month = new Set(Array.from({ length: 30 }, (_, day) => { const spec = dailySpec(`2026-12-${String(day + 1).padStart(2, '0')}`); return spec.shape + spec.mode; }));
 check(month.size >= 12, `thirty days give ${month.size} different figures`);
 let dailyCleared = 0;
@@ -494,6 +577,124 @@ for (const shape of Object.keys(SHAPES)) {
   setHandle(free, 0.4, 0.6);
   for (let frame = 0; frame < 120; frame++) tick(free, 0.5);
   check(!free.won && !free.failed && free.grains.every(grain => SHAPES[shape].inside(grain.x, grain.y)), `instrument (${shape}): plays on, salt stays on the plate`);
+}
+
+// The print run (2026-12-22): a run is its seed; no figure twice in a row; every figure prints at its own pitch and not
+// at the pitch it has in the plates; and the clock leaves room between a player who reads nothing and one who knows.
+{
+  const place = spec => SHAPES[spec.shape].modes.find(item => item.id === spec.mode).d;
+  const { runSpec, RUN_SECONDS } = sim;
+  let twice = 0, prints = 0, old = 0, inside = 0, total = 0;
+  for (const seed of [1, 77, 4242]) for (let i = 0; i < 16; i++) {
+    const spec = runSpec(seed, i), again = runSpec(seed, i);
+    total++;
+    if (i && runSpec(seed, i - 1).shape + runSpec(seed, i - 1).mode === spec.shape + spec.mode) twice++;
+    if (spec.target >= sim.TUNE_EDGE && spec.target <= 1 - sim.TUNE_EDGE && again.target === spec.target && again.seed === spec.seed) inside++;
+    if (play(spec, spec.seed, { drive: thumb(spec.target, 3) }).won) prints++;
+    const plain = runSpec(seed, i);
+    if (play(plain, plain.seed, { drive: thumb(place(plain), 3) }).won) old++;
+  }
+  check(twice === 0, 'print run: no figure twice in a row');
+  check(inside === total, `print run: every pitch is on the tuner and the same for the same seed: ${inside}/${total}`);
+  check(prints === total, `print run: every figure prints at its own pitch: ${prints}/${total}`);
+  check(old === 0, `print run: no figure prints at the pitch it has in the plates: ${old}/${total}`);
+  const pin = createHash('sha256').update(Array.from({ length: 20 }, (_, i) => { const spec = runSpec(1, i); return spec.shape + spec.mode + spec.target.toFixed(6); }).join(',')).digest('hex').slice(0, 16);
+  check(pin === '378897528618a44c', `print run: seed 1's first twenty figures are the pinned ones (${pin})`);
+  // Three players on the same eight runs. The scanner knows nothing: 37 stops from the bottom of the tuner, staying where the
+  // meter reads 0.72, the tuner left where the last print was taken. The reader sweeps the same way but at once, from where
+  // it is, toward the pitch (as a player who knows the order of the figures round the ring would), at half the tuner a
+  // second. The knower goes straight to the pitch. The tuner keeps its place between figures, as on the page.
+  const runOf = (seed, mover) => {
+    let left = RUN_SECONDS * 60, count = 0, drive = 0;
+    for (let i = 0; left > 0; i++) {
+      const spec = runSpec(seed, i), state = sim.createPlate(spec, spec.seed), step = mover(spec);
+      while (left > 0 && !state.won) { drive = step(state, drive); sim.tick(state, drive); left--; }
+      if (state.won) count++;
+    }
+    return count;
+  };
+  const scanner = () => { let stop = 0, wait = 0, stayed = false; return (state, drive) => {
+    if (wait > 0) { wait--; return drive; }
+    if (state.match >= 0.72 && state.frames && !stayed) { wait = 86; stayed = true; return drive; }
+    const next = (stop++ % 37) / 36; wait = 44; stayed = false; return next; }; };
+  const reader = spec => (_, drive) => drive + Math.max(-0.5 / 60, Math.min(0.5 / 60, spec.target - drive));
+  const knower = spec => () => spec.target;
+  const seedsOf = [11, 23, 37, 41, 59, 61, 73, 89];
+  const mean = mover => seedsOf.reduce((sum, seed) => sum + runOf(seed, mover), 0) / seedsOf.length;
+  const a = mean(scanner), b = mean(reader), c = mean(knower);
+  check(a >= 3 && a <= 10, `print run: a player who reads nothing still prints some in ${RUN_SECONDS} s (mean ${a.toFixed(1)}, wanted 3 to 10)`);
+  check(b >= 2.5 * a && c > b, `print run: reading the figures pays (scan ${a.toFixed(1)}, read ${b.toFixed(1)}, know ${c.toFixed(1)})`);
+  console.log(`Print run, ${RUN_SECONDS} s, mean prints over ${seedsOf.length} runs: scanning ${a.toFixed(1)}, reading ${b.toFixed(1)}, knowing ${c.toFixed(1)}.`);
+}
+// New pitches (the player's setting): every plate of the second set, turned, still prints with its answer and no longer
+// prints at the pitch learned before; the six square plates come back unchanged.
+{
+  const approach = (spec, target) => spec.stiff ? frame => Math.min(target, target - 0.1 + frame * 0.004) : thumb(target, 3, 0);
+  let prints = 0, old = 0, total = 0;
+  const counts = [];
+  for (const base of MODAL) {
+    counts.push(`${base.level} ${sim.retuned(base.level, 0).turns}`);
+    for (let n = 0; n < 6; n++) {
+      const spec = sim.retuned(base.level, 5 + n * 11);
+      total++;
+      check(spec !== base && spec.target !== base.target && spec.compiled === undefined && spec.level === base.level && spec.threshold === base.threshold && spec.hold === base.hold, `${base.name}: a turned copy with the plate's own rules`);
+      if (play(spec, seeds[n], { drive: approach(spec, spec.target), handle: answerHandle(spec) }).won) prints++;
+      const again = sim.retuned(base.level, 5 + n * 11);
+      if (play(again, seeds[n], { drive: approach(again, base.target), handle: answerHandle(again) }).won) old++;
+    }
+  }
+  check(prints === total, `new pitches: every turned plate prints with its answer: ${prints}/${total}`);
+  check(old === 0, `new pitches: no turned plate prints at the pitch learned before: ${old}/${total}`);
+  check(ALL.filter(spec => spec.kind === 'classic').every(spec => sim.retuned(spec.level, 3) === spec), 'new pitches: the six square plates are as they are');
+  console.log(`New pitches, turns to draw from per plate: ${counts.join(', ')}. ${prints}/${total} print with the answer, ${old} at the old pitch.`);
+}
+// Days in a row (streak.js): one rule for a print credited to day D against the stored { last, run }.
+{
+  const { realDay, streakAfter, streakAlive, streakRead } = await import('./streak.js');
+  const six = { v: 1, last: '2026-12-31', run: 6, best: 6, days: 9 };
+  check(realDay('2026-12-31') && realDay('2028-02-29') && !realDay('2026-13-01') && !realDay('2026-02-30') && !realDay('2026-1-1') && !realDay(null), 'streak: only a real calendar day is a day');
+  check(streakAfter(six, '2026-12-30', '2027-01-01') === null && streakAfter(six, '2026-12-31', '2026-12-31') === null, 'streak: an older day finished late, or a second print, leaves the record untouched');
+  check(JSON.stringify(streakAfter(six, '2027-01-01', '2027-01-01')) === JSON.stringify({ v: 1, last: '2027-01-01', run: 7, best: 7, days: 10 }), 'streak: the next day adds one (across a year end)');
+  check(JSON.stringify(streakAfter(six, '2027-01-03', '2027-01-03')) === JSON.stringify({ v: 1, last: '2027-01-03', run: 1, best: 6, days: 10 }), 'streak: a missed day starts at 1 and keeps the best');
+  check(streakAfter(six, '2026-13-01', '2027-01-01') === null, 'streak: a day that is no day credits nothing');
+  check(streakRead(six, '2026-12-20').run === 0 && streakRead(six, '2026-12-20').best === 6 && streakRead(six, '2026-12-30').run === 6, 'streak: a record more than a day ahead of the clock counts as absent, its best kept');
+  check(streakAfter(six, '2026-12-20', '2026-12-20').run === 1 && streakAfter({}, '2026-12-20', '2026-12-20').run === 1 && streakAfter({ last: 'x', run: 'y' }, '2026-12-20', '2026-12-20').best === 1, 'streak: no record, or an unreadable one, starts at 1');
+  check(streakAlive(six, '2026-12-31') === 6 && streakAlive(six, '2027-01-01') === 6 && streakAlive(six, '2027-01-02') === 0 && streakAlive(six, '2026-13-01') === 0, 'streak: alive today and the day after, gone once a day is missed');
+}
+// A streak a ?date= cannot cost: an older day against the real clock, and a day more than one ahead of it.
+{
+  const { streakAfter } = await import('./streak.js');
+  const six = { v: 1, last: '2026-12-31', run: 6, best: 6, days: 9 };
+  check(streakAfter(six, '2026-12-20', '2026-12-31') === null, 'streak: an older ?date= leaves the record untouched');
+  check(streakAfter(six, '2027-06-01', '2026-12-31') === null && streakAfter(six, '2027-01-01', '2026-12-31')?.run === 7, 'streak: a day more than one ahead of the clock is not credited, the next day is');
+}
+// The daily's one slot (streak.js): an older day finished late does not take a newer day's best and tries.
+{
+  const { dailyAfter } = await import('./streak.js');
+  const kept = { v: 1, day: '2026-12-31', best: 4.2, tries: 3 }, is = (value, want) => JSON.stringify(value) === JSON.stringify(want);
+  check(dailyAfter(kept, '2026-12-30', 2, '2026-12-31') === null && dailyAfter(kept, '2026-12-30', 2, '2026-12-30') === null, 'daily: an older day leaves the newer record as it is, also when that is one day ahead of the clock');
+  check(is(dailyAfter(kept, '2026-12-31', 5, '2027-01-01'), { v: 1, day: '2026-12-31', best: 4.2, tries: 4 }) && is(dailyAfter(kept, '2026-12-31', 3.9, '2026-12-31'), { v: 1, day: '2026-12-31', best: 3.9, tries: 4 }), 'daily: the same day keeps the faster time and counts the try');
+  check(is(dailyAfter(kept, '2027-01-01', 9, '2027-01-01'), { v: 1, day: '2027-01-01', best: 9, tries: 1 }) && is(dailyAfter({}, '2026-12-20', 9, '2026-12-31'), { v: 1, day: '2026-12-20', best: 9, tries: 1 }), 'daily: a newer day, or no record, starts a new one');
+  check(is(dailyAfter({ ...kept, day: '2027-06-01' }, '2026-12-31', 9, '2026-12-31'), { v: 1, day: '2026-12-31', best: 9, tries: 1 }) && dailyAfter({ ...kept, day: '2026-13-01' }, '2026-12-31', 9, '2026-12-31')?.best === 9, 'daily: a stored day far ahead of the clock, or no day at all, blocks nothing');
+  check(dailyAfter(kept, '2027-06-01', 2, '2026-12-31') === null, 'daily: a ?date= far ahead does not take today\'s record');
+}
+// The engraving cache is bounded: a long sitting of runs does not hold every figure it has drawn (review, 2026-12-22).
+{
+  globalThis.Path2D ??= class { moveTo() {} lineTo() {} closePath() {} rect() {} arc() {} };
+  const { thumb, engravingsHeld } = await import('./art.js');
+  const c = new Proxy({}, { get: () => () => {}, set: () => true }), canvas = { width: 60, height: 60, getContext: () => c };
+  for (const spec of LEVELS) thumb(canvas, spec, 'blue', true);
+  for (let i = 0; i < 150; i++) thumb(canvas, { ...LEVELS[0], id: 'run-1-' + i }, 'blue', true);
+  check(engravingsHeld() === 60, `engravings: sixty held after 156 figures, not ${engravingsHeld()}`);
+}
+// The instrument's second tone: with a tone held, salt comes to rest where both tones are still.
+{
+  const one = createPlate(freeSpec('square'), 9), two = createPlate(freeSpec('square', 2 / 7 + 0.0004), 9);
+  check(two.spec.droneDrive === 0.286 && two.spec.free && one.spec.drone === undefined, 'instrument: a held tone is kept to the tuner\'s steps, and the plain instrument has none');
+  for (let frame = 0; frame < 420; frame++) { tick(one, 0.62); tick(two, 0.62); }
+  const loud = (state, at) => state.grains.reduce((sum, grain) => sum + sim.liveStrength(state, at, grain.x, grain.y), 0) / state.grains.length;
+  const heldOne = loud(one, 0.286), heldTwo = loud(two, 0.286), liveTwo = loud(two, 0.62);
+  check(!two.won && !two.failed && heldTwo < 0.6 * heldOne, `instrument: with a tone held the salt leaves that tone's loud places too (${heldTwo.toFixed(3)} against ${heldOne.toFixed(3)} without it; the live tone ${liveTwo.toFixed(3)})`);
 }
 
 console.log(`Answers: ${answerTimes.join(', ')}.`);

@@ -36,6 +36,6 @@ form. `.github/workflows/publish-lab-client.yml` in this folder does not run her
    deploy. Do not change the package folders after packing in the same pull request, so their trees on main match the
    manifest.
 
-This site and the six story games pin client 0.5.20 and kit 0.5.37. The client release includes the second site
+This site and the six story games pin client 0.5.21 and kit 0.5.38. Client 0.5.20 added the second site
 host, the one-minute autosave interval and the known-visitor mark. The games check the installed release in
-`scripts/site-address.test.mjs`. The home page in the framework repository still pins client 0.5.19 and kit 0.5.36.
+`scripts/site-address.test.mjs`. The home page in the framework repository pins client 0.5.20 and kit 0.5.37.

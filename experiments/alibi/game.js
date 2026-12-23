@@ -9,12 +9,14 @@ import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js';
+import { tomorrow } from '../kit/tomorrow.js';
+import { dareLink, dareRead, shareLink } from '../kit/dare.js';
 import { t, lang, setLang, apply } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import {
   CASES, CHAPTER_TWO_END, CLOCK_START, CLOCK_STEP, aids, caseVariant, claims, createCase, dailyCase, dailyWin, dayKey, offsetDay, dossiers,
   floorOf, freshRun, accuse, observe, practiceCase, recordSolve, recordLoss, opens, chapterStars, chapterNeed, chapterCases as chapterCasesOf,
-  SHIFT_LIVES, shiftCase, shiftStep, rankPoints, rankOf, RANKS,
+  SHIFT_LIVES, SHIFT_REFILL, shiftCase, shiftStep, rankPoints, rankOf, RANKS, SPECIES, CRIME_ROOM, tracksClue,
 } from './sim.js';
 import {
   W, H, INK, CREAM, GOLD, rect, text, star, clock, place, animal, costume, signature,
@@ -107,7 +109,19 @@ const options = settings('alibi', {
   // manual: the player pins up to three notes (as before). auto: the notebook writes a page for every
   // clock mark the player has looked at, and marks an alibi's room on it (beads lab-7cmf).
   notebook: { values: ['manual', 'auto'], def: 'manual' },
+  // Stakeout only, sampled when a run starts (2026-12-22; the owner's open questions as settings, defaults as
+  // before). times spread: every suspect is asked about a time of their own. masks followed: the liar wears a
+  // mask and names a room that holds another mask. clues prints: muddy tracks in the room where the thief stood
+  // right after the theft. A run with any of them off its default plays for lamps only (ALT_KEY below).
+  times: { values: ['dealt', 'spread'], def: 'dealt' },
+  masks: { values: ['dealt', 'followed'], def: 'dealt' },
+  clues: { values: ['off', 'prints'], def: 'off' },
 }, { rec: labRec });
+const PLAY_OPTIONS = ['hints', 'pace', 'look', 'notebook'];
+const RULES = { times: ['dealt', 'spread'], masks: ['dealt', 'followed'], clues: ['off', 'prints'] };
+const rulesOf = state => Object.fromEntries(Object.keys(RULES).map(id => [id, RULES[id].includes(state?.[id]) ? state[id] : RULES[id][0]]));
+const altRules = state => Object.keys(RULES).some(id => rulesOf(state)[id] !== RULES[id][0]);
+const rulesKey = state => Object.values(rulesOf(state)).join(',');
 const brisk = () => options.get('pace') === 'brisk';
 const applyLook = () => { canvas.style.filter = options.get('look') === 'bright' ? 'brightness(1.2) saturate(1.08)' : ''; };
 const snd = sound({ on: () => profile.sound, music: { preset: 'bell', bpm: 62, key: -3, volume: 0.9 } });
@@ -121,6 +135,146 @@ const syncShift = () => { const latest = readShift(save.readJson(SHIFT_KEY)); sh
 const persistShift = () => save.writeJson(SHIFT_KEY, shiftSave);
 let shiftRun = null;
 const inShift = () => shiftRun !== null;
+// ---- 2026-12-22: new state in new keys. alibi-save and alibi-shift keep their formats.
+const drop = key => { try { localStorage.removeItem(key); } catch { /* storage can be unavailable */ } };
+const plain = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+// alibi-pending: { [level]: { seed, variant, rejected } }. The wrong stamps of a campaign case that has not
+// ended. Closing the tab used to refund them (a new tab dealt the same draw with three stars). The entry is read
+// when that case and draw next start; nothing is charged at load, so a second open tab changes nothing.
+const PENDING_KEY = 'alibi-pending';
+function pendingFor(level, variantNow, caseNow) {
+  const entry = plain(save.readJson(PENDING_KEY))[level];
+  if (!entry || entry.seed !== seed || entry.variant !== variantNow || !Array.isArray(entry.rejected)) return [];
+  const ids = entry.rejected;
+  return ids.length >= 1 && ids.length <= 2 && new Set(ids).size === ids.length
+    && ids.every(id => Number.isInteger(id) && caseNow.cast[id] && id !== caseNow.culprit) ? [...ids] : [];
+}
+// Every write follows a fresh read and keeps the union of the wrong stamps (so the fewest stars): with the same
+// draw open in two tabs, neither tab can write the other's stamps away.
+function keepPending(level, rejected = null) {
+  const all = plain(save.readJson(PENDING_KEY));
+  // Another tab lost this draw and is on a later one: its stamps are not this tab's to replace or delete.
+  const held = plain(all[level]);
+  if (held.seed === seed && held.variant > variant && held.variant <= (readProfile(save.readJson(KEY)).retries[level] ?? 0)) return;
+  if (rejected?.length) all[level] = { seed, variant, rejected: [...new Set([...pendingFor(level, variant, c), ...rejected])] };
+  else if (level in all) delete all[level];
+  else return;
+  if (Object.keys(all).length) save.writeJson(PENDING_KEY, all); else drop(PENDING_KEY);
+}
+// alibi-shift-run: { n, lives, clean, seed, pace, rejected, and a rule that is off its default }. The Stakeout
+// run in progress, so a closed tab does not end it. Anything that does not read as a run is ignored.
+const RUN_KEY = 'alibi-shift-run';
+function validShift(state) {
+  const whole = (value, low, high) => Number.isSafeInteger(value) && value >= low && value <= high;
+  return Boolean(state) && whole(state.n, 0, 9999) && whole(state.lives, 1, SHIFT_LIVES) && whole(state.clean, 0, 9999)
+    && whole(state.seed, 0, 2 ** 32 - 1) && [1, 1.5].includes(state.pace ?? 1)
+    && Object.keys(RULES).every(id => state[id] === undefined || RULES[id].includes(state[id]));
+}
+// The run as the game holds it: the five fields it always had, and a rule only when it is off its default.
+const shiftShape = state => ({ n: state.n, lives: state.lives, clean: state.clean, seed: state.seed, pace: state.pace ?? 1,
+  ...Object.fromEntries(Object.entries(rulesOf(state)).filter(([id, value]) => value !== RULES[id][0])) });
+// Two tabs: the checkpoint carries `tick`, a count of its writes, beside the case number `n`; both only grow
+// within a run. A tab remembers the tick it last read or wrote (shiftTick; 0: this tab's run has no checkpoint).
+// Before every write or delete it reads again, and when storage holds anything else than what it last saw
+// (another tab went on, ended the run or began a new one) it touches nothing and leaves its own run for the menu
+// (leaveStaleShift), where the Stakeout button goes on with what storage holds.
+// A kept run with no tick (written by hand or by an early build of this key) counts as its first write.
+const tickOf = kept => Number.isSafeInteger(kept?.tick) && kept.tick > 0 ? kept.tick : 1;
+let shiftTick = 0;
+let shiftMoved = false;
+function keptShift() {
+  const kept = save.readJson(RUN_KEY);
+  return shiftUnlocked() && validShift(kept)
+    ? { state: shiftShape(kept), rejected: Array.isArray(kept.rejected) ? kept.rejected : [], tick: tickOf(kept) } : null;
+}
+// Whether storage still holds what this tab last saw of its run.
+function shiftCurrent() {
+  // Storage that throws (blocked while the run was on) says nothing about another tab: the run goes on in memory.
+  try { localStorage.getItem(RUN_KEY); } catch { return true; }
+  const kept = save.readJson(RUN_KEY);
+  if (!validShift(kept)) return shiftTick === 0;
+  return shiftTick > 0 && kept.seed === shiftRun?.seed && tickOf(kept) === shiftTick;
+}
+// `fresh`: a run the player has just begun here (New stakeout) replaces this tab's old one. The callers have
+// checked that storage holds nothing newer (newShift, openShift).
+function keepShift(fresh = false) {
+  if (!shiftRun) return;
+  if (fresh) shiftTick = 0;
+  else if (!shiftCurrent()) return;
+  // A run with nothing in it yet (first case, no stamp) is not kept: leaving it for the menu starts a new run,
+  // as it always did, under the settings of that moment.
+  const untouched = shiftRun.n === 0 && shiftRun.lives === SHIFT_LIVES && !run.rejected.length;
+  if (!validShift(shiftRun) || untouched) { // lamps out, or nothing to keep
+    if (fresh || shiftTick > 0) drop(RUN_KEY);
+    shiftTick = 0;
+  } else {
+    // The tick moves only when the write lands. With storage blocked or full it stays at what storage still holds,
+    // so the only tab of a run is never taken for a stale one; the run goes on in memory.
+    const tick = shiftTick + 1;
+    if (save.writeJson(RUN_KEY, { ...shiftShape(shiftRun), rejected: run.outcome ? [] : run.rejected, tick })) shiftTick = tick;
+  }
+}
+// New stakeout, from the Rules card or the card of a lost run: another tab's run is not this tab's to end.
+function newShift() {
+  if (inShift() && !shiftCurrent()) leaveStaleShift();
+  else startShift();
+}
+function leaveStaleShift() {
+  shiftMoved = true;
+  menu();
+}
+// alibi-shift-alt: { best: { 'times,masks,clues': n } }. A run under other rules is not comparable, so it
+// writes neither alibi-shift nor rank points.
+const ALT_KEY = 'alibi-shift-alt';
+const altBest = state => { const n = plain(plain(save.readJson(ALT_KEY)).best)[rulesKey(state)]; return validTime(n) ? n : 0; };
+// One read, one comparison, one write, with nothing awaited between them.
+function keepAltBest(state) {
+  const best = plain(plain(save.readJson(ALT_KEY)).best);
+  const key = rulesKey(state);
+  if (validTime(best[key]) && best[key] >= state.n) return;
+  save.writeJson(ALT_KEY, { best: { ...best, [key]: state.n } });
+}
+// alibi-times: { [level]: seconds }. The best time of a campaign case solved without a wrong stamp.
+const TIMES_KEY = 'alibi-times';
+const bestTimes = () => Object.fromEntries(Object.entries(plain(save.readJson(TIMES_KEY)))
+  .filter(([level, seconds]) => validLevel(Number(level)) && validTime(seconds)));
+function keepTime(level, seconds) {
+  const all = bestTimes();
+  const old = all[level];
+  if (old !== undefined && old <= seconds) return { best: old, fresh: false };
+  save.writeJson(TIMES_KEY, { ...all, [level]: seconds });
+  return { best: seconds, fresh: old !== undefined };
+}
+// alibi-casebook: { daily: { date: { stars, seconds } }, hard: { ... } }. A past day's case solved late, from the
+// calendar. It never touches alibi-save, so a late solve cannot mend or extend a streak.
+const BOOKED_KEY = 'alibi-casebook';
+const CASEBOOK_FROM = '2026-11-20';
+function readBooked() {
+  const kept = plain(save.readJson(BOOKED_KEY));
+  const side = list => Object.fromEntries(Object.entries(plain(list)).filter(([date, score]) => validDay(date) && score && validStars(score.stars))
+    .map(([date, score]) => [date, { stars: score.stars, seconds: validTime(score.seconds) ? score.seconds : null }]));
+  return { daily: side(kept.daily), hard: side(kept.hard) };
+}
+function keepBooked(date, isHard, score) {
+  const all = readBooked();
+  const side = all[isHard ? 'hard' : 'daily'];
+  side[date] = betterScore(side[date], score);
+  save.writeJson(BOOKED_KEY, all);
+}
+// alibi-gallery: { 'animal/thing': times caught }, animal 0-7 (sim.js SPECIES), thing 0-8 (the nine thefts).
+const GALLERY_KEY = 'alibi-gallery';
+const GALLERY_SIZE = SPECIES.length * CRIME_ROOM.length;
+function readGallery() {
+  return Object.fromEntries(Object.entries(plain(save.readJson(GALLERY_KEY)))
+    .filter(([key, n]) => /^[0-7]\/[0-8]$/.test(key) && validTime(n) && n > 0));
+}
+function keepGallery(species, crime) {
+  const all = readGallery();
+  const key = `${SPECIES.indexOf(species)}/${crime}`;
+  const fresh = !all[key];
+  save.writeJson(GALLERY_KEY, { ...all, [key]: (all[key] ?? 0) + 1 });
+  return fresh;
+}
 const SHIFT_OPENS = 7;
 const shiftUnlocked = () => profile.level > SHIFT_OPENS || Boolean(profile.stars[SHIFT_OPENS]);
 const rank = () => rankOf(rankPoints(profile.stars, shiftSave.best));
@@ -130,7 +284,7 @@ const rankUp = () => rank() > rankAtStart ? [t('rankUp', { rank: t(`rank${rank()
 // the shift) drops from the heading.
 let shake = null;
 let falling = null;
-const showCards = screens(['menu', 'cases', 'paused', 'done', 'sharing', 'calendar']);
+const showCards = screens(['menu', 'cases', 'paused', 'done', 'sharing', 'calendar', 'rules', 'gallery']);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const replay = { x: 42, endX: 318, y: 553 };
 const homeStamp = { x: 180, y: 605 };
@@ -163,6 +317,31 @@ let hard = false;
 // The guided practice case (note #245): the step the player is on, or null.
 let step = null;
 let day = '';
+// A past day's case opened from the calendar or a link: its solve goes to the casebook, not to the streak.
+let late = false;
+// The Stakeout tracks clue of the case on screen ({ beat, room }), or null.
+let tracks = null;
+// What the result card reports about the run that just ended.
+let lampBack = false;
+let timeNote = null;
+let galleryNote = false;
+let gateAtStart = false;
+// Beat my time (kit/dare.js): a link carries a day, a time and stars: ?dare=<day number in base 36>.<seconds>.<stars, plus 10 for
+// the Hard Daily>. Whoever opens it plays that day's case and the card compares the two times. `dare` is the
+// link's time while its case is on screen.
+const dayNumber = date => Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400000);
+const dared = (() => {
+  const link = dareRead();
+  // A day number no calendar holds would make an invalid Date, and dayKey() of one throws: such a link is no link.
+  if (!link || link.seed > 2932896) return null; // 2932896: 9999-12-31
+  const date = dayKey(new Date(link.seed * 86400000));
+  const stars = link.extra % 10;
+  if (!validDay(date) || dayNumber(date) !== link.seed || ![0, 10].includes(link.extra - stars) || !validStars(stars) || link.score > 86400) return null;
+  return { day: date, hard: link.extra >= 10, stars, seconds: link.score };
+})();
+let dare = null;
+// A challenge on a Hard Daily this player has not unlocked: the menu says what it is and what opens it.
+const dareLocked = () => Boolean(dared?.hard) && !hardUnlocked() && dared.day >= CASEBOOK_FROM && dared.day <= dayKey();
 let run = freshRun();
 let variant = 0;
 let lossReveal = false;
@@ -242,7 +421,14 @@ const claimHere = (person, beat) => claims(person).find(claim => claim.beat === 
 const tickX = beat => replay.x + (replay.endX - replay.x) * beat / (c.beatCount - 1);
 // Long timelines put marks closer than a thumb. A tap there opens a strip of
 // five large marks around the tapped one, so a near miss is fixed with one tap.
-const LOUPE = { y: 491, w: 58, h: 46, gap: 4, idle: 8 };
+// The strip lies on the timeline it magnifies (2026-12-22): it used to cover the
+// lower row of portraits and take their taps. It goes after three idle seconds.
+const LOUPE = { y: replay.y, w: 52, h: 46, gap: 4, idle: 3 };
+// The ‹ and › at the ends of the timeline: a tap steps one mark, a drag from there scrubs. A tap nearer to the
+// end mark than to the arrow, or on the row of times under the line, is a tap on that mark.
+const ARROWS = [{ x: 27, step: -1 }, { x: 333, step: 1 }];
+const arrowAt = p => p.y > replay.y + 13 ? 0
+  : ARROWS.find(({ x, step }) => Math.abs(p.x - x) < Math.abs(p.x - (step < 0 ? replay.x : replay.endX)))?.step ?? 0;
 const needsLoupe = () => tickX(1) - tickX(0) < 32;
 function loupeMarks() {
   if (!loupe) return [];
@@ -280,7 +466,7 @@ const playing = () => screen === 'play';
 const setScreen = next => {
   const fromKeyboard = next === 'play' && document.activeElement?.matches('button:focus-visible');
   stampArmed = false;
-  if (next === 'paused') snd.hold();
+  if (next === 'paused') { snd.hold(); $('pauseRules').hidden = !inShift(); }
   if (next !== 'play') {
     $('book').textContent = bookSaid = '';
     bookButtons = '';
@@ -299,14 +485,52 @@ const setScreen = next => {
 
 // The campaign's long goal: every star in every case, and the rank they add up to.
 const starTotal = () => `${t('starTotal', {
-  n: number(CASES.reduce((sum, _, i) => sum + (profile.stars[i + 1] ?? 0), 0)),
+  n: number(starSum()),
   total: number(CASES.length * 3),
 })} · ${t(`rank${rank()}`)}`;
 
+const starSum = () => CASES.reduce((sum, _, i) => sum + (profile.stars[i + 1] ?? 0), 0);
+// What the next rank needs, in the unit that can still reach it: campaign stars while they can, then the best
+// Stakeout (three points a case). Ranks 5 and 6 come only from the Stakeout, which nothing used to say.
+function rankNext() {
+  const next = rank() + 1;
+  if (next >= RANKS.length) return '';
+  const byStars = RANKS[next] - 3 * shiftSave.best;
+  return byStars <= CASES.length * 3 ? t('rankAtStars', { rank: t(`rank${next}`), n: number(byStars) })
+    : t('rankAtShift', { rank: t(`rank${next}`), n: number(Math.ceil((RANKS[next] - starSum()) / 3)) });
+}
+// A shut chapter gate: the chapter's last case is solved and the chapter has too few stars to open the next.
+const gateShut = chapter => {
+  const last = chapterCasesOf(chapter).at(-1);
+  return last < CASES.length && profile.level <= last && Boolean(profile.stars[last]) && !opens(last, profile.stars);
+};
+// The case that gains the gate the most: the one with the fewest stars, the earliest of those.
+const gateTarget = chapter => chapterCasesOf(chapter).filter(level => (profile.stars[level] ?? 0) < 3)
+  .sort((a, b) => (profile.stars[a] ?? 0) - (profile.stars[b] ?? 0) || a - b)[0] ?? null;
+const campaignDone = () => profile.level === CASES.length && Boolean(profile.stars[CASES.length]);
+const shortCases = () => CASES.map((_, i) => i + 1).filter(level => level <= profile.level && (profile.stars[level] ?? 0) < 3);
+// Where Play leads. It never reopens a finished case for no reason: behind a shut gate it goes to the case
+// that helps the gate most; after the last case, to the first case with a star to gain; with all 108 stars,
+// to today's Daily, or to the Stakeout once that is solved.
+function playTarget() {
+  if (newcomer()) return { kind: 'practice' };
+  if (validLevel(forceLevel)) return { kind: 'case', level: forceLevel };
+  const chapter = CASES[profile.level - 1].chapter;
+  if (gateShut(chapter)) return { kind: 'replay', level: gateTarget(chapter) ?? profile.level };
+  if (!campaignDone()) return { kind: 'case', level: profile.level };
+  const level = shortCases()[0];
+  if (level) return { kind: 'replay', level };
+  return profile.daily.days[dayKey()] ? { kind: 'shift' } : { kind: 'daily' };
+}
+const caseLabel = level => profile.stars[level] ? t('replayCase', { n: number(level), stars: number(profile.stars[level]) }) : t('caseN', { n: number(level) });
+
 function updateMenu() {
-  const current = validLevel(forceLevel) ? forceLevel : profile.level;
-  $('progress').textContent = newcomer() ? t('practice') : t('currentCase', { n: number(current), total: number(CASES.length) });
+  const to = playTarget();
+  $('progress').textContent = to.kind === 'practice' ? t('practice') : to.kind === 'daily' ? t('daily') : to.kind === 'shift' ? t('shift')
+    : to.kind === 'replay' ? caseLabel(to.level) : t('currentCase', { n: number(to.level), total: number(CASES.length) });
   $('learn').classList.toggle('fresh', newcomer());
+  $('dareLocked').hidden = !dareLocked();
+  if (dareLocked()) $('dareLocked').textContent = t('dareLocked', { time: clockLabel(dared.seconds), n: number(CHAPTER_TWO_END) });
   $('caseStars').textContent = starTotal();
   if (screen === 'done') updateGoal();
   const today = dayKey();
@@ -316,7 +540,12 @@ function updateMenu() {
   $('shift').disabled = !shiftUnlocked();
   $('shift').replaceChildren(t('shift'));
   const shiftNote = document.createElement('small');
-  shiftNote.textContent = shiftUnlocked() ? (shiftSave.best ? t('shiftBest', { n: number(shiftSave.best) }) : '') : t('unlockCase', { n: number(SHIFT_OPENS) });
+  // A run in progress is named, and the button goes on with it.
+  const kept = keptShift()?.state;
+  shiftNote.textContent = !shiftUnlocked() ? t('unlockCase', { n: number(SHIFT_OPENS) })
+    : kept && shiftMoved ? t('shiftElsewhere')
+    : kept ? t(kept.lives === 1 ? 'shiftKeptOne' : 'shiftKept', { n: number(kept.n + 1), lamps: number(kept.lives) })
+      : shiftSave.best ? t('shiftBest', { n: number(shiftSave.best) }) : '';
   if (shiftNote.textContent) $('shift').append(shiftNote);
   $('hardDaily').disabled = !hardUnlocked();
   $('hardDaily').textContent = t('hardDaily');
@@ -350,6 +579,7 @@ function switchLanguage() {
   }
   apply(); langButtons(); tip.update();
   drawOptions();
+  drawRules();
   localizeNotesButton();
   updateMenu();
   draw();
@@ -367,6 +597,8 @@ function openCases(chapter = CASES[profile.level - 1].chapter) {
   });
   $('chapterTabs').replaceChildren(...tabs);
   $('caseStars').textContent = starTotal();
+  $('casesRank').textContent = rankNext();
+  const times = bestTimes();
   const choices = CASES.flatMap((spec, i) => {
     if (spec.chapter !== chapter) return [];
     const button = document.createElement('button');
@@ -379,7 +611,9 @@ function openCases(chapter = CASES[profile.level - 1].chapter) {
     stars.textContent = '★'.repeat(earned);
     button.append(stars);
     const title = t('chapterCase', { chapter: number(spec.chapter), caseNumber: number(level) });
-    button.setAttribute('aria-label', `${title}, ${earned ? starLabel(earned) : t('caseUnsolved')}`);
+    const best = times[level] === undefined ? '' : clockLabel(times[level]);
+    if (best) button.append(Object.assign(document.createElement('small'), { textContent: best }));
+    button.setAttribute('aria-label', `${title}, ${earned ? starLabel(earned) : t('caseUnsolved')}${best ? `, ${t('bestTime', { time: best })}` : ''}`);
     button.addEventListener('click', () => start(false, level));
     return button;
   });
@@ -392,31 +626,62 @@ function openCases(chapter = CASES[profile.level - 1].chapter) {
   setScreen('cases');
 }
 
-function openCalendar() {
+// The calendar is also the casebook (2026-12-22): a day is a button, and the card under the grid opens that day's
+// Daily or Hard Daily. Today's case is the ordinary Daily. A past day's case is a casebook case: its solve is kept
+// in alibi-casebook and drawn as a hollow mark; alibi-save and the streak are not touched.
+let calendarDay = '';
+function openCalendar(pick = dayKey()) {
   if (save.readJson(KEY) !== null) syncProfile();
   const today = dayKey();
+  const booked = readBooked();
   const dates = Array.from({ length: 28 }, (_, i) => offsetDay(today, i - 27));
+  calendarDay = dates.includes(pick) ? pick : today;
   const count = (mode, summary) => t('streakCount', { mode: t(mode), n: number(activeStreak(summary, today)) });
   $('calendarHeading').textContent = `✦ ${count('daily', profile.daily)} · ◆ ${count('hardDaily', profile.hardDaily)}`;
   $('calendarDates').textContent = [dates[0], today].map(date => dateLabel(date, 'shortDate')).join(' – ');
+  const hadFocus = $('calendarGrid').contains(document.activeElement);
   const cells = dates.map(date => {
-    const cell = document.createElement('div');
+    const cell = document.createElement('button');
     const standard = Boolean(profile.daily.days[date]);
     const advanced = Boolean(profile.hardDaily.days[date]);
+    const lateDaily = !standard && Boolean(booked.daily[date]);
+    const lateHard = !advanced && Boolean(booked.hard[date]);
     cell.classList.toggle('marked', standard || advanced);
     cell.dataset.day = date;
     if (date === today) cell.setAttribute('aria-current', 'date');
-    cell.setAttribute('role', 'img');
+    cell.setAttribute('aria-pressed', date === calendarDay);
     cell.setAttribute('aria-label', t('calendarDay', {
-      date: dateLabel(date), daily: t(standard ? 'dailySolved' : 'dailyEmpty'), hard: t(advanced ? 'hardSolved' : 'hardEmpty'),
+      date: dateLabel(date), daily: t(standard ? 'dailySolved' : lateDaily ? 'dailyLate' : 'dailyEmpty'),
+      hard: t(advanced ? 'hardSolved' : lateHard ? 'hardLate' : 'hardEmpty'),
     }));
     cell.textContent = number(dateValue(date).getUTCDate());
     const marks = document.createElement('span');
-    marks.textContent = (standard ? '✦' : '') + (advanced ? '◆' : '');
+    marks.textContent = (standard ? '✦' : lateDaily ? '✧' : '') + (advanced ? '◆' : lateHard ? '◇' : '');
     cell.append(marks);
+    cell.onclick = () => openCalendar(date);
     return cell;
   });
   $('calendarGrid').replaceChildren(...cells);
+  if (hadFocus) $('calendarGrid').querySelector('[aria-pressed="true"]')?.focus();
+  $('dayTitle').textContent = dateLabel(calendarDay);
+  for (const [id, isHard] of [['dayDaily', false], ['dayHard', true]]) {
+    const button = $(id);
+    const score = (isHard ? profile.hardDaily : profile.daily).days[calendarDay] ?? booked[isHard ? 'hard' : 'daily'][calendarDay];
+    const locked = isHard && !hardUnlocked();
+    const note = document.createElement('small');
+    note.textContent = locked ? t('unlockCase', { n: number(CHAPTER_TWO_END) })
+      : score ? [score.stars ? '★'.repeat(score.stars) : '✓', score.seconds === null ? '' : clockLabel(score.seconds)].join(' ').trim()
+        : t(calendarDay === today ? 'dayToday' : 'dayLate');
+    button.replaceChildren(`${isHard ? '◆' : '✦'} ${t(isHard ? 'hardDaily' : 'daily')}`, note);
+    button.disabled = locked || calendarDay < CASEBOOK_FROM;
+    // The button opens the day the card shows. If midnight (UTC) has passed since the card was drawn, the day shown
+    // is a past day by now and opens as a casebook case; no other day than the one shown is ever credited.
+    button.onclick = () => {
+      const now = dayKey();
+      if (calendarDay === now) start(true, profile.level, isHard, now);
+      else if (calendarDay < now) start(true, profile.level, isHard, calendarDay, null, { late: true });
+    };
+  }
   setScreen('calendar');
 }
 
@@ -437,7 +702,7 @@ function loadBoard(next) {
   }));
 }
 
-function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKey(), restoredCase = null) {
+function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKey(), restoredCase = null, { late: isLate = false } = {}) {
   if (isHard && !hardUnlocked()) return;
   if (!restoredCase) {
     snd.release();
@@ -446,6 +711,8 @@ function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKe
   daily = isDaily;
   hard = isHard;
   day = daily ? dailyDate : '';
+  late = daily && isLate;
+  dare = daily && dared && dared.day === day && dared.hard === hard ? dared : null;
   variant = daily ? 0 : restoredCase?.variant ?? profile.retries[level] ?? 0;
   loadBoard(restoredCase?.case ?? (daily ? dailyCase(day, hard) : caseVariant(level, variant, seed)));
   time = 0;
@@ -471,25 +738,41 @@ function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKe
   seen = new Set();
   scrolled = new Set();
   run = freshRun();
+  if (!daily && !restoredCase) {
+    // The wrong stamps this case and draw already cost, kept across a closed tab (PENDING_KEY).
+    const rejected = pendingFor(level, variant, c);
+    if (rejected.length) run = { stars: 3 - rejected.length, rejected, outcome: null };
+  }
+  tracks = null;
+  lampBack = false;
+  timeNote = null;
+  galleryNote = false;
   hintReady = phase;
+  shiftMoved = false;
   setScreen('play');
   step = null;
   if (!restoredCase?.shift) shiftRun = null;
+  gateAtStart = !daily && !inShift() && !c.practice && gateShut(c.spec.chapter);
   shake = null;
   falling = null;
   rankAtStart = rank();
   runLabel = runLevel();
-  rec.start({ ...options.snapshot(), ...mus.snapshot(), level: runLabel });
+  // A Stakeout run plays under the rules it started with, whatever the settings say now. Outside a Stakeout
+  // the three rules do not apply, so the record carries their defaults.
+  rec.start({ ...options.snapshot(), ...rulesOf(inShift() ? shiftRun : null), ...mus.snapshot(), level: runLabel });
   if (!restoredCase) snd.tone(494, .15, .09, 'triangle', 160);
 }
 // The label is fixed at the start: a solved stakeout case moves the counter on before the run ends.
 let runLabel = null;
-const runLevel = () => c.practice ? 'practice' : inShift() ? `shift-${shiftRun.n + 1}` : daily ? `${hard ? 'hard-daily' : 'daily'}-${day}` : c.level;
+const runLevel = () => c.practice ? 'practice' : inShift() ? `shift-${shiftRun.n + 1}` : daily ? `${late ? 'casebook-' : ''}${hard ? 'hard-daily' : 'daily'}-${day}` : c.level;
 
 // One night-shift case: the next generated case on the gradient, checked by the solver.
 function dealShift(state, restored = false) {
   shiftRun = state;
-  start(false, 1, false, '', { case: shiftCase(state.n, state.seed, { pace: state.pace ?? 1 }), variant: 0, shift: true });
+  start(false, 1, false, '', { case: shiftCase(state.n, state.seed, { pace: state.pace ?? 1, ...rulesOf(state) }), variant: 0, shift: true });
+  // The tracks clue is drawn from the dealt case and changes no draw (sim.js tracksClue).
+  const clue = rulesOf(state).clues === 'prints' ? tracksClue(c) : null;
+  tracks = clue && { beat: clue.beat, room: clue.room };
   if (!restored) {
     snd.release();
     snd.unlock();
@@ -500,9 +783,24 @@ function dealShift(state, restored = false) {
 function startShift() {
   if (!shiftUnlocked()) return;
   syncShift();
-  shiftSave.runs++;
-  persistShift();
-  dealShift({ n: 0, lives: SHIFT_LIVES, clean: 0, seed: (Date.now() ^ Math.imul(shiftSave.runs, 0x9e3779b1)) >>> 0, pace: brisk() ? 1.5 : 1 });
+  // The three rules are sampled here and stay with the run. Under other rules than the usual ones the run
+  // leaves alibi-shift as it is, its run count included.
+  const rules = Object.fromEntries(Object.keys(RULES).map(id => [id, options.get(id)]));
+  if (!altRules(rules)) {
+    shiftSave.runs++;
+    persistShift();
+  }
+  dealShift(shiftShape({ n: 0, lives: SHIFT_LIVES, clean: 0, seed: (Date.now() ^ Math.imul(shiftSave.runs, 0x9e3779b1)) >>> 0, pace: brisk() ? 1.5 : 1, ...rules }));
+  keepShift(true);
+}
+// The menu's Stakeout button: the run in progress if there is one (RUN_KEY), else a new run.
+function openShift() {
+  const kept = keptShift();
+  if (!kept) return startShift();
+  shiftTick = kept.tick;
+  dealShift(kept.state);
+  const ids = kept.rejected;
+  if (ids.length < c.cast.length && new Set(ids).size === ids.length && ids.every(id => Number.isInteger(id) && c.cast[id] && id !== c.culprit)) run = { ...run, rejected: [...ids] };
 }
 
 // The practice case teaches one move per step, in words. A step ends when the
@@ -568,6 +866,7 @@ function pause() {
 
 function resume() {
   if (screen !== 'paused') return;
+  if (lossDue()) return showResult(false);
   activeSince = performance.now();
   snd.release();
   snd.unlock();
@@ -588,6 +887,7 @@ function menu() {
       if (save.readJson(KEY) !== null) syncProfile();
       recordLoss(profile, c.level, variant);
       persist();
+      keepPending(c.level);
     }
   }
   snd.release(); // the pause held the sound; the menu has its music again
@@ -597,7 +897,10 @@ function menu() {
   step = null;
   daily = false;
   hard = false;
+  late = false;
+  dare = null;
   shiftRun = null;
+  tracks = null;
   day = '';
   notes = [];
   observed = new Map();
@@ -620,15 +923,18 @@ function toggleSound() {
 
 $('play').onclick = () => {
   if (save.readJson(KEY) !== null) syncProfile();
-  if (newcomer()) learn();
-  else start(false, validLevel(forceLevel) ? forceLevel : profile.level);
+  const to = playTarget();
+  if (to.kind === 'practice') learn();
+  else if (to.kind === 'daily') start(true);
+  else if (to.kind === 'shift') openShift();
+  else start(false, to.level);
 };
 $('learn').onclick = learn;
 $('coachOk').onclick = () => { if (playing() && STEPS[step]?.tap) nextStep(); };
 $('daily').onclick = () => start(true);
-$('shift').onclick = startShift;
+$('shift').onclick = openShift;
 $('hardDaily').onclick = () => start(true, profile.level, true);
-$('openCalendar').onclick = openCalendar;
+$('openCalendar').onclick = () => openCalendar();
 $('calendarMenu').onclick = menu;
 $('pickCase').onclick = () => openCases();
 $('skipReveal').onclick = finishReveal;
@@ -637,9 +943,20 @@ $('pause').onclick = pause;
 $('resume').onclick = resume;
 $('toMenu').onclick = menu;
 $('endMenu').onclick = menu;
-$('again').onclick = () => c.practice ? learn() : inShift() ? startShift() : start(daily, c.level, hard, day);
-$('next').onclick = () => inShift() ? dealShift(shiftRun) : gated() ? openCases(c.spec.chapter)
-  : start(false, c.practice ? profile.level : Math.min(CASES.length, c.level + 1));
+$('again').onclick = () => c.practice ? learn() : inShift() ? newShift() : start(daily, c.level, hard, day, null, { late });
+// The campaign case Next opens, or null. Behind a shut gate: the case that helps the gate most. After the
+// solve that opened a gate: the new chapter. After the last case: the first case with a star to gain.
+function nextTarget() {
+  if (c.practice) return profile.level;
+  if (gateShut(c.spec.chapter)) return gateTarget(c.spec.chapter);
+  if (gateAtStart) return profile.level;
+  if (campaignDone()) return shortCases()[0] ?? null;
+  // The last case opened by a link (?level=36) on a save that has not reached it: there is no case 37.
+  return c.level < CASES.length ? c.level + 1 : null;
+}
+$('next').onclick = () => inShift() ? (shiftCurrent() ? dealShift(shiftRun) : leaveStaleShift()) : gated() ? openCases(c.spec.chapter) : start(false, nextTarget() ?? profile.level);
+$('endDaily').onclick = () => start(true);
+$('endShift').onclick = openShift;
 $('menuSound').onclick = toggleSound;
 $('pauseSound').onclick = toggleSound;
 $('menuLanguage').onclick = switchLanguage;
@@ -647,6 +964,33 @@ $('pauseLanguage').onclick = switchLanguage;
 $('share').onclick = openShare;
 $('closeShare').onclick = () => setScreen('done');
 $('sendShare').onclick = shareImage;
+// Challenge a friend never throws: with storage blocked the link is built here (the same link without the kit's
+// visit tag), and when neither the share sheet nor the clipboard takes it, it is shown in a field to copy by hand.
+$('challenge').onclick = async () => {
+  const link = { seed: dayNumber(day), score: Math.max(0, solvedSeconds | 0), extra: run.stars + (hard ? 10 : 0) };
+  let url = '';
+  try { url = dareLink(link); } catch { /* storage can be blocked */ }
+  if (!url) {
+    try {
+      const plainUrl = new URL(location.href);
+      plainUrl.search = '';
+      plainUrl.hash = '';
+      plainUrl.searchParams.set('dare', [link.seed.toString(36), link.score, link.extra].join('.'));
+      url = plainUrl.href;
+    } catch { return; }
+  }
+  let how = 'shown';
+  try { how = await shareLink(url, t(hard ? 'dareWordsHard' : 'dareWords', { n: number(CHAPTER_TWO_END), date: dateLabel(day), time: clockLabel(solvedSeconds) })); } catch { /* shown below */ }
+  const field = $('dareField');
+  field.hidden = how === 'shared' || how === 'copied';
+  $('dareNote').hidden = field.hidden;
+  if (how === 'shared') showShareStatus('linkShared', 'm4 12 5 5 11-11');
+  else if (how === 'copied') showShareStatus('linkCopied', 'm4 12 5 5 11-11');
+  else {
+    field.value = url;
+    try { field.focus(); field.select(); } catch { /* the field still shows the link */ }
+  }
+};
 const notice = rec.notice($('menu').querySelector('.panel'));
 const legacyNotice = notice?.dataset.style ? null : notice;
 const noticeLead = legacyNotice?.firstChild;
@@ -661,6 +1005,7 @@ if (recordingToggle) {
   addEventListener('storage', updateRecordingNotice);
 }
 const drawOptions = options.panel($('options'), {
+  only: PLAY_OPTIONS,
   label: id => t(`set_${id}`),
   name: (id, value) => t(`set_${id}_${value}`),
   onChange: (id, value) => {
@@ -671,9 +1016,16 @@ const drawOptions = options.panel($('options'), {
     fx(`setting-${id}`, null, () => bump($('options')));
   },
 });
+const drawRules = options.panel($('rulesOptions'), {
+  only: Object.keys(RULES),
+  label: id => t(`set_${id}`),
+  name: (id, value) => t(`set_${id}_${value}`),
+  what: (id, value) => t(`what_${id}_${value}`),
+});
 applyLook();
 apply(); langButtons();
 drawOptions();
+drawRules();
 localizeNotesButton();
 addEventListener('DOMContentLoaded', localizeNotesButton);
 onLeave(pause);
@@ -856,6 +1208,7 @@ function describeHouse(frame, tagOf = actor => maskTag(frame, actor)) {
     }
     for (const sound of frame.sounds) if (sound.room === room) items.push(t('sound' + sound.sound));
     if (!frame.blackout) for (const clue of frame.evidence) if (clue.room === room) items.push(t(clue.kind));
+    if (tracks && tracks.beat === frame.beat && tracks.room === room) items.push(t('tracks'));
     if (items.length) lines.push([roomName(room), ...items].join(', '));
   }
   for (const floor of [0, 1]) {
@@ -918,7 +1271,7 @@ function updateGoal() {
     const head = document.createElement('span');
     head.textContent = run.outcome === 'solved' ? t('shiftSolved', { n: number(shiftRun.n) }) : t('shiftOver', { n: number(shiftRun.n) });
     goal.replaceChildren(head, ...rankUp().map(line => Object.assign(document.createElement('span'), { textContent: line })),
-      t('shiftBest', { n: number(shiftSave.best) }), ' · ', t(`rank${rank()}`));
+      ...(altRules(shiftRun) ? [t('shiftAltBest', { n: number(altBest(shiftRun)) })] : [t('shiftBest', { n: number(shiftSave.best) }), ' · ', t(`rank${rank()}`)]));
     return;
   }
   if (c.practice && run.outcome === 'solved') {
@@ -937,9 +1290,11 @@ function updateGoal() {
   if (goal.hidden) return;
   const last = c.level === CASES.length;
   const chapterEnd = last || CASES[c.level].chapter !== c.spec.chapter;
+  // While a chapter's gate is shut, every card in that chapter says what the gate has and needs; the solve that
+  // opens it says so.
   const done = last ? t('allSolved', { n: number(CASES.length) })
-    : gated() ? t('gateNeed', { have: number(chapterStars(profile.stars, c.spec.chapter)), need: number(chapterNeed(c.spec.chapter)) })
-      : chapterEnd ? [t('chapterSolved', { n: number(c.spec.chapter) }), c.level === CHAPTER_TWO_END ? t('hardOpen') : ''].join(' ').trim()
+    : gateShut(c.spec.chapter) ? t('gateNeed', { have: number(chapterStars(profile.stars, c.spec.chapter)), need: number(chapterNeed(c.spec.chapter)) })
+      : chapterEnd || gateAtStart ? [t('chapterSolved', { n: number(c.spec.chapter) }), c.level === CHAPTER_TWO_END ? t('hardOpen') : ''].join(' ').trim()
         : '';
   const head = document.createElement('span');
   head.textContent = [...rankUp(), done].join(' ').trim();
@@ -960,11 +1315,111 @@ function solvedLabel() {
   return inShift() ? label : `${label} ${starLabel(run.stars)}.`;
 }
 
+// What the card reports about the run itself, under the picture: time taken, alibis opened, and what the mode
+// keeps count of (streak, lamps, best time, the gallery). One short line each.
+function updateRunLine(solved) {
+  const lines = [];
+  if (solved && !c.practice) {
+    const looked = t('runLine', { time: clockLabel(solvedSeconds), k: number(seen.size), n: number(cast.length) });
+    if (daily && late) lines.push(t('lateLine'), looked);
+    else if (daily) lines.push(t('streakLine', { mark: hard ? '◆' : '✦', n: number(activeStreak(dailyProfile(), dayKey())) }), looked);
+    else lines.push(looked);
+    // A friend's time from a link (kit/dare.js): the two times side by side. Nothing is sent anywhere.
+    if (dare) {
+      const you = clockLabel(solvedSeconds);
+      const them = clockLabel(dare.seconds);
+      lines.push(t(solvedSeconds < dare.seconds ? 'dareWon' : solvedSeconds > dare.seconds ? 'dareLost' : 'dareTied', { you, them }));
+    }
+    if (inShift()) {
+      const lamps = t('shiftLamps', { n: number(shiftRun.lives), total: number(SHIFT_LIVES) });
+      lines.push(lampBack ? `${lamps} · ${t('lampBack')}` : shiftRun.lives < SHIFT_LIVES
+        ? `${lamps} · ${t('lampNext', { k: number(shiftRun.clean % SHIFT_REFILL), n: number(SHIFT_REFILL) })}` : lamps);
+    }
+    if (timeNote) lines.push(t(timeNote.fresh ? 'bestNew' : 'bestTime', { time: clockLabel(timeNote.best) }));
+    if (galleryNote) lines.push(t('galleryNew', { n: number(Object.keys(readGallery()).length), total: number(GALLERY_SIZE) }));
+    if (!daily && !inShift() && c.level === CASES.length && shortCases().length) lines.push(shortCases().length === 1 ? t('starsLeftOne') : t('starsLeft', { n: number(shortCases().length) }));
+  } else if (!solved && daily) {
+    lines.push(t('dailySame'));
+    if (dare) lines.push(t('dareThem', { time: clockLabel(dare.seconds), stars: number(dare.stars) }));
+  }
+  const next = solved && !c.practice && !daily && !(inShift() && altRules(shiftRun)) ? rankNext() : '';
+  $('runLine').replaceChildren(...lines.map(line => Object.assign(document.createElement('span'), { textContent: line })),
+    ...(next ? [Object.assign(document.createElement('small'), { textContent: next })] : []));
+  $('runLine').hidden = !$('runLine').childElementCount;
+}
+
+// The Stakeout's rules card: three settings that apply from the next run, reached from Pause in a Stakeout and
+// from the card that ends one.
+let rulesFrom = 'paused';
+let resultFor = null;
+function openRules() {
+  rulesFrom = screen === 'done' ? 'done' : 'paused';
+  drawRules();
+  setScreen('rules');
+}
+$('pauseRules').onclick = openRules;
+$('endRules').onclick = openRules;
+// A lost run whose result card has not been shown yet (the loss pause had not ended when Pause was pressed).
+const lossDue = () => run.outcome === 'wrong' && resultFor !== run;
+$('rulesBack').onclick = () => {
+  if (rulesFrom === 'paused' && lossDue()) return showResult(false);
+  setScreen(rulesFrom);
+  // The result picture stops drawing while another card is up: draw it again, to its end.
+  if (rulesFrom === 'done') drawResult();
+};
+$('rulesNew').onclick = () => {
+  // A new run under the rules shown: the run in progress ends here.
+  if (inShift() && !run.outcome) rec.end('left', endSummary());
+  snd.release();
+  newShift();
+};
+
+// The rogues' gallery: every animal with every stolen thing, stamped when that liar is caught in any mode.
+let galleryFrom = 'cases';
+function openGallery() {
+  galleryFrom = screen === 'done' ? 'done' : 'cases';
+  const caught = readGallery();
+  const canvasEl = $('galleryArt');
+  const context = canvasEl.getContext('2d');
+  const cell = 29;
+  context.setTransform(2, 0, 0, 2, 0, 0);
+  context.clearRect(0, 0, 290, 262);
+  for (const crime of CRIME_ROOM.keys()) eventIcon(context, cell * (crime + 1.5), cell / 2, 23, crime, false);
+  for (const [row, species] of SPECIES.entries()) {
+    const y = cell * (row + 1.5);
+    animal(context, cell / 2, y, 23, species, { head: true });
+    for (const crime of CRIME_ROOM.keys()) {
+      const x = cell * (crime + 1.5);
+      const n = caught[`${row}/${crime}`] ?? 0;
+      rect(context, x - 13, y - 13, 26, 26, 6, n ? '#f4cf9b' : '#473249', n ? '#f6c17b' : '#72546a', n ? 1.6 : 1);
+      if (!n) continue;
+      animal(context, x - 3, y + 1, 17, species, { head: true });
+      heldItem(context, x + 7, y - 6, 12, crime);
+      if (n > 1) text(context, number(n), x + 8, y + 8, 8, INK);
+    }
+  }
+  const total = Object.keys(caught).length;
+  $('galleryCount').textContent = t('galleryCount', { n: number(total), total: number(GALLERY_SIZE) });
+  canvasEl.setAttribute('aria-label', [t('galleryCount', { n: number(total), total: number(GALLERY_SIZE) }),
+    ...SPECIES.map((species, row) => `${t(species)} ${number(CRIME_ROOM.filter((_, crime) => caught[`${row}/${crime}`]).length)}`)].join(', '));
+  setScreen('gallery');
+}
+$('openGallery').onclick = openGallery;
+$('endGallery').onclick = openGallery;
+$('galleryBack').onclick = () => galleryFrom === 'done' ? setScreen('done') : openCases();
+
 function showResult(solved) {
   $('result').textContent = t(solved ? 'caught' : 'retry');
   updateGoal();
-  $('next').hidden = inShift() ? !solved : daily || !solved || (!c.practice && c.level >= CASES.length);
-  $('next').textContent = t(c.practice ? 'play' : gated() ? 'cases' : 'next');
+  const onward = !inShift() && !daily && solved ? nextTarget() : null;
+  $('next').hidden = inShift() ? !solved : onward === null;
+  $('next').textContent = c.practice ? t('play') : gated() ? t('cases') : inShift() || onward === null || onward === c.level + 1 ? t('next') : t('caseN', { n: number(onward) });
+  updateRunLine(solved);
+  // The last case ends the campaign: its card leads to the two modes that go on, and to what was collected.
+  const finale = solved && !daily && !inShift() && !c.practice && c.level === CASES.length;
+  $('endModes').hidden = !finale;
+  $('endRules').hidden = !inShift() || solved;
+  tomorrow('#done .panel', { on: daily && solved, zone: 'utc', day, lang });
   $('again').textContent = t(inShift() && !solved ? 'shiftAgain' : 'again');
   $('again').hidden = inShift() && solved;
   $('share').hidden = !daily || !solved;
@@ -975,16 +1430,23 @@ function showResult(solved) {
   $('resultArt').setAttribute('aria-label', solved ? solvedLabel() : [t('wrongResult', { n: number(run.rejected.length) }),
     lossReveal ? t('liarShown') : ''].join(' ').trim());
   resultStart = performance.now();
-  drawResult();
+  resultFor = run;
   setScreen('done');
+  drawResult();
 }
 
 function saveWin() {
   if (c.practice) return;
+  galleryNote = keepGallery(c.cast[c.culprit].species, c.crime);
   if (inShift()) {
+    if (altRules(shiftRun)) { keepAltBest(shiftRun); return; }
     syncShift();
     shiftSave.best = Math.max(shiftSave.best, shiftRun.n);
     persistShift();
+    return;
+  }
+  if (daily && late) {
+    keepBooked(day, hard, { stars: run.stars, seconds: solvedSeconds });
     return;
   }
   if (save.readJson(KEY) !== null) syncProfile();
@@ -1001,7 +1463,9 @@ function saveWin() {
     // sim.js `recordSolve`: a lost case solved for the first time scores one
     // star; fewer than three stars deal a fresh draw next time; a chapter's
     // last case opens the next chapter only at two stars a case on average.
+    if (!run.rejected.length) timeNote = keepTime(c.level, solvedSeconds);
     run = { ...run, stars: recordSolve(profile, c.level, variant, run.stars) };
+    keepPending(c.level);
   }
   persist();
 }
@@ -1011,14 +1475,30 @@ function saveWin() {
 function shiftAccuse(id) {
   if (run.outcome || !c.cast[id] || run.rejected.includes(id)) return run;
   const right = id === c.culprit;
+  const lamps = shiftRun.lives;
   shiftRun = { ...shiftRun, ...shiftStep(shiftRun, right, run.rejected.length > 0) };
+  lampBack = shiftRun.lives > lamps;
   if (right) return { ...run, outcome: 'solved' };
   return { ...run, rejected: [...run.rejected, id], outcome: shiftRun.lives ? null : 'wrong' };
 }
 
 function accuseId(id) {
   if (!canAccuse()) return;
-  const next = inShift() ? shiftAccuse(id) : accuse(c, run, id);
+  // Another tab went on with this Stakeout, or ended it: this tab's run stops here and storage is left alone.
+  if (inShift() && !shiftCurrent()) return leaveStaleShift();
+  if (!inShift() && !daily && !c.practice) {
+    // Wrong stamps another tab made on this same draw count here too: the union of the suspects, the fewest stars.
+    const known = pendingFor(c.level, variant, c).filter(other => !run.rejected.includes(other));
+    if (known.length) {
+      const rejected = [...run.rejected, ...known];
+      run = { ...run, stars: Math.max(0, 3 - rejected.length), rejected };
+      // The suspect was already cleared in the other tab: this stamp costs nothing more, and the portrait shows it.
+      if (rejected.includes(id) && run.stars > 0) { wrongNotice = true; lastShot = { at: phase, id, solved: false }; snd.noise(.105, .16, 465); return; }
+    }
+  }
+  // Three wrong stamps between the tabs: the case is lost here.
+  const spent = !inShift() && !daily && !c.practice && run.stars === 0 && !run.outcome;
+  const next = spent ? { ...run, outcome: 'wrong' } : inShift() ? shiftAccuse(id) : accuse(c, run, id);
   if (next === run) return;
   if (c.practice && next.outcome !== 'solved') {
     // Practice costs nothing: say that this alibi was true and keep going.
@@ -1029,6 +1509,9 @@ function accuseId(id) {
     return;
   }
   run = next;
+  // Kept at once, so a closed tab brings back the cost: the run of a Stakeout, the wrong stamps of a campaign case.
+  if (inShift()) keepShift();
+  else if (!daily && !c.practice) keepPending(c.level, run.outcome ? null : run.rejected);
   wrongNotice = !run.outcome;
   lastShot = { at: phase, id, solved: run.outcome === 'solved' };
   rec.event('accuse', { suspect: id, correct: lastShot.solved, stars: run.stars, ...(inShift() ? { lives: shiftRun.lives } : {}) });
@@ -1068,6 +1551,7 @@ function accuseId(id) {
     }
     // Let the shake and the falling star or lamp play before the card covers them.
     const lost = run;
+    // On the Rules card the result waits: closing Rules shows it (rulesBack). lossDue() says it is still owed.
     setTimeout(() => { if (run === lost && (playing() || screen === 'paused')) showResult(false); }, calm.matches ? 0 : LOSS_PAUSE_MS);
   }
 }
@@ -1123,7 +1607,9 @@ function notebookTouched() {
   pointer = null;
 }
 // The case a set of pages belongs to: the same fields the reload checkpoint identifies its case by.
-const bookCase = () => ({ seed, level: c.level, variant, daily, hard, day });
+const bookCase = () => ({ seed, level: c.level, variant, daily, hard, day,
+  // A Stakeout case is one case of one run under that run's rules (2026-12-22: its pages come back on a reload too).
+  ...(inShift() ? { shift: `${shiftRun.seed}/${shiftRun.n}/${shiftRun.pace ?? 1}/${rulesKey(shiftRun)}` } : {}) });
 // Comparing an alibi with a page marks two things in one colour: the row the alibi names, and the selected
 // suspect wherever the page has them by name or by their sound. It never says whether the two agree.
 function bookCompare(beat = bookPage) {
@@ -1228,12 +1714,17 @@ function notebookInput(p) {
 function begin(e) {
   if (!playing() || pointer || e.button > 0) return;
   const p = point(e);
+  // A strip that has not been painted yet takes no tap: a quick second tap is a tap on the timeline.
+  if (loupe && !loupe.shown) loupe = null;
   if (loupe) {
     const mark = loupeHit(p);
     if (mark) {
       stampArmed = false;
       scrub(mark.beat, true);
       loupe.at = phase;
+      // The strip lies on the timeline: a drag that starts on it scrubs the timeline (move()).
+      pointer = { ...p, id: e.pointerId, type: 'loupe', start: p, moved: false };
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
       e.preventDefault();
       return;
     }
@@ -1247,8 +1738,9 @@ function begin(e) {
   } else if (Math.abs(p.y - replay.y) <= 24 && p.x > 13 && p.x < 347) {
     stampArmed = false;
     if (bookOpen()) notebook = false; // the house must be in view for a mark to be written down
-    pointer = { ...p, id: e.pointerId, type: 'clock', start: p, moved: false };
-    scrubAt(p.x);
+    const arrow = arrowAt(p);
+    pointer = { ...p, id: e.pointerId, type: 'clock', start: p, moved: false, arrow };
+    if (!arrow) scrubAt(p.x);
   } else {
     const id = nearestId(p);
     if (id !== null) {
@@ -1268,9 +1760,13 @@ function begin(e) {
 function move(e) {
   if (pointer?.id !== e.pointerId) return;
   const p = point(e);
+  if (pointer.type === 'loupe' && Math.abs(p.x - pointer.start.x) > 8) {
+    loupe = null;
+    pointer = { ...pointer, type: 'clock', moved: true, arrow: 0 };
+  }
   if (pointer.type === 'clock') {
     if (Math.abs(p.x - pointer.start.x) > 8) pointer.moved = true;
-    scrubAt(p.x);
+    if (!pointer.arrow || pointer.moved) scrubAt(p.x);
   }
   if ((pointer.type === 'suspect' || pointer.type === 'accusation') && Math.hypot(p.x - pointer.x, p.y - pointer.y) > 13) pointer.type = 'tap';
   if (pointer.type === 'stamp') {
@@ -1282,14 +1778,15 @@ function move(e) {
 
 function release(e) {
   if (pointer?.id !== e.pointerId) return;
-  const { type, suspect, moved, start } = pointer;
+  const { type, suspect, moved, start, arrow } = pointer;
   pointer = null;
   if (e.type !== 'pointerup') {
     if (type === 'clock') time = beatNow();
     return;
   }
   const p = point(e);
-  if (type === 'clock') {
+  if (type === 'clock' && arrow && !moved) scrub(beatNow() + arrow, true);
+  else if (type === 'clock') {
     scrubAt(p.x, true);
     if (!moved && needsLoupe()) loupe = { center: beatNow(), at: phase };
   }
@@ -1449,8 +1946,8 @@ function drawClaim(frame) {
   const person = cast[selected];
   if (!person.claim2) {
     place(g, 150, 85, 34, claim.room, c.spec.site);
-    clock(g, 190, 85, 14, minute(claim.beat));
-    text(g, formatTime(claim.beat), 224, 85, 18, INK, 'Georgia');
+    clock(g, 187, 85, 14, minute(claim.beat));
+    text(g, formatTime(claim.beat), 231, 85, 18, INK, 'Georgia');
     if (at !== claim.beat) line([[262, 81], [266, 85], [262, 89]], '#a67469', 1.7);
     return;
   }
@@ -1486,11 +1983,12 @@ function drawReplay(frame) {
     dot(x, replay.y, seen.size && scrolled.has(i) ? 3.3 : 2.7, i <= time ? '#f6cf97' : '#987384');
     // The time of each mark, under the line (note #245).
     const here = i === frame.beat;
-    text(g, formatTime(i), x, replay.y + 24.5, c.beatCount > 10 ? 9 : here ? 12 : 11, here ? '#ffdf9f' : '#d9b6ab', 'Georgia');
+    if (!loupe) text(g, formatTime(i), x, replay.y + 24.5, c.beatCount > 10 ? 9 : here ? 12 : 11, here ? '#ffdf9f' : '#d9b6ab', 'Georgia');
     if (i === c.shutterBeat) {
       rect(g, x - 3.8, replay.y + 10, 7.6, 5.6, 1.2, null, '#dcb58d', 1.1);
       dot(x, replay.y + 12.8, 1.2, '#dcb58d');
     }
+    if (i === tracks?.beat) for (const dx of [-3, 2]) { g.beginPath(); g.ellipse(x + dx, replay.y + 12.6 + dx * .4, 1.9, 2.6, .3, 0, Math.PI * 2); g.fillStyle = '#c98f5a'; g.fill(); }
     if (claimBeats.includes(i)) {
       g.beginPath();
       g.moveTo(x - 5, replay.y - 17);
@@ -1802,6 +2300,7 @@ function drawScene(frame, staticScene = false) {
     return;
   }
   for (const item of frame.evidence) trace(g, rooms[item.room], item.kind);
+  if (!staticScene && tracks?.beat === frame.beat) trace(g, rooms[tracks.room], 'tracks');
   const actors = staticScene ? frame.actors.map(actor => ({ ...actor, ...roomPoint(rooms[actor.room], actor.slot), walk: 0 })) : actorPositions();
   for (const actor of [...actors].sort((a, b) => a.y - b.y)) {
     if (!staticScene && actor.portrait !== null && ((sceneGuide() && actor.portrait === selected) || actor.portrait === pointer?.target)) {
@@ -1823,6 +2322,7 @@ function drawScene(frame, staticScene = false) {
       heldItem(g, actor.x + 12, actor.y - 12, 19, c.crime);
     }
   }
+  if (!staticScene && tracks?.beat === frame.beat) trace(g, rooms[tracks.room], 'tracksSign');
   if (!staticScene) {
     drawExchange(frame, actors);
     drawMaskTags(frame, actors);
@@ -1916,6 +2416,7 @@ function teachingCue(frame) {
     if (selected !== null && !claimHere(cast[selected], frame.beat)) return 'blackoutJump';
     return c.spec.floors ? 'floors' : 'blackout';
   }
+  if (selected === null && tracks?.beat === frame.beat) return 'tracks';
   if (selected === null) return guide().trail && c.trail && !trailBack && scrolled.has(c.carryBeat) ? 'trail' : 'inspect';
   const person = cast[selected];
   if (!claimHere(person, frame.beat)) return 'jump';
@@ -1930,17 +2431,27 @@ const wordsShown = () => !c.practice && (options.get('hints') === 'always' || op
 function updateGuide(cue) {
   const key = cue === 'wrong' ? (inShift() ? (shiftRun.lives === 1 ? 'wrongLifeCue' : 'wrongLivesCue') : run.stars === 1 ? 'wrongOneCue' : 'wrongManyCue') : `${cue}Cue`;
   const vars = cue === 'jump' ? { time: formatTime(jumpMark(cast[selected], beatNow()).beat) }
-    : cue === 'bookUnseen' ? { time: formatTime(bookPage) } : { n: number(inShift() ? shiftRun.lives : run.stars) };
-  const message = t(key, vars);
+    : cue === 'bookUnseen' ? { time: formatTime(bookPage) } : cue === 'tracks' ? { room: roomName(tracks.room) } : { n: number(inShift() ? shiftRun.lives : run.stars) };
+  // A case opened by a friend's link says so, and the time to beat, until the first alibi is opened.
+  const challenged = dare !== null && !seen.size && cue === 'inspect';
+  const message = challenged ? t('dareOpen', { time: clockLabel(dare.seconds) }) : t(key, vars);
   const guide = $('playGuide');
   if (guide.textContent !== message) guide.textContent = message;
   guide.dataset.cue = cue;
-  const legend = options.get('hints') === 'auto' && ['blackout', 'blackoutJump', 'floors'].includes(cue);
+  const legend = challenged || options.get('hints') === 'auto' && ['blackout', 'blackoutJump', 'floors'].includes(cue) || cue === 'tracks' && options.get('hints') !== 'off';
+  // Alone (no words line for the case), the legend is a short strip under the alibi card, clear of the room signs.
+  guide.classList.toggle('legend', legend && !wordsShown());
   // Over the open self-filling notebook the words sit above it, in the space the alibi card and the sound
   // legend use; when either of those is there, the line is for screen readers only.
   guide.classList.toggle('above', bookOpen());
   guide.classList.toggle('shown', (wordsShown() || legend) && (!bookOpen() || selected === null && !legendShown()));
 }
+
+// "Hints: Early cases" lets a player past the lessons look first: outside cases 1 to 7 and the lesson cases, the
+// pointing hand comes after six seconds without input. It used to point at the first portrait at once in every
+// case, the Hard Daily and the Stakeout included. "Always" keeps the hand at once.
+const HAND_WAIT = 6;
+const handWaits = () => options.get('hints') === 'auto' && !wordsShown() && !(c.spec.tutorial && !daily) && phase - hintReady < HAND_WAIT;
 
 function ghostTap(x, y, pulse) {
   dot(x, y, 9 + pulse * 7, '#fff1ce18', '#fff1ce', 1.6);
@@ -2098,7 +2609,7 @@ function drawTeaching(frame, cue) {
   if (selected === null) {
     if (help.shown || drawTimelineLesson()) return;
     const id = c.spec.tutorial === 'cast' && !seen.size ? cast.length - 1 : cast.findIndex(person => !seen.has(person.id) && !run.rejected.includes(person.id));
-    if (id < 0) return;
+    if (id < 0 || handWaits()) return;
     const p = portraitPoints()[id];
     if (cue === 'blackout' || cue === 'floors') {
       // Ring the portrait's sound symbol and point at it from the left, so the
@@ -2111,7 +2622,7 @@ function drawTeaching(frame, cue) {
   const person = cast[selected];
   const target = jumpMark(person, frame.beat);
   if (cue === 'jump' || cue === 'shutter') {
-    hintClaim(person, target, pulse);
+    if (!handWaits()) hintClaim(person, target, pulse);
     if (cue === 'jump' && !help.shown) drawTimelineLesson();
     return;
   }
@@ -2126,7 +2637,7 @@ function drawTeaching(frame, cue) {
       corners(x, y, 16 + pulse * 2, 13 + pulse * 2);
     } else if (heard) corners(heard.x, heard.y, 16 + pulse * 2, 13 + pulse * 2);
     if (cue === 'blackoutJump') {
-      hintClaim(person, target, pulse);
+      if (!handWaits()) hintClaim(person, target, pulse);
       return;
     }
   } else {
@@ -2142,7 +2653,7 @@ function drawTeaching(frame, cue) {
     }
     if (cue === 'secondMark') {
       const other = claims(person).find(mark => mark !== here);
-      hintClaim(person, other, pulse);
+      if (!handWaits()) hintClaim(person, other, pulse);
     }
     if (!help.shown) drawTimelineLesson();
   }
@@ -2159,9 +2670,9 @@ function drawLoupe() {
   if (!loupe) return;
   if (!playing() || notebook || phase - loupe.at > LOUPE.idle) { loupe = null; return; }
   const marks = loupeMarks();
-  const left = marks[0].x - LOUPE.w / 2 - 6;
-  const right = marks.at(-1).x + LOUPE.w / 2 + 6;
-  rect(g, left, LOUPE.y - LOUPE.h / 2 - 6, right - left, LOUPE.h + 12, 12, '#2c2337', '#c69496', 1.5);
+  const left = marks[0].x - LOUPE.w / 2 - 4;
+  const right = marks.at(-1).x + LOUPE.w / 2 + 4;
+  rect(g, left, LOUPE.y - LOUPE.h / 2 - 4, right - left, LOUPE.h + 8, 11, '#2c2337', '#c69496', 1.5);
   for (const mark of marks) {
     const now = mark.beat === beatNow();
     rect(g, mark.x - LOUPE.w / 2, mark.y - LOUPE.h / 2, LOUPE.w, LOUPE.h, 9, now ? '#6d4a58' : '#403047', now ? GOLD : '#987184', now ? 2 : 1.2);
@@ -2169,9 +2680,7 @@ function drawLoupe() {
     text(g, formatTime(mark.beat), mark.x, mark.y + 14, 11, CREAM, 'Georgia');
     if (mark.beat === c.shutterBeat || board[mark.beat].blackout) dot(mark.x + 20, mark.y - 15, 3, '#dcb58d');
   }
-  // A thin line ties the strip to the tapped mark on the timeline.
-  const at = marks.find(mark => mark.beat === beatNow()) ?? marks[2];
-  line([[at.x, LOUPE.y + LOUPE.h / 2 + 6], [tickX(beatNow()), replay.y - 18]], '#c69496', 1.2);
+  loupe.shown = true;
 }
 
 // The carrier lesson: ring the carrier on the hand-off mark, then point one
@@ -2344,7 +2853,7 @@ function draw() {
   const cue = playing() ? teachingCue(frame) : null;
   sky(g, c.spec.site, calm.matches ? 0 : phase);
   if (screen === 'reveal') { drawReveal(); return; }
-  if (screen === 'menu' || screen === 'cases' || screen === 'calendar') { drawMenu(); return; }
+  if (screen === 'menu' || screen === 'cases' || screen === 'calendar' || screen === 'gallery' && galleryFrom === 'cases') { drawMenu(); return; }
   drawScene(frame);
   heading(frame);
   // The notebook's only source: a mark is written down when the replay rests on it with the house in view.
@@ -2421,7 +2930,8 @@ function drawResult() {
     place(context, 107, 47, 27, lie.room, c.spec.site);
     text(context, '≠', 132, 47, 19, CREAM);
     place(context, 157, 47, 27, c.frames[lie.beat][person.id].room, c.spec.site);
-    clock(context, 201, 47, 13, minute(lie.beat));
+    clock(context, 208, 42, 13, minute(lie.beat));
+    text(context, formatTime(lie.beat), 208, 64, 12, CREAM, 'Georgia');
   } else if (lossReveal) {
     drawLossReveal(context, progress);
   } else {
@@ -2472,6 +2982,7 @@ function openShare() {
   }));
   shareFile = null;
   showShareStatus();
+  $('dareField').hidden = $('dareNote').hidden = true; // a link shown for another day's card
   $('sendShare').disabled = true;
   card.toBlob(blob => {
     if (blob) shareFile = new File([blob], shareFilename(), { type: 'image/png' });
@@ -2528,7 +3039,7 @@ window.alibiState = () => ({
     claim: selected === null ? [] : claims(cast[selected]).map(mark => ({ beat: mark.beat, room: mark.room, ...cssPoint(claimPoint(cast[selected], mark)) })),
     signs: rooms.map(room => ({ ...cssPoint({ x: room.x + SIGN.x, y: room.y + SIGN.y }), size: SIGN.size * scale })),
   },
-  loupeOpen: Boolean(loupe), trailBack, step,
+  loupeOpen: Boolean(loupe), loupeShown: Boolean(loupe?.shown), trailBack, step, shiftTick, shiftMoved,
   book: { auto: autoBook(), open: bookOpen(), page: bookPage, pages: bookPages(), opens: bookOpens, compare: bookOpen() ? bookCompare() : null,
     entries: Object.fromEntries(bookPages().map(beat => [beat, pageTokens(beat)])),
     drawn: bookOpen() ? bookDrawn : null, armed: stampArmed,
@@ -2536,6 +3047,8 @@ window.alibiState = () => ({
     points: { prev: cssPoint({ x: BOOK.x + 30, y: BOOK.y + 22 }), next: cssPoint({ x: BOOK.x + BOOK.w - 30, y: BOOK.y + 22 }),
       title: cssPoint({ x: 180, y: BOOK.y + 22 }), body: cssPoint({ x: 180, y: BOOK.rowsY + 100 }) } },
   shift: shiftRun && { ...shiftRun }, shiftBest: shiftSave.best, rank: rank(), options: options.snapshot(),
+  rejected: [...run.rejected], late, dare: dare && { ...dare }, tracks: tracks && { ...tracks }, handWaits: playing() && handWaits(),
+  arrows: ARROWS.map(arrow => cssPoint({ x: arrow.x, y: replay.y })),
   words: $('playGuide').classList.contains('shown'), fx: fxLog(),
 });
 
@@ -2569,7 +3082,8 @@ function animate(now) {
 addEventListener('pagehide', () => {
   try {
     const between = inShift() && run.outcome === 'solved';
-    if (c.practice || run.outcome && !between || !playing() && screen !== 'paused' && !between) {
+    const held = screen === 'paused' || screen === 'rules' && rulesFrom === 'paused';
+    if (c.practice || run.outcome && !between || !playing() && !held && !between) {
       sessionStorage.removeItem(KEY);
       sessionStorage.removeItem(BOOK_KEY);
       return;
@@ -2581,27 +3095,85 @@ addEventListener('pagehide', () => {
     sessionStorage.setItem(KEY, JSON.stringify({
       version: 1,
       seed, level: c.level, variant, daily, hard, day, frame: between ? 0 : beatNow(), selected: between ? null : selected, rejected: between ? [] : run.rejected,
-      ...(inShift() ? { shift: shiftRun } : {}),
-      notes, notebook, seen: [...seen], scrolled: [...scrolled],
+      ...(inShift() ? { shift: shiftRun, shiftTick } : {}),
+      // A past day's case from the calendar: without this a reload would resume it as today's Daily and write the streak.
+      ...(late ? { late: true } : {}),
+      notes: between ? [] : notes, notebook: between ? false : notebook, seen: between ? [] : [...seen], scrolled: between ? [] : [...scrolled],
       elapsed: between ? 0 : playedMs + (playing() ? performance.now() - activeSince : 0),
     }));
-    if (!between && !inShift()) sessionStorage.setItem(BOOK_KEY, JSON.stringify({ version: 3, case: bookCase(),
+    if (!between) sessionStorage.setItem(BOOK_KEY, JSON.stringify({ version: 3, case: bookCase(),
       seen: bookPages().map(beat => [beat, observed.get(beat)]), page: bookPage, opens: bookOpens }));
   } catch { /* Storage can be unavailable in private browsing. */ }
 });
 
-// A reload in the middle of a night shift deals the same case again, with the
-// lives the shift had; the clues looked at are not kept.
-function reopenShift(saved) {
-  const state = saved.shift;
-  const whole = (value, low, high) => Number.isSafeInteger(value) && value >= low && value <= high;
-  if (!state || !whole(state.n, 0, 9999) || !whole(state.lives, 1, SHIFT_LIVES) || !whole(state.clean, 0, 9999)
-    || !whole(state.seed, 0, 2 ** 32 - 1) || ![1, 1.5].includes(state.pace ?? 1) || !shiftUnlocked()) return;
+// What a checkpoint remembers of the looking done in a case: the clock mark, the open alibi, the notes, the
+// alibis opened and the marks visited. One test for the campaign, the dailies and the Stakeout.
+function validLooking(saved, next) {
+  const index = (value, limit) => Number.isInteger(value) && value >= 0 && value < limit;
+  const suspect = id => index(id, next.cast.length);
+  const mark = beat => index(beat, next.beatCount);
+  return mark(saved.frame) && (saved.selected === null || suspect(saved.selected))
+    && Array.isArray(saved.notes) && saved.notes.length <= 3 && saved.notes.every(note =>
+      note && suspect(note.id) && mark(note.beat) && index(note.room, next.spec.rooms))
+    && Array.isArray(saved.seen) && saved.seen.every(suspect)
+    && Array.isArray(saved.scrolled) && saved.scrolled.every(mark)
+    && Number.isFinite(saved.elapsed) && saved.elapsed >= 0;
+}
+function restoreLooking(saved) {
+  time = saved.frame;
+  selected = saved.selected;
+  notes = saved.notes;
+  notebook = saved.notebook === true;
+  seen = new Set(saved.seen);
+  scrolled = new Set(saved.scrolled);
+  playedMs = saved.elapsed;
+}
+// The self-filling notebook's pages are taken back only for the very case they were written in (every identity
+// field equal), and only in the shape this build writes. A kept page is read as it was written; only its shape is
+// checked, so a bad record cannot break the page.
+function restoreBook(book, next, frame) {
+  const index = (value, limit) => Number.isInteger(value) && value >= 0 && value < limit;
+  const suspect = id => index(id, next.cast.length);
+  const mark = beat => index(beat, next.beatCount);
+  const mine = bookCase();
+  const whole = (value, limit) => value === undefined || value === null || index(value, limit);
+  const kinds = list => Array.isArray(list) && list.length <= 16 && list.every(token => token && ['face', 'mask', 'sound'].includes(token.kind)
+    && whole(token.room, next.spec.rooms) && whole(token.floor, 2) && whole(token.id, next.cast.length) && whole(token.mask, 8) && whole(token.sound, 8)
+    && (token.kind !== 'face' || suspect(token.id)) && (token.kind !== 'mask' || index(token.mask, 8)) && (token.kind !== 'sound' || index(token.sound, 8)));
+  if (book?.version === 3 && book.case && Object.keys(mine).every(key => book.case[key] === mine[key])
+    && Object.keys(book.case).length === Object.keys(mine).length
+    && Array.isArray(book.seen) && book.seen.length <= next.beatCount
+    && book.seen.every(entry => Array.isArray(entry) && entry.length === 2 && mark(entry[0]) && kinds(entry[1])) && mark(book.page)) {
+    observed = new Map(book.seen);
+    bookPage = book.page;
+    lastRest = frame;
+    if (validTime(book.opens)) bookOpens = book.opens;
+  }
+}
+
+// A reload in the middle of a Stakeout deals the same case again, with the lamps the run had, and (2026-12-22)
+// with the clock mark, the open alibi, the notes and the notebook pages the player had.
+function reopenShift(saved, book) {
+  if (!validShift(saved.shift) || !shiftUnlocked()) return;
   const rejected = Array.isArray(saved.rejected) ? saved.rejected : [];
-  dealShift(state, true);
+  // The reloaded tab goes on when storage still holds what it last saw: the same tick of the same run, or no
+  // checkpoint when it had none (nothing in the run yet, or storage that takes no writes). Otherwise another tab
+  // went on or ended it, and the menu shows that. A tab checkpoint from before ticks (the build before
+  // 2026-12-22 kept a Stakeout only there) goes on unless storage holds another state of a run.
+  const kept = save.readJson(RUN_KEY);
+  const tick = validTime(saved.shiftTick) ? saved.shiftTick : null;
+  const same = !validShift(kept) ? !tick
+    : kept.seed === saved.shift.seed && (tick === null ? kept.n === saved.shift.n && kept.lives === saved.shift.lives : tickOf(kept) === tick);
+  if (!same) return;
+  shiftTick = validShift(kept) ? tickOf(kept) : 0;
+  dealShift(shiftShape(saved.shift), true);
   if (!rejected.every(id => Number.isInteger(id) && c.cast[id] && id !== c.culprit) || rejected.length > 7) return setScreen('paused');
   run = { ...run, rejected };
-  if (Number.isFinite(saved.elapsed) && saved.elapsed >= 0) playedMs = saved.elapsed;
+  if (validLooking(saved, c)) {
+    restoreLooking(saved);
+    restoreBook(book, c, saved.frame);
+  } else if (Number.isFinite(saved.elapsed) && saved.elapsed >= 0) playedMs = saved.elapsed;
+  if (!shiftTick) keepShift(); // a run that only the tab held is kept from here on
   setScreen('paused');
 }
 
@@ -2618,54 +3190,38 @@ function reopenInvestigation() {
     sessionStorage.removeItem(BOOK_KEY);
   } catch { /* no notebook marks to bring back */ }
   if (saved?.version !== 1 || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
-  if (saved.shift) { reopenShift(saved); return; }
+  if (saved.shift) { reopenShift(saved, book); return; }
   if (saved.seed !== seed || !validLevel(saved.level) || (saved.daily && !validDay(saved.day))
     || (saved.hard && !hardUnlocked())) return;
   // Checkpoints from before retry variants have none: the case itself.
   const savedVariant = saved.daily ? 0 : saved.variant ?? 0;
   if (!validTime(savedVariant)) return;
   const next = saved.daily ? dailyCase(saved.day, saved.hard) : caseVariant(saved.level, savedVariant, seed);
-  const index = (value, limit) => Number.isInteger(value) && value >= 0 && value < limit;
-  const suspect = id => index(id, next.cast.length);
-  const mark = beat => index(beat, next.beatCount);
-  if (!mark(saved.frame) || (saved.selected !== null && !suspect(saved.selected))
-    // A checkpoint from an older build may have rejected the current liar.
-    || !Array.isArray(saved.rejected) || saved.rejected.length >= 3 || !saved.rejected.every(suspect)
-    || saved.rejected.includes(next.culprit)
-    || !Array.isArray(saved.notes) || saved.notes.length > 3 || !saved.notes.every(note =>
-      note && suspect(note.id) && mark(note.beat) && index(note.room, next.spec.rooms))
-    || !Array.isArray(saved.seen) || !saved.seen.every(suspect)
-    || !Array.isArray(saved.scrolled) || !saved.scrolled.every(mark)
-    || !Number.isFinite(saved.elapsed) || saved.elapsed < 0) return;
-  start(saved.daily, saved.level, saved.hard, saved.day, { case: next, variant: savedVariant });
-  time = saved.frame;
-  selected = saved.selected;
-  notes = saved.notes;
-  notebook = saved.notebook;
-  seen = new Set(saved.seen);
-  scrolled = new Set(saved.scrolled);
+  const suspect = id => Number.isInteger(id) && id >= 0 && id < next.cast.length;
+  // A checkpoint from an older build may have rejected the current liar.
+  if (!validLooking(saved, next) || !Array.isArray(saved.rejected) || saved.rejected.length >= 3 || !saved.rejected.every(suspect)
+    || saved.rejected.includes(next.culprit)) return;
+  // A casebook case stays one across the reload; a checkpoint that claims a day not yet over is not one.
+  const isLate = saved.daily && saved.late === true && saved.day < dayKey();
+  start(saved.daily, saved.level, saved.hard, saved.day, { case: next, variant: savedVariant }, { late: isLate });
+  restoreLooking(saved);
   run = { stars: 3 - saved.rejected.length, rejected: saved.rejected, outcome: null };
-  playedMs = saved.elapsed;
-  // Pages are taken back only for the very case they were written in (every identity field equal), and only in
-  // the shape this build writes.
-  const mine = bookCase();
-  // A kept page is read as it was written; only its shape is checked, so a bad record cannot break the page.
-  const whole = (value, limit) => value === undefined || value === null || index(value, limit);
-  const kinds = list => Array.isArray(list) && list.length <= 16 && list.every(token => token && ['face', 'mask', 'sound'].includes(token.kind)
-    && whole(token.room, next.spec.rooms) && whole(token.floor, 2) && whole(token.id, next.cast.length) && whole(token.mask, 8) && whole(token.sound, 8)
-    && (token.kind !== 'face' || suspect(token.id)) && (token.kind !== 'mask' || index(token.mask, 8)) && (token.kind !== 'sound' || index(token.sound, 8)));
-  if (book?.version === 3 && book.case && Object.keys(mine).every(key => book.case[key] === mine[key])
-    && Object.keys(book.case).length === Object.keys(mine).length
-    && Array.isArray(book.seen) && book.seen.length <= next.beatCount
-    && book.seen.every(entry => Array.isArray(entry) && entry.length === 2 && mark(entry[0]) && kinds(entry[1])) && mark(book.page)) {
-    observed = new Map(book.seen);
-    bookPage = book.page;
-    lastRest = saved.frame;
-    if (validTime(book.opens)) bookOpens = book.opens;
-  }
+  restoreBook(book, next, saved.frame);
   setScreen('paused');
+}
+
+// ?daily=1 and ?daily=hard open today's case from a cold load (the Hard Daily only once it is unlocked); with
+// &day=YYYY-MM-DD a past day's case opens as a casebook case. A reload checkpoint wins over the link.
+function openLink() {
+  const want = dared ? (dared.hard ? 'hard' : '1') : params.get('daily');
+  if (want !== '1' && want !== 'hard') return;
+  const date = dared ? dared.day : params.get('day');
+  const today = dayKey();
+  if (date === null || date === today) start(true, profile.level, want === 'hard');
+  else if (validDay(date) && date < today && date >= CASEBOOK_FROM) start(true, profile.level, want === 'hard', date, null, { late: true });
 }
 
 menu();
 reopenInvestigation();
+if (screen === 'menu') openLink();
 requestAnimationFrame(animate);

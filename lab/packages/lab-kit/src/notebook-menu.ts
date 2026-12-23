@@ -63,6 +63,9 @@ async function supportsCompact(): Promise<boolean> {
 
 /** Returns a single Game menu button; the sheet is created on each open. */
 export function notebookMenu(options: NotebookMenuOptions): HTMLButtonElement {
+  let saving = false;
+  let updateSave: ((message: string) => void) | undefined;
+  const failure = 'That did not work. Your run is still here; try Download this run.';
   const entry = document.createElement('button');
   entry.type = 'button';
   entry.textContent = 'Game menu';
@@ -84,7 +87,7 @@ export function notebookMenu(options: NotebookMenuOptions): HTMLButtonElement {
         try {
           await action();
         } catch {
-          status.textContent = 'That did not work. Your run is still here; try Download this run.';
+          status.textContent = failure;
         } finally {
           node.disabled = false;
         }
@@ -93,15 +96,53 @@ export function notebookMenu(options: NotebookMenuOptions): HTMLButtonElement {
       return node;
     };
     sheet.append(title);
-    if (options.onSave)
+    const save =
+      options.onSave &&
       button('Save', async () => {
-        await options.onSave?.();
-        status.textContent = 'Saved.';
+        if (saving) return;
+        saving = true;
+        updateSave?.('Saving…');
+        let message = 'Saved.';
+        try {
+          await options.onSave?.();
+        } catch {
+          message = failure;
+        } finally {
+          saving = false;
+          updateSave?.(message);
+        }
       });
-    const download = button('Download this run', () => downloadJson(options.filename, options.getRun()));
+    const renderSave = (message: string) => {
+      if (save) save.disabled = saving;
+      status.textContent = message;
+    };
+    let toggle: HTMLLabelElement | undefined;
+    const mount = () => {
+      const lab = options.lab;
+      if (lab?.setTelemetryOff || lab?.setEventsOff) {
+        toggle?.remove();
+        toggle = telemetryToggle(lab);
+        sheet.insertBefore(toggle, status);
+      }
+      updateSave = renderSave;
+      renderSave(saving ? 'Saving…' : '');
+      showSheet(sheet, () => {
+        if (updateSave === renderSave) updateSave = undefined;
+      });
+    };
+    const download = button('Download this run', async () =>
+      downloadJson(options.filename, await options.getRun()),
+    );
     if (options.lab) {
       const lab = options.lab;
       button('Feedback', async () => {
+        let run: unknown;
+        try {
+          run = await options.getRun();
+        } catch {
+          // The client previews a note alone when no snapshot is available.
+          run = undefined;
+        }
         const compact =
           (options.compact || options.compactNote) && (await supportsCompact())
             ? {
@@ -118,17 +159,16 @@ export function notebookMenu(options: NotebookMenuOptions): HTMLButtonElement {
         });
         try {
           lab.openSendDialog({
-            getRun: options.getRun,
+            getRun: () => run,
             ...(options.feedbackChoices ? { feedbackChoices: true } : {}),
             ...(options.name !== undefined ? { name: options.name } : {}),
             ...compact,
           });
         } catch {
-          showSheet(sheet);
+          mount();
           status.textContent = 'Sending could not open. Download this run; it still has everything.';
         }
       });
-      if (lab.setTelemetryOff || lab.setEventsOff) sheet.append(telemetryToggle(lab));
     } else {
       const unavailable = document.createElement('p');
       unavailable.className = 'flavour';
@@ -138,7 +178,7 @@ export function notebookMenu(options: NotebookMenuOptions): HTMLButtonElement {
     sheet.append(status);
     button('Resume', () => sheet.close());
     sheet.append(debugFooter(download));
-    showSheet(sheet);
+    mount();
   });
   return entry;
 }

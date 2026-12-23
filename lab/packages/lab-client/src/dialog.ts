@@ -172,6 +172,7 @@ export function openSendDialog(options: SendDialogOptions): void {
     id: 'hflab-share',
     checked: false,
   });
+  const offeredSharing = !lab.telemetryOn;
   const personaRow = el(
     'label',
     { className: 'check', for: 'hflab-share' },
@@ -188,11 +189,17 @@ export function openSendDialog(options: SendDialogOptions): void {
   let approvedNote = '';
   let approvedName = '';
   let compactAttempted = false;
-  const refresh = async () => {
-    const ticket = ++pending;
+  let typing: ReturnType<typeof setTimeout> | undefined;
+  /** Hold Submit until the current text has been checked. Results of earlier checks no longer count. */
+  const invalidate = () => {
+    clearTimeout(typing);
     send.disabled = true;
     status.className = 'status';
     status.textContent = 'Checking run size…';
+    return ++pending;
+  };
+  const refresh = async () => {
+    const ticket = invalidate();
     const message = [
       feedbackLabel ? FEEDBACK_LABELS[feedbackLabel] : '',
       verdictValue ? `Verdict: ${verdictValue}` : '',
@@ -201,7 +208,7 @@ export function openSendDialog(options: SendDialogOptions): void {
       .filter(Boolean)
       .join('\n\n')
       .slice(0, 4000);
-    let candidate = lab.telemetryOn || persona.checked ? run : undefined;
+    let candidate = (offeredSharing ? persona.checked : lab.telemetryOn) ? run : undefined;
     if (candidate !== undefined) {
       try {
         let text = JSON.stringify(
@@ -242,12 +249,14 @@ export function openSendDialog(options: SendDialogOptions): void {
     status.textContent = '';
     send.disabled = false;
   };
-  note.addEventListener('input', () => {
-    if (!sending) void refresh();
-  });
-  name.addEventListener('input', () => {
-    if (!sending) void refresh();
-  });
+  // The check compresses the whole run, so it waits for a pause in typing.
+  const typed = () => {
+    if (sending) return;
+    invalidate();
+    typing = setTimeout(() => void refresh(), 250);
+  };
+  note.addEventListener('input', typed);
+  name.addEventListener('input', typed);
   const sheet = el(
     'div',
     { className: 'hflab', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'hflab-title' },
@@ -258,7 +267,7 @@ export function openSendDialog(options: SendDialogOptions): void {
     note,
     el('label', { for: 'hflab-name' }, 'Name (optional)'),
     name,
-    ...(!lab.telemetryOn ? [personaRow] : []),
+    ...(offeredSharing ? [personaRow] : []),
     disclosure,
     compactNotice,
     el('details', {}, el('summary', {}, 'What is sent'), overview, exact, copy, copyStatus),
@@ -274,6 +283,7 @@ export function openSendDialog(options: SendDialogOptions): void {
   const veil = el('div', { className: 'hflab-veil' }, sheet);
   const close = () => {
     closed = true;
+    clearTimeout(typing);
     pending++;
     veil.remove();
     document.removeEventListener('keydown', onKey, true);
@@ -314,16 +324,18 @@ export function openSendDialog(options: SendDialogOptions): void {
     for (const button of [...verdict.querySelectorAll('button'), ...choices.querySelectorAll('button')])
       button.disabled = true;
     writeLocal(draftKey, approvedNote);
+    writeLocal(nameKey, approvedName || null);
     status.textContent = 'Sending…';
     try {
       const id = await lab.sendFeedback(approvedNote, {
         name: approvedName,
         sharePlay: persona.checked,
+        ...(offeredSharing && !persona.checked ? { unlinked: true } : {}),
         // The preview promised only the note, so no fresh snapshot may be sampled on Submit.
         ...(approvedRun !== undefined ? { run: approvedRun } : { noteOnly: true }),
       });
-      writeLocal(draftKey, null);
-      writeLocal(nameKey, approvedName || null);
+      // A later submission may have saved its own text meanwhile.
+      if (readLocal(draftKey) === approvedNote) writeLocal(draftKey, null);
       status.className = 'status ok';
       status.textContent = `Sent. Reference ${id}.`;
       send.remove();

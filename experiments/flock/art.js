@@ -1,4 +1,5 @@
 import { FIELD_BOTTOM, HAZARD_TIME, PEN, WORLD, leftEdge, rightEdge } from './sim.js';
+import { rearmost } from './teach.js';
 
 const { width, height } = WORLD;
 const ink = '#181f28';
@@ -603,7 +604,8 @@ function posture(ctx, animal, scale, stride, shadowWidth) {
   const turn = animal.angle ?? 0;
   const direction = Math.cos(turn) >= 0 ? 1 : -1;
   const pitch = Math.sin(turn);
-  ellipse(ctx, '#151c2a55', animal.x, animal.y + 1, shadowWidth * scale, 3 * scale);
+  const lift = animal.lift ?? 0; // a leaping dog: the shadow stays on the ground and shrinks
+  ellipse(ctx, '#151c2a55', animal.x, animal.y + 1 + lift, shadowWidth * scale * (1 - lift / 30), 3 * scale * (1 - lift / 30));
   ctx.translate(animal.x, animal.y + stride * -.8);
   ctx.scale(direction * scale * (.76 + .24 * Math.abs(Math.cos(turn))), scale);
   ctx.rotate(.18 * pitch);
@@ -741,7 +743,8 @@ function sheep(ctx, animal, clock, index, familyColor) {
 
 function lengthwiseCollie(ctx, dog, clock, bend, movement) {
   const up = Math.sin(dog.angle) < 0;
-  ellipse(ctx, '#151c2a61', dog.x, dog.y + 1, 9.6, 4.5);
+  const lift = dog.lift ?? 0;
+  ellipse(ctx, '#151c2a61', dog.x, dog.y + 1 + lift, 9.6 * (1 - lift / 30), 4.5 * (1 - lift / 30));
   ctx.translate(dog.x, dog.y - Math.abs(bend) * 1.5);
   ctx.rotate(Math.cos(dog.angle) * (up ? .7 : -.7));
   ctx.strokeStyle = '#d7c2a9';
@@ -875,20 +878,36 @@ function wolf(ctx, animal, clock) {
   ctx.restore();
 }
 
+// The dotted route starts at the rearmost sheep (teach.js `from`): the drive that works starts behind it. When another
+// sheep falls to the back the start glides there in about a third of a second instead of jumping (with reduced motion the clock
+// stands, and the start is simply there). Drawing only.
+let trail = null;
+function trailStart(game, from, clock) {
+  const dt = clock - (trail?.clock ?? clock);
+  if (trail?.game !== game || dt <= 0 || dt > .5) trail = { game, x: from.x, y: from.y };
+  else {
+    const k = 1 - Math.exp(-9 * dt);
+    trail.x += (from.x - trail.x) * k;
+    trail.y += (from.y - trail.y) * k;
+  }
+  trail.clock = clock;
+  return trail;
+}
+
 function guideGesture(ctx, game, clock) {
   const sheepInField = game.sheep.filter(animal => animal.status === 'field');
   if (!sheepInField.length) return;
   const { dog, gate } = game;
-  const groupX = sheepInField.reduce((total, animal) => total + animal.x, 0) / sheepInField.length;
   const groupY = sheepInField.reduce((total, animal) => total + animal.y, 0) / sheepInField.length;
-  const under = Math.min(groupY + 34, dog.y - 17);
+  const start = trailStart(game, rearmost(game), clock);
+  const under = Math.min(start.y + 22, dog.y - 8);
   const progress = (clock % 5.8) / 5.8;
   const fade = Math.min(1, progress * 10, (1 - progress) * 9);
   ctx.save();
   ctx.globalAlpha = .63;
   ctx.setLineDash([1, 6]);
-  line(ctx, paper, 1.65, `M${dog.x} ${dog.y - 3}Q${dog.x + 8} ${under + 8} ${groupX} ${under}`);
-  line(ctx, gold, 1.4, `M${groupX} ${groupY - 22}Q${groupX - 4} ${(groupY + gate.y) / 2} ${gate.x} ${gate.y + 21}`);
+  line(ctx, paper, 1.65, `M${dog.x} ${dog.y - 3}Q${dog.x + 8} ${under + 8} ${start.x} ${under}`);
+  line(ctx, gold, 1.4, `M${start.x} ${start.y}Q${start.x} ${(start.y + gate.y) / 2} ${gate.x} ${gate.y + 21}`);
   ctx.setLineDash([]);
   line(ctx, gold, 1.65, `M${gate.x - 6} ${gate.y + 28}l6 -7 6 7`);
   const t = Math.min(1, Math.max(0, (progress - .13) / .78));
@@ -954,14 +973,12 @@ function cueMarks(ctx, game, clock, picture, hand, keys = false) {
     ctx.globalAlpha = .9;
     ring(ctx, warm, picture.x, picture.y, 5);
     if (hand) finger(ctx, picture.x, picture.y);
-  } else if (picture.kind === 'bring') {
-    const field = game.sheep.filter(animal => animal.status === 'field');
-    const x = field.reduce((sum, animal) => sum + animal.x, 0) / field.length;
-    const y = field.reduce((sum, animal) => sum + animal.y, 0) / field.length;
+  } else if (picture.kind === 'bring' && picture.from) {
+    const { x, y } = trailStart(game, picture.from, clock);
     ctx.globalAlpha = .63;
     if (y - picture.y > 46) {
       ctx.setLineDash([1, 6]);
-      line(ctx, gold, 1.4, `M${x} ${y - 22}Q${x} ${(y + picture.y) / 2} ${picture.x} ${picture.y + 26}`);
+      line(ctx, gold, 1.4, `M${x} ${y}Q${x} ${(y + picture.y) / 2} ${picture.x} ${picture.y + 26}`);
       ctx.setLineDash([]);
     }
     line(ctx, gold, 1.65, `M${picture.x - 6} ${picture.y + 22 - 3 * beat}l6 -7 6 7`);
@@ -998,8 +1015,9 @@ function cueMarks(ctx, game, clock, picture, hand, keys = false) {
     ring(ctx, gold, lead.x, lead.y - 3, 7 + 9 * beat, 1.6);
     ctx.globalAlpha = .9;
     ring(ctx, gold, lead.x, lead.y - 3, 7);
-    // A short stroke beside the dog, towards the bellwether: the flick.
-    const stroke = Math.min(1, Math.max(0, (((clock * .62) % 1) - .3) / .22));
+    // A short stroke beside the dog, towards the bellwether: the flick. It takes 194 ms for 46 units, so a player who
+    // copies it is inside what main.js accepts as a flick (at most 300 ms, at least 28 units and .18 units a ms).
+    const stroke = Math.min(1, Math.max(0, (((clock * .62) % 1) - .3) / .12));
     const from = dog.x - side * 20, y = dog.y + 26;
     ctx.globalAlpha = .85;
     if (!keys) {
@@ -1261,7 +1279,76 @@ function ghostArcs(ctx, game, arcs) {
   }
 }
 
-export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, pressed = false, picture = null, hand = true, keys = false, arcs = [], sent = null } = {}) {
+// Where the dog is, for the eye (2026-12-22 polish; testers saw it run through the closed gate and stand on the lake).
+// The rule is unchanged: the dog goes anywhere up to 25 units past a bank and no wall stops it (sim.js moveDog). The
+// picture now says how: it leaps a closed gate, the gate's fence and the lane's walls (lift, world units off the ground),
+// and it swims in the lake and in the beck beside the footbridge (wade).
+export function stance(game) {
+  const { dog, terrain } = game;
+  const { bridge, lane, gate } = terrain ?? {};
+  let lift = 0;
+  const hop = (distance, reach = 11) => { const k = 1 - (distance / reach) ** 2; if (k > 0) lift = Math.max(lift, 9 * k); };
+  const wade = dog.x > rightEdge(dog.y) + 3 ||
+    !!bridge && dog.y > bridge.y + 1 && dog.y < bridge.y + bridge.height - 1 && Math.abs(dog.x - bridge.x) > bridge.width / 2 + 2;
+  if (gate && (!gate.open || Math.abs(dog.x - gate.x) > gate.width / 2)) hop(dog.y - gate.y + 2);
+  if (lane) {
+    const half = lane.width / 2, front = lane.y + lane.height;
+    if (Math.abs(dog.x - lane.x) > half) hop(dog.y - front);
+    if (dog.y > lane.y - 4 && dog.y < front + 2) hop(Math.abs(dog.x - lane.x) - half, 8);
+  }
+  return { lift: wade ? 0 : lift, wade };
+}
+function paintDog(ctx, game, clock) {
+  const { dog } = game, { lift, wade } = stance(game);
+  if (wade) {
+    // Swimming: head and back above the water, two rings spreading from it.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dog.x - 40, dog.y - 46, 80, 40);
+    ctx.clip();
+    collie(ctx, { ...dog, mode: 'run', y: dog.y + 7 }, clock);
+    ctx.restore();
+    for (let i = 0; i < 2; i++) {
+      const t = (clock * .9 + i / 2) % 1;
+      ctx.strokeStyle = `rgba(214,226,208,${.55 * (1 - t)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(dog.x, dog.y - 5, 9 + 13 * t, 3 + 4 * t, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    return;
+  }
+  const speed = Math.hypot(dog.vx ?? 0, dog.vy ?? 0);
+  const up = dog.mode === 'hold' ? 0 : lift * Math.max(.35, Math.min(1, speed / 60));
+  collie(ctx, up > .2 ? { ...dog, y: dog.y - up, lift: up } : dog, clock);
+}
+
+// Lantern night (an experiment, Options): the field goes dark except round the dog's lantern, the fold's lamps and a
+// wolf's eyes. A picture only; the rules are the same.
+let shade = null;
+function lantern(ctx, game) {
+  shade ??= Object.assign(document.createElement('canvas'), { width: 180, height: 260 });
+  const dark = shade.getContext('2d');
+  dark.globalCompositeOperation = 'source-over';
+  dark.clearRect(0, 0, 180, 260);
+  dark.fillStyle = 'rgba(5,10,18,.93)';
+  dark.fillRect(0, 0, 180, 260);
+  dark.globalCompositeOperation = 'destination-out';
+  const light = (x, y, radius, strength = 1) => {
+    const glow = dark.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, radius / 2);
+    glow.addColorStop(0, `rgba(0,0,0,${strength})`);
+    glow.addColorStop(.55, `rgba(0,0,0,${strength * .8})`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    dark.fillStyle = glow;
+    dark.fillRect(0, 0, 180, 260);
+  };
+  light(game.dog.x, game.dog.y - 6, 96);
+  light(game.gate.x, game.gate.y - 26, 92, .95);
+  for (const w of game.wolves ?? []) light(w.x, w.y - 8, w.active ? 30 : 16, .9);
+  ctx.drawImage(shade, 0, 0, width, height);
+}
+
+export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, pressed = false, picture = null, hand = true, keys = false, arcs = [], sent = null, night = false } = {}) {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -1306,9 +1393,11 @@ export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, press
   const actors = visibleAnimals(game);
   dust(ctx, actors, clock);
   for (const { animal, index, paint, color } of actors) {
-    paint(ctx, animal, clock, index, color);
+    if (paint === collie) paintDog(ctx, game, clock);
+    else paint(ctx, animal, clock, index, color);
     if (paint === sheep) arrival(ctx, animal, game.time, index);
   }
+  if (night) lantern(ctx, game);
   cueMarks(ctx, game, clock, picture, hand, keys);
   ghostArcs(ctx, game, arcs);
   weatherMarks(ctx, game, clock);

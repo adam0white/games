@@ -162,3 +162,49 @@ test('two phones play one seeded duel through the relay, lose the line, take the
   assert.deepEqual(phones.map(p => p.ls.mismatch), [null, null]);
   for (const ws of room.ctx.sockets) for (const q of ws.frames) assert.ok(!JSON.stringify(q).includes('aaaa') && !('k' in q), 'no seat key in any frame');
 });
+
+// lab-b6r: a duplicated tab copies sessionStorage, seat key included. BroadcastChannel stand-in: same name, never to itself.
+function tabs() {
+  const open = new Set();
+  return class Channel {
+    constructor(name) { this.name = name; open.add(this); }
+    postMessage(data) { for (const c of [...open]) if (c !== this && c.name === this.name) queueMicrotask(() => { if (open.has(c)) c.onmessage?.({ data: structuredClone(data) }); }); }
+    close() { open.delete(this); }
+    static open = open;
+  };
+}
+const where = { protocol: 'https:', host: 'play.adamwhite.work' };
+function tab(room, Channel, store, Socket = pageSocketsFor(room)) {
+  const p = { status: [], peers: [], frames: [], clock: timers(), store, Socket };
+  p.r = kitRelay({ game: 'duel', Socket, where, store, timers: p.clock, Channel, onFrame: d => p.frames.push(d), onPeer: h => p.peers.push(h), onStatus: s => p.status.push(s) });
+  return p;
+}
+const copyOf = store => { const m = memory(), k = 'kit-relay:duel:WXYZ'; m.setItem(k, store.getItem(k)); return m; };
+
+test('a duplicated tab leaves the seat to the tab that has it, mid-match and while waiting alone', async () => {
+  const room = new Room(context(), {}), Phone = tabs(), Friend = tabs();
+  const guest = tab(room, Phone, memory()); guest.r.open('WXYZ'); await settle();
+  assert.equal(guest.status.at(-1), 'live', 'a new key connects at once, with nothing to ask');
+  const early = tab(room, Phone, copyOf(guest.store)); early.r.open('WXYZ'); await settle(); early.clock.run(); await settle();
+  assert.equal(early.status.at(-1), 'closed'); assert.equal(early.Socket.made.length, 0, 'the duplicate never opens a socket');
+  const host = tab(room, Friend, memory()); host.r.open('WXYZ'); await settle();
+  assert.equal(host.status.at(-1), 'live', 'the friend still finds the second seat free');
+  const late = tab(room, Phone, copyOf(guest.store)); late.r.open('WXYZ'); await settle(); late.clock.run(); await settle();
+  assert.equal(late.status.at(-1), 'closed');
+  assert.deepEqual([guest.status.at(-1), host.status.at(-1)], ['live', 'live']);
+  assert.deepEqual([guest.peers, host.peers], [[true], [true]], 'neither phone ever saw the other leave');
+  guest.r.send([7]); await settle(); assert.deepEqual(host.frames, [[7]]);
+  guest.r.leave(); late.r.open('WXYZ'); await settle(); assert.equal(late.status.at(-1), 'connecting'); late.clock.run(); await settle();
+  assert.equal(late.status.at(-1), 'live', 'once the first tab has left, Try again takes the seat');
+  late.r.leave(); host.r.leave(); assert.equal(Phone.open.size + Friend.open.size, 0, 'no channel is left open');
+});
+
+test('a reloaded page, and a browser without BroadcastChannel, take their own seat back', async () => {
+  for (const Channel of [tabs(), null, class { constructor() { throw new Error('blocked'); } }]) {
+    const room = new Room(context(), {}), store = memory();
+    tab(room, Channel, store).r.open('WXYZ'); await settle();
+    Channel?.open?.clear();                          // the old document is gone; the server still holds its socket
+    const again = tab(room, Channel, store); again.r.open('WXYZ'); await settle(); again.clock.run(); await settle();
+    assert.equal(again.status.at(-1), 'live'); assert.equal(room.clients.size, 1, 'one seat, not two');
+  }
+});

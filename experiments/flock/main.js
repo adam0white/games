@@ -1,10 +1,10 @@
 import { calmPercent, canClose, closeFold, command, createGame, dailyEvening, decisive, LIMIT_LEVEL, NEWS, RESCUE_POINTS, step, tooFew, underPar } from './sim.js';
 import { farm, valley } from './valley.js';
-import { draw } from './art.js';
+import { draw, stance } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from '../kit/music.js';
-import { SONG, mood, look as counts, heard } from './song.js';
+import { SONG, mood, look as counts, heard, sing } from './song.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { keyBoard, arrow } from '../kit/keys.js';
 import { playZoom } from '../kit/zoom.js';
@@ -16,6 +16,7 @@ import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's re
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { cue, steerable, waiting } from './teach.js';
+import { bestIn, mergeBest, shown, dayOf, nextStreak, streakOn, rankOf } from './records.js';
 import { t, lang, apply, setLang, num } from './words.js';
 import { langLabel } from '../kit/lang.js';
 import { dayCard } from '../kit/daycard.js';
@@ -65,16 +66,25 @@ const musicKey = 'night-flock-2:music';
 let musicOn = read(musicKey) !== '0', song = null, songFor = null;
 const audio = sound({ on: () => saved.sound, setup: ac => { song = music(ac, { preset: SONG.preset }); song.volume(SONG.volume); } });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let mode = 'campaign', level = saved.unlocked, wave = 1, carried = 0, endlessSeed = 0;
+let mode = 'campaign', level = saved.unlocked, wave = 1, carried = 0, endlessSeed = 0, calmCount = false;
 let game, screen, lastFrame = null, owner = null, target = null, fromFields = 'paused';
 let gesture = null, tutorialMoved = false;
 // Send by tap (2026-12-22): a short still press leaves its mark, and the dog runs on to it after the finger or the mouse
 // button lifts, as the arrows' mark always has (Options, Tap: "Stops on release" keeps the old way). sentAt times the
 // mark's ring. byKeys is the input last used (a key or a press): it picks words and pictures only, never whether a key acts.
 let sentAt = -9, byKeys = false, gateWait = 0;
+const heldArrows = new Map(); // the arrow keys that are down (runHeld)
 const outrunKeysKey = 'night-flock-2:keys-outrun'; // how many outruns were whistled by key (the Q and E arcs stop at 3)
 let outrunKeys = Number(read(outrunKeysKey)) || 0;
 let dailyDate = '', dailySeed = 0;
+// Something to chase (2026-12-22 polish, records.js), each in a key of its own; the save, stars and daily keys are as
+// they were: the best all-home time of each evening, and the streak of daily evenings won.
+const bestsKey = 'night-flock-2:bests', streakKey = 'night-flock-2:streak';
+const bestOf = n => bestIn(readJson(bestsKey), n);
+const streakNow = (today = new Date().toISOString().slice(0, 10)) => streakOn(readJson(streakKey), today);
+// recordLost: this evening's best or streak did not save. Its own flag, because the next successful save of the
+// progress (store) sets storageOK again before the card is drawn.
+let newBest = false, recordLost = false;
 // From the 2026-12-03 daily on, everyone plays the daily at standard pace, so a shared card compares like with like
 // (2026-12-02: Calm needed 34 of 40 and Brisk 37 of 40 on the same field). Earlier dailies keep the player's pace.
 const DAILY_STANDARD_FROM = '2026-12-03';
@@ -96,10 +106,15 @@ const options = settings('flock', {
   aim: { values: ['finger', 'above'], def: 'finger' },
   // A tap sends the dog on to its mark, or (as before 2026-12-22) the dog stops when the finger lifts.
   tap: { values: ['send', 'stop'], def: 'send' },
+  // 2026-12-22 polish. lie: a "Lie down" button on the field while sheep wait at a closed cross-gate (the same order as
+  // the still press and H). lantern: the lantern-night experiment, a picture only (art.js lantern).
+  lie: { values: ['button', 'press'], def: 'button' },
+  lantern: { values: ['off', 'on'], def: 'off' },
 }, { rec });
 // An old link with ?look=heather still opens on that look, and keeps it as the setting.
 if (['pine', 'heather'].includes(query.get('look'))) options.set('look', query.get('look'));
 const PRESS = { quick: .3, standard: .43, long: .6 };
+const KEY_LEASH = 56; // world units: the farthest an arrow's mark may stand from the dog
 const AIM_ABOVE = 34; // world units above the contact: about a thumb's width at 320 CSS px
 const { fx, bump, log: fxLog } = feedback({ canSound: () => saved.sound });
 let running = false, tally = null, picture = null;
@@ -124,12 +139,14 @@ function ended(outcome) {
 const calmStar = .78;
 let endWait = 0, message = '', messageUntil = 0, clock = 0;
 
-// The destination and its tap ring go together: every place that drops the mark drops the ring's timer with it.
+// The destination and its tap ring go together: every place that drops the mark drops the ring's timer with it, and an
+// arrow still down stops moving it until it is pressed again (the newer order stands).
 // (holdIfStill keeps its own `target = null`: bots.mjs runs that function's text, and a press is down there, so no
 // ring is drawn; the lift that follows comes through release.)
 function clearMark() {
   target = null;
   sentAt = -9;
+  for (const run of heldArrows.values()) run.spent = true;
 }
 function release() {
   const previous = owner;
@@ -140,7 +157,7 @@ function release() {
 }
 const display = screens(['start', 'paused', 'evenings-screen', 'end', 'options'], id => {
   screen = id === 'evenings-screen' ? 'evenings' : id;
-  if (screen !== 'play') el('close').hidden = true;
+  if (screen !== 'play') el('close').hidden = el('lie').hidden = true;
   document.querySelector('.folio').inert = screen !== 'play';
   if (screen !== 'play') (el(id).querySelector('button.primary:not([hidden])') ?? el(id).querySelector('button:not([hidden]):not(:disabled)'))?.focus({preventScroll: true});
   lastFrame = null;
@@ -179,8 +196,22 @@ function newsKey() {
 // Evening 2 (and a daily on its field) holds its wolf until the cross-gate is open (sim.js moveWolf).
 const gateFirst = () => game.level === 2 && mode !== 'endless' && !!game.terrain.gate;
 // A closed cross-gate with sheep at it and the dog still standing after three seconds: one line says what opens it.
+// A dog lying down where it cannot open the gate says why (2026-12-22 polish): no sheep at the gate, or too far from it
+// (125 units, sim.js step).
 function gateTip() {
-  return gateWait > 3 && game.dog.mode !== 'hold' ? t(byKeys ? 'gateTipKeys' : 'gateTip') : '';
+  const gate = game.terrain.gate;
+  if (!gate || gate.open) return '';
+  if (game.dog.mode === 'hold') {
+    if (!waiting(game).length) return t('gateNoSheep');
+    return Math.hypot(game.dog.x - gate.x, game.dog.y - gate.y) >= 125 ? t('gateFar') : '';
+  }
+  return gateWait > 3 ? t(byKeys ? 'gateTipKeys' : 'gateTip') : '';
+}
+// The "Lie down" button: on the field while sheep wait at a closed cross-gate and the dog is on its feet.
+function lieWanted() {
+  const gate = game.terrain.gate;
+  return options.get('lie') === 'button' && screen === 'play' && game.status === 'play' && game.started && !!gate && !gate.open &&
+    game.dog.mode !== 'hold' && steerable(game) && waiting(game).length > 0;
 }
 function fresh() {
   if (game?.status === 'play') ended('left');
@@ -192,8 +223,11 @@ function fresh() {
   if (mode === 'daily') seed = dailySeed;
   game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: mode === 'daily' ? dailyPace() : options.get('pace') });
   game.mode = mode;
+  // One flock at Calm makes the whole count an easier one (recordCount); a new count starts clean (endless).
+  if (mode === 'endless' && game.pace === 'calm') calmCount = true;
   el('close').hidden = true;
-  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear(); gateWait = 0; sentAt = -9;
+  wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear(); gateWait = 0; sentAt = -9; newBest = false; recordLost = false; wasWading = false; wasUp = false; hunting.clear();
+  el('lie').hidden = true;
   el('hint-outrun').classList.toggle('left', (game.terrain.outrun?.x ?? 180) < 180);
   message = null;
   endWait = 0;
@@ -214,6 +248,7 @@ function endless() {
   mode = 'endless';
   wave = 1;
   carried = 0;
+  calmCount = false;
   endlessSeed = crypto.getRandomValues(new Uint32Array(1))[0];
   fresh();
 }
@@ -238,17 +273,34 @@ function award() {
   if (game.status !== 'won' || mode === 'endless') return;
   const earned = resultStars();
   if (mode === 'daily') {
-    const recent = readJson(dailyKey);
-    if (recent?.date > dailyDate) return;
-    const prior = dailyRecord?.date === dailyDate ? dailyRecord.stars : 0;
-    dailyRecord = {date: dailyDate, stars: earned | prior | (recent?.date === dailyDate ? recent.stars : 0)};
-    storageOK = writeJson(dailyKey, dailyRecord);
+    const recent = readJson(dailyKey), today = new Date().toISOString().slice(0, 10);
+    // A later evening already stored stays (dayOf: unless its day cannot be right).
+    if (!(dayOf(recent?.date, today) > dailyDate)) {
+      const prior = dailyRecord?.date === dailyDate ? dailyRecord.stars : 0;
+      dailyRecord = {date: dailyDate, stars: earned | prior | (recent?.date === dailyDate ? recent.stars : 0)};
+      storageOK = writeJson(dailyKey, dailyRecord);
+    }
+    // The streak is read here, merged and read back: a write that did not land shows the stored streak and the notice.
+    const streak = nextStreak(readJson(streakKey), dailyDate, today);
+    if (streak) {
+      const back = writeJson(streakKey, streak) ? readJson(streakKey) : null;
+      if (!back || back.last < streak.last || back.last === streak.last && !(back.n >= streak.n)) recordLost = true;
+    }
   } else {
     saved.unlocked = Math.max(saved.unlocked, Math.min(LIMIT_LEVEL, level + 1));
     store();
     readStars();
     stars[level] = (stars[level] || 0) | earned;
     storageOK = writeJson(starsKey, stars) && storageOK;
+    // The best is compared with what storage holds at this moment (another tab may have saved a faster one), and
+    // announced only once it reads back: a failed write shows the stored best and the storage notice.
+    const took = shown(game.time), held = readJson(bestsKey), before = bestIn(held, level);
+    const merged = mergeBest(held, level, took, { allHome: game.home === game.sheep.length, pace: game.pace });
+    if (merged) {
+      const back = writeJson(bestsKey, merged) ? bestOf(level) : null;
+      if (back === took) newBest = before !== null; // a first clear is not a record beaten
+      else if (back === null || back > took) recordLost = true; // a faster one from another tab is not a loss
+    }
   }
 }
 // Which moving-hand lesson is due: the page pictures the same thing on the field (teach.js).
@@ -258,8 +310,9 @@ function lesson() {
   if (picture && picture.kind !== 'drag' && picture.kind !== 'bring') return null;
   return game.lesson === 'drag' || mode === 'endless' && !saved.played ? 'drag' : null;
 }
+// The endless best. A count with a flock at Calm pace in it does not raise it, as Calm sets no best time (records.js).
 function recordCount() {
-  if (mode === 'endless' && carried + game.home > saved.best) {
+  if (mode === 'endless' && !calmCount && carried + game.home > saved.best) {
     saved.best = carried + game.home;
     store();
   }
@@ -321,9 +374,17 @@ function renderEnd() {
   el('end-title').textContent = t(whole ? 'finale' : won ? (out ? 'shut' : 'won') : short ? (missing?.lostTo === 'woods' ? 'woods' : missing?.lostTo === 'stream' ? 'stream' : 'tooFew') : 'night');
   el('end-line').textContent = whole ? t('finaleLine') : won && out ? t('shutLine', { home: game.home, total: game.sheep.length, out }) : t('inFold', { home: game.home, total: game.sheep.length }) +
     (game.rescued ? ' · ' + t(game.rescued === 1 ? 'stray' : 'strays', { n: game.rescued }) : '') + '.';
+  // A lost evening whose cross-gate never opened says so: that, not the clock, was the cause.
+  if (!won && game.terrain.gate && !game.terrain.gate.open) el('end-line').textContent += ' ' + t('gateNever');
+  const best = mode === 'campaign' && won ? bestOf(level) : null;
+  const run = mode === 'daily' && won ? streakNow() : 0;
+  const eased = mode === 'endless' && calmCount && carried + game.home > saved.best; // says why the best did not move
+  el('end-best').textContent = eased ? t('calmCount') : run ? t(run === 1 ? 'streakOne' : 'streakLine', { n: run }) : best ? t(newBest ? 'bestNew' : 'bestLine', { time: best.toFixed(1) }) : '';
+  el('end-best').hidden = !el('end-best').textContent;
+  el('end-best').classList.toggle('new', newBest && !run);
   el('end-score').textContent = (mode === 'endless'
     ? t('endlessScore', { points: num(game.score), count: carried + game.home, best: saved.best }) : t('points', { n: num(game.score) })) +
-    (storageOK ? '' : ' · ' + t('sessionShort'));
+    (storageOK && !recordLost ? '' : ' · ' + t('sessionShort'));
   el('stars').hidden = mode === 'endless';
   // Each star says what earns it and how this evening did (2026-11-30: "59.5 s / 19 s par" did not say what was timed,
   // and the round clock counts down to dark, not the time taken).
@@ -360,6 +421,7 @@ function finish() {
   };
   fx(won ? 'evening-won' : 'evening-lost', fanfare, () => {
     // The stars land one at a time; each earned one rings.
+    if (won && newBest) setTimeout(() => { if (screen === 'end') fx('best', () => chime([784, 988, 1175, 1568], 90), () => bump(el('end-best'))); }, 1250);
     if (won) el('stars').querySelectorAll('.star.earned').forEach((star, i) => setTimeout(() => { if (screen === 'end' && saved.sound) audio.tone(880 + i * 220, .12, .02, 'triangle'); }, 380 + i * 260));
   });
 }
@@ -367,6 +429,9 @@ function renderPause() {
   el('pause-stars').hidden = mode === 'endless';
   starRow(el('pause-stars'), [t('noneLost'), t('calmGoal', { n: Math.round(calmStar * 100) }), t('parGoal', { n: game.par })],
     mode === 'campaign' ? stars[level] || 0 : 0);
+  const best = mode === 'campaign' ? bestOf(level) : null;
+  el('pause-best').textContent = best ? t('bestLine', { time: best.toFixed(1) }) : '';
+  el('pause-best').hidden = !best;
   syncSound();
 }
 function pause() {
@@ -388,10 +453,13 @@ function fields() {
   readStars();
   valley(el('valley'), el('levels'), saved.unlocked, mode === 'campaign' ? level : null, stars, n => { campaign(n); display('play'); }, t);
   const starCount = Object.values(stars).reduce((n, bits) => n + countStars(bits), 0);
-  el('total-stars').textContent = '★ ' + starCount + ' / ' + LIMIT_LEVEL * 3;
+  // A name for the star total: five ranks, the last for all sixty.
+  const rank = ['rank0', 'rank1', 'rank2', 'rank3', 'rank4'][rankOf(starCount)];
+  el('total-stars').replaceChildren('★ ' + starCount + ' / ' + LIMIT_LEVEL * 3, Object.assign(document.createElement('small'), { textContent: t(rank) }));
   const today = new Date().toISOString().slice(0,10);
   const lastDaily = readJson(dailyKey) || dailyRecord;
-  el('record').textContent = (lastDaily?.date === today ? t('dailyRecord', { n: countStars(lastDaily.stars) }) : '') +
+  const run = streakNow(today);
+  el('record').textContent = (run > 1 ? t('streakRecord', { n: run }) : '') + (lastDaily?.date === today ? t('dailyRecord', { n: countStars(lastDaily.stars) }) : '') +
     t('endlessRecord', { n: saved.best }) + (storageOK ? '' : ' · ' + t('sessionShort'));
   if (screen !== 'evenings') display('evenings-screen');
 }
@@ -415,13 +483,13 @@ el('play').onclick = () => {
 el('pause').onclick = pause;
 let drawOptions = null;
 function optionsPanel() {
-  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'], tap: ['tapSend', 'tapStop'] };
-  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'], tap: ['send', 'stop'] };
+  const names = { look: ['pine', 'heather'], pace: ['paceCalm', 'paceStandard', 'paceBrisk'], press: ['pressQuick', 'pressStandard', 'pressLong'], aim: ['aimFinger', 'aimAbove'], tap: ['tapSend', 'tapStop'], lie: ['lieShow', 'lieHide'], lantern: ['lanternOff', 'lanternOn'] };
+  const values = { look: ['pine', 'heather'], pace: ['calm', 'standard', 'brisk'], press: ['quick', 'standard', 'long'], aim: ['finger', 'above'], tap: ['send', 'stop'], lie: ['button', 'press'], lantern: ['off', 'on'] };
   drawOptions = options.panel(el('settings'), {
     label: id => t(id),
     name: (id, v) => t(names[id][values[id].indexOf(v)]),
     what: (id) => id === 'pace' ? t('paceLine') : id === 'aim' ? t('aimLine') : id === 'tap' ? t('tapLine') : null,
-    onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look') paint(); },
+    onChange: (id) => { fx('setting-' + id, () => audio.tone(660, .08, .02)); if (id === 'look' || id === 'lantern') paint(); },
   });
 }
 el('options-open').onclick = () => { if (screen !== 'paused') return; if (!drawOptions) optionsPanel(); else drawOptions(); display('options'); };
@@ -433,6 +501,12 @@ el('close').onclick = () => {
   settle();
   updateLedger();
   fx('fold-shut', () => { audio.noise(.09, .16, 420); audio.tone(147, .35, .05, 'triangle', -30); }, () => { el('close').hidden = true; bump(el('home')); document.querySelector('.plate').classList.remove('fold-shut'); void document.querySelector('.plate').offsetWidth; document.querySelector('.plate').classList.add('fold-shut'); });
+};
+el('lie').onclick = () => {
+  if (!lieWanted()) return;
+  release(); // a finger still down gives no order when it lifts: the dog stays down
+  whistle('hold');
+  fx('lie', null, () => { el('lie').hidden = true; });
 };
 el('resume').onclick = resume;
 el('evenings').onclick = fields;
@@ -497,6 +571,7 @@ canvas.addEventListener('pointerdown', event => {
   if (screen !== 'play' || game.status !== 'play' || owner !== null || !event.isPrimary || event.button !== 0) return;
   event.preventDefault();
   owner = event.pointerId;
+  for (const run of heldArrows.values()) run.spent = true; // the newer order: letting go of an arrow must not move this mark
   input(false);
   target = point(event);
   // path: all the way the contact has travelled; far: its greatest distance from the press; dragged: a deliberate drag
@@ -545,7 +620,6 @@ function steer() {
   return still && target.y < game.dog.y - 14 ? { x: game.dog.x, y: game.dog.y } : target;
 }
 function whistle(kind, direction) {
-  if (kind === 'hold' && lesson() === 'hold') hints.hold.done();
   began();
   if (kind === 'hold') {
     if (tally.holds++ < 12) rec.event('hold', { t: Math.round(game.time * 10) / 10, asked: picture?.kind === 'hold' });
@@ -626,31 +700,67 @@ canvas.addEventListener('focus', () => { if (canvas.matches(':focus-visible')) i
 // no modifier is held, and the key was not typed into a text field. It is asked at each keydown from the event and the
 // game, so it holds wherever the focus is: on the field, on the page after a click, or on a button such as Pause (whose
 // own Enter and Space are never taken here). The arcs for Q and E are drawn under the same rule (previews).
-function keysPlay() {
-  return screen === 'play' && game.status === 'play' && owner === null;
+// H is the exception to the finger: Lie down, by button or by key, ends the gesture in progress and the dog stays down.
+function keysPlay(key) {
+  return screen === 'play' && game.status === 'play' && (owner === null || key === 'h');
 }
-// With ?keys=1 the kit repeats a held arrow itself, and its repeats carry no Ctrl, Alt or Meta. The game remembers
-// which keys went down with one of those held (heldWithModifier, from the real keydown) and lets none of their repeats act.
-const heldWithModifier = new Set();
-function noteModifier(event) {
-  if (!event.isTrusted || event.repeat) return;
-  if (event.altKey || event.ctrlKey || event.metaKey) heldWithModifier.add(event.key); else heldWithModifier.delete(event.key);
-}
-addEventListener('keydown', noteModifier, true);
-addEventListener('keyup', event => heldWithModifier.delete(event.key), true);
-addEventListener('blur', () => heldWithModifier.clear());
 function keysAct(event) {
-  return keysPlay() && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey &&
-    !(event.repeat && heldWithModifier.has(event.key));
+  return keysPlay(event.key.toLowerCase()) && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey;
 }
+// A held arrow moves the mark itself, every frame, from the moment the dog would reach the first step's mark, so the dog
+// runs on without waiting for the system's key repeat (2026-12-22). Repeats, the system's and the kit's (?keys=1), are
+// not used. A press shorter than ARROW_TAP is one step: a mark that had started to run on goes back to that step, or to
+// the dog if it is already past.
+const DOG_PACE = 188, ARROW_PACE = 256, ARROW_TAP = .18; // units a second (sim.js DOG_SPEED; the mark), seconds
+function holdArrow(event, dir, step) {
+  for (const run of heldArrows.values()) run.mark = target; // two arrows tapped together: the last let go keeps both steps
+  heldArrows.set(event.key, { dir, step, from: performance.now(), after: step / DOG_PACE, down: 0, mark: target, spent: false });
+}
+function runHeld(dt) {
+  if (!keysPlay()) return;
+  let x = 0, y = 0;
+  for (const run of heldArrows.values()) {
+    if (run.spent) continue;
+    run.down += dt;
+    if (run.down >= run.after - 1 / 60) { x += run.dir[0]; y += run.dir[1]; }
+  }
+  const length = Math.hypot(x, y);
+  if (!length) return;
+  const from = target ?? game.dog, reach = ARROW_PACE * dt / length;
+  // Shift's long steps may already stand past the leash: a held arrow then waits for the dog, it does not pull them back.
+  const lead = Math.max(KEY_LEASH, Math.hypot(from.x - game.dog.x, from.y - game.dog.y));
+  target = leashed({ x: from.x + x * reach, y: from.y + y * reach }, lead);
+}
+function leashed(mark, lead) {
+  const ahead = Math.hypot(mark.x - game.dog.x, mark.y - game.dog.y), k = ahead > lead ? lead / ahead : 1;
+  return { x: Math.min(360, Math.max(0, game.dog.x + (mark.x - game.dog.x) * k)), y: Math.min(520, Math.max(0, game.dog.y + (mark.y - game.dog.y) * k)) };
+}
+addEventListener('keyup', event => {
+  const run = heldArrows.get(event.key);
+  if (!run) return;
+  heldArrows.delete(event.key);
+  if (run.spent || [...heldArrows.values()].some(other => !other.spent) || !target || performance.now() - run.from >= 1000 * ARROW_TAP) return;
+  const past = (game.dog.x - run.mark.x) * run.dir[0] + (game.dog.y - run.mark.y) * run.dir[1] > 0;
+  // Past it, only this arrow's way ends at the dog: what another arrow tapped with it still asks for stays.
+  target = past ? { x: run.dir[0] ? game.dog.x : run.mark.x, y: run.dir[1] ? game.dog.y : run.mark.y } : run.mark;
+}, true);
+// A modifier pressed while an arrow is down stops the run (and macOS sends no keyup for a key let go under Command).
+addEventListener('keydown', event => { if (['Control', 'Alt', 'Meta'].includes(event.key)) for (const run of heldArrows.values()) run.spent = true; }, true);
+addEventListener('blur', () => heldArrows.clear());
 function keyField(event) {
   if (!keysAct(event)) return;
   const k = arrow(event), key = event.key.toLowerCase();
   if (k) {
     event.preventDefault();
+    if (event.repeat) return; // runHeld moves the mark while the key is down
     input(true);
     const from = target ?? { x: game.dog.x, y: game.dog.y }, n = event.shiftKey ? 40 : 16;
     target = { x: Math.min(360, Math.max(0, from.x + k[0] * n)), y: Math.min(520, Math.max(0, from.y + k[1] * n)) };
+    // A held arrow moved the mark 256 units a second against the dog's 188, so a one-second hold left the dog running
+    // 350 px on after the key lifted (2026-12-15 playtest). The mark now stays within KEY_LEASH of the dog: the dog
+    // stops within a third of a second of the release. Shift and an arrow (the long step) is not leashed.
+    if (!event.shiftKey) target = leashed(target, KEY_LEASH);
+    if (event.isTrusted) holdArrow(event, k, n); // a made event has no keyup to end it: one step
     audio.release(); audio.unlock();
     if (!saved.played) { saved.played = true; store(); }
     if (!game.started) step(game, 1 / 60, target);
@@ -660,7 +770,7 @@ function keyField(event) {
     event.preventDefault();
     if (event.repeat) return;
     input(true);
-    if (key === 'h') { if (!game.started || !steerable(game)) return; clearMark(); whistle('hold'); }
+    if (key === 'h') { if (!game.started || !steerable(game)) return; release(); whistle('hold'); }
     // The arrows' marker stays after they let go, and a marker cancels the circle in the next step: after any arrow, Q and E
     // did nothing (2026-12-15 playtest). As the first key of an evening they did nothing either (2026-12-22): they now
     // start it, as a flick does.
@@ -703,7 +813,8 @@ for (const [name, [kind, label, delay]] of Object.entries(gestures)) {
     kind, label: t(label), key: 'night-flock-2:hint-' + name,
     when: () => screen === 'play' && game?.status === 'play' && owner === null &&
       game.dog.mode !== 'outrun' && lesson() === name,
-    delay, reach: 27
+    // The lie-down and outrun lessons end when they have worked (the gate opens, the bellwether is gathered), not at any key.
+    delay, reach: 27, manual: name !== 'drag'
   });
 }
 // A keyboard player reads the key in the lesson's words (the hand still shows where).
@@ -722,6 +833,7 @@ function resize() {
   const box = canvas.getBoundingClientRect();
   canvas.width = Math.max(1, Math.round(box.width * scale));
   canvas.height = Math.max(1, Math.round(box.height * scale));
+  if (box.width) plate.style.setProperty('--unit', box.width / 360 + 'px'); // the flick lesson's hand moves in field units (style.css)
 }
 const plate = document.querySelector('.plate');
 function paint() {
@@ -738,14 +850,27 @@ function paint() {
   }
   const still = reducedMotion.matches;
   draw(ctx, game, { clock: still && (!game.started || guide) ? 1.7 : clock, look: options.get('look'), pressed: target, guide,
-    picture: shown, hand: !hints.hold.shown && !hints.outrun.shown, keys: byKeys, arcs: previews(),
+    picture: shown, hand: !hints.hold.shown && !hints.outrun.shown, keys: byKeys, arcs: previews(), night: options.get('lantern') === 'on',
     sent: owner === null && target && clock - sentAt < .6 ? (still ? .5 : (clock - sentAt) / .6) : null });
 }
 // Sound for what the flock does (kit/fx.js names each one in a log a check can read): a bleat when a sheep takes
 // fright, the bellwether's bell while she walks, and a low howl when eyes show at a bank.
-let wolfSeen = 0, bellAt = 0, bleatAt = 0;
-const lostSeen = new Set();
+let wolfSeen = 0, bellAt = 0, bleatAt = 0, wasWading = false, wasUp = false, lieAt = -9;
+const lostSeen = new Set(), hunting = new Set();
 function juice() {
+  // The dog leaps a gate or a wall and splashes into the water (art.js stance): one sound each time it starts.
+  const { lift, wade } = stance(game), up = lift > 5 && game.dog.mode !== 'hold' && Math.hypot(game.dog.vx, game.dog.vy) > 40;
+  if (wade && !wasWading) fx('splash', () => audio.noise(.16, .05, 1400));
+  if (up && !wasUp) fx('leap', () => audio.tone(392, .12, .012, 'sine', 240));
+  wasWading = wade; wasUp = up;
+  // A running wolf that turns back with nothing in its mouth while the dog is on it: driven off.
+  for (const wolf of game.wolves) {
+    if (wolf.active) hunting.add(wolf);
+    else if (hunting.delete(wolf) && wolf.phase === 'leave' && wolf.carry < 0 && Math.hypot(game.dog.x - wolf.x, game.dog.y - wolf.y) < 60) {
+      say('wolfOff');
+      fx('wolf-off', () => { audio.tone(520, .22, .03, 'sawtooth', -260); audio.tone(196, .18, .02, 'triangle', 80); });
+    }
+  }
   if (game.wolfCount > wolfSeen) {
     wolfSeen = game.wolfCount;
     fx('wolf-eyes', () => audio.tone(262, 1.1, .022, 'sine', 90));
@@ -784,6 +909,7 @@ function frame(now) {
       const gathering = flank && !flank.gathered;
       const closed = game.terrain.gate && !game.terrain.gate.open;
       holdIfStill(dt);
+      runHeld(dt);
       const before = counts(game);
       step(game, dt, steerable(game) ? steer() : null);
       const heardNow = heard(before, game);
@@ -793,23 +919,27 @@ function frame(now) {
         hints.outrun.done();
         if (running) { tally.gatheredAt = Math.round(game.time * 10) / 10; rec.event('gathered', { t: tally.gatheredAt }); }
       }
+      if (closed && game.terrain.gate.open) hints.hold.done(); // the lie-down worked: not at the order, which may be too far off
       if (closed && game.terrain.gate.open && running) {
         tally.gateAt = Math.round(game.time * 10) / 10;
         rec.event('gate', { t: tally.gateAt });
       }
       // Evening 2 holds its wolf until the cross-gate is open: the open gate says the wolf is next.
-      if (closed && game.terrain.gate.open && gateFirst() && Number.isFinite(game.nextWolf)) say('gateOpen');
+      if (closed && game.terrain.gate.open) {
+        if (gateFirst() && Number.isFinite(game.nextWolf)) say('gateOpen'); else say('gateOpenShort');
+        fx('gate-open', () => { audio.noise(.22, .05, 500); audio.tone(294, .16, .03, 'triangle', 90); audio.tone(440, .3, .03, 'sine'); }, () => bump(el('remark')));
+      }
       gateWait = closed && !game.terrain.gate.open && waiting(game).length ? gateWait + dt : 0;
       // With the music on, each sheep into the fold plays the next note of the evening's tune; a stray is a note not
-      // played; a lost sheep thins the music. With it off (or the tune's queue full), the fold's own note as before.
-      let sung = false;
-      if (musicOn && song) for (let i = 0; i < heardNow.notes; i++) sung = !!song.ember() || sung;
+      // played; a lost sheep thins the music. An arrival the tune refuses (its queue is full), or any with the music
+      // off, gets the fold's own chime: one a frame however many were refused, so a crowd does not get loud.
+      const refused = musicOn && song ? sing(song, heardNow.notes) : heardNow.notes;
       for (let i = 0; i < heardNow.misses; i++) song?.miss();
       // A blow thins the music for two bars; a second loss inside that stretch adds nothing (the music is already bare).
       if (heardNow.blows && !song?.bare) song?.hit();
       if (game.home > home) {
         recordCount();
-        if (!sung) audio.tone(musicOn && song ? song.chime(game.home - 1) : [392, 494, 587, 659][(game.home - 1) % 4], .24, .035, 'sine');
+        if (refused) fx('fold-chime', () => audio.tone(musicOn && song ? song.chime(game.home - 1) : [392, 494, 587, 659][(game.home - 1) % 4], .24, .035, 'sine'));
       }
       if (game.rescued > rescued) say('rescued', { n: num(RESCUE_POINTS) });
       if (game.lost > lost) {
@@ -830,6 +960,13 @@ function frame(now) {
         }
       } else if (closable) el('close').textContent = t('closeFold', { home: game.home, total: game.sheep.length });
       if (closable) el('close').setAttribute('aria-label', t('closeLabel', { home: game.home, total: game.sheep.length }));
+      const lie = lieWanted();
+      if (el('lie').hidden === lie) {
+        el('lie').hidden = !lie;
+        // Its chime at most once in four seconds: sheep stepping in and out of the gateway would ring it over and over.
+        if (lie && clock - lieAt > 4) { lieAt = clock; fx('lie-ready', () => audio.tone(587, .1, .014, 'sine')); }
+      }
+      if (lie) setText('lie', t(byKeys ? 'lieDownKeys' : 'lieDown'));
       const news = el('news'), showNews = !!newsKey() && game.time < 3.2;
       if (news.hidden === showNews) news.hidden = !showNews && game.time > 3.8;
       news.classList.toggle('fade', game.time > 2.6);
@@ -896,7 +1033,7 @@ requestAnimationFrame(frame);
 // Read-only snapshot for phone checks. It cannot steer the dog or advance time.
 window.flockState = () => structuredClone({game, screen, mode, wave, saved, stars, dailyDate, pressed: owner !== null,
   lang: lang(), picture: picture?.kind ?? null, recording: rec.on, sent: rec.sent, music: musicOn, options: options.snapshot(),
-  closable: !el('close').hidden, fx: fxLog(), target, byKeys, ring: clock - sentAt < .6, arcs: previews()});
+  closable: !el('close').hidden, fx: fxLog(), target, byKeys, stance: stance(game), lie: !el('lie').hidden, bests: readJson(bestsKey), streak: readJson(streakKey), ring: clock - sentAt < .6, arcs: previews()});
 window.flockMusic = () => song && { ...song.melody, on: song.state.on, step: song.step, notes: song.log.length, kinds: song.log.map(l => l.kind) }; // read by the phone check
 // The daily link opens on the first card with the day's field ready: the recording notice is seen before Play.
 if (query.get('daily') === '1') daily();

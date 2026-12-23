@@ -14,6 +14,13 @@ export function mood(game) {
     light: clamp(1 - game.time / game.limit),
   };
 }
+// The arrivals of one frame: each asks the tune for a note. Returns how many it refused (kit/music.js lets four notes
+// wait, and plays none for a fifth), so the page can answer those with the fold's own chime.
+export function sing(song, notes) {
+  let refused = 0;
+  for (let i = 0; i < notes; i++) if (!song.ember()) refused++;
+  return refused;
+}
 // Counters to compare across a step.
 export const look = game => ({ home: game.home, lost: game.lost, strays: game.sheep.filter(s => s.stray).length });
 // What the player did in that step: a sheep into the fold plays the next note of the evening's tune; a sheep that breaks
