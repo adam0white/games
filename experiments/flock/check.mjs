@@ -1445,10 +1445,10 @@ try {
   }); console.log('ok   flock by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
   // Tester features, 2026-12-22 (lab-mj3n): send by tap or click, the outrun arcs for Q and E, the cross-gate lines.
   const seeded = unlocked => `localStorage.setItem('${saveKey}', JSON.stringify({ v: 1, unlocked: ${unlocked}, best: 0, sound: false, played: true }))`;
-  const phone = async (init, play) => {
+  const phone = async (init, play, viewport = { width: 360, height: 740 }) => {
     const browser = await chromium.launch({ headless: true });
     try {
-      const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+      const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
       await context.route(/^https:\/\//, route => route.abort());
       if (init) await context.addInitScript(init);
       const page = await context.newPage(), errors = [];
@@ -1968,8 +1968,10 @@ try {
     console.log('ok   flock options card fits with 44 px buttons; lost card names the gate; key line clear of Pause and the title');
   } catch (error) { process.exitCode = 1; console.error('cards', error); }
   // Round two, 2026-12-22 (lab-3qq4, lab-cuk, lab-l5i5). `ONLY=<part of a name>` runs these alone.
+  let matched = 0;
   const named = async (name, body) => {
     if (process.argv[2] === 'webkit' || only && !name.includes(only)) return;
+    matched++;
     try { await body(); console.log('ok   ' + name); } catch (error) { process.exitCode = 1; console.error('FAIL ' + name + '\n', error); }
   };
   await named('flock the dotted route starts at the rearmost sheep', () => phone(seeded(2), async page => {
@@ -2031,11 +2033,11 @@ try {
       fire('pointerup', dog.x + units);
       return flockState().game.dog.mode;
     }, stroke);
-    const open = async (init, play) => phone(seeded(3) + init, async page => {
+    const open = async (init, play, viewport) => phone(seeded(3) + init, async page => {
       await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
       assert.equal((await state(page)).picture, 'outrun');
       await play(page, (await state(page)).game.terrain.outrun.x < 180 ? -1 : 1);
-    });
+    }, viewport);
     await open(`; localStorage.setItem('night-flock-2:hint-outrun', '1')`, async (page, dir) => {
       const stroke = await page.evaluate(async () => {
         const [{ draw }, { cue }] = [await import('/flock/art.js'), await import('/flock/teach.js')];
@@ -2051,7 +2053,10 @@ try {
       assert.ok(Math.sign(stroke.units) === dir && Math.abs(stroke.units) > 40, 'the finger on the field strokes towards the bell: ' + JSON.stringify(stroke));
       assert.equal(await copy(page, stroke), 'outrun', 'copying the finger on the field whistles the outrun: ' + JSON.stringify(stroke));
     });
-    await open('', async (page, dir) => {
+    // The hand is a page element, not part of the drawing: its stroke is also measured where the field is at its widest.
+    for (const viewport of [undefined, { width: 320, height: 568 }, { width: 768, height: 1024 }]) await open('', async (page, dir) => {
+      const wide = await page.evaluate(() => document.getElementById('field').getBoundingClientRect().width);
+      assert.ok(viewport?.width !== 768 || wide > 440, 'the field is at its widest: ' + wide);
       await visibleLesson(page, 'outrun');
       const stroke = await page.evaluate(() => {
         const hand = document.querySelector('#hint-outrun + .kit-hint .hand'), run = hand.getAnimations().find(a => a.animationName === 'command-flick'), { duration } = run.effect.getTiming();
@@ -2061,11 +2066,13 @@ try {
         const down = at.filter(a => a.solid), [first, last] = [down[0], down.at(-1)];
         return { units: (last.x - first.x) * 360 / document.getElementById('field').getBoundingClientRect().width, ms: last.ms - first.ms };
       });
-      assert.ok(Math.sign(stroke.units) === dir && Math.abs(stroke.units) > 40, 'the moving hand strokes towards the bell: ' + JSON.stringify(stroke));
-      assert.equal(await copy(page, stroke), 'outrun', 'copying the moving hand whistles the outrun: ' + JSON.stringify(stroke));
-    });
+      const seen = `${JSON.stringify(stroke)} on a field ${wide} px wide`;
+      assert.ok(Math.sign(stroke.units) === dir && Math.abs(stroke.units) > 40, 'the moving hand strokes towards the bell: ' + seen);
+      assert.ok(Math.abs(stroke.units) / stroke.ms > .2, 'and well above the slowest flick, .18 units a ms: ' + seen);
+      assert.equal(await copy(page, stroke), 'outrun', 'copying the moving hand whistles the outrun: ' + seen);
+    }, viewport);
   });
-  await named('flock the lie-down lesson ends when the gate opens', () => phone(seeded(2), async page => {
+  await named('flock the lie-down lesson ends when the gate opens, the outrun lesson when the bellwether is gathered', async () => { await phone(seeded(2), async page => {
     await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
     const input = await steering(page, 'chromium'), learned = () => page.evaluate(() => localStorage.getItem('night-flock-2:hint-hold'));
     let early = null;
@@ -2089,7 +2096,21 @@ try {
     });
     assert.deepEqual(early, { arrow: [null, true], far: [null, true], mode: 'hold', open: false }, 'neither an arrow nor a lie-down too far away ends the lesson');
     assert.equal(await learned(), '1', 'the opened gate does');
-  }));
+  });
+  await phone(seeded(3), async page => {
+    await waitForScreen(page, 'start'); await page.tap('#play'); await waitForScreen(page, 'play');
+    await visibleLesson(page, 'outrun');
+    const kept = () => page.evaluate(() => [localStorage.getItem('night-flock-2:hint-outrun'), !!document.querySelector('#hint-outrun + .kit-hint')]);
+    for (const key of ['x', 'ArrowDown']) {
+      await page.keyboard.press(key);
+      assert.deepEqual(await kept(), [null, true], key + ' does not end the outrun lesson');
+    }
+    const { game } = await state(page);
+    assert.equal(game.terrain.outrun.gathered, false);
+    await page.keyboard.press(game.terrain.outrun.x < 180 ? 'q' : 'e');
+    await page.waitForFunction(() => flockState().game.terrain.outrun.gathered, null, { polling: 50, timeout: 30000 });
+    assert.equal((await kept())[0], '1', 'the gathered bellwether does');
+  }); });
   await named('flock a sheep the tune refuses still chimes', async () => {
     const { sing } = await import('./song.js'), song = answers => ({ ember: () => answers.shift() ? {} : null });
     assert.deepEqual([[1, 1, 1], [1, 0, 0], [0, 0], []].map(a => sing(song([...a]), a.length)), [0, 2, 2, 0], 'every refused arrival is counted');
@@ -2150,10 +2171,11 @@ try {
     await page.keyboard.press('Shift+ArrowRight'); await rest();
     assert.ok(Math.abs((await dog()).x - now.x - 40) < .5, 'with Shift, one of 40: ' + ((await dog()).x - now.x));
     now = await dog();
-    await page.evaluate(() => { window.taps = []; for (const type of ['keydown', 'keyup']) addEventListener(type, () => window.taps.push(performance.now()), true); });
+    // The dog moves a frame at a time, so its run is bounded by the press and three of the longest frames seen in it.
+    await page.evaluate(() => { window.taps = []; window.gap = 0; let last = performance.now(); const tick = () => { const now = performance.now(); if (window.taps.length < 2) { window.gap = Math.max(window.gap, now - last); last = now; requestAnimationFrame(tick); } }; tick(); for (const type of ['keydown', 'keyup']) addEventListener(type, () => window.taps.push(performance.now()), true); });
     await page.keyboard.press('ArrowLeft', { delay: 100 }); await rest();
-    const held = await page.evaluate(() => window.taps[1] - window.taps[0]), went = now.x - (await dog()).x;
-    assert.ok(went > 15.5 && went <= (held < 180 ? 16 + 188 * Math.max(0, held - 60) / 1000 : 60 + 188 * held / 1000), `a press of ${held.toFixed(0)} ms goes one step, or as far as the dog has run: ${went}`);
+    const [held, gap] = await page.evaluate(() => [window.taps[1] - window.taps[0], window.gap]), went = now.x - (await dog()).x;
+    assert.ok(went > 15.5 && went <= (held < 180 ? Math.max(16.5, 188 * (held + 3 * gap) / 1000) : 60 + 188 * held / 1000), `a press of ${held.toFixed(0)} ms (frames up to ${gap.toFixed(0)} ms) goes one step, or as far as the dog has run: ${went}`);
     // Held: the dog never stands between the press and the release (measured in the evening's own time).
     await page.evaluate(() => { window.track = []; const tick = () => { const { game, target } = flockState(); window.track.push([game.time, game.dog.y, target ? Math.hypot(target.x - game.dog.x, target.y - game.dog.y) : 0]); window.tracking = requestAnimationFrame(tick); }; tick(); });
     await page.keyboard.down('ArrowUp'); await page.waitForTimeout(900);
@@ -2178,7 +2200,24 @@ try {
     await page.keyboard.up('ArrowDown'); await page.click('#resume'); await waitForScreen(page, 'play');
     now = await dog(); await page.waitForTimeout(300);
     assert.ok(near(await dog(), now, .01), 'after a pause the dog stands');
+    // A press that lands while an arrow is down is the newer order: letting the arrow go leaves its mark alone. Only an
+    // arrow let go inside its tap (0.18 s) moves a mark, so a slower try proves nothing and is made again.
+    let tap = null;
+    for (let tries = 0; tries < 5 && !(tap?.ms < 150); tries++) {
+      await page.evaluate(() => {
+        const field = document.getElementById('field'), box = field.getBoundingClientRect(), tap = window.tap = {};
+        const fire = type => field.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1,
+          clientX: box.left + box.width * 300 / 360, clientY: box.top + box.height * 470 / 520, bubbles: true, cancelable: true }));
+        addEventListener('keydown', () => { tap.from = performance.now(); fire('pointerdown'); }, { once: true });
+        addEventListener('keyup', () => { tap.ms = performance.now() - tap.from; tap.target = flockState().target; fire('pointercancel'); }, { once: true });
+      });
+      await page.keyboard.press('ArrowLeft');
+      tap = await page.evaluate(() => window.tap);
+    }
+    assert.ok(tap.ms < 150, 'the browser delivered a short tap: ' + tap.ms);
+    assert.ok(tap.target && near(tap.target, { x: 300, y: 470 }, 1), 'the finger keeps the mark when the arrow is let go: ' + JSON.stringify(tap));
   }, { init: seeded(2) }));
+  if (only && !matched) { process.exitCode = 1; console.error(`FAIL no step ran: ONLY=${only} matches no round-two step${process.argv[2] === 'webkit' ? ' (they run in Chromium only)' : ''}`); }
 } finally {
   await new Promise(resolve => server.close(resolve));
 }

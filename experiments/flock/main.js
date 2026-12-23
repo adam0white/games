@@ -571,6 +571,7 @@ canvas.addEventListener('pointerdown', event => {
   if (screen !== 'play' || game.status !== 'play' || owner !== null || !event.isPrimary || event.button !== 0) return;
   event.preventDefault();
   owner = event.pointerId;
+  for (const run of heldArrows.values()) run.spent = true; // the newer order: letting go of an arrow must not move this mark
   input(false);
   target = point(event);
   // path: all the way the contact has travelled; far: its greatest distance from the press; dragged: a deliberate drag
@@ -712,6 +713,7 @@ function keysAct(event) {
 // the dog if it is already past.
 const DOG_PACE = 188, ARROW_PACE = 256, ARROW_TAP = .18; // units a second (sim.js DOG_SPEED; the mark), seconds
 function holdArrow(event, dir, step) {
+  for (const run of heldArrows.values()) run.mark = target; // two arrows tapped together: the last let go keeps both steps
   heldArrows.set(event.key, { dir, step, from: performance.now(), after: step / DOG_PACE, down: 0, mark: target, spent: false });
 }
 function runHeld(dt) {
@@ -830,6 +832,7 @@ function resize() {
   const box = canvas.getBoundingClientRect();
   canvas.width = Math.max(1, Math.round(box.width * scale));
   canvas.height = Math.max(1, Math.round(box.height * scale));
+  if (box.width) plate.style.setProperty('--unit', box.width / 360 + 'px'); // the flick lesson's hand moves in field units (style.css)
 }
 const plate = document.querySelector('.plate');
 function paint() {
