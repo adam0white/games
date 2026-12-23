@@ -116,9 +116,12 @@ Offers: sit, stay home, their idea. A ribbon adds belonging to sitting. A mend a
 - People already asked keep a tick in the row of names while they would sit now. That comes from `ask()` over the cheapest way, so another way can answer differently.
 - Every number on a button is what happens: the ribbon's turn stops at the last turn, planks over the limit of 8 are named, and a no is priced up to the gate.
 - Without WebGL the names carry the map's marks in words, and "Another way round" goes through the lines the bots know.
-- The board lists in `main.js` are out of date since the rule changes of 2026-12-23 and must be searched again: `short` still wins 12, 12, 11, 11, 8 and 6 of the 12 on levels 1 to 6. The daily list was not checked.
-- Boards come only from seeds the `short` bot wins (12 a level, 120 daily, then they repeat). The lists are in `main.js`. On levels 2 to 5 they are also sorted for a purpose: 2 and 3 begin with boards that forgive a player who ignores the people, 4 with boards where the cheap way crosses a stream, 5 with boards where a thread is met. If a rule number changes, search them again.
-- Stars: win, win with a turn to spare, two guests more than the crowns needed. They add up over several suppers. The bot earned the third once in 72 wins.
+- Boards come only from seeds the `short` bot wins: 12 a level, 120 daily, then they repeat. `node boards.mjs check` replays the lists in `main.js`; run it after every change to a rule number, and search again (`node boards.mjs 160 write`) if a board is lost. It also holds the order:
+  - Levels 2 and 3 begin with four boards that at least five of the six map-only habits win too. On all twelve of level 5 a bot is refused over a thread; so on level 6.
+  - Level 4: on all twelve the cheap way to somebody who ends up seated crosses a stream no guest holds, and the dry way costs 2 to 3 planks more. Only 18 of 121 won boards do this.
+  - Levels 3 to 6 prefer a win without a carried house and the third star in reach. Exceptions, both on level 4: seed 49 (no win without a carry found) and seed 37 (star not found). The five-turn planner wins every listed campaign board but does not aim for that star, so a wider search looks for it. Not found does not mean impossible.
+- Puzzles: `node puzzles.check.mjs`, all twelve checked again after the rule changes of 2026-12-23. Ten positions are new. "Round the Back" (a scolding opens the way) and "No Turn to Spare" went, because no position was found that turned on the first and the second had two answers; "Which Crown First?" and "A House on the Move" came.
+- Stars: win, win with a turn to spare, two guests more than the crowns needed. They add up over several suppers. The bot does not aim for the third.
 - The board's rectangle must not change while a line is drawn, so the panel under it has a fixed height. Longer words need a check at 360x640 with three and four replies.
 - On a slow phone `scene.js` lowers its pixels, then its shadow, once.
 - `?auto=1&level=0..5` plays through the real buttons (`seed`, `bot`, `stop` optional). It turns motion and saving off, so it proves neither.

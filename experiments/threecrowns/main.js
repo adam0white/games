@@ -28,14 +28,13 @@ hubLink('#more', { lang });
 hubLink('#moreEnd', { lang });
 
 // Boards the reference bot wins: a seed that was never won could be a supper nobody can serve.
-// If a rule number in sim.js changes, these must be searched again. The daily list only grows, with a new step.
-// Levels 2 and 3 start with the boards that also forgive a player who ignores the people. On level 4 the first boards tempt the table
-// over a stream before the rain; on level 5 most have a thread that is met.
-const BOARDS = [[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], [44, 35, 16, 14, 33, 55, 46, 42, 21, 54, 34, 41], [24, 15, 51, 19, 35, 40, 58, 3, 41, 45, 9, 1],
-  [37, 41, 25, 29, 48, 9, 58, 3, 8, 45, 42, 6], [50, 40, 29, 25, 7, 24, 31, 11, 2, 33, 43, 1], [2, 5, 7, 8, 10, 11, 17, 18, 22, 27, 29, 30]];
-const DAYS = [1, 3, 5, 6, 8, 9, 10, 11, 16, 17, 18, 22, 23, 26, 27, 29, 32, 33, 34, 36, 38, 39, 45, 46, 47, 51, 53, 54, 61, 62, 64, 66, 68, 69, 70, 71, 73, 75, 77, 83, 84, 85, 88, 90, 92, 94, 95, 96, 97, 98,
-  99, 102, 104, 105, 106, 108, 109, 110, 112, 113, 115, 117, 118, 120, 123, 124, 125, 127, 128, 131, 134, 137, 138, 140, 142, 147, 149, 150, 151, 152, 154, 155, 158, 159, 161, 162, 163, 164, 167, 168, 169, 170,
-  171, 172, 173, 174, 175, 177, 178, 179, 180, 181, 182, 184, 185, 187, 189, 190, 192, 195, 196, 198, 201, 202, 203, 205, 207, 211, 215, 216], DAY_STEPS = [['', 120]], DAY_LEVEL = 4;
+// If a rule number in sim.js changes, run `node boards.mjs check`, and search again if a board is lost. After release the daily list only grows, with a new step.
+// boards.mjs also says what each level's list is ordered for.
+const BOARDS = [[3, 4, 7, 9, 11, 12, 14, 1, 2, 5, 8, 10], [88, 4, 14, 16, 5, 8, 1, 2, 3, 7, 9, 10], [8, 24, 58, 71, 10, 12, 9, 1, 5, 7, 11, 14],
+  [98, 47, 93, 148, 157, 3, 30, 40, 49, 66, 108, 37], [1, 11, 13, 14, 19, 40, 47, 48, 2, 39, 50, 3], [36, 51, 68, 130, 6, 58, 59, 75, 96, 114, 125, 132]];
+const DAYS = [1, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 18, 19, 22, 24, 26, 28, 29, 32, 34, 36, 37, 38, 40, 41, 42, 44, 46, 47, 48, 49, 50, 51, 53, 54, 55, 56, 57, 58, 60, 62, 64, 65, 66, 67, 68, 69, 70,
+  71, 72, 73, 74, 76, 79, 80, 81, 82, 83, 84, 85, 86, 88, 89, 90, 91, 92, 93, 94, 95, 96, 98, 99, 100, 104, 105, 107, 108, 109, 111, 112, 114, 115, 117, 118, 120, 121, 122, 123, 124, 125,
+  127, 129, 130, 131, 132, 133, 134, 136, 138, 140, 141, 142, 146, 149, 150, 151, 154, 156, 158, 162, 163, 166, 167, 169, 172, 173, 176, 178, 179, 180], DAY_STEPS = [['', 120]], DAY_LEVEL = 4;
 const daySeed = day => 5000 + DAYS[Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5) % upTo(DAY_STEPS, day)];
 
 const KEY = 'threecrowns:table', CLOTH_AT = [0, 2, 5, 8];
@@ -326,8 +325,8 @@ function aftermath(reply) {
   if (!over(next) && left > 0) {
     const crownsLost = [0, 1, 2].map(hall).filter(q => !sat(q) && willing(q) && guests(state, q.i) >= NEED && !willing(q, next)), q = crownsLost[0];
     if (q) { const v = view(q, next), n = strangers(next, q.i, v?.way), m = crowns(next); out.push(v?.why.includes('proud') ? t(m === 1 ? 'thenCrown1' : 'thenCrown', { name: nameOf(state, q), n, m }) : t('thenNo', { names: nameOf(state, q) })); }
-    const spare = (s, p) => s.hs.filter(h => !h.seat && !h.left && h.p !== p).length;
-    if (w.kind === 'home') for (const q2 of [0, 1, 2].map(hall)) if (!out.length && !sat(q2) && !next.halls[q2.i].used.includes('proud') && spare(state, q2.i) && !spare(next, q2.i) && crowns(next) && strangers(next, q2.i, view(q2, next)?.way) < crowns(next)) out.push(t('thenLast', { name: nameOf(state, q2) }));
+    const spare = (s, p) => s.hs.filter(h => !h.seat && !h.left && h.p !== p).length, close = q => state.hs.some(h => !h.seat && !h.left && h.p !== q && dist(h.c, state.halls[q].c) <= state.L.court); // he sends for nobody while a stranger lives this near
+    if (w.kind === 'home') for (const q2 of [0, 1, 2].map(hall)) if (!out.length && !sat(q2) && !next.halls[q2.i].used.includes('proud') && spare(state, q2.i) && !spare(next, q2.i) && !close(q2.i) && crowns(next) && strangers(next, q2.i, view(q2, next)?.way) < crowns(next)) out.push(t('thenLast', { name: nameOf(state, q2) }));
     if (!out.length) { const names = [...met].map(x => ({ kind: x.slice(0, 4), i: +x.slice(4) })).filter(q3 => q3.kind === 'home' && !same(q3, human(w)) && !sat(q3) && known(q3) && willing(q3) && !willing(q3, next)).map(q3 => firstName(state, q3)); if (names.length) out.push(t('thenNo', { names: list(names) })); }
   }
   after = { id, of: state, note: out[0] || '' }; return after.note;
@@ -550,7 +549,7 @@ function choice(r) {
     return planksWord(n) + (room || back > 1 ? ', ' + tight(t(room === back ? 'gain' : room ? 'gainRoom' : 'gainNone', { n: back, m: room })) : '');
   };
   const [label, sub] = id === 'lay' ? [t('lay'), paid(full)] : id === 'seat' ? [t(w.kind === 'hall' ? 'crown' : 'seat'), paid(full, w.kind === 'home' && s.L.stool)]
-    : id === 'theirs' ? [t('idea' + own, vars), paid(gate, ghost.planks) + ' · ' + t(own === 'draught' && vars.n < 2 ? 'dodraught' + vars.n : 'do' + own, vars)]
+    : id === 'theirs' ? [t('idea' + own, vars), paid(gate, ghost.planks) + ' · ' + t(own === 'draught' && vars.n === 1 ? 'dodraught1' : 'do' + own, vars)]
     : id === 'mend' ? [t(h.want === 'chair' ? 'gift' : 'mend'), paid(full + s.L.mend, s.L.stool)]
     : id === 'promise' ? [t('promise', { name: firstName(s, home(h.friend)) }), tight(t('byTurn', { n: Math.min(s.turn + s.L.due, limit()) })) + ' · ' + paid(full, s.L.stool)]
     : [t('stop'), paid(gate)];

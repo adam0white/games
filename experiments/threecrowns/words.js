@@ -44,7 +44,7 @@ const tables = { en: {
   ideakeep: 'Come round the back', ideaalone: 'Send for {name}', ideaword: 'Say sorry', ideafeud: 'Hang a curtain', ideatiff: 'Hang a curtain',
   ideaproud: 'Carry {name}’s house here', ideaelbow: 'Let them move house', ideadraught: 'Borrow their bench', ideafirst: 'Swap houses with {name}', ideabusy: 'Take the oven door',
   dokeep: 'a free way round', doalone: '{name} forgets oven and habit', doword: 'all of them forgive', dofeud: 'steps stop there', dotiff: 'steps stop there',
-  doproud: 'then no more strangers needed', doelbow: 'they won’t mind again', dodraught: '{n} free cells', dodraught1: '1 free cell', dodraught0: 'no new table, it is under your line', dofirst: 'then ask {name} here', dobusy: 'still baking until turn {n}',
+  doproud: 'then no more strangers needed', doelbow: 'they won’t mind again', dodraught: '{n} free cells', dodraught1: '1 free cell', dofirst: 'then ask {name} here', dobusy: 'still baking until turn {n}',
   // The plain reason, always under what they say.
   whykeep: 'The line runs over their {what}.', keeps0: 'hens', keeps1: 'bath', keeps2: 'bees', whybusy: 'Bread in the oven until turn {n}.', whyword: 'You broke a promise to the {people}.',
   whytiff: '{name} sits {n} away. They want more than {m}.', whyfeud: '{name} sits {n} away. A double thread needs more than {m}.',
