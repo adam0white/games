@@ -41,16 +41,16 @@ export function picture(host,{t}) {
     const now=make('b','now'), fill=make('i','fill'), after=make('i','after'), next=make('b','then');
     const bar=make('div','heat',now,make('div','track',fill,after,make('i','notch')),next);
     const sparks=make('div','sparks'), tag=make('div','tag');
-    const el=make('div','roof',sparks,tag,bar);
+    const el=make('div','roof',bar,sparks,tag);
     roofs.append(el);
     return {el,bar,now,fill,after,next,sparks,tag};
   });
   const dolls=sites.map(i=>{
     const art=svg('0 0 76 98',body(colors[i]),'body'), head=make('i','head');
-    const say=make('span','say'), name=make('span','plate'), pop=make('b','pop');
-    const el=make('div','doll',make('div','figure',art,head),say,name,pop);
+    const say=make('span','say'), name=make('span','plate');
+    const el=make('div','doll',make('div','figure',art,head),say,name);
     folk.append(el);
-    return {el,head,say,name,pop};
+    return {el,head,say,name};
   });
 
   // How a refusal sounds from across the square. Three words at most.
@@ -63,7 +63,7 @@ export function picture(host,{t}) {
   const does=r=>({home:'doesHome',pump:'doesPump',screen:'doesScreen',rescue:'doesRescue'})[r.action];
 
   function draw(L,v) {
-    const {s,post,open,pair,replies,plan,preview,job,shows,film,point,busy,call}=v;
+    const {s,post,open,pair,replies,plan,preview,job,shows,film,point,busy,call,done}=v;
     const n=job==='river'?3:2, wind=s.wind[s.turn];
     host.style.setProperty('--person',L.person+'px');
     host.dataset.open=String(open);
@@ -92,7 +92,7 @@ export function picture(host,{t}) {
       const [now,later]=[wave(0),wave(1)];
       m.sparks.replaceChildren(...[[now,'sparkNow','now'],[later,'sparkNext','later']].filter(([a])=>a && shows('embers')).map(([a,key,kind])=>
         make('span',kind,svg('0 0 36 34',spark),t(key,{n:a}))));
-      const tags=[s.wet[i]?['wet',t('wetFor',{n:s.wet[i]})]:0, s.goat===i?['goat',t('goat')]:0, s.gap===i?['gap',t('gap')]:0,
+      const tags=[s.wet[i]?['wet',t('wetFor',{n:s.wet[i]})]:0, s.gap===i?['gap',t('gap')]:0,
         s.due===i?['due',t(preview?(preview.kept>s.kept?'keptShort':'brokenShort'):'dueShort')]:0].filter(Boolean);
       m.tag.replaceChildren(...tags.map(([kind,text])=>{ const el=make('span',kind); el.textContent=text; return el; }));
       // Fire that will jump, from this roof to the one downwind.
@@ -100,7 +100,8 @@ export function picture(host,{t}) {
       if (h!==RUIN && heat>=SPREAD && dry(i) && shows('spread') && !s.outcome) for (const [way,a] of both?[[wind,2],[-wind,1]]:[[wind,2]]) {
         const j=downwind(i,way);
         if (!dry(j) || plan?.shield.includes(j) || plan?.gap===j) continue;
-        const [ax,ay]=L.at(L.house(i),1.9*L.rise), [bx,by]=L.at(L.house(j),1.9*L.rise);
+        // Beside the lane, so it does not hide the line to the roof.
+        const off=Math.abs(way)===3?34:0, [ax,ay]=L.at(L.house(i),1.9*L.rise).map((q,k)=>k?q:q+off), [bx,by]=L.at(L.house(j),1.9*L.rise).map((q,k)=>k?q:q+off);
         const mx=(ax+bx)/2, my=(ay+by)/2-(Math.abs(way)===1?26:0), u=.3;
         path.push(`<path class="jump" d="M${ax+(bx-ax)*u} ${ay+(by-ay)*u}Q${mx} ${my} ${bx-(bx-ax)*u} ${by-(by-ay)*u}" marker-end="url(#tip-jump)"/>`+
           `<text x="${mx+(Math.abs(way)===3?16:0)}" y="${my+(Math.abs(way)===1?6:0)}">+${a}</text>`);
@@ -108,7 +109,7 @@ export function picture(host,{t}) {
 
       // The neighbour whose home it is.
       const r=replies[i], d=dolls[i], k=film||open?pair.indexOf(i):-1;
-      const [px,py]=L.at(L.stand(i,k,plan?plan.actions[k]:r.action,post,n));
+      const [px,py]=L.at(L.stand(i,k,done(i),post,n));
       put(d.el,px,py);
       d.el.style.setProperty('--z',Math.round(py));
       if (d.mood!==v.moods[i]) {
@@ -117,22 +118,27 @@ export function picture(host,{t}) {
         head.firstChild?.remove?.();
         d.head.replaceChildren(head);
       }
-      const yes=r.action===r.plan, drip=plan && k>=0 && plan.actions[k]==='dry';
+      const yes=r.action===r.plan, drip=plan && k>=0 && done(i)==='dry';
       d.el.dataset.pose=!open?'calm':k>=0?(['line','river','pump'].includes(r.action) && !drip?'carry':'busy'):yes?'yes':'no';
       d.el.dataset.picked=String(k>=0);
       d.el.dataset.spare=String(Boolean(hasSpare(s,i)));
       d.el.dataset.tired=String(s.energy[i]<2);
       // One bubble a person: what went wrong for them, else why not.
-      const beat=!open && v.beats[i], bad=preview && k>=0 && (drip?t('whyDry'):s.energy[i] && !preview.energy[i]?t('whyWorn'):'');
+      const beat=!open && v.beats[i], bad=preview && k>=0 && (drip?t('whyDry'):'');
       const words=beat || bad || (open && !yes && !film?why(s,i,r):open && call===i?t('agree'):'');
-      const small=!beat && !bad && open && !yes && does(r);
-      d.say.hidden=!words;
-      d.say.replaceChildren(words,...(small?[make('small','',t(small))]:[]),
-        ...(open && !yes && !film && s.favours?.includes(i)?[make('small','owes',t('owesYou'))]:[]));
+      // One word for why. What they would do instead comes with a tap.
+      const owes=open && !film && !beat && s.favours?.includes(i) && (!yes || call===i), small=!beat && !bad && !yes && k>=0 && does(r);
+      const away=k>=0 && L.stand(i,k,done(i),post,n).join()!==L.home(i).join();
+      d.say.hidden=!words || owes && k>=0;
+      d.say.replaceChildren(words,...(small?[make('small','',t(small))]:[]));
+      d.say.dataset.owes=String(Boolean(owes));
+      d.say.dataset.side=away?'top':L.w-px<118?'edge':'';
+      d.say.style.setProperty('--edge',px-L.w+4+'px');
       d.say.dataset.tone=beat?v.tones[i]:bad?'bad':'';
-      const stats=open && (shows('energy')||shows('trust'));
+      // Refusers keep to their answer. A tap shows their numbers too.
+      const stats=open && (yes || k>=0) && (shows('energy')||shows('trust'));
       const step=(a,b)=>!preview || b===undefined?'':b>a?'↑':b<a?'↓':'';
-      d.name.replaceChildren(names[i],...(stats?[make('small','',[shows('energy')&&'⚡'+s.energy[i],shows('trust')&&'♥'+s.trust[i]+step(s.trust[i],preview?.trust[i])].filter(Boolean).join(' '))]:[]));
+      d.name.replaceChildren(names[i],...(stats?[make('small','',[shows('energy')&&'⚡'+s.energy[i]+(preview && s.energy[i] && !preview.energy[i]?'→0':''),shows('trust')&&'♥'+s.trust[i]+step(s.trust[i],preview?.trust[i])].filter(Boolean).join(' '))]:[]));
     }
 
     // The line: from the well, or the boat, through both places to the roof.

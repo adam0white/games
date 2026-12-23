@@ -66,12 +66,11 @@ const paint=picture($('picture'),{t});
 const paintCorner=corner($('corner'),{t,onStars:()=>pause(),onWind:()=>remark(windWords())});
 // The village as it lies on this screen, and a remark the player asked for.
 let lie=ground(390,600), remarkText='';
-const sketch=new URLSearchParams(location.search).get('sketch') ?? 'square';
 function survey() {
   const {clientWidth:w,clientHeight:h}=$('board');
-  if (w && h && screen==='game') lie=ground(w,h,sketch);
+  if (w && h && screen==='game') lie=ground(w,h);
 }
-addEventListener('resize',function resized() { if (screen==='game') { survey(); renderOrder(); } });
+addEventListener('resize',function resized() { if (screen==='game') renderOrder(); });
 let job='line', call, moment, asked, looked=-1, guiding=false, dirty=true, taughtNow='';
 const recap=()=>{ moment=moments(state,t); dirty=true; };
 function ambience() {
@@ -568,7 +567,7 @@ function orders(s) {
     b.disabled=Boolean(pass||film) || !open.includes(key);
     // The well is what everyone does. The rest stand where they happen.
     b.dataset.away=String(key==='line' || b.disabled || !asked);
-    const spot=key==='river'?lie.at([-2.9,lie.river+.75],.3):key==='shed'?lie.at(lie.house(post),1):lie.at(lie.home(required(s,post,'promise')<0?0:required(s,post,'promise')),0);
+    const spot=key==='river'?lie.at([-2.9,lie.river+.75],.3):lie.at(lie.home(key==='shed'?post:Math.max(0,required(s,post,'promise'))));
     b.style.setProperty('--x',spot[0]+'px');
     b.style.setProperty('--y',spot[1]+'px');
     pressed(b,key===job);
@@ -678,6 +677,10 @@ function toWait(s) {
 }
 function renderOrder() {
   dirty=true;
+  // Measure with the right row of buttons showing. Everything lies by this.
+  $('send').parentElement.hidden=Boolean(film);
+  $('film').hidden=!film;
+  survey();
   if (guiding) coach.picked(pair.length===size());
   restage();
   header();
@@ -723,9 +726,11 @@ function renderOrder() {
     b.id='call'+i;
     const words=t(i===call?'undoCall':'call',{name:names[i]});
     b.textContent=t(i===call?'undoHere':'callHere');
-    const [x,y]=lie.at(lie.home(i));
-    b.style.setProperty('--x',x+'px');
-    b.style.setProperty('--y',y+'px');
+    // It takes the place of their answer: beside them at home, above them in line.
+    const act=replies[i].action, spot=lie.stand(i,pair.indexOf(i),act,post,size());
+    const [x,y]=lie.at(spot), away=spot.join()!==lie.home(i).join();
+    b.style.setProperty('--x',Math.max(4,Math.min(lie.w-96,x+(away?-46:15)))+'px');
+    b.style.setProperty('--y',y-lie.person*(away?1.05:.3)-46+'px');
     b.setAttribute('aria-label',words);
     b.onclick=()=>{
       call=call===i?undefined:i;
@@ -802,8 +807,6 @@ function renderOrder() {
   // One place above Send. The tip holds it until there is an order to judge.
   $('tip').hidden=!$('tip').textContent || Boolean(plan || film);
   $('effect').hidden=!$('tip').hidden;
-  $('send').parentElement.hidden=Boolean(film);
-  $('film').hidden=!film;
   $('back').disabled=s.turn===0;
   $('advance').disabled=false;
   $('send').disabled=!ready || Boolean(pass);
@@ -828,6 +831,8 @@ function scene(plan,preview) {
     beats[i]=t(beatWords[key]);
     tones[i]=['kept','freed','pledged'].includes(key)?'good':'bad';
   }
+  // The engine lists the order by name, not by who was tapped first.
+  const ids=pair.toSorted((a,b)=>a-b), done=i=>plan?.actions[ids.indexOf(i)] ?? replies[i].action;
   let point;
   if (guiding && !pass && s.fireId==='buckets' && s.turn<2) {
     if (!asked && s.heat.some(burning)) point={roof:post};
@@ -836,11 +841,11 @@ function scene(plan,preview) {
       if (i>=0) point={person:i};
     }
   }
-  paint(lie,{s,post,open,pair,replies,plan,preview,job,shows,film,point,busy:pass,call,beats,tones,moods:moment.moods});
+  paint(lie,{s,post,open,pair,replies,plan,preview,job,shows,film,point,done,busy:pass,call,beats,tones,moods:moment.moods});
   paintCorner({s,aims:stage && s.fireId==='buckets'?[]:aims(t,s),label:windWords(),shows,film:Boolean(film || pass)});
   for (const i of sites) {
     const roof=$('roofs'+i), who=$('crew'+i), k=open?pair.indexOf(i):-1;
-    const [x,y]=lie.at(lie.house(i),1), [px,py]=lie.at(lie.stand(i,k,plan?plan.actions[k]:replies[i].action,post,size()));
+    const [x,y]=lie.at(lie.house(i),1), [px,py]=lie.at(lie.stand(i,k,done(i),post,size()));
     for (const [b,left,top] of [[roof,x,y],[who,px,py]]) {
       b.style.setProperty('--x',left+'px');
       b.style.setProperty('--y',top+'px');
@@ -893,7 +898,7 @@ function line() {
   if (s.due>=0) return {who:s.due,text:t('dueNow',{own:own(s.due)})};
   if (taughtNow) return {text:taughtNow};
   if (falling.length) return {text:t('fallsNow',{name:list(falling)})};
-  const bad=moment.beats.find(b=>['lostHome','gone','broken'].includes(b.key)) ?? moment.beats[0];
+  const bad=moment.beats.find(b=>['lostHome','gone','broken'].includes(b.key)) ;
   if (bad) return {who:bad.i,text:bad.text};
   if (!s.heat.some(burning)) return {text:toWait(s)};
   const next=s.sparks.findIndex((wave,k)=>k>=s.turn && wave.some(([i])=>i!==s.gap));
@@ -960,7 +965,6 @@ function begin(s,resuming=false,revision=data.revision) {
 function nextOrder() {
   asked=false;
   looked=-1;
-  survey();
   pair=[];
   job='line';
   // The roof the guide is about to name.
@@ -986,7 +990,8 @@ function commit(move) {
   })) return conflict();
   checkpointId=stamp(data,next,dry);
   cue(plan.cool.some(Boolean)?'pass':'select');
-  pair=crew(move);
+  // Everyone keeps the place they walked to.
+  if (crew(move).join()!==pair.toSorted((a,b)=>a-b).join()) pair=crew(move);
   pass={plan,next,u:0,at:performance.now()};
   if (!move.length || !motion() || !draw) return settle();
   // Keep the committed preview in place until the water lands.

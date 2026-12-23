@@ -6,23 +6,21 @@ const UP=.66391, DEEP=.74785;   // the camera's tilt, see stage() in village.js
 export const HUD=54;            // px the turn and Pause take from the top
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 
-export function plan(w,h,kind='square') {
+export function plan(w,h) {
   const k=Math.min(w/10.75,(h-HUD)/12.9), room=(h-HUD)/k, tall=clamp((room-12.9)/5,0,1);
-  const rise=1+.32*tall, column=Math.min(3.62,(w/k-.4)/3);
+  const rise=1+.32*tall, column=Math.min(Math.max(3.62,Math.min(5,120/k)),(w/k-.4)/3);
   // Down the screen from under the turn, in world units.
-  const near=.55+1.72*rise, feet=kind==='beside'?1.05:1.95+.25*tall;
+  const near=.55+1.72*rise, feet=1.95+.25*tall;
   const under=near+feet+.62;
-  let far, well;
-  if (kind==='quay') { far=under+1.75*rise+.3+.6*tall; well=room-.95; }
-  else { far=room-feet-1.35-.35*tall; well=(under+far-1.72*rise)/2+1.02; }
+  const far=room-feet-1.35-.35*tall, well=(under+far-1.72*rise)/2+1.02;
   const depth=u=>(u-well)/DEEP;
   const shift=HUD+well*k-h/2-.23*UP*k;
   const row=i=>i<3?near:far;
-  const house=i=>[(i%3-1)*column+(kind==='beside'?-.45:0),depth(row(i))];
-  const home=i=>[(i%3-1)*column+(kind==='beside'?1.05:-.92),depth(row(i)+feet)];
+  const house=i=>[(i%3-1)*column,depth(row(i))];
+  const home=i=>[(i%3-1)*column+-.92,depth(row(i)+feet)];
   // The two or three places in the line, from the well to the roof.
   function slots(post,n) {
-    const side=kind==='quay'?0:post%3-1, z=.12;
+    const side=post%3-1, z=.12;
     if (n===3) return [[-3.3,z],[-1.65,z],[1.65,z]];
     return side?[[side*1.75,z],[side*3.45,z]]:[[-1.75,z],[1.75,z]];
   }
@@ -37,8 +35,8 @@ export function plan(w,h,kind='square') {
     return slots(post,n)[k];
   }
   return {
-    w,h,k,rise,kind,column,house,home,slots,stand,
-    key:[w,h,kind].join(),
+    w,h,k,rise,column,house,home,slots,stand,
+    key:w+','+h,
     river:depth(room-.5), top:depth(-2.5), box:{x:w/2/k,up:(h/2+shift)/k,down:(h/2-shift)/k},
     // From the world to a pixel on the board.
     at:([x,z],y=0)=>[w/2+x*k,h/2+shift+(z*DEEP-(y-.23)*UP)*k],

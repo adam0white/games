@@ -32,8 +32,8 @@
 .lines text{font:900 15px system-ui;fill:#fff;stroke:#7a1c10;stroke-width:4;paint-order:stroke;text-anchor:middle}
 @keyframes flow{to{stroke-dashoffset:-11}}
 
-.roof{position:absolute;left:0;top:0;transform:translate(var(--x),var(--y))}
-.heat{position:absolute;left:-52px;top:-13px;width:104px;height:26px;display:flex;align-items:center}
+.roof{position:absolute;left:0;top:0;width:124px;display:grid;justify-items:center;gap:3px;transform:translate(calc(var(--x) - 50%),calc(var(--y) - 14px))}
+.heat{width:min(104px,calc(var(--column) - 8px));height:26px;display:flex;align-items:center}
 .heat b{position:relative;z-index:1;flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2.5px solid var(--deep);background:#ffb52e;color:#2b1620;font:900 16px/1 system-ui;font-variant-numeric:tabular-nums;--deep:#2b1620}
 [data-kind=hard] .heat .now{background:#ee3a24;color:#fff}
 [data-kind=cold] .heat .now{background:#e9f3ee}
@@ -48,14 +48,13 @@
 .then[data-way=more]{background:#ee3a24;color:#fff!important}
 [data-falls=true] .heat{animation:shake .5s infinite alternate}
 @keyframes shake{0%,60%{transform:none}70%{transform:rotate(-2.5deg)}85%{transform:rotate(2.5deg)}}
-.sparks{position:absolute;bottom:16px;left:-60px;width:120px;display:grid;justify-items:center;gap:2px}
+.sparks{display:grid;justify-items:center;gap:2px}
 .sparks span{display:flex;align-items:center;gap:1px;padding:2px 8px 2px 2px;border-radius:12px;background:#2b1620e6;color:#ffe2a0;font-size:12px;line-height:16px;white-space:nowrap}
 .sparks .now{background:#d63a1d;color:#fff}
 .sparks svg{display:block;width:22px;height:20px}
 .sparks i{animation:drop 1.1s ease-in infinite}
 @keyframes drop{0%{transform:translate(-5px,-6px);opacity:.2}60%,100%{transform:none;opacity:1}}
-.tag{position:absolute;top:-13px;left:-60px;width:120px;display:flex;flex-wrap:wrap;justify-content:center;gap:3px;font-size:12px;line-height:16px}
-.heat:not([hidden])+.tag,.roof:has(.heat:not([hidden])) .tag{top:15px}
+.tag{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;font-size:12px;line-height:16px}
 .tag span{padding:1px 7px;border-radius:9px;background:#2b1620e6;color:#fff5db;white-space:nowrap}
 .tag .wet{background:#075f78;color:#d8faff}
 .tag .due{background:#c42a5b;color:#fff}
@@ -77,10 +76,13 @@
 .doll[data-picked=true]::before,.doll[data-pose=yes]::before{content:'';position:absolute;left:-29px;top:-13px;width:58px;height:22px;border-radius:50%;border:3px solid #8ff0d3;background:#8ff0d355}
 .doll[data-pose=yes]::before{border-style:dashed;background:none;opacity:.8}
 .plate{position:absolute;top:5px;left:-50px;width:100px;text-align:center;font-size:13px;line-height:15px;color:#fff;text-shadow:0 0 3px #10262f,0 1px 2px #10262f,0 0 6px #10262f;white-space:nowrap}
-.plate small{display:inline;margin-left:4px;font-size:12px;letter-spacing:0;text-transform:none;color:#fff5db}
+.plate small{display:block;font-size:12px;line-height:13px;letter-spacing:0;text-transform:none;color:#fff5db}
 .say{position:absolute;left:24px;bottom:calc(var(--person)*.42);max-width:92px;padding:4px 8px;border-radius:12px 12px 12px 3px;background:#fff5db;color:#7d2a1e;font-size:13px;line-height:15px;white-space:nowrap;box-shadow:0 2px 0 #2b162055}
+.say[data-side=edge]{left:auto;right:var(--edge)}
+.say[data-side=top]{left:0;bottom:calc(var(--person) + 1px);transform:translateX(-50%);border-radius:12px}
+.say[data-owes=true]{box-shadow:0 0 0 2.5px var(--amber)}
+.say[data-owes=true]::after{content:'♥';position:absolute;right:-8px;top:-10px;width:19px;height:19px;border-radius:50%;background:var(--amber);color:#2b1620;font:900 12px/19px system-ui;text-align:center}
 .say small{letter-spacing:0;text-transform:none;font-size:11px;line-height:13px;color:#3b4a4f;font-weight:700}
-.say .owes{color:#9a5b00}
 .say[data-tone=good]{color:#0f5a4d}
 .say[data-tone=bad]{color:#a3221a}
 .pails{position:absolute;left:0;top:0;transform:translate(calc(var(--x) - 50%),var(--y));display:flex;flex-wrap:wrap;gap:2px;width:max-content;max-width:78px;justify-content:center;padding:3px 5px;border-radius:9px;background:#10262fb0}
@@ -111,17 +113,19 @@
 [data-screen=game] :is(#jobs,#calls,#guideCalls):not([hidden]){display:block;margin:0}
 [data-screen=game] :is(#jobs,#calls,#guideCalls) button{position:absolute;z-index:6;left:0;top:0;min-height:44px;padding:4px 11px;border-radius:22px;border:2px solid #2b1620;background:var(--amber);color:#2b1620;font-size:13px;line-height:1.1;box-shadow:0 3px 0 #2b162077;white-space:nowrap}
 [data-screen=game] #jobs button[aria-pressed=true]{background:#8ff0d3}
-[data-screen=game] #askriver{transform:translate(calc(var(--x) - 50%),calc(var(--y) - 60%))}
-[data-screen=game] #askshed{transform:translate(calc(var(--x) - 50%),calc(var(--y) - 104px))}
-[data-screen=game] #askpromise{transform:translate(calc(var(--x) + 12px),calc(var(--y) - 24px))}
-[data-screen=game] :is(#calls,#guideCalls) button{width:118px;white-space:normal;transform:translate(clamp(4px,calc(var(--x) - 30px),calc(100vw - 122px)),calc(var(--y) + 4px))}
+/* A small sign with a finger-sized area around it. */
+[data-screen=game] #jobs button{min-height:30px;padding:2px 10px;font-size:13px}
+#jobs button::after{content:'';position:absolute;inset:-8px -4px}
+[data-screen=game] #jobs #askriver{top:auto;bottom:7px;left:max(0px,var(--x));transform:translateX(-50%)}
+[data-screen=game] :is(#askshed,#askpromise){transform:translate(calc(var(--x) + 26px),calc(var(--y) + 4px))}
+[data-screen=game] :is(#calls,#guideCalls) button{width:92px;padding:3px 4px;font-size:12.5px;white-space:normal;transform:translate(var(--x),var(--y))}
 
 [data-screen=game] #game{display:block!important;flex:none;padding:8px 12px max(10px,env(safe-area-inset-bottom));background:#10262f}
-[data-screen=game] #say{display:flex;align-items:center;gap:10px;height:50px;font-size:16px;line-height:1.22;font-weight:650}
+[data-screen=game] #say{display:flex;align-items:center;gap:10px;height:56px;font-size:16px;line-height:1.2;font-weight:650}
 #say p{flex:1;margin:0;max-height:100%;overflow-y:auto}
 #say[data-voice=false] p{text-align:center;text-wrap:balance}
-#say[data-voice=true] p{font-family:Georgia,serif;font-weight:700}
-#say small{letter-spacing:0;text-transform:none;font:650 13px/1.2 system-ui;color:#ffc1a6;margin-top:2px}
+#say[data-voice=true] p{font:700 15px/1.18 Georgia,serif}
+#say small{letter-spacing:0;text-transform:none;font:650 13px/1.15 system-ui;color:#ffc1a6;margin-top:1px}
 #bar{position:relative}
 #bar .row{margin-top:8px;gap:10px}
 #fill{flex:0 0 104px;border:0;background:none;box-shadow:none;font-size:14px;line-height:1.15;color:#cfe5e2}

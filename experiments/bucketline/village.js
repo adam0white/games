@@ -163,7 +163,7 @@ export function stage() {
     box(0xe2916b,x+.63,1.86,z-.31,.2,.06,.2);
     for (let j=0;j<3;j++) gem(j===1 ? 0x95bd46 : 0x297150,x-1.13,.24,z+.28*j,.26,.34,.25);
     if (s.goat===i) {
-      const gx=x-1.27, gz=z+.92;
+      const gx=x+(view ? 1.32 : -1.27), gz=z+(view ? .85 : .92);
       for(const dx of [-.14,.14]) pole(ink,gx+dx,.17,gz,.044,.14,.04);
       gem(cream,gx,.33,gz,.29,.18,.16);
       gem(cream,gx+.22,.52,gz,.16,.16,.16);
@@ -210,12 +210,15 @@ export function stage() {
         const pulse=1+.09*sin(t*2*PI);
         part('halo',0xff633b,x,.86,z,1.36*pulse,1.1*pulse,1.36*pulse,0,PI/2);
       }
-      const {count,width,height,edge,core}=fires[h<SPREAD ? 0 : h<9 ? 1 : 2];
+      const level=fires[h<SPREAD ? 0 : h<9 ? 1 : 2], {edge,core}=level;
+      // Up close on the fire screen a low fire must still read as fire.
+      const [count,width,height]=view ? h<SPREAD ? [h<4 ? 1 : 2,.52,.62+h*.09] : [level.count,level.width,level.height*1.12] : [level.count,level.width,level.height];
+      const lean=view ? .13 : .32;
       for (let j=0;j<count;j++) {
         const offset=j-(count-1)/2, xx=x+offset*.46, zz=z+.23+.12*(j%2);
         const tall=height*(1-.15*Math.abs(offset)+.08*sin(t*8+i+j*2));
-        part('fire',edge,xx,1.92,zz,width,tall,width,-dx*.32,dz*.32);
-        part('fire',core,xx,2.02,zz+.29,width*.6,tall*.63,width*.6,-dx*.32,dz*.32);
+        part('fire',edge,xx,1.92,zz,width,tall,width,-dx*lean,dz*lean);
+        part('fire',core,xx,2.02,zz+.29,width*.6,tall*.63,width*.6,-dx*lean,dz*lean);
         const u=(t*.75+(j+.5)/count)%1;
         part('bead',0xffcf66,xx+dx*u*1.25,2.26+u,zz+dz*u*1.25,.059,.11,.059,-dx*.5,dz*.5);
         if (h>=SPREAD) gem(0x564356,xx+dx*u,2.2+u,z-.28+dz*u,.24*u,.22*u,.23*u);
@@ -281,8 +284,10 @@ export function stage() {
     weather(s,t,post);
     rise=1;
     // The page draws the people on the fire screen. Here only the water flies.
+    // The order lists people by number, not by who was tapped first.
+    const seats=pair.toSorted((a,b)=>a-b), acts=i=>pass?.plan.actions[seats.indexOf(i)];
     if (view) for (const [k,i] of pair.entries()) {
-      const [x,z]=view.stand(i,k,pass?.plan.actions[k],post,pair.length);
+      const [x,z]=view.stand(i,k,acts(i),post,pair.length);
       positions[i]=[x,z];
     }
     else for (const i of sites) {
@@ -321,7 +326,7 @@ export function stage() {
       const {u,plan}=pass;
       for (const i of sites) if (plan.cool[i]) {
         const [x,z]=place(i);
-        const holders=pair.filter((id,k)=>i===post ? (plan.trip || plan.actions[k]==='line') : id===i && plan.actions[k]==='home');
+        const holders=pair.filter(id=>i===post ? (plan.trip || acts(id)==='line') : id===i && acts(id)==='home');
         if (plan.shield.includes(i)) {
           part('halo',water,x,1.1,z,1.4,1.16,1.4,0,PI/2);
         }
@@ -335,7 +340,7 @@ export function stage() {
           if (f<0 || f>=path.length-1) continue;
           const a=path[Math.floor(f)], b=path[Math.floor(f)+1], v=f%1;
           const [xx,y,zz]=a.map((q,k)=>q+(b[k]-q)*v);
-          part('bead',j%3?water:0xffffff,xx,y+3.8*v*(1-v),zz,.115-j*.004);
+          part('bead',j%3?water:0xffffff,xx,y+3.8*v*(1-v),zz,(.115-j*.004)*(view?1.7:1));
         }
       }
     }
