@@ -23,6 +23,7 @@ const shapes = {
   scatter: duck + '<path d="m3 5 2 3M6 2l1 3M2 8l2 2" stroke="#874321" stroke-width="2"/>',
   check: '<path d="m5 12 4 4L19 6" fill="none" stroke="#277053" stroke-width="3"/>',
   cross: '<path d="m6 6 12 12M18 6 6 18" stroke="#ab4535" stroke-width="2.5"/>',
+  feather: '<path d="M21 3c-8 0-13 4-14 11l-4 6 1 1 5-4c8-1 12-6 12-14z" fill="#eaf4ff" stroke="#3f6f9e"/><path d="M8 16 18 6m-6 6h4m-7 3h5" fill="none" stroke="#3f6f9e"/>',
   reeds: '<path d="M7 20 3 7m8 13L8 3m6 17 2-16m2 16 4-11" stroke="#497f52" stroke-width="2"/>',
 };
 
