@@ -9,7 +9,7 @@ The player said there was too much on the screen. The picture is now the whole c
 
 - `plan.js` holds every place on the screen, without three.js. `village.js` draws the ground, houses, fire and flying water from it. `picture.js` draws people, heat bars, sparks and arrows over the canvas. `play.css` holds the fire screen’s look.
 - The old buttons (`#roofs0…`, `#crew0…`, jobs, favours) lie unseen over the picture, so taps, keys, screen readers and the checks use them as before. The old readouts still fill in `#facts`, for screen readers and checks only.
-- One sentence at a time, chosen in `line()` in main.js. A home that will fall comes first, then promises, then who runs dry or tires.
+- One sentence at a time, chosen in `line()` in main.js. A check fails if a line of the screen’s own holds two. What a neighbour says can be two short ones. A home that will fall comes first, then promises, then who runs dry or tires.
 - An answer is one or two words over the person. What they would do instead, and a refuser’s ⚡ and ♥, come when they are tapped. A gold ♥ on an answer is a favour owed. Tap the person and it asks to call it in.
 - Pause holds what left the screen: fire number and place, the full goals, what helps here, the limits and the key.
 - Three layouts were drawn with the real renderer: the well between the rows, the well at the bottom, people beside their houses. The first won. With the well at the bottom the line crosses the front houses. With people beside the houses the third column’s answers leave the screen.

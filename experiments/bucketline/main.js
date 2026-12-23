@@ -668,6 +668,11 @@ $('skip').onclick=()=>{
 };
 addEventListener('pagehide',rememberTips,true);
 // No roof burns and the fire goes on. Say what ends it and what to do now.
+// The same for the fire screen, in one sentence.
+function calm(s) {
+  const i=threatened(s), by=i<0?'':wetBy(s,i);
+  return i<0?t('waitSafe'):t(by==='shed'?'waitShed':by?'waitWet':'waitRest',{name:names[i],own:t('own'+i)});
+}
 function toWait(s) {
   const i=threatened(s), by=i<0?'':wetBy(s,i);
   // The guide gives the advice while it is on. This line gives the state.
@@ -901,7 +906,7 @@ function line() {
   if (falling.length) return {text:t('fallsNow',{name:list(falling)})};
   const bad=moment.beats.find(b=>['lostHome','gone','broken'].includes(b.key)) ;
   if (bad) return {who:bad.i,text:bad.text};
-  if (!s.heat.some(burning)) return {text:toWait(s)};
+  if (!s.heat.some(burning)) return {text:calm(s)};
   const next=s.sparks.findIndex((wave,k)=>k>=s.turn && wave.some(([i])=>i!==s.gap));
   if (next>s.turn+1) return {text:t('farSparks',{n:next+1,name:list(s.sparks[next].map(([i])=>i))})};
   return {text:t('whichRoof')};
