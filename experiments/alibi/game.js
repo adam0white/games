@@ -189,6 +189,8 @@ function keptShift() {
 }
 // Whether storage still holds what this tab last saw of its run.
 function shiftCurrent() {
+  // Storage that throws (blocked while the run was on) says nothing about another tab: the run goes on in memory.
+  try { localStorage.getItem(RUN_KEY); } catch { return true; }
   const kept = save.readJson(RUN_KEY);
   if (!validShift(kept)) return shiftTick === 0;
   return shiftTick > 0 && kept.seed === shiftRun?.seed && tickOf(kept) === shiftTick;

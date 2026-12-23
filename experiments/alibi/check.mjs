@@ -2500,14 +2500,16 @@ async function runPolish(browser, device, origin, profile) {
       assert.equal(JSON.parse(await local(page, 'alibi-shift-run')).n, from + 3, 'with room again the run is kept');
     });
   }
-  await within('stakeout: storage blocked', { level: 20, stars: full(1, 19) }, async page => {
-    await page.evaluate(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); }, configurable: true }));
+  for (const [when, extra, from] of [['from the start', {}, 0], ['during a run', keptRun(1, 3, 3), 1]]) await within(`stakeout: storage blocked ${when}`, { level: 20, stars: full(1, 19), extra }, async page => {
+    const block = () => page.evaluate(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); }, configurable: true }));
+    if (!from) await block();
     await play(page, '#shift');
+    if (from) await block();
     await solveNow(page);
     await press(page, '#next');
     await see(page, 'play');
     await miss(page);
-    assert.deepEqual([(await state(page)).screen, (await state(page)).shift.n, (await state(page)).shift.lives], ['play', 1, 2], 'the run goes on in memory');
+    assert.deepEqual([(await state(page)).screen, (await state(page)).shift.n, (await state(page)).shift.lives], ['play', from + 1, 2], 'the run goes on in memory');
     await press(page, '#pause');
     await press(page, '#pauseRules');
     await press(page, '#rulesNew');
