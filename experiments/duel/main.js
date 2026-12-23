@@ -2,6 +2,8 @@
 import { createMatch, step, blank, mirror, useMath, DT, KINDS, CONTROL, WIN, PADS, MEMORY, HOCKEY, SUMO, BALANCE, TUG, CATCH, DRAW, SWIPE, LAUNCH, PUMP, SNAP, POTATO } from './sim.js';
 import { makeBot, STRENGTHS, rankSkill } from './brain.js';
 import { RANKS, FINAL, UNLOCKS, ROTATION, OPTIONS, deckFor, winFor, unlockedAt, rankName, topFromOld } from './ladder.js';
+import { RUN, runRank, runKinds, newRun, nextDuel, scoreDuel, medalFor, recordRun, recordToday, readRecord } from './run.js';
+import { utcDay } from '../kit/daily.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
@@ -116,6 +118,8 @@ const voice = {
   draw: () => { tone(440, 0.2, 0.08, 'triangle'); later(150, () => tone(440, 0.25, 0.08, 'triangle')); },
   win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => later(i * 110, () => { tone(f, 0.4, 0.1, 'triangle'); tone(f / 2, 0.4, 0.05, 'sine'); })),
   ready: () => tone(880, 0.12, 0.08, 'triangle', 200),
+  heart: () => { tone(330, 0.18, 0.1, 'triangle', -80); later(140, () => tone(220, 0.3, 0.1, 'triangle', -60)); },
+  over: () => [392, 330, 262].forEach((f, i) => later(i * 150, () => tone(f, 0.3, 0.09, 'triangle'))),
   decider: () => [392, 523, 659, 784].forEach((f, i) => later(i * 120, () => { tone(f, 0.25, 0.1, 'square'); tone(f / 2, 0.3, 0.05, 'triangle'); })),
   stroke: i => { tone(i ? 520 : 600, 0.08, 0.07, 'triangle', 240); noise(0.04, 0.05, 2600); },
   launch: p => { tone(300 + p * 6, 0.2, 0.09, 'triangle', 300); noise(0.08, 0.08, 1400); },
@@ -135,12 +139,39 @@ const pointers = new Map(); // pointerId -> { side, x, y, at }: a finger belongs
 const pending = [[], []];   // taps waiting for the next tick
 const releases = [[], []];  // completed gestures waiting for the next tick
 const kb = { held: false, chargeAt: null, tap: 0, px: 0.5, py: 0.75, keys: new Set(), pads: [] }; // the keyboard is side 0's thumb
+// Two players on one keyboard (tester idea, 2026-12-22): in a two-player match on this device the top side has keys of
+// its own, read by position (e.code), so they sit in the same place on a Turkish keyboard: Q is its thumb, W A S D move
+// its paddle as the screen shows it, and 7 8 9 0 are its four circles in reading order. The first such key press turns
+// the top half's words to face the screen's reader (`desk2`), as a match by link does; a phone never sees any of this.
+const kb2 = { held: false, chargeAt: null, tap: 0, px: 0.5, py: -0.75, keys: new Set(), pads: [] }; // px, py: board coordinates
+const P2_MOVE = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, P2_PADS = { Digit7: 3, Digit8: 2, Digit9: 1, Digit0: 0 }, P2_PAD_KEY = ['0', '9', '8', '7'];
+let desk2 = false;
+const twoHere = () => !link && !solo;                 // two players on this device
+const upright = () => desk2 && twoHere();             // the top half's words face the reader of an upright screen
+function secondKey(e) {
+  const c = e.code;
+  if (c !== 'KeyQ' && !(c in P2_MOVE) && !(c in P2_PADS)) return false;
+  e.preventDefault();
+  if (!desk2) { desk2 = true; $('end').classList.add('upright'); }
+  if (e.repeat) return true;
+  if ((c === 'KeyQ' || c === 'KeyW') && inPlay() && s.kind === 'swipe') {
+    const [x0, y0] = mirror(1, 0.5, 0.76), [x, y] = mirror(1, 0.5, 0.34);
+    releases[1].push({ x0, y0, x, y, seconds: 0.18 });
+    return true;
+  }
+  if (c === 'KeyQ') { kb2.tap++; voice.tap(1); kb2.held = true; if (inPlay() && s.kind === 'launch') kb2.chargeAt = performance.now(); }
+  else if (c in P2_PADS) { kb2.pads.push(P2_PADS[c]); voice.tap(1); }
+  else kb2.keys.add(c);
+  return true;
+}
 let fx = [], texts = [], shake = 0, flash = [0, 0], confetti = 0, seedNo = 0;
 let banner = null; // { text, life }: a word across the middle (the decider, the final)
 // Practice (2026-12-22, lab-mvzr): one duel kind over and over, with a slow partner or nobody on the other side. While it
 // is set nothing is loaded, saved or sent: no ladder result, star, streak, match count or first-time hint.
 let practice = null; // { kind, partner, duels, won }
-const show = screens(['menu', 'solo', 'practice', 'options', 'friend', 'gone', 'paused', 'end'], name => {
+// The endless run (2026-12-22, run.js): one duel after another against a bot that climbs, three hearts, a best to beat.
+let run = null; // { r (run.js state), cur: { kind, rank, seed }, hit (the lost heart's pulse), done }
+const show = screens(['menu', 'solo', 'run', 'practice', 'options', 'friend', 'gone', 'paused', 'end'], name => {
   cv.inert = name !== 'play';
   if (cv.inert) $('duelStatus').textContent = '';
   else describeDuel();
@@ -156,9 +187,26 @@ const rec = home(lab('duel', { lang, notice: 'b' }), { slug: 'duel', back: ['#me
 const set = settings('duel', OPTIONS, { rec });
 // Practice's own option, in its own new key (duel:set:partner): not in the Options card, not in a match's record.
 const pset = settings('duel', { partner: { values: ['slow', 'none'], def: 'slow' } }, { rec });
+// Two more options of their own (2026-12-22), each in a new key: Buzz (duel:set:buzz, a short vibration on results, where
+// the phone has one) and the Announcer (duel:set:voice, an experiment: the phone's own voice calls the duels; off by default).
+const fset = settings('duel', { buzz: { values: ['on', 'off'], def: 'on' }, voice: { values: ['off', 'on'], def: 'off' } }, { rec });
+function buzz(pattern) { if (fset.get('buzz') !== 'on' || calm || !navigator.vibrate || navigator.userActivation?.hasBeenActive === false) return; /* a browser refuses a buzz before the first tap */ try { navigator.vibrate(pattern); } catch {} }
+const hush = () => { try { window.speechSynthesis?.cancel(); } catch {} }; // stops the announcer mid-word: Announcer off, Sound off, pause, page hidden
+const spoken = []; // what the announcer was asked to say, newest last (the test hook reads it)
+function announce(words) {
+  if (fset.get('voice') !== 'on' || !words) return;
+  spoken.push(words); if (spoken.length > 20) spoken.shift();
+  if (!save.sound || paused || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') return;
+  try {
+    const u = new SpeechSynthesisUtterance(words); u.lang = lang() === 'tr' ? 'tr-TR' : 'en-US'; u.rate = 1.15; u.pitch = 1.25; u.volume = 0.9;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch {}
+}
 mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => tr(on ? 'musicOn' : 'musicOff') });
 // Every action names itself in one log as it plays its sound and motion (kit/fx.js), so a check can see each answered.
 const { fx: feel, bump, log: feelLog } = feedback({ canSound: () => save.sound });
+// Every button answers a press with a small click (the rematch and Sound buttons have sounds of their own).
+document.addEventListener('click', e => { if (e.target.closest?.('button:not(.re):not(#sound1):not(#sound2)')) { snd.unlock(); feel('ui', () => tone(520, 0.05, 0.04, 'triangle', 140), null); } }, true);
 rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
@@ -173,6 +221,7 @@ cv.addEventListener('pointerdown', e => {
   snd.unlock();
   const [vx, vy] = view(e.clientX, e.clientY), side = sideAt(vy), [x, y] = toBoard(vx, vy);
   const at = performance.now();
+  if (desk2 && e.pointerType === 'touch' && side === 1 && twoHere()) { desk2 = false; $('end').classList.remove('upright'); } // a second player across the glass again
   const gesture = gesturePlay() && local(side)
     && ![...pointers.values()].some(p => p.side === side && p.duel === s.d);
   pointers.set(e.pointerId, { side, x, y, x0: x, y0: y, at, duel: gesture ? s.d : null });
@@ -204,6 +253,7 @@ function heldNow(i) {
   let held = 0;
   for (const p of pointers.values()) if (p.side === i && p.duel && p.duel === s.d) held = (performance.now() - p.at) / 1000;
   if (i === keySide() && kb.chargeAt !== null && held === 0) held = (performance.now() - kb.chargeAt) / 1000;
+  if (i === 1 && twoHere() && kb2.chargeAt !== null && held === 0) held = (performance.now() - kb2.chargeAt) / 1000;
   return held;
 }
 function inputFor(i) {
@@ -225,6 +275,12 @@ function inputFor(i) {
     for (const pad of kb.pads.splice(0)) { const [x, y] = mirror(i, PADS[pad].x, PADS[pad].y); inp.taps.push({ x, y }); }
     if (kb.keys.size && !latest) [inp.px, inp.py] = mirror(i, kb.px, kb.py);
   }
+  if (i === 1 && twoHere()) { // the second player's keys
+    if (kb2.held) inp.held = true;
+    for (; kb2.tap > 0; kb2.tap--) { const [x, y] = mirror(1, 0.5, 0.5); inp.taps.push({ x, y }); }
+    for (const pad of kb2.pads.splice(0)) { const [x, y] = mirror(1, PADS[pad].x, PADS[pad].y); inp.taps.push({ x, y }); }
+    if (kb2.keys.size && !latest) { inp.px = kb2.px; inp.py = kb2.py; }
+  }
   return inp;
 }
 
@@ -235,7 +291,9 @@ addEventListener('keydown', e => {
     e.preventDefault();
     return;
   }
+  if (screen === 'end' && twoHere() && e.code === 'KeyQ' && !e.repeat) { desk2 = true; $('end').classList.add('upright'); rematch(1); return; }
   if (screen !== 'play' || paused) return;
+  if (twoHere() && !e.ctrlKey && !e.metaKey && !e.altKey && secondKey(e)) return;
   if ((e.key === ' ' || e.key === 'ArrowUp') && inPlay() && s.kind === 'swipe') {
     e.preventDefault();
     if (!e.repeat) {
@@ -263,21 +321,33 @@ addEventListener('keyup', e => {
     kb.held = false; kb.chargeAt = null;
   }
   kb.keys.delete(e.key);
+  if (e.code === 'KeyQ') {
+    if (kb2.chargeAt !== null && twoHere() && inPlay() && s.kind === 'launch') releases[1].push({ seconds: (performance.now() - kb2.chargeAt) / 1000 });
+    kb2.held = false; kb2.chargeAt = null;
+  }
+  kb2.keys.delete(e.code);
 });
 function moveKeys() {
   const v = 1.6 * DT;
   if (kb.keys.has('ArrowLeft')) kb.px -= v; if (kb.keys.has('ArrowRight')) kb.px += v;
   if (kb.keys.has('ArrowUp')) kb.py -= v; if (kb.keys.has('ArrowDown')) kb.py += v;
   kb.px = Math.max(0.1, Math.min(0.9, kb.px)); kb.py = Math.max(0.06, Math.min(0.9, kb.py));
+  for (const c of kb2.keys) { const m = P2_MOVE[c]; if (m) { kb2.px += m[0] * v; kb2.py += m[1] * v; } }
+  kb2.px = Math.max(0.1, Math.min(0.9, kb2.px)); kb2.py = Math.max(-0.9, Math.min(-0.06, kb2.py));
 }
 
+// A duel ended: everything either keyboard had begun for it is dropped here and nowhere else, with any flick or
+// release no tick has used (a charge still held from the last launch took a shot of the next one: review, 2026-12-22).
+// A key still down stays down.
+function duelInputDone() { for (const b of [kb, kb2]) { b.chargeAt = null; b.tap = 0; b.pads.length = 0; } for (const list of releases) list.length = 0; }
 // A new match or practice starts with the keyboard's paddle at its home: it used to stay where the last match left it,
 // so the first arrow press of the next hockey duel could move it the wrong way (review, 2026-12-22).
-function homeKeys() { kb.px = 0.5; kb.py = 0.75; }
+function homeKeys() { kb.px = 0.5; kb.py = 0.75; kb2.px = 0.5; kb2.py = -0.75; }
 function clearInput() {
   pointers.clear();
   for (const list of [...pending, ...releases, kb.pads]) list.length = 0;
   kb.held = false; kb.chargeAt = null; kb.tap = 0; kb.keys.clear();
+  kb2.held = false; kb2.chargeAt = null; kb2.tap = 0; kb2.keys.clear(); kb2.pads.length = 0;
 }
 addEventListener('resize', layout);
 layout();
@@ -286,7 +356,8 @@ layout();
 // mode: 'r<rank>' plays that ladder rank against the bot; null is two players on one phone.
 let match = { rank: null, win: WIN, deck: [] };
 function start(mode) {
-  closeLink();
+  closeLink(); run = null;
+  desk2 = false; $('end').classList.remove('upright'); // a new match faces the top player again until the second keyboard is used
   const rank = rankOf(mode);
   solo = rank === null ? null : mode; matchNo++;
   const seedValue = query.has('seed') ? (Number(query.get('seed')) >>> 0) + seedNo++ : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
@@ -298,9 +369,9 @@ function start(mode) {
   ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
-  rec.start({ ...set.snapshot(), ...mus.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
+  rec.start({ ...set.snapshot(), ...fset.snapshot(), ...mus.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
 }
-const matchScore = i => practice ? tr('practice') : tr(solo ? 'botScore' : 'friendScore', { you: s.score[i], them: s.score[1 - i] });
+const matchScore = i => practice ? tr('practice') : run ? tr('runCount', { n: run.r.wins }) : tr(solo ? 'botScore' : 'friendScore', { you: s.score[i], them: s.score[1 - i] });
 
 // ---------------------------------------------------------------- practice: one duel, as often as the player likes
 // The rules are the match's own (sim.js, untouched): a duel still ends at its own time limit, and then it starts again.
@@ -311,14 +382,16 @@ const SLOW = (b => ({ ...b, react: b.react * 1.6, rate: b.rate * 0.6, speed: b.s
 const nobody = { act: st => { const inp = blank(); if (st.kind === 'launch' && st.phase === 'play' && st.d.shots[0] >= LAUNCH.shots) inp.releases.push({ seconds: LAUNCH.minHold }); return inp; } };
 let practiceNo = 0; // practice counts its own seeds: with ?seed= it takes none of the numbers the ladder and friend matches use
 function practiceMatch() { // a fresh run of the same duel; the page never lets a practice match end
-  const seedValue = query.has('seed') ? ((((Number(query.get('seed')) >>> 0) ^ 0x9e3779b9) + practiceNo++) >>> 0) || 1 : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
+  // 1 + (n mod 2^32 - 1): never 0, and two practice duels in a row never share a seed (`|| 1` did both when the
+  // address's seed was 2654435769, where the XOR gives 0: review, 2026-12-22).
+  const seedValue = query.has('seed') ? 1 + ((((Number(query.get('seed')) >>> 0) ^ 0x9e3779b9) >>> 0) + practiceNo++) % 0xffffffff : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
   match = { rank: null, win: 4, deck: [practice.kind] };
   s = createMatch({ seed: seedValue, only: practice.kind, intro: FAST ? 1 : undefined, win: 4 });
   bot = practice.partner === 'slow' ? makeBot(SLOW, seedValue ^ 0x5bd1e995) : nobody;
 }
 function startPractice(kind) {
   if (!KINDS.includes(kind)) return;
-  closeLink();
+  closeLink(); run = null;
   solo = 'practice'; matchNo++;
   practice = { kind, partner: pset.get('partner'), duels: 0, won: 0 };
   practiceMatch();
@@ -339,6 +412,77 @@ function toPractice() {
   screen = 'practice'; show('practice');
   requestAnimationFrame(() => { moreKinds(); document.querySelector('#kinds button')?.focus({ preventScroll: true }); });
 }
+// ---------------------------------------------------------------- the endless run (rules and record: run.js)
+// Its record lives in its own key and nothing else is written. The Bot and Duels options do not
+// reach a run (always Fair, every open duel), so no run is an eased one.
+const RUN_KEY = 'duel-run';
+const runRecord = () => readRecord(readJson(RUN_KEY, null), utcDay());
+let runNo = 0;
+function runMatch() { // the run's next duel, as a match of its own: the page swaps it in when the result card is done
+  const d = nextDuel(run.r); run.cur = d;
+  s = createMatch({ seed: d.seed, only: d.kind, intro: FAST ? 1 : undefined, win: 4 });
+  bot = makeBot(rankSkill(d.rank, 'fair'), d.seed ^ 0x5bd1e995);
+  match = { rank: null, win: 4, deck: run.r.kinds };
+}
+function startRun() {
+  closeLink(); load();
+  solo = 'run'; matchNo++;
+  const seedValue = query.has('seed') ? 1 + ((((Number(query.get('seed')) >>> 0) ^ 0x85ebca6b) >>> 0) + runNo++) % 0xffffffff : (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
+  run = { r: newRun(seedValue, runKinds(save.ladder.top)), cur: null, hit: 0, done: false };
+  runMatch();
+  clearInput(); homeKeys();
+  ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
+  screen = 'play'; show('play');
+  snd.unlock(); snd.release();
+  rec.start({ ...set.snapshot(), ...fset.snapshot(), ...mus.snapshot(), solo: true, run: true, rank: null, deck: run.r.kinds.length });
+}
+// Finished runs whose record is not yet in storage: { wins, day }. A finish writes ONLY duel-run (never the ladder's keys:
+// another tab's newer ladder would be written over, review 2026-12-22). Each write reads the key again just before,
+// merges into what is there (runs + 1, the larger best, the larger best of the run's day), and is read back; a write
+// that did not hold stays here and is tried again at the next finish or when the page is hidden.
+const owed = [];
+function saveRuns() {
+  let last = null;
+  while (owed.length) {
+    const { wins, day } = owed[0], { record, news } = recordRun(runRecord(), wins, day);
+    writeJson(RUN_KEY, record);
+    if (JSON.stringify(readJson(RUN_KEY, null)) !== JSON.stringify(record)) return { record: recordToday(runRecord(), utcDay()), news: { best: false, medal: 0, streak: false }, saved: false }; // as the run card shows it: an earlier day's best is not today's
+    owed.shift(); last = { record, news, saved: true };
+  }
+  return last;
+}
+function finishRun() { // a run that ended, or was left with duels played: it counts as it stands
+  run.done = true;
+  const wins = run.r.wins;
+  owed.push({ wins, day: run.day ?? utcDay() }); // run.day: the UTC day on which the last heart went (taken in that tick)
+  const out = saveRuns();
+  rec.end('played', { run: true, wins, duels: run.r.duels, best: out.record.best, streak: out.record.streak, saved: out.saved, solo: true });
+  return { ...out, wins };
+}
+function endRun() {
+  const { record, news, wins } = finishRun(); // news names a best, a medal or a streak only when the write was read back
+  $('endT0').textContent = tr(news.best ? 'runNewBest' : 'runOver');
+  $('score0').textContent = tr('runWins', { n: wins });
+  $('endL0').textContent = `· ${tr('runLine', { best: record.best, today: record.dayBest })}`;
+  const medal = news.medal ? tr(['medal-1', 'medal-2', 'medal-3'][news.medal - 1]) : '';
+  $('endN0').textContent = medal || (news.streak ? tr('runDays', { n: record.streak }) : ''); $('endN0').hidden = !$('endN0').textContent;
+  $('re0').classList.remove('ready'); $('re0').textContent = tr('runAgain');
+  $('half1').classList.add('ghost'); $('half0').classList.add('c0'); $('half0').classList.remove('c1');
+  nextUp = null; ready = [false, true];
+  screen = 'end'; show('end');
+  announce($('endT0').textContent);
+  if (news.best || news.medal) { confetti = calm ? 40 : 160; burst(0); buzz([40, 40, 40, 40, 120]); feel('runBest', () => voice.win(), () => bump('#re0')); }
+  else feel('runOver', () => voice.over(), () => bump('#re0'));
+}
+function drawRunCard() {
+  const r = recordToday(runRecord(), utcDay());
+  $('runBest').textContent = r.runs ? tr('runBestLine', { n: r.best }) : tr('runNoBest'); // a finished run without a win is still a run
+  RUN.medals.forEach((need, n) => { const el = $(`medal${n + 1}`); const on = medalFor(r.best) > n; el.textContent = need; el.classList.toggle('on', on); el.setAttribute('aria-label', `${tr(['runMedal-1', 'runMedal-2', 'runMedal-3'][n], { n: need })}, ${tr(on ? 'medalOn' : 'medalOff')}`); });
+  $('runToday').textContent = [r.played ? tr('runTodayLine', { n: r.dayBest }) : tr('runNotToday'), r.streak >= 2 ? tr('runDays', { n: r.streak }) : ''].filter(Boolean).join(' · ');
+}
+function toRun() { drawRunCard(); screen = 'run'; show('run'); }
+// The card's "today" follows the UTC day: a card left open over midnight is drawn again when the page is looked at.
+document.addEventListener('visibilitychange', () => { if (screen === 'run') drawRunCard(); });
 function endMatch() {
   const w = s.winner;
   load();
@@ -385,6 +529,9 @@ function endMatch() {
   screen = 'end'; show('end');
   confetti = calm ? 40 : 160; burst(w);
   feel('win', () => voice.win(), () => bump('#re0'));
+  announce(solo ? $('endT0').textContent : tr('goodGame'));
+  // Beating The Final gets a second burst and a fanfare of its own.
+  if (solo && match.rank === FINAL && w === 0) { buzz([40, 40, 40, 40, 120]); setTimeout(() => { if (screen === 'end') { burst(0); feel('champion', () => voice.decider(), null); } }, 700); }
 }
 let nextUp = null; // after a ladder win: the rank the one-tap button plays next
 function rematch(i) {
@@ -396,10 +543,11 @@ function rematch(i) {
   }
   ready[i] = true; $(`re${i}`).classList.add('ready'); $(`re${i}`).textContent = tr('ready');
   voice.ready();
-  if (ready[0] && ready[1]) setTimeout(() => { if (screen === 'end') start(solo && nextUp !== null ? `r${nextUp}` : solo); }, 250);
+  if (ready[0] && ready[1]) setTimeout(() => { if (screen !== 'end') return; if (run) startRun(); else { const desk = desk2; start(solo && nextUp !== null ? `r${nextUp}` : solo); if (desk && twoHere()) { desk2 = true; $('end').classList.add('upright'); } } }, 250); // a rematch is the same two people: the screen stays as they had it
 }
 function toMenu() {
   if (practice) endPractice();
+  else if (run) { if (!run.done) { if (run.r.duels) finishRun(); else rec.end('left', { run: true, solo: true, duels: 0 }); } run = null; solo = null; }
   else if (s && !s.over) rec.end('left', { score: s.score.slice(), solo: !!solo, strength: solo, duels: s.duels.length, ...(link ? { link: true } : {}) });
   closeLink();
   s = null; screen = 'menu'; paused = false; snd.release(); pointers.clear(); menu(); show('menu');
@@ -410,10 +558,12 @@ function pause() {
   $('linkPauseLine').hidden = !link;
   $('practiceLine').hidden = $('otherDuel').hidden = !practice;
   $('pausedTitle').textContent = link ? tr('linkPauseTitle') : tr('paused');
-  paused = true; clearInput(); show('paused'); snd.hold();
+  paused = true; clearInput(); show('paused'); snd.hold(); hush();
 }
 function resume() { if (!paused) return; paused = false; screen = 'play'; show('play'); snd.release(); }
 onLeave(pause);
+// A run that is closed with duels played counts as it stands (the page goes to its menu, so a page brought back does not count it twice).
+addEventListener('pagehide', () => { hush(); if (run && !run.done && run.r.duels) toMenu(); else if (owed.length) saveRuns(); });
 
 // ---------------------------------------------------------------- playing a friend by link (friend.js, net.js, kit lockstep)
 // Each phone runs the same seeded match; a tick is stepped once both thumbs' inputs for it are here. Portable maths
@@ -492,7 +642,7 @@ function endLinkMatch(w) { // my half of the end card only; the friend sees thei
   ready = [false, false]; $('wait').hidden = true;
   screen = 'end'; show('end');
   confetti = calm ? 40 : 160; burst(w);
-  voice.win();
+  voice.win(); announce($('endT0').textContent);
 }
 function friendReady() { if (screen === 'end' && link) $('endL0').textContent = tr('friendReady'); }
 function endLink(key) { // the link is over: the friend left, could not be reached, or the phones disagreed
@@ -589,7 +739,7 @@ function menu() {
   });
   $('practiceLock').textContent = nextKey === undefined ? '' : $('unlockLine').textContent;
   $('practiceLock').hidden = nextKey === undefined;
-  drawOptions?.(); drawPauseOptions?.(); drawPractice?.();
+  drawOptions?.(); drawPauseOptions?.(); drawPractice?.(); drawFeel?.();
 }
 // A list taller than its box scrolls: an arrow at its foot while there is more below (index.html .levels.more).
 function moreBelow(el) {
@@ -602,10 +752,15 @@ const optionWords = { label: id => tr({ bot: 'optBot', series: 'optSeries', rota
 let drawOptions = null, drawPauseOptions = null, drawPractice = null;
 drawPractice = pset.panel($('practiceSet'), { label: () => tr('optPartner'), name: (id, v) => tr(`v-${v}`), what: () => tr('w-partner') });
 drawOptions = set.panel($('optionRows'), { ...optionWords, onChange: () => menu() });
+const drawFeel = fset.panel($('optionRows2'), { label: id => tr(id === 'buzz' ? 'optBuzz' : 'optVoice'), name: (id, v) => tr(v === 'on' ? 'v-on' : 'v-off'), what: id => id === 'voice' ? tr('w-voice') : '',
+  onChange: id => { if (id === 'voice') { if (fset.get('voice') === 'on') { snd.unlock(); announce(tr('voiceHello')); } else hush(); } if (id === 'buzz') buzz(30); } });
 drawPauseOptions = set.panel($('pauseOptions'), { ...optionWords, only: ['look'] });
 $('play').addEventListener('click', () => start(null));
 $('toSolo').addEventListener('click', () => { menu(); screen = 'solo'; show('solo'); requestAnimationFrame(() => { document.querySelector('#ranks .next')?.scrollIntoView({ block: 'nearest' }); moreRanks(); }); });
 $('toPractice').addEventListener('click', toPractice);
+$('toRun').addEventListener('click', toRun);
+$('runGo').addEventListener('click', startRun);
+$('runBack').addEventListener('click', () => { screen = 'menu'; show('menu'); });
 $('otherDuel').addEventListener('click', toPractice);
 $('practiceBack').addEventListener('click', () => { screen = 'menu'; show('menu'); });
 $('toOptions').addEventListener('click', () => { menu(); screen = 'options'; show('options'); });
@@ -617,7 +772,7 @@ $('quit').addEventListener('click', toMenu);
 $('endMenu').addEventListener('click', toMenu);
 for (const i of [0, 1]) $(`re${i}`).addEventListener('click', () => rematch(i));
 // From practice only the Sound choice is kept: the ladder key is not made or rewritten.
-for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { load(); save.sound = !save.sound; if (practice) { const { ladder, ...first } = save; writeJson(KEY, first); } else store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
+for (const n of [1, 2]) $(`sound${n}`).addEventListener('click', () => { load(); save.sound = !save.sound; if (!save.sound) hush(); if (practice) { const { ladder, ...first } = save; writeJson(KEY, first); } else store(); menu(); if (save.sound) { snd.unlock(); voice.ready(); } });
 
 // ---------------------------------------------------------------- effects
 function ring(x, y, i) { fx.push({ t: 'ring', x, y, r: 8, life: 0.45, max: 0.45, color: cols(i)[1] }); }
@@ -643,21 +798,21 @@ function handle(e) {
   const F = (sound, motion) => feel(e.e, sound, motion);
   switch (e.e) {
     case 'go': F(() => voice.beep(0), () => { flash = [0.5, 0.5]; }); break;
-    case 'decider': if (practice) break; F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 1.8, max: 1.8 }; hitShake(4); }); break;
+    case 'decider': if (practice) break; announce(solo && match.rank === FINAL ? tr('finalDuel') : tr('decider')); F(() => voice.decider(), () => { banner = { text: solo && match.rank === FINAL ? tr('finalDuel') : tr('decider'), life: 1.8, max: 1.8 }; hitShake(4); }); break;
     case 'pull': F(() => voice.pull(e.side), () => { const [x, y] = P(0.5, (e.side === 0 ? 1 : -1) * 0.82 + d.p * 0.6); sparks(x, y, C.rope, 4, 120); }); break;
     case 'lit': F(() => voice.lit(), () => { flash = [0.8, 0.8]; }); break;
     case 'shot': F(() => voice.shot(), () => { const [x, y] = P(0.5, e.side === 0 ? 0.55 : -0.55); sparks(x, y, C.gold, 22, 380); say(e.side, `${e.ms} ms`, C.gold, 0.76, 22); hitShake(5); }); break;
     // The side that waited gets the flash, and is told why (it got a star with no word: tester note, 2026-12-15).
-    case 'early': F(() => voice.early(), () => { say(1 - e.side, tr('tooSoon'), '#ff6b6b', 0.3, 30); say(e.side, tr('snapGift'), C.gold, 0.3, 26); hitShake(3); }); break;
+    case 'early': buzz([20, 30, 20]); F(() => voice.early(), () => { say(1 - e.side, tr('tooSoon'), '#ff6b6b', 0.3, 30); say(e.side, tr('snapGift'), C.gold, 0.3, 26); hitShake(3); }); break;
     case 'tie': case 'early-both': case 'void': F(() => voice.soft(), () => { for (const i of [0, 1]) say(i, e.e === 'void' ? tr('tooSlow') : e.e === 'tie' ? tr('tie') : tr('tooSoon'), C.cream, 0.3, 28); }); break;
-    case 'shove': F(() => voice.shove(), () => { const [x, y] = P(0.5, d.c); sparks(x, y, '#c8e6a0', 10, 220); hitShake(4); }); break;
+    case 'shove': buzz(20); F(() => voice.shove(), () => { const [x, y] = P(0.5, d.c); sparks(x, y, '#c8e6a0', 10, 220); hitShake(4); }); break;
     case 'whiff': F(() => voice.whiff(), () => say(1 - e.side, tr('dodged'), cols(1 - e.side)[1], 0.3, 28)); break;
     case 'catch': F(() => voice.catch(), () => { const [x, y] = P(e.x, e.y); sparks(x, y, '#e8ff8a', 20, 300); flash[e.side] = 0.6; }); break;
     case 'miss': F(() => voice.miss(), () => { flash[e.side] = Math.max(flash[e.side], 0.2); }); break;
     case 'appear': F(() => voice.appear(), () => { const [x, y] = P(d.x, d.y); ringAt(x, y, '#e8ff8a'); }); break;
     case 'hit': F(() => voice.hit(e.power), () => { const pk = d.puck, [x, y] = P(pk.x, pk.y); sparks(x, y, '#fff', 3 + Math.round(e.power * 8), 200); if (e.power > 0.6) hitShake(3); }); break;
     case 'wall': F(() => voice.wall(), () => { const pk = d.puck; ringAt(...P(pk.x, pk.y), '#ffffff88'); }); break;
-    case 'goal': F(() => voice.goal(), () => { const [x, y] = P(0.5, e.side === 0 ? -1 : 1); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('goal'), cols(e.side)[1], 0.3, 34); hitShake(9); flash[e.side] = 0.6; }); break;
+    case 'goal': buzz(40); F(() => voice.goal(), () => { const [x, y] = P(0.5, e.side === 0 ? -1 : 1); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('goal'), cols(e.side)[1], 0.3, 34); hitShake(9); flash[e.side] = 0.6; }); break;
     case 'show': F(() => voice.show(e.pad), () => { for (const i of [0, 1]) ringAt(...seat(i, PADS[e.pad].x, PADS[e.pad].y), C.pads[e.pad]); }); break;
     case 'answer': F(() => voice.beep(1), () => { for (const i of [0, 1]) if (local(i)) say(i, tr('memGo'), C.gold, 0.2, 26); }); break;
     case 'pad': F(() => voice.pad(e.pad, e.ok), () => { const [x, y] = seat(e.side, PADS[e.pad].x, PADS[e.pad].y); if (e.ok) sparks(x, y, C.pads[e.pad], 8, 200); else hitShake(3); }); break;
@@ -670,7 +825,7 @@ function handle(e) {
     case 'stroke': F(() => voice.stroke(e.side), () => { const [x, y] = seat(e.side, 0.5, 0.7 - 0.43 * d.strokes[e.side] / SWIPE.need); sparks(x, y, cols(e.side)[0], 6, 160); }); break;
     case 'launch': if (practice && bot === nobody && e.side === 1) break; F(() => e.points ? voice.launch(e.points) : voice.miss(), () => { const [x, y] = seat(e.side, 0.5, 0.25); sparks(x, y, e.points > 70 ? C.gold : cols(e.side)[0], 4 + Math.round(e.points / 8), 260); say(e.side, `+${e.points}`, e.points > 70 ? C.gold : C.cream, 0.05, 26); if (e.points > 90) hitShake(3); }); break;
     case 'pump': F(() => voice.pump(e.side, e.size), () => { const [x, y] = seat(e.side, 0.5, 0.5); ringAt(x, y, e.size >= PUMP.pop[0] ? '#ff6b6b' : cols(e.side)[1]); }); break;
-    case 'pop': F(() => voice.pop(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('popped'), '#ff6b6b', 0.3, 34); hitShake(8); }); break;
+    case 'pop': buzz(80); F(() => voice.pop(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, cols(e.side)[0], 30, 420); say(e.side, tr('popped'), '#ff6b6b', 0.3, 34); hitShake(8); }); break;
     case 'turn': F(() => voice.flipCard(e.same), () => { cardTurn = 1; }); break;
     case 'snap':
       F(() => e.why === 'snap' ? voice.shot() : e.why === 'wrong' ? voice.early() : voice.soft(), () => {
@@ -683,13 +838,16 @@ function handle(e) {
     case 'land': F(() => voice.land(), () => { const [x, y] = seat(e.side, 0.5, 0.45); ringAt(x, y, '#ffb36b'); }); break;
     case 'fumble': F(() => voice.miss(), () => say(e.side, tr('fumble'), '#cfd8ff', 0.75, 22)); break;
     case 'serve': F(() => voice.appear(), null); break;
-    case 'boom': F(() => voice.boom(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, '#ff8a3c', 40, 480); say(e.side, tr('boom'), '#ff6b6b', 0.3, 36); hitShake(10); flash[e.side] = 0.8; }); break;
+    case 'boom': buzz(80); F(() => voice.boom(), () => { const [x, y] = seat(e.side, 0.5, 0.45); sparks(x, y, '#ff8a3c', 40, 480); say(e.side, tr('boom'), '#ff6b6b', 0.3, 36); hitShake(10); flash[e.side] = 0.8; }); break;
     case 'point':
-      kb.chargeAt = null;
-      if (e.winner >= 0) F(() => voice.point(), () => { flash[e.winner] = 1; if (!practice) sparks(...pipAt(e.winner, s.score[e.winner] - 1), C.gold, 26, 320); hitShake(6); }); // practice has no pips to light
+      duelInputDone();
+      if (e.winner >= 0) F(() => voice.point(), () => { flash[e.winner] = 1; if (!practice && !run) sparks(...pipAt(e.winner, s.score[e.winner] - 1), C.gold, 26, 320); hitShake(6); }); // practice has no pips to light
       else F(() => voice.draw(), null);
       if (practice) { practice.duels++; if (e.winner === 0) practice.won++; }
-      rec.event('duel', { kind: e.kind, winner: e.winner, ms: Math.round(e.t * 1000), solo: !!solo && !practice, ...(practice ? { practice: true } : {}) });
+      if (run) { if (scoreDuel(run.r, e.winner)) run.day = utcDay(); if (e.winner === 1) { run.hit = 1; buzz([60, 50, 60]); feel('heart', () => voice.heart(), null); } }
+      if (e.winner >= 0 && !(run && e.winner === 1)) buzz(30);
+      announce(e.winner < 0 ? tr('drawShort') : run && e.winner === 1 ? tr('heartLost') : practice ? tr(e.winner === 0 ? 'gotIt' : 'again') : solo ? tr(e.winner === 0 ? 'point' : 'nextOne') : tr('point'));
+      rec.event('duel', { kind: e.kind, winner: e.winner, ms: Math.round(e.t * 1000), solo: !!solo && !practice, ...(practice ? { practice: true } : {}), ...(run ? { run: true, rank: Math.round(run.cur.rank * 100) / 100 } : {}) });
       break;
   }
 }
@@ -714,8 +872,10 @@ function frame(now) {
       if (s.phase === 'intro') { const n = Math.ceil(s.timer); if (n !== lastBeep && n >= 1 && n <= 3) { lastBeep = n; voice.beep(n); } }
       else lastBeep = -1;
       acc -= DT;
+      if (run && s.duels.length && s.phase !== 'result') break; // the run's duel is done and its result card shown
     }
-    if (s.over) { if (practice) practiceMatch(); else endMatch(); }
+    if (run && s.duels.length && s.phase !== 'result') { if (run.r.over) endRun(); else runMatch(); }
+    else if (s.over) { if (practice) practiceMatch(); else endMatch(); }
   }
   if (screen === 'play' && !paused && phase !== s.phase && s.phase !== 'play') describeDuel();
   tick(dt);
@@ -733,6 +893,7 @@ function tick(dt) {
   for (const t of texts) t.life -= dt;
   texts = texts.filter(t => t.life > 0);
   shake = Math.max(0, shake - dt * 30);
+  if (run) run.hit = Math.max(0, run.hit - dt * 1.2);
   if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
   cardTurn = Math.max(0, cardTurn - dt * 5);
   flash = flash.map(f => Math.max(0, f - dt * 1.6));
@@ -751,7 +912,7 @@ function draw(t) {
   if (s && screen !== 'menu') {
     for (const i of [0, 1]) if (flash[i] > 0) { g.fillStyle = cols(i)[1] + Math.round(flash[i] * 50).toString(16).padStart(2, '0'); g.fillRect(0, i === 0 ? cy : 0, W, H / 2); }
     touches();
-    if (s.phase === 'intro') intro(t);
+    if (s.phase === 'intro' && !run?.done) intro(t); // a finished run's sim sits at an intro that never plays
     if (s.phase === 'result') result(t);
     strip(t);
   }
@@ -778,7 +939,7 @@ function draw(t) {
 }
 function text(str, x, y, size, color, stroke = C.ink) {
   // By link each player holds their own phone, so words drawn for the friend's half turn round to face this reader.
-  if (link) { const m = g.getTransform(); if (m.a < 0 && m.d < 0) { g.save(); g.translate(x, y); g.rotate(Math.PI); text(str, 0, 0, size, color, stroke); g.restore(); return; } }
+  if (link || upright()) { const m = g.getTransform(); if (m.a < 0 && m.d < 0) { g.save(); g.translate(x, y); g.rotate(Math.PI); text(str, 0, 0, size, color, stroke); g.restore(); return; } }
   g.font = `bold ${Math.max(12, size)}px ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   g.lineWidth = Math.max(3, size / 7); g.strokeStyle = stroke; g.strokeText(str, x, y);
@@ -823,6 +984,7 @@ function pipAt(i, n) { // screen point of side i's pip n; closer together for a 
 function strip(t) {
   const full = s.phase !== 'play', h = 40;
   if (practice) return practiceStrip(full, h);
+  if (run) return runStrip(full, h);
   if (full) {
     g.fillStyle = '#160f24cc'; g.fillRect(0, cy - h / 2 - 3, W, h + 6);
     g.fillStyle = C.cream; g.fillRect(0, cy - h / 2, W, h);
@@ -850,10 +1012,40 @@ function practiceStrip(full, h) {
     const line = practice.duels ? tr('practiceCount', { won: practice.won, n: practice.duels }) : tr('practiceBand');
     text(line, (W - 60) / 2, cy - 1, fit(line, 17, W - 84), C.ink, C.cream);
   } else {
-    const word = tr('practice'), size = fit(word, 15, 140), w = g.measureText(word).width + 26, x0 = W - 64 - w;
+    // At the left edge: on the right it reached the lantern in Quick draw (tester note, 2026-12-22). Practice has no pips there.
+    const word = tr('practice'), size = fit(word, 15, 140), w = g.measureText(word).width + 26, x0 = 10;
     shadow(g, 6, 2); rrect(g, x0, cy - 17, w, 34, 17); g.fillStyle = '#fff4dcdd'; g.fill(); noShadow(g);
     g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke();
     text(word, x0 + w / 2, cy, size, C.ink, C.cream);
+  }
+}
+
+// In a run the strip shows the hearts left and the wins so far; between duels also whose strength the bot now has.
+function heart(x, y, r, fill) {
+  g.beginPath(); g.moveTo(x, y + r * 0.9); g.bezierCurveTo(x - r * 1.5, y - r * 0.2, x - r * 0.7, y - r * 1.1, x, y - r * 0.35); g.bezierCurveTo(x + r * 0.7, y - r * 1.1, x + r * 1.5, y - r * 0.2, x, y + r * 0.9); g.closePath();
+  g.fillStyle = fill; g.fill(); g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke();
+}
+function runHearts(x, y) {
+  for (let n = 0; n < RUN.hearts; n++) {
+    const on = n < run.r.hearts, going = n === run.r.hearts && run.hit > 0;
+    heart(x + n * 21, y, going && !calm ? 8 + 5 * run.hit : 8, on ? '#ff5d73' : going ? '#ff5d7388' : '#1b132822');
+  }
+}
+function runStrip(full, h) {
+  const wins = run.r.wins;
+  if (full) {
+    g.fillStyle = '#160f24cc'; g.fillRect(0, cy - h / 2 - 3, W, h + 6);
+    g.fillStyle = C.cream; g.fillRect(0, cy - h / 2, W, h);
+    g.fillStyle = cols(0)[0]; g.fillRect(0, cy + h / 2 - 4, W, 4);
+    runHearts(22, cy - 1);
+    const line = tr('runBand', { n: wins, rank: rankName(Math.floor(runRank(wins)), tr) }), x0 = 22 + RUN.hearts * 21, room = W - 62 - x0;
+    text(line, x0 + room / 2, cy - 1, fit(line, 16, room - 8), C.ink, C.cream);
+  } else {
+    const word = String(wins), w = RUN.hearts * 21 + 26 + word.length * 10, x0 = 10;
+    shadow(g, 6, 2); rrect(g, x0, cy - 17, w, 34, 17); g.fillStyle = '#fff4dcdd'; g.fill(); noShadow(g);
+    g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke();
+    runHearts(x0 + 18, cy);
+    text(word, x0 + w - 12 - word.length * 5, cy, 16, C.ink, C.cream);
   }
 }
 
@@ -867,6 +1059,8 @@ function touches() {
   }
 }
 
+// With nobody opposite in practice, the far half shows no instructions: nobody is there to read them (tester note, 2026-12-22).
+const empty = i => !!practice && practice.partner === 'none' && i === 1;
 const goalOf = kind => kind === 'swipe' ? tr('g-swipe', SWIPE) : tr(`g-${kind}`);
 const goal = () => goalOf(s.kind);
 // A completed race with neither beetle at the finish ended on time.
@@ -879,8 +1073,10 @@ function describeDuel() {
     if (raceTimedOut()) details.push(tr('timeUp'));
     if (s.d.winner < 0) details.push(tr('drawShort'));
     else if (practice) details.push(tr(s.d.winner === i ? 'gotIt' : 'again')); // a match says it with the score; practice has none
-  } else details.push(goal());
+    else if (run) details.push(tr(s.d.winner === i ? 'point' : 'heartLost'));   // a run's hearts are drawn on the canvas only
+  } else { details.push(goal()); if (s.phase === 'intro' && !s.decider) announce(name); }
   boardKeys.update();
+  if (run) details.push(tr('runHearts', { n: run.r.hearts }));
   $('duelStatus').textContent = [...details, matchScore(i)].join(' · ');
 }
 // Between duels: a countdown and a picture of the next duel's control, in each half, facing its player.
@@ -892,9 +1088,14 @@ function intro(t) {
     const [x, y] = P(0.5, 0.15);
     const sc = 1 + 0.5 * Math.max(0, frac - 0.75) / 0.25;
     if (n >= 1 && n <= 3 && !banner) text(String(n), x, y, Math.min(52, k * 0.15) * sc, cols(i)[0]);
-    text(tr(`n-${s.kind}`), ...P(0.5, 0.3), Math.min(30, k * 0.085), C.cream);
+    const land = calm ? 1 : 1 + 0.4 * Math.max(0, 1 - (s.intro - left) / 0.22); // the duel's name lands with a small pop
+    text(tr(`n-${s.kind}`), ...P(0.5, 0.3), Math.min(30, k * 0.085) * land, C.cream);
     pictogram(s.kind, (s.intro - left), i);
     text(rule, ...P(0.5, 0.9), fit(rule, Math.min(19, k * 0.052), k * 0.9), C.gold);
+    // On a computer each side reads its own keys under the rule (with ?keys=1 the bottom side's are in the kit's line).
+    const ctl = s.kind === 'memory' ? 'pads' : CONTROL[s.kind];
+    const keys = i === keySide() ? (finePointer.matches && !keyAssist() ? tr(`key-${ctl}`) : '') : twoHere() && (finePointer.matches || keyAssist() || desk2) ? tr(`key2-${ctl}`) : '';
+    if (keys) text(keys, ...P(0.5, 0.965), fit(keys, Math.min(15, k * 0.045), k * 0.9), C.cream);
   });
 }
 function result(t) {
@@ -906,6 +1107,7 @@ function result(t) {
     if (practice) { if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text(tr('gotIt'), 0, 62, 30, cols(i)[1]); } else text(w < 0 ? tr('drawShort') : tr('again'), 0, 0, 30, C.cream); }
     else if (w === i) { star(g, 0, -10, 46, C.gold, C.ink, 3); text('+1', 0, -6, 26, C.ink, C.cream); text(tr('point'), 0, 62, 30, cols(i)[1]); }
     else if (w < 0) text(tr('drawShort'), 0, 0, 34, C.cream);
+    else if (run) { heart(0, -12, 30, '#ff5d73'); text('−1', 0, -14, 22, C.ink, C.cream); text(tr('heartLost'), 0, 52, 28, C.cream); }
     else text(tr('nextOne'), 0, 0, 28, C.cream);
     g.restore();
   });
@@ -1012,7 +1214,7 @@ const DRAW_KIND = {
       g.lineWidth = 4; g.strokeStyle = C.ink; g.beginPath(); g.moveTo(fx0, fy0); g.lineTo(fx0, fy0 - k * (0.1 + 0.12 * up)); g.stroke();
       g.beginPath(); g.moveTo(fx0, fy0 - k * (0.1 + 0.12 * up)); g.lineTo(fx0 + k * 0.09, fy0 - k * (0.07 + 0.12 * up)); g.lineTo(fx0, fy0 - k * (0.04 + 0.12 * up)); g.closePath(); g.fillStyle = cols(i)[0]; g.fill(); g.lineWidth = 2; g.stroke();
       for (let n = 0; n < DRAW.need; n++) { const [sx2, sy2] = P(0.42 + n * 0.16, 0.88); if (n < d.wins[i]) star(g, sx2, sy2, 13, C.gold); else { circle(g, sx2, sy2, 7); g.fillStyle = '#ffffff22'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffffff55'; g.stroke(); } }
-      if (s.phase === 'play' && d.st !== 'gap') {
+      if (s.phase === 'play' && d.st !== 'gap' && !empty(i)) {
         text(d.st === 'lit' ? tr('tapNow') : tr('waitLight'), ...P(0.5, 0.31), Math.min(22, k * 0.09), lit ? C.gold : C.cream);
       }
     });
@@ -1062,7 +1264,7 @@ const DRAW_KIND = {
       g.lineWidth = 10; g.lineCap = 'round'; g.strokeStyle = cols(i)[0]; g.beginPath(); g.moveTo(gx0, gy); g.lineTo(gx1, gy); g.stroke();
       g.lineWidth = 3; g.strokeStyle = '#ffffff22'; g.beginPath(); g.arc(...P(0.5, 1), k * 0.3, Math.PI, TAU); g.stroke();
       for (let n = 0; n < HOCKEY.need; n++) { const [sx2, sy2] = P(0.12 + n * 0.08, 0.9); if (n < d.goals[i]) star(g, sx2, sy2, 11, cols(i)[0]); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
-      if (s.phase === 'play' && d.t < 2.5) cue(i, tr('hockeyCue'), C.cream, 0.6);
+      if (s.phase === 'play' && d.t < 2.5) cue(i, tr('hockeyCue'), C.cream, 0.42);
     });
     const pk = d.puck, [px, py] = P(pk.x, pk.y), sp = Math.hypot(pk.vx, pk.vy);
     if (sp > 1) { g.strokeStyle = '#ffffff22'; g.lineWidth = k * HOCKEY.puck * 1.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(px, py); g.lineTo(px - pk.vx * k * 0.05, py - pk.vy * k * 0.05); g.stroke(); }
@@ -1081,7 +1283,9 @@ const DRAW_KIND = {
         shadow(g, 10, lit ? 2 : 6); circle(g, x, y - (lit ? 0 : 3), r); g.fillStyle = lit ? C.pads[j] : C.pads[j] + (out ? '33' : '66'); g.fill(); noShadow(g);
         g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
         circle(g, x - r * 0.3, y - r * 0.35, r * 0.16); g.fillStyle = '#ffffff55'; g.fill();
-        if (keyAssist() && i === keySide()) text(String(j + 1), x, y, Math.round(r * 0.7), '#fff'); // the key that presses it
+        // The key that presses each circle (tester idea, 2026-12-22: it showed only with ?keys=1): on a computer, and for the second keyboard player.
+        if (i === keySide() && (keyAssist() || finePointer.matches)) text(String(j + 1), x, y, Math.round(r * 0.7), '#fff');
+        else if (i === 1 && upright()) text(P2_PAD_KEY[j], x, y, Math.round(r * 0.7), '#fff');
       });
       // progress: one dot per light in the sequence
       const len = d.seq.length;
@@ -1111,7 +1315,7 @@ const DRAW_KIND = {
       const lead = d.score[i] > d.score[1 - i] + 0.05; if (lead) star(g, bx0 + bw + 14, by0, 11, C.gold);
       // the time left, on both sides
       const left = Math.max(0, BALANCE.limit - d.t), [tx, ty] = P(0.5, 0.13);
-      text(String(Math.ceil(left)), tx, ty, 22, C.cream);
+      if (!empty(i)) text(String(Math.ceil(left)), tx, ty, 22, C.cream);
     });
   },
   swipe(d) {
@@ -1130,7 +1334,7 @@ const DRAW_KIND = {
       const left = Math.ceil(SWIPE.limit - d.t);
       const time = s.phase === 'play' ? tr('raceTime', { n: left }) : raceTimedOut() ? tr('timeUp') : '';
       const count = `${d.strokes[i]}/${SWIPE.need}` + (time ? ' · ' + time : '');
-      text(count, ...P(0.5, 0.14), fit(count, Math.min(25, k * 0.073), k * 0.86), cols(i)[1]);
+      if (!empty(i)) text(count, ...P(0.5, 0.14), fit(count, Math.min(25, k * 0.073), k * 0.86), cols(i)[1]);
       const prompt = i === keySide() && (finePointer.matches || keyAssist()) ? tr('flickKey') : tr('flick');
       if (s.phase === 'play') cue(i, prompt, C.cream, 0.87);
     });
@@ -1155,6 +1359,7 @@ const DRAW_KIND = {
       const rise = Math.sin(Math.PI * flight) * (last?.points ? 0.15 : 0.045);
       seed(g, ...P(0.5, 0.25 - rise), k * 0.055, -Math.PI / 2 - flight * TAU);
       const playing = s.phase === 'play';
+      if (empty(i)) return;
       text(tr('pts', { n: d.scores[i] }), ...P(0.5, playing ? 0.39 : 0.9), Math.min(31, k * 0.08), cols(i)[1]);
       if (!playing) return;
       text(`${tr('shots', { n: shot, m: LAUNCH.shots })}${last ? ` · +${last.points}` : ''}`, ...P(0.5, 0.72), Math.min(20, k * 0.06), C.cream);
@@ -1180,7 +1385,7 @@ const DRAW_KIND = {
       else balloon(x, y, k * (0.06 + 0.24 * size), red ? (Math.sin(t * 20) > 0 ? '#ff6b6b' : cols(i)[0]) : cols(i)[0], red ? Math.sin(t * 30) * size * 2 : 0);
       for (let n = 0; n < PUMP.need; n++) { const [sx2, sy2] = P(0.12 + n * 0.08, 0.94); if (n < d.wins[i]) star(g, sx2, sy2, 11, C.gold); else { circle(g, sx2, sy2, 6); g.fillStyle = '#ffffff22'; g.fill(); } }
       if (s.phase === 'play' && d.st === 'pump') {
-        text(String(Math.max(0, Math.ceil(d.timer))), ...P(0.12, 0.12), Math.min(26, k * 0.07), C.cream);
+        if (!empty(i)) text(String(Math.max(0, Math.ceil(d.timer))), ...P(0.12, 0.12), Math.min(26, k * 0.07), C.cream);
         if (!popped) cue(i, red ? tr('pumpRed') : tr('pumpCue'), red ? '#ff8a8a' : C.cream, 0.13);
       }
     });
@@ -1233,7 +1438,7 @@ function fit(str, size, width) {
   const w = g.measureText(str).width; return w > width ? Math.max(12, size * width / w) : size;
 }
 // A cue line near the player's own edge: the rule of the moment in a few words.
-function cue(i, str, color = C.cream, y = 0.9) { if (str) text(str, ...P(0.5, y), fit(str, Math.min(20, k * 0.055), k * 0.86), color); }
+function cue(i, str, color = C.cream, y = 0.9) { if (str && !empty(i)) text(str, ...P(0.5, y), fit(str, Math.min(20, k * 0.055), k * 0.86), color); }
 function balloon(x, y, r, color, wob = 0) {
   g.save(); g.translate(x, y); g.rotate(wob * 0.05);
   shadow(g, 10, 4); g.beginPath(); g.ellipse(0, 0, r * 0.9, r, 0, 0, TAU); g.fillStyle = color; g.fill(); noShadow(g);
@@ -1265,11 +1470,11 @@ window.duelState = () => {
   const sizes = [...document.querySelectorAll('button:not(.lab-notice button)')].map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }).filter(v => v > 0); // hidden ones measure 0
   const d = s?.d;
   return {
-    screen, paused, solo, matchNo, practice: practice ? { ...practice } : null, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],
-    over: !!s?.over, winner: s?.winner ?? null, timer: s?.timer ?? null, t: s?.t ?? 0, ready: ready.slice(),
+    screen, paused, solo, matchNo, practice: practice ? { ...practice } : null, run: run ? { wins: run.r.wins, hearts: run.r.hearts, duels: run.r.duels, over: run.r.over, rank: run.cur?.rank ?? 0, kinds: run.r.kinds.slice() } : null, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],
+    over: !!s?.over, seed: s?.seed ?? null, winner: s?.winner ?? null, timer: s?.timer ?? null, t: s?.t ?? 0, ready: ready.slice(),
     held: [0, 1].map(i => [...pointers.values()].some(p => p.side === i)), pointers: [...pointers.entries()].map(([id, p]) => ({ id, side: p.side })),
     board: { bx, cy, k, W, H }, d: d ? JSON.parse(JSON.stringify({ ...d, box: undefined })) : null,
-    save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length, feel: feelLog().slice(-40),
+    save: JSON.parse(JSON.stringify(save)), hint: help[0].shown, sound: save.sound, fx: fx.length, feel: feelLog().slice(-40), spoken: spoken.slice(), keys2: { desk: desk2, tap: kb2.tap, held: kb2.held, charging: kb2.chargeAt !== null }, owed: owed.length, feelSet: fset.snapshot(),
     rank: match.rank ?? null, top: save.ladder.top, deck: s?.kinds?.slice() ?? null, win: s?.win ?? null, decider: !!s?.decider, settings: set.snapshot(), banner: banner?.text ?? null,
     flip, link: link ? { state: link.f.state, role: link.f.role, me: link.me, code: link.f.code, id: link.f.go?.id ?? 0, delay: link.f.go?.delay ?? null, delayNow: link.m?.ls.delay ?? null, rtt: link.f.rtt,
       tick: link.m?.ls.tick ?? 0, mismatch: link.m?.ls.mismatch ?? null, wait: link.wait, stalls: link.stalls, peer: link.f.peer, peerReady: link.f.peerReady,

@@ -20,7 +20,7 @@ export const CHECKS = [
   ['experiments/all/check.mjs', [], ['--experimental-vm-modules']], // no browser; node:vm SourceTextModule
   ['experiments/borrowed/check.mjs', ['chromium'], [], 1500], // the longest: past 600 s on a busy machine (2026-12-02)
   ['experiments/defence/check.mjs', []], // no browser
-  ['experiments/duel/check.mjs', ['chromium']],
+  ['experiments/duel/check.mjs', ['chromium'], [], 1500], // plays whole endless runs in real time: 588 and 681 s on the Mac, past 600 s hosted (2026-12-22)
   ['experiments/fixit/check.mjs', ['chromium'], [], 1200], // 526 s on a busy machine (2026-12-02)
   ['experiments/grapevine/check.mjs', ['chromium']],
   ['experiments/harvest/check.mjs', ['chromium']],

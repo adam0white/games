@@ -79,6 +79,7 @@ async function run(hostEngine, guestEngine) {
   const A = await phone(hb, 'host', PHONES[hostEngine][1], netA), B = await phone(gb, 'guest', PHONES[guestEngine][1], netB);
   try {
     // The host makes a code and sends the link.
+    await A.page.addInitScript(() => localStorage.setItem('duel:set:voice', 'on')); // the host has the Announcer on
     await A.page.goto(`${base}/duel/?fast=1&seed=${hostEngine === 'webkit' ? 11 : 12}&lang=en`);
     await until(A.page, () => window.duelState?.().screen === 'menu', 'host menu');
     await B.page.addInitScript(() => localStorage.setItem('duel-save', JSON.stringify({ v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 0, run: 0, best: 0 }, hard: { won: 0, run: 0, best: 0 } } })));
@@ -146,6 +147,7 @@ async function run(hostEngine, guestEngine) {
     const word = (p, w) => w < 0 ? 'Draw!' : w === p ? 'You win!' : close ? 'So close!' : 'Good game';
     const kelime = (p, w) => w < 0 ? 'Berabere!' : w === p ? 'Kazandın!' : close ? 'Az kalsın!' : 'İyi oyundu';
     assert.equal(await A.page.locator('#endT0').textContent(), word(0, a1.winner)); assert.equal(await B.page.locator('#endT0').textContent(), kelime(1, a1.winner));
+    assert.equal(a1.spoken.at(-1), word(0, a1.winner), 'the Announcer calls the end of a friend match'); assert.deepEqual(b1.spoken, [], 'and is silent on the phone that has it off');
     assert.equal(await A.page.textContent('#score0'), `You ${a1.score.join('–')} Friend`);
     assert.equal(await B.page.textContent('#score0'), `Sen ${b1.score[1]}–${b1.score[0]} Arkadaşın`);
     const kinds = new Set(a1.duels.map(d => d.kind));
