@@ -15,7 +15,7 @@ import { home } from '../../kit/home.js';
 import { shareImage } from '../../kit/share.js';
 import { feedback } from '../../kit/fx.js';
 import { askedDay } from '../../kit/seed.js';
-import { realDay, streakRead, streakAfter, streakAlive } from './streak.js';
+import { realDay, streakRead, streakAfter, streakAlive, dailyAfter } from './streak.js';
 
 playZoom({ surface: '#plate, #tuner' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const byId = id => document.getElementById(id);
@@ -151,13 +151,18 @@ function printChord(hz) {
 }
 
 // ---------- save ----------
-function save() {
-  cleared = Math.max(cleared, clearCount(readJson(key, {}).cleared));
-  writeJson(key, { v: 1, cleared, look, sound: audible });
+// Only the field that was chosen is written: a print, or the other button, keeps what another tab chose meanwhile. A
+// first save takes this tab's values.
+function save(chosen = {}) {
+  const kept = readJson(key, {});
+  cleared = Math.max(cleared, clearCount(kept.cleared));
+  writeJson(key, { v: 1, cleared, look: chosen.look ?? (['blue', 'oxide'].includes(kept.look) ? kept.look : look),
+    sound: chosen.sound ?? (typeof kept.sound === 'boolean' ? kept.sound : audible) });
 }
+// What is stored for the day of the figure on the plate.
 function dailyRecord() {
-  const saved = readJson(DAILY_KEY, {});
-  return saved && saved.day === today ? saved : { v: 1, day: today, best: null, tries: 0 };
+  const saved = readJson(DAILY_KEY, {}), same = saved.day === today;
+  return { best: same && Number.isFinite(saved.best) ? saved.best : null, tries: same ? whole(saved.tries) : 0 };
 }
 
 function runRecord() {
@@ -182,6 +187,10 @@ function settings() {
   // New pitches: only the second set of plates (7 to 18) can be turned.
   byId('tuning').textContent = t(set.get('tuning') === 'new' ? 'tuningNew' : 'tuningKnown');
   byId('tuning').hidden = !(mode === 'plates' && state?.spec.kind === 'modal');
+  byId('plate-choices').hidden = byId('salt-stays').hidden && byId('tuning').hidden;
+  byId('haptics').textContent = t(set.get('haptics') === 'off' ? 'hapticsOff' : 'hapticsOn');
+  byId('haptics').hidden = !navigator.vibrate; // an iPhone's browser has no vibration: the button would do nothing
+  byId('salt-at').hidden = !!state?.saltStays; // the plate cannot be lost: no mark
   byId('lang').textContent = t('language');
   byId('lang').hidden = langs.length < 2;
   needsPaint = true;
@@ -292,7 +301,8 @@ slowPace(rec); // ?labPace, agent runs only
 // Two plates lose their salt while they ring, about 20 seconds in all. 'stays' takes that limit away (2026-12-15 playtest).
 // 'new' turns the pitches of plates 7 to 18 on every visit, so a pitch learned before prints nothing (2026-12-22; testers:
 // a known pitch always prints, and plates 17 and 18 do not challenge a player who knows the figures). Default: as learned.
-const set = choices('night-saltplate', { salt: { values: ['leaves', 'stays'], def: 'leaves' }, tuning: { values: ['known', 'new'], def: 'known' } }, { rec });
+const set = choices('night-saltplate', { salt: { values: ['leaves', 'stays'], def: 'leaves' }, tuning: { values: ['known', 'new'], def: 'known' },
+  haptics: { values: ['on', 'off'], def: 'on' } }, { rec });
 const keys = keyLine(() => t('keys')); // shown only with ?keys=1
 let runOpen = false;
 // The mode and shape the open run was started in: begin*() change them before start() ends the old run.
@@ -339,6 +349,8 @@ function start(spec, seed, keep = false) {
   const level = spec.level;
   byId('notch').hidden = !(mode === 'plates' && level === 1);
   byId('notch').style.left = (spec.target * 100) + '%';
+  // The mark in words, by the numbers printed under the rail: where it stands, not its pitch.
+  if (byId('notch').hidden) tuner.removeAttribute('aria-describedby'); else tuner.setAttribute('aria-describedby', 'notch-note');
   warm = { best: 0, at: 0, step: 0 }; byId('warm').hidden = byId('best').hidden = true;
   byId('drone-mark').hidden = spec.drone === undefined;
   if (spec.drone !== undefined) byId('drone-mark').style.left = (spec.droneDrive * 100) + '%';
@@ -346,7 +358,10 @@ function start(spec, seed, keep = false) {
     'calc(' + spec.target * 100 + '% + ' + (16 - 32 * spec.target) + 'px)');
   showImpression(0);
   byId('salt-gauge').hidden = !spec.shake;
-  byId('salt-bar').style.transform = 'scaleX(1)';
+  showSalt(1);
+  // Where the plate is lost on the Salt gauge (none when the salt stays on).
+  byId('salt-meter').style.setProperty('--at', (Math.min(1, spec.threshold) * 100) + '%');
+  byId('salt-at').hidden = state.saltStays;
   byId('salt-gauge').classList.remove('warn');
   byId('clock').hidden = mode !== 'daily' && mode !== 'run';
   byId('clock').classList.remove('warn');
@@ -478,7 +493,8 @@ function resultWords() {
     return;
   }
   if (kind === 'daily') {
-    byId('result-label').textContent = t('dailyBest', { s: best.toFixed(1) });
+    // No best is named for a print that is not in the stored record (an older day finished late, a refused write).
+    byId('result-label').textContent = best === null ? t('dailyCaption', { day: ended.day }) : t('dailyBest', { s: best.toFixed(1) });
     byId('result-title').textContent = t('dailyDone', { s: seconds.toFixed(1) });
     byId('next').textContent = t('back');
   } else {
@@ -494,11 +510,10 @@ function finish() {
   litStart = performance.now();
   const shown = { hz: pitch(), grains: state.grains.filter(grain => !grain.gone).length };
   if (mode === 'daily') {
-    const record = dailyRecord();
     const seconds = Math.round(state.t * 10) / 10;
-    record.best = record.best === null ? seconds : Math.min(record.best, seconds);
-    record.tries++;
-    writeJson(DAILY_KEY, record);
+    // An older day finished late leaves a newer day's best and tries alone (streak.js has the rule).
+    const record = dailyAfter(readJson(DAILY_KEY, {}), today, seconds, clockDay());
+    if (record) writeJson(DAILY_KEY, record);
     // Days in a row (streak.js): the print is credited to the day this figure was started for. Storage is read right
     // before the write and read back after it; the card names a streak only when the stored record carries this day.
     const next = streakAfter(readJson(STREAK_KEY, {}), today, clockDay());
@@ -506,7 +521,7 @@ function finish() {
     const kept = streakRecord(), days = kept.last === today ? kept.run : streakNow();
     rec.event('daily-printed', { day: today, seconds, streak: days });
     runEnd('won');
-    ended = { kind: 'daily', seconds, best: record.best, streak: days, ...shown };
+    ended = { kind: 'daily', day: today, seconds, best: dailyRecord().best, streak: days, ...shown };
   } else {
     cleared = Math.max(cleared, state.level);
     save();
@@ -548,7 +563,11 @@ function resume() {
   if (active && audible) { audio.unlock(); ring(); }
   tuner.focus({ preventScroll: true });
 }
-function setDrive(value) {
+// How the pitch changed since the last tick: a drag (a slide), or a press or a key (a jump, which wins until a tick has
+// seen it). Only the stiff plate asks.
+let change = null, railPointer = null;
+function setDrive(value, dragged = false) {
+  change = dragged && change !== 'jump' ? 'slide' : 'jump';
   drive = Math.max(0, Math.min(1, value));
   tuner.value = String(Math.round(drive * 1000));
   byId('frequency').value = pitch();
@@ -561,9 +580,10 @@ function wake() {
   ring();
   needsPaint = true;
 }
-function tune() {
+function tune(event) {
   if (screen !== 'play') return;
-  setDrive(tuner.valueAsNumber / 1000);
+  if (event.type === 'pointerdown') railPointer = event.pointerId;
+  setDrive(tuner.valueAsNumber / 1000, event.type === 'input' && railPointer !== null);
   wake();
 }
 
@@ -595,7 +615,7 @@ function plateTune(event) {
   held.x = event.clientX;
   const to = Math.max(0, Math.min(1, Math.round((drive + held.rest / span) * 1000) / 1000));
   held.rest = to === 0 || to === 1 ? 0 : held.rest - (to - drive) * span;
-  if (to !== drive) setDrive(to);
+  if (to !== drive) setDrive(to, true);
   wake();
 }
 
@@ -613,9 +633,14 @@ function canHandle() {
 }
 function reportPosition() {
   const [x, y] = state.handle ?? [];
+  // A finger plate starts with no finger on it: said in sight, because the waiting fingerprint at the rim is not where
+  // the first arrow press puts the finger (2026-12-22: it looked like a jump to the centre).
+  const none = state.spec.handle === 'damp' && !state.handle;
+  byId('handle-tools').classList.toggle('empty', none);
+  byId('handle-note').textContent = t(none ? 'fingerNote' : 'handleKeys');
   byId('position').textContent = state.handle ? t('position', {
     tool: byId('handle-name').textContent, x: Math.round(100 * x), y: Math.round(100 * y),
-  }) : '';
+  }) : none ? t('fingerNone') : '';
 }
 function nudgeHandle([dx, dy]) {
   if (!canHandle()) return;
@@ -639,7 +664,9 @@ plate.addEventListener('pointerdown', event => {
   event.preventDefault();
   handlePointer = event.pointerId;
   try { plate.setPointerCapture(event.pointerId); } catch {}
+  const landing = !state.handle;
   setHandle(state, ...platePoint(event));
+  if (landing) reportPosition();
   // In the instrument a touch on the plate also starts it ringing.
   if (state.spec.free || active) wake();
   needsPaint = true;
@@ -669,15 +696,17 @@ function nudgeHz(hz) {
 for (const [id, hz] of [['lower', -1], ['higher', 1]]) byId(id).addEventListener('click', () => nudgeHz(hz));
 tuner.addEventListener('pointerdown', tune);
 tuner.addEventListener('input', tune);
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, event => { if (event.pointerId === railPointer) railPointer = null; }, true);
 byId('pause').addEventListener('click', pauseAsked);
 byId('resume').addEventListener('click', resume);
 byId('restart').addEventListener('click', () => { restartCurrent(); audio.release(); });
-byId('look').addEventListener('click', () => { look = look === 'blue' ? 'oxide' : 'blue'; settings(); save(); });
+byId('look').addEventListener('click', () => { look = look === 'blue' ? 'oxide' : 'blue'; settings(); save({ look }); });
+byId('haptics').addEventListener('click', () => { set.set('haptics', set.get('haptics') === 'off' ? 'on' : 'off'); settings(); buzz(30); });
 byId('salt-stays').addEventListener('click', () => {
   set.set('salt', set.get('salt') === 'stays' ? 'leaves' : 'stays');
   state.saltStays = mode === 'plates' && set.get('salt') === 'stays'; settings();
 });
-byId('sound').addEventListener('click', () => { audible = !audible; settings(); save(); });
+byId('sound').addEventListener('click', () => { audible = !audible; settings(); save({ sound: audible }); });
 // New pitches take hold at once: a plate that is being tuned is set up again (as Reset plate does).
 byId('tuning').addEventListener('click', () => {
   set.set('tuning', set.get('tuning') === 'new' ? 'known' : 'new');
@@ -776,9 +805,10 @@ function openChooser() {
   });
   audio.hold();
   show('chooser');
-  const current = list.querySelector('button:not([disabled]):last-of-type');
-  current?.focus({ preventScroll: true });
-  current?.scrollIntoView({ block: 'nearest' });
+  // The plate that is open, or the plate the page would open next (Plates, from the daily, a run or the instrument).
+  const current = list.children[mode === 'plates' ? state.level - 1 : cleared % LEVELS.length];
+  current.focus({ preventScroll: true });
+  current.scrollIntoView({ block: 'nearest' });
   // The figures are drawn a few each frame, newest first: a plate's lines are worked out the first time it is shown.
   const draw = () => { if (screen !== 'chooser') return; figures.pop()?.(); figures.pop()?.(); if (figures.length) requestAnimationFrame(draw); };
   requestAnimationFrame(draw);
@@ -846,12 +876,17 @@ new ResizeObserver(resize).observe(plate);
 // Warmth (2026-11-26): the tuner rail keeps a brass mark where the print came closest so far, so a player who slides
 // past the pitch can go back to it; and on phones that can, each tenth of impression gained is a small tick in the hand.
 let warm = { best: 0, at: 0, step: 0 };
-const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
+const buzz = ms => { if (set.get('haptics') === 'off') return; try { navigator.vibrate?.(ms); } catch {} };
 // The meter warms as the figure forms: slate when cold, red on the way, gold from the mark where a print begins.
 const WARMTH = [[108, 127, 120], [164, 59, 33], [217, 165, 49]];
 function warmth(m, at) {
   const u = Math.max(0, Math.min(1, m / Math.max(0.01, at))) * 2, k = Math.min(1, Math.floor(u)), f = Math.min(1, u - k);
   return 'rgb(' + WARMTH[k].map((from, i) => Math.round(from + (WARMTH[k + 1][i] - from) * f)).join(',') + ')';
+}
+function showSalt(left) {
+  byId('salt-bar').style.transform = 'scaleX(' + left + ')';
+  const value = String(Math.round(left * 100)), meter = byId('salt-meter');
+  if (meter.getAttribute('aria-valuenow') !== value) meter.setAttribute('aria-valuenow', value);
 }
 function showImpression(m) {
   const bar = byId('match-bar');
@@ -879,11 +914,13 @@ function frame(now) {
   if (mode === 'run' && run.nextAt && screen === 'play' && now >= run.nextAt) runNext();
   if (screen === 'play' && active && !(mode === 'run' && state.won)) {
     debt += dt;
-    let moved = 0, ticks = 0;
+    let moved = 0, ticks = 0, due = 0;
+    for (let left = debt; left >= 1 / 60; left -= 1 / 60) due++; // the ticks this frame will run: one at 60 Hz, more on a slow page
     while (debt >= 1 / 60) {
       debt -= 1 / 60;
       const was = state.progress;
-      tick(state, drive);
+      tick(state, drive, change === 'slide' ? due : 1);
+      change = null;
       moved += saltMotion(); ticks++;
       if (was === 0 && state.progress > 0 && state.t - lockRung > 1.5) {
         // The figure snaps into place: the plate rings, the hand feels it, and the plate gives a small start.
@@ -910,7 +947,7 @@ function frame(now) {
       if (left <= 5 && Math.ceil(left) < run.tick && left > 0) { run.tick = Math.ceil(left); audio.tone(880, 0.05, 0.03); }
     }
     if (state.spec.shake) {
-      byId('salt-bar').style.transform = 'scaleX(' + state.salt + ')';
+      showSalt(state.salt);
       // The first grains leaving: the gauge turns red and the plate hisses once.
       if (state.lost > 0 && !byId('salt-gauge').classList.contains('warn')) {
         byId('salt-gauge').classList.add('warn');
@@ -987,7 +1024,7 @@ window.saltplateSound = () => ({ sing, motion, hiss: hiss ? hissAsked : null });
 window.saltplateState = () => ({
   level: state.level, screen, drive, active: active && screen === 'play', t: state.t,
   match: state.match, progress: state.progress, won: state.won, look, sound: audible, cleared,
-  mode, handle: state.handle ? [...state.handle] : null, failed: !!state.failed, salt: state.salt ?? 1, lang: lang(),
+  mode, handle: state.handle ? [...state.handle] : null, failed: !!state.failed, caught: !!state.caught, salt: state.salt ?? 1, lang: lang(),
   hz: pitch(), plateDrags, target: state.spec.target, held: state.spec.droneDrive ?? null, streak: streakNow(), day: today,
 });
 window.saltplateCue = () => dragHint.shown;

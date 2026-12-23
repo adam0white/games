@@ -7,16 +7,16 @@ Tune a tone so the salt on a vibrating plate draws the engraved Chladni figure; 
 - **Rules.** The tuner runs 110 to 440 Hz. 460 seeded grains move down the amplitude gradient to the still lines at 60 ticks a second. The match is the lower of grain fit and coverage on an 18 x 18 grid; it must stay at the plate's threshold for the plate's hold time. Plates 1 to 6 are the first version's simulation, grain for grain (`bots.mjs` compares a digest). Plates 7 to 18 are modal: every mode of the shape sounds with a quartic resonance weight; a bow multiplies each mode by its value at the bow, a finger by `exp(-14 v²)`; two tones add as `sqrt(a² + b²)`. The violin back is an illustration, not a solved plate.
 - **Plates 7 to 18, one idea each.** 7 Spokes (round plate), 8 Halo (circles), 9 Delta (triangle), 10 Bowing Point (drag the bow off the rival's line), 11 Turning Star (bow round the rim), 12 Violin X, 13 Finger (touch where the line should be), 14 Duet (tune against a fixed tone), 15 Stiff Plate (slide up into the pitch), 16 Powder (salt to still lines, powder to loud places), 17 Shaker (salt starts to leave at 5 s), 18 Violin Ring (finger, tuner and a time limit; salt leaves from 8 s).
 - **Daily.** One figure from `DAILY_POOL` (28, written out; a new figure goes at the end with a step in `POOL_STEPS`) by the UTC date, timed from the first touch. From `TUNE_FROM` (2026-12-22, live: do not move it) the day's figures are turned round a ring of 1.06 tuners, so a pitch learned in the plates prints nothing. `bots.mjs` pins ninety days of pitches (`bf2820d0584ec666`).
-- **Storage.** `night-saltplate:save` `{v:1, cleared, look, sound}`; `:daily` `{v:1, day, best, tries}`; `:free` `{v:1, shape}`; `:hint`, `:hint-handle`, `:hint-drag` (kit cues); `:set:salt` (`leaves`|`stays`); and from 2026-12-22 `:run` `{v:1, best, runs}`, `:streak` `{v:1, last, run, best, days}`, `:set:tuning` (`known`|`new`).
-- **Settings** (kit `settings.js`, spread into `rec.start`): `salt` leaves (default) or stays, on plates 17 and 18; `tuning` known (default) or new, on plates 7 to 18. Finish and sound are in the save.
+- **Storage.** `night-saltplate:save` `{v:1, cleared, look, sound}`; `:daily` `{v:1, day, best, tries}`; `:free` `{v:1, shape}`; `:hint`, `:hint-handle`, `:hint-drag` (kit cues); `:set:salt` (`leaves`|`stays`); and from 2026-12-22 `:run` `{v:1, best, runs}`, `:streak` `{v:1, last, run, best, days}`, `:set:tuning` (`known`|`new`), `:set:haptics` (`on`|`off`).
+- **Settings** (kit `settings.js`, spread into `rec.start`): `salt` leaves (default) or stays, on plates 17 and 18; `tuning` known (default) or new, on plates 7 to 18; `haptics` on (default) or off, the button is hidden where the browser has no vibration. Finish and sound are in the save.
 - **Recording.** Slug `night-saltplate`. One run per plate, daily figure, print run and instrument visit. Events: `plate-printed`, `daily-printed` (with `streak`), `salt-shaken-off`, `picture`, `run-print`, `run-over`, `second-tone`, `setting`. Summaries carry `mode`, and `plateDrags`, `prints`, `tones` where they apply.
 
 ## Reproduce
 
 From the repository root:
 
-- `node experiments/small/night-saltplate/bots.mjs` (293 checks; `--mutate`, `--mutate=handle`, `--mutate=stiff` each exit 1).
-- `PLAYWRIGHT=<folder with playwright> node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester|polish|records]`. The `records` part moves the clock by hand. The `polish` part lets a print run's 90 s clock run out, so it takes about three minutes.
+- `node experiments/small/night-saltplate/bots.mjs` (328 checks; `--mutate`, `--mutate=handle`, `--mutate=stiff`, `--mutate=mode`, `--mutate=slow` each exit 1).
+- `PLAYWRIGHT=<folder with playwright> node experiments/small/night-saltplate/check.mjs [webkit|chromium] [run|recording|extras|tester|polish|records|round2]`. The `records` part moves the clock by hand. The `polish` part lets a print run's 90 s clock run out, so it takes about three minutes.
 - `node scripts/i18n.test.mjs`, `node scripts/stable-picks.test.mjs`.
 
 ## 2026-12-22 — polish round (one builder)
@@ -65,13 +65,26 @@ The print run's and the new pitches' lines were written into `bots.mjs` before t
 
 ### Review fixes (same day, after an independent review of PR 1162: 1 high, 4 medium, 8 low)
 - **Streak, one rule** (`streak.js`, pure, checked in bots.mjs): a print is credited to day D, the UTC day its daily was started for, and D must be a real date. Against stored `{last, run}`: D equal to `last` or earlier leaves the record untouched; D = last + 1 gives run + 1; anything else starts at 1. A record more than one day ahead of the clock counts as absent (best kept). The clock is the real UTC day: an older `?date=` leaves the streak alone, and a `?date=` more than one day ahead is not credited.
-- **Found, not changed:** the daily's own result write (`:daily`) is as on main, so an older day finished late still overwrites a newer day's best and tries. That predates this branch (lead's ruling: leave it).
+- The daily's own result write (`:daily`) was left as on main here; round two below fixed it.
 - **Record writes** (run, streak) read storage again right before writing and merge (best = max, runs + 1), then read back: a card announces a new best or a streak only when the stored record carries it, else it shows what is stored. Local storage has no lock: two tabs that finish within the same instant can still lose one run.
 - A print on the tick the run's clock reaches zero ends and saves the run there. An automatic figure change keeps a drag held on the plate.
 - `?date=` is taken only when it round-trips as a real day (else the clock's day); the Daily dot is looked at again on `visibilitychange`, on `storage` and every fifteen seconds; a daily run's end record carries the day it started on; Turkish plate caption is `Levha n / 18` (fits 320 px with Daily and Instrument in the row); Resalt has no separate accessible name; the engraving cache holds sixty figures at most, the plates always among them.
 - Checks made stricter: the run must end at exactly 5,400 ticks with 0 left; the gallery and sideways context is checked for console errors; reduced motion asserts the salt never fell (`saltplateMotion().fall === 1`).
 - **Second review (2 low).** `?runSeed=` is gone: it repeated a run's figures, so learned pitches could set a best. The check holds `Math.random` for the one press that starts a run. The Daily button's accessible name is "Daily · not printed yet" ("Günlük · henüz basılmadı") while the dot is on.
 - New check part `records`: the print on the final tick, a run finished in another tab meanwhile, a refused run write, an older daily finished after a newer one in two tabs, a daily reset after midnight, the dot at midnight, `?date=` old, far ahead and invalid, and `?runSeed=` not read.
+
+## 2026-12-22 — round two (confirmed bugs and small improvements)
+
+- **Daily record** (`dailyAfter` in `streak.js`; replaces the earlier ruling to leave it). An older day finished late no longer replaces a newer day's best and tries. A stored day more than one ahead of the clock, or no real day, blocks nothing; a `?date=` far ahead does not take today's record. The card names a best only when it is stored; otherwise it says "Daily · <day>". Key and format unchanged.
+- **Finish and sound**: each button writes only its own field, and a print only `cleared`, so another tab's choice stays.
+- **Salt gauge**: 58 px (44), a mark where the plate is lost (86 % on plate 17, 80 % on 18), none when the salt stays on; `role="meter"` with a value.
+- **Finger plates (13, 18)**: until a finger is down the row says "not on plate yet / Shift+arrow: centre". The start is unchanged (no finger; the first arrow press puts it one step from the centre).
+- **Plate list**: the focus goes to the open plate, else to the plate the page would open next. With 0 to 16 printed it went nowhere.
+- **Plate 1 for a screen reader**: the tuner is described by where the copper mark stands among the printed numbers ("between 220 and 330 Hz, nearer 330"). The exact pitch is plate 1's answer, so it is not said.
+- **Phone buzz** on/off on the pause card. Salt and Pitches share a row, so the card is no taller.
+- **Stiff plate on a slow page**: a page that runs n ticks a frame sees the finger once in n ticks, so a slow slide looked like a jump. The page now tells `tick` how many ticks a drag's step took, and the limit is 0.06 a tick. A press, a key, or one tick a frame: the old rule exactly (400 random traces, 60,000 ticks against the old `sim.js`: no difference). Slides of 0.3, 0.5 and 1 s catch at 1 to 7 ticks a frame; a 0.1 s flick at none. Limit: a flick that starts or ends inside a long frame can read as slower than it was.
+- **Old dailies**: `bots.mjs` pins the finished plates of 32 days (2026-12-06 on). A figure added to a shape fails it (`--mutate=mode`).
+- Not verified: no person has played this; no real slow phone was tried (frames were dropped in the check); no screen reader was used; the Turkish is not read by a native speaker.
 
 ## Tried and dropped
 

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 // --mutate breaks the salt's drift to the still lines; --mutate=handle makes the bow and the finger do
-// nothing; --mutate=stiff takes the stiff plate's bent peak away. Each must fail a claim below.
+// nothing; --mutate=stiff takes the stiff plate's bent peak away; --mutate=mode adds a figure to a shape;
+// --mutate=slow judges a slow page's drag by its step alone, as before 2026-12-22. Each must fail a claim below.
 const MUTATIONS = {
   drift: [['const travel = Math.min(0.0095, distance * 0.38);', 'const travel = 0;']],
   handle: [
@@ -10,6 +11,8 @@ const MUTATIONS = {
     ["else if (spec.handle === 'damp' && handle) e = Math.exp(-14 * mode.f(handle[0], handle[1]) ** 2);", ''],
   ],
   stiff: [['if (spec.stiff && mode.id === spec.mode && !caught) offset = Math.max(offset, 0.22);', '']],
+  mode: [["      { id: 'lace', d: 0.98, f: sqPair(3, 2, 1) },", "      { id: 'lace', d: 0.98, f: sqPair(3, 2, 1) }, { id: 'added', d: 0.6, f: sqPair(4, 1, 1) },"]],
+  slow: [['const reach = 0.06 * span;', 'const reach = 0.06;']],
 };
 const mutateArg = process.argv.find(arg => arg.startsWith('--mutate'));
 const mutation = mutateArg ? (mutateArg.split('=')[1] || 'drift') : null;
@@ -260,6 +263,24 @@ const at = target => () => target;
   check(!wins(stiff, { drive: at(stiff.target) }), `${stiff.name}: a jump onto the pitch lands on the quiet branch`);
   check(!wins(stiff, { drive: frame => Math.max(stiff.target, stiff.target + 0.1 - frame * 0.004) }), `${stiff.name}: sliding down from above stays quiet`);
   check(wins(stiff, { drive: frame => Math.min(stiff.target, stiff.target - 0.1 + frame * 0.004) }), `${stiff.name}: sliding up from below catches the loud branch`);
+  // A drag on a slow page (several ticks a frame, the finger seen once a frame) catches as it does at one tick a frame:
+  // judged by its speed per tick. `frames` ticks a frame; the pitch goes from 0 to the plate's in `seconds`.
+  const slid = (seconds, frames) => {
+    const state = createPlate(stiff, 7), length = Math.round(seconds * 60);
+    let seen = 0;
+    for (let at = 0; at < length + 14; at += frames) {
+      const now = stiff.target * Math.min(1, at / length);
+      for (let i = 0; i < frames; i++) tick(state, now, i === 0 && now !== seen ? frames : 1);
+      seen = now;
+    }
+    return state.caught;
+  };
+  for (const seconds of [0.3, 0.5, 1]) for (let frames = 1; frames <= 7; frames++) check(slid(seconds, frames), `${stiff.name}: a ${seconds} s slide catches at ${frames} ticks a frame`);
+  for (let frames = 1; frames <= 7; frames++) check(!slid(0.1, frames), `${stiff.name}: a 0.1 s flick does not catch at ${frames} ticks a frame`);
+  // A press (span 1) is a jump however long the pitch had stood still before it.
+  const press = createPlate(stiff, 7);
+  for (let i = 0; i < 200; i++) tick(press, i < 120 ? stiff.target - 0.09 : stiff.target);
+  check(!press.caught, `${stiff.name}: a press 0.09 up the rail after two seconds is still a jump`);
   const powder = byIdea('powder');
   const dusted = play(powder, seeds[0], { drive: at(powder.target) });
   check(dusted.won && dusted.powderMatch > 0.8 && dusted.saltMatch > 0.8, `${powder.name}: salt on the still lines and powder on the loudest places (${dusted.saltMatch.toFixed(2)}, ${dusted.powderMatch.toFixed(2)})`);
@@ -431,6 +452,23 @@ for (const spec of MODAL.filter(spec => spec.handle)) {
 
 // The daily figure: the same for everyone on a day, different across days, and always printable.
 check(dailySpec('2026-11-24').mode === dailySpec('2026-11-24').mode && dailySpec('2026-11-24').seed === dailySpec('2026-11-24').seed, 'one daily figure per date');
+// What a day's plate does is pinned, not only its pitch: every figure of a shape sounds a little on every plate of that shape,
+// so a figure added to SHAPES would change days people have played. If this fails for that reason, date the new figure
+// (modeList and turnsFor in sim.js) instead of changing the pin. Days before and after TUNE_FROM, all four shapes.
+{
+  const pin = createHash('sha256'), shapes = new Set();
+  let printed = 0;
+  for (let n = 0; n < 32; n++) {
+    const day = new Date(Date.parse('2026-12-06') + n * 864e5).toISOString().slice(0, 10), spec = dailySpec(day), state = createPlate(spec, spec.seed);
+    shapes.add(spec.shape);
+    const off = spec.target > 0.5 ? spec.target - 0.13 : spec.target + 0.13;
+    for (let frame = 0; frame < 400 && !state.won; frame++) tick(state, frame < 60 ? off : spec.target);
+    if (state.won) printed++;
+    pin.update(JSON.stringify([day, spec.shape, spec.mode, state.frames, state.match, state.grains.map(grain => [grain.x, grain.y])]));
+  }
+  const digest = pin.digest('hex').slice(0, 16);
+  check(digest === '262585236f704aa7' && printed === 32 && shapes.size === 4, `the finished plates of 32 days are the pinned ones (${digest}, ${printed} printed, ${shapes.size} shapes)`);
+}
 const month = new Set(Array.from({ length: 30 }, (_, day) => { const spec = dailySpec(`2026-12-${String(day + 1).padStart(2, '0')}`); return spec.shape + spec.mode; }));
 check(month.size >= 12, `thirty days give ${month.size} different figures`);
 let dailyCleared = 0;
@@ -584,6 +622,16 @@ for (const shape of Object.keys(SHAPES)) {
   const six = { v: 1, last: '2026-12-31', run: 6, best: 6, days: 9 };
   check(streakAfter(six, '2026-12-20', '2026-12-31') === null, 'streak: an older ?date= leaves the record untouched');
   check(streakAfter(six, '2027-06-01', '2026-12-31') === null && streakAfter(six, '2027-01-01', '2026-12-31')?.run === 7, 'streak: a day more than one ahead of the clock is not credited, the next day is');
+}
+// The daily's one slot (streak.js): an older day finished late does not take a newer day's best and tries.
+{
+  const { dailyAfter } = await import('./streak.js');
+  const kept = { v: 1, day: '2026-12-31', best: 4.2, tries: 3 }, is = (value, want) => JSON.stringify(value) === JSON.stringify(want);
+  check(dailyAfter(kept, '2026-12-30', 2, '2026-12-31') === null && dailyAfter(kept, '2026-12-30', 2, '2026-12-30') === null, 'daily: an older day leaves the newer record as it is, also when that is one day ahead of the clock');
+  check(is(dailyAfter(kept, '2026-12-31', 5, '2027-01-01'), { v: 1, day: '2026-12-31', best: 4.2, tries: 4 }) && is(dailyAfter(kept, '2026-12-31', 3.9, '2026-12-31'), { v: 1, day: '2026-12-31', best: 3.9, tries: 4 }), 'daily: the same day keeps the faster time and counts the try');
+  check(is(dailyAfter(kept, '2027-01-01', 9, '2027-01-01'), { v: 1, day: '2027-01-01', best: 9, tries: 1 }) && is(dailyAfter({}, '2026-12-20', 9, '2026-12-31'), { v: 1, day: '2026-12-20', best: 9, tries: 1 }), 'daily: a newer day, or no record, starts a new one');
+  check(is(dailyAfter({ ...kept, day: '2027-06-01' }, '2026-12-31', 9, '2026-12-31'), { v: 1, day: '2026-12-31', best: 9, tries: 1 }) && dailyAfter({ ...kept, day: '2026-13-01' }, '2026-12-31', 9, '2026-12-31')?.best === 9, 'daily: a stored day far ahead of the clock, or no day at all, blocks nothing');
+  check(dailyAfter(kept, '2027-06-01', 2, '2026-12-31') === null, 'daily: a ?date= far ahead does not take today\'s record');
 }
 // The engraving cache is bounded: a long sitting of runs does not hold every figure it has drawn (review, 2026-12-22).
 {

@@ -23,6 +23,15 @@ export function streakAfter(saved, day, clock) {
   const run = record.last && day === dayAfter(record.last) ? record.run + 1 : 1;
   return { v: 1, last: day, run, best: Math.max(record.best, run), days: record.days + 1 };
 }
+// The daily's own record { day, best, tries } after a print of `day` in `seconds`, or null when it stays as it is. There is
+// one slot, so a print never replaces the record of a day that is still to be believed (a real day, at most one ahead of
+// the clock) when that day is newer, or when `day` itself is more than one day ahead of the clock (a ?date= in the future).
+export function dailyAfter(saved, day, seconds, clock) {
+  const same = saved?.day === day;
+  if (!same && realDay(saved?.day) && saved.day <= dayAfter(clock) && (saved.day > day || day > dayAfter(clock))) return null;
+  const best = same && Number.isFinite(saved.best) ? Math.min(saved.best, seconds) : seconds;
+  return { v: 1, day, best, tries: (same ? whole(saved.tries) : 0) + 1 };
+}
 // Days in a row as of `clock`: alive until a day has passed with no print.
 export function streakAlive(saved, clock) {
   const record = streakRead(saved, clock);
