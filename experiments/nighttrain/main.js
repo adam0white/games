@@ -64,7 +64,8 @@ const show = screens(['menu', 'options', 'game', 'end', 'roster', 'ride'], page 
   $('whistle').hidden = page !== 'ride' && page !== 'end';
   window.scrollTo(0, 0);
 });
-const endKeys = resultCard('end', () => screen !== 'end' ? null : $('forward').hidden ? $('retry') : $('forward'), { title: ['outcome'], text: ['report', 'lesson', 'award'] });
+// Enter takes Forward, or Retry after a loss. A won daily or last line names no next step, so its card stays as it is.
+const endKeys = resultCard('end', () => screen !== 'end' ? null : !$('forward').hidden ? $('forward') : $('rideEnd').hidden ? $('retry') : null, { title: ['outcome'], text: ['report', 'lesson', 'award'] });
 const motion = () => !auto && data.motion === 'full' && draw;
 const keyFor = s => s.setup.puzzle || s.setup.day || String(s.setup.level);
 const best = s => data.best[keyFor(s)] || 0;
