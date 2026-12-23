@@ -127,6 +127,178 @@ const nodeDigest = await (async () => {
   return out.join(' ');
 })();
 
+// ---------- round two of 2026-12-22 (named steps; ROUND2=1 runs only these). Each step has its own context, and all of
+// them run even when one fails, so one run names every failure.
+async function roundTwo(browser, name, errors) {
+  const failed = [];
+  const step = async (what, body) => { try { await body(); console.log(`${name}: ok '${what}'`); } catch (e) { failed.push(what); console.log(`${name}: FAIL '${what}': ${e.message}`); } };
+  const phone = async (body, { width = 360, height = 740, init, arg, reducedMotion } = {}) => {
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, ...(reducedMotion ? { reducedMotion } : {}) });
+    try {
+      await answerLab(ctx, base); await allowLocalSend(ctx);
+      if (init) await ctx.addInitScript(init, arg);
+      const p = await ctx.newPage();
+      p.on('pageerror', e => errors.push(`pageerror (round two): ${e.message}`));
+      await body(p, async (more = '') => { await p.goto(withAgent(`${base}/small/wild-pour/?seed=3${more}`)); await until(p, () => window.pourState?.().screen === 'menu', 'round-two menu'); });
+    } finally { await ctx.close(); }
+  };
+  const get = (p, key) => p.evaluate(k => localStorage.getItem(k), key);
+  const toMenu = async p => { await p.tap('#pause'); await p.tap('#quit'); };
+
+  // 'forecast': a drop below the rim is in the glass already, so the line never counts it again.
+  await step('forecast', async () => {
+    const { create, step: tick, forecast, LEVELS } = await import('./sim.js');
+    const one = create(1, 1); for (let i = 0; i < 388; i++) tick(one, i < 338 ? 2.4 : 0);
+    assert.deepEqual([one.glass.n, one.flying, one.flow], [43, 0, 0], 'the reported pour: 43 in the glass and nothing falling');
+    assert.equal(forecast(one), 43, 'and the line says 43');
+    const honey = create(6, 1); for (let i = 0; i < 180; i++) tick(honey, 1.9); // still pouring: the lag term counts in full
+    assert.deepEqual([honey.glass.n, honey.flying], [3, 2], 'honey: three drops in the glass and two falling');
+    assert.ok(Math.abs(forecast(honey) - 6.3958) < 1e-3, `and 1.396 still to come from the jug (the line says ${forecast(honey).toFixed(3)}, not 6.396)`);
+    let most = 0;
+    for (let n = 1; n <= LEVELS; n++) for (let seed = 1; seed <= 6; seed++) {
+      const s = create(n, seed);
+      for (let i = 0; i < 2400 && !s.over; i++) { tick(s, i % 260 < 200 ? 1.9 : 0); most = Math.max(most, forecast(s) - s.glass.n - s.flying - s.flow * s.liq.lag); }
+    }
+    assert.ok(most < 1e-9, `the line never holds more than the glass, the falling drops and the lag (${most.toFixed(2)} over)`);
+  });
+
+  // 'tilt kept': on at the first reading as always; switched off it says so and stays off; the button is the way back.
+  for (const lang of ['en', 'tr']) await step(`tilt kept (${lang})`, () => phone(async (p, open) => {
+    const lean = () => p.evaluate(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 0, gamma: 40 })));
+    const on = () => p.evaluate(() => ({ tilting: window.pourState(false).tilting, lit: document.getElementById('tilt').classList.contains('on'), pressed: document.getElementById('tilt').getAttribute('aria-pressed') }));
+    const play = async () => { await open(`&hint=0&lang=${lang}`); await p.tap('#play'); await sleep(100); assert.equal(await p.locator('#tilt').isVisible(), false, 'no tilt button before the sensor speaks'); await lean(); assert.ok(await p.locator('#tilt').isVisible(), 'the tilt button shows at the first reading'); };
+    await play();
+    assert.deepEqual(await on(), { tilting: true, lit: true, pressed: 'true' }, 'the first reading turns tilt on, as always');
+    assert.equal(await get(p, 'wild-pour:set:tilt'), null, 'and stores no choice');
+    await until(p, () => window.pourState(false).angle > 0.8, 'the lean tips the jug');
+    await p.tap('#tilt');
+    assert.deepEqual(await on(), { tilting: false, lit: false, pressed: 'false' }, 'the button turns it off');
+    assert.match(await p.locator('#banner').innerText(), lang === 'en' ? /off and stays off/ : /kapandı, böyle kalır/, 'and says that it stays off');
+    await sleep(400); await p.screenshot({ path: join(SHOTS, `${name}-9-tilt-off-${lang}.png`) });
+    await play();
+    await sleep(400);
+    assert.deepEqual(await on(), { tilting: false, lit: false, pressed: 'false' }, 'it is still off after a reload');
+    assert.equal((await state(p)).angle, 0, 'and a lean tips nothing');
+    await p.tap('#tilt');
+    assert.deepEqual(await on(), { tilting: true, lit: true, pressed: 'true' }, 'the button turns it on again');
+    assert.match(await p.locator('#banner').innerText(), lang === 'en' ? /Tilting is on/ : /Eğerek dökme açık/);
+    await play();
+    assert.equal((await on()).tilting, true, 'and that is kept too');
+    await toMenu(p); await p.tap('#menu summary'); await p.tap('#options [data-setting="tilt"] [data-value="off"]');
+    assert.equal((await on()).tilting, false, 'the menu option works at once');
+  }, { init: () => { DeviceOrientationEvent.requestPermission = async () => 'granted'; } }));
+
+  // 'tilt, two tabs': a choice stored by another tab never leaves this tab's button stuck.
+  await step('tilt, two tabs', () => phone(async (p, open) => {
+    const ready = async q => { await q.bringToFront(); await q.evaluate(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 0, gamma: 40 }))); };
+    const press = async q => { await q.bringToFront(); if (await q.locator('#resume').isVisible()) await q.tap('#resume'); await q.tap('#tilt'); return q.evaluate(() => [window.pourState(false).tilting, document.getElementById('tilt').getAttribute('aria-pressed'), localStorage.getItem('wild-pour:set:tilt'), document.getElementById('banner').textContent]); };
+    const OFF = [false, 'false', 'off', 'Tilting is off and stays off. The phone button turns it back on.'], ON = [true, 'true', 'auto', 'Tilting is on: tip the phone to pour.'];
+    const pair = async () => {
+      await open('&hint=0'); await p.tap('#play'); await ready(p);
+      const q = await p.context().newPage(); q.on('pageerror', e => errors.push(`pageerror (second tab): ${e.message}`));
+      await q.goto(withAgent(`${base}/small/wild-pour/?seed=3&hint=0`)); await until(q, () => window.pourState?.().screen === 'menu', 'the second tab'); await q.tap('#play'); await ready(q);
+      return q;
+    };
+    let q = await pair();
+    assert.deepEqual(await press(q), OFF, 'the second tab turns tilt off');
+    assert.deepEqual(await press(p), OFF, 'and so does the first tab, on the first tap');
+    assert.deepEqual(await press(p), ON, 'the next tap turns it on');
+    await press(p); await q.close(); q = await pair(); // both start with off stored
+    assert.deepEqual(await press(q), ON, 'the second tab turns tilt on');
+    assert.deepEqual(await press(p), ON, 'and so does the first tab, on the first tap');
+    await q.close(); q = await pair(); // both start with on stored; the first tab makes no choice of its own
+    assert.deepEqual(await press(q), OFF, 'the second tab turns tilt off again');
+    await p.bringToFront(); if (await p.locator('#resume').isVisible()) await p.tap('#resume');
+    await toMenu(p); await p.tap('#play');
+    assert.equal(await p.evaluate(() => window.pourState(false).tilting), false, "the first tab's next pour goes by what is stored");
+  }, { init: () => { DeviceOrientationEvent.requestPermission = async () => 'granted'; } }));
+
+  // 'tilt not stored': the banner promises "stays off" only when the choice was written.
+  for (const lang of ['en', 'tr']) await step(`tilt not stored (${lang})`, () => phone(async (p, open) => {
+    await open(`&hint=0&lang=${lang}`); await p.tap('#play');
+    await p.evaluate(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 0, gamma: 40 })));
+    await p.tap('#tilt');
+    assert.equal(await p.evaluate(() => window.pourState(false).tilting), false, 'the button turns it off');
+    assert.equal(await get(p, 'wild-pour:set:tilt'), null, 'nothing was stored');
+    assert.equal(await p.locator('#banner').innerText(), lang === 'en' ? 'Tilting is off for now. The phone button turns it back on.' : 'Eğerek dökme şimdilik kapalı. Telefon düğmesi yeniden açar.');
+    await sleep(400); await p.screenshot({ path: join(SHOTS, `${name}-9-tilt-not-stored-${lang}.png`) });
+  }, { init: () => {
+    DeviceOrientationEvent.requestPermission = async () => 'granted';
+    const put = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) { if (key.startsWith('wild-pour:set:')) throw new DOMException('full', 'QuotaExceededError'); return put.call(this, key, value); };
+  } }));
+
+  // 'still hand': with reduced motion the hand stands still and says the move in the page's language.
+  for (const lang of ['en', 'tr']) await step(`still hand (${lang})`, () => phone(async (p, open) => {
+    await open(`&lang=${lang}`); await p.tap('#play');
+    await until(p, () => !!document.querySelector('.kit-hint.on.still'), 'the still hand', 9000);
+    assert.equal(await p.locator('.kit-hint .label').innerText(), lang === 'en' ? 'Press, slide sideways and hold; let go to stop' : 'Bas, yana kaydır ve tut; durmak için bırak');
+    await p.screenshot({ path: join(SHOTS, `${name}-9-still-hand-${lang}.png`) });
+  }, { reducedMotion: 'reduce', init: () => localStorage.setItem('wild-pour:save', JSON.stringify({ v: 1, stars: [0, 0, 0, 0, 0, 0, 0, 0], sound: true, tries: 2 })) }));
+
+  // 'hand after no pour': a start that poured nothing does not use up the moving hand; a pour or a star does.
+  await step('hand after no pour', () => phone(async (p, open) => {
+    const shown = () => window.pourState(false).playing && !!document.querySelector('.kit-hint.on');
+    await open(); await p.tap('#play'); await toMenu(p);
+    assert.equal(JSON.parse(await get(p, 'wild-pour:save')).tries, 1, 'the start is counted, as always');
+    await open(); await p.tap('#play');
+    await until(p, shown, 'the hand after a start with no pour', 9000);
+    await p.keyboard.down('ArrowRight'); await until(p, () => window.pourState(false).inJug < 80, 'a drop leaves the jug'); await p.keyboard.up('ArrowRight');
+    assert.equal(await get(p, 'wild-pour:hint'), '1', 'the first drop ends the lesson');
+    const quiet = async what => { await open(); await p.tap('#play'); await until(p, () => window.pourState(false).t > 4, 'four seconds of play'); assert.equal(await p.locator('.kit-hint').count(), 0, what); };
+    await quiet('no hand once the player has poured');
+    await p.evaluate(() => { localStorage.removeItem('wild-pour:hint'); localStorage.setItem('wild-pour:save', JSON.stringify({ v: 1, stars: [1, 0, 0, 0, 0, 0, 0, 0], sound: true, tries: 3 })); });
+    await quiet('no hand for a player with a star');
+  }));
+
+  // 'vibration': with the sound by default; on and off hold whatever the sound is; reduced motion never buzzes.
+  const buzzes = async (p, open, value, sound) => {
+    await p.evaluate(([value, sound]) => {
+      localStorage.setItem('wild-pour:save', JSON.stringify({ v: 1, stars: [1, 0, 0, 0, 0, 0, 0, 0], sound, tries: 3 }));
+      if (value) localStorage.setItem('wild-pour:set:vibration', value); else localStorage.removeItem('wild-pour:set:vibration');
+    }, [value, sound]);
+    await open('&level=1'); await p.tap('#play');
+    await p.evaluate(() => { const c = document.getElementById('c'); for (const [type, x] of [['pointerdown', innerWidth * .9], ['pointermove', 1]]) c.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: 'touch', clientX: x, clientY: 400, bubbles: true })); });
+    await until(p, () => { const s = window.pourState(false); return s.inGlass > s.target; }, 'a glass past the line', 20000);
+    return p.evaluate(() => window.__buzz.length);
+  };
+  const init = () => { window.__buzz = []; Object.defineProperty(Navigator.prototype, 'vibrate', { configurable: true, value: p => { window.__buzz.push(p); return true; } }); };
+  await step('vibration', () => phone(async (p, open) => {
+    await open();
+    const seen = {};
+    for (const [value, sound] of [[null, true], [null, false], ['on', false], ['off', true]]) seen[`${value ?? 'default'}, sound ${sound ? 'on' : 'off'}`] = await buzzes(p, open, value, sound) > 0;
+    assert.deepEqual(seen, { 'default, sound on': true, 'default, sound off': false, 'on, sound off': true, 'off, sound on': false });
+  }, { init }));
+  await step('vibration, reduced motion', () => phone(async (p, open) => { await open(); assert.equal(await buzzes(p, open, 'on', true), 0); }, { init, reducedMotion: 'reduce' }));
+
+  // 'wall sign': the stars and the numbers of a row never meet, on an upright phone, a short one and one on its side.
+  await step('wall sign', async () => {
+    const bad = [];
+    for (const [width, height] of [[740, 360], [568, 320], [320, 480], [360, 740]]) await phone(async (p, open) => {
+      for (const lang of ['en', 'tr']) for (const n of [1, 7]) {
+        await open(`&hint=0&lang=${lang}&level=${n}`); await p.tap('#play'); await sleep(450);
+        const { sign } = await state(p);
+        if (n === 1) await p.screenshot({ path: join(SHOTS, `${name}-9-sign-${width}x${height}-${lang}.png`) });
+        const clear = sign.x > sign.glassRight || sign.y + sign.h < sign.rim;
+        if (!(sign.gap >= 3 && sign.x + sign.w * 1.02 <= width && sign.y + sign.h < sign.floor && clear)) bad.push(`${width}x${height} ${lang} level ${n}: ${JSON.stringify(sign)}`);
+      }
+    }, { width, height, init: () => localStorage.setItem('wild-pour:save', JSON.stringify({ v: 1, stars: [1, 1, 1, 1, 1, 1, 0, 0], sound: true, tries: 9 })) });
+    assert.deepEqual(bad, []);
+  });
+
+  // 'options open': with Level options open, every button is a full touch target inside the card and can be scrolled to.
+  await step('options open', () => phone(async (p, open) => {
+    for (const lang of ['en', 'tr']) {
+      await open(`&lang=${lang}`); await p.tap('#menu summary');
+      const rows = await p.evaluate(() => [...document.querySelectorAll('#options button')].map(b => { b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(), c = document.querySelector('#menu .card').getBoundingClientRect(); return { id: b.parentElement.dataset.setting + ':' + b.dataset.value, box: [r.left, r.top, r.right, r.bottom, b.scrollWidth, b.clientWidth, c.left, c.right].map(Math.round).join(' '), ok: r.width >= 48 && r.height >= 48 && r.left >= c.left && r.right <= c.right && r.top > -1 && r.bottom < innerHeight + 1 && b.scrollWidth <= b.clientWidth + 1 }; }));
+      await p.screenshot({ path: join(SHOTS, `${name}-9-options-${lang}.png`) });
+      assert.equal(rows.length, 13, 'six options');
+      assert.deepEqual(rows.filter(r => !r.ok), [], `${lang}: every option button fits`);
+    }
+  }, { height: 640 }));
+  assert.deepEqual(failed, [], 'round two: every step passes');
+}
+
 async function run(name) {
   const [type, device] = PHONES[name];
   const headed = process.env.HEADED === '1';
@@ -137,6 +309,7 @@ async function run(name) {
   let browser;
   try {
   browser = await type.launch({ headless: !headed });
+  if (process.env.ROUND2) { const errors = []; await roundTwo(browser, name, errors); assert.deepEqual(errors, [], 'no page errors'); console.log(`${name}: ok (round two only)`); return; }
   const ctx = await browser.newContext({ ...device });
   // The lab endpoint is answered here, so no check reaches the real one; records are marked as agent runs.
   const lab = await answerLab(ctx, base);
@@ -524,7 +697,7 @@ async function run(name) {
     const stored = key => page.evaluate(k => localStorage.getItem(k), key);
     const home = `${base}/small/wild-pour/?seed=3&lang=en`;
     const menu = async url => { await page.goto(url); await until(page, () => window.pourState?.().screen === 'menu', 'menu open'); await readyRenderer(page, name, headed); };
-    const option = async value => { if (!(await page.locator('#menu details[open]').count())) await tap('Open Level options', '#menu summary'); await tap(`Set ${value}`, `#options [data-value="${value}"]`); };
+    const option = async value => { if (!(await page.locator('#menu details[open]').count())) await tap('Open Level options', '#menu summary'); await tap(`Set ${value}`, `#options ${/^(on|off)$/.test(value) ? '[data-setting="byEar"] ' : ''}[data-value="${value}"]`); };
     await page.evaluate(() => { localStorage.setItem('wild-pour:save', JSON.stringify({ v: 1, stars: [1, 1, 1, 1, 1, 1, 1, 1], sound: true, tries: 40 })); localStorage.removeItem('wild-pour:set:levelTap'); localStorage.removeItem('wild-pour:set:clockStart'); });
 
     // 'spill row': the row never says "0" while the pour is still alive; at none left it says what the next spill does.
@@ -798,7 +971,7 @@ async function run(name) {
     // 'no audio': by ear with no audio context shows the glass and says sound is needed.
     await p.evaluate(() => sessionStorage.setItem('no-audio', '1'));
     await open(p, '&level=1');
-    await p.tap('#menu summary'); await p.tap('#options [data-value="on"]');
+    await p.tap('#menu summary'); await p.tap('#options [data-setting="byEar"] [data-value="on"]');
     await p.tap('#levels button:first-child'); await p.tap('#play');
     assert.equal((await state(p)).mug, false, 'without confirmed sound the glass shows from the first frame');
     await p.evaluate(() => { window.__mug = false; const watch = () => { const st = window.pourState(false); if (st.mug) window.__mug = true; if (st.byEar) requestAnimationFrame(watch); }; watch(); });
@@ -816,6 +989,7 @@ async function run(name) {
     assert.match(await p.locator('.kit-keys').first().innerText(), /Up pours more, Down less/, 'the key line names Up and Down once Steady pour is chosen');
     await ctx.close();
   }
+  await roundTwo(browser, name, errors);
   assert.deepEqual(errors, [], 'no page or console errors');
   console.log(`${name}: ok`);
   } finally { try { await browser?.close(); } finally { awake?.kill(); } }

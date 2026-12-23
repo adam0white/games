@@ -1,6 +1,6 @@
 // Pour: the page. Drawing, input (finger, keys, and the phone's own tilt), sound, save, cards. Rules are in sim.js.
 import { create, step, band, starsFor, starsOff, starLimits, level, more, forecast, levelY, toWorld, jugAngle, jugSurface, JUG, FLOOR, LEVELS, MORE, MAX_TILT, DT, SPOUT, R } from './sim.js';
-import { readJson, writeJson as put } from '../../kit/save.js';
+import { read, readJson, writeJson as put } from '../../kit/save.js';
 import { settings } from '../../kit/settings.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl, slowPace } from '../../kit/pause.js';
@@ -202,8 +202,13 @@ const options = settings('wild-pour', {
   // and when the stream stops the mug is tapped (its note now) and a bell answers (the note at the line). Levels only,
   // never the daily, and only with the sound on. The rules and the stars are the same.
   'byEar': { values: ['off', 'on'], def: 'off' },
+  // The phone's own tilt (2026-12-22). auto: as always, it pours from the sensor's first reading. off: it stays off on
+  // later visits too. The tilt button in play sets the same choice, and shows either way once the sensor has spoken.
+  'tilt': { values: ['auto', 'off'], def: 'auto' },
+  // withSound: as always, the phone buzzes only while the sound is on. on and off: whatever the sound is.
+  'vibration': { values: ['withSound', 'on', 'off'], def: 'withSound' },
 }, { rec });
-options.panel($('options'), { label: t, name: (_, value) => t(value), onChange: () => keyTip.update() });
+const drawOptions = options.panel($('options'), { label: t, name: (_, value) => t(value), onChange: id => { keyTip.update(); if (id === 'tilt') tiltChoice(); } });
 // playZoom's document handler treats summary as a non-control and cancels its
 // native click within 350 ms of a level tap. Keep this touchend on the disclosure.
 $('menu').querySelector('summary').addEventListener('touchend', e => e.stopPropagation(), { passive: true });
@@ -287,6 +292,7 @@ function start(n, challenge = null) {
   tryNo = 0; tryCounted = false; firstPerfect = false;
   const seed = daily ? daily.seed : query.has('seed') ? +query.get('seed') : save.tries * 101 + n;
   s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle, shelf2: n > LEVELS }); finger = null; keyDown = keyMore = keyLess = false; keyTilt = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0; closedAt = null;
+  tiltChoice(); // another tab may have stored a choice since the last pour; one made in this tab still wins
   const prefs = options.snapshot();
   if (daily) prefs.clockStart = 'onOpen'; // keep the daily clock and record the rule actually played
   waitForTilt = prefs.clockStart === 'onTilt'; keySteady = prefs.keyPour === 'steady';
@@ -326,7 +332,7 @@ function askSensor() {
   if (!D || sensor !== null) return;
   const listen = () => addEventListener('deviceorientation', e => {
     if (e.gamma == null) return;
-    if (sensor === null) { sensor = 0; useSensor = true; $('tilt').classList.add('on'); if (mode === 'play') $('tilt').style.display = 'grid'; }
+    if (sensor === null) { sensor = 0; tiltChoice(); if (mode === 'play') $('tilt').style.display = 'grid'; }
     sensor = e.gamma;
   });
   try {
@@ -334,7 +340,14 @@ function askSensor() {
     else listen();
   } catch {}
 }
-$('tilt').addEventListener('click', () => { useSensor = !useSensor; $('tilt').classList.toggle('on', useSensor); tone(useSensor ? 700 : 400, 0.08, 0.06); });
+// The choice is kept (setting 'tilt'), so the button says what it did, and that it stays off only when storage took it.
+// options.set() tells nobody when another tab already stored the same value, so the button applies the choice itself.
+function tiltChoice() { useSensor = sensor !== null && options.get('tilt') !== 'off'; $('tilt').classList.toggle('on', useSensor); $('tilt').setAttribute('aria-pressed', String(useSensor)); }
+$('tilt').addEventListener('click', () => {
+  options.set('tilt', useSensor ? 'off' : 'auto'); tiltChoice(); drawOptions();
+  banner(t(useSensor ? 'tiltNowOn' : read('wild-pour:set:tilt') === 'off' ? 'tiltNowOff' : 'tiltOffHere'), 4200);
+  tone(useSensor ? 700 : 400, 0.08, 0.06);
+});
 
 // ---------- finger: slide sideways to tip the jug; let go to stand it up.
 // After a lost pour, one tap anywhere pours again.
@@ -409,7 +422,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Haptics where the phone has them (Android browsers; iOS Safari ignores it).
-const buzz = pattern => { if (!calm && save.sound) try { navigator.vibrate?.(pattern); } catch {} };
+const buzz = pattern => { const v = options.get('vibration'); if (!calm && (v === 'on' || (v === 'withSound' && save.sound))) try { navigator.vibrate?.(pattern); } catch {} };
 let heading = 'low', told = false;
 const SEEN_KEY = 'wild-pour:forecast-seen';
 function react() {
@@ -692,9 +705,13 @@ function drawGlassBack(st, gl) {
 const ZONE = { 1: '#ffffff', 2: '#ffd23f', 3: '#57b02c' };
 // The sign on the wall: the band drawn large, with the stars each part earns and how many drops off the line that is.
 // It hangs right of the jug's turn, where the wall was bare (playtest: "top 380 px empty"), and never moves.
+// On a short screen (a phone on its side) the world is small and the sign's text is not, so the stars ran into the
+// numbers: there the sign keeps a readable size and hangs on the bare wall beside the world, under the banner.
+let signBox = null; // where it hangs and the narrowest gap between a row's stars and its numbers, for the check
 function drawSign(st) {
   const [three, two, one] = starLimits(st.L.band);
-  const x = X(57), y = Y(16), w = 41 * k, h = 38 * k, u = k, f = Math.max(10, Math.min(15, 3.1 * k));
+  const u = Math.max(k, Math.min(2.9, (W - 8 - X(57)) / 41)), w = 41 * u, h = 38 * u, grown = u > k;
+  const x = grown ? Math.max(X(57), Math.min(X(100) + 8, W - 8 - w)) : X(57), y = grown ? Math.max(Y(16), Math.min(top + 168, Y(FLOOR) - h - 6)) : Y(16), f = Math.max(10, Math.min(15, 3.1 * u));
   g.save();
   g.translate(x + w / 2, y); g.rotate(calm ? 0 : -0.02); g.translate(-w / 2, 0);
   g.fillStyle = '#00000022'; g.fillRect(1.2 * u, 1.4 * u, w, h);
@@ -713,16 +730,19 @@ function drawSign(st) {
   if (one > two) rows.push([1, span(two + 1, one)]);
   g.font = `bold ${f}px system-ui`; g.textBaseline = 'middle'; g.textAlign = 'left';
   const kx = sx + sw + 3.5 * u, rowH = sh / 3;
+  let gap = Infinity;
   rows.forEach(([zone, text], i) => {
     const ry = sy + rowH * (i + 0.5);
     g.fillStyle = zone === 1 ? '#cfe3f1' : ZONE[zone]; g.lineWidth = Math.max(1, 0.35 * u);
     g.fillRect(kx, ry - 1.5 * u, 3 * u, 3 * u); g.strokeRect(kx, ry - 1.5 * u, 3 * u, 3 * u);
     g.fillStyle = '#b97a00'; g.fillText('★'.repeat(zone), kx + 4.5 * u, ry);
+    gap = Math.min(gap, w - 2.5 * u - g.measureText(text).width - (kx + 4.5 * u + g.measureText('★'.repeat(zone)).width));
     g.fillStyle = '#3b2a3f'; g.textAlign = 'right'; g.fillText(text, w - 2.5 * u, ry); g.textAlign = 'left';
   });
   g.font = `${Math.max(9, f - 2)}px system-ui`; g.textAlign = 'center'; g.fillStyle = '#3b2a3f';
   g.fillText(t('signCaption'), w / 2, h - 4.2 * u, w - 3 * u);
   g.restore();
+  signBox = { gap, x, y, w, h, floor: Y(FLOOR), glassRight: Math.max(...st.glasses.map(gl => X(gl.x + gl.w))), rim: Math.min(...st.glasses.map(gl => Y(gl.top))) };
 }
 // The liquid in a glass: a body up to the counted level, its wave on top, a meniscus that climbs each wall, foam for soda.
 function drawLiquidIn(st, gl, w, col, time) {
@@ -1085,7 +1105,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 // about ten drops and stops when the hand lifts (the old 'drag' swing asked for under 0.95 rad, where nothing runs; F7). It
 // retires only when the player's own input lets a drop go, not on a tap or a mouse hover (F8).
 const hintReach = Math.round(0.4 * Math.max(120, Math.min(W, 520) * 0.55));
-const help = hint(cv, { kind: 'tip', reach: hintReach, manual: true, key: 'wild-pour:hint', when: () => mode === 'play' && !paused && !!s && !s.over && !finger && !keyDown, played: save.tries > 0, bottom: () => Math.max(120, H - Y(100)) }); // in the gap between the jug and the glass, clear of the line
+const help = hint(cv, { kind: 'tip', label: t('hintTip'), reach: hintReach, manual: true, key: 'wild-pour:hint', when: () => mode === 'play' && !paused && !!s && !s.over && !finger && !keyDown, played: poured, bottom: () => Math.max(120, H - Y(100)) }); // in the gap between the jug and the glass, clear of the line; `played` asks for a star, not a try: a try is counted at the start, before anything is poured
 
 // ---------- for the phone check
 window.pourState = (details = true) => {
@@ -1093,7 +1113,7 @@ window.pourState = (details = true) => {
     screen: mode === 'play' && paused ? 'paused' : mode, level: lvl, playing: mode === 'play' && !paused, paused,
     over: !!s?.over, won: !!s?.won, why: s?.why ?? '', stars: s?.stars ?? 0, inGlass: s?.inGlass ?? 0, spilled: s?.spilled ?? 0, more: shelf.stars.slice(), owed: owed.slice(), byEar, mug: byEar && !earWait, bells, audio: snd.ctx?.state ?? 'none', idea2: s?.L.idea,
     inJug: s?.inJug ?? 0, flying: s?.flying ?? 0, angle: s?.angle ?? 0, t: s?.t ?? 0, target: s?.L.target ?? 0, saved: save.stars.slice(),
-    sensor: sensor !== null, seed: s?.seed, liquid: s?.L.liquid, idea: s?.L.idea, flow: s?.flow ?? 0, glasses: s ? s.glasses.map(gl => gl.n) : [],
+    sensor: sensor !== null, tilting: useSensor, sign: signBox, seed: s?.seed, liquid: s?.L.liquid, idea: s?.L.idea, flow: s?.flow ?? 0, glasses: s ? s.glasses.map(gl => gl.n) : [],
     foam: s ? Math.max(...s.glasses.map(gl => gl.foam)) : 0, band: s?.L.band ?? 0, v: 'a', forecast: s && forecastOn() ? forecast(s) : null,
     remaining: s ? Math.max(0, s.L.time - s.t) : 30, overAt, endShownAt,
     jugClearance: Y(SPOUT.y - REACH) - (top + 96),

@@ -341,15 +341,16 @@ function foam(s) {
   }
 }
 
+// Whether a drop is inside a glass: the one test count() uses, and forecast() too, so no drop is counted twice there.
+const inside = (q, g) => q.x > g.x - g.w && q.x < g.x + g.w && q.y > g.top;
 function count(s) {
   let fly = 0, sp = 0;
   const before = s.glass ? s.glass.n : 0, active = s.glass;
   for (const g of s.glasses) g.n = 0;
   for (const q of s.p) {
     if (q.st === 2) { sp++; continue; }
-    let inside = false;
-    for (const g of s.glasses) if (q.x > g.x - g.w && q.x < g.x + g.w && q.y > g.top) { g.n++; inside = true; break; }
-    if (!inside) fly++;
+    const g = s.glasses.find(g => inside(q, g));
+    if (g) g.n++; else fly++;
   }
   const lo = s.L.target - s.L.band, inG = active.n;
   if (inG > before && before < lo && inG >= lo) s.events.push('line');
@@ -362,8 +363,8 @@ function count(s) {
 // can lift in time; reading the state only, it changes nothing.
 export function forecast(s, g = s.glass) {
   let n = g.n;
-  for (const q of s.p) if (q.st === 1 && q.air && q.x > g.x - g.w - 2 && q.x < g.x + g.w + 2) n++;
-  if (g === s.glass) n += s.flow * s.liq.lag * 0.35; // measured: the jug stands up fast, so little more leaves
+  for (const q of s.p) if (q.st === 1 && q.air && !inside(q, g) && q.x > g.x - g.w - 2 && q.x < g.x + g.w + 2) n++; // a drop below the rim is in g.n already
+  if (g === s.glass) n += s.flow * s.liq.lag; // measured 2026-12-22, once no drop is counted twice (0.35 before)
   return n;
 }
 export function band(s) { return [s.L.target - s.L.band, s.L.target + s.L.band]; }
