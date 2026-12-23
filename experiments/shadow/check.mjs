@@ -4,11 +4,15 @@ import { ask, version } from '../kit/people/hf.js';
 import { briefing, situations, keyOf, pack, answer } from './people.js';
 import { HF, TABLE } from './answers.js';
 import { parse, start, step, run, solve, stars, happy, code, GO, WAIT, E, S, W } from './sim.js';
-import { careful, blind, careless, walker } from './bots.js';
+import { careful, blind, careless, walker, lightOnly, noTurn } from './bots.js';
 import { RULES, newWalk, door, offer, enter, burn, settle, way, rescue, canUndo, canHint, canSit, sit } from './walk.js';
 import { BEST } from './best.js';
 import { CHAPTERS, DAILY, DAILY_STEPS, WALK } from './rooms.js';
-import { dailyText } from './daily.js';
+import { dailyText, level } from './daily.js';
+import { hasPage, pageFault, pageIn, shelf } from './diary.js';
+import { PAGES } from './pages.js';
+import { LOOKS, PIECE, apart } from './looks.js';
+import { fnv1a } from '../kit/seed.js';
 import { mulberry32 } from '../kit/seed.js';
 import { ready, BUILD_CAP, isLost, wayOut, hintWay, nextGoal, pushes, mayEnd, missed, foresee, cleanSave, mergeSave, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
 import { tables, lineFor } from './words.js';
@@ -112,6 +116,68 @@ const later = CHAPTERS.slice(1).flat().map(t => parse(t));
 const laterBlind = later.filter(r => blind(r).won).length;
 console.log('Blind wins after the Bedroom:', laterBlind, 'of', later.length);
 assert.ok(laterBlind / later.length <= .2);
+
+// A player who knows only light ("she does not go into it"), not trust, her plan or patience. Reported, not asserted.
+console.log('Knows only the light rules, rooms won by chapter:', CHAPTERS.map(list => `${list.filter(t => lightOnly(parse(t)).won).length}/${list.length}`).join(' '));
+// "Your turn" is the answer in some rooms: without it the moves star is lost, or there is no way out inside the limit.
+{
+  const need = list => { const out = { star: 0, door: 0 }; for (const text of list) { const room = parse(text), { path, capped } = noTurn(room); assert.ok(!capped, text);
+    if (!path || path.length > room.par) out.star++; if (!path || path.length > room.limit) out.door++; } return out; };
+  const added = [3, 4].map(c => [2, 4, 6].map(i => CHAPTERS[c][i])), all = [3, 4].map(c => need(CHAPTERS[c])), before = [3, 4].map((c, k) => need(CHAPTERS[c].filter(t => !added[k].includes(t))));
+  const enough = ([living, kitchen]) => living.star >= 3 && living.door >= 2 && kitchen.star >= 3;
+  console.log('Rooms that need "Your turn" (for the star / to get out), Living room and Kitchen:', all.map(x => `${x.star}/${x.door}`).join(', '), 'before the six rooms:', before.map(x => `${x.star}/${x.door}`).join(', '));
+  assert.ok(enough(all)); assert.ok(!enough(before));      // known bad: the house without them
+  const lucky = room => { let n = 0; for (let seed = 1; seed <= 40; seed++) n += careless(room, seed).won; return n; };
+  const other = text => { const room = parse(text); return run(room, careful(room).path).trail.filter(s => s.last && (s.last.verdict !== 'assented' || s.last.asked === 'wish' || s.last.glare)).length; };
+  for (const text of added.flat()) { const room = parse(text), h = solve(room, start(room), step, 80000, s => happy(room, s)).path;
+    assert.equal(need([text]).door, 1); assert.ok(other(text) >= 2); assert.ok(h.length <= room.par - 1 + 8); assert.ok(!blind(room).won); assert.ok(lucky(room) <= 2); }
+  assert.ok(lucky(parse('KS/Dd;b2')) > 2);      // known bad: a room that luck wins
+  assert.ok(other(CHAPTERS[0][0]) < 2);
+}
+
+// Shade's diary: where the papers lie, and the words on them.
+{
+  const idOf = text => fnv1a(text).toString(36), house = new Map(CHAPTERS.flat().map(t => [idOf(t), t])), lists = CHAPTERS.map(l => l.map(t => ({ id: idOf(t) })));
+  let runs = 0, luck = 0, worst = 0;
+  const byLuck = (room, cell) => { let got = 0; for (let seed = 1; seed <= 200; seed++) { const rand = mulberry32(seed), t = [start(room)]; while (!t.at(-1).out) t.push(step(room, { ...t.at(-1), last: undefined }, rand() * 6 | 0)); got += t.at(-1).out === 'won' && hasPage(t, cell); } return got; };
+  assert.ok(byLuck(parse('KS/Dd;b2l9'), 1) >= 2);      // known bad: a small room
+  for (const [id, cell] of Object.entries(PAGES)) {
+    const text = house.get(id); assert.ok(text, 'a paper in no room: ' + id); const room = parse(text);
+    assert.equal(pageFault(room, cell), '', text);
+    // Hint, asked again before each move, never picks it up.
+    const trail = [start(room)]; while (!trail.at(-1).out) trail.push(step(room, { ...trail.at(-1), last: undefined }, hintWay(room, trail.at(-1), room.limit - trail.at(-1).t).path[0]));
+    assert.equal(trail.at(-1).out, 'won'); assert.ok(!hasPage(trail, cell), 'Hint finds the paper in ' + text);
+    assert.ok(hasPage(trail, room.sdoor));      // known bad: a square on Hint's way
+    const got = byLuck(room, cell);
+    assert.ok(got < 2, 'luck finds the paper in ' + text); runs += 200; luck += got; worst = Math.max(worst, got);
+    // Known bad: under her own moth, on her starting square, on a block.
+    for (const bad of [...room.wishes, room.shade, room.g.indexOf('#')]) if (bad >= 0) assert.notEqual(pageFault(room, bad), '');
+  }
+  // Known bad: a plain floor square that her best way crosses anyway.
+  { let tried = 0; for (const text of house.values()) { const room = parse(text), h = solve(room, start(room), step, 80000, s => happy(room, s)).path; for (const { s } of h ? run(room, h).trail : []) if (room.g[s] === '.') { assert.equal(pageFault(room, s), 'on the way that keeps her happy'); tried++; break; } } assert.ok(tried > 20); }
+  const count = shelf(lists, {}), sum = count.reduce((n, s) => n + s.all, 0);
+  assert.equal(sum, Object.keys(PAGES).length); assert.ok(sum >= 38);
+  for (const l of ['en', 'tr']) {
+    const words = count.map((_, c) => tables[l]['page' + c]); assert.deepEqual(words.map(w => w.length), count.map(s => s.all), 'papers and words do not match in ' + l);
+    const all = [...words.flat(), ...tables[l].pageEnd]; assert.equal(new Set(all).size, all.length); for (const w of all) assert.ok(w.length <= 135, w);
+  }
+  const first = lists[1].find(r => r.id in PAGES).id; assert.deepEqual([shelf(lists, { [first]: 1 })[1].got, pageIn(first, { [first]: 1 }), pageIn(first), pageIn('nowhere')], [1, -1, PAGES[first], -1]);
+  console.log('Diary:', sum, 'papers, by chapter', count.map(s => s.all).join(' ') + '. Random play gets one out in', luck, 'of', runs, 'runs, at most', worst, 'of 200 in one room');
+}
+
+// The colour sets: floors and blocks keep away from every piece and from each other, and two chapters never share a floor.
+{
+  const fault = ({ floor, wall }) => floor.some(f => Object.values(PIECE).some(p => apart(f, p) < 30)) || wall.some(w => Object.values(PIECE).some(p => apart(w, p) < 27)) || floor.some(f => wall.some(w => apart(f, w) < 26));
+  assert.equal(LOOKS.length, CHAPTERS.length); LOOKS.forEach((look, i) => assert.ok(!fault(look), 'colours of chapter ' + (i + 1)));
+  LOOKS.forEach((a, i) => LOOKS.slice(i + 1).forEach(b => { for (const x of a.floor) for (const y of b.floor) assert.ok(apart(x, y) >= 21); }));
+  assert.ok(fault({ floor: [0x3a4296, 0x4852ad], wall: [0xff7a6b, 0x4fd6c8, 0xffc857, 0xb58cff, 0x6fb7ff] }));      // known bad: the colours before this
+}
+// The word on the daily: each one is used for a fifth of the days or more, and it follows the shortest way.
+{
+  const n = { easy: 0, medium: 0, hard: 0 }; for (const text of DAILY) n[level(parse(text))]++;
+  console.log('Dailies by label:', n); for (const x of Object.values(n)) assert.ok(x >= DAILY.length / 5);
+  assert.deepEqual([9, 10, 12, 13].map(best => level({ par: best + 1 })), ['easy', 'medium', 'medium', 'hard']);
+}
 
 // 4. Lists players see: every daily and walk room has a way out; ids are unique.
 const ids = new Set(CHAPTERS.flat());
@@ -243,15 +309,16 @@ assert.ok(silent > 0);
 // 9. Two tabs: nothing either one won is lost, and stars are worked out again from their parts.
 {
   const tab = more => cleanSave({ v: 1, ...more }), r = (m, p, h, k) => ({ s: 1 + p + h, m, p: !!p, h: !!h, k: !!k });
-  const a = tab({ rooms: { x: r(5, 1, 0, 0), y: r(4, 0, 0, 1) }, days: { d1: { s: 1, m: 12 } }, walk: 5, stickers: ['moth'], medals: ['first'], draft: 'A', later: 7 });
-  const b = tab({ rooms: { x: r(7, 0, 1, 1), z: r(3, 1, 0, 1), two: r(3, 1, 0, 1) }, days: { d1: { s: 3, m: 8 }, d2: { s: 2, m: 9 } }, walk: 2, made: 1, stickers: ['lamp', 'moth'], draft: 'B' });
+  const a = tab({ rooms: { x: r(5, 1, 0, 0), y: r(4, 0, 0, 1) }, days: { d1: { s: 1, m: 12 } }, pages: { x: 1 }, walk: 5, stickers: ['moth'], medals: ['first'], draft: 'A', later: 7 });
+  const b = tab({ rooms: { x: r(7, 0, 1, 1), z: r(3, 1, 0, 1), two: r(3, 1, 0, 1) }, days: { d1: { s: 3, m: 8 }, d2: { s: 2, m: 9 } }, pages: { z: 1 }, walk: 2, made: 1, stickers: ['lamp', 'moth'], draft: 'B' });
   const both = mergeSave(a, b, id => (id === 'two' ? 2 : 3));
   assert.deepEqual(both.rooms.x, { s: 3, m: 5, p: true, h: true, k: true }); assert.deepEqual(Object.keys(both.rooms).sort(), ['two', 'x', 'y', 'z']);
   assert.deepEqual(both.days, { d1: { s: 1, m: 12 }, d2: { s: 2, m: 9 } });     // the first win of a day counts
   assert.deepEqual([both.walk, both.made, both.stickers, both.medals, both.draft, both.later], [5, 1, ['moth', 'lamp'], ['first'], 'A', 7]);
+  assert.deepEqual(both.pages, { x: 1, z: 1 }); assert.deepEqual(cleanSave({ v: 1, rooms: {} }).pages, {});      // a paper found in either tab; an old save has none
   assert.equal(mergeSave(a, b, () => 3, true).draft, 'B');
   assert.equal(mergeSave(tab({ rooms: { two: { s: 2, m: 3, p: true, h: true, k: true } } }), tab({ rooms: { two: r(3, 1, 0, 1) } }), () => 2).rooms.two.s, 2);
-  for (const bad of [null, 5, { v: 2 }, { v: 1, rooms: 3, stickers: {} }]) assert.deepEqual(cleanSave(bad), cleanSave(null));
+  for (const bad of [null, 5, { v: 2 }, { v: 1, rooms: 3, stickers: {}, pages: [1] }]) assert.deepEqual(cleanSave(bad), cleanSave(null));
 }
 
 // 10. The builder: a draft without a player or a door survives a reload; a smaller size gives its squares back.
@@ -276,4 +343,12 @@ await import('./page-check.mjs');
   const rings = () => { view.frame(.016); const out = []; scene.traverse(o => { if (o.visible && o.material?.color?.getHex() === 0xff4df0) out.push([o.position.x + 1.5, o.position.z + 1]); }); return out; };
   view.mark([1]); view.load(room); view.show(start(room), true); assert.deepEqual(rings(), []);
   view.mark([room.door, room.sdoor]); assert.deepEqual(rings(), [[3, 0], [3, 2]]); view.mark([6]); assert.deepEqual(rings(), [[2, 1]]); view.mark([]); assert.deepEqual(rings(), []);
+  // The paper: over the door in front of it, that door turned pale, gone when she has it, over the head when the child stands there.
+  const seen = () => { view.frame(.016); const o = { paper: [], slab: 0, floor: 0 }; scene.traverse(m => { if (!m.material) return;
+    if (m.material.color.getHex() === PIECE.paper && m.parent.parent.visible) o.paper.push({ y: m.parent.parent.position.y, x: m.parent.parent.position.x, over: !m.material.depthTest && m.renderOrder > 0 }); if (m.material.color.getHex() === PIECE.slab) o.slab = m.material.opacity; if (m.material.color.getHex() === LOOKS[3].floor[0]) o.floor++; }); return o; };
+  const wall = parse('K..S/..D./...d;b2'); view.load(wall, { look: 3, page: 2 }); view.show(start(wall), true); let o = seen();
+  assert.deepEqual([o.paper.length, o.paper[0].over, o.paper[0].x], [1, true, .5]); assert.ok(o.slab < .5); assert.ok(o.paper[0].y < .4); assert.ok(o.floor > 0);
+  view.show({ ...start(wall), k: 2 }, true); assert.ok(seen().paper[0].y > 1.2);
+  view.show(start(wall), true, true); o = seen(); assert.deepEqual([o.paper.length, o.slab], [0, 1]);
+  view.load(wall, { look: 3 }); view.show(start(wall), true); o = seen(); assert.deepEqual([o.paper.length, o.slab], [0, 1]);      // known bad for the pale door: no paper
 }

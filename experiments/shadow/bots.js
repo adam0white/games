@@ -1,6 +1,6 @@
 // Three ways to play a room, for the gate in check.mjs and the generator.
 import { mulberry32 } from '../kit/seed.js';
-import { ACTS, GO, start, step, blindStep, solve, code } from './sim.js';
+import { ACTS, GO, WAIT, lit, start, step, blindStep, solve, code } from './sim.js';
 import { newWalk, offer, enter, burn, settle, way, canUndo, canHint, canSit, sit, RULES } from './walk.js';
 import { cleanSave } from './play.js';
 
@@ -15,15 +15,15 @@ export function careful(room) {
 
 // Blind: treats her as an ordinary shadow. Plans the shortest way out for a
 // shadow that always copies, takes one step, looks, and plans again.
-const plans = new WeakMap();
-export function blind(room) {
+const plans = new Map([[blindStep, new WeakMap()], [lightStep, new WeakMap()]]);
+export function blind(room, model = blindStep) {
   let st = start(room);
   const path = [];
-  let memo = plans.get(room);
-  if (!memo) plans.set(room, memo = new Map());
+  let memo = plans.get(model).get(room);
+  if (!memo) plans.get(model).set(room, memo = new Map());
   while (!st.out) {
     const c = code(room, st);
-    if (!memo.has(c)) memo.set(c, solve(room, { ...st, last: undefined }, blindStep, 20000).path);
+    if (!memo.has(c)) memo.set(c, solve(room, { ...st, last: undefined }, model, 20000).path);
     const plan = memo.get(c);
     const act = plan ? plan[0] : 4;
     st = step(room, st, act);
@@ -32,6 +32,17 @@ export function blind(room) {
   }
   return { won: st.out === 'won', moves: st.t, st, path };
 }
+
+// Knows one more thing: light stops her like a wall. Nothing of trust, patience, her plans or "Your turn".
+function lightStep(room, st, act) {
+  const nx = blindStep(room, st, act);
+  if (nx.s === st.s || !lit(room, nx.s, nx.lamps, nx.t)) return nx;
+  return { ...nx, s: st.s, gate: st.gate, mir: st.mir, out: nx.k === room.door && st.s === room.sdoor ? 'won' : undefined };
+}
+export const lightOnly = room => blind(room, lightStep);
+
+// The shortest way out for a player who never presses "Your turn". capped: not known.
+export const noTurn = room => solve(room, start(room), (r, st, act) => step(r, st, act === GO ? WAIT : act));
 
 // Careless: any button.
 export function careless(room, seed) {

@@ -8,7 +8,7 @@ import { onControl } from '../kit/pause.js';
 import { playZoom } from '../kit/zoom.js';
 import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
-import { dailyText } from './daily.js';
+import { dailyText, dayIndex, level } from './daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { shareText, dayShare } from '../kit/share.js';
 import { sound, musicSwitch } from '../kit/audio.js';
@@ -19,6 +19,8 @@ import { newWalk, offer, enter, burn, settle, way, rescue, canUndo, canHint, can
 import { CHAPTERS, WALK } from './rooms.js';
 import { tables, lineFor } from './words.js';
 import { stage } from './view.js';
+import { LOOKS } from './looks.js';
+import { hasPage, pageIn, shelf } from './diary.js';
 
 const $ = id => document.getElementById(id);
 const text = (id, v) => { $(id).textContent = v; };
@@ -82,7 +84,7 @@ const today = () => askedDay(query.get('day'), utcDay());
 let view = null, screen = 'menu', from = 'menu';
 try { view = stage($('stage')); } catch (error) { console.error(error); warn('nogl'); }
 let shown = false;
-const show = screens(['menu', 'rooms', 'game', 'landing', 'end', 'book', 'build', 'options'], page => {
+const show = screens(['menu', 'rooms', 'game', 'landing', 'end', 'book', 'diary', 'build', 'options'], page => {
   const moved = page !== screen; if (moved) passing = '';
   screen = document.body.dataset.screen = page; window.scrollTo(0, 0); drawWarning();
   // Focus goes to the heading or the board, never to a button: Space and Enter belong to a focused button, and in a room they are moves.
@@ -90,7 +92,7 @@ const show = screens(['menu', 'rooms', 'game', 'landing', 'end', 'book', 'build'
   shown = true;
   if (page === 'game') requestAnimationFrame(() => view?.fit());
 });
-for (const b of document.querySelectorAll('.backBtn')) b.onclick = () => (from === 'game' && screen === 'options' ? (show('game'), draw(true)) : menu());
+for (const b of document.querySelectorAll('.backBtn')) b.onclick = () => (from === 'game' && screen === 'options' ? (show('game'), draw(true)) : screen === 'diary' && diaryFrom === 'end' ? show('end') : screen === 'diary' ? (drawBook(), show('book')) : menu());
 // Draw a list of buttons again and keep the keyboard on the one that was pressed.
 function keepFocus(ids, redraw) {
   const id = ids.find(x => $(x).contains(document.activeElement)), at = id ? [...$(id).querySelectorAll('button')].indexOf(document.activeElement) : -1;
@@ -107,7 +109,7 @@ function menu() {
   const [c, i] = nextUp(), fresh = !Object.keys(data.rooms).length;
   text('play', fresh ? t('play') : `${t('play')} · ${t('chapter' + c)} ${i + 1}`);
   const day = today();
-  text('toDaily', t('daily') + (data.days[day] ? ' ✓' : ''));
+  text('toDaily', `${t('daily')} · ${t(level(parse(dailyText(day))))}${data.days[day] ? ' ✓' : ''}`);
   text('totals', totalStars() ? t('total', { a: totalStars(), b: allStars }) + (data.walk ? ' · ' + t.count('walkBest', data.walk) : '') : '');
   from = 'menu'; show('menu');
 }
@@ -138,7 +140,9 @@ function drawRooms() {
       list.forEach((r, i) => {
         const b = document.createElement('button'), got = data.rooms[r.id]?.s || 0, s = document.createElement('small');
         b.textContent = i + 1; s.textContent = '★'.repeat(got) + '☆'.repeat(r.max - got); b.append(s);
-        b.setAttribute('aria-label', `${t('chapter' + c)} ${i + 1}, ${t.count('stars', got)}`);
+        const lies = pageIn(r.id) >= 0, have = !!data.pages[r.id];
+        if (lies) b.append(Object.assign(document.createElement('i'), { textContent: '📄', className: have ? '' : 'not' }));
+        b.setAttribute('aria-label', `${t('chapter' + c)} ${i + 1}, ${t.count('stars', got)}${lies ? ', ' + t(have ? 'pageHave' : 'pageMiss') : ''}`);
         b.onclick = () => playRoom(c, i);
         doors.append(b);
       });
@@ -149,22 +153,27 @@ function drawRooms() {
 }
 
 // ---- a room in play ----
-let game = null;     // { mode, room, id, trail, label, tip, intro, hint, hinted, undos, c, i, day, walk }
+let game = null;     // { mode, room, id, look, page, trail, label, tip, intro, hint, hinted, undos, c, i, day, walk }
 // game.hint: { st, cells, shown } for the state it was asked in. shown: the button it named, after the second press.
 const GOAL = { moth: 'goalMoth', gem: 'goalGem', lamp: 'goalLamp', gate: 'goalGate', mirror: 'goalMirror', push: 'goalPush', own: 'goalOwn', flee: 'goalFlee', doors: 'goalDoors' };
 const cur = () => game.trail[game.trail.length - 1];
 const free = () => ({ ...game.room, limit: 0 });
-const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '2/0': 'tipPlan', '3/0': 'tipSwitch', '4/0': 'tipGate', '5/0': 'tipBeam', '6/0': 'tipMirror' };
+const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '2/0': 'tipPlan', '3/0': 'tipSwitch', '3/2': 'tipTurn', '4/0': 'tipGate', '5/0': 'tipBeam', '6/0': 'tipMirror' };
 
 // The end card comes a second after the last move, so the doors can open. Undo, Restart, leaving or a new room calls it off.
 let ending = 0;
 function stopEnd() { clearTimeout(ending); ending = 0; }
 addEventListener('pagehide', () => { if (ending) finish(game, cur()); });      // a win is saved even when the page closes in that second
 function begin(g) {
-  stopEnd(); game = { trail: [start(g.room)], hinted: false, undos: 0, ...g };
+  stopEnd(); game = { trail: [start(g.room)], hinted: false, undos: 0, look: 0, ...g };
+  // A paper of her diary, unless it was found before. Until one is found, a room with no other tip explains it.
+  game.page = game.mode === 'rooms' ? pageIn(game.id, data.pages) : -1;
+  if (game.tip === 'tipPage') game.tip = '';
+  if (game.page >= 0 && !Object.keys(data.pages).length) game.tip ||= 'tipPage';
+  for (const [n, name] of ['--skyA', '--skyB'].entries()) $('board').style.setProperty(name, LOOKS[game.look].sky[n]);
   snd.unlock();
-  view?.load(game.room); if (view) { view.still = set.get('motion') === 'still'; view.hat = set.get('hat'); }
-  rec?.start({ ...set.snapshot(), ...music.snapshot(), mode: game.mode, room: game.id, label: game.label, bond: game.room.bond, ...(game.walk ? { n: game.walk.n, candle: game.walk.candle, offered: game.offered, sits: game.walk.sits } : {}),
+  view?.load(game.room, { look: game.look, page: game.page }); if (view) { view.still = set.get('motion') === 'still'; view.hat = set.get('hat'); }
+  rec?.start({ ...set.snapshot(), ...music.snapshot(), mode: game.mode, room: game.id, label: game.label, bond: game.room.bond, page: game.page >= 0, ...(game.walk ? { n: game.walk.n, candle: game.walk.candle, offered: game.offered, sits: game.walk.sits } : {}),
     ...(game.mode === 'build' || game.mode === 'friend' ? { text: game.room.text } : {}) });
   from = 'game'; show('game');
   say(game.intro || t(game.tip || 'goal'), 'tip');
@@ -172,11 +181,12 @@ function begin(g) {
 }
 function playRoom(c, i) {
   const r = chapters[c][i];
-  begin({ mode: 'rooms', room: parse(r.text), id: r.id, c, i, label: `${t('chapter' + c)} · ${t('roomN', { n: i + 1 })}`, tip: TIPS[`${c}/${i}`] });
+  begin({ mode: 'rooms', room: parse(r.text), id: r.id, c, i, look: c, label: `${t('chapter' + c)} · ${t('roomN', { n: i + 1 })}`, tip: TIPS[`${c}/${i}`] });
 }
+const roundOf = n => ((n % LOOKS.length) + LOOKS.length) % LOOKS.length;      // the daily and the walk go through all colour sets
 function playDaily() {
-  const day = today(), textOf = dailyText(day);
-  begin({ mode: 'daily', room: parse(textOf), id: idOf(textOf), day, label: t('dailyFor', { day: t.day(day) }) });
+  const day = today(), textOf = dailyText(day), room = parse(textOf);
+  begin({ mode: 'daily', room, id: idOf(textOf), day, look: roundOf(dayIndex(day)), label: `${t('dailyFor', { day: t.day(day) })} · ${t(level(room))}` });
 }
 function playMade(textOf, mode) {
   const { room } = ready(textOf, { cap: BUILD_CAP });
@@ -190,7 +200,7 @@ function startWalk() {
 }
 function walkRoom(walk, k) {
   const offered = walk.doors, { room, add } = enter(walk, k);
-  begin({ mode: 'walk', room, id: idOf(WALK[k]), walk, offered, label: t('walkRoom', { n: walk.n + 1 }), tip: 'walkIntro', intro: walk.n ? t('walkMore', { n: add }) : '' });
+  begin({ mode: 'walk', room, id: idOf(WALK[k]), walk, offered, look: roundOf(walk.n), label: t('walkRoom', { n: walk.n + 1 }), tip: 'walkIntro', intro: walk.n ? t('walkMore', { n: add }) : '' });
 }
 // Between two rooms: what is left, two doors, and a rest when her trust is low.
 function landing(walk, line) {
@@ -230,6 +240,8 @@ function draw(snap) {
   $('pat').innerHTML = '';
   if (st.pat < 4) $('pat').append(t('pat') + ' ', Object.assign(document.createElement('b'), { textContent: pips(st.pat, 3) }));
   $('pat').hidden = st.pat > 3; $('flip').hidden = !st.mir;
+  const held = hasPage(game.trail, game.page), sheet = $('page'); sheet.hidden = game.page < 0; sheet.className = held ? 'held' : '';
+  text('page', held ? '📄 ✓' : '📄'); sheet.setAttribute('aria-label', t(held ? 'pageHeld' : 'pageHere'));
   off($('undo'), game.trail.length < 2 || (walking && !canUndo(game.walk)));
   // The walk has no Restart. In a dead end the button becomes the way to the end card.
   $('restart').classList.toggle('gone', walking && !st.lost);
@@ -248,7 +260,7 @@ function draw(snap) {
     if (act === GO) off(b, st.pat > 3);      // no plan left: her turn would only cost a move
   }
   text('roomText', readRoom(room, st)); text('where', readTurn(room, st));
-  view?.show(st, snap);
+  view?.show(st, snap, held);
 }
 
 // ---- the room in words, for a screen reader ----
@@ -261,6 +273,7 @@ function readRoom(room, st) {
     let name = named(wish >= 0 && st.done >> wish & 1 ? 'floor' : NAME[c]);
     if (c !== '*' && lit(room, i, st.lamps, st.t)) name = t('srLit', { name });
     if (c === 'g' && st.gate) name = t('srOpen', { name });
+    if (i === game.page && !hasPage(game.trail, i)) name += ' + ' + t('pageHere');
     return name + (i === st.k ? ' + ' + named('you') : '') + (i === st.s ? ' + ' + named('shade') : '');
   }).join(', ') }));
   return rows.join(' ');
@@ -275,24 +288,29 @@ function act(a) {
   const g = game, before = cur(), st = step(g.mode === 'walk' ? free() : g.room, { ...before, last: undefined }, a);
   const gain = g.walk ? burn(g.walk, st) : 0;
   g.hint = null; g.trail.push(st); st.lost = before.lost;
-  const last = st.last, pushed = pushes(g.trail), key = lineFor(last, before, st, pushed > 0);
+  const last = st.last, pushed = pushes(g.trail), found = hasPage(g.trail, g.page) && !hasPage(g.trail.slice(0, -1), g.page), key = lineFor(last, before, st, pushed > 0) || (found ? 'gotPage' : null);
   rec?.event('move', { a, t: st.t, did: last.action, verdict: last.verdict, reason: last.reason, bond: st.bond, pat: st.pat });
   // The first sulk and the first push in the Bedroom each get one plain line after hers. A move with nothing to say clears the old line.
   const why = !st.bond && before.bond ? 'bondTip0' : last.pushed && pushed === 1 && g.c === 0 ? 'tipPush' : '';
-  say((key ? pick(key, st.t) : '') + (gain ? ' ' + t('walkGain', { n: gain }) : '') + (why ? ' ' + t(why) : ''), key ? 'her' : '');
+  // The child on the paper: nothing happens, so say who can take it.
+  const mine = st.k === g.page && before.k !== st.k && !hasPage(g.trail, g.page);
+  say((key ? pick(key, st.t) : '') + (mine ? (key ? ' ' : '') + t('tipPage') : '') + (gain ? ' ' + t('walkGain', { n: gain }) : '') + (why ? ' ' + t(why) : ''), key ? 'her' : '');
   if (last.got >= 0) { cue.got(); emote('♥'); }
+  else if (found) { cue.got(); emote('📄'); }
   else if (last.verdict === 'refused' || last.verdict === 'modified') { cue.no(); emote('✕'); }
   else if (last.verdict === 'deferred') { cue.own(); emote('!'); }
   else if (before.lamps !== st.lamps || before.gate !== st.gate) cue.click();
   else cue.step();
   draw();
   if (st.out) {
-    if (st.out === 'won') { cue.won(); say(pick('wonSay', st.t), 'her'); } else { cue.lost(); say(t('lost'), 'tip'); }
+    if (st.out === 'won') { cue.won(); say(waited(g) ? t('wonTurn') : pick('wonSay', st.t), 'her'); } else { cue.lost(); say(t('lost'), 'tip'); }
     stopEnd(); ending = setTimeout(finish, auto ? 0 : 1000, g, st);
     return;
   }
   watch();
 }
+// The first way out of a room that nobody leaves in time without "Your turn": places 3, 5 and 7 of the Living room and the Kitchen.
+const waited = g => g.mode === 'rooms' && !data.rooms[g.id] && [3, 4].includes(g.c) && [2, 4, 6].includes(g.i);
 // Looks for a way out after the move is drawn. In the walk it counts the candle, and the moths on the way.
 const wayWalk = (walk, st, opts) => way(game.room, st, walk, opts);
 function watch() {
@@ -343,6 +361,7 @@ function hint() {
 for (const b of document.querySelectorAll('#pad [data-act]')) b.onclick = () => act(+b.dataset.act);
 $('undo').onclick = undo; $('restart').onclick = () => (game?.mode === 'walk' ? endWalk() : restart()); $('hint').onclick = hint;
 $('bond').onclick = () => { if (!cur().out) say(t('bondTip' + cur().bond), 'tip'); };
+$('page').onclick = () => { if (!cur().out) say(t(hasPage(game.trail, game.page) ? 'pageHeld' : 'tipPage'), 'tip'); };
 $('pat').onclick = () => { if (!cur().out) say(t('rule4'), 'tip'); };
 $('leave').onclick = () => { if (cur().out) return finish(game, cur()); from = 'game'; drawOptions(); show('options'); };
 $('quit').onclick = () => { if (game.mode === 'walk') return endWalk(); stopEnd(); rec?.end('left', { t: cur().t }); game = null; menu(); };
@@ -370,7 +389,7 @@ $('board').addEventListener('pointerup', e => {
 // ---- the end of a room ----
 const STICKER = ['star', 'moth', 'gem', 'lamp', 'gate', 'light', 'mirror', 'attic'];
 const ICON = { moth: '🦋', gem: '💎', star: '⭐', lamp: '💡', gate: '🗝️', light: '🗼', mirror: '🪞', attic: '🏠', daily: '☀️', walk: '🕯️', build: '🧱',
-  first: '🌙', kind: '🤝', sharp: '🎯', floor: '🚪', house: '🏡', walk5: '👣', daily3: '📅', maker: '🛠️', none: '🚫', cap: '🧢', bow: '🎀', crown: '👑' };
+  diary: '📖', first: '🌙', kind: '🤝', sharp: '🎯', floor: '🚪', house: '🏡', walk5: '👣', daily3: '📅', maker: '🛠️', none: '🚫', cap: '🧢', bow: '🎀', crown: '👑' };
 function award(list, name, kind, out) { if (!list.includes(name)) { list.push(name); out.push(t(kind, { name: t((kind === 'sticker' ? 's_' : 'm_') + name) })); } }
 function prizes() {
   const out = [], rooms = Object.values(data.rooms);
@@ -380,6 +399,7 @@ function prizes() {
   chapters.forEach((list, c) => { if (list.some(r => data.rooms[r.id]?.h)) award(data.stickers, STICKER[c], 'sticker', out); });
   if (chapters.some((list, c) => solvedIn(c) === list.length)) award(data.medals, 'floor', 'medal', out);
   if (chapters.every((list, c) => solvedIn(c) === list.length)) award(data.medals, 'house', 'medal', out);
+  if (shelf(chapters, data.pages).every(s => s.got === s.all)) award(data.medals, 'diary', 'medal', out);
   const days = Object.keys(data.days).length;
   if (days) award(data.stickers, 'daily', 'sticker', out);
   if (days >= 3) award(data.medals, 'daily3', 'medal', out);
@@ -406,12 +426,15 @@ function finish(g, st, ended = false) {
     const rec0 = { m: Math.min(st.t, old?.m || 999), p: old?.p || (st.t <= room.par && !game.hinted), h: old?.h || isHappy, k: old?.k || !pushed };
     data.rooms[game.id] = { s: starsOf(rec0, room.hap === 0 ? 2 : 3), ...rec0 };   // stars add up over tries
   }
+  // The paper counts when she has it at the door. In each chapter the first one found is its first page.
+  const held = won && hasPage(game.trail, game.page);
+  if (held) data.pages[game.id] = 1;
   if (won && game.mode === 'daily' && !data.days[game.day]) data.days[game.day] = { s: n, m: st.t };
   if (won && game.mode === 'rooms') n = data.rooms[game.id].s;
   const news = [...(walk?.news || []), ...prizes()]; persist();
   for (const [h, need] of HATS) if (need > before && need <= totalStars()) news.push(t('hatNew', { name: t('hat_' + h) }));
   // The last won walk room has its own record already.
-  if (!(walk && st.out === 'won')) rec?.end(won ? 'won' : ended ? 'left' : 'lost', { t: st.t, stars: n, pushes: pushed, hinted: game.hinted, undos: game.undos, walk: walk?.n });
+  if (!(walk && st.out === 'won')) rec?.end(won ? 'won' : ended ? 'left' : 'lost', { t: st.t, stars: n, pushes: pushed, hinted: game.hinted, undos: game.undos, walk: walk?.n, page: held });
   text('outcome', walk ? t.count(ended ? 'walkOver' : 'walkEnd', walk.n) : t(won ? 'won' : 'lost'));
   const max = room.hap === 0 ? 2 : 3;
   text('starRow', walk ? '💨' : '★'.repeat(won ? n : 0) + '☆'.repeat(max - (won ? n : 0)));
@@ -419,6 +442,13 @@ function finish(g, st, ended = false) {
   if (won) [[true, t('star1')], [game.mode === 'rooms' ? data.rooms[game.id].p : st.t <= room.par && !game.hinted, t('star2', { n: room.par }) + (game.hinted ? ' · ' + t('noHint') : '')], [game.mode === 'rooms' ? data.rooms[game.id].h : isHappy, t('star3') + (miss && !(game.mode === 'rooms' && data.rooms[game.id].h) ? ' · ' + t(miss) : '')]].slice(0, max).forEach(([ok, label]) => {
     const li = document.createElement('li'); li.textContent = (ok ? '★ ' : '☆ ') + label; li.className = ok ? 'yes' : ''; list.append(li);
   });
+  if (won && game.page >= 0 && !held) list.append(Object.assign(document.createElement('li'), { textContent: '📄 ' + t('pageLeft') }));
+  $('pageCard').hidden = !held;
+  if (held) {
+    const all = shelf(chapters, data.pages), { got, all: of } = all[game.c], whole = all.every(s => s.got === s.all);
+    text('pageTitle', `📄 ${t('diary')} · ${t('chapter' + game.c)} ${got}/${of} ▸`); text('pageText', t('page' + game.c)[got - 1] + (whole ? ' ' + t('pageLast') : ''));
+    $('pageCard').onclick = () => openDiary('end', whole ? chapters.length : game.c);
+  }
   text('report', walk ? (walk.n > walk.record && walk.n >= data.walk ? t('walkNew') : t.count('walkBest', data.walk)) : !won ? t('lostWhy') : t.count('moves', st.t) + (fresh ? ' · ' + t('newBest') : '')
     + (first ? ' · ' + t('firstWin', { stars: t.count('stars', first.s), moves: t.count('moves', first.m) }) : ''));
   text('prizes', news.join(' · '));
@@ -437,7 +467,7 @@ function following() {
   if (i + 1 < chapters[c].length) return [c, i + 1];
   return c + 1 < chapters.length && isOpen(c + 1) ? [c + 1, 0] : null;
 }
-function again() { const g = game; begin({ mode: g.mode, room: g.room, id: g.id, c: g.c, i: g.i, day: g.day, label: g.label, tip: g.tip }); }
+function again() { const g = game; begin({ mode: g.mode, room: g.room, id: g.id, c: g.c, i: g.i, day: g.day, look: g.look, label: g.label, tip: g.tip }); }
 $('endMenu').onclick = menu;
 const dayCard = dayShare($('shareDay'), () => {
   const d = data.days[game?.day]; if (!d) return '';
@@ -451,13 +481,34 @@ function tile(icon, label, have, tag = 'div') {
 }
 function drawBook() {
   text('bookTotal', t('total', { a: totalStars(), b: allStars }));
+  const papers = shelf(chapters, data.pages), sum = k => papers.reduce((n, s) => n + s[k], 0); text('toDiary', `📖 ${t('diary')} · ${sum('got')}/${sum('all')}`);
   $('stickers').replaceChildren(...['moth', 'star', 'lamp', 'gate', 'light', 'mirror', 'attic', 'daily', 'walk', 'build', 'gem'].map(s => tile(ICON[s], t('s_' + s), data.stickers.includes(s))));
-  $('medals').replaceChildren(...['first', 'kind', 'sharp', 'floor', 'house', 'walk5', 'daily3', 'maker'].map(m => tile(ICON[m], t('m_' + m), data.medals.includes(m))));
+  $('medals').replaceChildren(...['first', 'kind', 'sharp', 'floor', 'house', 'walk5', 'daily3', 'maker', 'diary'].map(m => tile(ICON[m], t('m_' + m), data.medals.includes(m))));
   $('hats').replaceChildren(...HATS.map(([h, need]) => {
     const have = totalStars() >= need, b = tile(ICON[h], have ? t('hat_' + h) : t.count('stars', need), have, 'button');
     b.disabled = !have; b.setAttribute('aria-pressed', String(set.get('hat') === h));
     b.onclick = () => { set.set('hat', h); if (view) view.hat = h; keepFocus(['hats'], drawBook); };
     return b;
+  }));
+}
+
+// ---- her diary: a spread for each chapter, and one more for the last page ----
+const ART = ['🌙🛏️🧦', '🦋🚪👟', '💎🪜💎', '🛋️💡🍰', '🍪🧊🦋', '🗼🌊⛵', '👤🪞👤', '🦋✨🦋'];
+let spread = 0, diaryFrom = 'book';
+function openDiary(where, at) { diaryFrom = where; spread = at; drawDiary(); show('diary'); }
+$('toDiary').onclick = () => { const left = shelf(chapters, data.pages).findIndex(s => s.got < s.all); openDiary('book', left < 0 ? chapters.length : left); };
+$('spreadBack').onclick = () => { if (spread > 0) { spread--; drawDiary(); } };
+$('spreadNext').onclick = () => { if (spread < chapters.length) { spread++; drawDiary(); } };
+function drawDiary() {
+  const all = shelf(chapters, data.pages), end = spread === chapters.length, missing = all.reduce((n, s) => n + s.all - s.got, 0), { got = 0, all: of = 0, left = [] } = all[spread] || {};
+  off($('spreadBack'), spread === 0); $('spreadBack').setAttribute('aria-label', t('back')); off($('spreadNext'), end); $('spreadNext').setAttribute('aria-label', t('pageNext'));
+  text('spreadName', end ? t('lastPage') : `${t('chapter' + spread)} · ${got}/${of}`);
+  text('spreadArt', end ? (missing ? '' : '🌌') : got === of ? ART[spread] : '');
+  const lines = end ? (missing ? [] : t('pageEnd')) : t('page' + spread).slice(0, got);
+  $('spread').replaceChildren(...lines.map(line => Object.assign(document.createElement('p'), { textContent: line })));
+  text('spreadSay', end ? (missing ? t.count('pagesToGo', missing) : '') : !left.length ? '' : isOpen(spread) ? t('pagesIn') : t('pagesShut'));
+  $('spreadRooms').replaceChildren(...(end || !isOpen(spread) ? [] : left).map(i => {
+    const b = document.createElement('button'), c = spread; b.textContent = t('roomN', { n: i + 1 }); b.onclick = () => playRoom(c, i); return b;
   }));
 }
 

@@ -99,7 +99,7 @@ export async function open({ query = '', storage = new Map(), still = false, vie
     location:new URL('http://localhost/shadow/' + query), history:{ replaceState() {}, length:1 }, navigator:{ language:'en', languages:['en'] }, Date:PageDate,
     matchMedia:() => ({ matches:still, addEventListener() {} }), requestAnimationFrame:fn => frames.push(fn), scrollTo() {}, innerWidth:390, innerHeight:844,
     MutationObserver:class { observe() {} }, addEventListener:win.addEventListener.bind(win), removeEventListener:win.removeEventListener.bind(win),
-    fetch:async (_, o) => { sent.push(o); return { status:200, json:async () => ({}) }; }, fakeView:view ? { load:room => { self.room = room; }, show:st => { self.st = st; }, frame() {}, fit() {}, spot:() => [0, 0], cellAt:() => -1, mark:cells => { self.marked = [...cells]; } } : null,
+    fetch:async (_, o) => { sent.push(o); return { status:200, json:async () => ({}) }; }, fakeView:view ? { load:(room, more = {}) => { self.room = room; self.look = more.look; self.page = more.page; }, show:(st, snap, held) => { self.st = st; self.held = held; }, frame() {}, fit() {}, spot:() => [0, 0], cellAt:() => -1, mark:cells => { self.marked = [...cells]; } } : null,
     performance:{ now:() => clock.now, timeOrigin:0, getEntriesByType:() => [] } };
   for (const [k, v] of Object.entries(env)) put(k, v);
   const $ = id => doc.getElementById(id);

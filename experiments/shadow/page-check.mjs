@@ -2,7 +2,12 @@
 // check.mjs runs it at the end. Alone: node experiments/shadow/page-check.mjs
 import assert from 'node:assert/strict';
 import { open } from './page-stub.mjs';
-import { solve } from './sim.js';
+import { solve, step } from './sim.js';
+import { CHAPTERS } from './rooms.js';
+import { pagePath } from './diary.js';
+import { PAGES } from './pages.js';
+import { tables } from './words.js';
+import { fnv1a } from '../kit/seed.js';
 import { RULES } from './walk.js';
 import { mulberry32 } from '../kit/seed.js';
 
@@ -48,7 +53,7 @@ await scene('walk: a cleared room is saved before a door is chosen, and the door
   const before = candle(p); press(p, 4); assert.equal(candle(p), before - 1);
   p.click('undo'); assert.equal(candle(p), before - 2); assert.equal(p.st.t, 0);
   win(p); assert.equal(p.screen(), 'landing');
-  const { walk, medals, stickers, ...rest } = p.save(); assert.equal(walk, 1); const { walk: _, medals: m, stickers: s, ...was } = old; assert.deepEqual(rest, { v: 1, ...was });
+  const { walk, medals, stickers, ...rest } = p.save(); assert.equal(walk, 1); const { walk: _, medals: m, stickers: s, ...was } = old; assert.deepEqual(rest, { v: 1, pages: {}, ...was });      // nothing lost; the diary starts empty
   for (const x of m) assert.ok(medals.includes(x)); for (const x of s) assert.ok(stickers.includes(x));
   const doors = p.$('doorList').children, left = onLanding(p); assert.equal(doors.length, 2);
   const add = +/\+(\d+) candle/.exec(doors[1].textContent)[1], best = +/Shortest way: (\d+)/.exec(doors[1].textContent)[1];
@@ -86,6 +91,70 @@ await scene('walk: Sit together shows at low trust only, costs candle, and shuts
     p.$('doorList').children[0].click(); assert.equal(p.st.bond, 2); return;
   }
   assert.fail('no walk came to low trust');
+});
+
+// ---- her diary, the new rooms, the label ----
+const idOf = text => fnv1a(text).toString(36), solved = { s: 3, m: 9, p: true, h: true, k: true };
+const all = () => Object.fromEntries(CHAPTERS.flat().map(t => [idOf(t), solved]));      // the whole house is open
+const enter = (p, c, i) => { p.click('toRooms'); p.$('chapters').querySelectorAll('.doors')[c].children[i].click(); };
+const withPage = p => { for (const act of pagePath(p.room, p.page)) press(p, act); };
+const where = c => CHAPTERS[c].map((t, i) => [idOf(t), i]).filter(([id]) => id in PAGES);
+for (const lang of ['en', 'tr']) await scene('diary: she picks a paper up, Undo puts it back, the end card and the diary show it, ' + lang, async () => {
+  const words = tables[lang], [[id, i], [, second]] = where(1), p = await open({ query: '?lang=' + lang, storage: kept({ rooms: all() }) });
+  enter(p, 1, i); assert.equal(p.page, PAGES[id]); assert.equal(p.$('page').hidden, false); assert.equal(p.$('page').className, '');
+  assert.ok(p.$('roomText').textContent.includes(words.pageHere)); p.click('page'); assert.equal(p.$('say').textContent, words.tipPage);
+  for (const act of pagePath(p.room, p.page)) { press(p, act); if (p.held) break; }
+  assert.equal(p.$('page').className, 'held'); assert.ok(!p.$('roomText').textContent.includes(words.pageHere)); p.click('undo'); assert.ok(!p.held); assert.equal(p.$('page').className, '');
+  p.click('restart'); withPage(p); assert.equal(p.st.out, 'won'); assert.equal(p.save()?.pages?.[id], undefined); p.win.dispatch('pagehide');
+  assert.deepEqual(p.save().pages, { [id]: 1 }); assert.equal(p.$('pageCard').hidden, false); assert.equal(p.$('pageText').textContent, words.page1[0]); assert.match(p.$('pageTitle').textContent, /1\/3/);
+  p.click('pageCard'); assert.equal(p.screen(), 'diary'); assert.deepEqual(p.$('spread').children.map(x => x.textContent), [words.page1[0]]); assert.equal(p.$('spreadRooms').children.length, 2); assert.equal(p.$('spreadArt').textContent, '');
+  p.doc.querySelector('#diary .backBtn').click(); assert.equal(p.screen(), 'end');
+  p.click('again'); assert.equal(p.page, -1); assert.equal(p.$('page').hidden, true); assert.notEqual(p.$('say').textContent, words.tipPage);      // found once, gone
+  win(p); assert.equal(p.$('pageCard').hidden, true); assert.ok(!p.$('starList').textContent.includes(words.pageLeft));
+  // The second one found is the second page, whichever room it was in.
+  p.click('endMenu'); enter(p, 1, second); withPage(p); p.win.dispatch('pagehide'); assert.equal(p.$('pageText').textContent, words.page1[1]);
+});
+await scene('diary: a way out without the paper, or lost with it, keeps nothing', async () => {
+  const [[id, i]] = where(2), p = await open({ storage: kept({ rooms: all() }) }); enter(p, 2, i); win(p);
+  assert.deepEqual(p.save().pages, {}); assert.equal(p.$('pageCard').hidden, true); assert.match(p.$('starList').textContent, /still in this room/);
+  p.click('again'); for (const act of pagePath(p.room, PAGES[id])) { press(p, act); if (p.held) break; }
+  assert.ok(p.held); while (!p.st.out) press(p, 4);
+  p.win.dispatch('pagehide'); if (p.st.out === 'lost') { assert.deepEqual(p.save().pages, {}); assert.equal(p.$('pageCard').hidden, true); }
+});
+await scene('diary: spreads, rooms to look in, and the last page only when all are found', async () => {
+  const ids = Object.keys(PAGES), some = Object.fromEntries(ids.slice(0, -1).map(x => [x, 1]));
+  let p = await open({ storage: kept({ rooms: all(), pages: some }) }); p.click('toBook'); assert.match(p.$('toDiary').textContent, /43\/44/);
+  p.click('toDiary'); assert.match(p.$('spreadName').textContent, /Attic · 3\/4/); assert.equal(p.$('spreadRooms').children.length, 1);
+  p.click('spreadNext'); assert.match(p.$('spreadSay').textContent, /1 more page /); assert.equal(p.$('spread').children.length, 0); p.click('spreadNext');
+  assert.equal(p.$('spreadName').textContent, 'The last page');
+  p.click('spreadBack'); p.$('spreadRooms').children[0].click(); assert.equal(p.screen(), 'game'); withPage(p); p.win.dispatch('pagehide');
+  assert.match(p.$('pageText').textContent, /That was all of them/); assert.ok(p.save().medals.includes('diary')); p.click('pageCard'); assert.equal(p.$('spread').children.length, tables.en.pageEnd.length); assert.equal(p.$('spreadArt').textContent, '🌌');
+  for (let c = 7; c >= 0; c--) { p.click('spreadBack'); assert.ok(p.$('spreadArt').textContent); assert.equal(p.$('spread').children.length, tables.en['page' + c].length); }
+  p = await open(); p.click('toBook'); p.click('toDiary'); p.click('spreadNext'); assert.equal(p.$('spreadRooms').children.length, 0); assert.match(p.$('spreadSay').textContent, /still shut/);      // a new player
+  p.doc.querySelector('#diary .backBtn').click(); assert.equal(p.screen(), 'book');
+});
+await scene('diary: Shade explains the paper until one is found', async () => {
+  const p = await open({ storage: kept({ rooms: all() }) }), [, i] = where(2).find(([, i]) => i > 1); enter(p, 2, i); assert.equal(p.$('say').textContent, tables.en.tipPage);
+  const q = await open({ storage: kept({ rooms: all(), pages: { x: 1 } }) }); enter(q, 2, i); assert.notEqual(q.$('say').textContent, tables.en.tipPage); assert.equal(q.$('page').hidden, false);
+});
+await scene('diary: the child on the paper is told that only she can take it, also in the second room of the game', async () => {
+  const p = await open({ storage: kept({ rooms: all() }) }); enter(p, 0, 1); assert.equal(p.$('say').textContent, tables.en.tip1); assert.ok(p.page >= 0);
+  const q = [[p.st, []]], done = new Set(); let way;
+  while (!way) { const [s, path] = q.shift(); for (let a = 0; a < 4; a++) { const n = step({ ...p.room, limit: 0 }, { ...s, last: undefined }, a), k = n.k + '/' + n.s; if (n.out || n.s === p.page || done.has(k)) continue; done.add(k); if (n.k === p.page) way = [...path, a]; q.push([n, [...path, a]]); } }
+  for (const a of way) press(p, a);
+  assert.equal(p.st.k, p.page); assert.ok(p.$('say').textContent.endsWith(tables.en.tipPage)); press(p, 4); assert.ok(!p.$('say').textContent.includes(tables.en.tipPage));
+});
+await scene('Your turn: the first new room has the tip, and she says you waited, the first time only', async () => {
+  const rooms = all(); for (const i of [2, 4, 6]) delete rooms[idOf(CHAPTERS[3][i])];
+  const p = await open({ storage: kept({ rooms }) }); enter(p, 3, 2); assert.equal(p.$('say').textContent, tables.en.tipTurn); assert.equal(p.look, 3);
+  for (const act of path(p)) press(p, act); assert.equal(p.$('say').textContent, tables.en.wonTurn); p.win.dispatch('pagehide');
+  p.click('again'); for (const act of path(p)) press(p, act); assert.notEqual(p.$('say').textContent, tables.en.wonTurn);
+});
+await scene('daily: a word for how hard, on the menu and in the room, and no paper there', async () => {
+  for (const [lang, word] of [['en', /· (easy|medium|hard)/], ['tr', /· (kolay|orta|zor)/]]) {
+    const p = await open({ query: '?lang=' + lang }); assert.match(p.$('toDaily').textContent, word); p.click('toDaily');
+    assert.match(p.$('eyebrow').textContent, word); assert.equal(p.page, -1); assert.equal(p.$('page').hidden, true); assert.ok(p.$('board').style['--skyA']);
+  }
 });
 
 Math.random = random;

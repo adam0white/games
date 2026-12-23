@@ -33,7 +33,7 @@
   </section>
   <section id="game">
     <div class="bar"><button id="leave" data-i18n-aria="menu">☰</button><div><small id="eyebrow"></small><b id="movesLeft"></b></div><b id="parNote"></b></div>
-    <div id="mood"><button id="bond"></button><button id="pat"></button><span id="flip" data-i18n="flipped" hidden></span></div>
+    <div id="mood"><button id="bond"></button><button id="pat"></button><button id="page" hidden></button><span id="flip" data-i18n="flipped" hidden></span></div>
     <div id="board" role="group" aria-labelledby="eyebrow"><canvas id="stage" aria-hidden="true"></canvas><div id="emote" hidden></div></div>
     <div id="say" aria-live="polite"></div>
     <p id="where" class="sr" aria-live="polite"></p><p id="roomText" class="sr"></p>
@@ -58,6 +58,7 @@
     <ul id="starList"></ul>
     <p id="report"></p>
     <div id="prizes"></div>
+    <button id="pageCard" hidden><b id="pageTitle"></b><span id="pageText"></span></button>
     <div class="row"><button id="again"></button><button id="forward" class="primary"></button></div>
     <div class="row"><button id="shareDay" hidden></button><button id="endMenu" data-i18n="menu"></button></div>
     <div id="tomorrow"></div>
@@ -66,9 +67,18 @@
   <section id="book">
     <div class="bar"><button class="backBtn" data-i18n="back"></button><h2 data-i18n="book"></h2></div>
     <p id="bookTotal"></p>
+    <button id="toDiary"></button>
     <h3 data-i18n="stickers"></h3><div id="stickers" class="tiles"></div>
     <h3 data-i18n="medals"></h3><div id="medals" class="tiles"></div>
     <h3 data-i18n="hats"></h3><div id="hats" class="tiles"></div>
+  </section>
+  <section id="diary">
+    <div class="bar"><button class="backBtn" data-i18n="back"></button><h2 data-i18n="diary"></h2></div>
+    <div id="spreads"><button id="spreadBack">◀</button><h3 id="spreadName" aria-live="polite"></h3><button id="spreadNext">▶</button></div>
+    <div id="spreadArt" aria-hidden="true"></div>
+    <div id="spread"></div>
+    <p id="spreadSay"></p>
+    <div id="spreadRooms"></div>
   </section>
   <section id="build">
     <div class="bar"><button class="backBtn" data-i18n="back"></button><h2 data-i18n="build"></h2></div>
