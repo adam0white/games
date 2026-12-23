@@ -3,8 +3,9 @@ import { performance } from 'node:perf_hooks';
 import {
   CARRIER_LESSON, CASES, OUTLINE_LESSON, RETRY_VARIANTS, accuse, aids, caseVariant, claims, createCase, dailyCase, dailyWin, dossiers, floorOf,
   freshRun, observe, offsetDay, random, solve, fair, SHIFT, SHIFT_KINDS, SHIFT_LIVES, shiftCase, shiftSpec, shiftStep,
-  recordSolve, recordLoss, chapterCases, chapterNeed, chapterStars, opens,
+  recordSolve, recordLoss, chapterCases, chapterNeed, chapterStars, opens, maskFollowed, tracksClue,
 } from './sim.js';
+const GALLERY_CAMPAIGN = 28; // pinned at the end of this file
 
 const started = performance.now();
 const replay = c => Array.from({ length: c.beatCount }, (_, beat) => observe(c, beat));
@@ -635,3 +636,53 @@ console.table(stats.map(([policy, wins, attempts]) => ({
 console.log('Cases 3–36: all suspect assignments preserve the replay in 272 case/seed pairs.');
 console.log('36 defaults, 6,912 seeded campaign cases, 732 dailies. Planted second lie, missing sounds and missing exchange caught.');
 console.log(`Runtime: ${(performance.now() - started).toFixed(0)} ms`);
+
+// ---- 2026-12-22: the three Stakeout settings (times, masks, clues). Their defaults deal what the tables above
+// measured; these rows measure the other value of each on the same 820 cases (20 seeds, cases 0 to 40).
+{
+  const seeds = Array.from({ length: 20 }, (_, k) => 900 + k);
+  const each = opts => seeds.flatMap(seed => Array.from({ length: 41 }, (_, n) => shiftCase(n, seed, opts)));
+  const dealt = each({});
+  assert.deepEqual(dealt, each({ times: 'dealt', masks: 'dealt', clues: 'off' }), 'the default values deal the default cases');
+  const oneTime = c => !c.cast[0].claim2 && new Set(c.cast.map(person => person.claim.beat)).size === 1;
+  const pct = (list, test) => `${(100 * share(list, test)).toFixed(1)}%`;
+  // times: spread
+  const spread = each({ times: 'spread' });
+  assert.ok(spread.every(fair), 'every spread case has exactly one answer');
+  assert.equal(spread.filter(oneTime).length, 0, 'no spread case asks everyone about one time');
+  // masks: followed. A player who never follows a mask is sure of the liar when the liar shows a face (or a
+  // sound) at the lie, or wears a mask and names a room with no mask in it.
+  const sure = c => !maskFollowed(c);
+  const wearers = c => c.cast.filter(person => c.frames.at(-1)[person.id].mask !== null);
+  const wearerGuess = list => mean(list.map(c => wearers(c).some(person => person.id === c.culprit) ? 1 / wearers(c).length : 0));
+  const followed = each({ masks: 'followed' });
+  const maskCases = followed.filter(c => c.spec.masks);
+  const maskDealt = dealt.filter(c => c.spec.masks);
+  assert.ok(followed.every(fair), 'every followed case has exactly one answer');
+  assert.equal(maskCases.length, maskDealt.length, 'the setting changes no case without masks and no spec but the dark one-time kind');
+  assert.deepEqual(followed.filter(c => !c.spec.masks), dealt.filter(c => !c.spec.masks), 'cases without masks are dealt as before');
+  assert.ok(share(maskCases, sure) < .25, `followed: a player who never follows a mask is sure in ${pct(maskCases, sure)} of mask cases`);
+  assert.ok(wearerGuess(maskCases) <= .3, `followed: stamping a mask wearer first is right ${(100 * wearerGuess(maskCases)).toFixed(1)}% of the time`);
+  // clues: prints. The tracks are in the room where the thief stands right after the theft, shown only with company.
+  const clues = dealt.map(c => [c, tracksClue(c)]).filter(([, clue]) => clue);
+  assert.ok(clues.every(([c, clue]) => clue.pool.includes(c.culprit) && clue.pool.length >= 2), 'the tracks room holds the thief and at least one other');
+  const looks = mean(clues.map(([c, clue]) => clue.pool.indexOf(c.culprit) + 1));
+  assert.ok(looks < 2.5, `a player who opens only the alibis of the tracks room opens ${looks.toFixed(2)} on average`);
+  console.table({
+    'times dealt: one alibi time': { cases: dealt.length, result: pct(dealt, oneTime) },
+    'times spread: one alibi time': { cases: spread.length, result: pct(spread, oneTime) },
+    'masks dealt: sure without following a mask': { cases: maskDealt.length, result: pct(maskDealt, sure) },
+    'masks followed: sure without following a mask': { cases: maskCases.length, result: pct(maskCases, sure) },
+    'masks dealt: first stamp on a wearer is right': { cases: maskDealt.length, result: `${(100 * wearerGuess(maskDealt)).toFixed(1)}%` },
+    'masks followed: first stamp on a wearer is right': { cases: maskCases.length, result: `${(100 * wearerGuess(maskCases)).toFixed(1)}%` },
+    'clues prints: cases with tracks': { cases: dealt.length, result: `${(100 * clues.length / dealt.length).toFixed(1)}%` },
+    'clues prints: suspects in the tracks room (mean)': { cases: clues.length, result: mean(clues.map(([, clue]) => clue.pool.length)).toFixed(2) },
+    'clues prints: alibis opened by a tracks-room-only player (mean)': { cases: clues.length, result: looks.toFixed(2) },
+  });
+}
+// The rogues' gallery (game.js, key alibi-gallery): the 36 default campaign cases fill this many of its 72 squares.
+{
+  const squares = new Set(CASES.map((_, i) => { const c = createCase({ level: i + 1 }); return `${c.cast[c.culprit].species}/${c.crime}`; }));
+  console.log(`Gallery: the default campaign fills ${squares.size} of 72 squares.`);
+  assert.equal(squares.size, GALLERY_CAMPAIGN);
+}
