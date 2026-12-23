@@ -1,0 +1,42 @@
+function giveUp(day) {
+  firstOff = day; tryNo = 0; firstPerfect = false;
+  if (day !== dailyPour().day) return; // a pour that crossed midnight writes nothing
+  const record = firstUnknown(readJson(FIRST_KEY, null), day);
+  if (!record) return; // the stored record is another day's
+  if (!writeJson(FIRST_KEY, record)) { try { localStorage.removeItem(FIRST_KEY); } catch {} } // no room even for that: none is better than a false one
+}
+function countTry(best) {
+  if (tryCounted || !daily || SLOW) return;
+  tryCounted = true; tryNo = 0;
+  if (daily.day !== dailyPour().day) return;
+  if (firstOff === daily.day) return giveUp(daily.day);
+  const r = firstStart(readJson(FIRST_KEY, null), daily.day, best, MARK);
+  if (!r.n) return;
+  if (!writeJson(FIRST_KEY, r.record)) return giveUp(daily.day);
+  if (!r.record.unknown) tryNo = r.n;
+}
+/*---- finish's daily block ----*/
+  if (daily && !SLOW) {
+    // The best is written first, as it always was, so the newer record can never cost it: if the best does not fit,
+    // the first-try record gives its room back, whatever its day, and the best is written again.
+    const day = daily.day, live = day === dailyPour().day;
+    const had = validBest(readJson(DAILY_KEY), day);
+    const best = dailyBest(readJson(DAILY_KEY), day, s);
+    if (best && !writeJson(DAILY_KEY, best) && readJson(FIRST_KEY, null)) { // third review: any day's record gives way; the best always wins
+      try { localStorage.removeItem(FIRST_KEY); } catch {}
+      writeJson(DAILY_KEY, best); tryCounted = true; giveUp(day);
+    }
+    countTry(had);
+    if (firstOff === day) giveUp(day); // a write that failed at the first drop is tried again as "unknown", so a reload cannot invent a first try
+    if (live && tryNo && firstOff !== day) {
+      const disk = readJson(FIRST_KEY, null), kept = validFirst(disk, day);
+      if (!kept || kept.unknown) tryNo = 0; // gone, or made unknown by another page
+      const first = tryNo ? firstFinish(disk, day, tryNo, s, MARK) : null;
+      if (first) {
+        const { lost, ...record } = first;
+        if (!writeJson(FIRST_KEY, record)) giveUp(day);
+        else if (lost) tryNo = record.tries; // another page holds try 1: this pour was a later try
+        else firstPerfect = s.won && s.stars === 3;
+      }
+    } else tryNo = 0;
+  }
