@@ -114,7 +114,7 @@ const homesAtRisk=(s,preview)=>losses(s)>0 || !s.outcome && [play(s,[]),preview]
 function header(preview) {
   const s=state, live=screen==='game';
   // Pad with a figure space so turn 10 is no wider.
-  const turn=t(film?'replayTurn':'turn',{n:String(s.turn+Number(!s.outcome)).padStart(2,'\u2007')}).replaceAll(' ','\u00a0');
+  const now=s.turn+Number(!s.outcome), turn=t(film?'replayTurn':'turn',{n:now}).replaceAll(' ','\u00a0')+(now<10?'\u2007':'');
   text('eyebrow',live?turn:fireTitle(s,film&&s.fireId)+' · '+turn);
   $('wind').dataset.wait=String(!shows('spread'));
   $('lost').dataset.wait=String(live && !(stage?shows('lost'):homesAtRisk(s,preview)));
@@ -717,7 +717,7 @@ function renderOrder() {
     line.dataset.state='news';
     line.textContent=stage.news?newsText(t,stage.news,s):'';
     $('aims').replaceChildren(line);
-  } else $('aims').replaceChildren(...aims(t,s).filter(({goal})=>!stage || goal==='rescue').map(aim=>{
+  } else $('aims').replaceChildren(...(dry?[]:aims(t,s)).filter(({goal})=>!stage || goal==='rescue').map(aim=>{
     const chip=document.createElement('button');
     chip.textContent=aim.chip;
     chip.setAttribute('aria-label',aim.text);
@@ -757,9 +757,9 @@ function renderOrder() {
     b.style.setProperty('--coat',colors[i]);
     b.className=r.action===r.plan?'yes':'';
     b.disabled=Boolean(film || pass);
-    const held=s.favours?.includes(i);
+    const held=s.favours?.includes(i), soon=plan && preview.spare[i]>s.spare[i];
     const {quote,detail}=says(i);
-    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),held?t('favour'):'',hasSpare(s,i)?t('hasSpare'):'',shows('energy')&&t('energy')+' '+s.energy[i],shows('trust')&&t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
+    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),held?t('favour'):'',hasSpare(s,i)?t('hasSpare'):soon?t('spareSoon'):'',shows('energy')&&t('energy')+' '+s.energy[i],shows('trust')&&t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
     pressed(b,pair.includes(i));
     b.replaceChildren(face(i,moment.moods[i],40));
     const change=preview ? Math.sign(preview.trust[i]-s.trust[i]) : 0;
@@ -771,7 +771,7 @@ function renderOrder() {
     }
     // On the edge of the card, so every card keeps its height. A favour, a
     // spare bucket in hand, or the one this order would set aside.
-    for (const [kind,words] of [['favour',held && t('favourMark')],['spare',hasSpare(s,i)?'+'+t('spareMark'):plan && preview.spare[i]>s.spare[i] && t('spareSoon')]]) {
+    for (const [kind,words] of [['favour',held && t('favourMark')],['spare',hasSpare(s,i)?'+'+t('spareMark'):soon && t('spareMark')+' ↑']]) {
       if (!words) continue;
       const tag=document.createElement('small');
       tag.className=kind;

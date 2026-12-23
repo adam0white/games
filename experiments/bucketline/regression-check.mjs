@@ -1019,7 +1019,7 @@ for (const [lang,t] of Object.entries(tables)) {
     a.click('switchMode');
     a.click('continue');
     const short=(text,key)=>{
-      const turn=fill(t[key],{n:'\u20071'}).replaceAll(' ','\u00a0');
+      const turn=fill(t[key],{n:1}).replaceAll(' ','\u00a0')+'\u2007';
       assert.ok(text.endsWith(turn),text);
       assert.ok(text.length<=30,text+' '+text.length);
     };

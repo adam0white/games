@@ -208,7 +208,7 @@ const copy = {
   aimMax:['{now}, max {max}','{now}, en çok {max}'], aimMin:['{now}, need {min}','{now}, en az {min}'], aimTurn:['now {now}','şimdi {now}'],
   chipHeat:['Heat {now}/{n}','Isı {now}/{n}'], chipTrust:['{name} ♥ {now}/3','{name} ♥ {now}/3'], chipSpare:['Spare {now}/{n}','Yedek {now}/{n}'],
   chipEarly:['Shed by turn 4','Kulübe, tur 4'], chipRescue:['Goat','Keçi'], chipKept:['Promise','Söz'],
-  chipReserve:['Keep {n} water','Sona {n} su'], chipFast:['Turn {now}/{n}','Tur {now}/{n}'], chipTrip:['River','Nehir'],
+  chipReserve:['Keep {n} water','Sona {n} su'], chipFast:['By turn {n}','En geç tur {n}'], chipTrip:['River','Nehir'],
   aimOpen:['not yet','bekliyor'],
   aimGoatOut:['fire out','ev söndü'], aimDone:['done','tamam'], aimMissed:['missed','kaçtı'], aimSoFar:['kept','tutuldu'],
   lineTip:['Pick two who will carry to take 7 heat off one roof.','Bir çatının ısısını 7 düşürmek için su taşıyacak iki kişi seç.'],

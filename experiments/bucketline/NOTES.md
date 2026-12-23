@@ -10,7 +10,8 @@ The owner said “There are just too things going on on the screen. Declutter an
 - One fact has one place, and shows only where the player can act on it. Reading order: the map (what burns), the people (who will help), Send.
 - The header is one line: turn, well, wind, and homes lost once a home is gone or would fall this turn. A full order shows what it leaves in the well (`6→5`).
 - Pause took the fire’s number and place, the task, the ember falls left, the goals in full with their numbers, “Helping in this fire” (buildings, gear, drill, used favours) and the key for ⚡ and ♥. “How it works” is folded there.
-- Goals are chips. A tap opens Pause. Their labels carry the whole sentence for a screen reader.
+- Goals are chips. A tap opens Pause. Their labels carry the whole sentence for a screen reader. Dry season shows none: its result and its Pause never counted them.
+- A card can carry two tags on its top edge: a held favour, and a spare bucket (`+spare` in hand, `spare ↑` if this order earns it).
 - Embers of this turn and the next are words on the roofs. `#nextEmbers` names a later wave only while no roof has a mark.
 - The effect line says only what the roofs, cards and well do not: promises, who tires or runs dry, a goat kept or freed, a failed trip, the shed’s cost.
 - Energy and trust are always on the card. Do not hide them behind a threshold.
