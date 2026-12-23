@@ -38,7 +38,7 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Face Shift | `/small/wild2-face-shift/` | Arrows stretch the part in the ring. C changes the part (or H, B, E, M, N). 1 and 2 pick the twin. |
 | Harvest Morning | `/harvest/` | Hold arrows or WASD to walk. Space or E sharpens. 1 to 4 hire. |
 | Night Vine | `/vine/` | Arrows move the lamp. X cuts across at the lamp. |
-| Pour | `/small/wild-pour/` | HOLD Space or the Right arrow for about 2 s to tip the jug; let go to stop. A short tap pours nothing. |
+| Pour | `/small/wild-pour/` | HOLD Space or the Right arrow to tip the jug; let go to stop. The first drop leaves about 1.1 s after the key goes down (honey: 1.7 s) and lands about 0.9 s later; the jug tips further while the key is held. A press under a second pours nothing. |
 | Paper Pitch | `/small/pitch/` | An arrow moves the ring to the point that way from the ball; the same arrow again steps to the next. Enter or Space draws the line. |
 | Podwire | `/small/night-podwire/` | Left and Right move the ring. Enter or Space takes the wire. Down and Up pull it. Enter lets go. Escape puts it back. C clamps a peg. |
 | Saltplate | `/small/night-saltplate/` | Arrows tune the tone (Right and Up raise it). Shift and arrows move the bow or the finger on plates that have one. |
