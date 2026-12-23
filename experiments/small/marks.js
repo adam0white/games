@@ -77,7 +77,7 @@ export function batch(fn) { const outer = memo; memo ??= new Map(); try { return
 const count = a => (Array.isArray(a) ? a.filter(n => Number(n) > 0).length : 0);
 const num = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.trunc(v))) : 0);
 // Totals come from the catalogue (`of`), which a test keeps equal to each game's own level count.
-const OF = Object.fromEntries(SMALL.filter(game => game.of).map(game => [game.slug, game.of]));
+const OF = Object.fromEntries([...SMALL, ...LEFT].filter(game => game.of).map(game => [game.slug, game.of]));
 // How many of levels 1..of (from: 0 for a list counted from 0) pass ok, in an object or array keyed by level number.
 const won = (saved, of, ok = v => Number(v) > 0, from = 1) => { let k = 0; if (saved && typeof saved === 'object') for (let n = from; n < from + of; n++) if (ok(saved[n])) k++; return k; };
 const levels = (slug, n) => { const of = OF[slug]; const score = num(n, of); return { score, of, finished: score >= of }; };

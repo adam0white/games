@@ -189,7 +189,7 @@ test('the tour, ant combination and complete set need no Crumbwar evidence', () 
   const progress = [...stories, ...small];
   const all = byId(data, { progress });
   assert.ok(all.colony.earned && all.picnic.earned && all['stickers-all'].earned);
-  assert.equal(all['stickers-all'].goal, 38);
+  assert.equal(all['stickers-all'].goal, 37);
   delete data['cinderhill:war:taught'];
   data['hub:results'].crumbwar = { runs: 50, wins: 50 };
   const short = byId(data, { progress: [...progress, 'crumbwar'] });
@@ -257,4 +257,12 @@ test('bad current results cannot combine with good history to finish a feast or 
   assert.deepEqual(earned({ 'sling-save': { days: { [day]: { seeds: 0, seconds: 0, score: 0 } } } }), []);
   assert.deepEqual(earned({ 'wild-pour:daily': { day, v: 1, off: 0 } }), []);
   assert.deepEqual(earned({ 'lantern-daily': { d: day }, 'lantern-bank': 0 }), ['first']);
+});
+
+test('a game that left the site keeps the rounds, wins and sticker it gave, and is not needed for a complete set', () => {
+  const b = byId({ 'hub:results': { fixit: { runs: 10, wins: 3, last: 'won', at: now } }, 'fixit-save': { v: 1, levels: { 1: 3 } } }, { progress: ['fixit'] });
+  assert.ok(b['runs-10'].earned && b.win.earned && b.first.earned);
+  assert.equal(b['pocket-5'].n, 1);
+  assert.equal(b['pocket-all'].n, 0);
+  assert.equal(b['stickers-all'].n, 0);
 });

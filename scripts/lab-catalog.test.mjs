@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MAIN, slugOf, STORY, EXPERIMENTS, TRIALS, UNLISTED, SMALL_HOME } from '../experiments/experiments/catalog.js';
-import { SMALL } from '../experiments/small/catalog.js';
+import { SMALL, LEFT } from '../experiments/small/catalog.js';
 import { FACTS } from '../experiments/all/facts.js';
 import { reservedPaths } from '../worker-settings.mjs';
 
@@ -48,7 +48,7 @@ test('Pocket describes identifying the memories and cutting the weeds', () => {
 });
 
 test('every experiment folder is on exactly one catalog list', () => {
-  const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));
+  const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href) && !LEFT.some(game => game.href === href)); // a removed game's page stays up until its last day (LEFT)
   assert.deepEqual(missing, [], `add to experiments/experiments/catalog.js or experiments/small/catalog.js: ${missing.join(', ')}`);
   const twice = folders('').map(name => `/${name}/`).map(href => [href, placesOf(href)]).filter(([, places]) => places.length > 1);
   assert.deepEqual(twice, [], 'a folder is on two lists');
