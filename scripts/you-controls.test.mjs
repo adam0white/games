@@ -381,7 +381,7 @@ test('a save the game writes while a reset waits for the server is kept', async 
   assert.equal(app.storage.getItem('lantern-night'), null);
 });
 
-test('Reset on the page tells the account server once, before it clears; a guest makes no request', async t => {
+test('Reset on the page tells the account server once, before it clears', async t => {
   const calls = [], answer = await accountCopy('lantern', { localStorage: lantern, indexedDB: {} });
   const app = setup(t, { data: { ...lantern, 'night-vine:save': '{"day":2}', [RECORD]: '{"groups":{}}' }, lookup: (path, init) => {
     if (path !== '/account-api/reset') return answer(path);
