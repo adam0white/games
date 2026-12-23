@@ -21,8 +21,8 @@ for (const game of registry.games.filter(game => game.kind !== 'recorded-viewer'
   test(`${game.slug} installs the site-aware client and shows the kit notice from first paint`, async () => {
     const base = `games/${game.slug}/node_modules/@adam0white`;
     const dist = `${base}/lab-client/dist`;
-    assert.equal(validateGame(game, registry), '0.5.20');
-    assert.equal(JSON.parse(read(`${base}/lab-kit/package.json`)).version, '0.5.37');
+    assert.equal(validateGame(game, registry), '0.5.21');
+    assert.equal(JSON.parse(read(`${base}/lab-kit/package.json`)).version, '0.5.38');
     const { TELEMETRY_NOTICE } = await import(`../${base}/lab-kit/dist/telemetry.js`);
     assert.ok(read(`games/${game.slug}/index.html`).includes(`>${TELEMETRY_NOTICE}</p>`));
 
