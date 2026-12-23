@@ -39,6 +39,7 @@ const copy = {
   guideSwap:['Pick {who} instead of {out}.','{out} yerine {who} seç.'],
   guidePair:['{a} and {b} help most this turn. Pick both.','Bu tur en çok {a} ve {b} işe yarar. İkisini seç.'],
   guideKeep:['Keep {who}’s favour for later.','{who} için olan hatırını sonraya sakla.'],
+  guideOther:['{name}’s roof needs help more.','Bu çatı daha acil: {name}.'],
   guideOut:['One pair can put out {name}’s roof at {n}.','Bir ikili bu çatıyı söndürebilir: {name} ({n}).'],
   guideSpread:['Cool {name}’s roof at {n} first. From 6 it can spread.','Önce bu çatıyı soğut: {name} ({n}). 6 ve üstü yayılabilir.'],
   guideCool:['Cooling {name}’s roof at {n} helps most now.','Şu an en çok bu çatıyı soğutmak işe yarar: {name} ({n}).'],
@@ -47,7 +48,7 @@ const copy = {
   guideTired:['Nobody can do more now. Rest for a turn.','Şu an kimse daha fazlasını yapamaz. Bir tur dinlen.'],
   guideTown:['Sit with someone tonight. Next fire they come when you call. Each fire sets everyone’s trust afresh.','Bu akşam biriyle sohbet et. Sonraki yangında çağırınca gelir. Güven her yangında baştan belirlenir.'],
   unasked:['Everyone’s waiting for your call.','Herkes senden haber bekliyor.'],
-  gotIt:['Got it','Anladım'], skip:['Skip tips','İpuçlarını geç'],
+  gotIt:['Got it','Anladım'], skip:['Skip tips','Geç'],
   rankUp:['New rank · {name}','Yeni rütbe · {name}'],
   moodCalm:['Calm','Sakin'], moodStrained:['Tired','Yorgun'], moodHurt:['Hurt','Kırgın'], moodRelieved:['Relieved','Rahatlamış'],
   standing0:['Distant','Uzak'], standing1:['Wary','Temkinli'], standing2:['Open','Açık'], standing3:['Close','Yakın'], standing4:['Devoted','Bağlı'],
@@ -144,7 +145,7 @@ const copy = {
   watchFar:['{name} has first watch. You are not close, so they start with 1 trust.','İlk nöbet: {name}. Yakın olmadığınız için 1 güvenle başlar.'],
   closer:['Closeness {n}','Yakınlık {n}'],
   tiresOnly:['{name} will be exhausted','{name} tükenecek'],
-  tires:['{name} exhausted, closeness −1','{name} tükenecek, yakınlık −1'], tiresAll:['{name} exhausted, closeness −1 each','{name} tükenecek, yakınlıkları −1'],
+  tires:['{name} will be exhausted, closeness −1','{name} tükenecek, yakınlık −1'], tiresAll:['{name} will be exhausted, closeness −1 each','{name} tükenecek, yakınlıkları −1'],
   favourHow:['Next fire, if {name} says no, pick them and call in the favour. It costs 1 trust, and 1 more in the fire after unless you thank them.','Sonraki yangında {name} hayır derse onu seç, hatırını kullan. 1 güven gider, teşekkür etmezsen bir sonraki yangında 1 daha.'],
   favourGoal:['That fire has a goal of ♥ 3 for {name}. Calling the favour takes 1 ♥ from {name}.','O yangının bir hedefi {name} ♥ 3. Hatırını kullanırsan {name} 1 ♥ kaybeder.'],
   thanksStory:['Opens a page of their story.','Öyküsünden bir sayfa açar.'],
@@ -192,7 +193,7 @@ const copy = {
   goalHeat:['Heat added {n} or less. Every turn adds the heat still burning.','Biriken ısı en çok {n}. Her tur, kalan ısı üstüne eklenir.'], goalTrust:['{name} ♥ 3 at the end','Son turda {name} ♥ 3'],
   helpSpare:['{name} has a spare bucket. If they carry within two turns, it cools 2 extra.','{name} yedek kova ayırdı. İki tur içinde su taşırsa ısı 2 daha düşer.'],
   helpSpareLast:['{name} has a spare bucket. If they carry this turn, it cools 2 extra.','{name} yedek kova ayırdı. Bu tur su taşırsa ısı 2 daha düşer.'],
-  hasSpare:['Has a spare bucket','Yedek kovası var'],
+  hasSpare:['Has a spare bucket','Yedek kovası var'], spareLast:['last turn for it','bu tur son'],
   goalSpare:['Use a spare bucket','{n} yedek kova kullan'], goalEarly:['Pull down a shed by turn 4 to make a firebreak','İlk 4 turda bir kulübe yıktır, yangın şeridi olsun'],
   goalRescue:['{own} goat: free it while the house burns','{own} keçisi: ev yanarken kurtar'], goalKept:['Keep a promise and break none','Söz ver ve hiçbir sözünü bozma'],
   goalReserve:['Finish with {n}+ water','En az {n} suyla bitir'], goalFast:['Win by turn {n}','En geç {n}. turda kazan'],
@@ -207,15 +208,15 @@ const copy = {
   aimReserve:['Water at end','Sonda su'], aimFast:['Win by turn {n}','En geç {n}. tur'], aimTrip:['River relay','Nehir zinciri'],
   aimMax:['{now}, max {max}','{now}, en çok {max}'], aimMin:['{now}, need {min}','{now}, en az {min}'], aimTurn:['now {now}','şimdi {now}'],
   chipHeat:['Heat {now}/{n}','Isı {now}/{n}'], chipTrust:['{name} ♥ {now}/3','{name} ♥ {now}/3'], chipSpare:['Spare {now}/{n}','Yedek {now}/{n}'],
-  chipEarly:['Shed by turn 4','Kulübe, tur 4'], chipRescue:['Goat','Keçi'], chipKept:['Promise','Söz'],
-  chipReserve:['Keep {n} water','Sona {n} su'], chipFast:['By turn {n}','En geç tur {n}'], chipTrip:['River','Nehir'],
+  chipEarly:['Shed by turn 4','Kulübe, tur 4'], chipRescue:['Goat','Keçi'], chipKept:['Keep promise','Sözünü tut'],
+  chipReserve:['Keep {n} water','Sona {n} su'], chipFast:['By turn {n}','En geç tur {n}'], chipTrip:['Use river','Nehri kullan'],
   aimOpen:['not yet','bekliyor'],
   aimGoatOut:['fire out','ev söndü'], aimDone:['done','tamam'], aimMissed:['missed','kaçtı'], aimSoFar:['kept','tutuldu'],
   lineTip:['Pick two who will carry to take 7 heat off one roof.','Bir çatının ısısını 7 düşürmek için su taşıyacak iki kişi seç.'],
   goatTip:['Only {name} can free the goat, and only while the house burns.','Keçiyi yalnız {name}, ev yanarken kurtarabilir.'],
   goatGoal:['Putting that fire out first misses the goal.','Önce ateşi söndürürsen hedef kaçar.'],
   goatStays:['{own} goat not freed','{own} keçisi kurtulmaz'],
-  shedTip:['Once a fire, an owner can pull down their shed (−1 ♥). That makes a firebreak: embers can’t land there.','Yangında bir kez, ev sahibi kulübesini yıkabilir (−1 ♥). Orası yangın şeridi olur, oraya kor düşmez.'],
+  shedTip:['No embers can land where a shed comes down. Once a fire, the owner can do it for 1 ♥.','Kulübesi yıkılan eve kor düşmez. Yangında bir kez olur, ev sahibinden 1 ♥ götürür.'],
   shedGoat:['{name} won’t pull it down while the goat is in danger. Free the goat or put out that roof.','{name} keçi tehlikedeyken kulübeyi yıkmaz. Önce keçiyi kurtar ya da çatıyı söndür.'],
   shedTrust:['{name} won’t pull down the shed below ♥ 2. Now ♥ {n}.','{name} ♥ 2’den azken kulübeyi yıkmaz. Şimdi ♥ {n}.'],
   shedTired:['{name} is too tired. The shed takes 2 ⚡. Now ⚡ {n}.','{name} çok yorgun. Kulübe 2 ⚡ ister. Şimdi ⚡ {n}.'],
@@ -226,15 +227,15 @@ const copy = {
   kilnTip:['Watch for pairs of embers on turns 6 and 10.','6. ve 10. turda iki eve kor düşer.'],
   capeTip:['On even turns, fire spreads against the wind too.','Çift sayılı turlarda ateş rüzgâra karşı da yayılır.'],
   goat:['Goat','Keçi'], gap:['Firebreak','Yangın şeridi'], due:['Cool the roof now · {name}','Şimdi soğut · {name}'],
-  owes:['Next turn · {name}','Sonraki tur · {name}'], broken:['Promise broken · {name} ♥ 0','Söz tutulmadı · {name} ♥ 0'],
+  owes:['You owe {name}: cool that roof next turn','{name} için söz verdin: sonraki tur çatısını soğut'], broken:['Promise broken · {name} ♥ 0','Söz tutulmadı · {name} ♥ 0'],
   kept:['Promise kept · {name}','Söz tutuldu · {name}'], freed:['Goat safe','Keçi kurtuldu'], gone:['Goat lost','Keçi kayıp'],
   spareGone:['Unused spare bucket gone · {name}','Kullanılmayan yedek kova gitti · {name}'],
   askLine:['Well','Kuyu'], askShed:['Shed','Kulübe'], askPromise:['Promise','Söz ver'], askRiver:['River','Nehir'],
   shed:['Pull down','Yık'], rescue:['Free goat','Keçiyi kurtarır'], river:['River −3 ⚡','Nehir −3 ⚡'],
   pickRiver:['Pick three for the river','Nehir için üç kişi seç'], sendThree:['Send all three','Üçünü gönder'],
-  failedTrip:['Boat wasted','Kayık boşa gitti'],
-  costShed:['Firebreak made · −1 ♥','Yangın şeridi olur · −1 ♥'], noDeal:['No promise','Söz verilmedi'],
-  willBreak:['Trust → 0','Güven → 0'], willKeep:['Promise kept','Söz tutulur'],
+  failedTrip:['Too few carriers, the boat is wasted','Taşıyan az, kayık boşa gider'],
+  costShed:['Firebreak made · −1 ♥','Yangın şeridi olur · −1 ♥'], noDeal:['No promise: the owner won’t carry','Söz yok: ev sahibi su taşımıyor'],
+  willBreak:['This breaks your promise, trust falls to 0','Sözünü tutmazsın, güven sıfırlanır'], willKeep:['Promise kept','Söz tutulur'],
   totals:['Heat {n} · spares used {used}','Isı {n} · kullanılan yedek {used}'],
   goatRule:['A rescue costs 1 energy. Until then the owner carries nothing. If the house falls first, the goat is lost.','Keçiyi kurtarmak 1 güç ister. O zamana dek sahibi su taşımaz. Önce ev yıkılırsa keçi kaybolur.'],
   shedRule:['The owner needs 2 trust and spends 2 energy. Embers can’t land on the firebreak, but a fire there still grows.','Ev sahibinin 2 güveni olmalı. Kulübeyi yıkmak 2 güç harcar. Yangın şeridine kor düşmez ama oradaki ateş büyür.'],
@@ -242,7 +243,7 @@ const copy = {
   riverRule:['Even a failed trip costs the boat and 3 energy per willing carrier. Others do what they offered.','Nehir zinciri kopsa bile kayık gider ve her gönüllü 3 güç harcar. Diğerleri teklif ettikleri işi yapar.'],
   title:['Bucket Line','Kova Zinciri'], subtitle:['Village fire brigade','Köy itfaiyesi'],
   campaign:['Campaign','Köyler'], daily:['Daily blaze','Günün yangını'],
-  options:['Settings','Ayarlar'], pause:['Pause','Duraklat'], menu:['Menu','Menü'], resume:['Resume','Devam et'],
+  options:['Settings','Ayarlar'], paused:['Paused','Duraklatıldı'], pause:['Pause','Duraklat'], menu:['Menu','Menü'], resume:['Resume','Devam et'],
   play:['Play','Oyna'], startOver:['Start over','Baştan başla'],
   drops:['Deletes your saved fire · {name}, turn {n}','Kayıtlı yangın silinir · {name}, tur {n}'], watch:['Last replay','Son tekrar'], review:['Replay','Tekrar izle'],
   retry:['Try again','Tekrar dene'], forward:['Next fire','Sonraki yangın'],
@@ -270,8 +271,10 @@ const copy = {
   falls:['Turns with embers left: {n}','{n} turda daha kor düşecek'],
   pickFor:['Pick two for {own} roof','{own} çatısına iki kişi seç'],
   helping:['Helping in this fire','Bu yangında yardımı olan'],
-  keys:['⚡ is energy, ♥ is trust. At 6 a fire spreads, at 11 the home falls. Embers marked “now” land this turn, “next” the turn after. A spare bucket cools 2 extra. A favour turns a no into a yes for 1 ♥.','⚡ güç, ♥ güven demek. Ateş 6’da yayılır, 11’de ev yıkılır. “Şimdi” yazan kor bu tur, “sonra” yazan gelecek tur düşer. Yedek kova ısıyı 2 daha düşürür. Hatır, 1 ♥ karşılığında hayırı evet yapar.'],
-  fill:['Rest · well +4','Dinlen · su +4'], send:['Send both','İkisini gönder'], two:['Pick two more','İki kişi daha seç'], one:['Pick one more','Bir kişi daha seç'],
+  limits:['A fire spreads at 6. A home falls at 11.','Ateş 6’da yayılır, ev 11’de yıkılır.'],
+  keys:['⚡ is energy, ♥ is trust. Yellow embers land this turn, dark ones next turn. 🤝 is a favour: it turns a no into a yes for 1 ♥. A bucket on a card is a spare that cools 2 extra. Half full means this turn is its last.','⚡ güç, ♥ güven demek. Sarı yazılı kor bu tur, koyu yazılı kor gelecek tur düşer. 🤝 hatır demek: 1 ♥ karşılığında hayırı evet yapar. Karttaki kova yedektir, ısıyı 2 daha düşürür. Yarımsa son turudur.'],
+  fill:['Rest','Dinlen'], fillGain:['Rest · well +{n}','Dinlen · su +{n}'], send:['Send both','İkisini gönder'], two:['Pick two more','İki kişi daha seç'], one:['Pick one more','Bir kişi daha seç'],
+  noCarry:['Nobody cools {own} roof','{own} çatısını soğutan yok'],
   solo:['Alone −2 · pair −7 · water costs 1 each','Tek kişi −2 · iki kişi −7 · kişi başı 1 su'],
   line:['Join line','Zincire katılır'], home:['My roof −2','Kendi evi −2'], screen:['Shield −1','Siper kurar −1'], pump:['Pump +2','Su çeker +2'],
   dry:['No water','Su yok'], dryFor:['Not enough water for {name}','{name} için su yetmiyor'], safe:['Safe','Güvende'], wet:['Wet','Islak'],
@@ -365,9 +368,12 @@ export function answerWords(t,reply,turn,{spare,promised,called,trust,gap}={}) {
   if (promised && action==='line') detail.push(t('promisesNext'));
   if (action!==plan) detail.push(t('earnsSpare'));
   if (stays && trust<3) detail.push(t('earnsTrust'));
-  // On screen the card says what they do. The speech gives one reason, and
-  // for a promise that is what they ask in return.
-  return {quote:shown[i]+' “'+line+'”', detail:detail.join(' · '), why:promised && action==='line'?t('promisesNext'):detail[1]??''};
+  // On screen the card says what they do. The speech gives the one reason they
+  // turn the order down. A yes needs none, except what a promise asks in
+  // return. HF may name safety for someone who goes home to their own fire.
+  const refusal=stays?gap?'':'norm:guard':action==='home'?reason==='norm:spent'?reason:'norm:home':['need:safety','need:meaning','curiosity:unknown','suggestion:captain'].includes(reason)?'':reason;
+  const asks=action===plan?promised && action==='line'?'promisesNext':'':refusal;
+  return {quote:shown[i]+' “'+line+'”', detail:detail.join(' · '), why:asks && t(asks,{own:t('own'+i)})};
 }
 
 export const tables = Object.fromEntries(['en','tr'].map((lang,i) =>

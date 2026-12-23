@@ -1634,8 +1634,9 @@ for (const [lang,t] of Object.entries(tables)) {
     };
     const step=p=>{
       const seen=[];
-      while (p.doc.body.dataset.screen==='game') { seen.push(p.get('effect').textContent); p.click('advance'); }
+      while (p.doc.body.dataset.screen==='game') { seen.push(p.get('filmNews').textContent); p.click('advance'); }
       assert.equal(p.doc.body.dataset.screen,'end');
+      assert.ok(seen.some(Boolean),'the replay tells its news');
       assert.doesNotMatch(seen.join(),/closeness|yakınlık/i);
       return seen.length;
     };
@@ -2533,3 +2534,151 @@ for (const [lang,t] of Object.entries(tables)) test(lang+' the hearts of fire 2 
   }
   assert.ok(risk>5 && kept>5 && called>5,[risk,kept,called].join());
 });
+
+// Two reviewers read the calm fire screen. These hold what they found.
+const orderOn=(p,[post,a,b,job='line',c])=>{
+  p.click('roofs'+post);
+  if (job!=='line') p.click('ask'+job);
+  for (const i of [a,b,...(job==='river'?[c]:[])]) if (p.get('crew'+i)['aria-pressed']!=='true') p.click('crew'+i);
+};
+const plain=t=>(key,vars)=>fill(t[key]??t[key+'.one']??key,vars??{});
+const search=(ids,test,prep={},bot='careful')=>{
+  for (const id of ids) for (let seed=1;seed<=60;seed++) {
+    let s=start({fireId:id,seed,prep:{...prepared(villageState(),seed),...prep}});
+    for (let k=0;k<12 && !s.outcome;k++) {
+      const found=test(s);
+      if (found) return [s,found];
+      s=play(s,bot==='rest'?[]:choose(s,bot));
+    }
+  }
+  assert.fail('no such board');
+};
+for (const [lang,t] of Object.entries(tables)) {
+  test(lang+' homes lost shows before a home falls, and not while all are safe',async()=>{
+    const [doomed]=search(['orchard','marsh'],s=>!losses(s) && play(s,[]).heat.includes(11));
+    assert.equal((await open(doomed,lang)).get('lost').dataset.wait,'false');
+    const [s]=search(['oath'],s=>!atRisk(s));
+    assert.equal((await open(s,lang)).get('lost').dataset.wait,'true');
+  });
+  test(lang+' embers further off are named, with their turn',async()=>{
+    const lands=(s,k)=>(s.sparks[k]??[]).filter(([i])=>i!==s.gap && s.heat[i]<11);
+    const [s]=search(campaign.map(m=>m.id),s=>!lands(s,s.turn).length && !lands(s,s.turn+1).length && s.sparks.some((_,k)=>k>s.turn && lands(s,k).length),{},'rest');
+    const turn=s.sparks.findIndex((_,k)=>k>s.turn && lands(s,k).length), a=await open(s,lang);
+    assert.equal(a.get('nextEmbers').textContent,fill(t.farEmbers,{n:turn+1,names:lands(s,turn).map(([i])=>shownNames[i]).join(', ')}));
+  });
+  test(lang+' an order that sets a spare aside marks it, and Pause names the fire',async()=>{
+    const gains=(s,m)=>sites.find(i=>!s.spare[i] && play(s,m).spare[i]);
+    const [s,move]=search(['oath','orchard'],s=>[...legal(s)].find(m=>m.length===3 && gains(s,m)!==undefined));
+    const a=await open(s,lang), i=gains(s,move);
+    assert.ok(!texts(a.get('crew'+i)).includes(t.spareMark+' ↑'));
+    orderOn(a,move);
+    assert.ok(texts(a.get('crew'+i)).includes(t.spareMark+' ↑'));
+    assert.ok(a.get('crew'+i)['aria-label'].includes(t.spareSoon));
+    // Whoever the order tires says so, by the rules.
+    for (const j of sites) assert.equal(/⚡\d↓/.test(all(a.get('crew'+j))),move.slice(1,3).includes(j) && play(s,move).energy[j]<s.energy[j],shownNames[j]);
+    assert.ok(paused(a).includes(t[s.fireId]));
+    a.click('pause');
+    assert.equal(a.get('optionsTitle').textContent,t.paused);
+    assert.ok(a.get('fireGoal').textContent.includes(t.limits));
+  });
+  test(lang+' Rest and the well promise only what the well can take',async()=>{
+    const seen=new Set();
+    for (const [s] of [search(['oath'],s=>play(s,[]).water===s.water),search(['oath'],s=>play(s,[]).water-s.water===2),search(['oath'],s=>play(s,[]).water-s.water>=4)]) {
+      const a=await open(s,lang), n=play(s,[]).water-s.water;
+      assert.equal(a.get('fill').textContent.split(' · ♥')[0],n?fill(t.fillGain,{n}):t.fill);
+      const room=(s.tool==='tank'?9:6)-s.water;
+      assert.equal(/\+/.test(all(a.get('water'))),room>0 && (s.level<2 || s.turn%2===0));
+      assert.ok(a.get('water')['aria-label'].startsWith(t.water+' '+s.water+'/'));
+      seen.add(n);
+    }
+    assert.ok(seen.size===3);
+  });
+  test(lang+' a no gives a reason to say no, and a firebreak needs none beside the quote',()=>{
+    const yes=['need:safety','need:meaning','curiosity:unknown','suggestion:captain'].map(key=>t[key]);
+    let no=0, willing=0;
+    for (let seed=1;seed<=20;seed++) for (const id of ['oath','orchard','pass']) for (let s=start({fireId:id,seed,prep:prepared(villageState(),seed)});!s.outcome;s=play(s,choose(s))) {
+      for (const post of sites) if (s.heat[post]<11) for (const [i,r] of council(s,post).entries()) {
+        const {why}=answerWords(plain(t),r,s.turn,{gap:false,spare:false});
+        assert.ok(!yes.includes(why),why);
+        if (r.action===r.plan) { assert.equal(why,''); willing++; } else { assert.ok(why,r.action+' '+r.reason+' '+shownNames[i]); no++; }
+        if (r.action==='watchRoof') assert.equal(answerWords(plain(t),r,s.turn,{gap:true,spare:false}).why,'');
+      }
+    }
+    assert.ok(no>50 && willing>50);
+  });
+  test(lang+' a replay says that a turn was a rest and puts losses first',async()=>{
+    const film=async(id,n,choice)=>{
+      const turns=[start({fireId:id,seed:n,prep:prepared(villageState(),n)})];
+      while (!turns.at(-1).outcome) turns.push(play(turns.at(-1),choice(turns.at(-1))));
+      return turns;
+    };
+    const watch=async turns=>{
+      seed({...veteran,campaignLast:save(turns.at(-1))});
+      const a=await page(lang);
+      a.click('watch');
+      return a;
+    };
+    const rests=await film('marsh',3,()=>[]), a=await watch(rests);
+    for (const s of rests.slice(0,-1)) {
+      const n=play(s,[]).water-s.water;
+      assert.equal(a.get('voice').textContent,n?fill(t.fillGain,{n}):t.fill);
+      assert.equal(a.get('reply').hidden,false);
+      a.click('advance');
+    }
+    // A promise made and a home lost on one turn: the home leads.
+    const made=t.pledged.split(' · ')[0], lost=t.lostHome.split(' · ')[0];
+    let both=0;
+    // Rest until the fire is big, then promise.
+    for (const id of ['oath','marsh','kiln','squall']) if (campaign.some(m=>m.id===id)) for (let n=1;n<=48 && !both;n++) {
+      const turns=await film(id,Math.ceil(n/6),s=>s.turn<n%6?[]:[...legal(s)].find(m=>m[3]==='promise' && play(s,m).due>=0) ?? []);
+      const k=turns.findIndex((s,k)=>k && !s.outcome && s.due>=0 && losses(s)>losses(turns[k-1]));
+      if (k<0) continue;
+      const b=await watch(turns);
+      for (let i=0;i<k;i++) b.click('advance');
+      const news=b.get('filmNews').textContent;
+      assert.ok(news.includes(made) && news.includes(lost) && news.indexOf(lost)<news.indexOf(made),news);
+      both++;
+    }
+    assert.ok(both,'such a turn exists');
+  });
+  test(lang+' after Skip the first objector speaks, and nobody leaves a gap',async()=>{
+    store.clear();
+    const a=await page(lang);
+    a.click('play');
+    assert.equal(a.get('reply').hidden,true);
+    a.click('skip');
+    assert.equal(a.get('guide').hidden,true);
+    assert.equal(a.get('reply').hidden,false);
+    a.click('fill');
+    assert.equal(a.get('reply').hidden,false);
+  });
+  test(lang+' two waves on one roof fit it, and the label says both in words',async()=>{
+    const [s,i]=search(['furnace','jetty'],s=>{ const [x,y]=[s.turn,s.turn+1].map(n=>s.sparks[n]??[]); const hit=x.find(([i])=>s.heat[i]<11 && i!==s.gap && y.some(([j])=>j===i)); return hit && [hit[0]]; });
+    const a=await open(s,lang), sum=n=>s.sparks[n].filter(([j])=>j===i[0]).reduce((x,[,h])=>x+h,0);
+    const marks=texts(a.get('roofs'+i[0]));
+    assert.ok(marks.includes(fill(t.markNow,{n:sum(s.turn)})) && marks.includes('+'+sum(s.turn+1)),marks.join());
+    assert.ok(a.get('roofs'+i[0])['aria-label'].includes(fill(t.emberNext,{n:sum(s.turn+1)})));
+  });
+  test(lang+' a second favour never takes the place of the first, and its button replaces the mark',async()=>{
+    const refuses=(s,post)=>{ const asked=council(s,post); return sites.filter(i=>s.favours.includes(i) && asked[i].action!==asked[i].plan); };
+    const [s,post]=search(['oath','orchard','marsh'],s=>{ const post=sites.find(p=>s.heat[p]<11 && refuses(s,p).length>1); return post===undefined?undefined:[post]; },{favours:[0,1]});
+    const a=await open(s,lang), [low,high]=refuses(s,post[0]);
+    a.click('roofs'+post[0]);
+    a.click('crew'+high);
+    assert.deepEqual(a.get('calls').children.map(b=>b.textContent),[fill(t.callShort,{name:shownNames[high]})]);
+    a.click('crew'+low);
+    assert.deepEqual(a.get('calls').children.map(b=>b.textContent),[high,low].map(i=>fill(t.callShort,{name:shownNames[i]})));
+    for (const i of [low,high]) assert.ok(!texts(a.get('crew'+i)).includes(t.favourMark));
+  });
+  test(lang+' an order nobody carries says so, and a goal met for now is told apart',async()=>{
+    const [s,move]=search(['oath','orchard','marsh'],s=>[...legal(s)].find(m=>m.length===3 && s.water>1 && s.heat[m[0]]>0 && s.heat[m[0]]<11 && (plan=>!plan.cool[m[0]] && !plan.actions.includes('dry'))(dispatch(s,m,council(s,m[0])))));
+    const a=await open(s,lang);
+    orderOn(a,move);
+    assert.ok(a.get('effect').textContent.includes(fill(t.noCarry,{own:t['own'+move[0]]})),a.get('effect').textContent);
+    const [kept,goal]=search(campaign.map(m=>m.id).filter(id=>id!=='buckets'),s=>aims(plain(t),s).find(aim=>aim.holds));
+    const b=await open(kept,lang);
+    const chip=b.get('aims').children.find(el=>el.dataset.holds==='true');
+    assert.equal(goal.state,'open');
+    assert.ok(chip.textContent.startsWith('✓ '));
+  });
+}

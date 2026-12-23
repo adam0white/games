@@ -98,7 +98,7 @@ export function stage() {
   function cottage(i,s) {
     const [x,z] = place(i), h = s.heat[i], c = colors[i];
     pole(0x285054,x+.1,.046,z+.05,1.48,.024,1.12);
-    if (s.wet[i]) part('halo',water,x,.1,z,1.52,1.25,1.52,0,PI/2);
+    if (s.wet[i] && h!==RUIN) part('halo',water,x,.1,z,1.52,1.25,1.52,0,PI/2);
     if (h === RUIN) {
       for (let j=-2;j<=2;j++) box(0x43323d,x+j*.36,.24,z+sin(j*3),.2,.21,.55,j*.27);
       box(ink,x+.76,.54,z-.45,.18,.53,.18);
@@ -156,7 +156,7 @@ export function stage() {
     for (const i of sites) {
       const [x,z]=place(i), h=s.heat[i];
       if (post===i) part('halo',0xffec80,x,.16,z,1.52,1.25,1.52,0,PI/2);
-      if (s.wet[i]) for (let j=0;j<3;j++) {
+      if (s.wet[i] && h!==RUIN) for (let j=0;j<3;j++) {
         const u=(t*.68+j/3)%1, side=j===1 ? -1 : 1;
         const xx=x+side*(.18+.8*u), y=1.9-.44*u, zz=z-.5+.54*j;
         const shine=.08+.15*sin(PI*u);

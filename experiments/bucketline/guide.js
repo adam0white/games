@@ -161,11 +161,13 @@ export function guide() {
     return to>=0 && s.heat[to]!==RUIN && !s.wet[to];
   });
   // What to do this turn, and the one reason for it.
-  function tip(s,t) {
+  function tip(s,t,post=advice(s).roof) {
     const {kind,roof,goat,falls,call,good}=advice(s), n=s.heat[roof], name=names[roof];
     const say=(key,vars)=>t(key,{name,n,...vars})+(call===undefined?'':' '+t('byFavour'));
     if (kind==='own') return say(s.water<2?'guideWater':'guidePair',{a:names[good[0].move[1]],b:names[good[0].move[2]]});
     if (falls) return falls.includes(roof)?say('guideSave'):say('guideSaveFor',{homes:list(t,falls)});
+    // They chose another roof. Asking who will cool this one would ignore it.
+    if (post!==roof && ['cool','wet'].includes(kind)) return t('guideOther',{name});
     if (goat) return say('guideGoat',{name:names[s.goat],own:t('own'+roof)});
     if (kind==='cool') return say(n===s.heat[hottest(s)]?'guideNext':good[0].plan.cool[roof]>=n?'guideOut':spreads(s,roof)?'guideSpread':'guideCool');
     const next=landing(s), here=next.roofs.includes(roof);
@@ -177,7 +179,7 @@ export function guide() {
     if (step==='done') return '';
     const {roof,falls}=advice(s);
     if (step==='read' && pair.length===2) return t('guideRead',{name:names[speaker]});
-    if (plan) return judge(s,post,pair,call,plan,t) || tip(s,t);
+    if (plan) return judge(s,post,pair,call,plan,t) || tip(s,t,post);
     // A home falls this turn and some order keeps it. Nothing comes before that.
     if (falls && !(step==='pick' && post===roof)) return tip(s,t);
     if (step==='roof' && s.heat.some(burning)) {
@@ -190,7 +192,7 @@ export function guide() {
       const i=s.spare.findIndex(Boolean);
       return t(s.spare[i]>1?'helpSpare':'helpSpareLast',{name:names[i]});
     }
-    return tip(s,t);
+    return tip(s,t,post);
   }
   return {
     begin,store,prompt,

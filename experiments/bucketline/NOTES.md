@@ -8,16 +8,17 @@ Round one ordered the fires. Round two adds a village and Dry season.
 The owner said “There are just too things going on on the screen. Declutter and dedupe.” Only the fire screen and Pause changed. Rules, boards, scores and saves are the same.
 
 - One fact has one place, and shows only where the player can act on it. Reading order: the map (what burns), the people (who will help), Send.
-- The header is one line: turn, well, wind, and homes lost once a home is gone or would fall this turn. A full order shows what it leaves in the well (`6→5`).
+- The header is one line: turn, well, wind, and homes lost once a home is gone or would fall this turn. A full order shows what it leaves in the well (`6→5`). The well’s `+1` and the number on Rest are what the well can take, from `play()`.
 - Pause took the fire’s number and place, the task, the ember falls left, the goals in full with their numbers, “Helping in this fire” (buildings, gear, drill, used favours) and the key for ⚡ and ♥. “How it works” is folded there.
-- A replay tells the turn before on the one line over its buttons.
-- Goals are chips. A tap opens Pause. Their labels carry the whole sentence for a screen reader. Dry season shows none: its result and its Pause never counted them.
-- A card can carry two tags on its top edge: a held favour, and a spare bucket (`+spare` in hand, `spare ↑` if this order earns it).
-- Embers of this turn and the next are words on the roofs. `#nextEmbers` names a later wave only while no roof has a mark.
-- The effect line says only what the roofs, cards and well do not: promises, who tires or runs dry, a goat kept or freed, a failed trip, the shed’s cost.
+- A replay tells the turn before on the line over its buttons, losses first. A turn of rest says so in the speech box.
+- Goals are chips. A tap opens Pause. Their labels carry the whole sentence for a screen reader. Dry season shows none: its result and its Pause never counted them. ✓ on a chip means met now, but it counts only at the end. Its `state` stays `open`.
+- Cards carry marks, not words: a hand on the face (a held favour, until its button is out) and a bucket by the name (full in hand, half full on its last turn, dashed with ↑ if this order earns it). The words are in the DOM and the label. Pause explains both.
+- The speech gives a reason only for a no. HF can name safety for someone who goes home to their own fire, so `answerWords` says the roof burns.
+- Embers of this turn and the next are words on the roofs. When both hit one roof the second is only `+n`, because two words are wider than the house. `#nextEmbers` names a later wave only while no roof has a mark.
+- The effect line says only what the roofs, cards and well do not: promises, who tires or runs dry, a goat kept or freed, a failed trip, the shed’s cost, an order nobody carries.
 - Energy and trust are always on the card. Do not hide them behind a threshold.
 - Layout: `main` is one grid during a fire, and `#head` and `#game` are `display:contents`. `orders()` sets `hasGoals`, `hasJobs`, `hasGuide`, `hasNews` and `hasFilm` on `#game`; style.css turns them into row heights. The map takes the height the rows leave. Add a row there, not a breakpoint.
-- The speech box is hidden on a guided turn until the player taps. The guide fills its room, so nothing moves.
+- The speech box is hidden on a guided turn until the player taps. The guide fills its room, so nothing moves. After Skip the speech takes the guide’s room.
 
 ## Presentation · round three
 

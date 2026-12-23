@@ -106,8 +106,9 @@ const motion = () => !auto && !reduced.matches && data.motion==='full';
 const arrow = d => ({1:'→','-1':'←',3:'↓','-3':'↑'}[d] || '');
 // With every fire out, the turns to the last embers.
 const toHold=s=>s.outcome || s.heat.some(burning)?0:s.sparks.findLastIndex(wave=>wave.length)+1-s.turn;
-// A home is gone, or falls this turn unless someone helps or with this order.
-const homesAtRisk=(s,preview)=>losses(s)>0 || !s.outcome && [play(s,[]),preview].some(next=>next?.heat.includes(RUIN));
+// A home is gone, or falls this turn unless someone helps. No order makes a
+// home fall that a rest would keep.
+const homesAtRisk=s=>losses(s)>0 || !s.outcome && play(s,[]).heat.includes(RUIN);
 // During a fire the header has one line: the turn, the well, the wind and,
 // once it matters, the homes lost. Pause has the number and the place. The
 // result screen still names both.
@@ -117,21 +118,27 @@ function header(preview) {
   const now=s.turn+Number(!s.outcome), turn=t(film?'replayTurn':'turn',{n:now}).replaceAll(' ','\u00a0')+(now<10?'\u2007':'');
   text('eyebrow',live?turn:fireTitle(s,film&&s.fireId)+' · '+turn);
   $('wind').dataset.wait=String(!shows('spread'));
-  $('lost').dataset.wait=String(live && !(stage?shows('lost'):homesAtRisk(s,preview)));
-  // What to do is said before the first order, and again when only the last
+  $('lost').dataset.wait=String(live && !(stage?shows('lost'):homesAtRisk(s)));
+  // What to do is said until the first tap, and again when only the last
   // embers are left to wait for.
   const hold=toHold(s);
-  text('title',hold>0?t.count('holdOn',hold):live && s.turn?'':t('goal'));
+  text('title',hold>0?t.count('holdOn',hold):live && (s.turn || asked)?'':t('goal'));
   $('title').hidden=!$('title').textContent;
   const wind=s.wind[s.turn];
   const both=s.level===4 && s.turn%2===1;
-  readout('wind',t('wind'),(both?arrow(-wind):'')+arrow(wind)+(s.wind[s.turn+1]?' › '+arrow(s.wind[s.turn+1]):''));
+  readout('wind',t('wind'),(both?arrow(-wind):'')+arrow(wind));
+  const then=document.createElement('i');
+  then.textContent=arrow(s.wind[s.turn+1]);
+  $('wind').append(then);
   const direction=d=>t(({1:'right','-1':'left',3:'down','-3':'up'})[d]);
   $('wind').setAttribute('aria-label',[t('wind'),wind&&direction(wind),both&&direction(-wind),
     s.wind[s.turn+1] && t('windNext')+' '+direction(s.wind[s.turn+1])].filter(Boolean).join(' '));
   // The pips show the room. An order shows what it leaves in the well.
   const after=preview?.water ?? s.water;
-  readout('water',t('water'),!live?s.water+'/'+capacity(s):preview?s.water+'→'+after:s.water+' +'+spring(s));
+  const gain=Math.min(spring(s),capacity(s)-s.water);
+  const change=preview?'→'+after:gain?' +'+gain:'';
+  readout('water',t('water'),!live?s.water+'/'+capacity(s):s.water+change);
+  $('water').setAttribute('aria-label',t('water')+' '+s.water+'/'+capacity(s)+(live?change:''));
   const pips=document.createElement('span');
   pips.setAttribute('aria-hidden','true');
   for (let i=0;i<capacity(s);i++) {
@@ -412,13 +419,13 @@ function pause() {
   const m=mission(state.fireId), live=screen==='game';
   text('rule1',t('rule1',{n:state.sparks[7].length}));
   goalList('progress',state,data.fires[m?.id]??[]);
-  if(m && !dry && live && !$('progress').hidden) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
+  if(m && !dry && live && !$('progress').hidden) $('progress').append(t('totals',{n:state.damage,used:state.used}));
+  text('optionsTitle',t(live?'paused':'options'));
   $('thisFire').hidden=!live;
   text('fireName',live?fireTitle(state)+(m && !dry?' · '+t(m.id):''):'');
-  text('fireGoal',live?t('goal')+'. '+(falls(state)?t('falls',{n:falls(state)}):t('clear'))+'.':'');
-  const help=live?helping(state):[];
-  $('helping').hidden=!help.length;
-  text('helping',help.length?t('helping')+': '+help.join(' · '):'');
+  text('fireGoal',live?t('goal')+'. '+(falls(state)?t('falls',{n:falls(state)}):t('clear'))+'. '+t('limits'):'');
+  text('helping',live?helping(state):'');
+  $('helping').hidden=!$('helping').textContent;
   text('keys',t('keys'));
   $('special').replaceChildren();
   for(const rule of m?.rules??[]) {
@@ -435,8 +442,11 @@ function pause() {
   text('return',t(previous==='game'?'resume':'close'));
 }
 // Buildings, gear, the drill and used favours. A favour still held is on the card.
-const helping=s=>[bonuses(t,{...s,favours:[]}),...(s.prep?.favours??[]).filter(i=>!s.favours?.includes(i)).map(i=>names[i]+': '+t('favourUsed')),
-  ...(s.prep?.restored??[]).map(i=>names[i]+': '+t('restored'))].filter(Boolean);
+function helping(s) {
+  const helps=[bonuses(t,{...s,favours:[]}),...(s.prep?.restored??[]).map(i=>names[i]+': '+t('restored'))].filter(Boolean);
+  const used=(s.prep?.favours??[]).filter(i=>!s.favours?.includes(i)).map(i=>names[i]+': '+t('favourUsed'));
+  return [helps.length && t('helping')+': '+helps.join(' · '),...used].filter(Boolean).join(' · ');
+}
 function resume() {
   snd.release();
   if (previous==='menu') menu();
@@ -485,20 +495,25 @@ function roofs(preview) {
     number.textContent=current+future;
     // Beside the name, where a two-digit preview cannot push it off the label.
     tag.append(names[i]+(h>=SPREAD && h<RUIN?' !':''),number);
-    const markers=[state.goat===i?t('goat'):'',state.gap===i?t('gap'):'',state.due===i?'♥!':''].filter(Boolean).join(' ');
-    if (markers) {
-      const mark=document.createElement('small');
-      mark.textContent=markers;
-      tag.prepend(mark);
+    const markers=[['goat',state.goat===i && t('goat')],['gap',state.gap===i && t('gap')],['due',state.due===i && '♥!']].filter(([,words])=>words);
+    if (markers.length) {
+      const marks=document.createElement('i');
+      for (const [kind,words] of markers) {
+        const mark=document.createElement('small');
+        mark.className=kind;
+        mark.textContent=words;
+        marks.append(mark);
+      }
+      tag.prepend(marks);
     }
     const mood=moment.moods[i];
     const portrait=b.children[0];
     // Leave the corner to the label and put the embers on the other side.
-    b.dataset.marked=String(Boolean(markers));
+    b.dataset.marked=String(markers.length>0);
     b.replaceChildren(portrait?.getAttribute('data-mood')===mood?portrait:face(i,mood),tag);
     const status=h===RUIN?t('ash'):h>=SPREAD?t('danger'):h?t('burning'):t('safe');
     const description=[names[i],labelMood(mood),status,h+future,state.wet[i]?t('wet')+' '+state.wet[i]:'',
-      markers,state.due===i?t('due',{name:names[i]}):''];
+      ...markers.map(([,words])=>words),state.due===i?t('due',{name:names[i]}):''];
     // Show both waves, even on the same roof, in words that need no key.
     // A soak or break can intercept an incoming ember. Only the preview
     // predicts net heat. None can land on a firebreak.
@@ -509,7 +524,9 @@ function roofs(preview) {
       if (!n) continue;
       const ember=document.createElement('b');
       ember.className=offset?'nextEmber':'ember';
-      ember.textContent=t(offset?'markNext':'markNow',{n});
+      // Beside this turn's embers the next ones need no word. Two words are
+      // wider than the house.
+      ember.textContent=offset && embers.children.length?'+'+n:t(offset?'markNext':'markNow',{n});
       embers.append(ember);
       description.push(t(offset?'emberNext':'emberNow',{n}));
     }
@@ -587,7 +604,7 @@ function orders(s) {
     b.textContent=label(t,'ask',key);
     b.id='ask'+key;
     b.disabled=Boolean(pass||film) || !open.includes(key);
-    pressed(b,key===job);
+    pressed(b,key===job && !(film && !pair.length));
     b.onclick=()=>{
       selectJob(key);
       cue('select');
@@ -639,14 +656,20 @@ function replyBubble() {
   const beat=!film && !pair.length && !asked && beats.length>0;
   // On the guided fire nobody answers before the player asks.
   const unasked=guiding && !asked && !beat;
-  $('reply').dataset.kind=beat?'beat':unasked?'neutral':replies[speaker].verdict;
+  // A replayed rest asked nobody.
+  const rest=film && !pair.length;
+  $('reply').dataset.kind=beat || rest?'beat':unasked?'neutral':replies[speaker].verdict;
   // The guide has the room until someone has something to say.
-  $('reply').hidden=unasked;
-  if (beat) {
+  $('reply').hidden=unasked && !$('guide').hidden;
+  // Losses first. Four lines fit, so on a full turn the unused bucket gives way.
+  const loss=({key})=>Number(['lostHome','gone','broken','ignored'].includes(key));
+  const news=beats.filter(({key})=>key!=='spareGone' || beats.length<4).sort((a,b)=>loss(b)-loss(a));
+  if (rest) {
+    voice.textContent=restWords(state);
+    text('reason','');
+  } else if (beat) {
     voice.replaceChildren();
-    // Losses first. Four lines fit, so on a full turn the unused bucket gives way.
-    const loss=({key})=>Number(['lostHome','gone','broken','ignored'].includes(key));
-    for (const {i,text} of beats.filter(({key})=>key!=='spareGone' || beats.length<4).sort((a,b)=>loss(b)-loss(a))) {
+    for (const {i,text} of news) {
       const line=document.createElement('span');
       line.append(face(i,moods[i],32),text);
       voice.append(line);
@@ -661,7 +684,12 @@ function replyBubble() {
     voice.prepend(face(speaker,moods[speaker],48));
     text('reason',words.why);
   }
-  text('filmNews',film?beats.map(b=>b.text).join(' · '):'');
+  text('filmNews',film?news.map(b=>b.text).join(' · '):'');
+}
+// What a rest really adds. A well near the top takes less.
+function restWords(s) {
+  const n=play(s,[]).water-s.water;
+  return n>0?t('fillGain',{n}):t('fill');
 }
 function showGuide() {
   const plan=guiding && pair.length===size()?dispatch(state,order(),replies):undefined;
@@ -722,6 +750,7 @@ function renderOrder() {
     chip.textContent=aim.chip;
     chip.setAttribute('aria-label',aim.text);
     chip.dataset.state=aim.state;
+    chip.dataset.holds=String(aim.holds);
     chip.onclick=pause;
     return chip;
   }));
@@ -733,8 +762,9 @@ function renderOrder() {
   const calls=$(guiding?'guideCalls':'calls');
   $('calls').replaceChildren();
   $('guideCalls').replaceChildren();
-  for (const i of s.favours??[]) {
-    if (film || pass || !pair.includes(i) || (i!==call && replies[i].action===replies[i].plan)) continue;
+  // In the order they were picked, so the first button stays where it is.
+  const offers=film || pass?[]:pair.filter(i=>s.favours?.includes(i) && (i===call || replies[i].action!==replies[i].plan));
+  for (const i of offers) {
     const b=document.createElement('button');
     b.id='call'+i;
     const words=t(i===call?'undoCall':'call',{name:names[i]});
@@ -759,38 +789,41 @@ function renderOrder() {
     b.disabled=Boolean(film || pass);
     const held=s.favours?.includes(i), soon=plan && preview.spare[i]>s.spare[i];
     const {quote,detail}=says(i);
-    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),held?t('favour'):'',hasSpare(s,i)?t('hasSpare'):soon?t('spareSoon'):'',shows('energy')&&t('energy')+' '+s.energy[i],shows('trust')&&t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
+    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),held?t('favour'):'',hasSpare(s,i)?t('hasSpare')+(s.spare[i]===1?', '+t('spareLast'):''):soon?t('spareSoon'):'',shows('energy')&&t('energy')+' '+s.energy[i],shows('trust')&&t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
     pressed(b,pair.includes(i));
     b.replaceChildren(face(i,moment.moods[i],40));
     const change=preview ? Math.sign(preview.trust[i]-s.trust[i]) : 0;
     const trust='♥ '+s.trust[i]+(change>0?'↑':change<0?'↓':'');
-    for (const [tag,content] of [['b',names[i]],['em',t(r.action)],['span',[shows('energy')&&'⚡'+s.energy[i],shows('trust')&&trust].filter(Boolean).join(' ')||'\u00a0']]) {
+    // Someone resting gains energy. Only what the order costs is news.
+    const tires=preview && pair.includes(i) && preview.energy[i]<s.energy[i]?'↓':'';
+    for (const [tag,content] of [['b',names[i]],['em',t(r.action)],['span',[shows('energy')&&'⚡'+s.energy[i]+tires,shows('trust')&&trust].filter(Boolean).join(' ')||'\u00a0']]) {
       const el=document.createElement(tag);
       el.textContent=content;
       b.append(el);
     }
-    // On the edge of the card, so every card keeps its height. A favour, a
-    // spare bucket in hand, or the one this order would set aside.
-    for (const [kind,words] of [['favour',held && t('favourMark')],['spare',hasSpare(s,i)?'+'+t('spareMark'):soon && t('spareMark')+' ↑']]) {
+    // Marks, not words: a favour on the face until its button is out, and a
+    // bucket in hand or the one this order would set aside. style.css draws
+    // them. The label above has the words.
+    for (const [kind,words] of [['favour',held && !offers.includes(i) && t('favourMark')],['spare',hasSpare(s,i)?'+'+t('spareMark'):soon && t('spareMark')+' ↑']]) {
       if (!words) continue;
       const tag=document.createElement('small');
-      tag.className=kind;
+      tag.className=kind+(kind!=='spare'?'':!hasSpare(s,i)?' soon':s.spare[i]===1?' last':'');
       tag.textContent=words;
       b.append(tag);
     }
   }
   roofs(preview);
-  let effect=film?t('fill'):!s.heat.some(burning)?toWait(s):guiding?t('solo'):'';
-  if (plan) {
+  // The sums show until the guide has something newer to teach.
+  let effect=film?'':!s.heat.some(burning)?toWait(s):guiding && !stage?.news?t('solo'):'';
+  if (plan && !film) {
     // Only what the roofs, the cards and the well do not show. The promise
     // comes first, then who runs out.
     const lines=[];
     if (s.due>=0) lines.push(t(preview.kept>s.kept?'willKeep':'willBreak'));
     if (job==='promise') lines.push(plan.due<0?t('noDeal'):preview.broken>s.broken?t('willBreak'):t('owes',{name:names[plan.due]}));
-    // Running someone out of energy costs closeness once a fire. A replay is
-    // over, and today's closeness says nothing about it. Before closeness is
-    // explained, only say they tire.
-    const worn=s.day||film?[]:sites.filter(i=>s.energy[i] && !preview.energy[i] && (!closeTold || closeness[i]) && !moment.worn.has(i));
+    // Running someone out of energy costs closeness once a fire. Before
+    // closeness is explained, only say they tire.
+    const worn=s.day?[]:sites.filter(i=>s.energy[i] && !preview.energy[i] && (!closeTold || closeness[i]) && !moment.worn.has(i));
     if (worn.length) lines.push(t(!closeTold?'tiresOnly':worn.length>1?'tiresAll':'tires',{name:worn.map(i=>names[i]).join(', ')}));
     if (goatStays(plan,preview)) lines.push(t('goatStays',{own:t('own'+s.goat)}));
     // A lone last bucket still pours, so only one of the two goes without.
@@ -799,12 +832,13 @@ function renderOrder() {
     if (job==='river' && !plan.trip) lines.push(t('failedTrip'));
     if (plan.gap>=0) lines.push(t('costShed'));
     if (plan.actions.includes('rescue')) lines.push(t('freed'));
+    if (job==='line' && !without.length && burning(s.heat[post]) && !plan.cool[post]) lines.push(t('noCarry',{own:t('own'+post)}));
     effect=lines.join(' · ');
   }
   text('effect',effect);
   // One place above Send. The tip holds it until there is an order to judge.
   $('tip').hidden=!$('tip').textContent || Boolean(plan || film);
-  $('effect').hidden=!$('tip').hidden;
+  $('effect').hidden=!$('tip').hidden || Boolean(film);
   $('nextEmbers').hidden=!$('tip').hidden || !far || Boolean(plan || film);
   $('send').parentElement.hidden=Boolean(film);
   $('film').hidden=!film;
@@ -814,7 +848,7 @@ function renderOrder() {
   // The button says whose roof it is until someone is picked.
   text('send',ready?t(job==='river'?'sendThree':'send'):pair.length?t(size()-pair.length>1?'two':'one')
     :job==='river'?t('pickRiver'):t('pickFor',{own:t('own'+post)}));
-  text('fill',t('fill')+(s.due>=0?' · ♥→0':''));
+  text('fill',restWords(s)+(s.due>=0?' · ♥→0':''));
   $('fill').disabled=Boolean(pass);
 }
 

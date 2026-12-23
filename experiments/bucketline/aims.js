@@ -126,8 +126,10 @@ export function aims(t,s) {
     if (missed && !['heat','fast'].includes(kind)) value=t('aimMissed');
     const mark=missed?'✕ ':done?'★ ':'☆ ';
     // The fire screen has room for the goal and its number. Pause has the rest.
-    const chip=mark+t('chip'+kind[0].toUpperCase()+kind.slice(1),{n,name:shown[n],
+    // Met now, but it has to hold until the end.
+    const holds=hit && !done && ['trust','reserve','kept'].includes(kind);
+    const chip=(holds?'✓ ':mark)+t('chip'+kind[0].toUpperCase()+kind.slice(1),{n,name:shown[n],
       now:{heat:s.damage,trust:s.trust[n],spare:s.used,fast:s.turn+Number(!on)}[kind]});
-    return {goal,state:missed?'missed':done?'done':'open',text:mark+label+': '+value,chip,value};
+    return {goal,state:missed?'missed':done?'done':'open',text:(holds?'✓ ':mark)+label+': '+value,chip,value,holds};
   });
 }
