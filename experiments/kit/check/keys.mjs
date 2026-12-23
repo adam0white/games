@@ -34,6 +34,22 @@ export async function playFocus(page, play, board, { click = false } = {}) {
   await keyShown(page, board);
 }
 
+// A result card that opted in to resultCard (kit/keys.js), after play by keyboard; call it as the card opens. An Enter held
+// over the opening and past the quiet time does not press the main button; focus is on it then, and one new Enter does.
+export async function resultKeys(page, card, main) {
+  const up = () => page.evaluate(s => document.querySelector(s).checkVisibility(), card);
+  await page.waitForFunction(s => document.querySelector(s).checkVisibility(), card, { polling: 20 });
+  for (let k = 0; k < 14; k++) { await page.keyboard.down('Enter'); await page.waitForTimeout(80); } // down again is a repeat
+  assert.ok(await up(), `an Enter still held from play leaves ${card} open`);
+  await page.keyboard.up('Enter');
+  const v = await page.evaluate(([c, m]) => ({ on: document.activeElement === document.querySelector(m), scroll: [scrollX, scrollY],
+    name: (document.querySelector(c).getAttribute('aria-labelledby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim() }), [card, main]);
+  assert.ok(v.on && v.name.length > 2, `${main} has the focus after the quiet time, and ${card} says its result: ${JSON.stringify(v)}`);
+  assert.deepEqual(v.scroll, [0, 0], 'and the page does not scroll');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(s => !document.querySelector(s).checkVisibility(), card, { timeout: 3000 });
+}
+
 export async function keyPlay(engine, url, play, { init } = {}) {
   const browser = await engine.launch({ headless: true });
   try {

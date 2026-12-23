@@ -88,6 +88,41 @@ export function cardKeys(main, { quiet = 700 } = {}) {
   return { shown() { at = Date.now(); } };
 }
 
+// A game's result card (won, lost, over) for keyboard and screen-reader players; a game opts in, card by card:
+//   const result = resultCard('end', () => screen === 'end' ? $('next') : null, { title: ['endTitle'], text: ['endLine'] });
+//   result.shown()          // when play ends, not when the player comes back to the card from the album or a picture
+// The keys follow cardKeys. When its quiet time is over the main button takes focus, without scrolling, unless the player is
+// already on a control, the card is gone or a dialog is over it. The card is named by its title and described by the lines
+// that are shown, so a screen reader has the result to read before the button. A key still held from play never presses it.
+const CONTROL = 'button, a, input, select, textarea, summary, [contenteditable]';
+const visible = el => el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0;
+const noRepeat = e => { if (e.repeat) e.preventDefault(); };
+export function resultCard(id, main, { title = [], text = [], quiet = 700 } = {}) {
+  const button = () => {
+    const b = main();
+    if (!b || b.disabled || !visible(b)) return null;
+    return [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some(d => visible(d) && !d.contains(b)) ? null : b;
+  };
+  const keys = cardKeys(button, { quiet });
+  let timer = 0;
+  return { shown() {
+    keys.shown();
+    const card = document.getElementById(id);
+    if (!card.hasAttribute('role')) card.setAttribute('role', 'dialog');
+    for (const [name, ids] of [['aria-labelledby', title], ['aria-describedby', text]]) {
+      const said = ids.filter(i => { const el = document.getElementById(i); return visible(el) && (el.textContent.trim() || el.hasAttribute('aria-label')); });
+      if (said.length) card.setAttribute(name, said.join(' ')); else card.removeAttribute(name);
+    }
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const b = button();
+      if (!b || !(lost() || !document.activeElement.closest(CONTROL))) return;
+      b.addEventListener('keydown', noRepeat); // the same function each time, so it is added once
+      b.focus({ preventScroll: true });
+    }, quiet);
+  } };
+}
+
 export const keyFocus = el => document.activeElement === el && (assist || el.matches(':focus-visible'));
 
 // The board the player now sees: shown, and the top element at its centre (no menu or card over it).

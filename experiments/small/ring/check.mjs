@@ -3,7 +3,7 @@
 // Real mouse gestures only; positions are read from window.__ring, the page's simulation is never changed.
 // Serves experiments/ (the parent of lab/), so ../../kit/ imports resolve as on the site.
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
-import { keyPlay, playFocus } from '../../kit/check/keys.mjs';
+import { keyPlay, playFocus, resultKeys } from '../../kit/check/keys.mjs';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -846,6 +846,9 @@ try {
     await page.waitForFunction(n => window.__ring.fx.length > n && !window.__ring.fingerDown, fx0);
   });
     await keyPlay(chromium, `${base}/small/ring/`, page => playFocus(page, '#play', '#c', { click: true }));
+    // a practice level left alone ends by itself, and its card takes Enter
+    await keyPlay(chromium, `${base}/small/ring/?level=1`, async page => { await playFocus(page, '#play', '#c');
+      await until(page, () => window.__ring.mode === 'end', 'practice level left alone ends', 60000); await resultKeys(page, '#end', '#again'); });
     console.log('ok   ring by keys'); } catch (e) { failed++; console.error(`FAIL ring by keys: ${e.stack}`); }
 } finally { await new Promise(done => server.close(done)); }
 console.log(`screenshots in ${SHOTS}`);
