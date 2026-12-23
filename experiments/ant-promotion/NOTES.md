@@ -1179,3 +1179,23 @@ The Garden look's quality control ignored frames over 200 ms, so the slowest dev
 - A mouse press previously started the same floating stick as a finger. Hold the left mouse button on the field to steer toward the pointer. Releasing the button stops steering and moving over the field with no button held leaves the animal still. A new movement key or a held pointer move takes over. Touch keeps its floating stick and first-finger ownership.
 - `?labRunSource=agent&labPace=0.5` halves the game clock and marks each life record with `labPace`. Promotions, animal book entries, rivals, trophies, the meadow and tutorial marks from slowed play do not persist. Ant Promotion has no best, daily result or board.
 - `node --test experiments/ant-promotion/playtest.test.mjs` checks the clock, life record, progress writes and input events. Pointer feel and the start hint still need a browser check.
+
+## 2026-12-23: Raptor practice, and a practice check that catches a skill that does nothing (lab-jsy)
+
+`sim.js` and `skills.js` are unchanged, so real climbs, the bots' balance and recorded runs are too. The changes are in `practice.js` and `practice-bots.mjs`.
+
+### What was wrong
+- **Raptor.** The staged prey started alert, but the rules clear that while you are safe (the first 2.5 s). Over 50 seeds the skill worked in 50 when pressed on the first step and in 0 after 1, 15, 60 or 120 steps.
+- **The check.** Its two copies of the world steered differently after the press, so any skill passed. With the Giraffe's or the Dog's skill replaced by one that does nothing it still said 8 of 8.
+- **Mantis**, found by the new check. Its words say it eats what walks into it, "even a bit stronger" (10 power). The staged hunter was a Crab, 14 stronger, so standing still as told got you caught every time.
+
+### Done
+- **Raptor:** no safe time at the start. The staged prey runs off, then circles you about 210 away, inside the skill's 380, until you press. The rules move it at its own speed; `practiceTick` only turns it. Animals that would eat it start 900 away, and the staged hunter starts fed.
+- **Mantis:** the hunter is a Mouse, 7 stronger, which it can eat.
+- **`practice-bots.mjs`:** both copies get the same input every step, and only one presses, once. Nothing clears a wait. `SHOW` holds one line per skill for what its words promise (the Giraffe's is measured with the page's own zoom lines). For each skill the check also swaps in one that fires and does nothing, and fails if that passes.
+- `scripts/ant-practice-check.test.mjs` runs in `npm test`: the Raptor at 0 to 240 steps over 50 seeds, and one seed of every skill, real and inert.
+
+### Known limits
+- A practice hunter that has not noticed you still walks straight at you (`practiceTick`), so standing still inside the Ostrich's dust or the Owl's darkness gets you bumped into and caught. The skill works; the staging is unkind. Not changed here.
+- The Raptor's prey can still be taken by a passing animal if you wait about 7 s or more (6 of 50 seeds by 10 s, counting the seeds where you are caught).
+- Nobody has watched the circling prey on a phone.

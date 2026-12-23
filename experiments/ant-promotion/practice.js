@@ -21,8 +21,10 @@ export function practiceStack(F) {
 // so 9 skills found nothing to act on and most escape skills had nothing to escape. index.html reads the same list for the button's pulse.
 export const PREY_SKILLS = new Set(['Fire Ant', 'Mouse', 'Frog', 'Snake', 'Squirrel', 'Wolf', 'Panther', 'Python', 'Tiger', 'Hippo', 'Sabertooth', 'Raptor', 'Dragon', 'Thunderbird', 'Hydra', 'Bat']);
 export const HUNTER_WAIT = 4;
-const ALERT_PREY = new Set(['Raptor']); // its skill turns prey that is already running
+const ALERT_PREY = new Set(['Raptor']); // its skill turns prey that is already running: practiceTick keeps that prey running round you
+const RUN_NEAR = 200, RUN_FAR = 340; // the running prey turns to circle you at RUN_NEAR; past RUN_FAR (you walked off) it is let go. The skill reaches 380
 const FACING_PREY = new Set(['Bat']); // its skill keeps prey from noticing you, so the prey looks your way
+const EATS_UP = { Mantis: 10 }; // its skill eats an animal up to this much stronger (skills.js), so the hunter is one it can eat
 
 // One weaker animal just ahead, close enough for the shortest reach (the Crocodile's 80). For a hunter skill, a stronger animal
 // ahead and to one side (inside the narrowest "ahead" test, the Elephant's), near enough to notice you once it has rested.
@@ -30,16 +32,20 @@ const FACING_PREY = new Set(['Bat']); // its skill keeps prey from noticing you,
 export function practiceStage(s, F) {
   const p = s.player; p.a = 0;
   const weak = FORMS.find(f => f.level === F.level - 1 && f.power < F.power);
-  const strong = FORMS.find(f => f.level > F.level && f.level <= F.level + 2 && f.power > F.power) || FORMS.find(f => f.level === F.level && f.power > F.power);
+  const most = F.power + (EATS_UP[F.name] ?? Infinity);
+  const strong = FORMS.find(f => f.level > F.level && f.level <= F.level + 2 && f.power > F.power && f.power <= most) || FORMS.find(f => f.level === F.level && f.power > F.power);
   const put = (M, dx, dy, a, more) => { if (!M) return; const x = Math.max(40, Math.min(WORLD - 40, p.x + dx)), y = Math.max(40, Math.min(WORLD - 40, p.y + dy));
     s.mobs = s.mobs.filter(m => m.staged || Math.hypot(m.x - x, m.y - y) > 120); s.mobs.push({ id: s.nextId++, f: M.id, x, y, a, alert: false, lost: 0, timer: 0, want: a, walk: false, ph: 0, staged: true, ...more }); }; // staged: placing the hunter never removes the staged prey (it did for the Komodo once high-level sight was capped, 2026-12-05)
   // The meadow's own hunters start well away, so the staged one is the first to come (they caught a still player within 5 s
   // in about one start in eight before).
-  s.mobs = s.mobs.filter(m => !(FORMS[m.f].power > F.power && Math.hypot(m.x - p.x, m.y - p.y) < 900));
+  // For running prey, so do the animals that would eat it first (a wild Raptor took it within 4 s in five starts of fifty).
+  const clear = weak && ALERT_PREY.has(F.name) ? weak.power : F.power;
+  s.mobs = s.mobs.filter(m => !(FORMS[m.f].power > clear && Math.hypot(m.x - p.x, m.y - p.y) < 900));
   const facing = FACING_PREY.has(F.name); // close and standing until you can be seen (2.5 s), so it notices you unless the skill is on
   if (weak) put(weak, F.r + weak.r + (facing ? 15 : 40), 0, facing ? Math.PI : 0, ALERT_PREY.has(F.name) ? { alert: true } : facing ? { timer: 3 } : {});
+  if (weak && ALERT_PREY.has(F.name)) { s.practicePrey = s.mobs[s.mobs.length - 1].id; p.safe = 0; } // while you are safe nothing notices you, so nothing runs from you
   if (!strong) return;
-  if (PREY_SKILLS.has(F.name)) { put(strong, 0, 300 + F.r, Math.PI / 2); return; }
+  if (PREY_SKILLS.has(F.name)) { put(strong, 0, 300 + F.r, Math.PI / 2, ALERT_PREY.has(F.name) ? { fed: 60 } : {}); return; } // fed: it leaves the running prey to you
   // It stands still for HUNTER_WAIT seconds, then practiceTick walks it toward you until it sees you and charges. It starts
   // half again as far as it sees you, so a skill that shrinks that (the Owl's) or hides you has a walk-in to work on, and fed,
   // so it does not go after the staged prey instead.
@@ -47,8 +53,18 @@ export function practiceStage(s, F) {
   put(strong, Math.cos(a) * d, Math.sin(a) * d, a + Math.PI, { timer: HUNTER_WAIT + 1, fed: 60 });
   s.practiceHunter = s.mobs[s.mobs.length - 1].id;
 }
+// The staged running prey (the Raptor's) stays afraid and circles you inside the skill's reach, so there is time to read the first
+// line. The rules still move it, at its own speed; this only turns it. A skill that has hold of it (fx) is left alone.
+function keepRunning(s) {
+  const m = s.practicePrey && s.mobs.find(o => o.id === s.practicePrey), p = s.player;
+  if (!m || m.fx) return;
+  const d = Math.hypot(m.x - p.x, m.y - p.y); if (d > RUN_FAR) return;
+  m.alert = true; m.lost = 0;
+  if (d > RUN_NEAR) m.a = m.want = Math.atan2(m.y - p.y, m.x - p.x) + Math.PI / 2 + Math.min(0.5, (d - RUN_NEAR) / 80);
+}
 // Once a step in practice, after the rules: the staged hunter, once rested, walks at you until it notices you.
 export function practiceTick(s) {
+  keepRunning(s);
   const m = s.practiceHunter && s.mobs.find(o => o.id === s.practiceHunter);
   if (!m || m.alert || s.t < HUNTER_WAIT) return;
   m.walk = true; m.timer = 1; m.fed = 60; m.want = Math.atan2(s.player.y - m.y, s.player.x - m.x);
