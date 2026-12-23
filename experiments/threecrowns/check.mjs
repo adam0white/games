@@ -3,8 +3,8 @@
 // first answer is not a yes, whatever reply follows; the denominator is turns really played. Map-only player in line d = the best
 // fixed habit of that level. Broken-promise games in line g = every such game of every bot in the table, plus `breaker`.
 import assert from 'node:assert/strict';
-import { start, play, save, replay, ask, legal, reach, lead, lostAlready, joined, near, WELL, LEVELS, preview } from './sim.js';
-import { BOTS, HABITS, run, stats, choose } from './bots.js';
+import { start, play, save, replay, ask, legal, reach, lead, lostAlready, joined, near, WELL, LEVELS, preview, friendFar } from './sim.js';
+import { BOTS, HABITS, run, stats, choose, lines } from './bots.js';
 import { answer, trust, version } from './people.js';
 const A = +process.argv[2] || 5001, Z = +process.argv[3] || A + 29, quick = process.argv[4] === 'quick', over = process.env.OVER ? JSON.parse(process.env.OVER) : undefined, n = Z - A + 1, pc = x => Math.round(x / n * 100);
 const FLOOR = [90, 85, 75, 60, 45, 20]; // set 2026-12-23 before the first run on fresh seeds; the last level is judged by the five-turn planner too
@@ -39,6 +39,13 @@ for (let level = 0; level < LEVELS.length; level++) { const c = {}; let any = 0;
 let audit = 0; for (let seed = 1; seed <= 60; seed++) run({ level: seed % 3, seed }, 'careless', { see: g => { const l = g.last; if (!l.who) return; audit++; if (l.ev.includes('sit') && l.reply === '') assert.equal(l.verdict, 'assented');
   if (['promise', 'mend'].includes(l.reply)) assert.equal(l.verdict, 'deferred'); if (l.reply === 'theirs') assert.ok(l.own && l.why.includes(l.own)); } });
 console.log(`Audit of ${audit} asks in random games: replies follow HF's answer.`);
+
+// Every move the bots consider in some games of each level: a lent bench is all new table and exactly what turn() lays, and a ribbon is always for a friend who is far.
+{ let benches = 0, ribbons = 0; for (let level = 0; level < LEVELS.length; level++) for (let seed = 1; seed <= 12; seed++) for (let s = start({ level, seed }); !s.out; s = play(s, choose(s, seed % 2 ? 'short' : 'careless'))) for (const line of lines(s)) {
+    const a = ask(s, line); if (a.replies.includes('promise')) { ribbons++; const d = friendFar(s, line, s.hs[s.hs[a.w.i].friend]); assert.ok(d >= s.L.far && d < 99, 'the friend is near, or cannot be reached'); }
+    if (a.own !== 'draught' || !a.replies.includes('theirs')) continue; benches++; const c = preview(s, line, a).cells, was = new Set([...s.table, ...line.slice(0, -1)]); assert.ok(c.length && c.every(x => !was.has(x)), 'the bench lies on table');
+    const n = play(s, { line, reply: 'theirs' }); if (n.last.ev.length === 1) assert.deepEqual([...n.table].sort(), [...was, ...c].sort(), 'the bench is not what was shown'); }
+  console.log(`${benches} offers of a bench: all new table. ${ribbons} offers of a ribbon: every friend at least 4 planks away.`); }
 
 // 3. The table.
 const swapped = ['careless', ...Object.keys(HABITS)], names = Object.keys(BOTS).filter(b => (quick ? !['careful', 'breaker', 'map: idea only', 'map: promise,mend', 'map: mend,promise'].includes(b) : b !== 'careful' || process.env.CAREFUL)), all = [];

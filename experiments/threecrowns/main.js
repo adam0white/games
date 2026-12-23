@@ -7,7 +7,7 @@ import { playZoom } from '../kit/zoom.js';
 import { hubLink } from '../kit/home.js';
 import { utcDay, upTo } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
-import { LEVELS, WELL, W, N, NEED, near, HOLD, start, replay, save, play, ask, preview, saved, whoAnswers, legal, route, reach, price, joined, guests, stepsFrom, crowns, dist, mood, lead, ORDER, lostAlready } from './sim.js';
+import { LEVELS, WELL, W, N, NEED, near, HOLD, start, replay, save, play, ask, preview, saved, whoAnswers, legal, route, reach, price, joined, guests, stepsFrom, crowns, dist, friendFar, friendIsFar, mood, lead, ORDER, lostAlready } from './sim.js';
 import { answer } from './people.js';
 import { puzzles } from './puzzles.js';
 import { table3d, cloths, looks } from './scene.js';
@@ -241,7 +241,6 @@ function setLine(next, note = '', far = null, tell = '', want = null) {
   sought = want;   line = next; hint = note; news = null; scout = far; about = tell;
   heard = line.length ? ask(state, line) : null;
   ghost = heard?.replies.includes('theirs') ? preview(state, line, heard) : null;
-  if (ghost?.cells) ghost = { ...ghost, cells: ghost.cells.filter(c => !line.includes(c) && !state.table.includes(c)) }; // sim.js can lay the bench over the line just drawn; only what is new is shown and counted
   const w = heard?.w;
   if (w) {
     pick = human(w); met.add(pick.kind + pick.i); heardOn[pick.kind + pick.i] = state;
@@ -407,6 +406,7 @@ function noGift() { // only what the state or HF's own answer shows
     if (s.hs.filter(h => h.due).length >= s.L.ribbons) return t('giftRibbons');
     if (s.turn > s.L.turns - 2) return t('giftLate');
     if (f.seat || f.left) return t('giftFriend', { name: firstName(s, home(person(w).friend)) });
+    const far = friendFar(s, line, f); if (!friendIsFar(s, line, f)) return t(far < s.L.far ? 'giftNear' : 'giftFar', { name: firstName(s, home(person(w).friend)), n: s.L.far });
   }
   if (moves('mend')) return planks();
   if (mood(s, w.p) === 'cool') return t('giftCool', { people: peoples[w.p].name });
@@ -489,7 +489,7 @@ function lessonNow() { // the first time a new thing is on the board, one line s
 }
 function stuck() { // why nobody here can help
   const { w, why } = heard, h = person(w), k = lead(why);
-  if (k === 'proud') { const i = state.hs.findIndex(g => !g.seat && !g.left && g.p !== w.i && dist(g.c, h.c) <= 2); return i >= 0 ? t('stuckNear', { name: firstName(state, home(i)) }) : t('stuckRoom'); }
+  if (k === 'proud') { const i = state.hs.findIndex(g => !g.seat && !g.left && g.p !== w.i && dist(g.c, h.c) <= state.L.court); return i >= 0 ? t('stuckNear', { name: firstName(state, home(i)) }) : t('stuckRoom'); }
   return t(h.used.includes(k) ? k === 'busy' ? 'stuckBread' : 'stuckUsed' : 'stuckHere');
 }
 function needs() { // the fewest people who must still sit, by the same count as the notice that all is lost

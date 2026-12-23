@@ -16,12 +16,12 @@ export const BASE = {
   lag: 1,       // the Late: not unless every other people has at least this many more guests than they have
   saved: 1,     // a ribbon saves its friend's chair: no clock, no principle while it is open
   cure: 1,      // a proud crown whose idea was taken is satisfied
-  court: 2,     // a later crown wants one stranger within this many steps for every crown already seated
+  court: 3,     // a later crown wants one stranger within this many steps for every crown already seated
   bench: 6,     // longest bench a Dampfoot lends, in cells
   mend: 2,      // planks a roof takes
   due: 4,       // turns a ribbon has
   span: 6,      // enemies this many table steps apart or nearer will not sit
-  friends: 6,   // the friend is one of this many nearest homes of the other peoples, so some are far
+  far: 4,       // a ribbon is for a friend at least this many planks from the table, your new line counted
   clock: 8,     // earliest hour of an ordinary oven clock (latest 11); the homes near the well may be earlier
   keep: .6, busy: .33, foe: 0, feud: .5, // chance a home has a kept thing, a clock, an enemy; chance a grudge is firm
   goal: 3, turns: TURNS, // crowns wanted, and by when
@@ -30,7 +30,7 @@ export const BASE = {
 export const LEVELS = [ // each adds one thing; the order is by how often the bots win
   { id: 'one', name: 'A Place for One', goal: 1, turns: 5, keep: 0, busy: 0, ribbons: 0, rough: .04 },
   { id: 'bread', name: 'Bread and Bees', goal: 2, turns: 9, ribbons: 0, rough: .05, clock: 5 },
-  { id: 'ribbon', name: 'The Saved Chair', rough: .05, clock: 7, planks: 5 },
+  { id: 'ribbon', name: 'The Saved Chair', rough: .05, clock: 7 },
   { id: 'rain', name: 'Rain by Eight', ribbons: 2, rough: .1, rain: 8 },
   { id: 'thread', name: "Two Who Don't Speak", foe: .7, ribbons: 2 },
   { id: 'lean', name: 'A Lean Year', foe: .7, ribbons: 2, rough: .1, rain: 8, turns: 11, planks: 6 },
@@ -65,14 +65,17 @@ export function start({ level, seed }, over) {
     });
     hs.forEach((h, i) => {
       const o = [...hs.keys()].filter(j => hs[j].p !== h.p && j !== h.foe).sort((a, b) => dist(hs[a].c, h.c) - dist(hs[b].c, h.c));
-      h.friend = o[r() * Math.min(o.length, L.friends) | 0];
+      h.friend = o[r() * o.length | 0];
     });
     { const w = [0, 1, 2].map(() => r() * 3 | 0); hs.forEach((h, i) => { h.want = ((i / 3 | 0) + w[i % 3]) % 3 === 0 || (((i / 3 | 0) + w[i % 3]) % 3 === 1 && i % 2) ? 'chair' : 'roof'; }); }
     const lack = halls.map(() => r() < .5 ? 'chair' : 'roof');
     const s = { v: 1, setup: { level, seed, ...(over && { over }) }, L, t, halls: halls.map((c, p) => ({ c, p, want: lack[p], seat: 0, used: [] })), hs, table: [WELL], gone: [], curt: [],
       turn: 1, planks: L.planks, led: [[], [], []], out: '', moves: [], last: null, tally: { asks: 0, no: 0, kept: 0, broke: 0, promise: 0, mend: 0, theirs: 0, stop: 0, why: {}, idea: {} } };
+    if (L.goal > 2) { // some order of the crowns must give the second his stranger and the last his two, as the map lies
+      const n = halls.map((c, p) => hs.filter(h => h.p !== p && dist(h.c, c) <= L.court).length).sort((a, b) => a - b);
+      if (n[1] < 1 || n[2] < 2) continue; }
     // Somebody must be within reach on turn 1.
-    if (hs.some(h => reach(s)(h.c) <= s.planks)) return s;
+    if (hs.some(h => reach(s)(h.c) <= s.planks)) { befriend(s); return s; }
   }
 }
 export function clone(s) {
@@ -118,6 +121,11 @@ export function route(s, to, opt) { // the cells to lay, cheapest first, ending 
   const { D, P, j } = spread(s, opt); let b = -1; for (const n of near[to]) if (D[n] < 99 && (b < 0 || D[n] < D[b])) b = n;
   if (b < 0) return null; const r = [to]; while (j[b] < 0) { r.unshift(b); b = P[b]; } return r;
 }
+// A promise is only worth a chair if the friend is neither beside the table already nor out of reach before the ribbon is due.
+const distant = (s, d) => d >= s.L.far && d <= HOLD + (s.L.due - 1) * s.L.income;
+export const friendFar = (s, line, f) => // planks to the friend with the line laid and its house seated
+  reach({ ...s, table: [...s.table, ...line], hs: s.hs.map(h => h.c === line[line.length - 1] ? { ...h, seat: 1 } : h) })(f.c);
+export const friendIsFar = (s, line, f) => distant(s, friendFar(s, line, f));
 export function stepsFrom(s, c) { return walk(s.table, c, [c]).slice(); }
 
 // ---- one ask ----
@@ -166,8 +174,8 @@ const cousin = (s, p) => best(waiting(s, g => g.p === p), i => dist(s.hs[i].c, s
 const count = (s, p) => s.hs.reduce((n, g) => n + (g.p === p && g.seat ? 1 : 0), 0);
 const standin = (s, i) => best(waiting(s, (g, k) => k !== i && g.p !== 2 && !g.sent), k => count(s, s.hs[k].p) * 20 + dist(s.hs[k].c, s.hs[i].c));
 function bench(s, i, line) { // table a Dampfoot lends: from your end of the line to the nearest waiting neighbour's gate
-  const b = blocked(s), from = line.length > 1 ? line[line.length - 2] : near[line[0]].find(n => s.table.includes(n)), P = new Int16Array(N).fill(-1), q = [from], tb = isTable(s); P[from] = from;
-  for (const c of line) b[c] = b[c] || 0;
+  const b = blocked(s), from = line.length > 1 ? line[line.length - 2] : near[line[0]].find((n, _, a, j = joined(s)) => j[n] >= 0), P = new Int16Array(N).fill(-1), q = [from], tb = isTable(s); P[from] = from;
+  for (const c of line) if (c !== s.hs[i].c) tb[c] = 1; // the new line is table already: a bench adds cells, it never lies on it
   for (let k = 0; k < q.length; k++) {
     const c = q[k], r = []; for (let x = c; x !== from; x = P[x]) r.unshift(x);
     if (r.length && near[c].some(n => s.hs.some((g, j) => j !== i && g.c === n && !g.seat && !g.left)) && !tb[c]) return r;
@@ -178,7 +186,7 @@ function bench(s, i, line) { // table a Dampfoot lends: from your end of the lin
 function carried(s, p, line) { // the stranger whose house a proud crown has carried to his side, and the cell it lands on
   const i = best(waiting(s, g => g.p !== p), k => dist(s.hs[k].c, s.halls[p].c)); if (i < 0) return null;
   const occ = taken(s, line), at = [...s.t.keys()].filter(c => !occ.has(c) && dist(c, s.halls[p].c) === 2 && !near[c].some(n => s.halls.some(h => h.c === n)));
-  const c = best(at, x => dist(x, WELL)); return c < 0 || dist(s.hs[i].c, s.halls[p].c) <= 2 ? null : { i, c };
+  const c = best(at, x => dist(x, WELL)); return c < 0 || dist(s.hs[i].c, s.halls[p].c) <= s.L.court ? null : { i, c };
 }
 export const ORDER = ['keep', 'alone', 'word', 'feud', 'tiff', 'proud', 'elbow', 'draught', 'first', 'busy']; // who speaks first when there is more than one reason
 export const lead = why => ORDER.find(w => why.includes(w));
@@ -208,7 +216,7 @@ export function ask(s, line, judge = answer) {
   if (own && a.action === 'theirs') replies.push('theirs');
   if (a.verdict === 'deferred' && h) { // a crown takes no gifts; a gift that would not move them is never on offer
     const f = s.hs[h.friend], moves = o => judge(who, why, o, s.led[w.p], !!own, s).verdict === 'assented';
-    if (openRibbons(s) < s.L.ribbons && s.turn <= s.L.turns - 2 && !f.seat && !f.left && moves('promise')) replies.push('promise');
+    if (openRibbons(s) < s.L.ribbons && s.turn <= s.L.turns - 2 && !f.seat && !f.left && friendIsFar(s, line, f) && moves('promise')) replies.push('promise');
     if (s.planks - price(s, line) >= s.L.mend && moves('mend')) replies.push('mend');
   }
   replies.push('stop');
@@ -276,6 +284,11 @@ function dusk(s, ev) {
   if (s.halls.filter(h => h.seat && j3[h.c] >= 0).length >= s.L.goal && !openRibbons(s)) s.out = 'won';
   s.turn++; if (!s.out && s.turn > s.L.turns) s.out = 'lost';
   s.planks = Math.min(HOLD, s.planks + s.L.income);
+  if (!s.out) befriend(s);
+}
+function befriend(s) { // whoever is still at home thinks of a friend who is far: the first on their own round of the homes. It holds until dusk
+  const F = reach(s), ok = (h, i) => { const f = s.hs[i]; return i !== h.foe && f.p !== h.p && !f.seat && !f.left && distant(s, F(f.c)); };
+  for (const h of s.hs) if (!h.seat && !h.left) for (let k = 0; k < 9; k++) { const i = (h.friend + k) % 9; if (ok(h, i)) { h.friend = i; break; } }
 }
 // The page warns when supper can no longer happen. One new seating a turn is the most anybody can do; a line that rejoins seated guests is free.
 export function lostAlready(s) {

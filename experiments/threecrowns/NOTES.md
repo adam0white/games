@@ -12,6 +12,7 @@ Rules: `sim.js`. What people are told: `people.js`. Human Framework 4.18.0 decid
   - an oven clock: busy until that turn (a third of homes)
   - a thread to an enemy, single or double (levels 2 and 3)
   - a kept thing on the neighbouring cell that faces the well: bees, a bath or hens (60% of homes with room, never on a house with both a clock and a thread)
+- A board is dealt again unless some order of the crowns can work: with three crowns, one hall has a stranger's home within 3 cells and another has two. So the last crown can be planned for.
 - "Steps" are always steps along the table, with your new line counted as laid.
 
 ## The flags: one principle each
@@ -41,9 +42,9 @@ Each person has each idea once. It is offered, and HF is told of it, only when i
 | You said that last time | you broke a promise to their people | no | You say sorry. It clears this for the whole people |
 | Not next to him, double thread | enemy seated within 6 steps | no | A curtain at the gate. Steps are never counted through a curtain, for anybody. 1 plank |
 | Not next to him, single thread | the same | not now | The same |
-| I was asked after him | a second or third crown, unless guests of other peoples sit within 2 steps of him: one for each crown already seated | not now | He has the nearest waiting stranger's house carried to 2 cells from his hall. It loses its clock and its kept thing, and he is content after that |
+| I was asked after him | a second or third crown, unless guests of other peoples sit within 3 steps of him: one for each crown already seated. The crown with the fewest strangers near should sit first | not now | A rescue: he has the nearest waiting stranger's house carried to 2 cells from his hall, but only if no waiting stranger lives within 3 cells. It loses its clock and its kept thing, and he is content after that |
 | Elbow room | a Ladderman, see the flag | not now | He carries his house up to 3 cells off, to a free spot near his own hall. The porch stays: 4 planks. He never asks for room again |
-| A draughty end | a Dampfoot, see the flag | not now | He lends his bench: free table from your line's end to the nearest waiting neighbour's gate, up to 6 cells, over any ground |
+| A draughty end | a Dampfoot, see the flag | not now | He lends his bench: free table from your line's end to the nearest waiting neighbour's gate, up to 6 cells, over any ground. All of it is new table, never the line just drawn |
 | Never first | the Late, see the flag | not now | "Take them instead." They change houses with a waiting home of the emptiest other people. That home has no clock and no principle now |
 | The bread is in | before their clock | not now | Take the door: 4 planks |
 
@@ -72,7 +73,8 @@ The answer is shown while the line is drawn. Nothing is spent until a reply is p
 
 ## Promises
 - How many ribbons can be open is in the level table. None in the last turn. A win waits until every ribbon is closed.
-- The friend is one of the six nearest homes of the other peoples, never the enemy. The game shows him before you promise.
+- The friend is of another people, never the enemy, and lives at least 4 planks from the table with your new line counted, and not farther than you could pay for in time (14). No such friend: no ribbon.
+- Each house keeps one friend in mind. At dusk, a friend who has sat down or come nearer than 4 planks is replaced by the next one who fits. The game shows the friend before you promise.
 - Kept: the friend is seated and joined to the well by the due turn. The person's people warm to you.
 - Broken: they leave and take their piece of table. That cell is a hole for the rest of the game.
   Every home seated within 3 steps goes home too. You lose 2 planks. All three flags fall.
@@ -90,7 +92,7 @@ Forecast from turn 1: at the end of turn 8 every piece of table over a stream fl
 |---|---|---:|---:|---:|---:|---|
 | 1 | A Place for One | 1 | 5 | 0 | 4 | the three principles, chair and roof |
 | 2 | Bread and Bees | 2 | 9 | 0 | 4 | clocks, kept things, a proud second crown |
-| 3 | The Saved Chair | 3 | 12 | 1 | 5 | ribbons, all three crowns |
+| 3 | The Saved Chair | 3 | 12 | 1 | 4 | ribbons, all three crowns |
 | 4 | Rain by Eight | 3 | 12 | 2 | 4 | the forecast, rougher ground |
 | 5 | Two Who Don't Speak | 3 | 12 | 2 | 4 | threads and curtains |
 | 6 | A Lean Year | 3 | 11 | 2 | 6 | all of it, one turn fewer |
@@ -111,10 +113,10 @@ Offers: sit, stay home, their idea. A ribbon adds belonging to sitting. A mend a
 - A line that costs more than the cheapest way to the same door says so and offers the cheaper way. The page never swaps it by itself: a dear way can be the good one, because it keeps a guest farther off.
 - `lessonNow()`: threads, ovens, hens and rough ground are each explained once, one a turn, from level 2 on.
 - Tried and dropped: one button that calls all the remaining crowns down. Where every order wins it never came up in 300 bot games; where the order matters it would take the decision away.
-- Known fault in `sim.js`: `bench()` can lay the lent bench over the line just drawn. The page counts and shows only new cells and says "no new table" when there are none. The rule itself is unchanged, because changing it needs a new search of the boards and of the puzzle `two`.
 - People already asked keep a tick in the row of names while they would sit now. That comes from `ask()` over the cheapest way, so another way can answer differently.
 - Every number on a button is what happens: the ribbon's turn stops at the last turn, planks over the limit of 8 are named, and a no is priced up to the gate.
 - Without WebGL the names carry the map's marks in words, and "Another way round" goes through the lines the bots know.
+- The board lists in `main.js` are out of date since the rule changes of 2026-12-23 and must be searched again: `short` still wins 12, 12, 11, 11, 8 and 6 of the 12 on levels 1 to 6. The daily list was not checked.
 - Boards come only from seeds the `short` bot wins (12 a level, 120 daily, then they repeat). The lists are in `main.js`. On levels 2 to 5 they are also sorted for a purpose: 2 and 3 begin with boards that forgive a player who ignores the people, 4 with boards where the cheap way crosses a stream, 5 with boards where a thread is met. If a rule number changes, search them again.
 - Stars: win, win with a turn to spare, two guests more than the crowns needed. They add up over several suppers. The bot earned the third once in 72 wins.
 - The board's rectangle must not change while a line is drawn, so the panel under it has a fixed height. Longer words need a check at 360x640 with three and four replies.
@@ -122,20 +124,33 @@ Offers: sit, stay home, their idea. A ribbon adds belonging to sitting. A mend a
 - `?auto=1&level=0..5` plays through the real buttons (`seed`, `bot`, `stop` optional). It turns motion and saving off, so it proves neither.
 
 ## The gate
-`node check.mjs 8201 8300`, output in `check.txt`. Wins of 100 fresh games a level:
+`node check.mjs 8301 8400`, output in `check.txt`, run once after tuning on 1000 to 1099. Wins of 100 fresh games a level:
 
 | Player | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---:|---:|---:|---:|---:|---:|
-| Careless (random legal play) | 1 | 0 | 0 | 0 | 0 | 0 |
-| Careful, two turns ahead | 100 | 92 | 89 | 73 | 65 | 37 |
-| Best habit that plans the map and ignores the people | 84 | 33 | 15 | 13 | 13 | 1 |
-| Careful until turn 7, then ignores the people | | | 64 | 50 | 41 | 21 |
+| Careless (random legal play) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Careful, two turns ahead | 100 | 93 | 91 | 79 | 64 | 43 |
+| Best habit that plans the map and ignores the people | 84 | 31 | 18 | 15 | 10 | 6 |
+| Careful until turn 7, then ignores the people | | | 68 | 53 | 32 | 25 |
+
+Measured on seeds 1000 to 1099, before and after the rule changes of 2026-12-23 (levels 3, 4, 5, 6):
+
+| | Before | After |
+|---|---|---|
+| Wins of the careful bot in which a crown had a house carried, % | 85, 86, 92, 80 | 41, 43, 49, 28 |
+| The same for a five-turn planner, % | 83, 82, 92, 85 | 42, 38, 43, 33 |
+| Wins of the five-turn planner, % | 99, 96, 88, 71 | 100, 98, 95, 84 |
+| Planks to the friend when a ribbon is tied | 2.4, 2.8, 2.5, 2.9 | 4.7, 5.1, 5.0, 4.7 |
+| Ribbons kept by the careful bot, % | 100, 98, 91, 93 | 99, 100, 96, 94 |
+| Careful bot with ribbons / without, % | 91/74, 74/55, 62/36, 40/22 | 80/76, 83/70, 59/39, 43/28 |
+| Planks held on turns 8 and later | 6.7, 6.5, 6.5, 6.4 | 6.2, 6.2, 6.2, 6.1 |
+| Late turns in which the four likeliest moves end differently, % | 37, 40, 44, 33 | 35, 43, 36, 30 |
 
 - Level 1 is a lesson: ignoring the people still wins most games there.
-- A five-turn planner wins level 6 in 11 of 24 games.
-- No game with a broken promise was won.
-- Without ribbons the careful bot wins 53, 37 and 50% where it won 87, 57 and 63% with them (30 games each, before the level ladder).
-- Weak spots: a fixed rule for the reply does as well as looking ahead, so the choices are whom, when and by which way. Late in a game most turns are a yes: 23 to 31% meet a no. A target of 50% was dropped because only a toll reached it.
+- A broken promise was followed by a win in 6 of 606 games.
+- Weak spots: a fixed rule for the reply does as well as looking ahead, so the choices are whom, when and by which way.
+- Not fixed: late slack. On turns 8 to 12 only 15 to 19% of turns meet a no (it was 26 to 32%, mostly the last crown's), and planks are hardly ever what stops a line. Tried: a cap of 5, 6 or 7, income 1 or 3, no plank from a seated home, dearer mending, cheaper doors, rougher ground, later ovens, one turn fewer. None made more late turns matter without losing too many games. Level 3 starts with 4 planks because that helped a little there.
+- On level 2 the careful bot now meets a proud crown in 11 of 104 asks. A player who ignores the people meets one in about 4 of 10.
 
 ## Tried and dropped
 - Crowns bought with 2 planks: every game ended on the same small fee.

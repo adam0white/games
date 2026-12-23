@@ -47,10 +47,12 @@ export function est(s, o = {}) {
         return v + (wordOwed(s, p) ? 4 : 0) + (why > 1 ? 3 : why ? 1.5 : 0); }).sort((a, b) => a - b);
       for (let k = 0; k < need; k++) { c += a[k] ?? 40; asks++; }
     }
-    if (!s.halls[p].seat) { c += Math.min(30, F(s.halls[p].c)); asks++; if (!o.blind && s.L.court && !(s.L.cure && s.halls[p].used.includes('proud')) && around(s.halls[p].c, s.L.court, p) < crowns(s)) c += s.halls[p].used.includes('proud') ? 6 : 2.5; }
-    per.push([c, asks]);
+    if (!s.halls[p].seat) { c += Math.min(30, F(s.halls[p].c)); asks++; }
+    per.push([c, asks, p]);
   }
-  for (const [x, y] of per.sort((a, b) => a[0] + a[1] * 3 - b[0] - b[1] * 3).slice(0, s.L.goal)) { c += x; asks += y; }
+  const go = per.sort((a, b) => a[0] + a[1] * 3 - b[0] - b[1] * 3).slice(0, s.L.goal); for (const [x, y] of go) { c += x; asks += y; }
+  // Each crown wants one stranger more than the one before him, so the crown with the fewest strangers near should sit first.
+  if (!o.blind && s.L.court) go.map(x => s.halls[x[2]]).filter(h => !h.seat && !h.used.includes('proud')).map(h => around(h.c, s.L.court, h.p)).sort((a, b) => a - b).forEach((n, k) => { if (n < crowns(s) + k) c += 4; });
   if (!o.blind) for (const h of s.hs) if (h.due) {
     const g = s.hs[h.friend], q = Math.min(20, F(g.c)), need = Math.max(1, Math.ceil((q - s.planks) / s.L.income) + 1), left = h.due - (g.busy > s.turn ? Math.min(g.busy, s.turn + 1) : s.turn) + 1;
     c += .3 + q * .15; if (need > left) c += 12;
