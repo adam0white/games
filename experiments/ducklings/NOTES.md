@@ -479,3 +479,9 @@ New fields inside `ducklings-save`, each optional: `swift` {stage: seconds}, `se
 - Not built: a postcard of the crossing (lab-12ce) and the ripple that teaches the delay on stage 5 (lab-liwj).
 - In a stage a hazard can still pass under the hearts and counts. After row 8 the endless pond's mix does not change. No stage needs the Quack for three stars.
 - Today's pond is not on `/today/` and has no entry in `kit/daycard.js`; both are outside this folder.
+
+### Checked by script
+
+- Every new screen at 360×740 and 320×568 in English and Turkish. At 320×568 the menu scrolls (625 px in English, 635 in Turkish; main's was 675 and 716) and the settings rows scroll above a fixed Back button; every card fits.
+- `?level=n` holds the menu's main button on that stage only until the first run starts. Before this, a run opened by link came back to "Play n" where the gate and the last card promise "Earn stars". Only the full `check.mjs` run found it; the short run (`POLISH_ONLY=1`) leaves out the gate steps.
+- Five faults put in on purpose each fail their own step: the pickup setting read at the end of a run, a lab event from Share, a time kept with the brush, the tail ring without its setting, no "no best kept" line.

@@ -368,8 +368,10 @@ function earnStage(end = LAST_STAGE + 1) {
 const gated = () => { const n = Number(data.opened) || 1; return n <= LAST_STAGE && !open(n) && !gateOk(n) ? n : 0; };
 // What the menu's main button does. `picked`: the player chose a chapter tab, so the button plays that chapter.
 let picked = false;
+// `?level=n`: the button plays that stage until the first run starts; from then on the menu is the player's own.
+let previewing = !!preview;
 function mainGoal() {
-  if (preview) return { kind: 'stage', n: stage };
+  if (previewing) return { kind: 'stage', n: stage };
   const g = gated();
   if (g && (tab === chapterOf(g) || !picked)) { const n = earnStage(CHAPTERS[chapterOf(g)].first); if (n) return { kind: 'earn', n }; }
   if (!picked && heldOn(LAST_STAGE) > 0) { const n = earnStage(); return n ? { kind: 'earn', n } : { kind: 'endless' }; }
@@ -632,6 +634,7 @@ for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => {
 
 // kind: 'stage', 'endless', 'daily' (the endless pond laid from today's date) or 'long' (Long day: sim.js LONG_HIDE).
 function begin(kind = 'stage') {
+  previewing = false;
   snd.unlock(); snd.release();
   mode = ['daily', 'endless', 'long'].includes(kind) ? kind : 'stage';
   const endless = mode !== 'stage';
