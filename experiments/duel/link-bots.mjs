@@ -5,7 +5,7 @@
 // claims must then fail.
 import { createMatch, step, KINDS, DT, LAUNCH } from './sim.js';
 import { makeBot, STRENGTHS } from './brain.js';
-import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK, TAP_CAP, sendTaps, tapsFor, tapHolds, drive, stateHash } from './net.js';
+import { encode, decode, delayFor, FRIEND_KINDS, DELAY, PER_TICK, TAP_CAP, sendTaps, tapsFor, heldFrom, tapHolds, drive, stateHash } from './net.js';
 import { friendLink } from './friend.js';
 import { blank } from './sim.js';
 import { linkMatch, replay, mulberry } from './channel.mjs';
@@ -238,6 +238,19 @@ export function linkClaims({ claim, quick = false, late = false }) {
     } return n; };
     const all = FRIEND_KINDS.length * N, before = landed(false, 6), after = [6, 10, 15].map(D => landed(true, D));
     claim(before === all && after.every(n => n === 0), `a tap 4 ticks before the go never reaches a duel by link (${after.join(', ')} of ${all} at 6, 10 and 15 ticks of delay; sent without the rule, ${before})`);
+  }
+
+  // 8j2. A thumb held in the count-in of Beetle sumo, the duel that reads `held`. Down 6 ticks before the go and up 3 ticks
+  // later: nothing, as on one phone (held in the count-in it used to land in play and miss). Still down at the go: one press.
+  {
+    const idle = { act: () => blank() }, down = 6;
+    const thumb = (ticks, rule) => { let n = 0; return { act(s) {
+      const on = (s.phase !== 'intro' || s.timer <= (down + 0.5) * DT) && n < ticks; if (on) n++;
+      return { ...blank(), held: rule ? heldFrom(on, s.phase) : on }; } }; };
+    const whiffs = (ticks, rule, D) => linkMatch({ seed: 5, only: 'sumo', intro: 0.5, delay: D, latency: 0, adapt: false, sendMs: 1, bots: [thumb(ticks, rule), idle], limit: 2500 }).phones[0].s.d.whiffs.join('-');
+    const all = (ticks, rule) => [6, 10, 15].map(D => whiffs(ticks, rule, D)), is = (a, v) => a.every(x => x === v);
+    const before = all(3, false), after = all(3, true), through = all(40, true);
+    claim(is(before, '1-0') && is(after, '0-0') && is(through, '1-0'), `Beetle sumo by link: a thumb lifted before the go does nothing (misses ${after.join(', ')} at 6, 10 and 15 ticks of delay; sent without the rule, ${before.join(', ')}); one still down at the go presses once (${through.join(', ')})`);
   }
 
   // 8k. Three presses in one tick (a stall, or fast keys on Memory) all arrive, in order, over the next ticks; and a press

@@ -122,6 +122,10 @@ export function tapsFor(m, queue, phase) {
   if (phase === 'intro') queue.length = 0;
   return sendTaps(m, queue);
 }
+// A thumb held while the count-in still shows is sent as not held, for the same reason: let go of before the go, it would
+// still land in play and make the beetle miss. A thumb still down at the go counts from the first tick this phone shows in
+// play, so it lands a delay after the go, as every press by link does (2026-12-22).
+export const heldFrom = (held, phase) => held && phase !== 'intro';
 // Beetle sumo reads only `held`: a press let go of before any tick saw it still counts as held for the tick that takes its
 // tap, so it shoves. A key for one of Memory's circles (`pad`) is not a thumb on the glass.
 export const tapHolds = (kind, taps) => kind === 'sumo' && taps.some(t => !t.pad);

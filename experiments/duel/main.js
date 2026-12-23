@@ -18,7 +18,7 @@ import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { newCode, cleanCode, codeFromLink, linkFor, share } from '../kit/room.js';
 import { sameMath } from '../kit/samemath.js';
-import { FRIEND_KINDS, PER_TICK, drive, stateHash, tapsFor, tapHolds } from './net.js';
+import { FRIEND_KINDS, PER_TICK, drive, heldFrom, stateHash, tapsFor, tapHolds } from './net.js';
 import { friendLink } from './friend.js';
 import { t as tr, apply as applyWords, lang } from './words.js';
 keyLine(() => tr('keys')); // with ?keys=1 (docs/agent-play.md)
@@ -287,6 +287,7 @@ function inputFor(i) {
     if (kb2.keys.size && !latest) { inp.px = kb2.px; inp.py = kb2.py; }
   }
   if (tapHolds(s.kind, inp.taps)) inp.held = true;
+  if (link) inp.held = heldFrom(inp.held, s.phase);
   return inp;
 }
 
@@ -637,7 +638,8 @@ function onTick() { // after each stepped tick, on both phones alike
 // "So close" only when one more duel would have changed it (2026-12-15: it stood over 0-3).
 function lossTitle(w) { return tr(s.score[w] - s.score[1 - w] <= 1 ? 'soClose' : 'goodGame'); }
 // A finished match by link is counted (the match count, the lab record) once, when the friend's phone has reported the
-// same last tick, or when it can no longer do so: the friend is gone, or this player moves on. Never after a mismatch.
+// same last tick, or when it can no longer do so: the friend is out of the room after AGREE_WAIT, or this player moves
+// on. Never after a mismatch.
 function fileLink() {
   if (!link?.m || !s?.over || link.filed || link.m.ls.mismatch !== null) return;
   link.filed = true;
@@ -697,7 +699,9 @@ function linkFrame(now, dt) {
   }
   if (!L.filed && L.m?.ls.mismatch !== null && L.m?.ls.mismatch !== undefined) return endLink('outOfStep');
   if (L.m && s?.over) {
-    if (!L.filed && L.f.agreed(L.m.ls.tick, stateHash(s))) fileLink();
+    // After the wait, a friend who is out of the room (this phone's own line is up) has no last state to compare.
+    const left = L.f.state === 'match' && !L.f.peer && L.overAt !== null && now - L.overAt >= AGREE_WAIT;
+    if (!L.filed && (left || L.f.agreed(L.m.ls.tick, stateHash(s)))) fileLink();
     if (screen === 'play') { // the end card waits for the friend's last tick, but not for long
       L.overAt ??= now;
       if (L.filed || now - L.overAt >= AGREE_WAIT) endMatch();

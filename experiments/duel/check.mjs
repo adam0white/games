@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { KINDS, LAUNCH } from './sim.js';
 import { unlockedAt } from './ladder.js';
 import { playFocus } from '../kit/check/keys.mjs';
-import { line } from './relay-check.mjs';
+import { cutLine, line } from './relay-check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
 const SHOTS = process.env.SHOTS || '/private/tmp/night-duel';
@@ -1290,8 +1290,8 @@ async function linked(browser) {
   async function pair(only, lang = 'en') {
     const phones = [];
     for (const n of [0, 1]) {
-      const p = await open(browser, PHONE);
-      await p.context.routeWebSocket(/\/lab-api\/room\//, line({ latency: 40, jitter: 0, cut: false, sockets: new Set() }));
+      const p = await open(browser, PHONE); p.net = { latency: 40, jitter: 0, cut: false, sockets: new Set() };
+      await p.context.routeWebSocket(/\/lab-api\/room\//, line(p.net));
       await p.page.addInitScript(([save, look]) => { if (localStorage.getItem('duel-save')) return; localStorage.setItem('duel-save', save); localStorage.setItem('duel:set:look', look); localStorage.setItem('hf-lab-send-localhost', '1'); }, [SAVE, n ? 'dusk' : 'ink']);
       phones.push(p);
     }
@@ -1337,6 +1337,21 @@ async function linked(browser) {
     });
     await close();
   }
+  for (const [name, through] of [['lifted before the go does nothing', false], ['still down at the go shoves once', true]]) {
+    const { A, close } = await pair('sumo');
+    await step(`by link: a thumb held in the count-in of Beetle sumo and ${name}`, async () => {
+      // down with under 10 ticks of the count-in left; up once two ticks have seen it, or left down
+      const up = await A.page.evaluate(through => new Promise(done => { const c = document.getElementById('c'), at = { pointerId: 902, pointerType: 'touch', clientX: innerWidth / 2, clientY: innerHeight * 0.8, bubbles: true, cancelable: true };
+        let from = null; const look = () => { const st = window.duelState();
+          if (from === null && st.phase === 'intro' && st.timer < 0.16) { from = st.link.tick; c.dispatchEvent(new PointerEvent('pointerdown', at)); if (through) return done(st.phase); }
+          else if (from !== null && st.link.tick >= from + 2) { c.dispatchEvent(new PointerEvent('pointerup', at)); return done(st.phase); }
+          requestAnimationFrame(look); }; look(); }), through);
+      assert.equal(up, 'intro', 'the press was made in the count-in');
+      await until(A.page, () => window.duelState().phase === 'play', 'sumo by link'); await later(A.page, 40);
+      assert.deepEqual((await state(A.page)).d.whiffs, [through ? 1 : 0, 0]);
+    });
+    await close();
+  }
   {
     const { A, close } = await pair('pump');
     await step('by link: a tap in the count-in is not a pump', async () => {
@@ -1372,8 +1387,11 @@ async function linked(browser) {
       assert.equal(await matches(A.page), 4, 'not counted while the friend may still disagree'); assert.equal(ended(A).length, 0);
       await until(B.page, () => window.duelState().screen === 'end', 'the friend has the host\'s last state', 5000);
       assert.equal(await matches(B.page), 5, 'and counts the match');
+      await cutLine(A.net); await until(A.page, () => window.duelState().link.state === 'lost', 'the host\'s own line is down', 5000); await sleep(500);
+      assert.equal(await matches(A.page), 4, 'nor while this phone\'s own line is down: the friend has not left');
+      A.net.cut = false; await until(A.page, () => window.duelState().link.state === 'match', 'the line is back', 10000);
       await B.page.evaluate(() => { window.__last = null; });
-      await until(A.page, () => JSON.parse(localStorage.getItem('duel-save')).matches === 5, 'counted when the state arrives', 5000);
+      await until(A.page, () => JSON.parse(localStorage.getItem('duel-save')).matches === 5, 'counted when the state arrives', 8000);
       for (let n = 0; n < 100 && !ended(A).length; n++) await sleep(50);
       const [run] = ended(A);
       assert.equal(run?.outcome, 'played'); assert.equal(run.start.look, 'ink', 'the record says which look was on'); assert.ok(!('bot' in run.start) && !('series' in run.start), 'and none of the options a link match ignores');
@@ -1383,6 +1401,21 @@ async function linked(browser) {
       await B.page.click('#re0'); await A.page.click('#re0');
       await until(A.page, () => window.duelState().link?.id === 2 && window.duelState().screen === 'play', 'the rematch');
       await leaveAtEnd(A, B, 'en', 5);
+    });
+    await close();
+  }
+  {
+    const { A, B, close } = await pair('tug');
+    await step('by link: a friend whose page goes as the match ends, without a goodbye: the result is counted with the end card, once', async () => {
+      await B.page.evaluate(() => { window.__last = 'hold'; });
+      await thumb(A.page); await over(A);
+      await B.context.close();
+      await until(A.page, () => window.duelState().screen === 'end', 'the result after the wait', 6000);
+      await until(A.page, () => JSON.parse(localStorage.getItem('duel-save')).matches === 5, 'counted well before the friend is given up (20 s)', 4000);
+      for (let n = 0; n < 100 && !ended(A).length; n++) await sleep(50);
+      assert.deepEqual(ended(A).map(r => r.outcome), ['played']);
+      await until(A.page, () => window.duelState().screen === 'gone', 'the friend is given up', 25000);
+      assert.equal(await matches(A.page), 5, 'counted once'); assert.equal(ended(A).length, 1, 'and recorded once');
     });
     await close();
   }
