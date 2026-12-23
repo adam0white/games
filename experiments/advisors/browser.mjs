@@ -869,7 +869,7 @@ if (!ONLY || ONLY === 'book') {
 
 // ---------------------------------------------------------------- the polish round, 2026-12-22 (third argument `polish`, or a full run)
 if (!ONLY || ONLY === 'polish') {
-  const BOOK = await import('./book.js');
+  const BOOK = await import('./book.js'), words = await import('./words.js');
   const PONLY = ONLY === 'polish' ? process.argv[4] ?? '' : '';
   const setKeys = (page, kv) => page.evaluate(kv => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); }, kv);
   async function pol(name, size, lang, save, fn, { extra = '', set = null, more = {} } = {}) {
@@ -882,6 +882,22 @@ if (!ONLY || ONLY === 'polish') {
     } catch (e) { ok(false, `polish ${name}: ${e.message.slice(0, 300)}`); }
     await o.ctx.close();
   }
+  // Is a text really on the canvas? Each fillText of a watched text (by its words and its font) is measured on the canvas
+  // itself: the pixels its box held just before and just after. Every entry is kept, so no check samples a moment.
+  // Known bad: the badge at alpha 0, the badge without its words, a change without its number.
+  const watchInk = page => page.evaluate(() => {
+    if (window.__ink) { window.__ink.length = 0; return; }
+    const ink = window.__ink = [], P = CanvasRenderingContext2D.prototype, real = P.fillText; window.__watch = [];
+    P.fillText = function (txt, x, y, ...rest) {
+      if (this.canvas.id !== 'c' || !window.__watch.some(w => w.text === txt && this.font.includes(w.font))) return real.call(this, txt, x, y, ...rest);
+      const m = this.getTransform(), w = this.measureText(txt).width, q = m.transformPoint({ x, y: y - 9 }), W = Math.max(1, Math.ceil(w * m.a)), H = Math.ceil(18 * m.d);
+      const a = this.getImageData(q.x, q.y, W, H).data; real.call(this, txt, x, y, ...rest); const b = this.getImageData(q.x, q.y, W, H).data;
+      let px = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 200) px++;
+      ink.push({ text: txt, share: px / (W * H), x: q.x / m.a, y: q.y / m.d });
+    };
+  });
+  const watch = (page, list) => page.evaluate(l => { window.__watch = l; window.__ink.length = 0; }, list);
+  const inked = (page, texts, what) => until(page, ts => ts.every(x => window.__ink.some(i => i.text === x && i.share > 0.08)), texts, what);
   const play = async page => { await page.click('#play'); await until(page, () => window.advisorsState().screen === 'play', null, 'play'); await sleep(500); };
   const step = (page, a) => page.evaluate(a => window.advisorsPlay([a]), a);
   const SIZES = [{ width: 320, height: 568 }, { width: 360, height: 740 }, { width: 390, height: 844 }];
@@ -913,18 +929,20 @@ if (!ONLY || ONLY === 'polish') {
 
   // 3. B3: a change floats beside its count (or on a tab over the day dots), never through it
   for (const size of SIZES.slice(0, 2)) for (const reduce of [false, true]) await pol(`floats ${size.width} ${reduce ? 'reduced' : 'motion'}`, size, 'en', saveOf(warmYear, 2, 0), async ({ page }) => {
-    await play(page); let seen = 0, tabs = 0; const bad = [];
+    await play(page); await watchInk(page); let seen = 0, tabs = 0; const bad = [];
     const hit = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
     for (let k = 0; k < 26 && seen < 14; k++) {
       const s = await st(page); if (s.done || !s.card) break;
       if (!s.options) { await step(page, 'n'); continue; }
       const side = s.options.left.ok ? 'left' : 'right';
       await sleep(500); // past the new card's first moment, when a press chooses nothing
+      await watch(page, Array.from({ length: 60 }, (_, v) => ['+', '\u2212'].map(m => ({ text: m + v, font: '800 14px' }))).flat());
       await tapAt(page, s.panels[side].x, s.panels[side].y);
       await until(page, n => window.advisorsState().acts > n, s.acts, 'the pick');
       // every counter the pick changed must be drawn with its change (the draw numbers each one), however slow the frame
       const after = await st(page), changed = Object.keys(s.numbers).filter(k => after.numbers[k] !== s.numbers[k]);
       await until(page, ([keys, n]) => { const f = window.advisorsState().floats; return keys.every(k => f[k] && f[k].n > n); }, [changed, s.floatN], `the change of ${changed} to be drawn`);
+      await inked(page, changed.map(k => { const d = after.numbers[k] - s.numbers[k]; return (d > 0 ? '+' : '\u2212') + Math.abs(d); }), `the number of each change (${changed}) to be seen`);
       const f = Object.fromEntries(Object.entries((await st(page)).floats).filter(([k]) => changed.includes(k))), boxes = Object.values(f);
       for (const [key, b] of Object.entries(f)) {
         seen++; if (b.tab) tabs++;
@@ -941,8 +959,10 @@ if (!ONLY || ONLY === 'polish') {
   if (dawnAt) for (const dawn of [true, false]) await pol(`dawn ${dawn ? 'pick' : 'other pick'}`, P, 'en', dawnAt.save, async ({ page }) => {
     await play(page); const s = await st(page), c = SIM.card(SIM.fromSave(dawnAt.save));
     const side = ['left', 'right'].find(k => SIM.isDawn(c, s.sides[k]) === dawn);
+    await watchInk(page); await watch(page, [{ text: words.tables.en.dawnMark, font: 'px' }, { text: words.tables.en.dawnWhy, font: 'px' }]);
     await tapAt(page, s.panels[side].x, s.panels[side].y);
     await until(page, n => window.advisorsState().acts > n, s.acts, 'the pick');
+    if (dawn) await inked(page, [words.tables.en.dawnMark, words.tables.en.dawnWhy], 'the badge to be seen');
     // the badge's draw sets `dawn.drawn` to the number of its pick: waited for, not sampled inside its 1.9 seconds
     if (dawn) await until(page, n => { const d = window.advisorsState().dawn; return d.picks === n + 1 && d.drawn === d.picks && window.advisorsState().fx.includes('dawn'); }, s.dawn.picks, 'the dawn badge to be drawn and its cue to sound');
     else await sleep(1200);
@@ -957,6 +977,9 @@ if (!ONLY || ONLY === 'polish') {
     await pol('dawn old village', P, 'en', saveOf(old, 4, cut), async ({ page }) => {
       await play(page); let s = await st(page), text = await page.textContent('#forecast');
       ok(s.sim.dawnFrom === 5 && s.aim.goal === 3 && s.aim.possible === 2 && /only 2 possible/.test(text), `polish 2: a season dealt before the change keeps its goal of three and says two are possible ("${text}", ${JSON.stringify(s.sim)})`);
+      await setKeys(page, { 'advisors:set:aims': 'stretch' }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page); const hard = await page.textContent('#forecast');
+      ok(/Harder aim: 3 hard days at dawn/.test(hard) && /only 2 possible/.test(hard) && !/every hard day/.test(hard), `review 8: the harder aim of that winter names its three and says two are possible, never "every hard day" ("${hard}")`);
+      await page.evaluate(() => localStorage.removeItem('advisors:set:aims')); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page);
       const kept = await page.evaluate(() => localStorage.getItem('advisors:aims'));
       ok(kept === JSON.stringify({ v: 1, list: [[old[0].seed, 5]] }), `polish 2: the old village's first load writes where the new goal begins (${kept})`);
       // the same village begun under the new goal
@@ -1004,6 +1027,18 @@ if (!ONLY || ONLY === 'polish') {
     });
   }
 
+  // the dawn mark never lies over a card or a course: each frame that draws it is compared with what the player reads.
+  // Known bad: the badge at the card's middle (320x568 with the full forecast, and 568x320, both in Turkish)
+  for (const [w, h] of [[320, 568], [568, 320], [360, 740]]) await pol(`dawn place ${w}`, { width: w, height: h }, 'tr', dawnAt.save, async ({ page }) => {
+    await play(page); const s = await st(page), c = SIM.card(SIM.fromSave(dawnAt.save)), side = ['left', 'right'].find(k => SIM.isDawn(c, s.sides[k]));
+    await page.evaluate(() => { const seen = window.__boxes = []; const f = () => { const a = window.advisorsState(); if (a.dawn.box) seen.push({ b: a.dawn.box, card: a.rects.card, panels: a.rects.panels ?? null, on: a.card?.id, H: innerHeight, W: innerWidth }); requestAnimationFrame(f); }; f(); });
+    await watchInk(page); await watch(page, [{ text: words.tables.tr.dawnMark, font: 'px' }]);
+    await tapAt(page, s.panels[side].x, s.panels[side].y); await inked(page, [words.tables.tr.dawnMark], 'the badge to be seen');
+    await until(page, ([n, id]) => { const a = window.advisorsState(); return a.dawn.picks > n && !a.dawn.box && a.card && a.card.id !== id; }, [s.dawn.picks, s.card.id], 'the badge to go');
+    const seen = await page.evaluate(() => window.__boxes), over = seen.filter(({ b, card, panels, H, W }) => b.x < 0 || b.x + b.w > W || b.y + b.h > H || [card, ...Object.values(panels ?? {})].some(q => q && Math.min(b.x + b.w, q.x + q.w) - Math.max(b.x, q.x) > 0.5 && Math.min(b.y + b.h, q.y + q.h) - Math.max(b.y, q.y) > 0.5));
+    ok(seen.length > 5 && seen.some(x => x.on !== s.card.id) && !over.length, `review the dawn mark at ${w}x${h}: clear of the card and its courses in every frame (${seen.length} frames, ${over.length} over: ${JSON.stringify(over[0] ?? null)})`);
+  }, { set: w === 320 ? { 'advisors:set:forecast': 'full' } : null });
+
   // 4, 5. the garden opens whole and names its cause; the first step brings the view close and leaves only the title
   for (const size of [...SIZES.slice(0, 2), { width: 1280, height: 720 }]) for (const [name, year] of [['always-sun', warmYear], ['always-moon', coolYear], ['careful', careYear]]) await pol(`garden ${name} ${size.width}`, size, 'en', saveOf(year, 4), async ({ page }) => {
     await page.click('#stayGarden'); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(2600);
@@ -1020,6 +1055,18 @@ if (!ONLY || ONLY === 'polish') {
     console.log(`     garden ${name} ${size.width}x${size.height}: whole ${whole.clear}/${whole.total} clear at zoom ${whole.zoom}; walking ${s.garden.framed.clear}/${s.garden.framed.total} at zoom ${s.garden.framed.zoom}`);
     await page.focus('#gardenHead'); await page.keyboard.press('Enter'); await sleep(1500); s = await st(page);
     ok(s.garden.framed.mode === 'whole' && s.garden.framed.share >= 0.8 && s.head === headWhole, `polish 5 ${size.width}x${size.height} ${name}: Enter on the title shows the whole garden again (${JSON.stringify(s.garden.framed)})`);
+    // and then the keys belong to the walk again, after Enter on the title and after a click on it: Enter talks.
+    // Known bad: the title kept the focus and took every Enter after it
+    if (size.width === 1280) for (const how of ['Enter', 'click']) {
+      if (how === 'click') { await page.keyboard.press('ArrowLeft'); await sleep(900); await page.click('#gardenHead'); await sleep(900); ok((await st(page)).garden.framed.mode === 'whole', `review garden ${name}: a click on the title shows the whole garden`); }
+      let said = null;
+      for (let k = 0; k < 40 && !said; k++) {
+        const { keeper, people } = (await st(page)).garden, to = people.map(q => [q.x - keeper.x, q.y + 18 - keeper.y]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b))[0];
+        await page.keyboard.press(Math.abs(to[0]) > Math.abs(to[1]) ? (to[0] < 0 ? 'ArrowLeft' : 'ArrowRight') : to[1] < 0 ? 'ArrowUp' : 'ArrowDown'); await sleep(500); await page.keyboard.press('Enter'); await sleep(150);
+        if (await page.isVisible('#bubble')) said = await page.textContent('#bubble');
+      }
+      const g = (await st(page)).garden.framed; ok(!!said && g.mode === 'walk', `review garden ${name}: after ${how} on the title, an arrow and Enter still talk to whoever is near ("${said}", ${g.mode})`);
+    }
   });
   {
     let lost = null;
@@ -1043,6 +1090,38 @@ if (!ONLY || ONLY === 'polish') {
     ok(short.length === full.length && short.every(x => !x.brief || x.lines === 1) && short.filter(x => x.brief).length >= short.length * 0.8 && full.every(x => !x.brief && x.lines >= 2), `polish 6 320x568 ${lang}: one line while the store is ahead (${short.filter(x => x.brief).length} of ${short.length} cards; lines ${[...new Set(short.map(x => x.lines))]}; full ${[...new Set(full.map(x => x.lines))]}; two lines: ${[...new Set(short.filter(x => x.brief && x.lines > 1).map(x => x.text))].slice(0, 3).join(' | ')})`);
     console.log(`     forecast ${lang} 320x568: short pics ${short.filter(x => !x.quiet).map(x => x.pic).join(',')} | full pics ${full.filter(x => !x.quiet).map(x => x.pic).join(',')} | short lines ${short.map(x => x.lines).join('')}`);
     ok(share(short) >= 0.9 && share(short) > share(full) && short.every(x => !x.crowded), `polish 6 320x568 ${lang}: the picture shows on ${(share(short) * 100).toFixed(0)}% of choice cards (full strip: ${(share(full) * 100).toFixed(0)}%)`);
+  });
+
+  // each "Later" note that is due stands on its course at 320x568: a missing one reads as "nothing comes later".
+  // Known bad: the panels at 150 px whatever they hold, once the one-line forecast let the picture in (27 of 33)
+  for (const lang of ['en', 'tr']) for (const n of [1, 2]) await pol(`later notes ${lang} ${n}`, SIZES[0], lang, saveOf(careYear, n, 0), async ({ page }) => {
+    await play(page); let due = 0; const bad = []; let hidden = 0, memories = 0;
+    for (const a of careYear[n - 1].acts.slice(0, -1)) {
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); const s = await st(page);
+      if (s.notes) for (const [side, x] of Object.entries(s.notes)) { if (x.due) due++; if (x.due && !x.drawn) bad.push(`day ${s.day} ${s.card.id} ${side}`); }
+      if (s.notes && s.crowded) bad.push(`day ${s.day} ${s.card.id} crowded`);
+      if (s.memory) { memories++; if (s.memory.drawn !== s.sub) hidden++; }
+      await step(page, a);
+    }
+    ok(due >= 30 && !bad.length, `review later notes 320x568 ${lang} season ${n}: all ${due} notes due are drawn: ${bad.slice(0, 4).join(' ; ')}`);
+    if (n === 2) ok(memories > 5 && !hidden, `review memory 320x568 ${lang}: the line of the last meeting is drawn to its last word (${memories} lines, ${hidden} cut)`);
+  });
+  // the longest lines at 320 px need a fourth line; none may lose its end. Known bad: three lines at most
+  for (const [lang, seed, n, id] of [['tr', 14, 2, 'fire'], ['en', 10, 5, 'flock']]) await (async () => {
+    const y = playYear('random', seed, undefined, n); let sv = null;
+    for (let cut = 0; cut < y[n - 1].acts.length && !sv; cut++) { const x = saveOf(y, n, cut), c = SIM.card(SIM.fromSave(x)); if (c?.id === id && c.kind === 'day') sv = x; }
+    ok(!!sv, `review memory: ${id} is met again (seed ${seed})`);
+    if (sv) await pol(`memory long ${lang}`, SIZES[0], lang, sv, async ({ page }) => { await play(page); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); const s = await st(page); ok(s.sub && s.memory?.drawn === s.sub && !s.crowded, `review memory long ${lang}: every word of the line is drawn ("${s.memory?.drawn}" of "${s.sub}")`); });
+  })();
+  // the scene is never under that line: its band begins where the picture ends. Known bad: the band over its lower third
+  for (const [w, h] of [[568, 320], [320, 568]]) for (const lang of ['en', 'tr']) await pol(`memory picture ${w} ${lang}`, { width: w, height: h }, lang, saveOf(careYear, 2, 0), async ({ page }) => {
+    await play(page); let n = 0; const bad = [];
+    for (const a of careYear[1].acts.slice(0, -1)) {
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); const s = await st(page);
+      if (s.memory?.band && s.pic > 0) { n++; if (s.memory.band.y < s.rects.pic.y + s.rects.pic.h - 0.5 || s.pic < 36 || s.memory.drawn !== s.sub) bad.push(`day ${s.day} ${s.card.id} ${JSON.stringify([s.memory.band, s.rects.pic])}`); }
+      await step(page, a);
+    }
+    ok(n > 5 && !bad.length, `review memory picture ${w}x${h} ${lang}: the picture is whole above the line (${n} cards): ${bad.slice(0, 2).join(' ; ')}`);
   });
 
   // 7. a morning's news read together: fewer taps, the same save
