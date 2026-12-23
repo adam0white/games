@@ -39,7 +39,7 @@ A night ends when its lights reach the target and its other need is met (a Toget
 ## Storage (keys and formats never change)
 
 - `night-bells:save` `{v:1, stars:[8], best, sound, tries, look}`; `night-bells:more` `{v:1, stars:[16]}` (nights 9 to 24); `night-bells:music` `'1'|'0'`; `night-bells:hint`; `night-bells:daily` `{v:1, day, plays, best, won, rings, together, misses, peal}` (reset when the day changes; a win outranks a loss; merged across tabs).
-- Settings (`kit/settings.js`): `night-bells:set:bells` normal | slow (default normal); `night-bells:set:tick` off | on (default off, 2026-12-22).
+- Settings (`kit/settings.js`): `night-bells:set:bells` normal | slow (default normal); `night-bells:set:tick` off | on (default off, 2026-12-22); `night-bells:set:buzz` follow | on | off (default follow, 2026-12-22; an unknown value reads as follow).
 - 2026-12-22: `night-bells:streak` `{v:1, day, n, best}` (UTC days in a row the daily was won at normal speed); `night-bells:records` `{v:1, combo}` (longest unbroken run of true rings at normal speed).
 
 ## Slow bells (2026-12-22, PR 1124): rules that must hold
@@ -66,7 +66,7 @@ Bugs fixed, each with a check step:
 - A tab hidden during the end card's tune played every missed note at once on return; late notes now only light their dots (not covered by a check).
 - Ring effects of the last run were drawn behind the menu for a moment.
 
-Feel: a mistimed tap gives a dull knock (98 Hz and a short noise; before, a 130 Hz tone at 0.015 that could not be heard), jars the bell and its pad, shows in red the piece of arc it took, and buzzes twice when a light was lost. A bell going low sounds one falling tone and a buzz; its pad reads "2 · low" in red; the cue says "Ring it at the top of its swing." Reduced motion gets the colours and no jar; all of it is off with Sound off, as before.
+Feel: a mistimed tap gives a dull knock (98 Hz and a short noise; before, a 130 Hz tone at 0.015 that could not be heard), jars the bell and its pad, shows in red the piece of arc it took, and buzzes twice when a light was lost. A bell going low sounds one falling tone and a buzz; its pad reads "2 · low" in red; the cue says "Ring it at the top of its swing." Reduced motion gets the colours and no jar; all of it is off with Sound off, as before (since round two the Vibration setting can say otherwise for the buzzes).
 
 Depth:
 - Stars on the menu tiles (✦✦✧) and the third-star line: a reason to replay a rung night.
@@ -87,6 +87,17 @@ Review fixes (2026-12-22, nine findings and four weak checks, each with a check 
 
 Run of days, the one rule (review 2): for a win credited to day D (the day the run was started for) against the stored `{day, n}`: D equal to `day` or earlier leaves the record untouched (a replay, an older day or a clock put back never reduces a run); D = `day` + 1 gives n + 1; anything else starts at 1. A stored record counts as absent only when its day is more than one day ahead of the clock (its `best` is kept). Accepted limit: with two tabs, winning the 24th and then finishing a paused 23rd keeps the run the 24th started (1), not the longer one. The menu's line re-reads the run on `storage` and `visibilitychange` without rebuilding the lists; a run's start record carries the ticking value it uses, read once at start.
 
+## Round two (2026-12-22, branch polish/tf2-bells): lab-g86j, lab-c8ly
+
+No rule, level, daily or old key changes; `sim.js` is untouched and `bots.mjs` output is identical.
+
+- Cue line: `role="status"` (polite). It stays in the page, empty when there is nothing to say; a pause makes it transparent instead of clearing it, so Continue does not say it again. The low-bell line still changes when another bell becomes the lowest, so a reader may speak over the beat.
+- Home preview (`../art.js`): the finger presses at the top of the swing, where play counts a ring (before: with the bell hanging straight down). The look is the owner's call (lab-36bg).
+- Rope lengths: one limit per night (the tightest bell's), given to the longest rope; the others hang shorter by their offsets. Before, each bell was limited alone and phones drew 4:1 lengths the same. Offsets come from the lengths the night began with, so on night 18 only the third bell's rope gets shorter. The order and a gap of 17 px or more hold at 320, 360, 390 and 844x390; true proportions do not fit.
+- Timing words: with shorter ropes they met the cue line, so while a cue hangs there they come up from below the bells on an upright phone, and stop under the cue sideways.
+- Vibration (pause card): with sound (as before) | on | off. On is the player's own word: it holds with Sound off and under reduced motion. The button is not shown where the browser has no vibration (Safari). The value at the start of a run is in its record as `buzz`.
+- A mistimed tap says Early or Late (Erken, Geç) when the timing was the fault. "Mistimed" stays for another bell's turn, the wrong side of a handstroke, a top already rung, and taps more than 0.4 of a half swing from a top. Same colour, sound and cost. Whether a mistimed tap should feel like a penalty is an open owner question.
+
 ### Tried and dropped
 
 - A line on a first daily win asking the player back tomorrow: the kit's "new daily in n hours" line already says it, and the Turkish card ran long at 320x568.
@@ -98,7 +109,7 @@ Run of days, the one rule (review 2): for a win credited to day D (the day the r
 ## Checks
 
 - `node experiments/small/night-bells/bots.mjs` (rules, parity with main, the page's `finish()`); `--mutate`, `--mutate=order`, `--mutate=hold` each exit 1.
-- `PLAYWRIGHT=<dir> SHOTS=<dir> node experiments/small/night-bells/check.mjs chromium`: campaign, pause, saves, daily, Turkish 320x568, the "Tester features" block, the "Polish" block (play label, mistimed knock and jar, one word per bell, star slots and pips, longest run, pad keys, key focus, low pad, ticking bells, run of days, day change, share line), play recording.
+- `PLAYWRIGHT=<dir> SHOTS=<dir> node experiments/small/night-bells/check.mjs chromium`: campaign, pause, saves, daily, Turkish 320x568, the "Tester features" block, the "Round two" steps (alone: `CHECK_PART=round2`), the "Polish" block (play label, mistimed knock and jar, one word per bell, star slots and pips, longest run, pad keys, key focus, low pad, ticking bells, run of days, day change, share line), play recording.
 - `node --test scripts/night-bells.test.mjs` (daily saves across tabs and midnight), `scripts/daycard.test.mjs`, `scripts/i18n.test.mjs`, `scripts/stable-picks.test.mjs`.
 - `window.bellsState()` is read-only; `?test=1` adds `bellsAdvance(seconds)`, which runs the real fixed-step update.
 
@@ -106,13 +117,14 @@ Run of days, the one rule (review 2): for a win credited to day D (the day the r
 
 - No person has played this round's changes. By ear: the knock, the low tone, the tick, and whether the tick's pitch sits well against the bells and the music. By hand: the new buzz patterns on an Android phone.
 - Whether ticking makes scored play easier, and by how much (read the `tick` snapshots before deciding whether its runs should count).
-- Turkish by a native reader ("alçak", "Tik tak", "gündür aralıksız", "hatasız seri").
+- The cue line in VoiceOver or TalkBack (the check reads the markup and its text changes only).
+- Turkish by a native reader ("Erken", "Geç", "Titreşim: sese bağlı", "alçak", "Tik tak", "gündür aralıksız", "hatasız seri").
 - WebKit: not installed on the Mac that ran the checks; hosted CI runs Chromium for this game.
 - Older items still open: a stranger finishing night 1 wordlessly in under a minute; real phones; human difficulty of nights 9 to 24; the one-frame spike over 8 ms in WebKit at the moment of winning (cause unresolved).
 
 ## Deferred (beads)
 
-Night 18's rope change comes after the careful bot has won; Night 20 can wake without a strike on the twin; coupling lets a bell's energy pass 1 (the chain daily uses it: needs a dated switch); the home preview's strike timing; rope lengths at narrow widths; the Endless curve; a separate haptics setting; a stale share picture (not reproduced). The Today-link recording notice is lab-7rr.
+Night 18's rope change comes after the careful bot has won; Night 20 can wake without a strike on the twin; coupling lets a bell's energy pass 1 (the chain daily uses it: needs a dated switch); the Endless curve; a stale share picture (not reproduced). The Today-link recording notice is lab-7rr.
 
 ## Earlier rounds, in short
 

@@ -59,7 +59,8 @@ export const artOf = slug => `<svg viewBox="0 0 160 120" preserveAspectRatio="xM
 // runs only the previews on screen (main.js); under reduced motion it runs none and the drawing stays.
 
 const LIVE = {
-  // A bell swings; its ring closes in; the finger taps as it glows; the bell peals and throws sparks.
+  // A bell swings; its ring closes in; the finger taps as it glows, at the top of the swing as in play; the bell peals
+  // and throws sparks.
   'night-bells'() {
     const r = rand(7), stars = Array.from({ length: 16 }, () => [r() * 160, r() * 64, r() * 9]);
     function bell(g, x, y, len, a, color) {
@@ -74,19 +75,22 @@ const LIVE = {
       for (const [x, y, k] of stars) { g.globalAlpha = 0.35 + 0.35 * Math.sin(t * 2 + k); g.fillStyle = '#f4e3b0'; g.fillRect(x, y, 1.2, 1.2); }
       g.globalAlpha = 1; circle(g, 134, 18, 7, '#f4e3b0'); circle(g, 137, 16, 6, '#17233b');
       line(g, [[10, 20], [150, 20]], '#3a4a6a', 3);
-      const a1 = since > 0 ? 0.55 * Math.exp(-since * 1.6) * Math.sin(since * 8) : 0.07 * Math.sin(t * 2.2), a2 = 0.1 * Math.sin(t * 1.7 + 1);
+      // Two swings a loop with a top at the strike (since = 0); the strike lifts the next swing, and it settles by the loop's end.
+      const swing = s => -(0.3 + (s > 0 ? 0.25 * Math.sin(Math.PI * s / (P / 2)) ** 2 : 0)) * Math.cos(TAU * s / (P / 2));
+      const a1 = swing(since), a2 = 0.1 * Math.sin(t * 1.7 + 1);
       bell(g, 104, 20, 44, a2, '#e9ecf2'); bell(g, 56, 20, 36, a1, '#f2b84b');
       const bx = 56 - Math.sin(a1) * 45, by = 20 + Math.cos(a1) * 45;
+      const hx = 56 - Math.sin(swing(0)) * 45, hy = 20 + Math.cos(swing(0)) * 45; // where it is struck: the finger waits for it there
       g.lineWidth = 1.6;
       if (since <= 0) { const k = seg(p, 0, 0.5); g.globalAlpha = 0.25 + 0.75 * k; g.beginPath(); g.arc(bx, by, 32 - 19 * k, 0, TAU); g.strokeStyle = '#f2b84b'; g.stroke(); }
-      else { const k = clamp01(since * 1.4); g.globalAlpha = 1 - k; g.beginPath(); g.arc(bx, by, 13 + k * 40, 0, TAU); g.strokeStyle = '#ffe3a0'; g.stroke(); }
-      g.globalAlpha = 1; sparks(g, bx, by, clamp01(since * 1.5), '#ffd27a', 12, 26);
+      else { const k = clamp01(since * 1.4); g.globalAlpha = 1 - k; g.beginPath(); g.arc(hx, hy, 13 + k * 40, 0, TAU); g.strokeStyle = '#ffe3a0'; g.stroke(); }
+      g.globalAlpha = 1; sparks(g, hx, hy, clamp01(since * 1.5), '#ffd27a', 12, 26);
       g.fillStyle = '#101a2c'; g.fillRect(0, 106, 160, 14);
       for (let i = 0; i < 9; i++) { const h = 6 + (i * 37 % 9); g.fillRect(i * 18 + 2, 106 - h, 14, h); g.beginPath(); g.moveTo(i * 18, 106 - h); g.lineTo(i * 18 + 9, 100 - h); g.lineTo(i * 18 + 18, 106 - h); g.fill(); }
       g.fillStyle = '#f2b84b'; for (let i = 0; i < 9; i += 2) { g.globalAlpha = 0.5 + 0.5 * Math.sin(t * 3 + i); g.fillRect(i * 18 + 8, 102, 2.5, 2.5); }
       g.globalAlpha = 1;
-      const k = seg(p, 0.28, 0.5), fx = bx + 26 - 22 * ease(k), fy = by + 34 - 26 * ease(k);
-      finger(g, since > 0 ? bx + 4 + since * 14 : fx, since > 0 ? by + 8 + since * 18 : fy, p > 0.47 && p < 0.58, p < 0.2 ? seg(p, 0.05, 0.2) : 1 - seg(p, 0.7, 0.85));
+      const k = seg(p, 0.28, 0.5), fx = hx + 26 - 22 * ease(k), fy = hy + 34 - 26 * ease(k);
+      finger(g, since > 0 ? hx + 4 + since * 14 : fx, since > 0 ? hy + 8 + since * 18 : fy, p > 0.47 && p < 0.58, p < 0.2 ? seg(p, 0.05, 0.2) : 1 - seg(p, 0.7, 0.85));
     };
   },
   // The finger tips the jug; real drops arc into the glass and fill it to the dashed line.

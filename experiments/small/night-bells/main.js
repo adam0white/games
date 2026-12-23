@@ -129,7 +129,7 @@ function measureMenu() {
   menuTop = first ? first.getBoundingClientRect().top : Infinity;
 }
 let accumulator = 0, last = performance.now(), queue = [], activePointer = null, burst = 0, burstWord = 'together', burstTick = -1, ringTime = 0;
-let pads = [], positions = [], markers = [], gallery = {}, fx = [], winPos = [], pops = new Float32Array(88), cueKey = '';
+let pads = [], positions = [], markers = [], gallery = {}, fx = [], winPos = [], pops = new Float32Array(88), cueKey = '', cueBottom = 0; // cueBottom: where the cue line ends, 0 without one
 let strikes = [], replay = null, replayFlash = [0, 0, 0], ropeFlash = 0, songAt = 0;
 const costs = new Float32Array(240); let costAt = 0;
 const cv = $('c'), g = cv.getContext('2d'), objective = $('objective');
@@ -140,6 +140,7 @@ const snd = sound({ on: () => save.sound, setup: ac => { try { song = music(ac, 
 const show = screens(['menu','paused','end'], name => {
   mode = name; $('pause').style.display = name === 'play' ? 'block' : 'none';
   for (let i = 0; i < 3; i++) $('pad'+i).style.display = name === 'play' && i < s.bells.length && !s.bells[i].free ? 'block' : 'none';
+  objective.style.opacity = name === 'paused' ? '0' : '';
   cue();
 });
 function applyPalette() {
@@ -156,7 +157,7 @@ keyLine(() => t('keys')); // shown only with ?keys=1
 // real time (the same fixed steps, so nothing in sim.js changes). A slow run is practice: it is fixed at the run's start and
 // writes no stars, best, tries, hint or daily record, and its lab record ends 'practice' (never a win on the home).
 const SLOW = .5;
-const set = typeof choices === 'function' ? choices('night-bells', { bells: { values: ['normal', 'slow'], def: 'normal' }, tick: { values: ['off', 'on'], def: 'off' } }, { rec })
+const set = typeof choices === 'function' ? choices('night-bells', { bells: { values: ['normal', 'slow'], def: 'normal' }, tick: { values: ['off', 'on'], def: 'off' }, buzz: { values: ['follow', 'on', 'off'], def: 'follow' } }, { rec })
   : { get: () => 'normal', set() {}, snapshot: () => ({}) }; // scripts/night-bells.test.mjs runs this file with its imports taken out
 let slow = false;
 // Wildcard (2026-12-22): Ticking bells. A soft tick at the top of every swing a bell may ring on, so the beat can be heard
@@ -164,6 +165,10 @@ let slow = false;
 const TICK = 'night-bells:set:tick';
 let tickOn = set.get('tick') === 'on', padKey = false, byKey = false;
 const ticking = () => tickOn;
+// Vibration (2026-12-22, `night-bells:set:buzz`): 'follow' is what the game always did (on with Sound, off under reduced
+// motion); 'on' and 'off' are the player's own word, so 'on' holds with Sound off and under reduced motion too.
+const BUZZ = 'night-bells:set:buzz', buzzOf = v => v === 'on' || v === 'off' ? v : 'follow';
+let buzzMode = buzzOf(set.get('buzz'));
 // The speed this page is showing (the menu button and its practice line). Every start uses it as it is at the press, so
 // a run is never scored under a card that promised practice. It follows another tab's change (`storage`, and a look at
 // the key when the page comes back), and the run's record says the speed the run used (review 2026-12-22, round 2).
@@ -174,16 +179,21 @@ function syncBells() {
   if ((v !== 'slow' && v !== 'normal') || v === shown) return;
   shown = v; if (mode === 'menu') drawMenu(); else labels();
 }
-// The ticking setting follows another tab the same way, so the button never disagrees with what a run does.
-function syncTick() { const v = read(TICK); if ((v !== 'on' && v !== 'off') || (v === 'on') === tickOn) return; tickOn = v === 'on'; labels(); }
+// Ticking and vibration follow another tab the same way, so their buttons never disagree with what a run does.
+function syncTick() {
+  const v = read(TICK), z = read(BUZZ), wasTick = tickOn, wasBuzz = buzzMode;
+  if (v === 'on' || v === 'off') tickOn = v === 'on';
+  if (z !== null) buzzMode = buzzOf(z);
+  if (tickOn !== wasTick || buzzMode !== wasBuzz) labels();
+}
 // A menu left open past 00:00 UTC shows the new day's peal and run of days when the page comes back. The same day
 // rebuilds nothing: a rebuilt list would drop keyboard focus from its buttons.
 function syncDay() { if (mode !== 'menu') return; if ((asked || utcDay()) === today) return bestLine(); selectDay(); drawMenu(); }
-addEventListener('storage', e => { if (!e.key || e.key === BELLS) syncBells(); if (!e.key || e.key === TICK) syncTick(); if ((!e.key || e.key === STREAK) && mode === 'menu') bestLine(); });
+addEventListener('storage', e => { if (!e.key || e.key === BELLS) syncBells(); if (!e.key || e.key === TICK || e.key === BUZZ) syncTick(); if ((!e.key || e.key === STREAK) && mode === 'menu') bestLine(); });
 addEventListener('visibilitychange', () => { padKey = false; syncBells(); syncTick(); syncDay(); }); addEventListener('pageshow', () => { syncBells(); syncTick(); syncDay(); });
 addEventListener('blur', () => { padKey = false; });
 let running = false, started = null;
-function recStart(level, endless) { running = true; started = { ...set.snapshot(), bells: slow ? 'slow' : 'normal', pace: slow ? SLOW : 1, tick: tickOn ? 'on' : 'off' }; // the speed and ticking this run uses, each read once at its start
+function recStart(level, endless) { running = true; started = { ...set.snapshot(), bells: slow ? 'slow' : 'normal', pace: slow ? SLOW : 1, tick: tickOn ? 'on' : 'off', buzz: buzzMode }; // the speed, ticking and vibration this run starts with
   rec.start({ ...started, level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
 function recEnd(outcome, extra) {
   if (!running) return; running = false;
@@ -197,6 +207,7 @@ function labels() {
   const slowOn = shown === 'slow';
   $('bells').textContent = t(slowOn ? 'bellsSlow' : 'bellsNormal'); $('bells').setAttribute('aria-pressed', String(slowOn));
   $('tick').textContent = t(ticking() ? 'tickOn' : 'tickOff'); $('tick').setAttribute('aria-pressed', String(ticking())); $('tick').disabled = !save.sound;
+  $('buzz').textContent = t(buzzMode === 'on' ? 'buzzOn' : buzzMode === 'off' ? 'buzzOff' : 'buzzFollow'); $('buzz').hidden = typeof navigator === 'undefined' || !navigator.vibrate; // no button where the browser cannot vibrate (Safari)
   for (let i = 0; i < 3; i++) $('pad'+i).setAttribute('aria-label', t('ring', { n: i + 1 }));
   document.title = t('title');
 }
@@ -271,7 +282,10 @@ function lowBell() {
   if (s.canFade || s.endless) s.bells.forEach((b, i) => { if (!b.free && b.energy < lowAt() && (at < 0 || b.energy < s.bells[at].energy)) at = i; });
   return at;
 }
+// The line is a polite live region (role=status): it stays in the page, empty when there is nothing to say, and a pause
+// only makes it transparent, so a screen reader hears each line once and not again at Continue.
 function cue() {
+  if (mode === 'paused') return;
   let key = '', n = 0;
   if (mode === 'play') {
     const full = !s.endless && s.lights >= s.target, campaign = !s.daily && !s.endless;
@@ -286,9 +300,11 @@ function cue() {
     }
   }
   if (key + n === cueKey) return;
-  cueKey = key + n; objective.hidden = !key;
+  cueKey = key + n;
   objective.textContent = !key ? '' : (s.daily && key.startsWith('idea_') ? t('daily_lead') : '') + t(key, { n });
+  measureCue();
 }
+function measureCue() { cueBottom = cueKey && cueKey !== '0' ? objective.getBoundingClientRect?.().bottom ?? 0 : 0; }
 // A daily result a ranks above b: a win above a loss, then more points (an equal score replaces, as before).
 const grade3 = misses => misses === 0 ? 3 : misses < 4 ? 2 : 1; // stars for a rung night, by mistimed taps
 const better = (a, b) => (!!a.won !== !!b.won) ? !!a.won : Math.floor(a.best) >= Math.floor(b.best);
@@ -464,6 +480,7 @@ $('next').onclick = () => {
 $('pace').onclick = () => { const pace = slow ? 'normal' : 'slow'; setBells(pace); again(pace); };
 $('bells').onclick = () => setBells(shown === 'slow' ? 'normal' : 'slow');
 $('tick').onclick = () => { tickOn = !tickOn; set.set('tick', tickOn ? 'on' : 'off'); labels(); }; // no preview: the pause card holds the sound
+$('buzz').onclick = () => { buzzMode = { follow: 'on', on: 'off', off: 'follow' }[buzzMode]; set.set('buzz', buzzMode); labels(); if (buzzMode === 'on') buzz(20); }; // On answers in the hand
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
 for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
@@ -506,30 +523,43 @@ function layout() {
   pads = s.bells.map((_, i) => ({ x: left + span * (i + .5) / n, y: H - bottom - clearance, r: Math.min(43, (span / n - 16) / 2) }));
   pads.forEach((p, i) => Object.assign($('pad'+i).style, { left:`${p.x-p.r-7}px`, top:`${p.y-p.r-7}px`, width:`${2*p.r+14}px`, height:`${2*p.r+14}px` }));
 }
-addEventListener('resize', () => { layout(); measureMenu(); });
+addEventListener('resize', () => { layout(); measureMenu(); measureCue(); });
 // The card changes height with the language, the chapter and the lab notice.
 try { new ResizeObserver(measureMenu).observe($('menu').firstElementChild); } catch { addEventListener('load', measureMenu); }
 function spark(i, rankK) {
   const p = positions[i]; if (!p || reduced) { pops[Math.max(0, Math.min(87, rankK))] = .5; return; }
   fx.push({ kind: 'spark', x: p.x, y: p.y, k: Math.max(0, Math.min(87, rankK)), t: 0, life: .55, c: palette.bells[i] });
 }
-// Haptics where the phone has them (Android browsers; iOS Safari ignores it). Off with the sound switch.
-const buzz = pattern => { if (!reduced && save.sound) try { navigator.vibrate?.(pattern); } catch {} };
+// Haptics where the phone has them (Android browsers; iOS Safari ignores it), as the Vibration setting says.
+const buzz = pattern => { if (buzzMode === 'on' || (buzzMode === 'follow' && !reduced && save.sound)) try { navigator.vibrate?.(pattern); } catch {} };
 // How well a strike was timed, said above the bell: quality is 1 at the very top of the swing, 0 at the window's edge (no word there).
 const grade = q => q >= .7 ? 'perfect' : q >= .35 ? 'good' : 'edge';
 let runCombo = 0, lowSeen = [false, false, false], apexAt = [];
 // One word at a time above a bell: a new word takes the old one's place, and on a three-bell night the middle bell's
-// words sit a row higher, so neighbours' words ("Tam vaktinde ×19") do not run into each other.
+// words sit a row higher, so neighbours' words ("Tam vaktinde ×19") do not run into each other. While the cue line hangs
+// into that space (a phone held upright) the words come up from below the bells instead.
 function say(i, text, c, life) {
   const p = positions[i]; if (!p) return;
   fx = fx.filter(f => f.kind !== 'word' || f.bell !== i);
-  fx.push({ kind: 'word', bell: i, x: p.x, y: p.y - 34 - (s.bells.length === 3 && i === 1 ? 18 : 0), t: 0, life, c, text });
+  const three = s.bells.length === 3, low = Math.max(...positions.map(q => q.lowest)) + 36, row = three && i !== 1 ? 18 : 0;
+  const below = cueBottom > Math.min(...positions.map(q => q.y)) - 70 - (three ? 18 : 0) && low + (three ? 18 : 0) < gallery.y;
+  fx.push({ kind: 'word', bell: i, x: p.x, y: below ? low + row : p.y - 34 - (three && i === 1 ? 18 : 0), t: 0, life, c, text });
 }
 function tickSound(i) { if (save.sound) snd.tone(FIXED[Math.min(2, i < s.bells.length ? rank(i) : 0)] * 2, .03, .02, 'triangle'); }
 // A mistimed tap: the clapper lands on a bell that is not there yet. A dull knock under the bells' register.
 function knock() { if (!save.sound) return; snd.tone(98, .13, .05, 'triangle', -28); snd.noise(.045, .035, 420); }
 function litShare() { return s.endless ? Math.min(1, s.score / 50) : Math.min(1, s.lights / Math.max(1, s.target)); }
+// Which side of the top a tap falls on, asked before the rules judge it: 'early', 'late', or '' when the timing was not
+// the fault (another bell's turn, a side it may not ring on, a top already rung) or the bell is near the middle of its
+// swing (over 0.4 of a half swing from a top), where neither word would help.
+function tapSide(i) {
+  const b = s.bells[i]; if (!b) return '';
+  const top = Math.round(b.phase / Math.PI), d = b.phase / Math.PI - top;
+  if (b.lastApex === top || Math.abs(d) > .4 || (s.order && orderAhead(s) !== i) || (b.side !== undefined && ((top % 2) + 2) % 2 !== b.side)) return '';
+  return d < 0 ? 'early' : 'late';
+}
 function update() {
+  const side = tapSide(queue[0]);
   step(s, queue.splice(0, 1));
   for (const e of s.events) {
     if (e.type === 'hit') {
@@ -546,7 +576,8 @@ function update() {
       burstTick = s.ticks;
       burst = 1; chime(-1); buzz([18, 40, 18]);
     }
-    else if (e.type === 'miss') { knock(); song?.miss(); buzz(e.lost ? [30, 40, 30] : 35); say(e.index, t(e.lost ? 'offBeatLost' : 'offBeat'), '#f3b8a8', .9); }
+    else if (e.type === 'miss') { knock(); song?.miss(); buzz(e.lost ? [30, 40, 30] : 35);
+      say(e.index, t(side === 'early' ? (e.lost ? 'earlyLost' : 'early') : side === 'late' ? (e.lost ? 'lateLost' : 'late') : e.lost ? 'offBeatLost' : 'offBeat'), '#f3b8a8', .9); }
     else if (e.type === 'rope' || e.type === 'gust') ropeFlash = 1.2;
   }
   // A bell that has just swung low says so once, by ear and in the hand; the red arc and the cue stay while it is low.
@@ -619,15 +650,19 @@ function tower() {
   // A shared beam (coupled or synced bells) is drawn as one heavy beam through the pivots.
   if ((s.couple || s.sync) && mode !== 'menu') { g.fillStyle = palette.edge; g.fillRect(left, roof + 11, span, 8); }
   positions = []; markers = [];
-  const lengths = s.bells.map(b => b.length), shortest = Math.min(...lengths), range = Math.max(...lengths) - shortest;
+  // Offsets come from the lengths the night began with: when night 18 takes in one rope, only that bell is drawn shorter.
+  const began = s.bells.map((b, i) => s.shorten?.done && s.shorten.bell === i ? b.length / s.shorten.factor : b.length);
+  const shortest = Math.min(...began), range = Math.max(...began) - shortest, spread = range ? (n === 3 ? 18 : 25) : 0;
   const swingLength = Math.min(H * .20, n === 1 ? 135 : n === 2 ? 105 : 78), column = span / n / 2;
+  const sizeOf = b => (n === 1 ? 57 : n === 2 ? 44 : 36) * (b.heavy !== undefined && b.heavy < 1 ? 1.25 : 1);
+  // One limit for the night: the widest swing it can reach stays inside a bell's own column and above the gallery. The
+  // longest rope takes it and the others hang shorter by their offsets (a limit per bell drew them all the same on phones).
+  const reach = Math.sin(Math.min(Math.PI / 2, s.amp)), py = roof + 15;
+  const longest = Math.min(swingLength + spread, ...s.bells.map(b => Math.min(base - py - sizeOf(b) * .65 - 4, reach > 0 ? (column - sizeOf(b) * .5) / reach : Infinity)));
   s.bells.forEach((b, i) => {
-    const v = view(s, i), cx = left + span * (i + .5) / n, py = roof + 15, color = palette.bells[i];
-    const size = (n === 1 ? 57 : n === 2 ? 44 : 36) * (b.heavy !== undefined && b.heavy < 1 ? 1.25 : 1);
-    const lengthOffset = range ? (b.length - shortest) / range * (n === 3 ? 18 : 25) : 0;
-    // The widest swing this night can reach stays inside the bell's own column.
-    const reach = Math.sin(Math.min(Math.PI / 2, s.amp)), fit = reach > 0 ? (column - size * .5) / reach : Infinity;
-    const len = Math.max(20, Math.min(base - py - size * .65 - 4, swingLength + lengthOffset, fit));
+    const v = view(s, i), cx = left + span * (i + .5) / n, color = palette.bells[i];
+    const size = sizeOf(b), lengthOffset = range ? (b.length - shortest) / range * spread : 0;
+    const len = Math.max(20, longest - spread + lengthOffset);
     const theta = v.angle, x = cx + Math.sin(theta) * len, y = py + Math.cos(theta) * len;
     positions.push({ x, y, hitRadius: Math.max(24, size * .65), lowest: py + len + size * .65 });
     const peak = s.amp * Math.sqrt(Math.max(.015, v.energy));
@@ -753,7 +788,7 @@ function draw() {
   }
   for (const f of fx) {
     const p = f.t / f.life;
-    if (f.kind === 'word') { g.save(); g.globalAlpha = Math.max(0, 1 - p * p); g.textAlign = 'center'; g.font = 'bold 15px Georgia'; const wy = f.y - (reduced ? 0 : p * 22), half = g.measureText(f.text).width / 2 + 6, wx = Math.max(half, Math.min(W - half, f.x)); /* the whole word stays on a narrow phone */ g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#0b1622c0'; g.strokeText(f.text, wx, wy); g.fillStyle = f.c; g.fillText(f.text, wx, wy); g.restore(); continue; }
+    if (f.kind === 'word') { g.save(); g.globalAlpha = Math.max(0, 1 - p * p); g.textAlign = 'center'; g.font = 'bold 15px Georgia'; const wy = Math.max(f.y - (reduced ? 0 : p * 22), cueBottom ? cueBottom + 14 : 0), half = g.measureText(f.text).width / 2 + 6, wx = Math.max(half, Math.min(W - half, f.x)); /* the whole word stays on a narrow phone */ g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#0b1622c0'; g.strokeText(f.text, wx, wy); g.fillStyle = f.c; g.fillText(f.text, wx, wy); g.restore(); continue; }
     if (f.kind === 'ring') { g.globalAlpha = Math.max(0, 1 - p); circle(f.x, f.y, 24 + f.t * 90, null, f.c, 2); g.globalAlpha = 1; }
     else { const to = winPos[f.k]; if (!to) continue; const e = p * p * (3 - 2 * p), x = f.x + (to[0] - f.x) * e, y = f.y + (to[1] - f.y) * e - Math.sin(p * Math.PI) * 40; circle(x, y, 3.5, f.c); g.globalAlpha = .35; circle(x, y, 8, f.c); g.globalAlpha = 1; }
   }
@@ -777,7 +812,7 @@ function frame(now) {
 function frameCost() { const c = [...costs.slice(0, Math.min(costAt, costs.length))].sort((x, y) => x - y); return c.length ? { n: c.length, median: c[c.length >> 1], p95: c[Math.floor(c.length * .95)], max: c[c.length - 1] } : null; }
 window.bellsState = () => ({
   ...structuredClone(s), screen: mode, W, H, views: s.bells.map((_, i) => view(s, i)), saved: structuredClone(save),
-  slow, setting: { bells: shown, tick: tickOn ? 'on' : 'off' }, started: started && { ...started }, runCombo, streak: streakNow(), comboBest: comboBest(), share: mode === 'end' && s.daily ? dayText() : '', words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
+  slow, setting: { bells: shown, tick: tickOn ? 'on' : 'off', buzz: buzzMode }, started: started && { ...started }, runCombo, streak: streakNow(), comboBest: comboBest(), share: mode === 'end' && s.daily ? dayText() : '', words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: mode === 'paused' ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
   minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
