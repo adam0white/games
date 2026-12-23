@@ -48,7 +48,8 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Borrowed Time | `/borrowed/` | The powers are buttons (Tab, then Enter). In the gallery, arrows move the ring and Enter or Space shows the role. |
 | Fix-It Stall | `/fixit/` | Hold Space to work on the item. |
 | The Fox Ate the Moon | `/fox/` | Space or Enter takes hold and stays held; press again to lift. Arrows slide (Shift: fine). Press Space twice to confirm a Bow, Tour or School. Escape or P pauses. For tap-only play and later stages: `?labRunSource=agent&labAssist=1&labStage=first-bow` (or `bird`, `tour`, `school`, `street`, `night`); add `&labShow=street` for a scored show in any named part. With the agent flag, `window.__foxCue.hand` gives the held hand in screen pixels or null. `latched` reports the keyboard hold. See `experiments/fox/NOTES.md`. |
-| Two Advisors, Know Each Other | `/advisors/`, `/pair/` | Buttons only: Tab and Enter. |
+| Two Advisors | `/advisors/` | Left and Right choose a side; either arrow, Enter or Space reads on a card with no choice. A third course is a button (Tab, Enter). In the garden the arrows walk and Enter talks to whoever is near (again for what came later). Escape or P pauses. Menus, the recap, the book and the ledgers are buttons. |
+| Know Each Other | `/pair/` | Buttons only: Tab and Enter. |
 
 ## Not yet keyboard-playable or not checked
 

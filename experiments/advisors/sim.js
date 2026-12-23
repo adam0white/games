@@ -19,6 +19,7 @@
 //   voice(s, c, who), laterMark(co)   what an advisor says, and the honest mark of what its course brings later
 //   preview(s, side)                  the exact change a course makes today, from the same transition choose() runs
 //   forecast(s), aim(s)               winter ahead, news already certain, and this season's aim
+//   newSeason(seed, { dawnFrom })     the first season whose dawn aim asks only for what is dealt (see aim())
 //   heartState(s), garden(s), ending(s), yearEnding(s), closing(s)
 //   nextSeason(s)                     the next season of the same village, once `s` is done (up to SEASONS)
 //   toSave(s) / fromSave(obj)         { v: 3, seasons: [{ seed, acts, r }, ...] }; replayed season by season
@@ -220,7 +221,7 @@ export function newSeason(seed, opts = {}) {
     v: SAVE_VERSION, r, seed, season: 1, day: 1, deck: deal(seed, 1, {}, r),
     queue: [], pending: [], carry: [], log: [], acts: [], blur: 0, blurByDay: [], heartByDay: [], heart: 0, vil: { ...START, coins: RULES[r].coins },
     items: [], left: 0, done: false, n: 0, strict: opts.strict !== false, lenient: !!opts.lenient,
-    blurStep: opts.blurStep ?? BLUR_STEP, excuses: {}, dawn: 0, dawnSeason: 0,
+    blurStep: opts.blurStep ?? BLUR_STEP, dawnFrom: opts.dawnFrom ?? 1, excuses: {}, dawn: 0, dawnSeason: 0,
     chain: [], history: [], endings: [], past: [], returned: [], returns: {},
   };
   startDay(s);
@@ -275,7 +276,7 @@ export function nextSeason(prev, seed, opts = {}) {
     queue: [], pending: prev.carry.map(p => ({ ...p, at: Math.max(1, Math.min(3, p.at - daysOf(prev))) })), carry: [],
     log: [], acts: [], blur: prev.blur, blurByDay: [], heartByDay: [], heart: Math.max(-3, Math.min(3, Math.round(prev.heart / 4))),
     vil: { grain: prev.vil.grain + harvest(prev.vil.folk), coins: prev.vil.coins, folk: prev.vil.folk + FAMILY * newcomers(prev.vil), cheer: Math.max(START.cheer, prev.vil.cheer - 2) },
-    items: [], left: 0, done: false, n: 0, strict: opts.strict ?? prev.strict, lenient: opts.lenient ?? prev.lenient, blurStep: opts.blurStep ?? prev.blurStep,
+    items: [], left: 0, done: false, n: 0, strict: opts.strict ?? prev.strict, lenient: opts.lenient ?? prev.lenient, blurStep: opts.blurStep ?? prev.blurStep, dawnFrom: opts.dawnFrom ?? prev.dawnFrom ?? 1,
     excuses: { ...prev.excuses }, dawn: prev.dawn, dawnSeason: 0, chain: [...prev.chain, { seed: prev.seed, acts: prev.acts.slice(), r: prev.r }],
     history: [...prev.history, prev.log], endings: [...prev.endings, ending(prev)], past, returned: prev.returned.slice(), returns: {},
   };
@@ -649,6 +650,11 @@ export function forecast(s) {
 
 // This season's aim, shown with the forecast and read in the garden. Spring: no family leaves. Summer: plant five
 // trees. Autumn: help six people. Winter: three choices at dawn. Seasons played under rules 2 had no aim.
+// The dawn aim asks for no more than the season deals (2026-12-22): only a hard card can be a choice at dawn, and a
+// season after the first deals two or three, so "three" could not be met in half the villages. `possible` is the
+// number of hard cards dealt; the goal is the smaller of three and that. `dawnFrom` (a season number, 1 unless the
+// page says otherwise) keeps the old goal of three for the seasons a village had already been dealt before this
+// change, so no closed season's aim reads differently than it did. It is read here only: no act plays differently.
 export const AIMS = ['stay', 'trees', 'help', 'dawn'];
 export const AIM_GOAL = { stay: 0, trees: 5, help: 6, dawn: 3 };
 export function aim(s) {
@@ -656,9 +662,10 @@ export function aim(s) {
   const key = AIMS[(s.season - 1) % YEAR];
   const have = key === 'stay' ? s.left : key === 'trees' ? s.items.filter(i => i.kind === 'tree').length
     : key === 'help' ? s.items.filter(i => i.kind === 'person').length : s.dawnSeason;
-  const goal = AIM_GOAL[key];
+  const possible = key === 'dawn' ? s.deck.filter(id => HARD.includes(id)).length : null;
+  const goal = key === 'dawn' && s.season >= (s.dawnFrom ?? 1) ? Math.min(AIM_GOAL.dawn, possible) : AIM_GOAL[key];
   const met = key === 'stay' ? have === 0 : have >= goal;
-  return { key, goal, have, met, final: s.done, failed: key === 'stay' ? have > 0 : s.done && !met };
+  return { key, goal, have, met, final: s.done, failed: key === 'stay' ? have > 0 : s.done && !met, ...(possible === null ? {} : { possible }) };
 }
 
 // ---------------------------------------------------------------- the keeper's heart
@@ -733,7 +740,7 @@ export const finished = s => !!s?.done && s.season >= SEASONS;
 // ---------------------------------------------------------------- save
 export const toSave = s => ({ v: SAVE_VERSION, seasons: [...s.chain, { seed: s.seed, acts: s.acts.slice(), r: s.r }] });
 // v1 (one season) and v2 (up to four) are rules-2 seasons; v3 records each season's rules.
-function seasonsOf(o) {
+export function seasonsOf(o) {
   if (!o || typeof o !== 'object') return null;
   if (o.v === 1 && Number.isFinite(o.seed) && Array.isArray(o.acts)) return [{ seed: o.seed, acts: o.acts, r: 2 }];
   const ok = x => x && Number.isFinite(x.seed) && Array.isArray(x.acts);
