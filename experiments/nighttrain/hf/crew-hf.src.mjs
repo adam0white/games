@@ -81,14 +81,9 @@ export function trust(seed, actor, ledger) {
             payload: { person: 'p', voiceId: voice.id, evidenceId: id,
               evidence: { id, occurredAt: at, action: 'track', kind: 'act', felt: +fact } } };
     });
-    // HF 4.17 applies a promise without emitting its voice-promise event, so a
-    // closing acknowledgement (which moves nothing) reports the trust it left.
-    const at = t0 + (ledger.length + 1) * tick;
-    inputs.push({ id: 'read', at, source: company, kind: 'voice.evidence-received',
-      payload: { person: 'p', voiceId: voice.id, evidenceId: 'read',
-        evidence: { id: 'read', occurredAt: at, action: 'track', kind: 'support', effect: 'acknowledged' } } });
+    const at = t0 + ledger.length * tick;
     const frame = need(step(run, { until: at, inputs }));
-    value = frame.events.map(e => e.data).findLast(d => d.kind === 'voice-evidence').after;
+    value = frame.events.map(e => e.data).findLast(d => d.kind === 'voice-evidence' || d.kind === 'voice-promise').after;
   }
   trusts.set(key, value);
   return value;

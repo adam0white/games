@@ -86,6 +86,8 @@ it('keeps an early press, and never offers Start over a saved week', async () =>
   await page.locator('#hush').click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('murmur-week-v1'))).not.toBeNull();
 
+  // Pressing Start early leaves the notice before its four seconds, so mark it as seen here.
+  await page.evaluate(() => localStorage.setItem('hf-lab:once:telemetry-notice-v1', '1'));
   arrive = await open(page);
   // The first script has run once it has put away a notice this player has seen; only then would Start be offered.
   await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-first-notice]')?.hidden);
@@ -136,7 +138,13 @@ it.each(['halil', 'call'])(
       .locator('.halil')
       .getByText('We record and link play across games on this device; switch Recording off in the menu.');
     await disclosure.waitFor();
-    expect(await page.evaluate(() => localStorage.getItem('hf-lab:once:telemetry-notice-v1'))).toBe('1');
+    // The notice counts as seen after four seconds in full view, not when it appears.
+    await disclosure.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('hf-lab:once:telemetry-notice-v1')), {
+        timeout: 15_000,
+      })
+      .toBe('1');
     await page.reload();
     await page.locator('.halil').waitFor();
     expect(await disclosure.count()).toBe(0);
