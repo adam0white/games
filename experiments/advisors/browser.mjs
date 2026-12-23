@@ -978,6 +978,25 @@ if (!ONLY || ONLY === 'polish') {
       await step(page, old[3].acts[0]); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page); s = await st(page);
       ok(s.season === 4 && s.sim.dawnFrom === 4 && s.aim.goal === 2, `polish 2: after a reload that season still asks for two (${JSON.stringify([s.sim, s.aim])})`);
     });
+    // review 3: tab B reads on in the old winter in the very moment tab A begins a new village (after A's first look at
+    // the save, before A's own write; the draw of the new seed stands in that gap). A takes up B's save, writes no
+    // cutoff for the village that never stood, and the old winter keeps its goal of three.
+    await pol('dawn two tabs', P, 'en', saveOf(old, 4, cut), async ({ page }) => {
+      await page.goto(`${base}/advisors/?lang=en&labRunSource=agent`); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu');
+      const theirs = JSON.stringify(saveOf(old, 4, cut + 1)), before = await page.evaluate(() => localStorage.getItem('advisors:aims'));
+      await page.click('#newVillage'); await until(page, () => document.getElementById('leaveYes').offsetParent !== null, null, 'the confirm');
+      const wrote = await page.evaluate(([k, v]) => { const random = Math.random; let n = 0; Math.random = () => { n++; localStorage.setItem(k, v); return random(); }; document.getElementById('leaveYes').click(); Math.random = random; return n; }, [SIM.SAVE_KEY, theirs]);
+      const now = await page.evaluate(k => ({ save: localStorage.getItem(k), aims: localStorage.getItem('advisors:aims') }), SIM.SAVE_KEY), s = await st(page);
+      ok(wrote > 0 && now.save === theirs && before === JSON.stringify({ v: 1, list: [[old[0].seed, 5]] }) && now.aims === before, `review 3 two tabs: the other tab's save stands and so does its cutoff (${wrote}, ${before} / ${now.aims})`);
+      ok(s.season === 4 && s.sim.dawnFrom === 5 && s.aim.goal === 3 && s.aim.met === false, `review 3 two tabs: the old winter keeps its goal of three (${JSON.stringify([s.sim, s.aim])})`);
+    });
+    // a new village whose first write is refused gets its cutoff when a write stands
+    await pol('dawn refused write', P, 'en', null, async ({ page }) => {
+      await page.evaluate(k => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, v) { if (key === k && window.__fail) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, key, v); }; window.__fail = true; }, SIM.SAVE_KEY);
+      await play(page); ok((await st(page)).unsaved && await page.evaluate(() => localStorage.getItem('advisors:aims')) === null, 'review 3: a village that is not saved has no cutoff stored');
+      await page.evaluate(() => { window.__fail = false; }); await until(page, () => !window.advisorsState().unsaved, null, 'the retry');
+      const k = await page.evaluate(() => localStorage.getItem('advisors:aims')); ok(k === JSON.stringify({ v: 1, list: [[(await stored(page)).seasons[0].seed, 1]] }), `review 3: the retry that saves it stores its cutoff (${k})`);
+    });
     // a new village writes its own mark
     await pol('dawn new village', P, 'en', null, async ({ page }) => {
       await play(page); const k = JSON.parse(await page.evaluate(() => localStorage.getItem('advisors:aims')));
@@ -1122,6 +1141,17 @@ if (!ONLY || ONLY === 'polish') {
       ok(acts - start === best.rows && JSON.stringify((await stored(page)).seasons.at(-1).acts) === JSON.stringify(six[best.season - 1].acts.slice(0, best.at + best.rows)), `review 4 ${size.width}x${size.height} ${lang}: the morning's ${best.rows} rows were read in pages of ${pages.join(', ')}, and the save is the same as one by one`);
       if (size.height === 320) ok(pages.length > 1, `review 4 568x320 ${lang}: six rows do not fit that screen, so they came in pages (${pages})`);
       console.log(`     together ${size.width}x${size.height} ${lang}: pages ${pages.join(', ')}`);
+    }, { set: { 'advisors:set:news': 'together' } });
+  }
+  // review 4: a phone turned with six rows on the card groups them again for the new screen
+  {
+    const six = playYear('careful', 6, undefined, 8), at = six[6].acts.lastIndexOf('n') - 5; // season 7, day 16
+    await pol('together turned', P, 'tr', saveOf(six, 7, at), async ({ page }) => {
+      await play(page); await until(page, () => !window.advisorsState().busy, null, 'idle'); const was = await st(page);
+      await page.setViewportSize({ width: 568, height: 320 }); await sleep(300); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const s = await st(page); ok(was.rows === 6 && s.rows < 6 && s.quiet?.fits && s.quiet.cardBottom <= 320.5, `review 4 turned: ${was.rows} rows upright, ${s.rows} on the turned screen (${JSON.stringify(s.quiet)})`);
+      await sleep(900 + 220 * Math.max(1, s.rows)); await tapAt(page, s.cardAt.x, s.cardAt.y); await until(page, n => window.advisorsState().acts > n, s.acts, 'the tap to read on');
+      const n = (await st(page)).acts - s.acts; ok(n === Math.max(1, s.rows), `review 4 turned: one tap acknowledged the ${Math.max(1, s.rows)} shown (${n})`);
     }, { set: { 'advisors:set:news': 'together' } });
   }
   // review 7: a press that begins on a light and ends off it does nothing; so does one that only ends on a light

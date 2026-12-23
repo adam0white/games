@@ -1387,7 +1387,8 @@ if (BOOK && words) {
   const PARENT = {}; // later id -> the card id whose course schedules it
   for (const d of DECK) for (const side of ['w', 'c']) { const walk = (course, id) => { const l = course.later; if (!l) return; PARENT[l.id] = id; for (const k of ['w', 'c']) if (l[k]) walk(l[k], l.id); }; walk(d[side], d.id); }
   const flat = s => [...s.history.map((l, i) => l.map(e => ({ ...e, season: i + 1 }))), s.log.map(e => ({ ...e, season: s.season }))].flat().map((e, n) => ({ ...e, n }));
-  function expectOutcome(s, log, m) {
+  // `moved[n]`: what the n-th act changed in the village, measured around the act itself
+  function expectOutcome(s, log, m, moved) {
     const fam = [m], sOf = e => e.fromSeason ?? e.season;
     for (const e of log) {
       if (e.n <= m.n) continue;
@@ -1398,38 +1399,42 @@ if (BOOK && words) {
     const after = fam.slice(1), turn = after.findLast(e => e.mark === 'mend' || e.mark === 'shut')?.mark ?? null;
     const waits = [...s.queue.filter(c => c.kind === 'news' || c.kind === 'ask'), ...s.pending, ...s.carry].filter(p => p.from != null);
     const pending = fam.some(x => SIM.DECIDE.has(x.kind) && waits.some(p => p.src === x.id && p.from === x.day && (p.fromSeason ?? s.season) === x.season));
-    return { heard: after.length, mended: turn === 'mend', shut: turn === 'shut', pending, ids: after.map(e => e.id) };
+    const gone = fam.reduce((n, e) => n + moved[e.n].gone, 0), delta = { g: 0, c: 0, f: 0, ch: 0 };
+    for (const e of after) for (const k of Object.keys(delta)) delta[k] += moved[e.n][k];
+    if (gone) delta.f = 0; // the families say it
+    return { gone, delta, heard: after.length, mended: turn === 'mend', shut: turn === 'shut', pending, ids: after.map(e => e.id) };
   }
   line('review 5. memory and ledgers: every line is what the log says came of that choice (asks, news, a return to its thing), over many villages', () => {
-    let rows = 0, mems = 0, viaReturn = 0, pendingRows = 0, mendedMem = 0;
+    let rows = 0, mems = 0, viaReturn = 0, pendingRows = 0, mendedMem = 0, goneRows = 0;
     for (const name of ['random', 'careful', 'always-cool', 'always-warm', 'repent', 'cool-then-warm', 'tap-left']) for (let seed = 1; seed <= 40; seed++) {
-      const r = SIM.rng(seed ^ 0x5bd1e995); let s = newSeason(seed);
+      const r = SIM.rng(seed ^ 0x5bd1e995), moved = []; let s = newSeason(seed);
+      const take = a => { const v = { ...s.vil }, left = s.left; act(s, a); moved.push({ g: s.vil.grain - v.grain, c: s.vil.coins - v.coins, f: s.vil.folk - v.folk, ch: s.vil.cheer - v.cheer, gone: s.left - left }); };
       for (let k = 0; k < 4; k++) {
         for (let g = 0; !s.done; g++) {
           const c = card(s);
           if (c.kind === 'day' && s.season > 1) {
             const m = BOOK.memory(toSave(s));
             if (m) {
-              const log = flat(s), e = log.findLast(x => x.kind === 'day' && x.id === c.id && x.season < s.season), want = expectOutcome(s, log, e);
-              mems++; if (want.ids.some(id => id.startsWith('ret.'))) viaReturn++; if (want.mended) mendedMem++;
-              assert.deepEqual([m.season, m.day, m.heard, m.mended, m.shut, m.pending], [e.season, e.day, want.heard, want.mended, want.shut, want.pending], `${name} ${seed} season ${s.season} day ${s.day} ${c.id}: the memory of season ${e.season} day ${e.day} (${want.ids})`);
+              const log = flat(s), e = log.findLast(x => x.kind === 'day' && x.id === c.id && x.season < s.season), want = expectOutcome(s, log, e, moved);
+              assert.equal(log.length, moved.length); mems++; if (want.ids.some(id => id.startsWith('ret.'))) viaReturn++; if (want.mended) mendedMem++;
+              assert.deepEqual([m.season, m.day, m.heard, m.mended, m.shut, m.pending, m.gone, m.delta], [e.season, e.day, want.heard, want.mended, want.shut, want.pending, want.gone, want.delta], `${name} ${seed} season ${s.season} day ${s.day} ${c.id}: the memory of season ${e.season} day ${e.day} (${want.ids})`);
             }
           }
           if (g % 5 === 0 && s.log.length) {
             const d = BOOK.ledger(toSave(s)), log = flat(s);
             for (const row of [...d.sun, ...d.moon, ...d.blur, ...d.own]) {
-              const e = log.find(x => x.season === s.season && x.day === row.day && x.id === row.id && SIM.DECIDE.has(x.kind)), want = expectOutcome(s, log, e);
-              rows++; if (want.pending) pendingRows++;
-              assert.deepEqual([row.pick, row.heard, row.mended, row.shut, row.pending], [e.pick, want.heard, want.mended, want.shut, want.pending], `${name} ${seed} season ${s.season} day ${s.day}: the ledger row of day ${row.day} ${row.id} (${want.ids})`);
+              const e = log.find(x => x.season === s.season && x.day === row.day && x.id === row.id && SIM.DECIDE.has(x.kind)), want = expectOutcome(s, log, e, moved);
+              rows++; if (want.gone) goneRows++; if (want.pending) pendingRows++;
+              assert.deepEqual([row.pick, row.heard, row.mended, row.shut, row.pending, row.gone, row.delta], [e.pick, want.heard, want.mended, want.shut, want.pending, want.gone, want.delta], `${name} ${seed} season ${s.season} day ${s.day}: the ledger row of day ${row.day} ${row.id} (${want.ids})`);
             }
           }
-          if (!SIM.DECIDE.has(c.kind)) { act(s, 'n'); continue; }
-          let p = BOTS[name](s, c, r); if (p === 'L') p = sides(s).left; if (p === 'R') p = sides(s).right; act(s, legal(s, p));
+          if (!SIM.DECIDE.has(c.kind)) { take('n'); continue; }
+          let p = BOTS[name](s, c, r); if (p === 'L') p = sides(s).left; if (p === 'R') p = sides(s).right; take(legal(s, p));
         }
         if (k < 3) s = SIM.nextSeason(s);
       }
     }
-    assert.ok(rows > 5000 && mems > 2000 && viaReturn > 50 && pendingRows > 500 && mendedMem > 20, `rows ${rows}, memories ${mems}, with a return ${viaReturn}, pending rows ${pendingRows}, mended memories ${mendedMem}`);
+    assert.ok(rows > 5000 && mems > 2000 && viaReturn > 50 && pendingRows > 500 && mendedMem > 20 && goneRows > 50, `rows ${rows}, memories ${mems}, with a return ${viaReturn}, pending rows ${pendingRows}, mended memories ${mendedMem}, rows with a family gone ${goneRows}`);
   });
   line('review 5. the two cases of the review: a door mended on a return is not told as shut; a row does not wait for another choice of its morning', () => {
     // seed 1: the moon all spring; in summer the sun at the returning apple boy's door (and the moon elsewhere)

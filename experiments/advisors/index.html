@@ -313,7 +313,7 @@ function store() {
   if (!inStep()) { adopt(); return false; }
   const save = toSave(s);
   const wrote = writeJson(SAVE_KEY, save);
-  if (wrote) known = save;
+  if (wrote) { known = save; if (unsaved) keepAims(save.seasons[0].seed, sim.dawnFrom ?? 1); } // a new village whose first write was refused keeps its cutoff once one stands
   unsaved = !wrote; $('unsaved').hidden = wrote;
   if (wrote) { clearInterval(retry); retry = 0; } else if (!retry) retry = setInterval(store, 2000);
   return true;
