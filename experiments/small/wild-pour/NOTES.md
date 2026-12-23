@@ -91,7 +91,7 @@ Bots (`node bots.mjs`, about 5 minutes): lines for levels 1 to 8 are byte-identi
 ## Round two of 2026-12-22 (lab-gvk7, lab-8bp5)
 
 - **The forecast** counted a falling drop below the rim twice (level 1, seed 1: 43 in the glass, line at 45, nothing falling). It now skips drops that meet `count()`'s own inside test, and its lag factor is 1 (was 0.35, which had been fitted with the double count in). `naive.mjs --count=200`, before and after: level 6 82.5% to 86.5%, level 4 100% to 99.0%, the others 100% both times. The dashed line, its buzz and its tone move slightly; no verdict, seed or save reads it, and `bots.mjs` is unchanged.
-- **Tilt off is kept.** The button in play stores the `tilt` setting and says so in the banner. The default is as before.
+- **Tilt off is kept.** The button in play stores the `tilt` setting and says so in the banner; when storage refuses, the banner says only that it is off for now. The button works out the tilt itself, because `options.set()` stays silent when another tab already stored the same value; a new pour in a tab that made no choice of its own follows what another tab stored. The default is as before.
 - **The moving hand** goes by stars, not tries: a try is counted at the start, so a start with nothing poured used it up. A player with tries, no star and no `wild-pour:hint` sees it once more. The `tries` count is unchanged (it seeds the levels).
 - **Vibration** is its own setting; the default follows the sound as before.
 - **The wall sign** keeps a readable size when the world is small (under 2.9 px a unit: a phone on its side, a very short one) and hangs beside the world, under the banner. At 740 x 360 the stars ran into the numbers.
@@ -117,7 +117,7 @@ node experiments/small/wild-pour/daily.test.mjs      # daily, first try, days in
 PLAYWRIGHT=<dir with playwright> node experiments/small/wild-pour/check.mjs chromium
 ```
 
-`ROUND2=1` before the check runs only round two's steps: 'forecast', 'tilt kept' (EN, TR; a made-up sensor reading), 'hand after no pour', 'vibration' (a stand-in for `navigator.vibrate`), 'wall sign' (four screen sizes), 'options open' (360 x 640).
+`ROUND2=1` before the check runs only round two's steps: 'forecast', 'tilt kept' (EN, TR; a made-up sensor reading), 'tilt, two tabs', 'tilt not stored' (EN, TR), 'still hand' (EN, TR; reduced motion), 'hand after no pour', 'vibration' (a stand-in for `navigator.vibrate`), 'wall sign' (four screen sizes), 'options open' (360 x 640).
 
 `check.mjs` steps: menu, Play, hint, a thumb wins level 1, pause, reload, frame profile (p95 work under 8 ms), full tilt clears the HUD, failed pour restarts on one tap, level options, daily and its best, 'first try' (five steps), 'early end says why', 'second shelf opens', 'closing card' (level 16), 'spill row', 'keys' (read against the game clock), 'by ear' (and the sound switched off mid-pour), 'days in a row', 'menu fits' (360 x 640, EN and TR), then the review's steps in their own context: 'streak refused', 'streak gives room', 'bonus not saved', 'two tabs', 'no audio', 'key line', lab records, home links, zero console errors.
 

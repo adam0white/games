@@ -1,6 +1,6 @@
 // Pour: the page. Drawing, input (finger, keys, and the phone's own tilt), sound, save, cards. Rules are in sim.js.
 import { create, step, band, starsFor, starsOff, starLimits, level, more, forecast, levelY, toWorld, jugAngle, jugSurface, JUG, FLOOR, LEVELS, MORE, MAX_TILT, DT, SPOUT, R } from './sim.js';
-import { readJson, writeJson as put } from '../../kit/save.js';
+import { read, readJson, writeJson as put } from '../../kit/save.js';
 import { settings } from '../../kit/settings.js';
 import { sound } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl, slowPace } from '../../kit/pause.js';
@@ -208,7 +208,7 @@ const options = settings('wild-pour', {
   // withSound: as always, the phone buzzes only while the sound is on. on and off: whatever the sound is.
   'vibration': { values: ['withSound', 'on', 'off'], def: 'withSound' },
 }, { rec });
-options.panel($('options'), { label: t, name: (_, value) => t(value), onChange: id => { keyTip.update(); if (id === 'tilt') tiltChoice(); } });
+const drawOptions = options.panel($('options'), { label: t, name: (_, value) => t(value), onChange: id => { keyTip.update(); if (id === 'tilt') tiltChoice(); } });
 // playZoom's document handler treats summary as a non-control and cancels its
 // native click within 350 ms of a level tap. Keep this touchend on the disclosure.
 $('menu').querySelector('summary').addEventListener('touchend', e => e.stopPropagation(), { passive: true });
@@ -292,6 +292,7 @@ function start(n, challenge = null) {
   tryNo = 0; tryCounted = false; firstPerfect = false;
   const seed = daily ? daily.seed : query.has('seed') ? +query.get('seed') : save.tries * 101 + n;
   s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle, shelf2: n > LEVELS }); finger = null; keyDown = keyMore = keyLess = false; keyTilt = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0; closedAt = null;
+  tiltChoice(); // another tab may have stored a choice since the last pour; one made in this tab still wins
   const prefs = options.snapshot();
   if (daily) prefs.clockStart = 'onOpen'; // keep the daily clock and record the rule actually played
   waitForTilt = prefs.clockStart === 'onTilt'; keySteady = prefs.keyPour === 'steady';
@@ -339,9 +340,14 @@ function askSensor() {
     else listen();
   } catch {}
 }
-// The choice is kept (setting 'tilt'), so the button says what it did and that it stays.
+// The choice is kept (setting 'tilt'), so the button says what it did, and that it stays off only when storage took it.
+// options.set() tells nobody when another tab already stored the same value, so the button applies the choice itself.
 function tiltChoice() { useSensor = sensor !== null && options.get('tilt') !== 'off'; $('tilt').classList.toggle('on', useSensor); $('tilt').setAttribute('aria-pressed', String(useSensor)); }
-$('tilt').addEventListener('click', () => { options.set('tilt', useSensor ? 'off' : 'auto'); banner(t(useSensor ? 'tiltNowOn' : 'tiltNowOff'), 4200); tone(useSensor ? 700 : 400, 0.08, 0.06); });
+$('tilt').addEventListener('click', () => {
+  options.set('tilt', useSensor ? 'off' : 'auto'); tiltChoice(); drawOptions();
+  banner(t(useSensor ? 'tiltNowOn' : read('wild-pour:set:tilt') === 'off' ? 'tiltNowOff' : 'tiltOffHere'), 4200);
+  tone(useSensor ? 700 : 400, 0.08, 0.06);
+});
 
 // ---------- finger: slide sideways to tip the jug; let go to stand it up.
 // After a lost pour, one tap anywhere pours again.
@@ -1099,7 +1105,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 // about ten drops and stops when the hand lifts (the old 'drag' swing asked for under 0.95 rad, where nothing runs; F7). It
 // retires only when the player's own input lets a drop go, not on a tap or a mouse hover (F8).
 const hintReach = Math.round(0.4 * Math.max(120, Math.min(W, 520) * 0.55));
-const help = hint(cv, { kind: 'tip', reach: hintReach, manual: true, key: 'wild-pour:hint', when: () => mode === 'play' && !paused && !!s && !s.over && !finger && !keyDown, played: poured, bottom: () => Math.max(120, H - Y(100)) }); // in the gap between the jug and the glass, clear of the line; `played` asks for a star, not a try: a try is counted at the start, before anything is poured
+const help = hint(cv, { kind: 'tip', label: t('hintTip'), reach: hintReach, manual: true, key: 'wild-pour:hint', when: () => mode === 'play' && !paused && !!s && !s.over && !finger && !keyDown, played: poured, bottom: () => Math.max(120, H - Y(100)) }); // in the gap between the jug and the glass, clear of the line; `played` asks for a star, not a try: a try is counted at the start, before anything is poured
 
 // ---------- for the phone check
 window.pourState = (details = true) => {

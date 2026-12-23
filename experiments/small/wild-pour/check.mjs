@@ -151,6 +151,9 @@ async function roundTwo(browser, name, errors) {
     const one = create(1, 1); for (let i = 0; i < 388; i++) tick(one, i < 338 ? 2.4 : 0);
     assert.deepEqual([one.glass.n, one.flying, one.flow], [43, 0, 0], 'the reported pour: 43 in the glass and nothing falling');
     assert.equal(forecast(one), 43, 'and the line says 43');
+    const honey = create(6, 1); for (let i = 0; i < 180; i++) tick(honey, 1.9); // still pouring: the lag term counts in full
+    assert.deepEqual([honey.glass.n, honey.flying], [3, 2], 'honey: three drops in the glass and two falling');
+    assert.ok(Math.abs(forecast(honey) - 6.3958) < 1e-3, `and 1.396 still to come from the jug (the line says ${forecast(honey).toFixed(3)}, not 6.396)`);
     let most = 0;
     for (let n = 1; n <= LEVELS; n++) for (let seed = 1; seed <= 6; seed++) {
       const s = create(n, seed);
@@ -184,6 +187,54 @@ async function roundTwo(browser, name, errors) {
     await toMenu(p); await p.tap('#menu summary'); await p.tap('#options [data-setting="tilt"] [data-value="off"]');
     assert.equal((await on()).tilting, false, 'the menu option works at once');
   }, { init: () => { DeviceOrientationEvent.requestPermission = async () => 'granted'; } }));
+
+  // 'tilt, two tabs': a choice stored by another tab never leaves this tab's button stuck.
+  await step('tilt, two tabs', () => phone(async (p, open) => {
+    const ready = async q => { await q.bringToFront(); await q.evaluate(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 0, gamma: 40 }))); };
+    const press = async q => { await q.bringToFront(); if (await q.locator('#resume').isVisible()) await q.tap('#resume'); await q.tap('#tilt'); return q.evaluate(() => [window.pourState(false).tilting, document.getElementById('tilt').getAttribute('aria-pressed'), localStorage.getItem('wild-pour:set:tilt'), document.getElementById('banner').textContent]); };
+    const OFF = [false, 'false', 'off', 'Tilting is off and stays off. The phone button turns it back on.'], ON = [true, 'true', 'auto', 'Tilting is on: tip the phone to pour.'];
+    const pair = async () => {
+      await open('&hint=0'); await p.tap('#play'); await ready(p);
+      const q = await p.context().newPage(); q.on('pageerror', e => errors.push(`pageerror (second tab): ${e.message}`));
+      await q.goto(withAgent(`${base}/small/wild-pour/?seed=3&hint=0`)); await until(q, () => window.pourState?.().screen === 'menu', 'the second tab'); await q.tap('#play'); await ready(q);
+      return q;
+    };
+    let q = await pair();
+    assert.deepEqual(await press(q), OFF, 'the second tab turns tilt off');
+    assert.deepEqual(await press(p), OFF, 'and so does the first tab, on the first tap');
+    assert.deepEqual(await press(p), ON, 'the next tap turns it on');
+    await press(p); await q.close(); q = await pair(); // both start with off stored
+    assert.deepEqual(await press(q), ON, 'the second tab turns tilt on');
+    assert.deepEqual(await press(p), ON, 'and so does the first tab, on the first tap');
+    await q.close(); q = await pair(); // both start with on stored; the first tab makes no choice of its own
+    assert.deepEqual(await press(q), OFF, 'the second tab turns tilt off again');
+    await p.bringToFront(); if (await p.locator('#resume').isVisible()) await p.tap('#resume');
+    await toMenu(p); await p.tap('#play');
+    assert.equal(await p.evaluate(() => window.pourState(false).tilting), false, "the first tab's next pour goes by what is stored");
+  }, { init: () => { DeviceOrientationEvent.requestPermission = async () => 'granted'; } }));
+
+  // 'tilt not stored': the banner promises "stays off" only when the choice was written.
+  for (const lang of ['en', 'tr']) await step(`tilt not stored (${lang})`, () => phone(async (p, open) => {
+    await open(`&hint=0&lang=${lang}`); await p.tap('#play');
+    await p.evaluate(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 0, gamma: 40 })));
+    await p.tap('#tilt');
+    assert.equal(await p.evaluate(() => window.pourState(false).tilting), false, 'the button turns it off');
+    assert.equal(await get(p, 'wild-pour:set:tilt'), null, 'nothing was stored');
+    assert.equal(await p.locator('#banner').innerText(), lang === 'en' ? 'Tilting is off for now. The phone button turns it back on.' : 'Eğerek dökme şimdilik kapalı. Telefon düğmesi yeniden açar.');
+    await sleep(400); await p.screenshot({ path: join(SHOTS, `${name}-9-tilt-not-stored-${lang}.png`) });
+  }, { init: () => {
+    DeviceOrientationEvent.requestPermission = async () => 'granted';
+    const put = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) { if (key.startsWith('wild-pour:set:')) throw new DOMException('full', 'QuotaExceededError'); return put.call(this, key, value); };
+  } }));
+
+  // 'still hand': with reduced motion the hand stands still and says the move in the page's language.
+  for (const lang of ['en', 'tr']) await step(`still hand (${lang})`, () => phone(async (p, open) => {
+    await open(`&lang=${lang}`); await p.tap('#play');
+    await until(p, () => !!document.querySelector('.kit-hint.on.still'), 'the still hand', 9000);
+    assert.equal(await p.locator('.kit-hint .label').innerText(), lang === 'en' ? 'Press, slide sideways and hold; let go to stop' : 'Bas, yana kaydır ve tut; durmak için bırak');
+    await p.screenshot({ path: join(SHOTS, `${name}-9-still-hand-${lang}.png`) });
+  }, { reducedMotion: 'reduce', init: () => localStorage.setItem('wild-pour:save', JSON.stringify({ v: 1, stars: [0, 0, 0, 0, 0, 0, 0, 0], sound: true, tries: 2 })) }));
 
   // 'hand after no pour': a start that poured nothing does not use up the moving hand; a pour or a star does.
   await step('hand after no pour', () => phone(async (p, open) => {
