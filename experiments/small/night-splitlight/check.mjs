@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 import { answerLab, withAgent, assertNotice, assertRun, assertOffSendsNothing, assertNoLeak, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
 import { keyPlay } from '../../kit/check/keys.mjs';
+import { trace } from './bench.js';
+import { rayMarks } from './cues.js';
+import { LEVELS } from './levels.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const notesButton = resolve(root, '../workers/feedback/public/notes/button.js');
 const mount = '/small/night-splitlight/';
@@ -273,7 +276,7 @@ async function clearSecond(page) {
 async function noScroll(page, where) {
   const extra = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
   if (extra.some(n => n > 0)) await page.screenshot({ path: join(shots, `night-splitlight-scroll-${where.replaceAll(/\W+/g, '-')}.png`), fullPage: true });
-  assert.deepEqual(extra.map(n => Math.max(0, n)), [0, 0], `nothing scrolls at 320 × 568: ${where}`);
+  assert.deepEqual(extra.map(n => Math.max(0, n)), [0, 0], `nothing scrolls: ${where}`);
 }
 async function solveByAnswer(page) {
   const answer = await page.evaluate(() => window.splitlightAnswer());
@@ -791,7 +794,7 @@ async function tester({ engine }) {
     const setting = async (id, value) => { await page.click('#pause'); await page.click(`#options [data-setting="${id}"] [data-value="${value}"]`); await page.click('#resume'); await waitForScreen(page, 'play'); };
 
     if (SECTION === 'review') {
-      await review3(page, { openPlate });
+      await review3(page, { openPlate, standIn });
       assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
       return;
     }
@@ -1080,7 +1083,7 @@ async function tester({ engine }) {
     console.log('ok   splitlight tester: free bench and exact-colour receivers');
 
     await polish(page, { openPlate });
-    await review3(page, { openPlate });
+    await review3(page, { openPlate, standIn });
     assert.deepEqual([known(errors), known(outside), lab], [[], [], []], 'no errors, external requests or stray lab requests');
   } finally {
     await browser.close();
@@ -1088,6 +1091,23 @@ async function tester({ engine }) {
 }
 
 // The polish round (2026-12-22). Runs at the end of the tester section, on its page.
+// The page does not scroll, and neither the pause card nor anything on the result, the free tools or the header is cut.
+async function fitsOn(page, where) {
+  await noScroll(page, where);
+  const out = await page.evaluate(() => {
+    const card = document.querySelector('#paused.on .card');
+    if (card && card.scrollHeight > card.clientHeight + 1) return `the pause card scrolls (${card.scrollHeight} in ${card.clientHeight})`;
+    for (const e of document.querySelectorAll('#paused.on .card > *, #result.on button, #result.on p, #result.on a, #free-tools:not([hidden]) button, .readout button')) {
+      const b = e.getBoundingClientRect();
+      if (innerWidth < 330 && e.matches('#free-tools button')) continue; // that row scrolls sideways on the narrowest phones
+      if (b.width && (b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1)) return `${e.id || e.dataset.tool || e.className} is off the screen`;
+      if (b.width && e.matches('button, a') && e.scrollWidth > e.clientWidth + 1) return `${e.id || e.className}: its words are wider than it`;
+    }
+    for (const e of document.querySelectorAll('#paused.on .pair > button')) if (e.offsetWidth && e.scrollWidth > e.clientWidth + 1) return `${e.id || e.dataset.aid}: its words are wider than it`;
+    return '';
+  });
+  assert.equal(out, '', where);
+}
 async function polish(page, { openPlate: toPlate }) {
   // These steps change page often. A page left while the kit is still fetching a late module (kit/mark.js) aborts that
   // request, and the section's error list would name it, so each change of page first waits for the network to rest.
@@ -1118,19 +1138,7 @@ async function polish(page, { openPlate: toPlate }) {
   }
   // ---- every screen on one screen: the pause card at 360 × 640 and 320 × 568, the result and the free bench with the
   // phone on its side, all seven free tools at 360 × 640 ----
-  const fits = async where => {
-    await noScroll(page, where);
-    const out = await page.evaluate(() => {
-      const card = document.querySelector('#paused.on .card');
-      if (card && card.scrollHeight > card.clientHeight + 1) return `the pause card scrolls (${card.scrollHeight} in ${card.clientHeight})`;
-      for (const e of document.querySelectorAll('#paused.on .card > *, #result.on button, #result.on p, #free-tools:not([hidden]) button, .readout button')) {
-        const b = e.getBoundingClientRect();
-        if (b.width && (b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1)) return `${e.id || e.dataset.tool || e.className} is off the screen`;
-      }
-      return '';
-    });
-    assert.equal(out, '', where);
-  };
+  const fits = where => fitsOn(page, where);
   for (const lang of ['en', 'tr']) {
     for (const [w, h] of [[360, 640], [320, 568], [844, 390]]) {
       await size(w, h);
@@ -1161,8 +1169,7 @@ async function polish(page, { openPlate: toPlate }) {
       await page.evaluate(tick => { const d = document.getElementById('angle'); d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); }, Math.round(answer[i] * 1000));
     }
     await waitForScreen(page, 'result');
-    // At 568 × 320 the result card is still taller than the screen (66 px on 2026-12-22); not fixed in this round.
-    if (h >= 350) await noScroll(page, `result ${w} × ${h}`);
+    await fits(`result ${w} × ${h}`); // 568 × 320 since round two; its longest results are in the round two steps
   }
   await size(360, 740); await english();
   console.log('ok   splitlight polish: pause card, result and free bench fit short and sideways phones');
@@ -1322,7 +1329,7 @@ async function polish(page, { openPlate: toPlate }) {
 }
 
 // Review 3 of the polish round (2026-12-22): one step per finding. Every step runs even when one before it failed.
-async function review3(page, { openPlate: toPlate }) {
+async function review3(page, { openPlate: toPlate, standIn }) {
   const rest = () => page.waitForLoadState('networkidle').catch(() => {});
   const fresh = async query => { await rest(); await page.goto(withAgent(`${url}${query}`)); await waitForScreen(page, 'play'); };
   const openPlate = async n => { await rest(); await toPlate(n); };
@@ -1471,6 +1478,223 @@ async function review3(page, { openPlate: toPlate }) {
     await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (key === 'night-splitlight:best') throw new Error('quota'); return set.call(this, key, value); }; });
     await solveByClick(page);
     assert.match(await page.textContent('#result-line'), /^1 turn · par 1 · [\d.]+ s · at par\. Best: 3 turns\. Progress lasts for this session\.$/);
+  });
+  // ---- round two (2026-12-22): Choose plate on the pause card, colour numbers, the receivers in words, 568 × 320 ----
+  const events = () => standIn.sent.filter(r => r.game === 'night-splitlight' && r.kind === 'run');
+  await step('round two: choose another plate from the pause card', async () => {
+    await fresh('?labPlate=9'); // a new page: the step before this one leaves storage that refuses writes
+    await save({ skipped: [4], best: { 1: 1, 2: 3 } });
+    await openPlate(9);
+    await dragBench(page, [40]);
+    assert.equal((await state(page)).turns, 1);
+    const saves = await oldSaves(page), sent = events().length;
+    await page.click('#pause'); await waitForScreen(page, 'paused');
+    await page.click('#pick');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#plates button')].map(b => (b.disabled ? 'x' : '') + b.className)),
+      ['gold', 'lit', 'lit', '', 'lit', 'lit', 'lit', 'lit', ' now', ...Array(9).fill('x')], 'exposed, at par, skipped, on screen, not reached');
+    // Another tab reaches plate 12 and improves plate 2: the list is made again each time it opens.
+    await page.click('#picker form button');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'pick', 'Close gives the focus back');
+    await save({ plate: '12', best: { 1: 1, 2: 1 } });
+    await page.click('#pick');
+    assert.deepEqual([await page.locator('#plates button:enabled').count(), await page.getAttribute('#plates button:nth-child(2)', 'class')], [12, 'gold']);
+    await save({ plate: '9', best: { 1: 1, 2: 3 } });
+    await page.click('#plates button:nth-child(3)'); await waitForScreen(page, 'play');
+    const now = await state(page);
+    assert.deepEqual([now.level, now.turns, now.started, await page.locator('#picker').evaluate(d => d.open)], [3, 0, false, false], 'plate 3 opens fresh');
+    assert.equal(await oldSaves(page), saves, 'nothing is marked, skipped or scored');
+    await waitUntil(async () => events().length, n => n > sent, 'waiting for the run of the plate left behind');
+    const left = events().at(-1).data;
+    assert.deepEqual([left.outcome, left.summary.level], ['quit', 9], 'the plate left behind ends as quit');
+    assert.ok(!JSON.stringify(left.events).includes('"skip"'), 'and is not a skip');
+    await fresh('?daily'); await page.click('#pause');
+    assert.equal(await page.isVisible('#pick'), false, 'the daily has no picker');
+    await page.click('#resume');
+    await fresh('?free'); await page.click('#pause');
+    assert.equal(await page.isVisible('#pick'), false, 'nor has the free bench');
+    await page.click('#resume');
+  });
+  await step('round two: Escape closes the picker and leaves the pause card', async () => {
+    await openPlate(9); await page.click('#pause'); await waitForScreen(page, 'paused'); await page.click('#pick');
+    await page.keyboard.press('p');
+    assert.deepEqual([(await state(page)).screen, await page.locator('#picker').evaluate(d => d.open)], ['paused', true], 'P does nothing under the picker');
+    await page.keyboard.press('Escape');
+    await waitUntil(() => page.locator('#picker').evaluate(d => d.open), open => !open, 'waiting for the picker to close', 3000);
+    assert.equal((await state(page)).screen, 'paused', 'the plate is still paused');
+    await page.keyboard.press('Escape');
+    assert.equal((await state(page)).screen, 'play', 'the next Escape resumes');
+  });
+  await step('round two: colour numbers are off until asked for', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // a still bench: the picture changes only when it is redrawn
+    await save({ 'set:marks': null });
+    const picture = async () => { await sleep(150); return page.evaluate(() => document.getElementById('field').toDataURL()); };
+    const flip = async () => { await page.click('#pause'); await page.click('#marks'); await page.click('#resume'); await waitForScreen(page, 'play'); };
+    for (const query of ['?labPlate=4', '?daily', '?free']) {
+      await fresh(query);
+      const before = await picture(), saves = await oldSaves(page);
+      await flip();
+      assert.notEqual(await picture(), before, query + ': the numbers are on the bench');
+      assert.equal(await page.evaluate(() => localStorage.getItem('night-splitlight:set:marks')), 'on');
+      if (query === '?free') {
+        await page.click('#free-tools [data-tool="next"]');
+        assert.equal(await page.textContent('#free-tools [data-tool="colour"] text'), '1', 'the colour button carries the number of its colour');
+        await page.click('#free-tools [data-tool="next"]'); await page.click('#free-tools [data-tool="next"]'); await page.click('#free-tools [data-tool="next"]');
+      }
+      await flip();
+      assert.equal(await picture(), before, query + ': off again, the bench is as it was');
+      assert.equal(await oldSaves(page), saves, 'no record changes');
+      await save({ 'set:marks': null });
+    }
+    await openPlate(9); await page.click('#pause');
+    assert.deepEqual([await page.innerText('#marks'), await page.getAttribute('#marks', 'aria-pressed')], ['Colour numbers off', 'false']);
+    await page.click('#marks'); assert.deepEqual([await page.innerText('#marks'), await page.getAttribute('#marks', 'aria-pressed')], ['Colour numbers on', 'true']);
+    await page.click('#lang'); assert.equal(await page.innerText('#marks'), 'Renk numarası açık');
+    await save({ 'set:marks': null });
+  });
+  // Each number by itself: what is written on the bench, where, against where the game's own trace puts the colours.
+  await step('round two: a number on every receiver, ray end, filter and lamp', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await save({ 'set:marks': 'on', plate: '18' });
+    const polar = (r, angle) => [180 + r * Math.cos(angle), 196 + r * Math.sin(angle)];
+    const written = async () => {
+      await page.evaluate(() => {
+        window.wrote = []; const fill = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y) { if (this.canvas.id === 'field') window.wrote.push([text, Math.round(x), Math.round(y)].join(' ')); return fill.apply(this, arguments); };
+      });
+      await page.setViewportSize({ width: 361, height: 740 }); await sleep(200); // the bench is drawn again
+      const now = await page.evaluate(() => [...new Set(window.wrote)].map(line => line.split(' ')));
+      await page.setViewportSize({ width: 360, height: 740 });
+      return now.map(([text, x, y]) => ({ text, x: Number(x), y: Number(y) }));
+    };
+    const has = (list, text, [x, y], what) => assert.ok(list.some(w => w.text === text && Math.hypot(w.x - x, w.y - y) < 6), `${what}: ${text} near ${Math.round(x)}, ${Math.round(y)} in ${JSON.stringify(list)}`);
+    for (const n of [1, 4, 10]) {
+      await openPlate(n);
+      const now = await state(page), list = await written(), field = trace(LEVELS[n - 1], now.values);
+      const coloured = now.targets.filter(target => target.band >= 0), marks = rayMarks(field.rays, 175), filters = field.parts.filter(part => part.kind === 'filter');
+      for (const target of coloured) has(list, String(target.band + 1), polar(129, target.angle), `plate ${n}, a receiver`);
+      for (const mark of marks) { const [x, y] = polar(175, mark.angle), half = mark.text.length * 3; has(list, mark.text, [Math.max(half, Math.min(360 - half, x)), y], `plate ${n}, where light lands`); }
+      for (const part of filters) has(list, String(part.band + 1), [part.b.x + (part.b.x - part.a.x) / part.len * 11, part.b.y + (part.b.y - part.a.y) / part.len * 11], `plate ${n}, the filter`);
+      assert.deepEqual([filters.length, coloured.length], { 1: [0, 0], 4: [0, 3], 10: [1, 3] }[n]);
+      assert.equal(list.length, coloured.length + marks.length + filters.length, `plate ${n}: and nothing else is written, a white receiver included`);
+    }
+    await save({ free: { v: 1, items: [{ k: 'lamp', x: 74, y: 196, a: 0, band: 3 }, { k: 'receiver', a: 90, band: 5 }] } });
+    await fresh('?free');
+    const list = await written();
+    has(list, '4', [56, 196], 'a coloured lamp'); has(list, '6', polar(129, Math.PI / 2), 'a receiver of the free bench'); has(list, '4', polar(175, 0), 'where its light lands');
+    await save({ 'set:marks': null, free: null });
+  });
+  await step('round two: each receiver in words', async () => {
+    const list = () => page.evaluate(() => [...document.querySelectorAll('#lights li')].map(li => li.textContent));
+    const spoken = () => page.textContent('#light-say');
+    await openPlate(2);
+    assert.deepEqual(await list(), ['Red receiver: no light', 'Violet receiver: no light']);
+    assert.deepEqual([await spoken(), await page.getAttribute('#captured', 'aria-live')], ['', 'off'], 'an opening plate says only its name and dial, and the count is not read out');
+    assert.equal(await page.textContent('#say'), 'Chromatic pair. Turn prism.');
+    // Watch every change of what is spoken: a sweep across the answer to a place with no light says nothing.
+    await page.evaluate(() => { window.heard = []; new MutationObserver(() => window.heard.push(document.getElementById('light-say').textContent)).observe(document.getElementById('light-say'), { childList: true, characterData: true, subtree: true }); });
+    await page.evaluate(() => { const d = document.getElementById('angle'); for (const tick of [700, 720, 740, 700, 100]) { d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); } });
+    await sleep(900);
+    assert.deepEqual([await list(), await page.evaluate(() => window.heard)], [['Red receiver: no light', 'Violet receiver: no light'], []], 'a sweep is not read out');
+    const one = await page.evaluate(() => { const d = document.getElementById('angle'); for (let tick = 600; tick < 780; tick += 2) { d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); if (document.getElementById('captured').textContent === '1 / 2') return tick; } return 0; });
+    assert.ok(one, 'a place where one receiver has its light');
+    const now = await list();
+    assert.equal(now.filter(line => line.endsWith(': lit')).length, 1);
+    await sleep(900);
+    assert.deepEqual(await page.evaluate(() => window.heard), [now.find(line => line.endsWith(': lit')) + '.'], 'what changed is read out once, after the move');
+    await page.click('#pause'); await page.click('#lang');
+    assert.deepEqual((await list()).map(line => line.split(' ')[0]), ['Kırmızı', 'Mor'], 'the list follows the language');
+    assert.equal((await list()).filter(line => line.endsWith(' alıcı: yanıyor')).length, 1);
+    await page.click('#lang'); await page.click('#resume');
+    await openPlate(1); assert.deepEqual(await list(), ['White receiver: no light']);
+    await fresh('?daily'); assert.equal((await list()).length, (await state(page)).targets.length, 'the daily too');
+    await save({ free: null });
+    await fresh('?free'); assert.equal((await list()).length, 2); await page.click('#free-tools [data-tool="receiver"]'); assert.equal((await list()).length, 3, 'and the free bench');
+    await save({ free: null });
+    // At 60 seconds nothing here has told where to turn: no line holds a number.
+    assert.ok(!(await list()).some(line => /\d/.test(line)), 'no line gives the answer');
+  });
+  const listen = () => page.evaluate(() => { window.heard = []; new MutationObserver(() => { const now = document.getElementById('light-say').textContent; if (now) window.heard.push(now); }).observe(document.getElementById('light-say'), { childList: true, characterData: true, subtree: true }); });
+  const heard = () => page.evaluate(() => window.heard);
+  const lights = () => page.evaluate(() => [...document.querySelectorAll('#lights li')].map(li => li.textContent));
+  await step('round two: receivers of one colour are told apart', async () => {
+    for (const [lang, name, dark, lit] of [['en', 'Orange receiver', 'no light', 'lit'], ['tr', 'Turuncu alıcı', 'ışık yok', 'yanıyor']]) {
+      await fresh(`?lang=${lang}&daily&day=2026-12-23`); // two orange receivers
+      assert.deepEqual(await lights(), [`${name} 1: ${dark}`, `${name} 2: ${dark}`]);
+      // The first part at its answer, the last one from 0.
+      await setDial(Math.round((await page.evaluate(() => window.splitlightAnswer()))[0] * 1000));
+      await page.click('#parts .chip:last-child'); await setDial(0); await sleep(900);
+      assert.equal(await page.innerText('#captured'), '0 / 2');
+      await listen();
+      // The dial goes up from 0 until so many receivers have their light, and rests there.
+      const until = count => page.evaluate(count => { const d = document.getElementById('angle'); for (let tick = 0; tick <= 1000; tick += 2) { d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); if (document.getElementById('captured').textContent === count) return true; } return false; }, count);
+      assert.ok(await until('1 / 2')); await sleep(900);
+      const [first] = await heard(), one = await lights();
+      assert.deepEqual([one.filter(line => line.endsWith(': ' + lit)).map(line => line + '.'), (await heard()).length], [[first], 1], 'the line read out names the receiver that has its light');
+      assert.ok(await until('2 / 2')); await sleep(900);
+      const other = first.includes(' 1:') ? 2 : 1;
+      assert.deepEqual(await heard(), [first, `${name} ${other}: ${lit}.`], 'and the second is another line');
+      assert.deepEqual(await lights(), [`${name} 1: ${lit}`, `${name} 2: ${lit}`]);
+    }
+    await openPlate(2); // no plate repeats a colour, and there a colour has no number
+    assert.deepEqual((await lights()).filter(line => /\d/.test(line)), []);
+  });
+  await step('round two: what was read out does not stay in the other language', async () => {
+    await openPlate(2);
+    await page.evaluate(() => { const d = document.getElementById('angle'); for (let tick = 600; tick < 780; tick += 2) { d.value = tick; d.dispatchEvent(new Event('input', { bubbles: true })); if (document.getElementById('captured').textContent === '1 / 2') return; } });
+    await sleep(900);
+    assert.match(await page.textContent('#light-say'), /^\S+ receiver: lit\.$/);
+    await page.click('#pause'); await page.click('#lang'); await page.click('#resume'); await sleep(900);
+    assert.equal(await page.textContent('#light-say'), '');
+    assert.equal((await lights()).filter(line => line.endsWith(' alıcı: yanıyor')).length, 1, 'the list has it in the new language');
+  });
+  await step('round two: a receiver added or recoloured on the free bench is read out as it stands', async () => {
+    // An orange lamp shining straight at a red receiver.
+    await save({ free: { v: 1, items: [{ k: 'lamp', x: 44, y: 196, a: 0, band: 1 }, { k: 'receiver', a: 0, band: 0 }] } });
+    await fresh('?free'); await listen();
+    const tool = async id => { await page.click(`#free-tools [data-tool="${id}"]`); await sleep(900); };
+    await tool('next'); assert.deepEqual(await heard(), [], 'choosing a part says nothing about the light');
+    await tool('colour'); assert.deepEqual(await heard(), ['Orange receiver: lit.'], 'dark to lit by its colour');
+    await page.click('#free-tools [data-tool="next"]'); await tool('colour'); // the lamp turns yellow
+    assert.deepEqual((await heard()).slice(1), ['Orange receiver: no light.']);
+    await tool('receiver');
+    assert.equal((await heard()).length, 3); assert.match((await heard())[2], /^\S+ receiver: no light\.$/, 'the added one');
+    await tool('remove'); assert.equal((await heard()).length, 3, 'taking it away says nothing');
+    assert.equal(await page.textContent('#light-say'), '', 'and its line is gone');
+    await tool('receiver'); assert.deepEqual((await heard())[3], (await heard())[2], 'added again it is read out again');
+    await save({ free: null });
+  });
+  await step('round two: the pause card and every result fit, 568 × 320 included', async () => {
+    const solve = async () => { const answer = await page.evaluate(() => window.splitlightAnswer()); for (let i = 0; i < answer.length; i++) { if (answer.length > 1) await page.click(`#parts .chip[data-control="${i}"]`); await setDial(Math.round(answer[i] * 1000)); } await waitForScreen(page, 'result'); };
+    try {
+      // Phones on their side, the short and the narrow ones. The layout is the stylesheet's alone, so one result serves all.
+      const sideways = async what => { for (const [w, h] of [[568, 320], [480, 320], [720, 350], [640, 360], [740, 360], [667, 375], [844, 390]]) { await page.setViewportSize({ width: w, height: h }); await sleep(80); await fitsOn(page, `${what} ${w} × ${h}`); } // 540 × 300: the longest Turkish result with the recording notice is 12 px taller than this screen, so only the bench is measured.
+        await page.setViewportSize({ width: 540, height: 300 }); await sleep(80);
+        const bench = await page.evaluate(() => document.querySelector('.window').getBoundingClientRect().height); assert.ok(bench <= 273, `${what} 540 × 300: the bench is ${bench} px tall`);
+        await page.setViewportSize({ width: 568, height: 320 }); };
+      for (const lang of ['en', 'tr']) {
+        await page.setViewportSize({ width: 568, height: 320 });
+        await page.evaluate(lang => localStorage.setItem('kit:lang', lang), lang); // a plate's address names no language
+        // The longest results: a kept best and the pointer to the free bench; a last plate that leads back to a dark one; the daily.
+        await save({ best: { 9: 1 }, told: null });
+        await openPlate(9); await dragBench(page, [30]); await solve();
+        await sideways(`plate 9, ${lang}`);
+        await save({ plate: '18', best: { 18: 1 }, skipped: [5] });
+        await openPlate(18); await solve();
+        await sideways(`plate 18 with a dark plate, ${lang}`);
+        await save({ daily: null, streak: null });
+        await fresh(`?lang=${lang}&daily`); await solve();
+        assert.ok(await page.isVisible('#share') && await page.isVisible('#result a.kit-tomorrow') && await page.isVisible('#result .kit-home'));
+        await sideways(`daily, ${lang}`);
+        await save(clean);
+        for (const [w, h] of [[360, 640], [320, 568], [568, 320], [640, 360]]) for (const query of ['labPlate=9', 'daily', 'free']) {
+          await page.setViewportSize({ width: w, height: h });
+          await fresh(`?lang=${lang}&${query}`); await page.click('#pause');
+          await fitsOn(page, `pause card ${query}, ${lang} ${w} × ${h}`);
+          await page.click('#marks'); await fitsOn(page, `pause card ${query} with numbers on, ${lang} ${w} × ${h}`); await page.click('#marks');
+          await page.click('#resume');
+        }
+      }
+    } finally { await page.setViewportSize({ width: 360, height: 740 }); }
   });
   await save(clean);
   assert.deepEqual(failed, [], 'review steps that failed');

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b121d">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css?v=4">
+  <link rel="stylesheet" href="./style.css?v=6">
   <title>Splitlight</title>
 </head>
 <body>
@@ -17,7 +17,7 @@
           <h1 id="plate-name">First light</h1>
         </div>
         <div class="receivers">
-          <output id="captured" aria-labelledby="receiver-label">0 / 1</output>
+          <output id="captured" aria-live="off" aria-labelledby="receiver-label">0 / 1</output>
           <div class="engraving" id="turns">Turns 0 · par 1</div>
           <span id="receiver-label" class="sr" data-i18n="receivers">Receivers</span>
         </div>
@@ -27,6 +27,7 @@
       <div class="window">
         <canvas id="field" width="360" height="400" aria-describedby="optics" aria-label="A light beam passes through glass. Turn the glass so each colour reaches its receiver."></canvas>
         <span id="optics"></span>
+        <ul id="lights" class="sr" aria-labelledby="receiver-label"></ul>
       </div>
       <div class="dial">
         <div class="top">
@@ -63,6 +64,7 @@
   </main>
 
   <p id="say" class="sr" aria-live="polite"></p>
+  <p id="light-say" class="sr" aria-live="polite"></p>
   <dialog id="picker" aria-labelledby="picker-title">
     <h2 id="picker-title" data-i18n="choose">Choose plate</h2>
     <div id="plates"></div>
@@ -79,6 +81,7 @@
       <div class="pair">
         <button id="music" type="button" aria-pressed="true">Music on</button>
         <button id="free" type="button">Free bench</button>
+        <button id="marks" type="button" aria-pressed="false">Colour numbers off</button>
       </div>
       <div class="pair" id="aid-menu"></div>
       <div id="options"></div>
@@ -88,7 +91,7 @@
       </div>
     </div>
   </section>
-  <script type="module" src="./main.js?v=5"></script>
+  <script type="module" src="./main.js?v=7"></script>
   <script type="module" src="../../kit/visit.js"></script>
   <script src="/notes/button.js" defer></script>
 <script type="module" src="../../kit/took.js"></script>

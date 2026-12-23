@@ -14,6 +14,7 @@ import { settings } from '../../kit/settings.js';
 import { stuck } from '../../kit/stuck.js';
 import { playZoom } from '../../kit/zoom.js';
 import { bandColour, draw, effects, receiverPoint } from './art.js';
+import { isLit, lightNews, ordinals } from './cues.js';
 import { controlsOf, denseLights, exposeFor, fed, makeBench, setValue, trace } from './bench.js';
 import { current, dailyLevel, today } from './daily.js';
 import { freeBench } from './free.js';
@@ -56,7 +57,7 @@ let ghost = null, lastWords = '';
 const PITCH = [261.63, 293.66, 329.63, 392, 440, 523.25];
 // White sounds as an open C major triad on the same pitches as the colours, so it never beats against red.
 const WHITE = [261.63, 392, 523.25];
-const litCount = () => state.targets.filter(target => target.lit || target.fed).length;
+const litCount = () => state.targets.filter(isLit).length;
 // Sparks, rings and the flash of an exposure, in canvas units (art.js effects). Haptics where the browser has them.
 // sweeps: the spectrum running round the rail from a receiver when the plate is exposed ({ at: angle, age, wide }).
 const fx = { sparks: [], rings: [], sweeps: [], flash: 0 };
@@ -114,7 +115,11 @@ const set = settings('night-splitlight', {
   receivers: { values: ['any', 'exact'], def: 'any' },
   // The free bench only, the polish round's wildcard: the bench keeps the light that has crossed it (film.js).
   trails: { values: ['off', 'on'], def: 'off' },
+  // Numbers beside the colours, 1 red to 6 violet (cues.js, art.js). Its button is on the pause card of every bench, in a
+  // row that was there already: a plate's options have no room for a sixth row.
+  marks: { values: ['off', 'on'], def: 'off' },
 }, { rec });
+const marksOn = () => set.get('marks') === 'on';
 const exposure = film();
 let filmDue = false;
 const trailsOn = () => mode === 'free' && set.get('trails') === 'on';
@@ -189,6 +194,9 @@ function texts() {
   nameDial();
   el('sound').textContent = audible ? t('soundOn') : t('soundOff');
   el('sound').setAttribute('aria-pressed', String(audible)); mus?.draw();
+  el('marks').textContent = marksOn() ? t('marksOn') : t('marksOff');
+  el('marks').setAttribute('aria-pressed', String(marksOn()));
+  el('pick').textContent = t('choose'); el('pick').hidden = mode !== 'plates';
   readout();
   fitName();
   aid.draw(); drawOptions();
@@ -229,9 +237,26 @@ function fitName() {
   if (name.scrollWidth > name.clientWidth + 1) name.classList.add('two');
 }
 addEventListener('resize', fitName);
+// The receivers in words, for a screen reader: one line each, the colour it wants and whether it has it. The list is not
+// live, and a line is written only when it changes. What is spoken comes from `news`, once the player's move rests; the
+// count beside the plate's name is not spoken any more (it was, on every change during a drag).
+const lightLine = target => {
+  const n = ordinals(state.targets)[state.targets.indexOf(target)];
+  return t(isLit(target) ? 'lightOn' : 'lightOff', { colour: colourWord(target.band), n: n ? ' ' + n : '' });
+};
+function lightList() {
+  const box = el('lights');
+  while (box.children.length > state.targets.length) box.lastChild.remove();
+  state.targets.forEach((target, i) => {
+    const row = box.children[i] || box.appendChild(document.createElement('li')), line = lightLine(target);
+    if (row.textContent !== line) row.textContent = line;
+  });
+}
+const news = lightNews({ read: () => screen === 'play' ? state.targets : null, say: changed => { el('light-say').textContent = changed.map(lightLine).join('. ') + '.'; } });
 let shownTurns = 0;
 function readout() {
   el('captured').textContent = litCount() + ' / ' + state.targets.length;
+  lightList();
   // A counted turn shows: the count pulses once. The first time a plate goes over par, one line says how to look first.
   if (mode !== 'free' && state.turns > shownTurns) {
     const box = el('turns'); box.classList.remove('tick'); void box.offsetWidth; box.classList.add('tick');
@@ -249,7 +274,7 @@ function readout() {
 const TOOL_ICON = {
   lamp: '<path d="M3 9h8v6H3zM11 12h6"/>', prism: '<path d="M10 6 18 20H2Z"/>', mirror: '<path d="M4 20 16 8"/><path d="M7 21 19 9" opacity=".45"/>',
   receiver: '<rect x="2" y="10" width="15" height="6" rx="3" transform="rotate(-38 9.5 13)"/><circle cx="15" cy="18" r="1.6"/>',
-  next: '<path d="M4 12h14M13 6l6 6-6 6"/>', colour: '<circle cx="12" cy="12" r="7"/>', remove: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
+  next: '<path d="M4 12h14M13 6l6 6-6 6"/>', colour: '<circle cx="12" cy="12" r="7"/><text x="12" y="16" text-anchor="middle"></text>', remove: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
 };
 const PLUS = '<path d="M20 2v6M17 5h6"/>';
 const TOOLS = [['lamp', 'addLamp'], ['prism', 'addPrism'], ['mirror', 'addMirror'], ['receiver', 'addReceiver'], ['next', 'nextPart'], ['colour', 'nextColour'], ['remove', 'removePart']];
@@ -262,6 +287,7 @@ el('free-tools').replaceChildren(...TOOLS.map(([id]) => {
   b.onclick = () => {
     audio.unlock();
     if (mode !== 'free' || screen !== 'play') return;
+    el('light-say').textContent = ''; // so the same words after another press are a change, and are read out again
     endCarry(); // a tool pressed while a part is carried (by keyboard, by another finger) ends the carry first
     if (id === 'next') free.next(); else if (id === 'colour') free.colour(); else if (id === 'remove') free.remove(); else free.add(id);
     freeChanged();
@@ -283,7 +309,10 @@ function tools() {
     const id = b.dataset.tool, word = TOOLS.find(([tool]) => tool === id)[1];
     b.disabled = id === 'next' ? free.items().length < 2 : id === 'colour' ? !(it && 'band' in it) : id === 'remove' ? !it : free.full(id);
     b.setAttribute('aria-label', id === 'colour' && it && 'band' in it ? `${t(word)}: ${colourWord(it.band)}` : t(word));
-    if (id === 'colour') b.querySelector('circle').style.fill = it && 'band' in it ? bandColour(it.band) : 'none';
+    if (id === 'colour') {
+      b.querySelector('circle').style.fill = it && 'band' in it ? bandColour(it.band) : 'none';
+      b.querySelector('text').textContent = marksOn() && it?.band >= 0 ? it.band + 1 : '';
+    }
   }
   if (screen === 'play') slider.disabled = !it;
 }
@@ -296,6 +325,7 @@ function freeChanged() {
   filmDue = trailsOn();
   redraw = true;
   syncDial(); nameDial(); readout(); tools();
+  news.moved();
 }
 const here = () => mode === 'free' ? free.value() : state.values[state.selected];
 
@@ -394,6 +424,7 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   audio.release();
   show('play');
   tools();
+  el('light-say').textContent = ''; news.reset(state.targets);
 }
 // A plate that moves something else than the plate before it says so: the dial's label pulses, and the line is read
 // aloud (2026-12-14: plate 7 turns the mirror, not the glass, and nothing told the player). Every plate is announced.
@@ -455,6 +486,7 @@ function setControl(i, position, source = 'key') {
   syncDial();
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1 && state.values[0] < .3);
   readout();
+  news.moved();
 }
 // The bench and the daily can start between dial ticks. Keep that precision until the player moves to another tick.
 const dialTick = () => Math.round(here() * 1000);
@@ -510,14 +542,15 @@ el('pause').onclick = pause;
 el('resume').onclick = resume;
 onLeave(pause);
 addEventListener('keydown', event => {
-  if (!isPauseKey(event) || event.repeat || screen === 'result') return;
+  // An open plate picker takes Escape for itself, and the pause card under it stays.
+  if (!isPauseKey(event) || event.repeat || screen === 'result' || el('picker').open) return;
   event.preventDefault();
   if (screen === 'paused') resume(); else pause();
 });
 function restart(n, nextMode = mode, day = benchDay) { open(n, nextMode, day); audio.unlock(); }
 el('again').onclick = () => restart(state.id, mode);
 // On the free bench the same button puts the first layout back.
-el('restart').onclick = () => { if (mode !== 'free') { restart(state.id, mode); return; } endCarry(); free.reset(); exposure.clear(); freeChanged(); resume(); };
+el('restart').onclick = () => { if (mode !== 'free') { restart(state.id, mode); return; } el('light-say').textContent = ''; endCarry(); free.reset(); exposure.clear(); freeChanged(); resume(); };
 el('free').onclick = () => restart(high, mode === 'free' ? 'plates' : 'free');
 el('first').onclick = () => restart(1, 'plates');
 el('daily').onclick = () => { if (screen === 'play' || screen === 'result') restart(high, mode === 'plates' ? 'daily' : 'plates', nowDay()); };
@@ -532,6 +565,7 @@ el('lang').onclick = () => {
   // follow the language (they stayed in the language the page opened in).
   const words = document.querySelector('.kit-hint .label'); if (words) words.textContent = t('hint');
   lastWords = ''; callControl();
+  el('light-say').textContent = ''; // what it last said is in the language before; the list has it in this one
 };
 
 // ---------- a hint, then a way past (kit/stuck.js) ----------
@@ -557,6 +591,12 @@ const aid = stuck(el('aid'), {
   },
 });
 aid.buttons(el('aid-menu'));
+// Choose plate, beside them: from the middle of a plate to any plate reached. It only opens that plate. The plate left
+// behind ends as a restart ends it; nothing is exposed, skipped or counted.
+const pick = Object.assign(document.createElement('button'), { id: 'pick', type: 'button', onclick: openPicker });
+pick.setAttribute('aria-haspopup', 'dialog');
+el('aid-menu').append(pick);
+el('marks').onclick = () => { set.set('marks', marksOn() ? 'off' : 'on'); redraw = true; texts(); };
 el('share').onclick = shareResult;
 
 // ---------- input ----------
@@ -568,7 +608,7 @@ const turns = turnCounter({
   get: c => state.values[c], add: () => { state.turns++; }, won: () => state.won,
   put: (c, v) => { if (setValue(state, c, v)) { retrace(); for (const target of state.targets) { target.fed = fedNow(target, rules); target.lit = target.fed; if (!target.fed) target.charge = 0; } } },
 });
-const afterTurn = () => { redraw = true; if (state && mode !== 'free') { syncDial(); readout(); } };
+const afterTurn = () => { redraw = true; if (state && mode !== 'free') { syncDial(); readout(); news.moved(); } };
 const settleTurn = () => { if (turns.settle()) afterTurn(); };
 const openGesture = event => { turns.open(event.pointerId, turnRule() === 'release'); afterTurn(); };
 const closeGesture = event => { turns.close(event.pointerId); afterTurn(); };
@@ -727,7 +767,7 @@ function paint(time) {
   // The part the dial moves is ringed whenever the bench holds more than one part, so a lone mirror beside a fixed
   // prism reads as the thing to turn.
   const selectedPart = mode === 'free' ? -1 : controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
-  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted, turns.before());
+  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost, tinted, turns.before(), marksOn());
   if (trailsOn()) {
     if (filmDue) { exposure.expose(dense, w, h); filmDue = false; }
     exposure.draw(ctx, time);
@@ -851,39 +891,45 @@ const exposedPlate = (n, b = best(), skipped = readJson(key + 'skipped', [])) =>
 // After the last plate: the first plate still dark, or 0. "Spectrum complete" used to show with plates dark and no way back
 // to them but the whole row again (2026-12-15 playtest).
 const firstDark = () => { for (let n = 1; n < COUNT; n++) if (!exposedPlate(n)) return n; return 0; };
+// Every plate as the player's saves have it now: exposed, at par, the one on screen.
+function plateMarks() {
+  const b = best(), skipped = readJson(key + 'skipped', []);
+  return LEVELS.map((plate, i) => {
+    const n = i + 1, at = atPar(plate, b[n]), done = exposedPlate(n, b, skipped);
+    return { n, plate, at, done, look: (at ? 'gold' : done ? 'lit' : '') + (n === state.id ? ' now' : '') };
+  });
+}
 // The plates as a row of pips on the result card: lit when exposed, gold at par, ringed for the one just played.
 function pips(finale) {
   const row = el('pips');
   el('choose').hidden = mode === 'daily';
   if (mode === 'daily') { el('teaser').textContent = ''; return 0; }
-  const b = best(), skipped = readJson(key + 'skipped', []);
-  row.replaceChildren();
-  el('plates').replaceChildren();
-  let lit = 0, gold = 0;
-  LEVELS.forEach((plate, i) => {
-    const n = i + 1, turns = b[n], at = atPar(plate, turns);
-    const done = exposedPlate(n, b, skipped);
-    if (done) lit++; if (at) gold++;
-    const pip = document.createElement('i');
-    pip.className = (at ? 'gold' : done ? 'lit' : '') + (n === state.id ? ' now' : '');
-    row.append(pip);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = n;
-    button.disabled = n > high;
-    button.className = pip.className;
-    if (n === state.id) button.setAttribute('aria-current', 'true');
-    const status = done ? t('exposed') + (at ? ', ' + t('atPar') : '') : t('dark');
-    button.setAttribute('aria-label', `${n}. ${t(plate.key)}, ${status}`);
-    button.onclick = () => { el('picker').close(); restart(n, 'plates'); };
-    el('plates').append(button);
-  });
-  row.setAttribute('aria-label', t('pips', { n: lit, of: COUNT, p: gold }));
+  const marks = plateMarks(), gold = marks.filter(m => m.at).length;
+  row.replaceChildren(...marks.map(m => Object.assign(document.createElement('i'), { className: m.look })));
+  row.setAttribute('aria-label', t('pips', { n: marks.filter(m => m.done).length, of: COUNT, p: gold }));
   const next = LEVELS[state.id];
   el('teaser').textContent = next && !finale ? t('teaser', { name: t(next.key) }) : '';
   return gold;
 }
-el('choose').onclick = () => el('picker').showModal();
+// The plate picker, from the result and from a plate's pause card. Filled each time it opens, so a best, a skip or a
+// plate reached in another tab is there too.
+function openPicker() {
+  high = Math.max(high, lastPlate());
+  el('plates').replaceChildren(...plateMarks().map(({ n, plate, at, done, look }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = n;
+    button.disabled = n > high;
+    button.className = look;
+    if (n === state.id) button.setAttribute('aria-current', 'true');
+    const status = done ? t('exposed') + (at ? ', ' + t('atPar') : '') : t('dark');
+    button.setAttribute('aria-label', `${n}. ${t(plate.key)}, ${status}`);
+    button.onclick = () => { el('picker').close(); restart(n, 'plates'); };
+    return button;
+  }));
+  el('picker').showModal();
+}
+el('choose').onclick = openPicker;
 // The day's kept run when there is one (its turns and its seconds together), else the run on screen. A worse replay of
 // the daily used to share the best run's turns with the replay's seconds.
 function shared() {

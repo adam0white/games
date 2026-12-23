@@ -198,6 +198,11 @@ canvas {
 #dial-label.call { animation: label-call 1.1s ease-in-out 3; }
 @keyframes label-call { 50% { color: #fff; text-shadow: 0 0 9px var(--brass); } }
 @media (prefers-reduced-motion: reduce) { #aid .kit-aid { animation: none; } #dial-label.call { animation: none; text-decoration: underline; } }
+.chip svg text { fill: #05090e; stroke: none; font: 700 11px system-ui, sans-serif; }
+/* Three buttons in the row of Music and Free bench: the longest label gets the most room, so none takes three lines. */
+.card .pair:has(#marks) > button { padding-inline: 4px; font-size: 13px; }
+#marks { flex-grow: 1.7; }
+#marks[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 #aid-menu:empty, #aid-menu:not(:has(button:not([hidden]))) { display: none; }
 #options .setting { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #options .setting b { flex: 0 0 6em; text-align: left; color: var(--muted); font: 600 10px/1.15 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
@@ -611,4 +616,20 @@ button:disabled { opacity: .45; cursor: default; }
   #choose { min-height: 32px; padding-block: 2px; }
   .dial { padding-block: 6px 4px; }
   #free-tools { margin-top: 2px; }
+}
+
+/* Shorter than 390 px on its side (568 × 320 to 740 × 360 and 667 × 375): the column takes the width the square of the bench leaves free (it was
+   182 px beside 80 px of nothing), and the way back stands in the row of buttons, so the result card fits. */
+@media (orientation: landscape) and (max-height: 389px) {
+  .instrument {
+    grid-template-columns: clamp(164px, calc(96vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)) - (100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .9), 274px) min(58vw, calc((100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .9));
+  }
+  #result .pair { flex-wrap: nowrap; gap: 6px; }
+  #result .pair > button, #result #next { padding: 2px 4px; font-size: 12px; }
+  #result .pair > a { flex: 1 1 0; min-width: 0; padding-inline: 2px !important; font-size: 12px !important; line-height: 1.1; text-align: center; white-space: normal; }
+}
+/* 480 × 320: no such space is left beside the bench, so the bench gives some up while the result is up. */
+@media (orientation: landscape) and (max-height: 349px) and (max-width: 540px) {
+  .finished .instrument { grid-template-columns: 240px minmax(0, calc((100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .9)); column-gap: 10px; }
+  #result.on { gap: 3px; padding-block: 5px 2px; }
 }

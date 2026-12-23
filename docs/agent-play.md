@@ -42,6 +42,7 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Paper Pitch | `/small/pitch/` | An arrow moves the ring to the point that way from the ball; the same arrow again steps to the next. Enter or Space draws the line. |
 | Podwire | `/small/night-podwire/` | Left and Right move the ring. Enter or Space takes the wire. Down and Up pull it. Enter lets go. Escape puts it back. C clamps a peg. |
 | Saltplate | `/small/night-saltplate/` | Arrows tune the tone (Right and Up raise it). Shift and arrows move the bow or the finger on plates that have one. |
+| Splitlight | `/small/night-splitlight/` | Arrows turn the chosen part one step of 1000 (Shift: ten); a run of presses is one turn. Home, End, Page Up and Page Down work with the dial focused. 1 and 2 pick the part on plates with two. Escape or P pauses; Choose plate on the pause card opens any plate reached. On the free bench (`?free`) the same arrows turn the part, and with the bench itself focused (Tab) they carry it. The list labelled Receivers says in words which receivers have their light. |
 | Seed Sling | `/sling/` | Arrows aim. Space slings. F picks a flower. 1 2 3 pick a seed. R restarts. |
 | Grapevine | `/grapevine/` | Arrows move the ring. Enter or Space adds that villager and never shortens the route. Backspace takes one back. Enter on the listener adds them, and Enter again sends. |
 | Alibi | `/alibi/` | Left and Right step the time. Number keys pick a suspect. Enter goes to the alibi time; there, the first Enter takes up the stamp and the second accuses. N opens the notebook. |
@@ -53,5 +54,5 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 
 ## Not yet keyboard-playable or not checked
 
-Splitlight's mirrors, Harvest Morning's carry limit display and the canvas controls of Alibi and Saltplate have no
-accessible names yet (lab-r7yc, lab-eg37). Ask in the tracker before relying on a game not listed here.
+Harvest Morning's carry limit display and the canvas controls of Alibi and Saltplate have no accessible names yet
+(lab-r7yc, lab-eg37). Ask in the tracker before relying on a game not listed here.
