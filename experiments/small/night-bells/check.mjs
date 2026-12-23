@@ -427,6 +427,13 @@ async function roundTwo(name, context) {
       }, n === 2 ? 2 : 3);
       assert.ok(clear.cue && clear.n && clear.first >= clear.line && clear.last <= clear.floor, `${width}x${height} night ${n}: words clear of the cue and the gallery (${JSON.stringify(clear)})`);
     }
+    // Nor does the cue line hang over the rings that mark the tops, where the shorter ropes now lift them.
+    await rotate(tr, { width: 320, height: 568 });
+    for (const n of [5, 11, 16, 20]) {
+      await night(tr, n);
+      const over = await tr.evaluate(() => { const q = document.getElementById('objective').getBoundingClientRect(), st = window.bellsState(); return st.cue ? Math.max(...st.markers.filter(m => m.x - m.r < q.right).map(m => q.bottom - (m.y - m.r))) : NaN; });
+      assert.ok(over <= (n === 16 ? 7 : 0), `320 night ${n}: the cue is off the top rings (${over})`);
+    }
     await tr.context().close();
   });
   assert.deepEqual(failed, [], 'round two steps');
