@@ -8,6 +8,8 @@ import { iconUrl } from '../../all/icons.js';
 import { NEWS } from '../../today/news.js';
 import { fieldPoint, pointerDrag } from './lab-pages.mjs';
 import { checkDay } from './clock.mjs';
+import { keyPlay } from './keys.mjs';
+import { playByKeys, watch } from '../../cinderhill/keys-check.mjs';
 import { DAILIES, localDay } from '../../today/dailies.js';
 import { lineZone } from '../daily.js';
 
@@ -1583,6 +1585,13 @@ export const pageRuns = {
     const surge = await page.evaluate(() => window.painter.stats().trails[0].want);
     assert.ok(surge > steady, `Surge ${surge} over Steady ${steady}`);
     await until(page, () => document.querySelector('#crewLevels [data-level="3"]').getAttribute('aria-pressed') === 'true', 'Surge pressed');
+  },
+  // The game by keys only (cinderhill/keys-check.mjs), in its own desktop window. Chromium only: WebKit's Tab key skips
+  // buttons unless a system setting is on.
+  async 'cinderhill keys'(page, { base }) {
+    const engine = page.context().browser().browserType();
+    if (engine.name() !== 'chromium') return console.log('skip cinderhill keys: Tab play is checked in Chromium only');
+    await keyPlay(engine, `${base}/cinderhill/?labRunSource=agent&seed=7`, page => playByKeys(page), { init: watch });
   },
   async 'cinderhill speed'(page, { base, until }) {
     // 4x view speed runs about four times the ticks a second, and the game it makes is the one a 1x replay of the
