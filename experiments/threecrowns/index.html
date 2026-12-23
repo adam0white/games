@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#2a1c2c">
+  <meta name="robots" content="noindex">
+  <title>Three Crowns</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="../kit/took.js"></script>
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+<main>
+  <div id="warning" role="alert" hidden></div>
+  <header id="head">
+    <div><small id="eyebrow"></small><h1 id="title"></h1></div>
+    <button id="pause"></button>
+  </header>
+  <div id="tops">
+    <div id="flags"></div>
+    <div id="lost" role="alert" hidden><span data-i18n="lostAlready"></span><button id="back"></button><button id="restart" data-i18n="again"></button></div>
+  </div>
+  <div id="board"><canvas id="paper" aria-hidden="true"></canvas><canvas id="valley" tabindex="0" role="application" data-i18n-aria="board"></canvas><div id="names" aria-hidden="true"></div></div>
+  <section id="menu">
+    <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="daily" data-i18n="daily"></button><button id="puzzles" data-i18n="puzzles"></button></div>
+    <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
+    <p id="problem"></p>
+    <p id="goals"></p>
+    <div class="row"><button id="play" class="primary" data-i18n="play"></button><button id="resume"></button></div>
+    <button id="lostBack" class="wide" data-i18n="lostBack"></button>
+    <div class="row"><button id="book" data-i18n="book"></button><button id="lastSupper" data-i18n="supper"></button></div>
+    <div id="notice"></div>
+    <footer id="more"></footer>
+  </section>
+  <section id="game">
+    <div id="folk"><div id="waiting" role="group" data-i18n-aria="waiting"></div><button id="r-way" hidden></button></div>
+    <div id="says" tabindex="0">
+      <canvas id="face" width="132" height="132" aria-hidden="true"></canvas>
+      <button id="undo" data-i18n-aria="undo">×</button>
+      <div id="talk" role="status" aria-atomic="true"><b id="who"></b><p id="lead"></p><p id="voice"></p><p id="why"></p><p id="then"></p><p id="note"></p></div>
+      <i id="further" aria-hidden="true" hidden>▾</i>
+    </div>
+    <div id="choices"></div>
+    <button id="rest"></button>
+  </section>
+  <section id="options">
+    <div class="row"><h2 data-i18n="options"></h2><button id="return" class="primary"></button></div>
+    <div id="tonight"></div>
+    <div id="prefs"></div>
+    <button id="music"></button>
+    <div id="record"></div>
+    <button id="leave" data-i18n="leave"></button>
+    <h2 data-i18n="rules"></h2>
+    <div id="rules"></div>
+  </section>
+  <section id="people">
+    <div class="row"><h2 data-i18n="book"></h2><button id="shut" class="primary" data-i18n="close"></button></div>
+    <div id="cards"></div>
+    <p id="count"></p>
+    <ul id="ideas"></ul>
+  </section>
+  <section id="end">
+    <h2 id="outcome"></h2>
+    <p id="report"></p>
+    <ul id="stars"></ul>
+    <b id="award"></b>
+    <button id="backEnd" class="wide"></button>
+    <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary"></button></div>
+    <div id="table"><div id="told"><canvas id="teller" width="132" height="132" aria-hidden="true"></canvas><p id="tale" aria-live="polite"></p></div><div id="guests"></div></div>
+    <div class="row"><button id="bookEnd" data-i18n="book"></button><button id="home" data-i18n="menu"></button></div>
+    <div id="tomorrow"></div>
+    <footer id="moreEnd"></footer>
+  </section>
+</main>
+</body>
+</html>
