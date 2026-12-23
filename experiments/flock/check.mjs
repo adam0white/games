@@ -34,6 +34,10 @@ for (const last of ['2026-12-24', '2099-01-01', '2026-02-30', 'zzz', 20261221, n
 assert.deepEqual(['2026-12-23', '2026-12-24', '2026-13-01', undefined].map(day => dayOf(day, '2026-12-22')), ['2026-12-23', null, null, null]);
 assert.equal(streakOn({ last: '2026-12-21', n: 3, best: 3 }, '2026-12-22'), 3, 'yesterday\'s win keeps the streak alive today');
 assert.equal(streakOn({ last: '2026-12-20', n: 3, best: 3 }, '2026-12-22'), 0, 'two days on it is gone');
+assert.equal(streakOn({ last: '2026-12-22', n: 3, best: 3 }, '2026-12-22'), 3, 'today\'s win shows');
+assert.equal(streakOn({ last: '2026-12-23', n: 5, best: 5 }, '2026-12-22'), 5, 'a stored day one ahead of the clock still shows its streak');
+for (const last of ['2026-12-24', '2099-01-01', '2026-02-30', 'zzz', 20261221, null]) assert.equal(streakOn({ last, n: 4, best: 6 }, '2026-12-22'), 0, 'a stored day that cannot be right shows no streak: ' + last);
+for (const broken of [null, 3, { last: '2026-12-22' }, { last: '2026-12-22', n: 0 }]) assert.equal(streakOn(broken, '2026-12-22'), 0, 'a broken streak shows none');
 assert.deepEqual([0, 14, 15, 44, 45, 59, 60].map(rankOf), [0, 0, 1, 2, 3, 3, 4]);
 import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
 import { assertTomorrow } from '../kit/check/tomorrow.mjs';
@@ -1869,6 +1873,18 @@ try {
       assert.deepEqual(kept[0], { last: '2027-01-06', n: 1, best: 9 }, 'a far future day restarts the streak and keeps its best');
       assert.equal(kept[1].date, '2027-01-06', 'and does not block the daily result');
       assert.match(await page.locator('#end-best').innerText(), /streak: 1 day$/);
+    });
+    // A streak dated one day ahead (won while the clock ran fast) is left as it is and still shows, on the map and the card.
+    await phone(seeded(2) + `; localStorage.setItem('night-flock-2:streak', JSON.stringify({ last: '2027-01-07', n: 5, best: 5 }))`, async page => {
+      await waitForScreen(page, 'start');
+      await setDailyDate(page, '2027-01-06T12:00:00Z');
+      await page.tap('#play'); await page.tap('#pause'); await page.tap('#evenings');
+      assert.match(await page.locator('#record').textContent(), /^Streak 5 · /, 'the map shows a streak dated one day ahead');
+      await page.tap('#daily'); await waitForScreen(page, 'play');
+      await finishLesson(page, await steering(page, 'chromium'));
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('night-flock-2:streak'))), { last: '2027-01-07', n: 5, best: 5 }, 'the stored streak is as it was');
+      assert.match(await page.locator('#end-best').innerText(), /streak: 5 days$/, 'the card shows it');
+      assert.doesNotMatch(await page.locator('#end-score').textContent(), /this session only/, 'and nothing was lost');
     });
     console.log('ok   flock a record that failed to save is not announced; a faster best and a wrong day in storage');
   } catch (error) { process.exitCode = 1; console.error('refused', error); }

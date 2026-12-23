@@ -36,9 +36,9 @@ export function nextStreak(streak, date, today) {
   return { last: date, n, best: Math.max(n, Number.isInteger(streak?.best) ? streak.best : 0) };
 }
 
-// The streak to show today: alive if the last win was today or yesterday.
+// The streak to show today: alive if the last win was yesterday or later (dayOf: at most one day ahead of the clock).
 export function streakOn(streak, today) {
-  return streak && Number.isInteger(streak.n) && streak.n > 0 && (streak.last === today || streak.last === dayBefore(today)) ? streak.n : 0;
+  return dayOf(streak?.last, today) >= dayBefore(today) && Number.isInteger(streak.n) && streak.n > 0 ? streak.n : 0;
 }
 
 // A name for the star total (0 to 60): five ranks, the last for every star.
