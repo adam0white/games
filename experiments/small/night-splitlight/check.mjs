@@ -1479,6 +1479,7 @@ async function review3(page, { openPlate: toPlate, standIn }) {
   // ---- round two (2026-12-22): Choose plate on the pause card, colour numbers, the receivers in words, 568 × 320 ----
   const events = () => standIn.sent.filter(r => r.game === 'night-splitlight' && r.kind === 'run');
   await step('round two: choose another plate from the pause card', async () => {
+    await fresh('?labPlate=9'); // a new page: the step before this one leaves storage that refuses writes
     await save({ skipped: [4], best: { 1: 1, 2: 3 } });
     await openPlate(9);
     await dragBench(page, [40]);
