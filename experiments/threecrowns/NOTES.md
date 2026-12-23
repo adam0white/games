@@ -150,6 +150,7 @@ Measured on seeds 1000 to 1099, before and after the rule changes of 2026-12-23 
 | Late turns in which the four likeliest moves end differently, % | 37, 40, 44, 33 | 35, 43, 36, 30 |
 
 - Level 1 is a lesson: ignoring the people still wins most games there.
+- Line e on level 1 depends on the seeds. Elbow room is the largest cause of a no there: 35% of 77 on 8301 to 8400, 51% of 81 on 9001 to 9100. The line allows 45%, so `quick` on 9001 to 9020 fails it (7 of 13). Three blocks of 100 together: 41%.
 - A broken promise was followed by a win in 6 of 606 games.
 - Weak spots: a fixed rule for the reply does as well as looking ahead, so the choices are whom, when and by which way.
 - Not fixed: late slack. On turns 8 to 12 only 15 to 19% of turns meet a no (it was 26 to 32%, mostly the last crown's), and planks are hardly ever what stops a line. Tried: a cap of 5, 6 or 7, income 1 or 3, no plank from a seated home, dearer mending, cheaper doors, rougher ground, later ovens, one turn fewer. None made more late turns matter without losing too many games. Level 3 starts with 4 planks because that helped a little there.
