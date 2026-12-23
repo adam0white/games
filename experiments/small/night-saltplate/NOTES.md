@@ -70,7 +70,8 @@ The print run's and the new pitches' lines were written into `bots.mjs` before t
 - A print on the tick the run's clock reaches zero ends and saves the run there. An automatic figure change keeps a drag held on the plate.
 - `?date=` is taken only when it round-trips as a real day (else the clock's day); the Daily dot is looked at again on `visibilitychange`, on `storage` and every fifteen seconds; a daily run's end record carries the day it started on; Turkish plate caption is `Levha n / 18` (fits 320 px with Daily and Instrument in the row); Resalt has no separate accessible name; the engraving cache holds sixty figures at most, the plates always among them.
 - Checks made stricter: the run must end at exactly 5,400 ticks with 0 left; the gallery and sideways context is checked for console errors; reduced motion asserts the salt never fell (`saltplateMotion().fall === 1`).
-- New check part `records`: the print on the final tick, a run finished in another tab meanwhile, a refused run write, an older daily finished after a newer one in two tabs, a daily reset after midnight, the dot at midnight, and `?date=` old, far ahead and invalid.
+- **Second review (2 low).** `?runSeed=` is gone: it repeated a run's figures, so learned pitches could set a best. The check holds `Math.random` for the one press that starts a run. The Daily button's accessible name is "Daily · not printed yet" ("Günlük · henüz basılmadı") while the dot is on.
+- New check part `records`: the print on the final tick, a run finished in another tab meanwhile, a refused run write, an older daily finished after a newer one in two tabs, a daily reset after midnight, the dot at midnight, `?date=` old, far ahead and invalid, and `?runSeed=` not read.
 
 ## Tried and dropped
 

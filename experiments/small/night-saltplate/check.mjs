@@ -72,6 +72,13 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const url = origin + mount;
 
 const state = page => page.evaluate(() => window.saltplateState?.());
+// A print run draws its seed from Math.random; here the draw is held at run 5 while `action` starts one.
+async function asRunFive(page, action) {
+  await page.evaluate(() => { window.checkRandom = Math.random; Math.random = () => 4.5 / 0x7ffffffe; });
+  await action();
+  await page.evaluate(() => { Math.random = window.checkRandom; });
+  assert.equal(await page.evaluate(() => window.saltplateRun().seed), 5, 'the run is run 5');
+}
 async function step(name, action) {
   try { return await action(); }
   catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
@@ -869,7 +876,7 @@ async function polish({ name, engine, device }) {
     const clean = ({ errors, unexpected }) => { assert.deepEqual(unexpected, [], 'no external requests'); assert.deepEqual(errors, [], 'no browser errors'); };
 
     // ---- one page: keys, meter, gallery, print run ----
-    let a = await open({}, { cleared: 2, query: '?runSeed=5' });
+    let a = await open({}, { cleared: 2 });
     let page = a.page;
     await step('a key typed in a field is text: it tunes nothing, pauses nothing and keeps its own action', async () => {
       const seen = await page.evaluate(() => {
@@ -957,14 +964,14 @@ async function polish({ name, engine, device }) {
     clean(a);
     await a.context.close();
 
-    a = await open({}, { cleared: 18, query: '?runSeed=5', storage: { 'night-saltplate:daily': JSON.stringify({ v: 1, day: '2026-11-30', best: 4.2, tries: 1 }) } });
+    a = await open({}, { cleared: 18, storage: { 'night-saltplate:daily': JSON.stringify({ v: 1, day: '2026-11-30', best: 4.2, tries: 1 }) } });
     page = a.page;
     const before = await kept(page);
     await step('the print run: figure after figure at pitches of their own, a best count, no old key touched', async () => {
       await page.tap('#number');
       await waitFor(page, s => s?.screen === 'chooser', 'the plate list opens');
       assert.equal(await page.textContent('#to-run'), 'Print run');
-      await page.tap('#to-run');
+      await asRunFive(page, () => page.tap('#to-run'));
       const first = await waitFor(page, s => s?.mode === 'run' && s.screen === 'play', 'the run opens on its first figure');
       assert.equal(first.active, false, 'the clock waits for the first touch');
       assert.equal(await page.textContent('#clock-value'), '90.0');
@@ -1106,6 +1113,11 @@ async function polish({ name, engine, device }) {
     await step('the daily figure follows the UTC day on a page left open, and counts days in a row', async () => {
       await page.clock.setFixedTime(new Date('2026-12-30T23:59:40Z'));
       assert.ok(await page.locator('#daily').evaluate(el => el.classList.contains('due')), 'Daily carries its dot before today\'s print');
+      const called = name => page.getByRole('button', { name, exact: true }).count();
+      assert.equal(await called('Daily · not printed yet'), 1, 'and a screen reader hears it');
+      await page.evaluate(() => document.getElementById('lang').click());
+      assert.equal(await called('Günlük · henüz basılmadı'), 1, 'in Turkish too');
+      await page.evaluate(() => { document.getElementById('lang').click(); localStorage.removeItem('kit:lang'); });
       await page.tap('#daily');
       const first = await waitFor(page, s => s?.mode === 'daily', 'the daily opens');
       assert.equal(first.day, '2026-12-30');
@@ -1123,6 +1135,7 @@ async function polish({ name, engine, device }) {
       await page.tap('#next');
       await waitFor(page, s => s?.mode === 'plates' && s.screen === 'play', 'back to the plates');
       assert.ok(!(await page.locator('#daily').evaluate(el => el.classList.contains('due'))), 'the dot is gone once today is printed');
+      assert.equal(await called('Daily'), 1, 'and the button is only called Daily');
       // Midnight UTC passes with the page open.
       await page.clock.setFixedTime(new Date('2026-12-31T00:00:20Z'));
       await page.tap('#daily');
@@ -1356,10 +1369,15 @@ async function records({ name, engine, device }) {
       await until(clock, page, () => window.saltplateState().won && window.saltplateState().screen === 'result', 'the daily prints');
     };
 
-    let a = await open('2026-12-30T12:00:00Z', {}, '&runSeed=5');
+    let a = await open('2026-12-30T12:00:00Z', {}, '&runSeed=1');
+    await step('nothing in the URL fixes a run\'s figures: ?runSeed=1 is not read', async () => {
+      const { page } = a, seeds = [];
+      for (let i = 0; i < 2; i++) { await beginRun(page); seeds.push((await theRun(page)).seed); await press(page, 'home'); }
+      assert.ok(seeds[0] !== seeds[1] && !seeds.includes(1), 'each run has figures of its own: ' + seeds);
+    });
     await step('a print on the tick the clock reaches zero ends the run there, saved', async () => {
       const { page, clock } = a;
-      await beginRun(page);
+      await asRunFive(page, () => beginRun(page));
       await drive(page, 0);
       await toTick(clock, page, 5322); // from here the first figure of run 5 takes 78 ticks to print (found with the sim)
       assert.equal((await theRun(page)).ticks, 5322);
@@ -1378,7 +1396,7 @@ async function records({ name, engine, device }) {
     });
     await step('a run finished in another tab meanwhile is merged, not overwritten', async () => {
       const { page, clock, tab } = a;
-      await press(page, 'next');
+      await asRunFive(page, () => press(page, 'next'));
       await drive(page, (await theRun(page)).target);
       await until(clock, page, () => window.saltplateRun().index === 1, 'the first figure prints');
       await drive(page, (await theRun(page)).target);
@@ -1400,7 +1418,7 @@ async function records({ name, engine, device }) {
         const set = Storage.prototype.setItem;
         Storage.prototype.setItem = function (k, value) { if (k === key) throw new Error('full'); return set.call(this, k, value); };
       }, [RUN, had]);
-      await press(page, 'next');
+      await asRunFive(page, () => press(page, 'next'));
       for (const index of [1, 2]) {
         await drive(page, (await theRun(page)).target);
         await page.evaluate(index => { window.checkIndex = index; }, index);
@@ -1460,6 +1478,7 @@ async function records({ name, engine, device }) {
       assert.equal(await due(), false, 'nor just before midnight');
       await clock.runFor(26000);
       assert.equal(await due(), true, 'and nothing was touched when it came back');
+      assert.equal(await page.getByRole('button', { name: 'Daily · not printed yet', exact: true }).count(), 1, 'and the button says so');
     });
     await a.close();
 

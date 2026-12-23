@@ -195,6 +195,7 @@ function texts() {
   tuner.setAttribute('aria-label', t('tunerLabel'));
   plate.setAttribute('aria-label', t('plateLabel'));
   settings();
+  dueDot();
   if (state) caption();
   if (finished()) resultWords();
   const cueWords = cueBox?.querySelector('.label'); // the kit copied the label when the cue was made
@@ -263,7 +264,10 @@ const show = screens(['paused', 'result', 'chooser'], name => {
 // writes, and every fifteen seconds (a page left in view past 00:00 UTC, or the daily printed in another tab, left it stale).
 function dueDot() {
   const kept = readJson(DAILY_KEY, {});
-  byId('daily').classList.toggle('due', !(kept && kept.day === dayNow() && kept.best !== null));
+  const due = !(kept && kept.day === dayNow() && kept.best !== null);
+  byId('daily').classList.toggle('due', due);
+  // The dot in words, for a screen reader.
+  if (due) byId('daily').setAttribute('aria-label', t('dailyDue')); else byId('daily').removeAttribute('aria-label');
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) dueDot(); });
 addEventListener('storage', dueDot);
@@ -370,13 +374,13 @@ function beginDaily() {
   const record = dailyRecord();
   start(daily, daily.seed + record.tries);
 }
-// The print run: figure after figure for RUN_SECONDS of ringing, each at a pitch of its own. ?runSeed=<n> fixes the run (checks).
+// The print run: figure after figure for RUN_SECONDS of ringing, each at a pitch of its own.
+// Nothing in the URL fixes a run's figures: a run that can be repeated is one whose pitches can be learned.
 const runLeft = () => Math.max(0, RUN_SECONDS - (run.banked + (state?.won ? 0 : state?.frames ?? 0)) / 60);
 function beginRun() {
   if (state) runEnd('quit'); // before `run` is replaced: a run reset half way is recorded with its own count
   mode = 'run';
-  const asked = Number(query.get('runSeed'));
-  run = { seed: Number.isInteger(asked) && asked > 0 ? asked : 1 + Math.floor(Math.random() * 0x7ffffffe), index: 0, prints: 0, banked: 0, nextAt: 0, over: false, tick: 6 };
+  run = { seed: 1 + Math.floor(Math.random() * 0x7ffffffe), index: 0, prints: 0, banked: 0, nextAt: 0, over: false, tick: 6 };
   const spec = runSpec(run.seed, 0);
   start(spec, spec.seed);
 }
