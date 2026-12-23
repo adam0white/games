@@ -136,7 +136,7 @@ function header() {
 // it says how to meet them.
 const goalsLater=s=>s.fireId==='buckets' && (data.paced===true || newcomer(data)) && taught(data,s.fireId);
 function goalList(id,s,got,first) {
-  const m=dry || id!=='results' && goalsLater(s)?null:mission(s.fireId);
+  const m=dry || (id!=='results' || s.outcome!=='won') && goalsLater(s)?null:mission(s.fireId);
   $(id).hidden=!m;
   if (!m) return;
   const end=id==='results', won=s.outcome==='won';
@@ -577,6 +577,7 @@ function orders(s) {
   keep('hasNews',guiding && s.fireId==='buckets');
   keep('hasJobs',m?.rules.some(rule=>rule!=='goat'));
   keep('hasFavour',!film && s.prep?.favours?.length);
+  keep('hasMarks',['favours','covers','restored'].some(key=>s.prep?.[key]?.length));
   text('tip',tip);
 }
 // Say why the owner of the chosen roof will not take the shed down.
@@ -835,7 +836,7 @@ function nextOrder() {
   pair=[];
   job='line';
   // The roof the guide is about to name.
-  post=firstRoof(state,guiding);
+  post=firstRoof(state,guiding && coach.step!=='done');
   consult();
   if (!film && !dry) rec?.event('council',{turn:state.turn,post,answers:replies.map(r=>[r.verdict,r.reason,r.action])});
 }
@@ -920,6 +921,7 @@ function finish() {
   // After the very first win nothing here should read as a warning.
   const opener=!replaying && s.fireId==='buckets' && s.outcome==='won' && data.paced===true && Object.keys(data.fires).length===1;
   captioned('retry',t('retry'),!s.day && !data[checkpointKey(s)] && (opener?t('villageFirst'):unspent(data.town,data.tool)));
+  captioned('forward',t('town'),opener && t('nextThere'));
   $('retry').onclick=()=>{
     // After an old replay the slot may hold an unfinished fire. The menu
     // offers both, so nothing is deleted from here.

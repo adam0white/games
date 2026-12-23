@@ -2206,6 +2206,28 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.doesNotMatch(text,/\/3|★/);
     assert.ok(text.includes('✓'),text);
   });
+  test(lang+' a lost first fire names no goals, because the retry hides them',async()=>{
+    seed({});
+    const a=await page(lang);
+    a.click('play');
+    while (a.doc.body.dataset.screen==='game') a.click('fill');
+    assert.equal(saved().fires?.buckets,undefined);
+    assert.ok(a.get('results').hidden);
+  });
+  test(lang+' after Skip tips a turn opens where Resume opens it',async()=>{
+    // The planner’s roof here is Ece’s, a cold one. Nur’s burns.
+    const moves=[[1,1,2],[0,0,3],[3,3,4]];
+    let s=start({fireId:'buckets',seed:9});
+    for (const m of moves) s=play(s,m);
+    assert.notEqual(firstRoof(s,true),firstRoof(s));
+    seed({paced:true,guidance:{step:'evening',seen:[]},campaignCurrent:save(moves.slice(0,2).reduce(play,start({fireId:'buckets',seed:9})))});
+    const a=await page(lang);
+    a.click('resume');
+    a.click('skip');
+    a.click('roofs3'); a.click('crew3'); a.click('crew4'); a.click('send');
+    assert.equal(saved().campaignCurrent.moves.length,3);
+    assert.equal(a.get('roofs'+firstRoof(s)).getAttribute('aria-pressed'),'true');
+  });
   test(lang+' a banked badge says it was earned earlier',async()=>{
     const d=wins(1), keys=Object.keys(badges).filter(k=>k!=='rest').slice(0,2);
     d.ledger.pending=[keys[0]];

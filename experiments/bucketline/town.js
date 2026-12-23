@@ -171,7 +171,8 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
       id==='rebuild' && !legacy && burning(then.heat[i]) && t('spareLate')].filter(Boolean);
   }
   // Calling a favour costs the trust that a goal of the next fire asks for.
-  const favourGoal=i=>!dry && !pending && mission(board.fireId)?.goals.includes('trust:'+i) &&
+  // A new player’s first fire hides its goals until it is won.
+  const favourGoal=i=>!dry && !pending && !(board.fireId==='buckets' && d.paced===true && !d.fires.buckets) && mission(board.fireId)?.goals.includes('trust:'+i) &&
     !d.fires[board.fireId]?.includes('trust:'+i) ? t('favourGoal',{name:names[i]}) : '';
   // Name only what happened in the fire that cost the trust.
   function hurtWhy(i) {

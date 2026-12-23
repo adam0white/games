@@ -305,7 +305,8 @@ html:has(body[data-screen=game]){scroll-padding-bottom:112px}
 @media(max-height:680px) and (max-width:659px){
   body[data-screen=game]:has(#game.hasJobs.hasFavour) #board{max-width:226px}
   body[data-screen=game]:has(#game.hasJobs.hasFavour) #weather{padding-bottom:3px}
-  #game.hasJobs.hasFavour #pick{display:none}
+  #game:is(.hasJobs.hasFavour,.hasNews.hasMarks) #pick{display:none}
+  body[data-screen=game]:has(#game.hasNews.hasMarks) #board{max-width:226px}
 }
 /* Fires with a row of jobs need the room on a taller phone too. */
 @media(min-height:836px) and (max-height:900px) and (max-width:659px){
