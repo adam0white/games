@@ -7,7 +7,7 @@ body{margin:0;background:radial-gradient(ellipse at 50% 26%,#244b53,transparent 
 main{max-width:520px;margin:auto;padding:max(7px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
 section,[hidden],body[data-screen=options] :is(#head,#weather,#board),body[data-screen=menu] #weather{display:none!important}
 section.on{display:block!important}
-.row,header,#weather,#forecast,#pick{display:flex;align-items:center;gap:7px;justify-content:space-between}
+.row,header,#weather{display:flex;align-items:center;gap:7px;justify-content:space-between}
 .row{margin-top:8px}
 .row>*{flex:1}
 button{font:inherit;font-weight:720;letter-spacing:-.02em;min-height:44px;cursor:pointer;border:1px solid #73949c;border-radius:12px;background:#213d48;color:var(--paper);padding:7px 10px;box-shadow:0 2px #081c25}
@@ -21,7 +21,7 @@ header div{flex:1}
 h1,h2,p{margin:0}
 h1,h2{font:900 25px/1 Georgia,serif;letter-spacing:-.04em}
 h1{font-size:clamp(28px,8vw,40px)}
-small,#pick{font-size:12px;font-weight:760;color:var(--foam)}
+small{font-size:12px;font-weight:760;color:var(--foam)}
 small{display:block;letter-spacing:.09em;text-transform:uppercase}
 #language{display:flex;align-items:center;gap:3px}
 #board{position:relative;overflow:hidden;border-radius:20px;background:#295b5b;box-shadow:0 3px 0 #071821}
@@ -39,14 +39,13 @@ canvas{display:block;width:100%;aspect-ratio:3/2;height:auto}
 #roofs button[aria-pressed=true] .portrait{outline:2px solid var(--amber)}
 #roofs button:focus-visible{outline-offset:-4px;box-shadow:inset 0 0 0 6px var(--ink)}
 #roofs .ash span{text-decoration:line-through}
-#roofs small,#roofs b{position:absolute;font-size:11px;line-height:1.15;letter-spacing:0;text-transform:none;border-radius:6px;padding:2px 4px;background:#301f20;color:var(--amber)}
-#roofs small{bottom:100%;right:0;max-width:80px;white-space:normal}
-#roofs b{top:0;right:3px;box-shadow:0 0 0 1px currentColor}
+#roofs small,#roofs b{font-size:11px;line-height:1.15;letter-spacing:0;text-transform:none;border-radius:6px;padding:2px 5px;background:#301f20;color:var(--amber)}
+#roofs small{position:absolute;bottom:calc(100% + 1px);right:0;max-width:80px;white-space:normal}
+/* Embers stand over the house, clear of the face, the name and the number. */
+#roofs div{position:absolute;top:2px;left:0;right:0;display:flex;justify-content:center;gap:3px;white-space:nowrap}
+#roofs b{font-variant-numeric:tabular-nums}
+#roofs b.ember{background:var(--amber);color:#301f20}
 #roofs b.nextEmber{color:var(--paper);background:var(--ink)}
-#roofs .ember+.nextEmber{right:auto;left:3px}
-/* A goat, a firebreak or a promise takes the right corner. */
-#roofs [data-marked=true] b{right:auto;left:3px}
-#roofs [data-marked=true] .ember+.nextEmber{top:18px}
 #roofs [data-soaked=true] strong{font-size:11.5px}
 #roofs:empty{display:none}
 #board.flat canvas{opacity:0}
@@ -65,83 +64,30 @@ a{color:var(--foam)}
 body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.025em}
 #weather{padding:0 2px 7px;font-size:14px;font-variant-numeric:tabular-nums}
 #eyebrow{font-variant-numeric:tabular-nums}
-body[data-screen=game] #eyebrow{white-space:nowrap;letter-spacing:.05em}
 :is(#play,#continue,#retry,#forward) small{letter-spacing:0;text-transform:none;color:var(--amber);font-size:12px;line-height:1.2}
 :is(#play,#continue,#retry,#forward).primary small{color:inherit}
 #rooms{margin:0 0 7px}
 #rooms button{min-width:0;padding:5px 4px;font-size:14px}
-/* Always two lines of two, so a longer count cannot push the crew. */
-#aims{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;height:32px;margin:5px 0 3px;font-size:12px;line-height:16px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
-#aims span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#aims [data-state=news]{grid-column:1/-1;white-space:normal;color:var(--foam)}
-/* A first fire keeps the space of what it has not shown yet. */
-[data-wait=true]{visibility:hidden}
-#aims [data-state=done],#aims [data-state=falls]{color:var(--amber)}
-#aims [data-state=missed]{color:#bdd3db}
 #water{color:#94edff;text-align:center}
 #water span{display:flex;gap:2px;margin:3px 0 0;justify-content:center}
 #water i{width:9px;height:9px;border:1px solid currentColor;border-top-width:2px;border-radius:0 0 3px 3px;transform:perspective(15px) rotateX(-20deg)}
 #water .full{background:currentColor}
 #lost,#warning,#award{color:var(--amber)}
-#forecast{display:grid;gap:0;font-size:13px;font-weight:730;color:var(--amber);min-height:38px;margin:3px 0}
-#forecast span{color:var(--paper);font-size:12px;font-weight:550}
-#reply{position:relative;display:flex;flex-direction:column;justify-content:safe center;height:88px;overflow-y:auto;padding:6px 9px 6px 73px;border-radius:16px 16px 16px 4px;background:var(--paper);color:var(--ink);overflow-wrap:anywhere;box-shadow:0 3px #091922}
-#voice{font:700 16px/1.15 Georgia,serif}
-#voice .portrait{position:absolute;left:9px;top:calc(50% - 28px)}
-#reason{font-size:13px;line-height:1.2;font-weight:700;margin-top:3px;color:#13514f}
-#reason:empty{display:none}
-#reply[data-kind=refused] #reason{color:#902f26}
-#reply[data-kind=beat]{background:#ffdf96}
-#guide{display:flex;align-items:center;gap:5px;margin:5px 0;min-height:50px;padding:3px 4px 3px 9px;background:#103b3b;border-left:3px solid var(--foam);border-radius:5px 12px 12px 5px;font-size:13px;color:var(--foam)}
-#prompt{flex:1}
-#guide{height:56px}
-#prompt{max-height:100%;overflow-y:auto}
-#guide button{font-size:13px;padding:4px 6px;min-width:44px}
-#game[data-step=read] #reply,#game[data-step=send] #send{outline:2px solid var(--foam);outline-offset:2px}
-#game[data-step=pick] #crew .yes{border-color:var(--foam)}
-#pick{margin:6px 0 4px}
-#crew{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
-#crew button{position:relative;min-width:0;padding:5px 2px;line-height:1.16;font-size:13px}
-#crew b{display:block;font-size:14px}
-#crew b::before{content:'';display:inline-block;border-radius:50%;width:9px;height:9px;margin-right:4px;background:var(--coat)}
-#crew span{display:block;font-size:12px;color:#c9e3ea;font-weight:550}
-#crew b{white-space:nowrap}
-#crew b i{margin-left:4px;font:700 11px/1 system-ui,sans-serif;color:var(--amber)}
-#crew em{display:block;font-style:normal;color:var(--red)}
-#crew .yes em{color:var(--foam)}
-#crew [aria-pressed=true]:not(.yes) em{color:#ffc1a6}
-#crew [aria-pressed=true]{background:#185553;box-shadow:0 0 0 1px var(--foam) inset}
-#crew [aria-pressed=true] b::before{content:'✓';background:none;color:var(--foam);vertical-align:2px;line-height:.5;margin-right:7px}
-/* The tip and what an order would do share one place, so a tip never adds a
-   row or sits below the fold. */
-#effect,#tip{font-size:13px;text-align:center;margin:7px 0 0;height:2.6em;overflow-y:auto;font-weight:650}
-#tip{color:var(--foam)}
-#game .row{margin-top:5px}
-/* Two lines fit, so a promise that falls due does not make it taller. */
-#fill{padding:1px 6px;line-height:1.1}
+#weather small{display:inline;font:inherit;color:inherit;letter-spacing:0;text-transform:none}
+[data-wait=true]{visibility:hidden}
 #options p{margin:.7em 0;color:#dfefed}
 #options h2,#end h2{margin:13px 0}
 #end{text-align:center}
 #options button{margin:4px 5px 4px 0}
+#thisFire b{font-size:17px}
+#options #thisFire p{margin:2px 0 8px}
+#progress em{font-style:normal;color:var(--foam);white-space:nowrap}
+#helping{color:var(--foam);font-size:14px;margin:8px 2px}
+#how summary{cursor:pointer;padding:12px 0;min-height:44px;font-weight:720}
+#how summary:focus-visible{outline:2px solid white}
 #options .row{margin:0 0 14px}
 #record{margin:10px 0}
 #tomorrow{margin-top:12px}
-@media(min-height:780px){
-  #crew button{padding:8px 2px;font-size:14px}
-  #crew b{font-size:16px}
-  #pick,#effect,#tip{font-size:14px;margin:6px 0}
-}
-@media(max-height:720px){
-  body[data-screen=game] #board{max-width:330px;margin:auto}
-  #crew button{padding:4px 1px}
-  #voice{font-size:14px}
-  header{margin-bottom:3px}
-}
-@media(orientation:landscape) and (max-height:570px) and (min-width:660px){
-  body[data-screen=game] main{max-width:950px;display:grid;grid-template-columns:46% 1fr;gap:4px 10px}
-  body[data-screen=game] #game{grid-column:2;grid-row:1/5}
-  body[data-screen=game] #board{width:100%;grid-column:1}
-}
 #map{display:grid;grid-template-columns:1.55fr repeat(3,1fr);align-items:center;gap:5px;margin:9px 0}
 #map b{font:700 16px/1.1 Georgia,serif}
 #map button{padding:4px;line-height:1.05;font-variant-numeric:tabular-nums}
@@ -152,23 +98,6 @@ body[data-screen=game] #eyebrow{white-space:nowrap;letter-spacing:.05em}
 #goals,#progress,#results,#townGoals{display:grid;gap:3px;background:#10242f;padding:7px 10px;border-radius:10px;color:var(--foam);font-size:14px;font-weight:700}
 #townGoals{margin-top:8px}
 :is(#goals,#progress,#results,#townGoals) span{color:var(--paper);font-weight:500}
-#jobs{display:flex;gap:4px;margin:4px 0}
-#jobs button{flex:1;padding:3px;font-size:14px}
-@media(max-height:860px){
-  body[data-screen=game] #board{max-width:min(100%,max(270px,36svh));margin:auto}
-  #forecast,#pick,#effect,#tip{font-size:13px;margin:4px 0}
-  #voice{font-size:15px}
-  #crew button{padding:5px 2px;font-size:13px}
-  #crew b{font-size:14px}
-}
-@media(max-height:735px){
-  body[data-screen=game] #board{max-width:clamp(270px,36svh,320px)}
-  #forecast,#pick,#effect,#tip{font-size:12px}
-  #reply{height:80px}
-  #reason{font-size:12px}
-  #voice{font-size:14px}
-}
-
 /* Six rows fit in 295px. Full memory and tags stay on the detail page. */
 body[data-screen=town] :is(#weather,#board){display:none!important}
 body[data-screen=town] #title{font:900 28px/1.1 Georgia,serif}
@@ -209,7 +138,7 @@ button:focus-visible,#panel:focus-visible{outline:3px solid white;outline-offset
 #panel button.built{background:#103b3b;color:var(--foam);border-color:var(--foam)}
 .story{background:var(--paper);color:var(--ink);border-radius:4px 16px 16px;padding:10px;text-align:left;margin:5px 0}
 #panel .story p,#honours .story p,#milestones .story p{font:16px/1.35 Georgia,serif;margin:0}
-#town #nextWatch,#bonuses{font-size:13px;color:var(--foam)}
+#town #nextWatch{font-size:13px;color:var(--foam)}
 #town #dailyRecord{text-align:center;color:#c9e3ea;font-size:13px}
 #continue,#seasonReplay,#switchMode{width:100%;margin-top:5px}
 #changes{background:#10242f;border-radius:12px;padding:10px 12px;text-align:left;margin:8px 0}
@@ -233,92 +162,167 @@ body[data-motion=still] *{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(min-width:900px){
   body[data-screen=town] main{max-width:640px}
-  body:is([data-screen=game],[data-screen=end]) main{max-width:1080px;display:grid;grid-template-columns:1.15fr 1fr;gap:4px 22px;align-content:start;grid-template-rows:auto auto auto 1fr;padding-top:24px}
-  body:is([data-screen=game],[data-screen=end]) :is(#game,#end){grid-column:2;grid-row:1/5;min-width:0}
-  body:is([data-screen=game],[data-screen=end]) #board{max-width:100%;width:100%;grid-column:1;align-self:start}
-  body:is([data-screen=game],[data-screen=end]) #warning:not([hidden]){grid-column:1}
+  body[data-screen=end] main{max-width:1080px;display:grid;grid-template-columns:1.15fr 1fr;gap:4px 22px;align-content:start;grid-template-rows:auto auto auto 1fr;padding-top:24px}
+  body[data-screen=end] #end{grid-column:2;grid-row:1/5;min-width:0}
+  body[data-screen=end] #board{max-width:100%;width:100%;grid-column:1;align-self:start}
+  body[data-screen=end] #warning:not([hidden]){grid-column:1}
 }
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#crew small{letter-spacing:0;text-transform:none;color:var(--amber);overflow-wrap:anywhere}
-:is(#calls,#guideCalls) button{font-size:13px;padding:3px 5px}
-/* On a guided fire a favour is called where Skip was, beside the advice. */
-#game #guideCalls{flex:0 0 auto;margin:0}
-#guide #guideCalls button{width:92px;padding:3px 4px;flex:none}
-#guide:has(#guideCalls:not([hidden]))>#skip,#guide:has(#guideCalls button+button)>#prompt{display:none!important}
-#game.hasGuide :is(#calls,#bonuses){display:none!important}
-
 /* The same two light settings apply to the spoken lines and story pages. */
 body[data-look=dusk] :is(#reply,.story){background:#27263e;color:var(--paper);box-shadow:inset 0 0 0 1px #8983ac}
 body[data-look=dusk] #reply #reason{color:var(--foam)}
 body[data-look=dusk] #reply[data-kind=refused] #reason{color:#ffba99}
-#reply:is([data-kind=beat],[data-kind=neutral]){padding:6px 9px}
-#voice span{display:inline-flex;align-items:center;gap:4px;margin-right:6px;font:700 14px/1.15 system-ui,sans-serif}
-#voice span .portrait{position:static;width:24px;height:24px}
-/* Three or four news lines must fit the fixed box. */
-#voice:has(>span:nth-child(3)){display:flex;flex-wrap:wrap;gap:0 8px}
-#voice:has(>span:nth-child(3))>span{margin:0;font-size:12px}
-#voice:has(>span:nth-child(3)) .portrait{width:20px;height:20px}
-#voice:has(>span:nth-child(4)) .portrait{width:15px;height:15px}
-#filmNews:not(:empty){color:var(--amber);font-size:14px;margin:4px 0}
-#game.hasFavour #calls{min-height:44px}
-#game.hasFavour #bonuses{min-height:1.25em}
-#bonuses:not(:empty),#game.hasFavour #bonuses{margin-top:7px}
-
-/* Nothing the player taps may move during a fire. Text slots have a fixed
-   height for two wrapped lines at 360px and scroll if a line runs longer.
-   Rows that come and go keep their space for the whole fire. */
-#game.hasGuide #guide[hidden],#game.hasJobs #jobs[hidden],#game.hasFavour:not(.hasGuide) #calls[hidden]{display:flex!important;visibility:hidden}
-#game.hasJobs #jobs{min-height:44px}
 /* The heading takes focus. Outline its words, not the whole row. */
 #end #outcome{width:fit-content;margin-inline:auto}
 
-/* Rest, Send and what they would do stay on screen. The bar keeps its place
-   in the page, so scrolling to the end shows everything above it. */
-#bar{position:sticky;bottom:0;z-index:2;margin:0 -10px;padding:1px 10px max(6px,env(safe-area-inset-bottom));background:#0d212b}
+/* The fire. One grid for the whole screen: the header, the goals, the map, who
+   will help, then Send. Each fire picks its rows once (main.js, orders) and a
+   row keeps its height, so nothing the player taps moves. The map takes the
+   height the rows leave, up to the width of the phone. Longer words scroll. */
+body[data-screen=game] main{
+  --gap:clamp(4px,1vh,9px);--goals:0px;--news:0px;--coach:0px;--jobs:0px;
+  --say:clamp(56px,8.6vh,72px);--card:clamp(64px,11.2vh,98px);--line:35px;
+  --rows:calc(44px + var(--goals) + var(--news) + var(--coach) + var(--jobs) + var(--say) + 2*var(--card) + var(--line) + 48px + 7*var(--gap) + 18px);
+  display:grid;min-height:100svh;padding-bottom:0;
+  grid-template-columns:auto minmax(0,1fr) 44px;
+  grid-template-rows:auto 44px var(--goals) auto var(--news) var(--coach) var(--jobs) calc(var(--say) + var(--gap)) auto 1fr;
+  column-gap:14px;align-items:start}
+body[data-screen=game] main:has(.hasGoals){--goals:32px}
+body[data-screen=game] main:has(.hasGuide){--coach:56px}
+body[data-screen=game] main:has(.hasNews){--news:36px}
+body[data-screen=game] main:has(.hasJobs){--jobs:calc(44px + var(--gap))}
+body[data-screen=game] main:has(.hasFilm){--coach:38px}
+body[data-screen=game] :is(#head,#head div,#game){display:contents!important}
+body[data-screen=game] main>:not(#head),#game>*{grid-column:1/-1;min-width:0}
+#warning{grid-row:1}
+
+/* Header: the turn leads, the readouts follow, Pause closes the line. */
+body[data-screen=game] :is(#eyebrow,#weather,#pause){grid-row:2;align-self:center}
+body[data-screen=game] #eyebrow{grid-column:1;font:800 18px/1 system-ui,sans-serif;letter-spacing:-.02em;text-transform:none;color:var(--paper);white-space:nowrap}
+body[data-screen=game] #weather{grid-column:2;padding:0;justify-content:flex-start;align-items:flex-start;gap:0 16px;line-height:15px}
+body[data-screen=game] #weather b{text-align:left;white-space:nowrap}
+body[data-screen=game] #weather small{font-size:12px;font-weight:600;opacity:.85}
+body[data-screen=game] :is(#wind,#lost) .value{display:block}
+#water .spent{background:currentColor;opacity:.4}
+#water .filling{border-style:dashed}
+body[data-screen=game] #water{order:-1}
+body[data-screen=game] #water span:not(.value){justify-content:flex-start;gap:1.5px;margin-top:4px}
+body[data-screen=game] #water i{width:7.5px}
+#water .value{display:inline}
+body[data-screen=game] #pause{grid-column:3;width:44px;padding:0;font-size:0;border:0;background:none;box-shadow:none}
+body[data-screen=game] #pause::before{content:'';display:block;width:14px;height:16px;margin:auto;border:solid var(--paper);border-width:0 5px}
+
+/* The task lies along the foot of the map until the first order. */
+body[data-screen=game] #title{grid-row:4;grid-column:1/-1;align-self:end;justify-self:center;z-index:1;margin-bottom:6px;padding:4px 10px;border-radius:9px;background:#10242fe8;font:700 13px/1.2 system-ui,sans-serif;letter-spacing:0;white-space:nowrap}
+body[data-screen=game] #board{grid-row:4;justify-self:center;width:min(100%,max(210px,1.5*(100svh - var(--rows))));margin-bottom:var(--gap);border-radius:16px}
+
+/* Goals and, on the first fire, the one new sentence. */
+#aims{grid-row:3;display:flex;justify-content:center;gap:6px;height:26px}
+#aims button{position:relative;min-height:0;height:26px;padding:0 9px;border:0;border-radius:13px;background:#ffffff12;box-shadow:none;font-size:12.5px;font-weight:650;letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+#aims button::after{content:'';position:absolute;inset:-9px -3px}
+#aims [data-state=done]{color:var(--amber)}
+#aims [data-state=missed]{color:#bdd3db;background:none}
+.hasNews #aims{grid-row:5;height:34px;align-items:center;font-size:13px;line-height:16px;font-weight:600;text-align:center;color:var(--paper)}
+
+/* The guide. Before anyone has spoken it has their row too. */
+#guide{grid-row:6;display:flex;align-items:center;gap:4px;height:50px;padding:0 2px 0 12px;border-radius:12px;background:#0f4442;color:#d6fff4;font-size:14px;line-height:1.2}
+#prompt{flex:1;max-height:100%;overflow-y:auto;font-weight:700}
+.noNews #guide{grid-row:5/7;height:calc(var(--news) + 50px)}
+#game:has(#reply[hidden]) #guide{grid-row:6/9;height:calc(50px + var(--jobs) + var(--say) + 6px);font-size:16px}
+#game.noNews:has(#reply[hidden]) #guide{grid-row:5/9;height:calc(var(--news) + 50px + var(--jobs) + var(--say) + 6px)}
+#guide button{flex:none;font-size:13px;padding:4px 10px}
+#guide #skip{border:0;background:none;box-shadow:none;font-weight:550;color:#b5dcd6;text-decoration:underline;text-underline-offset:3px;max-width:86px}
+#guide #guideCalls{flex:none;margin:0;gap:4px}
+#guide #guideCalls button{width:92px;padding:3px 4px}
+#guide:has(#guideCalls:not([hidden]))>#skip,#guide:has(#guideCalls button+button)>#prompt{display:none!important}
+#game.hasGuide #calls{display:none!important}
+#filmNews{grid-row:6;height:34px;overflow-y:auto;color:var(--amber);font-size:13.5px;text-align:center}
+
+/* One control with a few jobs, not a row of buttons. */
+#jobs{grid-row:7;display:flex;height:44px;border-radius:12px;background:#0d212b}
+#jobs[hidden]{display:flex!important;visibility:hidden}
+#jobs button{flex:1;min-width:0;padding:0 4px;border:0;background:none;box-shadow:none;font-size:14px}
+#jobs button:disabled{color:#8fa9b2;font-weight:500}
+#jobs [aria-pressed=true]{background:#1f5a59}
+
+/* One voice at a time: who speaks, what they say and why. */
+#reply{grid-row:8;position:relative;display:flex;flex-direction:column;justify-content:safe center;height:var(--say);overflow-y:auto;padding:3px 10px 3px 64px;border-radius:14px;background:var(--paper);color:var(--ink);overflow-wrap:anywhere}
+#voice{font:700 15px/1.18 Georgia,serif}
+#voice>.portrait{position:absolute;left:9px;top:calc(50% - 23px);width:46px;height:46px}
+#reason{font-size:12.5px;line-height:1.2;font-weight:650;margin-top:2px;color:#13514f}
+#reason:empty{display:none}
+#reply[data-kind=refused] #reason{color:#902f26}
+#reply[data-kind=beat]{background:#ffdf96;padding:3px 10px}
+/* What happened last turn. Up to four lines share the same box. */
+[data-kind=beat] #voice{display:flex;flex-wrap:wrap;gap:1px 12px}
+#voice span{display:inline-flex;align-items:center;gap:5px;font:700 13.5px/1.15 system-ui,sans-serif}
+#voice span .portrait{width:24px;height:24px}
+#voice:has(>span:nth-child(3))>span{font-size:12px}
+#voice:has(>span:nth-child(3)) .portrait{width:17px;height:17px}
+#voice:has(>span:nth-child(4)) .portrait{width:14px;height:14px}
+/* A favour answers a no, beside the words it answers. */
+#calls{grid-row:8;justify-self:end;align-self:start;height:var(--say);display:flex;align-items:center;gap:4px;padding-right:7px;z-index:1}
+#calls button{width:86px;padding:3px 5px;font-size:12.5px;line-height:1.15;background:#7a4a12;border-color:#7a4a12;color:var(--paper);box-shadow:none}
+#game:not(.hasGuide):has(#calls button) #reply{padding-right:98px}
+#game:not(.hasGuide):has(#calls button+button) #reply{padding:3px 186px 3px 10px}
+#game:not(.hasGuide):has(#calls button+button) #voice{font-size:13px}
+#game:not(.hasGuide):has(#calls button+button) #voice .portrait{display:none}
+
+/* The people. The face and the answer lead, the numbers are small. */
+#crew{grid-row:9;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap) 6px}
+#crew button{position:relative;display:grid;grid-template:1fr auto auto 1fr/auto minmax(0,1fr);column-gap:6px;align-items:center;height:var(--card);min-width:0;padding:3px 5px 3px 7px;border:0;border-radius:14px;background:#1b3843;box-shadow:none;text-align:left;font-size:13px;line-height:1.15;letter-spacing:-.01em}
+#crew .portrait{grid-area:2/1;width:clamp(32px,5.2vh,44px);height:auto;aspect-ratio:1;border-radius:50%}
+#crew b{grid-area:2/2;align-self:start;font-size:15px;white-space:nowrap}
+#crew span{grid-area:2/2;align-self:end;font-size:12px;font-weight:550;color:#c9e3ea;white-space:nowrap;font-variant-numeric:tabular-nums}
+#crew em{grid-area:3/1/4/3;margin-top:4px;font-style:normal;text-align:center;white-space:nowrap;color:var(--red)}
+#crew .yes em{color:var(--foam)}
+#crew [aria-pressed=true]{background:#17595a;box-shadow:0 0 0 2px var(--foam)}
+#crew [aria-pressed=true] em{color:#ffd2bd}
+#crew [aria-pressed=true].yes em{color:#c4fff0}
+#crew small{position:absolute;top:-5px;right:7px;padding:1.5px 6px;border-radius:7px;font-size:11px;line-height:1.2;letter-spacing:0;text-transform:none;background:#5b3c12;color:#ffe2a1}
+#crew .favour+small{top:auto;bottom:-5px}
+#crew small.spare{background:#0c4b5c;color:#c5f4ff}
+#game[data-step=pick] #crew .yes{box-shadow:0 0 0 1.5px #88f2d6aa}
+#game[data-step=pick] #crew [aria-pressed=true]{box-shadow:0 0 0 2.5px var(--foam)}
+#game[data-step=read] #reply,#game[data-step=send] #send{outline:2px solid var(--foam);outline-offset:2px}
+
+/* What the order costs, then the two ways to end the turn. They stay on
+   screen when a small phone has to scroll. */
+#bar{grid-row:10;align-self:end;position:sticky;bottom:0;z-index:2;margin:0 -10px;padding:var(--gap) 10px max(8px,env(safe-area-inset-bottom))}
+#tip,#effect,#nextEmbers{display:flex;align-items:safe center;justify-content:center;height:var(--line);overflow-y:auto;font-size:13px;line-height:1.25;font-weight:600;text-align:center}
+#tip{color:var(--foam)}
+#nextEmbers{color:#c9e3ea}
+#effect:not([hidden],:empty)+#nextEmbers:not([hidden]){height:17px}
+#effect:not(:empty):has(+#nextEmbers:not([hidden])){height:18px}
+#effect:empty:has(+#nextEmbers:not([hidden])){display:none}
+#bar .row{margin-top:4px;gap:8px}
+#bar button{min-height:48px;padding:3px 8px;line-height:1.12}
+#fill{font-size:14px}
+#send{flex:1.9}
+#send:disabled{background:#33352f;border-color:#33352f;color:#ffe2a1;font-size:15px;font-weight:700}
 html:has(body[data-screen=game]){scroll-padding-bottom:112px}
-/* On a short phone the people come right under the map, so the bar covers
-   nobody. The roofs already mark embers and heat. The longer readouts follow
-   below. The first fire keeps its one new sentence at the top. */
-@media(max-height:835px) and (max-width:659px),(orientation:landscape) and (max-height:570px) and (max-width:950px){
-  body[data-screen=game] #title{font-size:15.5px;white-space:nowrap}
-  body[data-screen=game] #board{max-width:clamp(250px,36svh,320px)}
-  body[data-screen=game] #game{display:flex!important;flex-direction:column}
-  #game>*{flex:none}
-  #game>:is(#bonuses,#forecast),#game:not(.hasNews)>#aims{order:1}
-  #bar{order:2;padding-top:0}
-  #aims{margin:3px 0 0}
-  #guide{height:50px;margin:3px 0}
-  #prompt{font-size:12px}
-  #jobs{margin:3px 0}
-  #reply{height:72px;padding-block:4px}
-  #voice{font-size:14px}
-  #reason{font-size:12px}
-  #pick{margin:4px 0 3px}
-  #crew{gap:4px}
-  #crew button{padding:2px 1px;font-size:12px}
-  #crew b{font-size:13px}
-  #effect,#tip{margin:4px 0 0}
-  #send{min-height:44px}
+
+/* Side by side when the screen is wider than tall: the map on the left, the
+   people and Send on the right. */
+@media(orientation:landscape) and (min-width:660px){
+  body[data-screen=game] main{
+    --map:min(52vw,1.5*(100svh - 66px),600px);--say:clamp(52px,9vh,78px);--card:clamp(58px,12vh,104px);
+    max-width:1120px;grid-template-rows:auto 44px var(--news) var(--coach) var(--jobs) calc(var(--say) + var(--gap)) auto 1fr;
+    grid-template-columns:96px calc(var(--map) - 168px) 44px minmax(0,1fr)}
+  body[data-screen=game] main:has(.hasNews){--news:0px}
+  body[data-screen=game] :is(#board,#title){grid-column:1/4;grid-row:3/9;align-self:start}
+  body[data-screen=game] #board{width:var(--map)}
+  body[data-screen=game] #title{margin-top:calc(var(--map)/1.5 - 32px)}
+  body[data-screen=game] #game>*{grid-column:4}
+  #aims,.hasNews #aims{grid-row:2;align-self:center}
+  #guide,#filmNews,.noNews #guide{grid-row:4}
+  .noNews #guide{height:50px}
+  #jobs{grid-row:5}
+  #game:has(#reply[hidden]) #guide,#game.noNews:has(#reply[hidden]) #guide{grid-row:4/7;height:calc(50px + var(--say) + 6px)}
+  #reply,#calls{grid-row:6}
+  #crew{grid-row:7}
+  #bar{grid-row:8;margin:0;padding-inline:0;align-self:start}
 }
-/* A favour marked in each row of people makes them taller. The send button
-   says how many to pick, so the heading makes room for the favour button. */
-@media(max-height:680px) and (max-width:659px){
-  body[data-screen=game]:has(#game.hasJobs.hasFavour) #board{max-width:226px}
-  body[data-screen=game]:has(#game.hasJobs.hasFavour) #weather{padding-bottom:3px}
-  #game:is(.hasJobs.hasFavour,.hasNews.hasMarks) #pick{display:none}
-  body[data-screen=game]:has(#game.hasNews.hasMarks) #board{max-width:226px}
-}
-/* Fires with a row of jobs need the room on a taller phone too. */
-@media(min-height:836px) and (max-height:900px) and (max-width:659px){
-  body[data-screen=game]:has(#game.hasJobs) #board{max-width:280px}
-  #game.hasJobs #reply{height:76px;padding-block:4px}
-  #game.hasJobs #voice{font-size:15px}
-  #game.hasJobs #reason{font-size:12px}
-  #game.hasJobs #crew button{padding:3px 2px;font-size:13px}
-  #game.hasJobs #crew b{font-size:14px}
-  /* The favour button belongs with the people, above the bar. */
-  body[data-screen=game] #game.hasJobs.hasFavour{display:flex!important;flex-direction:column}
-  #game.hasJobs.hasFavour>*{flex:none}
-  #game.hasJobs.hasFavour>:is(#bonuses,#aims,#forecast){order:1}
-  #game.hasJobs.hasFavour #bar{order:2}
+@media(orientation:landscape) and (min-width:900px) and (min-height:600px){
+  body[data-screen=game] main{padding-top:24px}
 }

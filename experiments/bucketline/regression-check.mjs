@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { originModules } from './daily-check.mjs';
 import { run } from './measure-check.mjs';
-import { start, play, save, replay, score, gear } from './sim.js';
+import { start, play, save, replay, score, gear, losses } from './sim.js';
 import { available, restore } from './progress.js';
 import { villageState, prepared } from './community.js';
 import { campaign } from './campaign.js';
@@ -71,6 +71,14 @@ async function page(lang='en',legacy=false,auto=false,coordination={}) {
   return {get,click,labels,doc,notify:oldValue=>storage({key,oldValue,newValue:store.get(key)})};
 }
 
+// The header leads with the turn. Pause names the fire.
+function paused(p) {
+  p.click('pause');
+  assert.equal(p.get('thisFire').hidden,false);
+  const name=p.get('fireName').textContent;
+  p.click('return');
+  return name;
+}
 const read=d=>restore(d,{tool:'plain'},{tool:gear});
 const again=d=>read(JSON.parse(JSON.stringify(d)));
 const veteran={unlocked:5,seed:10};
@@ -105,7 +113,7 @@ for (const [id,index] of [['pasture',1],['oath',4]]) test(id+' keeps v1 resume a
   const legacy=saved().current;
   const back=await page();
   back.click('resume');
-  assert.ok(back.get('eyebrow').textContent.startsWith((index+1)+' · '));
+  assert.ok(paused(back).startsWith((index+1)+' · '));
   assert.deepEqual(replay(saved().campaignCurrent),expected);
   for (let i=0;i<14 && document.body.dataset.screen==='game';i++) back.click('fill');
   assert.equal(document.body.dataset.screen,'end');
@@ -114,10 +122,10 @@ for (const [id,index] of [['pasture',1],['oath',4]]) test(id+' keeps v1 resume a
   assert.deepEqual(saved().last,last);
   assert.equal(saved().campaignLast.fireId,id);
   back.click('review');
-  assert.ok(back.get('eyebrow').textContent.startsWith((index+1)+' · '));
+  assert.ok(paused(back).startsWith((index+1)+' · '));
   const menu=await page();
   menu.click('watchOld');
-  assert.ok(menu.get('eyebrow').textContent.startsWith(last.day));
+  assert.ok(paused(menu).startsWith(last.day));
   if (origin) {
     const old=await page('en',true);
     old.click('watch');
@@ -878,14 +886,21 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.equal(a.get('townGoals').hidden,false);
     assert.equal(a.get('townGoals').children.length,3);
     a.click('continue');
-    const s=replay(saved().campaignCurrent), rows=()=>a.get('aims').children.map(el=>el.textContent);
+    const s=replay(saved().campaignCurrent), rows=()=>a.get('aims').children.map(el=>el.textContent), whole=()=>a.get('aims').children.map(el=>el['aria-label']);
     assert.equal(s.fireId,'pasture');
-    assert.equal(rows().length,4);
-    assert.ok(rows().includes('☆ '+t.aimHeat+': '+fill(t.aimMax,{now:0,max:43})),rows().join());
+    assert.deepEqual(rows(),['☆ '+t.chipRescue,'☆ '+fill(t.chipTrust,{name:'Can',now:s.trust[1]}),'☆ '+fill(t.chipHeat,{now:0,n:43})]);
+    assert.ok(whole().includes('☆ '+t.aimHeat+': '+fill(t.aimMax,{now:0,max:43})),whole().join());
     a.click('fill');
     const next=play(s,[]);
     assert.ok(next.damage>0);
-    assert.ok(rows().includes('☆ '+t.aimHeat+': '+fill(t.aimMax,{now:next.damage,max:43})),rows().join());
+    assert.ok(whole().includes('☆ '+t.aimHeat+': '+fill(t.aimMax,{now:next.damage,max:43})),whole().join());
+    assert.ok(rows().includes('☆ '+fill(t.chipHeat,{now:next.damage,n:43})),rows().join());
+    // A tap on a goal opens Pause at the full sentences, each with its number.
+    a.get('aims').children[0].onclick();
+    assert.equal(a.doc.body.dataset.screen,'options');
+    for (const line of [fill(t.goalHeat,{n:43}),fill(t.aimMax,{now:next.damage,max:43}),fill(t.goalTrust,{name:'Can'}),'♥ '+next.trust[1]+'/3'])
+      assert.ok(all(a.get('progress')).includes(line),line);
+    a.click('return');
     // The village shows the board it will resume, the season has no goals.
     a.click('pause');
     a.click('leave');
@@ -898,14 +913,24 @@ for (const [lang,t] of Object.entries(tables)) {
     const s=reach('buckets',s=>s.turn>1 && !s.heat.some(h=>h>0 && h<11) && threatened(s)>=0,best);
     const a=await open(s,lang), n=s.sparks.slice(s.turn).filter(w=>w.length).length;
     assert.ok(n>0);
-    // The heading counts the turns to hold, so the row with the other count goes.
-    const row=new RegExp('^'+t.falls.replace('{n}','\\d+')+'$'), counts=p=>p.get('aims').children.some(el=>row.test(el.textContent));
+    // The heading counts the turns to hold. The count of ember falls is in Pause.
+    const counts=(p,n)=>{
+      assert.ok(!all(p.get('game')).includes(fill(t.falls,{n})));
+      p.click('pause');
+      const said=p.get('fireGoal').textContent.includes(fill(t.falls,{n}));
+      p.click('return');
+      return said;
+    };
     assert.match(a.get('title').textContent,/\d/);
-    assert.ok(!counts(a),a.get('aims').textContent);
-    // While a roof burns the heading has no count, so the row stays.
+    assert.ok(counts(a,n));
     const lit=reach('orchard',s=>s.turn>1 && s.heat.some(h=>h>0 && h<11) && s.sparks.slice(s.turn).some(w=>w.length),best);
     const b=await open(lit,lang);
-    assert.ok(counts(b));
+    assert.ok(counts(b,lit.sparks.slice(lit.turn).filter(w=>w.length).length));
+    // The task was said before the first order. Pause keeps it.
+    assert.equal(b.get('title').hidden,true);
+    b.click('pause');
+    assert.ok(b.get('fireGoal').textContent.startsWith(t.goal));
+    b.click('return');
     assert.doesNotMatch(b.get('title').textContent,/\d turn|\d tur /);
     assert.equal(a.get('effect').textContent,fill(t.prepare,{n,name:shownNames[threatened(s)]}));
   });
@@ -1003,13 +1028,17 @@ for (const [lang,t] of Object.entries(tables)) {
     a.click('review');
     short(a.get('eyebrow').textContent,'replayTurn');
   });
-  test(lang+' a used favour leaves words, not a gap, and a hot roof is described',async()=>{
+  test(lang+' a used favour leaves the card and is told in Pause, and a hot roof is described',async()=>{
     let s=start({fireId:'buckets',seed:1,prep:{...prepared(villageState(),1),favours:[0,1]}});
     const post=hottest(s), call=council(s,post).findIndex((r,i)=>s.favours.includes(i));
     s=play(s,[post,...[call,sites.find(j=>j!==call)].sort((x,y)=>x-y),'line',null,call]);
     const a=await open(s,lang);
-    const tags=texts(a.get('crew'+call));
-    assert.ok(tags.some(text=>text.startsWith(t.favourUsed)),tags.join());
+    const held=[0,1].find(i=>i!==call);
+    assert.ok(!texts(a.get('crew'+call)).includes(t.favourMark));
+    assert.ok(texts(a.get('crew'+held)).includes(t.favourMark));
+    a.click('pause');
+    assert.ok(a.get('helping').textContent.includes(shownNames[call]+': '+t.favourUsed),a.get('helping').textContent);
+    assert.ok(a.get('helping').textContent.includes(shownNames[held]+': '+t.favour));
     const hot=await open(reach('buckets',s=>s.heat.some(h=>h>=6 && h<11)),lang);
     const label=sites.map(i=>hot.get('roofs'+i)['aria-label']).find(text=>text.includes(t.danger));
     assert.ok(label);
@@ -1027,8 +1056,9 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.equal(council(s,0)[4].name,'Su');
     const a=await open(s,lang);
     a.click('roofs4');
-    const seen=[a.get('roofs4')['aria-label'],a.get('crew4')['aria-label'],...texts(a.get('roofs4')),...texts(a.get('crew4')),...texts(a.get('pick'))].join(' | ');
+    const seen=[a.get('roofs4')['aria-label'],a.get('crew4')['aria-label'],...texts(a.get('roofs4')),...texts(a.get('crew4')),a.get('send').textContent].join(' | ');
     assert.ok(seen.includes('Nur'));
+    assert.equal(a.get('send').textContent,fill(t.pickFor,{own:t.own4}));
     assert.doesNotMatch(seen,/\bSu\b/);
     a.click('pause');
     a.click('leave');
@@ -1267,10 +1297,9 @@ for (const [lang,t] of Object.entries(tables)) {
     const pick=p=>{ p.click('roofs'+move[0]); p.click('crew'+move[1]); assert.ok(!p.get('effect').textContent.includes(warning)); p.click('crew'+move[2]); };
     const a=await open(s,lang);
     pick(a);
-    // Second, after the well, so the two visible rows always show it.
-    const [well,second]=a.get('effect').textContent.split(' · ');
-    assert.ok(well.startsWith(t.water+' '),well);
-    assert.equal(second,warning);
+    // First, so the visible rows always show it. The well's change is in the header.
+    assert.equal(a.get('effect').textContent.split(' · ')[0],warning);
+    assert.ok(all(a.get('water')).includes(s.water+'→'+play(s,move).water),all(a.get('water')));
     a.click('send');
     while (a.doc.body.dataset.screen==='game') a.click('fill');
     const row=a.get('changes').children.map(all).find(line=>line.includes(t.hitCollapse) && line.includes(shownNames[move[1]]));
@@ -1444,7 +1473,8 @@ for (const [lang,t] of Object.entries(tables)) test(lang+' the closeness warning
     if (daily) a.click('daily');
     a.click('resume');
     a.click('roofs'+at); a.click('crew'+i); a.click('crew'+j);
-    assert.ok(a.get('effect').textContent);
+    // A full order is on screen: the well shows what it leaves.
+    assert.match(all(a.get('water')),/\d→\d/);
     assert.ok(!a.get('effect').textContent.includes(fill(t.tires,{name:''}).trim()));
   };
   const day=new Date().toISOString().slice(0,10);
@@ -1508,7 +1538,10 @@ import { earned } from './campaign.js';
 
 const first=(n,more={})=>start({fireId:'buckets',seed:n,prep:prepared(villageState(),n),...more});
 const orders={rest:()=>[],careless:s=>choose(s,'careless'),careful:s=>choose(s,'careful')};
-const waits=p=>[p.get('wind').dataset.wait==='true',p.get('lost').dataset.wait==='true',p.get('forecast').dataset.wait==='true',
+// Homes lost show once a home is gone or would fall this turn without help.
+const atRisk=s=>losses(s)>0 || play(s,[]).heat.includes(11);
+const now=()=>replay(saved().campaignCurrent ?? saved().dailyCurrent);
+const waits=p=>[p.get('wind').dataset.wait==='true',p.get('lost').dataset.wait==='true',p.get('nextEmbers').dataset.wait==='true',
   !all(p.get('crew0')).includes('⚡'),!all(p.get('crew0')).includes('♥')];
 
 test('the first fire never hides a readout that bears on the next order',()=>{
@@ -1541,7 +1574,7 @@ for (const [lang,t] of Object.entries(tables)) {
     for (const [i] of [...s.sparks[0],...s.sparks[1]]) assert.ok(all(a.get('roofs'+i)).includes('+'));
     for (const i of sites) assert.ok(!a.get('crew'+i)['aria-label'].includes(t.earnsTrust));
     a.click('roofs'+hottest(s));
-    assert.equal(a.get('forecast').dataset.wait,'false');
+    assert.equal(a.get('nextEmbers').dataset.wait,'false');
     assert.equal(all(a.get('aims')),t.newEmbers);
     const news=new Set();
     while (!s.outcome) {
@@ -1564,15 +1597,15 @@ for (const [lang,t] of Object.entries(tables)) {
     const c=await page(lang);
     c.click('play');
     c.click('skip');
-    assert.deepEqual(waits(c),[false,false,false,false,false]);
-    assert.ok(all(c.get('aims')).includes(t.aimHeat));
+    assert.deepEqual(waits(c),[false,!atRisk(now()),false,false,false]);
+    assert.ok(c.get('aims').children.some(el=>el['aria-label'].includes(t.aimHeat)));
     // Dailies, later fires and older saves were never calm.
     for (const [data,id] of [[veteran,'play'],[{},'daily'],[wins(1),'play']]) {
       seed(data);
       const p=await page(lang);
       p.click(id);
       if (p.doc.body.dataset.screen!=='game') p.click('play');
-      assert.deepEqual(waits(p),[false,false,false,false,false]);
+      assert.deepEqual(waits(p),[false,!atRisk(now()),false,false,false]);
     }
   });
   test(lang+' a daily, opened or played, leaves the guide on the first campaign fire',async()=>{
@@ -1841,7 +1874,8 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.equal(a.get('tip').hidden,false);
     assert.equal(a.get('effect').hidden,true);
     assert.equal(rows(a).length,1);
-    assert.ok(rows(a)[0].includes(fill(t.aimRescue,{own})));
+    assert.equal(rows(a)[0],'☆ '+t.chipRescue);
+    assert.ok(a.get('aims').children[0]['aria-label'].includes(fill(t.aimRescue,{own})));
     // The wind and the energy bear on the first order. A fallen home does not.
     // Trust shows beside a favour that can be called.
     assert.deepEqual(waits(a),[false,true,false,false,!stages(s,true).shown.has('trust')]);
@@ -1866,8 +1900,8 @@ for (const [lang,t] of Object.entries(tables)) {
       assert.deepEqual([rows(b),waits(b),b.get('tip').textContent,b.get('prompt').textContent],[rows(a),waits(a),text,a.get('prompt').textContent]);
     }
     assert.ok(told.has(t.newSpread));
-    // The goat and the embers left. The other goals come with the result.
-    assert.ok(before<=2);
+    // The goat alone. The other goals come with the result.
+    assert.equal(before,1);
     const result=all(a.get('results')), got=earned(s);
     assert.ok(result.includes(got.length+'/3'));
     if (!got.includes('heat:43')) assert.ok(result.includes(t.another) && result.includes(fill(t.missHeat,{now:s.damage,n:43})),result);
@@ -1879,17 +1913,17 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.equal(replay(saved().campaignCurrent).fireId,'orchard');
     assert.equal(a.get('guide').hidden,true);
     assert.equal(a.get('tip').textContent,t.shedTip);
-    assert.deepEqual(waits(a),[false,false,false,false,false]);
+    assert.deepEqual(waits(a),[false,!atRisk(now()),false,false,false]);
 
     seed(learner(2));
     const c=await page(lang);
     c.click('play');
     c.click('skip');
-    assert.deepEqual(waits(c),[false,false,false,false,false]);
-    assert.equal(rows(c).length,4);
+    assert.deepEqual(waits(c),[false,!atRisk(now()),false,false,false]);
+    assert.equal(rows(c).length,3);
     const d=await page(lang);
     d.click('resume');
-    assert.equal(rows(d).length,4);
+    assert.equal(rows(d).length,3);
     assert.equal(d.get('guide').hidden,true);
     // Someone who skipped fire 1, or never had this build's first fire, is not taught.
     for (const more of [{guidance:{step:'done'}},{paced:undefined},{guidance:undefined}]) {
@@ -1897,7 +1931,7 @@ for (const [lang,t] of Object.entries(tables)) {
       const p=await page(lang);
       p.click('play');
       assert.equal(p.get('guide').hidden,true);
-      assert.equal(rows(p).length,4);
+      assert.equal(rows(p).length,3);
     }
   });
   test(lang+' the village after the first fire keeps the guide for fire 2',async()=>{
@@ -1928,7 +1962,7 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.ok(a.get('effect').textContent.includes(line));
     a.click('send');
     // The fire is out and the goat was not freed. Embers can still give a chance.
-    assert.ok(a.get('aims').children.some(el=>el.textContent==='☆ '+fill(t.aimRescue,{own})+': '+t.aimGoatOut));
+    assert.ok(a.get('aims').children.some(el=>el['aria-label']==='☆ '+fill(t.aimRescue,{own})+': '+t.aimGoatOut));
     a.click('pause');
     assert.ok(all(a.get('progress')).includes(fill(t.goalRescue,{own})));
     // While the house burns the owner goes, whatever roof is chosen.
@@ -2250,7 +2284,7 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.ok(all(a.get('continue')).includes(fill(t['unspent.one'],{n:1})+' '+t.unspentWork));
   });
   test(lang+' each job keeps its place for the whole fire, and a firebreak carries no ember mark',async()=>{
-    let gaps=0;
+    let gaps=0, marked=0;
     for (const m of campaign.filter(m=>m.rules.some(r=>r!=='goat'))) {
       let s=start({fireId:m.id,seed:2}), ids;
       for (;!s.outcome;s=play(s,choose(s))) {
@@ -2264,8 +2298,10 @@ for (const [lang,t] of Object.entries(tables)) {
         }
         assert.ok(jobsAt(s,post).every(key=>a.get('jobs').children.some(b=>b.textContent===label(say,'ask',key))));
         if (s.gap>=0) {
-          assert.doesNotMatch(all(a.get('roofs'+s.gap)),/[✦◇]/);
-          assert.ok(!texts(a.get('forecast'))[0].includes(shownNames[s.gap]+' +'));
+          const marks=new RegExp([t.markNow,t.markNext].map(text=>text.split('+')[0]+'\\+\\d').join('|'));
+          assert.doesNotMatch(all(a.get('roofs'+s.gap)),marks);
+          for (const i of sites) if (i!==s.gap && s.heat[i]!==11 && [0,1].some(k=>s.sparks[s.turn+k]?.some(([j])=>j===i))) { assert.match(all(a.get('roofs'+i)),marks); marked++; }
+          assert.ok(!a.get('nextEmbers').textContent.includes(shownNames[s.gap]));
           gaps++;
         }
         // Another roof always starts at the first job.
@@ -2279,14 +2315,17 @@ for (const [lang,t] of Object.entries(tables)) {
         }
       }
     }
-    assert.ok(gaps>3);
+    assert.ok(gaps>3 && marked>3);
   });
   test(lang+' a roof and a person in one line are told apart',async()=>{
     const s=[[5,4,5],[0,1,3],[2,2,5],[0,0,1],[3,2,3],[4,3,4]].reduce(play,start({fireId:'buckets',seed:42}));
     const a=await open(s,lang);
     if (a.get('roofs1')['aria-pressed']!=='true') a.click('roofs1');
     a.click('crew0'); a.click('crew1');
-    assert.ok(a.get('effect').textContent.includes(fill(t.roofCool,{own:t.own1,n:2})),a.get('effect').textContent);
+    // The person has a card. The roof has its own arrow.
+    const next=play(s,[1,0,1]);
+    assert.ok(dispatch(s,[1,0,1],council(s,1)).cool[1]===2 && next.heat[1]!==s.heat[1]);
+    assert.ok(all(a.get('roofs1')).includes(s.heat[1]+'→'+next.heat[1]),all(a.get('roofs1')));
   });
 }
 
@@ -2429,13 +2468,13 @@ test('praise names what the pair does, and every other pair is led to a praised 
 });
 
 for (const [lang,t] of Object.entries(tables)) test(lang+' the most urgent words come first where a phone cuts the end',async()=>{
-  // Above Send: a promise, then the well, then the rest.
+  // Above Send: a promise, then the rest. The well's change is in the header.
   const oath=start({fireId:'oath',seed:3}), a=await open(oath,lang);
   a.click('askpromise');
   a.click('crew0'); a.click('crew5');
-  const [first,second]=a.get('effect').textContent.split(' · ');
+  const [first]=a.get('effect').textContent.split(' · ');
   assert.ok([...shownNames.map(name=>fill(t.owes,{name})),t.noDeal,t.willBreak].includes(first),first);
-  assert.ok(second.startsWith(t.water+' '),second);
+  assert.match(all(a.get('water')),/^[^\d]*\d+→\d+/);
   // The mark of a hot roof stands beside its name.
   const hot=reach('orchard',s=>s.heat.some(h=>h>=6 && h<11));
   const b=await open(hot,lang);
@@ -2481,9 +2520,9 @@ for (const [lang,t] of Object.entries(tables)) test(lang+' the hearts of fire 2 
     const a=await page(lang);
     a.click('play');
     const s=replay(saved().campaignCurrent), post=firstRoof(s,true), asked=council(s,post);
-    if (!stages(s,true).shown.has('trust')) { assert.equal(waits(a)[4],true); assert.ok(!all(a.get('pick')).includes('♥')); kept++; }
+    if (!stages(s,true).shown.has('trust')) { assert.equal(waits(a)[4],true); assert.ok(sites.every(i=>!all(a.get('crew'+i)).includes('♥'))); kept++; }
     const who=sites.find(i=>asked[i].reason==='norm:risk');
-    if (who!==undefined) { tapped(a,who); assert.equal(waits(a)[4],false); assert.ok(all(a.get('pick')).includes(t.statTrust)); risk++; }
+    if (who!==undefined) { tapped(a,who); assert.equal(waits(a)[4],false); assert.ok(all(a.get('crew'+who)).includes('♥ '+s.trust[who])); a.click('pause'); assert.match(a.get('keys').textContent,/♥ (is trust|güven)/); a.click('return'); risk++; }
     for (const i of favours) {
       tapped(a,i);
       if (asked[i].action===asked[i].plan) continue;

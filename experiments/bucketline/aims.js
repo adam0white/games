@@ -124,6 +124,10 @@ export function aims(t,s) {
       case 'trip': missed=!hit && !s.boat; value=t(hit?'aimDone':'aimOpen'); break;
     }
     if (missed && !['heat','fast'].includes(kind)) value=t('aimMissed');
-    return {goal,state:missed?'missed':done?'done':'open', text:(missed?'✕ ':done?'★ ':'☆ ')+label+': '+value};
+    const mark=missed?'✕ ':done?'★ ':'☆ ';
+    // The fire screen has room for the goal and its number. Pause has the rest.
+    const chip=mark+t('chip'+kind[0].toUpperCase()+kind.slice(1),{n,name:shown[n],
+      now:{heat:s.damage,trust:s.trust[n],spare:s.used,fast:s.turn+Number(!on)}[kind]});
+    return {goal,state:missed?'missed':done?'done':'open',text:mark+label+': '+value,chip,value};
   });
 }

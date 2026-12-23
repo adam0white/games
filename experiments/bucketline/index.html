@@ -53,9 +53,7 @@
     <p id="dailyRecord"></p>
   </section>
   <section id="game">
-    <div id="bonuses"></div>
     <div id="aims"></div>
-    <div id="forecast"></div>
     <div id="guide" hidden>
       <b id="prompt" role="status"></b>
       <button id="readAnswer" data-i18n="gotIt"></button>
@@ -65,26 +63,31 @@
     <div id="jobs"></div>
     <div id="filmNews"></div>
     <div id="reply" aria-live="polite" aria-atomic="true"><div id="voice"></div><div id="reason"></div></div>
-    <div id="pick"></div>
+    <div id="calls" hidden></div>
     <div id="crew"></div>
-    <div id="calls" class="row" hidden></div>
     <div id="bar">
     <div id="tip" role="status"></div>
     <div id="effect" role="status"></div>
+    <div id="nextEmbers"></div>
     <div class="row"><button id="fill" data-i18n="fill"></button><button id="send" class="primary"></button></div>
     <div class="row" id="film"><button id="back" data-i18n="back"></button><button id="advance" data-i18n="advance" class="primary"></button></div>
     </div>
   </section>
   <section id="options">
     <div class="row"><h2 data-i18n="options"></h2><button id="return" class="primary"></button></div>
+    <div id="thisFire"><b id="fireName"></b><p id="fireGoal"></p></div>
     <div id="progress"></div>
+    <div id="helping"></div>
     <div id="prefs"></div>
     <button id="music"></button>
     <div id="record"></div>
     <button id="leave" data-i18n="leave"></button>
-    <h2 data-i18n="rules"></h2>
-    <div id="special"></div>
-    <p id="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
+    <details id="how">
+      <summary data-i18n="rules"></summary>
+      <div id="special"></div>
+      <p id="keys"></p>
+      <p id="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
+    </details>
   </section>
   <section id="end">
     <h2 id="outcome" tabindex="-1"></h2>

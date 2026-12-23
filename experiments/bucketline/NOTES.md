@@ -3,6 +3,20 @@
 The owner finished all five original villages and said “It's fun. Let's push it through our full treatment so it's much more fun and the puzzles are ordered by difficulty and there are more gameplay elements and gamification and things to do besides the missions, etc. all that.”
 Round one ordered the fires. Round two adds a village and Dry season.
 
+## Calm fire screen · 2026-12-23
+
+The owner said “There are just too things going on on the screen. Declutter and dedupe.” Only the fire screen and Pause changed. Rules, boards, scores and saves are the same.
+
+- One fact has one place, and shows only where the player can act on it. Reading order: the map (what burns), the people (who will help), Send.
+- The header is one line: turn, well, wind, and homes lost once a home is gone or would fall this turn. A full order shows what it leaves in the well (`6→5`).
+- Pause took the fire’s number and place, the task, the ember falls left, the goals in full with their numbers, “Helping in this fire” (buildings, gear, drill, used favours) and the key for ⚡ and ♥. “How it works” is folded there.
+- Goals are chips. A tap opens Pause. Their labels carry the whole sentence for a screen reader.
+- Embers of this turn and the next are words on the roofs. `#nextEmbers` names a later wave only while no roof has a mark.
+- The effect line says only what the roofs, cards and well do not: promises, who tires or runs dry, a goat kept or freed, a failed trip, the shed’s cost.
+- Energy and trust are always on the card. Do not hide them behind a threshold.
+- Layout: `main` is one grid during a fire, and `#head` and `#game` are `display:contents`. `orders()` sets `hasGoals`, `hasJobs`, `hasGuide`, `hasNews` and `hasFilm` on `#game`; style.css turns them into row heights. The map takes the height the rows leave. Add a row there, not a breakpoint.
+- The speech box is hidden on a guided turn until the player taps. The guide fills its room, so nothing moves.
+
 ## Presentation · round three
 
 The six faces use fixed SVG parts. `moments.js` replays the saved orders for mood and dispatch events. A preview never changes a face. `words.js` pairs each line with HF’s actual offer and reason in English and Turkish.
@@ -44,15 +58,15 @@ Rules, boards, scores and balance are unchanged. The village used to show everyt
 
 ### Taste choices
 
-- Each job a fire has keeps its button and place all fire, disabled when it cannot be used. A firebreak shows no ember mark, because embers cannot land there. Recognise Ada by her flour cloth, Can by his cap, Ece by her frames, Ali by his knit hat, Nur by her sunflower and Cem by his neckerchief. Use 32 px on roofs, 56 in replies and 96 in profiles.
+- Each job a fire has keeps its button and place all fire, disabled when it cannot be used. A firebreak shows no ember mark, because embers cannot land there. Recognise Ada by her flour cloth, Can by his cap, Ece by her frames, Ali by his knit hat, Nur by her sunflower and Cem by his neckerchief. Use 32 px on roofs, 32 to 44 on cards, 46 in replies and 96 in profiles.
 
 ### Calm first fire · 2026-12-22
 
 Two new players named the first fire screen as the place to quit. Rules, boards, scores, balance and saves are unchanged.
 
-- `stages()` in guide.js decides what a paced, guided first fire shows. It replays the orders, so a reload keeps the stage and no field is saved. The ember marks are on the roofs from the start. The ember line comes with the first roof tapped, or at once if one lands this turn. Lost, spread, trust and energy each come before they can change an order. regression-check.mjs proves that on 60 boards with three policies. One sentence a turn, in the goal rows. The first win lists only earned goals, with no count. Skip shows everything.
-- Only the guide reads `advice()`. Later fires and dailies open on the hottest roof, else the next one embers threaten (`firstRoof`), so the planner’s choice stays hidden. `wetBy()` tries every job and favour before anything says nobody can wet a roof. With every fire out the heading counts the turns, so the row that counts ember turns goes.
-- `#bar` is sticky and holds the effect line, Rest and Send. Under 836 px tall the readouts move below the people, so the bar covers nobody. Favour fires with jobs do the same up to 900 px, so the call button is clear too. The readouts can sit under the bar until scrolled.
+- `stages()` in guide.js decides what a paced, guided first fire shows. It replays the orders, so a reload keeps the stage and no field is saved. The ember marks are on the roofs from the start. Lost, spread, trust and energy each come before they can change an order. regression-check.mjs proves that on 60 boards with three policies. One sentence a turn, under the map. The first win lists only earned goals, with no count. Skip shows everything.
+- Only the guide reads `advice()`. Later fires and dailies open on the hottest roof, else the next one embers threaten (`firstRoof`), so the planner’s choice stays hidden. `wetBy()` tries every job and favour before anything says nobody can wet a roof. With every fire out the heading counts the turns.
+- `#bar` is sticky and holds the effect line, Rest and Send.
 - A badge opens the Ledger before win 3. Opening it stores only `seen`. Its closeness goal, the closeness rows and the order warning wait for win 4.
 - Trust looked as if a visit lowered it. The board seed draws 1 or 2 for each person at each fire. The village now says so. A called favour costs 1 in the fire and 1 more at the next start unless thanked.
 - Heat goals, careful wins that met them, seeds 1–200: buckets 99, pasture 184, pass 123, oath 166. Limits unchanged.
