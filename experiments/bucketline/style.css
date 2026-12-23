@@ -188,7 +188,7 @@ body[data-look=dusk] #reply[data-kind=refused] #reason{color:#ffba99}
    first words and Send. Longer words scroll. */
 body[data-screen=game] main{
   --gap:clamp(5px,1vh,10px);--goals:0px;--news:0px;--coach:0px;--jobs:0px;
-  --say:clamp(58px,8.6vh,74px);--line:34px;
+  --say:clamp(60px,8.6vh,74px);--call:clamp(72px,20vw,86px);--line:34px;
   --fixed:calc(63px + var(--goals) + var(--news) + var(--coach) + var(--jobs) + var(--say) + var(--line) + 48px + 4*var(--gap));
   --face:clamp(35px,33.3vw - 85px,56px);
   --width:min(100vw - 20px,500px);
@@ -275,11 +275,12 @@ body[data-screen=game] #board{grid-row:4;justify-self:center;width:min(100%,max(
 #voice:has(>span:nth-child(4)) .portrait{width:14px;height:14px}
 /* A favour answers a no, beside the words it answers. */
 #calls{grid-row:8;justify-self:end;align-self:start;height:var(--say);display:flex;align-items:center;gap:4px;padding-right:7px;z-index:1}
-#calls button{width:clamp(78px,22vw,86px);padding:3px 4px;font-size:12px;line-height:1.15;background:#7a4a12;border-color:#7a4a12;color:var(--paper);box-shadow:none}
-#game:not(.hasGuide):has(#calls button) #reply{padding-right:98px}
-@media(max-width:380px){#game:not(.hasGuide):has(#calls button) #voice{font-size:13px}}
-#game:not(.hasGuide):has(#calls button+button) #reply{padding:3px calc(2*clamp(78px,22vw,86px) + 14px) 3px 9px}
-#game:not(.hasGuide):has(#calls button+button) #voice{font-size:clamp(12px,3.4vw,13px)}
+#calls button{width:var(--call);padding:3px 2px;font-size:12px;line-height:1.15;background:#7a4a12;border-color:#7a4a12;color:var(--paper);box-shadow:none}
+/* Beside a favour the longest quote takes three lines, and its reason one. */
+#game:not(.hasGuide):has(#calls button) #reply{padding:2px calc(var(--call) + 12px) 2px 64px}
+#game:not(.hasGuide):has(#calls button) #voice{font-size:13px;line-height:1.12}
+@media(max-height:700px){#game:not(.hasGuide):has(#calls button) #voice{font-size:12px}}
+#game:not(.hasGuide):has(#calls button+button) #reply{padding:2px calc(2*var(--call) + 14px) 2px 9px}
 #game:not(.hasGuide):has(#calls button+button) #voice .portrait{display:none}
 
 /* The people. The face and the answer lead, the numbers are small. */
@@ -326,7 +327,7 @@ html:has(body[data-screen=game]){scroll-padding-bottom:112px}
   body[data-screen=game] main{
     --face:40px;--map:min(52vw,1.5*(100svh - 66px),600px);--say:clamp(60px,9vh,78px);--card:clamp(59px,14.5vh,110px);
     max-width:1120px;grid-template-rows:auto 44px var(--news) var(--coach) var(--jobs) calc(var(--say) + var(--gap)) auto 1fr;
-    grid-template-columns:106px calc(var(--map) - 174px) 44px minmax(0,1fr)}
+    grid-template-columns:112px calc(var(--map) - 180px) 44px minmax(0,1fr)}
   body[data-screen=game] main:has(.hasNews){--news:0px}
   body[data-screen=game] :is(#board,#title){grid-column:1/4;grid-row:3/9;align-self:start}
   body[data-screen=game] #board{width:var(--map)}
