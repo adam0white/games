@@ -194,7 +194,9 @@ const LESSONS = {
 const PIECE_TIPS = [[/[ab]/, 3, 'tipSwitch'], [/g/, 4, 'tipGate'], [/[123]/, 5, 'tipBeam'], [/m/, 6, 'tipMirror'], [/v/, 2, 'tipPlan'], [/w/, 1, 'tipWish']];
 const newPiece = room => PIECE_TIPS.find(([has, c]) => !solvedIn(c) && has.test(room.g))?.[2];
 const fails = new Map();      // how often each room was lost since the page opened
-const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '2/0': 'tipPlan', '3/0': 'tipSwitch', '3/2': 'tipTurn', '4/0': 'tipGate', '5/0': 'tipBeam', '6/0': 'tipMirror' };
+// After the second loss, these rooms name the one idea they ask for.
+const IDEAS = { '1e2c03q': 'ideaSulk', '12anqo9': 'ideaPay', jwymmh: 'ideaAlone', '1ytduug': 'ideaLead', '1n52wjf': 'ideaLamp', '65rxd1': 'ideaPlate', '1oe9fdd': 'ideaBeam', '1pnca28': 'ideaTrade', yp8ljd: 'ideaBoth', '4nr79p': 'ideaCross' };
+const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '1/2': 'tipTurn', '2/0': 'tipPlan', '3/0': 'tipSwitch', '3/2': 'tipTurn', '4/0': 'tipGate', '5/0': 'tipBeam', '6/0': 'tipMirror' };
 
 // The end card comes a second after the last move, so the doors can open. Undo, Restart, leaving or a new room calls it off.
 let ending = 0;
@@ -422,6 +424,7 @@ function sayLost(st) {
   draw(); if (news) pop($('lost'));
 }
 const often = () => !game.walk && fails.get(game.id) > 1;      // from the second time on, Hint is offered by name
+const helpLine = () => game.mode === 'rooms' && IDEAS[game.id] || 'hintOffer';
 function drawLost(st) {
   const lost = game.lost?.st === st ? game.lost : null; $('lost').hidden = !lost; $('pad').hidden = !!lost;
   if (!lost) return;
@@ -434,7 +437,7 @@ function goBack() {
   const g = game, n = g?.lost?.n; if (screen !== 'game' || !n || g.lost.st !== cur() || early()) return false;
   stopEnd(); g.trail.length -= n; g.undos += n; g.hint = g.ask = g.lost = null; if (g.walk) g.walk.candle -= n * g.walk.rules.undo;
   g.offer = often();
-  cue.back(n); rec?.event('back', { n, t: cur().t }); say(t(g.offer ? 'hintOffer' : 'takeBackSay'), 'tip'); draw('glide'); if (g.walk) watch();
+  cue.back(n); rec?.event('back', { n, t: cur().t }); say(t(g.offer ? helpLine() : 'takeBackSay'), 'tip'); draw('glide'); if (g.walk) watch();
   return true;
 }
 $('takeBack').onclick = () => { if (goBack()) $('board').focus({ preventScroll: true }); };
@@ -449,7 +452,7 @@ function undo() {
 function restart() {      // the same try: a hint still costs the moves star. "Try again" is a new one.
   if (!game || screen !== 'game' || game.mode === 'walk') return;
   if (cur().out === 'lost') { endLost(); return again(true); }
-  stopEnd(); game.trail.length = 1; game.hint = game.ask = game.lost = null; game.offer = often(); cue.undo(); rec?.event('restart', {}); say(game.offer ? t('hintOffer') : game.tip ? t(game.tip) : '', 'tip'); draw(true);
+  stopEnd(); game.trail.length = 1; game.hint = game.ask = game.lost = null; game.offer = often(); cue.undo(); rec?.event('restart', {}); say(game.offer ? t(helpLine()) : game.tip ? t(game.tip) : '', 'tip'); draw(true);
 }
 // Out of moves and leaving it so: the run ends here for the record.
 function endLost() { rec?.end('lost', { t: cur().t, stars: 0, pushes: pushes(game.trail), hinted: game.hinted, undos: game.undos, page: false }); }
@@ -594,7 +597,7 @@ function following() {
 }
 // sure: Restart after the last move, where a hint that was offered stays offered.
 function again(offer = false) { const g = game; begin({ mode: g.mode, room: g.room, id: g.id, c: g.c, i: g.i, day: g.day, look: g.look, label: g.label, tip: g.tip });
-  if (offer && often()) { game.offer = true; say(t('hintOffer'), 'tip'); draw(true); } }
+  if (offer && often()) { game.offer = true; say(t(helpLine()), 'tip'); draw(true); } }
 $('endMenu').onclick = menu;
 const dayCard = dayShare($('shareDay'), () => {
   const d = data.days[game?.day]; if (!d) return '';

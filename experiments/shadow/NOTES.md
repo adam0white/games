@@ -288,6 +288,25 @@ Key `shadow:run`: the Night walk in progress (above). Key `shadow:save` (v1): `r
 `pages{id:1}`, `walk`,
 `made`, `stickers`, `medals`, `draft`. Settings under `shadow:set:*`.
 
+## What a press costs, lost rooms and the menu (2026-12-23)
+
+A move that would cost trust (`costs` in `play.js`: she refuses the light) is marked before it is pressed: striped button with −♥, a cross on the
+square. The first press only asks: she shakes her head and says why, and nothing is counted, no candle burnt. The same direction pays after
+0.5 s; a sooner press starts the half second again, so a double tap never pays. Any other move clears the question. Buttons, keys and swipe share
+this. Setting `ask` (`shadow:set:ask`, default on).
+
+A lost room stays on screen with one sentence on what went wrong and "Take back N moves" (`takeBack` finds the smallest N with a way out).
+Being out of moves is such a loss and no longer opens an end card; the run ends as `lost` on Restart or on leaving, and Restart is then a new
+run for the moves star. The panel ignores presses for 350 ms. From the second loss Hint is offered by name, and the rooms in `IDEAS` name their idea.
+In the walk, taking back burns as much candle as that many Undos.
+
+Menu: Daily from 4 solved rooms, Night walk from 6, Build from 9, or as soon as a save shows it was used. These numbers and the 0.5 s are choices,
+not measured. New lab events: `ask`, `back`, `out`. Runs lost before and after 2026-12-23 are not comparable, since a lost room can be continued.
+
+Look: `models.js` builds furniture and figures, `title.js` the menu scene, `looks.js` the colours; everything that stands still is merged
+into a few meshes and the light pools are painted once a room (42 to 55 draw calls, up to 14,000 triangles). `check.mjs` does not test where
+the light is painted: look at a picture after changing it. Sounds are made in `sound.js`, never heard by anyone yet.
+
 ## Checked, and not
 
 Opened in Chromium at 360 by 660: menu, room list, room 1, six rooms from
