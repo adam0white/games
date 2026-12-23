@@ -114,7 +114,7 @@ const homesAtRisk=(s,preview)=>losses(s)>0 || !s.outcome && [play(s,[]),preview]
 function header(preview) {
   const s=state, live=screen==='game';
   // Pad with a figure space so turn 10 is no wider.
-  const now=s.turn+Number(!s.outcome), turn=t(film?'replayTurn':'turn',{n:now}).replaceAll(' ','\u00a0')+(now<10?'\u2007':'');
+  const now=s.turn+Number(!s.outcome), turn=t(film?'replayTurn':'turn',{n:String(now).padStart(2,'\u2007')}).replaceAll(' ','\u00a0');
   text('eyebrow',live?turn:fireTitle(s,film&&s.fireId)+' · '+turn);
   $('wind').dataset.wait=String(!shows('spread'));
   $('lost').dataset.wait=String(live && !(stage?shows('lost'):homesAtRisk(s,preview)));
@@ -434,8 +434,8 @@ function pause() {
   text('leave',t(film?'menu':'leave'));
   text('return',t(previous==='game'?'resume':'close'));
 }
-// Buildings, gear, the drill and what the evenings bought, also once used up.
-const helping=s=>[bonuses(t,s),...(s.prep?.favours??[]).filter(i=>!s.favours?.includes(i)).map(i=>names[i]+': '+t('favourUsed')),
+// Buildings, gear, the drill and used favours. A favour still held is on the card.
+const helping=s=>[bonuses(t,{...s,favours:[]}),...(s.prep?.favours??[]).filter(i=>!s.favours?.includes(i)).map(i=>names[i]+': '+t('favourUsed')),
   ...(s.prep?.restored??[]).map(i=>names[i]+': '+t('restored'))].filter(Boolean);
 function resume() {
   snd.release();

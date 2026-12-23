@@ -1019,7 +1019,7 @@ for (const [lang,t] of Object.entries(tables)) {
     a.click('switchMode');
     a.click('continue');
     const short=(text,key)=>{
-      const turn=fill(t[key],{n:1}).replaceAll(' ','\u00a0')+'\u2007';
+      const turn=fill(t[key],{n:'\u20071'}).replaceAll(' ','\u00a0');
       assert.ok(text.endsWith(turn),text);
       assert.ok(text.length<=30,text+' '+text.length);
     };
@@ -1038,7 +1038,7 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.ok(texts(a.get('crew'+held)).includes(t.favourMark));
     a.click('pause');
     assert.ok(a.get('helping').textContent.includes(shownNames[call]+': '+t.favourUsed),a.get('helping').textContent);
-    assert.ok(a.get('helping').textContent.includes(shownNames[held]+': '+t.favour));
+    assert.ok(!a.get('helping').textContent.includes(shownNames[held]));
     const hot=await open(reach('buckets',s=>s.heat.some(h=>h>=6 && h<11)),lang);
     const label=sites.map(i=>hot.get('roofs'+i)['aria-label']).find(text=>text.includes(t.danger));
     assert.ok(label);
