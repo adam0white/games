@@ -1998,6 +1998,9 @@ try {
       picture = cue(game);
       out.next = start(game, 5 + 1 / 60, picture);
       for (let i = 2; i <= 60; i++) out.settled = start(game, 5 + i / 60, picture);
+      // Reduced motion draws at one standing clock: the start must still follow.
+      Object.assign(game.sheep[9], { x: 150, y: 480 });
+      out.stands = start(game, 6, cue(game));
       const { createGame } = await import('/flock/sim.js'), first = createGame(1, 1), low = first.sheep.reduce((a, b) => b.y > a.y ? b : a);
       const opening = cue(first);
       out.first = { kind: opening.kind, from: opening.from, low: { x: low.x, y: low.y }, line: start(first, 2, opening, true) };
@@ -2009,6 +2012,7 @@ try {
     assert.deepEqual(seen.from, seen.line, 'and that is the start the scripted players read');
     assert.ok(seen.next.x < 125 && seen.next.x > 95, 'the start glides to a new rear sheep: ' + JSON.stringify(seen.next));
     assert.ok(near(seen.settled, { x: 260, y: 470 }, 1), 'and arrives within a second: ' + JSON.stringify(seen.settled));
+    assert.deepEqual(seen.stands, { x: 150, y: 480 }, 'with the clock standing (reduced motion) it is there at once');
     assert.equal(seen.first.kind, 'drag');
     assert.deepEqual([seen.first.from, seen.first.line], [seen.first.low, seen.first.low], 'evening 1: the same start');
   }));

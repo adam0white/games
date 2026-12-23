@@ -879,11 +879,12 @@ function wolf(ctx, animal, clock) {
 }
 
 // The dotted route starts at the rearmost sheep (teach.js `from`): the drive that works starts behind it. When another
-// sheep falls to the back the start glides there in about a third of a second instead of jumping. Drawing only.
+// sheep falls to the back the start glides there in about a third of a second instead of jumping (with reduced motion the clock
+// stands, and the start is simply there). Drawing only.
 let trail = null;
 function trailStart(game, from, clock) {
   const dt = clock - (trail?.clock ?? clock);
-  if (trail?.game !== game || dt < 0 || dt > .5) trail = { game, x: from.x, y: from.y };
+  if (trail?.game !== game || dt <= 0 || dt > .5) trail = { game, x: from.x, y: from.y };
   else {
     const k = 1 - Math.exp(-9 * dt);
     trail.x += (from.x - trail.x) * k;
