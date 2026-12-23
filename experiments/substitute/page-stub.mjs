@@ -1,4 +1,4 @@
-// A small stand-in for a browser, so page-check.mjs can run the real main.js in Node. It parses index.html,
+// A small stand-in for a browser, so page-check.mjs can run the real main.js in Node. It parses classic.html,
 // keeps focus, storage and events, and hands out frames one at a time. It has no layout and no WebGL.
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -81,12 +81,15 @@ function parse(html) {
   return root;
 }
 
+// Going to another page only notes where to.
+class Place extends URL { get href() { return super.href; } set href(to) { this.went = new URL(to, super.href).href; } }
 let loads = 0;
 // Opens the page. storage: a Map that outlives it. still: the system asks for reduced motion. view: false for no WebGL.
-export async function open({ query = '', storage = new Map(), still = false, view = true, day = '' } = {}) {
-  const root = parse(fs.readFileSync(new URL('index.html', here), 'utf8')), win = new Target(), draws = [], frames = [], sent = [];
+// file, entry, key: the page, its script and its save; coach-stub.mjs opens version 3's page with them.
+export async function open({ query = '', storage = new Map(), still = false, view = true, day = '', file = 'classic.html', entry = './main.js', key = 'substitute:club' } = {}) {
+  const root = parse(fs.readFileSync(new URL(file, here), 'utf8')), win = new Target(), draws = [], frames = [], sent = [];
   const doc = page = Object.assign(new Target(), { documentElement:root, head:root.querySelector('head'), body:root.querySelector('body'), hidden:false, visibilityState:'visible', focused:null, title:'',
-    createElement:tag => new Node(tag), getElementById:id => root.querySelector('#' + id), querySelector:s => root.querySelector(s), querySelectorAll:s => root.querySelectorAll(s) });
+    createElement:tag => new Node(tag), getElementById:id => { for (const n of root.walk()) if (n.id === id) return n; return null; }, querySelector:s => root.querySelector(s), querySelectorAll:s => root.querySelectorAll(s) });
   Object.defineProperty(doc, 'activeElement', { get:() => doc.focused?.isConnected && !doc.focused.disabled && !doc.focused.shut ? doc.focused : doc.body });
   const clock = { now:1000, date:day ? Date.parse(day) : Date.UTC(2027, 0, 2, 12) };
   const RealDate = open.Date ??= Date;
@@ -95,7 +98,7 @@ export async function open({ query = '', storage = new Map(), still = false, vie
   const session = new Map();
   const put = (k, v) => Object.defineProperty(globalThis, k, { value:v, configurable:true, writable:true });
   const env = { document:doc, window:globalThis, localStorage:store, sessionStorage:{ getItem:k => session.get(k) ?? null, setItem:(k, v) => session.set(k, v), removeItem:k => session.delete(k) },
-    location:new URL('http://localhost/substitute/' + query), history:{ replaceState() {}, length:1 }, navigator:{ language:'en', languages:['en'] }, Date:PageDate,
+    location:new Place('http://localhost/substitute/' + file + query), history:{ replaceState() {}, length:1 }, navigator:{ language:'en', languages:['en'] }, Date:PageDate,
     matchMedia:() => ({ matches:still, addEventListener() {} }), requestAnimationFrame:fn => frames.push(fn), scrollTo() {}, innerWidth:390, innerHeight:844,
     MutationObserver:class { observe() {} }, addEventListener:win.addEventListener.bind(win), removeEventListener:win.removeEventListener.bind(win),
     fetch:async (_, o) => { sent.push(o); return { status:200, json:async () => ({}) }; }, fakeView:view ? { draw:spec => draws.push(spec), at:() => [.5, .5] } : null,
@@ -103,14 +106,14 @@ export async function open({ query = '', storage = new Map(), still = false, vie
   for (const [k, v] of Object.entries(env)) put(k, v);
   const $ = id => doc.getElementById(id);
   const self = { $, doc, win, storage, draws, sent, clock,
-    save:() => JSON.parse(storage.get('substitute:club') || 'null'),
+    save:() => JSON.parse(storage.get(key) || 'null'),
     // One frame each 40 ms of page time.
     async frames(n = 1) { for (let i = 0; i < n; i++) { clock.now += 40; for (const fn of frames.splice(0)) fn(clock.now); await new Promise(r => setImmediate(r)); } },
     click(id) { const b = $(id); if (!b) throw Error('no #' + id); b.focus(); b.click(); },
     // Another tab wrote the save.
-    other(value) { storage.set('substitute:club', JSON.stringify(value)); win.dispatch('storage', { key:'substitute:club', newValue:JSON.stringify(value) }); },
+    other(value) { storage.set(key, JSON.stringify(value)); win.dispatch('storage', { key, newValue:JSON.stringify(value) }); },
     screen:() => doc.body.dataset.screen };
-  const ready = import('./main.js?page=' + ++loads);
+  const ready = import(entry + '?page=' + ++loads);
   if (query.includes('auto')) { let over = false; ready.then(() => { over = true; }, () => { over = true; }); while (!over) await self.frames(); }
   await ready;
   return self;

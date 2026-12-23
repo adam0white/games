@@ -1,11 +1,81 @@
 # The Substitute
 
+Version 3 (2026-12-23) is the game at `/substitute/`: a path of puzzles and matches, coached by touching the pitch. The
+first season (versions 1 and 2) is unchanged at `/substitute/classic.html`; its record is the second half of this file.
+The five players are Human Framework (HF) people in both.
+
+## Version 3: files
+
+| What | Files | Its own check |
+| --- | --- | --- |
+| Rules, people, answers, bots, solver | `v3.js` `v3-people.js` `v3-answers.js` `v3-bots.js` `v3-solve.js`, written up in `V3.md` | `v3-check.mjs`, `v3-play.mjs` |
+| Steps, who joins where, hearts between matches, your moment, the daily | `path.js` (pure) | `path-check.mjs` |
+| The pitch, every touch on it, sound, 3D | `touch.js` `touch.css` `touch-words.js` `v3-sound.js` `v3-stage.js` | none here |
+| Every other screen, the save, the record | `index.html` `coach.js` `coach.css` `coach-words.js` `coach-figures.js` `save.js` | `coach-check.mjs` (about 3 s) |
+
+- `coach-check.mjs` runs the real `coach.js`, `save.js`, `path.js` and rules in Node on `page-stub.mjs`, with a stand-in
+  for the pitch (`coach-stub.mjs`). It has no layout and no touches on the pitch. `page-check.mjs` does the same for
+  `main.js` and `classic.html`. `check.mjs` (nightly) runs both at its end; the checks of the rules and the path run alone.
+- `?auto=1` shows a match won by the careful coach, without sound, save or record, and sets `body[data-auto=won]`.
+  It opens the positions one after another. It does not press the pitch.
+
+## Version 3: how the page works
+
+- One button on top of the path always says the next thing. A new player is on the first puzzle after one press.
+- The people on the path are drawings (SVG, `coach-figures.js`), not a second 3D pitch: one 3D picture at a time on a
+  phone, and the path still shows without WebGL. The next person to join stands there with "joins here"; later ones are shapes.
+- The six chapters are always listed. The seventh ("Once more", twelve steps) is listed once it is open.
+- Before a match: the three who start (the last line-up is kept), who has to start, and one talk after a win.
+- A lost puzzle offers "Back one play" first. A hint comes after two failed tries, "Go on without it" after three.
+- A match not won may offer "Your moment". It waits on the path until it is solved, passed over or the match is won. Solving it gives one
+  heart to a player you choose, once for each match. `path.js` offers none when no position is hard enough.
+- The daily opens after chapter 2, for anybody with a save of the first season, and for anybody who comes by `?daily`.
+  Version 3's days start 2026-12-27. Until then the button goes to `classic.html`; `main.js` cannot open a mode by
+  address, so a line under the button says to press Daily there.
+- `?daily` shows the path with today's match marked. It does not start it: the recording notice has to be seen first.
+- Trophies: one for each opponent, one for all six again, and six more (`CUPS` in `save.js`; earned in `earned()` in `coach.js`).
+
+## Version 3: the save (`substitute:path`)
+
+- `{ v:1, p, open, over, moment, days, cups, lineup }`. `p` is `path.js` progress. `open` holds matches and puzzles in
+  progress by slot (`step:<id>`, `daily:<day>`, `moment`): the whole first state and every play since. A reload computes
+  the state from these with the same rules, so it is the same state.
+- Saved when Play is pressed, before the film. Orders given but not played are lost on a reload. The last play counts at once.
+- Two tabs: every change reads the key again first. A tab that is behind in the same match writes nothing and takes over
+  what the other tab played (`rev`). A second kick-off of the same step takes over the first one. A match finished in one tab does not come back in another (`over`).
+- When the device cannot write, the page says so, plays on, and joins its copy with the stored one at the next write.
+- A change to `v3.js` that changes results changes matches in progress. Give the state a new `v` then: `save.js` drops runs with another one.
+- `substitute:club` (first season) is read and never written: opponents beaten and trophies show under Squad, a star on
+  the path, and a match in progress there gets a button to `classic.html`.
+
+## Version 3: the record (lab slug `substitute`, version `5`)
+
+- Same privacy rules as before: nothing before the notice has been shown, nothing with recording off or in `?auto=1`, no
+  names or text typed by a player.
+- Start: `mode` (puzzle, match, moment, daily), `step` (or the day), `try`, `rules:3`, the first state. Events: `play`
+  (`calls` asked, `acts` done, events, goals, ms), `refused` (order and reason code), `read` (an explanation held open),
+  `order`, `change`, `back`, `skip`, `hint`, `skipped`, `talk`, `moment` (offered, solved, given). End: outcome, or `left`, `restart`.
+
+## Version 3: not verified
+
+- No person has played it yet. The checks and the careful bot say nothing about fun.
+- The Turkish has not been read by a native speaker.
+- Pictures were looked at in desktop Chromium at 360x640 and 390x780. No real phone, no Safari, no screen reader.
+- The record was decoded in Node. It was not followed to the live recorder.
+
+---
+
+# The first season (versions 1 and 2, `classic.html`)
+
+The record as it was. "The page" and `index.html` below mean `classic.html` with `main.js`. Its files stay as they are:
+`sim.js` `people.js` `bots.js` `answers.js` `pieces.js` `main.js` `pitch.js` `club.js` `words.js` `style.css` `sound.js` `build.mjs`.
+
 Coach three-a-side footballers who sometimes ignore your drawn play. The five players are Human Framework (HF) people
 who decide for themselves. Big-leap lane.
 
 ## Run
 
-- Page: `experiments/substitute/` (three.js from `../kitchen/vendor/r187`).
+- Page: `experiments/substitute/classic.html` (three.js from `../kitchen/vendor/r187`).
 - Gate: `node experiments/substitute/check.mjs` (30 s on a quiet desktop, 60 s on a busy one). It runs
   `pieces-check.mjs`, `season-check.mjs` and `page-check.mjs` (the real `main.js` on a stand-in browser: no layout, no picture); each also runs alone.
   `CHECK_ALL=1` checks every stored answer, all the other line-ups, blind scripts on all six sides and every
@@ -14,7 +84,7 @@ who decide for themselves. Big-leap lane.
   `answers.js` (HF's answers for every moment the check meets, asked live). A stale file fails the check.
 - `build.mjs win` lists candidates for "Win it back"; `win write` appended them once and now refuses. Rows in `pieces.js`
   never move or change: saves keep solved puzzles by number. All 24 are pinned by hashes.
-- `?auto=1` plays the first match through real clicks with the careful coach and sets `body[data-auto=won]`. It skips
+- `classic.html?auto=1` plays the first match through real clicks with the careful coach and sets `body[data-auto=won]`. It skips
   sound, saves and recording.
 - `club.js` (pure): the save, merging two tabs, the two puzzle lists, crediting a match, `carry()` (the one rule for
   hearts, grudges and traits between matches), the talk, the orders chosen for you, small timing rules.

@@ -447,4 +447,5 @@ console.log('\ndaily, 360 days of 2027, careful coach W/D/L by opponent: ' + day
   + ' moments, ' + compared + ' asked again live and equal' + (every === 1 ? '' : ' (CHECK_ALL=1 asks all)') + '.');
 console.log('orders chosen for you: ' + drawn + ' plays, none refused.');
 if (!building) await import('./page-check.mjs');
+if (!building) await import('./coach-check.mjs');      // version 3's page
 console.log('substitute check passed');

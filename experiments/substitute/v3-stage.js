@@ -171,7 +171,9 @@ function body({ us, look, job, skin, trim, coach }) {
 }
 const PARENT = { hips:'', spine:'hips', head:'spine', armL:'spine', foreL:'armL', armR:'spine', foreR:'armR', legL:'hips', shinL:'legL', legR:'hips', shinR:'legR', tail:'head', brows:'head', mouth:'head', eyes:'head' };
 
-export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
+export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {} } = {}) {
+  // cue(name, side) is called at the moment a film touches the ball or a man: 'run', 'pass', 'shot', 'tackle', 'cut', 'shield', 'save', 'net', 'no'. A film cut short stays silent.
+  let mute = false; const tell = (name, side) => { if (!mute) cue(name, side); };
   const gl = canvas.getContext('webgl2', { antialias:true, alpha:false, powerPreference:'high-performance' });
   if (!gl) return null;
   const R = new T.WebGLRenderer({ canvas, context:gl, antialias:true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(17, 1, 5, 90);
@@ -534,11 +536,11 @@ export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
     return { d:.8, start() { ball.owner = g.id; }, tick(u, dt) {
       const k = u < .45 ? .5 * ease(part(u, 0, .45)) : .5 * (1 - out(part(u, .45, 1))), q = Math.sin(part(u, .25, .75) * Math.PI) * .2; g.x = b[0] - dx * k; g.z = b[1] - dz * k; f.x = a[0] + dx * q; f.z = a[1] + dz * q; f.dir = Math.atan2(dx, dz); g.dir = Math.atan2(-dx, -dz);
       if (u < .42) { g.run = .9; g.ph += dt * 15; } else keys(g, u, [[.42, null], [.55, TRIP], [.75, TRIP], [1, null]]); keys(f, u, [[0, null], [.42, LUNGE], [.6, LUNGE], [1, null]]);
-      if (u > .45) { if (!hit) { hit = true; puff(b[0] - dx * .5, b[1] - dz * .5, 8); own(f.id); } fly([from[0] - dx * .5, from[1] - dz * .5, 0], [...to, 0], out(part(u, .45, .85)), .5); }
+      if (u > .45) { if (!hit) { hit = true; tell('tackle', f.side); puff(b[0] - dx * .5, b[1] - dz * .5, 8); own(f.id); } fly([from[0] - dx * .5, from[1] - dz * .5, 0], [...to, 0], out(part(u, .45, .85)), .5); }
     }, end() { f.dir = g.dir = null; own(f.id); } };
   };
   const CLIP = {
-    move(s) { const f = people.get(s.id), a = centre(f.sq), b = centre(s.to); f.sq = s.to; return { d:.56 + (Math.hypot(a[0] - b[0], a[1] - b[1]) > 3 ? .2 : 0), tick:(u, dt) => travel(f, a, b, u, dt), end() { f.dir = null; } }; },
+    move(s) { const f = people.get(s.id), a = centre(f.sq), b = centre(s.to); f.sq = s.to; return { d:.56 + (Math.hypot(a[0] - b[0], a[1] - b[1]) > 3 ? .2 : 0), start() { tell('run', f.side); }, tick:(u, dt) => travel(f, a, b, u, dt), end() { f.dir = null; } }; },
     stuck(s) { const f = people.get(s.id), a = centre(f.sq), b = centre(s.to), m = [mix(a[0], b[0], .3), mix(a[1], b[1], .3)]; return { d:.5, tick(u, dt) { u < .5 ? travel(f, a, m, u * 2, dt) : (f.x = mix(m[0], a[0], out(u * 2 - 1)), f.z = mix(m[1], a[1], out(u * 2 - 1)), f.dir = null); if (u > .45) act(f, NO, .8 * (1 - part(u, .85, 1))); }, end() { f.dir = null; } }; },
     tackle(s) {
       const f = people.get(s.id), g = people.get(s.on), a = centre(f.sq), b = centre(g.sq), c0 = s.back === undefined ? a : centre(s.back), dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, from = spotOf(g, b), to = spotOf(f, b); { const q = f.sq; if (!s.stay) { f.sq = g.sq; g.sq = s.back ?? q; } }
@@ -549,23 +551,23 @@ export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
         if (u < .3) f.run = Math.min(1, run * 3); else keys(f, u, [[.3, null], [.4, SLIDE], [.66, SLIDE], [.9, null], [1, null]]);
         if (u > .3 && u < .66 && !still && Math.random() < dt * 60) puff(f.x + dx / L * .5, f.z + dz / L * .5, 2, dx / L * 1.2, dz / L * 1.2);
         const q = part(u, .44, .98), e = ease(q); g.x = mix(b[0], c0[0], e) - nx * .62 * Math.sin(e * Math.PI); g.z = mix(b[1], c0[1], e) - nz * .62 * Math.sin(e * Math.PI); if (u > .42) keys(g, u, [[.42, null], [.54, TRIP], [.76, TRIP], [1, null]]);
-        if (u >= .44) { if (!hit) { hit = true; puff(from[0], from[1], 9); own(s.id); } fly([...from, 0], [...to, 0], out(part(u, .44, .86)), .75); }
+        if (u >= .44) { if (!hit) { hit = true; tell('tackle', f.side); puff(from[0], from[1], 9); own(s.id); } fly([...from, 0], [...to, 0], out(part(u, .44, .86)), .75); }
       }, end() { f.dir = null; own(s.id); } };
     },
     pass(s) {
       const f = people.get(s.id), g = people.get(s.to), a = centre(f.sq), b = centre(g.sq), from = spotOf(f, a), to = spotOf(g, b), L = Math.hypot(b[0] - a[0], b[1] - a[1]), high = s.over ? .55 + L * .16 : .12 + L * .075;
       return { d:.42 + L * .045, start() { trail.tint.set(f.side === 'us' ? '#fff2b0' : '#ffb3bb'); }, tick(u) {
         f.dir = Math.atan2(b[0] - a[0], b[1] - a[1]); keys(f, u, [[0, null], [.2, BACK], [.36, HIT], [.55, HIT], [.9, null], [1, null]]); g.dir = Math.atan2(a[0] - b[0], a[1] - b[1]);
-        if (u > .28) { const k = part(u, .28, .94); fly([...from, 0], [...to, 0], k, high); trail.on = k < 1; if (k > .7) act(g, LUNGE, ease(part(k, .7, .95)) * .6 * (1 - part(u, .95, 1))); if (!f.kicked) { f.kicked = true; puff(from[0], from[1], 3); } } else ball.owner = s.id;
+        if (u > .28) { const k = part(u, .28, .94); fly([...from, 0], [...to, 0], k, high); trail.on = k < 1; if (k > .7) act(g, LUNGE, ease(part(k, .7, .95)) * .6 * (1 - part(u, .95, 1))); if (!f.kicked) { f.kicked = true; tell('pass', f.side); puff(from[0], from[1], 3); } } else ball.owner = s.id;
       }, end() { f.dir = g.dir = null; f.kicked = false; own(s.to); } };
     },
     cut(s) {
       const f = people.get(s.id), g = people.get(s.by), to = people.get(s.to), a = centre(f.sq), b0 = centre(g.sq), b = centre(g.sq = s.at ?? g.sq), aimAt = to ? centre(to.sq) : b, from = spotOf(f, a), end = spotOf(g, b), L = Math.hypot(b[0] - a[0], b[1] - a[1]); let hit = false;
       return { d:.62 + L * .03, start() { trail.tint.set(f.side === 'us' ? '#fff2b0' : '#ffb3bb'); }, tick(u, dt) {
-        f.dir = Math.atan2(aimAt[0] - a[0], aimAt[1] - a[1]); keys(f, u, [[0, null], [.18, BACK], [.32, HIT], [.5, HIT], [.8, null], [1, null]]); g.dir = Math.atan2(a[0] - b[0], a[1] - b[1]);
+        f.dir = Math.atan2(aimAt[0] - a[0], aimAt[1] - a[1]); keys(f, u, [[0, null], [.18, BACK], [.32, HIT], [.5, HIT], [.8, null], [1, null]]); if (u > .26 && !f.kicked) { f.kicked = true; tell('pass', f.side); } g.dir = Math.atan2(a[0] - b[0], a[1] - b[1]);
         if (s.at !== undefined && b0 !== b && u < .62) travel(g, b0, b, part(u, .05, .58), dt, false); if (u > .4) { g.x = mix(b0[0], b[0], ease(part(u, .05, .58))); g.z = mix(b0[1], b[1], ease(part(u, .05, .58))); keys(g, u, [[.4, null], [.56, LUNGE], [.74, LUNGE], [1, null]]); }
-        const mid = [b[0] + Math.sin(g.dir) * .55, b[1] + Math.cos(g.dir) * .55]; if (u > .26) { const k = part(u, .26, .6), r = part(u, .6, 1); trail.on = k < 1; k < 1 ? fly([...from, 0], [...mid, .1], k, .1 + L * .05) : fly([...mid, .1], [...end, 0], out(r), .5); if (k >= 1 && !hit) { hit = true; puff(...mid, 7); own(g.id); } } else ball.owner = s.id;
-      }, end() { f.dir = g.dir = null; own(s.by); } };
+        const mid = [b[0] + Math.sin(g.dir) * .55, b[1] + Math.cos(g.dir) * .55]; if (u > .26) { const k = part(u, .26, .6), r = part(u, .6, 1); trail.on = k < 1; k < 1 ? fly([...from, 0], [...mid, .1], k, .1 + L * .05) : fly([...mid, .1], [...end, 0], out(r), .5); if (k >= 1 && !hit) { hit = true; tell('cut', g.side); puff(...mid, 7); own(g.id); } } else ball.owner = s.id;
+      }, end() { f.dir = g.dir = null; f.kicked = false; own(s.by); } };
     },
     shot(s, i, list) {
       const f = people.get(s.id), then = list[i + 1] || {}, us = f.side === 'us', a = centre(f.sq), e = us ? -1 : 1, from = spotOf(f, a), by = people.get(then.by), b0 = by && centre(by.sq), b = by ? centre(by.sq = then.at ?? by.sq) : [clamp(a[0], -2.75, 2.75) + (a[0] > 0 ? -.1 : .1), e * (EZ + .92)];
@@ -573,7 +575,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
       Object.assign(s, { end, from });
       return { d:.42 + L * .036, start() { trail.tint.set(us ? '#ffe14a' : '#ff6a78'); trail.heat = 1; }, tick(u) {
         f.dir = us ? Math.PI : 0; keys(f, u, [[0, null], [.26, BACK], [.4, HIT], [.8, HIT], [1, null]]); tense = 1; lens.want = [1.24, end[0] * .55, mix(from[1], end[1], .62)];
-        if (u > .34) { const k = part(u, .34, 1); fly([...from, 0], end, k, .16 + L * .03); ball.x += Math.sin(k * Math.PI) * curl; trail.on = true; if (!f.kicked) { f.kicked = true; puff(from[0], from[1], 7, 0, -e * 1.5); }
+        if (u > .34) { const k = part(u, .34, 1); fly([...from, 0], end, k, .16 + L * .03); ball.x += Math.sin(k * Math.PI) * curl; trail.on = true; if (!f.kicked) { f.kicked = true; tell('shot', f.side); puff(from[0], from[1], 7, 0, -e * 1.5); }
           if (saver) { const side = Math.sign(b[0] - centre(saver.sq)[0]) || 1, q = ease(part(k, .35, 1)); keys(saver, q, [[0, null], [1, REACH]]); saver.aim[N.roll] = -side * 1.25 * q; saver.aim[N.y] = .35 * Math.sin(q * Math.PI * .8); saver.x = centre(saver.sq)[0] + side * q * Math.min(.7, Math.abs(b[0] - centre(saver.sq)[0]) || .4); }
           if (by) { const q = ease(part(k, .4, 1)), w = ease(part(k, 0, .7)); by.x = mix(b0[0], b[0], w); by.z = mix(b0[1], b[1], w); keys(by, q, [[0, null], [1, by.role === 'keep' ? CATCH : WALL]]); }
         } else ball.owner = s.id;
@@ -582,7 +584,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
     goal(s, i, list) {
       const us = s.side ? s.side === 'us' : people.get(s.id).side === 'us', f = people.get(s.id), e = us ? -1 : 1, shot = list[i - 1]?.do === 'shot' ? list[i - 1] : null, end = shot?.end || [clamp(centre(f.sq)[0], -2.7, 2.7), e * (EZ + .92), .6], home = centre(f.sq);
       const mates = team(f.side).filter(g => g !== f), sad = team(us ? 'them' : 'us'), wing = home[0] > 0 ? -1 : 1, spot = [clamp(home[0] + wing * 1.1, -3, 3), clamp(home[1] - e * .3 + (us ? .9 : -.4), -4.6, 4.6)], saver = sad.find(g => g.role === 'keep');
-      return { d:2.05, start() { own(null); netT = { e, t:0, x:end[0], y:end[2], big:1 }; shake = 1; crowdJoy = us ? [1, 0] : [0, 1]; if (us) confetti(0, -EZ - .6, 110); puff(end[0], end[1], 4, 0, 0, '#ffffff'); }, tick(u, dt) {
+      return { d:2.05, start() { own(null); tell('net', f.side); netT = { e, t:0, x:end[0], y:end[2], big:1 }; shake = 1; crowdJoy = us ? [1, 0] : [0, 1]; if (us) confetti(0, -EZ - .6, 110); puff(end[0], end[1], 4, 0, 0, '#ffffff'); }, tick(u, dt) {
         tense = 0; const t = u * 2.05, d = part(t, 0, .22), fall = part(t, .16, .62); ball.free = true; ball.x = end[0]; ball.z = end[1] + e * .42 * Math.sin(Math.min(1, d) * Math.PI / 2) * (1 - fall) - e * fall * .1; ball.y = fall < 1 ? end[2] * (1 - fall * fall) : Math.abs(Math.sin((t - .62) * 9)) * .22 * Math.exp(-(t - .62) * 4);
         lens.want = t < .42 ? [1.24, end[0] * .55, end[1] * .62] : [1.34, spot[0] * .55, mix(spot[1], end[1], us ? .3 : .12)];
         const r = part(t, .3, .92); if (r > 0) { travel(f, home, spot, r, dt); if (r < 1 && f.look === 0) act(f, JOY[0], .9); if (r >= 1) { f.dir = us ? near(0, Math.atan2(-spot[0] * .2, 1)) : 0; f.run = 0; } } if (r >= 1) { act(f, us ? JOY[f.look] : JOY[4]); f.aim[N.y] = Math.abs(Math.sin((t - .92) * 8)) * .42; }
@@ -593,18 +595,18 @@ export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
     save(s, i, list) { return this.block(s, i, list); },
     block(s, i, list) {
       const g = people.get(s.by), shot = list[i - 1]?.do === 'shot' ? list[i - 1] : null, b = centre(g.sq), keeper = g.role === 'keep', at = shot?.end || [b[0], b[1] + .4, .5], end = spotOf(g, b);
-      return { d:.58, start() { puff(at[0], at[1], 5, 0, 0, '#ffffff'); own(s.by); shake = .35; }, tick(u) {
+      return { d:.58, start() { puff(at[0], at[1], 5, 0, 0, '#ffffff'); own(s.by); tell('save', g.side); shake = .35; }, tick(u) {
         if (keeper) { keys(g, u, [[0, CATCH], [.55, CATCH], [1, null]]); const y = u < .55 ? .62 : .62 * (1 - part(u, .55, .9) ** 2); fly([at[0], at[1], at[2]], [mix(b[0], end[0], part(u, .5, .9)), mix(b[1] + .42, end[1], part(u, .5, .9)), y], out(part(u, 0, .3)), 0); }
         else { keys(g, u, [[0, WALL], [.3, WALL], [.7, null], [1, null]]); fly(at, [...end, 0], out(part(u, 0, .95)), 1.05); }
         lens.want = [1.24, at[0] * .55, at[1] * .7]; tense = 1 - u;
       }, end() { own(s.by); tense = 0; } };
     },
-    shake(s) { const f = people.get(s.id); return { d:.7, tick(u) { const w = Math.min(1, u * 5, (1 - u) * 5); act(f, NO, w); f.aim[N.hy] = Math.sin(u * TAU * 2.5) * .6 * w; f.dir = f.side === 'us' ? .25 : null; }, end() { f.dir = null; } }; },
+    shake(s) { const f = people.get(s.id); return { d:.7, start() { tell('no', f.side); }, tick(u) { const w = Math.min(1, u * 5, (1 - u) * 5); act(f, NO, w); f.aim[N.hy] = Math.sin(u * TAU * 2.5) * .6 * w; f.dir = f.side === 'us' ? .25 : null; }, end() { f.dir = null; } }; },
     shield(s) {
       const f = people.get(s.id), g = people.get(s.from), a = centre(f.sq), b = g ? centre(g.sq) : [a[0], a[1] - 1], dx = a[0] - b[0], dz = a[1] - b[1]; let hit = false;
       return { d:.72, tick(u, dt) {
         keys(f, u, [[0, null], [.25, GUARD], [.75, GUARD], [1, null]]); f.dir = Math.atan2(dx, dz); f.x = a[0] + dx * .06 * Math.sin(part(u, .35, .8) * Math.PI); f.z = a[1] + dz * .06 * Math.sin(part(u, .35, .8) * Math.PI);
-        if (g) { const k = u < .4 ? .55 * ease(part(u, 0, .4)) : .55 * (1 - out(part(u, .4, .9))); g.x = b[0] + dx * k; g.z = b[1] + dz * k; g.dir = Math.atan2(dx, dz); if (u < .36) { g.run = .8; g.ph += dt * 14; } else keys(g, u, [[.36, null], [.46, RECOIL], [.68, RECOIL], [1, null]]); if (u > .38 && !hit) { hit = true; puff(b[0] + dx * .6, b[1] + dz * .6, 7); } }
+        if (g) { const k = u < .4 ? .55 * ease(part(u, 0, .4)) : .55 * (1 - out(part(u, .4, .9))); g.x = b[0] + dx * k; g.z = b[1] + dz * k; g.dir = Math.atan2(dx, dz); if (u < .36) { g.run = .8; g.ph += dt * 14; } else keys(g, u, [[.36, null], [.46, RECOIL], [.68, RECOIL], [1, null]]); if (u > .38 && !hit) { hit = true; tell('shield', f.side); puff(b[0] + dx * .6, b[1] + dz * .6, 7); } }
       }, end() { f.dir = null; if (g) g.dir = null; } };
     },
     change(s) {
@@ -636,7 +638,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
   const marksOff = () => { ink.begin(); ink.end(); for (const o of signs) o.visible = false; for (const o of ghosts.values()) unrig(o); ghosts.clear(); };
   function finish() {
     if (!cut) return; const c = cut; for (const f of people.values()) { f.aim ??= pose({}); }
-    for (const x of c.clips) run(x, 1, 0); cut = null; tense = 0; crowdJoy = [0, 0]; trail.on = false; trail.pts.length = 0; netT = null; nets[0].push.value = nets[1].push.value = 0; dust.list = []; paper.list = []; shake = 0; lens = { zoom:1, x:0, z:0, k:0 };
+    mute = true; for (const x of c.clips) run(x, 1, 0); mute = false; cut = null; tense = 0; crowdJoy = [0, 0]; trail.on = false; trail.pts.length = 0; netT = null; nets[0].push.value = nets[1].push.value = 0; dust.list = []; paper.list = []; shake = 0; lens = { zoom:1, x:0, z:0, k:0 };
     for (const f of people.values()) { f.run = 0; f.dir = null; f.kicked = false; f.snap = true; } if (!ball.owner && ball.free) ball.rest = [ball.x, ball.z];
     c.done(); wake(); if (still || manual) draw(0);
   }
@@ -685,10 +687,12 @@ export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
   }
 
   // ----- the page's questions -----
+  // Both answer for the resting camera: after a shot it is still on its way back while the page already draws its labels.
   const flat = new T.Plane(new T.Vector3(0, 1, 0), 0), ray = new T.Raycaster(), p2 = new T.Vector2(), hit = new T.Vector3();
   const css = (x, y, z) => { const p = ndc(x, y, z); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H]; };
-  function project(what, up = 0) { const f = people.get(what), [x, z] = f?.go ? [f.go.x, f.go.z] : where(what); return css(x, up === 'head' ? (f ? f.b.tall + .1 : 1.9) : up, z); }
+  function project(what, up = 0) { aim(); const f = people.get(what), [x, z] = f?.go ? [f.go.x, f.go.z] : where(what); return css(x, up === 'head' ? (f ? f.b.tall + .1 : 1.9) : up, z); }
   function pick(x, y) {
+    aim();
     let who = null, best = 1e9;
     for (const f of people.values()) { if (f.coach || !f.g.visible) continue; const [ax, ay] = css(f.x, .1, f.z), [bx, by] = css(f.x, f.b.tall * (f.seat >= 0 ? .75 : 1), f.z), t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1), d = Math.hypot(x - mix(ax, bx, t), y - mix(ay, by, t)); if (d < best && d < Math.max(22, W * .062)) { best = d; who = f; } }
     ray.setFromCamera(p2.set(x / W * 2 - 1, 1 - y / H * 2), cam); let ground = null, goal = null;
@@ -702,6 +706,6 @@ export function stage(canvas, { still = false, trim = 0, seed = 1 } = {}) {
     return { geometries:R.info.memory.geometries, textures:R.info.memory.textures };
   }
   resize();
-  return { resize, show, play, finish, project, pick, dispose, stats, step:draw,
+  return { resize, show, play, finish, calm(on) { still = on; wake(); }, project, pick, dispose, stats, step:draw,
     busy:() => Boolean(cut), where:() => Object.fromEntries([['ball', ball.owner], ...[...people.values()].filter(f => !f.coach).map(f => { const [x, z] = f.sq == null ? [f.x, f.z] : centre(f.sq); return [f.id, { sq:f.sq, off:Math.hypot(f.x - x, f.z - z) }]; })]) };
 }

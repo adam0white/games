@@ -8,7 +8,7 @@ import * as G from './v3.js';
 import { questions, live, letter, answer, table, REASONS } from './v3-people.js';
 import { TABLE } from './v3-answers.js';
 import { choose, look } from './v3-bots.js';
-import { least, solution } from './v3-solve.js';
+import { least, solution, matters } from './v3-solve.js';
 import { say, parse } from './v3-play.mjs';
 
 const ALL = process.env.CHECK_ALL === '1', copy = x => JSON.parse(JSON.stringify(x)), pc = (a, b) => Math.round(100 * a / Math.max(1, b));
@@ -131,7 +131,41 @@ assert.throws(() => G.next(G.start({}), ['pass9','hold','hold'])); assert.throws
 // The solver finds a two-play goal and shows it.
 { const s = place({ pos:[at(1,1), at(0,3), at(3,1)], opp:[at(1,4), at(2,4), at(3,4)], jobs:['mark','mark','keep'], hearts:[2,2,2,2,2] }), n = least(s, 3); assert.equal(n, 2); let t = s; for (const c of solution(s, n)) t = G.next(t, c); assert.equal(t.outcome, 'won'); }
 
+// The hint names orders that are on offer, are not refused in vain, and in a puzzle keep the goal within reach.
+for (let q = 0; q < 12; q++) { let s = G.start({ team:q % 6, seed:q }); for (let n = 0; n < 6 && !s.outcome; n++) {
+  const m = matters(freeze(s)), t = G.swap(s, m.sub); assert.ok(m.keys.length <= 2);
+  for (const { k, order, id, loss } of m.keys) { assert.equal(m.calls[k], order); assert.ok(G.orders(t, k).includes(order) && order !== 'hold'); assert.equal(t.on[k], id); assert.ok(loss >= 10); }
+  s = G.next(s, m.calls, m.sub); } }
+{ const s = place({ pos:[at(1,1), at(0,3), at(3,1)], opp:[at(1,4), at(2,4), at(3,4)], jobs:['mark','mark','keep'], hearts:[2,2,2,2,2] }); let m = matters(s); assert.equal(m.n, 2); assert.ok(m.keys.length);
+  const less = m.calls.slice(); less[m.keys[0].k] = 'hold'; if (m.keys[0].loss >= 1000) assert.notEqual(least(G.next(s, less), 1), 1);
+  m = matters(G.next(s, m.calls)); assert.equal(m.n, 1); assert.equal(m.keys.map(x => x.order).join(), 'shoot'); }
+
 clock('probes');
+// ----- no list of orders learned by heart -----
+// The share of an opponent's openings where one fixed list of up to five plays scores first. The list is in steps from where each player stands,
+// turned over with the kick-off, and an order that is not on offer becomes standing still. Lists: what the careful coach plays in some of the openings.
+const MANY = 1 / 3;
+function byHeart(team, on, tries) {
+  const L = new Map(), flip = s => G.col(s.pos[s.k]) > 1, turn = (f, x) => f ? -x : x;
+  for (let q = 0; q < 400; q++) { const s = G.start({ team, seed:300000 + q, on }), f = flip(s), c = p => (f ? 3 - G.col(p) : G.col(p)) + ':' + G.row(p), id = [...s.pos, ...s.opp].map(c).join(); if (L.has(id)) L.get(id).n++; else L.set(id, { s, f, n:1 }); }
+  const all = [...L.values()], lists = new Map();
+  for (let q = 0; q < Math.min(tries, all.length); q++) {
+    const { s:from, f } = all[q]; let s = from; const l = [];
+    while (s.turn < 5 && s.goals.join() === '0,1') { const m = choose(s), t = G.swap(s, m.sub); l.push([m.sub, m.calls.map((o, k) => isNaN(o) ? o : [turn(f, G.col(+o) - G.col(t.pos[k])), G.row(+o) - G.row(t.pos[k])])]); s = G.next(s, m.calls, m.sub); }
+    if (s.goals[0]) lists.set(JSON.stringify(l), l);
+  }
+  const scores = (s, f, l) => { for (const [sub, w] of l) {
+    const t = G.swap(s, sub), n = G.next(s, w.map((o, k) => { if (typeof o !== 'string') { const c = G.col(t.pos[k]) + turn(f, o[0]), r = G.row(t.pos[k]) + o[1]; o = c < 0 || c > 3 || r < 0 || r > 4 ? 'hold' : String(at(c, r)); } return G.orders(t, k).includes(o) ? o : 'hold'; }), sub);
+    if (n.goals.join() !== '0,1') return n.goals[0] > 0; s = n; } return false; };
+  return { openings:all.length, best:Math.max(0, ...[...lists.values()].map(l => all.reduce((a, x) => a + x.n * scores(x.s, x.f, l), 0) / 400)) };
+}
+const HEART = ALL ? [[0,1,2],[0,2,4],[1,3,4],[2,3,4]] : [[0,1,2]];
+for (const team of G.season) for (const on of HEART) { const b = byHeart(team, on, ALL ? 24 : 12); console.log(`${G.teams[team].id.padEnd(8)} ${on.join('')} ${b.openings} openings, the best fixed list scores first in ${pc(b.best, 1)}%`); assert.ok(b.openings >= 40); assert.ok(b.best <= MANY, 'a fixed list works too often'); }
+{ // A known bad case: with three shapes only, as before, a list works too often.
+  const t = G.teams[0], kick = t.kick; t.kick = [[[0,2],[1,1],[2,1]], [[0,2],[2,1],[3,3]], [[0,2],[2,1],[3,1]]];
+  assert.ok(byHeart(0, [0,1,2], 18).best > MANY); t.kick = kick; }
+
+clock('openings');
 // ----- the season -----
 const trios = [[0,1,2],[0,1,3],[0,1,4],[0,2,3],[0,2,4],[0,3,4],[1,2,3],[1,2,4],[1,3,4],[2,3,4]], FROM = ALL ? 2000 : 500, SEEDS = ALL ? 24 : 4, ONLY = process.env.TEAM;
 let hash;
@@ -165,8 +199,8 @@ for (const team of G.season) {
 const sum = (L, f) => L.reduce((a, m) => a + m[f], 0), share = (L, a, b) => sum(L, a) / sum(L, b);
 console.log(`new player bot: nothing worth calling ${pc(sum(N, 'dull'), sum(N, 'plays'))}%, without the ball ${pc(sum(N, 'offdull'), sum(N, 'off'))}%. Lose: ${Object.entries(easy).map(([b, m]) => `${b} ${pc(m.lost, m.n)}%`).join(', ')}. column change before ${pc(sum(C, 'recipe'), sum(C, 'goals'))}% of goals`);
 // The rules are locked: these change when any result of any of these matches does.
-const LOCK = { quick:["7fc6f56d047c","9b49fe925b6f","337ab074e48a","dfc243e590d2","0d62c0d4daf7","f3065d83d976"],
-  all:["778e8e6eeca4","47857cf4782f","a3271f8cab48","5adffb3d9db2","f0e5eba26eb7","5c750b835f22"] }[ALL ? 'all' : 'quick'];
+const LOCK = { quick:["90fcb5bd7359","46130f930825","93d5d9d6f6ce","ce46a42426b0","d4a099e6e0b8","11029eacf5af"],
+  all:["","","","","",""] }[ALL ? 'all' : 'quick'];
 console.log('prints', JSON.stringify(prints));
 if (ONLY === undefined) {
 assert.ok(share(C, 'won', 'n') >= .7); assert.ok(share(C, 'won', 'n') - share(O, 'won', 'n') >= .2);

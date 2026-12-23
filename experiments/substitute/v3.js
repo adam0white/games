@@ -1,7 +1,8 @@
 import { mulberry32, fnv1a } from '../kit/seed.js';
 import { answer, squad, cost, HEARTS } from './v3-people.js';
 // The Substitute, rules version 3. Four columns, five rows. Row 0 is our goal line, row 4 theirs. One figure a square.
-// A play: our runs and tackles, then our ball, then exactly what their arrows show. No dice anywhere after a kick-off.
+// A play: our runs and tackles, then our ball, then what their arrows show, unless somebody stands in the way. No dice anywhere after a kick-off.
+// Three things stop an arrow: somebody stands on its square (event held), he was tackled this play, or a goal ended the play.
 // PLAYS and DOWN: you come on for the last ten plays, a goal down. FAR: Umut needs this many hearts to go past halfway.
 // NEAR: Ela keeps a team-mate within this many steps. A player stands on row RANGE or higher to shoot; Efe one row lower.
 export const W = 4, H = 5, TOP = H - 1, SUBS = 3, PLAYS = 10, DOWN = 1, HALF = 2, FAR = 2, NEAR = 2, RANGE = 3;
@@ -16,13 +17,20 @@ export const dist = (a, b) => Math.abs(col(a) - col(b)) + Math.abs(row(a) - row(
 // Three kinds of keeper, all on the last row. keep: the ball's column. mid: the middle column nearer the ball. guard: the column of our man furthest up without the ball.
 // arrows: 2 means the man with the ball has a second arrow for when you stand on the first. shoots: the highest row they shoot from.
 // near: their kick-off starts one row nearer. kick: where ours stand at our kick-off, [column, row]; the first on row 2 has the ball.
+// Eight shapes each, so that no list of orders learned by heart scores first in more than about a third of the openings (v3-check.mjs measures it).
 export const teams = [
-  { id:'sunday',  jobs:['press','mid','press','press'],   arrows:1, shoots:1, near:true, kick:[[[0,2],[1,1],[2,1]], [[0,2],[2,1],[3,3]], [[0,2],[2,1],[3,1]]] },
-  { id:'bus',     jobs:['mark','keep','press','press'],   arrows:2, shoots:2, near:true, kick:[[[0,2],[2,3],[3,2]], [[0,2],[1,1],[2,1]], [[0,2],[1,1],[3,1]]] },
-  { id:'hounds',  jobs:['press','keep','press','press'],  arrows:2, shoots:2, kick:[[[0,2],[2,1],[3,3]], [[0,2],[1,1],[2,1]], [[0,2],[2,1],[3,2]]] },
-  { id:'foxes',   jobs:['press','guard','press','mark'],  arrows:2, shoots:2, kick:[[[0,2],[1,1],[3,1]], [[0,2],[2,1],[3,3]], [[0,2],[2,1],[3,2]]] },
-  { id:'mirrors', jobs:['mark','guard','press','press'],  arrows:2, shoots:2, kick:[[[0,2],[2,1],[3,3]], [[1,2],[0,1],[3,3]], [[0,2],[1,1],[2,1]]] },
-  { id:'crown',   jobs:['press','guard','press','press'], arrows:2, shoots:2, kick:[[[0,2],[2,1],[3,3]], [[0,2],[2,2],[3,3]], [[0,2],[2,3],[3,2]]] },
+  { id:'sunday',  jobs:['press','mid','press','press'],   arrows:1, shoots:1, near:true,
+    kick:[[[1,2],[3,1],[0,2]], [[1,1],[0,2],[2,1]], [[0,2],[1,2],[3,3]], [[0,2],[3,2],[2,2]], [[0,2],[1,1],[3,3]], [[0,2],[1,2],[2,2]], [[3,1],[1,2],[0,1]], [[0,1],[3,3],[1,2]]] },
+  { id:'bus',     jobs:['mark','keep','press','press'],   arrows:2, shoots:2, near:true,
+    kick:[[[0,2],[1,2],[2,1]], [[3,3],[1,2],[2,2]], [[0,3],[2,1],[1,2]], [[0,2],[2,2],[1,1]], [[0,2],[1,1],[3,1]], [[1,2],[2,2],[0,2]], [[1,2],[3,2],[2,3]], [[1,3],[0,2],[3,2]]] },
+  { id:'hounds',  jobs:['press','keep','press','press'],  arrows:2, shoots:2,
+    kick:[[[3,3],[1,1],[0,2]], [[0,2],[2,1],[1,1]], [[1,1],[0,2],[2,2]], [[0,1],[1,2],[3,2]], [[1,2],[3,3],[0,2]], [[0,2],[2,2],[3,1]], [[0,2],[1,2],[3,3]], [[1,2],[2,1],[3,2]]] },
+  { id:'foxes',   jobs:['press','guard','press','mark'],  arrows:2, shoots:2,
+    kick:[[[1,2],[0,2],[3,1]], [[3,1],[0,2],[1,3]], [[3,1],[0,3],[1,2]], [[2,3],[3,1],[1,2]], [[0,2],[3,2],[1,1]], [[0,2],[1,1],[2,2]], [[0,2],[1,2],[3,1]], [[0,2],[1,2],[2,1]]] },
+  { id:'mirrors', jobs:['mark','guard','press','press'],  arrows:2, shoots:2,
+    kick:[[[3,3],[0,2],[2,1]], [[0,2],[2,3],[1,2]], [[1,2],[3,1],[0,3]], [[0,2],[1,2],[3,3]], [[0,3],[2,1],[1,2]], [[1,1],[0,2],[2,1]], [[0,2],[3,2],[2,3]], [[0,1],[1,2],[3,3]]] },
+  { id:'crown',   jobs:['press','guard','press','press'], arrows:2, shoots:2,
+    kick:[[[3,1],[2,3],[1,2]], [[0,2],[3,2],[2,2]], [[3,3],[0,1],[1,2]], [[2,3],[0,1],[1,2]], [[0,2],[2,1],[3,3]], [[0,2],[1,2],[3,1]], [[1,1],[0,2],[2,2]], [[1,2],[3,3],[0,2]]] },
 ];
 export const season = [0,1,2,3,4,5];
 // How their man with the ball picks his arrow: forward, away from tackles, out of reach, and how many plays he looks ahead.
@@ -53,11 +61,11 @@ export const facing = (from, man, mine) => mine ? row(from) >= row(man) : row(fr
 const isKeep = job => job === 'keep' || job === 'mid' || job === 'guard';
 
 // ----- a match, a position -----
-// Kick-off: ours in one of the opponent's three shapes, or its mirror. Theirs are dealt anew, one a column: the keeper on his line, the others on row 3
+// Kick-off: ours in one of the opponent's shapes, or its mirror. Theirs are dealt anew, one a column: the keeper on his line, the others on row 3
 // (row 4 when one of ours stands there). A man who presses starts in front of our ball.
 function kickoff(s, side) {
   const h = fnv1a('kick/' + s.seed + '/' + s.team + '/' + s.turn), rnd = mulberry32(h), n = s.on.length, m = s.jobs.length, turn = rnd() < .5, cols = [0,1,2,3];
-  let shape = teams[s.team].kick[h % 3].map(([c, r]) => [turn ? W - 1 - c : c, r]);
+  let shape = teams[s.team].kick[h % teams[s.team].kick.length].map(([c, r]) => [turn ? W - 1 - c : c, r]);
   const mine = shape.findIndex(([, r]) => r === HALF);
   // With fewer than three of ours the man with the ball comes first and the places at the end stay empty.
   if (n < 3) shape = [shape[mine], ...shape.filter((_, i) => i !== mine)].slice(0, n);
@@ -247,7 +255,7 @@ export function context(s, k, o) {
   return { real, ctx:{ id, hearts:s.hearts[id], en:s.en[id], wary:broken(s, k, o) === 'safety', no, options } };
 }
 // What the player does when you ask for this: { action, cause }. cause is '' when he does it, else his reason:
-// spent, trust (everyone) or greedy, snub, safety, again, alone (one player each). REMEDY says what ends it.
+// spent, trust (everyone) or greedy, snub, safety, again, alone (one player each). REMEDY says what ends it. Rows below are counted from 1, as people read them.
 export function reply(s, k, o) {
   const { real, ctx } = context(s, k, o), r = answer(ctx, ctx.options[real.indexOf(o)]);
   return { action:real[ctx.options.indexOf(r.action)], cause:r.cause };
@@ -255,9 +263,9 @@ export function reply(s, k, o) {
 export const REMEDY = {
   spent:'stand',     // Stand still for a play: one leg back. On the bench too.
   trust:'stand',     // Stand still when told to: one heart back.
-  greedy:'shoot',    // Let him shoot, or bring the ball back below his shooting rows and pass from there.
-  snub:'receive',    // Pass the ball to Nil from that team-mate.
-  safety:'hearts',   // Two hearts: a goal he scores or passes for gives one.
+  greedy:'shoot',    // "I do not pass from row 3 or higher. Let me shoot, or bring me back to row 2." From row 5 that is three steps. (Row 4 and row 3 where 'long' is not met.)
+  snub:'receive',    // The one she is sore at passes the ball to her. Efe himself refuses that pass from row 3 or higher, so with him: go back to row 2, then pass to Nil. Or Nil sits out one play on the bench (a change, two when she comes back, and a heart if she had two or more legs).
+  safety:'hearts',   // Two hearts: a goal he scores or passes for gives one. Up to row 2 he goes with one.
   again:'wait',      // One play standing still.
   alone:'nearer',    // Bring a team-mate within two steps, or send her somewhere nearer.
 };
@@ -310,7 +318,7 @@ export function advance(s0, calls, replies) {
       }
     }
   }
-  // 3. What their arrows show.
+  // 3. What their arrows show, unless somebody stands in the way.
   // Of his arrows he takes the first that none of ours stands on; if all are covered he tries the first.
   const act = pickOf(s0.intent, s), plan = { to:s0.intent.to.slice(), ...act };
   if (scored < 0) {
