@@ -603,9 +603,9 @@ function naiveBrain(react = 1) {
       stroke = null;
       return {kind: kind === 'hold' ? 'hold' : 'run', x: picture.x, y: picture.y};
     }
-    const low = field.reduce((a, b) => b.y > a.y ? b : a);
+    const low = picture?.from ?? field.reduce((a, b) => b.y > a.y ? b : a); // where the dotted line starts
     if (shown && kind === 'bring') {
-      // The dotted line runs from the flock to the opening: drag along it from behind the last sheep.
+      // The dotted line runs from the rearmost sheep to the opening: drag along it from behind the last sheep.
       const dx = picture.x - low.x, dy = picture.y - low.y, far = Math.hypot(dx, dy) || 1;
       if (!stroke?.along || stroke.done >= 80) {
         stroke = {along: true, done: 0, x: Math.min(340, Math.max(20, low.x - 40 * dx / far)), y: Math.min(505, low.y - 40 * dy / far)};

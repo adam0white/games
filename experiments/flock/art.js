@@ -1,4 +1,5 @@
 import { FIELD_BOTTOM, HAZARD_TIME, PEN, WORLD, leftEdge, rightEdge } from './sim.js';
+import { rearmost } from './teach.js';
 
 const { width, height } = WORLD;
 const ink = '#181f28';
@@ -877,20 +878,35 @@ function wolf(ctx, animal, clock) {
   ctx.restore();
 }
 
+// The dotted route starts at the rearmost sheep (teach.js `from`): the drive that works starts behind it. When another
+// sheep falls to the back the start glides there in about a third of a second instead of jumping. Drawing only.
+let trail = null;
+function trailStart(game, from, clock) {
+  const dt = clock - (trail?.clock ?? clock);
+  if (trail?.game !== game || dt < 0 || dt > .5) trail = { game, x: from.x, y: from.y };
+  else {
+    const k = 1 - Math.exp(-9 * dt);
+    trail.x += (from.x - trail.x) * k;
+    trail.y += (from.y - trail.y) * k;
+  }
+  trail.clock = clock;
+  return trail;
+}
+
 function guideGesture(ctx, game, clock) {
   const sheepInField = game.sheep.filter(animal => animal.status === 'field');
   if (!sheepInField.length) return;
   const { dog, gate } = game;
-  const groupX = sheepInField.reduce((total, animal) => total + animal.x, 0) / sheepInField.length;
   const groupY = sheepInField.reduce((total, animal) => total + animal.y, 0) / sheepInField.length;
-  const under = Math.min(groupY + 34, dog.y - 17);
+  const start = trailStart(game, rearmost(game), clock);
+  const under = Math.min(start.y + 22, dog.y - 8);
   const progress = (clock % 5.8) / 5.8;
   const fade = Math.min(1, progress * 10, (1 - progress) * 9);
   ctx.save();
   ctx.globalAlpha = .63;
   ctx.setLineDash([1, 6]);
-  line(ctx, paper, 1.65, `M${dog.x} ${dog.y - 3}Q${dog.x + 8} ${under + 8} ${groupX} ${under}`);
-  line(ctx, gold, 1.4, `M${groupX} ${groupY - 22}Q${groupX - 4} ${(groupY + gate.y) / 2} ${gate.x} ${gate.y + 21}`);
+  line(ctx, paper, 1.65, `M${dog.x} ${dog.y - 3}Q${dog.x + 8} ${under + 8} ${start.x} ${under}`);
+  line(ctx, gold, 1.4, `M${start.x} ${start.y}Q${start.x} ${(start.y + gate.y) / 2} ${gate.x} ${gate.y + 21}`);
   ctx.setLineDash([]);
   line(ctx, gold, 1.65, `M${gate.x - 6} ${gate.y + 28}l6 -7 6 7`);
   const t = Math.min(1, Math.max(0, (progress - .13) / .78));
@@ -956,14 +972,12 @@ function cueMarks(ctx, game, clock, picture, hand, keys = false) {
     ctx.globalAlpha = .9;
     ring(ctx, warm, picture.x, picture.y, 5);
     if (hand) finger(ctx, picture.x, picture.y);
-  } else if (picture.kind === 'bring') {
-    const field = game.sheep.filter(animal => animal.status === 'field');
-    const x = field.reduce((sum, animal) => sum + animal.x, 0) / field.length;
-    const y = field.reduce((sum, animal) => sum + animal.y, 0) / field.length;
+  } else if (picture.kind === 'bring' && picture.from) {
+    const { x, y } = trailStart(game, picture.from, clock);
     ctx.globalAlpha = .63;
     if (y - picture.y > 46) {
       ctx.setLineDash([1, 6]);
-      line(ctx, gold, 1.4, `M${x} ${y - 22}Q${x} ${(y + picture.y) / 2} ${picture.x} ${picture.y + 26}`);
+      line(ctx, gold, 1.4, `M${x} ${y}Q${x} ${(y + picture.y) / 2} ${picture.x} ${picture.y + 26}`);
       ctx.setLineDash([]);
     }
     line(ctx, gold, 1.65, `M${picture.x - 6} ${picture.y + 22 - 3 * beat}l6 -7 6 7`);
@@ -1000,8 +1014,9 @@ function cueMarks(ctx, game, clock, picture, hand, keys = false) {
     ring(ctx, gold, lead.x, lead.y - 3, 7 + 9 * beat, 1.6);
     ctx.globalAlpha = .9;
     ring(ctx, gold, lead.x, lead.y - 3, 7);
-    // A short stroke beside the dog, towards the bellwether: the flick.
-    const stroke = Math.min(1, Math.max(0, (((clock * .62) % 1) - .3) / .22));
+    // A short stroke beside the dog, towards the bellwether: the flick. It takes 194 ms for 46 units, so a player who
+    // copies it is inside what main.js accepts as a flick (at most 300 ms, at least 28 units and .18 units a ms).
+    const stroke = Math.min(1, Math.max(0, (((clock * .62) % 1) - .3) / .12));
     const from = dog.x - side * 20, y = dog.y + 26;
     ctx.globalAlpha = .85;
     if (!keys) {

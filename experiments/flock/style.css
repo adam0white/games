@@ -127,7 +127,8 @@ header {margin-bottom:9px}
 @keyframes command-hold {0%,95%,100% {transform:translateY(-15px);opacity:.25} 15%,78% {transform:translateY(0);opacity:1}}
 #hint-hold + .kit-hint .ripple,#hint-outrun + .kit-hint .track {display:none}
 #hint-outrun + .kit-hint:not(.still) .hand,#hint-outrun + .kit-hint:not(.still) .knob {animation:command-flick 1.8s ease-out infinite}
-@keyframes command-flick {0%,25% {transform:translate(-23px,0);opacity:0} 43%,55% {transform:translate(-23px,0);opacity:1} 66% {transform:translate(28px,-3px);opacity:1} 82%,100% {transform:translate(38px,-15px);opacity:0}}
+/* The hand arrives, strokes at once and lifts: about 245 ms down for 51 px, inside what main.js accepts as a flick. */
+@keyframes command-flick {0%,35% {transform:translate(-23px,0);opacity:0} 53%,55% {transform:translate(-23px,0);opacity:1} 64% {transform:translate(28px,-3px);opacity:1} 82%,100% {transform:translate(38px,-15px);opacity:0}}
 @media(max-width:345px) {
   .smallcaps {font-size:9px;letter-spacing:.12em}
   .atlas {padding:12px}

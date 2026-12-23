@@ -4,7 +4,7 @@ import { draw, stance } from './art.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { music } from '../kit/music.js';
-import { SONG, mood, look as counts, heard } from './song.js';
+import { SONG, mood, look as counts, heard, sing } from './song.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { keyBoard, arrow } from '../kit/keys.js';
 import { playZoom } from '../kit/zoom.js';
@@ -66,13 +66,14 @@ const musicKey = 'night-flock-2:music';
 let musicOn = read(musicKey) !== '0', song = null, songFor = null;
 const audio = sound({ on: () => saved.sound, setup: ac => { song = music(ac, { preset: SONG.preset }); song.volume(SONG.volume); } });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let mode = 'campaign', level = saved.unlocked, wave = 1, carried = 0, endlessSeed = 0;
+let mode = 'campaign', level = saved.unlocked, wave = 1, carried = 0, endlessSeed = 0, calmCount = false;
 let game, screen, lastFrame = null, owner = null, target = null, fromFields = 'paused';
 let gesture = null, tutorialMoved = false;
 // Send by tap (2026-12-22): a short still press leaves its mark, and the dog runs on to it after the finger or the mouse
 // button lifts, as the arrows' mark always has (Options, Tap: "Stops on release" keeps the old way). sentAt times the
 // mark's ring. byKeys is the input last used (a key or a press): it picks words and pictures only, never whether a key acts.
 let sentAt = -9, byKeys = false, gateWait = 0;
+const heldArrows = new Map(); // the arrow keys that are down (runHeld)
 const outrunKeysKey = 'night-flock-2:keys-outrun'; // how many outruns were whistled by key (the Q and E arcs stop at 3)
 let outrunKeys = Number(read(outrunKeysKey)) || 0;
 let dailyDate = '', dailySeed = 0;
@@ -138,12 +139,14 @@ function ended(outcome) {
 const calmStar = .78;
 let endWait = 0, message = '', messageUntil = 0, clock = 0;
 
-// The destination and its tap ring go together: every place that drops the mark drops the ring's timer with it.
+// The destination and its tap ring go together: every place that drops the mark drops the ring's timer with it, and an
+// arrow still down stops moving it until it is pressed again (the newer order stands).
 // (holdIfStill keeps its own `target = null`: bots.mjs runs that function's text, and a press is down there, so no
 // ring is drawn; the lift that follows comes through release.)
 function clearMark() {
   target = null;
   sentAt = -9;
+  for (const run of heldArrows.values()) run.spent = true;
 }
 function release() {
   const previous = owner;
@@ -220,6 +223,8 @@ function fresh() {
   if (mode === 'daily') seed = dailySeed;
   game = createGame(mode === 'endless' ? LIMIT_LEVEL + wave : level, seed, { pace: mode === 'daily' ? dailyPace() : options.get('pace') });
   game.mode = mode;
+  // One flock at Calm makes the whole count an easier one (recordCount); a new count starts clean (endless).
+  if (mode === 'endless' && game.pace === 'calm') calmCount = true;
   el('close').hidden = true;
   wolfSeen = 0; bellAt = 0; bleatAt = 0; lostSeen.clear(); gateWait = 0; sentAt = -9; newBest = false; recordLost = false; wasWading = false; wasUp = false; hunting.clear();
   el('lie').hidden = true;
@@ -243,6 +248,7 @@ function endless() {
   mode = 'endless';
   wave = 1;
   carried = 0;
+  calmCount = false;
   endlessSeed = crypto.getRandomValues(new Uint32Array(1))[0];
   fresh();
 }
@@ -304,8 +310,9 @@ function lesson() {
   if (picture && picture.kind !== 'drag' && picture.kind !== 'bring') return null;
   return game.lesson === 'drag' || mode === 'endless' && !saved.played ? 'drag' : null;
 }
+// The endless best. A count with a flock at Calm pace in it does not raise it, as Calm sets no best time (records.js).
 function recordCount() {
-  if (mode === 'endless' && carried + game.home > saved.best) {
+  if (mode === 'endless' && !calmCount && carried + game.home > saved.best) {
     saved.best = carried + game.home;
     store();
   }
@@ -371,7 +378,8 @@ function renderEnd() {
   if (!won && game.terrain.gate && !game.terrain.gate.open) el('end-line').textContent += ' ' + t('gateNever');
   const best = mode === 'campaign' && won ? bestOf(level) : null;
   const run = mode === 'daily' && won ? streakNow() : 0;
-  el('end-best').textContent = run ? t(run === 1 ? 'streakOne' : 'streakLine', { n: run }) : best ? t(newBest ? 'bestNew' : 'bestLine', { time: best.toFixed(1) }) : '';
+  const eased = mode === 'endless' && calmCount && carried + game.home > saved.best; // says why the best did not move
+  el('end-best').textContent = eased ? t('calmCount') : run ? t(run === 1 ? 'streakOne' : 'streakLine', { n: run }) : best ? t(newBest ? 'bestNew' : 'bestLine', { time: best.toFixed(1) }) : '';
   el('end-best').hidden = !el('end-best').textContent;
   el('end-best').classList.toggle('new', newBest && !run);
   el('end-score').textContent = (mode === 'endless'
@@ -611,7 +619,6 @@ function steer() {
   return still && target.y < game.dog.y - 14 ? { x: game.dog.x, y: game.dog.y } : target;
 }
 function whistle(kind, direction) {
-  if (kind === 'hold' && lesson() === 'hold') hints.hold.done();
   began();
   if (kind === 'hold') {
     if (tally.holds++ < 12) rec.event('hold', { t: Math.round(game.time * 10) / 10, asked: picture?.kind === 'hold' });
@@ -696,33 +703,61 @@ canvas.addEventListener('focus', () => { if (canvas.matches(':focus-visible')) i
 function keysPlay(key) {
   return screen === 'play' && game.status === 'play' && (owner === null || key === 'h');
 }
-// With ?keys=1 the kit repeats a held arrow itself, and its repeats carry no Ctrl, Alt or Meta. The game remembers
-// which keys went down with one of those held (heldWithModifier, from the real keydown) and lets none of their repeats act.
-const heldWithModifier = new Set();
-function noteModifier(event) {
-  if (!event.isTrusted || event.repeat) return;
-  if (event.altKey || event.ctrlKey || event.metaKey) heldWithModifier.add(event.key); else heldWithModifier.delete(event.key);
-}
-addEventListener('keydown', noteModifier, true);
-addEventListener('keyup', event => heldWithModifier.delete(event.key), true);
-addEventListener('blur', () => heldWithModifier.clear());
 function keysAct(event) {
-  return keysPlay(event.key.toLowerCase()) && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey &&
-    !(event.repeat && heldWithModifier.has(event.key));
+  return keysPlay(event.key.toLowerCase()) && !onControl(event) && !event.altKey && !event.ctrlKey && !event.metaKey;
 }
+// A held arrow moves the mark itself, every frame, from the moment the dog would reach the first step's mark, so the dog
+// runs on without waiting for the system's key repeat (2026-12-22). Repeats, the system's and the kit's (?keys=1), are
+// not used. A press shorter than ARROW_TAP is one step: a mark that had started to run on goes back to that step, or to
+// the dog if it is already past.
+const DOG_PACE = 188, ARROW_PACE = 256, ARROW_TAP = .18; // units a second (sim.js DOG_SPEED; the mark), seconds
+function holdArrow(event, dir, step) {
+  heldArrows.set(event.key, { dir, step, from: performance.now(), after: step / DOG_PACE, down: 0, mark: target, spent: false });
+}
+function runHeld(dt) {
+  if (!keysPlay()) return;
+  let x = 0, y = 0;
+  for (const run of heldArrows.values()) {
+    if (run.spent) continue;
+    run.down += dt;
+    if (run.down >= run.after - 1 / 60) { x += run.dir[0]; y += run.dir[1]; }
+  }
+  const length = Math.hypot(x, y);
+  if (!length) return;
+  const from = target ?? game.dog, reach = ARROW_PACE * dt / length;
+  // Shift's long steps may already stand past the leash: a held arrow then waits for the dog, it does not pull them back.
+  const lead = Math.max(KEY_LEASH, Math.hypot(from.x - game.dog.x, from.y - game.dog.y));
+  target = leashed({ x: from.x + x * reach, y: from.y + y * reach }, lead);
+}
+function leashed(mark, lead) {
+  const ahead = Math.hypot(mark.x - game.dog.x, mark.y - game.dog.y), k = ahead > lead ? lead / ahead : 1;
+  return { x: Math.min(360, Math.max(0, game.dog.x + (mark.x - game.dog.x) * k)), y: Math.min(520, Math.max(0, game.dog.y + (mark.y - game.dog.y) * k)) };
+}
+addEventListener('keyup', event => {
+  const run = heldArrows.get(event.key);
+  if (!run) return;
+  heldArrows.delete(event.key);
+  if (run.spent || [...heldArrows.values()].some(other => !other.spent) || !target || performance.now() - run.from >= 1000 * ARROW_TAP) return;
+  const past = (game.dog.x - run.mark.x) * run.dir[0] + (game.dog.y - run.mark.y) * run.dir[1] > 0;
+  target = past ? { x: game.dog.x, y: game.dog.y } : run.mark;
+}, true);
+// A modifier pressed while an arrow is down stops the run (and macOS sends no keyup for a key let go under Command).
+addEventListener('keydown', event => { if (['Control', 'Alt', 'Meta'].includes(event.key)) for (const run of heldArrows.values()) run.spent = true; }, true);
+addEventListener('blur', () => heldArrows.clear());
 function keyField(event) {
   if (!keysAct(event)) return;
   const k = arrow(event), key = event.key.toLowerCase();
   if (k) {
     event.preventDefault();
+    if (event.repeat) return; // runHeld moves the mark while the key is down
     input(true);
     const from = target ?? { x: game.dog.x, y: game.dog.y }, n = event.shiftKey ? 40 : 16;
     target = { x: Math.min(360, Math.max(0, from.x + k[0] * n)), y: Math.min(520, Math.max(0, from.y + k[1] * n)) };
     // A held arrow moved the mark 256 units a second against the dog's 188, so a one-second hold left the dog running
     // 350 px on after the key lifted (2026-12-15 playtest). The mark now stays within KEY_LEASH of the dog: the dog
     // stops within a third of a second of the release. Shift and an arrow (the long step) is not leashed.
-    const ahead = Math.hypot(target.x - game.dog.x, target.y - game.dog.y);
-    if (!event.shiftKey && ahead > KEY_LEASH) target = { x: game.dog.x + (target.x - game.dog.x) * KEY_LEASH / ahead, y: game.dog.y + (target.y - game.dog.y) * KEY_LEASH / ahead };
+    if (!event.shiftKey) target = leashed(target, KEY_LEASH);
+    if (event.isTrusted) holdArrow(event, k, n); // a made event has no keyup to end it: one step
     audio.release(); audio.unlock();
     if (!saved.played) { saved.played = true; store(); }
     if (!game.started) step(game, 1 / 60, target);
@@ -775,7 +810,8 @@ for (const [name, [kind, label, delay]] of Object.entries(gestures)) {
     kind, label: t(label), key: 'night-flock-2:hint-' + name,
     when: () => screen === 'play' && game?.status === 'play' && owner === null &&
       game.dog.mode !== 'outrun' && lesson() === name,
-    delay, reach: 27
+    // The lie-down and outrun lessons end when they have worked (the gate opens, the bellwether is gathered), not at any key.
+    delay, reach: 27, manual: name !== 'drag'
   });
 }
 // A keyboard player reads the key in the lesson's words (the hand still shows where).
@@ -869,6 +905,7 @@ function frame(now) {
       const gathering = flank && !flank.gathered;
       const closed = game.terrain.gate && !game.terrain.gate.open;
       holdIfStill(dt);
+      runHeld(dt);
       const before = counts(game);
       step(game, dt, steerable(game) ? steer() : null);
       const heardNow = heard(before, game);
@@ -878,6 +915,7 @@ function frame(now) {
         hints.outrun.done();
         if (running) { tally.gatheredAt = Math.round(game.time * 10) / 10; rec.event('gathered', { t: tally.gatheredAt }); }
       }
+      if (closed && game.terrain.gate.open) hints.hold.done(); // the lie-down worked: not at the order, which may be too far off
       if (closed && game.terrain.gate.open && running) {
         tally.gateAt = Math.round(game.time * 10) / 10;
         rec.event('gate', { t: tally.gateAt });
@@ -889,15 +927,15 @@ function frame(now) {
       }
       gateWait = closed && !game.terrain.gate.open && waiting(game).length ? gateWait + dt : 0;
       // With the music on, each sheep into the fold plays the next note of the evening's tune; a stray is a note not
-      // played; a lost sheep thins the music. With it off (or the tune's queue full), the fold's own note as before.
-      let sung = false;
-      if (musicOn && song) for (let i = 0; i < heardNow.notes; i++) sung = !!song.ember() || sung;
+      // played; a lost sheep thins the music. An arrival the tune refuses (its queue is full), or any with the music
+      // off, gets the fold's own chime: one a frame however many were refused, so a crowd does not get loud.
+      const refused = musicOn && song ? sing(song, heardNow.notes) : heardNow.notes;
       for (let i = 0; i < heardNow.misses; i++) song?.miss();
       // A blow thins the music for two bars; a second loss inside that stretch adds nothing (the music is already bare).
       if (heardNow.blows && !song?.bare) song?.hit();
       if (game.home > home) {
         recordCount();
-        if (!sung) audio.tone(musicOn && song ? song.chime(game.home - 1) : [392, 494, 587, 659][(game.home - 1) % 4], .24, .035, 'sine');
+        if (refused) fx('fold-chime', () => audio.tone(musicOn && song ? song.chime(game.home - 1) : [392, 494, 587, 659][(game.home - 1) % 4], .24, .035, 'sine'));
       }
       if (game.rescued > rescued) say('rescued', { n: num(RESCUE_POINTS) });
       if (game.lost > lost) {
