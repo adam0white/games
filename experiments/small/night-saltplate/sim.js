@@ -720,7 +720,7 @@ function measureModal(state, spec) {
   return state.match;
 }
 
-function tickModal(state, drive) {
+function tickModal(state, drive, span) {
   const spec = state.spec;
   if (state.won || state.failed) return state;
   state.frames++;
@@ -734,11 +734,19 @@ function tickModal(state, drive) {
   // A stiff plate's tone bends upward as it grows (a hardening spring): the loud branch is caught
   // only by sliding up into it from below. A jump onto the pitch lands on the quiet branch.
   if (spec.stiff) {
-    const jump = state.lastDrive === null ? 1 : Math.abs(drive - state.lastDrive);
+    // `span`: the ticks the change of pitch took. A slow page runs several ticks a frame and sees the finger once, so a
+    // drag's step is judged by its speed per tick; a press or a key is a jump whatever the frame rate (span 1).
+    // The last step of a flick is short because the finger stopped inside the frame: after a step that was too fast, a
+    // slow page's next one does not catch either. `flicked` counts down over a still frame and a half, so the next frame's
+    // step finds it set and a slide begun after a rest does not. At span 1 none of this applies: the rule is jump <= 0.06.
+    const reach = 0.06 * span;
+    const jump = state.lastDrive === null ? Infinity : Math.abs(drive - state.lastDrive);
     const below = drive < spec.target - 0.035;
     const band = drive >= spec.target - 0.1 && drive <= spec.target + 0.03;
-    if (!band || jump > 0.06) state.caught = false;
-    if (band && jump <= 0.06 && state.lastDrive !== null && state.lastDrive < spec.target - 0.035 && !below) state.caught = true;
+    if (!band || jump > reach) state.caught = false;
+    if (band && jump <= reach && !(span > 1 && state.flicked > 0) && state.lastDrive !== null && state.lastDrive < spec.target - 0.035 && !below) state.caught = true;
+    if (jump > 0) state.flicked = span > 1 && jump > reach ? 1.5 * span : 0;
+    else if (state.flicked > 0) state.flicked--;
   }
   state.lastDrive = drive;
   if (state.lastStirDrive === null) state.lastStirDrive = drive;
@@ -834,9 +842,15 @@ function tickModal(state, drive) {
   return state;
 }
 
-export function tick(state, drive = null) {
+// The span to give `tick` for a change of pitch seen after a frame of `seconds`. Frames up to 25 ms keep span 1: a 60 Hz page
+// runs 0, 1 or 2 ticks a frame (its time stamps are rounded), so the number of ticks does not tell a slow page.
+export function changeSpan(dragged, seconds) {
+  return dragged && seconds > 1 / 40 ? seconds * 60 : 1;
+}
+
+export function tick(state, drive = null, span = 1) {
   if (state.spec?.kind === 'classic' || !state.spec) return tickClassic(state, drive);
-  return tickModal(state, drive);
+  return tickModal(state, drive, span);
 }
 
 // Display only. A neighbouring mode can leave almost no salt on the engraved lines.
