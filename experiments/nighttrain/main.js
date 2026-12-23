@@ -2,6 +2,7 @@ import { lab } from '../kit/lab.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
+import { resultCard } from '../kit/keys.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
 import { playZoom } from '../kit/zoom.js';
 import { hubLink } from '../kit/home.js';
@@ -63,6 +64,7 @@ const show = screens(['menu', 'options', 'game', 'end', 'roster', 'ride'], page 
   $('whistle').hidden = page !== 'ride' && page !== 'end';
   window.scrollTo(0, 0);
 });
+const endKeys = resultCard('end', () => screen !== 'end' ? null : $('forward').hidden ? $('retry') : $('forward'), { title: ['outcome'], text: ['report', 'lesson', 'award'] });
 const motion = () => !auto && data.motion === 'full' && draw;
 const keyFor = s => s.setup.puzzle || s.setup.day || String(s.setup.level);
 const best = s => data.best[keyFor(s)] || 0;
@@ -532,6 +534,7 @@ function finish(recovered = false) {
   $('forward').hidden = !won || daily || (short ? puzzle === puzzles.length - 1 : level === lines.length - 1);
   $('rideEnd').hidden = !won;
   tomorrow('#tomorrow', { on: Boolean(s.setup.day), zone: 'utc', day: s.setup.day, lang });
+  endKeys.shown();
 }
 function rideLine(saved) {
   try { state = replay(saved); } catch (error) { console.error(error); return warning('invalid'); }

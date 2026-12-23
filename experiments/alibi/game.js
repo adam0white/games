@@ -1,7 +1,7 @@
 import { sound, musicSwitch } from '../kit/audio.js';
 import * as save from '../kit/save.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
-import { keyLine } from '../kit/keys.js';
+import { keyLine, resultCard } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home, homeResult } from '../kit/home.js';
@@ -1408,6 +1408,9 @@ $('openGallery').onclick = openGallery;
 $('endGallery').onclick = openGallery;
 $('galleryBack').onclick = () => galleryFrom === 'done' ? setScreen('done') : openCases();
 
+// Enter takes Next, or Again after a loss. A solved Daily offers Share first and the last case Menu: those stay as they are.
+const doneKeys = resultCard('done', () => screen === 'done' ? $('done').querySelector('#next.primary, #again.primary') : null,
+  { title: ['result'], text: ['goal', 'runLine'] }); // kit/keys.js
 function showResult(solved) {
   $('result').textContent = t(solved ? 'caught' : 'retry');
   updateGoal();
@@ -1433,6 +1436,7 @@ function showResult(solved) {
   resultFor = run;
   setScreen('done');
   drawResult();
+  doneKeys.shown();
 }
 
 function saveWin() {

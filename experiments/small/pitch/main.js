@@ -4,7 +4,7 @@ import { PUZZLES } from './puzzles.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound, musicSwitch } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
-import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
+import { keyBoard, keyFocus, resultCard, arrow, ring } from '../../kit/keys.js';
 import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
@@ -70,6 +70,9 @@ const show = screens(['menu', 'friendCard', 'book', 'options', 'paused', 'betwee
 });
 
 let screen = 'menu', mode = 'demo', paused = false, clock = 0, last = performance.now();
+// The two cards a match brings up (kit/keys.js). In a room the end card waits for both players, so it is left as it is.
+const betweenKeys = resultCard('between', () => screen === 'between' ? $('next') : null, { title: ['betweenTitle'], text: ['betweenLine'] });
+const endKeys = resultCard('end', () => screen === 'end' && mode !== 'table' ? $('again') : null, { title: ['endTitle'], text: ['endMore', 'endLine'] });
 // One match or daily round. s: sim state; seats: which players the bot plays; anim: the segment being drawn.
 let s = null, seats = [false, true], level = 0, score = [0, 0], game = 0, queue = [], anim = null, botAt = -1, after = [], ended = false;
 let picShown = '', picAsk = 0;
@@ -542,7 +545,7 @@ function gameOver() {
     $('betweenLine').textContent = how === 'stuck' ? t(stuckKey, { name: names[1 - scorer] }) : how === 'own' ? t('ownGoalLine') : sheet;
     // The card moves to the top when the ball lies in the bottom goal, so it never covers the goal just scored.
     $('between').classList.toggle('top', viewBall(s.ball).y > H / 2);
-    show('between');
+    show('between'); betweenKeys.shown();
   });
 }
 function cheer() { snd.tone(120, 0.16, 0.1, 'sine', -40); snd.noise(0.28, 0.05, 1500); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => snd.tone(f, 0.22, 0.09, 'triangle'), i * 110)); snd.noise(0.5, 0.03, 5200); } // the thump and swish of the net, then the cheer
@@ -1215,7 +1218,7 @@ function showEnd(scoreText) {
     setTimeout(() => ask === picAsk && pc.toBlob(b => { if (!b || ask !== picAsk) return; pictureBlob = b; picShown = URL.createObjectURL(b); $('pic').src = picShown; $('replay').disabled = !replayOk; }), 0);
   }, 260);
   $('hud').classList.remove('on'); $('turn').classList.remove('on');
-  show('end');
+  show('end'); if (mode !== 'table') endKeys.shown();
 }
 function savePicture() {
   if (!pictureBlob) return;

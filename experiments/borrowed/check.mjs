@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { sharedDate } from '../kit/daily.js';
 import { newRun, nextChapter, roleId, solvePuzzle, dailySeed, LIFE, WRONG, PICK, SHOW, guess, kindsOf, seedWithRole, rolesOf } from './sim.js';
 import { planOf, caseSeed, starTargets, referenceYears } from './cases.js';
-import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
+import { keyPlay, tabTo, keyShown, resultKeys } from '../kit/check/keys.mjs';
 import { proveNotebook } from './notes-proof.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -2127,6 +2127,15 @@ if (!process.argv.includes('webkit') && !notesOnly) try {
   }, { init: () => { if (!localStorage.getItem('borrowed-save')) localStorage.setItem('borrowed-save', JSON.stringify({ v: 1, gallery: { 0: 1, 5: 1 } })); } });
   console.log('ok   borrowed gallery by keys');
 } catch (e) { failed++; console.log(`FAIL borrowed gallery by keys: ${e.message}`); }
+// A life that runs out by itself: its card takes Enter, but not one held over from play.
+if (!process.argv.includes('webkit') && !notesOnly) try {
+  await keyPlay(chromium, `${base}/borrowed/`, async page => {
+    await tabTo(page, '#play'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.borrowedState().screen === 'play'); await page.evaluate(() => { window.borrowedSim().life = 0.3; });
+    await resultKeys(page, '#done', '#again');
+  });
+  console.log('ok   borrowed end card by keys');
+} catch (e) { failed++; console.log(`FAIL borrowed end card by keys: ${e.message}`); }
 server.close();
 console.log(`screenshots in ${SHOTS}`);
 process.exit(failed ? 1 : 0);
