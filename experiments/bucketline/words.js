@@ -371,6 +371,6 @@ export const label = (t,prefix,key,vars) => t(prefix+key[0].toUpperCase()+key.sl
 export function goalText(t,goal,s,missed=false,own='') {
   const [key,n]=goal.split(':');
   const now=missed && {heat:s.damage,trust:s.trust[n],spare:s.used,reserve:s.water,fast:s.turn}[key];
-  if (typeof now==='number') return label(t,'miss',key,{now,n,name:shown[n]});
+  if (typeof now==='number') return t('miss'+key[0].toUpperCase()+key.slice(1),{now,n,name:shown[n]});
   return label(t,'goal',key,{n,name:shown[n],own});
 }
