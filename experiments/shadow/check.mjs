@@ -5,7 +5,7 @@ import { briefing, situations, keyOf, pack, answer } from './people.js';
 import { HF, TABLE } from './answers.js';
 import { parse, start, step, run, solve, stars, happy, code, GO, WAIT, E, S, W } from './sim.js';
 import { careful, blind, careless, walker, lightOnly, noTurn } from './bots.js';
-import { RULES, newWalk, door, offer, enter, burn, settle, way, rescue, canUndo, canHint, canSit, sit } from './walk.js';
+import { RULES, newWalk, door, offer, enter, burn, settle, way, rescue, canUndo, canHint, canSit, sit, pays, choices, packWalk, openWalk } from './walk.js';
 import { BEST } from './best.js';
 import { CHAPTERS, DAILY, DAILY_STEPS, WALK } from './rooms.js';
 import { dailyText, level } from './daily.js';
@@ -161,6 +161,10 @@ console.log('Knows only the light rules, rooms won by chapter:', CHAPTERS.map(li
     const words = count.map((_, c) => tables[l]['page' + c]); assert.deepEqual(words.map(w => w.length), count.map(s => s.all), 'papers and words do not match in ' + l);
     const all = [...words.flat(), ...tables[l].pageEnd]; assert.equal(new Set(all).size, all.length); for (const w of all) assert.ok(w.length <= 135, w);
   }
+  // A page never says a thing about its chapter's rooms that they deny. "No lamp" needs rooms without lamp light, a button or a light that is always on.
+  const dark = /no lamp|without a lamp|lamba yok|lambası olmayan|lambasız/i, denies = (list, words) => words.some(w => dark.test(w)) && list.some(t => /[aAbB*]/.test(t.split(';')[0]));
+  for (const l of ['en', 'tr']) { CHAPTERS.forEach((list, c) => assert.ok(!denies(list, tables[l]['page' + c]), 'page' + c)); assert.ok(!denies(CHAPTERS[7], [tables[l].page4.at(-1)])); }
+  assert.ok(denies(CHAPTERS[7], ['No lamp up here. One window.'])); assert.ok(denies(CHAPTERS[7], ['Burada lamba yok.']));      // known bad: the words before this
   const first = lists[1].find(r => r.id in PAGES).id; assert.deepEqual([shelf(lists, { [first]: 1 })[1].got, pageIn(first, { [first]: 1 }), pageIn(first), pageIn('nowhere')], [1, -1, PAGES[first], -1]);
   console.log('Diary:', sum, 'papers, by chapter', count.map(s => s.all).join(' ') + '. Random play gets one out in', luck, 'of', runs, 'runs, at most', worst, 'of 200 in one room');
 }
@@ -220,11 +224,11 @@ assert.ok(silent > 0);
   const walk = newWalk(1); assert.equal(walk.candle, 18);
   const { room, add } = enter(walk, 0, list, best); assert.equal(add, 6); assert.equal(walk.candle, 24); assert.equal(room.limit, 0);
   const a = start(room), b = step(room, a, E), c = step(room, b, E);
-  assert.equal(burn(walk, b), 0); assert.equal(walk.candle, 23); assert.equal(burn(walk, c), 3); assert.equal(walk.candle, 25);
-  walk.candle -= RULES.undo; assert.equal(burn(walk, step(room, b, E)), 0); assert.equal(walk.candle, 23);      // the moth again after Undo: paid once
+  assert.equal(burn(walk, b), 0); assert.equal(walk.candle, 23); assert.equal(burn(walk, c), 4); assert.equal(walk.candle, 26);
+  walk.candle -= RULES.undo; assert.equal(burn(walk, step(room, b, E)), 0); assert.equal(walk.candle, 24);      // the moth again after Undo: paid once
   // The last move of the candle: out, saved by a moth, or won.
   const dim = candle => ({ ...newWalk(1), candle }); let st = step(room, a, E); burn(dim(1), st); assert.equal(st.out, 'lost');
-  st = step(room, b, E); let w = dim(1); burn(w, st); assert.equal(st.out, undefined); assert.equal(w.candle, 3);
+  st = step(room, b, E); let w = dim(1); burn(w, st); assert.equal(st.out, undefined); assert.equal(w.candle, 4);
   st = { ...step(room, a, E), out: 'won' }; w = dim(1); burn(w, st); assert.equal(st.out, 'won'); assert.equal(w.candle, 0);
   assert.deepEqual([canUndo(dim(1)), canUndo(dim(2)), canHint(dim(2)), canHint(dim(3))], [false, true, false, true]);      // neither puts the candle out
   // Each room brings less, never less than 1, and the same room brings the same at every trust.
@@ -232,7 +236,7 @@ assert.ok(silent > 0);
   assert.deepEqual([at(0, 2).add, at(10, 2).add, at(90, 2).add, at(0, 1).add, at(0, 3).add], [6, 4, 1, 6, 6]); assert.deepEqual([at(0, 1).best, at(0, 3).best], [9, 5]);
   // A sulk ends at the door; a rest costs candle and is offered only when her trust is low.
   const data = cleanSave({ v: 1, walk: 9 }), sad = newWalk(1); settle(data, sad, { bond: 0 }); assert.deepEqual([sad.bond, sad.calmed, sad.n, data.walk], [1, true, 1, 9]);
-  assert.ok(canSit(sad)); assert.ok(sit(sad)); assert.deepEqual([sad.bond, sad.candle], [2, 15]); assert.ok(!sit(sad)); assert.equal(sad.candle, 15);
+  assert.ok(canSit(sad)); assert.ok(sit(sad)); assert.deepEqual([sad.bond, sad.candle, sad.sits], [2, 16, 1]); assert.ok(!sit(sad)); assert.equal(sad.candle, 16);
   assert.ok(!canSit({ ...sad, bond: 1, candle: RULES.sit }));
   const best9 = cleanSave({ v: 1, walk: 1 }); for (let i = 0; i < 3; i++) settle(best9, sad, { bond: 2 }); assert.equal(best9.walk, 4);
 }
@@ -247,14 +251,14 @@ assert.ok(silent > 0);
   assert.deepEqual([pair(2), pair(1), pair(0)], [[0, 1], [1], [1]]); assert.deepEqual(offer(newWalk(1), [text], [[0, 0, 0, 0]]), []);
 }
 // "No way out" in the walk counts the candle and the moths on the way. The reference tries every state with every candle count.
+const plain = (room, st, candle, paid) => {
+  const seen = new Set(), free = { ...room, limit: 0 }; let row = [[{ ...st, last: undefined }, candle, paid]];
+  for (let n = 1; row.length; n++) { const next = []; for (const [s, c, p] of row) for (const act of [0, 1, 2, 3, 4, 5]) {
+    const nx = step(free, s, act), i = nx.last.got, pay = i >= 0 && !(p >> i & 1), left = c - 1 + (pay ? RULES.moth : 0), key = code(room, nx) + '/' + left + '/' + (pay ? p | 1 << i : p);
+    if (nx.out) return n; if (left > 0 && !seen.has(key)) { seen.add(key); next.push([nx, left, pay ? p | 1 << i : p]); } } row = next; }
+  return 0;
+};
 {
-  const plain = (room, st, candle, paid) => {
-    const seen = new Set(), free = { ...room, limit: 0 }; let row = [[{ ...st, last: undefined }, candle, paid]];
-    for (let n = 1; row.length; n++) { const next = []; for (const [s, c, p] of row) for (const act of [0, 1, 2, 3, 4, 5]) {
-      const nx = step(free, s, act), i = nx.last.got, pay = i >= 0 && !(p >> i & 1), left = c - 1 + (pay ? 3 : 0), key = code(room, nx) + '/' + left + '/' + (pay ? p | 1 << i : p);
-      if (nx.out) return n; if (left > 0 && !seen.has(key)) { seen.add(key); next.push([nx, left, pay ? p | 1 << i : p]); } } row = next; }
-    return 0;
-  };
   let asked = 0, none = 0, wrong = 0;
   for (let k = 0; k < WALK.length; k += 9) { const room = parse(WALK[k]), rand = mulberry32(k); room.bond = 2;
     for (let go = 0; go < 6; go++) { let s = start(room); for (let i = 0; i < go * 2 && !s.out; i++) s = step({ ...room, limit: 0 }, s, rand() * 6 | 0); if (s.out) continue;
@@ -265,20 +269,65 @@ assert.ok(silent > 0);
   const room = parse('K.D/S.d;b2'), trail = [start(room), step(room, start(room), WAIT)];
   assert.equal(rescue(room, trail, { ...newWalk(1), candle: 2 }), 0); assert.equal(rescue(room, trail, { ...newWalk(1), candle: 3 }), 1);
 }
+// A door is marked "too short" exactly when no play gets out of the room behind it. The reference tries every state with every candle count.
+{
+  let shut = 0, open = 0, naive = 0;
+  for (let k = 3; k < WALK.length; k += 12) for (const candle of [1, 3, 5]) for (const bond of [1, 2]) {
+    const walk = { ...newWalk(1), n: 9, candle, bond }; if (!BEST[k][bond]) continue;
+    const then = { ...walk, used: new Set() }, { room } = enter(then, k), real = plain(room, start(room), then.candle, 0) > 0;
+    assert.equal(pays(walk, k), real, 'the door is wrong for walk room ' + k); assert.equal(walk.candle, candle); assert.equal(walk.used.size, 0); real ? open++ : shut++; if ((BEST[k][bond] <= then.candle) !== real) naive++;
+  }
+  console.log('Walk doors:', open, 'the candle pays for,', shut, 'it does not. Without the moths it is wrong in', naive); assert.ok(open > 5 && shut > 5 && naive > 0);
+  // "Sit together": the doors stay, the numbers are the ones that come, and it is not offered when no room could be paid for afterwards.
+  let shown = 0, better = 0, trap = 0;
+  for (let seed = 1; seed <= 60; seed++) for (const candle of [1, 3, 4, 9, 20]) {
+    const walk = { ...newWalk(seed), n: 1 + seed % 12, candle, bond: 1 }, was = choices(walk); assert.equal(walk.candle, candle); assert.equal(walk.bond, 1);
+    if (canSit(walk) && !was.sit) trap++; if (!was.sit) continue; shown++;
+    assert.ok(sit(walk)); const now = choices(walk); assert.deepEqual(now.doors.map(d => d.k), was.doors.map(d => d.k)); assert.deepEqual(was.doors.map(d => d.after), now.doors.map(d => (d.pays ? d.best : 0))); assert.ok(now.doors.some(d => d.pays)); assert.equal(now.sit, false);
+    if (was.doors.some(d => d.after && d.after < d.best)) better++;
+  }
+  assert.ok(shown > 20 && better > 5 && better < shown && trap > 0);
+}
+// A walk outlives the page: kept after every move, it goes on with the same candle, trail, trust and doors. Anything broken opens nothing.
+{
+  for (let seed = 1; seed <= 8; seed++) {
+    const walk = newWalk(seed), rand = mulberry32(seed), json = x => JSON.parse(JSON.stringify(x)), data = cleanSave(null);
+    for (let n = 0; n < 6; n++) {
+      const k = offer(walk)[rand() * 2 | 0].k;
+      if (n) { const back = openWalk(json(packWalk(walk))); assert.equal(back.k, -1); assert.deepEqual(choices(back.walk), choices(walk)); assert.deepEqual([...back.walk.used], [...walk.used]); }
+      const { room } = enter(walk, k), trail = [start(room)]; walk.candle += 20;
+      for (const a of way(room, trail[0], walk).path) {
+        const back = openWalk(json(packWalk(walk, k, trail, { hinted: true, undos: 2 }))); assert.deepEqual(back.trail.map(s => code(back.room, s)), trail.map(s => code(room, s))); assert.deepEqual([back.walk.candle, back.walk.paid, back.walk.n, back.hinted, back.undos, back.room.best], [walk.candle, walk.paid, walk.n, true, 2, room.best]);
+        trail.push(step(room, { ...trail.at(-1), last: undefined }, a)); burn(walk, trail.at(-1));
+      }
+      assert.equal(openWalk(json(packWalk(walk, k, trail))), null);      // a room that is over is not a place to go on from
+      settle(data, walk, trail.at(-1));
+    }
+    const twin = openWalk(json((offer(walk), packWalk(walk)))).walk; for (const w of [walk, twin]) { enter(w, offer(w)[0].k); w.n++; } assert.deepEqual(offer(twin), offer(walk));      // also the doors after the next room
+    const good = json((offer(walk), packWalk(walk))); assert.ok(openWalk(good));
+    for (const bad of [{ v: 2 }, { seed: 'x' }, { n: 0 }, { n: -1 }, { candle: 1.5 }, { bond: 4 }, { bond: 0 }, { used: [WALK.length] }, { used: 5 }, { k: 999 }, { k: 3, acts: '9' }, { k: 3, acts: 5e9 }, { doors: [] }, { doors: [1, 2, 3] }, { doors: null }, { paid: 9 }, { k: 3, candle: 0 }]) assert.equal(openWalk({ ...good, ...bad }), null, JSON.stringify(bad));
+  }
+  for (const bad of [null, 5, [], {}]) assert.equal(openWalk(bad), null);
+}
 // Whole walks with real moves. 60 seeds each with CHECK_ALL=1.
 {
-  const seeds = process.env.CHECK_ALL === '1' ? 60 : 16, all = [];
-  const play = (name, opts) => { const r = Array.from({ length: seeds }, (_, i) => walker(i + 1, opts)), n = r.map(x => x.n).sort((a, b) => a - b), at = p => n[Math.min(seeds - 1, p * seeds | 0)];
+  const many = process.env.CHECK_ALL === '1' ? 60 : 16, all = [];
+  const play = (name, opts, seeds = many) => { const r = Array.from({ length: seeds }, (_, i) => walker(i + 1, opts)), n = r.map(x => x.n).sort((a, b) => a - b), at = p => n[Math.min(seeds - 1, p * seeds | 0)];
     if (!opts.rules) all.push(...r); return { name, low: at(.1), mid: at(.5), high: at(.9), most: n.at(-1), mean: +(n.reduce((a, b) => a + b) / seeds).toFixed(1), r }; };
-  const rows = [play('perfect', {}), play('good (15% slips, plans)', { slip: .15 }), play('good, ignores moths and doors', { slip: .15, plans: false }), play('fair (30% slips, plans)', { slip: .3 }),
+  const rows = [play('perfect', {}), play('good (15% slips, plans)', { slip: .15 }), play('good, no moths', { slip: .15, moths: false }), play('good, any door', { slip: .15, doors: false }), play('good, no moths, any door', { slip: .15, moths: false, doors: false }), play('fair (30% slips, plans)', { slip: .3 }),
     play('shows the move every time', { hints: true }), play('plain shadow', { kind: 'blind' }), play('random buttons', { kind: 'random' })];
-  console.log('Night walk, rooms cleared in', seeds, 'walks:'); for (const { name, low, mid, high, mean } of rows) console.log(`  ${name}: ${low} / ${mid} / ${high}, mean ${mean}`);
-  const [perfect, good, ignores, , hints, shadow, random] = rows;
-  const honest = r => r.every(x => x.why === 'candle' && x.candle === 0 && x.saved === x.n);      // every walk ends with the candle, and every room is banked
+  console.log('Night walk, rooms cleared in', many, 'walks:'); for (const { name, low, mid, high, mean } of rows) console.log(`  ${name}: ${low} / ${mid} / ${high}, mean ${mean}`);
+  const [perfect, good, noMoths, anyDoor, neither, , hints, shadow, random] = rows;
+  const honest = r => r.every(x => (x.why === 'short' || (x.why === 'candle' && x.candle === 0)) && x.saved === x.n);      // every walk ends with the candle, burned down or too short for both doors, and every room is banked
   const ends = row => row.most < 40;
-  assert.ok(honest(all)); assert.ok(ends(perfect)); assert.ok(hints.mid <= 3); assert.ok(good.mid >= ignores.mid + 1); assert.equal(random.mid, 0); assert.equal(shadow.mid, 0);
+  assert.ok(honest(all)); assert.ok(ends(perfect)); assert.ok(hints.mid <= 3); 
+  // Each of the two plans pays by itself, with the other held still. Door choice carries more than the moths.
+  const gain = (a, b) => a.mean - b.mean; console.log('  gain from doors:', gain(good, anyDoor).toFixed(1), 'from moths:', gain(good, noMoths).toFixed(1), 'from moths with any door:', gain(anyDoor, neither).toFixed(1));
+  assert.ok(gain(good, anyDoor) >= 3); assert.ok(gain(good, noMoths) >= 1.2);
+  { const dull = { ...RULES, moth: 1 }, a = play('', { slip: .15, rules: dull }), b = play('', { slip: .15, moths: false, rules: dull }); console.log('  gain from moths that bring only 1:', gain(a, b).toFixed(1)); assert.ok(gain(a, b) < 1.2); }      // known bad: moths not worth a detour
+  assert.equal(random.mid, 0); assert.equal(shadow.mid, 0);
   // Known bad: the rules before this. A sulk stays, each room brings what it costs, no moth candle.
-  const old = play('old', { plans: false, rests: false, rules: { ...RULES, candle: 12, floor: 0, base: -1, shrink: 0, moth: 0 } }); assert.ok(!honest(old.r)); assert.ok(!ends(old));
+  const old = play('old', { moths: false, doors: false, rests: false, most: 45, rules: { ...RULES, candle: 12, floor: 0, base: -1, shrink: 0, moth: 0 } }, 6); assert.ok(!honest(old.r)); assert.ok(!ends(old));
 }
 
 // 7. The end card belongs to the last move that is still there.

@@ -6,14 +6,14 @@ import { WALK } from './rooms.js';
 import { BEST } from './best.js';
 
 // Each room adds what its shortest way costs at trust 2 (base), less 4% for every room behind you. So her trust pays: at trust 3
-// most rooms are shorter than the candle they bring, at trust 1 longer. A move burns 1, a moth or gem gives 3 once.
-// Sitting together is offered only at trust 1: at 2 it loses rooms for every bot, so it would be a bad deal.
-export const RULES = { candle: 18, bond: 2, floor: 1, base: 2, shrink: .04, moth: 3, undo: 1, hint: 2, sit: 3, sitBelow: 2, window: 18, grow: 6 };
+// most rooms are shorter than the candle they bring, at trust 1 longer. A move burns 1, a moth or gem gives 4 once.
+// Sitting together is offered only at trust 1: at 2 it loses rooms for every bot, so it would be a bad deal. The doors show what it would change.
+export const RULES = { candle: 18, bond: 2, floor: 1, base: 2, shrink: .04, moth: 4, undo: 1, hint: 2, sit: 2, sitBelow: 2, window: 18, grow: 6 };
 // A rest lifts a sulk: at trust 0 most rooms have no way out.
 export const rested = (bond, rules = RULES) => Math.max(rules.floor, bond);
 // record: the best walk so far, to say at the end whether this one beat it.
 export const newWalk = (seed, record = 0, rules = RULES) =>
-  ({ rules, record, n: 0, candle: rules.candle, bond: rules.bond, rand: mulberry32(seed), used: new Set(), paid: 0, doors: null, news: [] });
+  ({ rules, record, n: 0, candle: rules.candle, bond: rules.bond, seed: seed >>> 0, sits: 0, used: new Set(), paid: 0, doors: null, news: [] });
 export const added = (walk, best) => Math.max(1, Math.round(best * (1 - walk.rules.shrink * walk.n)));
 
 // ---- between rooms ----
@@ -40,17 +40,34 @@ export function offer(walk, list = WALK, best = BEST) {
     for (let k = Math.max(0, top - window - wide); k < Math.min(list.length, top + wide); k++) if (fits(k) && (again || !walk.used.has(k))) found.push(k);
   }
   if (!found.length) return [];
-  const take = from => from.splice(walk.rand() * from.length | 0, 1)[0];
+  const rand = mulberry32((walk.seed + Math.imul(walk.n + 1, 0x9e3779b1)) >>> 0);      // from the seed and the place, so a kept walk goes on with the same doors
+  const take = from => from.splice(rand() * from.length | 0, 1)[0];
   const one = take(found), a = door(walk, one, list, best);
   const other = found.filter(k => { const b = door(walk, k, list, best); return b.has.join() !== a.has.join() || Math.abs(b.best - a.best) > 1; });
   walk.doors = [one, ...(found.length ? [take(other.length ? other : found)] : [])].sort((x, y) => x - y);
   return offer(walk, list, best);
 }
+// Can this candle pay for the room behind a door? Moths count. A search that gives up says yes: "too short" is told only when it is sure.
+export function pays(walk, k, list = WALK, best = BEST) {
+  const then = { ...walk, used: new Set(walk.used) }, { room } = enter(then, k, list, best), out = way(room, start(room), then, { cap: 12000 });
+  return !!(out.path || out.capped);
+}
 export const canSit = walk => walk.bond < walk.rules.sitBelow && walk.candle > walk.rules.sit;
-export function sit(walk) { if (!canSit(walk)) return false; walk.candle -= walk.rules.sit; walk.bond++; return true; }
+export function sit(walk) { if (!canSit(walk)) return false; walk.candle -= walk.rules.sit; walk.bond++; walk.sits++; return true; }
+// What the page shows between two rooms. For each door: can the candle pay for it, and its shortest way after "Sit together" (0: not on offer,
+// or still too long). sit: offered only when a room can still be paid for afterwards.
+export function choices(walk) {
+  const now = offer(walk), then = { ...walk, used: new Set(walk.used) }, after = sit(then) ? offer(then).map(d => (pays(then, d.k) ? d.best : 0)) : [];
+  return { doors: now.map((d, i) => ({ ...d, pays: pays(walk, d.k), after: after[i] || 0 })), sit: after.some(Boolean) };
+}
+// The room behind a door, as she is now.
+function roomOf(walk, k, list = WALK, best = BEST) {
+  const room = parse(list[k]);
+  room.bond = rested(walk.bond, walk.rules); room.best = best[k][room.bond]; room.limit = 0;
+  return room;
+}
 export function enter(walk, k, list = WALK, best = BEST) {
-  const { add, best: n } = door(walk, k, list, best), room = parse(list[k]);
-  room.bond = rested(walk.bond, walk.rules); room.best = n; room.limit = 0;
+  const { add } = door(walk, k, list, best), room = roomOf(walk, k, list, best);
   walk.candle += add; walk.used.add(k); walk.paid = 0; walk.doors = null;
   return { room, add };
 }
@@ -110,4 +127,26 @@ export function rescue(room, trail, walk, cap = 12000) {
     if (out.path || out.capped) return n;
   }
   return 0;
+}
+
+// ---- a walk that outlives the page ----
+// What is kept after every move and at every choice of doors. k: the room she is in, -1 between rooms. acts: the moves so far, so Undo still
+// works and closing the page takes nothing back.
+export const packWalk = (walk, k = -1, trail = [], { hinted = false, undos = 0 } = {}) => ({ v: 1, seed: walk.seed, n: walk.n, candle: walk.candle, bond: walk.bond, record: walk.record, sits: walk.sits,
+  used: [...walk.used], paid: walk.paid, doors: walk.doors, k, acts: trail.slice(1).map(s => s.last.act).join(''), hinted, undos });
+// { walk, k, room, trail, hinted, undos }, or null for anything that is not a walk one could be in.
+export function openWalk(raw) {
+  const whole = (v, low, high) => Number.isInteger(v) && v >= low && v <= high, room = k => whole(k, 0, WALK.length - 1);
+  if (raw?.v !== 1 || !whole(raw.seed, 0, 2 ** 32) || !whole(raw.n, 0, 1e4) || !whole(raw.candle, 0, 1e4) || !whole(raw.bond, RULES.floor, 3) || !whole(raw.paid, 0, 3) || !Array.isArray(raw.used) || !raw.used.every(room)
+    || !(raw.k === -1 || room(raw.k)) || typeof raw.acts !== 'string' || !/^[0-5]*$/.test(raw.acts)) return null;
+  const walk = Object.assign(newWalk(raw.seed, whole(raw.record, 0, 1e4) ? raw.record : 0), { n: raw.n, candle: raw.candle, bond: raw.bond, sits: raw.sits || 0, used: new Set(raw.used), paid: raw.paid });
+  const more = { walk, k: raw.k, hinted: !!raw.hinted, undos: raw.undos || 0 };
+  if (raw.k < 0) {
+    if (!walk.n || !walk.used.size || !Array.isArray(raw.doors) || !raw.doors.length || raw.doors.length > 2 || !raw.doors.every(k => room(k) && BEST[k][walk.bond])) return null;
+    walk.doors = raw.doors; return more;
+  }
+  if (!walk.candle || !BEST[raw.k][walk.bond]) return null;
+  const here = roomOf(walk, raw.k), trail = [start(here)];
+  for (const a of raw.acts) { if (trail.at(-1).out) return null; trail.push(step(here, { ...trail.at(-1), last: undefined }, +a)); }
+  return trail.at(-1).out ? null : { ...more, room: here, trail };
 }

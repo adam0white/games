@@ -19,7 +19,7 @@
     <button id="play" class="primary"></button>
     <div class="grid2">
       <button id="toRooms" data-i18n="rooms"></button><button id="toDaily"></button>
-      <button id="toWalk" data-i18n="walk"></button><button id="toBuild" data-i18n="build"></button>
+      <button id="toWalk"></button><button id="toBuild" data-i18n="build"></button>
       <button id="toBook" data-i18n="book"></button><button id="toOptions" data-i18n="options"></button>
     </div>
     <p id="totals"></p>
@@ -45,12 +45,12 @@
   </section>
   <section id="landing">
     <h2 id="landTitle"></h2>
-    <p id="landState"></p>
+    <p id="landState" aria-live="polite"></p>
     <p id="landSay" aria-live="polite"></p>
-    <h3 data-i18n="walkChoose"></h3>
+    <h3 id="landPick" data-i18n="walkChoose"></h3>
     <div id="doorList"></div>
     <button id="sit"></button>
-    <button id="landEnd" data-i18n="endWalk"></button>
+    <div class="row"><button id="landEnd" data-i18n="endWalk"></button><button id="landKeep" class="keepWalk"><span data-i18n="menu"></span><small data-i18n="walkKept"></small></button></div>
   </section>
   <section id="end">
     <h2 id="outcome"></h2>
@@ -97,6 +97,7 @@
     <button id="music"></button>
     <div id="record"></div>
     <button id="quit" hidden></button>
+    <button id="keepWalk" class="keepWalk" hidden><span data-i18n="menu"></span><small data-i18n="walkKept"></small></button>
     <h3 data-i18n="rules"></h3>
     <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
   </section>

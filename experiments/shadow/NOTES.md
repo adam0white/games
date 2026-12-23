@@ -77,7 +77,7 @@ star, every daily and every walk room, and that Hint and the
 "room is lost" warning are right at every step of every best path. It also
 checks the warning against an unbounded search in random play, the logic in
 `play.js` (hint, end card, pushes, save merge, builder), the walk (below), and
-runs `page-check.mjs`: the real `main.js` on a stand-in browser. About 25
+runs `page-check.mjs`: the real `main.js` on a stand-in browser. About 45
 seconds of processor time; `CHECK_ALL=1` plays 60 walks a player, not 16.
 The blind row holds by construction: `pick.mjs` drops rooms a blind solver wins.
 The bots play a room without undo, hints or the preview; a person has all three,
@@ -86,6 +86,9 @@ Restart; "Try again" or opening the room anew is a new run.
 Bot results say nothing about fun.
 
 ## Hint in two steps (`hintWay`, `nextGoal` in `play.js`)
+
+The cost line shows only when there is a star to lose: not when it is won already
+or out of reach.
 
 First press in a position: Shade says what comes first (moth, button, plate,
 mirror, a push, her own way, a jump from light, or both doors) and the square
@@ -107,6 +110,10 @@ adding rooms, then add words in both languages. The check proves: plain floor,
 not on the way that keeps her happy, never on Hint's way, not by luck (1 of
 8,800 random runs), as many words as papers.
 Rooms without a good square: 1.1 1.3 2.1 2.4 2.6.
+Room 1.2 has a paper but opens with the tip about light, so its end card is silent
+about a page left behind until the player has been told what a page is (room 1.4,
+a tap on the paper button, or 1.2 again). All Attic rooms have a lamp, so no page
+may say there is none; the check reads the pages of each chapter for that.
 
 ## Colours and the daily's word
 
@@ -118,30 +125,67 @@ that slips on 20% of its moves wins 75%, 71% and 64% of them, so the word tells 
 
 ## Night walk (`walk.js`, pure; `RULES` has every number)
 
-One candle: 18 at the start. A move burns 1, a moth or gem brings 3 once, Undo
-burns 1 more, each press of Hint burns 2. Undo and Hint are refused when they
-would put it out, and Hint also when too little would be left to get out. A room
-brings its shortest count *at trust 2*, less 4% for each room behind you. So a
-Shade who trusts you (shorter ways) saves candle and a stubborn one costs it.
-After each room: saved, then two doors with their pieces, shortest way and
-candle. A sulk is lifted to trust 1. "Sit together" (3 candle, trust +1) shows
-only at trust 1. A dead end is told with the number of Undos that repair it, or
-"End walk" when the candle is too short.
+One candle, always written as the picture and a number: 18 at the start. A move
+burns 1, a moth or gem brings 4 once, Undo burns 1 more, each press of Hint
+burns 2. Undo and Hint are refused when they would put it out, and Hint also
+when too little would be left to get out. A room brings its shortest count *at
+trust 2*, less 4% for each room behind you. So a Shade who trusts you (shorter
+ways) saves candle and a stubborn one costs it.
+
+After each room: saved, then two doors with their shortest way, candle and
+pieces. A door the candle cannot pay for (`pays`, moths counted) says so and
+stays shut; with two of them the walk ends there and says so. Before this, a
+walk without slips always ended inside a room that was lost on entry. A dead
+end in a room is told with the number of Undos that repair it, or as the last
+room when the candle is too short.
+
+A sulk is lifted to trust 1. "Sit together" (2 candle, trust +1) shows only at
+trust 1 and only when a room can still be paid for afterwards. Each door then
+shows its shortest way now and after sitting, before the player pays.
+
+The walk is kept in `shadow:run` after every move and at every choice of doors
+(`packWalk`, `openWalk`): the room, the moves so far, the candle. The menu says
+"Night walk · room 3" and goes on. A reload gives nothing back. End walk or a
+candle that is out clears it. "Menu" in the options and between rooms leaves
+with the walk kept. One walk for a browser: with two tabs the last write wins.
+Doors come from the seed and the room number, so a kept walk meets the same ones.
 
 `best.js` holds the shortest count of 162 rooms at trust 0 to 3, made by
 `build-best.mjs`; run it again after WALK grows. The check works all 648 out.
 
-Rooms cleared, 10th / 50th / 90th of 60 walks, played by bots:
-never slips and plans for moths and doors 20 / 21 / 23; 15% slips and plans
-10 / 14 / 17; 15% slips, shortest way, any door 4 / 8 / 13; 30% slips and plans
-3 / 6 / 10; shows the move every time 0 / 0 / 1; plain shadow or random 0 / 0 / 0.
+Rooms cleared, 10th / 50th / 90th and mean of 60 walks, played by bots:
 
-Dropped after measuring: a room brings its count at her trust *now*, less 2%,
-and sitting costs 4. Sitting then never helped a bot (15% slips, 40 walks: mean
-12.4 without, 12.1 at trust 1, 9.7 up to trust 3). As built it is worth about
-+0.1 to +0.4 rooms to players who ignore moths and 0 to -0.2 to planners.
-A walk is lost when the page closes; its record is kept. Records from the older,
-easier walk stay.
+| Bot | Rooms | Mean |
+| --- | ---: | ---: |
+| never slips, plans moths and doors | 22 / 23 / 25 | 23.2 |
+| 15% slips, plans moths and doors | 11 / 15 / 19 | 14.8 |
+| 15% slips, plans doors only | 9 / 13 / 16 | 12.6 |
+| 15% slips, plans moths, any door | 6 / 9 / 14 | 9.3 |
+| 15% slips, shortest way, any door | 5 / 9 / 12 | 8.3 |
+| 30% slips, plans moths and doors | 2 / 7 / 11 | 6.7 |
+| 30% slips, plans doors only | 2 / 6 / 10 | 5.8 |
+| 30% slips, plans moths, any door | 2 / 4 / 7 | 4.3 |
+| 30% slips, shortest way, any door | 2 / 4 / 7 | 4.3 |
+| shows the move every time | 0 / 0 / 1 | 0.3 |
+| plain shadow, or random | 0 / 0 / 0 | 0 |
+
+Door choice carries most of the gain; the moths add about 2 rooms at 15% slips
+with planned doors. For a player who slips 30% and takes any door they add
+nothing. Moths brought 3 before; then they added 1.2 rooms there (100 walks),
+at 5 they add 3.7 but walks grow long. The check asserts the two gains apart.
+
+The best door is nearly one sum of what is printed on it (candle, less the
+shortest way, plus the moths): a reviewer's bot that only adds came within half
+a room of a full planner (measured before these changes). Kept on purpose: a
+beginner can choose well by reading, and the puzzle is inside the room.
+
+Sit together, rooms gained over never sitting, 200 paired walks (seeds 101 to
+300): planners +0.2 (standard error 0.1) at 15% slips and +0.5 (0.1) at 30%;
+players who read the two numbers +0.2 (0.1) and +0.1 (0.05). Small, and never a
+measured loss. For planners it is right in about 3 of 4 offers; it shortens the
+next room by more than it costs in about 1 of 5. At 1 candle it was nearly
+always right, at 3 it was worth less.
+Records from the older walks stay; moths that bring 4 make walks 1 to 2 rooms longer.
 
 ## Modes
 
@@ -163,7 +207,7 @@ share one cap (200,000 states); past it the page says "not sure".
 Two tabs share one save: every write first merges what is stored (`mergeSave`).
 A tab writes its builder draft only when it saves a builder edit.
 
-Key `shadow:save` (v1): `rooms{id:{s,m,p,h,k}}`, `days{day:{s,m}}`,
+Key `shadow:run`: the Night walk in progress (above). Key `shadow:save` (v1): `rooms{id:{s,m,p,h,k}}`, `days{day:{s,m}}`,
 `pages{id:1}`, `walk`,
 `made`, `stickers`, `medals`, `draft`. Settings under `shadow:set:*`.
 

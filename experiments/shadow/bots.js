@@ -1,7 +1,7 @@
 // Three ways to play a room, for the gate in check.mjs and the generator.
 import { mulberry32 } from '../kit/seed.js';
 import { ACTS, GO, WAIT, lit, start, step, blindStep, solve, code } from './sim.js';
-import { newWalk, offer, enter, burn, settle, way, canUndo, canHint, canSit, sit, RULES } from './walk.js';
+import { newWalk, offer, enter, burn, settle, way, canUndo, canHint, choices, sit, RULES } from './walk.js';
 import { cleanSave } from './play.js';
 
 // Careful: knows her. Plays the shortest way out that the real rules allow.
@@ -76,23 +76,31 @@ export function traps(room, cap = 25000) {
   return { total: q.length, dead: 1 - live / q.length };
 }
 // A whole Night walk with real moves. slip: how often a wrong button is pressed; a trapped player takes moves back.
-// plans: goes for moths and trust, and picks the door by what it leaves. Without it: any door, the shortest way.
-// rests: sits together when her trust is low.
+// moths: goes for moths and trust on the way; without it, the shortest way. doors: picks the door by what it leaves; without it, any door.
+// Doors the candle cannot pay for are marked on the page, so nobody takes them.
+// rests: 'smart' sits together when that leaves more, true always, false never.
 // hints: shows the button before every move (two presses). kind 'random' presses anything, 'blind' plans for a plain shadow.
-export function walker(seed, { slip = 0, plans = true, hints = false, kind = '', rules = RULES, most = 60, rests = true } = {}) {
-  const walk = newWalk(seed, 0, rules), data = cleanSave(null), rand = mulberry32(seed + 5000), trust = plans ? 2 : null;
-  const tell = why => ({ n: walk.n, candle: walk.candle, why, saved: data.walk, sits, undos });
-  let sits = 0, undos = 0;
+export function walker(seed, { slip = 0, moths = true, doors: choose = true, hints = false, kind = '', rules = RULES, most = 60, rests = 'smart', offers = null } = {}) {
+  const walk = newWalk(seed, 0, rules), data = cleanSave(null), rand = mulberry32(seed + 5000), trust = moths ? 2 : null;
+  const tell = why => ({ n: walk.n, candle: walk.candle, why, saved: data.walk, sits: walk.sits, undos });
+  let undos = 0;
   // What a room is worth if all goes well, less what the slips on its way will burn.
   const value = (w, k) => { const x = { ...w, used: new Set(w.used) }, { room } = enter(x, k), out = way(room, start(room), x, { trust }); return out.path ? out.worth - slip * 2 * out.path.length : -99; };
+  const ranked = w => offer(w).map(d => [value(w, d.k), d.k]).sort((a, b) => b[0] - a[0]);
   while (walk.n < most) {
-    let doors = offer(walk);
-    if (!doors.length) return tell('door');
-    let k = doors[rand() * doors.length | 0].k;
-    if (rests && canSit(walk) && walk.candle > 7) { sit(walk); sits++; }
-    if (plans) {
-      k = doors.map(d => [value(walk, d.k), d.k]).sort((a, b) => b[0] - a[0])[0][1];
+    if (!offer(walk).length) return tell('door');
+    let { doors: open, sit: may } = choices(walk);
+    if (rests && may) {
+      const then = { ...walk, used: new Set(walk.used) }; sit(then);
+      // The planner compares what the walk is worth. The other reads the two numbers on the doors.
+      const short = key => Math.min(...open.filter(d => d.pays && d[key]).map(d => d[key]), 99);
+      const good = choose ? ranked(then)[0][0] > ranked(walk)[0][0] : short('best') - short('after') > rules.sit;
+      offers?.push(good);
+      if (rests === true || good) { sit(walk); ({ doors: open } = choices(walk)); }
     }
+    open = open.filter(d => d.pays);
+    if (!open.length) return tell('short');
+    const k = choose ? ranked(walk)[0][1] : open[rand() * open.length | 0].k;
     const { room } = enter(walk, k), trail = [start(room)];
     let plan = null;
     for (;;) {

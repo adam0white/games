@@ -8,7 +8,8 @@ import { pagePath } from './diary.js';
 import { PAGES } from './pages.js';
 import { tables } from './words.js';
 import { fnv1a } from '../kit/seed.js';
-import { RULES } from './walk.js';
+import { RULES, way } from './walk.js';
+import { WALK } from './rooms.js';
 import { mulberry32 } from '../kit/seed.js';
 
 const failed = [], random = Math.random;
@@ -56,7 +57,7 @@ await scene('walk: a cleared room is saved before a door is chosen, and the door
   const { walk, medals, stickers, ...rest } = p.save(); assert.equal(walk, 1); const { walk: _, medals: m, stickers: s, ...was } = old; assert.deepEqual(rest, { v: 1, pages: {}, ...was });      // nothing lost; the diary starts empty
   for (const x of m) assert.ok(medals.includes(x)); for (const x of s) assert.ok(stickers.includes(x));
   const doors = p.$('doorList').children, left = onLanding(p); assert.equal(doors.length, 2);
-  const add = +/\+(\d+) candle/.exec(doors[1].textContent)[1], best = +/Shortest way: (\d+)/.exec(doors[1].textContent)[1];
+  const add = +/🕯️ \+(\d+)/.exec(doors[1].textContent)[1], best = +/Shortest way: (\d+)/.exec(doors[1].textContent)[1];
   doors[1].click(); assert.equal(p.screen(), 'game'); assert.equal(candle(p), left + add); assert.equal(path(p).length, best);
 });
 await scene('walk: the end card tells how far, and whether it is the best', async () => {
@@ -77,22 +78,76 @@ await scene('walk: a candle too short is told, and End walk appears', async () =
   let poor = false;
   for (let i = 0; i < 60 && p.$('restart').classList.contains('gone'); i++) {
     press(p, 4); await beat();
-    if (candle(p) === p.room.best && p.$('restart').classList.contains('gone')) { p.click('hint'); poor ||= /We need it/.test(p.$('say').textContent) && candle(p) === p.room.best; }
+    if (candle(p) === p.room.best && p.$('restart').classList.contains('gone')) { p.click('hint'); poor ||= /We need that/.test(p.$('say').textContent) && candle(p) === p.room.best; }
   }
   assert.ok(poor, 'a hint that leaves too little was not refused'); assert.match(p.$('say').textContent, /too short|No way out/); assert.ok(!p.st.out);
   p.click('restart'); assert.equal(p.screen(), 'end');
 });
-await scene('walk: Sit together shows at low trust only, costs candle, and shuts no door', async () => {
-  for (let go = 0; go < 40; go++) {
-    const p = await open(); p.click('toWalk'); win(p); const low = Math.max(1, p.st.bond) < 2;
-    assert.equal(p.$('sit').hidden, !low); if (!low) continue;
-    const c = onLanding(p), names = () => p.$('doorList').children.map(b => /Door \d+/.exec(b.textContent)[0]), was = names();
-    p.click('sit'); assert.equal(onLanding(p), c - RULES.sit); assert.equal(p.$('sit').hidden, true); assert.deepEqual(names(), was); assert.equal(p.doc.activeElement.id, 'landTitle');
-    p.$('doorList').children[0].click(); assert.equal(p.st.bond, 2); return;
+// A walk set down between two rooms, so a scene can start with the candle, the trust and the doors it needs.
+const run = p => JSON.parse(p.storage.get('shadow:run') || 'null');
+const at = more => { const storage = kept({ walk: 3 }); storage.set('shadow:run', JSON.stringify({ v: 1, seed: 5, n: 2, candle: 12, bond: 2, record: 1, sits: 0, used: [0, 1], paid: 0, doors: [4, 6], k: -1, acts: '', hinted: false, undos: 0, ...more })); return storage; };
+await scene('walk: Sit together shows what it changes before it is paid, at low trust only, and shuts no door', async () => {
+  for (const lang of ['en', 'tr']) {
+    const w = tables[lang], p = await open({ query: '?lang=' + lang, storage: at({ bond: 1, doors: [5, 60] }) }); p.click('toWalk'); assert.equal(p.screen(), 'landing'); assert.equal(p.$('sit').hidden, false);
+    const doors = () => p.$('doorList').children.map(b => b.textContent), say = (key, n) => w[key].replace('{n}', n), was = doors();      // rooms 6 and 61: 11 then 8, 16 then 12
+    assert.ok(was[0].includes(say('doorBest', 11)) && was[0].includes(say('doorSat', 8))); assert.ok(was[1].includes(say('doorBest', 16)) && was[1].includes(say('doorSat', 12)));
+    p.click('sit'); assert.equal(onLanding(p), 12 - RULES.sit); assert.equal(p.$('sit').hidden, true); assert.equal(p.doc.activeElement.id, 'landTitle'); assert.equal(p.$('landState').getAttribute('aria-live'), 'polite');
+    assert.ok(doors()[0].includes(say('doorBest', 8)) && !doors()[0].includes(w.doorSat.split('{')[0]) && doors()[1].includes(say('doorBest', 12)));
+    p.$('doorList').children[0].click(); assert.equal(p.st.bond, 2); assert.equal(path(p).length, 8);
   }
-  assert.fail('no walk came to low trust');
+  const p = await open({ storage: at({}) }); p.click('toWalk'); assert.equal(p.$('sit').hidden, true); assert.ok(!p.$('doorList').textContent.includes('sitting'));
 });
-
+await scene('walk: a door the candle cannot pay for says so and stays shut; with two of them the walk ends', async () => {
+  // Room 5 (8 moves and a moth) and room 121 (17 moves, no moth), far into the walk, so a room brings little.
+  let p = await open({ storage: at({ n: 15, candle: 6, doors: [4, 120] }) }); p.click('toWalk');
+  let [near, far] = p.$('doorList').children; assert.ok(!near.textContent.includes('too short')); assert.match(far.textContent, /too short/); assert.equal(far.getAttribute('aria-disabled'), 'true');
+  far.click(); assert.equal(p.screen(), 'landing'); near.click(); assert.equal(p.screen(), 'game'); await beat(); assert.ok(p.$('restart').classList.contains('gone'));
+  p = await open({ storage: at({ n: 15, candle: 2, doors: [159, 120] }) }); p.click('toWalk'); assert.match(p.$('landSay').textContent, /walk ends here/); assert.ok(p.$('landEnd').classList.contains('primary')); assert.equal(p.$('landPick').hidden, true); assert.equal(p.$('landKeep').hidden, true);
+  for (const b of p.$('doorList').children) b.click(); assert.equal(p.screen(), 'landing'); p.click('landEnd'); assert.match(p.$('outcome').textContent, /over\. 15 rooms/); assert.equal(run(p), null);
+});
+await scene('walk: whole walks on the shortest way never enter a room that is lost', async () => {
+  let rooms = 0, ends = 0;
+  for (let go = 0; go < 3; go++) {
+    const p = await open(); p.click('toWalk');
+    for (let n = 0; n < 60 && p.screen() !== 'end'; n++) {
+      await beat(); assert.ok(p.$('restart').classList.contains('gone'), 'lost on entry'); rooms++;
+      const out = way(p.room, p.st, { rules: RULES, candle: candle(p), paid: 0 }).path; assert.ok(out); for (const a of out) press(p, a); p.win.dispatch('pagehide');
+      const door = p.$('doorList').children.find(b => b.getAttribute('aria-disabled') !== 'true');
+      if (door) door.click(); else if (!p.$('sit').hidden) { p.click('sit'); p.$('doorList').children.find(b => b.getAttribute('aria-disabled') !== 'true').click(); } else { ends++; assert.match(p.$('landSay').textContent, /walk ends here/); p.click('landEnd'); }
+    }
+  }
+  assert.equal(ends, 3); assert.ok(rooms > 20);
+});
+await scene('walk: closing the page keeps it, in a room and between two rooms, and End walk clears it', async () => {
+  const storage = kept(); let p = await open({ storage }); assert.equal(p.$('toWalk').textContent, 'Night walk'); p.click('toWalk');
+  const first = p.room.text; press(p, 4); press(p, 4); p.click('undo'); p.click('hint'); const left = candle(p), here = p.st;
+  p = await open({ storage }); assert.equal(p.$('toWalk').textContent, 'Night walk · room 1'); p.click('toWalk');
+  assert.deepEqual([p.screen(), p.room.text, candle(p), p.st.t, p.st.k, p.st.s], ['game', first, left, here.t, here.k, here.s]); assert.match(p.$('say').textContent, /Each move burns/);
+  p.click('undo'); assert.equal(p.st.t, 0); win(p); const doors = p.$('doorList').textContent, state = p.$('landState').textContent;
+  p = await open({ storage }); assert.equal(p.$('toWalk').textContent, 'Night walk · room 2'); p.click('toWalk'); assert.deepEqual([p.screen(), p.$('doorList').textContent, p.$('landState').textContent], ['landing', doors, state]);
+  p.click('landKeep'); assert.equal(p.screen(), 'menu'); p.click('toWalk'); assert.equal(p.$('landState').textContent, state);
+  p.$('doorList').children[0].click(); press(p, 4); const c = candle(p); p.click('leave'); assert.equal(p.$('keepWalk').hidden, false); p.click('keepWalk'); assert.equal(p.screen(), 'menu');
+  p.click('toWalk'); assert.equal(candle(p), c); p.click('leave'); p.click('quit'); assert.equal(p.screen(), 'end'); assert.equal(run(p), null); assert.match(p.$('outcome').textContent, /1 room/); p.click('forward'); assert.equal(p.$('toWalk').textContent, 'Night walk');
+  p.click('play'); p.click('leave'); assert.equal(p.$('keepWalk').hidden, true);      // only a walk is kept
+  p = await open({ storage: at({}) }); p.click('toWalk'); p.click('landEnd'); assert.match(p.$('outcome').textContent, /over\. 2 rooms/); assert.equal(p.$('report').textContent, 'Best walk: 3 rooms');      // ended right after coming back
+  p = await open({ storage: at({ used: 'x' }) }); assert.equal(p.$('toWalk').textContent, 'Night walk'); p.click('toWalk'); assert.equal(p.screen(), 'game');      // a broken one: a new walk
+});
+await scene('walk: the candle burns out, and nothing is left to go on with', async () => {
+  const p = await open({ storage: kept() }); p.click('toWalk'); while (!p.st.out) press(p, 4); p.win.dispatch('pagehide'); assert.equal(p.screen(), 'end'); assert.equal(run(p), null);
+});
+await scene('walk: one unit for the candle, the picture and a number, and words for a screen reader', async () => {
+  for (const lang of ['en', 'tr']) {
+    const p = await open({ query: '?lang=' + lang, storage: kept() }); p.click('toWalk'); assert.match(p.$('movesLeft').textContent, /^🕯️ \d+$/); assert.match(p.$('say').textContent, /🕯️ 1.*🕯️ 4.*🕯️ 1/); assert.ok(p.$('where').textContent.includes(tables[lang].srCandle.replace('{n}', candle(p))));
+    for (const id of ['undoCost', 'hintCost']) assert.match(p.$(id).textContent, /^🕯️ −\d$/);
+  }
+});
+await scene('hint: it costs the star only when there is a star to lose', async () => {
+  const id = fnv1a(CHAPTERS[0][1]).toString(36), room = p => p.click('toRooms') || p.$('chapters').querySelectorAll('.doors')[0].children[1].click(), cost = p => p.$('hintCost').textContent;
+  let p = await open({ storage: kept({ rooms: { [id]: { s: 2, m: 9, p: false, h: true, k: true } } }) }); room(p); p.click('hint'); assert.equal(cost(p), 'costs the moves star');
+  p.click('restart'); for (let i = 0; i < 2; i++) press(p, 4); p.click('hint'); assert.equal(cost(p), '');      // out of reach already
+  p = await open({ storage: kept({ rooms: { [id]: { s: 2, m: 2, p: true, h: false, k: true } } }) }); room(p); p.click('hint'); assert.equal(cost(p), ''); p.click('hint'); win(p);
+  assert.equal(p.save().rooms[id].p, true); assert.ok(!p.$('starList').textContent.includes('without being shown'));
+});
 // ---- her diary, the new rooms, the label ----
 const idOf = text => fnv1a(text).toString(36), solved = { s: 3, m: 9, p: true, h: true, k: true };
 const all = () => Object.fromEntries(CHAPTERS.flat().map(t => [idOf(t), solved]));      // the whole house is open
@@ -138,11 +193,21 @@ await scene('diary: Shade explains the paper until one is found', async () => {
   const q = await open({ storage: kept({ rooms: all(), pages: { x: 1 } }) }); enter(q, 2, i); assert.notEqual(q.$('say').textContent, tables.en.tipPage); assert.equal(q.$('page').hidden, false);
 });
 await scene('diary: the child on the paper is told that only she can take it, also in the second room of the game', async () => {
-  const p = await open({ storage: kept({ rooms: all() }) }); enter(p, 0, 1); assert.equal(p.$('say').textContent, tables.en.tip1); assert.ok(p.page >= 0);
+  const rooms = all(); delete rooms[idOf(CHAPTERS[0][1])]; const p = await open({ storage: kept({ rooms }) }); enter(p, 0, 1); assert.equal(p.$('say').textContent, tables.en.tip1); assert.ok(p.page >= 0);
   const q = [[p.st, []]], done = new Set(); let way;
   while (!way) { const [s, path] = q.shift(); for (let a = 0; a < 4; a++) { const n = step({ ...p.room, limit: 0 }, { ...s, last: undefined }, a), k = n.k + '/' + n.s; if (n.out || n.s === p.page || done.has(k)) continue; done.add(k); if (n.k === p.page) way = [...path, a]; q.push([n, [...path, a]]); } }
   for (const a of way) press(p, a);
   assert.equal(p.st.k, p.page); assert.ok(p.$('say').textContent.endsWith(tables.en.tipPage)); press(p, 4); assert.ok(!p.$('say').textContent.includes(tables.en.tipPage));
+});
+await scene('diary: the end card names a page left behind only when the player knows what a page is', async () => {
+  const left = p => p.$('starList').textContent.includes(tables.en.pageLeft), solvedFirst = { [idOf(CHAPTERS[0][0])]: solved };
+  let p = await open({ storage: kept({ rooms: solvedFirst }) }); enter(p, 0, 1); assert.ok(p.page >= 0); assert.equal(p.$('say').textContent, tables.en.tip1); win(p); assert.equal(left(p), false);
+  p.click('again'); assert.equal(p.$('say').textContent, tables.en.tipPage); win(p); assert.equal(left(p), true);      // back in a room she knows: now Shade explains it
+  p = await open({ storage: kept({ rooms: solvedFirst }) }); enter(p, 0, 1); p.click('page'); win(p); assert.equal(left(p), true);      // the player asked
+});
+await scene('diary: no two buttons share a name', async () => {
+  for (const lang of ['en', 'tr']) { const p = await open({ query: '?lang=' + lang, storage: kept({ rooms: all() }) }); p.click('toBook'); p.click('toDiary'); p.click('spreadNext');
+    const names = p.$('diary').querySelectorAll('button').map(b => b.getAttribute('aria-label') || b.textContent); assert.equal(new Set(names).size, names.length, names.join()); }
 });
 await scene('Your turn: the first new room has the tip, and she says you waited, the first time only', async () => {
   const rooms = all(); for (const i of [2, 4, 6]) delete rooms[idOf(CHAPTERS[3][i])];
