@@ -27,7 +27,7 @@ function body({ skin, shirt, shorts, boots, mood, headOnly, sign, hair, look }) 
 }
 const svg = (inside, headOnly, cls) => `<svg class="man ${cls}" viewBox="${headOnly ? '14 0 52 50' : '8 0 64 120'}" aria-hidden="true" focusable="false">${headOnly ? '' : '<ellipse cx="40" cy="116" rx="21" ry="4" fill="#0004"/>'}<g class="sway">${inside}</g></svg>`;
 export function person(id, { mood = 'calm', headOnly = false, shade = false } = {}) {
-  const wide = `<text x="40" y="72" text-anchor="middle" font-size="14" font-weight="900" fill="#1b2a5c">${[9,7,4,11,8][id]}</text>`;
+  const wide = `<text x="40" y="72" text-anchor="middle" font-size="14" font-weight="900" fill="#1b2a5c">${[9,10,5,7,8][id]}</text>`;
   return svg(body({ skin:SKIN[id], shirt:US, shorts:'#2447a8', boots:HAIR[id], mood, headOnly, sign:wide, hair:HAIR[id], look:id }), headOnly, shade ? 'shade' : '');
 }
 // One captain a team: shorts in the team's colour, a band on the arm, short dark hair or a cap.

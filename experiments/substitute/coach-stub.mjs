@@ -6,6 +6,7 @@ import { open } from './page-stub.mjs';
 const here = new URL('./', import.meta.url).href;
 const pitch = `
 import { play } from './v3.js';
+export { story, tell } from './touch.js?real';
 export function playScreen(root, opts) {
   let s = null, view = null, shut = true;
   const me = globalThis.pitchStub = { opts, hints:[], past:[], opened:0, film:true,
@@ -17,7 +18,7 @@ export function playScreen(root, opts) {
   return { open(state, v) { s = state; view = v; shut = false; me.past = []; me.opened++; }, close() { shut = true; }, state:() => s, busy:() => false, dispose() {},
     back() { if (!me.past.length) return false; s = me.past.pop(); opts.onEvent('back'); return true; }, hint(n) { me.hints.push(n); return true; } };
 }`;
-registerHooks({ load(url, context, next) { return url.startsWith(here + 'touch.js') ? { format:'module', source:pitch, shortCircuit:true } : next(url, context); },
+registerHooks({ load(url, context, next) { return !globalThis.realPitch && url === here + 'touch.js' ? { format:'module', source:pitch, shortCircuit:true } : next(url, context); },
   resolve(name, context, next) { return name === './touch.js' ? { url:here + name.slice(2), shortCircuit:true } : next(name, context); } });
 
 export const KEY = 'substitute:path';

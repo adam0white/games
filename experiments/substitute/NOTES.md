@@ -10,11 +10,13 @@ The five players are Human Framework (HF) people in both.
 | --- | --- | --- |
 | Rules, people, answers, bots, solver | `v3.js` `v3-people.js` `v3-answers.js` `v3-bots.js` `v3-solve.js`, written up in `V3.md` | `v3-check.mjs`, `v3-play.mjs` |
 | Steps, who joins where, hearts between matches, your moment, the daily | `path.js` (pure) | `path-check.mjs` |
-| The pitch, every touch on it, sound, 3D | `touch.js` `touch.css` `touch-words.js` `v3-sound.js` `v3-stage.js` | none here |
+| The pitch, every touch on it, sound, 3D | `touch.js` `touch.css` `touch-words.js` `v3-sound.js` `v3-stage.js` | `joined-check.mjs` (touches, not the 3D picture) |
 | Every other screen, the save, the record | `index.html` `coach.js` `coach.css` `coach-words.js` `coach-figures.js` `save.js` | `coach-check.mjs` (about 3 s) |
 
 - `coach-check.mjs` runs the real `coach.js`, `save.js`, `path.js` and rules in Node on `page-stub.mjs`, with a stand-in
-  for the pitch (`coach-stub.mjs`). It has no layout and no touches on the pitch. `page-check.mjs` does the same for
+  for the pitch (`coach-stub.mjs`). It has no layout and no touches on the pitch. At its end it runs `joined-check.mjs`: the real `touch.js` under the real
+  `coach.js`, orders given by pointer events on the plain pitch without WebGL (first puzzles, a match with a reload, a change, a
+  refusal, a lost puzzle, your moment in both languages). Neither sees the 3D picture, the film or the layout. `page-check.mjs` does the same for
   `main.js` and `classic.html`. `check.mjs` (nightly) runs both at its end; the checks of the rules and the path run alone.
 - `?auto=1` shows a match won by the careful coach, without sound, save or record, and sets `body[data-auto=won]`.
   It opens the positions one after another. It does not press the pitch.
@@ -26,9 +28,11 @@ The five players are Human Framework (HF) people in both.
   phone, and the path still shows without WebGL. The next person to join stands there with "joins here"; later ones are shapes.
 - The six chapters are always listed. The seventh ("Once more", twelve steps) is listed once it is open.
 - Before a match: the three who start (the last line-up is kept), who has to start, and one talk after a win.
-- A lost puzzle offers "Back one play" first. A hint comes after two failed tries, "Go on without it" after three.
+- Two kinds of marks on the pitch: opponents are 1, 2, 3 (over the head), the ways of the one with the ball are A and B. The
+  number of an opponent about to take the ball turns red and shows the direction.
+- A lost puzzle says what the last play brought. It offers "Back one play" first. A hint comes after two failed tries, "Go on without it" after three.
 - A match not won may offer "Your moment". It waits on the path until it is solved, passed over or the match is won. Solving it gives one
-  heart to a player you choose, once for each match. `path.js` offers none when no position is hard enough.
+  heart to a player you choose, once for each match; the card of a solved moment is left only after that choice. `path.js` offers none when no position is hard enough.
 - The daily opens after chapter 2, for anybody with a save of the first season, and for anybody who comes by `?daily`.
   Version 3's days start 2026-12-27. Until then the button goes to `classic.html`; `main.js` cannot open a mode by
   address, so a line under the button says to press Daily there.

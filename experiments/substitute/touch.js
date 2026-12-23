@@ -17,6 +17,8 @@ import { words } from './touch-words.js';
 //   p.refresh()   after a change of language or setting
 const A = (a, i) => a.indexOf(i), html = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
 const name = id => squad[id].name;
+const BACK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg>';
+let taught = 0;      // how often the line has said how to give an order; after that it says who the chosen player is
 const passTo = o => o.startsWith('pass') ? +o[4] : -1;
 
 // What happened in a play, as one main thing with its reason. b: the state before it (after a change), n: the state next() gave.
@@ -37,7 +39,7 @@ export function story(b, n) {
   else if (their) { const a = nth('pass', their.at); r = o('theypass', 'plain', their.at, a === 2 ? 'second' : 'first', { arrow:a }); }
   else if (run) { const a = nth('dribble', run.at); r = o('therun', 'plain', run.at, a === 2 ? 'second' : 'first', { arrow:a }); }
   else if (end.side) r = o('theykeep', 'plain', end.opp[end.k], 'stayed');
-  else { const m = n.events.find(x => x.t === 'move' && x.ball); r = o(m ? 'carry' : 'keep', 'plain', end.pos[end.k], 'free', { p:P(end.k), row:m ? row(m.at) + 1 : 0 }); }
+  else { const m = n.events.find(x => x.t === 'move' && x.ball); r = o(m ? 'carry' : 'keep', 'plain', end.pos[end.k], 'free', { p:P(end.k), row:m && row(m.at) !== row(b.pos[end.k]) ? row(m.at) + 1 : 0 }); }
   // What it leads to. The state after it is real, so its shot is really on offer (or really coming).
   r.then = n.outcome ? n.puzzle ? goal ? '' : n.outcome === 'won' ? 'solved' : 'failed' : n.outcome : goal ? '' : n.side === 0 ? orders(n, n.k).includes('shoot') && !reply(n, n.k, 'shoot').cause ? 'shoot' : '' : theyScore(n) ? 'danger' : '';
   if (r.then === 'shoot' && r.tone === 'plain') r.tone = 'good';
@@ -117,7 +119,7 @@ export function playScreen(root, opts = {}) {
       return { order, x, what, q, n, e, word:what === 'hold' ? T.stay : what === 'shoot' ? T.shoot : what === 'pass' ? T.pass : what === 'tackle' ? T.take : n.length ? T.block(n.join('+')) : T.move };
     });
   }
-  const args = (k, o) => { const x = passTo(o); return [who(k), x >= 0 ? who(x) : '', isNaN(o) ? 0 : row(+o) + 1]; };
+  const args = (k, o) => { const x = passTo(o); return [who(k), x >= 0 ? who(x) : '', isNaN(o) || row(+o) === row(t.pos[k]) ? 0 : row(+o) + 1]; };
   const doing = (k, m) => m.n?.length ? T.does.block(who(k), '', 0, m.n.join('+')) : (T.does[m.what] ?? T.does.move)(...args(k, m.order));
   function refusal(k, o) {
     const r = reply(t, k, o); if (!r.cause) return null;
@@ -181,6 +183,12 @@ export function playScreen(root, opts = {}) {
   const bars = id => `<span class="lg">${Array.from({ length:squad[id].max }, (_, i) => `<i${i < t.en[id] ? ' class="f"' : ''}></i>`).join('')}</span><em class="h${t.hearts[id]}">♥${t.hearts[id]}</em>`;
   const clamp = (x, w) => Math.max(w / 2 + 6, Math.min(box2[0] - w / 2 - 6, x));
 
+  // Their number, over the head, where no figure of ours can hide it. Red with the way he goes when he is about to take the ball.
+  const badge = (i, q) => {
+    const to = t.intent.to[i], hot = !over_all() && t.side === 0 && to === t.pos[t.k] && to !== q, [hx, hy] = V.project('o' + i, 'head'), beside = t.pos.includes(q + W), x = beside ? hx + (col(q) ? -32 : 32) : hx, y = beside ? hy + 36 : hy;      // beside the head when the name of ours behind him is there
+    return `<span class="nr${hot ? ' hot' : ''}" style="left:${(x - lens[q].l).toFixed(0)}px;top:${(Math.max(8, y) - lens[q].t).toFixed(0)}px">${i + 1}${hot ? row(to) < row(q) ? '↓' : row(to) > row(q) ? '↑' : col(to) < col(q) ? '←' : '→' : ''}</span>`;
+  };
+
   function draw() {
     if (!s || box.hidden) return; plan(); if (!lens.length) return;      // no size yet: fit() draws when there is one
     if (film) { frame(); return; }
@@ -193,7 +201,7 @@ export function playScreen(root, opts = {}) {
         const id = t.on[k], sore = t.sore[id]; L.push(who(k)); if (t.side === 0 && t.k === k) L.push(T.ball); L.push(T.has(t.en[id], squad[id].max, t.hearts[id])); if (sore >= 0) L.push(T.soreAt(name(sore)).trim());
         if (!m || m.what === 'hold') h += `<span class="pl${sel === k ? ' on' : ''}${F?.asked[k].cause ? ' no' : ''}"><b>${who(k)}</b>${guide() ? '' : bars(id)}${sore >= 0 && t.on.includes(sore) ? '<u>!</u>' : ''}</span>`;
         if (sel === k) L.push(T.chosen); if (calls[k] !== 'hold') L.push(T.order(T.does[passTo(calls[k]) >= 0 ? 'pass' : kind(t, k, calls[k])](...args(k, calls[k]))));
-      } else if (i >= 0) { L.push(T.theirMan + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); if (flat) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
+      } else if (i >= 0) { L.push(T.theirMan(i + 1) + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); h += badge(i, q); if (flat) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
       else L.push(T.empty);
       if (!over_all()) { for (const x of n) if (t.intent.acts[x - 1].at === q) L.push(T.numbered(x)); if (danger.includes(q)) L.push(k >= 0 && t.side === 0 && t.k === k ? T.red : T.comes); }
       if (m && m.what !== 'hold') {
@@ -233,7 +241,7 @@ export function playScreen(root, opts = {}) {
   }
   function idle() {
     const g = guide(), last = s.turn === s.limit - 1 && !s.puzzle ? T.last + '. ' : '';
-    if (over_all()) return T.finished; if (g?.text) return say(g.text); if (tip?.text) return say(tip.text);
+    if (over_all()) return T.finished; if (g?.text) return g.orders && calls[g.k ?? 0] !== 'hold' && g.orders.includes(calls[g.k ?? 0]) ? T.nowPlay : say(g.text); if (tip?.text) return say(tip.text);
     if (s.turn === first && view.line && !s.moves.length) return say(view.line);
     if (t.side === 1) return last + (theyScore(t) ? T.theyShoot : T.theirs(t.intent.acts.filter(a => a.act !== 'hold').length));
     if (canScore(t) && !reply(t, t.k, 'shoot').cause) return last + T.canShoot(who(t.k));
@@ -242,7 +250,7 @@ export function playScreen(root, opts = {}) {
   }
   // Everything off the pitch.
   function frame() {
-    const line = note || (hover?.order && sel >= 0 ? sentence(sel, hover) : bubble ? T.noPlay(who(bubble.k)) : coming >= 0 ? T.comeOn(name(s.bench[coming])) : sel >= 0 ? T.choose(who(sel)) : sub && !guide() ? T.changed(name(t.on[sub[0]]), name(s.on[sub[0]])) : idle());
+    const line = note || (hover?.order && sel >= 0 ? sentence(sel, hover) : bubble ? T.noPlay(who(bubble.k)) : coming >= 0 ? T.comeOn(name(s.bench[coming])) : sel >= 0 ? chosen(sel) : sub && !guide() ? T.changed(name(t.on[sub[0]]), name(s.on[sub[0]])) : idle());
     const p = $('line').firstChild; const text = film ? T.watch : line; if (p.textContent !== text) p.textContent = text;
     const g = view.goal ? say(view.goal) : '', title = say(view.title), turn = T.turn(Math.min(s.turn + (over_all() ? 0 : 1), s.limit), s.limit);
     const showGoals = film?.score ?? s.goals; $('score').innerHTML = s.puzzle ? `<small>${html(title ? title + ' · ' : '')}${turn}</small><b>${html(g || T.explainAim[s.aim])}</b>` : `<small>${turn}${title ? ' · ' + html(title) : ''}</small><b class="sc"><i></i>${showGoals[0]} – ${showGoals[1]}<i class="t"></i></b>`;
@@ -254,7 +262,7 @@ export function playScreen(root, opts = {}) {
     else { const r = story(t, N), d = F.hearts.map((x, id) => x ? `<i class="${x > 0 ? 'u' : ''}">${name(id)} ♥${x > 0 ? '+' : '−'}${Math.abs(x)}</i>` : '').join(''); f.className = 'tch-fore ' + r.tone; f.innerHTML = `<small>${T.ifPlay}${d}</small><b>${html(tell(T, r))}</b>`; shrink(f.lastChild); }
     const bs = $('bench'), show = benchShown(); bs.hidden = !show; bs.setAttribute('aria-label', T.bench);
     if (show) { const h = t.bench.map((id, b) => { const undo = sub && sub[1] === b; return `<button type="button" data-n="${b}" class="${coming === b ? 'on' : ''}${undo ? ' un' : ''}${!s.subs && !sub ? ' off' : ''}" aria-pressed="${coming === b}" aria-label="${undo ? T.undo + ', ' : ''}${T.benchButton(name(id), t.en[id], squad[id].max, t.hearts[id])}"><b>${name(id)}</b>${undo ? `<small>${T.undo}</small>` : bars(id)}</button>`; }).join(''); if (bs.innerHTML !== h) { const had = bs.contains(document.activeElement) ? document.activeElement.dataset.n : null; bs.innerHTML = h; if (had !== null) bs.querySelector(`[data-n="${had}"]`)?.focus(); } }
-    const bk = $('back'); bk.hidden = !view.canBack || !past.length; bk.innerHTML = `<i>↶</i><span>${T.back}</span>`; bk.disabled = Boolean(film);
+    const bk = $('back'); bk.hidden = !view.canBack || !past.length; if (bk.textContent !== T.back) bk.innerHTML = `${BACK}<span>${T.back}</span>`; bk.disabled = Boolean(film);
     go.textContent = film ? T.skip : over_all() ? T.over : T.play; go.classList.toggle('ready', !film && !over_all() && calls.some(c => c !== 'hold')); go.classList.toggle('skip', Boolean(film)); go.setAttribute('aria-disabled', String(over_all()));
     crowd();
   }
@@ -267,7 +275,12 @@ export function playScreen(root, opts = {}) {
   const clear = () => { note = ''; toast = null; head = null; bubble = null; };
   function answer(text, x, y, cue = 'ask') { toast = { text, x, y }; snd.cue(cue); hear(text); }
   const atSquare = q => [lens[q].x, lens[q].t + 10];
-  function choose(k) { sel = k; coming = -1; hover = null; snd.cue('press'); hear(T.choose(who(k))); }
+  // Who the chosen player is: a refusal that already stands on a place, in the player's own words, else what he or she can and cannot do.
+  function chosen(k) {
+    if (guide() || taught <= 3) return T.choose(who(k)); const no = places.find(m => m.e.tone === 'no'), r = no && refusal(k, no.order);
+    return r ? `${who(k)}: “${r.say}” ${r.ends}` : `${who(k)}: ${T.about[t.on[k]](t.met.includes(squad[t.on[k]].gift))}${t.sore[t.on[k]] >= 0 ? T.soreAt(name(t.sore[t.on[k]])) : ''}`;
+  }
+  function choose(k) { sel = k; taught++; coming = -1; hover = null; snd.cue('press'); hear(T.choose(who(k))); }
   function give(m) {
     const k = sel; calls[k] = m.order; sel = -1; hover = null; tip = null; const no = refusal(k, m.order); event('order', { k, id:t.on[k], order:m.order, cause:no?.cause ?? '' });
     if (no) { bubble = { k, no }; snd.cue('no'); hear(`${who(k)}: “${no.say}” ${no.instead} ${no.ends}`); draw(); if (!calm() && !flat) { const id = P(k); was = ''; V.play([{ do:'shake', id }]).then(() => { was = ''; if (!film && !box.hidden) draw(); }); } return; }
@@ -380,18 +393,18 @@ export function playScreen(root, opts = {}) {
 
   // ----- fingers -----
   const local = e => { const b = board.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  let lifted = -1e9;
+  let lifted = -1e9, inBubble = false;
   function down(e) {
     if (!s || e.button > 0 || !e.isPrimary) return; if (D) { clearTimeout(D.timer); D = null; }      // a first finger while one is held means that its end was lost
     snd.unlock(); if (ending) { D = { id:e.pointerId, dead:true }; ended = performance.now(); endNow(); return; }
     if (e.target.closest('.tch-menu')) return; if (film) { D = { id:e.pointerId, dead:true }; if (!e.target.closest('.tch-go')) skip(); return; }
-    const bb = e.target.closest('.bb'); if (bb) { if (!e.target.closest('button')) { bb.classList.remove('nudge'); void bb.offsetWidth; bb.classList.add('nudge'); snd.cue('ask'); } return; }
+    const bb = e.target.closest('.bb'); inBubble = Boolean(bb); if (bb) { if (!e.target.closest('button')) { bb.classList.remove('nudge'); void bb.offsetWidth; bb.classList.add('nudge'); snd.cue('ask'); } return; }
     const n = e.target.closest('[data-n]'), [x, y] = local(e);
     if (n) { D = { id:e.pointerId, x, y, bench:+n.dataset.n }; return; }
     if (!e.target.closest('.tch-board')) return; e.preventDefault();
     clear(); if (over_all()) { D = { id:e.pointerId, dead:true }; answer(T.finished, x, y); draw(); return; }
     const h = under(x, y), g = sel >= 0 ? target(h) : null; D = { id:e.pointerId, x, y, h, was:sel, mine:h.k >= 0 && !h.m ? h.k : -1, g };
-    if (D.mine >= 0 && sel < 0 && coming < 0) { const gd = guide(); if (!gd || gd.k === undefined || gd.k === D.mine) { sel = D.mine; D.fresh = true; snd.cue('press'); } }
+    if (D.mine >= 0 && sel < 0 && coming < 0) { const gd = guide(); if (!gd || gd.k === undefined || gd.k === D.mine) { sel = D.mine; taught++; D.fresh = true; snd.cue('press'); } }
     try { board.setPointerCapture?.(e.pointerId); } catch {}
     D.timer = setTimeout(() => { if (!D || D.drag) return; D.held = true; const m = D.g?.m; note = m && m.order !== 'hold' ? sentence(sel, m) : D.g?.o && D.h.k < 0 ? reason(sel, D.g.o).text : about(D.h, true); if (D.h.k >= 0 && !(m && m.order !== 'hold')) note = `${who(D.h.k)}. ${note}`; if (m && m.order !== 'hold') hover = m; event('read'); hear(note); draw(); }, 450);
     draw();
@@ -433,6 +446,7 @@ export function playScreen(root, opts = {}) {
     const b = e.target.closest('button'); if (!b || !s || performance.now() - ended < 500 || endNow()) return;
     if (b === $('menu')) { opts.onMenu?.(); return; } if (b === go) { film ? skip() : play(); return; } if (b === $('back')) { back(); return; }
     if (film) return skip();
+    if (b.dataset.b && byHand() && !inBubble) return;      // the finger that gave the order: its click lands on the bubble that has just opened under it
     if (b.dataset.b) { const { k, no } = bubble ?? {}; if (k === undefined) return; clear(); if (b.dataset.b === 'let') { calls[k] = no.action; event('order', { k, id:t.on[k], order:no.action, cause:'', let:true }); snd.cue('order'); } else { calls[k] = 'hold'; sel = k; snd.cue('press'); } draw(); if (b.dataset.b === 'let') hear(tell(T, story(t, N))); if (!byHand()) cells[t.pos[k]].focus(); return; }
     if (b === $('score')) { clear(); note = s.puzzle ? T.explainAim[s.aim] : T.explainScore(...s.goals, Math.max(0, s.limit - s.turn)); hear(note); draw(); return; }
     if (b === $('fore')) { clear(); note = over_all() ? T.finished : T.explainForecast; hear(note); draw(); return; }
@@ -471,6 +485,6 @@ export function playScreen(root, opts = {}) {
   function paint(pic) {
     const g = $('flat'), pt = a => { const p = V.project(typeof a === 'string' && !a.includes('goal') ? a : a); return p; }; g.setAttribute('viewBox', `0 0 ${box2[0]} ${box2[1]}`);
     const ball = pic.figures.find(f => f.ball), b = ball && lens[ball.square];
-    g.innerHTML = (b ? `<circle cx="${b.x - 26}" cy="${b.y}" r="7" fill="#fff" stroke="#14203f" stroke-width="2"/>` : '') + pic.arrows.map(a => { const [x, y] = pt(a.from), [z, w] = pt(a.to), c = a.shut || a.style === 'refused' ? '#c5cede' : a.style.startsWith('theirs') || a.style === 'run' ? '#ff4356' : a.style === 'will' ? '#b58cff' : a.style === 'order' ? '#ffd23f' : '#fff', d = Math.atan2(w - y, z - x), e = i => `${(z - 12 * Math.cos(d + i)).toFixed(1)},${(w - 12 * Math.sin(d + i)).toFixed(1)}`; return `<path d="M${x},${y}L${z},${w}M${e(.5)}L${z},${w}L${e(-.5)}" fill="none" stroke="${c}" stroke-width="4"${a.dash || a.style === 'pass' ? ' stroke-dasharray="8 6"' : ''}/>`; }).join('') + pic.numbers.map(n => { const [x, y] = pt(n.at); return `<text x="${x + 24}" y="${y - 16}" fill="#fff" font-size="20" font-weight="800"${n.shut ? ' text-decoration="line-through"' : ''}>${n.n}</text>`; }).join('');
+    g.innerHTML = (b ? `<circle cx="${b.x - 26}" cy="${b.y}" r="7" fill="#fff" stroke="#14203f" stroke-width="2"/>` : '') + pic.arrows.map(a => { const [x, y] = pt(a.from), [z, w] = pt(a.to), c = a.shut || a.style === 'refused' ? '#c5cede' : a.style.startsWith('theirs') || a.style === 'run' ? '#ff4356' : a.style === 'will' ? '#b58cff' : a.style === 'order' ? '#ffd23f' : '#fff', d = Math.atan2(w - y, z - x), e = i => `${(z - 12 * Math.cos(d + i)).toFixed(1)},${(w - 12 * Math.sin(d + i)).toFixed(1)}`; return `<path d="M${x},${y}L${z},${w}M${e(.5)}L${z},${w}L${e(-.5)}" fill="none" stroke="${c}" stroke-width="4"${a.dash || a.style === 'pass' ? ' stroke-dasharray="8 6"' : ''}/>`; }).join('') + pic.numbers.map(n => { const [x, y] = pt(n.at); return `<text x="${x + 24}" y="${y - 16}" fill="#fff" font-size="20" font-weight="800"${n.shut ? ' text-decoration="line-through"' : ''}>${'AB'[n.n - 1]}</text>`; }).join('');
   }
 }

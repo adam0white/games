@@ -1,4 +1,4 @@
-// The gate for the path. Run: node experiments/substitute/path-check.mjs     CHECK_ALL=1 for six times the matches (take the suite lock).
+// The gate for the path. Run: node experiments/substitute/path-check.mjs     CHECK_ALL=1 for enough matches to hold each one to its aim (some minutes: on a hosted runner).
 // Every puzzle is searched in full: it can be solved, not in fewer plays, not without its idea, and a known share of first plays keeps it open.
 // Bots say how hard a match is for them. They say nothing about fun.
 import assert from 'node:assert/strict';
@@ -169,38 +169,64 @@ clock('path');
 assert.equal(P.daily('2026-12-26'), null); assert.equal(P.daily('x'), null); assert.equal(P.daily('2027-02-31x'), null); assert.equal(P.daily('2026-12-27').args.team, 1);
 const days = Array.from({ length:60 }, (_, i) => new Date(Date.parse('2026-12-27') + i * 864e5).toISOString().slice(0, 10)), hash = x => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 assert.equal(new Set(days.map(d => P.daily(d).args.team + '/' + P.daily(d).args.on)).size, 42, 'every opponent with every three before anything comes back');
+// The second print was made again on 2026-12-23, before the first day anybody could play (2026-12-27): v3.js got eight kick-off shapes for each opponent
+// instead of three, so the same days start from other squares. From 2026-12-27 on neither print may change.
 assert.equal(hash(days.map(P.daily)), '88a4db4058f577de', 'a day that people can already have played has changed');
-assert.equal(hash(days.slice(0, 14).map(d => { const s = G.start(P.daily(d).args); return [s.pos, s.opp, s.side, s.k, s.intent.to]; })), 'd48353857541c9d0', 'the kick-off of a day has changed');
+assert.equal(hash(days.slice(0, 14).map(d => { const s = G.start(P.daily(d).args); return [s.pos, s.opp, s.side, s.k, s.intent.to]; })), '39d5b1c6fa453132', 'the kick-off of a day has changed');
 
 // ----- matches by bots -----
 const newBot = s => ({ calls:look(s).calls, sub:null }), move = (s, bot) => bot === 'new' ? newBot(s) : choose(s, bot);
 const playOut = (s, bot) => { while (!s.outcome) { const m = move(s, bot); s = G.play(s, m); } return s; };
 function rate(first, bot, n) { let w = 0; for (let i = 0; i < n; i++) w += playOut(first(5000 + i), bot).outcome === 'won'; return Math.round(100 * w / n); }
-const x6 = ALL ? 6 : 1;
-{ // The first match: a new player wins about half of them. The three of the first plan cannot.
-  const first = seed => P.setup(upTo('m1'), 'm1', { seed }), a = rate(first, 'new', 200 * x6), b = rate(first, 'careful', 50 * x6), bad = rate(seed => G.start({ ...step('m1').at, on:[2,3,4], seed }), 'new', 40);
-  console.log(`m1 new ${a} careful ${b}; with Ela, Kaan and Umut new ${bad}`); assert(a >= 45 && a <= 65, 'm1 new ' + a); assert(b >= 80 - (ALL ? 0 : 5), 'm1 careful ' + b); assert(bad < 20);
+const TRIOS = [[0,1,2],[0,1,3],[0,1,4],[0,2,3],[0,2,4],[0,3,4],[1,2,3],[1,2,4],[1,3,4],[2,3,4]];
+{ // The three that are measured are the three the page puts up for a player who changes nobody: who must start, then the last three (coach.js), then the step's own.
+  let kept = [];
+  for (const st of matches) {
+    const on = st.choose ? [...new Set([...st.must, ...kept, ...st.at.on])].slice(0, 3).sort((a, b) => a - b) : st.at.on;
+    assert.deepEqual(on, st.at.on, st.id + ': another three starts for a player who changes nobody'); if (st.choose) kept = on;
+  }
 }
-for (const st of matches.slice(1)) {
-  const first = seed => P.setup(upTo(st.id), st.id, { seed }), a = rate(first, 'new', 12 * x6), b = rate(first, 'careful', 15 * x6), c = rate(first, 'obeys', 15 * x6);
-  console.log(`${st.id} ${G.teams[st.at.team].id} new ${a} careful ${b} assumes-yes ${c}`); assert(b >= 55, st.id + ' careful ' + b); assert(b - c >= 20, `${st.id}: people make no difference, ${b} against ${c}`);
+// What a new player should win, from the first match to the sixth. Within 8 points with CHECK_ALL=1; the quick run has too few matches for that: it only finds a match that has become very different.
+const AIM = { m1:50, m2:45, m3:38, m4:32, m5:27, m6:22 }, nNew = ALL ? 1000 : 60, nDeep = ALL ? 200 : 12, near = ALL ? 8 : 16, won = {};
+for (const st of matches) {
+  const p = upTo(st.id), first = seed => P.setup(p, st.id, { seed }), a = won[st.id] = rate(first, 'new', nNew), b = rate(first, 'careful', nDeep), c = rate(first, 'obeys', nDeep), early = st.id in AIM;
+  console.log(`${st.id} ${G.teams[st.at.team].id.padEnd(7)} ${st.goal.en.padEnd(34)} ${st.at.on.join('')} new ${a} careful ${b} assumes-yes ${c}`);
+  assert(st.at.score[0] === 0 && st.at.score[1] <= 1, 'never a goal up');
+  if (early) assert(Math.abs(a - AIM[st.id]) <= near, `${st.id}: a new player wins ${a}%, not about ${AIM[st.id]}`);
+  assert(b >= (!ALL ? 45 : early ? 75 : 60), `${st.id}: careful ${b}`);      // 12 matches of a coach who wins 80% can come out near 50
+  if (st.id !== 'm1') assert(b - c >= 20, `${st.id}: people make no difference, ${b} against ${c}`);
+  if (!early && ALL) assert(a > 10 && a < won['m' + st.id[1]], `${st.id}: new ${a}, at the first meeting ${won['m' + st.id[1]]}`);
+}
+if (ALL) for (const id of ['m2','m3']) for (const on of TRIOS) {      // the first two matches with a choice: no three that a player can pick is a wall
+  const st = step(id), p = upTo(id); if (!on.every(i => P.people(p).includes(i)) || !st.must.every(i => on.includes(i))) continue;
+  const a = rate(seed => P.setup(p, id, { on, seed }), 'new', 300); console.log(`${id} with ${on.join('')}: new ${a}`); assert(a >= 15, `${id} with ${on.join('')} is a wall`);
+}
+{ // Known bad cases: the first match as it was before (8 plays, a goal down), and with Ela, Kaan and Umut.
+  const old = rate(seed => G.start({ ...step('m1').at, limit:8, score:[0,1], seed }), 'new', 200), bad = rate(seed => G.start({ ...step('m1').at, on:[2,3,4], seed }), 'new', 60);
+  console.log(`m1 a goal down in 8 plays: new ${old}; with Ela, Kaan and Umut: new ${bad}`); assert(old < AIM.m1 - 16 && bad < AIM.m1 - 16);
 }
 clock('matches');
 
 // ----- your moment -----
 {
-  let asked = 0, offered = 0, slow = 0, keeps = 0, lines = new Set();
-  for (const id of ['m1','m2','m3','m5','m6','n4']) for (let i = 0; i < 6 * x6; i++) {
+  const MOST = { score:.3, keep:.7 }, SLICE = 400;      // sets of three orders one slice may try; three players with everything on offer have fewer
+  let asked = 0, against = 0, offered = 0, keeps = 0, slow = 0, slice = 0, most = 0, lines = new Set();
+  for (const { id } of matches) for (let i = 0; i < (ALL ? 40 : 4); i++) {
     const s = playOut(P.setup(upTo(id), id, { seed:900 + i }), 'new'); if (s.outcome === 'won') { assert.equal(P.moment(s), null); continue; }
-    asked++; const t0 = performance.now(), m = P.moment(copy(s)); slow = Math.max(slow, performance.now() - t0); if (!m) continue;
-    offered++; keeps += m.aim === 'keep'; lines.add(m.plays);
+    asked++; against += s.goals[1] > step(id).at.score[1];
+    const t0 = performance.now(), m = P.moment(copy(s)); slow = Math.max(slow, performance.now() - t0);
+    const g = P.searchMoment(copy(s)); let r; for (;;) { const t1 = performance.now(); r = g.next(); slice = Math.max(slice, performance.now() - t1); if (r.done) break; most = Math.max(most, r.value); }
+    assert.deepEqual(r.value, m); if (!m) continue;
+    offered++; lines.add(m.plays);
     const q = copy(m.state), f = solver().firsts(q), share = f.filter(x => x.ok).length / f.length;
-    assert(share > 0 && share <= .3, `${id}/${i}: ${share}`); assert(q.puzzle && q.limit - q.turn === m.plays && m.turn === q.turn + 1 && q.subs === 0);
-    // What the player really did from there does not meet the aim.
-    let r = q; for (const x of s.moves.slice(q.turn, q.turn + m.plays)) { if (x.sub || r.outcome) break; r = G.play(r, x); } assert.notEqual(r.outcome, 'won');
+    assert(share > 0 && share <= MOST[m.aim], `${id}/${i}: ${share}`); assert(q.puzzle && q.limit - q.turn === m.plays && m.turn === q.turn + 1 && q.subs === 0);
+    // What the player really did from there does not meet the aim; "stop it" is said only where they really scored, in the last of these plays.
+    let x = q, z = G.start(s.args); for (const mv of s.moves.slice(q.turn, q.turn + m.plays)) { if (mv.sub || x.outcome) break; x = G.play(x, mv); } assert.notEqual(x.outcome, 'won');
+    if (m.aim === 'keep') { keeps++; for (const mv of s.moves.slice(0, q.limit - 1)) z = G.play(z, mv); assert.equal(G.play(z, s.moves[q.limit - 1]).goals[1], z.goals[1] + 1); }
     assert.deepEqual(stateOf({ from:q, moves:[] }), q);
   }
-  console.log(`moment: ${offered} of ${asked} lost matches, ${keeps} to keep them out, plays ${[...lines]}, slowest ${slow.toFixed(0)} ms`); assert(offered >= asked * .5); assert(slow < 250);
-  assert.equal(P.moment(null), null); assert.equal(P.moment(G.start()), null);
+  console.log(`moment: ${offered} of ${asked} matches not won, ${keeps} to stop a goal (they scored in ${against}), plays ${[...lines]}; slowest search ${slow.toFixed(0)} ms, slowest slice ${slice.toFixed(1)} ms, most plays tried in a slice ${most}`);
+  assert(offered >= asked * (ALL ? .7 : .6)); if (ALL) assert(keeps >= against * .5); assert(keeps > 0 && offered > keeps); assert(most > 0 && most <= SLICE);
+  assert.equal(P.moment(null), null); assert.equal(P.moment(G.start()), null); assert.deepEqual(P.searchMoment(null).next(), { value:null, done:true });
 }
 clock('all good');

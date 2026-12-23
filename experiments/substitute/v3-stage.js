@@ -357,7 +357,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       },
     };
   })();
-  // Numbers and words are cells of one drawn sheet.
+  // Letters (his first and second choice) and words are cells of one drawn sheet.
   const sheet = document.createElement('canvas'); sheet.width = 1024; sheet.height = 512;
   const sg = sheet.getContext('2d'), sheetMap = keep(new T.CanvasTexture(sheet)); sheetMap.colorSpace = T.SRGBColorSpace; sheetMap.anisotropy = 4; let written = null;
   const signs = [[2.5, true], [8, false]].map(([order, depth]) => { const o = new T.Mesh(keep(new T.BufferGeometry()), keep(new T.MeshBasicMaterial({ map:sheetMap, transparent:true, depthWrite:false, depthTest:depth, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3 }))); o.renderOrder = order; o.frustumCulled = false; o.visible = false; scene.add(o); return o; });
@@ -367,7 +367,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     for (let n = 0; n < 3; n++) for (let s = 0; s < 3; s++) {       // rows of the sheet: he will do it, second choice, covered
       const x = 56 + (n * 3 + s) * 112, y = 60, on = s === 0;
       sg.beginPath(); sg.arc(x, y, 50, 0, TAU); sg.fillStyle = s === 2 ? '#6b7690' : on ? '#ff3349' : '#7d1428'; sg.fill(); sg.lineWidth = 8; sg.strokeStyle = s === 2 ? '#c6cede' : '#ffffff'; sg.globalAlpha = on ? 1 : .85; sg.stroke(); sg.globalAlpha = 1;
-      sg.font = '900 68px system-ui, sans-serif'; sg.fillStyle = s === 2 ? '#d5dbe8' : '#ffffff'; sg.fillText(n + 1, x, y + 4);
+      sg.font = '900 68px system-ui, sans-serif'; sg.fillStyle = s === 2 ? '#d5dbe8' : '#ffffff'; sg.fillText('ABC'[n], x, y + 4);
       if (s === 2) { sg.beginPath(); sg.moveTo(x - 34, y + 34); sg.lineTo(x + 34, y - 34); sg.lineWidth = 12; sg.strokeStyle = '#ffffff'; sg.stroke(); }
     }
     words.slice(0, 8).forEach((w, k) => { const x = 256 + (k % 2) * 512, y = 176 + (k >> 1) * 96; sg.font = '900 74px system-ui, sans-serif'; sg.lineWidth = 14; sg.strokeStyle = 'rgba(70,8,24,.9)'; sg.strokeText(w, x, y, 490); sg.fillStyle = '#ffd9dd'; sg.fillText(w, x, y, 490); });

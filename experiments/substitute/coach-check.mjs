@@ -252,7 +252,7 @@ await scene('a finished path: the button still leads somewhere, every trophy pag
 });
 await scene('the words: both languages, no long dash, the old trophies word for word', () => {
   for (const [k, en] of Object.entries(tables.en)) { const tr = tables.tr[k]; assert.ok(en && tr, k); assert.ok(!/[\u2014\u2013]/.test(en + tr), k); assert.deepEqual([...en.matchAll(/\{\w+\}/g)].map(String).sort(), [...tr.matchAll(/\{\w+\}/g)].map(String).sort(), k); if (/^cup[A-Z]/.test(k)) { assert.equal(en, oldTables.en[k]); assert.equal(tr, oldTables.tr[k]); } }
-  assert.match(tables.en.rule5, /unless somebody stands in the way\.$/);
+  assert.match(tables.en.rule5, /unless somebody stands in the way\. The one with the ball does A\. If you stand on A, he does B\.$/);
   const html = fs.readFileSync(new URL('index.html', import.meta.url), 'utf8');
   for (const [, k] of html.matchAll(/data-i18n(?:-aria)?="(\w+)"/g)) assert.ok(tables.en[k], 'index.html asks for ' + k);
 });
@@ -262,3 +262,6 @@ await scene('?auto=1 ends won, and saves and sends nothing', async () => {
 });
 if (failed.length) { console.error(`coach: ${failed.length} of ${ran} scenes failed\n` + failed.join('\n')); process.exitCode = 1; }
 else console.log(`coach: ${ran} scenes passed in ${(Number(process.hrtime.bigint() - from) / 1e9).toFixed(1)} s`);
+// The same page with the real touch.js. A process of its own, because the stand-in for touch.js is chosen when it loads.
+const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+if (spawnSync(process.execPath, [fileURLToPath(new URL('joined-check.mjs', import.meta.url))], { stdio:'inherit' }).status) process.exitCode = 1;

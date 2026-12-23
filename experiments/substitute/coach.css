@@ -35,14 +35,14 @@ a{color:var(--mint)}
 /* the ground the squad stands on */
 #scene,#endScene,.lineup{position:relative;overflow:hidden;border-radius:14px}
 #scene,#endScene{background:linear-gradient(#0a1233 0 30%,transparent 0),repeating-linear-gradient(90deg,var(--grass) 0 48px,var(--grass2) 48px 96px)}
-#scene{height:clamp(116px,21svh,178px)}
-#stand{position:absolute;inset:0 0 70%;background:radial-gradient(circle at 5px 6px,#ffd23f 0 2.5px,transparent 3px) 0 0/22px 14px,radial-gradient(circle at 5px 6px,#8fb0ff 0 2.5px,transparent 3px) 11px 5px/22px 14px,radial-gradient(circle at 5px 6px,#ff8a7a 0 2.5px,transparent 3px) 5px 9px/33px 18px;opacity:.55;border-bottom:3px solid #fff}
+#scene{height:clamp(92px,100svh - 552px,178px)}
+#stand,#endScene::before{content:'';position:absolute;inset:0 0 70%;background:radial-gradient(circle at 5px 6px,#ffd23f 0 2.5px,transparent 3px) 0 0/22px 14px,radial-gradient(circle at 5px 6px,#8fb0ff 0 2.5px,transparent 3px) 11px 5px/22px 14px,radial-gradient(circle at 5px 6px,#ff8a7a 0 2.5px,transparent 3px) 5px 9px/33px 18px;opacity:.55;border-bottom:3px solid #fff}
 #cast,.lineup{display:flex;align-items:flex-end;justify-content:center;gap:2px}
 #cast{position:absolute;inset:6px 6px 3px}
 .lineup{min-height:128px;padding:6px;background:repeating-linear-gradient(90deg,var(--grass) 0 48px,var(--grass2) 48px 96px)}
-#endScene .lineup{background:none;height:168px;padding-top:14px}
+#endScene{flex:1 1 150px;min-height:150px;max-height:50svh;display:flex}#endScene .lineup{flex:1;background:none;min-height:0;padding-top:14px}
 .who{position:relative;display:flex;flex-direction:column;align-items:center;flex:0 1 74px;min-width:0;height:100%;justify-content:flex-end;font-size:12px;line-height:1.1}
-.lineup .who{height:116px}#endScene .who{height:150px}
+.lineup .who{height:116px}#endScene .who{height:100%;max-height:250px;flex-basis:120px}
 .who .man{flex:1;min-height:0;width:100%;overflow:visible}
 .who b{padding:1px 6px;border-radius:7px;background:#0d1730c9}
 .who em{padding:2px 6px;border-radius:7px;background:#0d1730;color:var(--mint);font-weight:700;text-align:center;font-size:11px}
@@ -53,6 +53,8 @@ a{color:var(--mint)}
 @keyframes sway{from{transform:rotate(-1.5deg)}to{transform:rotate(1.5deg) scaleY(1.012)}}
 body[data-result=won] #endCast .who:not(.rival) .sway{animation:jump .62s cubic-bezier(.3,0,.4,1) infinite alternate}
 @keyframes jump{from{transform:translateY(0)}to{transform:translateY(-12px)}}
+body[data-result=won] #endScene::after{content:'';position:absolute;inset:-160px 0 0;pointer-events:none;background:radial-gradient(3px 5px at 20px 30px,#ffd23f 96%,#0000),radial-gradient(5px 3px at 62px 78px,#5ff0c0 96%,#0000),radial-gradient(3px 4px at 90px 120px,#fff 96%,#0000),radial-gradient(4px 3px at 38px 140px,#ff8a7a 96%,#0000);background-size:112px 160px;animation:fall 3.2s linear infinite}
+@keyframes fall{to{transform:translateY(160px)}}
 .kickball{flex:0 0 20px;align-self:flex-end;margin-bottom:12px}.kickball .ball{width:20px;height:20px;display:block}
 
 /* the next thing */
@@ -76,8 +78,8 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 @keyframes beat{to{transform:scale(1.25)}}
 .dot.match{border:0;background:none;width:21px;height:21px}.dot.match .ball{width:21px;height:21px;display:block}
 .dot.match.shut .ball,.dot.match.open .ball{opacity:.6}.dot.match.done .ball circle{fill:var(--sun)}
-.still *,.still *::before{animation:none!important}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.still *,.still *::before,.still *::after{animation:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
 
 .step{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:10px;width:100%;margin-bottom:7px;text-align:left;min-height:54px}
 .step .dot{width:26px;height:26px;color:var(--paper);background:#29407f}.step .dot.done{color:#0c3a1e;background:#fff}.step .dot.now{color:#2a1d05;background:var(--sun)}
@@ -94,7 +96,7 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 #kick{position:sticky;bottom:8px;z-index:1;margin-top:6px;min-height:50px}
 #beforeCast{min-height:92px;padding:4px}#beforeCast .who{height:86px;padding-bottom:0}
 
-#end{text-align:center}#outcome{font-size:32px}#score{font:900 34px/1 system-ui;font-variant-numeric:tabular-nums;color:var(--sun)}
+#end{text-align:center}#end.on{min-height:100svh}#endButtons{margin-top:auto}#endDots{align-self:center;gap:14px;margin:4px 0}#endDots .dot{width:20px;height:20px;background-color:var(--ink)}#endDots .dot.done{background:#fff}#endDots .dot.now{background:var(--sun)}#endDots .dot.match{width:26px;height:26px}#endDots .ball{width:26px;height:26px}#outcome{font-size:32px}#score{font:900 34px/1 system-ui;font-variant-numeric:tabular-nums;color:var(--sun)}
 #news li{margin:3px 0;padding:7px 12px;border-radius:10px;background:#174a3f;color:var(--mint);font-weight:700}
 #moment{padding:4px 12px 10px;border:2px solid var(--coral);border-radius:14px;background:#3b1c3a}#moment h2{color:var(--coral);margin-top:4px}
 
@@ -106,3 +108,5 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 #rules{counter-reset:r}#rules li{counter-increment:r;position:relative;padding:9px 10px 9px 44px;margin-bottom:6px;border-radius:12px;background:var(--panel)}
 #rules li::before{content:counter(r);position:absolute;left:10px;top:9px;width:24px;height:24px;border-radius:50%;background:var(--sun);color:#2a1d05;font-weight:900;text-align:center;line-height:24px}
 #prefs .setting{margin:0 0 12px}#prefs .setting button{margin:5px 7px 0 0;min-width:84px}#prefs .on{background:var(--mint);color:var(--ink)}
+/* On a small phone the waiting moment takes the place of the picture, so the recording notice stays whole. */
+@media(max-height:690px){#path:has(#momentGo:not([hidden])) #scene{display:none}}

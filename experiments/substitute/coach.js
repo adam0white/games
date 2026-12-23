@@ -12,9 +12,10 @@ import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { dayShare } from '../kit/share.js';
 import { siteOf } from '../kit/daycard.js';
-import { squad, start, setPuzzle, play, HEARTS, IDS } from './v3.js';
+import { squad, start, setPuzzle, play, swap, HEARTS, IDS } from './v3.js';
 import * as path from './path.js';
-import { playScreen } from './touch.js';
+import { playScreen, story, tell } from './touch.js';
+import { words as pitchWords } from './touch-words.js';
 import { person, captain, ball, cup } from './coach-figures.js';
 import { makeSave, oldClub, stateOf, KEY, CUPS } from './save.js';
 import { tables } from './coach-words.js';
@@ -110,7 +111,7 @@ function row(c, i, next) {
   if (old?.beaten.includes(c.id)) { const s = el('small', '★'); s.title = t('oldWon'); name.append(s); }
   const dots = el('span', undefined, 'dots');
   if (isLast(c)) { dots.classList.add('count'); dots.textContent = t('stepOf', { i:marks.filter(m => m === 'done' || m === 'passed').length, n:c.steps.length }); }
-  else c.steps.forEach((id, n) => { const m = stepOf(id).kind === 'match'; dots.append(m ? drawn(ball, 'dot match ' + marks[n]) : el('i', marks[n] === 'done' ? '✓' : '', 'dot ' + marks[n])); });
+  else dots.append(...dotsOf(c, marks));
   const heads = el('span', undefined, 'heads');
   for (const id of coming) heads.append(drawn(person(id, { headOnly:true, shade:!people().includes(id) }), 'face'));
   b.append(drawn(captain(c.team, { headOnly:true, mood:beaten ? 'low' : 'calm' }), 'face'), name, dots, heads);
@@ -119,6 +120,7 @@ function row(c, i, next) {
   li.append(b);
   return li;
 }
+const dotsOf = (c, marks) => c.steps.map((id, n) => stepOf(id).kind === 'match' ? drawn(ball, 'dot match ' + marks[n]) : el('i', marks[n] === 'done' ? '✓' : '', 'dot ' + marks[n]));
 $('oldOpen').onclick = () => { location.href = classicUrl(); };
 $('momentGo').onclick = () => openMoment();
 const classicUrl = () => './classic.html' + (lang() === 'tr' ? '?lang=tr' : '');
@@ -215,7 +217,7 @@ function resume(going, note = '') {
 function describe(r) {
   const st = r.step && stepOf(r.step), team = r.from.team;
   if (r.kind === 'daily') return { kind:r.from.puzzle ? 'puzzle' : 'match', title:t('daily'), goal:say(r.title), line:'', team, guide:null, hints:[], canBack:false };
-  if (r.kind === 'moment') return { kind:'puzzle', title:t('yourMoment'), goal:t(r.aim === 'score' ? 'momentFind' : 'momentStop', { n:r.turn }), line:'', team, guide:null, hints:[], canBack:true };
+  if (r.kind === 'moment') return { kind:'puzzle', title:t('yourMoment'), goal:t(r.aim === 'score' ? 'momentFindGoal' : 'momentStopGoal'), line:'', team, guide:null, hints:[], canBack:true };
   return { kind:st.kind, title:titleOf(st), goal:say(st.goal), line:say(st.line), team, guide:st.guide && !isDone(st.id) ? { ...st.guide, text:say(st.guide.text) } : null,
     hints:(st.hints ?? []).map(h => h.text ? { ...h, text:say(h.text) } : h), canBack:st.kind === 'puzzle' };
 }
@@ -351,19 +353,26 @@ function onEnd(s) {
 const newsText = n => n.text ? say(n.text) : n.t === 'opens' && !chapterOf(n.id).steps.includes(ended.r.step) ? t('opens', { title:say(chapterOf(n.id).name) }) : n.t === 'joins' || n.t === 'opens' ? '' : n.t === 'gift' ? t('giftNew', { text:t('gift' + n.gift[0].toUpperCase() + n.gift.slice(1)) }) : '';
 function button(id, label, on) { hide(id, !label); if (label) { text(id, label); $(id).onclick = on; } }
 const share = dayShare($('share'), () => shareWords(), { lang });
+// A lost puzzle says what the last play brought, in the words the pitch used.
+function lastPlay({ from }, s) {
+  const b = [from, ...states(from, s.moves)].at(-2), x = story(swap(b, s.moves.at(-1).sub ?? null), s), T = pitchWords(lang());
+  return tell(T, x, true) + (['theirs','cut','robbed','noline'].includes(x.key) ? ' ' + T.why[x.why](x.p < 0 ? '' : nameOf(x.p)) : '');
+}
 function drawEnd() {
   const { r, s, news, cups, joined, moment, dailyNew } = ended, won = s.outcome === 'won', st = r.step && stepOf(r.step), puzzle = Boolean(r.from.puzzle), next = nextId();
   words2(); show('end'); document.body.dataset.result = won ? 'won' : 'not';
   text('outcome', puzzle ? t(won ? 'solved' : 'notSolved') : t(s.outcome));
   text('score', puzzle ? '' : `${s.goals[0]} : ${s.goals[1]}`); hide('score', puzzle);
-  text('report', won ? (r.kind === 'step' ? say(st.win) : '') : puzzle || r.kind === 'daily' ? '' : t(s.outcome === 'drew' ? 'drewNote' : 'lossFree'));
+  text('report', won ? (r.kind === 'step' ? say(st.win) : '') : puzzle ? lastPlay(r, s) : r.kind === 'daily' ? '' : t(s.outcome === 'drew' ? 'drewNote' : 'lossFree') + (moment ? '' : ' ' + say(chapterOf(r.step).about)));
+  const ch = r.kind === 'step' && chapterOf(r.step), dots = ch && !isLast(ch);
+  hide('endDots', !dots); $('endDots').replaceChildren(...(dots ? dotsOf(ch, ch.steps.map(id => markOf(id, next))) : []));
   const team = joined.length ? joined.map(i => who(i, { mood:'glad' })) : s.on.map(i => who(i, { mood:won ? 'glad' : 'low' }));
   if (!puzzle) team.push(drawn(captain(r.from.team, { mood:won ? 'low' : 'glad' }), 'who rival'));
   cast('endCast', team);
   const lines = [...joined.map(i => t('joined', { name:nameOf(i) })), ...news.map(newsText).filter(Boolean), ...(dailyNew ? [t('dailyOpen')] : []), ...cups.map(c => t('newCup', { text:t('cup_' + c) })), ...(won && r.kind === 'step' && !next ? [t('pathDone')] : [])];
   $('news').replaceChildren(...[...new Set(lines)].map(x => el('li', x)));
   hide('moment', !moment); if (moment) text('momentText', `${t(moment.aim === 'score' ? 'momentFind' : 'momentStop', { n:moment.turn })} ${t('momentPays')}`);
-  hide('gift', true); button('third', ''); button('second', ''); share.show(r.kind === 'daily');
+  hide('toPath', false); hide('gift', true); button('third', ''); button('second', ''); share.show(r.kind === 'daily');
   tomorrow($('tomorrow'), { on:r.kind === 'daily', zone:'utc', day:r.day, lang });
   const replay = t(puzzle ? 'tryAgain' : 'playAgain');
   if (r.kind === 'moment') {
@@ -398,13 +407,14 @@ function openMoment() {
 }
 function dropMoment() { save.update(d => { if (d.moment) d.over.push(d.moment.uid); d.moment = null; }); }
 function giveHeart(r) {
-  hide('gift', false); button('next', ''); button('second', t('playAgain'), () => { dropMoment(); enter(r.step); });
+  // The heart is given before the card is left: on the path the moment would wait as if it were not solved.
+  hide('gift', false); button('next', ''); button('second', ''); hide('toPath', true);
   $('gifts').replaceChildren(...people().slice().sort((a, b) => a - b).map(i => {
     const b = live('button', 'gift-' + i, undefined, () => {
       let given = false;
       save.update(d => { if (!d.moment) return; d.p = path.easeWith(d.p, d.moment.step, i); d.over.push(d.moment.uid); d.moment = null; given = true; });
       rec?.event('moment', { given:i });
-      hide('gift', true); text('report', given ? t('momentGiven', { name:nameOf(i) }) : t('over'));
+      hide('gift', true); hide('toPath', false); text('report', given ? t('momentGiven', { name:nameOf(i) }) : t('over'));
       button('second', ''); button('next', t('playAgain'), () => enter(r.step)); $('next').focus({ preventScroll:true });
     });
     b.className = 'pick'; b.append(drawn(person(i, { mood:'calm' }), 'who'), el('b', nameOf(i)));
@@ -446,7 +456,7 @@ function drawSquad() {
     if (!here.includes(i)) body.append(el('p', t('notYet', { n:joinStep(i) ? numberOf(chapterOf(joinStep(i).id)) : '' })));
     else {
       const h = hearts(at?.hearts[i] ?? 1); body.append(h, el('p', `${t('hearts', { n:at?.hearts[i] ?? 1 })} · ${t('legs', { n:squad[i].max })}`));
-      const g = squad[i].gift; if (gifts.includes(g)) body.append(el('p', t('gift' + g[0].toUpperCase() + g.slice(1))));
+      body.append(el('p', pitchWords(lang()).about[i](gifts.includes(squad[i].gift))));      // the same words as on the pitch: what this one can and cannot do
       if (at?.sore[i] >= 0) body.append(el('p', t('sore', { name:nameOf(at.sore[i]) })));
     }
     e.append(drawn(person(i, { shade:!here.includes(i) }), 'who'), body);

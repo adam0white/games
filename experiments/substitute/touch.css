@@ -40,6 +40,9 @@
 .pl em.h0{color:#c5cede}
 .pl.on em{color:#a3123a}
 .choosing .pl:not(.on){opacity:.75}
+/* the number of one of theirs */
+.nr{transform:translate(-50%,-60%);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#5c0f1f;color:#fff;font-size:12px;font-weight:850;line-height:17px;text-align:center;box-shadow:0 0 0 1.5px #ffffffd9}
+.nr.hot{background:#ff2f49;height:20px;line-height:20px;border-radius:10px;font-size:14px;padding:0 6px;box-shadow:0 0 0 2px #fff;animation:tch-hot .7s infinite alternate}
 /* the word on a place */
 .do{top:50%;transform:translate(-50%,-50%);min-width:52px;height:28px;padding:0 9px;border-radius:14px;background:#ffffffe0;color:#14203f;font-weight:800;font-size:14px;line-height:28px;text-align:center;box-shadow:0 2px 6px #0007;z-index:2}
 .do.lo{top:74%}
@@ -90,7 +93,7 @@
 .tch .tch-bench .un{background:#3b2f6b;box-shadow:inset 0 0 0 2px var(--violet)}
 .tch-bench .off{opacity:.5}
 .tch .tch-back{flex:none;width:96px;border-radius:12px;background:var(--panel);font-size:13px;font-weight:700;line-height:1.1;display:flex;align-items:center;justify-content:center;gap:6px}
-.tch-back i{font-style:normal;font-size:20px}
+.tch-back svg{flex:none}
 .tch .tch-back:disabled{opacity:.4}
 .tch .tch-go{flex:1 0 96px;border-radius:14px;background:#c9b25a;color:#1d1503;font-weight:850;font-size:19px}
 .tch .tch-go.ready{background:var(--sun)}
@@ -106,6 +109,7 @@
 .flat .mn{top:12%;transform:translateX(-50%);padding:3px 5px;border-radius:7px;background:var(--red);color:#fff;font-size:11px;font-weight:800}
 .flat .mn.b{box-shadow:0 0 0 3px #fff}
 @media(min-height:740px){.tch header{height:46px}.tch-line,.tch-line p{height:auto;min-height:46px}.tch-line{height:46px}.tch-line p{font-size:15.5px}.tch-fore{height:46px}.tch-dock{height:58px;padding-bottom:8px}}
+@keyframes tch-hot{to{scale:1.15}}
 @keyframes tch-in{from{opacity:0}}
 @keyframes tch-nudge{35%{scale:1.04}}
 @keyframes tch-hit{30%{transform:scale(1.12)}}

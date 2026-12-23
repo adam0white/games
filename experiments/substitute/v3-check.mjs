@@ -200,7 +200,7 @@ const sum = (L, f) => L.reduce((a, m) => a + m[f], 0), share = (L, a, b) => sum(
 console.log(`new player bot: nothing worth calling ${pc(sum(N, 'dull'), sum(N, 'plays'))}%, without the ball ${pc(sum(N, 'offdull'), sum(N, 'off'))}%. Lose: ${Object.entries(easy).map(([b, m]) => `${b} ${pc(m.lost, m.n)}%`).join(', ')}. column change before ${pc(sum(C, 'recipe'), sum(C, 'goals'))}% of goals`);
 // The rules are locked: these change when any result of any of these matches does.
 const LOCK = { quick:["90fcb5bd7359","46130f930825","93d5d9d6f6ce","ce46a42426b0","d4a099e6e0b8","11029eacf5af"],
-  all:["","","","","",""] }[ALL ? 'all' : 'quick'];
+  all:["e6f0b3174a52","6b229917633b","621faab9cad1","3b965b4a0d1c","636c1cc33763","eb5bfff09f27"] }[ALL ? 'all' : 'quick'];
 console.log('prints', JSON.stringify(prints));
 if (ONLY === undefined) {
 assert.ok(share(C, 'won', 'n') >= .7); assert.ok(share(C, 'won', 'n') - share(O, 'won', 'n') >= .2);
