@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { PARTY, tablesWords } from '../experiments/party/words.js';
 import { model } from '../experiments/today/pulse.js';
 import { NEWS } from '../experiments/today/news.js';
-import { MAIN } from '../experiments/experiments/catalog.js';
+import { MAIN, slugOf } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { iconUrl } from '../experiments/all/icons.js';
 import { picnicSelection, privacyHref } from '../experiments/all/site.js';
@@ -88,7 +88,7 @@ test('the header keeps the site’s full accessible name and puts the English em
 });
 
 test('each game on the strips and in the sticker book has a shared icon', () => {
-  for (const slug of [...MAIN.map(([href]) => href.split('/')[1]), ...SMALL.map(g => g.slug)]) {
+  for (const slug of [...MAIN.map(([href]) => slugOf(href)), ...SMALL.map(g => g.slug)]) {
     assert.match(iconUrl(slug), /^data:image\/svg\+xml;base64,/, slug);
   }
 });
@@ -118,6 +118,6 @@ test('the Tables tile gives a score and never a name', () => {
 });
 
 test('a news entry\'s picture is a game on the site', () => {
-  const slugs = new Set([...MAIN.map(([href]) => href.split('/')[1]), ...SMALL.map(g => g.slug)]);
+  const slugs = new Set([...MAIN.map(([href]) => slugOf(href)), ...SMALL.map(g => g.slug)]);
   for (const n of NEWS) if (n.pic) assert.ok(slugs.has(n.pic), `${n.id}: pic '${n.pic}'`);
 });

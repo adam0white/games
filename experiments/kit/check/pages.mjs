@@ -1,4 +1,4 @@
-import { MAIN, STORY } from '../../experiments/catalog.js';
+import { MAIN, STORY, slugOf } from '../../experiments/catalog.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { SMALL } from '../../small/catalog.js';
@@ -691,12 +691,12 @@ export const pageRuns = {
     const ALL = MAIN.length;
     const counted = async () => page.evaluate(() => { const c = document.querySelector('#count'), r = c.getBoundingClientRect(); return { said: getComputedStyle(c).display !== 'none' && getComputedStyle(c).visibility === 'visible', text: c.textContent }; });
     assert.deepEqual(await counted(), { said: true, text: `All ${ALL} games` }, 'All: the count is there for a screen reader (the strip shows it to the eye)');
-    assert.deepEqual(await stripSlugs(), MAIN.map(([href]) => href.replace(/\//g, '')), 'All: the strip holds every game');
+    assert.deepEqual(await stripSlugs(), MAIN.map(([href]) => slugOf(href)), 'All: the strip holds every game');
     for (const who of [...offered.slice(1), 'all']) {
       const want = (who === 'story' ? STORY : MAIN.filter(([, , , more]) => WHO[who](more?.players ?? []))).map(([href]) => href);
       await page.focus(`#who [data-who="${who}"]`); await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement?.dataset.who), who, `filter ${who}: the pressed button keeps the keyboard focus`);
-      assert.deepEqual(await stripSlugs(), want.map(href => href.replace(/\//g, '')), `filter ${who}: the strip holds only the matching games`);
+      assert.deepEqual(await stripSlugs(), want.map(href => slugOf(href)), `filter ${who}: the strip holds only the matching games`);
       const c = await counted(); assert.equal(c.said, true, `filter ${who}: the count is said`);
       const count = { all: `All ${ALL} games` }[who] ?? `${want.length} of ${ALL} games`;
       assert.equal(c.text, count, `filter ${who}: the count`);
@@ -744,8 +744,8 @@ export const pageRuns = {
         assert.equal(await page.locator('.trailer .turn').count(), 2, 'a back and a next button');
         const before = (await hubState()).featured;
         await page.focus('#main a.card'); await page.keyboard.press('ArrowRight');
-        const at = MAIN.findIndex(([href]) => href.replace(/\//g, '') === before);
-        assert.equal((await hubState()).featured, MAIN[(at + 1) % MAIN.length][0].replace(/\//g, ''), 'the arrow keys turn to the next game');
+        const at = MAIN.findIndex(([href]) => slugOf(href) === before);
+        assert.equal((await hubState()).featured, MAIN[(at + 1) % MAIN.length][0].split('/').filter(Boolean).at(-1), 'the arrow keys turn to the next game');
         assert.equal(await page.evaluate(() => document.activeElement?.matches('#main a.card')), true, 'and the keyboard stays on the game');
         await page.click(`.trailer .dot[data-slug="exile"]`);
         assert.equal(await page.getAttribute('#main a.card', 'href'), '/exile/', 'a pick in the strip shows its game');
@@ -794,7 +794,7 @@ export const pageRuns = {
       await until(page, () => window.hubState().loopMs > 0 && document.querySelector('.trailer .shot.live'), 'the Trailer plays Sky Kitchen', 10000);
       const t0 = Date.now();
       assert.equal((await hubState()).loopMs, ms, 'the page reads the loop length from the file, as sizes.json records it');
-      const next = MAIN[(MAIN.findIndex(([href]) => href === '/kitchen/') + 1) % MAIN.length][0].replace(/\//g, '');
+      const next = MAIN[(MAIN.findIndex(([href]) => href === '/kitchen/') + 1) % MAIN.length][0].split('/').filter(Boolean).at(-1);
       await page.waitForTimeout(Math.max(0, ms - 700 - (Date.now() - t0)));
       assert.equal((await hubState()).featured, 'kitchen', `the Trailer does not turn before the loop ends (${ms} ms)`);
       await until(page, next => window.hubState().featured === next, 'the Trailer turns when the loop ends', 2500, next);
@@ -1179,7 +1179,7 @@ export const pageRuns = {
   // pushed the small picture 3 px out of the row in Chromium. So: every phone width, with no game played and with all of
   // them, each game picked in turn; the strip is pushed both ways and must not move, and a played pick sits where an unplayed one does.
   async 'games strip'(page, { base }) {
-    const slugs = MAIN.map(([href]) => href.replace(/\//g, '')), spots = {};
+    const slugs = MAIN.map(([href]) => slugOf(href)), spots = {};
     for (const played of [false, true]) {
       await page.goto(`${base}/notes/button.js`);
       await page.evaluate(([slugs, played]) => { localStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (played) localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); }, [slugs, played]);
@@ -1207,7 +1207,7 @@ export const pageRuns = {
       await page.setViewportSize({ width: 390, height: 660 });
       await page.goto(`${base}/?lang=${lang}`);
       await page.waitForSelector('.trailer .slide');
-      await cardCopy(page, '.trailer .slide .line', MAIN.map(([href, , en]) => [href, lang === 'en' ? en : FACTS[href.slice(1, -1)].tr]));
+      await cardCopy(page, '.trailer .slide .line', MAIN.map(([href, , en]) => [href, lang === 'en' ? en : FACTS[slugOf(href)].tr]));
       await swipeCards(page, false);
       await page.setViewportSize({ width: 360, height: 660 });
       await page.goto(`${base}/?who=friend&lang=${lang}`);
@@ -1229,7 +1229,7 @@ export const pageRuns = {
   async rooms(page, { base, until }) {
     const DAYS = new Date().toISOString().slice(0, 10), LOOK = { games: ['#who button', 5], small: ['#views button', 3], today: [], party: [] }, AT = { games: '/', small: '/small/', today: '/today/', party: '/party/' };
     const READY = { games: () => document.querySelector('.trailer .dot'), small: () => window.smallState, today: () => window.todayState?.().pulse !== 'waiting' && document.querySelector('#three .three-game'), party: () => window.partyState?.().pulse !== 'waiting' && window.todayRiver?.() };
-    const slugs = [...MAIN.map(([href]) => href.replace(/\//g, '')), ...SMALL.map(g => g.slug)];
+    const slugs = [...MAIN.map(([href]) => slugOf(href)), ...SMALL.map(g => g.slug)];
     for (const played of [false, true]) for (const [room, path] of Object.entries(AT)) for (const lang of ['en', 'tr']) {
       await page.goto(`${base}/notes/button.js`);
       await page.evaluate(([slugs, played, day, saves]) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (!played) return;
@@ -1805,7 +1805,7 @@ export const pageRuns = {
     await shut();
     await sheet('news'); assert.equal(await page.locator('#newsList > li').count(), NEWS.length, 'every news item'); await shut();
     // The sticker book: a sticker for every game, made colourful by play evidence.
-    await sheet('shelf'); const all = new Set([...MAIN.map(([href]) => href.split('/')[1]), ...SMALL.map(g => g.slug)]).size;
+    await sheet('shelf'); const all = new Set([...MAIN.map(([href]) => slugOf(href)), ...SMALL.map(g => g.slug)]).size;
     assert.equal(await page.locator('#stickers .sticker').count(), all, 'a sticker for every game'); assert.deepEqual(await page.$$eval('#stickers .got a', as => as.map(a => a.dataset.slug)), ['lantern', 'harvest'], 'the two played here');
     assert.match(await page.textContent('#stickers [data-slug="ring"]'), /no sticker yet$/, 'an outline says so to a screen reader');
     const stickerStyle = await page.$eval('#stickers [data-slug="ring"] .sticker-pic', e => { const s = getComputedStyle(e); return [s.backgroundImage, s.borderTopStyle, Number(s.opacity)]; });

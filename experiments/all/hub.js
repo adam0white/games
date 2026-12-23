@@ -14,7 +14,7 @@
 // 700 ms; the List look on
 // a phone plays none. A visitor who asks for less motion or less data (prefers-reduced-motion, Save-Data, prefers-reduced-data)
 // gets stills by default and no loop is fetched, but Motion still works: a press plays the loops, and the choice is kept.
-import { MAIN } from '/experiments/catalog.js';
+import { MAIN, slugOf } from '/experiments/catalog.js';
 import { SMALL, playersOf as pocketPlayers } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
@@ -62,7 +62,6 @@ const W = words({
 });
 const t = W.t, $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const slugOf = href => href.replace(/^\/|\/$/g, '');
 
 // The owner's pick (2026-11-29): "Delete Wall. Default to trailer." Trailer is the default and List the other look.
 // A stored 'stage' (the look before Trailer) or 'wall' (deleted) is read as 'trailer'. site.js preloads the Trailer still.

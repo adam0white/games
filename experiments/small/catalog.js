@@ -46,7 +46,6 @@ export const SMALL = [
   g('pitch', '/small/pitch/', { en: 'Paper Pitch', tr: 'Kâğıt Futbolu' }, { en: 'Draw the ball across a grid to score before the other side does.', tr: 'Topu kareli sahada çizgilerle ilerlet ve rakibinden önce gol at.' }, ['minMatch', 3], 'think', { keys: true, tr: true, friend: 'byLink', players: ['solo', 'same-phone', 'friend-link'] }),
   g('night-saltplate', '/small/night-saltplate/', { en: 'Saltplate', tr: 'Tuz Levha' }, { en: 'Tune a vibrating plate until the salt settles into the engraving.', tr: 'Levhanın titreşim frekansını ayarla, tuz levhadaki desene yerleşsin.' }, ['minLevel', 1], 'calm', { keys: true, tr: true, of: 18, players: 'solo' }),
   g('night-rubbing', '/small/night-rubbing/', { en: 'Carbon Cabinet' }, { en: 'Rub a pencil over the paper to reveal a fossil and file its print.', tr: 'Kâğıdı kurşun kalemle tara, fosil ortaya çıkınca baskısını arşivle.' }, ['minLevel', 1], 'calm', { keys: true, tr: true, of: 12, players: 'solo' }),
-  g('thankful', '/small/thankful/', { en: 'Thankful Garden', tr: 'Teşekkür Bahçesi' }, { en: 'Take a moment for thanks and grow a flower for each one you give.', tr: 'Şükretmek için bir an ayır. Her teşekkürle bahçende bir çiçek açsın.' }, ['minDay', 1], 'calm', { keys: true, tr: true, players: 'solo' }),
   // Joined 2026-11-29 from the experiments page; their addresses did not move.
   g('fixit', '/fixit/', { en: 'Fix-It Stall', tr: 'Tamir Tezgâhı' }, { en: 'Repair broken things by hand and serve customers before they leave.', tr: 'Bozuk eşyaları elinle onar ve müşteriler gitmeden işlerini bitir.' }, ['minLevel', 2], 'quick', { keys: true, tr: true, of: 44, players: ['solo', 'friend-link'] }),
   g('ducklings', '/ducklings/', { en: 'Follow Me', tr: 'Peşimden Gel' }, { en: 'Guide the mother duck to the nest. Her ducklings follow your route.', tr: 'Anne ördeği yuvaya götür. Yavrular da aynı yoldan peşinden gelir.' }, ['minLevel', 1], 'quick', { keys: true, tr: true, of: 40, players: 'solo' }),
@@ -58,8 +57,17 @@ export const SMALL = [
   g('flock', '/flock/', { en: 'Night Flock', tr: 'Gece Sürüsü' }, { en: 'Guide sheep into the fold and keep the wolf away from any stragglers.', tr: 'Sürüyü ağıla götür ve kurdu geride kalan koyunlardan uzak tut.' }, ['minLevel', 1], 'think', { keys: true, tr: true, of: 20, players: 'solo' }),
   // Joined 2026-12-02 from the experiments page. Neither has `of`: a new Two Advisors village starts over, and
   // Know Each Other has no levels. Body Defense and Intern to CEO moved to the main page on 2026-12-04 UTC.
-  g('advisors', '/advisors/', { en: 'Two Advisors', tr: 'İki Danışman' }, { en: 'Hear two advisers and make choices as your village faces winter.', tr: 'İki danışmanı dinle ve köyün kışı karşılarken ne yapacağına karar ver.' }, ['minRound', 8], 'think', { keys: true, tr: true, players: 'solo' }),
-  g('pair', '/pair/', { en: 'Know Each Other', tr: 'Birbirimizi Tanıyor muyuz?' }, { en: 'Answer questions about yourself and guess how your friend answers.', tr: 'Soruları kendin için cevapla ve arkadaşının ne dediğini tahmin et.' }, ['minRound', 8], 'quick', { keys: true, tr: true, players: ['same-phone', 'friend-link'] }),
   g('sling', '/sling/', { en: 'Seed Sling', tr: 'Tohum Sapanı' }, { en: 'Sling seeds from flower to flower until every patch is in bloom.', tr: 'Çiçekten çiçeğe tohum fırlat ve bütün tarhların çiçek açmasını sağla.' }, ['minLevel', 1], 'calm', { keys: true, tr: true, of: 24, players: 'solo' }),
   g('vine', '/vine/', { en: 'Night Vine', tr: 'Gece Asması' }, { en: 'Guide a vine with your lamp and cut weeds to reach the window.', tr: 'Asmayı fenerle pencereye yönlendir, önündeki yabani otları kes.' }, ['minLevel', 1], 'think', { keys: true, tr: true, of: 15, players: 'solo' }),
+];
+
+// Games that left Pocket, each with the first UTC day it is no longer drawn. Until then it can still be today's pick or one
+// of tonight's three, so a past day and a day under way keep what players saw (marks.js). Choose a `left` day on which
+// none of the leaving games is drawn. The entries stay for good: past days need them.
+// 2026-12-23: the owner moved these three to the main page (experiments/catalog.js MAIN).
+const left = (day, game) => ({ ...game, left: day });
+export const LEFT = [
+  left('2026-12-26', g('advisors', '/advisors/', { en: 'Two Advisors', tr: 'İki Danışman' }, { en: 'Hear two advisers and make choices as your village faces winter.', tr: 'İki danışmanı dinle ve köyün kışı karşılarken ne yapacağına karar ver.' }, ['minRound', 8], 'think', { keys: true, tr: true, players: 'solo' })),
+  left('2026-12-26', g('pair', '/pair/', { en: 'Know Each Other', tr: 'Birbirimizi Tanıyor muyuz?' }, { en: 'Answer questions about yourself and guess how your friend answers.', tr: 'Soruları kendin için cevapla ve arkadaşının ne dediğini tahmin et.' }, ['minRound', 8], 'quick', { keys: true, tr: true, players: ['same-phone', 'friend-link'] })),
+  left('2026-12-26', g('thankful', '/small/thankful/', { en: 'Thankful Garden', tr: 'Teşekkür Bahçesi' }, { en: 'Take a moment for thanks and grow a flower for each one you give.', tr: 'Şükretmek için bir an ayır. Her teşekkürle bahçende bir çiçek açsın.' }, ['minDay', 1], 'calm', { keys: true, tr: true, players: 'solo' })),
 ];

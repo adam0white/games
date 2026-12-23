@@ -11,8 +11,8 @@ const forTwo = players => [].concat(players ?? []).some(p => TWO.includes(p));
 export async function gamesForTwo() {
   const out = [];
   try {
-    const [{ SMALL }, { MAIN }] = await Promise.all([import('../small/catalog.js'), import('../experiments/catalog.js')]);
-    for (const [href, title, , o = {}] of MAIN) if (forTwo(o.players)) out.push({ slug: href.replace(/\//g, ''), href, en: title, tr: o.trTitle ?? title });
+    const [{ SMALL }, { MAIN, slugOf }] = await Promise.all([import('../small/catalog.js'), import('../experiments/catalog.js')]);
+    for (const [href, title, , o = {}] of MAIN) if (slugOf(href) !== 'pair' && forTwo(o.players)) out.push({ slug: slugOf(href), href, en: title, tr: o.trTitle ?? title });
     for (const s of SMALL) if (s.slug !== 'pair' && forTwo(s.players)) out.push({ slug: s.slug, href: s.href, en: s.name.en, tr: s.name.tr ?? s.name.en });
   } catch { return []; }
   return out;

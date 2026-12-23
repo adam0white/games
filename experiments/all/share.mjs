@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, copyFileSync } 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAIN } from '../experiments/catalog.js';
+import { MAIN, slugOf } from '../experiments/catalog.js';
 import { ART } from '../small/art.js';
 
 const require = createRequire(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + '/' : import.meta.url);
@@ -80,7 +80,7 @@ function game(slug) {
 
 // The root: the lead games first (Lantern, Ant Promotion, Haul), then the rest, in catalog order.
 const LEAD = ['lantern', 'ant-promotion', 'haul'];
-const ORDER = [...LEAD, ...MAIN.map(([href]) => href.slice(1, -1)).filter(s => !LEAD.includes(s))];
+const ORDER = [...LEAD, ...MAIN.map(([href]) => slugOf(href)).filter(s => !LEAD.includes(s))];
 const nameOf = slug => MAIN.find(([href]) => href === `/${slug}/`)[1];
 const TAG = 'Browser games for a phone or a computer. Nothing to install.';
 const ROOT = {

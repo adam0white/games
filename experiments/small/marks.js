@@ -9,7 +9,7 @@
 //   hub:small:intro '1' on devices that dismissed the first-visit card (gone 2026-12-16; nothing reads it)
 //   hub:small:three { day, three: [slug, slug, slug] }       tonight's three as drawn when the first stop was opened
 import { read, readJson, readNumber, write, writeJson } from '../kit/save.js';
-import { SMALL } from './catalog.js';
+import { SMALL, LEFT } from './catalog.js';
 import { askedDay, seeded } from '../kit/seed.js';
 import * as camp from '../defence/campaign.js';
 import { ORDER } from '../defence/sites.js';
@@ -48,18 +48,20 @@ const FIRST = '2026-11-24';   // a ?day= before any game joined draws from the f
 const pool = (list, day) => list.filter(game => !(game.joined > (day < FIRST ? FIRST : day)));
 const lowest = (games, key) => { let best = null, low = Infinity; for (const game of games) { const v = seeded(key + game.slug)(); if (v < low) { low = v; best = game; } } return best; };
 // The catalogue entry for a slug the old draw names; a game that has since left the catalogue gives way to the rank draw.
-const entry = slug => SMALL.find(game => game.slug === slug) ?? null;
+// Every game a day can draw: the list, and the games that left it later than that day (catalog.js LEFT).
+const drawn = day => [...SMALL, ...LEFT.filter(game => day < game.left)];
+const entry = (slug, day) => drawn(day).find(game => game.slug === slug) ?? null;
 function legacy(day) {
   const list = pool(LEGACY, day), pick = list[Math.floor(seeded('pocket ' + day)() * list.length)], rand = seeded('tonight ' + day);
   return { pick, three: KINDS.map(kind => { const p = list.filter(game => game.kind === kind && game !== pick); return p[Math.floor(rand() * p.length)]; }) };
 }
-const rankPick = day => lowest(pool(SMALL, day), 'pocket ' + day + ' ');
-const rankThree = (day, pick) => KINDS.map(kind => lowest(pool(SMALL, day).filter(game => game.kind === kind && game !== pick), 'tonight ' + day + ' '));
-export const pickFor = day => (day < RANK_FROM && entry(legacy(day).pick.slug)) || rankPick(day);
+const rankPick = day => lowest(pool(drawn(day), day), 'pocket ' + day + ' ');
+const rankThree = (day, pick) => KINDS.map(kind => lowest(pool(drawn(day), day).filter(game => game.kind === kind && game !== pick), 'tonight ' + day + ' '));
+export const pickFor = day => (day < RANK_FROM && entry(legacy(day).pick.slug, day)) || rankPick(day);
 export function threeFor(day) {
-  const pick = pickFor(day), drawn = rankThree(day, pick);
-  if (day >= RANK_FROM) return drawn;
-  return legacy(day).three.map((old, i) => { const game = entry(old.slug); return game && game.kind === KINDS[i] && game !== pick ? game : drawn[i]; });
+  const pick = pickFor(day), ranked = rankThree(day, pick);
+  if (day >= RANK_FROM) return ranked;
+  return legacy(day).three.map((old, i) => { const game = entry(old.slug, day); return game && game.kind === KINDS[i] && game !== pick ? game : ranked[i]; });
 }
 
 // ---------- progress, read-only ----------
@@ -184,9 +186,9 @@ export function mark(slug, earned = false) {
   return { cls: 'new', key: 'new' };
 }
 
-// Save evidence from Pocket games. Party adds its story saves to the same evidence.
+// Save evidence from Pocket games, and from the games that left it: their stickers and their share of a badge stay. Party adds its story saves to the same evidence.
 export function pocketProgress() {
-  return batch(() => SMALL.filter(({ slug }) => ['played', 'finished'].includes(mark(slug).cls)).map(({ slug }) => slug));
+  return batch(() => [...SMALL, ...LEFT].filter(({ slug }) => ['played', 'finished'].includes(mark(slug).cls)).map(({ slug }) => slug));
 }
 
 // ---------- tonight ----------
@@ -231,8 +233,8 @@ export function streak(set) {
 // removed game or a changed kind still can, and a night already begun keeps its games. A kept game that has left the catalogue gives way to tonight's new draw for its kind.
 const THREE = 'hub:small:three';
 export function tonightFor(day) {
-  const drawn = threeFor(day), kept = readJson(THREE, null);
-  if (!kept || kept.day !== day || !Array.isArray(kept.three) || kept.three.length !== KINDS.length) return drawn;
-  return kept.three.map((slug, i) => SMALL.find(game => game.slug === slug && game.kind === KINDS[i]) ?? drawn[i]);
+  const now = threeFor(day), kept = readJson(THREE, null);
+  if (!kept || kept.day !== day || !Array.isArray(kept.three) || kept.three.length !== KINDS.length) return now;
+  return kept.three.map((slug, i) => drawn(day).find(game => game.slug === slug && game.kind === KINDS[i]) ?? now[i]);
 }
 export function keepTonight(day, set) { const kept = readJson(THREE, null); if (kept?.day !== day && !(typeof kept?.day === 'string' && kept.day > day)) writeJson(THREE, { day, three: set.map(game => game.slug) }); }

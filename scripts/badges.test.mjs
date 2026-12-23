@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { badges, storyEnd } from '../experiments/all/badges.js';
 import { IDS } from '../experiments/all/badge-store.js';
 import { GLYPHS, badgeArt } from '../experiments/all/badge-art.js';
-import { MAIN, STORY } from '../experiments/experiments/catalog.js';
+import { MAIN, STORY, slugOf } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { DAILIES, today } from '../experiments/today/dailies.js';
 import { pocketProgress } from '../experiments/small/marks.js';
@@ -15,8 +15,8 @@ const store = data => ({
 });
 const byId = (data, opts) => Object.fromEntries(badges(store(data), now, opts).map(b => [b.id, b]));
 const earned = (data, opts) => badges(store(data), now, opts).filter(b => b.earned).map(b => b.id);
-const main = MAIN.map(([href]) => href.split('/')[1]).filter(slug => slug !== 'crumbwar'), small = SMALL.map(g => g.slug);
-const stories = STORY.map(([href]) => href.split('/')[1]);
+const main = MAIN.map(([href]) => slugOf(href)).filter(slug => slug !== 'crumbwar'), small = SMALL.map(g => g.slug);
+const stories = STORY.map(([href]) => slugOf(href));
 const played = slugs => ({ 'hub:results': Object.fromEntries(slugs.map(s => [s, { runs: 1, wins: 0 }])) });
 
 test('empty, unreadable and malformed saves leave a usable sheet', () => {
