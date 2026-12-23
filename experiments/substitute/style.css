@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 50% 20%,#24397a,transparent 78%);min-height:100svh}
 main{max-width:520px;margin:auto;padding:max(6px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom))}
-section,[hidden],body[data-screen=options] #board,body[data-screen=squad] #board{display:none!important}
+section,[hidden],body[data-screen=options] #board,body[data-screen=squad] #board,body[data-screen=dressing] #board,body[data-screen=ending] #board{display:none!important}
 section.on{display:block!important}
 .row,header{display:flex;align-items:center;gap:7px;justify-content:space-between}
 .row{margin-top:8px}
@@ -90,6 +90,21 @@ a{color:var(--mint)}
 #end .gone{visibility:hidden}
 #award{min-height:2.7em;margin-top:16px}
 #tomorrow{margin-top:18px}
+#nextUp,#talkHint,#endingText,#tale,#rematches{text-align:center;font-size:14px;line-height:1.3;margin:4px 0}
+#nextUp,#tale{color:var(--sun);font-weight:750}
+#talkHint{color:#dfe7ff}
+#talkers,#farewell{display:grid;gap:5px;margin-top:6px}
+.talker{display:flex;align-items:center;gap:5px;min-height:58px;padding:4px 5px 4px 9px;border-radius:12px;background:var(--panel);border:1px solid var(--edge);border-left:6px solid var(--hair)}
+.talker div{flex:1;min-width:0}
+.talker b{display:block;font-size:15px}
+.talker span{display:block;font-size:13px;line-height:1.2;color:#dfe7ff}
+.talker i{font-style:normal;font-weight:650;font-size:12.5px;color:var(--coral)}
+.talker button{flex:none;width:74px;padding:3px;font-size:12.5px;line-height:1.15}
+.dock{position:sticky;bottom:0;padding:6px 0 max(4px,env(safe-area-inset-bottom));background:var(--ink)}
+#team{display:flex;justify-content:center;gap:2px;margin-top:6px}
+#team i{position:relative;width:44px;height:66px;border-radius:14px 14px 6px 6px;margin-top:0;background:linear-gradient(var(--shirt) 0 0) 50% 100%/38px 36px no-repeat}
+#team i::before{content:'';position:absolute;left:9px;top:4px;width:26px;height:26px;border-radius:50%;background:#e8b98f;border-top:10px solid var(--hair)}
+#farewell .talker{min-height:40px}
 #people{display:grid;gap:6px}
 #people button{display:grid;grid-template-columns:auto 1fr;gap:2px 9px;text-align:left;align-items:center;border-left:6px solid var(--hair);min-height:62px}
 #people .slot{grid-row:1/4;font:900 13px/1 system-ui;color:var(--sun);width:52px;text-align:center}

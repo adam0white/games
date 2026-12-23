@@ -44,7 +44,7 @@ export function briefing(given, plan) {
     if (wary && !ctx.far.includes(id)) pay.safety = .5;
     if (id.startsWith('pass')) pay.belonging = .6;
     if (id === 'drop' && ctx.options.includes('foul')) pay.meaning = .5;
-    return { id, violates, effort:id === 'hold' ? 0 : id === 'sprint' ? .5 : cost[id] ? .3 : id === 'shoot' ? .2 : .1, needs:pay };
+    return { id, violates, effort:id === 'hold' || id === 'rest' ? 0 : id === 'sprint' ? .5 : cost[id] ? .3 : id === 'shoot' ? .2 : .1, needs:pay };
   });
   return {
     host:'substitute', seed:fnv1a(who.name), plan, options,

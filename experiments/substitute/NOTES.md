@@ -6,7 +6,7 @@ players are Human Framework (HF) people who decide for themselves. Big-leap lane
 ## Run
 
 - Page: `experiments/substitute/` (three.js from `../kitchen/vendor/r187`).
-- Gate: `node experiments/substitute/check.mjs` (about 18 s of CPU). `CHECK_ALL=1`
+- Gate: `node experiments/substitute/check.mjs` (about 28 s of CPU; it runs `season-check.mjs` and `page-check.mjs` too). `CHECK_ALL=1`
   asks HF again for every stored answer instead of a sample of about 210, and
   searches blind scripts on all six sides instead of two.
 - After any change to rules, briefings or bots: `node experiments/substitute/build.mjs`.
@@ -17,7 +17,8 @@ players are Human Framework (HF) people who decide for themselves. Big-leap lane
   sets `body[data-auto=won]`. It skips sound, saves and recording.
 - `page-check.mjs` runs the real `main.js` in Node on a stand-in browser
   (`page-stub.mjs`). `check.mjs` runs it last. It sees no layout and no picture.
-- `club.js` (pure): the save, merging two tabs, crediting a match, the orders
+- `club.js` (pure): the save, merging two tabs, crediting a match, `carry()` (the one rule for hearts,
+  grudges and traits between matches; the page and `season-check.mjs` both use it), the talk, the orders
   chosen for you, heart changes, the last play's picture, small timing rules.
 
 ## Rules (all in `sim.js`, pure, runs in Node)
@@ -45,7 +46,8 @@ players are Human Framework (HF) people who decide for themselves. Big-leap lane
   down costs 1 ("not heard"). A goal from your call gives 1 to the scorer and
   to the passer. Calling what a wanting player wants gives 1, once a match.
   A followed call that loses the ball costs 1. Taking off a fresh player costs 1.
-  A Breather at ♥0 gives 1 and uses a sub.
+  A Breather at ♥0 gives 1 and uses a sub. HF answers it as an order of its own: a player who wants
+  a shot or a dribble refuses with that reason, does that instead, and no sub is spent.
 - Three subs a match. The bench restores legs and ends a grudge.
 - Gifts and reasons to say no (`people.js`): Efe long shot / wants his goal,
   Nil passes never cut / wants to dribble, holds grudges, Umut shields / wary
@@ -57,8 +59,17 @@ players are Human Framework (HF) people who decide for themselves. Big-leap lane
 ## Modes and things to earn
 
 - Season: six opponents in the order of `season` in `sim.js` (places in `teams`, which must
-  never be reordered: the daily picks by index). Trust, grudges, line-up and
-  traits carry between matches (trust is pulled to 1..2 overnight).
+  never be reordered: the daily picks by index). Trust, grudges, line-up and traits carry between matches.
+  Overnight ♥♥♥ becomes ♥♥ and ♥0 stays ♥0. A match you scored in leaves a grudge: Nil at Efe if he scored
+  most, else Efe at whoever did.
+- Dressing room (2026-12-22): every season match starts there once one has ended. Five players, each with
+  one true line about the last match (`notesOf`), and one talk: a heart (up to two) or a grudge. The talk is
+  given at Kick off; Menu keeps it waiting. Not after a puzzle or a daily.
+- Second leg (places 6..11, `leg:2` in the record): opens when all six are beaten, after an ending screen (an old
+  save with six beaten goes straight in). Each side starts a goal up. One challenge a match for a star (`dares`).
+  `conceded()` leaves the first goal out of the points, the clean-sheet trophy and the Brave trait.
+- Brave (Umut's trait) was "never wary". It took away his only reason to say no and the coach who assumes yes won
+  98 to 100% late in the season. Now he stays wary of their goal line only.
 - Puzzles (`pieces` in code): 12 real match positions, "score within 2 plays", one sub. Each
   fails for the usual play and for the obeys-assumed coach. Ordered by the
   share of first plays that still score: 18% down to 2%.
@@ -67,7 +78,7 @@ players are Human Framework (HF) people who decide for themselves. Big-leap lane
   add an opponent, append and add a `TEAM_STEPS` step; never reorder `teams`.
   Careful coach over 360 days: 320 wins (sunday 61/0/0, bus 51/0/0, hounds
   48/2/1, foxes 60/2/6, mirrors 47/18/3, crown 53/0/8).
-- Earned: 5 traits (one per player), 8 trophies, 5 kit colours by trophy count.
+- Earned: 5 traits (one per player), 9 trophies, 6 stars, 5 kit colours by trophy count.
   Traits count season matches only.
   Squad room: line-up swap, trust, grudges, traits, kits, cups.
 
@@ -94,6 +105,22 @@ players are Human Framework (HF) people who decide for themselves. Big-leap lane
 Press lost 67 to Sunday before the covering defender, 79 with it (302 of 400 on seeds 101-500).
 The shot clock plays no part: that bot never keeps the ball four plays. The cause is on the
 screen before the whistle: the red arrow drops onto the runner and the chosen orders ignore it.
+
+Carried seasons (`season-check.mjs`, 60 seasons, 120 for assumes yes + talk; wins % by place, first leg then second):
+
+| coach | first leg | second leg |
+|---|---|---|
+| asks first + talk | 100 98 98 98 100 100 | 100 100 98 100 97 100 |
+| assumes yes + talk | 54 53 44 49 40 50 | 61 46 45 55 50 59 |
+| assumes yes, no talk | 57 25 8 15 17 13 | 8 2 3 2 3 2 |
+| assumes yes + talk, each match again until won | 56 21 34 33 49 58 | 60 40 46 40 43 54 |
+| assumes yes, the carry rule before this (20 seasons) | 45 65 75 85 90 85 | 100 70 85 95 95 100 |
+
+Asserted: asks first at least 70 and 20 above assumes yes at every place, and assumes yes at least 40 from the second
+match on. That last one is for matches played once: a coach who repeats each match until he wins falls to 21 at the Bus.
+Second leg with a fresh squad: asks first 95 80 93 88 77 78, assumes yes 67 27 20 17 25 12.
+Stars, share of asks-first wins that meet the challenge without trying: 57 57 49 50 24 60% (asserted 5 to 80). Tried and
+dropped: win without a sub (0%), a grudge ended by a pass (0 to 1%), no goal let in (97 to 100%).
 
 Season order over 500 seeds, careful wins %: sunday 100.0, bus 92.8, hounds 92.4, mirrors 87.8,
 foxes 83.0, crown 80.8. Asserted: never up by more than 2 points from one to the next. Bus
@@ -177,6 +204,9 @@ dailies); HF controls flip when the cause is removed.
   only in the stand-in browser. By the CSS the plate is 16px high at the top edge and adds no row.
 - Ela's refusal to foul leaves her holding, which stops nothing; the new option is the bench.
 - Puzzles are all two plays long and none starts with a grudge.
-- `answers.js` holds 1477 moments. A position outside them asks HF live in the
+- `answers.js` holds 2528 moments (197 kB before compression). A position outside them asks HF live in the
   page (about 17 ms each on a desktop; not timed on a phone).
-- Season balance with carried trust and traits is not measured; the gate uses a fresh squad.
+- Dressing room, ending and second leg ran only in the stand-in browser. By the CSS their main button sticks to the
+  bottom of the screen; with long notes the five cards scroll behind it at 360x640. The five figures of the ending are plain CSS.
+- For the coach who asks first the second leg with a carried squad is not harder than the first: earned traits and
+  trust outweigh the goal. It is harder only for a fresh squad.

@@ -1,9 +1,9 @@
 // The game gate. Run: node experiments/substitute/check.mjs
 import assert from 'node:assert/strict';
 import { start, play, save, replay, teams, pieces, setPiece, council, swap, orders, advance, canScore, theyScore,
-  wanting, maxEnergy, season, scheme, covers, LANES, TOP, PLAYS, HALF, CLOCK } from './sim.js';
+  wanting, context, maxEnergy, season, scheme, covers, LANES, TOP, PLAYS, HALF, CLOCK } from './sim.js';
 import { choose, usual, lines, solve } from './bots.js';
-import { briefing, fromKey, pack, askedLive, names } from './people.js';
+import { briefing, fromKey, pack, askedLive, names, keyOf, memo } from './people.js';
 import { table } from './answers.js';
 import { ask } from '../kit/people/hf.js';
 import { clockWarn } from './words.js';
@@ -72,6 +72,19 @@ const rested = play(snubbed, { sub:null, calls:['hold', 'rest', 'hold'] });
 assert.deepEqual([rested.hearts[1], rested.subs, rested.acts[1]], [1, snubbed.subs - 1, 'rest']);
 assert.ok(rested.events.some(e => e[0] === 'heard' && e[1] === 1) && !orders(rested, 1).includes('rest'));
 assert.ok(!orders({ ...snubbed, subs:0 }, 1).includes('rest'));                // no changes left, no breather
+// The Breather is an order like any other: Human Framework answers it, and a player who wants something else says so and does that.
+const rest = (ctx, change) => say({ hearts:0, en:3, sore:-1, far:[], ...ctx, options:[...ctx.options, 'rest'] }, 'rest', change);
+const efe = { id:0, wanting:true, options:['pass1','pass2','shoot','dribble','hold'] };
+assert.deepEqual(pack(rest(efe)), 'shoot|deferred|need:esteem');
+assert.equal(rest({ ...efe, wanting:false }).action, 'rest');
+assert.equal(rest({ id:3, en:1, wanting:true, options:['run','drop','hold'] }).action, 'rest');
+const eager = { ...snubbed, on:[0,1,2], lane:0, side:0, hearts:[0,1,1,1,1], since:[9,0,0,0,0], row:[2,1,1], opp:[1,2,2] };
+assert.deepEqual(council(eager)[0].rest, { action:'shoot', verdict:'deferred', reason:'need:esteem' });
+const askedRest = context(eager, 0);
+assert.ok(memo.has(keyOf({ ...askedRest, options:[...askedRest.options, 'rest'] }, 'rest')), 'the Breather was not put to Human Framework');
+const refused = advance(eager, ['rest','hold','hold'], council(eager));
+assert.deepEqual([refused.acts[0], refused.subs, refused.hearts[0], refused.goals[0]], ['shoot', eager.subs, 0, 1]);      // no sub spent, no heart given
+assert.ok(!refused.events.some(e => e[0] === 'heard'));
 // A substitution: the bench comes on, a fresh player taken off loses a heart, the count drops.
 const changed = swap(open, [0, 1]);
 assert.deepEqual([changed.on, changed.bench, changed.subs, changed.hearts[0]], [[4,1,2], [3,0], 2, 0]);
@@ -121,7 +134,10 @@ const tr = t => start({ team:0, seed:4, traits:[t] });
 assert.equal(maxEnergy(tr('wind'), 3), maxEnergy(open, 3) + 1);
 assert.equal(tr('heart').hearts[4], open.hearts[4] + 1);
 assert.equal(wanting(open, 2), true);
-assert.equal(wanting(tr('brave'), 2), false);
+// Brave: he still has his fear, but only of their goal line. It must leave him a reason to say no.
+const edge = t => context({ ...tr(t), row:[1,1,2], opp:[2,2,2] }, 2).far, middle = t => context(tr(t), 2).far;
+assert.deepEqual([middle('wind'), middle('brave'), edge('brave')], [['run'], [], ['run']]);
+assert.equal(council({ ...tr('brave'), row:[1,1,2] })[2].run.reason, 'need:safety');
 assert.equal(wanting({ ...open, since:[4,0,0,0,0] }, 0), true);
 assert.equal(wanting({ ...tr('cool'), since:[4,0,0,0,0] }, 0), false);
 
@@ -140,7 +156,7 @@ for (let n = 0; n <= teams.length; n++) {
   assert.deepEqual(load(copy(old)), old);
   for (let i = 0; i <= Math.min(n, teams.length - 1); i++) assert.ok(openNow.includes(i), 'old count ' + n + ' locks ' + teams[i].id);
 }
-assert.deepEqual([nextPlace(load({})), nextPlace(load({ v:1, unlocked:3 })), nextPlace(load({ v:1, unlocked:6 }))], [0, 3, 5]);
+assert.deepEqual([nextPlace(load({})), nextPlace(load({ v:1, unlocked:3 })), nextPlace(load({ v:1, unlocked:6 }))], [0, 3, 6]);      // all six beaten: the second leg
 assert.deepEqual(season.map((_, i) => canPlay(load({}), i)), [true, false, false, false, false, false]);
 // A half-played match from before the new rules is dropped, a puzzle is not, and nothing earned is touched.
 const oldRun = { ...seasonRun, v:1 }, oldPiece = { ...save(setPiece(3)), v:1 };
@@ -166,7 +182,7 @@ const book = load({ v:1, open:{ season:save(first), daily:dayRun } }), got = ban
 assert.deepEqual([first.outcome, book.wins, book.beaten, book.seed, book.open.season, book.open.daily], ['won', 1, ['sunday'], 2, null, dayRun]);
 assert.ok(got.cups.length && book.best.sunday > 0);
 const once = copy(book);
-assert.deepEqual(bank(book, first), { cups:[], traits:[] });
+assert.deepEqual(bank(book, first), { cups:[], traits:[], star:false });
 assert.deepEqual(book, once);
 // Hearts: one net number a player, counted from before the change on the bench.
 assert.deepEqual(heartChanges(open, open, snubbed), [{ id:1, n:-1, why:'unheard' }]);
@@ -374,6 +390,7 @@ let carried = start({ team:3, seed:77, hearts:[2,1,2,1,2], sore:[1,-1,-1,-1,-1],
 while (!carried.outcome) carried = play(carried, choose(carried, 'careful'));
 finish(carried);
 assert.equal(HALF * 2, PLAYS);
+await import('./season-check.mjs');
 if (!building) assert.equal(askedLive(), 0, 'answers.js is missing moments this check met: run node build.mjs');
 console.log('\ndaily, 360 days of 2027, careful coach W/D/L by opponent: ' + dayRows.map((r, i) => teams[i].id + ' ' + r.w + '/' + r.d + '/' + r.l).join(', ')
   + '. total wins ' + dayWins + '.\nreplays exact: ' + replays + '. answers.js: ' + keys.length

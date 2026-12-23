@@ -125,9 +125,10 @@ await scene('a save of the old page keeps every field', async () => {
   p.click('person0'); p.click('person1');                            // a change, and back: two writes
   p.click('person0'); p.click('person1');
   const { open:places, current, ...rest } = p.save();
-  const { beaten, opened, ...same } = rest;
+  const { beaten, opened, again, stars, talk, notes, tale, finale, ...same } = rest;
   assert.deepEqual(same, old);                                       // all but the count of beaten sides, which became their ids
   assert.deepEqual([beaten, opened], [['sunday','bus','hounds','foxes'], ['mirrors']]);
+  assert.deepEqual([again, stars, talk, notes, tale.whole, finale], [[], [], false, null, false, null]);      // new, and empty
   assert.equal(current, undefined);
   assert.deepEqual(places, { season:half, pieces:null, daily:null });
 });
@@ -329,6 +330,9 @@ await scene('b3: Play again after a finished match was resumed is the same oppon
   p.click('resume');
   assert.equal(p.screen(), 'end');
   p.click('retry');
+  assert.equal(p.screen(), 'dressing');                              // a season match now starts from the dressing room
+  assert.match(p.$('nextUp').textContent, /The Bus/);
+  p.click('kickoff');
   assert.equal(slot(p, 'season').team, 1);
   const s = setPiece(3), q = await open({ storage:club({ unlocked:3, open:{ pieces:save(solve(s).reduce(play, s)) } }) });
   q.click('pieces'); q.click('resume'); q.click('home');
@@ -340,7 +344,7 @@ await scene('b4: Start new credits a match that is already over', async () => {
   const p = await open({ storage:club({ current:save(won) }) });
   p.click('play');
   assert.deepEqual([p.screen(), p.save().wins, p.save().beaten, slot(p, 'season')], ['end', 1, ['sunday'], null]);
-  p.click('retry');
+  p.click('retry'); p.click('kickoff');
   assert.deepEqual([p.screen(), slot(p, 'season').moves.length, p.save().wins], ['game', 0, 1]);
 });
 await scene('b5: one season match open in two tabs counts once', async () => {
@@ -356,13 +360,14 @@ await scene('b5: one season match open in two tabs counts once', async () => {
   const theirs = p.save();
   bank(theirs, won);                                                 // tab A ends it, and is already in the next match
   theirs.open.season = save(start({ team:1, seed:2 }));
+  theirs.talk = false;
   p.other(theirs);
   for (const l of LANES) { p.click('card' + l); p.click('call-' + other[l]); }
   p.clock.now += 500; p.click('go');
   assert.equal(p.screen(), 'end');
   assert.deepEqual(p.save(), theirs);
   p.click('retry');                                                  // the next match here counts again
-  assert.equal(slot(p, 'season').seed, 2);
+  assert.deepEqual([p.screen(), slot(p, 'season').seed, slot(p, 'season').team], ['game', 2, 0]);
 });
 
 // The shot clock, the season's order and the save of the old rules.
@@ -442,11 +447,96 @@ await scene('the season goes on in its own order', async () => {
   p.click('resume');
   assert.deepEqual([p.save().beaten, p.$('forward').disabled], [['sunday','bus','mirrors'], false]);
   p.click('forward');
+  assert.match(p.$('nextUp').textContent, /^Next: Foxes\./);
+  p.click('kickoff');
   assert.equal(slot(p, 'season').team, 3);                            // after the Mirrors the Foxes, not the Crown
   p.click('pause'); p.click('leave');
   assert.equal(p.$('where').textContent, '5 / 6 · Foxes');
   p.click('next');
   assert.deepEqual([p.$('where').textContent, p.$('play').disabled], ['6 / 6 · The Crown', true]);
+});
+
+// ----- the dressing room and the second leg -----
+const cards = p => p.$('talkers').children;
+await scene('dressing room: one talk, given when you kick off', async () => {
+  const storage = club({ hearts:[1,1,1,1,1], open:{ season:save(won) } });
+  const p = await open({ storage });
+  p.click('resume'); p.click('forward');
+  assert.deepEqual([p.screen(), p.doc.activeElement.id, p.$('title').textContent, p.$('eyebrow').textContent, cards(p).length], ['dressing', 'title', 'Dressing room', '2 / 6', 5]);
+  const was = p.save(), low = was.hearts.findIndex(h => h < 2), sore = was.sore.findIndex(x => x >= 0);
+  assert.ok(low >= 0 && sore >= 0 && was.talk);
+  for (const card of cards(p)) assert.match(card.textContent, /“[^{}]+”/);
+  p.click('listen' + low);
+  assert.deepEqual([p.$('listen' + low).getAttribute('aria-pressed'), p.doc.activeElement.id], ['true', 'listen' + low]);
+  p.click('settle' + sore);                                          // a change of mind: still one talk
+  assert.deepEqual([p.$('listen' + low).getAttribute('aria-pressed'), p.$('settle' + sore).getAttribute('aria-pressed')], ['false', 'true']);
+  assert.deepEqual([p.save().hearts, p.save().sore], [was.hearts, was.sore], 'nothing is given before the kick-off');
+  p.click('dressingBack');                                           // the talk waits, over a reload too
+  assert.deepEqual([p.screen(), p.save().talk], ['menu', true]);
+  const q = await open({ storage });
+  q.click('play');
+  assert.equal(q.screen(), 'dressing');
+  q.click('listen' + low); q.click('kickoff');
+  const now = q.save();
+  assert.deepEqual([q.screen(), now.talk, now.hearts, now.sore], ['game', false, was.hearts.with(low, was.hearts[low] + 1), was.sore]);
+  assert.deepEqual([slot(q, 'season').hearts, slot(q, 'season').sore, slot(q, 'season').team], [now.hearts, now.sore, 1]);
+  q.click('pause'); q.click('leave'); q.click('play');               // no second talk for the same match
+  assert.equal(q.screen(), 'game');
+});
+await scene('dressing room: leaving without a talk costs only the talk; another tab may have used it', async () => {
+  const one = club({ open:{ season:save(won) } }), p = await open({ storage:one });
+  p.click('resume'); p.click('forward');
+  const was = p.save();
+  p.click('kickoff');
+  assert.deepEqual([p.screen(), p.save().hearts, p.save().sore, p.save().talk], ['game', was.hearts, was.sore, false]);
+  const q = await open({ storage:club({ open:{ season:save(won) } }) });
+  q.click('resume'); q.click('forward');
+  q.other({ ...q.save(), talk:false });
+  assert.equal(q.screen(), 'menu');
+});
+await scene('dressing room: not after a puzzle or a daily', async () => {
+  const s = setPiece(0), p = await open({ storage:club({ open:{ pieces:save(solve(s).reduce(play, s)) } }) });
+  p.click('pieces'); p.click('resume'); p.click('forward');
+  assert.deepEqual([p.screen(), slot(p, 'pieces').puzzle, p.save().talk], ['game', 1, false]);
+  let d = start({ day:'2027-01-02' }); while (!d.outcome) d = play(d, choose(d));
+  const q = await open({ storage:club({ open:{ daily:save(d) } }) });
+  q.click('daily'); q.click('resume'); q.click('retry');
+  assert.deepEqual([q.screen(), q.save().talk], ['game', false]);
+});
+const sides = ['sunday','bus','hounds','mirrors','foxes','crown'];
+const beat = (team, leg) => { for (let seed = 1; ; seed++) { let s = start({ team, seed, leg }); while (!s.outcome) s = play(s, choose(s)); if (s.outcome === 'won') return s; } };
+await scene('the ending, then the rematches a goal down, in both languages', async () => {
+  const crown = beat(5, 1);
+  for (const [query, title, again] of [['', 'You beat them all', /^Rematch 1 \/ 6/], ['?lang=tr', 'Hepsini yendin', /^Rövanş 1 \/ 6/]]) {
+    const p = await open({ query, storage:club({ seed:crown.seed, beaten:sides.slice(0, 5), open:{ season:save(crown) } }) });
+    p.click('resume');
+    assert.ok(p.save().cups.includes('cupSeason') && !p.$('forward').disabled);
+    p.click('forward');
+    assert.deepEqual([p.screen(), p.$('title').textContent, p.$('farewell').children.length, p.$('team').children.length], ['ending', title, 5, 5]);
+    p.click('endingOn');
+    assert.deepEqual([p.screen(), p.save().finale], ['dressing', null]);
+    assert.match(p.$('eyebrow').textContent, again);
+    p.click('kickoff');
+    assert.deepEqual([slot(p, 'season').leg, slot(p, 'season').team, stateOf(p, 'season').goals], [2, 0, [0,1]]);
+    assert.match(p.$('title').textContent, / 0 – 1 /);
+    assert.match(p.$('tip').textContent, /☆ .*Nil/);
+  }
+});
+await scene('a save with every side beaten opens the rematches, and the last one ends the season', async () => {
+  const p = await open({ storage:club({ seed:9, unlocked:6, wins:6, best:{ crown:640 } }) });
+  assert.deepEqual([p.screen(), p.$('where').textContent, p.$('play').disabled], ['menu', 'Rematch 1 / 6 · Sunday Legs', false]);
+  p.click('next');
+  assert.deepEqual([p.$('where').textContent, p.$('play').disabled], ['Rematch 2 / 6 · The Bus', true]);
+  p.click('prev'); p.click('prev');
+  assert.match(p.$('where').textContent, /^6 \/ 6 · The Crown/);
+  assert.match(p.$('problem').textContent, /640/);
+  const crown = beat(5, 2), q = await open({ storage:club({ seed:crown.seed, unlocked:6, again:sides.slice(0, 5), open:{ season:save(crown) } }) });
+  q.click('resume');
+  assert.ok(q.save().cups.includes('cupLeg') && q.save().best['crown:2'] > 0);
+  q.click('forward');
+  assert.deepEqual([q.screen(), q.$('title').textContent], ['ending', 'You beat them all twice']);
+  q.click('endingOn');
+  assert.equal(q.screen(), 'menu');
 });
 
 assert.deepEqual(failed, []);

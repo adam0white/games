@@ -37,10 +37,12 @@ export const maxEnergy = (s, id) => squad[id].max + (id === 3 && s.traits.includ
 export const wanting = (s, id) => {
   const want = squad[id].want;
   if (want === 'leisure') return s.en[id] <= 1;
-  if (want === 'safety') return s.hearts[id] < 2 && !s.traits.includes('brave');
+  if (want === 'safety') return s.hearts[id] < 2;
   return Boolean(want) && s.since[id] >= WANT + (id === 0 && s.traits.includes('cool') ? 2 : 0);
 };
-export const points = s => 400 * (s.goals[0] > s.goals[1]) + 100 * s.goals[0] - 60 * s.goals[1]
+// Goals let in during play: the goal they start with in the second leg is not one of them.
+export const conceded = s => s.goals[1] - (s.leg === 2 ? 1 : 0);
+export const points = s => 400 * (s.goals[0] > s.goals[1]) + 100 * s.goals[0] - 60 * conceded(s)
   + 10 * s.hearts.reduce((a, b) => a + b) + 20 * s.subs;
 
 // Each seed is a different meeting: their lanes are dealt in another order
@@ -58,7 +60,8 @@ function kickoff(s, side) {
   s.poss = 0;
 }
 
-export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [], on = [0,1,2], puzzle = -1 } = {}) {
+// leg 2: the return match of the season. They start a goal up.
+export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [], on = [0,1,2], puzzle = -1, leg = 1 } = {}) {
   if (day) {
     if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) throw Error('Bad date');
     seed = fnv1a('substitute/v1/' + day);
@@ -68,16 +71,17 @@ export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [],
     traits = [];
     on = [0,1,2];
     puzzle = -1;
+    leg = 1;
   }
   if (puzzle >= 0) return setPiece(puzzle);
   hearts ??= [1,1,1,1,1];
   sore ??= [-1,0,-1,-1,-1];           // Nil is sore at Efe when the season opens
-  if (!teams[team] || seed !== (seed >>> 0) || !Array.isArray(on) || on.length !== 3 || new Set(on).size !== 3
+  if (!teams[team] || ![1, 2].includes(leg) || seed !== (seed >>> 0) || !Array.isArray(on) || on.length !== 3 || new Set(on).size !== 3
     || !on.every(i => IDS.includes(i)) || hearts.length !== 5 || !hearts.every(h => Number.isInteger(h) && h >= 0 && h <= HEARTS)
     || sore.length !== 5 || !sore.every((x, i) => x === -1 || (IDS.includes(x) && x !== i && squad[i].principles.includes('snub')))
     || !Array.isArray(traits) || !traits.every(t => traitList.includes(t))) throw Error('Bad match');
   const s = {
-    team, seed, day, puzzle:-1, traits:traits.slice(), turn:0, limit:PLAYS, goals:[0,0], subs:SUBS,
+    team, seed, day, puzzle:-1, leg, traits:traits.slice(), turn:0, limit:PLAYS, goals:[0, leg - 1], subs:SUBS,
     on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
     hearts:hearts.map((h, i) => Math.min(HEARTS, h + (i === 4 && traits.includes('heart') ? 1 : 0))), sore:sore.slice(),
     en:[], since:[2,1,0,0,0], booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
@@ -167,7 +171,7 @@ export function theirPick(s, rows) {
 }
 
 // ----- your side -----
-// `rest` is on offer only to a player at no hearts, and it uses up one of the three changes. It is the hold they were asking for, called on purpose.
+// `rest` is on offer only to a player at no hearts, and it uses up one of the three changes.
 export const canRest = (s, l) => s.hearts[s.on[l]] === 0 && s.subs > 0;
 export const orders = (s, l) => canRest(s, l) ? [...plain(s, l), 'rest'] : plain(s, l);
 function plain(s, l) {
@@ -186,14 +190,15 @@ export function context(s, l) {
   const id = s.on[l], options = plain(s, l), wants = wanting(s, id);
   const wary = wants && squad[id].want === 'safety';
   return { id, hearts:s.hearts[id], en:s.en[id], wanting:wants, sore:s.on.indexOf(s.sore[id]), options,
-    far:wary ? options.filter(o => step(s, o) > 0 && s.row[l] + step(s, o) >= 2) : [] };
+    far:wary ? options.filter(o => step(s, o) > 0 && s.row[l] + step(s, o) >= (s.traits.includes('brave') ? TOP : 2)) : [] };
 }
 // What each of the three would really do with each order. Asked before the whistle.
 export function council(s) {
   return LANES.map(l => {
     const ctx = context(s, l), said = Object.fromEntries(ctx.options.map(o => [o, answer(ctx, o)]));
-    // A breather is their own answer to being told to hold; it counts as rest only if they do hold.
-    if (canRest(s, l)) said.rest = said.hold.action === 'hold' ? { ...said.hold, action:'rest' } : said.hold;
+    // The Breather is put to the player as an order of its own. It is not among the things they may do instead of
+    // another order: nobody spends one of your changes unasked.
+    if (canRest(s, l)) said.rest = answer({ ...ctx, options:[...ctx.options, 'rest'] }, 'rest');
     return said;
   });
 }
@@ -337,7 +342,7 @@ export function play(s, move) {
 }
 
 export function save(s) {
-  return { v:2, team:s.team, seed:s.seed, day:s.day, puzzle:s.puzzle, traits:s.traits, ...s.begin, moves:s.moves };
+  return { v:2, team:s.team, seed:s.seed, day:s.day, puzzle:s.puzzle, ...(s.leg === 2 ? { leg:2 } : {}), traits:s.traits, ...s.begin, moves:s.moves };
 }
 // v:1 matches were played without the shot clock and the covering defender, so their moves mean something else now.
 export function replay(record) {
@@ -351,7 +356,7 @@ export function setPiece(n, def = pieces[n]) {
   if (!def) throw Error('Bad set piece');
   const [team, seed, limit, lane, row, opp, on, en, hearts, since, sore] = def;
   const s = {
-    team, seed, day:'', puzzle:n, traits:[], turn:0, limit, goals:[0,0], subs:1, side:0, lane,
+    team, seed, day:'', puzzle:n, leg:1, traits:[], turn:0, limit, goals:[0,0], subs:1, side:0, lane,
     row:row.slice(), opp:opp.slice(), on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
     hearts:hearts.slice(), sore:sore.slice(), en:en.slice(), since:since.slice(), booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
     begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, poss:0, moves:[], events:[], outcome:'',
