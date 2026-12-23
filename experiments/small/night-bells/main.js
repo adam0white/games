@@ -174,14 +174,19 @@ let buzzMode = buzzOf(set.get('buzz'));
 // the key when the page comes back), and the run's record says the speed the run used (review 2026-12-22, round 2).
 const BELLS = 'night-bells:set:bells';
 let shown = set.get('bells');
+// What storage held for each of these settings when this page last looked. A sync takes a value only when storage has
+// changed since, so a choice whose write failed (a full disk) holds for this page (review 2026-12-23).
+const seen = Object.fromEntries([BELLS, TICK, BUZZ].map(key => [key, read(key)]));
+const news = key => { const v = read(key); if (v === seen[key]) return null; seen[key] = v; return v; };
+const choose = (id, key, v) => { set.set(id, v); seen[key] = read(key); };
 function syncBells() {
-  const v = read(BELLS);
+  const v = news(BELLS);
   if ((v !== 'slow' && v !== 'normal') || v === shown) return;
   shown = v; if (mode === 'menu') drawMenu(); else labels();
 }
 // Ticking and vibration follow another tab the same way, so their buttons never disagree with what a run does.
 function syncTick() {
-  const v = read(TICK), z = read(BUZZ), wasTick = tickOn, wasBuzz = buzzMode;
+  const v = news(TICK), z = news(BUZZ), wasTick = tickOn, wasBuzz = buzzMode;
   if (v === 'on' || v === 'off') tickOn = v === 'on';
   if (z !== null) buzzMode = buzzOf(z);
   if (tickOn !== wasTick || buzzMode !== wasBuzz) labels();
@@ -471,7 +476,7 @@ $('pause').onclick = pause; $('resume').onclick = resume; $('quit').onclick = me
 // has stored since; Normal speed and Try slow bells set the setting and pass the speed on (review 2026-12-22).
 const again = (pace = slow ? 'slow' : 'normal') => s.daily ? start(1, false, true, pace) : start(s.level, s.endless, false, pace);
 $('retry').onclick = () => again();
-const setBells = v => { set.set('bells', v); shown = v; if (mode === 'menu') drawMenu(); else labels(); };
+const setBells = v => { choose('bells', BELLS, v); shown = v; if (mode === 'menu') drawMenu(); else labels(); };
 $('next').onclick = () => {
   if (slow && s.won) { setBells('normal'); return again('normal'); }
   if (s.won && !s.endless && !s.daily) return s.level < LEVELS ? start(s.level + 1, false, false, 'normal') : start(1, true, false, 'normal');
@@ -479,8 +484,8 @@ $('next').onclick = () => {
 };
 $('pace').onclick = () => { const pace = slow ? 'normal' : 'slow'; setBells(pace); again(pace); };
 $('bells').onclick = () => setBells(shown === 'slow' ? 'normal' : 'slow');
-$('tick').onclick = () => { tickOn = !tickOn; set.set('tick', tickOn ? 'on' : 'off'); labels(); }; // no preview: the pause card holds the sound
-$('buzz').onclick = () => { buzzMode = { follow: 'on', on: 'off', off: 'follow' }[buzzMode]; set.set('buzz', buzzMode); labels(); if (buzzMode === 'on') buzz(20); }; // On answers in the hand
+$('tick').onclick = () => { tickOn = !tickOn; choose('tick', TICK, tickOn ? 'on' : 'off'); labels(); }; // no preview: the pause card holds the sound
+$('buzz').onclick = () => { buzzMode = { follow: 'on', on: 'off', off: 'follow' }[buzzMode]; choose('buzz', BUZZ, buzzMode); labels(); if (buzzMode === 'on') buzz(20); }; // On answers in the hand
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
 for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
@@ -551,11 +556,13 @@ function knock() { if (!save.sound) return; snd.tone(98, .13, .05, 'triangle', -
 function litShare() { return s.endless ? Math.min(1, s.score / 50) : Math.min(1, s.lights / Math.max(1, s.target)); }
 // Which side of the top a tap falls on, asked before the rules judge it: 'early', 'late', or '' when the timing was not
 // the fault (another bell's turn, a side it may not ring on, a top already rung) or the bell is near the middle of its
-// swing (over 0.4 of a half swing from a top), where neither word would help.
+// swing, where neither word would help: past halfway from the edge of its window to the middle (0.5 of a half swing from
+// a top). The window is wider for a short bell and grows in Endless, so the limit moves with it; it is never under 0.4.
 function tapSide(i) {
   const b = s.bells[i]; if (!b) return '';
   const top = Math.round(b.phase / Math.PI), d = b.phase / Math.PI - top;
-  if (b.lastApex === top || Math.abs(d) > .4 || (s.order && orderAhead(s) !== i) || (b.side !== undefined && ((top % 2) + 2) % 2 !== b.side)) return '';
+  const v = view(s, i), edge = 2 * v.window / v.period; // the rules' window, in half swings
+  if (b.lastApex === top || Math.abs(d) > Math.max(.4, (edge + .5) / 2) || (s.order && orderAhead(s) !== i) || (b.side !== undefined && ((top % 2) + 2) % 2 !== b.side)) return '';
   return d < 0 ? 'early' : 'late';
 }
 function update() {
@@ -812,7 +819,7 @@ function frame(now) {
 function frameCost() { const c = [...costs.slice(0, Math.min(costAt, costs.length))].sort((x, y) => x - y); return c.length ? { n: c.length, median: c[c.length >> 1], p95: c[Math.floor(c.length * .95)], max: c[c.length - 1] } : null; }
 window.bellsState = () => ({
   ...structuredClone(s), screen: mode, W, H, views: s.bells.map((_, i) => view(s, i)), saved: structuredClone(save),
-  slow, setting: { bells: shown, tick: tickOn ? 'on' : 'off', buzz: buzzMode }, started: started && { ...started }, runCombo, streak: streakNow(), comboBest: comboBest(), share: mode === 'end' && s.daily ? dayText() : '', words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: mode === 'paused' ? '' : objective.textContent,
+  slow, setting: { bells: shown, tick: tickOn ? 'on' : 'off', buzz: buzzMode }, cueBottom, started: started && { ...started }, runCombo, streak: streakNow(), comboBest: comboBest(), share: mode === 'end' && s.daily ? dayText() : '', words: fx.filter(f => f.kind === 'word').map(f => ({ bell: f.bell, text: f.text, y: f.y })), more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: mode === 'paused' ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
   minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),

@@ -368,6 +368,20 @@ async function roundTwo(name, context) {
     await touch(page, '#resume'); assert.equal(await felt(), 0, 'Off, sound on: nothing');
     const other = v => page.evaluate(v => { localStorage.setItem('night-bells:set:buzz', v); dispatchEvent(new StorageEvent('storage', { key: 'night-bells:set:buzz', newValue: v })); return document.getElementById('buzz').textContent; }, v);
     assert.equal(await other('on'), 'Vibration: on', 'the button follows another tab'); assert.equal(await other('normal'), 'Vibration: with sound', 'an unknown value is the default');
+    // Storage that can be read but not written (a full disk): the choice holds for this page, through a new run and a
+    // return to the page, and another tab's real change still comes through. The other two settings keep the same rule.
+    await other('on');
+    await page.evaluate(() => { window.realSet = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.startsWith('night-bells:set:')) throw new DOMException('full', 'QuotaExceededError'); return window.realSet.call(this, k, v); }; });
+    await touch(page, '#pause'); await touch(page, '#buzz'); await touch(page, '#tick'); await touch(page, '#quit'); await touch(page, '#bells');
+    const kept = async label => { const now = await snapshot(page); assert.deepEqual(now.setting, { bells: 'slow', tick: 'on', buzz: 'off' }, label); return now; };
+    assert.equal(await page.evaluate(() => localStorage.getItem('night-bells:set:buzz')), 'on', 'the write failed');
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); dispatchEvent(new Event('pageshow')); }); await kept('unsaved choices hold when the page comes back');
+    await night(page, 2); st = await kept('and through a new run');
+    assert.deepEqual([st.started.bells, st.started.tick, st.started.buzz], ['slow', 'on', 'off'], 'the run record says what the run used');
+    assert.equal(await felt(), 0, 'Off holds though it could not be saved');
+    await page.evaluate(() => { Storage.prototype.setItem = window.realSet; });
+    assert.equal(await other('follow'), 'Vibration: with sound', 'another tab still changes it');
+    await page.evaluate(() => localStorage.removeItem('night-bells:set:buzz'));
     // Reduced motion: the default stays silent, as before; On is still the player's word.
     await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await menu(page); await night(page, 2); assert.equal(await felt(), 0, 'default under reduced motion: nothing, as before');
     await other('on'); assert.equal(await felt(), 2, 'On under reduced motion: felt');
@@ -405,6 +419,15 @@ async function roundTwo(name, context) {
     await night(page, 13); assert.equal((await tapAt(page, 1, -.39, -.3)).word, 'Mistimed', 'another bell\'s turn: neither');
     await night(page, 10); assert.equal((await tapAt(page, 1, .33, .39, '((top % 2) + 2) % 2 !== b.side')).word, 'Mistimed', 'the side it may not ring on: neither');
     assert.equal((await tapAt(page, 1, .33, .39, '((top % 2) + 2) % 2 === b.side')).word, 'Late');
+    // A bell with a wide window (a short rope, or late in Endless) still says which side a near miss fell on.
+    await night(page, 11); assert.match((await tapAt(page, 1, .402, .414)).word, /^Late/, 'night 11, the short bell');
+    await touch(page, '#pause'); await touch(page, '#quit'); await touch(page, '#endless');
+    const late = await page.evaluate(() => { let st = window.bellsState(); while (st.t < 128 && st.screen === 'play') { const i = st.views.map((v, i) => i).filter(i => st.views[i].ready).sort((a, b) => st.views[a].energy - st.views[b].energy)[0]; if (i !== undefined) dispatchEvent(new KeyboardEvent('keydown', { key: String(i + 1) })); st = window.bellsAdvance(1 / 120); } return { t: st.t, screen: st.screen, edge: 2 * st.views[0].window / st.views[0].period }; });
+    assert.ok(late.screen === 'play' && late.t >= 128 && late.edge > .385, `Endless is on at 128 s with its widest window (${JSON.stringify(late)})`);
+    const justOut = 'b.lastApex !== top && Math.abs(Math.abs(b.phase / Math.PI - top) - 2 * st.views[0].window / st.views[0].period - .03) < .012';
+    assert.match((await tapAt(page, 0, .4, .5, justOut)).word, /^Late/, 'late in Endless, just after the glow');
+    assert.match((await tapAt(page, 0, -.5, -.4, justOut)).word, /^Early/, 'late in Endless, just before the glow');
+    assert.match((await tapAt(page, 0, .47, .5)).word, /^Mistimed/, 'late in Endless, near the middle of the swing: neither');
     await page.context().close();
     // Turkish, three bells, 320 wide: the longest new words are drawn whole and apart.
     const tr = await context(save(), '?test=1&seed=7&lang=tr'); await tr.setViewportSize({ width: 320, height: 568 }); await delay(200); await night(tr, 5);
@@ -419,20 +442,40 @@ async function roundTwo(name, context) {
     for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390]]) for (const n of [2, 5]) {
       await rotate(tr, { width, height }); await night(tr, n);
       const clear = await tr.evaluate(async count => {
-        const line = document.getElementById('objective').getBoundingClientRect().bottom, paint = CanvasRenderingContext2D.prototype.fillText, ys = [];
-        CanvasRenderingContext2D.prototype.fillText = function (text, x, y) { if (/^(Erken|Geç|Zamansız)/.test(text)) ys.push(y); return paint.call(this, text, x, y); };
+        const line = document.getElementById('objective').getBoundingClientRect().bottom, paint = CanvasRenderingContext2D.prototype.fillText, ys = []; let over = -99;
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y) { if (/^(Erken|Geç|Zamansız)/.test(text)) { ys.push(y);
+          // How far the word's box reaches into a bell's body, up and down, where the two share a column.
+          const half = this.measureText(text).width / 2, st = window.bellsState(), size = st.bells.length === 2 ? 44 : 36;
+          for (const p of st.positions) if (Math.abs(p.x - x) < half + size * .48) over = Math.max(over, Math.min(y + 3 - (p.y - size * .56), p.y + size * .56 - (y - 11))); }
+          return paint.call(this, text, x, y); };
         try { for (let i = 0; i < count; i++) { window.bellsAdvance(.2); dispatchEvent(new KeyboardEvent('keydown', { key: String(i + 1) })); window.bellsAdvance(1 / 120); }
           while (window.bellsState().words.length) await new Promise(done => requestAnimationFrame(done)); } finally { CanvasRenderingContext2D.prototype.fillText = paint; }
-        return { line, first: Math.min(...ys) - 11, last: Math.max(...ys), n: ys.length, cue: window.bellsState().cue, floor: window.bellsState().gallery.y };
+        return { line, over, first: Math.min(...ys) - 11, last: Math.max(...ys), n: ys.length, cue: window.bellsState().cue, floor: window.bellsState().gallery.y };
       }, n === 2 ? 2 : 3);
       assert.ok(clear.cue && clear.n && clear.first >= clear.line && clear.last <= clear.floor, `${width}x${height} night ${n}: words clear of the cue and the gallery (${JSON.stringify(clear)})`);
+      if (width < 480) assert.ok(clear.over <= 0, `${width}x${height} night ${n}: words are not drawn over a bell (${JSON.stringify(clear)})`);
     }
-    // Nor does the cue line hang over the rings that mark the tops, where the shorter ropes now lift them.
-    await rotate(tr, { width: 320, height: 568 });
-    for (const n of [5, 11, 16, 20]) {
-      await night(tr, n);
-      const over = await tr.evaluate(() => { const q = document.getElementById('objective').getBoundingClientRect(), st = window.bellsState(); return st.cue ? Math.max(...st.markers.filter(m => m.x - m.r < q.right).map(m => q.bottom - (m.y - m.r))) : NaN; });
-      assert.ok(over <= (n === 16 ? 7 : 0), `320 night ${n}: the cue is off the top rings (${over})`);
+    // Turning the phone while a cue is up: the game keeps to where the line ends now.
+    await rotate(tr, { width: 844, height: 390 }); await night(tr, 5);
+    const ends = () => tr.evaluate(() => ({ line: document.getElementById('objective').getBoundingClientRect().bottom, kept: window.bellsState().cueBottom, cue: window.bellsState().cue }));
+    const sideways = await ends(); await rotate(tr, { width: 320, height: 568 }); const upright = await ends();
+    assert.ok(sideways.cue && sideways.cue === upright.cue && upright.line > sideways.line + 10, `the line wraps further upright (${JSON.stringify([sideways, upright])})`);
+    assert.equal(sideways.kept, sideways.line); assert.equal(upright.kept, upright.line, 'the cue is measured again when the phone turns');
+    // Nor does the cue line hang over the rings that mark the tops, where the shorter ropes now lift them. Short phones are
+    // the hard case: the roof stands at its lowest there. A limit above 0 is what the game had before the ropes changed.
+    const overRings = page => page.evaluate(() => { const q = document.getElementById('objective').getBoundingClientRect(), st = window.bellsState(); return st.cue ? Math.max(...st.markers.filter(m => m.x - m.r < q.right).map(m => q.bottom - (m.y - m.r))) : NaN; });
+    for (const [width, height, high] of [[320, 568, 7], [341, 568, 4.9], [360, 640, 3], [375, 667, 1], [390, 664, 0]]) {
+      await rotate(tr, { width, height });
+      for (const n of [5, 11, 16, 20]) { await night(tr, n); const over = await overRings(tr); assert.ok(over <= (n === 16 ? high : 0), `${width}x${height} night ${n}: the cue is off the top rings (${over})`); }
+    }
+    for (const [day, idea, sizes] of [['2026-12-28', 'triad', [[320, 568, 3.7], [360, 640, 0], [375, 667, 0]]], ['2026-12-24', 'gust', [[320, 568, 3.7], [360, 640, 0]]]]) {
+      const peal = await context(save(), `?test=1&day=${day}`);
+      for (const [width, height, most] of sizes) {
+        await rotate(peal, { width, height }); await touch(peal, '#daily'); await frames(peal); assert.equal((await snapshot(peal)).idea, idea);
+        const over = await overRings(peal); assert.ok(over <= most, `${width}x${height} ${idea} daily: the cue is off the top rings (${over})`);
+        await touch(peal, '#pause'); await touch(peal, '#quit');
+      }
+      await peal.context().close();
     }
     await tr.context().close();
   });
