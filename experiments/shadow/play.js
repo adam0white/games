@@ -1,4 +1,4 @@
-// What happens around a turn: the walk, the end of a room, the save, the room builder.
+// What happens around a turn: the hint, the end of a room, the save, the room builder. The Night walk is in walk.js.
 // Pure: no page, no clock, no storage, so check.mjs can run all of it in Node.
 import { parse, start, solve, step, happy, GO } from './sim.js';
 
@@ -18,7 +18,7 @@ export function ready(text, { bond, cap = CAP } = {}) {
 }
 
 // ---- during a room ----
-export const movesLeft = (g, st) => (g.mode === 'walk' ? g.walk.candle : g.room.limit) - st.t;
+export const movesLeft = (g, st) => g.mode === 'walk' ? g.walk.candle : g.room.limit - st.t;
 export const wayOut = (room, st, budget, cap = CAP) => solve(room, { ...st, last: undefined }, step, cap, null, budget);
 // true: no way out in the moves left. false: there is one. null: too big to be sure, so say nothing.
 export function isLost(room, st, budget, cap = 12000) {
@@ -37,34 +37,33 @@ export function foresee(last) {
   return last.asked === 'copy' || last.act === GO ? ['✕', 'no', 'seeStay'] : ['', '', 'seeStay'];
 }
 
-// ---- Night walk ----
-// Her trust carries, but a night's rest lifts it to 1: at 0 most rooms have no way out.
-export const rested = bond => Math.max(1, bond);
-// Harder rooms come later. Forty tries near the right place, then the whole list, new rooms first.
-export function walkPick(list, walk, make = (text, bond) => ready(text, { bond }).room) {
-  const bond = rested(walk.bond), span = Math.min(list.length, 12 + walk.n * 6);
-  for (let tries = 0; tries < 40; tries++) {
-    const k = Math.max(0, span - 18) + (walk.rand() * Math.min(18, span) | 0);
-    if (walk.used.has(k)) continue;
-    const room = make(list[k], bond);
-    if (room) return { k, room };
-  }
-  for (const seen of [false, true]) for (let k = 0; k < list.length; k++) {
-    if (walk.used.has(k) !== seen) continue;
-    const room = make(list[k], bond);
-    if (room) return { k, room };
-  }
-  return null;
+// ---- Hint ----
+// The shortest way out; when a way just as short also makes Shade happy, that one.
+export function hintWay(room, st, budget, cap = BUILD_CAP) {
+  const out = wayOut(room, st, budget, cap);
+  if (!out.path || room.hap === 0) return out;
+  const kind = solve(room, { ...st, last: undefined }, step, 60000, nx => happy(room, nx), out.path.length);
+  return kind.path ? kind : out;
 }
-export function walkWon(data, walk, st) {     // a won walk room is banked at once
-  walk.n++; walk.candle -= st.t; walk.bond = st.bond;
-  data.walk = Math.max(data.walk, walk.n);
+// What the way out needs first, for the first press of Hint: { kind, cells, turns }. When two things fall on one turn the first in this
+// order is named. cells: the squares to light up. For a push that is the square she stands on when you ask her into
+// the light. A sulking Shade has no trust left to lose, so there a push is not worth naming.
+export function nextGoal(room, path, st) {
+  let was = { ...st, last: undefined };
+  for (const [i, act] of path.entries()) {
+    const now = step({ ...room, limit: 0, cache: room.cache }, was, act), l = now.last;
+    const hit = l.got >= 0 ? [room.g[now.s] === 'v' ? 'gem' : 'moth', now.s] : now.lamps !== was.lamps ? ['lamp', now.k] : now.gate !== was.gate ? ['gate', now.s]
+      : now.mir !== was.mir ? ['mirror', now.s] : l.pushed && was.bond ? ['push', was.s] : l.asked !== 'wish' && l.action === 'wish' ? ['own', now.s] : l.action === 'shade' ? ['flee', was.s] : null;
+    if (hit) return { kind: hit[0], cells: [hit[1]], turns: i + 1 };
+    was = now;
+  }
+  return { kind: 'doors', cells: [room.door, room.sdoor], turns: path.length };
 }
 
 // ---- the save ----
 export function cleanSave(raw) {
-  const data = { v: 1, rooms: {}, days: {}, walk: 0, made: 0, stickers: [], medals: [], draft: '', ...(raw?.v === 1 ? raw : {}) };
-  for (const k of ['rooms', 'days']) if (!data[k] || typeof data[k] !== 'object') data[k] = {};
+  const data = { v: 1, rooms: {}, days: {}, pages: {}, told: 0, walk: 0, made: 0, stickers: [], medals: [], draft: '', ...(raw?.v === 1 ? raw : {}) };
+  for (const k of ['rooms', 'days', 'pages']) if (!data[k] || typeof data[k] !== 'object' || Array.isArray(data[k])) data[k] = {};
   for (const k of ['stickers', 'medals']) if (!Array.isArray(data[k])) data[k] = [];
   return data;
 }
@@ -80,7 +79,7 @@ export function mergeSave(stored, mine, maxOf, myDraft = false) {
   }
   const both = k => [...new Set([...stored[k], ...mine[k]])];
   return { ...stored, ...mine, rooms, days: { ...mine.days, ...stored.days },     // the first win of a day counts
-    walk: Math.max(stored.walk || 0, mine.walk || 0), made: stored.made || mine.made ? 1 : 0,
+    pages: { ...stored.pages, ...mine.pages }, walk: Math.max(stored.walk || 0, mine.walk || 0), made: stored.made || mine.made ? 1 : 0, told: stored.told || mine.told ? 1 : 0,
     stickers: both('stickers'), medals: both('medals'), draft: myDraft ? mine.draft : stored.draft };
 }
 
