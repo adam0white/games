@@ -8,13 +8,13 @@ import { onControl } from '../kit/pause.js';
 import { playZoom } from '../kit/zoom.js';
 import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
-import { dailyText, dayIndex, level } from './daily.js';
+import { dailyText, dayIndex } from './daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { shareText, dayShare } from '../kit/share.js';
 import { musicSwitch } from '../kit/audio.js';
 import { fnv1a, askedDay } from '../kit/seed.js';
 import { parse, start, step, stars, happy, lit, far, WAIT, GO } from './sim.js';
-import { ready, BUILD_CAP, movesLeft, wayOut, hintWay, nextGoal, isLost, costs, takeBack, pushes, mayEnd, missed, foresee, cleanSave, mergeSave, starsOf, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
+import { ready, BUILD_CAP, movesLeft, wayOut, hintWay, nextGoal, isLost, costs, takeBack, pushes, mayEnd, missed, foresee, cleanSave, mergeSave, starsOf, oneWay, hardness, wants, short, whyNone, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
 import { newWalk, offer, enter, burn, settle, way, rescue, canUndo, canHint, choices, sit, packWalk, openWalk } from './walk.js';
 import { CHAPTERS, WALK } from './rooms.js';
 import { tables, lineFor } from './words.js';
@@ -46,6 +46,9 @@ function persist(own) { pull(own); if (!auto && !writeJson(KEY, data) && !warned
 // The walk she is on has a key of its own: one walk for this browser, the last write wins, and only its own end clears it.
 const RUN = 'shadow:run', keptWalk = () => (auto ? null : openWalk(readJson(RUN)));
 function keepWalk(walk, k = -1, g = {}) { if (!auto && !writeJson(RUN, packWalk(walk, k, g.trail, g)) && !warned) { warned = true; warn('storage'); } }
+// What this browser has explained once: the rule of each trust, patience, Wait. Kept apart from the save, which keeps its shape.
+const MET = 'shadow:met', met = new Set(auto ? [] : [readJson(MET)].flat().filter(x => typeof x === 'string'));
+function meet(name) { if (met.has(name)) return false; met.add(name); if (!auto) writeJson(MET, [...met]); return true; }
 function dropWalk(walk) { if (!auto && readJson(RUN)?.seed === walk.seed) writeJson(RUN, null); }
 // One warning line. A lasting one stays; one about a link goes when the player opens another screen.
 let lasting = '', passing = '';
@@ -77,7 +80,12 @@ const solvedIn = c => chapters[c].filter(r => data.rooms[r.id]).length;
 const isOpen = c => c === 0 || solvedIn(c - 1) >= Math.min(3, chapters[c - 1].length);
 const totalStars = () => Object.values(data.rooms).reduce((n, r) => n + (r.s || 0), 0);
 const allStars = chapters.flat().reduce((n, r) => n + r.max, 0);
+// Three bedrooms are enough to meet the moth. From then on the Hallway comes first, and the bedrooms that are left stay open.
+const toHall = () => isOpen(1) && !solvedIn(1);
+const firstLeft = (c, after = -1) => { const i = chapters[c].findIndex((r, n) => n > after && !data.rooms[r.id]); return i < 0 ? null : [c, i]; };
 function nextUp() {
+  if (toHall()) return [1, 0];
+  for (let c = chapters.length - 1; c >= 0; c--) if (solvedIn(c) && firstLeft(c)) return firstLeft(c);      // where the player is
   for (let c = 0; c < chapters.length; c++) if (isOpen(c)) for (let i = 0; i < chapters[c].length; i++) if (!data.rooms[chapters[c][i].id]) return [c, i];
   return [0, 0];
 }
@@ -89,6 +97,7 @@ const today = () => askedDay(query.get('day'), utcDay());
 
 // ---- screens ----
 let view = null, screen = 'menu', from = 'menu';
+let down = null;      // a press on the board that may become a swipe
 try { view = scenes.stage($('stage')); } catch (error) { console.error(error); warn('nogl'); }
 // One canvas for both pictures: it moves between the menu and the board. No picture on the menu when the view has none.
 let art = !!view?.title;
@@ -99,7 +108,7 @@ function picture(page) {
 }
 let shown = false;
 const show = screens(['menu', 'rooms', 'game', 'landing', 'end', 'book', 'diary', 'build', 'options'], page => {
-  const moved = page !== screen; if (moved) passing = '';
+  const moved = page !== screen; if (moved) { passing = ''; down = armed = null; if (game?.ask) say(''); }      // a question or a swipe does not outlive its screen
   screen = document.body.dataset.screen = page; window.scrollTo(0, 0); drawWarning();
   // Focus goes to the heading or the board, never to a button: Space and Enter belong to a focused button, and in a room they are moves.
   if (shown && moved) { const el = page === 'game' ? $('board') : $(page).querySelector('h1, h2'); el.tabIndex = -1; el.focus({ preventScroll: true }); }
@@ -109,7 +118,7 @@ const show = screens(['menu', 'rooms', 'game', 'landing', 'end', 'book', 'diary'
   picture(page);
   if (page === 'game' || page === 'menu' && art) requestAnimationFrame(() => view?.fit());
 });
-for (const b of document.querySelectorAll('.backBtn')) b.onclick = () => (from === 'game' && screen === 'options' ? (show('game'), draw(true)) : screen === 'diary' && diaryFrom === 'end' ? show('end') : screen === 'diary' ? (drawBook(), show('book')) : menu());
+for (const b of document.querySelectorAll('.backBtn')) b.onclick = () => (from === 'game' && screen === 'options' ? (show('game'), draw(true), watch()) : screen === 'diary' && diaryFrom === 'end' ? show('end') : screen === 'diary' ? (drawBook(), show('book')) : menu());
 // Draw a list of buttons again and keep the keyboard on the one that was pressed.
 function keepFocus(ids, redraw) {
   const id = ids.find(x => $(x).contains(document.activeElement)), at = id ? [...$(id).querySelectorAll('button')].indexOf(document.activeElement) : -1;
@@ -126,7 +135,7 @@ function menu() {
   stopEnd(); pull(); apply(); document.title = t('title');
   langLabel($('language'), lang()); music.draw();
   const [c, i] = nextUp(), fresh = !solvedAll();
-  two('play', t(fresh ? 'play' : 'goOn'), fresh ? '' : `${t('chapter' + c)} · ${t('roomN', { n: i + 1 })}`);
+  two('play', t(fresh ? 'play' : 'goOn'), fresh ? '' : toHall() ? t('toHall') : `${t('chapter' + c)} · ${t('roomN', { n: i + 1 })}`);
   $('goal').hidden = !fresh;
   // How far through the house: one bar for each chapter, and the stars.
   $('toRooms').hidden = fresh; two('toRooms', t('rooms'), t('total', { a: totalStars(), b: allStars }));
@@ -134,7 +143,7 @@ function menu() {
     const bar = document.createElement('i'); bar.style.setProperty('--full', `${Math.round(solvedIn(n) / list.length * 100)}%`); if (n === c) bar.className = 'now'; return bar;
   }));
   const day = today(), kept = keptWalk();
-  two('toDaily', t('daily') + (data.days[day] ? ' ✓' : ''), `${t('dailySay')} · ${t(level(parse(dailyText(day))))}`); $('toDaily').hidden = !onMenu('daily');
+  two('toDaily', t('daily') + (data.days[day] ? ' ✓' : ''), `${t('dailySay')} · ${t(hardOf(dailyText(day)))}`); $('toDaily').hidden = !onMenu('daily');
   two('toWalk', kept ? t('walkGoOn', { n: kept.walk.n + 1 }) : t('walk'), data.walk ? t.count('walkBest', data.walk) : t('walkSay')); $('toWalk').hidden = !onMenu('walk');
   two('toBuild', t('build'), t('buildSay')); $('toBuild').hidden = !onMenu('build');
   two('toBook', t('book'), `${data.stickers.length + data.medals.length}/20`); $('toBook').hidden = fresh;
@@ -187,16 +196,18 @@ const cur = () => game.trail[game.trail.length - 1];
 const free = () => ({ ...game.room, limit: 0 });
 // One idea for a room, told at the move that shows it: [chapter/room]: when, and the line.
 const LESSONS = {
+  '0/0': [(was, st) => st.s === game.room.sdoor && was.s !== st.s, 'tipRing'],
   '0/2': [(was, st) => st.last.act < 4 && st.last.kidMoved !== (st.s !== was.s), 'tipBlock'],
   '0/4': [(was, st) => st.bond === 1 && was.bond === 2, 'tipLast'],
 };
-// A piece the player has not met in the house is explained when a daily, a walk or a friend's room has it. One piece a room.
+// A piece the player has not met in the house is explained when a daily, a walk or a friend's room has it. The first at once, the others on moves with nothing else to say.
 const PIECE_TIPS = [[/[ab]/, 3, 'tipSwitch'], [/g/, 4, 'tipGate'], [/[123]/, 5, 'tipBeam'], [/m/, 6, 'tipMirror'], [/v/, 2, 'tipPlan'], [/w/, 1, 'tipWish']];
-const newPiece = room => PIECE_TIPS.find(([has, c]) => !solvedIn(c) && has.test(room.g))?.[2];
+const newPieces = room => PIECE_TIPS.filter(([has, c]) => !solvedIn(c) && has.test(room.g)).map(p => p[2]), newPiece = room => newPieces(room)[0];
+const hardOf = textOf => hardness(textOf, !!newPiece(parse(textOf)));
 const fails = new Map();      // how often each room was lost since the page opened
 // After the second loss, these rooms name the one idea they ask for.
-const IDEAS = { '1e2c03q': 'ideaSulk', '12anqo9': 'ideaPay', jwymmh: 'ideaAlone', '1ytduug': 'ideaLead', '1n52wjf': 'ideaLamp', '65rxd1': 'ideaPlate', '1oe9fdd': 'ideaBeam', '1pnca28': 'ideaTrade', yp8ljd: 'ideaBoth', '4nr79p': 'ideaCross' };
-const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '1/2': 'tipTurn', '2/0': 'tipPlan', '3/0': 'tipSwitch', '3/2': 'tipTurn', '4/0': 'tipGate', '5/0': 'tipBeam', '6/0': 'tipMirror' };
+const IDEAS = { '1e2c03q': 'ideaSulk', '12anqo9': 'ideaPay', jwymmh: 'ideaAlone', '1ytduug': 'ideaLead', '1n52wjf': 'ideaLamp', '65rxd1': 'ideaPlate', '1oe9fdd': 'ideaBeam', '1pnca28': 'ideaTrade', c3t5rq: 'tipGem', e0eq3o: 'tipOut', '4gb4mw': 'tipStubborn', yp8ljd: 'ideaBoth', '4nr79p': 'ideaCross' };
+const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '1/2': 'tipTurn', '1/8': 'tipGem', '1/9': 'tipOut', '1/10': 'tipStubborn', '2/0': 'tipPlan', '3/0': 'tipSwitch', '3/2': 'tipTurn', '4/0': 'tipGate', '5/0': 'tipBeam', '5/2': 'tipWait', '6/0': 'tipMirror' };
 
 // The end card comes a second after the last move, so the doors can open. Undo, Restart, leaving or a new room calls it off.
 let ending = 0;
@@ -204,6 +215,7 @@ function stopEnd() { clearTimeout(ending); ending = 0; }
 addEventListener('pagehide', () => { if (ending) finish(game, cur()); });      // a win is saved even when the page closes in that second
 function begin(g) {
   stopEnd(); game = { trail: [start(g.room)], hinted: false, undos: 0, look: 0, ...g };
+  game.more = game.mode === 'rooms' ? [] : newPieces(game.room).slice(1);
   // A paper of her diary, unless it was found before. One room explains it, once ever: the first with no tip of its own, or whose own tip is known. A tap on the paper asks again.
   game.page = game.mode === 'rooms' ? pageIn(game.id, data.pages) : -1;
   if (game.tip === 'tipPage') game.tip = '';
@@ -217,7 +229,7 @@ function begin(g) {
   rec?.start({ ...set.snapshot(), ...music.snapshot(), mode: game.mode, room: game.id, label: game.label, bond: game.room.bond, page: game.page >= 0, ...(game.walk ? { n: game.walk.n, candle: game.walk.candle, offered: game.offered, sits: game.walk.sits, resumed: !!game.resumed } : {}),
     ...(game.mode === 'build' || game.mode === 'friend' ? { text: game.room.text } : {}) });
   from = 'game'; show('game');
-  say(game.intro || t(game.tip || 'goal'), 'tip');
+  say(game.tip !== 'tipPage' && game.intro || t(game.tip || 'goalRoom'), 'tip');
   move($('board'), [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], 350);
   draw(true); if (game.walk) watch();
 }
@@ -228,7 +240,7 @@ function playRoom(c, i) {
 const roundOf = n => ((n % LOOKS.length) + LOOKS.length) % LOOKS.length;      // the daily and the walk go through all colour sets
 function playDaily() {
   const day = today(), textOf = dailyText(day), room = parse(textOf);
-  begin({ mode: 'daily', room, id: idOf(textOf), day, look: roundOf(dayIndex(day)), label: `${t('dailyFor', { day: t.day(day) })} · ${t(level(room))}`, tip: newPiece(room) });
+  begin({ mode: 'daily', room, id: idOf(textOf), day, look: roundOf(dayIndex(day)), label: `${t('dailyFor', { day: t.day(day) })} · ${t(hardOf(textOf))}`, tip: newPiece(room) });
 }
 function playMade(textOf, mode) {
   const { room } = ready(textOf, { cap: BUILD_CAP });
@@ -238,7 +250,7 @@ function playMade(textOf, mode) {
 }
 function startWalk() {
   const kept = keptWalk();
-  if (kept) return kept.k < 0 ? backToDoors(kept.walk) : playWalk(kept.walk, kept.k, kept.room, { trail: kept.trail, hinted: kept.hinted, undos: kept.undos, resumed: true, intro: walkIntro() });
+  if (kept) return kept.k < 0 ? backToDoors(kept.walk) : playWalk(kept.walk, kept.k, kept.room, { trail: kept.trail, hinted: kept.hinted, undos: kept.undos, hint: kept.hint, resumed: true, intro: walkIntro() });
   const walk = newWalk((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0, data.walk);
   walkRoom(walk, offer(walk)[0].k);      // the first door opens by itself, so a new player learns the candle before the choice
 }
@@ -259,28 +271,44 @@ function landing(walk, line) {
   if (!offer(walk).length) return finish(game, cur(), true);
   const { doors, sit: rest } = choices(walk), over = !doors.some(d => d.pays);
   text('landTitle', t.count('walkDone', walk.n)); text('landSay', [line, over ? t(rest ? 'walkShortSit' : 'walkShort') : ''].filter(Boolean).join(' · '));
-  text('landState', `${t('candle', { n: walk.candle })} · ${hearts(walk.bond)} ${t('bond' + walk.bond)}`);
+  text('landState', `${t('candle', { n: walk.candle })} · ${t('trust')} ${hearts(walk.bond)} ${t('bond' + walk.bond)}`);
   $('landPick').hidden = over; $('landEnd').classList.toggle('primary', over && !rest); $('landKeep').hidden = over && !rest;
   $('doorList').replaceChildren(...doors.map(d => {
     const b = document.createElement('button'), part = (tag, words, className = '') => b.append(Object.assign(document.createElement(tag), { textContent: words, className }), ' ');
     part('b', t('doorBest', { n: d.best })); part('b', t('doorAdd', { n: d.add }));
     if (!d.pays) part('small', t('doorShort'), 'short');
     if (rest && d.after) part('small', t('doorSat', { n: d.after }));
-    if (d.has.length) part('small', d.has.map(p => (p === 'beam' ? `${ICON.light} ${t('s_light')}` : `${ICON[p]} ${named(p)}`)).join(' · '));
+    for (const p of d.has) { const line = document.createElement('small'); line.className = 'has'; line.append(icon(SIGN[p]), p === 'lamp' ? t('doorLamp') : p === 'beam' ? t('doorBeam') : named(p)); b.append(line, ' '); }
+    if (!d.has.length) part('small', t('doorPlain'));
     if (!d.pays) off(b, true);
     b.onclick = () => { if (d.pays) walkRoom(walk, d.k); }; return b;
   }));
   $('sit').replaceChildren(t('sitTogether'), Object.assign(document.createElement('small'), { textContent: t('sitCost', { n: walk.rules.sit }) }));
-  $('sit').hidden = !rest;
+  $('sit').hidden = !rest; text('landEnd', t('endWalk')); armed = null;
   $('sit').onclick = () => { if (!sit(walk)) return; landing(walk, t('bondTip' + walk.bond)); $('landTitle').focus({ preventScroll: true }); };
   keepWalk(walk); show('landing');
 }
-$('landEnd').onclick = () => endWalk();
+// Ending a walk with rooms still ahead asks once, on the button itself. armed: the button that waits for the second press.
+let armed = null;
+function sure(b, end) {
+  if (armed?.b === b) { if (performance.now() - armed.at >= CALM) { armed = null; end(); } return; }
+  armed = { b, at: performance.now() }; b.textContent = t('endSure');
+}
+$('landEnd').onclick = () => ($('landEnd').classList.contains('primary') ? endWalk() : sure($('landEnd'), endWalk));
 // To the menu with the walk kept as it is. From the options a room is still running.
 for (const b of document.querySelectorAll('.keepWalk')) b.onclick = () => { stopEnd(); if (screen === 'options') rec?.end('left', { t: cur().t, n: game.walk.n, kept: true }); game = null; menu(); };
 
-function say(line, kind = '') { const el = $('say'); el.textContent = line; el.className = kind; }
+// A new line takes the place of a question, and the question goes with it.
+function say(line, kind = '') { if (game) game.ask = null; const el = $('say'); el.textContent = line; el.className = kind; }
 function pick(key, n) { const v = t(key); return Array.isArray(v) ? v[n % v.length] : v; }
+// {want}: the moth or the gem she is going to. A line that opens with it gets a capital.
+function wish(line, st) {
+  const kind = wants(game.room, st), name = kind && t(kind === 'gem' ? 'wantGem' : 'wantMoth');
+  return line.replaceAll('{want}', (m, at) => (/(^|[.!?] )$/.test(line.slice(0, at)) ? name.charAt(0).toLocaleUpperCase(lang()) + name.slice(1) : name));
+}
+// The rule of a mood, as the room has it: with something to want, low trust and low patience work together.
+const moodRule = st => t('bondTip' + st.bond + (st.bond < 2 && st.pat < 4 ? 'want' : ''));
+const trustOf = room => '♥'.repeat(room.bond), needs = room => (room.wishes.length ? 'want' : '');
 function emote(mark, kind = '') {
   const el = $('emote'); el.className = kind;
   if (!mark || !view) { el.hidden = true; return; }
@@ -297,21 +325,21 @@ function draw(snap) {
   const walking = game.mode === 'walk';
   text('movesLeft', walking ? t('candle', { n: game.walk.candle }) : t.count('left', movesLeft(game, st)));
   text('parNote', walking ? '' : t('par', { n: room.par }));
-  $('bond').innerHTML = ''; $('bond').append(Object.assign(document.createElement('b'), { textContent: hearts(st.bond) }), ' ' + t('bond' + st.bond)); $('bond').className = 'b' + st.bond;
+  $('bond').innerHTML = ''; $('bond').append(t('trust') + ' ', Object.assign(document.createElement('b'), { textContent: hearts(st.bond) }), ' ' + t('bond' + st.bond)); $('bond').className = 'b' + st.bond;
   $('pat').innerHTML = '';
   if (st.pat < 4) $('pat').append(t('pat') + ' ', Object.assign(document.createElement('b'), { textContent: pips(st.pat, 3) }));
   $('pat').hidden = st.pat > 3; $('flip').hidden = !st.mir;
   const held = hasPage(game.trail, game.page), sheet = $('page'); sheet.hidden = game.page < 0; sheet.className = held ? 'held' : '';
   text('page', held ? '📄 ✓' : '📄'); sheet.setAttribute('aria-label', t(held ? 'pageHeld' : 'pageHere'));
   off($('undo'), game.trail.length < 2 || (walking && !canUndo(game.walk)));
-  // The walk has no Restart. In a dead end the button becomes the way to the end card.
-  $('restart').classList.toggle('gone', walking && !st.lost);
-  text('restart', t(walking ? 'endWalk' : 'restart')); text('undoCost', walking ? t('burns', { n: game.walk.rules.undo }) : '');
+  $('restart').classList.toggle('gone', walking);      // the walk has no Restart
+  text('restart', t('restart')); text('undoCost', walking ? t('burns', { n: game.walk.rules.undo }) : '');
   // The first press in a position says where, the second shows the button.
   const asked = game.hint?.st === st ? game.hint : null;
-  text('hintName', t(asked ? 'hintMove' : 'hint')); text('hintCost', walking ? t('burns', { n: game.walk.rules.hint }) : asked ? (starAtStake(asked) ? t('hintCost') : '') : t('hintFree'));
+  const wayBack = !walking && game.lost?.st === st && game.lost.n;
+  text('hintName', t(asked ? 'hintMove' : 'hint')); text('hintCost', walking ? t('burns', { n: game.walk.rules.hint }) : wayBack ? t('backHintSay') : !asked ? t('hintFree') : starAtStake(asked) ? t('hintCost') : game.hinted && !(game.mode === 'rooms' && data.rooms[game.id]?.p) ? t('hintGone') : '');
   view?.mark(asked ? asked.cells : game.point || []);
-  $('hint').classList.toggle('offer', !!game.offer && !asked);
+  $('hint').classList.toggle('offer', (!!game.offer || !!wayBack && often()) && !asked);
   drawLost(st);
   // What she would do for each button, straight from the rules.
   const peek = set.get('peek') === 'on', bright = [];
@@ -319,12 +347,13 @@ function draw(snap) {
     const act = +b.dataset.act, mark = b.querySelector('i'), under = b.querySelector('small'); b.classList.toggle('lit', asked?.shown === act);
     const last = peek && !st.out && (act !== GO || st.pat < 4) ? step(free(), { ...st, last: undefined }, act).last : null, [sign, cls, will] = last ? foresee(last) : ['', '', ''];
     // A move that costs trust looks different before it is pressed, and again when it waits for the second press.
-    const price = !!last?.pushed && st.bond > 0, waits = game.ask?.st === st && game.ask.a === act;
-    if (price && act < 4 && last.action === 'stay') bright.push(st.s + [-room.w, st.mir ? -1 : 1, room.w, st.mir ? 1 : -1][act]);
+    const price = !!last && costs(room, st, act), waits = game.ask?.st === st && game.ask.a === act;
+    if (waits && act < 4) bright.push(st.s + [-room.w, st.mir ? -1 : 1, room.w, st.mir ? 1 : -1][act]);
     mark.textContent = price ? '−♥' : sign; mark.className = cls; b.classList.toggle('cost', price); b.classList.toggle('asked', waits);
-    under.textContent = waits ? t('askMore') : price ? t('noLight') : sign ? t({ seeStay: 'markStay', seePlan: 'markPlan', seeFlee: 'markFlee' }[will]) : '';
+    under.textContent = waits ? t(game.ask.ring ? 'askGo' : 'askMore') : price || act === GO && will === 'seePlan' ? '' : sign ? t({ seeStay: 'markStay', seePlan: 'markPlan', seeFlee: 'markFlee' }[will]) : '';
     b.setAttribute('aria-label', t(act === WAIT ? 'wait' : act === GO ? 'go' : 'dir' + act) + (price ? ', ' + t('seeCost') : will ? ', ' + t(will) : ''));
-    if (act === GO) off(b, st.pat > 3);      // no plan left: her turn would only cost a move
+    off(b, st.out === 'lost' || act === GO && st.pat > 3);      // nothing left that she wants: her turn would only cost a move
+    if (act === GO) { b.classList.toggle('gone', !room.wishes.length); b.classList.toggle('offer', game.tip === 'tipWish' && !st.t); }
   }
   view?.warn?.(bright);
   text('roomText', readRoom(room, st)); text('where', readTurn(room, st));
@@ -354,15 +383,18 @@ function readTurn(room, st) {
 }
 
 // The first press of a move that costs trust only asks. The same button again pays, but not within half a second: a double tap is one press.
+// The half second counts from the first press; a press before it is over does nothing.
 const CALM = auto ? 0 : 500, ARROW = ['▲', '▶', '▼', '◀'];
 function asks(a, before, st) {
   const now = performance.now(), again = game.ask?.st === before && game.ask.a === a;
-  if (again && now - game.ask.at >= CALM) return false;
-  if (!again) rec?.event('ask', { a, t: before.t, bond: before.bond });
-  game.ask = { st: before, a, at: now }; game.hint = null; game.point = null;
-  const key = before.bond === 1 ? 'askLast' : { wish: 'askWish', shade: 'askShade' }[st.last.action] || 'askStay';
-  say(t(key, { d: ARROW[a] }), 'her'); cue.ask(); emote('✕ −♥', 'no'); draw();
-  const [x, y] = a < 4 ? [[0, -1], [1, 0], [0, 1], [-1, 0]][a] : [0, 0]; view?.react?.('refuse', [before.mir ? -x : x, y]);
+  if (again) return now - game.ask.at < CALM;
+  rec?.event('ask', { a, t: before.t, bond: before.bond });
+  // On her dark door a no is help: she stays where she has to be, and the child goes on.
+  const ring = before.s === game.room.sdoor && st.last.action === 'stay';
+  const key = ring ? (before.bond === 1 ? 'askHereLast' : 'askHere') : before.bond === 1 ? 'askLast' : { wish: 'askWish', shade: 'askShade' }[st.last.action] || 'askStay';
+  say(wish(t(key, { d: ARROW[a], want: '{want}' }), before), 'her'); game.ask = { st: before, a, at: now, ring }; game.hint = null; game.point = null; draw();
+  if (ring) { cue.own(); view?.react?.('wave'); return true; }
+  cue.ask(); const [x, y] = a < 4 ? [[0, -1], [1, 0], [0, 1], [-1, 0]][a] : [0, 0]; view?.react?.('refuse', [before.mir ? -x : x, y]);
   wobble(document.querySelector(`#pad [data-act="${a}"]`));
   return true;
 }
@@ -374,13 +406,21 @@ function act(a) {
   g.hint = g.ask = g.point = null; g.offer = false; g.trail.push(st); st.lost = before.lost;
   const last = st.last, pushed = pushes(g.trail), found = hasPage(g.trail, g.page) && !hasPage(g.trail.slice(0, -1), g.page), key = lineFor(last, before, st, pushed > 0) || (found ? 'gotPage' : null);
   rec?.event('move', { a, t: st.t, did: last.action, verdict: last.verdict, reason: last.reason, bond: st.bond, pat: st.pat });
-  // One line for a move. The lesson of the room goes first, then the first sulk, then what she says. A move with nothing to say clears the old line.
-  const lesson = LESSONS[`${g.c}/${g.i}`], taught = lesson && !g.taught && !data.rooms[g.id] && lesson[0](before, st) ? lesson[1] : !st.bond && before.bond ? 'bondTip0' : '';
-  if (taught && taught === lesson?.[1]) g.taught = true;
+  // One line for a move. The lesson of the room goes first, then the rule of a trust or a patience that changed for the first time, then what she says.
+  // A move with nothing to say explains what is on the screen and was never explained, or clears the old line.
+  const lesson = LESSONS[`${g.c}/${g.i}`], quiet = !key && !gain;
+  let taught = '';
+  if (lesson && !g.taught && !data.rooms[g.id] && lesson[0](before, st)) { taught = t(lesson[1]); g.taught = true; }
+  else if (st.bond !== before.bond && last.got < 0 && (meet('bond' + st.bond) || !st.bond)) taught = moodRule(st);
+  else if (!st.out && st.pat < before.pat && meet('pat')) taught = t('rule4');
+  else if (!st.out && quiet && a === WAIT && meet('wait')) taught = t('tipWait');
+  else if (!st.out && quiet && g.more.length) taught = t(g.more.shift());
+  else if (!st.out && quiet && meet('bond' + st.bond)) taught = moodRule(st);
+  else if (!st.out && quiet && st.pat < 4 && meet('pat')) taught = t('rule4');
   // The child on the paper: nothing happens, so say who can take it.
   const mine = st.k === g.page && before.k !== st.k && !hasPage(g.trail, g.page);
   if (mine) g.told = true;
-  say([mine ? t('tipPage') : taught ? t(taught) : key ? pick(key, st.t) : '', gain ? t('walkGain', { n: gain }) : ''].filter(Boolean).join(' '), taught || mine ? 'tip' : key ? 'her' : '');
+  say([mine ? t('tipPage') : taught || (key ? wish(pick(key, st.t), before) : ''), gain ? t('walkGain', { n: gain }) : ''].filter(Boolean).join(' '), taught || mine ? 'tip' : key ? 'her' : '');
   if (last.got >= 0) { cue.got(); emote('♥'); }
   else if (found) { cue.got(); emote('📄'); }
   else if (last.verdict === 'refused' || last.verdict === 'modified') { cue.no(); emote(st.bond < before.bond ? '−♥' : '✕', 'no'); }
@@ -395,43 +435,51 @@ function act(a) {
   if (st.pat < before.pat) wobble($('pat')); else if (st.pat > before.pat && st.pat < 4) swell($('pat'));
   if (st.out === 'lost' && !g.walk) { rec?.event('out', { t: st.t }); return sayLost(st); }      // no end card: the room stays, and the moves can be taken back
   if (st.out) {
-    if (st.out === 'won') { cue.won(); say(waited(g) ? t('wonTurn') : pick('wonSay', st.t), 'her'); swell($('board')); } else { cue.lost(); say(t('lost'), 'tip'); }
+    if (st.out === 'won') { cue.won(); say(waited(g) ? t('wonTurn') : pick('wonSay', st.t), 'her'); swell($('board')); } else { cue.lost(); say(t('lost'), 'tip'); view?.react?.('sulk'); }
     stopEnd(); ending = setTimeout(finish, auto ? 0 : 1000, g, st);
     return;
   }
   watch();
 }
-// The first way out of a room that nobody leaves in time without "Your turn": places 3, 5 and 7 of the Living room and the Kitchen.
+// The first way out of a room that nobody leaves in time without "Shade goes": places 3, 5 and 7 of the Living room and the Kitchen.
 const waited = g => g.mode === 'rooms' && !data.rooms[g.id] && [3, 4].includes(g.c) && [2, 4, 6].includes(g.i);
 // Looks for a way out after the move is drawn. In the walk it counts the candle, and the moths on the way.
 const wayWalk = (walk, st, opts) => way(game.room, st, walk, opts);
+// In the house the early word waits until two rooms are done: before that a player finds out by playing.
+const warns = g => set.get('stuck') === 'on' && (!!g.walk || solvedAll() > 1);
 function watch() {
   const g = game, st = cur();
-  if (st.lost) return sayLost(st);
-  if (set.get('stuck') === 'on') setTimeout(() => {
-    if (game !== g || cur() !== st || st.out) return;
+  if (st.lost || st.out === 'lost' && !g.walk) return sayLost(st);
+  if (warns(g)) setTimeout(() => {
+    if (game !== g || cur() !== st || st.out || screen !== 'game' || !warns(g)) return;      // back from Options it looks again
     const out = g.walk && wayWalk(g.walk, st, { cap: 12000 });
     if (out ? out.path || out.capped : !isLost(g.room, st, movesLeft(g, st))) return;
     rec?.event('stuck', { t: st.t }); sayLost(st);
   }, 0);
 }
-// A lost room says what went wrong, and the pad gives way to the button that takes back exactly the moves that lead to a way out again.
+// A lost room says what went wrong, and a bar over the pad offers to take back exactly the moves that lead to a way out again.
+// The pad stays as it is: while moves are left, playing on is allowed.
 function sayLost(st) {
   const g = game, news = !g.trail.at(-2)?.lost && !st.told; st.lost = st.told = true;
-  if (g.walk) { const n = rescue(g.room, g.trail, g.walk); g.lost = { st, n }; say(n ? t.count('walkBack', n) : t('walkLost'), 'her'); }
-  else { g.lost = { st, ...takeBack(g) }; const { why, at, need, left } = g.lost; say(t('why' + why, { m: at, need, left }), 'her'); }
+  let line;
+  if (g.walk) { const n = rescue(g.room, g.trail, g.walk); g.lost = { st, n }; line = n ? t.count('walkBack', n) : t('walkLost'); }
+  else {
+    g.lost = { st, ...takeBack(g) }; const { why, at } = g.lost, { who, n } = short(g.room, st);
+    line = st.out ? t.count('out' + who, n) : t('why' + why, { m: at });
+  }
+  if (news || st.out || !$('say').textContent) say(line, 'her');      // playing on, her own words keep their place
   if (news) { fails.set(g.id, (fails.get(g.id) || 0) + 1); g.lost.since = performance.now(); cue.lost(); }
-  draw(); if (news) pop($('lost'));
+  draw(); if (news) pop($('lost')); if (st.out) view?.react?.('sulk');
 }
 const often = () => !game.walk && fails.get(game.id) > 1;      // from the second time on, Hint is offered by name
 const helpLine = () => game.mode === 'rooms' && IDEAS[game.id] || 'hintOffer';
 function drawLost(st) {
-  const lost = game.lost?.st === st ? game.lost : null; $('lost').hidden = !lost; $('pad').hidden = !!lost;
+  const lost = game.lost?.st === st ? game.lost : null; $('lost').hidden = !lost;
   if (!lost) return;
   $('takeBack').hidden = !lost.n; two('takeBack', t.count('takeBack', lost.n), game.walk ? t('burns', { n: lost.n * game.walk.rules.undo }) : '');
-  text('lostEnd', t(game.walk ? 'endWalk' : 'restart')); $('lostHint').hidden = !often(); two('lostHint', t('backHint'), t('backHintSay'));
+  text('lostEnd', t(game.walk ? 'endWalk' : 'restart')); armed = null;
 }
-// The pad and this button share a place: a finger still busy with moves must not press it.
+// The bar comes up while a finger is still busy with moves: a press in its first moment does not count.
 const early = () => performance.now() - (game?.lost?.since ?? -1e9) < (auto ? 0 : 350);
 function goBack() {
   const g = game, n = g?.lost?.n; if (screen !== 'game' || !n || g.lost.st !== cur() || early()) return false;
@@ -441,18 +489,18 @@ function goBack() {
   return true;
 }
 $('takeBack').onclick = () => { if (goBack()) $('board').focus({ preventScroll: true }); };
-$('lostHint').onclick = () => { if (goBack()) { hint(); $('board').focus({ preventScroll: true }); } };
-$('lostEnd').onclick = () => { if (early()) return; if (game.walk) endWalk(); else restart(); $('board').focus({ preventScroll: true }); };
+$('lostEnd').onclick = () => { if (early()) return; if (game.walk) return game.lost?.n ? sure($('lostEnd'), endWalk) : endWalk(); restart(); $('board').focus({ preventScroll: true }); };
 function undo() {
   if (!game || screen !== 'game' || game.trail.length < 2 || (game.walk && !canUndo(game.walk))) return;
   stopEnd(); game.trail.pop(); game.undos++; game.hint = game.ask = game.lost = null; if (game.walk) game.walk.candle -= game.walk.rules.undo;
   cue.undo(); rec?.event('undo', { t: cur().t }); say(''); draw('glide');
   if (game.walk) watch(); else if (cur().lost) sayLost(cur());      // still no way out: one Undo was not enough
 }
+const startLine = () => (game.offer ? t(helpLine()) : game.hinted && !(game.mode === 'rooms' && data.rooms[game.id]?.p) ? t('shownStill') : game.tip ? t(game.tip) : '');
 function restart() {      // the same try: a hint still costs the moves star. "Try again" is a new one.
   if (!game || screen !== 'game' || game.mode === 'walk') return;
   if (cur().out === 'lost') { endLost(); return again(true); }
-  stopEnd(); game.trail.length = 1; game.hint = game.ask = game.lost = null; game.offer = often(); cue.undo(); rec?.event('restart', {}); say(game.offer ? t(helpLine()) : game.tip ? t(game.tip) : '', 'tip'); draw(true);
+  stopEnd(); game.trail.length = 1; game.hint = game.ask = game.lost = null; game.offer = often(); cue.undo(); rec?.event('restart', {}); say(startLine(), 'tip'); draw(true);
 }
 // Out of moves and leaving it so: the run ends here for the record.
 function endLost() { rec?.end('lost', { t: cur().t, stars: 0, pushes: pushes(game.trail), hinted: game.hinted, undos: game.undos, page: false }); }
@@ -460,10 +508,15 @@ function endWalk() { if (game?.mode === 'walk') finish(game, cur(), true); }
 // Hint in two steps. First press: what comes first and where, free in a room. Second press in the same position: the button, for the moves star.
 // In the walk each press burns candle, and one that would leave too little to get out is refused.
 function hint() {
-  if (!game || screen !== 'game' || cur().out) return;
+  if (!game || screen !== 'game') return;
+  if (!game.walk && game.lost?.st === cur() && !goBack()) return;      // in a lost room Hint takes the moves back first
+  if (cur().out) return;
   const st = cur(), walk = game.walk, asked = game.hint?.st === st ? game.hint : null;
   if (asked?.shown !== undefined) return;      // it is on the screen already
-  let { path, capped } = walk ? wayWalk(walk, st, { trust: 2 }) : hintWay(game.room, st, movesLeft(game, st));
+  let { path, capped, happy: hers } = walk ? wayWalk(walk, st, { trust: 2 }) : hintWay(game.room, st, movesLeft(game, st));
+  // The star that is still missing says which way out the hint is for.
+  const best = game.mode === 'rooms' && data.rooms[game.id], aim = path && best && !best.h && game.room.hap !== 0 && (best.p || st.t + path.length > game.room.par);
+  if (aim) ({ path, happy: hers } = hintWay(game.room, st, movesLeft(game, st), BUILD_CAP, 'happy'));
   if (path && walk) {
     const left = { ...walk, candle: walk.candle - walk.rules.hint };
     path = canHint(walk) && wayWalk(left, st, { trust: 2 }).path;
@@ -475,15 +528,16 @@ function hint() {
   if (!path) return capped ? say(t('hintNone'), 'her') : sayLost(st);
   game.ask = game.point = null; game.offer = false; cue.hint();
   if (asked) { game.hinted = true; asked.shown = path[0]; } else game.hint = { st, cells: goal.cells, best: path.length };
-  say(asked ? t('hintSay', { dir: t('dir' + path[0]) }) : t(GOAL[goal.kind]), 'her'); draw();
+  const line = asked ? t('hintSay', { dir: t('dir' + path[0]) }) : t(GOAL[goal.kind]);
+  say(aim ? t(hers ? 'aimHappy' : 'aimOff', { line }) : line, 'her'); draw();
 }
 for (const b of document.querySelectorAll('#pad [data-act]')) b.onclick = () => act(+b.dataset.act);
-$('undo').onclick = undo; $('restart').onclick = () => (game?.mode === 'walk' ? endWalk() : restart()); $('hint').onclick = hint;
-$('bond').onclick = () => { if (!cur().out) say(t('bondTip' + cur().bond), 'tip'); };
-$('page').onclick = () => { if (cur().out) return; game.told = true; if (!data.told) { data.told = 1; persist(); } say(t(hasPage(game.trail, game.page) ? 'pageHeld' : 'tipPage'), 'tip'); };
-$('pat').onclick = () => { if (!cur().out) say(t('rule4'), 'tip'); };
+$('undo').onclick = undo; $('restart').onclick = restart; $('hint').onclick = hint;
+$('bond').onclick = () => { if (cur().out) return; meet('bond' + cur().bond); say(moodRule(cur()), 'tip'); draw(); };
+$('page').onclick = () => { if (cur().out) return; game.told = true; if (!data.told) { data.told = 1; persist(); } say(t(hasPage(game.trail, game.page) ? 'pageHeld' : 'tipPage'), 'tip'); draw(); };
+$('pat').onclick = () => { if (cur().out) return; meet('pat'); say(t('rule4'), 'tip'); draw(); };
 $('leave').onclick = () => { if (cur().out && (cur().out === 'won' || game.walk)) return finish(game, cur()); from = 'game'; drawOptions(); show('options'); };
-$('quit').onclick = () => { if (game.mode === 'walk') return endWalk(); stopEnd(); if (cur().out === 'lost') endLost(); else rec?.end('left', { t: cur().t }); game = null; menu(); };
+$('quit').onclick = () => { if (game.mode === 'walk') return sure($('quit'), endWalk); stopEnd(); if (cur().out === 'lost') endLost(); else rec?.end('left', { t: cur().t }); game = null; menu(); };
 addEventListener('keydown', e => {
   // On the end card Enter and Space go on, once the card has been seen.
   if (screen === 'end' && !onControl(e) && !e.repeat && (e.key === 'Enter' || e.key === ' ') && performance.now() - endedAt > 700) { e.preventDefault(); return $('forward').click(); }
@@ -493,10 +547,11 @@ addEventListener('keydown', e => {
   if (k in map) { e.preventDefault(); if (!e.repeat) act(map[k]); } else if (e.repeat) return; else if (k === 'z' || k === 'backspace') undo(); else if (k === 'r') restart(); else if (k === 'h') hint();
 });
 // Swipe on the room, or tap the side of it you want to walk to.
-let down = null;
-$('board').addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+// One finger or button at a time: down keeps whose press it is, and the release of another one is no swipe.
+$('board').addEventListener('pointerdown', e => { if (e.isPrimary === false) return; down = [e.clientX, e.clientY, e.pointerId]; try { $('board').setPointerCapture?.(e.pointerId); } catch { /* gone already */ } });
+$('board').addEventListener('pointercancel', e => { if (down?.[2] === e.pointerId) down = null; });
 $('board').addEventListener('pointerup', e => {
-  if (!down || !game || !view) return;
+  if (!down || down[2] !== e.pointerId || !game || !view) return;
   let dx = e.clientX - down[0], dy = e.clientY - down[1]; down = null;
   if (Math.hypot(dx, dy) < 22) {
     const box = $('board').getBoundingClientRect(), cell = view.cellAt(e.clientX - box.left, e.clientY - box.top), st = cur();
@@ -562,11 +617,13 @@ function finish(g, st, ended = false) {
   const max = room.hap === 0 ? 2 : 3;
   // Each star says what it is for, and a missing one says what was short of it.
   const list = $('starList'), miss = won && missed(room, st), best = game.mode === 'rooms' ? data.rooms[game.id] : null; list.replaceChildren();
-  if (won) [[true, t('star1'), ''], [best ? best.p : st.t <= room.par && !game.hinted, t('star2', { n: room.par }), st.t > room.par ? t('star2Now', { n: st.t }) : game.hinted ? t('noHint') : ''], [best ? best.h : isHappy, t('star3'), miss ? t(miss) : '']].slice(0, max).forEach(([ok, label, why], i) => {
+  const quick = st.t <= room.par && !game.hinted, said = 'star3' + needs(room), left = won && best ? [!best.p && 'Moves', max > 2 && !best.h && 'Happy', game.page >= 0 && !held && game.told && 'Page'].filter(Boolean) : [];
+  if (won) [[true, t('star1'), ''], [best ? best.p : quick, t('star2', { n: room.par }), st.t > room.par ? t('star2Now', { n: st.t }) : game.hinted ? t('noHint') : '', quick], [best ? best.h : isHappy, t(said, { h: trustOf(room) }), miss ? t(miss) : '', isHappy]].slice(0, max).forEach(([ok, label, why, now = true], i) => {
     const li = document.createElement('li'), part = (tag, words) => li.append(Object.assign(document.createElement(tag), { textContent: words }), ' ');
-    part('b', ok ? '★' : '☆'); part('span', label); if (!ok && why) part('small', why); li.className = ok ? 'yes' : ''; list.append(li);
+    part('b', ok ? '★' : '☆'); part('span', label); if (!ok && why) part('small', why); if (ok && !now) part('small', t('had')); li.className = ok ? 'yes' + (now ? '' : ' had') : ''; list.append(li);
     pop(li.children[0], 250 + i * 260); if (ok) setTimeout(() => { if (screen === 'end') cue.star(i); }, 250 + i * 260);
   });
+  if (max > 2 && (left.includes('Moves') || left.includes('Happy')) && !oneWay(room)) list.append(Object.assign(document.createElement('li'), { textContent: t('twoWays') }));
   if (won && game.page >= 0 && !held && game.told) list.append(Object.assign(document.createElement('li'), { textContent: '📄 ' + t('pageLeft') }));
   $('pageCard').hidden = !held;
   if (held) {
@@ -578,9 +635,12 @@ function finish(g, st, ended = false) {
     + (first ? ' · ' + t('firstWin', { stars: t.count('stars', first.s), moves: t.count('moves', first.m) }) : ''));
   text('prizes', news.join(' · '));
   // One press leads on: the next room of the house, from the daily and a friend's room too. A new part of the house is called by its name.
-  const next = !walk && (game.mode === 'rooms' ? following() : game.mode === 'build' ? null : nextUp()), leads = next && t(next[0] === game.c ? 'next' : 'nextIn', { name: `${t('chapter' + next[0])} ${next[1] + 1}` });
+  const next = !walk && (game.mode === 'rooms' ? following() : game.mode === 'build' ? null : nextUp()), hall = game.mode === 'rooms' && game.c === 0 && toHall(), leads = next && hall ? t('toHall') : next && t(next[0] === game.c ? 'next' : 'nextIn', { name: `${t('chapter' + next[0])} ${next[1] + 1}` });
   text('forward', next ? leads : t(walk ? 'walkAgain' : 'menu')); $('forward').onclick = next ? () => playRoom(...next) : walk ? startWalk : menu;
-  text('again', t('again')); $('again').onclick = () => again(); $('again').hidden = !!walk; $('endMenu').hidden = !next && !walk;
+  const more = hall && (firstLeft(0, game.i) || firstLeft(0)); text('forward2', t('moreBeds')); $('forward2').hidden = !more; $('forward2').onclick = () => playRoom(...more);
+  // The replay names the first thing that is left in this room, and the room opens with it.
+  const [dare] = left, about = { n: room.par, h: trustOf(room) };
+  text('again', dare ? t('dare' + dare, about) : t('playAgain')); $('again').onclick = () => again(false, dare ? t(dare === 'Happy' && needs(room) ? 'dareHappyWant' : `dare${dare}Say`, about) : ''); $('again').hidden = !!walk; $('endMenu').hidden = !next && !walk;
   dayCard.show(won && game.mode === 'daily');
   tomorrow('#tomorrow', { on: game.mode === 'daily', zone: 'utc', day: game.day, lang });
   show('end'); endedAt = performance.now();
@@ -591,13 +651,14 @@ function finish(g, st, ended = false) {
 let endedAt = 0;
 function following() {
   const { c, i } = game;
-  if (i + 1 < chapters[c].length) return [c, i + 1];
-  if (c + 1 < chapters.length && isOpen(c + 1)) return [c + 1, 0];
+  if (c === 0 && toHall()) return [1, 0];
+  const on = firstLeft(c, i); if (on) return on;
+  if (c + 1 < chapters.length && isOpen(c + 1) && firstLeft(c + 1)) return firstLeft(c + 1);
   const [d, j] = nextUp(); return data.rooms[chapters[d][j].id] ? null : [d, j];      // rooms left behind; none: the house is done
 }
-// sure: Restart after the last move, where a hint that was offered stays offered.
-function again(offer = false) { const g = game; begin({ mode: g.mode, room: g.room, id: g.id, c: g.c, i: g.i, day: g.day, look: g.look, label: g.label, tip: g.tip });
-  if (offer && often()) { game.offer = true; say(t(helpLine()), 'tip'); draw(true); } }
+// same: Restart after the last move. It is still the same try: a move that was shown still costs the star, and an offered hint stays offered.
+function again(same = false, intro = '') { const g = game; begin({ mode: g.mode, room: g.room, id: g.id, c: g.c, i: g.i, day: g.day, look: g.look, label: g.label, tip: g.tip, intro, ...(same ? { hinted: g.hinted } : {}) });
+  if (same) { game.offer = often(); say(startLine() || t('goalRoom'), 'tip'); draw(true); } }
 $('endMenu').onclick = menu;
 const dayCard = dayShare($('shareDay'), () => {
   const d = data.days[game?.day]; if (!d) return '';
@@ -631,27 +692,30 @@ $('spreadBack').onclick = () => { if (spread > 0) { spread--; drawDiary(); } };
 $('spreadNext').onclick = () => { if (spread < chapters.length) { spread++; drawDiary(); } };
 function drawDiary() {
   const all = shelf(chapters, data.pages), end = spread === chapters.length, missing = all.reduce((n, s) => n + s.all - s.got, 0), { got = 0, all: of = 0, left = [] } = all[spread] || {};
+  const whole = !missing || data.medals.includes('diary');      // new papers may come to the house later: the last page stays open for whoever had it
   off($('spreadBack'), spread === 0); $('spreadBack').setAttribute('aria-label', t('pagePrev')); off($('spreadNext'), end); $('spreadNext').setAttribute('aria-label', t('pageNext'));
   text('spreadName', end ? t('lastPage') : `${t('chapter' + spread)} · ${got}/${of}`);
-  text('spreadArt', end ? (missing ? '' : '🌌') : got === of ? ART[spread] : '');
-  const lines = end ? (missing ? [] : t('pageEnd')) : t('page' + spread).slice(0, got);
+  text('spreadArt', end ? (whole ? '🌌' : '') : got === of ? ART[spread] : '');
+  const lines = end ? (whole ? t('pageEnd') : []) : t('page' + spread).slice(0, got);
   $('spread').replaceChildren(...lines.map(line => Object.assign(document.createElement('p'), { textContent: line })));
-  text('spreadSay', end ? (missing ? t.count('pagesToGo', missing) : '') : !left.length ? '' : isOpen(spread) ? t('pagesIn') : t('pagesShut'));
+  text('spreadSay', end ? (whole ? '' : t.count('pagesToGo', missing)) : !left.length ? '' : isOpen(spread) ? t('pagesIn') : t('pagesShut'));
   $('spreadRooms').replaceChildren(...(end || !isOpen(spread) ? [] : left).map(i => {
     const b = document.createElement('button'), c = spread; b.textContent = t('roomN', { n: i + 1 }); b.onclick = () => playRoom(c, i); return b;
   }));
 }
 
 // ---- options ----
+// The early word is turned off: what it said is taken away too.
+function hush() { game.lost = null; for (const s of game.trail) s.lost = s.told = false; if (!game.ask) say(''); }
 function drawOptions() {
-  apply(); music.draw(); $('quit').hidden = from !== 'game'; text('quit', t(game?.mode === 'walk' ? 'endWalk' : 'leave')); $('keepWalk').hidden = from !== 'game' || game?.mode !== 'walk';
+  armed = null; apply(); music.draw(); $('quit').hidden = from !== 'game'; text('quit', t(game?.mode === 'walk' ? 'endWalk' : 'leave')); $('keepWalk').hidden = from !== 'game' || game?.mode !== 'walk';
   const box = $('prefs'); box.replaceChildren();
   for (const [id, values] of [['peek', ['on', 'off']], ['ask', ['on', 'off']], ['stuck', ['on', 'off']], ['motion', ['full', 'still']], ['sound', ['on', 'off']]]) {
     const row = document.createElement('div'), label = document.createElement('span'); label.textContent = t('set_' + id) + ':'; row.append(label);
     for (const v of values) {
       const b = document.createElement('button'); b.textContent = t(v); b.setAttribute('aria-pressed', String(set.get(id) === v));
       if (set.get(id) === v) b.classList.add('primary');
-      b.onclick = () => { set.set(id, v); if (view) view.still = !moving(); if (moving()) delete document.body.dataset.still; else document.body.dataset.still = '1'; keepFocus(['prefs'], drawOptions); if (from === 'game') draw(true); };
+      b.onclick = () => { set.set(id, v); if (view) view.still = !moving(); if (moving()) delete document.body.dataset.still; else document.body.dataset.still = '1'; keepFocus(['prefs'], drawOptions); if (from === 'game') { if (id === 'stuck' && v === 'off' && !cur().out) hush(); draw(true); } };
       row.append(b);
     }
     box.append(row);
@@ -659,8 +723,10 @@ function drawOptions() {
 }
 
 // ---- build a room ----
-const PIECES = [['.', '·'], ['#', '■'], ['K', '🧒', 'you'], ['S', '👤', 'shade'], ['D', '🚪'], ['d', '🌑'], ['w', '🦋'], ['*', '☀️'], ['A', '🔴'], ['a', '💡'], ['g', '🚧'], ['p', '🔵'], ['m', '🪞'], ['1', '1'], ['2', '2'], ['3', '3']];
-const pieceName = c => PIECES.find(p => p[0] === c)[2] || NAME[c];
+const PIECES = '.#KSDdw*Aagpm123', SIGN = { moth: 'w', gem: 'v', lamp: 'a', gate: 'g', beam: '1', mirror: 'm' };
+const pieceName = c => ({ K: 'you', S: 'shade' }[c] || NAME[c]);
+// A piece as a small picture in the colours of the board. The pictures are in style.css, one for each letter.
+function icon(c) { const el = document.createElement('i'); el.className = 'ic'; el.setAttribute('data-p', c); el.setAttribute('aria-hidden', 'true'); return el; }
 const FIRST = 22;
 let plot = null, piece = '#', good = '', goodMoves = 0;
 function edited(change) { change(); good = ''; data.draft = plotText(plot); persist(true); keepFocus(['palette', 'plot', 'sizes'], drawBuild); }
@@ -668,8 +734,8 @@ function drawBuild() {
   apply();
   plot ||= (data.draft && plotFrom(data.draft)) || plotFrom(SAMPLE);
   const pal = $('palette'); pal.replaceChildren();
-  for (const [c, icon] of PIECES) {
-    const b = document.createElement('button'); b.textContent = icon; b.setAttribute('aria-pressed', String(piece === c)); b.setAttribute('aria-label', named(pieceName(c)));
+  for (const c of PIECES) {
+    const b = document.createElement('button'); b.append(icon(c)); b.setAttribute('aria-pressed', String(piece === c)); b.setAttribute('aria-label', named(pieceName(c)));
     b.onclick = () => { piece = c; keepFocus(['palette'], drawBuild); }; pal.append(b);
   }
   // The first visit has one thing to do: a wall on this square makes the sample room longer, and Test then says so.
@@ -679,8 +745,7 @@ function drawBuild() {
   text('pieceSay', t('p_' + pieceName(piece)));
   const el = $('plot'); el.replaceChildren(); el.style.gridTemplateColumns = `repeat(${plot.w}, 1fr)`;
   cells(plot).forEach((c, i) => {
-    const b = document.createElement('button'); b.textContent = c === '.' || c === '#' ? '' : PIECES.find(p => p[0] === c)[1];
-    b.className = c === '#' ? 'wall' : '*a123'.includes(c) ? 'light' : first && i === FIRST ? 'glow' : ''; b.setAttribute('aria-label', t('srCell', { r: (i / plot.w | 0) + 1, c: i % plot.w + 1, name: named(pieceName(c)) }));
+    const b = document.createElement('button'); b.append(icon(c)); b.className = first && i === FIRST && c === '.' ? 'glow' : ''; b.setAttribute('aria-label', t('srCell', { r: (i / plot.w | 0) + 1, c: i % plot.w + 1, name: named(pieceName(c)) }));
     b.onclick = () => edited(() => paint(plot, i, piece));
     el.append(b);
   });
@@ -704,7 +769,7 @@ $('test').onclick = () => {
     if (good && good !== SAMPLE && !data.made) { pull(); data.made = 1; news = prizes(); persist(); }
     rec?.event('build', { ok: !!good, n: hit.room?.best || 0, size: plot.w * plot.h, capped: hit.capped });
     drawBuild();
-    text('buildSay', [need ? t('buildNeed') : good ? t.count('buildOk', hit.room.best) : t(hit.capped ? 'buildBig' : 'buildNo'), ...news].join(' · '));
+    text('buildSay', [need ? t('buildNeed') : good ? t.count('buildOk', hit.room.best) : hit.capped ? t('buildBig') : `${t('buildNo')} ${t(whyNone(textOf))}`, ...news].join(' · '));
   }, 30);
 };
 $('buildPlay').onclick = () => { if (good) playMade(good, 'build'); };
@@ -722,6 +787,8 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 addEventListener('resize', () => { view?.fit(); });
+// The board gives way to the bar of a lost room and to a second line of marks.
+if (globalThis.ResizeObserver) new ResizeObserver(() => { if (screen === 'game') view?.fit(); }).observe($('board'));
 menu();
 const friend = query.get('room');
 if (friend !== null) {

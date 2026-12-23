@@ -33,7 +33,7 @@ export function blind(room, model = blindStep) {
   return { won: st.out === 'won', moves: st.t, st, path };
 }
 
-// Knows one more thing: light stops her like a wall. Nothing of trust, patience, her plans or "Your turn".
+// Knows one more thing: light stops her like a wall. Nothing of trust, patience, her plans or "Shade goes".
 function lightStep(room, st, act) {
   const nx = blindStep(room, st, act);
   if (nx.s === st.s || !lit(room, nx.s, nx.lamps, nx.t)) return nx;
@@ -41,7 +41,7 @@ function lightStep(room, st, act) {
 }
 export const lightOnly = room => blind(room, lightStep);
 
-// The shortest way out for a player who never presses "Your turn". capped: not known.
+// The shortest way out for a player who never presses "Shade goes". capped: not known.
 export const noTurn = room => solve(room, start(room), (r, st, act) => step(r, st, act === GO ? WAIT : act));
 
 // Careless: any button.
@@ -76,6 +76,8 @@ export const IDEAS = {
   sheStops: (a, b, act) => act < 4 && b.last.kidMoved && b.last.asked === 'stay' && b.s === a.s,
   turn: (a, b, act) => act === GO && b.last.action === 'wish',
   own: (a, b, act) => act !== GO && b.last.action === 'wish' && !b.last.pushed,      // she wanders to her plan
+  out: (a, b, act) => IDEAS.own(a, b, act) && a.pat === 0,                             // her patience has run out, so she goes there herself
+  early: (a, b, act) => IDEAS.own(a, b, act) && a.pat === 1 && a.bond === 1,        // stubborn: she goes one step sooner than a careful one
   flee: (a, b) => b.last.action === 'shade', plan: (a, b) => b.done !== a.done, sulk: (a, b) => b.bond === 0,
   lamp: (a, b) => b.lamps !== a.lamps, gate: (a, b) => b.gate !== a.gate, mirror: (a, b) => b.mir !== a.mir,
 };

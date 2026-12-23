@@ -9,12 +9,12 @@ import * as T from '../kitchen/vendor/r187/three.module.js';
 import { follow } from '../kit/feel.js';
 import { lit } from './sim.js';
 import { LOOKS, PIECE } from './looks.js';
-import { Pile, block, mat, glow, disc, mix, picture, softDot, kidModel, shadeModel, tieModel, dustModel, windowModel, furnish, floorTile, backdrop, face, MOODS } from './models.js';
+import { Pile, block, mat, glow, disc, mix, shade, picture, softDot, kidModel, shadeModel, doorModel, stayModel, tieModel, dustModel, windowModel, furnish, floorTile, backdrop, face, MOODS } from './models.js';
 import { titleScene } from './title.js';
 
-const C = { ...PIECE, hole: 0x0b0820, eye: 0xffffff, ink: 0x8a7fb8, no: 0xff5c7a };
-const STEP = [[0, -1], [1, 0], [0, 1], [-1, 0]], KID_Z = .17, SHE_Z = .3, NAP = 14;
-const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const C = { ...PIECE, ink: 0x8a7fb8, no: 0xff5c7a };
+const STEP = [[0, -1], [1, 0], [0, 1], [-1, 0]], KID_Z = .2, SHE_Z = .4, KID = .88, SHE = .79, NAP = 14, SIN = .9, PITCH = Math.asin(SIN);      // the camera looks from high up, so a thing that stands hides little behind it
+const white = new T.Color(0xffffff), ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const erf = x => Math.tanh(1.2 * x);      // near enough for a soft edge
 const LAMPS = ['*', 'a', 'b', '1', '2', '3'];
 
@@ -24,26 +24,24 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
   const scene = new T.Scene(), camera = new T.OrthographicCamera(-4, 4, 4, -4, .1, 80), dot = softDot();
   scene.add(new T.HemisphereLight(0xe4e6ff, 0x5a4a9a, 2.1));
   const moon = new T.DirectionalLight(0xdfe6ff, 1.7); moon.position.set(-4, 8, 5); scene.add(moon);
-  let room, root, parts, state, menu = null, time = 0, still = false, hat = 'none', page = -1, held = false, pitch = 1, warned = [];
-  let kid, she, opened = 0, bump = 0, away = [0, 0], act = { name: '', t: 0, dir: [0, 0] }, oops = 0, mood, aside = 0, cheer = 0;
+  let room, root, parts, state, menu = null, titles = null, time = 0, still = false, hat = 'none', page = -1, held = false;
+  let kid, she, opened = 0, bump = 0, away = [0, 0], act = { name: '', t: 0, dir: [0, 0] }, oops = 0, mood, aside = 0, spent = 0;
 
   function fit() {
     const w = canvas.clientWidth || 360, h = canvas.clientHeight || 360;
     renderer.setSize(w, h, false);
     if (menu) menu.fit(w, h);
     if (!room) return;
-    // Look from as high as the room needs to fill the picture. The squares stand near the bottom; the wall takes what is left on top.
-    const wide = room.w + .5, top = 1.15, low = .42, aspect = w / h;
-    const sin = Math.min(.88, Math.max(.78, (wide / aspect - top - low) / room.h)); pitch = Math.asin(sin);
-    const half = Math.max(wide / aspect, room.h * sin + top + low) / 2, spare = half * 2 - room.h * sin - top - low;
+    // The squares stand in the middle, with a little more room above them for the wall.
+    const wide = room.w + .5, top = .62, low = .3, aspect = w / h, half = Math.max(wide / aspect, room.h * SIN + top + low) / 2, spare = half * 2 - room.h * SIN - top - low;
     camera.left = -half * aspect; camera.right = half * aspect; camera.top = half; camera.bottom = -half;
-    const cz = room.h / 2 - (half - low - spare * .3) / sin;
-    camera.position.set(0, 20 * sin, cz + 20 * Math.cos(pitch)); camera.lookAt(0, 0, cz);
+    const cz = room.h / 2 - (half - low - spare * .5) / SIN;
+    camera.position.set(0, 20 * SIN, cz + 20 * Math.cos(PITCH)); camera.lookAt(0, 0, cz); camera.updateMatrixWorld();
     camera.updateProjectionMatrix();
     if (parts.flames) parts.flames.material.size = h / half / 2 * .8 * Math.min(2, globalThis.devicePixelRatio || 1);
     // The window fills the wall that shows.
-    const wall = (top + spare * .7) / Math.cos(pitch), size = Math.max(.85, Math.min(2.3, (wall - 1.15) * .5, room.w * .5, room.door < room.w ? 1.15 : 9));
-    parts.window.scale.set(size, size * 1.4, size); parts.window.position.y = 1.02 + size * .16;
+    const wall = (top + spare * .5) / Math.cos(PITCH), size = Math.max(.7, Math.min(1, (wall - .7) * .45));
+    parts.window.scale.set(size, size * 2, size); parts.window.position.y = .5 + size * .22;
   }
   const px = i => i % room.w - (room.w - 1) / 2, pz = i => (i / room.w | 0) - (room.h - 1) / 2, at = i => [px(i), pz(i)];
 
@@ -78,7 +76,7 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
   function pool(cells, cold, spots = cells) {
     const w = room.w + 1, h = room.h + 1, blur = (u, v, s) => { let f = 0; for (const [x, z] of cells) { const a = u - x, b = v - z; if (Math.abs(a) < 1.6 && Math.abs(b) < 1.6) f += (erf((a + .5) / s) - erf((a - .5) / s)) * (erf((b + .5) / s) - erf((b - .5) / s)) / 4; } return f; };
     const tex = picture(w * NAP, h * NAP, (a, b) => {
-      const u = (a - .5) * w, v = (.5 - b) * h, f = ease((blur(u, v, .2) - .22) / .42), core = Math.min(1, blur(u, v, .55) * 1.15), out = blur(u, v, .5) ** 1.6 * .22, by = Math.exp(-Math.min(...spots.map(([x, z]) => Math.hypot(u - x, v - z))) * 1.5), k = f * (.4 + .3 * core + .38 * by) + out * (1 - f);
+      const u = (a - .5) * w, v = (.5 - b) * h, f = ease((blur(u, v, .14) - .36) / .28), core = Math.min(1, blur(u, v, .55) * 1.15), out = blur(u, v, .5) ** 1.6 * .1, by = Math.exp(-Math.min(...spots.map(([x, z]) => Math.hypot(u - x, v - z))) * 1.5), k = f * (.4 + .3 * core + .38 * by) + out * (1 - f);
       return [k, k * (cold ? .7 : .55 + .12 * core * f + .2 * by), k * (cold ? .4 : .1 + .1 * core * f + .38 * by * by), f * (.42 + .3 * core)];
     });
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor }));
@@ -101,6 +99,15 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
     });
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = .006; m.renderOrder = 1; return m;
   }
+  // The border of every square, over the light: how many squares there are is to be seen at a glance.
+  function grid(hex) {
+    const p = new Pile(), seen = new Set(), t = .05;
+    for (let i = 0; i < room.g.length; i++) if (room.g[i] !== '#') for (const [a, b] of STEP) {
+      const x = px(i) + a / 2, z = pz(i) + b / 2; if (seen.has(x + ' ' + z)) continue; seen.add(x + ' ' + z);
+      p.add(new T.PlaneGeometry(b ? 1 + t : t, b ? t : 1 + t), hex, x, .011, z, { rx: -Math.PI / 2 });
+    }
+    const m = p.mesh(glow(0xffffff, .95, { depthWrite: false })); m.renderOrder = 3; return m;
+  }
   const corners = (p, x, z, hex, r = .42, l = .16, t = .035) => { for (const a of [-1, 1]) for (const b of [-1, 1]) p.add(block(l, .004, t, .001), hex, x + a * (r - l / 2), .012, z + b * r).add(block(t, .004, l, .001), hex, x + a * r, .012, z + b * (r - l / 2)); return p; };
 
   function clear() {
@@ -109,19 +116,17 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
   }
   // look: which colour set of looks.js. page: the square where a paper lies, or -1.
   function load(next, { look = 0, page: paper = -1 } = {}) {
-    clear(); room = next; state = null; page = paper; menu = null; warned = [];
+    clear(); room = next; state = null; page = paper; menu = null;
     const n = LOOKS[look] ? look : 0, set = LOOKS[n];
     root = new T.Group(); scene.add(root);
-    parts = { lamps: [], dots: [], gates: [], switches: {}, wishes: [], mirrors: [], tall: [], doors: {} };
-    // A standing thing hides the square behind it, so it can fade.
-    const seeThrough = (i, ...meshes) => { for (const m of meshes) m.material.transparent = true; parts.tall.push({ i, meshes }); };
+    parts = { lamps: [], dots: [], gates: [], switches: {}, wishes: [], mirrors: [], doors: {} };
     const solid = new Pile(), floors = [new Pile(), new Pile()], deco = new Pile(), lamps = Object.fromEntries(LAMPS.map(c => [c, []]));      // deco: flat signs on the floor
-    const door = room.door < room.w ? px(room.door) : null, hang = door === null ? -room.w * .06 : door + (door > 0 ? -1 : 1) * 1.3;      // beside a door that stands at the wall
-    backdrop(solid, set, n, room.w, room.h, hang); furnish(solid, room, n, set, at);
+    const hang = -room.w * .06;
+    backdrop(solid, set, n, room.w, room.h, hang); parts.furniture = furnish(solid, room, n, set, at);
     for (let i = 0; i < room.g.length; i++) {
       const c = room.g[i], x = px(i), z = pz(i);
       if (c === '#') continue;
-      floorTile(floors[(i % room.w + (i / room.w | 0)) % 2 ? 0 : 1], set.tile, x, z, i);
+      floorTile(floors[(i % room.w + (i / room.w | 0)) % 2], x, z, (i % room.w + (i / room.w | 0)) % 2 === 0);
       if (lamps[c]) {
         lamps[c].push([x, z]);
         if (c !== '*') corners(deco, x, z, /[ab]/.test(c) ? 0xb0742a : 0xa9803a);
@@ -131,20 +136,9 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
           const glass = disc(.125, glow(0xfff7d6), 18); glass.position.set(x, .034, z); root.add(glass); parts.dots.push({ c, d: glass, glass: true });
         }
       }
-      if (c === 'D') {
-        const slab = new T.Mesh(block(.56, .96, .06, .02).translate(.28, 0, 0), mat(C.slab, { emissive: 0x5a3000 })), hinge = new T.Group(), way = new T.Group(); hinge.position.set(-.28, 0, .03); hinge.add(slab); way.position.set(x, 0, z - .34); way.rotation.x = -.22; way.add(hinge); root.add(way);      // it leans back a little, so it looks like a door from above
-        const knob = new Pile().add(new T.SphereGeometry(.045, 8, 6), 0xfff7d6, .47, .46, .05, { smooth: true }).add(block(.4, .32, .02, .005), 0xc9822a, .28, .1, .03).add(block(.4, .3, .02, .005), 0xffe6a8, .28, .56, .03).add(block(.03, .3, .025, .004), 0xc9822a, .28, .56, .032).mesh(mat(0xffffff)); hinge.add(knob);
-        const frame = new Pile().add(block(.09, 1, .1, .02), C.door, -.335, 0, 0).add(block(.09, 1, .1, .02), C.door, .335, 0, 0).add(block(.84, .1, .14, .03), C.door, 0, .97, 0).mesh(mat(0xffffff)); way.add(frame);
-        const glare = new T.Mesh(new T.PlaneGeometry(.58, .97), glow(0xffe9b0)); glare.position.set(0, .485, -.03); way.add(glare);
-        parts.doors.kid = { hinge }; seeThrough(i, slab, frame, knob, glare);
-        // The mat has the colour of the child: this door is the child's.
-        deco.add(block(.74, .014, .5, .004), 0x1c7d78, x, 0, z + .13).add(block(.66, .018, .42, .004), C.kid, x, 0, z + .13).add(block(.5, .021, .05, .002), 0xd8fff8, x, 0, z + .03).add(block(.5, .021, .05, .002), 0xd8fff8, x, 0, z + .23);
-      }
-      if (c === 'd') {      // hers: a round hole into the dark, in the colour of her rim
-        const hers = new T.Group(); hers.position.set(x, 0, z);
-        const ring = new T.Mesh(new T.RingGeometry(.34, .44, 36), glow(C.ring)), hole = disc(.345, glow(C.hole), 36), swirl = new Pile(); ring.rotation.x = -Math.PI / 2; ring.position.y = .013; hole.position.y = .012;
-        for (const [r, from, k] of [[.29, 0, .55], [.29, Math.PI, .55], [.21, 1.2, .4], [.21, 4.3, .4], [.12, 2.6, .3]]) swirl.add(new T.RingGeometry(r - .02, r + .012, 14, 1, from, 1.7), mix(C.hole, C.ring, k), 0, .016, 0, { rx: -Math.PI / 2 });
-        const turn = swirl.mesh(glow(0xffffff)); hers.add(ring, hole, turn); root.add(hers); parts.doors.hers = hers; parts.doors.swirl = turn;
+      if (c === 'D' || c === 'd') {
+        const d = doorModel(c === 'd'), halo = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), new T.MeshBasicMaterial({ color: c === 'd' ? C.ring : C.kid, map: dot, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+        halo.rotation.x = -Math.PI / 2; halo.position.y = .03; halo.renderOrder = 4; d.add(halo); d.userData.halo = halo; d.position.set(x, 0, z); root.add(d); parts.doors[c === 'd' ? 'hers' : 'kid'] = d;
       }
       if (c === 'w' || c === 'v') { const w = wishModel(c === 'v'); w.position.set(x, 0, z + .1); root.add(w); parts.wishes[room.wishes.indexOf(i)] = w; }
       if (c === 'A' || c === 'B') {
@@ -174,16 +168,17 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(flames.flatMap(([x, z]) => [x - .33, .2, z - .33]), 3));
       parts.flames = new T.Points(g, new T.PointsMaterial({ color: 0xffb050, map: dot, transparent: true, opacity: .6, blending: T.AdditiveBlending, depthWrite: false, depthTest: false, sizeAttenuation: false })); parts.flames.renderOrder = 9; root.add(burning.mesh(glow(0xffffff)), parts.flames);
     }
-    root.add(solid.mesh(mat(0xffffff)), deco.mesh(mat(0xffffff, { emissive: 0x1a1430 })), contact());
+    root.add(parts.solid = solid.mesh(mat(0xffffff)), grid(shade(set.floor[0], .3)), deco.mesh(mat(0xffffff, { emissive: 0x1a1430 })), contact());
     for (const c of LAMPS) if (lamps[c].length) { const floor = pool(lamps[c], /[123]/.test(c), c === '*' ? flames.map(([x, z]) => [x - .2, z - .2]) : lamps[c]); root.add(floor); parts.lamps.push({ c, floor, level: -1 }); }
     parts.window = windowModel(set, set.night, dot); parts.window.position.set(hang, 1, -room.h / 2 - .06); root.add(parts.window);
     parts.dust = dustModel(dot); parts.dust.material.size = 6 * Math.min(2, globalThis.devicePixelRatio || 1); root.add(parts.dust);
     if (page >= 0) { parts.paper = paperModel(); parts.paper.position.set(px(page), .22, pz(page)); root.add(parts.paper); }
-    parts.kid = kidModel(); parts.kid.scale.setScalar(.98); parts.shade = shadeModel(); parts.tie = tieModel();
+    parts.kid = kidModel(); parts.shade = shadeModel(); parts.tie = tieModel();
     // The dark under her feet; the child has none.
     parts.ink = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0x05020f, map: dot, transparent: true, depthWrite: false })); parts.ink.rotation.x = -Math.PI / 2; parts.ink.renderOrder = 3;
     root.add(parts.tie, parts.ink, parts.shade, parts.kid);
     // The square the child stands on: the head reaches into the row above, the ring does not.
+    parts.stay = stayModel(); parts.stay.rotation.x = -PITCH; root.add(parts.stay);
     parts.feet = new T.Mesh(new T.RingGeometry(.36, .4, 40), glow(0xffffff, .85)); parts.feet.rotation.x = -Math.PI / 2; parts.feet.renderOrder = 3; root.add(parts.feet);
     // Hint's first press lights up to two squares.
     parts.marks = [0, 1].map(() => { const m = new T.Mesh(new T.RingGeometry(.36, .49, 4), glow(0xff4df0, .95)); m.rotation.set(-Math.PI / 2, 0, Math.PI / 4); m.position.y = .05; m.renderOrder = 5; m.visible = false; root.add(m); return m; });
@@ -193,36 +188,31 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
       const edge = corners(new Pile(), 0, 0, C.no, .43, .24, .06).mesh(glow(0xffffff, .95)); edge.renderOrder = 5; g.add(top, edge); g.position.y = .02; g.visible = false; root.add(g); return g;
     });
     kid = { from: [0, 0], to: [0, 0], x: 0, z: 0, t: 1, dur: .2, yaw: 0 }; she = { from: [0, 0], to: [0, 0], x: 0, z: 0, t: 1, dur: .3, wait: 0 };
-    opened = bump = oops = aside = cheer = 0; act = { name: '', t: 0, dir: [0, 0] }; mood = null;
+    opened = bump = oops = aside = spent = 0; act = { name: '', t: 0, dir: [0, 0] }; mood = null;
     fit();
   }
 
-  // Is there something to see on the square behind a door? The child counts: the ring is under the feet.
-  function hides(i) {
-    const j = i - room.w, c = j < 0 ? '#' : room.g[j];
-    return j >= 0 && (j === page && !held || state.s === j || state.k === j || (c === 'w' || c === 'v' ? !(state.done >> room.wishes.indexOf(j) & 1) : !'#.KS'.includes(c)));
-  }
   const go = (who, to, dur, wait = 0) => { if (who.to[0] === to[0] && who.to[1] === to[1]) return; Object.assign(who, { from: [who.x, who.z], to, t: 0, dur, wait }); };
   const put = (who, to) => Object.assign(who, { from: to, to, x: to[0], z: to[1], t: 1, wait: 0 });
-  function react(name, dir = [0, 0]) { if (name === 'oops') oops = .7; else act = { name, t: 0, dir }; }
+  function react(name, dir = [0, 0]) { if (name === 'oops') oops = still ? 0 : .7; else act = { name, t: 0, dir }; }
   // has: she picked the paper up in this run.
   function show(st, snap, has = false) {
     if (!room) return;
     if (menu) { menu = null; fit(); }
     const first = !state, was = state, fresh = st !== state && !snap && !first;
     state = st; held = has;
-    for (const { i, meshes } of parts.tall) { const thin = hides(i); for (const m of meshes) { m.material.opacity = thin ? .3 : 1; m.material.depthWrite = !thin; } }
+    if (still) act.name = '';      // in stillness a face is held until the next thing happens
     if (snap || first) { put(kid, at(st.k)); put(she, at(st.s)); bump = oops = 0; act.name = ''; }
     if (!fresh) return;
     const l = st.last, dir = l?.act < 4 ? STEP[l.act] : [0, 0], hers = st.mir || was.mir ? [-dir[0], dir[1]] : dir;
     if (l?.act < 4) kid.yaw = Math.atan2(dir[0], dir[1]);
     go(kid, at(st.k), .19); go(she, at(st.s), .27, l?.kidMoved ? .09 : 0);      // she copies a beat later
     if (l?.act < 4 && !l.kidMoved) { bump = .3; away = dir; }
-    if (l?.pushed || l?.verdict === 'refused') { react('refuse', hers); oops = .7; }
+    if (l?.pushed || l?.verdict === 'refused') { react('refuse', hers); react('oops'); }
     else if (l?.verdict === 'modified') react('refuse');
     else if (l?.action === 'wish') react('own');
     if (l?.got >= 0) { react('joy'); parts.dust.userData.burst(px(st.s), .5, pz(st.s), room.g[st.s] === 'v' ? C.gem : C.moth, 16); }
-    if (st.out === 'won') { react('joy'); cheer = 1; }
+    if (st.out === 'won') react('joy');
   }
 
   const place3 = (list, cells) => list?.forEach((m, n) => { m.visible = n < cells.length; if (m.visible) { m.position.x = px(cells[n]); m.position.z = pz(cells[n]); } });
@@ -239,16 +229,16 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
 
   function moveKid(dt) {
     const m = parts.kid, u = m.userData, t = walk(kid, dt), hop = Math.sin(t * Math.PI), going = t < 1;
-    bump = Math.max(0, bump - dt); oops = Math.max(0, oops - dt); cheer = opened;
+    bump = Math.max(0, bump - dt); oops = Math.max(0, oops - dt);
     const push = still ? 0 : Math.sin(bump / .3 * Math.PI) * .2, leave = ease(opened * 1.6 - .5);
-    m.position.set(kid.x + away[0] * push - aside * .2, still ? 0 : hop * .16, kid.z + KID_Z + away[1] * push - leave * .5);
+    m.position.set(kid.x + away[0] * push - aside * .2, still ? 0 : hop * .16, kid.z + KID_Z + away[1] * push - leave * .3);
     const land = still || going ? 0 : Math.max(0, 1 - (kid.rest = (kid.rest ?? 1) + dt) / .16); if (going) kid.rest = 0;
-    const breathe = still ? 0 : Math.sin(time * 2.4) * .012, tall = 1 + hop * .1 - Math.sin(land * Math.PI) * .13 + breathe, size = .98 * (1 - leave * .45);
+    const breathe = still ? 0 : Math.sin(time * 2.4) * .012, tall = 1 + hop * .1 - Math.sin(land * Math.PI) * .13 + breathe, size = KID * (1 - leave * .8);
     m.scale.set(size * (2 - tall), size * tall, size * (2 - tall)); m.visible = opened < .97;
     // The child turns to where the step goes, then half back to you, with an eye on her.
     const look = Math.max(-.55, Math.min(.55, (she.x - kid.x) * .22)), face = leave > 0 ? Math.PI : going || bump ? kid.yaw * .8 : look;
     let d = face - u.turn.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); u.turn.rotation.y += still ? d : d * (1 - Math.exp(-14 * dt));
-    u.head.rotation.set(oops ? .12 : -.06, still || !oops ? 0 : Math.sin(time * 20) * .1, still ? 0 : Math.sin(time * 1.3) * .03);
+    u.head.rotation.set(oops ? .12 : -.06 + spent * .5, still || !oops ? 0 : Math.sin(time * 20) * .1, still ? 0 : Math.sin(time * 1.3) * .03);
     u.legs.forEach((l, n) => { l.rotation.x = still || !going ? 0 : Math.sin(t * Math.PI * 2 + n * Math.PI) * .75; });
     u.arms.forEach((a, n) => { const s = n ? 1 : -1; a.rotation.z = s * (.35 + hop * .5 + (opened && leave < .6 ? 2.1 * Math.min(1, opened * 5) : 0) + (oops ? .7 : 0)); a.rotation.x = still || !going ? 0 : Math.sin(t * Math.PI * 2 + n * Math.PI + Math.PI) * .7; });
     const warm = lit(room, state.k, state.lamps, state.t) ? 1 : 0; kid.warm = near(kid.warm ?? warm, warm, dt); u.skin.emissive.setRGB(.2 * kid.warm, .1 * kid.warm, .01 * kid.warm);
@@ -259,25 +249,29 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
     const m = parts.shade, u = m.userData, t = walk(she, dt), going = t < 1 && !(she.wait > 0), goal = MOODS[state.bond];
     mood ??= { ...goal, arms: [...goal.arms] };
     for (const k of ['lid', 'brow', 'tall', 'lean', 'sway']) mood[k] = near(mood[k], goal[k], dt);
-    act.t += dt; const lasts = { refuse: .85, joy: .9, sulk: 1.2, own: .5, wave: 1.4, look: 1 }[act.name] || 0; if (act.t > lasts) act.name = '';
-    const on = act.name ? Math.sin(Math.min(1, act.t / lasts) * Math.PI) : 0, no = act.name === 'refuse' ? Math.min(1, on * 1.7) : 0, joy = act.name === 'joy' ? on : 0, own = act.name === 'own' ? on : 0, wave = act.name === 'wave' ? on : 0, sulk = act.name === 'sulk' ? on : 0;
-    const wig = still ? 0 : 1, sink = ease(opened * 1.5 - .5);
+    act.t += dt; const lasts = still ? Infinity : { refuse: .85, joy: .9, sulk: 1.2, own: .5, wave: 1.4, look: 1 }[act.name] || 0; if (act.t > lasts) act.name = '';
+    const on = !act.name ? 0 : still ? .6 : Math.sin(Math.min(1, act.t / lasts) * Math.PI), no = act.name === 'refuse' ? Math.min(1, on * 1.7) : 0, joy = act.name === 'joy' ? on : 0, own = act.name === 'own' ? on : 0, wave = act.name === 'wave' ? on : 0, sulk = act.name === 'sulk' ? on : 0;
+    spent = near(spent, state.out === 'lost' ? 1 : 0, dt, 5);      // no moves left: she sinks down where she stands, her head to one side and her eyes shut
+    const wig = still ? 0 : 1, big = SHE, sink = ease(opened * 1.5 - .5);
     // On the way she lies down on the floor and stretches; then she stands up again.
     const down = going ? Math.sin(Math.min(1, t * 1.15) * Math.PI) ** .6 : 0, dx = Math.abs(she.to[0] - she.from[0]), dz = Math.abs(she.to[1] - she.from[1]), far = Math.min(1, dx + dz);
     m.position.set(she.x + aside * .22 - act.dir[0] * no * .15 * wig, .03 + Math.abs(Math.sin(act.t * 9)) * joy * .22 * wig, she.z + SHE_Z - act.dir[1] * no * .12 * wig - sink * .18);
-    u.stand.rotation.x = -(pitch * .7 + (Math.PI / 2 - pitch * .7 - .03) * Math.max(down, sink * .9));
+    u.stand.rotation.x = -(PITCH * .7 + (Math.PI / 2 - PITCH * .7 - .03) * Math.max(down, sink * .9));
     const breathe = wig * Math.sin(time * 2.1) * .018 * mood.sway, tall = (mood.tall + breathe) * (1 - no * .24 - sulk * .2 + joy * .1 + down * .3 * far * (dz > dx ? 1 : .1)) * (1 - sink * .85), broad = (1.04 - breathe) * (1 + no * .1 + down * .4 * far * (dx > dz ? 1 : 0)) * (1 - sink * .75) * (state.mir ? -1 : 1);
-    u.up.scale.set(broad * .97, tall * .92, 1);
+    u.up.scale.set(broad * big * (1 + spent * .16), tall * big * (1 - spent * .42), 1);
     u.up.rotation.z = mood.lean * (she.x > kid.x ? -1 : 1) + wig * (Math.sin(time * 1.5) * .025 * mood.sway + joy * Math.sin(act.t * 14) * .14);
     // No: the head goes from side to side. The face goes further than the head, so a flat head seems to turn.
     const side = still ? 0 : no * Math.sin(act.t * 21) * .05, wish = left(), aim = own || (state.pat < 2 && wish) ? wish : [kid.x, kid.z], gx = aim ? aim[0] - she.x : 0, gz = aim ? aim[1] - she.z : 0, gl = Math.hypot(gx, gz) || 1, shy = state.bond === 0 ? -1 : 1;
-    u.head.position.x = side; u.head.rotation.z = -side * 1.6 + wig * Math.sin(time * 1.1) * .03;
+    u.head.position.x = side; u.head.rotation.z = -side * 1.6 + spent * .38 + wig * Math.sin(time * 1.1) * .03;
     const lx = near(u.pupil.position.x, gx / gl * .03 * shy * (state.mir ? -1 : 1) + side * .6, dt, 12), ly = near(u.pupil.position.y, -gz / gl * .028 * shy, dt, 12); u.pupil.position.set(lx, ly, .006); u.eye.position.x = side * .7;
-    const blink = wig && time % 3.7 > 3.58 ? .12 : 1, open = no ? 1.12 : joy ? .55 : 1; u.eye.scale.y = u.pupil.scale.y = blink * open;
+    const blink = spent > .5 || wig && time % 3.7 > 3.58 ? .12 : 1, open = no ? 1.12 : joy ? .55 : 1; u.eye.scale.y = u.pupil.scale.y = blink * open;
     u.lids.forEach((l, n) => { const s = n ? 1 : -1; l.position.y = mood.lid + (no ? -.02 : 0) + (joy ? .1 : 0); l.position.x = s * .1 + side * .7; l.rotation.z = s * (no ? .45 : mood.brow); });
     u.arms.forEach((a, n) => { const s = n ? 1 : -1; a.rotation.z = near(a.rotation.z, no ? s * -.9 : joy ? s * 2.5 : wave && n ? 2.4 + Math.sin(act.t * 16) * .35 * wig : goal.arms[n] + wig * Math.sin(time * 1.8 + n * 2) * .06 * mood.sway + s * down * 1.1, dt, 18); });
     face(m, act.name === 'refuse' ? 0 : joy ? 3 : state.bond, hat); m.visible = sink < .98;
     parts.ink.position.set(m.position.x, .021, she.z + SHE_Z - .06); parts.ink.scale.set(1.15 * (1 - sink), .62 * (1 - sink), 1);
+    // She will not follow: she sulks, or she was told to wait, or she said no, also to a press that only asked.
+    const l = state.last; parts.stay.visible = !going && !state.out && (state.bond === 0 || act.name === 'refuse' || !!l && l.act !== 5 && state.s === l.from && (l.act === 4 || l.verdict === 'refused'));
+    parts.stay.position.set(m.position.x + (she.x > 0 ? -.3 : .3), .04, she.z + SHE_Z - .02);
     // The stretch between them: firm when she trusts, a thin loose thread when she sulks.
     const near2 = Math.hypot(she.x - kid.x, she.z - kid.z), tie = parts.tie, slack = [.34, .22, .12, .05][state.bond]; tie.visible = near2 > .35 && opened < .4;
     if (tie.visible) { tie.userData.pull(parts.kid.position.x, kid.z + KID_Z + .03, m.position.x, she.z + SHE_Z, (slack + wig * Math.sin(time * 1.4) * .04) * Math.min(1, near2 / 2), [.5, .7, .9, 1.15][state.bond] * (1 + wig * no * .3)); tie.material.opacity = [.5, .65, .8, .9][state.bond]; }
@@ -288,12 +282,14 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
     if (menu) { time += dt; menu.frame(still ? 0 : dt, time, still); renderer.render(menu.scene, menu.camera); return; }
     if (!room || !state) return;
     time += dt;
-    // Won: the door swings open, the child goes through, she sinks into hers.
+    // Won: both doors shine, the child goes into one and she sinks into the other.
     if (state.out === 'won') { if (!opened && !still) { parts.dust.userData.burst(px(room.door), .5, pz(room.door), 0xffe6a0, 14, 1.2); parts.dust.userData.burst(px(room.sdoor), .3, pz(room.sdoor), C.ring, 14, 1.2); } opened = still ? 1 : Math.min(1, opened + dt / .95); } else opened = 0;
     aside = near(aside, state.k === state.s ? 1 : 0, dt, 12);
     moveKid(dt); moveShe(dt);
-    parts.doors.kid.hinge.rotation.y = -ease(opened * 2.6) * 1.9; parts.doors.hers.scale.setScalar(1 + Math.sin(ease(opened) * Math.PI) * .22); if (!still) parts.doors.swirl.rotation.y = time * .5 + opened * 5;
-    const beamNext = ['1', '2', '3'].some(c => lamp(c, 1));
+    // The rim of a door is bright while the one it belongs to stands on it.
+    for (const [d, on] of [[parts.doors.kid, state.k === room.door], [parts.doors.hers, state.s === room.sdoor]]) {
+      const u = d.userData, k = u.on = near(u.on ?? +on, +on, dt, 10); u.ring.material.color.copy(u.rim).lerp(white, k * .72); u.halo.material.opacity = k * (.75 + (still ? 0 : Math.sin(time * 3) * .1)); u.halo.visible = k > .02; d.scale.setScalar(1 + Math.sin(ease(opened) * Math.PI) * .15);
+    }
     for (const l of parts.lamps) {
       const on = lamp(l.c), soon = '123'.includes(l.c) && lamp(l.c, 1), want = on ? 1 : soon ? .16 : 0; l.level = l.level < 0 ? want : near(l.level, want, dt, 13);
       const k = l.level * (still ? 1 : 1 + Math.sin(time * 2.3 + l.c.charCodeAt()) * .025); l.floor.material.color.setScalar(k); l.floor.material.opacity = Math.min(1, k); l.floor.visible = k > .01;
@@ -302,18 +298,18 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
       const on = lamp(c);
       if (glass) { d.material.color.setHex(on ? 0xfff7d6 : 0x3a2a4a); continue; }
       // White dot: the beam comes here next. Dark dot: it is here now and goes out next.
-      const soon = lamp(c, 1), out = on && !beamNext;
+      const soon = lamp(c, 1), out = on && !soon;
       d.visible = (soon && !on) || out; d.material.color.setHex(out ? 0x2a1650 : 0xffffff); d.material.opacity = out ? .9 : .8;
     }
     parts.gates.forEach(g => { g.position.y = near(g.position.y, state.gate ? -.63 : 0, dt, 10); });
     for (const [c, knob] of Object.entries(parts.switches)) { const on = state.lamps & (c === 'A' ? 1 : 2); knob.position.y = near(knob.position.y, on ? .14 : .08, dt, 20); knob.material.emissive.setHex(on ? 0x7a2408 : 0x111111); }
     parts.wishes.forEach((w, i) => {
-      w.visible = !(state.done >> i & 1); w.position.y = .34 + (still ? 0 : Math.sin(time * 2 + i) * .06);
+      w.visible = !(state.done >> i & 1); const under = state.k === room.wishes[i]; w.position.x = px(room.wishes[i]) + (under ? .32 : 0); w.position.z = pz(room.wishes[i]) + (under ? .3 : 0); w.position.y = .34 + (still ? 0 : Math.sin(time * 2 + i) * .06);
       for (const s of [-1, 1]) if (w.userData[s]) w.userData[s].rotation.y = s * (.35 + (still ? 0 : Math.sin(time * 13) * .45));
       if (!w.userData[1]) w.children[0].children[0].rotation.y = still ? .5 : time;
     });
-    // Over the child's head when the child stands on its square.
-    if (parts.paper) { parts.paper.visible = !held; parts.paper.position.y = (state.k === page ? 1.3 : .22) + (still ? 0 : Math.sin(time * 1.8) * .04); }
+    // Beside the child's head when the child stands on its square.
+    if (parts.paper) { parts.paper.position.x = px(page) + (state.k === page ? .32 : 0); parts.paper.visible = !held; parts.paper.position.y = .22 + (still ? 0 : Math.sin(time * 1.8) * .04); }
     for (const m of parts.marks) m.scale.setScalar(still ? 1.3 : 1.3 + Math.sin(time * 5) * .08);
     for (const m of parts.warns) m.scale.setScalar(still ? 1 : 1 + Math.sin(time * 4) * .03);
     for (const m of parts.mirrors) m.material.opacity = .72 + (still ? 0 : Math.sin(time * 2.5) * .1);
@@ -322,7 +318,7 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
   }
   const lamp = (c, more = 0) => c === '*' || (c === 'a' ? !!(state.lamps & 1) : c === 'b' ? !!(state.lamps & 2) : (state.t + more) % 3 === +c - 1);
 
-  function title(opts = {}) { menu ??= titleScene(dot); menu.set(opts); fit(); }
+  function title(opts = {}) { menu = titles ??= titleScene(dot); menu.set(opts); fit(); }      // one scene, used again each time
   function place(host) { if (host && canvas.parentNode !== host) host.prepend(canvas); fit(); }
   // Where a cell is on the page, for the speech mark above her head.
   function spot(i) {
@@ -337,5 +333,5 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
     const cx = Math.round(p.x + (room.w - 1) / 2), cy = Math.round(p.z + (room.h - 1) / 2);
     return cx < 0 || cy < 0 || cx >= room.w || cy >= room.h ? -1 : cy * room.w + cx;
   }
-  return { load, show, mark, warn, react, title, place, frame, fit, spot, cellAt, set still(v) { still = v; }, set hat(v) { hat = v; } };
+  return { camera, get parts() { return parts; }, load, show, mark, warn, react, title, place, frame, fit, spot, cellAt, set still(v) { still = v; }, set hat(v) { hat = v; } };
 }

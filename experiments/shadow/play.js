@@ -1,6 +1,8 @@
 // What happens around a turn: the hint, the end of a room, the save, the room builder. The Night walk is in walk.js.
 // Pure: no page, no clock, no storage, so check.mjs can run all of it in Node.
-import { parse, start, solve, step, happy, GO } from './sim.js';
+import { parse, start, solve, step, blindStep, happy, far, left, GO } from './sim.js';
+import { DAILY } from './rooms.js';
+import { level } from './daily.js';
 
 // ---- a room ready to play ----
 // A room with no limit of its own (a friend's, a built one, a walk room) gets one from the solver.
@@ -25,14 +27,27 @@ export function isLost(room, st, budget, cap = 12000) {
   const out = wayOut(room, st, budget, cap);
   return out.path ? false : out.capped ? null : true;
 }
-// Would this move cost trust? Only when she says no to the light and still has a heart to lose.
-export const costs = (room, st, act) => st.bond > 0 && !!step({ ...room, limit: 0 }, { ...st, last: undefined }, act).last.pushed;
+// Would this move cost trust? The whole turn counts: a moth she reaches on the same turn gives the heart back, so then it does not.
+export const costs = (room, st, act) => step({ ...room, limit: 0 }, { ...st, last: undefined }, act).bond < st.bond;
+// The nearest thing she still wants: 'moth', 'gem', or '' when there is none.
+export function wants(room, st) {
+  const near = i => room.dist[room.wishes.indexOf(i)][st.s], [first] = left(room, st).filter(i => near(i) >= 0).sort((a, b) => near(a) - near(b));
+  return first === undefined ? '' : room.g[first] === 'v' ? 'gem' : 'moth';
+}
+// Out of moves: who still has the longer way, and how far. Walls only, so it is no count of the moves a way out needs.
+export function short(room, st) {
+  const [you, her] = [far(room)[0][st.k], far(room)[1][st.s]];
+  return you < 1 && her < 1 ? { who: 'Both', n: 0 } : her >= you ? { who: 'Her', n: her } : { who: 'You', n: you };
+}
 // A lost room: how many moves to take back until there is a way out again, and what went wrong with the first of them.
 // { n, at, why, need, left }. at: the number of that move. need: the shortest way out from there, when there is one with more moves.
 export function takeBack(g, cap = 12000) {
   const { room, trail } = g;
-  let n = 1;
-  while (n < trail.length - 1 && isLost(room, trail[trail.length - 1 - n], movesLeft(g, trail[trail.length - 1 - n]), cap) === true) n++;
+  // A lost room stays lost, so the last good place is found by halving. When a search gives up on the way, look back one by one instead.
+  const end = trail.length - 1, gone = i => isLost(room, trail[i], movesLeft(g, trail[i]), cap);
+  let good = 0, bad = end, n;
+  while (bad - good > 1) { const mid = good + bad >> 1, lost = gone(mid); if (lost === null) { good = -1; break; } if (lost) bad = mid; else good = mid; }
+  if (good >= 0) n = Math.max(1, end - good); else for (n = 1; n < end && gone(end - n) === true;) n++;
   const st = trail[trail.length - n], was = trail[trail.length - 1 - n];
   return { n, at: st.t, ...blame(room, was, st, movesLeft(g, st)) };
 }
@@ -59,10 +74,12 @@ export function foresee(last) {
 }
 
 // ---- Hint ----
-// The shortest way out; when a way just as short also makes Shade happy, that one.
-export function hintWay(room, st, budget, cap = BUILD_CAP) {
+// The shortest way out; when a way just as short also makes Shade happy, that one. aim: the player has the moves star, or cannot get it
+// any more, and still misses the happy star: then the shortest way that earns it. happy says whether there was one.
+export function hintWay(room, st, budget, cap = BUILD_CAP, aim = '') {
   const out = wayOut(room, st, budget, cap);
   if (!out.path || room.hap === 0) return out;
+  if (aim === 'happy') { const hers = solve(room, { ...st, last: undefined }, step, 60000, nx => happy(room, nx), budget); if (hers.path) return { ...hers, happy: true }; }
   const kind = solve(room, { ...st, last: undefined }, step, 60000, nx => happy(room, nx), out.path.length);
   return kind.path ? kind : out;
 }
@@ -79,6 +96,25 @@ export function nextGoal(room, path, st) {
     was = now;
   }
   return { kind: 'doors', cells: [room.door, room.sdoor], turns: path.length };
+}
+
+// Can one way out earn both the moves star and the happy star? false only when the search is sure.
+export function oneWay(room) {
+  if (room.hap === 0) return true;
+  const out = solve(room, start(room), step, BUILD_CAP, nx => happy(room, nx), room.par);
+  return !!(out.path || out.capped);
+}
+
+// ---- how hard a daily is ----
+// One letter for each room of DAILY, in its order: easy, medium, hard. From the tries a beginner bot loses, the length, and mirrors and beams.
+// newcomer() of bots.js played each room six times (seeds s * 77 + place, s = 1 to 6). Hard: 10 or more lost tries on average, or a best count
+// of 16, or 12 with a mirror. Easy: under one lost try, best count 10 or less, no mirror and no beam. Medium: the rest.
+// It is a bot's measure, not a player's. The order of DAILY must not change. A room added later has no letter yet and goes by its length.
+const HARD = 'hmmmmmmhemhmhehhhhmhmehmhmmhehmhmmhehmhehemhheemmeehheehhmhmemeemhmmehmmehmhmehhmmhmmhehhmhmemmhmhmhhmhhmmehhmmhmmehehmh';
+// news: the room has a piece this player has not met, so it is not easy.
+export function hardness(text, news = false) {
+  const word = { e: 'easy', m: 'medium', h: 'hard' }[HARD[DAILY.indexOf(text)]] || level(parse(text));
+  return news && word === 'easy' ? 'medium' : word;
 }
 
 // ---- the save ----
@@ -122,6 +158,15 @@ export function paint(plot, i, piece) {
   const j = at(plot, i), was = plot.all[j];
   if (ONE.includes(piece)) plot.all = plot.all.map(c => (c === piece ? '.' : c));
   plot.all[j] = was === piece ? '.' : piece;
+}
+// Why a built room has no way out, as a word key. The first that is true.
+export function whyNone(text) {
+  const room = parse(text), [you, her] = far(room);
+  if (you[room.kid] < 0) return 'noneYou';
+  if (her[room.shade] < 0) return 'noneHer';
+  const shadow = r => !!solve(r, start(r), blindStep, CAP).path;      // she copies everything, light or not
+  if (shadow(room)) return 'noneLight';
+  return room.g.includes('g') && !room.g.includes('p') && shadow(parse(text.replaceAll('g', '.'))) ? 'nonePlate' : 'noneBoth';
 }
 export function resize(plot, dw, dh) {
   plot.w = Math.min(PLOT_W, Math.max(3, plot.w + dw)); plot.h = Math.min(PLOT_H, Math.max(3, plot.h + dh));

@@ -25,6 +25,8 @@ const tap = (p, act) => { const b = button(p, act); b.focus(); b.click(); };
 const asked = (p, act) => button(p, act).classList.contains('asked');
 // A move that is meant: when the page asks first, wait and press again.
 const press = (p, act) => { tap(p, act); if (asked(p, act)) { p.clock.now += 600; tap(p, act); } };
+// End walk asks once while there are rooms ahead: the first press only asks.
+const end = (p, id = 'landEnd') => { const was = p.screen(); p.click(id); if (p.screen() === was) { assert.equal(p.$(id).textContent, tables[p.doc.documentElement.lang === 'tr' ? 'tr' : 'en'].endSure); p.clock.now += 600; p.click(id); } };
 const named = (p, id) => p.$(id).children[0].textContent;
 const path = p => solve(p.room, { ...p.st, last: undefined }).path;
 const win = p => { for (const act of path(p)) press(p, act); assert.equal(p.st.out, 'won'); p.win.dispatch('pagehide'); };      // pagehide: the end without the second of waiting
@@ -67,27 +69,27 @@ await scene('walk: a cleared room is saved before a door is chosen, and the door
   doors[1].click(); assert.equal(p.screen(), 'game'); assert.equal(candle(p), left + add); assert.equal(path(p).length, best);
 });
 await scene('walk: the end card tells how far, and whether it is the best', async () => {
-  const p = await open({ storage: kept() }); p.click('toWalk'); win(p); p.click('landEnd');
+  const p = await open({ storage: kept() }); p.click('toWalk'); win(p); end(p);
   assert.equal(p.screen(), 'end'); assert.match(p.$('outcome').textContent, /over\. 1 room\./); assert.equal(p.$('report').textContent, 'Your best walk!'); assert.equal(p.$('forward').textContent, 'Walk again');
   p.click('forward'); assert.equal(p.screen(), 'game');
   for (let i = 0; i < 80 && !p.st.out; i++) press(p, 4);      // the candle burns down
   assert.equal(p.st.out, 'lost'); assert.equal(candle(p), 0); assert.equal(p.$('undo').getAttribute('aria-disabled'), 'true'); p.click('undo'); assert.equal(p.st.out, 'lost');
   p.click('leave'); assert.match(p.$('outcome').textContent, /candle is out\. 0 rooms/); assert.equal(p.$('report').textContent, 'Best walk: 1 room'); assert.equal(p.save().walk, 1);
-  p.click('forward'); win(p); p.click('landEnd'); assert.equal(p.$('report').textContent, 'Best walk: 1 room');      // as far as before is no new best
+  p.click('forward'); win(p); end(p); assert.equal(p.$('report').textContent, 'Best walk: 1 room');      // as far as before is no new best
 });
 await scene('walk: a hint burns candle at each step, once', async () => {
   const p = await open(); p.click('toWalk'); const c = candle(p);
   p.click('hint'); assert.equal(candle(p), c - 2); p.click('hint'); assert.equal(candle(p), c - 4); assert.equal(litUp(p).length, 1); p.click('hint'); assert.equal(candle(p), c - 4);
 });
 await scene('walk: a candle too short is told, and End walk appears', async () => {
-  const p = await open(); p.click('toWalk'); assert.ok(p.$('restart').classList.contains('gone'));
+  const p = await open(); p.click('toWalk'); assert.ok(p.$('lost').hidden);
   let poor = false;
-  for (let i = 0; i < 60 && p.$('restart').classList.contains('gone'); i++) {
+  for (let i = 0; i < 60 && p.$('lost').hidden; i++) {
     press(p, 4); await beat();
-    if (candle(p) === p.room.best && p.$('restart').classList.contains('gone')) { p.click('hint'); poor ||= /We need that/.test(p.$('say').textContent) && candle(p) === p.room.best; }
+    if (candle(p) === p.room.best && p.$('lost').hidden) { p.click('hint'); poor ||= /We need that/.test(p.$('say').textContent) && candle(p) === p.room.best; }
   }
   assert.ok(poor, 'a hint that leaves too little was not refused'); assert.match(p.$('say').textContent, /too short|No way out/); assert.ok(!p.st.out);
-  p.click('restart'); assert.equal(p.screen(), 'end');
+  p.clock.now += 400; end(p, 'lostEnd'); assert.equal(p.screen(), 'end');
 });
 // A walk set down between two rooms, so a scene can start with the candle, the trust and the doors it needs.
 const run = p => JSON.parse(p.storage.get('shadow:run') || 'null');
@@ -107,7 +109,7 @@ await scene('walk: a door the candle cannot pay for says so and stays shut; with
   // Room 5 (8 moves and a moth) and room 121 (17 moves, no moth), far into the walk, so a room brings little.
   let p = await open({ storage: at({ n: 15, candle: 6, doors: [4, 120] }) }); p.click('toWalk');
   let [near, far] = p.$('doorList').children; assert.ok(!near.textContent.includes('too short')); assert.match(far.textContent, /too short/); assert.equal(far.getAttribute('aria-disabled'), 'true');
-  far.click(); assert.equal(p.screen(), 'landing'); near.click(); assert.equal(p.screen(), 'game'); await beat(); assert.ok(p.$('restart').classList.contains('gone'));
+  far.click(); assert.equal(p.screen(), 'landing'); near.click(); assert.equal(p.screen(), 'game'); await beat(); assert.ok(p.$('lost').hidden);
   p = await open({ storage: at({ n: 15, candle: 2, doors: [159, 120] }) }); p.click('toWalk'); assert.match(p.$('landSay').textContent, /walk ends here/); assert.ok(p.$('landEnd').classList.contains('primary')); assert.equal(p.$('landPick').hidden, true); assert.equal(p.$('landKeep').hidden, true);
   for (const b of p.$('doorList').children) b.click(); assert.equal(p.screen(), 'landing'); p.click('landEnd'); assert.match(p.$('outcome').textContent, /over\. 15 rooms/); assert.equal(run(p), null);
 });
@@ -116,7 +118,7 @@ await scene('walk: whole walks on the shortest way never enter a room that is lo
   for (let go = 0; go < 3; go++) {
     const p = await open(); p.click('toWalk');
     for (let n = 0; n < 60 && p.screen() !== 'end'; n++) {
-      await beat(); assert.ok(p.$('restart').classList.contains('gone'), 'lost on entry'); rooms++;
+      await beat(); assert.ok(p.$('lost').hidden, 'lost on entry'); rooms++;
       const out = way(p.room, p.st, { rules: RULES, candle: candle(p), paid: 0 }).path; assert.ok(out); for (const a of out) press(p, a); p.win.dispatch('pagehide');
       const door = p.$('doorList').children.find(b => b.getAttribute('aria-disabled') !== 'true');
       if (door) door.click(); else if (!p.$('sit').hidden) { p.click('sit'); p.$('doorList').children.find(b => b.getAttribute('aria-disabled') !== 'true').click(); } else { ends++; assert.match(p.$('landSay').textContent, /walk ends here/); p.click('landEnd'); }
@@ -133,9 +135,9 @@ await scene('walk: closing the page keeps it, in a room and between two rooms, a
   p = await open({ storage }); assert.equal(named(p, 'toWalk'), 'Night walk · room 2'); p.click('toWalk'); assert.deepEqual([p.screen(), p.$('doorList').textContent, p.$('landState').textContent], ['landing', doors, state]);
   p.click('landKeep'); assert.equal(p.screen(), 'menu'); p.click('toWalk'); assert.equal(p.$('landState').textContent, state);
   p.$('doorList').children[0].click(); press(p, 4); const c = candle(p); p.click('leave'); assert.equal(p.$('keepWalk').hidden, false); p.click('keepWalk'); assert.equal(p.screen(), 'menu');
-  p.click('toWalk'); assert.equal(candle(p), c); p.click('leave'); p.click('quit'); assert.equal(p.screen(), 'end'); assert.equal(run(p), null); assert.match(p.$('outcome').textContent, /1 room/); p.click('endMenu'); assert.equal(named(p, 'toWalk'), 'Night walk');
+  p.click('toWalk'); assert.equal(candle(p), c); p.click('leave'); end(p, 'quit'); assert.equal(p.screen(), 'end'); assert.equal(run(p), null); assert.match(p.$('outcome').textContent, /1 room/); p.click('endMenu'); assert.equal(named(p, 'toWalk'), 'Night walk');
   p.click('play'); p.click('leave'); assert.equal(p.$('keepWalk').hidden, true);      // only a walk is kept
-  p = await open({ storage: at({}) }); p.click('toWalk'); p.click('landEnd'); assert.match(p.$('outcome').textContent, /over\. 2 rooms/); assert.equal(p.$('report').textContent, 'Best walk: 3 rooms');      // ended right after coming back
+  p = await open({ storage: at({}) }); p.click('toWalk'); p.click('landEnd'); p.click('landEnd'); assert.equal(p.screen(), 'landing'); p.clock.now += 600; p.click('landEnd'); assert.match(p.$('outcome').textContent, /over\. 2 rooms/); assert.equal(p.$('report').textContent, 'Best walk: 3 rooms');      // ended right after coming back
   p = await open({ storage: at({ used: 'x' }) }); assert.equal(named(p, 'toWalk'), 'Night walk'); p.click('toWalk'); assert.equal(p.screen(), 'game');      // a broken one: a new walk
 });
 await scene('walk: the candle burns out, and nothing is left to go on with', async () => {
@@ -225,9 +227,17 @@ await scene('Your turn: the first new room has the tip, and she says you waited,
   for (const act of path(p)) press(p, act); assert.equal(p.$('say').textContent, tables.en.wonTurn); p.win.dispatch('pagehide');
   p.click('again'); for (const act of path(p)) press(p, act); assert.notEqual(p.$('say').textContent, tables.en.wonTurn);
 });
+await scene('the three rooms before the Stairs each open with their one idea', async () => {
+  for (const lang of ['en', 'tr']) for (const [id, tip] of [['c3t5rq', 'tipGem'], ['e0eq3o', 'tipOut'], ['4gb4mw', 'tipStubborn']]) {
+    const p = await open({ query: '?lang=' + lang, storage: kept({ rooms: all() }) }); enter(p, 1, CHAPTERS[1].findIndex(x => idOf(x) === id));
+    assert.equal(p.$('say').textContent, tables[lang][tip]);
+  }
+});
 await scene('daily: a word for how hard, on the menu and in the room, and no paper there', async () => {
   for (const [lang, word] of [['en', /· (easy|medium|hard)/], ['tr', /· (kolay|orta|zor)/]]) {
     const p = await open({ query: '?lang=' + lang }); assert.match(p.$('toDaily').textContent, word); p.click('toDaily');
+    const { hardness } = await import('./play.js'), unmet = /[1-9Aagpmwv]/.test(p.room.text.split(';')[0]);
+    assert.ok(p.$('eyebrow').textContent.endsWith(tables[lang][hardness(p.room.text, unmet)]), p.$('eyebrow').textContent);
     assert.match(p.$('eyebrow').textContent, word); assert.equal(p.page, -1); assert.equal(p.$('page').hidden, true); assert.ok(p.$('board').style['--skyA']);
   }
 });
@@ -236,10 +246,10 @@ await scene('daily: a word for how hard, on the menu and in the room, and no pap
 await scene('ask: a move that costs trust looks different, asks first, and pays only when it is pressed again after half a second', async () => {
   for (const lang of ['en', 'tr']) {
     const w = tables[lang], p = await open({ query: '?lang=' + lang, storage: kept({ rooms: { [idOf(CHAPTERS[0][0])]: solved } }) }); enter(p, 0, 1);      // up: she would step into light
-    assert.ok(button(p, 0).classList.contains('cost')); assert.match(button(p, 0).textContent, /−♥/); assert.ok(button(p, 0).textContent.includes(w.noLight)); assert.ok(button(p, 0).getAttribute('aria-label').includes(w.seeCost)); assert.ok(!button(p, 1).classList.contains('cost'));
-    tap(p, 0); assert.deepEqual([p.st.t, p.st.bond, asked(p, 0)], [0, 2, true]); assert.equal(p.$('say').textContent, w.askStay.replace('{d}', '▲')); assert.ok(button(p, 0).textContent.includes(w.askMore));
-    p.clock.now += 300; tap(p, 0); assert.equal(p.st.t, 0); p.clock.now += 300; tap(p, 0); assert.equal(p.st.t, 0);      // his two fast presses; a third soon after is no answer either
-    p.clock.now += 501; tap(p, 0); assert.deepEqual([p.st.t, p.st.bond], [1, 1]);
+    assert.ok(button(p, 0).classList.contains('cost')); assert.match(button(p, 0).textContent, /−♥/); assert.equal(button(p, 0).querySelector('small').textContent, ''); assert.equal(p.crosses.length, 0); assert.ok(button(p, 0).getAttribute('aria-label').includes(w.seeCost)); assert.ok(!button(p, 1).classList.contains('cost'));
+    tap(p, 0); assert.deepEqual([p.st.t, p.st.bond, asked(p, 0)], [0, 2, true]); assert.equal(p.$('say').textContent, w.askStay.replace('{d}', '▲')); assert.ok(button(p, 0).textContent.includes(w.askMore)); assert.equal(p.crosses.length, 1); assert.equal(p.$('emote').hidden, true);
+    p.clock.now += 300; tap(p, 0); assert.equal(p.st.t, 0); assert.equal(asked(p, 0), true);      // two fast presses: the second does nothing, and the half second still counts from the first
+    p.clock.now += 201; tap(p, 0); assert.deepEqual([p.st.t, p.st.bond], [1, 1]);
     p.click('undo'); assert.deepEqual([p.st.t, p.st.bond, asked(p, 0)], [0, 2, false]);
     tap(p, 0); tap(p, 1); assert.equal(p.st.t, 1); assert.equal(p.st.bond, 2); p.click('undo'); p.clock.now += 900; tap(p, 0); assert.equal(p.st.t, 0);      // another move in between: it asks again
   }
@@ -262,27 +272,27 @@ await scene('lost: one button takes back exactly the moves that lead to a way ou
     const wayFrom = s => { const out = solve(p.room, { ...s, out: undefined, last: undefined }, step, 400000).path; return !!out && out.length <= p.room.limit - s.t; };
     while (p.$('lost').hidden) { assert.ok(!p.st.out || p.st.out === 'won'); if (p.st.out) break; press(p, Math.random() * 5 | 0); if (p.st !== trail.at(-1)) trail.push(p.st); await beat(); }
     if (p.st.out === 'won') { p.win.dispatch('pagehide'); continue; }      // or its end card would come a second later, on the next page
-    assert.equal(p.$('pad').hidden, true); const n = +/\d+/.exec(named(p, 'takeBack'))[0]; if (n > 1) many++;
+    assert.equal(p.$('pad').hidden, false); const n = +/\d+/.exec(named(p, 'takeBack'))[0]; if (n > 1) many++;
     assert.ok(!wayFrom(trail.at(-n)) && wayFrom(trail.at(-n - 1)), CHAPTERS[c][i]); assert.ok(p.$('say').textContent && !/[{}]|undefined/.test(p.$('say').textContent)); assert.ok(!p.$('say').textContent.startsWith('why'));
     p.click('takeBack'); assert.equal(p.st.t, trail.at(-1).t);      // the finger was still on the pad
-    p.clock.now += 400; p.click('takeBack'); assert.deepEqual([p.st.t, p.st.k, p.st.s, p.$('lost').hidden, p.$('pad').hidden], [trail.at(-n - 1).t, trail.at(-n - 1).k, trail.at(-n - 1).s, true, false]);
+    p.clock.now += 400; p.click('takeBack'); assert.deepEqual([p.st.t, p.st.k, p.st.s, p.$('lost').hidden], [trail.at(-n - 1).t, trail.at(-n - 1).k, trail.at(-n - 1).s, true]);
   }
   assert.ok(many > 10, 'rooms where one Undo is not enough: ' + many);
 });
 await scene('lost: out of moves stays in the room, also with the warning off, and Hint is offered by name the second time', async () => {
   const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); p.storage.set('shadow:set:stuck', 'off'); enter(p, 0, 2);
   const waitOut = () => { while (!p.st.out) press(p, 4); p.clock.now += 400; };
-  waitOut(); assert.equal(p.st.out, 'lost'); assert.equal(p.screen(), 'game'); assert.equal(p.$('lostHint').hidden, true); assert.match(p.$('say').textContent, /the way out needs \d+ moves, and you have \d+/);
+  waitOut(); assert.equal(p.st.out, 'lost'); assert.equal(p.screen(), 'game'); assert.match(p.$('say').textContent, /^Out of moves\./); assert.equal(p.$('say').textContent.match(/\d+/g).length, 1); assert.deepEqual(p.seen.at(-1), ['react', 'sulk']);
   p.click('leave'); p.doc.querySelector('#options .backBtn').click(); assert.equal(p.$('lost').hidden, false);
-  p.click('takeBack'); assert.equal(p.$('say').textContent, tables.en.takeBackSay); waitOut(); assert.equal(p.$('lostHint').hidden, false); assert.match(p.$('lostHint').textContent, /^Hint/);
-  p.click('lostHint'); assert.ok(p.marked.length); assert.ok(!p.st.out); assert.equal(litUp(p).length, 0); waitOut(); p.click('lostEnd'); assert.equal(p.st.t, 0); assert.equal(p.$('say').textContent, tables.en.hintOffer); assert.ok(p.$('hint').classList.contains('offer'));
+  p.click('takeBack'); assert.equal(p.$('say').textContent, tables.en.takeBackSay); waitOut(); assert.match(p.$('hint').textContent, /^Hint.*goes back too/); assert.ok(p.$('hint').classList.contains('offer'));
+  p.click('hint'); assert.ok(p.marked.length); assert.ok(!p.st.out); assert.equal(litUp(p).length, 0); waitOut(); p.click('lostEnd'); assert.equal(p.st.t, 0); assert.equal(p.$('say').textContent, tables.en.hintOffer); assert.ok(p.$('hint').classList.contains('offer'));
   win(p); assert.equal(p.screen(), 'end');
 });
 await scene('menu: a new player sees Play; the rest comes with rooms done; nothing the save used is hidden', async () => {
   const some = n => ({ rooms: Object.fromEntries(CHAPTERS.flat().slice(0, n).map(x => [idOf(x), solved])) }), shows = p => ['toRooms', 'toDaily', 'toWalk', 'toBuild', 'toBook'].filter(id => !p.$(id).hidden).join();
   assert.equal(shows(await open()), ''); assert.equal(shows(await open({ storage: kept(some(1)) })), 'toRooms,toBook'); assert.equal(shows(await open({ storage: kept(some(9)) })), 'toRooms,toDaily,toWalk,toBuild,toBook');
   assert.equal(shows(await open({ storage: kept({ walk: 2 }) })), 'toWalk'); assert.equal(shows(await open({ storage: at({}) })), 'toWalk'); assert.equal(shows(await open({ storage: kept({ days: { '2026-12-22': { s: 1, m: 9 } } }) })), 'toDaily'); assert.equal(shows(await open({ storage: kept({ draft: 'K..' }) })), 'toBuild');
-  const p = await open({ storage: kept(some(3)) }); p.click('play'); win(p); assert.match(p.$('prizes').textContent, /New in the menu: Daily room/); assert.equal(p.$('forward').textContent, 'Next room'); p.$('forward').click(); assert.equal(p.screen(), 'game');
+  const p = await open({ storage: kept(some(3)) }); enter(p, 0, 3); win(p); assert.match(p.$('prizes').textContent, /New in the menu: Daily room/);
 });
 await scene('lessons: the third room and the fifth say their one thing at the move that shows it', async () => {
   const p = await open({ storage: kept({ rooms: Object.fromEntries(CHAPTERS[0].slice(0, 2).map(x => [idOf(x), solved])), told: 1 }) }); enter(p, 0, 2); press(p, 3); assert.equal(p.$('say').textContent, tables.en.tipBlock);
@@ -295,12 +305,96 @@ await scene('view: one canvas moves between menu and board, she shakes her head 
   for (let c = 0; c < CHAPTERS.length; c++) for (let i = 0; i < CHAPTERS[c].length; i++) {
     enter(p, c, i);
     for (let n = 0; n < 12 && !p.st.out && p.$('lost').hidden; n++) {
+      const { costs } = await import('./play.js'), dear = [0, 1, 2, 3].find(a => costs(p.room, p.st, a)); assert.equal(p.crosses.length, 0); if (dear !== undefined) { tap(p, dear); assert.equal(p.crosses.length, 1); }
       for (const x of p.crosses) { assert.ok([0, 1].some(k => lit(p.room, x, p.st.lamps, p.st.t + k)) || /[AB]/.test(p.room.g), CHAPTERS[c][i]); if (p.st.mir) seen++; }
       press(p, Math.random() * 5 | 0);
     }
     p.win.dispatch('pagehide');
   }
   assert.ok(seen > 0, 'no cross was seen while mirrored');
+});
+await scene('lost: the arrows stay and moves go on while there are any, her words keep their place, and the early word waits for two rooms', async () => {
+  let p = await open({ storage: kept({ rooms: { [idOf(CHAPTERS[0][0])]: solved } }) }); enter(p, 0, 0); for (let i = 0; i < 4; i++) press(p, 4); await beat(); assert.equal(p.$('lost').hidden, true);      // one room done: no early word
+  press(p, 4); assert.equal(p.st.out, 'lost'); assert.equal(p.$('lost').hidden, false); assert.equal(button(p, 1).getAttribute('aria-disabled'), 'true');
+  p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(p, 0, 0); for (let i = 0; i < 4; i++) press(p, 4); await beat(); assert.equal(p.$('lost').hidden, false); assert.equal(named(p, 'takeBack'), 'Take back 1 move');
+  assert.ok(!/needs \d+ moves/.test(p.$('say').textContent)); assert.equal(button(p, 1).getAttribute('aria-disabled'), 'false'); press(p, 1); assert.equal(p.st.t, 5); assert.equal(named(p, 'takeBack'), 'Take back 2 moves'); assert.match(p.$('say').textContent, /^Out of moves/);
+});
+await scene('lost: a check that is still waiting does nothing behind Options, and turning the word off takes it away', async () => {
+  const p = await open({ storage: kept({ rooms: all(), told: 1 }) }), back = () => p.doc.querySelector('#options .backBtn').click(); enter(p, 0, 0); for (let i = 0; i < 4; i++) press(p, 4);
+  p.click('leave'); await beat(); assert.equal(p.$('lost').hidden, true); back(); await beat(); assert.equal(p.$('lost').hidden, false);
+  p.click('leave'); p.$('prefs').children[2].querySelectorAll('button')[1].click(); back(); await beat(); assert.equal(p.$('lost').hidden, true); assert.equal(p.$('say').textContent, '');
+});
+await scene('ask: in the first room, on her dark door, she says she stays and you go', async () => {
+  for (const lang of ['en', 'tr']) {
+    const w = tables[lang], p = await open({ query: '?lang=' + lang }); p.click('play'); press(p, 1); assert.equal(p.$('say').textContent, w.tipRing);
+    tap(p, 1); assert.equal(p.$('say').textContent, w.askHere.replace('{d}', '▶')); assert.ok(button(p, 1).textContent.includes(w.askGo)); assert.deepEqual(p.seen.at(-1), ['react', 'wave']); p.clock.now += 600; tap(p, 1); assert.equal(p.st.out, 'won');
+  }
+});
+await scene('ask: a question goes when its text or its screen goes', async () => {
+  const p = await open({ storage: kept({ rooms: { [idOf(CHAPTERS[0][0])]: solved } }) });
+  for (const away of [() => p.click('bond'), () => p.click('page'), () => { p.click('leave'); p.doc.querySelector('#options .backBtn').click(); }]) {
+    enter(p, 0, 1); tap(p, 0); assert.equal(asked(p, 0), true); away(); assert.equal(asked(p, 0), false); p.clock.now += 900; tap(p, 0); assert.deepEqual([p.st.t, p.st.bond], [0, 2]);
+  }
+});
+await scene('ask: a moth on the same turn gives the heart back, so no heart is asked for', async () => {
+  const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(p, 2, 0); press(p, 1); press(p, 0); assert.equal(p.st.bond, 1);
+  assert.ok(!button(p, 1).classList.contains('cost')); assert.ok(!button(p, 1).getAttribute('aria-label').includes(tables.en.seeCost)); tap(p, 1); assert.deepEqual([p.st.t, p.st.bond], [3, 1]); assert.ok(p.st.last.pushed);
+});
+await scene('swipe: the release of another pointer, or one after a cancel, is no swipe', async () => {
+  const p = await open(), b = p.$('board'), go = (type, pointerId, y) => b.dispatch(type, { pointerId, clientX: 100, clientY: y }); p.click('play');
+  go('pointerdown', 1, 100); go('pointerup', 2, 300); assert.equal(p.st.t, 0); go('pointercancel', 1, 100); go('pointerup', 1, 300); assert.equal(p.st.t, 0);
+  go('pointerdown', 1, 100); p.click('leave'); p.doc.querySelector('#options .backBtn').click(); go('pointerup', 1, 300); assert.equal(p.st.t, 0); go('pointerdown', 3, 100); go('pointerup', 3, 300); assert.equal(p.st.t, 1);
+});
+await scene('hint: a move that was shown still costs the star after Restart out of moves', async () => {
+  const p = await open(); p.click('play'); p.click('hint'); p.click('hint'); while (!p.st.out) press(p, 4); p.clock.now += 400; p.click('lostEnd'); assert.equal(p.st.t, 0); assert.equal(p.$('say').textContent, tables.en.shownStill);
+  win(p); assert.equal(Object.values(p.save().rooms)[0].p, false);
+});
+await scene('hint: in the walk a clue that was paid for is still there after coming back', async () => {
+  const storage = kept(); let p = await open({ storage }); p.click('toWalk'); p.click('hint'); const left = candle(p), marked = p.marked;
+  p = await open({ storage }); p.click('toWalk'); assert.equal(candle(p), left); assert.deepEqual(p.marked, marked); assert.match(p.$('hint').textContent, /^Show the move/); p.click('hint'); assert.equal(litUp(p).length, 1);
+  const lit = litUp(p); p = await open({ storage }); p.click('toWalk'); assert.deepEqual(litUp(p), lit); const c = candle(p); p.click('hint'); assert.equal(candle(p), c);
+  const old = run(p); delete old.hint; storage.set('shadow:run', JSON.stringify(old)); p = await open({ storage }); p.click('toWalk'); assert.match(p.$('hint').textContent, /^Hint/);      // a walk kept before this
+});
+await scene('hint: with the moves star earned it leads to the happy star, for free', async () => {
+  const [text] = CHAPTERS[0].slice(3), p = await open({ storage: kept({ told: 1, rooms: { ...all(), [idOf(text)]: { s: 2, m: 5, p: true, h: false, k: false } } }) }); enter(p, 0, 3);
+  while (!p.st.out) { p.click('hint'); assert.match(p.$('say').textContent, /^For the happy star: /); assert.equal(p.$('hintCost').textContent, ''); p.click('hint'); press(p, litUp(p)[0]); }
+  p.win.dispatch('pagehide'); assert.equal(p.save().rooms[idOf(text)].h, true); assert.ok(p.$('starList').children[1].textContent.includes(tables.en.had)); assert.ok(!p.$('starList').textContent.includes(tables.en.twoWays));
+});
+await scene('end card: what is left is a challenge on the replay button, and two stars that need two ways out say so', async () => {
+  const p = await open({ storage: kept({ told: 1, rooms: Object.fromEntries(CHAPTERS[0].slice(0, 2).map(x => [idOf(x), solved])) }) }); enter(p, 0, 3); win(p);
+  assert.ok(p.$('starList').textContent.includes(tables.en.twoWays)); assert.equal(p.$('again').textContent, tables.en.dareHappy); p.click('again'); assert.equal(p.$('say').textContent, tables.en.dareHappySay.replace('{h}', '♥♥'));
+  const q = await open(); q.click('play'); press(q, 4); press(q, 4); win(q); assert.equal(q.$('again').textContent, 'Finish in 3 moves');
+});
+await scene('end card: a heart that came back does not cost the happy star, and the words do not say it does', async () => {
+  const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(p, 1, 6); for (const a of [0, 3, 3, 3, 2, 3]) press(p, a); assert.equal(p.st.out, 'won'); assert.ok(p.st.bond >= p.room.bond); p.win.dispatch('pagehide'); assert.match(p.$('starList').textContent, /trust ♥+ or more/);
+});
+await scene('house: after three bedrooms the moth comes first, on the end card and in the menu, and the bedrooms stay in reach', async () => {
+  const rooms = Object.fromEntries(CHAPTERS[0].slice(0, 2).map(x => [idOf(x), solved])), p = await open({ storage: kept({ told: 1, rooms }) }); enter(p, 0, 2); win(p);
+  assert.equal(p.$('forward').textContent, tables.en.toHall); assert.equal(p.$('forward2').hidden, false); p.click('forward2'); assert.equal(p.room.text, CHAPTERS[0][3]);
+  p.click('leave'); p.click('quit'); assert.ok(p.$('play').textContent.includes(tables.en.toHall)); p.click('play'); assert.equal(p.room.text, CHAPTERS[1][0]); win(p); assert.equal(p.$('forward2').hidden, true); p.click('forward'); assert.equal(p.room.text, CHAPTERS[1][1]);
+  const left = all(); delete left[idOf(CHAPTERS[0][5])]; const q = await open({ storage: kept({ rooms: left }) }); q.click('play'); assert.equal(q.room.text, CHAPTERS[0][5]);      // a bedroom that was left is not lost
+});
+await scene('moods: the rule is told once when it first appears, and again on a tap; Shade goes is hidden until she wants something', async () => {
+  const storage = kept({ told: 1, rooms: Object.fromEntries(CHAPTERS[0].slice(0, 5).map(x => [idOf(x), solved])) }); let p = await open({ storage }); enter(p, 0, 1); assert.ok(button(p, 5).classList.contains('gone')); assert.match(p.$('bond').textContent, /^Trust ♥♥♡/);
+  press(p, 0); assert.equal(p.$('say').textContent, tables.en.bondTip1); p.click('restart'); press(p, 0); assert.notEqual(p.$('say').textContent, tables.en.bondTip1); p.click('bond'); assert.equal(p.$('say').textContent, tables.en.bondTip1);
+  p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(p, 2, 0); assert.ok(!button(p, 5).classList.contains('gone')); p.click('bond'); assert.equal(p.$('say').textContent, tables.en.bondTip1want); p.click('pat'); assert.equal(p.$('say').textContent, tables.en.rule4);
+});
+await scene('daily: how hard comes from the list, and a room with a piece the player has not met is never easy', async () => {
+  const { hardness } = await import('./play.js'), { DAILY } = await import('./rooms.js'), n = { easy: 0, medium: 0, hard: 0 };
+  for (const text of DAILY) { n[hardness(text)]++; assert.notEqual(hardness(text, true), 'easy'); if (/m/.test(text.split(';')[0])) assert.notEqual(hardness(text), 'easy'); } assert.ok(Math.min(...Object.values(n)) >= 20, JSON.stringify(n)); assert.match(tables.en.tipMirror, /stays/);
+});
+await scene('diary: the last page stays open for a save that had it, and old pages keep their place', async () => {
+  const p = await open({ storage: kept({ rooms: all(), medals: ['diary'], pages: Object.fromEntries(Object.keys(PAGES).slice(0, 44).map(x => [x, 1])) }) }); p.click('toBook'); p.click('toDiary'); for (let i = 0; i < 8; i++) p.click('spreadNext');
+  assert.equal(p.$('spread').children.length, tables.en.pageEnd.length); assert.match(tables.en.page1[2], /^Note to myself/); assert.match(tables.tr.page1[2], /^Kendime not/);
+});
+await scene('take back: halving finds the same move as looking back one by one', async () => {
+  const { takeBack, isLost } = await import('./play.js'), { parse, start } = await import('./sim.js'), { dailyText } = await import('./daily.js'), room = parse(dailyText('2027-01-29')), trail = [start(room)];
+  for (const a of '053240351452302154') trail.push(step(room, { ...trail.at(-1), last: undefined }, +a)); assert.equal(trail.at(-1).out, 'lost');
+  let n = 1; while (n < trail.length - 1 && isLost(room, trail.at(-1 - n), room.limit - trail.at(-1 - n).t)) n++; assert.equal(takeBack({ room, trail }).n, n); assert.equal(n, 15);
+});
+await scene('build: no way out says why', async () => {
+  const { whyNone } = await import('./play.js'); for (const [text, why] of [['K#D/S#d;b2', 'noneYou'], ['K.D/###/S#d;b2', 'noneHer'], ['KgD/S.d;b2', 'nonePlate'], ['K.D/S#d;b2', 'noneBoth']]) assert.equal(whyNone(text), why, text);
+  const p = await open({ storage: kept({ draft: 'K#D/S#d;b2' }) }); p.click('toBuild'); p.click('test'); await new Promise(r => setTimeout(r, 60)); assert.equal(p.$('buildSay').textContent, `${tables.en.buildNo} ${tables.en.noneYou}`); assert.equal(p.$('palette').children[6].children[0].getAttribute('data-p'), 'w');
 });
 await scene('build: the first visit names one square, and the wall there makes the room longer', async () => {
   const p = await open(); p.click('toBuild'); assert.equal(p.$('buildIntro').textContent, tables.en.buildFirst); const glow = p.$('plot').children.filter(b => b.classList.contains('glow')); assert.equal(glow.length, 1);

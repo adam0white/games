@@ -6,7 +6,7 @@ inside the move limit. One person has played the first five rooms (before 2026-1
 
 ## Rules (all in `sim.js`, pure, runs in Node)
 
-- Six buttons: four steps, Wait, and "Your turn" (asks her to follow her own
+- Six buttons: four steps, Wait, and "Shade goes" ("Your turn" until 2026-12-23; `GO` in the code; asks her to follow her own
   plan; off when she has none left). You move first; a switch you land on changes
   the light before she answers.
 - Each turn `people.js` describes her moment to Human Framework 4.17.0: what
@@ -15,7 +15,7 @@ inside the move limit. One person has played the first five rooms (before 2026-1
   longs for her plan (patience 0 to 3). HF's answer is what she does.
   The game writes only her lines.
 - What HF's answers come to, as a player meets them:
-  bond 3 trusting: copies you, even into lamp light. bond 2 careful: copies, but
+  bond 3 brave ("trusting" until 2026-12-23): copies you, even into lamp light. bond 2 careful: copies, but
   refuses light (stays, or heads for her plan). bond 1 stubborn: also wanders
   to her plan when patience is 1 or less. bond 0 sulking: never copies.
   Patience 0 at any bond: her plan first. Standing in light below bond 3: she
@@ -49,14 +49,14 @@ folder is gone. Never run `pick.mjs` again: it would drop the rooms below and
 move the pinned lists.
 
 Six rooms were added by hand, at places 3, 5 and 7 of the Living room and the
-Kitchen (49 then). None can be won inside its limit without "Your turn"; before
+Kitchen (49 then). None can be won inside its limit without "Shade goes"; before
 them no room in those two chapters needed it. Ideas: her plan first, then
 she trusts you through light; stand still and let her go; two plans on two sides
 of a lamp; she opens and shuts your gate on her way; a slanting fence, plate
 twice; both plans, then into light together. 4.3 has the tip. After the first
 way out of each she says "You waited for me."
 
-### Thirteen rooms and a new order, 2026-12-23 (62 rooms: 9 8 8 10 9 6 6 6)
+### Sixteen rooms and a new order, 2026-12-23 (65 rooms: 9 11 8 10 9 6 6 6)
 
 Why: the first person to play stopped at the fifth room of the Bedroom. Measured with bots, that room was the step: the only one
 of the first six that a player who knows only light cannot win, and its star way has two pushes, so it ends in a sulk.
@@ -69,11 +69,16 @@ one try and the last move is taken back. It is a guess at a person, not fitted t
 | --- | --- |
 | Bedroom before | 75 99 93 88 **38** 65 |
 | Bedroom now | 75 99 100 93 96 88 99 65 **38** |
-| Hallway now | 100 100 99 99 100 97 92 42 |
+| Hallway now | 100 100 99 99 100 97 92 42 99 98 98 |
+| Stairs before | 89 31 98 90 91 96 2 0 |
+| Stairs now | 89 31 98 90 91 0 96 2 |
 
 The check asserts 60 or more for the first eight rooms and that each asks for at most one idea more than those before it; the old
 order fails the first of these. The old fifth room is the last of the Bedroom: three solved rooms open the Hallway, so nobody has to
-win it. The last room of the Hallway is a step of the same size, for the same reason at the end.
+win it. 2.8 is a step of the same size. After it come three small rooms, one for each thing Stairs 1 used to bring at once: the gem,
+patience that runs out, a Shade who starts stubborn. They have no paper. The check asks 90 or more of them.
+In the Stairs places 1 and 2 are fixed. The three rooms that stop the newcomer are now at 2, 6 and 8 with easier ones between, and the one with
+the most pieces and a long way (`e1t0qr`, 7 before) is last.
 
 The first two chapters as a player meets them, of the six first presses. "Lost at" is the earliest and the median move that loses the
 room when the buttons that cost trust are never pressed and the rest is random. A dash: the room uses only what was needed before.
@@ -91,12 +96,14 @@ room when the buttons that cost trust are never pressed and the rest is random. 
 | 1.9 | 0 | 1 | 5/6 | - |
 | 2.1 | 0 | 1 | 4/5 | moth |
 | 2.2 | 1 | 1 | 3/5 | into light at ♥♥♥ |
-| 2.3 new | 0 | 0 | 3/6 | "Your turn" |
+| 2.3 new | 0 | 0 | 3/6 | "Shade goes" |
 | 2.4 | 1 | 0 | 1/3 | - |
 | 2.5 | 0 | 0 | 3/5 | - |
 | 2.6 | 3 | 3 | 3/5 | - |
 | 2.7 new | 0 | 0 | 2/5 | - (a no on purpose, then the moth) |
 | 2.8 | 1 | 1 | 7/8 | - |
+
+2.9 to 2.11 are not in this table.
 
 So 1.4, 1.5, 1.6 and 1.8 add nothing new: 1.5 gives the no of room 1 a room of its own. The bot has no memory: whether 1.5 and 1.7 prepare a person
 for 1.9 is not measured.
@@ -110,8 +117,11 @@ Places are the new ones.
 | 1.3 | 1f2v8ob | A block stops her while you walk: that is how you two get apart |
 | 1.5 | 1m4dfs1 | One no holds her where you want her (star) |
 | 1.7 | 1e2c03q | She sulks on her door and stays there while you walk on (star) |
-| 2.3 | 9z5j7b | "Your turn", in four moves |
+| 2.3 | 9z5j7b | "Shade goes", in four moves |
 | 2.7 | 12anqo9 | Lose a heart on purpose; her moth gives it back |
+| 2.9 | c3t5rq | The gem is a thing she wants too; with it she trusts you enough for the light. Without the gem in the room there is no way out |
+| 2.10 | e0eq3o | Each step away empties her patience, then she goes to her moth herself. With patience 3 at the start it takes 8 moves, not 6 |
+| 2.11 | 4gb4mw | She starts at trust 1 and goes to her moth first, whatever you press. At trust 2 it takes 6 moves, not 4 |
 | 3.3 | jwymmh | She goes to her moth by herself while you walk your way |
 | 3.4 | 1ytduug | The same, but first you must bring her out of line |
 | 4.4 | 1n52wjf | Turn the lamp on over her: she jumps to where she has to be |
@@ -128,7 +138,7 @@ same bot, and in the Living room `ktpw82` and `f8etwb` changed places (now 4.6 a
 tries (12 is its end) from one room to the next.
 
 Tried without a result: a room that needs Wait (bumping a wall does the same), a sulk that only the moth of the Hallway
-ends, a no and a mirror in one room.
+ends, a no and a mirror in one room, a stubborn start that has no way out in time at trust 2 (44,000 small grids).
 
 An old save keeps what it had: rooms count by id and none left its chapter, so every open chapter stays open. The new rooms are
 simply unsolved, and Play goes to the first of them. The check pins the 49 old ids to their chapters and places 1 and 2.
@@ -139,14 +149,14 @@ dailies only at the end with a step in `DAILY_STEPS` (AGENTS.md).
 
 ## Gate (`node experiments/shadow/check.mjs`, Node 26.12.0)
 
-| Player | Rooms won of 62 |
+| Player | Rooms won of 65 |
 | --- | ---: |
-| Careful (knows her) | 62 (100%) |
+| Careful (knows her) | 65 (100%) |
 | Blind (treats her as a plain shadow) | 3 (5%), all in the Bedroom |
-| Careless (100 random runs a room) | 0 of 6,200 |
-| Knows only light (reported, not asserted) | 21 (34%); by chapter 8/9 1/8 0/8 2/10 1/9 4/6 3/6 2/6 |
+| Careless (100 random runs a room) | 0 of 6,500 |
+| Knows only light (reported, not asserted) | 21 (32%); by chapter 8/9 1/11 0/8 2/10 1/9 4/6 3/6 2/6 |
 
-Her own decisions on the careful path, by third of a room: 19%, 20%, 26%. The
+Her own decisions on the careful path, by third of a room: 20%, 20%, 26%. The
 Porch falls to a player who knows only light in 4 of 6 rooms: too easy there.
 Careful = shortest way out under the real rules; blind = plans for a shadow that
 always copies, a step at a time; careless = any button. The check also proves every third
@@ -154,7 +164,7 @@ star, every daily and every walk room, and that Hint and the
 "room is lost" warning are right at every step of every best path. It also
 checks the warning against an unbounded search in random play, the logic in
 `play.js` (hint, end card, pushes, save merge, builder), the walk (below), and
-runs `page-check.mjs`: the real `main.js` on a stand-in browser. About 55
+runs `page-check.mjs`: the real `main.js` on a stand-in browser. About 78
 seconds of processor time; `CHECK_ALL=1` plays 60 walks a player, not 16.
 The blind row holds by construction: `pick.mjs` drops rooms a blind solver wins.
 The bots play a room without undo, hints or the preview; a person has all three,
@@ -176,7 +186,7 @@ that keeps her happy. From the Stairs on the first thing is 2 moves away
 
 ## Shade's diary (`diary.js`, `pages.js`, words `page0` to `page7`, `pageEnd`)
 
-52 of 62 rooms have a paper on one floor square; only Shade picks it up, and it
+52 of 65 rooms have a paper on one floor square; only Shade picks it up, and it
 counts when both get out in that run (a way out with it costs 2 to 5 moves
 more). The nth paper found in a chapter is that chapter's page n, whichever
 room it was in, so the story reads in order. All 52 open the last page and one
@@ -186,7 +196,7 @@ soft night sky of moths and gems, so that you can turn off the lamp.
 adding rooms, then add words in both languages. The check proves: plain floor,
 not on the way that keeps her happy, never on Hint's way, not by luck (1 of
 10,400 random runs), as many words as papers.
-No paper: 1.3 1.5 1.7 2.3 (one new thing each, on purpose); no good square: 1.1 1.4 2.1 2.5 2.8 3.4.
+No paper: 1.3 1.5 1.7 2.3 2.9 2.10 2.11 (one new thing each, on purpose); no good square: 1.1 1.4 2.1 2.5 2.8 3.4.
 Room 1.2 has a paper but opens with the tip about light, so its end card is silent
 about a page left behind until the player has been told what a page is (the next room with a paper, 1.6,
 a tap on the paper button, or 1.2 again). All Attic rooms have a lamp, so no page
@@ -196,9 +206,12 @@ may say there is none; the check reads the pages of each chapter for that.
 
 `looks.js` has a floor, block and sky set for each chapter; pieces keep one
 colour. The check keeps the distance (CIE Lab) of floors and blocks from every
-piece. The daily and the walk go through the sets in turn. The daily says easy
+piece. The daily and the walk go through the sets in turn. Until 2026-12-23 the daily said easy
 (shortest way up to 9), medium (10 to 12) or hard: 30, 48 and 42 days. A bot
-that slips on 20% of its moves wins 75%, 71% and 64% of them, so the word tells length more than difficulty.
+that slips on 20% of its moves wins 75%, 71% and 64% of them, so the word told length more than difficulty. Now
+`hardness` in `play.js` has a letter for each daily, from the tries a beginner bot loses, the length, mirrors and beams; a daily with a piece
+the player has not met is never called easy. It is a bot's measure too. The letters (`HARD`) stand in the order of `DAILY`, so that order must not
+change; how they were made is in the comment beside them.
 
 ## Night walk (`walk.js`, pure; `RULES` has every number)
 
@@ -221,7 +234,8 @@ trust 1 and only when a room can still be paid for afterwards. Each door then
 shows its shortest way now and after sitting, before the player pays.
 
 The walk is kept in `shadow:run` after every move and at every choice of doors
-(`packWalk`, `openWalk`): the room, the moves so far, the candle. The menu says
+(`packWalk`, `openWalk`): the room, the moves so far, the candle, and
+`hint`: a clue that was paid for in this position and how far it was shown. The menu says
 "Night walk · room 3" and goes on. A reload gives nothing back. End walk or a
 candle that is out clears it. "Menu" in the options and between rooms leaves
 with the walk kept. One walk for a browser: with two tabs the last write wins.
@@ -292,19 +306,45 @@ Key `shadow:run`: the Night walk in progress (above). Key `shadow:save` (v1): `r
 
 A move that would cost trust (`costs` in `play.js`: she refuses the light) is marked before it is pressed: striped button with −♥, a cross on the
 square. The first press only asks: she shakes her head and says why, and nothing is counted, no candle burnt. The same direction pays after
-0.5 s; a sooner press starts the half second again, so a double tap never pays. Any other move clears the question. Buttons, keys and swipe share
+0.5 s; counted from the first press; a sooner press does nothing, so a double tap never pays. Any other move clears the question. Buttons, keys and swipe share
 this. Setting `ask` (`shadow:set:ask`, default on).
 
-A lost room stays on screen with one sentence on what went wrong and "Take back N moves" (`takeBack` finds the smallest N with a way out).
-Being out of moves is such a loss and no longer opens an end card; the run ends as `lost` on Restart or on leaving, and Restart is then a new
-run for the moves star. The panel ignores presses for 350 ms. From the second loss Hint is offered by name, and the rooms in `IDEAS` name their idea.
-In the walk, taking back burns as much candle as that many Undos.
+A no on her dark door is asked in other words (`askHere`): there it helps, because she stays where she has to be.
+
+A lost room stays on screen with one sentence on what went wrong and a bar over the buttons: "Take back N moves" (`takeBack` finds the
+smallest N with a way out) and Restart. The buttons stay, so while moves are left a player may play on. Out of moves says who is still how far
+from the door (`short`, walls only). Being out of moves opens no end card; the run ends as `lost` on Restart or on leaving. Restart after the
+last move is the same try: a shown move still costs the moves star. The bar ignores presses for 350 ms. Hint in a lost room takes the moves
+back first. From the second loss Hint is offered, and the rooms in `IDEAS` name their idea. The early word that a room is lost waits until two
+rooms are solved. In the walk, taking back burns as much candle as that many Undos, and End walk asks once while rooms are ahead.
+
+What is explained when: one line a move. The lesson of the room (`TIPS`, `LESSONS`, by place) goes first, then the rule of a trust or of patience
+the first time it changes, then her own words; a quiet move explains what is on screen and was never explained. Kept in `shadow:met`, apart from
+the save. With the Hallway open and none of it solved, Play and "next" go to Hallway 1 and the bedrooms that are left stay open.
+The end card says what is still missing, and the replay button names it.
 
 Menu: Daily from 4 solved rooms, Night walk from 6, Build from 9, or as soon as a save shows it was used. These numbers and the 0.5 s are choices,
 not measured. New lab events: `ask`, `back`, `out`. Runs lost before and after 2026-12-23 are not comparable, since a lost room can be continued.
 
-Look: `models.js` builds furniture and figures, `title.js` the menu scene, `looks.js` the colours; everything that stands still is merged
-into a few meshes and the light pools are painted once a room (42 to 55 draw calls, up to 14,000 triangles). `check.mjs` does not test where
+## The picture (2026-12-23)
+
+- The camera looks from one fixed height (`SIN` .9 in `view.js`): a height of 1 covers .48 of the square behind. It used to turn with the room.
+- The two doors lie flat on their own squares: one arch, a picture of the one who has to stand there, a green rim for you and a purple one for
+  her. The rim turns white and glows while the right one stands on it. Nothing stands behind the mat any more.
+- Nothing hides the square behind it: `check.mjs` puts a box round every piece, both figures (she in her crown) and the paper in all house,
+  daily and walk rooms, and compares each with everything one or more rows behind. At most 16% of a square and 11% of a thing on it is
+  covered; the limits are 20 and 12. The old standing door fails. `furnish` lowers a piece that would hide more. Figures are measured
+  standing still, not in the middle of a jump.
+- One plain slab a square, light and dark in turn, and one dark line round each, drawn over the light. No planks or patterns, so every line is a
+  border. The wall and what hangs there are darker, and the window is at most one square wide.
+- At her feet two bars, as on a pause button, when she sulks, waited, or said no. Out of moves: she sinks down with her eyes shut.
+- Motion off: a no is one held picture. The dark dot shows on a beam square that goes out next. The title scene is made once and used again.
+
+The pieces of the room maker and the walk doors are drawn in `style.css` (`.ic[data-p]`) after these models, and the goal lines say "green door" and
+"dark door": change both when the doors, Shade or the colours change.
+
+`models.js` builds furniture, doors and figures, `title.js` the menu scene, `looks.js` the colours; everything that stands still is merged
+into a few meshes and the light pools are painted once a room. The numbers of draw calls were not measured again. `check.mjs` does not test where
 the light is painted: look at a picture after changing it. Sounds are made in `sound.js`, never heard by anyone yet.
 
 ## Checked, and not
@@ -314,16 +354,19 @@ later chapters at start and mid-way, the end card; console clean. `?auto=1`
 plays four rooms through the real buttons and ends at `body[data-auto=won]`.
 The repairs of 2026-12-22 (round 2), Hint in two steps, the walk, the
 diary, the six rooms and the colours ran only on a stub page and a stub renderer
-in Node, not in a browser: the faded doors, the ring under the child, the bump,
-the door moment, the beam dots, the bulb marks and the new layout are unseen.
+in Node, not in a browser:
+the bump and the door moment are unseen.
 Seen on 2026-12-23 in Chromium at 360 by 640: the start of the new rooms 1.3, 1.7, 4.4, 5.8, 7.3 and 8.5 (whole room and all buttons on screen);
-the other new rooms, and playing them, not seen. The scripts that searched for the new rooms were not kept.
+the other new rooms were not seen then.
+Later that day, at 360 by 640 and 390 by 780: 1.6 1.8 2.9 2.10 2.11 3.6 3.8 4.2 5.4 6.3 7.3 8.5 at the start; at 360 by 640 also a win, a no, a sulk,
+out of moves, a press that only asks (motion on and off) and the menu again after two rooms. Then the merged page, at both sizes and in both languages: the menu (new, used), 1.1 1.2 1.6 2.1 2.9 2.10 2.11 3.1, a lost room with a move left and with none,
+three end cards, the daily, the first walk room, the doors of a walk, the room maker with a test. Playing the later rooms by hand: not done. The scripts that searched for the new rooms were not kept.
 Not done: a person playing past the first five rooms, or in the new order; sound heard; a real phone; WebKit; the Turkish
 text read by a native speaker; the room builder beyond loading (no scripted
 run); the glow of Hint, the door screen of the walk, the paper and the diary seen by anyone; `phone.mjs shadow` (left to hosted CI, the Mac was
 overloaded). The lab Worker needs a deploy from `lab/` before plays record.
 
-Known weak spots: rooms are machine-made and can feel samey; the new order was measured on bots only; with "show what she will do" on, the next step is given away and the
+Known weak spots: rooms are machine-made and can feel samey; the new order and the three rooms before the Stairs were measured on bots only; with "show what she will do" on, the next step is given away and the
 puzzle is in the two or three steps after it; the walk is tuned on bots only.
 
 The Human Framework bundle shared with The Substitute is `../kit/people/`

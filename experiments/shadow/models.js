@@ -157,14 +157,14 @@ const F = {
     const n = Math.round(w); for (let i = 0; i < n; i++) for (const y of [.09, .27]) { const x = (i - (n - 1) / 2) * .88; p.add(block(.68, .15, .03, .01), c.a, x, y, d / 2 - .085).add(ball(.032, 7, 5), c.t2, x, y + .075, d / 2 - .05); }
   },
   toys(p, w, d, c, n) {
-    p.add(block(.84, .36, .84), c.b).add(block(.88, .05, .88, .02), c.a, 0, .34, 0).add(block(.3, .27, .3, .03), c.t1, -.16, .38, .05, { ry: .4 }).add(ball(.16, 12, 8), c.t2, .2, .53, -.08 + n * .02, { smooth: true });
+    p.add(block(.84, .36, .84), c.b).add(block(.88, .05, .88, .02), c.a, 0, .34, 0).add(block(.3, .27, .3, .03), c.t1, -.16, .38, .05, { ry: .4 }).add(ball(.16, 12, 8), c.t2, .2, .53, -.08 + n % 5 * .02, { smooth: true });
   },
   pouf(p, w, d, c) { p.add(tube(.43, .45, .2, 16), c.b, 0, 0, 0, { smooth: true }).add(tube(.4, .44, .16, 16), c.a, 0, .2, 0, { smooth: true }).add(tube(.12, .4, .06, 16), c.a, 0, .36, 0, { smooth: true }).add(ball(.05), c.t1, 0, .43, 0); },
   bed(p, w, d, c) {      // the head is at the back, or on the left when it lies across
     const across = w > d, L = Math.max(w, d) - .1, B = .88, put = (geo, hex, along, y, side = 0) => p.add(geo, hex, across ? along : side, y, across ? side : along);
     const bk = (l, h, b, r) => (across ? block(l, h, b, r) : block(b, h, l, r));
     put(bk(L, .22, B), c.c, 0, 0); put(bk(L - .08, .16, B - .08, .05), c.t3, 0, .2); put(bk(L * .62, .1, B + .02, .045), c.a, L * .17, .29); put(bk(.14, .12, B + .02, .05), c.t1, -L * .13, .29);
-    put(bk(.34, .15, B - .3, .07), 0xf3e9ff, -L / 2 + .27, .34); put(bk(.09, .66, B + .02, .04), c.c, -L / 2 + .02, 0); put(bk(.07, .4, B + .02, .03), c.c, L / 2, 0);
+    put(bk(.34, .15, B - .3, .07), 0xf3e9ff, -L / 2 + .27, .34); put(bk(.09, .5, B + .02, .04), c.c, -L / 2 + .02, 0); put(bk(.07, .4, B + .02, .03), c.c, L / 2, 0);
   },
   bench(p, w, d, c) {
     p.add(block(w - .1, .28, d - .1), c.b, 0, 0, 0).add(block(w - .06, .06, d - .06, .02), c.c, 0, .28, 0);
@@ -206,45 +206,64 @@ const SETS = [
 export function colours(look) { const [a, b, c] = look.wall, [t1, t2, t3] = look.trim; return { a, b, c: shade(c, .62), t1, t2, t3, leaf: look.leaf || 0x4fa36a }; }
 export const piece = (name, p, w, d, c, n = 0) => F[name](p, w, d, c, n);
 export function furnish(p, room, n, look, at) {      // two blocked squares side by side share one piece
-  const used = new Set(), c = colours(look), set = SETS[n], wall = i => room.g[i] === '#' && !used.has(i);
+  const list = [], used = new Set(), c = colours(look), set = SETS[n], wall = i => room.g[i] === '#' && !used.has(i);
   for (let i = 0; i < room.g.length; i++) {
     if (!wall(i)) continue;
     const v = (i * 5 + (i / room.w | 0) * 3), right = (i + 1) % room.w && wall(i + 1), below = i + room.w < room.g.length && wall(i + room.w);
-    const [x, z] = at(i); used.add(i);
+    const [x, z] = at(i), from = p.pos.length; used.add(i);
     if (right) { used.add(i + 1); p.at(x + .5, 0, z); F[set.wide[v % set.wide.length]](p, 2, 1, c, v); }
     else if (below) { used.add(i + room.w); p.at(x, 0, z + .5); F[set.deep[v % set.deep.length]](p, 1, 2, c, v); }
     else { p.at(x, 0, z); F[set.one[v % set.one.length]](p, 1, 1, c, v); }
+    // Not so tall that it hides the square behind it: at most .15 of that square. The camera sees a height of 1 as .484 of a square.
+    const back = at(i)[1] - .65; let low = 1; for (let j = from; j < p.pos.length; j += 3) low = Math.min(low, (p.pos[j + 2] - back) / (Math.max(.01, p.pos[j + 1]) * .484));
+    for (let j = from; j < p.pos.length; j += 3) p.pos[j + 1] *= low;
+    list.push({ cells: right ? [i, i + 1] : below ? [i, i + room.w] : [i], from, to: p.pos.length });
   }
-  p.at(0, 0, 0);
+  p.at(0, 0, 0); return list;      // which numbers of the pile belong to which squares
 }
 
-// ---- the floor of one square: boards, tiles, stone or carpet ----
-export function floorTile(p, kind, x, z, n) {
-  const grey = k => { const v = Math.round(Math.min(1, k) * 255); return v << 16 | v << 8 | v; }, r = k => .9 + ((n * 37 + k * 61) % 10) / 100;
-  if (kind === 'board') for (const k of [-1, 0, 1]) p.add(block(.965, .1, .3205, .007), grey(r(k + 1)), x, -.1, z + k * .3215);
-  else if (kind === 'tile') for (const a of [-1, 1]) for (const b of [-1, 1]) p.add(block(.481, .1, .481, .009), grey(r(a + b * 2 + 3)), x + a * .241, -.1, z + b * .241);
-  else if (kind === 'stone') p.add(block(.955, .1, .955, .04), grey(r(0)), x, -.1, z);
-  else p.add(block(.985, .1, .985, .012), grey(.9), x, -.1, z).add(block(.62, .004, .62, .001), grey(1), x, 0, z, { ry: Math.PI / 4 }).add(block(.5, .005, .5, .001), grey(.9), x, 0, z, { ry: Math.PI / 4 });
+// ---- the floor of one square: one plain slab, light and dark in turn. No seams inside a square: every line on the floor is a border. ----
+export function floorTile(p, x, z, dark) { p.add(block(.975, .1, .975, .012), dark ? 0xe0e0e0 : 0xffffff, x, -.1, z); }
+
+// ---- the two doors ----
+// Both lie flat on their own square, the same arch with a picture of the one who has to stand there. So nothing stands in front of the square behind.
+// The arch ends a little above the front edge: what stands on the square in front can never reach it.
+const arch = k => { const r = .4 - k, s = new T.Shape(); s.moveTo(-r, -.29 + k); s.lineTo(r, -.29 + k); s.lineTo(r, .05); s.absarc(0, .05, r, 0, Math.PI, false); s.closePath(); return new T.ShapeGeometry(s, 14); };
+export function doorModel(hers) {
+  const g = new T.Group(), rim = hers ? PIECE.ring : PIECE.kid, pane = hers ? 0x0b0820 : PIECE.door, fig = hers ? 0x2b1c5c : 0x17877f, low = { rx: -Math.PI / 2 };
+  const flatOn = (p, geo, hex, y) => p.add(geo, hex, 0, y, 0, low), ring = flatOn(new Pile(), arch(0), 0xffffff, .013).mesh(glow(rim));
+  const p = flatOn(flatOn(new Pile(), arch(.065), hers ? 0x3a1d6e : 0x1c7d78, .0145), arch(.085), pane, .016);
+  const dot = (x, y, rx, ry, hex, up = .018, rz = 0) => p.add(new T.CircleGeometry(1, 20).scale(rx, ry, 1).rotateZ(rz), hex, x, up, -y, low);
+  const him = (k, hex, up) => { dot(0, .1, .15 + k, .135 + k, hex, up); p.add(new T.ShapeGeometry(new T.Shape([[-.17 - k, -.19 - k], [.17 + k, -.19 - k], [.07 + k, .04], [-.07 - k, .04]].map(q => new T.Vector2(...q)))), hex, 0, up, 0, low); if (hers) { dot(.04, .27, .025 + k, .06 + k, hex, up, -.4); dot(-.045, .255, .02 + k, .05 + k, hex, up, .5); } else for (const [x, y] of [[-.09, .18], [0, .215], [.09, .18]]) dot(x, y, .06 + k, .06 + k, hex, up); };
+  if (hers) him(.02, PIECE.rim, .018);
+  him(0, fig, .02);
+  if (hers) for (const s of [-1, 1]) dot(s * .06, .1, .036, .046, 0xffffff, .022);
+  g.add(ring, p.mesh(glow(0xffffff))); g.userData = { ring, rim: new T.Color(rim) }; return g;
+}
+// At her feet when she will not follow: two bars, like the sign for a pause.
+export function stayModel() {
+  const p = new Pile().add(new T.CircleGeometry(.15, 24), 0xffffff).add(new T.CircleGeometry(.125, 24), 0x7a1f45, 0, 0, .001); for (const s of [-1, 1]) p.add(new T.PlaneGeometry(.045, .13), 0xffffff, s * .042, 0, .002);
+  const m = p.mesh(glow(0xffffff, .999, { depthTest: false })); m.renderOrder = 14; return m;
 }
 
 // ---- the wall behind the room and the floor around it ----
 // at: where the window hangs. Nothing else hangs on that side.
 export function backdrop(all, look, n, w, h, at = 0) {
   let p = all;
-  const zb = -h / 2 - .1, far = look.far, dim = (x, y) => Math.max(.1, 1.1 - Math.hypot(x / (w * .9), (y - 1.4) / 4.5) ** 1.6 * .75);
+  const zb = -h / 2 - .1, far = shade(look.far, .62), dim = (x, y) => Math.max(.1, 1.1 - Math.hypot(x / (w * .9), (y - 1.4) / 4.5) ** 1.6 * .75);
   if (n === 5) for (let i = 0; i < 26; i++) { const y = i * .3 - 2, k = y < .9 ? .3 + i * .035 : Math.max(.3, 1 - (y - .9) * .14); p.quad([-20, y, zb - .6], [20, y, zb - .6], [20, y + .3, zb - .6], [-20, y + .3, zb - .6], shade(y < .9 ? 0x2a78ac : mix(far, 0x8fb0ff, .15), Math.min(1, k + .2))); }
   else for (let i = -26; i < 26; i++) for (let j = 0; j < 8; j++) {      // paper in stripes, darker away from the window
-    const x = i * .42, y = j, tone = q => shade(i & 1 ? far : mix(far, look.trim[2], .09), q);
+    const x = i * .42, y = j, tone = q => shade(i & 1 ? far : mix(far, look.trim[2], .05), q);
     p.quad([x, y, zb], [x + .42, y, zb], [x + .42, y + 1, zb], [x, y + 1, zb], [tone(dim(x, y)), tone(dim(x + .42, y)), tone(dim(x + .42, y + 1)), tone(dim(x, y + 1))]);
   }
   for (let i = -14; i < 14; i++) for (let j = -1; j < 14; j++) {      // the floor outside the squares
     const x = i * 1.3 + (j & 1) * .65, z = zb + j * .5, q = Math.max(.05, .52 - Math.max(0, Math.hypot(Math.max(0, Math.abs(x) - w / 2), Math.max(0, z - h / 2)) - .1) * .2) * (.88 + ((i * 7 + j * 13) & 3) * .05);
     if (z >= zb - .01) p.quad([x, -.17, z + .48], [x + 1.28, -.17, z + .48], [x + 1.28, -.17, z], [x, -.17, z], shade(mix(look.floor[0], look.sky[1], .25), q), [0, 1, 0]);
   }
-  p.add(block(w + .22, .15, h + .22, .02), shade(look.trim[0], .55), 0, -.17, 0).add(block(w + .06, .1, h + .06, .01), shade(look.floor[0], .3), 0, -.105, 0);      // the edge under the squares
+  p.add(block(w + .22, .15, h + .22, .02), shade(look.trim[0], .4), 0, -.17, 0).add(block(w + .06, .1, h + .06, .01), shade(look.floor[0], .3), 0, -.105, 0);      // the edge under the squares
   if (n !== 5) p.add(block(40, .2, .06, .02), shade(look.trim[0], .5), 0, -.17, zb + .02).add(block(40, .05, .05, .01), shade(look.trim[0], .45), 0, .78, zb + .02);
   if (Math.abs(at) > .5 && n < 5) p = { add(g, hex, x, ...rest) { if (x * at <= 0) all.add(g, hex, x, ...rest); return p; } };
-  const c = colours(look), wide = w / 2, shelf = (x, y, l) => p.add(block(l, .06, .2, .01), c.c, x, y, zb + .1);
+  const quiet = all.col.length, c = colours(look), wide = w / 2, shelf = (x, y, l) => p.add(block(l, .06, .2, .01), c.c, x, y, zb + .1);
   const frame = (x, y, a, b, hex) => p.add(block(a, b, .05, .02), c.c, x, y, zb + .03).add(block(a - .12, b - .12, .06, .01), hex, x, y + .06, zb + .035);
   const side = wide * .72;
   if (n === 0) { shelf(side, 1.35, .9); for (const [i, h] of [c.t1, c.a, c.t2].entries()) p.add(block(.1, .3 - i * .04, .14, .01), h, side - .28 + i * .12, 1.41, zb + .1); p.add(ball(.12), c.t1, side + .22, 1.53, zb + .1, { smooth: true }); frame(-side, 1.3, .55, .65, c.t2); }
@@ -258,6 +277,7 @@ export function backdrop(all, look, n, w, h, at = 0) {
   }
   if (n === 6) for (const s of [-1, 0, 1]) { const x = s * wide * .75; if (s) for (const [k, hex, z] of [[.36, c.t2, .03], [.29, 0x8fb4e6, .045]]) p.add(block(k * 2, 1.05, .04, .01), hex, x, 1.0 + (.36 - k), zb + z).add(new T.CylinderGeometry(k, k, .04, 20, 1, false, -Math.PI / 2, Math.PI), hex, x, 2.05, zb + z + .02, { rx: Math.PI / 2, rz: Math.PI }).add(block(.05, .8, .01, .002), k < .3 ? 0xc4daff : hex, x - .1, 1.15, zb + z + .03, { rz: -.3 }); }
   if (n === 7) for (const s of [-1, 1]) { p.add(block(.24, 6, .2, .03), c.c, s * (wide + .15), -.2, zb + .1, { rz: s * .34 }); p.add(block(.18, 1, .18, .02), c.b, s * wide * .72, -.1, zb + .1); for (let i = 0; i < 3; i++) p.add(block(.5 - i * .1, .24, .2, .02), [c.a, c.t1, c.b][i], s * wide * .62, .84 + i * .24, zb + .12); }
+  for (let i = quiet; i < all.col.length; i++) all.col[i] *= .5;      // what hangs there is quieter than the room
 }
 // A window with the night in it: [x, sill height, width, height] and a kind. Its size is set when the screen is known.
 export function windowModel(look, kind, dot) {

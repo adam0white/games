@@ -34,12 +34,12 @@
     <div id="board" role="group" aria-labelledby="eyebrow"><canvas id="stage" aria-hidden="true"></canvas><div id="emote" hidden></div></div>
     <div id="say" aria-live="polite"></div>
     <p id="where" class="sr" aria-live="polite"></p><p id="roomText" class="sr"></p>
+    <div id="lost" hidden><button id="takeBack" class="primary"></button><button id="lostEnd"></button></div>
     <div id="pad">
       <button id="undo"><span data-i18n="undo"></span><small id="undoCost"></small></button><button data-act="0">▲<i></i><small></small></button><button id="hint"><span id="hintName"></span><small id="hintCost"></small></button>
       <button data-act="3">◀<i></i><small></small></button><button data-act="4"><span data-i18n="wait"></span><i></i><small></small></button><button data-act="1">▶<i></i><small></small></button>
       <button id="restart"></button><button data-act="2">▼<i></i><small></small></button><button data-act="5"><span data-i18n="go"></span><i></i><small></small></button>
     </div>
-    <div id="lost" hidden><button id="takeBack" class="primary"></button><button id="lostEnd"></button><button id="lostHint"></button></div>
   </section>
   <section id="landing">
     <h2 id="landTitle"></h2>
@@ -57,6 +57,7 @@
     <div id="prizes"></div>
     <button id="pageCard" hidden><b id="pageTitle"></b><span id="pageText"></span></button>
     <button id="forward" class="primary"></button>
+    <button id="forward2" hidden></button>
     <div class="row"><button id="again"></button><button id="shareDay" hidden></button><button id="endMenu" data-i18n="menu"></button></div>
     <div id="tomorrow"></div>
     <footer id="moreEnd"></footer>

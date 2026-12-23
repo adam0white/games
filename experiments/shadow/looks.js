@@ -1,7 +1,7 @@
 // A colour set for each chapter, so the parts of the house look different. Only the floor, the blocks and the sky behind the room change.
 // The pieces keep their colours everywhere (PIECE), and check.mjs proves that every set keeps its distance from them.
 export const PIECE = {
-  glow: 0xffe27a, lamp: 0xffc04d, beam: 0xffb347, door: 0xfff0c2, slab: 0xffb84d, ring: 0xc77dff, kid: 0x39d5c9, shade: 0x0d0822, rim: 0xc9a6ff,
+  glow: 0xffe27a, lamp: 0xffc04d, beam: 0xffb347, door: 0xd8fff6, ring: 0xc77dff, kid: 0x39d5c9, shade: 0x0d0822, rim: 0xc9a6ff,
   moth: 0xfff3a0, gem: 0x9ff7ff, gate: 0x53e0ff, plate: 0x1f8fb0, mirror: 0xdff6ff, button: 0xff6b3d, paper: 0xfffbe8,
 };
 // tile: how the floor is made. far: the wall behind the room. trim: small accents. night: the kind of window.

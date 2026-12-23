@@ -1,5 +1,5 @@
 // Most rooms were found by gen.mjs and chosen by pick.mjs. Each room's text carries its own move limit (l) and best count (r).
-// Added later: six rooms that need "Your turn" (places 3, 5 and 7 of the Living room and the Kitchen), and thirteen rooms with one idea
+// Added later: six rooms that need "Shade goes" (places 3, 5 and 7 of the Living room and the Kitchen), and sixteen rooms with one idea
 // each (NEW in check.mjs). The order inside a chapter may change; a room's text and places 1 and 2 may not. Do not run pick.mjs again.
 export const CHAPTERS = [
   [
@@ -22,6 +22,9 @@ export const CHAPTERS = [
     '#.*d/.*S*/#KD./..#*/.w.*/###*;b2l14r11',
     '...*K/D.w.S/.d.*./....*;b2l11r7',
     '*..*S/*w.../D.#.*/.*d*K;b2l17r13',
+    'D#d/K**/Sv.;b2p3l9r5',
+    'KSw./#.d./...D;b2p1l11r7',
+    'w../S../.d./K.D;b1p1l9r5',
   ],
   [
     '..#.v#/#.#d.D/..#..#/#.S.../#.w.*./#..K..;b1p2l19r10',
@@ -29,9 +32,9 @@ export const CHAPTERS = [
     '..../..Sw/Dd../...K;b1p1l11r7',
     '..K./..../#.d./D.wS;b2p1l11r8',
     '*d.*./#..K./S..*./w.#D*/**#*#;b2p1l17r13',
+    '.S.#./#.#K./..*.d/w..D./.....;b1p1l17r13',
     '..*.*./..#*K*/S.#d.*/.....*/*w..#./..#..D;b2p3l18r14',
     'K#w..#/**D#v./dS...*/#*..../..*...;b1p1l18r14',
-    '.S.#./#.#K./..*.d/w..D./.....;b1p1l17r13',
   ],
   [
     '#.##./...#d/..Da./#.Sa#/.A.K.;b2l11r9',

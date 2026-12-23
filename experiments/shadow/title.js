@@ -14,7 +14,7 @@ export function titleScene(dot) {
   const set = new Pile(), floor = new Pile(), c = colours(look);
   for (let i = -16; i < 16; i++) for (let j = 0; j < 7; j++) { const x = i * .4, hex = shade(i & 1 ? look.far : mix(look.far, look.trim[2], .1), .8); set.quad([x, j * .6, WALL], [x + .4, j * .6, WALL], [x + .4, j * .6 + .6, WALL], [x, j * .6 + .6, WALL], hex); }
   set.add(block(14, .16, .06, .02), mix(look.far, 0xffffff, .3), 0, 0, WALL + .03);
-  for (let x = -6; x <= 6; x++) for (let z = -1; z <= 3; z++) floorTile(floor, 'board', x, z + .35, x * 5 + z);
+  for (let x = -6; x <= 6; x++) for (let z = -1; z <= 3; z++) floorTile(floor, x, z + .35, x + z & 1);
   set.at(2.35, 0, -.35, 0); piece('toys', set, 1, 1, c, 1); set.at(-2.15, 0, -.6, 0); piece('drawers', set, 1, 1, c); set.at(0, 0, 0);
   // The lamp stands on the floor in front of the child.
   set.add(new T.CylinderGeometry(.13, .17, .06, 14), c.c, LAMP[0], .03, LAMP[1]).add(new T.CylinderGeometry(.03, .03, .4, 8), c.c, LAMP[0], .24, LAMP[1]);

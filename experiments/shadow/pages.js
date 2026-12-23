@@ -12,9 +12,9 @@ export const PAGES = {
   'iesbio': 26, // 3.2, 3 moves more
   'jwymmh': 1, // 3.3, 2 moves more
   'h7mqmk': 4, // 3.5, 4 moves more
-  '18ivrj7': 30, // 3.6, 3 moves more
-  'e1t0qr': 27, // 3.7, 4 moves more
-  'dpc3qg': 24, // 3.8, 4 moves more
+  'dpc3qg': 24, // 3.6, 4 moves more
+  '18ivrj7': 30, // 3.7, 3 moves more
+  'e1t0qr': 27, // 3.8, 4 moves more
   '7phsrk': 6, // 4.1, 2 moves more
   '188cnb0': 2, // 4.2, 4 moves more
   '1tfle3t': 2, // 4.3, 3 moves more
