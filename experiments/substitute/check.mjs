@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { start, play, save, replay, teams, setPiece, council, swap, orders, advance, canScore, theyScore,
   wanting, context, maxEnergy, season, scheme, covers, LANES, TOP, PLAYS, HALF, CLOCK } from './sim.js';
-import { choose, usual } from './bots.js';
+import { choose, usual, gone } from './bots.js';
 import { briefing, fromKey, pack, askedLive, names, keyOf, memo } from './people.js';
 import { table } from './answers.js';
 import { ask } from '../kit/people/hf.js';
 import { clockWarn } from './words.js';
-import { load, dropped, canPlay, nextPlace, merge, bank, preset, keepCalls, heartChanges, flight, lastFlight, mayGo, oldDay, tipFor } from './club.js';
+import { load, dropped, canPlay, nextPlace, merge, bank, preset, keepCalls, heartChanges, flight, lastFlight, mayGo, oldDay, tipFor, backTip, backTipFor, dropLane, lists } from './club.js';
 
 const say = (ctx, plan, change) => { const b = briefing(ctx, plan); change?.(b); return ask(b); };
 const copy = x => JSON.parse(JSON.stringify(x));
@@ -35,6 +35,7 @@ assert.equal(say({ ...wary, hearts:2, wanting:false, far:[] }, 'run').action, 'r
 // ----- answers.js is Human Framework's own answer for that moment -----
 const building = process.env.SUBSTITUTE_LIVE === '1';      // build.mjs runs this file to meet every moment
 const keys = building ? [] : Object.keys(table), every = process.env.CHECK_ALL === '1' ? 1 : Math.ceil(keys.length / 240);
+const all = building || every === 1;      // build.mjs must meet every moment that CHECK_ALL=1 meets
 let compared = 0;
 for (const [i, key] of keys.entries()) if (i % every === 0) {
   const { ctx, plan } = fromKey(key);
@@ -116,17 +117,24 @@ const inTime = pos([1,2,1], [2,3,2], [0,1,2], { poss:3, intent:still });
 assert.deepEqual([advance(inTime, ['hold','shoot','hold'], council(inTime)).goals, advance(inTime, ['hold','shoot','hold'], council(inTime)).poss], [[1,0], 0]);
 assert.deepEqual(advance(ours(3, { turn:HALF - 1 }), stays.calls, council(ours(3))).events, [['half']]);
 assert.equal(advance(ours(3, { puzzle:0 }), stays.calls, council(ours(3))).side, 0);                  // puzzles have no clock
-assert.deepEqual([ours(3), ours(2), ours(3, { puzzle:0 }), theirs, { ...theirs, turn:HALF - 1 }, { ...theirs, turn:PLAYS - 1 }, ours(3, { turn:HALF - 1 })].map(clockWarn),
-  ['clockShoot', '', '', 'clockHold', '', '', 'clockShoot']);
-// The covering defender: only away from the ball, only behind a player on row 2, never in a puzzle; about half the time; its arrow is drawn beforehand.
-let drops = 0, asks = 0;
+assert.deepEqual([ours(3), ours(2), ours(3, { puzzle:0 }), theirs, { ...theirs, turn:HALF - 1 }, { ...theirs, turn:PLAYS - 1 }, ours(3, { turn:HALF - 1 }), { ...theirs, intent:{ ...still, act:'shoot' } }].map(clockWarn),
+  ['clockShoot', '', '', 'clockHold', '', '', 'clockShoot', '']);      // the last: he shoots now, so waiting does not help
+// The covering defender: only behind a player who can reach the last row in one play (row 2, or a sprinter with legs on row 1), with the
+// ball or without, never in a puzzle; about half the time; its arrow is drawn beforehand.
+let drops = 0, asks = 0, fast = 0;
 for (let seed = 1; seed <= 400; seed++) {
   const s = pos([2,1,1], [2,2,2], [0,1,2], { team:5, seed, turn:1 });                                  // the Crown never slips
   asks++;
   drops += covers(s, 0);
   if (covers(s, 0)) assert.equal(scheme(s).moves[0], 1);
-  assert.ok(!covers(s, 1) && !covers(s, 2) && !covers({ ...s, lane:0 }, 0) && !covers({ ...s, puzzle:0 }, 0) && !covers({ ...s, side:1 }, 0));
+  assert.ok(!covers(s, 1) && !covers(s, 2) && covers({ ...s, lane:0 }, 0) === covers(s, 0) && !covers({ ...s, puzzle:0 }, 0) && !covers({ ...s, side:1 }, 0));
+  // Kaan sprints from row 1 to the last row. Without two legs he cannot.
+  const k = pos([1,1,1], [2,2,2], [3,1,2], { team:5, seed, turn:1 });
+  fast += covers(k, 0);
+  if (covers(k, 0)) assert.equal(scheme(k).moves[0], 1);
+  assert.ok(!covers(k, 1) && !covers({ ...k, en:k.en.with(3, 1) }, 0) && !covers({ ...k, row:[0,1,1] }, 0));
 }
+assert.equal(fast, drops);
 assert.ok(drops / asks > .4 && drops / asks < .6, 'covering share ' + drops / asks);
 assert.throws(() => start({ team:9 }));
 // Earned traits each change one thing.
@@ -196,6 +204,38 @@ assert.deepEqual(keepCalls({ ...open, hearts:[0,0,1,1,1], subs:1 }, ['rest','res
 assert.deepEqual([mayGo(399, 0), mayGo(400, 0), mayGo(1, 0, true)], [false, true, true]);
 assert.deepEqual([oldDay('daily', '2027-01-01', '2027-01-02'), oldDay('daily', '2027-01-01', '2027-01-01'), oldDay('season', '', '2027-01-02')], [true, false, false]);
 assert.deepEqual([tipFor(open, []), tipFor(open, ['tip']), tipFor({ ...open, side:1, intent:{ opts:[] } }, ['tip']), tipFor(open, ['tip','tipArrows']), tipFor({ ...open, poss:2 }, ['tip'])], ['tip','tipArrows','tipDefend','','tipClock']);
+// The tip about the covering defender: only when he really gets behind his man, and then a pass to the man who holds arrives.
+// Not with Nil on the ball: her passes are never cut out.
+let told = 0;
+for (const on of [[0,2,4], [3,4,2]]) for (let seed = 1; seed <= 200; seed++) for (const team of teams.keys()) {
+  const s = play(start({ team, seed, on, sore:[-1,-1,-1,-1,-1] }), { sub:null, calls:['run','hold','run'] }), l = dropLane(s);
+  if (l < 0) continue;
+  told++;
+  const next = advance(s, LANES.map(x => x === s.lane ? 'pass' + l : 'hold'), LANES.map(x => ({ [x === s.lane ? 'pass' + l : 'hold']:{ action:x === s.lane ? 'pass' + l : 'hold' } })));
+  assert.ok(next.events.some(e => e[0] === 'pass' && e[2] === l) && next.side === 0, 'the tip loses the ball');
+}
+assert.ok(told > 100);
+// "Win it back": where the usual way fails another tip comes, until a puzzle of that sort is solved. Puzzles 4, 10 and 11 are the first of each.
+const sorts = lists.win.map(n => backTip(setPiece(n))), firstOf = kind => sorts.indexOf(kind) + 1;
+assert.deepEqual(['tipBack','tipBackFar','tipBackLevel','tipBackShot'].map(firstOf), [1, 4, 10, 11]);
+const tipAt = (n, solved) => backTipFor(load({ v:1, solved:lists.win.slice(0, solved) }), setPiece(lists.win[n - 1]));
+assert.deepEqual([tipAt(1, 0), tipAt(3, 2), tipAt(4, 3), tipAt(5, 4), tipAt(4, 4), tipAt(10, 9), tipAt(11, 10), tipAt(12, 11)], ['tipBack','tipBack','tipBackFar','','','tipBackLevel','tipBackShot','']);
+// And each says the truth: every first play that keeps the puzzle alive does what it says with the player in the carrier's lane.
+for (const [n, act] of [[4, 'drop'], [10, 'drop'], [11, 'foul']]) {
+  const s = setPiece(lists.win[n - 1]), alive = new Set(), run = s.intent.opts?.find(o => o.act === 'dribble');
+  for (const sub of [null, ...LANES.flatMap(l => [[l, 0], [l, 1]])]) {
+    const from = swap(s, sub), said = council(from), [A, B, C] = LANES.map(l => orders(from, l));
+    for (const a of A) for (const b of B) for (const c of C) {
+      const next = play(s, { sub, calls:[a, b, c] });
+      if (next.outcome === 'won' || (!next.outcome && !gone(next))) {
+        alive.add(said[s.lane][[a, b, c][s.lane]].action);
+        // Where the words send him: the row where the dribble ends, or for the tackle one row behind the carrier.
+        assert.equal(act === 'drop' ? next.row[s.lane] : from.row[s.lane], s.opp[s.lane] + (act === 'drop' ? run.step : 1));
+      }
+    }
+  }
+  assert.deepEqual([...alive], [act], 'win it back ' + n);
+}
 // The very first play teaches one refusal; without teaching nobody refuses what is chosen for them.
 assert.deepEqual(preset(open, council(open), true), ['run','pass0','hold']);
 assert.deepEqual(preset(open, council(open)), ['run','pass2','hold']);
@@ -293,6 +333,28 @@ for (const r of rows) {
   }
   assert.ok(r.quiet / N <= 7, r.id + ': long quiet stretches');
 }
+// Other line-ups: a player can start any three. Beating the page's own orders and asking first must hold for them too.
+// Two things hold for the usual three only, and are printed here, not asserted (NOTES.md, weak points): the 20 points for asking,
+// and 70 losses for only pressing Play it, where the rest are mostly draws. What is asserted instead: that never wins more than 20.
+const others = all ? [[0,4,3], [3,4,0], [3,1,2], [3,4,2], [4,1,0], [0,3,4], [1,3,4]] : [[0,4,3], [3,1,2]], M = all ? 100 : 40;
+console.log('\nother line-ups, ' + M + ' seeds, by season order: only Play it W/L, assumes yes W, asks first W');
+for (const on of others) {
+  const cells = season.map(team => {
+    const c = { press:[0, 0], obeys:[0, 0], careful:[0, 0] };
+    for (const bot in c) for (let seed = 1; seed <= M; seed++) {
+      let s = start({ team, seed, on });
+      while (!s.outcome) s = play(s, bot === 'press' ? { sub:null, calls:preset(s, council(s)) } : choose(s, bot));
+      c[bot][0] += s.outcome === 'won';
+      c[bot][1] += s.outcome === 'lost';
+    }
+    for (const bot in c) c[bot] = c[bot].map(n => Math.round(100 * n / M));
+    const who = on.map(i => names[i]).join(', ') + ' against ' + teams[team].id;
+    assert.ok(c.careful[0] >= 70, who + ': asking first must win at least 70 in 100');
+    assert.ok(c.press[0] <= 20 && c.press[1] >= 45, who + ': only pressing Play it does too well, ' + c.press.join('/'));
+    return c;
+  });
+  console.log('  ' + on.map(i => names[i]).join(', ').padEnd(18) + cells.map(c => c.press.join('/')).join(' ') + '   ' + cells.map(c => c.obeys[0]).join(' ') + '   ' + cells.map(c => c.careful[0]).join(' '));
+}
 // The season's order is the measured one. 100 seeds cannot tell neighbours apart (one standard error is 2 to 4 points), so this
 // plays 500, and allows a rise of 2 points: Bus and Hounds are level for the careful coach.
 const ladder = season.map(team => {
@@ -305,10 +367,11 @@ for (let i = 1; i < season.length; i++) assert.ok(ladder[i] <= ladder[i - 1] + 2
 assert.equal(season[0], 0);
 
 // ----- no opening works without looking -----
-// The one a tester found, and then every script of three plays without a change that scores on seed 1, 2 or 3, called blind.
-const opening = [['run','pass0','run'], ['run','run','pass0'], ['shoot','hold','hold']], known = [], blind = [];
-const scored = (team, seed, script) => {
-  let s = start({ team, seed });
+// The one a tester found and the one a reviewer found with Kaan on the left, and then every script of three plays without a
+// change that scores on seed 1, 2 or 3, called blind. With the usual three, and with others.
+const opening = [['run','pass0','run'], ['run','run','pass0'], ['shoot','hold','hold']], sprint = [['sprint','pass0','run'], ['shoot','hold','hold']], known = [], quick = [], blind = [];
+const scored = (team, seed, script, on) => {
+  let s = start({ team, seed, on });
   for (const calls of script) {
     if (s.goals[0]) break;
     if (!LANES.every(l => orders(s, l).includes(calls[l]))) return 0;
@@ -317,10 +380,13 @@ const scored = (team, seed, script) => {
   return Number(s.goals[0] > 0);
 };
 for (const team of teams.keys()) {
-  let goals = 0;
-  for (let seed = 1; seed <= N; seed++) goals += scored(team, seed, opening);
-  known.push(goals);
-  if (every > 1 && !building && ![0, 2].includes(team)) continue;      // two sides here, all six with CHECK_ALL=1
+  const count = (script, on) => { let n = 0; for (let seed = 1; seed <= N; seed++) n += scored(team, seed, script, on); return n; };
+  known.push(count(opening));
+  quick.push(count(sprint, [3,1,2]));
+}
+// Which sides are searched: two for the usual three, one for Kaan in each lane and for a line-up without him; all six of each with CHECK_ALL=1.
+const searched = [[[0,1,2], [0, 2]], [[3,1,2], [5]], [[0,3,4], [0]], [[0,4,3], [2]], [[4,1,0], [1]]];
+for (const [on, sides] of searched) for (const team of all ? teams.keys() : sides) {
   const found = new Map();
   const grow = (s, script) => {
     if (s.goals[0]) return void found.set(JSON.stringify(script), { script, n:0 });
@@ -328,18 +394,18 @@ for (const team of teams.keys()) {
     const [A, B, C] = LANES.map(l => orders(s, l).filter(o => o !== 'rest'));
     for (const a of A) for (const b of B) for (const c of C) grow(play(s, { sub:null, calls:[a, b, c] }), [...script, [a, b, c]]);
   };
-  for (const seed of [1, 2, 3]) grow(start({ team, seed }), []);
+  for (const seed of [1, 2, 3]) grow(start({ team, seed, on }), []);
   let left = [...found.values()];
   // Weak ones leave early: 9 goals in 12 seeds, then 30 in 40, then all 100.
   for (const [from, to, least] of [[1, 12, 9], [13, 40, 30], [41, N, 0]]) {
-    for (const x of left) for (let seed = from; seed <= to; seed++) x.n += scored(team, seed, x.script);
+    for (const x of left) for (let seed = from; seed <= to; seed++) x.n += scored(team, seed, x.script, on);
     left = left.filter(x => x.n >= least);
   }
-  blind.push([teams[team].id, found.size, Math.max(0, ...left.map(x => x.n))]);
+  blind.push([on.map(i => names[i].slice(0, 2)).join('') + ' ' + teams[team].id, found.size, Math.max(0, ...left.map(x => x.n))]);
 }
-console.log('known opening, goals in 100 seeds: ' + teams.map((T, i) => T.id + ' ' + known[i]).join(', ')
+console.log('known opening, goals in 100 seeds: ' + teams.map((T, i) => T.id + ' ' + known[i]).join(', ') + '. With Kaan on the left: ' + quick.join(', ')
   + '.\nbest blind three-play script, goals in 100 seeds (0: none reached 75%): ' + blind.map(([id, n, best]) => id + ' ' + best + ' (' + n + ' tried)').join(', '));
-assert.ok(known.every(n => n <= 85), 'the known opening still works without looking');
+assert.ok([...known, ...quick].every(n => n <= 85), 'the known opening still works without looking');
 assert.ok(blind.every(([, , best]) => best <= 85), 'a script called blind still works');
 assert.equal(teams[0].first, 0);     // you kick off the first match, so the first play is a call with the ball
 

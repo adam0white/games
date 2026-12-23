@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { start, play, replay, save, swap, season, teams, council, conceded, points, LANES } from './sim.js';
 import { choose, talkFor } from './bots.js';
+import { names } from './people.js';
 import { load, merge, bank, carry, recount, newGrudge, nextMatch, nextPlace, canPlay, talks, giveTalk, noteList, notesOf, dares, dareOf, dareMet, preset, PLACES, SIDES } from './club.js';
 
 // ----- the rules, by hand -----
@@ -20,12 +21,17 @@ const one = win(0);
   assert.deepEqual(carry(load(null), s, { ...held, goals:[0,0,0,0,0] }).sore, s.sore);
 }
 {
-  // One talk: a heart up to two, or a grudge. Then none until the next match ends.
+  // One talk: a heart up to two, for a starter up to three, or a grudge between two starters. Then none until the next match ends.
   const club = Object.assign(load(null), { hearts:[0,2,1,2,2], sore:[1,-1,-1,-1,-1] });
   assert.deepEqual([talks(club), giveTalk(club, ['heart', 0])], [[], false]);
   club.talk = true;
-  assert.deepEqual(talks(club), [['heart',0], ['heart',2], ['sore',0]]);
-  assert.equal(giveTalk(club, ['heart', 1]), false);
+  assert.deepEqual(talks(club), [['heart',0], ['heart',1], ['heart',2], ['sore',0]]);
+  assert.deepEqual([giveTalk(club, ['heart', 3]), giveTalk(club, ['sore', 1])], [false, false]);
+  assert.deepEqual(talks({ ...club, lineup:[0,3,4] }), [['heart',0], ['heart',2], ['heart',3], ['heart',4]], 'he is sore at someone on the bench');
+  assert.deepEqual(talks({ ...club, hearts:[3,2,2,2,2], sore:[-1,-1,-1,-1,-1] }), [['heart',1], ['heart',2]]);
+  // The third heart is for the one match: carry() takes it back overnight.
+  const third = copy(club);
+  assert.deepEqual([giveTalk(third, ['heart', 1]), third.hearts[1], carry(third, { ...one, hearts:third.hearts }).hearts[1]], [true, 3, 2]);
   const other = copy(club);
   assert.deepEqual([giveTalk(club, ['heart', 0]), club.hearts, club.sore, club.talk, giveTalk(club, ['heart', 2])], [true, [1,2,1,2,2], [1,-1,-1,-1,-1], false, false]);
   assert.deepEqual([giveTalk(other, ['sore', 0]), other.hearts, other.sore], [true, [0,2,1,2,2], [-1,-1,-1,-1,-1]]);
@@ -121,17 +127,20 @@ const one = win(0);
   assert.ok(met.size >= 9, 'few notes were met');
 }
 
+const offers = [];       // how many talks were on offer in each dressing room of the measured seasons
 const N = 60, places = [...Array(PLACES).keys()], name = p => teams[season[p % SIDES]].id + (p < SIDES ? '' : ':2');
 // tries: how often a match that is not won is played again before the season moves on. The page asks for a win; a coach who
 // keeps losing is let through after `tries`, so every place is measured.
-function seasons(bot, { rule = carry, talk = true, tries = 1, n = N, each } = {}) {
+function seasons(bot, { rule = carry, talk = true, pick = talkFor, tries = 1, n = N, lineup, each } = {}) {
   const won = places.map(() => 0), played = places.map(() => 0);
   for (let k = 0; k < n; k++) {
     const club = load(null);
+    if (lineup) club.lineup = lineup;
     club.seed = 1009 * k + 7;      // not a round step: the kick-off depends on the seed modulo 3 and 4
     for (const p of places) {
       for (let i = 0; i < tries; i++) {
-        if (talk) giveTalk(club, talkFor(club));
+        if (talk && club.talk) offers.push(talks(club).length);
+        if (talk) giveTalk(club, pick(club));
         let s = start(nextMatch(club, p));
         while (!s.outcome) s = play(s, choose(s, bot));
         played[p]++;
@@ -161,6 +170,8 @@ const each = (s, p) => {
 };
 const r = {
   once:seasons('obeys', { n:2 * N }), careful:seasons('careful', { each }), mute:seasons('obeys', { talk:false }),
+  // The other way to spend the talk: the first starter who can still gain one, whatever the grudges.
+  heart:seasons('obeys', { n:N / 2, pick:club => talks(club).find(([kind, id]) => kind === 'heart' && club.lineup.includes(id)) }),
   again:seasons('obeys', { tries:8 }), carefulAgain:seasons('careful', { tries:8 }), carefulMute:seasons('careful', { talk:false }),
 };
 // The rule before the dressing room: everyone back to one or two hearts, no new grudge, no talk. It must fail the same test.
@@ -169,8 +180,17 @@ const old = { careful:seasons('careful', { rule:before, talk:false, n:20 }), obe
 console.log('\nseasons, wins in 100 matches, carried as the page does: ' + places.map(name).join(' ')
   + '\n  each match once:   asks first + talk    ' + row(r.careful) + '\n                     asks first, no talk  ' + row(r.carefulMute)
   + '\n                     assumes yes + talk   ' + row(r.once) + '\n                     assumes yes, no talk ' + row(r.mute)
+    + '\n                     assumes yes, always listens ' + row(r.heart)
   + '\n  again until won:   asks first + talk    ' + row(r.carefulAgain) + '\n                     assumes yes + talk   ' + row(r.again)
   + '\n  the old carry:     asks first           ' + row(old.careful) + '\n                     assumes yes          ' + row(old.obeys));
+assert.ok(offers.length > 1000 && offers.every(n => n >= 3), 'a dressing room without a choice');
+const full = process.env.CHECK_ALL === '1' || process.env.SUBSTITUTE_LIVE === '1';
+// Other line-ups. The 20-point gap is asserted for the usual three only: without Umut or Nil it is much smaller (NOTES.md, weak points).
+for (const lineup of full ? [[0,4,3], [3,4,2], [3,1,2], [4,3,2], [0,3,4], [1,3,4]] : [[0,4,3]]) {
+  const n = full ? 20 : 10, asks = seasons('careful', { lineup, n }), assumes = seasons('obeys', { lineup, n });
+  console.log('  line-up ' + lineup.map(id => names[id]).join(', ') + ' (' + n + ' seasons): asks first ' + row(asks) + '   assumes yes ' + row(assumes));
+  assert.ok(asks.every(x => x >= 70), 'asks first loses with line-up ' + lineup);
+}
 assert.deepEqual(faults(r.careful, r.once, 40), []);
 assert.deepEqual(faults(r.carefulAgain, r.again), []);
 assert.ok(places.every(p => !p || r.once[p] - r.mute[p] >= 20), 'the talk is worth little');

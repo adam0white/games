@@ -1,4 +1,4 @@
-import { save, play, replay, start, swap, council, points, conceded, orders, step, teams, season, pieces, traitList, LANES, TOP, IDS } from './sim.js';
+import { save, play, replay, start, setPiece, swap, council, points, conceded, orders, step, covers, teams, season, pieces, traitList, LANES, TOP, IDS } from './sim.js';
 import { usual } from './bots.js';
 import { HEARTS } from './people.js';
 
@@ -151,8 +151,11 @@ export function carry(club, s, held = recount(save(s))) {
 export const nextMatch = (club, place) => ({ team:season[place % SIDES], leg:place < SIDES ? 1 : 2, seed:club.seed, hearts:club.hearts, sore:club.sore, traits:club.traits, on:club.lineup });
 
 // ----- the dressing room: one talk between two season matches -----
-// ['heart', id]: listen to a player, one heart, up to two. ['sore', id]: end that player's grudge.
-export const talks = club => !club.talk ? [] : [...IDS.filter(id => club.hearts[id] < 2).map(id => ['heart', id]), ...IDS.filter(id => club.sore[id] >= 0).map(id => ['sore', id])];
+// ['heart', id]: listen to a player, one heart, up to two; a starter up to three, which lasts for the one match (carry()).
+// ['sore', id]: end that player's grudge, when both start: with one of the two on the bench it does nothing.
+// Overnight nobody keeps three hearts, so there are always at least three talks to choose from.
+export const talks = club => !club.talk ? [] : [...IDS.filter(id => club.hearts[id] < (club.lineup.includes(id) ? HEARTS : 2)).map(id => ['heart', id]),
+  ...IDS.filter(id => club.lineup.includes(id) && club.lineup.includes(club.sore[id])).map(id => ['sore', id])];
 export function giveTalk(club, pick) {
   if (!pick || !talks(club).some(([kind, id]) => kind === pick[0] && id === pick[1])) return false;
   if (pick[0] === 'heart') { club.hearts = club.hearts.slice(); club.hearts[pick[1]]++; }
@@ -171,6 +174,8 @@ export const notesOf = (n, grudge) => IDS.map(id => grudge?.[0] === id ? ['noteS
 // ----- the second leg: one named challenge a match, for a star (season-check.mjs measures how often each is met) -----
 export const dares = ['dareNil','dareFour','dareThree','dareUmut','dareSub','dareHearts'];
 export const dareOf = place => place < SIDES ? '' : dares[place - SIDES];
+// The same in two or three words, for the line above the score while you play.
+export const dareShort = { dareNil:'starNil', dareFour:'starFour', dareThree:'starThree', dareUmut:'starUmut', dareSub:'starSub', dareHearts:'starHearts' };
 export const dareMet = { dareNil:(s, held) => held.goals[1] > 0, dareFour:s => s.goals[0] >= 4, dareThree:(s, held) => held.goals.filter(Boolean).length >= 3,
   dareUmut:(s, held) => held.goals[2] > 0, dareSub:s => s.subs > 0, dareHearts:s => s.on.every(id => s.hearts[id] === HEARTS) };
 
@@ -264,6 +269,17 @@ export const GO_WAIT = 400;
 // Without the animation the next play is on screen at once, so a second tap of a double tap must not play it.
 export const mayGo = (now, since, auto = false) => auto || now - since >= GO_WAIT;
 export const oldDay = (mode, day, today) => mode === 'daily' && day !== today;
+// The lane, away from the ball, where a defender drops behind his man: he can be passed to where he stands. -1: none.
+export const dropLane = s => s.puzzle < 0 && s.side === 0 ? LANES.findIndex(l => l !== s.lane && covers(s, l) && s.intent.moves[l] > 0 && s.opp[l] + 1 > s.row[l]) : -1;
+// "Win it back" has one usual way and three boards where it fails. Each has its own tip until a puzzle of that sort is solved.
+export function backTip(s) {
+  const run = s.intent.opts?.find(o => o.act === 'dribble');
+  return s.intent.act === 'shoot' ? 'tipBackShot' : run?.step === -2 ? 'tipBackFar' : run && s.row[s.lane] === s.opp[s.lane] ? 'tipBackLevel' : 'tipBack';
+}
+export const backTipFor = (data, s) => {
+  const kind = s.turn ? 'tipBack' : backTip(s);
+  return (kind === 'tipBack' ? solvedIn(data, 'win') < 3 : !lists.win.some(n => data.solved.includes(n) && backTip(setPiece(n)) === kind)) ? kind : '';
+};
 // The first match teaches one thing at a time: marking, their arrows, how to defend, and the clock once it is half full.
 export function tipFor(s, seen) {
   if (s.side === 1 && s.intent.opts && !seen.includes('tipDefend')) return 'tipDefend';

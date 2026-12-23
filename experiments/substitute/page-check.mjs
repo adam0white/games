@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { open } from './page-stub.mjs';
 import { start, play, replay, save, setPiece, swap, council, LANES } from './sim.js';
 import { choose, solve, usual, gone } from './bots.js';
-import { preset, bank, lists } from './club.js';
+import { preset, bank, lists, dropLane } from './club.js';
 
 const failed = [];
 let ran = 0;
@@ -419,7 +419,7 @@ await scene('clock: the first match explains it when it is half full', async () 
 });
 await scene('clock: someone who played before it is told once', async () => {
   const p = await open({ still:true, storage:club({ wins:2 }) }), tips = [];
-  const run = q => { for (const calls of keeping) { for (const l of LANES) { q.click('card' + l); q.click('call-' + calls[l]); } q.clock.now += 500; q.click('go'); if (!q.$('tip').hidden) tips.push(q.$('tip').textContent); } };
+  const run = q => { for (const calls of keeping) { for (const l of LANES) { q.click('card' + l); q.click('call-' + calls[l]); } q.clock.now += 500; q.click('go'); if (/^Dots/.test(q.$('tip').textContent)) tips.push(q.$('tip').textContent); } };
   p.click('play'); run(p);
   assert.equal(tips.length, 1);
   assert.match(tips[0], /^Dots at the top/);
@@ -539,6 +539,116 @@ await scene('a save with every side beaten opens the rematches, and the last one
   assert.equal(q.screen(), 'menu');
 });
 
+const label = (p, id) => [...p.$('talkers').walk()].find(n => n.attrs.role === 'group' && n.attrs['aria-label'].startsWith(id)).getAttribute('aria-label');
+await scene('dressing room: who starts, a choice, only what is on offer, and the line-up can change', async () => {
+  const talk = { talk:true, seed:4, wins:1, beaten:['sunday'], opened:['bus'] };
+  // Everyone at two hearts, Efe sore at Ela on the bench: no Settle, and still three to choose from.
+  const p = await open({ storage:club({ ...talk, hearts:[2,2,2,2,2], sore:[4,-1,-1,-1,-1], lineup:[0,1,2] }) });
+  p.click('play');
+  assert.deepEqual(cards(p).map(c => c.textContent.match(/^\w+ · \w+/)[0]), ['Efe · Left','Nil · Middle','Umut · Right','Kaan · Bench','Ela · Bench']);
+  assert.deepEqual([0,1,2,3,4].map(i => [Boolean(p.$('listen' + i)), Boolean(p.$('settle' + i))]), [[true,false],[true,false],[true,false],[false,false],[false,false]]);
+  assert.doesNotMatch(p.$('talkHint').textContent, /grudge/);
+  assert.deepEqual([p.$('talkHint').getAttribute('aria-live'), label(p, 'Efe')], ['polite', 'Efe, Left, trust 2 of 3, sore at Ela']);
+  p.click('dressingSquad');
+  assert.equal(p.screen(), 'squad');
+  p.click('person1'); p.click('person4');                            // Ela for Nil: now both start
+  p.click('squadBack');
+  assert.deepEqual([p.screen(), p.save().lineup, p.save().talk], ['dressing', [0,4,2], true]);
+  assert.deepEqual([label(p, 'Ela'), Boolean(p.$('settle0')), Boolean(p.$('listen1'))], ['Ela, Middle, trust 2 of 3', true, false]);
+  assert.match(p.$('talkHint').textContent, /grudge/);
+  p.click('listen4');
+  assert.equal(label(p, 'Ela'), 'Ela, Middle, trust 3 of 3');
+  p.click('kickoff');
+  assert.deepEqual([slot(p, 'season').on, slot(p, 'season').hearts], [[0,4,2], [2,2,2,2,3]]);
+  p.click('pause'); p.click('leave'); p.click('club'); p.click('squadBack');
+  assert.equal(p.screen(), 'menu');
+  // A choice that the new line-up takes away is dropped.
+  const q = await open({ storage:club({ ...talk, hearts:[1,1,1,1,1], sore:[1,-1,-1,-1,-1] }) });
+  q.click('play'); q.click('settle0'); q.click('dressingSquad'); q.click('person1'); q.click('person3'); q.click('squadBack'); q.click('kickoff');
+  assert.deepEqual([q.save().sore, q.save().hearts], [[1,-1,-1,-1,-1], [1,1,1,1,1]]);
+});
+await scene('rematch: the star is told before, during and after the match', async () => {
+  const six = { unlocked:6, wins:6 };
+  for (const [query, before, during, missed] of [['', 'Next: Sunday Legs. They start one goal up. ☆ For a star: Win, and Nil scores.', 'Play 1 of 14 · ☆ Nil scores', '☆ No star yet: Win, and Nil scores.'],
+    ['?lang=tr', 'Sıradaki: Pazar Bacakları. Maça bir gol önde başlarlar. ☆ Yıldız: Kazan ve Nil gol atsın.', 'Tur 1/14 · ☆ Nil’den gol', '☆ Yıldız kaldı: Kazan ve Nil gol atsın.']]) {
+    const p = await open({ query, storage:club({ ...six, seed:7, talk:true }) });
+    p.click('play');
+    assert.equal(p.$('nextUp').textContent, before);
+    p.click('kickoff');
+    assert.equal(p.$('eyebrow').textContent, during);
+    p.clock.now += 500; p.click('go'); await p.frames(60);
+    assert.match(p.$('eyebrow').textContent, /☆/);
+    const ends = nil => { for (let seed = 1; ; seed++) { let s = start({ team:0, seed, leg:2 }), n = 0; while (!s.outcome) { const next = play(s, choose(s)); if (next.goals[0] > s.goals[0] && swap(s, next.moves.at(-1).sub).on[s.lane] === 1) n++; s = next; } if (s.outcome === 'won' && Boolean(n) === nil) return s; } };
+    for (const nil of [false, true]) {
+      const s = ends(nil), q = await open({ query, storage:club({ ...six, seed:s.seed, open:{ season:save(s) } }) });
+      q.click('resume');
+      assert.deepEqual([q.$('award').textContent.includes(missed), q.save().stars.length], [!nil, Number(nil)]);
+      assert.ok(q.$('eyebrow').textContent.includes(nil ? '★' : '☆'));
+    }
+  }
+});
+await scene('the ending: goals for the top scorer only, and the goals they started with are explained', async () => {
+  const tale = { whole:true, played:6, won:6, us:18, them:0, goals:[9,5,4,0,0], mends:[0,0,0,0,0] };
+  for (const leg of [1, 2]) {
+    const p = await open({ storage:club({ unlocked:6, seed:20, hearts:[2,2,1,0,2], talk:true, tale, finale:{ ...tale, leg } }) });
+    p.click('play');
+    assert.equal(p.screen(), 'ending');
+    assert.deepEqual([[...p.$('farewell').children].filter(c => /My goals/.test(c.textContent)).length, /starting goals are not counted/.test(p.$('tale').textContent)], [1, leg === 2]);
+  }
+});
+await scene('an old end card does not start over a match of another tab', async () => {
+  const theirs = save(play(start({ team:1, seed:2 }), { sub:null, calls:['hold','hold','hold'] }));
+  for (const button of ['forward','retry']) {
+    const p = await open({ storage:club({ open:{ season:save(won) } }) });
+    p.click('resume');
+    p.storage.set('substitute:club', JSON.stringify({ ...p.save(), talk:false, open:{ season:theirs, pieces:null, daily:null } }));      // no storage event
+    p.click(button);
+    assert.deepEqual([p.screen(), slot(p, 'season'), p.$('resume').hidden], ['menu', theirs, false], button);
+    assert.match(p.$('problem').textContent, /^One is half-played here\./);
+    p.click('play'); p.click('play');                                // asked, and sure
+    assert.equal(slot(p, 'season').moves.length, 0);
+  }
+  const s = setPiece(0), half = save(play(setPiece(1), { sub:null, calls:preset(setPiece(1), council(setPiece(1))) }));
+  for (const button of ['forward','retry']) {
+    const p = await open({ storage:club({ open:{ pieces:save(solve(s).reduce(play, s)) } }) });
+    p.click('pieces'); p.click('resume');
+    p.storage.set('substitute:club', JSON.stringify({ ...p.save(), open:{ season:null, pieces:half, daily:null } }));
+    p.click(button);
+    assert.deepEqual([p.screen(), slot(p, 'pieces')], ['menu', half], button);
+  }
+});
+await scene('the tip about the covering defender comes once, and names the player', async () => {
+  const at = (() => { for (let seed = 1; ; seed++) for (const team of [0,1,2]) { const s = play(start({ team, seed }), { sub:null, calls:['run','pass2','hold'] }); if (dropLane(s) >= 0) return s; } })();
+  for (const [query, words] of [['', /marker drops back.* to Hold/], ['?lang=tr', /Rakibi koşuyu kapatmaya iniyor/]]) {
+    const storage = club({ wins:2, unlocked:3, seed:at.seed, open:{ season:save(at) } }), p = await open({ query, storage });
+    p.click('season'); p.click('resume');
+    assert.match(p.$('tip').textContent, words);
+    assert.ok(p.$('tip').textContent.includes(['Efe','Nil','Umut'][dropLane(at)]));
+    p.click('pause'); p.click('leave'); p.click('resume');
+    assert.equal(p.$('tip').hidden, true);
+  }
+  // Take the covered player off, Kaan on row 1 among them: the defender still drops, so the tip names who stands there now.
+  let kaan = 0;
+  for (let seed = 1; seed <= 200 && kaan < 3; seed++) {
+    const s = play(start({ team:0, seed, on:[3,1,2] }), { sub:null, calls:['hold','hold','hold'] });
+    if (dropLane(s) !== 0 || s.row[0] !== 1) continue;
+    kaan++;
+    const p = await open({ storage:club({ wins:2, unlocked:3, seed, lineup:[3,1,2], open:{ season:save(s) } }) });
+    p.click('season'); p.click('resume');
+    assert.match(p.$('tip').textContent, /^Kaan/);
+    p.click('bench0'); p.click('card0');
+    assert.match(p.$('tip').textContent, new RegExp('^' + ['Efe','Nil','Umut','Kaan','Ela'][swap(s, [0, 0]).on[0]]));
+  }
+  assert.equal(kaan, 3);
+});
+await scene('win it back: another tip where the usual way fails', async () => {
+  for (const [n, words] of [[4, /two rows/], [10, /already level/], [11, /Hard tackle/], [5, /^$/]]) {
+    const p = await open({ storage:club({ seed:3, solved:lists.win.slice(0, n - 1) }) });
+    p.click('pieces'); p.click('listWin'); p.click('play');
+    assert.match(p.$('tip').hidden ? '' : p.$('tip').textContent, words, 'puzzle ' + n);
+  }
+});
+
 // ----- "win it back" and "this one is gone" -----
 const give = (p, move) => {
   if (move.sub) { p.click('bench' + move.sub[1]); p.click('card' + move.sub[0]); }
@@ -619,6 +729,7 @@ await scene('win it back: the offer never drops a half-played puzzle, and goes a
   p.click('resume'); p.click('practise');
   assert.deepEqual([p.screen(), slot(p, 'pieces'), p.$('resume').hidden], ['menu', half, false]);
   assert.match(p.$('resume').textContent, /Puzzle 3$/);
+  assert.match(p.$('problem').textContent, /^One is half-played here\./, 'the menu says why');
   const q = await open({ storage:club({ solved:[12], open:{ season:save(won) } }) });
   q.click('resume'); assert.equal(q.$('practise').disabled, true, 'won, and it is known');
   const t = await open({ storage:club({ solved:[12] }) });
@@ -653,7 +764,7 @@ await scene('win it back: goal in the title, next one, own trophy', async () => 
 await scene('win it back: an old save with all twelve keeps its trophy and starts on the new list', async () => {
   const p = await open({ storage:new Map([['substitute:club', JSON.stringify({ v:1, seed:9, wins:3, unlocked:3, solved:lists.score, cups:['cupPieces'] })]]) });
   p.click('pieces');
-  assert.deepEqual([p.$('where').textContent, p.$('listScore').textContent, p.$('listWin').textContent], ['Win it back 1 / 12', 'Score 12/12', 'Win it back 0/12']);
+  assert.deepEqual([p.$('where').textContent, p.$('listScore').textContent, p.$('listWin').textContent], ['Win it back 1 / 12', 'Score a goal 12/12', 'Win it back 0/12']);
   assert.deepEqual([p.save()?.cups ?? ['cupPieces'], p.$('play').disabled], [['cupPieces'], false]);
 });
 

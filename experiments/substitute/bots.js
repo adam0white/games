@@ -63,10 +63,10 @@ export function choose(s, bot = 'careful') {
   return pick;
 }
 
-// The talk between two season matches, for the measured seasons: a starter at no hearts, else a grudge, else the lowest starter.
+// The talk between two season matches, for the measured seasons: a starter at no hearts, else a grudge between two starters, else the lowest starter.
 export function talkFor(club) {
-  const low = club.lineup.slice().sort((a, b) => club.hearts[a] - club.hearts[b])[0], sore = club.sore.findIndex(x => x >= 0);
-  return club.hearts[low] === 0 ? ['heart', low] : sore >= 0 ? ['sore', sore] : club.hearts[low] < 2 ? ['heart', low] : null;
+  const low = club.lineup.slice().sort((a, b) => club.hearts[a] - club.hearts[b])[0], sore = club.sore.findIndex((x, id) => club.lineup.includes(id) && club.lineup.includes(x));
+  return club.hearts[low] === 0 ? ['heart', low] : sore >= 0 ? ['sore', sore] : club.hearts[low] < 3 ? ['heart', low] : null;
 }
 
 // The regular coach's play, pre-drawn each time: the carrier shoots in range,

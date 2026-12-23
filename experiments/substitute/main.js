@@ -10,11 +10,11 @@ import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, swap, advance, orders, step, wanting, points,
-  canScore, theyScore, teams, traitList, LANES, TOP, CLOCK } from './sim.js';
+  canScore, theyScore, teams, season, traitList, LANES, TOP, CLOCK } from './sim.js';
 import { names, squad, HEARTS } from './people.js';
 import { gone as cannotSolve } from './bots.js';
-import { load, dropped, canPlay, nextPlace, aimOf, lists, solvedIn, winOpen, canSolve, firstLeft, nextPiece, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor,
-  nextMatch, placeOf, secondLeg, SIDES, PLACES, talks, giveTalk, dareOf } from './club.js';
+import { load, dropped, canPlay, nextPlace, aimOf, lists, solvedIn, winOpen, canSolve, firstLeft, nextPiece, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor, backTipFor, dropLane,
+  nextMatch, placeOf, secondLeg, SIDES, PLACES, talks, giveTalk, dareOf, dareShort } from './club.js';
 import { pitch, spot, hair, kits, theirs } from './pitch.js';
 import { tables, speech, callName, cardLabel, clockWarn, sceneText } from './words.js';
 import { audio } from './sound.js';
@@ -70,7 +70,7 @@ let screen, previous, mode = 'season', level = nextPlace(data), piece = 0;
 let state, sub, armed, calls, kept, sel, said, base, anim, before = null, award = [];
 let still = null, dirty = true, goAt = -Infinity, sure = false;      // the picture kept for the end card; the pitch needs drawing; the last play or start; Start new was pressed once
 let over = false;                                                      // this puzzle cannot be solved any more, and the page has said so
-let teaching = false, seen = [], tip = '', lastLine = null;          // the first match's tips; the last play in words, when nothing moved
+let teaching = false, seen = [], tip = '', coverLane = -1, lastLine = null;          // the first match's tips; the last play in words, when nothing moved
 const stir = () => { dirty = true; };
 // Redraws replace the pressed button. This puts the focus on the new one, or on `other` when it is gone.
 function keep(draw, other) {
@@ -99,6 +99,9 @@ const teamName = s => t(teams[s.team].id);
 const rematch = place => place >= SIDES ? t('rematch') + ' ' : '';
 const who = (s, l) => names[s.on[l]];
 const cupCount = () => data.cups.length;
+const starred = place => data.stars.includes(teams[season[place % SIDES]].id);
+// The challenge of a rematch: what to do for its star, or the star that is already there.
+const starLine = place => starred(place) ? '★ ' + t(dareOf(place)) : t('forStar', { what:t(dareOf(place)) });
 const placeIn = n => lists[aimOf(n)].indexOf(n);
 const pieceTitle = n => t(aimOf(n) === 'win' ? 'backName' : 'pieceName', { n:placeIn(n) + 1 });
 
@@ -149,7 +152,7 @@ function drawMenu(note) {
     const b = data.best['day:' + state.day];
     text('problem', (note === 'newDay' ? t(note) + ' ' : '') + t('dailyInfo') + (b ? ' ' + t('best', { n:b }) : ''));
   }
-  if (note === 'changed') text('problem', t(note));
+  if (note === 'changed' || note === 'half') text('problem', t(note));
   $('play').disabled = locked;
   // A match left half-way waits in its own mode. Resume says which one it is.
   const open = data.open[mode];
@@ -253,20 +256,30 @@ function drawRoom() {
   $('cups').replaceChildren(...cupList.map(id => el('span', (data.cups.includes(id) ? '🏆 ' : '○ ') + t(id), data.cups.includes(id) ? 'have' : '')),
     ...(secondLeg(data) ? [el('span', '★ ' + t('starCount', { n:data.stars.length, m:SIDES }), data.stars.length === SIDES ? 'have' : '')] : []));
 }
-$('club').onclick = () => { swapFrom = -1; room(); };
-$('squadBack').onclick = () => menu();
+let roomFrom = 'menu';                          // where Close leads
+for (const [id, from] of [['club', 'menu'], ['dressingSquad', 'dressing']]) $(id).onclick = () => { swapFrom = -1; roomFrom = from; room(); };
+$('squadBack').onclick = () => { sync(); if (roomFrom === 'dressing' && data.talk) dressing(); else menu(); };
 
 // ----- the dressing room -----
 // Every season match starts here. After a finished one there is an ending to see, or a talk to give, before the next.
 let pick = null, talked = null;
-function toMatch(place) {
+// `sure`: the menu has asked about the match that is half-played.
+function toMatch(place, sure = false) {
   mode = 'season';
   level = place;
   pick = null;
+  if (!sure && halfPlayed()) return;
   sync();
   if (data.finale) ending();
   else if (data.talk) dressing();
   else begin(fresh());
+}
+// An end card can be old: another tab may be playing in this mode now. Then the menu shows Resume and asks before anything goes.
+function halfPlayed() {
+  sync();
+  if (!data.open[mode]?.moves.length) return false;
+  menu('half');
+  return true;
 }
 const same = (a, b) => Boolean(a && b) && a[0] === b[0] && a[1] === b[1];
 const dressing = () => keep(drawDressing, 'kickoff');
@@ -276,16 +289,26 @@ function drawDressing() {
   if (pick && !on.some(x => same(x, pick))) pick = null;
   text('eyebrow', rematch(level) + (level % SIDES + 1) + ' / ' + SIDES);
   text('title', t('dressing'));
-  text('nextUp', t('nextUp', { name:t(teams[team].id) }) + ' ' + t(teams[team].id + 'Info'));
-  text('talkHint', pick ? t('talkReady') : on.length ? t('talkHint') : t('talkNone'));
-  $('talkers').replaceChildren(...squad.map((p, id) => {
+  text('nextUp', t('nextUp', { name:t(teams[team].id) }) + ' ' + (level < SIDES ? t(teams[team].id + 'Info') : t('rematchInfo') + ' ' + starLine(level)));
+  text('talkHint', pick ? t('talkReady') : on.some(([kind]) => kind === 'sore') ? t('talkBoth') : on.length ? t('talkHint') : t('talkNone'));
+  // The three who start come first, each with the lane.
+  $('talkers').replaceChildren(...[...data.lineup, ...squad.map((_, i) => i).filter(i => !data.lineup.includes(i))].map((id, slot) => {
+    const p = squad[id], at0 = slot < 3 ? t('lane' + slot) : t('bench');
     const card = document.createElement('div'), words = document.createElement('div'), listen = same(pick, ['heart', id]), settle = same(pick, ['sore', id]);
     card.className = 'talker';
     card.style.setProperty('--hair', hair[id]);
-    words.append(el('b', p.name + '  ' + heartsOf(data.hearts[id] + listen) + (listen ? '▲' : '')));
+    const line = el('b', p.name + ' · ' + at0 + '  ' + heartsOf(data.hearts[id] + listen) + (listen ? '▲' : '')), sore = data.sore[id] >= 0 && !settle ? t('sore', { name:names[data.sore[id]] }) : '';
+    line.setAttribute('aria-hidden', 'true');      // the card says it in words
+    card.setAttribute('role', 'group');
+    card.setAttribute('aria-label', [p.name, at0, t('sayTrust', { n:data.hearts[id] + listen }), sore].filter(Boolean).join(', '));
+    words.append(line);
     const [what, n, at] = data.notes?.[id] ?? ['notePlayed', 1];
     words.append(el('span', '“' + t(what, { name:names[at] ?? '' }) + '”' + (n > 1 && what !== 'notePlayed' ? ' ×' + n : '')));
-    if (data.sore[id] >= 0 && !settle) words.append(el('i', '↯ ' + t('sore', { name:names[data.sore[id]] })));
+    if (sore) {
+      const mark = el('i', '↯ ' + sore);
+      mark.setAttribute('aria-hidden', 'true');
+      words.append(mark);
+    }
     card.append(words);
     for (const [kind, label] of [['heart', 'listen'], ['sore', 'settle']]) if (on.some(x => same(x, [kind, id]))) {
       const b = el('button', t(label));
@@ -320,9 +343,10 @@ function ending() {
     return i;
   }));
   text('endingText', t(again ? 'endingAgainText' : 'endingText'));
-  // Counts only when the whole season was counted.
+  // Counts only when the whole season was counted. Goals for whoever scored most, so the others have something else to say.
+  const most = Math.max(...T.goals);
   $('farewell').replaceChildren(...squad.map((p, id) => {
-    const line = T.whole && T.goals[id] ? t('byeGoals', { n:T.goals[id] }) : T.whole && T.mends[id] ? t('byeMends', { n:T.mends[id] }) : t(['byeCold','byeFair','byeWarm'][Math.min(2, data.hearts[id])]);
+    const line = T.whole && most && T.goals[id] === most ? t('byeGoals', { n:T.goals[id] }) : T.whole && T.mends[id] ? t('byeMends', { n:T.mends[id] }) : t(['byeCold','byeFair','byeWarm'][Math.min(2, data.hearts[id])]);
     const card = el('div', '', 'talker');
     card.style.setProperty('--hair', hair[id]);
     const words = document.createElement('div');
@@ -330,7 +354,7 @@ function ending() {
     card.append(words);
     return card;
   }));
-  text('tale', T.whole ? t('tale', { played:T.played, won:T.won, us:T.us, them:T.them }) : '');
+  text('tale', T.whole ? t('tale', { played:T.played, won:T.won, us:T.us, them:T.them }) + (again ? ' ' + t('taleAgain') : '') : '');
   text('rematches', again ? '★ ' + t('starCount', { n:data.stars.length, m:SIDES }) : t('rematches'));
 }
 $('endingOn').onclick = () => {
@@ -342,7 +366,7 @@ $('endingOn').onclick = () => {
 // ----- a play -----
 function header() {
   const s = state;
-  text('eyebrow', (s.day ? s.day + ' · ' : '') + (s.puzzle >= 0 ? pieceTitle(s.puzzle) + ' · ' + (s.aim === 'win' ? t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit }) : t('pieceGoal', { n:s.limit })) : (s.leg === 2 ? t('rematch') + ' · ' : '') + t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit })));
+  text('eyebrow', (s.day ? s.day + ' · ' : '') + (s.puzzle >= 0 ? pieceTitle(s.puzzle) + ' · ' + (s.aim === 'win' ? t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit }) : t('pieceGoal', { n:s.limit })) : t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit }) + (s.leg === 2 ? ' · ' + (starred(placeOf(s)) ? '★ ' : '☆ ') + t(dareShort[dareOf(placeOf(s))]) : '')));
   // The score of a puzzle is always 0 – 0 while it runs, so the line says what to do.
   const left = s.limit - s.turn;
   text('title', s.aim === 'win' && !s.outcome ? left > 1 ? t('backIn', { n:left }) : t('backNow') : t('us') + ' ' + s.goals[0] + ' – ' + s.goals[1] + ' ' + teamName(s));
@@ -355,7 +379,9 @@ function nextPlay() {
   sel = LANES.find(l => said[l][calls[l]].action !== calls[l]) ?? base.lane;
   // Someone who knew the game before the shot clock is told about it once.
   over = base.turn > 0 && cannotSolve(base);
-  tip = over ? '' : base.aim === 'win' ? (solvedIn(data, 'win') < 3 ? 'tipBack' : '') : base.leg === 2 && !base.turn ? 'tipRematch' : teaching ? tipFor(base, seen) : base.puzzle < 0 && base.poss >= 2 && !data.clockTold ? 'tipClock' : '';
+  coverLane = dropLane(base);          // kept for the tip: a change of players does not change what he does
+  tip = over ? '' : base.aim === 'win' ? backTipFor(data, base) : base.leg === 2 && !base.turn ? 'forStar' : base.turn && !data.coverTold && coverLane >= 0 ? 'tipCover' : teaching ? tipFor(base, seen) : base.puzzle < 0 && base.poss >= 2 && !data.clockTold ? 'tipClock' : '';
+  if (tip === 'tipCover') update(d => { d.coverTold = true; });
   if (tip === 'tipClock') update(d => { d.clockTold = true; });
   if (tip) seen.push(tip);
   rec?.event('council', { turn:state.turn, answers:LANES.map(l => [calls[l], said[l][calls[l]].verdict, said[l][calls[l]].reason, said[l][calls[l]].action]) });
@@ -491,7 +517,7 @@ function draw() {
   $('last').className = lastLine?.bad ? 'bad' : '';
   $('tip').hidden = !tip;
   document.body.classList.toggle('tipping', Boolean(tip));
-  text('tip', tip ? t(tip, { what:tip === 'tipRematch' ? t(dareOf(placeOf(base))) : '' }) : '');
+  text('tip', !tip ? '' : tip === 'forStar' ? t('rematchInfo') + ' ' + starLine(placeOf(state)) : t(tip, { name:tip === 'tipCover' ? names[s.on[coverLane]] : '' }));
   text('scene', busy ? '' : sceneText(t, s));
   tags();
 }
@@ -672,7 +698,7 @@ $('play').onclick = () => {
     text('problem', t('replace'));
     return;
   }
-  if (mode === 'season') toMatch(level); else begin(fresh());
+  if (mode === 'season') toMatch(level, true); else begin(fresh());
 };
 $('resume').onclick = () => {
   sync();
@@ -689,19 +715,22 @@ $('resume').onclick = () => {
   open(s, true);
   finish();
 };
-$('retry').onclick = () => { if (state.day || state.puzzle >= 0) begin(start(state.day ? { day:state.day } : { puzzle:state.puzzle })); else toMatch(placeOf(state)); };
+$('retry').onclick = () => {
+  if (slotOf(state) === 'season') return toMatch(placeOf(state));
+  place(state);
+  if (!halfPlayed()) begin(start(state.day ? { day:state.day } : { puzzle:state.puzzle }));
+};
 $('forward').onclick = () => {
   if (state.puzzle < 0) return toMatch(after(state));
   mode = 'pieces';
   piece = lists[aimOf(state.puzzle)][placeIn(state.puzzle) + 1];
-  begin(fresh());
+  if (!halfPlayed()) begin(fresh());
 };
 // From the end of a season match to the first "Win it back" puzzle that is left. The talk waits meanwhile.
 $('practise').onclick = () => {
   mode = 'pieces';
   piece = firstLeft(data, 'win');
-  if (data.open.pieces?.moves.length) menu();      // one is half-played: the menu asks before it goes
-  else begin(fresh());
+  if (!halfPlayed()) begin(fresh());
 };
 // The place after a won one, or the first side that is still to be beaten.
 const after = s => { const n = placeOf(s) + 1; return n < PLACES && canPlay(data, n) ? n : nextPlace(data); };
@@ -711,7 +740,7 @@ function finish() {
   const s = state, won = s.outcome === 'won', score = points(s);
   rec?.end(s.outcome, { turn:s.turn, goals:s.goals, points:score, hearts:s.hearts, subs:s.subs });
   const got = update(d => bank(d, s));
-  award = [...(got.star ? ['★ ' + t(dareOf(placeOf(s)))] : []), ...got.cups.map(cup => t('wonCup', { what:t(cup) })), ...got.traits.map(trait => t('wonTrait', { name:names[traitList.indexOf(trait)], what:t('trait' + Cap(trait)) }))];
+  award = [...(got.star ? ['★ ' + t(dareOf(placeOf(s)))] : won && s.leg === 2 && !starred(placeOf(s)) ? [t('noStar', { what:t(dareOf(placeOf(s))) })] : []), ...got.cups.map(cup => t('wonCup', { what:t(cup) })), ...got.traits.map(trait => t('wonTrait', { name:names[traitList.indexOf(trait)], what:t('trait' + Cap(trait)) }))];
   base = s;
   tip = '';
   cue(won ? 'won' : 'lost');

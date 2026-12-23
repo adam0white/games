@@ -106,9 +106,11 @@ export const theyScore = (s, l) => {
   return (c <= 1 && r !== c) || (c === 2 && r === 0 && starLane(s, 'long') === l);
 };
 
-// Away from the ball, a defender whose man stands one row from the goal line drops there half the time, so the
-// second run is not always free. Its own dice: the other draws of the plan stay as they were.
-export const covers = (s, l) => s.puzzle < 0 && s.side === 0 && l !== s.lane && s.row[l] === TOP - 1
+// A defender whose man can reach the goal line in one play drops there half the time, with or without the ball: from
+// row 2, or from row 1 for a sprinter with the legs for it. So the next run is not always free. Its own dice: the
+// other draws of the plan stay as they were.
+const inReach = (s, l) => s.row[l] === TOP - 1 || (s.row[l] === TOP - 2 && squad[s.on[l]].gift === 'pace' && s.en[s.on[l]] >= cost.sprint);
+export const covers = (s, l) => s.puzzle < 0 && s.side === 0 && inReach(s, l)
   && mulberry32(fnv1a('cover/' + s.seed + '/' + s.turn + '/' + l))() < .5;
 
 // ----- their side: a plan made from what stands on the pitch now, then shown -----
