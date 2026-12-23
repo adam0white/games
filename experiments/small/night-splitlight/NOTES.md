@@ -23,7 +23,7 @@ One builder, after a cold first play at 360 × 640, 360 × 740 and 844 × 390 in
 
 **Review 3 (same day), fixed.** `check.mjs chromium review` runs its steps alone; `tester` runs them last.
 
-- One press that moved two parts (hold the dial, press 2, move on) counted one turn: plate 8 and the daily could be saved at 1 for par 2. `turns.js` now counts a press once for each part it moves in a row, under both Turn counts rules.
+- One press that moved two parts (hold the dial, press 2, move on) counted one turn: plate 8 and the daily could be saved at 1 for par 2. `turns.js` now counts a press once for each part it moves in a row, under both Turn counts rules. A key that moves the same part during its drag leaves the rest of that drag uncounted when Turn counts is On moving, as before.
 - Every key that moves or chooses a part settles a waiting drag before it acts (`turns.claim`, and `interrupt()` in the key handler). No key acts on an exposed plate; the dial stays off when the game is paused and resumed during the reveal.
 - Gold pips and "At par: N of 18" use the plate's real par (`platePar`). Plate 17 has two parts and par 1, so 2 turns there no longer shows gold. The saved best is untouched.
 - What the result says is decided once (`card`, in `finishPlate`) and put in words by `resultWords()`, which a language switch runs again.
@@ -34,6 +34,8 @@ One builder, after a cold first play at 360 × 640, 360 × 740 and 844 × 390 in
 Checks (`check.mjs chromium tester` runs them after the tester steps): `polish: a tool ends a carry`, `... fit short and sideways phones`, `one line each ...`, `bests on the result, the sweep, the finished spectrum`, `long exposure on the free bench`, `keys from anywhere`, `focus ring for keys only`.
 
 Known bad cases run on 2026-12-22: the free-bench "carry ends when another part is chosen" step fails (receiver at 149.3, not 35) with two edits of review 2 removed together (the tool click's `endCarry()` and `downAt.spent = true`), and with `downAt.spent` alone removed. It passes with the tool's `endCarry()` alone removed and with the `pointermove` guard (`free.index() !== downAt.part`) alone removed, so it pins `spent` only; the `pointermove` guard is pinned by no step. The new Remove-during-carry step fails without the tool's `endCarry()`. The fit step fails on the old stylesheet (683 in 614). The focus-ring step fails without the `pointerdown` listener (it first passed without it: the step now solves the plate with no pointer, as a key player would). The plate-1 over-par assertion fails without the `state.id > 1` gate.
+
+Review 3: every `review` step was run on the page as it was before the fixes and failed there (the language step on that page with the hint's translation line removed as well). The new cases of `logic.test.mjs` fail on the old `turns.js`, `film.js` and `streak.js`.
 
 Tried and dropped: hiding "Choose plate" on the first result (an existing check opens it; kept). A sixth option row on a plate's pause card for the wildcard (the card would not fit 360 × 640; the wildcard lives on the free bench). Film alpha .1 (white blob after one sweep; .05 kept). New plates (no time to measure them against the floor of 35 winning ticks).
 

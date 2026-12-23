@@ -1351,20 +1351,18 @@ async function review3(page, { openPlate: toPlate }) {
   };
 
   if (!page.url().startsWith('http')) await fresh(''); // run alone, the page is still blank and has no storage
-  await step('one press that moves two parts is two turns', async () => {
-    for (const daily of [false, true]) {
-      if (daily) await fresh('?daily'); else await openPlate(8);
-      const [first, second] = (await page.evaluate(() => window.splitlightAnswer())).map(v => Math.round(v * 1000));
-      await hold(); await setDial(first);
-      await page.keyboard.press('2');
-      assert.equal((await state(page)).selected, 1, '2 chooses the second part while the dial is held');
-      await setDial(second); await page.mouse.up();
-      await waitForScreen(page, 'result');
-      const now = await state(page);
-      assert.deepEqual([now.turns, now.par], [2, 2], `${daily ? 'the daily' : 'plate 8'}: two turns for par 2`);
-      if (daily) { const kept = await load('daily'); assert.deepEqual([kept.turns, kept.first.turns], [2, 2], 'and that is the day\'s result'); }
-      else assert.equal((await load('best'))[8], 2, 'and that is the best');
-    }
+  for (const daily of [false, true]) await step(`one press that moves two parts is two turns (${daily ? 'the daily' : 'plate 8'})`, async () => {
+    if (daily) await fresh('?daily'); else await openPlate(8);
+    const [first, second] = (await page.evaluate(() => window.splitlightAnswer())).map(v => Math.round(v * 1000));
+    await hold(); await setDial(first);
+    await page.keyboard.press('2');
+    assert.equal((await state(page)).selected, 1, '2 chooses the second part while the dial is held');
+    await setDial(second); await page.mouse.up();
+    await waitForScreen(page, 'result');
+    // The day's par is not asserted: on some days (2027-01-03 is the next) one part alone can expose the bench.
+    assert.equal((await state(page)).turns, 2, 'two parts moved, two turns');
+    if (daily) { const kept = await load('daily'); assert.deepEqual([kept.turns, kept.first.turns], [2, 2], 'and that is the day\'s result'); }
+    else assert.equal((await load('best'))[8], 2, 'and that is the best');
   });
   await step('a key settles the waiting drag, then acts', async () => {
     await save({ 'set:turns': 'release' });
