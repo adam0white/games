@@ -2200,6 +2200,22 @@ try {
     await page.keyboard.up('ArrowDown'); await page.click('#resume'); await waitForScreen(page, 'play');
     now = await dog(); await page.waitForTimeout(300);
     assert.ok(near(await dog(), now, .01), 'after a pause the dog stands');
+    // Two arrows tapped together, the second let go first: both steps are taken, however far the dog has run one way.
+    // The rule is about taps (under 0.18 s), so a slower try proves nothing and is made again.
+    let quick = 0;
+    await page.evaluate(() => { addEventListener('keydown', () => { window.pairFrom ??= performance.now(); }, true); addEventListener('keyup', () => { window.pairMs = performance.now() - window.pairFrom; }, true); });
+    for (let tries = 0; tries < 12 && quick < 4; tries++) {
+      const [across, back] = tries % 2 ? ['ArrowRight', -1] : ['ArrowLeft', 1];
+      await page.evaluate(() => { window.pairFrom = undefined; });
+      now = await dog();
+      await page.keyboard.down(across); await page.waitForTimeout(20); await page.keyboard.down('ArrowUp'); await page.waitForTimeout(50);
+      await page.keyboard.up('ArrowUp'); await page.waitForTimeout(40); await page.keyboard.up(across); await rest();
+      const end = await dog(), pair = { ms: await page.evaluate(() => window.pairMs), x: back * (now.x - end.x), y: now.y - end.y };
+      if (process.env.PAIRS) console.log(pair);
+      assert.ok(pair.x > 15.5 && pair.y > 15.5, `two arrows tapped together keep both steps: ${JSON.stringify(pair)}`);
+      if (pair.ms < 170) quick++;
+    }
+    assert.ok(quick > 0, 'at least one try was as quick as a tap');
     // A press that lands while an arrow is down is the newer order: letting the arrow go leaves its mark alone. Only an
     // arrow let go inside its tap (0.18 s) moves a mark, so a slower try proves nothing and is made again.
     let tap = null;

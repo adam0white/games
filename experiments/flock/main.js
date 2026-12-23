@@ -741,7 +741,8 @@ addEventListener('keyup', event => {
   heldArrows.delete(event.key);
   if (run.spent || [...heldArrows.values()].some(other => !other.spent) || !target || performance.now() - run.from >= 1000 * ARROW_TAP) return;
   const past = (game.dog.x - run.mark.x) * run.dir[0] + (game.dog.y - run.mark.y) * run.dir[1] > 0;
-  target = past ? { x: game.dog.x, y: game.dog.y } : run.mark;
+  // Past it, only this arrow's way ends at the dog: what another arrow tapped with it still asks for stays.
+  target = past ? { x: run.dir[0] ? game.dog.x : run.mark.x, y: run.dir[1] ? game.dog.y : run.mark.y } : run.mark;
 }, true);
 // A modifier pressed while an arrow is down stops the run (and macOS sends no keyup for a key let go under Command).
 addEventListener('keydown', event => { if (['Control', 'Alt', 'Meta'].includes(event.key)) for (const run of heldArrows.values()) run.spent = true; }, true);
