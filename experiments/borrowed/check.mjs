@@ -1610,6 +1610,16 @@ async function polishTour(browser, phone) {
     const fresh = await open(); assert.equal(await fresh.locator('#daily .week').count(), 0, 'a player with no Daily sees the plain button'); await fresh.context().close();
   });
 
+  await step('a new end card opens at its top at 320x568, after the last one was scrolled down', async () => {
+    const page = await open({ w: 320, h: 568, query: '&seed=11' });
+    await page.locator('#play').tap(); await playing(page); await life(page);
+    const down = await page.evaluate(() => { const d = document.querySelector('#done'), c = d.firstElementChild; d.scrollTop = c.scrollTop = 9999; return d.scrollTop + c.scrollTop; });
+    assert.ok(down > 20, `the card is taller than the screen here (${down})`);
+    await page.locator('#again').tap(); await playing(page); await life(page);
+    assert.ok(await page.evaluate(() => document.querySelector('#doneTitle').getBoundingClientRect().top) >= 0, 'the title is on screen');
+    await page.context().close();
+  });
+
   await step('look for a lost self: an empty circle offers a life that holds it; it fills the gallery and sets no Best', async () => {
     const old = { outcome: 'remembered', chapters: [] };
     const page = await open({ save: saveOf({ gallery: { 1: 1, 4: 1 }, best: 400, runs: 5, album: [old] }) });

@@ -1494,6 +1494,8 @@ function showEnd() {
     $('again').textContent = t(mode === 'daily' ? 'dailyAgain' : mode !== 'seek' ? 'again' : !m.length ? 'menu' : m.includes(seekRole) ? 'seekRetry' : 'seekNext');
   }
   show('done');
+  // A new card starts at its top: on a small phone it kept the place the last one was scrolled to.
+  $('done').scrollTop = $('done').firstElementChild.scrollTop = 0;
 }
 
 // ---------------------------------------------------------------- the fixed tick
