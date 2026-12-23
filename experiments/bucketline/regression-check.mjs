@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { originModules } from './daily-check.mjs';
 import { run } from './measure-check.mjs';
 import { start, play, save, replay, score, gear, losses } from './sim.js';
@@ -15,8 +16,8 @@ import { tables } from './words.js';
 const origin = process.argv.includes('--origin');
 // Earliest Bucket Line page. origin/main~40 predates the game here.
 const roundOne=process.argv.includes('--round-one');
-if (origin) originModules('d121db7a');
-else if (roundOne) originModules('eed9ea0b');
+const old=origin?'d121db7a':roundOne?'eed9ea0b':'';
+if (old) originModules(old);
 const doubles = {
   '../kit/lab.js':'export const lab=()=>null',
   '../kit/zoom.js':'export function playZoom(){}',
@@ -36,10 +37,12 @@ const seed=data=>store.set(key,JSON.stringify({v:1,...data}));
 Object.defineProperty(globalThis,'localStorage',{value:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
 Object.assign(globalThis,{window:{scrollTo(){}},addEventListener(){},requestAnimationFrame(){},matchMedia:()=>({matches:true})});
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+// The old script runs on the page it shipped with.
+const oldHtml=old && execFileSync('git',['show',old+':experiments/bucketline/index.html'],{encoding:'utf8',cwd:import.meta.dirname});
 let loads=0;
 async function page(lang='en',legacy=false,auto=false,coordination={}) {
   globalThis.window={scrollTo(){},...coordination};
-  const elements=new Map();
+  const elements=new Map(), page=legacy?oldHtml:html;
   function element() {
     return {
       children:[],dataset:{},style:{setProperty(){}},classList:{toggle(){}},parentElement:{},
@@ -53,8 +56,8 @@ async function page(lang='en',legacy=false,auto=false,coordination={}) {
     };
   }
   const get=id=>elements.get(id);
-  for (const [,id] of html.matchAll(/ id="([^"]+)"/g)) element().id=id;
-  const labels=[...html.matchAll(/ data-i18n="([^"]+)"/g)].map(([,i18n])=>({...element(),dataset:{i18n}}));
+  for (const [,id] of page.matchAll(/ id="([^"]+)"/g)) element().id=id;
+  const labels=[...page.matchAll(/ data-i18n="([^"]+)"/g)].map(([,i18n])=>({...element(),dataset:{i18n}}));
   globalThis.location={search:'?lang='+lang+(auto?'&auto=1':'')};
   let storage;
   globalThis.addEventListener=(name,fn)=>{ if (name==='storage') storage=fn; };
