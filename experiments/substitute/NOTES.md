@@ -188,15 +188,12 @@ controls flip when the cause is removed. What the assumes-yes coach would call d
 
 - No person has played this. Fun, pacing and whether refusals feel fair are unknown. All numbers come from bots that
   look one play ahead (puzzles: a full search).
-- Seen in Chromium at 360x660 and 740x360 before 2026-12-22 only: menu, play, end card, squad room, a puzzle, a daily,
-  Turkish. Everything since ran only in the stand-in browser: the end card layout, tips and name tags, numbers on
-  arrows, shot clock, dressing room, ending, second leg, "Win it back", "this one is gone".
+- Seen in Chromium on 2026-12-22, English and Turkish: first plays with their tips, dressing room, ending, second leg, "Win
+  it back", "this one is gone" (360x640), squad room (360x640), first play at 740x360. No play screen seen at 360x640
+  scrolls; 740x360 is 1 px too tall. Menu, puzzle menu and the season's last end card scroll at 360x640.
 - Never looked at: a goal or a loss as it plays, real phones, Safari, Firefox, a screen reader, sound. No native Turkish
   reader.
-- Measured in the Mac system font, not on a phone: every new tip takes two lines in both languages, the header one.
-- Dressing room at 360x640 by the CSS sum: about 600 px at worst, and its buttons stick to the bottom.
-- By the CSS sum at 360x640: play screen with a two-line tip about 637 px (it was 647; the pitch under a tip is now 240 px
-  wide); puzzle menu, end of the main button about 582 px. Without a tip a browser once measured 4 px too tall.
+- Measured in the Mac system font, not on a phone.
 - The search behind "this one is gone" took at most 2.3 ms on a desktop over all 5032 first plays, with no live HF call.
   Not timed on a phone. A position outside `answers.js` (2879 moments, 225 kB before compression) asks HF live, about 17
   ms.
