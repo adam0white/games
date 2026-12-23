@@ -1,12 +1,19 @@
 import * as T from '../kitchen/vendor/r187/three.module.js';
 import { seeded } from '../kit/seed.js';
 import { follow } from '../kit/feel.js';
-import { sites, burning, RUIN } from './sim.js';
+import { sites, burning, capacity, downwind, SPREAD, RUIN } from './sim.js';
 
 const {sin, cos, PI} = Math;
 const ink = 0x262039, cream = 0xffe8bb, oak = 0x813f34, water = 0x56eaff;
 export const colors = ['#ff7361','#5dcfee','#ffc044','#d1a0ff','#4eded1','#ff90bd'];
-const place = i => [(i%3-1)*4, i < 3 ? -1.85 : 2.15];
+const places = sites.map(i => [(i%3-1)*4, i < 3 ? -1.85 : 2.15]);
+const place = i => places[i];
+// Each successive row adds a pair of flames. Eaves scorch at nine.
+const fires = [
+  { count:1, width:.42, height:.69, edge:0xff8927, core:0xffef96 },
+  { count:3, width:.49, height:1.02, edge:0xff481a, core:0xffca42 },
+  { count:5, width:.54, height:1.26, edge:0xe21b32, core:0xff9328 },
+];
 const shapes = {
   box:new T.BoxGeometry(2,2,2), gem:new T.DodecahedronGeometry(1),
   pole:new T.CylinderGeometry(1,1,2,12), point:new T.ConeGeometry(1,2,9),
@@ -74,21 +81,24 @@ export function stage() {
     for (let i=0;i<39;i++) light(0x58c7c9,rnd()*12-6,-.17,4.85+rnd(),.08+rnd()*.3,.01,.018);
     for (let i=-4;i<=4;i++) box(0xb26744,i*.22,.01,4.6,.1,.055,.75);
   }
-  function well(n) {
+  function well(n,room) {
     pole(ink,0,.16,4.41,.64,.19,.64);
     for (let i=0;i<11;i++) {
       const a=i*2*PI/11;
       box(i%2 ? 0xc39682 : cream,.57*sin(a),.28,4.41+.57*cos(a),.153,.19,.1,0,0,a);
     }
-    if (n) pole(water,0,.18+n*.034,4.41,.47,.03,.47);
+    // The dark inside ends at .35. Keep the water above it and let it rise and
+    // widen with the count, so 4 of 6 looks two thirds full.
+    const full=n/room;
+    if (n) pole(water,0,.355+full*.1,4.41,.24+full*.26,.03,.24+full*.26);
     for (const x of [-.58,.58]) box(oak,x,.59,4.41,.06,.58,.055);
     box(oak,0,1.15,4.41,.73,.065,.065);
     pole(cream,0,.88,4.41,.026,.26,.026);
   }
-  function cottage(i,s,t,post) {
+  function cottage(i,s) {
     const [x,z] = place(i), h = s.heat[i], c = colors[i];
     pole(0x285054,x+.1,.046,z+.05,1.48,.024,1.12);
-    if (post === i || s.wet[i]) part('halo',post===i?0xffec80:water,x,.1,z,1.52,1.25,1.52,0,PI/2);
+    if (s.wet[i]) part('halo',water,x,.1,z,1.52,1.25,1.52,0,PI/2);
     if (h === RUIN) {
       for (let j=-2;j<=2;j++) box(0x43323d,x+j*.36,.24,z+sin(j*3),.2,.21,.55,j*.27);
       box(ink,x+.76,.54,z-.45,.18,.53,.18);
@@ -128,20 +138,49 @@ export function stage() {
     }
     if(s.gap===i) part('halo',cream,x,.08,z,1.63,1.45,1.63,0,PI/2);
     if(s.due===i) part('halo',0xff6699,x,1.25,z,1.47,1.23,1.47,0,PI/2);
-    if (burning(h)) {
-      const wind = s.wind[s.turn] || 1, dx = Math.abs(wind)===1 ? wind : 0, dz = dx ? 0 : wind/3;
-      for (let j=0;j<6;j++) {
-        const a = j*2.4+i, flick = .82 + .17*sin(t*8+a);
-        const size = (.34 + h*.065)*flick;
-        const xx=x+.72*sin(a), zz=z+.46*cos(a);
-        part('fire',j%2?0xff631c:0xff3823,xx,1.49+.3*size,zz,size*.73,size*1.5,size*.75,-dx*.24,dz*.24);
-        part('fire',0xffdc50,xx,1.53+.25*size,zz+.18,size*.44,size,size*.45,-dx*.24,dz*.24);
-        const u=(t*.68+j/6)%1;
-        part('bead',0xffb329,xx+dx*u,1.7+1.6*u,zz+dz*u,.045,.095,.045,-dx*.4);
-        gem(j%2 ? 0x6b5360 : 0x473948,x+.32*sin(a)+dx*u,1.75+u*1.51,z-.38+dz*u,.3*u,.26*u,.28*u);
+  }
+  function weather(s,t,post) {
+    const wind=s.wind[s.turn] ?? 0;
+    const dx=Math.abs(wind)===1 ? wind : 0, dz=dx ? 0 : wind/3;
+    // Pale streaks in the lanes keep the wind visible even between fires.
+    if (wind && !s.outcome) for (let j=0;j<6;j++) {
+      const u=(t*.36+j/6)%1, lane=j%2 ? -2 : 2;
+      const x=dx ? (u-.5)*12*dx : lane, z=dz ? (u-.5)*10*dz : .19+.18*(j%2);
+      const length=.36*sin(PI*u);
+      light(0xc1eee2,x,1.04,z,dx?length:.026,.025,dz?length:.026);
+      part('bead',0xfff6cb,x+dx*length,1.04,z+dz*length,.058);
+    }
+    // Show actual open paths before water lands, including Cape's return wind.
+    const open=i=>i>=0 && !s.wet[i] && i!==s.gap && s.heat[i]!==RUIN;
+    const both=s.level>=4 && s.turn%2===1;
+    for (const i of sites) {
+      const [x,z]=place(i), h=s.heat[i];
+      if (post===i) part('halo',0xffec80,x,.16,z,1.52,1.25,1.52,0,PI/2);
+      if (s.wet[i]) for (let j=0;j<3;j++) {
+        const u=(t*.68+j/3)%1, side=j===1 ? -1 : 1;
+        const xx=x+side*(.18+.8*u), y=1.9-.44*u, zz=z-.5+.54*j;
+        const shine=.08+.15*sin(PI*u);
+        part('bead',water,xx,y,zz,.09,.11,.08);
+        light(0xf4ffff,xx,y+.07,zz,shine,.028,.028);
+        light(0xf4ffff,xx,y+.07,zz,.028,shine,.028);
+      }
+      if (!burning(h)) continue;
+      if (!s.outcome && h>=SPREAD && open(i) &&
+          (open(downwind(i,wind)) || (both && open(downwind(i,-wind))))) {
+        const pulse=1+.09*sin(t*2*PI);
+        part('halo',0xff633b,x,.86,z,1.36*pulse,1.1*pulse,1.36*pulse,0,PI/2);
+      }
+      const {count,width,height,edge,core}=fires[h<SPREAD ? 0 : h<9 ? 1 : 2];
+      for (let j=0;j<count;j++) {
+        const offset=j-(count-1)/2, xx=x+offset*.46, zz=z+.23+.12*(j%2);
+        const tall=height*(1-.15*Math.abs(offset)+.08*sin(t*8+i+j*2));
+        part('fire',edge,xx,1.92,zz,width,tall,width,-dx*.32,dz*.32);
+        part('fire',core,xx,2.02,zz+.29,width*.6,tall*.63,width*.6,-dx*.32,dz*.32);
+        const u=(t*.75+(j+.5)/count)%1;
+        part('bead',0xffcf66,xx+dx*u*1.25,2.26+u,zz+dz*u*1.25,.059,.11,.059,-dx*.5,dz*.5);
+        if (h>=SPREAD) gem(0x564356,xx+dx*u,2.2+u,z-.28+dz*u,.24*u,.22*u,.23*u);
       }
     }
-    if (s.wet[i]) for (let j=0;j<4;j++) part('bead',water,x+.36*j-.54,1.82+.12*sin(t*3+j),z+.44,.06,.1,.06);
   }
   function person(i,x,z,stride,lift,spent) {
     const c=colors[i], skin=[0xf3b57f,0xb97149,0xe39968,0x9f5e48,0xf5bc85,0xd79367][i];
@@ -161,31 +200,35 @@ export function stage() {
     pole(0x33485f,x,y-.17+lift,z+.41,.149,.14,.15);
     pole(water,x,y-.03+lift,z+.41,.133,.017,.134);
   }
-  let terrain = -1, counts;
+  const meshes=Object.values(batches);
+  let board, counts;
   const positions = sites.map(i => { const [x,z] = place(i); return [x+1.39,z+.76]; });
   function draw(s,post,pair,t,dt,look,pass,replies) {
-    if (s.level !== terrain) {
-      terrain = s.level;
-      for (const m of Object.values(batches)) m.count=0;
-      yard(terrain);
-      counts = Object.values(batches).map(m=>m.count);
+    // The sim returns a new state on each turn. Between turns only animate
+    // and upload the tail of each batch, leaving the village in place.
+    const changed=s!==board;
+    if (changed) {
+      board=s;
+      for (const m of meshes) m.count=0;
+      yard(s.level);
+      for (const i of sites) cottage(i,s);
+      well(s.water,capacity(s));
+      if (s.boat) {
+        box(oak,-2.35,.05,4.9,1,.19,.38);
+        for (const x of [-3,-2.35,-1.7]) box(cream,x,.25,4.9,.12,.04,.36);
+      }
+      counts=meshes.map(m=>m.count);
     }
-    Object.values(batches).forEach((m,i)=>m.count=counts[i]);
+    meshes.forEach((m,i)=>m.count=counts[i]);
     sky.intensity = look==='dawn'?2:1.15;
     sun.intensity = look==='dawn'?2.24:1.19;
     sky.color.set(look==='dawn'?0xfff1e7:0xc7ceff);
     moon.intensity = look==='dawn' ? .7 : 2.2;
-    for (const i of sites) cottage(i,s,t,post);
-    well(s.water);
-    if (s.boat) {
-      box(oak,-2.35,.05,4.9,1,.19,.38);
-      for (const x of [-3,-2.35,-1.7]) box(cream,x,.25,4.9,.12,.04,.36);
-    }
+    weather(s,t,post);
     for (const i of sites) {
       const k = pair.indexOf(i);
       const [hx,hz]=place(i);
-      const home = [hx+1.39,hz+.76];
-      let [x,z] = home;
+      let x=hx+1.39, z=hz+.76;
       if (k>=0) {
         const act=pass?.plan.actions[k] ?? replies?.[i].action;
         const [tx,tz]=place(act==='home'?i:post);
@@ -199,7 +242,7 @@ export function stage() {
         } else if (act==='pump' || act==='dry') {
           x=k===0?-.95:.95;
           z=4.24;
-        } else if (act!=='home') {
+        } else if (act!=='home' && act!=='watchRoof') {
           x=tx+(k===0?-1.25:1.23);
           z=tz-.16;
           if (pass?.plan.relay && !k) { x=tx*.53-.43; z=(tz+4.2)*.5; }
@@ -236,10 +279,15 @@ export function stage() {
         }
       }
     }
-    for (const m of Object.values(batches)) {
-      m.instanceMatrix.needsUpdate=true;
-      if (m.instanceColor) m.instanceColor.needsUpdate=true;
-    }
+    meshes.forEach((m,i)=>{
+      const from=changed ? 0 : counts[i];
+      if (m.count===from) return;
+      for (const attr of [m.instanceMatrix,m.instanceColor]) {
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(from*attr.itemSize,(m.count-from)*attr.itemSize);
+        attr.needsUpdate=true;
+      }
+    });
   }
   return {scene,camera,draw};
 }
@@ -247,7 +295,9 @@ export function village(canvas) {
   const gl = canvas.getContext('webgl2',{antialias:true,alpha:false});
   if (!gl) return null;
   const renderer = new T.WebGLRenderer({canvas,context:gl,antialias:true});
-  renderer.setSize(960,640,false);
+  // Two samples across each CSS pixel on a 360 px board. Keep the canvas
+  // at 3:2 and let CSS scale both dimensions so the labels never move.
+  renderer.setSize(720,480,false);
   const board = stage();
   return (...args) => {
     board.draw(...args);

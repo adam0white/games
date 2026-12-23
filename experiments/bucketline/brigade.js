@@ -25,6 +25,8 @@ export function visit(d,dry,id,i) {
 }
 export function launch(d,s) {
   checkpoint(d,s);
+  // A daily is played apart from the village. It costs and earns nothing there.
+  if (s.day) return;
   d.town.evenings=0;
   d.town.helpers=[];
   if (s.fireId) consume(d.town);
@@ -54,6 +56,15 @@ export function advance(d,s,dry) {
   }
   const facts=report(s);
   const previous=d.ledger.goals.slice();
+  const gained=()=>d.ledger.goals.filter(id=>!previous.includes(id));
+  if (s.day) {
+    // Keep the campaign win that pays for the next building.
+    const {townWin}=d.ledger;
+    record(d,s,earned(s));
+    noteFire(d,s,facts);
+    d.ledger.townWin=townWin;
+    return {newStories:[],...facts,goals:gained()};
+  }
   const {village}=tonight(d,dry);
   const delta=returnHome(village,facts,dry && d.dry.v!==2);
   let gearWon, survived;
@@ -66,5 +77,5 @@ export function advance(d,s,dry) {
   const before=d.ledger.book.map(row=>row.length);
   updateBook(d.ledger,village,dry);
   const newStories=before.flatMap((n,i)=>d.ledger.book[i].length>n?[i]:[]);
-  return {delta,newStories,...facts,gearWon,survived,goals:d.ledger.goals.filter(id=>!previous.includes(id))};
+  return {delta,newStories,...facts,gearWon,survived,goals:gained()};
 }

@@ -16,11 +16,12 @@ test('Continue precedes all six neighbours, independent of Turkish tag wrapping'
   const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
   assert.match(html,/id="continue"[^]*id="panel"/);
 });
-test('settling a resumed campaign preserves a drill bought after a daily',()=>{
+test('settling a resumed campaign preserves a drill bought after another fire',()=>{
   const d=restore(null,{},{});
   const first=setup(d,campaign[0]);
   launch(d,first);
-  advance(d,run(start({day:'2027-01-01'})),false);
+  // An old village fire brings two evenings while the campaign fire waits.
+  advance(d,run(start({seed:10})),false);
   assert.ok(visit(d,false,'drill'));
   advance(d,run(first),false);
   assert.ok(d.town.drill);
@@ -28,6 +29,31 @@ test('settling a resumed campaign preserves a drill bought after a daily',()=>{
   assert.ok(next.prep.drill);
   launch(d,next);
   assert.ok(!d.town.drill);
+});
+test('a daily keeps its score, day and badge and leaves the village alone',()=>{
+  const d=restore(null,{},{});
+  const first=run(setup(d,campaign[0]));
+  launch(d,setup(d,campaign[0]));
+  advance(d,first,false);
+  assert.ok(visit(d,false,'sit',2));
+  const town=JSON.stringify(d.town), daily=start({day:'2027-01-01'});
+  for (const end of [run(daily),run(daily,'first')]) {
+    launch(d,daily);
+    assert.equal(JSON.stringify(d.town),town);
+    const result=advance(d,end,false);
+    assert.equal(JSON.stringify(d.town),town);
+    assert.equal(result.delta,undefined);
+    assert.equal(d.ledger.townWin,'buckets');
+  }
+  assert.ok(d.best['2027-01-01']>0);
+  assert.deepEqual(d.ledger.days,['2027-01-01']);
+  assert.ok(d.ledger.credited.includes('2027-01-01') || !d.ledger.pending.length);
+  // The campaign win still pays for exactly one building after a daily.
+  d.town.evenings=2;
+  assert.ok(visit(d,false,'well'));
+  assert.deepEqual(d.ledger.workWins,['buckets']);
+  d.town.evenings=2;
+  assert.ok(!visit(d,false,'bell'));
 });
 test('losing never pays for a work',()=>{
   const v=evening();

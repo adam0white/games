@@ -13,7 +13,7 @@ export const goals={
   assent:['Win with no refused orders','Hiçbir emrin reddedilmeden kazan'],
   word:['Keep a promise and break none in a chapter','Bir bölümde söz ver ve her sözünü tut'],
   goats:['Lose no goat in a chapter with goats','Keçili bir bölümde hiç keçi kaybetme'],
-  high:['End a chapter with all six at 3 or more','Bölüm sonunda altı komşunun da güveni en az 3 olsun'],
+  high:['End a chapter with all six at closeness 3 or more','Bölüm sonunda altı komşuyla da yakınlığın en az 3 olsun'],
   streak:['Win three daily fires in a row','Üç gün üst üste günün yangınını kazan'],
   dry:['Survive eight fires in Dry season','Kurak mevsimde sekiz yangın atlat'],
   thanks:['Thank all six neighbours','Altı komşuya da teşekkür et'],
