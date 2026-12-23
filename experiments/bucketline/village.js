@@ -7,7 +7,6 @@ const {sin, cos, PI} = Math;
 const ink = 0x262039, cream = 0xffe8bb, oak = 0x813f34, water = 0x56eaff;
 export const colors = ['#ff7361','#5dcfee','#ffc044','#d1a0ff','#4eded1','#ff90bd'];
 const places = sites.map(i => [(i%3-1)*4, i < 3 ? -1.85 : 2.15]);
-const place = i => places[i];
 // Each successive row adds a pair of flames. Eaves scorch at nine.
 const fires = [
   { count:1, width:.42, height:.69, edge:0xff8927, core:0xffef96 },
@@ -36,7 +35,7 @@ export function stage() {
   const glow = new T.MeshBasicMaterial();
   for (const [kind,geo] of Object.entries(shapes)) {
     const unlit = ['light','bead','fire','halo'].includes(kind);
-    const mesh = new T.InstancedMesh(geo,unlit ? glow : mat,800);
+    const mesh = new T.InstancedMesh(geo,unlit ? glow : mat,2400);
     mesh.frustumCulled = false;
     mesh.count = 0;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -45,11 +44,14 @@ export function stage() {
     batches[kind] = mesh;
   }
   const stamp = new T.Object3D(), color = new T.Color();
+  // The fire screen brings its own plan of the village. See plan.js.
+  let view = null, rise = 1;
+  const place = i => view ? view.house(i) : places[i];
   function part(kind,c,x,y,z,w,h=w,d=w,rz=0,rx=0,ry=0) {
     const mesh = batches[kind], n = mesh.count++;
-    stamp.position.set(x,y,z);
+    stamp.position.set(x,y*rise,z);
     stamp.rotation.set(rx,ry,rz);
-    stamp.scale.set(w,h,d);
+    stamp.scale.set(w,h*rise,d);
     stamp.updateMatrix();
     mesh.setMatrixAt(n,stamp.matrix);
     mesh.setColorAt(n,color.set(c));
@@ -81,19 +83,57 @@ export function stage() {
     for (let i=0;i<39;i++) light(0x58c7c9,rnd()*12-6,-.17,4.85+rnd(),.08+rnd()*.3,.01,.018);
     for (let i=-4;i<=4;i++) box(0xb26744,i*.22,.01,4.6,.1,.055,.75);
   }
+  // The fire screen fills a phone, so its ground runs past every edge.
+  function square(level) {
+    const rnd = seeded('square' + level), {x:wide} = view.box, {river,top} = view;
+    const grass = [0x4fa583,0x44937f,0xb59b67,0x7c9965,0x508398][level];
+    const dirt = [0xd9ab7c,0xd0a27a,0xe0c08d,0xc98c66,0xb99a82][level];
+    box(grass,0,-.16,(top-9+river)/2,wide+3,.16,(river-top+9)/2);
+    box(0x167d99,0,-.27,river+6,wide+3,.08,6);
+    // The square, a lane to each door and a rounded end to each lane.
+    pole(dirt,0,-.005,0,2.5,.014,1.75);
+    box(dirt,0,.002,.1,view.column+.5,.012,.62);
+    for (const i of sites) {
+      const [x,z] = place(i), [,hz] = view.home(i), to = i < 3 ? 0 : hz;
+      box(dirt,x,.003,(z+to)/2,.42,.012,Math.abs(to-z)/2+.2);
+      pole(dirt,x-.4,.004,hz,1.25,.012,.52);
+    }
+    for (let i=0;i<150;i++) {
+      const x = (rnd()*2-1)*wide, z = top+rnd()*(river-top-.4);
+      gem(rnd()<.8?0x91c766:0xffe8a8,x,.04,z,.07,.08,.07);
+    }
+    for (let i=0;i<14;i++) {
+      const a = i*PI/7;
+      gem(0xeaca92,2.2*sin(a),.02,1.5*cos(a),.2,.02,.13);
+    }
+    const tree = (x,z,h) => {
+      pole(oak,x,.22,z,.1,.22,.1);
+      for (let k=0;k<3;k++) part('point',[0x124859,0x176566,0x38a47a][k],x,.47*h+.36*k*h,z,.66-k*.12,.51*h,.66-k*.12);
+    };
+    const back = place(0)[1]-1.7;
+    for (let row=0;row<7;row++) for (let x=-wide-.4;x<wide+.6;x+=.95)
+      tree(x+(row%2)*.48+rnd()*.2,back-row*.85-rnd()*.25,.75+rnd()*.6);
+    // Trees at the sides only where a wide screen leaves room.
+    const edge = view.column*1.5+.35;
+    for (let x=edge;x<wide+.6;x+=.95) for (let z=back;z<river-.6;z+=1.05)
+      if (rnd()<.8) for (const d of [-1,1]) tree(d*(x+rnd()*.3),z+rnd()*.4,.7+rnd()*.6);
+    for (let x=-wide;x<wide;x+=.34) gem(0x61667a,x,.01,river+rnd()*.12,.24,.14,.22);
+    for (let i=0;i<60;i++) light(0x58c7c9,(rnd()*2-1)*wide,-.17,river+.35+rnd()*3,.08+rnd()*.3,.01,.018);
+  }
   function well(n,room) {
-    pole(ink,0,.16,4.41,.64,.19,.64);
+    const wz = view ? 0 : 4.41;
+    pole(ink,0,.16,wz,.64,.19,.64);
     for (let i=0;i<11;i++) {
       const a=i*2*PI/11;
-      box(i%2 ? 0xc39682 : cream,.57*sin(a),.28,4.41+.57*cos(a),.153,.19,.1,0,0,a);
+      box(i%2 ? 0xc39682 : cream,.57*sin(a),.28,wz+.57*cos(a),.153,.19,.1,0,0,a);
     }
     // The dark inside ends at .35. Keep the water above it and let it rise and
     // widen with the count, so 4 of 6 looks two thirds full.
     const full=n/room;
-    if (n) pole(water,0,.355+full*.1,4.41,.24+full*.26,.03,.24+full*.26);
-    for (const x of [-.58,.58]) box(oak,x,.59,4.41,.06,.58,.055);
-    box(oak,0,1.15,4.41,.73,.065,.065);
-    pole(cream,0,.88,4.41,.026,.26,.026);
+    if (n) pole(water,0,.355+full*.1,wz,.24+full*.26,.03,.24+full*.26);
+    for (const x of [-.58,.58]) box(oak,x,.59,wz,.06,.58,.055);
+    box(oak,0,1.15,wz,.73,.065,.065);
+    pole(cream,0,.88,wz,.026,.26,.026);
   }
   function cottage(i,s) {
     const [x,z] = place(i), h = s.heat[i], c = colors[i];
@@ -145,7 +185,7 @@ export function stage() {
     // Pale streaks in the lanes keep the wind visible even between fires.
     if (wind && !s.outcome) for (let j=0;j<6;j++) {
       const u=(t*.36+j/6)%1, lane=j%2 ? -2 : 2;
-      const x=dx ? (u-.5)*12*dx : lane, z=dz ? (u-.5)*10*dz : .19+.18*(j%2);
+      const x=dx ? (u-.5)*12*dx : lane, z=dz ? (u-.5)*(view?16:10)*dz : view ? (j%3-1)*3.6 : .19+.18*(j%2);
       const length=.36*sin(PI*u);
       light(0xc1eee2,x,1.04,z,dx?length:.026,.025,dz?length:.026);
       part('bead',0xfff6cb,x+dx*length,1.04,z+dz*length,.058);
@@ -203,17 +243,30 @@ export function stage() {
   const meshes=Object.values(batches);
   let board, counts;
   const positions = sites.map(i => { const [x,z] = place(i); return [x+1.39,z+.76]; });
-  function draw(s,post,pair,t,dt,look,pass,replies) {
+  function draw(s,post,pair,t,dt,look,pass,replies,plan=null) {
     // The sim returns a new state on each turn. Between turns only animate
     // and upload the tail of each batch, leaving the village in place.
-    const changed=s!==board;
+    const moved=plan?.key!==view?.key;
+    if (moved) {
+      view=plan;
+      const {x=6,up=4,down=4}=plan?.box ?? {};
+      Object.assign(camera,{left:-x,right:x,top:up,bottom:-down});
+      camera.updateProjectionMatrix();
+    }
+    rise=view?.rise ?? 1;
+    const changed=s!==board || moved;
     if (changed) {
       board=s;
       for (const m of meshes) m.count=0;
-      yard(s.level);
+      if (view) square(s.level); else yard(s.level);
       for (const i of sites) cottage(i,s);
+      rise=1;
       well(s.water,capacity(s));
-      if (s.boat) {
+      if (s.boat && view) {
+        const z=view.river+.75;
+        box(oak,-2.9,.05,z,1,.19,.38);
+        for (const x of [-3.55,-2.9,-2.25]) box(cream,x,.25,z,.12,.04,.36);
+      } else if (s.boat) {
         box(oak,-2.35,.05,4.9,1,.19,.38);
         for (const x of [-3,-2.35,-1.7]) box(cream,x,.25,4.9,.12,.04,.36);
       }
@@ -224,8 +277,15 @@ export function stage() {
     sun.intensity = look==='dawn'?2.24:1.19;
     sky.color.set(look==='dawn'?0xfff1e7:0xc7ceff);
     moon.intensity = look==='dawn' ? .7 : 2.2;
+    rise=view?.rise ?? 1;
     weather(s,t,post);
-    for (const i of sites) {
+    rise=1;
+    // The page draws the people on the fire screen. Here only the water flies.
+    if (view) for (const [k,i] of pair.entries()) {
+      const [x,z]=view.stand(i,k,pass?.plan.actions[k],post,pair.length);
+      positions[i]=[x,z];
+    }
+    else for (const i of sites) {
       const k = pair.indexOf(i);
       const [hx,hz]=place(i);
       let x=hx+1.39, z=hz+.76;
@@ -267,9 +327,9 @@ export function stage() {
         }
         if (!holders.length) continue;
         const path=holders.map(id=>[positions[id][0],1,positions[id][1]]);
-        if (i===post && plan.trip) path.unshift([-2.35,.5,4.9]);
-        if (i===post && plan.water<s.water) path.unshift([0,1,4.4]);
-        path.push([x,1.4,z]);
+        if (i===post && plan.trip) path.unshift(view?[-2.9,.5,view.river+.75]:[-2.35,.5,4.9]);
+        if (i===post && plan.water<s.water) path.unshift([0,1,view?0:4.4]);
+        path.push([x,1.4*(view?.rise ?? 1),z]);
         for (let j=0;j<16;j++) {
           const f=(u*1.58-.32-j*.015)*(path.length-1);
           if (f<0 || f>=path.length-1) continue;
@@ -299,7 +359,15 @@ export function village(canvas) {
   // at 3:2 and let CSS scale both dimensions so the labels never move.
   renderer.setSize(720,480,false);
   const board = stage();
+  let size;
   return (...args) => {
+    const plan=args[8], want=plan?.key;
+    if (want!==size) {
+      size=want;
+      const dpr=Math.min(2,globalThis.devicePixelRatio || 1);
+      if (plan) renderer.setSize(plan.w*dpr,plan.h*dpr,false);
+      else renderer.setSize(720,480,false);
+    }
     board.draw(...args);
     renderer.render(board.scene,board.camera);
   };

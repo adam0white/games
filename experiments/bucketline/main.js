@@ -23,6 +23,8 @@ import { village, colors } from './village.js';
 import { tables, answerWords, label, goalText, shown as names } from './words.js';
 import { aims, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
 import { face } from './faces.js';
+import { plan as ground } from './plan.js';
+import { picture, corner } from './picture.js';
 import { moments } from './moments.js';
 import { guide, newcomer, newsText, parts, stages, taught } from './guide.js';
 import { audio } from './sound.js';
@@ -60,7 +62,17 @@ $('board').classList.toggle('flat',!draw);
 
 let screen, previous, daily=false, selected;
 const coach=guide();
-let job='line', call, moment, asked, guiding=false, dirty=true;
+const paint=picture($('picture'),{t});
+const paintCorner=corner($('corner'),{t,onStars:()=>pause(),onWind:()=>remark(windWords())});
+// The village as it lies on this screen, and a remark the player asked for.
+let lie=ground(390,600), remarkText='';
+const sketch=new URLSearchParams(location.search).get('sketch') ?? 'square';
+function survey() {
+  const {clientWidth:w,clientHeight:h}=$('board');
+  if (w && h && screen==='game') lie=ground(w,h,sketch);
+}
+addEventListener('resize',function resized() { if (screen==='game') { survey(); renderOrder(); } });
+let job='line', call, moment, asked, looked=-1, guiding=false, dirty=true, taughtNow='';
 const recap=()=>{ moment=moments(state,t); dirty=true; };
 function ambience() {
   bed?.(screen==='game' && !film ? state.heat.reduce((sum,h)=>sum+(burning(h)?h:0),0) : null);
@@ -386,6 +398,11 @@ function pause() {
   text('rule1',t('rule1',{n:state.sparks[7].length}));
   goalList('progress',state,data.fires[m?.id]??[]);
   if(m && !dry && screen==='game' && !$('progress').hidden) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
+  // What the fire screen leaves out: where this is, what wins it and what helps.
+  const fire=screen==='game', helping=fire?bonuses(t,state):'';
+  $('thisFire').hidden=$('barKey').hidden=!fire;
+  text('thisFire',fire?[missionNo(state)+(m?t(m.id):state.day??locationName(state)),t('goal')].join('. ')+'.'+(helping?' '+t('helping')+': '+helping+'.':''):'');
+  text('barKey',t('barKey'));
   $('special').replaceChildren();
   for(const rule of m?.rules??[]) {
     const p=document.createElement('p');
@@ -483,6 +500,7 @@ function selectRoof(i) {
   if (pass||film) return;
   if (guiding && burning(state.heat[i])) coach.roof();
   post=i;
+  looked=-1;
   selectJob('line');
   cue(replies.some(r=>r.action!==r.plan)?'answer':'select');
 }
@@ -509,6 +527,7 @@ function toggle(i) {
   }
   speak(i);
   asked=true;
+  looked=i;
   renderOrder();
   cue(replies[i].action===replies[i].plan?'select':'answer',motion()?$('crew'+i):null);
 }
@@ -542,15 +561,20 @@ function orders(s) {
   // Each job this fire can offer keeps its place, also when it is not on offer.
   const open=jobs(s,post), choices=m?['line','shed','promise','river'].filter(key=>key==='line' || m.rules.includes(key)):open;
   $('jobs').replaceChildren();
-  $('jobs').hidden=choices.length===1;
   if(choices.length>1) for(const key of choices) {
     const b=document.createElement('button');
     b.textContent=label(t,'ask',key);
     b.id='ask'+key;
     b.disabled=Boolean(pass||film) || !open.includes(key);
+    // The well is what everyone does. The rest stand where they happen.
+    b.dataset.away=String(key==='line' || b.disabled || !asked);
+    const spot=key==='river'?lie.at([-2.9,lie.river+.75],.3):key==='shed'?lie.at(lie.house(post),1):lie.at(lie.home(required(s,post,'promise')<0?0:required(s,post,'promise')),0);
+    b.style.setProperty('--x',spot[0]+'px');
+    b.style.setProperty('--y',spot[1]+'px');
     pressed(b,key===job);
     b.onclick=()=>{
-      selectJob(key);
+      // Tap it again to go back to the well.
+      selectJob(key===job?'line':key);
       cue('select');
       $('ask'+key).focus?.({preventScroll:true});
     };
@@ -571,13 +595,10 @@ function orders(s) {
     if (when[lesson]===s.turn) tip=tipFor(m,lesson);
   }
 
-  // Keep each row's space for the whole fire. It comes and goes between taps.
-  const keep=(name,on)=>$('game').classList.toggle(name,Boolean(on));
-  keep('hasGuide',guiding);
-  keep('hasNews',guiding && s.fireId==='buckets');
-  keep('hasJobs',m?.rules.some(rule=>rule!=='goat'));
-  keep('hasFavour',!film && s.prep?.favours?.length);
-  keep('hasMarks',['favours','covers','restored'].some(key=>s.prep?.[key]?.length));
+  // The picture has room for one sentence, so it takes the first new rule.
+  const fresh=m && !film && !s.turn?m.rules.filter(k=>!data.seenRules?.includes(k)):[];
+  taughtNow=film || guiding || !m?'':fresh.length?t(fresh[0]+'Tip',fresh[0]==='goat'?goatNames(s):{})
+    :when[m.lesson]===s.turn || m.lesson==='wind' && !s.turn && !data.seenRules?.length?t(m.lesson+'Tip'):'';
   text('tip',tip);
 }
 // Say why the owner of the chosen roof will not take the shed down.
@@ -627,6 +648,7 @@ function showGuide() {
   $('guide').hidden=!prompt;
   $('skip').disabled=$('readAnswer').disabled=false;
   $('readAnswer').hidden=coach.step!=='read';
+  $('skip').hidden=!prompt;
   text('prompt',prompt);
   $('game').dataset.step=prompt?coach.step:'';
 }
@@ -700,7 +722,10 @@ function renderOrder() {
     const b=document.createElement('button');
     b.id='call'+i;
     const words=t(i===call?'undoCall':'call',{name:names[i]});
-    b.textContent=guiding && i!==call?t('callShort',{name:names[i]}):words;
+    b.textContent=t(i===call?'undoHere':'callHere');
+    const [x,y]=lie.at(lie.home(i));
+    b.style.setProperty('--x',x+'px');
+    b.style.setProperty('--y',y+'px');
     b.setAttribute('aria-label',words);
     b.onclick=()=>{
       call=call===i?undefined:i;
@@ -785,6 +810,107 @@ function renderOrder() {
   text('send',t(ready?(job==='river'?'sendThree':'send'):['','one','two','three'][size()-pair.length]));
   text('fill',t('fill')+(s.due>=0?' · ♥→0':''));
   $('fill').disabled=Boolean(pass);
+  if (screen==='game') scene(plan,preview);
+}
+const windWords=()=>$('wind').getAttribute('aria-label');
+function remark(words) {
+  remarkText=words;
+  sentence();
+}
+// The picture, its corner and the one sentence under it.
+const beatWords={kept:'beatKept',broken:'beatBroken',pledged:'beatPledged',ignored:'beatIgnored',freed:'beatFreed',spareGone:'beatSpare',lostHome:'beatHome'};
+let shown={};
+function scene(plan,preview) {
+  shown={plan,preview};
+  remarkText='';
+  const s=state, open=Boolean(asked || film || pass), beats={}, tones={};
+  for (const {i,key} of moment.beats) if (beatWords[key]) {
+    beats[i]=t(beatWords[key]);
+    tones[i]=['kept','freed','pledged'].includes(key)?'good':'bad';
+  }
+  let point;
+  if (guiding && !pass && s.fireId==='buckets' && s.turn<2) {
+    if (!asked && s.heat.some(burning)) point={roof:post};
+    else if (asked && pair.length<2) {
+      const i=replies.findIndex((r,j)=>r.action==='line' && !pair.includes(j));
+      if (i>=0) point={person:i};
+    }
+  }
+  paint(lie,{s,post,open,pair,replies,plan,preview,job,shows,film,point,busy:pass,call,beats,tones,moods:moment.moods});
+  paintCorner({s,aims:stage && s.fireId==='buckets'?[]:aims(t,s),label:windWords(),shows,film:Boolean(film || pass)});
+  for (const i of sites) {
+    const roof=$('roofs'+i), who=$('crew'+i), k=open?pair.indexOf(i):-1;
+    const [x,y]=lie.at(lie.house(i),1), [px,py]=lie.at(lie.stand(i,k,plan?plan.actions[k]:replies[i].action,post,size()));
+    for (const [b,left,top] of [[roof,x,y],[who,px,py]]) {
+      b.style.setProperty('--x',left+'px');
+      b.style.setProperty('--y',top+'px');
+    }
+    who.dataset.home=String(k<0);
+  }
+  $('board').style.setProperty('--column',lie.column*lie.k+'px');
+  $('board').style.setProperty('--person',lie.person+'px');
+  $('game').dataset.ready=String(!$('send').disabled);
+  sentence();
+}
+// What matters most now, in one sentence. A face goes with it if someone says it.
+function line() {
+  const s=state, {plan,preview}=shown, own=i=>t('own'+i), fallen=heat=>sites.filter(i=>s.heat[i]!==RUIN && heat[i]===RUIN);
+  const list=ids=>ids.map(i=>names[i]).join(t('and'));
+  const quote=i=>{ const {quote}=says(i); return {who:i,text:quote.slice(quote.indexOf('“')),more:replies[i].action===replies[i].plan?'':t('insteadOf',{what:t(replies[i].action)})}; };
+  if (remarkText) return {text:remarkText};
+  if (film) return moment.beats.length?{who:moment.beats[0].i,text:moment.beats[0].text}:quote(speaker);
+  const news=stage?.news?newsText(t,stage.news,s):'', tip=guiding?$('prompt').textContent:'';
+  // The first sparks land on turn 2 of the first fire. Say then what stops them.
+  const sparks=guiding && s.fireId==='buckets' && s.turn===1;
+  if (plan) {
+    if (guiding) return {text:['read','send'].includes(coach.step)?t('guideSend'):tip};
+    const lost=fallen(preview.heat), dry=crew(order()).filter((_,k)=>plan.actions[k]==='dry');
+    const worn=sites.filter(i=>s.energy[i] && !preview.energy[i]);
+    const first=[
+      lost.length && t('stillFalls',{name:list(lost)}),
+      s.due>=0 && preview.kept===s.kept && t('breaksWord',{name:names[s.due]}),
+      job==='promise' && plan.due<0 && t('noDeal'),
+      job==='river' && !plan.trip && t('failedTrip'),
+      goatStays(plan,preview) && t('goatStays',{own:own(s.goat)}),
+      dry.length && t('dryFor',{name:list(dry)}),
+      worn.length && t(!s.day && closeTold && worn.some(i=>closeness[i] && !moment.worn.has(i))?'tires':'tiresOnly',{name:list(worn)}),
+      job==='promise' && t('owesNext',{own:own(plan.due)}),
+      plan.gap>=0 && t('costShed'),
+      job==='river' && t('lastBoat'),
+      s.due>=0 && t('willKeep'),
+    ].find(Boolean);
+    return first?{text:first}:quote(speaker);
+  }
+  if (asked) {
+    if (looked>=0 && !(guiding && coach.step==='pick' && replies[looked].action===replies[looked].plan)) return quote(looked);
+    if (guiding) return {text:sparks && !pair.length && news || tip};
+    if (job!=='line') return {text:job==='shed' && shedRefusal(s) || t(job+'Tip')};
+    return {text:t(job==='river'?'pickRiver':'pickFor',{own:own(post)})};
+  }
+  const falling=fallen(play(s,[]).heat);
+  if (sparks && !falling.length) return {text:t('newEmbers')};
+  if (guiding) return {text:news && !(coach.step==='evening' && falling.length)?news:tip};
+  if (s.due>=0) return {who:s.due,text:t('dueNow',{own:own(s.due)})};
+  if (taughtNow) return {text:taughtNow};
+  if (falling.length) return {text:t('fallsNow',{name:list(falling)})};
+  const bad=moment.beats.find(b=>['lostHome','gone','broken'].includes(b.key)) ?? moment.beats[0];
+  if (bad) return {who:bad.i,text:bad.text};
+  if (!s.heat.some(burning)) return {text:toWait(s)};
+  const next=s.sparks.findIndex((wave,k)=>k>=s.turn && wave.some(([i])=>i!==s.gap));
+  if (next>s.turn+1) return {text:t('farSparks',{n:next+1,name:list(s.sparks[next].map(([i])=>i))})};
+  return {text:t('whichRoof')};
+}
+function sentence() {
+  const {who,text:words,more}=line();
+  const text=document.createElement('p');
+  text.textContent=words;
+  if (more) {
+    const small=document.createElement('small');
+    small.textContent=more;
+    text.append(small);
+  }
+  $('say').dataset.voice=String(who!==undefined);
+  $('say').replaceChildren(...(who===undefined?[]:[face(who,moment.moods[who],44)]),text);
 }
 
 // Putting the house out leaves the goat inside. Say so while the owner can
@@ -833,6 +959,8 @@ function begin(s,resuming=false,revision=data.revision) {
 }
 function nextOrder() {
   asked=false;
+  looked=-1;
+  survey();
   pair=[];
   job='line';
   // The roof the guide is about to name.
@@ -971,6 +1099,7 @@ function load(record,watch) {
   }
 }
 function frame(turn) {
+  survey();
   state=replay({...film,moves:film.moves.slice(0,turn)});
   recap();
   const move=film.moves[turn];
@@ -991,10 +1120,10 @@ function animate(now) {
     last=now;
     if (motion()) time+=dt;
     if (pass) {
-      pass.u=Math.max(0,(now-pass.at)/480);
+      pass.u=Math.max(0,(now-pass.at)/750);
       if (pass.u>=1 || !motion()) settle();
     }
-    draw?.(state,post,pair,time,motion()?dt:1,data.look,pass,replies);
+    draw?.(state,screen!=='game' || asked || film || pass?post:-1,screen==='game' && !asked && !film?[]:pair,time,motion()?dt:1,data.look,pass,replies,screen==='game'?lie:null);
     dirty=false;
   }
   requestAnimationFrame(animate);
