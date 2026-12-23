@@ -1,6 +1,7 @@
 // Phone acceptance checks. PLAYWRIGHT=<directory containing playwright> node check.mjs [webkit|chromium]
 // Level 1 uses a page.tap smoke and synthetic touch PointerEvents in real animation time.
 // Later levels explicitly use ?test=1 time advancement. No test here substitutes for a person on a phone.
+// CHECK_PART=round2 runs only the "Round two" steps, reports every step that fails and is no substitute for the full run.
 // CHECK_FUNCTIONAL_ONLY=1 skips image capture for diagnosis; the default run requires every screenshot.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -10,11 +11,13 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
 import { assertTomorrow } from '../../kit/check/tomorrow.mjs';
+import { liveOf } from '../art.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
 const repo = resolve(root, '..');
 const SHOTS = process.env.SHOTS || '/private/tmp/night-r3-review/bells/check';
+const onlyRound2 = process.env.CHECK_PART === 'round2';
 const functionalOnly = process.env.CHECK_FUNCTIONAL_ONLY === '1';
 await mkdir(SHOTS, { recursive: true });
 const notesFile = join(repo, 'workers/feedback/public/notes/button.js');
@@ -253,6 +256,233 @@ function validSave(saved) {
   assert.ok(['amber', 'moon', 'rose'].includes(saved.look), 'known palette');
 }
 
+// Round two (2026-12-22): the cue as a live region, the home preview's strike, rope lengths on phones, the Vibration
+// setting, and early or late on a mistimed tap.
+async function roundTwo(name, context) {
+  const failed = [];
+  const step = async (label, fn) => {
+    try { await fn(); if (onlyRound2) console.log(`ok ${label}`); }
+    catch (error) { if (!onlyRound2) throw error; failed.push(label); console.log(`FAIL ${label}: ${error.message.split('\n')[0]}`); }
+  };
+  const save = (extra = {}) => `try { if (!localStorage.getItem('night-bells:save')) for (const [k, v] of Object.entries(${JSON.stringify({
+    'night-bells:save': JSON.stringify({ v: 1, stars: Array(8).fill(3), best: 0, sound: true, tries: 3, look: 'amber' }),
+    'night-bells:more': JSON.stringify({ v: 1, stars: Array(16).fill(1) }), ...extra })})) localStorage.setItem(k, v); } catch {}
+    window.buzzed = []; Object.defineProperty(navigator, 'vibrate', { configurable: true, value: p => { window.buzzed.push(p); return true; } });`;
+  const frames = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const night = async (page, n) => {
+    await page.evaluate(n => {
+      if (window.bellsState().screen === 'play') document.getElementById('pause').click();
+      if (window.bellsState().screen === 'paused') document.getElementById('quit').click();
+      if (window.bellsState().screen === 'end') document.getElementById('toMenu').click();
+      document.querySelector(`#chapters button[data-chapter='${Math.ceil(n / 8)}']`).click(); document.querySelector(`#levels button[data-level='${n}']`).click();
+    }, n);
+    await frames(page);
+  };
+  // STEP preview strike: in the small-games home preview the finger presses at the top of the bell's swing.
+  await step('preview strike', async () => {
+    const draw = liveOf('night-bells');
+    const at = t => {
+      const out = {}; let moved = null;
+      const g = new Proxy({}, { set: () => true, get: (_, k) => k === 'translate' ? (x, y) => { moved = [x, y]; } : k === 'rotate' ? a => { if (moved?.[0] === 56) out.angle = a; }
+        : k === 'arc' ? (x, y, r) => { if (r === 5.4) out.press = [x, y]; } : () => {} });
+      draw(g, t); return out;
+    };
+    for (const loop of [0, 1, 2]) {
+      const strike = loop * 2.8 + 1.4, first = Array.from({ length: 280 }, (_, i) => loop * 2.8 + i / 100).find(t => at(t).press);
+      assert.ok(first && first <= strike && strike - first < .15, `the finger goes down just before the strike (${first} against ${strike})`);
+      for (const t of [first, strike]) {
+        const a = Math.abs(at(t).angle), widest = Math.max(...Array.from({ length: 71 }, (_, i) => Math.abs(at(strike - .7 + i / 100).angle)));
+        assert.ok(a > .2 && a > widest * .9, `the bell is at the top of its swing when pressed (angle ${a.toFixed(3)}, widest ${widest.toFixed(3)})`);
+      }
+      const { angle, press } = at(strike), bell = [56 - Math.sin(angle) * 45, 20 + Math.cos(angle) * 45];
+      assert.ok(Math.hypot(press[0] - bell[0], press[1] - bell[1]) < 14, 'the finger is on the bell');
+      assert.ok(Math.max(...Array.from({ length: 140 }, (_, i) => Math.abs(at(strike + i / 100).angle))) > Math.abs(angle) * 1.4, 'the strike lifts the swing');
+      assert.ok(Math.abs(at(strike + 1.399).angle - at(strike + 1.401).angle) < .01, 'the loop closes without a jump');
+    }
+  });
+  // STEP cue announced: the cue is a polite live region that is in the page before it has words; a pause says nothing twice.
+  await step('cue announced', async () => {
+    const page = await context(save(), '?test=1');
+    const cue = page.locator('#objective');
+    assert.equal(await cue.getAttribute('role'), 'status'); assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('objective')).display), 'block', 'in the page while empty');
+    assert.equal(await cue.isVisible(), false, 'an empty cue takes no room');
+    await page.evaluate(() => { window.said = []; new MutationObserver(() => window.said.push(document.getElementById('objective').textContent)).observe(document.getElementById('objective'), { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); });
+    await night(page, 2);
+    assert.deepEqual(await page.evaluate(() => window.said.filter(Boolean)), [await cue.textContent()], 'the idea is said once');
+    await page.evaluate(() => { window.said.length = 0; });
+    await touch(page, '#pause'); await frames(page);
+    assert.equal((await snapshot(page)).cue, ''); assert.equal(await cue.evaluate(el => getComputedStyle(el).opacity), '0', 'not drawn behind the pause card');
+    await touch(page, '#resume'); await frames(page);
+    assert.deepEqual(await page.evaluate(() => window.said), [], 'pause and Continue do not write the line again'); assert.match((await snapshot(page)).cue, /^Two lengths/); assert.equal(await cue.evaluate(el => getComputedStyle(el).opacity), '1');
+    await touch(page, '#pause'); await touch(page, '#quit'); assert.equal(await cue.textContent(), '', 'the menu clears it');
+    await page.context().close();
+  });
+  // STEP rope lengths: on phones a longer rope is drawn longer, inside its own column; night 18 shortens one rope only.
+  await step('rope lengths', async () => {
+    const page = await context(save(), '?test=1&seed=7'), seen = [];
+    // The drawn length, from what the page already reports: the lowest point of a swing, less the bell's own size and the pivot.
+    const drawn = async () => { const st = await snapshot(page), n = st.bells.length, column = Math.min(st.W - 34, 480) / n / 2;
+      return st.positions.map((p, i) => { const b = st.bells[i], size = (n === 2 ? 44 : 36) * (b.heavy < 1 ? 1.25 : 1), len = p.lowest - size * .65 - (st.gallery.y - st.H * .29 + 15); return { rope: b.length, len, edge: Math.sin(Math.min(Math.PI / 2, st.amp)) * len + size * .5 - column }; }); };
+    const wrong = [];
+    for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390], [1024, 900]]) {
+      await rotate(page, { width, height });
+      for (const n of [2, 5, 11, 19, 22]) {
+        await night(page, n);
+        const ropes = (await drawn()).sort((a, b) => b.rope - a.rope), gap = ropes[0].len - ropes.at(-1).len;
+        seen.push(`${width}x${height} n${n} ${ropes.map(r => r.len.toFixed(1)).join('/')}`);
+        if (!ropes.every((r, i) => !i || r.len < ropes[i - 1].len - 2) || gap < 17) wrong.push(seen.at(-1));
+        if (!ropes.every(r => r.edge <= .01 && r.len >= 20)) wrong.push(`${seen.at(-1)} leaves its column`);
+        if (width === 1024 && n !== 22) assert.ok(Math.abs(ropes[0].len - (n === 2 || n === 11 ? 130 : 96)) < .01, `a wide screen draws the ropes as before (night 22's heavy bell meets its column even there) (${seen.at(-1)})`);
+      }
+      await night(page, 18);
+      const before = await drawn();
+      await page.evaluate(() => { let last = -9; while (window.bellsState().t < 12.2 && window.bellsState().screen === 'play') { const st = window.bellsState(), i = st.views.findIndex(v => v.ready && v.energy < .7); if (i >= 0 && st.t - last > .15) { dispatchEvent(new KeyboardEvent('keydown', { key: String(i + 1) })); last = st.t; } window.bellsAdvance(1 / 120); } });
+      await frames(page);
+      const st = await snapshot(page), after = await drawn(); assert.ok(st.screen === 'play' && st.shorten.done, 'night 18 is on and its rope was taken in');
+      seen.push(`${width}x${height} n18 ${before.map(r => r.len.toFixed(1)).join('/')} then ${after.map(r => r.len.toFixed(1)).join('/')}`);
+      if (Math.abs(after[0].len - before[0].len) > .01 || Math.abs(after[1].len - before[1].len) > .01 || before[2].len - after[2].len < 15) wrong.push(seen.at(-1));
+      await shot(page, `${name}-26-rope-${width}`);
+    }
+    if (onlyRound2) console.log(seen.join('\n'));
+    assert.deepEqual(wrong, [], 'every rope is drawn in the order of its length');
+    await page.context().close();
+  });
+  // STEP vibration: follows Sound by default, exactly as before; On and Off are the player's own word.
+  await step('vibration', async () => {
+    const page = await context(save(), '?test=1'), label = () => page.locator('#buzz').textContent();
+    // Rings bell 1 once and mistimes it once; what the phone was asked to do.
+    const felt = () => page.evaluate(() => { window.buzzed.length = 0; let hit = false; const press = () => { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); window.bellsAdvance(1 / 120); };
+      for (let k = 0; k < 2400 && !hit; k++) { if (window.bellsState().views[0].ready) { press(); hit = true; } else window.bellsAdvance(1 / 120); }
+      window.bellsAdvance(.2); press(); return window.buzzed.length; });
+    await night(page, 2);
+    let st = await snapshot(page); assert.equal(st.setting.buzz, 'follow'); assert.equal(st.started.buzz, 'follow', 'the run record carries it');
+    assert.equal(await page.evaluate(() => localStorage.getItem('night-bells:set:buzz')), null, 'nothing is stored until the player chooses');
+    assert.equal(await felt(), 2, 'default, sound on: a ring and a mistimed tap are felt');
+    await touch(page, '#pause'); assert.equal(await label(), 'Vibration: with sound'); await geometry(page, 'pause card with vibration'); await shot(page, `${name}-27-pause-vibration`);
+    await touch(page, '#sound2'); await touch(page, '#resume'); assert.equal(await felt(), 0, 'default, sound off: nothing, as before');
+    await touch(page, '#pause'); await page.evaluate(() => { window.buzzed.length = 0; }); await touch(page, '#buzz');
+    assert.equal(await label(), 'Vibration: on'); assert.deepEqual(await page.evaluate(() => window.buzzed), [20], 'On answers in the hand');
+    assert.equal(await page.evaluate(() => localStorage.getItem('night-bells:set:buzz')), 'on');
+    await touch(page, '#resume'); assert.equal(await felt(), 2, 'On, sound off: felt');
+    await touch(page, '#pause'); await touch(page, '#buzz'); await touch(page, '#sound2'); assert.equal(await label(), 'Vibration: off');
+    await touch(page, '#resume'); assert.equal(await felt(), 0, 'Off, sound on: nothing');
+    const other = v => page.evaluate(v => { localStorage.setItem('night-bells:set:buzz', v); dispatchEvent(new StorageEvent('storage', { key: 'night-bells:set:buzz', newValue: v })); return document.getElementById('buzz').textContent; }, v);
+    assert.equal(await other('on'), 'Vibration: on', 'the button follows another tab'); assert.equal(await other('normal'), 'Vibration: with sound', 'an unknown value is the default');
+    // Storage that can be read but not written (a full disk): the choice holds for this page, through a new run and a
+    // return to the page, and another tab's real change still comes through. The other two settings keep the same rule.
+    await other('on');
+    await page.evaluate(() => { window.realSet = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.startsWith('night-bells:set:')) throw new DOMException('full', 'QuotaExceededError'); return window.realSet.call(this, k, v); }; });
+    await touch(page, '#pause'); await touch(page, '#buzz'); await touch(page, '#tick'); await touch(page, '#quit'); await touch(page, '#bells');
+    const kept = async label => { const now = await snapshot(page); assert.deepEqual(now.setting, { bells: 'slow', tick: 'on', buzz: 'off' }, label); return now; };
+    assert.equal(await page.evaluate(() => localStorage.getItem('night-bells:set:buzz')), 'on', 'the write failed');
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); dispatchEvent(new Event('pageshow')); }); await kept('unsaved choices hold when the page comes back');
+    await night(page, 2); st = await kept('and through a new run');
+    assert.deepEqual([st.started.bells, st.started.tick, st.started.buzz], ['slow', 'on', 'off'], 'the run record says what the run used');
+    assert.equal(await felt(), 0, 'Off holds though it could not be saved');
+    await page.evaluate(() => { Storage.prototype.setItem = window.realSet; });
+    assert.equal(await other('follow'), 'Vibration: with sound', 'another tab still changes it');
+    await page.evaluate(() => localStorage.removeItem('night-bells:set:buzz'));
+    // Reduced motion: the default stays silent, as before; On is still the player's word.
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await menu(page); await night(page, 2); assert.equal(await felt(), 0, 'default under reduced motion: nothing, as before');
+    await other('on'); assert.equal(await felt(), 2, 'On under reduced motion: felt');
+    await page.context().close();
+    for (const [lang, on] of [['en', 'Vibration: with sound'], ['tr', 'Titreşim: sese bağlı']]) {
+      const small = await context(save(), `?test=1&lang=${lang}`); await small.setViewportSize({ width: 320, height: 568 }); await delay(200);
+      await night(small, 2); await touch(small, '#pause'); assert.equal(await small.locator('#buzz').textContent(), on);
+      await geometry(small, `320x568 ${lang} pause card`);
+      assert.ok(await small.evaluate(() => [...document.querySelectorAll('#paused button')].every(b => b.scrollWidth <= b.clientWidth) && document.getElementById('paused').scrollHeight <= innerHeight), `320x568 ${lang}: the pause card fits and no label is cut`);
+      await shot(small, `${name}-28-pause-320-${lang}`); await small.context().close();
+    }
+  });
+  // STEP early or late: a mistimed tap says which side of the top it fell on, only when the timing was the fault.
+  await step('early or late', async () => {
+    // Taps bell i at the first moment its distance from the nearest top, in half swings, is within [from, to] and `also` holds.
+    const tapAt = (page, i, from, to, also = 'true') => page.evaluate(([i, from, to, also]) => {
+      const ok = new Function('b', 'top', 'st', `return ${also}`);
+      for (let k = 0; k < 4800; k++) {
+        const st = window.bellsState(), b = st.bells[i], top = Math.round(b.phase / Math.PI), d = b.phase / Math.PI - top;
+        if (d >= from && d <= to && st.t >= st.nextTap && ok(b, top, st)) { dispatchEvent(new KeyboardEvent('keydown', { key: String(i + 1) })); const after = window.bellsAdvance(1 / 120); return { word: after.words.find(w => w.bell === i)?.text, missed: after.misses - st.misses, lost: st.lights - after.lights }; }
+        window.bellsAdvance(1 / 120);
+      }
+      return null;
+    }, [i, from, to, also]);
+    const page = await context(save(), '?test=1&seed=7');
+    await night(page, 1);
+    assert.deepEqual(await tapAt(page, 0, -.39, -.3), { word: 'Early', missed: 1, lost: 0 }, 'before the top: early');
+    assert.deepEqual(await tapAt(page, 0, .3, .39), { word: 'Late', missed: 1, lost: 0 }, 'after the top: late');
+    assert.equal((await tapAt(page, 0, .42, .49)).word, 'Mistimed', 'near the middle of the swing: neither');
+    for (let n = 0; n < 4; n++) assert.equal((await tapAt(page, 0, -.05, .05, 'b.lastApex !== top')).missed, 0);
+    assert.deepEqual(await tapAt(page, 0, .3, .39, 'b.lastApex === top'), { word: 'Mistimed, light lost', missed: 1, lost: 1 }, 'a second strike on a rung top: neither');
+    assert.deepEqual(await tapAt(page, 0, -.39, -.3), { word: 'Early, light lost', missed: 1, lost: 1 });
+    assert.deepEqual(await tapAt(page, 0, .3, .39, 'b.lastApex !== top'), { word: 'Late, light lost', missed: 1, lost: 1 });
+    await shot(page, `${name}-29-late`);
+    await night(page, 13); assert.equal((await tapAt(page, 1, -.39, -.3)).word, 'Mistimed', 'another bell\'s turn: neither');
+    await night(page, 10); assert.equal((await tapAt(page, 1, .33, .39, '((top % 2) + 2) % 2 !== b.side')).word, 'Mistimed', 'the side it may not ring on: neither');
+    assert.equal((await tapAt(page, 1, .33, .39, '((top % 2) + 2) % 2 === b.side')).word, 'Late');
+    // A bell with a wide window (a short rope, or late in Endless) still says which side a near miss fell on.
+    await night(page, 11); assert.match((await tapAt(page, 1, .402, .414)).word, /^Late/, 'night 11, the short bell');
+    await touch(page, '#pause'); await touch(page, '#quit'); await touch(page, '#endless');
+    const late = await page.evaluate(() => { let st = window.bellsState(); while (st.t < 128 && st.screen === 'play') { const i = st.views.map((v, i) => i).filter(i => st.views[i].ready).sort((a, b) => st.views[a].energy - st.views[b].energy)[0]; if (i !== undefined) dispatchEvent(new KeyboardEvent('keydown', { key: String(i + 1) })); st = window.bellsAdvance(1 / 120); } return { t: st.t, screen: st.screen, edge: 2 * st.views[0].window / st.views[0].period }; });
+    assert.ok(late.screen === 'play' && late.t >= 128 && late.edge > .385, `Endless is on at 128 s with its widest window (${JSON.stringify(late)})`);
+    const justOut = 'b.lastApex !== top && Math.abs(Math.abs(b.phase / Math.PI - top) - 2 * st.views[0].window / st.views[0].period - .03) < .012';
+    assert.match((await tapAt(page, 0, .4, .5, justOut)).word, /^Late/, 'late in Endless, just after the glow');
+    assert.match((await tapAt(page, 0, -.5, -.4, justOut)).word, /^Early/, 'late in Endless, just before the glow');
+    assert.match((await tapAt(page, 0, .47, .5)).word, /^Mistimed/, 'late in Endless, near the middle of the swing: neither');
+    await page.context().close();
+    // Turkish, three bells, 320 wide: the longest new words are drawn whole and apart.
+    const tr = await context(save(), '?test=1&seed=7&lang=tr'); await tr.setViewportSize({ width: 320, height: 568 }); await delay(200); await night(tr, 5);
+    for (const i of [0, 1, 2]) await tapAt(tr, i, -.05, .05, 'b.lastApex !== top');
+    const words = [(await tapAt(tr, 0, -.39, -.3)).word, (await tapAt(tr, 2, -.39, -.3)).word];
+    assert.deepEqual(words, ['Erken, ışık söndü', 'Erken, ışık söndü']);
+    const boxes = await tr.evaluate(async () => { const paint = CanvasRenderingContext2D.prototype.fillText, seen = []; CanvasRenderingContext2D.prototype.fillText = function (text, x, y) { if (/^(Erken|Geç)/.test(text)) seen.push([x - this.measureText(text).width / 2, x + this.measureText(text).width / 2]); return paint.call(this, text, x, y); };
+      try { await new Promise(done => requestAnimationFrame(done)); return seen; } finally { CanvasRenderingContext2D.prototype.fillText = paint; } });
+    assert.ok(boxes.length && boxes.every(([a, b]) => a >= 0 && b <= 320), `the words stay on the screen (${JSON.stringify(boxes)})`);
+    await shot(tr, `${name}-30-tr-320-early`);
+    // The words stay clear of the cue line for their whole life, on the narrowest phones and sideways.
+    for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390]]) for (const n of [2, 5]) {
+      await rotate(tr, { width, height }); await night(tr, n);
+      const clear = await tr.evaluate(async count => {
+        const line = document.getElementById('objective').getBoundingClientRect().bottom, paint = CanvasRenderingContext2D.prototype.fillText, ys = []; let over = -99;
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y) { if (/^(Erken|Geç|Zamansız)/.test(text)) { ys.push(y);
+          // How far the word's box reaches into a bell's body, up and down, where the two share a column.
+          const half = this.measureText(text).width / 2, st = window.bellsState(), size = st.bells.length === 2 ? 44 : 36;
+          for (const p of st.positions) if (Math.abs(p.x - x) < half + size * .48) over = Math.max(over, Math.min(y + 3 - (p.y - size * .56), p.y + size * .56 - (y - 11))); }
+          return paint.call(this, text, x, y); };
+        try { for (let i = 0; i < count; i++) { window.bellsAdvance(.2); dispatchEvent(new KeyboardEvent('keydown', { key: String(i + 1) })); window.bellsAdvance(1 / 120); }
+          while (window.bellsState().words.length) await new Promise(done => requestAnimationFrame(done)); } finally { CanvasRenderingContext2D.prototype.fillText = paint; }
+        return { line, over, first: Math.min(...ys) - 11, last: Math.max(...ys), n: ys.length, cue: window.bellsState().cue, floor: window.bellsState().gallery.y };
+      }, n === 2 ? 2 : 3);
+      assert.ok(clear.cue && clear.n && clear.first >= clear.line && clear.last <= clear.floor, `${width}x${height} night ${n}: words clear of the cue and the gallery (${JSON.stringify(clear)})`);
+      if (width < 480) assert.ok(clear.over <= 0, `${width}x${height} night ${n}: words are not drawn over a bell (${JSON.stringify(clear)})`);
+    }
+    // Turning the phone while a cue is up: the game keeps to where the line ends now.
+    await rotate(tr, { width: 844, height: 390 }); await night(tr, 5);
+    const ends = () => tr.evaluate(() => ({ line: document.getElementById('objective').getBoundingClientRect().bottom, kept: window.bellsState().cueBottom, cue: window.bellsState().cue }));
+    const sideways = await ends(); await rotate(tr, { width: 320, height: 568 }); const upright = await ends();
+    assert.ok(sideways.cue && sideways.cue === upright.cue && upright.line > sideways.line + 10, `the line wraps further upright (${JSON.stringify([sideways, upright])})`);
+    assert.equal(sideways.kept, sideways.line); assert.equal(upright.kept, upright.line, 'the cue is measured again when the phone turns');
+    // Nor does the cue line hang over the rings that mark the tops, where the shorter ropes now lift them. Short phones are
+    // the hard case: the roof stands at its lowest there. A limit above 0 is what the game had before the ropes changed.
+    const overRings = page => page.evaluate(() => { const q = document.getElementById('objective').getBoundingClientRect(), st = window.bellsState(); return st.cue ? Math.max(...st.markers.filter(m => m.x - m.r < q.right).map(m => q.bottom - (m.y - m.r))) : NaN; });
+    for (const [width, height, high] of [[320, 568, 7], [341, 568, 4.9], [360, 640, 3], [375, 667, 1], [390, 664, 0]]) {
+      await rotate(tr, { width, height });
+      for (const n of [5, 11, 16, 20]) { await night(tr, n); const over = await overRings(tr); assert.ok(over <= (n === 16 ? high : 0), `${width}x${height} night ${n}: the cue is off the top rings (${over})`); }
+    }
+    for (const [day, idea, sizes] of [['2026-12-28', 'triad', [[320, 568, 3.7], [360, 640, 0], [375, 667, 0]]], ['2026-12-24', 'gust', [[320, 568, 3.7], [360, 640, 0]]]]) {
+      const peal = await context(save(), `?test=1&day=${day}`);
+      for (const [width, height, most] of sizes) {
+        await rotate(peal, { width, height }); await touch(peal, '#daily'); await frames(peal); assert.equal((await snapshot(peal)).idea, idea);
+        const over = await overRings(peal); assert.ok(over <= most, `${width}x${height} ${idea} daily: the cue is off the top rings (${over})`);
+        await touch(peal, '#pause'); await touch(peal, '#quit');
+      }
+      await peal.context().close();
+    }
+    await tr.context().close();
+  });
+  assert.deepEqual(failed, [], 'round two steps');
+  console.log(`${name}: ROUND TWO preview strike, cue announced, rope lengths, vibration, early or late`);
+}
+
 async function run(name) {
   assert.ok(phones[name], `unknown browser ${name}`);
   const [type, device] = phones[name];
@@ -278,6 +508,7 @@ async function run(name) {
     return page;
   };
   try {
+    if (onlyRound2) { await roundTwo(name, context); assert.deepEqual(errors, [], 'no page, console, HTTP, or request errors'); console.log(`${name}: PART round2 only: PASS`); return; }
     const page = await context(null, '?look=amber&test=1');
     const notes = await page.request.get(`${base}/notes/button.js`);
     assert.equal(await notes.text(), notesSource, 'server uses the actual shared notes button');
@@ -996,6 +1227,7 @@ async function run(name) {
       await oldDay.context().close();
       console.log(`${name}: POLISH play label, mistimed knock and jar, one word per bell, star slots and pips, longest run, pad keys, key focus, low pad, ticking bells (${loud.ticks.length} ticks in 4 s), run of days, share line ${marks}`);
     }
+    await roundTwo(name, context);
     // Play recording: the notice is on the menu before Play; a played run sends one record under 'night-bells';
     // with the switch off in the pause card the next run sends nothing.
     {
