@@ -61,6 +61,7 @@ canvas{display:block;width:100%;aspect-ratio:3/2;height:auto}
 a{color:var(--foam)}
 body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.025em}
 #weather{padding:0 2px 7px;font-size:14px;font-variant-numeric:tabular-nums}
+#eyebrow{font-variant-numeric:tabular-nums}
 #water{color:#94edff;text-align:center}
 #water span{display:flex;gap:2px;margin:3px 0 0;justify-content:center}
 #water i{width:9px;height:9px;border:1px solid currentColor;border-top-width:2px;border-radius:0 0 3px 3px;transform:perspective(15px) rotateX(-20deg)}
@@ -68,7 +69,7 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #lost,#warning,#award{color:var(--amber)}
 #forecast{display:grid;gap:0;font-size:13px;font-weight:730;color:var(--amber);min-height:38px;margin:3px 0}
 #forecast span{color:var(--paper);font-size:12px;font-weight:550}
-#reply{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:82px;padding:6px 9px 6px 73px;border-radius:16px 16px 16px 4px;background:var(--paper);color:var(--ink);overflow-wrap:anywhere;box-shadow:0 3px #091922}
+#reply{position:relative;display:flex;flex-direction:column;justify-content:safe center;height:88px;overflow-y:auto;padding:6px 9px 6px 73px;border-radius:16px 16px 16px 4px;background:var(--paper);color:var(--ink);overflow-wrap:anywhere;box-shadow:0 3px #091922}
 #voice{font:700 16px/1.15 Georgia,serif}
 #voice .portrait{position:absolute;left:9px;top:calc(50% - 28px)}
 #reason{font-size:13px;line-height:1.2;font-weight:700;margin-top:3px;color:#13514f}
@@ -77,6 +78,8 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #reply[data-kind=beat]{background:#ffdf96}
 #guide,#evening{display:flex;align-items:center;gap:5px;margin:5px 0;min-height:50px;padding:3px 4px 3px 9px;background:#103b3b;border-left:3px solid var(--foam);border-radius:5px 12px 12px 5px;font-size:13px;color:var(--foam)}
 #prompt,#evening p{flex:1}
+#guide{height:56px}
+#prompt{max-height:100%;overflow-y:auto}
 #guide button,#evening button{font-size:13px;padding:4px 6px;min-width:44px}
 #game[data-step=read] #reply,#game[data-step=send] #send{outline:2px solid var(--foam);outline-offset:2px}
 #game[data-step=pick] #crew .yes{border-color:var(--foam)}
@@ -91,8 +94,9 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #crew [aria-pressed=true]:not(.yes) em{color:#ffc1a6}
 #crew [aria-pressed=true]{background:#185553;box-shadow:0 0 0 1px var(--foam) inset}
 #crew [aria-pressed=true] b::before{content:'✓';background:none;color:var(--foam);vertical-align:2px;line-height:.5;margin-right:7px}
-#effect{font-size:13px;text-align:center;margin:7px 0 0;min-height:2.6em;font-weight:650}
+#effect{font-size:13px;text-align:center;margin:7px 0 0;height:2.6em;overflow-y:auto;font-weight:650}
 #game .row{margin-top:5px}
+#fill{padding:4px 6px}
 #options p{margin:.7em 0;color:#dfefed}
 #options h2,#end h2{margin:13px 0}
 #end{text-align:center}
@@ -137,7 +141,7 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 @media(max-height:735px){
   body[data-screen=game] #board{max-width:clamp(270px,39svh,320px)}
   #tip,#forecast,#pick,#effect{font-size:12px}
-  #reply{min-height:70px}
+  #reply{height:80px}
   #reason{font-size:12px}
   #voice{font-size:14px}
 }
@@ -208,15 +212,26 @@ body[data-motion=still] *{animation:none!important;transition:none!important}
 }
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #crew small{letter-spacing:0;text-transform:none;color:var(--amber);overflow-wrap:anywhere}
-#calls button{font-size:14px}
+#crew small[data-spent]::before{content:attr(data-spent);visibility:hidden}
+#calls button{font-size:13px;padding:3px 5px}
 
 /* The same two light settings apply to the spoken lines and story pages. */
 body[data-look=dusk] :is(#reply,.story){background:#27263e;color:var(--paper);box-shadow:inset 0 0 0 1px #8983ac}
 body[data-look=dusk] #reply #reason{color:var(--foam)}
 body[data-look=dusk] #reply[data-kind=refused] #reason{color:#ffba99}
-#reply[data-kind=beat]{padding:6px 9px}
+#reply:is([data-kind=beat],[data-kind=neutral]){padding:6px 9px}
 #voice span{display:inline-flex;align-items:center;gap:4px;margin-right:6px;font:700 14px/1.15 system-ui,sans-serif}
-#voice span .portrait{position:static}
+#voice span .portrait{position:static;width:24px;height:24px}
 #filmNews:not(:empty){color:var(--amber);font-size:14px;margin:4px 0}
 #game.hasFavour #calls{min-height:44px}
-#game.hasFavour #calls[hidden]{display:flex!important;visibility:hidden}
+#game.hasFavour #bonuses{min-height:1.25em}
+
+/* Nothing the player taps may move during a fire. Text slots have a fixed
+   height for two wrapped lines at 360px and scroll if a line runs longer.
+   Rows that come and go keep their space for the whole fire. */
+#game.hasGuide #guide[hidden],#game.hasJobs #jobs[hidden],#game.hasFavour #calls[hidden]{display:flex!important;visibility:hidden}
+#game.hasTips #tip{height:3.1em;overflow-y:auto}
+#game.hasTips #tip[hidden]{display:block!important;visibility:hidden}
+#game.hasJobs #jobs{min-height:44px}
+/* The heading takes focus. Outline its words, not the whole row. */
+#end #outcome{width:fit-content;margin-inline:auto}

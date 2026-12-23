@@ -11,6 +11,14 @@ The only new save data is optional `guidance` in `bucketline:brigade` v1. The ex
 
 Node checks on 2026-12-22 passed with unchanged tests. `check.mjs` includes the simulated DOM auto win in both languages. The full `measure-check.mjs` sweep rejected all 537,000 repeated orders. `daily-check.mjs --year` matched 740 replays and per-turn scores against origin/main (26d94dbd). Both historical `regression-check.mjs` runs passed. An additional local enumeration of `people.answer` across the roster, energy 0–5, trust 0–3, four jobs and all six flags found 28 verdict/action/reason combinations. Every reason had both translations.
 
+### Review fixes
+
+- The pick prompt counts the neighbours who agree now. Under two, it asks for a counter-offer.
+- On the guided fire the reply stays neutral each turn until the player taps a roof or a neighbour. Refusals to guard a roof have their own lines.
+- A full order speaks through the called favour, else the first objection, else the first name, in saved order. Live and replay share `speak()`.
+- Losing the pair (pause, reload, rest, another roof) returns the guide to the pick step.
+- Text slots have fixed heights and scroll when longer. Rows that come and go keep their space for the whole fire. Heights come from macOS text metrics at 360 and 390 px in both languages, not from a browser. A veteran's first fire can join up to four tips, which then scroll.
+
 ### Taste choices
 
 - Recognise Ada by her flour cloth, Can by his cap, Ece by her frames, Ali by his knit hat, Su by her sunflower and Cem by his neckerchief. Use 32 px on roofs, 56 in replies and 96 in profiles.
@@ -24,7 +32,7 @@ Node checks on 2026-12-22 passed with unchanged tests. `check.mjs` includes the 
 Use a disposable test origin at `/bucketline/`. Repeat in English and Turkish at 390×844, 360×660 and 1280×800. Leave real saves alone.
 
 1. Open a fresh village. Check six distinct faces, introductions, meters, profile details and one primary action. Compare Dawn and Dusk. Check wrapping, overlap, tap targets, zoom at 200% and AA contrast in normal, selected and focused states.
-2. On fresh fire 1, tap Can’s roof. Compare Ada’s refusal, Cem’s alternative and Can’s agreement. Follow roof → pair → read → Send. Pause and reload after each step. Check Skip persists and an old save gets no onboarding.
+2. On fresh fire 1, tap Can’s roof. Check the reply is neutral first. Then compare Ada’s refusal, Cem’s alternative and Can’s agreement. Follow roof → pair → read → Send. Pause and reload after each step and expect the pick step after a dropped pair. Check no roof, neighbour or Send button moves across the fire, at 390 and 360 px. Check Skip persists and an old save gets no onboarding.
 3. Win on seed 1 with plain buckets. Use roof → pair in order. Can → Can/Ece, Cem → Ece/Ali, Su → Can/Su, Ada → Ada/Su, Ali → Ada/Ali, Rest, Ece → Ece/Ali, Can → Ada/Can, Su → Can/Ece, Cem → Ali/Su. Check one evening prompt on returning, then visit, thank, repair, drill and build across wins. Check memories, filled icons and next-fire effects.
 4. Check the opening tips on fires 2 (goat), 3 (shed), 4 (wind), 5 (promise) and 8 (boat). Check the well on fire 7 turn 2, double embers on fire 10 turn 6 and reverse spread on fire 13 turn 2.
 5. In isolated storage set `bucketline:brigade` to `{"v":1,"seed":3,"unlocked":5,"town":{"favours":[5]}}` and reload. Fire 5 → Ada’s roof → Promise → add Ada to Cem → Send. Target Cem with Ada and Cem, call Cem’s favour and send. Check both beats. Repeat from the fixture with Rest instead. Check hurt, then compare replay with live answers and expressions.

@@ -642,3 +642,124 @@ test('auto runs beside a player without taking play or touching the save',async(
   assert.equal(locks.requests.includes(true),false);
 });
 
+
+// Round three review: what the first fire says must match what is on screen.
+import { hottest } from './sim.js';
+import { names } from './people.js';
+import { answerWords } from './words.js';
+
+const said=p=>[p.get('voice').textContent,p.get('reason').textContent].join(' ');
+const agreeing=p=>names.filter((_,i)=>p.get('crew'+i).className==='yes');
+const guided=(p,prompt)=>{
+  assert.equal(p.get('guide').hidden,false);
+  assert.equal(p.get('prompt').textContent,prompt);
+};
+
+for (const [lang,t] of Object.entries(tables)) {
+  test(lang+' the pick prompt follows the offers on screen',async()=>{
+    seed({});
+    const a=await page(lang);
+    a.click('play');
+    let s=replay(saved().campaignCurrent);
+    a.click('roofs'+hottest(s));
+    assert.ok(agreeing(a).length>=2);
+    guided(a,t.guidePick);
+    a.click('fill');
+    s=play(s,[]);
+    a.click('roofs'+hottest(s));
+    assert.deepEqual(agreeing(a),['Can']);
+    guided(a,t.guideCounter);
+    // The prompt asks for a counter-offer, so that pair can go.
+    a.click('crew1');
+    guided(a,t.guideCounter);
+    a.click('crew0');
+    assert.equal(a.get('game').dataset.step,'read');
+    a.click('readAnswer');
+    a.click('send');
+    assert.equal(saved().campaignCurrent.moves.length,2);
+  });
+  test(lang+' nobody refuses before the player asks on the first fire',async()=>{
+    seed({});
+    const a=await page(lang);
+    a.click('play');
+    const neutral=()=>{
+      assert.equal(a.get('reply').dataset.kind,'neutral');
+      assert.equal(a.get('voice').textContent,t.unasked);
+      assert.equal(a.get('reason').textContent,'');
+    };
+    neutral();
+    a.click('skip');
+    neutral();
+    a.click('roofs'+hottest(replay(saved().campaignCurrent)));
+    assert.equal(a.get('reply').dataset.kind,'refused');
+    // Ada is watching for embers. She must say so.
+    assert.equal(a.get('voice').textContent,'Ada “'+t.voiceguard00+'”');
+    assert.ok(a.get('reason').textContent.includes(t['norm:guard']));
+  });
+  test(lang+' every guard refusal has its own line',()=>{
+    const say=k=>t[k]??k;
+    for (const name of names) for (const turn of [0,1]) {
+      const reply={name,verdict:'refused',action:'watchRoof',plan:'line'};
+      const guard=answerWords(say,{...reply,reason:'norm:guard'},turn).quote;
+      const tired=answerWords(say,{...reply,action:'pump',reason:'norm:spent'},turn).quote;
+      assert.notEqual(guard,tired);
+      assert.ok(!guard.includes('voice'),guard);
+    }
+  });
+  test(lang+' live and replay give the same order the same speaker',async()=>{
+    const spoken=[];
+    for (const taps of [[1,2],[2,1]]) {
+      seed({});
+      const a=await page(lang);
+      a.click('play');
+      a.click('roofs'+hottest(replay(saved().campaignCurrent)));
+      for (const i of taps) a.click('crew'+i);
+      spoken.push(said(a));
+      a.click('send');
+      while (a.doc.body.dataset.screen==='game') a.click('fill');
+      a.click('review');
+      spoken.push(said(a));
+    }
+    assert.ok(spoken[0].startsWith('Can'),spoken[0]);
+    assert.deepEqual(new Set(spoken).size,1,spoken.join('\n'));
+  });
+  test(lang+' an interrupted selection resumes at the pick step',async()=>{
+    const picking=p=>{
+      guided(p,t.guidePick);
+      assert.equal(p.get('game').dataset.step,'pick');
+      assert.equal(p.get('readAnswer').hidden,true);
+      assert.equal(p.get('skip').disabled,false);
+    };
+    for (const step of ['read','send']) for (const reload of [true,false]) {
+      seed({});
+      const a=await page(lang);
+      a.click('play');
+      a.click('roofs'+hottest(replay(saved().campaignCurrent)));
+      a.click('crew1');
+      a.click('crew2');
+      if (step==='send') a.click('readAnswer');
+      assert.equal(a.get('game').dataset.step,step);
+      a.click('pause');
+      let b=a;
+      if (reload) b=await page(lang);
+      else a.click('leave');
+      b.click('resume');
+      picking(b);
+      // Taking a neighbour back out is the same unfinished selection.
+      b.click('crew1');
+      b.click('crew2');
+      assert.equal(b.get('game').dataset.step,'read');
+      b.click('crew2');
+      picking(b);
+    }
+    // Resting with a pair chosen drops the pair too.
+    seed({});
+    const a=await page(lang);
+    a.click('play');
+    a.click('crew1');
+    a.click('crew2');
+    a.click('fill');
+    assert.equal(a.get('game').dataset.step,'pick');
+    assert.equal(a.get('guide').hidden,false);
+  });
+}

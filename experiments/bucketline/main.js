@@ -88,7 +88,8 @@ const motion = () => !auto && !reduced.matches && data.motion==='full';
 const arrow = d => ({1:'→','-1':'←',3:'↓','-3':'↑'}[d] || '');
 function header() {
   const s=state;
-  text('eyebrow',(s.day?s.day+' · ':missionNo(s))+locationName(s)+' · '+t('turn',{n:s.turn+Number(!s.outcome)})+(film?' · '+t('review'):''));
+  // Pad with a figure space so turn 10 cannot wrap the line and push the board.
+  text('eyebrow',(s.day?s.day+' · ':missionNo(s))+locationName(s)+' · '+t('turn',{n:String(s.turn+Number(!s.outcome)).padStart(2,'\u2007')})+(film?' · '+t('review'):''));
   text('title',t('goal'));
   const wind=s.wind[s.turn];
   const both=s.level===4 && s.turn%2===1;
@@ -415,9 +416,8 @@ function toggle(i) {
     call=undefined;
     replies=council(state,post,job);
   }
-  speaker=i;
+  speak(i);
   asked=true;
-  if (guiding && pair.length===2) coach.picked();
   renderOrder();
   cue(replies[i].action===replies[i].plan?'select':'answer',motion()?$('crew'+i):null);
 }
@@ -427,13 +427,22 @@ function order() {
   if (job==='river') return [post,a,b,job,c];
   return job==='line'?[post,a,b]:[post,a,b,job];
 }
+// A full order speaks through the same neighbour live and in the replay:
+// the called favour, else the first objection, else the first name.
+function speak(tapped) {
+  if (pair.length<size()) speaker=tapped;
+  else {
+    const ids=crew(order());
+    speaker=call??ids.find(i=>replies[i].action!==replies[i].plan)??ids[0];
+  }
+}
 function consult() {
   call=film?.moves[state.turn]?.[5];
   replies=council(state,post,job,call);
   speaker=required(state,post,job);
   if (speaker<0) speaker=replies.findIndex((r,i)=>r.action==='line' && state.spare[i]);
   if (speaker<0) speaker=replies.findIndex(r=>r.action!==r.plan);
-  if (film && pair.length) speaker=call??pair.find(i=>replies[i].action!==replies[i].plan)??pair[0];
+  if (film && pair.length) speak();
   if (speaker<0) speaker=post;
   renderOrder();
 }
@@ -469,7 +478,12 @@ function orders(s) {
     if (when[lesson]===s.turn) tip=t(lesson+'Tip');
   }
 
-  $('game').classList.toggle('hasFavour',Boolean(!film && s.favours?.length));
+  // Keep each row's space for the whole fire. It comes and goes between taps.
+  const keep=(name,on)=>$('game').classList.toggle(name,Boolean(on));
+  keep('hasGuide',guiding);
+  keep('hasTips',m && lesson!=='line');
+  keep('hasJobs',m?.rules.some(rule=>rule!=='goat'));
+  keep('hasFavour',!film && s.prep?.favours?.length);
   text('tip',tip);
   $('tip').hidden=!tip;
 }
@@ -482,7 +496,9 @@ function replyBubble() {
   const {beats,moods}=moment;
   const voice=$('voice');
   const beat=!film && !pair.length && !asked && beats.length>0;
-  $('reply').dataset.kind=beat?'beat':replies[speaker].verdict;
+  // On the guided fire nobody answers before the player asks.
+  const unasked=guiding && !asked && !beat;
+  $('reply').dataset.kind=beat?'beat':unasked?'neutral':replies[speaker].verdict;
   if (beat) {
     voice.replaceChildren();
     for (const {i,text} of beats) {
@@ -490,6 +506,9 @@ function replyBubble() {
       line.append(face(i,moods[i],32),text);
       voice.append(line);
     }
+    text('reason','');
+  } else if (unasked) {
+    voice.textContent=t('unasked');
     text('reason','');
   } else {
     const words=says(speaker);
@@ -500,7 +519,7 @@ function replyBubble() {
   text('filmNews',film?beats.map(b=>b.text).join(' · '):'');
 }
 function showGuide() {
-  const prompt=guiding?coach.prompt(state,pair,speaker,t):'';
+  const prompt=guiding?coach.prompt(state,pair,speaker,replies,t):'';
   $('guide').hidden=!prompt;
   $('skip').disabled=$('readAnswer').disabled=false;
   $('readAnswer').hidden=coach.step!=='read';
@@ -528,6 +547,7 @@ $('skipEvening').onclick=()=>{
 addEventListener('pagehide',rememberTips,true);
 function renderOrder() {
   dirty=true;
+  if (guiding) coach.picked(pair.length===size());
   header();
   text('bonuses',bonuses(t,state));
   const s=state;
@@ -557,7 +577,7 @@ function renderOrder() {
     b.onclick=()=>{
       call=call===i?undefined:i;
       replies=council(state,post,job,call);
-      speaker=i;
+      speak(i);
       renderOrder();
       cue(call===i?'select':'answer');
       $('call'+i)?.focus?.({preventScroll:true});
@@ -576,9 +596,12 @@ function renderOrder() {
     b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),mark,t('energy')+' '+s.energy[i],t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
     pressed(b,pair.includes(i));
     b.replaceChildren();
-    if (mark) {
+    // A spent favour keeps its space, so the rows below stay put.
+    const spent=s.prep?.favours?.includes(i) && !s.favours.includes(i);
+    if (mark || spent) {
       const tag=document.createElement('small');
       tag.textContent=mark;
+      if (spent) tag.dataset.spent=t('favour')+' · ';
       b.append(tag);
     }
     const change=preview ? Math.sign(preview.trust[i]-s.trust[i]) : 0;

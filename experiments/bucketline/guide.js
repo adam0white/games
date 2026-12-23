@@ -35,12 +35,13 @@ export function guide() {
     if (!seen.has('helpSpare') && s.spare.some(Boolean)) return 'helpSpare';
     if (!seen.has('guideEmber') && s.sparks[s.turn]?.some(([i])=>!s.heat[i] && !s.wet[i])) return 'guideEmber';
   }
-  function prompt(s,pair,speaker,t) {
+  function prompt(s,pair,speaker,replies,t) {
     if (step==='roof' && s.heat.some(burning)) {
       const i=hottest(s);
       return t('guideRoof',{name:names[i],n:s.heat[i]});
     }
-    if (step==='pick' && pair.length<2) return t('guidePick');
+    if (step==='pick' && pair.length<2)
+      return t(replies.filter(r=>r.action===r.plan).length<2?'guideCounter':'guidePick');
     if (step==='read' && pair.length===2) return t('guideRead',{name:names[speaker]});
     if (step==='send' && pair.length===2) return t('guideSend');
     const key=hint(s);
@@ -50,7 +51,11 @@ export function guide() {
     begin,store,prompt,
     get step(){ return step; },
     roof(){ if (step==='roof') set('pick'); },
-    picked(){ if (step==='pick' || step==='roof') set('read'); },
+    // A pause, reload, rest or changed roof drops the pair. Go back to picking.
+    picked(ready){
+      if (ready && (step==='pick' || step==='roof')) set('read');
+      if (!ready && (step==='read' || step==='send')) set('pick');
+    },
     read(){ if (step==='read') set('send'); },
     sent(s){
       const key=hint(s);

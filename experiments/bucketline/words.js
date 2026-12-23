@@ -4,9 +4,11 @@ const copy = {
   guideEmber:['✦ marks incoming embers. Wet roofs stop them.','✦ bu tur kor düşecek demek. Islak çatı tutuşmaz.'],
   guideWater:['Low on water? Pick a neighbour offering to pump or rest for a turn.','Su mu azaldı? Su çekmeyi öneren birini seç ya da bir tur dinlen.'],
   guidePick:['Pick two neighbours who say “Join line”.','“Zincire katıl” diyen iki komşu seç.'],
+  guideCounter:['Too few will join. Add someone offering another job. They set a bucket aside.','Katılan az. Başka iş öneren birini de seç, sana kova ayırır.'],
   guideRead:['Read {name}’s answer. Check the heat arrows.','{name} ne diyor? Isı oklarına bak.'],
   guideSend:['Send both. Water lands before fire spreads.','İkisini gönder. Önce su dökülür, sonra ateş yayılır.'],
   guideTown:['Two evenings before the next fire. Choose a neighbour to visit or open Works.','Sonraki yangına iki akşam var. Sohbet için bir komşu seç ya da İşler’i aç.'],
+  unasked:['Everyone’s waiting for your call.','Herkes senden haber bekliyor.'],
   gotIt:['Got it','Anladım'], skip:['Skip tips','İpuçlarını geç'],
   rankUp:['New rank · {name}','Yeni rütbe · {name}'],
   moodCalm:['Calm','Sakin'], moodStrained:['Tired','Yorgun'], moodHurt:['Hurt','Kırgın'], moodRelieved:['Relieved','Rahatlamış'],
@@ -162,7 +164,7 @@ const copy = {
   rule3:['Carriers spend 2 energy and 1 water each. Alone they cool 2, together 7. At full trust both together cool 8. Others rest for 1 energy. A tired villager may pump 2 water while resting.','Taşıyanlar 2 güç ve 1 su harcar. Tek başına 2, birlikte 7 ısı azaltırlar. İkisi de tam güven duyarsa 8 azaltırlar. Dinlenenler 1 güç kazanır. Yorgun biri dinlenirken 2 su çekebilir.'],
   rule4:['A home barrel cools its owner’s roof by 2. A shield cools 1 and stops sparks both ways for three turns. Both cost 1 energy and no well water. When you accept a counteroffer, they set a bucket aside for two turns. Next time they carry from the well, it cools 2 extra, even at an empty well. Accept a counteroffer or cool someone’s burning home for +1 trust. Ignore their home at 6 or more for −1. Some won’t face high heat below 2 trust.','Fıçı kendi evini 2 soğutur. Siper 1 soğutur ve üç tur korların gelişini ve gidişini önler. İkisi de 1 güç harcar, kuyu suyu kullanmaz. Önerisini kabul ettiğin kişi iki tur için bir kova ayırır. Kuyudan tekrar su taşıdığında kuyu boş olsa bile ısıyı 2 daha azaltır. Öneriyi kabul etmek veya yanan evini soğutmak güveni 1 artırır. Evi 6 ve üzerindeyken ilgilenmezsen güven 1 azalır. Bazıları güven 2’nin altındayken yüksek ateşe yaklaşmaz.'],
 };
-// One pair per HF verdict in roster order. The offer and its reason are
+// One pair per HF verdict in roster order, plus one for guarding a roof. The offer and its reason are
 // separate: a tired neighbour might still go home or rescue a goat.
 const voices = {
   assented:[
@@ -181,6 +183,15 @@ const voices = {
     [['No. I’ve made up my mind.','Yok. Kararımı verdim.'],['No, I know my limits.','Olmaz, gücümü bilirim.']],
     [['No, friend. Not this time.','Yok dostum. Bu kez olmaz.'],['Find another pair of hands.','Başka birini bul.']],
   ],
+  // Refused, but to guard their own roof from embers.
+  guard:[
+    [['No. Embers are coming for the bakery.','Olmaz. Fırına kor geliyor.'],['Embers near my flour? I’m staying.','Unumun üstüne kor mu? Kalıyorum.']],
+    [['No. Embers are heading for my place.','Olmaz. Bizim eve kor geliyor.'],['I’m on watch. Embers are close.','Nöbetteyim. Kor yaklaşıyor.']],
+    [['No. The embers’ next move is my roof.','Olmaz. Korun sıradaki hamlesi benim çatım.'],['I see embers coming. I’ll stay home.','Kor geliyor, görüyorum. Evde kalırım.']],
+    [['No. Embers will drum on my roof.','Olmaz. Çatıma kor yağacak.'],['My ear’s on the roof. Embers are due.','Kulağım çatıda. Kor geliyor.']],
+    [['No. Embers would take my beans.','Olmaz. Kor fasulyelerimi yakar.'],['I’m guarding my patch from embers.','Bahçemi kordan koruyorum.']],
+    [['No, friend. Embers are on their way here.','Yok dostum. Buraya kor geliyor.'],['I’ll watch my roof till the embers pass.','Kor geçene dek çatımı beklerim.']],
+  ],
   deferred:[
     [['First, my oven.','Önce fırınım.'],['Let me see to the bakery.','Önce fırına bakayım.']],
     [['My place first, all right?','Önce bizim ev, olur mu?'],['I’ll run home first.','Önce eve koşayım.']],
@@ -196,7 +207,8 @@ for (const [verdict,rows] of Object.entries(voices))
 export function answerWords(t,reply,turn,{spare,promised,called}={}) {
   const {name,action,reason,verdict}=reply;
   const i=names.indexOf(name);
-  const voice=t('voice'+verdict+i+(turn%2));
+  const guards=action==='watchRoof' || reason==='norm:guard';
+  const voice=t('voice'+(guards?'guard':verdict)+i+(turn%2));
   const line=called && action===reply.plan ? t('agree')+' '+voice : voice;
   const offer=action==='line' && spare?t('carrySpare'):t(action);
   const detail=[offer,t(reason)];
