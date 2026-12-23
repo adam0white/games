@@ -68,6 +68,11 @@
   #backCue .icon { width: 20px; height: 20px; }
   #starGoal { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
   #starGoal .icon { width: 16px; height: 16px; }
+  /* The narrowest phones: one line, in place of "Stage n" (a clock stays), so the counts cover no nest arrow and no bird. */
+  @media (max-width: 359px) {
+    #starGoal { gap: 3px; font-size: 12px; line-height: 1.1; margin-top: 1px; } #starGoal .icon { width: 13px; height: 13px; }
+    #flockHud:has(#starGoal:not([hidden])) #runStats:not(:has(.stat)) { display: none; }
+  }
   #nodes button { position: relative; }
   #nodes button .feather { position: absolute; top: -5px; right: -4px; width: 17px; height: 17px; background: #fffdf5; border: 1px solid #3f6f9e; border-radius: 50%; padding: 1px; box-sizing: border-box; }
   .condition.swift.met { background: #eaf4ff; border-color: #3f6f9e; }
@@ -94,6 +99,7 @@
   #starTip { margin: .25em 0; font-weight: 700; flex-wrap: wrap; }
   .condition { background: #fffdf1; border: 1px solid #e3cf9c; border-radius: 9px; padding: 0 5px; }
   .condition .icon { width: 20px; height: 20px; }
+  .condition.nobest { white-space: normal; }
   #postcard + h2 { margin-bottom: 5px; }
   .screen-reader { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #menu .lab-notice { color: #345c52; font-size: 13px !important; opacity: 1 !important; }
@@ -147,6 +153,8 @@
   /* Endless: one compact row of counts, so the band it sits in stays shallow. Nothing playable is drawn under it. */
   #flockHud.endless { display: grid; grid-template-columns: auto auto; column-gap: 9px; align-items: center; padding: 3px 8px; }
   #flockHud.endless #runStats { margin-top: 0; }
+  /* Long day counts the hidden too: on a phone held upright the birds and the points take a row each. */
+  @media (max-width: 420px) { #flockHud.endless.long { grid-template-columns: auto; } }
   #flockHud.endless #lightMeter, #flockHud.endless #sunRule { grid-column: 1 / -1; }
   #flockHud.endless #lightMeter { margin-top: 2px; }
   #flockHud.endless #sunRule { padding-top: 1px; }
@@ -308,7 +316,7 @@
 
 <script type="module">
 import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE, QUACK_CALL, callable, LONG_HIDE, BRUSH } from './sim.js?v=9';
-import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js?v=5';
+import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks, shownSeconds } from './feedback.js?v=6';
 import { CHAPTERS, LEVELS, chapterOf, starsToOpen, starsBefore } from './levels.js?v=7';
 import { PARS, swift } from './pars.js?v=1';
 import * as art from './art.js?v=6';
@@ -366,6 +374,8 @@ function earnStage(end = LAST_STAGE + 1) {
 }
 // The stage the player has reached but cannot play for want of stars, or 0.
 const gated = () => { const n = Number(data.opened) || 1; return n <= LAST_STAGE && !open(n) && !gateOk(n) ? n : 0; };
+// The first stage of the chapter that the last win opened with its stars (0: none): the card and the map lead there.
+let unlocked = 0;
 // What the menu's main button does. `picked`: the player chose a chapter tab, so the button plays that chapter.
 let picked = false;
 // `?level=n`: the button plays that stage until the first run starts; from then on the menu is the player's own.
@@ -490,7 +500,7 @@ const set = settings('ducklings', {
 const feathersOn = () => set.get('feathers') !== 'off';
 const hasFeather = n => feathersOn() && swift(n, Number(data.swift?.[n]));
 const featherCount = () => { let k = 0; for (let n = 1; n <= LAST_STAGE; n++) if (hasFeather(n)) k++; return k; };
-const secondsText = v => number(Math.round(v * 10) / 10);
+const secondsText = v => number(shownSeconds(v));
 let pace = Number(set.get('pace')) || 1;
 const cards = screens(['menu', 'paused', 'end', 'albumCard', 'settingsCard']);
 
@@ -640,7 +650,7 @@ function begin(kind = 'stage') {
   const endless = mode !== 'stage';
   dailyDay = mode === 'daily' ? today() : null;
   s = create(endless ? { endless: true, seed: mode === 'daily' ? dailySeed(dailyDay) : SEED ?? (Math.random() * 2 ** 31) | 0, ...(mode === 'long' ? { rule: 'long' } : {}), ...(brush() ? { reach: BRUSH } : {}) } : { stage, seed: SEED, ...(brush() ? { reach: BRUSH } : {}) });
-  $('flockHud').classList.toggle('endless', s.endless);
+  $('flockHud').classList.toggle('endless', s.endless); $('flockHud').classList.toggle('long', mode === 'long');
   playTop = 0; setAnchor(); intro = null; introRun = []; camShift = 0; known.clear(); edgeSay = null; edgeMarks = [];
   cam = camShown = s.mom.y + (s.endless ? .20 : s.stage === 1 ? .32 : .27) * H / u; acc = 0; last = performance.now(); prevMom = { x: s.mom.x, y: s.mom.y }; momA = 0;
   parts = []; ripples = []; disp = new Map(); heads = new Map(); hops = new Map(); runners = []; nestDucks = []; turnLog = [];
@@ -650,8 +660,9 @@ function begin(kind = 'stage') {
   // A stage that already holds one or two stars says what the third takes, until she has swum for three seconds.
   starGoalOn = !endless && heldOn(stage) > 0 && heldOn(stage) < 3;
   // With three stars already, the stage's second goal is its feather: the par shows at the start and the clock runs in the counts.
-  featherRun = !endless && feathersOn() && !s.reach && heldOn(stage) === 3 && !Number.isFinite(LEVELS[stage].time ?? Infinity);
-  featherGoalOn = featherRun && !hasFeather(stage);
+  // Both are read together with the setting (featherOn), which can change on the pause card.
+  featherRun = !endless && !s.reach && heldOn(stage) === 3 && !Number.isFinite(LEVELS[stage].time ?? Infinity);
+  featherGoalOn = featherRun && !swift(stage, Number(data.swift?.[stage]));
   $('quack').hidden = true; $('quack').classList.remove('cue');
   lastTap = touchRing = padGain = null;
   sawCar = false;
@@ -721,6 +732,7 @@ $('endShare').addEventListener('click', async () => {
 // the nest, the words for a screen reader, and an edge mark for that bird however far it is (drawEdge).
 const BACK_AFTER = 1.2;
 let backSince = null, backTarget = null, starGoalOn = false, featherRun = false, featherGoalOn = false;
+const featherOn = () => featherRun && feathersOn();
 function watchBack() {
   const stuck = !s.endless && !s.over && s.home && !s.line.length && s.lost.length > 0 && s.arrived.length < LEVELS[s.stage].need;
   backSince = stuck ? backSince ?? s.t : null;
@@ -754,7 +766,7 @@ function finish() {
   reread();
   endRun(won ? 'nest' : 'lost-all', { stage: s.stage, arrived: n, collected: s.joins, stars: got, score: s.score, why: s.why, mode });
   data.home += n; data.looks ||= {};
-  for (const f of s.arrived) { data.album[f.name] = (data.album[f.name] || 0) + 1; data.looks[f.name.split(' ')[0]] = f.trait; sawLook(f); }
+  for (const f of s.arrived) { data.album[f.name] = (data.album[f.name] || 0) + 1; sawLook(f); data.looks[f.name.split(' ')[0]] = f.trait; } // sawLook first: a save without `seen` still holds its old look in `looks`
   // The birds in line at each sun pad of an endless pond are seen too: their looks join the album, the home count does not move.
   for (const f of padSeen) sawLook(f);
   padSeen = [];
@@ -763,22 +775,29 @@ function finish() {
   endLine.replaceChildren();
   $('endScore').hidden = !won && !s.endless;
   let title, best, fresh, absent = [], missedRow = null, swiftLine = null;
+  const shutBefore = gated(); unlocked = 0;
   if (mode === 'daily') {
     // Today's pond keeps today's best; a new day starts from nothing. The all-time endless best is not touched.
-    const was = data.daily?.day === dailyDay ? Number(data.daily.best) || 0 : 0;
-    best = !runCounts() ? was : Math.max(was, s.score); fresh = runCounts() && s.score > was; if (runCounts()) data.daily = { day: dailyDay, best };
+    const was = Math.max(data.daily?.day === dailyDay ? Number(data.daily.best) || 0 : 0, Number(data.days?.[dailyDay]?.best) || 0);
+    best = !runCounts() ? was : Math.max(was, s.score); fresh = runCounts() && s.score > was;
+    // A pond begun before midnight (UTC) can end after another tab stored the new day's best: that one stays.
+    const newer = dailyDay !== today() && data.daily?.day === today();
+    if (runCounts() && !newer) data.daily = { day: dailyDay, best };
   }
   if (s.endless) {
+    const oldBest = Number(data.endless) || 0;
     if (mode === 'endless') { best = !runCounts() ? data.endless : Math.max(data.endless, s.score); fresh = runCounts() && s.score > data.endless; data.endless = best; }
     // Long day keeps its own best (a new optional field) and never touches the endless best or today's.
     if (mode === 'long') { const was = Number(data.longDay) || 0; best = runCounts() ? Math.max(was, s.score) : was; fresh = runCounts() && s.score > was; if (runCounts()) data.longDay = best; }
     title = s.why === 'hearts' ? 'heartsLost' : s.why === 'hidden' ? 'longHidden' : 'sundown';
     const crossed = s.checkpoints.filter(pad => pad.got).length;
-    if (mode === 'endless') {
-      // The most sun pads ever crossed in the endless pond: a second thing to beat, and a measure of how far she got.
-      const most = Math.max(Number(data.pads) || 0, runCounts() ? crossed : 0);
-      if (runCounts()) data.pads = most;
-      endLine.append(graphic(t('padsOfMost', { n: number(crossed), most: number(most) }), icon('pad') + number(crossed) + '<small>' + countText('capMost', most) + '</small>', 'stat pads'));
+    if (mode === 'endless' && runCounts()) {
+      // The most sun pads crossed in the endless pond: a second thing to beat, and a measure of how far she got. A save
+      // with an endless best from before the count began keeps the day it began (padsFrom), and the card names it.
+      if (data.pads == null && oldBest > 0) data.padsFrom = today();
+      const most = data.pads = Math.max(Number(data.pads) || 0, crossed), since = data.padsFrom && dateLabel(data.padsFrom);
+      const slots = { n: number(crossed), most: number(most), date: since };
+      endLine.append(graphic(t(since ? 'padsOfMostSince' : 'padsOfMost', slots), icon('pad') + number(crossed) + '<small>' + (since ? t('capMostSince', slots) : countText('capMost', most)) + '</small>', 'stat pads'));
     } else endLine.append(graphic(countText('padsCrossed', crossed), icon('pad') + number(crossed), 'stat pads'));
     endLine.append(graphic(countText('following', s.line.length), icon('duck') + number(s.line.length)));
     if (mode === 'long') endLine.append(graphic(t('longTime', { time: clockText(s.t) }), icon('clock') + clockText(s.t)));
@@ -787,6 +806,7 @@ function finish() {
     const key = s.stage; best = Math.max(data.best[key] || 0, s.score); fresh = won && s.score > (data.best[key] || 0);
     if (won) { data.best[key] = best; data.stars[key] = Math.max(data.stars[key] || 0, got); }
     if (won && s.stage === data.opened) data.opened = Math.min(LAST_STAGE, s.stage + 1);
+    if (won && shutBefore && gateOk(shutBefore)) unlocked = shutBefore;
     // Time feathers: a three-star run keeps its time when it is the quickest; within the par it earns the feather.
     if (won && feathersOn() && !s.reach && data.stars[key] === 3) {
       const had = hasFeather(key), time = Math.round(s.t * 100) / 100, was = Number(data.swift?.[key]) || Infinity;
@@ -862,12 +882,17 @@ function finish() {
   spans.forEach((sp, i) => { sp.className = ''; sp.textContent = i < got ? '★' : '☆'; });
   const nextOk = !s.endless && won && s.stage < LAST_STAGE && open(s.stage + 1);
   // Won, but the next chapter waits for stars: say how many, so the map is not a dead end.
-  if (!s.endless && won && s.stage < LAST_STAGE && s.stage + 1 <= data.opened && !gateOk(s.stage + 1)) {
-    const need = starsToOpen(s.stage + 1), held = starsHeld(s.stage + 1);
-    tip.append(graphic(t('gateNeed', { need: number(need), held: number(held), chapter: chapterName(chapterOf(s.stage + 1)) }),
+  // A win on an earlier stage says it too, and says so when its stars have just opened the chapter.
+  const shut = !s.endless && won && s.stage < LAST_STAGE && s.stage + 1 <= data.opened && !gateOk(s.stage + 1);
+  const waits = s.endless || !won ? 0 : shut ? s.stage + 1 : gated();
+  if (waits) {
+    const need = starsToOpen(waits), held = starsHeld(waits);
+    tip.append(graphic(t('gateNeed', { need: number(need), held: number(held), chapter: chapterName(chapterOf(waits)) }),
       '🔒 ★' + number(held) + ' / ' + number(need), 'stat condition gate'));
   }
+  if (unlocked) { const line = t('gateOpen', { chapter: chapterName(chapterOf(unlocked)) }); tip.append(graphic(line, '🔓 ' + line, 'stat condition gate open')); }
   // Once a stage holds three stars the card shows the run's time beside the par, and the feather when it is held.
+  if (won && !s.endless && s.reach && feathersOn() && data.stars[s.stage] === 3) tip.append(graphic(t('brushNoTime'), icon('feather') + icon('cross') + caption('brushNoTime'), 'stat condition nobest'));
   if (swiftLine) tip.append(graphic(t(swiftLine.fresh ? 'featherNew' : swiftLine.has ? 'featherHeld' : 'featherGoal', { time: secondsText(swiftLine.time), par: number(swiftLine.par) }),
     icon('clock') + t('seconds', { n: secondsText(swiftLine.time) }) + ' · ' + icon('feather') + '≤ ' + countText('seconds', swiftLine.par) + (swiftLine.has ? icon('check') : '') + caption(swiftLine.fresh ? 'capFeatherNew' : swiftLine.has ? 'capFeatherHeld' : 'capFeatherGoal'),
     'stat condition swift' + (swiftLine.has ? ' met' : '') + (swiftLine.fresh ? ' fresh' : '')));
@@ -877,10 +902,13 @@ function finish() {
   if (!s.endless && won && s.stage === LAST_STAGE && feathersOn()) tip.append(graphic(t('featherTotal', { n: number(featherCount()), total: number(LAST_STAGE) }),
     icon('feather') + number(featherCount()) + ' / ' + number(LAST_STAGE), 'stat condition feathers'));
   $('next').style.display = nextOk ? '' : 'none';
-  if (nextOk) $('next').textContent = chapter === chapterOf(s.stage + 1) ? countText('next', s.stage + 1) : t('nextChapterName', { chapter: chapterName(chapterOf(s.stage + 1)) });
+  if (nextOk) {
+    const to = unlocked || s.stage + 1;
+    $('next').dataset.stage = to;
+    $('next').textContent = chapter === chapterOf(to) ? countText('next', to) : t('nextChapterName', { chapter: chapterName(chapterOf(to)) });
+  }
   // The last nest opens onto the endless pond instead of a dead end.
   // A chapter that waits for stars offers the stage where they are easiest to earn; the last nest opens onto the endless pond.
-  const shut = !s.endless && won && s.stage < LAST_STAGE && s.stage + 1 <= data.opened && !gateOk(s.stage + 1);
   const earnAt = shut ? earnStage(CHAPTERS[chapterOf(s.stage + 1)].first) : 0;
   $('earn').style.display = earnAt ? '' : 'none'; $('earn').dataset.stage = earnAt;
   if (earnAt) $('earn').textContent = countText('earnStars', earnAt);
@@ -1029,18 +1057,21 @@ $('daily').addEventListener('click', () => begin('daily'));
 $('long').addEventListener('click', () => begin('long'));
 $('again').addEventListener('click', () => begin(mode));
 $('endlessNext').addEventListener('click', () => begin('endless'));
-$('next').addEventListener('click', () => { stage = Math.min(LAST_STAGE, s.stage + 1); tab = chapterOf(stage); begin('stage'); });
+$('next').addEventListener('click', () => { stage = Math.min(LAST_STAGE, Number($('next').dataset.stage) || s.stage + 1); tab = chapterOf(stage); begin('stage'); });
 // Settings: a card from the menu or the pause card, back to where it was opened.
 let settingsFrom = 'menu';
 const drawSettings = set.panel($('settingsPanel'), {
   label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v.replace('.', '_')),
+  // The pickup rule: what it costs, and on the pause card that this swim keeps the rule it started with.
+  what: (id, v) => id !== 'reach' ? null : [v === 'brush' && t('brushCost'), playing && (v === 'brush') !== !!s.reach && t('nextSwim')].filter(Boolean).join(' '),
   onChange: (id, v) => { if (id === 'pace') pace = Number(v) || 1; },
 });
 for (const [id, from] of [['settingsOpen', 'menu'], ['settings2', 'paused']]) $(id).addEventListener('click', () => { settingsFrom = from; drawSettings(); show('settingsCard'); });
 $('settingsBack').addEventListener('click', () => show(settingsFrom));
 $('endMenu').addEventListener('click', () => {
   picked = false;
-  if (s.stage && open(s.stage + 1) && s.stage < LAST_STAGE && s.over === 'nest') stage = s.stage + 1;
+  if (unlocked) stage = unlocked;
+  else if (s.stage && open(s.stage + 1) && s.stage < LAST_STAGE && s.over === 'nest') stage = s.stage + 1;
   tab = chapterOf(stage);
   show('menu');
 });
@@ -1756,8 +1787,8 @@ function drawHud(now) {
   const low = s.endless && leftTime <= 10;
   const faster = s.endless && !s.long && duskRate(s.t) > 1;
   const reward = s.endless && padGain && now - padGain.t0 < 1400 ? padGain : null;
-  const goalRow = (starGoalOn || featherGoalOn) && !s.endless && (waitTouch || s.t < 3);
-  const ran = featherRun && !s.endless ? Math.floor(s.t) : -1;
+  const goalRow = (starGoalOn || (featherGoalOn && featherOn())) && !s.endless && (waitTouch || s.t < 3);
+  const ran = featherOn() && !s.endless ? Math.floor(s.t) : -1;
   const key = [lang(), s.stage, s.total, following, waiting, home, s.home, s.hearts, remaining, low, faster,
     s.score, reward?.add, reward?.scares, goalRow, ran, s.gone.length].join('|');
   if (key !== hudKey) {
@@ -1767,6 +1798,8 @@ function drawHud(now) {
     const flock = $('flockCount');
     flock.replaceChildren(graphic(countText('following', following), icon('duck') + number(following)));
     if (waiting && !s.endless) flock.append(graphic(countText('waiting', waiting), icon('waiting') + number(waiting)));
+    // Long day: how many have hidden for good, of the number that ends the day.
+    if (s.long) flock.append(graphic(t('longHiding', { n: number(s.gone.length), max: number(LONG_HIDE) }), icon('reeds') + number(s.gone.length) + '/' + number(LONG_HIDE), 'stat hiding'));
     if (s.home || home) flock.append(graphic(countText('homeCount', home), icon('nest') + number(home)));
     if (!s.endless) {
       const need = LEVELS[s.stage].need, met = home >= need;
@@ -1779,9 +1812,7 @@ function drawHud(now) {
     if (s.endless) {
       stats.replaceChildren(graphic(countText('points', s.score), '<span aria-hidden="true">★</span>' + number(s.score)),
         graphic(countText('sunlight', remaining), icon('sun') + number(remaining)),
-        ...(faster ? [graphic(t('lightDropsFaster'), icon('down'))] : []),
-        // Long day: how many have hidden for good, of the number that ends the day.
-        ...(s.long ? [graphic(t('longHiding', { n: number(s.gone.length), max: number(LONG_HIDE) }), icon('reeds') + number(s.gone.length) + '/' + number(LONG_HIDE), 'stat hiding')] : []));
+        ...(faster ? [graphic(t('lightDropsFaster'), icon('down'))] : []));
     } else if (timed) {
       stats.replaceChildren(graphic(countText('seconds', remaining), icon('clock') + number(remaining)));
     } else if (ran >= 0) {
@@ -2071,7 +2102,7 @@ function drawAlbum() {
     name.textContent = known ? NAMES[i] : '?'; name.setAttribute('aria-hidden', 'true');
     small.textContent = known ? (n ? '×' + number(n) + ' · ' : '') + number(seen.length) + '/' + number(LOOKS.length) : ''; small.setAttribute('aria-hidden', 'true');
     button.append(c, name, small);
-    button.addEventListener('click', () => { albumPick = NAMES[i]; albumLook = seen.at(-1) ?? lookOf(i); drawAlbum(); $('albumBack').focus({ preventScroll: true }); });
+    button.addEventListener('click', () => { albumPick = NAMES[i]; albumLook = seen.at(-1) ?? lookOf(i); drawAlbum(); $('albumBack').focus({ preventScroll: true }); $('albumCard').scrollTop = 0; });
     return button;
   }));
 }
@@ -2103,7 +2134,7 @@ $('endAlbum').addEventListener('click', () => openAlbum('end'));
 $('albumBack').addEventListener('click', () => {
   if (albumPick === null) { show(albumFrom); return; }
   const name = albumPick; albumPick = null; drawAlbum();
-  $('albumArt').querySelector(`[data-name="${name}"]`)?.focus({ preventScroll: true });
+  $('albumArt').querySelector(`[data-name="${name}"]`)?.focus(); // scrolls the cell into view on a short screen
 });
 
 // ---------------------------------------------------------------- the endless band, the refill, the first look at each new thing
@@ -2281,7 +2312,7 @@ window.ducklingsState = () => ({
   lesson: !s.endless ? LEVELS[s.stage].lesson ?? null : null,
   waitingDucks: s.lost.map(l => ({ sx: sx(l.x) / dpr, sy: sy(l.y) / dpr, y: l.y, id: l.id })),
   edgeBroken, backCue: backTarget ? backTarget.id : null, guide: $('guideLabel').hidden ? null : $('guideLabel').textContent,
-  starGoal: !$('starGoal').hidden, goal: mainGoal(), starTotal: starTotal(), par: PARS[s.stage] ?? null, feathers: featherCount(), featherRun,
+  starGoal: !$('starGoal').hidden, goal: mainGoal(), starTotal: starTotal(), par: PARS[s.stage] ?? null, feathers: featherCount(), featherRun: featherOn(),
   edge: edgeMarks.map(m => ({ who: m.who, id: m.id ?? null, dir: m.dir, x: m.x / dpr, y: m.y / dpr, r: m.r / dpr })),
   opened: data.opened, sound: data.sound, taught: data.taught, hudPeeks, rollCalls,
   playTop: playTop / dpr, intro: intro?.kind ?? null, introRun: [...introRun], met: Object.keys(data.met || {}), postcard: postcardKind,

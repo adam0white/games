@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { ROUTES } from './bots.mjs';
+import { shownSeconds } from './feedback.js';
+import { PARS, swift } from './pars.js';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'ducklings-shots');
@@ -261,6 +263,14 @@ async function fits(page, what) {
   });
   assert.equal(over, '', `${what} fits the viewport`);
 }
+// The card fits here and at 320x568, with a picture of each.
+async function fitsBoth(page, shot, what, label) {
+  const size = page.viewportSize();
+  await fits(page, what); await shot(label);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await fits(page, `${what} at 320x568`); await shot(`${label}-320`);
+  await page.setViewportSize(size);
+}
 // No button's words are cut or spill out of it.
 async function fitsButtons(page, selector, what) {
   const bad = await page.locator(selector).evaluateAll(list => list.filter(b => b.offsetParent && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)).map(b => b.textContent));
@@ -296,21 +306,29 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await finger(page, [['pointerup', 0, 0]]);
     await leave();
   }
-  // A bird far behind her gets its edge mark while the cue shows, whatever the reach of the marks.
-  await step('Empty nest: the bird to go back for is marked when out of view', async () => {
-    await goto('?level=8&fast=3');
-    await tap(page, '#play');
-    let st = await state(page);
-    await finger(page, [['pointerdown', st.nest.sx, Math.max(100, st.nest.sy)]]);
-    for (let i = 0; i < 400 && !(st = await state(page)).home && !st.over; i++) { await finger(page, [['pointermove', st.nest.sx, Math.max(100, st.nest.sy)]]); await sleep(50); }
-    if (st.over) return; // cars may end this try; the rule is covered by stage 12 above
-    await until(page, () => window.ducklingsState().backCue !== null || window.ducklingsState().over, 'the cue or an end', 6000);
-    st = await state(page);
-    if (st.over || st.backCue === null) return;
+  // The bird to go back for gets its edge mark however far it is. Holding straight for the nest never leaves it beyond
+  // the ordinary reach (2.5 pond widths; 2.1 at most, stage 27), so this step serves the page a shorter one.
+  await step('Empty nest: the bird to go back for is marked beyond the reach of the other marks', async () => {
+    const short = async route => { const res = await route.fetch(), body = await res.text(); assert.match(body, /BEHIND = 2\.5/); await route.fulfill({ response: res, body: body.replace('BEHIND = 2.5', 'BEHIND = .5') }); };
+    await page.route('**/ducklings/edge.js*', short);
+    await putSave(page, fullSave());
+    let st;
+    for (let tries = 0; tries < 3; tries++) { // a slow machine can lose the hearts to the pike; the pond is the same each time
+      await goto('?level=28&fast=2');
+      await tap(page, '#play');
+      st = await state(page);
+      const hold = type => finger(page, [[type, st.nest.sx, Math.max(100, st.nest.sy)]]);
+      await hold('pointerdown');
+      for (let i = 0; i < 500 && st.backCue === null && !st.over; i++) { await hold('pointermove'); await sleep(40); st = await state(page); }
+      if (!st.over) break;
+    }
+    assert.ok(st.backCue !== null, `the go-back cue shows on stage 28 (${st.over}, ${st.why})`);
     const target = st.waitingDucks.find(d => d.id === st.backCue);
-    if (target.sy > page.viewportSize().height) assert.ok(st.edge.some(m => m.who === 'duck' && m.id === st.backCue), 'an edge mark points at the bird to go back for');
+    assert.ok(target.sy > page.viewportSize().height && st.mom.y - target.y > .5, `the bird is out of view and beyond the short reach (${target.sy}, ${st.mom.y - target.y})`);
+    await until(page, () => { const st = window.ducklingsState(); return st.edge.some(m => m.who === 'duck' && m.id === st.backCue); }, 'an edge mark for the bird to go back for', 2000);
     await finger(page, [['pointerup', 0, 0]]);
     await leave();
+    await page.unroute('**/ducklings/edge.js*', short);
   });
   // The settle ring and the cue never show together: the ring needs the minimum home, the cue needs it missing.
   await step('No go-back cue while the settle ring fills on stage 4', async () => {
@@ -338,6 +356,56 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     assert.match(await page.locator('#starGoal').getAttribute('aria-label'), /Three stars: bring all 1 home, no hits, no scares/);
     await shot('star-goal');
     await leave();
+  });
+  // The earned stars open the chapter: the card says so, and its button and the map lead there. Until then the card counts.
+  await step('Earning the last stars says that the Lake is open and leads there', async () => {
+    const win1 = async () => { await tap(page, '#play'); const st = await state(page); assert.equal(st.stage, 1); await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy)); await end(); assert.equal((await state(page)).stars, 3); };
+    const twos = more => fullSave({ ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 1, i < 32 ? 2 : 0])), ...more }, { opened: 33 });
+    await putSave(page, twos());
+    await goto('?fast=2');
+    await win1();
+    assert.match(await page.locator('#starTip .gate').getAttribute('aria-label'), /Lake opens with 66 stars; you have 65/, 'still shut: the card counts');
+    await putSave(page, twos({ 32: 3 }));
+    for (const lang of ['tr', 'en']) {
+      await putSave(page, twos({ 32: 3 }));
+      await goto('?fast=2', lang);
+      await win1();
+      assert.match(await page.locator('#starTip .gate').innerText(), lang === 'tr' ? /Göl açıldı!/ : /Lake is open!/, 'the card says that the chapter is open');
+      assert.equal(await page.textContent('#next'), lang === 'tr' ? 'Sıradaki: Göl' : 'Next: Lake');
+      await page.locator('#endStars span').last().evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+      await fitsBoth(page, shot, `${name} ${lang} card of an opened chapter`, `${lang}-gate-opened`);
+    }
+    await tap(page, '#next');
+    assert.equal((await state(page)).stage, 33, 'the button starts the first stage of the Lake');
+    await leave();
+    await putSave(page, twos({ 32: 3 }));
+    await goto('?fast=2');
+    await win1();
+    await tap(page, '#endMenu');
+    assert.equal(await page.textContent('#play'), 'Play 33 · Snapper', 'so does the menu after Map');
+  });
+  // The three-star conditions keep to one line at 320 px: a second one pushed the counts over the nest arrow and the birds.
+  await step('The three-star conditions stay clear of the nest arrow at 320x568', async () => {
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const [lang, n] of [['en', 3], ['tr', 6], ['en', 8], ['en', 11], ['en', 12], ['en', 20], ['en', 21], ['tr', 40]]) {
+      await putSave(page, fullSave({ [n]: 2 }));
+      await goto(`?level=${n}`, lang);
+      await tap(page, '#play');
+      await until(page, () => window.ducklingsState().starGoal, 'the conditions', 3000);
+      if (n === 12 || n === 20) await shot(`star-goal-320-${n}`);
+      const seen = await page.evaluate(() => {
+        const box = id => { const r = document.getElementById(id).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; };
+        const hud = box('flockHud'), arrow = box('nestDirection'), parts = [...document.getElementById('starGoal').children].map(e => e.getBoundingClientRect());
+        return { hud, arrow: arrow.h ? arrow : null, out: parts.some(p => p.right > hud.r || p.left < hud.l), rows: new Set(parts.map(p => Math.round((p.top + p.bottom) / 2 / 6))).size,
+          under: window.ducklingsState().waitingDucks.filter(d => d.sx > hud.l && d.sx < hud.r && d.sy > 0 && d.sy < hud.b).map(d => [Math.round(d.sx), Math.round(d.sy)]) };
+      });
+      assert.ok(seen.rows === 1 && !seen.out, `stage ${n} ${lang}: one line inside the box (${JSON.stringify(seen)})`);
+      if (seen.arrow) assert.ok(seen.hud.b <= seen.arrow.t, `stage ${n} ${lang}: the counts end above the nest arrow (${JSON.stringify(seen)})`);
+      assert.deepEqual(seen.under, [], `stage ${n} ${lang}: no waiting duckling under the counts (they end at ${seen.hud.b})`);
+      await leave();
+    }
+    await page.setViewportSize(size);
   });
   // 1c. After the last nest the menu names the earliest stage under three stars, then the endless pond.
   await step('After stage 40 the main button names the stage short of stars', async () => {
@@ -400,6 +468,19 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await page.locator('#endStars span').last().evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
     await fits(page, `${name} ${lang} endless card`);
     await shot(`${lang}-endless-card`);
+  });
+  // A save with an endless best from before the pads were counted: "most" names the day the count began.
+  for (const lang of ['en', 'tr']) await step(`Endless card (${lang}): an older best, so the most pads names its first day`, async () => {
+    await putSave(page, fullSave({}, { endless: 8020 }));
+    await goto('?seed=10&fast=5', lang);
+    await tap(page, '#endless');
+    await swimUp();
+    await end();
+    const kept = await save();
+    assert.equal(kept.padsFrom, new Date().toISOString().slice(0, 10));
+    assert.match(await page.locator('#endLine .pads').innerText(), lang === 'tr' ? /tarihinden beri en çok \d+$/ : /most since \S+ \S+: \d+$/);
+    assert.match(await page.locator('#endLine .pads').getAttribute('aria-label'), lang === 'tr' ? /tarihinden beri en çok: \d+$/ : /The most since \S+ \S+: \d+$/);
+    await fitsBoth(page, shot, `${name} ${lang} endless card with a dated count`, `${lang}-endless-since`);
   });
   // 10. Reeds get a first look: once ever in the endless pond, on every try of the Reed maze.
   await step('Reeds: a first look in the endless pond, once', async () => {
@@ -502,6 +583,21 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await tap(page, '#settingsBack');
     await page.evaluate(() => localStorage.removeItem('ducklings:set:feathers'));
   });
+  await step('Time feathers: the setting on the pause card applies at once, both ways', async () => {
+    for (let n = 1; n < PARS.length; n++) for (const extra of [1, 2]) assert.ok(swift(n, PARS[n]) && shownSeconds(PARS[n]) === PARS[n] && shownSeconds(PARS[n] + extra / 60) > PARS[n], `stage ${n}: ${extra} ticks over the par reads as more than the par`);
+    await putSave(page, fullSave());
+    await goto('?level=4&fast=1');
+    await tap(page, '#play');
+    await until(page, () => window.ducklingsState().starGoal && document.querySelector('#runStats .icon'), 'the par and the clock', 3000);
+    for (const [value, shows] of [['off', false], ['on', true]]) {
+      await tap(page, '#pause'); await tap(page, '#settings2');
+      await page.locator(`[data-setting="feathers"] [data-value="${value}"]`).evaluate(b => b.click());
+      await tap(page, '#settingsBack'); await tap(page, '#resume');
+      await until(page, shows => window.ducklingsState().starGoal === shows && !!document.querySelector('#runStats .icon') === shows, `${value}: the par and the clock ${shows ? 'come back' : 'go'}`, 3000, shows);
+    }
+    await leave();
+    await page.evaluate(() => localStorage.removeItem('ducklings:set:feathers'));
+  });
   // 4. The album: names, every look a name has been seen with, a page per duckling.
   await step('Album: an old save opens with one look per met name', async () => {
     await putSave(page, { v: 1, sound: false, opened: 8, stars: { 1: 2, 7: 3 }, best: { 1: 140 }, endless: 0, home: 5, album: { Pip: 1, 'Dot 2': 4 }, taught: true });
@@ -541,6 +637,21 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     for (const [i, trait] of st.arrivedLooks) assert.ok(st.seen[Object.keys(st.seen)[i]].includes(trait) && kept[Object.keys(st.seen)[i]].includes(trait), `name ${i} keeps the look ${trait}`);
     assert.ok(kept.Pip.includes('loud'), 'a look kept before stays');
   });
+  await step('Album: a save from before the looks were listed keeps its look when that duckling comes home with another', async () => {
+    const names = ['Pip', 'Dot', 'Bean', 'Sunny', 'Nib', 'Puff', 'Wren', 'Fig', 'Moss', 'Tuft', 'Bun', 'Pebble', 'Clover', 'Button', 'Pudding', 'Sprout'];
+    await putSave(page, fullSave({}, { album: Object.fromEntries(names.map(n => [n, 1])), looks: Object.fromEntries(names.map(n => [n, 'brave'])) }));
+    await goto('?level=1&fast=2');
+    const before = (await state(page)).looksSeen;
+    await tap(page, '#play');
+    let st = await state(page);
+    await page.touchscreen.tap(Math.round(st.nest.sx), Math.round(st.nest.sy));
+    await end();
+    st = await state(page);
+    const [[i, look]] = st.arrivedLooks, bird = Object.keys(st.seen)[i];
+    assert.notEqual(look, 'brave', 'stage 1 brings home another look');
+    assert.deepEqual([...(await save()).seen[bird]].sort(), ['brave', look].sort(), `${bird} keeps the old look beside the new one`);
+    assert.equal(st.looksSeen, before + 1);
+  });
   await step('Album: the birds in line at a sun pad are seen, the home count does not move', async () => {
     await putSave(page, fullSave({}, { met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
     await goto('?seed=10&fast=5');
@@ -574,6 +685,17 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
       assert.equal(await page.locator('#albumLooks [data-look="tiny"]').getAttribute('aria-pressed'), 'true', 'a seen look can be picked');
       await shot(`tr-album-page-${w}`);
     }
+    // A short landscape screen: the page of a duckling low in the album opens at its top, and Back returns to its cell.
+    await page.setViewportSize({ width: 568, height: 320 });
+    await goto('', 'tr');
+    await tap(page, '#albumOpen');
+    await page.locator('#albumArt [data-name="Pudding"]').tap();
+    const top = () => page.evaluate(() => document.querySelector('#albumCard > div').getBoundingClientRect().top);
+    assert.ok(await top() >= 0, `the page opens at its top (${await top()})`);
+    await shot('tr-album-page-568');
+    await tap(page, '#albumBack');
+    const cell = await page.locator('#albumArt [data-name="Pudding"]').boundingBox();
+    assert.ok(cell.y >= 0 && cell.y + cell.height <= 321, `Back shows the cell it came from (${JSON.stringify(cell)})`);
     await page.setViewportSize(size);
   });
   // 5. Today's pond: the card names the pond and its date, says when the next one comes, shows the last seven days and
@@ -636,6 +758,20 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
       await p.clock.setFixedTime(new Date('2026-12-31T03:00:00Z'));
       await tap(p, '#endMenu');
       assert.equal(await p.textContent('#daily'), 'Günün göleti', 'a new day starts with no best');
+      // A pond begun before midnight ends after another tab stored the new day's best: that best stays, and the old day gets its own.
+      await p.clock.setFixedTime(new Date('2026-12-30T23:59:00Z'));
+      await open('fast=5');
+      await tap(p, '#daily');
+      assert.equal((await state(p)).dailyDay, '2026-12-30');
+      await p.clock.setFixedTime(new Date('2026-12-31T00:01:00Z'));
+      await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('ducklings-save')); localStorage.setItem('ducklings-save', JSON.stringify({ ...v, daily: { day: '2026-12-31', best: 5000 } })); });
+      await swimUp(() => false, 60000, p);
+      await until(p, () => window.ducklingsState().screen === 'end', 'end card');
+      const late = await p.evaluate(() => JSON.parse(localStorage.getItem('ducklings-save')));
+      assert.deepEqual(late.daily, { day: '2026-12-31', best: 5000 }, 'the new day\'s best is as the other tab left it');
+      assert.ok(late.days['2026-12-30'].best >= st.score, 'the old day keeps its best');
+      await p.evaluate(v => localStorage.setItem('ducklings-save', JSON.stringify(v)), kept);
+      await p.clock.setFixedTime(new Date('2026-12-31T03:00:00Z'));
       // A slowed agent run writes no day and no best, as before.
       await open('fast=5&labRunSource=agent&labPace=0.9');
       await tap(p, '#daily');
@@ -653,7 +789,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await putSave(page, { v: 1, sound: false, opened: 3, stars: { 1: 1, 2: 1 }, best: {}, endless: 0, home: 2, album: {}, taught: true });
     await goto('', lang);
     assert.ok(await page.locator('#long').isHidden(), 'Long day waits for the endless pond to open');
-    await putSave(page, fullSave({}, { endless: 4321, daily: { day: '2020-01-01', best: 55 }, met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
+    await putSave(page, fullSave({}, { endless: 5, daily: { day: '2020-01-01', best: 55 }, met: { weed: 1, log: 1, pike: 1, turtle: 1, bike: 1, heron: 1, gust: 1, reeds: 1 } }));
     await goto('?seed=10&fast=5', lang);
     assert.equal(await page.textContent('#long'), lang === 'tr' ? 'Uzun gün' : 'Long day');
     await fitsButtons(page, '#modes button', `${name} ${lang} mode buttons`);
@@ -661,16 +797,31 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await tap(page, '#long');
     let st = await state(page);
     assert.deepEqual([st.mode, st.long], ['long', true]);
-    await until(page, () => document.querySelector('#runStats .hiding')?.getAttribute('aria-label')?.length > 0, 'the hidden count in the counts');
-    assert.equal(await page.locator('#runStats .hiding').getAttribute('aria-label'), lang === 'tr' ? 'Temelli saklanan: 9 yavrudan 0. 9 olunca gün biter' : 'Hiding for good: 0 of 9. At 9 the day is over');
+    await until(page, () => document.querySelector('#flockHud .hiding')?.getAttribute('aria-label')?.length > 0, 'the hidden count in the counts');
+    assert.equal(await page.locator('#flockHud .hiding').getAttribute('aria-label'), lang === 'tr' ? 'Temelli saklanan: 9 yavrudan 0. 9 olunca gün biter' : 'Hiding for good: 0 of 9. At 9 the day is over');
     await shot(`${lang}-long-start`);
+    // The counts of a long, good day stay in their box and off the pause button, here and at 320 px.
+    const size = page.viewportSize();
+    for (const width of [size.width, 320]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : size.height });
+      const spill = await page.evaluate(() => {
+        const put = (el, text) => { el.lastChild.textContent = text; }, [score, sun] = document.querySelectorAll('#runStats .stat'), [line, hiding] = document.querySelectorAll('#flockCount .stat');
+        put(score, '28,840'); put(sun, '100'); put(line, '10'); put(hiding, '7/9');
+        const hud = document.getElementById('flockHud').getBoundingClientRect(), pause = document.getElementById('pause').getBoundingClientRect(), hearts = document.getElementById('heartState').getBoundingClientRect();
+        const bad = [score, sun, line, hiding].map(e => e.getBoundingClientRect()).filter(r => r.right > hud.right || r.left < hud.left || r.bottom > hud.bottom).length;
+        return { bad, right: hud.right, pause: pause.left, left: hud.left, hearts: hearts.right };
+      });
+      assert.ok(spill.bad === 0 && spill.right <= spill.pause && spill.left >= spill.hearts, `${lang} Long day counts at ${width}: ${JSON.stringify(spill)}`);
+    }
+    await shot(`${lang}-long-320`);
+    await page.setViewportSize(size);
     await swimUp();
     await end();
     st = await state(page);
     const kept = await save();
     assert.equal(await page.textContent('#endMode'), lang === 'tr' ? 'Uzun gün' : 'Long day');
     assert.equal(kept.longDay, st.score, 'Long day keeps its own best');
-    assert.deepEqual([kept.endless, kept.daily, kept.days, kept.pads], [4321, { day: '2020-01-01', best: 55 }, undefined, undefined], 'the endless best, today\'s best, the days and the pads are as they were');
+    assert.deepEqual([kept.endless, kept.daily, kept.days, kept.pads], [5, { day: '2020-01-01', best: 55 }, undefined, undefined], 'the endless best, today\'s best, the days and the pads are as they were');
     assert.equal(await page.locator('#starTip .why').count(), 0, 'no "the sun runs faster" line: in a Long day it does not');
     assert.equal(await page.locator('#endLine .hidden, #endLine [aria-label*="9"]').count() > 0, true, 'the card counts the hidden of nine');
     assert.deepEqual([await page.locator('#end .kit-tomorrow').count(), await page.locator('#endShare').isVisible(), await page.locator('#endWeek').isVisible()], [0, false, false]);
@@ -717,10 +868,12 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await end();
     const kept = await save();
     assert.deepEqual([kept.endless, kept.pads], [4321, undefined], 'no best and no most pads are written');
-    assert.equal(await page.locator('#starTip .nobest').getAttribute('aria-label'), lang === 'tr' ? '“Yanından geçince” açık, bu yüzden bu gölette rekor tutulmaz' : 'Brush past is on, so this pond keeps no best');
+    assert.equal(await page.locator('#starTip .nobest').getAttribute('aria-label'), lang === 'tr' ? 'Bu gölet “Yanından geçince” ayarıyla yüzüldü, bu yüzden rekor tutulmaz' : 'This pond was swum with “Brush past”, so it keeps no best');
+    assert.equal(await page.locator('#starTip .nobest').innerText(), lang === 'tr' ? '“Yanından geçince”: rekor tutulmaz' : 'Brush past: no best kept', 'the visible words name the setting');
+    assert.match(await page.locator('#endLine .pads').innerText(), /^\s*\d+\s*$/, 'the pads stand alone: no "most" that this run cannot set');
+    assert.doesNotMatch(await page.locator('#endLine .pads').getAttribute('aria-label'), /most|en çok/);
     await page.waitForFunction(() => document.querySelectorAll('#endStars span').length === 3);
-    await fits(page, `${name} ${lang} brush card`);
-    await shot(`${lang}-brush-card`);
+    await fitsBoth(page, shot, `${name} ${lang} brush card`, `${lang}-brush-card`);
     // The settings card holds seven rows now: it fits here and at 320x568.
     const size = page.viewportSize();
     for (const [w, h] of [[size.width, size.height], [320, 568]]) {
@@ -731,6 +884,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
       assert.deepEqual(over.cut, [], `${lang} settings at ${w}: no option's words are cut`);
       assert.ok(over.inside && over.back, `${lang} settings at ${w}: the card is inside the screen and Back is in reach (${JSON.stringify(over)})`);
       assert.equal(over.rows, 7);
+      assert.equal(await page.locator('#settingsPanel [data-setting="reach"] small').innerText(), lang === 'tr' ? 'Göletlerde rekor, etaplarda süre tutulmaz.' : 'Ponds keep no best and stages no time.', 'the row says what the brush costs');
       // the last row can be scrolled to and tapped
       await page.evaluate(() => { const card = document.querySelector('#settingsCard > div'); card.scrollTop = card.scrollHeight; });
       const hit = await page.locator('#settingsCard .setting').last().locator('button').last().evaluate(b => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
@@ -754,6 +908,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     await tap(page, '#pause'); await tap(page, '#settings2');
     const row = page.locator('#settingsPanel .setting', { hasText: 'Picking up a duckling' });
     await row.locator('button', { hasText: to === 'brush' ? 'Brush past' : 'Touch it' }).evaluate(b => b.click());
+    assert.match(await row.locator('small').innerText(), /Starts with the next swim\.$/, 'the row says that this swim keeps its rule');
     await tap(page, '#settingsBack'); await tap(page, '#resume');
     await swimUp();
     await end();
@@ -773,6 +928,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     assert.deepEqual([kept.daily, kept.days], [undefined, undefined], 'no best and no day are written');
     assert.match(await page.textContent('#endScore'), /^[\d,]+ pts$/, 'the card gives the points alone, not "best 0"');
     assert.equal(await page.locator('#endShare').isVisible(), false, 'and no picture to share');
+    assert.match(await page.locator('#endWeek').getAttribute('aria-label'), /none kept yet$/, 'the strip does not say that no pond was played');
     await goto('?level=1&fast=2');
     await tap(page, '#play');
     const st = await state(page);
@@ -781,6 +937,7 @@ async function polish({ page, goto, shot, leave, end, save, name, sent }) {
     kept = await save();
     assert.deepEqual([kept.stars[1], kept.swift], [3, undefined], 'three stars are kept, no time is');
     assert.equal(await page.locator('#starTip .swift').count(), 0, 'and the card shows no time to beat');
+    assert.equal(await page.locator('#starTip .nobest').innerText(), 'Brush past: no time kept', 'and says why');
     await page.evaluate(() => localStorage.removeItem('ducklings:set:reach'));
   });
   if (!process.env.VISUAL_ONLY && !process.env.POLISH_ONLY) await step('Each run records the three new settings', async () => {

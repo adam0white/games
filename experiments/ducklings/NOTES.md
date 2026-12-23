@@ -451,7 +451,7 @@ An agent played stages 12 to 40, both ponds and every card by script (touch, 360
 | A star gate was a dead end; two stars on every stage hold 64 of the 66 the Lake needs. | The card, the shut chapter's map and the menu offer "Earn stars · stage n": the earliest open stage with the fewest stars. A stage that holds one or two stars shows the three-star conditions for the first 3 s. |
 | The last card and the menu after it said nothing about what is left. | The card shows stars of 120 and feathers of 40. The menu's main button names the stage short of stars, then the endless pond. |
 | The album had no names. | Sixteen named cells, each with its own page of six looks (96 in all). A bird in line at a sun pad counts as seen, not as home. |
-| "Sunset" read as arbitrary. | "Sets faster each minute" in pictures, and the pads crossed beside the most ever. |
+| "Sunset" read as arbitrary. | "Sets faster each minute" in pictures, and the pads crossed beside the most counted so far. |
 | Today's pond did not name itself. | Mode and date before the first touch and on the pause and end cards, the last seven days, the time to the next pond, and a picture to share (no route in it; nothing is sent to the lab). |
 | Reeds had no first look; the Turkish title could wrap. | A picture once in the ponds and on every try of stage 30; the title shrinks to one line. |
 
@@ -466,7 +466,7 @@ An agent played stages 12 to 40, both ponds and every card by script (touch, 360
 
 With the brush pickup a stage keeps its stars. A pond keeps no best, day or picture, and a stage keeps no time. The rule is the one the run started with (`s.reach`), because Settings opens from the pause card: reading the setting at the end let a player swim with the brush, switch back and keep the best.
 
-New fields inside `ducklings-save`, each optional: `swift` {stage: seconds}, `seen` {name: [looks]}, `days` {date: {pads, best}} (newest 60), `pads`, `longDay`. Old fields keep their names and shapes.
+New fields inside `ducklings-save`, each optional: `swift` {stage: seconds}, `seen` {name: [looks]}, `days` {date: {pads, best}} (newest 60), `pads`, `padsFrom` (the day the pad count began, only in a save that already held an endless best), `longDay`. Old fields keep their names and shapes.
 
 ### Rules unchanged
 
@@ -485,3 +485,21 @@ New fields inside `ducklings-save`, each optional: `swift` {stage: seconds}, `se
 - Every new screen at 360×740 and 320×568 in English and Turkish. At 320×568 the menu scrolls (625 px in English, 635 in Turkish; main's was 675 and 716) and the settings rows scroll above a fixed Back button; every card fits.
 - `?level=n` holds the menu's main button on that stage only until the first run starts. Before this, a run opened by link came back to "Play n" where the gate and the last card promise "Earn stars". Only the full `check.mjs` run found it; the short run (`POLISH_ONLY=1`) leaves out the gate steps.
 - Five faults put in on purpose each fail their own step: the pickup setting read at the end of a run, a lab event from Share, a time kept with the brush, the tail ring without its setting, no "no best kept" line.
+
+### After three reviews of this round
+
+| Finding | Now |
+| --- | --- |
+| An older save lost a duckling's saved look when that duckling came home with another. | The old look joins the list first. |
+| Earning the stars for a chapter gave no sign, and the card and the menu led to stage 2. | The card counts the stars while the chapter is shut, says "Lake is open!" when they are enough, and its button and the menu lead to that chapter. |
+| Long day at 320 px: the hidden count ran out of its box and under the pause button. | On phones held upright the birds and the points take a row each. |
+| The three-star conditions wrapped at 320 px and covered the nest arrow. | One line, in place of "Stage n", until she has swum 3 s. |
+| Time feathers switched on the pause card showed only in the next run. | It applies at once, both ways. |
+| Brush past did not say what it costs or when it starts. | A line under the setting, and "Brush past: no best kept" or "no time kept" on the card. The words are about the rule the pond was swum with. |
+| A pond begun before 00:00 UTC could overwrite the next day's best from another tab (also on main before this round). | The new day's best stays; the old day keeps its own in `days`. |
+| "Most" beside the pads was 0 after a brush run, and untrue for a save older than the count. | A run that keeps no record shows its pads alone; an older save reads "most since 23 Dec: 2". |
+| 5.02 s read as "5 s" beside a par of 5 s with no feather. | The time shown is rounded up to a tenth. |
+| A duckling's album page opened scrolled down on a short landscape screen. | It opens at its top; Back returns to the cell. |
+| Two check steps passed with their feature removed (Long day and the endless best; the edge mark at the empty nest). | Both fail now. Holding straight for the nest never puts that bird beyond the ordinary reach of the marks, so the step serves the page a shorter reach. |
+
+After opening a chapter, Retry and then a loss leaves the menu on the retried stage; the chapter's tab is open.
