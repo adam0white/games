@@ -234,21 +234,24 @@ let firstOff = ''; // the day this page gave up on: it writes nothing but "unkno
 // function before its failure path, the run of days (this round's key) is removed and never put back, and the same
 // function runs again from its start, so it reads storage again itself. After two such passes it runs plainly, and
 // main's own failure path applies unchanged. Nothing is read from the streak key here (second review 2026-12-22).
-let probing = false;
+// The page's own state goes back with a failed pass, unless the pass already saved a first-try record: with nothing
+// poured, countTry counts inside finish, and its try is on the disk, so it must not be counted again (third review).
+let probing = false, keep = null;
 const RETRY = {};
 function writeJson(key, value) {
   const ok = put(key, value);
   if (!ok && probing && (key === DAILY_KEY || key === FIRST_KEY)) throw RETRY;
+  if (ok && key === FIRST_KEY) keep = null;
   return ok;
 }
 function dailyWrite(fn) {
   for (let pass = 0; pass < 2; pass++) {
-    const keep = [tryCounted, tryNo, firstOff, firstPerfect];
+    keep = [tryCounted, tryNo, firstOff, firstPerfect];
     probing = true;
     try { return fn(); }
     catch (e) {
       if (e !== RETRY) throw e;
-      [tryCounted, tryNo, firstOff, firstPerfect] = keep;
+      if (keep) [tryCounted, tryNo, firstOff, firstPerfect] = keep;
       try { localStorage.removeItem(STREAK_KEY); } catch {}
     } finally { probing = false; }
   }
@@ -1065,7 +1068,13 @@ setInterval(() => { if (mode === 'menu') dailyLabel(); }, 60000);
 // Another tab finished a try: the open card or menu shows the record as it is now, not as it was when drawn.
 const refreshFirst = () => { if (mode === 'menu') dailyLabel(); else if (mode === 'end' && daily && s) { $('endLine').textContent = endLineText(); endFirstRow(); } };
 // The bonus shelf's stars from another tab are merged (and anything owed is tried again) before the menu is drawn.
-const refreshShelf = () => { storeShelf(); if (mode === 'menu') levelsCard(); };
+// The buttons are drawn again only when a star changed, and the focused one keeps its focus.
+const refreshShelf = () => {
+  const before = shelf.stars.join(), at = [...$('levels').children].indexOf(document.activeElement);
+  storeShelf();
+  if (mode !== 'menu' || shelf.stars.join() === before) return;
+  levelsCard(); $('levels').children[at]?.focus();
+};
 addEventListener('storage', e => {
   if (e.key === null || e.key === MORE_KEY) refreshShelf();
   if (e.key === null || e.key === FIRST_KEY || e.key === DAILY_KEY || e.key === STREAK_KEY) refreshFirst();

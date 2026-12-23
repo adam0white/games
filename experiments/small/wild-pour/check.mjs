@@ -785,8 +785,11 @@ async function run(name) {
     await open(p);
     const p2 = await ctx.newPage();
     await open(p2);
+    await p.evaluate(() => document.getElementById('levels').children[1].focus());
     await p2.evaluate(() => localStorage.setItem('wild-pour:more', JSON.stringify({ v: 1, stars: [3, 2, 0, 0, 0, 0, 0, 0] })));
     await until(p, () => window.pourState().more[1] === 2, "the other tab's stars arrive");
+    assert.equal(await p.evaluate(() => [...document.getElementById('levels').children].indexOf(document.activeElement)), 1, 'the focused level keeps its focus when the shelf is drawn again');
+    assert.equal(await p.evaluate(() => { const b = document.activeElement; document.dispatchEvent(new Event('visibilitychange')); return b.isConnected && document.activeElement === b; }), true, 'coming back to the page with no new star leaves the focused button alone');
     assert.equal(await p.locator('#levels button').nth(2).isEnabled(), true, 'level 11 is open in the first tab without a reload');
     await p2.evaluate(() => localStorage.setItem('wild-pour:more', JSON.stringify({ v: 1, stars: [1, 0, 0, 0, 0, 0, 0, 0] }))); // a tab that read before and wrote after
     await until(p, () => JSON.parse(localStorage.getItem('wild-pour:more')).stars.join() === '3,2,0,0,0,0,0,0', 'the first tab writes the merged stars back');

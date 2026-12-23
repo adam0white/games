@@ -115,11 +115,11 @@ assert.equal(iv(1410, 1760, true).why, 'over', 'settle: the overpour lands and l
   assert.deepEqual(streakNow(d3.record, '2027-01-03'), { n: 0, best: 3, today: false }, 'a missed day ends the run and keeps the longest');
   assert.deepEqual(streakWin(d3.record, '2027-01-03').record, { v: 1, day: '2027-01-03', n: 1, best: 3 });
   assert.equal(streakWin(d3.record, '2026-12-31').changed, false, 'a tab still on an earlier day writes nothing');
-  // review 2026-12-22: an impossible or far-future stored date is as good as no record; a win is credited to its own day
-  for (const day of ['9999-99-99', '2027-02-30', '2027-13-01', '2031-01-01', '2027-01-04']) {
-    const stuck = { v: 1, day, n: 3, best: 3 };
-    assert.deepEqual(streakWin(stuck, '2027-01-02').record, { v: 1, day: '2027-01-02', n: 1, best: 1 }, `${day} does not block a win`);
-    assert.deepEqual(streakNow(stuck, '2027-01-02'), { n: 0, best: 0, today: false });
+  // review 2026-12-22: an impossible or far-future stored date holds no run and blocks no win, but its longest is kept
+  for (const day of ['9999-99-99', '2027-02-30', '2027-13-01', '2031-01-01', '2027-01-04', 'soon', undefined]) {
+    const stuck = { v: 1, day, n: 7, best: 9 };
+    assert.deepEqual(streakWin(stuck, '2027-01-02').record, { v: 1, day: '2027-01-02', n: 1, best: 9 }, `${day} does not block a win and keeps the longest`);
+    assert.deepEqual(streakNow(stuck, '2027-01-02'), { n: 0, best: 9, today: false });
   }
   assert.equal(streakWin({ v: 1, day: '2027-01-03', n: 3, best: 3 }, '2027-01-02').changed, false, 'tomorrow by the clock (one day of grace) is left alone');
   // a pour that crossed midnight: won for 01-02 while the clock says 01-03
@@ -127,7 +127,7 @@ assert.equal(iv(1410, 1760, true).why, 'over', 'settle: the overpour lands and l
   assert.equal(streakWin({ v: 1, day: '2027-01-03', n: 1, best: 3 }, '2027-01-02', '2027-01-03').changed, false, 'a stored later day is untouched');
   assert.deepEqual(streakNow({ v: 1, day: '2027-01-03', n: 1, best: 3 }, '2027-01-02', '2027-01-03'), { n: 0, best: 3, today: false }, 'and the card for the earlier day names no run');
   assert.deepEqual(streakNow(d3.record, '2026-12-31'), { n: 0, best: 3, today: false });
-  for (const bad of [null, 7, 'x', {}, { v: 2, day: '2027-01-01', n: 3, best: 3 }, { v: 1, day: 'soon', n: 3, best: 3 }, { v: 1, day: '2027-01-01', n: 0, best: 3 }, { v: 1, day: '2027-01-01', n: 4, best: 3 }, { v: 1, day: '2027-01-01', n: 1.5, best: 3 }]) {
+  for (const bad of [null, 7, 'x', {}, { v: 2, day: '2027-01-01', n: 3, best: 3 }, { v: 1, day: '2027-01-01', n: 0, best: 3 }, { v: 1, day: '2027-01-01', n: 4, best: 3 }, { v: 1, day: '2027-01-01', n: 1.5, best: 3 }]) {
     assert.deepEqual(streakNow(bad, '2027-01-01'), { n: 0, best: 0, today: false });
     assert.deepEqual(streakWin(bad, '2027-01-01').record, { v: 1, day: '2027-01-01', n: 1, best: 1 });
   }
@@ -250,6 +250,13 @@ console.log('daily: 22 checks passed (UTC rollover, seed, ranking, failure, stal
         a.end(pourLost);
       },
     },
+    // A daily left to its deadline with nothing poured: countTry runs inside finish, so its count is on the disk before
+    // the longer finished record is refused. The second pass must not count the same try again (third review).
+    ...Object.fromEntries([0, 1, 2, 3].map(room => [`nothing poured until the deadline, ${room} characters free`, {
+      seed: { [DAILY_KEY]: { v: 1, day: BEFORE, off: 2, spilled: 0 }, [FIRST_KEY]: { v: 1, day: BEFORE, tries: 1, first: { won: true, stars: 3, off: 1, spilled: 0, why: 'ok' } } },
+      steps: ({ a, full }) => { a.start(); full(room); a.end({ ...pourLost, inGlass: 0 }); },
+      first: { v: 1, day: DAY, tries: 1, first: { won: false, stars: 0, off: 34, spilled: 0, why: 'under' } },
+    }])),
     'the streak key cannot be read once': {
       seed: { [FIRST_KEY]: first9, [DAILY_KEY]: { v: 1, day: DAY, off: 4, spilled: 1 } },
       steps: ({ a, disk, full }) => { disk.failStreakRead = true; a.start(); full(0); a.drop(); },
@@ -277,6 +284,7 @@ console.log('daily: 22 checks passed (UTC rollover, seed, ranking, failure, stal
     assert.ok(mine.removed >= 1, `${name}: the run of days was in the way and gave its room`);
     assert.deepEqual(mine.json(DAILY_KEY), main.json(DAILY_KEY), `${name}: the best ends as on main`);
     assert.deepEqual(mine.json(FIRST_KEY), main.json(FIRST_KEY), `${name}: the first try ends as on main`);
+    if (sequences[name].first) assert.deepEqual(mine.json(FIRST_KEY), sequences[name].first, `${name}: one try, with its result`);
     const kept = mine.json(STREAK_KEY);
     assert.ok(kept === null || kept.day === DAY, `${name}: yesterday's run is never put back (${JSON.stringify(kept)})`);
     console.log(`daily records, ${name}: best ${JSON.stringify(mine.json(DAILY_KEY))}, first ${JSON.stringify(mine.json(FIRST_KEY))}, run ${JSON.stringify(kept)}`);

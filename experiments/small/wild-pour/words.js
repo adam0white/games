@@ -70,7 +70,7 @@ export const { t, lang, apply } = words({
     signCaption: 'drops off the line',
   },
   tr: {
-    keys: 'Tuşlar: dökmek için Boşluk tuşunu basılı tut (akması bir iki saniye sürer); tuttukça sürahi daha çok eğilir. Durmak için bırak. P duraklatır.',
+    keys: 'Tuşlar: dökmek için Boşluk tuşunu basılı tut (akmaya başlaması bir iki saniye sürer); tuttukça sürahi daha çok eğilir. Durmak için bırak. P duraklatır.',
     keysSteady: 'Tuşlar: Boşluk tuşunu basılı tutunca ince ince akar; Yukarı artırır, Aşağı azaltır. Durmak için bırak. P duraklatır.',
     keyPour: 'Basılı tutulan tuş', ramp: 'Gittikçe eğilir', steady: 'Sabit akış',
     spillsLast: 'Bir damla daha taşarsa biter',

@@ -91,10 +91,13 @@ export const STREAK_KEY = 'wild-pour:streak';
 const dayBefore = day => new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
 const dayAfter = day => new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
 const realDay = day => { const ms = Date.parse(day + 'T00:00:00Z'); return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day; };
-// A stored record counts only with a real calendar date no later than the day after `today` (one day of grace for a
-// clock set forward and back); "9999-99-99" or a far-future date is as good as no record, so it cannot block every win.
-const validStreak = (v, today) => v?.v === 1 && typeof v.day === 'string' && DAY.test(v.day) && realDay(v.day) && v.day <= dayAfter(today)
-  && Number.isInteger(v.n) && v.n >= 1 && Number.isInteger(v.best) && v.best >= v.n ? v : null;
+// A stored run counts only with a real calendar date no later than the day after `today` (one day of grace for a clock
+// set forward and back). Any other date ("9999-99-99", far ahead) reads as no run, so it cannot block every win, but
+// its longest run is kept (day '', which is before every day).
+function validStreak(v, today) {
+  if (v?.v !== 1 || !Number.isInteger(v.n) || v.n < 1 || !Number.isInteger(v.best) || v.best < v.n) return null;
+  return typeof v.day === 'string' && DAY.test(v.day) && realDay(v.day) && v.day <= dayAfter(today) ? v : { v: 1, day: '', n: 0, best: v.best };
+}
 // The run as it stands on `day`: alive when the last win was that day or the day before; `today` says `day` is already won.
 export function streakNow(value, day, today = day) {
   const v = validStreak(value, today);
