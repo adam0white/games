@@ -761,7 +761,7 @@ async function run({ name, engine, device }) {
 }
 
 // Tester features (2026-12-22, lab-epab): the Turns setting, the daily run, the free bench and exact-colour receivers.
-// `node check.mjs chromium tester` runs this section alone, `node check.mjs chromium review` only its last part (review 3). It has its own page, so an earlier section's failure does not
+// `node check.mjs chromium tester` runs this section alone, `node check.mjs chromium review [part of a step's name]` only its last part (review 3). It has its own page, so an earlier section's failure does not
 // hide it. An aborted request to the lab's /lab/api/linked (seen on the Mac; the kit asks, the check's catch-all refuses)
 // is left out of its error lists.
 const SECTION = process.argv[3] || '';
@@ -1341,7 +1341,9 @@ async function review3(page, { openPlate: toPlate }) {
     return window.splitlightState();
   }, [clicks, key]);
   const failed = [];
+  const only = SECTION === 'review' ? process.argv[4] || '' : ''; // part of a step's name: run that step alone
   const step = async (name, run) => {
+    if (!name.includes(only)) return;
     try { await save(clean); await run(); console.log('ok   splitlight review: ' + name); }
     catch (error) { failed.push(name); console.error('FAIL splitlight review: ' + name + '\n' + (error.stack || error)); await page.mouse.up().catch(() => {}); }
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1441,7 +1443,7 @@ async function review3(page, { openPlate: toPlate }) {
       await page.emulateMedia({ reducedMotion });
       await save({ 'set:trails': 'on', free: null });
       await fresh('?free');
-      for (let tick = 304; tick <= 460; tick += 4) { await setDial(tick); await sleep(20); }
+      for (let tick = 420; tick <= 600; tick += 4) { await setDial(tick); await sleep(20); } // 600: both receivers dark
       assert.equal(await page.innerText('#captured'), '0 / 2', 'no receiver has light, so nothing else moves on the bench');
       // The clock of the page jumps a minute, as when the tab was away and drew nothing.
       await page.evaluate(() => {
