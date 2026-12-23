@@ -203,6 +203,9 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
     }
     return b;
   }
+  // What needs doing comes first, because a narrow row cuts the end.
+  const tagsOf=(p,i)=>[p.damage.length && 'repairs',v.debt.includes(i) && 'hurt',show.watch && i===lead && !over && !pending && 'watchName',
+    v.favours.includes(i) && 'favour',v.covers.includes(i) && 'cover',v.restored.includes(i) && 'restored'].filter(Boolean).map(key=>t(key));
   if (tab==='people') {
     const hints=[];
     if (!over) {
@@ -220,13 +223,7 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
       const detail=add(b,'div',''), title=add(detail,'b',names[i]);
       const line=memory(p,i);
       add(detail,'span',line);
-      const tags=[];
-      if (v.favours.includes(i)) tags.push(t('favour'));
-      if (v.covers.includes(i)) tags.push(t('cover'));
-      if (v.debt.includes(i)) tags.push(t('hurt'));
-      if (v.restored.includes(i)) tags.push(t('restored'));
-      if (p.damage.length) tags.push(t('repairs'));
-      if (show.watch && i===lead && !over && !pending) tags.push(t('watchName'));
+      const tags=tagsOf(p,i);
       if (tags.length) add(title,'small',tags.join(' · '));
       const said=[names[i],line];
       if (show.trust) {
@@ -297,11 +294,12 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
     portrait.append(face(tab,memoryMood(p),96));
     const detail=add(portrait,'div','');
     add(detail,'h2',names[tab]+(show.watch?' · '+t('standing',{n:p.standing}):''));
+    const tags=tagsOf(p,tab);
+    if (tags.length) add(detail,'small',tags.join(' · '));
     add(detail,'p',memory(p,tab));
     if (show.trust && !over) add(detail,'p',[t(pending?'savedTrust':'startTrust',{n:board.trust[tab]}),
       !pending && v.debt.includes(tab)?hurtWhy(tab):''].filter(Boolean).join(' '));
     if (v.favours.includes(tab)) add(panel,'p',[t('favourHow',{name:names[tab]}),favourGoal(tab)].filter(Boolean).join(' '));
-    if (v.covers.includes(tab)) add(panel,'p',t('cover'));
     if (!over && building()) add(panel,'p',t('bothNeeded'));
     action('sit',tab);
     if (p.damage.length) action('rebuild',tab);

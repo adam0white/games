@@ -39,7 +39,6 @@ canvas{display:block;width:100%;aspect-ratio:3/2;height:auto}
 #roofs button[aria-pressed=true] .portrait{outline:2px solid var(--amber)}
 #roofs button:focus-visible{outline-offset:-4px;box-shadow:inset 0 0 0 6px var(--ink)}
 #roofs .ash span{text-decoration:line-through}
-#roofs .danger strong::after{content:' !';font-weight:950}
 #roofs small,#roofs b{position:absolute;font-size:11px;line-height:1.15;letter-spacing:0;text-transform:none;border-radius:6px;padding:2px 4px;background:#301f20;color:var(--amber)}
 #roofs small{bottom:100%;right:0;max-width:80px;white-space:normal}
 #roofs b{top:0;right:3px;box-shadow:0 0 0 1px currentColor}
@@ -196,6 +195,7 @@ button:focus-visible,#panel:focus-visible{outline:3px solid white;outline-offset
 .neighbour em b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
 #nextWatch span{display:block}
 #prefs small{letter-spacing:0;text-transform:none}
+.profile small{letter-spacing:0;text-transform:none;color:var(--amber)}
 .profile,.story,#changes>div{display:flex;align-items:center;gap:10px}
 .profile{padding:6px 0}
 #panel .choice span{color:#d1e9ee;margin-top:4px}
@@ -254,6 +254,11 @@ body[data-look=dusk] #reply[data-kind=refused] #reason{color:#ffba99}
 #reply:is([data-kind=beat],[data-kind=neutral]){padding:6px 9px}
 #voice span{display:inline-flex;align-items:center;gap:4px;margin-right:6px;font:700 14px/1.15 system-ui,sans-serif}
 #voice span .portrait{position:static;width:24px;height:24px}
+/* Three or four news lines must fit the fixed box. */
+#voice:has(>span:nth-child(3)){display:flex;flex-wrap:wrap;gap:0 8px}
+#voice:has(>span:nth-child(3))>span{margin:0;font-size:12px}
+#voice:has(>span:nth-child(3)) .portrait{width:20px;height:20px}
+#voice:has(>span:nth-child(4)) .portrait{width:15px;height:15px}
 #filmNews:not(:empty){color:var(--amber);font-size:14px;margin:4px 0}
 #game.hasFavour #calls{min-height:44px}
 #game.hasFavour #bonuses{min-height:1.25em}
