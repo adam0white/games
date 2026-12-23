@@ -20,6 +20,7 @@ export const CHECKS = [
   ['experiments/all/check.mjs', [], ['--experimental-vm-modules']], // no browser; node:vm SourceTextModule
   ['experiments/borrowed/check.mjs', ['chromium'], [], 1500], // the longest: past 600 s on a busy machine (2026-12-02)
   ['experiments/defence/check.mjs', []], // no browser
+  ['experiments/ducklings/check.mjs', ['chromium-360x640'], [], 1500], // one of its three phone sizes: all three took 19.5 minutes on a busy Mac (2026-12-22)
   ['experiments/duel/check.mjs', ['chromium'], [], 1500], // plays whole endless runs in real time: 588 and 681 s on the Mac, past 600 s hosted (2026-12-22)
   ['experiments/fixit/check.mjs', ['chromium'], [], 1200], // 526 s on a busy machine (2026-12-02)
   ['experiments/grapevine/check.mjs', ['chromium']],
@@ -57,10 +58,9 @@ export const SKIPPED = {
   // fix, not a check fix. Back on CHECKS with the fix.
   'experiments/small/night-saltplate/check.mjs': 'Turkish result card layout fails on main, lab-9pjk',
   // Pass on macOS but fail in the pinned Linux image (first Game checks run): Flock's pause sheet never shows its map
-  // button, a Turkish title wraps with Linux fonts, and two Next taps do not advance the level. Back on CHECKS once
+  // button, and two Next taps do not advance the level. Back on CHECKS once
   // reproduced in that image and fixed.
   'experiments/flock/check.mjs': 'after Pause, at evening 20, neither map button shows on Linux, lab-qvhx',
-  'experiments/ducklings/check.mjs': 'Turkish menu title overflows at 360x640 on Linux, lab-qvhx',
   'experiments/small/night-channels/check.mjs': 'Next does not advance the level on Linux, lab-qvhx',
   'experiments/small/night-rubbing/check.mjs': 'Next does not return to play on Linux, lab-qvhx',
 };
