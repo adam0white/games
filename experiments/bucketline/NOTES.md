@@ -12,7 +12,7 @@ The owner said “There are just too things going on on the screen. Declutter an
 - Pause took the fire’s number and place, the task, the ember falls left, the goals in full with their numbers, “Helping in this fire” (buildings, gear, drill, used favours) and the key for ⚡ and ♥. “How it works” is folded there.
 - A replay tells the turn before on the line over its buttons, losses first. A turn of rest says so in the speech box.
 - Goals are chips. A tap opens Pause. Their labels carry the whole sentence for a screen reader. Dry season shows none: its result and its Pause never counted them. ✓ on a chip means met now, but it counts only at the end. Its `state` stays `open`.
-- Cards carry marks, not words: a hand on the face (a held favour, until its button is out) and a bucket by the name (full in hand, half full on its last turn, dashed with ↑ if this order earns it). The words are in the DOM and the label. Pause explains both.
+- Cards carry marks, not words: a hand on the face (a held favour, until its button is out) and a bucket by the name (full in hand, half full on its last turn, empty with ↑ if this order earns it). The words are in the DOM and the label. Pause explains both.
 - The speech gives a reason only for a no. HF can name safety for someone who goes home to their own fire, so `answerWords` says the roof burns.
 - Embers of this turn and the next are words on the roofs. When both hit one roof the second is only `+n`, because two words are wider than the house. `#nextEmbers` names a later wave only while no roof has a mark.
 - The effect line says only what the roofs, cards and well do not: promises, who tires or runs dry, a goat kept or freed, a failed trip, the shed’s cost, an order nobody carries.

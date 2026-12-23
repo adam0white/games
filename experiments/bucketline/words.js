@@ -243,7 +243,7 @@ const copy = {
   riverRule:['Even a failed trip costs the boat and 3 energy per willing carrier. Others do what they offered.','Nehir zinciri kopsa bile kayık gider ve her gönüllü 3 güç harcar. Diğerleri teklif ettikleri işi yapar.'],
   title:['Bucket Line','Kova Zinciri'], subtitle:['Village fire brigade','Köy itfaiyesi'],
   campaign:['Campaign','Köyler'], daily:['Daily blaze','Günün yangını'],
-  options:['Settings','Ayarlar'], paused:['Paused','Duraklatıldı'], pause:['Pause','Duraklat'], menu:['Menu','Menü'], resume:['Resume','Devam et'],
+  options:['Settings','Ayarlar'], paused:['Paused','Mola'], pause:['Pause','Duraklat'], menu:['Menu','Menü'], resume:['Resume','Devam et'],
   play:['Play','Oyna'], startOver:['Start over','Baştan başla'],
   drops:['Deletes your saved fire · {name}, turn {n}','Kayıtlı yangın silinir · {name}, tur {n}'], watch:['Last replay','Son tekrar'], review:['Replay','Tekrar izle'],
   retry:['Try again','Tekrar dene'], forward:['Next fire','Sonraki yangın'],
