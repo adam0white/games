@@ -1,10 +1,11 @@
 import { utcDay } from '../kit/daily.js';
 import { face } from './faces.js';
 import { memoryMood } from './moments.js';
-import { works, sites, firstWatch, burning } from './sim.js';
-import { allowed, spend, price, chapters, MAX, NEUTRAL } from './community.js';
+import { works, sites, firstWatch, burning, replay } from './sim.js';
+import { allowed, spend, price, report, chapters, EVENINGS, MAX, NEUTRAL } from './community.js';
 import { memories, stories } from './stories.js';
 import { goals, rank, streak } from './ledger.js';
+import { mission } from './campaign.js';
 import { label, shown as names } from './words.js';
 
 const $=id=>document.getElementById(id);
@@ -38,6 +39,13 @@ export function bonuses(t,s) {
     ...(s.prep.covers??[]).map(i=>names[i]+': '+t('cover')),s.prep.drill?builtName(t,'drill')+(s.drilled?' ✓':''):''].filter(Boolean).join(' · ');
 }
 
+// Evenings a new fire would skip that could still help. A visit that only
+// switches off a building ready for that fire does not count.
+export function wasted(v,tool='plain') {
+  if (!v.works.length || tool!=='plain' || works.some(id=>allowed(v,id))) return v.evenings;
+  const used=v.favours.length+v.covers.length+Number(v.drill);
+  return Math.min(v.evenings,Math.max(0,EVENINGS-1-used));
+}
 function collected(l,i) {
   return stories[i].filter(([id],k)=>id?l.book[i].includes(id):k<l.visits[i]);
 }
@@ -78,7 +86,7 @@ export function changes(t,result,{moods,beats,fallen},away=false,close=true) {
   if (fallen.length) add(el,'p',fallen.length>1
     ? t('lostHomes',{names:fallen.map(i=>names[i]).join(', ')})
     : t('lostHome',{name:names[fallen[0]]})).className='dispatch';
-  for (const beat of beats) if (beat.key!=='lostHome') add(el,'p',beat.text).className='dispatch';
+  for (const beat of beats) if (!['lostHome','spareGone'].includes(beat.key)) add(el,'p',beat.text).className='dispatch';
   if (away) {
     el.hidden=!el.children.length;
     return;
@@ -112,7 +120,7 @@ function workIcon(id) {
   icon.innerHTML='<svg width="40" height="40" viewBox="0 0 40 40" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[id]+'"/></svg>';
   return icon;
 }
-export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,survived,later,before}) {
+export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pending,over,survived,later,before}) {
   const tr=lang==='tr'?1:0, l=d.ledger;
   document.title=t('title');
   text('title',dry?t('season'):t('town'));
@@ -162,6 +170,16 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
     return [board.prep?.works.length && !then.prep?.works.length && t('displaces'),
       id==='rebuild' && !legacy && burning(then.heat[i]) && t('spareLate')].filter(Boolean);
   }
+  // Calling a favour costs the trust that a goal of the next fire asks for.
+  const favourGoal=i=>!dry && !pending && mission(board.fireId)?.goals.includes('trust:'+i) &&
+    !d.fires[board.fireId]?.includes('trust:'+i) ? t('favourGoal',{name:names[i]}) : '';
+  // Name only what happened in the fire that cost the trust.
+  function hurtWhy(i) {
+    const last=dry?settled:d.campaignLast && replay(d.campaignLast);
+    if (!last) return '';
+    const {broken,override}=report(last).facts[i];
+    return broken && override?t('hurtBoth'):broken?t('hurtBroken'):override?t('hurtFavour'):'';
+  }
   function action(id,i,parent=panel) {
     const b=button(parent,'do'+id,t(id),()=>buy(id,i));
     b.disabled=over || !allowed(v,id,i,legacy);
@@ -177,9 +195,10 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
         const gain=Math.min(id==='rebuild'?2:1,MAX-v.people[i].standing);
         if (show.watch && gain) lines.push(t('closer',{n:signed(gain)})+'.');
         if (show.watch && id==='rebuild') lines.push(t('coverRisk'));
+        if (id==='sit') lines.push(favourGoal(i));
       }
       lines.push(...warnings(id,i));
-      add(b,'span',lines.join(' '));
+      add(b,'span',lines.filter(Boolean).join(' '));
       b.className='choice';
     }
     return b;
@@ -280,8 +299,8 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
     add(detail,'h2',names[tab]+(show.watch?' · '+t('standing',{n:p.standing}):''));
     add(detail,'p',memory(p,tab));
     if (show.trust && !over) add(detail,'p',[t(pending?'savedTrust':'startTrust',{n:board.trust[tab]}),
-      !pending && v.debt.includes(tab)?t('hurtWhy'):''].filter(Boolean).join(' '));
-    if (v.favours.includes(tab)) add(panel,'p',t('favourHow',{name:names[tab]}));
+      !pending && v.debt.includes(tab)?hurtWhy(tab):''].filter(Boolean).join(' '));
+    if (v.favours.includes(tab)) add(panel,'p',[t('favourHow',{name:names[tab]}),favourGoal(tab)].filter(Boolean).join(' '));
     if (v.covers.includes(tab)) add(panel,'p',t('cover'));
     if (!over && building()) add(panel,'p',t('bothNeeded'));
     action('sit',tab);
@@ -296,7 +315,11 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,pending,over,
     const fresh=before?collected(l,tab).filter(row=>!before.pages[tab].includes(row)):[];
     for (const row of pages) if (!fresh.includes(row)) story(panel,tab,row[tr+1],'',memoryMood({last:row[0]}));
     const trigger=stories[tab].find(([key])=>key)[0];
-    if (!p.events[trigger]) add(panel,'p',t('storyNext'+tab));
+    if (!p.events[trigger]) {
+      // Only a goat at Can’s own home opens his page. Say where the next one is.
+      const goat=tab===1 && !pending && !dry ? board.goat : -1;
+      add(panel,'p',[t('storyNext'+tab),goat>=0?t('goatNext',{own:t('own'+goat)}):''].filter(Boolean).join(' '));
+    }
     const past=Object.entries(p.events).filter(([k])=>Object.hasOwn(memories,k)).map(([k,n])=>tally(t,k,n));
     if (past.length) {
       add(panel,'h3',t('history'));

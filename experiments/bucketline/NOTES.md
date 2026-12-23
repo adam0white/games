@@ -11,8 +11,7 @@ The only new save data is optional `guidance` in `bucketline:brigade` v1. The ex
 ### Review fixes
 
 - On the guided fire the reply stays neutral each turn until the player taps a roof or a neighbour. Refusals to leave home when embers are due have their own lines.
-- A full order speaks through the called favour, else the first objection, else the first name, in saved order. Live and replay share `speak()`.
-- Text slots have fixed heights and scroll when longer. Rows that come and go keep their space for the whole fire. Heights come from macOS text metrics at 360 and 390 px in both languages, not from a browser. A veteran's first fire can join up to four tips, which then scroll.
+- Text slots have fixed heights and scroll when longer. Rows that come and go keep their space for the whole fire.
 
 ### Player round fixes · 2026-12-22
 
@@ -20,12 +19,9 @@ Three players and three checkers. Rules, boards, scores and saves are unchanged.
 
 - “Guard my roof” is now “Stay home”. It never stopped embers (`fire()` ignores `watchRoof`). The answer lists the bucket, the trust and that embers can still land. Refused lines turn down the order and keep the person available. Ada blames heat only for `norm:risk`. A refused shed has its own lines.
 - `campaignCurrent` holds one fire, so any new campaign fire deletes a saved one. Resume is the main button when a fire is saved. The other button says “Start over” or “Play” and names the fire and turn it deletes. One tap on it is the choice. There is no second confirmation. Try again after a replay goes to the menu if a fire is saved.
-- Rest ignores a second real tap within 500 ms. Scripted clicks are not `isTrusted` and always count.
-- Goals show under Continue in the village and in two fixed rows during the fire, with the total heat so far and the ember falls left. A star fills early only if nothing later can take it back. A cross means it can no longer be earned.
+- Goals show under Continue in the village and in two fixed rows during the fire, with the total heat so far and the turns that still bring embers. A star fills early only if nothing later can take it back. A cross means it can no longer be earned.
 - The last embers land on turn 10 on every board, so “you win when the embers run out” is true. With no fire burning, the first choice is the next roof that would catch dry within the time a soak lasts. If there is none, the line says to rest.
 - The person called Su in `people.js` is shown as Nur (`shown` in words.js). Never edit `names`: it seeds every answer, so boards and replays would change.
-- Turkish `İtibar` is now `Yakınlık` everywhere. `Koru −1` is now `Siper −1`, because “koru” also reads as “the ember”.
-- The top line drops the village name for a daily, a Dry season fire and a campaign replay, so the turn stays on one line. The menu and the village still name the fire.
 
 ### Village round · 2026-12-22
 
@@ -35,26 +31,30 @@ Rules, boards, scores and balance are unchanged. The village used to show everyt
 - The screen calls standing “closeness” (`Yakınlık`). Code and saves keep `standing`. The old line “Low standing starts at 1 trust, high at 2” was misleading: closeness moves only the first watch person, to 1 when it is 0–1 and to 2 when it is 3–4. Checked on all 15 campaign fires × 120 seeds. Dry season uses the same rule. The village now shows each person’s real trust in the next fire (♥), read from the board itself, and names first watch only when it changes something.
 - The fire warns “will be exhausted, closeness −1” before Send, first in the `#effect` slot. Not in a daily, not at closeness 0, not twice in one fire. It matched the charge in all 1,660 simulated fires.
 - **A daily no longer touches the village.** These notes documented only its badge. Nothing said it should spend evenings, move standing or cause repairs, so `launch()` and `advance()` skip the village when `s.day` is set. So a daily win no longer brings two evenings or pays for a building either. It keeps its score, date, streak and badge. It leaves `townWin` alone, so a daily after a campaign win no longer replaces the win that pays. A daily that was already started on the old build has already lost its evenings.
-- Continue, Try again and Play say how many unused evenings the fire will throw away. Works names the building that helps next, or why none does. An idle one says “Not next fire”.
+- Continue, Try again and Play say how many evenings the fire skips. `wasted()` leaves out an evening that could only switch off a finished building. Works names the building that helps next, or why none does. An idle one says “Not next fire”.
 - Campaign, Village and Daily are one row above the header on the menu and in the village. Settings opens from both villages. The menu opens on the saved or next fire.
-- Test fixtures changed: three older regression tests (and the `--origin` two-tab one) start from a save with one daily, so all parts show. `townMap` became `campaign`. The social check gets its evenings from an old village fire because a daily no longer brings any. Their assertions are unchanged.
+
+### Fire 2 taught · 2026-12-22
+
+- `taught()` in guide.js keeps the guide for fire 2 until that player wins it or skips. `guidance.step` stays `evening`, so no new field. `stages()` opens with the goat, then the spread, heat goal, favour and trust goal, one sentence a turn. Wind, embers, energy and trust show from turn 1. A heat goal already missed gets its row and no sentence. Proved on 60 boards × 4 policies × 3 favour sets. Fire 3 has only the shed’s sentence.
+- The guide sends the goat’s owner first. On seeds 1–200 that won and freed the goat every time. Careful play freed it 49 times. Only the owner can free it, and only while the house burns. Whose goat it is comes from the board (`goatOwner`), never from the fire id.
+- `#tip` and `#effect` share one place above Send. A tip shows until a pair is picked. An older save meeting three or more new rules at once still scrolls inside that box on its first turn. The menu lists them in full.
+- On a guided fire the favour button takes the place of Skip, so the advice stays.
+- Played in Chromium from a fresh save, fires 1–4 with visits and favours, 390×844, 390×664 and 360×640, both languages. Fires 5–15 were only opened from saves at turn 1.
 
 ### Taste choices
 
 - Recognise Ada by her flour cloth, Can by his cap, Ece by her frames, Ali by his knit hat, Nur by her sunflower and Cem by his neckerchief. Use 32 px on roofs, 56 in replies and 96 in profiles.
-- Start on Dawn with cream speech cards. Choose Dusk for plum. Keep the village list compact with one memory under each name and the closeness word above ♥.
 
 ### Calm first fire · 2026-12-22
 
 Two new players named the first fire screen as the place to quit. Rules, boards, scores, balance and saves are unchanged.
 
-- `stages()` in guide.js decides what a paced, guided first fire shows. It replays the orders, so a reload keeps the stage and no field is saved. The ember marks are on the roofs from the start. The ember line comes with the first roof tapped, or at once if one lands this turn. Lost, spread, trust and energy each come before they can change an order. regression-check.mjs proves that on 60 boards with three policies. One sentence a turn, in the goal rows. Goals wait for fire 2. Skip shows everything.
-- `advice()` in aims.js is the only source of advice. The guide tip and the line above Send both read it.
-- `#bar` is sticky and holds the effect line, Rest and Send. Under 836 px tall the readouts move below the people, so the bar covers nobody. Favour fires with jobs do the same up to 900 px, so the call button is clear too. The readouts can sit under the bar until scrolled. Measured at 390×844, 390×664 and 360×640 in both languages on fires 1, 2 and 4: Send on screen every turn, nothing tappable moved.
-- A daily no longer cancels the guide (`untaught`). A daily-only save from an older build gets the guide but keeps the full screen, because it has no `paced`.
-- A badge opens the Ledger before win 3. Its closeness goal, the closeness rows and the order warning wait for win 4.
+- `stages()` in guide.js decides what a paced, guided first fire shows. It replays the orders, so a reload keeps the stage and no field is saved. The ember marks are on the roofs from the start. The ember line comes with the first roof tapped, or at once if one lands this turn. Lost, spread, trust and energy each come before they can change an order. regression-check.mjs proves that on 60 boards with three policies. One sentence a turn, in the goal rows. Goals wait for the result. Skip shows everything.
+- `advice()` in aims.js is the only source of advice. The guide tip and the line above Send both read it. `wetBy()` tries every job and favour before anything says nobody can wet a roof.
+- `#bar` is sticky and holds the effect line, Rest and Send. Under 836 px tall the readouts move below the people, so the bar covers nobody. Favour fires with jobs do the same up to 900 px, so the call button is clear too. The readouts can sit under the bar until scrolled.
+- A badge opens the Ledger before win 3. Opening it stores only `seen`. Its closeness goal, the closeness rows and the order warning wait for win 4.
 - Trust looked as if a visit lowered it. The board seed draws 1 or 2 for each person at each fire. The village now says so. A called favour costs 1 in the fire and 1 more at the next start unless thanked.
-- `events.sit` stops at 3, so the page names no count there.
 - Heat goals, careful wins that met them, seeds 1–200: buckets 99, pasture 184, pass 123, oath 166. Limits unchanged.
 - Not checked: a real phone, a screen reader, a native Turkish reader, landscape on a phone.
 

@@ -1,7 +1,7 @@
 import * as T from '../kitchen/vendor/r187/three.module.js';
 import { seeded } from '../kit/seed.js';
 import { follow } from '../kit/feel.js';
-import { sites, burning, downwind, SPREAD, RUIN } from './sim.js';
+import { sites, burning, capacity, downwind, SPREAD, RUIN } from './sim.js';
 
 const {sin, cos, PI} = Math;
 const ink = 0x262039, cream = 0xffe8bb, oak = 0x813f34, water = 0x56eaff;
@@ -81,13 +81,16 @@ export function stage() {
     for (let i=0;i<39;i++) light(0x58c7c9,rnd()*12-6,-.17,4.85+rnd(),.08+rnd()*.3,.01,.018);
     for (let i=-4;i<=4;i++) box(0xb26744,i*.22,.01,4.6,.1,.055,.75);
   }
-  function well(n) {
+  function well(n,room) {
     pole(ink,0,.16,4.41,.64,.19,.64);
     for (let i=0;i<11;i++) {
       const a=i*2*PI/11;
       box(i%2 ? 0xc39682 : cream,.57*sin(a),.28,4.41+.57*cos(a),.153,.19,.1,0,0,a);
     }
-    if (n) pole(water,0,.18+n*.034,4.41,.47,.03,.47);
+    // The dark inside ends at .35. Keep the water above it and let it rise and
+    // widen with the count, so 4 of 6 looks two thirds full.
+    const full=n/room;
+    if (n) pole(water,0,.355+full*.1,4.41,.24+full*.26,.03,.24+full*.26);
     for (const x of [-.58,.58]) box(oak,x,.59,4.41,.06,.58,.055);
     box(oak,0,1.15,4.41,.73,.065,.065);
     pole(cream,0,.88,4.41,.026,.26,.026);
@@ -209,7 +212,7 @@ export function stage() {
       for (const m of meshes) m.count=0;
       yard(s.level);
       for (const i of sites) cottage(i,s);
-      well(s.water);
+      well(s.water,capacity(s));
       if (s.boat) {
         box(oak,-2.35,.05,4.9,1,.19,.38);
         for (const x of [-3,-2.35,-1.7]) box(cream,x,.25,4.9,.12,.04,.36);

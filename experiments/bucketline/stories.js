@@ -53,7 +53,7 @@ export const stories = [
   ],
   [ // Cem
     [null, 'There’s a bench by the well where I take my tea. One leg’s a finger too short.',
-      'Çayın tadı en iyi kuyunun yanındaki sırada çıkıyor. Sıranın bir ayağı bir parmak kısa.'],
+      'Çayın tadı en iyi kuyunun yanındaki bankta çıkıyor. Bankın bir ayağı bir parmak kısa.'],
     [null, 'I tucked a flat stone under the short leg. Can sat down and tipped his tea all over himself.',
       'Kısa ayağın altına yassı bir taş sıkıştırdım. Can oturur oturmaz çayı üstüne döktü.'],
     [null, 'Turns out Can had spent years learning to lean just enough. We took the stone out.',

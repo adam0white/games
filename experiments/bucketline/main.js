@@ -6,7 +6,7 @@ import { openSave } from './storage.js';
 import { setup, tonight, launch, launchDry, visit, advance, stamp } from './brigade.js';
 import { dryBoard } from './season.js';
 import { villageState } from './community.js';
-import { showTown, dailyRecord, bonuses, changes, achievements, snapshot } from './town.js';
+import { showTown, dailyRecord, bonuses, changes, achievements, snapshot, wasted } from './town.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
@@ -21,10 +21,10 @@ import { campaign, mission, earned } from './campaign.js';
 import { available, nextFire, bestScore, checkpointKey } from './progress.js';
 import { village, colors } from './village.js';
 import { tables, answerWords, label, goalText, shown as names } from './words.js';
-import { aims, advice, canWet, falls, threatened, firstRoof } from './aims.js';
+import { aims, advice, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
 import { face } from './faces.js';
 import { moments } from './moments.js';
-import { guide, newcomer, parts, stages } from './guide.js';
+import { guide, newcomer, parts, stages, taught, favourToTell } from './guide.js';
 import { audio } from './sound.js';
 
 const page=document;
@@ -66,7 +66,7 @@ function ambience() {
   bed?.(screen==='game' && !film ? state.heat.reduce((sum,h)=>sum+(burning(h)?h:0),0) : null);
 }
 let dry=false, result, checkpointId, tab='people', closeness, closeTold=true;
-// The readouts a first fire has brought in. No list means all of them.
+// The readouts the first two fires have brought in. No list means all of them.
 let stage;
 const shows=part=>!stage || stage.shown.has(part);
 function restage() {
@@ -124,8 +124,11 @@ function header() {
   $('water').append(pips);
   text('lost',t('lostCount')+' '+losses(s)+'/2');
 }
+// The first fire keeps its goals until the end. Nothing before it or during
+// it says how to meet them.
+const goalsLater=s=>s.fireId==='buckets' && (data.paced===true || newcomer(data)) && taught(data,s.fireId);
 function goalList(id,s,got) {
-  const m=dry?null:mission(s.fireId);
+  const m=dry || id!=='results' && goalsLater(s)?null:mission(s.fireId);
   $(id).hidden=!m;
   if (!m) return;
   text(id,t(id==='results'?'earned':'targets')+' · '+got.length+'/3');
@@ -138,7 +141,7 @@ function goalList(id,s,got) {
       star.className='earned';
       star.style.setProperty('--delay',landed++*140+'ms');
     }
-    line.append(star,goalText(t,goal));
+    line.append(star,goalText(t,goal,s,!hit && id==='results' && s.outcome==='won',m.rules.includes('goat')?goatNames(s).own:''));
     $(id).append(line);
   }
 }
@@ -148,7 +151,10 @@ function map() {
   if (daily) return;
   $('map').replaceChildren();
   $('map').setAttribute('aria-label',t('map'));
-  for(const m of campaign) {
+  // Before the first win one chapter is enough to see.
+  const calm=!Object.keys(data.fires).length;
+  $('next').disabled=selected.index===(calm?2:campaign.length-1);
+  for(const m of calm?campaign.slice(0,3):campaign) {
     if(m.index%3===0) {
       const name=document.createElement('b');
       name.textContent=t(m.chapter);
@@ -167,13 +173,19 @@ function map() {
     b.onclick=()=>{selected=m;menu();$('fire'+m.index).focus?.({preventScroll:true});};
     $('map').append(b);
   }
+  if (calm) {
+    const more=document.createElement('p');
+    more.textContent=t('moreFires');
+    $('map').append(more);
+  }
 }
 function lessons(m) {
   const tips=new Set([m.lesson,...m.rules.filter(rule=>!data.seenRules?.includes(rule))]);
   return [...tips].filter(Boolean).map(key=>tipFor(m,key)).join(' ');
 }
 // Two choices clear the goat's tip. Say which one the goal counts.
-const tipFor=(m,rule)=>t(rule+'Tip')+(rule==='goat' && m.goals.includes('rescue')?' '+t('goatGoal'):'');
+const tipFor=(m,rule)=>t(rule+'Tip',rule==='goat'?goatNames(state):{})+(rule==='goat' && m.goals.includes('rescue')?' '+t('goatGoal'):'');
+const goatNames=s=>({name:names[goatOwner(s)],own:t('own'+goatOwner(s))});
 function savedButtons(id,...records) {
   const choices=records.filter(Boolean);
   const buttons=id==='watch' ? ['watch','watchOld'] : ['resume','resumeOld','resumeDaily'];
@@ -197,7 +209,8 @@ function captioned(id,label,...notes) {
     $(id).append(line);
   }
 }
-const unspent=n=>n?t.count('unspent',n):'';
+// Not an evening that would only switch off a building that is ready to help.
+const unspent=(v,tool)=>{ const n=wasted(v,tool); return n?t.count('unspent',n):''; };
 function menu() {
   refresh();
   dry=false;
@@ -217,7 +230,6 @@ function menu() {
   text('eyebrow',t('subtitle'));
   $('prev').hidden=$('next').hidden=daily;
   $('prev').disabled=selected.index===0;
-  $('next').disabled=selected.index===campaign.length-1;
   text('where',daily?state.day+' UTC · '+locationName(state):missionNo(state)+t(selected.id));
   const intro=(!daily && lessons(selected)) || t(villages[state.level]+'Info');
   const old=!daily && selected.index%3===0 && data.fires[selected.id] && data.best[state.level];
@@ -231,7 +243,7 @@ function menu() {
   const again=kept && (daily?kept.day===state.day:kept.fireId===selected.id);
   captioned('play',t(again?'startOver':'play'),
     kept && t('drops',{name:kept.fireId?t(kept.fireId):kept.day,n:kept.moves.length+1}),
-    !daily && !locked && unspent(data.town.evenings));
+    !daily && !locked && unspent(data.town,data.tool));
   $('play').className=kept?'':'primary';
   $('resume').className=kept?'primary':'';
   $('play').disabled=locked;
@@ -275,14 +287,13 @@ function town(view='people',before) {
   const name=dry?t('dryFire',{n:(run?.survived??0)+1}):t(board.fireId);
   let label=t(pending?'resume':retry?'retry':'forward')+' · '+name;
   if (dry && (!run || run.over)) label=t('newSeason');
-  captioned('continue',label,!pending && !run?.over && unspent(v.evenings));
+  captioned('continue',label,!pending && !run?.over && unspent(v,dry?'plain':data.tool));
   // Settings describes the fire this page leads to.
   state=board;
-  const welcome=data.guidance?.step==='evening' && !dry && v.evenings && data.ledger.townWin;
   const unlocked=parts(data);
-  if (welcome) update(d=>{ d.guidance={...d.guidance,step:'done'}; });
+  // Only what was seen. A step here would say the guide is over.
   if (view==='ledger' && unlocked.early) update(d=>{
-    d.guidance={...d.guidance,step:d.guidance?.step??'done',seen:[...(d.guidance?.seen??[]),'ledger']};
+    d.guidance={...d.guidance,seen:[...(d.guidance?.seen??[]),'ledger']};
   });
   const revision=data.revision;
   const select=id=>town(id);
@@ -297,7 +308,7 @@ function town(view='people',before) {
     ? dryBoard(data.dry.seed,run.survived,village,data.dry.v??1)
     : setup({...data,town:village},mission(board.fireId),board.seed));
   achievements('milestones',t,lang(),before,data.ledger);
-  showTown({t,lang:lang(),d:data,v,tab,dry,board,select,buy,show:unlocked,later,before,
+  showTown({t,lang:lang(),d:data,v,tab,dry,board,select,buy,settled:s?.outcome && s,show:unlocked,later,before,
     pending:Boolean(pending),over:run?.over,survived:run?.survived??0});
   goalList('townGoals',board,data.fires[board.fireId]??[]);
   $('continue').onclick=()=>{
@@ -353,7 +364,7 @@ function pause() {
   const m=mission(state.fireId);
   text('rule1',t('rule1',{n:state.sparks[7].length}));
   goalList('progress',state,data.fires[m?.id]??[]);
-  if(m && !dry && screen==='game') $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
+  if(m && !dry && screen==='game' && !$('progress').hidden) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
   $('special').replaceChildren();
   for(const rule of m?.rules??[]) {
     const p=document.createElement('p');
@@ -406,9 +417,11 @@ function roofs(preview) {
     b.disabled=Boolean(film || pass || screen!=='game' || h===RUIN);
     b.className=h===RUIN?'ash':burning(h)?'hot'+(h>=SPREAD?' danger':''):state.wet[i]?'wet':'';
     const label=v=>v===RUIN?'×':String(v);
-    const current=h===0 && state.wet[i]?'≈'+state.wet[i]:label(h);
+    const soaked=h===0 && state.wet[i]>0;
+    const current=soaked?t('wetFor',{n:state.wet[i]}):label(h);
     const future=preview && h!==after?'→'+label(after):'';
     const tag=document.createElement('span');
+    b.dataset.soaked=String(soaked);
     b.dataset.scorched=String(h>=9 && h<RUIN);
     const number=document.createElement('strong');
     number.textContent=current+future;
@@ -421,6 +434,8 @@ function roofs(preview) {
     }
     const mood=moment.moods[i];
     const portrait=b.children[0];
+    // Leave the corner to the label and put the embers on the other side.
+    b.dataset.marked=String(Boolean(markers));
     b.replaceChildren(portrait?.getAttribute('data-mood')===mood?portrait:face(i,mood),tag);
     const status=h===RUIN?t('ash'):h>=SPREAD?t('danger'):h?t('burning'):t('safe');
     const description=[names[i],labelMood(mood),status,h+future,state.wet[i]?t('wet')+' '+state.wet[i]:'',
@@ -523,7 +538,8 @@ function orders(s) {
   const when={well:1,kiln:5,cape:1};
   const lesson=m?.lesson;
   let tip='';
-  if (s.due>=0) tip=t('due',{name:names[s.due]});
+  if (stage?.news && s.fireId!=='buckets') tip=newsText(stage.news,s);
+  else if (s.due>=0) tip=t('due',{name:names[s.due]});
   else if (job!=='line') tip=job==='shed' && !film && shedRefusal(s) || t(job+'Tip');
   else if (!film && m && lesson!=='line') {
     if (!s.turn) tip=[...new Set([lesson==='wind'?lesson:'',...m.rules.filter(k=>!data.seenRules?.includes(k))])]
@@ -534,11 +550,16 @@ function orders(s) {
   // Keep each row's space for the whole fire. It comes and goes between taps.
   const keep=(name,on)=>$('game').classList.toggle(name,Boolean(on));
   keep('hasGuide',guiding);
-  keep('hasTips',m && lesson!=='line');
+  keep('hasNews',guiding && s.fireId==='buckets');
   keep('hasJobs',m?.rules.some(rule=>rule!=='goat'));
   keep('hasFavour',!film && s.prep?.favours?.length);
   text('tip',tip);
-  $('tip').hidden=!tip;
+}
+// What the guided fires say about a part when it comes in.
+function newsText(part,s) {
+  const goal=mission(s.fireId).goals.find(g=>part==='goal'+g[0].toUpperCase()+g.slice(1).split(':')[0]);
+  const n=goal?.split(':')[1], who=part==='favour'?favourToTell(s):n;
+  return label(t,'new',part,{n,name:names[who],...(part==='goat'?goatNames(s):{})});
 }
 // Say why the owner of the chosen roof will not take the shed down.
 function shedRefusal(s) {
@@ -562,7 +583,8 @@ function replyBubble() {
   $('reply').dataset.kind=beat?'beat':unasked?'neutral':replies[speaker].verdict;
   if (beat) {
     voice.replaceChildren();
-    for (const {i,text} of beats) {
+    // Four lines fit. On a turn that lost homes the unused bucket gives way.
+    for (const {i,text} of beats.filter(({key})=>key!=='spareGone' || beats.length<4)) {
       const line=document.createElement('span');
       line.append(face(i,moods[i],32),text);
       voice.append(line);
@@ -580,7 +602,8 @@ function replyBubble() {
   text('filmNews',film?beats.map(b=>b.text).join(' · '):'');
 }
 function showGuide() {
-  const prompt=guiding?coach.prompt(state,pair,speaker,replies,t):'';
+  const plan=guiding && pair.length===size()?dispatch(state,order(),replies):undefined;
+  const prompt=guiding?coach.prompt(state,pair,speaker,replies,t,plan,post):'';
   $('guide').hidden=!prompt;
   $('skip').disabled=$('readAnswer').disabled=false;
   $('readAnswer').hidden=coach.step!=='read';
@@ -605,10 +628,11 @@ $('skip').onclick=()=>{
 addEventListener('pagehide',rememberTips,true);
 // No roof burns and the fire goes on. Say what ends it and what to do now.
 function toWait(s) {
-  const i=threatened(s);
+  const i=threatened(s), by=i<0?'':wetBy(s,i);
   // The guide gives the advice while it is on. This line gives the state.
   if (guiding && coach.step==='evening') return t('waiting',{n:falls(s)});
-  return t(i<0?'hold':canWet(s,i)?'prepare':'thirsty',{n:falls(s),name:names[i]});
+  const how={favour:'byFavour',river:'byRiver',promise:'byPromise'}[by];
+  return t(i<0?'hold':by==='shed'?'prepareShed':by?'prepare':'thirsty',{n:falls(s),name:names[i]})+(how?' '+t(how):'');
 }
 function renderOrder() {
   dirty=true;
@@ -626,8 +650,10 @@ function renderOrder() {
   $('forecast').append(thresholds);
   $('forecast').dataset.wait=String(!shows('embers'));
   // Goals wait for the second fire. Their rows explain what just appeared.
-  const rows=stage?[{state:'news',text:stage.news?label(t,'new',stage.news):''}]
-    :[...aims(t,s),{state:'falls',text:falls(s)?t('falls',{n:falls(s)}):t('clear')}];
+  const kindOf=goal=>goal.split(':')[0];
+  const rows=stage && s.fireId==='buckets'?[{state:'news',text:stage.news?newsText(stage.news,s):''}]
+    :[...aims(t,s).filter(({goal})=>kindOf(goal)==='rescue' || shows(label(k=>k,'goal',kindOf(goal)))),
+      ...(shows('falls')?[{state:'falls',text:falls(s)?t('falls',{n:falls(s)}):t('clear')}]:[])];
   $('aims').replaceChildren(...rows.map(aim=>{
     const line=document.createElement('span');
     line.textContent=aim.text;
@@ -643,13 +669,17 @@ function renderOrder() {
   const ready=pair.length===size();
   const plan=ready?dispatch(s,order(),replies):null;
   const preview=plan?play(s,order()):film?play(s,[]):null;
-  const calls=$('calls');
-  calls.replaceChildren();
+  // On a guided fire the button takes the place of Skip, beside the advice.
+  const calls=$(guiding?'guideCalls':'calls');
+  $('calls').replaceChildren();
+  $('guideCalls').replaceChildren();
   for (const i of s.favours??[]) {
     if (film || pass || !pair.includes(i) || (i!==call && replies[i].action===replies[i].plan)) continue;
     const b=document.createElement('button');
     b.id='call'+i;
-    b.textContent=t(i===call?'undoCall':'call',{name:names[i]});
+    const words=t(i===call?'undoCall':'call',{name:names[i]});
+    b.textContent=guiding && i!==call?t('callShort',{name:names[i]}):words;
+    b.setAttribute('aria-label',words);
     b.onclick=()=>{
       call=call===i?undefined:i;
       replies=council(state,post,job,call);
@@ -660,7 +690,8 @@ function renderOrder() {
     };
     calls.append(b);
   }
-  calls.hidden=!calls.children.length;
+  $('calls').hidden=!$('calls').children.length;
+  $('guideCalls').hidden=!$('guideCalls').children.length;
   for (const [i,r] of replies.entries()) {
     const b=buttonAt('crew',i,toggle);
     b.style.setProperty('--coat',colors[i]);
@@ -702,6 +733,7 @@ function renderOrder() {
     if (plan.actions.includes('rescue')) lines.push(t('freed'));
     if (job==='promise') lines.push(plan.due<0?t('noDeal'):preview.broken>s.broken?t('willBreak'):t('owes',{name:names[plan.due]}));
     if (s.due>=0) lines.push(t(preview.kept>s.kept?'willKeep':'willBreak'));
+    if (goatStays(plan,preview)) lines.unshift(t('goatStays',{own:t('own'+s.goat)}));
     if (plan.relay) lines.unshift(t('relay'));
     if (plan.drill) lines.push(t('drillBuilt')+' +1');
     if (plan.brought.length) lines.push('+'+plan.brought.length+' '+t('extra'));
@@ -718,6 +750,9 @@ function renderOrder() {
     effect=lines.join(' · ');
   }
   text('effect',effect);
+  // One place above Send. The tip holds it until there is an order to judge.
+  $('tip').hidden=!$('tip').textContent || Boolean(plan || film);
+  $('effect').hidden=!$('tip').hidden;
   $('send').parentElement.hidden=Boolean(film);
   $('film').hidden=!film;
   $('back').disabled=s.turn===0;
@@ -728,6 +763,13 @@ function renderOrder() {
   $('fill').disabled=Boolean(pass);
 }
 
+// Putting the house out leaves the goat inside. Say so while the owner can
+// still go, where the goal or the next page of Can’s story needs it.
+function goatStays(plan,preview) {
+  const i=state.goat;
+  return i>=0 && burning(state.heat[i]) && !preview.heat[i] && !plan.actions.includes('rescue') &&
+    (mission(state.fireId).goals.includes('rescue') || i===1 && !data.town.people[1].events.rescue);
+}
 function conflict() {
   warning('conflict');
   if (dry) town(); else menu();
@@ -752,7 +794,7 @@ function begin(s,resuming=false,revision=data.revision) {
   closeness=(dry?tonight(data,true).village:data.town).people.map(p=>p.standing);
   film=pass=null;
   coach.begin(data);
-  guiding=!auto && !dry && s.fireId==='buckets' && coach.step!=='done' && !data.fires[s.fireId];
+  guiding=!auto && !dry && coach.step!=='done' && taught(data,s.fireId);
   recap();
   award='';
   snd.unlock();
@@ -851,7 +893,9 @@ function finish() {
   $('lesson').hidden=dry;
   $('retry').hidden=dry;
   const revision=data.revision;
-  captioned('retry',t('retry'),!s.day && !data[checkpointKey(s)] && unspent(data.town.evenings));
+  // After the very first win nothing here should read as a warning.
+  const opener=!replaying && s.fireId==='buckets' && s.outcome==='won' && data.paced===true && Object.keys(data.fires).length===1;
+  captioned('retry',t('retry'),!s.day && !data[checkpointKey(s)] && (opener?t('villageFirst'):unspent(data.town,data.tool)));
   $('retry').onclick=()=>{
     // After an old replay the slot may hold an unfinished fire. The menu
     // offers both, so nothing is deleted from here.
@@ -869,7 +913,7 @@ function finish() {
     saved:(6-losses(s))*200, win:s.outcome==='won'?1000:0, time:15*(LIMIT-s.turn)}));
   goalList('results',s,earned(s));
   // The first fire kept its goals back. Say what the stars are.
-  if (stage && !replaying && s.outcome==='won') {
+  if (stage && !replaying && s.fireId==='buckets' && s.outcome==='won') {
     const line=document.createElement('span');
     line.textContent=t('starsNew');
     $('results').prepend(line);
