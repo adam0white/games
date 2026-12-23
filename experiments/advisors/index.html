@@ -937,17 +937,18 @@ function drawPlay(T) {
     g.restore();
   }
   // the new day's name, over the village strip so it never covers the card, and gone at the first touch
-  if (banner && s && du >= 0 && du < 1) banner.t0 = now(); // the dawn mark has the strip first
-  else if (banner && s) {
-    const u = (now() - banner.t0) / (1.4 * pace());
+  // The dawn mark has the strip first: the name waits for it. The warning of a short screen is not on the strip and waits for nothing.
+  if (banner && s) {
+    const shownFor = t0 => (now() - t0) / (1.4 * pace()), fade = u => u < 0 || u > 1 ? 0 : u < 0.2 ? u / 0.2 : u > 0.7 ? (1 - u) / 0.3 : 1;
+    const u = shownFor(Math.max(banner.t0, dawnAt + 1.9)), aw = fade(shownFor(banner.t0));
     if (u > 1 || drag?.moved || leaving) banner = null;
     else {
-      const a = u < 0.2 ? u / 0.2 : u > 0.7 ? (1 - u) / 0.3 : 1, v = L.village, bh = Math.min(56, v.h - safe.b);
+      const a = fade(u), v = L.village, bh = Math.min(56, v.h - safe.b);
       g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(23,15,42,.7)'; g.fillRect(0, v.y, W, bh);
       g.font = `700 ${Math.round(clamp(bh * 0.6, 22, 34))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd98a';
       g.fillText(s.day === 1 && s.season > 1 && s.season % YEAR === 1 ? t('yearDay', { y: yearOf(s) }) : t('day', { n: s.day }), W / 2, v.y + bh / 2); g.restore();
       // on a short screen the forecast strip is hidden: its warning comes with the day's name
-      if (L.short && fcState?.warn) { g.save(); g.globalAlpha = a; g.font = `700 14px ${FONT}`; g.fillStyle = '#ffcf7a'; g.textAlign = 'center'; g.fillText(t.count('fc_warn', fcState.families, { families: fcState.families }), W / 2, L.top - 10); g.restore(); }
+      if (L.short && fcState?.warn && aw) { g.save(); g.globalAlpha = aw; g.font = `700 14px ${FONT}`; g.fillStyle = '#ffcf7a'; g.textAlign = 'center'; g.fillText(t.count('fc_warn', fcState.families, { families: fcState.families }), W / 2, L.top - 10); g.restore(); }
     }
   }
 }

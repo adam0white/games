@@ -1039,6 +1039,23 @@ if (!ONLY || ONLY === 'polish') {
     ok(seen.length > 5 && seen.some(x => x.on !== s.card.id) && !over.length, `review the dawn mark at ${w}x${h}: clear of the card and its courses in every frame (${seen.length} frames, ${over.length} over: ${JSON.stringify(over[0] ?? null)})`);
   }, { set: w === 320 ? { 'advisors:set:forecast': 'full' } : null });
 
+  // on a short screen the winter's warning comes with the day's name; the dawn mark must not keep it back, since the next
+  // touch ends both. Known bad: the whole banner held until the mark was gone
+  {
+    // always-sun, seed 185: the one case found in 9,900 seasons (11 bots, 300 seeds, 3 seasons)
+    const y = playYear('always-warm', 185, undefined, 1), sv = saveOf(y, 1, 19), s = SIM.fromSave(sv), n = SIM.fromSave(saveOf(y, 1, 20)), f = SIM.forecast(n), k = y[0].acts[19];
+    const warned = SIM.isDawn(SIM.card(s), k) && n.day !== s.day && f?.warn ? { sv, k, families: f.families } : null;
+    ok(!!warned, 'review: a dawn choice on the eve of a short winter exists');
+    if (warned) await pol('dawn warning 568', { width: 568, height: 320 }, 'en', warned.sv, async ({ page }) => {
+      await play(page); const s = await st(page), side = ['left', 'right'].find(k => s.sides[k] === warned.k), text = words.t.count('fc_warn', warned.families, { families: warned.families });
+      await watchInk(page); await watch(page, [{ text, font: 'px' }]); await tapAt(page, s.panels[side].x, s.panels[side].y);
+      await until(page, n => window.advisorsState().acts > n, s.acts, 'the pick');
+      await page.evaluate(() => { window.__whileMark = 0; const f = () => { if (window.advisorsState().dawn.box && window.__ink.some(i => i.share > 0.08)) window.__whileMark++; requestAnimationFrame(f); }; f(); });
+      await until(page, () => window.advisorsState().dawn.box === null && window.advisorsState().dawn.drawn > 0, null, 'the mark to go');
+      const n = await page.evaluate(() => window.__whileMark); ok(n > 5, `review dawn warning: "${text}" is seen while the dawn mark still stands (${n} frames)`);
+    });
+  }
+
   // 4, 5. the garden opens whole and names its cause; the first step brings the view close and leaves only the title
   for (const size of [...SIZES.slice(0, 2), { width: 1280, height: 720 }]) for (const [name, year] of [['always-sun', warmYear], ['always-moon', coolYear], ['careful', careYear]]) await pol(`garden ${name} ${size.width}`, size, 'en', saveOf(year, 4), async ({ page }) => {
     await page.click('#stayGarden'); await until(page, () => window.advisorsState().screen === 'garden', null, 'garden'); await sleep(2600);
