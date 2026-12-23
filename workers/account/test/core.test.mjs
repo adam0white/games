@@ -667,3 +667,26 @@ test('DELETE group: only this account\'s row, only signed in, JSON from the site
   // Other methods on a group are still refused.
   assert.equal((await call(env, 'group/misc-kit-room', { method: 'PATCH', cookie: a.cookie, body: {} })).status, 405);
 });
+
+// A reset on the page (experiments/you/local-saves.js, kit/account.js refuseEarlierUploads): the version moves on, the
+// save does not, so an upload built before the reset is refused.
+test('POST reset: moves on the versions of this account\'s named groups only and keeps every save', async () => {
+  const env = fakeEnv();
+  const a = await register(env), b = await register(env);
+  for (const { cookie } of [a, b]) { await put(env, cookie, 'lantern', 0, 'zONE'); await put(env, cookie, 'lantern', 1, 'zTWO'); await put(env, cookie, 'vine', 0, 'zVINE'); }
+  const rows = () => env.sqlite.prepare('SELECT account_id, slug, version, updated_at, body, prev_body FROM "groups" ORDER BY rowid').all().map(r => ({ ...r }));
+  const bytes = () => env.sqlite.prepare('SELECT bytes FROM stored WHERE id = 1').get().bytes;
+  const before = rows(), size = bytes(), reset = (cookie, body, opts) => call(env, 'reset', { cookie, body, ...opts });
+  assert.equal((await reset(undefined, { slugs: ['lantern'] })).status, 401);
+  assert.equal((await reset(a.cookie, { slugs: ['lantern'] }, { origin: 'https://evil.example' })).status, 403);
+  for (const slugs of [undefined, [], 'lantern', ['BAD'], [7], Array(MAX_GROUPS + 1).fill('g')]) assert.equal((await reset(a.cookie, { slugs })).status, 400);
+  env.WRITE_LIMIT.allow = false; assert.equal((await reset(a.cookie, { slugs: ['lantern'] })).status, 429); env.WRITE_LIMIT.allow = true;
+  assert.deepEqual(rows(), before);
+  assert.equal((await reset(a.cookie, { slugs: ['lantern', 'nothing-kept'] })).status, 200);
+  assert.deepEqual(rows(), before.map((r, i) => (i === 0 ? { ...r, version: 3 } : r)));
+  assert.equal(bytes(), size);
+  const late = await put(env, a.cookie, 'lantern', 2, 'zLATE');
+  assert.equal(late.status, 409);
+  assert.equal((await late.json()).version, 3);
+  assert.equal((await put(env, a.cookie, 'lantern', 3, 'zNEW')).status, 200);
+});

@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
-import { createAccount, signIn, signOut, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy } from '../experiments/kit/account.js';
+import { createAccount, signIn, signOut, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy, refuseEarlierUploads } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
 import { savedGames, resetGames } from '../experiments/you/local-saves.js';
 import { readdirSync, statSync } from 'node:fs';
@@ -143,6 +143,7 @@ function server() {
     log.push(`${method} ${path}`);
     const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     if (path === 'state') return reply(200, { account: 'abcd0001abcd0001', passkeys: 1, groups: [...groups].map(([slug, g]) => ({ slug, version: g.version, updatedAt: g.at, size: g.body.length })) });
+    if (path === 'reset') { for (const slug of JSON.parse(init.body).slugs) if (groups.has(slug)) groups.set(slug, { ...groups.get(slug), version: groups.get(slug).version + 1 }); return reply(200, { ok: true }); }
     const slug = path.slice('group/'.length), g = groups.get(slug);
     if (method === 'GET') onGet.get(slug)?.();
     if (method === 'GET') return g ? reply(200, { slug, version: g.version, body: g.body }) : reply(404, { version: 0 });
@@ -1276,16 +1277,49 @@ test('1: tutorial progress waits for a choice and a take preserves chosen Lanter
   assert.deepEqual((await syncAccount({ storage: onlySettings, fetch: srv.fetch, sendOnly: true })).waiting, []);
 });
 
-test('2: an already dispatched upload cannot change the account after reset', { todo: 'Needs server-side ordering with reset' }, async () => {
+// As /you/ resets: the server hears of it between the reset marks and the clearing.
+const resetAs = async (device, srv) => resetGames(await savedGames(device), device, { fence: slugs => refuseEarlierUploads(slugs, { storage: device, fetch: srv.fetch }) });
+test('2: an already dispatched upload cannot change the account after reset', async () => {
   const srv = server(), device = signedIn({ 'lantern-night': '3' });
   await sync(device, srv);
   device.setItem('lantern-night', '4');
   const fetch = async (url, init) => {
-    if (init.method === 'PUT') assert.equal(await resetGames(await savedGames(device), device), true);
+    if (init.method === 'PUT') assert.equal(await resetAs(device, srv), true);
     return srv.fetch(url, init);
   };
   await syncAccount({ storage: device, fetch, sendOnly: true });
   assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '3');
+  const look = () => syncAccount({ storage: device, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual((await look()).restorable, ['lantern'], 'the account copy is offered');
+  device.setItem('lantern-night', '1');
+  assert.deepEqual((await look()).choices, ['lantern'], 'a new save asks before it replaces the account copy');
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '3');
+});
+
+test('a reset on one device costs another device nothing: no false "newer saves", and its own progress is still sent', async () => {
+  const srv = server(), a = signedIn({ 'lantern-night': '4' }), b = signedIn();
+  await sync(a, srv); await sync(b, srv);
+  assert.equal(await resetAs(a, srv), true);
+  const quiet = await syncAccount({ storage: b, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual([quiet.waiting, quiet.choices, quiet.failed], [[], [], []]);
+  // B's upload is on its way when A resets again: refused once, sent on the next pass.
+  const c = signedIn({ 'night-vine:save': '{"day":2}' });
+  await sync(c, srv); await sync(b, srv);
+  c.setItem('night-vine:save', '{"day":3}');
+  const fetch = async (url, init) => { if (init.method === 'PUT') assert.equal(await resetAs(b, srv), true); return srv.fetch(url, init); };
+  assert.deepEqual((await syncAccount({ storage: c, fetch, sendOnly: true })).sent, []);
+  assert.deepEqual((await syncAccount({ storage: c, fetch: srv.fetch, sendOnly: true })).sent, ['vine']);
+  assert.equal((await srv.body('vine')).localStorage['night-vine:save'], '{"day":3}');
+});
+
+test('a reset goes on when the account server cannot be told: offline, signed out there, or an older Worker', async () => {
+  for (const fetch of [async () => { throw new TypeError('offline'); }, async () => new Response('{}', { status: 401 }), async () => new Response('{}', { status: 404 })]) {
+    const device = signedIn({ 'lantern-night': '4' });
+    assert.equal(await resetAs(device, { fetch }), true);
+    assert.equal(device.getItem('lantern-night'), null);
+    assert.ok(device.getItem(RECORD) && device.getItem('hub:acct:reset:lantern'));
+  }
+  assert.equal(await refuseEarlierUploads(['lantern'], { storage: new Store(), fetch: () => assert.fail('a guest makes no request') }), false);
 });
 
 test('4: resetting Night Watch protects the existing scene settings group', async () => {

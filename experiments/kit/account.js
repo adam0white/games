@@ -6,7 +6,7 @@
 // sign-in writes. The session cookie is HttpOnly, so the page cannot read it; RECORD is the page's only sign that this
 // browser is signed in. Only /you/ and the root page call this, never a game page.
 import { collectSite, progressOf, fresh, lanternSetting, resetKey, WATCH_SCENE_GROUP } from './move.js';
-import { readDatabase, decode } from './save-export.js';
+import { readDatabase, decode, inTurn } from './save-export.js';
 import { RECORD, MAX_BODY, SITE, UNITY_FILES, TAKE_WINDOW, readRecord, accountGroup, databaseGroup, splitBundle, realSave, hashGroup, plan, mergeSite, keyHashes, encodeBody, decodeBody, describeGroup, takeMark, databaseMismatch, clubCodes, TOOK, disowned } from './account-sync.js';
 import { CLUB_KEY } from './club.js';
 
@@ -19,8 +19,8 @@ export const signedIn = (storage = localStorage) => readRecord(storage.getItem(R
 export const passkeysWork = () => typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'function' && typeof navigator.credentials?.create === 'function';
 
 class ApiError extends Error { constructor(status, body) { super(body?.error || `account server answered ${status}`); this.status = status; this.body = body; } }
-async function api(path, { method = 'GET', body, fetch = globalThis.fetch.bind(globalThis), keepalive = false } = {}) {
-  const init = { method, credentials: 'same-origin', cache: 'no-store' };
+async function api(path, { method = 'GET', body, fetch = globalThis.fetch.bind(globalThis), keepalive = false, signal } = {}) {
+  const init = { method, credentials: 'same-origin', cache: 'no-store', ...(signal ? { signal } : {}) };
   if (method !== 'GET') { init.headers = { 'Content-Type': 'application/json' }; init.body = JSON.stringify(body ?? {}); }
   // keepalive (a send while the page goes away) takes at most 64 KB of bodies in flight; a larger body waits for the next load.
   if (keepalive && (init.body?.length ?? 0) < 60_000) init.keepalive = true;
@@ -108,6 +108,15 @@ export async function deleteAccount({ storage = localStorage } = {}) {
   storage.removeItem(RECORD);
 }
 export async function accountState() { return must('state'); }
+/**
+ * Asks the server to refuse uploads of these games built before now: it moves each game's version on and keeps the save,
+ * so an upload already on its way no longer matches (409). A reset (you/local-saves.js) calls it after its marks are set
+ * and before it clears. Best effort: signed out, offline, too slow or an older Worker (404), the reset goes on without it.
+ */
+export async function refuseEarlierUploads(slugs, { storage = localStorage, fetch } = {}) {
+  if (!signedIn(storage)) return false;
+  try { return (await api('reset', { method: 'POST', body: { slugs }, fetch, signal: AbortSignal.timeout(3000) })).ok; } catch { return false; }
+}
 
 // ---- Writing one group into this browser. ----
 
@@ -134,18 +143,28 @@ export async function groupDatabases(slug) {
 // no version cannot be blocked by a game tab holding it, and the transaction is all or nothing. Deleting the database
 // would be blocked by such a tab and still happen later, when it closes. A copy whose stores this database lacks
 // would need a version change (blocked the same way), so it is refused and this browser's copy stays.
-async function replaceDatabase(name, db) {
+// still() is read inside the transaction, before anything is cleared. A reset sets its mark before its own transaction
+// and compares the records in it, and the browser runs the two in turn, in any tabs: either this sees the mark and
+// writes nothing, or the reset sees other records and clears nothing.
+async function replaceDatabase(name, db, still = () => true) {
   const handle = await request(indexedDB.open(name));
   try {
     const stores = [...handle.objectStoreNames];
     if (Object.keys(db?.stores ?? {}).some(st => !stores.includes(st))) throw new Error(`The save database ${name} has another shape here.`);
     if (!stores.length) return;
-    const tx = handle.transaction(stores, 'readwrite');
-    for (const st of stores) {
-      const os = tx.objectStore(st); os.clear();
-      for (const [key, value] of db?.stores?.[st]?.records ?? []) os.keyPath === null ? os.put(decode(value), decode(key)) : os.put(decode(value));
-    }
-    await finished(tx);
+    const rows = stores.map(st => (db?.stores?.[st]?.records ?? []).map(([key, value]) => [decode(key), decode(value)]));
+    const tx = handle.transaction(stores, 'readwrite'), written = finished(tx);
+    let stopped = null;
+    tx.objectStore(stores[0]).count().onsuccess = () => {
+      try {
+        if (!still()) throw new ApiError(409, { error: 'conflict' });
+        stores.forEach((st, i) => {
+          const os = tx.objectStore(st); os.clear();
+          for (const [key, value] of rows[i]) os.keyPath === null ? os.put(value, key) : os.put(value);
+        });
+      } catch (error) { stopped = error; tx.abort(); }
+    };
+    try { await written; } catch (error) { throw stopped ?? error; }
   } finally { handle.close(); }
 }
 
@@ -161,9 +180,14 @@ export class NotWritten extends Error { constructor(reason) { super(`The account
  * fail (VersionError). A copy that does not fit throws NotWritten before anything is written: the player opens the game
  * here once, then brings the account's copy in.
  * All or nothing: new keys are written before old ones go, and on any failure this browser's copy of the group (keys and
- * databases, as read before) is put back and the error passed on.
+ * databases, as read before) is put back and the error passed on. The exception is a reset of the game that began since
+ * `reset` was read and has cleared the keys: they stay cleared.
  */
-export async function applyGroup(slug, group, storage = localStorage, { replace = true, reset = storage.getItem(resetKey(slug)) } = {}) {
+export function applyGroup(slug, group, storage = localStorage, { replace = true, reset = storage.getItem(resetKey(slug)) } = {}) {
+  return inTurn(() => writeGroup(slug, group, storage, { replace, reset }));
+}
+async function writeGroup(slug, group, storage, { replace, reset }) {
+  const still = () => storage.getItem(resetKey(slug)) === reset;
   const want = own(slug, group);
   const keysBefore = groupKeys(storage, slug);
   for (const [key, value] of Object.entries(keysBefore)) {
@@ -173,23 +197,29 @@ export async function applyGroup(slug, group, storage = localStorage, { replace 
   const names = (await localDatabases()).filter(n => databaseGroup(n) === slug);
   const before = {}; for (const n of names) { const db = await readDatabase(n); if (db) before[n] = db; }
   for (const [name, db] of Object.entries(want.indexedDB)) { const why = databaseMismatch(before[name] ?? null, db); if (why) throw new NotWritten(why); }
-  if (storage.getItem(resetKey(slug)) !== reset) throw new ApiError(409, { error: 'conflict' });
+  if (!still()) throw new ApiError(409, { error: 'conflict' });
+  const written = [];
+  let left = null;
   try {
     for (const [k, v] of Object.entries(want.localStorage)) if (replace || storage.getItem(k) === null) storage.setItem(k, v);
     if (replace) for (const k of Object.keys(keysBefore)) if (!(k in want.localStorage)) storage.removeItem(k);
-    if (replace) for (const [name, db] of Object.entries(want.indexedDB)) await replaceDatabase(name, db);
-    if (replace) for (const name of names) if (!(name in want.indexedDB)) await replaceDatabase(name, { stores: {} });
+    left = canonicalKeys(storage, slug);
+    if (replace) for (const name of new Set([...Object.keys(want.indexedDB), ...names])) { await replaceDatabase(name, want.indexedDB[name] ?? { stores: {} }, still); written.push(name); }
   } catch (error) {
+    // Keys no longer as left here, with a new reset mark: the reset cleared them. A mark alone is a reset still waiting
+    // its turn; it compares the save again before it clears anything.
+    if (!still() && left !== null && canonicalKeys(storage, slug) !== left) throw error;
     try {
       for (const k of Object.keys(groupKeys(storage, slug))) if (!(k in keysBefore)) storage.removeItem(k);
       for (const [k, v] of Object.entries(keysBefore)) if (storage.getItem(k) !== v) storage.setItem(k, v);
     } catch { /* storage refuses even the old values: nothing more can be done here */ }
-    for (const name of names) { try { if (before[name]) await replaceDatabase(name, before[name]); } catch { /* as above */ } }
+    for (const name of written) { try { if (before[name]) await replaceDatabase(name, before[name]); } catch { /* as above */ } }
     throw error;
   }
   return want;
 }
 const groupKeys = (storage, slug) => { const o = {}; for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k !== null && accountGroup(k) === slug) o[k] = storage.getItem(k); } return o; };
+const canonicalKeys = (storage, slug) => JSON.stringify(Object.entries(groupKeys(storage, slug)).sort());
 
 const entries = (slug, group) => Object.entries(group?.localStorage ?? {}).filter(([k, v]) => !fresh(slug, k, v) && !lanternSetting(k)).sort(([a], [b]) => (a < b ? -1 : 1));
 const summary = (slug, group) => { const p = progressOf(entries(slug, group)); const n = Object.values(group?.indexedDB ?? {}).length; return n && p.items !== undefined ? { items: p.items + n } : p; };
@@ -354,6 +384,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
           else if (slug !== SITE) record.groups[slug] = { v, h: emptyHash };
           continue;
         }
+        // Only the version moved on (a reset on another device, refuseEarlierUploads): nothing newer to bring in.
+        if (L?.real && await hashGroup(slug, group) === L.h) { keep(slug, v, L.h, group); continue; }
         if (justSend) { (record.real ??= {})[slug] = v; offer(slug, L, v); continue; }
         if (!(await unchanged(slug, L)) || storage.getItem(resetKey(slug)) !== reset) continue;
         let applied;

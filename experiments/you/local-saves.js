@@ -1,6 +1,6 @@
 import { accountGroup, SITE } from '../kit/account-sync.js';
 import { chosenSetting, collectSite, groupOf, realSave, resetKey, WATCH_SCENE_GROUP } from '../kit/move.js';
-import { decode, emptyDatabase, FORMAT, sameSchema, writeDatabase, writeLocalCopy } from '../kit/save-export.js';
+import { decode, emptyDatabase, FORMAT, inTurn, sameSchema, writeDatabase, writeLocalCopy } from '../kit/save-export.js';
 
 export const ALL = 'pocket-picnic';
 
@@ -185,41 +185,56 @@ export async function restoreGames(groups, storage = localStorage) {
   return { restored, kept };
 }
 
-export async function resetSelectedGames(groups, storage = localStorage) {
+/**
+ * Clears the confirmed games. fence(slugs) (kit/account.js refuseEarlierUploads) runs once, between the reset marks and
+ * the clearing: from the marks on no sync pass sends the old save, and the fence turns away one already on its way. Each
+ * game is compared again after it, so a save written meanwhile is kept.
+ */
+export async function resetSelectedGames(groups, storage = localStorage, { fence = async () => {} } = {}) {
   const current = await savedGames(storage);
   const { ready, skipped } = selectSaves(groups, { reset: true });
-  const reset = [], partial = [];
+  const reset = [], partial = [], marked = [];
   for (const [slug, group] of ready) {
     const here = Object.entries(group.localStorage);
     const mark = crypto.randomUUID();
     // The scene settings already have their own group in existing accounts.
     const marks = (slug === 'watch' ? [slug, WATCH_SCENE_GROUP] : [slug]).map(game => {
       const key = resetKey(game);
-      return [key, storage.getItem(key)];
+      return [key, storage.getItem(key), game];
     });
     const sameLocal = () => JSON.stringify(localEntries(slug, storage)) === JSON.stringify(here);
-    if (JSON.stringify(current.get(slug)) !== JSON.stringify(group) || !sameLocal()) { skipped.push(slug); continue; }
-    let cleared = false;
-    try {
-      // A pending clear must hold off sync, even before its transaction commits.
-      for (const [key] of marks) storage.setItem(key, mark);
-      const unchanged = () => marks.every(([key]) => storage.getItem(key) === mark) && sameLocal();
-      for (const [name, db] of Object.entries(group.indexedDB)) cleared = await emptyDatabase(name, db, unchanged);
-      if ((!cleared && Object.keys(group.indexedDB).length) || !unchanged()) throw new Error('The local save changed.');
-      writeLocalCopy(storage, here, [], { replace: true });
-      reset.push(slug);
-    } catch {
-      if (!cleared) for (const [key, previous] of marks) if (storage.getItem(key) === mark) {
+    const unmark = () => {
+      for (const [key, previous] of marks) if (storage.getItem(key) === mark) {
         if (previous === null) storage.removeItem(key);
         else storage.setItem(key, previous);
       }
+    };
+    if (JSON.stringify(current.get(slug)) !== JSON.stringify(group) || !sameLocal()) { skipped.push(slug); continue; }
+    try {
+      // A pending clear must hold off sync, even before its transaction commits.
+      for (const [key] of marks) storage.setItem(key, mark);
+    } catch { unmark(); skipped.push(slug); continue; }
+    marked.push({ slug, group, here, marks, unmark, unchanged: () => marks.every(([key]) => storage.getItem(key) === mark) && sameLocal() });
+  }
+  if (marked.length) await fence(marked.flatMap(({ marks }) => marks.map(([, , game]) => game))).catch(() => {});
+  for (const { slug, group, here, unmark, unchanged } of marked) {
+    let cleared = false;
+    try {
+      await inTurn(async () => {
+        for (const [name, db] of Object.entries(group.indexedDB)) cleared = await emptyDatabase(name, db, unchanged);
+        if ((!cleared && Object.keys(group.indexedDB).length) || !unchanged()) throw new Error('The local save changed.');
+        writeLocalCopy(storage, here, [], { replace: true });
+      });
+      reset.push(slug);
+    } catch {
+      if (!cleared) unmark();
       (cleared ? partial : skipped).push(slug);
     }
   }
   return { reset, skipped, partial };
 }
 
-export async function resetGames(groups, storage = localStorage) {
-  const { skipped, partial } = await resetSelectedGames(groups, storage);
+export async function resetGames(groups, storage = localStorage, options) {
+  const { skipped, partial } = await resetSelectedGames(groups, storage, options);
   return !skipped.length && !partial.length;
 }
