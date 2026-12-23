@@ -1,41 +1,49 @@
-// Made by pick.mjs from rooms that gen.mjs found and measured. Each room's
-// text carries its own move limit (l) and best count (r). Places 3, 5 and 7 of the Living room and the Kitchen were
-// added later by hand: rooms that cannot be won inside the limit without "Your turn". Do not run pick.mjs again.
+// Most rooms were found by gen.mjs and chosen by pick.mjs. Each room's text carries its own move limit (l) and best count (r).
+// Added later: six rooms that need "Your turn" (places 3, 5 and 7 of the Living room and the Kitchen), and thirteen rooms with one idea
+// each (NEW in check.mjs). The order inside a chapter may change; a room's text and places 1 and 2 may not. Do not run pick.mjs again.
 export const CHAPTERS = [
   [
     '#K.D/Sd*.;b2l5r3h0',
     '.*../*SdD/.*.K;b2l5r3',
+    '...#/.D.S/K..d;b2l9r5',
     '..D*/K#dS;b2l10r6',
+    '.**#/DKS./d.*.;b2l9r5',
     'S.d./.D*./#..*/.*K*;b2l13r9',
-    '*D../*.#./d.../...*/.K.S;b2l12r9',
+    '.K.../*D.../*dS..;b2l11r6',
     '.*.../D.S**/#.#.*/*d#K*;b2l13r10',
+    '*D../*.#./d.../...*/.K.S;b2l12r9',
   ],
   [
     '#S../#**w/.*d./KD#*;b2l9r7',
     '.Dd./K.../**#*/..Sw/.#*.;b2l9r7',
+    '.K.S/Dw../.d##;b2l9r5',
     'w**./SK**/.*d#/.D**;b2l10r8',
     'S#*D./K***d/.***./.w***;b2l13r10',
     '#.*d/.*S*/#KD./..#*/.w.*/###*;b2l14r11',
+    '...*K/D.w.S/.d.*./....*;b2l11r7',
     '*..*S/*w.../D.#.*/.*d*K;b2l17r13',
   ],
   [
     '..#.v#/#.#d.D/..#..#/#.S.../#.w.*./#..K..;b1p2l19r10',
     '...d*/#K.v#/...../Sw..#/**D../.....;b1p1l14r11',
-    '.S.#./#.#K./..*.d/w..D./.....;b1p1l17r13',
-    'K#w..#/**D#v./dS...*/#*..../..*...;b1p1l18r14',
-    '..*.*./..#*K*/S.#d.*/.....*/*w..#./..#..D;b2p3l18r14',
+    '..../..Sw/Dd../...K;b1p1l11r7',
+    '..K./..../#.d./D.wS;b2p1l11r8',
     '*d.*./#..K./S..*./w.#D*/**#*#;b2p1l17r13',
+    '..*.*./..#*K*/S.#d.*/.....*/*w..#./..#..D;b2p3l18r14',
+    'K#w..#/**D#v./dS...*/#*..../..*...;b1p1l18r14',
+    '.S.#./#.#K./..*.d/w..D./.....;b1p1l17r13',
   ],
   [
     '#.##./...#d/..Da./#.Sa#/.A.K.;b2l11r9',
     'd...D./#.KA.#/....../.a##../#..S../##....;b2l18r14',
     '...ad/..A.*/...../#DS.#/.K.a./....w;b2p1l14r11',
-    '....**/.a.K../.aa*.S/..d.##/..AD..;b2l17r13',
+    'A.a#/..../.DKS/...d;b2l13r10',
     '..S.A/*..D./.#..*/..#aw/..Kd.;b2p3l15r12',
-    '.S#../..a../..a.d/..a../...../..DAK;b2l15r12',
+    '#..#../..*.SA/*.*##./**w.Da/d*K..#;b2l21r16',
     '...K./AD.va/#..*./..aSw/.d.a.;b1p3l22r17',
     '..#.##/A##.../.Ka.../#***.#/d.a##./##S..D;b2l25r19',
-    '#..#../..*.SA/*.*##./**w.Da/d*K..#;b2l21r16',
+    '.S#../..a../..a.d/..a../...../..DAK;b2l15r12',
+    '....**/.a.K../.aa*.S/..d.##/..AD..;b2l17r13',
   ],
   [
     '#D#Kw/.gd.#/....g/...../p#..S;b2l21r13',
@@ -45,27 +53,32 @@ export const CHAPTERS = [
     '...g./d.gDw/K.g../..g.*/..pgS;b2p1l19r14',
     '....#./*p.K../*g*#S./*.D.a*/a.A.a./a.#g../#d#.#.;b2l19r15',
     '.v*.d/S.p../Kg.w./g..../..#D#;b1p3l22r17',
+    '..#.D/.KgS./...../.pdw.;b1p1l13r10',
     'K.D../dS.**/#g.../.aap./.g.../***A./.#*..;b2l25r19',
   ],
   [
     '....#/.S..#/KD.d./...../...12;b2l13r10',
     'K..D./.d.S./...22/1#3../.....;b2l15r12',
-    '.S..K./....../...*D./.#.*12/*..*../*.11d./......;b2l17r13',
+    'd.KS/..1./..2./D.3.;b2l12r9',
     '....../....../.*##.D/w....*/#..#.*/.d.1S#/#...K2;b2l17r13',
+    '.S..K./....../...*D./.#.*12/*..*../*.11d./......;b2l17r13',
     '....../..*#../22S.../K..w.#/#...D./d.123.;b2l22r17',
   ],
   [
     '..mm./*#.../*..dD/#.*../..#S#/#..K.;b2l13r10',
     '..#..S/.#..../.a.m.D/.d.K../m...../#.A...;b2l15r12',
+    '...../....D/#Kd.S/m...*/.....;b2l17r13',
     '.K.d./...../Sm.../#aaA./.D.wa;b2l15r10',
-    'm#m.D/...../d.K../#..../w...#/.S...;b3l25r19',
     '*K.../#..*./*..dm/***.S/.D.#.;b2l13r10',
+    'm#m.D/...../d.K../#..../w...#/.S...;b3l25r19',
   ],
   [
     '.S..../....../*..#.w/##..aK/***aD#/...d##/.#A...;b1p3l22r17',
     '#..w../SK..*#/a#.D../v***#A/...d.#/....*#;b1p2l25r19',
-    '#....#/.*K.#A/d...*./.1aa*./*.a.S*/w2D#.#;b1p2l25r19',
+    'p..g./d.S##/..KDA/aa...;b2l21r16',
     '**..d#/K1#3.a/.Ag#w#/..p#2a/..###./..gD.S;b1p2l25r19',
+    '..g../.A.gD/aawdg/KS#p.;b1p1l19r15',
+    '#....#/.*K.#A/d...*./.1aa*./*.a.S*/w2D#.#;b1p2l25r19',
   ],
 ];
 // The daily room for a UTC day is DAILY[(days since DAILY_EPOCH) mod the counted length].

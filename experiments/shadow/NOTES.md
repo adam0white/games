@@ -2,7 +2,7 @@
 
 Unlisted at /shadow/. Puzzle rooms: you walk, your shadow (Shade) is asked to
 copy you, and she decides. Get yourself to the door and her to the dark door
-inside the move limit. No person has played it.
+inside the move limit. One person has played the first five rooms (before 2026-12-23).
 
 ## Rules (all in `sim.js`, pure, runs in Node)
 
@@ -25,7 +25,7 @@ inside the move limit. No person has played it.
   plan, +1 when any step takes her nearer.
 - Things in rooms, one new kind per chapter: lamp light, her plan, lamp
   switches (yours), gates opened from her plate, a lighthouse beam that moves
-  each turn, mirrors that flip her left and right.
+  each turn, mirrors that flip her left and right. The Bedroom goes in smaller steps (below).
 - Stars: got out; within best+1 moves (on screen "moves star"); Shade is happy (plans done, trust not
   lower than at the start). Stars add up over tries. A star that cannot be won
   is never shown: room 1 has two (`h0`).
@@ -49,12 +49,89 @@ folder is gone. Never run `pick.mjs` again: it would drop the rooms below and
 move the pinned lists.
 
 Six rooms were added by hand, at places 3, 5 and 7 of the Living room and the
-Kitchen (49 now). None can be won inside its limit without "Your turn"; before
+Kitchen (49 then). None can be won inside its limit without "Your turn"; before
 them no room in those two chapters needed it. Ideas: her plan first, then
 she trusts you through light; stand still and let her go; two plans on two sides
 of a lamp; she opens and shuts your gate on her way; a slanting fence, plate
 twice; both plans, then into light together. 4.3 has the tip. After the first
 way out of each she says "You waited for me."
+
+### Thirteen rooms and a new order, 2026-12-23 (62 rooms: 9 8 8 10 9 6 6 6)
+
+Why: the first person to play stopped at the fifth room of the Bedroom. Measured with bots, that room was the step: the only one
+of the first six that a player who knows only light cannot win, and its star way has two pushes, so it ends in a sulk.
+
+`newcomer` in `bots.js` is a careful first player: sees what one press does, plans as if a no were free and her patience had no
+end, presses something else one time in ten, and half the time does not dare a press that costs trust. A lost room costs
+one try and the last move is taken back. It is a guess at a person, not fitted to one. Plays of 100 with at most one lost try:
+
+| | rooms, in order |
+| --- | --- |
+| Bedroom before | 75 99 93 88 **38** 65 |
+| Bedroom now | 75 99 100 93 96 88 99 65 **38** |
+| Hallway now | 100 100 99 99 100 97 92 42 |
+
+The check asserts 60 or more for the first eight rooms and that each asks for at most one idea more than those before it; the old
+order fails the first of these. The old fifth room is the last of the Bedroom: three solved rooms open the Hallway, so nobody has to
+win it. The last room of the Hallway is a step of the same size, for the same reason at the end.
+
+The first two chapters as a player meets them, of the six first presses. "Lost at" is the earliest and the median move that loses the
+room when the buttons that cost trust are never pressed and the rest is random. A dash: the room uses only what was needed before.
+
+| Room | First presses that lose | that cost a ♥ | Lost at, first/median | Needed for the first time |
+| --- | ---: | ---: | --- | --- |
+| 1.1 | 0 | 0 | 2/4 | no |
+| 1.2 | 0 | 3 | 2/4 | a block stops you (star) |
+| 1.3 new | 0 | 0 | 2/6 | a block stops her |
+| 1.4 | 0 | 1 | 5/6 | - |
+| 1.5 new | 0 | 2 | 4/6 | - (one no, alone) |
+| 1.6 | 0 | 0 | 5/6 | - |
+| 1.7 new | 0 | 0 | 4/7 | sulk (star) |
+| 1.8 | 0 | 1 | 4/5 | - |
+| 1.9 | 0 | 1 | 5/6 | - |
+| 2.1 | 0 | 1 | 4/5 | moth |
+| 2.2 | 1 | 1 | 3/5 | into light at ♥♥♥ |
+| 2.3 new | 0 | 0 | 3/6 | "Your turn" |
+| 2.4 | 1 | 0 | 1/3 | - |
+| 2.5 | 0 | 0 | 3/5 | - |
+| 2.6 | 3 | 3 | 3/5 | - |
+| 2.7 new | 0 | 0 | 2/5 | - (a no on purpose, then the moth) |
+| 2.8 | 1 | 1 | 7/8 | - |
+
+So 1.4, 1.5, 1.6 and 1.8 add nothing new: 1.5 gives the no of room 1 a room of its own. The bot has no memory: whether 1.5 and 1.7 prepare a person
+for 1.9 is not measured.
+
+`IDEAS` and `without` in `bots.js` find the shortest way out that never does one thing. Each new room has no way out inside its
+limit without its idea (`NEW` in `check.mjs`, by id; 1.5 and 1.7 only lose the moves star). Known-bad old rooms fail the same test.
+Places are the new ones.
+
+| Room | Id | Idea |
+| --- | --- | --- |
+| 1.3 | 1f2v8ob | A block stops her while you walk: that is how you two get apart |
+| 1.5 | 1m4dfs1 | One no holds her where you want her (star) |
+| 1.7 | 1e2c03q | She sulks on her door and stays there while you walk on (star) |
+| 2.3 | 9z5j7b | "Your turn", in four moves |
+| 2.7 | 12anqo9 | Lose a heart on purpose; her moth gives it back |
+| 3.3 | jwymmh | She goes to her moth by herself while you walk your way |
+| 3.4 | 1ytduug | The same, but first you must bring her out of line |
+| 4.4 | 1n52wjf | Turn the lamp on over her: she jumps to where she has to be |
+| 5.8 | 65rxd1 | You cannot send her to the plate; she wanders over it and opens your gate |
+| 6.3 | 1oe9fdd | The beam pushes her along |
+| 7.3 | 1pnca28 | Trade places: each starts beside the other one's door |
+| 8.3 | yp8ljd | She opens your gate from the plate, then your lamp makes her jump |
+| 8.5 | 4nr79p | Make her sulk: now she does only what she wants, and that opens the gate |
+
+Found by random search and hill climbing for one needed idea, then every wall, light and block that changed nothing was taken out
+(not in 1.5 and 7.3, where some keep a shorter way shut or show the idea), and chosen by hand. All have a happy star inside the limit.
+The other rooms keep their text and chapter. After the first two places the Stairs, Porch, Mirror and Attic go roughly from easy to hard by the
+same bot, and in the Living room `ktpw82` and `f8etwb` changed places (now 4.6 and 4.9) and `1xljkbi` went last (4.10). The later chapters are not even: the newcomer loses 0 to 12
+tries (12 is its end) from one room to the next.
+
+Tried without a result: a room that needs Wait (bumping a wall does the same), a sulk that only the moth of the Hallway
+ends, a no and a mirror in one room.
+
+An old save keeps what it had: rooms count by id and none left its chapter, so every open chapter stays open. The new rooms are
+simply unsolved, and Play goes to the first of them. The check pins the 49 old ids to their chapters and places 1 and 2.
 
 Saves are keyed by a hash of the room's text, never by position. The daily is
 `DAILY[(days since 2026-12-22) mod counted length]` on the UTC day; add
@@ -62,22 +139,22 @@ dailies only at the end with a step in `DAILY_STEPS` (AGENTS.md).
 
 ## Gate (`node experiments/shadow/check.mjs`, Node 26.12.0)
 
-| Player | Rooms won of 49 |
+| Player | Rooms won of 62 |
 | --- | ---: |
-| Careful (knows her) | 49 (100%) |
-| Blind (treats her as a plain shadow) | 2 (4%), both in the Bedroom |
-| Careless (100 random runs a room) | 0 of 4,900 |
-| Knows only light (reported, not asserted) | 16 (33%); by chapter 5/6 1/6 0/6 2/9 1/8 4/5 2/5 2/4 |
+| Careful (knows her) | 62 (100%) |
+| Blind (treats her as a plain shadow) | 3 (5%), all in the Bedroom |
+| Careless (100 random runs a room) | 0 of 6,200 |
+| Knows only light (reported, not asserted) | 21 (34%); by chapter 8/9 1/8 0/8 2/10 1/9 4/6 3/6 2/6 |
 
-Her own decisions on the careful path, by third of a room: 17%, 20%, 30%. The
-Porch falls to a player who knows only light in 4 of 5 rooms: too easy there.
+Her own decisions on the careful path, by third of a room: 19%, 20%, 26%. The
+Porch falls to a player who knows only light in 4 of 6 rooms: too easy there.
 Careful = shortest way out under the real rules; blind = plans for a shadow that
 always copies, a step at a time; careless = any button. The check also proves every third
 star, every daily and every walk room, and that Hint and the
 "room is lost" warning are right at every step of every best path. It also
 checks the warning against an unbounded search in random play, the logic in
 `play.js` (hint, end card, pushes, save merge, builder), the walk (below), and
-runs `page-check.mjs`: the real `main.js` on a stand-in browser. About 45
+runs `page-check.mjs`: the real `main.js` on a stand-in browser. About 55
 seconds of processor time; `CHECK_ALL=1` plays 60 walks a player, not 16.
 The blind row holds by construction: `pick.mjs` drops rooms a blind solver wins.
 The bots play a room without undo, hints or the preview; a person has all three,
@@ -95,23 +172,23 @@ mirror, a push, her own way, a jump from light, or both doors) and the square
 glows. Free. Second press: the button, and the moves star is gone for the run.
 A move, Undo or Restart clears it. Of two ways just as short Hint takes the one
 that keeps her happy. From the Stairs on the first thing is 2 moves away
-(median); in 8 of 37 rooms it is the next move, so there "where" gives it away.
+(median); in 11 of 45 rooms it is the next move, so there "where" gives it away.
 
 ## Shade's diary (`diary.js`, `pages.js`, words `page0` to `page7`, `pageEnd`)
 
-44 of 49 rooms have a paper on one floor square; only Shade picks it up, and it
+52 of 62 rooms have a paper on one floor square; only Shade picks it up, and it
 counts when both get out in that run (a way out with it costs 2 to 5 moves
 more). The nth paper found in a chapter is that chapter's page n, whichever
-room it was in, so the story reads in order. All 44 open the last page and one
+room it was in, so the story reads in order. All 52 open the last page and one
 medal. No stars, no hats. The story: she hints at a secret plan; it is a small
 soft night sky of moths and gems, so that you can turn off the lamp.
 `build-pages.mjs` chooses squares and keeps those already chosen: run it after
 adding rooms, then add words in both languages. The check proves: plain floor,
 not on the way that keeps her happy, never on Hint's way, not by luck (1 of
-8,800 random runs), as many words as papers.
-Rooms without a good square: 1.1 1.3 2.1 2.4 2.6.
+10,400 random runs), as many words as papers.
+No paper: 1.3 1.5 1.7 2.3 (one new thing each, on purpose); no good square: 1.1 1.4 2.1 2.5 2.8 3.4.
 Room 1.2 has a paper but opens with the tip about light, so its end card is silent
-about a page left behind until the player has been told what a page is (room 1.4,
+about a page left behind until the player has been told what a page is (the next room with a paper, 1.6,
 a tap on the paper button, or 1.2 again). All Attic rooms have a lamp, so no page
 may say there is none; the check reads the pages of each chapter for that.
 
@@ -220,13 +297,14 @@ The repairs of 2026-12-22 (round 2), Hint in two steps, the walk, the
 diary, the six rooms and the colours ran only on a stub page and a stub renderer
 in Node, not in a browser: the faded doors, the ring under the child, the bump,
 the door moment, the beam dots, the bulb marks and the new layout are unseen.
-Not done: a person playing; sound heard; a real phone; WebKit; the Turkish
+Seen on 2026-12-23 in Chromium at 360 by 640: the start of the new rooms 1.3, 1.7, 4.4, 5.8, 7.3 and 8.5 (whole room and all buttons on screen);
+the other new rooms, and playing them, not seen. The scripts that searched for the new rooms were not kept.
+Not done: a person playing past the first five rooms, or in the new order; sound heard; a real phone; WebKit; the Turkish
 text read by a native speaker; the room builder beyond loading (no scripted
 run); the glow of Hint, the door screen of the walk, the paper and the diary seen by anyone; `phone.mjs shadow` (left to hosted CI, the Mac was
 overloaded). The lab Worker needs a deploy from `lab/` before plays record.
 
-Known weak spots: rooms are machine-made and can feel samey; the Attic has
-4 rooms; with "show what she will do" on, the next step is given away and the
+Known weak spots: rooms are machine-made and can feel samey; the new order was measured on bots only; with "show what she will do" on, the next step is given away and the
 puzzle is in the two or three steps after it; the walk is tuned on bots only.
 
 The Human Framework bundle shared with The Substitute is `../kit/people/`

@@ -25,6 +25,27 @@ export function isLost(room, st, budget, cap = 12000) {
   const out = wayOut(room, st, budget, cap);
   return out.path ? false : out.capped ? null : true;
 }
+// Would this move cost trust? Only when she says no to the light and still has a heart to lose.
+export const costs = (room, st, act) => st.bond > 0 && !!step({ ...room, limit: 0 }, { ...st, last: undefined }, act).last.pushed;
+// A lost room: how many moves to take back until there is a way out again, and what went wrong with the first of them.
+// { n, at, why, need, left }. at: the number of that move. need: the shortest way out from there, when there is one with more moves.
+export function takeBack(g, cap = 12000) {
+  const { room, trail } = g;
+  let n = 1;
+  while (n < trail.length - 1 && isLost(room, trail[trail.length - 1 - n], movesLeft(g, trail[trail.length - 1 - n]), cap) === true) n++;
+  const st = trail[trail.length - n], was = trail[trail.length - 1 - n];
+  return { n, at: st.t, ...blame(room, was, st, movesLeft(g, st)) };
+}
+function blame(room, was, st, left) {
+  const { action, asked, pushed } = st.last, say = why => ({ why });
+  if (pushed && st.bond < was.bond) return say(st.bond ? 'Push' : 'Sulk');
+  if (action === 'wish' && asked !== 'wish') return say('Own');
+  if (action === 'shade') return say('Flee');
+  if (st.lamps !== was.lamps) return say('Lamp');
+  if (st.gate !== was.gate) return say('Gate');
+  const { path, capped } = solve(room, { ...st, out: undefined, last: undefined }, step, 20000);
+  return path ? { why: 'Long', need: path.length, left } : say(capped ? 'Far' : 'Apart');
+}
 export const pushes = trail => trail.filter(s => s.last?.pushed).length;   // from the trail, so Undo takes a push back
 // The end card belongs to one game and one last move. Undo, Restart or a new room since then: no card.
 export const mayEnd = (now, g, st, ended = false) => !!now && now === g && g.trail.at(-1) === st && (!!st.out || ended);

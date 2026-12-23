@@ -1,4 +1,4 @@
-// Three ways to play a room, for the gate in check.mjs and the generator.
+// Ways to play a room, for the gate in check.mjs and the generator.
 import { mulberry32 } from '../kit/seed.js';
 import { ACTS, GO, WAIT, lit, start, step, blindStep, solve, code } from './sim.js';
 import { newWalk, offer, enter, burn, settle, way, canUndo, canHint, choices, sit, RULES } from './walk.js';
@@ -50,6 +50,43 @@ export function careless(room, seed) {
   let st = start(room);
   while (!st.out) { st = step(room, st, ACTS[rand() * ACTS.length | 0]); if (!room.limit && st.t > 200) break; }
   return { won: st.out === 'won', moves: st.t, st };
+}
+
+// A careful newcomer: sees what one press does (the preview), but plans as if a no were free and her patience had no end. One press in ten
+// is another one, and half the time the player does not dare a press that costs trust. A lost room is a slip: the last move is taken back.
+const naive = (room, st, act) => { const nx = step(room, st, act); nx.bond = Math.max(nx.bond, st.bond); if (nx.pat < 4) nx.pat = st.pat; return nx; };
+export function newcomer(room, seed, { slip = .1, shy = .5, most = 12 } = {}) {
+  const rand = mulberry32(seed), free = { ...room, limit: 0, cache: room.cache }, { plan, dead } = room.newcomer ??= { plan: new Map(), dead: new Map() }, trail = [start(room)];
+  const ask = (map, key, work) => { if (!map.has(key)) map.set(key, work()); return map.get(key); };
+  for (let lost = 0, n = 0; lost < most && n < 400; n++) {
+    const st = { ...trail.at(-1), last: undefined }, c = code(room, st), costs = a => st.bond > 0 && step(free, st, a).last.pushed;
+    let act = ask(plan, c, () => solve(free, st, naive, 30000).path?.[0]);
+    if (act === undefined || rand() < slip || (costs(act) && rand() < shy)) { const calm = ACTS.filter(a => a !== WAIT && !costs(a)); act = calm[rand() * calm.length | 0] ?? WAIT; }
+    const nx = step(room, st, act);
+    if (nx.out === 'won') return lost;
+    if (nx.out || ask(dead, code(room, nx) + '/' + nx.t, () => !solve(room, { ...nx, last: undefined }, step, 60000, null, room.limit - nx.t).path)) lost++; else trail.push(nx);
+  }
+  return most;
+}
+
+// What can happen in one move. A room needs an idea when no way out inside its limit does without it.
+export const IDEAS = {
+  no: (a, b) => b.last.pushed && a.bond > 0,                                        // she says no to the light and a heart goes
+  youStop: (a, b, act) => act < 4 && !b.last.kidMoved && b.s !== a.s,                // a block stops you, she walks
+  sheStops: (a, b, act) => act < 4 && b.last.kidMoved && b.last.asked === 'stay' && b.s === a.s,
+  turn: (a, b, act) => act === GO && b.last.action === 'wish',
+  own: (a, b, act) => act !== GO && b.last.action === 'wish' && !b.last.pushed,      // she wanders to her plan
+  flee: (a, b) => b.last.action === 'shade', plan: (a, b) => b.done !== a.done, sulk: (a, b) => b.bond === 0,
+  lamp: (a, b) => b.lamps !== a.lamps, gate: (a, b) => b.gate !== a.gate, mirror: (a, b) => b.mir !== a.mir,
+};
+// The shortest way out that never does it, 0 when there is none inside the limit.
+export function without(room, idea) {
+  const free = { ...room, limit: 0, cache: room.cache }, seen = new Set([code(room, start(room))]);
+  let row = [start(room)];
+  for (let n = 1; n <= room.limit; n++) { const next = []; for (const st of row) for (const act of ACTS) {
+    const nx = step(free, st, act), c = code(room, nx); if (IDEAS[idea](st, nx, act) || seen.has(c)) continue;
+    if (nx.out) return n; seen.add(c); next.push(nx); } row = next; }
+  return 0;
 }
 
 // How much of the room is a trap: the share of reachable states with no way out.

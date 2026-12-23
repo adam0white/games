@@ -4,7 +4,7 @@ import { ask, version } from '../kit/people/hf.js';
 import { briefing, situations, keyOf, pack, answer } from './people.js';
 import { HF, TABLE } from './answers.js';
 import { parse, start, step, run, solve, stars, happy, code, GO, WAIT, E, S, W } from './sim.js';
-import { careful, blind, careless, walker, lightOnly, noTurn } from './bots.js';
+import { careful, blind, careless, walker, lightOnly, noTurn, newcomer, without, IDEAS } from './bots.js';
 import { RULES, newWalk, door, offer, enter, burn, settle, way, rescue, canUndo, canHint, canSit, sit, pays, choices, packWalk, openWalk } from './walk.js';
 import { BEST } from './best.js';
 import { CHAPTERS, DAILY, DAILY_STEPS, WALK } from './rooms.js';
@@ -62,6 +62,64 @@ function comes(room, from, path, goal) {
     a = b;
   }
   return a.out === 'won' && goal.kind === 'doors' && goal.cells[0] === a.k && goal.cells[1] === a.s;
+}
+
+// The house as it was on 2026-12-22, room ids by chapter. Doors open and "next room" goes by the rooms solved in a chapter, so an old save
+// keeps every open door as long as a room stays in its chapter. Places 1 and 2 carry lessons and stay too.
+const idOf = text => fnv1a(text).toString(36);
+const FIRST = [
+  '1rumhn6 1jkw1v2 1r66605 i8hnpv gocvrz pifo0p',
+  'jhaodl 1ddjuej rbzg0c vl0e9m 7p10g5 1njz6zp',
+  'emeusf iesbio dpc3qg e1t0qr 18ivrj7 h7mqmk',
+  '7phsrk 188cnb0 1tfle3t 1xljkbi 1hgiynt f8etwb sjt3da 18jwwu2 ktpw82',
+  '1s8t3z2 106snmk pzf7n x9y8k9 jgrv2m 1ce5l2z xww60z 17w9xas',
+  '6rvx0e 1xgop6a 14i68z6 wm7ek ke1bf5',
+  'ub1srb 1h27u73 esjlkm 1e7hf21 b1r22u',
+  '11izk1x 1ykzhxg 4zgpyu qw30id',
+].map(x => x.split(' '));
+const byId = new Map(CHAPTERS.flat().map(t => [idOf(t), t])), old = (c, i) => byId.get(FIRST[c][i]);
+const moved = house => FIRST.some((list, c) => { const now = house[c].map(idOf); return list.some(id => !now.includes(id)) || now[0] !== list[0] || now[1] !== list[1]; });
+assert.ok(!moved(CHAPTERS));
+assert.ok(moved(CHAPTERS.map((l, c) => (c ? l : l.slice(0, -1))))); assert.ok(moved([CHAPTERS[1], CHAPTERS[0], ...CHAPTERS.slice(2)])); assert.ok(moved(CHAPTERS.map(l => [l[1], l[0], ...l.slice(2)])));      // known bad
+
+// The thirteen rooms added on 2026-12-23, by id: what the room cannot be won without. star: the moves star cannot.
+const NEW = {
+  '1f2v8ob': { gentle: 1, door: ['sheStops'] },      // a block stops her, you walk
+  '1m4dfs1': { gentle: 1, star: ['no'] },      // her no holds her where you want her
+  '1e2c03q': { gentle: 1, star: ['sulk'] },      // she sulks on her door and stays there
+  '9z5j7b': { gentle: 1, door: ['turn', 'plan'] },      // Your turn
+  '12anqo9': { door: ['no', 'plan'] },      // lose a heart on purpose, the moth gives it back
+  'jwymmh': { door: ['own', 'plan'] },      // you walk one way while she goes hers
+  '1ytduug': { door: ['own', 'plan', 'sheStops'] },      // you move her off, she comes back by herself while you walk on
+  '1n52wjf': { door: ['lamp', 'flee'] },      // turn the lamp on over her and she jumps
+  '65rxd1': { door: ['own', 'gate'] },      // let her wander over the plate to open your gate
+  '1oe9fdd': { door: ['flee'] },      // the beam pushes her along
+  '1pnca28': { door: ['mirror'] },      // trade places
+  'yp8ljd': { door: ['lamp', 'flee', 'gate'] },      // her plate opens your gate, then your lamp makes her jump
+  '4nr79p': { door: ['no', 'sulk', 'own', 'gate', 'lamp'] },      // make her sulk, then she does only what she wants, and that opens the gate
+};
+{
+  const holds = (text, { door = [], star = [] }) => { const room = parse(text); return door.every(x => !without(room, x)) && star.every(x => { const n = without(room, x); return !n || n > room.par; }); };
+  for (const [id, needs] of Object.entries(NEW)) {
+    const text = byId.get(id); assert.ok(text, 'no room ' + id); assert.ok(holds(text, needs), 'the idea is not needed in ' + text);
+    for (const x of [...needs.door || [], ...needs.star || []]) assert.ok(x in IDEAS);
+    if (needs.gentle) assert.ok(!(id in PAGES), 'a room that teaches one thing has a paper too: ' + text);
+    else { const room = parse(text); assert.ok(!blind(room).won, text); assert.ok(!lightOnly(room).won || needs.door.includes('mirror'), text); }
+  }
+  assert.ok(!holds(old(0, 4), { door: ['no'] })); assert.ok(!holds(old(6, 2), { door: ['mirror'] })); assert.ok(!holds(old(2, 2), { door: ['own'] }));      // known bad: rooms that have another way
+  // Trade places: each of the two starts beside the other one's door.
+  const swap = text => { const r = parse(text), near = (a, b) => Math.abs(a % r.w - b % r.w) + Math.abs((a / r.w | 0) - (b / r.w | 0)) === 1; return near(r.kid, r.sdoor) && near(r.shade, r.door); };
+  assert.ok(swap(CHAPTERS[6][2])); assert.ok(!swap(old(6, 2)));
+}
+
+// The first eight rooms: a careful newcomer is out after at most one lost move in 6 of 10 plays. In the order before this the fifth was not.
+{
+  const quick = text => { const room = parse(text); let n = 0; for (let seed = 1; seed <= 100; seed++) n += newcomer(room, seed) < 2; return n; };
+  const rows = CHAPTERS.slice(0, 2).map(list => list.map(quick));
+  console.log('A careful newcomer loses the way at most once, per 100 plays, Bedroom:', rows[0].join(' '), 'Hallway:', rows[1].join(' '));
+  const ladder = list => list.slice(0, 8).every(x => x >= 60); assert.ok(ladder(rows[0])); assert.ok(!ladder(FIRST[0].map((_, i) => quick(old(0, i)))));
+  // Each of them asks for at most one idea more than the rooms before it.
+  const met = new Set(); for (const text of CHAPTERS[0].slice(0, 8)) { const room = parse(text), fresh = Object.keys(IDEAS).filter(x => { const n = without(room, x); return !met.has(x) && (!n || n > room.par); }); assert.ok(fresh.length <= 1, text + ' ' + fresh); fresh.forEach(x => met.add(x)); }
 }
 
 // 3. The gate, on every room of the house.
@@ -123,7 +181,7 @@ console.log('Knows only the light rules, rooms won by chapter:', CHAPTERS.map(li
 {
   const need = list => { const out = { star: 0, door: 0 }; for (const text of list) { const room = parse(text), { path, capped } = noTurn(room); assert.ok(!capped, text);
     if (!path || path.length > room.par) out.star++; if (!path || path.length > room.limit) out.door++; } return out; };
-  const added = [3, 4].map(c => [2, 4, 6].map(i => CHAPTERS[c][i])), all = [3, 4].map(c => need(CHAPTERS[c])), before = [3, 4].map((c, k) => need(CHAPTERS[c].filter(t => !added[k].includes(t))));
+  const added = [3, 4].map(c => [2, 4, 6].map(i => old(c, i))), all = [3, 4].map(c => need(CHAPTERS[c])), before = [3, 4].map((c, k) => need(CHAPTERS[c].filter(t => !added[k].includes(t))));
   const enough = ([living, kitchen]) => living.star >= 3 && living.door >= 2 && kitchen.star >= 3;
   console.log('Rooms that need "Your turn" (for the star / to get out), Living room and Kitchen:', all.map(x => `${x.star}/${x.door}`).join(', '), 'before the six rooms:', before.map(x => `${x.star}/${x.door}`).join(', '));
   assert.ok(enough(all)); assert.ok(!enough(before));      // known bad: the house without them
@@ -137,7 +195,7 @@ console.log('Knows only the light rules, rooms won by chapter:', CHAPTERS.map(li
 
 // Shade's diary: where the papers lie, and the words on them.
 {
-  const idOf = text => fnv1a(text).toString(36), house = new Map(CHAPTERS.flat().map(t => [idOf(t), t])), lists = CHAPTERS.map(l => l.map(t => ({ id: idOf(t) })));
+  const house = new Map(CHAPTERS.flat().map(t => [idOf(t), t])), lists = CHAPTERS.map(l => l.map(t => ({ id: idOf(t) })));
   let runs = 0, luck = 0, worst = 0;
   const byLuck = (room, cell) => { let got = 0; for (let seed = 1; seed <= 200; seed++) { const rand = mulberry32(seed), t = [start(room)]; while (!t.at(-1).out) t.push(step(room, { ...t.at(-1), last: undefined }, rand() * 6 | 0)); got += t.at(-1).out === 'won' && hasPage(t, cell); } return got; };
   assert.ok(byLuck(parse('KS/Dd;b2l9'), 1) >= 2);      // known bad: a small room
@@ -156,9 +214,9 @@ console.log('Knows only the light rules, rooms won by chapter:', CHAPTERS.map(li
   // Known bad: a plain floor square that her best way crosses anyway.
   { let tried = 0; for (const text of house.values()) { const room = parse(text), h = solve(room, start(room), step, 80000, s => happy(room, s)).path; for (const { s } of h ? run(room, h).trail : []) if (room.g[s] === '.') { assert.equal(pageFault(room, s), 'on the way that keeps her happy'); tried++; break; } } assert.ok(tried > 20); }
   const count = shelf(lists, {}), sum = count.reduce((n, s) => n + s.all, 0);
-  assert.equal(sum, Object.keys(PAGES).length); assert.ok(sum >= 38);
+  assert.equal(sum, Object.keys(PAGES).length); assert.ok(sum >= 46);
   for (const l of ['en', 'tr']) {
-    const words = count.map((_, c) => tables[l]['page' + c]); assert.deepEqual(words.map(w => w.length), count.map(s => s.all), 'papers and words do not match in ' + l);
+    const words = count.map((_, c) => tables[l]['page' + c]); assert.deepEqual(words.map(w => w.length), count.map(s => s.all), `words.js ${l}: page0 to page7 need ${count.map(x => x.all)} lines, one for each paper in pages.js, and have ${words.map(w => w.length)}`);
     const all = [...words.flat(), ...tables[l].pageEnd]; assert.equal(new Set(all).size, all.length); for (const w of all) assert.ok(w.length <= 135, w);
   }
   // A page never says a thing about its chapter's rooms that they deny. "No lamp" needs rooms without lamp light, a button or a light that is always on.
@@ -195,7 +253,7 @@ for (let d = 0; d < 400; d++) assert.ok(DAILY.includes(dailyText(new Date(Date.U
 // moves was silent in three of them, so those get more runs, and silent counts the states it would miss.
 let lostStates = 0, silent = 0;
 CHAPTERS.forEach((list, c) => list.forEach((text, i) => {
-  const room = parse(text), seeds = ['5/3', '5/4', '7/3'].includes(`${c}/${i}`) ? 4 : 1;
+  const room = parse(text), seeds = [old(5, 3), old(5, 4), old(7, 3)].includes(text) ? 4 : 1;
   for (let seed = 1; seed <= seeds; seed++) {
     const rand = mulberry32(seed);
     for (let s = start(room); !s.out; s = step(room, s, rand() * 6 | 0)) {
