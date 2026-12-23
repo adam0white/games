@@ -1214,15 +1214,20 @@ export const pageRuns = {
       await page.setViewportSize({ width: 360, height: 660 });
       await page.goto(`${base}/?who=friend&lang=${lang}`);
       await page.waitForSelector('#also a');
-      const row = await page.$eval('#also', el => {
+      // The row as it is (two games fit without sliding), then with more games than fit, which must slide to the last one.
+      for (const more of [0, 4]) {
+      const row = await page.$eval('#also', (el, more) => {
+        for (let i = 0; i < more; i++) el.append(el.lastElementChild.cloneNode(true));
+        const wide = el.scrollWidth > el.clientWidth;
         const links = [...el.querySelectorAll('a')].map(a => a.getBoundingClientRect());
         const tab = document.querySelector('#rooms').getBoundingClientRect();
         el.scrollLeft = el.scrollWidth;
         return { height: el.offsetHeight, oneRow: links.every(r => r.top === links[0].top && r.height >= 44 && r.width >= 44),
           lastReachable: el.lastElementChild.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1,
-          slides: el.scrollLeft > 0, fits: el.getBoundingClientRect().bottom <= tab.top && document.documentElement.scrollHeight <= innerHeight };
-      });
-      assert.deepEqual(row, { height: 44, oneRow: true, lastReachable: true, slides: true, fits: true }, `With a friend at 360 by 660, ${lang}`);
+          slides: el.scrollLeft > 0 === wide && (wide || !more), fits: el.getBoundingClientRect().bottom <= tab.top && document.documentElement.scrollHeight <= innerHeight };
+      }, more);
+      assert.deepEqual(row, { height: 44, oneRow: true, lastReachable: true, slides: true, fits: true }, `With a friend at 360 by 660, ${lang}, ${more} more games`);
+      }
     }
   },
   // The four rooms (owner, 2026-12-16): one bar at the top, one along the bottom, and each room on one screen that does not

@@ -425,7 +425,7 @@ function draw() {
   room.draw(); drawViews();
   if (view === 'tonight') keepView();
   soundSaved(); batch(() => {
-    stickers = new Set(stickerGames(store, SMALL, pocketProgress()).map(({ slug }) => slug));
+    stickers = new Set(stickerGames(store, all, pocketProgress()).map(({ slug }) => slug));
     drawTonight(); drawDeck();
   }); drawSound(); startLive();
   let back = null;
