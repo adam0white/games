@@ -336,6 +336,7 @@ function ending() {
   cue('won');
   text('eyebrow', t('season'));
   text('title', t(again ? 'endingAgain' : 'ending'));
+  $('team').className = set.get('motion') === 'full' ? 'lively' : '';
   $('team').replaceChildren(...squad.map((_, id) => {
     const i = el('i', '');
     i.style.setProperty('--hair', hair[id]);
