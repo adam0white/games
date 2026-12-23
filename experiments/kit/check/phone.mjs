@@ -3916,7 +3916,9 @@ const GAMES = {
         const h = await page.evaluate(() => {
           const d = document.querySelector('.screen.on > div'), row = d.querySelector(':scope > p:has(> .back)'), cue = () => (row ? getComputedStyle(row, '::before').content : 'none'), scrolls = d.scrollHeight > d.clientHeight + 1;
           const top = { fits: d.classList.contains('fits'), below: d.classList.contains('below'), cue: cue() }; d.scrollTop = d.scrollHeight;
-          return new Promise(done => setTimeout(() => done({ id: d.parentElement.id, scrolls, top, end: { below: d.classList.contains('below'), cue: cue() } }), 200));
+          // A scroll event clears the cue. A fixed 200 ms read failed once on WebKit in CI (2026-12-22), so wait for it, up to 3 s.
+          const read = () => ({ id: d.parentElement.id, scrolls, top, end: { below: d.classList.contains('below'), cue: cue(), left: d.scrollHeight - d.scrollTop - d.clientHeight } }), t0 = performance.now();
+          return new Promise(done => { const look = () => { const r = read(), waited = performance.now() - t0; if (waited >= 200 && (!r.end.below || waited > 3000)) done(r); else setTimeout(look, 50); }; look(); });
         });
         const label = `${h.id} ${width}x${height}`;
         if (h.scrolls) assert.ok(!h.top.fits && h.top.below && /More below/.test(h.top.cue) && !h.end.below && !/More below/.test(h.end.cue), `${label}: it scrolls and says so until its end (${JSON.stringify(h)})`);
