@@ -171,11 +171,11 @@ function stopEnd() { clearTimeout(ending); ending = 0; }
 addEventListener('pagehide', () => { if (ending) finish(game, cur()); });      // a win is saved even when the page closes in that second
 function begin(g) {
   stopEnd(); game = { trail: [start(g.room)], hinted: false, undos: 0, look: 0, ...g };
-  // A paper of her diary, unless it was found before. Until one is found, a room explains it when it has no other tip, or its own tip is known.
+  // A paper of her diary, unless it was found before. One room explains it, once ever: the first with no tip of its own, or whose own tip is known. A tap on the paper asks again.
   game.page = game.mode === 'rooms' ? pageIn(game.id, data.pages) : -1;
   if (game.tip === 'tipPage') game.tip = '';
-  const none = !Object.keys(data.pages).length;
-  if (game.page >= 0 && none && (!game.tip || data.rooms[game.id])) game.tip = 'tipPage';
+  const none = !Object.keys(data.pages).length && !data.told;
+  if (game.page >= 0 && none && (!game.tip || data.rooms[game.id])) { game.tip = 'tipPage'; data.told = 1; persist(); }
   // told: the player knows what the papers are. The end card speaks of a page left behind only then.
   game.told = !none || game.tip === 'tipPage' || chapters.some((list, c) => list.some((r, i) => data.rooms[r.id] && pageIn(r.id) >= 0 && !TIPS[`${c}/${i}`]));
   for (const [n, name] of ['--skyA', '--skyB'].entries()) $('board').style.setProperty(name, LOOKS[game.look].sky[n]);
@@ -389,7 +389,7 @@ function hint() {
 for (const b of document.querySelectorAll('#pad [data-act]')) b.onclick = () => act(+b.dataset.act);
 $('undo').onclick = undo; $('restart').onclick = () => (game?.mode === 'walk' ? endWalk() : restart()); $('hint').onclick = hint;
 $('bond').onclick = () => { if (!cur().out) say(t('bondTip' + cur().bond), 'tip'); };
-$('page').onclick = () => { if (cur().out) return; game.told = true; say(t(hasPage(game.trail, game.page) ? 'pageHeld' : 'tipPage'), 'tip'); };
+$('page').onclick = () => { if (cur().out) return; game.told = true; if (!data.told) { data.told = 1; persist(); } say(t(hasPage(game.trail, game.page) ? 'pageHeld' : 'tipPage'), 'tip'); };
 $('pat').onclick = () => { if (!cur().out) say(t('rule4'), 'tip'); };
 $('leave').onclick = () => { if (cur().out) return finish(game, cur()); from = 'game'; drawOptions(); show('options'); };
 $('quit').onclick = () => { if (game.mode === 'walk') return endWalk(); stopEnd(); rec?.end('left', { t: cur().t }); game = null; menu(); };

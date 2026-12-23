@@ -62,7 +62,7 @@ export function nextGoal(room, path, st) {
 
 // ---- the save ----
 export function cleanSave(raw) {
-  const data = { v: 1, rooms: {}, days: {}, pages: {}, walk: 0, made: 0, stickers: [], medals: [], draft: '', ...(raw?.v === 1 ? raw : {}) };
+  const data = { v: 1, rooms: {}, days: {}, pages: {}, told: 0, walk: 0, made: 0, stickers: [], medals: [], draft: '', ...(raw?.v === 1 ? raw : {}) };
   for (const k of ['rooms', 'days', 'pages']) if (!data[k] || typeof data[k] !== 'object' || Array.isArray(data[k])) data[k] = {};
   for (const k of ['stickers', 'medals']) if (!Array.isArray(data[k])) data[k] = [];
   return data;
@@ -79,7 +79,7 @@ export function mergeSave(stored, mine, maxOf, myDraft = false) {
   }
   const both = k => [...new Set([...stored[k], ...mine[k]])];
   return { ...stored, ...mine, rooms, days: { ...mine.days, ...stored.days },     // the first win of a day counts
-    pages: { ...stored.pages, ...mine.pages }, walk: Math.max(stored.walk || 0, mine.walk || 0), made: stored.made || mine.made ? 1 : 0,
+    pages: { ...stored.pages, ...mine.pages }, walk: Math.max(stored.walk || 0, mine.walk || 0), made: stored.made || mine.made ? 1 : 0, told: stored.told || mine.told ? 1 : 0,
     stickers: both('stickers'), medals: both('medals'), draft: myDraft ? mine.draft : stored.draft };
 }
 

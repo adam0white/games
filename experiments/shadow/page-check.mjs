@@ -54,7 +54,7 @@ await scene('walk: a cleared room is saved before a door is chosen, and the door
   const before = candle(p); press(p, 4); assert.equal(candle(p), before - 1);
   p.click('undo'); assert.equal(candle(p), before - 2); assert.equal(p.st.t, 0);
   win(p); assert.equal(p.screen(), 'landing');
-  const { walk, medals, stickers, ...rest } = p.save(); assert.equal(walk, 1); const { walk: _, medals: m, stickers: s, ...was } = old; assert.deepEqual(rest, { v: 1, pages: {}, ...was });      // nothing lost; the diary starts empty
+  const { walk, medals, stickers, ...rest } = p.save(); assert.equal(walk, 1); const { walk: _, medals: m, stickers: s, ...was } = old; assert.deepEqual(rest, { v: 1, pages: {}, told: 0, ...was });      // nothing lost; the diary starts empty
   for (const x of m) assert.ok(medals.includes(x)); for (const x of s) assert.ok(stickers.includes(x));
   const doors = p.$('doorList').children, left = onLanding(p); assert.equal(doors.length, 2);
   const add = +/🕯️ \+(\d+)/.exec(doors[1].textContent)[1], best = +/Shortest way: (\d+)/.exec(doors[1].textContent)[1];
@@ -188,9 +188,13 @@ await scene('diary: spreads, rooms to look in, and the last page only when all a
   p = await open(); p.click('toBook'); p.click('toDiary'); p.click('spreadNext'); assert.equal(p.$('spreadRooms').children.length, 0); assert.match(p.$('spreadSay').textContent, /still shut/);      // a new player
   p.doc.querySelector('#diary .backBtn').click(); assert.equal(p.screen(), 'book');
 });
-await scene('diary: Shade explains the paper until one is found', async () => {
+await scene('diary: Shade explains the paper once, then every room has its own words again', async () => {
   const p = await open({ storage: kept({ rooms: all() }) }), [, i] = where(2).find(([, i]) => i > 1); enter(p, 2, i); assert.equal(p.$('say').textContent, tables.en.tipPage);
   const q = await open({ storage: kept({ rooms: all(), pages: { x: 1 } }) }); enter(q, 2, i); assert.notEqual(q.$('say').textContent, tables.en.tipPage); assert.equal(q.$('page').hidden, false);
+  assert.equal(p.save().told, 1);      // told once, and kept: a room with its own tip shows that tip, a room without one shows its goal, and the paper still answers
+  const again = await open({ storage: kept({ rooms: all(), told: 1 }) }), own = where(4).find(([, i]) => i === 0);
+  enter(again, 2, i); assert.notEqual(again.$('say').textContent, tables.en.tipPage); again.click('page'); assert.equal(again.$('say').textContent, tables.en.tipPage);
+  if (own) { const r = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(r, 4, 0); assert.equal(r.$('say').textContent, tables.en.tipGate); }
 });
 await scene('diary: the child on the paper is told that only she can take it, also in the second room of the game', async () => {
   const rooms = all(); delete rooms[idOf(CHAPTERS[0][1])]; const p = await open({ storage: kept({ rooms }) }); enter(p, 0, 1); assert.equal(p.$('say').textContent, tables.en.tip1); assert.ok(p.page >= 0);
