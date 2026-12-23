@@ -6,7 +6,7 @@
 // - a stored day one day ahead of `today` (another device's clock) is left alone and gives no credit; one further ahead
 //   counts as no run, with its best kept;
 // - `best` never goes down, whatever the clock does;
-// - anything malformed in storage is ignored, never thrown on;
+// - anything malformed in storage counts as no run and is never thrown on; the best it holds goes into the next record;
 // - in doubt there is no credit: a run write that failed leaves storage as it was, so the next credit starts a run of
 //   one unless the stored record itself holds yesterday.
 export const validDay = day => {
@@ -19,10 +19,12 @@ export const dayBefore = day => dayFrom(day, -1);
 // The stored day is today, or one day ahead of it.
 const reached = (run, today) => run.last === today || run.last === dayFrom(today, 1);
 const whole = n => (Number.isFinite(n) && n >= 1 ? Math.min(100000, Math.trunc(n)) : 0);
+// The best a stored record holds, also when its day or run cannot be read.
+const bestOf = raw => (raw && typeof raw === 'object' ? Math.max(whole(raw.best), whole(raw.run)) : 0);
 // What storage holds, or null. Only this record counts: the daily's own one-day record never stands in for it,
 // because that record cannot say on which day its bench was finished or whether a run write was lost after it.
 export function readRun(raw) {
-  if (raw && typeof raw === 'object' && validDay(raw.last) && Number.isFinite(raw.run) && raw.run >= 0) return { last: raw.last, run: whole(raw.run), best: Math.max(whole(raw.best), whole(raw.run)) };
+  if (raw && typeof raw === 'object' && validDay(raw.last) && Number.isFinite(raw.run) && raw.run >= 0) return { last: raw.last, run: whole(raw.run), best: bestOf(raw) };
   return null;
 }
 // The record after a bench of `benchDay` is exposed while the real day is `today`. Returns the same object when
@@ -40,10 +42,11 @@ export const liveRun = (run, today) => (run && validDay(today) && (reached(run, 
 // run record, putDaily(keep), putRun(run) }, the puts answering true when the write held. The run is read back after its
 // write. Returns whether everything was saved, and the run record storage now holds.
 export function saveDaily(store, keep, benchDay, today) {
-  const had = readRun(store.run());
+  const raw = store.run(), had = readRun(raw);
   const daily = store.putDaily(keep);
   const next = credit(had, benchDay, today);
   if (next === had) return { saved: !!daily, run: had };
+  next.best = Math.max(next.best, bestOf(raw));
   const put = store.putRun(next), now = readRun(store.run());
   return { saved: !!daily && !!put && !!now && now.last === next.last && now.run === next.run && now.best === next.best, run: now };
 }

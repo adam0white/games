@@ -193,6 +193,14 @@ const keepFor = (was, mine) => { const same = was?.day === mine.day, keep = same
 { // Medium: malformed dates are ignored and nothing throws
   assert.equal(validDay('2026-11-40'), false); assert.equal(validDay('2026-02-30'), false); assert.equal(validDay('2026-12-22'), true);
   for (const bad of [{ last: '2026-11-40', run: 2, best: 2 }, { last: 5 }, 'x', 7, [], { last: D(1), run: -1 }, { last: D(1), run: NaN }]) assert.equal(readRun(bad), null);
+  // Review 4: such a record counts as no run, but its best goes into the next one.
+  for (const [bad, best] of [[{ last: '2026-12-40', run: 3, best: 5 }, 5], [{ last: 5, run: 4 }, 4], [{ last: D(21), run: -1, best: 7 }, 7], [{ last: '2026-12-40', run: 3, best: 'x' }, 3], [{ last: '2026-12-40', best: -2 }, 1], ['x', 1], [[], 1]]) {
+    const s = storage(); s.kept.streak = bad;
+    const next = { last: D(22), run: 1, best };
+    assert.deepEqual(saveDaily(s.store, { day: D(22) }, D(22), D(22)), { saved: true, run: next }); assert.deepEqual(s.kept.streak, next);
+    const late = storage(); late.kept.streak = bad;
+    saveDaily(late.store, { day: D(21) }, D(21), D(22)); assert.equal(late.kept.streak, bad, 'a late finish leaves it as it is');
+  }
   const ok = { last: '2026-10-30', run: 2, best: 2 };
   assert.equal(credit(ok, '2026-11-40', '2026-11-40'), ok); assert.equal(liveRun(ok, '2026-11-40'), 0); assert.equal(liveRun(null, D(1)), 0);
 }
