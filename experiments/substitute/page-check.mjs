@@ -53,7 +53,7 @@ await scene('2: a match won while the page was hidden is credited on Resume', as
   p.click('leave');
   assert.equal(p.save().wins, 0);
   p.click('resume');
-  assert.deepEqual([p.screen(), p.save().wins, p.save().unlocked, slot(p, 'season')], ['end', 1, 1, null]);
+  assert.deepEqual([p.screen(), p.save().wins, p.save().beaten, slot(p, 'season')], ['end', 1, ['sunday'], null]);
   assert.ok(p.save().best.sunday > 0 && p.$('award').textContent);
   p.click('home');
   assert.equal(p.$('resume').hidden, true);
@@ -117,15 +117,17 @@ await scene('5: one sub, two players at no hearts: one Breather', async () => {
   assert.equal(p.$('call-rest').disabled, false);
 });
 await scene('a save of the old page keeps every field', async () => {
-  const old = { v:1, unlocked:4, seed:9, best:{ sunday:900, 'day:2026-12-20':700 }, hearts:[2,1,2,1,2], sore:[1,-1,-1,-1,-1], lineup:[3,1,4], traits:['wind','heart'],
+  const old = { v:1, seed:9, best:{ sunday:900, 'day:2026-12-20':700 }, hearts:[2,1,2,1,2], sore:[1,-1,-1,-1,-1], lineup:[3,1,4], traits:['wind','heart'],
     cups:['cupClean','cupPeace'], solved:[0,1,2], efe:4, mends:2, wins:6, days:['2026-12-20'], last:save(won) };
   const half = save(play(start({ team:0, seed:9 }), { sub:null, calls:['hold','hold','hold'] }));
-  const p = await open({ storage:club({ ...old, current:half }) });
+  const p = await open({ storage:club({ ...old, unlocked:4, current:half }) });
   p.click('club');
   p.click('person0'); p.click('person1');                            // a change, and back: two writes
   p.click('person0'); p.click('person1');
   const { open:places, current, ...rest } = p.save();
-  assert.deepEqual(rest, old);
+  const { beaten, opened, ...same } = rest;
+  assert.deepEqual(same, old);                                       // all but the count of beaten sides, which became their ids
+  assert.deepEqual([beaten, opened], [['sunday','bus','hounds','foxes'], ['mirrors']]);
   assert.equal(current, undefined);
   assert.deepEqual(places, { season:half, pieces:null, daily:null });
 });
@@ -150,14 +152,15 @@ await scene('14: with nothing moving, the last play stays in words', async () =>
 });
 await scene('15: another tab’s progress is kept', async () => {
   const p = await open({ still:true });
-  const theirs = { v:1, seed:5, unlocked:3, wins:3, best:{ sunday:900 }, hearts:[2,2,2,2,2], sore:[-1,-1,-1,-1,-1], lineup:[2,1,0], cups:['cupClean'], traits:['heart'], solved:[0,1], days:['2026-12-20'] };
+  const theirs = { v:1, seed:5, beaten:['sunday','bus','hounds'], wins:3, best:{ sunday:900 }, hearts:[2,2,2,2,2], sore:[-1,-1,-1,-1,-1], lineup:[2,1,0], cups:['cupClean'], traits:['heart'], solved:[0,1], days:['2026-12-20'] };
   p.storage.set('substitute:club', JSON.stringify(theirs));           // no storage event: a frozen tab may miss it
   p.click('play');
   const now = p.save();
-  for (const k of ['seed','unlocked','wins','best','hearts','lineup','cups','traits','solved','days']) assert.deepEqual(now[k], theirs[k], k);
+  for (const k of ['seed','beaten','wins','best','hearts','lineup','cups','traits','solved','days']) assert.deepEqual(now[k], theirs[k], k);
   p.click('pause'); p.click('leave');
-  p.other({ ...now, unlocked:4 });
   for (let i = 0; i < 4; i++) p.click('next');
+  assert.equal(p.$('play').disabled, true);
+  p.other({ ...now, beaten:[...now.beaten, 'mirrors'] });
   assert.equal(p.$('play').disabled, false);
 });
 await scene('17: the focus stays on what was pressed', async () => {
@@ -322,7 +325,7 @@ await scene('b2: Last play goes away once plays move again', async () => {
 const busWon = (() => { for (let seed = 1; ; seed++) { let s = start({ team:1, seed }); while (!s.outcome) s = play(s, choose(s)); if (s.outcome === 'won') return s; } })();
 await scene('b3: Play again after a finished match was resumed is the same opponent', async () => {
   const p = await open({ storage:club({ unlocked:3, seed:busWon.seed, open:{ season:save(busWon) } }) });
-  assert.match(p.$('where').textContent, /Foxes/);
+  assert.match(p.$('where').textContent, /Mirrors/);
   p.click('resume');
   assert.equal(p.screen(), 'end');
   p.click('retry');
@@ -331,12 +334,12 @@ await scene('b3: Play again after a finished match was resumed is the same oppon
   q.click('pieces'); q.click('resume'); q.click('home');
   assert.match(q.$('where').textContent, /^Puzzle 4/);
   q.click('season');
-  assert.match(q.$('where').textContent, /Foxes/);                   // a puzzle does not move the season
+  assert.match(q.$('where').textContent, /Mirrors/);                 // a puzzle does not move the season
 });
 await scene('b4: Start new credits a match that is already over', async () => {
   const p = await open({ storage:club({ current:save(won) }) });
   p.click('play');
-  assert.deepEqual([p.screen(), p.save().wins, p.save().unlocked, slot(p, 'season')], ['end', 1, 1, null]);
+  assert.deepEqual([p.screen(), p.save().wins, p.save().beaten, slot(p, 'season')], ['end', 1, ['sunday'], null]);
   p.click('retry');
   assert.deepEqual([p.screen(), slot(p, 'season').moves.length, p.save().wins], ['game', 0, 1]);
 });
@@ -360,6 +363,90 @@ await scene('b5: one season match open in two tabs counts once', async () => {
   assert.deepEqual(p.save(), theirs);
   p.click('retry');                                                  // the next match here counts again
   assert.equal(slot(p, 'season').seed, 2);
+});
+
+// The shot clock, the season's order and the save of the old rules.
+const dots = p => p.$('clockDots').children.map(n => n.className.includes('full') ? '●' : '○').join('');
+// Four plays from the kick-off that keep the ball without a goal, so the whistle goes.
+const keeping = (function find(s, line) {
+  if (line.length === 4) return line;
+  const said = council(s);
+  for (const a of Object.keys(said[0])) for (const b of Object.keys(said[1])) for (const c of Object.keys(said[2])) {
+    const next = play(s, { sub:null, calls:[a, b, c] }), whistle = next.events.some(e => e[0] === 'late');
+    const done = (line.length === 3 ? whistle : next.side === 0 && next.poss === line.length + 1) && find(next, [...line, [a, b, c]]);
+    if (done) return done;
+  }
+  return null;
+})(start({ team:0, seed:1 }), []);
+await scene('clock: dots, warning, whistle, in both languages', async () => {
+  for (const [query, us, warn, gone, told] of [['', 'Us', 'Shoot or lose it', /^.*Time is up: the ball goes to them\./, /Time ran out/], ['?lang=tr', 'Biz', 'Vur ya da kaybet', /Süre dolar: top onlara geçer\./, /Süre doldu/]]) {
+    const p = await open({ query, storage:club({ wins:1 }) }), order = calls => { for (const l of LANES) { p.click('card' + l); p.click('call-' + calls[l]); } };
+    assert.equal(p.$('clock').hidden, true);
+    p.click('play');
+    assert.deepEqual([p.$('clock').hidden, p.$('clockWho').textContent, dots(p), p.$('clockLast').textContent], [false, us, '○○○○', '']);
+    for (let n = 1; n <= 3; n++) {
+      order(keeping[n - 1]);
+      p.clock.now += 500; p.click('go'); await p.frames(40);
+      assert.equal(dots(p), '●'.repeat(n) + '○'.repeat(4 - n));
+    }
+    assert.equal(p.$('clockLast').textContent, warn);
+    assert.ok(p.$('clock').className.includes('last') && p.$('scene').textContent.includes(warn));
+    order(keeping[3]);
+    assert.match(p.$('effect').textContent, gone);
+    assert.equal(p.$('effect').className, 'bad');
+    p.clock.now += 500; p.click('go'); await p.frames(3);
+    assert.match(p.$('toast').textContent, told);
+    await p.frames(40);
+    assert.deepEqual([stateOf(p, 'season').side, dots(p), p.$('clock').className], [1, '○○○○', 'them']);
+    p.click('pause'); assert.equal(p.$('clock').hidden, true);
+    p.click('return'); assert.equal(p.$('clock').hidden, false);
+    p.click('pause'); p.click('leave'); assert.equal(p.$('clock').hidden, true);
+    p.click('pieces'); p.click('play'); assert.equal(p.$('clock').hidden, true, 'a puzzle has no clock');
+  }
+});
+await scene('clock: the first match explains it when it is half full', async () => {
+  const p = await open({ still:true }), seen = [];
+  p.click('play');
+  for (let i = 0; i < 13; i++) { seen.push([stateOf(p, 'season').poss, p.$('tip').hidden ? '' : p.$('tip').textContent]); p.clock.now += 500; p.click('go'); }
+  const at = seen.findIndex(([, words]) => /^Dots at the top/.test(words)), words = seen.map(x => x[1]).filter(Boolean);
+  assert.ok(at >= 0 && seen[at][0] >= 2);
+  assert.equal(new Set(words).size, words.length, 'a tip came twice');
+});
+await scene('clock: someone who played before it is told once', async () => {
+  const p = await open({ still:true, storage:club({ wins:2 }) }), tips = [];
+  const run = q => { for (const calls of keeping) { for (const l of LANES) { q.click('card' + l); q.click('call-' + calls[l]); } q.clock.now += 500; q.click('go'); if (!q.$('tip').hidden) tips.push(q.$('tip').textContent); } };
+  p.click('play'); run(p);
+  assert.equal(tips.length, 1);
+  assert.match(tips[0], /^Dots at the top/);
+  const q = await open({ still:true, storage:p.storage });
+  q.click('play'); q.click('play');                                  // Start new, then sure
+  assert.equal(stateOf(q, 'season').turn, 0);
+  run(q);
+  assert.equal(tips.length, 1);
+});
+await scene('a half-played match of the old rules goes, with a notice, once', async () => {
+  const half = { ...save(play(start({ team:1, seed:9 }), { sub:null, calls:['hold','hold','hold'] })), v:1 };
+  const p = await open({ storage:club({ seed:9, unlocked:1, wins:1, best:{ sunday:900 }, traits:['brave'], cups:['cupClean'], hearts:[2,1,2,1,2], open:{ season:half } }) });
+  assert.match(p.$('problem').textContent, /half-played match was removed/);
+  assert.deepEqual([p.$('resume').hidden, p.$('play').textContent, p.$('play').disabled, p.$('where').textContent], [true, 'Play', false, '2 / 6 · The Bus']);
+  const { beaten, wins, best, traits, cups, hearts, seed } = p.save();
+  assert.deepEqual({ beaten, wins, best, traits, cups, hearts, seed }, { beaten:['sunday'], wins:1, best:{ sunday:900 }, traits:['brave'], cups:['cupClean'], hearts:[2,1,2,1,2], seed:9 });
+  const q = await open({ storage:p.storage });
+  assert.doesNotMatch(q.$('problem').textContent, /removed/);
+  q.click('play');
+  assert.deepEqual([slot(q, 'season').v, slot(q, 'season').team], [2, 1]);
+});
+await scene('the season goes on in its own order', async () => {
+  let s; for (let seed = 1; ; seed++) { s = start({ team:4, seed }); while (!s.outcome) s = play(s, choose(s)); if (s.outcome === 'won') break; }
+  const p = await open({ storage:club({ seed:s.seed, beaten:['sunday','bus'], opened:['mirrors'], open:{ season:save(s) } }) });
+  p.click('resume');
+  assert.deepEqual([p.save().beaten, p.$('forward').disabled], [['sunday','bus','mirrors'], false]);
+  p.click('forward');
+  assert.equal(slot(p, 'season').team, 3);                            // after the Mirrors the Foxes, not the Crown
+  p.click('pause'); p.click('leave');
+  assert.equal(p.$('where').textContent, '5 / 6 · Foxes');
+  p.click('next');
+  assert.deepEqual([p.$('where').textContent, p.$('play').disabled], ['6 / 6 · The Crown', true]);
 });
 
 assert.deepEqual(failed, []);

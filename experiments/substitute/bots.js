@@ -1,9 +1,11 @@
 import { LANES, TOP, orders, council, obeys, swap, advance, wanting, canScore, theyScore, scheme } from './sim.js';
 import { squad } from './people.js';
 
-// Three coaches. `careless` calls the first legal order for everyone.
+// Coaches. `careless` calls the first legal order for everyone.
 // `obeys` and `careful` weigh the same next positions with the same sums;
 // `obeys` pictures every player doing as told, `careful` asks them first.
+// `keep` is `careful` until he leads. Then he makes no change and does not score: he keeps the ball
+// and stays clear of their shot.
 export function worth(s) {
   let v = 1000 * (s.goals[0] - s.goals[1]);
   const L = s.lane;
@@ -44,14 +46,17 @@ export function* subs(s) {
 export function choose(s, bot = 'careful') {
   if (bot === 'careless') return { sub:null, calls:LANES.map(l => orders(s, l)[0]) };
   let best = -Infinity, pick = null;
-  for (const sub of subs(s)) {
+  if (bot === 'keep' && s.goals[0] <= s.goals[1]) bot = 'careful';
+  const value = bot === 'keep' ? next => worth({ ...next, goals:[0,0] }) + 10000 * (next.side === 0) - 15000 * (next.side === 1 && theyScore(next, next.lane))
+    - 20000 * (next.goals[0] - s.goals[0]) - 40000 * (next.goals[1] - s.goals[1]) : worth;
+  for (const sub of bot === 'keep' ? [null] : subs(s)) {
     const t = swap(s, sub);
-    const said = bot === 'careful' ? council(t) : obeys(t);
+    const said = bot === 'obeys' ? obeys(t) : council(t);
     // The coach who assumes obedience does not think about trust, so a breather is not in his book.
     const [A, B, C] = LANES.map(l => Object.keys(said[l]));
     for (const a of A) for (const b of B) for (const c of C) {
       const calls = [a, b, c];
-      const v = worth(advance(t, calls, said)) - (sub ? 1 : 0);
+      const v = value(advance(t, calls, said)) - (sub ? 1 : 0);
       if (v > best) { best = v; pick = { sub, calls }; }
     }
   }

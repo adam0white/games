@@ -7,11 +7,11 @@ export { pieces };
 // Three lanes, four rows. Row 0 is our goal line, row 3 is theirs. A player
 // keeps a lane and moves along it. Two players on the same row of a lane
 // mark each other. Their next move is always shown before you call yours.
-export const LANES = [0,1,2], TOP = 3, PLAYS = 14, HALF = 7, SUBS = 3, WANT = 4;
+export const LANES = [0,1,2], TOP = 3, PLAYS = 14, HALF = 7, SUBS = 3, WANT = 4, CLOCK = 4;
 export const IDS = squad.map((_, i) => i);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-// Opponents in the order the check measured, easiest first. `habit` is how
+// Opponents. Never reorder: the daily fixture picks by index. The season has its own order below. `habit` is how
 // each lane's defender moves when you have the ball: lunge onto your row,
 // jockey one row goal-side until you are in range, sit on the edge of the
 // box, mix (either of the first two), or read (jockey, but tight on a long shooter and deep against
@@ -24,11 +24,13 @@ export const teams = [
   { id:'sunday',  habit:['lunge','jockey','mix'],  slip:.25, sharp:.3, join:2, threats:3, chase:0, first:0, pace:-1, long:-1 },
   { id:'bus',     habit:['sit','mix','sit'],       slip:.05, sharp:.3, join:3, threats:2, chase:1, first:0, pace:0,  long:-1 },
   { id:'hounds',  habit:['lunge','mix','mix'],     slip:.25, sharp:.8, join:3, threats:2, chase:1, first:0, pace:2,  long:-1 },
-  { id:'foxes',   habit:['mix','jockey','jockey'], slip:.1,  sharp:.8, join:3, threats:3, chase:0, first:0, pace:0,  long:-1 },
+  { id:'foxes',   habit:['mix','mix','jockey'],    slip:.1,  sharp:.8, join:3, threats:3, chase:0, first:0, pace:0,  long:-1 },
   { id:'mirrors', habit:['read','lunge','sit'],    slip:.1,  sharp:.8, join:3, threats:2, chase:1, first:0, pace:2,  long:-1 },
   { id:'crown',   habit:['read','jockey','lunge'], slip:0,   sharp:.5, join:3, threats:3, chase:0, first:0, pace:0,  long:2 },
 ];
 export const TEAM_STEPS = [['', 6]];
+// The season meets them in this order, easiest first as check.mjs measures it (places in `teams`).
+export const season = [0,1,2,4,3,5];
 export const traitList = ['cool','mend','brave','wind','heart'];   // one per player, in squad order
 
 export const maxEnergy = (s, id) => squad[id].max + (id === 3 && s.traits.includes('wind') ? 1 : 0);
@@ -53,6 +55,7 @@ function kickoff(s, side) {
   if (s.seed % 4 === 3) s.opp[2] = 3;
   s.side = side;
   s.lane = 1;
+  s.poss = 0;
 }
 
 export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [], on = [0,1,2], puzzle = -1 } = {}) {
@@ -78,7 +81,7 @@ export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [],
     on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
     hearts:hearts.map((h, i) => Math.min(HEARTS, h + (i === 4 && traits.includes('heart') ? 1 : 0))), sore:sore.slice(),
     en:[], since:[2,1,0,0,0], booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
-    begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, moves:[], events:[], outcome:'',
+    begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, poss:0, moves:[], events:[], outcome:'',
   };
   s.en = IDS.map(i => maxEnergy(s, i));
   kickoff(s, teams[team].first);
@@ -99,6 +102,11 @@ export const theyScore = (s, l) => {
   return (c <= 1 && r !== c) || (c === 2 && r === 0 && starLane(s, 'long') === l);
 };
 
+// Away from the ball, a defender whose man stands one row from the goal line drops there half the time, so the
+// second run is not always free. Its own dice: the other draws of the plan stay as they were.
+export const covers = (s, l) => s.puzzle < 0 && s.side === 0 && l !== s.lane && s.row[l] === TOP - 1
+  && mulberry32(fnv1a('cover/' + s.seed + '/' + s.turn + '/' + l))() < .5;
+
 // ----- their side: a plan made from what stands on the pitch now, then shown -----
 export function scheme(s) {
   const T = teams[s.team];
@@ -113,7 +121,8 @@ export function scheme(s) {
       if (l === s.lane && (habit !== 'sit' || s.goals[1] < s.goals[0])) habit = 'lunge';   // someone always goes to the ball
       if (T.chase && s.goals[1] < s.goals[0]) habit = 'lunge';                             // behind, a chasing side presses everyone
       if (habit === 'read') habit = gift === 'long' ? 'lunge' : gift === 'pace' && m <= 1 ? 'sit' : 'jockey';
-      const target = habit === 'lunge' ? m : habit === 'sit' ? Math.max(2, m) : m < 2 ? m + 1 : m;
+      let target = habit === 'lunge' ? m : habit === 'sit' ? Math.max(2, m) : m < 2 ? m + 1 : m;
+      if (covers(s, l)) target = TOP;
       moves[l] = rnd() < T.slip ? 0 : Math.sign(target - o);
     }
     return { moves, act, to };
@@ -293,6 +302,16 @@ export function advance(s0, calls, replies) {
     kickoff(s, 1 - scored);
   }
   s.turn++;
+  // The shot clock: the side that ends CLOCK plays in a row with the ball and no goal gives it up where it is.
+  // Half-time kicks off anew anyway, so no whistle then. Nobody moves and no heart is lost.
+  if (s.puzzle < 0 && scored < 0) {
+    s.poss = s.side === s0.side ? s0.poss + 1 : 0;
+    if (s.poss === CLOCK && s.turn !== HALF) {
+      ev.push(['late', s.lane, s.side]);
+      s.side = 1 - s.side;
+      s.poss = 0;
+    }
+  }
   if (s.puzzle < 0 && s.turn === HALF) {           // half-time: legs back, and the other side kicks off
     for (const id of s.on) s.en[id] = Math.min(maxEnergy(s, id), s.en[id] + 1);
     kickoff(s, 1 - teams[s.team].first);
@@ -318,10 +337,11 @@ export function play(s, move) {
 }
 
 export function save(s) {
-  return { v:1, team:s.team, seed:s.seed, day:s.day, puzzle:s.puzzle, traits:s.traits, ...s.begin, moves:s.moves };
+  return { v:2, team:s.team, seed:s.seed, day:s.day, puzzle:s.puzzle, traits:s.traits, ...s.begin, moves:s.moves };
 }
+// v:1 matches were played without the shot clock and the covering defender, so their moves mean something else now.
 export function replay(record) {
-  if (record?.v !== 1 || !Array.isArray(record.moves) || record.moves.length > PLAYS) throw Error('Bad record');
+  if (record?.v !== 2 || !Array.isArray(record.moves) || record.moves.length > PLAYS) throw Error('Bad record');
   return record.moves.reduce(play, start(record));
 }
 
@@ -334,7 +354,7 @@ export function setPiece(n, def = pieces[n]) {
     team, seed, day:'', puzzle:n, traits:[], turn:0, limit, goals:[0,0], subs:1, side:0, lane,
     row:row.slice(), opp:opp.slice(), on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
     hearts:hearts.slice(), sore:sore.slice(), en:en.slice(), since:since.slice(), booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
-    begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, moves:[], events:[], outcome:'',
+    begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, poss:0, moves:[], events:[], outcome:'',
   };
   s.intent = scheme(s);
   return s;

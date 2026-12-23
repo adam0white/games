@@ -1,12 +1,13 @@
 // The game gate. Run: node experiments/substitute/check.mjs
 import assert from 'node:assert/strict';
 import { start, play, save, replay, teams, pieces, setPiece, council, swap, orders, advance, canScore, theyScore,
-  wanting, maxEnergy, LANES, PLAYS, HALF } from './sim.js';
+  wanting, maxEnergy, season, scheme, covers, LANES, TOP, PLAYS, HALF, CLOCK } from './sim.js';
 import { choose, usual, lines, solve } from './bots.js';
 import { briefing, fromKey, pack, askedLive, names } from './people.js';
 import { table } from './answers.js';
 import { ask } from '../kit/people/hf.js';
-import { load, merge, bank, preset, keepCalls, heartChanges, flight, lastFlight, mayGo, oldDay, tipFor } from './club.js';
+import { clockWarn } from './words.js';
+import { load, dropped, canPlay, nextPlace, merge, bank, preset, keepCalls, heartChanges, flight, lastFlight, mayGo, oldDay, tipFor } from './club.js';
 
 const say = (ctx, plan, change) => { const b = briefing(ctx, plan); change?.(b); return ask(b); };
 const copy = x => JSON.parse(JSON.stringify(x));
@@ -86,7 +87,34 @@ assert.deepEqual([fouled.goals, fouled.side, fouled.opp[1], fouled.booked[2]], [
 assert.equal(advance(danger, ['hold','hold','hold'], council(danger)).goals[1], 1);
 assert.throws(() => play(open, { sub:null, calls:['shoot','hold','hold'] }));
 assert.throws(() => play(open, { sub:[0,5], calls:['run','hold','hold'] }));
-assert.throws(() => replay({ v:1, team:0, seed:1, moves:[{ sub:null, calls:['foul','foul','foul'] }] }));
+assert.throws(() => replay({ v:2, team:0, seed:1, moves:[{ sub:null, calls:['foul','foul','foul'] }] }), /Invalid play/);
+assert.throws(() => replay({ v:1, team:0, seed:1, moves:[] }), /Bad record/);
+// The shot clock. Four plays that end with the ball and no goal: the fourth hands it over in the same lane; nobody moves, no heart is lost.
+const stays = { sub:null, calls:['hold','hold','hold'] }, still = { moves:[0,0,0], act:null, to:-1 };
+const ours = (poss, extra = {}) => pos([1,1,1], [2,2,2], [0,1,2], { poss, intent:still, ...extra });
+const kept = advance(ours(2), stays.calls, council(ours(2))), late = advance(ours(3), stays.calls, council(ours(3)));
+assert.deepEqual([kept.side, kept.poss, kept.events], [0, 3, []]);
+assert.deepEqual([late.side, late.lane, late.poss, late.events, late.row, late.opp, late.hearts], [1, 1, 0, [['late', 1, 0]], [1,1,1], [2,2,2], open.hearts]);
+const theirs = ours(3, { side:1, intent:{ ...still, act:'hold' } }), held = advance(theirs, stays.calls, council(theirs));
+assert.deepEqual([held.side, held.poss, held.events], [0, 0, [['late', 1, 1]]]);
+const snatched = pos([1,2,1], [2,2,2], [0,1,2], { side:1, poss:3, intent:{ ...still, act:'hold' } });
+assert.deepEqual([advance(snatched, stays.calls, council(snatched)).side, advance(snatched, stays.calls, council(snatched)).poss], [0, 0]);   // a steal starts a new count, no whistle
+const inTime = pos([1,2,1], [2,3,2], [0,1,2], { poss:3, intent:still });
+assert.deepEqual([advance(inTime, ['hold','shoot','hold'], council(inTime)).goals, advance(inTime, ['hold','shoot','hold'], council(inTime)).poss], [[1,0], 0]);
+assert.deepEqual(advance(ours(3, { turn:HALF - 1 }), stays.calls, council(ours(3))).events, [['half']]);
+assert.equal(advance(ours(3, { puzzle:0 }), stays.calls, council(ours(3))).side, 0);                  // puzzles have no clock
+assert.deepEqual([ours(3), ours(2), ours(3, { puzzle:0 }), theirs, { ...theirs, turn:HALF - 1 }, { ...theirs, turn:PLAYS - 1 }, ours(3, { turn:HALF - 1 })].map(clockWarn),
+  ['clockShoot', '', '', 'clockHold', '', '', 'clockShoot']);
+// The covering defender: only away from the ball, only behind a player on row 2, never in a puzzle; about half the time; its arrow is drawn beforehand.
+let drops = 0, asks = 0;
+for (let seed = 1; seed <= 400; seed++) {
+  const s = pos([2,1,1], [2,2,2], [0,1,2], { team:5, seed, turn:1 });                                  // the Crown never slips
+  asks++;
+  drops += covers(s, 0);
+  if (covers(s, 0)) assert.equal(scheme(s).moves[0], 1);
+  assert.ok(!covers(s, 1) && !covers(s, 2) && !covers({ ...s, lane:0 }, 0) && !covers({ ...s, puzzle:0 }, 0) && !covers({ ...s, side:1 }, 0));
+}
+assert.ok(drops / asks > .4 && drops / asks < .6, 'covering share ' + drops / asks);
 assert.throws(() => start({ team:9 }));
 // Earned traits each change one thing.
 const tr = t => start({ team:0, seed:4, traits:[t] });
@@ -104,11 +132,28 @@ assert.deepEqual(load({ v:1, current:seasonRun }).open, { season:seasonRun, piec
 assert.deepEqual(load({ v:1, current:dayRun, open:{ season:seasonRun } }).open, { season:seasonRun, pieces:null, daily:dayRun });
 assert.deepEqual(load(load({ v:1, current:seasonRun, wins:3, best:{ sunday:700 } })), load({ v:1, current:seasonRun, wins:3, best:{ sunday:700 } }));
 assert.equal('current' in load({ v:1, current:seasonRun }), false);
+// The season has its own order. The old count of beaten sides (in the order of `teams`) becomes their ids, once, and no side that was open locks again.
+assert.deepEqual([...season].sort(), teams.map((_, i) => i));
+for (let n = 0; n <= teams.length; n++) {
+  const old = load({ v:1, unlocked:n }), openNow = season.filter((_, i) => canPlay(old, i));
+  assert.deepEqual([old.beaten, 'unlocked' in old], [teams.slice(0, n).map(T => T.id), false]);
+  assert.deepEqual(load(copy(old)), old);
+  for (let i = 0; i <= Math.min(n, teams.length - 1); i++) assert.ok(openNow.includes(i), 'old count ' + n + ' locks ' + teams[i].id);
+}
+assert.deepEqual([nextPlace(load({})), nextPlace(load({ v:1, unlocked:3 })), nextPlace(load({ v:1, unlocked:6 }))], [0, 3, 5]);
+assert.deepEqual(season.map((_, i) => canPlay(load({}), i)), [true, false, false, false, false, false]);
+// A half-played match from before the new rules is dropped, a puzzle is not, and nothing earned is touched.
+const oldRun = { ...seasonRun, v:1 }, oldPiece = { ...save(setPiece(3)), v:1 };
+const old = { v:1, seed:4, wins:5, best:{ sunday:900 }, cups:['cupClean'], traits:['wind'], hearts:[2,1,2,1,2], open:{ season:oldRun, daily:{ ...dayRun, v:1 }, pieces:oldPiece } };
+const { open:oldOpen, ...oldRest } = old, { open:nowOpen, ...nowRest } = load(old);
+assert.deepEqual(nowOpen, { season:null, pieces:{ ...oldPiece, v:2 }, daily:null });
+for (const k of Object.keys(oldRest)) assert.deepEqual(nowRest[k], oldRest[k]);
+assert.deepEqual([dropped(old), dropped({ v:1, current:oldRun }), dropped({ v:1, open:{ pieces:oldPiece } }), dropped(load(old)), dropped(null)], [true, true, false, false, false]);
 // Two tabs: whoever writes last keeps what the other earned.
-const tabA = load({ v:1, seed:4, wins:2, unlocked:2, cups:['cupClean'], best:{ sunday:500, bus:300 }, hearts:[2,2,2,2,2] });
+const tabA = load({ v:1, seed:4, wins:2, beaten:['sunday','bus'], cups:['cupClean'], best:{ sunday:500, bus:300 }, hearts:[2,2,2,2,2] });
 const tabB = load({ v:1, seed:3, wins:1, unlocked:1, cups:['cupFour'], best:{ sunday:800 }, solved:[0], open:{ daily:dayRun } });
 for (const both of [merge(tabA, tabB), merge(tabB, tabA)]) {
-  assert.deepEqual([both.seed, both.wins, both.unlocked, both.best, both.hearts, both.solved], [4, 2, 2, { sunday:800, bus:300 }, [2,2,2,2,2], [0]]);
+  assert.deepEqual([both.seed, both.wins, [...both.beaten].sort(), both.best, both.hearts, both.solved], [4, 2, ['bus','sunday'], { sunday:800, bus:300 }, [2,2,2,2,2], [0]]);
   assert.deepEqual([...both.cups].sort(), ['cupClean','cupFour']);
 }
 assert.deepEqual(merge(tabA, tabB).open.daily, dayRun);
@@ -118,7 +163,7 @@ assert.deepEqual(merge({ ...tabA, lineup:[4,1,2] }, tabA, true).lineup, [4,1,2])
 let first = start({ team:0, seed:1 });
 while (!first.outcome) first = play(first, choose(first));
 const book = load({ v:1, open:{ season:save(first), daily:dayRun } }), got = bank(book, first);
-assert.deepEqual([first.outcome, book.wins, book.unlocked, book.seed, book.open.season, book.open.daily], ['won', 1, 1, 2, null, dayRun]);
+assert.deepEqual([first.outcome, book.wins, book.beaten, book.seed, book.open.season, book.open.daily], ['won', 1, ['sunday'], 2, null, dayRun]);
 assert.ok(got.cups.length && book.best.sunday > 0);
 const once = copy(book);
 assert.deepEqual(bank(book, first), { cups:[], traits:[] });
@@ -134,13 +179,23 @@ assert.deepEqual(lastFlight(save(first)), flight(swap(before, first.moves.at(-1)
 assert.deepEqual(keepCalls({ ...open, hearts:[0,0,1,1,1], subs:1 }, ['rest','rest','hold'], ['hold','hold','hold']), ['rest','hold','hold']);
 assert.deepEqual([mayGo(399, 0), mayGo(400, 0), mayGo(1, 0, true)], [false, true, true]);
 assert.deepEqual([oldDay('daily', '2027-01-01', '2027-01-02'), oldDay('daily', '2027-01-01', '2027-01-01'), oldDay('season', '', '2027-01-02')], [true, false, false]);
-assert.deepEqual([tipFor(open, []), tipFor(open, ['tip']), tipFor({ ...open, side:1, intent:{ opts:[] } }, ['tip']), tipFor(open, ['tip','tipArrows'])], ['tip','tipArrows','tipDefend','']);
+assert.deepEqual([tipFor(open, []), tipFor(open, ['tip']), tipFor({ ...open, side:1, intent:{ opts:[] } }, ['tip']), tipFor(open, ['tip','tipArrows']), tipFor({ ...open, poss:2 }, ['tip'])], ['tip','tipArrows','tipDefend','','tipClock']);
 // The very first play teaches one refusal; without teaching nobody refuses what is chosen for them.
 assert.deepEqual(preset(open, council(open), true), ['run','pass0','hold']);
 assert.deepEqual(preset(open, council(open)), ['run','pass2','hold']);
 
 // ----- the gate -----
-const N = 100, bots = ['careless', 'usual', 'obeys', 'careful'], rows = [];   // usual: the regular coach's play, refusals and all
+// What each coach does. The first three say that a match cannot be won without thinking: they hardly defend, so they are
+// not evidence about the players. `obeys` against `careful` is the evidence about the players: same search, one asks them first.
+const N = 100, rows = [], does = {
+  careless:'always the first order in the list',
+  usual:'the regular plan, whatever the players answer',
+  press:'only presses Play it on the orders the page has chosen',
+  obeys:'looks one play ahead, pictures everyone doing as told',
+  careful:'looks one play ahead, asks the players first',
+  keep:'as careful until he leads; then keeps the ball, stays clear of their shot and does not score',
+}, bots = Object.keys(does), label = { careless:'first order', usual:'ignores no', press:'only Play it', obeys:'assumes yes', careful:'asks first', keep:'sits on lead' };
+const loud = ['goal','cut','tackle','block','foul','late'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let replays = 0, drawn = 0;
 function finish(s) {
@@ -150,13 +205,14 @@ function finish(s) {
   return s;
 }
 for (const [team, T] of teams.entries()) {
-  const row = { id:T.id, mid:{ n:[0,0,0], differs:[0,0,0], no:[0,0,0], offered:[0,0,0], turned:[0,0,0] }, quiet:0, longest:0, gd:0 };
+  const row = { id:T.id, mid:{ n:[0,0,0], differs:[0,0,0], no:[0,0,0], offered:[0,0,0], turned:[0,0,0] }, quiet:0, longest:0, gd:0, had:0, still:{ careful:0, keep:0 } };
   for (const bot of bots) {
     const r = row[bot] = { w:0, d:0, l:0 };
     for (let seed = 1; seed <= N; seed++) {
-      let s = start({ team, seed }), run = 0, worst = 0;
+      let s = start({ team, seed }), run = 0, worst = 0, had = 0, nothing = 0, dull = 0;
       while (!s.outcome) {
-        const move = bot === 'usual' ? { sub:null, calls:usual(s) } : choose(s, bot);
+        const move = bot === 'usual' ? { sub:null, calls:usual(s) }
+          : bot === 'press' ? { sub:null, calls:preset(s, council(s), team === 0 && s.turn === 0) } : choose(s, bot);
         if (bot === 'careful') {
           // Same position, the coach who assumes obedience: is his play different, and would it be turned down?
           const o = choose(s, 'obeys'), told = council(swap(s, o.sub)), third = Math.min(2, Math.floor(s.turn * 3 / PLAYS));
@@ -175,9 +231,16 @@ for (const [team, T] of teams.entries()) {
           run = no ? 0 : run + 1;
           worst = Math.max(worst, run);
         }
+        const side = s.side;
         s = play(s, move);
+        // Counted from who has the ball, not from the clock itself: plays in a row that one side has kept it.
+        had = s.side !== side || s.events.some(e => e[0] === 'goal' || e[0] === 'half') ? 0 : had + 1;
+        row.had = Math.max(row.had, had);
+        nothing = s.events.some(e => loud.includes(e[0])) ? 0 : nothing + 1;
+        dull = Math.max(dull, nothing);
       }
       finish(s);
+      if (bot in row.still) row.still[bot] += dull / N;
       r[s.outcome === 'won' ? 'w' : s.outcome === 'drew' ? 'd' : 'l']++;
       if (bot === 'careful') { row.gd += s.goals[0] - s.goals[1]; row.quiet += worst; row.longest = Math.max(row.longest, worst); }
     }
@@ -186,10 +249,11 @@ for (const [team, T] of teams.entries()) {
 }
 const pct = (a, b) => a.map((x, i) => Math.round(100 * x / b[i]));
 console.log('wins/draws/losses in ' + N + ' seeds, same start for each coach');
-console.log('opponent  careless     usual        obeys-assumed  careful      gap  careful goal diff');
+for (const [bot, what] of Object.entries(does)) console.log('  ' + label[bot].padEnd(13) + what);
+console.log('opponent  ' + bots.map(b => label[b].padEnd(12)).join(' ') + ' asks-assumes  goal diff when asking  plays with nothing in a row, mean longest: asks first, sits on lead');
 for (const r of rows) {
-  const f = b => (r[b].w + '/' + r[b].d + '/' + r[b].l).padEnd(13);
-  console.log(r.id.padEnd(9), f('careless'), f('usual'), f('obeys') + ' ', f('careful'), String(r.careful.w - r.obeys.w).padEnd(4), (r.gd / N).toFixed(2));
+  const f = b => (r[b].w + '/' + r[b].d + '/' + r[b].l).padEnd(12);
+  console.log(r.id.padEnd(9), bots.map(f).join(' '), String(r.careful.w - r.obeys.w).padEnd(13), (r.gd / N).toFixed(2).padEnd(21), r.still.careful.toFixed(1) + ', ' + r.still.keep.toFixed(1));
 }
 console.log('\nin the careful coach\'s matches, by third of the match (plays 1-5, 6-10, 11-14)');
 console.log('opponent  obeys play differs %  obeys play turned down %  orders on offer turned down %  quiet run mean/longest');
@@ -200,6 +264,10 @@ for (const r of rows) {
 for (const r of rows) {
   assert.ok(r.careless.l >= 70, r.id + ': the careless coach must lose at least 70 in 100');
   assert.ok(r.usual.l >= 70, r.id + ': the regular coach must lose at least 70 in 100');
+  assert.ok(r.press.l >= 70, r.id + ': only pressing Play it must lose at least 70 in 100');
+  assert.ok(r.had < CLOCK, r.id + ': a side kept the ball for ' + (r.had + 1) + ' plays');        // the fourth play hands it over
+  assert.ok(r.still.careful <= 3.2, r.id + ': too many plays in a row with nothing happening');
+  assert.ok(r.still.keep <= 4, r.id + ': a coach who sits on a lead sees nothing happen');
   assert.ok(r.careful.w >= 70, r.id + ': the careful coach must win at least 70 in 100');
   assert.ok(r.careful.w - r.obeys.w >= 20, r.id + ': assuming obedience must cost at least 20 points');
   const m = r.mid;
@@ -209,8 +277,54 @@ for (const r of rows) {
   }
   assert.ok(r.quiet / N <= 7, r.id + ': long quiet stretches');
 }
-// The ladder is in measured order: the careful coach wins fewer from one opponent to the next.
-for (let i = 1; i < rows.length; i++) assert.ok(rows[i].careful.w <= rows[i - 1].careful.w, 'ladder order: ' + rows[i - 1].id + ' before ' + rows[i].id);
+// The season's order is the measured one. 100 seeds cannot tell neighbours apart (one standard error is 2 to 4 points), so this
+// plays 500, and allows a rise of 2 points: Bus and Hounds are level for the careful coach.
+const ladder = season.map(team => {
+  let wins = rows[team].careful.w;
+  for (let seed = N + 1; seed <= 500; seed++) { let s = start({ team, seed }); while (!s.outcome) s = play(s, choose(s)); wins += s.outcome === 'won'; }
+  return wins / 5;
+});
+console.log('\nseason order, asks first, wins % in 500 seeds: ' + season.map((team, i) => teams[team].id + ' ' + ladder[i].toFixed(1)).join(', '));
+for (let i = 1; i < season.length; i++) assert.ok(ladder[i] <= ladder[i - 1] + 2, 'season order: ' + teams[season[i - 1]].id + ' before ' + teams[season[i]].id);
+assert.equal(season[0], 0);
+
+// ----- no opening works without looking -----
+// The one a tester found, and then every script of three plays without a change that scores on seed 1, 2 or 3, called blind.
+const opening = [['run','pass0','run'], ['run','run','pass0'], ['shoot','hold','hold']], known = [], blind = [];
+const scored = (team, seed, script) => {
+  let s = start({ team, seed });
+  for (const calls of script) {
+    if (s.goals[0]) break;
+    if (!LANES.every(l => orders(s, l).includes(calls[l]))) return 0;
+    s = play(s, { sub:null, calls });
+  }
+  return Number(s.goals[0] > 0);
+};
+for (const team of teams.keys()) {
+  let goals = 0;
+  for (let seed = 1; seed <= N; seed++) goals += scored(team, seed, opening);
+  known.push(goals);
+  if (every > 1 && !building && ![0, 2].includes(team)) continue;      // two sides here, all six with CHECK_ALL=1
+  const found = new Map();
+  const grow = (s, script) => {
+    if (s.goals[0]) return void found.set(JSON.stringify(script), { script, n:0 });
+    if (script.length === 3 || s.goals[1]) return;
+    const [A, B, C] = LANES.map(l => orders(s, l).filter(o => o !== 'rest'));
+    for (const a of A) for (const b of B) for (const c of C) grow(play(s, { sub:null, calls:[a, b, c] }), [...script, [a, b, c]]);
+  };
+  for (const seed of [1, 2, 3]) grow(start({ team, seed }), []);
+  let left = [...found.values()];
+  // Weak ones leave early: 9 goals in 12 seeds, then 30 in 40, then all 100.
+  for (const [from, to, least] of [[1, 12, 9], [13, 40, 30], [41, N, 0]]) {
+    for (const x of left) for (let seed = from; seed <= to; seed++) x.n += scored(team, seed, x.script);
+    left = left.filter(x => x.n >= least);
+  }
+  blind.push([teams[team].id, found.size, Math.max(0, ...left.map(x => x.n))]);
+}
+console.log('known opening, goals in 100 seeds: ' + teams.map((T, i) => T.id + ' ' + known[i]).join(', ')
+  + '.\nbest blind three-play script, goals in 100 seeds (0: none reached 75%): ' + blind.map(([id, n, best]) => id + ' ' + best + ' (' + n + ' tried)').join(', '));
+assert.ok(known.every(n => n <= 85), 'the known opening still works without looking');
+assert.ok(blind.every(([, , best]) => best <= 85), 'a script called blind still works');
 assert.equal(teams[0].first, 0);     // you kick off the first match, so the first play is a call with the ball
 
 // ----- set pieces: solvable, not by the usual play or by assuming obedience, and ordered -----

@@ -1,7 +1,8 @@
 // Dev tool, run by hand after a rule or briefing change:  node build.mjs
-// 1. Finds set pieces in real match positions and writes pieces.js, easiest first.
-// 2. Runs check.mjs with Human Framework asked live for every moment, and writes
-//    each answer as given to answers.js so the page and the check need not ask again.
+// Runs check.mjs with Human Framework asked live for every moment, and writes
+// each answer as given to answers.js so the page and the check need not ask again.
+// node build.mjs pieces  first finds set pieces in real match positions and writes pieces.js anew, easiest first.
+// Not for a rule change: saves keep solved puzzles by number, so the twelve in pieces.js must stay where they are.
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 process.env.SUBSTITUTE_LIVE = '1';
@@ -12,7 +13,7 @@ const here = new URL('.', import.meta.url).pathname;
 const t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
 
 // ----- set pieces -----
-if (process.argv[2] !== 'answers') {
+if (process.argv[2] === 'pieces') {
 const fails = (s, pick) => {
   while (!s.outcome) s = play(s, pick(s));
   return s.outcome !== 'won';
@@ -54,7 +55,7 @@ ${chosen.map(c => '  ' + JSON.stringify(c.def) + ',').join('\n')}
 ];
 `);
   // pieces.js is read when sim.js loads, so the answers are gathered in a second process.
-  execFileSync(process.execPath, [here + 'build.mjs', 'answers'], { stdio:'inherit' });
+  execFileSync(process.execPath, [here + 'build.mjs'], { stdio:'inherit' });
   process.exit(0);
 }
 

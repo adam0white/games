@@ -1,4 +1,4 @@
-import { save, play, replay, start, swap, points, orders, step, teams, pieces, traitList, LANES, TOP } from './sim.js';
+import { save, play, replay, start, swap, points, orders, step, teams, season, pieces, traitList, LANES, TOP } from './sim.js';
 import { usual } from './bots.js';
 import { HEARTS } from './people.js';
 
@@ -10,12 +10,29 @@ export const cupList = ['cupSeason','cupClean','cupBench','cupHearts','cupPieces
 export const slotOf = record => record.day ? 'daily' : record.puzzle >= 0 ? 'pieces' : 'season';
 // The seed moves on when a season match ends, so a season match with a lower one was already ended in another tab.
 export const past = (data, record) => slotOf(record) === 'season' && record.seed < data.seed;
+// A season or daily match from before the shot clock (v:1) cannot be played on. A puzzle can: it has neither new rule.
+const real = r => r && typeof r === 'object' && Array.isArray(r.moves) ? r : null;
+const current = r => !real(r) || r.v === 2 ? real(r) : slotOf(r) === 'pieces' ? { ...r, v:2 } : null;
+export const dropped = stored => [stored?.current, ...Object.values(stored?.open ?? {})].some(r => real(r) && !current(r));
+// Who can be played in the season: the first side, the one after a beaten side, and any side that was ever open.
+const idAt = place => teams[season[place]].id;
+export const canPlay = (data, place) => place === 0 || data.beaten.includes(idAt(place - 1)) || [...data.beaten, ...data.opened].includes(idAt(place));
+export const nextPlace = data => { const i = season.findIndex((_, n) => !data.beaten.includes(idAt(n))); return i < 0 ? season.length - 1 : i; };
 const list = (v, ok, fallback) => Array.isArray(v) && ok(v) ? v : fallback;
 const count = v => Number.isInteger(v) && v > 0 ? v : 0;
 export function load(stored) {
-  const data = { v:1, unlocked:0, seed:1, best:{}, hearts:[1,1,1,1,1], sore:[-1,0,-1,-1,-1], lineup:[0,1,2], traits:[], cups:[],
+  const data = { v:1, beaten:[], opened:[], seed:1, best:{}, hearts:[1,1,1,1,1], sore:[-1,0,-1,-1,-1], lineup:[0,1,2], traits:[], cups:[],
     solved:[], efe:0, mends:0, wins:0, days:[], open:{}, last:null, ...(stored?.v === 1 ? structuredClone(stored) : {}) };
-  data.unlocked = Number.isInteger(data.unlocked) ? Math.min(teams.length, Math.max(0, data.unlocked)) : 0;
+  const known = v => v.every(id => teams.some(T => T.id === id));
+  data.beaten = list(data.beaten, known, []);
+  data.opened = list(data.opened, known, []);
+  // Before the season had its own order, `unlocked` counted beaten sides in the order of `teams`; the next one was open.
+  // A tab still running the old page may write it again, so it is folded in whenever it is there.
+  if (count(data.unlocked)) {
+    data.beaten = union(data.beaten, teams.slice(0, data.unlocked).map(T => T.id));
+    data.opened = union(data.opened, teams.slice(data.unlocked, data.unlocked + 1).map(T => T.id));
+  }
+  delete data.unlocked;
   if ((data.seed >>> 0) !== data.seed) data.seed = 1;
   if (!data.best || typeof data.best !== 'object') data.best = {};
   data.hearts = list(data.hearts, v => v.length === 5 && v.every(h => [0,1,2,3].includes(h)), [1,1,1,1,1]);
@@ -27,9 +44,8 @@ export function load(stored) {
   data.days = list(data.days, v => v.every(x => typeof x === 'string'), []);
   for (const k of ['efe','mends','wins']) data[k] = count(data[k]);
   // A match in progress: one place for each mode. Before 2026-12-22 there was one place for all, `current`.
-  const real = r => r && typeof r === 'object' && Array.isArray(r.moves) ? r : null;
-  data.open = Object.fromEntries(['season','pieces','daily'].map(m => [m, real(data.open?.[m])]));
-  if (real(data.current)) data.open[slotOf(data.current)] = data.current;
+  data.open = Object.fromEntries(['season','pieces','daily'].map(m => [m, current(data.open?.[m])]));
+  if (current(data.current)) data.open[slotOf(data.current)] = current(data.current);
   delete data.current;
   if (data.open.season && past(data, data.open.season)) data.open.season = null;
   return data;
@@ -44,8 +60,8 @@ export function merge(mine, stored, stuck = false) {
   const season = stored.seed > mine.seed || (stored.seed === mine.seed && !stuck) ? stored : mine, now = stuck ? mine : stored;
   const out = { ...mine, ...stored, best:most(mine.best, stored.best), open:{ ...now.open }, last:now.last };
   for (const k of ['seed','hearts','sore','lineup']) out[k] = season[k];
-  for (const k of ['unlocked','efe','mends','wins']) out[k] = Math.max(mine[k], stored[k]);
-  for (const k of ['traits','cups','solved','days']) out[k] = union(stored[k], mine[k]);
+  for (const k of ['efe','mends','wins']) out[k] = Math.max(mine[k], stored[k]);
+  for (const k of ['beaten','opened','traits','cups','solved','days']) out[k] = union(stored[k], mine[k]);
   return out;
 }
 
@@ -90,9 +106,9 @@ export function bank(data, s) {
   data.sore = s.sore.slice();
   if (won) {
     data.wins++;
-    if (data.unlocked === s.team) data.unlocked++;
-    if (data.unlocked >= teams.length) earn('cupSeason');
-    if (s.team >= 2) learn('heart');
+    data.beaten = union(data.beaten, [teams[s.team].id]);
+    if (data.beaten.length === teams.length) earn('cupSeason');
+    if (data.beaten.includes('hounds')) learn('heart');
     if (s.goals[1] === 0) learn('brave');
     if (data.wins >= 3) learn('wind');
   }
@@ -151,8 +167,9 @@ export const GO_WAIT = 400;
 // Without the animation the next play is on screen at once, so a second tap of a double tap must not play it.
 export const mayGo = (now, since, auto = false) => auto || now - since >= GO_WAIT;
 export const oldDay = (mode, day, today) => mode === 'daily' && day !== today;
-// The first match teaches one thing at a time: marking, their arrows, then how to defend.
+// The first match teaches one thing at a time: marking, their arrows, how to defend, and the clock once it is half full.
 export function tipFor(s, seen) {
   if (s.side === 1 && s.intent.opts && !seen.includes('tipDefend')) return 'tipDefend';
+  if (s.poss >= 2 && !seen.includes('tipClock')) return 'tipClock';
   return ['tip','tipArrows'].find(k => !seen.includes(k)) ?? '';
 }

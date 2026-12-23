@@ -10,11 +10,11 @@ import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, swap, advance, orders, step, wanting, points,
-  canScore, theyScore, teams, pieces, traitList, LANES, TOP } from './sim.js';
+  canScore, theyScore, teams, season, pieces, traitList, LANES, TOP, CLOCK } from './sim.js';
 import { names, squad, HEARTS } from './people.js';
-import { load, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor } from './club.js';
+import { load, dropped, canPlay, nextPlace, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor } from './club.js';
 import { pitch, spot, hair, kits, theirs } from './pitch.js';
-import { tables, speech, callName, cardLabel, sceneText } from './words.js';
+import { tables, speech, callName, cardLabel, clockWarn, sceneText } from './words.js';
 import { audio } from './sound.js';
 
 const $ = id => document.getElementById(id);
@@ -26,7 +26,7 @@ const el = (tag, content, cls) => { const e = document.createElement(tag); e.tex
 const auto = new URLSearchParams(location.search).get('auto') === '1';
 const { t, lang, setLang, apply } = words(tables);
 playZoom({ surface:null });
-const rec = auto ? null : lab('substitute', { lang, version:'2', notice:'a' });
+const rec = auto ? null : lab('substitute', { lang, version:'3', notice:'a' });
 rec?.notice($('notice'));
 rec?.toggle($('record'));
 hubLink('#more', { lang });
@@ -35,7 +35,8 @@ hubLink('#moreEnd', { lang });
 // ----- the club: one save -----
 const KEY = 'substitute:club';
 const kitAt = { 'sun':0, 'coral':1, 'mint':2, 'violet':4, 'snow':6 };   // trophies needed
-let data = load(auto ? null : readJson(KEY)), stuck = false;
+const stored = auto ? null : readJson(KEY);
+let data = load(stored), stuck = false;
 function warning(id) { text('warning', t(id)); $('warning').hidden = false; }
 // Another tab may have moved the club on: read it again before every change, then write the whole.
 function sync() { const now = auto ? null : readJson(KEY); if (now?.v === 1) data = merge(data, load(now), stuck); }
@@ -63,7 +64,7 @@ try { view = pitch($('pitch')); } catch (error) { console.error(error); }
 $('board').classList.toggle('flat', !view);
 
 // ----- screens -----
-let screen, previous, mode = 'season', level = Math.min(teams.length - 1, data.unlocked), piece = 0;
+let screen, previous, mode = 'season', level = nextPlace(data), piece = 0;
 let state, sub, armed, calls, kept, sel, said, base, anim, before = null, award = [];
 let still = null, dirty = true, goAt = -Infinity, sure = false;      // the picture kept for the end card; the pitch needs drawing; the last play or start; Start new was pressed once
 let teaching = false, seen = [], tip = '', lastLine = null;          // the first match's tips; the last play in words, when nothing moved
@@ -82,6 +83,7 @@ const show = screens(['menu','options','game','end','squad'], page => {
   const moved = screen && screen !== page;
   screen = document.body.dataset.screen = page;
   $('language').hidden = page !== 'menu';
+  $('clock').hidden = true;      // a play shows it again
   $('pause').hidden = page === 'end' || page === 'squad' || page === 'options';
   text('pause', t(page === 'menu' ? 'options' : 'pause'));
   stir();
@@ -99,7 +101,7 @@ function fresh() {
   sync();
   if (mode === 'daily') return start({ day:utcDay() });
   if (mode === 'pieces') return start({ puzzle:piece });
-  return start({ team:level, seed:data.seed, hearts:data.hearts, sore:data.sore, traits:data.traits, on:data.lineup });
+  return start({ team:season[level], seed:data.seed, hearts:data.hearts, sore:data.sore, traits:data.traits, on:data.lineup });
 }
 const menu = (note = '') => keep(() => drawMenu(note), document.activeElement?.id === 'next' ? 'prev' : 'next');
 function drawMenu(note) {
@@ -118,13 +120,13 @@ function drawMenu(note) {
   text('eyebrow', t('subtitle'));
   for (const id of ['season','pieces','daily']) pressed($(id), mode === id);
   $('prev').hidden = $('next').hidden = mode === 'daily';
-  const locked = mode === 'season' ? level > data.unlocked : mode === 'pieces' && piece > 0 && !data.solved.includes(piece - 1) && !data.solved.includes(piece);
+  const locked = mode === 'season' ? !canPlay(data, level) : mode === 'pieces' && piece > 0 && !data.solved.includes(piece - 1) && !data.solved.includes(piece);
   if (mode === 'season') {
     $('prev').disabled = level === 0;
-    $('next').disabled = level === teams.length - 1;
-    text('where', (level + 1) + ' / ' + teams.length + ' · ' + teamName(state));
-    const b = data.best[teams[level].id];
-    text('problem', locked ? t('locked') : t(teams[level].id + 'Info') + (b ? ' ' + t('best', { n:b }) : ''));
+    $('next').disabled = level === season.length - 1;
+    text('where', (level + 1) + ' / ' + season.length + ' · ' + teamName(state));
+    const b = data.best[teams[state.team].id];
+    text('problem', locked ? t('locked') : t(teams[state.team].id + 'Info') + (b ? ' ' + t('best', { n:b }) : ''));
   } else if (mode === 'pieces') {
     $('prev').disabled = piece === 0;
     $('next').disabled = piece === pieces.length - 1;
@@ -133,8 +135,9 @@ function drawMenu(note) {
   } else {
     text('where', state.day + ' UTC · ' + teamName(state));
     const b = data.best['day:' + state.day];
-    text('problem', (note ? t(note) + ' ' : '') + t('dailyInfo') + (b ? ' ' + t('best', { n:b }) : ''));
+    text('problem', (note === 'newDay' ? t(note) + ' ' : '') + t('dailyInfo') + (b ? ' ' + t('best', { n:b }) : ''));
   }
+  if (note === 'changed') text('problem', t(note));
   $('play').disabled = locked;
   // A match left half-way waits in its own mode. Resume says which one it is.
   const open = data.open[mode];
@@ -250,7 +253,9 @@ function nextPlay() {
   said = council(base);
   calls = preset(base, said, teaching && base.turn === 0);
   sel = LANES.find(l => said[l][calls[l]].action !== calls[l]) ?? base.lane;
-  tip = teaching ? tipFor(base, seen) : '';
+  // Someone who knew the game before the shot clock is told about it once.
+  tip = teaching ? tipFor(base, seen) : base.puzzle < 0 && base.poss >= 2 && !data.clockTold ? 'tipClock' : '';
+  if (tip === 'tipClock') update(d => { d.clockTold = true; });
   if (tip) seen.push(tip);
   rec?.event('council', { turn:state.turn, answers:LANES.map(l => [calls[l], said[l][calls[l]].verdict, said[l][calls[l]].reason, said[l][calls[l]].action]) });
   render();
@@ -283,6 +288,7 @@ function foresee(next, past = false) {
     if (kind === 'foul') lines.push(say('Foul', { name:name(a) }));
     if (kind === 'pass' && !c) lines.push(say('Pass', { from:name(a), name:name(b) }));
     if (kind === 'shield') lines.push(say('Shield', { name:name(a) }));
+    if (kind === 'late') { lines.push(say(b ? 'Held' : 'Late')); bad ||= !b; }
     if (kind === 'half') lines.push(t('seeHalf'));
     if (kind === 'mend') lines.push(say('Mend', { name:name(a), from:name(b) }));
     if (kind === 'snub') lines.push(say('Snub', { name:name(a), from:name(b) }));
@@ -299,12 +305,22 @@ function foresee(next, past = false) {
   }
   return { line:lines.join(' '), bad };
 }
+// The shot clock, along the top of the pitch: whose ball, a dot for each play they have kept it, and a warning at the last one.
+function clock(s) {
+  $('clock').hidden = s.puzzle >= 0;
+  const warn = clockWarn(s);
+  $('clock').className = (s.side ? 'them' : 'us') + (warn ? ' last' : '');
+  text('clockWho', t(s.side ? 'them' : 'us'));
+  $('clockDots').replaceChildren(...Array.from({ length:CLOCK }, (_, i) => el('i', '', i < s.poss ? 'full' : '')));
+  text('clockLast', warn ? t(warn) : '');
+}
 const render = () => keep(draw, 'card' + Math.max(0, sel));
 function draw() {
   stir();
   header();
   const s = base, busy = Boolean(anim);
   const next = busy ? null : advance(s, calls, said);
+  clock(s);
   // Player cards.
   $('cards').replaceChildren();
   for (const l of LANES) {
@@ -466,7 +482,7 @@ function paint(time = 0) {
 
 function place(s) {            // the menu and Play again follow the match in hand
   mode = slotOf(s);
-  if (mode === 'season') level = s.team;
+  if (mode === 'season') level = season.indexOf(s.team);
   if (mode === 'pieces') piece = s.puzzle;
 }
 function begin(s, resumed = false) {
@@ -490,7 +506,8 @@ function toast(words, bad) {
   $('toast').className = bad ? 'bad' : '';
   $('toast').hidden = false;
 }
-const loud = events => events.some(e => ['tackle','cut','block','foul'].includes(e[0]));
+const loud = events => events.some(e => ['tackle','cut','block','foul','late'].includes(e[0]));
+const noise = events => events.some(e => e[0] === 'late') ? 'whistle' : loud(events) ? 'thud' : 'kick';
 function commit() {
   if (anim || screen !== 'game' || !mayGo(performance.now(), goAt, auto)) return;
   const from = base, move = { sub, calls:calls.slice() };
@@ -506,12 +523,12 @@ function commit() {
     // A goal is told when the ball is in, not before.
     if (goal) anim.hold = set.get('pace') === 'quick' ? .5 : .9;
     else if (anim.bad || loud(next.events)) toast(anim.line, anim.bad);
-    cue(!goal && loud(next.events) ? 'thud' : 'kick');
+    cue(goal ? 'kick' : noise(next.events));
     render();
   } else {
     // Nothing moves, so the result stays in words until the next play.
     lastLine = { line:anim.line, bad:anim.bad };
-    cue(goal ? (anim.goal ? 'groan' : 'goal') : loud(next.events) ? 'thud' : 'kick');
+    cue(goal ? (anim.goal ? 'groan' : 'goal') : noise(next.events));
     goAt = performance.now();
     settle();
   }
@@ -564,7 +581,7 @@ $('resume').onclick = () => {
 };
 $('retry').onclick = () => { if (state.day || state.puzzle >= 0) begin(start(state.day ? { day:state.day } : { puzzle:state.puzzle })); else { mode = 'season'; begin(fresh()); } };
 $('forward').onclick = () => {
-  if (state.puzzle >= 0) { mode = 'pieces'; piece = state.puzzle + 1; } else { mode = 'season'; level = Math.min(teams.length - 1, state.team + 1); }
+  if (state.puzzle >= 0) { mode = 'pieces'; piece = state.puzzle + 1; } else { mode = 'season'; level = Math.min(season.length - 1, season.indexOf(state.team) + 1); }
   begin(fresh());
 };
 $('home').onclick = () => menu();
@@ -585,7 +602,7 @@ function finish() {
   text('trustline', t('trust') + ' · ' + [...s.on, ...s.bench].map(id => names[id] + ' ' + heartsOf(s.hearts[id])).join('  '));
   text('award', award.join(' · '));
   // Not `hidden`: the other buttons must stay where they are from one result to the next.
-  const last = !won || Boolean(s.day) || (s.puzzle >= 0 ? s.puzzle === pieces.length - 1 : s.team === teams.length - 1);
+  const last = !won || Boolean(s.day) || (s.puzzle >= 0 ? s.puzzle === pieces.length - 1 : s.team === season.at(-1));
   $('forward').disabled = last;
   $('forward').classList.toggle('gone', last);
   tomorrow('#tomorrow', { on:Boolean(s.day), zone:'utc', day:s.day, lang });
@@ -607,7 +624,10 @@ function frame(now) {
   if ((anim || dirty) && screen !== 'options' && screen !== 'squad') { dirty = false; paint(now / 1000); }
   requestAnimationFrame(frame);
 }
-menu();
+// A half-played match from before the shot clock is gone; say so once.
+const gone = dropped(stored);
+if (gone) update(() => {});
+menu(gone ? 'changed' : '');
 requestAnimationFrame(frame);
 
 if (auto) {

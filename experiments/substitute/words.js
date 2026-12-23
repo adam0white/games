@@ -14,13 +14,16 @@ const copy = {
   mirrorsInfo:['They know your best players.','En iyi oyuncularını tanırlar.'], crownInfo:['The champions. One shoots from far.','Şampiyon. Biri uzaktan vurur.'],
   pieceName:['Puzzle {n}','Bulmaca {n}'], pieceGoal:['Score within {n} plays.','{n} turda gol at.'],
   dailyInfo:['One match. The same for everyone today.','Tek maç. Bugün herkes için aynı.'],
-  clock:['Play {n} of {m}','Tur {n}/{m}'], us:['Us','Biz'], bench:['Bench','Yedek'], subsLeft:['Subs: {n}','Değişiklik: {n}'],
+  clock:['Play {n} of {m}','Tur {n}/{m}'], us:['Us','Biz'], them:['Them','Onlar'],
+  clockShoot:['Shoot or lose it','Vur ya da kaybet'], clockHold:['Hold on: ours next','Dayan, top bizim'], bench:['Bench','Yedek'], subsLeft:['Subs: {n}','Değişiklik: {n}'],
   go:['Play it','Oynat'], undo:['Undo','Geri al'],
   tip:['Same row in a lane = marked. A marked player loses the ball.','Aynı şeritte aynı sıra = markaj. Markajdaki oyuncu topu kaptırır.'],
   tipArrows:['Red arrows: their next move. A ✕ order costs ♥. Tap a player and pick another.','Kırmızı oklar: rakibin hamlesi. ✕ emir ♥ götürür. Oyuncuya dokun, başka emir seç.'],
   tipDefend:['Their carrier takes the first numbered arrow you leave open. Cover them all: end on the row where each arrow ends.','Topu taşıyan, açık bıraktığın ilk numaralı oku seçer. Hepsini kapat: her okun bittiği sıraya bir oyuncu gelsin.'],
+  tipClock:['Dots at the top: four plays with the ball and no goal, and it goes to the other side.','Üstteki noktalar: bir takım topu dört tur tutup gol atamazsa top karşıya geçer.'],
   freshCost:['off: costs ♥','çıkarsa ♥ gider'], seeFresh:['{name} ♥−1: taken off fresh.','{name} ♥−1: dinçken çıktı.'], last:['Last play: {what}','Son tur: {what}'],
   startNew:['Start new','Yeni başlat'], sure:['Yes, start new','Evet, yeni başlat'], replace:['You have a match saved here. Starting a new one deletes it.','Burada kayıtlı bir maçın var. Yenisini başlatırsan silinir.'],
+  changed:['The rules have changed, so your half-played match was removed. Everything you earned is still here.','Kurallar değişti, bu yüzden yarım kalan maçın silindi. Kazandığın her şey duruyor.'],
   newDay:['A new day has started.','Yeni bir gün başladı.'],
   tipSub:['Tap a bench player, then the one to take off.','Yedeğe, sonra çıkacak oyuncuya dokun.'],
   // orders
@@ -41,6 +44,7 @@ const copy = {
   seeTackled:['{name} loses the ball.','{name} topu kaptırır.'], seeWin:['{name} wins the ball.','{name} topu kapar.'], seeFoul:['{name} stops him: free kick to them. Booked.','{name} onu durdurur: serbest vuruş onların. Sarı kart.'],
   seePass:['{from} finds {name}.','Pas: {from} → {name}.'], seeKeep:['We keep the ball.','Top bizde kalır.'], seeThey:['They keep the ball.','Top onlarda kalır.'],
   seeShield:['{name} shields the ball.','{name} topu saklar.'], seeHalf:['Half-time: ⚡+1.','Devre arası: ⚡+1.'], seeUnheard:['{name} ♥−1: not heard.','{name} ♥−1: sözünü dinlemedin.'], seeTrust:['{name} ♥+{n}.','{name} ♥+{n}.'], seeDoubt:['{name} ♥−1: lost the ball.','{name} ♥−1: top kaybı.'],
+  seeLate:['Time is up: the ball goes to them.','Süre dolar: top onlara geçer.'], seeHeld:['Their time is up: our ball.','Süreleri dolar: top bizim.'],
   seeMend:['{name} forgives {from}.','{name} barışır: {from}.'], seeSnub:['{name} gets sore at {from}.','{name} küser: {from}.'],
   costs:['costs ♥','♥ götürür'], heard:['♥+1 · uses a sub','♥+1 · bir değişiklik harcar'], rest:['Breather','Soluklan'], doRest:['I needed that.','Buna ihtiyacım vardı.'],
   // the same things once they have happened
@@ -49,6 +53,7 @@ const copy = {
   didTackled:['{name} lost the ball.','{name} topu kaptırdı.'], didWin:['{name} won the ball.','{name} topu kaptı.'],
   didFoul:['{name} stopped him: free kick to them. Booked.','{name} onu durdurdu: serbest vuruş onların. Sarı kart.'],
   didPass:['{from} found {name}.','Pas: {from} → {name}.'], didKeep:['We kept the ball.','Top bizde kaldı.'], didThey:['They kept the ball.','Top onlarda kaldı.'],
+  didLate:['Time ran out: the ball went to them.','Süre doldu: top onlara geçti.'], didHeld:['Their time ran out: our ball.','Süreleri doldu: top bizim.'],
   didShield:['{name} shielded the ball.','{name} topu sakladı.'], didMend:['{name} forgave {from}.','{name} barıştı: {from}.'], didSnub:['{name} got sore at {from}.','{name} küstü: {from}.'],
   nextShot:['{name} is free to shoot next.','{name} sıradaki turda şut atabilir.'], nextDanger:['They shoot next!','Sıradaki turda şut atarlar!'],
   // status words on cards
@@ -80,8 +85,9 @@ const copy = {
   arrows:['Their arrows','Rakip okları'], bold:['Bold','Kalın'], thin:['Thin','İnce'], pace:['Pace','Tempo'], calm:['Calm','Sakin'], quick:['Quick','Hızlı'],
   rules:['How it works','Nasıl oynanır'],
   rule1:['Most goals after 14 plays wins. In each play, every player gets one order. Red arrows show their next move before you choose. When they have the ball, the numbered arrows are what their carrier is ready to do. He does the first one you leave open. To cover an arrow, have a player in that lane end on the row where the arrow ends.','14 tur sonunda çok gol atan kazanır. Her turda her oyuncuya bir emir verirsin. Kırmızı oklar rakibin hamlesini sen seçmeden gösterir. Top onlardayken numaralı oklar, topu taşıyanın yapmaya hazır olduğu şeylerdir. Açık bıraktığın ilkini yapar. Bir oku kapatmak için o şeritteki oyuncun, okun bittiği sırada durmalı.'],
-  rule2:['Two players on the same row of a lane mark each other. A marked player with the ball loses it. A pass to a marked player is cut out.','Aynı şeritte aynı sıradaki iki oyuncu birbirini markaja alır. Markajdaki oyuncu topu kaptırır. Markajdaki oyuncuya atılan pas kesilir.'],
+  rule2:['Two players on the same row of a lane mark each other. A marked player with the ball loses it. A pass to a marked player is cut out. When you have the ball, a defender away from it may drop to his goal line to cover your runner. The red arrow shows it first. Then keep your player where he is and pass to him there, or use the other side.','Aynı şeritte aynı sıradaki iki oyuncu birbirini markaja alır. Markajdaki oyuncu topu kaptırır. Markajdaki oyuncuya atılan pas kesilir. Top sendeyken, toptan uzaktaki bir savunmacı koşunu kapatmak için kendi kale çizgisine inebilir. Kırmızı ok bunu önceden gösterir. O zaman oyuncunu yerinde tut ve pası ona orada ver ya da öbür tarafı kullan.'],
   rule3:['Shoot from the two rows nearest their goal when nobody marks you. It always goes in. The same goes for them at your end. A hard tackle comes first, then shots, then everyone moves, then the pass. You can order a hard tackle from one row behind their carrier, once a match for each player. It stops him, but they keep the ball.','Kimse seni markaja almıyorsa rakip kaleye en yakın iki sıradan şut at. Hep gol olur. Aynısı senin kalende onlar için geçerli. Önce sert giriş olur, sonra şutlar, sonra herkes hareket eder, en son pas gider. Sert gir emri, topu taşıyanın bir sıra arkasındaki oyuncuya verilir; her oyuncu maçta bir kez yapar. Onu durdurur ama top onlarda kalır.'],
+  rule8:['The four dots at the top of the pitch are the shot clock. One fills for each play a side keeps the ball without a goal. When the fourth fills, the ball goes to the other side. So shoot in time, and when you defend, hold out for four plays. A steal, a goal and half-time empty the dots. Puzzles have no shot clock.','Sahanın üstündeki dört nokta şut süresidir. Bir takım gol atmadan topu tuttuğu her turda bir nokta dolar. Dördüncüsü dolunca top karşı tarafa geçer. Yani zamanında şut at; savunurken de dört tur dayan. Top kapma, gol ve devre arası noktaları boşaltır. Bulmacalarda şut süresi yoktur.'],
   rule4:['Run, Drop, Dribble and Hard tackle cost one ⚡. Sprint costs two. ⚡ comes back on the bench, one a play, and one at half-time. A player may say no. You see the answer before you play.','Koş, Geri gel, Çalım ve Sert gir bir ⚡ harcar. Depar iki ⚡ harcar. ⚡ yedekte her turda bir, devre arasında da bir geri gelir. Oyuncu hayır diyebilir. Cevabı oynatmadan görürsün.'],
   rule5:['A player loses one ♥ for turning your order down, for losing the ball on your order, or for being taken off with two ⚡ or more. A goal from your order gives ♥ to the scorer and the passer. The order a player wants also gives one ♥, once a match: Shoot for Efe, Dribble for Nil, Hold for a tired Kaan.','Oyuncu emrini reddederse, emrinle topu kaptırırsa ya da iki veya daha çok ⚡ varken onu çıkarırsan bir ♥ kaybeder. Emrinden gelen gol, atana ve pası verene ♥ kazandırır. Oyuncuya istediği emri vermek de maçta bir kez ♥ kazandırır: Efe’ye Şut, Nil’e Çalım, yorgun Kaan’a Bekle.'],
   rule6:['At ♥0 a player stops running for you. A Breather can help: the player stands still for one play and gets one ♥ back. It uses one of your three subs. The player may say no to it.','♥0 olan oyuncu senin için koşmaz. Soluklan emri işe yarayabilir: oyuncu bir tur yerinde durur ve bir ♥ geri alır. Üç değişikliğinden birini harcar. Oyuncu buna da hayır diyebilir.'],
@@ -89,9 +95,11 @@ const copy = {
   // for a screen reader: what the pitch and the symbols show
   'lane0':['Left','Sol'], 'lane1':['Middle','Orta'], 'lane2':['Right','Sağ'],
   sayRow:['{lane} lane, row {r}','{lane} şerit, sıra {r}'], sayLegs:['legs {n}','bacak gücü {n}'], sayTrust:['trust {n} of 3','güven {n}/3'], sayBall:['has the ball','top onda'], sayMarked:['marked','markajda'],
+  sayClock:['Shot clock: {n} of 4 dots full.','Şut süresi: 4 noktanın {n} tanesi dolu.'],
   sayRows:['Rows count from your goal, 1 to 4.','Sıralar senin kalenden sayılır, 1’den 4’e.'], sayRival:['{lane}: their player is on row {r}','{lane}: rakip oyuncu {r}. sırada'], sayMoves:['moves to row {r}','{r}. sıraya gider'],
   sayShoots:['will shoot','şut atacak'], sayReady:['ready with: {what}','hazır hamleleri: {what}'], sayRun:['dribble to row {r}','{r}. sıraya çalım'], sayPass:['pass ({lane})','pas ({lane})'],
 };
+import { CLOCK, HALF, PLAYS } from './sim.js';
 export const tables = Object.fromEntries(['en','tr'].map((lang, i) =>
   [lang, Object.fromEntries(Object.entries(copy).map(([k, v]) => [k, v[i]]))]));
 
@@ -112,6 +120,8 @@ export function speech(t, who, order, reply, name) {
 // For a screen reader. A card: where the player is and what the symbols say, then the answer.
 export const cardLabel = (t, { name, lane, row, en, hearts, ball, marked, status, line }) => [name, t('sayRow', { lane:t('lane' + lane), r:row + 1 }),
   t('sayLegs', { n:en }), t('sayTrust', { n:hearts }), ball && t('sayBall'), marked && t('sayMarked'), status.replace(/^[^\p{L}]+/u, '')].filter(Boolean).join(', ') + '. ' + line;
+// The warning at the last dot. Before half-time and at the end their fourth play gives us nothing: they kick off next, or it is over.
+export const clockWarn = s => s.puzzle >= 0 || s.poss !== CLOCK - 1 ? '' : !s.side ? 'clockShoot' : s.turn === HALF - 1 || s.turn === PLAYS - 1 ? '' : 'clockHold';
 // Where the other side stands and what the red arrows say.
 export function sceneText(t, s) {
   const I = s.intent, end = l => Math.max(0, Math.min(3, s.opp[l] + I.moves[l])), name = l => t('lane' + l);
@@ -120,5 +130,5 @@ export function sceneText(t, s) {
     const ready = ball && I.opts ? I.opts.map((o, i) => (i + 1) + ', ' + t(o.act === 'pass' ? 'sayPass' : o.act === 'dribble' ? 'sayRun' : 'hold', { lane:name(o.to), r:s.opp[l] + (o.step || 0) + 1 })).join('; ') : '';
     return [t('sayRival', { lane:name(l), r:s.opp[l] + 1 }), ball && t('sayBall'), s.row[l] === s.opp[l] && t('sayMarked'), I.moves[l] && t('sayMoves', { r:end(l) + 1 }),
       ball && I.act === 'shoot' && t('sayShoots'), ready && t('sayReady', { what:ready })].filter(Boolean).join(', ') + '.';
-  })].join(' ');
+  }), ...(s.puzzle < 0 ? [t('sayClock', { n:s.poss }), clockWarn(s) && t(clockWarn(s)) + '.'].filter(Boolean) : [])].join(' ');
 }
