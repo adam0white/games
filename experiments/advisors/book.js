@@ -63,6 +63,7 @@ const part = (key, style, vars, sub, more) => ({ key, style, ...(vars ? { vars }
 // keeps the card's first sentence only, so it does not contradict the recap.
 const LEGACY_STAY = new Set(['travellers.w', 'sorry.w']);
 
+const doorsOf = s => [...s.past, ...s.items].filter(i => i.kind === 'door').length;
 // Replays a save card by card. `visit(s, c, a, said, before)` is called after each act with the card that was read,
 // the act, the words the chosen course was shown in, and what stood before it. Returns the season in hand, or null.
 // `sim` are the page's own options for the seasons (dawnFrom), so the book reads the same aims the page shows.
@@ -76,7 +77,7 @@ function replay(save, visit, sim = {}) {
     for (const a of x.acts) {
       const c = card(s); if (!c) break;
       const said = DECIDE.has(c.kind) ? voice(s, c, a).key : null;
-      const before = { season: s.season, left: s.left, grain: s.vil.grain, vil: { ...s.vil }, blur: s.blur, empties: s.items.filter(i => i.kind === 'empty').length, dawn: isDawn(c, a) };
+      const before = { season: s.season, left: s.left, grain: s.vil.grain, vil: { ...s.vil }, blur: s.blur, empties: s.items.filter(i => i.kind === 'empty').length, doors: doorsOf(s), dawn: isDawn(c, a) };
       if (!act(s, a)) break;
       visit(s, c, a, said, before, k);
     }
@@ -105,7 +106,7 @@ function moments(save, sim) {
   const out = [], departed = new Map();
   const s = replay(save, (s, c, a, said, before, k) => {
     const e = s.log.at(-1), season = before.season, gone = s.left - before.left;
-    const m = { who: [], at: out.length, season, index: k, day: c.day, kind: c.kind, read: [], kept: null, mark: e.mark ?? null, dir: e.dir ?? 0, gone, dawn: before.dawn,
+    const m = { who: [], at: out.length, season, index: k, day: c.day, kind: c.kind, read: [], kept: null, mark: e.mark ?? null, still: e.mark === 'shut' && doorsOf(s) === before.doors, dir: e.dir ?? 0, gone, dawn: before.dawn,
       id: c.id, pick: a, fog: before.blur >= MASK_AT, delta: { g: s.vil.grain - before.vil.grain, c: s.vil.coins - before.vil.coins, f: s.vil.folk - before.vil.folk, ch: s.vil.cheer - before.vil.cheer } };
     // a card read in a later season than its cause said so ("From season 1: ...")
     const from = c.fromSeason && c.fromSeason !== season && c.id !== 'ret.home' ? { from: c.fromSeason } : null;
@@ -173,11 +174,12 @@ function moments(save, sim) {
       : out.findLast(x => x.src === m.cause && DECIDE.has(x.kind)) ?? null;
     m.origin = cause ? cause.origin ?? cause.at : null;
     m.parent = cause ? cause.at : null; // the card that scheduled it, itself
-    // a return goes back to the choice whose tree, wall or empty house it visits (planReturns: that thing's card, day
-    // and season); `back` is that choice's place
+    // a return goes back to the choice whose tree or wall it visits (planReturns: that thing's card, day and season),
+    // and a visit to an empty house to the card its family left on (the choice, its news or an answer: the house
+    // carries that card's day); `back` is that card's place
     m.root = c.root ?? c.id;
     if (c.kind === 'return') {
-      const made = out.findLast(x => x.season === c.fromSeason && x.day === c.from && x.root === c.root && DECIDE.has(x.kind)) ?? null;
+      const made = out.findLast(x => x.season === c.fromSeason && x.day === c.from && x.root === c.root && (c.id === 'ret.home' ? x.gone > 0 : DECIDE.has(x.kind))) ?? null;
       m.back = made ? made.at : null;
     }
     out.push(m);
@@ -251,7 +253,8 @@ export function recap(save, most = 3, sim) {
   const { s, list, departed } = moments(save, sim);
   if (!s || !s.done) return null;
   const mine = list.filter(m => m.season === s.season);
-  const choices = mine.filter(m => m.src && DECIDE.has(m.kind)).map(m => {
+  // an ask's answer is not one of them: it stands under the choice it answers (`then`)
+  const choices = mine.filter(m => m.src && DECIDE.has(m.kind) && m.kind !== 'ask').map(m => {
     const after = mine.filter(x => x.cause === m.src), then = after.at(-1) ?? null;
     const gone = m.gone + after.reduce((n, x) => n + x.gone, 0), turned = after.some(x => x.mark === 'mend' || x.mark === 'shut');
     return { who: m.who[0] ?? null, day: m.day, lines: m.read.filter(p => p.style === 'chose'), then: then?.read ?? null,
@@ -297,6 +300,7 @@ export function recap(save, most = 3, sim) {
 //   wall     a wall went up this season (the first one decides it): { day, who, lines, walls, mended }
 //            `mended`: that wall is a gate now; a garden with a gate is not the orchard either
 //   oldGate, oldDoor   an old wall was gone back to, or shut, this season: { day, who, lines }
+//   oldDoorStill       an old door, shut in an earlier season, was left shut: the same
 //   left     no wall, but families left: { families: [{ day, id, who }] } (id 'winter' for the lean days)
 //   few      no wall and nobody left, but fewer than HELPED_FULL were helped: { helped, need }
 function whySeason(s, mine, departed) {
@@ -307,7 +311,7 @@ function whySeason(s, mine, departed) {
   const first = turned[0];
   if (first && (gd.wronged > 0 || gd.gates > 0)) {
     const lines = first.read.filter(p => p.style === 'chose'), base = { ending: e, day: first.day, who: first.who[0] ?? null, lines, walls: turned.filter(m => m.mark === 'self').length };
-    if (first.mark !== 'self') return { ...base, kind: first.mark === 'mend' ? 'oldGate' : 'oldDoor' };
+    if (first.mark !== 'self') return { ...base, kind: first.mark === 'mend' ? 'oldGate' : first.still ? 'oldDoorStill' : 'oldDoor' };
     const it = s.items.find(i => ['wall', 'gate', 'door'].includes(i.kind) && i.day === first.day && (first.kind === 'return' ? !!i.ret : !i.ret && i.id === first.id));
     return { ...base, kind: 'wall', mended: it?.kind === 'gate' };
   }
@@ -315,7 +319,7 @@ function whySeason(s, mine, departed) {
   return { ending: e, kind: 'few', helped: gd.people, need: HELPED_FULL };
 }
 // The cause of a year's garden, by sim yearEnding()'s tests. null unless a year has just closed.
-//   court | orchard { orchards } | standing { walls, first: { season, day, who } } | gates { orchards } | few { orchards }
+//   court | orchard { orchards } | standing { walls, first: { season, day, who } } | gates { walls, orchards } | few { orchards }
 function whyYear(s) {
   const y = yearEnding(s); if (!y) return null;
   const all = [...s.past, ...s.items], ends = [...s.endings, ending(s)].slice(-YEAR), orchards = ends.filter(e => e === 'orchard').length;
@@ -325,7 +329,8 @@ function whyYear(s) {
   if (standing.length) return { ending: y, kind: 'standing', walls: standing.length, first: { season: standing[0].season ?? 1, day: standing[0].day, who: whoOf(standing[0].id) } };
   // a gate counts for the whole village (sim yearEnding); the words say "this year" only of a wall that went up in it
   const first = (yearOf(s) - 1) * YEAR + 1, gates = all.filter(i => i.kind === 'gate');
-  return { ending: y, kind: !gates.length ? 'few' : [...s.past.filter(i => i.kind === 'gate' && (i.season ?? 1) >= first), ...s.items.filter(i => i.kind === 'gate' && (i.season ?? s.season) >= first)].length ? 'gates' : 'oldGates', orchards };
+  const walls = gates.filter(i => (i.season ?? s.season) >= first).length; // built this year, each a gate now
+  return { ending: y, kind: !gates.length ? 'few' : walls ? 'gates' : 'oldGates', walls, orchards };
 }
 // For a garden on screen: the season's cause and, at a year's close, the year's. `save` ends in a closed season.
 export function cause(save, sim) {
@@ -350,10 +355,12 @@ function outcome(list, m, wait) {
   // a family's leaving already took its people: the count says it, so the number does not say it twice
   if (gone) d.f = 0;
   // still to come: a card this choice, or an answer that goes back to it, has scheduled and the keeper has not read
+  // families of this choice who have come home since
+  const home = after.filter(x => x.id === 'ret.home' && x.mark === 'help').length;
   const pending = [m, ...after].some(x => DECIDE.has(x.kind) && wait.has(`${x.season}:${x.day}:${x.id}`));
   // a door shut and later opened is mended; opened and later shut again is shut: the latest of the two stands
   const turn = after.findLast(x => x.mark === 'mend' || x.mark === 'shut')?.mark ?? null;
-  return { delta: d, gone, mended: turn === 'mend', shut: turn === 'shut', heard: after.length, pending };
+  return { delta: d, gone, home, mended: turn === 'mend', shut: turn === 'shut', heard: after.length, pending };
 }
 
 // "You have stood here before" (2026-12-22): for the day card in hand, the last time this village met the same
@@ -376,7 +383,7 @@ const seasonNameOf = n => ['spring', 'summer', 'autumn', 'winter'][(n - 1) % YEA
 // The advisors' ledgers (2026-12-22): this season's advice taken, by the light it came from, each with what came
 // back or that it is still to come. Like the book, it shows only advice already taken and news already read.
 //   { sun: [row], moon: [row], blur: [row], own: [row], merged }
-//   row: { day, who, lines, delta, gone, mended, shut, heard, pending }
+//   row: { day, who, lines, delta, gone, home, mended, shut, heard, pending }
 // A choice made in the fog stands under `blur` ("a light said"), whatever the lights are now: the ledger never tells
 // afterwards which light spoke in the fog. `merged`: the lights are blurred now, and the page shows one list.
 // `own`: the rare third course, which neither light offered.
@@ -445,6 +452,14 @@ function stretchOf(s) {
   return { key: 'dawn', goal, possible: a.possible, have: a.have, met: a.met && a.have >= goal, failed: a.failed || past > a.have || goal > a.possible, final: done };
 }
 const isHard = id => BY_ID[id].type !== 'classic';
+
+// The day the season in hand first had its aim met, or null: never met, or the spring aim (no family leaves), which only
+// the season's close can meet. Read by the owner's question on pace (NOTES), recorded at a season's close.
+export function aimDay(save, sim) {
+  let day = null, season = 0;
+  const s = replay(save, (s, c) => { if (s.season !== season) { season = s.season; day = null; } const a = aim(s); if (day === null && a && a.key !== 'stay' && a.met) day = c.day; }, sim);
+  return s && s.season === season ? day : null;
+}
 
 // The bar: the store against what winter still needs. `fill`, `buy` and `notch` are shares of the bar's width:
 // the grain in the store, the sacks the coins could buy, and the mark where the winter's need stands.

@@ -1393,7 +1393,8 @@ if (BOOK && words) {
     for (const e of log) {
       if (e.n <= m.n) continue;
       const child = ['ask', 'news'].includes(e.kind) && fam.some(x => SIM.DECIDE.has(x.kind) && PARENT[e.id] === x.id && e.from === x.day && sOf(e) === (x.kind === 'day' || x.kind === 'return' ? x.season : sOf(x)));
-      const back = e.kind === 'return' && fam.some(x => SIM.DECIDE.has(x.kind) && x.season === e.fromSeason && x.day === e.from && x.root === e.root);
+      // a visit to an empty house goes back to the card that family left on (a choice, its news or an answer)
+      const back = e.kind === 'return' && fam.some(x => (e.id === 'ret.home' ? moved[x.n].gone > 0 : SIM.DECIDE.has(x.kind)) && x.season === e.fromSeason && x.day === e.from && x.root === e.root);
       if (child || back) fam.push(e);
     }
     const after = fam.slice(1), turn = after.findLast(e => e.mark === 'mend' || e.mark === 'shut')?.mark ?? null;
@@ -1402,10 +1403,12 @@ if (BOOK && words) {
     const gone = fam.reduce((n, e) => n + moved[e.n].gone, 0), delta = { g: 0, c: 0, f: 0, ch: 0 };
     for (const e of after) for (const k of Object.keys(delta)) delta[k] += moved[e.n][k];
     if (gone) delta.f = 0; // the families say it
-    return { gone, delta, heard: after.length, mended: turn === 'mend', shut: turn === 'shut', pending, ids: after.map(e => e.id) };
+    // who is home again is read from the village's houses, not from the log: a house a family left is 'home' once they are back
+    const home = fam.filter(e => moved[e.n].gone > 0).reduce((n, e) => n + [...s.past, ...s.items].filter(i => i.kind === 'home' && (i.season ?? s.season) === e.season && i.day === e.day && i.id === e.root).length, 0);
+    return { gone, home, delta, heard: after.length, mended: turn === 'mend', shut: turn === 'shut', pending, ids: after.map(e => e.id) };
   }
   line('review 5. memory and ledgers: every line is what the log says came of that choice (asks, news, a return to its thing), over many villages', () => {
-    let rows = 0, mems = 0, viaReturn = 0, pendingRows = 0, mendedMem = 0, goneRows = 0;
+    let rows = 0, mems = 0, viaReturn = 0, pendingRows = 0, mendedMem = 0, goneRows = 0, homeMem = 0;
     for (const name of ['random', 'careful', 'always-cool', 'always-warm', 'repent', 'cool-then-warm', 'tap-left']) for (let seed = 1; seed <= 40; seed++) {
       const r = SIM.rng(seed ^ 0x5bd1e995), moved = []; let s = newSeason(seed);
       const take = a => { const v = { ...s.vil }, left = s.left; act(s, a); moved.push({ g: s.vil.grain - v.grain, c: s.vil.coins - v.coins, f: s.vil.folk - v.folk, ch: s.vil.cheer - v.cheer, gone: s.left - left }); };
@@ -1416,8 +1419,8 @@ if (BOOK && words) {
             const m = BOOK.memory(toSave(s));
             if (m) {
               const log = flat(s), e = log.findLast(x => x.kind === 'day' && x.id === c.id && x.season < s.season), want = expectOutcome(s, log, e, moved);
-              assert.equal(log.length, moved.length); mems++; if (want.ids.some(id => id.startsWith('ret.'))) viaReturn++; if (want.mended) mendedMem++;
-              assert.deepEqual([m.season, m.day, m.heard, m.mended, m.shut, m.pending, m.gone, m.delta], [e.season, e.day, want.heard, want.mended, want.shut, want.pending, want.gone, want.delta], `${name} ${seed} season ${s.season} day ${s.day} ${c.id}: the memory of season ${e.season} day ${e.day} (${want.ids})`);
+              assert.equal(log.length, moved.length); mems++; if (want.ids.some(id => id.startsWith('ret.'))) viaReturn++; if (want.mended) mendedMem++; if (want.home) homeMem++;
+              assert.deepEqual([m.season, m.day, m.heard, m.mended, m.shut, m.pending, m.gone, m.home, m.delta], [e.season, e.day, want.heard, want.mended, want.shut, want.pending, want.gone, want.home, want.delta], `${name} ${seed} season ${s.season} day ${s.day} ${c.id}: the memory of season ${e.season} day ${e.day} (${want.ids})`);
             }
           }
           if (g % 5 === 0 && s.log.length) {
@@ -1425,7 +1428,7 @@ if (BOOK && words) {
             for (const row of [...d.sun, ...d.moon, ...d.blur, ...d.own]) {
               const e = log.find(x => x.season === s.season && x.day === row.day && x.id === row.id && SIM.DECIDE.has(x.kind)), want = expectOutcome(s, log, e, moved);
               rows++; if (want.gone) goneRows++; if (want.pending) pendingRows++;
-              assert.deepEqual([row.pick, row.heard, row.mended, row.shut, row.pending, row.gone, row.delta], [e.pick, want.heard, want.mended, want.shut, want.pending, want.gone, want.delta], `${name} ${seed} season ${s.season} day ${s.day}: the ledger row of day ${row.day} ${row.id} (${want.ids})`);
+              assert.deepEqual([row.pick, row.heard, row.mended, row.shut, row.pending, row.gone, row.home, row.delta], [e.pick, want.heard, want.mended, want.shut, want.pending, want.gone, want.home, want.delta], `${name} ${seed} season ${s.season} day ${s.day}: the ledger row of day ${row.day} ${row.id} (${want.ids})`);
             }
           }
           if (!SIM.DECIDE.has(c.kind)) { take('n'); continue; }
@@ -1434,7 +1437,71 @@ if (BOOK && words) {
         if (k < 3) s = SIM.nextSeason(s);
       }
     }
-    assert.ok(rows > 5000 && mems > 2000 && viaReturn > 50 && pendingRows > 500 && mendedMem > 20 && goneRows > 50, `rows ${rows}, memories ${mems}, with a return ${viaReturn}, pending rows ${pendingRows}, mended memories ${mendedMem}, rows with a family gone ${goneRows}`);
+    assert.ok(rows > 5000 && mems > 2000 && viaReturn > 50 && pendingRows > 500 && mendedMem > 20 && goneRows > 50 && homeMem > 50, `memories of a family now home ${homeMem}, rows ${rows}, memories ${mems}, with a return ${viaReturn}, pending rows ${pendingRows}, mended memories ${mendedMem}, rows with a family gone ${goneRows}`);
+  });
+  line('review 5. a family that left and came home is told as home (always-sun, seed 1: the wood of spring, met again in winter)', () => {
+    let s = newSeason(1), told = null, left = null;
+    for (let k = 0; k < 4; k++) {
+      while (!s.done) { const c = card(s); if (c.kind === 'day' && c.id === 'wood' && s.season === 4) told = BOOK.memory(toSave(s)); act(s, SIM.DECIDE.has(c.kind) ? legal(s, 'w') : 'n'); }
+      if (k === 0) left = s.items.find(i => i.kind === 'empty' && i.id === 'wood');
+      if (k < 3) s = SIM.nextSeason(s);
+    }
+    assert.ok(left && s.past.some(i => i.kind === 'home' && i.id === 'wood' && i.season === 1), 'the case does not arise: no family left over the wood and came home');
+    assert.deepEqual([told?.season, told?.gone, told?.home], [1, 1, 1], JSON.stringify(told));
+    for (const tb of [words.tables.en, words.tables.tr]) assert.ok(tb.cameHome && tb['cameHome.one']);
+    assert.match(PAGE, /o\.home \? t\.count\('cameHome', o\.home/);
+  });
+  line('recap: the choices that mattered are the day\'s cards and visits, never the answer to an ask, which stands under the choice it answers', () => {
+    // seed 3, the easy road and then regret: the third choice is the potter's, not the family's second answer
+    const s = newSeason(3); for (const a of 'ccccnccccwwwwwwwwnwnwwwnnwnwnnnnnw') act(s, a);
+    assert.deepEqual(BOOK.recap(toSave(s)).choices.map(c => [c.day, c.who]), [[2, 'family'], [3, 'purse'], [4, 'potter']]);
+    let answered = 0;
+    for (const name of ['repent', 'alternate', 'random', 'always-warm']) for (const y of years(name, 60, 4)) for (const s of y) {
+      const all = BOOK.recap(toSave(s), 99).choices, log = s.log.filter(e => e.kind === 'day' || e.kind === 'return');
+      assert.ok(all.length <= log.length, `${name}: ${all.length} choices told, ${log.length} made`);
+      assert.deepEqual(all.filter(c => !log.some(e => e.day === c.day)), []);
+      if (s.log.some(e => e.kind === 'ask')) answered++;
+      for (const c of all) assert.ok(!all.some(o => o !== c && o.then?.some(p => p.style === 'chose' && c.lines.some(l => l.key === p.key)) && o.day < c.day && c.lines[0].key.startsWith('later.')), `${name} day ${c.day}: ${c.lines[0].key} is told twice`);
+    }
+    assert.ok(answered > 100, `seasons with an answered ask ${answered}`);
+  });
+  line('cause: an old door left shut is not told as a wall that became a door; one wall of the year is told as one', () => {
+    let still = 0, became = 0, one = 0, more = 0;
+    for (const name of ['tap-left', 'random', 'always-cool', 'alternate']) for (let seed = 1; seed <= 60; seed++) {
+      const r = SIM.rng(seed ^ 0x5bd1e995); let s = newSeason(seed);
+      for (let k = 0; k < 6; k++) {
+        const doors = new Map(); // day -> doors standing before that day's shut
+        while (!s.done) {
+          const c = card(s); if (!SIM.DECIDE.has(c.kind)) { act(s, 'n'); continue; }
+          const was = s.past.filter(i => i.kind === 'door').map(i => `${i.season}:${i.day}:${i.id}:${!!i.ret}`);
+          let p = BOTS[name](s, c, r); if (p === 'L') p = sides(s).left; if (p === 'R') p = sides(s).right; act(s, legal(s, p));
+          if (s.log.at(-1).mark === 'shut' && !doors.has(`${c.day}:${c.id}`)) doors.set(`${c.day}:${c.id}`, was.includes(`${c.fromSeason}:${c.from}:${c.root}:${!!c.ret}`));
+        }
+        const w = BOOK.cause(toSave(s)).season, first = s.log.find(e => SIM.DECIDE.has(e.kind) && ['self', 'shut', 'mend'].includes(e.mark));
+        if (['oldDoor', 'oldDoorStill'].includes(w.kind)) { const was = doors.get(`${first.day}:${first.id}`); assert.equal(w.kind, was ? 'oldDoorStill' : 'oldDoor', `${name} ${seed} season ${s.season} day ${w.day}`); if (was) still++; else became++; }
+        if (k < 5) s = SIM.nextSeason(s);
+      }
+    }
+    assert.ok(still > 5 && became > 5, `still shut ${still}, shut that day ${became}`);
+    for (const seed of [22, 43, 68]) { const y = yearOf('always-warm', seed, {}, 4), c = BOOK.cause(toSave(y[3])).year; assert.deepEqual([c.kind, c.walls], ['gates', 1], `seed ${seed}`); }
+    for (const name of ['repent', 'cool-then-warm', 'always-warm']) for (let seed = 1; seed <= 200; seed++) for (const s of [yearOf(name, seed, {}, 8)].flatMap(y => [y[3], y[7]]).filter(Boolean)) { const c = BOOK.cause(toSave(s)).year; if (c.kind !== 'gates') continue; const built = flat(s).filter(e => e.season > s.season - 4 && e.mark === 'self').length; assert.equal(c.walls, built); if (built > 1) more++; else one++; }
+    assert.ok(more >= 1 && one > 5, `years with several walls ${more}, with one ${one}`);
+    for (const tb of [words.tables.en, words.tables.tr]) for (const k of ['why_oldDoorStill', 'why_oldDoorStillShort', 'whyY_gates.one']) assert.ok(tb[k], k);
+    assert.match(PAGE, /t\.count\('whyY_gates', y\.walls/);
+  });
+  line('the day a season met its aim is recorded, and is the first day the log had it met', () => {
+    let n = 0, never = 0;
+    for (const name of ['careful', 'random']) for (let seed = 1; seed <= 60; seed++) {
+      const r = SIM.rng(seed ^ 0x5bd1e995); let s = newSeason(seed);
+      for (let k = 0; k < 4; k++) {
+        let day = null;
+        while (!s.done) { const c = card(s), d = s.day; if (!SIM.DECIDE.has(c.kind)) act(s, 'n'); else { let p = BOTS[name](s, c, r); if (p === 'L') p = sides(s).left; if (p === 'R') p = sides(s).right; act(s, legal(s, p)); } if (day === null && SIM.aim(s).key !== 'stay' && SIM.aim(s).met) day = d; }
+        assert.equal(BOOK.aimDay(toSave(s)), day, `${name} ${seed} season ${s.season}`); if (day) n++; else never++;
+        if (k < 3) s = SIM.nextSeason(s);
+      }
+    }
+    assert.ok(n > 100 && never > 100, `met ${n}, never or no day ${never}`);
+    assert.match(PAGE, /aimDay: aimDay\(toSave\(s\), sim\)/);
   });
   line('review 5. the two cases of the review: a door mended on a return is not told as shut; a row does not wait for another choice of its morning', () => {
     // seed 1: the moon all spring; in summer the sun at the returning apple boy's door (and the moon elsewhere)
