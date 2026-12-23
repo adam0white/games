@@ -13,6 +13,8 @@ The player said there was too much on the screen. The picture is now the whole c
 - An answer is one or two words over the person. What they would do instead, and a refuser’s ⚡ and ♥, come when they are tapped. A gold ♥ on an answer is a favour owed. Tap the person and it asks to call it in.
 - Pause holds what left the screen: fire number and place, the full goals, what helps here, the limits and the key.
 - Three layouts were drawn with the real renderer: the well between the rows, the well at the bottom, people beside their houses. The first won. With the well at the bottom the line crosses the front houses. With people beside the houses the third column’s answers leave the screen.
+- Dry season shows no stars, because its fires earn none.
+- Seen in Chromium, both languages, 390×844 and 360×640: fires 1 and 2 played through, fires 9 and 12 from saves, a daily, Dry season at dusk with reduced motion. Not tried: a real phone, a real screen reader, Safari, a new player. Landscape and very short screens fit but are tight.
 
 ## Presentation · round three
 

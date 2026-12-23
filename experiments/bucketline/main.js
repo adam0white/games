@@ -842,7 +842,8 @@ function scene(plan,preview) {
     }
   }
   paint(lie,{s,post,open,pair,replies,plan,preview,job,shows,film,point,done,busy:pass,call,beats,tones,moods:moment.moods});
-  paintCorner({s,aims:stage && s.fireId==='buckets'?[]:aims(t,s),label:windWords(),shows,film:Boolean(film || pass)});
+  // A season's fires earn no stars.
+  paintCorner({s,aims:dry || stage && s.fireId==='buckets'?[]:aims(t,s),label:windWords(),shows,film:Boolean(film || pass)});
   for (const i of sites) {
     const roof=$('roofs'+i), who=$('crew'+i), k=open?pair.indexOf(i):-1;
     const [x,y]=lie.at(lie.house(i),1), [px,py]=lie.at(lie.stand(i,k,done(i),post,size()));

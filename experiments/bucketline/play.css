@@ -118,7 +118,7 @@
 #jobs button::after{content:'';position:absolute;inset:-8px -4px}
 [data-screen=game] #jobs #askriver{top:auto;bottom:3px;left:max(34px,var(--x));transform:translateX(-50%)}
 [data-screen=game] :is(#askshed,#askpromise){transform:translate(calc(var(--x) + 26px),calc(var(--y) - 4px))}
-[data-screen=game] :is(#calls,#guideCalls) button{width:92px;padding:3px 4px;font-size:12.5px;white-space:normal;transform:translate(var(--x),var(--y))}
+[data-screen=game] :is(#calls,#guideCalls) button{width:64px;padding:3px 2px;font-size:12px;white-space:normal;transform:translate(var(--x),var(--y))}
 
 [data-screen=game] #game{display:block!important;flex:none;padding:8px 12px max(10px,env(safe-area-inset-bottom));background:#10262f}
 [data-screen=game] #say{display:flex;align-items:center;gap:10px;height:56px;font-size:16px;line-height:1.2;font-weight:650}
