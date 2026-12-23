@@ -938,6 +938,8 @@ async function polish(browser) {
     }
     return st;
   }
+  // What a screen reader is given for each medal of the run card.
+  const medalNames = page => page.$$eval('.medal', els => els.map(e => e.getAttribute('role') === 'img' ? e.getAttribute('aria-label') : null));
   // The page's clock a day on (or back to now): the run's day must be the day its last heart went.
   const clock = (page, days) => page.evaluate(days => { window.__Date ??= Date; const D = window.__Date; window.Date = days ? class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + days * 86400000); } static now() { return D.now() + days * 86400000; } } : D; }, days);
   {
@@ -951,6 +953,7 @@ async function polish(browser) {
       assert.equal(await page.textContent('#runBest'), 'Best: 0', 'three finished runs are not "No run yet"');
       assert.match(await page.textContent('#runToday'), /^No run yet today · 4 days in a row$/);
       assert.deepEqual(await page.$$eval('.medal', els => els.map(e => [e.textContent, e.classList.contains('on')])), [['4', false], ['8', false], ['12', false]]);
+      assert.deepEqual(await medalNames(page), ['Bronze medal: 4 wins, not earned yet', 'Silver medal: 8 wins, not earned yet', 'Gold medal: 12 wins, not earned yet']);
       await capture(page, join(SHOTS, 'polish-run-card.png'));
     });
     await step('the run card left open follows the stored record and the day when the page is looked at again', async () => {
@@ -1062,6 +1065,21 @@ async function polish(browser) {
       assert.equal(await page.textContent('#endT0'), 'New best!');
       assert.equal(await page.textContent('#endL0'), `· Best ${again.run.wins} · Today ${again.run.wins}`);
     });
+    for (const [lang, card, today] of [['en', '· Best 9 · Today 0', 'No run yet today · 4 days in a row'], ['tr', '· En iyi 9 · Bugün 0', 'Bugün henüz oynamadın · Üst üste 4 gün']]) {
+      await step(`a refused write after a record from yesterday: yesterday's best is not shown as today's (${lang})`, async () => {
+        await page.evaluate(d => localStorage.setItem('duel-run', JSON.stringify({ v: 1, best: 9, runs: 3, day: d, dayBest: 7, streak: 4, bestStreak: 4 })), day(-1));
+        await page.goto(`${base}/duel/?seed=11&fast=1&lang=${lang}`);
+        await page.tap('#toRun'); await page.tap('#runGo');
+        await page.evaluate(() => { const set = Storage.prototype.setItem; window.__set = set; Storage.prototype.setItem = function(k, v) { if (k === 'duel-run') throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; });
+        const st = await thumbRun(page, { win: [] });
+        assert.equal(st.screen, 'end'); assert.equal(st.owed, 1);
+        assert.equal(await page.textContent('#endL0'), card);
+        await page.tap('#endMenu'); await page.tap('#toRun');
+        assert.equal(await page.textContent('#runToday'), today, 'the run card says the same');
+        await page.evaluate(() => { Storage.prototype.setItem = window.__set; dispatchEvent(new Event('pagehide')); });
+        assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('duel-run'))), { v: 1, best: Math.max(9, st.run.wins), runs: 4, day: day(0), dayBest: st.run.wins, streak: 5, bestStreak: 5 }, 'the kept result is written later');
+      });
+    }
     assert.deepEqual(errors.filter(e => !/QuotaExceeded|full/.test(e)), [], 'page errors with storage refusing');
     await context.close();
   }
@@ -1074,6 +1092,7 @@ async function polish(browser) {
       assert.equal(await page.textContent('#runBest'), 'En iyi: 9');
       assert.equal(await page.textContent('#runToday'), 'Bugün henüz oynamadın');
       assert.deepEqual(await page.$$eval('.medal', els => els.map(e => e.classList.contains('on'))), [true, true, false]);
+      assert.deepEqual(await medalNames(page), ['Bronz madalya: 4 galibiyet, kazanıldı', 'Gümüş madalya: 8 galibiyet, kazanıldı', 'Altın madalya: 12 galibiyet, henüz kazanılmadı']);
       await capture(page, join(SHOTS, 'polish-run-card-tr.png'));
     });
     await step('a stored day far ahead of the clock counts as absent: no days in a row from it, the best stays, and the next run starts at one day', async () => {
@@ -1198,15 +1217,16 @@ async function polish(browser) {
     });
     await page.goto(`${base}/duel/?seed=5&only=launch&fast=1`);
     await page.click('#play');
-    await step('seed launch: a Q still held when the duel ends takes no shot of the next duel', async () => {
+    await step('seed launch: a Space and a Q still held when the duel ends take no shot of the next duel', async () => {
       await until(page, () => window.duelState().phase === 'play', 'keyboard launch, first duel');
-      await page.keyboard.down('KeyQ');
+      await page.keyboard.down('Space'); await page.keyboard.down('KeyQ');
       assert.equal((await state(page)).keys2.charging, true);
+      await until(page, () => window.duelState().d.charge.every(c => c > 0), 'both sides charge');
       await until(page, () => window.duelState().phase === 'result', 'the launch duel runs out', 30000);
       assert.equal((await state(page)).keys2.charging, false, 'the charge is dropped when the duel ends');
       await until(page, () => window.duelState().phase === 'play' && window.duelState().duels.length === 1, 'the next launch duel');
-      await page.keyboard.up('KeyQ'); await sleep(200);
-      assert.deepEqual((await state(page)).d.shots, [0, 0], 'letting go of the old hold shoots nothing');
+      await page.keyboard.up('Space'); await page.keyboard.up('KeyQ'); await sleep(200);
+      assert.deepEqual((await state(page)).d.shots, [0, 0], 'letting go of the old holds shoots nothing');
     });
     await page.goto(`${base}/duel/?seed=5&only=tug&fast=1`);
     await page.click('#play');

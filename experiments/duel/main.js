@@ -446,7 +446,7 @@ function saveRuns() {
   while (owed.length) {
     const { wins, day } = owed[0], { record, news } = recordRun(runRecord(), wins, day);
     writeJson(RUN_KEY, record);
-    if (JSON.stringify(readJson(RUN_KEY, null)) !== JSON.stringify(record)) return { record: runRecord(), news: { best: false, medal: 0, streak: false }, saved: false };
+    if (JSON.stringify(readJson(RUN_KEY, null)) !== JSON.stringify(record)) return { record: recordToday(runRecord(), utcDay()), news: { best: false, medal: 0, streak: false }, saved: false }; // as the run card shows it: an earlier day's best is not today's
     owed.shift(); last = { record, news, saved: true };
   }
   return last;
@@ -477,7 +477,7 @@ function endRun() {
 function drawRunCard() {
   const r = recordToday(runRecord(), utcDay());
   $('runBest').textContent = r.runs ? tr('runBestLine', { n: r.best }) : tr('runNoBest'); // a finished run without a win is still a run
-  RUN.medals.forEach((need, n) => { const el = $(`medal${n + 1}`); el.textContent = need; el.classList.toggle('on', medalFor(r.best) > n); });
+  RUN.medals.forEach((need, n) => { const el = $(`medal${n + 1}`); const on = medalFor(r.best) > n; el.textContent = need; el.classList.toggle('on', on); el.setAttribute('aria-label', `${tr(['runMedal-1', 'runMedal-2', 'runMedal-3'][n], { n: need })}, ${tr(on ? 'medalOn' : 'medalOff')}`); });
   $('runToday').textContent = [r.played ? tr('runTodayLine', { n: r.dayBest }) : tr('runNotToday'), r.streak >= 2 ? tr('runDays', { n: r.streak }) : ''].filter(Boolean).join(' · ');
 }
 function toRun() { drawRunCard(); screen = 'run'; show('run'); }
