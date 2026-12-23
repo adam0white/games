@@ -1348,6 +1348,7 @@ async function review3(page, { openPlate: toPlate }) {
     await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
   };
 
+  if (!page.url().startsWith('http')) await fresh(''); // run alone, the page is still blank and has no storage
   await step('one press that moves two parts is two turns', async () => {
     for (const daily of [false, true]) {
       if (daily) await fresh('?daily'); else await openPlate(8);
