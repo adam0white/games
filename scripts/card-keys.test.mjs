@@ -73,3 +73,9 @@ test('resultCard: focus stays where the player put it, and under an open dialog 
     up = false;
   }
 });
+test('resultCard: a card whose main button is hidden this time is left alone', async () => {
+  const all = page(), card = resultCard('end', () => all.next, words); all.next.hidden = true;
+  card.shown(); await waitFor(50);
+  assert.deepEqual(all.end.attrs, {}); assert.deepEqual(all.next.focused, []);
+  press('keydown', 'Enter'); assert.equal(all.next.clicks, 0);
+});

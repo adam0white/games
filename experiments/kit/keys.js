@@ -100,13 +100,14 @@ const noRepeat = e => { if (e.repeat) e.preventDefault(); };
 export function resultCard(id, main, { title = [], text = [], quiet = 700 } = {}) {
   const button = () => {
     const b = main();
-    if (!b || b.disabled || !visible(b)) return null;
+    if (!b || b.hidden || b.disabled || !visible(b)) return null;
     return [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some(d => visible(d) && !d.contains(b)) ? null : b;
   };
   const keys = cardKeys(button, { quiet });
   let timer = 0;
   return { shown() {
     keys.shown();
+    if (!button()) return; // no main button on this one (a won Sling daily): the card stays as it was
     const card = document.getElementById(id);
     if (!card.hasAttribute('role')) card.setAttribute('role', 'dialog');
     for (const [name, ids] of [['aria-labelledby', title], ['aria-describedby', text]]) {
