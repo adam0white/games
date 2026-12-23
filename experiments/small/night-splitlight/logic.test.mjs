@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { DIAL_KEYS, turnCounter } from './turns.js';
 import { credit, liveRun, readRun, saveDaily, validDay } from './streak.js';
 import { clean, freeBench, FREE_KEY, LIMIT } from './free.js';
+import { lightNews, numbers, rayMarks } from './cues.js';
+import { trace } from './bench.js';
+import { LEVELS } from './levels.js';
 
 // ---- turns ----
 function bench(values) {
@@ -230,4 +233,35 @@ const keepFor = (was, mine) => { const same = was?.day === mine.day, keep = same
     assert.deepEqual(free.items().map(it => it.k), ['lamp'], 'with storage working the saved layout is read on entering');
   } finally { delete globalThis.localStorage; }
 }
-console.log('ok   splitlight logic: turns, film, daily run, free layout');
+// ---- cues (round two): the colour numbers and what is said about the receivers ----
+{
+  assert.deepEqual([[0], [5, 1], [0, 1], [2, 0, 1], [0, 1, 2, 3, 4, 5, 5], [0, 1, 2, 5]].map(numbers), ['1', '2,6', '1,2', '1–3', '1–6', '1–3,6']);
+  assert.deepEqual(rayMarks([], 175), []);
+  assert.deepEqual(rayMarks([{ angle: null, band: 1 }], 175), [], 'a ray that ends on the bench has no number');
+  // Ends on both sides of the half circle where the angle jumps from pi to -pi are neighbours.
+  assert.deepEqual(rayMarks([{ angle: Math.PI - .01, band: 0 }, { angle: -Math.PI + .01, band: 1 }], 175).flatMap(m => m.bands), [0, 1], 'and stand in order');
+  // Every plate, over the whole dial: each ray's colour is in a label near its end, and no two labels overlap.
+  const radius = 175;
+  for (const level of LEVELS) for (let tick = 0; tick <= 1000; tick += 25) {
+    const rays = trace(level, level.answer.map((v, i) => i ? v : tick / 1000)).rays.filter(ray => ray.angle !== null), marks = rayMarks(rays, radius);
+    const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * radius, room = m => Math.max(9.5, m.text.length * 7);
+    for (const ray of rays) assert.ok(marks.some(m => m.bands.includes(ray.band) && apart(m.angle, ray.angle) < 30), `plate ${level.id} at ${tick}: colour ${ray.band + 1} has its number`);
+    marks.forEach((m, i) => { const next = marks[(i + 1) % marks.length]; if (next !== m) assert.ok(apart(m.angle, next.angle) >= (room(m) + room(next)) / 2 - 1e-6, `plate ${level.id} at ${tick}: ${m.text} and ${next.text} overlap`); });
+  }
+  const alone = LEVELS[1], fan = rayMarks(trace(alone, alone.answer).rays, radius);
+  assert.equal(fan.map(m => m.text).join(' '), '1 2 3 4 5 6', 'on plate 2 at its answer the fan is read colour by colour');
+}
+{
+  const at = (...lit) => lit.map((on, i) => ({ band: i, lit: on, fed: on }));
+  const said = []; let now = at(false, false), timer = null;
+  const news = lightNews({ read: () => now, say: changed => said.push(changed.map(t => t.band + (t.lit ? '+' : '-')).join(' ')), later: run => { timer = run; return 1; }, drop: () => { timer = null; } });
+  const rest = () => { const run = timer; timer = null; run?.(); };
+  news.reset(now); rest(); assert.deepEqual(said, [], 'a plate that opens says nothing');
+  now = at(true, false); news.moved(); now = at(false, false); news.moved(); rest(); assert.deepEqual(said, [], 'a sweep over a receiver says nothing');
+  now = at(true, false); news.moved(); news.moved(); rest(); rest(); assert.deepEqual(said, ['0+'], 'light that stays is said once');
+  now = at(true, true); rest(); assert.deepEqual(said, ['0+'], 'light that comes by itself is not said');
+  now = at(false, true); news.moved(); rest(); assert.deepEqual(said, ['0+', '0- 1+']);
+  now = null; news.moved(); rest(); now = at(true, true); news.moved(); rest(); assert.deepEqual(said, ['0+', '0- 1+', '0+'], 'what happened under a card is said with the next move');
+  now = at(true, true, true); news.moved(); rest(); assert.equal(said.length, 3, 'a receiver added says nothing');
+}
+console.log('ok   splitlight logic: turns, film, daily run, free layout, cues');
