@@ -42,8 +42,12 @@ function win(p, stop = 0) {
   return p.pitch().state;
 }
 function lose(p) { while (!p.pitch().state.outcome) p.pitch().play(p.pitch().state.on.map(() => 'hold')); assert.notEqual(p.pitch().state.outcome, 'won'); return p.pitch().state; }
-function enter(p, id = 'go') { p.click(id); if (p.screen() === 'before') p.click('kick'); assert.equal(p.screen(), 'play'); }
-function winMatch(p) { for (let i = 0; i < 25; i++) { win(p); if (p.pitch().state.outcome === 'won') return; for (const b of ['second','next']) if (!p.$(b).shut && p.text(b) === tables.en.playAgain) { p.click(b); break; } if (p.screen() === 'before') p.click('kick'); } throw Error('no win in 25 matches'); }
+// From a button on to the pitch: past somebody new, a talk not wanted and the choice of who starts.
+function through(p) { for (let i = 0; i < 6 && p.screen() !== 'play'; i++) { const b = { meet:'meetGo', talk:'talkSkip', before:'kick' }[p.screen()]; if (!b) break; p.click(b); } }
+function enter(p, id = 'go') { p.click(id); through(p); assert.equal(p.screen(), 'play'); }
+// Everybody and every chapter already met, for scenes about something else.
+const MET = [...CHAPTERS.map(c => c.id), 'p0','p1','p2','p3','p4'];
+function winMatch(p) { for (let i = 0; i < 25; i++) { win(p); if (p.pitch().state.outcome === 'won') return; for (const b of ['second','next']) if (!p.$(b).shut && p.text(b) === tables.en.playAgain) { p.click(b); break; } through(p); } throw Error('no win in 25 matches'); }
 const read = p => p.sent.map(o => gunzipSync(Buffer.from(o.body)).toString()).join('\n');
 async function sent(p, want) { for (let i = 0; i < 300 && !want.test(read(p)); i++) await new Promise(r => setTimeout(r, 10)); return read(p); }
 
@@ -58,7 +62,7 @@ await scene('winning puzzle after puzzle leads to the first match, and the save 
   const p = await coach();
   p.click('go');
   for (const id of before(m1)) { win(p); assert.equal(p.screen(), 'end', id); assert.equal(p.text('outcome'), 'Solved'); assert.ok(p.save().p.done.includes(id)); p.click('next'); }
-  if (p.screen() === 'before') p.click('kick');
+  through(p);
   assert.equal(p.pitch().view.kind, 'match');
   winMatch(p);
   assert.equal(p.text('outcome'), 'You won'); assert.match(p.text('next'), /^Next/);
@@ -100,7 +104,7 @@ await scene('two tabs in the same match: the one behind takes over what the othe
   assert.equal(plain(A.state), ahead, 'and the first tab now shows it');
 });
 await scene('two tabs that both kick off the same match: the second one takes over the first', async () => {
-  const storage = at(m2), b = await coach({ storage }), B = b.pitch; b.click('go'); assert.equal(b.screen(), 'before');
+  const storage = at(m2), b = await coach({ storage }), B = b.pitch; b.click('go'); b.click('meetGo'); assert.equal(b.screen(), 'before');
   const a = await coach({ storage }); enter(a); const A = a.pitch(); A.move(choose(A.state)); const was = plain(A.state);
   globalThis.document = b.doc; b.click('kick'); assert.equal(plain(B().state), was);
   // Both kicked off before either of them saved.
@@ -141,9 +145,9 @@ await scene('a lost puzzle: back one play, hints after two, go on without it aft
 await scene('a match not won offers one position; solving it gives one heart, once', async () => {
   const own = at(m1); recorded(own); const p = await coach({ storage:own }); let offered = false;
   enter(p);
-  for (let i = 0; i < 12 && !offered; i++) { lose(p); offered = p.seen('moment'); if (!offered) { p.click('next'); if (p.screen() === 'before') p.click('kick'); } }
+  for (let i = 0; i < 12 && !offered; i++) { lose(p); offered = p.seen('moment'); if (!offered) { p.click('next'); through(p); } }
   assert.ok(offered, 'twelve matches of only Hold gave no moment');
-  assert.match(await sent(p, /"offered":true/), /"offered":true/); assert.match(p.text('momentText'), /^Play \d+\./); assert.equal(p.text('next'), 'Solve it');
+  assert.match(await sent(p, /"offered":true/), /"offered":true/); assert.match(p.text('momentText'), /^Play \d+\./); assert.equal(p.text('next'), 'Play your moment');
   recorded(p.storage); const q = await coach({ storage:p.storage }); assert.ok(q.seen('momentGo'), 'it waits on the path');
   q.click('momentGo'); assert.equal(q.pitch().view.title, 'Your moment'); win(q);
   assert.equal(q.pitch().state.outcome, 'won'); assert.ok(q.seen('gift'));
@@ -155,7 +159,7 @@ await scene('a match not won offers one position; solving it gives one heart, on
 await scene('before a match: who starts, who has to, and a full team says so', async () => {
   const st = STEPS.find(s => s.choose > 0 && path.people({ ...path.fresh(), done:before(s.id) }).length > 3);
   const p = await coach({ storage:at(st.id) });
-  p.click('go'); assert.equal(p.screen(), 'before'); assert.ok(p.seen('who'));
+  p.click('go'); while (p.screen() === 'meet') p.click('meetGo'); assert.equal(p.screen(), 'before'); assert.ok(p.seen('who'));
   const here = path.people(p.save()?.p ?? { ...path.fresh(), done:before(st.id) }), on = here.filter(i => p.$('pick-' + i).getAttribute('aria-pressed') === 'true'), out = here.find(i => !on.includes(i));
   assert.equal(on.length, 3);
   for (const m of st.must ?? []) { assert.ok(on.includes(m)); p.click('pick-' + m); assert.match(p.text('whoHelp'), /has to start/); }
@@ -170,14 +174,93 @@ await scene('one talk after a win', async () => {
   let p, list = [];
   for (let i = 0; i < 12 && !list.length; i++) { const own = at(m1); recorded(own); p = await coach({ storage:own }); enter(p); winMatch(p); list = path.talks(p.save().p); }
   assert.ok(list.length, 'no talk after twelve won matches');
-  let q = p; while (STEPS.find(s => s.id === q.save().p.done.at(-1)).id !== before(m2).at(-1)) { q.click('next'); if (q.screen() === 'before') break; win(q); }
-  if (q.screen() !== 'before') q.click('next');
-  assert.equal(q.screen(), 'before'); assert.ok(q.seen('talk'));
-  q.click('talk-0'); assert.match(q.text('talkHelp'), /You talked to/); assert.equal((path.talks(q.save().p) ?? []).length, 0); assert.match(await sent(p, /"talk"/), /"talk"/);
+  // On to the next match by the button on top.
+  for (let i = 0; i < 12 && p.screen() !== 'talk'; i++) { if (p.screen() === 'end') p.click('next'); else if (p.screen() === 'meet') p.click('meetGo'); else win(p); }
+  assert.equal(p.screen(), 'talk'); const k = path.talks(p.save().p)[0], was = p.save().p.hearts[k.who];
+  assert.equal(p.text('talkSay'), (k.lines?.[0] ?? k.says).en); assert.ok(p.text('talkGives'));
+  // Going back does not use it up. Without a talk the match opens too, and the talk is still there afterwards.
+  p.$('talk').querySelector('.back').click(); assert.equal(p.screen(), 'path'); assert.ok(path.talks(p.save().p).length); p.click('go'); assert.equal(p.screen(), 'talk');
+  p.click('talkGo'); assert.equal(path.talks(p.save().p).length, 0, 'the answer is the talk');
+  if (k.gives.heart) { assert.equal(p.save().p.hearts[k.who], was + 1); assert.match(p.text('talkGives'), new RegExp(`has ${was + 1} of 3 hearts`)); if (k.lines.length > 1) assert.equal(p.text('talkSay'), k.lines[1].en); }
+  for (let i = 0; i < 4 && p.screen() === 'talk'; i++) p.click('talkGo');
+  assert.equal(p.screen(), 'before'); assert.match(await sent(p, /"talk"/), /"talk"/);
 });
-await scene('the daily: the first season until December 26, version 3 from December 27, the same for everyone', async () => {
+await scene('the end of a grudge: both on the page, and it is over after it', async () => {
+  const p = await coach({ storage:store({ met:MET }, { done:before(matches[2]), hearts:[2,2,2,2,2], sore:[-1,0,-1,-1,-1], talk:true, wins:2 }) }); p.click('go');
+  assert.equal(p.screen(), 'talk'); assert.equal(p.$('talkCast').children.length, 2); assert.match(p.text('talkGives'), /Nil passes to Efe again/);
+  p.click('talkGo'); assert.equal(p.save().p.sore[1], -1); p.click('talkGo'); assert.equal(p.screen(), 'before'); assert.ok(!/ngry/.test(p.text('five')));
+});
+await scene('a grudge that starts or ends in a match is told on its card, as the next page shows it', async () => {
+  let told = 0; const name = ['Efe','Nil','Umut','Kaan','Ela'];
+  for (let i = 0; i < 12 && told < 2; i++) {
+    const was = i % 2 ? [-1,0,-1,-1,-1] : [-1,-1,-1,-1,-1], p = await coach({ storage:store({ met:MET, lineup:[0,1,4] }, { done:before(matches[2]), sore:was }) }); enter(p); winMatch(p); const now = p.save().p.sore, news = p.text('news');
+    now.forEach((n, k) => { const line = n === was[k] ? '' : n >= 0 ? `${name[k]} is angry with ${name[n]}` : `${name[k]} is no longer angry with ${name[was[k]]}`; if (line) { told++; assert.ok(news.includes(line), news); } else assert.ok(!news.includes(name[k] + ' is angry') && !news.includes(name[k] + ' is no longer'), news); });
+    p.click('toPath'); p.click('squadGo'); assert.equal(/Angry with/.test(p.text('people')), now.some(n => n >= 0));
+  }
+  assert.ok(told, 'no grudge changed in twelve matches');
+});
+await scene('a reload before the first play shows the same position, also after another choice of who starts', async () => {
+  const storage = at(m1, { met:MET }), kick = async () => { const p = await coach({ storage }); enter(p); return plain(p.pitch().state); }, a = await kick();
+  for (let i = 0; i < 4; i++) assert.equal(await kick(), a);
+  const two = at(m2, { met:MET }), p = await coach({ storage:two }); enter(p); const { seed } = p.pitch().state.args, was = p.pitch().state.on; const q = await coach({ storage:two }); q.click('go'); const [out] = [0,1,2,3,4].filter(i => q.$('pick-' + i)?.getAttribute('aria-pressed') === 'false'), drop = [0,1,2,4].find(i => q.$('pick-' + i)?.getAttribute('aria-pressed') === 'true'); q.click('pick-' + drop); q.click('pick-' + out); q.click('kick');
+  assert.notDeepEqual(q.pitch().state.on, was); assert.equal(q.pitch().state.args.seed, seed);
+  // A match that is over deals a new one.
+  const many = new Set([a]); for (let i = 0; i < 4; i++) { const x = await coach({ storage }); enter(x); many.add(plain(x.pitch().state)); lose(x); } assert.ok(many.size > 2);
+});
+await scene('somebody new: a chapter and a player each get a card once', async () => {
+  const p = await coach({ storage:at(CHAPTERS[2].steps[0], { met:MET.filter(k => !['hounds','p1'].includes(k)) }) }); p.click('go');
+  assert.equal(p.screen(), 'meet'); assert.match(p.text('meetTitle'), /Hounds/); assert.equal(p.text('meetSay'), tables.en.cap_hounds); p.click('meetGo');
+  assert.equal(p.screen(), 'meet'); assert.match(p.text('meetTitle'), /Nil joins the team/); assert.match(p.text('meetSay'), /Efe and I are not talking/); p.click('meetGo'); assert.equal(p.screen(), 'play');
+  const q = await coach({ storage:p.storage }); q.click('go'); assert.equal(q.screen(), 'play');
+  // Who joins after a puzzle stands on the card of that puzzle and is not shown again.
+  const id = STEPS.find(s => s.joins === 4).id, e = await coach({ storage:at(before(id).at(-1), { met:MET.filter(k => k !== 'p4') }) }); enter(e); win(e);
+  assert.ok(e.seen('endSay')); assert.match(e.text('endSay'), /I am Ela/); assert.equal(e.$('endCast').children.length, 1); e.click('next'); assert.equal(e.screen(), 'play');
+  // An older save has no list: everybody it already knows counts as met.
+  const o = await coach({ storage:at(m2) }); o.click('go'); assert.notEqual(o.screen(), 'play'); assert.ok(!/joins the team/.test(o.text('meetTitle')));
+});
+await scene('the moment comes later than the card, and never moves another button', async () => {
+  // A clock that runs makes the search stop after each slice.
+  let now = 0; const real = performance.now; const storage = at(m1, { met:MET }); let p, seen = 0, none = 0, late = 0;
+  p = await coach({ storage }); enter(p);
+  performance.now = () => now += 9;
+  try {
+    for (let i = 0; i < 20 && !(seen && none); i++) {
+      lose(p);
+      assert.equal(p.screen(), 'end'); assert.ok(p.text('report'));
+      if (p.$('next').disabled) { late++; assert.equal(p.text('next'), tables.en.looking); assert.equal(p.text('second'), 'Play again'); assert.ok(!p.seen('moment')); }
+      const report = p.text('report'); for (let n = 0; n < 5000 && p.$('next').disabled; n++) await p.frames(1);
+      assert.ok(!p.$('next').disabled); assert.equal(p.text('report'), report);
+      if (p.seen('moment')) { seen++; assert.equal(p.text('second'), 'Play again'); assert.equal(p.save().moment.step, m1); } else { none++; assert.equal(p.text('next'), 'Play again'); }
+      p.click(p.seen('moment') ? 'second' : 'next'); through(p);
+    }
+    assert.ok(seen, 'no match gave a moment'); assert.ok(late, 'every search was over in the first slice');
+    // The card is left before the search ends: the moment waits on the path.
+    let waited = false;
+    for (let i = 0; i < 12 && !waited; i++) {
+      const q = await coach({ storage:at(m1, { met:MET }) }); performance.now = () => now += 9; enter(q); lose(q); if (!q.$('next').disabled) continue;
+      q.click('toPath'); assert.ok(!q.seen('momentGo')); for (let n = 0; n < 400 && !q.seen('momentGo'); n++) await q.frames(1);
+      if (q.save().moment) { waited = true; assert.ok(q.seen('momentGo')); }
+    }
+    assert.ok(waited, 'a moment found after the card was left never reached the path');
+  } finally { performance.now = real; }
+});
+await scene('a match not won names a play, and the play is the right one', async () => {
+  let against = 0, without = 0;
+  for (let i = 0; i < 14 && !(against && without); i++) {
+    const p = await coach({ query:'?daily', day:`2026-12-${27 + i % 5}T10:00:00Z` }); p.click('daily'); const from = p.pitch().state;
+    if (i % 2) lose(p); else while (!p.pitch().state.outcome) p.pitch().move(choose(p.pitch().state));
+    const s = p.pitch().state; if (s.outcome === 'won') { assert.ok(!/^Play/.test(p.text('report'))); continue; }
+    const text = p.text('report'), goals = []; let was = from; for (const [n, m] of s.moves.entries()) { const x = play(was, m); if (x.goals[1] > was.goals[1]) goals.push({ n:n + 1, had:was.side }); was = x; }
+    if (goals.length) { against++; const g = goals.at(-1); assert.ok(text.includes(`They scored in play ${g.n}.`) || text.includes(`Play ${g.n}: They score`), text); } else { without++; const open = /^Play (\d+): \w+ could shoot/.exec(text); if (open) { let b = from; for (const m of s.moves.slice(0, open[1] - 1)) b = play(b, m); const m = s.moves[open[1] - 1], x = m.sub ? swap(b, m.sub) : b; assert.ok(play(x, { calls:m.calls.map((c, k) => k === x.k ? 'shoot' : c), sub:null }).goals[0] > b.goals[0], 'the shot was a goal'); } assert.ok(/could shoot|never an open shot/.test(text), text); }
+    const lostAt = /^Play (\d+):.*They scored in play (\d+)\./.exec(text); if (lostAt) { const all = [from]; for (const m of s.moves) all.push(play(all.at(-1), m)); const [, a, b] = lostAt.map(Number); assert.equal(all[a - 1].side, 0, 'we had the ball before play ' + a); for (let k = a; k < b; k++) assert.equal(all[k].side, 1, 'and they had it from then to the goal'); }
+    assert.ok(text.endsWith(tables.en.turnTip));
+  }
+  assert.ok(against, 'no goal against in any of them');
+});
+await scene('the daily: shut with its date until December 26, open from December 27, the same for everyone', async () => {
   const ready = () => at(CHAPTERS[2].steps[0]);
-  const p = await coach({ storage:ready(), day:'2026-12-26T23:00:00Z' }); p.click('daily'); assert.match(p.went(), /classic\.html/); assert.equal(p.screen(), 'path');
+  const p = await coach({ storage:ready(), day:'2026-12-26T23:00:00Z' }); p.$('daily').click(); assert.equal(p.went(), ''); assert.equal(p.screen(), 'path'); assert.equal(p.text('dailyFrom'), 'Starts on December 27'); assert.equal(p.$('daily').getAttribute('aria-disabled'), 'true');
+  const l = await coach({ query:'?daily&lang=tr', day:'2026-12-23T12:00:00Z' }); l.$('daily').click(); assert.equal(l.went(), ''); assert.equal(l.screen(), 'path'); assert.match(l.text('dailyFrom'), /27 Aralık/); assert.ok(!l.$('daily').classList.contains('call'));
   const a = await coach({ storage:ready(), day:'2026-12-27T00:01:00Z' }); a.click('daily'); assert.equal(a.screen(), 'play'); const s = plain(a.pitch().state);
   const b = await coach({ query:'?daily&src=friend', day:'2026-12-27T20:00:00Z' }); assert.equal(b.screen(), 'path', 'the notice is seen first'); b.click('daily'); assert.equal(plain(b.pitch().state), s);
   win(b); assert.equal(b.screen(), 'end'); assert.ok(b.seen('share')); assert.ok(b.$('tomorrow').children.length);
@@ -194,11 +277,11 @@ await scene('a daily begun before midnight belongs to its day', async () => {
 });
 await scene('the first season: its save is read and never written', async () => {
   const text = JSON.stringify({ v:1, beaten:['sunday','bus'], stars:['bus'], cups:['cupClean'], solved:[1], open:{ season:{ moves:[[]] } } }), storage = new Map([['substitute:club', text]]);
-  const p = await coach({ storage }); assert.ok(p.seen('oldOpen')); p.click('squadGo');
+  const p = await coach({ storage }); assert.ok(!/first season/i.test(p.$('path').textContent)); p.click('squadGo'); assert.ok(p.seen('classic')); assert.match(p.text('oldRoom'), /earlier version of the game\. It has its own progress/);
   assert.match(p.text('oldBeaten'), new RegExp(CHAPTERS.find(c => c.team === 'bus' || c.id === 'bus' || c.team === 1)?.name.en ?? 'Bus')); assert.equal(p.text('oldCups'), tables.en.cupClean);
-  p.click('oldOpen'); assert.match(p.went(), /classic\.html/);
+  assert.equal(p.text('classic'), tables.en.classicOpen); assert.match(p.$('classic').attrs.href ?? p.$('classic').href, /classic\.html/);
   p.$('squad').querySelector('.back').click(); p.click('go'); win(p); assert.equal(storage.get('substitute:club'), text);
-  const q = await coach(); assert.ok(!q.seen('oldOpen')); q.click('squadGo'); assert.ok(!q.seen('oldRoom')); assert.match(q.$('classic').attrs.href ?? q.$('classic').href, /classic\.html/);
+  const q = await coach(); q.click('squadGo'); assert.ok(!q.seen('oldRoom')); assert.ok(!q.seen('classic'));
 });
 await scene('a full disk says so, the page plays on, and a later write brings everything back', async () => {
   const storage = store(), p = await coach({ storage }); storage.full = true; p.click('go'); win(p);
@@ -214,7 +297,7 @@ await scene('pause: hint only when there is one, a match asks before it is throw
   const uid = p.save().open['step:' + m1].uid; p.click('restart'); assert.equal(p.screen(), 'pause'); assert.equal(p.save().open['step:' + m1].uid, uid);
   p.click('howPause'); p.$('how').querySelector('.back').click(); assert.equal(p.screen(), 'pause');
   p.click('leave'); assert.equal(p.screen(), 'path'); assert.equal(p.text('goWord'), 'In play. Continue');
-  p.click('go'); p.pitch().opts.onMenu(); p.click('restart'); p.click('restart'); if (p.screen() === 'before') p.click('kick');
+  p.click('go'); p.pitch().opts.onMenu(); p.click('restart'); p.click('restart'); through(p);
   assert.equal(p.screen(), 'play'); assert.equal(p.pitch().state.turn, 0);
 });
 await scene('the record: step, try, asked and done, refused touches, holds; nothing when switched off', async () => {
@@ -236,8 +319,8 @@ await scene('every page in both languages has all its words', async () => {
 await scene('the six chapters from the first press to the last, only by the button on top', async () => {
   const p = await coach(), last = CHAPTERS[5].steps.at(-1), seen = [];
   p.click('go');
-  for (let i = 0; i < 30 && !p.save()?.p.done.includes(last); i++) {
-    if (p.screen() === 'before') p.click('kick');
+  for (let i = 0; i < 40 && !p.save()?.p.done.includes(last); i++) {
+    through(p);
     seen.push(p.pitch().view.title);
     p.pitch().state.puzzle ? win(p) : winMatch(p);
     if (p.save().p.done.includes(last)) assert.match(p.text('news'), /Once more is open/);
@@ -245,10 +328,10 @@ await scene('the six chapters from the first press to the last, only by the butt
   }
   assert.ok(p.save().p.done.includes(last), 'stopped after ' + seen.at(-1)); assert.equal(seen.length, new Set(before(CHAPTERS[6].steps[0])).size);
   assert.deepEqual([...path.people(p.save().p)].sort(), [0,1,2,3,4]);
-  const q = await coach({ storage:p.storage }); assert.ok(q.seen('chapters')); q.click('chapter-again'); assert.equal(q.$('steps').children.length, 12); q.click('step-' + CHAPTERS[6].steps[0]); assert.equal(q.screen(), 'play');
+  const q = await coach({ storage:p.storage }); assert.ok(q.seen('chapters')); q.click('chapter-again'); assert.equal(q.$('steps').children.length, 12); enter(q, 'step-' + CHAPTERS[6].steps[0]);
 });
 await scene('a finished path: the button still leads somewhere, every trophy page reads', async () => {
-  const p = await coach({ storage:store({}, { done:STEPS.map(s => s.id) }) }); assert.equal(p.text('goTitle'), tables.en.allDone); p.click('go'); assert.equal(p.screen(), 'chapter'); p.click('step-' + matches.at(-1)); if (p.screen() === 'before') p.click('kick'); assert.equal(p.screen(), 'play');
+  const p = await coach({ storage:store({}, { done:STEPS.map(s => s.id) }) }); assert.equal(p.text('goTitle'), tables.en.allDone); p.click('go'); assert.equal(p.screen(), 'chapter'); p.click('step-' + matches.at(-1)); through(p); assert.equal(p.screen(), 'play');
 });
 await scene('the words: both languages, no long dash, the old trophies word for word', () => {
   for (const [k, en] of Object.entries(tables.en)) { const tr = tables.tr[k]; assert.ok(en && tr, k); assert.ok(!/[\u2014\u2013]/.test(en + tr), k); assert.deepEqual([...en.matchAll(/\{\w+\}/g)].map(String).sort(), [...tr.matchAll(/\{\w+\}/g)].map(String).sort(), k); if (/^cup[A-Z]/.test(k)) { assert.equal(en, oldTables.en[k]); assert.equal(tr, oldTables.tr[k]); } }

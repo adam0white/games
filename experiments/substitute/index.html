@@ -16,10 +16,9 @@
   <header><h1 id="title" tabindex="-1" data-i18n="title"></h1><button id="language"></button><button id="options" class="icon" data-i18n-aria="settings">⚙</button></header>
   <div id="scene"><div id="stand" aria-hidden="true"></div><div id="cast"></div></div>
   <button id="go" class="primary"><small id="goWhere"></small><b id="goTitle"></b><span id="goWord"></span></button>
-  <button id="oldOpen" class="slim" data-i18n="oldOpen" hidden></button>
   <button id="momentGo" class="slim moment" data-i18n="momentWaits" hidden></button>
   <ol id="chapters"></ol>
-  <nav class="row"><button id="daily" data-i18n="daily"></button><button id="squadGo" data-i18n="squad"></button><button id="howGo" data-i18n="how"></button></nav>
+  <nav class="row"><button id="daily"><b data-i18n="daily"></b><small id="dailyFrom" hidden></small></button><button id="squadGo" data-i18n="squad"></button><button id="howGo" data-i18n="how"></button></nav>
   <p id="dailyNote" role="status"></p>
   <div id="notice"></div>
   <footer id="more"></footer>
@@ -27,15 +26,32 @@
 <main id="chapter" class="page">
   <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="chapterTitle" tabindex="-1"></h1></header>
   <div id="chapterCast" class="lineup"></div>
+  <blockquote id="chapterSay"></blockquote>
   <p id="chapterAbout"></p>
   <ol id="steps"></ol>
+</main>
+<main id="meet" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><p id="meetWhere"></p></header>
+  <div id="meetScene"><div id="meetCast" class="lineup"></div></div>
+  <blockquote id="meetSay"></blockquote>
+  <h1 id="meetTitle" tabindex="-1"></h1>
+  <p id="meetAbout"></p>
+  <button id="meetGo" class="primary" data-i18n="meetGo"></button>
+</main>
+<main id="talk" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="talkTitle" tabindex="-1" data-i18n="talk"></h1></header>
+  <div id="talkFaces" class="five"></div>
+  <div id="talkScene"><div id="talkCast" class="lineup"></div></div>
+  <blockquote id="talkSay"></blockquote>
+  <p id="talkGives" role="status"></p>
+  <div class="stack"><button id="talkGo" class="primary"></button><button id="talkSkip" data-i18n="talkSkip"></button></div>
 </main>
 <main id="before" class="page">
   <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="beforeTitle" tabindex="-1"></h1></header>
   <div id="beforeCast" class="lineup"></div>
+  <p id="beforeGoal"></p>
   <p id="beforeAbout"></p>
   <section id="who"><h2 data-i18n="whoStarts"></h2><p id="whoHelp" role="status"></p><div id="five" class="five"></div></section>
-  <section id="talk"><h2 data-i18n="talk"></h2><p id="talkHelp"></p><div id="talks" class="row wrap"></div></section>
   <button id="kick" class="primary" data-i18n="kick"></button>
 </main>
 <main id="play" class="page"><div id="pitch"></div></main>
@@ -46,8 +62,10 @@
 </main>
 <main id="end" class="page">
   <div id="endScene"><div id="endCast" class="lineup"></div></div>
+  <blockquote id="endSay" hidden></blockquote>
   <h1 id="outcome" tabindex="-1"></h1>
   <p id="score"></p>
+  <p id="scorers"></p>
   <div id="endDots" class="dots" aria-hidden="true"></div>
   <p id="report"></p>
   <ul id="news"></ul>
@@ -60,13 +78,13 @@
   <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="squadTitle" tabindex="-1" data-i18n="squad"></h1></header>
   <div id="people"></div>
   <h2 data-i18n="trophies"></h2><ul id="cups" class="cups"></ul>
-  <section id="oldRoom"><h2 data-i18n="oldSeason"></h2><p id="oldBeaten"></p><ul id="oldCups" class="cups"></ul></section>
-  <a id="classic" class="button" data-i18n="classic" href="./classic.html"></a>
+  <section id="oldRoom"><h2 data-i18n="oldSeason"></h2><p data-i18n="oldAbout"></p><p id="oldBeaten"></p><ul id="oldCups" class="cups"></ul>
+    <a id="classic" class="button" href="./classic.html"></a></section>
 </main>
 <main id="how" class="page">
   <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="howTitle" tabindex="-1" data-i18n="how"></h1></header>
   <ol id="rules"></ol>
-  <p data-i18n="howTouch"></p><p data-i18n="howPeople"></p>
+  <p data-i18n="howTouch"></p><p data-i18n="howPeople"></p><p data-i18n="howLegs"></p>
 </main>
 <main id="settings" class="page">
   <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="settingsTitle" tabindex="-1" data-i18n="settings"></h1></header>

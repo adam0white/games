@@ -39,6 +39,7 @@ export function matchSound(on) {
     tackle() { snd.noise(.26, .32, 480); snd.tone(105, .16, .13, 'triangle', -45); setTimeout(() => snd.noise(.05, .22, 900), 90); },
     cut() { snd.noise(.07, .3, 700); snd.tone(240, .1, .07, 'triangle', -90); },
     shield() { snd.noise(.12, .34, 300); snd.tone(95, .18, .12, 'triangle', -30); },
+    cheer() { snd.noise(1.1, .3, 1250); setTimeout(() => snd.noise(.7, .2, 2000), 120); },      // a ball won: short, so that a goal stays the loudest
     save() { snd.noise(.09, .4, 420); snd.tone(150, .12, .1, 'triangle', -60); },
     whistle() { snd.tone(2150, .3, .035, 'square', 50); snd.tone(2240, .3, .028, 'square', -30); },
     fulltime() { for (const d of [0, 330, 660]) setTimeout(() => { snd.tone(2150, d === 660 ? .8 : .22, .035, 'square', 40); snd.tone(2240, d === 660 ? .8 : .22, .028, 'square', -30); }, d); },

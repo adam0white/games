@@ -25,7 +25,7 @@ function body({ skin, shirt, shorts, boots, mood, headOnly, sign, hair, look }) 
     + `<path d="M27 76h27l1 17H43l-2-8-3 8H26z" fill="${shorts}"/>` + limb(l, skin, 7) + limb(r, skin, 7) + `<path d="M28 48q12 5 24 0l8 7-5 9-3-2v18H28V62l-3 2-5-9z" fill="${shirt}"/>${sign}`;
   return `${back[look]?.(hair) || ''}${low}<path d="M36 40h8v9q-4 3-8 0z" fill="${skin}"/><circle cx="40" cy="29" r="15" fill="${skin}"/>${face(mood, skin)}${front[look]?.(hair) || ''}`;
 }
-const svg = (inside, headOnly, cls) => `<svg class="man ${cls}" viewBox="${headOnly ? '14 0 52 50' : '8 0 64 120'}" aria-hidden="true" focusable="false">${headOnly ? '' : '<ellipse cx="40" cy="116" rx="21" ry="4" fill="#0004"/>'}<g class="sway">${inside}</g></svg>`;
+const svg = (inside, headOnly, cls) => `<svg class="man ${cls}" viewBox="${headOnly ? '14 0 52 50' : '8 0 64 120'}" preserveAspectRatio="xMidYMax" aria-hidden="true" focusable="false">${headOnly ? '' : '<ellipse cx="40" cy="116" rx="21" ry="4" fill="#0004"/>'}<g class="sway">${inside}</g></svg>`;
 export function person(id, { mood = 'calm', headOnly = false, shade = false } = {}) {
   const wide = `<text x="40" y="72" text-anchor="middle" font-size="14" font-weight="900" fill="#1b2a5c">${[9,10,5,7,8][id]}</text>`;
   return svg(body({ skin:SKIN[id], shirt:US, shorts:'#2447a8', boots:HAIR[id], mood, headOnly, sign:wide, hair:HAIR[id], look:id }), headOnly, shade ? 'shade' : '');

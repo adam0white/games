@@ -17,6 +17,11 @@
 .tch-menu i{display:block;width:18px;height:2.5px;border-radius:2px;background:#fff;margin:3.5px auto}
 .tch-line{flex:none;height:42px;margin:0 8px 4px;position:relative;z-index:6}
 .tch-line p{position:absolute;inset:0 0 auto;min-height:42px;padding:3px 12px;border-radius:12px;background:#f6f8ff;color:#14203f;font-weight:650;font-size:14.5px;line-height:1.22;display:flex;align-items:center;box-shadow:0 2px 6px #0004}
+/* the result of a play, in its colour, until the next touch */
+.tch-line p.good,.tch-line p.bad,.tch-line p.plain{animation:tch-told .35s;font-weight:600}
+.tch-line p.good{background:var(--mint);color:#0b2b22}.tch-line p.bad{background:#ffc9d0;color:#6d0a18}.tch-line p.plain{background:#d9e2f7}
+.tch-line p b{font-weight:850}
+.tch-last{position:absolute;z-index:2;left:50%;top:5px;transform:translateX(-50%);padding:4px 14px;border-radius:12px;background:var(--sun);color:#2a1d05;font-weight:850;font-size:14px;pointer-events:none;animation:tch-last 1.1s infinite alternate}
 .tch-board{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;isolation:isolate}
 .tch-board canvas,.tch-flat{position:absolute;inset:0;width:100%;height:100%}
 .tch-flat{display:none;pointer-events:none}
@@ -29,6 +34,9 @@
 .tch-sq span{position:absolute;left:50%;white-space:nowrap}
 /* name, legs, heart */
 .pl{bottom:0;transform:translateX(-50%);height:20px;padding:0 5px;border-radius:7px;background:#101a33e6;display:flex;gap:3px;align-items:center;font-size:12px;letter-spacing:-.01em;font-weight:700}
+.pl small{font-size:11px;font-weight:700;opacity:.85}
+.ti{position:static!important;transform:none!important;padding:0 3px;border-radius:4px;background:#ffffff2e;font-size:11px;font-weight:750}
+.pl.on .ti{background:#0002}
 .pl.on{background:var(--sun);color:#2a1d05}
 .pl.no{box-shadow:0 0 0 2px var(--violet)}
 .pl u{position:absolute;right:-6px;top:-8px;text-decoration:none;width:14px;height:14px;border-radius:50%;background:var(--violet);color:#2b1259;font-weight:850;font-size:12px;line-height:14px;text-align:center}
@@ -49,15 +57,13 @@
 .do.good{background:var(--mint)}
 .do.bad{background:#ffc9d0;color:#8c1020}
 .do.no{background:#5b6780;color:#fff}
+.do.dead{background:#4b5670e6;color:#d3dbea;font-weight:700}
 .do s{text-decoration:none;margin-right:4px}
 .do.hot{transform:translate(-50%,-50%) translateY(-34px) scale(1.2);box-shadow:0 0 0 3px #14203f,0 6px 14px #0009;z-index:5}
 [data-at=goal] .do.hot{transform:translate(-50%,-50%) scale(1.25)}
 /* answers */
 .tch-over>*{position:absolute;transform:translateX(-50%)}
 .ts{width:max-content;padding:8px 12px;border-radius:13px;background:#101a33f2;color:#fff;font-weight:650;font-size:14.5px;text-align:center;box-shadow:0 0 0 2px #ffffff66,0 6px 16px #0008;animation:tch-in .12s}
-.hd{width:max-content;padding:7px 12px;border-radius:14px;background:#101a33f2;text-align:center;box-shadow:0 6px 16px #0008;animation:tch-in .15s}
-.hd b{display:block;font-size:16.5px}.hd span{font-size:13.5px;font-weight:600}.hd small{display:block;font-size:12.5px;font-weight:750;margin-top:2px}
-.hd.good{background:var(--mint);color:#0b2b22}.hd.bad{background:#ffc9d0;color:#6d0a18}
 .bb{background:#fff;color:#14203f;border-radius:16px;padding:9px 11px 10px;box-shadow:0 0 0 3px var(--violet),0 8px 20px #0009;font-size:14px;pointer-events:auto;z-index:6;animation:tch-in .12s}
 .bb.nudge{animation:tch-nudge .25s}
 .bb b{font-size:15.5px}.bb p{margin-top:3px}.bb .fx{color:#4b2a94;font-weight:700}.bb .ct{color:#a3123a;font-weight:700}
@@ -76,7 +82,6 @@
 .tch-big.on em{flex-basis:100%;text-align:center;font-size:44px;font-weight:850;color:#fff;text-shadow:0 3px 0 #14203f,0 0 18px #000a}
 .tch-big.them em{flex-basis:auto}
 .tch-big.them span{padding:8px 18px;border-radius:14px;background:#7d1420;color:#fff;font-size:26px;font-weight:850}
-.tch-board:has(.tch-big.on) .hd{visibility:hidden}
 /* below the pitch */
 .tch-fore{flex:none;height:42px;width:100%;padding:3px 10px!important;text-align:center;overflow:hidden}
 .tch-fore small{display:block;font-size:12px;font-weight:650;color:var(--pale)}
@@ -110,6 +115,8 @@
 .flat .mn.b{box-shadow:0 0 0 3px #fff}
 @media(min-height:740px){.tch header{height:46px}.tch-line,.tch-line p{height:auto;min-height:46px}.tch-line{height:46px}.tch-line p{font-size:15.5px}.tch-fore{height:46px}.tch-dock{height:58px;padding-bottom:8px}}
 @keyframes tch-hot{to{scale:1.15}}
+@keyframes tch-told{from{scale:.96;opacity:.3}}
+@keyframes tch-last{to{box-shadow:0 0 0 5px #ffd23f55}}
 @keyframes tch-in{from{opacity:0}}
 @keyframes tch-nudge{35%{scale:1.04}}
 @keyframes tch-hit{30%{transform:scale(1.12)}}

@@ -3,7 +3,7 @@ import * as T from '../kitchen/vendor/r187/three.module.js';
 // The pitch for version 3: 4 columns, 5 rows, one figure a square, seen from behind our goal. Simple shapes, no files.
 // It knows no rules. show(view) puts a position on it, play(film) acts out what happened, and both are plain data.
 //
-// view { figures, arrows, ghosts, marks, numbers, rings, team, trim }
+// view { figures, arrows, ghosts, marks, numbers, rings, team, trim, restart }   restart: they walk to these places, after a goal
 //   figures { id, side:'us'|'them', square (or null and bench:0|1), look:0..4 for ours, job:'press'|'mark'|'keep'|'guard'|'mid' for theirs,
 //             word, legs, max, hearts, tired, ball, chosen }
 //   arrows  { from, to, style:'theirs1'|'theirs2'|'theirs3'|'run'|'order'|'refused'|'will'|'pass'|'shot', dash, bend, shut }
@@ -173,7 +173,7 @@ const PARENT = { hips:'', spine:'hips', head:'spine', armL:'spine', foreL:'armL'
 
 export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {} } = {}) {
   // cue(name, side) is called at the moment a film touches the ball or a man: 'run', 'pass', 'shot', 'tackle', 'cut', 'shield', 'save', 'net', 'no'. A film cut short stays silent.
-  let mute = false; const tell = (name, side) => { if (!mute) cue(name, side); };
+  let mute = false, hoot = 0; const tell = (name, side) => { if (mute) return; if (side === 'us' && ['tackle','cut','shield'].includes(name)) hoot = .9; cue(name, side); };      // hoot: seconds left of the crowd's joy at a ball won or kept
   const gl = canvas.getContext('webgl2', { antialias:true, alpha:false, powerPreference:'high-performance' });
   if (!gl) return null;
   const R = new T.WebGLRenderer({ canvas, context:gl, antialias:true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(17, 1, 5, 90);
@@ -471,7 +471,8 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   // ----- show -----
   let coach = null;
   function seats() {
-    for (const f of people.values()) if (f.coach || f.seat >= 0 || f.sq === null) f.g.visible = bench || Boolean(f.dir != null && cut);
+    // For everybody, also those on the pitch: a player who sat out where there is no room for the bench must be drawn again.
+    for (const f of people.values()) f.g.visible = !(f.coach || f.seat >= 0 || f.sq === null) || bench || Boolean(f.dir != null && cut);
   }
   function show(next) {
     finish(); view = next; const seen = new Set(), t = next.trim ?? next.team ?? trim;
@@ -481,7 +482,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       f.base ??= pose({}); f.ph0 ??= n * 2.1;
       const was = f.seat, off = s.square == null; f.sq = off ? null : s.square; f.seat = off ? s.bench ?? 0 : -1; f.seatYaw = Math.PI * (.72 + .3 * (s.bench ?? 0)); f.dir = null; f.run = 0; f.bow = null;
       const [x, z] = off ? seat(f.seat) : centre(s.square);
-      if (f.fresh || still || (was >= 0) !== off) { f.x = x; f.z = z; f.snap = true; f.fresh = false; f.go = null; } else f.go = Math.hypot(f.x - x, f.z - z) > .05 ? { x, z, x0:f.x, z0:f.z, t:0, d:clamp(Math.hypot(f.x - x, f.z - z) / 9, .22, .75) } : null;
+      if (f.fresh || still || (was >= 0) !== off) { f.x = x; f.z = z; f.snap = true; f.fresh = false; f.go = null; } else f.go = Math.hypot(f.x - x, f.z - z) > .05 ? { x, z, x0:f.x, z0:f.z, t:0, d:clamp(Math.hypot(f.x - x, f.z - z) / (next.restart ? 5 : 9), .22, next.restart ? 1.1 : .75) } : null;
       f.tired = Boolean(s.tired); f.hearts = s.hearts; f.chosen = Boolean(s.chosen); f.has = Boolean(s.ball); if (s.ball) ball.owner = s.id;
     }
     for (const [id, f] of people) if (id !== 'coach' && !seen.has(id)) { unrig(f); people.delete(id); }
@@ -670,7 +671,8 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     if (netT) { netT.t += dt; const u = nets[netT.e < 0 ? 0 : 1]; u.hit.value.set(netT.x, netT.y, .75); u.push.value = .85 * Math.exp(-netT.t * 3.2) * Math.cos(netT.t * 11 - .5) + .1 * Math.exp(-netT.t * .8); }
     let n = 0; for (const f of people.values()) if (f.g.visible) { const h = f.seat >= 0 ? 0 : 1 - clamp(f.cur[N.y], 0, .5); dummy.position.set(f.x, .012, f.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(.42 * h, 1, .32 * h); dummy.updateMatrix(); discs.setMatrixAt(n++, dummy.matrix); }
     if (ball.o.visible) { const s = .2 / (1 + ball.y); dummy.position.set(ball.x, .014, ball.z); dummy.scale.set(s, 1, s); dummy.updateMatrix(); discs.setMatrixAt(n++, dummy.matrix); } discs.count = n; discs.instanceMatrix.needsUpdate = true;
-    for (const k of [0, 1]) { joy[k] += (crowdJoy[k] - joy[k]) * (still ? 1 : 1 - Math.exp(-dt * (crowdJoy[k] ? 9 : 3))); } crowd.joy.value.set(...joy); crowd.ball.value.set(ball.x, ball.z); crowd.tense.value += (tense - crowd.tense.value) * (1 - Math.exp(-dt * 8));
+    hoot = Math.max(0, hoot - dt); const glad = [Math.max(crowdJoy[0], hoot ? .7 : 0), crowdJoy[1]];
+    for (const k of [0, 1]) { joy[k] += (glad[k] - joy[k]) * (still ? 1 : 1 - Math.exp(-dt * (glad[k] ? 9 : 3))); } crowd.joy.value.set(...joy); crowd.ball.value.set(ball.x, ball.z); crowd.tense.value += (tense - crowd.tense.value) * (1 - Math.exp(-dt * 8));
     // The camera moves on a shot and nowhere else.
     if (!still) { const w = lens.want, k = 1 - Math.exp(-dt * (w ? 5.2 : 6.5)); lens.zoom += ((w ? w[0] : 1) - lens.zoom) * k; lens.x += ((w ? w[1] : 0) - lens.x) * k; lens.z += ((w ? w[2] : base.cz) - lens.z) * k; lens.k += ((w ? 1 : 0) - lens.k) * k; if (!w && lens.zoom < 1.002) lens = { zoom:1, x:0, z:base.cz, k:0 }; shake = Math.max(0, shake - dt * 2.6); }
     const z = still ? 1 : lens.zoom, pull = still ? 0 : Math.min(1, (1 - 1 / z) * 2.6); aim(z, lens.x + Math.sin(clock.value * 71) * .09 * shake / Math.max(.2, pull), lens.z, pull);
@@ -694,10 +696,23 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   function pick(x, y) {
     aim();
     let who = null, best = 1e9;
-    for (const f of people.values()) { if (f.coach || !f.g.visible) continue; const [ax, ay] = css(f.x, .1, f.z), [bx, by] = css(f.x, f.b.tall * (f.seat >= 0 ? .75 : 1), f.z), t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1), d = Math.hypot(x - mix(ax, bx, t), y - mix(ay, by, t)); if (d < best && d < Math.max(22, W * .062)) { best = d; who = f; } }
+    // A ghost of ours can be touched too. It wins only where it is nearer than every figure.
+    let ghost = null; const far = (f, g, k) => { const [ax, ay] = css(g.x, .1, g.z), [bx, by] = css(g.x, f.b.tall * k, g.z), t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1); return Math.hypot(x - mix(ax, bx, t), y - mix(ay, by, t)); };
+    for (const f of people.values()) { if (f.coach || !f.g.visible) continue; const d = far(f, f, f.seat >= 0 ? .75 : 1); if (d < best && d < Math.max(22, W * .062)) { best = d; who = f; } }
+    for (const g of view.ghosts || []) { const f = people.get(g.id); if (f?.side !== 'us') continue; const [gx, gz] = centre(g.square), d = far(f, { x:gx, z:gz }, 1); if (d < best && d < Math.max(22, W * .062)) { best = d; ghost = f; } }
     ray.setFromCamera(p2.set(x / W * 2 - 1, 1 - y / H * 2), cam); let ground = null, goal = null;
     if (ray.ray.intersectPlane(flat, hit)) { const c = Math.floor(hit.x / GX + 2), r = Math.floor(2.5 - hit.z / GZ), inside = c >= 0 && c < COLS; if (inside && r >= 0 && r < ROWS) ground = r * COLS + c; else if (Math.abs(hit.x) < EX && hit.z < -EZ && hit.z > -EZ - 3.4) goal = 'theirgoal'; else if (Math.abs(hit.x) < EX && hit.z > EZ && hit.z < EZ + 1.2) goal = 'ourgoal'; }
-    return { square:who ? who.sq : ground, person:who ? who.id : null, side:who ? who.side : null, ground, goal };
+    if (ghost) who = null; return { square:who ? who.sq : ground, person:who ? who.id : null, side:who ? who.side : null, ghost:ghost?.id ?? null, ground, goal };
+  }
+  // What is really drawn of every figure, for checks: read from the scene and the camera in use, not from the plan. Feet and head in page points.
+  function seen() {
+    scene.updateMatrixWorld(); cam.updateMatrixWorld(); const out = {}, at = new T.Vector3(), size = new T.Vector3();
+    for (const f of people.values()) {
+      if (f.coach) continue; let shown = f.meshes[0].visible && f.meshes[0].material.visible, top = f.g; for (let o = f.g; o; o = o.parent) { shown &&= o.visible; top = o; }
+      const foot = css(...f.g.getWorldPosition(at)), head = css(...f.bones[ID.head].getWorldPosition(at)); f.g.getWorldScale(size);
+      out[f.id] = { sq:f.sq, shown:shown && top === scene, foot, head, scale:Math.min(size.x, size.y, size.z) };
+    }
+    return out;
   }
   const stats = () => ({ calls:R.info.render.calls, triangles:R.info.render.triangles, geometries:R.info.memory.geometries, textures:R.info.memory.textures, ratio, tilt:+base.e.toFixed(2), bench });
   function dispose() {
@@ -707,5 +722,5 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   }
   resize();
   return { resize, show, play, finish, calm(on) { still = on; wake(); }, project, pick, dispose, stats, step:draw,
-    busy:() => Boolean(cut), where:() => Object.fromEntries([['ball', ball.owner], ...[...people.values()].filter(f => !f.coach).map(f => { const [x, z] = f.sq == null ? [f.x, f.z] : centre(f.sq); return [f.id, { sq:f.sq, off:Math.hypot(f.x - x, f.z - z) }]; })]) };
+    busy:() => Boolean(cut), seen, where:() => Object.fromEntries([['ball', ball.owner], ...[...people.values()].filter(f => !f.coach).map(f => { const [x, z] = f.sq == null ? [f.x, f.z] : centre(f.sq); return [f.id, { sq:f.sq, off:Math.hypot(f.x - x, f.z - z) }]; })]) };
 }

@@ -27,21 +27,30 @@ The five players are Human Framework (HF) people in both.
 - The people on the path are drawings (SVG, `coach-figures.js`), not a second 3D pitch: one 3D picture at a time on a
   phone, and the path still shows without WebGL. The next person to join stands there with "joins here"; later ones are shapes.
 - The six chapters are always listed. The seventh ("Once more", twelve steps) is listed once it is open.
-- Before a match: the three who start (the last line-up is kept), who has to start, and one talk after a win.
+- Before a match: the three who start (the last line-up is kept), and who has to start. The figures and the score of the kick-off stand above it.
+- The kick-off of a step is drawn once, when the step opens, and kept until the step is over (`seeds` in the save). A reload before the first play
+  or another choice of who starts does not deal another one.
+- Somebody new gets a card once (`met` in the save): a chapter with its captain, a player with what he or she can do. Who joins after a puzzle stands on the
+  card of that puzzle; everybody else comes before the step opens. A save older than this list counts all it has open as met.
+- After a win, one talk, on a page of its own before the next match. Players speak (`talks()` in `path.js`); the answer is the talk, and the rest of what
+  the player says comes after it. "No talk now" keeps the talk for later.
+- A match not won names one play (`turning()`): where the ball was lost before the last goal against. With no goal against: the last open shot not taken, else how
+  often we had the ball. It uses the words the pitch uses. A daily adds where to read this before pressing Play.
 - Two kinds of marks on the pitch: opponents are 1, 2, 3 (over the head), the ways of the one with the ball are A and B. The
   number of an opponent about to take the ball turns red and shows the direction.
 - A lost puzzle says what the last play brought. It offers "Back one play" first. A hint comes after two failed tries, "Go on without it" after three.
 - A match not won may offer "Your moment". It waits on the path until it is solved, passed over or the match is won. Solving it gives one
   heart to a player you choose, once for each match; the card of a solved moment is left only after that choice. `path.js` offers none when no position is hard enough.
+  The search runs in slices of 8 ms a frame. The card shows at once; its first button is shut until the search is over, and no other button moves. It goes on when the card is left.
 - The daily opens after chapter 2, for anybody with a save of the first season, and for anybody who comes by `?daily`.
-  Version 3's days start 2026-12-27. Until then the button goes to `classic.html`; `main.js` cannot open a mode by
-  address, so a line under the button says to press Daily there.
+  Version 3's days start 2026-12-27. Until then the button is shut, says that date and does nothing (it once opened the first
+  season, and a player took that for lost progress). The date comes from `path.daily()`.
 - `?daily` shows the path with today's match marked. It does not start it: the recording notice has to be seen first.
 - Trophies: one for each opponent, one for all six again, and six more (`CUPS` in `save.js`; earned in `earned()` in `coach.js`).
 
 ## Version 3: the save (`substitute:path`)
 
-- `{ v:1, p, open, over, moment, days, cups, lineup }`. `p` is `path.js` progress. `open` holds matches and puzzles in
+- `{ v:1, p, open, over, moment, days, cups, lineup, seeds, met }`. `p` is `path.js` progress. `open` holds matches and puzzles in
   progress by slot (`step:<id>`, `daily:<day>`, `moment`): the whole first state and every play since. A reload computes
   the state from these with the same rules, so it is the same state.
 - Saved when Play is pressed, before the film. Orders given but not played are lost on a reload. The last play counts at once.
@@ -49,8 +58,8 @@ The five players are Human Framework (HF) people in both.
   what the other tab played (`rev`). A second kick-off of the same step takes over the first one. A match finished in one tab does not come back in another (`over`).
 - When the device cannot write, the page says so, plays on, and joins its copy with the stored one at the next write.
 - A change to `v3.js` that changes results changes matches in progress. Give the state a new `v` then: `save.js` drops runs with another one.
-- `substitute:club` (first season) is read and never written: opponents beaten and trophies show under Squad, a star on
-  the path, and a match in progress there gets a button to `classic.html`.
+- `substitute:club` (first season) is read and never written: opponents beaten, trophies and the way to `classic.html` show under Squad, with
+  a line that it is the earlier version with its own progress. Without such a save nothing on the page mentions it; opening `classic.html` by its address starts one.
 
 ## Version 3: the record (lab slug `substitute`, version `5`)
 
@@ -58,7 +67,8 @@ The five players are Human Framework (HF) people in both.
   names or text typed by a player.
 - Start: `mode` (puzzle, match, moment, daily), `step` (or the day), `try`, `rules:3`, the first state. Events: `play`
   (`calls` asked, `acts` done, events, goals, ms), `refused` (order and reason code), `read` (an explanation held open),
-  `order`, `change`, `back`, `skip`, `hint`, `skipped`, `talk`, `moment` (offered, solved, given). End: outcome, or `left`, `restart`.
+  `order`, `change`, `back`, `skip`, `hint`, `skipped`, `talk`, `moment` (offered, solved, given; offered comes
+  after the end of its match, with that match's `step` and `try`, because the search may end later). End: outcome, or `left`, `restart`.
 
 ## Version 3: not verified
 
