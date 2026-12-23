@@ -66,8 +66,8 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #weather{padding:0 2px 7px;font-size:14px;font-variant-numeric:tabular-nums}
 #eyebrow{font-variant-numeric:tabular-nums}
 body[data-screen=game] #eyebrow{white-space:nowrap;letter-spacing:.05em}
-:is(#play,#continue,#retry) small{letter-spacing:0;text-transform:none;color:var(--amber);font-size:12px;line-height:1.2}
-:is(#play,#continue,#retry).primary small{color:inherit}
+:is(#play,#continue,#retry,#forward) small{letter-spacing:0;text-transform:none;color:var(--amber);font-size:12px;line-height:1.2}
+:is(#play,#continue,#retry,#forward).primary small{color:inherit}
 #rooms{margin:0 0 7px}
 #rooms button{min-width:0;padding:5px 4px;font-size:14px}
 /* Always two lines of two, so a longer count cannot push the crew. */
