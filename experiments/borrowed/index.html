@@ -1039,15 +1039,15 @@ function puzzleScene(time) {
   const stuck = stuckPuzzle();
   if (!practice && !fx) {
     puzzleText(t(torn ? 'matchEdge' : 'findLie'), cx, ty, 23);
-    if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + (stuck ? 68 : 50), 12, CREAM);
+    if (hasNever(z)) puzzleText(t('neverNote'), cx, ty + (stuck ? 70 : 50), 12, CREAM);
     else if (!stuck && z.form === 'lie' && !z.tried.some(Boolean)) puzzleText(t('compareFaces'), cx, ty + 50, 13, CREAM);
     // a missing clue is said above the price, which still applies to a wrong tap
     // With no clue held in this chapter, "still missing" read as "you overlooked one": it says where the clue is.
     // (Every pair can be settled from the other memories: bots.mjs, the closure and the case solver.)
-    if (stuck) puzzleText(t(s.known.every(v => v === null) ? 'clueElsewhere' : 'needClue'), cx, ty + 28, 14, GOOD);
+    if (stuck) puzzleText(t(s.known.every(v => v === null) ? 'clueElsewhere' : 'needClue'), cx, ty + 25, 14, GOOD);
     // a wrong tap that would end the life: the word and the price in the bar's red
-    puzzleText(t('wrongTap'), cx - 13, ty + (stuck ? 48 : 28), 13, PICK >= s.life ? DEADLY : BAD);
-    candleCost(PICK, cx + 60, ty + (stuck ? 48 : 28), time, PICK >= s.life ? DEADLY : null);
+    puzzleText(t('wrongTap'), cx - 13, ty + (stuck ? 51 : 28), 13, PICK >= s.life ? DEADLY : BAD);
+    candleCost(PICK, cx + 60, ty + (stuck ? 51 : 28), time, PICK >= s.life ? DEADLY : null);
   } else if (practice) {
     // The practice says what to do in the page language too, beside its free candle.
     const title = t(torn ? 'matchEdge' : 'findLie');
@@ -1232,8 +1232,8 @@ function puzzleScene(time) {
         puzzleText(t('reveal'), middle - 26, b.y + b.h / 2, 16, die ? DEADLY : CREAM);
         candleCost(price, middle + 38, b.y + b.h / 2, time, die ? DEADLY : null);
       } else {
-        arrow(g, middle - 40, b.y + b.h / 2, Math.PI);
         puzzleText(t('later'), middle + 8, b.y + b.h / 2, 16);
+        arrow(g, middle + 8 - g.measureText(t('later')).width / 2 - 14, b.y + b.h / 2, Math.PI); // clear of a longer word
         // Nothing the player knows settles this memory yet: Later is the move, so it glows and the hand points at it.
         if (stuck) {
           const pulse = reduced ? 0 : 2 * Math.sin(time * 6);
