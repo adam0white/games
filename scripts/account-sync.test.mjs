@@ -1322,6 +1322,65 @@ test('a reset goes on when the account server cannot be told: offline, signed ou
   assert.equal(await refuseEarlierUploads(['lantern'], { storage: new Store(), fetch: () => assert.fail('a guest makes no request') }), false);
 });
 
+// Another tab holds the turn (kit/save-export.js inTurn) while the account's copy waits to be written, and the game
+// saves meanwhile. run() starts the copy; change() is what the game writes during the wait.
+async function whileWaiting(t, run, change) {
+  let free;
+  const held = new Promise(resolve => { free = resolve; });
+  t.after(() => free());
+  await new Promise(resolve => { navigator.locks.request('hub:acct:saves', () => { resolve(); return held; }); });
+  const pending = run().then(value => ({ value }), error => ({ error }));
+  for (const end = performance.now() + 5000; !(await navigator.locks.query()).pending.some(l => l.name === 'hub:acct:saves');) {
+    assert.ok(performance.now() < end, 'the copy waits its turn');
+    await new Promise(resolve => { setImmediate(resolve); });
+  }
+  change();
+  free();
+  return pending;
+}
+
+test('progress saved while the account copy waits its turn is kept: Bring them in', async t => {
+  const srv = server(), a = signedIn({ 'lantern-night': '3' }), b = signedIn();
+  await sync(a, srv); await sync(b, srv);
+  a.setItem('lantern-night', '4'); await sync(a, srv);
+  const { value } = await whileWaiting(t, () => sync(b, srv), () => b.setItem('lantern-night', '9'));
+  assert.equal(b.getItem('lantern-night'), '9');
+  assert.deepEqual([value.taken, value.failed], [[], ['lantern']]);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '4');
+  // The next pass decides again: both sides changed, so the player picks.
+  assert.deepEqual((await sync(b, srv)).choices, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), '9');
+});
+
+test('a key the game writes during the last look before the copy is written is kept', async () => {
+  const store = new Store({ 'lantern-night': '3' });
+  const same = async () => { store.setItem('lantern-night', '9'); return true; };
+  await assert.rejects(applyGroup('lantern', { localStorage: { 'lantern-night': '4' }, indexedDB: {} }, store, { same }), { status: 409 });
+  assert.equal(store.getItem('lantern-night'), '9');
+});
+
+test('a result saved while the settings merge waits its turn is kept', async t => {
+  const srv = server(), a = signedIn({ 'kit:lang': 'en' }), b = signedIn({ 'kit:music': '0' });
+  await sync(a, srv);
+  const { value } = await whileWaiting(t, () => sync(b, srv), () => b.setItem('hub:results', '{"pour":{"100":"3"}}'));
+  assert.equal(b.getItem('hub:results'), '{"pour":{"100":"3"}}');
+  assert.deepEqual(value.failed, ['site']);
+  assert.deepEqual((await sync(b, srv)).failed, []);
+  assert.equal(b.getItem('hub:results'), '{"pour":{"100":"3"}}');
+  assert.deepEqual([b.getItem('kit:lang'), b.getItem('kit:music')], ['en', '0'], 'the next pass merges');
+});
+
+test("progress saved while a card's pick waits its turn is kept, and the card is drawn again", async t => {
+  const srv = server(), a = signedIn({ 'lantern-night': '4', 'kit:lang': 'en' }), b = signedIn({ 'lantern-night': '3', 'kit:music': '0' });
+  await sync(a, srv);
+  const use = await whileWaiting(t, () => resolveConflict('lantern', 'use', { storage: b, fetch: srv.fetch }), () => b.setItem('lantern-night', '9'));
+  assert.equal(b.getItem('lantern-night'), '9');
+  assert.equal(use.error?.status, 409);
+  const site = await whileWaiting(t, () => resolveConflict('site', 'use', { storage: b, fetch: srv.fetch }), () => b.setItem('hub:results', '{"pour":{"100":"3"}}'));
+  assert.equal(b.getItem('hub:results'), '{"pour":{"100":"3"}}');
+  assert.equal(site.error?.status, 409);
+});
+
 test('4: resetting Night Watch protects the existing scene settings group', async () => {
   const srv = server(), key = 'hf-watch-scene-look', device = signedIn({ [key]: 'ink' });
   assert.deepEqual((await sync(device, srv)).sent, ['misc-hf-watch']);

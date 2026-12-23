@@ -182,14 +182,16 @@ export class NotWritten extends Error { constructor(reason) { super(`The account
  * All or nothing: new keys are written before old ones go, and on any failure this browser's copy of the group (keys and
  * databases, as read before) is put back and the error passed on. The exception is a reset of the game that began since
  * `reset` was read and has cleared the keys: they stay cleared.
+ * `same()` says whether the save here is still the one the caller decided on. It is asked once the turn has come (the
+ * wait may be seconds, and a game may save meanwhile): if not, a 409 and nothing is written.
  */
-export function applyGroup(slug, group, storage = localStorage, { replace = true, reset = storage.getItem(resetKey(slug)) } = {}) {
-  return inTurn(() => writeGroup(slug, group, storage, { replace, reset }));
+export function applyGroup(slug, group, storage = localStorage, { replace = true, reset = storage.getItem(resetKey(slug)), same = async () => true } = {}) {
+  return inTurn(() => writeGroup(slug, group, storage, { replace, reset, same }));
 }
-async function writeGroup(slug, group, storage, { replace, reset }) {
+async function writeGroup(slug, group, storage, { replace, reset, same }) {
   const still = () => storage.getItem(resetKey(slug)) === reset;
   const want = own(slug, group);
-  const keysBefore = groupKeys(storage, slug);
+  const keysBefore = groupKeys(storage, slug), had = canonicalKeys(storage, slug);
   for (const [key, value] of Object.entries(keysBefore)) {
     const preference = key.replace(/~def$/, '');
     if (lanternSetting(preference) && Object.hasOwn(keysBefore, preference)) want.localStorage[key] = value;
@@ -197,7 +199,8 @@ async function writeGroup(slug, group, storage, { replace, reset }) {
   const names = (await localDatabases()).filter(n => databaseGroup(n) === slug);
   const before = {}; for (const n of names) { const db = await readDatabase(n); if (db) before[n] = db; }
   for (const [name, db] of Object.entries(want.indexedDB)) { const why = databaseMismatch(before[name] ?? null, db); if (why) throw new NotWritten(why); }
-  if (!still()) throw new ApiError(409, { error: 'conflict' });
+  // had: a key written since keysBefore was read, up to this line, counts too. The first write follows with no wait.
+  if (!(await same()) || !still() || canonicalKeys(storage, slug) !== had) throw new ApiError(409, { error: 'conflict' });
   const written = [];
   let left = null;
   try {
@@ -220,6 +223,7 @@ async function writeGroup(slug, group, storage, { replace, reset }) {
 }
 const groupKeys = (storage, slug) => { const o = {}; for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k !== null && accountGroup(k) === slug) o[k] = storage.getItem(k); } return o; };
 const canonicalKeys = (storage, slug) => JSON.stringify(Object.entries(groupKeys(storage, slug)).sort());
+const hashNow = async (storage, slug, databasesOf = groupDatabases) => hashGroup(slug, { localStorage: groupKeys(storage, slug), indexedDB: await databasesOf(slug) });
 
 const entries = (slug, group) => Object.entries(group?.localStorage ?? {}).filter(([k, v]) => !fresh(slug, k, v) && !lanternSetting(k)).sort(([a], [b]) => (a < b ? -1 : 1));
 const summary = (slug, group) => { const p = progressOf(entries(slug, group)); const n = Object.values(group?.indexedDB ?? {}).length; return n && p.items !== undefined ? { items: p.items + n } : p; };
@@ -338,7 +342,7 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   };
   // This browser's copy of one group now: a game open in another tab may have written (keys or databases) since the
   // pass read them; then nothing is written over it and the next pass decides again.
-  const unchanged = async (slug, L) => (await hashGroup(slug, { localStorage: groupKeys(storage, slug), indexedDB: await databasesOf(slug) })) === (L?.h ?? await hashGroup(slug, EMPTY));
+  const unchanged = async (slug, L) => (await hashNow(storage, slug, databasesOf)) === (L?.h ?? await hashGroup(slug, EMPTY));
   // A choice for the player: a card on /you/ and, where a card is drawn, a hold that stays until the pick.
   const conflict = (slug, L, group, v) => {
     out.choices.push(slug);
@@ -389,7 +393,7 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
         if (justSend) { (record.real ??= {})[slug] = v; offer(slug, L, v); continue; }
         if (!(await unchanged(slug, L)) || storage.getItem(resetKey(slug)) !== reset) continue;
         let applied;
-        try { applied = await applyGroup(slug, group, storage, { reset }); } catch (error) { if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
+        try { applied = await applyGroup(slug, group, storage, { reset, same: () => unchanged(slug, L) }); } catch (error) { if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
         const taken = await describeGroup(slug, applied);
         keep(slug, v, taken.h, applied, { mark: takeMark(L ?? await describeGroup(slug, EMPTY), taken, now, await hadHere(slug, L)) }); out.taken.push(slug);
         if (slug !== SITE) {
@@ -409,7 +413,7 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
           if (!(await unchanged(slug, L))) continue;
           const result = mergeSite(L.group, group, R?.k ?? null, { clubsBase: R?.cc ?? null });
           const merged = own(slug, result);
-          await applyGroup(slug, merged, storage);
+          await applyGroup(slug, merged, storage, { same: () => unchanged(slug, L) });
           // Friends' clubs the merge would drop or bring back: the other settings came in, this device's clubs stay, and
           // nothing is sent until the player picks on /you/. The record is not moved on, so each pass asks again.
           if (result.clubChoice) { out.choices.push(slug); out.conflicts.push({ slug, kind: 'clubs', v, here: result.clubChoice.here, account: result.clubChoice.account, at: server[slug].at }); continue; }
@@ -447,19 +451,20 @@ export async function resolveConflict(slug, pick, { storage = localStorage, fetc
     throw new ApiError(409, { error: 'conflict', version: r.data.version });
   }
   const site = group => siteRecord(slug, group);
+  const same = async () => (await hashNow(storage, slug)) === (await hashGroup(slug, here));
   if (slug === SITE) {
     // The friends' clubs card: the other settings merge as on every pass; the clubs are the side the player picked.
     if (pick !== 'keep' && pick !== 'use') throw new Error(`unknown pick ${pick}`);
     const R = record.groups[SITE];
     const merged = own(SITE, mergeSite(here, own(SITE, await decodeBody(r.data.body)), R?.k ?? null, { clubsBase: R?.cc ?? null, clubs: pick === 'keep' ? 'here' : 'account' }));
-    await applyGroup(SITE, merged, storage);
+    await applyGroup(SITE, merged, storage, { same });
     const put = await api(`group/${SITE}`, { ...opts, method: 'PUT', body: { base: r.data.version, body: await encodeBody(merged) } });
     if (!put.ok) throw new ApiError(put.status, put.data);
     record.groups[SITE] = { v: put.data.version, h: await hashGroup(SITE, merged), t: now, ...site(merged) };
   } else if (pick === 'use') {
     const group = own(slug, await decodeBody(r.data.body));
     if (!realSave(slug, group)) throw new EmptyCopy();
-    const applied = await describeGroup(slug, await applyGroup(slug, group, storage, { reset }));
+    const applied = await describeGroup(slug, await applyGroup(slug, group, storage, { reset, same }));
     record.groups[slug] = { v: r.data.version, h: applied.h, t: now, ...site(group), ...takeMark(await describeGroup(slug, here), applied, now, await hadHere(slug, Object.keys(here.localStorage).length || Object.keys(here.indexedDB).length ? here : null)) };
     announceTake(storage, slug, now);
   } else if (pick === 'keep') {

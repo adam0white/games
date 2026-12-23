@@ -357,6 +357,21 @@ test('a reset waits its turn while an account copy is being written; the copy st
   assert.equal(app.storage.getItem(resetKey('rope')), null, 'no reset mark stays for a game that was not reset');
 });
 
+test('a database save the game writes while an account copy waits its turn is kept', async t => {
+  const local = rope(3), record = JSON.stringify({ groups: { rope: { v: 1, h: await hashGroup('rope', { localStorage: {}, indexedDB: { 'games-rope-v1': db(1, { pages: copy(null, [['slot', { night: 3 }]]) }) } }), t: 1 } } });
+  const lookup = await accountCopy('rope', { localStorage: { 'games-rope.pace': 'auto' }, indexedDB: { 'games-rope-v1': db(1, { pages: copy(null, [['slot', { night: 4 }]]) }) } });
+  const app = setup(t, { data: { [RECORD]: record }, databases: { 'games-rope-v1': local }, lookup });
+  // The turn comes only after the game has saved.
+  let turn;
+  navigator.locks = { request: async (name, options, work) => { await new Promise(resolve => { turn = resolve; }); return work(); } };
+  const pending = syncAccount({ storage: app.storage, fetch: lookup });
+  await until(() => turn);
+  local.stores.pages.records.set('slot', { night: 9 });
+  turn();
+  assert.deepEqual([(await pending).taken, local.stores.pages.records.get('slot')], [[], { night: 9 }]);
+  assert.equal(app.storage.getItem('games-rope.pace'), null, 'neither half of the copy is written');
+});
+
 for (const [how, locks] of [['with Web Locks', webLocks], ['without Web Locks', null]]) {
   test(`a waiting reset's mark stops an account copy and leaves one whole save (${how})`, async t => {
     const app = pausedTake(t, locks), pending = app.take();
