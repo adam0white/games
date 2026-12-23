@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { DIAL_KEYS, turnCounter } from './turns.js';
 import { credit, liveRun, readRun, saveDaily, validDay } from './streak.js';
 import { clean, freeBench, FREE_KEY, LIMIT } from './free.js';
-import { lightNews, numbers, rayMarks } from './cues.js';
+import { lightNews, numbers, ordinals, rayMarks } from './cues.js';
 import { trace } from './bench.js';
 import { LEVELS } from './levels.js';
 
@@ -252,6 +252,7 @@ const keepFor = (was, mine) => { const same = was?.day === mine.day, keep = same
   assert.equal(fan.map(m => m.text).join(' '), '1 2 3 4 5 6', 'on plate 2 at its answer the fan is read colour by colour');
 }
 {
+  assert.deepEqual([[1, 1], [4, 0, 0], [0, 5], [-1, 2, -1, 2, 3]].map(bands => ordinals(bands.map(band => ({ band })))), [[1, 2], [0, 1, 2], [0, 0], [1, 1, 2, 2, 0]], 'receivers of one colour are numbered');
   const at = (...lit) => lit.map((on, i) => ({ band: i, lit: on, fed: on }));
   const said = []; let now = at(false, false), timer = null;
   const news = lightNews({ read: () => now, say: changed => said.push(changed.map(t => t.band + (t.lit ? '+' : '-')).join(' ')), later: run => { timer = run; return 1; }, drop: () => { timer = null; } });
@@ -262,6 +263,12 @@ const keepFor = (was, mine) => { const same = was?.day === mine.day, keep = same
   now = at(true, true); rest(); assert.deepEqual(said, ['0+'], 'light that comes by itself is not said');
   now = at(false, true); news.moved(); rest(); assert.deepEqual(said, ['0+', '0- 1+']);
   now = null; news.moved(); rest(); now = at(true, true); news.moved(); rest(); assert.deepEqual(said, ['0+', '0- 1+', '0+'], 'what happened under a card is said with the next move');
-  now = at(true, true, true); news.moved(); rest(); assert.equal(said.length, 3, 'a receiver added says nothing');
+  now = at(true, true, true); news.moved(); rest(); assert.deepEqual(said.slice(3), ['2+'], 'a receiver added in the light is said once');
+  now[2] = { ...now[2], band: 4 }; news.moved(); rest(); news.moved(); rest(); assert.deepEqual(said.slice(4), ['4+'], 'and so is one given another colour'); said.length = 5;
+  // The free bench: `of` names the receiver, so taking one away says nothing about those after it.
+  const [a, b, c] = [{}, {}, {}], free = (...list) => list.map(([of, band, lit]) => ({ of, band, lit }));
+  now = free([a, 0, true], [b, 1, false], [c, 1, true]); news.reset(now);
+  now = free([a, 0, true], [c, 1, true]); news.moved(); rest(); assert.equal(said.length, 5, 'a receiver removed says nothing');
+  now = free([a, 2, true], [c, 1, false]); news.moved(); rest(); assert.deepEqual(said.slice(5), ['2+ 1-']);
 }
 console.log('ok   splitlight logic: turns, film, daily run, free layout, cues');

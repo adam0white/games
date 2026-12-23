@@ -14,7 +14,7 @@ import { settings } from '../../kit/settings.js';
 import { stuck } from '../../kit/stuck.js';
 import { playZoom } from '../../kit/zoom.js';
 import { bandColour, draw, effects, receiverPoint } from './art.js';
-import { isLit, lightNews } from './cues.js';
+import { isLit, lightNews, ordinals } from './cues.js';
 import { controlsOf, denseLights, exposeFor, fed, makeBench, setValue, trace } from './bench.js';
 import { current, dailyLevel, today } from './daily.js';
 import { freeBench } from './free.js';
@@ -240,7 +240,10 @@ addEventListener('resize', fitName);
 // The receivers in words, for a screen reader: one line each, the colour it wants and whether it has it. The list is not
 // live, and a line is written only when it changes. What is spoken comes from `news`, once the player's move rests; the
 // count beside the plate's name is not spoken any more (it was, on every change during a drag).
-const lightLine = target => t(isLit(target) ? 'lightOn' : 'lightOff', { colour: colourWord(target.band) });
+const lightLine = target => {
+  const n = ordinals(state.targets)[state.targets.indexOf(target)];
+  return t(isLit(target) ? 'lightOn' : 'lightOff', { colour: colourWord(target.band), n: n ? ' ' + n : '' });
+};
 function lightList() {
   const box = el('lights');
   while (box.children.length > state.targets.length) box.lastChild.remove();
@@ -284,6 +287,7 @@ el('free-tools').replaceChildren(...TOOLS.map(([id]) => {
   b.onclick = () => {
     audio.unlock();
     if (mode !== 'free' || screen !== 'play') return;
+    el('light-say').textContent = ''; // so the same words after another press are a change, and are read out again
     endCarry(); // a tool pressed while a part is carried (by keyboard, by another finger) ends the carry first
     if (id === 'next') free.next(); else if (id === 'colour') free.colour(); else if (id === 'remove') free.remove(); else free.add(id);
     freeChanged();
@@ -546,7 +550,7 @@ addEventListener('keydown', event => {
 function restart(n, nextMode = mode, day = benchDay) { open(n, nextMode, day); audio.unlock(); }
 el('again').onclick = () => restart(state.id, mode);
 // On the free bench the same button puts the first layout back.
-el('restart').onclick = () => { if (mode !== 'free') { restart(state.id, mode); return; } endCarry(); free.reset(); exposure.clear(); freeChanged(); resume(); };
+el('restart').onclick = () => { if (mode !== 'free') { restart(state.id, mode); return; } el('light-say').textContent = ''; endCarry(); free.reset(); exposure.clear(); freeChanged(); resume(); };
 el('free').onclick = () => restart(high, mode === 'free' ? 'plates' : 'free');
 el('first').onclick = () => restart(1, 'plates');
 el('daily').onclick = () => { if (screen === 'play' || screen === 'result') restart(high, mode === 'plates' ? 'daily' : 'plates', nowDay()); };
@@ -561,6 +565,7 @@ el('lang').onclick = () => {
   // follow the language (they stayed in the language the page opened in).
   const words = document.querySelector('.kit-hint .label'); if (words) words.textContent = t('hint');
   lastWords = ''; callControl();
+  el('light-say').textContent = ''; // what it last said is in the language before; the list has it in this one
 };
 
 // ---------- a hint, then a way past (kit/stuck.js) ----------

@@ -51,12 +51,18 @@ export function rayMarks(rays, radius) {
 
 // ---- the receivers in words ----
 export const isLit = target => !!(target.lit || target.fed);
+// Receivers that share a colour are told apart by a number, in their order on the bench's list; 0 when a colour has one.
+export const ordinals = targets => targets.map((target, i) => targets.filter(other => other.band === target.band).length > 1
+  ? targets.slice(0, i + 1).filter(other => other.band === target.band).length : 0);
 // Says which receivers gained or lost their light, once, after the player's moves have rested for `wait` ms. A sweep of
 // the dial over a receiver and past it says nothing, and neither does light that comes and goes by itself (a receiver
-// that swings): only moved() starts the wait. read() gives the receivers, or null when it is no time to speak.
+// that swings): only moved() starts the wait. A receiver just added or given another colour is said too, as it stands. On
+// the free bench `of` says which receiver a target is; without it the place in the list does. read() gives the receivers,
+// or null when it is no time to speak.
 export function lightNews({ read, say, wait = 500, later = setTimeout, drop = clearTimeout }) {
-  let known = [], timer = 0;
-  const note = targets => { known = targets.map(target => [target.band, isLit(target)]); };
+  let known = new Map(), timer = 0;
+  const stand = target => target.band + ':' + isLit(target);
+  const note = targets => { known = new Map(targets.map((target, i) => [target.of ?? i, stand(target)])); };
   return {
     reset(targets) { drop(timer); note(targets); },
     moved() {
@@ -64,9 +70,7 @@ export function lightNews({ read, say, wait = 500, later = setTimeout, drop = cl
       timer = later(() => {
         const now = read();
         if (!now) return;
-        // Other receivers than before (one added, removed or given another colour): the list says how they stand.
-        const same = now.length === known.length && now.every((target, i) => target.band === known[i][0]);
-        const changed = same ? now.filter((target, i) => isLit(target) !== known[i][1]) : [];
+        const changed = now.filter((target, i) => known.get(target.of ?? i) !== stand(target));
         note(now);
         if (changed.length) say(changed);
       }, wait);

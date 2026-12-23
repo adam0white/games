@@ -81,7 +81,7 @@ export function freeBench({ strict = () => false } = {}) {
     const exact = strict(), now = new Set();
     fresh = [];
     state.targets = items.filter(it => it.k === 'receiver').map(it => {
-      const a = rad(it.a), target = { band: it.band, angle: Math.atan2(Math.sin(a), Math.cos(a)), width: WIDTH, charge: 0 };
+      const a = rad(it.a), target = { of: it, band: it.band, angle: Math.atan2(Math.sin(a), Math.cos(a)), width: WIDTH, charge: 0 };
       let on = fed(target, rules.rays);
       // Exact colour: its own colour, and no other colour in the same window. A white receiver wants all six as before.
       if (on && exact && it.band >= 0) on = !rules.rays.some(ray => ray.band !== it.band && inWindow(ray, target));
